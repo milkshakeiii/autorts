@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1114955303, guid: 8e0eb973d9bd4984388f55f0e2a45263, type: 3}
+  m_Name: BrainCloudEditorSettings_5_5_0
+  m_EditorClassIdentifier: 
+  AdminEmail:
+    _encodedValue: 432b7393cb7153719b7b63132b933b023b6b0b4b63711b7b6b
+  AdminId:
+    _encodedValue: b191b1b1
+  AdminToken:
+    _encodedValue: 89c981b9c9230b336933a9b1b969a12313a9691389a1a9691bc1a9c9a1a991a1b989c91b
+  TeamId:
+    _encodedValue: a123c9c1911ba18969b1c9b1b169a199a12b6913a1138969b9c1c9c1b1132b1ba933911b

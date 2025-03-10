@@ -16,10 +16,10 @@ MonoBehaviour:
     _encodedValue: 43a3a3839bd179790b834b7113930b4b731b637bab239b2b93b32b939b711b7b6b
   ActiveApp:
     Name:
-      _encodedValue: ab734ba3cb693b0b6b2b
+      _encodedValue: 6bab63a34b83630bcb2b9369ab734ba3cb
     Id:
-      _encodedValue: 89a989b981
+      _encodedValue: 89a989b991
     Secret:
-      _encodedValue: b923a1a93323898169c199c1b169a11bc9a9690bc123916923c1812bc123a1b1a191131b
+      _encodedValue: 33a189a1b1b1811369a11b13c169a1b9131b69c90b899169992391c1918189c999b999c1
   AdditionalApps: []
   EnableLogging: 0

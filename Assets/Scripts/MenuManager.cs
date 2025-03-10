@@ -3,6 +3,7 @@ using TMPro;
 using System.Collections.Generic;
 using UnityEngine;
 using Steamworks;
+using System.Linq;
 
 public class MenuManager : MonoBehaviour
 {
@@ -43,50 +44,14 @@ public class MenuManager : MonoBehaviour
         
     }
 
-
-    private readonly string LobbyStrategy = "strategy";
-    private readonly string StrategyAbsolute = "absolute";
-    private readonly string StrategyCompound = "compound";
-    private readonly string LobbyAlignment = "alignment";
-    private readonly string UserItemsServiceCriteria = "criteria";
-    private readonly string CriteriaPing = "ping";
-    private readonly string StrategyRangedPercent = "ranged-percent";
-    private readonly string AlignmentCenter = "center";
-    private readonly string CriteraRating = "rating";
-    private readonly string CompoundAlgos = "algos";
-    private readonly string CompoundRanges = "compound-ranges";
     private Dictionary<string, object> MatchmakingAlgo()
     {
-        Dictionary<string, object> algo = new ();
-
-        algo[LobbyStrategy] = StrategyCompound;
-
-        // make algos
-        List<Dictionary<string, string>> algos = new List<Dictionary<string, string>>();
-        Dictionary<string, string> pingAlgo = new Dictionary<string, string>();
-        Dictionary<string, string> ratingAlgo = new Dictionary<string, string>();
-        pingAlgo[LobbyStrategy] = StrategyAbsolute;
-        pingAlgo[LobbyAlignment] = StrategyAbsolute;
-        pingAlgo[UserItemsServiceCriteria] = CriteriaPing;
-
-        ratingAlgo[LobbyStrategy] = StrategyRangedPercent;
-        ratingAlgo[LobbyAlignment] = AlignmentCenter;
-        ratingAlgo[UserItemsServiceCriteria] = CriteraRating;
-
-        algos.Add(pingAlgo);
-        algos.Add(ratingAlgo);
-        algo[CompoundAlgos] = algos.ToArray();
-
-        Dictionary<int, float[]> compoundRange = new Dictionary<int, float[]>();
-        float[] ratingRadius = { 250f, 400.0f, 2000f };
-        compoundRange[2000] = ratingRadius; // key is ping ms
-        var compoundedRangeData = new List<object[]>();
-        foreach (var item in compoundRange)
+        Dictionary<string, object> algo = new ()
         {
-            object[] newData = { item.Key, item.Value };
-            compoundedRangeData.Add(newData);
-        }
-        algo[CompoundRanges] = compoundedRangeData.ToArray();
+            { "strategy", "ranged-absolute" },
+            { "alignment", "center" },
+            { "ranges", new object[] {100f, 200f, 2000f} }
+        };
 
         return algo;
     }

@@ -73,6 +73,7 @@ public class MenuManager : MonoBehaviour
             Debug.Log(string.Format("Failed | {0}  {1}  {2}", status, code, error));
         };
 
+        NetworkSetup._bc.RTTService.RegisterRTTLobbyCallback(OnLobbyCallback);
         NetworkSetup._bc.LobbyService.FindOrCreateLobby(
             lobbyType,
             rating,
@@ -88,5 +89,10 @@ public class MenuManager : MonoBehaviour
             failureCallback,
             null
         );
+    }
+
+    private void OnLobbyCallback(string jsonResponse)
+    {
+        Debug.Log("OnLobbyCallback: " + jsonResponse);
     }
 }

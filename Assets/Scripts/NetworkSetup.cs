@@ -28,7 +28,19 @@ public class NetworkSetup : MonoBehaviour
             SteamNetworkingIdentity identity = new();
             authTicket = SteamUser.GetAuthSessionTicket(m_SessionTicket, 1024, out m_ticketSize, ref identity);
         }
+    }
 
+    void Update()
+    {
+        if (authTicket != HAuthTicket.Invalid && m_ticketSize > 0)
+        {
+            authTicket = HAuthTicket.Invalid;
+            AuthenticateWithSteam();
+        }
+    }
+
+    void EnableRTT()
+    {
         RTTConnectionType rttConnectionType = RTTConnectionType.WEBSOCKET;
         SuccessCallback successCallback = (response, cbObject) =>
         {
@@ -48,19 +60,6 @@ public class NetworkSetup : MonoBehaviour
         _bc.RTTService.EnableRTT(successCallback, failureCallback, rttConnectionType);
     }
 
-    void Update()
-    {
-        if (authTicket != HAuthTicket.Invalid && m_ticketSize > 0)
-        {
-            authTicket = HAuthTicket.Invalid;
-            string authToken = BitConverter.ToString(m_SessionTicket, 0, (int)m_ticketSize).Replace("-", string.Empty);
-            Debug.Log(" Steam username: " + SteamFriends.GetPersonaName());
-            Debug.Log(" Steam ID: " + SteamUser.GetSteamID());
-            Debug.Log(" Session Ticket: " + authToken);
-            AuthenticateWithSteam(SteamUser.GetSteamID().ToString(), authToken);
-        }
-    }
-
     public void InitializeBrainCloudWrapper()
     {
         // Initialize BrainCloud Wrapper Unity
@@ -70,14 +69,22 @@ public class NetworkSetup : MonoBehaviour
         DontDestroyOnLoad(go); // keep the brainCloud game object through scene changes
     }
 
-    private void AuthenticateWithSteam(string steamId, string sessionTicket)
+    private void AuthenticateWithSteam()
     {
+        string steamId = SteamUser.GetSteamID().ToString();
+        string authToken = BitConverter.ToString(m_SessionTicket, 0, (int)m_ticketSize).Replace("-", string.Empty);
+        
+        Debug.Log(" Steam username: " + SteamFriends.GetPersonaName());
+        Debug.Log(" Steam ID: " + SteamUser.GetSteamID());
+        Debug.Log(" Session Ticket: " + authToken);
+
         bool forceCreate = true;
 
         SuccessCallback successCallback = (response, cbObject) =>
         {
             Debug.Log(string.Format("[Authenticate Success] {0}", response));
             enableAfterAuthenticating.SetActive(true);
+            EnableRTT();
         };
         FailureCallback failureCallback = (status, code, error, cbObject) =>
         {
@@ -85,7 +92,7 @@ public class NetworkSetup : MonoBehaviour
         };
 
         _bc.AuthenticateSteam(
-            steamId, sessionTicket, forceCreate,
+            steamId, authToken, forceCreate,
             successCallback, failureCallback);
     }
 }

@@ -4,10 +4,14 @@ using System.Collections.Generic;
 using UnityEngine;
 using Steamworks;
 using System.Linq;
+using System.Text;
+using System;
+using BrainCloud.JsonFx.Json;
 
 public class MenuManager : MonoBehaviour
 {
     public TMP_Text ratingText;
+    public TMP_Text statusText;
     public GameObject enableAfterRatingRetrieved;
 
     private int rating;
@@ -89,10 +93,96 @@ public class MenuManager : MonoBehaviour
             failureCallback,
             null
         );
+
+        statusText.text = "Connecting...";
     }
+
+    private RelayConnectOptions connectOptions = new RelayConnectOptions();
+    // Change this to try different connection type
+    private RelayConnectionType connectionType = RelayConnectionType.UDP;
 
     private void OnLobbyCallback(string jsonResponse)
     {
+        var response =
+            JsonReader.Deserialize<Dictionary<string, object>>(jsonResponse);
         Debug.Log("OnLobbyCallback: " + jsonResponse);
+        statusText.text = response["operation"] as string;
+        Dictionary<string, object> data = response["data"] as Dictionary<string, object>;
+        if (response["operation"] as string == "ROOM_PROGRESS")
+        {
+            statusText.text = data["msg"] as string + "...";
+        }
+
+        switch (response["operation"] as string)
+        {
+            case "DISBANDED":
+                var reason = data["reason"]
+                    as Dictionary<string, object>;
+                var reasonCode = (int)reason["code"];
+                if (reasonCode == ReasonCodes.RTT_ROOM_READY)
+                    ConnectToRelay();
+                else
+                    OnFailed(0, 0, "DISBANDED != RTT_ROOM_READY", null);
+                break;
+
+            // ROOM_READY contains information on how to connect to the 
+            // relay server.
+            case "ROOM_READY":
+                var connectData = data["connectData"]
+                    as Dictionary<string, object>;
+                var ports = connectData["ports"]
+                    as Dictionary<string, object>;
+
+                connectOptions.ssl = false;
+                connectOptions.host = connectData["address"] as string;
+
+                if (connectionType == RelayConnectionType.WEBSOCKET)
+                    connectOptions.port = (int)ports["ws"];
+                else if (connectionType == RelayConnectionType.TCP)
+                    connectOptions.port = (int)ports["tcp"];
+                else if (connectionType == RelayConnectionType.UDP)
+                    connectOptions.port = (int)ports["udp"];
+
+                connectOptions.passcode = data["passcode"] as string;
+                connectOptions.lobbyId = data["lobbyId"] as string;
+                break;
+        }
+    }
+
+    private void ConnectToRelay()
+    {
+        NetworkSetup._bc.RelayService.RegisterSystemCallback(SystemCallback);
+        NetworkSetup._bc.RelayService.RegisterRelayCallback(OnRelayCallback);
+        NetworkSetup._bc.RelayService.Connect(connectionType, connectOptions, OnRelayConnected, OnFailed);
+    }
+
+    private void OnRelayCallback(short netid, byte[] data)
+    {
+        string message = Encoding.ASCII.GetString(data, 0, data.Length);
+        Console.WriteLine(netid.ToString() + " relayCallback: " + message);
+    }
+
+    private void OnFailed(int status, int reasonCode,
+                     string jsonError, object cbObject)
+    {
+        Debug.Log("Error: " + jsonError);
+        statusText.text = "Failed to connect";
+    }
+
+    private void OnRelayConnected(string jsonResponse, object cbObject)
+    {
+        Debug.Log("On Relay Connected");
+        statusText.text = "Relay connected...";
+
+        short myNetId = NetworkSetup._bc.RelayService.GetNetIdForProfileId(
+            NetworkSetup._bc.Client.AuthenticationService.ProfileId);
+        byte[] bytes = Encoding.ASCII.GetBytes("Hello World!");
+        NetworkSetup._bc.RelayService.Send(bytes, (ulong)myNetId, true, true,
+                             BrainCloudRelay.CHANNEL_HIGH_PRIORITY_1);
+    }
+
+    private void SystemCallback(string json)
+    {
+        Console.WriteLine("systemCallback: " + json);
     }
 }

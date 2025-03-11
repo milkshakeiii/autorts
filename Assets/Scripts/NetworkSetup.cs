@@ -51,6 +51,7 @@ public class NetworkSetup : MonoBehaviour
 
             string logMessage = string.Join(" | ", new[] { heartbeatSeconds });
             Debug.Log(logMessage); // 30
+            enableAfterAuthenticating.SetActive(true);
         };
         FailureCallback failureCallback = (status, code, error, cbObject) =>
         {
@@ -83,7 +84,6 @@ public class NetworkSetup : MonoBehaviour
         SuccessCallback successCallback = (response, cbObject) =>
         {
             Debug.Log(string.Format("[Authenticate Success] {0}", response));
-            enableAfterAuthenticating.SetActive(true);
             EnableRTT();
         };
         FailureCallback failureCallback = (status, code, error, cbObject) =>

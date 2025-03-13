@@ -159,7 +159,7 @@ public class MenuManager : MonoBehaviour
     private void OnRelayCallback(short netid, byte[] data)
     {
         string message = Encoding.ASCII.GetString(data, 0, data.Length);
-        Console.WriteLine(netid.ToString() + " relayCallback: " + message);
+        Debug.Log(netid.ToString() + " relayCallback: " + message);
     }
 
     private void OnFailed(int status, int reasonCode,
@@ -174,11 +174,21 @@ public class MenuManager : MonoBehaviour
         Debug.Log("On Relay Connected");
         statusText.text = "Relay connected...";
 
-        short myNetId = NetworkSetup._bc.RelayService.GetNetIdForProfileId(
-            NetworkSetup._bc.Client.AuthenticationService.ProfileId);
-        byte[] bytes = Encoding.ASCII.GetBytes("Hello World!");
-        NetworkSetup._bc.RelayService.Send(bytes, BrainCloud.BrainCloudRelay.TO_ALL_PLAYERS, true, true,
-                             BrainCloudRelay.CHANNEL_HIGH_PRIORITY_1);
+        StartCoroutine(RepeatedlySayHello());
+    }
+
+    private System.Collections.IEnumerator RepeatedlySayHello()
+    {
+        while (true)
+        {
+            yield return new WaitForSeconds(5);
+
+            short myNetId = NetworkSetup._bc.RelayService.GetNetIdForProfileId(
+                NetworkSetup._bc.Client.AuthenticationService.ProfileId);
+            byte[] bytes = Encoding.ASCII.GetBytes("Hello World!");
+            NetworkSetup._bc.RelayService.Send(bytes, (ulong)myNetId, true, true,
+                                 BrainCloudRelay.CHANNEL_HIGH_PRIORITY_1);
+        }
     }
 
     private void SystemCallback(string json)

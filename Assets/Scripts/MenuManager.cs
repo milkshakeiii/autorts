@@ -177,7 +177,7 @@ public class MenuManager : MonoBehaviour
         short myNetId = NetworkSetup._bc.RelayService.GetNetIdForProfileId(
             NetworkSetup._bc.Client.AuthenticationService.ProfileId);
         byte[] bytes = Encoding.ASCII.GetBytes("Hello World!");
-        NetworkSetup._bc.RelayService.Send(bytes, BrainCloud.BrainCloudRelay.TO_ALL_PLAYERS, true, true,
+        NetworkSetup._bc.RelayService.Send(bytes, (ulong)myNetId, true, true,
                              BrainCloudRelay.CHANNEL_HIGH_PRIORITY_1);
     }
 

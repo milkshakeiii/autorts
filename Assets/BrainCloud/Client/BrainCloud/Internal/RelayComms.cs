@@ -415,6 +415,10 @@ namespace BrainCloud.Internal
                             }
                             break;
                         case EventType.Relay:
+                            if (m_clientRef.LoggingEnabled)
+                            {
+                                m_clientRef.Log("Relay event callback: " + evt.message + " " + m_registeredRelayCallback);
+                            }
                             if (m_registeredRelayCallback != null)
                             {
                                 // Callback data without headers
@@ -1429,6 +1433,10 @@ namespace BrainCloud.Internal
 
         private void queueRelayEvent(short netId, byte[] data)
         {
+            if (m_clientRef.LoggingEnabled)
+            {
+                m_clientRef.Log("Relay Event: " + Encoding.ASCII.GetString(data, 11, data.Length - 11));
+            }
             var evt = new Event();
             evt.type = EventType.Relay;
             evt.netId = netId;

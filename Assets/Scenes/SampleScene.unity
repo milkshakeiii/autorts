@@ -148,9 +148,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e01eb723fd5ca5b4292e029d64287d24, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  ratingText: {fileID: 543137277}
-  statusText: {fileID: 200467345}
-  enableAfterRatingRetrieved: {fileID: 1127089170}
 --- !u!4 &66021877
 Transform:
   m_ObjectHideFlags: 0
@@ -793,7 +790,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e5225ccb3224cdd4c8c4a58ae88773b1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  ratingText: {fileID: 543137277}
+  statusText: {fileID: 200467345}
   enableAfterAuthenticating: {fileID: 66021875}
+  enableAfterRatingRetrieved: {fileID: 1127089170}
 --- !u!1 &851327709
 GameObject:
   m_ObjectHideFlags: 0
@@ -1196,8 +1196,8 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls:
-      - m_Target: {fileID: 66021876}
-        m_TargetAssemblyTypeName: MenuManager, Assembly-CSharp
+      - m_Target: {fileID: 735476738}
+        m_TargetAssemblyTypeName: BraincloudNetworkTest, Assembly-CSharp
         m_MethodName: FindGame
         m_Mode: 1
         m_Arguments:

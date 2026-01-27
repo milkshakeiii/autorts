@@ -67,7 +67,7 @@ public class GameUI : MonoBehaviour
         GUILayout.Space(10);
 
         // Show different UI based on connection state
-        if (!NetworkManager.Singleton.IsConnectedClient && !isConnecting)
+        if (NetworkManager.Singleton == null || (!NetworkManager.Singleton.IsConnectedClient && !isConnecting))
         {
             DrawConnectionUI();
         }

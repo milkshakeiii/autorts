@@ -178,7 +178,10 @@ public class GameManager : NetworkBehaviour
         DeclareWinner(claimingPlayer, otherPlayer);
     }
 
-    private void DeclareWinner(ulong winner, ulong loser)
+    /// <summary>
+    /// Server-side method to declare a winner. Can be called by game-specific managers.
+    /// </summary>
+    public void DeclareWinner(ulong winner, ulong loser)
     {
         if (!IsServer) return;
 

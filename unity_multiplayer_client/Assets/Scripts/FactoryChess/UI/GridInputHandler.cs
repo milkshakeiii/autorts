@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 using Unity.Netcode;
 
 namespace FactoryChess
@@ -125,14 +126,17 @@ namespace FactoryChess
 
         private void HandleInput()
         {
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+
             // Left click to place
-            if (Input.GetMouseButtonDown(0))
+            if (mouse.leftButton.wasPressedThisFrame)
             {
                 TryPlaceBuilding();
             }
 
             // Right click to remove
-            if (Input.GetMouseButtonDown(1))
+            if (mouse.rightButton.wasPressedThisFrame)
             {
                 TryRemoveBuilding();
             }
@@ -191,7 +195,10 @@ namespace FactoryChess
 
         private Vector3 GetMouseWorldPosition()
         {
-            Vector3 mousePos = Input.mousePosition;
+            var mouse = Mouse.current;
+            if (mouse == null) return Vector3.zero;
+
+            Vector3 mousePos = mouse.position.ReadValue();
             mousePos.z = -gameCamera.transform.position.z;
             return gameCamera.ScreenToWorldPoint(mousePos);
         }

@@ -130,17 +130,7 @@ public class GameUI : MonoBehaviour
                 break;
 
             case GameState.Playing:
-                GUILayout.Label("<color=green><b>GAME IN PROGRESS</b></color>",
-                    new GUIStyle(GUI.skin.label) { richText = true });
-                GUILayout.Space(20);
-
-                // THE STUB: Click to win button
-                if (GUILayout.Button("CLICK TO WIN!", GUILayout.Height(60)))
-                {
-                    ClaimVictory();
-                }
-                GUILayout.Label("<i>(This is the stub game - first to click wins)</i>",
-                    new GUIStyle(GUI.skin.label) { richText = true });
+                // Factory Chess handles gameplay UI via GameHUD
                 break;
 
             case GameState.GameOver:

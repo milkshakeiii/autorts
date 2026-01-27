@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.InputSystem;
 using TMPro;
 using Unity.Netcode;
 
@@ -55,18 +56,21 @@ namespace FactoryChess
                 FindLocalPlayer();
             }
 
+            var keyboard = Keyboard.current;
+            if (keyboard == null) return;
+
             // Handle rotation input
-            if (Input.GetKeyDown(KeyCode.R))
+            if (keyboard.rKey.wasPressedThisFrame)
             {
                 RotateBuilding();
             }
 
             // Number keys for quick building selection
-            if (Input.GetKeyDown(KeyCode.Alpha1)) SelectBuilding(BuildingType.Conveyor);
-            if (Input.GetKeyDown(KeyCode.Alpha2)) SelectBuilding(BuildingType.Inserter);
-            if (Input.GetKeyDown(KeyCode.Alpha3)) SelectBuilding(BuildingType.SwordFactory);
-            if (Input.GetKeyDown(KeyCode.Alpha4)) SelectBuilding(BuildingType.ShieldFactory);
-            if (Input.GetKeyDown(KeyCode.Alpha5)) SelectBuilding(BuildingType.CoinFactory);
+            if (keyboard.digit1Key.wasPressedThisFrame) SelectBuilding(BuildingType.Conveyor);
+            if (keyboard.digit2Key.wasPressedThisFrame) SelectBuilding(BuildingType.Inserter);
+            if (keyboard.digit3Key.wasPressedThisFrame) SelectBuilding(BuildingType.SwordFactory);
+            if (keyboard.digit4Key.wasPressedThisFrame) SelectBuilding(BuildingType.ShieldFactory);
+            if (keyboard.digit5Key.wasPressedThisFrame) SelectBuilding(BuildingType.CoinFactory);
         }
 
         private void FindLocalPlayer()
@@ -93,7 +97,12 @@ namespace FactoryChess
                 var canvasGO = new GameObject("GameHUD_Canvas");
                 canvas = canvasGO.AddComponent<Canvas>();
                 canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-                canvasGO.AddComponent<CanvasScaler>();
+
+                var scaler = canvasGO.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920, 1080);
+                scaler.matchWidthOrHeight = 0.5f;
+
                 canvasGO.AddComponent<GraphicRaycaster>();
             }
 
@@ -135,7 +144,7 @@ namespace FactoryChess
             rect.anchorMax = new Vector2(0, 0);
             rect.pivot = new Vector2(0, 0);
             rect.anchoredPosition = new Vector2(20, 20);
-            rect.sizeDelta = new Vector2(400, 80);
+            rect.sizeDelta = new Vector2(500, 60);
 
             var layout = container.AddComponent<HorizontalLayoutGroup>();
             layout.spacing = 10;
@@ -156,10 +165,17 @@ namespace FactoryChess
         private void CreateBuildingButton(BuildingType type, string label, Color color)
         {
             var go = new GameObject($"Button_{type}");
-            go.transform.SetParent(buildingPaletteContainer);
+            go.transform.SetParent(buildingPaletteContainer, false);
 
             var rect = go.AddComponent<RectTransform>();
-            rect.sizeDelta = new Vector2(70, 70);
+            rect.sizeDelta = new Vector2(90, 50);
+
+            // Add LayoutElement to ensure proper sizing in layout group
+            var layoutElement = go.AddComponent<LayoutElement>();
+            layoutElement.minWidth = 90;
+            layoutElement.minHeight = 50;
+            layoutElement.preferredWidth = 90;
+            layoutElement.preferredHeight = 50;
 
             var image = go.AddComponent<Image>();
             image.color = color;
@@ -169,20 +185,22 @@ namespace FactoryChess
 
             // Add cost label
             var textGO = new GameObject("Text");
-            textGO.transform.SetParent(go.transform);
+            textGO.transform.SetParent(go.transform, false);
 
             var textRect = textGO.AddComponent<RectTransform>();
             textRect.anchorMin = Vector2.zero;
             textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = Vector2.zero;
-            textRect.offsetMax = Vector2.zero;
+            textRect.sizeDelta = Vector2.zero;
+            textRect.anchoredPosition = Vector2.zero;
 
             var text = textGO.AddComponent<TextMeshProUGUI>();
             int cost = buildingConfig != null ? buildingConfig.GetBuildingCost(type) : GetDefaultCost(type);
-            text.text = $"{label}\n${cost}";
-            text.fontSize = 12;
+            text.text = $"{label} ${cost}";
+            text.fontSize = 14;
             text.alignment = TextAlignmentOptions.Center;
             text.color = Color.white;
+            text.enableWordWrapping = false;
+            text.overflowMode = TextOverflowModes.Overflow;
         }
 
         private void CreateSelectionDisplay()

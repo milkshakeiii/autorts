@@ -20,13 +20,16 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Wires between rectangles mean all of these: this building trains that unit; this worker builds that building; that building is required before this one; this unit turns into that one. "Also, from like a 'raise dead' ability to the skeletons it summons, for example."
 - "There will be a points budget. Both variety and raw power need to factor in to the ultimate point value of a team."
 - "I think it should be something like a unit's max points are based on how difficult it is to build that unit (which itself breaks down into multiple factors). But adding multiple units doesn't just count the value against the team value."
-- How to calculate team value is being brainstormed. Henry's first idea: "we could run a series of invisible test games to automatically valuate a team."
+- How to calculate team value was brainstormed ([`team-value-brainstorm.md`](team-value-brainstorm.md)). Henry's first idea: "we could run a series of invisible test games to automatically valuate a team."
+- Chosen: a formula caps each unit while you edit (a unit's cap comes from how hard it is to build), and coverage fights against reference threats set the team's points. "That seems to make sense because there's still strategy to it. If you leave holes in units that defeat you, you get to spend more points to make other units stronger, which might give you an advantage in a real game."
+- "We'd want to show people a scorecard for the reference battle and let them check it at any time."
+- Exact rules: Claude's draft 1 is in [`team-value-rules.md`](team-value-rules.md), waiting for Henry's review.
 
 ## Open questions
 
 Asked one at a time.
 
-- Brainstorming how to calculate team value: Claude's ideas are in [`team-value-brainstorm.md`](team-value-brainstorm.md). Which to dig into first?
+- In the reference fights, sides are matched by difficulty (cost, build time, supply and tech depth), not by resource cost alone. That way a late-tech unit's extra power is paid for by the wait to get it and doesn't also cost team points. Matching by resource cost alone would make late-tech units cost points as well as time, which pushes factions toward early units. Which should it be?
 
 Still to ask later:
 - Inside a unit rectangle, what do you set? Do you type numbers freely (health, damage, range, speed), pick from a menu of parts (a weapon, an armor type, a way of moving), or a mix?

@@ -17,9 +17,10 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - "That's the part that I'll use AI assistance for — not the game design, but for the general RTS player, which is a more well defined success condition. (Beat a reference bot, then a better reference bot, and so on, and make it work with multiple input teams)"
 - To experiment with, to make the battles themselves more fun: the players decide the build order during the battle by doing just that part of the RTS controls. "They place buildings and queue units, but the units are controlled by the AI."
 - "I believe units, buildings, and abilities are the right things to be the rectangles on the blueprint screen. In fact abilities may not need to be their own top level rectangles. They can go inside units and buildings, probably."
+- Wires between rectangles mean all of these: this building trains that unit; this worker builds that building; that building is required before this one; this unit turns into that one. "Also, from like a 'raise dead' ability to the skeletons it summons, for example."
 
 ## Open questions
 
 Asked one at a time.
 
-- What does a wire between two rectangles mean? For example: this building trains that unit; this worker builds that building; that building is required before this one; this unit turns into that one.
+- Inside a unit rectangle, what do you set? Do you type numbers freely (health, damage, range, speed), pick from a menu of parts (a weapon, an armor type, a way of moving), or a mix?

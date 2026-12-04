@@ -15,9 +15,11 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - "I want the main thinking and time to be spent in a Unreal blueprints-type modular drag and drop screen where you build a whole RTS faction: units, buildings, and abilities." (His answer to whether you choose a faction's roster, its plan for the match, or both.)
 - The faction plays its matches itself: "I'm hoping to use algorithms like the top BW automatic players to have the team play itself intelligently."
 - "That's the part that I'll use AI assistance for — not the game design, but for the general RTS player, which is a more well defined success condition. (Beat a reference bot, then a better reference bot, and so on, and make it work with multiple input teams)"
+- To experiment with, to make the battles themselves more fun: the players decide the build order during the battle by doing just that part of the RTS controls. "They place buildings and queue units, but the units are controlled by the AI."
+- "I believe units, buildings, and abilities are the right things to be the rectangles on the blueprint screen. In fact abilities may not need to be their own top level rectangles. They can go inside units and buildings, probably."
 
 ## Open questions
 
 Asked one at a time.
 
-- What are the smallest pieces you drag onto the blueprint screen: whole units, buildings and abilities that you wire together, or smaller parts that you assemble into units, buildings and abilities?
+- What does a wire between two rectangles mean? For example: this building trains that unit; this worker builds that building; that building is required before this one; this unit turns into that one.

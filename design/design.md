@@ -18,9 +18,15 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - To experiment with, to make the battles themselves more fun: the players decide the build order during the battle by doing just that part of the RTS controls. "They place buildings and queue units, but the units are controlled by the AI."
 - "I believe units, buildings, and abilities are the right things to be the rectangles on the blueprint screen. In fact abilities may not need to be their own top level rectangles. They can go inside units and buildings, probably."
 - Wires between rectangles mean all of these: this building trains that unit; this worker builds that building; that building is required before this one; this unit turns into that one. "Also, from like a 'raise dead' ability to the skeletons it summons, for example."
+- "There will be a points budget. Both variety and raw power need to factor in to the ultimate point value of a team."
+- "I think it should be something like a unit's max points are based on how difficult it is to build that unit (which itself breaks down into multiple factors). But adding multiple units doesn't just count the value against the team value."
+- How to calculate team value is being brainstormed. Henry's first idea: "we could run a series of invisible test games to automatically valuate a team."
 
 ## Open questions
 
 Asked one at a time.
 
+- Brainstorming how to calculate team value: Claude's ideas are in [`team-value-brainstorm.md`](team-value-brainstorm.md). Which to dig into first?
+
+Still to ask later:
 - Inside a unit rectangle, what do you set? Do you type numbers freely (health, damage, range, speed), pick from a menu of parts (a weapon, an armor type, a way of moving), or a mix?

@@ -4,6 +4,8 @@ The plan for the first version of Auto-RTS that Henry can play. Written by Claud
 
 **To run a stage:** open this repository in Claude Code and say "Do stage N of FIRST_PLAYABLE.md". Each stage ends with checks; don't start a stage until the one before it passes them.
 
+**Before stage 6** (the bot's brain), stop and let Henry switch the model to Fable.
+
 ## What the first playable is
 
 A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against Zerg, the player against the bot. It's the experiment Henry chose to try first.
@@ -157,6 +159,8 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
 - **Checks:** Henry, or a test script, can play a whole opening by mouse alone, paused and unpaused.
 
 ### Stage 6: the bot, version 0
+
+**Before starting this stage, stop and tell Henry.** It's the main bot-brain work, and he wants to switch the session's model to Fable first. Don't begin until he says the switch is done.
 
 - **Build:**
   - **The tactical layer,** for units on both sides:

@@ -100,7 +100,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 
 Asked one at a time.
 
-- Anything else to change in the build plan ([`../FIRST_PLAYABLE.md`](../FIRST_PLAYABLE.md)) before stage 0 starts?
+- Anything else to change in the build plan ([`../FIRST_PLAYABLE.md`](../FIRST_PLAYABLE.md)) before stage 0 starts? (Added: stop before the bot-brain work, stage 6, so Henry can switch the model to Fable.)
 - Sprites: after the soldier test, Nano Banana is for concept art and standing masters only (Henry watched its walks: none usable). PixelLab's Dinosaur walk passed Henry's gate ("very usable" with PixelLab's own walking template; "night and day" against Nano Banana). The rest of the PixelLab test is running. 3D models remain the fallback. Research summary in [`art.md`](art.md). Henry will run the hands-on test, [`art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), with Claude Code on his computer, where the Gemini CLI is authenticated. It also tests PixelLab, which Henry has API access to, alone and turning Nano Banana's design.
 
 Still to ask later:

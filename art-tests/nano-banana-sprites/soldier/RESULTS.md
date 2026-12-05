@@ -1,31 +1,31 @@
-# Nano Banana sprite-sheet test: results
+# Nano Banana sprite-sheet test: results (clockwork soldier)
 
-Run by Claude Code on 2026-12-04, following [`PLAN.md`](PLAN.md). Where a check needed a human eye, the call is marked **Claude's read**; Henry makes the final call from [`sheets/`](sheets/) and [`previews/`](previews/).
+Run by Claude Code on 2026-12-04, following the first version of the plan, copied here as [`PLAN.md`](PLAN.md). The plan was then revised to three bigger units and PixelLab: see [`../PLAN.md`](../PLAN.md). Where a check needed a human eye, the call is marked **Claude's read**; Henry makes the final call from [`sheets/`](sheets/) and [`previews/`](previews/).
 
 ## Verdict
 
-**Under the plan's decision rule: cycles fail, so Nano Banana is for concept art only.**
+**Henry watched all 13 walk cycles ([`previews/all_walks.gif`](previews/all_walks.gif)) and none of them look usable. Nano Banana is for concept art and standing masters only.**
 
+The plan's decision rule agrees:
 - **Walks:** no SE or E walk sheet passed all of checks 1–7, 10 and 11 (0 of 3 for each direction). The rule needs at least 1 of 3 for both.
 - **Facings:** P2 never got all six facings right in one sheet (0 of 3 tries with 2.1, 0 of 3 with Pro).
 
-Claude's read on how close it came:
+**Claude's read was wrong, and the checks were too lenient.** Before Henry watched them, Claude called `P3_SE_1` a near miss that "looks like a real walk", and said Nano Banana animated well. That rested on the numeric checks and on still frames. The checks measure size, colours, outline, silhouette overlap and whether the poses repeat. None of them measures whether the motion looks right, so a walk can pass most of them and still look awful. A later measurement did find a real two-step rhythm in most walks (the body bobs and the feet spread on a 4-frame beat), which also says nothing about whether the walk looks right.
 
-- **SE is a near miss.** The best SE walk, `P3_SE_1`, failed on two small things. The rifle tip reaches the cell edge, so a few pixels of it get cut off into the next cell (check 1). One frame is 3 px taller than the direction sprite, and the limit is 2 (check 3). Everything else passed, and it looks like a real walk.
-- **E is not close.** The best E walk, `P3_E_2`, is 1–5 px shorter than its sprite, and its upper body changes too much between frames (IoU 0.70 against 0.80).
-- **Attacks and deaths look good to the eye.** The 4-frame attacks are consistent in all 3 tries. They fail check 6 only because the raised rifle hides the sash, which is expected.
-- **The deeper problems are obedience and facings.**
+Claude's read on why they look bad, not yet confirmed by Henry:
+- **Shimmer:** every frame is a fresh painting. The shading, rifle, sash and dome are all redrawn each frame, so the whole figure crawls. In a hand-made pixel walk the upper body keeps its pixels and moves by 1 px, and only the legs change.
+- **Legs:** they don't read as one leg passing the other.
+- **Size:** the unit grows and shrinks by a few pixels between frames.
+
+Other findings:
+- **Attacks and deaths:** Claude's read was that they looked right. Henry hasn't judged them, and after the walks that read shouldn't be trusted.
+- **Obedience and facings:**
   - 3 of the 6 one-row walk strips drew 10 figures instead of 8.
   - Some sheets copied the template's white background or grid lines.
   - Facings come back mirrored or as repeats of lower-right.
   - Pro never drew a back view.
 
-What might change the verdict, if Henry wants a second round:
-- Give the rifle room. Move the cross left of centre, or use fewer, wider cells.
-- Accept ±3 px of height bob in a walk.
-- Make facings one call each (P2b) with rerolls, rather than one sheet.
-
-Neither is tested here.
+**What came next:** the revised plan ([`../PLAN.md`](../PLAN.md)) drops Nano Banana's animation tests. It uses Nano Banana only for each unit's standing master, and Henry judges one PixelLab walk before the rest of PixelLab is run.
 
 ## Calls and cost
 
@@ -248,10 +248,12 @@ The other tests, for comparison:
   - `make_templates.py`: the templates, written to `work/templates/`.
   - `run_tests.py`: the prompts and calls.
   - `check.py`: preparation, checks and outputs. Its `PICKS` table records the master and direction-sprite picks.
+  - `make_walks_gif.py`: `previews/all_walks.gif`, every walk numbered on one sheet, the GIF Henry judged.
 - **`sprites/`:** one indexed PNG strip per try, with frames left to right. Every frame of a test sits on one canvas with the foot point in the same place. Index 0 is transparent, 1–16 are the unit's colours and 17–20 are the team ramp; 2.1 and Pro each have their own palette.
 - **`sheets/`:** a contact sheet per test at ×4. The first tile in each row is the reference. The row under each try shows the frames recoloured, frame k in player colour k.
 - **`previews/`:**
   - GIFs of every walk and attack at ×4 and 10 fps, and every death at about 7 fps.
+  - `all_walks.gif`: all 13 walks at ×3 and 10 fps, numbered.
   - `facings_*.png`: the six facings side by side, plus lower-right mirrored.
 - **Not committed:** raw model outputs (`raw/`) and intermediate files (`work/`).
 

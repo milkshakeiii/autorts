@@ -11,6 +11,7 @@ Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that shoul
 - **Guardian:** its acid slows.
 - **Queen and Defiler:** Ensnare and Plague without research.
 - **Ultralisk:** its attack cleaves, as an area attack.
+- **Drone:** gathers multiples-ok and instant-deposit, so the demo exercises both kinds of gathering (Henry: "let's make the demo exercise both types of resource gathering"). Terran keeps Brood War's one-per-node, carry-it-back gathering. The rates (0.6 matter and 0.4 energy a second per Drone) and the cap of 3 Drones a node are Claude's placeholders.
 
 ## Units
 
@@ -32,7 +33,7 @@ Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that shoul
 
 | Unit | Attacks (type, damage, seconds between, range in tiles, targets) | Abilities |
 |---|---|---|
-| Drone | melee, 5, 0.92, melee, ground | Build (used up); Gather matter: one-per-node, carry it back, 8 per trip; Gather energy: at an Extractor, one worker inside at a time, carry it back, 8 per trip; Burrow (research) |
+| Drone | melee, 5, 0.92, melee, ground | Build (used up); Gather matter: multiples-ok (up to 3 Drones a node), instant-deposit, 0.6 a second; Gather energy: at an Extractor, multiples-ok (up to 3), instant-deposit, 0.4 a second; Burrow (research) |
 | Zergling | melee, 5, 0.34, melee, ground | Burrow (research) |
 | Hydralisk | ranged, 10, 0.63, 4, both | Poison: its spines poison the target; Turns into Lurker (research); Burrow (research) |
 | Lurker | none | Turns into Lurker (burrowed) |
@@ -69,7 +70,7 @@ Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that shoul
 | Hatchery | 1250 | 62.5 | 300 / 0 | 4×3 | 10 | 1 | every Zerg unit, 3 at once | - | Burrow; Pneumatized Carapace (Overlord speed, needs Lair); Antennae (Overlord sight, needs Lair) | Resource dropoff. Starts: 1. Trains directly, no larvae |
 | Lair | 1800 | 90 | 150 / 100 | 4×3 | 10 | - | - | Hatchery, Spawning Pool | - | Was a Hatchery upgrade; now a separate building |
 | Hive | 2500 | 125 | 200 / 150 | 4×3 | 10 | - | - | Lair, Queen's Nest | - | Was a Lair upgrade; now a separate building |
-| Extractor | 750 | 37.5 | 50 / 0 | 4×2 | 8 | - | - | - | - | On a gas node; one worker inside at a time, 8 gas per trip |
+| Extractor | 750 | 37.5 | 50 / 0 | 4×2 | 8 | - | - | - | - | On an energy node; up to 3 Drones gather at once, instant-deposit |
 | Spawning Pool | 750 | 37.5 | 200 / 0 | 3×2 | 8 | - | - | Hatchery | Metabolic Boost (Zergling speed); Adrenal Glands (Zergling attack speed, needs Hive) |  |
 | Evolution Chamber | 750 | 37.5 | 75 / 0 | 3×2 | 8 | - | - | Hatchery | Melee attacks, missile attacks and carapace (3 levels each) |  |
 | Hydralisk Den | 850 | 42.5 | 100 / 50 | 3×2 | 8 | - | - | Spawning Pool | Muscular Augments (Hydralisk speed); Grooved Spines (+1 Hydralisk range); Lurker Aspect (needs Lair) |  |

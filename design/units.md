@@ -59,6 +59,8 @@ Henry has built creature-building systems a few times before. The attack system 
 - Units can have a **gathering ability**, with numbers the player sets. Gathering both resources takes two gathering abilities, one for each. Buildings can also be set up in their data to work like gas extractors. Its kinds:
   - **one-per-node** gathering, or **multiples-ok** gathering;
   - **instant-deposit** gathering, or **carry-it-back** gathering.
+- When the player builds a unit that can gather both resources, they choose whether it gathers matter or energy. They can change that later, as an option when the unit is selected. A unit that gathers only one resource needs no choice.
+- The AI micromanages workers: it can fight with them or have them run from danger.
 
 ## Cost
 

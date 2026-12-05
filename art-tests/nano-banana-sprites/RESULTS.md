@@ -8,7 +8,7 @@ Run by Claude Code on 2026-12-04, following [`PLAN.md`](PLAN.md) with the change
 
 By route, for each unit:
 - **A, Nano Banana alone:** dropped after the soldier test.
-- **C, Nano Banana's master turned and animated by PixelLab:** the full set is made for all three units: 8 facings, and walk (or fly) in two styles, attack and death, each in all 8 directions. Henry has now looked at it (below): most of it looks pretty good, and he marked the attacks, two deaths and two directions of the Megabeast's walk to redo. He found good rerolls for all of them except the Megabeast's walk facing north-west (below).
+- **C, Nano Banana's master turned and animated by PixelLab:** the full set is made for all three units: 8 facings, and walk (or fly) in two styles, attack and death, each in all 8 directions. Henry has now looked at it (below): most of it looks pretty good, and he marked the attacks, two deaths and two directions of the Megabeast's walk to redo. He found good rerolls for all of them, and the Megabeast's walk facing north-west is its north-east walk flipped (below).
 - **B, PixelLab alone:** its 8 facings and one lower-right walk per unit, for comparison. Claude's read on the facings: its designs drift from the unit text (below), so route C got the full set.
 
 **Claude's read, pending Henry:** route C, using PixelLab's own walking template wherever the unit walks. For anything that loops, check the loop point: the Airship's PixMiniMax flight doesn't loop cleanly.
@@ -81,7 +81,7 @@ Two things won't work in the game as made:
 
 ### Mirroring, tried next
 
-Brood War drew only some of its facings and mirrored the rest. [`previews/mirrored_walks.gif`](previews/mirrored_walks.gif) shows each unit's west-side template walk as PixelLab made it, next to its east-side twin flipped (`check.py`'s `mirror_gif`; no generations). For the Megabeast, the flipped north-east walk is a candidate for the north-west one. Claude's read: details that sit on one side flip with it, and the Dinosaur's flipped north-east faces nearly west, because its north-east facing already looks almost east.
+Brood War drew only some of its facings and mirrored the rest. [`previews/mirrored_walks.gif`](previews/mirrored_walks.gif) shows each unit's west-side template walk as PixelLab made it, next to its east-side twin flipped (`check.py`'s `mirror_gif`; no generations). **Henry: the Megabeast's north-east walk, flipped, is OK as its north-west walk.** So mirroring fixed the one direction three tries couldn't, at no cost. Claude's read: details that sit on one side flip with it, and the Dinosaur's flipped north-east faces nearly west, because its north-east facing already looks almost east.
 
 **Still to try:** PixelLab's animation call now takes a `target_palette`, colours that every frame must use. Generating straight onto the game's palette might replace the palette mapping, and would put recolourable materials on known entries. Untested.
 

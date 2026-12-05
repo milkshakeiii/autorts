@@ -22,7 +22,7 @@ Each item has Claude's proposed adaptation. None of these is decided until Henry
 4. **Suicide attackers** (Scourge, Infested Terran). *Proposal:* an attack option "dies when it hits", priced in.
 5. **Larvae.** *Proposal:* the Hatchery trains Zerg units directly, with a production queue like other buildings.
 6. **Creep.** *Proposal:* drop. Zerg buildings go anywhere a Drone can build.
-7. **Building morphs** (Hatchery → Lair → Hive, Creep Colony → Sunken or Spore). Turning into another building is out of v1. *Proposal:* Lair and Hive become separate buildings that act as prerequisites; Sunken and Spore are built directly.
+7. **Building morphs** (Hatchery → Lair → Hive, Spire → Greater Spire, Creep Colony → Sunken or Spore). Turning into another building is out of v1. *Proposal:* Lair, Hive and Greater Spire become separate buildings that act as prerequisites; Sunken and Spore are built directly.
 8. **Terran add-ons** (Machine Shop, Control Tower, Comsat, Covert Ops, Physics Lab, Nuclear Silo). *Proposal:* the ones that unlock units or research become separate buildings. Comsat (a building ability) and Nuclear Silo are dropped.
 9. **Bunker and lifting off.** Dropped, since garrison and moving buildings are out of v1.
 10. **Damage types.** Brood War uses normal, concussive and explosive damage against small, medium and large units, plus flat armor. Ours is melee, ranged and special, with percentage defenses. *Proposal:*

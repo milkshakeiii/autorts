@@ -12,12 +12,13 @@ Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that shoul
 - **Queen and Defiler:** Ensnare and Plague without research.
 - **Ultralisk:** its attack cleaves, as an area attack.
 - **Drone:** gathers multiples-ok and instant-deposit, so the demo exercises both kinds of gathering (Henry: "let's make the demo exercise both types of resource gathering"). Terran keeps Brood War's one-per-node, carry-it-back gathering. The rates (0.6 matter and 0.4 energy a second per Drone) and the cap of 3 Drones a node are Claude's placeholders.
+- **Drone:** can swim, so it can gather the matter in the demo map's lake (Henry: "let's make Zerg Drones swim"). With instant-deposit gathering it needs no dropoff nearby.
 
 ## Units
 
 | Unit | Health | Regen /s | Mana (start / max) | Defenses % (melee / ranged / special) | Speed (tiles/s) | Movement | Sight | Size | Supply |
 |---|---|---|---|---|---|---|---|---|---|
-| Drone | 40 | 0.37 | - | 0 / 0 / 20 | 3.7 | walk | 7 | 1 (small) | 1 |
+| Drone | 40 | 0.37 | - | 0 / 0 / 20 | 3.7 | walk, swim | 7 | 1 (small) | 1 |
 | Zergling | 35 | 0.37 | - | 0 / 0 / 20 | 4.1 | walk | 5 | 1 (small) | 0.5 |
 | Hydralisk | 80 | 0.37 | - | 0 / 0 / 10 | 2.7 | walk | 6 | 2 (medium) | 1 |
 | Lurker | 125 | 0.37 | - | 10 / 10 / 20 | 4.3 | walk | 8 | 2 (medium) | 2 |

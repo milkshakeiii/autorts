@@ -40,5 +40,5 @@ Claude's draft of the handmade 1v1 map for the first playable version (Henry: "y
 
 - **Energy nodes are small,** 2×2 rather than Brood War's 4×2 geysers, since energy is scattered. The drafts' Refinery and Extractor are 2×2 to match.
 - **Amounts:** 1500 per matter patch and 1500 per energy node, as placeholders.
-- **No swimmers yet:** neither Terran nor Zerg has a worker that can reach the lake's matter, so for now no one can gather it.
+- **Swimmers:** Zerg Drones can swim (Henry, 2026-12-04), so the lake's matter is Zerg's to take. Terran can only contest it with fliers.
 - **Checks:** the script checks that every base can be reached on foot from both starts and that the map is exactly symmetric.

@@ -487,6 +487,13 @@ def _feet(f: np.ndarray, tail_down: bool = False) -> tuple[float, float]:
     toward the viewer and its tip, not a foot, is the lowest pixel (on the Dinosaur, 17 to
     21 px below its feet), so with tail_down the tail is traced up from its tip, row by row,
     until it widens into the body, and left out."""
+    mid, yl, yr = _feet_lr(f, tail_down)
+    return mid, (yl + yr) / 2
+
+
+def _feet_lr(f: np.ndarray, tail_down: bool = False) -> tuple[float, float, float]:
+    """_feet, keeping the two feet apart: the body's median x, and the lowest row left and
+    right of it."""
     m = opaque(f).copy()
     ys, xs = np.nonzero(m)
     if tail_down:
@@ -504,7 +511,7 @@ def _feet(f: np.ndarray, tail_down: bool = False) -> tuple[float, float]:
             r -= 1
         ys, xs = np.nonzero(m)
     mid = float(np.median(xs))
-    return mid, (float(ys[xs < mid].max()) + float(ys[xs >= mid].max())) / 2
+    return mid, float(ys[xs < mid].max()), float(ys[xs >= mid].max())
 
 
 def _feet_anchor(frames: list[np.ndarray], tail_down: bool = False) -> tuple[float, float]:
@@ -875,9 +882,18 @@ def terrain_north_gif(lanes: list[tuple], name: str, title: str, L: int, yt: int
     southward is the reverse: it rises up the screen, then comes onto the plateau.
 
     The first try had the unit travel two tiles over the ground, so it leapt over the whole
-    shadow tile. Henry: "Are they jumping over the end of the shadow lol?" (2026-12-05)"""
+    shadow tile. Henry: "Are they jumping over the end of the shadow lol?" (2026-12-05)
+
+    The feet set where it takes off and lands, as on the east-west cliffs. Going down, no
+    front foot steps past the rim's rock before the jump; going up, the front foot reaches
+    the edge before it jumps. It lands with its back foot the carried distance past the
+    edge. The third try placed only the walk cycle's average foot, at the edge going down
+    and the carried distance short of it going up. Henry: "they walk past the edge before
+    beginning the jump, for one thing (on the way down) and jump too early on the way up"
+    (2026-12-05)."""
     yb = yt + cliff
-    H = yb + L + 12
+    rim = 3  # the front foot stops on the rim's rock, behind the dark edge line
+    H = yb + L + 24
     W = sum(l[8] for l in lanes)
     base = _north_cliff(W, H, yt, yb)
     font = soldier.font(15)
@@ -895,12 +911,30 @@ def terrain_north_gif(lanes: list[tuple], name: str, title: str, L: int, yt: int
         up_ = d == "south"
         plan = _crossing(cross, "air", up_, lift)
         D = carry * v * (sum(1 for q in plan if 0 < q[2] < 1) + 1)
-        if up_:
-            take, y_in0, sg = yb - D, yb - D - L, 1
-        else:
-            take, y_in0, sg = yb, yb + L, -1
+        t_in = round(L / v)
+        wfi = (lambda k: int(v * k / stride) % len(walk)) if stride else (lambda k: (k // 2) % len(walk))
+        tl = tail and anchor == "feet"
+
+        def feet(f, an):  # the front foot (further the way it faces) and the back, below the anchor
+            _, yl, yr = _feet_lr(f, tl)
+            lo, hi = min(yl, yr) - an[1], max(yl, yr) - an[1]
+            return (hi, lo) if up_ else (lo, hi)
+        a0 = min(q[0] for q in plan if 0 < q[2] < 1)
+        a1 = max(q[0] for q in plan if 0 < q[2] < 1)
+        crouch = [feet(cross[i], ca)[0] for i in range(1, a0)] or [feet(cross[0], ca)[0]]
+        steps = [(v * (t_in - k), feet(walk[wfi(k)], wa)[0]) for k in range(t_in)]
+        back = feet(cross[min(a1 + 1, len(cross) - 1)], ca)[1]
+        if up_:  # walking south: the front foot reaches the edge, no further
+            take = min([yb - max(crouch)] + [yb + dy - f for dy, f in steps])
+            land = yb + D - back
+            y_in0, sg = take - v * t_in, 1
+        else:  # walking north: the front foot stops on the rim
+            take = max([yb + rim - min(crouch)] + [yb + rim - dy - f for dy, f in steps])
+            land = yb - D - back
+            y_in0, sg = take + v * t_in, -1
         Ls.append(dict(walk=walk, cross=cross, wa=wa, ca=ca, plan=plan, v=v, stride=stride, D=D, up=up_,
-                       take=take, y_in0=y_in0, sg=sg, t_in=round(L / v), t_out=round(L / v), lw=lw))
+                       take=take, land=land, y_in0=y_in0, sg=sg, t_in=t_in, t_out=round(L / v), lw=lw))
+        print(f"{name} {lab}: take {take - yb:+.1f}, land {land - yb:+.1f} px from the edge, D {D:.1f}")
     total = max(q["t_in"] + len(q["plan"]) + q["t_out"] for q in Ls)
     out = []
     for t in range(total):
@@ -914,12 +948,11 @@ def terrain_north_gif(lanes: list[tuple], name: str, title: str, L: int, yt: int
             elif t < Q["t_in"] + len(plan):
                 f, sh, uu = plan[t - Q["t_in"]]
                 fr, an = Q["cross"][f], Q["ca"]
-                ground = (cliff + Q["D"]) * uu
+                ground = (cliff + abs(Q["land"] - Q["take"])) * uu
                 y = Q["take"] + ground - cliff * sh if Q["up"] else Q["take"] - ground + cliff * sh
             else:
                 k = t - Q["t_in"] - len(plan)
-                end = yb if Q["up"] else yb - Q["D"]
-                fr, an, y = wf(k), Q["wa"], end + Q["sg"] * v * k
+                fr, an, y = wf(k), Q["wa"], Q["land"] + Q["sg"] * v * k
             sp = Image.fromarray(fr, "RGBA")
             im.paste(sp, (round(x0 + Q["lw"] / 2 - an[0]), round(y - an[1])), sp)
             x0 += Q["lw"]

@@ -98,7 +98,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 Asked one at a time.
 
 - Neither demo faction has a worker that can reach the lake's matter. Should one of them get one (for example, Zerg Drones that can also swim), or is it fine for nobody to reach it for now?
-- Waiting on the Nano Banana sprite-sheet research before choosing between 3D models and generated pixel sprites. Research summary in [`art.md`](art.md). Henry will run the hands-on test, [`art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), with Claude Code on his computer, where the Gemini CLI is authenticated. It also tests PixelLab, which Henry has API access to, alone and turning Nano Banana's design.
+- Sprites: after the soldier test, Nano Banana is for concept art and standing masters only (Henry watched its walks: none usable). PixelLab's Dinosaur walk is next, and Henry's eye on the GIFs decides. 3D models remain the fallback. Research summary in [`art.md`](art.md). Henry will run the hands-on test, [`art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), with Claude Code on his computer, where the Gemini CLI is authenticated. It also tests PixelLab, which Henry has API access to, alone and turning Nano Banana's design.
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

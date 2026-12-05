@@ -31,6 +31,17 @@ A subagent researched this; the hands-on test is [`../art-tests/nano-banana-spri
   - It passes no reference images.
   - Its 64-colour and 6-bit options are DOS-specific.
 
+## Soldier test results (2026-12-04)
+
+The first test run used one clockwork soldier: [`../art-tests/nano-banana-sprites/soldier/RESULTS.md`](../art-tests/nano-banana-sprites/soldier/RESULTS.md).
+
+- **Henry's verdict:** he watched all 13 Nano Banana walk cycles, and none look usable. Nano Banana is for concept art and standing masters only.
+- **What the checks missed:** they passed several walks that look bad in motion. Every frame is a fresh painting, so the figure shimmers; the legs don't read as passing each other; and the size wobbles.
+- **The revised plan, agreed with Henry:**
+  - Nano Banana makes only the standing masters.
+  - PixelLab makes the Dinosaur's facings and walk first, and Henry judges the walk before the rest runs.
+  - Henry's eye on the GIFs is the gate; numeric checks only throw out obvious failures.
+
 ## PixelLab (Henry asked, 2026-12-04)
 
 From PixelLab's own docs; no independent quality tests were found.

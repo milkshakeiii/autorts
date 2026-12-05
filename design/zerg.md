@@ -1,10 +1,16 @@
-# Zerg (modeled on Brood War's Zerg): draft 1
+# Zerg (modeled on Brood War's Zerg): draft 2
 
 Claude's draft for Henry's review. The numbers are Brood War's, from Claude's memory and approximate, converted with the conventions in [`factions.md`](factions.md). Nothing here is decided until Henry reviews it.
 
 Not modeled: larvae (the Hatchery trains directly, 3 at once), creep, the Creep Colony, the Nydus Canal, the Scourge and Infested Terran ("dies when it hits"), Overlord transport, Dark Swarm and Consume.
 
 Every Zerg unit and building regenerates 0.37 health a second, as in Brood War.
+
+Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that should cost energy):
+- **Hydralisk:** its spines poison.
+- **Guardian:** its acid slows.
+- **Queen and Defiler:** Ensnare and Plague without research.
+- **Ultralisk:** its attack cleaves, as an area attack.
 
 ## Units
 
@@ -28,37 +34,37 @@ Every Zerg unit and building regenerates 0.37 health a second, as in Brood War.
 |---|---|---|
 | Drone | melee, 5, 0.92, melee, ground | Build (used up); Gather: one-per-node, carry it back, 8 per trip; Burrow (research) |
 | Zergling | melee, 5, 0.34, melee, ground | Burrow (research) |
-| Hydralisk | ranged, 10, 0.63, 4, both | Turns into Lurker (research); Burrow (research) |
+| Hydralisk | ranged, 10, 0.63, 4, both | Poison: its spines poison the target; Turns into Lurker (research); Burrow (research) |
 | Lurker | none | Turns into Lurker (burrowed) |
 | Lurker (burrowed) | special, 20, 1.55, 6, ground (area: a line of spines) | Cloaked while burrowed; Turns back into Lurker |
 | Mutalisk | special, 9, 1.26, 3, both (area: bounces 9, 3, 1) | Turns into Guardian or Devourer |
-| Guardian | ranged, 20, 1.26, 8, ground | - |
+| Guardian | ranged, 20, 1.26, 8, ground | Slow: its acid slows the target |
 | Devourer | special, 25, 4.2, 6, air (area: acid spores weaken defenses and slow attacks) | - |
-| Queen | none | Ensnare: 75 mana, slows in an area (research); Spawn Broodling: 150 mana, deathtouch on a ground unit, summons 2 Broodlings (research) |
-| Defiler | none | Plague: 150 mana, poison, 300 damage over time in an area, can't kill (research); Burrow (research) |
-| Ultralisk | melee, 20, 0.63, melee, ground | - |
+| Queen | none | Ensnare: 75 mana, slows in an area; Spawn Broodling: 150 mana, deathtouch on a ground unit, summons 2 Broodlings (research) |
+| Defiler | none | Plague: 150 mana, poison, 300 damage over time in an area, can't kill; Burrow (research) |
+| Ultralisk | special, 20, 0.63, melee, ground (area: cleaves nearby enemies) | - |
 | Overlord | none | Provides 8 supply; Detection |
 | Broodling | melee, 4, 0.63, melee, ground | - |
 
-| Unit | Cost in Brood War (minerals / gas) | Cost under Henry's rule (resource 1 / resource 2) | Build time (s) | Made at | Requires | Notes |
+| Unit | Cost in Brood War (minerals / gas) | Cost under Henry's rule (matter / energy) | Build time (s) | Made at | Requires | Notes |
 |---|---|---|---|---|---|---|
 | Drone | 50 / 0 | 50 / 0 | 12.6 | Hatchery | - | Starts: 4 |
 | Zergling | 25 / 0 | 25 / 0 | 8.8 | Hatchery | Spawning Pool | One zergling, half of Brood War's pair |
-| Hydralisk | 75 / 25 | 100 / 0 | 17.6 | Hatchery | Hydralisk Den |  |
+| Hydralisk | 75 / 25 | 75 / 25 | 17.6 | Hatchery | Hydralisk Den |  |
 | Lurker | 50 / 100 | 110 / 40 | 25.2 | turns from Hydralisk | Lair | Can't attack until burrowed |
 | Lurker (burrowed) | 0 / 0 | 0 / 0 | 1.3 | turns from Lurker | - | Can't move |
 | Mutalisk | 100 / 100 | 100 / 100 | 25.2 | Hatchery | Spire |  |
-| Guardian | 50 / 100 | 150 / 0 | 25.2 | turns from Mutalisk | Greater Spire |  |
+| Guardian | 50 / 100 | 110 / 40 | 25.2 | turns from Mutalisk | Greater Spire |  |
 | Devourer | 150 / 50 | 150 / 50 | 25.2 | turns from Mutalisk | Greater Spire |  |
-| Queen | 100 / 100 | 200 / 0 | 31.5 | Hatchery | Queen's Nest | No attack |
-| Defiler | 50 / 150 | 200 / 0 | 31.5 | Hatchery | Defiler Mound | No attack. Loses Dark Swarm and Consume |
-| Ultralisk | 200 / 200 | 400 / 0 | 37.8 | Hatchery | Ultralisk Cavern |  |
+| Queen | 100 / 100 | 150 / 50 | 31.5 | Hatchery | Queen's Nest | No attack |
+| Defiler | 50 / 150 | 150 / 50 | 31.5 | Hatchery | Defiler Mound | No attack. Loses Dark Swarm and Consume |
+| Ultralisk | 200 / 200 | 300 / 100 | 37.8 | Hatchery | Ultralisk Cavern |  |
 | Overlord | 100 / 0 | 100 / 0 | 25.2 | Hatchery | - | Starts: 1. No transport in v1 |
 | Broodling | 0 / 0 | 0 / 0 | 0 | summoned by Queen | - | Brood War's timed life isn't in our rules yet |
 
 ## Buildings
 
-| Building | HP | Build time (s) | Cost (resource 1 / resource 2) | Size (tiles) | Vision | Supply | Trains | Requires | Research | Notes |
+| Building | HP | Build time (s) | Cost (matter / energy) | Size (tiles) | Vision | Supply | Trains | Requires | Research | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Hatchery | 1250 | 62.5 | 300 / 0 | 4×3 | 10 | 1 | every Zerg unit, 3 at once | - | Burrow; Pneumatized Carapace (Overlord speed, needs Lair); Antennae (Overlord sight, needs Lair) | Resource dropoff. Starts: 1. Trains directly, no larvae |
 | Lair | 1800 | 90 | 150 / 100 | 4×3 | 10 | - | - | Hatchery, Spawning Pool | - | Was a Hatchery upgrade; now a separate building |
@@ -69,8 +75,8 @@ Every Zerg unit and building regenerates 0.37 health a second, as in Brood War.
 | Hydralisk Den | 850 | 42.5 | 100 / 50 | 3×2 | 8 | - | - | Spawning Pool | Muscular Augments (Hydralisk speed); Grooved Spines (+1 Hydralisk range); Lurker Aspect (needs Lair) |  |
 | Spire | 600 | 30 | 200 / 150 | 2×2 | 8 | - | - | Lair | Flyer attacks and carapace (3 levels each) |  |
 | Greater Spire | 1000 | 50 | 100 / 150 | 2×2 | 8 | - | - | Spire, Hive | - | Was a Spire upgrade; now a separate building |
-| Queen's Nest | 850 | 42.5 | 150 / 100 | 3×2 | 8 | - | - | Lair | Ensnare; Spawn Broodling; Gamete Meiosis (+50 Queen mana) |  |
-| Defiler Mound | 850 | 42.5 | 100 / 100 | 4×2 | 8 | - | - | Hive | Plague; Metasynaptic Node (+50 Defiler mana) |  |
+| Queen's Nest | 850 | 42.5 | 150 / 100 | 3×2 | 8 | - | - | Lair | Spawn Broodling; Gamete Meiosis (+50 Queen mana) |  |
+| Defiler Mound | 850 | 42.5 | 100 / 100 | 4×2 | 8 | - | - | Hive | Metasynaptic Node (+50 Defiler mana) |  |
 | Ultralisk Cavern | 600 | 30 | 150 / 200 | 3×2 | 8 | - | - | Hive | Anabolic Synthesis (Ultralisk speed); Chitinous Plating (+20% Ultralisk defenses) |  |
 | Sunken Colony | 300 | 15 | 125 / 0 | 2×2 | 10 | - | - | Spawning Pool | - | Attack: ranged, 40, 1.34 s, range 7, ground only. Built directly, no Creep Colony |
 | Spore Colony | 400 | 20 | 125 / 0 | 2×2 | 10 | - | - | Evolution Chamber | - | Attack: ranged, 15, 0.63 s, range 7, air only. Detection. Built directly |

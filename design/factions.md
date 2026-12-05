@@ -52,9 +52,11 @@ The drafts are [`terran.md`](terran.md) and [`zerg.md`](zerg.md).
   - Buildings all share one set, as Henry decided: 0% melee, 50% ranged, 25% special.
 - **Mana:** casters start with 50 of 200 and regenerate 0.75 a second, as in Brood War. Research can raise the maximum by 50.
 - **Build time of buildings:** follows Henry's rule that HP sets it, at 0.05 s per HP. A 1500 HP Command Center takes 75 s, close to Brood War's.
+- **Resources:** **matter** (Brood War's minerals), concentrated in groups, and **energy** (Brood War's gas), more scattered about but still not uniform across the map (Henry, 2026-12-04).
 - **Costs, under Henry's rule:**
   - A unit's total cost is Brood War's minerals plus gas.
-  - The second resource's share is 25% for each ability or area attack the unit has without research, up to 75%, rounded to 5.
+  - Energy's share is 25% for each ability or area attack the unit has without research, up to 75%, rounded to 5.
+  - Henry: "it's OK for now that most units would cost no gas". In draft 2, planned abilities were added to the units that cost gas in Brood War, so they cost energy again. The early units (SCV, Marine, Vulture, Drone, Zergling, Overlord) are matter only.
   - Abilities unlocked by research are paid for by the research. Otherwise Marines and Drones would need gas before anyone has any.
   - Buildings and research keep Brood War's mineral and gas costs for now.
   - Research costs and times aren't drafted yet.

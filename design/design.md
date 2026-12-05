@@ -79,6 +79,8 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - "Dies when it hits" isn't a high priority, so the Scourge and Infested Terran are left out for now. Henry "could see abilities that trigger on death or on kill".
 - Damage types for the Brood War factions: melee for close-range attacks, ranged for single-target guns, spines and missiles, special for spells, energy attacks and all area attacks ("my intention was for special to include all AoE attacks"). Defenses come from each unit's Brood War armor and size.
 - Costs follow Henry's rule ("let's try my rule"): the second resource pays for the abilities part of a unit's cost. Claude's drafts of both factions are [`terran.md`](terran.md) and [`zerg.md`](zerg.md), with their conventions in [`factions.md`](factions.md).
+- The resources are **matter** (like minerals), concentrated in groups, and **energy** (like gas), more scattered about but still not uniform across the map.
+- It's OK for now that most units cost no energy. Draft 2 gives planned abilities to the units that should cost energy, and moves Stim off the Marine so Terran has a matter-only early unit.
 - The first matches try the experiment: the player places buildings and queues units, and the bot controls the units. "We'll consider other playstyles if we have to."
 - A unit's look is picked from a library of sprites, with color customization available (proposed, with a question mark).
 - A player can only pick sprites that fit the unit: its movement type and attack type, not its size.
@@ -89,7 +91,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 
 Asked one at a time.
 
-- Most Brood War abilities come from research, so under Henry's rule most units cost no second resource, and it goes almost entirely to research and tech buildings. OK, or should research-unlocked abilities count toward the unit's cost too (which would make Marines and Drones cost it before anyone has any)?
+- Energy is scattered about, so should a building on an energy node (Refinery, Extractor) stay one building per node, or should energy be gathered some other way, for example by workers straight from small deposits?
 - Waiting on the Nano Banana sprite-sheet research before choosing between 3D models and generated pixel sprites. Research summary in [`art.md`](art.md). Henry will run the hands-on test, [`art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), with Claude Code on his computer, where the Gemini CLI is authenticated. It also tests PixelLab, which Henry has API access to, alone and turning Nano Banana's design.
 
 Still to ask later:

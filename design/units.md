@@ -63,6 +63,7 @@ Henry has built creature-building systems a few times before. The attack system 
 ## Cost
 
 - The classic two resources, as Henry proposes it (with a question mark): one resource pays for raw, ability-less stuff. Units with special abilities automatically get part of their cost funneled into the second resource.
+- The two resources are **matter**, concentrated in groups like Brood War's minerals, and **energy**, more scattered about but still not uniform across the map. Henry chose to try his rule for the first factions.
 - The team-value rules ([`team-value-rules.md`](team-value-rules.md)) also use each unit's build time and supply.
 
 ## Start of a match

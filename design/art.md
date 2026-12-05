@@ -6,6 +6,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 
 - Leaning towards Brood War style pixel art.
 - Screen size: leaning toward 960×540, scaled by whole multiples.
+- One shared 256-color palette, with a reserved band for player color customization. The palette is built from the art rather than chosen by hand.
 - A unit's look is picked from a library of sprites, with color customization available.
 - A player can only pick sprites that fit the unit's movement type and attack type. Size doesn't limit the choice.
 - The sprite is scaled up or down to match the unit's size, as a form of customization like color.

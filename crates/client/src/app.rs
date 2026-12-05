@@ -1,5 +1,8 @@
 //! The game window: a fixed 24-tick loop, input, and presenting the framebuffer.
 //!
+//! For now (stage 2) it runs the movement demo: groups of both factions crossing
+//! the map, drawn as debug circles.
+//!
 //! Keys: the arrow keys scroll, F11 switches between fullscreen and a window, Esc quits.
 //! The pointer scrolls at the screen's edges, and a click or drag on the minimap moves
 //! the camera there.
@@ -8,7 +11,9 @@ use std::num::NonZeroU32;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use autorts_sim::map::Map;
+use autorts_sim::rng::Rng;
+use autorts_sim::scenario::{DemoGroup, demo_wander};
+use autorts_sim::world::World;
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, MouseButton, WindowEvent};
@@ -45,7 +50,9 @@ struct Gfx {
 }
 
 pub struct App {
-    map: Map,
+    world: World,
+    groups: Vec<DemoGroup>,
+    rng: Rng,
     cam: Camera,
     pal: Palette,
     fb: Framebuffer,
@@ -57,10 +64,12 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(map: Map) -> App {
-        let cam = Camera::at_start(&map, 1);
+    pub fn new(world: World, groups: Vec<DemoGroup>) -> App {
+        let cam = Camera::at_start(&world.map, 1);
         App {
-            map,
+            world,
+            groups,
+            rng: Rng::new(7),
             cam,
             pal: Palette::debug(),
             fb: Framebuffer::new(),
@@ -73,9 +82,9 @@ impl App {
     }
 
     /// Runs the window until it's closed.
-    pub fn run(map: Map) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn run(world: World, groups: Vec<DemoGroup>) -> Result<(), Box<dyn std::error::Error>> {
         let event_loop = EventLoop::new()?;
-        let mut app = App::new(map);
+        let mut app = App::new(world, groups);
         event_loop.run_app(&mut app)?;
         Ok(())
     }
@@ -97,8 +106,10 @@ impl App {
         Some(self.placement()?.to_logical(p.x, p.y))
     }
 
-    /// One fixed tick: scrolling and minimap clicks.
+    /// One fixed tick: the world, scrolling and minimap clicks.
     fn update(&mut self) {
+        demo_wander(&mut self.world, &self.groups, &mut self.rng);
+        self.world.step();
         let mut dx = 0;
         let mut dy = 0;
         if self.input.left { dx -= SCROLL_PER_TICK; }
@@ -108,9 +119,9 @@ impl App {
         let pointer = self.pointer_logical();
         if let (Some((lx, ly)), true) = (pointer, self.focused) {
             if (self.input.mouse_down || self.input.clicked)
-                && let Some((wx, wy)) = minimap_to_world(&self.map, lx, ly)
+                && let Some((wx, wy)) = minimap_to_world(&self.world.map, lx, ly)
             {
-                self.cam.center_on(wx, wy, &self.map);
+                self.cam.center_on(wx, wy, &self.world.map);
             }
             // Edge scrolling. The black bars count as beyond the edge.
             if lx < EDGE { dx -= SCROLL_PER_TICK; }
@@ -119,11 +130,11 @@ impl App {
             if ly >= FB_H as i32 - EDGE { dy += SCROLL_PER_TICK; }
         }
         self.input.clicked = false;
-        self.cam.scroll(dx.clamp(-SCROLL_PER_TICK, SCROLL_PER_TICK), dy.clamp(-SCROLL_PER_TICK, SCROLL_PER_TICK), &self.map);
+        self.cam.scroll(dx.clamp(-SCROLL_PER_TICK, SCROLL_PER_TICK), dy.clamp(-SCROLL_PER_TICK, SCROLL_PER_TICK), &self.world.map);
     }
 
     fn redraw(&mut self) {
-        draw_frame(&mut self.fb, &self.map, self.cam);
+        draw_frame(&mut self.fb, &self.world, self.cam);
         let Some(g) = self.gfx.as_mut() else { return };
         let size = g.window.inner_size();
         let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };

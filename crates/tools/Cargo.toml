@@ -10,3 +10,4 @@ path = "src/main.rs"
 
 [dependencies]
 autorts-sim.workspace = true
+png = "0.17"

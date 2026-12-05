@@ -300,8 +300,9 @@ pub fn check_faction(f: &Faction, rules: &Rules) -> Vec<Problem> {
         if mv.is_empty() != (u.speed == 0.0) {
             rep.add(Kind::Rule, w("speed and movement disagree: a unit that can't move needs speed 0 and no movement, and the other way round"));
         }
+        let flies = u.movement.contains(&Movement::Fly);
         for (i, a) in u.attacks.iter().enumerate() {
-            check_attack(&mut rep, &w(&format!("attack {}", i + 1)), a);
+            check_attack(&mut rep, &w(&format!("attack {}", i + 1)), a, flies);
         }
         let max_mana = u.mana.map(|m| m.max).unwrap_or(0.0);
         for a in &u.abilities {
@@ -338,7 +339,7 @@ pub fn check_faction(f: &Faction, rules: &Rules) -> Vec<Problem> {
             rep.add(Kind::OutOfRange, w("production slots are 0"));
         }
         for (i, a) in b.attacks.iter().enumerate() {
-            check_attack(&mut rep, &w(&format!("attack {}", i + 1)), a);
+            check_attack(&mut rep, &w(&format!("attack {}", i + 1)), a, false);
         }
         for r in &b.research {
             let rw = format!("{name}: research {}'s", r.id);
@@ -356,7 +357,7 @@ pub fn check_faction(f: &Faction, rules: &Rules) -> Vec<Problem> {
     rep.0
 }
 
-fn check_attack(rep: &mut Report, what: &str, a: &Attack) {
+fn check_attack(rep: &mut Report, what: &str, a: &Attack, flies: bool) {
     rep.positive(&format!("{what}'s damage"), a.damage);
     rep.positive(&format!("{what}'s cooldown"), a.cooldown);
     rep.positive(&format!("{what}'s range"), a.range);
@@ -370,8 +371,12 @@ fn check_attack(rep: &mut Report, what: &str, a: &Attack) {
             rep.add(Kind::Rule, format!("{what} hits an area but isn't special; area attacks are special"));
         }
     }
-    if a.kind == AttackType::Melee && a.targets != Targets::Ground {
-        rep.add(Kind::Rule, format!("{what} is melee but can hit air; melee can't hit fliers"));
+    // Henry: a ground unit's melee can't hit fliers, and a flier's melee hits only fliers.
+    if a.kind == AttackType::Melee && !flies && a.targets != Targets::Ground {
+        rep.add(Kind::Rule, format!("{what} is a ground unit's melee but can hit air; ground melee can't hit fliers"));
+    }
+    if a.kind == AttackType::Melee && flies && a.targets != Targets::Air {
+        rep.add(Kind::Rule, format!("{what} is a flier's melee but can hit ground; a flier's melee hits only fliers"));
     }
     for e in &a.effects {
         match e {
@@ -606,6 +611,9 @@ mod tests {
         assert!(has(&problems(&bad), Kind::Rule));
         let bad = plant(ZERG_TOML, "mutalisk", "movement = [\"fly\"]", "movement = [\"fly\", \"walk\"]");
         assert!(has(&problems(&bad), Kind::Rule));
+        // A flier's melee that hits ground.
+        let bad = plant(ZERG_TOML, "broodling", "movement = [\"walk\"]", "movement = [\"fly\"]");
+        assert!(problems(&bad).iter().any(|p| p.kind == Kind::Rule && p.message.contains("flier's melee")));
     }
 
     #[test]

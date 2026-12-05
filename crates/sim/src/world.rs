@@ -1,0 +1,474 @@
+//! The world: units on the map, stepped at a fixed 24 ticks a second.
+//!
+//! Stage 2 covers movement: move orders, paths around terrain by movement type,
+//! group arrival, and pushing apart so units don't stack. Everything is whole-number
+//! arithmetic on sub-pixel positions, stepped in a fixed order, so the same orders
+//! always give the same positions.
+
+use crate::data::{Faction, Movement, Unit as UnitDef};
+use crate::map::Map;
+use crate::terrain::{FAR, FLY, Layer, NEIGHBOURS, Pos, SUB, TILE, CLIMB, SWIM, WALK, downhill, field_at, flow_field};
+
+/// Ticks per simulated second.
+pub const TICKS_PER_SECOND: u32 = 24;
+
+/// A unit's body radius in world pixels, by size (1 small, 2 medium, 3 large).
+pub fn radius_px(size: u32) -> i32 {
+    match size {
+        0 | 1 => 8,
+        2 => 11,
+        3 => 16,
+        _ => 22,
+    }
+}
+
+/// What the movement code needs to know about a type of unit.
+#[derive(Clone, Debug)]
+pub struct UnitKind {
+    pub id: String,
+    pub name: String,
+    /// Sub-pixels.
+    pub radius: i32,
+    /// Sub-pixels per tick.
+    pub speed: i32,
+    pub mask: u8,
+    /// Index into the world's layers.
+    pub layer: usize,
+}
+
+impl UnitKind {
+    pub fn from_def(d: &UnitDef) -> UnitKind {
+        let mut mask = 0;
+        for m in &d.movement {
+            mask |= match m {
+                Movement::Walk => WALK,
+                Movement::Climb => CLIMB,
+                Movement::Swim => SWIM,
+                Movement::Fly => FLY,
+            };
+        }
+        // Tiles a second → sub-pixels a tick, rounded once here.
+        let speed = (d.speed * (TILE as f64) / TICKS_PER_SECOND as f64).round() as i32;
+        UnitKind { id: d.id.clone(), name: d.name.clone(), radius: radius_px(d.size) * SUB, speed, mask, layer: 0 }
+    }
+
+    pub fn flies(&self) -> bool {
+        self.mask & FLY != 0
+    }
+
+    /// Too big for one-tile gaps.
+    pub fn wide(&self) -> bool {
+        self.radius >= 16 * SUB
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Order {
+    target: Pos,
+    /// The flow field it follows; fliers fly straight and have none.
+    flow: Option<usize>,
+    group: u32,
+    /// Close enough to the target to stop, in sub-pixels.
+    arrive: i64,
+}
+
+#[derive(Clone, Debug)]
+pub struct Unit {
+    pub id: u32,
+    pub kind: usize,
+    pub owner: u8,
+    pub pos: Pos,
+    order: Option<Order>,
+    waypoint: Option<Pos>,
+    waypoint_tile: (i32, i32),
+    stuck: u32,
+    /// The group whose move order this unit finished, for chain arrival.
+    arrived_group: Option<u32>,
+}
+
+impl Unit {
+    pub fn is_moving(&self) -> bool {
+        self.order.is_some()
+    }
+
+    pub fn target(&self) -> Option<Pos> {
+        self.order.as_ref().map(|o| o.target)
+    }
+}
+
+struct Flow {
+    layer: usize,
+    goal: (i32, i32),
+    dist: Vec<u32>,
+    users: u32,
+    last_used: u64,
+}
+
+const MAX_FLOWS: usize = 64;
+/// Spatial grid cell size, in tiles.
+const CELL_TILES: i32 = 2;
+
+pub struct World {
+    pub map: Map,
+    pub layers: Vec<Layer>,
+    pub kinds: Vec<UnitKind>,
+    /// Kept in id order.
+    pub units: Vec<Unit>,
+    pub tick: u64,
+    flows: Vec<Option<Flow>>,
+    next_id: u32,
+    next_group: u32,
+    cells: Vec<Vec<u32>>,
+    cells_w: i32,
+}
+
+impl World {
+    pub fn new(map: Map, mut kinds: Vec<UnitKind>) -> World {
+        let mut layers: Vec<Layer> = Vec::new();
+        for k in kinds.iter_mut() {
+            let (mask, wide) = (k.mask, k.wide() && !k.flies());
+            k.layer = match layers.iter().position(|l| l.mask == mask && l.wide == wide) {
+                Some(i) => i,
+                None => {
+                    layers.push(Layer::new(&map, mask, wide));
+                    layers.len() - 1
+                }
+            };
+        }
+        let cells_w = (map.width() as i32 + CELL_TILES - 1) / CELL_TILES;
+        let cells_h = (map.height() as i32 + CELL_TILES - 1) / CELL_TILES;
+        World {
+            map,
+            layers,
+            kinds,
+            units: Vec::new(),
+            tick: 0,
+            flows: Vec::new(),
+            next_id: 1,
+            next_group: 1,
+            cells: vec![Vec::new(); (cells_w * cells_h) as usize],
+            cells_w,
+        }
+    }
+
+    /// A world with every unit type of the given factions.
+    pub fn with_factions(map: Map, factions: &[&Faction]) -> World {
+        let kinds = factions.iter().flat_map(|f| f.units.iter().map(UnitKind::from_def)).collect();
+        World::new(map, kinds)
+    }
+
+    pub fn kind_index(&self, id: &str) -> Option<usize> {
+        self.kinds.iter().position(|k| k.id == id)
+    }
+
+    /// Puts a unit on the map, moved to the nearest tile it can stand on.
+    pub fn spawn(&mut self, kind: usize, owner: u8, pos: Pos) -> u32 {
+        let layer = &self.layers[self.kinds[kind].layer];
+        let pos = if layer.open_at(pos) {
+            pos
+        } else {
+            let (tx, ty) = pos.tile();
+            layer.nearest_open(tx, ty).map(|(x, y)| Pos::tile_center(x, y)).unwrap_or(pos)
+        };
+        let id = self.next_id;
+        self.next_id += 1;
+        self.units.push(Unit { id, kind, owner, pos, order: None, waypoint: None, waypoint_tile: (-1, -1), stuck: 0, arrived_group: None });
+        id
+    }
+
+    pub fn unit(&self, id: u32) -> Option<&Unit> {
+        self.units.binary_search_by_key(&id, |u| u.id).ok().map(|i| &self.units[i])
+    }
+
+    fn index_of(&self, id: u32) -> Option<usize> {
+        self.units.binary_search_by_key(&id, |u| u.id).ok()
+    }
+
+    fn flow_for(&mut self, layer: usize, goal: (i32, i32)) -> usize {
+        let tick = self.tick;
+        if let Some(i) = self.flows.iter().position(|f| f.as_ref().is_some_and(|f| f.layer == layer && f.goal == goal)) {
+            let f = self.flows[i].as_mut().unwrap();
+            f.users += 1;
+            f.last_used = tick;
+            return i;
+        }
+        let dist = flow_field(&self.layers[layer], goal);
+        let flow = Flow { layer, goal, dist, users: 1, last_used: tick };
+        if let Some(i) = self.flows.iter().position(|f| f.is_none()) {
+            self.flows[i] = Some(flow);
+            return i;
+        }
+        if self.flows.len() >= MAX_FLOWS {
+            // Reuse the least recently used field that nobody follows.
+            let free = self
+                .flows
+                .iter()
+                .enumerate()
+                .filter_map(|(i, f)| f.as_ref().filter(|f| f.users == 0).map(|f| (f.last_used, i)))
+                .min();
+            if let Some((_, i)) = free {
+                self.flows[i] = Some(flow);
+                return i;
+            }
+        }
+        self.flows.push(Some(flow));
+        self.flows.len() - 1
+    }
+
+    fn release(&mut self, i: usize) {
+        if let Some(o) = self.units[i].order.take()
+            && let Some(fi) = o.flow
+            && let Some(f) = self.flows[fi].as_mut()
+        {
+            f.users = f.users.saturating_sub(1);
+        }
+        self.units[i].waypoint = None;
+        self.units[i].stuck = 0;
+    }
+
+    /// Orders units to move to a point, as one group.
+    pub fn order_move(&mut self, ids: &[u32], target: Pos) {
+        let group = self.next_group;
+        self.next_group += 1;
+        let idx: Vec<usize> = ids.iter().filter_map(|&id| self.index_of(id)).collect();
+        if idx.is_empty() {
+            return;
+        }
+        // The group stops in a rough circle around the target, sized to fit it.
+        let n = idx.len() as i64;
+        let r_avg = idx.iter().map(|&i| self.kinds[self.units[i].kind].radius as i64).sum::<i64>() / n;
+        let side = (n as u64).isqrt() as i64 + if ((n as u64).isqrt() as i64).pow(2) < n { 1 } else { 0 };
+        let arrive = ((2 * r_avg + 2 * SUB as i64) * side / 2).max(8 * SUB as i64);
+        for i in idx {
+            self.release(i);
+            let kind = &self.kinds[self.units[i].kind];
+            let layer_i = kind.layer;
+            if kind.flies() {
+                self.units[i].order = Some(Order { target, flow: None, group, arrive });
+                continue;
+            }
+            let (tx, ty) = target.tile();
+            let Some(goal) = self.layers[layer_i].nearest_open(tx, ty) else { continue };
+            let t = if goal == (tx, ty) { target } else { Pos::tile_center(goal.0, goal.1) };
+            let fi = self.flow_for(layer_i, goal);
+            let (ux, uy) = self.units[i].pos.tile();
+            let reachable = field_at(&self.layers[layer_i], &self.flows[fi].as_ref().unwrap().dist, ux, uy) != FAR;
+            self.units[i].order = Some(Order { target: t, flow: Some(fi), group, arrive });
+            if !reachable {
+                // Nowhere to go: drop the order.
+                self.release(i);
+            }
+        }
+    }
+
+    /// Stops units where they are.
+    pub fn order_stop(&mut self, ids: &[u32]) {
+        for &id in ids {
+            if let Some(i) = self.index_of(id) {
+                self.release(i);
+            }
+        }
+    }
+
+    fn arrive(&mut self, i: usize) {
+        let group = self.units[i].order.as_ref().map(|o| o.group);
+        self.release(i);
+        self.units[i].arrived_group = group;
+    }
+
+    /// The point a ground unit heads for next: the farthest tile down its flow field
+    /// that it can see in a straight line, or the target itself.
+    fn waypoint(&mut self, i: usize) -> Pos {
+        let u = &self.units[i];
+        let o = u.order.as_ref().unwrap();
+        let fi = o.flow.unwrap();
+        let target = o.target;
+        let tile = u.pos.tile();
+        if let Some(wp) = u.waypoint
+            && u.waypoint_tile == tile
+            && u.pos.dist2(wp) > (2 * SUB as i64).pow(2)
+        {
+            return wp;
+        }
+        let layer = &self.layers[self.kinds[u.kind].layer];
+        let flow = self.flows[fi].as_ref().unwrap();
+        let mut best = None;
+        let (mut x, mut y) = tile;
+        let mut reached_goal = tile == flow.goal;
+        for _ in 0..10 {
+            let Some((nx, ny)) = downhill(layer, &flow.dist, x, y) else { break };
+            (x, y) = (nx, ny);
+            let c = Pos::tile_center(x, y);
+            if best.is_none() || layer.line_open(u.pos, c) {
+                best = Some(c);
+            } else {
+                break;
+            }
+            if (x, y) == flow.goal {
+                reached_goal = true;
+                break;
+            }
+        }
+        let wp = if reached_goal && layer.line_open(u.pos, target) {
+            target
+        } else {
+            best.unwrap_or(target)
+        };
+        let u = &mut self.units[i];
+        u.waypoint = Some(wp);
+        u.waypoint_tile = tile;
+        wp
+    }
+
+    /// Advances the world one tick.
+    pub fn step(&mut self) {
+        self.tick += 1;
+        for i in 0..self.units.len() {
+            let Some(o) = self.units[i].order.as_ref() else { continue };
+            let (target, arrive) = (o.target, o.arrive);
+            let kind = &self.kinds[self.units[i].kind];
+            let (speed, flies, layer_i) = (kind.speed as i64, kind.flies(), kind.layer);
+            let pos = self.units[i].pos;
+            let d = pos.dist(target);
+            if d <= arrive {
+                self.arrive(i);
+                continue;
+            }
+            let wp = if flies { target } else { self.waypoint(i) };
+            let (vx, vy) = ((wp.x - pos.x) as i64, (wp.y - pos.y) as i64);
+            let len = pos.dist(wp);
+            if len == 0 {
+                self.units[i].waypoint = None;
+                continue;
+            }
+            let (mx, my) = if len <= speed { (vx, vy) } else { (vx * speed / len, vy * speed / len) };
+            let layer = &self.layers[layer_i];
+            let tries = [Pos::new(pos.x + mx as i32, pos.y + my as i32), Pos::new(pos.x + mx as i32, pos.y), Pos::new(pos.x, pos.y + my as i32)];
+            let new = tries.into_iter().find(|&p| layer.open_at(p)).unwrap_or(pos);
+            self.units[i].pos = new;
+            // Stuck: barely closer after a tick of trying.
+            let progress = d - new.dist(target);
+            let u = &mut self.units[i];
+            if progress * 4 < speed {
+                u.stuck += 1;
+            } else {
+                u.stuck = u.stuck.saturating_sub(2);
+            }
+            if (u.stuck > TICKS_PER_SECOND && d < arrive * 3) || u.stuck > 4 * TICKS_PER_SECOND {
+                self.arrive(i);
+            }
+        }
+        self.separate();
+    }
+
+    /// Pushes overlapping units apart. Ground units only push ground units, and
+    /// fliers only fliers. A moving unit that bumps a groupmate who has already
+    /// arrived, near the target, arrives too.
+    fn separate(&mut self) {
+        for c in self.cells.iter_mut() {
+            c.clear();
+        }
+        let cell_sub = CELL_TILES * TILE;
+        let cells_w = self.cells_w;
+        let cells_h = self.cells.len() as i32 / cells_w;
+        let cell_of = move |p: Pos| {
+            let cx = p.x.div_euclid(cell_sub).clamp(0, cells_w - 1);
+            let cy = p.y.div_euclid(cell_sub).clamp(0, cells_h - 1);
+            (cx, cy)
+        };
+        for (i, u) in self.units.iter().enumerate() {
+            let (cx, cy) = cell_of(u.pos);
+            self.cells[(cy * self.cells_w + cx) as usize].push(i as u32);
+        }
+        let mut arrivals = Vec::new();
+        for i in 0..self.units.len() {
+            let (cx, cy) = cell_of(self.units[i].pos);
+            for ny in (cy - 1).max(0)..=(cy + 1).min(cells_h - 1) {
+                for nx in (cx - 1).max(0)..=(cx + 1).min(self.cells_w - 1) {
+                    let cell = (ny * self.cells_w + nx) as usize;
+                    for k in 0..self.cells[cell].len() {
+                        let j = self.cells[cell][k] as usize;
+                        if j > i {
+                            self.push_apart(i, j, &mut arrivals);
+                        }
+                    }
+                }
+            }
+        }
+        for i in arrivals {
+            if self.units[i].order.is_some() {
+                self.arrive(i);
+            }
+        }
+    }
+
+    fn push_apart(&mut self, i: usize, j: usize, arrivals: &mut Vec<usize>) {
+        let (ki, kj) = (&self.kinds[self.units[i].kind], &self.kinds[self.units[j].kind]);
+        if ki.flies() != kj.flies() {
+            return;
+        }
+        let (ri, rj) = (ki.radius as i64, kj.radius as i64);
+        let (li, lj) = (ki.layer, kj.layer);
+        let (pi, pj) = (self.units[i].pos, self.units[j].pos);
+        let reach = ri + rj;
+        let d2 = pi.dist2(pj);
+        if d2 >= reach * reach {
+            return;
+        }
+        let (mut dx, mut dy) = ((pj.x - pi.x) as i64, (pj.y - pi.y) as i64);
+        let mut d = (d2 as u64).isqrt() as i64;
+        if d == 0 {
+            // Exactly on top of each other: split along a direction fixed by their ids.
+            let (ex, ey, _) = NEIGHBOURS[((self.units[i].id * 31 + self.units[j].id * 17) % 8) as usize];
+            (dx, dy, d) = (ex as i64 * 100, ey as i64 * 100, if ex != 0 && ey != 0 { 141 } else { 100 });
+        }
+        let overlap = reach - d.min(reach);
+        let (mi, mj) = (self.units[i].order.is_some(), self.units[j].order.is_some());
+        // A stopped unit gives way less than a moving one.
+        let (share_i, share_j) = match (mi, mj) {
+            (true, false) => (3, 1),
+            (false, true) => (1, 3),
+            _ => (2, 2),
+        };
+        let push_i = overlap * share_i / 4;
+        let push_j = overlap * share_j / 4;
+        let ni = Pos::new(pi.x - (dx * push_i / d) as i32, pi.y - (dy * push_i / d) as i32);
+        let nj = Pos::new(pj.x + (dx * push_j / d) as i32, pj.y + (dy * push_j / d) as i32);
+        if self.layers[li].open_at(ni) {
+            self.units[i].pos = ni;
+        }
+        if self.layers[lj].open_at(nj) {
+            self.units[j].pos = nj;
+        }
+        // Chain arrival.
+        for (a, b) in [(i, j), (j, i)] {
+            if let (Some(o), None) = (&self.units[a].order, &self.units[b].order)
+                && self.units[b].arrived_group == Some(o.group)
+                && self.units[a].pos.dist(o.target) < o.arrive * 2
+            {
+                arrivals.push(a);
+            }
+        }
+    }
+
+    /// A fingerprint of every unit's position and orders, for checking that two
+    /// runs went exactly the same way.
+    pub fn state_hash(&self) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut eat = |v: u64| {
+            for b in v.to_le_bytes() {
+                h ^= b as u64;
+                h = h.wrapping_mul(0x100_0000_01b3);
+            }
+        };
+        eat(self.tick);
+        for u in &self.units {
+            eat(u.id as u64);
+            eat(u.kind as u64);
+            eat(u.pos.x as u32 as u64);
+            eat(u.pos.y as u32 as u64);
+            eat(u.order.is_some() as u64);
+        }
+        h
+    }
+}

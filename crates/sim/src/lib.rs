@@ -3,3 +3,7 @@
 pub mod check;
 pub mod data;
 pub mod map;
+pub mod rng;
+pub mod scenario;
+pub mod terrain;
+pub mod world;

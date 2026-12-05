@@ -1,6 +1,8 @@
 //! What's on screen: the camera's view of the map, and the bottom panel with the minimap.
 
 use autorts_sim::map::{Map, TILE_PX, Tile};
+use autorts_sim::terrain::SUB;
+use autorts_sim::world::World;
 
 use crate::palette::{self, Index};
 use crate::present::{FB_H, FB_W, Framebuffer};
@@ -155,11 +157,60 @@ pub fn minimap_to_world(map: &Map, lx: i32, ly: i32) -> Option<(i32, i32)> {
     (mx >= 0 && my >= 0 && mx < mw && my < mh).then(|| (mx * TILE_PX + TILE_PX / 2, my * TILE_PX + TILE_PX / 2))
 }
 
+/// Fills a circle, clipped to the map view.
+fn disc(fb: &mut Framebuffer, cx: i32, cy: i32, r: i32, c: Index) {
+    for dy in -r..=r {
+        let sy = cy + dy;
+        if !(0..VIEW_H).contains(&sy) {
+            continue;
+        }
+        let half = ((r * r - dy * dy) as f64).sqrt() as i32;
+        fb.fill_rect(cx - half, sy, 2 * half + 1, 1, c);
+    }
+}
+
+/// Draws units as debug circles until the sprites exist: red for player 1, blue for
+/// player 2. Fliers float above a shadow, ringed in white.
+pub fn draw_units(fb: &mut Framebuffer, world: &World, cam: Camera) {
+    for fly in [false, true] {
+        for u in &world.units {
+            let k = &world.kinds[u.kind];
+            if k.flies() != fly {
+                continue;
+            }
+            let (sx, sy) = (u.pos.x / SUB - cam.x, u.pos.y / SUB - cam.y);
+            let r = k.radius / SUB;
+            if sx < -r - 2 || sx > VIEW_W + r + 2 || sy < -r - 24 || sy > VIEW_H + r + 2 {
+                continue;
+            }
+            let body = if u.owner == 1 { palette::UNIT_1 } else { palette::UNIT_2 };
+            if fly {
+                disc(fb, sx, sy + 12, r - 2, palette::SHADOW);
+                disc(fb, sx, sy, r + 1, palette::AIR_RING);
+            } else {
+                disc(fb, sx, sy, r + 1, palette::UNIT_OUTLINE);
+            }
+            disc(fb, sx, sy, r, body);
+        }
+    }
+}
+
+/// Draws the units on the minimap as single pixels.
+fn draw_minimap_units(fb: &mut Framebuffer, world: &World) {
+    let tile = TILE_PX * SUB;
+    for u in &world.units {
+        let c = if u.owner == 1 { palette::UNIT_1 } else { palette::UNIT_2 };
+        fb.set(MINIMAP_X + u.pos.x / tile, MINIMAP_Y + u.pos.y / tile, c);
+    }
+}
+
 /// Draws a whole frame.
-pub fn draw_frame(fb: &mut Framebuffer, map: &Map, cam: Camera) {
+pub fn draw_frame(fb: &mut Framebuffer, world: &World, cam: Camera) {
     fb.px.fill(palette::BLACK);
-    draw_world(fb, map, cam);
-    draw_panel(fb, map, cam);
+    draw_world(fb, &world.map, cam);
+    draw_units(fb, world, cam);
+    draw_panel(fb, &world.map, cam);
+    draw_minimap_units(fb, world);
 }
 
 #[cfg(test)]
@@ -169,6 +220,10 @@ mod tests {
 
     fn demo() -> Map {
         Map::parse(DEMO_MAP).unwrap()
+    }
+
+    fn empty_world() -> World {
+        World::new(demo(), Vec::new())
     }
 
     #[test]
@@ -195,7 +250,8 @@ mod tests {
 
     #[test]
     fn view_shows_the_right_tiles_at_every_edge() {
-        let map = demo();
+        let world = empty_world();
+        let map = &world.map;
         let mut fb = Framebuffer::new();
         let corners = [
             Camera { x: 0, y: 0 },
@@ -205,7 +261,7 @@ mod tests {
             Camera { x: 1234, y: 777 },
         ];
         for cam in corners {
-            draw_frame(&mut fb, &map, cam);
+            draw_frame(&mut fb, &world, cam);
             // Check the middle of every visible tile against the map.
             for sy in (0..VIEW_H).step_by(7) {
                 for sx in (0..VIEW_W).step_by(7) {
@@ -224,9 +280,10 @@ mod tests {
 
     #[test]
     fn minimap_matches_the_map_and_clicks_land_where_they_should() {
-        let map = demo();
+        let world = empty_world();
+        let map = &world.map;
         let mut fb = Framebuffer::new();
-        draw_frame(&mut fb, &map, Camera { x: 0, y: 0 });
+        draw_frame(&mut fb, &world, Camera { x: 0, y: 0 });
         // The view outline covers the top-left; check the rest pixel by pixel.
         for y in 20..map.height() {
             for x in 0..map.width() {
@@ -234,11 +291,11 @@ mod tests {
                 assert_eq!(got, minimap_color(map.tile(x, y)), "minimap ({x}, {y})");
             }
         }
-        assert_eq!(minimap_to_world(&map, MINIMAP_X, MINIMAP_Y), Some((16, 16)));
-        assert_eq!(minimap_to_world(&map, MINIMAP_X - 1, MINIMAP_Y), None);
+        assert_eq!(minimap_to_world(map, MINIMAP_X, MINIMAP_Y), Some((16, 16)));
+        assert_eq!(minimap_to_world(map, MINIMAP_X - 1, MINIMAP_Y), None);
         let mut cam = Camera { x: 0, y: 0 };
-        let (wx, wy) = minimap_to_world(&map, MINIMAP_X + 95, MINIMAP_Y + 95).unwrap();
-        cam.center_on(wx, wy, &map);
+        let (wx, wy) = minimap_to_world(map, MINIMAP_X + 95, MINIMAP_Y + 95).unwrap();
+        cam.center_on(wx, wy, map);
         assert_eq!(cam, Camera { x: map.width_px() - VIEW_W, y: map.height_px() - VIEW_H });
     }
 

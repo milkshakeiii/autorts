@@ -33,6 +33,11 @@ pub const START_1: Index = 28;
 pub const START_2: Index = 29;
 pub const BASE: Index = 30;
 pub const BASE_EDGE: Index = 31;
+pub const UNIT_1: Index = 32;
+pub const UNIT_2: Index = 33;
+pub const UNIT_OUTLINE: Index = 34;
+pub const AIR_RING: Index = 35;
+pub const SHADOW: Index = 36;
 
 /// The palette's colors, as 0x00RRGGBB.
 pub struct Palette {
@@ -77,6 +82,12 @@ impl Palette {
         set(START_2, rgb(60, 90, 220));
         set(BASE, rgb(230, 230, 230));
         set(BASE_EDGE, rgb(170, 170, 170));
+        // Debug units until the sprites exist.
+        set(UNIT_1, rgb(220, 40, 40));
+        set(UNIT_2, rgb(40, 70, 220));
+        set(UNIT_OUTLINE, rgb(24, 20, 16));
+        set(AIR_RING, rgb(250, 250, 250));
+        set(SHADOW, rgb(70, 60, 44));
         Palette { colors }
     }
 

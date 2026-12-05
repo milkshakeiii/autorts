@@ -122,6 +122,17 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
   - 400 units run headless at 100× real time or better;
   - the same seed gives the same positions after 10 minutes.
 
+**Done (2026-12-05).** All five checks are automated: `cargo test --workspace`, and `cargo run --release -p autorts-tools -- bench-move` for speed.
+- **Speed:** 400 units moving ran at about 145× real time.
+- **How it works:**
+  - Positions are whole numbers of sub-pixels (256 per pixel).
+  - Ground units follow a flow field toward their goal, shared by everyone headed to the same tile. They look ahead for the farthest point they can walk to in a straight line, so paths aren't zigzags.
+  - Overlapping units are pushed apart, and a stopped unit gives way less than a moving one.
+  - A group stops in a circle sized to fit it, and a unit that bumps a groupmate who has already arrived stops too.
+- **Unit sizes:** a unit's radius comes from its size: 8, 11 and 16 pixels for small, medium and large. Large units are too big for one-tile gaps.
+- **For now:** the window and `tools movement-frames` run a movement demo (groups of both factions crossing the map) with units drawn as debug circles.
+- **Checker:** a flier's melee must target only fliers, after Henry's rule of 2026-12-04.
+
 ### Stage 3: economy and production
 
 - **Build:**

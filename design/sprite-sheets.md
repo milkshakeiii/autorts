@@ -2,7 +2,7 @@
 
 Everything the sprite tests learned about getting a unit's animations to look right, so each new sprite sheet doesn't rediscover it. Sources: [`../art-tests/nano-banana-sprites/RESULTS.md`](../art-tests/nano-banana-sprites/RESULTS.md) (Megabeast, Dinosaur, Airship) and [`../art-tests/nano-banana-sprites/SMALL_SWIM_CLIMB.md`](../art-tests/nano-banana-sprites/SMALL_SWIM_CLIMB.md) (scout, jumps, cliffs). Henry's verdicts are quoted. Claude's measures and proposals are marked as such.
 
-**Henry's eye on the GIFs is still the gate.** "there might be some human judgement needed but we can get to animations that I'm happy with" (2026-12-05). This list gets a new sheet most of the way, and Henry's look does the rest.
+**Henry's eye on the GIFs is still the gate.** "there might be some human judgement needed but we can get to animations that I'm happy with" (2026-12-05). This list gets a new sheet most of the way, and Henry's look does the rest. It's a start, and grows as new sheets need more (Henry: "we may need to add to that … looks ok for a start though").
 
 ## 1. Generating with PixelLab
 
@@ -136,6 +136,10 @@ Each of these is measured in the test's [`check.py`](../art-tests/nano-banana-sp
 
 ## Still open
 
+- **Other body plans.** Henry: "four-legged creatures may need some attention." The placement and jump work was done only on two-legged units, the scout and the Dinosaur. Claude's notes on what may not carry over:
+  - The feet measure takes the lowest pixel on each side of the body's middle. That suits two feet seen from in front or behind. A four- or six-legged unit facing east or west has its feet spread along its body, front pair and back pair, so its lowest pixel on each side may be the same pair of feet.
+  - Its stride and its takeoff edge may need the front and back pairs measured apart.
+  - The Megabeast, the six-legged test unit, walked well with PixelLab's template except facing north-west and south-west, which needed its north-east walk flipped. It hasn't jumped or been placed on terrain yet, so it's the unit to try this on.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

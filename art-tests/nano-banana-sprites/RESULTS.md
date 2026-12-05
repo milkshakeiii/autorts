@@ -8,7 +8,7 @@ Run by Claude Code on 2026-12-04, following [`PLAN.md`](PLAN.md) with the change
 
 By route, for each unit:
 - **A, Nano Banana alone:** dropped after the soldier test.
-- **C, Nano Banana's master turned and animated by PixelLab:** the full set is made for all three units: 8 facings, and walk (or fly) in two styles, attack and death, each in all 8 directions. Henry has judged only the Dinosaur's lower-right walks so far. The rest is waiting for his look.
+- **C, Nano Banana's master turned and animated by PixelLab:** the full set is made for all three units: 8 facings, and walk (or fly) in two styles, attack and death, each in all 8 directions. Henry has now looked at it (below): most of it looks pretty good, and he marked the attacks, two deaths and two directions of the Megabeast's walk to redo.
 - **B, PixelLab alone:** its 8 facings and one lower-right walk per unit, for comparison. Claude's read on the facings: its designs drift from the unit text (below), so route C got the full set.
 
 **Claude's read, pending Henry:** route C, using PixelLab's own walking template wherever the unit walks. For anything that loops, check the loop point: the Airship's PixMiniMax flight doesn't loop cleanly.
@@ -36,9 +36,20 @@ Three Dinosaur walks facing lower right, shown exactly as PixelLab delivered the
 
 Henry: "the difference is night and day" from the Nano Banana walks, which he judged "50x" worse. **The gate passed**, so the rest of step 3 ran.
 
+## Henry's look at the full set
+
+Henry watched the lower-right overview and the Megabeast's template walk in all 8 directions: "a lot of these animations look pretty good". He circled the ones that need redoing:
+- all three attacks (Megabeast, Dinosaur and Airship);
+- the Dinosaur's and the Airship's deaths (not the Megabeast's);
+- the Megabeast's template walk facing north-west and south-west.
+
+The Airship's jump at the loop point didn't bother him much, though some directions, west for example, will probably look wrong in the game. What's wrong with the circled ones isn't recorded yet.
+
 ## Custom recolouring (added at Henry's request)
 
 Before much artistic design, Henry asked to try player-chosen colours on the generated sprites ([`recolour.py`](recolour.py)). It works the way the game would: each unit's sprites in `sprites/` are indexed on one shared palette (24 colours plus a 4-step blue team ramp), so recolouring is a palette swap. The frames themselves don't change.
+
+**Henry: keep it.** "I love being able to swap the main colors as well as the team band. Let's keep that and even lean into color customization more where we can."
 
 - **Team band:** the 4 team entries are replaced by a ramp built from a freely chosen colour. The picks: red, hot pink, lime, gold, black, white and teal, next to the blue as made.
 - **A second material:** one main material per unit, picked from the palette by hue, saturation and value, recoloured with three themes, each with a team colour on top:

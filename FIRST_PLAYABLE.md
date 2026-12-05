@@ -37,7 +37,7 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
 
 **Screen**
 - **Size:** 960×540, as Henry leaned. It's scaled by the largest whole number that fits (2× on 1080p, 4× on 4K), with black bars around any remainder.
-- **Palette:** one shared 256-color palette, with a reserved band of 8 indices for player color.
+- **Palette:** one shared 256-color palette, with a reserved band of 8 indices for player color. Henry wants a unit's main colors recolorable too, not just the team band, so this band will likely grow ([`design/art.md`](design/art.md)).
 - **Scanlines:** none.
 
 **Simulation**

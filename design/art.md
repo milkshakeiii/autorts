@@ -14,7 +14,8 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
   - **Reopened** the same evening: "Maybe this is a reason to use pixel art." A subagent is researching whether Nano Banana can output sprite sheets that animate a full unit.
 - The first playable gets a full attempt at art, with facings and animations, from whichever route passes the test: "it's AI generated, after all."
 - **Henry is consulted on the real skins.** For the skins we add beyond the test units, ask Henry about theme, artistic direction and color palette before making them. The test units (Megabeast, Dinosaur, Airship) don't set the direction.
-- **Test custom recoloring before going far into artistic design.** Player color customization should be tried on generated sprites first, since how well sprites recolor may shape the art direction and palette. The PixelLab test only checks a simple version: shifting the blue team band into 8 fixed player colors.
+- **Test custom recoloring before going far into artistic design.** Player color customization should be tried on generated sprites first, since how well sprites recolor may shape the art direction and palette. The PixelLab test tried freely chosen team colors, plus one main material recolored per unit, by palette swap.
+- **Color customization covers a unit's main colors, not just the team band** (after the recoloring test): "I love being able to swap the main colors as well as the team band. Let's keep that and even lean into color customization more where we can."
 
 ## Can Nano Banana make the sprites? Research summary (2026-12-04)
 
@@ -54,6 +55,21 @@ Henry judged three PixelLab Dinosaur walks ([`../art-tests/nano-banana-sprites/R
 
 Against the Nano Banana walks, "the difference is night and day". So PixelLab is the sprite route, and the rest of the PixelLab test runs. The 3D route stays only as a fallback.
 
+## PixelLab's full test set (2026-12-04)
+
+PixelLab made all three test units' full sets: 8 facings plus walk, attack and death in all 8 directions, from Nano Banana's masters ([`../art-tests/nano-banana-sprites/RESULTS.md`](../art-tests/nano-banana-sprites/RESULTS.md)). It cost $1.12 in PixelLab credits, about $0.35 a unit.
+
+- **Henry:** "a lot of these animations look pretty good."
+- **To redo:** all three attacks, the Dinosaur's and the Airship's deaths, and the Megabeast's walk facing north-west and south-west.
+- **The recoloring test:** Henry loved swapping the main colors as well as the team band (decided, above).
+
+## Claude's notes on recolorable main colors
+
+- **Freely chosen colors still fit one 256-color palette.** The reserved indices are filled with each player's chosen ramps when a match starts, so they needn't be fixed colors.
+- **The reserved band grows with each recolorable material.** For example, a team color plus two materials, at 8 shades each, is 24 indices per player, or 48 in a 1v1.
+- **Per-unit-type choices would multiply that by the number of unit types.** Shorter ramps (the test used 4 shades) or player-wide primary and secondary colors would keep it down.
+- **Sprites need their recolorable materials marked.** The test picked them by hue, which also caught the Megabeast's tusks and legs with its bone plates. Asking PixelLab for flat, distinct material colors, or tagging palette entries per sprite, would make it reliable.
+
 ## PixelLab (Henry asked, 2026-12-04)
 
 From PixelLab's own docs; no independent quality tests were found.
@@ -61,7 +77,13 @@ From PixelLab's own docs; no independent quality tests were found.
 - **What it is:** a tool made for pixel-art game sprites. It runs in the browser or as an Aseprite extension, and has an API and an MCP server (`https://api.pixellab.ai/mcp`), so Claude can call it directly.
 - **Facings:** it makes all 8 facings in one run (S, SE, E, NE, N, NW, W, SW), from a low top-down, high top-down or side camera, at up to 168×168 px per frame.
   - It can start from text, from 1–4 concept images (so Nano Banana concept art could feed it), or rotate a single sprite you give it.
-  - Cost: 10 "generations" per run at up to 85 px. It needs a paid tier, and the prices didn't load on its site.
+  - Cost: 10 "generations" per run at up to 85 px.
+- **Subscription tiers** (from pixellab.ai's pricing section, read 2026-12-04; some tools use more than one generation per image):
+  - **Free trial:** 40 generations, then 5 slower ones a day; images up to 200×200; basic text animation; API and MCP access; no map tools.
+  - **Tier 1, Pixel Apprentice:** $12 a month, falling to $9 over months, or about 25% off yearly. 2,000 generations a month; images up to 320×320; text and skeleton animation; map tools. PixMiniMax animation needs at least this tier.
+  - **Tier 2, Pixel Artisan:** $24 a month. 5,000 generations; up to 10 jobs at once with priority; images up to 512×512; experimental tools.
+  - **Tier 3, Pixel Architect:** $50 a month. 10,000 generations; up to 20 jobs at once; a say in what the team builds next.
+  - Generated images can be used commercially at every tier, but not to train models.
 - **Animation:** animating from text, skeleton-based animation, and interpolating between frames.
 - **Limits:**
   - 8 directions at most. Brood War had 32; 8 is closer to Warcraft II.

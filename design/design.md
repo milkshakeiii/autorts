@@ -68,6 +68,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - The test fights for counterability happen on a mix of terrains, and the goldfish runs on maps with water and cliffs too.
 - *Many Worlds* is not a priority: "I think it might make a good soundtrack and unit art inspiration."
 - It runs on desktop.
+- Screen size: leaning toward 960×540, scaled by whole multiples (2× on 1080p, 4× on 4K).
 - The first matches try the experiment: the player places buildings and queues units, and the bot controls the units. "We'll consider other playstyles if we have to."
 - A unit's look is picked from a library of sprites, with color customization available (proposed, with a question mark).
 - A player can only pick sprites that fit the unit: its movement type and attack type, not its size.
@@ -78,7 +79,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 
 Asked one at a time.
 
-- Screen size: it's between 640×360 and 960×540. Which one?
+- Should everything share one 256-color palette, as in Brood War, with a reserved band of colors for player color customization?
 - Waiting on the Nano Banana sprite-sheet research before choosing between 3D models and generated pixel sprites. Henry will run the hands-on test with Claude Code on his computer, where the Gemini CLI is authenticated; the test plan goes in this repo.
 
 Still to ask later:

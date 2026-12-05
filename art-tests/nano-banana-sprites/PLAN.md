@@ -1,6 +1,6 @@
-# Nano Banana sprite-sheet test
+# Sprite generation test: Nano Banana and PixelLab
 
-A hands-on test of whether Nano Banana can make the sprites for one full Brood War style unit. Henry asked for it on 2026-12-04.
+A hands-on test of whether Nano Banana, PixelLab, or the two together can make the sprites for one full Brood War style unit. Henry asked for it on 2026-12-04.
 
 The research behind it is summarized in [`../../design/art.md`](../../design/art.md). This plan is meant to be run by Claude Code on Henry's computer, where the `gemini-api` CLI is already authenticated.
 
@@ -12,7 +12,11 @@ The research behind it is summarized in [`../../design/art.md`](../../design/art
   - `gemini-nano-banana-2.1` (the main candidate, and the CLI's default);
   - `gemini-3-pro-image` (Nano Banana Pro, the comparison).
 - **Extraction:** use `nb-pixel extract` from Henry's repo `milkshakeiii/naibihpma-arcade`, `tools/nb-pixel/`. Clone it if it isn't on this computer. Don't push changes to that repository. If you need to change the tool, copy it into `work/` here.
-- **Budget:** at most 120 generation calls in total (about $10–15). Stop and report if you'd go over.
+- **PixelLab:** Henry has PixelLab API access set up on this computer. Find how it's set up (an environment variable, the SDK, or the MCP server at `https://api.pixellab.ai/mcp`). Read https://www.pixellab.ai/llms.txt and the API docs it links to for the exact endpoints and parameters. Never print or commit the key.
+- **Budget:**
+  - Nano Banana: at most 120 generation calls (about $10–15).
+  - PixelLab: check the account's remaining generations first, use at most 200, and stop earlier if that would be more than half of what's left.
+  - Stop and report if you'd go over either budget.
 - **Files:**
   - Raw model outputs go in `raw/`, and intermediate files in `work/`. Both are ignored by git.
   - Commit only the scripts, the extracted sprites, the contact sheets, the animated previews and `RESULTS.md`, then push to `main`.
@@ -70,6 +74,20 @@ All of these use the lower-right (SE) direction sprite, except where a second di
 
 Repeat P1, P2 and the P3 walk strip (SE ×3) with `gemini-3-pro-image`. That's about 10 calls. If Pro rejects 8:1, use the 4×2 grid at 16:9.
 
+## Step 4b: PixelLab
+
+Use the high top-down camera and a 64×64 canvas (the cheapest size tier, up to 85 px). Describe the unit with the [U] block, adapted to PixelLab's prompt fields; leave out the magenta background, since PixelLab outputs transparency. Record the generations each call uses.
+
+| Test | Runs | What |
+|---|---|---|
+| L1, facings from text | 2 | Create a character with 8 directions from the unit description |
+| L2, facings from the Nano Banana master | 2 | Rotate the step 1 master into 8 directions (the rotate-from-one-image or concept-plus-style tool, whichever the API offers) |
+| L3, walk | 1 per character | Animate the better of L1 and L2 walking, with the text or skeleton animation tool, in every direction it supports |
+| L4, attack | 1 per character | The same, firing the rifle |
+| L5, death | 1 per character | The same, being destroyed, if the API supports it |
+
+Run the same checks as below. Layout (check 1) only applies to frames PixelLab returns in a sheet.
+
 ## Step 5: processing and checks
 
 Write `check.py`. For each sheet:
@@ -107,15 +125,23 @@ Put these in this folder:
 - `previews/`: an animated GIF of each walk, attack and death at ×4, at about 10 frames a second, plus every facing side by side.
 - `RESULTS.md`:
   - a table of every test and check with its numbers and pass or fail;
-  - calls made and approximate cost;
+  - calls made and approximate cost, and PixelLab generations used;
   - anything that didn't work as written;
   - the verdict under the decision rule below.
 
-**Decision rule** (from the research):
+**Decision rule** (from the research). Judge each route separately:
+- **A.** Nano Banana alone.
+- **B.** PixelLab alone (L1, L3–L5).
+- **C.** Nano Banana's master turned and animated by PixelLab (L2–L5).
 
-- **Viable for direct sprites:** for both the SE and E walks, at least 1 of 3 sheets passes checks 1–7, 10 and 11 after automatic alignment, and P2 passes check 8 for all 6 cells in at least 1 of 3 tries.
-- **Cycles pass but facings fail:** use Nano Banana for each direction's animation cycles, and get the facings from 3D renders or a dedicated tool such as PixelLab.
-- **Cycles fail:** use Nano Banana for concept art only.
+A route is **viable** if:
+- its walk passes checks 2–7, 10 and 11 after automatic alignment in at least 2 directions;
+- its facings pass check 8 for every direction it made;
+- the attack and death pass checks 3–7.
+
+For Nano Banana that means at least 1 of 3 sheets per test.
+
+If several routes are viable, recommend the one with the best eye-check scores and the least cleanup. If Nano Banana's cycles pass but its facings fail, say whether route C fixes the facings. If no route is viable, say which checks failed most, so the 3D route can be weighed.
 
 ## Step 7 (only if Henry asks): mannequin references
 

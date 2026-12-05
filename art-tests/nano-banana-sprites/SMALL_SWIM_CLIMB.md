@@ -215,11 +215,11 @@ Henry: "still off. they walk past the edge before beginning the jump, for one th
 
 **Fourth try: the feet set takeoff and landing**, as on the east-west cliffs. Going down, the front foot stops on the rim's rock, behind the dark edge line, before the jump. Going up, the unit jumps once its front foot reaches the edge, and the carried distance goes after the landing: it lands with its back foot that far onto the plateau. Going down it lands with its back foot that far past the edge. The GIFs above are this try.
 
-What's different from the other facings (Claude's read, before Henry's verdict):
+What's different from the other facings (Claude's read; Henry's verdict follows):
 - **The face is hidden.** The plateau is drawn a tile higher than its footprint, so its north edge covers the tile of low ground at its foot. On screen there's the plateau's edge, then low ground in its shadow.
 - **There's no band to cross on screen.** A south-facing cliff's face is a tile of screen, and an east or west one is a column. Facing north, the plateau and the low ground meet at the edge, and the jump crosses only that edge. On screen it moves just the half walking speed it carries, though it travels a tile over the ground.
-- **So the sim's cliff doesn't fit there.** In the sim a cliff is a one-tile band of tiles that walkers can't enter, in screen tiles. On a north-facing cliff both sides of the edge are walkable, so the cliff is a wall between two tiles instead. Stage 7's map and pathfinding would need that.
+- **So the sim's cliff doesn't fit there.** In the sim a cliff is a one-tile band of tiles that walkers can't enter, in screen tiles. On a north-facing cliff both sides of the edge are walkable, so the cliff is a wall between two tiles instead. Henry asked for this to be recorded: "the simulation needing to change (north-facing cliffs don't have a blocked-off row)". It's a Stage 7 build item in [`../../FIRST_PLAYABLE.md`](../../FIRST_PLAYABLE.md).
 - **No unit is drawn behind the plateau.** On these paths the feet never pass south of the edge after takeoff going down, or before landing going up.
 - **No new art for units.** Their north and south jumps serve both kinds of cliff.
 
-**Henry's verdict:** to come.
+**Henry's verdict on the fourth try (2026-12-05):** "scout looks about right. dinosaur south: up looks okay. dinosaur north: down still goes slightly too far off the clifif before jumping, but we're close." So north-facing cliffs work too. The Dinosaur's drop off the edge still needs its takeoff nudged back a little; that's left for production, where each unit's jumps get Henry's eye anyway.

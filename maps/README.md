@@ -36,6 +36,8 @@ Claude's draft of the handmade 1v1 map for the first playable version (Henry: "y
 | `1`, `2` | each player's starting main building | red, blue |
 | `B` | an expansion's base spot (4×3) | white |
 
+**To change: north-facing cliffs don't have a blocked-off row** (Henry, 2026-12-05, after the sprite test's mock cliffs). The plateau hides the rock face, so on screen high ground meets low ground at an edge, and units walk right up to it from both sides. A `#` tile with low ground to its north and high ground to its south becomes low ground, with a wall along its south edge that only climbers and fliers cross. This map has 44 such tiles out of its 158 cliff tiles; the south-facing and east or west ones stay `#`, and the 14 corners where a cliff turns need a rule too. See [`../FIRST_PLAYABLE.md`](../FIRST_PLAYABLE.md), Stage 7.
+
 ## Claude's choices, open to change
 
 - **Energy nodes are small,** 2×2 rather than Brood War's 4×2 geysers, since energy is scattered. The drafts' Refinery and Extractor are 2×2 to match.

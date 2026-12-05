@@ -245,12 +245,13 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
 **Before making any skins, stop and ask Henry about their theme, artistic direction and color palette.** The test units don't set the direction. Test custom recoloring on generated sprites first, since how well they recolor may shape the art direction and palette ([`design/art.md`](design/art.md)).
 
 - **Build:**
-  - unit sprites, with 8 facings and walk, attack and death animations, from the route that passed Henry's eye in the sprite test;
+  - unit sprites, with 8 facings and walk, attack and death animations, from the route that passed Henry's eye in the sprite test, following [`design/sprite-sheets.md`](design/sprite-sheets.md);
     - attack animations without their projectiles, which are separate sprites;
     - flying units' deaths stay in the sky;
     - north and south facings that face straight (the test Dinosaur's were turned about 45 degrees);
     - each animation's ground point at the feet, not its lowest pixel (a long tail facing north hangs below the feet);
-  - climbers' cliff jumps: the game moves the unit only while the jump is in the air, eased, and keeps half its walking speed through the air; the cliff's height is drawn as one tile, so a jump down an east or west cliff also moves a tile south, and a jump up a tile north; a cliff facing north hides its face, so a jump off it crosses only the edge and lands in the plateau's shadow, which makes that cliff a wall between two tiles rather than a band; swimmers become boats on water ([`design/art.md`](design/art.md));
+  - climbers' cliff jumps: the game moves the unit only while the jump is in the air, eased, and keeps half its walking speed through the air; the cliff's height is drawn as one tile, so a jump down an east or west cliff also moves a tile south, and a jump up a tile north; a cliff facing north hides its face, so a jump off it crosses only the edge and lands in the plateau's shadow; swimmers become boats on water ([`design/art.md`](design/art.md));
+  - **the sim's north-facing cliffs:** "north-facing cliffs don't have a blocked-off row" (Henry, 2026-12-05). The plateau hides the rock face, so on screen the high ground meets the low ground at an edge, and the row in front of it is low ground in the plateau's shadow, which units walk on. So a cliff facing north is a wall along the edge between two tiles, not a row of `#` tiles. Walkers can't cross the wall and climbers jump it, so movement, pathfinding and the map format need to know about it. The demo map has 44 north-facing `#` tiles, which would become low ground ([`maps/README.md`](maps/README.md));
   - walk animations that play at the unit's speed: the game advances the walk by distance moved, one frame per stride measured for each facing, so units built with different speeds keep their feet planted (Henry, 2026-12-05);
   - terrain tiles (low and high ground, cliffs, ramps, water, matter, energy);
   - building sprites;

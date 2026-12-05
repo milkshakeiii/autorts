@@ -1,0 +1,141 @@
+# Making a unit's sprite sheet: what it takes to look right
+
+Everything the sprite tests learned about getting a unit's animations to look right, so each new sprite sheet doesn't rediscover it. Sources: [`../art-tests/nano-banana-sprites/RESULTS.md`](../art-tests/nano-banana-sprites/RESULTS.md) (Megabeast, Dinosaur, Airship) and [`../art-tests/nano-banana-sprites/SMALL_SWIM_CLIMB.md`](../art-tests/nano-banana-sprites/SMALL_SWIM_CLIMB.md) (scout, jumps, cliffs). Henry's verdicts are quoted. Claude's measures and proposals are marked as such.
+
+**Henry's eye on the GIFs is still the gate.** "there might be some human judgement needed but we can get to animations that I'm happy with" (2026-12-05). This list gets a new sheet most of the way, and Henry's look does the rest.
+
+## 1. Generating with PixelLab
+
+**Route**
+- Nano Banana makes concept art and standing masters only. Its walks shimmer, because every frame is a fresh painting; of 13, Henry found none usable.
+- PixelLab makes the facings and animations, in its high top-down view.
+  - **From a master:** turn it into 8 facings with `/generate-8-rotations-v3`, then import them as a character. The character tool wants a south-facing reference, so turn first.
+  - **From text:** use `/create-character-v3` for small units, since Nano Banana can't draw at an exact 32 px. The 32 px scout came out fine this way.
+- Character templates: `mannequin` for two-legged units, `custom` for the rest. `custom` has no skeleton, so its animations come from text.
+
+**Facings**
+- **Check that north and south face straight.** The test Dinosaur's were turned about 45 degrees, and every walk and jump made from them inherited the turn. Henry spotted it: "it faces not-south and not-north".
+  - The 8-direction turn drew north turned twice, even with a straight south kept.
+  - The fix: PixelLab's single-image `/rotate` from a straight south. It takes only 16, 32, 64 or 128 px canvases, so pad and crop.
+- **Remaking animations from corrected facings:**
+  - Most animations take the facing as a custom start frame, one direction per request.
+  - The walking template won't take a start frame. Instead, import a corrected copy of the character: `/create-character-v3` with the reference plus 7 direction images, which costs 0.25 generations and draws nothing. Then run the template on the copy.
+- **Make 5 directions** (south, south-east, east, north-east, north) **and mirror the west side**, as Brood War did. Henry OK'd this, but judge it per unit, because one-sided details swap sides. The Dinosaur's north-east nearly faced east, so flipped, it nearly faced west.
+
+**Animations**
+- **Walk:** PixelLab's own walking template (PixMiniMax, `template_action: walking`). Henry: "very usable".
+- **Everything else:** PixMiniMax from text, at 8 frames, 1 generation per direction.
+  - v3 costs 2–3 generations, and on rerolls Henry passed only 2 of its 5 against all 5 of PixMiniMax's.
+- **Texts that worked:**
+  - Say it stays in place: "jumps in place: crouches, springs up, then lands … it stays on the same spot".
+  - End on the start pose: "then returns to the starting pose".
+  - Say where an effect comes from and keep it small: "the flash is at the shoulder cannon, nothing on the ground".
+  - Rule out stray effects: "no lightning, no glow".
+  - Leave projectiles out of attacks; they're separate sprites.
+  - For the team band, ask for "a saturated pure blue sash … no other blue anywhere".
+- **Don't ask for:**
+  - **swimming:** at both sizes PixelLab drew the unit wading in and sinking, so units become boats on water;
+  - **climbing:** PixelLab drew rock into the sprite, so a jump crosses cliffs instead (section 4).
+- **Look for:**
+  - a weapon passing through the body (the scout's spear did, even after a reroll);
+  - a loop point that doesn't match (the Airship's flight);
+  - a team band that turns out of view and flickers (the Dinosaur's banner);
+  - frames touching the canvas edge.
+- **API quirks:**
+  - A request takes only as many directions as the account has free job slots; resubmit the rest.
+  - Animation canvases can come out bigger than the character's (the 32 px scout's are 44 px).
+  - One flight came back with its starting pose stored as frame 1 of 9; drop it.
+- **Don't re-snap frames.** PixelLab keeps each animation aligned on one canvas, and snapping would erase bobs and falls.
+- **Palette:** PixelLab delivered 1,200–2,000 colours per unit, mapped to the game palette afterwards. Its `target_palette` option is untested.
+
+## 2. Where a frame stands: the ground point
+
+- **The ground point is the feet, not the lowest pixel.** Feet: the lowest pixel on each side of the body's middle (its median column), averaged.
+  - **Facing north, a long tail hangs below the feet.** On the Dinosaur it hung 17 to 21 px below them, so placing it by its lowest pixel started its jump halfway up the cliff. Trace the tail up from its tip, row by row, until it widens into the body, and leave it out.
+- **Walks are placed by their feet averaged over the cycle,** between the front and back foot. A single frame's foot swings by up to 11 px, and placing by one frame made the Dinosaur "land a little high".
+- **Facing east or west, a long body is placed sideways by its middle,** for the walk and the jump alike. The Dinosaur's jump drew its feet about 11 px further back than its walk, so placing by the feet slid it back and it landed short. Placed by its body, "up looks better".
+
+## 3. Walking speed
+
+- **A walk advances by distance moved:** one frame per stride, measured for each facing (Henry: "we need to slow down the speed of the animations themselves when people build units with different speeds"). Then any speed keeps the feet planted.
+- **Strides differ by facing,** because the high top-down view foreshortens north and south. Claude's measure, of how far the planted foot moves per frame:
+
+  | Unit | East | South |
+  |---|---|---|
+  | Dinosaur, 96 px | 10.5 px | 4.5 px |
+  | Scout, 32 px | 2.25 px | not measured |
+
+- **Check it on pebbled ground,** where sliding feet show. For the Dinosaur Henry picked 4 px a tick at the mock's 20 ticks a second (80 px a second) as looking best.
+- *Claude's note:* strides were measured by hand from the frames. Production needs this measured automatically, per facing.
+
+## 4. Jumps across a one-tile cliff
+
+A jump is made in place, and the game moves the unit. All of this passed Henry's eye on both test units.
+
+**Timing, from the jump's own frames**
+- **Air frames:** the feet are lifted at least a quarter of the highest lift, and at least 2 px.
+- **Before the air:** skip frame 0, a standing pose. Play the crouch frames 2 ticks each, with the unit still.
+- **In the air:** 2 ticks a frame, and the unit moves only in the air.
+- **Landing:** the first landing frame holds 2 ticks, any later ones 1. The crossing takes about 0.6 to 0.7 s.
+
+**The path**
+- **Over the ground:** an even speed.
+- **Up or down:** eased like a real jump. Going up is fast then slowing, `1 − (1 − u)²`; coming down is slow then falling, `u²`.
+- **Carry:** every jump keeps half the unit's walking speed through the air, so it covers 0.5 × speed × ticks in the air beyond the cliff itself. The Dinosaur needed it to stop landing high; the scout looked right with or without it.
+
+**Takeoff and landing, by the feet**
+- **Taking off:** the front foot is at the edge, never past it. (The south-facing jumps passed placed by their average foot, before this rule; the east-west and north-facing ones needed it.)
+- **Landing:** the back foot is clear of the edge.
+- **Where the carried distance goes:**
+  - going down, after the landing (it lands that far past);
+  - going up a south, east or west face, before the takeoff (it takes off that far short);
+  - going up a north-facing edge, after the landing. Taking off short there was "too early".
+
+## 5. Cliffs, facing by facing
+
+**Cliff height is an illusion.** A one-tile cliff is drawn one tile tall, so going down a cliff moves a unit a tile south on screen, and going up a tile north. Henry: "the height is an illusion, right?"
+
+| The cliff faces | On screen | Going down | Going up |
+|---|---|---|---|
+| South | A tile-tall rock face | Jumps a tile south, down the face, facing south | Jumps a tile north, facing north |
+| East or west | A one-tile column of face | A tile sideways plus a tile south, still facing east or west | A tile sideways plus a tile north |
+| North | No face: the plateau's edge, with low ground in its shadow in front of it | Hops out over the edge and falls back, landing just past it, facing north | Rises from the edge and comes down onto the plateau, facing south |
+
+- **North-facing, the unit travels a tile over the ground** (the tile hidden behind the plateau) while dropping a tile, so on screen it moves only the carried distance.
+  - Leaping two tiles, over the shadow too, looked wrong: "Are they jumping over the end of the shadow lol?"
+  - The shadow is part of the look: "you removed the shadow instead of fixing their jump?"
+- **The sim:** "north-facing cliffs don't have a blocked-off row". A north-facing cliff is a wall between two tiles, while the other facings are a row of cliff tiles ([`../FIRST_PLAYABLE.md`](../FIRST_PLAYABLE.md), Stage 7).
+- **Placeholder art:** hatching on an east-west face slopes down toward the low side, with the drop.
+- **No extra unit art:** the north and south jumps serve north-facing and south-facing cliffs alike.
+
+## 6. Judging
+
+- **Henry's eye decides; the numbers only flag.** The checks flagged the walk Henry called "very usable", and passed Nano Banana walks that looked bad in motion.
+- **What makes a GIF worth judging:**
+  - it shows units moving on terrain, at the unit's speed;
+  - the ground is pebbled, so sliding shows;
+  - before and after lanes sit side by side, each labelled;
+  - previews are at ×2 to ×4, with a still at the game's own scale.
+- **Things Henry caught that the numbers didn't:**
+  - facings turned 45 degrees;
+  - landing high, landing short, starting late;
+  - feet stepping past the edge before a jump;
+  - a spear passing through the body;
+  - a projectile inside an attack;
+  - jumping over the shadow.
+- **Before showing a GIF,** look at its frames for framing, pops between animations, and the feet against the edge (Claude's habit). Claude's read is marked as Claude's and never counts as a pass.
+
+## 7. What a sheet should carry into the game (Claude's proposal)
+
+Each of these is measured in the test's [`check.py`](../art-tests/nano-banana-sprites/check.py) and could be computed when a sheet is imported, then judged in GIFs:
+- per animation and facing: the ground point (`_feet`, with the tail left out facing north) and the body's middle;
+- per walk and facing: the averaged ground point (`_feet_anchor`) and the stride;
+- per jump and facing:
+  - which frames are crouch, air and landing, and how high each lifts (`_crossing`);
+  - where the front and back feet sit at takeoff and landing (`_feet_lr`).
+
+## Still open
+
+- The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
+- Strides need an automatic measure (section 3).
+- Boats: whether they come per skin set or are shared by the game, and in which sizes.

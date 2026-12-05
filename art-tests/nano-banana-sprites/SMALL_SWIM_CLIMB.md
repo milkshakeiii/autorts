@@ -173,4 +173,6 @@ Now each frame's ground point is its feet: the lowest pixel on each side of the 
 
 **Speed:** 4 px a tick, Henry's pick, with the walk advancing one frame per 4.5 px moved. That's 80 px a second, or about 3.3 px a tick at the game's 24 ticks a second.
 
-**Henry's verdict: pending.** [`previews/terrain_dinosaur_r4.gif`](previews/terrain_dinosaur_r4.gif): up, up carried, down, down carried.
+**Henry's verdict (2026-12-05):** "those look great. specifically all except "down" which still lands too high. up, up carried, and down carried all look good". The GIF he judged: [`previews/terrain_dinosaur_r4.gif`](previews/terrain_dinosaur_r4.gif) (up, up carried, down, down carried).
+
+So the Dinosaur's jumps pass when they carry half the walking speed through the air; going down they need it. The scout's jumps passed without carrying. [`previews/terrain_scout_carried.gif`](previews/terrain_scout_carried.gif) shows the scout's approved jumps next to carried ones, to see whether one rule fits both (Henry's verdict pending).

@@ -33,6 +33,7 @@ Henry has built creature-building systems a few times before. The attack system 
 - **Movement type**, a list of check boxes:
   - walk
     - climb, which is a sub-box of walk: climbing only makes sense if you can walk;
+      - on screen a climber crosses a one-tile cliff with a jump (art test, 2026-12-05; see [`art.md`](art.md));
   - swim;
   - flying, which unchecks the others.
 - The maps have Dune 2000 style cliffs and Age of Empires style water.

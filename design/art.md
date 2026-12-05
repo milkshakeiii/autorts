@@ -28,7 +28,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 - **Unit sprites come in three sizes, 1×1, 2×2 and 3×3, each for ground and air.** The build plan's canvases for sizes 1–3 are 32, 48 and 64 px, with 96 px for the biggest units.
 - **Every ground sprite has:**
   - 8 facings, which are also its standing pose;
-  - walk, and a way to cross a one-tile cliff: a climb or, leading after the test below, a jump made in place while the game moves the unit (swimming was dropped for boats, below);
+  - walk, and a jump for crossing a one-tile cliff, made in place while the game moves the unit (it replaced climbing, and swimming was dropped for boats; see the test below);
   - melee, ranged and special attacks (special also covers casting);
   - work: building, gathering and repairing;
   - death.
@@ -45,7 +45,11 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
   - **Small size works:** the 32 px scout's facings, walk, work and death passed.
   - **Swimming failed,** hence the boats.
   - **Climbing:** on a mock one-tile cliff, "frog jumping up is the closest. I think that one could work with just a bit of timing and positioning tweaks." The other jumps might work with the same tweaks; climbs came behind.
-  - **The scout's jumps pass** once the game moves the unit only while the jump is in the air, eased, with a quick crouch and landing: "up: tweaked looks great. down: tweaked works too. very happy with that." The Dinosaur's are still being fixed.
+  - **Jumps pass for both test units** (2026-12-05).
+    - **How the game plays a jump:** the unit moves only while the jump is in the air, eased (fast then slowing going up, slow then falling coming down), with a quick crouch and landing, and placed by its feet.
+    - **The scout:** "up: tweaked looks great. down: tweaked works too. very happy with that."
+    - **The Dinosaur:** it passed once it also kept half its walking speed through the air, taking off a little before the cliff going up and landing a little past the base coming down. "up, up carried, and down carried all look good". Without that, coming down "still lands too high".
+    - **Open:** whether the scout, whose jumps passed without carrying, looks as good carried, so one rule fits every unit.
   - **Facings to check in production:** the Dinosaur's north and south were turned about 45 degrees, and its walks and jumps inherited that. PixelLab's 8-direction turn kept drawing north turned; its single-image turn from a straight south fixed it.
   - **Walk animations play at the unit's speed** (2026-12-05): "So I guess we need to slow down the speed of the animations themselves when people build units with different speeds." The game advances a walk by distance moved, one frame per stride measured for each facing. A 96 px unit's stride is about 10.5 px a frame facing east but 4.5 facing south, so one fixed frame rate can't keep its feet planted in every direction. For the test Dinosaur Henry picked 4 px a tick at the mock's 20 ticks a second, 80 px a second, as looking best.
   - **A sprite's ground point is its feet.** Facing north the Dinosaur's tail hangs 17 to 21 px below its feet, so placing it by its lowest pixel started its jump up the cliff face.

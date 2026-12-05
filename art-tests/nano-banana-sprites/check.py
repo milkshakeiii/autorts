@@ -693,6 +693,18 @@ def terrain_dino_r4_gif() -> Path | None:
                        H=300, yt=140, scale=2)
 
 
+def terrain_scout_carried_gif() -> Path | None:
+    """Henry passed the Dinosaur's jumps only when they carry half the walking speed through
+    the air (coming down); the scout's passed without. Its approved jumps next to carried
+    ones, everything else as approved (2 px a tick, frames every 2 ticks, one canvas point)."""
+    c = {"carry": 0.5}
+    return terrain_gif([("up: as passed", "scout", "jump", 64, "north", "air"),
+                        ("up: carried", "scout", "jump", 64, "north", "air", c),
+                        ("down: as passed", "scout", "jump", 64, "south", "air"),
+                        ("down: carried", "scout", "jump", 64, "south", "air", c)],
+                       "terrain_scout_carried.gif", "Scout jumping a mock one-tile cliff, x3", H=180, yt=70)
+
+
 def _speckle(W: int, H: int, seed: int = 7) -> Image.Image:
     """Ground with scattered pebbles, so feet sliding over it can be seen."""
     rng = np.random.default_rng(seed)
@@ -884,6 +896,7 @@ def main() -> None:
     terrain_dino_r3_gif()
     speed_gifs()
     terrain_dino_r4_gif()
+    terrain_scout_carried_gif()
     (HERE / "work" / "metrics.json").write_text(json.dumps(metrics, indent=1, default=str))
     head = ("| Unit | Route | Animation | Dir | Frames | Area vs rotation (min, max) | Lowest-row drift px | "
             "Centre drift px | Team share vs rotation | Min IoU | Loop ratio | Flagged |\n|" + "---|" * 12)

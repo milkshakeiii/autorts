@@ -48,12 +48,13 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
   - climb is a sub-box of walk;
   - two resources (proposed, with a question mark): one for raw, ability-less stuff, and units with special abilities get part of their cost funneled into the second.
 - Buildings have HP (which also sets build time), vision range, size, an optional ranged attack, whether they're a resource dropoff, what they build, their prerequisites, and whether they must be built on the coast or water. See [`buildings.md`](buildings.md).
+- There is a supply feature ("The classics have that for a reason"). Supply provided can be on buildings and on units, like Zerg overlords.
 
 ## Open questions
 
 Asked one at a time.
 
-- Which of Claude's suggestions in [`buildings.md`](buildings.md) belong in a building rectangle?
+- Can buildings research upgrades for units, like Brood War's +1 attack or stimpack? (Going through Claude's suggestions in [`buildings.md`](buildings.md) one at a time.)
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

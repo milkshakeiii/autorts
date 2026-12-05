@@ -12,11 +12,11 @@ Henry's list of 2026-12-04, then Claude's suggestions for what else might belong
 - **What it builds**.
 - Its **prerequisites**.
 - Whether it has to be built on the **coast** or on **water**.
+- **Supply provided.** There is a supply feature: "The classics have that for a reason." Units can provide supply too, like Zerg overlords.
 
 ## What else might belong (Claude's suggestions)
 
 - **Cost** in the two resources, and the **three defenses**, as on units.
-- **Supply it provides**, if there's a supply cap like Brood War's or Warcraft III's.
 - **Placement on a resource node**: for example, the second resource might need a building on its node, like Brood War's refinery.
 - **Research**: whether a building can research upgrades for units, like Brood War's +1 attack or stimpack.
 - **How it gets built**: does the worker stay until it's done (Terran), start it and leave (Protoss), or get used up (Zerg)?

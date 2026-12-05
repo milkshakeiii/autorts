@@ -52,6 +52,11 @@ Henry has built creature-building systems a few times before. The attack system 
 - The classic two resources, as Henry proposes it (with a question mark): one resource pays for raw, ability-less stuff. Units with special abilities automatically get part of their cost funneled into the second resource.
 - The team-value rules ([`team-value-rules.md`](team-value-rules.md)) also use each unit's build time and supply.
 
+## Supply
+
+- There is a supply feature, as in the classics.
+- A unit uses supply, and it can also provide supply, like a Zerg overlord.
+
 ## Wires (from earlier decisions)
 
 - A unit rectangle is wired to the building that trains it, to the unit it can turn into, and from any summoning ability to the units it summons.

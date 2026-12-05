@@ -84,6 +84,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Gathering each resource is its own ability (gathering both takes two), and buildings can be set up in their data to work like gas extractors. This already covers how energy is gathered.
 - The demo exercises both kinds of gathering: Terran gathers one-per-node and carries it back; Zerg gathers multiples-ok with instant deposit.
 - In a match, when the player builds a unit that can gather both resources, they choose matter or energy. They can switch it later from the selected unit. A unit that gathers only one resource needs no choice. The AI micromanages workers, fighting with them or running them from danger.
+- When the player places a building, the bot sends a worker to build it.
 - The first matches try the experiment: the player places buildings and queues units, and the bot controls the units. "We'll consider other playstyles if we have to."
 - A unit's look is picked from a library of sprites, with color customization available (proposed, with a question mark).
 - A player can only pick sprites that fit the unit: its movement type and attack type, not its size.
@@ -94,7 +95,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 
 Asked one at a time.
 
-- When the player places a building, do they pick which worker builds it, or does the bot send one?
+- How does a match end: destroying all the enemy's buildings, as in Brood War, destroying a main building, or something else?
 - Waiting on the Nano Banana sprite-sheet research before choosing between 3D models and generated pixel sprites. Research summary in [`art.md`](art.md). Henry will run the hands-on test, [`art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), with Claude Code on his computer, where the Gemini CLI is authenticated. It also tests PixelLab, which Henry has API access to, alone and turning Nano Banana's design.
 
 Still to ask later:

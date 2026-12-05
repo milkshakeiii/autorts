@@ -61,6 +61,7 @@ Henry has built creature-building systems a few times before. The attack system 
   - **instant-deposit** gathering, or **carry-it-back** gathering.
 - When the player builds a unit that can gather both resources, they choose whether it gathers matter or energy. They can change that later, as an option when the unit is selected. A unit that gathers only one resource needs no choice.
 - The AI micromanages workers: it can fight with them or have them run from danger.
+- When the player places a building, the bot sends a worker to build it.
 
 ## Cost
 

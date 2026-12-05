@@ -49,12 +49,19 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
   - two resources (proposed, with a question mark): one for raw, ability-less stuff, and units with special abilities get part of their cost funneled into the second.
 - Buildings have HP (which also sets build time), vision range, size, an optional ranged attack, whether they're a resource dropoff, what they build, their prerequisites, and whether they must be built on the coast or water. See [`buildings.md`](buildings.md).
 - There is a supply feature ("The classics have that for a reason"). Supply provided can be on buildings and on units, like Zerg overlords.
+- The rest of a building rectangle is settled in [`buildings.md`](buildings.md):
+  - cost is adjustable, maybe with a base cost;
+  - every building has the same defenses: strong against ranged, medium against special, weak against melee;
+  - buildings on resource nodes have a collection speed;
+  - buildings have research, production and health regen, and a number in play at start;
+  - how a building gets built is a property of the units' build ability;
+  - abilities on buildings, turning into another building, garrison and moving buildings are left out of v1.
 
 ## Open questions
 
 Asked one at a time.
 
-- Can buildings research upgrades for units, like Brood War's +1 attack or stimpack? (Going through Claude's suggestions in [`buildings.md`](buildings.md) one at a time.)
+- How does research show up on the blueprint screen? Is it a line inside the building that researches it, with a wire to each unit it improves, or its own rectangle?
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

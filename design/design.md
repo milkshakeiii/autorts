@@ -81,6 +81,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Costs follow Henry's rule ("let's try my rule"): the second resource pays for the abilities part of a unit's cost. Claude's drafts of both factions are [`terran.md`](terran.md) and [`zerg.md`](zerg.md), with their conventions in [`factions.md`](factions.md).
 - The resources are **matter** (like minerals), concentrated in groups, and **energy** (like gas), more scattered about but still not uniform across the map.
 - It's OK for now that most units cost no energy. Draft 2 gives planned abilities to the units that should cost energy, and moves Stim off the Marine so Terran has a matter-only early unit.
+- Gathering each resource is its own ability (gathering both takes two), and buildings can be set up in their data to work like gas extractors. This already covers how energy is gathered.
 - The first matches try the experiment: the player places buildings and queues units, and the bot controls the units. "We'll consider other playstyles if we have to."
 - A unit's look is picked from a library of sprites, with color customization available (proposed, with a question mark).
 - A player can only pick sprites that fit the unit: its movement type and attack type, not its size.
@@ -91,7 +92,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 
 Asked one at a time.
 
-- Energy is scattered about, so should a building on an energy node (Refinery, Extractor) stay one building per node, or should energy be gathered some other way, for example by workers straight from small deposits?
+- In a match, does the player also direct the workers (which resource they gather, where they go), or only choose what to build and where to place it, with the bot handling the workers?
 - Waiting on the Nano Banana sprite-sheet research before choosing between 3D models and generated pixel sprites. Research summary in [`art.md`](art.md). Henry will run the hands-on test, [`art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), with Claude Code on his computer, where the Gemini CLI is authenticated. It also tests PixelLab, which Henry has API access to, alone and turning Nano Banana's design.
 
 Still to ask later:

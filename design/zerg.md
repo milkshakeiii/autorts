@@ -32,7 +32,7 @@ Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that shoul
 
 | Unit | Attacks (type, damage, seconds between, range in tiles, targets) | Abilities |
 |---|---|---|
-| Drone | melee, 5, 0.92, melee, ground | Build (used up); Gather: one-per-node, carry it back, 8 per trip; Burrow (research) |
+| Drone | melee, 5, 0.92, melee, ground | Build (used up); Gather matter: one-per-node, carry it back, 8 per trip; Gather energy: at an Extractor, one worker inside at a time, carry it back, 8 per trip; Burrow (research) |
 | Zergling | melee, 5, 0.34, melee, ground | Burrow (research) |
 | Hydralisk | ranged, 10, 0.63, 4, both | Poison: its spines poison the target; Turns into Lurker (research); Burrow (research) |
 | Lurker | none | Turns into Lurker (burrowed) |

@@ -212,6 +212,14 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
   - Mutalisks against Valkyries;
   - a Lurker against Marines, with and without detection.
 
+**Predictions, written before any combat code** (2026-12-05). Each fight is on flat open ground, with no upgrades and no micro: both sides attack-move at each other from about 12 tiles apart, unless it says otherwise. The numbers are units left on the winning side.
+1. **12 Marines against 12 Zerglings** (our Zergling is one, not Brood War's pair): close. Zerglings win one on one in melee, and Marines get a volley or two as they come in. Whoever wins keeps 5 or fewer.
+2. **3 sieged Siege Tanks against 10 Hydralisks** walking in from 14 tiles: the tanks win, and at least 2 survive. The tanks get two volleys of splash before the Hydralisks can shoot.
+3. **3 Siege Tanks in tank mode against 10 Hydralisks:** the Hydralisks win with 6 or more left.
+4. **9 Mutalisks against 3 Valkyries:** the Valkyries win, with 1 to 3 left. Their splash hits the whole clump of Mutalisks.
+5. **1 burrowed Lurker against 8 Marines, no detection:** the Marines can't shoot it and don't flee (there's no bot yet). The Lurker kills all 8 and takes no damage.
+6. **The same, with a Science Vessel detecting for the Marines:** the Marines kill the Lurker and lose 3 or fewer.
+
 ### Stage 5: the player's controls
 
 - **Build:**

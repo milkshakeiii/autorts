@@ -17,7 +17,7 @@ Henry's decisions of 2026-12-04.
 - Whether it has to be built on the **coast** or on **water**.
 - **Supply provided.** There is a supply feature: "The classics have that for a reason." Units can provide supply too, like Zerg overlords.
 - **What it builds**, and its **production**: how many it can make at once, or its queue.
-  - **Production slots**: how many units it trains at once. Extra slots add to the building's cost (Henry, 2026-12-05; how much is open). Its queue holds 4 orders waiting beside the ones under way.
+  - **Production slots**: how many units it trains at once. Each extra slot adds a flat amount to the building's cost (Henry, 2026-12-05; the amount is open). Its queue holds 4 orders waiting beside the ones under way.
 - **Research**: buildings can research upgrades. A research is a line inside the building that researches it, with a wire to each unit it improves. A research can raise a unit's stats, give it an ability, or both.
 - Its **prerequisites**.
 - **Number in play at start**: how many of this building a faction starts the match with.

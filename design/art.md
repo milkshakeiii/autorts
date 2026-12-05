@@ -12,6 +12,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 - The sprite is scaled up or down to match the unit's size, as a form of customization like color.
 - The sprite library is 3D models, rendered down to pixel sprites at each unit's size and colors, the way Brood War's units were made. ("That sounds cool, let's do that.")
   - **Reopened** the same evening: "Maybe this is a reason to use pixel art." A subagent is researching whether Nano Banana can output sprite sheets that animate a full unit.
+- The first playable gets a full attempt at art, with facings and animations, from whichever route passes the test: "it's AI generated, after all."
 
 ## Can Nano Banana make the sprites? Research summary (2026-12-04)
 
@@ -30,8 +31,6 @@ A subagent researched this; the hands-on test is [`../art-tests/nano-banana-spri
   - It makes a separate palette per image.
   - It passes no reference images.
   - Its 64-colour and 6-bit options are DOS-specific.
-
-- The first playable gets a full attempt at art, with facings and animations, from whichever route passes the test: "it's AI generated, after all."
 
 ## Soldier test results (2026-12-04)
 

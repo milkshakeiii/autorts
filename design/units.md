@@ -92,8 +92,9 @@ Henry has built creature-building systems a few times before. The attack system 
 
 - No limit on how many abilities one unit can carry. That "can wait until we see a need for it."
 
-## Cloak and detection
+## Invisibility and detection
 
-- v1 has cloak and detection.
+- v1 has invisibility (cloak) and detection.
+- There's one kind of invisibility (2026-12-05): "It's mana cost and duration or permanence is variable, and attacking breaks invisibility. Just that for now." "Faithfulness to BW is not really the goal here." Brood War's Cloak and Burrow are both this one ability.
 - Buildings can detect too (see [`buildings.md`](buildings.md)).
-- Cloak breaks when the unit attacks. "That makes it slightly less punishing if you don't want to have to put detection into every army."
+- Invisibility breaks when the unit attacks. "That makes it slightly less punishing if you don't want to have to put detection into every army."

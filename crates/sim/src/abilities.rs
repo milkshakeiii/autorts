@@ -1,7 +1,7 @@
-//! Using abilities: toggles (cloak, burrow), boosts (Stim), spells aimed at a unit
-//! or a point, and turning into another form.
+//! Using abilities: invisibility, boosts (Stim), spells aimed at a unit or a point,
+//! and turning into another form.
 
-use crate::combat::{AbilityRules, CastTarget, MILLI, Order, Target};
+use crate::combat::{AbilityRules, CastTarget, MILLI, Order, Target, UNTIL_ATTACK};
 use crate::data::{LockdownCondition, Targets};
 use crate::game::{Game, Refusal};
 use crate::map::Tile;
@@ -29,13 +29,10 @@ impl Game {
         {
             return Err(Refusal::NeedsResearch(r.clone()));
         }
-        // Turning a toggle off is free.
-        let toggling_off = matches!(a.rules, AbilityRules::Cloak { .. }) && f.cloaked;
-        if !toggling_off && f.mana < a.rules.mana() {
+        // Turning invisibility off is free.
+        let turning_off = matches!(a.rules, AbilityRules::Invisibility { .. }) && f.invisible.is_some();
+        if !turning_off && f.mana < a.rules.mana() {
             return Err(Refusal::NotEnoughMana);
-        }
-        if f.burrowed && !matches!(a.rules, AbilityRules::Burrow) {
-            return Err(Refusal::Busy);
         }
         Ok(())
     }
@@ -114,29 +111,14 @@ impl Game {
         let (owner, kind) = (u.owner, u.kind);
         let rules = self.combat_kinds[kind].abilities[ai].rules.clone();
         match rules {
-            AbilityRules::Cloak { mana, .. } => {
+            AbilityRules::Invisibility { mana, ticks } => {
+                // Using it again turns it off.
                 let f = self.fighters.get_mut(&unit).unwrap();
-                if f.cloaked {
-                    f.cloaked = false;
+                if f.invisible.is_some() {
+                    f.invisible = None;
                 } else {
                     f.mana -= mana;
-                    f.cloaked = true;
-                }
-                Ok(())
-            }
-            AbilityRules::Burrow => {
-                let f = self.fighters.get_mut(&unit).unwrap();
-                f.burrowed = !f.burrowed;
-                let on = f.burrowed;
-                f.target = None;
-                f.order = Order::Idle;
-                self.world.order_stop(&[unit]);
-                if let Some(u) = self.world.unit_mut(unit) {
-                    u.burrowed = on;
-                }
-                if on && self.tasks.contains_key(&unit) {
-                    self.leave_gathering(unit);
-                    self.tasks.remove(&unit);
+                    f.invisible = Some(ticks.unwrap_or(UNTIL_ATTACK));
                 }
                 Ok(())
             }
@@ -154,7 +136,7 @@ impl Game {
                 let first = *into.first().ok_or(Refusal::NoSuchAbility)?;
                 self.start_morph(unit, ai, first)
             }
-            AbilityRules::Detection | AbilityRules::Hidden | AbilityRules::Heal { .. } | AbilityRules::Worker => Err(Refusal::Passive),
+            AbilityRules::Detection | AbilityRules::Heal { .. } | AbilityRules::Worker => Err(Refusal::Passive),
             _ => {
                 if !self.valid_cast_target(unit, &rules, target) {
                     return Err(Refusal::BadTarget);
@@ -226,8 +208,7 @@ impl Game {
         f.morph = Some((into, ticks));
         f.order = Order::Idle;
         f.target = None;
-        f.cloaked = false;
-        f.burrowed = false;
+        f.invisible = None;
         self.world.order_stop(&[unit]);
         if self.tasks.contains_key(&unit) {
             self.leave_gathering(unit);
@@ -243,12 +224,8 @@ impl Game {
         let (owner, old) = (u.owner, u.kind);
         let (old_max, new_max) = (self.combat_kinds[old].health, self.combat_kinds[into].health);
         let max_mana = self.max_mana(owner, into);
-        let hidden = self.combat_kinds[into].always_hidden();
         let attacks = self.combat_kinds[into].attacks.len();
         self.world.set_kind(unit, into);
-        if let Some(u) = self.world.unit_mut(unit) {
-            u.burrowed = hidden;
-        }
         let f = self.fighters.get_mut(&unit).unwrap();
         f.hp = (f.hp * new_max / old_max.max(1)).max(1);
         f.mana = f.mana.min(max_mana);

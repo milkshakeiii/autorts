@@ -19,6 +19,8 @@ const VISION_EVERY: u64 = 4;
 const LOOK_EVERY: u64 = 6;
 /// How often a chasing unit re-aims its move at a moving target, in ticks.
 const CHASE_EVERY: u64 = 12;
+/// Invisibility that lasts until the unit attacks.
+pub const UNTIL_ATTACK: u32 = u32::MAX;
 /// How long a unit chases a target without firing before it looks for another, in ticks.
 const GIVE_UP: u64 = 24;
 /// Spatial grid cell size for finding targets, in tiles.
@@ -118,10 +120,8 @@ impl EffectRules {
 #[derive(Clone, Debug)]
 pub enum AbilityRules {
     Detection,
-    Cloak { mana: i64, drain: i64 },
-    Burrow,
-    /// Always hidden (the burrowed Lurker).
-    Hidden,
+    /// Invisible for some ticks, or (`None`) until the unit attacks.
+    Invisibility { mana: i64, ticks: Option<u32> },
     Stim { health: i64, mana: i64, attack_percent: i64, move_percent: i64, ticks: u32 },
     Heal { per_tick: i64, health_per_mana: i64, range: i64 },
     Lockdown { mana: i64, range: i64, ticks: u32, condition: LockdownCondition },
@@ -139,7 +139,7 @@ pub enum AbilityRules {
 impl AbilityRules {
     pub fn mana(&self) -> i64 {
         match *self {
-            AbilityRules::Cloak { mana, .. }
+            AbilityRules::Invisibility { mana, .. }
             | AbilityRules::Stim { mana, .. }
             | AbilityRules::Lockdown { mana, .. }
             | AbilityRules::Matrix { mana, .. }
@@ -200,9 +200,6 @@ impl CombatKind {
     pub fn detects(&self) -> bool {
         self.abilities.iter().any(|a| matches!(a.rules, AbilityRules::Detection))
     }
-    pub fn always_hidden(&self) -> bool {
-        self.abilities.iter().any(|a| matches!(a.rules, AbilityRules::Hidden))
-    }
     pub fn heals(&self) -> Option<(i64, i64, i64)> {
         self.abilities.iter().find_map(|a| match a.rules {
             AbilityRules::Heal { per_tick, health_per_mana, range } => Some((per_tick, health_per_mana, range)),
@@ -255,9 +252,9 @@ pub(crate) fn combat_rules(factions: &[Faction], rules: &Rules) -> (Vec<CombatKi
                     rules: match a {
                         Ability::Build { .. } | Ability::Repair { .. } | Ability::Gather { .. } => AbilityRules::Worker,
                         Ability::Detection { .. } => AbilityRules::Detection,
-                        Ability::Cloak { mana_cost, drain, .. } => AbilityRules::Cloak { mana: milli(*mana_cost), drain: per_tick(*drain) },
-                        Ability::Burrow { .. } => AbilityRules::Burrow,
-                        Ability::Hidden { .. } => AbilityRules::Hidden,
+                        Ability::Invisibility { mana_cost, duration, .. } => {
+                            AbilityRules::Invisibility { mana: milli(*mana_cost), ticks: duration.map(ticks) }
+                        }
                         Ability::Stim { health_cost, mana_cost, attack_speed_percent, move_speed_percent, duration, .. } => AbilityRules::Stim {
                             health: milli(*health_cost),
                             mana: milli(*mana_cost),
@@ -438,8 +435,8 @@ pub struct Fighter {
     pub matrix: Option<(i64, u32)>,
     /// Ticks left locked down.
     pub locked: u32,
-    pub cloaked: bool,
-    pub burrowed: bool,
+    /// Invisible: ticks left, or `UNTIL_ATTACK`.
+    pub invisible: Option<u32>,
     /// Turning into another kind: the kind, and ticks left.
     pub morph: Option<(usize, u32)>,
     /// Ticks since it appeared, for a limited lifetime.
@@ -522,7 +519,7 @@ impl Game {
         if let Some((m, _, _)) = f.slow {
             pct = pct * (100 - m).max(0) / 100;
         }
-        if f.locked > 0 || f.morph.is_some() || f.burrowed {
+        if f.locked > 0 || f.morph.is_some() {
             pct = 0;
         }
         pct.max(0) as u32
@@ -557,8 +554,7 @@ impl Game {
             stim: None,
             matrix: None,
             locked: 0,
-            cloaked: false,
-            burrowed: false,
+            invisible: None,
             morph: None,
             age: 0,
             healing: None,
@@ -584,11 +580,6 @@ impl Game {
     /// Puts a unit on the map for a player, counting its supply.
     pub fn spawn_unit(&mut self, owner: u8, kind: usize, pos: Pos) -> u32 {
         let id = self.world.spawn(kind, owner, pos);
-        if self.combat_kinds[kind].always_hidden()
-            && let Some(u) = self.world.unit_mut(id)
-        {
-            u.burrowed = true;
-        }
         self.player_mut(owner).supply_used2 += self.units[kind].supply2;
         let f = self.new_fighter(owner, kind);
         self.fighters.insert(id, f);
@@ -754,11 +745,9 @@ impl Game {
         })
     }
 
-    /// Whether a unit is cloaked, burrowed or always hidden.
+    /// Whether a unit is invisible.
     pub fn stealthy(&self, id: u32) -> bool {
-        let Some(u) = self.world.unit(id) else { return false };
-        let f = &self.fighters[&id];
-        f.cloaked || f.burrowed || self.combat_kinds[u.kind].always_hidden()
+        self.fighters.get(&id).is_some_and(|f| f.invisible.is_some())
     }
 
     /// Whether a player can see a target well enough to attack it.
@@ -819,23 +808,12 @@ impl Game {
             if f.hp > 0 {
                 f.hp = (f.hp + regen).min(max_hp);
             }
-            // A cloaked unit's mana drains instead of regenerating.
-            if !f.cloaked {
-                f.mana = (f.mana + mana_regen).min(max_mana);
+            f.mana = (f.mana + mana_regen).min(max_mana);
+            if let Some(t) = f.invisible
+                && t != UNTIL_ATTACK
+            {
+                f.invisible = if t <= 1 { None } else { Some(t - 1) };
             }
-            if f.cloaked {
-                let drain = self.combat_kinds[kind].abilities.iter().find_map(|a| match a.rules {
-                    AbilityRules::Cloak { drain, .. } => Some(drain),
-                    _ => None,
-                });
-                let f = self.fighters.get_mut(&id).unwrap();
-                f.mana -= drain.unwrap_or(0);
-                if f.mana < 0 {
-                    f.mana = 0;
-                    f.cloaked = false;
-                }
-            }
-            let f = self.fighters.get_mut(&id).unwrap();
             for p in f.poisons.iter_mut() {
                 let floor = if p.2 { i64::MIN } else { MILLI };
                 if f.hp > floor {
@@ -988,7 +966,7 @@ impl Game {
             return;
         }
         let order = f.order.clone();
-        let (burrowed, mut target) = (f.burrowed, f.target);
+        let mut target = f.target;
         // Workers at work don't fight unless told to.
         if order == Order::Idle && self.tasks.contains_key(&id) {
             return;
@@ -1007,7 +985,7 @@ impl Game {
             _ => {}
         }
         let radius = self.world.kinds[kind].radius as i64;
-        let can_move = self.world.kinds[kind].mask != 0 && !burrowed;
+        let can_move = self.world.kinds[kind].mask != 0;
         if let Some(heal) = self.combat_kinds[kind].heals() {
             self.step_healer(id, heal, grid);
             if self.fighters[&id].healing.is_some() {
@@ -1027,13 +1005,11 @@ impl Game {
                 }
             }
         }
-        if attacks.is_empty() || burrowed {
+        if attacks.is_empty() {
             target = None;
         }
         let look = (self.world.tick + id as u64).is_multiple_of(LOOK_EVERY);
-        // A cloaked unit only attacks when told to, since attacking breaks its cloak.
-        let shy = self.fighters[&id].cloaked && matches!(order, Order::Idle | Order::Hold);
-        if target.is_none() && look && !attacks.is_empty() && !burrowed && !shy && !matches!(order, Order::Attack(_)) {
+        if target.is_none() && look && !attacks.is_empty() && !matches!(order, Order::Attack(_)) {
             let max_range = attacks.iter().map(|(_, r)| *r).max().unwrap_or(0);
             let reach = match order {
                 Order::Hold => max_range,
@@ -1078,9 +1054,9 @@ impl Game {
             }
         }
         if fired {
-            // Henry's rule: cloak breaks when the unit attacks.
+            // Henry's rule: attacking breaks invisibility.
             let f = self.fighters.get_mut(&id).unwrap();
-            f.cloaked = false;
+            f.invisible = None;
             f.busy_at = self.world.tick;
         }
         if in_range {

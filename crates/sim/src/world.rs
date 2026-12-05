@@ -86,8 +86,6 @@ pub struct Unit {
     arrived_group: Option<u32>,
     /// Out of sight and out of the way, like a worker inside a Refinery.
     pub hidden: bool,
-    /// Burrowed: still, and other units walk over it.
-    pub burrowed: bool,
     /// Its speed, as a percentage of its kind's (stim, slow and research change it).
     pub speed_percent: u32,
 }
@@ -193,7 +191,6 @@ impl World {
             stuck: 0,
             arrived_group: None,
             hidden: false,
-            burrowed: false,
             speed_percent: 100,
         });
         id
@@ -438,7 +435,7 @@ impl World {
         self.tick += 1;
         for i in 0..self.units.len() {
             let Some(o) = self.units[i].order.as_ref() else { continue };
-            if self.units[i].hidden || self.units[i].burrowed {
+            if self.units[i].hidden {
                 continue;
             }
             let (target, arrive, direct) = (o.target, o.arrive, o.flow.is_none());
@@ -497,7 +494,7 @@ impl World {
             (cx, cy)
         };
         for (i, u) in self.units.iter().enumerate() {
-            if u.hidden || u.burrowed {
+            if u.hidden {
                 continue;
             }
             let (cx, cy) = cell_of(u.pos);
@@ -505,7 +502,7 @@ impl World {
         }
         let mut arrivals = Vec::new();
         for i in 0..self.units.len() {
-            if self.units[i].hidden || self.units[i].burrowed {
+            if self.units[i].hidden {
                 continue;
             }
             let (cx, cy) = cell_of(self.units[i].pos);

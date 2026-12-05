@@ -12,7 +12,7 @@ Each item has Claude's proposed adaptation. None of these is decided until Henry
    - Spawn Broodling → deathtouch plus a summon;
    - Spider Mines → a summon;
    - Siege Mode → a "turns into" wire;
-   - Burrow → cloak;
+   - Burrow → cloak (since 2026-12-05, the one kind of invisibility, whose numbers are its mana cost and its duration or permanence);
    - Medic healing → healing;
    - splash and bounce attacks → area attack;
    - Yamato → a mana-cost attack.
@@ -64,4 +64,4 @@ The drafts are [`terran.md`](terran.md) and [`zerg.md`](zerg.md). Since stage 1,
 - **Claude's picks:** the Ghost's Lockdown condition is "big units", keeping its Brood War role against capital ships. The Hatchery trains 3 units at once, standing in for larvae. Lair and Hive are tech buildings only.
 - **Gaps in our rules that the drafts run into:**
   - The sieged Siege Tank's minimum range, and the Broodling's limited lifetime. Both are now in the rules (Henry: "decent additions to fundamental-ish abilities").
-  - Attacks that only work while burrowed, which is why the Lurker turns into a burrowed form.
+  - Attacks that only work while burrowed, which is why the Lurker turns into a burrowed form. Since 2026-12-05 the burrowed form's hiding is the one kind of invisibility, so it's seen once it attacks.

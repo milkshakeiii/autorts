@@ -221,11 +221,19 @@ pub enum Ability {
         research: Option<String>,
     },
     Detection { name: String, #[serde(default)] research: Option<String> },
-    Cloak { name: String, mana_cost: f64, drain: f64, #[serde(default)] research: Option<String> },
-    /// Hidden and still while burrowed; can't attack.
-    Burrow { name: String, #[serde(default)] research: Option<String> },
-    /// Always hidden (a burrowed form).
-    Hidden { name: String, #[serde(default)] research: Option<String> },
+    /// Invisibility, the one kind (Henry, 2026-12-05): it costs mana (or none) and
+    /// lasts a while, or until the unit attacks if `duration` is left out. Attacking
+    /// always breaks it.
+    Invisibility {
+        name: String,
+        #[serde(default)]
+        mana_cost: f64,
+        /// Seconds. Without it, it lasts until the unit attacks.
+        #[serde(default)]
+        duration: Option<f64>,
+        #[serde(default)]
+        research: Option<String>,
+    },
     Stim {
         name: String,
         health_cost: f64,
@@ -294,9 +302,7 @@ impl Ability {
             | Ability::Repair { name, .. }
             | Ability::Gather { name, .. }
             | Ability::Detection { name, .. }
-            | Ability::Cloak { name, .. }
-            | Ability::Burrow { name, .. }
-            | Ability::Hidden { name, .. }
+            | Ability::Invisibility { name, .. }
             | Ability::Stim { name, .. }
             | Ability::Heal { name, .. }
             | Ability::Lockdown { name, .. }
@@ -316,9 +322,7 @@ impl Ability {
             | Ability::Repair { research, .. }
             | Ability::Gather { research, .. }
             | Ability::Detection { research, .. }
-            | Ability::Cloak { research, .. }
-            | Ability::Burrow { research, .. }
-            | Ability::Hidden { research, .. }
+            | Ability::Invisibility { research, .. }
             | Ability::Stim { research, .. }
             | Ability::Heal { research, .. }
             | Ability::Lockdown { research, .. }
@@ -335,7 +339,7 @@ impl Ability {
     /// The mana it costs to use, if any.
     pub fn mana_cost(&self) -> f64 {
         match self {
-            Ability::Cloak { mana_cost, .. }
+            Ability::Invisibility { mana_cost, .. }
             | Ability::Stim { mana_cost, .. }
             | Ability::Lockdown { mana_cost, .. }
             | Ability::DefensiveMatrix { mana_cost, .. }

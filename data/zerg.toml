@@ -63,7 +63,7 @@ rate = 1.6
 at = "extractor"
 
 [[unit.ability]]
-kind = "burrow"
+kind = "invisibility"
 name = "Burrow"
 research = "burrow"
 
@@ -91,7 +91,7 @@ range = 0.5
 targets = "ground"
 
 [[unit.ability]]
-kind = "burrow"
+kind = "invisibility"
 name = "Burrow"
 research = "burrow"
 
@@ -125,7 +125,7 @@ into = ["lurker"]
 research = "lurker_aspect"
 
 [[unit.ability]]
-kind = "burrow"
+kind = "invisibility"
 name = "Burrow"
 research = "burrow"
 
@@ -175,7 +175,7 @@ area = { shape = "line", radius = 0.6 }
 note = "a line of spines"
 
 [[unit.ability]]
-kind = "hidden"
+kind = "invisibility"
 name = "Burrowed"
 
 [[unit.ability]]
@@ -322,7 +322,7 @@ duration = 25
 can_kill = false
 
 [[unit.ability]]
-kind = "burrow"
+kind = "invisibility"
 name = "Burrow"
 research = "burrow"
 

@@ -41,7 +41,7 @@ Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that shoul
 | Zergling | melee, 5, 0.34, melee, ground | Burrow (research) |
 | Hydralisk | ranged, 10, 0.63, 4, both | Poison: its spines poison the target; Turns into Lurker (research); Burrow (research) |
 | Lurker | none | Turns into Lurker (burrowed) |
-| Lurker (burrowed) | special, 20, 1.55, 6, ground (area: a line of spines) | Cloaked while burrowed; Turns back into Lurker |
+| Lurker (burrowed) | special, 20, 1.55, 6, ground (area: a line of spines) | Burrowed (invisibility): free, until it attacks; Turns back into Lurker |
 | Mutalisk | special, 9, 1.26, 3, both (area: bounces 9, 3, 1) | Turns into Guardian or Devourer |
 | Guardian | ranged, 20, 1.26, 8, ground | Slow: its acid slows the target |
 | Devourer | ranged, 25, 4.2, 6, air | Weaken: its acid spores lower the target's defenses and slow its attacks, stacking |

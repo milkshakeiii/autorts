@@ -39,12 +39,12 @@ Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that shoul
 | Marine | ranged, 6, 0.63, 4, both | - |
 | Firebat | special, 16, 0.92, 1, ground (area: short cone) | Stim: −20 health, +50% attack and move speed for about 10 s |
 | Medic | none | Heal: about 2 health per mana, touch range |
-| Ghost | ranged, 10, 0.92, 7, both | Cloak: 25 mana, then drains; Lockdown: 100 mana, range 8, about 40 s; condition: big units (research) |
+| Ghost | ranged, 10, 0.92, 7, both | Cloak (invisibility): 25 mana, 30 s; Lockdown: 100 mana, range 8, about 40 s; condition: big units (research) |
 | Vulture | ranged, 20, 1.26, 5, ground | - |
 | Siege Tank | ranged, 30, 1.55, 7, ground | Turns into Siege Tank (sieged) |
 | Siege Tank (sieged) | special, 70, 3.15, 12, ground (area; minimum range 2 tiles) | Turns back into Siege Tank |
 | Goliath | ranged, 12, 0.92, 6, ground; special, 20, 0.92, 5, air (area: Hellfire missiles) | - |
-| Wraith | ranged, 8, 1.26, 5, ground; ranged, 20, 0.92, 5, air | Cloak: 25 mana, then drains |
+| Wraith | ranged, 8, 1.26, 5, ground; ranged, 20, 0.92, 5, air | Cloak (invisibility): 25 mana, 30 s |
 | Science Vessel | none | Detection; Defensive Matrix: 100 mana, absorbs 250 damage on an ally; EMP: 100 mana, drains mana in an area (research); Irradiate: 75 mana, poison, 250 damage over time in a small area (research) |
 | Battlecruiser | ranged, 25, 1.26, 6, both | Yamato: 150 mana, a special attack of 260 damage at range 10 |
 | Valkyrie | special, 48, 2.69, 6, air (area: 8 missiles of 6) | - |

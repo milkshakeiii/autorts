@@ -150,6 +150,7 @@ pub fn fight_game(n: usize) -> Option<Game> {
         }
         4 | 5 => {
             let l = place(&mut g, 2, "lurker_burrowed", 1, east);
+            g.cast(l[0], "Burrowed", crate::combat::CastTarget::Myself).unwrap();
             let mut m = place(&mut g, 1, "marine", 8, west);
             if n == 5 {
                 m.extend(place(&mut g, 1, "science_vessel", 1, (west.0 - 2, west.1)));
@@ -186,7 +187,8 @@ mod tests {
 
     /// The predictions in FIRST_PLAYABLE.md, written before the combat code. The
     /// first fight missed its prediction (it wasn't close); that's recorded there,
-    /// and here it's only checked that the Marines win.
+    /// and here it's only checked that the Marines win. Fight 5's changed with
+    /// Henry's invisibility rule.
     #[test]
     fn the_stage_4_fights_come_out_as_predicted() {
         let o: Vec<Outcome> = (0..FIGHTS.len()).map(fight).collect();
@@ -194,7 +196,10 @@ mod tests {
         assert!(o[1].winner() == Some(1) && o[1].count(0) >= 2, "2: {:?}", o[1]);
         assert!(o[2].winner() == Some(2) && o[2].count(1) >= 6, "3: {:?}", o[2]);
         assert!(o[3].winner() == Some(1) && (1..=3).contains(&o[3].count(0)), "4: {:?}", o[3]);
-        assert!(o[4].winner() == Some(2), "5: {:?}", o[4]);
+        // Fight 5's prediction was made under Brood War's rules, where a burrowed
+        // Lurker stays hidden while it attacks. Under Henry's rule (2026-12-05),
+        // attacking breaks invisibility, so the Marines see it and win.
+        assert!(o[4].winner() == Some(1), "5: {:?}", o[4]);
         assert!(o[5].winner() == Some(1) && o[5].left[0].iter().find(|(k, _)| k == "marine").map_or(0, |c| c.1) >= 5, "6: {:?}", o[5]);
     }
 }

@@ -442,7 +442,15 @@ fn check_ability(rep: &mut Report, what: &str, a: &Ability, unit: &Unit, max_man
                 _ => {}
             }
         }
-        Ability::Cloak { drain, .. } => rep.non_negative(&format!("{what}'s drain"), *drain),
+        Ability::Invisibility { mana_cost, duration, .. } => {
+            rep.non_negative(&format!("{what}'s mana cost"), *mana_cost);
+            if let Some(d) = duration {
+                pos(rep, "duration", *d);
+            }
+            if *mana_cost > max_mana {
+                rep.add(Kind::OutOfRange, format!("{what} costs {mana_cost} mana, more than the unit can hold"));
+            }
+        }
         Ability::Stim { health_cost, attack_speed_percent, move_speed_percent, duration, .. } => {
             rep.non_negative(&format!("{what}'s health cost"), *health_cost);
             if *health_cost >= unit.health {
@@ -506,7 +514,7 @@ fn check_ability(rep: &mut Report, what: &str, a: &Ability, unit: &Unit, max_man
                 rep.add(Kind::OutOfRange, format!("{what} turns into nothing"));
             }
         }
-        Ability::Repair { .. } | Ability::Detection { .. } | Ability::Burrow { .. } | Ability::Hidden { .. } => {}
+        Ability::Repair { .. } | Ability::Detection { .. } => {}
     }
 }
 

@@ -162,10 +162,10 @@ range = 7
 targets = "both"
 
 [[unit.ability]]
-kind = "cloak"
+kind = "invisibility"
 name = "Cloak"
 mana_cost = 25
-drain = 0.75
+duration = 30
 
 [[unit.ability]]
 kind = "lockdown"
@@ -312,10 +312,10 @@ range = 5
 targets = "air"
 
 [[unit.ability]]
-kind = "cloak"
+kind = "invisibility"
 name = "Cloak"
 mana_cost = 25
-drain = 0.75
+duration = 30
 
 [[unit]]
 id = "science_vessel"

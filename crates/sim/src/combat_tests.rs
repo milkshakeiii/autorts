@@ -271,50 +271,63 @@ fn stim_costs_health_and_speeds_up_attacks_and_moves() {
 }
 
 #[test]
-fn cloak_hides_until_detected_and_breaks_on_attacking() {
+fn invisibility_hides_until_it_runs_out_or_the_unit_attacks() {
+    // The Wraith's Cloak: 25 mana, 30 s. It holds 6 tiles from an idle Hydralisk,
+    // out of its own range, so it doesn't attack.
+    let mut g = flat_game(30, 12);
+    let w = one(&mut g, 1, "wraith", (6, 5));
+    one(&mut g, 2, "hydralisk", (12, 5));
+    g.order_hold(&[w]);
+    g.cast(w, "Cloak", CastTarget::Myself).unwrap();
+    assert_eq!(mana(&g, w), 25_000);
+    let full = hp(&g, w);
+    steps(&mut g, 5 * T);
+    assert_eq!(hp(&g, w), full, "the Hydralisk can't see it");
+    steps(&mut g, 25 * T);
+    assert!(!g.stealthy(w), "it lasts 30 s");
+    steps(&mut g, 3 * T);
+    assert!(hp(&g, w) < full, "and then it's shot");
+
+    // Attacking breaks it at once.
     let mut g = flat_game(30, 12);
     let w = one(&mut g, 1, "wraith", (6, 5));
     let h = one(&mut g, 2, "hydralisk", (10, 5));
+    g.order_hold(&[h]);
     g.order_hold(&[w]);
     g.cast(w, "Cloak", CastTarget::Myself).unwrap();
-    let full = hp(&g, w);
-    steps(&mut g, 3 * T);
-    assert_eq!(hp(&g, w), full, "the Hydralisk can't see it");
-    assert!(g.fighter(w).unwrap().cloaked);
-    // Cloak drains mana: 25 to cloak, then 0.75 a second.
-    assert!(mana(&g, w) < 50_000 - 25_000);
-    // Attacking breaks it.
     g.order_attack(&[w], Target::Unit(h));
     steps(&mut g, T);
-    assert!(!g.fighter(w).unwrap().cloaked);
+    assert!(!g.stealthy(w));
 
-    // An Overlord nearby detects a cloaked Wraith.
+    // An Overlord nearby detects it.
     let mut g = flat_game(30, 12);
     let w = one(&mut g, 1, "wraith", (6, 5));
-    let h = one(&mut g, 2, "hydralisk", (10, 5));
+    one(&mut g, 2, "hydralisk", (10, 5));
     one(&mut g, 2, "overlord", (10, 7));
-    g.order_hold(&[w]);
+    g.order_move_units(&[w], Pos::tile_center(7, 5));
     g.cast(w, "Cloak", CastTarget::Myself).unwrap();
     let full = hp(&g, w);
-    let _ = h;
     steps(&mut g, 2 * T);
     assert!(hp(&g, w) < full);
 }
 
 #[test]
-fn burrow_needs_research_and_hides_a_unit_that_cant_attack() {
+fn burrow_is_free_invisibility_until_attacking_and_needs_research() {
     let mut g = flat_game(30, 12);
-    let z = one(&mut g, 2, "zergling", (8, 5));
+    let z = one(&mut g, 2, "zergling", (9, 5));
     let m = one(&mut g, 1, "marine", (5, 5));
+    g.order_hold(&[m]);
     assert_eq!(g.cast(z, "Burrow", CastTarget::Myself), Err(Refusal::NeedsResearch("burrow".into())));
     research(&mut g, 2, "burrow");
     g.cast(z, "Burrow", CastTarget::Myself).unwrap();
-    g.order_hold(&[m]);
+    g.order_hold(&[z]);
     steps(&mut g, 3 * T);
     assert_eq!(hp(&g, z), 35_000, "the Marine can't see it");
-    assert_eq!(hp(&g, m), 40_000, "and it doesn't attack");
-    g.cast(z, "Burrow", CastTarget::Myself).unwrap();
-    steps(&mut g, 2 * T);
+    assert!(g.stealthy(z), "and it lasts");
+    // It attacks, and is seen.
+    g.order_attack(&[z], Target::Unit(m));
+    steps(&mut g, 5 * T);
+    assert!(!g.stealthy(z));
     assert!(hp(&g, z) < 35_000);
 }
 

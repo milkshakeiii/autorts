@@ -98,6 +98,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - The sprite library is 3D models, rendered down to pixel sprites at each unit's size and colors, the way Brood War's units were made. Reopened the same evening: "Maybe this is a reason to use pixel art." Henry asked for a subagent to find out whether Nano Banana can output sprite sheets that animate a full unit.
 - A building's production slots (how many units it trains at once) are a number on the building, and a unit's build time is on the unit. Extra slots add to the building's cost (2026-12-05): "flat amount per slot sounds more correct to me." The amount is open.
 - A building that trains several at once needs a longer queue than 5 (2026-12-05). Claude's reading: room for 4 orders waiting beside the ones under way, so 5 in all with one slot (as in Brood War) and 7 for the Hatchery.
+- One kind of invisibility (2026-12-05): "Faithfulness to BW is not really the goal here: let's just make one type of invisibility. It's mana cost and duration or permanence is variable, and attacking breaks invisibility. Just that for now." Cloak, Burrow and the burrowed Lurker's hiding are all this one ability.
 
 ## Open questions
 

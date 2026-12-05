@@ -65,6 +65,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Matches: both live play against another player and play against someone's saved faction run by the bot are options. Start with playing against the AI, for testing.
 - Matches are 1v1 to start.
 - Maps are handmade. A match's map is probably random from a pool, with vetoes.
+- The test fights for counterability happen on a mix of terrains.
 - The first matches try the experiment: the player places buildings and queues units, and the bot controls the units. "We'll consider other playstyles if we have to."
 - A unit's look is picked from a library of sprites, with color customization available (proposed, with a question mark).
 - A player can only pick sprites that fit the unit: its movement type and attack type, not its size.
@@ -75,7 +76,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 
 Asked one at a time.
 
-- The test fights (rules, section 6) run on open flat ground, where a swim-only unit can't move and climbing is worth nothing. Should they also run on arenas with water and cliffs, or on the maps in the pool?
+- Should the goldfish also run on maps with water and cliffs? On dry flat ground it can't build or use naval units, so a navy-heavy faction would score low raw strength, stay cheap, and then dominate water maps.
 - Waiting on the Nano Banana sprite-sheet research before choosing between 3D models and generated pixel sprites. Henry will run the hands-on test with Claude Code on his computer, where the Gemini CLI is authenticated; the test plan goes in this repo.
 
 Still to ask later:

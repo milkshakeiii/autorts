@@ -85,14 +85,26 @@ Henry agreed (2026-12-04) that the difficulty of building a unit plays into its 
 - One of your units fights one threat.
 - Each side gets the same amount of difficulty, **F = max(1200, 2 × the larger of the two D's)**. For example, with D 100 Spearmen against D 150 Longbows, that's 12 Spearmen against 8 Longbows.
 - A remainder becomes one extra unit at that fraction of its health.
+- The fight happens on one of the test arenas (below). Each side starts at its own end, 20 tiles apart, with every unit on the nearest tile it can stand on.
+- Buildings stand at their side's start. Mobile units attack-move toward the other side's start.
+- Both sides are run by the same battle AI as real matches, abilities included. Units with mana start with what they'd have when newly built.
+- A fight ends when one side has nothing left, or after 60 seconds.
 - When the fight ends, each side's leftover is Σ D × (health left ÷ max health) over its units, not counting summoned units.
 - **Score = (your leftover − their leftover) ÷ F**, from −1 to +1. Winning with half your side left scores +0.5. Losing while they keep a quarter scores −0.25.
 - If neither side can hurt the other, the fight times out with both sides whole and scores 0. A threat that can't hurt a unit is no threat to it.
 
+**The test arenas.** The fights happen on a mix of terrains (Henry, 2026-12-04). Claude's first draft has four arenas, each 48 × 24 tiles:
+1. Open ground.
+2. Lake: water fills the middle third, with land paths along the top and bottom edges.
+3. Cliffs: high ground in the middle, reached by two ramps.
+4. Mixed: a river with one ford, and a ridge of cliffs with one ramp.
+
+If either side's unit can't stand anywhere on an arena (a swim-only unit on open ground), that pairing skips that arena.
+
 **Step 2: a cell**
-- Each pairing runs 8 times: 4 with your side on the left and 4 with it on the right.
+- Each pairing runs 8 times on each arena both sides can use: 4 with your side on the left and 4 with it on the right.
 - In each run, every unit's start is nudged up to 1 tile by a fixed seed.
-- The cell is the average of the 8 runs.
+- The cell is the average of all those runs.
 - Because the seeds are fixed, an unchanged faction always gets the same numbers.
 
 **Step 3: the grid**

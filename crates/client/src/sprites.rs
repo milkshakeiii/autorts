@@ -17,7 +17,19 @@ pub const FACINGS: [&str; 8] = ["S", "SE", "E", "NE", "N", "NW", "W", "SW"];
 const TEST_TXT: &str = include_str!("../assets/test-sprites/sprites.txt");
 const TEST_PNG: &[u8] = include_bytes!("../assets/test-sprites/atlas.png");
 
-/// One frame: its rectangle in the atlas, and the point it stands on.
+/// Where a frame's feet are, from its ground point, in pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Feet {
+    /// The lowest row left and right of the body's middle, below the ground point:
+    /// negative when lifted.
+    pub yl: f32,
+    pub yr: f32,
+    /// The left and right ends of the feet band (the bottom rows).
+    pub x0: f32,
+    pub x1: f32,
+}
+
+/// One frame: its rectangle in the atlas, the point it stands on, and its feet.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Frame {
     pub x: usize,
@@ -27,8 +39,7 @@ pub struct Frame {
     /// The ground point (the feet), from the frame's top left.
     pub ax: f32,
     pub ay: f32,
-    /// For jump frames: each foot's height below the ground point (negative: lifted).
-    pub feet: Option<(f32, f32)>,
+    pub feet: Feet,
 }
 
 /// One unit's frames, per facing.
@@ -101,7 +112,7 @@ impl SpriteSet {
                     let u = find(&mut units, p[1])?;
                     units[u].stride[facing_index(p[2])?] = num(3)?;
                 }
-                "frame" if p.len() == 11 || p.len() == 13 => {
+                "frame" if p.len() == 15 => {
                     let u = find(&mut units, p[1])?;
                     let fi = facing_index(p[2])?;
                     let index = num(4)? as usize;
@@ -112,7 +123,7 @@ impl SpriteSet {
                         h: num(8)? as usize,
                         ax: num(9)?,
                         ay: num(10)?,
-                        feet: if p.len() == 13 { Some((num(11)?, num(12)?)) } else { None },
+                        feet: Feet { yl: num(11)?, yr: num(12)?, x0: num(13)?, x1: num(14)? },
                     };
                     if f.x + f.w > atlas_w || f.y + f.h > atlas_h {
                         return Err(bad("the frame is outside the atlas"));

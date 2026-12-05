@@ -258,7 +258,11 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
 
 - **Walking: built, waiting on Henry's eye** (2026-12-05). `autorts --sprites` opens it: the sprite test's scout, Dinosaur and Megabeast on a small map with a plateau and a ramp. Left-click or drag selects, right-click moves. Walks advance by distance, one frame per stride measured for each facing; units turn one facing a tick and stand once stopped. Run with `--frames` instead, the units follow a script.
   - [`art-tests/nano-banana-sprites/export_demo.py`](art-tests/nano-banana-sprites/export_demo.py) exports the frames, their ground points and the strides to `crates/client/assets/test-sprites`, in one 200-colour palette.
-  - Still to come: cliff jumps, which need a crossing in the sim.
+- **Jumps: built, waiting on Henry's eye** (2026-12-05). Scouts and Dinosaurs jump the plateau's cliffs, up and down, on all four faces, following the rules the jump mocks passed with ([`design/sprite-sheets.md`](design/sprite-sheets.md) sections 4 and 5): takeoff and landing set by the feet, half walking speed carried through the air, eased up and down, and the row shift on east and west faces. The Megabeast can't jump and takes the ramp.
+  - The sim doesn't know jumps yet, so the demo does them itself ([`crates/client/src/jumps.rs`](crates/client/src/jumps.rs)): it routes each unit over its walkable tiles plus the jumps, lets the sim walk it to the cliff, then hides it from the sim and moves it through the jump and out the other side.
+  - The demo map's north-facing cliff rows are still `#` in the sim and drawn as the plateau's shadow. Only jumpers cross them, so a walker can't enter the shadow until the sim's north-facing wall (below).
+  - Units the demo is moving are hidden from the sim, so others can walk through them for that moment.
+  - The export now gives every frame its feet (lowest point left and right of the body's middle, and the bottom rows' left and right ends), which place the takeoff and landing.
 
 - **Build:**
   - unit sprites, with 8 facings and walk, attack and death animations, from the route that passed Henry's eye in the sprite test, following [`design/sprite-sheets.md`](design/sprite-sheets.md);

@@ -1,0 +1,486 @@
+//! Jumps across one-tile cliffs, as the sprite test's mocks worked them out and Henry
+//! passed them (`design/sprite-sheets.md`, sections 4 and 5).
+//!
+//! - **Timing**, from the jump's own frames: the frames whose feet lift at least a
+//!   quarter of the highest lift (and 2 px) are in the air. Before them, the crouch
+//!   frames play with the unit still; the first frame, a standing pose, is skipped.
+//!   Each crouch, air and first landing frame shows for 0.1 s (the mocks' 2 ticks at 20
+//!   a second), and any later landing frames 0.05 s.
+//! - **The path**: the unit moves only in the air. Over the ground it goes at an even
+//!   speed, and up or down it eases like a real jump (fast then slowing going up, slow
+//!   then falling going down). It carries half its walking speed through the air.
+//! - **Takeoff and landing**, by the feet: see `plan`.
+//!
+//! The sim doesn't know about jumps yet (`FIRST_PLAYABLE.md`, Stage 7), so the
+//! movement demo plans routes with them here and moves the unit itself while it jumps.
+
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+use autorts_sim::map::{Map, TILE_PX, Tile};
+use autorts_sim::terrain::{Layer, NEIGHBOURS, step_ok};
+use autorts_sim::world::TICKS_PER_SECOND;
+
+use crate::sprites::Frame;
+
+/// Seconds a crouch, air or first landing frame shows.
+const FRAME_S: f32 = 0.1;
+/// Seconds each later landing frame shows.
+const LATER_S: f32 = 0.05;
+/// The share of its walking speed a unit carries through the air.
+pub const CARRY: f32 = 0.5;
+/// Going down off a north-facing edge, the front foot stops this far onto the rim's rock.
+const RIM: f32 = 3.0;
+const C: f32 = TILE_PX as f32;
+const TICK_S: f32 = 1.0 / TICKS_PER_SECOND as f32;
+
+/// When a jump's frames show, and when it's in the air.
+#[derive(Clone, Debug)]
+pub struct Timing {
+    /// Each frame shown: its index, and when it starts and ends, in seconds.
+    shown: Vec<(usize, f32, f32)>,
+    /// When the unit leaves the ground, and how long it's in the air, in seconds.
+    pub air_start: f32,
+    pub air_len: f32,
+    pub total: f32,
+    /// The first and last air frames.
+    pub a0: usize,
+    pub a1: usize,
+}
+
+impl Timing {
+    pub fn new(jump: &[Frame]) -> Timing {
+        let n = jump.len();
+        // How far each frame's feet are off the ground.
+        let lift: Vec<f32> = jump.iter().map(|f| -(f.feet.yl + f.feet.yr) / 2.0).collect();
+        let top = lift.iter().copied().fold(0.0, f32::max);
+        let thr = (0.25 * top).round().max(2.0);
+        let air: Vec<usize> = (0..n).filter(|&i| lift[i] >= thr).collect();
+        let (a0, a1) = match (air.first(), air.last()) {
+            (Some(&a), Some(&b)) => (a.max(1), b.max(1)),
+            _ => (n / 2, n / 2),
+        };
+        let mut plan: Vec<(usize, f32)> = (1..a0).map(|i| (i, FRAME_S)).collect();
+        let air_start = plan.len() as f32 * FRAME_S;
+        plan.extend((a0..=a1).map(|i| (i, FRAME_S)));
+        let air_len = (a1 - a0 + 1) as f32 * FRAME_S;
+        plan.push(((a1 + 1).min(n - 1), FRAME_S));
+        plan.extend((a1 + 2..n).map(|i| (i, LATER_S)));
+        let mut shown = Vec::new();
+        let mut t = 0.0;
+        for (i, d) in plan {
+            shown.push((i, t, t + d));
+            t += d;
+        }
+        Timing { shown, air_start, air_len, total: t, a0, a1 }
+    }
+
+    /// The frame showing `t` seconds into the jump.
+    pub fn frame_at(&self, t: f32) -> usize {
+        self.shown.iter().find(|&&(_, _, end)| t < end).unwrap_or(self.shown.last().unwrap()).0
+    }
+
+    /// How much of the air phase is done at the tick showing `t` seconds into the jump.
+    /// The first tick in the air already moves, as in the mocks.
+    pub fn air_share(&self, t: f32) -> f32 {
+        if t < self.air_start { 0.0 } else { ((t - self.air_start + TICK_S) / self.air_len).clamp(0.0, 1.0) }
+    }
+}
+
+/// Which way a cliff faces: the side its low ground is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Face {
+    /// A tile-tall rock face, the plateau to the north.
+    South,
+    /// No face: the plateau's edge, with low ground in its shadow north of it. In the
+    /// sim it's still a row of cliff tiles; on screen that row is the shadow.
+    North,
+    /// A one-tile column of face, the plateau to the west.
+    East,
+    West,
+}
+
+fn tile_at(map: &Map, x: i32, y: i32) -> Option<Tile> {
+    (x >= 0 && y >= 0 && (x as usize) < map.width() && (y as usize) < map.height()).then(|| map.tile(x as usize, y as usize))
+}
+
+fn high(t: Option<Tile>) -> bool {
+    t == Some(Tile::High)
+}
+
+fn low(t: Option<Tile>) -> bool {
+    matches!(t, Some(Tile::Low | Tile::Ramp | Tile::Base))
+}
+
+/// Which way a cliff tile faces. None for a corner, where the cliff turns, and for
+/// anything else that isn't one clean face.
+pub fn face(map: &Map, x: i32, y: i32) -> Option<Face> {
+    if tile_at(map, x, y) != Some(Tile::Cliff) {
+        return None;
+    }
+    let at = |dx: i32, dy: i32| tile_at(map, x + dx, y + dy);
+    if high(at(0, -1)) && low(at(0, 1)) {
+        Some(Face::South)
+    } else if high(at(0, 1)) && low(at(0, -1)) {
+        Some(Face::North)
+    } else if high(at(-1, 0)) && low(at(1, 0)) {
+        Some(Face::East)
+    } else if high(at(1, 0)) && low(at(-1, 0)) {
+        Some(Face::West)
+    } else {
+        None
+    }
+}
+
+/// A jump across one cliff tile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Crossing {
+    pub face: Face,
+    /// Down off the cliff, or up it.
+    pub down: bool,
+    pub tile: (i32, i32),
+}
+
+impl Crossing {
+    /// The facing it jumps in, its way over the ground: S, N, E or W, as indices into
+    /// `sprites::FACINGS`.
+    pub fn facing(&self) -> usize {
+        match (self.face, self.down) {
+            (Face::South, true) | (Face::North, false) => 0,
+            (Face::South, false) | (Face::North, true) => 4,
+            (Face::East, true) | (Face::West, false) => 2,
+            (Face::East, false) | (Face::West, true) => 6,
+        }
+    }
+
+    /// Its way over the ground, in tiles.
+    pub fn dir(&self) -> (i32, i32) {
+        match self.facing() {
+            0 => (0, 1),
+            4 => (0, -1),
+            2 => (1, 0),
+            _ => (-1, 0),
+        }
+    }
+
+    pub fn vertical(&self) -> bool {
+        matches!(self.face, Face::South | Face::North)
+    }
+
+    /// The tile it takes off from and the one it lands on. The height is an illusion: a
+    /// cliff is drawn a tile tall, so a jump down an east or west face also moves a tile
+    /// south, and one up it a tile north. Facing north, the cliff tile is the shadow at
+    /// the plateau's foot, so the jump crosses the edge between it and the plateau.
+    pub fn ends(&self) -> ((i32, i32), (i32, i32)) {
+        let (x, y) = self.tile;
+        let (dx, dy) = self.dir();
+        match (self.vertical(), self.down) {
+            (true, _) => ((x - dx, y - dy), (x + dx, y + dy)),
+            (false, true) => ((x - dx, y), (x + dx, y + 1)),
+            (false, false) => ((x - dx, y + 1), (x + dx, y)),
+        }
+    }
+
+    /// Whether the ground fits: east or west, the low ground a row south of the cliff
+    /// tile, and the face continuing down beside it.
+    fn fits(&self, map: &Map) -> bool {
+        if self.vertical() {
+            return true;
+        }
+        let (x, y) = self.tile;
+        let low_dx = if self.face == Face::East { 1 } else { -1 };
+        low(tile_at(map, x + low_dx, y + 1)) && tile_at(map, x, y + 1) == Some(Tile::Cliff)
+    }
+}
+
+/// A jump's path: the ground point at takeoff, a part moved evenly with the air phase,
+/// and a part eased like a jump. `at(1.0)` is where it lands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct JumpPath {
+    pub take: (f32, f32),
+    pub ground: (f32, f32),
+    pub height: (f32, f32),
+    pub up: bool,
+    pub facing: usize,
+}
+
+impl JumpPath {
+    pub fn at(&self, s: f32) -> (f32, f32) {
+        let h = if self.up { 1.0 - (1.0 - s) * (1.0 - s) } else { s * s };
+        (self.take.0 + self.ground.0 * s + self.height.0 * h, self.take.1 + self.ground.1 * s + self.height.1 * h)
+    }
+
+    pub fn land(&self) -> (f32, f32) {
+        self.at(1.0)
+    }
+}
+
+fn lowest(fs: &[&Frame], f: impl Fn(&Frame) -> f32) -> f32 {
+    fs.iter().map(|&x| f(x)).fold(f32::INFINITY, f32::min)
+}
+
+fn highest(fs: &[&Frame], f: impl Fn(&Frame) -> f32) -> f32 {
+    fs.iter().map(|&x| f(x)).fold(f32::NEG_INFINITY, f32::max)
+}
+
+/// Where a jump takes off and lands, in world pixels. `lateral` is the unit's x for a
+/// jump north or south, and its y at takeoff for one east or west; `speed` is its
+/// walking speed in pixels a second; `jump` and `walk` are its frames in the jump's
+/// facing.
+///
+/// - Facing south (the rock face): placed by the average foot, as Henry passed it. It
+///   takes off with its ground point at the edge going down, and the carried distance
+///   short of the face going up.
+/// - East or west: the front foot is at the edge as it takes off (going up, the
+///   carried distance short of it), and the back foot lands clear of the cliff column
+///   (going down, the carried distance past it).
+/// - Facing north: going down, the front foot stops on the rim's rock, in no crouch or
+///   walk frame past it, and it lands with its back foot the carried distance past the
+///   edge, in the shadow. Going up, the front foot reaches the edge, no further, and it
+///   lands the carried distance onto the plateau.
+pub fn plan(c: &Crossing, lateral: f32, speed: f32, jump: &[Frame], walk: &[Frame], timing: &Timing) -> JumpPath {
+    let (x, y) = (c.tile.0 as f32 * C, c.tile.1 as f32 * C);
+    let n = jump.len();
+    let d = CARRY * speed * timing.air_len;
+    let v = speed * TICK_S;
+    let crouch: Vec<&Frame> = if timing.a0 > 1 { jump[1..timing.a0].iter().collect() } else { vec![&jump[0]] };
+    let landing = &jump[(timing.a1 + 1).min(n - 1)];
+    let walk: Vec<&Frame> = walk.iter().collect();
+    let (take, ground, height) = match c.face {
+        Face::South => {
+            let (yt, yb) = (y, y + C);
+            if c.down { ((lateral, yt), (0.0, d), (0.0, C)) } else { ((lateral, yb + d), (0.0, -d), (0.0, -C)) }
+        }
+        Face::North => {
+            // The plateau's edge: the cliff tile's south side.
+            let yb = y + C;
+            if c.down {
+                let front = lowest(&crouch, |f| f.feet.yl.min(f.feet.yr));
+                let walk_front = lowest(&walk, |f| f.feet.yl.min(f.feet.yr));
+                let take = (yb + RIM - front).max(yb + RIM - v - walk_front);
+                let land = yb - d - landing.feet.yl.max(landing.feet.yr);
+                ((lateral, take), (0.0, -(C + (take - land).abs())), (0.0, C))
+            } else {
+                let front = highest(&crouch, |f| f.feet.yl.max(f.feet.yr));
+                let walk_front = highest(&walk, |f| f.feet.yl.max(f.feet.yr));
+                let take = (yb - front).min(yb + v - walk_front);
+                let land = yb + d - landing.feet.yl.min(landing.feet.yr);
+                ((lateral, take), (0.0, C + (land - take).abs()), (0.0, -C))
+            }
+        }
+        Face::East | Face::West => {
+            let sgn = c.dir().0 as f32;
+            let (near, far) = if sgn > 0.0 { (x, x + C) } else { (x + C, x) };
+            let lands: Vec<&Frame> = jump[(timing.a1 + 1).min(n - 1)..].iter().collect();
+            let (front, back) = if sgn > 0.0 {
+                (jump[0].feet.x1, lowest(&lands, |f| f.feet.x0))
+            } else {
+                (jump[0].feet.x0, highest(&lands, |f| f.feet.x1))
+            };
+            let (tx, lx) = if c.down { (near - front, far + sgn * d - back) } else { (near - sgn * d - front, far - back) };
+            ((tx, lateral), (lx - tx, 0.0), (0.0, if c.down { C } else { -C }))
+        }
+    };
+    JumpPath { take, ground, height, up: !c.down, facing: c.facing() }
+}
+
+/// A jump a unit can make: the crossing, and the open tiles it walks from and on to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hop {
+    pub crossing: Crossing,
+    pub from: (i32, i32),
+    pub to: (i32, i32),
+}
+
+/// Every jump that units on a layer can make. A wide unit can't stand next to a cliff,
+/// so it walks from a tile further back and on to one further on.
+pub fn hops(map: &Map, layer: &Layer) -> Vec<Hop> {
+    let mut out = Vec::new();
+    for y in 0..map.height() as i32 {
+        for x in 0..map.width() as i32 {
+            let Some(face) = face(map, x, y) else { continue };
+            for down in [true, false] {
+                let crossing = Crossing { face, down, tile: (x, y) };
+                if !crossing.fits(map) {
+                    continue;
+                }
+                let ((ax, ay), (bx, by)) = crossing.ends();
+                let (dx, dy) = crossing.dir();
+                let from = [(ax, ay), (ax - dx, ay - dy)].into_iter().find(|&(x, y)| layer.open(x, y));
+                let to = [(bx, by), (bx + dx, by + dy)].into_iter().find(|&(x, y)| layer.open(x, y));
+                if let (Some(from), Some(to)) = (from, to) {
+                    out.push(Hop { crossing, from, to });
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The cheapest way from one tile to another, walking and jumping: the jumps to make on
+/// the way, in order (none if it walks). If the goal can't be reached, the way to the
+/// reachable tile nearest it. A jump costs its distance plus a tile, so a unit walks
+/// when that's about as short; `seed` adds a little to each jump's cost, different for
+/// each unit, so a group spreads along a cliff.
+pub fn route(layer: &Layer, hops: &[Hop], start: (i32, i32), goal: (i32, i32), seed: u32) -> Vec<Hop> {
+    let (w, h) = (layer.w, layer.h);
+    let idx = |(x, y): (i32, i32)| (y * w + x) as usize;
+    let mut from_here: Vec<Vec<usize>> = vec![Vec::new(); (w * h) as usize];
+    for (k, hop) in hops.iter().enumerate() {
+        from_here[idx(hop.from)].push(k);
+    }
+    let mut dist = vec![u32::MAX; (w * h) as usize];
+    // How each tile was reached: the tile before, and the jump if it was one.
+    type Came = ((i32, i32), Option<usize>);
+    let mut prev: Vec<Option<Came>> = vec![None; (w * h) as usize];
+    let mut heap = BinaryHeap::new();
+    if !layer.open(start.0, start.1) {
+        return Vec::new();
+    }
+    dist[idx(start)] = 0;
+    heap.push(Reverse((0u32, start.1, start.0)));
+    while let Some(Reverse((d, y, x))) = heap.pop() {
+        if d > dist[idx((x, y))] {
+            continue;
+        }
+        if (x, y) == goal {
+            break;
+        }
+        let mut relax = |to: (i32, i32), cost: u32, hop: Option<usize>, heap: &mut BinaryHeap<Reverse<(u32, i32, i32)>>| {
+            let nd = d + cost;
+            if nd < dist[idx(to)] {
+                dist[idx(to)] = nd;
+                prev[idx(to)] = Some(((x, y), hop));
+                heap.push(Reverse((nd, to.1, to.0)));
+            }
+        };
+        for &(dx, dy, c) in &NEIGHBOURS {
+            if step_ok(layer, x, y, dx, dy) {
+                relax((x + dx, y + dy), c, None, &mut heap);
+            }
+        }
+        for &k in &from_here[idx((x, y))] {
+            let hop = &hops[k];
+            let (dx, dy) = (hop.to.0 - hop.from.0, hop.to.1 - hop.from.1);
+            let len = (((dx * dx + dy * dy) * 100) as f32).sqrt() as u32;
+            let jitter = (seed.wrapping_mul(2_654_435_761) ^ (k as u32).wrapping_mul(40_503)).rotate_left(7) % 7;
+            relax(hop.to, len + 10 + jitter, Some(k), &mut heap);
+        }
+    }
+    // The goal, or the reached tile nearest it.
+    let end = if dist[idx(goal)] != u32::MAX {
+        goal
+    } else {
+        let mut best = start;
+        let mut best_d = i64::MAX;
+        for y in 0..h {
+            for x in 0..w {
+                if dist[idx((x, y))] != u32::MAX {
+                    let dd = ((x - goal.0) as i64).pow(2) + ((y - goal.1) as i64).pow(2);
+                    if dd < best_d {
+                        (best, best_d) = ((x, y), dd);
+                    }
+                }
+            }
+        }
+        best
+    };
+    let mut jumps = Vec::new();
+    let mut at = end;
+    while let Some((before, hop)) = prev[idx(at)] {
+        if let Some(k) = hop {
+            jumps.push(hops[k]);
+        }
+        at = before;
+    }
+    jumps.reverse();
+    jumps
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sprites::SpriteSet;
+
+    #[test]
+    fn the_scouts_jump_takes_about_two_thirds_of_a_second() {
+        let s = SpriteSet::test_units();
+        let t = Timing::new(&s.units[0].jump[0]);
+        // Facing south: frames 3 to 5 are in the air, 1 and 2 crouch.
+        assert_eq!((t.a0, t.a1), (3, 5));
+        assert!((t.air_start - 0.2).abs() < 1e-5 && (t.air_len - 0.3).abs() < 1e-5);
+        assert!((t.total - 0.65).abs() < 1e-5, "{}", t.total);
+        assert_eq!(t.frame_at(0.0), 1, "frame 0, a standing pose, is skipped");
+        assert_eq!(t.frame_at(0.25), 3);
+        assert_eq!(t.frame_at(0.62), 7);
+        assert_eq!(t.air_share(0.1), 0.0);
+        assert!((t.air_share(0.2 + 0.3 - TICK_S) - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn paths_end_where_the_rules_put_them() {
+        let s = SpriteSet::test_units();
+        let dino = &s.units[1];
+        let speed = dino.speed;
+        // A rock face facing south, at tile (5, 5): down lands the carried distance past it.
+        let c = Crossing { face: Face::South, down: true, tile: (5, 5) };
+        let t = Timing::new(&dino.jump[0]);
+        let p = plan(&c, 176.0, speed, &dino.jump[0], &dino.walk[0], &t);
+        let d = CARRY * speed * t.air_len;
+        assert_eq!(p.take, (176.0, 160.0));
+        let land = p.land();
+        assert!((land.1 - (192.0 + d)).abs() < 1e-3 && land.0 == 176.0);
+        // Halfway through the air it has dropped less than half the face: it eases down.
+        assert!(p.at(0.5).1 - 160.0 < 0.5 * (32.0 + d));
+        // East, down: it lands a tile south, past the column.
+        let c = Crossing { face: Face::East, down: true, tile: (5, 5) };
+        let t = Timing::new(&dino.jump[2]);
+        let p = plan(&c, 150.0, speed, &dino.jump[2], &dino.walk[2], &t);
+        assert!((p.land().1 - 182.0).abs() < 1e-3);
+        assert!(p.take.0 + dino.jump[2][0].feet.x1 <= 160.0 + 1e-3, "the front foot is at the edge, not past it");
+        assert!(p.land().0 > 192.0);
+        // North-facing, down: it lands in the shadow, north of the edge, and the edge is
+        // the cliff tile's south side.
+        let c = Crossing { face: Face::North, down: true, tile: (5, 5) };
+        let t = Timing::new(&dino.jump[4]);
+        let p = plan(&c, 176.0, speed, &dino.jump[4], &dino.walk[4], &t);
+        assert!(p.take.1 > 192.0 && p.land().1 < 192.0 && p.land().1 > 160.0, "{p:?}");
+    }
+
+    const PLATEAU: &str = "\
+..........
+..........
+..#####...
+..#'''#...
+..#'''#...
+..#####...
+..........
+..........
+";
+
+    #[test]
+    fn faces_and_hops_on_a_small_plateau() {
+        let map = Map::parse(PLATEAU).unwrap();
+        assert_eq!(face(&map, 3, 2), Some(Face::North));
+        assert_eq!(face(&map, 3, 5), Some(Face::South));
+        assert_eq!(face(&map, 2, 3), Some(Face::West));
+        assert_eq!(face(&map, 6, 4), Some(Face::East));
+        assert_eq!(face(&map, 2, 2), None, "a corner");
+        let layer = Layer::new(&map, autorts_sim::terrain::WALK, false);
+        let hops = hops(&map, &layer);
+        // East or west, a jump needs the face to go on a row further south (the corner
+        // counts): both rows of each column, down and up.
+        let ew = hops.iter().filter(|h| !h.crossing.vertical()).count();
+        assert_eq!(ew, 8);
+        // From below the plateau to on it: one jump, up the rock face.
+        let r = route(&layer, &hops, (4, 7), (4, 3), 1);
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].crossing, Crossing { face: Face::South, down: false, tile: (4, 5) });
+        // Across it, from north to south: up from the shadow, then down the face.
+        let r = route(&layer, &hops, (4, 0), (4, 7), 1);
+        let faces: Vec<(Face, bool)> = r.iter().map(|h| (h.crossing.face, h.crossing.down)).collect();
+        assert_eq!(faces, [(Face::North, false), (Face::South, true)]);
+        // Around it on the low ground: no jumps.
+        assert!(route(&layer, &hops, (0, 0), (0, 7), 1).is_empty());
+    }
+}

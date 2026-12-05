@@ -7,7 +7,16 @@
 //! Left-click or drag to select, right-click to move. A walk advances by distance
 //! moved, one frame per stride of the unit's facing (`design/sprite-sheets.md`,
 //! section 3), and a unit that stops stands in its last facing.
+//!
+//! The scout and the Dinosaur jump cliffs (`jumps`); the Megabeast, which has no jump,
+//! takes the ramp. The sim doesn't know about jumps yet, so the demo plans a jumper's
+//! way and moves it itself from the last tile before a cliff to the first one past it,
+//! taking it out of the sim's hands meanwhile. The sim walks it the rest of the way.
+//! Cliffs facing north are drawn as the plateau's edge with its shadow at the foot, as
+//! the sprite test drew them, but the sim still has a row of cliff there, so only a
+//! jumper passing through can stand in the shadow (`FIRST_PLAYABLE.md`, Stage 7).
 
+use std::collections::VecDeque;
 use std::f32::consts::TAU;
 
 use autorts_sim::map::{Map, TILE_PX, Tile};
@@ -15,53 +24,47 @@ use autorts_sim::terrain::{Pos, SUB, WALK};
 use autorts_sim::world::{TICKS_PER_SECOND, UnitKind, World, radius_px};
 
 use crate::font::text;
+use crate::jumps::{self, Face, Hop, JumpPath, Timing};
 use crate::palette::{self, Palette};
 use crate::present::Framebuffer;
 use crate::sprites::{Frame, SpriteSet};
 use crate::view::{Camera, MINIMAP_X, MINIMAP_Y, VIEW_H, VIEW_W, draw_frame_with, minimap_size};
 
 /// Low ground around a plateau, with a ramp on its south side and a pond to the
-/// south-east. 36 × 20 tiles.
+/// south-east. 36 × 14 tiles: the plateau and the ground around it fit in one view.
 const MAP: &str = "\
 ....................................
 ....................................
 ....................................
 ....................................
-...........##############...........
-...........#''''''''''''#...........
-...........#''''''''''''#...........
-...........#''''''''''''#...........
-...........#''''''''''''#...........
-...........#''''''''''''#...........
-...........#''''/////'''#...........
-...........#''''/////'''#...........
-...........#####/////####...........
-................/////...............
+............##########..............
+............#''''''''#..............
+............#''''''''#..............
+............#''''''''#..............
+............#'''///''#..............
+............#'''///''#..............
+............####///###..............
+................///.................
 .............................~~~~...
 .............................~~~~...
-.............................~~~~...
-....................................
-....................................
-....................................
 ";
 
 /// Where each unit starts: (sprite name, how many, tile).
-const SPAWNS: [(&str, usize, i32, i32); 3] = [("scout", 6, 4, 8), ("dinosaur", 2, 5, 15), ("megabeast", 1, 30, 7)];
+const SPAWNS: [(&str, usize, i32, i32); 3] = [("scout", 6, 9, 6), ("dinosaur", 2, 14, 12), ("megabeast", 1, 28, 3)];
 
-/// The scripted orders for runs without a window (`--frames`, `--screenshot`):
-/// (tick, sprite name, tile). Every unit of that kind goes, as one group. They all
-/// stay in the starting camera's view.
-const SCRIPT: [(u64, &str, i32, i32); 9] = [
-    (6, "scout", 30, 9),
-    (6, "dinosaur", 18, 7),
-    (6, "megabeast", 6, 13),
-    (170, "scout", 5, 14),
-    (170, "dinosaur", 27, 14),
-    (170, "megabeast", 30, 4),
-    (340, "scout", 4, 4),
-    (340, "dinosaur", 8, 9),
-    (340, "megabeast", 14, 14),
+/// The script for runs without a window (`--frames`, `--screenshot`): each kind goes
+/// to the next tile on its list, as one group, once it has stood still for half a
+/// second, and starts over at the end. Between them the jumpers make every kind of
+/// jump: the scouts up the west face, down the east, up the east and down the west;
+/// the Dinosaurs up the rock face, down off the north edge, up from the shadow and
+/// down the rock face, then up the east face and down the west.
+const LEGS: [(&str, &[(i32, i32)]); 3] = [
+    ("scout", &[(16, 6), (25, 7), (16, 6), (8, 7)]),
+    ("dinosaur", &[(14, 7), (14, 2), (14, 12), (26, 7), (17, 6), (7, 7), (14, 12)]),
+    ("megabeast", &[(17, 6), (28, 12), (28, 3)]),
 ];
+/// Ticks a group stands before its next leg.
+const LEG_PAUSE: u32 = 12;
 
 /// Ticks a unit must stand still before it's drawn standing, so a one-tick stall
 /// mid-walk doesn't flicker to the standing pose.
@@ -83,15 +86,72 @@ struct Look {
     /// Its position last tick, and its smoothed velocity, in world pixels.
     last: (f32, f32),
     vel: (f32, f32),
+    /// The jump frame showing, while it jumps.
+    air: Option<usize>,
+}
+
+/// A jumper on its way somewhere with cliffs to jump.
+#[derive(Clone, Debug)]
+struct Trip {
+    /// The jumps still to make.
+    hops: VecDeque<Hop>,
+    /// Where it's going in the end.
+    target: Pos,
+    /// How far across the cliff from the middle of the tile it jumps, so a group
+    /// doesn't all jump at one spot.
+    spread: f32,
+    phase: Phase,
+    /// An order given while it was jumping, for once it's landed.
+    next: Option<Pos>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Phase {
+    /// The sim walks it to the tile it jumps from.
+    Walk,
+    /// The demo walks it straight to the takeoff point.
+    Approach(JumpPath),
+    /// In the jump, and how many ticks in.
+    Jump(JumpPath, u32),
+    /// Walking on from the landing, until it's on ground the sim lets it stand on.
+    Out((f32, f32)),
+}
+
+/// What moved a unit this tick, for how it looks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Motion {
+    /// The sim, or nothing.
+    Sim,
+    /// The demo walked it.
+    Walked,
+    /// It's jumping: the frame, and the facing.
+    Air(usize, usize),
+}
+
+const C: f32 = TILE_PX as f32;
+
+fn dist(a: (f32, f32), b: (f32, f32)) -> f32 {
+    (a.0 - b.0).hypot(a.1 - b.1)
+}
+
+fn to_pos(p: (f32, f32)) -> Pos {
+    Pos::new((p.0 * SUB as f32).round() as i32, (p.1 * SUB as f32).round() as i32)
 }
 
 pub struct SpriteDemo {
     pub world: World,
     sprites: SpriteSet,
+    /// Each sprite unit's jump timing per facing, if it jumps.
+    timings: Vec<Vec<Option<Timing>>>,
+    /// The jumps units can make, per sim layer.
+    hops: Vec<Vec<Hop>>,
     /// One per unit, in the world's order.
     looks: Vec<Look>,
+    trips: Vec<Option<Trip>>,
     selected: Vec<u32>,
     scripted: bool,
+    /// Per group in `LEGS`: the next leg, and how long the group has stood still.
+    legs: Vec<(usize, u32)>,
     /// A move order's target, shown for a moment: world pixels and ticks left.
     flash: Option<(i32, i32, u32)>,
 }
@@ -118,7 +178,7 @@ fn turn_one(from: usize, to: usize) -> usize {
 }
 
 impl SpriteDemo {
-    /// The demo. With `scripted`, the units follow `SCRIPT`, for runs without a window.
+    /// The demo. With `scripted`, the units follow `LEGS`, for runs without a window.
     pub fn new(scripted: bool) -> SpriteDemo {
         let sprites = SpriteSet::test_units();
         let kinds = sprites
@@ -135,20 +195,196 @@ impl SpriteDemo {
             .collect();
         let mut world = World::new(Map::parse(MAP).expect("the sprite demo's map"), kinds);
         for (name, n, tx, ty) in SPAWNS {
+            // A block centred on the tile.
             let k = world.kind_index(name).expect("a test unit");
-            let step = (2 * radius_px(sprites.units[k].size) + 6) * SUB;
-            let side = (n as f64).sqrt().ceil() as i32;
-            for i in 0..n as i32 {
+            let step = ((2 * radius_px(sprites.units[k].size) + 6) * SUB) as f32;
+            let side = (n as f32).sqrt().ceil() as usize;
+            let rows = n.div_ceil(side);
+            for i in 0..n {
                 let c = Pos::tile_center(tx, ty);
-                world.spawn(k, 1, Pos::new(c.x + (i % side - side / 2) * step, c.y + (i / side - side / 2) * step));
+                let ox = ((i % side) as f32 - (side - 1) as f32 / 2.0) * step;
+                let oy = ((i / side) as f32 - (rows - 1) as f32 / 2.0) * step;
+                world.spawn(k, 1, Pos::new(c.x + ox as i32, c.y + oy as i32));
             }
         }
         let looks = world
             .units
             .iter()
-            .map(|u| Look { facing: 0, want: 0, phase: 0.0, still: STAND_AFTER, last: px(u.pos), vel: (0.0, 0.0) })
+            .map(|u| Look { facing: 0, want: 0, phase: 0.0, still: STAND_AFTER, last: px(u.pos), vel: (0.0, 0.0), air: None })
             .collect();
-        SpriteDemo { world, sprites, looks, selected: Vec::new(), scripted, flash: None }
+        let timings = sprites
+            .units
+            .iter()
+            .map(|s| s.jump.iter().map(|j| (!j.is_empty()).then(|| Timing::new(j))).collect())
+            .collect();
+        let hops = world.layers.iter().map(|l| jumps::hops(&world.map, l)).collect();
+        let trips = vec![None; world.units.len()];
+        let legs = vec![(0, 0); LEGS.len()];
+        SpriteDemo { world, sprites, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None }
+    }
+
+    fn jumps(&self, kind: usize) -> bool {
+        self.timings[kind].iter().all(|t| t.is_some())
+    }
+
+    /// Where the sim walks a unit to before a jump: the middle of the tile it jumps
+    /// from, moved across by its spread.
+    fn approach(hop: &Hop, spread: f32) -> (f32, f32) {
+        let (fx, fy) = (hop.from.0 as f32 * C + C / 2.0, hop.from.1 as f32 * C + C / 2.0);
+        if hop.crossing.vertical() { (hop.crossing.tile.0 as f32 * C + C / 2.0 + spread, fy) } else { (fx, fy + spread) }
+    }
+
+    /// Where a unit takes off and lands for a jump.
+    fn plan_hop(&self, kind: usize, hop: &Hop, spread: f32) -> JumpPath {
+        let s = &self.sprites.units[kind];
+        let f = hop.crossing.facing();
+        let lateral = if hop.crossing.vertical() { Self::approach(hop, spread).0 } else { Self::approach(hop, spread).1 };
+        jumps::plan(&hop.crossing, lateral, s.speed, &s.jump[f], &s.walk[f], self.timings[kind][f].as_ref().unwrap())
+    }
+
+    /// Orders units to a point. Those that jump and have cliffs to jump on the way go
+    /// on a trip, each to its own spot near the point, as they stood in the group; the
+    /// rest go as one group, as the sim moves them.
+    fn order(&mut self, ids: &[u32], target: Pos) {
+        let idx: Vec<usize> = ids.iter().filter_map(|&id| self.world.units.iter().position(|u| u.id == id)).collect();
+        if idx.is_empty() {
+            return;
+        }
+        let n = idx.len() as f32;
+        let mid = idx.iter().fold((0.0, 0.0), |a, &i| {
+            let p = px(self.world.units[i].pos);
+            (a.0 + p.0 / n, a.1 + p.1 / n)
+        });
+        let mut plain = Vec::new();
+        for (k, &i) in idx.iter().enumerate() {
+            let spread = ((k % 3) as f32 - 1.0) * 9.0;
+            let p = px(self.world.units[i].pos);
+            let off = (p.0 - mid.0, p.1 - mid.1);
+            let shrink = (40.0 / off.0.hypot(off.1).max(1.0)).min(1.0);
+            let own = Pos::new(target.x + (off.0 * shrink * SUB as f32) as i32, target.y + (off.1 * shrink * SUB as f32) as i32);
+            // In the middle of a jump: it lands first.
+            if let Some(t) = self.trips[i].as_mut()
+                && !matches!(t.phase, Phase::Walk)
+            {
+                t.next = Some(own);
+                continue;
+            }
+            self.trips[i] = None;
+            if !self.send(i, own, spread) {
+                plain.push(self.world.units[i].id);
+            }
+        }
+        if !plain.is_empty() {
+            self.world.order_move(&plain, target);
+        }
+    }
+
+    /// Starts a jumper on a trip, if its way has cliffs to jump. False if it walks.
+    fn send(&mut self, i: usize, target: Pos, spread: f32) -> bool {
+        let u = &self.world.units[i];
+        if !self.jumps(u.kind) {
+            return false;
+        }
+        let li = self.world.kinds[u.kind].layer;
+        let layer = &self.world.layers[li];
+        let (ux, uy) = u.pos.tile();
+        let (gx, gy) = target.tile();
+        let (Some(start), Some(goal)) = (layer.nearest_open(ux, uy), layer.nearest_open(gx, gy)) else { return false };
+        let hops = jumps::route(layer, &self.hops[li], start, goal, u.id);
+        if hops.is_empty() {
+            return false;
+        }
+        let id = u.id;
+        self.world.order_move(&[id], to_pos(Self::approach(&hops[0], spread)));
+        self.trips[i] = Some(Trip { hops: hops.into(), target, spread, phase: Phase::Walk, next: None });
+        true
+    }
+
+    fn set_pos(&mut self, i: usize, p: (f32, f32)) {
+        self.world.units[i].pos = to_pos(p);
+    }
+
+    /// Moves a jumper on its trip for one tick, before the sim steps.
+    fn drive(&mut self, i: usize) -> Motion {
+        let Some(mut trip) = self.trips[i].take() else { return Motion::Sim };
+        let (id, kind) = (self.world.units[i].id, self.world.units[i].kind);
+        let v = self.sprites.units[kind].speed / TICKS_PER_SECOND as f32;
+        let p = px(self.world.units[i].pos);
+        let hop = trip.hops[0];
+        let motion = match trip.phase {
+            Phase::Walk => {
+                let a = Self::approach(&hop, trip.spread);
+                let d = dist(p, a);
+                let r = self.world.kinds[kind].radius as f32 / SUB as f32;
+                let moving = self.world.units[i].is_moving();
+                // Take over just before the sim would stop it there.
+                if d <= r + v + 2.0 || !moving {
+                    if d > 3.0 * C {
+                        // It couldn't get there: let it be.
+                        return Motion::Sim;
+                    }
+                    let path = self.plan_hop(kind, &hop, trip.spread);
+                    self.world.order_stop(&[id]);
+                    self.world.units[i].hidden = true;
+                    trip.phase = Phase::Approach(path);
+                }
+                Motion::Sim
+            }
+            Phase::Approach(path) => {
+                let d = dist(p, path.take);
+                if d <= v {
+                    self.set_pos(i, path.take);
+                    trip.phase = Phase::Jump(path, 0);
+                } else {
+                    self.set_pos(i, (p.0 + (path.take.0 - p.0) * v / d, p.1 + (path.take.1 - p.1) * v / d));
+                }
+                Motion::Walked
+            }
+            Phase::Jump(path, k) => {
+                let timing = self.timings[kind][path.facing].as_ref().unwrap();
+                let t = k as f32 / TICKS_PER_SECOND as f32;
+                if t >= timing.total {
+                    let (dx, dy) = hop.crossing.dir();
+                    let land = path.land();
+                    self.set_pos(i, (land.0 + dx as f32 * v, land.1 + dy as f32 * v));
+                    trip.phase = Phase::Out((dx as f32, dy as f32));
+                    Motion::Walked
+                } else {
+                    let (at, frame) = (path.at(timing.air_share(t)), timing.frame_at(t));
+                    self.set_pos(i, at);
+                    trip.phase = Phase::Jump(path, k + 1);
+                    Motion::Air(frame, path.facing)
+                }
+            }
+            Phase::Out(dir) => {
+                let layer = &self.world.layers[self.world.kinds[kind].layer];
+                if layer.open_at(self.world.units[i].pos) {
+                    self.world.units[i].hidden = false;
+                    trip.hops.pop_front();
+                    if let Some(next) = trip.next.take() {
+                        if !self.send(i, next, trip.spread) {
+                            self.world.order_move(&[id], next);
+                        }
+                        return Motion::Walked;
+                    }
+                    match trip.hops.front() {
+                        None => {
+                            self.world.order_move(&[id], trip.target);
+                            return Motion::Walked;
+                        }
+                        Some(next) => {
+                            self.world.order_move(&[id], to_pos(Self::approach(next, trip.spread)));
+                            trip.phase = Phase::Walk;
+                        }
+                    }
+                } else {
+                    self.set_pos(i, (p.0 + dir.0 * v, p.1 + dir.1 * v));
+                }
+                Motion::Walked
+            }
+        };
+        self.trips[i] = Some(trip);
+        motion
     }
 
     /// The palette: the debug colors, and the sprites' own.
@@ -158,10 +394,11 @@ impl SpriteDemo {
         pal
     }
 
-    /// The camera at the start: the plateau in the middle of the view.
+    /// The camera at the start: the plateau in the middle of the view, the map's top
+    /// at the top.
     pub fn start_camera(&self) -> Camera {
         let mut cam = Camera { x: 0, y: 0 };
-        cam.center_on(18 * TILE_PX, 9 * TILE_PX, &self.world.map);
+        cam.center_on(18 * TILE_PX, VIEW_H / 2, &self.world.map);
         cam
     }
 
@@ -170,18 +407,26 @@ impl SpriteDemo {
         self.world.units.iter().filter(|u| Some(u.kind) == k).map(|u| u.id).collect()
     }
 
-    /// One tick: the script, the world, then how each unit looks.
+    /// One tick: the script, the jumpers, the world, then how each unit looks.
     pub fn step(&mut self) {
         if self.scripted {
-            for (t, name, tx, ty) in SCRIPT {
-                if self.world.tick == t {
-                    let ids = self.ids_of(name);
-                    self.world.order_move(&ids, Pos::tile_center(tx, ty));
+            for (g, (name, legs)) in LEGS.iter().enumerate() {
+                let ids = self.ids_of(name);
+                let idle = self.world.units.iter().enumerate().filter(|(_, u)| ids.contains(&u.id)).all(|(i, u)| {
+                    !u.is_moving() && self.trips[i].is_none() && self.looks[i].still >= STAND_AFTER
+                });
+                let (next, stood) = self.legs[g];
+                self.legs[g] = (next, if idle { stood + 1 } else { 0 });
+                if idle && stood + 1 >= LEG_PAUSE {
+                    let (tx, ty) = legs[next % legs.len()];
+                    self.order(&ids, Pos::tile_center(tx, ty));
+                    self.legs[g] = (next + 1, 0);
                 }
             }
         }
+        let motions: Vec<Motion> = (0..self.world.units.len()).map(|i| self.drive(i)).collect();
         self.world.step();
-        for (u, l) in self.world.units.iter().zip(self.looks.iter_mut()) {
+        for ((u, l), motion) in self.world.units.iter().zip(self.looks.iter_mut()).zip(motions) {
             let s = &self.sprites.units[u.kind];
             let p = px(u.pos);
             let d = (p.0 - l.last.0, p.1 - l.last.1);
@@ -189,8 +434,18 @@ impl SpriteDemo {
             l.vel = (0.5 * l.vel.0 + 0.5 * d.0, 0.5 * l.vel.1 + 0.5 * d.1);
             let speed = s.speed / TICKS_PER_SECOND as f32;
             let moved = d.0.hypot(d.1);
-            // Being pushed while standing isn't walking.
-            if u.is_moving() && moved > 0.25 * speed {
+            l.air = None;
+            let walking = match motion {
+                Motion::Air(f, facing) => {
+                    // It jumps straight across: north, south, east or west.
+                    (l.air, l.facing, l.want, l.still) = (Some(f), facing, facing, 0);
+                    continue;
+                }
+                Motion::Walked => moved > 0.01,
+                // Being pushed while standing isn't walking.
+                Motion::Sim => u.is_moving() && moved > 0.25 * speed,
+            };
+            if walking {
                 l.still = 0;
                 if l.vel.0.hypot(l.vel.1) > 0.3 * speed {
                     l.want = facing_toward(l.vel, l.want);
@@ -217,7 +472,9 @@ impl SpriteDemo {
     fn frame(&self, i: usize) -> &Frame {
         let (u, l) = (&self.world.units[i], &self.looks[i]);
         let s = &self.sprites.units[u.kind];
-        if l.still >= STAND_AFTER {
+        if let Some(f) = l.air {
+            &s.jump[l.facing][f]
+        } else if l.still >= STAND_AFTER {
             &s.stand[l.facing]
         } else {
             let walk = &s.walk[l.facing];
@@ -265,14 +522,18 @@ impl SpriteDemo {
         if self.selected.is_empty() {
             return;
         }
-        self.world.order_move(&self.selected, Pos::new(wx * SUB + SUB / 2, wy * SUB + SUB / 2));
+        let ids = self.selected.clone();
+        self.order(&ids, Pos::new(wx * SUB + SUB / 2, wy * SUB + SUB / 2));
         self.flash = Some((wx, wy, TICKS_PER_SECOND / 2));
     }
 
     /// Draws the whole frame.
     pub fn draw(&self, fb: &mut Framebuffer, cam: Camera) {
         draw_frame_with(fb, &self.world, None, cam, |fb| {
-            draw_pebbles(fb, &self.world.map, cam);
+            let map = &self.world.map;
+            draw_cliffs(fb, map, cam);
+            draw_pebbles(fb, map, cam);
+            draw_edges(fb, map, cam);
             self.draw_units(fb, cam);
         });
         self.draw_help(fb);
@@ -305,6 +566,7 @@ impl SpriteDemo {
         text(fb, x, y, "MOVEMENT DEMO: THE SPRITE TEST'S UNITS", palette::WHITE);
         text(fb, x, y + 14, "LEFT-CLICK OR DRAG: SELECT.  RIGHT-CLICK: MOVE.", palette::TEXT_DIM);
         text(fb, x, y + 26, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
+        text(fb, x, y + 38, "SCOUTS AND DINOSAURS JUMP CLIFFS; THE MEGABEAST TAKES THE RAMP.", palette::TEXT_DIM);
         let mut counts: Vec<(String, usize)> = Vec::new();
         for u in self.world.units.iter().filter(|u| self.selected.contains(&u.id)) {
             let name = self.world.kinds[u.kind].name.to_uppercase();
@@ -319,7 +581,7 @@ impl SpriteDemo {
             let parts: Vec<String> = counts.iter().map(|(n, c)| format!("{c} {n}")).collect();
             format!("SELECTED: {}", parts.join(", "))
         };
-        text(fb, x, y + 44, &sel, palette::WHITE);
+        text(fb, x, y + 56, &sel, palette::WHITE);
     }
 }
 
@@ -335,27 +597,102 @@ fn ellipse(fb: &mut Framebuffer, cx: i32, cy: i32, rx: i32, ry: i32) {
     }
 }
 
+/// The tiles in view: (tile x, tile y, screen x, screen y).
+fn visible(map: &Map, cam: Camera) -> impl Iterator<Item = (i32, i32, i32, i32)> {
+    let tx0 = (cam.x / TILE_PX).max(0);
+    let ty0 = (cam.y / TILE_PX).max(0);
+    let tx1 = ((cam.x + VIEW_W) / TILE_PX + 1).min(map.width() as i32);
+    let ty1 = ((cam.y + VIEW_H) / TILE_PX + 1).min(map.height() as i32);
+    (ty0..ty1).flat_map(move |ty| (tx0..tx1).map(move |tx| (tx, ty, tx * TILE_PX - cam.x, ty * TILE_PX - cam.y)))
+}
+
+/// A rectangle clipped to the map view.
+fn rect(fb: &mut Framebuffer, x: i32, y: i32, w: i32, h: i32, c: palette::Index) {
+    let h = h.min(VIEW_H - y);
+    if h > 0 {
+        fb.fill_rect(x, y, w, h, c);
+    }
+}
+
+/// Cliff tiles as the sprite test drew them (`art-tests/nano-banana-sprites/check.py`):
+/// a rock face hatched up and down, with a dark lip, facing south; hatched sloping
+/// down toward the low side facing east or west; and facing north, no face, only the
+/// plateau's shadow on the low ground.
+fn draw_cliffs(fb: &mut Framebuffer, map: &Map, cam: Camera) {
+    let t = TILE_PX;
+    for (tx, ty, sx, sy) in visible(map, cam) {
+        if map.tile(tx as usize, ty as usize) != Tile::Cliff {
+            continue;
+        }
+        let face = jumps::face(map, tx, ty);
+        if face == Some(Face::North) {
+            rect(fb, sx, sy, t, t, if (tx + ty) % 2 == 1 { palette::SHADE_ALT } else { palette::SHADE });
+            continue;
+        }
+        rect(fb, sx, sy, t, t, palette::ROCK);
+        match face {
+            Some(Face::East) | Some(Face::West) => {
+                let east = face == Some(Face::East);
+                for yy in 0..t.min(VIEW_H - sy) {
+                    for xx in 0..t {
+                        if (if east { xx - yy } else { xx + yy }).rem_euclid(6) == 0 {
+                            fb.set(sx + xx, sy + yy, palette::ROCK_HATCH);
+                        }
+                    }
+                }
+                rect(fb, if east { sx } else { sx + t - 2 }, sy, 2, t, palette::ROCK_LIP);
+            }
+            _ => {
+                for xx in (0..t).step_by(5) {
+                    rect(fb, sx + xx, sy, 1, t, palette::ROCK_HATCH);
+                }
+                if face == Some(Face::South) {
+                    rect(fb, sx, sy, t, 2, palette::ROCK_LIP);
+                }
+            }
+        }
+    }
+}
+
+/// What goes over the ground beside a cliff: a north-facing plateau's rocky rim and
+/// dark edge, and the shadow on the low ground beside an east or west face.
+fn draw_edges(fb: &mut Framebuffer, map: &Map, cam: Camera) {
+    let t = TILE_PX;
+    for (tx, ty, sx, sy) in visible(map, cam) {
+        match jumps::face(map, tx, ty) {
+            Some(Face::North) => {
+                let yb = sy + t;
+                rect(fb, sx, yb, t, 4, palette::ROCK);
+                for xx in (0..t).step_by(5) {
+                    rect(fb, sx + xx, yb, 1, 4, palette::ROCK_HATCH);
+                }
+                rect(fb, sx, yb - 1, t, 2, palette::ROCK_LIP);
+            }
+            Some(Face::East) => rect(fb, sx + t, sy, 4, t, palette::SHADE),
+            Some(Face::West) => rect(fb, sx - 4, sy, 4, t, palette::SHADE),
+            _ => {}
+        }
+    }
+}
+
 /// A few pebbles on each tile of ground, the same every frame, so a foot that
 /// slides shows against them.
 fn draw_pebbles(fb: &mut Framebuffer, map: &Map, cam: Camera) {
-    let tx0 = (cam.x / TILE_PX).max(0) as usize;
-    let ty0 = (cam.y / TILE_PX).max(0) as usize;
-    let tx1 = (((cam.x + VIEW_W) / TILE_PX) as usize + 1).min(map.width());
-    let ty1 = (((cam.y + VIEW_H) / TILE_PX) as usize + 1).min(map.height());
-    for ty in ty0..ty1 {
-        for tx in tx0..tx1 {
-            let c = match map.tile(tx, ty) {
-                Tile::Low | Tile::Ramp => palette::PEBBLE_LOW,
-                Tile::High => palette::PEBBLE_HIGH,
-                _ => continue,
-            };
+    for (tx, ty, _, _) in visible(map, cam) {
+        let c = match map.tile(tx as usize, ty as usize) {
+            Tile::Low | Tile::Ramp => palette::PEBBLE_LOW,
+            Tile::High => palette::PEBBLE_HIGH,
+            Tile::Cliff if jumps::face(map, tx, ty) == Some(Face::North) => palette::SHADE_PEBBLE,
+            _ => continue,
+        };
+        {
             let mut h = (tx as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (ty as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
             for _ in 0..7 {
                 h ^= h >> 29;
                 h = h.wrapping_mul(0xBF58_476D_1CE4_E5B9);
                 h ^= h >> 32;
                 let (x, y, w) = ((h & 31) as i32, ((h >> 5) & 31) as i32, 1 + ((h >> 10) & 1) as i32);
-                let (sx, sy) = (tx as i32 * TILE_PX + x - cam.x, ty as i32 * TILE_PX + y - cam.y);
+                let (sx, sy) = (tx * TILE_PX + x - cam.x, ty * TILE_PX + y - cam.y);
                 if (0..VIEW_H).contains(&sy) {
                     fb.fill_rect(sx, sy, w.min(TILE_PX - x), 1, c);
                 }
@@ -438,7 +775,83 @@ mod tests {
         assert_eq!(d.selected, vec![id]);
         d.click(x + 200, y + 100);
         assert!(d.selected.is_empty());
-        d.select_box(0, 0, 400, 400);
+        d.select_box(0, 0, 350, 300);
         assert_eq!(d.selected.len(), 6, "the scouts");
+    }
+
+    /// Runs until every unit of a kind has stopped, checking on the way that no unit
+    /// stands on a cliff tile unless it's jumping; returns how many ticks some unit of
+    /// the kind spent in the air.
+    fn run_until_still(d: &mut SpriteDemo, name: &str, max: u32) -> u32 {
+        let ids = d.ids_of(name);
+        let mut air = 0;
+        for t in 0..max {
+            d.step();
+            for (i, u) in d.world.units.iter().enumerate() {
+                let (tx, ty) = u.pos.tile();
+                if d.world.map.tile(tx as usize, ty as usize) == Tile::Cliff {
+                    assert!(u.hidden, "unit {} stands on a cliff at tick {t}", u.id);
+                }
+                if ids.contains(&u.id) && d.looks[i].air.is_some() {
+                    air += 1;
+                }
+            }
+            let still = d.world.units.iter().enumerate().filter(|(_, u)| ids.contains(&u.id)).all(|(i, u)| {
+                !u.is_moving() && d.trips[i].is_none() && d.looks[i].still >= STAND_AFTER
+            });
+            if still && t > 10 {
+                return air;
+            }
+        }
+        panic!("the {name}s didn't stop in {max} ticks");
+    }
+
+    fn tiles_of(d: &SpriteDemo, name: &str) -> Vec<Tile> {
+        let ids = d.ids_of(name);
+        d.world.units.iter().filter(|u| ids.contains(&u.id)).map(|u| {
+            let (tx, ty) = u.pos.tile();
+            d.world.map.tile(tx as usize, ty as usize)
+        }).collect()
+    }
+
+    #[test]
+    fn scouts_jump_up_onto_the_plateau_and_down_off_it() {
+        let mut d = SpriteDemo::new(false);
+        let ids = d.ids_of("scout");
+        d.order(&ids, Pos::tile_center(16, 6));
+        assert!(run_until_still(&mut d, "scout", 600) > 0, "they jumped");
+        assert!(tiles_of(&d, "scout").iter().all(|&t| t == Tile::High), "all on the plateau");
+        d.order(&ids, Pos::tile_center(25, 7));
+        assert!(run_until_still(&mut d, "scout", 600) > 0);
+        assert!(tiles_of(&d, "scout").iter().all(|&t| t == Tile::Low));
+    }
+
+    #[test]
+    fn dinosaurs_cross_the_plateau_by_its_rock_face_and_its_north_edge() {
+        let mut d = SpriteDemo::new(false);
+        let ids = d.ids_of("dinosaur");
+        d.order(&ids, Pos::tile_center(14, 2));
+        let air = run_until_still(&mut d, "dinosaur", 600);
+        // Two jumps each, of about half a second in the air or more.
+        assert!(air >= 2 * 2 * 8, "{air} ticks in the air");
+        let rows: Vec<i32> = d.world.units.iter().filter(|u| ids.contains(&u.id)).map(|u| u.pos.tile().1).collect();
+        assert!(rows.iter().all(|&r| r <= 3), "north of the plateau: rows {rows:?}");
+    }
+
+    /// An order given mid-jump waits for the landing.
+    #[test]
+    fn an_order_mid_jump_waits_for_the_landing() {
+        let mut d = SpriteDemo::new(false);
+        let ids = d.ids_of("dinosaur");
+        d.order(&ids, Pos::tile_center(14, 7));
+        let mut t = 0;
+        while d.looks.iter().all(|l| l.air.is_none()) {
+            d.step();
+            t += 1;
+            assert!(t < 300, "no jump");
+        }
+        d.order(&ids, Pos::tile_center(26, 12));
+        run_until_still(&mut d, "dinosaur", 900);
+        assert!(tiles_of(&d, "dinosaur").iter().all(|&t| t == Tile::Low));
     }
 }

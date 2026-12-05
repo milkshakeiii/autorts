@@ -52,6 +52,12 @@ pub const TEXT_DIM: Index = 46;
 pub const PEBBLE_LOW: Index = 47;
 pub const PEBBLE_HIGH: Index = 48;
 pub const SELECT: Index = 49;
+pub const ROCK: Index = 50;
+pub const ROCK_HATCH: Index = 51;
+pub const ROCK_LIP: Index = 52;
+pub const SHADE: Index = 53;
+pub const SHADE_ALT: Index = 54;
+pub const SHADE_PEBBLE: Index = 55;
 
 /// The palette's colors, as 0x00RRGGBB.
 pub struct Palette {
@@ -118,6 +124,14 @@ impl Palette {
         set(PEBBLE_LOW, rgb(118, 98, 70));
         set(PEBBLE_HIGH, rgb(160, 142, 102));
         set(SELECT, rgb(60, 230, 80));
+        // Cliffs as the sprite test drew them: a hatched rock face with a dark lip, and
+        // the plateau's shadow on the low ground at the foot of a north-facing edge.
+        set(ROCK, rgb(124, 100, 74));
+        set(ROCK_HATCH, rgb(104, 84, 62));
+        set(ROCK_LIP, rgb(72, 58, 44));
+        set(SHADE, rgb(117, 100, 72));
+        set(SHADE_ALT, rgb(112, 95, 69));
+        set(SHADE_PEBBLE, rgb(94, 79, 56));
         Palette { colors }
     }
 

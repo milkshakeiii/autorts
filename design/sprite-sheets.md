@@ -134,6 +134,8 @@ Each of these is measured in the test's [`check.py`](../art-tests/nano-banana-sp
   - which frames are crouch, air and landing, and how high each lifts (`_crossing`);
   - where the front and back feet sit at takeoff and landing (`_feet_lr`).
 
+The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/export_demo.py)) already carries the ground point, the strides, and for every frame the feet: the lowest row left and right of the body's middle, and the left and right ends of the bottom rows. The client places jumps from those ([`jumps.rs`](../crates/client/src/jumps.rs)).
+
 ## Still open
 
 - **Other body plans.** Henry: "four-legged creatures may need some attention." The placement and jump work was done only on two-legged units, the scout and the Dinosaur. Claude's notes on what may not carry over:

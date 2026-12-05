@@ -8,8 +8,8 @@ Reads PixelLab's frames from raw/ (not committed) and writes, for the client:
   palette entries 56 to 255 are the sprites' colours, mapped into the game's palette.
   Index 0 is transparent.
 - crates/client/assets/test-sprites/sprites.txt: where each frame is in the atlas, the
-  point it stands on (its feet, see design/sprite-sheets.md), each walk's stride, and
-  each jump frame's feet.
+  point it stands on (its feet, see design/sprite-sheets.md), where its feet are (for
+  the cliff jumps' takeoff and landing), and each walk's stride.
 
 The west side is the east side flipped, as the tests judged it. Facings, in order:
 S, SE, E, NE, N, NW, W, SW.
@@ -107,6 +107,16 @@ def flip(f: np.ndarray) -> np.ndarray:
     return f[:, ::-1].copy()
 
 
+def feet_info(f: np.ndarray, tail: bool, ax: float, ay: float) -> str:
+    """Where a frame's feet are, from its ground point: the lowest row left and right of
+    the body's middle (_feet_lr), and the feet band's left and right ends, from its
+    bottom 15% of rows (as the east-west cliff mock found the front and back foot)."""
+    _, yl, yr = _feet_lr(f, tail)
+    ys, xs = np.nonzero(opaque(f))
+    sel = ys >= ys.max() - max(3, round(0.15 * (ys.max() - ys.min())))
+    return f"{yl - ay:.1f} {yr - ay:.1f} {xs[sel].min() - ax:.1f} {xs[sel].max() - ax:.1f}"
+
+
 def main() -> None:
     chars: dict[tuple[str, str], dict] = {}
 
@@ -143,19 +153,17 @@ def main() -> None:
                 stand, walk = flip(stand), [flip(f) for f in walk]
                 jump = [flip(f) for f in jump] if jump else None
             strides[(unit, facing)] = strides[(unit, src)]
-            sy = _feet(stand, tail)[1]
-            frames.append((unit, facing, "stand", 0, stand, body_x(stand), sy, ""))
+            sx, sy = body_x(stand), _feet(stand, tail)[1]
+            frames.append((unit, facing, "stand", 0, stand, sx, sy, feet_info(stand, tail, sx, sy)))
             wy = _feet_anchor(walk, tail)[1]
             wx = float(np.mean([body_x(f) for f in walk]))
             for i, f in enumerate(walk):
-                frames.append((unit, facing, "walk", i, f, wx, wy, ""))
+                frames.append((unit, facing, "walk", i, f, wx, wy, feet_info(f, tail, wx, wy)))
             if jump:
                 jy = _feet(jump[0], tail)[1]
                 jx = body_x(jump[0])
                 for i, f in enumerate(jump):
-                    _, yl, yr = _feet_lr(f, tail)
-                    # each frame's two feet, below the anchor (negative: lifted)
-                    frames.append((unit, facing, "jump", i, f, jx, jy, f"{yl - jy:.1f} {yr - jy:.1f}"))
+                    frames.append((unit, facing, "jump", i, f, jx, jy, feet_info(f, tail, jx, jy)))
 
     # One palette for every sprite: 200 colours from all their opaque pixels.
     px = np.concatenate([f[opaque(f)][:, :3] for (_, _, _, _, f, _, _, _) in frames])
@@ -206,9 +214,10 @@ def main() -> None:
         "# art-tests/nano-banana-sprites. Facings: S SE E NE N NW W SW.",
         "# unit NAME SPEED_PX_PER_S SIZE",
         "# stride NAME FACING PX_PER_WALK_FRAME",
-        "# frame NAME FACING ANIM INDEX X Y W H ANCHOR_X ANCHOR_Y [FOOT_L FOOT_R]",
+        "# frame NAME FACING ANIM INDEX X Y W H ANCHOR_X ANCHOR_Y FOOT_L FOOT_R FEET_X0 FEET_X1",
         "#   (the anchor is the point the unit stands on, from the frame's top left;",
-        "#    a jump frame's feet are below the anchor, negative when lifted)",
+        "#    FOOT_L and FOOT_R are each foot's lowest row below the anchor, negative when",
+        "#    lifted; FEET_X0 and FEET_X1 the feet band's ends, from the anchor)",
     ]
     short = dict(zip(FACINGS, ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]))
     for unit, cfg in UNITS.items():

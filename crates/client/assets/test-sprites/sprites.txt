@@ -2,9 +2,10 @@
 # art-tests/nano-banana-sprites. Facings: S SE E NE N NW W SW.
 # unit NAME SPEED_PX_PER_S SIZE
 # stride NAME FACING PX_PER_WALK_FRAME
-# frame NAME FACING ANIM INDEX X Y W H ANCHOR_X ANCHOR_Y [FOOT_L FOOT_R]
+# frame NAME FACING ANIM INDEX X Y W H ANCHOR_X ANCHOR_Y FOOT_L FOOT_R FEET_X0 FEET_X1
 #   (the anchor is the point the unit stands on, from the frame's top left;
-#    a jump frame's feet are below the anchor, negative when lifted)
+#    FOOT_L and FOOT_R are each foot's lowest row below the anchor, negative when
+#    lifted; FEET_X0 and FEET_X1 the feet band's ends, from the anchor)
 unit scout 40 1
 stride scout S 1.41
 stride scout SE 3.00
@@ -32,347 +33,347 @@ stride megabeast N 2.00
 stride megabeast NW 2.24
 stride megabeast W 3.08
 stride megabeast SW 2.24
-frame scout S stand 0 0 0 28 27 13.0 26.0
-frame scout S walk 0 29 0 28 31 12.7 26.8
-frame scout S walk 1 58 0 28 31 12.7 27.8
-frame scout S walk 2 87 0 26 30 11.7 28.8
-frame scout S walk 3 114 0 26 30 12.7 28.8
-frame scout S walk 4 141 0 26 33 12.7 28.8
-frame scout S walk 5 168 0 26 32 12.7 28.8
-frame scout S walk 6 195 0 26 30 11.7 28.8
-frame scout S walk 7 222 0 28 29 12.7 27.8
-frame scout S jump 0 251 0 29 28 13.0 27.0 0.0 0.0
-frame scout S jump 1 281 0 30 28 13.0 27.0 0.0 0.0
-frame scout S jump 2 312 0 28 27 12.0 27.0 -1.0 -1.0
-frame scout S jump 3 341 0 28 23 13.0 28.0 -6.0 -6.0
-frame scout S jump 4 370 0 28 22 13.0 28.0 -7.0 -7.0
-frame scout S jump 5 399 0 28 22 13.0 28.0 -7.0 -7.0
-frame scout S jump 6 428 0 28 28 12.0 27.0 0.0 0.0
-frame scout S jump 7 457 0 28 27 13.0 26.0 0.0 0.0
-frame scout SE stand 0 486 0 27 27 14.0 26.0
-frame scout SE walk 0 514 0 29 29 13.9 27.1
-frame scout SE walk 1 544 0 27 30 11.9 28.1
-frame scout SE walk 2 572 0 27 30 13.9 28.1
-frame scout SE walk 3 600 0 29 29 14.9 28.1
-frame scout SE walk 4 630 0 32 28 15.9 27.1
-frame scout SE walk 5 663 0 29 29 14.9 28.1
-frame scout SE walk 6 693 0 27 30 13.9 28.1
-frame scout SE walk 7 721 0 27 30 12.9 28.1
-frame scout SE jump 0 749 0 26 25 13.0 24.0 0.0 0.0
-frame scout SE jump 1 776 0 28 24 13.0 23.0 0.0 0.0
-frame scout SE jump 2 805 0 26 25 13.0 25.0 -1.0 -2.0
-frame scout SE jump 3 832 0 25 21 12.0 27.0 -7.0 -7.0
-frame scout SE jump 4 858 0 25 21 12.0 28.0 -8.0 -8.0
-frame scout SE jump 5 884 0 27 21 13.0 28.0 -8.0 -8.0
-frame scout SE jump 6 912 0 27 24 14.0 27.0 -4.0 -4.0
-frame scout SE jump 7 940 0 27 27 15.0 26.0 0.0 0.0
-frame scout E stand 0 968 0 19 28 10.0 27.0
-frame scout E walk 0 988 0 20 30 11.4 28.0
-frame scout E walk 1 0 34 20 31 11.4 29.0
-frame scout E walk 2 21 34 21 31 11.4 29.0
-frame scout E walk 3 43 34 23 29 11.4 28.0
-frame scout E walk 4 67 34 24 30 12.4 28.0
-frame scout E walk 5 92 34 24 30 13.4 28.0
-frame scout E walk 6 117 34 21 31 12.4 29.0
-frame scout E walk 7 139 34 22 31 11.4 29.0
-frame scout E jump 0 162 34 24 24 13.0 23.0 0.0 0.0
-frame scout E jump 1 187 34 23 23 12.0 22.0 0.0 0.0
-frame scout E jump 2 211 34 22 26 11.0 26.0 -2.0 -1.0
-frame scout E jump 3 234 34 23 22 12.0 28.0 -7.0 -7.0
-frame scout E jump 4 258 34 23 23 13.0 28.0 -7.0 -6.0
-frame scout E jump 5 282 34 21 28 13.0 27.0 0.0 0.0
-frame scout E jump 6 304 34 21 28 13.0 27.0 0.0 0.0
-frame scout E jump 7 326 34 19 28 11.0 27.0 0.0 0.0
-frame scout NE stand 0 346 34 24 27 12.0 25.5
-frame scout NE walk 0 371 34 25 31 12.4 28.3
-frame scout NE walk 1 397 34 24 32 11.4 29.3
-frame scout NE walk 2 422 34 23 31 11.4 30.3
-frame scout NE walk 3 446 34 23 30 11.4 29.3
-frame scout NE walk 4 470 34 24 30 11.4 28.3
-frame scout NE walk 5 495 34 23 31 11.4 29.3
-frame scout NE walk 6 519 34 23 31 10.4 30.3
-frame scout NE walk 7 543 34 23 31 10.4 29.3
-frame scout NE jump 0 567 34 24 26 12.0 24.5 -0.5 0.5
-frame scout NE jump 1 592 34 24 23 11.0 21.5 0.5 0.5
-frame scout NE jump 2 617 34 25 24 11.0 21.5 1.5 0.5
-frame scout NE jump 3 643 34 25 25 11.0 23.5 -0.5 0.5
-frame scout NE jump 4 669 34 24 26 12.0 26.5 -5.5 -1.5
-frame scout NE jump 5 694 34 24 23 12.0 27.5 -7.5 -5.5
-frame scout NE jump 6 719 34 24 25 12.0 26.5 -4.5 -2.5
-frame scout NE jump 7 744 34 24 27 12.0 25.5 -0.5 0.5
-frame scout N stand 0 769 34 28 26 13.0 24.0
-frame scout N walk 0 798 34 30 27 14.1 24.5
-frame scout N walk 1 829 34 30 27 14.1 24.5
-frame scout N walk 2 860 34 30 27 14.1 25.5
-frame scout N walk 3 891 34 29 27 14.1 25.5
-frame scout N walk 4 921 34 29 27 14.1 24.5
-frame scout N walk 5 951 34 30 27 14.1 24.5
-frame scout N walk 6 982 34 30 27 14.1 25.5
-frame scout N walk 7 0 67 30 27 14.1 25.5
-frame scout N jump 0 31 67 28 24 13.0 22.0 1.0 -1.0
-frame scout N jump 1 60 67 28 24 13.0 20.0 3.0 0.0
-frame scout N jump 2 89 67 27 25 12.0 23.0 1.0 -1.0
-frame scout N jump 3 117 67 27 26 12.0 26.0 -1.0 -1.0
-frame scout N jump 4 145 67 28 24 13.0 27.0 -4.0 -4.0
-frame scout N jump 5 174 67 30 24 15.0 26.0 -3.0 -5.0
-frame scout N jump 6 205 67 30 24 15.0 25.0 -2.0 -3.0
-frame scout N jump 7 236 67 29 26 14.0 24.0 1.0 -1.0
-frame scout NW stand 0 266 67 24 27 11.0 25.5
-frame scout NW walk 0 291 67 25 31 11.6 28.2
-frame scout NW walk 1 317 67 24 32 11.6 29.2
-frame scout NW walk 2 342 67 23 31 10.6 30.2
-frame scout NW walk 3 366 67 23 30 10.6 29.2
-frame scout NW walk 4 390 67 24 30 11.6 28.2
-frame scout NW walk 5 415 67 23 31 10.6 29.2
-frame scout NW walk 6 439 67 23 31 11.6 30.2
-frame scout NW walk 7 463 67 23 31 11.6 29.2
-frame scout NW jump 0 487 67 24 26 11.0 24.5 0.5 -0.5
-frame scout NW jump 1 512 67 24 23 12.0 21.5 0.5 0.5
-frame scout NW jump 2 537 67 25 24 13.0 21.5 0.5 1.5
-frame scout NW jump 3 563 67 25 25 13.0 23.5 0.5 -0.5
-frame scout NW jump 4 589 67 24 26 11.0 26.5 -1.5 -5.5
-frame scout NW jump 5 614 67 24 23 11.0 27.5 -5.5 -7.5
-frame scout NW jump 6 639 67 24 25 11.0 26.5 -2.5 -4.5
-frame scout NW jump 7 664 67 24 27 11.0 25.5 0.5 -0.5
-frame scout W stand 0 689 67 19 28 8.0 27.0
-frame scout W walk 0 709 67 20 30 7.6 28.2
-frame scout W walk 1 730 67 20 31 7.6 29.2
-frame scout W walk 2 751 67 21 31 8.6 29.2
-frame scout W walk 3 773 67 23 29 10.6 28.2
-frame scout W walk 4 797 67 24 30 10.6 28.2
-frame scout W walk 5 822 67 24 30 9.6 28.2
-frame scout W walk 6 847 67 21 31 7.6 29.2
-frame scout W walk 7 869 67 22 31 9.6 29.2
-frame scout W jump 0 892 67 24 24 10.0 23.0 0.0 0.0
-frame scout W jump 1 917 67 23 23 10.0 22.0 0.0 0.0
-frame scout W jump 2 941 67 22 26 10.0 26.0 -1.0 -1.0
-frame scout W jump 3 964 67 23 22 10.0 28.0 -8.0 -7.0
-frame scout W jump 4 988 67 23 23 9.0 28.0 -6.0 -6.0
-frame scout W jump 5 0 100 21 28 7.0 27.0 0.0 0.0
-frame scout W jump 6 22 100 21 28 7.0 27.0 0.0 0.0
-frame scout W jump 7 44 100 19 28 7.0 27.0 0.0 0.0
-frame scout SW stand 0 64 100 27 27 12.0 26.0
-frame scout SW walk 0 92 100 29 29 14.1 27.2
-frame scout SW walk 1 122 100 27 30 14.1 28.2
-frame scout SW walk 2 150 100 27 30 12.1 28.2
-frame scout SW walk 3 178 100 29 29 13.1 28.2
-frame scout SW walk 4 208 100 32 28 15.1 27.2
-frame scout SW walk 5 241 100 29 29 13.1 28.2
-frame scout SW walk 6 271 100 27 30 12.1 28.2
-frame scout SW walk 7 299 100 27 30 13.1 28.2
-frame scout SW jump 0 327 100 26 25 12.0 23.5 -0.5 0.5
-frame scout SW jump 1 354 100 28 24 14.0 22.5 -0.5 0.5
-frame scout SW jump 2 383 100 26 25 12.0 24.5 -1.5 -0.5
-frame scout SW jump 3 410 100 25 21 12.0 26.5 -6.5 -6.5
-frame scout SW jump 4 436 100 25 21 12.0 27.5 -7.5 -7.5
-frame scout SW jump 5 462 100 27 21 13.0 27.5 -7.5 -7.5
-frame scout SW jump 6 490 100 27 24 12.0 26.5 -4.5 -3.5
-frame scout SW jump 7 518 100 27 27 11.0 25.5 0.5 0.5
-frame dinosaur S stand 0 546 100 43 76 22.0 73.5
-frame dinosaur S walk 0 590 100 43 80 22.6 70.6
-frame dinosaur S walk 1 634 100 44 75 21.6 70.6
-frame dinosaur S walk 2 679 100 46 69 20.6 70.6
-frame dinosaur S walk 3 726 100 42 75 19.6 70.6
-frame dinosaur S walk 4 769 100 42 80 19.6 70.6
-frame dinosaur S walk 5 812 100 44 77 21.6 70.6
-frame dinosaur S walk 6 857 100 46 73 24.6 70.6
-frame dinosaur S walk 7 904 100 45 74 23.6 70.6
-frame dinosaur S jump 0 950 100 46 73 24.0 71.0 -1.0 1.0
-frame dinosaur S jump 1 0 181 51 64 27.0 59.0 4.0 4.0
-frame dinosaur S jump 2 52 181 45 54 24.0 52.0 -2.0 1.0
-frame dinosaur S jump 3 98 181 40 63 21.0 71.0 -10.0 -9.0
-frame dinosaur S jump 4 139 181 45 54 24.0 70.0 -18.0 -17.0
-frame dinosaur S jump 5 185 181 45 70 24.0 73.0 -7.0 -4.0
-frame dinosaur S jump 6 231 181 43 77 22.0 75.0 -2.0 1.0
-frame dinosaur S jump 7 275 181 43 76 22.0 74.0 -2.0 1.0
-frame dinosaur SE stand 0 319 181 96 79 52.0 75.0
-frame dinosaur SE walk 0 416 181 94 62 49.6 67.9
-frame dinosaur SE walk 1 511 181 98 64 53.6 64.9
-frame dinosaur SE walk 2 610 181 94 79 50.6 66.9
-frame dinosaur SE walk 3 705 181 88 81 45.6 70.9
-frame dinosaur SE walk 4 794 181 91 72 48.6 65.9
-frame dinosaur SE walk 5 886 181 96 65 52.6 61.9
-frame dinosaur SE walk 6 0 263 99 66 53.6 65.9
-frame dinosaur SE walk 7 100 263 96 68 50.6 70.9
-frame dinosaur SE jump 0 197 263 94 77 49.0 73.0 3.0 -3.0
-frame dinosaur SE jump 1 292 263 96 67 51.0 63.0 3.0 -2.0
-frame dinosaur SE jump 2 389 263 99 58 55.0 54.0 3.0 -3.0
-frame dinosaur SE jump 3 489 263 102 68 58.0 65.0 2.0 -3.0
-frame dinosaur SE jump 4 592 263 100 62 56.0 71.0 -10.0 -14.0
-frame dinosaur SE jump 5 693 263 101 57 57.0 73.0 -17.0 -21.0
-frame dinosaur SE jump 6 795 263 100 65 56.0 76.0 -12.0 -16.0
-frame dinosaur SE jump 7 896 263 96 79 52.0 75.0 3.0 -3.0
-frame dinosaur E stand 0 0 343 96 65 49.0 62.5
-frame dinosaur E walk 0 97 343 112 62 55.1 57.6
-frame dinosaur E walk 1 210 343 112 59 55.1 60.6
-frame dinosaur E walk 2 323 343 112 60 55.1 62.6
-frame dinosaur E walk 3 436 343 112 62 55.1 60.6
-frame dinosaur E walk 4 549 343 112 65 55.1 57.6
-frame dinosaur E walk 5 662 343 112 66 55.1 58.6
-frame dinosaur E walk 6 775 343 112 68 55.1 61.6
-frame dinosaur E walk 7 888 343 112 67 55.1 61.6
-frame dinosaur E jump 0 0 412 112 56 54.0 47.5 7.5 -7.5
-frame dinosaur E jump 1 113 412 111 58 54.0 49.5 7.5 -7.5
-frame dinosaur E jump 2 225 412 110 70 54.0 61.5 7.5 -7.5
-frame dinosaur E jump 3 336 412 110 64 54.0 66.5 -3.5 -14.5
-frame dinosaur E jump 4 447 412 110 58 54.0 64.5 -7.5 -18.5
-frame dinosaur E jump 5 558 412 110 66 55.0 57.5 7.5 -7.5
-frame dinosaur E jump 6 669 412 112 55 54.0 46.5 7.5 -7.5
-frame dinosaur E jump 7 782 412 96 65 54.0 56.5 7.5 4.5
-frame dinosaur NE stand 0 879 412 96 70 50.0 68.5
-frame dinosaur NE walk 0 0 483 96 68 50.1 62.4
-frame dinosaur NE walk 1 97 483 96 65 50.1 64.4
-frame dinosaur NE walk 2 194 483 96 67 50.1 66.4
-frame dinosaur NE walk 3 291 483 96 68 50.1 65.4
-frame dinosaur NE walk 4 388 483 96 67 50.1 62.4
-frame dinosaur NE walk 5 485 483 96 69 50.1 64.4
-frame dinosaur NE walk 6 582 483 96 71 50.1 66.4
-frame dinosaur NE walk 7 679 483 96 69 50.1 64.4
-frame dinosaur NE jump 0 776 483 100 72 50.0 70.5 -0.5 0.5
-frame dinosaur NE jump 1 877 483 102 68 50.0 66.5 -0.5 0.5
-frame dinosaur NE jump 2 0 556 106 64 50.0 62.5 -0.5 0.5
-frame dinosaur NE jump 3 107 556 106 63 50.0 61.5 -0.5 0.5
-frame dinosaur NE jump 4 214 556 106 70 50.0 70.5 -1.5 -2.5
-frame dinosaur NE jump 5 321 556 106 69 50.0 75.5 -7.5 -8.5
-frame dinosaur NE jump 6 428 556 106 69 50.0 67.5 -0.5 0.5
-frame dinosaur NE jump 7 535 556 106 64 50.0 62.5 -0.5 0.5
-frame dinosaur N stand 0 642 556 40 90 19.0 69.0
-frame dinosaur N walk 0 683 556 39 90 19.9 72.9
-frame dinosaur N walk 1 723 556 41 90 19.9 71.9
-frame dinosaur N walk 2 765 556 40 90 18.9 70.9
-frame dinosaur N walk 3 806 556 40 90 18.9 71.9
-frame dinosaur N walk 4 847 556 40 90 18.9 72.9
-frame dinosaur N walk 5 888 556 41 90 19.9 71.9
-frame dinosaur N walk 6 930 556 40 89 19.9 70.9
-frame dinosaur N walk 7 971 556 39 90 19.9 71.9
-frame dinosaur N jump 0 0 647 40 82 20.0 60.0 0.0 0.0
-frame dinosaur N jump 1 41 647 40 77 20.0 57.0 0.0 0.0
-frame dinosaur N jump 2 82 647 40 87 20.0 67.0 0.0 0.0
-frame dinosaur N jump 3 123 647 38 89 19.0 84.0 -15.0 -15.0
-frame dinosaur N jump 4 162 647 38 77 19.0 84.0 -23.0 -23.0
-frame dinosaur N jump 5 201 647 40 61 20.0 60.0 -1.0 0.0
-frame dinosaur N jump 6 242 647 40 69 20.0 56.0 10.0 10.0
-frame dinosaur N jump 7 283 647 40 90 20.0 69.0 0.0 0.0
-frame dinosaur NW stand 0 324 647 96 70 45.0 68.5
-frame dinosaur NW walk 0 421 647 96 68 44.9 62.5
-frame dinosaur NW walk 1 518 647 96 65 44.9 64.5
-frame dinosaur NW walk 2 615 647 96 67 44.9 66.5
-frame dinosaur NW walk 3 712 647 96 68 44.9 65.5
-frame dinosaur NW walk 4 809 647 96 67 44.9 62.5
-frame dinosaur NW walk 5 906 647 96 69 44.9 64.5
-frame dinosaur NW walk 6 0 738 96 71 44.9 66.5
-frame dinosaur NW walk 7 97 738 96 69 44.9 64.5
-frame dinosaur NW jump 0 194 738 100 72 49.0 70.5 0.5 -0.5
-frame dinosaur NW jump 1 295 738 102 68 51.0 66.5 0.5 -0.5
-frame dinosaur NW jump 2 398 738 106 64 55.0 62.5 0.5 -0.5
-frame dinosaur NW jump 3 505 738 106 63 55.0 61.5 0.5 -0.5
-frame dinosaur NW jump 4 612 738 106 70 55.0 70.5 -2.5 -1.5
-frame dinosaur NW jump 5 719 738 106 69 55.0 75.5 -9.5 -7.5
-frame dinosaur NW jump 6 826 738 106 69 55.0 67.5 0.5 -0.5
-frame dinosaur NW jump 7 0 811 106 64 55.0 62.5 0.5 -0.5
-frame dinosaur W stand 0 107 811 96 65 46.0 62.5
-frame dinosaur W walk 0 204 811 112 62 55.9 57.6
-frame dinosaur W walk 1 317 811 112 59 55.9 60.6
-frame dinosaur W walk 2 430 811 112 60 55.9 62.6
-frame dinosaur W walk 3 543 811 112 62 55.9 60.6
-frame dinosaur W walk 4 656 811 112 65 55.9 57.6
-frame dinosaur W walk 5 769 811 112 66 55.9 58.6
-frame dinosaur W walk 6 882 811 112 68 55.9 61.6
-frame dinosaur W walk 7 0 880 112 67 55.9 61.6
-frame dinosaur W jump 0 113 880 112 56 57.0 47.5 -7.5 7.5
-frame dinosaur W jump 1 226 880 111 58 56.0 49.5 -7.5 7.5
-frame dinosaur W jump 2 338 880 110 70 55.0 61.5 -7.5 7.5
-frame dinosaur W jump 3 449 880 110 64 55.0 66.5 -15.5 -3.5
-frame dinosaur W jump 4 560 880 110 58 55.0 64.5 -19.5 -7.5
-frame dinosaur W jump 5 671 880 110 66 54.0 57.5 -7.5 7.5
-frame dinosaur W jump 6 782 880 112 55 57.0 46.5 -7.5 7.5
-frame dinosaur W jump 7 895 880 96 65 41.0 56.5 4.5 7.5
-frame dinosaur SW stand 0 0 951 96 79 43.0 75.0
-frame dinosaur SW walk 0 97 951 94 62 43.4 67.6
-frame dinosaur SW walk 1 192 951 98 64 43.4 64.6
-frame dinosaur SW walk 2 291 951 94 79 42.4 66.6
-frame dinosaur SW walk 3 386 951 88 81 41.4 70.6
-frame dinosaur SW walk 4 475 951 91 72 41.4 65.6
-frame dinosaur SW walk 5 567 951 96 65 42.4 61.6
-frame dinosaur SW walk 6 664 951 99 66 44.4 65.6
-frame dinosaur SW walk 7 764 951 96 68 44.4 70.6
-frame dinosaur SW jump 0 861 951 94 77 44.0 73.0 -3.0 3.0
-frame dinosaur SW jump 1 0 1033 96 67 44.0 63.0 -2.0 3.0
-frame dinosaur SW jump 2 97 1033 99 58 43.0 54.0 -3.0 3.0
-frame dinosaur SW jump 3 197 1033 102 68 43.0 65.0 -3.0 2.0
-frame dinosaur SW jump 4 300 1033 100 62 43.0 71.0 -14.0 -10.0
-frame dinosaur SW jump 5 401 1033 101 57 43.0 73.0 -21.0 -17.0
-frame dinosaur SW jump 6 503 1033 100 65 43.0 76.0 -16.0 -12.0
-frame dinosaur SW jump 7 604 1033 96 79 43.0 75.0 -3.0 3.0
-frame megabeast S stand 0 701 1033 59 63 29.0 62.0
-frame megabeast S walk 0 761 1033 59 63 28.5 63.1
-frame megabeast S walk 1 821 1033 59 67 28.5 62.1
-frame megabeast S walk 2 881 1033 58 65 28.5 63.1
-frame megabeast S walk 3 940 1033 57 63 27.5 63.1
-frame megabeast S walk 4 0 1113 56 63 27.5 63.1
-frame megabeast S walk 5 57 1113 56 67 27.5 62.1
-frame megabeast S walk 6 114 1113 58 66 28.5 63.1
-frame megabeast S walk 7 173 1113 59 64 28.5 63.1
-frame megabeast SE stand 0 233 1113 72 65 35.0 64.0
-frame megabeast SE walk 0 306 1113 72 65 34.0 60.8
-frame megabeast SE walk 1 379 1113 71 64 35.0 60.8
-frame megabeast SE walk 2 451 1113 68 63 35.0 60.8
-frame megabeast SE walk 3 520 1113 63 63 31.0 61.8
-frame megabeast SE walk 4 584 1113 60 62 28.0 61.8
-frame megabeast SE walk 5 645 1113 63 59 30.0 61.8
-frame megabeast SE walk 6 709 1113 65 61 31.0 61.8
-frame megabeast SE walk 7 775 1113 70 66 33.0 60.8
-frame megabeast E stand 0 846 1113 72 58 32.0 57.0
-frame megabeast E walk 0 919 1113 72 58 31.4 55.5
-frame megabeast E walk 1 0 1181 70 58 30.4 55.5
-frame megabeast E walk 2 71 1181 72 58 33.4 55.5
-frame megabeast E walk 3 144 1181 74 58 36.4 55.5
-frame megabeast E walk 4 219 1181 75 58 36.4 56.5
-frame megabeast E walk 5 295 1181 75 56 35.4 56.5
-frame megabeast E walk 6 371 1181 72 55 31.4 56.5
-frame megabeast E walk 7 444 1181 70 57 28.4 55.5
-frame megabeast NE stand 0 515 1181 68 63 34.0 58.5
-frame megabeast NE walk 0 584 1181 68 63 34.0 57.6
-frame megabeast NE walk 1 653 1181 68 64 35.0 58.6
-frame megabeast NE walk 2 722 1181 68 60 35.0 59.6
-frame megabeast NE walk 3 791 1181 68 61 34.0 60.6
-frame megabeast NE walk 4 860 1181 68 59 33.0 60.6
-frame megabeast NE walk 5 929 1181 71 62 35.0 59.6
-frame megabeast NE walk 6 0 1246 74 62 37.0 58.6
-frame megabeast NE walk 7 75 1246 72 62 34.0 57.6
-frame megabeast N stand 0 148 1246 56 67 28.0 65.0
-frame megabeast N walk 0 205 1246 56 67 25.0 62.8
-frame megabeast N walk 1 262 1246 54 67 24.0 64.8
-frame megabeast N walk 2 317 1246 52 65 24.0 63.8
-frame megabeast N walk 3 370 1246 52 65 26.0 63.8
-frame megabeast N walk 4 423 1246 49 66 26.0 62.8
-frame megabeast N walk 5 473 1246 51 66 26.0 64.8
-frame megabeast N walk 6 525 1246 53 66 25.0 64.8
-frame megabeast N walk 7 579 1246 55 65 24.0 63.8
-frame megabeast NW stand 0 635 1246 68 63 33.0 58.5
-frame megabeast NW walk 0 704 1246 68 63 33.0 57.8
-frame megabeast NW walk 1 773 1246 68 64 32.0 58.8
-frame megabeast NW walk 2 842 1246 68 60 32.0 59.8
-frame megabeast NW walk 3 911 1246 68 61 33.0 60.8
-frame megabeast NW walk 4 0 1314 68 59 34.0 60.8
-frame megabeast NW walk 5 69 1314 71 62 35.0 59.8
-frame megabeast NW walk 6 141 1314 74 62 36.0 58.8
-frame megabeast NW walk 7 216 1314 72 62 37.0 57.8
-frame megabeast W stand 0 289 1314 72 58 39.0 56.5
-frame megabeast W walk 0 362 1314 72 58 39.6 55.4
-frame megabeast W walk 1 435 1314 70 58 38.6 55.4
-frame megabeast W walk 2 506 1314 72 58 37.6 55.4
-frame megabeast W walk 3 579 1314 74 58 36.6 55.4
-frame megabeast W walk 4 654 1314 75 58 37.6 56.4
-frame megabeast W walk 5 730 1314 75 56 38.6 56.4
-frame megabeast W walk 6 806 1314 72 55 39.6 56.4
-frame megabeast W walk 7 879 1314 70 57 40.6 55.4
-frame megabeast SW stand 0 950 1314 72 65 36.0 64.0
-frame megabeast SW walk 0 0 1380 72 65 37.0 60.9
-frame megabeast SW walk 1 73 1380 71 64 35.0 60.9
-frame megabeast SW walk 2 145 1380 68 63 32.0 60.9
-frame megabeast SW walk 3 214 1380 63 63 31.0 61.9
-frame megabeast SW walk 4 278 1380 60 62 31.0 61.9
-frame megabeast SW walk 5 339 1380 63 59 32.0 61.9
-frame megabeast SW walk 6 403 1380 65 61 33.0 61.9
-frame megabeast SW walk 7 469 1380 70 66 36.0 60.9
+frame scout S stand 0 0 0 28 27 13.0 26.0 0.0 0.0 -9.0 12.0
+frame scout S walk 0 29 0 28 31 12.7 26.8 -2.8 3.2 2.3 11.3
+frame scout S walk 1 58 0 28 31 12.7 27.8 -1.8 2.2 -5.7 10.3
+frame scout S walk 2 87 0 26 30 11.7 28.8 -0.8 0.2 -8.7 10.3
+frame scout S walk 3 114 0 26 30 12.7 28.8 0.2 -0.8 -11.7 10.3
+frame scout S walk 4 141 0 26 33 12.7 28.8 3.2 -2.8 -11.7 -2.7
+frame scout S walk 5 168 0 26 32 12.7 28.8 2.2 -1.8 -10.7 6.3
+frame scout S walk 6 195 0 26 30 11.7 28.8 0.2 -0.8 -10.7 8.3
+frame scout S walk 7 222 0 28 29 12.7 27.8 -0.8 0.2 -10.7 11.3
+frame scout S jump 0 251 0 29 28 13.0 27.0 0.0 0.0 -9.0 13.0
+frame scout S jump 1 281 0 30 28 13.0 27.0 0.0 0.0 -9.0 14.0
+frame scout S jump 2 312 0 28 27 12.0 27.0 -1.0 -1.0 -9.0 13.0
+frame scout S jump 3 341 0 28 23 13.0 28.0 -6.0 -6.0 -6.0 12.0
+frame scout S jump 4 370 0 28 22 13.0 28.0 -7.0 -7.0 -6.0 13.0
+frame scout S jump 5 399 0 28 22 13.0 28.0 -7.0 -7.0 -6.0 13.0
+frame scout S jump 6 428 0 28 28 12.0 27.0 0.0 0.0 -9.0 12.0
+frame scout S jump 7 457 0 28 27 13.0 26.0 0.0 0.0 -9.0 12.0
+frame scout SE stand 0 486 0 27 27 14.0 26.0 0.0 0.0 -9.0 11.0
+frame scout SE walk 0 514 0 29 29 13.9 27.1 -0.1 0.9 -11.9 12.1
+frame scout SE walk 1 544 0 27 30 11.9 28.1 -0.1 0.9 -9.9 11.1
+frame scout SE walk 2 572 0 27 30 13.9 28.1 0.9 0.9 -6.9 9.1
+frame scout SE walk 3 600 0 29 29 14.9 28.1 -0.1 -0.1 -7.9 13.1
+frame scout SE walk 4 630 0 32 28 15.9 27.1 -0.1 -1.1 -9.9 15.1
+frame scout SE walk 5 663 0 29 29 14.9 28.1 -0.1 -1.1 -8.9 13.1
+frame scout SE walk 6 693 0 27 30 13.9 28.1 0.9 -1.1 -6.9 10.1
+frame scout SE walk 7 721 0 27 30 12.9 28.1 -1.1 0.9 -8.9 10.1
+frame scout SE jump 0 749 0 26 25 13.0 24.0 0.0 0.0 -11.0 10.0
+frame scout SE jump 1 776 0 28 24 13.0 23.0 0.0 0.0 -10.0 11.0
+frame scout SE jump 2 805 0 26 25 13.0 25.0 -1.0 -2.0 -9.0 10.0
+frame scout SE jump 3 832 0 25 21 12.0 27.0 -7.0 -7.0 -3.0 11.0
+frame scout SE jump 4 858 0 25 21 12.0 28.0 -8.0 -8.0 -3.0 11.0
+frame scout SE jump 5 884 0 27 21 13.0 28.0 -8.0 -8.0 -5.0 10.0
+frame scout SE jump 6 912 0 27 24 14.0 27.0 -4.0 -4.0 -5.0 9.0
+frame scout SE jump 7 940 0 27 27 15.0 26.0 0.0 0.0 -10.0 10.0
+frame scout E stand 0 968 0 19 28 10.0 27.0 0.0 0.0 -9.0 8.0
+frame scout E walk 0 988 0 20 30 11.4 28.0 1.0 0.0 -10.4 5.6
+frame scout E walk 1 0 34 20 31 11.4 29.0 1.0 -3.0 -7.4 3.6
+frame scout E walk 2 21 34 21 31 11.4 29.0 -1.0 1.0 -3.4 3.6
+frame scout E walk 3 43 34 23 29 11.4 28.0 -3.0 0.0 -8.4 9.6
+frame scout E walk 4 67 34 24 30 12.4 28.0 0.0 1.0 -8.4 8.6
+frame scout E walk 5 92 34 24 30 13.4 28.0 0.0 1.0 -7.4 6.6
+frame scout E walk 6 117 34 21 31 12.4 29.0 0.0 1.0 -6.4 3.6
+frame scout E walk 7 139 34 22 31 11.4 29.0 1.0 0.0 -8.4 1.6
+frame scout E jump 0 162 34 24 24 13.0 23.0 0.0 0.0 -10.0 6.0
+frame scout E jump 1 187 34 23 23 12.0 22.0 0.0 0.0 -10.0 6.0
+frame scout E jump 2 211 34 22 26 11.0 26.0 -2.0 -1.0 -10.0 6.0
+frame scout E jump 3 234 34 23 22 12.0 28.0 -7.0 -7.0 -11.0 4.0
+frame scout E jump 4 258 34 23 23 13.0 28.0 -7.0 -6.0 -9.0 5.0
+frame scout E jump 5 282 34 21 28 13.0 27.0 0.0 0.0 -10.0 7.0
+frame scout E jump 6 304 34 21 28 13.0 27.0 0.0 0.0 -10.0 7.0
+frame scout E jump 7 326 34 19 28 11.0 27.0 0.0 0.0 -10.0 7.0
+frame scout NE stand 0 346 34 24 27 12.0 25.5 -0.5 0.5 -11.0 10.0
+frame scout NE walk 0 371 34 25 31 12.4 28.3 1.7 1.7 -6.4 1.6
+frame scout NE walk 1 397 34 24 32 11.4 29.3 1.7 1.7 -4.4 2.6
+frame scout NE walk 2 422 34 23 31 11.4 30.3 -1.3 -0.3 -6.4 3.6
+frame scout NE walk 3 446 34 23 30 11.4 29.3 -0.3 -2.3 -8.4 8.6
+frame scout NE walk 4 470 34 24 30 11.4 28.3 0.7 -2.3 -10.4 8.6
+frame scout NE walk 5 495 34 23 31 11.4 29.3 0.7 -1.3 -10.4 9.6
+frame scout NE walk 6 519 34 23 31 10.4 30.3 -1.3 -0.3 -8.4 7.6
+frame scout NE walk 7 543 34 23 31 10.4 29.3 0.7 0.7 -3.4 4.6
+frame scout NE jump 0 567 34 24 26 12.0 24.5 -0.5 0.5 -11.0 10.0
+frame scout NE jump 1 592 34 24 23 11.0 21.5 0.5 0.5 -10.0 10.0
+frame scout NE jump 2 617 34 25 24 11.0 21.5 1.5 0.5 -9.0 10.0
+frame scout NE jump 3 643 34 25 25 11.0 23.5 -0.5 0.5 -11.0 10.0
+frame scout NE jump 4 669 34 24 26 12.0 26.5 -5.5 -1.5 -9.0 9.0
+frame scout NE jump 5 694 34 24 23 12.0 27.5 -7.5 -5.5 -11.0 10.0
+frame scout NE jump 6 719 34 24 25 12.0 26.5 -4.5 -2.5 -11.0 10.0
+frame scout NE jump 7 744 34 24 27 12.0 25.5 -0.5 0.5 -11.0 10.0
+frame scout N stand 0 769 34 28 26 13.0 24.0 1.0 -1.0 -12.0 10.0
+frame scout N walk 0 798 34 30 27 14.1 24.5 -1.5 1.5 -10.1 8.9
+frame scout N walk 1 829 34 30 27 14.1 24.5 -1.5 1.5 -10.1 8.9
+frame scout N walk 2 860 34 30 27 14.1 25.5 -0.5 0.5 -10.1 8.9
+frame scout N walk 3 891 34 29 27 14.1 25.5 0.5 -0.5 -11.1 7.9
+frame scout N walk 4 921 34 29 27 14.1 24.5 1.5 -1.5 -11.1 5.9
+frame scout N walk 5 951 34 30 27 14.1 24.5 1.5 -1.5 -10.1 4.9
+frame scout N walk 6 982 34 30 27 14.1 25.5 0.5 -0.5 -10.1 6.9
+frame scout N walk 7 0 67 30 27 14.1 25.5 -0.5 0.5 -10.1 9.9
+frame scout N jump 0 31 67 28 24 13.0 22.0 1.0 -1.0 -13.0 9.0
+frame scout N jump 1 60 67 28 24 13.0 20.0 3.0 0.0 -12.0 2.0
+frame scout N jump 2 89 67 27 25 12.0 23.0 1.0 -1.0 -12.0 9.0
+frame scout N jump 3 117 67 27 26 12.0 26.0 -1.0 -1.0 -9.0 5.0
+frame scout N jump 4 145 67 28 24 13.0 27.0 -4.0 -4.0 -11.0 6.0
+frame scout N jump 5 174 67 30 24 15.0 26.0 -3.0 -5.0 -7.0 4.0
+frame scout N jump 6 205 67 30 24 15.0 25.0 -2.0 -3.0 -9.0 6.0
+frame scout N jump 7 236 67 29 26 14.0 24.0 1.0 -1.0 -12.0 10.0
+frame scout NW stand 0 266 67 24 27 11.0 25.5 0.5 -0.5 -10.0 11.0
+frame scout NW walk 0 291 67 25 31 11.6 28.2 0.8 1.8 -1.6 6.4
+frame scout NW walk 1 317 67 24 32 11.6 29.2 0.8 1.8 -2.6 4.4
+frame scout NW walk 2 342 67 23 31 10.6 30.2 -0.2 -1.2 -3.6 6.4
+frame scout NW walk 3 366 67 23 30 10.6 29.2 -2.2 -0.2 -8.6 8.4
+frame scout NW walk 4 390 67 24 30 11.6 28.2 -2.2 0.8 -8.6 10.4
+frame scout NW walk 5 415 67 23 31 10.6 29.2 -1.2 0.8 -9.6 10.4
+frame scout NW walk 6 439 67 23 31 11.6 30.2 -0.2 -0.2 -7.6 8.4
+frame scout NW walk 7 463 67 23 31 11.6 29.2 0.8 0.8 -4.6 3.4
+frame scout NW jump 0 487 67 24 26 11.0 24.5 0.5 -0.5 -10.0 11.0
+frame scout NW jump 1 512 67 24 23 12.0 21.5 0.5 0.5 -10.0 10.0
+frame scout NW jump 2 537 67 25 24 13.0 21.5 0.5 1.5 -10.0 9.0
+frame scout NW jump 3 563 67 25 25 13.0 23.5 0.5 -0.5 -10.0 11.0
+frame scout NW jump 4 589 67 24 26 11.0 26.5 -1.5 -5.5 -9.0 9.0
+frame scout NW jump 5 614 67 24 23 11.0 27.5 -5.5 -7.5 -10.0 11.0
+frame scout NW jump 6 639 67 24 25 11.0 26.5 -2.5 -4.5 -10.0 11.0
+frame scout NW jump 7 664 67 24 27 11.0 25.5 0.5 -0.5 -10.0 11.0
+frame scout W stand 0 689 67 19 28 8.0 27.0 0.0 0.0 -8.0 9.0
+frame scout W walk 0 709 67 20 30 7.6 28.2 -1.2 0.8 -5.6 10.4
+frame scout W walk 1 730 67 20 31 7.6 29.2 -3.2 0.8 -3.6 7.4
+frame scout W walk 2 751 67 21 31 8.6 29.2 0.8 -0.2 -3.6 3.4
+frame scout W walk 3 773 67 23 29 10.6 28.2 -0.2 -1.2 -9.6 8.4
+frame scout W walk 4 797 67 24 30 10.6 28.2 0.8 -0.2 -8.6 8.4
+frame scout W walk 5 822 67 24 30 9.6 28.2 0.8 -0.2 -6.6 7.4
+frame scout W walk 6 847 67 21 31 7.6 29.2 0.8 0.8 -3.6 6.4
+frame scout W walk 7 869 67 22 31 9.6 29.2 -0.2 0.8 -1.6 8.4
+frame scout W jump 0 892 67 24 24 10.0 23.0 0.0 0.0 -6.0 10.0
+frame scout W jump 1 917 67 23 23 10.0 22.0 0.0 0.0 -6.0 10.0
+frame scout W jump 2 941 67 22 26 10.0 26.0 -1.0 -1.0 -6.0 10.0
+frame scout W jump 3 964 67 23 22 10.0 28.0 -8.0 -7.0 -4.0 11.0
+frame scout W jump 4 988 67 23 23 9.0 28.0 -6.0 -6.0 -5.0 9.0
+frame scout W jump 5 0 100 21 28 7.0 27.0 0.0 0.0 -7.0 10.0
+frame scout W jump 6 22 100 21 28 7.0 27.0 0.0 0.0 -7.0 10.0
+frame scout W jump 7 44 100 19 28 7.0 27.0 0.0 0.0 -7.0 10.0
+frame scout SW stand 0 64 100 27 27 12.0 26.0 0.0 0.0 -11.0 9.0
+frame scout SW walk 0 92 100 29 29 14.1 27.2 0.8 0.8 -12.1 11.9
+frame scout SW walk 1 122 100 27 30 14.1 28.2 0.8 0.8 -11.1 9.9
+frame scout SW walk 2 150 100 27 30 12.1 28.2 0.8 0.8 -9.1 6.9
+frame scout SW walk 3 178 100 29 29 13.1 28.2 -1.2 -0.2 -13.1 7.9
+frame scout SW walk 4 208 100 32 28 15.1 27.2 -1.2 -0.2 -15.1 9.9
+frame scout SW walk 5 241 100 29 29 13.1 28.2 -1.2 -0.2 -13.1 8.9
+frame scout SW walk 6 271 100 27 30 12.1 28.2 -1.2 0.8 -10.1 6.9
+frame scout SW walk 7 299 100 27 30 13.1 28.2 0.8 -0.2 -10.1 8.9
+frame scout SW jump 0 327 100 26 25 12.0 23.5 -0.5 0.5 -10.0 11.0
+frame scout SW jump 1 354 100 28 24 14.0 22.5 -0.5 0.5 -11.0 10.0
+frame scout SW jump 2 383 100 26 25 12.0 24.5 -1.5 -0.5 -10.0 9.0
+frame scout SW jump 3 410 100 25 21 12.0 26.5 -6.5 -6.5 -11.0 3.0
+frame scout SW jump 4 436 100 25 21 12.0 27.5 -7.5 -7.5 -11.0 3.0
+frame scout SW jump 5 462 100 27 21 13.0 27.5 -7.5 -7.5 -10.0 5.0
+frame scout SW jump 6 490 100 27 24 12.0 26.5 -4.5 -3.5 -9.0 5.0
+frame scout SW jump 7 518 100 27 27 11.0 25.5 0.5 0.5 -10.0 10.0
+frame dinosaur S stand 0 546 100 43 76 22.0 73.5 -1.5 1.5 -22.0 20.0
+frame dinosaur S walk 0 590 100 43 80 22.6 70.6 8.4 -3.6 -22.6 1.4
+frame dinosaur S walk 1 634 100 44 75 21.6 70.6 3.4 -4.6 -21.6 3.4
+frame dinosaur S walk 2 679 100 46 69 20.6 70.6 -2.6 -2.6 -20.6 24.4
+frame dinosaur S walk 3 726 100 42 75 19.6 70.6 -5.6 3.4 -13.6 21.4
+frame dinosaur S walk 4 769 100 42 80 19.6 70.6 -3.6 8.4 -0.6 21.4
+frame dinosaur S walk 5 812 100 44 77 21.6 70.6 -4.6 5.4 -1.6 21.4
+frame dinosaur S walk 6 857 100 46 73 24.6 70.6 -3.6 1.4 -24.6 20.4
+frame dinosaur S walk 7 904 100 45 74 23.6 70.6 2.4 -2.6 -23.6 20.4
+frame dinosaur S jump 0 950 100 46 73 24.0 71.0 -1.0 1.0 -22.0 20.0
+frame dinosaur S jump 1 0 181 51 64 27.0 59.0 4.0 4.0 -22.0 20.0
+frame dinosaur S jump 2 52 181 45 54 24.0 52.0 -2.0 1.0 -22.0 20.0
+frame dinosaur S jump 3 98 181 40 63 21.0 71.0 -10.0 -9.0 -21.0 18.0
+frame dinosaur S jump 4 139 181 45 54 24.0 70.0 -18.0 -17.0 -22.0 20.0
+frame dinosaur S jump 5 185 181 45 70 24.0 73.0 -7.0 -4.0 -22.0 20.0
+frame dinosaur S jump 6 231 181 43 77 22.0 75.0 -2.0 1.0 -22.0 20.0
+frame dinosaur S jump 7 275 181 43 76 22.0 74.0 -2.0 1.0 -22.0 20.0
+frame dinosaur SE stand 0 319 181 96 79 52.0 75.0 3.0 -3.0 -20.0 19.0
+frame dinosaur SE walk 0 416 181 94 62 49.6 67.9 -6.9 -8.9 -22.6 43.4
+frame dinosaur SE walk 1 511 181 98 64 53.6 64.9 -1.9 -5.9 -11.6 -0.6
+frame dinosaur SE walk 2 610 181 94 79 50.6 66.9 6.1 11.1 -2.6 13.4
+frame dinosaur SE walk 3 705 181 88 81 45.6 70.9 8.1 9.1 -7.6 7.4
+frame dinosaur SE walk 4 794 181 91 72 48.6 65.9 5.1 4.1 -14.6 1.4
+frame dinosaur SE walk 5 886 181 96 65 52.6 61.9 2.1 -11.9 -19.6 -4.6
+frame dinosaur SE walk 6 0 263 99 66 53.6 65.9 -0.9 -0.9 -25.6 40.4
+frame dinosaur SE walk 7 100 263 96 68 50.6 70.9 -3.9 -3.9 -30.6 44.4
+frame dinosaur SE jump 0 197 263 94 77 49.0 73.0 3.0 -3.0 -20.0 40.0
+frame dinosaur SE jump 1 292 263 96 67 51.0 63.0 3.0 -2.0 -20.0 43.0
+frame dinosaur SE jump 2 389 263 99 58 55.0 54.0 3.0 -3.0 -20.0 39.0
+frame dinosaur SE jump 3 489 263 102 68 58.0 65.0 2.0 -3.0 -20.0 18.0
+frame dinosaur SE jump 4 592 263 100 62 56.0 71.0 -10.0 -14.0 -16.0 16.0
+frame dinosaur SE jump 5 693 263 101 57 57.0 73.0 -17.0 -21.0 -15.0 18.0
+frame dinosaur SE jump 6 795 263 100 65 56.0 76.0 -12.0 -16.0 -14.0 19.0
+frame dinosaur SE jump 7 896 263 96 79 52.0 75.0 3.0 -3.0 -20.0 19.0
+frame dinosaur E stand 0 0 343 96 65 49.0 62.5 1.5 -1.5 -15.0 1.0
+frame dinosaur E walk 0 97 343 112 62 55.1 57.6 3.4 -2.6 -34.1 28.9
+frame dinosaur E walk 1 210 343 112 59 55.1 60.6 -2.6 -2.6 -31.1 19.9
+frame dinosaur E walk 2 323 343 112 60 55.1 62.6 -3.6 -3.6 -13.1 8.9
+frame dinosaur E walk 3 436 343 112 62 55.1 60.6 -3.6 0.4 -14.1 11.9
+frame dinosaur E walk 4 549 343 112 65 55.1 57.6 -4.6 6.4 2.9 21.9
+frame dinosaur E walk 5 662 343 112 66 55.1 58.6 1.4 6.4 -3.1 13.9
+frame dinosaur E walk 6 775 343 112 68 55.1 61.6 5.4 5.4 -12.1 2.9
+frame dinosaur E walk 7 888 343 112 67 55.1 61.6 4.4 -9.6 -22.1 -7.1
+frame dinosaur E jump 0 0 412 112 56 54.0 47.5 7.5 -7.5 -20.0 -4.0
+frame dinosaur E jump 1 113 412 111 58 54.0 49.5 7.5 -7.5 -20.0 -4.0
+frame dinosaur E jump 2 225 412 110 70 54.0 61.5 7.5 -7.5 -19.0 -4.0
+frame dinosaur E jump 3 336 412 110 64 54.0 66.5 -3.5 -14.5 -16.0 -7.0
+frame dinosaur E jump 4 447 412 110 58 54.0 64.5 -7.5 -18.5 -14.0 -5.0
+frame dinosaur E jump 5 558 412 110 66 55.0 57.5 7.5 -7.5 -20.0 -4.0
+frame dinosaur E jump 6 669 412 112 55 54.0 46.5 7.5 -7.5 -20.0 -4.0
+frame dinosaur E jump 7 782 412 96 65 54.0 56.5 7.5 4.5 -20.0 -4.0
+frame dinosaur NE stand 0 879 412 96 70 50.0 68.5 -0.5 0.5 -9.0 9.0
+frame dinosaur NE walk 0 0 483 96 68 50.1 62.4 4.6 -5.4 -25.1 12.9
+frame dinosaur NE walk 1 97 483 96 65 50.1 64.4 -0.4 -5.4 -17.1 6.9
+frame dinosaur NE walk 2 194 483 96 67 50.1 66.4 -0.4 -1.4 -15.1 4.9
+frame dinosaur NE walk 3 291 483 96 68 50.1 65.4 -5.4 1.6 -21.1 20.9
+frame dinosaur NE walk 4 388 483 96 67 50.1 62.4 -0.4 3.6 -23.1 17.9
+frame dinosaur NE walk 5 485 483 96 69 50.1 64.4 2.6 3.6 -18.1 11.9
+frame dinosaur NE walk 6 582 483 96 71 50.1 66.4 3.6 3.6 -13.1 3.9
+frame dinosaur NE walk 7 679 483 96 69 50.1 64.4 3.6 -8.4 -19.1 -3.1
+frame dinosaur NE jump 0 776 483 100 72 50.0 70.5 -0.5 0.5 -8.0 9.0
+frame dinosaur NE jump 1 877 483 102 68 50.0 66.5 -0.5 0.5 -10.0 9.0
+frame dinosaur NE jump 2 0 556 106 64 50.0 62.5 -0.5 0.5 -9.0 9.0
+frame dinosaur NE jump 3 107 556 106 63 50.0 61.5 -0.5 0.5 -8.0 9.0
+frame dinosaur NE jump 4 214 556 106 70 50.0 70.5 -1.5 -2.5 -4.0 6.0
+frame dinosaur NE jump 5 321 556 106 69 50.0 75.5 -7.5 -8.5 -2.0 8.0
+frame dinosaur NE jump 6 428 556 106 69 50.0 67.5 -0.5 0.5 -10.0 9.0
+frame dinosaur NE jump 7 535 556 106 64 50.0 62.5 -0.5 0.5 -9.0 9.0
+frame dinosaur N stand 0 642 556 40 90 19.0 69.0 0.0 0.0 -5.0 5.0
+frame dinosaur N walk 0 683 556 39 90 19.9 72.9 -0.9 -0.9 -9.9 1.1
+frame dinosaur N walk 1 723 556 41 90 19.9 71.9 2.1 2.1 -8.9 3.1
+frame dinosaur N walk 2 765 556 40 90 18.9 70.9 3.1 -6.9 -4.9 6.1
+frame dinosaur N walk 3 806 556 40 90 18.9 71.9 -0.9 -3.9 -0.9 9.1
+frame dinosaur N walk 4 847 556 40 90 18.9 72.9 -0.9 -0.9 -1.9 10.1
+frame dinosaur N walk 5 888 556 41 90 19.9 71.9 1.1 2.1 -2.9 9.1
+frame dinosaur N walk 6 930 556 40 89 19.9 70.9 2.1 3.1 -4.9 6.1
+frame dinosaur N walk 7 971 556 39 90 19.9 71.9 -3.9 3.1 -8.9 3.1
+frame dinosaur N jump 0 0 647 40 82 20.0 60.0 0.0 0.0 -7.0 11.0
+frame dinosaur N jump 1 41 647 40 77 20.0 57.0 0.0 0.0 -5.0 19.0
+frame dinosaur N jump 2 82 647 40 87 20.0 67.0 0.0 0.0 -3.0 10.0
+frame dinosaur N jump 3 123 647 38 89 19.0 84.0 -15.0 -15.0 -5.0 5.0
+frame dinosaur N jump 4 162 647 38 77 19.0 84.0 -23.0 -23.0 -5.0 4.0
+frame dinosaur N jump 5 201 647 40 61 20.0 60.0 -1.0 0.0 -20.0 19.0
+frame dinosaur N jump 6 242 647 40 69 20.0 56.0 10.0 10.0 -7.0 19.0
+frame dinosaur N jump 7 283 647 40 90 20.0 69.0 0.0 0.0 -6.0 4.0
+frame dinosaur NW stand 0 324 647 96 70 45.0 68.5 0.5 -0.5 -9.0 9.0
+frame dinosaur NW walk 0 421 647 96 68 44.9 62.5 -5.5 4.5 -12.9 25.1
+frame dinosaur NW walk 1 518 647 96 65 44.9 64.5 -5.5 -0.5 -6.9 17.1
+frame dinosaur NW walk 2 615 647 96 67 44.9 66.5 -2.5 -0.5 -4.9 15.1
+frame dinosaur NW walk 3 712 647 96 68 44.9 65.5 1.5 -5.5 -20.9 21.1
+frame dinosaur NW walk 4 809 647 96 67 44.9 62.5 3.5 1.5 -17.9 23.1
+frame dinosaur NW walk 5 906 647 96 69 44.9 64.5 3.5 3.5 -11.9 18.1
+frame dinosaur NW walk 6 0 738 96 71 44.9 66.5 3.5 3.5 -3.9 13.1
+frame dinosaur NW walk 7 97 738 96 69 44.9 64.5 -8.5 3.5 3.1 19.1
+frame dinosaur NW jump 0 194 738 100 72 49.0 70.5 0.5 -0.5 -9.0 8.0
+frame dinosaur NW jump 1 295 738 102 68 51.0 66.5 0.5 -0.5 -9.0 10.0
+frame dinosaur NW jump 2 398 738 106 64 55.0 62.5 0.5 -0.5 -9.0 9.0
+frame dinosaur NW jump 3 505 738 106 63 55.0 61.5 0.5 -0.5 -9.0 8.0
+frame dinosaur NW jump 4 612 738 106 70 55.0 70.5 -2.5 -1.5 -6.0 4.0
+frame dinosaur NW jump 5 719 738 106 69 55.0 75.5 -9.5 -7.5 -8.0 2.0
+frame dinosaur NW jump 6 826 738 106 69 55.0 67.5 0.5 -0.5 -9.0 10.0
+frame dinosaur NW jump 7 0 811 106 64 55.0 62.5 0.5 -0.5 -9.0 9.0
+frame dinosaur W stand 0 107 811 96 65 46.0 62.5 -1.5 1.5 -1.0 15.0
+frame dinosaur W walk 0 204 811 112 62 55.9 57.6 -2.6 3.4 -28.9 34.1
+frame dinosaur W walk 1 317 811 112 59 55.9 60.6 -2.6 -2.6 -19.9 31.1
+frame dinosaur W walk 2 430 811 112 60 55.9 62.6 -3.6 -3.6 -8.9 13.1
+frame dinosaur W walk 3 543 811 112 62 55.9 60.6 0.4 -3.6 -11.9 14.1
+frame dinosaur W walk 4 656 811 112 65 55.9 57.6 6.4 -4.6 -21.9 -2.9
+frame dinosaur W walk 5 769 811 112 66 55.9 58.6 6.4 3.4 -13.9 3.1
+frame dinosaur W walk 6 882 811 112 68 55.9 61.6 2.4 5.4 -2.9 12.1
+frame dinosaur W walk 7 0 880 112 67 55.9 61.6 -9.6 4.4 7.1 22.1
+frame dinosaur W jump 0 113 880 112 56 57.0 47.5 -7.5 7.5 4.0 20.0
+frame dinosaur W jump 1 226 880 111 58 56.0 49.5 -7.5 7.5 4.0 20.0
+frame dinosaur W jump 2 338 880 110 70 55.0 61.5 -7.5 7.5 4.0 19.0
+frame dinosaur W jump 3 449 880 110 64 55.0 66.5 -15.5 -3.5 7.0 16.0
+frame dinosaur W jump 4 560 880 110 58 55.0 64.5 -19.5 -7.5 5.0 14.0
+frame dinosaur W jump 5 671 880 110 66 54.0 57.5 -7.5 7.5 4.0 20.0
+frame dinosaur W jump 6 782 880 112 55 57.0 46.5 -7.5 7.5 4.0 20.0
+frame dinosaur W jump 7 895 880 96 65 41.0 56.5 4.5 7.5 4.0 20.0
+frame dinosaur SW stand 0 0 951 96 79 43.0 75.0 -3.0 3.0 -19.0 20.0
+frame dinosaur SW walk 0 97 951 94 62 43.4 67.6 -8.6 -6.6 -43.4 22.6
+frame dinosaur SW walk 1 192 951 98 64 43.4 64.6 -11.6 -1.6 0.6 11.6
+frame dinosaur SW walk 2 291 951 94 79 42.4 66.6 11.4 7.4 -13.4 2.6
+frame dinosaur SW walk 3 386 951 88 81 41.4 70.6 9.4 9.4 -7.4 7.6
+frame dinosaur SW walk 4 475 951 91 72 41.4 65.6 2.4 5.4 -1.4 14.6
+frame dinosaur SW walk 5 567 951 96 65 42.4 61.6 -11.6 2.4 4.6 19.6
+frame dinosaur SW walk 6 664 951 99 66 44.4 65.6 -0.6 -0.6 -40.4 25.6
+frame dinosaur SW walk 7 764 951 96 68 44.4 70.6 -3.6 -3.6 -44.4 30.6
+frame dinosaur SW jump 0 861 951 94 77 44.0 73.0 -3.0 3.0 -40.0 20.0
+frame dinosaur SW jump 1 0 1033 96 67 44.0 63.0 -2.0 3.0 -43.0 20.0
+frame dinosaur SW jump 2 97 1033 99 58 43.0 54.0 -3.0 3.0 -39.0 20.0
+frame dinosaur SW jump 3 197 1033 102 68 43.0 65.0 -3.0 2.0 -18.0 20.0
+frame dinosaur SW jump 4 300 1033 100 62 43.0 71.0 -14.0 -10.0 -16.0 16.0
+frame dinosaur SW jump 5 401 1033 101 57 43.0 73.0 -21.0 -17.0 -18.0 15.0
+frame dinosaur SW jump 6 503 1033 100 65 43.0 76.0 -16.0 -12.0 -19.0 14.0
+frame dinosaur SW jump 7 604 1033 96 79 43.0 75.0 -3.0 3.0 -19.0 20.0
+frame megabeast S stand 0 701 1033 59 63 29.0 62.0 0.0 0.0 -24.0 23.0
+frame megabeast S walk 0 761 1033 59 63 28.5 63.1 -1.1 -1.1 -23.5 23.5
+frame megabeast S walk 1 821 1033 59 67 28.5 62.1 3.9 -0.1 -23.5 23.5
+frame megabeast S walk 2 881 1033 58 65 28.5 63.1 0.9 -1.1 -23.5 23.5
+frame megabeast S walk 3 940 1033 57 63 27.5 63.1 -1.1 -1.1 -23.5 23.5
+frame megabeast S walk 4 0 1113 56 63 27.5 63.1 -1.1 -1.1 -23.5 23.5
+frame megabeast S walk 5 57 1113 56 67 27.5 62.1 -0.1 3.9 -22.5 23.5
+frame megabeast S walk 6 114 1113 58 66 28.5 63.1 -1.1 1.9 -22.5 23.5
+frame megabeast S walk 7 173 1113 59 64 28.5 63.1 -1.1 -0.1 -23.5 23.5
+frame megabeast SE stand 0 233 1113 72 65 35.0 64.0 0.0 0.0 -22.0 31.0
+frame megabeast SE walk 0 306 1113 72 65 34.0 60.8 3.2 3.2 -21.0 32.0
+frame megabeast SE walk 1 379 1113 71 64 35.0 60.8 2.2 2.2 -23.0 31.0
+frame megabeast SE walk 2 451 1113 68 63 35.0 60.8 1.2 1.2 -25.0 32.0
+frame megabeast SE walk 3 520 1113 63 63 31.0 61.8 0.2 -0.8 -26.0 31.0
+frame megabeast SE walk 4 584 1113 60 62 28.0 61.8 -0.8 -4.8 -27.0 31.0
+frame megabeast SE walk 5 645 1113 63 59 30.0 61.8 -3.8 -4.8 -30.0 32.0
+frame megabeast SE walk 6 709 1113 65 61 31.0 61.8 -2.8 -1.8 -17.0 33.0
+frame megabeast SE walk 7 775 1113 70 66 33.0 60.8 2.2 4.2 -19.0 25.0
+frame megabeast E stand 0 846 1113 72 58 32.0 57.0 0.0 0.0 -29.0 23.0
+frame megabeast E walk 0 919 1113 72 58 31.4 55.5 1.5 1.5 -28.4 23.6
+frame megabeast E walk 1 0 1181 70 58 30.4 55.5 1.5 0.5 -30.4 20.6
+frame megabeast E walk 2 71 1181 72 58 33.4 55.5 1.5 0.5 -33.4 17.6
+frame megabeast E walk 3 144 1181 74 58 36.4 55.5 1.5 0.5 -36.4 13.6
+frame megabeast E walk 4 219 1181 75 58 36.4 56.5 -1.5 0.5 -36.4 9.6
+frame megabeast E walk 5 295 1181 75 56 35.4 56.5 -2.5 -1.5 -35.4 11.6
+frame megabeast E walk 6 371 1181 72 55 31.4 56.5 -2.5 -2.5 -31.4 18.6
+frame megabeast E walk 7 444 1181 70 57 28.4 55.5 0.5 0.5 -27.4 26.6
+frame megabeast NE stand 0 515 1181 68 63 34.0 58.5 3.5 -3.5 -32.0 19.0
+frame megabeast NE walk 0 584 1181 68 63 34.0 57.6 4.4 -2.6 -32.0 19.0
+frame megabeast NE walk 1 653 1181 68 64 35.0 58.6 4.4 -1.6 -19.0 15.0
+frame megabeast NE walk 2 722 1181 68 60 35.0 59.6 -0.6 -0.6 -35.0 11.0
+frame megabeast NE walk 3 791 1181 68 61 34.0 60.6 -0.6 -0.6 -33.0 7.0
+frame megabeast NE walk 4 860 1181 68 59 33.0 60.6 -5.6 -2.6 -33.0 8.0
+frame megabeast NE walk 5 929 1181 71 62 35.0 59.6 -0.6 1.4 -31.0 12.0
+frame megabeast NE walk 6 0 1246 74 62 37.0 58.6 2.4 2.4 -31.0 20.0
+frame megabeast NE walk 7 75 1246 72 62 34.0 57.6 3.4 -3.6 -32.0 24.0
+frame megabeast N stand 0 148 1246 56 67 28.0 65.0 -1.0 1.0 -26.0 10.0
+frame megabeast N walk 0 205 1246 56 67 25.0 62.8 1.2 3.2 -23.0 13.0
+frame megabeast N walk 1 262 1246 54 67 24.0 64.8 0.2 1.2 -5.0 24.0
+frame megabeast N walk 2 317 1246 52 65 24.0 63.8 0.2 0.2 -5.0 23.0
+frame megabeast N walk 3 370 1246 52 65 26.0 63.8 -3.8 0.2 -18.0 21.0
+frame megabeast N walk 4 423 1246 49 66 26.0 62.8 2.2 1.2 -17.0 21.0
+frame megabeast N walk 5 473 1246 51 66 26.0 64.8 0.2 0.2 -18.0 1.0
+frame megabeast N walk 6 525 1246 53 66 25.0 64.8 0.2 -4.8 -20.0 17.0
+frame megabeast N walk 7 579 1246 55 65 24.0 63.8 0.2 -1.8 -24.0 14.0
+frame megabeast NW stand 0 635 1246 68 63 33.0 58.5 -3.5 3.5 -19.0 32.0
+frame megabeast NW walk 0 704 1246 68 63 33.0 57.8 -2.8 4.2 -19.0 32.0
+frame megabeast NW walk 1 773 1246 68 64 32.0 58.8 -1.8 4.2 -15.0 19.0
+frame megabeast NW walk 2 842 1246 68 60 32.0 59.8 -0.8 -0.8 -11.0 35.0
+frame megabeast NW walk 3 911 1246 68 61 33.0 60.8 -0.8 -0.8 -7.0 33.0
+frame megabeast NW walk 4 0 1314 68 59 34.0 60.8 -2.8 -3.8 -8.0 33.0
+frame megabeast NW walk 5 69 1314 71 62 35.0 59.8 1.2 0.2 -12.0 31.0
+frame megabeast NW walk 6 141 1314 74 62 36.0 58.8 2.2 2.2 -20.0 31.0
+frame megabeast NW walk 7 216 1314 72 62 37.0 57.8 -3.8 3.2 -24.0 32.0
+frame megabeast W stand 0 289 1314 72 58 39.0 56.5 -0.5 0.5 -23.0 29.0
+frame megabeast W walk 0 362 1314 72 58 39.6 55.4 0.6 1.6 -23.6 28.4
+frame megabeast W walk 1 435 1314 70 58 38.6 55.4 0.6 1.6 -20.6 30.4
+frame megabeast W walk 2 506 1314 72 58 37.6 55.4 0.6 1.6 -17.6 33.4
+frame megabeast W walk 3 579 1314 74 58 36.6 55.4 0.6 1.6 -13.6 36.4
+frame megabeast W walk 4 654 1314 75 58 37.6 56.4 0.6 -1.4 -9.6 36.4
+frame megabeast W walk 5 730 1314 75 56 38.6 56.4 -1.4 -2.4 -11.6 35.4
+frame megabeast W walk 6 806 1314 72 55 39.6 56.4 -2.4 -2.4 -18.6 31.4
+frame megabeast W walk 7 879 1314 70 57 40.6 55.4 0.6 0.6 -26.6 27.4
+frame megabeast SW stand 0 950 1314 72 65 36.0 64.0 0.0 0.0 -31.0 22.0
+frame megabeast SW walk 0 0 1380 72 65 37.0 60.9 3.1 3.1 -32.0 21.0
+frame megabeast SW walk 1 73 1380 71 64 35.0 60.9 2.1 2.1 -31.0 23.0
+frame megabeast SW walk 2 145 1380 68 63 32.0 60.9 1.1 1.1 -32.0 25.0
+frame megabeast SW walk 3 214 1380 63 63 31.0 61.9 -1.9 0.1 -31.0 26.0
+frame megabeast SW walk 4 278 1380 60 62 31.0 61.9 -4.9 -0.9 -31.0 27.0
+frame megabeast SW walk 5 339 1380 63 59 32.0 61.9 -4.9 -3.9 -32.0 30.0
+frame megabeast SW walk 6 403 1380 65 61 33.0 61.9 -1.9 -1.9 -33.0 17.0
+frame megabeast SW walk 7 469 1380 70 66 36.0 60.9 4.1 3.1 -25.0 19.0

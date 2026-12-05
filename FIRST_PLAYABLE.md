@@ -201,4 +201,4 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
 - How deep-tech answers should count in a team's value. This only matters once the scorecard is built.
 - Attacks that only work while burrowed. The Lurker turns into a burrowed form instead.
 - Research costs and times. They're not in the drafts yet, so stage 1 fills them in from Brood War, marked for Henry's review.
-- The sprite route: the Dinosaur's PixelLab walk is next.
+- The sprite route: PixelLab passed Henry's gate on the Dinosaur walk. The rest of its test (Megabeast and Airship, attacks and deaths) is running.

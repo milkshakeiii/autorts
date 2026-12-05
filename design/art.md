@@ -43,6 +43,15 @@ The first test run used one clockwork soldier: [`../art-tests/nano-banana-sprite
   - PixelLab makes the Dinosaur's facings and walk first, and Henry judges the walk before the rest runs.
   - Henry's eye on the GIFs is the gate; numeric checks only throw out obvious failures.
 
+## PixelLab passes the gate (2026-12-04)
+
+Henry judged three PixelLab Dinosaur walks ([`../art-tests/nano-banana-sprites/RESULTS.md`](../art-tests/nano-banana-sprites/RESULTS.md)):
+- **Nano Banana's master, turned by PixelLab and animated with PixelLab's own walking template:** "very usable".
+- **The same master, animated from the plan's motion text:** "decent", with a small jump in the hands between loops.
+- **PixelLab alone, from the unit text:** "looks quite good", with a stutter step that makes it look big and limping.
+
+Against the Nano Banana walks, "the difference is night and day". So PixelLab is the sprite route, and the rest of the PixelLab test runs. The 3D route stays only as a fallback.
+
 ## PixelLab (Henry asked, 2026-12-04)
 
 From PixelLab's own docs; no independent quality tests were found.

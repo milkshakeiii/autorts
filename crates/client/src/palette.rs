@@ -1,0 +1,93 @@
+//! The shared 256-color palette.
+//!
+//! Every pixel on screen is an index into this palette. Indices 8 to 15 are reserved
+//! for player color. Until the art exists, the terrain uses flat debug colors that
+//! match `maps/demo.png`.
+
+/// A palette index.
+pub type Index = u8;
+
+pub const BLACK: Index = 0;
+pub const WHITE: Index = 1;
+pub const PANEL: Index = 2;
+pub const PANEL_LIGHT: Index = 3;
+pub const PANEL_DARK: Index = 4;
+pub const CURSOR_OUTLINE: Index = 5;
+
+/// The first of the 8 indices reserved for player color.
+pub const PLAYER_BAND: Index = 8;
+
+pub const LOW: Index = 16;
+pub const LOW_ALT: Index = 17;
+pub const HIGH: Index = 18;
+pub const HIGH_ALT: Index = 19;
+pub const CLIFF: Index = 20;
+pub const RAMP: Index = 21;
+pub const WATER: Index = 22;
+pub const WATER_ALT: Index = 23;
+pub const MATTER: Index = 24;
+pub const MATTER_EDGE: Index = 25;
+pub const ENERGY: Index = 26;
+pub const ENERGY_EDGE: Index = 27;
+pub const START_1: Index = 28;
+pub const START_2: Index = 29;
+pub const BASE: Index = 30;
+pub const BASE_EDGE: Index = 31;
+
+/// The palette's colors, as 0x00RRGGBB.
+pub struct Palette {
+    colors: [u32; 256],
+}
+
+const fn rgb(r: u8, g: u8, b: u8) -> u32 {
+    ((r as u32) << 16) | ((g as u32) << 8) | b as u32
+}
+
+impl Palette {
+    /// The palette used until the art's own palette is built.
+    pub fn debug() -> Palette {
+        let mut colors = [0u32; 256];
+        let mut set = |i: Index, c: u32| colors[i as usize] = c;
+        set(BLACK, rgb(0, 0, 0));
+        set(WHITE, rgb(255, 255, 255));
+        set(PANEL, rgb(44, 48, 56));
+        set(PANEL_LIGHT, rgb(92, 98, 110));
+        set(PANEL_DARK, rgb(20, 22, 26));
+        set(CURSOR_OUTLINE, rgb(16, 16, 16));
+        // A placeholder blue ramp in the player band.
+        for k in 0..8u8 {
+            let v = 40 + k as u32 * 28;
+            set(PLAYER_BAND + k, rgb((v / 4) as u8, (v / 2) as u8, v.min(255) as u8));
+        }
+        // These match the colors in maps/make_demo_map.py, so the client's map can be
+        // checked against maps/demo.png.
+        set(LOW, rgb(150, 128, 92));
+        set(LOW_ALT, rgb(144, 122, 88));
+        set(HIGH, rgb(196, 176, 130));
+        set(HIGH_ALT, rgb(189, 169, 124));
+        set(CLIFF, rgb(82, 66, 50));
+        set(RAMP, rgb(176, 150, 104));
+        set(WATER, rgb(52, 92, 150));
+        set(WATER_ALT, rgb(56, 98, 158));
+        set(MATTER, rgb(90, 200, 230));
+        set(MATTER_EDGE, rgb(40, 120, 150));
+        set(ENERGY, rgb(120, 230, 90));
+        set(ENERGY_EDGE, rgb(60, 140, 40));
+        set(START_1, rgb(220, 60, 60));
+        set(START_2, rgb(60, 90, 220));
+        set(BASE, rgb(230, 230, 230));
+        set(BASE_EDGE, rgb(170, 170, 170));
+        Palette { colors }
+    }
+
+    /// The color of an index, as 0x00RRGGBB.
+    pub fn color(&self, i: Index) -> u32 {
+        self.colors[i as usize]
+    }
+
+    /// The color of an index, as red, green and blue.
+    pub fn rgb(&self, i: Index) -> [u8; 3] {
+        let c = self.colors[i as usize];
+        [(c >> 16) as u8, (c >> 8) as u8, c as u8]
+    }
+}

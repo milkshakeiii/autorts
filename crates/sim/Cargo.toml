@@ -1,0 +1,7 @@
+[package]
+name = "autorts-sim"
+description = "The deterministic simulation: maps, rules and the match itself, with no graphics."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

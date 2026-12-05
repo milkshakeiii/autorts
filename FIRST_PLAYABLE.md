@@ -69,6 +69,14 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
   - the map matches `maps/demo.png`;
   - the camera reaches every edge and stops there.
 
+**Done (2026-12-04).** All three checks are automated tests and pass: `cargo test --workspace`.
+- The window was also run under a virtual display.
+- Notes:
+  - The window uses `winit` 0.30 with `softbuffer` 0.4, scaled on the CPU in our own code, so the N×N rule is ours to test.
+  - The view is 960×420 above a 120-pixel panel that holds the minimap.
+  - It starts in borderless fullscreen, because a maximized window on a 1080p screen loses enough height to drop from 2× to 1×.
+  - In a window (F11), the size is the largest whole-number scale that fits the monitor.
+
 ### Stage 1: game data
 
 - **Build:**

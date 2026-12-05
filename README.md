@@ -12,3 +12,14 @@ Henry is designing this one himself, working together with Claude; it is not an 
   - art.
 - [`maps/`](maps/): the demo map, and the script that draws and checks it.
 - [`art-tests/`](art-tests/): sprite generation tests and their results.
+
+## Running it
+
+With Rust installed, from this folder:
+
+- `cargo run --release` opens the game. It starts in borderless fullscreen.
+  - The arrow keys or the screen's edges scroll.
+  - Click or drag on the minimap to jump there.
+  - F11 switches to a window, and Esc quits.
+- `cargo run --release -- --screenshot shot.png` saves one frame without opening a window. Add `--size 2560x1440` or `--camera 1200,1300` to change it.
+- `cargo test --workspace` runs the checks.

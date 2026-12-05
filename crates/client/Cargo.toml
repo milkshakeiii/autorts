@@ -1,0 +1,15 @@
+[package]
+name = "autorts-client"
+description = "The game window: rendering, input and UI."
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "autorts"
+path = "src/main.rs"
+
+[dependencies]
+autorts-sim.workspace = true
+winit = "0.30"
+softbuffer = "0.4"
+png = "0.17"

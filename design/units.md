@@ -12,19 +12,28 @@ Henry has built creature-building systems a few times before. The attack system 
 ## Attacks and defenses
 
 - There are three attack types: **melee**, **ranged** and **special** (or magic).
-- Each unit has a **defense** against each of the three: a melee defense, a ranged defense and a special defense.
+- Ranged and special attacks can hit fliers. Melee can't.
+- Each unit has a **defense** against each of the three attack types.
+  - A defense is a **percentage** of the damage it blocks. Henry is torn between percentage and flat (subtracted from each hit), and is starting with percentage.
+- An attack has **damage**, **range** and **time between attacks**.
 - A **basic attack** is an ability with no mana cost.
+- Effects (poison, lifelink and so on) can go on basic attacks. They just need to be priced in.
+
+## Senses and size
+
+- **Sight range** is a stat, and there's fog of war.
+- **Size** is a stat.
 
 ## Movement
 
 - **Speed**.
 - **Movement type**, a list of check boxes:
   - walk
-  - climb
-  - swim
-  - flying, which unchecks the other three.
+    - climb, which is a sub-box of walk: climbing only makes sense if you can walk;
+  - swim;
+  - flying, which unchecks the others.
 - The maps have Dune 2000 style cliffs and Age of Empires style water.
-  - *Claude's reading, to confirm:* cliffs split the ground into high and low levels, and walkers cross between them only at ramps. Water is lakes, rivers and sea that walkers can't enter. Each check box adds the terrain it names: climbers can also go up and down cliffs, and swimmers can also cross water. Fliers ignore all of it.
+  - *Claude's reading:* cliffs split the ground into high and low levels, and walkers cross between them only at ramps; climbers can also go up and down cliffs. Water is lakes, rivers and sea that only swimmers enter. A unit with only swim checked stays in the water, like an Age of Empires ship. Fliers ignore all of it.
 
 ## Abilities
 
@@ -36,20 +45,18 @@ Henry has built creature-building systems a few times before. The attack system 
   - healing
   - an area-of-effect attack
 - Abilities other than basic attacks cost mana.
+- The player chooses each ability's numbers, and every choice is priced.
 
-## From earlier decisions
+## Cost
+
+- The classic two resources, as Henry proposes it (with a question mark): one resource pays for raw, ability-less stuff. Units with special abilities automatically get part of their cost funneled into the second resource.
+- The team-value rules ([`team-value-rules.md`](team-value-rules.md)) also use each unit's build time and supply.
+
+## Wires (from earlier decisions)
 
 - A unit rectangle is wired to the building that trains it, to the unit it can turn into, and from any summoning ability to the units it summons.
-- The team-value rules ([`team-value-rules.md`](team-value-rules.md)) also need each unit's resource cost, build time and supply.
 
-## Not covered yet (Claude's list, for Henry to check)
+## Not covered yet (Claude's list)
 
-- **How a defense reduces damage:** a flat amount subtracted from each hit (Brood War's armor), or a percentage (Warcraft III's)?
-- **What an attack holds:** its type, damage, range and time between attacks. Can an ability's effect (poison, lifelink and so on) go on a basic attack?
-- **Which attack types can hit fliers.**
-- **What ability options hold:** their numbers (poison damage and duration, blink range, area radius, heal amount, mana cost, cooldown), and how many abilities one unit can carry.
-- **Sight range,** if there's fog of war, and cloak and detection.
-- **Size:** how much room a unit takes. That matters for blocking, chokepoints and area attacks.
-- **Movement:** can a unit with only climb or only swim checked move on flat ground?
-- **Costs:** how many kinds of resources there are.
-- **Buildings:** what goes inside a building rectangle.
+- How many abilities one unit can carry.
+- Cloak and detection.

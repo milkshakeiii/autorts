@@ -38,12 +38,24 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
   - terrain: Dune 2000 style cliffs and Age of Empires style water;
   - abilities: chosen from a short list (lifelink, poison, deathtouch, blink, healing, area attack and so on); a basic attack is an ability with no mana cost;
   - stats: max health, max mana, health regen and mana regen.
+- Answers on units (2026-12-04, folded into [`units.md`](units.md)):
+  - defenses are percentages to start;
+  - an attack has damage, range and time between attacks, and effects can go on basic attacks if priced in;
+  - ranged and special attacks can hit fliers;
+  - players choose ability numbers, and the choices are priced;
+  - sight range is a stat, and there's fog of war;
+  - size is a stat;
+  - climb is a sub-box of walk;
+  - two resources (proposed, with a question mark): one for raw, ability-less stuff, and units with special abilities get part of their cost funneled into the second.
+- Buildings have HP (which also sets build time), vision range, size, an optional ranged attack, whether they're a resource dropoff, what they build, their prerequisites, and whether they must be built on the coast or water. See [`buildings.md`](buildings.md).
 
 ## Open questions
 
 Asked one at a time.
 
-- What's missing from [`units.md`](units.md)? Claude's list of gaps is at its end.
+- Which of Claude's suggestions in [`buildings.md`](buildings.md) belong in a building rectangle?
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)
+- How many abilities can one unit carry?
+- Cloak and detection.

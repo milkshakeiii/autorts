@@ -86,7 +86,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - In a match, when the player builds a unit that can gather both resources, they choose matter or energy. They can switch it later from the selected unit. A unit that gathers only one resource needs no choice. The AI micromanages workers, fighting with them or running them from danger.
 - When the player places a building, the bot sends a worker to build it.
 - A match ends when one side has destroyed all the enemy's buildings, as in Brood War.
-- Claude drafts the demo map: [`../maps/README.md`](../maps/README.md).
+- Claude drafts the demo map: [`../maps/README.md`](../maps/README.md). Henry: "it looks about right". Not every map needs central water use, but there should be something, so the lake gets matter in its middle.
 - The first matches try the experiment: the player places buildings and queues units, and the bot controls the units. "We'll consider other playstyles if we have to."
 - A unit's look is picked from a library of sprites, with color customization available (proposed, with a question mark).
 - A player can only pick sprites that fit the unit: its movement type and attack type, not its size.
@@ -97,7 +97,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 
 Asked one at a time.
 
-- Does the demo map draft ([`../maps/README.md`](../maps/README.md)) work, or what would you change?
+- Neither demo faction has a worker that can reach the lake's matter. Should one of them get one (for example, Zerg Drones that can also swim), or is it fine for nobody to reach it for now?
 - Waiting on the Nano Banana sprite-sheet research before choosing between 3D models and generated pixel sprites. Research summary in [`art.md`](art.md). Henry will run the hands-on test, [`art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), with Claude Code on his computer, where the Gemini CLI is authenticated. It also tests PixelLab, which Henry has API access to, alone and turning Nano Banana's design.
 
 Still to ask later:

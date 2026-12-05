@@ -45,6 +45,9 @@ rect_level(44, 56, 51, 63, 1)        # a small hill south-west of the centre (an
 disc(47.5, 47.5, 7, WATER)           # the centre lake (symmetric by itself)
 disc(10, 72, 4, WATER)               # a pond beside the left third base (and its mirror)
 
+# --- matter in the lake: only swimmers and fliers can gather it ---------------------------
+put(46, 46, MATTER); put(46, 49, MATTER)   # with their mirrors, 4 patches in the lake's middle
+
 # --- ramps (walkable slopes through the cliffs) -----------------------------------------
 block(24, 18, 5, 5, RAMP)            # main ramp, down toward the natural
 block(43, 58, 3, 3, RAMP)            # hill ramp

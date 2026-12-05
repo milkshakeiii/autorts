@@ -15,12 +15,12 @@ Claude's draft of the handmade 1v1 map for the first playable version (Henry: "y
   - a natural just below its ramp (7 matter patches, 1 energy node);
   - a third along its own map edge (7 matter, 1 energy);
   - a farther third on the next edge (7 matter, 2 energy).
-- **Centre:** a lake. Each side has a small high-ground hill next to it, with one ramp.
+- **Centre:** a lake, with 4 matter patches in its middle that only swimmers and fliers can gather (Henry: "there should be _something_ though, maybe a matter node in the water?"). Each side has a small high-ground hill next to the lake, with one ramp.
 - **Ponds:** one beside each side's edge third.
 - **Energy:** scattered across the middle ground, unevenly. There are 6 nodes per side outside the bases, so energy pulls armies into the open.
 - **Ground path between the two starts:** 144 tiles, about 48 seconds for a Marine.
 
-**Totals:** 58 matter patches (Brood War style groups) and 24 energy nodes (small and scattered).
+**Totals:** 62 matter patches (Brood War style groups, plus the lake's 4) and 24 energy nodes (small and scattered).
 
 ## Legend (`demo.txt`)
 
@@ -40,5 +40,5 @@ Claude's draft of the handmade 1v1 map for the first playable version (Henry: "y
 
 - **Energy nodes are small,** 2×2 rather than Brood War's 4×2 geysers, since energy is scattered. The drafts' Refinery and Extractor are 2×2 to match.
 - **Amounts:** 1500 per matter patch and 1500 per energy node, as placeholders.
-- **No swimmers yet:** neither Terran nor Zerg swims, so for now the water only blocks walkers and gives fliers a safe path.
+- **No swimmers yet:** neither Terran nor Zerg has a worker that can reach the lake's matter, so for now no one can gather it.
 - **Checks:** the script checks that every base can be reached on foot from both starts and that the map is exactly symmetric.

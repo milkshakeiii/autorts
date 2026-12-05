@@ -26,13 +26,16 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Exact rules: Claude's draft 1 is in [`team-value-rules.md`](team-value-rules.md), waiting for Henry's review.
 - Of the draft rules, the difficulty formula, strength, the cap and the reference library "make sense".
 - "The difficulty of building the counter should play into the score for the fight": the reference fights match sides by difficulty.
+- The reference threats are a fixed group for each game version. Their number "doesn't change the magnitude of the counter-breadth adjustment, which is a separate lever."
+- A team's value is a base value (units and buildings) plus the counter-breadth adjustment.
+- On the price of answers: "it does partially account for that. That seems okay."
 
 ## Open questions
 
 Asked one at a time.
 
-- By "the price of answers", do you mean the cost of each answering unit (already in the fights, since sides are matched by difficulty), or the cost of unlocking the answer at all: the prerequisite buildings and the time before you can build the first one, which the fights don't see?
+- The base team value: should it come from a formula over each unit's and building's numbers, or from a hidden build-out test that measures how much army strength the faction fields by a few set times?
 
 Still to ask later:
-- Weight the reference threats by kind, with fixed weights, so the number of threats doesn't set how much each one counts? (See the review notes in [`team-value-rules.md`](team-value-rules.md).)
+- Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)
 - Inside a unit rectangle, what do you set? Do you type numbers freely (health, damage, range, speed), pick from a menu of parts (a weapon, an armor type, a way of moving), or a mix?

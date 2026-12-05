@@ -37,3 +37,30 @@ Each item has Claude's proposed adaptation. None of these is decided until Henry
     - **Ranged** is single-target guns, spines and missiles.
     - **Special** is spells, energy attacks and **every area attack**: the Siege Tank's siege shot, the Lurker's spines, the Valkyrie's missiles, the Firebat's flamethrower and the Mutalisk's bouncing glaive.
     - **Defenses:** each unit's three percentages are set from its Brood War armor and size.
+
+## Conventions for the drafts (Claude's)
+
+The drafts are [`terran.md`](terran.md) and [`zerg.md`](zerg.md).
+
+- **Source:** Brood War's numbers as Claude remembers them. They're approximate and meant for tuning, not exact.
+- **Time:** in real seconds at Brood War's Fastest speed (23.81 frames a second). A Brood War "game second" is 0.63 s.
+- **Distance:** in tiles of 32 pixels. Speed is in tiles a second.
+- **Size:** Brood War's small, medium and large become 1, 2 and 3.
+- **Defenses:**
+  - Melee and ranged defense are both 10% per point of Brood War armor.
+  - Special defense adds 20% for small units and 10% for medium ones. That's a stand-in for Brood War's explosive splash hurting small units less.
+  - Buildings all share one set, as Henry decided: 0% melee, 50% ranged, 25% special.
+- **Mana:** casters start with 50 of 200 and regenerate 0.75 a second, as in Brood War. Research can raise the maximum by 50.
+- **Build time of buildings:** follows Henry's rule that HP sets it, at 0.05 s per HP. A 1500 HP Command Center takes 75 s, close to Brood War's.
+- **Costs, under Henry's rule:**
+  - A unit's total cost is Brood War's minerals plus gas.
+  - The second resource's share is 25% for each ability or area attack the unit has without research, up to 75%, rounded to 5.
+  - Abilities unlocked by research are paid for by the research. Otherwise Marines and Drones would need gas before anyone has any.
+  - Buildings and research keep Brood War's mineral and gas costs for now.
+  - Research costs and times aren't drafted yet.
+- **Exemption:** the Overlord stays all resource 1, even though it detects. Zerg needs Overlords for supply long before it has any gas.
+- **Claude's picks:** the Ghost's Lockdown condition is "big units", keeping its Brood War role against capital ships. The Hatchery trains 3 units at once, standing in for larvae. Lair and Hive are tech buildings only.
+- **Gaps in our rules that the drafts run into:**
+  - The sieged Siege Tank's minimum range.
+  - The Broodling's limited lifetime.
+  - Attacks that only work while burrowed, which is why the Lurker turns into a burrowed form.

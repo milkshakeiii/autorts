@@ -78,6 +78,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Henry approved Claude's simplifications ([`factions.md`](factions.md) items 3 and 5–9): no transports, larvae or creep; Lair, Hive and Greater Spire as separate buildings; Terran add-ons that unlock things as separate buildings; no Comsat, Nuclear Silo, Bunker or lifting off.
 - "Dies when it hits" isn't a high priority, so the Scourge and Infested Terran are left out for now. Henry "could see abilities that trigger on death or on kill".
 - Damage types for the Brood War factions: melee for close-range attacks, ranged for single-target guns, spines and missiles, special for spells, energy attacks and all area attacks ("my intention was for special to include all AoE attacks"). Defenses come from each unit's Brood War armor and size.
+- Costs follow Henry's rule ("let's try my rule"): the second resource pays for the abilities part of a unit's cost. Claude's drafts of both factions are [`terran.md`](terran.md) and [`zerg.md`](zerg.md), with their conventions in [`factions.md`](factions.md).
 - The first matches try the experiment: the player places buildings and queues units, and the bot controls the units. "We'll consider other playstyles if we have to."
 - A unit's look is picked from a library of sprites, with color customization available (proposed, with a question mark).
 - A player can only pick sprites that fit the unit: its movement type and attack type, not its size.
@@ -88,7 +89,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 
 Asked one at a time.
 
-- For the faction drafts, should costs be Brood War's own mineral and gas costs, or Henry's rule that the second resource pays for the abilities part of a unit's cost?
+- Most Brood War abilities come from research, so under Henry's rule most units cost no second resource, and it goes almost entirely to research and tech buildings. OK, or should research-unlocked abilities count toward the unit's cost too (which would make Marines and Drones cost it before anyone has any)?
 - Waiting on the Nano Banana sprite-sheet research before choosing between 3D models and generated pixel sprites. Research summary in [`art.md`](art.md). Henry will run the hands-on test, [`art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), with Claude Code on his computer, where the Gemini CLI is authenticated. It also tests PixelLab, which Henry has API access to, alone and turning Nano Banana's design.
 
 Still to ask later:

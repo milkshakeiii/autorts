@@ -31,6 +31,23 @@ A subagent researched this; the hands-on test is [`../art-tests/nano-banana-spri
   - It passes no reference images.
   - Its 64-colour and 6-bit options are DOS-specific.
 
+## PixelLab (Henry asked, 2026-12-04)
+
+From PixelLab's own docs; no independent quality tests were found.
+
+- **What it is:** a tool made for pixel-art game sprites. It runs in the browser or as an Aseprite extension, and has an API and an MCP server (`https://api.pixellab.ai/mcp`), so Claude can call it directly.
+- **Facings:** it makes all 8 facings in one run (S, SE, E, NE, N, NW, W, SW), from a low top-down, high top-down or side camera, at up to 168×168 px per frame.
+  - It can start from text, from 1–4 concept images (so Nano Banana concept art could feed it), or rotate a single sprite you give it.
+  - Cost: 10 "generations" per run at up to 85 px. It needs a paid tier, and the prices didn't load on its site.
+- **Animation:** animating from text, skeleton-based animation, and interpolating between frames.
+- **Limits:**
+  - 8 directions at most. Brood War had 32; 8 is closer to Warcraft II.
+  - Color reduction, but no locking to a fixed palette, so we'd map to our own palette ourselves.
+  - Nothing published measures how consistent its facings and animations are.
+- **Terms:** generated art can be used commercially, but not to train other models.
+
+Sources: https://www.pixellab.ai/llms.txt, https://www.pixellab.ai/docs/tools/create-8-rotations-pro, https://pixellab.ai/, https://app.cinevva.com/guides/ai-pixel-art-generators
+
 ## Claude's notes on scaling pixel art (asked by Henry)
 
 - **Scaling a finished pixel sprite while the game runs doesn't work well:**

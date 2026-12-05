@@ -16,7 +16,7 @@ Henry's decisions of 2026-12-04.
 - Whether it has to be built on the **coast** or on **water**.
 - **Supply provided.** There is a supply feature: "The classics have that for a reason." Units can provide supply too, like Zerg overlords.
 - **What it builds**, and its **production**: how many it can make at once, or its queue.
-- **Research**: buildings can research upgrades.
+- **Research**: buildings can research upgrades. A research is a line inside the building that researches it, with a wire to each unit it improves.
 - Its **prerequisites**.
 - **Number in play at start**: how many of this building a faction starts the match with.
 - Walls and gates are just regular buildings.

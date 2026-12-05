@@ -56,12 +56,13 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
   - buildings have research, production and health regen, and a number in play at start;
   - how a building gets built is a property of the units' build ability;
   - abilities on buildings, turning into another building, garrison and moving buildings are left out of v1.
+- A research is a line inside the building that researches it, with a wire to each unit it improves.
 
 ## Open questions
 
 Asked one at a time.
 
-- How does research show up on the blueprint screen? Is it a line inside the building that researches it, with a wire to each unit it improves, or its own rectangle?
+- What can a research do: raise a unit's stats (damage, defense, speed, range and so on), give it an ability, or both?
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

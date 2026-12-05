@@ -28,7 +28,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 - **Unit sprites come in three sizes, 1×1, 2×2 and 3×3, each for ground and air.** The build plan's canvases for sizes 1–3 are 32, 48 and 64 px, with 96 px for the biggest units.
 - **Every ground sprite has:**
   - 8 facings, which are also its standing pose;
-  - walk, swim and climb;
+  - walk, and a way to cross a one-tile cliff: a climb or, leading after the test below, a jump made in place while the game moves the unit (swimming was dropped for boats, below);
   - melee, ranged and special attacks (special also covers casting);
   - work: building, gathering and repairing;
   - death.
@@ -40,7 +40,11 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 - **Every sprite also has an icon** for the selection panel and blueprint screen, and **marked recolor regions**: the team band plus its main colors.
 - **Shared across a set:** projectiles and impact effects for ranged and special attacks.
 - **Buildings are part of the set.** What a building skin contains isn't settled yet.
-- **Before a full set,** test a small size, swimming and climbing.
+- **Units turn into boats on water,** the Civilization way, instead of swimming (2026-12-05): "For swimming I think we're going to need to do the boat approach, yes." PixelLab made no usable swim at 32 or 96 px. Still open: whether boats come per set or are shared by the game, and in which sizes.
+- **The small-size, swim and climb test** ([`../art-tests/nano-banana-sprites/SMALL_SWIM_CLIMB.md`](../art-tests/nano-banana-sprites/SMALL_SWIM_CLIMB.md)):
+  - **Small size works:** the 32 px scout's facings, walk, work and death passed.
+  - **Swimming failed,** hence the boats.
+  - **Climbing:** on a mock one-tile cliff, "frog jumping up is the closest. I think that one could work with just a bit of timing and positioning tweaks." The other jumps might work with the same tweaks; climbs came behind.
 - *Claude's proposal, not confirmed:* the game draws flier shadows, the cloak shimmer, the resource a worker carries, spell effects (heal, slow, poison) and a transform flash, so no set needs art for them.
 
 ## Can Nano Banana make the sprites? Research summary (2026-12-04)

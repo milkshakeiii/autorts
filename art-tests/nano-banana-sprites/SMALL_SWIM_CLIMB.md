@@ -74,10 +74,20 @@ After Henry's verdict ([`run_pl.py`](run_pl.py) `small2`, all PixMiniMax, 5 dire
 
 **Cost: 22 generations** (2 for the boat's facings, 20 for 20 animation-directions). The test has used 64 of its 100.
 
-**Henry's verdict: pending.** The GIFs:
+**Henry's verdict (2026-12-05):**
+- **Crossing the cliff:** "frog jumping up is the closest. I think that one could work with just a bit of timing and positioning tweaks. Dinosaur jumps and the other frog jumps I'm not sure, there's a chance they'll work with the same tweaks." So jumps are ahead of climbs; none passes yet.
+- **Water:** "For swimming I think we're going to need to do the boat approach, yes."
+- **The scout's melee reroll:** "the spear looks like it's phasing through its body, but it's improved from the original".
+
+The GIFs he judged:
 - [`previews/terrain_scout.gif`](previews/terrain_scout.gif): the scout climbing up and down, and jumping up and down.
 - [`previews/terrain_dinosaur.gif`](previews/terrain_dinosaur.gif): the Dinosaur jumping up and down.
 - [`previews/scout_lower_right.gif`](previews/scout_lower_right.gif): every scout animation facing lower right, now with the melee reroll and the jump; `previews/scout_l1_melee_r2.gif` and `scout_l1_jump.gif` in 8 directions.
 - [`previews/boat_l1_swim.gif`](previews/boat_l1_swim.gif) and [`previews/boat_facings.png`](previews/boat_facings.png): the boat.
 
 **Claude's read, from still frames only:** the new spear thrust visibly reaches out, which the first one barely did. Both jumps crouch, rise and land; the scout's rise is small. The boat bobs a little and its sail barely moves; the sail came out a lighter cyan than the pure team blue, so the check found only 3 team colours on it.
+
+**Where this leaves the test's questions:**
+1. **Small size:** works. The scout's facings, walk, work and death passed.
+2. **Swimming:** PixelLab didn't make one at either size. Units turn into boats on water instead.
+3. **Climbing:** PixelLab drew the cliff into the Dinosaur's climbs, and on the mock cliff the scout's climbs came behind its jump up. Jumps, with the game moving the unit up or down, are the lead; their timing and positioning still need tuning.

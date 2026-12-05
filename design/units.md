@@ -37,6 +37,7 @@ Henry has built creature-building systems a few times before. The attack system 
   - flying, which unchecks the others.
 - The maps have Dune 2000 style cliffs and Age of Empires style water.
   - Henry: "this game will only have 1-tall cliffs I think" (2026-12-04).
+  - A unit with swim checked turns into a boat on water, the Civilization way (Henry, 2026-12-05, after PixelLab couldn't draw swimming). See [`art.md`](art.md), "Skin sets".
   - *Claude's reading:* cliffs split the ground into high and low levels, and walkers cross between them only at ramps; climbers can also go up and down cliffs. Water is lakes, rivers and sea that only swimmers enter. A unit with only swim checked stays in the water, like an Age of Empires ship. Fliers ignore all of it.
 
 ## Abilities

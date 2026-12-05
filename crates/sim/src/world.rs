@@ -84,7 +84,9 @@ pub struct Unit {
     stuck: u32,
     /// The group whose move order this unit finished, for chain arrival.
     arrived_group: Option<u32>,
-    /// Out of sight and out of the way, like a worker inside a Refinery.
+    /// Set aside: the world neither moves it nor pushes it, and the game neither
+    /// draws it nor lets it be targeted (a worker inside a Refinery). Not the same as
+    /// invisibility, which is the game's (`Game::invisible`).
     pub hidden: bool,
     /// Its speed, as a percentage of its kind's (stim, slow and research change it).
     pub speed_percent: u32,

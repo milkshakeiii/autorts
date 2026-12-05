@@ -169,8 +169,8 @@ impl Game {
         self.start_morph(unit, ai, into_kind)
     }
 
-    /// Whether two forms switch back and forth (a Siege Tank and its siege mode, a
-    /// Lurker burrowing).
+    /// Whether two forms switch back and forth (like a Siege Tank and its sieged
+    /// form).
     fn two_way(&self, a: usize, b: usize) -> bool {
         let turns = |from: usize, to: usize| {
             self.combat_kinds[from].abilities.iter().any(|ab| matches!(&ab.rules, AbilityRules::Transform { into } if into.contains(&to)))
@@ -179,7 +179,7 @@ impl Game {
     }
 
     /// Starts a transformation. Switching between two forms that turn back and forth
-    /// (sieging, burrowing a Lurker) is free and takes the quicker form's time.
+    /// is free and takes the quicker form's time.
     /// Otherwise it costs the new form's cost, takes its build time, and needs its
     /// prerequisites and any extra supply. The unit keeps still meanwhile.
     fn start_morph(&mut self, unit: u32, _ai: usize, into: usize) -> Result<(), Refusal> {

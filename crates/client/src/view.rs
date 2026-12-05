@@ -416,8 +416,8 @@ fn draw_fog(fb: &mut Framebuffer, game: &Game, cam: Camera, player: u8) {
     }
 }
 
-/// Health bars under hurt units and buildings, and a dotted ring around cloaked or
-/// burrowed units. With a player, only for what that player can see.
+/// Health bars under hurt units and buildings, and a dotted ring around invisible
+/// units. With a player, only for what that player can see.
 pub fn draw_combat(fb: &mut Framebuffer, game: &Game, cam: Camera, player: Option<u8>) {
     let bar_at = |fb: &mut Framebuffer, cx: i32, y: i32, w: i32, have: i64, max: i64| {
         let (have, max) = (have.max(0), max.max(1));
@@ -450,7 +450,7 @@ pub fn draw_combat(fb: &mut Framebuffer, game: &Game, cam: Camera, player: Optio
         if f.hp < max {
             bar_at(fb, sx, sy + r + 3, (2 * r + 4).max(14), f.hp, max);
         }
-        if game.stealthy(u.id) {
+        if game.invisible(u.id) {
             for i in 0..24 {
                 let a = i as f64 * std::f64::consts::TAU / 24.0;
                 let (x, y) = (sx + ((r + 3) as f64 * a.cos()).round() as i32, sy + ((r + 3) as f64 * a.sin()).round() as i32);

@@ -232,7 +232,7 @@ pub enum Refusal {
     NotEnoughMana,
     NotEnoughHealth,
     BadTarget,
-    /// Locked down, transforming, burrowed or inside a building.
+    /// Locked down, transforming, or inside a building.
     Busy,
     NoSupply,
 }

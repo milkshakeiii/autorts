@@ -746,7 +746,7 @@ impl Game {
     }
 
     /// Whether a unit is invisible.
-    pub fn stealthy(&self, id: u32) -> bool {
+    pub fn invisible(&self, id: u32) -> bool {
         self.fighters.get(&id).is_some_and(|f| f.invisible.is_some())
     }
 
@@ -759,7 +759,7 @@ impl Game {
         match t {
             Target::Unit(id) => {
                 let (tx, ty) = s.pos.tile();
-                self.visible(player, tx, ty) && (!self.stealthy(id) || self.detected(player, s.pos))
+                self.visible(player, tx, ty) && (!self.invisible(id) || self.detected(player, s.pos))
             }
             Target::Building(_) => {
                 let (x, y, w, h) = s.rect.unwrap();

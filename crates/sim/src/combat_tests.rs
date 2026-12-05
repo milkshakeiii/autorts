@@ -284,7 +284,7 @@ fn invisibility_hides_until_it_runs_out_or_the_unit_attacks() {
     steps(&mut g, 5 * T);
     assert_eq!(hp(&g, w), full, "the Hydralisk can't see it");
     steps(&mut g, 25 * T);
-    assert!(!g.stealthy(w), "it lasts 30 s");
+    assert!(!g.invisible(w), "it lasts 30 s");
     steps(&mut g, 3 * T);
     assert!(hp(&g, w) < full, "and then it's shot");
 
@@ -297,7 +297,7 @@ fn invisibility_hides_until_it_runs_out_or_the_unit_attacks() {
     g.cast(w, "Cloak", CastTarget::Myself).unwrap();
     g.order_attack(&[w], Target::Unit(h));
     steps(&mut g, T);
-    assert!(!g.stealthy(w));
+    assert!(!g.invisible(w));
 
     // An Overlord nearby detects it.
     let mut g = flat_game(30, 12);
@@ -312,7 +312,8 @@ fn invisibility_hides_until_it_runs_out_or_the_unit_attacks() {
 }
 
 #[test]
-fn burrow_is_free_invisibility_until_attacking_and_needs_research() {
+fn invisibility_can_be_free_last_until_attacking_and_need_research() {
+    // The Zergling's copy is named "Burrow" in the data.
     let mut g = flat_game(30, 12);
     let z = one(&mut g, 2, "zergling", (9, 5));
     let m = one(&mut g, 1, "marine", (5, 5));
@@ -323,11 +324,11 @@ fn burrow_is_free_invisibility_until_attacking_and_needs_research() {
     g.order_hold(&[z]);
     steps(&mut g, 3 * T);
     assert_eq!(hp(&g, z), 35_000, "the Marine can't see it");
-    assert!(g.stealthy(z), "and it lasts");
+    assert!(g.invisible(z), "and it lasts");
     // It attacks, and is seen.
     g.order_attack(&[z], Target::Unit(m));
     steps(&mut g, 5 * T);
-    assert!(!g.stealthy(z));
+    assert!(!g.invisible(z));
     assert!(hp(&g, z) < 35_000);
 }
 

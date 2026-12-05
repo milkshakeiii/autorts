@@ -34,6 +34,7 @@ Henry has built creature-building systems a few times before. The attack system 
   - walk
     - climb, which is a sub-box of walk: climbing only makes sense if you can walk;
       - on screen a climber crosses a one-tile cliff with a jump (art test, 2026-12-05; see [`art.md`](art.md));
+      - the cliff's height is drawn as one tile, so a climber going down also moves a tile south, and going up a tile north. Crossing a cliff that runs north to south is a diagonal move: a tile east or west plus a tile south or north (Henry, 2026-12-05).
   - swim;
   - flying, which unchecks the others.
 - The maps have Dune 2000 style cliffs and Age of Empires style water.

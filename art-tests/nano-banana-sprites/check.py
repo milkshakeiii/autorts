@@ -731,11 +731,16 @@ def terrain_ew_gif(lanes: list[tuple], name: str, title: str, W: int, lane_h: in
                    cliff: int = 32, carry: float = 0.5) -> Path:
     """A mock one-tile cliff running north to south, high ground to the west. Each lane:
     (label, unit, (walk route, animation), (jump route, animation), "east" (down) or "west"
-    (up; the east frames flipped), v px a tick, stride px a walk frame). On the flat map a
-    cliff is a column of one-tile cliff tiles, so crossing it east or west is ground travel
-    only: the unit walks to the cliff, crouches, then moves at an even speed across the
-    column while the jump is in the air, carrying `carry` of its walking speed (so it lands
-    that much past the cliff going down, and takes off that much before it going up)."""
+    (up; the east frames flipped), v px a tick, stride px a walk frame). The unit walks to
+    the cliff, crouches, then while the jump is in the air moves across the one-tile cliff
+    column at an even speed, carrying `carry` of its walking speed (so it lands that much
+    past the cliff going down, and takes off that much before it going up).
+
+    The height is an illusion: a one-tile cliff is drawn one tile tall, so going down moves
+    the unit a tile south on screen and going up a tile north (Henry, 2026-12-05). That
+    part is eased like the north-south jumps (slow then falling going down, fast then
+    slowing going up), which gives the sideways jump its arc. It keeps facing east or west,
+    its direction on the ground."""
     H = lane_h * len(lanes)
     xc = W // 2 - cliff // 2
     base = _ew_cliff(W, H, xc, cliff)
@@ -747,7 +752,7 @@ def terrain_ew_gif(lanes: list[tuple], name: str, title: str, W: int, lane_h: in
         wa = (float(np.mean([_feet_x(f) for f in walk])), _feet_anchor(walk)[1])
         ca = (_feet_x(cross[0]), _feet(cross[0])[1])
         f0 = _feet(cross[0])[1]
-        plan = _crossing(cross, "air", False, [f0 - _feet(f)[1] for f in cross])
+        plan = _crossing(cross, "air", d == "west", [f0 - _feet(f)[1] for f in cross])
         D = carry * v * (sum(1 for q in plan if 0 < q[2] < 1) + 1)
         if d == "west":
             walk = [f[:, ::-1] for f in walk]
@@ -760,8 +765,10 @@ def terrain_ew_gif(lanes: list[tuple], name: str, title: str, W: int, lane_h: in
         land = xc + cliff + D if east else xc
         t_in = round(abs(take - x0) / v)
         t_out = round((W + 16 - land) / v) if east else round((land + 16) / v)
+        y_low = i * lane_h + lane_h - 10
         Ls.append(dict(walk=walk, cross=cross, wa=wa, ca=ca, plan=plan, v=v, stride=stride, sgn=1 if east else -1,
-                       x0=x0, take=take, land=land, t_in=t_in, t_out=t_out, y=i * lane_h + lane_h - 10))
+                       x0=x0, take=take, land=land, t_in=t_in, t_out=t_out,
+                       y0=y_low - cliff if east else y_low, dy=cliff if east else -cliff))
     total = max(L["t_in"] + len(L["plan"]) + L["t_out"] for L in Ls)
     out = []
     for t in range(total):
@@ -770,15 +777,16 @@ def terrain_ew_gif(lanes: list[tuple], name: str, title: str, W: int, lane_h: in
             v, sg, plan = L["v"], L["sgn"], L["plan"]
             wf = lambda k: L["walk"][int(v * k / L["stride"]) % len(L["walk"])]
             if t < L["t_in"]:
-                fr, an, x = wf(t), L["wa"], L["x0"] + sg * v * t
+                fr, an, x, y = wf(t), L["wa"], L["x0"] + sg * v * t, L["y0"]
             elif t < L["t_in"] + len(plan):
-                f, _, uu = plan[t - L["t_in"]]
-                fr, an, x = L["cross"][f], L["ca"], L["take"] + sg * (cliff + D_of(L, cliff)) * uu
+                f, sh, uu = plan[t - L["t_in"]]
+                fr, an = L["cross"][f], L["ca"]
+                x, y = L["take"] + sg * (cliff + D_of(L, cliff)) * uu, L["y0"] + L["dy"] * sh
             else:
                 k = t - L["t_in"] - len(plan)
-                fr, an, x = wf(k), L["wa"], L["land"] + sg * v * k
+                fr, an, x, y = wf(k), L["wa"], L["land"] + sg * v * k, L["y0"] + L["dy"]
             sp = Image.fromarray(np.ascontiguousarray(fr), "RGBA")
-            im.paste(sp, (round(x - an[0]), round(L["y"] - an[1])), sp)
+            im.paste(sp, (round(x - an[0]), round(y - an[1])), sp)
         big = im.resize((W * scale, H * scale), Image.NEAREST)
         frame = Image.new("RGB", (W * scale, H * scale + 26), (30, 30, 30))
         frame.paste(big, (0, 26))
@@ -808,12 +816,12 @@ def terrain_ew_gifs() -> list[Path]:
     a = terrain_ew_gif([("east: down", "scout", sw, sj, "east", 2, SCOUT_STRIDE["east"]),
                         ("west: up", "scout", sw, sj, "west", 2, SCOUT_STRIDE["east"])],
                        "terrain_ew_scout.gif", "Scout crossing a north-south cliff, high ground west, x3",
-                       W=200, lane_h=56, scale=3)
+                       W=200, lane_h=88, scale=3)
     dw, dj = ("l2", "walk_pmm"), ("l2", "jump")
     b = terrain_ew_gif([("east: down", "dinosaur", dw, dj, "east", 4, DINO_STRIDE["east"]),
                         ("west: up", "dinosaur", dw, dj, "west", 4, DINO_STRIDE["east"])],
                        "terrain_ew_dinosaur.gif", "Dinosaur crossing a north-south cliff, high ground west, x2",
-                       W=420, lane_h=110, scale=2)
+                       W=420, lane_h=142, scale=2)
     return [a, b]
 
 

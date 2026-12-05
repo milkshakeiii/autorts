@@ -216,7 +216,7 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
     - flying units' deaths stay in the sky;
     - north and south facings that face straight (the test Dinosaur's were turned about 45 degrees);
     - each animation's ground point at the feet, not its lowest pixel (a long tail facing north hangs below the feet);
-  - climbers' cliff jumps: the game moves the unit only while the jump is in the air, eased, and keeps half its walking speed through the air; swimmers become boats on water ([`design/art.md`](design/art.md));
+  - climbers' cliff jumps: the game moves the unit only while the jump is in the air, eased, and keeps half its walking speed through the air; the cliff's height is drawn as one tile, so a jump down an east or west cliff also moves a tile south, and a jump up a tile north; swimmers become boats on water ([`design/art.md`](design/art.md));
   - walk animations that play at the unit's speed: the game advances the walk by distance moved, one frame per stride measured for each facing, so units built with different speeds keep their feet planted (Henry, 2026-12-05);
   - terrain tiles (low and high ground, cliffs, ramps, water, matter, energy);
   - building sprites;

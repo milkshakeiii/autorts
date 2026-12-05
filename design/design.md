@@ -32,12 +32,18 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - For the base value, "goldfish army-building is tempting": the bot builds the faction with no enemy, and the test measures the army it fields.
 - "The player would have two scores, a 'raw strength' one and a 'counterability' one, their total score would be calculated from that in an obvious way, and they could update it or see it update as they build their team."
 - The goldfish builds for the most army strength: "otherwise you could game it by putting in something inefficient that you're not going to use in real play."
+- What's inside a unit rectangle is compiled in [`units.md`](units.md):
+  - attacks: melee, ranged and special (magic) attack types, with a defense against each;
+  - movement: speed, and walk, climb and swim check boxes plus flying;
+  - terrain: Dune 2000 style cliffs and Age of Empires style water;
+  - abilities: chosen from a short list (lifelink, poison, deathtouch, blink, healing, area attack and so on); a basic attack is an ability with no mana cost;
+  - stats: max health, max mana, health regen and mana regen.
 
 ## Open questions
 
 Asked one at a time.
 
-- Inside a unit rectangle, what do you set? Do you type numbers freely (health, damage, range, speed), pick from a menu of parts (a weapon, an armor type, a way of moving), or a mix?
+- What's missing from [`units.md`](units.md)? Claude's list of gaps is at its end.
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

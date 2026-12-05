@@ -8,6 +8,17 @@ The research behind it is summarized in [`../../design/art.md`](../../design/art
 
 **To run it:** open this repository in Claude Code and say "Run art-tests/nano-banana-sprites/PLAN.md".
 
+## Changes after the soldier test (2026-12-04)
+
+The first version of this test used one clockwork soldier and Nano Banana only. Its results are in [`soldier/`](soldier/). Henry watched all 13 of its walk cycles and none looked usable, though they passed many of the numeric checks. So, agreed with Henry, these override the steps below:
+
+- **Nano Banana makes only the standing masters.**
+  - Step 1: run P0 and P1 only. Skip P2, P2b, P3, P3c, P4 and P5.
+  - Step 2: run Pro's P1 ×2 only.
+  - Route A (Nano Banana alone) is dropped.
+- **Henry judges one PixelLab walk before the rest of PixelLab runs.** First make the Dinosaur's facings (L1 and L2) and its walk (L3), and show Henry the walk as a GIF. Run the rest of step 3 only if he thinks it looks believable.
+- **Henry's eye is the gate.** A route is viable only if Henry, watching its GIFs, says the motion looks believable. The numeric checks only throw out obvious failures, and Claude's read never counts as a pass.
+
 ## Instructions for the Claude Code session running this
 
 **Tools**
@@ -60,6 +71,8 @@ Prompt blocks appended to every Nano Banana prompt:
 
 ## Step 1: Nano Banana 2.1, for each of the three units
 
+*After the soldier test, only P0 and P1 are run. See the changes above.*
+
 **P0, calibration (3 calls, the Dinosaur only, 1:1, text only).** The prompt is "[U2] standing, facing toward the lower right, on a N×N pixel canvas. [C][S]", with N = 128, 96 and 64. Extract each and record the native grid nb-pixel finds.
 
 Then, for each unit:
@@ -89,6 +102,8 @@ For P1, pick the best of the three and extract it as that unit's **master**. Mak
 
 ## Step 2: Nano Banana Pro, for comparison
 
+*After the soldier test, only P1 ×2 is run.*
+
 For the Megabeast only, repeat with `gemini-3-pro-image`:
 - P1 ×2;
 - P2 ×2;
@@ -97,6 +112,8 @@ For the Megabeast only, repeat with `gemini-3-pro-image`:
 If Pro rejects 8:1, use the 4×2 grid at 16:9.
 
 ## Step 3: PixelLab
+
+*After the soldier test: do the Dinosaur's L1, L2 and L3 first, and stop for Henry to judge the walk.*
 
 Use the high top-down camera and a 96×96 canvas. Describe each unit with its [U] text, adapted to PixelLab's prompt fields. Leave out the magenta background, since PixelLab outputs transparency. Record the generations each call uses.
 
@@ -153,7 +170,7 @@ Put these in this folder:
   - anything that didn't work as written;
   - the verdict under the decision rule below.
 
-**Decision rule** (from the research). Judge each route separately, for each unit:
+**Decision rule** (from the research). Judge each route separately, for each unit. *After the soldier test, route A is dropped, and Henry's look at the GIFs is the gate: see the changes above.*
 - **A.** Nano Banana alone.
 - **B.** PixelLab alone (L1, L3–L5).
 - **C.** Nano Banana's master turned and animated by PixelLab (L2–L5).

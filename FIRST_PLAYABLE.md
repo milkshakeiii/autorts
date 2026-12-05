@@ -242,7 +242,9 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
 
 ### Stage 7: art
 
-**Before making any skins, stop and ask Henry about their theme, artistic direction and color palette.** The test units don't set the direction. Test custom recoloring on generated sprites first, since how well they recolor may shape the art direction and palette ([`design/art.md`](design/art.md)).
+**Before making any skins, stop and ask Henry about their theme, artistic direction and color palette.** The test units don't set the direction. Henry's first answer (2026-12-05): one set is beetle-like aliens, two- and four-legged, with the Megabeast as the example, crystals included ([`design/art.md`](design/art.md)). The palette is still to ask.
+
+**First, a playable movement demo** with the test sprites. Henry: "we should probably do a playable movement demo to check if thte animations string together acceptably as well." Test custom recoloring on generated sprites first, since how well they recolor may shape the art direction and palette ([`design/art.md`](design/art.md)).
 
 - **Build:**
   - unit sprites, with 8 facings and walk, attack and death animations, from the route that passed Henry's eye in the sprite test, following [`design/sprite-sheets.md`](design/sprite-sheets.md);

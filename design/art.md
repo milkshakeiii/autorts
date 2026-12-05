@@ -22,6 +22,15 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 - **Walks get checked moving in the game world,** to see whether the cycles chain together.
 - **Color customization covers a unit's main colors, not just the team band** (after the recoloring test): "I love being able to swap the main colors as well as the team band. Let's keep that and even lean into color customization more where we can."
 
+## The first skin set: beetle-like aliens (Henry, 2026-12-05)
+
+- **Theme:** "I think one set should be beetle-like aliens."
+- **Body plans:** two-legged and four-legged, both to try. Six-legged too, "but I Think there might be some difficulty animation that". The sprite tests placed and jumped only two-legged units so far ([`sprite-sheets.md`](sprite-sheets.md), "Still open").
+- **The Megabeast is the example:** "the megabeast was a good example, I like how well it took recoloring too."
+- **Keep the crystals:** the Megabeast's crest of glowing violet crystal spines. Where they came from: Claude added them when writing the test's unit text ([`../art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), 2026-12-04). Henry had asked only for "fancy-looking units like a megalisk or a dinosaur or an airship". "Like a rhinoceros crossed with a beetle" was Claude's too.
+- **Still to ask Henry:** the colour palette, more of the look (shells, horns, mandibles, how alien), and the set's buildings.
+- *Claude's note:* the Megabeast recoloured well partly because its materials were flat and distinct (bone-white plates, violet crystals, a pure blue stripe). Asking for that in every unit's text should keep recolouring easy.
+
 ## Skin sets (decided 2026-12-04)
 
 **What it takes to make a sheet look right,** from the sprite tests: [`sprite-sheets.md`](sprite-sheets.md).

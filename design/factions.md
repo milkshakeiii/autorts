@@ -32,8 +32,8 @@ Each item has Claude's proposed adaptation. None of these is decided until Henry
 7. **Building morphs** (Hatchery → Lair → Hive, Spire → Greater Spire, Creep Colony → Sunken or Spore). Turning into another building is out of v1. **Decided** (Henry: "that looks good"): Lair, Hive and Greater Spire become separate buildings that act as prerequisites; Sunken and Spore are built directly.
 8. **Terran add-ons** (Machine Shop, Control Tower, Comsat, Covert Ops, Physics Lab, Nuclear Silo). **Decided** (Henry: "that looks good"): the ones that unlock units or research become separate buildings. Comsat (a building ability) and Nuclear Silo are dropped.
 9. **Bunker and lifting off.** Dropped, since garrison and moving buildings are out of v1. **Decided** (Henry: "that looks good").
-10. **Damage types.** Brood War uses normal, concussive and explosive damage against small, medium and large units, plus flat armor. Ours is melee, ranged and special, with percentage defenses. *Proposal:*
-    - Melee is close-range attacks: Zergling, Ultralisk, Broodling, worker attacks and Firebat.
-    - Ranged is guns, spines and missiles.
-    - Special is spells and energy attacks.
-    - Defenses are set per unit from its Brood War armor and size.
+10. **Damage types.** Brood War uses normal, concussive and explosive damage against small, medium and large units, plus flat armor. Ours is melee, ranged and special, with percentage defenses. **Decided** (Henry: "yes", plus "my intention was for special to include all AoE attacks, so maybe put anything AoE in special for now"):
+    - **Melee** is close-range single-target attacks: Zergling, Ultralisk, Broodling and worker attacks.
+    - **Ranged** is single-target guns, spines and missiles.
+    - **Special** is spells, energy attacks and **every area attack**: the Siege Tank's siege shot, the Lurker's spines, the Valkyrie's missiles, the Firebat's flamethrower and the Mutalisk's bouncing glaive.
+    - **Defenses:** each unit's three percentages are set from its Brood War armor and size.

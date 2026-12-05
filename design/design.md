@@ -77,6 +77,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - New ability options from the Brood War spells, in order of priority: slow (Ensnare), a boost costing mana, health or both (Stim), then perhaps EMP and Defensive Matrix, then perhaps Lockdown, whose condition the player picks: ground, air, water, units with low mana, or big units. Parasite, Dark Swarm, Consume, Optical Flare and Restoration aren't chosen.
 - Henry approved Claude's simplifications ([`factions.md`](factions.md) items 3 and 5–9): no transports, larvae or creep; Lair, Hive and Greater Spire as separate buildings; Terran add-ons that unlock things as separate buildings; no Comsat, Nuclear Silo, Bunker or lifting off.
 - "Dies when it hits" isn't a high priority, so the Scourge and Infested Terran are left out for now. Henry "could see abilities that trigger on death or on kill".
+- Damage types for the Brood War factions: melee for close-range attacks, ranged for single-target guns, spines and missiles, special for spells, energy attacks and all area attacks ("my intention was for special to include all AoE attacks"). Defenses come from each unit's Brood War armor and size.
 - The first matches try the experiment: the player places buildings and queues units, and the bot controls the units. "We'll consider other playstyles if we have to."
 - A unit's look is picked from a library of sprites, with color customization available (proposed, with a question mark).
 - A player can only pick sprites that fit the unit: its movement type and attack type, not its size.
@@ -87,7 +88,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 
 Asked one at a time.
 
-- Damage types ([`factions.md`](factions.md) item 10): melee for close-range attacks, ranged for guns, spines and missiles, special for spells and energy attacks, with each unit's three defenses set from its Brood War armor and size. OK?
+- For the faction drafts, should costs be Brood War's own mineral and gas costs, or Henry's rule that the second resource pays for the abilities part of a unit's cost?
 - Waiting on the Nano Banana sprite-sheet research before choosing between 3D models and generated pixel sprites. Research summary in [`art.md`](art.md). Henry will run the hands-on test, [`art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), with Claude Code on his computer, where the Gemini CLI is authenticated. It also tests PixelLab, which Henry has API access to, alone and turning Nano Banana's design.
 
 Still to ask later:

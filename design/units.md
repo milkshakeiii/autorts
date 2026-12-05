@@ -11,7 +11,7 @@ Henry has built creature-building systems a few times before. The attack system 
 
 ## Attacks and defenses
 
-- There are three attack types: **melee**, **ranged** and **special** (or magic).
+- There are three attack types: **melee**, **ranged** and **special** (or magic). Special includes **every area attack**, for now.
 - Ranged and special attacks can hit fliers. Melee can't.
 - Each attack can be **ground only**, **air only**, or both.
 - A unit can carry more than one basic attack, for example a ground weapon and an air weapon like Brood War's Wraith or Goliath. This follows from having no limit on abilities.

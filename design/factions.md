@@ -63,6 +63,5 @@ The drafts are [`terran.md`](terran.md) and [`zerg.md`](zerg.md).
 - **Exemption:** the Overlord stays all resource 1, even though it detects. Zerg needs Overlords for supply long before it has any gas.
 - **Claude's picks:** the Ghost's Lockdown condition is "big units", keeping its Brood War role against capital ships. The Hatchery trains 3 units at once, standing in for larvae. Lair and Hive are tech buildings only.
 - **Gaps in our rules that the drafts run into:**
-  - The sieged Siege Tank's minimum range.
-  - The Broodling's limited lifetime.
+  - The sieged Siege Tank's minimum range, and the Broodling's limited lifetime. Both are now in the rules (Henry: "decent additions to fundamental-ish abilities").
   - Attacks that only work while burrowed, which is why the Lurker turns into a burrowed form.

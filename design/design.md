@@ -88,6 +88,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - A match ends when one side has destroyed all the enemy's buildings, as in Brood War.
 - Claude drafts the demo map: [`../maps/README.md`](../maps/README.md). Henry: "it looks about right". Not every map needs central water use, but there should be something, so the lake gets matter in its middle.
 - Zerg Drones can swim, so Zerg can gather the lake's matter.
+- Minimum range (per attack) and limited lifetime (per unit) are "decent additions to fundamental-ish abilities."
 - The first playable gets a full attempt at art, facings and animations included: "it's AI generated, after all." It uses whichever sprite route passes Henry's eye in the test (first idea: unanimated PixelLab or Nano Banana sprites, not placeholder shapes).
 - The first matches try the experiment: the player places buildings and queues units, and the bot controls the units. "We'll consider other playstyles if we have to."
 - A unit's look is picked from a library of sprites, with color customization available (proposed, with a question mark).
@@ -99,7 +100,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 
 Asked one at a time.
 
-- The build plan ([`../FIRST_PLAYABLE.md`](../FIRST_PLAYABLE.md)): anything to change before stage 0 starts?
+- Anything else to change in the build plan ([`../FIRST_PLAYABLE.md`](../FIRST_PLAYABLE.md)) before stage 0 starts?
 - Sprites: after the soldier test, Nano Banana is for concept art and standing masters only (Henry watched its walks: none usable). PixelLab's Dinosaur walk is next, and Henry's eye on the GIFs decides. 3D models remain the fallback. Research summary in [`art.md`](art.md). Henry will run the hands-on test, [`art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), with Claude Code on his computer, where the Gemini CLI is authenticated. It also tests PixelLab, which Henry has API access to, alone and turning Nano Banana's design.
 
 Still to ask later:

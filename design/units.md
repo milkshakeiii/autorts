@@ -17,7 +17,7 @@ Henry has built creature-building systems a few times before. The attack system 
 - A unit can carry more than one basic attack, for example a ground weapon and an air weapon like Brood War's Wraith or Goliath. This follows from having no limit on abilities.
 - Each unit has a **defense** against each of the three attack types.
   - A defense is a **percentage** of the damage it blocks. Henry is torn between percentage and flat (subtracted from each hit), and is starting with percentage.
-- An attack has **damage**, **range** and **time between attacks**.
+- An attack has **damage**, **range** and **time between attacks**. It can also have a **minimum range**, inside which it can't hit (like Brood War's sieged tank).
 - A **basic attack** is an ability with no mana cost.
 - Effects (poison, lifelink and so on) can go on basic attacks. They just need to be priced in.
 
@@ -51,6 +51,7 @@ Henry has built creature-building systems a few times before. The attack system 
   - a boost that costs mana, health, or both (a generalized Stim Pack);
   - then perhaps draining mana in an area (EMP) and a temporary damage-absorbing shield on an ally (Defensive Matrix);
   - then perhaps freezing a unit (Lockdown), under a condition the player picks: ground units, air units, water units, units with low mana, or big units.
+- A unit can have a **limited lifetime**, after which it dies (like Brood War's Broodlings). Henry, on minimum range and limited lifetime: "decent additions to fundamental-ish abilities."
 - Henry "could see abilities that trigger on death or on kill". "Dies when it hits" isn't a high priority.
 - Abilities other than basic attacks cost mana.
 - The player chooses each ability's numbers, and every choice is priced.

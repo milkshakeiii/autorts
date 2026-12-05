@@ -137,10 +137,7 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
     - healing, Defensive Matrix, EMP, Lockdown with its condition, Yamato, and deathtouch (Spawn Broodling);
   - fog of war and sight;
   - the win condition.
-- **Gaps in the rules** (stand-ins until Henry decides):
-  - **The sieged tank's minimum range:** build it as a per-attack minimum range.
-  - **The Broodling's limited life:** a per-unit lifetime.
-  - Both are noted for Henry to confirm.
+- **Two more abilities Henry added:** a per-attack **minimum range** (the sieged tank) and a per-unit **limited lifetime** (Broodlings).
 - **Checks:** scripted fights with outcomes written down beforehand from Brood War experience and checked against the simulation. For example:
   - 12 Marines against 12 Zerglings;
   - Siege Tanks against Hydralisks;
@@ -202,6 +199,6 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
 ## Still open (from the design)
 
 - How deep-tech answers should count in a team's value. This only matters once the scorecard is built.
-- The stand-ins for minimum range, limited lifetime and burrow-only attacks (stage 4).
+- Attacks that only work while burrowed. The Lurker turns into a burrowed form instead.
 - Research costs and times. They're not in the drafts yet, so stage 1 fills them in from Brood War, marked for Henry's review.
 - The sprite route: the Dinosaur's PixelLab walk is next.

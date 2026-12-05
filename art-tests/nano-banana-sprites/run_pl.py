@@ -8,6 +8,7 @@ facings from text (L1), facings from the Nano Banana master (L2), then its walk 
     python run_pl.py animate dinosaur l1|l2 KIND MODE [DIRECTION ...]  # KIND walk|attack|death; MODE v3|pixminimax|pixminimax-walking
     python run_pl.py batch                                      # everything after the gate (see plan_batch)
     python run_pl.py reroll                                     # what Henry circled (see plan_reroll)
+    python run_pl.py small                                      # SMALL_SWIM_CLIMB.md: the 32 px scout, swim, climb
     python run_pl.py fetch dinosaur l1|l2                       # download the character's ZIP
 
 Everything returned goes to raw/pixellab/<unit>_<route>/; character ids are kept in
@@ -91,6 +92,32 @@ DEATH2 = {
                 "wreckage"),
 }
 REDO = {"attack": (ATTACK2, 8), "death": (DEATH2, 8)}
+
+# The small-size, swimming and climbing test (SMALL_SWIM_CLIMB.md). A neutral test unit:
+# test units don't set the art direction.
+DESC["scout"] = ("a small frog-like amphibian scout standing upright on two legs, green skin with a pale belly, "
+                 "big round eyes, a short spear and a leather satchel, and a saturated pure blue sash across its "
+                 "chest, no other blue anywhere")
+MOTION["scout"] = "walking, legs alternating, arms swinging"
+DEATH["scout"] = "struck, staggers back, falls over onto its back and lies still on the ground"
+SWIM = {
+    "scout": ("swimming in water: only its head, shoulders and back show above the water surface, the rest is "
+              "hidden under the water, arms paddling, small ripples around it"),
+    "dinosaur": ("swimming in water: only its head, the top of its back armour and the top of its tail show above "
+                 "the water surface, the rest is hidden under the water, small ripples around it"),
+}
+CLIMB = {
+    "scout": ("climbing a steep rock cliff face, clinging to the rock with hands and feet, pulling itself along "
+              "hand over hand"),
+    "dinosaur": ("climbing a steep rock cliff face, gripping the rock with its claws, hauling its heavy body "
+                 "along, tail held out for balance"),
+}
+MELEE = {"scout": "jabs its spear forward, then pulls it back to the starting pose"}
+WORK = {"scout": ("crouches and works with its hands at something on the ground in front of it, as when building, "
+                  "gathering or repairing, then straightens up")}
+KINDS.update({"swim": (SWIM, 8), "climb": (CLIMB, 8), "melee": (MELEE, 8), "work": (WORK, 8)})
+SIZES = {"scout": 32}
+DIRS5 = ["south", "south-east", "east", "north-east", "north"]  # the west side is mirrored in the previews
 TEMPLATE = {"megabeast": "custom", "dinosaur": "mannequin", "airship": "custom"}
 LOCK = threading.Lock()
 
@@ -157,7 +184,8 @@ def make_master(unit: str, stem: str) -> Path:
 
 
 def l1(unit: str) -> None:
-    body = {"description": DESC[unit], "image_size": {"width": SIZE, "height": SIZE}, "view": "high top-down",
+    size = SIZES.get(unit, SIZE)
+    body = {"description": DESC[unit], "image_size": {"width": size, "height": size}, "view": "high top-down",
             "template_id": TEMPLATE[unit], "name": f"{unit} L1 (text)", "no_background": True,
             "outline": "single color black outline", "detail": "high detail"}
     r = pl.post("/create-character-v3", body, estimate=3, tag=f"L1_{unit}")
@@ -213,8 +241,8 @@ def anim_body(unit: str, kind: str, mode: str, tag: str = "") -> dict:
         return {"mode": "pixminimax", "template_action": "walking"}
     if mode == "pixminimax":  # custom text; frame counts are multiples of 4
         body = {"mode": "pixminimax", "action_description": text, "frame_count": 4 * round(n / 4)}
-        if tag:  # the first runs left the reference pose in as frame 0 (check.py drops it)
-            body["keep_first_frame"] = False
+        if tag or unit in SIZES or kind in ("swim", "climb", "melee", "work"):
+            body["keep_first_frame"] = False  # the first runs left the reference pose in as frame 0
         return body
     raise SystemExit(f"unknown mode {mode}")
 
@@ -316,6 +344,28 @@ def reroll(workers: int = 4) -> None:
         fetch(unit, "l2")
 
 
+TEMPLATE["scout"] = "mannequin"
+
+
+def plan_small() -> list[tuple]:
+    """The scout's animations, then swimming and climbing for the Dinosaur (route C), all
+    PixMiniMax, in the 5 directions that aren't mirrored."""
+    jobs = [("scout", "l1", "walk", "pixminimax-walking", DIRS5)]
+    jobs += [("scout", "l1", k, "pixminimax", DIRS5) for k in ("swim", "climb", "melee", "work", "death")]
+    jobs += [("dinosaur", "l2", k, "pixminimax", DIRS5) for k in ("swim", "climb")]
+    return jobs
+
+
+def small(workers: int = 4) -> None:
+    if "scout" not in ids() or "l1" not in ids()["scout"]:
+        l1("scout")
+    with ThreadPoolExecutor(workers) as ex:
+        for line in ex.map(lambda j: _safe(animate, *j), plan_small()):
+            print(line, flush=True)
+    fetch("scout", "l1")
+    fetch("dinosaur", "l2")
+
+
 def batch(workers: int = 4) -> None:
     migrate_gate()
     with ThreadPoolExecutor(workers) as ex:
@@ -346,6 +396,9 @@ if __name__ == "__main__":
         sys.exit(0)
     if sys.argv[1:2] == ["reroll"]:
         reroll()
+        sys.exit(0)
+    if sys.argv[1:2] == ["small"]:
+        small()
         sys.exit(0)
     cmd, unit, *rest = sys.argv[1:]
     {"master": lambda: make_master(unit, rest[0]), "l1": lambda: l1(unit), "l2": lambda: l2(unit),

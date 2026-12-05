@@ -27,7 +27,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 RAW = HERE / "raw" / "pixellab"
 API = "https://api.pixellab.ai/v2"
-CAP_GENS = 300
+CAP_GENS = 300 + 100  # the plan's 300, then 100 for the small-size, swim and climb test
 USD_PER_GEN = 0.008
 
 

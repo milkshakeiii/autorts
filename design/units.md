@@ -12,7 +12,8 @@ Henry has built creature-building systems a few times before. The attack system 
 ## Attacks and defenses
 
 - There are three attack types: **melee**, **ranged** and **special** (or magic). Special includes **every area attack**, for now.
-- Ranged and special attacks can hit fliers. Melee can't.
+- Ranged and special attacks can hit fliers. A ground unit's melee can't.
+- Fliers can have a melee attack, but only against other fliers: "air needs melee for air vs. air at least. I don't think we'll allow air to melee attack ground." (2026-12-04)
 - Each attack can be **ground only**, **air only**, or both.
 - A unit can carry more than one basic attack, for example a ground weapon and an air weapon like Brood War's Wraith or Goliath. This follows from having no limit on abilities.
 - Each unit has a **defense** against each of the three attack types.
@@ -57,6 +58,7 @@ Henry has built creature-building systems a few times before. The attack system 
 - The player chooses each ability's numbers, and every choice is priced.
 - A unit can have a **build ability**. How the building gets built (the worker stays until it's done, starts it and leaves, or is used up) is a property of that ability.
 - Units can have a **repair ability**.
+- Fliers can be workers, with build, repair and gathering abilities: "I want air workers to be possible." (2026-12-04)
 - Units can have a **gathering ability**, with numbers the player sets. Gathering both resources takes two gathering abilities, one for each. Buildings can also be set up in their data to work like gas extractors. Its kinds:
   - **one-per-node** gathering, or **multiples-ok** gathering;
   - **instant-deposit** gathering, or **carry-it-back** gathering.

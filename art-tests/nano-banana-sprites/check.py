@@ -39,7 +39,10 @@ soldier = importlib.util.module_from_spec(_spec)  # fonts, the ground colour and
 _spec.loader.exec_module(soldier)
 
 RAW = HERE / "raw" / "pixellab"
-UNITS = ["megabeast", "dinosaur", "airship"]
+FIRST = ["megabeast", "dinosaur", "airship"]  # the first test's units
+UNITS = FIRST + ["scout"]                     # + the 32 px scout (SMALL_SWIM_CLIMB.md)
+NEW_KINDS = ["swim", "climb", "melee", "work"]
+BACKDROP = {"swim": (44, 84, 104), "climb": (112, 92, 72)}  # water and rock; everything else on GROUND
 ROUTES = {"l2": "C", "l1": "B"}
 DIRS = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
 SHORT = dict(zip(DIRS, ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]))
@@ -50,6 +53,16 @@ LABEL.update({"attack_r2_v3": "attack, reroll, v3 text", "attack_r2_pmm": "attac
               "walk_pmm_r2": "walk, PixMiniMax, reroll 2", "walk_pmm_r3": "walk, PixMiniMax, reroll 3"})
 LABEL_AIR = {**LABEL, "walk_v3": "fly, v3 text", "walk_pmm": "fly, PixMiniMax text"}
 BASE_KINDS = ["walk_v3", "walk_pmm", "attack", "death"]
+LABEL.update({"swim": "swim, PixMiniMax text", "climb": "climb, PixMiniMax text", "melee": "melee, PixMiniMax text",
+              "work": "work, PixMiniMax text"})
+
+
+def backdrop(kind: str) -> tuple:
+    return BACKDROP.get(kind.split("_")[0], GROUND)
+
+
+def scale_for(unit: str) -> int:
+    return 4 if unit == "scout" else 3
 PLAYER = {"blue": None, "red": 0, "teal": 175, "purple": 280, "orange": 28, "brown": "b", "white": "w", "yellow": 55}
 GROUND = soldier.GROUND
 FPS = 10
@@ -61,6 +74,9 @@ def canon(name: str) -> str:
     """walk_v3, walk_pmm, attack or death; a reroll adds its tag (and, for attacks and
     deaths, its engine): attack_r2_v3, attack_r2_pmm, walk_pmm_r2."""
     n = name.lower()
+    for k in NEW_KINDS:
+        if n.startswith(k):
+            return k
     pmm = "pixminimax" in n or "pmm" in n
     base = "attack" if "attack" in n else "death" if "death" in n else "walk_pmm" if pmm else "walk_v3"
     m = re.search(r"_(r\d+)$", n)
@@ -170,7 +186,7 @@ def judge(kind: str, m: dict) -> dict:
     """Pass/fail on the plan's numeric thresholds, applied loosely: they only flag."""
     if "empty_frames" in m:
         return {"empty": False}
-    walk = kind.startswith("walk")
+    walk = kind.startswith(("walk", "swim", "climb"))
     j = {"1 layout": m["edge_frames"] == 0 and m["repeats"] == 0}
     if not kind.startswith("death"):
         j["3 scale"] = 0.85 <= m["area_ratio"][0] and m["area_ratio"][1] <= 1.15
@@ -254,12 +270,23 @@ def frame_at(kind: str, n: int, t: int) -> int:
     return min(t, n - 1) if kind.startswith("death") else t % n
 
 
+MIRROR_OF = {"north-west": "north-east", "west": "east", "south-west": "south-east"}
+
+
 def anim_gif(unit: str, route: str, kind: str, c: dict, scale: int = 3) -> Path | None:
-    """One animation in all its directions, 4x2, at 10 fps."""
-    dirs = [d for d in DIRS if (kind, d) in c["anims"]]
+    """One animation in all its directions, 4x2, at 10 fps. A west-side direction that
+    wasn't made is shown as its east-side twin flipped, and labelled so, when all five
+    east-side directions were made."""
+    fr, names = {}, {}
+    east_side = all((kind, d) in c["anims"] for d in ("south", "south-east", "east", "north-east", "north"))
+    for d in DIRS:
+        if (kind, d) in c["anims"]:
+            fr[d], names[d] = c["anims"][(kind, d)], d
+        elif east_side and d in MIRROR_OF and (kind, MIRROR_OF[d]) in c["anims"]:
+            fr[d], names[d] = [f[:, ::-1] for f in c["anims"][(kind, MIRROR_OF[d])]], f"{d} ({SHORT[MIRROR_OF[d]]} flipped)"
+    dirs = list(fr)
     if not dirs:
         return None
-    fr = {d: c["anims"][(kind, d)] for d in dirs}
     H, W = fr[dirs[0]][0].shape[:2]
     cols = min(4, len(dirs))
     rows = (len(dirs) + cols - 1) // cols
@@ -275,8 +302,8 @@ def anim_gif(unit: str, route: str, kind: str, c: dict, scale: int = 3) -> Path 
         d.text((PAD, 4), f"{unit}, route {ROUTES[route]}: {lab}. x{scale}, 10 fps", fill=(240, 240, 240), font=big)
         for i, dd in enumerate(dirs):
             x0, y0 = PAD + (i % cols) * (cw + PAD), 26 + PAD + (i // cols) * (ch + PAD)
-            d.text((x0 + 2, y0 + 2), dd, fill=(200, 200, 160), font=big)
-            d.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=GROUND)
+            d.text((x0 + 2, y0 + 2), names[dd], fill=(200, 200, 160), font=big)
+            d.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=backdrop(kind))
             f = fr[dd][frame_at(kind, len(fr[dd]), t)]
             b = up(f, scale)
             im.paste(b, (x0, y0 + TOP), b)
@@ -290,7 +317,7 @@ def overview_gif(chars: dict, scale: int = 3) -> Path:
     """Every unit's route-C animations facing lower right, on one sheet."""
     kinds = ["walk_v3", "walk_pmm", "attack", "death"]
     cells = []
-    for u in UNITS:
+    for u in FIRST:
         c = chars.get((u, "l2"))
         for k in kinds:
             if c and (k, "south-east") in c["anims"]:
@@ -326,12 +353,16 @@ def _crop(frames: list[np.ndarray], m: int = 4) -> list[np.ndarray]:
 
 def compare_gif(rows: list[tuple[str, str, str, list]], cols: list[str], chars: dict, name: str,
                 scale: int, title: str, ticks: int = 24) -> Path | None:
-    """rows: (row label, unit, direction, [kind, or (kind, direction), per column]). Each cell
-    plays that kind facing that direction, cropped and bottom-centred; deaths play once and hold."""
-    cells = {}
+    """rows: (row label, unit, direction, [kind, (kind, direction) or (kind, direction, cell
+    label), per column]). Each cell plays that kind facing that direction, cropped and
+    bottom-centred; deaths play once and hold."""
+    cells, labels = {}, {}
     for ri, (_, u, d, ks) in enumerate(rows):
         c = chars.get((u, "l2"))
         for ci, k in enumerate(ks):
+            if isinstance(k, tuple) and len(k) == 3:
+                labels[(ri, ci)] = k[2]
+                k = k[:2]
             k, dd = k if isinstance(k, tuple) else (k, d)
             if c and (k, dd) in c["anims"]:
                 cells[(ri, ci)] = (k, _crop(c["anims"][(k, dd)]))
@@ -345,7 +376,8 @@ def compare_gif(rows: list[tuple[str, str, str, list]], cols: list[str], chars: 
     Htot = 28 + sum(rowH.get(ri, 40) + TOP + PAD for ri in range(len(rows))) + PAD
     out = []
     for t in range(ticks):
-        im = Image.new("RGB", (len(cols) * (W + PAD) + PAD, Htot), (30, 30, 30))
+        ncols = max([len(cols)] + [len(r[3]) for r in rows])
+        im = Image.new("RGB", (ncols * (W + PAD) + PAD, Htot), (30, 30, 30))
         dr = ImageDraw.Draw(im)
         dr.text((PAD, 5), title, fill=(240, 240, 240), font=big)
         y = 28
@@ -353,8 +385,10 @@ def compare_gif(rows: list[tuple[str, str, str, list]], cols: list[str], chars: 
             h = rowH.get(ri, 40)
             for ci in range(len(ks)):
                 x = PAD + ci * (W + PAD)
-                dr.text((x + 2, y + 2), f"{lab}: {cols[ci]}", fill=(200, 200, 160), font=big)
-                dr.rectangle([x, y + TOP, x + W - 1, y + TOP + h - 1], fill=GROUND)
+                dr.text((x + 2, y + 2), f"{lab}: {labels.get((ri, ci), cols[ci] if ci < len(cols) else '')}",
+                        fill=(200, 200, 160), font=big)
+                fill = backdrop(cells[(ri, ci)][0]) if (ri, ci) in cells else GROUND
+                dr.rectangle([x, y + TOP, x + W - 1, y + TOP + h - 1], fill=fill)
                 if (ri, ci) in cells:
                     k, fr = cells[(ri, ci)]
                     b = up(fr[frame_at(k, len(fr), t)], scale)
@@ -366,9 +400,6 @@ def compare_gif(rows: list[tuple[str, str, str, list]], cols: list[str], chars: 
     p = HERE / "previews" / name
     save_gif(out, p, 1000 // FPS)
     return p
-
-
-MIRROR_OF = {"north-west": "north-east", "west": "east", "south-west": "south-east"}
 
 
 def mirror_gif(chars: dict) -> Path | None:
@@ -384,9 +415,41 @@ def mirror_gif(chars: dict) -> Path | None:
         ch[key] = {**c, "anims": a}
     ks = [(k, d) for d in MIRROR_OF for k in ("walk_pmm", "walk_pmm_mirror")]
     cols = [lab for d in MIRROR_OF for lab in (f"{SHORT[d]} as made", f"{SHORT[d]}, {SHORT[MIRROR_OF[d]]} flipped")]
-    rows = [(u, u, "south-west", ks) for u in UNITS]
+    rows = [(u, u, "south-west", ks) for u in FIRST]
     return compare_gif(rows, cols, ch, "mirrored_walks.gif", 2,
                        "Template walks, west side: as PixelLab made it, and the east side flipped. x2, 10 fps", ticks=8)
+
+
+def small_previews(chars: dict) -> list[Path]:
+    """SMALL_SWIM_CLIMB.md: the scout's facings (x4, and at the game's own x2), every scout
+    animation facing lower right, and the Dinosaur's swim and climb facing lower right."""
+    out = []
+    c = chars.get(("scout", "l1"))
+    if not c:
+        return out
+    font = soldier.font(15)
+    for sc, name in ((4, "scout_facings.png"), (2, "scout_facings_game_scale.png")):
+        ims = [up(c["rot"][d], sc) for d in DIRS if d in c["rot"]]
+        im = Image.new("RGB", (len(ims) * (ims[0].width + 6) + 6, ims[0].height + 28), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        for i, (d, b) in enumerate(zip(DIRS, ims)):
+            x = 6 + i * (b.width + 6)
+            dr.rectangle([x, 24, x + b.width - 1, 24 + b.height - 1], fill=GROUND)
+            im.paste(b, (x, 24), b)
+            dr.text((x + 2, 4), SHORT[d], fill=(220, 220, 200), font=font)
+        p = HERE / "previews" / name
+        im.save(p)
+        out.append(p)
+    se = "south-east"
+    rows = [("scout", "scout", se, [("walk_pmm", se, "walk"), ("swim", se, "swim"), ("climb", se, "climb")]),
+            ("scout", "scout", se, [("melee", se, "melee"), ("work", se, "work"), ("death", se, "death")])]
+    chs = {**chars, ("scout", "l2"): c}  # compare_gif reads route l2
+    out.append(compare_gif(rows, [], chs, "scout_lower_right.gif", 4,
+                           "Scout, 32 px, every animation facing lower right. x4, 10 fps"))
+    rows3 = [("dinosaur", "dinosaur", "south-east", ["walk_pmm", "swim", "climb"])]
+    out.append(compare_gif(rows3, ["walk (template)", "swim", "climb"], chars, "dinosaur_swim_climb.gif", 2,
+                           "Dinosaur, facing lower right: swim and climb next to its walk. x2, 10 fps", ticks=8))
+    return [x for x in out if x]
 
 
 def reroll_gifs(chars: dict) -> list[Path]:
@@ -406,8 +469,9 @@ def contact_sheet(unit: str, route: str, c: dict, scale: int = 2) -> Path:
     """The master, the 8 rotations, then every animation and direction as a row of frames.
     x2 rather than the plan's x4: PixelLab's animation canvases are up to 136 px."""
     rows = []
-    master = np.asarray(Image.open(HERE / "work" / "masters" / f"{unit}.png").convert("RGBA"))
-    rows.append(("master + rotations", [master] + [c["rot"][d] for d in DIRS if d in c["rot"]]))
+    mp = HERE / "work" / "masters" / f"{unit}.png"
+    master = [np.asarray(Image.open(mp).convert("RGBA"))] if mp.exists() else []
+    rows.append(("master + rotations" if master else "rotations", master + [c["rot"][d] for d in DIRS if d in c["rot"]]))
     for k in kinds_of(c):
         for d in DIRS:
             if (k, d) in c["anims"]:
@@ -478,12 +542,13 @@ def main() -> None:
                              f"{m.get('iou_min')} | {m.get('loop_ratio')} | {', '.join(fails) or 'none'} |")
             contact_sheet(u, r, c)
             for k in kinds_of(c):
-                anim_gif(u, r, k, c)
+                anim_gif(u, r, k, c, scale_for(u))
         if (u, "l2") in chars:
             team_sheet(u, chars[(u, "l2")])
     overview_gif(chars)
     reroll_gifs(chars)
     mirror_gif(chars)
+    small_previews(chars)
     (HERE / "work" / "metrics.json").write_text(json.dumps(metrics, indent=1, default=str))
     head = ("| Unit | Route | Animation | Dir | Frames | Area vs rotation (min, max) | Lowest-row drift px | "
             "Centre drift px | Team share vs rotation | Min IoU | Loop ratio | Flagged |\n|" + "---|" * 12)

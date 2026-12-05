@@ -10,6 +10,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 - A unit's look is picked from a library of sprites, with color customization available.
 - A player can only pick sprites that fit the unit's movement type and attack type. Size doesn't limit the choice.
 - The sprite is scaled up or down to match the unit's size, as a form of customization like color.
+  - *Claude's reading, to confirm:* the skin sets below change this bullet and the one above. Sprites are drawn per size, and every sprite has all three attack types, so a unit's size picks the slot and only ground or air limits the choice.
 - The sprite library is 3D models, rendered down to pixel sprites at each unit's size and colors, the way Brood War's units were made. ("That sounds cool, let's do that.")
   - **Reopened** the same evening: "Maybe this is a reason to use pixel art." A subagent is researching whether Nano Banana can output sprite sheets that animate a full unit.
 - The first playable gets a full attempt at art, with facings and animations, from whichever route passes the test: "it's AI generated, after all."
@@ -20,6 +21,27 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 - **A west-side facing can be its east-side twin, flipped,** as Brood War did. Henry OK'd it for the Megabeast's north-west walk. One-sided details swap sides, so it's judged per unit.
 - **Walks get checked moving in the game world,** to see whether the cycles chain together.
 - **Color customization covers a unit's main colors, not just the team band** (after the recoloring test): "I love being able to swap the main colors as well as the team band. Let's keep that and even lean into color customization more where we can."
+
+## Skin sets (decided 2026-12-04)
+
+- **A skin set is a themed collection of unit sprites and buildings.** Players can mix sets.
+- **Unit sprites come in three sizes, 1×1, 2×2 and 3×3, each for ground and air.** The build plan's canvases for sizes 1–3 are 32, 48 and 64 px, with 96 px for the biggest units.
+- **Every ground sprite has:**
+  - 8 facings, which are also its standing pose;
+  - walk, swim and climb;
+  - melee, ranged and special attacks (special also covers casting);
+  - work: building, gathering and repairing;
+  - death.
+- **Every air sprite has:**
+  - 8 facings, and a flying loop that is also its idle;
+  - melee, only against other fliers ("air needs melee for air vs. air at least. I don't think we'll allow air to melee attack ground."), plus ranged and special attacks;
+  - work on something on the ground: "I want air workers to be possible";
+  - a death that burns up in the sky.
+- **Every sprite also has an icon** for the selection panel and blueprint screen, and **marked recolor regions**: the team band plus its main colors.
+- **Shared across a set:** projectiles and impact effects for ranged and special attacks.
+- **Buildings are part of the set.** What a building skin contains isn't settled yet.
+- **Before a full set,** test a small size, swimming and climbing.
+- *Claude's proposal, not confirmed:* the game draws flier shadows, the cloak shimmer, the resource a worker carries, spell effects (heal, slow, poison) and a transform flash, so no set needs art for them.
 
 ## Can Nano Banana make the sprites? Research summary (2026-12-04)
 

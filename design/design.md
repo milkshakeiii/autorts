@@ -41,7 +41,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Answers on units (2026-12-04, folded into [`units.md`](units.md)):
   - defenses are percentages to start;
   - an attack has damage, range and time between attacks, and effects can go on basic attacks if priced in;
-  - ranged and special attacks can hit fliers;
+  - ranged and special attacks can hit fliers; a flier's melee hits only fliers, and fliers can be workers (2026-12-04);
   - players choose ability numbers, and the choices are priced;
   - sight range is a stat, and there's fog of war;
   - size is a stat;

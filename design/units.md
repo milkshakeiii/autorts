@@ -46,6 +46,11 @@ Henry has built creature-building systems a few times before. The attack system 
   - blink
   - healing
   - an area-of-effect attack
+- More ability options, from the Brood War spells, in order of priority:
+  - slow (Ensnare);
+  - a boost that costs mana, health, or both (a generalized Stim Pack);
+  - then perhaps draining mana in an area (EMP) and a temporary damage-absorbing shield on an ally (Defensive Matrix);
+  - then perhaps freezing a unit (Lockdown), under some condition other than "mechanical".
 - Abilities other than basic attacks cost mana.
 - The player chooses each ability's numbers, and every choice is priced.
 - A unit can have a **build ability**. How the building gets built (the worker stays until it's done, starts it and leaves, or is used up) is a property of that ability.

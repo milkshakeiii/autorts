@@ -17,7 +17,14 @@ Each item has Claude's proposed adaptation. None of these is decided until Henry
    - splash and bounce attacks → area attack;
    - Yamato → a mana-cost attack.
    
-   These don't: Stim Pack, Lockdown, EMP, Defensive Matrix, Ensnare, Parasite, Dark Swarm, Consume, Optical Flare and Restoration. *Proposal:* decide case by case: a new ability option, or drop.
+   These don't: Stim Pack, Lockdown, EMP, Defensive Matrix, Ensnare, Parasite, Dark Swarm, Consume, Optical Flare and Restoration.
+
+   **Decided** (Henry, 2026-12-04): "Let's look for ones that look very foundational." In order of priority:
+   - **Ensnare** (slow) "seems pretty foundational".
+   - **Stim**, generalized: a boost that costs mana, health, or both. "That seems like first tier to me."
+   - **EMP** and **Defensive Matrix** "would be next perhaps".
+   - Then perhaps **Lockdown**, "but with a different condition, not 'mechanical'".
+   - Not chosen: Parasite, Dark Swarm, Consume, Optical Flare and Restoration.
 3. **Transports** (Dropship, Overlord's carrying). Not modeled. *Proposal:* drop for v1. The Overlord keeps supply and detection.
 4. **Suicide attackers** (Scourge, Infested Terran). *Proposal:* an attack option "dies when it hits", priced in.
 5. **Larvae.** *Proposal:* the Hatchery trains Zerg units directly, with a production queue like other buildings.

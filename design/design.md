@@ -66,12 +66,13 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - The first matches try the experiment: the player places buildings and queues units, and the bot controls the units. "We'll consider other playstyles if we have to."
 - A unit's look is picked from a library of sprites, with color customization available (proposed, with a question mark).
 - A player can only pick sprites that fit the unit: its movement type and attack type, not its size.
+- The sprite is scaled up or down based on the unit's size, "a form of customization like color". Art decisions are gathered in [`art.md`](art.md), with Claude's notes on scaling pixel art.
 
 ## Open questions
 
 Asked one at a time.
 
-- Since sprites don't have to fit size, how does a unit's size show? The sprite is drawn bigger or smaller to match (which blurs or blocks up pixel art unless it's by whole multiples), it stays its own size and only the unit's footprint changes, or something else?
+- Should the sprite library be 3D models, rendered down to pixel sprites at each unit's size and colors, the way Blizzard made Brood War's units? (See [`art.md`](art.md).)
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

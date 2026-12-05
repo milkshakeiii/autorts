@@ -242,16 +242,7 @@ impl Opening {
     /// Money promised to buildings whose workers are on their way (it's paid when
     /// the building is put down).
     fn reserved(&self, g: &Game) -> Cost {
-        let mut r = Cost::default();
-        for (id, t) in &g.tasks {
-            if let crate::game::Task::Build { kind, .. } = t
-                && g.world.unit(*id).is_some_and(|u| u.owner == self.player)
-            {
-                r.matter += g.building_kinds[*kind].cost.matter;
-                r.energy += g.building_kinds[*kind].cost.energy;
-            }
-        }
-        r
+        g.promised(self.player)
     }
 
     /// Whether this can be paid for on top of what's promised.

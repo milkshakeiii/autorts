@@ -113,6 +113,19 @@ impl App {
 
     /// A mouse button pressed or released, for the scenes that take orders.
     fn mouse(&mut self, button: MouseButton, pressed: bool) {
+        let (pointer, cam) = (self.pointer_logical(), self.cam);
+        if let Some(play) = self.scene.play_mut() {
+            let Some(l) = pointer else { return };
+            match (button, pressed) {
+                (MouseButton::Left, true) => {
+                    play.left_down(l, cam);
+                }
+                (MouseButton::Left, false) => play.left_up(l, cam),
+                (MouseButton::Right, true) => play.right_down(),
+                _ => {}
+            }
+            return;
+        }
         if !self.scene.takes_orders() {
             return;
         }
@@ -142,6 +155,12 @@ impl App {
 
     /// One fixed tick: the world, scrolling and minimap clicks.
     fn update(&mut self) {
+        let pointer = self.pointer_logical();
+        let mut dragging = false;
+        if let Some(play) = self.scene.play_mut() {
+            play.hover(pointer);
+            dragging = play.dragging();
+        }
         self.scene.step();
         let map = &self.scene.world().map;
         let mut dx = 0;
@@ -154,6 +173,7 @@ impl App {
         if let (Some((lx, ly)), true) = (pointer, self.focused) {
             if (self.input.mouse_down || self.input.clicked)
                 && self.input.drag.is_none()
+                && !dragging
                 && let Some((wx, wy)) = minimap_to_world(map, lx, ly)
             {
                 self.cam.center_on(wx, wy, map);
@@ -253,6 +273,26 @@ impl ApplicationHandler for App {
             WindowEvent::KeyboardInput { event, .. } => {
                 let down = event.state == ElementState::Pressed;
                 if let PhysicalKey::Code(code) = event.physical_key {
+                    // A match being played takes its keys first.
+                    if down && let Some(play) = self.scene.play_mut() {
+                        use crate::play::Key;
+                        let key = match code {
+                            KeyCode::Space | KeyCode::Pause => Some(Key::Pause),
+                            KeyCode::Minus | KeyCode::NumpadSubtract => Some(Key::Slower),
+                            KeyCode::Equal | KeyCode::NumpadAdd => Some(Key::Faster),
+                            KeyCode::Escape => Some(Key::Cancel),
+                            _ => {
+                                let name = format!("{code:?}");
+                                name.strip_prefix("Key").and_then(|c| c.chars().next()).filter(|_| name.len() == 4).map(Key::Letter)
+                            }
+                        };
+                        if let Some(k) = key
+                            && !event.repeat
+                            && play.key(k)
+                        {
+                            return;
+                        }
+                    }
                     match code {
                         KeyCode::ArrowLeft => self.input.left = down,
                         KeyCode::ArrowRight => self.input.right = down,

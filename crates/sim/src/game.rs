@@ -413,6 +413,11 @@ impl Game {
 
     /// The standard match: the demo map, Terran (player 1) against Zerg (player 2).
     pub fn demo() -> Game {
+        Game::on_demo_map(&[0, 1])
+    }
+
+    /// A match on the demo map, with each player's faction (0 Terran, 1 Zerg).
+    pub fn on_demo_map(player_factions: &[usize]) -> Game {
         use crate::data::{RULES_TOML, TERRAN_TOML, ZERG_TOML};
         use crate::map::DEMO_MAP;
         let factions = vec![Faction::parse(TERRAN_TOML).unwrap(), Faction::parse(ZERG_TOML).unwrap()];
@@ -421,7 +426,7 @@ impl Game {
             toml::from_str(DEMO_RESOURCES).unwrap(),
             Rules::parse(RULES_TOML).unwrap(),
             factions,
-            &[0, 1],
+            player_factions,
         )
     }
 
@@ -568,23 +573,9 @@ impl Game {
     /// Queues a unit at a building. Its cost is paid now; supply is taken when it
     /// starts.
     pub fn queue_train(&mut self, building: u32, kind: usize, gather: Option<Resource>) -> Result<(), Refusal> {
-        let bi = self.building_index(building).ok_or(Refusal::NotYours)?;
-        let b = &self.buildings[bi];
-        let owner = b.owner;
-        if !b.complete {
-            return Err(Refusal::NotBuiltYet);
-        }
-        if !self.building_kinds[b.kind].trains.contains(&kind) {
-            return Err(Refusal::CantTrainThat);
-        }
-        if b.queue.len() + b.active.len() >= self.queue_limit(b) {
-            return Err(Refusal::QueueFull);
-        }
-        self.has_buildings(owner, &self.units[kind].requires.clone())?;
-        let cost = self.units[kind].cost;
-        if !self.player(owner).can_afford(cost) {
-            return Err(Refusal::CantAfford);
-        }
+        let cost = self.check_train(building, kind)?;
+        let bi = self.building_index(building).unwrap();
+        let owner = self.buildings[bi].owner;
         self.player_mut(owner).pay(cost);
         // A worker that can gather both is told which; one that gathers one needs no choice.
         let gather = match self.units[kind].gather.len() {
@@ -596,8 +587,31 @@ impl Game {
         Ok(())
     }
 
-    /// The next level of a research at a building, if it can be queued.
-    pub fn queue_research(&mut self, building: u32, research_id: &str) -> Result<(), Refusal> {
+    /// Whether a building can queue a unit now, and what it costs: everything
+    /// `queue_train` checks, without doing it. (For buttons.)
+    pub fn check_train(&self, building: u32, kind: usize) -> Result<Cost, Refusal> {
+        let bi = self.building_index(building).ok_or(Refusal::NotYours)?;
+        let b = &self.buildings[bi];
+        if !b.complete {
+            return Err(Refusal::NotBuiltYet);
+        }
+        if !self.building_kinds[b.kind].trains.contains(&kind) {
+            return Err(Refusal::CantTrainThat);
+        }
+        if b.queue.len() + b.active.len() >= self.queue_limit(b) {
+            return Err(Refusal::QueueFull);
+        }
+        self.has_buildings(b.owner, &self.units[kind].requires)?;
+        let cost = self.units[kind].cost;
+        if !self.player(b.owner).can_afford(cost) {
+            return Err(Refusal::CantAfford);
+        }
+        Ok(cost)
+    }
+
+    /// Whether a building can queue the next level of a research now: its index,
+    /// level and cost. (For buttons, and `queue_research`.)
+    pub fn check_research(&self, building: u32, research_id: &str) -> Result<(usize, u32, Cost), Refusal> {
         let bi = self.building_index(building).ok_or(Refusal::NotYours)?;
         let b = &self.buildings[bi];
         let owner = b.owner;
@@ -631,9 +645,53 @@ impl Game {
         if !self.player(owner).can_afford(cost) {
             return Err(Refusal::CantAfford);
         }
+        Ok((index, level, cost))
+    }
+
+    /// The next level of a research at a building, if it can be queued.
+    pub fn queue_research(&mut self, building: u32, research_id: &str) -> Result<(), Refusal> {
+        let (index, level, cost) = self.check_research(building, research_id)?;
+        let bi = self.building_index(building).unwrap();
+        let owner = self.buildings[bi].owner;
         self.player_mut(owner).pay(cost);
         self.buildings[bi].queue.push(Job::Research { index, level });
         Ok(())
+    }
+
+    /// Money promised to buildings whose workers are on their way: it's paid when
+    /// the building is put down.
+    pub fn promised(&self, owner: u8) -> Cost {
+        let mut r = Cost::default();
+        for (id, t) in &self.tasks {
+            if let Task::Build { kind, .. } = t
+                && self.world.unit(*id).is_some_and(|u| u.owner == owner)
+            {
+                r.matter += self.building_kinds[*kind].cost.matter;
+                r.energy += self.building_kinds[*kind].cost.energy;
+            }
+        }
+        r
+    }
+
+    /// Whether a player could order a building now, anywhere: its prerequisites,
+    /// a worker to build it, and the money on top of what's promised. (For buttons.)
+    pub fn check_build(&self, owner: u8, kind: usize) -> Result<Cost, Refusal> {
+        if self.building_kinds[kind].faction != self.player(owner).faction {
+            return Err(Refusal::NotYours);
+        }
+        self.has_buildings(owner, &self.building_kinds[kind].requires)?;
+        let builder = self.world.units.iter().any(|u| {
+            u.owner == owner && !u.hidden && self.units[u.kind].build.as_ref().is_some_and(|(_, ks)| ks.contains(&kind))
+        });
+        if !builder {
+            return Err(Refusal::NoBuilder);
+        }
+        let cost = self.building_kinds[kind].cost;
+        let p = self.promised(owner);
+        if !self.player(owner).can_afford(Cost { matter: cost.matter + p.matter, energy: cost.energy + p.energy }) {
+            return Err(Refusal::CantAfford);
+        }
+        Ok(cost)
     }
 
     /// Sends a worker to put up a building: the nearest worker that can build it,

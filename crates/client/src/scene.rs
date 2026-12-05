@@ -32,6 +32,8 @@ pub enum Scene {
     Fight { game: Box<Game>, number: usize },
     /// The sprite test's units on a small map, to see their animations in play.
     Sprites(Box<SpriteDemo>),
+    /// Stage 5: a match the player plays (see `play`).
+    Play(Box<crate::play::Play>),
 }
 
 impl Scene {
@@ -43,6 +45,19 @@ impl Scene {
     /// A map with nothing on it.
     pub fn map_only(world: World) -> Scene {
         Scene::Movement { world: Box::new(world), groups: Vec::new(), rng: Rng::new(7) }
+    }
+
+    /// A match to play, as Terran (0) or Zerg (1).
+    pub fn play(faction: usize) -> Scene {
+        Scene::Play(Box::new(crate::play::Play::new(faction)))
+    }
+
+    /// The match being played, if this is one.
+    pub fn play_mut(&mut self) -> Option<&mut crate::play::Play> {
+        match self {
+            Scene::Play(p) => Some(p),
+            _ => None,
+        }
     }
 
     pub fn economy() -> Scene {
@@ -65,6 +80,7 @@ impl Scene {
         match self {
             Scene::Movement { world, .. } => world,
             Scene::Economy { game, .. } | Scene::Fight { game, .. } => &game.world,
+            Scene::Play(p) => &p.game.world,
             Scene::Sprites(d) => &d.world,
         }
     }
@@ -73,6 +89,7 @@ impl Scene {
         match self {
             Scene::Movement { .. } | Scene::Sprites(_) => None,
             Scene::Economy { game, .. } | Scene::Fight { game, .. } => Some(game),
+            Scene::Play(p) => Some(&p.game),
         }
     }
 
@@ -87,6 +104,7 @@ impl Scene {
     pub fn start_camera(&self) -> Camera {
         match self {
             Scene::Sprites(d) => d.start_camera(),
+            Scene::Play(p) => p.start_camera(),
             Scene::Fight { game, .. } => {
                 let mut c = Camera { x: 0, y: 0 };
                 let (x, y) = autorts_sim::fights::fight_center();
@@ -101,6 +119,7 @@ impl Scene {
     pub fn draw(&self, fb: &mut Framebuffer, cam: Camera) {
         match self {
             Scene::Sprites(d) => d.draw(fb, cam),
+            Scene::Play(p) => p.draw(fb, cam),
             _ => match (self.game(), FOG.with(|f| *f.borrow())) {
                 (Some(g), Some(p)) => draw_frame_fogged(fb, g, cam, p),
                 _ => draw_frame(fb, self.world(), self.game(), cam),
@@ -144,6 +163,7 @@ impl Scene {
             Scene::Economy { game, openings } => autorts_sim::opening::step(game, openings),
             Scene::Fight { game, .. } => game.step(),
             Scene::Sprites(d) => d.step(),
+            Scene::Play(p) => p.step(),
         }
     }
 }

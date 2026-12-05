@@ -18,10 +18,14 @@ Henry is designing this one himself, working together with Claude; it is not an 
 
 With Rust installed, from this folder:
 
-- `cargo run --release` opens the game. It starts in borderless fullscreen. For now it shows the economy demo: the two scripted openings (Terran is player 1 in red, Zerg is player 2 in blue) building their bases. Units are circles, fliers are ringed in white, buildings are blocks, and the panel shows each side's resources, supply and production. `-- --movement` shows stage 2's movement demo instead, `-- --fight 2` shows stage 4's second fight, and `-- --fog` shows player 1's view under fog of war.
-  - The arrow keys or the screen's edges scroll.
-  - Click or drag on the minimap to jump there.
-  - F11 switches to a window, and Esc quits.
+- `cargo run --release` opens a match to play, in borderless fullscreen. You're Terran (`-- --play zerg` for Zerg), against Zerg's scripted opening. You place buildings, queue units and research, and choose what workers gather; the units themselves will be the bot's (stage 6), so for now they stand where they're made. Units are circles, fliers are ringed in white, buildings are blocks, and the map is under fog of war.
+  - Click a building or unit to select it, or drag a box round workers. Right-click or Esc clears it.
+  - The buttons at the bottom right are what you can do with the selection: with nothing or workers selected, what to build; with a building, what it makes and researches. A worker that can gather both resources has a button for each, and selected workers have two buttons to switch what they gather. Every button has a key, shown in its corner, and the line at the bottom of the panel says what it costs or why it can't be used.
+  - To build, pick a building and click the map: green is a legal spot. Right-click, Esc or the Cancel button stops placing.
+  - The bar along the top shows resources, supply and the clock. Its buttons (or Space, and `-` and `=`) pause and change the speed.
+  - The arrow keys or the screen's edges scroll, and a click or drag on the minimap jumps there.
+  - F11 switches to a window, and Esc (with nothing to cancel) quits.
+- `-- --watch` shows stage 3's economy demo instead (both openings, both sides' resources in the panel), `-- --movement` stage 2's movement demo, `-- --fight 2` stage 4's second fight, and `-- --fog` a demo as player 1 sees it.
 - `cargo run --release -- --screenshot shot.png` saves one frame without opening a window. Add `--size 2560x1440` or `--camera 1200,1300` to change it, and `--ticks 4320` to run the demo three minutes first (24 ticks a second).
 - `cargo run --release -- --frames DIR --ticks 7200 --every 24` saves a frame every second of game time for five minutes, for making a GIF.
 - `cargo test --workspace` runs the checks.

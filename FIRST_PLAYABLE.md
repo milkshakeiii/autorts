@@ -269,7 +269,19 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
   - every action as an on-screen button as well as a key.
 - **Checks:** Henry, or a test script, can play a whole opening by mouse alone, paused and unpaused.
 
-### Stage 6: the bot, version 0
+**Done (2026-12-05).** `cargo run --release` opens a match to play (Terran; `-- --play zerg` for Zerg) against the other faction's scripted opening. The check is `cargo test --workspace`: a test script plays an opening by mouse alone, clicking in screen pixels as a person would. It pauses, queues an SCV while paused, unpauses, keeps SCVs coming, places a Supply Depot, a Barracks and a Refinery, switches a worker to energy, then speeds up and queues a Marine by its key.
+- **Before this stage:** the sim's north-facing cliffs became walls (stage 7's item, done early at Henry's word; see below).
+- **The screen:**
+  - **Top bar:** matter, energy, supply (with BLOCKED when a queued unit is waiting for supply), the clock, the speed, and Pause, slower and faster buttons (Space, `-` and `=`). Speeds are 50%, 100%, 150%, 200% and 400%.
+  - **Map:** fog of war for the player. Selected buildings are outlined and selected units ringed. A building being placed shows its footprint, green where it can go and red where it can't. Buildings on resource nodes snap onto the nearest node.
+  - **Panel:** the minimap (fogged, and only what the player can see), the selection's details (health, mana, what a building is making and what's queued, what a worker gathers), and the command card: up to 18 buttons, each with a key in its corner. A blocked button is greyed, and the line at the bottom says why ("NEEDS BARRACKS", "NOT ENOUGH RESOURCES", "QUEUE FULL") and what it costs.
+- **Selection:** a click selects one building or unit; a box selects the player's units in it, only the workers if there are any. Units other than workers show their details but have no buttons, since the AI controls them.
+- **Claude's choices:**
+  - With nothing selected, the card shows what can be built, since placing buildings is most of what the player does. Placing a building doesn't need a worker selected: the game sends the nearest one (Henry: "the bot sends one").
+  - A building can only be placed when it's affordable on top of what's promised to buildings whose workers are on the way, as in Brood War.
+  - The other side's resources and production aren't shown while playing. `--watch` still shows both.
+- **Not yet:** cancelling queued units, rally points, and control groups. None were asked for; say if you want them.
+
 
 **Before starting this stage, stop and tell Henry.** It's the main bot-brain work, and he wants to switch the session's model to Fable first. Don't begin until he says the switch is done.
 

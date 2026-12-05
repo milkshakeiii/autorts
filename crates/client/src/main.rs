@@ -1,8 +1,10 @@
 //! Auto-RTS.
 //!
-//! `autorts` opens the game. For now it shows the economy demo: the two scripted
-//! openings building their bases. Options:
+//! `autorts` opens a match to play (stage 5): you place buildings, queue units and
+//! research, and choose what workers gather, against a scripted opening. Options:
 //! - `--movement`: show stage 2's movement demo instead.
+//! - `--play zerg`: play as Zerg (Terran is the default).
+//! - `--watch`: watch the economy demo (stage 3's two scripted openings) instead.
 //! - `--fight N`: show stage 4's fight N (1 to 6) instead.
 //! - `--fog`: show the game as player 1 sees it, under fog of war.
 //! - `--sprites`: show the sprite demo instead: the sprite test's units, to select
@@ -40,6 +42,8 @@ fn main() -> ExitCode {
     let mut movement = false;
     let mut sprites = false;
     let mut fight: Option<usize> = None;
+    let mut watch = false;
+    let mut faction = 0usize;
     let mut frames: Option<PathBuf> = None;
     let mut every: u64 = 12;
     while let Some(a) = args.next() {
@@ -53,6 +57,12 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--fight needs a number from 1 to 6"),
             },
             "--fog" => autorts_client::scene::set_fog(Some(1)),
+            "--watch" => watch = true,
+            "--play" => match value().to_lowercase().as_str() {
+                "terran" => faction = 0,
+                "zerg" => faction = 1,
+                _ => return fail("--play needs terran or zerg"),
+            },
             "--frames" => frames = Some(value().into()),
             "--every" => match value().parse() {
                 Ok(n) if n > 0 => every = n,
@@ -72,7 +82,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [--movement | --sprites | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [--play terran|zerg | --watch | --movement | --sprites | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             other => return fail(&format!("unknown option {other}")),
@@ -95,7 +105,8 @@ fn main() -> ExitCode {
             None => return fail("--fight needs a number from 1 to 6"),
         },
         None if movement => Scene::movement(),
-        None => Scene::economy(),
+        None if watch => Scene::economy(),
+        None => Scene::play(faction),
     };
     let mut cam = scene.start_camera();
     if let Some((x, y)) = camera {

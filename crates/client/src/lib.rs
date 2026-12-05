@@ -5,6 +5,7 @@ pub mod cursor;
 pub mod font;
 pub mod jumps;
 pub mod palette;
+pub mod play;
 pub mod present;
 pub mod scene;
 pub mod screenshot;

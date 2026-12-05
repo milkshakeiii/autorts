@@ -60,12 +60,13 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - No limit on how many abilities a unit carries until there's a need for one.
 - v1 has cloak and detection. Cloak breaks when the unit attacks, which makes it "slightly less punishing if you don't want to have to put detection into every army."
 - Buildings can detect.
+- Units also have a number in play at start, as buildings do.
 
 ## Open questions
 
 Asked one at a time.
 
-- Do units also get a number in play at start, for a faction's starting workers?
+- Is gathering an ability units can have, with numbers the player sets (how much one trip carries, how long gathering takes), like the build and repair abilities?
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

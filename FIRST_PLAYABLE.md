@@ -1,0 +1,207 @@
+# First playable: build plan
+
+The plan for the first version of Auto-RTS that Henry can play. Written by Claude on 2026-12-04, from the decisions in [`design/design.md`](design/design.md).
+
+**To run a stage:** open this repository in Claude Code and say "Do stage N of FIRST_PLAYABLE.md". Each stage ends with checks; don't start a stage until the one before it passes them.
+
+## What the first playable is
+
+A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against Zerg, the player against the bot. It's the experiment Henry chose to try first.
+
+- **The player** places buildings and queues units and research: the build order, and nothing else.
+- **Bot-run units:** the bot's tactical layer runs every unit on both sides: fighting, moving, using abilities, and pulling workers away from danger.
+- **Worker jobs:** when the player queues a worker, they choose whether it gathers matter or energy, and they can switch it later from the selected worker. The bot sends a worker to build whatever the player places.
+- **The opponent:** the same bot, with its own build-order layer playing the other side. So the player replaces the bot's build-order layer, and nothing else.
+- **Winning:** a side wins when it has destroyed all of the other side's buildings.
+- **Factions:** modeled on Brood War's Terran and Zerg: [`design/terran.md`](design/terran.md) and [`design/zerg.md`](design/zerg.md), under the conventions in [`design/factions.md`](design/factions.md).
+- **Art:** a full attempt, with facings and animations, from whichever sprite route passes Henry's eye ([`design/art.md`](design/art.md)).
+
+**Not in the first playable:**
+- the blueprint editor;
+- the scorecard, goldfish and test-fight valuation;
+- live and asynchronous PvP;
+- music;
+- the bot ladder past the first reference bots.
+
+## Choices this plan makes (Henry can change any of them)
+
+**Technology**
+- **Language:** Rust, in this repository, as a Cargo workspace:
+  - `sim`: the deterministic simulation, with no graphics;
+  - `bot`;
+  - `client`: window, rendering, input and UI;
+  - `tools`: the headless match runner and the data checker.
+- **Window and pixels:** `winit` with `pixels`, or a similar crate that gives an integer-scaled pixel buffer on Windows. The stage 0 session picks the exact crates and versions.
+
+**Screen**
+- **Size:** 960×540, as Henry leaned. It's scaled by the largest whole number that fits (2× on 1080p, 4× on 4K), with black bars around any remainder.
+- **Palette:** one shared 256-color palette, with a reserved band of 8 indices for player color.
+- **Scanlines:** none.
+
+**Simulation**
+- **Tick rate:** 24 ticks a second, close to Brood War's Fastest speed. Rendering draws once per tick.
+- **Determinism:** positions are fixed-point and every random choice comes from a seeded generator. The same seed and the same orders always give the same match, so replays, bug reports and bot comparisons repeat exactly.
+- **Speed:** the simulation must run headless at least 100× real time with 400 units, so the bot can be tested over thousands of matches.
+
+**Data and maps**
+- **Data:** each faction is a TOML file in `data/`, converted from the faction drafts, plus `data/rules.toml` for shared numbers: the tick rate, building defenses, mana regeneration and so on.
+- **Maps:** text files in `maps/`, like `maps/demo.txt`, with resource amounts in a small TOML file beside each.
+- **Sprite sizes:** each sprite gets a canvas by unit size: small 32 px, medium 48 px, large 64 px, and 96 px for the biggest units (Ultralisk, Battlecruiser).
+
+**Controls**
+- **Pause and speed:** the player can pause and still place buildings and queue units while paused. Speeds are 0.5×, 1× and 2×, so build decisions never have to be rushed.
+
+## Stages
+
+### Stage 0: window, map and camera
+
+- **Build:**
+  - the workspace;
+  - a window showing the 960×540 indexed framebuffer at whole-number scale;
+  - `maps/demo.txt` drawn with flat debug colors;
+  - a camera that scrolls with the arrow keys and the screen edge;
+  - a minimap;
+  - a hardware mouse cursor.
+- **Checks:**
+  - every on-screen pixel is an exact N×N block;
+  - the map matches `maps/demo.png`;
+  - the camera reaches every edge and stops there.
+
+### Stage 1: game data
+
+- **Build:**
+  - the schema for units, buildings, attacks, abilities, research and wires, following [`design/units.md`](design/units.md) and [`design/buildings.md`](design/buildings.md);
+  - `data/terran.toml` and `data/zerg.toml`, converted from the drafts;
+  - a data checker, `tools check-data`. It fails on:
+    - a broken wire;
+    - a prerequisite that can never be met;
+    - a unit no building can make;
+    - an ability with numbers out of range;
+    - a cost that disagrees with Henry's cost rule.
+- **Checks:**
+  - both factions load and pass the checker;
+  - the checker catches a planted mistake of each kind.
+
+### Stage 2: movement
+
+- **Build:**
+  - units that move by movement type:
+    - walk: low ground, high ground and ramps;
+    - climb: cliffs too;
+    - swim: water;
+    - fly: everywhere;
+  - tile-level pathfinding with group movement and simple local avoidance, so units don't stack;
+  - unit size used for collision and for narrow passages;
+  - the fixed-tick loop;
+  - headless mode.
+- **Checks:**
+  - a Drone swims to the lake's matter;
+  - a Marine walks around the lake and up the main ramp;
+  - a Wraith flies straight;
+  - 400 units run headless at 100× real time or better;
+  - the same seed gives the same positions after 10 minutes.
+
+### Stage 3: economy and production
+
+- **Build:**
+  - both kinds of gathering:
+    - Terran: one-per-node, carry it back to a dropoff;
+    - Zerg: up to 3 per node, instant deposit, Drones able to swim;
+  - energy gathered at Refineries and Extractors;
+  - supply from buildings and from Overlords;
+  - production queues: 1 at a time for Terran buildings, 3 at once for the Hatchery;
+  - prerequisites and research;
+  - building placement on legal ground (energy nodes, footprints);
+  - construction by build mode: the SCV stays until it's done, the Drone is used up;
+  - build time from HP (0.05 s per HP);
+  - the starting units and buildings.
+- **Checks:**
+  - headless scripted openings for each faction, comparing income at minutes 3, 6 and 9 against Brood War-like expectations (written down in the stage's results);
+  - no unit can be made before its prerequisites;
+  - supply blocks work.
+
+### Stage 4: combat and abilities
+
+- **Build:**
+  - attacks:
+    - melee, ranged and special;
+    - percentage defenses;
+    - ground-only, air-only or both;
+    - area attacks;
+    - several basic attacks on one unit;
+  - health and mana regeneration;
+  - every ability in the drafts:
+    - Stim, cloak and detection (cloak breaks on attacking);
+    - turning into another form (Siege Tank, Lurker) and summons (Broodlings);
+    - poison (Irradiate, Plague, the Hydralisk's spines) and slow (Ensnare, the Guardian's acid);
+    - healing, Defensive Matrix, EMP, Lockdown with its condition, Yamato, and deathtouch (Spawn Broodling);
+  - fog of war and sight;
+  - the win condition.
+- **Gaps in the rules** (stand-ins until Henry decides):
+  - **The sieged tank's minimum range:** build it as a per-attack minimum range.
+  - **The Broodling's limited life:** a per-unit lifetime.
+  - Both are noted for Henry to confirm.
+- **Checks:** scripted fights with outcomes written down beforehand from Brood War experience and checked against the simulation. For example:
+  - 12 Marines against 12 Zerglings;
+  - Siege Tanks against Hydralisks;
+  - Mutalisks against Valkyries;
+  - a Lurker against Marines, with and without detection.
+
+### Stage 5: the player's controls
+
+- **Build:**
+  - selection of buildings and workers;
+  - building placement with a footprint preview that shows legal spots;
+  - production and research buttons with costs and missing prerequisites;
+  - the worker matter-or-energy choice when queuing, and the switch on a selected worker;
+  - resources and supply on the HUD;
+  - pause and speeds;
+  - every action as an on-screen button as well as a key.
+- **Checks:** Henry, or a test script, can play a whole opening by mouse alone, paused and unpaused.
+
+### Stage 6: the bot, version 0
+
+- **Build:**
+  - **The tactical layer,** for units on both sides:
+    - choosing targets and focusing fire;
+    - pulling back hurt units;
+    - using abilities;
+    - defending with workers, or fleeing with them;
+    - gathering an army before attacking.
+  - **The build-order layer,** for the opponent: scripted build orders for each faction, with simple reactions such as building detection when it sees cloak.
+  - **Reference bot 0,** deliberately simple: workers, one production building and a timed attack. It's the first rung of the ladder Henry described: "beat a reference bot, then a better reference bot, and so on."
+  - **The headless runner** `tools match`. It plays bot against bot over many seeds on both sides and both factions, and reports win rates and match lengths.
+- **Checks:**
+  - bot v0 beats reference bot 0 in at least 80% of 200 matches, as both Terran and Zerg, from both starts;
+  - no match stalls: every match ends, or is flagged and saved as a replay.
+
+### Stage 7: art
+
+- **Build:**
+  - unit sprites, with 8 facings and walk, attack and death animations, from the route that passed Henry's eye in the sprite test;
+  - terrain tiles (low and high ground, cliffs, ramps, water, matter, energy);
+  - building sprites;
+  - UI art and unit icons;
+  - everything reduced to the shared 256-color palette, with team colors in the reserved band.
+  - Art generation runs on Henry's computer, where PixelLab and Gemini are set up.
+- **Checks:**
+  - Henry looks at a contact sheet of every unit and building, and at each unit's animations, and says which to redo;
+  - nothing ships that he hasn't seen.
+
+### Stage 8: the playtest build
+
+- **Build:**
+  - a Windows build Henry can start with a double-click;
+  - a choice of Terran or Zerg, with sides picked at random;
+  - a replay saved for every match;
+  - a short way to leave notes after a match.
+- **Check:** Henry plays.
+
+**The question this whole plan exists to answer:** is placing buildings and queueing units while the bot fights fun?
+
+## Still open (from the design)
+
+- How deep-tech answers should count in a team's value. This only matters once the scorecard is built.
+- The stand-ins for minimum range, limited lifetime and burrow-only attacks (stage 4).
+- Research costs and times. They're not in the drafts yet, so stage 1 fills them in from Brood War, marked for Henry's review.
+- The sprite route: the Dinosaur's PixelLab walk is next.

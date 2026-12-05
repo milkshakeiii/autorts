@@ -66,6 +66,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Matches are 1v1 to start.
 - Maps are handmade. A match's map is probably random from a pool, with vetoes.
 - The test fights for counterability happen on a mix of terrains, and the goldfish runs on maps with water and cliffs too.
+- *Many Worlds* is not a priority: "I think it might make a good soundtrack and unit art inspiration."
 - The first matches try the experiment: the player places buildings and queues units, and the bot controls the units. "We'll consider other playstyles if we have to."
 - A unit's look is picked from a library of sprites, with color customization available (proposed, with a question mark).
 - A player can only pick sprites that fit the unit: its movement type and attack type, not its size.
@@ -76,7 +77,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 
 Asked one at a time.
 
-- How does *Many Worlds* show up in the game: maps set in its worlds, a sprite library drawn from them, the soundtrack, the story, or some mix?
+- Where does it run: desktop, the browser, phones, or some mix?
 - Waiting on the Nano Banana sprite-sheet research before choosing between 3D models and generated pixel sprites. Henry will run the hands-on test with Claude Code on his computer, where the Gemini CLI is authenticated; the test plan goes in this repo.
 
 Still to ask later:

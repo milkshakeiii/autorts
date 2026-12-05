@@ -29,12 +29,14 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - The reference threats are a fixed group for each game version. Their number "doesn't change the magnitude of the counter-breadth adjustment, which is a separate lever."
 - A team's value is a base value (units and buildings) plus the counter-breadth adjustment.
 - On the price of answers: "it does partially account for that. That seems okay."
+- For the base value, "goldfish army-building is tempting": the bot builds the faction with no enemy, and the test measures the army it fields.
+- "The player would have two scores, a 'raw strength' one and a 'counterability' one, their total score would be calculated from that in an obvious way, and they could update it or see it update as they build their team."
 
 ## Open questions
 
 Asked one at a time.
 
-- The base team value: should it come from a formula over each unit's and building's numbers, or from a hidden build-out test that measures how much army strength the faction fields by a few set times?
+- In the goldfish, should the bot build whatever puts the most army strength on the field by each checkpoint (pure raw power), or the mixed army it would really build in a match?
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

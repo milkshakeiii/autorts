@@ -1,6 +1,6 @@
-# Team value: rules (draft 2)
+# Team value: rules (draft 3)
 
-Claude's draft of exact rules for the approach Henry chose on 2026-12-04: a formula caps each unit while you edit, and coverage fights against a reference library give a counter-breadth adjustment. A team's value is a base value plus that adjustment (Henry, 2026-12-04). The base value isn't designed yet. Nothing here is decided until Henry reviews it. Every number is a first guess, to tune.
+Claude's draft of exact rules for the approach Henry chose on 2026-12-04: a formula caps each unit while you edit, and a team has two scores: **raw strength**, from a goldfish army-building test, and **counterability**, from coverage fights against a reference library (Henry, 2026-12-04). The total comes from those two, and players can see the scores update as they build their team. Nothing here is decided until Henry reviews it. Every number is a first guess, to tune.
 
 Some rules depend on questions still open, such as what you set inside a unit rectangle, how abilities work and how many resources there are. Those spots are marked **Open**.
 
@@ -60,7 +60,22 @@ The threats are a fixed set of unit types, each built exactly at its cap. The fi
 - Exact stats live with the game data.
 - All threats count equally.
 
-## 5. The counter-breadth adjustment (from fights)
+## 5. Raw strength (goldfish army-building)
+
+Henry chose goldfishing for the base value (2026-12-04). The details below are Claude's draft.
+
+- The bot plays the faction alone, with no enemy, on a standard map from the normal start, using a fixed seed.
+- It builds to put as much army strength on the field as it can. **Open:** this, or the mixed army it would build in a real match.
+- **Army strength** at a moment is Σ s (section 2) over the faction's living combat units and attacking buildings. Workers and other buildings don't count.
+  - Adding s is consistent with Lanchester: N identical units have N × s.
+- The test reads army strength at three checkpoints: 4, 8 and 12 minutes of game time.
+- A **reference faction**, fixed for each game version like the reference threats, is goldfished the same way. **Open:** what it is.
+- **Raw strength = 100 × the average, over the three checkpoints, of (your army strength ÷ the reference faction's army strength)**. 100 means "as strong as the reference".
+- Economy, production speed, tech and supply prices, and how strong the units are for their difficulty all show up in this one number. Late units count only once they arrive.
+
+## 6. Counterability (from fights)
+
+Also called the counter-breadth adjustment.
 
 Henry agreed (2026-12-04) that the difficulty of building a unit plays into its fight score. So the two sides of every fight are matched by difficulty D, not by resource cost alone.
 
@@ -88,16 +103,16 @@ Henry agreed (2026-12-04) that the difficulty of building a unit plays into its 
 
 **Step 5: team value.** **V** is the average of the best answers, one per threat.
 
-**Step 6: the adjustment.** The **adjustment = L × V**.
-- **L** is its own lever, tuned separately (Henry, 2026-12-04).
+**Step 6: the score.** **Counterability = 100 × V**, from −100 to +100.
+- It counts toward the total through **L**, its own lever, tuned separately (Henry, 2026-12-04). See section 7.
 - The reference threats are a fixed set for each game version. How many there are doesn't set the size of the adjustment; L does.
 
 **What this means while building**
-- Making a unit stronger raises its scores. That raises the adjustment only in columns where it is your best answer.
-- A unit that is nobody's best answer adds nothing to the adjustment.
+- Making a unit stronger raises its fight scores. That raises counterability only in columns where it is your best answer. It may also raise raw strength, if the goldfish builds that unit.
+- A unit that is nobody's best answer adds nothing to counterability.
 - Leaving a threat unanswered keeps that column low, which leaves room in the budget for making other units stronger.
 
-**A unit's worth to the adjustment** is L × (V − what V would be without it).
+**A unit's worth to counterability** is 100 × (V − what V would be without it).
 
 **Worked example** (four threats, to keep it short):
 
@@ -109,26 +124,27 @@ Henry agreed (2026-12-04) that the difficulty of building a unit plays into its 
 | **Best answer** | **+0.8** | **+0.4** | **−0.3** | **+0.5** |
 
 - V = (0.8 + 0.4 − 0.3 + 0.5) ÷ 4 = 0.35.
-- Without the Catapults, the best answers would be +0.6, −0.4, −0.3 and +0.5. That's V = 0.10, so the Catapults are worth 0.25 × L.
+- Without the Catapults, the best answers would be +0.6, −0.4, −0.3 and +0.5. That's V = 0.10, so the Catapults are worth 25 counterability.
 - Weakening the Catapults until they score +0.7 against Swarm and +0.3 against Armor brings V to 0.30.
 - Weakening the Spearmen instead would change nothing, because they're nobody's best answer.
 
-## 6. Team value and the budget
+## 7. Total and the budget
 
-- **Team value = base value + adjustment.**
-- The base value covers units and buildings before the adjustment. **Open**: not designed yet.
-- A faction can be locked in only if its team value is at or under the budget and every unit is within its cap.
+- **Total = raw strength + L × counterability.** Henry said the total comes from the two scores "in an obvious way", and this sum is Claude's reading of that.
+- A faction can be locked in only if its total is at or under the budget and every unit is within its cap.
+- Both numbers are **Open**: L, and the budget.
 
-## 7. The scorecard
+## 8. The scorecard
 
 Players can open it from the blueprint screen at any time. It shows:
 
 - the grid: a row per unit, a column per threat, each cell's margin, and the best answer in each column highlighted;
-- the team's value against the budget, split into base value and adjustment;
+- raw strength, counterability and the total against the budget;
+- the goldfish: army strength over time against the reference faction's;
 - each unit's worth to the adjustment, and its cap bar;
 - a replay of one of a cell's fights, when you open that cell.
 
-It recomputes in the background after every change and is marked out of date until it finishes. Lock-in waits for an up-to-date scorecard.
+It recomputes in the background after every change, or when the player asks, and is marked out of date until it finishes. Lock-in waits for an up-to-date scorecard.
 
 ## Henry's review notes (2026-12-04)
 
@@ -144,7 +160,7 @@ It recomputes in the background after every change and is marked out of date unt
 
 ## Open
 
-- The base team value, buildings included.
+- What the goldfish bot builds, and the reference faction.
 - The lever L.
 - Whether deep-tech answers should count as much as answers in the opening set.
 

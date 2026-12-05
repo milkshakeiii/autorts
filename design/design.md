@@ -62,12 +62,13 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Buildings can detect.
 - Units also have a number in play at start, as buildings do.
 - Gathering is an ability units can have, with numbers the player sets: one-per-node or multiples-ok gathering, and instant-deposit or carry-it-back gathering.
+- Matches: both live play against another player and play against someone's saved faction run by the bot are options. Start with playing against the AI, for testing.
 
 ## Open questions
 
 Asked one at a time.
 
-- Who do you play a match against: another player live, someone's saved faction played by the bot, or both?
+- In the first matches, does the player just watch, or place buildings and queue units while the bot controls the units (the experiment from earlier)?
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

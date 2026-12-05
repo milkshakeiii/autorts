@@ -99,6 +99,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - A building's production slots (how many units it trains at once) are a number on the building, and a unit's build time is on the unit. Extra slots add to the building's cost (2026-12-05): "flat amount per slot sounds more correct to me." The amount is open.
 - A building that trains several at once needs a longer queue than 5 (2026-12-05). Claude's reading: room for 4 orders waiting beside the ones under way, so 5 in all with one slot (as in Brood War) and 7 for the Hatchery.
 - One kind of invisibility (2026-12-05): "Faithfulness to BW is not really the goal here: let's just make one type of invisibility. It's mana cost and duration or permanence is variable, and attacking breaks invisibility. Just that for now." Cloak, Burrow and the burrowed Lurker's hiding are all this one ability.
+- Each kind of ability has one name and one code path in the code (2026-12-05): "In the code there should only be one name and one code path. If there's a different name in a name field in the team data, that's fine."
 
 ## Open questions
 

@@ -178,6 +178,8 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
 
 ### Stage 7: art
 
+**Before making any skins, stop and ask Henry about their theme, artistic direction and color palette.** The test units don't set the direction. Test custom recoloring on generated sprites first, since how well they recolor may shape the art direction and palette ([`design/art.md`](design/art.md)).
+
 - **Build:**
   - unit sprites, with 8 facings and walk, attack and death animations, from the route that passed Henry's eye in the sprite test;
   - terrain tiles (low and high ground, cliffs, ramps, water, matter, energy);

@@ -96,12 +96,16 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - A player can only pick sprites that fit the unit: its movement type and attack type, not its size.
 - The sprite is scaled up or down based on the unit's size, "a form of customization like color". Art decisions are gathered in [`art.md`](art.md), with Claude's notes on scaling pixel art.
 - The sprite library is 3D models, rendered down to pixel sprites at each unit's size and colors, the way Brood War's units were made. Reopened the same evening: "Maybe this is a reason to use pixel art." Henry asked for a subagent to find out whether Nano Banana can output sprite sheets that animate a full unit.
+- A building's production slots (how many units it trains at once) are a number on the building, and a unit's build time is on the unit. Extra slots add to the building's cost (2026-12-05). How much is open.
+- A building that trains several at once needs a longer queue than 5 (2026-12-05). Claude's reading: room for 4 orders waiting beside the ones under way, so 5 in all with one slot (as in Brood War) and 7 for the Hatchery.
 
 ## Open questions
 
 Asked one at a time.
 
 - Sprites: after the soldier test, Nano Banana is for concept art and standing masters only (Henry watched its walks: none usable). PixelLab's Dinosaur walk passed Henry's gate ("very usable" with PixelLab's own walking template; "night and day" against Nano Banana). The rest of the PixelLab test is running. 3D models remain the fallback. Research summary in [`art.md`](art.md). Henry will run the hands-on test, [`art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), with Claude Code on his computer, where the Gemini CLI is authenticated. It also tests PixelLab, which Henry has API access to, alone and turning Nano Banana's design.
+
+- How much each extra production slot adds to a building's cost.
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

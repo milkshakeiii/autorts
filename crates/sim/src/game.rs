@@ -26,10 +26,14 @@ pub const DEMO_RESOURCES: &str = include_str!("../../../maps/demo.toml");
 
 const MILLI: u64 = 1000;
 /// Most items a building's queue holds, as in Brood War.
-pub const QUEUE_MAX: usize = 5;
+/// Orders a building can hold waiting, beside the ones under way. With one slot
+/// that's 5 in all, as in Brood War; the Hatchery's 3 slots make it 7.
+pub const QUEUE_WAITING: usize = 4;
 /// How close a unit must get to a node or building to use it, beyond its radius.
 /// More than a lone unit's arrival distance, so a unit that stops short still counts.
 const REACH: i64 = 16 * SUB as i64;
+/// How far past reach a gathering worker can be pushed before it walks back.
+const PUSHED: i64 = 8 * SUB as i64;
 
 fn ticks(seconds: f64) -> u32 {
     (seconds * TICKS_PER_SECOND as f64).round().max(1.0) as u32
@@ -513,6 +517,11 @@ impl Game {
         Ok(())
     }
 
+    /// How many orders a building can hold in all: its slots, plus the waiting room.
+    pub fn queue_limit(&self, b: &Building) -> usize {
+        self.building_kinds[b.kind].slots as usize + QUEUE_WAITING
+    }
+
     /// Queues a unit at a building. Its cost is paid now; supply is taken when it
     /// starts.
     pub fn queue_train(&mut self, building: u32, kind: usize, gather: Option<Resource>) -> Result<(), Refusal> {
@@ -525,7 +534,7 @@ impl Game {
         if !self.building_kinds[b.kind].trains.contains(&kind) {
             return Err(Refusal::CantTrainThat);
         }
-        if b.queue.len() + b.active.len() >= QUEUE_MAX {
+        if b.queue.len() + b.active.len() >= self.queue_limit(b) {
             return Err(Refusal::QueueFull);
         }
         self.has_buildings(owner, &self.units[kind].requires.clone())?;
@@ -568,7 +577,7 @@ impl Game {
         if level > r.levels {
             return Err(Refusal::Researched);
         }
-        if b.queue.len() + b.active.len() >= QUEUE_MAX {
+        if b.queue.len() + b.active.len() >= self.queue_limit(b) {
             return Err(Refusal::QueueFull);
         }
         self.has_buildings(owner, &r.requires)?;
@@ -906,6 +915,14 @@ impl Game {
         // Pick a node if there isn't one, or it ran dry.
         let node = match node {
             Some(n) if self.nodes[n].remaining_milli > 0 => n,
+            // A load still goes home from a node that has just run dry.
+            Some(n) if matches!(phase, GatherPhase::ToDropoff { .. }) => n,
+            // The node ran dry under a worker gathering it: let go, and choose again.
+            Some(_) if matches!(phase, GatherPhase::Working { .. } | GatherPhase::Harvesting) => {
+                self.leave_gathering(id);
+                self.tasks.insert(id, Task::Idle);
+                return;
+            }
             _ => {
                 if let Some(old) = node {
                     self.nodes[old].assigned = self.nodes[old].assigned.saturating_sub(1);
@@ -919,13 +936,11 @@ impl Game {
                     self.tasks.insert(id, Task::Gather { resource, node: None, phase: GatherPhase::ToNode { waited: 0 } });
                     return;
                 };
+                // Head there from the next tick. If it's matter standing in for energy,
+                // the worker checks for energy again after each load.
                 self.nodes[n].assigned += 1;
-                if self.nodes[n].resource != resource {
-                    // Stand-in matter gathering until energy is available: re-check later.
-                    self.tasks.insert(id, Task::Gather { resource: Resource::Matter, node: Some(n), phase: GatherPhase::ToNode { waited: 0 } });
-                    return;
-                }
-                n
+                self.tasks.insert(id, Task::Gather { resource: self.nodes[n].resource, node: Some(n), phase: GatherPhase::ToNode { waited: 0 } });
+                return;
             }
         };
         let spec = if self.nodes[node].resource == resource {
@@ -1046,6 +1061,12 @@ impl Game {
                 set(self, GatherPhase::ToNode { waited: 0 });
             }
             GatherPhase::Harvesting => {
+                // Pushed away from the node by other units: walk back first.
+                if dist_to_rect(pos, rect) > r + REACH + PUSHED {
+                    self.nodes[node].harvesters = self.nodes[node].harvesters.saturating_sub(1);
+                    set(self, GatherPhase::ToNode { waited: 0 });
+                    return;
+                }
                 let take = spec.rate_milli_per_tick.min(self.nodes[node].remaining_milli);
                 self.nodes[node].remaining_milli -= take;
                 let p = self.player_mut(owner);
@@ -1406,22 +1427,41 @@ mod tests {
 
     #[test]
     fn gathering_keeps_to_its_sharing_rules_through_both_openings() {
+        // Nine minutes, so that energy nodes and some matter patches run dry.
         let mut g = Game::demo();
         let mut openings = crate::opening::demo_openings();
-        for _ in 0..5 * 60 * TICKS_PER_SECOND {
+        for _ in 0..9 * 60 * TICKS_PER_SECOND {
             crate::opening::step(&mut g, &mut openings);
             let mut working = vec![0; g.nodes.len()];
+            let mut harvesting = vec![0; g.nodes.len()];
+            let mut assigned = vec![0; g.nodes.len()];
             for (&id, t) in &g.tasks {
-                if let Task::Gather { node: Some(n), phase: GatherPhase::Working { .. }, .. } = t {
-                    working[*n] += 1;
-                    let u = g.world.unit(id).unwrap();
-                    // An SCV gathering energy is out of sight inside its Refinery.
-                    assert_eq!(u.hidden, g.nodes[*n].resource == Resource::Energy);
+                let Task::Gather { node: Some(n), phase, .. } = t else { continue };
+                assigned[*n] += 1;
+                let u = g.world.unit(id).unwrap();
+                match phase {
+                    GatherPhase::Working { .. } => {
+                        working[*n] += 1;
+                        // An SCV gathering energy is out of sight inside its Refinery.
+                        assert_eq!(u.hidden, g.nodes[*n].resource == Resource::Energy);
+                    }
+                    GatherPhase::Harvesting => {
+                        harvesting[*n] += 1;
+                        // Gathering happens at the node, not from afar.
+                        let (x, y, w, h) = g.nodes[*n].rect;
+                        let r = g.world.kinds[u.kind].radius as i64;
+                        let d = dist_to_rect(u.pos, (x * TILE, y * TILE, w * TILE, h * TILE));
+                        // (Checked after the movement step, so allow one tick's push.)
+                        assert!(d <= r + REACH + PUSHED + 4 * SUB as i64, "a Drone harvesting from afar: {} px away, radius {} px, tick {}", d / SUB as i64, r / SUB as i64, g.world.tick);
+                    }
+                    _ => {}
                 }
             }
             for (i, n) in g.nodes.iter().enumerate() {
                 assert!(working[i] <= 1, "two SCVs working one node");
                 assert!(n.harvesters <= 3, "more than three Drones on one node");
+                assert_eq!(n.harvesters, harvesting[i], "node {i}'s Drone count is off");
+                assert_eq!(n.assigned, assigned[i], "node {i}'s worker count is off");
             }
             for (&id, t) in &g.tasks {
                 if g.world.unit(id).unwrap().hidden {
@@ -1429,6 +1469,28 @@ mod tests {
                 }
             }
         }
+        assert!(g.nodes.iter().any(|n| n.remaining_milli == 0), "nothing ran dry, so this didn't test it");
         assert!(g.nodes.iter().any(|n| n.harvesters == 3), "no node ever had three Drones (at the end, at least)");
+    }
+
+    #[test]
+    fn a_building_holds_four_orders_waiting_beside_its_slots() {
+        let mut g = Game::demo();
+        rich(&mut g, 1);
+        rich(&mut g, 2);
+        let scv = g.unit_kind_index(0, "scv").unwrap();
+        let drone = g.unit_kind_index(1, "drone").unwrap();
+        let cc = g.buildings.iter().find(|b| b.owner == 1).unwrap().id;
+        let hatch = g.buildings.iter().find(|b| b.owner == 2).unwrap().id;
+        for (b, kind, limit) in [(cc, scv, 5), (hatch, drone, 7)] {
+            for _ in 0..limit {
+                g.queue_train(b, kind, None).unwrap();
+            }
+            assert_eq!(g.queue_train(b, kind, None), Err(Refusal::QueueFull));
+            g.step();
+            let bd = g.building(b).unwrap();
+            assert_eq!(bd.active.len() + bd.queue.len(), limit);
+            assert_eq!(bd.queue.len(), 4);
+        }
     }
 }

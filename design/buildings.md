@@ -11,6 +11,7 @@ Henry's decisions of 2026-12-04.
 - **Vision range**.
 - **Size**.
 - An optional **ranged attack**.
+- Whether it **detects** cloaked units. Buildings can detect, even though they have no abilities in v1.
 - Whether it's a **resource dropoff point**.
 - Whether it's built on a **resource node**. If it is, it has a **collection speed**.
 - Whether it has to be built on the **coast** or on **water**.

@@ -68,4 +68,5 @@ Henry has built creature-building systems a few times before. The attack system 
 ## Cloak and detection
 
 - v1 has cloak and detection.
+- Buildings can detect too (see [`buildings.md`](buildings.md)).
 - Cloak breaks when the unit attacks. "That makes it slightly less punishing if you don't want to have to put detection into every army."

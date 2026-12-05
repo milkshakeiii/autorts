@@ -51,6 +51,7 @@ Henry has built creature-building systems a few times before. The attack system 
   - a boost that costs mana, health, or both (a generalized Stim Pack);
   - then perhaps draining mana in an area (EMP) and a temporary damage-absorbing shield on an ally (Defensive Matrix);
   - then perhaps freezing a unit (Lockdown), under a condition the player picks: ground units, air units, water units, units with low mana, or big units.
+- Henry "could see abilities that trigger on death or on kill". "Dies when it hits" isn't a high priority.
 - Abilities other than basic attacks cost mana.
 - The player chooses each ability's numbers, and every choice is priced.
 - A unit can have a **build ability**. How the building gets built (the worker stays until it's done, starts it and leaves, or is used up) is a property of that ability.

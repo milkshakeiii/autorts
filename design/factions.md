@@ -26,7 +26,7 @@ Each item has Claude's proposed adaptation. None of these is decided until Henry
    - Then perhaps **Lockdown**, "but with a different condition, not 'mechanical'". Its condition is an option the player picks: ground units, air units, water units, units with low mana, or big units.
    - Not chosen: Parasite, Dark Swarm, Consume, Optical Flare and Restoration.
 3. **Transports** (Dropship, Overlord's carrying). Not modeled. **Decided** (Henry: "that looks good"): drop for v1. The Overlord keeps supply and detection.
-4. **Suicide attackers** (Scourge, Infested Terran). *Proposal:* an attack option "dies when it hits", priced in.
+4. **Suicide attackers** (Scourge, Infested Terran). Henry: "Dies when it hits doesn't sound like a high priority, but I could see abilities that trigger on death or on kill." So these two units are left out for now (Claude's reading).
 5. **Larvae.** **Decided** (Henry: "that looks good"): the Hatchery trains Zerg units directly, with a production queue like other buildings.
 6. **Creep.** **Decided** (Henry: "that looks good"): drop. Zerg buildings go anywhere a Drone can build.
 7. **Building morphs** (Hatchery → Lair → Hive, Spire → Greater Spire, Creep Colony → Sunken or Spore). Turning into another building is out of v1. **Decided** (Henry: "that looks good"): Lair, Hive and Greater Spire become separate buildings that act as prerequisites; Sunken and Spore are built directly.

@@ -1,0 +1,44 @@
+# Demo map (draft 1)
+
+Claude's draft of the handmade 1v1 map for the first playable version (Henry: "you can draft it", 2026-12-04). Nothing here is decided until Henry reviews it.
+
+![The demo map](demo.png)
+
+- [`demo.txt`](demo.txt): the map as text, one character per tile.
+- [`make_demo_map.py`](make_demo_map.py): draws it and checks it.
+
+## Layout
+
+- **Size and symmetry:** 96 × 96 tiles. The map has 180° rotational symmetry: player 1 starts top left, player 2 bottom right, and every feature has a twin on the opposite side.
+- **Mains:** each sits on a high-ground plateau in its corner, with one ramp down toward its natural expansion. Each has 8 matter patches and 2 small energy nodes.
+- **Expansions:** each side has three:
+  - a natural just below its ramp (7 matter patches, 1 energy node);
+  - a third along its own map edge (7 matter, 1 energy);
+  - a farther third on the next edge (7 matter, 2 energy).
+- **Centre:** a lake. Each side has a small high-ground hill next to it, with one ramp.
+- **Ponds:** one beside each side's edge third.
+- **Energy:** scattered across the middle ground, unevenly. There are 6 nodes per side outside the bases, so energy pulls armies into the open.
+- **Ground path between the two starts:** 144 tiles, about 48 seconds for a Marine.
+
+**Totals:** 58 matter patches (Brood War style groups) and 24 energy nodes (small and scattered).
+
+## Legend (`demo.txt`)
+
+| Char | Tile | Colour in `demo.png` |
+|---|---|---|
+| `.` | low ground | dark sand |
+| `'` | high ground | light sand |
+| `#` | cliff (only climbers and fliers cross) | dark brown |
+| `/` | ramp | mid sand |
+| `~` | water (only swimmers and fliers cross) | blue |
+| `M` | matter patch | cyan |
+| `E` | energy node (2×2) | green |
+| `1`, `2` | each player's starting main building | red, blue |
+| `B` | an expansion's base spot (4×3) | white |
+
+## Claude's choices, open to change
+
+- **Energy nodes are small,** 2×2 rather than Brood War's 4×2 geysers, since energy is scattered. The drafts' Refinery and Extractor are 2×2 to match.
+- **Amounts:** 1500 per matter patch and 1500 per energy node, as placeholders.
+- **No swimmers yet:** neither Terran nor Zerg swims, so for now the water only blocks walkers and gives fliers a safe path.
+- **Checks:** the script checks that every base can be reached on foot from both starts and that the map is exactly symmetric.

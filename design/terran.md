@@ -68,7 +68,7 @@ Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that shoul
 |---|---|---|---|---|---|---|---|---|---|---|
 | Command Center | 1500 | 75 | 400 / 0 | 4×3 | 10 | 10 | SCV | - | - | Resource dropoff. Starts: 1. Comsat and Nuclear Silo left out |
 | Supply Depot | 500 | 25 | 100 / 0 | 3×2 | 8 | 8 | - | - | - |  |
-| Refinery | 750 | 37.5 | 100 / 0 | 4×2 | 8 | - | - | - | - | On an energy node; one worker inside at a time, 8 energy per trip |
+| Refinery | 750 | 37.5 | 100 / 0 | 2×2 | 8 | - | - | - | - | On an energy node; one worker inside at a time, 8 energy per trip |
 | Barracks | 1000 | 50 | 150 / 0 | 4×3 | 8 | - | Marine, Firebat, Medic, Ghost | Command Center | - |  |
 | Engineering Bay | 850 | 42.5 | 125 / 0 | 4×3 | 8 | - | - | Command Center | Infantry weapons and armor (3 levels each) |  |
 | Missile Turret | 200 | 10 | 75 / 0 | 2×2 | 11 | - | - | Engineering Bay | - | Attack: ranged, 20, 0.63 s, range 7, air only. Detection |

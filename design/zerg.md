@@ -70,7 +70,7 @@ Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that shoul
 | Hatchery | 1250 | 62.5 | 300 / 0 | 4×3 | 10 | 1 | every Zerg unit, 3 at once | - | Burrow; Pneumatized Carapace (Overlord speed, needs Lair); Antennae (Overlord sight, needs Lair) | Resource dropoff. Starts: 1. Trains directly, no larvae |
 | Lair | 1800 | 90 | 150 / 100 | 4×3 | 10 | - | - | Hatchery, Spawning Pool | - | Was a Hatchery upgrade; now a separate building |
 | Hive | 2500 | 125 | 200 / 150 | 4×3 | 10 | - | - | Lair, Queen's Nest | - | Was a Lair upgrade; now a separate building |
-| Extractor | 750 | 37.5 | 50 / 0 | 4×2 | 8 | - | - | - | - | On an energy node; up to 3 Drones gather at once, instant-deposit |
+| Extractor | 750 | 37.5 | 50 / 0 | 2×2 | 8 | - | - | - | - | On an energy node; up to 3 Drones gather at once, instant-deposit |
 | Spawning Pool | 750 | 37.5 | 200 / 0 | 3×2 | 8 | - | - | Hatchery | Metabolic Boost (Zergling speed); Adrenal Glands (Zergling attack speed, needs Hive) |  |
 | Evolution Chamber | 750 | 37.5 | 75 / 0 | 3×2 | 8 | - | - | Hatchery | Melee attacks, missile attacks and carapace (3 levels each) |  |
 | Hydralisk Den | 850 | 42.5 | 100 / 50 | 3×2 | 8 | - | - | Spawning Pool | Muscular Augments (Hydralisk speed); Grooved Spines (+1 Hydralisk range); Lurker Aspect (needs Lair) |  |

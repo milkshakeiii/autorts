@@ -5,7 +5,8 @@
 //!
 //! Keys: the arrow keys scroll, F11 switches between fullscreen and a window, Esc quits.
 //! The pointer scrolls at the screen's edges, and a click or drag on the minimap moves
-//! the camera there.
+//! the camera there. In the sprite demo, a left-click or drag on the map selects and a
+//! right-click moves.
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -22,7 +23,8 @@ use crate::cursor::arrow_rgba;
 use crate::palette::Palette;
 use crate::present::{FB_H, FB_W, Framebuffer, Placement, present};
 use crate::scene::Scene;
-use crate::view::{Camera, EDGE, SCROLL_PER_TICK, draw_frame, minimap_to_world};
+use crate::view::{Camera, EDGE, SCROLL_PER_TICK, VIEW_H, VIEW_W, minimap_to_world};
+use crate::palette;
 
 /// Simulation and drawing ticks per second.
 pub const TICKS_PER_SECOND: u32 = 24;
@@ -39,6 +41,8 @@ struct Input {
     mouse_down: bool,
     /// A press since the last tick, so quick clicks between ticks aren't lost.
     clicked: bool,
+    /// Where a left-button drag on the map started, in world pixels.
+    drag: Option<(i32, i32)>,
 }
 
 struct Gfx {
@@ -61,11 +65,12 @@ pub struct App {
 
 impl App {
     pub fn new(scene: Scene) -> App {
-        let cam = Camera::at_start(&scene.world().map, 1);
+        let cam = scene.start_camera();
+        let pal = scene.palette();
         App {
             scene,
             cam,
-            pal: Palette::debug(),
+            pal,
             fb: Framebuffer::new(),
             input: Input::default(),
             gfx: None,
@@ -100,6 +105,41 @@ impl App {
         Some(self.placement()?.to_logical(p.x, p.y))
     }
 
+    /// The world pixel under the pointer, if the pointer is over the map view.
+    fn pointer_world(&self) -> Option<(i32, i32)> {
+        let (lx, ly) = self.pointer_logical()?;
+        ((0..VIEW_W).contains(&lx) && (0..VIEW_H).contains(&ly)).then_some((lx + self.cam.x, ly + self.cam.y))
+    }
+
+    /// A mouse button pressed or released, for the scenes that take orders.
+    fn mouse(&mut self, button: MouseButton, pressed: bool) {
+        if !self.scene.takes_orders() {
+            return;
+        }
+        match (button, pressed) {
+            (MouseButton::Left, true) => self.input.drag = self.pointer_world(),
+            (MouseButton::Left, false) => {
+                let Some((x0, y0)) = self.input.drag.take() else { return };
+                // Released off the map: end the box at the view's edge.
+                let (x1, y1) = match self.pointer_logical() {
+                    Some((lx, ly)) => (lx.clamp(0, VIEW_W - 1) + self.cam.x, ly.clamp(0, VIEW_H - 1) + self.cam.y),
+                    None => (x0, y0),
+                };
+                if (x1 - x0).abs() < 4 && (y1 - y0).abs() < 4 {
+                    self.scene.click(x0, y0);
+                } else {
+                    self.scene.select_box(x0, y0, x1, y1);
+                }
+            }
+            (MouseButton::Right, true) => {
+                if let Some((x, y)) = self.pointer_world() {
+                    self.scene.command(x, y);
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// One fixed tick: the world, scrolling and minimap clicks.
     fn update(&mut self) {
         self.scene.step();
@@ -113,6 +153,7 @@ impl App {
         let pointer = self.pointer_logical();
         if let (Some((lx, ly)), true) = (pointer, self.focused) {
             if (self.input.mouse_down || self.input.clicked)
+                && self.input.drag.is_none()
                 && let Some((wx, wy)) = minimap_to_world(map, lx, ly)
             {
                 self.cam.center_on(wx, wy, map);
@@ -128,7 +169,16 @@ impl App {
     }
 
     fn redraw(&mut self) {
-        draw_frame(&mut self.fb, self.scene.world(), self.scene.game(), self.cam);
+        self.scene.draw(&mut self.fb, self.cam);
+        // The selection box being dragged, clipped to the map view.
+        if let (Some((x0, y0)), Some((lx, ly))) = (self.input.drag, self.pointer_logical()) {
+            let (ax, ay) = (x0 - self.cam.x, y0 - self.cam.y);
+            let (bx, by) = (lx.clamp(0, VIEW_W - 1), ly.clamp(0, VIEW_H - 1));
+            let (l, t, r, b) = (ax.min(bx), ay.min(by).max(0), ax.max(bx), ay.max(by).min(VIEW_H - 1));
+            if r > l && b > t {
+                self.fb.rect_outline(l, t, r - l + 1, b - t + 1, palette::SELECT);
+            }
+        }
         let Some(g) = self.gfx.as_mut() else { return };
         let size = g.window.inner_size();
         let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
@@ -221,11 +271,15 @@ impl ApplicationHandler for App {
             }
             WindowEvent::CursorMoved { position, .. } => self.input.pointer = Some(position),
             WindowEvent::CursorLeft { .. } => self.input.pointer = None,
-            WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {
-                self.input.mouse_down = state == ElementState::Pressed;
-                if self.input.mouse_down {
-                    self.input.clicked = true;
+            WindowEvent::MouseInput { state, button, .. } => {
+                let pressed = state == ElementState::Pressed;
+                if button == MouseButton::Left {
+                    self.input.mouse_down = pressed;
+                    if pressed {
+                        self.input.clicked = true;
+                    }
                 }
+                self.mouse(button, pressed);
             }
             WindowEvent::RedrawRequested => self.redraw(),
             _ => {}

@@ -3,6 +3,8 @@
 //! `autorts` opens the game. For now it shows the economy demo: the two scripted
 //! openings building their bases. Options:
 //! - `--movement`: show stage 2's movement demo instead.
+//! - `--sprites`: show the sprite demo instead: the sprite test's units, to select
+//!   and move. Without a window (`--frames`, `--screenshot`) they follow a script.
 //! - `--map PATH`: show a map file instead of the built-in demo map (with no units).
 //! - `--screenshot PATH`: save one frame as a PNG instead of opening a window.
 //!   With it: `--size WxH` (default 1920x1080) and `--camera X,Y` (world pixels;
@@ -34,6 +36,7 @@ fn main() -> ExitCode {
     let mut camera: Option<(i32, i32)> = None;
     let mut ticks: u64 = 0;
     let mut movement = false;
+    let mut sprites = false;
     let mut frames: Option<PathBuf> = None;
     let mut every: u64 = 12;
     while let Some(a) = args.next() {
@@ -41,6 +44,7 @@ fn main() -> ExitCode {
         match a.as_str() {
             "--map" => map_path = Some(value().into()),
             "--movement" => movement = true,
+            "--sprites" => sprites = true,
             "--frames" => frames = Some(value().into()),
             "--every" => match value().parse() {
                 Ok(n) if n > 0 => every = n,
@@ -60,7 +64,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [--movement | --map PATH] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [--movement | --sprites | --map PATH] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             other => return fail(&format!("unknown option {other}")),
@@ -77,10 +81,11 @@ fn main() -> ExitCode {
                 Err(e) => return fail(&format!("bad map: {e}")),
             }
         }
+        None if sprites => Scene::sprites(frames.is_some() || shot.is_some()),
         None if movement => Scene::movement(),
         None => Scene::economy(),
     };
-    let mut cam = Camera::at_start(&scene.world().map, 1);
+    let mut cam = scene.start_camera();
     if let Some((x, y)) = camera {
         cam = Camera { x, y };
         cam.clamp(&scene.world().map);

@@ -1,0 +1,228 @@
+//! Unit sprites: one indexed atlas, and where each frame is in it.
+//!
+//! For now the only set is the sprite test's three units (scout, Dinosaur,
+//! Megabeast), exported by `art-tests/nano-banana-sprites/export_demo.py` into
+//! `assets/test-sprites`. See `design/sprite-sheets.md` for what the anchors and
+//! strides are and how they were measured.
+
+use crate::palette::{Index, Palette};
+use crate::present::{FB_W, Framebuffer};
+
+/// Palette entries from here up are the sprites' colors; below are the game's own.
+pub const FIRST_INDEX: usize = 56;
+
+/// Facings, in the order a unit's frames are kept: clockwise from south.
+pub const FACINGS: [&str; 8] = ["S", "SE", "E", "NE", "N", "NW", "W", "SW"];
+
+const TEST_TXT: &str = include_str!("../assets/test-sprites/sprites.txt");
+const TEST_PNG: &[u8] = include_bytes!("../assets/test-sprites/atlas.png");
+
+/// One frame: its rectangle in the atlas, and the point it stands on.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Frame {
+    pub x: usize,
+    pub y: usize,
+    pub w: usize,
+    pub h: usize,
+    /// The ground point (the feet), from the frame's top left.
+    pub ax: f32,
+    pub ay: f32,
+    /// For jump frames: each foot's height below the ground point (negative: lifted).
+    pub feet: Option<(f32, f32)>,
+}
+
+/// One unit's frames, per facing.
+#[derive(Debug, Default)]
+pub struct UnitSprites {
+    pub name: String,
+    /// World pixels a second.
+    pub speed: f32,
+    /// 1 small to 4 huge.
+    pub size: u32,
+    /// How far the unit moves per walk frame, in pixels, so its feet stay planted.
+    pub stride: [f32; 8],
+    pub stand: [Frame; 8],
+    pub walk: [Vec<Frame>; 8],
+    pub jump: [Vec<Frame>; 8],
+}
+
+/// A set of unit sprites and the atlas they're drawn from.
+pub struct SpriteSet {
+    pub units: Vec<UnitSprites>,
+    atlas_w: usize,
+    atlas: Vec<Index>,
+    /// The atlas's palette: 256 colors, of which entries from `FIRST_INDEX` are used.
+    colors: Vec<[u8; 3]>,
+}
+
+fn facing_index(s: &str) -> Result<usize, String> {
+    FACINGS.iter().position(|&f| f == s).ok_or_else(|| format!("unknown facing {s}"))
+}
+
+impl SpriteSet {
+    /// The sprite test's units.
+    pub fn test_units() -> SpriteSet {
+        SpriteSet::parse(TEST_TXT, TEST_PNG).expect("the test sprites in assets/test-sprites")
+    }
+
+    /// Reads a sprite list and its atlas, an 8-bit indexed PNG.
+    pub fn parse(text: &str, png_bytes: &[u8]) -> Result<SpriteSet, String> {
+        let mut decoder = png::Decoder::new(png_bytes);
+        decoder.set_transformations(png::Transformations::IDENTITY);
+        let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
+        let info = reader.info();
+        if info.color_type != png::ColorType::Indexed || info.bit_depth != png::BitDepth::Eight {
+            return Err("the atlas must be an 8-bit indexed PNG".into());
+        }
+        let plte = info.palette.as_ref().ok_or("the atlas has no palette")?;
+        let mut colors = vec![[0u8; 3]; 256];
+        for (i, c) in plte.chunks_exact(3).take(256).enumerate() {
+            colors[i] = [c[0], c[1], c[2]];
+        }
+        let mut atlas = vec![0; reader.output_buffer_size()];
+        let frame = reader.next_frame(&mut atlas).map_err(|e| e.to_string())?;
+        let atlas_w = frame.width as usize;
+        let atlas_h = frame.height as usize;
+        atlas.truncate(atlas_w * atlas_h);
+
+        let mut units: Vec<UnitSprites> = Vec::new();
+        let find = |units: &mut Vec<UnitSprites>, name: &str| units.iter().position(|u| u.name == name).ok_or_else(|| format!("unit {name} isn't declared"));
+        for (n, line) in text.lines().enumerate() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let bad = |what: &str| format!("line {}: {what}", n + 1);
+            let p: Vec<&str> = line.split_whitespace().collect();
+            let num = |i: usize| -> Result<f32, String> { p.get(i).and_then(|s| s.parse().ok()).ok_or_else(|| bad("expected a number")) };
+            match p[0] {
+                "unit" if p.len() == 4 => units.push(UnitSprites { name: p[1].into(), speed: num(2)?, size: num(3)? as u32, ..Default::default() }),
+                "stride" if p.len() == 4 => {
+                    let u = find(&mut units, p[1])?;
+                    units[u].stride[facing_index(p[2])?] = num(3)?;
+                }
+                "frame" if p.len() == 11 || p.len() == 13 => {
+                    let u = find(&mut units, p[1])?;
+                    let fi = facing_index(p[2])?;
+                    let index = num(4)? as usize;
+                    let f = Frame {
+                        x: num(5)? as usize,
+                        y: num(6)? as usize,
+                        w: num(7)? as usize,
+                        h: num(8)? as usize,
+                        ax: num(9)?,
+                        ay: num(10)?,
+                        feet: if p.len() == 13 { Some((num(11)?, num(12)?)) } else { None },
+                    };
+                    if f.x + f.w > atlas_w || f.y + f.h > atlas_h {
+                        return Err(bad("the frame is outside the atlas"));
+                    }
+                    let list = match p[3] {
+                        "stand" => {
+                            units[u].stand[fi] = f;
+                            continue;
+                        }
+                        "walk" => &mut units[u].walk[fi],
+                        "jump" => &mut units[u].jump[fi],
+                        other => return Err(bad(&format!("unknown animation {other}"))),
+                    };
+                    if index != list.len() {
+                        return Err(bad("frames must come in order"));
+                    }
+                    list.push(f);
+                }
+                _ => return Err(bad("unknown line")),
+            }
+        }
+        for u in &units {
+            for (fi, facing) in FACINGS.iter().enumerate() {
+                if u.walk[fi].is_empty() || u.stand[fi].w == 0 || u.stride[fi] <= 0.0 {
+                    return Err(format!("{} has no stand, walk or stride facing {facing}", u.name));
+                }
+            }
+        }
+        Ok(SpriteSet { units, atlas_w, atlas, colors })
+    }
+
+    /// Puts the sprites' colors into the palette, from `FIRST_INDEX` up.
+    pub fn set_palette(&self, pal: &mut Palette) {
+        for i in FIRST_INDEX..256 {
+            pal.set(i as Index, self.colors[i]);
+        }
+    }
+
+    /// The atlas index at a frame's pixel; 0 is transparent.
+    pub fn pixel(&self, f: &Frame, x: usize, y: usize) -> Index {
+        self.atlas[(f.y + y) * self.atlas_w + f.x + x]
+    }
+
+    /// Draws a frame with its top-left corner at a screen point, clipped to the
+    /// screen's top `clip_h` rows.
+    pub fn draw(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, clip_h: i32) {
+        for r in 0..f.h as i32 {
+            let sy = top + r;
+            if sy < 0 || sy >= clip_h {
+                continue;
+            }
+            let src = &self.atlas[(f.y + r as usize) * self.atlas_w + f.x..][..f.w];
+            let row = sy as usize * FB_W;
+            for (c, &i) in src.iter().enumerate() {
+                let sx = left + c as i32;
+                if i != 0 && sx >= 0 && (sx as usize) < FB_W {
+                    fb.px[row + sx as usize] = i;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_units_load_with_every_facing() {
+        let s = SpriteSet::test_units();
+        let names: Vec<&str> = s.units.iter().map(|u| u.name.as_str()).collect();
+        assert_eq!(names, ["scout", "dinosaur", "megabeast"]);
+        for u in &s.units {
+            for (fi, facing) in FACINGS.iter().enumerate() {
+                // Each walk is a loop of several frames, and every frame has pixels.
+                assert!(u.walk[fi].len() >= 4, "{} {facing}", u.name);
+                for f in u.walk[fi].iter().chain(u.jump[fi].iter()).chain([&u.stand[fi]]) {
+                    let opaque = (0..f.h).flat_map(|y| (0..f.w).map(move |x| (x, y))).filter(|&(x, y)| s.pixel(f, x, y) != 0).count();
+                    assert!(opaque > 0, "{} {facing} has an empty frame", u.name);
+                    for (x, y) in (0..f.h).flat_map(|y| (0..f.w).map(move |x| (x, y))) {
+                        let i = s.pixel(f, x, y);
+                        assert!(i == 0 || i as usize >= FIRST_INDEX, "a sprite pixel uses one of the game's own colors");
+                    }
+                }
+            }
+        }
+        // Only the scout and the Dinosaur jump.
+        assert!(s.units[0].jump.iter().all(|j| !j.is_empty()));
+        assert!(s.units[1].jump.iter().all(|j| !j.is_empty()));
+        assert!(s.units[2].jump.iter().all(|j| j.is_empty()));
+    }
+
+    /// The west side is the east side mirrored: same sizes, and the ground point
+    /// mirrored across the frame.
+    #[test]
+    fn west_mirrors_east() {
+        let s = SpriteSet::test_units();
+        for u in &s.units {
+            for (e, w) in [(1, 7), (2, 6), (3, 5)] {
+                for (fe, fw) in u.walk[e].iter().zip(&u.walk[w]) {
+                    assert_eq!((fe.w, fe.h), (fw.w, fw.h));
+                    assert!((fe.ax - (fw.w as f32 - 1.0 - fw.ax)).abs() < 0.11, "{} {}", u.name, FACINGS[w]);
+                    for y in 0..fe.h {
+                        for x in 0..fe.w {
+                            assert_eq!(s.pixel(fe, x, y), s.pixel(fw, fe.w - 1 - x, y));
+                        }
+                    }
+                }
+                assert_eq!(u.stride[e], u.stride[w]);
+            }
+        }
+    }
+}

@@ -1,7 +1,8 @@
 //! The shared 256-color palette.
 //!
 //! Every pixel on screen is an index into this palette. Indices 8 to 15 are reserved
-//! for player color. Until the art exists, the terrain uses flat debug colors that
+//! for player color, and 56 to 255 are the unit sprites' colors (see `sprites`).
+//! Until the art exists, the terrain uses flat debug colors that
 //! match `maps/demo.png`.
 
 /// A palette index.
@@ -48,6 +49,9 @@ pub const BAR_WORK: Index = 43;
 pub const DRY: Index = 44;
 pub const DRY_EDGE: Index = 45;
 pub const TEXT_DIM: Index = 46;
+pub const PEBBLE_LOW: Index = 47;
+pub const PEBBLE_HIGH: Index = 48;
+pub const SELECT: Index = 49;
 
 /// The palette's colors, as 0x00RRGGBB.
 pub struct Palette {
@@ -110,7 +114,16 @@ impl Palette {
         set(DRY, rgb(120, 110, 96));
         set(DRY_EDGE, rgb(96, 88, 76));
         set(TEXT_DIM, rgb(160, 166, 176));
+        // Pebbles on the ground, so feet that slide show.
+        set(PEBBLE_LOW, rgb(118, 98, 70));
+        set(PEBBLE_HIGH, rgb(160, 142, 102));
+        set(SELECT, rgb(60, 230, 80));
         Palette { colors }
+    }
+
+    /// Sets an index's color.
+    pub fn set(&mut self, i: Index, c: [u8; 3]) {
+        self.colors[i as usize] = rgb(c[0], c[1], c[2]);
     }
 
     /// The color of an index, as 0x00RRGGBB.

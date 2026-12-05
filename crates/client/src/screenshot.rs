@@ -5,16 +5,15 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::path::Path;
 
-use crate::palette::Palette;
 use crate::present::{Framebuffer, present};
 use crate::scene::Scene;
-use crate::view::{Camera, draw_frame};
+use crate::view::Camera;
 
 /// Renders one frame as the window would show it at `win_w` × `win_h`, and saves it.
 pub fn save_frame(scene: &Scene, cam: Camera, win_w: usize, win_h: usize, path: &Path) -> std::io::Result<()> {
-    let pal = Palette::debug();
+    let pal = scene.palette();
     let mut fb = Framebuffer::new();
-    draw_frame(&mut fb, scene.world(), scene.game(), cam);
+    scene.draw(&mut fb, cam);
     let mut out = vec![0u32; win_w * win_h];
     present(&fb, &pal, &mut out, win_w, win_h);
     let rgb: Vec<u8> = out.iter().flat_map(|&c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]).collect();
@@ -37,6 +36,8 @@ mod tests {
     use crate::view::{MINIMAP_X, MINIMAP_Y, minimap_color};
     use autorts_sim::map::{DEMO_MAP, Map};
     use autorts_sim::world::World;
+    use crate::palette::Palette;
+    use crate::view::draw_frame;
 
     /// The client's map must match `maps/demo.png`, which the map script draws at
     /// 6 pixels per tile in the same colors.

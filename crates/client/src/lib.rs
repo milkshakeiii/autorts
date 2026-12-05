@@ -7,4 +7,6 @@ pub mod palette;
 pub mod present;
 pub mod scene;
 pub mod screenshot;
+pub mod sprite_demo;
+pub mod sprites;
 pub mod view;

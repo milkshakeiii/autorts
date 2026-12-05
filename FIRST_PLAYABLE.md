@@ -248,6 +248,10 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
 
 **First, a playable movement demo** with the test sprites. Henry: "we should probably do a playable movement demo to check if thte animations string together acceptably as well." Test custom recoloring on generated sprites first, since how well they recolor may shape the art direction and palette ([`design/art.md`](design/art.md)).
 
+- **Walking: built, waiting on Henry's eye** (2026-12-05). `autorts --sprites` opens it: the sprite test's scout, Dinosaur and Megabeast on a small map with a plateau and a ramp. Left-click or drag selects, right-click moves. Walks advance by distance, one frame per stride measured for each facing; units turn one facing a tick and stand once stopped. Run with `--frames` instead, the units follow a script.
+  - [`art-tests/nano-banana-sprites/export_demo.py`](art-tests/nano-banana-sprites/export_demo.py) exports the frames, their ground points and the strides to `crates/client/assets/test-sprites`, in one 200-colour palette.
+  - Still to come: cliff jumps, which need a crossing in the sim.
+
 - **Build:**
   - unit sprites, with 8 facings and walk, attack and death animations, from the route that passed Henry's eye in the sprite test, following [`design/sprite-sheets.md`](design/sprite-sheets.md);
     - attack animations without their projectiles, which are separate sprites;

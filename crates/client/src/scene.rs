@@ -1,5 +1,5 @@
 //! What the window runs and shows. Until the player's controls exist (stage 5),
-//! it's one of the demos.
+//! it's one of the demos. Only the sprite demo takes orders.
 
 use autorts_sim::game::Game;
 use autorts_sim::opening::{Opening, demo_openings};
@@ -7,12 +7,19 @@ use autorts_sim::rng::Rng;
 use autorts_sim::scenario::{DemoGroup, demo_wander, movement_demo};
 use autorts_sim::world::World;
 
+use crate::palette::Palette;
+use crate::present::Framebuffer;
+use crate::sprite_demo::SpriteDemo;
+use crate::view::{Camera, draw_frame};
+
 pub enum Scene {
     /// Stage 2's demo: groups of both factions wandering the map. With no groups,
     /// just a map.
     Movement { world: Box<World>, groups: Vec<DemoGroup>, rng: Rng },
     /// Stage 3's demo: the two scripted openings building their economies.
     Economy { game: Box<Game>, openings: Vec<Opening> },
+    /// The sprite test's units on a small map, to see their animations in play.
+    Sprites(Box<SpriteDemo>),
 }
 
 impl Scene {
@@ -30,18 +37,74 @@ impl Scene {
         Scene::Economy { game: Box::new(Game::demo()), openings: demo_openings() }
     }
 
+    /// The sprite demo. With `scripted`, the units follow a script, for runs without
+    /// a window.
+    pub fn sprites(scripted: bool) -> Scene {
+        Scene::Sprites(Box::new(SpriteDemo::new(scripted)))
+    }
+
     pub fn world(&self) -> &World {
         match self {
             Scene::Movement { world, .. } => world,
             Scene::Economy { game, .. } => &game.world,
+            Scene::Sprites(d) => &d.world,
         }
     }
 
     pub fn game(&self) -> Option<&Game> {
         match self {
-            Scene::Movement { .. } => None,
+            Scene::Movement { .. } | Scene::Sprites(_) => None,
             Scene::Economy { game, .. } => Some(game),
         }
+    }
+
+    pub fn palette(&self) -> Palette {
+        match self {
+            Scene::Sprites(d) => d.palette(),
+            _ => Palette::debug(),
+        }
+    }
+
+    /// Where the camera starts.
+    pub fn start_camera(&self) -> Camera {
+        match self {
+            Scene::Sprites(d) => d.start_camera(),
+            _ => Camera::at_start(&self.world().map, 1),
+        }
+    }
+
+    /// Draws the whole frame.
+    pub fn draw(&self, fb: &mut Framebuffer, cam: Camera) {
+        match self {
+            Scene::Sprites(d) => d.draw(fb, cam),
+            _ => draw_frame(fb, self.world(), self.game(), cam),
+        }
+    }
+
+    /// A left-click on the map at a world pixel. Only the sprite demo takes orders.
+    pub fn click(&mut self, wx: i32, wy: i32) {
+        if let Scene::Sprites(d) = self {
+            d.click(wx, wy);
+        }
+    }
+
+    /// A box dragged on the map, in world pixels.
+    pub fn select_box(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
+        if let Scene::Sprites(d) = self {
+            d.select_box(x0, y0, x1, y1);
+        }
+    }
+
+    /// A right-click on the map at a world pixel.
+    pub fn command(&mut self, wx: i32, wy: i32) {
+        if let Scene::Sprites(d) = self {
+            d.command(wx, wy);
+        }
+    }
+
+    /// Whether the scene takes the player's clicks on the map.
+    pub fn takes_orders(&self) -> bool {
+        matches!(self, Scene::Sprites(_))
     }
 
     /// One tick.
@@ -52,6 +115,7 @@ impl Scene {
                 world.step();
             }
             Scene::Economy { game, openings } => autorts_sim::opening::step(game, openings),
+            Scene::Sprites(d) => d.step(),
         }
     }
 }

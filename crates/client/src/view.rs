@@ -357,13 +357,18 @@ fn draw_minimap_buildings(fb: &mut Framebuffer, game: &Game) {
 
 /// Draws a whole frame. With a game, buildings, loads and the HUD too.
 pub fn draw_frame(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: Camera) {
+    draw_frame_with(fb, world, game, cam, |fb| draw_units(fb, world, cam));
+}
+
+/// Draws a whole frame, with the units drawn by `units` rather than as debug circles.
+pub fn draw_frame_with(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: Camera, units: impl FnOnce(&mut Framebuffer)) {
     fb.px.fill(palette::BLACK);
     draw_world(fb, &world.map, cam);
     if let Some(g) = game {
         draw_dry_nodes(fb, g, cam);
         draw_buildings(fb, g, cam);
     }
-    draw_units(fb, world, cam);
+    units(fb);
     if let Some(g) = game {
         draw_carried(fb, g, cam);
     }

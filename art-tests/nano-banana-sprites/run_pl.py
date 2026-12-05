@@ -5,7 +5,8 @@ facings from text (L1), facings from the Nano Banana master (L2), then its walk 
     python run_pl.py master dinosaur P1_dinosaur_1   # master PNG for L2, from work/extract/
     python run_pl.py l1 dinosaur
     python run_pl.py l2 dinosaur
-    python run_pl.py walk dinosaur l1|l2 MODE [DIRECTION ...]   # MODE: v3 | pixminimax-walking
+    python run_pl.py animate dinosaur l1|l2 KIND MODE [DIRECTION ...]  # KIND walk|attack|death; MODE v3|pixminimax|pixminimax-walking
+    python run_pl.py batch                                      # everything after the gate (see plan_batch)
     python run_pl.py fetch dinosaur l1|l2                       # download the character's ZIP
 
 Everything returned goes to raw/pixellab/<unit>_<route>/; character ids are kept in
@@ -17,7 +18,10 @@ import base64
 import io
 import json
 import sys
+import threading
+import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -50,11 +54,33 @@ MOTION = {
     "dinosaur": "walking in place, legs alternating, tail swaying for balance",
     "airship": "hovering in place, bobbing gently up and down, propellers spinning",
 }
+ATTACK = {
+    "megabeast": "rear back, lunge, gore with the tusks, recover",
+    "dinosaur": "brace, the cannon charges with a yellow glow, a yellow-white lightning bolt fires forward, recoil",
+    "airship": "aim, the cannon fires with a flash and smoke, recoil, settle",
+}
+DEATH = {
+    "megabeast": "struck, legs buckle, collapse, on its side, plates crack, a heap of plates and crystal",
+    "dinosaur": "struck, roars, staggers, falls, on the ground, armour scattered",
+    "airship": ("hit with a burst of flame, the balloon tears, tilting, falling, breaking apart, smoking wreckage on "
+                "the ground"),
+}
+KINDS = {"walk": (MOTION, 8), "attack": (ATTACK, 4), "death": (DEATH, 6)}
 TEMPLATE = {"megabeast": "custom", "dinosaur": "mannequin", "airship": "custom"}
+LOCK = threading.Lock()
 
 
 def ids() -> dict:
     return json.loads(IDS.read_text()) if IDS.exists() else {}
+
+
+def update_ids(fn) -> dict:
+    """Read-modify-write raw/pixellab/ids.json under a lock (threads share it)."""
+    with LOCK:
+        d = ids()
+        fn(d)
+        save_ids(d)
+        return d
 
 
 def save_ids(d: dict) -> None:
@@ -75,6 +101,10 @@ def make_master(unit: str, stem: str) -> Path:
     its feet 80% down. A unit 1-2 px too wide loses its outermost columns (noted)."""
     a = np.asarray(Image.open(HERE / "work" / "extract" / f"{stem}.png").convert("RGBA")).copy()
     op = a[..., 3] > 128
+    # magenta fringe left from the keyed backdrop (strict, so violet crystals are kept)
+    r, g, bl = (a[..., i].astype(int) for i in range(3))
+    fringe = op & (r > 200) & (bl > 200) & (g < 100) & (abs(r - bl) < 50)
+    op &= ~fringe
     a[~op] = 0
     h, w = a.shape[:2]
     cut = max(0, w - SIZE)
@@ -94,7 +124,7 @@ def make_master(unit: str, stem: str) -> Path:
     MASTERS.mkdir(parents=True, exist_ok=True)
     p = MASTERS / f"{unit}.png"
     Image.fromarray(out, "RGBA").save(p)
-    d = ids(); d.setdefault(unit, {})["master"] = {"stem": stem, "cut_cols": cut,
+    d = ids(); d.setdefault(unit, {})["master"] = {"stem": stem, "cut_cols": cut, "fringe_px": int(fringe.sum()),
                                                   "colours": int(len(np.unique(q[op], axis=0)))}
     save_ids(d)
     print(p, "cut", cut, "colours", d[unit]["master"]["colours"])
@@ -149,25 +179,105 @@ def l2(unit: str) -> None:
     fetch(unit, "l2")
 
 
-def walk(unit: str, route: str, mode: str, directions: list[str]) -> None:
-    cid = ids()[unit][route]["character_id"]
-    body = {"character_id": cid, "directions": directions or ["south-east"]}
+def anim_body(unit: str, kind: str, mode: str) -> dict:
+    text, n = KINDS[kind][0][unit], KINDS[kind][1]
     if mode == "v3":
-        body |= {"mode": "v3", "action_description": MOTION[unit], "frame_count": 8, "keep_first_frame": False,
-                 "animation_name": f"walk v3"}
-    elif mode == "pixminimax-walking":
-        body |= {"mode": "pixminimax", "template_action": "walking",
-                 "animation_name": "walk pixminimax template"}
-    else:
-        raise SystemExit(f"unknown mode {mode}")
-    r = pl.post("/characters/animations", body, estimate=4 * len(body["directions"]), tag=f"L3_{unit}_{route}_{mode}")
-    print("animation", r.get("animation_group_id"), r.get("directions"), r.get("note"))
-    jobs = [pl.wait(jid) for jid in r["background_job_ids"]]
-    d = ids(); d[unit][route].setdefault("walks", []).append(
-        {"mode": mode, "animation_group_id": r.get("animation_group_id"), "directions": r.get("directions"),
-         "job_usage": [j.get("usage") for j in jobs]})
-    save_ids(d)
-    fetch(unit, route)
+        return {"mode": "v3", "action_description": text, "frame_count": n, "keep_first_frame": False}
+    if mode == "pixminimax-walking":  # PixelLab's own walk, written per direction from the action
+        return {"mode": "pixminimax", "template_action": "walking"}
+    if mode == "pixminimax":  # custom text; frame counts are multiples of 4
+        return {"mode": "pixminimax", "action_description": text, "frame_count": 4 * round(n / 4)}
+    raise SystemExit(f"unknown mode {mode}")
+
+
+def animate(unit: str, route: str, kind: str, mode: str, directions: list[str]) -> str:
+    """One animation (kind + mode) of one character, for the directions it doesn't have
+    yet, all in one animation group. PixelLab accepts only as many directions per request
+    as the account has free job slots, so this submits, waits and repeats until done."""
+    key = f"{kind}_{mode}"
+    out = []
+    for _round in range(12):
+        with LOCK:
+            ent = ids()[unit][route]
+        cid = ent["character_id"]
+        g = ent.get("groups", {}).get(key, {})
+        failed = set(g.get("failed", []))
+        todo = [d for d in directions if d not in g.get("done", []) and d not in failed]
+        if not todo:
+            break
+        body = {"character_id": cid, "directions": todo, "animation_name": key, **anim_body(unit, kind, mode)}
+        if g.get("animation_group_id"):
+            body["animation_group_id"] = g["animation_group_id"]
+        for attempt in range(60):  # wait out a full queue
+            try:
+                r = pl.post("/characters/animations", body, estimate=2 * len(todo), tag=f"{unit}_{route}_{key}")
+                break
+            except RuntimeError as e:
+                if "HTTP 429" not in str(e) or attempt == 59:
+                    raise
+                time.sleep(30)
+        def note(d, r=r):
+            e = d[unit][route].setdefault("groups", {}).setdefault(key, {"done": []})
+            e["animation_group_id"] = r.get("animation_group_id") or e.get("animation_group_id")
+            e.setdefault("jobs", []).append({"directions": r.get("directions"), "job_ids": r.get("background_job_ids")})
+        update_ids(note)
+        for d_, jid in zip(r.get("directions", todo), r["background_job_ids"]):
+            try:
+                j = pl.wait(jid, every=10, limit=1800)
+                def ok(d, d_=d_, j=j):
+                    e = d[unit][route]["groups"][key]
+                    e["done"] = sorted(set(e["done"]) | {d_})
+                    e.setdefault("usage", {})[d_] = j.get("usage")
+                update_ids(ok)
+                out.append(d_)
+            except RuntimeError as err:
+                def bad(d, d_=d_):
+                    e = d[unit][route]["groups"][key]
+                    e["failed"] = sorted(set(e.get("failed", [])) | {d_})
+                update_ids(bad)
+                out.append(f"{d_} FAILED ({str(err)[:200]})")
+    return f"{unit} {route} {key}: {out}"
+
+
+def migrate_gate() -> None:
+    """The gate's walks were recorded as a list; file them as animation groups."""
+    def fix(d):
+        for unit, v in d.items():
+            for route, e in v.items():
+                if isinstance(e, dict) and "walks" in e:
+                    for w in e.pop("walks"):
+                        g = e.setdefault("groups", {}).setdefault(f"walk_{w['mode']}", {"done": []})
+                        g["animation_group_id"] = w["animation_group_id"]
+                        g["done"] = sorted(set(g["done"]) | set(w["directions"]))
+    update_ids(fix)
+
+
+def plan_batch() -> list[tuple]:
+    """Route C (L2) gets everything in all 8 directions; route B (L1) one lower-right v3 walk."""
+    jobs = []
+    for unit in ("megabeast", "dinosaur", "airship"):
+        walk2 = "pixminimax" if unit == "airship" else "pixminimax-walking"
+        for kind, mode in (("walk", "v3"), ("walk", walk2), ("attack", "v3"), ("death", "v3")):
+            jobs.append((unit, "l2", kind, mode, DIRS8))
+        jobs.append((unit, "l1", "walk", "v3", ["south-east"]))
+    return jobs
+
+
+def batch(workers: int = 4) -> None:
+    migrate_gate()
+    with ThreadPoolExecutor(workers) as ex:
+        for line in ex.map(lambda j: _safe(animate, *j), plan_batch()):
+            print(line, flush=True)
+    for unit in ("megabeast", "dinosaur", "airship"):
+        for route in ("l1", "l2"):
+            fetch(unit, route)
+
+
+def _safe(fn, *a):
+    try:
+        return fn(*a)
+    except BaseException as e:  # noqa: BLE001  keep the other jobs going; SystemExit from the budget guard too
+        return f"{a[:4]} FAILED: {e}"
 
 
 def fetch(unit: str, route: str) -> None:
@@ -178,6 +288,10 @@ def fetch(unit: str, route: str) -> None:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["batch"]:
+        batch()
+        sys.exit(0)
     cmd, unit, *rest = sys.argv[1:]
     {"master": lambda: make_master(unit, rest[0]), "l1": lambda: l1(unit), "l2": lambda: l2(unit),
-     "walk": lambda: walk(unit, rest[0], rest[1], rest[2:]), "fetch": lambda: fetch(unit, rest[0])}[cmd]()
+     "animate": lambda: print(animate(unit, rest[0], rest[1], rest[2], rest[3:] or DIRS8)),
+     "fetch": lambda: fetch(unit, rest[0])}[cmd]()

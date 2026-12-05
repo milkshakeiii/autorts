@@ -1,0 +1,392 @@
+#!/usr/bin/env python3
+"""Processing, checks and previews for the PixelLab animations (PLAN.md steps 4 and 5).
+
+After the soldier test, Henry's look at the GIFs is the gate. These numbers only throw
+out obvious failures and give Henry something to point at.
+
+PixelLab delivers each frame as a separate PNG on one canvas per animation, with
+transparency, at native pixels. So there is no grid to recover and no magenta to key.
+Frames are kept where PixelLab put them: no realignment, since snapping the ground
+contact would erase the Airship's bob and the deaths' falls. Drift is measured instead.
+sprites/ are mapped to the plan's shared palette (24 colours plus a 4-step team ramp per
+unit); sheets/ and previews/ show the frames as delivered, which is what Henry judges.
+
+    python check.py            # sprites/, sheets/, previews/, work/metrics.json, work/results_table.md
+
+Inputs: raw/pixellab/<unit>_<route>/zip/ (PixelLab's character export) and
+work/masters/<unit>.png (the Nano Banana master).
+"""
+from __future__ import annotations
+
+import colorsys
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "soldier"))  # soldier/check.py imports its own make_templates
+_spec = importlib.util.spec_from_file_location("soldier_check", HERE / "soldier" / "check.py")
+soldier = importlib.util.module_from_spec(_spec)  # fonts, the ground colour and the palette fit
+_spec.loader.exec_module(soldier)
+
+RAW = HERE / "raw" / "pixellab"
+UNITS = ["megabeast", "dinosaur", "airship"]
+ROUTES = {"l2": "C", "l1": "B"}
+DIRS = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
+SHORT = dict(zip(DIRS, ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]))
+LABEL = {"walk_v3": "walk, v3 text", "walk_pmm": "walk, PixMiniMax", "attack": "attack, v3 text",
+         "death": "death, v3 text"}
+LABEL_AIR = {**LABEL, "walk_v3": "fly, v3 text", "walk_pmm": "fly, PixMiniMax text"}
+PLAYER = {"blue": None, "red": 0, "teal": 175, "purple": 280, "orange": 28, "brown": "b", "white": "w", "yellow": 55}
+GROUND = soldier.GROUND
+FPS = 10
+
+
+# ---------------------------------------------------------------- loading
+
+def canon(name: str) -> str:
+    n = name.lower()
+    if "attack" in n:
+        return "attack"
+    if "death" in n:
+        return "death"
+    if "pixminimax" in n or "pmm" in n:
+        return "walk_pmm"
+    return "walk_v3"
+
+
+def load_char(unit: str, route: str) -> dict | None:
+    root = RAW / f"{unit}_{route}" / "zip"
+    if not (root / "metadata.json").exists():
+        return None
+    meta = json.loads((root / "metadata.json").read_text())
+    st = meta["states"][0]
+    rot = {d: np.asarray(Image.open(root / p).convert("RGBA")) for d, p in st["frames"]["rotations"].items()}
+    anims = {}
+    for name, dirs in st["frames"].get("animations", {}).items():
+        for d, paths in dirs.items():
+            fr = [np.asarray(Image.open(root / p).convert("RGBA")) for p in paths]
+            # The Airship's PixMiniMax flight was made without keep_first_frame=False, so
+            # PixelLab stored the starting pose as frame 1 of 9. Drop it: the loop is the 8
+            # generated frames. (The template walks have their own 8 frames.)
+            if canon(name) == "walk_pmm" and len(fr) == 9:
+                fr = fr[1:]
+            anims[(canon(name), d)] = fr
+    return {"rot": rot, "anims": anims, "size": st["character"]["size"]}
+
+
+# ---------------------------------------------------------------- measures
+
+def opaque(a: np.ndarray) -> np.ndarray:
+    return a[..., 3] > 128
+
+
+def bbox(m: np.ndarray):
+    ys, xs = np.nonzero(m)
+    return (xs.min(), ys.min(), xs.max(), ys.max()) if len(xs) else None
+
+
+def team_mask(a: np.ndarray) -> np.ndarray:
+    rgb = a[..., :3].astype(float) / 255
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    blue_hue = (b == mx) & (b - np.maximum(r, g) > 0.15)
+    return opaque(a) & blue_hue & (s >= 0.45) & (mx >= 0.25)
+
+
+def iou(a: np.ndarray, b: np.ndarray) -> float:
+    ma, mb = opaque(a), opaque(b)
+    if ma.shape != mb.shape:
+        return float("nan")
+    u = (ma | mb).sum()
+    return float((ma & mb).sum() / u) if u else 1.0
+
+
+def frame_diff(a: np.ndarray, b: np.ndarray) -> float:
+    """Share of pixels that change between two frames (colour or opacity)."""
+    ma, mb = opaque(a), opaque(b)
+    both = ma | mb
+    if not both.any():
+        return 0.0
+    ch = (ma != mb) | (ma & mb & (np.abs(a[..., :3].astype(int) - b[..., :3].astype(int)).sum(-1) > 24))
+    return float(ch[both].mean())
+
+
+def measure(frames: list[np.ndarray], rot: np.ndarray, kind: str) -> dict:
+    boxes = [bbox(opaque(f)) for f in frames]
+    if any(b is None for b in boxes):
+        return {"empty_frames": sum(b is None for b in boxes)}
+    hs = [b[3] - b[1] + 1 for b in boxes]
+    ws = [b[2] - b[0] + 1 for b in boxes]
+    rb = bbox(opaque(rot))
+    rh, rw = rb[3] - rb[1] + 1, rb[2] - rb[0] + 1
+    low = [b[3] for b in boxes]
+    cx = [float(np.median(np.nonzero(opaque(f))[1])) for f in frames]
+    H, W = frames[0].shape[:2]
+    edge = sum(b[0] <= 0 or b[1] <= 0 or b[2] >= W - 1 or b[3] >= H - 1 for b in boxes)
+    ious = [iou(frames[i], frames[i + 1]) for i in range(len(frames) - 1)]
+    diffs = [frame_diff(frames[i], frames[i + 1]) for i in range(len(frames) - 1)]
+    loop = frame_diff(frames[-1], frames[0])
+    tr = team_mask(rot).sum()
+    team = [float(team_mask(f).sum() / tr) if tr else float("nan") for f in frames]
+    ra = opaque(rot).sum()
+    area = [float(opaque(f).sum() / ra) for f in frames]
+    return {
+        "frames": len(frames), "canvas": [W, H],
+        "edge_frames": int(edge),                               # check 1: unit touches the canvas edge
+        "repeats": int(sum(i >= 0.98 and d < 0.02 for i, d in zip(ious, diffs))),  # check 1: repeated pose
+        "area_ratio": [round(min(area), 2), round(max(area), 2)],  # check 3, opaque area vs the rotation sprite
+        "height_dev": [int(min(hs) - rh), int(max(hs) - rh)],   # bounding box vs the rotation (tails swing)
+        "width_dev": [int(min(ws) - rw), int(max(ws) - rw)],
+        "ground_drift": int(max(low) - min(low)),               # lowest opaque row (feet step toward the camera)
+        "centre_drift": round(max(cx) - min(cx), 1),            # check 4, median x
+        "team_ratio": [round(min(team), 2), round(max(team), 2)],  # check 6, vs the rotation sprite
+        "iou_min": round(min(ious), 2) if ious else None,       # check 7
+        "loop_ratio": round(loop / max(np.mean(diffs), 1e-6), 2) if diffs else None,  # check 11
+    }
+
+
+def judge(kind: str, m: dict) -> dict:
+    """Pass/fail on the plan's numeric thresholds, applied loosely: they only flag."""
+    if "empty_frames" in m:
+        return {"empty": False}
+    walk = kind.startswith("walk")
+    j = {"1 layout": m["edge_frames"] == 0 and m["repeats"] == 0}
+    if kind != "death":
+        j["3 scale"] = 0.85 <= m["area_ratio"][0] and m["area_ratio"][1] <= 1.15
+        j["6 team"] = 0.8 <= m["team_ratio"][0] and m["team_ratio"][1] <= 1.2
+    if walk:
+        j["4 anchor"] = m["centre_drift"] <= 1.5
+        j["7 identity"] = (m["iou_min"] or 0) >= 0.8
+        j["11 loop"] = (m["loop_ratio"] or 99) <= 1.5
+    return {k: bool(v) for k, v in j.items()}
+
+
+# ---------------------------------------------------------------- outputs
+
+N_MAIN, N_TEAM = 24, 4
+
+
+def all_frames(chars: dict) -> list[np.ndarray]:
+    return [a for c in chars.values() for a in list(c["rot"].values()) + [f for fr in c["anims"].values() for f in fr]]
+
+
+def palette_for(unit: str, chars: dict) -> tuple[np.ndarray, int, int]:
+    """The plan's palette step: one shared palette per unit, 24 colours plus a 4-step
+    blue team ramp, fitted by k-means over every frame of both routes (soldier/check.py's
+    fit). Also returns how many distinct colours PixelLab delivered (check 5)."""
+    frames = all_frames(chars)
+    delivered = len(np.unique(np.concatenate([a[opaque(a)][:, :3] for a in frames]), axis=0))
+    pal, n_main = soldier.fit_palette(frames, N_MAIN, N_TEAM)
+    return pal, n_main, delivered
+
+
+def save_strip(frames: list[np.ndarray], pal: np.ndarray, n_main: int, path: Path) -> float:
+    """Indexed PNG strip on the unit's palette, frames left to right, index 0 transparent.
+    Returns the mean RGB mapping error."""
+    strip = np.concatenate(frames, axis=1)
+    idx, err = soldier.map_palette(strip, pal, n_main)
+    im = Image.fromarray(idx, "P")
+    flat = [0, 0, 0] + pal.flatten().tolist()
+    im.putpalette(flat + [0] * (768 - len(flat)))
+    im.save(path, transparency=0)
+    return err
+
+
+def recolour(a: np.ndarray, player) -> np.ndarray:
+    if player is None:
+        return a
+    out = a.copy()
+    m = team_mask(a)
+    for y, x in zip(*np.nonzero(m)):
+        r, g, b = (out[y, x, :3] / 255).tolist()
+        h, s, v = colorsys.rgb_to_hsv(r, g, b)
+        if player == "w":
+            nr, ng, nb = colorsys.hsv_to_rgb(0, 0, min(1, 0.35 + v * 0.65))
+        elif player == "b":
+            nr, ng, nb = colorsys.hsv_to_rgb(25 / 360, s * 0.75, v * 0.55)
+        else:
+            nr, ng, nb = colorsys.hsv_to_rgb(player / 360, s, v)
+        out[y, x, :3] = [round(nr * 255), round(ng * 255), round(nb * 255)]
+    return out
+
+
+def up(a: np.ndarray, s: int) -> Image.Image:
+    im = Image.fromarray(a, "RGBA")
+    return im.resize((im.width * s, im.height * s), Image.NEAREST)
+
+
+def save_gif(frames: list[Image.Image], path: Path, duration: int) -> None:
+    sample = frames[:: max(1, len(frames) // 8)]
+    W, H = frames[0].size
+    mosaic = Image.new("RGB", (W, H * len(sample)))
+    for k, f in enumerate(sample):
+        mosaic.paste(f, (0, k * H))
+    ref = mosaic.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    q = [f.quantize(palette=ref, dither=Image.Dither.NONE) for f in frames]
+    q[0].save(path, save_all=True, append_images=q[1:], duration=duration, loop=0)
+
+
+def frame_at(kind: str, n: int, t: int) -> int:
+    """Death plays once and holds; everything else loops."""
+    return min(t, n - 1) if kind == "death" else t % n
+
+
+def anim_gif(unit: str, route: str, kind: str, c: dict, scale: int = 3) -> Path | None:
+    """One animation in all its directions, 4x2, at 10 fps."""
+    dirs = [d for d in DIRS if (kind, d) in c["anims"]]
+    if not dirs:
+        return None
+    fr = {d: c["anims"][(kind, d)] for d in dirs}
+    H, W = fr[dirs[0]][0].shape[:2]
+    cols = min(4, len(dirs))
+    rows = (len(dirs) + cols - 1) // cols
+    TOP, PAD = 22, 6
+    cw, ch = W * scale, H * scale + TOP
+    big = soldier.font(15)
+    ticks = 24 if kind == "death" else max(len(f) for f in fr.values())  # GIFs loop by themselves
+    out = []
+    lab = (LABEL_AIR if unit == "airship" else LABEL).get(kind, kind)
+    for t in range(ticks):
+        im = Image.new("RGB", (cols * (cw + PAD) + PAD, rows * (ch + PAD) + PAD + 26), (30, 30, 30))
+        d = ImageDraw.Draw(im)
+        d.text((PAD, 4), f"{unit}, route {ROUTES[route]}: {lab}. x{scale}, 10 fps", fill=(240, 240, 240), font=big)
+        for i, dd in enumerate(dirs):
+            x0, y0 = PAD + (i % cols) * (cw + PAD), 26 + PAD + (i // cols) * (ch + PAD)
+            d.text((x0 + 2, y0 + 2), dd, fill=(200, 200, 160), font=big)
+            d.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=GROUND)
+            f = fr[dd][frame_at(kind, len(fr[dd]), t)]
+            b = up(f, scale)
+            im.paste(b, (x0, y0 + TOP), b)
+        out.append(im)
+    p = HERE / "previews" / f"{unit}_{route}_{kind}.gif"
+    save_gif(out, p, 1000 // FPS)
+    return p
+
+
+def overview_gif(chars: dict, scale: int = 3) -> Path:
+    """Every unit's route-C animations facing lower right, on one sheet."""
+    kinds = ["walk_v3", "walk_pmm", "attack", "death"]
+    cells = []
+    for u in UNITS:
+        c = chars.get((u, "l2"))
+        for k in kinds:
+            if c and (k, "south-east") in c["anims"]:
+                cells.append((u, k, c["anims"][(k, "south-east")]))
+    W = max(f[0].shape[1] for *_, f in cells) * scale
+    H = max(f[0].shape[0] for *_, f in cells) * scale
+    TOP, PAD, cols = 22, 6, 4
+    rows = (len(cells) + cols - 1) // cols
+    big = soldier.font(15)
+    out = []
+    for t in range(24):
+        im = Image.new("RGB", (cols * (W + PAD) + PAD, rows * (H + TOP + PAD) + PAD), (30, 30, 30))
+        d = ImageDraw.Draw(im)
+        for i, (u, k, fr) in enumerate(cells):
+            x0, y0 = PAD + (i % cols) * (W + PAD), PAD + (i // cols) * (H + TOP + PAD)
+            lab = (LABEL_AIR if u == "airship" else LABEL).get(k, k)
+            d.text((x0 + 2, y0 + 2), f"{u}: {lab}", fill=(240, 240, 240), font=big)
+            d.rectangle([x0, y0 + TOP, x0 + W - 1, y0 + TOP + H - 1], fill=GROUND)
+            b = up(fr[frame_at(k, len(fr), t)], scale)
+            im.paste(b, (x0 + (W - b.width) // 2, y0 + TOP + H - b.height), b)
+        out.append(im)
+    p = HERE / "previews" / "overview_lower_right.gif"
+    save_gif(out, p, 1000 // FPS)
+    return p
+
+
+def contact_sheet(unit: str, route: str, c: dict, scale: int = 2) -> Path:
+    """The master, the 8 rotations, then every animation and direction as a row of frames.
+    x2 rather than the plan's x4: PixelLab's animation canvases are up to 136 px."""
+    rows = []
+    master = np.asarray(Image.open(HERE / "work" / "masters" / f"{unit}.png").convert("RGBA"))
+    rows.append(("master + rotations", [master] + [c["rot"][d] for d in DIRS if d in c["rot"]]))
+    for k in ["walk_v3", "walk_pmm", "attack", "death"]:
+        for d in DIRS:
+            if (k, d) in c["anims"]:
+                rows.append((f"{k} {SHORT[d]}", c["anims"][(k, d)]))
+    LAB, PAD = 130, 4
+    W = max(sum(f.shape[1] * scale + PAD for f in fr) for _, fr in rows) + LAB
+    H = sum(max(f.shape[0] for f in fr) * scale + PAD for _, fr in rows) + PAD
+    out = Image.new("RGB", (W, H), (40, 40, 40))
+    d = ImageDraw.Draw(out)
+    f = soldier.font(13)
+    y = PAD
+    for lab, fr in rows:
+        h = max(a.shape[0] for a in fr) * scale
+        d.text((4, y + h // 2 - 7), lab, fill=(235, 235, 235), font=f)
+        x = LAB
+        for a in fr:
+            d.rectangle([x, y, x + a.shape[1] * scale - 1, y + h - 1], fill=GROUND)
+            b = up(a, scale)
+            out.paste(b, (x, y + h - b.height), b)
+            x += b.width + PAD
+        y += h + PAD
+    p = HERE / "sheets" / f"{unit}_{route}.png"
+    out.save(p)
+    return p
+
+
+def team_sheet(unit: str, c: dict, scale: int = 3) -> Path:
+    a = c["rot"]["south-east"]
+    ims = [up(recolour(a, v), scale) for v in PLAYER.values()]
+    out = Image.new("RGB", (sum(i.width + 6 for i in ims), ims[0].height + 22), (40, 40, 40))
+    d = ImageDraw.Draw(out)
+    x = 0
+    for name, im in zip(PLAYER, ims):
+        d.rectangle([x, 22, x + im.width - 1, 22 + im.height - 1], fill=GROUND)
+        out.paste(im, (x, 22), im)
+        d.text((x + 2, 3), name, fill=(235, 235, 235), font=soldier.font(13))
+        x += im.width + 6
+    p = HERE / "previews" / f"{unit}_team_colours.png"
+    out.save(p)
+    return p
+
+
+# ---------------------------------------------------------------- run
+
+def main() -> None:
+    for sub in ("sprites", "sheets", "previews"):
+        (HERE / sub).mkdir(exist_ok=True)
+    chars = {(u, r): c for u in UNITS for r in ROUTES if (c := load_char(u, r))}
+    metrics, lines = {}, []
+    for u in UNITS:
+        pal, n_main, delivered = palette_for(u, {r: chars[(u, r)] for r in ROUTES if (u, r) in chars})
+        metrics[u] = {"delivered_colours": delivered, "palette": f"{n_main} + {len(pal) - n_main} team"}
+        for r in ROUTES:
+            c = chars.get((u, r))
+            if not c:
+                continue
+            for d in DIRS:
+                if d in c["rot"]:
+                    save_strip([c["rot"][d]], pal, n_main, HERE / "sprites" / f"{u}_{r}_rotation_{SHORT[d]}.png")
+            for (k, d), fr in sorted(c["anims"].items()):
+                m = measure(fr, c["rot"][d], k)
+                j = judge(k, m)
+                err = save_strip(fr, pal, n_main, HERE / "sprites" / f"{u}_{r}_{k}_{SHORT[d]}.png")
+                metrics[u][f"{r}/{k}/{d}"] = {**m, "palette_error": round(err, 1), "checks": j}
+                fails = [n for n, ok in j.items() if not ok]
+                lines.append(f"| {u} | {ROUTES[r]} | {k} | {SHORT[d]} | {m.get('frames')} | {m.get('area_ratio')} | "
+                             f"{m.get('ground_drift')} | {m.get('centre_drift')} | {m.get('team_ratio')} | "
+                             f"{m.get('iou_min')} | {m.get('loop_ratio')} | {', '.join(fails) or 'none'} |")
+            contact_sheet(u, r, c)
+            for k in ["walk_v3", "walk_pmm", "attack", "death"]:
+                anim_gif(u, r, k, c)
+        if (u, "l2") in chars:
+            team_sheet(u, chars[(u, "l2")])
+    overview_gif(chars)
+    (HERE / "work" / "metrics.json").write_text(json.dumps(metrics, indent=1, default=str))
+    head = ("| Unit | Route | Animation | Dir | Frames | Area vs rotation (min, max) | Lowest-row drift px | "
+            "Centre drift px | Team share vs rotation | Min IoU | Loop ratio | Flagged |\n|" + "---|" * 12)
+    (HERE / "work" / "results_table.md").write_text(head + "\n" + "\n".join(lines) + "\n")
+    print("\n".join(lines))
+    print({u: (metrics[u]["delivered_colours"], metrics[u]["palette"]) for u in metrics})
+
+
+if __name__ == "__main__":
+    main()

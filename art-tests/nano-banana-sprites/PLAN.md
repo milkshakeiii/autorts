@@ -18,6 +18,7 @@ The first version of this test used one clockwork soldier and Nano Banana only. 
   - Route A (Nano Banana alone) is dropped.
 - **Henry judges one PixelLab walk before the rest of PixelLab runs.** First make the Dinosaur's facings (L1 and L2) and its walk (L3), and show Henry the walk as a GIF. Run the rest of step 3 only if he thinks it looks believable.
 - **Henry's eye is the gate.** A route is viable only if Henry, watching its GIFs, says the motion looks believable. The numeric checks only throw out obvious failures, and Claude's read never counts as a pass.
+- **Custom recolouring test (added after the gate, at Henry's request).** Before much artistic design, try player-chosen colours on the generated sprites: swap the team ramp to freely chosen colours, and recolour one main material per unit, by palette swap on the indexed sprites. Henry judges the GIFs.
 
 ## Instructions for the Claude Code session running this
 

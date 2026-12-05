@@ -1,5 +1,7 @@
 # Zerg (modeled on Brood War's Zerg): draft 2
 
+> **Superseded by [`../data/zerg.toml`](../data/zerg.toml)** (stage 1, 2026-12-04). The data file is now the source of truth, with research costs and times and every ability's numbers filled in. These tables are kept for reading and aren't updated any more.
+
 Claude's draft for Henry's review. The numbers are Brood War's, from Claude's memory and approximate, converted with the conventions in [`factions.md`](factions.md). Nothing here is decided until Henry reviews it.
 
 Not modeled: larvae (the Hatchery trains directly, 3 at once), creep, the Creep Colony, the Nydus Canal, the Scourge and Infested Terran ("dies when it hits"), Overlord transport, Dark Swarm and Consume.
@@ -11,6 +13,7 @@ Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that shoul
 - **Guardian:** its acid slows.
 - **Queen and Defiler:** Ensnare and Plague without research.
 - **Ultralisk:** its attack cleaves, as an area attack.
+- **Devourer (stage 1):** its acid spores hit only its target for now, so its attack is ranged rather than special. It weakens the target's defenses and slows its attacks, stacking. As an on-hit effect, that keeps it at Brood War's 150/50 under the cost rule.
 - **Drone:** gathers multiples-ok and instant-deposit, so the demo exercises both kinds of gathering (Henry: "let's make the demo exercise both types of resource gathering"). Terran keeps Brood War's one-per-node, carry-it-back gathering. The rates (0.6 matter and 0.4 energy a second per Drone) and the cap of 3 Drones a node are Claude's placeholders.
 - **Drone:** can swim, so it can gather the matter in the demo map's lake (Henry: "let's make Zerg Drones swim"). With instant-deposit gathering it needs no dropoff nearby.
 
@@ -41,7 +44,7 @@ Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that shoul
 | Lurker (burrowed) | special, 20, 1.55, 6, ground (area: a line of spines) | Cloaked while burrowed; Turns back into Lurker |
 | Mutalisk | special, 9, 1.26, 3, both (area: bounces 9, 3, 1) | Turns into Guardian or Devourer |
 | Guardian | ranged, 20, 1.26, 8, ground | Slow: its acid slows the target |
-| Devourer | special, 25, 4.2, 6, air (area: acid spores weaken defenses and slow attacks) | - |
+| Devourer | ranged, 25, 4.2, 6, air | Weaken: its acid spores lower the target's defenses and slow its attacks, stacking |
 | Queen | none | Ensnare: 75 mana, slows in an area; Spawn Broodling: 150 mana, deathtouch on a ground unit, summons 2 Broodlings (research) |
 | Defiler | none | Plague: 150 mana, poison, 300 damage over time in an area, can't kill; Burrow (research) |
 | Ultralisk | special, 20, 0.63, melee, ground (area: cleaves nearby enemies) | - |
@@ -62,7 +65,7 @@ Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that shoul
 | Defiler | 50 / 150 | 150 / 50 | 31.5 | Hatchery | Defiler Mound | No attack. Loses Dark Swarm and Consume |
 | Ultralisk | 200 / 200 | 300 / 100 | 37.8 | Hatchery | Ultralisk Cavern |  |
 | Overlord | 100 / 0 | 100 / 0 | 25.2 | Hatchery | - | Starts: 1. No transport in v1 |
-| Broodling | 0 / 0 | 0 / 0 | 0 | summoned by Queen | - | Brood War's timed life isn't in our rules yet |
+| Broodling | 0 / 0 | 0 / 0 | 0 | summoned by Queen | - | Lives 30 s, like Brood War's timed life |
 
 ## Buildings
 

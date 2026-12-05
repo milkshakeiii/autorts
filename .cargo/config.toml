@@ -1,0 +1,2 @@
+[alias]
+check-data = "run -q -p autorts-tools -- check-data"

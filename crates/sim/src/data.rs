@@ -1,0 +1,558 @@
+//! Game data: factions, their units and buildings, and the shared rules, read from
+//! TOML files in `data/`.
+//!
+//! Units of measure everywhere: seconds, tiles (32 world pixels), tiles per second,
+//! and percentages from 0 to 100. Ids are lower-case names like `siege_tank`, and
+//! "wires" between rectangles (trains, requires, turns into, summons, builds) are
+//! written as ids.
+
+use serde::Deserialize;
+
+/// A faction file: `data/terran.toml`, `data/zerg.toml`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Faction {
+    pub faction: FactionInfo,
+    #[serde(default, rename = "unit")]
+    pub units: Vec<Unit>,
+    #[serde(default, rename = "building")]
+    pub buildings: Vec<Building>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FactionInfo {
+    pub name: String,
+    #[serde(default)]
+    pub modeled_on: Option<String>,
+}
+
+/// A cost in the two resources.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cost {
+    #[serde(default)]
+    pub matter: u32,
+    #[serde(default)]
+    pub energy: u32,
+}
+
+impl Cost {
+    pub fn total(&self) -> u32 {
+        self.matter + self.energy
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Resource {
+    Matter,
+    Energy,
+}
+
+/// Percentages of each attack type's damage that are blocked.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Defenses {
+    pub melee: f64,
+    pub ranged: f64,
+    pub special: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mana {
+    pub start: f64,
+    pub max: f64,
+    /// Per second.
+    pub regen: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Movement {
+    Walk,
+    Climb,
+    Swim,
+    Fly,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AttackType {
+    Melee,
+    Ranged,
+    Special,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Targets {
+    Ground,
+    Air,
+    Both,
+}
+
+/// A basic attack, or any attack a unit or building makes.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Attack {
+    #[serde(rename = "type")]
+    pub kind: AttackType,
+    pub damage: f64,
+    /// Seconds between attacks.
+    pub cooldown: f64,
+    /// Tiles.
+    pub range: f64,
+    /// Tiles; inside this the attack can't hit.
+    #[serde(default)]
+    pub min_range: f64,
+    pub targets: Targets,
+    #[serde(default)]
+    pub area: Option<Area>,
+    /// Effects applied to whatever the attack hits.
+    #[serde(default)]
+    pub effects: Vec<Effect>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AreaShape {
+    /// Everything within the radius of the target.
+    Splash,
+    /// A line from the attacker through the target; the radius is its half-width.
+    Line,
+    /// A cone in front of the attacker.
+    Cone,
+    /// Jumps to further targets within the radius, for less damage each time.
+    Bounce,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Area {
+    pub shape: AreaShape,
+    pub radius: f64,
+}
+
+/// An effect an attack puts on what it hits.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Effect {
+    /// Damage over time.
+    Poison { damage: f64, duration: f64 },
+    /// Slower movement and attacks.
+    Slow { move_percent: f64, attack_percent: f64, duration: f64 },
+    /// Lower defenses and slower attacks, stacking.
+    Weaken { defense_percent: f64, attack_percent: f64, duration: f64, max_stacks: u32 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BuildMode {
+    /// The worker stays until the building is finished (Terran).
+    Stays,
+    /// The worker starts it and leaves (Protoss).
+    Leaves,
+    /// The worker becomes the building (Zerg).
+    UsedUp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sharing {
+    OnePerNode,
+    MultiplesOk,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Deposit {
+    CarryBack,
+    Instant,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LockdownCondition {
+    Ground,
+    Air,
+    Water,
+    LowMana,
+    Big,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Summon {
+    pub unit: String,
+    pub count: u32,
+}
+
+/// An ability inside a unit. `research` names the research that unlocks it; without
+/// one, the unit has it from the start.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Ability {
+    Build { name: String, mode: BuildMode, buildings: Vec<String>, #[serde(default)] research: Option<String> },
+    Repair { name: String, #[serde(default)] research: Option<String> },
+    Gather {
+        name: String,
+        resource: Resource,
+        sharing: Sharing,
+        #[serde(default)]
+        max_per_node: Option<u32>,
+        deposit: Deposit,
+        /// Carry it back: how much one trip brings.
+        #[serde(default)]
+        amount: Option<f64>,
+        /// Carry it back: seconds spent gathering at the node each trip.
+        #[serde(default)]
+        time: Option<f64>,
+        /// Instant deposit: how much a second.
+        #[serde(default)]
+        rate: Option<f64>,
+        /// The building it gathers at, for resources gathered inside one.
+        #[serde(default)]
+        at: Option<String>,
+        #[serde(default)]
+        research: Option<String>,
+    },
+    Detection { name: String, #[serde(default)] research: Option<String> },
+    Cloak { name: String, mana_cost: f64, drain: f64, #[serde(default)] research: Option<String> },
+    /// Hidden and still while burrowed; can't attack.
+    Burrow { name: String, #[serde(default)] research: Option<String> },
+    /// Always hidden (a burrowed form).
+    Hidden { name: String, #[serde(default)] research: Option<String> },
+    Stim {
+        name: String,
+        health_cost: f64,
+        #[serde(default)]
+        mana_cost: f64,
+        attack_speed_percent: f64,
+        move_speed_percent: f64,
+        duration: f64,
+        #[serde(default)]
+        research: Option<String>,
+    },
+    Heal { name: String, health_per_mana: f64, range: f64, #[serde(default)] research: Option<String> },
+    Lockdown {
+        name: String,
+        mana_cost: f64,
+        range: f64,
+        duration: f64,
+        condition: LockdownCondition,
+        #[serde(default)]
+        research: Option<String>,
+    },
+    DefensiveMatrix { name: String, mana_cost: f64, range: f64, absorbs: f64, duration: f64, #[serde(default)] research: Option<String> },
+    Emp { name: String, mana_cost: f64, range: f64, radius: f64, #[serde(default)] research: Option<String> },
+    PoisonCloud {
+        name: String,
+        mana_cost: f64,
+        range: f64,
+        radius: f64,
+        damage: f64,
+        duration: f64,
+        can_kill: bool,
+        #[serde(default)]
+        research: Option<String>,
+    },
+    SlowCloud {
+        name: String,
+        mana_cost: f64,
+        range: f64,
+        radius: f64,
+        move_percent: f64,
+        attack_percent: f64,
+        duration: f64,
+        #[serde(default)]
+        research: Option<String>,
+    },
+    SpellAttack { name: String, mana_cost: f64, range: f64, damage: f64, attack_type: AttackType, #[serde(default)] research: Option<String> },
+    Deathtouch {
+        name: String,
+        mana_cost: f64,
+        range: f64,
+        targets: Targets,
+        #[serde(default)]
+        summons: Option<Summon>,
+        #[serde(default)]
+        research: Option<String>,
+    },
+    /// Turns into another unit. The cost and time are the other unit's.
+    Transform { name: String, into: Vec<String>, #[serde(default)] research: Option<String> },
+}
+
+impl Ability {
+    pub fn name(&self) -> &str {
+        match self {
+            Ability::Build { name, .. }
+            | Ability::Repair { name, .. }
+            | Ability::Gather { name, .. }
+            | Ability::Detection { name, .. }
+            | Ability::Cloak { name, .. }
+            | Ability::Burrow { name, .. }
+            | Ability::Hidden { name, .. }
+            | Ability::Stim { name, .. }
+            | Ability::Heal { name, .. }
+            | Ability::Lockdown { name, .. }
+            | Ability::DefensiveMatrix { name, .. }
+            | Ability::Emp { name, .. }
+            | Ability::PoisonCloud { name, .. }
+            | Ability::SlowCloud { name, .. }
+            | Ability::SpellAttack { name, .. }
+            | Ability::Deathtouch { name, .. }
+            | Ability::Transform { name, .. } => name,
+        }
+    }
+
+    pub fn research(&self) -> Option<&str> {
+        match self {
+            Ability::Build { research, .. }
+            | Ability::Repair { research, .. }
+            | Ability::Gather { research, .. }
+            | Ability::Detection { research, .. }
+            | Ability::Cloak { research, .. }
+            | Ability::Burrow { research, .. }
+            | Ability::Hidden { research, .. }
+            | Ability::Stim { research, .. }
+            | Ability::Heal { research, .. }
+            | Ability::Lockdown { research, .. }
+            | Ability::DefensiveMatrix { research, .. }
+            | Ability::Emp { research, .. }
+            | Ability::PoisonCloud { research, .. }
+            | Ability::SlowCloud { research, .. }
+            | Ability::SpellAttack { research, .. }
+            | Ability::Deathtouch { research, .. }
+            | Ability::Transform { research, .. } => research.as_deref(),
+        }
+    }
+
+    /// The mana it costs to use, if any.
+    pub fn mana_cost(&self) -> f64 {
+        match self {
+            Ability::Cloak { mana_cost, .. }
+            | Ability::Stim { mana_cost, .. }
+            | Ability::Lockdown { mana_cost, .. }
+            | Ability::DefensiveMatrix { mana_cost, .. }
+            | Ability::Emp { mana_cost, .. }
+            | Ability::PoisonCloud { mana_cost, .. }
+            | Ability::SlowCloud { mana_cost, .. }
+            | Ability::SpellAttack { mana_cost, .. }
+            | Ability::Deathtouch { mana_cost, .. } => *mana_cost,
+            _ => 0.0,
+        }
+    }
+
+    /// Worker abilities (building, repairing, gathering) don't count toward the
+    /// energy part of Henry's cost rule.
+    pub fn is_worker_ability(&self) -> bool {
+        matches!(self, Ability::Build { .. } | Ability::Repair { .. } | Ability::Gather { .. })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Unit {
+    pub id: String,
+    pub name: String,
+    pub health: f64,
+    #[serde(default)]
+    pub health_regen: f64,
+    #[serde(default)]
+    pub mana: Option<Mana>,
+    pub defenses: Defenses,
+    /// Tiles per second. Zero for units that can't move.
+    pub speed: f64,
+    /// Empty for units that can't move.
+    pub movement: Vec<Movement>,
+    pub sight: f64,
+    /// 1 small, 2 medium, 3 large.
+    pub size: u32,
+    pub supply: f64,
+    #[serde(default)]
+    pub supply_provided: f64,
+    pub cost: Cost,
+    /// Seconds.
+    pub build_time: f64,
+    /// Buildings that must exist, besides the one that trains it.
+    #[serde(default)]
+    pub requires: Vec<String>,
+    #[serde(default)]
+    pub start_count: u32,
+    /// Seconds before it dies on its own.
+    #[serde(default)]
+    pub lifetime: Option<f64>,
+    #[serde(default, rename = "attack")]
+    pub attacks: Vec<Attack>,
+    #[serde(default, rename = "ability")]
+    pub abilities: Vec<Ability>,
+    /// Why this unit is exempt from Henry's cost rule, if it is.
+    #[serde(default)]
+    pub cost_rule_exempt: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Placement {
+    Land,
+    Coast,
+    Water,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stat {
+    Damage,
+    Range,
+    /// All three defenses.
+    Defense,
+    Speed,
+    Sight,
+    MaxMana,
+    AttackSpeedPercent,
+}
+
+/// What one level of a research does.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResearchEffect {
+    pub units: Vec<String>,
+    pub stat: Stat,
+    pub add: f64,
+}
+
+/// A line inside a building: a research that unlocks abilities (named by the
+/// abilities' `research` fields) or raises stats.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Research {
+    pub id: String,
+    pub name: String,
+    pub cost: Cost,
+    /// Seconds.
+    pub time: f64,
+    #[serde(default = "one")]
+    pub levels: u32,
+    /// Added to the cost for each level after the first.
+    #[serde(default)]
+    pub cost_per_level: Cost,
+    #[serde(default)]
+    pub requires: Vec<String>,
+    #[serde(default)]
+    pub effects: Vec<ResearchEffect>,
+}
+
+fn one() -> u32 {
+    1
+}
+
+fn one_f() -> f64 {
+    1.0
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Building {
+    pub id: String,
+    pub name: String,
+    /// Also sets the build time, through the rules' seconds per HP.
+    pub hp: f64,
+    #[serde(default)]
+    pub health_regen: f64,
+    pub cost: Cost,
+    /// Width and height in tiles.
+    pub size: [u32; 2],
+    pub sight: f64,
+    #[serde(default)]
+    pub supply_provided: f64,
+    /// Resources workers can drop off here.
+    #[serde(default)]
+    pub dropoff: Vec<Resource>,
+    /// The kind of resource node it must be built on, if any.
+    #[serde(default)]
+    pub on_node: Option<Resource>,
+    /// For buildings on nodes: how fast gathering goes here (1 is normal).
+    #[serde(default = "one_f")]
+    pub collection_speed: f64,
+    #[serde(default = "land")]
+    pub placement: Placement,
+    #[serde(default, rename = "attack")]
+    pub attacks: Vec<Attack>,
+    #[serde(default)]
+    pub detection: bool,
+    /// Units it trains.
+    #[serde(default)]
+    pub trains: Vec<String>,
+    /// How many units it trains at once.
+    #[serde(default = "one")]
+    pub production_slots: u32,
+    #[serde(default)]
+    pub requires: Vec<String>,
+    #[serde(default)]
+    pub start_count: u32,
+    #[serde(default, rename = "research")]
+    pub research: Vec<Research>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+fn land() -> Placement {
+    Placement::Land
+}
+
+/// The shared rules: `data/rules.toml`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rules {
+    pub ticks_per_second: u32,
+    pub tile_px: u32,
+    pub max_supply: f64,
+    pub building_defenses: Defenses,
+    pub building_seconds_per_hp: f64,
+    pub starting_resources: Cost,
+    pub cost_rule: CostRule,
+}
+
+/// Henry's cost rule: a unit's energy is the share of its total cost that pays for
+/// its abilities.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CostRule {
+    /// Percent of the total per ability, area attack or on-hit effect the unit has
+    /// without research.
+    pub percent_per_ability: u32,
+    pub max_percent: u32,
+    /// Energy is rounded to a multiple of this; halves round up.
+    pub round_to: u32,
+}
+
+impl Faction {
+    pub fn parse(text: &str) -> Result<Faction, toml::de::Error> {
+        toml::from_str(text)
+    }
+
+    pub fn unit(&self, id: &str) -> Option<&Unit> {
+        self.units.iter().find(|u| u.id == id)
+    }
+
+    pub fn building(&self, id: &str) -> Option<&Building> {
+        self.buildings.iter().find(|b| b.id == id)
+    }
+}
+
+impl Rules {
+    pub fn parse(text: &str) -> Result<Rules, toml::de::Error> {
+        toml::from_str(text)
+    }
+}
+
+/// The data files, built into the program.
+pub const RULES_TOML: &str = include_str!("../../../data/rules.toml");
+pub const TERRAN_TOML: &str = include_str!("../../../data/terran.toml");
+pub const ZERG_TOML: &str = include_str!("../../../data/zerg.toml");

@@ -1,0 +1,12 @@
+[package]
+name = "autorts-tools"
+description = "Command-line tools: the data checker now, the headless match runner later."
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "tools"
+path = "src/main.rs"
+
+[dependencies]
+autorts-sim.workspace = true

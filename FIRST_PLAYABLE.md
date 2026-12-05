@@ -92,6 +92,17 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
   - both factions load and pass the checker;
   - the checker catches a planted mistake of each kind.
 
+**Done (2026-12-04).** `cargo check-data` passes on both factions, and tests plant one mistake of each kind and see it caught.
+- The checker also catches:
+  - duplicate ids;
+  - broken game rules: melee hitting air, flying mixed with other movement, climbing without walking;
+  - misspelled field names.
+- The data files are now the source of truth; the markdown drafts are kept for reading.
+- **For Henry's review:** the research costs and times (Brood War's, as Claude remembers them), and the numbers inside abilities and on-hit effects (Claude's).
+- **Two small changes:**
+  - Energy now rounds halves up, which moves the Siege Tank and Wraith to 185/65 and the Science Vessel to 160/165.
+  - The Devourer's acid spores hit only its target for now, as a stacking on-hit weakening.
+
 ### Stage 2: movement
 
 - **Build:**

@@ -1,0 +1,745 @@
+# Terran: modeled on Brood War's Terran. Converted from design/terran.md (draft 2).
+#
+# This file is now the source of truth for the faction's numbers. Brood War's
+# numbers are from Claude's memory and approximate. The research costs and times,
+# and the numbers inside abilities and attack effects, are Claude's first fill-in,
+# for Henry's review.
+#
+# Units: seconds, tiles (32 world pixels), tiles per second, percent.
+# Wires are ids: a building's `trains`, a unit's `requires`, a Build ability's
+# `buildings`, a Transform's `into`, and an ability's `research`.
+
+[faction]
+name = "Terran"
+modeled_on = "Brood War's Terran"
+
+# ---- Units ----
+
+[[unit]]
+id = "scv"
+name = "SCV"
+health = 60
+defenses = { melee = 0, ranged = 0, special = 20 }
+speed = 3.66
+movement = ["walk"]
+sight = 7
+size = 1
+supply = 1
+cost = { matter = 50, energy = 0 }
+build_time = 12.6
+start_count = 4
+
+[[unit.attack]]
+type = "melee"
+damage = 5
+cooldown = 0.63
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "build"
+name = "Build"
+mode = "stays"
+buildings = ["command_center", "supply_depot", "refinery", "barracks", "engineering_bay", "missile_turret", "academy", "factory", "machine_shop", "armory", "starport", "control_tower", "science_facility", "covert_ops", "physics_lab"]
+
+[[unit.ability]]
+kind = "repair"
+name = "Repair"
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather matter"
+resource = "matter"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8
+time = 3.15
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather energy"
+resource = "energy"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8
+time = 1.55
+at = "refinery"
+
+[[unit]]
+id = "marine"
+name = "Marine"
+health = 40
+defenses = { melee = 0, ranged = 0, special = 20 }
+speed = 2.98
+movement = ["walk"]
+sight = 7
+size = 1
+supply = 1
+cost = { matter = 50, energy = 0 }
+build_time = 15.12
+
+[[unit.attack]]
+type = "ranged"
+damage = 6
+cooldown = 0.63
+range = 4
+targets = "both"
+
+[[unit]]
+id = "firebat"
+name = "Firebat"
+health = 50
+defenses = { melee = 10, ranged = 10, special = 30 }
+speed = 2.98
+movement = ["walk"]
+sight = 7
+size = 1
+supply = 1
+cost = { matter = 35, energy = 40 }
+build_time = 15.12
+requires = ["academy"]
+
+[[unit.attack]]
+type = "special"
+damage = 16
+cooldown = 0.92
+range = 1
+targets = "ground"
+area = { shape = "cone", radius = 1 }
+note = "short cone"
+
+[[unit.ability]]
+kind = "stim"
+name = "Stim"
+health_cost = 20
+attack_speed_percent = 50
+move_speed_percent = 50
+duration = 10
+
+[[unit]]
+id = "medic"
+name = "Medic"
+health = 60
+mana = { start = 50, max = 200, regen = 0.75 }
+defenses = { melee = 10, ranged = 10, special = 30 }
+speed = 2.98
+movement = ["walk"]
+sight = 9
+size = 1
+supply = 1
+cost = { matter = 55, energy = 20 }
+build_time = 18.9
+requires = ["academy"]
+note = "No attack"
+
+[[unit.ability]]
+kind = "heal"
+name = "Heal"
+health_per_mana = 2
+range = 1
+
+[[unit]]
+id = "ghost"
+name = "Ghost"
+health = 45
+mana = { start = 50, max = 200, regen = 0.75 }
+defenses = { melee = 0, ranged = 0, special = 20 }
+speed = 2.98
+movement = ["walk"]
+sight = 9
+size = 1
+supply = 1
+cost = { matter = 75, energy = 25 }
+build_time = 31.5
+requires = ["academy", "covert_ops"]
+
+[[unit.attack]]
+type = "ranged"
+damage = 10
+cooldown = 0.92
+range = 7
+targets = "both"
+
+[[unit.ability]]
+kind = "cloak"
+name = "Cloak"
+mana_cost = 25
+drain = 0.75
+
+[[unit.ability]]
+kind = "lockdown"
+name = "Lockdown"
+mana_cost = 100
+range = 8
+duration = 40
+condition = "big"
+research = "lockdown"
+
+[[unit]]
+id = "vulture"
+name = "Vulture"
+health = 80
+defenses = { melee = 0, ranged = 0, special = 10 }
+speed = 4.76
+movement = ["walk"]
+sight = 8
+size = 2
+supply = 2
+cost = { matter = 75, energy = 0 }
+build_time = 18.9
+note = "Spider Mines left out: they need \"dies when it hits\""
+
+[[unit.attack]]
+type = "ranged"
+damage = 20
+cooldown = 1.26
+range = 5
+targets = "ground"
+
+[[unit]]
+id = "siege_tank"
+name = "Siege Tank"
+health = 150
+defenses = { melee = 10, ranged = 10, special = 10 }
+speed = 2.98
+movement = ["walk"]
+sight = 10
+size = 3
+supply = 2
+cost = { matter = 185, energy = 65 }
+build_time = 31.5
+requires = ["machine_shop"]
+
+[[unit.attack]]
+type = "ranged"
+damage = 30
+cooldown = 1.55
+range = 7
+targets = "ground"
+
+[[unit.ability]]
+kind = "transform"
+name = "Siege Mode"
+into = ["siege_tank_sieged"]
+
+[[unit]]
+id = "siege_tank_sieged"
+name = "Siege Tank (sieged)"
+health = 150
+defenses = { melee = 10, ranged = 10, special = 10 }
+speed = 0
+movement = []
+sight = 10
+size = 3
+supply = 2
+cost = { matter = 0, energy = 0 }
+build_time = 1.26
+note = "Can't move"
+
+[[unit.attack]]
+type = "special"
+damage = 70
+cooldown = 3.15
+range = 12
+min_range = 2
+targets = "ground"
+area = { shape = "splash", radius = 1.25 }
+
+[[unit.ability]]
+kind = "transform"
+name = "Tank Mode"
+into = ["siege_tank"]
+
+[[unit]]
+id = "goliath"
+name = "Goliath"
+health = 125
+defenses = { melee = 10, ranged = 10, special = 10 }
+speed = 3.4
+movement = ["walk"]
+sight = 8
+size = 3
+supply = 2
+cost = { matter = 110, energy = 40 }
+build_time = 25.2
+requires = ["armory"]
+note = "Two basic attacks"
+
+[[unit.attack]]
+type = "ranged"
+damage = 12
+cooldown = 0.92
+range = 6
+targets = "ground"
+
+[[unit.attack]]
+type = "special"
+damage = 20
+cooldown = 0.92
+range = 5
+targets = "air"
+area = { shape = "splash", radius = 0.5 }
+note = "Hellfire missiles"
+
+[[unit]]
+id = "wraith"
+name = "Wraith"
+health = 120
+mana = { start = 50, max = 200, regen = 0.75 }
+defenses = { melee = 0, ranged = 0, special = 0 }
+speed = 4.96
+movement = ["fly"]
+sight = 7
+size = 3
+supply = 2
+cost = { matter = 185, energy = 65 }
+build_time = 37.8
+note = "Two basic attacks"
+
+[[unit.attack]]
+type = "ranged"
+damage = 8
+cooldown = 1.26
+range = 5
+targets = "ground"
+
+[[unit.attack]]
+type = "ranged"
+damage = 20
+cooldown = 0.92
+range = 5
+targets = "air"
+
+[[unit.ability]]
+kind = "cloak"
+name = "Cloak"
+mana_cost = 25
+drain = 0.75
+
+[[unit]]
+id = "science_vessel"
+name = "Science Vessel"
+health = 200
+mana = { start = 50, max = 200, regen = 0.75 }
+defenses = { melee = 10, ranged = 10, special = 10 }
+speed = 3.72
+movement = ["fly"]
+sight = 10
+size = 3
+supply = 2
+cost = { matter = 160, energy = 165 }
+build_time = 50.4
+requires = ["control_tower", "science_facility"]
+note = "No attack"
+
+[[unit.ability]]
+kind = "detection"
+name = "Detection"
+
+[[unit.ability]]
+kind = "defensive_matrix"
+name = "Defensive Matrix"
+mana_cost = 100
+range = 10
+absorbs = 250
+duration = 40
+
+[[unit.ability]]
+kind = "emp"
+name = "EMP"
+mana_cost = 100
+range = 8
+radius = 2
+research = "emp"
+
+[[unit.ability]]
+kind = "poison_cloud"
+name = "Irradiate"
+mana_cost = 75
+range = 9
+radius = 1
+damage = 250
+duration = 23
+can_kill = true
+research = "irradiate"
+
+[[unit]]
+id = "battlecruiser"
+name = "Battlecruiser"
+health = 500
+mana = { start = 50, max = 200, regen = 0.75 }
+defenses = { melee = 30, ranged = 30, special = 30 }
+speed = 1.86
+movement = ["fly"]
+sight = 11
+size = 3
+supply = 6
+cost = { matter = 525, energy = 175 }
+build_time = 83.79
+requires = ["control_tower", "physics_lab"]
+
+[[unit.attack]]
+type = "ranged"
+damage = 25
+cooldown = 1.26
+range = 6
+targets = "both"
+
+[[unit.ability]]
+kind = "spell_attack"
+name = "Yamato"
+mana_cost = 150
+range = 10
+damage = 260
+attack_type = "special"
+
+[[unit]]
+id = "valkyrie"
+name = "Valkyrie"
+health = 200
+defenses = { melee = 20, ranged = 20, special = 20 }
+speed = 4.91
+movement = ["fly"]
+sight = 8
+size = 3
+supply = 3
+cost = { matter = 280, energy = 95 }
+build_time = 31.5
+requires = ["control_tower", "armory"]
+
+[[unit.attack]]
+type = "special"
+damage = 48
+cooldown = 2.69
+range = 6
+targets = "air"
+area = { shape = "splash", radius = 1.5 }
+note = "8 missiles of 6"
+
+# ---- Buildings ----
+
+[[building]]
+id = "command_center"
+name = "Command Center"
+hp = 1500
+cost = { matter = 400, energy = 0 }
+size = [4, 3]
+sight = 10
+supply_provided = 10
+dropoff = ["matter", "energy"]
+trains = ["scv"]
+start_count = 1
+note = "Comsat Station and Nuclear Silo are left out."
+
+[[building]]
+id = "supply_depot"
+name = "Supply Depot"
+hp = 500
+cost = { matter = 100, energy = 0 }
+size = [3, 2]
+sight = 8
+supply_provided = 8
+
+[[building]]
+id = "refinery"
+name = "Refinery"
+hp = 750
+cost = { matter = 100, energy = 0 }
+size = [2, 2]
+sight = 8
+on_node = "energy"
+collection_speed = 1
+
+[[building]]
+id = "barracks"
+name = "Barracks"
+hp = 1000
+cost = { matter = 150, energy = 0 }
+size = [4, 3]
+sight = 8
+trains = ["marine", "firebat", "medic", "ghost"]
+requires = ["command_center"]
+
+[[building]]
+id = "engineering_bay"
+name = "Engineering Bay"
+hp = 850
+cost = { matter = 125, energy = 0 }
+size = [4, 3]
+sight = 8
+requires = ["command_center"]
+
+[[building.research]]
+id = "infantry_weapons"
+name = "Infantry Weapons"
+cost = { matter = 100, energy = 100 }
+time = 167.58
+levels = 3
+cost_per_level = { matter = 75, energy = 75 }
+effects = [
+  { units = ["marine", "ghost"], stat = "damage", add = 1 },
+  { units = ["firebat"], stat = "damage", add = 2 },
+]
+
+[[building.research]]
+id = "infantry_armor"
+name = "Infantry Armor"
+cost = { matter = 100, energy = 100 }
+time = 167.58
+levels = 3
+cost_per_level = { matter = 75, energy = 75 }
+effects = [
+  { units = ["scv", "marine", "firebat", "medic", "ghost"], stat = "defense", add = 10 },
+]
+
+[[building]]
+id = "missile_turret"
+name = "Missile Turret"
+hp = 200
+cost = { matter = 75, energy = 0 }
+size = [2, 2]
+sight = 11
+detection = true
+requires = ["engineering_bay"]
+
+[[building.attack]]
+type = "ranged"
+damage = 20
+cooldown = 0.63
+range = 7
+targets = "air"
+
+[[building]]
+id = "academy"
+name = "Academy"
+hp = 600
+cost = { matter = 150, energy = 0 }
+size = [3, 2]
+sight = 8
+requires = ["barracks"]
+
+[[building.research]]
+id = "u238_shells"
+name = "U-238 Shells"
+cost = { matter = 150, energy = 150 }
+time = 63
+effects = [
+  { units = ["marine"], stat = "range", add = 1 },
+]
+
+[[building.research]]
+id = "caduceus_reactor"
+name = "Caduceus Reactor"
+cost = { matter = 150, energy = 150 }
+time = 104.58
+effects = [
+  { units = ["medic"], stat = "max_mana", add = 50 },
+]
+
+[[building]]
+id = "factory"
+name = "Factory"
+hp = 1250
+cost = { matter = 200, energy = 100 }
+size = [4, 3]
+sight = 8
+trains = ["vulture", "siege_tank", "goliath"]
+requires = ["barracks"]
+
+[[building]]
+id = "machine_shop"
+name = "Machine Shop"
+hp = 750
+cost = { matter = 50, energy = 50 }
+size = [2, 2]
+sight = 8
+requires = ["factory"]
+note = "Was an add-on."
+
+[[building.research]]
+id = "ion_thrusters"
+name = "Ion Thrusters"
+cost = { matter = 100, energy = 100 }
+time = 63
+effects = [
+  { units = ["vulture"], stat = "speed", add = 2.38 },
+]
+
+[[building.research]]
+id = "charon_boosters"
+name = "Charon Boosters"
+cost = { matter = 100, energy = 100 }
+time = 83.79
+effects = [
+  { units = ["goliath"], stat = "range", add = 3 },
+]
+
+[[building]]
+id = "armory"
+name = "Armory"
+hp = 750
+cost = { matter = 100, energy = 50 }
+size = [3, 2]
+sight = 8
+requires = ["factory"]
+
+[[building.research]]
+id = "vehicle_weapons"
+name = "Vehicle Weapons"
+cost = { matter = 100, energy = 100 }
+time = 167.58
+levels = 3
+cost_per_level = { matter = 75, energy = 75 }
+effects = [
+  { units = ["vulture"], stat = "damage", add = 2 },
+  { units = ["siege_tank"], stat = "damage", add = 3 },
+  { units = ["siege_tank_sieged"], stat = "damage", add = 5 },
+  { units = ["goliath"], stat = "damage", add = 1 },
+]
+
+[[building.research]]
+id = "vehicle_plating"
+name = "Vehicle Plating"
+cost = { matter = 100, energy = 100 }
+time = 167.58
+levels = 3
+cost_per_level = { matter = 75, energy = 75 }
+effects = [
+  { units = ["vulture", "siege_tank", "siege_tank_sieged", "goliath"], stat = "defense", add = 10 },
+]
+
+[[building.research]]
+id = "ship_weapons"
+name = "Ship Weapons"
+cost = { matter = 100, energy = 100 }
+time = 167.58
+levels = 3
+cost_per_level = { matter = 50, energy = 50 }
+effects = [
+  { units = ["wraith"], stat = "damage", add = 1 },
+  { units = ["battlecruiser"], stat = "damage", add = 3 },
+  { units = ["valkyrie"], stat = "damage", add = 8 },
+]
+
+[[building.research]]
+id = "ship_plating"
+name = "Ship Plating"
+cost = { matter = 150, energy = 150 }
+time = 167.58
+levels = 3
+cost_per_level = { matter = 75, energy = 75 }
+effects = [
+  { units = ["wraith", "science_vessel", "battlecruiser", "valkyrie"], stat = "defense", add = 10 },
+]
+
+[[building]]
+id = "starport"
+name = "Starport"
+hp = 1300
+cost = { matter = 150, energy = 100 }
+size = [4, 3]
+sight = 8
+trains = ["wraith", "science_vessel", "battlecruiser", "valkyrie"]
+requires = ["factory"]
+
+[[building]]
+id = "control_tower"
+name = "Control Tower"
+hp = 500
+cost = { matter = 50, energy = 50 }
+size = [2, 2]
+sight = 8
+requires = ["starport"]
+note = "Was an add-on."
+
+[[building.research]]
+id = "apollo_reactor"
+name = "Apollo Reactor"
+cost = { matter = 200, energy = 200 }
+time = 104.58
+effects = [
+  { units = ["wraith"], stat = "max_mana", add = 50 },
+]
+
+[[building]]
+id = "science_facility"
+name = "Science Facility"
+hp = 850
+cost = { matter = 100, energy = 150 }
+size = [4, 3]
+sight = 8
+requires = ["starport"]
+
+[[building.research]]
+id = "emp"
+name = "EMP"
+cost = { matter = 200, energy = 200 }
+time = 75.6
+
+[[building.research]]
+id = "irradiate"
+name = "Irradiate"
+cost = { matter = 200, energy = 200 }
+time = 50.4
+
+[[building.research]]
+id = "titan_reactor"
+name = "Titan Reactor"
+cost = { matter = 150, energy = 150 }
+time = 104.58
+effects = [
+  { units = ["science_vessel"], stat = "max_mana", add = 50 },
+]
+
+[[building]]
+id = "covert_ops"
+name = "Covert Ops"
+hp = 750
+cost = { matter = 50, energy = 50 }
+size = [2, 2]
+sight = 8
+requires = ["science_facility"]
+note = "Was an add-on."
+
+[[building.research]]
+id = "lockdown"
+name = "Lockdown"
+cost = { matter = 200, energy = 200 }
+time = 63
+
+[[building.research]]
+id = "ocular_implants"
+name = "Ocular Implants"
+cost = { matter = 100, energy = 100 }
+time = 104.58
+effects = [
+  { units = ["ghost"], stat = "sight", add = 2 },
+]
+
+[[building.research]]
+id = "moebius_reactor"
+name = "Moebius Reactor"
+cost = { matter = 150, energy = 150 }
+time = 104.58
+effects = [
+  { units = ["ghost"], stat = "max_mana", add = 50 },
+]
+
+[[building]]
+id = "physics_lab"
+name = "Physics Lab"
+hp = 600
+cost = { matter = 50, energy = 50 }
+size = [2, 2]
+sight = 8
+requires = ["science_facility"]
+note = "Was an add-on."
+
+[[building.research]]
+id = "colossus_reactor"
+name = "Colossus Reactor"
+cost = { matter = 150, energy = 150 }
+time = 104.58
+effects = [
+  { units = ["battlecruiser"], stat = "max_mana", add = 50 },
+]

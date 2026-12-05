@@ -1,0 +1,24 @@
+# Shared rules for every faction. Units: seconds, tiles, percent.
+
+ticks_per_second = 24
+tile_px = 32
+max_supply = 200
+
+# Every building has the same defenses (Henry): strong against ranged,
+# medium against special, weak against melee. The percentages are Claude's.
+building_defenses = { melee = 0, ranged = 50, special = 25 }
+
+# A building's HP also sets its build time (Henry): 0.05 s per HP, so a
+# 1500 HP Command Center takes 75 s, close to Brood War's.
+building_seconds_per_hp = 0.05
+
+starting_resources = { matter = 50, energy = 0 }
+
+# Henry's cost rule: energy pays for the abilities part of a unit's cost. Each
+# ability, area attack or on-hit effect a unit has without research takes this
+# share of its total cost, up to the maximum. Energy is rounded to a multiple of
+# round_to, halves rounding up.
+[cost_rule]
+percent_per_ability = 25
+max_percent = 75
+round_to = 5

@@ -1,0 +1,734 @@
+# Zerg: modeled on Brood War's Zerg. Converted from design/zerg.md (draft 2).
+#
+# This file is now the source of truth for the faction's numbers. Brood War's
+# numbers are from Claude's memory and approximate. The research costs and times,
+# and the numbers inside abilities and attack effects, are Claude's first fill-in,
+# for Henry's review.
+#
+# Units: seconds, tiles (32 world pixels), tiles per second, percent.
+# Wires are ids: a building's `trains`, a unit's `requires`, a Build ability's
+# `buildings`, a Transform's `into`, and an ability's `research`.
+
+[faction]
+name = "Zerg"
+modeled_on = "Brood War's Zerg"
+
+# ---- Units ----
+
+[[unit]]
+id = "drone"
+name = "Drone"
+health = 40
+health_regen = 0.37
+defenses = { melee = 0, ranged = 0, special = 20 }
+speed = 3.66
+movement = ["walk", "swim"]
+sight = 7
+size = 1
+supply = 1
+cost = { matter = 50, energy = 0 }
+build_time = 12.6
+start_count = 4
+
+[[unit.attack]]
+type = "melee"
+damage = 5
+cooldown = 0.92
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "build"
+name = "Build"
+mode = "used_up"
+buildings = ["hatchery", "lair", "hive", "extractor", "spawning_pool", "evolution_chamber", "hydralisk_den", "spire", "greater_spire", "queens_nest", "defiler_mound", "ultralisk_cavern", "sunken_colony", "spore_colony"]
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather matter"
+resource = "matter"
+sharing = "multiples_ok"
+max_per_node = 3
+deposit = "instant"
+rate = 0.6
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather energy"
+resource = "energy"
+sharing = "multiples_ok"
+max_per_node = 3
+deposit = "instant"
+rate = 0.4
+at = "extractor"
+
+[[unit.ability]]
+kind = "burrow"
+name = "Burrow"
+research = "burrow"
+
+[[unit]]
+id = "zergling"
+name = "Zergling"
+health = 35
+health_regen = 0.37
+defenses = { melee = 0, ranged = 0, special = 20 }
+speed = 4.14
+movement = ["walk"]
+sight = 5
+size = 1
+supply = 0.5
+cost = { matter = 25, energy = 0 }
+build_time = 8.82
+requires = ["spawning_pool"]
+note = "One zergling, half of Brood War's pair"
+
+[[unit.attack]]
+type = "melee"
+damage = 5
+cooldown = 0.34
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "burrow"
+name = "Burrow"
+research = "burrow"
+
+[[unit]]
+id = "hydralisk"
+name = "Hydralisk"
+health = 80
+health_regen = 0.37
+defenses = { melee = 0, ranged = 0, special = 10 }
+speed = 2.72
+movement = ["walk"]
+sight = 6
+size = 2
+supply = 1
+cost = { matter = 75, energy = 25 }
+build_time = 17.64
+requires = ["hydralisk_den"]
+
+[[unit.attack]]
+type = "ranged"
+damage = 10
+cooldown = 0.63
+range = 4
+targets = "both"
+effects = [{ kind = "poison", damage = 6, duration = 3 }]
+
+[[unit.ability]]
+kind = "transform"
+name = "Lurker Aspect"
+into = ["lurker"]
+research = "lurker_aspect"
+
+[[unit.ability]]
+kind = "burrow"
+name = "Burrow"
+research = "burrow"
+
+[[unit]]
+id = "lurker"
+name = "Lurker"
+health = 125
+health_regen = 0.37
+defenses = { melee = 10, ranged = 10, special = 20 }
+speed = 4.33
+movement = ["walk"]
+sight = 8
+size = 2
+supply = 2
+cost = { matter = 110, energy = 40 }
+build_time = 25.2
+requires = ["lair"]
+note = "Can't attack until burrowed"
+
+[[unit.ability]]
+kind = "transform"
+name = "Burrow"
+into = ["lurker_burrowed"]
+
+[[unit]]
+id = "lurker_burrowed"
+name = "Lurker (burrowed)"
+health = 125
+health_regen = 0.37
+defenses = { melee = 10, ranged = 10, special = 20 }
+speed = 0
+movement = []
+sight = 8
+size = 2
+supply = 2
+cost = { matter = 0, energy = 0 }
+build_time = 1.26
+note = "Can't move"
+
+[[unit.attack]]
+type = "special"
+damage = 20
+cooldown = 1.55
+range = 6
+targets = "ground"
+area = { shape = "line", radius = 0.6 }
+note = "a line of spines"
+
+[[unit.ability]]
+kind = "hidden"
+name = "Burrowed"
+
+[[unit.ability]]
+kind = "transform"
+name = "Unburrow"
+into = ["lurker"]
+
+[[unit]]
+id = "mutalisk"
+name = "Mutalisk"
+health = 120
+health_regen = 0.37
+defenses = { melee = 0, ranged = 0, special = 20 }
+speed = 4.96
+movement = ["fly"]
+sight = 7
+size = 1
+supply = 2
+cost = { matter = 100, energy = 100 }
+build_time = 25.2
+requires = ["spire"]
+
+[[unit.attack]]
+type = "special"
+damage = 9
+cooldown = 1.26
+range = 3
+targets = "both"
+area = { shape = "bounce", radius = 1.5 }
+note = "bounces 9, 3, 1"
+
+[[unit.ability]]
+kind = "transform"
+name = "Metamorphosis"
+into = ["guardian", "devourer"]
+
+[[unit]]
+id = "guardian"
+name = "Guardian"
+health = 150
+health_regen = 0.37
+defenses = { melee = 20, ranged = 20, special = 20 }
+speed = 1.86
+movement = ["fly"]
+sight = 11
+size = 3
+supply = 2
+cost = { matter = 110, energy = 40 }
+build_time = 25.2
+requires = ["greater_spire"]
+
+[[unit.attack]]
+type = "ranged"
+damage = 20
+cooldown = 1.26
+range = 8
+targets = "ground"
+effects = [{ kind = "slow", move_percent = 25, attack_percent = 0, duration = 3 }]
+
+[[unit]]
+id = "devourer"
+name = "Devourer"
+health = 250
+health_regen = 0.37
+defenses = { melee = 20, ranged = 20, special = 20 }
+speed = 3.72
+movement = ["fly"]
+sight = 10
+size = 3
+supply = 2
+cost = { matter = 150, energy = 50 }
+build_time = 25.2
+requires = ["greater_spire"]
+
+[[unit.attack]]
+type = "ranged"
+damage = 25
+cooldown = 4.2
+range = 6
+targets = "air"
+effects = [{ kind = "weaken", defense_percent = 10, attack_percent = 15, duration = 30, max_stacks = 9 }]
+
+[[unit]]
+id = "queen"
+name = "Queen"
+health = 120
+health_regen = 0.37
+mana = { start = 50, max = 200, regen = 0.75 }
+defenses = { melee = 0, ranged = 0, special = 10 }
+speed = 4.96
+movement = ["fly"]
+sight = 10
+size = 2
+supply = 2
+cost = { matter = 150, energy = 50 }
+build_time = 31.5
+requires = ["queens_nest"]
+note = "No attack"
+
+[[unit.ability]]
+kind = "slow_cloud"
+name = "Ensnare"
+mana_cost = 75
+range = 9
+radius = 2
+move_percent = 50
+attack_percent = 50
+duration = 20
+
+[[unit.ability]]
+kind = "deathtouch"
+name = "Spawn Broodling"
+mana_cost = 150
+range = 9
+targets = "ground"
+summons = { unit = "broodling", count = 2 }
+research = "spawn_broodling"
+
+[[unit]]
+id = "defiler"
+name = "Defiler"
+health = 80
+health_regen = 0.37
+mana = { start = 50, max = 200, regen = 0.75 }
+defenses = { melee = 10, ranged = 10, special = 20 }
+speed = 2.98
+movement = ["walk"]
+sight = 10
+size = 2
+supply = 2
+cost = { matter = 150, energy = 50 }
+build_time = 31.5
+requires = ["defiler_mound"]
+note = "No attack. Loses Dark Swarm and Consume"
+
+[[unit.ability]]
+kind = "poison_cloud"
+name = "Plague"
+mana_cost = 150
+range = 9
+radius = 2
+damage = 300
+duration = 25
+can_kill = false
+
+[[unit.ability]]
+kind = "burrow"
+name = "Burrow"
+research = "burrow"
+
+[[unit]]
+id = "ultralisk"
+name = "Ultralisk"
+health = 400
+health_regen = 0.37
+defenses = { melee = 10, ranged = 10, special = 10 }
+speed = 3.81
+movement = ["walk"]
+sight = 7
+size = 3
+supply = 4
+cost = { matter = 300, energy = 100 }
+build_time = 37.8
+requires = ["ultralisk_cavern"]
+
+[[unit.attack]]
+type = "special"
+damage = 20
+cooldown = 0.63
+range = 0.5
+targets = "ground"
+area = { shape = "cone", radius = 1 }
+note = "cleaves nearby enemies"
+
+[[unit]]
+id = "overlord"
+name = "Overlord"
+health = 200
+health_regen = 0.37
+defenses = { melee = 0, ranged = 0, special = 0 }
+speed = 0.62
+movement = ["fly"]
+sight = 9
+size = 3
+supply = 0
+supply_provided = 8
+cost = { matter = 100, energy = 0 }
+build_time = 25.2
+start_count = 1
+cost_rule_exempt = "Zerg needs Overlords for supply long before it has any energy."
+note = "No transport in v1"
+
+[[unit.ability]]
+kind = "detection"
+name = "Detection"
+
+[[unit]]
+id = "broodling"
+name = "Broodling"
+health = 30
+health_regen = 0.37
+defenses = { melee = 0, ranged = 0, special = 20 }
+speed = 4.46
+movement = ["walk"]
+sight = 5
+size = 1
+supply = 0
+cost = { matter = 0, energy = 0 }
+build_time = 0
+lifetime = 30
+note = "Lives 30 s, like Brood War's timed life"
+
+[[unit.attack]]
+type = "melee"
+damage = 4
+cooldown = 0.63
+range = 0.5
+targets = "ground"
+
+# ---- Buildings ----
+
+[[building]]
+id = "hatchery"
+name = "Hatchery"
+hp = 1250
+health_regen = 0.37
+cost = { matter = 300, energy = 0 }
+size = [4, 3]
+sight = 10
+supply_provided = 1
+dropoff = ["matter", "energy"]
+trains = ["drone", "zergling", "hydralisk", "mutalisk", "queen", "defiler", "ultralisk", "overlord"]
+production_slots = 3
+start_count = 1
+note = "Trains directly, 3 at once, in place of larvae."
+
+[[building.research]]
+id = "burrow"
+name = "Burrow"
+cost = { matter = 100, energy = 100 }
+time = 50.4
+
+[[building.research]]
+id = "pneumatized_carapace"
+name = "Pneumatized Carapace"
+cost = { matter = 150, energy = 150 }
+time = 83.79
+requires = ["lair"]
+effects = [
+  { units = ["overlord"], stat = "speed", add = 1.86 },
+]
+
+[[building.research]]
+id = "antennae"
+name = "Antennae"
+cost = { matter = 150, energy = 150 }
+time = 83.79
+requires = ["lair"]
+effects = [
+  { units = ["overlord"], stat = "sight", add = 2 },
+]
+
+[[building]]
+id = "lair"
+name = "Lair"
+hp = 1800
+health_regen = 0.37
+cost = { matter = 150, energy = 100 }
+size = [4, 3]
+sight = 10
+requires = ["hatchery", "spawning_pool"]
+note = "Was a Hatchery upgrade; now a separate tech building."
+
+[[building]]
+id = "hive"
+name = "Hive"
+hp = 2500
+health_regen = 0.37
+cost = { matter = 200, energy = 150 }
+size = [4, 3]
+sight = 10
+requires = ["lair", "queens_nest"]
+note = "Was a Lair upgrade; now a separate tech building."
+
+[[building]]
+id = "extractor"
+name = "Extractor"
+hp = 750
+health_regen = 0.37
+cost = { matter = 50, energy = 0 }
+size = [2, 2]
+sight = 8
+on_node = "energy"
+collection_speed = 1
+
+[[building]]
+id = "spawning_pool"
+name = "Spawning Pool"
+hp = 750
+health_regen = 0.37
+cost = { matter = 200, energy = 0 }
+size = [3, 2]
+sight = 8
+requires = ["hatchery"]
+
+[[building.research]]
+id = "metabolic_boost"
+name = "Metabolic Boost"
+cost = { matter = 100, energy = 100 }
+time = 63
+effects = [
+  { units = ["zergling"], stat = "speed", add = 2.07 },
+]
+
+[[building.research]]
+id = "adrenal_glands"
+name = "Adrenal Glands"
+cost = { matter = 200, energy = 200 }
+time = 63
+requires = ["hive"]
+effects = [
+  { units = ["zergling"], stat = "attack_speed_percent", add = 33 },
+]
+
+[[building]]
+id = "evolution_chamber"
+name = "Evolution Chamber"
+hp = 750
+health_regen = 0.37
+cost = { matter = 75, energy = 0 }
+size = [3, 2]
+sight = 8
+requires = ["hatchery"]
+
+[[building.research]]
+id = "melee_attacks"
+name = "Melee Attacks"
+cost = { matter = 100, energy = 100 }
+time = 167.58
+levels = 3
+cost_per_level = { matter = 50, energy = 50 }
+effects = [
+  { units = ["zergling", "broodling"], stat = "damage", add = 1 },
+  { units = ["ultralisk"], stat = "damage", add = 3 },
+]
+
+[[building.research]]
+id = "missile_attacks"
+name = "Missile Attacks"
+cost = { matter = 100, energy = 100 }
+time = 167.58
+levels = 3
+cost_per_level = { matter = 50, energy = 50 }
+effects = [
+  { units = ["hydralisk"], stat = "damage", add = 1 },
+  { units = ["lurker_burrowed"], stat = "damage", add = 2 },
+]
+
+[[building.research]]
+id = "carapace"
+name = "Carapace"
+cost = { matter = 150, energy = 150 }
+time = 167.58
+levels = 3
+cost_per_level = { matter = 75, energy = 75 }
+effects = [
+  { units = ["drone", "zergling", "hydralisk", "lurker", "lurker_burrowed", "defiler", "ultralisk", "broodling"], stat = "defense", add = 10 },
+]
+
+[[building]]
+id = "hydralisk_den"
+name = "Hydralisk Den"
+hp = 850
+health_regen = 0.37
+cost = { matter = 100, energy = 50 }
+size = [3, 2]
+sight = 8
+requires = ["spawning_pool"]
+
+[[building.research]]
+id = "muscular_augments"
+name = "Muscular Augments"
+cost = { matter = 150, energy = 150 }
+time = 63
+effects = [
+  { units = ["hydralisk"], stat = "speed", add = 1.36 },
+]
+
+[[building.research]]
+id = "grooved_spines"
+name = "Grooved Spines"
+cost = { matter = 150, energy = 150 }
+time = 63
+effects = [
+  { units = ["hydralisk"], stat = "range", add = 1 },
+]
+
+[[building.research]]
+id = "lurker_aspect"
+name = "Lurker Aspect"
+cost = { matter = 200, energy = 200 }
+time = 75.6
+requires = ["lair"]
+
+[[building]]
+id = "spire"
+name = "Spire"
+hp = 600
+health_regen = 0.37
+cost = { matter = 200, energy = 150 }
+size = [2, 2]
+sight = 8
+requires = ["lair"]
+
+[[building.research]]
+id = "flyer_attacks"
+name = "Flyer Attacks"
+cost = { matter = 100, energy = 100 }
+time = 167.58
+levels = 3
+cost_per_level = { matter = 75, energy = 75 }
+effects = [
+  { units = ["mutalisk"], stat = "damage", add = 1 },
+  { units = ["guardian", "devourer"], stat = "damage", add = 2 },
+]
+
+[[building.research]]
+id = "flyer_carapace"
+name = "Flyer Carapace"
+cost = { matter = 150, energy = 150 }
+time = 167.58
+levels = 3
+cost_per_level = { matter = 75, energy = 75 }
+effects = [
+  { units = ["mutalisk", "guardian", "devourer", "overlord", "queen"], stat = "defense", add = 10 },
+]
+
+[[building]]
+id = "greater_spire"
+name = "Greater Spire"
+hp = 1000
+health_regen = 0.37
+cost = { matter = 100, energy = 150 }
+size = [2, 2]
+sight = 8
+requires = ["spire", "hive"]
+note = "Was a Spire upgrade; now a separate building."
+
+[[building]]
+id = "queens_nest"
+name = "Queen's Nest"
+hp = 850
+health_regen = 0.37
+cost = { matter = 150, energy = 100 }
+size = [3, 2]
+sight = 8
+requires = ["lair"]
+
+[[building.research]]
+id = "spawn_broodling"
+name = "Spawn Broodling"
+cost = { matter = 100, energy = 100 }
+time = 50.4
+
+[[building.research]]
+id = "gamete_meiosis"
+name = "Gamete Meiosis"
+cost = { matter = 150, energy = 150 }
+time = 104.58
+effects = [
+  { units = ["queen"], stat = "max_mana", add = 50 },
+]
+
+[[building]]
+id = "defiler_mound"
+name = "Defiler Mound"
+hp = 850
+health_regen = 0.37
+cost = { matter = 100, energy = 100 }
+size = [4, 2]
+sight = 8
+requires = ["hive"]
+
+[[building.research]]
+id = "metasynaptic_node"
+name = "Metasynaptic Node"
+cost = { matter = 150, energy = 150 }
+time = 104.58
+effects = [
+  { units = ["defiler"], stat = "max_mana", add = 50 },
+]
+
+[[building]]
+id = "ultralisk_cavern"
+name = "Ultralisk Cavern"
+hp = 600
+health_regen = 0.37
+cost = { matter = 150, energy = 200 }
+size = [3, 2]
+sight = 8
+requires = ["hive"]
+
+[[building.research]]
+id = "anabolic_synthesis"
+name = "Anabolic Synthesis"
+cost = { matter = 200, energy = 200 }
+time = 83.79
+effects = [
+  { units = ["ultralisk"], stat = "speed", add = 1.9 },
+]
+
+[[building.research]]
+id = "chitinous_plating"
+name = "Chitinous Plating"
+cost = { matter = 150, energy = 150 }
+time = 83.79
+effects = [
+  { units = ["ultralisk"], stat = "defense", add = 20 },
+]
+
+[[building]]
+id = "sunken_colony"
+name = "Sunken Colony"
+hp = 300
+health_regen = 0.37
+cost = { matter = 125, energy = 0 }
+size = [2, 2]
+sight = 10
+requires = ["spawning_pool"]
+note = "Built directly; no Creep Colony."
+
+[[building.attack]]
+type = "ranged"
+damage = 40
+cooldown = 1.34
+range = 7
+targets = "ground"
+
+[[building]]
+id = "spore_colony"
+name = "Spore Colony"
+hp = 400
+health_regen = 0.37
+cost = { matter = 125, energy = 0 }
+size = [2, 2]
+sight = 10
+detection = true
+requires = ["evolution_chamber"]
+note = "Built directly; no Creep Colony."
+
+[[building.attack]]
+type = "ranged"
+damage = 15
+cooldown = 0.63
+range = 7
+targets = "air"

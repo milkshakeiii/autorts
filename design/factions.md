@@ -40,7 +40,7 @@ Each item has Claude's proposed adaptation. None of these is decided until Henry
 
 ## Conventions for the drafts (Claude's)
 
-The drafts are [`terran.md`](terran.md) and [`zerg.md`](zerg.md).
+The drafts are [`terran.md`](terran.md) and [`zerg.md`](zerg.md). Since stage 1, the faction data files [`../data/terran.toml`](../data/terran.toml) and [`../data/zerg.toml`](../data/zerg.toml) are the source of truth, checked by `cargo check-data`.
 
 - **Source:** Brood War's numbers as Claude remembers them. They're approximate and meant for tuning, not exact.
 - **Time:** in real seconds at Brood War's Fastest speed (23.81 frames a second). A Brood War "game second" is 0.63 s.
@@ -55,7 +55,7 @@ The drafts are [`terran.md`](terran.md) and [`zerg.md`](zerg.md).
 - **Resources:** **matter** (Brood War's minerals), concentrated in groups, and **energy** (Brood War's gas), more scattered about but still not uniform across the map (Henry, 2026-12-04).
 - **Costs, under Henry's rule:**
   - A unit's total cost is Brood War's minerals plus gas.
-  - Energy's share is 25% for each ability or area attack the unit has without research, up to 75%, rounded to 5.
+  - Energy's share is 25% for each ability, area attack or on-hit effect the unit has without research, up to 75%, rounded to 5 with halves rounding up.
   - Henry: "it's OK for now that most units would cost no gas". In draft 2, planned abilities were added to the units that cost gas in Brood War, so they cost energy again. The early units (SCV, Marine, Vulture, Drone, Zergling, Overlord) are matter only.
   - Abilities unlocked by research are paid for by the research. Otherwise Marines and Drones would need gas before anyone has any.
   - Buildings and research keep Brood War's mineral and gas costs for now.

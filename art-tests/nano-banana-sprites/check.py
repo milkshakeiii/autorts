@@ -477,45 +477,88 @@ def _cliff(W: int, H: int, yt: int, yb: int) -> Image.Image:
     return Image.fromarray(a, "RGB")
 
 
-def terrain_gif(lanes: list[tuple[str, str, str, int]], name: str, title: str, H: int, yt: int, scale: int = 3,
+def _lift(cross: list[np.ndarray]) -> list[int]:
+    """How far each frame's lowest opaque row sits above the first frame's: an in-place
+    jump's rise off the ground."""
+    b0 = _anchor(cross)[1]
+    return [b0 - int(np.nonzero(opaque(f))[0].max()) for f in cross]
+
+
+def _crossing(cross: list[np.ndarray], style: str, up_: bool) -> list[tuple[int, float]]:
+    """Per tick of a cliff crossing: (frame index, share of the cliff's height moved).
+
+    "even" (round 2): every frame for 2 ticks, the sprite moved evenly over all 16 ticks,
+    so it also slides while standing and crouching.
+    "air" (the tweak after Henry's verdict, for jumps): the first frame, a standing pose, is
+    skipped; the crouch frames play for 2 ticks each with the unit still; the sprite moves
+    only while the jump is off the ground (frames lifted at least a quarter of the highest
+    lift, and 2 px), eased like a real jump: fast then slowing going up, slow then
+    falling going down; the first landing frame holds 2 ticks, any later ones 1."""
+    n = len(cross)
+    if style == "even":
+        return [(min(k // 2, n - 1), k / 16) for k in range(16)]
+    lift = _lift(cross)
+    thr = max(2, round(0.25 * max(lift)))
+    air = [i for i, h in enumerate(lift) if h >= thr]
+    a0, a1 = air[0], air[-1]
+    plan = [(i, 0.0) for i in range(1, a0) for _ in range(2)]
+    L = 2 * (a1 - a0 + 1)
+    for j in range(L):
+        s = (j + 1) / L
+        plan.append((a0 + j // 2, 1 - (1 - s) ** 2 if up_ else s * s))
+    plan += [(min(a1 + 1, n - 1), 1.0)] * 2 + [(i, 1.0) for i in range(a1 + 2, n)]
+    return plan
+
+
+def terrain_gif(lanes: list[tuple], name: str, title: str, H: int, yt: int, scale: int = 3,
                 cliff: int = 32, v: float = 2.0) -> Path | None:
     """A mock one-tile cliff. Each lane: (label, unit, how it crosses: climb or jump, lane
-    width). Odd lanes go up the cliff facing north, even lanes come down facing south: walk
-    to the cliff, cross it in one play of the crossing animation (16 ticks, the sprite moved
-    by the cliff's height), walk on. 20 ticks a second, animation frames every 2 ticks, v px
-    a tick: guesses, to be tuned in the game."""
+    width[, direction, style]). Without a direction, odd lanes go up the cliff facing north
+    and even lanes come down facing south. Each walks to the cliff, crosses it in one play of
+    the crossing animation (timed by `style`, see _crossing) while the game moves the sprite
+    by the cliff's height, then walks on. 20 ticks a second, walk frames every 2 ticks, v px
+    a tick: guesses, to be tuned in the game.
+
+    Positioning: "even" lanes anchor each animation by its own first frame (round 2); "air"
+    lanes draw the walk and the jump at the same canvas point, as the game would, since
+    PixelLab keeps a unit's animations aligned on one canvas."""
     yb = yt + cliff
     y_low, y_high = H - 4, yt - (H - 4 - yb)
     W = sum(l[3] for l in lanes)
     walk_t = round((y_low - yb) / v)
-    total = 2 * walk_t + 16
     chars = {}
     lanes_fr = []
-    for i, (lab, u, how, lw) in enumerate(lanes):
+    for i, lane in enumerate(lanes):
+        lab, u, how, lw = lane[:4]
+        d = lane[4] if len(lane) > 4 else ("north" if i % 2 == 0 else "south")
+        style = lane[5] if len(lane) > 5 else "even"
         route = "l1" if u in ("scout", "boat") else "l2"
         c = chars.setdefault((u, route), load_char(u, route))
-        d = "north" if i % 2 == 0 else "south"
         walk, cross = c["anims"].get(("walk_pmm", d)), c["anims"].get((how, d))
         if not walk or not cross:
             return None
-        lanes_fr.append((walk, _anchor(walk), cross, _anchor(cross), d))
+        ca = _anchor(cross)
+        wa = ca if style == "air" and walk[0].shape == cross[0].shape else _anchor(walk)
+        lanes_fr.append((walk, wa, cross, ca, d, _crossing(cross, style, d == "north")))
+    total = 2 * walk_t + max(len(l[5]) for l in lanes_fr)
     base = _cliff(W, H, yt, yb)
     font = soldier.font(15)
     out = []
     for t in range(total):
         im = base.copy()
         x0 = 0
-        for (lab, u, how, lw), (walk, wa, cross, ca, d) in zip(lanes, lanes_fr):
+        for lane, (walk, wa, cross, ca, d, plan) in zip(lanes, lanes_fr):
+            lw = lane[3]
             up_ = d == "north"
             if t < walk_t:
                 fr, an = walk[(t // 2) % len(walk)], wa
                 y = (y_low - v * t) if up_ else (y_high + v * t)
-            elif t < walk_t + 16:
-                k = t - walk_t
-                fr, an = cross[min(k // 2, len(cross) - 1)], ca
-                y = (yb - cliff * k / 16) if up_ else (yt + cliff * k / 16)
+            elif t < walk_t + len(plan):
+                f, s = plan[t - walk_t]
+                fr, an = cross[f], ca
+                y = (yb - cliff * s) if up_ else (yt + cliff * s)
             else:
-                k = t - walk_t - 16
+                k = t - walk_t - len(plan)
                 fr, an = walk[(k // 2) % len(walk)], wa
                 y = (yt - v * k) if up_ else (yb + v * k)
             sp = Image.fromarray(fr, "RGBA")
@@ -527,9 +570,9 @@ def terrain_gif(lanes: list[tuple[str, str, str, int]], name: str, title: str, H
         dr = ImageDraw.Draw(frame)
         dr.text((6, 4), title, fill=(240, 240, 240), font=font)
         x0 = 0
-        for lab, u, how, lw in lanes:
-            dr.text((x0 * scale + 6, 26), lab, fill=(200, 200, 160), font=font)
-            x0 += lw
+        for lane in lanes:
+            dr.text((x0 * scale + 6, 26), lane[0], fill=(200, 200, 160), font=font)
+            x0 += lane[3]
         out.append(frame)
     p = HERE / "previews" / name
     save_gif(out, p, 50)
@@ -542,6 +585,23 @@ def terrain_gifs() -> list[Path]:
                     "terrain_scout.gif", "Scout on a mock one-tile cliff, x3", H=180, yt=70)
     b = terrain_gif([("dinosaur: jump up", "dinosaur", "jump", 130), ("jump down", "dinosaur", "jump", 130)],
                     "terrain_dinosaur.gif", "Dinosaur on a mock one-tile cliff, x2", H=300, yt=140, scale=2)
+    return [x for x in (a, b) if x]
+
+
+def terrain_tweak_gifs() -> list[Path]:
+    """Round 2's jumps next to the tweaked timing and positioning (Henry: the scout's jump up
+    "could work with just a bit of timing and positioning tweaks")."""
+    a = terrain_gif([("up: before", "scout", "jump", 64, "north", "even"),
+                     ("up: tweaked", "scout", "jump", 64, "north", "air"),
+                     ("down: before", "scout", "jump", 64, "south", "even"),
+                     ("down: tweaked", "scout", "jump", 64, "south", "air")],
+                    "terrain_scout_jump_tweak.gif", "Scout jumping a mock one-tile cliff, x3", H=180, yt=70)
+    b = terrain_gif([("up: before", "dinosaur", "jump", 130, "north", "even"),
+                     ("up: tweaked", "dinosaur", "jump", 130, "north", "air"),
+                     ("down: before", "dinosaur", "jump", 130, "south", "even"),
+                     ("down: tweaked", "dinosaur", "jump", 130, "south", "air")],
+                    "terrain_dinosaur_jump_tweak.gif", "Dinosaur jumping a mock one-tile cliff, x2",
+                    H=300, yt=140, scale=2)
     return [x for x in (a, b) if x]
 
 
@@ -643,6 +703,7 @@ def main() -> None:
     mirror_gif(chars)
     small_previews(chars)
     terrain_gifs()
+    terrain_tweak_gifs()
     (HERE / "work" / "metrics.json").write_text(json.dumps(metrics, indent=1, default=str))
     head = ("| Unit | Route | Animation | Dir | Frames | Area vs rotation (min, max) | Lowest-row drift px | "
             "Centre drift px | Team share vs rotation | Min IoU | Loop ratio | Flagged |\n|" + "---|" * 12)

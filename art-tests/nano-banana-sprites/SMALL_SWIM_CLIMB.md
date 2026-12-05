@@ -91,3 +91,29 @@ The GIFs he judged:
 1. **Small size:** works. The scout's facings, walk, work and death passed.
 2. **Swimming:** PixelLab didn't make one at either size. Units turn into boats on water instead.
 3. **Climbing:** PixelLab drew the cliff into the Dinosaur's climbs, and on the mock cliff the scout's climbs came behind its jump up. Jumps, with the game moving the unit up or down, are the lead; their timing and positioning still need tuning.
+
+## Jump timing and positioning tweaks (2026-12-05)
+
+Henry asked for them after round 2. They need no generations: only the mock cliff in [`check.py`](check.py) changes (`_crossing`, `terrain_tweak_gifs`).
+
+**What round 2's mock did:** it played the jump's 8 frames at 10 a second while moving the sprite evenly up or down the cliff. So the unit slid while still standing and crouching. Each animation was also placed by its own first frame, which can shift the sprite a few pixels when the walk hands over to the jump.
+
+**The tweak:**
+- **Movement only in the air.** The frames where the jump leaves the ground are found from how far its feet rise in the frame: at least a quarter of the highest rise, and 2 px.
+
+  | Jump | Frames off the ground | Highest rise in the frame |
+  |---|---|---|
+  | Scout up (north) | 4 to 7 of 8 | 5 px |
+  | Scout down (south) | 4 to 6 | 7 px |
+  | Dinosaur up | 3 to 7 | 13 px |
+  | Dinosaur down | 4 to 5 | 15 px |
+
+- **Eased like a real jump:** going up, fast then slowing as it reaches the top; coming down, slow then falling. With the jump's own rise on top, the scout's feet clear the cliff top by about 3 px before landing.
+- **Snappier timing:** the first frame, a standing pose, is skipped. The crouch plays with the unit still, the first landing frame holds for 2 ticks and any later ones for 1. The crossing takes 0.6 to 0.7 s instead of 0.8 s.
+- **Walk and jump drawn at the same canvas point,** as the game would draw them, since PixelLab keeps a unit's animations aligned on one canvas.
+
+Walk speed and frame rate are unchanged, and still guesses.
+
+**Henry's verdict: pending.** The GIFs show round 2 ("before") next to the tweak, going up and coming down:
+- [`previews/terrain_scout_jump_tweak.gif`](previews/terrain_scout_jump_tweak.gif);
+- [`previews/terrain_dinosaur_jump_tweak.gif`](previews/terrain_dinosaur_jump_tweak.gif).

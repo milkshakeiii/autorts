@@ -175,4 +175,20 @@ Now each frame's ground point is its feet: the lowest pixel on each side of the 
 
 **Henry's verdict (2026-12-05):** "those look great. specifically all except "down" which still lands too high. up, up carried, and down carried all look good". The GIF he judged: [`previews/terrain_dinosaur_r4.gif`](previews/terrain_dinosaur_r4.gif) (up, up carried, down, down carried).
 
-So the Dinosaur's jumps pass when they carry half the walking speed through the air; going down they need it. The scout's jumps passed without carrying. [`previews/terrain_scout_carried.gif`](previews/terrain_scout_carried.gif) shows the scout's approved jumps next to carried ones, to see whether one rule fits both (Henry's verdict pending).
+So the Dinosaur's jumps pass when they carry half the walking speed through the air; going down they need it. The scout's jumps passed without carrying. [`previews/terrain_scout_carried.gif`](previews/terrain_scout_carried.gif) shows the scout's approved jumps next to carried ones, to see whether one rule fits both. Henry: "yes, carried scout looks good". So every jump keeps half the unit's walking speed through the air.
+
+## Round 5: east-west cliffs (2026-12-05)
+
+Henry: "should we look at east-west cliffs now?" No generations: the east-facing walks and jumps already exist, and west is the east flipped ([`check.py`](check.py) `terrain_ew_gifs`).
+
+**How a cliff is drawn decides what an east-west crossing looks like.** The game's map is flat: a cliff is a one-tile band of cliff tiles between low and high ground, whichever way it runs (`crates/sim/src/map.rs`). The north-south mock was that, a unit moving 32 px across one tile. So crossing a cliff that runs north-south is ground travel only, a sideways jump over a 32 px column. The cliff's height shows only in the tile art, as in Brood War.
+
+**The mock:** a cliff column with high ground to the west, in placeholder art: a hatched rock face, a dark lip on the high side, a shadow on the low ground. Each unit jumps down going east and up going west, by the rules that passed north to south:
+- it moves only while the jump is in the air, at an even speed;
+- it carries half its walking speed, so it lands that far past the column or takes off that far before it;
+- it's placed by its feet; facing east or west that's the feet's x, not the middle of the long body;
+- its walk advances by distance moved: the scout at 2 px a tick and 2.25 px a frame, the Dinosaur at 4 px a tick and 10.5 px a frame.
+
+**The alternative, if a flat sideways jump doesn't read as a cliff:** draw high ground raised by the cliff's height, so units visibly rise or drop as they cross east or west. That would also change the north-south crossing, which would then cover the tile plus the height. It's a terrain-art choice for Henry, part of Stage 7's terrain tiles.
+
+**Henry's verdict: pending.** [`previews/terrain_ew_scout.gif`](previews/terrain_ew_scout.gif) (×3), [`previews/terrain_ew_dinosaur.gif`](previews/terrain_ew_dinosaur.gif) (×2).

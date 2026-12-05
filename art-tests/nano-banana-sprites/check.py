@@ -705,6 +705,118 @@ def terrain_scout_carried_gif() -> Path | None:
                        "terrain_scout_carried.gif", "Scout jumping a mock one-tile cliff, x3", H=180, yt=70)
 
 
+def _feet_x(f: np.ndarray) -> float:
+    """Facing east or west the body is long (the Dinosaur's tail and head), so its middle
+    is a poor guide: the feet's x is the mean x of the lowest 4 rows."""
+    ys, xs = np.nonzero(opaque(f))
+    return float(xs[ys >= ys.max() - 3].mean())
+
+
+def _ew_cliff(W: int, H: int, xc: int, cliff: int = 32) -> Image.Image:
+    """A cliff running north to south: high ground west of x = xc, a one-tile cliff column,
+    low ground east of it. Placeholder art: the rock face hatched, a dark lip on the high
+    side, a shadow on the low ground."""
+    a = np.zeros((H, W, 3), np.uint8)
+    a[:, :xc] = (104, 112, 84)
+    a[:, xc + cliff:] = (82, 92, 70)
+    a[:, xc + cliff:xc + cliff + 4] = (66, 74, 56)
+    a[:, xc:xc + cliff] = (112, 92, 72)
+    yy, xx = np.mgrid[0:H, 0:cliff]
+    a[:, xc:xc + cliff][(xx + yy) % 6 == 0] = (92, 74, 58)
+    a[:, xc:xc + 2] = (70, 58, 46)
+    return Image.fromarray(a, "RGB")
+
+
+def terrain_ew_gif(lanes: list[tuple], name: str, title: str, W: int, lane_h: int, scale: int,
+                   cliff: int = 32, carry: float = 0.5) -> Path:
+    """A mock one-tile cliff running north to south, high ground to the west. Each lane:
+    (label, unit, (walk route, animation), (jump route, animation), "east" (down) or "west"
+    (up; the east frames flipped), v px a tick, stride px a walk frame). On the flat map a
+    cliff is a column of one-tile cliff tiles, so crossing it east or west is ground travel
+    only: the unit walks to the cliff, crouches, then moves at an even speed across the
+    column while the jump is in the air, carrying `carry` of its walking speed (so it lands
+    that much past the cliff going down, and takes off that much before it going up)."""
+    H = lane_h * len(lanes)
+    xc = W // 2 - cliff // 2
+    base = _ew_cliff(W, H, xc, cliff)
+    font = soldier.font(15)
+    Ls = []
+    for i, (lab, u, (wr, wk), (jr, jk), d, v, stride) in enumerate(lanes):
+        walk = load_char(u, wr)["anims"][(wk, "east")]
+        cross = load_char(u, jr)["anims"][(jk, "east")]
+        wa = (float(np.mean([_feet_x(f) for f in walk])), _feet_anchor(walk)[1])
+        ca = (_feet_x(cross[0]), _feet(cross[0])[1])
+        f0 = _feet(cross[0])[1]
+        plan = _crossing(cross, "air", False, [f0 - _feet(f)[1] for f in cross])
+        D = carry * v * (sum(1 for q in plan if 0 < q[2] < 1) + 1)
+        if d == "west":
+            walk = [f[:, ::-1] for f in walk]
+            cross = [f[:, ::-1] for f in cross]
+            wa = (walk[0].shape[1] - 1 - wa[0], wa[1])
+            ca = (cross[0].shape[1] - 1 - ca[0], ca[1])
+        east = d == "east"
+        x0 = -16 if east else W + 16
+        take = xc if east else xc + cliff + D
+        land = xc + cliff + D if east else xc
+        t_in = round(abs(take - x0) / v)
+        t_out = round((W + 16 - land) / v) if east else round((land + 16) / v)
+        Ls.append(dict(walk=walk, cross=cross, wa=wa, ca=ca, plan=plan, v=v, stride=stride, sgn=1 if east else -1,
+                       x0=x0, take=take, land=land, t_in=t_in, t_out=t_out, y=i * lane_h + lane_h - 10))
+    total = max(L["t_in"] + len(L["plan"]) + L["t_out"] for L in Ls)
+    out = []
+    for t in range(total):
+        im = base.copy()
+        for L in Ls:
+            v, sg, plan = L["v"], L["sgn"], L["plan"]
+            wf = lambda k: L["walk"][int(v * k / L["stride"]) % len(L["walk"])]
+            if t < L["t_in"]:
+                fr, an, x = wf(t), L["wa"], L["x0"] + sg * v * t
+            elif t < L["t_in"] + len(plan):
+                f, _, uu = plan[t - L["t_in"]]
+                fr, an, x = L["cross"][f], L["ca"], L["take"] + sg * (cliff + D_of(L, cliff)) * uu
+            else:
+                k = t - L["t_in"] - len(plan)
+                fr, an, x = wf(k), L["wa"], L["land"] + sg * v * k
+            sp = Image.fromarray(np.ascontiguousarray(fr), "RGBA")
+            im.paste(sp, (round(x - an[0]), round(L["y"] - an[1])), sp)
+        big = im.resize((W * scale, H * scale), Image.NEAREST)
+        frame = Image.new("RGB", (W * scale, H * scale + 26), (30, 30, 30))
+        frame.paste(big, (0, 26))
+        dr = ImageDraw.Draw(frame)
+        dr.text((6, 4), title, fill=(240, 240, 240), font=font)
+        for i, lane in enumerate(lanes):
+            dr.text((6, 26 + i * lane_h * scale + 4), lane[0], fill=(30, 30, 30), font=font)
+        out.append(frame)
+    p = HERE / "previews" / name
+    save_gif(out, p, 50)
+    return p
+
+
+def D_of(L: dict, cliff: int) -> float:
+    """How far past the cliff column the crossing goes: the carried distance."""
+    return abs(L["land"] - L["take"]) - cliff
+
+
+SCOUT_STRIDE = {"east": 2.25}  # Claude's measure from the frames, px the planted foot moves per walk frame
+
+
+def terrain_ew_gifs() -> list[Path]:
+    """East-west cliffs (Henry, 2026-12-05: "should we look at east-west cliffs now?"),
+    with the rules that passed north-south: moving only in the air, carrying half the
+    walking speed, placed by the feet, the walk advanced by distance moved."""
+    sw, sj = ("l1", "walk_pmm"), ("l1", "jump")
+    a = terrain_ew_gif([("east: down", "scout", sw, sj, "east", 2, SCOUT_STRIDE["east"]),
+                        ("west: up", "scout", sw, sj, "west", 2, SCOUT_STRIDE["east"])],
+                       "terrain_ew_scout.gif", "Scout crossing a north-south cliff, high ground west, x3",
+                       W=200, lane_h=56, scale=3)
+    dw, dj = ("l2", "walk_pmm"), ("l2", "jump")
+    b = terrain_ew_gif([("east: down", "dinosaur", dw, dj, "east", 4, DINO_STRIDE["east"]),
+                        ("west: up", "dinosaur", dw, dj, "west", 4, DINO_STRIDE["east"])],
+                       "terrain_ew_dinosaur.gif", "Dinosaur crossing a north-south cliff, high ground west, x2",
+                       W=420, lane_h=110, scale=2)
+    return [a, b]
+
+
 def _speckle(W: int, H: int, seed: int = 7) -> Image.Image:
     """Ground with scattered pebbles, so feet sliding over it can be seen."""
     rng = np.random.default_rng(seed)
@@ -897,6 +1009,7 @@ def main() -> None:
     speed_gifs()
     terrain_dino_r4_gif()
     terrain_scout_carried_gif()
+    terrain_ew_gifs()
     (HERE / "work" / "metrics.json").write_text(json.dumps(metrics, indent=1, default=str))
     head = ("| Unit | Route | Animation | Dir | Frames | Area vs rotation (min, max) | Lowest-row drift px | "
             "Centre drift px | Team share vs rotation | Min IoU | Loop ratio | Flagged |\n|" + "---|" * 12)

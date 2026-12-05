@@ -63,7 +63,8 @@ Henry has built creature-building systems a few times before. The attack system 
 
 - A unit rectangle is wired to the building that trains it, to the unit it can turn into, and from any summoning ability to the units it summons.
 
+- No limit on how many abilities one unit can carry. That "can wait until we see a need for it."
+
 ## Not covered yet (Claude's list)
 
-- How many abilities one unit can carry.
 - Cloak and detection.

@@ -1,0 +1,1434 @@
+//! A match: players, their resources and supply, buildings and what they train and
+//! research, resource nodes, and workers gathering and building.
+//!
+//! Resources are kept in thousandths ("milli") so instant-deposit gathering can add
+//! a fraction each tick and stay exact. Supply is kept in halves, since a Zergling
+//! uses half a supply.
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+
+use crate::data::{Ability, BuildMode, Cost, Deposit, Faction, Placement, Resource, Rules, Sharing};
+use crate::map::{Map, Tile};
+use crate::terrain::{Pos, SUB, TILE};
+use crate::world::{TICKS_PER_SECOND, World};
+
+/// A match's resource amounts, from the TOML file beside its map.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapResources {
+    pub matter_per_patch: u32,
+    pub energy_per_node: u32,
+}
+
+pub const DEMO_RESOURCES: &str = include_str!("../../../maps/demo.toml");
+
+const MILLI: u64 = 1000;
+/// Most items a building's queue holds, as in Brood War.
+pub const QUEUE_MAX: usize = 5;
+/// How close a unit must get to a node or building to use it, beyond its radius.
+/// More than a lone unit's arrival distance, so a unit that stops short still counts.
+const REACH: i64 = 16 * SUB as i64;
+
+fn ticks(seconds: f64) -> u32 {
+    (seconds * TICKS_PER_SECOND as f64).round().max(1.0) as u32
+}
+
+/// How one kind of unit gathers one resource.
+#[derive(Clone, Debug)]
+pub struct GatherSpec {
+    pub resource: Resource,
+    pub sharing: Sharing,
+    pub max_per_node: u32,
+    pub deposit: Deposit,
+    pub amount_milli: u64,
+    pub ticks: u32,
+    pub rate_milli_per_tick: u64,
+    /// The building kind it gathers inside or at, for energy.
+    pub at: Option<usize>,
+}
+
+/// What the game needs to know about a unit kind beyond movement. Indexed like
+/// `World::kinds`.
+#[derive(Clone, Debug)]
+pub struct UnitRules {
+    pub faction: usize,
+    pub supply2: u32,
+    pub supply_provided2: u32,
+    pub cost: Cost,
+    pub build_ticks: u32,
+    /// Building kinds it needs, besides the one that trains it.
+    pub requires: Vec<usize>,
+    pub gather: Vec<GatherSpec>,
+    pub build: Option<(BuildMode, Vec<usize>)>,
+    pub start_count: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct ResearchKind {
+    pub id: String,
+    pub name: String,
+    pub cost: Cost,
+    pub cost_per_level: Cost,
+    pub ticks: u32,
+    pub levels: u32,
+    pub requires: Vec<usize>,
+}
+
+#[derive(Clone, Debug)]
+pub struct BuildingKind {
+    pub faction: usize,
+    pub id: String,
+    pub name: String,
+    pub w: i32,
+    pub h: i32,
+    pub hp: f64,
+    pub cost: Cost,
+    pub build_ticks: u32,
+    pub supply_provided2: u32,
+    pub trains: Vec<usize>,
+    pub slots: u32,
+    pub requires: Vec<usize>,
+    pub research: Vec<ResearchKind>,
+    pub dropoff: Vec<Resource>,
+    pub on_node: Option<Resource>,
+    pub placement: Placement,
+    pub start_count: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Job {
+    Train { kind: usize, gather: Option<Resource> },
+    Research { index: usize, level: u32 },
+}
+
+#[derive(Clone, Debug)]
+pub struct Active {
+    pub job: Job,
+    pub ticks_left: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct Building {
+    pub id: u32,
+    pub kind: usize,
+    pub owner: u8,
+    /// Top-left tile.
+    pub x: i32,
+    pub y: i32,
+    pub hp: f64,
+    pub complete: bool,
+    pub build_ticks_left: u32,
+    /// The worker building it, for workers that stay.
+    pub builder: Option<u32>,
+    /// Whether it only grows while its worker is there.
+    pub needs_builder: bool,
+    pub queue: Vec<Job>,
+    pub active: Vec<Active>,
+    /// The resource node it stands on.
+    pub node: Option<usize>,
+    /// The worker inside, for one-per-node gathering inside it.
+    pub inside: Option<u32>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Node {
+    pub resource: Resource,
+    /// Tile rectangle: x, y, width, height.
+    pub rect: (i32, i32, i32, i32),
+    pub remaining_milli: u64,
+    /// The worker gathering, for one-per-node gathering.
+    pub occupant: Option<u32>,
+    /// How many are gathering at once, for multiples-ok gathering.
+    pub harvesters: u32,
+    /// Workers that have picked this node.
+    pub assigned: u32,
+    /// The building standing on it.
+    pub building: Option<u32>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Player {
+    pub id: u8,
+    pub faction: usize,
+    pub matter_milli: u64,
+    pub energy_milli: u64,
+    pub gathered_matter_milli: u64,
+    pub gathered_energy_milli: u64,
+    pub supply_used2: u32,
+    pub supply_cap2: u32,
+    /// Research levels finished, by research id.
+    pub research: BTreeMap<String, u32>,
+    /// Ticks a finished production slot waited for supply.
+    pub supply_blocked_ticks: u64,
+}
+
+impl Player {
+    pub fn matter(&self) -> u64 {
+        self.matter_milli / MILLI
+    }
+    pub fn energy(&self) -> u64 {
+        self.energy_milli / MILLI
+    }
+    pub fn can_afford(&self, c: Cost) -> bool {
+        self.matter_milli >= c.matter as u64 * MILLI && self.energy_milli >= c.energy as u64 * MILLI
+    }
+    fn pay(&mut self, c: Cost) {
+        self.matter_milli -= c.matter as u64 * MILLI;
+        self.energy_milli -= c.energy as u64 * MILLI;
+    }
+}
+
+/// What a worker is doing.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Task {
+    Idle,
+    Gather { resource: Resource, node: Option<usize>, phase: GatherPhase },
+    Build { kind: usize, x: i32, y: i32, waited: u32 },
+    Constructing { building: u32 },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum GatherPhase {
+    /// Heading to the node (or the building on it).
+    ToNode { waited: u32 },
+    /// Gathering a load at a one-per-node node, or inside its building.
+    Working { ticks_left: u32 },
+    /// Taking a load back.
+    ToDropoff { carrying_milli: u64 },
+    /// Gathering straight into the bank.
+    Harvesting,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    NotYours,
+    NotBuiltYet,
+    CantTrainThat,
+    CantResearchThat,
+    Missing(String),
+    QueueFull,
+    CantAfford,
+    Researched,
+    BadSpot,
+    NoBuilder,
+}
+
+pub struct Game {
+    pub world: World,
+    pub rules: Rules,
+    pub factions: Vec<Faction>,
+    pub units: Vec<UnitRules>,
+    pub building_kinds: Vec<BuildingKind>,
+    pub players: Vec<Player>,
+    /// Kept in id order.
+    pub buildings: Vec<Building>,
+    pub nodes: Vec<Node>,
+    /// Workers' tasks and jobs, by unit id.
+    pub tasks: BTreeMap<u32, Task>,
+    pub jobs: BTreeMap<u32, Resource>,
+    next_building: u32,
+}
+
+fn find_index<T>(v: &[T], f: impl Fn(&T) -> bool) -> Option<usize> {
+    v.iter().position(f)
+}
+
+impl Game {
+    /// A match on a map: each player gets a faction (by index into `factions`), its
+    /// starting buildings on the map's start spot, and its starting units.
+    pub fn new(map: Map, res: MapResources, rules: Rules, factions: Vec<Faction>, player_factions: &[usize]) -> Game {
+        let refs: Vec<&Faction> = factions.iter().collect();
+        let world = World::with_factions(map, &refs);
+        let mut building_kinds = Vec::new();
+        for (fi, f) in factions.iter().enumerate() {
+            for b in &f.buildings {
+                building_kinds.push(BuildingKind {
+                    faction: fi,
+                    id: b.id.clone(),
+                    name: b.name.clone(),
+                    w: b.size[0] as i32,
+                    h: b.size[1] as i32,
+                    hp: b.hp,
+                    cost: b.cost,
+                    build_ticks: ticks(b.hp * rules.building_seconds_per_hp),
+                    supply_provided2: (b.supply_provided * 2.0).round() as u32,
+                    trains: Vec::new(),
+                    slots: b.production_slots,
+                    requires: Vec::new(),
+                    research: Vec::new(),
+                    dropoff: b.dropoff.clone(),
+                    on_node: b.on_node,
+                    placement: b.placement,
+                    start_count: b.start_count,
+                });
+            }
+        }
+        // Wires, now that every kind has an index.
+        // World kinds are every faction's units in order, so a faction's units start
+        // after the ones before it.
+        let offsets: Vec<usize> = factions.iter().scan(0, |n, f| { let o = *n; *n += f.units.len(); Some(o) }).collect();
+        let unit_index = |fi: usize, id: &str| factions[fi].units.iter().position(|u| u.id == id).map(|i| offsets[fi] + i);
+        let bindex = |fi: usize, id: &str| find_index(&building_kinds, |k: &BuildingKind| k.faction == fi && k.id == id);
+        let mut wired = building_kinds.clone();
+        let mut bi = 0;
+        for (fi, f) in factions.iter().enumerate() {
+            for b in &f.buildings {
+                let k = &mut wired[bi];
+                k.trains = b.trains.iter().filter_map(|u| unit_index(fi, u)).collect();
+                k.requires = b.requires.iter().filter_map(|r| bindex(fi, r)).collect();
+                k.research = b
+                    .research
+                    .iter()
+                    .map(|r| ResearchKind {
+                        id: r.id.clone(),
+                        name: r.name.clone(),
+                        cost: r.cost,
+                        cost_per_level: r.cost_per_level,
+                        ticks: ticks(r.time),
+                        levels: r.levels,
+                        requires: r.requires.iter().filter_map(|q| bindex(fi, q)).collect(),
+                    })
+                    .collect();
+                bi += 1;
+            }
+        }
+        let building_kinds = wired;
+        let mut units = Vec::new();
+        for (fi, f) in factions.iter().enumerate() {
+            for u in &f.units {
+                let mut gather = Vec::new();
+                let mut build = None;
+                for a in &u.abilities {
+                    match a {
+                        Ability::Gather { resource, sharing, max_per_node, deposit, amount, time, rate, at, .. } => {
+                            gather.push(GatherSpec {
+                                resource: *resource,
+                                sharing: *sharing,
+                                max_per_node: max_per_node.unwrap_or(1),
+                                deposit: *deposit,
+                                amount_milli: (amount.unwrap_or(0.0) * MILLI as f64).round() as u64,
+                                ticks: ticks(time.unwrap_or(1.0)),
+                                rate_milli_per_tick: (rate.unwrap_or(0.0) * MILLI as f64 / TICKS_PER_SECOND as f64).round() as u64,
+                                at: at.as_deref().and_then(|b| bindex(fi, b)),
+                            });
+                        }
+                        Ability::Build { mode, buildings, .. } => {
+                            build = Some((*mode, buildings.iter().filter_map(|b| bindex(fi, b)).collect()));
+                        }
+                        _ => {}
+                    }
+                }
+                units.push(UnitRules {
+                    faction: fi,
+                    supply2: (u.supply * 2.0).round() as u32,
+                    supply_provided2: (u.supply_provided * 2.0).round() as u32,
+                    cost: u.cost,
+                    build_ticks: ticks(u.build_time),
+                    requires: u.requires.iter().filter_map(|r| bindex(fi, r)).collect(),
+                    gather,
+                    build,
+                    start_count: u.start_count,
+                });
+            }
+        }
+        let nodes = find_nodes(&world.map, res);
+        let mut game = Game {
+            world,
+            rules,
+            factions,
+            units,
+            building_kinds,
+            players: Vec::new(),
+            buildings: Vec::new(),
+            nodes,
+            tasks: BTreeMap::new(),
+            jobs: BTreeMap::new(),
+            next_building: 1,
+        };
+        for (pi, &fi) in player_factions.iter().enumerate() {
+            let id = pi as u8 + 1;
+            let start = game.rules.starting_resources;
+            game.players.push(Player {
+                id,
+                faction: fi,
+                matter_milli: start.matter as u64 * MILLI,
+                energy_milli: start.energy as u64 * MILLI,
+                gathered_matter_milli: 0,
+                gathered_energy_milli: 0,
+                supply_used2: 0,
+                supply_cap2: 0,
+                research: BTreeMap::new(),
+                supply_blocked_ticks: 0,
+            });
+            game.start_player(id);
+        }
+        game.update_supply_caps();
+        game
+    }
+
+    /// The standard match: the demo map, Terran (player 1) against Zerg (player 2).
+    pub fn demo() -> Game {
+        use crate::data::{RULES_TOML, TERRAN_TOML, ZERG_TOML};
+        use crate::map::DEMO_MAP;
+        let factions = vec![Faction::parse(TERRAN_TOML).unwrap(), Faction::parse(ZERG_TOML).unwrap()];
+        Game::new(
+            Map::parse(DEMO_MAP).unwrap(),
+            toml::from_str(DEMO_RESOURCES).unwrap(),
+            Rules::parse(RULES_TOML).unwrap(),
+            factions,
+            &[0, 1],
+        )
+    }
+
+    pub fn player(&self, id: u8) -> &Player {
+        &self.players[id as usize - 1]
+    }
+
+    fn player_mut(&mut self, id: u8) -> &mut Player {
+        &mut self.players[id as usize - 1]
+    }
+
+    /// A player's starting spot: the top-left tile of its start rectangle.
+    pub fn start_tile(&self, player: u8) -> Option<(i32, i32)> {
+        tile_rects(&self.world.map, |t| t == Tile::Start(player)).first().map(|r| (r.0, r.1))
+    }
+
+    /// The map's expansion spots (top-left tiles of the base rectangles).
+    pub fn base_spots(&self) -> Vec<(i32, i32)> {
+        tile_rects(&self.world.map, |t| t == Tile::Base).into_iter().map(|r| (r.0, r.1)).collect()
+    }
+
+    fn start_player(&mut self, id: u8) {
+        let fi = self.player(id).faction;
+        let Some((sx, sy)) = self.start_tile(id) else { return };
+        // The starting main building goes on the start spot.
+        let starts: Vec<usize> = (0..self.building_kinds.len())
+            .filter(|&k| self.building_kinds[k].faction == fi && self.building_kinds[k].start_count > 0)
+            .collect();
+        let mut main = None;
+        for k in starts {
+            for _ in 0..self.building_kinds[k].start_count {
+                let b = self.add_building(k, id, sx, sy, true);
+                main.get_or_insert(b);
+            }
+        }
+        let center = main.and_then(|b| self.building(b)).map(|b| self.building_center(b)).unwrap_or(Pos::tile_center(sx, sy));
+        for k in 0..self.units.len() {
+            if self.units[k].faction != fi {
+                continue;
+            }
+            for _ in 0..self.units[k].start_count {
+                let id_u = self.world.spawn(k, id, center);
+                self.player_mut(id).supply_used2 += self.units[k].supply2;
+                if !self.units[k].gather.is_empty() {
+                    self.jobs.insert(id_u, Resource::Matter);
+                    self.tasks.insert(id_u, Task::Idle);
+                }
+            }
+        }
+    }
+
+    pub fn building(&self, id: u32) -> Option<&Building> {
+        self.buildings.binary_search_by_key(&id, |b| b.id).ok().map(|i| &self.buildings[i])
+    }
+
+    fn building_index(&self, id: u32) -> Option<usize> {
+        self.buildings.binary_search_by_key(&id, |b| b.id).ok()
+    }
+
+    pub fn building_center(&self, b: &Building) -> Pos {
+        let k = &self.building_kinds[b.kind];
+        Pos::new(b.x * TILE + k.w * TILE / 2, b.y * TILE + k.h * TILE / 2)
+    }
+
+    fn add_building(&mut self, kind: usize, owner: u8, x: i32, y: i32, complete: bool) -> u32 {
+        let k = &self.building_kinds[kind];
+        let (w, h, hp, build_ticks) = (k.w, k.h, k.hp, k.build_ticks);
+        let node = k.on_node.and_then(|_| find_index(&self.nodes, |n| n.rect.0 == x && n.rect.1 == y));
+        let id = self.next_building;
+        self.next_building += 1;
+        self.buildings.push(Building {
+            id,
+            kind,
+            owner,
+            x,
+            y,
+            hp: if complete { hp } else { hp * 0.1 },
+            complete,
+            build_ticks_left: if complete { 0 } else { build_ticks },
+            builder: None,
+            needs_builder: false,
+            queue: Vec::new(),
+            active: Vec::new(),
+            node,
+            inside: None,
+        });
+        if let Some(n) = node {
+            self.nodes[n].building = Some(id);
+        }
+        self.world.set_blocked(x, y, w, h, true);
+        id
+    }
+
+    /// Whether a building of this kind can go with its top-left at (x, y).
+    pub fn can_place(&self, owner: u8, kind: usize, x: i32, y: i32) -> bool {
+        let k = &self.building_kinds[kind];
+        let map = &self.world.map;
+        if x < 0 || y < 0 || x + k.w > map.width() as i32 || y + k.h > map.height() as i32 {
+            return false;
+        }
+        if let Some(r) = k.on_node {
+            // Exactly over a free node of the right resource.
+            return self.nodes.iter().any(|n| n.resource == r && n.rect == (x, y, k.w, k.h) && n.building.is_none());
+        }
+        for ty in y..y + k.h {
+            for tx in x..x + k.w {
+                let t = map.tile(tx as usize, ty as usize);
+                let ground = matches!(t, Tile::Low | Tile::High | Tile::Base | Tile::Start(_));
+                let ok = match k.placement {
+                    Placement::Land => ground,
+                    Placement::Coast => ground,
+                    Placement::Water => t == Tile::Water,
+                };
+                if !ok || self.world.is_blocked(tx, ty) {
+                    return false;
+                }
+            }
+        }
+        // No enemy ground units in the way.
+        let (x0, y0, x1, y1) = (x * TILE, y * TILE, (x + k.w) * TILE, (y + k.h) * TILE);
+        !self.world.units.iter().any(|u| {
+            u.owner != owner && !u.hidden && !self.world.kinds[u.kind].flies() && u.pos.x >= x0 && u.pos.x < x1 && u.pos.y >= y0 && u.pos.y < y1
+        })
+    }
+
+    fn has_buildings(&self, owner: u8, kinds: &[usize]) -> Result<(), Refusal> {
+        for &k in kinds {
+            if !self.buildings.iter().any(|b| b.owner == owner && b.kind == k && b.complete) {
+                return Err(Refusal::Missing(self.building_kinds[k].name.clone()));
+            }
+        }
+        Ok(())
+    }
+
+    /// Queues a unit at a building. Its cost is paid now; supply is taken when it
+    /// starts.
+    pub fn queue_train(&mut self, building: u32, kind: usize, gather: Option<Resource>) -> Result<(), Refusal> {
+        let bi = self.building_index(building).ok_or(Refusal::NotYours)?;
+        let b = &self.buildings[bi];
+        let owner = b.owner;
+        if !b.complete {
+            return Err(Refusal::NotBuiltYet);
+        }
+        if !self.building_kinds[b.kind].trains.contains(&kind) {
+            return Err(Refusal::CantTrainThat);
+        }
+        if b.queue.len() + b.active.len() >= QUEUE_MAX {
+            return Err(Refusal::QueueFull);
+        }
+        self.has_buildings(owner, &self.units[kind].requires.clone())?;
+        let cost = self.units[kind].cost;
+        if !self.player(owner).can_afford(cost) {
+            return Err(Refusal::CantAfford);
+        }
+        self.player_mut(owner).pay(cost);
+        // A worker that can gather both is told which; one that gathers one needs no choice.
+        let gather = match self.units[kind].gather.len() {
+            0 => None,
+            1 => Some(self.units[kind].gather[0].resource),
+            _ => Some(gather.unwrap_or(Resource::Matter)),
+        };
+        self.buildings[bi].queue.push(Job::Train { kind, gather });
+        Ok(())
+    }
+
+    /// The next level of a research at a building, if it can be queued.
+    pub fn queue_research(&mut self, building: u32, research_id: &str) -> Result<(), Refusal> {
+        let bi = self.building_index(building).ok_or(Refusal::NotYours)?;
+        let b = &self.buildings[bi];
+        let owner = b.owner;
+        if !b.complete {
+            return Err(Refusal::NotBuiltYet);
+        }
+        let k = &self.building_kinds[b.kind];
+        let index = find_index(&k.research, |r| r.id == research_id).ok_or(Refusal::CantResearchThat)?;
+        let r = k.research[index].clone();
+        let done = self.player(owner).research.get(research_id).copied().unwrap_or(0);
+        let bkind = b.kind;
+        let queued = self
+            .buildings
+            .iter()
+            .filter(|b| b.owner == owner && b.kind == bkind)
+            .flat_map(|b| b.queue.iter().chain(b.active.iter().map(|a| &a.job)))
+            .filter(|j| matches!(j, Job::Research { index: i, .. } if *i == index))
+            .count() as u32;
+        let level = done + queued + 1;
+        if level > r.levels {
+            return Err(Refusal::Researched);
+        }
+        if b.queue.len() + b.active.len() >= QUEUE_MAX {
+            return Err(Refusal::QueueFull);
+        }
+        self.has_buildings(owner, &r.requires)?;
+        let cost = Cost {
+            matter: r.cost.matter + r.cost_per_level.matter * (level - 1),
+            energy: r.cost.energy + r.cost_per_level.energy * (level - 1),
+        };
+        if !self.player(owner).can_afford(cost) {
+            return Err(Refusal::CantAfford);
+        }
+        self.player_mut(owner).pay(cost);
+        self.buildings[bi].queue.push(Job::Research { index, level });
+        Ok(())
+    }
+
+    /// Sends a worker to put up a building: the nearest worker that can build it,
+    /// preferring one gathering matter. The cost is paid when it starts.
+    pub fn order_build(&mut self, owner: u8, kind: usize, x: i32, y: i32) -> Result<u32, Refusal> {
+        if self.building_kinds[kind].faction != self.player(owner).faction {
+            return Err(Refusal::NotYours);
+        }
+        self.has_buildings(owner, &self.building_kinds[kind].requires.clone())?;
+        if !self.can_place(owner, kind, x, y) {
+            return Err(Refusal::BadSpot);
+        }
+        let site = Pos::tile_center(x, y);
+        let mut best: Option<(i64, u32)> = None;
+        for u in &self.world.units {
+            if u.owner != owner || u.hidden {
+                continue;
+            }
+            let Some((_, kinds)) = &self.units[u.kind].build else { continue };
+            if !kinds.contains(&kind) {
+                continue;
+            }
+            let busy = match self.tasks.get(&u.id) {
+                Some(Task::Build { .. }) | Some(Task::Constructing { .. }) => continue,
+                Some(Task::Gather { resource: Resource::Energy, .. }) => 1,
+                Some(Task::Gather { phase: GatherPhase::ToDropoff { .. }, .. }) => 1,
+                _ => 0,
+            };
+            let score = busy * 1_000_000_000 + u.pos.dist(site);
+            if best.is_none_or(|(s, _)| score < s) {
+                best = Some((score, u.id));
+            }
+        }
+        let (_, worker) = best.ok_or(Refusal::NoBuilder)?;
+        self.leave_gathering(worker);
+        self.tasks.insert(worker, Task::Build { kind, x, y, waited: 0 });
+        Ok(worker)
+    }
+
+    /// Changes which resource a worker gathers.
+    pub fn set_job(&mut self, unit: u32, resource: Resource) {
+        if let Some(job) = self.jobs.get_mut(&unit) {
+            *job = resource;
+            if matches!(self.tasks.get(&unit), Some(Task::Gather { .. })) {
+                self.leave_gathering(unit);
+                self.tasks.insert(unit, Task::Idle);
+            }
+        }
+    }
+
+    pub fn update_supply_caps(&mut self) {
+        let max2 = (self.rules.max_supply * 2.0).round() as u32;
+        for p in self.players.iter_mut() {
+            p.supply_cap2 = 0;
+        }
+        for b in &self.buildings {
+            if b.complete {
+                self.players[b.owner as usize - 1].supply_cap2 += self.building_kinds[b.kind].supply_provided2;
+            }
+        }
+        for u in &self.world.units {
+            self.players[u.owner as usize - 1].supply_cap2 += self.units[u.kind].supply_provided2;
+        }
+        for p in self.players.iter_mut() {
+            p.supply_cap2 = p.supply_cap2.min(max2);
+        }
+    }
+
+    /// Advances the match one tick.
+    pub fn step(&mut self) {
+        self.step_buildings();
+        self.update_supply_caps();
+        self.step_workers();
+        self.world.step();
+    }
+
+    fn step_buildings(&mut self) {
+        for bi in 0..self.buildings.len() {
+            let owner = self.buildings[bi].owner;
+            let kind = self.buildings[bi].kind;
+            if !self.buildings[bi].complete {
+                // A building whose worker stays only grows while the worker is there.
+                if let Some(w) = self.buildings[bi].builder
+                    && self.world.unit(w).is_none()
+                {
+                    self.buildings[bi].builder = None;
+                }
+                if self.buildings[bi].needs_builder && self.buildings[bi].builder.is_none() {
+                    continue;
+                }
+                let k = &self.building_kinds[kind];
+                let b = &mut self.buildings[bi];
+                b.build_ticks_left = b.build_ticks_left.saturating_sub(1);
+                b.hp = (b.hp + k.hp * 0.9 / k.build_ticks as f64).min(k.hp);
+                if b.build_ticks_left == 0 {
+                    b.complete = true;
+                    b.hp = k.hp;
+                    if let Some(w) = b.builder.take() {
+                        self.tasks.insert(w, Task::Idle);
+                    }
+                }
+                continue;
+            }
+            // Start what's queued, while there's room. A job that's waiting for
+            // supply doesn't hold up the ones behind it (an Overlord behind a Drone).
+            let slots = self.building_kinds[kind].slots as usize;
+            let mut qi = 0;
+            while qi < self.buildings[bi].queue.len() {
+                let b = &self.buildings[bi];
+                let job = b.queue[qi].clone();
+                let researching = b.active.iter().any(|a| matches!(a.job, Job::Research { .. }));
+                let training = b.active.iter().filter(|a| matches!(a.job, Job::Train { .. })).count();
+                let room = match job {
+                    Job::Train { .. } => training < slots && !researching,
+                    Job::Research { .. } => b.active.is_empty(),
+                };
+                if !room {
+                    break;
+                }
+                let t = match &job {
+                    Job::Train { kind: uk, .. } => {
+                        let s2 = self.units[*uk].supply2;
+                        let p = self.player(owner);
+                        if p.supply_used2 + s2 > p.supply_cap2 {
+                            self.player_mut(owner).supply_blocked_ticks += 1;
+                            qi += 1;
+                            continue;
+                        }
+                        self.player_mut(owner).supply_used2 += s2;
+                        self.units[*uk].build_ticks
+                    }
+                    Job::Research { index, .. } => self.building_kinds[kind].research[*index].ticks,
+                };
+                let b = &mut self.buildings[bi];
+                b.queue.remove(qi);
+                b.active.push(Active { job, ticks_left: t });
+            }
+            // Progress.
+            let mut finished = Vec::new();
+            for a in self.buildings[bi].active.iter_mut() {
+                a.ticks_left = a.ticks_left.saturating_sub(1);
+                if a.ticks_left == 0 {
+                    finished.push(a.job.clone());
+                }
+            }
+            self.buildings[bi].active.retain(|a| a.ticks_left > 0);
+            for job in finished {
+                match job {
+                    Job::Train { kind: uk, gather } => {
+                        let center = self.building_center(&self.buildings[bi]);
+                        let uid = self.world.spawn(uk, owner, center);
+                        if let Some(r) = gather {
+                            self.jobs.insert(uid, r);
+                            self.tasks.insert(uid, Task::Idle);
+                        }
+                    }
+                    Job::Research { index, level } => {
+                        let id = self.building_kinds[kind].research[index].id.clone();
+                        self.player_mut(owner).research.insert(id, level);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Releases whatever a worker holds at a node or building.
+    fn leave_gathering(&mut self, unit: u32) {
+        if let Some(Task::Gather { node: Some(n), phase, .. }) = self.tasks.get(&unit).cloned() {
+            let node = &mut self.nodes[n];
+            node.assigned = node.assigned.saturating_sub(1);
+            if node.occupant == Some(unit) {
+                node.occupant = None;
+            }
+            if phase == GatherPhase::Harvesting {
+                node.harvesters = node.harvesters.saturating_sub(1);
+            }
+            if let Some(b) = node.building
+                && let Some(bi) = self.building_index(b)
+                && self.buildings[bi].inside == Some(unit)
+            {
+                self.buildings[bi].inside = None;
+                if let Some(u) = self.world.unit_mut(unit) {
+                    u.hidden = false;
+                }
+            }
+        }
+    }
+
+    fn step_workers(&mut self) {
+        let ids: Vec<u32> = self.tasks.keys().copied().collect();
+        for id in ids {
+            if self.world.unit(id).is_none() {
+                self.leave_gathering(id);
+                self.tasks.remove(&id);
+                self.jobs.remove(&id);
+                continue;
+            }
+            let task = self.tasks[&id].clone();
+            match task {
+                Task::Idle => {
+                    if let Some(&r) = self.jobs.get(&id) {
+                        self.tasks.insert(id, Task::Gather { resource: r, node: None, phase: GatherPhase::ToNode { waited: 0 } });
+                    }
+                }
+                Task::Gather { resource, node, phase } => self.step_gather(id, resource, node, phase),
+                Task::Build { kind, x, y, waited } => self.step_build(id, kind, x, y, waited),
+                Task::Constructing { building } => {
+                    if self.building(building).is_none_or(|b| b.complete) {
+                        self.tasks.insert(id, Task::Idle);
+                    }
+                }
+            }
+        }
+    }
+
+    fn step_build(&mut self, id: u32, kind: usize, x: i32, y: i32, waited: u32) {
+        let k = &self.building_kinds[kind];
+        let rect = (x * TILE, y * TILE, k.w * TILE, k.h * TILE);
+        let u = self.world.unit(id).unwrap();
+        let owner = u.owner;
+        let r = self.world.kinds[u.kind].radius as i64;
+        if dist_to_rect(u.pos, rect) > r + REACH {
+            if !u.is_moving() || waited == 0 {
+                let p = approach_point(u.pos, rect, r);
+                self.world.order_move(&[id], p);
+            }
+            self.tasks.insert(id, Task::Build { kind, x, y, waited: waited + 1 });
+            if waited > 60 * TICKS_PER_SECOND {
+                self.tasks.insert(id, Task::Idle);
+            }
+            return;
+        }
+        self.world.order_stop(&[id]);
+        let cost = self.building_kinds[kind].cost;
+        if !self.can_place(owner, kind, x, y) {
+            self.tasks.insert(id, Task::Idle);
+            return;
+        }
+        if !self.player(owner).can_afford(cost) {
+            // Wait for the money, up to a while.
+            self.tasks.insert(id, Task::Build { kind, x, y, waited: waited + 1 });
+            if waited > 30 * TICKS_PER_SECOND {
+                self.tasks.insert(id, Task::Idle);
+            }
+            return;
+        }
+        self.player_mut(owner).pay(cost);
+        let b = self.add_building(kind, owner, x, y, false);
+        let ukind = self.world.unit(id).unwrap().kind;
+        match self.units[ukind].build.as_ref().map(|b| b.0) {
+            Some(BuildMode::UsedUp) => {
+                let s2 = self.units[ukind].supply2;
+                self.player_mut(owner).supply_used2 -= s2;
+                self.tasks.remove(&id);
+                self.jobs.remove(&id);
+                self.world.despawn(id);
+            }
+            Some(BuildMode::Stays) => {
+                let bi = self.building_index(b).unwrap();
+                self.buildings[bi].builder = Some(id);
+                self.buildings[bi].needs_builder = true;
+                self.tasks.insert(id, Task::Constructing { building: b });
+            }
+            _ => {
+                self.tasks.insert(id, Task::Idle);
+            }
+        }
+    }
+
+    /// The best node (index) for a worker to gather a resource from, if any.
+    fn pick_node(&self, id: u32, spec: &GatherSpec) -> Option<usize> {
+        let u = self.world.unit(id)?;
+        let owner = u.owner;
+        let layer = &self.world.layers[self.world.kinds[u.kind].layer];
+        let dropoffs: Vec<Pos> = self
+            .buildings
+            .iter()
+            .filter(|b| b.owner == owner && b.complete && self.building_kinds[b.kind].dropoff.contains(&spec.resource))
+            .map(|b| self.building_center(b))
+            .collect();
+        let cap = if spec.sharing == Sharing::OnePerNode { 2 } else { spec.max_per_node };
+        let mut best: Option<(u32, i64, usize)> = None;
+        for (ni, n) in self.nodes.iter().enumerate() {
+            if n.resource != spec.resource || n.remaining_milli == 0 {
+                continue;
+            }
+            if let Some(at) = spec.at {
+                // Gathered at a building on the node: it must be this player's and finished.
+                let Some(b) = n.building.and_then(|b| self.building(b)) else { continue };
+                if b.owner != owner || !b.complete || b.kind != at {
+                    continue;
+                }
+            }
+            // Reachable: an open tile next to it.
+            let (x, y, w, h) = n.rect;
+            let reachable = (x - 1..=x + w).any(|tx| (y - 1..=y + h).any(|ty| layer.open(tx, ty)));
+            if !reachable {
+                continue;
+            }
+            let c = Pos::new(x * TILE + w * TILE / 2, y * TILE + h * TILE / 2);
+            // Carry-it-back workers want nodes near a dropoff; instant ones, near themselves.
+            let d = if spec.deposit == Deposit::CarryBack {
+                dropoffs.iter().map(|p| p.dist(c)).min().unwrap_or(i64::MAX / 4) + u.pos.dist(c) / 4
+            } else {
+                u.pos.dist(c)
+            };
+            let full = (n.assigned >= cap) as u32;
+            if best.is_none_or(|(bf, bd, _)| (full, d) < (bf, bd)) {
+                best = Some((full, d, ni));
+            }
+        }
+        best.map(|(_, _, ni)| ni)
+    }
+
+    fn step_gather(&mut self, id: u32, resource: Resource, node: Option<usize>, phase: GatherPhase) {
+        let ukind = self.world.unit(id).unwrap().kind;
+        let Some(spec) = self.units[ukind].gather.iter().find(|g| g.resource == resource).cloned() else {
+            self.tasks.insert(id, Task::Idle);
+            self.jobs.remove(&id);
+            return;
+        };
+        // Pick a node if there isn't one, or it ran dry.
+        let node = match node {
+            Some(n) if self.nodes[n].remaining_milli > 0 => n,
+            _ => {
+                if let Some(old) = node {
+                    self.nodes[old].assigned = self.nodes[old].assigned.saturating_sub(1);
+                }
+                let picked = self.pick_node(id, &spec).or_else(|| {
+                    // No energy to be had yet: gather matter meanwhile.
+                    let m = self.units[ukind].gather.iter().find(|g| g.resource == Resource::Matter)?.clone();
+                    if resource == Resource::Matter { None } else { self.pick_node(id, &m) }
+                });
+                let Some(n) = picked else {
+                    self.tasks.insert(id, Task::Gather { resource, node: None, phase: GatherPhase::ToNode { waited: 0 } });
+                    return;
+                };
+                self.nodes[n].assigned += 1;
+                if self.nodes[n].resource != resource {
+                    // Stand-in matter gathering until energy is available: re-check later.
+                    self.tasks.insert(id, Task::Gather { resource: Resource::Matter, node: Some(n), phase: GatherPhase::ToNode { waited: 0 } });
+                    return;
+                }
+                n
+            }
+        };
+        let spec = if self.nodes[node].resource == resource {
+            spec
+        } else {
+            self.units[ukind].gather.iter().find(|g| g.resource == self.nodes[node].resource).cloned().unwrap()
+        };
+        let owner = self.world.unit(id).unwrap().owner;
+        let n = self.nodes[node].clone();
+        let (nx, ny, nw, nh) = n.rect;
+        let rect = (nx * TILE, ny * TILE, nw * TILE, nh * TILE);
+        let r = self.world.kinds[ukind].radius as i64;
+        let pos = self.world.unit(id).unwrap().pos;
+        let set = |g: &mut Game, phase: GatherPhase| {
+            g.tasks.insert(id, Task::Gather { resource: g.nodes[node].resource, node: Some(node), phase });
+        };
+        match phase {
+            GatherPhase::ToNode { waited } => {
+                if dist_to_rect(pos, rect) > r + REACH {
+                    if waited > 10 * TICKS_PER_SECOND {
+                        // Can't get there: pick again.
+                        self.nodes[node].assigned = self.nodes[node].assigned.saturating_sub(1);
+                        self.tasks.insert(id, Task::Gather { resource, node: None, phase: GatherPhase::ToNode { waited: 0 } });
+                        return;
+                    }
+                    let u = self.world.unit(id).unwrap();
+                    if !u.is_moving() {
+                        self.world.order_move(&[id], approach_point(pos, rect, r));
+                    }
+                    set(self, GatherPhase::ToNode { waited: waited + 1 });
+                    return;
+                }
+                match spec.deposit {
+                    Deposit::Instant => {
+                        if n.harvesters < spec.max_per_node {
+                            self.world.order_stop(&[id]);
+                            self.nodes[node].harvesters += 1;
+                            set(self, GatherPhase::Harvesting);
+                        } else {
+                            self.try_other_node(id, node, waited, resource);
+                        }
+                    }
+                    Deposit::CarryBack => {
+                        let inside_building = spec.at.is_some();
+                        let free = if inside_building {
+                            n.building.and_then(|b| self.building(b)).is_some_and(|b| b.inside.is_none())
+                        } else {
+                            n.occupant.is_none() || n.occupant == Some(id)
+                        };
+                        if free {
+                            self.world.order_stop(&[id]);
+                            if inside_building {
+                                let bi = self.building_index(n.building.unwrap()).unwrap();
+                                self.buildings[bi].inside = Some(id);
+                                self.world.unit_mut(id).unwrap().hidden = true;
+                            } else {
+                                self.nodes[node].occupant = Some(id);
+                            }
+                            set(self, GatherPhase::Working { ticks_left: spec.ticks });
+                        } else {
+                            self.try_other_node(id, node, waited, resource);
+                        }
+                    }
+                }
+            }
+            GatherPhase::Working { ticks_left } => {
+                if ticks_left > 1 {
+                    set(self, GatherPhase::Working { ticks_left: ticks_left - 1 });
+                    return;
+                }
+                let take = spec.amount_milli.min(self.nodes[node].remaining_milli);
+                self.nodes[node].remaining_milli -= take;
+                if self.nodes[node].occupant == Some(id) {
+                    self.nodes[node].occupant = None;
+                }
+                if let Some(b) = n.building
+                    && let Some(bi) = self.building_index(b)
+                    && self.buildings[bi].inside == Some(id)
+                {
+                    self.buildings[bi].inside = None;
+                    let u = self.world.unit_mut(id).unwrap();
+                    u.hidden = false;
+                }
+                set(self, GatherPhase::ToDropoff { carrying_milli: take });
+            }
+            GatherPhase::ToDropoff { carrying_milli } => {
+                let Some(drop) = self.nearest_dropoff(owner, pos, self.nodes[node].resource) else {
+                    set(self, GatherPhase::ToDropoff { carrying_milli });
+                    return;
+                };
+                let b = self.building(drop).unwrap();
+                let k = &self.building_kinds[b.kind];
+                let brect = (b.x * TILE, b.y * TILE, k.w * TILE, k.h * TILE);
+                if dist_to_rect(pos, brect) > r + REACH {
+                    if !self.world.unit(id).unwrap().is_moving() {
+                        self.world.order_move(&[id], approach_point(pos, brect, r));
+                    }
+                    return;
+                }
+                self.world.order_stop(&[id]);
+                let p = self.player_mut(owner);
+                match n.resource {
+                    Resource::Matter => {
+                        p.matter_milli += carrying_milli;
+                        p.gathered_matter_milli += carrying_milli;
+                    }
+                    Resource::Energy => {
+                        p.energy_milli += carrying_milli;
+                        p.gathered_energy_milli += carrying_milli;
+                    }
+                }
+                // A worker filling in on matter goes back to check for energy.
+                if n.resource != resource || self.jobs.get(&id) != Some(&n.resource) {
+                    self.leave_gathering(id);
+                    self.tasks.insert(id, Task::Idle);
+                    return;
+                }
+                set(self, GatherPhase::ToNode { waited: 0 });
+            }
+            GatherPhase::Harvesting => {
+                let take = spec.rate_milli_per_tick.min(self.nodes[node].remaining_milli);
+                self.nodes[node].remaining_milli -= take;
+                let p = self.player_mut(owner);
+                match n.resource {
+                    Resource::Matter => {
+                        p.matter_milli += take;
+                        p.gathered_matter_milli += take;
+                    }
+                    Resource::Energy => {
+                        p.energy_milli += take;
+                        p.gathered_energy_milli += take;
+                    }
+                }
+                // Stop when it runs dry; a worker filling in on matter checks for its
+                // own job every two seconds.
+                let recheck = self.jobs.get(&id) != Some(&n.resource) && (self.world.tick + id as u64).is_multiple_of(2 * TICKS_PER_SECOND as u64);
+                if self.nodes[node].remaining_milli == 0 || recheck {
+                    self.leave_gathering(id);
+                    self.tasks.insert(id, Task::Idle);
+                }
+            }
+        }
+    }
+
+    /// When a worker's node is busy: wait a little, then try another.
+    fn try_other_node(&mut self, id: u32, node: usize, waited: u32, resource: Resource) {
+        self.world.order_stop(&[id]);
+        if waited > TICKS_PER_SECOND {
+            self.nodes[node].assigned = self.nodes[node].assigned.saturating_sub(1);
+            self.tasks.insert(id, Task::Gather { resource, node: None, phase: GatherPhase::ToNode { waited: 0 } });
+        } else {
+            self.tasks.insert(id, Task::Gather { resource: self.nodes[node].resource, node: Some(node), phase: GatherPhase::ToNode { waited: waited + 1 } });
+        }
+    }
+
+    fn nearest_dropoff(&self, owner: u8, pos: Pos, r: Resource) -> Option<u32> {
+        self.buildings
+            .iter()
+            .filter(|b| b.owner == owner && b.complete && self.building_kinds[b.kind].dropoff.contains(&r))
+            .min_by_key(|b| self.building_center(b).dist(pos))
+            .map(|b| b.id)
+    }
+
+    /// Counts a player's units of a kind, finished or not (in production).
+    pub fn count_units(&self, owner: u8, kind: usize) -> usize {
+        self.world.units.iter().filter(|u| u.owner == owner && u.kind == kind).count()
+            + self
+                .buildings
+                .iter()
+                .filter(|b| b.owner == owner)
+                .flat_map(|b| b.queue.iter().chain(b.active.iter().map(|a| &a.job)))
+                .filter(|j| matches!(j, Job::Train { kind: k, .. } if *k == kind))
+                .count()
+    }
+
+    pub fn building_kind_index(&self, faction: usize, id: &str) -> Option<usize> {
+        find_index(&self.building_kinds, |k| k.faction == faction && k.id == id)
+    }
+
+    pub fn unit_kind_index(&self, faction: usize, id: &str) -> Option<usize> {
+        (0..self.units.len()).find(|&i| self.units[i].faction == faction && self.world.kinds[i].id == id)
+    }
+}
+
+/// Every resource node on a map: each matter tile is a patch; each connected group
+/// of energy tiles is one node.
+pub fn find_nodes(map: &Map, res: MapResources) -> Vec<Node> {
+    let mut nodes = Vec::new();
+    for (x, y, w, h) in tile_rects(map, |t| t == Tile::Matter) {
+        for ty in y..y + h {
+            for tx in x..x + w {
+                nodes.push(node(Resource::Matter, (tx, ty, 1, 1), res.matter_per_patch));
+            }
+        }
+    }
+    for r in tile_rects(map, |t| t == Tile::Energy) {
+        nodes.push(node(Resource::Energy, r, res.energy_per_node));
+    }
+    nodes
+}
+
+fn node(resource: Resource, rect: (i32, i32, i32, i32), amount: u32) -> Node {
+    Node { resource, rect, remaining_milli: amount as u64 * MILLI, occupant: None, harvesters: 0, assigned: 0, building: None }
+}
+
+/// Connected groups of matching tiles, as bounding rectangles (x, y, w, h), in
+/// reading order.
+pub fn tile_rects(map: &Map, f: impl Fn(Tile) -> bool) -> Vec<(i32, i32, i32, i32)> {
+    let (w, h) = (map.width() as i32, map.height() as i32);
+    let mut seen = vec![false; (w * h) as usize];
+    let mut out = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            if seen[(y * w + x) as usize] || !f(map.tile(x as usize, y as usize)) {
+                continue;
+            }
+            let (mut x0, mut y0, mut x1, mut y1) = (x, y, x, y);
+            let mut stack = vec![(x, y)];
+            seen[(y * w + x) as usize] = true;
+            while let Some((cx, cy)) = stack.pop() {
+                (x0, y0, x1, y1) = (x0.min(cx), y0.min(cy), x1.max(cx), y1.max(cy));
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let (nx, ny) = (cx + dx, cy + dy);
+                    if nx >= 0 && ny >= 0 && nx < w && ny < h && !seen[(ny * w + nx) as usize] && f(map.tile(nx as usize, ny as usize)) {
+                        seen[(ny * w + nx) as usize] = true;
+                        stack.push((nx, ny));
+                    }
+                }
+            }
+            out.push((x0, y0, x1 - x0 + 1, y1 - y0 + 1));
+        }
+    }
+    out
+}
+
+/// Distance from a point to a rectangle (x, y, w, h), all in sub-pixels.
+pub fn dist_to_rect(p: Pos, r: (i32, i32, i32, i32)) -> i64 {
+    let cx = p.x.clamp(r.0, r.0 + r.2);
+    let cy = p.y.clamp(r.1, r.1 + r.3);
+    p.dist(Pos::new(cx, cy))
+}
+
+/// The point just outside a rectangle nearest to `p`, where a unit of radius `r`
+/// stands to use it.
+pub fn approach_point(p: Pos, rect: (i32, i32, i32, i32), r: i64) -> Pos {
+    let cx = p.x.clamp(rect.0, rect.0 + rect.2);
+    let cy = p.y.clamp(rect.1, rect.1 + rect.3);
+    let pad = (r + SUB as i64) as i32;
+    let (mut x, mut y) = (cx, cy);
+    if p.x < rect.0 {
+        x = rect.0 - pad;
+    } else if p.x > rect.0 + rect.2 {
+        x = rect.0 + rect.2 + pad;
+    }
+    if p.y < rect.1 {
+        y = rect.1 - pad;
+    } else if p.y > rect.1 + rect.3 {
+        y = rect.1 + rect.3 + pad;
+    }
+    if (x, y) == (cx, cy) {
+        // Inside the rectangle: step out the nearest side.
+        let (l, rt, t, b) = (p.x - rect.0, rect.0 + rect.2 - p.x, p.y - rect.1, rect.1 + rect.3 - p.y);
+        let m = l.min(rt).min(t).min(b);
+        if m == l { x = rect.0 - pad } else if m == rt { x = rect.0 + rect.2 + pad } else if m == t { y = rect.1 - pad } else { y = rect.1 + rect.3 + pad }
+    }
+    Pos::new(x, y)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rich(g: &mut Game, p: u8) {
+        let pl = g.player_mut(p);
+        pl.matter_milli = 100_000 * MILLI;
+        pl.energy_milli = 100_000 * MILLI;
+    }
+
+    /// A free spot for a building near the player's main.
+    fn spot(g: &Game, owner: u8, kind: usize) -> (i32, i32) {
+        let (sx, sy) = g.start_tile(owner).unwrap();
+        for r in 0i32..48 {
+            for dy in -r..=r {
+                for dx in -r..=r {
+                    if (dx.abs() == r || dy.abs() == r) && g.can_place(owner, kind, sx + dx, sy + dy) {
+                        return (sx + dx, sy + dy);
+                    }
+                }
+            }
+        }
+        panic!("nowhere to put {}", g.building_kinds[kind].id);
+    }
+
+    /// Puts down a finished building.
+    fn put(g: &mut Game, owner: u8, kind: usize) -> u32 {
+        let (x, y) = spot(g, owner, kind);
+        g.add_building(kind, owner, x, y, true)
+    }
+
+    fn has(g: &Game, owner: u8, kind: usize) -> bool {
+        g.buildings.iter().any(|b| b.owner == owner && b.kind == kind && b.complete)
+    }
+
+    /// Puts down whichever of these buildings the player doesn't have yet.
+    fn put_missing(g: &mut Game, owner: u8, kinds: &[usize]) {
+        for &k in kinds {
+            if !has(g, owner, k) {
+                put(g, owner, k);
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_is_trained_built_or_researched_before_its_prerequisites() {
+        let mut checked = 0;
+        for (p, fi) in [(1u8, 0usize), (2, 1)] {
+            let fresh = || {
+                let mut g = Game::demo();
+                rich(&mut g, p);
+                g
+            };
+            let g0 = fresh();
+            for uk in (0..g0.units.len()).filter(|&k| g0.units[k].faction == fi) {
+                let Some(tk) = (0..g0.building_kinds.len()).find(|&b| g0.building_kinds[b].trains.contains(&uk)) else { continue };
+                let mut g = fresh();
+                let trainer = match g.buildings.iter().find(|b| b.owner == p && b.kind == tk) {
+                    Some(b) => b.id,
+                    None => put(&mut g, p, tk),
+                };
+                let requires = g.units[uk].requires.clone();
+                if requires.iter().all(|&k| has(&g, p, k)) {
+                    continue;
+                }
+                let name = g.world.kinds[uk].id.clone();
+                assert!(matches!(g.queue_train(trainer, uk, None), Err(Refusal::Missing(_))), "{name} was queued without its prerequisites");
+                put_missing(&mut g, p, &requires);
+                assert_eq!(g.queue_train(trainer, uk, None), Ok(()), "{name} with its prerequisites");
+                checked += 1;
+            }
+            for bk in (0..g0.building_kinds.len()).filter(|&k| g0.building_kinds[k].faction == fi) {
+                let mut g = fresh();
+                let requires = g.building_kinds[bk].requires.clone();
+                if requires.iter().all(|&k| has(&g, p, k)) {
+                    continue;
+                }
+                let name = g.building_kinds[bk].id.clone();
+                let (x, y) = spot(&g, p, bk);
+                assert!(matches!(g.order_build(p, bk, x, y), Err(Refusal::Missing(_))), "{name} was ordered without its prerequisites");
+                put_missing(&mut g, p, &requires);
+                let (x, y) = spot(&g, p, bk);
+                assert!(g.order_build(p, bk, x, y).is_ok(), "{name} with its prerequisites");
+                checked += 1;
+            }
+            for bk in (0..g0.building_kinds.len()).filter(|&k| g0.building_kinds[k].faction == fi) {
+                for r in g0.building_kinds[bk].research.clone() {
+                    let mut g = fresh();
+                    let at = put(&mut g, p, bk);
+                    if r.requires.iter().all(|&k| has(&g, p, k)) {
+                        continue;
+                    }
+                    assert!(matches!(g.queue_research(at, &r.id), Err(Refusal::Missing(_))), "{} was researched without its prerequisites", r.id);
+                    put_missing(&mut g, p, &r.requires);
+                    assert_eq!(g.queue_research(at, &r.id), Ok(()), "{} with its prerequisites", r.id);
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 20, "only {checked} things with prerequisites were checked");
+    }
+
+    #[test]
+    fn supply_blocks_production_until_there_is_more() {
+        let mut g = Game::demo();
+        rich(&mut g, 2);
+        g.step();
+        let drone = g.unit_kind_index(1, "drone").unwrap();
+        let overlord = g.unit_kind_index(1, "overlord").unwrap();
+        let hatch = g.buildings.iter().find(|b| b.owner == 2).unwrap().id;
+        let drones = |g: &Game| g.world.units.iter().filter(|u| u.owner == 2 && u.kind == drone).count();
+        assert_eq!((drones(&g), g.player(2).supply_used2, g.player(2).supply_cap2), (4, 8, 18), "4 Drones of 9 supply");
+
+        // Five more fill the supply exactly.
+        for _ in 0..5 {
+            g.queue_train(hatch, drone, Some(Resource::Matter)).unwrap();
+        }
+        for _ in 0..60 * TICKS_PER_SECOND {
+            g.step();
+        }
+        assert_eq!(drones(&g), 9);
+        assert_eq!(g.player(2).supply_blocked_ticks, 0);
+
+        // A tenth waits: it's paid for and queued, but doesn't start.
+        g.queue_train(hatch, drone, Some(Resource::Matter)).unwrap();
+        for _ in 0..60 * TICKS_PER_SECOND {
+            g.step();
+        }
+        assert_eq!(drones(&g), 9, "no Drone past the supply cap");
+        assert!(g.player(2).supply_blocked_ticks >= 59 * TICKS_PER_SECOND as u64);
+        assert_eq!(g.building(hatch).unwrap().queue.len(), 1);
+
+        // An Overlord queued behind it isn't held up by it, and once it's out the
+        // Drone starts.
+        g.queue_train(hatch, overlord, None).unwrap();
+        for _ in 0..60 * TICKS_PER_SECOND {
+            g.step();
+        }
+        assert_eq!(g.world.units.iter().filter(|u| u.owner == 2 && u.kind == overlord).count(), 2);
+        assert_eq!(drones(&g), 10);
+        assert_eq!(g.player(2).supply_cap2, 34);
+    }
+
+    #[test]
+    fn a_terran_supply_depot_counts_once_it_is_finished() {
+        let mut g = Game::demo();
+        rich(&mut g, 1);
+        g.step();
+        let cap = g.player(1).supply_cap2;
+        let depot = g.building_kind_index(0, "supply_depot").unwrap();
+        let (x, y) = spot(&g, 1, depot);
+        g.order_build(1, depot, x, y).unwrap();
+        let mut started = false;
+        for _ in 0..90 * TICKS_PER_SECOND {
+            g.step();
+            if let Some(b) = g.buildings.iter().find(|b| b.kind == depot) {
+                started = true;
+                assert_eq!(g.player(1).supply_cap2 > cap, b.complete, "supply comes with the finished depot");
+            }
+        }
+        assert!(started && g.buildings.iter().any(|b| b.kind == depot && b.complete));
+        assert_eq!(g.player(1).supply_cap2, cap + 16);
+    }
+
+    #[test]
+    fn workers_used_up_by_building_give_back_their_supply() {
+        let mut g = Game::demo();
+        rich(&mut g, 2);
+        g.step();
+        let used = g.player(2).supply_used2;
+        let pool = g.building_kind_index(1, "spawning_pool").unwrap();
+        let (x, y) = spot(&g, 2, pool);
+        g.order_build(2, pool, x, y).unwrap();
+        for _ in 0..30 * TICKS_PER_SECOND {
+            g.step();
+        }
+        assert!(g.buildings.iter().any(|b| b.kind == pool));
+        assert_eq!(g.player(2).supply_used2, used - 2);
+    }
+
+    #[test]
+    fn a_drone_swims_out_to_the_lake_matter_and_gathers_it() {
+        let mut g = Game::demo();
+        g.step();
+        let map = g.world.map.clone();
+        // The lake's patches: matter with water all round.
+        let lake: Vec<usize> = (0..g.nodes.len())
+            .filter(|&i| {
+                let (x, y, _, _) = g.nodes[i].rect;
+                g.nodes[i].resource == Resource::Matter
+                    && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|(dx, dy)| matches!(map.tile((x + dx) as usize, (y + dy) as usize), Tile::Water | Tile::Matter))
+            })
+            .collect();
+        assert_eq!(lake.len(), 4);
+        let (x, y, _, _) = g.nodes[lake[0]].rect;
+        let drone = g.unit_kind_index(1, "drone").unwrap();
+        // A Drone in the water a few tiles off.
+        let (tx, ty) = g.world.layers[g.world.kinds[drone].layer].nearest_open(x + 4, y).unwrap();
+        let id = g.world.spawn(drone, 2, Pos::tile_center(tx, ty));
+        g.jobs.insert(id, Resource::Matter);
+        g.tasks.insert(id, Task::Idle);
+        let before: u64 = lake.iter().map(|&i| g.nodes[i].remaining_milli).sum();
+        for _ in 0..20 * TICKS_PER_SECOND {
+            g.step();
+        }
+        let after: u64 = lake.iter().map(|&i| g.nodes[i].remaining_milli).sum();
+        assert!(before - after >= 10 * MILLI, "the Drone gathered {} from the lake", (before - after) / MILLI);
+        assert_eq!(map.tile(tx as usize, ty as usize), Tile::Water);
+    }
+
+    #[test]
+    fn gathering_keeps_to_its_sharing_rules_through_both_openings() {
+        let mut g = Game::demo();
+        let mut openings = crate::opening::demo_openings();
+        for _ in 0..5 * 60 * TICKS_PER_SECOND {
+            crate::opening::step(&mut g, &mut openings);
+            let mut working = vec![0; g.nodes.len()];
+            for (&id, t) in &g.tasks {
+                if let Task::Gather { node: Some(n), phase: GatherPhase::Working { .. }, .. } = t {
+                    working[*n] += 1;
+                    let u = g.world.unit(id).unwrap();
+                    // An SCV gathering energy is out of sight inside its Refinery.
+                    assert_eq!(u.hidden, g.nodes[*n].resource == Resource::Energy);
+                }
+            }
+            for (i, n) in g.nodes.iter().enumerate() {
+                assert!(working[i] <= 1, "two SCVs working one node");
+                assert!(n.harvesters <= 3, "more than three Drones on one node");
+            }
+            for (&id, t) in &g.tasks {
+                if g.world.unit(id).unwrap().hidden {
+                    assert!(matches!(t, Task::Gather { phase: GatherPhase::Working { .. }, .. }), "hidden but not inside a Refinery");
+                }
+            }
+        }
+        assert!(g.nodes.iter().any(|n| n.harvesters == 3), "no node ever had three Drones (at the end, at least)");
+    }
+}

@@ -81,8 +81,20 @@ impl Layer {
     /// A unit is "wide" when it can't fit through a one-tile gap: it needs every
     /// tile around the one it's on to be open too.
     pub fn new(map: &Map, mask: u8, wide: bool) -> Layer {
+        Layer::with_blocked(map, mask, wide, None)
+    }
+
+    /// The same, with some tiles also blocked (by buildings) for everything but fliers.
+    pub fn with_blocked(map: &Map, mask: u8, wide: bool, blocked: Option<&[bool]>) -> Layer {
         let (w, h) = (map.width() as i32, map.height() as i32);
-        let base: Vec<bool> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| can_enter(map.tile(x as usize, y as usize), mask)).collect();
+        let flies = mask & FLY != 0;
+        let base: Vec<bool> = (0..h)
+            .flat_map(|y| (0..w).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                can_enter(map.tile(x as usize, y as usize), mask)
+                    && (flies || !blocked.is_some_and(|b| b[(y * w + x) as usize]))
+            })
+            .collect();
         let open = if !wide || mask & FLY != 0 {
             base
         } else {

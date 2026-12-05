@@ -14,7 +14,7 @@ Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that shoul
 - **Queen and Defiler:** Ensnare and Plague without research.
 - **Ultralisk:** its attack cleaves, as an area attack.
 - **Devourer (stage 1):** its acid spores hit only its target for now, so its attack is ranged rather than special. It weakens the target's defenses and slows its attacks, stacking. As an on-hit effect, that keeps it at Brood War's 150/50 under the cost rule.
-- **Drone:** gathers multiples-ok and instant-deposit, so the demo exercises both kinds of gathering (Henry: "let's make the demo exercise both types of resource gathering"). Terran keeps Brood War's one-per-node, carry-it-back gathering. The rates (0.6 matter and 0.4 energy a second per Drone) and the cap of 3 Drones a node are Claude's placeholders.
+- **Drone:** gathers multiples-ok and instant-deposit, so the demo exercises both kinds of gathering (Henry: "let's make the demo exercise both types of resource gathering"). Terran keeps Brood War's one-per-node, carry-it-back gathering. The rates and the cap of 3 Drones a node are Claude's placeholders. The rates were 0.6 matter and 0.4 energy a second; in stage 3 they went to 1.2 matter and 1.6 energy, so a Drone earns about what an SCV does (about 70 matter a minute, and about 290 energy a minute for three at an Extractor).
 - **Drone:** can swim, so it can gather the matter in the demo map's lake (Henry: "let's make Zerg Drones swim"). With instant-deposit gathering it needs no dropoff nearby.
 
 ## Units

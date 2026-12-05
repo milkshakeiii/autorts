@@ -2,7 +2,9 @@
 
 pub mod app;
 pub mod cursor;
+pub mod font;
 pub mod palette;
 pub mod present;
+pub mod scene;
 pub mod screenshot;
 pub mod view;

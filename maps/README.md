@@ -39,6 +39,6 @@ Claude's draft of the handmade 1v1 map for the first playable version (Henry: "y
 ## Claude's choices, open to change
 
 - **Energy nodes are small,** 2×2 rather than Brood War's 4×2 geysers, since energy is scattered. The drafts' Refinery and Extractor are 2×2 to match.
-- **Amounts:** 1500 per matter patch and 1500 per energy node, as placeholders.
+- **Amounts:** 1500 per matter patch and 1500 per energy node, as placeholders, in [`demo.toml`](demo.toml). With three workers, an energy node runs dry in about five minutes (a Brood War geyser holds 5000), so a side keeps putting up new Refineries or Extractors farther out.
 - **Swimmers:** Zerg Drones can swim (Henry, 2026-12-04), so the lake's matter is Zerg's to take. Terran can only contest it with fliers.
 - **Checks:** the script checks that every base can be reached on foot from both starts and that the map is exactly symmetric.

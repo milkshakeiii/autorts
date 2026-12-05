@@ -1,19 +1,24 @@
 //! Auto-RTS.
 //!
-//! `autorts` opens the game. Options:
+//! `autorts` opens the game. For now it shows the economy demo: the two scripted
+//! openings building their bases. Options:
+//! - `--movement`: show stage 2's movement demo instead.
 //! - `--map PATH`: show a map file instead of the built-in demo map (with no units).
 //! - `--screenshot PATH`: save one frame as a PNG instead of opening a window.
 //!   With it: `--size WxH` (default 1920x1080) and `--camera X,Y` (world pixels;
-//!   default: player 1's start), and `--ticks N` to run the movement demo N ticks first.
+//!   default: player 1's start), and `--ticks N` to run the demo N ticks first.
+//! - `--frames DIR`: save a frame every `--every N` ticks (default 12) for
+//!   `--ticks N` ticks, as DIR/frame_00000.png and so on. Takes `--size` and
+//!   `--camera` too.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use autorts_client::app::App;
+use autorts_client::scene::Scene;
 use autorts_client::screenshot::save_frame;
 use autorts_client::view::Camera;
 use autorts_sim::map::Map;
-use autorts_sim::scenario::movement_demo;
 use autorts_sim::world::World;
 
 fn pair(s: &str, sep: char) -> Option<(i64, i64)> {
@@ -28,10 +33,19 @@ fn main() -> ExitCode {
     let mut size = (1920usize, 1080usize);
     let mut camera: Option<(i32, i32)> = None;
     let mut ticks: u64 = 0;
+    let mut movement = false;
+    let mut frames: Option<PathBuf> = None;
+    let mut every: u64 = 12;
     while let Some(a) = args.next() {
         let mut value = || args.next().unwrap_or_default();
         match a.as_str() {
             "--map" => map_path = Some(value().into()),
+            "--movement" => movement = true,
+            "--frames" => frames = Some(value().into()),
+            "--every" => match value().parse() {
+                Ok(n) if n > 0 => every = n,
+                _ => return fail("--every needs a whole number above 0"),
+            },
             "--screenshot" => shot = Some(value().into()),
             "--size" => match pair(&value(), 'x') {
                 Some((w, h)) if w > 0 && h > 0 => size = (w as usize, h as usize),
@@ -46,42 +60,56 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [--map PATH] [--screenshot PATH [--size WxH] [--camera X,Y] [--ticks N]]");
+                println!("autorts [--movement | --map PATH] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             other => return fail(&format!("unknown option {other}")),
         }
     }
-    let (mut world, groups) = match &map_path {
+    let mut scene = match &map_path {
         Some(p) => {
             let text = match std::fs::read_to_string(p) {
                 Ok(t) => t,
                 Err(e) => return fail(&format!("can't read {}: {e}", p.display())),
             };
             match Map::parse(&text) {
-                Ok(m) => (World::new(m, Vec::new()), Vec::new()),
+                Ok(m) => Scene::map_only(World::new(m, Vec::new())),
                 Err(e) => return fail(&format!("bad map: {e}")),
             }
         }
-        None => movement_demo(),
+        None if movement => Scene::movement(),
+        None => Scene::economy(),
     };
+    let mut cam = Camera::at_start(&scene.world().map, 1);
+    if let Some((x, y)) = camera {
+        cam = Camera { x, y };
+        cam.clamp(&scene.world().map);
+    }
+    if let Some(dir) = frames {
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            return fail(&format!("can't make {}: {e}", dir.display()));
+        }
+        for t in 0..=ticks {
+            if t % every == 0 {
+                let path = dir.join(format!("frame_{:05}.png", t / every));
+                if let Err(e) = save_frame(&scene, cam, size.0, size.1, &path) {
+                    return fail(&format!("can't save {}: {e}", path.display()));
+                }
+            }
+            scene.step();
+        }
+        return ExitCode::SUCCESS;
+    }
     if let Some(path) = shot {
-        let mut rng = autorts_sim::rng::Rng::new(7);
         for _ in 0..ticks {
-            autorts_sim::scenario::demo_wander(&mut world, &groups, &mut rng);
-            world.step();
+            scene.step();
         }
-        let mut cam = Camera::at_start(&world.map, 1);
-        if let Some((x, y)) = camera {
-            cam = Camera { x, y };
-            cam.clamp(&world.map);
-        }
-        return match save_frame(&world, cam, size.0, size.1, &path) {
+        return match save_frame(&scene, cam, size.0, size.1, &path) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => fail(&format!("can't save {}: {e}", path.display())),
         };
     }
-    match App::run(world, groups) {
+    match App::run(scene) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail(&format!("{e}")),
     }

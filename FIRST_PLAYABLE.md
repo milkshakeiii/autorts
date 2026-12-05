@@ -152,6 +152,40 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
   - no unit can be made before its prerequisites;
   - supply blocks work.
 
+**Done (2026-12-05).** All three checks are automated in `cargo test --workspace`. `cargo run --release -p autorts-tools -- openings 9` prints the openings' table.
+- **The openings** (in `crates/sim/src/opening.rs`) keep workers coming, keep supply ahead, save up for the next building, staff each energy building with 3 workers and replace one when its node runs dry. They make no army.
+  - Terran: Barracks at 11 workers, Refinery at 12, expand at 15, Factory at 20, Refinery at 24, a third base at 34, Refinery at 40.
+  - Zerg: Spawning Pool at 9, Extractor at 10, expand at 12, Extractor at 22, a third base at 30, Extractor at 38.
+- **Results** (income in the minute just ended):
+
+  | | Terran 3:00 | Terran 6:00 | Terran 9:00 | Zerg 3:00 | Zerg 6:00 | Zerg 9:00 |
+  |---|---|---|---|---|---|---|
+  | Workers | 17 | 37 | 55 | 17 | 51 | 53 |
+  | Bases | 1 | 2 | 3 | 1 | 3 | 3 |
+  | Matter a minute | 784 | 1928 | 3056 | 784 | 2542 | 2999 |
+  | Matter a minute per matter worker | 60 | 71 | 71 | 60 | 72 | 68 |
+  | Energy a minute | 176 | 592 | 888 | 229 | 584 | 772 |
+
+- **Against Brood War:**
+  - Matter per worker: one worker alone on a patch makes about 64–75 minerals a minute ([TL.net](https://www.teamliquid.net/forum/bw-strategy/612417-fighting-spirit-mining-rates)). SCVs make 70–73 once mining is under way, Drones 60–73. In range.
+  - Energy per building: a geyser with 3 workers makes 240–296 gas a minute ([TL.net](https://tl.net/forum/bw-strategy/551478-efficient-gas-mining)). Ours make 286–304 in minutes when the number of energy buildings didn't change. In range, or just over.
+  - Workers: Claude's rough Brood War-like ranges were 14–20 at 3:00, 28–40 at 6:00 and 40–60 at 9:00. Both are in range at 3:00 and 9:00. At 6:00 Terran is in range and Zerg is over, with 51 (see below).
+  - Matter a minute: Claude's rough ranges were 500–1000 at 3:00, 1000–2000 at 6:00 and 1500–3000 at 9:00. Terran is in range until 9:00, just over at 3056. Zerg is over at 6:00 (2542) and on the edge at 9:00.
+  - Claude's first guess for energy was 120–250 a minute per building; the Brood War measurements above replaced it.
+- **For Henry's review:**
+  - **Drone rates.** They were placeholders of 0.6 matter and 0.4 energy a second, which left Zerg's income at less than half of Terran's. They're now 1.2 matter and 1.6 energy, so a Drone earns about what an SCV does.
+  - **The Hatchery's 3 slots** (in place of larvae) let Zerg make workers much faster than Brood War's larvae would: 51 Drones at 6:00 against Terran's 37 SCVs. Zerg is also never short of production. Maybe fine, maybe a lever.
+  - **Energy runs dry.** With 1500 a node and 3 workers, a node lasts about five minutes (a Brood War geyser has 5000). The openings rebuild farther out, which suits "energy pulls armies into the open", but the amount is a placeholder.
+  - **Supply.** A unit is paid for when it's queued and waits in the queue until there's supply for it. Brood War refuses the order instead. A job waiting for supply doesn't hold up the ones behind it, so an Overlord queued behind a Drone still starts.
+  - **Building costs** are paid when the worker reaches the spot and puts the building down, as in Brood War.
+- **How it works:**
+  - Each matter patch is its own node. Each 2×2 energy node takes one Refinery or Extractor.
+  - SCVs: one at a time on a node (another waits or tries the next node), 8 a trip, carried to the nearest Command Center. In a Refinery, the SCV is out of sight while it works.
+  - Drones: up to 3 on a node, gathering straight into the bank. A Drone told to gather energy with no Extractor to use gathers matter meanwhile.
+  - Buildings block the ground under them. Units standing there are moved off, and paths go around.
+  - The SCV stays with its building, which only grows while the SCV is there. The Drone is used up and its supply given back.
+- **The window** now shows this economy demo by default, with buildings as blocks, loads being carried, and each side's resources, supply and production in the panel. It has a small debug font. `--movement` shows the stage 2 demo, and `--frames DIR` saves frames for GIFs.
+
 ### Stage 4: combat and abilities
 
 - **Build:**

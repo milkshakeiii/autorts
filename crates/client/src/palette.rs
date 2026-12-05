@@ -38,6 +38,16 @@ pub const UNIT_2: Index = 33;
 pub const UNIT_OUTLINE: Index = 34;
 pub const AIR_RING: Index = 35;
 pub const SHADOW: Index = 36;
+pub const BUILDING_1: Index = 37;
+pub const BUILDING_2: Index = 38;
+pub const BUILDING_1_LIGHT: Index = 39;
+pub const BUILDING_2_LIGHT: Index = 40;
+pub const BAR_BACK: Index = 41;
+pub const BAR_BUILD: Index = 42;
+pub const BAR_WORK: Index = 43;
+pub const DRY: Index = 44;
+pub const DRY_EDGE: Index = 45;
+pub const TEXT_DIM: Index = 46;
 
 /// The palette's colors, as 0x00RRGGBB.
 pub struct Palette {
@@ -88,6 +98,18 @@ impl Palette {
         set(UNIT_OUTLINE, rgb(24, 20, 16));
         set(AIR_RING, rgb(250, 250, 250));
         set(SHADOW, rgb(70, 60, 44));
+        // Debug buildings: darker than their owner's units, lighter while going up.
+        set(BUILDING_1, rgb(140, 36, 36));
+        set(BUILDING_2, rgb(36, 56, 150));
+        set(BUILDING_1_LIGHT, rgb(200, 120, 110));
+        set(BUILDING_2_LIGHT, rgb(110, 130, 210));
+        set(BAR_BACK, rgb(16, 16, 16));
+        set(BAR_BUILD, rgb(240, 200, 60));
+        set(BAR_WORK, rgb(90, 220, 110));
+        // Resources that have run dry.
+        set(DRY, rgb(120, 110, 96));
+        set(DRY_EDGE, rgb(96, 88, 76));
+        set(TEXT_DIM, rgb(160, 166, 176));
         Palette { colors }
     }
 

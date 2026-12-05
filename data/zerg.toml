@@ -50,7 +50,7 @@ resource = "matter"
 sharing = "multiples_ok"
 max_per_node = 3
 deposit = "instant"
-rate = 0.6
+rate = 1.2
 
 [[unit.ability]]
 kind = "gather"
@@ -59,7 +59,7 @@ resource = "energy"
 sharing = "multiples_ok"
 max_per_node = 3
 deposit = "instant"
-rate = 0.4
+rate = 1.6
 at = "extractor"
 
 [[unit.ability]]

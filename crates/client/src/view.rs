@@ -1,9 +1,13 @@
-//! What's on screen: the camera's view of the map, and the bottom panel with the minimap.
+//! What's on screen: the camera's view of the map, and the bottom panel with the
+//! minimap and, in a game, each player's resources and supply.
 
+use autorts_sim::data::Resource;
+use autorts_sim::game::{Game, GatherPhase, Job, Task};
 use autorts_sim::map::{Map, TILE_PX, Tile};
 use autorts_sim::terrain::SUB;
-use autorts_sim::world::World;
+use autorts_sim::world::{TICKS_PER_SECOND, World};
 
+use crate::font::{ADVANCE, text, text_shadowed, text_width};
 use crate::palette::{self, Index};
 use crate::present::{FB_H, FB_W, Framebuffer};
 
@@ -175,7 +179,7 @@ pub fn draw_units(fb: &mut Framebuffer, world: &World, cam: Camera) {
     for fly in [false, true] {
         for u in &world.units {
             let k = &world.kinds[u.kind];
-            if k.flies() != fly {
+            if k.flies() != fly || u.hidden {
                 continue;
             }
             let (sx, sy) = (u.pos.x / SUB - cam.x, u.pos.y / SUB - cam.y);
@@ -204,13 +208,173 @@ fn draw_minimap_units(fb: &mut Framebuffer, world: &World) {
     }
 }
 
-/// Draws a whole frame.
-pub fn draw_frame(fb: &mut Framebuffer, world: &World, cam: Camera) {
+/// Greys out resource nodes that have run dry.
+fn draw_dry_nodes(fb: &mut Framebuffer, game: &Game, cam: Camera) {
+    for n in &game.nodes {
+        if n.remaining_milli > 0 {
+            continue;
+        }
+        let (x, y, w, h) = n.rect;
+        let (sx, sy) = (x * TILE_PX - cam.x, y * TILE_PX - cam.y);
+        if sx > VIEW_W || sy > VIEW_H || sx + w * TILE_PX < 0 || sy + h * TILE_PX < 0 {
+            continue;
+        }
+        fb.fill_rect(sx, sy, w * TILE_PX, h * TILE_PX, palette::DRY);
+        fb.rect_outline(sx, sy, w * TILE_PX, h * TILE_PX, palette::DRY_EDGE);
+    }
+}
+
+/// A progress bar: `done` of `total`.
+fn bar(fb: &mut Framebuffer, x: i32, y: i32, w: i32, done: u64, total: u64, c: Index) {
+    fb.fill_rect(x, y, w, 4, palette::BAR_BACK);
+    let fill = ((w - 2) as u64 * done.min(total)).checked_div(total).map_or(w - 2, |f| f as i32);
+    fb.fill_rect(x + 1, y + 1, fill, 2, c);
+}
+
+/// Draws buildings as debug blocks until the art exists: the owner's color, a
+/// checkerboard while going up, the name, and bars for construction and production.
+fn draw_buildings(fb: &mut Framebuffer, game: &Game, cam: Camera) {
+    for b in &game.buildings {
+        let k = &game.building_kinds[b.kind];
+        let (sx, sy, w, h) = (b.x * TILE_PX - cam.x + 2, b.y * TILE_PX - cam.y + 2, k.w * TILE_PX - 4, k.h * TILE_PX - 4);
+        if sx > VIEW_W || sy > VIEW_H || sx + w < 0 || sy + h < 0 {
+            continue;
+        }
+        let (body, light) = if b.owner == 1 { (palette::BUILDING_1, palette::BUILDING_1_LIGHT) } else { (palette::BUILDING_2, palette::BUILDING_2_LIGHT) };
+        fb.fill_rect(sx, sy, w, h, body);
+        if !b.complete {
+            for yy in (0..h).step_by(4) {
+                for xx in (0..w).step_by(4) {
+                    if (xx / 4 + yy / 4) % 2 == 0 {
+                        fb.fill_rect(sx + xx, sy + yy, 4.min(w - xx), 4.min(h - yy), light);
+                    }
+                }
+            }
+        }
+        fb.rect_outline(sx, sy, w, h, palette::UNIT_OUTLINE);
+        let name = k.name.to_uppercase();
+        let label = if text_width(&name) <= w - 6 { name } else { name.split(' ').filter_map(|p| p.chars().next()).collect() };
+        text_shadowed(fb, sx + (w - text_width(&label)) / 2, sy + 4, &label, palette::WHITE, palette::UNIT_OUTLINE);
+        let (bx, bw) = (sx + 4, w - 8);
+        if !b.complete {
+            bar(fb, bx, sy + h - 8, bw, (k.build_ticks - b.build_ticks_left) as u64, k.build_ticks as u64, palette::BAR_BUILD);
+            continue;
+        }
+        // One bar per job under way (a Hatchery has three), the newest at the bottom.
+        for (i, a) in b.active.iter().enumerate() {
+            let total = match a.job {
+                Job::Train { kind, .. } => game.units[kind].build_ticks,
+                Job::Research { index, .. } => k.research[index].ticks,
+            };
+            let y = sy + h - 8 - 6 * (b.active.len() - 1 - i) as i32;
+            bar(fb, bx, y, bw, (total - a.ticks_left) as u64, total as u64, palette::BAR_WORK);
+        }
+        if !b.queue.is_empty() {
+            let q = format!("+{}", b.queue.len());
+            text_shadowed(fb, sx + w - 4 - text_width(&q), sy + h - 18 - 6 * b.active.len().saturating_sub(1) as i32, &q, palette::WHITE, palette::UNIT_OUTLINE);
+        }
+    }
+}
+
+/// A small block of matter or energy beside each worker carrying a load home.
+fn draw_carried(fb: &mut Framebuffer, game: &Game, cam: Camera) {
+    for (&id, task) in &game.tasks {
+        let Task::Gather { node: Some(n), phase: GatherPhase::ToDropoff { .. }, .. } = task else { continue };
+        let Some(u) = game.world.unit(id) else { continue };
+        let r = game.world.kinds[u.kind].radius / SUB;
+        let (sx, sy) = (u.pos.x / SUB - cam.x, u.pos.y / SUB - cam.y);
+        if sy - r - 4 >= VIEW_H - 4 {
+            continue;
+        }
+        let c = if game.nodes[*n].resource == Resource::Matter { palette::MATTER } else { palette::ENERGY };
+        fb.fill_rect(sx - 3, sy - r - 5, 6, 5, palette::UNIT_OUTLINE);
+        fb.fill_rect(sx - 2, sy - r - 4, 4, 3, c);
+    }
+}
+
+/// Supply is kept in halves; shown as a whole number, or with ".5".
+fn supply_text(halves: u32) -> String {
+    if halves.is_multiple_of(2) { format!("{}", halves / 2) } else { format!("{}.5", halves / 2) }
+}
+
+/// Each player's resources, supply, workers and what's being made, beside the
+/// minimap, with the game clock.
+fn draw_hud(fb: &mut Framebuffer, game: &Game) {
+    let x0 = MINIMAP_X + minimap_size(&game.world.map).0 + 16;
+    let secs = game.world.tick / TICKS_PER_SECOND as u64;
+    let clock = format!("{}:{:02}", secs / 60, secs % 60);
+    text(fb, VIEW_W - 12 - text_width(&clock), VIEW_H + 12, &clock, palette::WHITE);
+    let max_chars = ((VIEW_W - 12 - x0) / ADVANCE) as usize;
+    for (i, p) in game.players.iter().enumerate() {
+        let y = VIEW_H + 12 + 50 * i as i32;
+        let color = if p.id == 1 { palette::UNIT_1 } else { palette::UNIT_2 };
+        let faction = game.factions[p.faction].faction.name.to_uppercase();
+        text(fb, x0, y, &format!("PLAYER {}: {faction}", p.id), color);
+        let workers = game.world.units.iter().filter(|u| u.owner == p.id && !game.units[u.kind].gather.is_empty()).count();
+        let blocked = game.buildings.iter().filter(|b| b.owner == p.id).any(|b| {
+            b.queue.iter().any(|j| matches!(j, Job::Train { kind, .. } if p.supply_used2 + game.units[*kind].supply2 > p.supply_cap2))
+        });
+        let line = format!(
+            "MATTER {}   ENERGY {}   SUPPLY {}/{}{}   WORKERS {}",
+            p.matter(),
+            p.energy(),
+            supply_text(p.supply_used2),
+            supply_text(p.supply_cap2),
+            if blocked { " (BLOCKED)" } else { "" },
+            workers
+        );
+        text(fb, x0, y + 12, &line, palette::WHITE);
+        let mut making = Vec::new();
+        for b in game.buildings.iter().filter(|b| b.owner == p.id) {
+            let k = &game.building_kinds[b.kind];
+            if !b.complete {
+                making.push(format!("{} {}%", k.name, 100 * (k.build_ticks - b.build_ticks_left) / k.build_ticks.max(1)));
+            }
+            for a in &b.active {
+                let (name, total) = match a.job {
+                    Job::Train { kind, .. } => (game.world.kinds[kind].name.clone(), game.units[kind].build_ticks),
+                    Job::Research { index, .. } => (k.research[index].name.clone(), k.research[index].ticks),
+                };
+                making.push(format!("{name} {}%", 100 * (total - a.ticks_left) / total.max(1)));
+            }
+        }
+        let mut line = if making.is_empty() { "MAKING NOTHING".to_string() } else { format!("MAKING {}", making.join(", ")) };
+        if line.chars().count() > max_chars {
+            line = line.chars().take(max_chars.saturating_sub(3)).collect::<String>() + "...";
+        }
+        text(fb, x0, y + 24, &line, palette::TEXT_DIM);
+    }
+}
+
+/// Draws buildings on the minimap as blocks in their owner's color.
+fn draw_minimap_buildings(fb: &mut Framebuffer, game: &Game) {
+    for b in &game.buildings {
+        let k = &game.building_kinds[b.kind];
+        let c = if b.owner == 1 { palette::BUILDING_1 } else { palette::BUILDING_2 };
+        fb.fill_rect(MINIMAP_X + b.x, MINIMAP_Y + b.y, k.w, k.h, c);
+    }
+}
+
+/// Draws a whole frame. With a game, buildings, loads and the HUD too.
+pub fn draw_frame(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: Camera) {
     fb.px.fill(palette::BLACK);
     draw_world(fb, &world.map, cam);
+    if let Some(g) = game {
+        draw_dry_nodes(fb, g, cam);
+        draw_buildings(fb, g, cam);
+    }
     draw_units(fb, world, cam);
+    if let Some(g) = game {
+        draw_carried(fb, g, cam);
+    }
     draw_panel(fb, &world.map, cam);
+    if let Some(g) = game {
+        draw_minimap_buildings(fb, g);
+    }
     draw_minimap_units(fb, world);
+    if let Some(g) = game {
+        draw_hud(fb, g);
+    }
 }
 
 #[cfg(test)]
@@ -261,7 +425,7 @@ mod tests {
             Camera { x: 1234, y: 777 },
         ];
         for cam in corners {
-            draw_frame(&mut fb, &world, cam);
+            draw_frame(&mut fb, &world, None, cam);
             // Check the middle of every visible tile against the map.
             for sy in (0..VIEW_H).step_by(7) {
                 for sx in (0..VIEW_W).step_by(7) {
@@ -283,7 +447,7 @@ mod tests {
         let world = empty_world();
         let map = &world.map;
         let mut fb = Framebuffer::new();
-        draw_frame(&mut fb, &world, Camera { x: 0, y: 0 });
+        draw_frame(&mut fb, &world, None, Camera { x: 0, y: 0 });
         // The view outline covers the top-left; check the rest pixel by pixel.
         for y in 20..map.height() {
             for x in 0..map.width() {

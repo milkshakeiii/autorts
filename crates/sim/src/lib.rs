@@ -2,7 +2,9 @@
 
 pub mod check;
 pub mod data;
+pub mod game;
 pub mod map;
+pub mod opening;
 pub mod rng;
 pub mod scenario;
 pub mod terrain;

@@ -7,6 +7,8 @@
 //!   reports how many times faster than real time it ran.
 //! - `tools movement-frames DIR [SECONDS]`: runs the movement demo and saves an
 //!   overview of the whole map every half second, as PNGs, for making a GIF.
+//! - `tools openings [MINUTES]`: plays the scripted Terran and Zerg openings
+//!   (default 9 minutes) and prints each side's economy minute by minute.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -29,6 +31,7 @@ fn main() -> ExitCode {
             args.get(1).and_then(|a| a.parse().ok()).unwrap_or(400),
             args.get(2).and_then(|a| a.parse().ok()).unwrap_or(120),
         ),
+        Some("openings") => openings(args.get(1).and_then(|a| a.parse().ok()).unwrap_or(9)),
         Some("movement-frames") => match args.get(1) {
             Some(dir) => movement_frames(PathBuf::from(dir), args.get(2).and_then(|a| a.parse().ok()).unwrap_or(60)),
             None => {
@@ -37,7 +40,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("usage: tools check-data [DIR] | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS]");
+            eprintln!("usage: tools check-data [DIR] | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES]");
             ExitCode::FAILURE
         }
     }
@@ -211,4 +214,27 @@ fn overview_png(w: &World, path: &Path) -> std::io::Result<()> {
     enc.set_depth(png::BitDepth::Eight);
     let mut writer = enc.write_header().map_err(std::io::Error::other)?;
     writer.write_image_data(&px).map_err(std::io::Error::other)
+}
+
+fn openings(minutes: u32) -> ExitCode {
+    let start = Instant::now();
+    let (_, shots) = autorts_sim::opening::run_openings(minutes);
+    for (name, s) in [("Terran", &shots[0]), ("Zerg", &shots[1])] {
+        println!("{name}:");
+        println!("  min  workers  bases  matter that min (per matter worker)  energy that min (per energy building)");
+        let mut prev = (0, 0, 0);
+        for x in s {
+            let (dm, de) = (x.matter_gathered - prev.0, x.energy_gathered - prev.1);
+            // Per worker: averaged over the workers at the start and end of the minute.
+            let mw = (prev.2 + x.matter_workers).max(1) as f64 / 2.0;
+            let per_building = if x.energy_buildings > 0 { format!("{:>4.0}", de as f64 / x.energy_buildings as f64) } else { "   -".into() };
+            println!(
+                "  {:>3}  {:>7}  {:>5}  {:>15} ({:>3.0})  {:>31} ({} x {})",
+                x.minute, x.workers, x.bases, dm, dm as f64 / mw, de, x.energy_buildings, per_building
+            );
+            prev = (x.matter_gathered, x.energy_gathered, x.matter_workers);
+        }
+    }
+    println!("({:.1} s real)", start.elapsed().as_secs_f64());
+    ExitCode::SUCCESS
 }

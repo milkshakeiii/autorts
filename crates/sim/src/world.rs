@@ -84,6 +84,8 @@ pub struct Unit {
     stuck: u32,
     /// The group whose move order this unit finished, for chain arrival.
     arrived_group: Option<u32>,
+    /// Out of sight and out of the way, like a worker inside a Refinery.
+    pub hidden: bool,
 }
 
 impl Unit {
@@ -120,6 +122,8 @@ pub struct World {
     next_group: u32,
     cells: Vec<Vec<u32>>,
     cells_w: i32,
+    /// Tiles taken by buildings.
+    blocked: Vec<bool>,
 }
 
 impl World {
@@ -135,6 +139,7 @@ impl World {
                 }
             };
         }
+        let map_tiles = map.width() * map.height();
         let cells_w = (map.width() as i32 + CELL_TILES - 1) / CELL_TILES;
         let cells_h = (map.height() as i32 + CELL_TILES - 1) / CELL_TILES;
         World {
@@ -148,6 +153,7 @@ impl World {
             next_group: 1,
             cells: vec![Vec::new(); (cells_w * cells_h) as usize],
             cells_w,
+            blocked: vec![false; map_tiles],
         }
     }
 
@@ -172,8 +178,65 @@ impl World {
         };
         let id = self.next_id;
         self.next_id += 1;
-        self.units.push(Unit { id, kind, owner, pos, order: None, waypoint: None, waypoint_tile: (-1, -1), stuck: 0, arrived_group: None });
+        self.units.push(Unit { id, kind, owner, pos, order: None, waypoint: None, waypoint_tile: (-1, -1), stuck: 0, arrived_group: None, hidden: false });
         id
+    }
+
+    /// Takes a unit off the map.
+    pub fn despawn(&mut self, id: u32) {
+        if let Some(i) = self.index_of(id) {
+            self.release(i);
+            self.units.remove(i);
+        }
+    }
+
+    pub fn unit_mut(&mut self, id: u32) -> Option<&mut Unit> {
+        self.index_of(id).map(|i| &mut self.units[i])
+    }
+
+    /// Whether a building stands on a tile.
+    pub fn is_blocked(&self, tx: i32, ty: i32) -> bool {
+        tx < 0 || ty < 0 || tx >= self.map.width() as i32 || ty >= self.map.height() as i32
+            || self.blocked[(ty * self.map.width() as i32 + tx) as usize]
+    }
+
+    /// Marks a rectangle of tiles as taken by a building (or freed), then rebuilds
+    /// where everything can go, re-plans every path in use, and moves ground units
+    /// out of the way.
+    pub fn set_blocked(&mut self, x: i32, y: i32, w: i32, h: i32, on: bool) {
+        let mw = self.map.width() as i32;
+        for ty in y..y + h {
+            for tx in x..x + w {
+                if tx >= 0 && ty >= 0 && tx < mw && ty < self.map.height() as i32 {
+                    self.blocked[(ty * mw + tx) as usize] = on;
+                }
+            }
+        }
+        for l in self.layers.iter_mut() {
+            *l = Layer::with_blocked(&self.map, l.mask, l.wide, Some(&self.blocked));
+        }
+        for slot in self.flows.iter_mut() {
+            let Some(f) = slot else { continue };
+            if f.users == 0 {
+                *slot = None;
+                continue;
+            }
+            let layer = &self.layers[f.layer];
+            if let Some(goal) = layer.nearest_open(f.goal.0, f.goal.1) {
+                f.goal = goal;
+            }
+            f.dist = flow_field(layer, f.goal);
+        }
+        for u in self.units.iter_mut() {
+            let layer = &self.layers[self.kinds[u.kind].layer];
+            if !u.hidden && !layer.open_at(u.pos) {
+                let (tx, ty) = u.pos.tile();
+                if let Some((nx, ny)) = layer.nearest_open(tx, ty) {
+                    u.pos = Pos::tile_center(nx, ny);
+                }
+            }
+            u.waypoint = None;
+        }
     }
 
     pub fn unit(&self, id: u32) -> Option<&Unit> {
@@ -325,6 +388,9 @@ impl World {
         self.tick += 1;
         for i in 0..self.units.len() {
             let Some(o) = self.units[i].order.as_ref() else { continue };
+            if self.units[i].hidden {
+                continue;
+            }
             let (target, arrive) = (o.target, o.arrive);
             let kind = &self.kinds[self.units[i].kind];
             let (speed, flies, layer_i) = (kind.speed as i64, kind.flies(), kind.layer);
@@ -377,11 +443,17 @@ impl World {
             (cx, cy)
         };
         for (i, u) in self.units.iter().enumerate() {
+            if u.hidden {
+                continue;
+            }
             let (cx, cy) = cell_of(u.pos);
             self.cells[(cy * self.cells_w + cx) as usize].push(i as u32);
         }
         let mut arrivals = Vec::new();
         for i in 0..self.units.len() {
+            if self.units[i].hidden {
+                continue;
+            }
             let (cx, cy) = cell_of(self.units[i].pos);
             for ny in (cy - 1).max(0)..=(cy + 1).min(cells_h - 1) {
                 for nx in (cx - 1).max(0)..=(cx + 1).min(self.cells_w - 1) {

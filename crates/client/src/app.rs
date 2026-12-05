@@ -1,7 +1,7 @@
 //! The game window: a fixed 24-tick loop, input, and presenting the framebuffer.
 //!
-//! For now (stage 2) it runs the movement demo: groups of both factions crossing
-//! the map, drawn as debug circles.
+//! For now it runs a demo (see `scene`): by default the two scripted openings
+//! building their economies, with units as debug circles and buildings as blocks.
 //!
 //! Keys: the arrow keys scroll, F11 switches between fullscreen and a window, Esc quits.
 //! The pointer scrolls at the screen's edges, and a click or drag on the minimap moves
@@ -11,9 +11,6 @@ use std::num::NonZeroU32;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use autorts_sim::rng::Rng;
-use autorts_sim::scenario::{DemoGroup, demo_wander};
-use autorts_sim::world::World;
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, MouseButton, WindowEvent};
@@ -24,6 +21,7 @@ use winit::window::{CustomCursor, Fullscreen, Window, WindowId};
 use crate::cursor::arrow_rgba;
 use crate::palette::Palette;
 use crate::present::{FB_H, FB_W, Framebuffer, Placement, present};
+use crate::scene::Scene;
 use crate::view::{Camera, EDGE, SCROLL_PER_TICK, draw_frame, minimap_to_world};
 
 /// Simulation and drawing ticks per second.
@@ -50,9 +48,7 @@ struct Gfx {
 }
 
 pub struct App {
-    world: World,
-    groups: Vec<DemoGroup>,
-    rng: Rng,
+    scene: Scene,
     cam: Camera,
     pal: Palette,
     fb: Framebuffer,
@@ -64,12 +60,10 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(world: World, groups: Vec<DemoGroup>) -> App {
-        let cam = Camera::at_start(&world.map, 1);
+    pub fn new(scene: Scene) -> App {
+        let cam = Camera::at_start(&scene.world().map, 1);
         App {
-            world,
-            groups,
-            rng: Rng::new(7),
+            scene,
             cam,
             pal: Palette::debug(),
             fb: Framebuffer::new(),
@@ -82,9 +76,9 @@ impl App {
     }
 
     /// Runs the window until it's closed.
-    pub fn run(world: World, groups: Vec<DemoGroup>) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn run(scene: Scene) -> Result<(), Box<dyn std::error::Error>> {
         let event_loop = EventLoop::new()?;
-        let mut app = App::new(world, groups);
+        let mut app = App::new(scene);
         event_loop.run_app(&mut app)?;
         Ok(())
     }
@@ -108,8 +102,8 @@ impl App {
 
     /// One fixed tick: the world, scrolling and minimap clicks.
     fn update(&mut self) {
-        demo_wander(&mut self.world, &self.groups, &mut self.rng);
-        self.world.step();
+        self.scene.step();
+        let map = &self.scene.world().map;
         let mut dx = 0;
         let mut dy = 0;
         if self.input.left { dx -= SCROLL_PER_TICK; }
@@ -119,9 +113,9 @@ impl App {
         let pointer = self.pointer_logical();
         if let (Some((lx, ly)), true) = (pointer, self.focused) {
             if (self.input.mouse_down || self.input.clicked)
-                && let Some((wx, wy)) = minimap_to_world(&self.world.map, lx, ly)
+                && let Some((wx, wy)) = minimap_to_world(map, lx, ly)
             {
-                self.cam.center_on(wx, wy, &self.world.map);
+                self.cam.center_on(wx, wy, map);
             }
             // Edge scrolling. The black bars count as beyond the edge.
             if lx < EDGE { dx -= SCROLL_PER_TICK; }
@@ -130,11 +124,11 @@ impl App {
             if ly >= FB_H as i32 - EDGE { dy += SCROLL_PER_TICK; }
         }
         self.input.clicked = false;
-        self.cam.scroll(dx.clamp(-SCROLL_PER_TICK, SCROLL_PER_TICK), dy.clamp(-SCROLL_PER_TICK, SCROLL_PER_TICK), &self.world.map);
+        self.cam.scroll(dx.clamp(-SCROLL_PER_TICK, SCROLL_PER_TICK), dy.clamp(-SCROLL_PER_TICK, SCROLL_PER_TICK), map);
     }
 
     fn redraw(&mut self) {
-        draw_frame(&mut self.fb, &self.world, self.cam);
+        draw_frame(&mut self.fb, self.scene.world(), self.scene.game(), self.cam);
         let Some(g) = self.gfx.as_mut() else { return };
         let size = g.window.inner_size();
         let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };

@@ -63,12 +63,13 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Units also have a number in play at start, as buildings do.
 - Gathering is an ability units can have, with numbers the player sets: one-per-node or multiples-ok gathering, and instant-deposit or carry-it-back gathering.
 - Matches: both live play against another player and play against someone's saved faction run by the bot are options. Start with playing against the AI, for testing.
+- The first matches try the experiment: the player places buildings and queues units, and the bot controls the units. "We'll consider other playstyles if we have to."
 
 ## Open questions
 
 Asked one at a time.
 
-- In the first matches, does the player just watch, or place buildings and queue units while the bot controls the units (the experiment from earlier)?
+- Players design units freely, so where does a unit's look come from? Picked from a library of sprites, assembled from parts, generated, or something else?
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

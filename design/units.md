@@ -29,7 +29,7 @@ Henry has built creature-building systems a few times before. The attack system 
 
 ## Movement
 
-- **Speed**.
+- **Speed**. The walk animation plays faster or slower to match it, so units built with different speeds keep their feet planted (Henry, 2026-12-05; see [`art.md`](art.md)).
 - **Movement type**, a list of check boxes:
   - walk
     - climb, which is a sub-box of walk: climbing only makes sense if you can walk;

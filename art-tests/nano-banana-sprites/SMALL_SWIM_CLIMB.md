@@ -153,8 +153,24 @@ The mock cliff keeps 2 px a tick and a frame every 2 ticks, so the facing and la
 
 The test has used about 73 of its 100.
 
-**Henry's verdict: pending.** The GIFs:
+**Henry's verdict (2026-12-05):** "facing is fixed. dinosaut up starts way too late and down end a bit early. 4px a tick looks best. So I guess we need to slow down the speed of the animations themselves when people build units with different speeds." The last point is now decided in [`../../design/art.md`](../../design/art.md).
+
+The GIFs he judged:
 - [`previews/terrain_dinosaur_r3.gif`](previews/terrain_dinosaur_r3.gif): the tweak as Henry saw it next to the new facings, going up and coming down.
 - [`previews/dinosaur_speed_south.gif`](previews/dinosaur_speed_south.gif) and [`previews/dinosaur_speed_east.gif`](previews/dinosaur_speed_east.gif): the speed lineup.
 
 The new facings are in `raw/pixellab/dinosaur_l2/rotate_ns/` (south) and `rotate_ns3/` (north), which aren't committed.
+
+## Round 4: the Dinosaur's jumps placed by its feet (2026-12-05)
+
+No generations; only the mock changed ([`check.py`](check.py) `_feet`, `terrain_dino_r4_gif`).
+
+**"Up starts way too late."** Facing north, the Dinosaur's tail hangs down toward the viewer, and its tip, not a foot, is the lowest pixel: 17 to 21 px below the feet. The mock placed sprites by their lowest pixel. So going up it stood the tail tip at the cliff base, and the feet were already halfway up the 32 px cliff face when the jump began. The tail also misled the search for airborne frames. In frames 6 and 7 the Dinosaur has landed in a crouch with its tail curled up, so the raised tail tip counted them as airborne, and the mock kept moving it up after it landed.
+
+Now each frame's ground point is its feet: the lowest pixel on each side of the body's middle, with the tail traced up from its tip and left out facing north. The walk's ground point is averaged over the cycle, which puts it between the front and back foot. The airborne frames are found from the feet too: frames 4 and 5 going up, 4 to 6 coming down.
+
+**"Down ends a bit early."** Facing south the lowest pixels were already the feet, so the anchor wasn't the cause. One reading (Claude's) is that a running jump should carry the unit past the base. So the GIF adds "carried" lanes, which keep half the walking speed through the air. They take off 8 px before the cliff going up and land 12 px past the base coming down.
+
+**Speed:** 4 px a tick, Henry's pick, with the walk advancing one frame per 4.5 px moved. That's 80 px a second, or about 3.3 px a tick at the game's 24 ticks a second.
+
+**Henry's verdict: pending.** [`previews/terrain_dinosaur_r4.gif`](previews/terrain_dinosaur_r4.gif): up, up carried, down, down carried.

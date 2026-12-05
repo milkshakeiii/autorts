@@ -214,6 +214,9 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
   - unit sprites, with 8 facings and walk, attack and death animations, from the route that passed Henry's eye in the sprite test;
     - attack animations without their projectiles, which are separate sprites;
     - flying units' deaths stay in the sky;
+    - north and south facings that face straight (the test Dinosaur's were turned about 45 degrees);
+    - each animation's ground point at the feet, not its lowest pixel (a long tail facing north hangs below the feet);
+  - walk animations that play at the unit's speed: the game advances the walk by distance moved, one frame per stride measured for each facing, so units built with different speeds keep their feet planted (Henry, 2026-12-05);
   - terrain tiles (low and high ground, cliffs, ramps, water, matter, energy);
   - building sprites;
   - UI art and unit icons;

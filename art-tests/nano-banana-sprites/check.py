@@ -474,6 +474,45 @@ def _walk_anchor(walk: list[np.ndarray]) -> tuple[float, float]:
     return float(np.mean([p[0] for p in pts])), float(np.mean([p[1] for p in pts]))
 
 
+def _runs(row: np.ndarray) -> list[tuple[int, int]]:
+    xs = np.nonzero(row)[0]
+    if xs.size == 0:
+        return []
+    return [(int(r[0]), int(r[-1])) for r in np.split(xs, np.where(np.diff(xs) > 1)[0] + 1)]
+
+
+def _feet(f: np.ndarray, tail_down: bool = False) -> tuple[float, float]:
+    """A frame's ground point: the body's median x, and the mean of the two feet's lowest
+    rows (the lowest pixel left and right of that x). Facing north a long tail points down
+    toward the viewer and its tip, not a foot, is the lowest pixel (on the Dinosaur, 17 to
+    21 px below its feet), so with tail_down the tail is traced up from its tip, row by row,
+    until it widens into the body, and left out."""
+    m = opaque(f).copy()
+    ys, xs = np.nonzero(m)
+    if tail_down:
+        r = int(ys.max())
+        tx = float(xs[ys == r].mean())
+        while r > ys.min():
+            rs = _runs(m[r])
+            if not rs:
+                break
+            a, b = min(rs, key=lambda q: 0 if q[0] <= tx <= q[1] else min(abs(q[0] - tx), abs(q[1] - tx)))
+            if b - a > 16:
+                break
+            m[r, a:b + 1] = False
+            tx = (a + b) / 2
+            r -= 1
+        ys, xs = np.nonzero(m)
+    mid = float(np.median(xs))
+    return mid, (float(ys[xs < mid].max()) + float(ys[xs >= mid].max())) / 2
+
+
+def _feet_anchor(frames: list[np.ndarray], tail_down: bool = False) -> tuple[float, float]:
+    """A walk's ground point averaged over the cycle: between the front and back foot."""
+    pts = [_feet(f, tail_down) for f in frames]
+    return float(np.mean([q[0] for q in pts])), float(np.mean([q[1] for q in pts]))
+
+
 def _cliff(W: int, H: int, yt: int, yb: int) -> Image.Image:
     """High ground above yt, a one-tile rock face from yt to yb, low ground below."""
     a = np.zeros((H, W, 3), np.uint8)
@@ -492,8 +531,11 @@ def _lift(cross: list[np.ndarray]) -> list[int]:
     return [b0 - int(np.nonzero(opaque(f))[0].max()) for f in cross]
 
 
-def _crossing(cross: list[np.ndarray], style: str, up_: bool) -> list[tuple[int, float]]:
-    """Per tick of a cliff crossing: (frame index, share of the cliff's height moved).
+def _crossing(cross: list[np.ndarray], style: str, up_: bool,
+              lift: list[float] | None = None) -> list[tuple[int, float, float]]:
+    """Per tick of a cliff crossing: (frame index, share of the cliff's height moved, share
+    of the air phase done, linear). `lift` overrides how far each frame's feet are off the
+    ground (default: the lowest pixel, _lift).
 
     "even" (round 2): every frame for 2 ticks, the sprite moved evenly over all 16 ticks,
     so it also slides while standing and crouching.
@@ -504,36 +546,43 @@ def _crossing(cross: list[np.ndarray], style: str, up_: bool) -> list[tuple[int,
     falling going down; the first landing frame holds 2 ticks, any later ones 1."""
     n = len(cross)
     if style == "even":
-        return [(min(k // 2, n - 1), k / 16) for k in range(16)]
-    lift = _lift(cross)
+        return [(min(k // 2, n - 1), k / 16, k / 16) for k in range(16)]
+    lift = _lift(cross) if lift is None else lift
     thr = max(2, round(0.25 * max(lift)))
     air = [i for i, h in enumerate(lift) if h >= thr]
     a0, a1 = air[0], air[-1]
-    plan = [(i, 0.0) for i in range(1, a0) for _ in range(2)]
+    plan = [(i, 0.0, 0.0) for i in range(1, a0) for _ in range(2)]
     L = 2 * (a1 - a0 + 1)
     for j in range(L):
         s = (j + 1) / L
-        plan.append((a0 + j // 2, 1 - (1 - s) ** 2 if up_ else s * s))
-    plan += [(min(a1 + 1, n - 1), 1.0)] * 2 + [(i, 1.0) for i in range(a1 + 2, n)]
+        plan.append((a0 + j // 2, 1 - (1 - s) ** 2 if up_ else s * s, s))
+    plan += [(min(a1 + 1, n - 1), 1.0, 1.0)] * 2 + [(i, 1.0, 1.0) for i in range(a1 + 2, n)]
     return plan
 
 
 def terrain_gif(lanes: list[tuple], name: str, title: str, H: int, yt: int, scale: int = 3,
                 cliff: int = 32, v: float = 2.0) -> Path | None:
     """A mock one-tile cliff. Each lane: (label, unit, how it crosses: climb or jump, lane
-    width[, direction, style]). Without a direction, odd lanes go up the cliff facing north
-    and even lanes come down facing south. Each walks to the cliff, crosses it in one play of
-    the crossing animation (timed by `style`, see _crossing) while the game moves the sprite
-    by the cliff's height, then walks on. 20 ticks a second, walk frames every 2 ticks, v px
-    a tick: guesses, to be tuned in the game.
+    width[, direction, style, opts]). Without a direction, odd lanes go up the cliff facing
+    north and even lanes come down facing south. Each walks to the cliff, crosses it in one
+    play of the crossing animation (timed by `style`, see _crossing) while the game moves the
+    sprite by the cliff's height, then walks on. 20 ticks a second, walk frames every 2
+    ticks, v px a tick: guesses, to be tuned in the game.
 
     Positioning: "even" lanes anchor each animation by its own first frame (round 2); "air"
     lanes draw the walk and the jump at the same canvas point, as the game would, since
-    PixelLab keeps a unit's animations aligned on one canvas."""
+    PixelLab keeps a unit's animations aligned on one canvas.
+
+    opts: "walk" and "cross" pick (route, animation) instead of the unit's own; "anchor":
+    "mean" places the walk by its average lowest row, "feet" places walk and jump by their
+    feet (_feet, with the tail left out in the directions listed in "tail_down"), and also
+    finds the jump's airborne frames by its feet; "v" is the lane's walking speed and
+    "stride" the px moved per walk frame (the walk then advances by distance moved);
+    "carry" is the share of the walking speed the unit keeps through the air, so it takes
+    off that much before the cliff going up and lands that much past it coming down."""
     yb = yt + cliff
     y_low, y_high = H - 4, yt - (H - 4 - yb)
     W = sum(l[3] for l in lanes)
-    walk_t = round((y_low - yb) / v)
     chars = {}
     lanes_fr = []
     for i, lane in enumerate(lanes):
@@ -549,33 +598,45 @@ def terrain_gif(lanes: list[tuple], name: str, title: str, H: int, yt: int, scal
         walk, cross = cw_["anims"].get((wk, d)), cc["anims"].get((ck, d))
         if not walk or not cross:
             return None
-        ca = _anchor(cross)
-        if opts.get("anchor") == "mean":
+        ca, lift = _anchor(cross), None
+        if opts.get("anchor") == "feet":
+            tail = d in opts.get("tail_down", ())
+            ca, wa = _feet(cross[0], tail), _feet_anchor(walk, tail)
+            lift = [ca[1] - _feet(f, tail)[1] for f in cross]
+        elif opts.get("anchor") == "mean":
             wa = _walk_anchor(walk)
         else:
             wa = ca if style == "air" and walk[0].shape == cross[0].shape else _anchor(walk)
-        lanes_fr.append((walk, wa, cross, ca, d, _crossing(cross, style, d == "north")))
-    total = 2 * walk_t + max(len(l[5]) for l in lanes_fr)
+        plan = _crossing(cross, style, d == "north", lift)
+        lv = opts.get("v", v)
+        D = opts.get("carry", 0) * lv * (sum(1 for q in plan if 0 < q[2] < 1) + 1)
+        up_ = d == "north"
+        t_in = round((y_low - yb - (D if up_ else 0)) / lv)
+        t_out = round((y_low - yb) / lv)
+        lanes_fr.append(dict(walk=walk, wa=wa, cross=cross, ca=ca, up=up_, plan=plan, v=lv, D=D,
+                             stride=opts.get("stride"), t_in=t_in, t_out=t_out))
+    total = max(L["t_in"] + len(L["plan"]) + L["t_out"] for L in lanes_fr)
     base = _cliff(W, H, yt, yb)
     font = soldier.font(15)
     out = []
     for t in range(total):
         im = base.copy()
         x0 = 0
-        for lane, (walk, wa, cross, ca, d, plan) in zip(lanes, lanes_fr):
-            lw = lane[3]
-            up_ = d == "north"
-            if t < walk_t:
-                fr, an = walk[(t // 2) % len(walk)], wa
-                y = (y_low - v * t) if up_ else (y_high + v * t)
-            elif t < walk_t + len(plan):
-                f, s = plan[t - walk_t]
-                fr, an = cross[f], ca
-                y = (yb - cliff * s) if up_ else (yt + cliff * s)
+        for lane, L in zip(lanes, lanes_fr):
+            lw, lv, D, walk, plan = lane[3], L["v"], L["D"], L["walk"], L["plan"]
+            wf = (lambda k: walk[int(lv * k / L["stride"]) % len(walk)]) if L["stride"] else \
+                 (lambda k: walk[(k // 2) % len(walk)])
+            if t < L["t_in"]:
+                fr, an = wf(t), L["wa"]
+                y = (y_low - lv * t) if L["up"] else (y_high + lv * t)
+            elif t < L["t_in"] + len(plan):
+                f, sh, uu = plan[t - L["t_in"]]
+                fr, an = L["cross"][f], L["ca"]
+                y = (yb + D - cliff * sh - D * uu) if L["up"] else (yt + cliff * sh + D * uu)
             else:
-                k = t - walk_t - len(plan)
-                fr, an = walk[(k // 2) % len(walk)], wa
-                y = (yt - v * k) if up_ else (yb + v * k)
+                k = t - L["t_in"] - len(plan)
+                fr, an = wf(k), L["wa"]
+                y = (yt - lv * k) if L["up"] else (yb + D + lv * k)
             sp = Image.fromarray(fr, "RGBA")
             im.paste(sp, (round(x0 + lw / 2 - an[0]), round(y - an[1])), sp)
             x0 += lw
@@ -614,6 +675,22 @@ def terrain_dino_r3_gif() -> Path | None:
                         ("down: new facing", "dinosaur", "jump", 130, "south", "air", new)],
                        "terrain_dinosaur_r3.gif", "Dinosaur jumping a mock one-tile cliff, x2", H=300, yt=140,
                        scale=2)
+
+
+def terrain_dino_r4_gif() -> Path | None:
+    """After Henry's look at round 3 ("dinosaur up starts way too late and down end a bit
+    early. 4px a tick looks best"): walk and jump placed by the feet, with the tail left out
+    facing north, the airborne frames found by the feet too, 4 px a tick with the walk
+    advanced by distance, and lanes that carry half the walking speed through the jump."""
+    base = {"walk": ("l2ns", "walk_pmm"), "cross": ("l2", "jump_r2"), "anchor": "feet",
+            "tail_down": ("north",), "v": 4, "stride": DINO_STRIDE["south"]}
+    carried = {**base, "carry": 0.5}
+    return terrain_gif([("up", "dinosaur", "jump", 130, "north", "air", base),
+                        ("up, carried", "dinosaur", "jump", 130, "north", "air", carried),
+                        ("down", "dinosaur", "jump", 130, "south", "air", base),
+                        ("down, carried", "dinosaur", "jump", 130, "south", "air", carried)],
+                       "terrain_dinosaur_r4.gif", "Dinosaur jumping a mock one-tile cliff at 4 px a tick, x2",
+                       H=300, yt=140, scale=2)
 
 
 def _speckle(W: int, H: int, seed: int = 7) -> Image.Image:
@@ -806,6 +883,7 @@ def main() -> None:
     terrain_tweak_gifs()
     terrain_dino_r3_gif()
     speed_gifs()
+    terrain_dino_r4_gif()
     (HERE / "work" / "metrics.json").write_text(json.dumps(metrics, indent=1, default=str))
     head = ("| Unit | Route | Animation | Dir | Frames | Area vs rotation (min, max) | Lowest-row drift px | "
             "Centre drift px | Team share vs rotation | Min IoU | Loop ratio | Flagged |\n|" + "---|" * 12)

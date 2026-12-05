@@ -62,6 +62,7 @@ PixelLab made all three test units' full sets: 8 facings plus walk, attack and d
 - **Henry:** "a lot of these animations look pretty good."
 - **To redo:** all three attacks, the Dinosaur's and the Airship's deaths, and the Megabeast's walk facing north-west and south-west.
 - **The recoloring test:** Henry loved swapping the main colors as well as the team band (decided, above).
+- **Henry took PixelLab's Tier 1** ($12 a month, 2,000 generations). Everything he circled was rerolled with clearer texts, in two engines; the rerolls wait for his look. PixMiniMax cost 1 generation per direction, v3 at 8 frames 2–3.
 
 ## Claude's notes on recolorable main colors
 
@@ -87,7 +88,7 @@ From PixelLab's own docs; no independent quality tests were found.
 - **Animation:** animating from text, skeleton-based animation, and interpolating between frames.
 - **Limits:**
   - 8 directions at most. Brood War had 32; 8 is closer to Warcraft II.
-  - Color reduction, but no locking to a fixed palette, so we'd map to our own palette ourselves.
+  - Color reduction, but no locking to a fixed palette, so we'd map to our own palette ourselves. **Update:** the API's animation call now takes a `target_palette` that every frame must use. Untested; it could put sprites straight onto the game palette, with recolorable materials on known entries.
   - Nothing published measures how consistent its facings and animations are.
 - **Terms:** generated art can be used commercially, but not to train other models.
 

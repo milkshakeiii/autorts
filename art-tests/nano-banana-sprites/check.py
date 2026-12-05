@@ -13,6 +13,10 @@ unit); sheets/ and previews/ show the frames as delivered, which is what Henry j
 
     python check.py            # sprites/, sheets/, previews/, work/metrics.json, work/results_table.md
 
+Rerolls (animation names ending _r2, _r3) are kept beside the first tries and compared in
+previews/rerolls_*.gif. The palette is fitted on the first tries only, so the first tries'
+sprites and the recolouring test don't change when rerolls are added.
+
 Inputs: raw/pixellab/<unit>_<route>/zip/ (PixelLab's character export) and
 work/masters/<unit>.png (the Nano Banana master).
 """
@@ -21,6 +25,7 @@ from __future__ import annotations
 import colorsys
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -40,7 +45,11 @@ DIRS = ["south", "south-east", "east", "north-east", "north", "north-west", "wes
 SHORT = dict(zip(DIRS, ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]))
 LABEL = {"walk_v3": "walk, v3 text", "walk_pmm": "walk, PixMiniMax", "attack": "attack, v3 text",
          "death": "death, v3 text"}
+LABEL.update({"attack_r2_v3": "attack, reroll, v3 text", "attack_r2_pmm": "attack, reroll, PixMiniMax text",
+              "death_r2_v3": "death, reroll, v3 text", "death_r2_pmm": "death, reroll, PixMiniMax text",
+              "walk_pmm_r2": "walk, PixMiniMax, reroll 2", "walk_pmm_r3": "walk, PixMiniMax, reroll 3"})
 LABEL_AIR = {**LABEL, "walk_v3": "fly, v3 text", "walk_pmm": "fly, PixMiniMax text"}
+BASE_KINDS = ["walk_v3", "walk_pmm", "attack", "death"]
 PLAYER = {"blue": None, "red": 0, "teal": 175, "purple": 280, "orange": 28, "brown": "b", "white": "w", "yellow": 55}
 GROUND = soldier.GROUND
 FPS = 10
@@ -49,14 +58,20 @@ FPS = 10
 # ---------------------------------------------------------------- loading
 
 def canon(name: str) -> str:
+    """walk_v3, walk_pmm, attack or death; a reroll adds its tag (and, for attacks and
+    deaths, its engine): attack_r2_v3, attack_r2_pmm, walk_pmm_r2."""
     n = name.lower()
-    if "attack" in n:
-        return "attack"
-    if "death" in n:
-        return "death"
-    if "pixminimax" in n or "pmm" in n:
-        return "walk_pmm"
-    return "walk_v3"
+    pmm = "pixminimax" in n or "pmm" in n
+    base = "attack" if "attack" in n else "death" if "death" in n else "walk_pmm" if pmm else "walk_v3"
+    m = re.search(r"_(r\d+)$", n)
+    if not m:
+        return base
+    return f"{base}_{m.group(1)}_{'pmm' if pmm else 'v3'}" if base in ("attack", "death") else f"{base}_{m.group(1)}"
+
+
+def kinds_of(c: dict) -> list[str]:
+    present = {k for k, _ in c["anims"]}
+    return [k for k in BASE_KINDS if k in present] + sorted(present - set(BASE_KINDS))
 
 
 def load_char(unit: str, route: str) -> dict | None:
@@ -73,7 +88,7 @@ def load_char(unit: str, route: str) -> dict | None:
             # The Airship's PixMiniMax flight was made without keep_first_frame=False, so
             # PixelLab stored the starting pose as frame 1 of 9. Drop it: the loop is the 8
             # generated frames. (The template walks have their own 8 frames.)
-            if canon(name) == "walk_pmm" and len(fr) == 9:
+            if "pmm" in canon(name) and len(fr) == 9:
                 fr = fr[1:]
             anims[(canon(name), d)] = fr
     return {"rot": rot, "anims": anims, "size": st["character"]["size"]}
@@ -157,7 +172,7 @@ def judge(kind: str, m: dict) -> dict:
         return {"empty": False}
     walk = kind.startswith("walk")
     j = {"1 layout": m["edge_frames"] == 0 and m["repeats"] == 0}
-    if kind != "death":
+    if not kind.startswith("death"):
         j["3 scale"] = 0.85 <= m["area_ratio"][0] and m["area_ratio"][1] <= 1.15
         j["6 team"] = 0.8 <= m["team_ratio"][0] and m["team_ratio"][1] <= 1.2
     if walk:
@@ -173,7 +188,9 @@ N_MAIN, N_TEAM = 24, 4
 
 
 def all_frames(chars: dict) -> list[np.ndarray]:
-    return [a for c in chars.values() for a in list(c["rot"].values()) + [f for fr in c["anims"].values() for f in fr]]
+    """The rotations and the first tries (not the rerolls), for the palette fit."""
+    return [a for c in chars.values() for a in list(c["rot"].values())
+            + [f for (k, _), fr in c["anims"].items() if k in BASE_KINDS for f in fr]]
 
 
 def palette_for(unit: str, chars: dict) -> tuple[np.ndarray, int, int]:
@@ -234,7 +251,7 @@ def save_gif(frames: list[Image.Image], path: Path, duration: int) -> None:
 
 def frame_at(kind: str, n: int, t: int) -> int:
     """Death plays once and holds; everything else loops."""
-    return min(t, n - 1) if kind == "death" else t % n
+    return min(t, n - 1) if kind.startswith("death") else t % n
 
 
 def anim_gif(unit: str, route: str, kind: str, c: dict, scale: int = 3) -> Path | None:
@@ -249,7 +266,7 @@ def anim_gif(unit: str, route: str, kind: str, c: dict, scale: int = 3) -> Path 
     TOP, PAD = 22, 6
     cw, ch = W * scale, H * scale + TOP
     big = soldier.font(15)
-    ticks = 24 if kind == "death" else max(len(f) for f in fr.values())  # GIFs loop by themselves
+    ticks = 24 if kind.startswith("death") else max(len(f) for f in fr.values())  # GIFs loop by themselves
     out = []
     lab = (LABEL_AIR if unit == "airship" else LABEL).get(kind, kind)
     for t in range(ticks):
@@ -300,13 +317,76 @@ def overview_gif(chars: dict, scale: int = 3) -> Path:
     return p
 
 
+def _crop(frames: list[np.ndarray], m: int = 4) -> list[np.ndarray]:
+    """Crop an animation's frames to their union bounding box plus a margin."""
+    ys, xs = np.nonzero(np.any([opaque(f) for f in frames], axis=0))
+    y0, x0 = max(0, ys.min() - m), max(0, xs.min() - m)
+    return [f[y0:ys.max() + m + 1, x0:xs.max() + m + 1] for f in frames]
+
+
+def compare_gif(rows: list[tuple[str, str, str, list[str]]], cols: list[str], chars: dict, name: str,
+                scale: int, title: str) -> Path | None:
+    """rows: (row label, unit, direction, [kind per column]). Each cell plays that kind facing
+    that direction, cropped and bottom-centred; deaths play once and hold."""
+    cells = {}
+    for ri, (_, u, d, ks) in enumerate(rows):
+        c = chars.get((u, "l2"))
+        for ci, k in enumerate(ks):
+            if c and (k, d) in c["anims"]:
+                cells[(ri, ci)] = (k, _crop(c["anims"][(k, d)]))
+    if not cells:
+        return None
+    W = max(fr[0].shape[1] for _, fr in cells.values()) * scale
+    rowH = {ri: max(fr[0].shape[0] for (r, _), (_, fr) in cells.items() if r == ri) * scale
+            for ri in {r for r, _ in cells}}
+    TOP, PAD, LEFT = 20, 6, 0
+    big = soldier.font(15)
+    Htot = 28 + sum(rowH.get(ri, 40) + TOP + PAD for ri in range(len(rows))) + PAD
+    out = []
+    for t in range(24):
+        im = Image.new("RGB", (len(cols) * (W + PAD) + PAD, Htot), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        dr.text((PAD, 5), title, fill=(240, 240, 240), font=big)
+        y = 28
+        for ri, (lab, u, d, ks) in enumerate(rows):
+            h = rowH.get(ri, 40)
+            for ci in range(len(ks)):
+                x = PAD + ci * (W + PAD)
+                dr.text((x + 2, y + 2), f"{lab}: {cols[ci]}", fill=(200, 200, 160), font=big)
+                dr.rectangle([x, y + TOP, x + W - 1, y + TOP + h - 1], fill=GROUND)
+                if (ri, ci) in cells:
+                    k, fr = cells[(ri, ci)]
+                    b = up(fr[frame_at(k, len(fr), t)], scale)
+                    im.paste(b, (x + (W - b.width) // 2, y + TOP + h - b.height), b)
+                else:
+                    dr.text((x + 8, y + TOP + 8), "missing", fill=(220, 120, 120), font=big)
+            y += h + TOP + PAD
+        out.append(im)
+    p = HERE / "previews" / name
+    save_gif(out, p, 1000 // FPS)
+    return p
+
+
+def reroll_gifs(chars: dict) -> list[Path]:
+    """Henry's circled animations next to their rerolls."""
+    rows = [(f"{u} {k}", u, "south-east", [k, f"{k}_r2_v3", f"{k}_r2_pmm"])
+            for u, k in [("megabeast", "attack"), ("dinosaur", "attack"), ("airship", "attack"),
+                         ("dinosaur", "death"), ("airship", "death")]]
+    a = compare_gif(rows, ["first try", "reroll, v3", "reroll, PixMiniMax"], chars, "rerolls_lower_right.gif", 2,
+                    "Circled by Henry, facing lower right: first try and two rerolls. x2, 10 fps")
+    rows = [(SHORT[d], "megabeast", d, ["walk_pmm", "walk_pmm_r2", "walk_pmm_r3"]) for d in ("north-west", "south-west")]
+    b = compare_gif(rows, ["first try", "reroll 2", "reroll 3"], chars, "megabeast_walk_rerolls.gif", 3,
+                    "Megabeast template walk, circled directions: first try and two rerolls. x3, 10 fps")
+    return [x for x in (a, b) if x]
+
+
 def contact_sheet(unit: str, route: str, c: dict, scale: int = 2) -> Path:
     """The master, the 8 rotations, then every animation and direction as a row of frames.
     x2 rather than the plan's x4: PixelLab's animation canvases are up to 136 px."""
     rows = []
     master = np.asarray(Image.open(HERE / "work" / "masters" / f"{unit}.png").convert("RGBA"))
     rows.append(("master + rotations", [master] + [c["rot"][d] for d in DIRS if d in c["rot"]]))
-    for k in ["walk_v3", "walk_pmm", "attack", "death"]:
+    for k in kinds_of(c):
         for d in DIRS:
             if (k, d) in c["anims"]:
                 rows.append((f"{k} {SHORT[d]}", c["anims"][(k, d)]))
@@ -375,11 +455,12 @@ def main() -> None:
                              f"{m.get('ground_drift')} | {m.get('centre_drift')} | {m.get('team_ratio')} | "
                              f"{m.get('iou_min')} | {m.get('loop_ratio')} | {', '.join(fails) or 'none'} |")
             contact_sheet(u, r, c)
-            for k in ["walk_v3", "walk_pmm", "attack", "death"]:
+            for k in kinds_of(c):
                 anim_gif(u, r, k, c)
         if (u, "l2") in chars:
             team_sheet(u, chars[(u, "l2")])
     overview_gif(chars)
+    reroll_gifs(chars)
     (HERE / "work" / "metrics.json").write_text(json.dumps(metrics, indent=1, default=str))
     head = ("| Unit | Route | Animation | Dir | Frames | Area vs rotation (min, max) | Lowest-row drift px | "
             "Centre drift px | Team share vs rotation | Min IoU | Loop ratio | Flagged |\n|" + "---|" * 12)

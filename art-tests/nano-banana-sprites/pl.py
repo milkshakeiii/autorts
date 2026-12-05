@@ -3,11 +3,11 @@
 environment and never prints or saves it.
 
 Budget: the plan allows at most 300 generations, and no more than half of what the
-account had at the start. The account's subscription has expired, so generations are paid
-from its USD credits, at about $0.008 a generation (PixelLab's docs: 10 generations = $0.08).
-So the cap is min(300 x $0.008, half the starting credits). The starting balance is saved
-once in raw/pixellab_start.json; every paid call first checks the credits used so far
-(start minus now) against it.
+account had at the start. The first runs were paid from USD credits (the subscription had
+expired), at about $0.008 a generation (PixelLab's docs: 10 generations = $0.08). Henry then
+took Tier 1 (2,000 generations a month), so generations used = credits spent / $0.008 plus
+subscription generations spent since raw/pixellab_start_sub.json was written. Every paid
+call first checks that against the cap. Starting balances are saved once in raw/.
 
     python pl.py balance
 """
@@ -74,14 +74,32 @@ def used() -> float:
     return _start() - usd_left()
 
 
+def _sub_start(b: dict | None = None) -> float:
+    p = HERE / "raw" / "pixellab_start_sub.json"
+    if not p.exists():
+        b = b or balance()
+        p.write_text(json.dumps({"generations": float(b["subscription"].get("generations") or 0),
+                                 "plan": b["subscription"].get("plan"), "at": time.strftime("%Y-%m-%d %H:%M:%S")}))
+    return json.loads(p.read_text())["generations"]
+
+
+def gens_used(b: dict | None = None) -> float:
+    """Generations this test has used: credits spent, converted, plus subscription generations."""
+    b = b or balance()
+    sub_now = float(b["subscription"].get("generations") or 0)
+    return (_start() - usd_left(b)) / USD_PER_GEN + max(0.0, _sub_start(b) - sub_now)
+
+
 def allowed() -> float:
-    return min(CAP_GENS * USD_PER_GEN, _start() / 2)
+    """Generations allowed: the plan's 300, or half of what the account had, if less."""
+    return min(CAP_GENS, (_start() / USD_PER_GEN + _sub_start()) / 2)
 
 
 def guard(estimate_gens: float) -> None:
-    u, est = used(), estimate_gens * USD_PER_GEN
-    if u + est > allowed():
-        raise SystemExit(f"PixelLab budget: used ${u:.3f} + ~${est:.3f} > allowed ${allowed():.2f}; stopping")
+    u = gens_used()
+    if u + estimate_gens > allowed():
+        raise SystemExit(f"PixelLab budget: used {u:.0f} + ~{estimate_gens:.0f} > allowed {allowed():.0f} "
+                         "generations; stopping")
 
 
 def log(entry: dict) -> None:
@@ -140,4 +158,5 @@ if __name__ == "__main__":
         b = balance()
         print(f"subscription: {b['subscription'].get('generations')} of {b['subscription'].get('total')} generations "
               f"({b['subscription'].get('plan')}, {b['subscription'].get('status')}); credits ${usd_left(b):.3f}")
-        print(f"start ${_start():.3f}; used ${used():.3f} (~{used() / USD_PER_GEN:.0f} generations); allowed ${allowed():.2f}")
+        print(f"credits at start ${_start():.3f}; subscription at start {_sub_start(b):.0f}; "
+              f"used ~{gens_used(b):.0f} generations of {allowed():.0f} allowed")

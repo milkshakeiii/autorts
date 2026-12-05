@@ -7,6 +7,7 @@ facings from text (L1), facings from the Nano Banana master (L2), then its walk 
     python run_pl.py l2 dinosaur
     python run_pl.py animate dinosaur l1|l2 KIND MODE [DIRECTION ...]  # KIND walk|attack|death; MODE v3|pixminimax|pixminimax-walking
     python run_pl.py batch                                      # everything after the gate (see plan_batch)
+    python run_pl.py reroll                                     # what Henry circled (see plan_reroll)
     python run_pl.py fetch dinosaur l1|l2                       # download the character's ZIP
 
 Everything returned goes to raw/pixellab/<unit>_<route>/; character ids are kept in
@@ -66,6 +67,30 @@ DEATH = {
                 "the ground"),
 }
 KINDS = {"walk": (MOTION, 8), "attack": (ATTACK, 4), "death": (DEATH, 6)}
+# Rerolls of what Henry circled (2026-12-04). He didn't say what was wrong; these texts
+# target what the stills show (Claude's read): the Megabeast's attack barely moves, the
+# Dinosaur's flash comes from the ground instead of its cannon, the Airship's attack sparkles
+# at its tail, the Dinosaur's death adds cyan lightning, the Airship's death jumps from a
+# white fireball to wreckage. Effects are kept small: projectiles are separate sprites.
+ATTACK2 = {
+    "megabeast": ("a heavy tusk attack: pulls its head back, then lunges its whole body forward and thrusts its "
+                  "tusks up and forward, then steps back to the starting pose; legs stay planted; no effects"),
+    "dinosaur": ("fires the cannon on its shoulders: braces with legs planted, the shoulder cannon glows yellow, "
+                 "a short yellow-white spark flashes at the cannon's muzzle, the body jolts back from the recoil, "
+                 "then returns to the starting pose; the flash is at the shoulder cannon, nothing on the ground"),
+    "airship": ("fires the cannon at the front of the gondola: a small orange muzzle flash and a puff of grey smoke "
+                "at the front cannon, the whole airship rocks back slightly from the recoil, then settles; "
+                "propellers keep spinning; no sparkles"),
+}
+DEATH2 = {
+    "dinosaur": ("dies: struck hard, rears its head and roars, staggers sideways, falls over onto its side and lies "
+                 "still on the ground, armour plates knocked loose; it keeps its shape and colours; no lightning, "
+                 "no glow"),
+    "airship": ("is destroyed: flames break out on the balloon, the fire spreads and the balloon tears open and "
+                "sags, the airship tilts nose-down and sinks, the gondola hits the ground and breaks into smoking "
+                "wreckage"),
+}
+REDO = {"attack": (ATTACK2, 8), "death": (DEATH2, 8)}
 TEMPLATE = {"megabeast": "custom", "dinosaur": "mannequin", "airship": "custom"}
 LOCK = threading.Lock()
 
@@ -179,22 +204,27 @@ def l2(unit: str) -> None:
     fetch(unit, "l2")
 
 
-def anim_body(unit: str, kind: str, mode: str) -> dict:
-    text, n = KINDS[kind][0][unit], KINDS[kind][1]
+def anim_body(unit: str, kind: str, mode: str, tag: str = "") -> dict:
+    texts, n = REDO[kind] if tag and kind in REDO else KINDS[kind]
+    text = texts[unit]
     if mode == "v3":
         return {"mode": "v3", "action_description": text, "frame_count": n, "keep_first_frame": False}
     if mode == "pixminimax-walking":  # PixelLab's own walk, written per direction from the action
         return {"mode": "pixminimax", "template_action": "walking"}
     if mode == "pixminimax":  # custom text; frame counts are multiples of 4
-        return {"mode": "pixminimax", "action_description": text, "frame_count": 4 * round(n / 4)}
+        body = {"mode": "pixminimax", "action_description": text, "frame_count": 4 * round(n / 4)}
+        if tag:  # the first runs left the reference pose in as frame 0 (check.py drops it)
+            body["keep_first_frame"] = False
+        return body
     raise SystemExit(f"unknown mode {mode}")
 
 
-def animate(unit: str, route: str, kind: str, mode: str, directions: list[str]) -> str:
+def animate(unit: str, route: str, kind: str, mode: str, directions: list[str], tag: str = "") -> str:
     """One animation (kind + mode) of one character, for the directions it doesn't have
     yet, all in one animation group. PixelLab accepts only as many directions per request
-    as the account has free job slots, so this submits, waits and repeats until done."""
-    key = f"{kind}_{mode}"
+    as the account has free job slots, so this submits, waits and repeats until done.
+    A tag (r2, r3) makes a new animation: a reroll, kept beside the first one."""
+    key = f"{kind}_{mode}" + (f"_{tag}" if tag else "")
     out = []
     for _round in range(12):
         with LOCK:
@@ -205,7 +235,7 @@ def animate(unit: str, route: str, kind: str, mode: str, directions: list[str]) 
         todo = [d for d in directions if d not in g.get("done", []) and d not in failed]
         if not todo:
             break
-        body = {"character_id": cid, "directions": todo, "animation_name": key, **anim_body(unit, kind, mode)}
+        body = {"character_id": cid, "directions": todo, "animation_name": key, **anim_body(unit, kind, mode, tag)}
         if g.get("animation_group_id"):
             body["animation_group_id"] = g["animation_group_id"]
         for attempt in range(60):  # wait out a full queue
@@ -263,6 +293,29 @@ def plan_batch() -> list[tuple]:
     return jobs
 
 
+def plan_reroll() -> list[tuple]:
+    """What Henry circled: the three attacks and two deaths, each in all 8 directions in
+    two engines (v3 and PixMiniMax, both from the new texts), then two fresh tries of the
+    Megabeast's template walk facing north-west and south-west. Attacks first, so the
+    budget guard would stop the least important ones."""
+    jobs = []
+    for unit, kind in [("megabeast", "attack"), ("dinosaur", "attack"), ("airship", "attack"),
+                       ("dinosaur", "death"), ("airship", "death")]:
+        for mode in ("v3", "pixminimax"):
+            jobs.append((unit, "l2", kind, mode, DIRS8, "r2"))
+    for tag in ("r2", "r3"):
+        jobs.append(("megabeast", "l2", "walk", "pixminimax-walking", ["north-west", "south-west"], tag))
+    return jobs
+
+
+def reroll(workers: int = 4) -> None:
+    with ThreadPoolExecutor(workers) as ex:
+        for line in ex.map(lambda j: _safe(animate, *j), plan_reroll()):
+            print(line, flush=True)
+    for unit in ("megabeast", "dinosaur", "airship"):
+        fetch(unit, "l2")
+
+
 def batch(workers: int = 4) -> None:
     migrate_gate()
     with ThreadPoolExecutor(workers) as ex:
@@ -284,12 +337,15 @@ def fetch(unit: str, route: str) -> None:
     cid = ids()[unit][route]["character_id"]
     folder = pl.save_zip(cid, RAW / f"{unit}_{route}" / "zip")
     print("saved", folder, sorted(p.name for p in folder.rglob("*") if p.is_dir())[:20])
-    print(f"PixelLab used so far: ${pl.used():.3f} (~{pl.used() / pl.USD_PER_GEN:.0f} generations)")
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["batch"]:
         batch()
+        sys.exit(0)
+    if sys.argv[1:2] == ["reroll"]:
+        reroll()
         sys.exit(0)
     cmd, unit, *rest = sys.argv[1:]
     {"master": lambda: make_master(unit, rest[0]), "l1": lambda: l1(unit), "l2": lambda: l2(unit),

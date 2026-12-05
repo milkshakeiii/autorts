@@ -9,6 +9,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 - A player can only pick sprites that fit the unit's movement type and attack type. Size doesn't limit the choice.
 - The sprite is scaled up or down to match the unit's size, as a form of customization like color.
 - The sprite library is 3D models, rendered down to pixel sprites at each unit's size and colors, the way Brood War's units were made. ("That sounds cool, let's do that.")
+  - **Reopened** the same evening: "Maybe this is a reason to use pixel art." A subagent is researching whether Nano Banana can output sprite sheets that animate a full unit.
 
 ## Claude's notes on scaling pixel art (asked by Henry)
 

@@ -64,7 +64,8 @@ The threats are a fixed set of unit types, each built exactly at its cap. The fi
 
 Henry chose goldfishing for the base value (2026-12-04). The details below are Claude's draft.
 
-- The bot plays the faction alone, with no enemy, on a standard map from the normal start, using a fixed seed.
+- The bot plays the faction alone, with no enemy, from the normal start, using a fixed seed.
+- It runs on maps with water and cliffs too (Henry, 2026-12-04), so naval units and climbers count. Claude's first draft has three goldfish maps: dry land, a coast with open water, and cliffs with ramps.
 - It builds to put as much army strength on the field as it can (Henry, 2026-12-04: "otherwise you could game it by putting in something inefficient that you're not going to use in real play").
 - The best build for minute 4 isn't the best for minute 12: a rush against an economy build. So the goldfish runs once per checkpoint, each run building for the most strength at its own checkpoint.
 - Finding those builds takes a build-order planner. That belongs to the bot work, along with the general RTS player.
@@ -72,7 +73,7 @@ Henry chose goldfishing for the base value (2026-12-04). The details below are C
   - Adding s is consistent with Lanchester: N identical units have N × s.
 - The test reads army strength at three checkpoints: 4, 8 and 12 minutes of game time.
 - A **reference faction**, fixed for each game version like the reference threats, is goldfished the same way. **Open:** what it is.
-- **Raw strength = 100 × the average, over the three checkpoints, of (your army strength ÷ the reference faction's army strength)**. 100 means "as strong as the reference".
+- **Raw strength = 100 × the average, over every goldfish map and checkpoint, of (your army strength ÷ the reference faction's army strength)**. 100 means "as strong as the reference".
 - Economy, production speed, tech and supply prices, and how strong the units are for their difficulty all show up in this one number. Late units count only once they arrive.
 
 ## 6. Counterability (from fights)

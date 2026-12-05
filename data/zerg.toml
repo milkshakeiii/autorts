@@ -290,6 +290,7 @@ kind = "deathtouch"
 name = "Spawn Broodling"
 mana_cost = 150
 range = 9
+percent = 50
 targets = "ground"
 summons = { unit = "broodling", count = 2 }
 research = "spawn_broodling"

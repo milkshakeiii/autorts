@@ -61,8 +61,8 @@ pub struct AttackRules {
     pub range: i64,
     pub min_range: i64,
     pub targets: Targets,
-    /// Shape and radius (sub-pixels).
-    pub area: Option<(AreaShape, i64)>,
+    /// Shape, radius and full-damage radius (sub-pixels).
+    pub area: Option<(AreaShape, i64, i64)>,
     pub effects: Vec<EffectRules>,
 }
 
@@ -75,7 +75,7 @@ impl AttackRules {
             range: tiles(a.range),
             min_range: tiles(a.min_range),
             targets: a.targets,
-            area: a.area.map(|ar| (ar.shape, tiles(ar.radius))),
+            area: a.area.map(|ar| (ar.shape, tiles(ar.radius), tiles(ar.full_radius.unwrap_or(ar.radius)))),
             effects: a.effects.iter().map(EffectRules::from_data).collect(),
         }
     }
@@ -130,7 +130,8 @@ pub enum AbilityRules {
     PoisonCloud { mana: i64, range: i64, radius: i64, per_tick: i64, ticks: u32, can_kill: bool },
     SlowCloud { mana: i64, range: i64, radius: i64, move_percent: i64, attack_percent: i64, ticks: u32 },
     SpellAttack { mana: i64, range: i64, damage: i64, kind: AttackType },
-    Deathtouch { mana: i64, range: i64, targets: Targets, summons: Option<(usize, u32)> },
+    /// Takes `permille` of the target's maximum health, as special damage.
+    Deathtouch { mana: i64, range: i64, permille: i64, targets: Targets, summons: Option<(usize, u32)> },
     Transform { into: Vec<usize> },
     /// Building, repairing and gathering, which the economy handles.
     Worker,
@@ -296,9 +297,10 @@ pub(crate) fn combat_rules(factions: &[Faction], rules: &Rules) -> (Vec<CombatKi
                         Ability::SpellAttack { mana_cost, range, damage, attack_type, .. } => {
                             AbilityRules::SpellAttack { mana: milli(*mana_cost), range: tiles(*range), damage: milli(*damage), kind: *attack_type }
                         }
-                        Ability::Deathtouch { mana_cost, range, targets, summons, .. } => AbilityRules::Deathtouch {
+                        Ability::Deathtouch { mana_cost, range, percent, targets, summons, .. } => AbilityRules::Deathtouch {
                             mana: milli(*mana_cost),
                             range: tiles(*range),
+                            permille: (percent * 10.0).round() as i64,
                             targets: *targets,
                             summons: summons.as_ref().and_then(|s| unit_index(fi, &s.unit).map(|k| (k, s.count))),
                         },
@@ -1184,13 +1186,25 @@ impl Game {
     fn fire(&mut self, owner: u8, from: Pos, from_r: i64, a: &AttackRules, range: i64, damage: i64, t: Target) {
         let Some(primary) = self.spot(t) else { return };
         let mut hits: Vec<(Target, i64)> = vec![(t, MILLI)];
-        if let Some((shape, r)) = a.area {
+        if let Some((shape, r, full)) = a.area {
             let enemies = self.enemies_in(owner, a);
+            // Rings, as in Brood War: full damage out to the full-damage radius, half
+            // out to halfway from there to the edge, and a quarter beyond.
+            let share = |d: i64| {
+                if d <= full {
+                    MILLI
+                } else if d <= (full + r) / 2 {
+                    MILLI / 2
+                } else {
+                    MILLI / 4
+                }
+            };
             match shape {
                 AreaShape::Splash => {
                     for (et, s) in &enemies {
-                        if *et != t && Game::gap(primary.pos, 0, s) <= r {
-                            hits.push((*et, MILLI));
+                        let d = Game::gap(primary.pos, 0, s);
+                        if *et != t && d <= r {
+                            hits.push((*et, share(d)));
                         }
                     }
                 }
@@ -1198,8 +1212,9 @@ impl Game {
                     let (dx, dy) = ((primary.pos.x - from.x) as i64, (primary.pos.y - from.y) as i64);
                     for (et, s) in &enemies {
                         let (ex, ey) = ((s.pos.x - from.x) as i64, (s.pos.y - from.y) as i64);
-                        if *et != t && Game::gap(primary.pos, 0, s) <= r && dx * ex + dy * ey > 0 {
-                            hits.push((*et, MILLI));
+                        let d = Game::gap(primary.pos, 0, s);
+                        if *et != t && d <= r && dx * ex + dy * ey > 0 {
+                            hits.push((*et, share(d)));
                         }
                     }
                 }

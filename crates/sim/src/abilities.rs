@@ -313,9 +313,10 @@ impl Game {
                 };
                 self.deal(t, attack, damage, &[]);
             }
-            AbilityRules::Deathtouch { summons, .. } => {
+            AbilityRules::Deathtouch { permille, summons, .. } => {
                 if let CastTarget::Unit(id) = target {
-                    self.fighters.get_mut(&id).unwrap().hp = 0;
+                    let max = self.combat_kinds[self.world.unit(id).unwrap().kind].health;
+                    self.deal(Target::Unit(id), crate::data::AttackType::Special, max * permille / 1000, &[]);
                     if let Some((k, n)) = summons {
                         for _ in 0..n {
                             self.spawn_unit(owner, k, at);

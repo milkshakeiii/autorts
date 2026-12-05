@@ -45,7 +45,7 @@ Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that shoul
 | Mutalisk | special, 9, 1.26, 3, both (area: bounces 9, 3, 1) | Turns into Guardian or Devourer |
 | Guardian | ranged, 20, 1.26, 8, ground | Slow: its acid slows the target |
 | Devourer | ranged, 25, 4.2, 6, air | Weaken: its acid spores lower the target's defenses and slow its attacks, stacking |
-| Queen | none | Ensnare: 75 mana, slows in an area; Spawn Broodling: 150 mana, deathtouch on a ground unit, summons 2 Broodlings (research) |
+| Queen | none | Ensnare: 75 mana, slows in an area; Spawn Broodling: 150 mana, deathtouch (50% of max health) on a ground unit, summons 2 Broodlings (research) |
 | Defiler | none | Plague: 150 mana, poison, 300 damage over time in an area, can't kill; Burrow (research) |
 | Ultralisk | special, 20, 0.63, melee, ground (area: cleaves nearby enemies) | - |
 | Overlord | none | Provides 8 supply; Detection |

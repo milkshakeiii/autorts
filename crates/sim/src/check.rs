@@ -367,6 +367,14 @@ fn check_attack(rep: &mut Report, what: &str, a: &Attack, flies: bool) {
     }
     if let Some(area) = a.area {
         rep.positive(&format!("{what}'s area radius"), area.radius);
+        if let Some(full) = area.full_radius {
+            if !matches!(area.shape, crate::data::AreaShape::Splash | crate::data::AreaShape::Cone) {
+                rep.add(Kind::OutOfRange, format!("{what} has a full-damage radius, but only splash and cones fall off"));
+            }
+            if full.is_nan() || full < 0.0 || full > area.radius {
+                rep.add(Kind::OutOfRange, format!("{what}'s full-damage radius is {full}; it must be from 0 to the area's radius"));
+            }
+        }
         if a.kind != AttackType::Special {
             rep.add(Kind::Rule, format!("{what} hits an area but isn't special; area attacks are special"));
         }
@@ -501,8 +509,11 @@ fn check_ability(rep: &mut Report, what: &str, a: &Ability, unit: &Unit, max_man
             pos(rep, "range", *range);
             pos(rep, "damage", *damage);
         }
-        Ability::Deathtouch { range, summons, .. } => {
+        Ability::Deathtouch { range, percent, summons, .. } => {
             pos(rep, "range", *range);
+            if percent.is_nan() || !(*percent > 0.0 && *percent <= 100.0) {
+                rep.add(Kind::OutOfRange, format!("{what} takes {percent}% of maximum health; it must be above 0 and at most 100"));
+            }
             if let Some(s) = summons
                 && s.count == 0
             {

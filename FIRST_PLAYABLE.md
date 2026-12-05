@@ -226,16 +226,17 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
   | | Prediction | Result |
   |---|---|---|
   | 1. 12 Marines vs 12 Zerglings | close; the winner keeps 5 or fewer | **Missed:** Marines win with 7 left, in 5 s |
-  | 2. 3 sieged tanks vs 10 Hydralisks | tanks win, 2 or more survive | Tanks win with all 3; no Hydralisk got a shot off |
+  | 2. 3 sieged tanks vs 10 Hydralisks | tanks win, 2 or more survive | Tanks win with 2 left, in 7 s (with all 3 and no Hydralisk shooting before splash fell off) |
   | 3. 3 tanks in tank mode vs 10 Hydralisks | Hydralisks win with 6 or more | Hydralisks win with 8 |
-  | 4. 9 Mutalisks vs 3 Valkyries | Valkyries win with 1 to 3 | Valkyries win with 3 |
+  | 4. 9 Mutalisks vs 3 Valkyries | Valkyries win with 1 to 3 | Valkyries win with 3, in 6 s (3 s before splash fell off) |
   | 5. Lurker vs 8 Marines, no detection | Lurker kills all 8, unhurt | As predicted at first. Since Henry's invisibility rule (below), Marines win, losing none |
   | 6. Lurker vs 8 Marines and a Science Vessel | Marines win, losing 3 or fewer | Marines win, losing none |
 
   - Fight 1 missed because the Zerglings all go for the three nearest Marines and get in each other's way, instead of surrounding the group. Spreading out is target choice, which is the bot's tactical layer (stage 6).
-  - Fights 2 and 4 went as predicted, but more lopsided than Brood War, because of splash (below).
+  - Fights 2 and 4 went as predicted, but at first more lopsided than Brood War, because splash did full damage everywhere. Henry then decided splash can fall off (below).
 - **For Henry's review:**
-  - **Splash does full damage across its whole radius.** Brood War's splash has rings: full damage in the middle, then half, then a quarter. That's why the tanks and Valkyries won so easily. Should area attacks fall off toward the edge?
+  - **Splash falls off** (Henry: "Splash damage can fall off", 2026-12-05). An area can have a full-damage radius. Inside it, full damage; out to halfway from there to the edge, half; beyond, a quarter. These are Brood War's rings, which fit this rule for the sieged tank (10, 25 and 40 pixels) and roughly for the Firebat and Valkyrie. In the data, the sieged tank's full-damage radius is 0.3 tiles and the Valkyrie's 0.5 (a placeholder). Areas without one still do full damage everywhere.
+  - **Deathtouch** (Henry, the same day) takes a percentage of the target's maximum health, as special damage, instead of killing outright. Spawn Broodling is 50% (a placeholder) and still summons its 2 Broodlings.
   - **Area attacks and area spells hit only enemies.** In Brood War, sieged tanks, EMP, Irradiate and Plague hurt your own units too.
   - **Transformations:** switching between two forms that turn back and forth (Siege Mode and Tank Mode, a Lurker burrowing) is free and takes the quicker form's time, 1.26 s. A one-way change (Hydralisk to Lurker, Mutalisk to Guardian or Devourer) costs the new form's cost, takes its build time, and needs its prerequisites and any extra supply.
   - **Invisibility** (Henry, the same day): one kind, with a mana cost and either a duration or "until it attacks"; attacking breaks it. Brood War's Cloak, Burrow and the burrowed Lurker's hiding are all this one ability, so a Lurker is seen once it attacks, which changed fight 5. In the data, the Wraith's and Ghost's Cloak is 25 mana for 30 s (a placeholder), and Burrow and the burrowed Lurker's are free and last until they attack. An invisible unit fights like any other, so left idle it gives itself away; holding back is for the bot. Casting a spell doesn't break invisibility.

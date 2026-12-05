@@ -48,10 +48,10 @@ Henry has built creature-building systems a few times before. The attack system 
 - To start, a basic system: you choose from a few options. Henry's examples:
   - lifelink
   - poison
-  - damage based on a percentage of max health ("deathtouch")
+  - damage based on a percentage of max health ("deathtouch"); not an instant kill (2026-12-05)
   - blink
   - healing
-  - an area-of-effect attack
+  - an area-of-effect attack; splash damage can fall off toward the edge (2026-12-05)
 - More ability options, from the Brood War spells, in order of priority:
   - slow (Ensnare);
   - a boost that costs mana, health, or both (a generalized Stim Pack);

@@ -106,24 +106,27 @@ fn a_unit_with_two_attacks_uses_the_one_that_fits() {
 }
 
 #[test]
-fn splash_hits_everything_near_the_target_and_nothing_farther() {
+fn splash_falls_off_in_rings() {
+    // A sieged tank: 70 special (Hydralisks block 10%, so 63), full damage within
+    // 0.3 tiles (9.6 px), half out to about 24.8 px, a quarter out to 40 px.
     let mut g = flat_game(30, 12);
-    one(&mut g, 1, "siege_tank_sieged", (4, 5));
-    let clump = place(&mut g, 2, "hydralisk", 4, (12, 5));
-    let apart = one(&mut g, 2, "hydralisk", (12, 9));
-    g.order_hold(&clump);
-    g.order_hold(&[apart]);
-    // One shot: 70 special, Hydralisks block 10%.
+    let tank = one(&mut g, 1, "siege_tank_sieged", (4, 5));
+    let k = g.world.kind_index("hydralisk").unwrap();
+    let c = Pos::tile_center(14, 5);
+    let px = crate::terrain::SUB;
+    // Centres 0, 22, 50 and 60 px from the target: gaps of 0, 11, 39 and 49 px.
+    let hs: Vec<u32> = [0, 22, 50, 60].iter().map(|&dx| g.spawn_unit(2, k, Pos::new(c.x + dx * px, c.y))).collect();
+    g.order_hold(&hs);
+    g.step();
+    g.order_attack(&[tank], Target::Unit(hs[0]));
     for _ in 0..T {
         g.step();
-        if clump.iter().any(|&h| hp(&g, h) < 80_000) {
+        if hp(&g, hs[0]) < 80_000 {
             break;
         }
     }
-    for &h in &clump {
-        assert_eq!(hp(&g, h), 80_000 - 63_000);
-    }
-    assert_eq!(hp(&g, apart), 80_000);
+    let lost: Vec<i64> = hs.iter().map(|&h| 80_000 - hp(&g, h)).collect();
+    assert_eq!(lost, vec![63_000, 31_500, 15_750, 0]);
 }
 
 #[test]
@@ -374,24 +377,27 @@ fn transformations_take_time_cost_and_prerequisites() {
 }
 
 #[test]
-fn spawn_broodling_kills_a_ground_unit_and_its_broodlings_time_out() {
+fn spawn_broodling_takes_a_share_of_max_health_and_its_broodlings_time_out() {
     let mut g = flat_game(30, 12);
     let q = one(&mut g, 2, "queen", (4, 5));
     let m = one(&mut g, 1, "marine", (10, 5));
     let w = one(&mut g, 1, "wraith", (10, 8));
     g.order_hold(&[m, w]);
+    g.fighters.get_mut(&m).unwrap().cooldowns = vec![9_999_999];
+    g.fighters.get_mut(&w).unwrap().cooldowns = vec![9_999_999, 9_999_999];
     g.fighters.get_mut(&q).unwrap().mana = 200_000;
     g.step();
     assert_eq!(g.cast(q, "Spawn Broodling", CastTarget::Unit(m)), Err(Refusal::NeedsResearch("spawn_broodling".into())));
     research(&mut g, 2, "spawn_broodling");
     assert_eq!(g.cast(q, "Spawn Broodling", CastTarget::Unit(w)), Err(Refusal::BadTarget), "ground units only");
     g.cast(q, "Spawn Broodling", CastTarget::Unit(m)).unwrap();
-    steps(&mut g, 1);
-    assert!(!alive(&g, m));
+    // 50% of the Marine's 40 is 20 special damage; Marines block 20% of special.
+    assert_eq!(hp(&g, m), 40_000 - 16_000);
     let brood = g.world.kind_index("broodling").unwrap();
     let count = |g: &Game| g.world.units.iter().filter(|u| u.kind == brood).count();
     assert_eq!(count(&g), 2);
     g.world.despawn(w);
+    g.world.despawn(m);
     steps(&mut g, 30 * T);
     assert_eq!(count(&g), 0, "Broodlings live 30 s");
 }

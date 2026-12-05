@@ -135,6 +135,12 @@ pub enum AreaShape {
 pub struct Area {
     pub shape: AreaShape,
     pub radius: f64,
+    /// Splash and cones: full damage out to this radius, half out to halfway from
+    /// here to the edge, and a quarter beyond, as Brood War's rings work (Henry:
+    /// "Splash damage can fall off", 2026-12-05). Without it, full damage everywhere
+    /// in the area.
+    #[serde(default)]
+    pub full_radius: Option<f64>,
 }
 
 /// An effect an attack puts on what it hits.
@@ -281,10 +287,13 @@ pub enum Ability {
         research: Option<String>,
     },
     SpellAttack { name: String, mana_cost: f64, range: f64, damage: f64, attack_type: AttackType, #[serde(default)] research: Option<String> },
+    /// Damage of a percentage of the target's maximum health (special damage, so
+    /// special defense cuts it).
     Deathtouch {
         name: String,
         mana_cost: f64,
         range: f64,
+        percent: f64,
         targets: Targets,
         #[serde(default)]
         summons: Option<Summon>,

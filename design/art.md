@@ -12,6 +12,24 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 - The sprite library is 3D models, rendered down to pixel sprites at each unit's size and colors, the way Brood War's units were made. ("That sounds cool, let's do that.")
   - **Reopened** the same evening: "Maybe this is a reason to use pixel art." A subagent is researching whether Nano Banana can output sprite sheets that animate a full unit.
 
+## Can Nano Banana make the sprites? Research summary (2026-12-04)
+
+A subagent researched this; the hands-on test is [`../art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md). Its findings, as reported:
+
+- **Verdict:** no public example shows Nano Banana making a full Brood War style unit, meaning 8 or more facings × idle, walk, attack and death, all consistent. Google's own model cards list imperfect character consistency, left/right confusion and limited 3D reasoning.
+- **Plausible:** short animation cycles in one direction, 4 to 8 frames in one sheet, after rerolls, automatic clean-up (keying, grid recovery, slicing, foot alignment, a fixed palette) and some hand clean-up. Published workflows do this at up to 4×4 grids.
+- **Weakest:** facings. No Nano Banana result with 8 or more checked facings was found. Asymmetric details flip sides, and the overhead RTS camera is untested.
+- **Always fixed afterwards:** grid size, scale and foot position. The model's pixel size drifts between calls.
+- **Versions:** Nano Banana 2.1 (`gemini-nano-banana-2.1`, October 2026) is the main candidate, at about $0.03 an image; Nano Banana Pro (`gemini-3-pro-image`) is the comparison. Neither outputs transparency.
+- **Alternatives:**
+  - The 3D route, which can start from Nano Banana concept art: image-to-3D, auto-rigging, then rendering.
+  - PixelLab, a dedicated sprite tool with 8 directions and top-down views.
+- **nb-pixel's gaps for this:**
+  - It handles one sprite per image, so frame positions are lost.
+  - It makes a separate palette per image.
+  - It passes no reference images.
+  - Its 64-colour and 6-bit options are DOS-specific.
+
 ## Claude's notes on scaling pixel art (asked by Henry)
 
 - **Scaling a finished pixel sprite while the game runs doesn't work well:**

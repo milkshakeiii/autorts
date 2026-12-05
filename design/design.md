@@ -80,7 +80,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 Asked one at a time.
 
 - Should everything share one 256-color palette, as in Brood War, with a reserved band of colors for player color customization?
-- Waiting on the Nano Banana sprite-sheet research before choosing between 3D models and generated pixel sprites. Henry will run the hands-on test with Claude Code on his computer, where the Gemini CLI is authenticated; the test plan goes in this repo.
+- Waiting on the Nano Banana sprite-sheet research before choosing between 3D models and generated pixel sprites. Research summary in [`art.md`](art.md). Henry will run the hands-on test, [`art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), with Claude Code on his computer, where the Gemini CLI is authenticated.
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

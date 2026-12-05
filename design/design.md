@@ -24,12 +24,14 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Chosen: a formula caps each unit while you edit (a unit's cap comes from how hard it is to build), and coverage fights against reference threats set the team's points. "That seems to make sense because there's still strategy to it. If you leave holes in units that defeat you, you get to spend more points to make other units stronger, which might give you an advantage in a real game."
 - "We'd want to show people a scorecard for the reference battle and let them check it at any time."
 - Exact rules: Claude's draft 1 is in [`team-value-rules.md`](team-value-rules.md), waiting for Henry's review.
+- Of the draft rules, the difficulty formula, strength, the cap and the reference library "make sense".
+- "The difficulty of building the counter should play into the score for the fight": the reference fights match sides by difficulty.
 
 ## Open questions
 
 Asked one at a time.
 
-- In the reference fights, sides are matched by difficulty (cost, build time, supply and tech depth), not by resource cost alone. That way a late-tech unit's extra power is paid for by the wait to get it and doesn't also cost team points. Matching by resource cost alone would make late-tech units cost points as well as time, which pushes factions toward early units. Which should it be?
+- Does the way fights become the team's points (rules, section 5) make sense now, or is there a part you'd change?
 
 Still to ask later:
 - Inside a unit rectangle, what do you set? Do you type numbers freely (health, damage, range, speed), pick from a menu of parts (a weapon, an armor type, a way of moving), or a mix?

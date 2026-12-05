@@ -60,45 +60,65 @@ The threats are a fixed set of unit types, each built exactly at its cap. The fi
 - Exact stats live with the game data.
 - All threats count equally.
 
-## 5. One fight
+## 5. How fights become the team's points
 
-**Who fights**
-- Rows are every unit in the faction and every building that attacks.
-- A transformed unit gets its own row.
-- Summoned units fight as part of their summoner's row.
+Henry agreed (2026-12-04) that the difficulty of building a unit plays into its fight score. So the two sides of every fight are matched by difficulty D, not by resource cost alone.
 
-**Setup**
-- The arena is open flat ground, 48 × 24 tiles, with no obstacles.
-- Each side gets value **F = max(1200, 2 × the larger of the two D's)**.
-- A side holds floor(F ÷ D) units at full health. If there's a remainder, it gets one more unit at that fraction of its health.
-- Units start in a block, with the two blocks 20 tiles apart.
-- Buildings stand at their side's start. Mobile units attack-move toward the other side's start.
-- Both sides are run by the same battle AI as real matches, abilities included.
-- Units with energy start with what they'd have when newly built.
+**Step 1: one fight**
+- One of your units fights one threat.
+- Each side gets the same amount of difficulty, **F = max(1200, 2 × the larger of the two D's)**. For example, with D 100 Spearmen against D 150 Longbows, that's 12 Spearmen against 8 Longbows.
+- A remainder becomes one extra unit at that fraction of its health.
+- When the fight ends, each side's leftover is Σ D × (health left ÷ max health) over its units, not counting summoned units.
+- **Score = (your leftover − their leftover) ÷ F**, from −1 to +1. Winning with half your side left scores +0.5. Losing while they keep a quarter scores −0.25.
+- If neither side can hurt the other, the fight times out with both sides whole and scores 0. A threat that can't hurt a unit is no threat to it.
 
-**End and scoring**
-- A fight ends when one side has nothing left, or after 60 seconds.
-- A side's surviving value is Σ D × (health left ÷ max health) over its units, not counting summoned units.
-- **Margin m = (your surviving value − the threat's surviving value) ÷ F**, from −1 to +1.
-- If neither side can hurt the other, the fight times out with both sides whole and the margin is 0. A threat that can't hurt a unit is no threat to it.
-
-**Repeats**
+**Step 2: a cell**
 - Each pairing runs 8 times: 4 with your side on the left and 4 with it on the right.
 - In each run, every unit's start is nudged up to 1 tile by a fixed seed.
-- A cell is the average of the 8 runs.
-- Because the seeds are fixed, an unchanged faction always gets the same scorecard.
+- The cell is the average of the 8 runs.
+- Because the seeds are fixed, an unchanged faction always gets the same numbers.
 
-## 6. Team points
+**Step 3: the grid**
+- One row per unit in your faction, and per building that attacks.
+- A transformed unit gets its own row.
+- Summoned units fight as part of their summoner's row.
+- One column per threat.
 
-- For each threat, the best answer is the highest margin in its column.
-- **V** = the average of the best answers.
-- **Points = round(50 × (V + 1))**, from 0 to 100.
-- A faction can be locked in only if every unit is within its cap and its points are at or under the **budget**.
-  - The budget is 65 to start.
-  - Tune it so that a faction covering every threat can't have all its units at their caps.
-- A unit's **worth** is its team's points minus what the team would score without it. A unit that is no column's best answer is worth 0.
+**Step 4: your best answer to each threat.** In each column, only the highest cell counts. Your other units' results against that threat don't matter.
 
-## 7. The scorecard
+**Step 5: team value.** **V** is the average of the best answers, one per threat.
+
+**Step 6: points.** **Points = round(50 × (V + 1))**, from 0 to 100:
+- 50 means your best answers break even on average;
+- 100 means you beat every threat cleanly;
+- 0 means you have no answer to anything.
+
+**Step 7: the budget**
+- A faction can be locked in only if its points are at or under the budget and every unit is within its cap.
+- The budget is 65 to start. Tune it so that a faction covering every threat can't have all its units at their caps.
+
+**What this means while building**
+- Making a unit stronger raises its scores. That raises your points only in columns where it is your best answer.
+- A unit that is nobody's best answer costs no points.
+- Leaving a threat unanswered keeps that column low, which leaves points for making other units stronger.
+
+**A unit's worth** is the team's points minus what the team would score without it.
+
+**Worked example** (four threats, to keep it short):
+
+| | Swarm | Armor | Artillery | Air |
+|---|---|---|---|---|
+| Spearmen | +0.6 | −0.4 | −0.8 | −1.0 |
+| Archers | −0.2 | −0.6 | −0.3 | +0.5 |
+| Catapults | +0.8 | +0.4 | −0.9 | −1.0 |
+| **Best answer** | **+0.8** | **+0.4** | **−0.3** | **+0.5** |
+
+- V = (0.8 + 0.4 − 0.3 + 0.5) ÷ 4 = 0.35, so the team scores 68 points, 3 over a budget of 65.
+- Without the Catapults, the best answers would be +0.6, −0.4, −0.3 and +0.5. That's V = 0.1 and 55 points, so the Catapults are worth 13.
+- To get under budget, weaken the Catapults until they score +0.7 against Swarm and +0.3 against Armor. Then V = 0.30 and the team scores exactly 65.
+- Weakening the Spearmen instead would save almost nothing, because they're nobody's best answer.
+
+## 6. The scorecard
 
 Players can open it from the blueprint screen at any time. It shows:
 

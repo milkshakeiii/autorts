@@ -714,15 +714,17 @@ def _feet_x(f: np.ndarray) -> float:
 
 def _ew_cliff(W: int, H: int, xc: int, cliff: int = 32) -> Image.Image:
     """A cliff running north to south: high ground west of x = xc, a one-tile cliff column,
-    low ground east of it. Placeholder art: the rock face hatched, a dark lip on the high
-    side, a shadow on the low ground."""
+    low ground east of it. Placeholder art: the rock face hatched down to the east, a dark
+    lip on the high side, a shadow on the low ground."""
     a = np.zeros((H, W, 3), np.uint8)
     a[:, :xc] = (104, 112, 84)
     a[:, xc + cliff:] = (82, 92, 70)
     a[:, xc + cliff:xc + cliff + 4] = (66, 74, 56)
     a[:, xc:xc + cliff] = (112, 92, 72)
     yy, xx = np.mgrid[0:H, 0:cliff]
-    a[:, xc:xc + cliff][(xx + yy) % 6 == 0] = (92, 74, 58)
+    # hatching slopes down to the east, as the face does: going east the ground drops a tile
+    # south (Henry spotted the first try sloping the other way)
+    a[:, xc:xc + cliff][(xx - yy) % 6 == 0] = (92, 74, 58)
     a[:, xc:xc + 2] = (70, 58, 46)
     return Image.fromarray(a, "RGB")
 

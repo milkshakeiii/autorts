@@ -193,4 +193,6 @@ Henry: "a flat sideways jump does not read as going up or down a cliff. "drawing
 - it's placed by its feet; facing east or west that's the feet's x, not the middle of the long body;
 - its walk advances by distance moved: the scout at 2 px a tick and 2.25 px a frame, the Dinosaur at 4 px a tick and 10.5 px a frame.
 
-**Henry's verdict: pending.** [`previews/terrain_ew_scout.gif`](previews/terrain_ew_scout.gif) (×3), [`previews/terrain_ew_dinosaur.gif`](previews/terrain_ew_dinosaur.gif) (×2).
+**Henry's verdict (2026-12-05):** "yes, that looks about right. I think the diagonal lines on the cliff are just going the wrong direction (or the directions are backwards)". The placeholder hatching sloped up to the east, against the drop; it now slopes down to the east. So east-west crossings pass, and the jump question is settled in every direction tested. The GIFs: [`previews/terrain_ew_scout.gif`](previews/terrain_ew_scout.gif) (×3), [`previews/terrain_ew_dinosaur.gif`](previews/terrain_ew_dinosaur.gif) (×2).
+
+Not tried: a cliff facing north, with high ground to the south. There the rock face can't be seen, and per the same illusion a unit dropping off northward lands where the high ground hides it, unless it jumps clear. That's for the terrain tiles in Stage 7.

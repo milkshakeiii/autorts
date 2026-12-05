@@ -40,8 +40,8 @@ _spec.loader.exec_module(soldier)
 
 RAW = HERE / "raw" / "pixellab"
 FIRST = ["megabeast", "dinosaur", "airship"]  # the first test's units
-UNITS = FIRST + ["scout"]                     # + the 32 px scout (SMALL_SWIM_CLIMB.md)
-NEW_KINDS = ["swim", "climb", "melee", "work"]
+UNITS = FIRST + ["scout", "boat"]             # + the 32 px scout and boat (SMALL_SWIM_CLIMB.md)
+NEW_KINDS = ["swim", "climb", "melee", "work", "jump"]
 BACKDROP = {"swim": (44, 84, 104), "climb": (112, 92, 72)}  # water and rock; everything else on GROUND
 ROUTES = {"l2": "C", "l1": "B"}
 DIRS = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
@@ -54,7 +54,8 @@ LABEL.update({"attack_r2_v3": "attack, reroll, v3 text", "attack_r2_pmm": "attac
 LABEL_AIR = {**LABEL, "walk_v3": "fly, v3 text", "walk_pmm": "fly, PixMiniMax text"}
 BASE_KINDS = ["walk_v3", "walk_pmm", "attack", "death"]
 LABEL.update({"swim": "swim, PixMiniMax text", "climb": "climb, PixMiniMax text", "melee": "melee, PixMiniMax text",
-              "work": "work, PixMiniMax text"})
+              "work": "work, PixMiniMax text", "jump": "jump, PixMiniMax text",
+              "melee_r2": "melee, reroll, PixMiniMax text"})
 
 
 def backdrop(kind: str) -> tuple:
@@ -62,7 +63,7 @@ def backdrop(kind: str) -> tuple:
 
 
 def scale_for(unit: str) -> int:
-    return 4 if unit == "scout" else 3
+    return 4 if unit in ("scout", "boat") else 3
 PLAYER = {"blue": None, "red": 0, "teal": 175, "purple": 280, "orange": 28, "brown": "b", "white": "w", "yellow": 55}
 GROUND = soldier.GROUND
 FPS = 10
@@ -74,9 +75,10 @@ def canon(name: str) -> str:
     """walk_v3, walk_pmm, attack or death; a reroll adds its tag (and, for attacks and
     deaths, its engine): attack_r2_v3, attack_r2_pmm, walk_pmm_r2."""
     n = name.lower()
+    tag = re.search(r"_(r\d+)$", n)
     for k in NEW_KINDS:
         if n.startswith(k):
-            return k
+            return f"{k}_{tag.group(1)}" if tag else k
     pmm = "pixminimax" in n or "pmm" in n
     base = "attack" if "attack" in n else "death" if "death" in n else "walk_pmm" if pmm else "walk_v3"
     m = re.search(r"_(r\d+)$", n)
@@ -428,8 +430,11 @@ def small_previews(chars: dict) -> list[Path]:
     if not c:
         return out
     font = soldier.font(15)
-    for sc, name in ((4, "scout_facings.png"), (2, "scout_facings_game_scale.png")):
-        ims = [up(c["rot"][d], sc) for d in DIRS if d in c["rot"]]
+    facings = [(c, 4, "scout_facings.png"), (c, 2, "scout_facings_game_scale.png")]
+    if (b := chars.get(("boat", "l1"))):
+        facings.append((b, 4, "boat_facings.png"))
+    for cc, sc, name in facings:
+        ims = [up(cc["rot"][d], sc) for d in DIRS if d in cc["rot"]]
         im = Image.new("RGB", (len(ims) * (ims[0].width + 6) + 6, ims[0].height + 28), (30, 30, 30))
         dr = ImageDraw.Draw(im)
         for i, (d, b) in enumerate(zip(DIRS, ims)):
@@ -441,8 +446,10 @@ def small_previews(chars: dict) -> list[Path]:
         im.save(p)
         out.append(p)
     se = "south-east"
-    rows = [("scout", "scout", se, [("walk_pmm", se, "walk"), ("swim", se, "swim"), ("climb", se, "climb")]),
-            ("scout", "scout", se, [("melee", se, "melee"), ("work", se, "work"), ("death", se, "death")])]
+    rows = [("scout", "scout", se, [("walk_pmm", se, "walk"), ("climb", se, "climb"), ("jump", se, "jump"),
+                                    ("work", se, "work")]),
+            ("scout", "scout", se, [("melee", se, "melee"), ("melee_r2", se, "melee reroll"), ("death", se, "death"),
+                                    ("swim", se, "swim")])]
     chs = {**chars, ("scout", "l2"): c}  # compare_gif reads route l2
     out.append(compare_gif(rows, [], chs, "scout_lower_right.gif", 4,
                            "Scout, 32 px, every animation facing lower right. x4, 10 fps"))
@@ -450,6 +457,92 @@ def small_previews(chars: dict) -> list[Path]:
     out.append(compare_gif(rows3, ["walk (template)", "swim", "climb"], chars, "dinosaur_swim_climb.gif", 2,
                            "Dinosaur, facing lower right: swim and climb next to its walk. x2, 10 fps", ticks=8))
     return [x for x in out if x]
+
+
+def _anchor(frames: list[np.ndarray]) -> tuple[float, int]:
+    """The point of an animation's first frame that sits on the unit's position: the body's
+    median x and its lowest opaque row."""
+    ys, xs = np.nonzero(opaque(frames[0]))
+    return float(np.median(xs)), int(ys.max())
+
+
+def _cliff(W: int, H: int, yt: int, yb: int) -> Image.Image:
+    """High ground above yt, a one-tile rock face from yt to yb, low ground below."""
+    a = np.zeros((H, W, 3), np.uint8)
+    a[:yt] = (104, 112, 84)
+    a[yt:yb] = (112, 92, 72)
+    a[yt:yb, ::5] = (92, 74, 58)
+    a[yt:yt + 2] = (70, 58, 46)
+    a[yb:] = (82, 92, 70)
+    return Image.fromarray(a, "RGB")
+
+
+def terrain_gif(lanes: list[tuple[str, str, str, int]], name: str, title: str, H: int, yt: int, scale: int = 3,
+                cliff: int = 32, v: float = 2.0) -> Path | None:
+    """A mock one-tile cliff. Each lane: (label, unit, how it crosses: climb or jump, lane
+    width). Odd lanes go up the cliff facing north, even lanes come down facing south: walk
+    to the cliff, cross it in one play of the crossing animation (16 ticks, the sprite moved
+    by the cliff's height), walk on. 20 ticks a second, animation frames every 2 ticks, v px
+    a tick: guesses, to be tuned in the game."""
+    yb = yt + cliff
+    y_low, y_high = H - 4, yt - (H - 4 - yb)
+    W = sum(l[3] for l in lanes)
+    walk_t = round((y_low - yb) / v)
+    total = 2 * walk_t + 16
+    chars = {}
+    lanes_fr = []
+    for i, (lab, u, how, lw) in enumerate(lanes):
+        route = "l1" if u in ("scout", "boat") else "l2"
+        c = chars.setdefault((u, route), load_char(u, route))
+        d = "north" if i % 2 == 0 else "south"
+        walk, cross = c["anims"].get(("walk_pmm", d)), c["anims"].get((how, d))
+        if not walk or not cross:
+            return None
+        lanes_fr.append((walk, _anchor(walk), cross, _anchor(cross), d))
+    base = _cliff(W, H, yt, yb)
+    font = soldier.font(15)
+    out = []
+    for t in range(total):
+        im = base.copy()
+        x0 = 0
+        for (lab, u, how, lw), (walk, wa, cross, ca, d) in zip(lanes, lanes_fr):
+            up_ = d == "north"
+            if t < walk_t:
+                fr, an = walk[(t // 2) % len(walk)], wa
+                y = (y_low - v * t) if up_ else (y_high + v * t)
+            elif t < walk_t + 16:
+                k = t - walk_t
+                fr, an = cross[min(k // 2, len(cross) - 1)], ca
+                y = (yb - cliff * k / 16) if up_ else (yt + cliff * k / 16)
+            else:
+                k = t - walk_t - 16
+                fr, an = walk[(k // 2) % len(walk)], wa
+                y = (yt - v * k) if up_ else (yb + v * k)
+            sp = Image.fromarray(fr, "RGBA")
+            im.paste(sp, (round(x0 + lw / 2 - an[0]), round(y - an[1])), sp)
+            x0 += lw
+        big = im.resize((W * scale, H * scale), Image.NEAREST)
+        frame = Image.new("RGB", (W * scale, H * scale + 48), (30, 30, 30))
+        frame.paste(big, (0, 48))
+        dr = ImageDraw.Draw(frame)
+        dr.text((6, 4), title, fill=(240, 240, 240), font=font)
+        x0 = 0
+        for lab, u, how, lw in lanes:
+            dr.text((x0 * scale + 6, 26), lab, fill=(200, 200, 160), font=font)
+            x0 += lw
+        out.append(frame)
+    p = HERE / "previews" / name
+    save_gif(out, p, 50)
+    return p
+
+
+def terrain_gifs() -> list[Path]:
+    a = terrain_gif([("scout: climb up", "scout", "climb", 64), ("climb down", "scout", "climb", 64),
+                     ("jump up", "scout", "jump", 64), ("jump down", "scout", "jump", 64)],
+                    "terrain_scout.gif", "Scout on a mock one-tile cliff, x3", H=180, yt=70)
+    b = terrain_gif([("dinosaur: jump up", "dinosaur", "jump", 130), ("jump down", "dinosaur", "jump", 130)],
+                    "terrain_dinosaur.gif", "Dinosaur on a mock one-tile cliff, x2", H=300, yt=140, scale=2)
+    return [x for x in (a, b) if x]
 
 
 def reroll_gifs(chars: dict) -> list[Path]:
@@ -549,6 +642,7 @@ def main() -> None:
     reroll_gifs(chars)
     mirror_gif(chars)
     small_previews(chars)
+    terrain_gifs()
     (HERE / "work" / "metrics.json").write_text(json.dumps(metrics, indent=1, default=str))
     head = ("| Unit | Route | Animation | Dir | Frames | Area vs rotation (min, max) | Lowest-row drift px | "
             "Centre drift px | Team share vs rotation | Min IoU | Loop ratio | Flagged |\n|" + "---|" * 12)

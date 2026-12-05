@@ -36,7 +36,13 @@ Henry judges the GIFs. Swimming plays over a water colour and climbing over a ro
 
 Every direction came back: the scout's 8 facings, its 6 animations in 5 directions, and the Dinosaur's swim and climb in 5 directions. **Cost: 42 generations** (2 for the facings, 1 per animation-direction), so 58 of this test's 100 are left. PixelLab gave the scout's animations a 44 px canvas.
 
-**Henry's verdict: pending.** He has the GIFs:
+**Henry's verdict:**
+- **Scout:** "walk, work, and death look good. walks look good". The melee "didn't work".
+- **Scout climb:** "somewhat okay, I think I'd need to see it on some terrain to know if it works or not. the loop might not be quite good enough." And: "this game will only have 1-tall cliffs I think; we could try jumps?"
+- **Swimming:** "neither of the swims even look like an attempt at an animation. i suppose we could always pull the old civilization trick and have units just turn into boats when they go on water?"
+- **Dinosaur climb:** "didn't work".
+
+The GIFs he judged:
 - [`previews/scout_lower_right.gif`](previews/scout_lower_right.gif): every scout animation facing lower right, ×4.
 - `previews/scout_l1_<animation>.gif`: each scout animation in 8 directions, the west side flipped from the east.
 - [`previews/scout_facings.png`](previews/scout_facings.png) and [`previews/scout_facings_game_scale.png`](previews/scout_facings_game_scale.png): the facings at ×4, and at ×2 as on a 1080p screen.
@@ -57,3 +63,21 @@ Every direction came back: the scout's 8 facings, its 6 animations in 5 directio
 ### Checks
 
 The numbers flag nearly everything in the Dinosaur's swim and climb, where the unit sinks or the cliff appears. On the scout they flag ordinary walk sway (anchor, identity) and the team sash turning out of view, as they did for walks Henry approved. Full table: `work/results_table.md` (not committed); [`RESULTS.md`](RESULTS.md) has the first test's.
+
+## Round 2: jumps, a melee reroll and a boat (2026-12-04)
+
+After Henry's verdict ([`run_pl.py`](run_pl.py) `small2`, all PixMiniMax, 5 directions):
+- **Jumps** for the scout and the Dinosaur, made in place: crouch, spring, land. Henry suggested them since cliffs will be one tile tall. The game would move the sprite up or down the cliff during the jump.
+- **The scout's melee, rerolled** as a long two-handed spear thrust.
+- **A 32 px rowboat** with a small blue team sail, floating and bobbing: a first try of Henry's Civilization idea, where units turn into boats on water.
+- **A mock one-tile cliff** ([`check.py`](check.py) `terrain_gif`, no generations), so climbing and jumping can be judged on terrain. Units walk to a 32 px rock face, cross it in one play of the climb or jump while the game moves them by the cliff's height, then walk on. Going up they face north; coming down, south. Walk speed (2 px a tick at 20 ticks a second) and frame rate (10 a second) are guesses, to be tuned in the game.
+
+**Cost: 22 generations** (2 for the boat's facings, 20 for 20 animation-directions). The test has used 64 of its 100.
+
+**Henry's verdict: pending.** The GIFs:
+- [`previews/terrain_scout.gif`](previews/terrain_scout.gif): the scout climbing up and down, and jumping up and down.
+- [`previews/terrain_dinosaur.gif`](previews/terrain_dinosaur.gif): the Dinosaur jumping up and down.
+- [`previews/scout_lower_right.gif`](previews/scout_lower_right.gif): every scout animation facing lower right, now with the melee reroll and the jump; `previews/scout_l1_melee_r2.gif` and `scout_l1_jump.gif` in 8 directions.
+- [`previews/boat_l1_swim.gif`](previews/boat_l1_swim.gif) and [`previews/boat_facings.png`](previews/boat_facings.png): the boat.
+
+**Claude's read, from still frames only:** the new spear thrust visibly reaches out, which the first one barely did. Both jumps crouch, rise and land; the scout's rise is small. The boat bobs a little and its sail barely moves; the sail came out a lighter cyan than the pure team blue, so the check found only 3 team colours on it.

@@ -9,6 +9,7 @@ facings from text (L1), facings from the Nano Banana master (L2), then its walk 
     python run_pl.py batch                                      # everything after the gate (see plan_batch)
     python run_pl.py reroll                                     # what Henry circled (see plan_reroll)
     python run_pl.py small                                      # SMALL_SWIM_CLIMB.md: the 32 px scout, swim, climb
+    python run_pl.py small2                                     # its second round: jumps, a melee reroll, a boat
     python run_pl.py fetch dinosaur l1|l2                       # download the character's ZIP
 
 Everything returned goes to raw/pixellab/<unit>_<route>/; character ids are kept in
@@ -117,6 +118,24 @@ WORK = {"scout": ("crouches and works with its hands at something on the ground 
                   "gathering or repairing, then straightens up")}
 KINDS.update({"swim": (SWIM, 8), "climb": (CLIMB, 8), "melee": (MELEE, 8), "work": (WORK, 8)})
 SIZES = {"scout": 32}
+
+# Second round, after Henry's look (SMALL_SWIM_CLIMB.md). Cliffs are one tile tall, so a
+# jump made in place may do for climbing: the game moves the sprite along the arc. Swimming
+# failed at both sizes; Henry suggests units turn into boats on water, as in Civilization.
+JUMP = {
+    "scout": ("jumps in place: crouches, springs up high with its legs tucked, then lands and straightens up; "
+              "it stays on the same spot"),
+    "dinosaur": ("jumps in place: crouches low on its legs, springs up, then lands heavily and straightens up; "
+                 "it stays on the same spot"),
+}
+MELEE2 = {"scout": ("a long spear thrust: steps forward and thrusts its spear far out in front of it with both "
+                    "hands, then pulls it back to the starting pose")}
+REDO["melee"] = (MELEE2, 8)
+KINDS["jump"] = (JUMP, 8)
+DESC["boat"] = ("a small wooden rowboat seen from above, with a short mast and a small saturated pure blue sail, "
+                "two oars resting on its sides, no one aboard, no other blue anywhere")
+SWIM["boat"] = "floating on calm water, bobbing gently up and down, the sail swaying slightly"
+SIZES["boat"] = 32
 DIRS5 = ["south", "south-east", "east", "north-east", "north"]  # the west side is mirrored in the previews
 TEMPLATE = {"megabeast": "custom", "dinosaur": "mannequin", "airship": "custom"}
 LOCK = threading.Lock()
@@ -241,7 +260,7 @@ def anim_body(unit: str, kind: str, mode: str, tag: str = "") -> dict:
         return {"mode": "pixminimax", "template_action": "walking"}
     if mode == "pixminimax":  # custom text; frame counts are multiples of 4
         body = {"mode": "pixminimax", "action_description": text, "frame_count": 4 * round(n / 4)}
-        if tag or unit in SIZES or kind in ("swim", "climb", "melee", "work"):
+        if tag or unit in SIZES or kind in ("swim", "climb", "melee", "work", "jump"):
             body["keep_first_frame"] = False  # the first runs left the reference pose in as frame 0
         return body
     raise SystemExit(f"unknown mode {mode}")
@@ -345,6 +364,7 @@ def reroll(workers: int = 4) -> None:
 
 
 TEMPLATE["scout"] = "mannequin"
+TEMPLATE["boat"] = "custom"
 
 
 def plan_small() -> list[tuple]:
@@ -364,6 +384,23 @@ def small(workers: int = 4) -> None:
             print(line, flush=True)
     fetch("scout", "l1")
     fetch("dinosaur", "l2")
+
+
+def plan_small2() -> list[tuple]:
+    return [("scout", "l1", "melee", "pixminimax", DIRS5, "r2"),
+            ("scout", "l1", "jump", "pixminimax", DIRS5),
+            ("dinosaur", "l2", "jump", "pixminimax", DIRS5),
+            ("boat", "l1", "swim", "pixminimax", DIRS5)]
+
+
+def small2(workers: int = 4) -> None:
+    if "boat" not in ids() or "l1" not in ids()["boat"]:
+        l1("boat")
+    with ThreadPoolExecutor(workers) as ex:
+        for line in ex.map(lambda j: _safe(animate, *j), plan_small2()):
+            print(line, flush=True)
+    for unit, route in (("scout", "l1"), ("dinosaur", "l2"), ("boat", "l1")):
+        fetch(unit, route)
 
 
 def batch(workers: int = 4) -> None:
@@ -399,6 +436,9 @@ if __name__ == "__main__":
         sys.exit(0)
     if sys.argv[1:2] == ["small"]:
         small()
+        sys.exit(0)
+    if sys.argv[1:2] == ["small2"]:
+        small2()
         sys.exit(0)
     cmd, unit, *rest = sys.argv[1:]
     {"master": lambda: make_master(unit, rest[0]), "l1": lambda: l1(unit), "l2": lambda: l2(unit),

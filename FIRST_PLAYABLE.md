@@ -220,6 +220,41 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
 5. **1 burrowed Lurker against 8 Marines, no detection:** the Marines can't shoot it and don't flee (there's no bot yet). The Lurker kills all 8 and takes no damage.
 6. **The same, with a Science Vessel detecting for the Marines:** the Marines kill the Lurker and lose 3 or fewer.
 
+**Done (2026-12-05).** The checks are automated in `cargo test --workspace`. `cargo run --release -p autorts-tools -- fights` prints the six fights, and `-- --fight N` in the game window shows one.
+- **The fights** (one run each; they repeat exactly):
+
+  | | Prediction | Result |
+  |---|---|---|
+  | 1. 12 Marines vs 12 Zerglings | close; the winner keeps 5 or fewer | **Missed:** Marines win with 7 left, in 5 s |
+  | 2. 3 sieged tanks vs 10 Hydralisks | tanks win, 2 or more survive | Tanks win with all 3; no Hydralisk got a shot off |
+  | 3. 3 tanks in tank mode vs 10 Hydralisks | Hydralisks win with 6 or more | Hydralisks win with 8 |
+  | 4. 9 Mutalisks vs 3 Valkyries | Valkyries win with 1 to 3 | Valkyries win with 3 |
+  | 5. Lurker vs 8 Marines, no detection | Lurker kills all 8, unhurt | As predicted |
+  | 6. Lurker vs 8 Marines and a Science Vessel | Marines win, losing 3 or fewer | Marines win, losing none |
+
+  - Fight 1 missed because the Zerglings all go for the three nearest Marines and get in each other's way, instead of surrounding the group. Spreading out is target choice, which is the bot's tactical layer (stage 6).
+  - Fights 2 and 4 went as predicted, but more lopsided than Brood War, because of splash (below).
+- **For Henry's review:**
+  - **Splash does full damage across its whole radius.** Brood War's splash has rings: full damage in the middle, then half, then a quarter. That's why the tanks and Valkyries won so easily. Should area attacks fall off toward the edge?
+  - **Area attacks and area spells hit only enemies.** In Brood War, sieged tanks, EMP, Irradiate and Plague hurt your own units too.
+  - **Transformations:** switching between two forms that turn back and forth (Siege Mode and Tank Mode, a Lurker burrowing) is free and takes the quicker form's time, 1.26 s. A one-way change (Hydralisk to Lurker, Mutalisk to Guardian or Devourer) costs the new form's cost, takes its build time, and needs its prerequisites and any extra supply.
+  - **Cloak:** a cloaked unit's mana drains and doesn't regenerate, and it attacks only when told to, since attacking breaks the cloak. Casting a spell doesn't break it (Henry's rule is about attacking).
+  - **Lockdown's "low mana"** is under 50. A unit with no mana counts.
+  - **Healing:** a Medic heals 12 health a second (a placeholder), 2 health per mana, and heals any friendly unit. Our rules have no living-or-mechanical distinction.
+  - **Repair isn't in yet.** It needs a rule for what can be repaired, for the same reason.
+  - **Irradiate and Plague** poison the enemies in their radius when cast. Brood War's Irradiate follows its target around instead.
+  - **Hits land at once,** with no projectile travel time.
+- **How it works:**
+  - Health and mana are whole thousandths, and defenses tenths of a percent, so fights repeat exactly.
+  - Ranges are measured edge to edge, as in Brood War. A unit stops to fire, and chases a target that's out of range. One that can't get at its target for a second picks another.
+  - Orders: move, attack-move, attack one target, hold, stop. Idle units fight back and attack what comes into sight. Workers at work don't fight unless told to.
+  - Targets are threats first (anything with an attack or spells), then other units, then buildings, nearest first.
+  - Sight: each side sees what its units and buildings see, worked out every 4 ticks. Low ground can't see up onto high ground, and nobody can shoot what their side can't see. Cloaked and burrowed units also need a detector in range.
+  - Research changes damage, range, defense, speed, sight, attack speed and maximum mana.
+  - A destroyed building frees its ground and gives back the supply of the units it was making. A player with no buildings left loses.
+- **Speed:** 200 Marines against 200 Hydralisks run at about 50 times real time; 400 against 400 at about 14. Movement alone is still about 155.
+- **The window** shows health bars, and a dotted ring around cloaked and burrowed units. `--fog` shows player 1's view under fog of war.
+
 ### Stage 5: the player's controls
 
 - **Build:**

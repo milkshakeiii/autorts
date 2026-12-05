@@ -1,0 +1,352 @@
+//! Using abilities: toggles (cloak, burrow), boosts (Stim), spells aimed at a unit
+//! or a point, and turning into another form.
+
+use crate::combat::{AbilityRules, CastTarget, MILLI, Order, Target};
+use crate::data::{LockdownCondition, Targets};
+use crate::game::{Game, Refusal};
+use crate::map::Tile;
+use crate::terrain::Pos;
+
+/// How often a unit walking into range of a spell re-aims at a moving target, in ticks.
+const CHASE_EVERY: u64 = 12;
+
+impl Game {
+    fn ability_index(&self, unit: u32, name: &str) -> Result<usize, Refusal> {
+        let u = self.world.unit(unit).ok_or(Refusal::NotYours)?;
+        self.combat_kinds[u.kind].abilities.iter().position(|a| a.name == name).ok_or(Refusal::NoSuchAbility)
+    }
+
+    /// Whether a unit can use one of its abilities now, apart from its target.
+    fn check_ability(&self, unit: u32, ai: usize) -> Result<(), Refusal> {
+        let u = self.world.unit(unit).ok_or(Refusal::NotYours)?;
+        let f = self.fighters.get(&unit).ok_or(Refusal::NotYours)?;
+        let a = &self.combat_kinds[u.kind].abilities[ai];
+        if f.locked > 0 || f.morph.is_some() || u.hidden {
+            return Err(Refusal::Busy);
+        }
+        if let Some(r) = &a.research
+            && self.player(u.owner).research.get(r).copied().unwrap_or(0) == 0
+        {
+            return Err(Refusal::NeedsResearch(r.clone()));
+        }
+        // Turning a toggle off is free.
+        let toggling_off = matches!(a.rules, AbilityRules::Cloak { .. }) && f.cloaked;
+        if !toggling_off && f.mana < a.rules.mana() {
+            return Err(Refusal::NotEnoughMana);
+        }
+        if f.burrowed && !matches!(a.rules, AbilityRules::Burrow) {
+            return Err(Refusal::Busy);
+        }
+        Ok(())
+    }
+
+    /// Whether a spell can be aimed at this.
+    fn valid_cast_target(&self, caster: u32, rules: &AbilityRules, target: CastTarget) -> bool {
+        let Some(u) = self.world.unit(caster) else { return false };
+        let owner = u.owner;
+        let enemy_unit = |id: u32| self.world.unit(id).is_some_and(|t| t.owner != owner) && self.can_see(owner, Target::Unit(id));
+        match (rules, target) {
+            (AbilityRules::Lockdown { condition, .. }, CastTarget::Unit(id)) => enemy_unit(id) && self.lockdown_fits(id, *condition),
+            (AbilityRules::Matrix { .. }, CastTarget::Unit(id)) => self.world.unit(id).is_some_and(|t| t.owner == owner && !t.hidden),
+            (AbilityRules::Emp { .. } | AbilityRules::PoisonCloud { .. } | AbilityRules::SlowCloud { .. }, CastTarget::Point(_)) => true,
+            (AbilityRules::Emp { .. } | AbilityRules::PoisonCloud { .. } | AbilityRules::SlowCloud { .. }, CastTarget::Unit(id)) => enemy_unit(id),
+            (AbilityRules::SpellAttack { .. }, CastTarget::Unit(id)) => enemy_unit(id),
+            (AbilityRules::SpellAttack { .. }, CastTarget::Building(id)) => {
+                self.building(id).is_some_and(|b| b.owner != owner) && self.can_see(owner, Target::Building(id))
+            }
+            (AbilityRules::Deathtouch { targets, .. }, CastTarget::Unit(id)) => {
+                enemy_unit(id) && {
+                    let flies = self.world.kinds[self.world.unit(id).unwrap().kind].flies();
+                    match targets {
+                        Targets::Ground => !flies,
+                        Targets::Air => flies,
+                        Targets::Both => true,
+                    }
+                }
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether a unit meets a Lockdown's condition. "Low mana" is under 50, and a
+    /// unit with no mana has none.
+    pub fn lockdown_fits(&self, id: u32, condition: LockdownCondition) -> bool {
+        let Some(u) = self.world.unit(id) else { return false };
+        let ck = &self.combat_kinds[u.kind];
+        match condition {
+            LockdownCondition::Ground => !ck.flies,
+            LockdownCondition::Air => ck.flies,
+            LockdownCondition::Water => {
+                let (tx, ty) = u.pos.tile();
+                !ck.flies && self.world.map.tile(tx as usize, ty as usize) == Tile::Water
+            }
+            LockdownCondition::LowMana => self.fighters.get(&id).is_some_and(|f| f.mana < 50 * MILLI),
+            LockdownCondition::Big => ck.size >= 3,
+        }
+    }
+
+    /// Where a spell's target is, and how far it is from the caster's edge.
+    fn cast_gap(&self, caster: u32, target: CastTarget) -> Option<(Pos, i64)> {
+        let u = self.world.unit(caster)?;
+        let r = self.world.kinds[u.kind].radius as i64;
+        match target {
+            CastTarget::Myself => Some((u.pos, 0)),
+            CastTarget::Point(p) => Some((p, (u.pos.dist(p) - r).max(0))),
+            CastTarget::Unit(id) => {
+                let t = self.world.unit(id)?;
+                Some((t.pos, (u.pos.dist(t.pos) - r - self.world.kinds[t.kind].radius as i64).max(0)))
+            }
+            CastTarget::Building(id) => {
+                let b = self.building(id)?;
+                let k = &self.building_kinds[b.kind];
+                let rect = (b.x * crate::terrain::TILE, b.y * crate::terrain::TILE, k.w * crate::terrain::TILE, k.h * crate::terrain::TILE);
+                Some((self.building_center(b), (crate::game::dist_to_rect(u.pos, rect) - r).max(0)))
+            }
+        }
+    }
+
+    /// Uses an ability by its name. Toggles and boosts happen at once. A spell whose
+    /// target is out of range sends the unit into range first.
+    pub fn cast(&mut self, unit: u32, ability: &str, target: CastTarget) -> Result<(), Refusal> {
+        let ai = self.ability_index(unit, ability)?;
+        self.check_ability(unit, ai)?;
+        let u = self.world.unit(unit).unwrap();
+        let (owner, kind) = (u.owner, u.kind);
+        let rules = self.combat_kinds[kind].abilities[ai].rules.clone();
+        match rules {
+            AbilityRules::Cloak { mana, .. } => {
+                let f = self.fighters.get_mut(&unit).unwrap();
+                if f.cloaked {
+                    f.cloaked = false;
+                } else {
+                    f.mana -= mana;
+                    f.cloaked = true;
+                }
+                Ok(())
+            }
+            AbilityRules::Burrow => {
+                let f = self.fighters.get_mut(&unit).unwrap();
+                f.burrowed = !f.burrowed;
+                let on = f.burrowed;
+                f.target = None;
+                f.order = Order::Idle;
+                self.world.order_stop(&[unit]);
+                if let Some(u) = self.world.unit_mut(unit) {
+                    u.burrowed = on;
+                }
+                if on && self.tasks.contains_key(&unit) {
+                    self.leave_gathering(unit);
+                    self.tasks.remove(&unit);
+                }
+                Ok(())
+            }
+            AbilityRules::Stim { health, mana, attack_percent, move_percent, ticks } => {
+                let f = self.fighters.get_mut(&unit).unwrap();
+                if f.hp <= health {
+                    return Err(Refusal::NotEnoughHealth);
+                }
+                f.hp -= health;
+                f.mana -= mana;
+                f.stim = Some((attack_percent, move_percent, ticks));
+                Ok(())
+            }
+            AbilityRules::Transform { into } => {
+                let first = *into.first().ok_or(Refusal::NoSuchAbility)?;
+                self.start_morph(unit, ai, first)
+            }
+            AbilityRules::Detection | AbilityRules::Hidden | AbilityRules::Heal { .. } | AbilityRules::Worker => Err(Refusal::Passive),
+            _ => {
+                if !self.valid_cast_target(unit, &rules, target) {
+                    return Err(Refusal::BadTarget);
+                }
+                let _ = owner;
+                let (_, gap) = self.cast_gap(unit, target).ok_or(Refusal::BadTarget)?;
+                if gap <= rules.range().unwrap_or(0) {
+                    self.cast_now(unit, ai, target);
+                } else {
+                    let f = self.fighters.get_mut(&unit).unwrap();
+                    f.order = Order::Cast { ability: ai, target };
+                    f.target = None;
+                    f.chased_at = 0;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// Turns a unit into another of its forms, by the form's id.
+    pub fn transform(&mut self, unit: u32, into: &str) -> Result<(), Refusal> {
+        let u = self.world.unit(unit).ok_or(Refusal::NotYours)?;
+        let into_kind = self.world.kind_index(into).ok_or(Refusal::NoSuchAbility)?;
+        let ai = self.combat_kinds[u.kind]
+            .abilities
+            .iter()
+            .position(|a| matches!(&a.rules, AbilityRules::Transform { into } if into.contains(&into_kind)))
+            .ok_or(Refusal::NoSuchAbility)?;
+        self.check_ability(unit, ai)?;
+        self.start_morph(unit, ai, into_kind)
+    }
+
+    /// Whether two forms switch back and forth (a Siege Tank and its siege mode, a
+    /// Lurker burrowing).
+    fn two_way(&self, a: usize, b: usize) -> bool {
+        let turns = |from: usize, to: usize| {
+            self.combat_kinds[from].abilities.iter().any(|ab| matches!(&ab.rules, AbilityRules::Transform { into } if into.contains(&to)))
+        };
+        turns(a, b) && turns(b, a)
+    }
+
+    /// Starts a transformation. Switching between two forms that turn back and forth
+    /// (sieging, burrowing a Lurker) is free and takes the quicker form's time.
+    /// Otherwise it costs the new form's cost, takes its build time, and needs its
+    /// prerequisites and any extra supply. The unit keeps still meanwhile.
+    fn start_morph(&mut self, unit: u32, _ai: usize, into: usize) -> Result<(), Refusal> {
+        let u = self.world.unit(unit).unwrap();
+        let (owner, kind) = (u.owner, u.kind);
+        let two_way = self.two_way(kind, into);
+        let (cost, ticks) = if two_way {
+            (crate::data::Cost::default(), self.units[into].build_ticks.min(self.units[kind].build_ticks))
+        } else {
+            self.has_buildings(owner, &self.units[into].requires.clone())?;
+            (self.units[into].cost, self.units[into].build_ticks)
+        };
+        if !self.player(owner).can_afford(cost) {
+            return Err(Refusal::CantAfford);
+        }
+        let extra = self.units[into].supply2 as i64 - self.units[kind].supply2 as i64;
+        let p = self.player(owner);
+        if extra > 0 && p.supply_used2 as i64 + extra > p.supply_cap2 as i64 {
+            return Err(Refusal::NoSupply);
+        }
+        let p = self.player_mut(owner);
+        p.matter_milli -= cost.matter as u64 * MILLI as u64;
+        p.energy_milli -= cost.energy as u64 * MILLI as u64;
+        p.supply_used2 = (p.supply_used2 as i64 + extra).max(0) as u32;
+        let f = self.fighters.get_mut(&unit).unwrap();
+        f.morph = Some((into, ticks));
+        f.order = Order::Idle;
+        f.target = None;
+        f.cloaked = false;
+        f.burrowed = false;
+        self.world.order_stop(&[unit]);
+        if self.tasks.contains_key(&unit) {
+            self.leave_gathering(unit);
+            self.tasks.remove(&unit);
+        }
+        Ok(())
+    }
+
+    /// Ends a transformation: the unit becomes the new kind, keeping its share of
+    /// health.
+    pub(crate) fn finish_morph(&mut self, unit: u32, into: usize) {
+        let Some(u) = self.world.unit(unit) else { return };
+        let (owner, old) = (u.owner, u.kind);
+        let (old_max, new_max) = (self.combat_kinds[old].health, self.combat_kinds[into].health);
+        let max_mana = self.max_mana(owner, into);
+        let hidden = self.combat_kinds[into].always_hidden();
+        let attacks = self.combat_kinds[into].attacks.len();
+        self.world.set_kind(unit, into);
+        if let Some(u) = self.world.unit_mut(unit) {
+            u.burrowed = hidden;
+        }
+        let f = self.fighters.get_mut(&unit).unwrap();
+        f.hp = (f.hp * new_max / old_max.max(1)).max(1);
+        f.mana = f.mana.min(max_mana);
+        f.cooldowns = vec![0; attacks];
+        f.morph = None;
+        f.target = None;
+        f.order = Order::Idle;
+    }
+
+    /// A unit walking into range of its spell's target.
+    pub(crate) fn step_cast(&mut self, unit: u32, ai: usize, target: CastTarget) {
+        let Some(u) = self.world.unit(unit) else { return };
+        let kind = u.kind;
+        let rules = self.combat_kinds[kind].abilities[ai].rules.clone();
+        let give_up = self.check_ability(unit, ai).is_err() || !self.valid_cast_target(unit, &rules, target);
+        let Some((pos, gap)) = self.cast_gap(unit, target).filter(|_| !give_up) else {
+            self.fighters.get_mut(&unit).unwrap().order = Order::Idle;
+            return;
+        };
+        if gap <= rules.range().unwrap_or(0) {
+            self.world.order_stop(&[unit]);
+            self.cast_now(unit, ai, target);
+            self.fighters.get_mut(&unit).unwrap().order = Order::Idle;
+            return;
+        }
+        let moving = self.world.unit(unit).unwrap().is_moving();
+        let f = self.fighters.get_mut(&unit).unwrap();
+        if !moving || self.world.tick >= f.chased_at + CHASE_EVERY {
+            f.chased_at = self.world.tick;
+            self.world.order_chase(unit, pos);
+        }
+    }
+
+    /// Enemy units (not inside buildings) whose edge is within a radius of a point.
+    fn enemies_near(&self, owner: u8, p: Pos, radius: i64) -> Vec<u32> {
+        self.world
+            .units
+            .iter()
+            .filter(|u| u.owner != owner && !u.hidden && p.dist(u.pos) - self.world.kinds[u.kind].radius as i64 <= radius)
+            .map(|u| u.id)
+            .collect()
+    }
+
+    /// Casts a spell that's in range.
+    fn cast_now(&mut self, unit: u32, ai: usize, target: CastTarget) {
+        let u = self.world.unit(unit).unwrap();
+        let (owner, kind) = (u.owner, u.kind);
+        let rules = self.combat_kinds[kind].abilities[ai].rules.clone();
+        let Some((at, _)) = self.cast_gap(unit, target) else { return };
+        self.fighters.get_mut(&unit).unwrap().mana -= rules.mana();
+        match rules {
+            AbilityRules::Lockdown { ticks, .. } => {
+                if let CastTarget::Unit(id) = target {
+                    self.fighters.get_mut(&id).unwrap().locked = ticks;
+                    self.world.order_stop(&[id]);
+                }
+            }
+            AbilityRules::Matrix { absorbs, ticks, .. } => {
+                if let CastTarget::Unit(id) = target {
+                    self.fighters.get_mut(&id).unwrap().matrix = Some((absorbs, ticks));
+                }
+            }
+            AbilityRules::Emp { radius, .. } => {
+                for id in self.enemies_near(owner, at, radius) {
+                    self.fighters.get_mut(&id).unwrap().mana = 0;
+                }
+            }
+            AbilityRules::PoisonCloud { radius, per_tick, ticks, can_kill, .. } => {
+                for id in self.enemies_near(owner, at, radius) {
+                    self.fighters.get_mut(&id).unwrap().poisons.push((per_tick, ticks, can_kill));
+                }
+            }
+            AbilityRules::SlowCloud { radius, move_percent, attack_percent, ticks, .. } => {
+                for id in self.enemies_near(owner, at, radius) {
+                    let f = self.fighters.get_mut(&id).unwrap();
+                    let s = f.slow.get_or_insert((move_percent, attack_percent, ticks));
+                    *s = (s.0.max(move_percent), s.1.max(attack_percent), s.2.max(ticks));
+                }
+            }
+            AbilityRules::SpellAttack { damage, kind: attack, .. } => {
+                let t = match target {
+                    CastTarget::Unit(id) => Target::Unit(id),
+                    CastTarget::Building(id) => Target::Building(id),
+                    _ => return,
+                };
+                self.deal(t, attack, damage, &[]);
+            }
+            AbilityRules::Deathtouch { summons, .. } => {
+                if let CastTarget::Unit(id) = target {
+                    self.fighters.get_mut(&id).unwrap().hp = 0;
+                    if let Some((k, n)) = summons {
+                        for _ in 0..n {
+                            self.spawn_unit(owner, k, at);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}

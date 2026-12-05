@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use crate::combat::{BuildingCombat, CombatKind, Fighter, Target, Vision, combat_rules, heights};
 use crate::data::{Ability, BuildMode, Cost, Deposit, Faction, Placement, Resource, Rules, Sharing};
 use crate::map::{Map, Tile};
 use crate::terrain::{Pos, SUB, TILE};
@@ -87,7 +88,8 @@ pub struct BuildingKind {
     pub name: String,
     pub w: i32,
     pub h: i32,
-    pub hp: f64,
+    /// Thousandths.
+    pub hp: i64,
     pub cost: Cost,
     pub build_ticks: u32,
     pub supply_provided2: u32,
@@ -121,7 +123,8 @@ pub struct Building {
     /// Top-left tile.
     pub x: i32,
     pub y: i32,
-    pub hp: f64,
+    /// Thousandths.
+    pub hp: i64,
     pub complete: bool,
     pub build_ticks_left: u32,
     /// The worker building it, for workers that stay.
@@ -134,6 +137,9 @@ pub struct Building {
     pub node: Option<usize>,
     /// The worker inside, for one-per-node gathering inside it.
     pub inside: Option<u32>,
+    /// For buildings that attack: each attack's cooldown, and what it's shooting.
+    pub cooldowns: Vec<u32>,
+    pub target: Option<Target>,
 }
 
 #[derive(Clone, Debug)]
@@ -166,6 +172,8 @@ pub struct Player {
     pub research: BTreeMap<String, u32>,
     /// Ticks a finished production slot waited for supply.
     pub supply_blocked_ticks: u64,
+    /// Units lost.
+    pub lost: u32,
 }
 
 impl Player {
@@ -217,6 +225,16 @@ pub enum Refusal {
     Researched,
     BadSpot,
     NoBuilder,
+    NoSuchAbility,
+    /// The ability works by itself (detection, healing).
+    Passive,
+    NeedsResearch(String),
+    NotEnoughMana,
+    NotEnoughHealth,
+    BadTarget,
+    /// Locked down, transforming, burrowed or inside a building.
+    Busy,
+    NoSupply,
 }
 
 pub struct Game {
@@ -233,6 +251,15 @@ pub struct Game {
     pub tasks: BTreeMap<u32, Task>,
     pub jobs: BTreeMap<u32, Resource>,
     next_building: u32,
+    /// Every unit's combat state, by unit id.
+    pub fighters: BTreeMap<u32, Fighter>,
+    /// Combat rules, indexed like `units` and `building_kinds`.
+    pub combat_kinds: Vec<CombatKind>,
+    pub building_combat: Vec<BuildingCombat>,
+    /// Each player's fog of war.
+    pub vision: Vec<Vision>,
+    /// Each tile's height, for sight.
+    pub heights: Vec<u8>,
 }
 
 fn find_index<T>(v: &[T], f: impl Fn(&T) -> bool) -> Option<usize> {
@@ -254,7 +281,7 @@ impl Game {
                     name: b.name.clone(),
                     w: b.size[0] as i32,
                     h: b.size[1] as i32,
-                    hp: b.hp,
+                    hp: crate::combat::milli(b.hp),
                     cost: b.cost,
                     build_ticks: ticks(b.hp * rules.building_seconds_per_hp),
                     supply_provided2: (b.supply_provided * 2.0).round() as u32,
@@ -338,6 +365,10 @@ impl Game {
             }
         }
         let nodes = find_nodes(&world.map, res);
+        let (combat_kinds, building_combat) = combat_rules(&factions, &rules);
+        let tiles = world.map.width() * world.map.height();
+        let vision = (0..player_factions.len()).map(|_| Vision { seen: vec![0; tiles], explored: vec![false; tiles], epoch: 1 }).collect();
+        let heights = heights(&world.map);
         let mut game = Game {
             world,
             rules,
@@ -350,6 +381,11 @@ impl Game {
             tasks: BTreeMap::new(),
             jobs: BTreeMap::new(),
             next_building: 1,
+            fighters: BTreeMap::new(),
+            combat_kinds,
+            building_combat,
+            vision,
+            heights,
         };
         for (pi, &fi) in player_factions.iter().enumerate() {
             let id = pi as u8 + 1;
@@ -365,6 +401,7 @@ impl Game {
                 supply_cap2: 0,
                 research: BTreeMap::new(),
                 supply_blocked_ticks: 0,
+                lost: 0,
             });
             game.start_player(id);
         }
@@ -390,7 +427,7 @@ impl Game {
         &self.players[id as usize - 1]
     }
 
-    fn player_mut(&mut self, id: u8) -> &mut Player {
+    pub(crate) fn player_mut(&mut self, id: u8) -> &mut Player {
         &mut self.players[id as usize - 1]
     }
 
@@ -438,7 +475,7 @@ impl Game {
         self.buildings.binary_search_by_key(&id, |b| b.id).ok().map(|i| &self.buildings[i])
     }
 
-    fn building_index(&self, id: u32) -> Option<usize> {
+    pub(crate) fn building_index(&self, id: u32) -> Option<usize> {
         self.buildings.binary_search_by_key(&id, |b| b.id).ok()
     }
 
@@ -447,7 +484,9 @@ impl Game {
         Pos::new(b.x * TILE + k.w * TILE / 2, b.y * TILE + k.h * TILE / 2)
     }
 
-    fn add_building(&mut self, kind: usize, owner: u8, x: i32, y: i32, complete: bool) -> u32 {
+    /// Puts a building down, finished or just started. For setting up tests and
+    /// scenarios; in a match, workers put buildings down.
+    pub fn add_building(&mut self, kind: usize, owner: u8, x: i32, y: i32, complete: bool) -> u32 {
         let k = &self.building_kinds[kind];
         let (w, h, hp, build_ticks) = (k.w, k.h, k.hp, k.build_ticks);
         let node = k.on_node.and_then(|_| find_index(&self.nodes, |n| n.rect.0 == x && n.rect.1 == y));
@@ -459,7 +498,7 @@ impl Game {
             owner,
             x,
             y,
-            hp: if complete { hp } else { hp * 0.1 },
+            hp: if complete { hp } else { hp / 10 },
             complete,
             build_ticks_left: if complete { 0 } else { build_ticks },
             builder: None,
@@ -468,6 +507,8 @@ impl Game {
             active: Vec::new(),
             node,
             inside: None,
+            cooldowns: vec![0; self.building_combat[kind].attacks.len()],
+            target: None,
         });
         if let Some(n) = node {
             self.nodes[n].building = Some(id);
@@ -508,7 +549,7 @@ impl Game {
         })
     }
 
-    fn has_buildings(&self, owner: u8, kinds: &[usize]) -> Result<(), Refusal> {
+    pub(crate) fn has_buildings(&self, owner: u8, kinds: &[usize]) -> Result<(), Refusal> {
         for &k in kinds {
             if !self.buildings.iter().any(|b| b.owner == owner && b.kind == k && b.complete) {
                 return Err(Refusal::Missing(self.building_kinds[k].name.clone()));
@@ -664,6 +705,7 @@ impl Game {
         self.step_buildings();
         self.update_supply_caps();
         self.step_workers();
+        self.step_combat();
         self.world.step();
     }
 
@@ -684,7 +726,7 @@ impl Game {
                 let k = &self.building_kinds[kind];
                 let b = &mut self.buildings[bi];
                 b.build_ticks_left = b.build_ticks_left.saturating_sub(1);
-                b.hp = (b.hp + k.hp * 0.9 / k.build_ticks as f64).min(k.hp);
+                b.hp = (b.hp + k.hp * 9 / 10 / k.build_ticks as i64).min(k.hp);
                 if b.build_ticks_left == 0 {
                     b.complete = true;
                     b.hp = k.hp;
@@ -757,7 +799,7 @@ impl Game {
     }
 
     /// Releases whatever a worker holds at a node or building.
-    fn leave_gathering(&mut self, unit: u32) {
+    pub(crate) fn leave_gathering(&mut self, unit: u32) {
         if let Some(Task::Gather { node: Some(n), phase, .. }) = self.tasks.get(&unit).cloned() {
             let node = &mut self.nodes[n];
             node.assigned = node.assigned.saturating_sub(1);

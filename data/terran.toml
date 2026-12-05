@@ -136,6 +136,7 @@ note = "No attack"
 kind = "heal"
 name = "Heal"
 health_per_mana = 2
+health_per_second = 12
 range = 1
 
 [[unit]]

@@ -43,8 +43,22 @@ impl Pos {
     }
 
     pub fn dist(self, o: Pos) -> i64 {
-        (self.dist2(o) as u64).isqrt() as i64
+        isqrt(self.dist2(o) as u64) as i64
     }
+}
+
+/// The whole-number square root, rounded down. Starts from the floating-point root
+/// (fast, and exact for these sizes) and corrects it, so it always matches the
+/// integer answer and repeats exactly on every machine.
+pub fn isqrt(v: u64) -> u64 {
+    let mut r = (v as f64).sqrt() as u64;
+    while r > 0 && r.saturating_mul(r) > v {
+        r -= 1;
+    }
+    while (r + 1).saturating_mul(r + 1) <= v {
+        r += 1;
+    }
+    r
 }
 
 /// Movement kinds, as bits.
@@ -235,6 +249,18 @@ pub fn field_at(layer: &Layer, field: &[u32], tx: i32, ty: i32) -> u32 {
 mod tests {
     use super::*;
     use crate::map::DEMO_MAP;
+
+    #[test]
+    fn isqrt_matches_the_integer_square_root() {
+        for v in (0..100_000u64).chain([u32::MAX as u64, (1 << 40) - 1, 1 << 40, (1 << 52) + 12345, u64::MAX / 4]) {
+            assert_eq!(isqrt(v), v.isqrt(), "{v}");
+        }
+        for n in [3u64, 1_000, 999_983, 1 << 26, (1 << 31) - 1] {
+            for v in [n * n - 1, n * n, n * n + 1] {
+                assert_eq!(isqrt(v), v.isqrt(), "{v}");
+            }
+        }
+    }
 
     #[test]
     fn walkers_swimmers_climbers_and_fliers_enter_the_right_tiles() {

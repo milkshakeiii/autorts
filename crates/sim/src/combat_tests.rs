@@ -1,0 +1,579 @@
+//! Checks of the combat rules and every ability, one at a time, on small flat fields.
+
+use crate::combat::{CastTarget, Target};
+use crate::data::AttackType;
+use crate::fights::{flat_game, game_on, place, run};
+use crate::game::{Game, Refusal};
+use crate::terrain::{Pos, TILE};
+use crate::world::TICKS_PER_SECOND;
+
+const T: u32 = TICKS_PER_SECOND;
+
+fn steps(g: &mut Game, ticks: u32) {
+    for _ in 0..ticks {
+        g.step();
+    }
+}
+
+fn hp(g: &Game, id: u32) -> i64 {
+    g.fighter(id).map_or(0, |f| f.hp)
+}
+
+fn mana(g: &Game, id: u32) -> i64 {
+    g.fighter(id).map_or(0, |f| f.mana)
+}
+
+fn alive(g: &Game, id: u32) -> bool {
+    g.world.unit(id).is_some()
+}
+
+fn research(g: &mut Game, player: u8, id: &str) {
+    g.players[player as usize - 1].research.insert(id.to_string(), 1);
+}
+
+fn one(g: &mut Game, owner: u8, kind: &str, at: (i32, i32)) -> u32 {
+    place(g, owner, kind, 1, at)[0]
+}
+
+#[test]
+fn defenses_block_a_percentage_of_each_attack_type() {
+    let mut g = flat_game(20, 10);
+    g.step();
+    // A Zergling blocks 0% of melee and ranged and 20% of special.
+    let z = one(&mut g, 2, "zergling", (5, 5));
+    for (kind, lost) in [(AttackType::Melee, 10_000), (AttackType::Ranged, 10_000), (AttackType::Special, 8_000)] {
+        let before = hp(&g, z);
+        g.deal(Target::Unit(z), kind, 10_000, &[]);
+        assert_eq!(before - hp(&g, z), lost, "{kind:?}");
+    }
+    // Buildings: 0% melee, 50% ranged, 25% special.
+    let k = g.building_kind_index(1, "hatchery").unwrap();
+    let b = g.add_building(k, 2, 10, 3, true);
+    let full = g.building(b).unwrap().hp;
+    g.deal(Target::Building(b), AttackType::Ranged, 10_000, &[]);
+    assert_eq!(full - g.building(b).unwrap().hp, 5_000);
+}
+
+#[test]
+fn ground_only_and_air_only_attacks_keep_to_their_targets() {
+    let mut g = flat_game(24, 12);
+    let v = one(&mut g, 1, "vulture", (5, 5));
+    let m = one(&mut g, 2, "mutalisk", (8, 5));
+    g.order_hold(&[m]);
+    steps(&mut g, 3 * T);
+    assert_eq!(hp(&g, m), g.max_hp(g.world.unit(m).unwrap().kind), "a Vulture can't shoot fliers");
+    // A Missile Turret shoots the Mutalisk but not a Zergling.
+    let k = g.building_kind_index(0, "missile_turret").unwrap();
+    g.add_building(k, 1, 11, 3, true);
+    let z = one(&mut g, 2, "zergling", (12, 7));
+    g.order_hold(&[z]);
+    g.world.despawn(v);
+    steps(&mut g, 5 * T);
+    assert!(!alive(&g, m), "the turret shoots down the Mutalisk");
+    assert_eq!(hp(&g, z), g.max_hp(g.world.unit(z).unwrap().kind));
+}
+
+#[test]
+fn a_sieged_tank_cant_hit_inside_its_minimum_range() {
+    let mut g = flat_game(24, 12);
+    one(&mut g, 1, "siege_tank_sieged", (5, 5));
+    let near = one(&mut g, 2, "zergling", (7, 5));
+    let far = one(&mut g, 2, "zergling", (14, 5));
+    g.order_hold(&[near, far]);
+    steps(&mut g, 4 * T);
+    assert!(alive(&g, near) && hp(&g, near) == g.max_hp(g.world.unit(near).unwrap().kind), "too close to hit");
+    assert!(!alive(&g, far), "70 special damage kills a Zergling");
+}
+
+#[test]
+fn a_unit_with_two_attacks_uses_the_one_that_fits() {
+    let mut g = flat_game(24, 12);
+    let gol = one(&mut g, 1, "goliath", (5, 5));
+    let ling = one(&mut g, 2, "zergling", (9, 5));
+    let muta = one(&mut g, 2, "mutalisk", (9, 7));
+    g.order_hold(&[ling, muta]);
+    g.step();
+    g.order_attack(&[gol], Target::Unit(muta));
+    steps(&mut g, 1);
+    // The air attack: 20 special, Mutalisks block 20%.
+    let k = g.world.unit(muta).unwrap().kind;
+    assert_eq!(g.max_hp(k) - hp(&g, muta), 16_000);
+    g.order_attack(&[gol], Target::Unit(ling));
+    steps(&mut g, T);
+    let k = g.world.unit(ling).unwrap().kind;
+    let lost = g.max_hp(k) - hp(&g, ling);
+    assert!(lost > 0 && (lost % 12_000 < 500 || lost % 12_000 > 11_500), "the ground attack: 12 ranged; lost {lost}");
+}
+
+#[test]
+fn splash_hits_everything_near_the_target_and_nothing_farther() {
+    let mut g = flat_game(30, 12);
+    one(&mut g, 1, "siege_tank_sieged", (4, 5));
+    let clump = place(&mut g, 2, "hydralisk", 4, (12, 5));
+    let apart = one(&mut g, 2, "hydralisk", (12, 9));
+    g.order_hold(&clump);
+    g.order_hold(&[apart]);
+    // One shot: 70 special, Hydralisks block 10%.
+    for _ in 0..T {
+        g.step();
+        if clump.iter().any(|&h| hp(&g, h) < 80_000) {
+            break;
+        }
+    }
+    for &h in &clump {
+        assert_eq!(hp(&g, h), 80_000 - 63_000);
+    }
+    assert_eq!(hp(&g, apart), 80_000);
+}
+
+#[test]
+fn lurker_spines_hit_a_line_and_mutalisk_glaives_bounce() {
+    let mut g = flat_game(30, 12);
+    let l = one(&mut g, 2, "lurker_burrowed", (4, 5));
+    let line: Vec<u32> = (0..3).map(|i| one(&mut g, 1, "marine", (7 + i, 5))).collect();
+    let off = one(&mut g, 1, "marine", (7, 8));
+    let _ = l;
+    for _ in 0..T {
+        g.step();
+        if line.iter().any(|&m| hp(&g, m) < 40_000) {
+            break;
+        }
+    }
+    for &m in &line {
+        assert_eq!(hp(&g, m), 40_000 - 16_000, "20 special, Marines block 20%");
+    }
+    assert_eq!(hp(&g, off), 40_000);
+
+    // 9, then 3, then 1, before defenses (Marines block 20% of special).
+    let mut g = flat_game(30, 12);
+    let muta = one(&mut g, 2, "mutalisk", (4, 5));
+    let ms: Vec<u32> = (0..3).map(|i| one(&mut g, 1, "marine", (6 + i, 5))).collect();
+    g.step();
+    g.order_attack(&[muta], Target::Unit(ms[0]));
+    g.order_hold(&ms);
+    for &m in &ms {
+        g.fighters.get_mut(&m).unwrap().cooldowns = vec![999];
+    }
+    for _ in 0..T {
+        g.step();
+        if hp(&g, ms[0]) < 40_000 {
+            break;
+        }
+    }
+    let mut lost: Vec<i64> = ms.iter().map(|&m| 40_000 - hp(&g, m)).collect();
+    lost.sort();
+    assert_eq!(lost, vec![800, 2_400, 7_200]);
+}
+
+#[test]
+fn zerg_units_regenerate_and_casters_gain_mana() {
+    let mut g = flat_game(30, 10);
+    let z = one(&mut g, 2, "zergling", (3, 5));
+    let m = one(&mut g, 1, "marine", (20, 5));
+    let medic = one(&mut g, 1, "medic", (24, 5));
+    g.fighters.get_mut(&z).unwrap().hp = 10_000;
+    g.fighters.get_mut(&m).unwrap().hp = 10_000;
+    g.order_hold(&[z, m]);
+    steps(&mut g, 10 * T);
+    assert!((13_600..=13_800).contains(&hp(&g, z)), "0.37 a second: {}", hp(&g, z));
+    // The Medic walks over and heals 12 a second, 1 mana for 2 health; it started
+    // with 50 mana and gains 0.75 a second.
+    assert_eq!(hp(&g, m), 40_000, "a Medic heals the Marine");
+    let spent = 50_000 + 31 * 10 * T as i64 - mana(&g, medic);
+    assert!((14_500..=15_500).contains(&spent), "spent {spent} mana on 30 health");
+}
+
+#[test]
+fn poison_hurts_over_time_and_plague_cant_kill() {
+    let mut g = flat_game(30, 12);
+    let h = one(&mut g, 2, "hydralisk", (4, 5));
+    let m = one(&mut g, 1, "marine", (8, 5));
+    g.order_hold(&[m]);
+    g.fighters.get_mut(&m).unwrap().cooldowns = vec![9_999];
+    g.order_attack(&[h], Target::Unit(m));
+    for _ in 0..T {
+        g.step();
+        if hp(&g, m) < 40_000 {
+            break;
+        }
+    }
+    g.order_stop_units(&[h]);
+    g.order_move_units(&[h], Pos::tile_center(25, 9));
+    let after_hit = hp(&g, m);
+    steps(&mut g, 3 * T);
+    assert!((after_hit - hp(&g, m) - 6_000).abs() <= 300, "6 poison damage over 3 s: lost {}", after_hit - hp(&g, m));
+
+    // Plague: 300 over 25 s, but it leaves 1 health.
+    let mut g = flat_game(30, 12);
+    let d = one(&mut g, 2, "defiler", (4, 5));
+    let ms = place(&mut g, 1, "marine", 4, (9, 5));
+    g.order_hold(&ms);
+    for &m in &ms {
+        g.fighters.get_mut(&m).unwrap().cooldowns = vec![9_999_999];
+    }
+    g.fighters.get_mut(&d).unwrap().mana = 200_000;
+    g.step();
+    g.cast(d, "Plague", CastTarget::Unit(ms[0])).unwrap();
+    steps(&mut g, 26 * T);
+    for &m in &ms {
+        assert_eq!(hp(&g, m), 1_000);
+    }
+    // Irradiate can kill.
+    let mut g = flat_game(30, 12);
+    let v = one(&mut g, 1, "science_vessel", (4, 5));
+    let z = one(&mut g, 2, "ultralisk", (9, 5));
+    g.order_hold(&[z]);
+    research(&mut g, 1, "irradiate");
+    g.fighters.get_mut(&v).unwrap().mana = 200_000;
+    g.fighters.get_mut(&z).unwrap().hp = 100_000;
+    g.step();
+    g.cast(v, "Irradiate", CastTarget::Unit(z)).unwrap();
+    steps(&mut g, 23 * T);
+    assert!(!alive(&g, z));
+}
+
+#[test]
+fn ensnare_and_acid_slow_units() {
+    let mut g = flat_game(40, 12);
+    let q = one(&mut g, 2, "queen", (4, 5));
+    let ms = place(&mut g, 1, "marine", 2, (10, 5));
+    g.order_hold(&ms);
+    g.fighters.get_mut(&q).unwrap().mana = 200_000;
+    g.step();
+    g.cast(q, "Ensnare", CastTarget::Point(Pos::tile_center(10, 5))).unwrap();
+    assert!(g.fighter(ms[0]).unwrap().slow.is_some());
+    // The Marine on the east side walks away east.
+    let mover = *ms.iter().max_by_key(|&&m| g.world.unit(m).unwrap().pos.x).unwrap();
+    let start = g.world.unit(mover).unwrap().pos;
+    g.order_move_units(&[mover], Pos::tile_center(35, 5));
+    steps(&mut g, 2 * T);
+    let slowed = g.world.unit(mover).unwrap().pos.dist(start);
+    // 2.98 tiles a second, halved.
+    let expected = 2.98 * 2.0 * 0.5 * TILE as f64;
+    assert!((slowed as f64 - expected).abs() < 0.15 * TILE as f64, "moved {} tiles", slowed as f64 / TILE as f64);
+}
+
+#[test]
+fn stim_costs_health_and_speeds_up_attacks_and_moves() {
+    let mut g = flat_game(40, 12);
+    let f = one(&mut g, 1, "firebat", (5, 5));
+    let full = hp(&g, f);
+    g.cast(f, "Stim", CastTarget::Myself).unwrap();
+    assert_eq!(full - hp(&g, f), 20_000);
+    let start = g.world.unit(f).unwrap().pos;
+    g.order_move_units(&[f], Pos::tile_center(35, 5));
+    steps(&mut g, 2 * T);
+    let moved = g.world.unit(f).unwrap().pos.dist(start) as f64 / TILE as f64;
+    assert!((moved - 2.98 * 2.0 * 1.5).abs() < 0.3, "stimmed: {moved} tiles in 2 s");
+    // Can't stim to death.
+    g.fighters.get_mut(&f).unwrap().hp = 15_000;
+    assert_eq!(g.cast(f, "Stim", CastTarget::Myself), Err(Refusal::NotEnoughHealth));
+}
+
+#[test]
+fn cloak_hides_until_detected_and_breaks_on_attacking() {
+    let mut g = flat_game(30, 12);
+    let w = one(&mut g, 1, "wraith", (6, 5));
+    let h = one(&mut g, 2, "hydralisk", (10, 5));
+    g.order_hold(&[w]);
+    g.cast(w, "Cloak", CastTarget::Myself).unwrap();
+    let full = hp(&g, w);
+    steps(&mut g, 3 * T);
+    assert_eq!(hp(&g, w), full, "the Hydralisk can't see it");
+    assert!(g.fighter(w).unwrap().cloaked);
+    // Cloak drains mana: 25 to cloak, then 0.75 a second.
+    assert!(mana(&g, w) < 50_000 - 25_000);
+    // Attacking breaks it.
+    g.order_attack(&[w], Target::Unit(h));
+    steps(&mut g, T);
+    assert!(!g.fighter(w).unwrap().cloaked);
+
+    // An Overlord nearby detects a cloaked Wraith.
+    let mut g = flat_game(30, 12);
+    let w = one(&mut g, 1, "wraith", (6, 5));
+    let h = one(&mut g, 2, "hydralisk", (10, 5));
+    one(&mut g, 2, "overlord", (10, 7));
+    g.order_hold(&[w]);
+    g.cast(w, "Cloak", CastTarget::Myself).unwrap();
+    let full = hp(&g, w);
+    let _ = h;
+    steps(&mut g, 2 * T);
+    assert!(hp(&g, w) < full);
+}
+
+#[test]
+fn burrow_needs_research_and_hides_a_unit_that_cant_attack() {
+    let mut g = flat_game(30, 12);
+    let z = one(&mut g, 2, "zergling", (8, 5));
+    let m = one(&mut g, 1, "marine", (5, 5));
+    assert_eq!(g.cast(z, "Burrow", CastTarget::Myself), Err(Refusal::NeedsResearch("burrow".into())));
+    research(&mut g, 2, "burrow");
+    g.cast(z, "Burrow", CastTarget::Myself).unwrap();
+    g.order_hold(&[m]);
+    steps(&mut g, 3 * T);
+    assert_eq!(hp(&g, z), 35_000, "the Marine can't see it");
+    assert_eq!(hp(&g, m), 40_000, "and it doesn't attack");
+    g.cast(z, "Burrow", CastTarget::Myself).unwrap();
+    steps(&mut g, 2 * T);
+    assert!(hp(&g, z) < 35_000);
+}
+
+#[test]
+fn transformations_take_time_cost_and_prerequisites() {
+    // Siege Mode: 1.26 s, free.
+    let mut g = flat_game(30, 12);
+    let t = one(&mut g, 1, "siege_tank", (5, 5));
+    g.cast(t, "Siege Mode", CastTarget::Myself).unwrap();
+    assert!(g.fighter(t).unwrap().morph.is_some());
+    steps(&mut g, 31);
+    assert_eq!(g.world.kinds[g.world.unit(t).unwrap().kind].id, "siege_tank_sieged");
+    g.transform(t, "siege_tank").unwrap();
+    steps(&mut g, 31);
+    assert_eq!(g.world.kinds[g.world.unit(t).unwrap().kind].id, "siege_tank");
+
+    // Lurker Aspect: needs the research and a Lair, costs the Lurker's 110/40,
+    // and takes its 25.2 s.
+    let mut g = flat_game(30, 12);
+    g.players[1].matter_milli = 1_000_000;
+    g.players[1].energy_milli = 1_000_000;
+    let h = one(&mut g, 2, "hydralisk", (5, 5));
+    assert_eq!(g.cast(h, "Lurker Aspect", CastTarget::Myself), Err(Refusal::NeedsResearch("lurker_aspect".into())));
+    research(&mut g, 2, "lurker_aspect");
+    assert!(matches!(g.cast(h, "Lurker Aspect", CastTarget::Myself), Err(Refusal::Missing(_))));
+    let lair = g.building_kind_index(1, "lair").unwrap();
+    g.add_building(lair, 2, 20, 2, true);
+    let supply = g.players[1].supply_used2;
+    g.cast(h, "Lurker Aspect", CastTarget::Myself).unwrap();
+    assert_eq!((g.players[1].matter_milli, g.players[1].energy_milli), (890_000, 960_000));
+    assert_eq!(g.players[1].supply_used2, supply + 2, "a Lurker takes 2 supply to a Hydralisk's 1");
+    steps(&mut g, 25 * T);
+    assert_eq!(g.world.kinds[g.world.unit(h).unwrap().kind].id, "hydralisk");
+    steps(&mut g, T);
+    assert_eq!(g.world.kinds[g.world.unit(h).unwrap().kind].id, "lurker");
+    // A Mutalisk can become either a Guardian or a Devourer.
+    let spire = g.building_kind_index(1, "greater_spire").unwrap();
+    g.add_building(spire, 2, 20, 6, true);
+    let m = one(&mut g, 2, "mutalisk", (8, 8));
+    g.transform(m, "devourer").unwrap();
+    steps(&mut g, 26 * T);
+    assert_eq!(g.world.kinds[g.world.unit(m).unwrap().kind].id, "devourer");
+}
+
+#[test]
+fn spawn_broodling_kills_a_ground_unit_and_its_broodlings_time_out() {
+    let mut g = flat_game(30, 12);
+    let q = one(&mut g, 2, "queen", (4, 5));
+    let m = one(&mut g, 1, "marine", (10, 5));
+    let w = one(&mut g, 1, "wraith", (10, 8));
+    g.order_hold(&[m, w]);
+    g.fighters.get_mut(&q).unwrap().mana = 200_000;
+    g.step();
+    assert_eq!(g.cast(q, "Spawn Broodling", CastTarget::Unit(m)), Err(Refusal::NeedsResearch("spawn_broodling".into())));
+    research(&mut g, 2, "spawn_broodling");
+    assert_eq!(g.cast(q, "Spawn Broodling", CastTarget::Unit(w)), Err(Refusal::BadTarget), "ground units only");
+    g.cast(q, "Spawn Broodling", CastTarget::Unit(m)).unwrap();
+    steps(&mut g, 1);
+    assert!(!alive(&g, m));
+    let brood = g.world.kind_index("broodling").unwrap();
+    let count = |g: &Game| g.world.units.iter().filter(|u| u.kind == brood).count();
+    assert_eq!(count(&g), 2);
+    g.world.despawn(w);
+    steps(&mut g, 30 * T);
+    assert_eq!(count(&g), 0, "Broodlings live 30 s");
+}
+
+#[test]
+fn defensive_matrix_emp_lockdown_and_yamato() {
+    let mut g = flat_game(40, 16);
+    let v = one(&mut g, 1, "science_vessel", (5, 5));
+    let m = one(&mut g, 1, "marine", (6, 7));
+    g.fighters.get_mut(&v).unwrap().mana = 200_000;
+    g.cast(v, "Defensive Matrix", CastTarget::Unit(m)).unwrap();
+    g.deal(Target::Unit(m), AttackType::Ranged, 200_000, &[]);
+    assert_eq!(hp(&g, m), 40_000, "the matrix takes the first 250");
+    g.deal(Target::Unit(m), AttackType::Ranged, 60_000, &[]);
+    assert_eq!(hp(&g, m), 30_000);
+
+    // EMP drains mana in its radius (needs research).
+    let q = one(&mut g, 2, "queen", (12, 5));
+    let far = one(&mut g, 2, "queen", (12, 14));
+    g.order_hold(&[q, far]);
+    research(&mut g, 1, "emp");
+    g.fighters.get_mut(&v).unwrap().mana = 200_000;
+    steps(&mut g, 4);
+    g.cast(v, "EMP", CastTarget::Unit(q)).unwrap();
+    assert_eq!(mana(&g, q), 0);
+    assert!(mana(&g, far) > 0);
+
+    // Lockdown (condition: big units) freezes a Guardian, not a Mutalisk.
+    let mut g = flat_game(40, 16);
+    let gh = one(&mut g, 1, "ghost", (5, 5));
+    let guardian = one(&mut g, 2, "guardian", (10, 5));
+    let muta = one(&mut g, 2, "mutalisk", (10, 8));
+    research(&mut g, 1, "lockdown");
+    g.fighters.get_mut(&gh).unwrap().mana = 200_000;
+    g.order_hold(&[gh, guardian, muta]);
+    g.step();
+    assert_eq!(g.cast(gh, "Lockdown", CastTarget::Unit(muta)), Err(Refusal::BadTarget));
+    g.cast(gh, "Lockdown", CastTarget::Unit(guardian)).unwrap();
+    g.order_move_units(&[guardian], Pos::tile_center(30, 5));
+    let at = g.world.unit(guardian).unwrap().pos;
+    g.world.despawn(gh);
+    g.world.despawn(muta);
+    let m = one(&mut g, 1, "marine", (13, 12));
+    g.order_hold(&[m]);
+    steps(&mut g, 5 * T);
+    assert_eq!(g.world.unit(guardian).unwrap().pos, at, "locked down: it can't move");
+    assert_eq!(hp(&g, m), 40_000, "or attack");
+
+    // Yamato: 260 special, against a Battlecruiser's 30%.
+    let mut g = flat_game(40, 16);
+    let bc = one(&mut g, 1, "battlecruiser", (5, 5));
+    let ultra = one(&mut g, 2, "ultralisk", (12, 5));
+    g.order_hold(&[bc, ultra]);
+    g.fighters.get_mut(&bc).unwrap().mana = 200_000;
+    g.step();
+    let ultra_hp = hp(&g, ultra);
+    g.cast(bc, "Yamato", CastTarget::Unit(ultra)).unwrap();
+    assert_eq!(ultra_hp - hp(&g, ultra), 234_000, "260 less the Ultralisk's 10% special defense");
+}
+
+#[test]
+fn a_spell_out_of_range_walks_into_range_first() {
+    let mut g = flat_game(40, 16);
+    let q = one(&mut g, 2, "queen", (4, 5));
+    let ms = place(&mut g, 1, "marine", 3, (25, 5));
+    // An Overlord to see them by.
+    one(&mut g, 2, "overlord", (22, 8));
+    g.order_hold(&ms);
+    g.fighters.get_mut(&q).unwrap().mana = 200_000;
+    g.step();
+    g.cast(q, "Ensnare", CastTarget::Unit(ms[0])).unwrap();
+    assert!(g.fighter(ms[0]).unwrap().slow.is_none());
+    steps(&mut g, 4 * T);
+    assert!(g.fighter(ms[0]).unwrap().slow.is_some());
+}
+
+#[test]
+fn research_raises_damage_range_and_speed() {
+    let mut g = flat_game(30, 12);
+    let m = one(&mut g, 1, "marine", (5, 5));
+    let k = g.world.unit(m).unwrap().kind;
+    let a = g.combat_kinds[k].attacks[0].clone();
+    assert_eq!(g.attack_range(1, k, &a), 4 * TILE as i64);
+    research(&mut g, 1, "u238_shells");
+    assert_eq!(g.attack_range(1, k, &a), 5 * TILE as i64);
+    g.players[0].research.insert("infantry_weapons".into(), 2);
+    let z = one(&mut g, 2, "zergling", (9, 5));
+    g.order_hold(&[z]);
+    g.order_attack(&[m], Target::Unit(z));
+    for _ in 0..T {
+        g.step();
+        if hp(&g, z) < 35_000 {
+            break;
+        }
+    }
+    assert_eq!(hp(&g, z), 35_000 - 8_000, "6 + 2 levels of 1");
+}
+
+#[test]
+fn low_ground_cant_see_up_onto_high_ground() {
+    let text = "\
+....................
+....................
+....................
+.........'''''''''''
+.........'''''''''''
+.........'''''''''''
+....................
+";
+    let mut g = game_on(text);
+    let m = one(&mut g, 1, "marine", (8, 1));
+    let z = one(&mut g, 2, "zergling", (11, 4));
+    g.order_hold(&[m, z]);
+    steps(&mut g, 2 * T);
+    assert!(!g.visible(1, 11, 4), "the Marine can't see up the cliff");
+    assert!(g.visible(2, 8, 1), "the Zergling sees down");
+    assert_eq!(hp(&g, z), 35_000, "and so the Marine can't shoot it");
+    // An Overlord's sight lets the Zerg's side see it all; the Marine's side gets a
+    // flier of its own.
+    one(&mut g, 1, "wraith", (11, 1));
+    steps(&mut g, 2 * T);
+    assert!(g.visible(1, 11, 4));
+    assert!(hp(&g, z) < 35_000);
+}
+
+#[test]
+fn dead_units_free_their_supply_and_a_player_with_no_buildings_loses() {
+    let mut g = Game::demo();
+    g.step();
+    let used = g.players[1].supply_used2;
+    let drone = g.world.units.iter().find(|u| u.owner == 2 && g.world.kinds[u.kind].id == "drone").unwrap().id;
+    g.deal(Target::Unit(drone), AttackType::Melee, 1_000_000, &[]);
+    g.step();
+    assert!(!alive(&g, drone));
+    assert_eq!(g.players[1].supply_used2, used - 2);
+    assert_eq!(g.winner(), None);
+    let ids: Vec<u32> = g.buildings.iter().filter(|b| b.owner == 2).map(|b| b.id).collect();
+    for id in ids {
+        g.deal(Target::Building(id), AttackType::Melee, 100_000_000, &[]);
+    }
+    g.step();
+    assert_eq!(g.winner(), Some(1));
+    // The ground under the Hatchery is free again.
+    let (sx, sy) = g.start_tile(2).unwrap();
+    assert!(!g.world.is_blocked(sx, sy));
+}
+
+#[test]
+fn workers_at_work_dont_wander_off_to_fight() {
+    let mut g = Game::demo();
+    let (sx, sy) = g.start_tile(1).unwrap();
+    // A Zergling walks into Terran's main, holding.
+    let z = one(&mut g, 2, "zergling", (sx + 2, sy + 6));
+    g.order_hold(&[z]);
+    steps(&mut g, 5 * T);
+    assert!(g.tasks.values().all(|t| !matches!(t, crate::game::Task::Idle)) || g.tasks.len() >= 4);
+    assert!(hp(&g, z) == 35_000, "SCVs keep gathering unless told to fight");
+}
+
+#[test]
+fn a_fight_runs_the_same_way_twice() {
+    let a = crate::fights::fight(0);
+    let b = crate::fights::fight(0);
+    assert_eq!(a, b);
+    let _ = run;
+}
+
+#[test]
+fn devourer_spores_stack_and_guardian_acid_slows() {
+    // Each Devourer hit takes 10% off every defense, up to 9 stacks, for 30 s.
+    let mut g = flat_game(30, 12);
+    let d = one(&mut g, 2, "devourer", (4, 5));
+    let bc = one(&mut g, 1, "battlecruiser", (8, 5));
+    g.order_hold(&[bc]);
+    g.fighters.get_mut(&bc).unwrap().cooldowns = vec![9_999_999];
+    g.step();
+    g.order_attack(&[d], Target::Unit(bc));
+    steps(&mut g, 10 * T);
+    let stacks = g.fighter(bc).unwrap().weaken.0;
+    assert!(stacks >= 2, "{stacks} stacks after 10 s of a 4.2 s cooldown");
+    let before = hp(&g, bc);
+    g.deal(Target::Unit(bc), AttackType::Ranged, 10_000, &[]);
+    assert_eq!(before - hp(&g, bc), 10_000 * (1000 - (300 - 100 * stacks as i64).max(0)) / 1000, "30% ranged defense, less 10% a stack");
+
+    // The Guardian's acid slows movement by 25% for 3 s.
+    let mut g = flat_game(30, 12);
+    let gu = one(&mut g, 2, "guardian", (4, 5));
+    let m = one(&mut g, 1, "marine", (11, 5));
+    g.order_hold(&[m]);
+    g.step();
+    g.order_attack(&[gu], Target::Unit(m));
+    for _ in 0..2 * T {
+        g.step();
+        if hp(&g, m) < 40_000 {
+            break;
+        }
+    }
+    assert_eq!(g.fighter(m).unwrap().slow.map(|s| s.0), Some(25));
+}

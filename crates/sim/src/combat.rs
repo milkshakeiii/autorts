@@ -1,0 +1,1441 @@
+//! Combat: health and mana, attacks and defenses, area attacks and on-hit effects,
+//! orders, sight and fog of war, and death. Abilities are in `abilities.rs`.
+//!
+//! Health and mana are kept in thousandths ("milli"), like resources, so everything
+//! stays whole-number arithmetic and repeats exactly. Defenses are kept in tenths of
+//! a percent. Distances are sub-pixels, and attack ranges are measured edge to edge,
+//! as in Brood War.
+
+use crate::data::{Ability, AreaShape, AttackType, Defenses, Effect, Faction, LockdownCondition, Rules, Stat, Targets};
+use crate::game::{Game, dist_to_rect};
+use crate::map::{Map, Tile};
+use crate::terrain::{Pos, TILE};
+use crate::world::TICKS_PER_SECOND;
+
+pub(crate) const MILLI: i64 = 1000;
+/// How often fog of war is worked out again, in ticks.
+const VISION_EVERY: u64 = 4;
+/// How often an idle or attack-moving unit looks for a target, in ticks.
+const LOOK_EVERY: u64 = 6;
+/// How often a chasing unit re-aims its move at a moving target, in ticks.
+const CHASE_EVERY: u64 = 12;
+/// How long a unit chases a target without firing before it looks for another, in ticks.
+const GIVE_UP: u64 = 24;
+/// Spatial grid cell size for finding targets, in tiles.
+const GRID_TILES: i32 = 4;
+
+pub(crate) fn ticks(seconds: f64) -> u32 {
+    (seconds * TICKS_PER_SECOND as f64).round().max(1.0) as u32
+}
+pub(crate) fn milli(v: f64) -> i64 {
+    (v * MILLI as f64).round() as i64
+}
+/// Tiles to sub-pixels.
+pub(crate) fn tiles(v: f64) -> i64 {
+    (v * TILE as f64).round() as i64
+}
+/// Per second to thousandths per tick.
+pub(crate) fn per_tick(v: f64) -> i64 {
+    (v * MILLI as f64 / TICKS_PER_SECOND as f64).round() as i64
+}
+fn permille(d: &Defenses) -> [i64; 3] {
+    [(d.melee * 10.0).round() as i64, (d.ranged * 10.0).round() as i64, (d.special * 10.0).round() as i64]
+}
+fn type_index(t: AttackType) -> usize {
+    match t {
+        AttackType::Melee => 0,
+        AttackType::Ranged => 1,
+        AttackType::Special => 2,
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct AttackRules {
+    pub kind: AttackType,
+    /// Thousandths of a hit point.
+    pub damage: i64,
+    pub cooldown: u32,
+    /// Sub-pixels, edge to edge.
+    pub range: i64,
+    pub min_range: i64,
+    pub targets: Targets,
+    /// Shape and radius (sub-pixels).
+    pub area: Option<(AreaShape, i64)>,
+    pub effects: Vec<EffectRules>,
+}
+
+impl AttackRules {
+    fn from_data(a: &crate::data::Attack) -> AttackRules {
+        AttackRules {
+            kind: a.kind,
+            damage: milli(a.damage),
+            cooldown: ticks(a.cooldown),
+            range: tiles(a.range),
+            min_range: tiles(a.min_range),
+            targets: a.targets,
+            area: a.area.map(|ar| (ar.shape, tiles(ar.radius))),
+            effects: a.effects.iter().map(EffectRules::from_data).collect(),
+        }
+    }
+
+    pub fn hits(&self, flies: bool) -> bool {
+        match self.targets {
+            Targets::Ground => !flies,
+            Targets::Air => flies,
+            Targets::Both => true,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum EffectRules {
+    Poison { per_tick: i64, ticks: u32, can_kill: bool },
+    Slow { move_percent: i64, attack_percent: i64, ticks: u32 },
+    Weaken { defense_permille: i64, attack_percent: i64, ticks: u32, max_stacks: u32 },
+}
+
+impl EffectRules {
+    fn from_data(e: &Effect) -> EffectRules {
+        match *e {
+            Effect::Poison { damage, duration } => {
+                let t = ticks(duration);
+                EffectRules::Poison { per_tick: milli(damage) / t as i64, ticks: t, can_kill: true }
+            }
+            Effect::Slow { move_percent, attack_percent, duration } => {
+                EffectRules::Slow { move_percent: move_percent.round() as i64, attack_percent: attack_percent.round() as i64, ticks: ticks(duration) }
+            }
+            Effect::Weaken { defense_percent, attack_percent, duration, max_stacks } => EffectRules::Weaken {
+                defense_permille: (defense_percent * 10.0).round() as i64,
+                attack_percent: attack_percent.round() as i64,
+                ticks: ticks(duration),
+                max_stacks,
+            },
+        }
+    }
+}
+
+/// An ability, with its numbers in the simulation's units.
+#[derive(Clone, Debug)]
+pub enum AbilityRules {
+    Detection,
+    Cloak { mana: i64, drain: i64 },
+    Burrow,
+    /// Always hidden (the burrowed Lurker).
+    Hidden,
+    Stim { health: i64, mana: i64, attack_percent: i64, move_percent: i64, ticks: u32 },
+    Heal { per_tick: i64, health_per_mana: i64, range: i64 },
+    Lockdown { mana: i64, range: i64, ticks: u32, condition: LockdownCondition },
+    Matrix { mana: i64, range: i64, absorbs: i64, ticks: u32 },
+    Emp { mana: i64, range: i64, radius: i64 },
+    PoisonCloud { mana: i64, range: i64, radius: i64, per_tick: i64, ticks: u32, can_kill: bool },
+    SlowCloud { mana: i64, range: i64, radius: i64, move_percent: i64, attack_percent: i64, ticks: u32 },
+    SpellAttack { mana: i64, range: i64, damage: i64, kind: AttackType },
+    Deathtouch { mana: i64, range: i64, targets: Targets, summons: Option<(usize, u32)> },
+    Transform { into: Vec<usize> },
+    /// Building, repairing and gathering, which the economy handles.
+    Worker,
+}
+
+impl AbilityRules {
+    pub fn mana(&self) -> i64 {
+        match *self {
+            AbilityRules::Cloak { mana, .. }
+            | AbilityRules::Stim { mana, .. }
+            | AbilityRules::Lockdown { mana, .. }
+            | AbilityRules::Matrix { mana, .. }
+            | AbilityRules::Emp { mana, .. }
+            | AbilityRules::PoisonCloud { mana, .. }
+            | AbilityRules::SlowCloud { mana, .. }
+            | AbilityRules::SpellAttack { mana, .. }
+            | AbilityRules::Deathtouch { mana, .. } => mana,
+            _ => 0,
+        }
+    }
+
+    pub fn range(&self) -> Option<i64> {
+        match *self {
+            AbilityRules::Lockdown { range, .. }
+            | AbilityRules::Matrix { range, .. }
+            | AbilityRules::Emp { range, .. }
+            | AbilityRules::PoisonCloud { range, .. }
+            | AbilityRules::SlowCloud { range, .. }
+            | AbilityRules::SpellAttack { range, .. }
+            | AbilityRules::Deathtouch { range, .. }
+            | AbilityRules::Heal { range, .. } => Some(range),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct AbilityInfo {
+    pub name: String,
+    /// The research that unlocks it, if any.
+    pub research: Option<String>,
+    pub rules: AbilityRules,
+}
+
+/// What combat needs to know about a unit kind. Indexed like `World::kinds`.
+#[derive(Clone, Debug)]
+pub struct CombatKind {
+    pub health: i64,
+    /// Thousandths per tick.
+    pub regen: i64,
+    /// Start, max, and regen per tick, in thousandths.
+    pub mana: Option<(i64, i64, i64)>,
+    pub defenses: [i64; 3],
+    /// Sub-pixels.
+    pub sight: i64,
+    pub size: u32,
+    pub flies: bool,
+    pub speed: f64,
+    pub attacks: Vec<AttackRules>,
+    pub abilities: Vec<AbilityInfo>,
+    pub lifetime: Option<u32>,
+    /// Research that changes it: research id, stat, amount per level.
+    pub research: Vec<(String, Stat, f64)>,
+}
+
+impl CombatKind {
+    pub fn detects(&self) -> bool {
+        self.abilities.iter().any(|a| matches!(a.rules, AbilityRules::Detection))
+    }
+    pub fn always_hidden(&self) -> bool {
+        self.abilities.iter().any(|a| matches!(a.rules, AbilityRules::Hidden))
+    }
+    pub fn heals(&self) -> Option<(i64, i64, i64)> {
+        self.abilities.iter().find_map(|a| match a.rules {
+            AbilityRules::Heal { per_tick, health_per_mana, range } => Some((per_tick, health_per_mana, range)),
+            _ => None,
+        })
+    }
+}
+
+/// What combat needs to know about a building kind. Indexed like `building_kinds`.
+#[derive(Clone, Debug)]
+pub struct BuildingCombat {
+    pub defenses: [i64; 3],
+    pub regen: i64,
+    pub sight: i64,
+    pub attacks: Vec<AttackRules>,
+    pub detects: bool,
+}
+
+/// Builds the combat rules for every unit kind (in world order) and building kind.
+pub(crate) fn combat_rules(factions: &[Faction], rules: &Rules) -> (Vec<CombatKind>, Vec<BuildingCombat>) {
+    let offsets: Vec<usize> = factions
+        .iter()
+        .scan(0, |n, f| {
+            let o = *n;
+            *n += f.units.len();
+            Some(o)
+        })
+        .collect();
+    let unit_index = |fi: usize, id: &str| factions[fi].units.iter().position(|u| u.id == id).map(|i| offsets[fi] + i);
+    let mut units = Vec::new();
+    for (fi, f) in factions.iter().enumerate() {
+        // Research that changes each unit.
+        let mut research: Vec<(String, String, Stat, f64)> = Vec::new();
+        for b in &f.buildings {
+            for r in &b.research {
+                for e in &r.effects {
+                    for u in &e.units {
+                        research.push((u.clone(), r.id.clone(), e.stat, e.add));
+                    }
+                }
+            }
+        }
+        for u in &f.units {
+            let abilities = u
+                .abilities
+                .iter()
+                .map(|a| AbilityInfo {
+                    name: a.name().to_string(),
+                    research: a.research().map(str::to_string),
+                    rules: match a {
+                        Ability::Build { .. } | Ability::Repair { .. } | Ability::Gather { .. } => AbilityRules::Worker,
+                        Ability::Detection { .. } => AbilityRules::Detection,
+                        Ability::Cloak { mana_cost, drain, .. } => AbilityRules::Cloak { mana: milli(*mana_cost), drain: per_tick(*drain) },
+                        Ability::Burrow { .. } => AbilityRules::Burrow,
+                        Ability::Hidden { .. } => AbilityRules::Hidden,
+                        Ability::Stim { health_cost, mana_cost, attack_speed_percent, move_speed_percent, duration, .. } => AbilityRules::Stim {
+                            health: milli(*health_cost),
+                            mana: milli(*mana_cost),
+                            attack_percent: attack_speed_percent.round() as i64,
+                            move_percent: move_speed_percent.round() as i64,
+                            ticks: ticks(*duration),
+                        },
+                        Ability::Heal { health_per_mana, health_per_second, range, .. } => AbilityRules::Heal {
+                            per_tick: per_tick(*health_per_second),
+                            health_per_mana: milli(*health_per_mana),
+                            range: tiles(*range),
+                        },
+                        Ability::Lockdown { mana_cost, range, duration, condition, .. } => {
+                            AbilityRules::Lockdown { mana: milli(*mana_cost), range: tiles(*range), ticks: ticks(*duration), condition: *condition }
+                        }
+                        Ability::DefensiveMatrix { mana_cost, range, absorbs, duration, .. } => {
+                            AbilityRules::Matrix { mana: milli(*mana_cost), range: tiles(*range), absorbs: milli(*absorbs), ticks: ticks(*duration) }
+                        }
+                        Ability::Emp { mana_cost, range, radius, .. } => AbilityRules::Emp { mana: milli(*mana_cost), range: tiles(*range), radius: tiles(*radius) },
+                        Ability::PoisonCloud { mana_cost, range, radius, damage, duration, can_kill, .. } => {
+                            let t = ticks(*duration);
+                            AbilityRules::PoisonCloud {
+                                mana: milli(*mana_cost),
+                                range: tiles(*range),
+                                radius: tiles(*radius),
+                                per_tick: milli(*damage) / t as i64,
+                                ticks: t,
+                                can_kill: *can_kill,
+                            }
+                        }
+                        Ability::SlowCloud { mana_cost, range, radius, move_percent, attack_percent, duration, .. } => AbilityRules::SlowCloud {
+                            mana: milli(*mana_cost),
+                            range: tiles(*range),
+                            radius: tiles(*radius),
+                            move_percent: move_percent.round() as i64,
+                            attack_percent: attack_percent.round() as i64,
+                            ticks: ticks(*duration),
+                        },
+                        Ability::SpellAttack { mana_cost, range, damage, attack_type, .. } => {
+                            AbilityRules::SpellAttack { mana: milli(*mana_cost), range: tiles(*range), damage: milli(*damage), kind: *attack_type }
+                        }
+                        Ability::Deathtouch { mana_cost, range, targets, summons, .. } => AbilityRules::Deathtouch {
+                            mana: milli(*mana_cost),
+                            range: tiles(*range),
+                            targets: *targets,
+                            summons: summons.as_ref().and_then(|s| unit_index(fi, &s.unit).map(|k| (k, s.count))),
+                        },
+                        Ability::Transform { into, .. } => AbilityRules::Transform { into: into.iter().filter_map(|i| unit_index(fi, i)).collect() },
+                    },
+                })
+                .collect();
+            units.push(CombatKind {
+                health: milli(u.health),
+                regen: per_tick(u.health_regen),
+                mana: u.mana.map(|m| (milli(m.start), milli(m.max), per_tick(m.regen))),
+                defenses: permille(&u.defenses),
+                sight: tiles(u.sight),
+                size: u.size,
+                flies: u.movement.contains(&crate::data::Movement::Fly),
+                speed: u.speed,
+                attacks: u.attacks.iter().map(AttackRules::from_data).collect(),
+                abilities,
+                lifetime: u.lifetime.map(ticks),
+                research: research.iter().filter(|r| r.0 == u.id).map(|r| (r.1.clone(), r.2, r.3)).collect(),
+            });
+        }
+    }
+    let mut buildings = Vec::new();
+    for f in factions {
+        for b in &f.buildings {
+            buildings.push(BuildingCombat {
+                defenses: permille(&rules.building_defenses),
+                regen: per_tick(b.health_regen),
+                sight: tiles(b.sight),
+                attacks: b.attacks.iter().map(AttackRules::from_data).collect(),
+                detects: b.detection,
+            });
+        }
+    }
+    (units, buildings)
+}
+
+/// The height of every tile, for sight: 0 low ground, 1 ramps, 2 high ground and
+/// cliffs. Other tiles (water, resources, start and base spots) take the height of
+/// the nearest low or high ground.
+pub(crate) fn heights(map: &Map) -> Vec<u8> {
+    let (w, h) = (map.width(), map.height());
+    let mut out = vec![u8::MAX; w * h];
+    let mut q = std::collections::VecDeque::new();
+    for y in 0..h {
+        for x in 0..w {
+            let v = match map.tile(x, y) {
+                Tile::Low => Some(0),
+                Tile::Ramp => Some(1),
+                Tile::High | Tile::Cliff => Some(2),
+                _ => None,
+            };
+            if let Some(v) = v {
+                out[y * w + x] = v;
+                q.push_back((x, y));
+            }
+        }
+    }
+    while let Some((x, y)) = q.pop_front() {
+        let v = out[y * w + x];
+        for (dx, dy) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+            let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+            if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 {
+                continue;
+            }
+            let i = ny as usize * w + nx as usize;
+            if out[i] == u8::MAX {
+                out[i] = v;
+                q.push_back((nx as usize, ny as usize));
+            }
+        }
+    }
+    for v in out.iter_mut() {
+        if *v == u8::MAX {
+            *v = 0;
+        }
+    }
+    out
+}
+
+/// Something that can be attacked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Target {
+    Unit(u32),
+    Building(u32),
+}
+
+/// What a spell is aimed at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CastTarget {
+    Myself,
+    Unit(u32),
+    Building(u32),
+    Point(Pos),
+}
+
+/// A unit's combat order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Order {
+    /// Fights back and attacks what comes into sight, but doesn't wander off.
+    Idle,
+    /// Moves, ignoring enemies.
+    Move(Pos),
+    /// Moves, fighting whatever it meets on the way.
+    AttackMove(Pos),
+    /// Attacks one thing until it's gone.
+    Attack(Target),
+    /// Stays put, firing at what comes into range.
+    Hold,
+    /// Moves into range of a spell's target, then casts.
+    Cast { ability: usize, target: CastTarget },
+}
+
+/// A unit's state in combat.
+#[derive(Clone, Debug)]
+pub struct Fighter {
+    /// Thousandths.
+    pub hp: i64,
+    pub mana: i64,
+    pub cooldowns: Vec<u32>,
+    pub order: Order,
+    pub target: Option<Target>,
+    pub chased_at: u64,
+    /// Damage per tick, ticks left, whether it can kill.
+    pub poisons: Vec<(i64, u32, bool)>,
+    /// Move and attack slowing (percent), ticks left.
+    pub slow: Option<(i64, i64, u32)>,
+    /// Stacks, defense lost per stack (permille), attack slowing per stack (percent), ticks left.
+    pub weaken: (u32, i64, i64, u32),
+    /// Attack and move bonus (percent), ticks left.
+    pub stim: Option<(i64, i64, u32)>,
+    /// Damage it still absorbs, ticks left.
+    pub matrix: Option<(i64, u32)>,
+    /// Ticks left locked down.
+    pub locked: u32,
+    pub cloaked: bool,
+    pub burrowed: bool,
+    /// Turning into another kind: the kind, and ticks left.
+    pub morph: Option<(usize, u32)>,
+    /// Ticks since it appeared, for a limited lifetime.
+    pub age: u32,
+    /// Healing, for Medics: the unit being healed.
+    pub healing: Option<u32>,
+    /// When it last chose a target or fired, so a unit that can't get at its
+    /// target picks another.
+    pub busy_at: u64,
+}
+
+/// One player's view of the map.
+#[derive(Clone, Debug)]
+pub struct Vision {
+    /// The epoch in which each tile was last seen.
+    pub seen: Vec<u32>,
+    pub explored: Vec<bool>,
+    pub epoch: u32,
+}
+
+/// Where a target is, how big, and whether it flies.
+#[derive(Clone, Copy, Debug)]
+struct Spot {
+    pos: Pos,
+    /// For units: radius. For buildings: the footprint.
+    radius: i64,
+    rect: Option<(i32, i32, i32, i32)>,
+    flies: bool,
+    owner: u8,
+}
+
+impl Game {
+    // ---- Stats, with research ----
+
+    /// Research levels add up: the stat's bonus for this player's unit kind.
+    pub fn bonus(&self, owner: u8, kind: usize, stat: Stat) -> f64 {
+        let p = self.player(owner);
+        self.combat_kinds[kind].research.iter().filter(|r| r.1 == stat).map(|r| r.2 * *p.research.get(&r.0).unwrap_or(&0) as f64).sum()
+    }
+
+    pub fn max_mana(&self, owner: u8, kind: usize) -> i64 {
+        self.combat_kinds[kind].mana.map_or(0, |m| m.1 + milli(self.bonus(owner, kind, Stat::MaxMana)))
+    }
+
+    pub fn sight(&self, owner: u8, kind: usize) -> i64 {
+        self.combat_kinds[kind].sight + tiles(self.bonus(owner, kind, Stat::Sight))
+    }
+
+    pub fn attack_range(&self, owner: u8, kind: usize, a: &AttackRules) -> i64 {
+        a.range + tiles(self.bonus(owner, kind, Stat::Range))
+    }
+
+    fn attack_damage(&self, owner: u8, kind: usize, a: &AttackRules) -> i64 {
+        a.damage + milli(self.bonus(owner, kind, Stat::Damage))
+    }
+
+    /// Attack speed as a percentage: research and Stim speed it up, slowing and
+    /// weakening slow it down.
+    fn attack_speed(&self, id: u32, owner: u8, kind: usize) -> i64 {
+        let f = &self.fighters[&id];
+        let mut pct = 100 + self.bonus(owner, kind, Stat::AttackSpeedPercent).round() as i64;
+        if let Some((a, _, _)) = f.stim {
+            pct += a;
+        }
+        if let Some((_, a, _)) = f.slow {
+            pct = pct * (100 - a).max(10) / 100;
+        }
+        let (stacks, _, a, _) = f.weaken;
+        pct = pct * (100 - a * stacks as i64).max(10) / 100;
+        pct.max(10)
+    }
+
+    fn speed_percent(&self, id: u32, owner: u8, kind: usize) -> u32 {
+        let base = self.combat_kinds[kind].speed;
+        let f = &self.fighters[&id];
+        let mut pct: i64 = if base > 0.0 { ((base + self.bonus(owner, kind, Stat::Speed)) * 100.0 / base).round() as i64 } else { 100 };
+        if let Some((_, m, _)) = f.stim {
+            pct = pct * (100 + m) / 100;
+        }
+        if let Some((m, _, _)) = f.slow {
+            pct = pct * (100 - m).max(0) / 100;
+        }
+        if f.locked > 0 || f.morph.is_some() || f.burrowed {
+            pct = 0;
+        }
+        pct.max(0) as u32
+    }
+
+    /// Defenses in tenths of a percent, after research and weakening.
+    fn unit_defenses(&self, id: u32, owner: u8, kind: usize) -> [i64; 3] {
+        let add = (self.bonus(owner, kind, Stat::Defense) * 10.0).round() as i64;
+        let (stacks, per, _, _) = self.fighters[&id].weaken;
+        let d = self.combat_kinds[kind].defenses;
+        d.map(|v| (v + add - per * stacks as i64).clamp(0, 1000))
+    }
+
+    pub fn max_hp(&self, kind: usize) -> i64 {
+        self.combat_kinds[kind].health
+    }
+
+    // ---- Orders ----
+
+    fn new_fighter(&self, owner: u8, kind: usize) -> Fighter {
+        let ck = &self.combat_kinds[kind];
+        Fighter {
+            hp: ck.health,
+            mana: ck.mana.map_or(0, |m| m.0.min(self.max_mana(owner, kind))),
+            cooldowns: vec![0; ck.attacks.len()],
+            order: Order::Idle,
+            target: None,
+            chased_at: 0,
+            poisons: Vec::new(),
+            slow: None,
+            weaken: (0, 0, 0, 0),
+            stim: None,
+            matrix: None,
+            locked: 0,
+            cloaked: false,
+            burrowed: false,
+            morph: None,
+            age: 0,
+            healing: None,
+            busy_at: 0,
+        }
+    }
+
+    /// Makes sure every unit on the map has a fighter, and none that's gone does.
+    pub(crate) fn sync_fighters(&mut self) {
+        for i in 0..self.world.units.len() {
+            let (id, owner, kind) = (self.world.units[i].id, self.world.units[i].owner, self.world.units[i].kind);
+            if !self.fighters.contains_key(&id) {
+                let f = self.new_fighter(owner, kind);
+                self.fighters.insert(id, f);
+            }
+        }
+        if self.fighters.len() != self.world.units.len() {
+            let world = &self.world;
+            self.fighters.retain(|id, _| world.unit(*id).is_some());
+        }
+    }
+
+    /// Puts a unit on the map for a player, counting its supply.
+    pub fn spawn_unit(&mut self, owner: u8, kind: usize, pos: Pos) -> u32 {
+        let id = self.world.spawn(kind, owner, pos);
+        if self.combat_kinds[kind].always_hidden()
+            && let Some(u) = self.world.unit_mut(id)
+        {
+            u.burrowed = true;
+        }
+        self.player_mut(owner).supply_used2 += self.units[kind].supply2;
+        let f = self.new_fighter(owner, kind);
+        self.fighters.insert(id, f);
+        id
+    }
+
+    pub fn fighter(&self, id: u32) -> Option<&Fighter> {
+        self.fighters.get(&id)
+    }
+
+    /// Ordering a worker to fight takes it off its work.
+    fn take_off_work(&mut self, id: u32) {
+        if self.tasks.contains_key(&id) {
+            self.leave_gathering(id);
+            self.tasks.remove(&id);
+        }
+    }
+
+    fn set_order(&mut self, ids: &[u32], order: Order) {
+        for &id in ids {
+            self.take_off_work(id);
+            if let Some(f) = self.fighters.get_mut(&id) {
+                f.order = order.clone();
+                f.target = None;
+                f.healing = None;
+            }
+        }
+    }
+
+    /// Moves units as a group, ignoring enemies.
+    pub fn order_move_units(&mut self, ids: &[u32], to: Pos) {
+        self.set_order(ids, Order::Move(to));
+        self.world.order_move(ids, to);
+    }
+
+    /// Moves units as a group, fighting whatever they meet.
+    pub fn order_attack_move(&mut self, ids: &[u32], to: Pos) {
+        self.set_order(ids, Order::AttackMove(to));
+        self.world.order_move(ids, to);
+    }
+
+    /// Attacks one target.
+    pub fn order_attack(&mut self, ids: &[u32], target: Target) {
+        self.set_order(ids, Order::Attack(target));
+        for &id in ids {
+            if let Some(f) = self.fighters.get_mut(&id) {
+                f.target = Some(target);
+            }
+        }
+    }
+
+    pub fn order_hold(&mut self, ids: &[u32]) {
+        self.set_order(ids, Order::Hold);
+        self.world.order_stop(ids);
+    }
+
+    pub fn order_stop_units(&mut self, ids: &[u32]) {
+        self.set_order(ids, Order::Idle);
+        self.world.order_stop(ids);
+    }
+
+    // ---- Where things are ----
+
+    fn spot(&self, t: Target) -> Option<Spot> {
+        match t {
+            Target::Unit(id) => {
+                let u = self.world.unit(id)?;
+                let f = self.fighters.get(&id)?;
+                if u.hidden || f.hp <= 0 {
+                    return None;
+                }
+                let k = &self.world.kinds[u.kind];
+                Some(Spot { pos: u.pos, radius: k.radius as i64, rect: None, flies: k.flies(), owner: u.owner })
+            }
+            Target::Building(id) => {
+                let b = self.building(id)?;
+                if b.hp <= 0 {
+                    return None;
+                }
+                let k = &self.building_kinds[b.kind];
+                Some(Spot {
+                    pos: self.building_center(b),
+                    radius: 0,
+                    rect: Some((b.x * TILE, b.y * TILE, k.w * TILE, k.h * TILE)),
+                    flies: false,
+                    owner: b.owner,
+                })
+            }
+        }
+    }
+
+    /// Edge-to-edge distance from a circle to a target.
+    fn gap(from: Pos, from_r: i64, to: &Spot) -> i64 {
+        match to.rect {
+            Some(r) => (dist_to_rect(from, r) - from_r).max(0),
+            None => (from.dist(to.pos) - from_r - to.radius).max(0),
+        }
+    }
+
+    // ---- Sight ----
+
+    pub fn visible(&self, player: u8, tx: i32, ty: i32) -> bool {
+        let w = self.world.map.width() as i32;
+        if tx < 0 || ty < 0 || tx >= w || ty >= self.world.map.height() as i32 {
+            return false;
+        }
+        let v = &self.vision[player as usize - 1];
+        v.seen[(ty * w + tx) as usize] == v.epoch
+    }
+
+    pub fn explored(&self, player: u8, tx: i32, ty: i32) -> bool {
+        let w = self.world.map.width() as i32;
+        tx >= 0 && ty >= 0 && tx < w && ty < self.world.map.height() as i32 && self.vision[player as usize - 1].explored[(ty * w + tx) as usize]
+    }
+
+    fn update_vision(&mut self) {
+        let (w, h) = (self.world.map.width() as i32, self.world.map.height() as i32);
+        let mut eyes: Vec<(u8, Pos, i64, u8)> = Vec::new();
+        for u in &self.world.units {
+            if u.hidden {
+                continue;
+            }
+            let (tx, ty) = u.pos.tile();
+            let level = if self.world.kinds[u.kind].flies() { 3 } else { self.heights[(ty.clamp(0, h - 1) * w + tx.clamp(0, w - 1)) as usize] };
+            eyes.push((u.owner, u.pos, self.sight(u.owner, u.kind), level));
+        }
+        for b in &self.buildings {
+            let c = self.building_center(b);
+            let (tx, ty) = c.tile();
+            eyes.push((b.owner, c, self.building_combat[b.kind].sight, self.heights[(ty * w + tx) as usize]));
+        }
+        for v in self.vision.iter_mut() {
+            v.epoch += 1;
+        }
+        for (owner, pos, sight, level) in eyes {
+            let v = &mut self.vision[owner as usize - 1];
+            let r = (sight / TILE as i64) as i32 + 1;
+            let (cx, cy) = pos.tile();
+            for ty in (cy - r).max(0)..=(cy + r).min(h - 1) {
+                for tx in (cx - r).max(0)..=(cx + r).min(w - 1) {
+                    let i = (ty * w + tx) as usize;
+                    // Low ground can't see up onto high ground.
+                    if Pos::tile_center(tx, ty).dist(pos) > sight || self.heights[i] > level {
+                        continue;
+                    }
+                    v.seen[i] = v.epoch;
+                    v.explored[i] = true;
+                }
+            }
+        }
+    }
+
+    /// Whether any of a player's detectors covers a point.
+    pub fn detected(&self, player: u8, p: Pos) -> bool {
+        self.world.units.iter().any(|u| {
+            u.owner == player
+                && !u.hidden
+                && self.combat_kinds[u.kind].detects()
+                && self.fighters.get(&u.id).is_some_and(|f| f.morph.is_none())
+                && u.pos.dist(p) <= self.sight(player, u.kind)
+        }) || self.buildings.iter().any(|b| {
+            b.owner == player && b.complete && self.building_combat[b.kind].detects && self.building_center(b).dist(p) <= self.building_combat[b.kind].sight
+        })
+    }
+
+    /// Whether a unit is cloaked, burrowed or always hidden.
+    pub fn stealthy(&self, id: u32) -> bool {
+        let Some(u) = self.world.unit(id) else { return false };
+        let f = &self.fighters[&id];
+        f.cloaked || f.burrowed || self.combat_kinds[u.kind].always_hidden()
+    }
+
+    /// Whether a player can see a target well enough to attack it.
+    pub fn can_see(&self, player: u8, t: Target) -> bool {
+        let Some(s) = self.spot(t) else { return false };
+        if s.owner == player {
+            return true;
+        }
+        match t {
+            Target::Unit(id) => {
+                let (tx, ty) = s.pos.tile();
+                self.visible(player, tx, ty) && (!self.stealthy(id) || self.detected(player, s.pos))
+            }
+            Target::Building(_) => {
+                let (x, y, w, h) = s.rect.unwrap();
+                (y / TILE..(y + h) / TILE).any(|ty| (x / TILE..(x + w) / TILE).any(|tx| self.visible(player, tx, ty)))
+            }
+        }
+    }
+
+    // ---- The tick ----
+
+    /// One tick of combat: timers and effects, sight, units and buildings fighting,
+    /// and the dead removed.
+    pub(crate) fn step_combat(&mut self) {
+        self.sync_fighters();
+        self.step_effects();
+        if self.world.tick.is_multiple_of(VISION_EVERY) {
+            self.update_vision();
+        }
+        let grid = self.unit_grid();
+        let ids: Vec<u32> = self.fighters.keys().copied().collect();
+        for id in ids {
+            self.step_fighter(id, &grid);
+        }
+        for bi in 0..self.buildings.len() {
+            self.step_building_attacks(bi, &grid);
+        }
+        self.remove_dead();
+        // Speeds, for the world's movement step.
+        for i in 0..self.world.units.len() {
+            let (id, owner, kind) = (self.world.units[i].id, self.world.units[i].owner, self.world.units[i].kind);
+            let pct = self.speed_percent(id, owner, kind);
+            self.world.units[i].speed_percent = pct;
+        }
+    }
+
+    /// Regeneration, mana, poison, timers, lifetimes and transformations.
+    fn step_effects(&mut self) {
+        let ids: Vec<u32> = self.fighters.keys().copied().collect();
+        for id in ids {
+            let u = self.world.unit(id).unwrap();
+            let (owner, kind) = (u.owner, u.kind);
+            let ck = &self.combat_kinds[kind];
+            let (max_hp, regen, mana_regen, lifetime) = (ck.health, ck.regen, ck.mana.map_or(0, |m| m.2), ck.lifetime);
+            let max_mana = self.max_mana(owner, kind);
+            let f = self.fighters.get_mut(&id).unwrap();
+            if f.hp > 0 {
+                f.hp = (f.hp + regen).min(max_hp);
+            }
+            // A cloaked unit's mana drains instead of regenerating.
+            if !f.cloaked {
+                f.mana = (f.mana + mana_regen).min(max_mana);
+            }
+            if f.cloaked {
+                let drain = self.combat_kinds[kind].abilities.iter().find_map(|a| match a.rules {
+                    AbilityRules::Cloak { drain, .. } => Some(drain),
+                    _ => None,
+                });
+                let f = self.fighters.get_mut(&id).unwrap();
+                f.mana -= drain.unwrap_or(0);
+                if f.mana < 0 {
+                    f.mana = 0;
+                    f.cloaked = false;
+                }
+            }
+            let f = self.fighters.get_mut(&id).unwrap();
+            for p in f.poisons.iter_mut() {
+                let floor = if p.2 { i64::MIN } else { MILLI };
+                if f.hp > floor {
+                    f.hp = (f.hp - p.0).max(floor.min(f.hp));
+                }
+                p.1 -= 1;
+            }
+            f.poisons.retain(|p| p.1 > 0);
+            if let Some(s) = f.slow.as_mut() {
+                s.2 -= 1;
+                if s.2 == 0 {
+                    f.slow = None;
+                }
+            }
+            if f.weaken.3 > 0 {
+                f.weaken.3 -= 1;
+                if f.weaken.3 == 0 {
+                    f.weaken = (0, 0, 0, 0);
+                }
+            }
+            if let Some(s) = f.stim.as_mut() {
+                s.2 -= 1;
+                if s.2 == 0 {
+                    f.stim = None;
+                }
+            }
+            if let Some(m) = f.matrix.as_mut() {
+                m.1 -= 1;
+                if m.1 == 0 || m.0 <= 0 {
+                    f.matrix = None;
+                }
+            }
+            if f.locked > 0 {
+                f.locked -= 1;
+            }
+            for c in f.cooldowns.iter_mut() {
+                *c = c.saturating_sub(1);
+            }
+            f.age += 1;
+            if lifetime.is_some_and(|l| f.age >= l) {
+                f.hp = 0;
+            }
+            if let Some((into, left)) = f.morph {
+                if left <= 1 {
+                    self.finish_morph(id, into);
+                } else {
+                    self.fighters.get_mut(&id).unwrap().morph = Some((into, left - 1));
+                }
+            }
+        }
+        // Buildings regenerate once finished.
+        for b in self.buildings.iter_mut() {
+            if b.complete && b.hp > 0 {
+                let k = &self.building_kinds[b.kind];
+                b.hp = (b.hp + self.building_combat[b.kind].regen).min(k.hp);
+            }
+        }
+    }
+
+    /// Units by spatial cell, for finding targets.
+    fn unit_grid(&self) -> Grid {
+        let cell = GRID_TILES * TILE;
+        let w = (self.world.map.width() as i32 + GRID_TILES - 1) / GRID_TILES;
+        let h = (self.world.map.height() as i32 + GRID_TILES - 1) / GRID_TILES;
+        let mut cells = vec![Vec::new(); (w * h) as usize];
+        for (i, u) in self.world.units.iter().enumerate() {
+            if u.hidden {
+                continue;
+            }
+            let cx = u.pos.x.div_euclid(cell).clamp(0, w - 1);
+            let cy = u.pos.y.div_euclid(cell).clamp(0, h - 1);
+            cells[(cy * w + cx) as usize].push(i as u32);
+        }
+        Grid { cells, w, h, cell }
+    }
+
+    /// Whether an attack could hit a target, ignoring range.
+    fn attack_fits(&self, owner: u8, a: &AttackRules, t: Target) -> bool {
+        self.spot(t).is_some_and(|s| s.owner != owner && a.hits(s.flies)) && self.can_see(owner, t)
+    }
+
+    /// The best target in reach for a unit or building: threats first, then other
+    /// units, then buildings; nearest first.
+    #[allow(clippy::too_many_arguments)]
+    fn acquire(&self, owner: u8, pos: Pos, radius: i64, attacks: &[(AttackRules, i64)], reach: i64, can_move: bool, grid: &Grid) -> Option<Target> {
+        let mut best: Option<((u8, i64), Target)> = None;
+        let mut consider = |t: Target, s: &Spot, prio: u8| {
+            // A quick check before the square root.
+            if s.rect.is_none() && pos.dist2(s.pos) > (reach + radius + s.radius).pow(2) {
+                return;
+            }
+            let d = Game::gap(pos, radius, s);
+            if d > reach {
+                return;
+            }
+            let ok = attacks.iter().any(|(a, range)| a.hits(s.flies) && (can_move || (d <= *range && d >= a.min_range)));
+            if !ok {
+                return;
+            }
+            let key = (prio, d);
+            if best.as_ref().is_none_or(|(k, bt)| key < *k || (key == *k && t < *bt)) {
+                best = Some((key, t));
+            }
+        };
+        let r = (reach + 2 * TILE as i64) as i32;
+        let (cx0, cy0) = ((pos.x - r).div_euclid(grid.cell).clamp(0, grid.w - 1), (pos.y - r).div_euclid(grid.cell).clamp(0, grid.h - 1));
+        let (cx1, cy1) = ((pos.x + r).div_euclid(grid.cell).clamp(0, grid.w - 1), (pos.y + r).div_euclid(grid.cell).clamp(0, grid.h - 1));
+        for cy in cy0..=cy1 {
+            for cx in cx0..=cx1 {
+                for &i in &grid.cells[(cy * grid.w + cx) as usize] {
+                    let u = &self.world.units[i as usize];
+                    if u.owner == owner {
+                        continue;
+                    }
+                    let t = Target::Unit(u.id);
+                    if !self.can_see(owner, t) {
+                        continue;
+                    }
+                    let Some(s) = self.spot(t) else { continue };
+                    let ck = &self.combat_kinds[u.kind];
+                    let threat = !ck.attacks.is_empty() || ck.abilities.iter().any(|a| a.rules.mana() > 0);
+                    consider(t, &s, if threat { 0 } else { 1 });
+                }
+            }
+        }
+        for b in &self.buildings {
+            if b.owner == owner {
+                continue;
+            }
+            let t = Target::Building(b.id);
+            if !self.can_see(owner, t) {
+                continue;
+            }
+            let Some(s) = self.spot(t) else { continue };
+            let prio = if self.building_combat[b.kind].attacks.is_empty() { 2 } else { 0 };
+            consider(t, &s, prio);
+        }
+        best.map(|(_, t)| t)
+    }
+
+    fn step_fighter(&mut self, id: u32, grid: &Grid) {
+        let Some(u) = self.world.unit(id) else { return };
+        let (owner, kind, pos, hidden, moving) = (u.owner, u.kind, u.pos, u.hidden, u.is_moving());
+        let f = &self.fighters[&id];
+        if hidden || f.hp <= 0 || f.morph.is_some() {
+            return;
+        }
+        if f.locked > 0 {
+            self.world.order_stop(&[id]);
+            return;
+        }
+        let order = f.order.clone();
+        let (burrowed, mut target) = (f.burrowed, f.target);
+        // Workers at work don't fight unless told to.
+        if order == Order::Idle && self.tasks.contains_key(&id) {
+            return;
+        }
+        match &order {
+            Order::Move(_) => {
+                if !moving {
+                    self.fighters.get_mut(&id).unwrap().order = Order::Idle;
+                }
+                return;
+            }
+            Order::Cast { ability, target } => {
+                self.step_cast(id, *ability, *target);
+                return;
+            }
+            _ => {}
+        }
+        let radius = self.world.kinds[kind].radius as i64;
+        let can_move = self.world.kinds[kind].mask != 0 && !burrowed;
+        if let Some(heal) = self.combat_kinds[kind].heals() {
+            self.step_healer(id, heal, grid);
+            if self.fighters[&id].healing.is_some() {
+                return;
+            }
+        }
+        let attacks: Vec<(AttackRules, i64)> =
+            self.combat_kinds[kind].attacks.iter().map(|a| (a.clone(), self.attack_range(owner, kind, a))).collect();
+        // Drop a target that's gone, out of sight, or (for a unit that can't move)
+        // out of range.
+        if let Some(t) = target {
+            let keep = attacks.iter().any(|(a, _)| self.attack_fits(owner, a, t));
+            if !keep {
+                target = None;
+                if matches!(order, Order::Attack(_)) {
+                    self.fighters.get_mut(&id).unwrap().order = Order::Idle;
+                }
+            }
+        }
+        if attacks.is_empty() || burrowed {
+            target = None;
+        }
+        let look = (self.world.tick + id as u64).is_multiple_of(LOOK_EVERY);
+        // A cloaked unit only attacks when told to, since attacking breaks its cloak.
+        let shy = self.fighters[&id].cloaked && matches!(order, Order::Idle | Order::Hold);
+        if target.is_none() && look && !attacks.is_empty() && !burrowed && !shy && !matches!(order, Order::Attack(_)) {
+            let max_range = attacks.iter().map(|(_, r)| *r).max().unwrap_or(0);
+            let reach = match order {
+                Order::Hold => max_range,
+                _ if !can_move => max_range,
+                _ => max_range.max(self.sight(owner, kind)),
+            };
+            target = self.acquire(owner, pos, radius, &attacks, reach, can_move && order != Order::Hold, grid);
+            if target.is_some() {
+                self.fighters.get_mut(&id).unwrap().busy_at = self.world.tick;
+            }
+        }
+        self.fighters.get_mut(&id).unwrap().target = target;
+        let Some(t) = target else {
+            // Nothing to fight: carry on with the order.
+            if let Order::AttackMove(to) = order
+                && !moving
+            {
+                if pos.dist(to) > 2 * TILE as i64 {
+                    self.world.order_move(&[id], to);
+                } else {
+                    self.fighters.get_mut(&id).unwrap().order = Order::Idle;
+                }
+            }
+            return;
+        };
+        let s = self.spot(t).unwrap();
+        let d = Game::gap(pos, radius, &s);
+        let mut fired = false;
+        let mut in_range = false;
+        for (ai, (a, range)) in attacks.iter().enumerate() {
+            if !a.hits(s.flies) || d > *range || d < a.min_range {
+                continue;
+            }
+            in_range = true;
+            if self.fighters[&id].cooldowns[ai] == 0 {
+                let dmg = self.attack_damage(owner, kind, a);
+                self.fire(owner, pos, radius, a, *range, dmg, t);
+                let speed = self.attack_speed(id, owner, kind);
+                let f = self.fighters.get_mut(&id).unwrap();
+                f.cooldowns[ai] = (a.cooldown as i64 * 100 / speed).max(1) as u32;
+                fired = true;
+            }
+        }
+        if fired {
+            // Henry's rule: cloak breaks when the unit attacks.
+            let f = self.fighters.get_mut(&id).unwrap();
+            f.cloaked = false;
+            f.busy_at = self.world.tick;
+        }
+        if in_range {
+            if moving {
+                self.world.order_stop(&[id]);
+            }
+        } else if can_move && order != Order::Hold {
+            let f = self.fighters.get_mut(&id).unwrap();
+            // Can't get at it (blocked by others): look for another target, unless
+            // told to attack this one.
+            if !matches!(order, Order::Attack(_)) && self.world.tick > f.busy_at + GIVE_UP {
+                f.target = None;
+                return;
+            }
+            if !moving || self.world.tick >= f.chased_at + CHASE_EVERY {
+                f.chased_at = self.world.tick;
+                self.world.order_chase(id, s.pos);
+            }
+        } else {
+            self.fighters.get_mut(&id).unwrap().target = None;
+        }
+    }
+
+    /// Medics: heal the nearest hurt friendly unit in sight.
+    fn step_healer(&mut self, id: u32, (per_tick, health_per_mana, range): (i64, i64, i64), grid: &Grid) {
+        let u = self.world.unit(id).unwrap();
+        let (owner, pos, radius) = (u.owner, u.pos, self.world.kinds[u.kind].radius as i64);
+        let order = self.fighters[&id].order.clone();
+        if !matches!(order, Order::Idle | Order::AttackMove(_) | Order::Hold) || self.fighters[&id].mana <= 0 {
+            self.fighters.get_mut(&id).unwrap().healing = None;
+            return;
+        }
+        let hurt = |g: &Game, other: u32| -> bool {
+            g.world.unit(other).is_some_and(|o| o.owner == owner && !o.hidden && other != id)
+                && g.fighters.get(&other).is_some_and(|f| f.hp > 0 && f.hp < g.combat_kinds[g.world.unit(other).unwrap().kind].health && f.morph.is_none())
+        };
+        let mut patient = self.fighters[&id].healing.filter(|&p| hurt(self, p));
+        if patient.is_none() && (self.world.tick + id as u64).is_multiple_of(LOOK_EVERY) {
+            let sight = self.sight(owner, u.kind);
+            let mut best: Option<(i64, u32)> = None;
+            for cell in grid.around(pos, sight) {
+                for &i in &grid.cells[cell] {
+                    let o = &self.world.units[i as usize];
+                    if !hurt(self, o.id) {
+                        continue;
+                    }
+                    let d = pos.dist(o.pos);
+                    if d <= sight && best.is_none_or(|(bd, bid)| (d, o.id) < (bd, bid)) {
+                        best = Some((d, o.id));
+                    }
+                }
+            }
+            patient = best.map(|b| b.1);
+        }
+        self.fighters.get_mut(&id).unwrap().healing = patient;
+        let Some(p) = patient else { return };
+        let pu = self.world.unit(p).unwrap();
+        let (ppos, pr, pkind) = (pu.pos, self.world.kinds[pu.kind].radius as i64, pu.kind);
+        let d = (pos.dist(ppos) - radius - pr).max(0);
+        if d > range {
+            if order != Order::Hold {
+                let f = self.fighters.get_mut(&id).unwrap();
+                if !self.world.unit(id).unwrap().is_moving() || self.world.tick >= f.chased_at + CHASE_EVERY {
+                    f.chased_at = self.world.tick;
+                    self.world.order_chase(id, ppos);
+                }
+            } else {
+                self.fighters.get_mut(&id).unwrap().healing = None;
+            }
+            return;
+        }
+        self.world.order_stop(&[id]);
+        let max = self.combat_kinds[pkind].health;
+        let mana = self.fighters[&id].mana;
+        let missing = max - self.fighters[&p].hp;
+        let can = mana * health_per_mana / MILLI;
+        let heal = per_tick.min(missing).min(can).max(0);
+        self.fighters.get_mut(&p).unwrap().hp += heal;
+        let cost = (heal * MILLI + health_per_mana - 1) / health_per_mana;
+        self.fighters.get_mut(&id).unwrap().mana = (mana - cost).max(0);
+    }
+
+    fn step_building_attacks(&mut self, bi: usize, grid: &Grid) {
+        let b = &self.buildings[bi];
+        if !b.complete || b.hp <= 0 {
+            return;
+        }
+        let bc = &self.building_combat[b.kind];
+        if bc.attacks.is_empty() {
+            return;
+        }
+        let (owner, pos) = (b.owner, self.building_center(b));
+        let k = &self.building_kinds[b.kind];
+        // Ranges from a building are from its edge: treat it as a circle about its size.
+        let radius = (k.w.min(k.h) * TILE / 2) as i64;
+        let attacks: Vec<(AttackRules, i64)> = bc.attacks.iter().map(|a| (a.clone(), a.range)).collect();
+        let max_range = attacks.iter().map(|(_, r)| *r).max().unwrap_or(0);
+        let mut target = b.target.filter(|&t| attacks.iter().any(|(a, _)| self.attack_fits(owner, a, t)));
+        if let Some(t) = target {
+            let s = self.spot(t).unwrap();
+            if Game::gap(pos, radius, &s) > max_range {
+                target = None;
+            }
+        }
+        if target.is_none() {
+            target = self.acquire(owner, pos, radius, &attacks, max_range, false, grid);
+        }
+        self.buildings[bi].target = target;
+        let Some(t) = target else { return };
+        let s = self.spot(t).unwrap();
+        let d = Game::gap(pos, radius, &s);
+        for (ai, (a, range)) in attacks.iter().enumerate() {
+            if a.hits(s.flies) && d <= *range && d >= a.min_range && self.buildings[bi].cooldowns[ai] == 0 {
+                self.fire(owner, pos, radius, a, *range, a.damage, t);
+                self.buildings[bi].cooldowns[ai] = a.cooldown;
+            }
+        }
+        for c in self.buildings[bi].cooldowns.iter_mut() {
+            *c = c.saturating_sub(1);
+        }
+    }
+
+    /// Fires one attack: works out what it hits and deals the damage.
+    #[allow(clippy::too_many_arguments)]
+    fn fire(&mut self, owner: u8, from: Pos, from_r: i64, a: &AttackRules, range: i64, damage: i64, t: Target) {
+        let Some(primary) = self.spot(t) else { return };
+        let mut hits: Vec<(Target, i64)> = vec![(t, MILLI)];
+        if let Some((shape, r)) = a.area {
+            let enemies = self.enemies_in(owner, a);
+            match shape {
+                AreaShape::Splash => {
+                    for (et, s) in &enemies {
+                        if *et != t && Game::gap(primary.pos, 0, s) <= r {
+                            hits.push((*et, MILLI));
+                        }
+                    }
+                }
+                AreaShape::Cone => {
+                    let (dx, dy) = ((primary.pos.x - from.x) as i64, (primary.pos.y - from.y) as i64);
+                    for (et, s) in &enemies {
+                        let (ex, ey) = ((s.pos.x - from.x) as i64, (s.pos.y - from.y) as i64);
+                        if *et != t && Game::gap(primary.pos, 0, s) <= r && dx * ex + dy * ey > 0 {
+                            hits.push((*et, MILLI));
+                        }
+                    }
+                }
+                AreaShape::Line => {
+                    let (dx, dy) = ((primary.pos.x - from.x) as i64, (primary.pos.y - from.y) as i64);
+                    let len = crate::terrain::isqrt((dx * dx + dy * dy) as u64) as i64;
+                    if len > 0 {
+                        let reach = range + from_r;
+                        for (et, s) in &enemies {
+                            if *et == t {
+                                continue;
+                            }
+                            let (ex, ey) = ((s.pos.x - from.x) as i64, (s.pos.y - from.y) as i64);
+                            let along = (dx * ex + dy * ey) / len;
+                            let across = (dx * ey - dy * ex).abs() / len;
+                            if along >= 0 && along <= reach + s.radius && across <= r + s.radius {
+                                hits.push((*et, MILLI));
+                            }
+                        }
+                    }
+                }
+                AreaShape::Bounce => {
+                    // Each jump goes to the nearest enemy not yet hit, for a third of
+                    // the damage before.
+                    let mut last = primary.pos;
+                    let mut share = MILLI * 9;
+                    hits[0].1 = share;
+                    for _ in 0..2 {
+                        share /= 3;
+                        let next = enemies
+                            .iter()
+                            .filter(|(et, s)| !hits.iter().any(|h| h.0 == *et) && Game::gap(last, 0, s) <= r)
+                            .min_by_key(|(et, s)| (Game::gap(last, 0, s), *et));
+                        let Some((et, s)) = next else { break };
+                        hits.push((*et, share));
+                        last = s.pos;
+                    }
+                }
+            }
+        }
+        let whole = hits[0].1;
+        for (ht, share) in hits {
+            self.deal(ht, a.kind, damage * share / whole, &a.effects);
+        }
+    }
+
+    /// Every enemy unit and building an attack could hit, wherever it is.
+    fn enemies_in(&self, owner: u8, a: &AttackRules) -> Vec<(Target, Spot)> {
+        let mut out = Vec::new();
+        for u in &self.world.units {
+            if u.owner == owner || u.hidden {
+                continue;
+            }
+            let t = Target::Unit(u.id);
+            if let Some(s) = self.spot(t)
+                && a.hits(s.flies)
+            {
+                out.push((t, s));
+            }
+        }
+        if a.hits(false) {
+            for b in &self.buildings {
+                if b.owner != owner
+                    && let Some(s) = self.spot(Target::Building(b.id))
+                {
+                    out.push((Target::Building(b.id), s));
+                }
+            }
+        }
+        out
+    }
+
+    /// Deals damage of one type, after defenses and Defensive Matrix, and puts on
+    /// the attack's effects.
+    pub(crate) fn deal(&mut self, t: Target, kind: AttackType, damage: i64, effects: &[EffectRules]) {
+        match t {
+            Target::Unit(id) => {
+                let Some(u) = self.world.unit(id) else { return };
+                let (owner, ukind) = (u.owner, u.kind);
+                let def = self.unit_defenses(id, owner, ukind)[type_index(kind)];
+                let mut net = damage * (1000 - def) / 1000;
+                let f = self.fighters.get_mut(&id).unwrap();
+                if let Some(m) = f.matrix.as_mut() {
+                    let absorbed = net.min(m.0);
+                    m.0 -= absorbed;
+                    net -= absorbed;
+                }
+                f.hp -= net;
+                for e in effects {
+                    match *e {
+                        EffectRules::Poison { per_tick, ticks, can_kill } => f.poisons.push((per_tick, ticks, can_kill)),
+                        EffectRules::Slow { move_percent, attack_percent, ticks } => {
+                            let s = f.slow.get_or_insert((move_percent, attack_percent, ticks));
+                            *s = (s.0.max(move_percent), s.1.max(attack_percent), s.2.max(ticks));
+                        }
+                        EffectRules::Weaken { defense_permille, attack_percent, ticks, max_stacks } => {
+                            f.weaken = ((f.weaken.0 + 1).min(max_stacks), defense_permille, attack_percent, ticks);
+                        }
+                    }
+                }
+            }
+            Target::Building(id) => {
+                let Some(bi) = self.building_index(id) else { return };
+                let def = self.building_combat[self.buildings[bi].kind].defenses[type_index(kind)];
+                self.buildings[bi].hp -= damage * (1000 - def) / 1000;
+            }
+        }
+    }
+
+    /// Takes away dead units and destroyed buildings.
+    fn remove_dead(&mut self) {
+        let dead: Vec<u32> = self.fighters.iter().filter(|(_, f)| f.hp <= 0).map(|(id, _)| *id).collect();
+        for id in dead {
+            self.kill_unit(id);
+        }
+        let ruined: Vec<u32> = self.buildings.iter().filter(|b| b.hp <= 0).map(|b| b.id).collect();
+        for id in ruined {
+            self.destroy_building(id);
+        }
+    }
+
+    pub(crate) fn kill_unit(&mut self, id: u32) {
+        let Some(u) = self.world.unit(id) else { return };
+        let (owner, kind) = (u.owner, u.kind);
+        let mut supply = self.units[kind].supply2;
+        if let Some(f) = self.fighters.get(&id)
+            && let Some((into, _)) = f.morph
+        {
+            // Mid-transformation it already holds the new form's supply.
+            supply = supply.max(self.units[into].supply2);
+        }
+        let p = self.player_mut(owner);
+        p.supply_used2 = p.supply_used2.saturating_sub(supply);
+        p.lost += 1;
+        self.leave_gathering(id);
+        self.tasks.remove(&id);
+        self.jobs.remove(&id);
+        self.world.despawn(id);
+        self.fighters.remove(&id);
+    }
+
+    pub(crate) fn destroy_building(&mut self, id: u32) {
+        let Some(bi) = self.building_index(id) else { return };
+        let b = self.buildings.remove(bi);
+        let k = &self.building_kinds[b.kind];
+        self.world.set_blocked(b.x, b.y, k.w, k.h, false);
+        if let Some(n) = b.node {
+            self.nodes[n].building = None;
+        }
+        // Units under way give back their supply.
+        let mut refund = 0;
+        for a in &b.active {
+            if let crate::game::Job::Train { kind, .. } = a.job {
+                refund += self.units[kind].supply2;
+            }
+        }
+        let p = self.player_mut(b.owner);
+        p.supply_used2 = p.supply_used2.saturating_sub(refund);
+        // A worker inside comes out; one building it stops.
+        for w in b.inside.into_iter().chain(b.builder) {
+            if let Some(u) = self.world.unit_mut(w) {
+                u.hidden = false;
+            }
+            if self.tasks.contains_key(&w) {
+                self.tasks.insert(w, crate::game::Task::Idle);
+            }
+        }
+        for t in self.tasks.values_mut() {
+            if let crate::game::Task::Gather { node: Some(n), .. } = t
+                && b.node == Some(*n)
+            {
+                // Its workers choose again.
+                *t = crate::game::Task::Idle;
+            }
+        }
+        // Node counts follow the tasks.
+        if let Some(n) = b.node {
+            let count = self.tasks.values().filter(|t| matches!(t, crate::game::Task::Gather { node: Some(m), .. } if *m == n)).count() as u32;
+            self.nodes[n].assigned = count;
+            self.nodes[n].harvesters = 0;
+            self.nodes[n].occupant = None;
+        }
+    }
+
+    /// The winner: the only player with buildings left, once someone has none.
+    pub fn winner(&self) -> Option<u8> {
+        let alive: Vec<u8> = self.players.iter().filter(|p| self.buildings.iter().any(|b| b.owner == p.id)).map(|p| p.id).collect();
+        if alive.len() == 1 && self.players.len() > 1 { Some(alive[0]) } else { None }
+    }
+
+}
+
+/// Units by spatial cell.
+pub(crate) struct Grid {
+    pub cells: Vec<Vec<u32>>,
+    pub w: i32,
+    pub h: i32,
+    pub cell: i32,
+}
+
+impl Grid {
+    /// The cells within `r` of a point.
+    pub fn around(&self, p: Pos, r: i64) -> Vec<usize> {
+        let r = r as i32 + self.cell;
+        let (cx0, cy0) = ((p.x - r).div_euclid(self.cell).clamp(0, self.w - 1), (p.y - r).div_euclid(self.cell).clamp(0, self.h - 1));
+        let (cx1, cy1) = ((p.x + r).div_euclid(self.cell).clamp(0, self.w - 1), (p.y + r).div_euclid(self.cell).clamp(0, self.h - 1));
+        let mut out = Vec::new();
+        for cy in cy0..=cy1 {
+            for cx in cx0..=cx1 {
+                out.push((cy * self.w + cx) as usize);
+            }
+        }
+        out
+    }
+}

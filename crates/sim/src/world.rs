@@ -86,6 +86,10 @@ pub struct Unit {
     arrived_group: Option<u32>,
     /// Out of sight and out of the way, like a worker inside a Refinery.
     pub hidden: bool,
+    /// Burrowed: still, and other units walk over it.
+    pub burrowed: bool,
+    /// Its speed, as a percentage of its kind's (stim, slow and research change it).
+    pub speed_percent: u32,
 }
 
 impl Unit {
@@ -178,8 +182,37 @@ impl World {
         };
         let id = self.next_id;
         self.next_id += 1;
-        self.units.push(Unit { id, kind, owner, pos, order: None, waypoint: None, waypoint_tile: (-1, -1), stuck: 0, arrived_group: None, hidden: false });
+        self.units.push(Unit {
+            id,
+            kind,
+            owner,
+            pos,
+            order: None,
+            waypoint: None,
+            waypoint_tile: (-1, -1),
+            stuck: 0,
+            arrived_group: None,
+            hidden: false,
+            burrowed: false,
+            speed_percent: 100,
+        });
         id
+    }
+
+    /// Turns a unit into another kind (a Siege Tank sieging, a Hydralisk becoming a
+    /// Lurker). It stops, and moves to the nearest tile its new kind can stand on.
+    pub fn set_kind(&mut self, id: u32, kind: usize) {
+        let Some(i) = self.index_of(id) else { return };
+        self.release(i);
+        self.units[i].kind = kind;
+        let layer = &self.layers[self.kinds[kind].layer];
+        let pos = self.units[i].pos;
+        if self.kinds[kind].mask != 0 && !layer.open_at(pos) {
+            let (tx, ty) = pos.tile();
+            if let Some((x, y)) = layer.nearest_open(tx, ty) {
+                self.units[i].pos = Pos::tile_center(x, y);
+            }
+        }
     }
 
     /// Takes a unit off the map.
@@ -300,7 +333,7 @@ impl World {
         // The group stops in a rough circle around the target, sized to fit it.
         let n = idx.len() as i64;
         let r_avg = idx.iter().map(|&i| self.kinds[self.units[i].kind].radius as i64).sum::<i64>() / n;
-        let side = (n as u64).isqrt() as i64 + if ((n as u64).isqrt() as i64).pow(2) < n { 1 } else { 0 };
+        let side = crate::terrain::isqrt(n as u64) as i64 + if (crate::terrain::isqrt(n as u64) as i64).pow(2) < n { 1 } else { 0 };
         let arrive = ((2 * r_avg + 2 * SUB as i64) * side / 2).max(8 * SUB as i64);
         for i in idx {
             self.release(i);
@@ -321,6 +354,23 @@ impl World {
                 // Nowhere to go: drop the order.
                 self.release(i);
             }
+        }
+    }
+
+    /// Moves one unit at a point: straight there when it can walk there in a line
+    /// (as when chasing a nearby target), or along a flow field otherwise.
+    pub fn order_chase(&mut self, id: u32, target: Pos) {
+        let Some(i) = self.index_of(id) else { return };
+        let kind = &self.kinds[self.units[i].kind];
+        let layer = &self.layers[kind.layer];
+        let pos = self.units[i].pos;
+        if kind.flies() || (pos.dist2(target) < (12 * TILE as i64).pow(2) && layer.open_at(target) && layer.line_open(pos, target)) {
+            self.release(i);
+            let group = self.next_group;
+            self.next_group += 1;
+            self.units[i].order = Some(Order { target, flow: None, group, arrive: 4 * SUB as i64 });
+        } else {
+            self.order_move(&[id], target);
         }
     }
 
@@ -388,19 +438,23 @@ impl World {
         self.tick += 1;
         for i in 0..self.units.len() {
             let Some(o) = self.units[i].order.as_ref() else { continue };
-            if self.units[i].hidden {
+            if self.units[i].hidden || self.units[i].burrowed {
                 continue;
             }
-            let (target, arrive) = (o.target, o.arrive);
+            let (target, arrive, direct) = (o.target, o.arrive, o.flow.is_none());
             let kind = &self.kinds[self.units[i].kind];
-            let (speed, flies, layer_i) = (kind.speed as i64, kind.flies(), kind.layer);
+            let (flies, layer_i) = (kind.flies(), kind.layer);
+            let speed = kind.speed as i64 * self.units[i].speed_percent as i64 / 100;
+            if speed == 0 {
+                continue;
+            }
             let pos = self.units[i].pos;
             let d = pos.dist(target);
             if d <= arrive {
                 self.arrive(i);
                 continue;
             }
-            let wp = if flies { target } else { self.waypoint(i) };
+            let wp = if flies || direct { target } else { self.waypoint(i) };
             let (vx, vy) = ((wp.x - pos.x) as i64, (wp.y - pos.y) as i64);
             let len = pos.dist(wp);
             if len == 0 {
@@ -443,7 +497,7 @@ impl World {
             (cx, cy)
         };
         for (i, u) in self.units.iter().enumerate() {
-            if u.hidden {
+            if u.hidden || u.burrowed {
                 continue;
             }
             let (cx, cy) = cell_of(u.pos);
@@ -451,7 +505,7 @@ impl World {
         }
         let mut arrivals = Vec::new();
         for i in 0..self.units.len() {
-            if self.units[i].hidden {
+            if self.units[i].hidden || self.units[i].burrowed {
                 continue;
             }
             let (cx, cy) = cell_of(self.units[i].pos);
@@ -488,7 +542,7 @@ impl World {
             return;
         }
         let (mut dx, mut dy) = ((pj.x - pi.x) as i64, (pj.y - pi.y) as i64);
-        let mut d = (d2 as u64).isqrt() as i64;
+        let mut d = crate::terrain::isqrt(d2 as u64) as i64;
         if d == 0 {
             // Exactly on top of each other: split along a direction fixed by their ids.
             let (ex, ey, _) = NEIGHBOURS[((self.units[i].id * 31 + self.units[j].id * 17) % 8) as usize];

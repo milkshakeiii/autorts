@@ -237,7 +237,8 @@ pub enum Ability {
         #[serde(default)]
         research: Option<String>,
     },
-    Heal { name: String, health_per_mana: f64, range: f64, #[serde(default)] research: Option<String> },
+    /// Heals a hurt friendly unit, spending mana.
+    Heal { name: String, health_per_mana: f64, health_per_second: f64, range: f64, #[serde(default)] research: Option<String> },
     Lockdown {
         name: String,
         mana_cost: f64,

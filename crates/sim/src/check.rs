@@ -455,8 +455,9 @@ fn check_ability(rep: &mut Report, what: &str, a: &Ability, unit: &Unit, max_man
             }
             pos(rep, "duration", *duration);
         }
-        Ability::Heal { health_per_mana, range, .. } => {
+        Ability::Heal { health_per_mana, health_per_second, range, .. } => {
             pos(rep, "health per mana", *health_per_mana);
+            pos(rep, "health per second", *health_per_second);
             pos(rep, "range", *range);
             if max_mana <= 0.0 {
                 rep.add(Kind::OutOfRange, format!("{what} heals with mana, but the unit has none"));

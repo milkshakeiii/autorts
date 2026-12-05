@@ -2,6 +2,7 @@
 //! minimap and, in a game, each player's resources and supply.
 
 use autorts_sim::data::Resource;
+use autorts_sim::combat::Target;
 use autorts_sim::game::{Game, GatherPhase, Job, Task};
 use autorts_sim::map::{Map, TILE_PX, Tile};
 use autorts_sim::terrain::SUB;
@@ -176,10 +177,15 @@ fn disc(fb: &mut Framebuffer, cx: i32, cy: i32, r: i32, c: Index) {
 /// Draws units as debug circles until the sprites exist: red for player 1, blue for
 /// player 2. Fliers float above a shadow, ringed in white.
 pub fn draw_units(fb: &mut Framebuffer, world: &World, cam: Camera) {
+    draw_units_where(fb, world, cam, |_| true);
+}
+
+/// Draws the units that `keep` lets through.
+pub fn draw_units_where(fb: &mut Framebuffer, world: &World, cam: Camera, keep: impl Fn(&autorts_sim::world::Unit) -> bool) {
     for fly in [false, true] {
         for u in &world.units {
             let k = &world.kinds[u.kind];
-            if k.flies() != fly || u.hidden {
+            if k.flies() != fly || u.hidden || !keep(u) {
                 continue;
             }
             let (sx, sy) = (u.pos.x / SUB - cam.x, u.pos.y / SUB - cam.y);
@@ -355,10 +361,115 @@ fn draw_minimap_buildings(fb: &mut Framebuffer, game: &Game) {
     }
 }
 
-/// Draws a whole frame. With a game, buildings, loads and the HUD too.
+/// Draws a whole frame. With a game, buildings, loads, health bars and the HUD too.
 pub fn draw_frame(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: Camera) {
-    draw_frame_with(fb, world, game, cam, |fb| draw_units(fb, world, cam));
+    draw_frame_with(fb, world, game, cam, |fb| {
+        draw_units(fb, world, cam);
+        if let Some(g) = game {
+            draw_combat(fb, g, cam, None);
+        }
+    });
 }
+
+/// Draws a whole frame as one player sees it: enemies only where that player can see
+/// them, and the rest of the map under fog.
+pub fn draw_frame_fogged(fb: &mut Framebuffer, game: &Game, cam: Camera, player: u8) {
+    let world = &game.world;
+    let sees = |u: &autorts_sim::world::Unit| u.owner == player || game.can_see(player, Target::Unit(u.id));
+    draw_frame_with(fb, world, Some(game), cam, |fb| {
+        draw_units_where(fb, world, cam, sees);
+        draw_combat(fb, game, cam, Some(player));
+        draw_fog(fb, game, cam, player);
+    });
+}
+
+/// Darkens what a player can't see now (every other pixel) and blacks out what it
+/// has never seen.
+fn draw_fog(fb: &mut Framebuffer, game: &Game, cam: Camera, player: u8) {
+    let map = &game.world.map;
+    let tx0 = (cam.x / TILE_PX).max(0);
+    let ty0 = (cam.y / TILE_PX).max(0);
+    let tx1 = ((cam.x + VIEW_W) / TILE_PX + 1).min(map.width() as i32);
+    let ty1 = ((cam.y + VIEW_H) / TILE_PX + 1).min(map.height() as i32);
+    for ty in ty0..ty1 {
+        for tx in tx0..tx1 {
+            if game.visible(player, tx, ty) {
+                continue;
+            }
+            let (sx, sy) = (tx * TILE_PX - cam.x, ty * TILE_PX - cam.y);
+            let h = TILE_PX.min(VIEW_H - sy);
+            if h <= 0 {
+                continue;
+            }
+            if !game.explored(player, tx, ty) {
+                fb.fill_rect(sx, sy, TILE_PX, h, palette::BLACK);
+                continue;
+            }
+            for y in sy.max(0)..(sy + h).min(VIEW_H) {
+                let mut x = sx + y.rem_euclid(2);
+                while x < sx + TILE_PX {
+                    fb.set(x, y, palette::BLACK);
+                    x += 2;
+                }
+            }
+        }
+    }
+}
+
+/// Health bars under hurt units and buildings, and a dotted ring around cloaked or
+/// burrowed units. With a player, only for what that player can see.
+pub fn draw_combat(fb: &mut Framebuffer, game: &Game, cam: Camera, player: Option<u8>) {
+    let bar_at = |fb: &mut Framebuffer, cx: i32, y: i32, w: i32, have: i64, max: i64| {
+        let (have, max) = (have.max(0), max.max(1));
+        if y < 0 || y + 3 > VIEW_H {
+            return;
+        }
+        let x = cx - w / 2;
+        fb.fill_rect(x, y, w, 3, palette::BAR_BACK);
+        let fill = ((w - 2) as i64 * have / max) as i32;
+        let c = if have * 3 > max * 2 {
+            palette::HP_GOOD
+        } else if have * 3 > max {
+            palette::HP_MID
+        } else {
+            palette::HP_LOW
+        };
+        fb.fill_rect(x + 1, y + 1, fill, 1, c);
+    };
+    for u in &game.world.units {
+        if u.hidden || player.is_some_and(|p| u.owner != p && !game.can_see(p, Target::Unit(u.id))) {
+            continue;
+        }
+        let Some(f) = game.fighter(u.id) else { continue };
+        let r = game.world.kinds[u.kind].radius / SUB;
+        let (sx, sy) = (u.pos.x / SUB - cam.x, u.pos.y / SUB - cam.y);
+        if !(-40..=VIEW_W + 40).contains(&sx) || !(-40..=VIEW_H + 40).contains(&sy) {
+            continue;
+        }
+        let max = game.max_hp(u.kind);
+        if f.hp < max {
+            bar_at(fb, sx, sy + r + 3, (2 * r + 4).max(14), f.hp, max);
+        }
+        if game.stealthy(u.id) {
+            for i in 0..24 {
+                let a = i as f64 * std::f64::consts::TAU / 24.0;
+                let (x, y) = (sx + ((r + 3) as f64 * a.cos()).round() as i32, sy + ((r + 3) as f64 * a.sin()).round() as i32);
+                if y < VIEW_H {
+                    fb.set(x, y, palette::WHITE);
+                }
+            }
+        }
+    }
+    for b in &game.buildings {
+        let k = &game.building_kinds[b.kind];
+        if !b.complete || b.hp >= k.hp {
+            continue;
+        }
+        let (x, y) = (b.x * TILE_PX - cam.x, b.y * TILE_PX - cam.y);
+        bar_at(fb, x + k.w * TILE_PX / 2, y + k.h * TILE_PX - 14, k.w * TILE_PX - 12, b.hp, k.hp);
+    }
+}
+
 
 /// Draws a whole frame, with the units drawn by `units` rather than as debug circles.
 pub fn draw_frame_with(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: Camera, units: impl FnOnce(&mut Framebuffer)) {

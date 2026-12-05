@@ -32,6 +32,8 @@ fn main() -> ExitCode {
             args.get(2).and_then(|a| a.parse().ok()).unwrap_or(120),
         ),
         Some("openings") => openings(args.get(1).and_then(|a| a.parse().ok()).unwrap_or(9)),
+        Some("fights") => fights(),
+        Some("bench-fight") => bench_fight(args.get(1).and_then(|a| a.parse().ok()).unwrap_or(200)),
         Some("movement-frames") => match args.get(1) {
             Some(dir) => movement_frames(PathBuf::from(dir), args.get(2).and_then(|a| a.parse().ok()).unwrap_or(60)),
             None => {
@@ -40,7 +42,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("usage: tools check-data [DIR] | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES]");
+            eprintln!("usage: tools check-data [DIR] | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | fights | bench-fight [PER SIDE]");
             ExitCode::FAILURE
         }
     }
@@ -236,5 +238,46 @@ fn openings(minutes: u32) -> ExitCode {
         }
     }
     println!("({:.1} s real)", start.elapsed().as_secs_f64());
+    ExitCode::SUCCESS
+}
+
+/// Runs the stage 4 fights and prints who's left.
+fn fights() -> ExitCode {
+    use autorts_sim::fights::{FIGHTS, fight};
+    for (i, name) in FIGHTS.iter().enumerate() {
+        let start = Instant::now();
+        let o = fight(i);
+        let side = |s: &Vec<(String, usize)>| if s.is_empty() { "nothing".to_string() } else { s.iter().map(|(k, n)| format!("{n} {k}")).collect::<Vec<_>>().join(", ") };
+        println!("{}. {name}: after {} s, Terran has {}; Zerg has {} ({:.2} s real)", i + 1, o.seconds, side(&o.left[0]), side(&o.left[1]), start.elapsed().as_secs_f64());
+    }
+    ExitCode::SUCCESS
+}
+
+/// Times a big fight: Marines against Hydralisks on a flat field.
+fn bench_fight(per_side: u32) -> ExitCode {
+    use autorts_sim::fights::{flat_game, place};
+    use autorts_sim::terrain::Pos;
+    let mut g = flat_game(128, 96);
+    let a = place(&mut g, 1, "marine", per_side, (40, 48));
+    let b = place(&mut g, 2, "hydralisk", per_side, (88, 48));
+    g.order_attack_move(&a, Pos::tile_center(88, 48));
+    g.order_attack_move(&b, Pos::tile_center(40, 48));
+    let start = Instant::now();
+    let mut ticks = 0u64;
+    while ticks < 60 * TICKS_PER_SECOND as u64 && g.world.units.iter().any(|u| u.owner == 1) && g.world.units.iter().any(|u| u.owner == 2) {
+        g.step();
+        ticks += 1;
+    }
+    let secs = start.elapsed().as_secs_f64();
+    let left = |p: u8| g.world.units.iter().filter(|u| u.owner == p).count();
+    println!(
+        "{per_side} Marines vs {per_side} Hydralisks: {:.1} game seconds in {:.2} s real, {:.0} ticks a second, {:.0}x real time; {} Marines and {} Hydralisks left",
+        ticks as f64 / TICKS_PER_SECOND as f64,
+        secs,
+        ticks as f64 / secs,
+        ticks as f64 / secs / TICKS_PER_SECOND as f64,
+        left(1),
+        left(2)
+    );
     ExitCode::SUCCESS
 }

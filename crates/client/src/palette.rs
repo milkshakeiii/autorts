@@ -58,6 +58,11 @@ pub const ROCK_LIP: Index = 52;
 pub const SHADE: Index = 53;
 pub const SHADE_ALT: Index = 54;
 pub const SHADE_PEBBLE: Index = 55;
+// Combat (stage 4). Kept apart from the art's indices above.
+pub const HP_GOOD: Index = 60;
+pub const HP_MID: Index = 61;
+pub const HP_LOW: Index = 62;
+pub const MANA: Index = 63;
 
 /// The palette's colors, as 0x00RRGGBB.
 pub struct Palette {
@@ -132,6 +137,10 @@ impl Palette {
         set(SHADE, rgb(117, 100, 72));
         set(SHADE_ALT, rgb(112, 95, 69));
         set(SHADE_PEBBLE, rgb(94, 79, 56));
+        set(HP_GOOD, rgb(70, 210, 80));
+        set(HP_MID, rgb(230, 200, 50));
+        set(HP_LOW, rgb(220, 50, 40));
+        set(MANA, rgb(150, 110, 240));
         Palette { colors }
     }
 

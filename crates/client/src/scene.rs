@@ -10,7 +10,17 @@ use autorts_sim::world::World;
 use crate::palette::Palette;
 use crate::present::Framebuffer;
 use crate::sprite_demo::SpriteDemo;
-use crate::view::{Camera, draw_frame};
+use crate::view::{Camera, draw_frame, draw_frame_fogged};
+
+thread_local! {
+    static FOG: std::cell::RefCell<Option<u8>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Shows games as one player sees them, under fog of war, or (with `None`, the
+/// default) everything, so demos show both sides.
+pub fn set_fog(player: Option<u8>) {
+    FOG.with(|f| *f.borrow_mut() = player);
+}
 
 pub enum Scene {
     /// Stage 2's demo: groups of both factions wandering the map. With no groups,
@@ -18,6 +28,8 @@ pub enum Scene {
     Movement { world: Box<World>, groups: Vec<DemoGroup>, rng: Rng },
     /// Stage 3's demo: the two scripted openings building their economies.
     Economy { game: Box<Game>, openings: Vec<Opening> },
+    /// Stage 4's fights, one at a time (see `autorts_sim::fights`).
+    Fight { game: Box<Game>, number: usize },
     /// The sprite test's units on a small map, to see their animations in play.
     Sprites(Box<SpriteDemo>),
 }
@@ -37,6 +49,12 @@ impl Scene {
         Scene::Economy { game: Box::new(Game::demo()), openings: demo_openings() }
     }
 
+    /// One of the stage 4 fights, numbered from 1.
+    pub fn fight(number: usize) -> Option<Scene> {
+        let game = autorts_sim::fights::fight_game(number.checked_sub(1)?)?;
+        Some(Scene::Fight { game: Box::new(game), number })
+    }
+
     /// The sprite demo. With `scripted`, the units follow a script, for runs without
     /// a window.
     pub fn sprites(scripted: bool) -> Scene {
@@ -46,7 +64,7 @@ impl Scene {
     pub fn world(&self) -> &World {
         match self {
             Scene::Movement { world, .. } => world,
-            Scene::Economy { game, .. } => &game.world,
+            Scene::Economy { game, .. } | Scene::Fight { game, .. } => &game.world,
             Scene::Sprites(d) => &d.world,
         }
     }
@@ -54,7 +72,7 @@ impl Scene {
     pub fn game(&self) -> Option<&Game> {
         match self {
             Scene::Movement { .. } | Scene::Sprites(_) => None,
-            Scene::Economy { game, .. } => Some(game),
+            Scene::Economy { game, .. } | Scene::Fight { game, .. } => Some(game),
         }
     }
 
@@ -69,15 +87,24 @@ impl Scene {
     pub fn start_camera(&self) -> Camera {
         match self {
             Scene::Sprites(d) => d.start_camera(),
+            Scene::Fight { game, .. } => {
+                let mut c = Camera { x: 0, y: 0 };
+                let (x, y) = autorts_sim::fights::fight_center();
+                c.center_on(x, y, &game.world.map);
+                c
+            }
             _ => Camera::at_start(&self.world().map, 1),
         }
     }
 
-    /// Draws the whole frame.
+    /// Draws the whole frame: as player 1 sees it if fog is on (see `set_fog`).
     pub fn draw(&self, fb: &mut Framebuffer, cam: Camera) {
         match self {
             Scene::Sprites(d) => d.draw(fb, cam),
-            _ => draw_frame(fb, self.world(), self.game(), cam),
+            _ => match (self.game(), FOG.with(|f| *f.borrow())) {
+                (Some(g), Some(p)) => draw_frame_fogged(fb, g, cam, p),
+                _ => draw_frame(fb, self.world(), self.game(), cam),
+            },
         }
     }
 
@@ -115,6 +142,7 @@ impl Scene {
                 world.step();
             }
             Scene::Economy { game, openings } => autorts_sim::opening::step(game, openings),
+            Scene::Fight { game, .. } => game.step(),
             Scene::Sprites(d) => d.step(),
         }
     }

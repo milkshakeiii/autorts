@@ -70,6 +70,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - It runs on desktop.
 - Screen size: leaning toward 960×540, scaled by whole multiples (2× on 1080p, 4× on 4K).
 - One shared 256-color palette, with a reserved band of colors swapped for player color customization. Henry: "I'm not good at color stuff but 256 sounds like plenty to choose from." The palette gets built from the art, not picked by hand.
+- First playable version: "design two teams in pure data and first work on the human-buildings bot-units gameplay" (no blueprint screen yet).
 - The first matches try the experiment: the player places buildings and queues units, and the bot controls the units. "We'll consider other playstyles if we have to."
 - A unit's look is picked from a library of sprites, with color customization available (proposed, with a question mark).
 - A player can only pick sprites that fit the unit: its movement type and attack type, not its size.
@@ -80,7 +81,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 
 Asked one at a time.
 
-- What should the first playable version be: the blueprint screen with its live scorecard, a match between two fixed factions using the build-order controls, or the simulation and bot underneath?
+- Who designs the two first teams: Henry, Claude drafting for Henry's review, or together one unit or building at a time?
 - Waiting on the Nano Banana sprite-sheet research before choosing between 3D models and generated pixel sprites. Research summary in [`art.md`](art.md). Henry will run the hands-on test, [`art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), with Claude Code on his computer, where the Gemini CLI is authenticated. It also tests PixelLab, which Henry has API access to, alone and turning Nano Banana's design.
 
 Still to ask later:

@@ -102,6 +102,9 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Splash damage can fall off (2026-12-05). Claude's draft of how: Brood War's rings, full damage near the middle, then half, then a quarter.
 - Deathtouch is damage of a percentage of max health, not an instant kill (2026-12-05): "since you said you implemented it as instant kill, which we don't want."
 - Henry leaves it to Claude when to build the abilities not built yet (lifelink, blink, and the rest) (2026-12-05).
+- No friendly fire (2026-12-05): area attacks and area spells hurt only enemies.
+- Repair isn't needed for now: "we have heal" (2026-12-05).
+- Every ability that's used has a cooldown, and it counts toward the ability's point cost (2026-12-05). That includes invisibility, which closes the gap of turning free invisibility straight back on after attacking. Claude's reading: for abilities that last on their user (invisibility, Stim), the cooldown starts when the effect ends.
 - Each kind of ability has one name and one code path in the code (2026-12-05): "In the code there should only be one name and one code path. If there's a different name in a name field in the team data, that's fine."
 
 ## Open questions

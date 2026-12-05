@@ -123,7 +123,8 @@ pub enum AbilityRules {
     /// Invisible for some ticks, or (`None`) until the unit attacks.
     Invisibility { mana: i64, ticks: Option<u32> },
     Stim { health: i64, mana: i64, attack_percent: i64, move_percent: i64, ticks: u32 },
-    Heal { per_tick: i64, health_per_mana: i64, range: i64 },
+    /// Heals `amount` (thousandths) each use, up to once every cooldown.
+    Heal { amount: i64, health_per_mana: i64, range: i64 },
     Lockdown { mana: i64, range: i64, ticks: u32, condition: LockdownCondition },
     Matrix { mana: i64, range: i64, absorbs: i64, ticks: u32 },
     Emp { mana: i64, range: i64, radius: i64 },
@@ -174,6 +175,9 @@ pub struct AbilityInfo {
     /// The research that unlocks it, if any.
     pub research: Option<String>,
     pub rules: AbilityRules,
+    /// Ticks before it can be used again. For abilities that last on their user
+    /// (invisibility, Stim), counted from when the effect ends.
+    pub cooldown: u32,
 }
 
 /// What combat needs to know about a unit kind. Indexed like `World::kinds`.
@@ -201,11 +205,17 @@ impl CombatKind {
     pub fn detects(&self) -> bool {
         self.abilities.iter().any(|a| matches!(a.rules, AbilityRules::Detection))
     }
-    pub fn heals(&self) -> Option<(i64, i64, i64)> {
-        self.abilities.iter().find_map(|a| match a.rules {
-            AbilityRules::Heal { per_tick, health_per_mana, range } => Some((per_tick, health_per_mana, range)),
+    /// The heal ability's index, amount, health per mana and range.
+    pub fn heals(&self) -> Option<(usize, i64, i64, i64)> {
+        self.abilities.iter().enumerate().find_map(|(i, a)| match a.rules {
+            AbilityRules::Heal { amount, health_per_mana, range } => Some((i, amount, health_per_mana, range)),
             _ => None,
         })
+    }
+
+    /// The index of the first ability matching a test.
+    pub fn ability_where(&self, test: impl Fn(&AbilityRules) -> bool) -> Option<usize> {
+        self.abilities.iter().position(|a| test(&a.rules))
     }
 }
 
@@ -248,10 +258,11 @@ pub(crate) fn combat_rules(factions: &[Faction], rules: &Rules) -> (Vec<CombatKi
                 .abilities
                 .iter()
                 .map(|a| AbilityInfo {
+                    cooldown: a.cooldown().map_or(0, |c| (c * TICKS_PER_SECOND as f64).round() as u32),
                     name: a.name().to_string(),
                     research: a.research().map(str::to_string),
                     rules: match a {
-                        Ability::Build { .. } | Ability::Repair { .. } | Ability::Gather { .. } => AbilityRules::Worker,
+                        Ability::Build { .. } | Ability::Gather { .. } => AbilityRules::Worker,
                         Ability::Detection { .. } => AbilityRules::Detection,
                         Ability::Invisibility { mana_cost, duration, .. } => {
                             AbilityRules::Invisibility { mana: milli(*mana_cost), ticks: duration.map(ticks) }
@@ -263,8 +274,8 @@ pub(crate) fn combat_rules(factions: &[Faction], rules: &Rules) -> (Vec<CombatKi
                             move_percent: move_speed_percent.round() as i64,
                             ticks: ticks(*duration),
                         },
-                        Ability::Heal { health_per_mana, health_per_second, range, .. } => AbilityRules::Heal {
-                            per_tick: per_tick(*health_per_second),
+                        Ability::Heal { health_per_mana, amount, range, .. } => AbilityRules::Heal {
+                            amount: milli(*amount),
                             health_per_mana: milli(*health_per_mana),
                             range: tiles(*range),
                         },
@@ -433,6 +444,8 @@ pub struct Fighter {
     pub weaken: (u32, i64, i64, u32),
     /// Attack and move bonus (percent), ticks left.
     pub stim: Option<(i64, i64, u32)>,
+    /// Ticks before each ability can be used again, by ability index.
+    pub ability_cooldowns: Vec<u32>,
     /// Damage it still absorbs, ticks left.
     pub matrix: Option<(i64, u32)>,
     /// Ticks left locked down.
@@ -554,6 +567,7 @@ impl Game {
             slow: None,
             weaken: (0, 0, 0, 0),
             stim: None,
+            ability_cooldowns: vec![0; ck.abilities.len()],
             matrix: None,
             locked: 0,
             invisible: None,
@@ -811,10 +825,15 @@ impl Game {
                 f.hp = (f.hp + regen).min(max_hp);
             }
             f.mana = (f.mana + mana_regen).min(max_mana);
+            for c in f.ability_cooldowns.iter_mut() {
+                *c = c.saturating_sub(1);
+            }
+            let mut ended = (false, false);
             if let Some(t) = f.invisible
                 && t != UNTIL_ATTACK
             {
                 f.invisible = if t <= 1 { None } else { Some(t - 1) };
+                ended.0 = f.invisible.is_none();
             }
             for p in f.poisons.iter_mut() {
                 let floor = if p.2 { i64::MIN } else { MILLI };
@@ -840,6 +859,7 @@ impl Game {
                 s.2 -= 1;
                 if s.2 == 0 {
                     f.stim = None;
+                    ended.1 = true;
                 }
             }
             if let Some(m) = f.matrix.as_mut() {
@@ -858,6 +878,13 @@ impl Game {
             if lifetime.is_some_and(|l| f.age >= l) {
                 f.hp = 0;
             }
+            if ended.0 {
+                self.start_cooldown_of(id, |r| matches!(r, AbilityRules::Invisibility { .. }));
+            }
+            if ended.1 {
+                self.start_cooldown_of(id, |r| matches!(r, AbilityRules::Stim { .. }));
+            }
+            let f = self.fighters.get_mut(&id).unwrap();
             if let Some((into, left)) = f.morph {
                 if left <= 1 {
                     self.finish_morph(id, into);
@@ -1057,8 +1084,8 @@ impl Game {
         }
         if fired {
             // Henry's rule: attacking breaks invisibility.
+            self.end_invisibility(id);
             let f = self.fighters.get_mut(&id).unwrap();
-            f.invisible = None;
             f.busy_at = self.world.tick;
         }
         if in_range {
@@ -1082,8 +1109,26 @@ impl Game {
         }
     }
 
+    /// Ends a unit's invisibility, if it has any, and starts its cooldown.
+    pub(crate) fn end_invisibility(&mut self, id: u32) {
+        if self.fighters.get(&id).is_some_and(|f| f.invisible.is_some()) {
+            self.fighters.get_mut(&id).unwrap().invisible = None;
+            self.start_cooldown_of(id, |r| matches!(r, AbilityRules::Invisibility { .. }));
+        }
+    }
+
+    /// Puts the unit's first ability matching a test on its cooldown.
+    pub(crate) fn start_cooldown_of(&mut self, id: u32, test: impl Fn(&AbilityRules) -> bool) {
+        let Some(u) = self.world.unit(id) else { return };
+        let ck = &self.combat_kinds[u.kind];
+        if let Some(ai) = ck.ability_where(test) {
+            let c = ck.abilities[ai].cooldown;
+            self.fighters.get_mut(&id).unwrap().ability_cooldowns[ai] = c;
+        }
+    }
+
     /// Medics: heal the nearest hurt friendly unit in sight.
-    fn step_healer(&mut self, id: u32, (per_tick, health_per_mana, range): (i64, i64, i64), grid: &Grid) {
+    fn step_healer(&mut self, id: u32, (ai, amount, health_per_mana, range): (usize, i64, i64, i64), grid: &Grid) {
         let u = self.world.unit(id).unwrap();
         let (owner, pos, radius) = (u.owner, u.pos, self.world.kinds[u.kind].radius as i64);
         let order = self.fighters[&id].order.clone();
@@ -1131,14 +1176,20 @@ impl Game {
             return;
         }
         self.world.order_stop(&[id]);
+        if self.fighters[&id].ability_cooldowns[ai] > 0 {
+            return;
+        }
         let max = self.combat_kinds[pkind].health;
         let mana = self.fighters[&id].mana;
         let missing = max - self.fighters[&p].hp;
         let can = mana * health_per_mana / MILLI;
-        let heal = per_tick.min(missing).min(can).max(0);
+        let heal = amount.min(missing).min(can).max(0);
         self.fighters.get_mut(&p).unwrap().hp += heal;
         let cost = (heal * MILLI + health_per_mana - 1) / health_per_mana;
-        self.fighters.get_mut(&id).unwrap().mana = (mana - cost).max(0);
+        let cooldown = self.combat_kinds[self.world.unit(id).unwrap().kind].abilities[ai].cooldown;
+        let f = self.fighters.get_mut(&id).unwrap();
+        f.mana = (mana - cost).max(0);
+        f.ability_cooldowns[ai] = cooldown;
     }
 
     fn step_building_attacks(&mut self, bi: usize, grid: &Grid) {

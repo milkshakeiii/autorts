@@ -43,10 +43,6 @@ mode = "stays"
 buildings = ["command_center", "supply_depot", "refinery", "barracks", "engineering_bay", "missile_turret", "academy", "factory", "machine_shop", "armory", "starport", "control_tower", "science_facility", "covert_ops", "physics_lab"]
 
 [[unit.ability]]
-kind = "repair"
-name = "Repair"
-
-[[unit.ability]]
 kind = "gather"
 name = "Gather matter"
 resource = "matter"
@@ -111,6 +107,7 @@ note = "short cone"
 [[unit.ability]]
 kind = "stim"
 name = "Stim"
+cooldown = 10
 health_cost = 20
 attack_speed_percent = 50
 move_speed_percent = 50
@@ -136,7 +133,8 @@ note = "No attack"
 kind = "heal"
 name = "Heal"
 health_per_mana = 2
-health_per_second = 12
+amount = 6
+cooldown = 0.5
 range = 1
 
 [[unit]]
@@ -164,12 +162,14 @@ targets = "both"
 [[unit.ability]]
 kind = "invisibility"
 name = "Cloak"
+cooldown = 10
 mana_cost = 25
 duration = 30
 
 [[unit.ability]]
 kind = "lockdown"
 name = "Lockdown"
+cooldown = 10
 mana_cost = 100
 range = 8
 duration = 40
@@ -221,6 +221,7 @@ targets = "ground"
 [[unit.ability]]
 kind = "transform"
 name = "Siege Mode"
+cooldown = 3
 into = ["siege_tank_sieged"]
 
 [[unit]]
@@ -249,6 +250,7 @@ area = { shape = "splash", radius = 1.25, full_radius = 0.3 }
 [[unit.ability]]
 kind = "transform"
 name = "Tank Mode"
+cooldown = 3
 into = ["siege_tank"]
 
 [[unit]]
@@ -314,6 +316,7 @@ targets = "air"
 [[unit.ability]]
 kind = "invisibility"
 name = "Cloak"
+cooldown = 10
 mana_cost = 25
 duration = 30
 
@@ -340,6 +343,7 @@ name = "Detection"
 [[unit.ability]]
 kind = "defensive_matrix"
 name = "Defensive Matrix"
+cooldown = 5
 mana_cost = 100
 range = 10
 absorbs = 250
@@ -348,6 +352,7 @@ duration = 40
 [[unit.ability]]
 kind = "emp"
 name = "EMP"
+cooldown = 10
 mana_cost = 100
 range = 8
 radius = 2
@@ -356,6 +361,7 @@ research = "emp"
 [[unit.ability]]
 kind = "poison_cloud"
 name = "Irradiate"
+cooldown = 5
 mana_cost = 75
 range = 9
 radius = 1
@@ -389,6 +395,7 @@ targets = "both"
 [[unit.ability]]
 kind = "spell_attack"
 name = "Yamato"
+cooldown = 10
 mana_cost = 150
 range = 10
 damage = 260

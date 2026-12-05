@@ -237,12 +237,13 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
 - **For Henry's review:**
   - **Splash falls off** (Henry: "Splash damage can fall off", 2026-12-05). An area can have a full-damage radius. Inside it, full damage; out to halfway from there to the edge, half; beyond, a quarter. These are Brood War's rings, which fit this rule for the sieged tank (10, 25 and 40 pixels) and roughly for the Firebat and Valkyrie. In the data, the sieged tank's full-damage radius is 0.3 tiles and the Valkyrie's 0.5 (a placeholder). Areas without one still do full damage everywhere.
   - **Deathtouch** (Henry, the same day) takes a percentage of the target's maximum health, as special damage, instead of killing outright. Spawn Broodling is 50% (a placeholder) and still summons its 2 Broodlings.
-  - **Area attacks and area spells hit only enemies.** In Brood War, sieged tanks, EMP, Irradiate and Plague hurt your own units too.
+  - **No friendly fire** (Henry, 2026-12-05): area attacks and area spells hit only enemies.
   - **Transformations:** switching between two forms that turn back and forth (Siege Mode and Tank Mode, a Lurker burrowing) is free and takes the quicker form's time, 1.26 s. A one-way change (Hydralisk to Lurker, Mutalisk to Guardian or Devourer) costs the new form's cost, takes its build time, and needs its prerequisites and any extra supply.
   - **Invisibility** (Henry, the same day): one kind, with a mana cost and either a duration or "until it attacks"; attacking breaks it. Brood War's Cloak, Burrow and the burrowed Lurker's hiding are all this one ability, so a Lurker is seen once it attacks, which changed fight 5. In the data, the Wraith's and Ghost's Cloak is 25 mana for 30 s (a placeholder), and Burrow and the burrowed Lurker's are free and last until they attack. An invisible unit fights like any other, so left idle it gives itself away; holding back is for the bot. Casting a spell doesn't break invisibility.
   - **Lockdown's "low mana"** is under 50. A unit with no mana counts.
   - **Healing:** a Medic heals 12 health a second (a placeholder), 2 health per mana, and heals any friendly unit. Our rules have no living-or-mechanical distinction.
-  - **Repair isn't in yet.** It needs a rule for what can be repaired, for the same reason.
+  - **No repair for now** (Henry: "we have heal"). It's gone from the SCV.
+  - **Cooldowns** (Henry, 2026-12-05): every ability that's used has one, and it will count toward the ability's point cost. Invisibility's and Stim's start when they end; a unit that has just changed form waits out its change-back's cooldown. The numbers are Claude's placeholders: Cloak 10 s; Burrow 5 s; Stim 10 s; Lockdown, EMP, Plague, Yamato and Spawn Broodling 10 s; Defensive Matrix, Irradiate and Ensnare 5 s; switching forms 3 s (one-way changes 0). The Medic's heal is now 6 health a use, every 0.5 s.
   - **Irradiate and Plague** poison the enemies in their radius when cast. Brood War's Irradiate follows its target around instead.
   - **Hits land at once,** with no projectile travel time.
 - **How it works:**

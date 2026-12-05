@@ -235,6 +235,8 @@ pub enum Refusal {
     /// Locked down, transforming, or inside a building.
     Busy,
     NoSupply,
+    /// Used too recently.
+    CoolingDown,
 }
 
 pub struct Game {

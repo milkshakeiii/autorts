@@ -35,7 +35,7 @@ Changes in draft 2 (Henry, 2026-12-04: add planned abilities to units that shoul
 
 | Unit | Attacks (type, damage, seconds between, range in tiles, targets) | Abilities |
 |---|---|---|
-| SCV | melee, 5, 0.63, melee, ground | Build (stays until done); Repair; Gather matter: one-per-node, carry it back, 8 per trip; Gather energy: at a Refinery, one worker inside at a time, carry it back, 8 per trip |
+| SCV | melee, 5, 0.63, melee, ground | Build (stays until done); Gather matter: one-per-node, carry it back, 8 per trip; Gather energy: at a Refinery, one worker inside at a time, carry it back, 8 per trip |
 | Marine | ranged, 6, 0.63, 4, both | - |
 | Firebat | special, 16, 0.92, 1, ground (area: short cone) | Stim: −20 health, +50% attack and move speed for about 10 s |
 | Medic | none | Heal: about 2 health per mana, touch range |

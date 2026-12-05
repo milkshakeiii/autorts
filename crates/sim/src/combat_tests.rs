@@ -344,6 +344,9 @@ fn transformations_take_time_cost_and_prerequisites() {
     assert!(g.fighter(t).unwrap().morph.is_some());
     steps(&mut g, 31);
     assert_eq!(g.world.kinds[g.world.unit(t).unwrap().kind].id, "siege_tank_sieged");
+    // Having just transformed, it has to wait out the 3 s cooldown to switch back.
+    assert_eq!(g.transform(t, "siege_tank"), Err(Refusal::CoolingDown));
+    steps(&mut g, 3 * T);
     g.transform(t, "siege_tank").unwrap();
     steps(&mut g, 31);
     assert_eq!(g.world.kinds[g.world.unit(t).unwrap().kind].id, "siege_tank");
@@ -597,3 +600,53 @@ fn devourer_spores_stack_and_guardian_acid_slows() {
     }
     assert_eq!(g.fighter(m).unwrap().slow.map(|s| s.0), Some(25));
 }
+
+#[test]
+fn abilities_wait_out_their_cooldowns() {
+    // A spell: Ensnare, 5 s.
+    let mut g = flat_game(30, 12);
+    let q = one(&mut g, 2, "queen", (4, 5));
+    let ms = place(&mut g, 1, "marine", 2, (10, 5));
+    g.order_hold(&ms);
+    g.fighters.get_mut(&q).unwrap().mana = 200_000;
+    g.step();
+    g.cast(q, "Ensnare", CastTarget::Unit(ms[0])).unwrap();
+    assert_eq!(g.cast(q, "Ensnare", CastTarget::Unit(ms[0])), Err(Refusal::CoolingDown));
+    steps(&mut g, 5 * T);
+    g.cast(q, "Ensnare", CastTarget::Unit(ms[0])).unwrap();
+
+    // Invisibility's cooldown starts when it ends: a burrowed Zergling that attacks
+    // is seen, and can't burrow again for 5 s.
+    let mut g = flat_game(30, 12);
+    let z = one(&mut g, 2, "zergling", (6, 5));
+    let m = one(&mut g, 1, "marine", (8, 5));
+    research(&mut g, 2, "burrow");
+    g.order_hold(&[m]);
+    g.fighters.get_mut(&m).unwrap().cooldowns = vec![9_999_999];
+    g.cast(z, "Burrow", CastTarget::Myself).unwrap();
+    g.order_hold(&[z]);
+    steps(&mut g, 10 * T);
+    assert!(g.invisible(z), "it lasts while the Zergling holds");
+    g.order_attack(&[z], Target::Unit(m));
+    for _ in 0..2 * T {
+        g.step();
+        if !g.invisible(z) {
+            break;
+        }
+    }
+    assert!(!g.invisible(z));
+    assert_eq!(g.cast(z, "Burrow", CastTarget::Myself), Err(Refusal::CoolingDown));
+    steps(&mut g, 5 * T);
+    g.cast(z, "Burrow", CastTarget::Myself).unwrap();
+
+    // Stim's starts when it wears off: 10 s of Stim, then 10 s of waiting.
+    let mut g = flat_game(30, 12);
+    let f = one(&mut g, 1, "firebat", (5, 5));
+    g.cast(f, "Stim", CastTarget::Myself).unwrap();
+    steps(&mut g, 10 * T + 1);
+    assert!(g.fighter(f).unwrap().stim.is_none());
+    assert_eq!(g.cast(f, "Stim", CastTarget::Myself), Err(Refusal::CoolingDown));
+    steps(&mut g, 10 * T);
+    g.cast(f, "Stim", CastTarget::Myself).unwrap();
+}
+

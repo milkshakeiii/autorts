@@ -413,6 +413,11 @@ fn check_attack(rep: &mut Report, what: &str, a: &Attack, flies: bool) {
 }
 
 fn check_ability(rep: &mut Report, what: &str, a: &Ability, unit: &Unit, max_mana: f64) {
+    if let Some(c) = a.cooldown()
+        && (c.is_nan() || c < 0.0)
+    {
+        rep.add(Kind::OutOfRange, format!("{what}'s cooldown is {c}; it must be 0 or more"));
+    }
     let cost = a.mana_cost();
     rep.non_negative(&format!("{what}'s mana cost"), cost);
     if cost > max_mana {
@@ -471,9 +476,9 @@ fn check_ability(rep: &mut Report, what: &str, a: &Ability, unit: &Unit, max_man
             }
             pos(rep, "duration", *duration);
         }
-        Ability::Heal { health_per_mana, health_per_second, range, .. } => {
+        Ability::Heal { health_per_mana, amount, range, .. } => {
             pos(rep, "health per mana", *health_per_mana);
-            pos(rep, "health per second", *health_per_second);
+            pos(rep, "health healed each time", *amount);
             pos(rep, "range", *range);
             if max_mana <= 0.0 {
                 rep.add(Kind::OutOfRange, format!("{what} heals with mana, but the unit has none"));
@@ -525,7 +530,7 @@ fn check_ability(rep: &mut Report, what: &str, a: &Ability, unit: &Unit, max_man
                 rep.add(Kind::OutOfRange, format!("{what} turns into nothing"));
             }
         }
-        Ability::Repair { .. } | Ability::Detection { .. } => {}
+        Ability::Detection { .. } => {}
     }
 }
 

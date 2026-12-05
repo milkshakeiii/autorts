@@ -180,7 +180,7 @@ It recomputes in the background after every change, or when the player asks, and
 - Whether deep-tech answers should count as much as answers in the opening set.
 
 - Section 2's strength formula has to be redone for the unit stats in [`units.md`](units.md): three attack types and defenses, mana, regen, movement types and the ability options.
-- How abilities add to strength.
+- How abilities add to strength. Henry (2026-12-05): every ability has a cooldown, and it counts toward the ability's point cost.
 - Resources: how many there are, and how they combine into C.
 - Research and upgrades: whether fights assume they're done, and what they cost.
 - Pairs that only work together, like a healer behind a tank. These could become extra rows.

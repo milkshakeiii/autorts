@@ -62,8 +62,10 @@ Henry has built creature-building systems a few times before. The attack system 
 - Abilities other than basic attacks cost mana.
 - The player chooses each ability's numbers, and every choice is priced.
 - A unit can have a **build ability**. How the building gets built (the worker stays until it's done, starts it and leaves, or is used up) is a property of that ability.
-- Units can have a **repair ability**.
-- Fliers can be workers, with build, repair and gathering abilities: "I want air workers to be possible." (2026-12-04)
+- Units can have a **repair ability**. Not needed for now: "we have heal" (2026-12-05).
+- Fliers can be workers, with build and gathering abilities: "I want air workers to be possible." (2026-12-04)
+- Every ability that's used has a **cooldown**, and it counts toward the ability's point cost (2026-12-05).
+- No friendly fire: area attacks and area spells hurt only enemies (2026-12-05).
 - Units can have a **gathering ability**, with numbers the player sets. Gathering both resources takes two gathering abilities, one for each. Buildings can also be set up in their data to work like gas extractors. Its kinds:
   - **one-per-node** gathering, or **multiples-ok** gathering;
   - **instant-deposit** gathering, or **carry-it-back** gathering.

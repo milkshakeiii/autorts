@@ -5,7 +5,7 @@ Henry's decisions of 2026-12-04.
 ## In a building rectangle
 
 - **HP**, which also sets how long the building takes to build.
-- **Health regen**. Units can also have a repair ability.
+- **Health regen**. Units could also have a repair ability; not needed for now (2026-12-05).
 - **Cost**: an adjustable stat. "We'll have to see, we might want to put a non-optional base cost."
 - **Defenses**: the same for all buildings. Strong against ranged, medium against special, weak against melee.
 - **Vision range**.

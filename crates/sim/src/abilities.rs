@@ -29,9 +29,15 @@ impl Game {
         {
             return Err(Refusal::NeedsResearch(r.clone()));
         }
-        // Turning invisibility off is free.
+        // Turning invisibility off is free and always allowed.
         let turning_off = matches!(a.rules, AbilityRules::Invisibility { .. }) && f.invisible.is_some();
-        if !turning_off && f.mana < a.rules.mana() {
+        if turning_off {
+            return Ok(());
+        }
+        if f.ability_cooldowns[ai] > 0 {
+            return Err(Refusal::CoolingDown);
+        }
+        if f.mana < a.rules.mana() {
             return Err(Refusal::NotEnoughMana);
         }
         Ok(())
@@ -112,11 +118,11 @@ impl Game {
         let rules = self.combat_kinds[kind].abilities[ai].rules.clone();
         match rules {
             AbilityRules::Invisibility { mana, ticks } => {
-                // Using it again turns it off.
-                let f = self.fighters.get_mut(&unit).unwrap();
-                if f.invisible.is_some() {
-                    f.invisible = None;
+                // Using it again turns it off. Its cooldown starts when it ends.
+                if self.fighters[&unit].invisible.is_some() {
+                    self.end_invisibility(unit);
                 } else {
+                    let f = self.fighters.get_mut(&unit).unwrap();
                     f.mana -= mana;
                     f.invisible = Some(ticks.unwrap_or(UNTIL_ATTACK));
                 }
@@ -129,12 +135,16 @@ impl Game {
                 }
                 f.hp -= health;
                 f.mana -= mana;
+                // Its cooldown starts when it wears off.
                 f.stim = Some((attack_percent, move_percent, ticks));
                 Ok(())
             }
             AbilityRules::Transform { into } => {
                 let first = *into.first().ok_or(Refusal::NoSuchAbility)?;
-                self.start_morph(unit, ai, first)
+                self.start_morph(unit, ai, first)?;
+                let c = self.combat_kinds[kind].abilities[ai].cooldown;
+                self.fighters.get_mut(&unit).unwrap().ability_cooldowns[ai] = c;
+                Ok(())
             }
             AbilityRules::Detection | AbilityRules::Heal { .. } | AbilityRules::Worker => Err(Refusal::Passive),
             _ => {
@@ -166,7 +176,10 @@ impl Game {
             .position(|a| matches!(&a.rules, AbilityRules::Transform { into } if into.contains(&into_kind)))
             .ok_or(Refusal::NoSuchAbility)?;
         self.check_ability(unit, ai)?;
-        self.start_morph(unit, ai, into_kind)
+        self.start_morph(unit, ai, into_kind)?;
+        let c = self.combat_kinds[self.world.unit(unit).unwrap().kind].abilities[ai].cooldown;
+        self.fighters.get_mut(&unit).unwrap().ability_cooldowns[ai] = c;
+        Ok(())
     }
 
     /// Whether two forms switch back and forth (like a Siege Tank and its sieged
@@ -208,8 +221,8 @@ impl Game {
         f.morph = Some((into, ticks));
         f.order = Order::Idle;
         f.target = None;
-        f.invisible = None;
         self.world.order_stop(&[unit]);
+        self.end_invisibility(unit);
         if self.tasks.contains_key(&unit) {
             self.leave_gathering(unit);
             self.tasks.remove(&unit);
@@ -225,11 +238,19 @@ impl Game {
         let (old_max, new_max) = (self.combat_kinds[old].health, self.combat_kinds[into].health);
         let max_mana = self.max_mana(owner, into);
         let attacks = self.combat_kinds[into].attacks.len();
+        // The new form's transformations start on their cooldowns, since it has just
+        // transformed; its other abilities start ready.
+        let ability_cooldowns: Vec<u32> = self.combat_kinds[into]
+            .abilities
+            .iter()
+            .map(|a| if matches!(a.rules, AbilityRules::Transform { .. }) { a.cooldown } else { 0 })
+            .collect();
         self.world.set_kind(unit, into);
         let f = self.fighters.get_mut(&unit).unwrap();
         f.hp = (f.hp * new_max / old_max.max(1)).max(1);
         f.mana = f.mana.min(max_mana);
         f.cooldowns = vec![0; attacks];
+        f.ability_cooldowns = ability_cooldowns;
         f.morph = None;
         f.target = None;
         f.order = Order::Idle;
@@ -275,7 +296,10 @@ impl Game {
         let (owner, kind) = (u.owner, u.kind);
         let rules = self.combat_kinds[kind].abilities[ai].rules.clone();
         let Some((at, _)) = self.cast_gap(unit, target) else { return };
-        self.fighters.get_mut(&unit).unwrap().mana -= rules.mana();
+        let cooldown = self.combat_kinds[kind].abilities[ai].cooldown;
+        let f = self.fighters.get_mut(&unit).unwrap();
+        f.mana -= rules.mana();
+        f.ability_cooldowns[ai] = cooldown;
         match rules {
             AbilityRules::Lockdown { ticks, .. } => {
                 if let CastTarget::Unit(id) = target {

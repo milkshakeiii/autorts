@@ -198,12 +198,13 @@ pub struct Summon {
 }
 
 /// An ability inside a unit. `research` names the research that unlocks it; without
-/// one, the unit has it from the start.
+/// one, the unit has it from the start. Every ability that's used has a `cooldown`
+/// (Henry, 2026-12-05); the ones that work by themselves (building, gathering,
+/// detection) don't.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Ability {
     Build { name: String, mode: BuildMode, buildings: Vec<String>, #[serde(default)] research: Option<String> },
-    Repair { name: String, #[serde(default)] research: Option<String> },
     Gather {
         name: String,
         resource: Resource,
@@ -237,6 +238,8 @@ pub enum Ability {
         /// Seconds. Without it, it lasts until the unit attacks.
         #[serde(default)]
         duration: Option<f64>,
+        /// Seconds before it can be used again, counted from when it ends.
+        cooldown: f64,
         #[serde(default)]
         research: Option<String>,
     },
@@ -248,22 +251,26 @@ pub enum Ability {
         attack_speed_percent: f64,
         move_speed_percent: f64,
         duration: f64,
+        /// Seconds before it can be used again, counted from when it ends.
+        cooldown: f64,
         #[serde(default)]
         research: Option<String>,
     },
-    /// Heals a hurt friendly unit, spending mana.
-    Heal { name: String, health_per_mana: f64, health_per_second: f64, range: f64, #[serde(default)] research: Option<String> },
+    /// Heals a hurt friendly unit, spending mana: `amount` each time, up to once
+    /// every `cooldown`.
+    Heal { name: String, health_per_mana: f64, amount: f64, cooldown: f64, range: f64, #[serde(default)] research: Option<String> },
     Lockdown {
         name: String,
         mana_cost: f64,
         range: f64,
         duration: f64,
         condition: LockdownCondition,
+        cooldown: f64,
         #[serde(default)]
         research: Option<String>,
     },
-    DefensiveMatrix { name: String, mana_cost: f64, range: f64, absorbs: f64, duration: f64, #[serde(default)] research: Option<String> },
-    Emp { name: String, mana_cost: f64, range: f64, radius: f64, #[serde(default)] research: Option<String> },
+    DefensiveMatrix { name: String, mana_cost: f64, range: f64, absorbs: f64, duration: f64, cooldown: f64, #[serde(default)] research: Option<String> },
+    Emp { name: String, mana_cost: f64, range: f64, radius: f64, cooldown: f64, #[serde(default)] research: Option<String> },
     PoisonCloud {
         name: String,
         mana_cost: f64,
@@ -272,6 +279,7 @@ pub enum Ability {
         damage: f64,
         duration: f64,
         can_kill: bool,
+        cooldown: f64,
         #[serde(default)]
         research: Option<String>,
     },
@@ -283,10 +291,11 @@ pub enum Ability {
         move_percent: f64,
         attack_percent: f64,
         duration: f64,
+        cooldown: f64,
         #[serde(default)]
         research: Option<String>,
     },
-    SpellAttack { name: String, mana_cost: f64, range: f64, damage: f64, attack_type: AttackType, #[serde(default)] research: Option<String> },
+    SpellAttack { name: String, mana_cost: f64, range: f64, damage: f64, attack_type: AttackType, cooldown: f64, #[serde(default)] research: Option<String> },
     /// Damage of a percentage of the target's maximum health (special damage, so
     /// special defense cuts it).
     Deathtouch {
@@ -295,20 +304,22 @@ pub enum Ability {
         range: f64,
         percent: f64,
         targets: Targets,
+        cooldown: f64,
         #[serde(default)]
         summons: Option<Summon>,
         #[serde(default)]
         research: Option<String>,
     },
-    /// Turns into another unit. The cost and time are the other unit's.
-    Transform { name: String, into: Vec<String>, #[serde(default)] research: Option<String> },
+    /// Turns into another unit. A pair of forms that switch back and forth do so for
+    /// free, in the quicker form's build time; otherwise the cost and time are the
+    /// new form's.
+    Transform { name: String, into: Vec<String>, cooldown: f64, #[serde(default)] research: Option<String> },
 }
 
 impl Ability {
     pub fn name(&self) -> &str {
         match self {
             Ability::Build { name, .. }
-            | Ability::Repair { name, .. }
             | Ability::Gather { name, .. }
             | Ability::Detection { name, .. }
             | Ability::Invisibility { name, .. }
@@ -328,7 +339,6 @@ impl Ability {
     pub fn research(&self) -> Option<&str> {
         match self {
             Ability::Build { research, .. }
-            | Ability::Repair { research, .. }
             | Ability::Gather { research, .. }
             | Ability::Detection { research, .. }
             | Ability::Invisibility { research, .. }
@@ -361,10 +371,28 @@ impl Ability {
         }
     }
 
-    /// Worker abilities (building, repairing, gathering) don't count toward the
-    /// energy part of Henry's cost rule.
+    /// The seconds before it can be used again, for abilities that are used.
+    pub fn cooldown(&self) -> Option<f64> {
+        match self {
+            Ability::Invisibility { cooldown, .. }
+            | Ability::Stim { cooldown, .. }
+            | Ability::Heal { cooldown, .. }
+            | Ability::Lockdown { cooldown, .. }
+            | Ability::DefensiveMatrix { cooldown, .. }
+            | Ability::Emp { cooldown, .. }
+            | Ability::PoisonCloud { cooldown, .. }
+            | Ability::SlowCloud { cooldown, .. }
+            | Ability::SpellAttack { cooldown, .. }
+            | Ability::Deathtouch { cooldown, .. }
+            | Ability::Transform { cooldown, .. } => Some(*cooldown),
+            Ability::Build { .. } | Ability::Gather { .. } | Ability::Detection { .. } => None,
+        }
+    }
+
+    /// Worker abilities (building, gathering) don't count toward the energy part of
+    /// Henry's cost rule.
     pub fn is_worker_ability(&self) -> bool {
-        matches!(self, Ability::Build { .. } | Ability::Repair { .. } | Ability::Gather { .. })
+        matches!(self, Ability::Build { .. } | Ability::Gather { .. })
     }
 }
 

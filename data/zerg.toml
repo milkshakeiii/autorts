@@ -65,6 +65,7 @@ at = "extractor"
 [[unit.ability]]
 kind = "invisibility"
 name = "Burrow"
+cooldown = 5
 research = "burrow"
 
 [[unit]]
@@ -93,6 +94,7 @@ targets = "ground"
 [[unit.ability]]
 kind = "invisibility"
 name = "Burrow"
+cooldown = 5
 research = "burrow"
 
 [[unit]]
@@ -121,12 +123,14 @@ effects = [{ kind = "poison", damage = 6, duration = 3 }]
 [[unit.ability]]
 kind = "transform"
 name = "Lurker Aspect"
+cooldown = 0
 into = ["lurker"]
 research = "lurker_aspect"
 
 [[unit.ability]]
 kind = "invisibility"
 name = "Burrow"
+cooldown = 5
 research = "burrow"
 
 [[unit]]
@@ -148,6 +152,7 @@ note = "Can't attack until burrowed"
 [[unit.ability]]
 kind = "transform"
 name = "Burrow"
+cooldown = 3
 into = ["lurker_burrowed"]
 
 [[unit]]
@@ -177,10 +182,12 @@ note = "a line of spines"
 [[unit.ability]]
 kind = "invisibility"
 name = "Burrowed"
+cooldown = 5
 
 [[unit.ability]]
 kind = "transform"
 name = "Unburrow"
+cooldown = 3
 into = ["lurker"]
 
 [[unit]]
@@ -210,6 +217,7 @@ note = "bounces 9, 3, 1"
 [[unit.ability]]
 kind = "transform"
 name = "Metamorphosis"
+cooldown = 0
 into = ["guardian", "devourer"]
 
 [[unit]]
@@ -278,6 +286,7 @@ note = "No attack"
 [[unit.ability]]
 kind = "slow_cloud"
 name = "Ensnare"
+cooldown = 5
 mana_cost = 75
 range = 9
 radius = 2
@@ -288,6 +297,7 @@ duration = 20
 [[unit.ability]]
 kind = "deathtouch"
 name = "Spawn Broodling"
+cooldown = 10
 mana_cost = 150
 range = 9
 percent = 50
@@ -315,6 +325,7 @@ note = "No attack. Loses Dark Swarm and Consume"
 [[unit.ability]]
 kind = "poison_cloud"
 name = "Plague"
+cooldown = 10
 mana_cost = 150
 range = 9
 radius = 2
@@ -325,6 +336,7 @@ can_kill = false
 [[unit.ability]]
 kind = "invisibility"
 name = "Burrow"
+cooldown = 5
 research = "burrow"
 
 [[unit]]

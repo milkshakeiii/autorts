@@ -128,6 +128,18 @@ Players can open it from the blueprint screen at any time. It shows:
 
 It recomputes in the background after every change and is marked out of date until it finishes. Lock-in waits for an up-to-date scorecard.
 
+## Henry's review notes (2026-12-04)
+
+1. "Wouldn't that mean the number of reference threats determines the magnitude of the adjustment?"
+   - Yes. Each threat counts 1/N.
+   - With 4 threats, a hole (best answer −1 instead of +0.5) costs about 19 points. With 8 threats it costs about 9, and with 16 about 5.
+   - Splitting one kind of threat into variants also makes answers to that kind count more.
+   - *Claude's proposed fix, not decided:* group the threats into kinds (melee ground, ranged ground, air, static defense, and later casters, cloak and so on). Each kind gets a fixed weight, and the weights add up to 1. Threats within a kind share their kind's weight. V becomes the weighted sum of best answers, so a hole in a whole kind always costs the same, however many threats exist.
+2. "It doesn't appear to account for the price of answers yet."
+   - The price of each answering unit is in the fights, because sides are matched by difficulty. An answer twice as hard to build brings half as many units, so it only scores well if it's proportionally stronger.
+   - What the fights don't see is the price of unlocking an answer at all: the prerequisite buildings and the time before the first one can be built. Tech depth's 1 + 0.15K multiplier is given back as strength by the cap, so a deep-tech answer at its cap scores the same as a first-tier one.
+   - Asked Henry which price he means.
+
 ## Open
 
 - What's inside a unit rectangle. This changes section 2.

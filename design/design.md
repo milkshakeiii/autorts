@@ -31,7 +31,8 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 
 Asked one at a time.
 
-- Does the way fights become the team's points (rules, section 5) make sense now, or is there a part you'd change?
+- By "the price of answers", do you mean the cost of each answering unit (already in the fights, since sides are matched by difficulty), or the cost of unlocking the answer at all: the prerequisite buildings and the time before you can build the first one, which the fights don't see?
 
 Still to ask later:
+- Weight the reference threats by kind, with fixed weights, so the number of threats doesn't set how much each one counts? (See the review notes in [`team-value-rules.md`](team-value-rules.md).)
 - Inside a unit rectangle, what do you set? Do you type numbers freely (health, damage, range, speed), pick from a menu of parts (a weapon, an armor type, a way of moving), or a mix?

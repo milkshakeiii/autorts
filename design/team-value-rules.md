@@ -65,7 +65,9 @@ The threats are a fixed set of unit types, each built exactly at its cap. The fi
 Henry chose goldfishing for the base value (2026-12-04). The details below are Claude's draft.
 
 - The bot plays the faction alone, with no enemy, on a standard map from the normal start, using a fixed seed.
-- It builds to put as much army strength on the field as it can. **Open:** this, or the mixed army it would build in a real match.
+- It builds to put as much army strength on the field as it can (Henry, 2026-12-04: "otherwise you could game it by putting in something inefficient that you're not going to use in real play").
+- The best build for minute 4 isn't the best for minute 12: a rush against an economy build. So the goldfish runs once per checkpoint, each run building for the most strength at its own checkpoint.
+- Finding those builds takes a build-order planner. That belongs to the bot work, along with the general RTS player.
 - **Army strength** at a moment is Σ s (section 2) over the faction's living combat units and attacking buildings. Workers and other buildings don't count.
   - Adding s is consistent with Lanchester: N identical units have N × s.
 - The test reads army strength at three checkpoints: 4, 8 and 12 minutes of game time.
@@ -160,7 +162,7 @@ It recomputes in the background after every change, or when the player asks, and
 
 ## Open
 
-- What the goldfish bot builds, and the reference faction.
+- The reference faction for the goldfish.
 - The lever L.
 - Whether deep-tech answers should count as much as answers in the opening set.
 

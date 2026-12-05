@@ -13,6 +13,8 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 - The sprite library is 3D models, rendered down to pixel sprites at each unit's size and colors, the way Brood War's units were made. ("That sounds cool, let's do that.")
   - **Reopened** the same evening: "Maybe this is a reason to use pixel art." A subagent is researching whether Nano Banana can output sprite sheets that animate a full unit.
 - The first playable gets a full attempt at art, with facings and animations, from whichever route passes the test: "it's AI generated, after all."
+- **Henry is consulted on the real skins.** For the skins we add beyond the test units, ask Henry about theme, artistic direction and color palette before making them. The test units (Megabeast, Dinosaur, Airship) don't set the direction.
+- **Test custom recoloring before going far into artistic design.** Player color customization should be tried on generated sprites first, since how well sprites recolor may shape the art direction and palette. The PixelLab test only checks a simple version: shifting the blue team band into 8 fixed player colors.
 
 ## Can Nano Banana make the sprites? Research summary (2026-12-04)
 

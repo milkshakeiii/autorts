@@ -65,13 +65,13 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Matches: both live play against another player and play against someone's saved faction run by the bot are options. Start with playing against the AI, for testing.
 - The first matches try the experiment: the player places buildings and queues units, and the bot controls the units. "We'll consider other playstyles if we have to."
 - A unit's look is picked from a library of sprites, with color customization available (proposed, with a question mark).
-- A player can only pick sprites that fit the unit.
+- A player can only pick sprites that fit the unit: its movement type and attack type, not its size.
 
 ## Open questions
 
 Asked one at a time.
 
-- Which of a unit's properties must its sprite fit: movement type, attack type, size, or others? Each one multiplies how many sprites the library needs.
+- Since sprites don't have to fit size, how does a unit's size show? The sprite is drawn bigger or smaller to match (which blurs or blocks up pixel art unless it's by whole multiples), it stays its own size and only the unit's footprint changes, or something else?
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

@@ -751,11 +751,22 @@ def terrain_ew_gif(lanes: list[tuple], name: str, title: str, W: int, lane_h: in
     for i, (lab, u, (wr, wk), (jr, jk), d, v, stride) in enumerate(lanes):
         walk = load_char(u, wr)["anims"][(wk, "east")]
         cross = load_char(u, jr)["anims"][(jk, "east")]
-        wa = (float(np.mean([_feet_x(f) for f in walk])), _feet_anchor(walk)[1])
-        ca = (_feet_x(cross[0]), _feet(cross[0])[1])
+        # x: the middle of the body, so the walk and the jump hand over without a jump in
+        # the body (the Dinosaur's feet sit 11 px further back in its jump than in its walk)
+        wa = (float(np.mean([np.median(np.nonzero(opaque(f))[1]) for f in walk])), _feet_anchor(walk)[1])
+        ca = (float(np.median(np.nonzero(opaque(cross[0]))[1])), _feet(cross[0])[1])
         f0 = _feet(cross[0])[1]
         plan = _crossing(cross, "air", d == "west", [f0 - _feet(f)[1] for f in cross])
         D = carry * v * (sum(1 for q in plan if 0 < q[2] < 1) + 1)
+        # where the feet are, ahead of and behind that middle (facing east): the front foot
+        # as it takes off, the back foot as it lands, from the bottom 15% of the body
+        def foot_span(f):
+            ys, xs = np.nonzero(opaque(f))
+            sel = ys >= ys.max() - max(3, round(0.15 * (ys.max() - ys.min())))
+            return xs[sel].min() - ca[0], xs[sel].max() - ca[0]
+        a1 = max(q[0] for q in plan if 0 < q[2] < 1)
+        front = foot_span(cross[0])[1]
+        back = min(foot_span(f)[0] for f in cross[a1 + 1:]) if a1 + 1 < len(cross) else foot_span(cross[-1])[0]
         if d == "west":
             walk = [f[:, ::-1] for f in walk]
             cross = [f[:, ::-1] for f in cross]
@@ -763,8 +774,10 @@ def terrain_ew_gif(lanes: list[tuple], name: str, title: str, W: int, lane_h: in
             ca = (cross[0].shape[1] - 1 - ca[0], ca[1])
         east = d == "east"
         x0 = -16 if east else W + 16
-        take = xc if east else xc + cliff + D
-        land = xc + cliff + D if east else xc
+        # takes off with its front foot at the edge, lands with its back foot clear of the
+        # cliff column (and, going down, the carried distance past it)
+        take = xc - front if east else xc + cliff + D + front
+        land = xc + cliff + D - back if east else xc + back
         t_in = round(abs(take - x0) / v)
         t_out = round((W + 16 - land) / v) if east else round((land + 16) / v)
         y_low = i * lane_h + lane_h - 10
@@ -824,6 +837,109 @@ def terrain_ew_gifs() -> list[Path]:
                         ("west: up", "dinosaur", dw, dj, "west", 4, DINO_STRIDE["east"])],
                        "terrain_ew_dinosaur.gif", "Dinosaur crossing a north-south cliff, high ground west, x2",
                        W=420, lane_h=142, scale=2)
+    return [a, b]
+
+
+def _north_cliff(W: int, H: int, yt: int, yb: int) -> Image.Image:
+    """A cliff facing north: low ground north of yt, the one-tile cliff row from yt to yb,
+    high ground south of yb. The rock face can't be seen from the south, so the cliff row is
+    low ground in the plateau's shadow, and the plateau's north edge is a rocky rim."""
+    a = np.zeros((H, W, 3), np.uint8)
+    a[:yt] = (82, 92, 70)
+    a[yt:yb] = (64, 72, 54)
+    a[yb:] = (104, 112, 84)
+    a[yb:yb + 4] = (112, 92, 72)
+    a[yb:yb + 4, ::5] = (92, 74, 58)
+    a[yb - 1:yb + 1] = (70, 58, 46)
+    return Image.fromarray(a, "RGB")
+
+
+def terrain_north_gif(lanes: list[tuple], name: str, title: str, L: int, yt: int, scale: int,
+                      cliff: int = 32, carry: float = 0.5) -> Path:
+    """A one-tile cliff facing north, high ground to the south (Henry, 2026-12-05: "we'll want
+    to be aware of what's different there vs. the other directions"). Each lane: (label,
+    unit, (walk route, animation), (jump route, animation), "north" (down) or "south" (up),
+    v px a tick, stride px a walk frame or None (a frame every 2 ticks), anchor "feet" or
+    "canvas", lane width).
+
+    The height is an illusion, a one-tile cliff drawn one tile tall, and here the face is
+    hidden behind the plateau with a tile of low ground at its foot. To land where it can be
+    seen, a unit dropping off northward travels two tiles over the ground: the hidden tile
+    and the cliff row. On screen that's one tile north, because the one-tile drop gives
+    back a tile. The ground travel goes at an even speed and the drop eases (slow, then
+    falling), so the path leaps up the screen and flattens. Going up southward is the
+    reverse. As elsewhere the unit carries half its walking speed through the air."""
+    yb = yt + cliff
+    H = yb + L + 12
+    W = sum(l[8] for l in lanes)
+    base = _north_cliff(W, H, yt, yb)
+    font = soldier.font(15)
+    Ls = []
+    for (lab, u, (wr, wk), (jr, jk), d, v, stride, anchor, lw) in lanes:
+        walk = load_char(u, wr)["anims"][(wk, d)]
+        cross = load_char(u, jr)["anims"][(jk, d)]
+        tail = d == "north"
+        if anchor == "feet":
+            ca, wa = _feet(cross[0], tail), _feet_anchor(walk, tail)
+            lift = [ca[1] - _feet(f, tail)[1] for f in cross]
+        else:
+            ca, lift = _anchor(cross), None
+            wa = ca if walk[0].shape == cross[0].shape else _anchor(walk)
+        up_ = d == "south"
+        plan = _crossing(cross, "air", up_, lift)
+        D = carry * v * (sum(1 for q in plan if 0 < q[2] < 1) + 1)
+        if up_:
+            take, y_in0, sg = yt - D, yt - D - L, 1
+        else:
+            take, y_in0, sg = yb, yb + L, -1
+        Ls.append(dict(walk=walk, cross=cross, wa=wa, ca=ca, plan=plan, v=v, stride=stride, D=D, up=up_,
+                       take=take, y_in0=y_in0, sg=sg, t_in=round(L / v), t_out=round(L / v), lw=lw))
+    total = max(q["t_in"] + len(q["plan"]) + q["t_out"] for q in Ls)
+    out = []
+    for t in range(total):
+        im = base.copy()
+        x0 = 0
+        for Q in Ls:
+            v, plan = Q["v"], Q["plan"]
+            wf = (lambda k: Q["walk"][int(v * k / Q["stride"]) % len(Q["walk"])]) if Q["stride"] else                  (lambda k: Q["walk"][(k // 2) % len(Q["walk"])])
+            if t < Q["t_in"]:
+                fr, an, y = wf(t), Q["wa"], Q["y_in0"] + Q["sg"] * v * t
+            elif t < Q["t_in"] + len(plan):
+                f, sh, uu = plan[t - Q["t_in"]]
+                fr, an = Q["cross"][f], Q["ca"]
+                ground = (2 * cliff + Q["D"]) * uu
+                y = Q["take"] + ground - cliff * sh if Q["up"] else Q["take"] - ground + cliff * sh
+            else:
+                k = t - Q["t_in"] - len(plan)
+                end = yb if Q["up"] else yt - Q["D"]
+                fr, an, y = wf(k), Q["wa"], end + Q["sg"] * v * k
+            sp = Image.fromarray(fr, "RGBA")
+            im.paste(sp, (round(x0 + Q["lw"] / 2 - an[0]), round(y - an[1])), sp)
+            x0 += Q["lw"]
+        big = im.resize((W * scale, H * scale), Image.NEAREST)
+        frame = Image.new("RGB", (W * scale, H * scale + 48), (30, 30, 30))
+        frame.paste(big, (0, 48))
+        dr = ImageDraw.Draw(frame)
+        dr.text((6, 4), title, fill=(240, 240, 240), font=font)
+        x0 = 0
+        for lane in lanes:
+            dr.text((x0 * scale + 6, 26), lane[0], fill=(200, 200, 160), font=font)
+            x0 += lane[8]
+        out.append(frame)
+    p = HERE / "previews" / name
+    save_gif(out, p, 50)
+    return p
+
+
+def terrain_north_gifs() -> list[Path]:
+    sw, sj = ("l1", "walk_pmm"), ("l1", "jump")
+    a = terrain_north_gif([("north: down", "scout", sw, sj, "north", 2, None, "canvas", 64),
+                           ("south: up", "scout", sw, sj, "south", 2, None, "canvas", 64)],
+                          "terrain_north_scout.gif", "Scout, cliff facing north, x3", L=80, yt=110, scale=3)
+    dw, dj = ("l2ns", "walk_pmm"), ("l2", "jump_r2")
+    b = terrain_north_gif([("north: down", "dinosaur", dw, dj, "north", 4, DINO_STRIDE["south"], "feet", 130),
+                           ("south: up", "dinosaur", dw, dj, "south", 4, DINO_STRIDE["south"], "feet", 130)],
+                          "terrain_north_dinosaur.gif", "Dinosaur, cliff facing north, x2", L=110, yt=140, scale=2)
     return [a, b]
 
 
@@ -1020,6 +1136,7 @@ def main() -> None:
     terrain_dino_r4_gif()
     terrain_scout_carried_gif()
     terrain_ew_gifs()
+    terrain_north_gifs()
     (HERE / "work" / "metrics.json").write_text(json.dumps(metrics, indent=1, default=str))
     head = ("| Unit | Route | Animation | Dir | Frames | Area vs rotation (min, max) | Lowest-row drift px | "
             "Centre drift px | Team share vs rotation | Min IoU | Loop ratio | Flagged |\n|" + "---|" * 12)

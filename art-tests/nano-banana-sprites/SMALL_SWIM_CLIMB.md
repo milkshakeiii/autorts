@@ -195,4 +195,22 @@ Henry: "a flat sideways jump does not read as going up or down a cliff. "drawing
 
 **Henry's verdict (2026-12-05):** "yes, that looks about right. I think the diagonal lines on the cliff are just going the wrong direction (or the directions are backwards)". The placeholder hatching sloped up to the east, against the drop; it now slopes down to the east. So east-west crossings pass, and the jump question is settled in every direction tested. The GIFs: [`previews/terrain_ew_scout.gif`](previews/terrain_ew_scout.gif) (×3), [`previews/terrain_ew_dinosaur.gif`](previews/terrain_ew_dinosaur.gif) (×2).
 
-Not tried: a cliff facing north, with high ground to the south. There the rock face can't be seen, and per the same illusion a unit dropping off northward lands where the high ground hides it, unless it jumps clear. That's for the terrain tiles in Stage 7.
+**Henry, on the GIFs with the hatching fixed (2026-12-05):** "the dinosaur jumping up lands too far east (lands short) but yes, the concept is proven out. there might be some human judgement needed but we can get to animations that I'm happy with, which is actually pretty impressive in terms of how far this technology has progressed."
+
+**Why the Dinosaur landed short going west:** facing east or west, its jump frames draw its feet about 11 px further back on its body than its walk frames do. Placing every frame by its feet's x kept the feet steady but slid the body 11 px backward when the jump began, so it landed short. Now the body's middle (the median column of its pixels) sets x for walks and jumps alike, so nothing slides. The feet set where it takes off and lands: its front foot at the cliff column's edge at takeoff, and its back foot just clear of the column at landing. The carried half speed goes before the takeoff going up and after the landing going down. The re-rendered GIFs replace the ones above.
+
+Not tried in this round: a cliff facing north, with high ground to the south. There the rock face can't be seen, and per the same illusion a unit dropping off northward lands where the high ground hides it, unless it jumps clear. Round 6 mocks it.
+
+## Round 6: a cliff facing north (2026-12-05)
+
+Henry: "I think we should probably do north-facing cliffs because we'll want to be aware of what's different there vs. the other directions." No generations: a unit faces north going down and south going up, so it uses the north and south jumps that already passed ([`check.py`](check.py) `terrain_north_gifs`). The GIFs: [`previews/terrain_north_scout.gif`](previews/terrain_north_scout.gif) (×3), [`previews/terrain_north_dinosaur.gif`](previews/terrain_north_dinosaur.gif) (×2). Each has a lane dropping off northward and a lane going up southward.
+
+What's different from the other facings (Claude's read, before Henry's verdict):
+- **The face is hidden.** The plateau is drawn a tile higher than its footprint, so its north edge covers the tile of low ground at its foot. On screen there's low ground, then the plateau's rim.
+- **The band is still a tile.** The sim's cliff is a one-tile band in screen tiles, whichever way it faces. Here the band is the first visible row of low ground, which walkers can't enter. The mock draws it in the plateau's shadow; real tile art might make it scree or rubble. That's for the terrain skin.
+- **The path's shape.** Dropping off northward, the unit travels two tiles over the ground, the hidden tile and the band, while dropping one tile. On screen that nets one tile north, the same distance as every other crossing. The ground travel goes at an even speed and the drop eases (slow, then falling), so the unit leaps up the screen and then settles. Going up southward is the reverse: at first the rise cancels most of the southward travel, so the unit hops nearly in place, then it moves onto the plateau as the rise slows.
+- **Nothing new for the sim.** The crossing is one tile plus the carried half speed on screen, like the other facings. Only the client's path curve depends on which way the cliff faces.
+- **No unit is drawn behind the plateau.** On these paths the feet stay north of the rim until the landing, so the high ground never needs to cover a unit.
+- **No new art for units.** Their north and south jumps serve both kinds of cliff.
+
+**Henry's verdict:** to come.

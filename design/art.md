@@ -31,6 +31,8 @@ A subagent researched this; the hands-on test is [`../art-tests/nano-banana-spri
   - It passes no reference images.
   - Its 64-colour and 6-bit options are DOS-specific.
 
+- The first playable gets a full attempt at art, with facings and animations, from whichever route passes the test: "it's AI generated, after all."
+
 ## Soldier test results (2026-12-04)
 
 The first test run used one clockwork soldier: [`../art-tests/nano-banana-sprites/soldier/RESULTS.md`](../art-tests/nano-banana-sprites/soldier/RESULTS.md).

@@ -58,12 +58,13 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
   - abilities on buildings, turning into another building, garrison and moving buildings are left out of v1.
 - A research is a line inside the building that researches it, with a wire to each unit it improves. It can raise stats, give an ability, or both.
 - No limit on how many abilities a unit carries until there's a need for one.
+- v1 has cloak and detection. Cloak breaks when the unit attacks, which makes it "slightly less punishing if you don't want to have to put detection into every army."
 
 ## Open questions
 
 Asked one at a time.
 
-- Should v1 have cloak and detection?
+- Buildings have no abilities in v1. Can a building still detect, like Brood War's missile turret, or is detection only on units?
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

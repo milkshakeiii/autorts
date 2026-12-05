@@ -65,6 +65,7 @@ Henry has built creature-building systems a few times before. The attack system 
 
 - No limit on how many abilities one unit can carry. That "can wait until we see a need for it."
 
-## Not covered yet (Claude's list)
+## Cloak and detection
 
-- Cloak and detection.
+- v1 has cloak and detection.
+- Cloak breaks when the unit attacks. "That makes it slightly less punishing if you don't want to have to put detection into every army."

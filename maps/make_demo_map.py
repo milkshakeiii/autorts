@@ -87,28 +87,52 @@ for y in range(N):
     for x in range(N):
         if over[y][x]: g[y][x] = over[y][x]
 
+# --- symmetry, checked before the north-facing cliffs below break it on purpose ----------
+for y in range(N):
+    for x in range(N):
+        assert g[y][x] == {START1: START2, START2: START1}.get(g[N-1-y][N-1-x], g[N-1-y][N-1-x]), "not symmetric"
+
+# --- north-facing cliffs ---------------------------------------------------------------
+# Henry (2026-12-05): "north-facing cliffs don't have a blocked-off row". The plateau
+# hides a north-facing rock face, so the row in front of it is low ground in the
+# plateau's shadow, and the cliff is a wall along the edge. The game finds the walls
+# itself, wherever high ground meets low ground with no ramp. A north-facing cliff
+# tile is one with low ground to its north and high ground to its south (corners keep
+# their cliff, which belongs to the east or west face).
+north = [(x, y) for y in range(1, N - 1) for x in range(N)
+         if g[y][x] == CLIFF and lvl[y - 1][x] == 0 and g[y - 1][x] != CLIFF and g[y + 1][x] == HIGH]
+for (x, y) in north:
+    g[y][x] = LOW
+    lvl[y][x] = 0
+
 # --- checks ----------------------------------------------------------------------------
 WALK = {LOW, HIGH, RAMP, START1, START2, BASE}
+def level(x, y):
+    return None if g[y][x] == RAMP else lvl[y][x]
 def bfs(sx, sy):
     d = {(sx, sy): 0}; q = deque([(sx, sy)])
     while q:
         x, y = q.popleft()
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             xx, yy = x + dx, y + dy
-            if 0 <= xx < N and 0 <= yy < N and (xx, yy) not in d and g[yy][xx] in WALK:
-                d[(xx, yy)] = d[(x, y)] + 1; q.append((xx, yy))
+            if not (0 <= xx < N and 0 <= yy < N) or (xx, yy) in d or g[yy][xx] not in WALK:
+                continue
+            a, b = level(x, y), level(xx, yy)
+            if a is not None and b is not None and a != b:
+                continue  # a wall: high ground meeting low ground
+            d[(xx, yy)] = d[(x, y)] + 1; q.append((xx, yy))
     return d
 d = bfs(12, 11)
 s2 = sym(12, 11)
+d2 = bfs(*s2)
 bases = [(x, y) for y in range(N) for x in range(N) if g[y][x] == BASE]
 assert s2 in d, "player 2's start isn't reachable on foot"
 assert all(b in d for b in bases), "a base isn't reachable on foot"
-for y in range(N):
-    for x in range(N):
-        assert g[y][x] == {START1: START2, START2: START1}.get(g[N-1-y][N-1-x], g[N-1-y][N-1-x]), "not symmetric"
+assert all(b in d2 for b in bases), "a base isn't reachable on foot from player 2"
 counts = {c: sum(row.count(c) for row in g) for c in (MATTER, ENERGY)}
 report = (f"ground path between starts: {d[s2]} tiles; matter patches: {counts[MATTER]}; "
-          f"energy nodes: {counts[ENERGY] // 4}; expansions besides the mains: {len(bases) // 12}")
+          f"energy nodes: {counts[ENERGY] // 4}; expansions besides the mains: {len(bases) // 12}; "
+          f"north-facing cliff tiles turned to low ground: {len(north)}")
 
 here = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(here, 'demo.txt'), 'w') as f:

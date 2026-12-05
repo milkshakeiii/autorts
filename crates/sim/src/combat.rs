@@ -8,7 +8,6 @@
 
 use crate::data::{Ability, AreaShape, AttackType, Defenses, Effect, Faction, LockdownCondition, Rules, Stat, Targets};
 use crate::game::{Game, dist_to_rect};
-use crate::map::{Map, Tile};
 use crate::terrain::{Pos, TILE};
 use crate::world::TICKS_PER_SECOND;
 
@@ -348,49 +347,6 @@ pub(crate) fn combat_rules(factions: &[Faction], rules: &Rules) -> (Vec<CombatKi
         }
     }
     (units, buildings)
-}
-
-/// The height of every tile, for sight: 0 low ground, 1 ramps, 2 high ground and
-/// cliffs. Other tiles (water, resources, start and base spots) take the height of
-/// the nearest low or high ground.
-pub(crate) fn heights(map: &Map) -> Vec<u8> {
-    let (w, h) = (map.width(), map.height());
-    let mut out = vec![u8::MAX; w * h];
-    let mut q = std::collections::VecDeque::new();
-    for y in 0..h {
-        for x in 0..w {
-            let v = match map.tile(x, y) {
-                Tile::Low => Some(0),
-                Tile::Ramp => Some(1),
-                Tile::High | Tile::Cliff => Some(2),
-                _ => None,
-            };
-            if let Some(v) = v {
-                out[y * w + x] = v;
-                q.push_back((x, y));
-            }
-        }
-    }
-    while let Some((x, y)) = q.pop_front() {
-        let v = out[y * w + x];
-        for (dx, dy) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
-            let (nx, ny) = (x as i32 + dx, y as i32 + dy);
-            if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 {
-                continue;
-            }
-            let i = ny as usize * w + nx as usize;
-            if out[i] == u8::MAX {
-                out[i] = v;
-                q.push_back((nx as usize, ny as usize));
-            }
-        }
-    }
-    for v in out.iter_mut() {
-        if *v == u8::MAX {
-            *v = 0;
-        }
-    }
-    out
 }
 
 /// Something that can be attacked.

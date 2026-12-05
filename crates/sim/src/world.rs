@@ -463,7 +463,7 @@ impl World {
             let (mx, my) = if len <= speed { (vx, vy) } else { (vx * speed / len, vy * speed / len) };
             let layer = &self.layers[layer_i];
             let tries = [Pos::new(pos.x + mx as i32, pos.y + my as i32), Pos::new(pos.x + mx as i32, pos.y), Pos::new(pos.x, pos.y + my as i32)];
-            let new = tries.into_iter().find(|&p| layer.open_at(p)).unwrap_or(pos);
+            let new = tries.into_iter().find(|&p| layer.can_move(pos, p)).unwrap_or(pos);
             self.units[i].pos = new;
             // Stuck: barely closer after a tick of trying.
             let progress = d - new.dist(target);
@@ -559,10 +559,10 @@ impl World {
         let push_j = overlap * share_j / 4;
         let ni = Pos::new(pi.x - (dx * push_i / d) as i32, pi.y - (dy * push_i / d) as i32);
         let nj = Pos::new(pj.x + (dx * push_j / d) as i32, pj.y + (dy * push_j / d) as i32);
-        if self.layers[li].open_at(ni) {
+        if self.layers[li].can_move(pi, ni) {
             self.units[i].pos = ni;
         }
-        if self.layers[lj].open_at(nj) {
+        if self.layers[lj].can_move(pj, nj) {
             self.units[j].pos = nj;
         }
         // Chain arrival.

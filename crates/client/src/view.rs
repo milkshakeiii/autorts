@@ -129,6 +129,29 @@ pub fn draw_world(fb: &mut Framebuffer, map: &Map, cam: Camera) {
             }
         }
     }
+    draw_walls(fb, map, cam, (tx0, ty0, tx1, ty1));
+}
+
+/// Walls, where high ground meets low ground with no ramp or cliff row between (a
+/// north-facing cliff): a dark line along the edge, on the high side.
+fn draw_walls(fb: &mut Framebuffer, map: &Map, cam: Camera, (tx0, ty0, tx1, ty1): (usize, usize, usize, usize)) {
+    let heights = autorts_sim::terrain::heights(map);
+    let w = map.width();
+    let wall = |a: (usize, usize), b: (usize, usize)| {
+        let (ta, tb) = (map.tile(a.0, a.1), map.tile(b.0, b.1));
+        ta != Tile::Cliff && tb != Tile::Cliff && (heights[a.1 * w + a.0] as i32 - heights[b.1 * w + b.0] as i32).abs() >= 2
+    };
+    for ty in ty0..ty1 {
+        for tx in tx0..tx1 {
+            let (sx, sy) = (tx as i32 * TILE_PX - cam.x, ty as i32 * TILE_PX - cam.y);
+            if ty + 1 < map.height() && wall((tx, ty), (tx, ty + 1)) && sy + TILE_PX + 1 < VIEW_H {
+                fb.fill_rect(sx, sy + TILE_PX - 1, TILE_PX, 3, palette::CLIFF);
+            }
+            if tx + 1 < w && wall((tx, ty), (tx + 1, ty)) && sy < VIEW_H {
+                fb.fill_rect(sx + TILE_PX - 1, sy, 3, TILE_PX.min(VIEW_H - sy), palette::CLIFF);
+            }
+        }
+    }
 }
 
 /// The minimap's size in logical pixels: one pixel per tile.

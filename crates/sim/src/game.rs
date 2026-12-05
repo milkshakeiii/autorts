@@ -9,10 +9,10 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::combat::{BuildingCombat, CombatKind, Fighter, Target, Vision, combat_rules, heights};
+use crate::combat::{BuildingCombat, CombatKind, Fighter, Target, Vision, combat_rules};
 use crate::data::{Ability, BuildMode, Cost, Deposit, Faction, Placement, Resource, Rules, Sharing};
 use crate::map::{Map, Tile};
-use crate::terrain::{Pos, SUB, TILE};
+use crate::terrain::{Pos, SUB, TILE, heights};
 use crate::world::{TICKS_PER_SECOND, World};
 
 /// A match's resource amounts, from the TOML file beside its map.

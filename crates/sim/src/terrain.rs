@@ -1,5 +1,10 @@
-//! Where units can be: which tiles each kind of movement can enter, and paths
-//! between tiles.
+//! Where units can be: which tiles each kind of movement can enter, the walls
+//! between tiles, and paths.
+//!
+//! A wall stands wherever high ground meets low ground with no ramp between: a
+//! north-facing cliff, which has no row of rock tiles of its own (Henry,
+//! 2026-12-05: "north-facing cliffs don't have a blocked-off row"). Walkers can't
+//! cross a wall; climbers and fliers can.
 //!
 //! Positions are fixed-point: [`SUB`] sub-pixels per world pixel, so every step of
 //! the simulation is whole-number arithmetic and repeats exactly.
@@ -80,8 +85,51 @@ pub fn can_enter(tile: Tile, mask: u8) -> bool {
     }
 }
 
-/// Which tiles one class of unit can stand on: a movement mask, and whether the
-/// unit is too big for one-tile gaps.
+/// The height of every tile, for walls and sight: 0 low ground, 1 ramps, 2 high
+/// ground and cliffs. Other tiles (water, resources, start and base spots) take the height of
+/// the nearest low or high ground.
+pub fn heights(map: &Map) -> Vec<u8> {
+    let (w, h) = (map.width(), map.height());
+    let mut out = vec![u8::MAX; w * h];
+    let mut q = std::collections::VecDeque::new();
+    for y in 0..h {
+        for x in 0..w {
+            let v = match map.tile(x, y) {
+                Tile::Low => Some(0),
+                Tile::Ramp => Some(1),
+                Tile::High | Tile::Cliff => Some(2),
+                _ => None,
+            };
+            if let Some(v) = v {
+                out[y * w + x] = v;
+                q.push_back((x, y));
+            }
+        }
+    }
+    while let Some((x, y)) = q.pop_front() {
+        let v = out[y * w + x];
+        for (dx, dy) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+            let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+            if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 {
+                continue;
+            }
+            let i = ny as usize * w + nx as usize;
+            if out[i] == u8::MAX {
+                out[i] = v;
+                q.push_back((nx as usize, ny as usize));
+            }
+        }
+    }
+    for v in out.iter_mut() {
+        if *v == u8::MAX {
+            *v = 0;
+        }
+    }
+    out
+}
+
+/// Which tiles one class of unit can stand on, and which walls it can't cross: a
+/// movement mask, and whether the unit is too big for one-tile gaps.
 #[derive(Clone, Debug)]
 pub struct Layer {
     pub mask: u8,
@@ -89,6 +137,9 @@ pub struct Layer {
     pub w: i32,
     pub h: i32,
     open: Vec<bool>,
+    heights: Vec<u8>,
+    /// Climbers and fliers go over walls.
+    over_walls: bool,
 }
 
 impl Layer {
@@ -102,6 +153,11 @@ impl Layer {
     pub fn with_blocked(map: &Map, mask: u8, wide: bool, blocked: Option<&[bool]>) -> Layer {
         let (w, h) = (map.width() as i32, map.height() as i32);
         let flies = mask & FLY != 0;
+        let heights = heights(map);
+        let over_walls = mask & (FLY | CLIMB) != 0;
+        let crossable = |ax: i32, ay: i32, bx: i32, by: i32| {
+            over_walls || (heights[(ay * w + ax) as usize] as i32 - heights[(by * w + bx) as usize] as i32).abs() < 2
+        };
         let base: Vec<bool> = (0..h)
             .flat_map(|y| (0..w).map(move |x| (x, y)))
             .map(|(x, y)| {
@@ -113,12 +169,45 @@ impl Layer {
             base
         } else {
             let at = |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h && base[(y * w + x) as usize];
+            // Every tile around must be open, and none behind a wall.
             (0..h)
                 .flat_map(|y| (0..w).map(move |x| (x, y)))
-                .map(|(x, y)| (-1..=1).all(|dy| (-1..=1).all(|dx| at(x + dx, y + dy))))
+                .map(|(x, y)| (-1..=1).all(|dy| (-1..=1).all(|dx| at(x + dx, y + dy) && crossable(x, y, x + dx, y + dy))))
                 .collect()
         };
-        Layer { mask, wide, w, h, open }
+        Layer { mask, wide, w, h, open, heights, over_walls }
+    }
+
+    /// Whether a unit can step straight between two neighbouring tiles without a
+    /// wall in the way. A diagonal step needs both ways round to be clear.
+    pub fn crossable(&self, ax: i32, ay: i32, bx: i32, by: i32) -> bool {
+        if self.over_walls {
+            return true;
+        }
+        let h = |x: i32, y: i32| self.heights[(y.clamp(0, self.h - 1) * self.w + x.clamp(0, self.w - 1)) as usize] as i32;
+        let pair = |ax: i32, ay: i32, bx: i32, by: i32| (h(ax, ay) - h(bx, by)).abs() < 2;
+        if ax == bx || ay == by {
+            pair(ax, ay, bx, by)
+        } else {
+            pair(ax, ay, bx, ay) && pair(bx, ay, bx, by) && pair(ax, ay, ax, by) && pair(ax, by, bx, by)
+        }
+    }
+
+    /// Whether a unit at `from` can move to `to` this tick: `to` is open, and no wall
+    /// lies between their tiles.
+    pub fn can_move(&self, from: Pos, to: Pos) -> bool {
+        if !self.open_at(to) {
+            return false;
+        }
+        let (a, b) = (from.tile(), to.tile());
+        if a == b || self.over_walls {
+            return true;
+        }
+        if (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1 {
+            self.crossable(a.0, a.1, b.0, b.1)
+        } else {
+            self.line_open(from, to)
+        }
     }
 
     pub fn open(&self, tx: i32, ty: i32) -> bool {
@@ -161,17 +250,23 @@ impl Layer {
         None
     }
 
-    /// Whether a straight walk from `a` to `b` stays on open tiles. Samples every
-    /// quarter tile, plus both ends.
+    /// Whether a straight walk from `a` to `b` stays on open tiles and crosses no
+    /// wall. Samples every quarter tile, plus both ends.
     pub fn line_open(&self, a: Pos, b: Pos) -> bool {
         let len = a.dist(b);
         let step = (TILE / 4) as i64;
         let n = (len / step).max(1);
+        let mut last = a.tile();
         for i in 0..=n {
             let p = Pos::new(a.x + ((b.x - a.x) as i64 * i / n) as i32, a.y + ((b.y - a.y) as i64 * i / n) as i32);
             if !self.open_at(p) {
                 return false;
             }
+            let t = p.tile();
+            if t != last && !self.crossable(last.0, last.1, t.0, t.1) {
+                return false;
+            }
+            last = t;
         }
         true
     }
@@ -185,10 +280,12 @@ pub const FAR: u32 = u32::MAX;
 pub const NEIGHBOURS: [(i32, i32, u32); 8] =
     [(1, 0, 10), (0, 1, 10), (-1, 0, 10), (0, -1, 10), (1, 1, 14), (-1, 1, 14), (-1, -1, 14), (1, -1, 14)];
 
-/// Whether a step from (x, y) by (dx, dy) is allowed: the target must be open, and
-/// a diagonal step mustn't cut a blocked corner.
+/// Whether a step from (x, y) by (dx, dy) is allowed: the target must be open, no
+/// wall may be in the way, and a diagonal step mustn't cut a blocked corner.
 pub fn step_ok(layer: &Layer, x: i32, y: i32, dx: i32, dy: i32) -> bool {
-    layer.open(x + dx, y + dy) && (dx == 0 || dy == 0 || (layer.open(x + dx, y) && layer.open(x, y + dy)))
+    layer.open(x + dx, y + dy)
+        && (dx == 0 || dy == 0 || (layer.open(x + dx, y) && layer.open(x, y + dy)))
+        && layer.crossable(x, y, x + dx, y + dy)
 }
 
 /// A flow field: for every tile, the cost of the cheapest path to the goal.
@@ -309,4 +406,45 @@ mod tests {
         assert_eq!((x, y), (12, 11));
         assert!(via_ramp);
     }
+
+    #[test]
+    fn walkers_cant_cross_a_wall_where_high_ground_meets_low() {
+        // A plateau with no cliff row along its north edge: a wall. The ramp on the
+        // east is the way up.
+        let text = "\
+..........
+..........
+'''''''/..
+'''''''/..
+'''''''/..
+";
+        let map = Map::parse(text).unwrap();
+        let walk = Layer::new(&map, WALK, false);
+        let climb = Layer::new(&map, WALK | CLIMB, false);
+        assert!(walk.open(3, 1) && walk.open(3, 2), "both sides are ground");
+        assert!(!walk.crossable(3, 1, 3, 2) && climb.crossable(3, 1, 3, 2));
+        assert!(!step_ok(&walk, 3, 1, 0, 1) && !step_ok(&walk, 3, 1, 1, 1));
+        // The walk goes round by the ramp; the climb goes straight over.
+        let f = flow_field(&walk, (3, 3));
+        let f2 = flow_field(&climb, (3, 3));
+        assert!(field_at(&walk, &f, 3, 1) > field_at(&climb, &f2, 3, 1) + 40);
+        let (a, b) = (Pos::tile_center(3, 1), Pos::tile_center(3, 3));
+        assert!(!walk.line_open(a, b) && climb.line_open(a, b));
+        assert!(!walk.can_move(Pos::new(a.x, 2 * TILE - 1), Pos::new(a.x, 2 * TILE + 1)));
+        // A wide unit keeps a tile away from the wall.
+        let wide = Layer::new(&map, WALK, true);
+        assert!(!wide.open(3, 1) && !wide.open(3, 2) && wide.open(3, 3));
+    }
+
+    #[test]
+    fn the_demo_maps_north_facing_cliffs_are_walls() {
+        let map = Map::parse(DEMO_MAP).unwrap();
+        let walk = Layer::new(&map, WALK, false);
+        // Player 2's plateau: its north edge is at row 71, and the row in front of
+        // it, row 70, is low ground now.
+        assert_eq!(map.tile(80, 70), Tile::Low);
+        assert_eq!(map.tile(80, 71), Tile::High);
+        assert!(walk.open(80, 70) && !walk.crossable(80, 70, 80, 71));
+    }
 }
+

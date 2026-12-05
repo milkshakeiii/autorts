@@ -171,9 +171,13 @@ mod tests {
         assert_eq!((m.width_px(), m.height_px()), (3072, 3072));
     }
 
+    /// The demo map has half-turn symmetry, except that a cliff facing north has no
+    /// row of its own (Henry, 2026-12-05): its twin, facing south, keeps its cliff
+    /// row, and the north-facing one has low ground there, with a wall behind.
     #[test]
     fn demo_map_has_half_turn_symmetry() {
         let m = demo();
+        let mut north_faces = 0;
         for y in 0..m.height() {
             for x in 0..m.width() {
                 let a = m.tile(x, y);
@@ -183,9 +187,16 @@ mod tests {
                     Tile::Start(_) => Tile::Start(1),
                     t => t,
                 };
+                let north_face = |t: Tile, x: usize, y: usize| t == Tile::Low && y + 1 < m.height() && m.tile(x, y + 1) == Tile::High;
+                if a != b && ((north_face(a, x, y) && b == Tile::Cliff) || (a == Tile::Cliff && north_face(b, m.width() - 1 - x, m.height() - 1 - y))) {
+                    north_faces += 1;
+                    continue;
+                }
                 assert_eq!(a, b, "tile ({x}, {y}) doesn't match its twin");
             }
         }
+        // 44 north-facing tiles, and their 44 twins.
+        assert_eq!(north_faces, 88);
     }
 
     #[test]

@@ -68,8 +68,10 @@ Henry circled the good ones, "good in terms of the animation quality" ([`preview
 - **Megabeast attack:** the PixMiniMax reroll.
 - **Dinosaur attack:** the PixMiniMax reroll.
 - **Airship attack:** both rerolls.
-- **Dinosaur death:** both rerolls.
+- **Dinosaur death:** the PixMiniMax reroll only. Henry: the v3 reroll "was much worse".
 - **Airship death:** the circle takes in the whole row.
+
+So PixMiniMax's reroll was good for all five, and v3's only for the Airship's two, at 2–3 times PixMiniMax's cost.
 
 Two things won't work in the game as made:
 - **The Dinosaur's attack carries its projectile:** the lightning bolt flies off inside the animation. In the game the projectile is its own sprite, moved to the target, so the attack should keep only the firing pose and a muzzle flash.

@@ -65,7 +65,7 @@ PixelLab made all three test units' full sets: 8 facings plus walk, attack and d
 - **Henry:** "a lot of these animations look pretty good."
 - **To redo:** all three attacks, the Dinosaur's and the Airship's deaths, and the Megabeast's walk facing north-west and south-west.
 - **The recoloring test:** Henry loved swapping the main colors as well as the team band (decided, above).
-- **The rerolls:** Henry found good ones for every attack and death he circled, mostly from PixMiniMax. The Megabeast's walk facing north-west still has bad back legs after two more tries; mirroring its north-east walk is being tried, as Brood War mirrored its facings.
+- **The rerolls:** Henry found good ones for every attack and death he circled. PixMiniMax's reroll was good for all five; v3's only for the Airship's attack and death. The Megabeast's walk facing north-west still has bad back legs after two more tries; mirroring its north-east walk is being tried, as Brood War mirrored its facings.
 - **Henry took PixelLab's Tier 1** ($12 a month, 2,000 generations). Everything he circled was rerolled with clearer texts, in two engines; the rerolls wait for his look. PixMiniMax cost 1 generation per direction, v3 at 8 frames 2–3.
 
 ## Claude's notes on recolorable main colors

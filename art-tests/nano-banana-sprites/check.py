@@ -466,6 +466,14 @@ def _anchor(frames: list[np.ndarray]) -> tuple[float, int]:
     return float(np.median(xs)), int(ys.max())
 
 
+def _walk_anchor(walk: list[np.ndarray]) -> tuple[float, float]:
+    """A walk's position on its canvas, averaged over the cycle: the mean of each frame's
+    median x and lowest opaque row. Facing south the lowest row is the front foot, which
+    swings by up to 11 px on the Dinosaur, so one frame's is a poor guide."""
+    pts = [(_anchor([f])) for f in walk]
+    return float(np.mean([p[0] for p in pts])), float(np.mean([p[1] for p in pts]))
+
+
 def _cliff(W: int, H: int, yt: int, yb: int) -> Image.Image:
     """High ground above yt, a one-tile rock face from yt to yb, low ground below."""
     a = np.zeros((H, W, 3), np.uint8)
@@ -532,13 +540,20 @@ def terrain_gif(lanes: list[tuple], name: str, title: str, H: int, yt: int, scal
         lab, u, how, lw = lane[:4]
         d = lane[4] if len(lane) > 4 else ("north" if i % 2 == 0 else "south")
         style = lane[5] if len(lane) > 5 else "even"
+        opts = lane[6] if len(lane) > 6 else {}
         route = "l1" if u in ("scout", "boat") else "l2"
-        c = chars.setdefault((u, route), load_char(u, route))
-        walk, cross = c["anims"].get(("walk_pmm", d)), c["anims"].get((how, d))
+        wr, wk = opts.get("walk", (route, "walk_pmm"))
+        cr, ck = opts.get("cross", (route, how))
+        cw_ = chars.setdefault((u, wr), load_char(u, wr))
+        cc = chars.setdefault((u, cr), load_char(u, cr))
+        walk, cross = cw_["anims"].get((wk, d)), cc["anims"].get((ck, d))
         if not walk or not cross:
             return None
         ca = _anchor(cross)
-        wa = ca if style == "air" and walk[0].shape == cross[0].shape else _anchor(walk)
+        if opts.get("anchor") == "mean":
+            wa = _walk_anchor(walk)
+        else:
+            wa = ca if style == "air" and walk[0].shape == cross[0].shape else _anchor(walk)
         lanes_fr.append((walk, wa, cross, ca, d, _crossing(cross, style, d == "north")))
     total = 2 * walk_t + max(len(l[5]) for l in lanes_fr)
     base = _cliff(W, H, yt, yb)
@@ -586,6 +601,91 @@ def terrain_gifs() -> list[Path]:
     b = terrain_gif([("dinosaur: jump up", "dinosaur", "jump", 130), ("jump down", "dinosaur", "jump", 130)],
                     "terrain_dinosaur.gif", "Dinosaur on a mock one-tile cliff, x2", H=300, yt=140, scale=2)
     return [x for x in (a, b) if x]
+
+
+def terrain_dino_r3_gif() -> Path | None:
+    """After Henry's look at the tweak: the Dinosaur with straight north and south facings
+    (a walk on the corrected copy, route l2ns; a jump started from the new facings,
+    jump_r2), its walk anchored by its average foot line. Next to the tweak as he saw it."""
+    new = {"walk": ("l2ns", "walk_pmm"), "cross": ("l2", "jump_r2"), "anchor": "mean"}
+    return terrain_gif([("up: tweaked", "dinosaur", "jump", 130, "north", "air"),
+                        ("up: new facing", "dinosaur", "jump", 130, "north", "air", new),
+                        ("down: tweaked", "dinosaur", "jump", 130, "south", "air"),
+                        ("down: new facing", "dinosaur", "jump", 130, "south", "air", new)],
+                       "terrain_dinosaur_r3.gif", "Dinosaur jumping a mock one-tile cliff, x2", H=300, yt=140,
+                       scale=2)
+
+
+def _speckle(W: int, H: int, seed: int = 7) -> Image.Image:
+    """Ground with scattered pebbles, so feet sliding over it can be seen."""
+    rng = np.random.default_rng(seed)
+    a = np.zeros((H, W, 3), np.uint8)
+    a[:] = (82, 92, 70)
+    for _ in range(W * H // 60):
+        y, x = rng.integers(0, H - 1), rng.integers(0, W - 1)
+        a[y:y + 2, x:x + 2] = (66, 74, 56) if rng.random() < 0.6 else (104, 112, 88)
+    return Image.fromarray(a, "RGB")
+
+
+def speed_gif(lanes: list[tuple], name: str, title: str, vertical: bool, length: int, lane_w: int,
+              scale: int = 2, ticks: int = 160) -> Path:
+    """Walks across pebbled ground at several speeds. Each lane: (label, unit, route, kind,
+    direction, v px a tick, stride px a frame). The walk's frame follows the distance moved,
+    one frame per `stride` px, as a game can do per facing, so the feet stay planted at any
+    speed. 20 ticks a second."""
+    n = len(lanes)
+    W, H = (n * lane_w, length) if vertical else (length, n * lane_w)
+    base = _speckle(W, H)
+    font = soldier.font(15)
+    walks = []
+    for lab, u, route, kind, d, v, stride in lanes:
+        fr = load_char(u, route)["anims"][(kind, d)]
+        walks.append((fr, _walk_anchor(fr)))
+    out = []
+    for t in range(ticks):
+        im = base.copy()
+        for i, ((lab, u, route, kind, d, v, stride), (fr, an)) in enumerate(zip(lanes, walks)):
+            dist = v * t
+            f = fr[int(dist / stride) % len(fr)]
+            span = length + 140
+            pos = ((dist + 130) % span) - 70  # start in view
+            if vertical:
+                x, y = i * lane_w + lane_w / 2, pos
+            else:
+                x, y = pos, i * lane_w + lane_w * 0.8
+            sp = Image.fromarray(f, "RGBA")
+            im.paste(sp, (round(x - an[0]), round(y - an[1])), sp)
+        big = im.resize((W * scale, H * scale), Image.NEAREST)
+        frame = Image.new("RGB", (W * scale, H * scale + 48), (30, 30, 30))
+        frame.paste(big, (0, 48))
+        dr = ImageDraw.Draw(frame)
+        dr.text((6, 4), title, fill=(240, 240, 240), font=font)
+        for i, lane in enumerate(lanes):
+            if vertical:
+                dr.text((i * lane_w * scale + 6, 26), lane[0], fill=(200, 200, 160), font=font)
+            else:
+                dr.text((6, 48 + i * lane_w * scale + 4), lane[0], fill=(200, 200, 160), font=font)
+        out.append(frame)
+    p = HERE / "previews" / name
+    save_gif(out, p, 50)
+    return p
+
+
+# Measured from the frames (Claude): how far the planted foot moves per walk frame. Facing
+# east (the first test's walk) it's about 10.5 px; facing south (the corrected walk) about
+# 4.5 px, foreshortened by the high top-down view.
+DINO_STRIDE = {"east": 10.5, "south": 4.5}
+
+
+def speed_gifs() -> list[Path]:
+    v = [2, 3, 4]
+    a = speed_gif([(f"{x} px a tick", "dinosaur", "l2ns", "walk_pmm", "south", x, DINO_STRIDE["south"]) for x in v],
+                  "dinosaur_speed_south.gif", "Dinosaur walking south at 3 speeds, feet kept planted, x2",
+                  vertical=True, length=300, lane_w=130)
+    b = speed_gif([(f"{x} px a tick", "dinosaur", "l2", "walk_pmm", "east", x, DINO_STRIDE["east"]) for x in v],
+                  "dinosaur_speed_east.gif", "Dinosaur walking east at the same 3 speeds, x2",
+                  vertical=False, length=480, lane_w=110)
+    return [a, b]
 
 
 def terrain_tweak_gifs() -> list[Path]:
@@ -704,6 +804,8 @@ def main() -> None:
     small_previews(chars)
     terrain_gifs()
     terrain_tweak_gifs()
+    terrain_dino_r3_gif()
+    speed_gifs()
     (HERE / "work" / "metrics.json").write_text(json.dumps(metrics, indent=1, default=str))
     head = ("| Unit | Route | Animation | Dir | Frames | Area vs rotation (min, max) | Lowest-row drift px | "
             "Centre drift px | Team share vs rotation | Min IoU | Loop ratio | Flagged |\n|" + "---|" * 12)

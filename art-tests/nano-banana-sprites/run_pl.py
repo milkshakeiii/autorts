@@ -10,6 +10,8 @@ facings from text (L1), facings from the Nano Banana master (L2), then its walk 
     python run_pl.py reroll                                     # what Henry circled (see plan_reroll)
     python run_pl.py small                                      # SMALL_SWIM_CLIMB.md: the 32 px scout, swim, climb
     python run_pl.py small2                                     # its second round: jumps, a melee reroll, a boat
+    python run_pl.py facings_ns dinosaur [2]                    # redraw its north and south facings only (2: north again)
+    python run_pl.py anims_ns dinosaur                          # then its walk and jump facing north and south
     python run_pl.py fetch dinosaur l1|l2                       # download the character's ZIP
 
 Everything returned goes to raw/pixellab/<unit>_<route>/; character ids are kept in
@@ -266,11 +268,14 @@ def anim_body(unit: str, kind: str, mode: str, tag: str = "") -> dict:
     raise SystemExit(f"unknown mode {mode}")
 
 
-def animate(unit: str, route: str, kind: str, mode: str, directions: list[str], tag: str = "") -> str:
+def animate(unit: str, route: str, kind: str, mode: str, directions: list[str], tag: str = "",
+            start: dict | None = None) -> str:
     """One animation (kind + mode) of one character, for the directions it doesn't have
     yet, all in one animation group. PixelLab accepts only as many directions per request
     as the account has free job slots, so this submits, waits and repeats until done.
-    A tag (r2, r3) makes a new animation: a reroll, kept beside the first one."""
+    A tag (r2, r3) makes a new animation: a reroll, kept beside the first one. `start` maps a
+    direction to a PNG to start from instead of the character's own facing; PixelLab takes
+    one direction per request then."""
     key = f"{kind}_{mode}" + (f"_{tag}" if tag else "")
     out = []
     for _round in range(12):
@@ -282,7 +287,11 @@ def animate(unit: str, route: str, kind: str, mode: str, directions: list[str], 
         todo = [d for d in directions if d not in g.get("done", []) and d not in failed]
         if not todo:
             break
+        if start:
+            todo = todo[:1]
         body = {"character_id": cid, "directions": todo, "animation_name": key, **anim_body(unit, kind, mode, tag)}
+        if start:
+            body["custom_start_frame"] = pl.b64(start[todo[0]])
         if g.get("animation_group_id"):
             body["animation_group_id"] = g["animation_group_id"]
         for attempt in range(60):  # wait out a full queue
@@ -403,6 +412,102 @@ def small2(workers: int = 4) -> None:
         fetch(unit, route)
 
 
+# Third round (2026-12-05), after Henry watched the jumps on the mock cliff: the Dinosaur
+# "faces not-south and not-north". Its route-C facings for north and south are turned about
+# 45 degrees (north looks up-left, south down-left), and its walks and jumps inherit that.
+# Redraw only those two facings, keeping the six others as they are, then remake its walk
+# and jump facing north and south from the new facings.
+FACING_HINT = (" Facing north it is seen straight from behind, its tail pointing straight down toward the viewer. "
+               "Facing south it is seen straight from the front, its head toward the viewer and its tail straight "
+               "behind it.")
+
+
+def facings_ns(unit: str, second: bool = False) -> None:
+    """First try: north and south redrawn, the other six kept. Second try (north still turned
+    after the first): north alone, from the first try's straight south plus the six others."""
+    src = RAW / f"{unit}_l2" / "rotate"
+    keep = {d: src / f"{d}.png" for d in ["east", "north-east", "north-west", "west", "south-west"]}
+    first, first_dir, name = src / "south-east.png", "south-east", "rotate_ns"
+    if second:
+        keep["south-east"] = src / "south-east.png"
+        first, first_dir, name = RAW / f"{unit}_l2" / "rotate_ns" / "south.png", "south", "rotate_ns2"
+    body = {"first_frame": pl.b64(first), "first_frame_direction": first_dir,
+            "direction_images": {d: pl.b64(p) for d, p in keep.items()}, "view": "high top-down",
+            "description": DESC[unit] + FACING_HINT, "no_background": True}
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"L2_{name}_{unit}")
+    j = pl.wait(r["background_job_id"])
+    out = RAW / f"{unit}_l2" / name
+    out.mkdir(parents=True, exist_ok=True)
+    i0 = DIRS8.index(first_dir)
+    for d, x in zip(DIRS8[i0:] + DIRS8[:i0], j["last_response"]["images"]):
+        to_img(x).save(out / f"{d}.png")
+    update_ids(lambda d: d[unit]["l2"].update({f"{name}_usage": r.get("usage"), f"{name}_job_usage": j.get("usage")}))
+    print("saved", out, "usage", r.get("usage"), j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def rotate_north(unit: str) -> None:
+    """Third try at north: PixelLab's single-image turn, from the straight south. It takes
+    only 16, 32, 64 or 128 px canvases, so the 96 px facing is padded to 128 and cut back."""
+    src = Image.open(RAW / f"{unit}_l2" / "rotate_ns" / "south.png").convert("RGBA")
+    pad = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    pad.paste(src, (16, 16))
+    b = io.BytesIO(); pad.save(b, "PNG")
+    body = {"from_image": {"type": "base64", "base64": base64.b64encode(b.getvalue()).decode(), "format": "png"},
+            "image_size": {"width": 128, "height": 128}, "from_direction": "south", "to_direction": "north",
+            "from_view": "high top-down", "to_view": "high top-down"}
+    r = pl.post("/rotate", body, estimate=2, tag=f"L2_rotate_north_{unit}")
+    if r.get("background_job_id"):
+        r = pl.wait(r["background_job_id"])["last_response"]
+    x = r.get("image") or (r.get("images") or [None])[0]
+    out = RAW / f"{unit}_l2" / "rotate_ns3"
+    out.mkdir(parents=True, exist_ok=True)
+    im = to_img(x)
+    im.save(out / "north_128.png")
+    im.crop((16, 16, 112, 112)).save(out / "north.png")
+    print("saved", out, "usage", r.get("usage"), "keys", sorted(r.keys()))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def import_ns(unit: str) -> None:
+    """A copy of the route-C character with the straight north and south as its facings (the
+    six others as before): PixelLab's walking template animates a character's own facings and
+    takes no custom start frame. Every direction is supplied, so nothing is generated."""
+    src = RAW / f"{unit}_l2" / "rotate"
+    views = {d: Image.open(src / f"{d}.png").convert("RGBA") for d in DIRS8}
+    views["south"] = Image.open(RAW / f"{unit}_l2" / "rotate_ns" / "south.png").convert("RGBA")
+    views["north"] = Image.open(RAW / f"{unit}_l2" / "rotate_ns3" / "north.png").convert("RGBA")
+    def enc(im):
+        b = io.BytesIO(); im.save(b, "PNG")
+        return {"type": "base64", "base64": base64.b64encode(b.getvalue()).decode(), "format": "png"}
+    body = {"description": DESC[unit], "reference_image": enc(views["south"]),
+            "direction_images": {k: enc(v) for k, v in views.items() if k != "south"},
+            "view": "high top-down", "template_id": TEMPLATE[unit],
+            "name": f"{unit} L2 with straight north and south", "no_background": True}
+    r = pl.post("/create-character-v3", body, estimate=2, tag=f"L2ns_import_{unit}")
+    j = pl.wait(r["background_job_id"])
+    d = ids(); d[unit]["l2ns"] = {"character_id": r["character_id"], "import_usage": r.get("usage"),
+                                  "import_job_usage": j.get("usage"), "view_px": 96}
+    save_ids(d)
+    print("imported", r["character_id"], r.get("usage"), j.get("usage"))
+
+
+def anims_ns(unit: str, workers: int = 4) -> None:
+    # south from the first try; north from the single-image turn (the two 8-direction tries
+    # still faced north-east)
+    start = {"south": RAW / f"{unit}_l2" / "rotate_ns" / "south.png",
+             "north": RAW / f"{unit}_l2" / "rotate_ns3" / "north.png"}
+    if "l2ns" not in ids()[unit]:
+        import_ns(unit)
+    jobs = [(unit, "l2ns", "walk", "pixminimax-walking", ["north", "south"]),
+            (unit, "l2", "jump", "pixminimax", ["north", "south"], "r2", start)]
+    with ThreadPoolExecutor(workers) as ex:
+        for line in ex.map(lambda j: _safe(animate, *j), jobs):
+            print(line, flush=True)
+    fetch(unit, "l2")
+    fetch(unit, "l2ns")
+
+
 def batch(workers: int = 4) -> None:
     migrate_gate()
     with ThreadPoolExecutor(workers) as ex:
@@ -443,4 +548,5 @@ if __name__ == "__main__":
     cmd, unit, *rest = sys.argv[1:]
     {"master": lambda: make_master(unit, rest[0]), "l1": lambda: l1(unit), "l2": lambda: l2(unit),
      "animate": lambda: print(animate(unit, rest[0], rest[1], rest[2], rest[3:] or DIRS8)),
-     "fetch": lambda: fetch(unit, rest[0])}[cmd]()
+     "fetch": lambda: fetch(unit, rest[0]), "facings_ns": lambda: facings_ns(unit, rest[:1] == ["2"]),
+     "anims_ns": lambda: anims_ns(unit), "rotate_north": lambda: rotate_north(unit)}[cmd]()

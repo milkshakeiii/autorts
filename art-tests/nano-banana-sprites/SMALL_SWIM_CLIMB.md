@@ -114,6 +114,47 @@ Henry asked for them after round 2. They need no generations: only the mock clif
 
 Walk speed and frame rate are unchanged, and still guesses.
 
-**Henry's verdict: pending.** The GIFs show round 2 ("before") next to the tweak, going up and coming down:
+**Henry's verdict (2026-12-05):**
+- **Scout:** "up: tweaked looks great. down: tweaked works too. very happy with that."
+- **Dinosaur:** "dinosaur up: tweaked is still a bit off. dinosaur down: tweaked is close but it lands a little high. also the dinosaur's speed is off and it faces not-south and not-north."
+
+The GIFs show round 2 ("before") next to the tweak, going up and coming down:
 - [`previews/terrain_scout_jump_tweak.gif`](previews/terrain_scout_jump_tweak.gif);
 - [`previews/terrain_dinosaur_jump_tweak.gif`](previews/terrain_dinosaur_jump_tweak.gif).
+
+So the scout's jumps pass, with the tweak's timing and positioning.
+
+## Round 3: the Dinosaur's facings, landing and speed (2026-12-05)
+
+Henry's three notes on the Dinosaur each had a cause in the frames.
+
+**"It faces not-south and not-north."** The Dinosaur's own north and south facings, from the first test, were turned about 45 degrees: north toward the upper right, south toward the lower left. Its walks and jumps start from those facings, so they inherited the turn. The fix ([`run_pl.py`](run_pl.py) `facings_ns`, `rotate_north`, `anims_ns`):
+- **South:** PixelLab's 8-direction turn redrew north and south while keeping the six other facings fixed. Its south came out a straight front view.
+- **North:** that turn drew north toward the upper right twice, the second time with the straight south kept too. PixelLab's single-image turn, from the straight south to north, gave a straight back view, tail toward the viewer. It only takes 16, 32, 64 or 128 px canvases, so the 96 px facing was padded to 128 and cut back.
+- **Jumps** facing north and south were remade from the new facings, as custom start frames. The new jump north is a much bigger leap: 29 px in the frame, against 13 before.
+- **Walks:** PixelLab's walking template won't take a custom start frame; it animates a character's own facings. So the Dinosaur was imported again as a copy with the new north and south (route `l2ns`, 0.25 generations, nothing drawn), and the template walk was run on that copy.
+
+**"It lands a little high."** Facing south, the walk's lowest pixel is its front foot, which swings by up to 11 px over the cycle. The mock placed the walk by one frame's foot, a few pixels below where the walk sits on average, so the walk carried on lower than the landed jump. Now the walk is placed by its average foot line over the cycle (`_walk_anchor`). Then the landed jump's body sits within about a pixel of the walk's.
+
+**"The dinosaur's speed is off."** How far the planted foot moves per walk frame (Claude's measure):
+- **Scout:** about 2 px facing east, at 32 px.
+- **Dinosaur:** about 10.5 px facing east, and about 4.5 px facing south, which the high top-down view foreshortens.
+
+At the mock's 2 px a tick with a frame every 2 ticks, the Dinosaur's walk facing south roughly matches. Facing east it would need about 5 px a tick, or its feet slide. So one fixed walk frame rate can't fit every facing. A game can instead advance the walk by distance moved: one frame per stride, per facing. Then the feet stay planted at any speed, and the unit's speed becomes a free choice. The speed lineup shows that at 2, 3 and 4 px a tick, facing south and east, on pebbled ground so sliding would show.
+
+The mock cliff keeps 2 px a tick and a frame every 2 ticks, so the facing and landing fixes can be judged on their own.
+
+**Cost: about 9 generations:**
+- the two 8-direction turns, 2 each;
+- the single-image turn, 1;
+- the jumps, 2;
+- the import, 0.25;
+- the walks, 2.
+
+The test has used about 73 of its 100.
+
+**Henry's verdict: pending.** The GIFs:
+- [`previews/terrain_dinosaur_r3.gif`](previews/terrain_dinosaur_r3.gif): the tweak as Henry saw it next to the new facings, going up and coming down.
+- [`previews/dinosaur_speed_south.gif`](previews/dinosaur_speed_south.gif) and [`previews/dinosaur_speed_east.gif`](previews/dinosaur_speed_east.gif): the speed lineup.
+
+The new facings are in `raw/pixellab/dinosaur_l2/rotate_ns/` (south) and `rotate_ns3/` (north), which aren't committed.

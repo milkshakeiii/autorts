@@ -45,6 +45,9 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
   - **Small size works:** the 32 px scout's facings, walk, work and death passed.
   - **Swimming failed,** hence the boats.
   - **Climbing:** on a mock one-tile cliff, "frog jumping up is the closest. I think that one could work with just a bit of timing and positioning tweaks." The other jumps might work with the same tweaks; climbs came behind.
+  - **The scout's jumps pass** once the game moves the unit only while the jump is in the air, eased, with a quick crouch and landing: "up: tweaked looks great. down: tweaked works too. very happy with that." The Dinosaur's are still being fixed.
+  - **Facings to check in production:** the Dinosaur's north and south were turned about 45 degrees, and its walks and jumps inherited that. PixelLab's 8-direction turn kept drawing north turned; its single-image turn from a straight south fixed it.
+  - *Claude's proposal, not confirmed:* the game advances a walk by distance moved, one frame per stride measured per facing. A 96 px unit's stride is about 10.5 px a frame facing east but 4.5 facing south, so no single frame rate keeps its feet planted in every direction.
 - *Claude's proposal, not confirmed:* the game draws flier shadows, the cloak shimmer, the resource a worker carries, spell effects (heal, slow, poison) and a transform flash, so no set needs art for them.
 
 ## Can Nano Banana make the sprites? Research summary (2026-12-04)

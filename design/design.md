@@ -73,6 +73,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - First playable version: "design two teams in pure data and first work on the human-buildings bot-units gameplay" (no blueprint screen yet).
 - The two first teams are modeled on classic RTS factions: "that will ground them nicely." They are modeled on Brood War's Terran and Zerg.
 - The full rosters, minus the stuff we didn't model: "that seems like a relatively small casualty list." Where Brood War doesn't fit is listed in [`factions.md`](factions.md).
+- Each attack can be ground only, air only, or both, and a unit can carry more than one basic attack.
 - The first matches try the experiment: the player places buildings and queues units, and the bot controls the units. "We'll consider other playstyles if we have to."
 - A unit's look is picked from a library of sprites, with color customization available (proposed, with a question mark).
 - A player can only pick sprites that fit the unit: its movement type and attack type, not its size.
@@ -83,7 +84,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 
 Asked one at a time.
 
-- Ground-only and air-only attacks ([`factions.md`](factions.md), item 1): does each attack choose ground, air or both, and can a unit carry a second basic attack?
+- Spells that don't map onto our ability list ([`factions.md`](factions.md), item 2): which become new ability options, and which are dropped?
 - Waiting on the Nano Banana sprite-sheet research before choosing between 3D models and generated pixel sprites. Research summary in [`art.md`](art.md). Henry will run the hands-on test, [`art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), with Claude Code on his computer, where the Gemini CLI is authenticated. It also tests PixelLab, which Henry has API access to, alone and turning Nano Banana's design.
 
 Still to ask later:

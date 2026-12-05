@@ -13,6 +13,8 @@ Henry has built creature-building systems a few times before. The attack system 
 
 - There are three attack types: **melee**, **ranged** and **special** (or magic).
 - Ranged and special attacks can hit fliers. Melee can't.
+- Each attack can be **ground only**, **air only**, or both.
+- A unit can carry more than one basic attack, for example a ground weapon and an air weapon like Brood War's Wraith or Goliath. This follows from having no limit on abilities.
 - Each unit has a **defense** against each of the three attack types.
   - A defense is a **percentage** of the damage it blocks. Henry is torn between percentage and flat (subtracted from each hit), and is starting with percentage.
 - An attack has **damage**, **range** and **time between attacks**.

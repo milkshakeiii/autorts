@@ -6,7 +6,7 @@ The first two teams are modeled on Brood War's **Terran** and **Zerg**: their fu
 
 Each item has Claude's proposed adaptation. None of these is decided until Henry says so.
 
-1. **Ground-only and air-only attacks.** Many Brood War attacks hit only ground (Siege Tank, Vulture, Lurker, Guardian, Sunken Colony) or only air (Valkyrie, Scourge, Devourer, Spore Colony, Missile Turret). Several units have separate ground and air weapons (Wraith, Goliath). Our rules only say ranged and special attacks can hit fliers. *Proposal:* each attack chooses ground, air or both, and a unit can carry a second basic attack.
+1. **Ground-only and air-only attacks.** Many Brood War attacks hit only ground (Siege Tank, Vulture, Lurker, Guardian, Sunken Colony) or only air (Valkyrie, Scourge, Devourer, Spore Colony, Missile Turret). Several units have separate ground and air weapons (Wraith, Goliath). Our rules only say ranged and special attacks can hit fliers. **Decided** (Henry: "we definitely want only-ground and only-air, yes"): each attack chooses ground, air or both, and a unit can carry a second basic attack.
 2. **Spells outside our ability list.** These map onto our list:
    - Irradiate and Plague → poison;
    - Spawn Broodling → deathtouch plus a summon;

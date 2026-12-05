@@ -840,30 +840,21 @@ def terrain_ew_gifs() -> list[Path]:
     return [a, b]
 
 
-def _north_cliff(W: int, H: int, yt: int, yb: int, yf: int, cliff: int = 32, seed: int = 5) -> Image.Image:
-    """A plateau whose north edge is a cliff facing north. Low ground north of yt; the
-    plateau from yt to yf; its south face, for context, from yf to yf + cliff; low ground
-    below. The plateau is drawn a tile up from where it stands, so its north edge at yt hides
-    the face and the tile of low ground at its foot. The one-tile cliff band, yt to yb, is
-    the plateau's own rim: its top, which walkers can't stand on, drawn with loose rock.
+def _north_cliff(W: int, H: int, yt: int, yb: int) -> Image.Image:
+    """A cliff facing north: low ground north of yb, high ground south of it. The plateau's
+    edge at yb is a rocky rim; the rock face behind it can't be seen from the south. The
+    tile of low ground from yt to yb lies in the plateau's shadow, and units walk on it.
 
-    The first try drew the band as low ground in the plateau's shadow, with the edge at yb,
-    so units leapt over a strip of ground. Henry: "Are they jumping over the end of the
-    shadow lol?" (2026-12-05)"""
-    rng = np.random.default_rng(seed)
+    A second try moved the edge to yt and drew the shadow tile as the plateau's rim, which
+    fixed the wrong thing. Henry: "whoa you removed the shadow instead of fixing their jump?
+    come now" (2026-12-05)"""
     a = np.zeros((H, W, 3), np.uint8)
     a[:yt] = (82, 92, 70)
-    a[yt:yf] = (104, 112, 84)
-    for _ in range(W * cliff // 18):
-        x = int(rng.integers(0, W - 2))
-        y = yt + int(cliff * rng.random() ** 1.6)  # thicker toward the edge
-        a[y:y + 2, x:x + 3] = (92, 78, 62) if rng.random() < 0.6 else (124, 112, 90)
-    a[yt:yt + 3] = (120, 126, 96)  # the lip catches the light
-    a[yt - 2:yt] = (60, 52, 42)  # the edge's dark outline
-    a[yf:yf + cliff] = (112, 92, 72)
-    a[yf:yf + cliff, ::5] = (92, 74, 58)
-    a[yf:yf + 2] = (70, 58, 46)
-    a[yf + cliff:] = (82, 92, 70)
+    a[yt:yb] = (64, 72, 54)
+    a[yb:] = (104, 112, 84)
+    a[yb:yb + 4] = (112, 92, 72)
+    a[yb:yb + 4, ::5] = (92, 74, 58)
+    a[yb - 1:yb + 1] = (70, 58, 46)
     return Image.fromarray(a, "RGB")
 
 
@@ -876,17 +867,19 @@ def terrain_north_gif(lanes: list[tuple], name: str, title: str, L: int, yt: int
     "canvas", lane width).
 
     The height is an illusion, a one-tile cliff drawn one tile tall, and here the face is
-    hidden behind the plateau with a tile of low ground at its foot. The cliff band is the
-    plateau's rim. A unit dropping off northward takes off from the rim's inner edge and
-    travels two tiles over the ground, the rim and the hidden tile, to land at the foot. On
-    screen that's one tile north, because the one-tile drop gives back a tile. The ground travel goes at an even speed and the drop eases (slow, then
-    falling), so the path leaps up the screen and flattens. Going up southward is the
-    reverse. As elsewhere the unit carries half its walking speed through the air."""
+    hidden behind the plateau with a tile of low ground at its foot. A unit dropping off
+    northward travels over that hidden tile, plus the half walking speed it carries, while
+    it drops a tile. The drop gives back the tile on screen, so it lands just past the edge,
+    in the shadow. The ground travel goes at an even speed and the drop eases (slow, then
+    falling), so on screen it hops out over the edge and falls back down to land. Going up
+    southward is the reverse: it rises up the screen, then comes onto the plateau.
+
+    The first try had the unit travel two tiles over the ground, so it leapt over the whole
+    shadow tile. Henry: "Are they jumping over the end of the shadow lol?" (2026-12-05)"""
     yb = yt + cliff
-    yf = yb + L + 16
-    H = yf + cliff + 12
+    H = yb + L + 12
     W = sum(l[8] for l in lanes)
-    base = _north_cliff(W, H, yt, yb, yf, cliff)
+    base = _north_cliff(W, H, yt, yb)
     font = soldier.font(15)
     Ls = []
     for (lab, u, (wr, wk), (jr, jk), d, v, stride, anchor, lw) in lanes:
@@ -903,7 +896,7 @@ def terrain_north_gif(lanes: list[tuple], name: str, title: str, L: int, yt: int
         plan = _crossing(cross, "air", up_, lift)
         D = carry * v * (sum(1 for q in plan if 0 < q[2] < 1) + 1)
         if up_:
-            take, y_in0, sg = yt - D, yt - D - L, 1
+            take, y_in0, sg = yb - D, yb - D - L, 1
         else:
             take, y_in0, sg = yb, yb + L, -1
         Ls.append(dict(walk=walk, cross=cross, wa=wa, ca=ca, plan=plan, v=v, stride=stride, D=D, up=up_,
@@ -921,11 +914,11 @@ def terrain_north_gif(lanes: list[tuple], name: str, title: str, L: int, yt: int
             elif t < Q["t_in"] + len(plan):
                 f, sh, uu = plan[t - Q["t_in"]]
                 fr, an = Q["cross"][f], Q["ca"]
-                ground = (2 * cliff + Q["D"]) * uu
+                ground = (cliff + Q["D"]) * uu
                 y = Q["take"] + ground - cliff * sh if Q["up"] else Q["take"] - ground + cliff * sh
             else:
                 k = t - Q["t_in"] - len(plan)
-                end = yb if Q["up"] else yt - Q["D"]
+                end = yb if Q["up"] else yb - Q["D"]
                 fr, an, y = wf(k), Q["wa"], end + Q["sg"] * v * k
             sp = Image.fromarray(fr, "RGBA")
             im.paste(sp, (round(x0 + Q["lw"] / 2 - an[0]), round(y - an[1])), sp)

@@ -23,7 +23,7 @@ Each item has Claude's proposed adaptation. None of these is decided until Henry
    - **Ensnare** (slow) "seems pretty foundational".
    - **Stim**, generalized: a boost that costs mana, health, or both. "That seems like first tier to me."
    - **EMP** and **Defensive Matrix** "would be next perhaps".
-   - Then perhaps **Lockdown**, "but with a different condition, not 'mechanical'".
+   - Then perhaps **Lockdown**, "but with a different condition, not 'mechanical'". Its condition is an option the player picks: ground units, air units, water units, units with low mana, or big units.
    - Not chosen: Parasite, Dark Swarm, Consume, Optical Flare and Restoration.
 3. **Transports** (Dropship, Overlord's carrying). Not modeled. *Proposal:* drop for v1. The Overlord keeps supply and detection.
 4. **Suicide attackers** (Scourge, Infested Terran). *Proposal:* an attack option "dies when it hits", priced in.

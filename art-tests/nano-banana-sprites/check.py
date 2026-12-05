@@ -840,17 +840,30 @@ def terrain_ew_gifs() -> list[Path]:
     return [a, b]
 
 
-def _north_cliff(W: int, H: int, yt: int, yb: int) -> Image.Image:
-    """A cliff facing north: low ground north of yt, the one-tile cliff row from yt to yb,
-    high ground south of yb. The rock face can't be seen from the south, so the cliff row is
-    low ground in the plateau's shadow, and the plateau's north edge is a rocky rim."""
+def _north_cliff(W: int, H: int, yt: int, yb: int, yf: int, cliff: int = 32, seed: int = 5) -> Image.Image:
+    """A plateau whose north edge is a cliff facing north. Low ground north of yt; the
+    plateau from yt to yf; its south face, for context, from yf to yf + cliff; low ground
+    below. The plateau is drawn a tile up from where it stands, so its north edge at yt hides
+    the face and the tile of low ground at its foot. The one-tile cliff band, yt to yb, is
+    the plateau's own rim: its top, which walkers can't stand on, drawn with loose rock.
+
+    The first try drew the band as low ground in the plateau's shadow, with the edge at yb,
+    so units leapt over a strip of ground. Henry: "Are they jumping over the end of the
+    shadow lol?" (2026-12-05)"""
+    rng = np.random.default_rng(seed)
     a = np.zeros((H, W, 3), np.uint8)
     a[:yt] = (82, 92, 70)
-    a[yt:yb] = (64, 72, 54)
-    a[yb:] = (104, 112, 84)
-    a[yb:yb + 4] = (112, 92, 72)
-    a[yb:yb + 4, ::5] = (92, 74, 58)
-    a[yb - 1:yb + 1] = (70, 58, 46)
+    a[yt:yf] = (104, 112, 84)
+    for _ in range(W * cliff // 18):
+        x = int(rng.integers(0, W - 2))
+        y = yt + int(cliff * rng.random() ** 1.6)  # thicker toward the edge
+        a[y:y + 2, x:x + 3] = (92, 78, 62) if rng.random() < 0.6 else (124, 112, 90)
+    a[yt:yt + 3] = (120, 126, 96)  # the lip catches the light
+    a[yt - 2:yt] = (60, 52, 42)  # the edge's dark outline
+    a[yf:yf + cliff] = (112, 92, 72)
+    a[yf:yf + cliff, ::5] = (92, 74, 58)
+    a[yf:yf + 2] = (70, 58, 46)
+    a[yf + cliff:] = (82, 92, 70)
     return Image.fromarray(a, "RGB")
 
 
@@ -863,16 +876,17 @@ def terrain_north_gif(lanes: list[tuple], name: str, title: str, L: int, yt: int
     "canvas", lane width).
 
     The height is an illusion, a one-tile cliff drawn one tile tall, and here the face is
-    hidden behind the plateau with a tile of low ground at its foot. To land where it can be
-    seen, a unit dropping off northward travels two tiles over the ground: the hidden tile
-    and the cliff row. On screen that's one tile north, because the one-tile drop gives
-    back a tile. The ground travel goes at an even speed and the drop eases (slow, then
+    hidden behind the plateau with a tile of low ground at its foot. The cliff band is the
+    plateau's rim. A unit dropping off northward takes off from the rim's inner edge and
+    travels two tiles over the ground, the rim and the hidden tile, to land at the foot. On
+    screen that's one tile north, because the one-tile drop gives back a tile. The ground travel goes at an even speed and the drop eases (slow, then
     falling), so the path leaps up the screen and flattens. Going up southward is the
     reverse. As elsewhere the unit carries half its walking speed through the air."""
     yb = yt + cliff
-    H = yb + L + 12
+    yf = yb + L + 16
+    H = yf + cliff + 12
     W = sum(l[8] for l in lanes)
-    base = _north_cliff(W, H, yt, yb)
+    base = _north_cliff(W, H, yt, yb, yf, cliff)
     font = soldier.font(15)
     Ls = []
     for (lab, u, (wr, wk), (jr, jk), d, v, stride, anchor, lw) in lanes:

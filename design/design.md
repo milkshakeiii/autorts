@@ -78,7 +78,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 
 Asked one at a time.
 
-- Should the game draw a Brood War sized screen, 640×480 with a 256-color palette, scaled up by whole multiples to fit modern monitors?
+- Screen size: Henry is weighing 640×360 and 850×510. Claude suggested 960×540 as a third option, because it has about the same room as 850×510 and fits 1080p and 4K exactly. Which one?
 - Waiting on the Nano Banana sprite-sheet research before choosing between 3D models and generated pixel sprites. Henry will run the hands-on test with Claude Code on his computer, where the Gemini CLI is authenticated; the test plan goes in this repo.
 
 Still to ask later:

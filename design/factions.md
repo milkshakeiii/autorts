@@ -1,0 +1,32 @@
+# The first two factions
+
+The first two teams are modeled on Brood War's **Terran** and **Zerg**: their full rosters, minus what we didn't model (Henry, 2026-12-04). They copy the classics' roles, tech trees and economy rules, under their own names and art.
+
+## Where Brood War doesn't fit our rules (Claude's list, to settle with Henry one at a time)
+
+Each item has Claude's proposed adaptation. None of these is decided until Henry says so.
+
+1. **Ground-only and air-only attacks.** Many Brood War attacks hit only ground (Siege Tank, Vulture, Lurker, Guardian, Sunken Colony) or only air (Valkyrie, Scourge, Devourer, Spore Colony, Missile Turret). Several units have separate ground and air weapons (Wraith, Goliath). Our rules only say ranged and special attacks can hit fliers. *Proposal:* each attack chooses ground, air or both, and a unit can carry a second basic attack.
+2. **Spells outside our ability list.** These map onto our list:
+   - Irradiate and Plague → poison;
+   - Spawn Broodling → deathtouch plus a summon;
+   - Spider Mines → a summon;
+   - Siege Mode → a "turns into" wire;
+   - Burrow → cloak;
+   - Medic healing → healing;
+   - splash and bounce attacks → area attack;
+   - Yamato → a mana-cost attack.
+   
+   These don't: Stim Pack, Lockdown, EMP, Defensive Matrix, Ensnare, Parasite, Dark Swarm, Consume, Optical Flare and Restoration. *Proposal:* decide case by case: a new ability option, or drop.
+3. **Transports** (Dropship, Overlord's carrying). Not modeled. *Proposal:* drop for v1. The Overlord keeps supply and detection.
+4. **Suicide attackers** (Scourge, Infested Terran). *Proposal:* an attack option "dies when it hits", priced in.
+5. **Larvae.** *Proposal:* the Hatchery trains Zerg units directly, with a production queue like other buildings.
+6. **Creep.** *Proposal:* drop. Zerg buildings go anywhere a Drone can build.
+7. **Building morphs** (Hatchery → Lair → Hive, Creep Colony → Sunken or Spore). Turning into another building is out of v1. *Proposal:* Lair and Hive become separate buildings that act as prerequisites; Sunken and Spore are built directly.
+8. **Terran add-ons** (Machine Shop, Control Tower, Comsat, Covert Ops, Physics Lab, Nuclear Silo). *Proposal:* the ones that unlock units or research become separate buildings. Comsat (a building ability) and Nuclear Silo are dropped.
+9. **Bunker and lifting off.** Dropped, since garrison and moving buildings are out of v1.
+10. **Damage types.** Brood War uses normal, concussive and explosive damage against small, medium and large units, plus flat armor. Ours is melee, ranged and special, with percentage defenses. *Proposal:*
+    - Melee is close-range attacks: Zergling, Ultralisk, Broodling, worker attacks and Firebat.
+    - Ranged is guns, spines and missiles.
+    - Special is spells and energy attacks.
+    - Defenses are set per unit from its Brood War armor and size.

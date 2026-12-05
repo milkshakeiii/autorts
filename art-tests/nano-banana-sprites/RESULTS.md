@@ -8,14 +8,15 @@ Run by Claude Code on 2026-12-04, following [`PLAN.md`](PLAN.md) with the change
 
 By route, for each unit:
 - **A, Nano Banana alone:** dropped after the soldier test.
-- **C, Nano Banana's master turned and animated by PixelLab:** the full set is made for all three units: 8 facings, and walk (or fly) in two styles, attack and death, each in all 8 directions. Henry has now looked at it (below): most of it looks pretty good, and he marked the attacks, two deaths and two directions of the Megabeast's walk to redo. Those are rerolled (below) and wait for his look.
+- **C, Nano Banana's master turned and animated by PixelLab:** the full set is made for all three units: 8 facings, and walk (or fly) in two styles, attack and death, each in all 8 directions. Henry has now looked at it (below): most of it looks pretty good, and he marked the attacks, two deaths and two directions of the Megabeast's walk to redo. He found good rerolls for all of them except the Megabeast's walk facing north-west (below).
 - **B, PixelLab alone:** its 8 facings and one lower-right walk per unit, for comparison. Claude's read on the facings: its designs drift from the unit text (below), so route C got the full set.
 
 **Claude's read, pending Henry:** route C, using PixelLab's own walking template wherever the unit walks. For anything that loops, check the loop point: the Airship's PixMiniMax flight doesn't loop cleanly.
 
 ## What Henry should look at
 
-- **New:** [`previews/rerolls_lower_right.gif`](previews/rerolls_lower_right.gif) and [`previews/megabeast_walk_rerolls.gif`](previews/megabeast_walk_rerolls.gif): what Henry circled, next to its rerolls. Each reroll in all 8 directions: `previews/<unit>_l2_<attack|death>_r2_<v3|pmm>.gif` and `previews/megabeast_l2_walk_pmm_r2.gif` and `_r3.gif`.
+- **Newest:** [`previews/mirrored_walks.gif`](previews/mirrored_walks.gif): the west-side walks as made, and mirrored from the east side.
+- [`previews/rerolls_lower_right.gif`](previews/rerolls_lower_right.gif) and [`previews/megabeast_walk_rerolls.gif`](previews/megabeast_walk_rerolls.gif): what Henry circled, next to its rerolls. Each reroll in all 8 directions: `previews/<unit>_l2_<attack|death>_r2_<v3|pmm>.gif` and `previews/megabeast_l2_walk_pmm_r2.gif` and `_r3.gif`.
 - [`previews/overview_lower_right.gif`](previews/overview_lower_right.gif): every route-C animation of every unit, facing lower right, on one sheet.
 - `previews/<unit>_l2_<animation>.gif`: one animation in all 8 directions (`walk_v3`, `walk_pmm`, `attack`, `death`), for `megabeast`, `dinosaur` and `airship`. The Airship's walks are flights.
 - `previews/<unit>_l1_walk_v3.gif`: route B's lower-right walk.
@@ -60,6 +61,25 @@ The texts are `ATTACK2` and `DEATH2` in [`run_pl.py`](run_pl.py) (`python run_pl
 **PixMiniMax is 2–3 times cheaper:** 1 generation per direction, against 2 for v3 at 8 frames (3 on the Dinosaur's larger canvas). The rerolls cost 136 generations: 92 for v3 and 44 for PixMiniMax, walks included.
 
 The checks flag the PixMiniMax attacks more than the v3 ones (mostly team share, scale and edge touches, as the unit lunges or a flash leaves the canvas), and nothing in the Airship's rerolls. As before, Henry's eye decides: the flags have disagreed with him.
+
+### Henry's verdict on the rerolls
+
+Henry circled the good ones, "good in terms of the animation quality" ([`previews/rerolls_lower_right.gif`](previews/rerolls_lower_right.gif)). As Claude reads his circle:
+- **Megabeast attack:** the PixMiniMax reroll.
+- **Dinosaur attack:** the PixMiniMax reroll.
+- **Airship attack:** both rerolls.
+- **Dinosaur death:** both rerolls.
+- **Airship death:** the circle takes in the whole row.
+
+Two things won't work in the game as made:
+- **The Dinosaur's attack carries its projectile:** the lightning bolt flies off inside the animation. In the game the projectile is its own sprite, moved to the target, so the attack should keep only the firing pose and a muzzle flash.
+- **The Airship's death falls to the ground.** Henry: "I think flying units will just have to burn up in the sky."
+
+**The Megabeast's walk:** the south-west reroll 2 looks good, though walks still need checking in the game world, to see whether the cycles chain together. The north-west rerolls "still have the messed up back legs".
+
+### Mirroring, tried next
+
+Brood War drew only some of its facings and mirrored the rest. [`previews/mirrored_walks.gif`](previews/mirrored_walks.gif) shows each unit's west-side template walk as PixelLab made it, next to its east-side twin flipped (`check.py`'s `mirror_gif`; no generations). For the Megabeast, the flipped north-east walk is a candidate for the north-west one. Claude's read: details that sit on one side flip with it, and the Dinosaur's flipped north-east faces nearly west, because its north-east facing already looks almost east.
 
 **Still to try:** PixelLab's animation call now takes a `target_palette`, colours that every frame must use. Generating straight onto the game's palette might replace the palette mapping, and would put recolourable materials on known entries. Untested.
 

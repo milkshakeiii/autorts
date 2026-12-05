@@ -324,16 +324,17 @@ def _crop(frames: list[np.ndarray], m: int = 4) -> list[np.ndarray]:
     return [f[y0:ys.max() + m + 1, x0:xs.max() + m + 1] for f in frames]
 
 
-def compare_gif(rows: list[tuple[str, str, str, list[str]]], cols: list[str], chars: dict, name: str,
-                scale: int, title: str) -> Path | None:
-    """rows: (row label, unit, direction, [kind per column]). Each cell plays that kind facing
-    that direction, cropped and bottom-centred; deaths play once and hold."""
+def compare_gif(rows: list[tuple[str, str, str, list]], cols: list[str], chars: dict, name: str,
+                scale: int, title: str, ticks: int = 24) -> Path | None:
+    """rows: (row label, unit, direction, [kind, or (kind, direction), per column]). Each cell
+    plays that kind facing that direction, cropped and bottom-centred; deaths play once and hold."""
     cells = {}
     for ri, (_, u, d, ks) in enumerate(rows):
         c = chars.get((u, "l2"))
         for ci, k in enumerate(ks):
-            if c and (k, d) in c["anims"]:
-                cells[(ri, ci)] = (k, _crop(c["anims"][(k, d)]))
+            k, dd = k if isinstance(k, tuple) else (k, d)
+            if c and (k, dd) in c["anims"]:
+                cells[(ri, ci)] = (k, _crop(c["anims"][(k, dd)]))
     if not cells:
         return None
     W = max(fr[0].shape[1] for _, fr in cells.values()) * scale
@@ -343,7 +344,7 @@ def compare_gif(rows: list[tuple[str, str, str, list[str]]], cols: list[str], ch
     big = soldier.font(15)
     Htot = 28 + sum(rowH.get(ri, 40) + TOP + PAD for ri in range(len(rows))) + PAD
     out = []
-    for t in range(24):
+    for t in range(ticks):
         im = Image.new("RGB", (len(cols) * (W + PAD) + PAD, Htot), (30, 30, 30))
         dr = ImageDraw.Draw(im)
         dr.text((PAD, 5), title, fill=(240, 240, 240), font=big)
@@ -365,6 +366,27 @@ def compare_gif(rows: list[tuple[str, str, str, list[str]]], cols: list[str], ch
     p = HERE / "previews" / name
     save_gif(out, p, 1000 // FPS)
     return p
+
+
+MIRROR_OF = {"north-west": "north-east", "west": "east", "south-west": "south-east"}
+
+
+def mirror_gif(chars: dict) -> Path | None:
+    """Brood War's trick, tried on the template walks: each west-side direction as the mirror
+    image of its east-side twin, next to the one PixelLab generated. Nothing is saved but
+    the preview."""
+    ch = {}
+    for key, c in chars.items():
+        a = dict(c["anims"])
+        for west, east in MIRROR_OF.items():
+            if ("walk_pmm", east) in a:
+                a[("walk_pmm_mirror", west)] = [f[:, ::-1] for f in a[("walk_pmm", east)]]
+        ch[key] = {**c, "anims": a}
+    ks = [(k, d) for d in MIRROR_OF for k in ("walk_pmm", "walk_pmm_mirror")]
+    cols = [lab for d in MIRROR_OF for lab in (f"{SHORT[d]} as made", f"{SHORT[d]}, {SHORT[MIRROR_OF[d]]} flipped")]
+    rows = [(u, u, "south-west", ks) for u in UNITS]
+    return compare_gif(rows, cols, ch, "mirrored_walks.gif", 2,
+                       "Template walks, west side: as PixelLab made it, and the east side flipped. x2, 10 fps", ticks=8)
 
 
 def reroll_gifs(chars: dict) -> list[Path]:
@@ -461,6 +483,7 @@ def main() -> None:
             team_sheet(u, chars[(u, "l2")])
     overview_gif(chars)
     reroll_gifs(chars)
+    mirror_gif(chars)
     (HERE / "work" / "metrics.json").write_text(json.dumps(metrics, indent=1, default=str))
     head = ("| Unit | Route | Animation | Dir | Frames | Area vs rotation (min, max) | Lowest-row drift px | "
             "Centre drift px | Team share vs rotation | Min IoU | Loop ratio | Flagged |\n|" + "---|" * 12)

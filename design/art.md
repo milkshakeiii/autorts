@@ -15,6 +15,9 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 - The first playable gets a full attempt at art, with facings and animations, from whichever route passes the test: "it's AI generated, after all."
 - **Henry is consulted on the real skins.** For the skins we add beyond the test units, ask Henry about theme, artistic direction and color palette before making them. The test units (Megabeast, Dinosaur, Airship) don't set the direction.
 - **Test custom recoloring before going far into artistic design.** Player color customization should be tried on generated sprites first, since how well sprites recolor may shape the art direction and palette. The PixelLab test tried freely chosen team colors, plus one main material recolored per unit, by palette swap.
+- **Attack animations don't carry their projectiles.** Henry spotted the Dinosaur's lightning bolt flying off inside its attack animation, which can't work in the game. Projectiles are separate sprites that the game moves to the target; the attack animation keeps the firing pose and a muzzle flash.
+- **Flying units die in the sky.** "I think flying units will just have to burn up in the sky." Their deaths stay at flight height instead of falling to the ground.
+- **Walks get checked moving in the game world,** to see whether the cycles chain together.
 - **Color customization covers a unit's main colors, not just the team band** (after the recoloring test): "I love being able to swap the main colors as well as the team band. Let's keep that and even lean into color customization more where we can."
 
 ## Can Nano Banana make the sprites? Research summary (2026-12-04)
@@ -62,6 +65,7 @@ PixelLab made all three test units' full sets: 8 facings plus walk, attack and d
 - **Henry:** "a lot of these animations look pretty good."
 - **To redo:** all three attacks, the Dinosaur's and the Airship's deaths, and the Megabeast's walk facing north-west and south-west.
 - **The recoloring test:** Henry loved swapping the main colors as well as the team band (decided, above).
+- **The rerolls:** Henry found good ones for every attack and death he circled, mostly from PixMiniMax. The Megabeast's walk facing north-west still has bad back legs after two more tries; mirroring its north-east walk is being tried, as Brood War mirrored its facings.
 - **Henry took PixelLab's Tier 1** ($12 a month, 2,000 generations). Everything he circled was rerolled with clearer texts, in two engines; the rerolls wait for his look. PixMiniMax cost 1 generation per direction, v3 at 8 frames 2–3.
 
 ## Claude's notes on recolorable main colors

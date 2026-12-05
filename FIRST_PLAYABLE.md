@@ -190,6 +190,8 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
 
 - **Build:**
   - unit sprites, with 8 facings and walk, attack and death animations, from the route that passed Henry's eye in the sprite test;
+    - attack animations without their projectiles, which are separate sprites;
+    - flying units' deaths stay in the sky;
   - terrain tiles (low and high ground, cliffs, ramps, water, matter, energy);
   - building sprites;
   - UI art and unit icons;
@@ -197,6 +199,7 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
   - Art generation runs on Henry's computer, where PixelLab and Gemini are set up.
 - **Checks:**
   - Henry looks at a contact sheet of every unit and building, and at each unit's animations, and says which to redo;
+  - Henry watches units walk in the game world, to see whether the walk cycles chain together;
   - nothing ships that he hasn't seen.
 
 ### Stage 8: the playtest build

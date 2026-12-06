@@ -28,6 +28,7 @@ down, and the head nods a frame behind.
     python rig3d.py dig                  # previews/megabeast_rig_dig.gif: the dig (its work) on the rig, 8 facings
     python rig3d.py draw_dig [DIR ...]   # PixelLab draws the dig's 8 frames per facing (3 generations each)
     python rig3d.py dig_drawn            # previews/megabeast_rig_dig_drawn.gif: the drawn dig, all eight facings
+    python rig3d.py east_scrape          # previews/megabeast_dig_east_scrape.gif: east's scraping digs, and the fix
 
 The standing pictures are raw/pixellab/megabeast_se/stance (side_masters.py stance),
 112 px square. West-side pictures are the east side mirrored.
@@ -338,7 +339,7 @@ def motion(d: str, phase: float, act: str = "walk") -> dict[str, tuple[float, fl
     """How far each joint moves on the picture from the rest pose at this phase: the 3D
     gait and body motion (or the dig, or the lunge), projected."""
     a = project(d, skeleton())
-    b = project(d, posed(phase, act))
+    b = project(d, posed(phase, act, d))
     return {n: (b[n][0] - a[n][0], b[n][1] - a[n][1]) for n in a}
 
 
@@ -455,6 +456,11 @@ DIG_SINK = {"chest": 2.0, "body": 1.0, "pelvis": 0.3}  # px the body sinks, fron
 SINK_OF = {"chest": "chest", "neck": "chest", "body": "body", "shell_top": "body", "pelvis": "pelvis",
            "rump": "pelvis", "front": "chest", "mid": "body", "hind": "pelvis"}
 HEAD_CHAIN = ("head", *TUSKS)
+# Facing east the tusks came down to 2 px above the feet's ground line, and PixelLab drew a grey
+# scrape where they met it (twice: faint, then, with the text naming no ground and "no scrape
+# marks", heavier). Henry: "for the east, we will need one without the scrape". So facing east
+# (and west, mirrored) the head lowers and pitches less, and the tusks stop short of the ground.
+DIG_DEPTH = {"east": 0.55}
 # Facing north the head is hidden behind the shell. Its joints were first held still there
 # while the body dipped, but PixelLab, told to dig with the tusks, drew a face with tusks at the
 # rear, as the text dig had grown a tail. Henry: "maybe just a slight lunge when facing north,
@@ -463,13 +469,17 @@ HEAD_CHAIN = ("head", *TUSKS)
 # in the others, the feet planted, the head carried along with the chest. It eases back rather
 # than raking back past the start, which seen from behind dropped the whole body 2.6 px, more
 # than the lunge itself moved it (Claude's measure).
+# Its near hind legs rose 1.4 px with the body; Henry: "i think the back legs can bob a bit less
+# to match the others". In the dig they hardly move. So the legs' hips (and knees, half) take
+# only a share of the lunge by place, the hind ones least, while the shell takes all of it.
 WORK_ACT = {"north": "lunge"}
 LUNGE_REACH = [0.0, 0.4, 0.9, 1.0, 0.7, 0.35, 0.1, 0.0]  # forward, per frame: the dig's reach, eased back
+LUNGE_LEGS = {"front": 1.0, "mid": 0.7, "hind": 0.4}  # the share of the lunge a leg's hip takes
 
 
-def dig_skeleton(phase: float) -> dict[str, tuple[str | None, float, float, float]]:
+def dig_skeleton(phase: float, depth: float = 1.0) -> dict[str, tuple[str | None, float, float, float]]:
     """Every joint in 3D in the dig at this phase (k / FRAMES): the standing pose, the feet
-    where they stand."""
+    where they stand. depth scales how far the head lowers and pitches (DIG_DEPTH)."""
     k = int(round(phase * FRAMES)) % FRAMES
     down, reach = DIG_DOWN[k], DIG_REACH[k]
     j = skeleton()
@@ -482,13 +492,13 @@ def dig_skeleton(phase: float) -> dict[str, tuple[str | None, float, float, floa
         elif name.endswith("_knee"):
             sink *= 0.5
         elif name == "neck":
-            sink += 0.5 * DIG_HEAD * down
+            sink += 0.5 * DIG_HEAD * depth * down
             u += 0.5 * DIG_FWD * reach
         out[name] = (parent, u, v, h - sink)
     # The head and tusks: lowered and moved with the reach, then pitched about the head.
     hu, hv, hh = j["head"][1], j["head"][2], j["head"][3]
-    sink = DIG_SINK["chest"] * down + DIG_HEAD * down
-    a = DIG_PITCH * down
+    sink = DIG_SINK["chest"] * down + DIG_HEAD * depth * down
+    a = DIG_PITCH * depth * down
     for name in HEAD_CHAIN:
         parent, u, v, h = j[name]
         du, dh = u - hu, h - hh
@@ -508,6 +518,8 @@ def lunge_skeleton(phase: float) -> dict[str, tuple[str | None, float, float, fl
         part = name.split("_")[0]
         key = "chest" if name in ("neck", *HEAD_CHAIN) else SINK_OF.get(name, SINK_OF.get(part, "body"))
         sink, fwd = DIG_SINK[key] * down, DIG_FWD * reach
+        if name.endswith(("_hip", "_knee")):
+            fwd *= LUNGE_LEGS[part]
         if name.endswith("_foot"):
             sink = fwd = 0.0
         elif name.endswith("_knee"):
@@ -516,11 +528,14 @@ def lunge_skeleton(phase: float) -> dict[str, tuple[str | None, float, float, fl
     return out
 
 
-def posed(phase: float | None, act: str = "walk") -> dict[str, tuple[str | None, float, float, float]]:
-    """The skeleton in 3D for an act (walk, dig or lunge) at this phase; standing if None."""
+def posed(phase: float | None, act: str = "walk", d: str | None = None) -> dict[str, tuple[str | None, float, float, float]]:
+    """The skeleton in 3D for an act (walk, dig or lunge) at this phase, facing d; standing if
+    None."""
     if phase is None or act == "walk":
         return skeleton(phase)
-    return dig_skeleton(phase) if act == "dig" else lunge_skeleton(phase)
+    if act == "dig":
+        return dig_skeleton(phase, DIG_DEPTH.get(MIRROR.get(d, d), 1.0))
+    return lunge_skeleton(phase)
 
 
 def camera(d: str) -> dict:
@@ -589,7 +604,7 @@ def keypoints(d: str, phase: float | None = None, act: str = "walk") -> list[dic
     """Each joint on the canvas, its draw order (near legs 2, body and beside-legs 1, far
     legs 0, the same in every frame) and its depth (128 under the body's middle, higher
     toward the camera, across the ground). act is walk, dig or lunge."""
-    j = posed(phase, act)
+    j = posed(phase, act, d)
     pts = project(d, j)
     rest = rest2d(d)
     if rest is not None:  # pinned to the picture; the rig supplies the movement
@@ -736,6 +751,9 @@ DIG_DESC = ("a huge armoured beast with a broad domed shell of bone-white plates
             "the head, and six thick stubby legs; blue stripes on its shell")
 DIG_ACTION = ("digging with its tusks: lowers its head until the tusks touch the ground, rakes them back, and "
               "lifts its head again; its six legs stay planted; no dirt, no dust, no other effects")
+# East was drawn again with "lowers its head and pushes its tusks down ... nothing on the ground:
+# no dirt, no dust, no scrape marks, no other effects" (dig/east_v2), and scraped more. So the
+# text is the first one again, and the rig keeps east's tusks off the ground (DIG_DEPTH).
 DIG_OUT = OUT / "dig"
 # North's lunge: no head, no digging (Henry: "without the head motion or digging prompt").
 LUNGE_DESC = ("a huge armoured beast with a broad domed shell of bone-white plates, a crest of violet crystal "
@@ -792,6 +810,31 @@ def dig_drawn_gif() -> None:
             dr.text(((n % 4) * cell.width + 6, 34 + (n // 4) * cell.height), d, fill="yellow", font=font)
         frames.append(sheet.convert("RGB"))
     p = HERE / "previews" / "megabeast_rig_dig_drawn.gif"
+    frames[0].save(p, save_all=True, append_images=frames[1:], duration=100, loop=0)
+    print(p)
+
+
+def east_scrape_gif() -> None:
+    """previews/megabeast_dig_east_scrape.gif: east's two scraping digs beside the shallower
+    dig on the rig, x4, 10 frames a second."""
+    font = ImageFont.truetype("arial.ttf", 18)
+    S = 4
+    w = CANVAS * S
+    frames = []
+    for k in range(FRAMES):
+        sheet = Image.new("RGBA", (w * 3, w + 30), (60, 60, 70, 255))
+        dr = ImageDraw.Draw(sheet)
+        for n, folder in enumerate(("east_v1", "east_v2")):
+            cell = Image.new("RGBA", (w, w), (150, 125, 90, 255))
+            cell.alpha_composite(Image.open(DIG_OUT / folder / f"dig_{k}.png").convert("RGBA").resize((w, w), Image.NEAREST))
+            sheet.alpha_composite(cell, (n * w, 30))
+        im = picture("east")
+        im.putalpha(im.getchannel("A").point(lambda a: a * 0.45))
+        sheet.alpha_composite(draw(im, "east", keypoints("east", k / FRAMES, "dig"), S), (2 * w, 30))
+        for n, label in enumerate(("First drawing", "Drawn again, text changed", f"Shallower rig, frame {k}")):
+            dr.text((n * w + 8, 6), label, fill="white", font=font)
+        frames.append(sheet.convert("RGB"))
+    p = HERE / "previews" / "megabeast_dig_east_scrape.gif"
     frames[0].save(p, save_all=True, append_images=frames[1:], duration=100, loop=0)
     print(p)
 
@@ -1038,4 +1081,4 @@ if __name__ == "__main__":
      "compare": compare_east, "walk8": walk8_gif,
      "fit_north": lambda: fit_camera("north"), "pinned": pinned_previews, "redraw": redraw_compare,
      "walk_8dir": walk_8dir, "splice": splice_far_leg, "dig": dig_gif,
-     "draw_dig": lambda: animate_dig(args or ["south"]), "dig_drawn": dig_drawn_gif}[cmd]()
+     "draw_dig": lambda: animate_dig(args or ["south"]), "dig_drawn": dig_drawn_gif, "east_scrape": east_scrape_gif}[cmd]()

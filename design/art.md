@@ -31,6 +31,13 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 - **Still to ask Henry:** the colour palette, more of the look (shells, horns, mandibles, how alien), and the set's buildings.
 - *Claude's note:* the Megabeast recoloured well partly because its materials were flat and distinct (bone-white plates, violet crystals, a pure blue stripe). Asking for that in every unit's text should keep recolouring easy.
 
+## A dinosaur skin set, later (Henry, 2026-12-05)
+
+- Henry: "I think I'm going to want a dinosaur skin set. Let's just start from scratch with new dinosaurs at that time, noting to ourselves that we may want to let their tails overflow the functional size."
+- So the test Dinosaur's blunt tails (its walks and jumps facing east and north-east, and west and north-west mirrored) stay as they are. The set's dinosaurs will be drawn new.
+- **Let the art overflow the footprint.** A dinosaur's footprint, the size the game moves and spaces it by, stays its size. Its picture's canvas should fit the whole body, tail and nose included, even where that runs well past the footprint. The test Dinosaur's 96 px canvas cut its tail and nose off, and PixelLab then drew every walk and jump from the cut pictures ([`sprite-sheets.md`](sprite-sheets.md), "Still open").
+- Ask Henry about the set's theme, direction and palette first, as for any skin set.
+
 ## Skin sets (decided 2026-12-04)
 
 **What it takes to make a sheet look right,** from the sprite tests: [`sprite-sheets.md`](sprite-sheets.md). For a walk that has to match across facings, drawn from one 3D rig: [`rigging.md`](rigging.md).

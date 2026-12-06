@@ -959,15 +959,13 @@ mod tests {
     }
 
     /// Henry: "there's a bug where the Dino's nose clips through the terrain sometimes."
-    /// Through the whole script, no part of a unit on the low ground is drawn inside the
-    /// rock (`jumps::in_rock`), walking, crouching to jump or landing. It may touch it, by
-    /// a few pixels: a scout walking south along the foot of the west face brushes it
-    /// with its shoulder, 4 to 5 px in, its picture being wider than its footprint. (The
-    /// Dinosaur's tail, landing by the east face, was 12 px in: Henry, "the dinosaur
-    /// clipping bug is still there".)
+    /// Through the whole script, no part of a unit on the low ground below a cliff's
+    /// height is drawn inside the rock, walking, crouching to jump or landing. It may
+    /// touch it, by a few pixels: a scout walking along the foot of a cliff puts a foot
+    /// 2 px into the bottom of the face.
     #[test]
     fn no_unit_reaches_into_the_rock() {
-        const TOUCH: f32 = 5.0;
+        const TOUCH: f32 = 3.0;
         let mut d = SpriteDemo::new(true);
         let mut bad = Vec::new();
         for _ in 0..840 {

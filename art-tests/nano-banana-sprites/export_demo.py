@@ -125,6 +125,12 @@ def measure_stride(frames: list[np.ndarray], facing: str, R: int = 16) -> float 
     return float(np.median(shifts)) if shifts else None
 
 
+def cut(f: np.ndarray) -> bool:
+    """Whether a picture runs off its canvas: opaque on an edge."""
+    m = opaque(f)
+    return bool(m[0].any() or m[-1].any() or m[:, 0].any() or m[:, -1].any())
+
+
 def body_x(f: np.ndarray) -> float:
     return float(np.median(np.nonzero(opaque(f))[1]))
 
@@ -171,6 +177,13 @@ def main() -> None:
                 walk = char(unit, wr)["anims"][(wk, facing)]
             js = source(cfg["jump"], facing)
             jump = char(unit, js[0])["anims"][(js[1], facing)] if js else None
+            # The Dinosaur's standing pictures are on a 96 px canvas, and facing south,
+            # south-east, east and north-east its tail or nose runs off it. Henry: "this
+            # is about the dinosaur's nose and tail getting cut off". Its jump's first
+            # frame is the same standing pose, drawn whole on a bigger canvas.
+            if cut(stand) and jump is not None and not cut(jump[0]):
+                print(f"{unit} {facing}: the standing picture runs off its canvas; standing in the jump's first frame")
+                stand = jump[0]
             made[facing] = (stand, walk, jump, tail)
             if facing != "north" and facing != "north-east":
                 s = measure_stride(walk, facing)

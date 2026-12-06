@@ -160,8 +160,13 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - One last attempt, with a rig built correctly, once Henry has seen the plan. If that doesn't hold, six-legged units are out for now.
   - **Step one of a rigged walk is the standing pictures** (Henry: "Let's slow down. What's step one of building the rigged walk? Getting individual facing frames we're happy with?"). PixelLab draws each walk frame by re-posing that facing's standing picture. So each picture must look right, and all of them must show one body in one stance, so one rig fits them all. The first try skipped that check.
     - On the Megabeast's five, Henry: "does this thing have a bony tail appentage or not? let's just get rid of the bony tail appentage. the north facing one is also angled too far east".
-    - Remade, 3 generations: PixelLab's turnaround from the straight south, with text saying it has no tail and stands with all six legs under it. Also a north from PixelLab's single-image turn, plainer than the rest and showing four legs. [`previews/megabeast_stances.png`](../art-tests/nano-banana-sprites/previews/megabeast_stances.png) shows them before and after. Waiting on Henry's eye.
-    - Claude's read on the remade set: no tail, and a straight north, but simpler than before. Facing east it shows four legs.
+    - Remade, 3 generations: PixelLab's turnaround from the straight south, with text saying it has no tail and stands with all six legs under it. Also a north from PixelLab's single-image turn, plainer than the rest and showing four legs. [`previews/megabeast_stances.png`](../art-tests/nano-banana-sprites/previews/megabeast_stances.png) shows them before and after.
+    - **Henry rejected the remade set:** "these don't work, they have hallucinations everywhere. I can't even tell how many legs it has."
+    - **What made each set.**
+      - The originals were turned from Nano Banana's picture, which faced south-east. PixelLab's eight-way turnaround drew the other seven from it.
+      - The remake was turned from one of those seven, the straight south. That view is head-on and hides the legs and the body's length, so PixelLab had to invent the rest of the body. It was also a copy of a copy.
+      - **Lesson:** turn from the picture that shows the most body, and from the original picture, not from one a model already turned.
+    - **No picture settles the leg count, not even Nano Banana's.** Claude's read: Nano Banana's picture shows four or five legs. Every facing since was drawn by a model working from "six-legged" in the text. The bony thing behind the north-east original may be its hind legs drawn to look like a tail.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

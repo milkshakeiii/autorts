@@ -19,7 +19,8 @@ Henry is designing this one himself, working together with Claude; it is not an 
 With Rust installed, from this folder:
 
 - `cargo run --release` opens a match to play, in borderless fullscreen. You're Terran (`-- --play zerg` for Zerg), against bot v0 playing the other faction. You place buildings, queue units and research, and choose what workers gather. The bot's tactical layer runs your units: they gather outside your base, defend it, and go on the attack when the army is big enough. Units are circles, fliers are ringed in white, buildings are blocks, and the map is under fog of war.
-  - Click a building or unit to select it, or drag a box round workers. Right-click or Esc clears it.
+  - Click a building or unit to select it, or drag a box round units. Right-click or Esc clears it.
+  - Any unit of yours has a Scout button: it goes to look at the enemy's base, runs a lap round it, and comes back.
   - The buttons at the bottom right are what you can do with the selection: with nothing or workers selected, what to build; with a building, what it makes and researches. A worker that can gather both resources has a button for each, and selected workers have two buttons to switch what they gather. Every button has a key, shown in its corner, and the line at the bottom of the panel says what it costs or why it can't be used.
   - To build, pick a building and click the map: green is a legal spot. Right-click, Esc or the Cancel button stops placing.
   - The bar along the top shows resources, supply and the clock. Its buttons (or Space, and `-` and `=`) pause and change the speed.

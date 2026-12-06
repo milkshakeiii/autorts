@@ -92,3 +92,39 @@ fn invisibility_is_noticed_when_it_is_seen() {
     intel.update(&g);
     assert!(intel.seen_invisible, "a Wraith can cloak whenever it likes");
 }
+
+/// A unit made a scout by hand goes to the enemy's base, runs its lap, and comes
+/// home; a worker goes back to work. The look counts for the tactical layer.
+#[test]
+fn a_scout_made_by_hand_looks_and_comes_home() {
+    use autorts_sim::game::Task;
+    use autorts_sim::terrain::TILE;
+
+    let (mut g, mut bots) = setup("factions=terran,zerg bots=tactics,idle seed=3").start().unwrap();
+    for _ in 0..48 {
+        crate::matches::step(&mut g, &mut bots);
+    }
+    let worker = g.world.units.iter().find(|u| u.owner == 1 && g.jobs.contains_key(&u.id)).unwrap().id;
+    let enemy_home = bots[0].intel.enemy_home;
+    let home = bots[0].intel.home;
+    let [me, _] = &mut bots;
+    let tactics = me.tactics.as_mut().unwrap();
+    assert_eq!(tactics.make_scout(&mut g, &me.intel, worker), Ok(()));
+    assert_eq!(tactics.make_scout(&mut g, &me.intel, worker), Err("ALREADY SCOUTING"));
+    let their_unit = g.world.units.iter().find(|u| u.owner == 2).unwrap().id;
+    assert_eq!(tactics.can_scout(&g, their_unit), Err("NOT YOURS"));
+    let (mut nearest, mut done_at) = (i64::MAX, None);
+    for t in 0..5 * 60 * 24 {
+        crate::matches::step(&mut g, &mut bots);
+        nearest = nearest.min(g.world.unit(worker).expect("nothing attacks it").pos.dist(enemy_home));
+        let back = !bots[0].tactics.as_ref().unwrap().is_scout(worker) && matches!(g.tasks.get(&worker), Some(Task::Gather { .. }));
+        if back {
+            done_at = Some(t);
+            break;
+        }
+    }
+    assert!(nearest < 7 * TILE as i64, "it got to the enemy's base");
+    assert!(done_at.is_some(), "and went back to work");
+    assert!(g.world.unit(worker).unwrap().pos.dist(home) < 12 * TILE as i64);
+    assert!(bots[0].intel.known.len() == 1, "having seen the enemy's first building");
+}

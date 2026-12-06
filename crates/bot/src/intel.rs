@@ -38,7 +38,7 @@ pub struct Intel {
     /// The enemy has shown a unit that can turn invisible.
     pub seen_invisible: bool,
     /// The enemy's army as far as it's known: the strength of every enemy fighter
-    /// seen in the last few minutes and not known to be dead.
+    /// seen in the last few minutes and not seen to die.
     pub enemy_power: i64,
     /// Those fighters: strength and when last seen, by unit id.
     army_seen: BTreeMap<u32, (i64, u64)>,
@@ -188,7 +188,6 @@ impl Intel {
             });
             self.seen_invisible = shown || vanished;
         }
-        self.last_seen = self.seen.iter().map(|s| s.id).collect();
         let (hx, hy) = self.enemy_home.tile();
         if g.visible(self.me, hx, hy) {
             self.scouted_at = Some(g.world.tick);
@@ -198,8 +197,13 @@ impl Intel {
         for s in self.seen.iter().filter(|s| g.units[s.kind].gather.is_empty() && self.power[s.kind] > 0) {
             self.army_seen.insert(s.id, (s.power, tick));
         }
-        self.army_seen.retain(|id, (_, at)| g.world.unit(*id).is_some() && tick < *at + 150 * 24);
+        // A remembered unit is forgotten after a while, or when it's seen to die: in
+        // sight a second ago, and gone now. One that dies out of sight is still
+        // counted, since the player couldn't know.
+        let died: Vec<u32> = self.last_seen.iter().copied().filter(|id| g.world.unit(*id).is_none()).collect();
+        self.army_seen.retain(|id, (_, at)| !died.contains(id) && tick < *at + 150 * 24);
         self.enemy_power = self.army_seen.values().map(|v| v.0).sum();
+        self.last_seen = self.seen.iter().map(|s| s.id).collect();
         // Threats: enemy fighters within 10 tiles of one of this player's buildings.
         let near = 10 * TILE as i64;
         let mut sum = (0i64, 0i64, 0i64, 0i64);

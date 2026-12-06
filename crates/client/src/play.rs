@@ -59,6 +59,8 @@ pub enum Action {
     Research(String),
     /// Switch the selected workers to gathering this.
     Job(Resource),
+    /// Turn the selected units into scouts: they go and look at the enemy's base.
+    Scout,
     /// Stop placing a building.
     Cancel,
     Pause,
@@ -254,6 +256,24 @@ impl Play {
         }
     }
 
+    /// The player's own units in the selection.
+    fn own_selected(&self) -> Vec<u32> {
+        match &self.selection {
+            Selection::Units(ids) => ids.iter().copied().filter(|&id| self.game.world.unit(id).is_some_and(|u| u.owner == self.me)).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The tactical layer that runs the player's units.
+    fn tactics(&self) -> Option<&autorts_bot::tactics::Tactics> {
+        self.bots.get(self.me as usize - 1).and_then(|b| b.tactics.as_ref())
+    }
+
+    /// Whether a unit of the player's is out scouting.
+    pub fn is_scout(&self, id: u32) -> bool {
+        self.tactics().is_some_and(|t| t.is_scout(id))
+    }
+
     /// The buttons for building: every building of the player's faction.
     fn build_buttons(&self) -> Vec<Button> {
         let fi = self.game.player(self.me).faction;
@@ -334,6 +354,16 @@ impl Play {
                     }
                     out.extend(self.build_buttons());
                 }
+                // Any unit of the player's can be sent to scout. The button says why
+                // not only if none of the selected ones can go.
+                let own = self.own_selected();
+                if let (false, Some(t)) = (own.is_empty(), self.tactics()) {
+                    let checks: Vec<Result<(), &str>> = own.iter().map(|&id| t.can_scout(g, id)).collect();
+                    let blocked = if checks.iter().any(|c| c.is_ok()) { None } else { checks[0].err().map(str::to_string) };
+                    // It keeps its place on a full card.
+                    out.truncate((CARD_COLS * CARD_ROWS) as usize - 1 - self.placing.is_some() as usize);
+                    out.push(Button { label: "SCOUT".into(), key: ' ', action: Action::Scout, blocked, tip: "SCOUT: GO AND LOOK AT THE ENEMY'S BASE".into() });
+                }
             }
             Selection::None => out.extend(self.build_buttons()),
         }
@@ -375,6 +405,25 @@ impl Play {
                     && let Err(r) = self.game.queue_research(b, id)
                 {
                     self.say(refusal_text(&r));
+                }
+            }
+            Action::Scout => {
+                let ids = self.own_selected();
+                let i = self.me as usize - 1;
+                let mut refused = None;
+                let mut sent = 0;
+                if let Some(bot) = self.bots.get_mut(i)
+                    && let Some(t) = bot.tactics.as_mut()
+                {
+                    for id in ids {
+                        match t.make_scout(&mut self.game, &bot.intel, id) {
+                            Ok(()) => sent += 1,
+                            Err(why) => refused = Some(why),
+                        }
+                    }
+                }
+                if let (0, Some(why)) = (sent, refused) {
+                    self.say(why);
                 }
             }
             Action::Job(r) => {
@@ -744,7 +793,9 @@ impl Play {
                         }
                         line(fb, &s, palette::TEXT_DIM);
                     }
-                    if let Some(r) = g.jobs.get(&ids[0]) {
+                    if self.is_scout(ids[0]) {
+                        line(fb, "SCOUTING", palette::BAR_WORK);
+                    } else if let Some(r) = g.jobs.get(&ids[0]) {
                         line(fb, &format!("GATHERS {}", if *r == Resource::Matter { "MATTER" } else { "ENERGY" }), palette::TEXT_DIM);
                     } else if u.owner == self.me {
                         line(fb, "THE BOT CONTROLS IT", palette::TEXT_DIM);
@@ -1006,6 +1057,38 @@ mod tests {
         assert!(card.iter().any(|b| b.action == Action::Train(drone, Some(Resource::Energy))));
         p.click_button(Action::Train(drone, Some(Resource::Energy)));
         let _ = Pos::new(0, 0);
+    }
+
+    /// Henry: "let's allow a player to click a button on any unit to turn it into a
+    /// scout." A worker is clicked, then its Scout button; it leaves for the enemy's
+    /// base, and can't be sent twice.
+    #[test]
+    fn any_unit_can_be_made_a_scout_by_its_button() {
+        for faction in [0, 1] {
+            let mut p = Player::new(faction);
+            p.wait(2);
+            let enemy_home = {
+                let (x, y) = p.play.game.start_tile(2).unwrap();
+                Pos::tile_center(x + 2, y + 1)
+            };
+            let (id, at) = p.play.game.world.units.iter().find(|u| u.owner == 1 && !u.hidden && p.play.game.jobs.contains_key(&u.id)).map(|u| (u.id, u.pos)).unwrap();
+            p.click_world(at.x / SUB, at.y / SUB);
+            assert_eq!(p.play.selection, Selection::Units(vec![id]));
+            p.click_button(Action::Scout);
+            assert!(p.play.is_scout(id));
+            let card = p.play.card();
+            let again = card.iter().find(|b| b.action == Action::Scout).unwrap();
+            assert_eq!(again.blocked.as_deref(), Some("ALREADY SCOUTING"));
+            // The other buttons kept their keys, and every key is its own.
+            let mut keys: Vec<char> = card.iter().map(|b| b.key).collect();
+            keys.sort();
+            keys.dedup();
+            assert_eq!(keys.len(), card.len());
+            p.wait(10);
+            let now = p.play.game.world.unit(id).unwrap().pos;
+            assert!(now.dist(enemy_home) + 8 * 32 * SUB as i64 <= at.dist(enemy_home), "the scout is on its way");
+            assert!(!p.play.game.tasks.contains_key(&id), "and off work");
+        }
     }
 
     impl Player {

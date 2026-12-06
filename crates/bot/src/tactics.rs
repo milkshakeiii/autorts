@@ -104,12 +104,12 @@ pub struct Tactics {
     /// Whether to send a unit to look at the enemy's base now and then. Off for a
     /// human player's side, whose workers aren't the bot's to send away.
     pub scouting: bool,
-    scout: Option<u32>,
+    /// Units out scouting: how far each has got (0 on its way in, then the legs of
+    /// its lap) and when it was last sent on.
+    scouts: BTreeMap<u32, (u8, u64)>,
     /// When a scout last got right up to the enemy's start.
     looked_at: Option<u64>,
-    /// How far the scout has got: 0 on its way in, then the legs of its lap.
-    scout_leg: u8,
-    /// Worker scouts on their way home.
+    /// Scouts that don't fight, on their way home.
     returning: BTreeSet<u32>,
     next_scout: u64,
     rng: Rng,
@@ -232,9 +232,8 @@ impl Tactics {
             kinds,
             kiting: BTreeSet::new(),
             scouting: false,
-            scout: None,
+            scouts: BTreeMap::new(),
             looked_at: None,
-            scout_leg: 0,
             returning: BTreeSet::new(),
             next_scout: (140 + rng.below(30)) * TICKS_PER_SECOND as u64,
             rng,
@@ -256,7 +255,7 @@ impl Tactics {
     }
 
     fn fighters(&self, g: &Game) -> Vec<u32> {
-        g.world.units.iter().filter(|u| u.owner == self.me && !u.hidden && self.kinds[u.kind].fighter).map(|u| u.id).collect()
+        g.world.units.iter().filter(|u| u.owner == self.me && !u.hidden && self.kinds[u.kind].fighter && !self.scouts.contains_key(&u.id)).map(|u| u.id).collect()
     }
 
     /// The army's unit nearest its middle, to measure from.
@@ -278,7 +277,7 @@ impl Tactics {
             .copied()
             .filter(|&id| {
                 let (Some(u), Some(f)) = (g.world.unit(id), g.fighter(id)) else { return false };
-                if !self.kinds[u.kind].mobile || f.morph.is_some() || self.pulled.contains_key(&id) || self.scout == Some(id) {
+                if !self.kinds[u.kind].mobile || f.morph.is_some() || self.pulled.contains_key(&id) || self.scouts.contains_key(&id) {
                     return false;
                 }
                 match &f.order {
@@ -365,7 +364,7 @@ impl Tactics {
                 let enough = (self.bar / 2).max(intel.enemy_power * 14 / 10);
                 let ready = if looked { all_power >= enough } else { all_power >= self.bar.max(intel.enemy_power * 13 / 10) };
                 // Strong enough on what's known, but it's old news: look first.
-                if self.scouting && !looked && all_power >= enough && self.scout.is_none() {
+                if self.scouting && !looked && all_power >= enough && self.scouts.is_empty() {
                     self.next_scout = self.next_scout.min(tick);
                 }
                 if intel.threat.is_none() && !fighters.is_empty() && (ready || maxed) {
@@ -456,84 +455,108 @@ impl Tactics {
 
         self.support(g, intel, anchor.unwrap_or(rally), rally);
         self.workers(g, intel);
-        if self.scouting {
-            self.scout(g, intel, tick);
-        }
+        self.scout(g, intel, tick);
     }
 
-    /// Sends one unit to look at the enemy's base now and then: a fast fighter if
-    /// there are a few, otherwise a worker. It runs a lap around the enemy's first
-    /// building, and turns back if it gets hurt.
+    /// Turns a unit into a scout: it goes to look at the enemy's base, runs a lap
+    /// around the enemy's first building, and comes back, or turns back early if
+    /// it gets hurt. Any unit that can move will do.
+    pub fn make_scout(&mut self, g: &mut Game, intel: &Intel, id: u32) -> Result<(), &'static str> {
+        self.can_scout(g, id)?;
+        g.order_move_units(&[id], intel.enemy_home);
+        self.scouts.insert(id, (0, g.world.tick));
+        self.returning.remove(&id);
+        self.army.remove(&id);
+        self.fighting_workers.remove(&id);
+        self.fleeing_workers.remove(&id);
+        Ok(())
+    }
+
+    /// Whether a unit could be made a scout now, and if not, why not.
+    pub fn can_scout(&self, g: &Game, id: u32) -> Result<(), &'static str> {
+        let Some(u) = g.world.unit(id) else { return Err("NO SUCH UNIT") };
+        if u.owner != self.me {
+            return Err("NOT YOURS");
+        }
+        if self.scouts.contains_key(&id) {
+            return Err("ALREADY SCOUTING");
+        }
+        if !self.kinds[u.kind].mobile || u.hidden || g.fighter(id).is_some_and(|f| f.morph.is_some()) {
+            return Err("CAN'T MOVE");
+        }
+        if matches!(g.tasks.get(&id), Some(Task::Build { .. } | Task::Constructing { .. } | Task::Resume { .. })) {
+            return Err("BUSY BUILDING");
+        }
+        Ok(())
+    }
+
+    /// Whether a unit is out scouting.
+    pub fn is_scout(&self, id: u32) -> bool {
+        self.scouts.contains_key(&id)
+    }
+
+    /// Runs the scouts. With `scouting` on, it also sends one now and then by
+    /// itself: a fast fighter if there are a few, otherwise a worker.
     fn scout(&mut self, g: &mut Game, intel: &Intel, tick: u64) {
         let me = self.me;
-        match self.scout {
-            None => {
-                if tick < self.next_scout || self.mode == Mode::Attack {
-                    return;
-                }
-                let fighters: Vec<&autorts_sim::world::Unit> = g.world.units.iter().filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].fighter && self.kinds[u.kind].mobile).collect();
-                let pick = if fighters.len() >= 6 {
-                    fighters.iter().max_by_key(|u| (g.world.kinds[u.kind].speed, u.id)).map(|u| u.id)
-                } else {
-                    g.world
-                        .units
-                        .iter()
-                        .filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].worker && g.jobs.contains_key(&u.id) && matches!(g.tasks.get(&u.id), Some(autorts_sim::game::Task::Gather { .. })))
-                        .min_by_key(|u| (u.pos.dist(intel.enemy_home), u.id))
-                        .map(|u| u.id)
-                };
-                if let Some(id) = pick {
-                    g.order_move_units(&[id], intel.enemy_home);
-                    self.scout = Some(id);
-                    self.scout_leg = 0;
-                    self.army.remove(&id);
-                }
+        if self.scouting && self.scouts.is_empty() && tick >= self.next_scout && self.mode != Mode::Attack {
+            let fighters: Vec<&autorts_sim::world::Unit> = g.world.units.iter().filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].fighter && self.kinds[u.kind].mobile).collect();
+            let pick = if fighters.len() >= 6 {
+                fighters.iter().max_by_key(|u| (g.world.kinds[u.kind].speed, u.id)).map(|u| u.id)
+            } else {
+                g.world
+                    .units
+                    .iter()
+                    .filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].worker && g.jobs.contains_key(&u.id) && matches!(g.tasks.get(&u.id), Some(Task::Gather { .. })))
+                    .min_by_key(|u| (u.pos.dist(intel.enemy_home), u.id))
+                    .map(|u| u.id)
+            };
+            if let Some(id) = pick {
+                let _ = self.make_scout(g, intel, id);
             }
-            Some(id) => {
-                let state = g.world.unit(id).map(|u| (u.pos, u.kind, u.is_moving()));
-                let hp = g.fighter(id).map_or(0, |f| f.hp);
-                let again = tick + (80 + self.rng.below(40)) * TICKS_PER_SECOND as u64;
-                let Some((pos, kind, moving)) = state else {
-                    self.scout = None;
-                    self.next_scout = again;
-                    return;
-                };
-                // Once it's there it runs a lap around the enemy's first building,
-                // since it can't see far: only then has it had a proper look.
-                let lap = [(5, 0), (0, 5), (-5, 0), (0, -5)];
-                let goal = match self.scout_leg {
-                    0 => intel.enemy_home,
-                    n => {
-                        let (dx, dy) = lap[(n as usize - 1) % 4];
-                        let (hx, hy) = intel.enemy_home.tile();
-                        Pos::tile_center(hx + dx, hy + dy)
-                    }
-                };
-                let hurt = hp * 10 < g.max_hp(kind) * 5;
-                let arrived = pos.dist(goal) < if self.scout_leg == 0 { 5 * T } else { 2 * T };
-                if (arrived || !moving) && !hurt && self.scout_leg < 4 {
-                    self.scout_leg += 1;
-                    if self.scout_leg >= 3 {
-                        self.looked_at = Some(tick);
-                    }
-                    let (dx, dy) = lap[self.scout_leg as usize - 1];
-                    let (hx, hy) = intel.enemy_home.tile();
-                    g.order_move_units(&[id], Pos::tile_center(hx + dx, hy + dy));
-                } else if arrived || hurt || !moving {
-                    if arrived {
-                        self.looked_at = Some(tick);
-                    }
-                    self.scout = None;
-                    self.scout_leg = 0;
-                    self.next_scout = again;
-                    if self.kinds[kind].worker {
-                        g.order_move_units(&[id], intel.home);
-                        self.returning.insert(id);
-                    }
+            return;
+        }
+        // Once a scout is there it runs a lap around the enemy's first building,
+        // since it can't see far: only then has it had a proper look.
+        let lap = [(5, 0), (0, 5), (-5, 0), (0, -5)];
+        let (hx, hy) = intel.enemy_home.tile();
+        for (id, (leg, since)) in self.scouts.clone() {
+            let again = tick + (80 + self.rng.below(40)) * TICKS_PER_SECOND as u64;
+            let Some((pos, kind, moving)) = g.world.unit(id).map(|u| (u.pos, u.kind, u.is_moving())) else {
+                self.scouts.remove(&id);
+                self.next_scout = again;
+                continue;
+            };
+            let hp = g.fighter(id).map_or(0, |f| f.hp);
+            let goal = match leg {
+                0 => intel.enemy_home,
+                n => Pos::tile_center(hx + lap[n as usize - 1].0, hy + lap[n as usize - 1].1),
+            };
+            let hurt = hp * 10 < g.max_hp(kind) * 5;
+            let arrived = pos.dist(goal) < if leg == 0 { 5 * T } else { 2 * T };
+            // Stopped short: it can't get any nearer. (Not just setting off.)
+            let stuck = !moving && tick > since + TICKS_PER_SECOND as u64;
+            if (arrived || stuck) && !hurt && leg < 4 {
+                if leg + 1 >= 3 {
+                    self.looked_at = Some(tick);
+                }
+                let (dx, dy) = lap[leg as usize];
+                g.order_move_units(&[id], Pos::tile_center(hx + dx, hy + dy));
+                self.scouts.insert(id, (leg + 1, tick));
+            } else if arrived || hurt || stuck {
+                if arrived {
+                    self.looked_at = Some(tick);
+                }
+                self.scouts.remove(&id);
+                self.next_scout = again;
+                // Fighters go back to the army by themselves; the rest go home.
+                if !self.kinds[kind].fighter {
+                    g.order_move_units(&[id], intel.home);
+                    self.returning.insert(id);
                 }
             }
         }
-        // Scouts that are workers go back to work once they're home.
+        // Workers that were scouts go back to work once they're home.
         let home: Vec<u32> = self.returning.iter().copied().filter(|&id| g.world.unit(id).is_none_or(|u| u.pos.dist(intel.home) < 10 * T || !u.is_moving())).collect();
         for id in home {
             self.returning.remove(&id);
@@ -552,7 +575,7 @@ impl Tactics {
         let spot = Pos::new(with_army.x - ((self.objective.x - with_army.x) as i64 * back / d) as i32, with_army.y - ((self.objective.y - with_army.y) as i64 * back / d) as i32);
         let (tx, ty) = spot.tile();
         let spot = Pos::tile_center(tx, ty);
-        let mut followers: Vec<u32> = g.world.units.iter().filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].support && self.kinds[u.kind].mobile).map(|u| u.id).collect();
+        let mut followers: Vec<u32> = g.world.units.iter().filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].support && self.kinds[u.kind].mobile && !self.scouts.contains_key(&u.id)).map(|u| u.id).collect();
         if intel.seen_invisible && self.mode == Mode::Attack {
             let has = followers.iter().any(|&id| self.kinds[g.world.unit(id).unwrap().kind].detects);
             if !has
@@ -594,7 +617,7 @@ impl Tactics {
             .world
             .units
             .iter()
-            .filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].worker && u.pos.dist(at) < 9 * T && g.jobs.contains_key(&u.id))
+            .filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].worker && u.pos.dist(at) < 9 * T && g.jobs.contains_key(&u.id) && !self.scouts.contains_key(&u.id))
             // Not the ones putting up buildings.
             .filter(|u| !matches!(g.tasks.get(&u.id), Some(Task::Build { .. } | Task::Constructing { .. } | Task::Resume { .. })))
             .map(|u| (u.pos.dist(at), u.id, u.kind))
@@ -693,7 +716,7 @@ impl Tactics {
             if f.morph.is_some() || f.locked > 0 || matches!(f.order, Order::Cast { .. }) {
                 continue;
             }
-            if (info.worker && !self.fighting_workers.contains(&m.id)) || self.scout == Some(m.id) {
+            if (info.worker && !self.fighting_workers.contains(&m.id)) || self.scouts.contains_key(&m.id) {
                 continue;
             }
             let max_hp = g.max_hp(m.kind).max(1);

@@ -106,6 +106,9 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Repair isn't needed for now: "we have heal" (2026-12-05).
 - Every ability that's used has a cooldown, and it counts toward the ability's point cost (2026-12-05). That includes invisibility, which closes the gap of turning free invisibility straight back on after attacking. Claude's reading: for abilities that last on their user (invisibility, Stim), the cooldown starts when the effect ends.
 - Each kind of ability has one name and one code path in the code (2026-12-05): "In the code there should only be one name and one code path. If there's a different name in a name field in the team data, that's fine."
+- The bot isn't tied to particular units or factions (2026-12-05): "it shouldn't be tied to specific units or factions." As built in stage 6, the part that runs units and the part that tracks what's known work from stats and ability kinds alone. The build orders are still written for each of the two demo factions.
+- For the first version, the player can click a button on any of their units to turn it into a scout (2026-12-05).
+- The bots don't cheat the fog of war (2026-12-05, asked as "the bots aren't cheating the fog of war, right?").
 
 ## Open questions
 

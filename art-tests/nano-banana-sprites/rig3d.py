@@ -23,6 +23,7 @@ down, and the head nods a frame behind.
     python rig3d.py fit_north            # fits north's camera again, for the redrawn north
     python rig3d.py pinned               # previews/megabeast_rig_pinned.png/.gif: the rig pinned to the pictures
     python rig3d.py redraw               # previews/megabeast_rig_redraw.gif: the redrawn facings, before and after
+    python rig3d.py walk_8dir            # previews/megabeast_rig_walk_8dir.gif: the walk laid out like the sprite test's
 
 The standing pictures are raw/pixellab/megabeast_se/stance (side_masters.py stance),
 112 px square. West-side pictures are the east side mirrored.
@@ -751,8 +752,44 @@ def redraw_compare() -> None:
     print(p)
 
 
+def walk_8dir() -> None:
+    """previews/megabeast_rig_walk_8dir.gif: the drawn walk in all eight facings, in the same
+    layout as the sprite test's walks (check.py's anim_gif: 4x2, x3, 10 fps), the west side
+    flipped from the east side."""
+    import numpy as np
+    import check as ck
+    scale, TOP, PAD = 3, 22, 6
+    fr, names = {}, {}
+    for d in ck.DIRS:
+        src = MIRROR.get(d, d)
+        frames = [np.array(Image.open(OUT / src / f"walk_{k}.png").convert("RGBA")) for k in range(FRAMES)]
+        fr[d] = [f[:, ::-1] for f in frames] if d in MIRROR else frames
+        names[d] = f"{d} ({ck.SHORT[src]} flipped)" if d in MIRROR else d
+    H, W = fr["south"][0].shape[:2]
+    cols, rows = 4, 2
+    cw, ch = W * scale, H * scale + TOP
+    big = ck.soldier.font(15)
+    out = []
+    for t in range(FRAMES):
+        im = Image.new("RGB", (cols * (cw + PAD) + PAD, rows * (ch + PAD) + PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        dr.text((PAD, 4), "megabeast, 3D rig: walk, drawn by PixelLab from the rig. x3, 10 fps", fill=(240, 240, 240),
+                font=big)
+        for i, d in enumerate(ck.DIRS):
+            x0, y0 = PAD + (i % cols) * (cw + PAD), 26 + PAD + (i // cols) * (ch + PAD)
+            dr.text((x0 + 2, y0 + 2), names[d], fill=(200, 200, 160), font=big)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=ck.backdrop("walk"))
+            b = ck.up(fr[d][t], scale)
+            im.paste(b, (x0, y0 + TOP), b)
+        out.append(im)
+    path = HERE / "previews" / "megabeast_rig_walk_8dir.gif"
+    ck.save_gif(out, path, 1000 // ck.FPS)
+    print(path)
+
+
 if __name__ == "__main__":
     cmd, args = sys.argv[1], sys.argv[2:]
     {"fit": fit, "rest": rest_sheet, "gait": gait_gif, "animate": lambda: animate(args or ["east"]), "walk": walk_gif,
      "compare": compare_east, "walk8": walk8_gif,
-     "fit_north": lambda: fit_camera("north"), "pinned": pinned_previews, "redraw": redraw_compare}[cmd]()
+     "fit_north": lambda: fit_camera("north"), "pinned": pinned_previews, "redraw": redraw_compare,
+     "walk_8dir": walk_8dir}[cmd]()

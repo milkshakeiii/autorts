@@ -24,6 +24,7 @@ down, and the head nods a frame behind.
     python rig3d.py pinned               # previews/megabeast_rig_pinned.png/.gif: the rig pinned to the pictures
     python rig3d.py redraw               # previews/megabeast_rig_redraw.gif: the redrawn facings, before and after
     python rig3d.py walk_8dir            # previews/megabeast_rig_walk_8dir.gif: the walk laid out like the sprite test's
+    python rig3d.py splice               # pastes the first north-east walk's far hind leg into the one in use
 
 The standing pictures are raw/pixellab/megabeast_se/stance (side_masters.py stance),
 112 px square. West-side pictures are the east side mirrored.
@@ -736,6 +737,38 @@ def pinned_previews() -> None:
     print(g)
 
 
+# The far hind leg, put back. Henry, on north-east and north-west: "in the NW/NE walk before
+# we fixed the rig, there was a far-side leg that showed up in shadow in just maybe half of
+# the frames. That really helped the illusion that there is a full set of three legs there
+# on the other side. Can you put those back at all? Maybe just splice them in".
+# The first walk (north-east_v1) shows that leg, dark under the rump, in frames 1 to 4. The
+# third drawing (north-east_v3, as PixelLab drew it) has the body in the same place in every
+# frame, so the leg is pasted in unmoved, only where the third drawing is empty: behind the
+# body. The box keeps the leg and leaves out the near legs, which the two walks draw a
+# pixel or two apart. Read by eye off the frames.
+SPLICE = {"north-east": {"donor": "north-east_v1", "drawn": "north-east_v3", "frames": range(1, 5),
+                         "box": (0, 64, 27, 112)}}
+
+
+def splice_far_leg() -> None:
+    """Writes each SPLICE facing's walk frames: the drawn walk with the donor's far leg
+    pasted behind it."""
+    import numpy as np
+    for d, s in SPLICE.items():
+        x0, y0, x1, y1 = s["box"]
+        for k in range(FRAMES):
+            drawn = np.array(Image.open(OUT / s["drawn"] / f"walk_{k}.png").convert("RGBA"))
+            if k in s["frames"]:
+                donor = np.array(Image.open(OUT / s["donor"] / f"walk_{k}.png").convert("RGBA"))
+                put = (donor[:, :, 3] > 0) & (drawn[:, :, 3] == 0)
+                keep = np.zeros_like(put)
+                keep[y0:y1, x0:x1] = True
+                put &= keep
+                drawn[put] = donor[put]
+                print(d, "frame", k, "pasted", int(put.sum()), "px")
+            Image.fromarray(drawn).save(OUT / d / f"walk_{k}.png")
+
+
 REDRAWN = ["south", "north-east", "north-west", "north"]
 
 
@@ -810,4 +843,4 @@ if __name__ == "__main__":
     {"fit": fit, "rest": rest_sheet, "gait": gait_gif, "animate": lambda: animate(args or ["east"]), "walk": walk_gif,
      "compare": compare_east, "walk8": walk8_gif,
      "fit_north": lambda: fit_camera("north"), "pinned": pinned_previews, "redraw": redraw_compare,
-     "walk_8dir": walk_8dir}[cmd]()
+     "walk_8dir": walk_8dir, "splice": splice_far_leg}[cmd]()

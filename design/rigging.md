@@ -61,6 +61,9 @@ A rig fixes that by construction:
 - Facing north-east, the far legs don't show at all. The fitted camera put the far hind foot below the rump. In some drawn frames something dark pokes out there (Claude's read: that foot).
 - Now a hidden leg is its near twin moved across the body as the camera sees it, then raised until it stays at least 2 px inside the picture's outline in every frame.
 - **Hidden, but not buried.** A hidden leg with no visible twin starts from its own place in 3D, then slides along the line to the body's middle, to the outermost spot where it stays 2 px inside the outline in every frame (at most 8 px out). Placed by hand deep inside the shell, Henry: "The green one appears too far inside the shell"; left at its 3D place, 6 px inside the edge: "now the knee is back to being too far inside the body".
+- **But a far leg glimpsed now and then sells the far side.** Henry, after north-east and north-west were fixed: "in the NW/NE walk before we fixed the rig, there was a far-side leg that showed up in shadow in just maybe half of the frames. That really helped the illusion that there is a full set of three legs there on the other side."
+  - That first walk showed the far hind foot, dark under the rump, in frames 1 to 4. `rig3d.py splice` pastes it into the walk in use, only where that walk is empty, so it sits behind the body. Both walks hold the body in the same place, so it goes in unmoved. No generations.
+  - For the next unit, *Claude's untried idea:* let one far foot drop just below the outline while it is planted, rather than keeping every hidden leg inside the outline in every frame.
 
 **Read opposite facings the same way.**
 - Facing north, the rounded bump at each upper side of the shell was read as the far legs. Facing south, the same bump was misread as the top of the middle leg, so the hind legs were treated as hidden and placed inside the shell.
@@ -116,7 +119,7 @@ A rig fixes that by construction:
 | South-east (south-west mirrored) | once | the natural one: "a very slight lateral sway" |
 | South | three times; the second from the rig pinned to the picture, hind legs on Henry's marks; the third with tusk joints | first: wanted redone "for the legs". Second: "the tusks are 'walking'". Third: "Yes, tusks fixed" |
 | North | three times; the third from the redrawn picture and the pinned rig, without the surge | second: "The legs are much improved". third: "looks pretty good" (all eight together) |
-| North-east (north-west mirrored) | three times; the third from the pinned rig, without the surge | second: "The legs are much improved". third: "looks pretty good" (all eight together) |
+| North-east (north-west mirrored) | three times; the third from the pinned rig, without the surge; the first walk's far hind leg spliced in | second: "The legs are much improved". third: "looks pretty good" (all eight together). Splice: not seen yet |
 
 - The rigs as first sent and as drawn last are in [`previews/megabeast_rig_pinned.png`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.png) and [`previews/megabeast_rig_pinned.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.gif).
 - South, north-east, north-west and north beside their first walks: [`previews/megabeast_rig_redraw.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_redraw.gif). All eight facings walking: [`previews/megabeast_rig_walk8.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_walk8.gif). The same in the sprite test's layout (x3, 10 fps): [`previews/megabeast_rig_walk_8dir.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_walk_8dir.gif).
@@ -141,7 +144,7 @@ Before spending a generation on a walk (or any action) drawn from a rig:
 5. **The rest pose pinned to each picture.**
    - Hips where the leg meets the body; knees at the bend; feet where they stand.
    - Read opposite facings the same way: the same shapes are the same legs.
-   - Hidden legs hidden, but not buried: just inside the outline, in every frame.
+   - Hidden legs hidden, but not buried: just inside the outline, in every frame. A far foot glimpsed in shadow in some frames helps; one can be spliced in from another walk.
 6. **Sides.** One side per whole leg, from where its foot stands. `mid` only for the middle line (spine, tail) and legs level with the body.
 7. **Show Henry the rig over the pictures,** still and moving, and wait for his OK.
 8. **Draw each facing:** `/animate-with-skeleton-v3`, `mannequin`, 8 frames for 3 generations. The text names which parts walk and which stay still.

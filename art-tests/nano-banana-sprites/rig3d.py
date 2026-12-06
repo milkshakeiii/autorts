@@ -9,7 +9,9 @@ its joints in 2D, so its gait had no depth and its placement facing south was wr
 the body is one 3D skeleton: six legs (hip, knee, foot), a spine, a head and tusks. Every
 facing is that skeleton turned and projected through the game's camera, with each joint's
 depth. The tripod gait is written once in 3D (front and hind legs on one side step with
-the middle leg on the other), so every facing walks the same way by construction.
+the middle leg on the other), so every facing walks the same way by construction. The
+body rides the gait: it sinks at each touchdown, rolls toward the side with two feet
+down, and the head nods a frame behind.
 
     python rig3d.py fit                  # fits the body and a camera per facing to points on the pictures
     python rig3d.py rest                 # previews/megabeast_rig_rest.png: the rest pose on each picture
@@ -166,7 +168,39 @@ def skeleton(phase: float | None = None, body: dict | None = None) -> dict[str, 
             j[f"{n}_hip"] = (ROOT_OF[place], u0, fv * 0.55, 27.0)
             j[f"{n}_knee"] = (f"{n}_hip", u0 + du * 0.5, fv + 3.0 * sgn, 15.0 + lift * 1.2)
             j[f"{n}_foot"] = (f"{n}_knee", u0 + du, fv, lift)
-    return j
+    return j if phase is None else carry(j, phase)
+
+
+# The body rides the legs (Henry, on the first drawn walk: "the body is unnaturally still").
+# A tripod gait has two touchdowns a cycle, at phase 0 and 0.5, when one set of three feet
+# takes the weight from the other. The body sinks at each and rises between (BOB). It rolls
+# toward the side with two feet down, and shifts a little that way (ROLL, SWAY): group A
+# has two left feet, group B two right. The head nods a frame behind the body (NOD).
+BOB = 1.5  # px up and down
+ROLL = math.radians(4.0)
+SWAY = 0.8  # px sideways
+NOD = 1.0  # px, the head's own dip, on top of the body's
+ROLL_AXIS = 27.0  # height the body rolls about: the hips'
+BODY_JOINTS = {"body", "pelvis", "rump", "chest", "shell_top", "neck", "head", "tusk"}
+
+
+def carry(j: dict, phase: float) -> dict:
+    """Moves the body, the hips fully and the knees half, with the gait; feet stay put."""
+    bob = -BOB * math.cos(4 * math.pi * phase)  # lowest at the touchdowns
+    roll = -ROLL * math.sin(2 * math.pi * phase)  # left side down while group A stands
+    sway = SWAY * math.sin(2 * math.pi * phase)
+    nod = -NOD * math.sin(4 * math.pi * phase)  # the bob, a frame (an eighth of a cycle) later
+    out = {}
+    for name, (parent, u, v, h) in j.items():
+        w = 1.0 if name in BODY_JOINTS or name.endswith("_hip") else 0.5 if name.endswith("_knee") else 0.0
+        if w:
+            v += w * sway
+            a = w * roll
+            dv, dh = v, h - ROLL_AXIS
+            v, h = dv * math.cos(a) - dh * math.sin(a), ROLL_AXIS + dh * math.cos(a) + dv * math.sin(a)
+            h += w * bob + (nod if name in ("head", "tusk") else 0.0)
+        out[name] = (parent, u, v, h)
+    return out
 
 
 def camera(d: str) -> dict:
@@ -193,27 +227,56 @@ def project(d: str, j: dict, cam: dict | None = None) -> dict[str, tuple[float, 
     return out
 
 
-def rig(d: str) -> list[dict]:
-    """The joints, parents first, with which side of the body each is on, seen from the camera."""
-    rest = project(d, skeleton())
-    mid = rest["body"][2]
-    out = []
-    for name, (parent, *_rest) in skeleton().items():
-        near = rest[name][2] - mid
-        side = "mid" if not any(s in name for s in ("_left_", "_right_")) else "near" if near > 0 else "far"
-        out.append({"name": name, "parent": parent, "side": side})
+def ground_near(d: str, j: dict) -> dict[str, float]:
+    """How far each joint is toward the camera across the ground, from under the body's
+    middle, ignoring height. (Counting height too made a high hip "near" and its foot "far"
+    on one leg, Henry's "a mix on one leg of green and blue".)"""
+    c = camera(d)
+    a = math.radians(ANGLE[d] + c["turn"])
+    fy, ly = math.sin(a), math.cos(a)
+    return {name: -(u * fy + v * ly) for name, (_, u, v, h) in j.items()}
+
+
+NEAR_BAND = 6.0  # px: a leg this close to the middle, across the ground, is beside the body
+
+
+def leg_sides(d: str) -> dict[str, str]:
+    """Each leg's side from the camera, one for the whole leg, from where its foot stands:
+    near, far, or mid when it stands beside the body (facing south, the middle legs)."""
+    g = ground_near(d, skeleton())
+    out = {}
+    for place in LEGS:
+        for side in ("left", "right"):
+            n = g[f"{place}_{side}_foot"]
+            out[f"{place}_{side}"] = "near" if n > NEAR_BAND else "far" if n < -NEAR_BAND else "mid"
     return out
 
 
+def side_of(name: str, legs: dict[str, str]) -> str:
+    return legs.get("_".join(name.split("_")[:2]), "mid")
+
+
+def rig(d: str) -> list[dict]:
+    """The joints, parents first, with which side of the body each is on, seen from the camera."""
+    legs = leg_sides(d)
+    return [{"name": name, "parent": parent, "side": side_of(name, legs)}
+            for name, (parent, *_rest) in skeleton().items()]
+
+
 def keypoints(d: str, phase: float | None = None) -> list[dict]:
-    pts = project(d, skeleton(phase))
-    mid = project(d, skeleton())["body"][2]
+    """Each joint on the canvas, its draw order (near legs 2, body and beside-legs 1, far
+    legs 0, the same in every frame) and its depth (128 under the body's middle, higher
+    toward the camera, across the ground)."""
+    j = skeleton(phase)
+    pts = project(d, j)
+    g = ground_near(d, j)
+    legs = leg_sides(d)
+    z_of = {"near": 2, "mid": 1, "far": 0}
     kps = []
-    for name, (x, y, near) in pts.items():
-        rel = near - mid
-        z = 1 if not any(s in name for s in ("_left_", "_right_")) else 2 if rel > 0 else 0
+    for name, (x, y, _) in pts.items():
         kps.append({"x": round(min(max(x / CANVAS, 0), 1), 4), "y": round(min(max(y / CANVAS, 0), 1), 4),
-                    "label": name, "z_index": z, "depth": round(min(max(128 + 1.5 * rel, 0), 255), 1)})
+                    "label": name, "z_index": z_of[side_of(name, legs)],
+                    "depth": round(min(max(128 + 2.0 * g[name], 0), 255), 1)})
     return kps
 
 
@@ -229,17 +292,29 @@ def draw(im: Image.Image | None, d: str, kps: list[dict], scale: int = 4) -> Ima
     dr = ImageDraw.Draw(bg)
     at = {k["label"]: (k["x"] * CANVAS * scale, k["y"] * CANVAS * scale, k["z_index"]) for k in kps}
     joints = rig(d)
-    for z in (0, 1, 2):  # far, body, near: drawn back to front
+
+    def colour(name: str, dot: bool) -> tuple:
+        if "_left_" in name:
+            return (40, 200, 60)
+        if "_right_" in name:
+            return (30, 140, 255)
+        return (255, 220, 0) if dot else (230, 40, 40)
+
+    width = {0: 2, 1: 3, 2: 5}  # far legs thin, near legs thick
+    for z in (0, 1, 2):  # far, then the body and beside-legs, then near: back to front
         for jn in joints:
             if jn["parent"] and at[jn["name"]][2] == z:
                 (x0, y0, _), (x1, y1, _) = at[jn["parent"]], at[jn["name"]]
-                col = {0: (40, 200, 60), 1: (230, 40, 40), 2: (30, 140, 255)}[z]
-                dr.line([(x0, y0), (x1, y1)], fill=col, width=3)
+                dr.line([(x0, y0), (x1, y1)], fill=colour(jn["name"], False), width=width[z])
         for name, (x, y, zz) in at.items():
             if zz == z:
-                col = {0: (40, 200, 60), 1: (255, 220, 0), 2: (30, 140, 255)}[z]
-                dr.ellipse((x - 4, y - 4, x + 4, y + 4), fill=col, outline=(0, 0, 0))
+                r = 3 + zz
+                dr.ellipse((x - r, y - r, x + r, y + r), fill=colour(name, True), outline=(0, 0, 0))
     return bg
+
+
+LEGEND = ("Green: the beast's left legs.  Blue: its right legs.  Red/yellow: body, head, tusks.  "
+          "Thick: near the camera.  Thin: far side.")
 
 
 def rest_sheet() -> None:
@@ -248,8 +323,7 @@ def rest_sheet() -> None:
     w = cells[0].width
     out = Image.new("RGBA", (w * 4, 40 + w * 2), (60, 60, 70, 255))
     dr = ImageDraw.Draw(out)
-    dr.text((10, 8), "The rest pose of the 3D rig on each standing picture. Blue: legs on the near side. "
-                     "Green: far side. Red/yellow: body, head, tusks.", fill="white", font=font)
+    dr.text((10, 8), "The rest pose of the 3D rig on each standing picture.  " + LEGEND, fill="white", font=font)
     for k, (d, c) in enumerate(zip(DIRS8, cells)):
         out.alpha_composite(c, ((k % 4) * w, 40 + (k // 4) * w))
         dr.text(((k % 4) * w + 8, 44 + (k // 4) * w), d, fill="yellow", font=font)
@@ -265,7 +339,7 @@ def gait_gif() -> None:
     for k in range(FRAMES):
         sheet = Image.new("RGBA", (CANVAS * 3 * 4, CANVAS * 3 * 2 + 30), (60, 60, 70, 255))
         dr = ImageDraw.Draw(sheet)
-        dr.text((8, 6), "The tripod gait in 3D, projected into every facing (stick figures only, no drawing)",
+        dr.text((8, 6), "The tripod gait in 3D, with the body riding it, in every facing.  " + LEGEND,
                 fill="white", font=font)
         for n, d in enumerate(DIRS8):
             im = picture(d)

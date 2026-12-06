@@ -201,7 +201,17 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
         - [`previews/megabeast_rig_rest.png`](../art-tests/nano-banana-sprites/previews/megabeast_rig_rest.png): the rest pose on each picture.
         - [`previews/megabeast_rig_gait.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_gait.gif): the gait as stick figures in all eight facings.
         - [`previews/megabeast_rig_walk.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_walk.gif): east's drawn walk beside its rig.
-      - Waiting on Henry's eye. Next, PixelLab turns the pick into the other facings, and Henry checks them before any rigging.
+      - **Henry on the first look.** "megabeast_rig_gait.gif looks really cool. this definitely seems to be getting the idea". His concerns:
+        - "the body is unnaturally still";
+        - green and blue: "sometimes there's a mix on one leg of green and blue and sometimes there are four green and two blue".
+      - **The audit.** The colours were near and far from the camera, worked out joint by joint, and the joint's height counted as nearer. So a high hip could come out near while its foot came out far: east's hind right leg, south-east's front left, north-east's front right. East's drawn walk was sent to PixelLab with that hind right foot behind the body.
+      - **Fixed.** Each leg now gets one side for the whole leg, from where its foot stands across the ground:
+        - near: draw order 2;
+        - beside the body: 1, the same as the body (the middle legs facing north or south);
+        - far: 0.
+      - Depth is measured across the ground too. The previews now colour the beast's own left legs green and its right legs blue, with near legs drawn thick.
+      - **Body motion.** The body sinks 1.5 px at each touchdown and rises between. It rolls 4 degrees toward the side with two feet down and shifts 0.8 px that way. The head nods a little behind the body. It's written in 3D, so every facing gets the same motion.
+      - East needs redrawing (3 generations) for both fixes. Waiting on Henry's eye on the new stick figures. Next, PixelLab turns the pick into the other facings, and Henry checks them before any rigging.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

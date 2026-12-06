@@ -7,7 +7,7 @@
 //! leaves the match.
 //! The pointer scrolls at the screen's edges, and a click or drag on the minimap moves
 //! the camera there. In the sprite demo, a left-click or drag on the map selects, a
-//! right-click moves, and F has the selected units attack.
+//! right-click moves, F has the selected units attack, and G has them work until moved.
 
 use std::num::NonZeroU32;
 use std::rc::Rc;

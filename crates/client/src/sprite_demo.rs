@@ -5,7 +5,8 @@
 //! thte animations string together acceptably as well."
 //!
 //! Left-click or drag to select, right-click to move, F to attack in place (the
-//! Megabeast's crystal shot, the only attack so far). A walk advances by distance
+//! Megabeast's crystal shot, the only attack so far), G to work in place until moved
+//! (the Megabeast's dig, the only work so far). A walk advances by distance
 //! moved, one frame per stride of the unit's facing (`design/sprite-sheets.md`,
 //! section 3), and a unit that stops stands in its last facing. The walks scene
 //! (`walks`, `--walks`) shows every facing's walk at other paces too (`Pace`).
@@ -150,14 +151,16 @@ struct Look {
     air: Option<usize>,
     /// Ticks into its attack, while it attacks.
     act: Option<u32>,
+    /// Ticks into its work, while it works: it loops until the unit moves.
+    work: Option<u32>,
 }
 
-/// Attacks play at the rate the sprite test's previews showed them.
-const ATTACK_FPS: u32 = 10;
+/// Attacks and work play at the rate the sprite test's previews showed them.
+const ACT_FPS: u32 = 10;
 
-/// The attack frame `t` ticks in.
-fn attack_frame(t: u32) -> usize {
-    (t * ATTACK_FPS / TICKS_PER_SECOND) as usize
+/// The attack or work frame `t` ticks in.
+fn act_frame(t: u32) -> usize {
+    (t * ACT_FPS / TICKS_PER_SECOND) as usize
 }
 
 /// A jumper on its way somewhere with cliffs to jump.
@@ -284,7 +287,7 @@ impl SpriteDemo {
         let looks = world
             .units
             .iter()
-            .map(|u| Look { facing: 0, want: 0, phase: 0.0, stride: PACE.strides(&sprites.units[u.kind]), still: STAND_AFTER, last: px(u.pos), vel: (0.0, 0.0), air: None, act: None })
+            .map(|u| Look { facing: 0, want: 0, phase: 0.0, stride: PACE.strides(&sprites.units[u.kind]), still: STAND_AFTER, last: px(u.pos), vel: (0.0, 0.0), air: None, act: None, work: None })
             .collect();
         let timings = sprites
             .units
@@ -324,7 +327,7 @@ impl SpriteDemo {
                 world.spawn(k, 1, to_pos(corners[0]));
                 circuits.push(Some(Circuit { corners, next: 1 }));
                 labels.push((320 * m as i32 + 8, top as i32 + 8, format!("{}: {}", s.name.to_uppercase(), pace.label())));
-                looks.push(Look { facing: 2, want: 2, phase: 0.0, stride: pace.strides(s), still: 0, last: corners[0], vel: (0.0, 0.0), air: None, act: None });
+                looks.push(Look { facing: 2, want: 2, phase: 0.0, stride: pace.strides(s), still: 0, last: corners[0], vel: (0.0, 0.0), air: None, act: None, work: None });
             }
         }
         // The scene moves them itself, so the sim leaves them be.
@@ -587,8 +590,8 @@ impl SpriteDemo {
             };
             if walking {
                 l.still = 0;
-                // A move cuts an attack short.
-                l.act = None;
+                // A move cuts an attack short, and ends work.
+                (l.act, l.work) = (None, None);
                 if l.vel.0.hypot(l.vel.1) > 0.3 * speed {
                     l.want = facing_toward(l.vel, l.want);
                 }
@@ -597,7 +600,10 @@ impl SpriteDemo {
             }
             l.facing = turn_one(l.facing, l.want);
             if let Some(t) = l.act {
-                l.act = (attack_frame(t + 1) < s.attack[l.facing].len()).then_some(t + 1);
+                l.act = (act_frame(t + 1) < s.attack[l.facing].len()).then_some(t + 1);
+            }
+            if let Some(t) = l.work {
+                l.work = Some(t.wrapping_add(1));
             }
             if l.still == 0 {
                 l.phase += moved / l.stride[l.facing];
@@ -621,7 +627,10 @@ impl SpriteDemo {
             &s.jump[l.facing][f]
         } else if let Some(t) = l.act {
             let a = &s.attack[l.facing];
-            &a[attack_frame(t).min(a.len() - 1)]
+            &a[act_frame(t).min(a.len() - 1)]
+        } else if let Some(t) = l.work.filter(|_| !s.work[l.facing].is_empty()) {
+            let w = &s.work[l.facing];
+            &w[act_frame(t) % w.len()]
         } else if l.still >= STAND_AFTER {
             &s.stand[l.facing]
         } else {
@@ -681,7 +690,28 @@ impl SpriteDemo {
                 continue;
             }
             self.world.order_stop(&[id]);
-            self.looks[i].act = Some(0);
+            (self.looks[i].act, self.looks[i].work) = (Some(0), None);
+        }
+    }
+
+    /// The selected units that can work start working in place, facing the way they
+    /// face, and loop until they move; those already working stop (`G`). So far only
+    /// the Megabeast works: it digs with its tusks (facing north, it lunges). Henry:
+    /// "alright put a backlog item to fix those grey pixels in the east facing and put
+    /// it in".
+    pub fn work_selected(&mut self) {
+        for i in 0..self.world.units.len() {
+            let (id, kind) = (self.world.units[i].id, self.world.units[i].kind);
+            if !self.selected.contains(&id) || self.trips[i].is_some() || self.sprites.units[kind].work[self.looks[i].facing].is_empty() {
+                continue;
+            }
+            let l = &mut self.looks[i];
+            if l.work.is_some() {
+                l.work = None;
+            } else {
+                self.world.order_stop(&[id]);
+                (l.act, l.work) = (None, Some(0));
+            }
         }
     }
 
@@ -751,6 +781,7 @@ impl SpriteDemo {
         text(fb, x, y + 26, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
         text(fb, x, y + 38, "SCOUTS AND DINOSAURS JUMP CLIFFS; THE MEGABEAST TAKES THE RAMP.", palette::TEXT_DIM);
         text(fb, x, y + 50, "F: THE MEGABEAST FIRES ITS CRYSTAL SHOT (NO PROJECTILE YET).", palette::TEXT_DIM);
+        text(fb, x, y + 62, "G: THE MEGABEAST WORKS (DIGS) UNTIL MOVED, OR G AGAIN.", palette::TEXT_DIM);
         let mut counts: Vec<(String, usize)> = Vec::new();
         for u in self.world.units.iter().filter(|u| self.selected.contains(&u.id)) {
             let name = self.world.kinds[u.kind].name.to_uppercase();
@@ -765,7 +796,7 @@ impl SpriteDemo {
             let parts: Vec<String> = counts.iter().map(|(n, c)| format!("{c} {n}")).collect();
             format!("SELECTED: {}", parts.join(", "))
         };
-        text(fb, x, y + 68, &sel, palette::WHITE);
+        text(fb, x, y + 80, &sel, palette::WHITE);
     }
 }
 
@@ -978,10 +1009,10 @@ mod tests {
         d.fire_selected();
         let start = d.world.units[i].pos;
         let mut shown = Vec::new();
-        for _ in 0..(n as u32 * TICKS_PER_SECOND / ATTACK_FPS + 2) {
+        for _ in 0..(n as u32 * TICKS_PER_SECOND / ACT_FPS + 2) {
             d.step();
             if let Some(t) = d.looks[i].act {
-                shown.push(attack_frame(t));
+                shown.push(act_frame(t));
             }
         }
         shown.dedup();
@@ -998,6 +1029,51 @@ mod tests {
             d.step();
         }
         assert!(d.looks[i].act.is_none(), "the move cut it short");
+    }
+
+    /// G has a selected Megabeast work in place, its dig looping frame by frame, until G
+    /// again stops it or a move or an attack ends it. A unit that can't work ignores it.
+    #[test]
+    fn the_megabeast_works_in_place_until_moved() {
+        let mut d = SpriteDemo::new(false);
+        let mega = d.ids_of("megabeast")[0];
+        let i = d.world.units.iter().position(|u| u.id == mega).unwrap();
+        let k = d.world.units[i].kind;
+        let facing = d.looks[i].facing;
+        let n = d.sprites.units[k].work[facing].len();
+        assert_eq!(n, 8);
+        let scout = d.ids_of("scout")[0];
+        d.selected = vec![mega, scout];
+        d.work_selected();
+        let start = d.world.units[i].pos;
+        let mut shown = Vec::new();
+        for _ in 0..(2 * n as u32 * TICKS_PER_SECOND / ACT_FPS) {
+            d.step();
+            let f = d.frame(i);
+            shown.push(d.sprites.units[k].work[facing].iter().position(|w| w == f).expect("a work frame"));
+        }
+        shown.dedup();
+        assert_eq!(shown, (0..n).chain(0..n).collect::<Vec<_>>(), "every frame, in order, looping");
+        assert_eq!(d.world.units[i].pos, start, "in place");
+        assert!(d.looks.iter().enumerate().all(|(j, l)| j == i || l.work.is_none()), "only the Megabeast works");
+        d.work_selected();
+        d.step();
+        assert_eq!(d.frame(i), &d.sprites.units[k].stand[facing], "G again: it stands");
+        d.work_selected();
+        d.step();
+        assert!(d.looks[i].work.is_some());
+        d.fire_selected();
+        assert!(d.looks[i].work.is_none() && d.looks[i].act.is_some(), "an attack ends work");
+        for _ in 0..30 {
+            d.step();
+        }
+        d.work_selected();
+        let (x, y) = (start.x / SUB, start.y / SUB);
+        d.command(x, y + 150);
+        for _ in 0..10 {
+            d.step();
+        }
+        assert!(d.looks[i].work.is_none(), "the move ended it");
     }
 
     #[test]

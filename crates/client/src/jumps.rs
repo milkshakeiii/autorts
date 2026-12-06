@@ -149,6 +149,11 @@ pub fn face(map: &Map, x: i32, y: i32) -> Option<Face> {
 /// Facing the south rock face, a sprite is seen from in front or behind, where how far
 /// back a point is and how high it is can't be told apart, so nothing there counts.
 ///
+/// Beside a ramp, the plateau's top is level with the ramp's, so a point over it is in
+/// the rock only if it's more than `touch` px in. (The rigged Megabeast, wider than the
+/// template walk's, puts a middle foot 1 to 2 px over the plateau beside the ramp
+/// walking up it off centre.)
+///
 /// `touch` is how far, in pixels, it may touch the rock and not count.
 pub fn in_rock(map: &Map, feet: (f32, f32), x: f32, h: f32, touch: f32) -> bool {
     let (fx, fy) = ((feet.0 / C).floor() as i32, (feet.1 / C).floor() as i32);
@@ -162,7 +167,7 @@ pub fn in_rock(map: &Map, feet: (f32, f32), x: f32, h: f32, touch: f32) -> bool 
     // A foot drawn a pixel below the ground point is still on the ground.
     let allowed = h.max(0.0) + touch;
     match (tile_at(map, tx, fy), face(map, tx, fy)) {
-        (Some(Tile::High), _) => true,
+        (Some(Tile::High), _) => (if tx > fx { x - tx as f32 * C } else { (tx + 1) as f32 * C - x }) > touch,
         (_, Some(Face::East)) => (tx + 1) as f32 * C - x > allowed,
         (_, Some(Face::West)) => x - tx as f32 * C > allowed,
         _ => false,

@@ -68,8 +68,8 @@ const LEGS: [(&str, &[(i32, i32)]); 3] = [
 const LEG_PAUSE: u32 = 12;
 
 /// How fast a walk plays. One frame per stride measured in each facing keeps the feet
-/// planted, but the test sprites' strides differ by facing (the Megabeast's 2 px north
-/// and south and 3.1 east and west, the Dinosaur's 4.6 and 10.1), so their legs move
+/// planted, but the test sprites' strides differ by facing (the rigged Megabeast's 1 px
+/// north and south and 2.9 east and west, the Dinosaur's 4.6 and 10.1), so their legs move
 /// faster in some facings than others. One pace in every facing keeps the legs even,
 /// and the feet slide where the stride differs. The walks scene (`--walks`) shows the
 /// three side by side. (Henry's remark that the Megabeast moved differently by facing
@@ -907,8 +907,9 @@ mod tests {
         let id = d.ids_of("megabeast")[0];
         let i = d.world.units.iter().position(|u| u.id == id).unwrap();
         let (x, y) = (d.world.units[i].pos.x / SUB, d.world.units[i].pos.y / SUB);
-        // Just above its feet is its body.
-        d.click(x, y - 8);
+        // The middle of its picture is its body.
+        let (l, t, w, h) = d.frame_rect(i);
+        d.click(l + w / 2, t + h / 2);
         assert_eq!(d.selected, vec![id]);
         d.click(x + 200, y + 100);
         assert!(d.selected.is_empty());

@@ -51,16 +51,34 @@ UNITS = {
                            "north-east": ("l2", "walk_pmm")},
                      jump={"south": ("l2", "jump_r2"), "north": ("l2", "jump_r2"),
                            "south-east": ("l2", "jump"), "east": ("l2", "jump"), "north-east": ("l2", "jump")}),
-    # Six legs, no jump: it walks, and takes the ramps. PixelLab's template walk gives
-    # each facing its own gait; skel_walk.py's first try at one gait in every facing,
-    # ("skel", "walk"), was "a huge disaster" (Henry), so it keeps the template walk.
-    "megabeast": dict(speed=36, size=4, tail_north=False, stand="l2", walk=("l2", "walk_pmm"), jump=None),
+    # Six legs, no jump: it walks, and takes the ramps. PixelLab's template walk gave
+    # each facing its own gait, and skel_walk.py's first try at one gait in every facing,
+    # ("skel", "walk"), was "a huge disaster" (Henry). The walk drawn from one rig built
+    # in 3D (rig3d.py, design/rigging.md) has one gait in every facing. Henry, on it:
+    # "looks pretty good", then, after the last fixes, "Yes, tusks fixed" and "Yes, keep
+    # it"; asked whether to use it here: "Yes, use it". It stands in rig3d.py's
+    # standing pictures, which are drawn larger than the template walk's.
+    "megabeast": dict(speed=36, size=4, tail_north=False, stand="rig3d", walk=("rig3d", "walk"), jump=None),
 }
 
 
 def skel_walk(unit: str, facing: str) -> list[np.ndarray]:
     """A walk skel_walk.py had PixelLab draw from one gait."""
     d = HERE / "raw" / "pixellab" / f"{unit}_l2" / "skel_walk" / facing
+    return [np.asarray(Image.open(d / f"walk_{i}.png").convert("RGBA")) for i in range(8)]
+
+
+RIG3D = HERE / "raw" / "pixellab"
+
+
+def rig3d_stand(unit: str, facing: str) -> np.ndarray:
+    """A standing picture rig3d.py drew its walk from."""
+    return np.asarray(Image.open(RIG3D / f"{unit}_se" / "stance" / f"{facing}.png").convert("RGBA"))
+
+
+def rig3d_walk(unit: str, facing: str) -> list[np.ndarray]:
+    """A walk PixelLab drew from rig3d.py's rig (north-east with the far hind leg spliced in)."""
+    d = RIG3D / f"{unit}_se" / "rig3d" / facing
     return [np.asarray(Image.open(d / f"walk_{i}.png").convert("RGBA")) for i in range(8)]
 
 
@@ -143,9 +161,14 @@ def main() -> None:
         made = {}
         for facing in MADE:
             tail = cfg["tail_north"] and facing == "north"
-            stand = char(unit, cfg["stand"])["rot"][facing]
+            stand = rig3d_stand(unit, facing) if cfg["stand"] == "rig3d" else char(unit, cfg["stand"])["rot"][facing]
             wr, wk = source(cfg["walk"], facing)
-            walk = skel_walk(unit, facing) if wr == "skel" else char(unit, wr)["anims"][(wk, facing)]
+            if wr == "skel":
+                walk = skel_walk(unit, facing)
+            elif wr == "rig3d":
+                walk = rig3d_walk(unit, facing)
+            else:
+                walk = char(unit, wr)["anims"][(wk, facing)]
             js = source(cfg["jump"], facing)
             jump = char(unit, js[0])["anims"][(js[1], facing)] if js else None
             made[facing] = (stand, walk, jump, tail)

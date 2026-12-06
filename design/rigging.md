@@ -2,7 +2,7 @@
 
 How to get an animation that matches across all eight facings, learned on the six-legged Megabeast (December 2026). Henry, on its rigged walk in eight facings: "this is quite interesting. we should document what we've learned here and use it throughout our game development." And once it was nearly done: "we should definitely document our learnings and use this where appropriate, I'm excited to have learned about this rigging technique." The code is [`../art-tests/nano-banana-sprites/rig3d.py`](../art-tests/nano-banana-sprites/rig3d.py). The full history is in [`sprite-sheets.md`](sprite-sheets.md), "Still open". Henry's words are quoted. Claude's reads and proposals are marked as such.
 
-**Henry's eye on the GIFs is still the gate.** On the Megabeast's eight facings: "looks pretty good", then "there's just one problem left. the tusks are 'walking' in the south-facing one. otherwise it looks good." So the route works, with the fixes below.
+**Henry's eye on the GIFs is still the gate.** On the Megabeast's eight facings: "looks pretty good", then "there's just one problem left. the tusks are 'walking' in the south-facing one. otherwise it looks good." South, drawn again with tusk joints: "Yes, tusks fixed". So the route works, with the fixes below.
 
 **For the next unit, start with the checklist at the end.**
 
@@ -88,7 +88,7 @@ A rig fixes that by construction:
 - Facing south, the Megabeast's two tusks hang down between its front feet, as long as its legs. The rig had one tusk point, on the chin. PixelLab walked the tusks like legs. Henry: "the tusks are 'walking' in the south-facing one".
 - Now each tusk has a base, where it leaves the head, and a tip. They move only with the head (the bob, the sway and the nod), never with the gait.
 - The text says it too: "two long curved tusks that hang from it and stay still, and six thick stubby legs that do all the walking".
-- South drawn again with both: *Claude's measure*, the tusk tips used to rise and fall 8 to 9 px in turn, like a pair of feet; now they move together within 3 px, with the bob. Henry's look still to come.
+- South drawn again with both: *Claude's measure*, the tusk tips used to rise and fall 8 to 9 px in turn, like a pair of feet; now they move together within 3 px, with the bob. Henry: "Yes, tusks fixed".
 - Do the same for horns, antennae, tails, hanging weapons and anything else a picture shows as a limb.
 
 **Shape the 3D leg like the drawn legs.**
@@ -114,7 +114,7 @@ A rig fixes that by construction:
 |---|---|---|
 | East (west mirrored) | three times; the second, bob-only, is the one in use | the third, with the surge, taken out: "bob-only is better" |
 | South-east (south-west mirrored) | once | the natural one: "a very slight lateral sway" |
-| South | three times; the second from the rig pinned to the picture, hind legs on Henry's marks; the third with tusk joints | first: wanted redone "for the legs". Second: "the tusks are 'walking'". Third: not seen yet |
+| South | three times; the second from the rig pinned to the picture, hind legs on Henry's marks; the third with tusk joints | first: wanted redone "for the legs". Second: "the tusks are 'walking'". Third: "Yes, tusks fixed" |
 | North | three times; the third from the redrawn picture and the pinned rig, without the surge | second: "The legs are much improved". third: "looks pretty good" (all eight together) |
 | North-east (north-west mirrored) | three times; the third from the pinned rig, without the surge | second: "The legs are much improved". third: "looks pretty good" (all eight together) |
 

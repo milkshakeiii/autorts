@@ -245,7 +245,7 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
         - Henry: "looks pretty good". The same walk in the sprite test's layout (x3, 10 fps): [`previews/megabeast_rig_walk_8dir.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_walk_8dir.gif).
         - Henry: "there's just one problem left. the tusks are 'walking' in the south-facing one. otherwise it looks good. we should definitely document our learnings and use this where appropriate, I'm excited to have learned about this rigging technique."
         - The rig had one tusk point, on the chin, and PixelLab walked the two hanging tusks like legs. Now each tusk has a base and a tip that move only with the head, and the text says the tusks stay still while the six legs walk. [`rigging.md`](rigging.md) now ends with a checklist for the next unit.
-        - On Henry's "Yes, draw south", south drawn a third time from that rig (3 generations, 424 of 425 used). *Claude's measure:* the tusk tips used to rise and fall 8 to 9 px in turn; now they move together within 3 px, with the bob. Henry's look still to come.
+        - On Henry's "Yes, draw south", south drawn a third time from that rig (3 generations, 424 of 425 used). *Claude's measure:* the tusk tips used to rise and fall 8 to 9 px in turn; now they move together within 3 px, with the bob. Henry: "Yes, tusks fixed".
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

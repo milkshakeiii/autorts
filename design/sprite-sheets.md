@@ -67,6 +67,7 @@ Everything the sprite tests learned about getting a unit's animations to look ri
 
 - **Check it on pebbled ground,** where sliding feet show. For the Dinosaur Henry picked 4 px a tick at the mock's 20 ticks a second (80 px a second) as looking best.
 - *Claude's note:* strides were measured by hand from the frames. Production needs this measured automatically, per facing.
+- **In play, a pace that changes with facing shows.** Henry, watching the movement demo: "The movement of the mega beast is different between the different directions which isn't desirable" (2026-12-05). A frame per stride measured in each facing kept the feet planted in each GIF, but a unit that turns changes its leg speed: the Megabeast's legs went 1.5 times as fast north and south as east and west, the Dinosaur's 2.2 times. Playing one pace in every facing keeps the legs even, and the feet slide wherever that facing's stride differs. The test sprites' strides differ by more than the view's foreshortening would explain (the scout's diagonal strides are longer than its east-west one), so the walks themselves take uneven steps. *Claude's proposal for new sheets:* walks whose steps cover the same ground in every facing, so one pace keeps every facing's feet planted. Measure each facing's stride as the sheet comes in and flag any that's far off. Which pace the test sprites play is Henry's call, from the walks scene (`autorts --walks`).
 
 ## 4. Jumps across a one-tile cliff
 
@@ -86,6 +87,7 @@ A jump is made in place, and the game moves the unit. All of this passed Henry's
 **Takeoff and landing, by the feet**
 - **Taking off:** the front foot is at the edge, never past it. (The south-facing jumps passed placed by their average foot, before this rule; the east-west and north-facing ones needed it.)
 - **Landing:** the back foot is clear of the edge.
+- **On the low ground, nothing below the cliff's height reaches into the rock.** Henry: "there's a bug where the Dino's nose clips through the terrain sometimes" (2026-12-05). Crouching to climb an east face, the Dinosaur's head dropped to 24 px high, 20 px into the plateau. So a long head or tail moves the takeoff (going up) or the landing (going down) back from the cliff. Beside an east or west face, any part lower than the cliff stays out of the face's slope, which runs from the cliff's height on the plateau's side to nothing on the low side. In the shadow under a north edge, nothing shows below the edge. The client's `jumps::in_rock` is the rule, and a test runs the demo's script against it. The Dinosaur now climbs an east or west face from 38 px out instead of 4. Facing the south rock face, how far back a part is can't be told from how high it is, so that face has no such rule.
 - **Where the carried distance goes:**
   - going down, after the landing (it lands that far past);
   - going up a south, east or west face, before the takeoff (it takes off that far short);

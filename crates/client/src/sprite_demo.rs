@@ -6,7 +6,8 @@
 //!
 //! Left-click or drag to select, right-click to move. A walk advances by distance
 //! moved, one frame per stride of the unit's facing (`design/sprite-sheets.md`,
-//! section 3), and a unit that stops stands in its last facing.
+//! section 3), and a unit that stops stands in its last facing. The walks scene
+//! (`walks`, `--walks`) shows every facing's walk at other paces too (`Pace`).
 //!
 //! The scout and the Dinosaur jump cliffs (`jumps`); the Megabeast, which has no jump,
 //! takes the ramp. The sim doesn't know about jumps yet, so the demo plans a jumper's
@@ -17,17 +18,17 @@
 //! jumper passing through can stand in the shadow (`FIRST_PLAYABLE.md`, Stage 7).
 
 use std::collections::VecDeque;
-use std::f32::consts::TAU;
+use std::f32::consts::{SQRT_2, TAU};
 
 use autorts_sim::map::{Map, TILE_PX, Tile};
 use autorts_sim::terrain::{Pos, SUB, WALK};
 use autorts_sim::world::{TICKS_PER_SECOND, UnitKind, World, radius_px};
 
-use crate::font::text;
+use crate::font::{text, text_shadowed};
 use crate::jumps::{self, Face, Hop, JumpPath, Timing};
 use crate::palette::{self, Palette};
 use crate::present::Framebuffer;
-use crate::sprites::{Frame, SpriteSet};
+use crate::sprites::{Frame, SpriteSet, UnitSprites};
 use crate::view::{Camera, MINIMAP_X, MINIMAP_Y, VIEW_H, VIEW_W, draw_frame_with, minimap_size};
 
 /// Low ground around a plateau, with a ramp on its south side and a pond to the
@@ -66,6 +67,55 @@ const LEGS: [(&str, &[(i32, i32)]); 3] = [
 /// Ticks a group stands before its next leg.
 const LEG_PAUSE: u32 = 12;
 
+/// How fast a walk plays. Henry, 2026-12-05: "The movement of the mega beast is
+/// different between the different directions which isn't desirable." One frame per
+/// stride measured in each facing keeps the feet planted, but the test sprites' strides
+/// differ by facing (the Megabeast's 2 px north and south and 3.1 east and west, the
+/// Dinosaur's 4.6 and 10.1), so their legs move faster in some facings than others.
+/// One pace in every facing keeps the legs even, and the feet slide where the stride
+/// differs. The walks scene (`--walks`) shows the three side by side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Pace {
+    /// One frame per the stride measured in each facing, as the demo plays now.
+    ByFacing,
+    /// One frame per the east and west stride, in every facing: the feet stay planted
+    /// side on.
+    Side,
+    /// One frame per the stride averaged over the eight facings, in every facing.
+    Average,
+}
+
+impl Pace {
+    pub const ALL: [Pace; 3] = [Pace::ByFacing, Pace::Side, Pace::Average];
+
+    fn strides(self, s: &UnitSprites) -> [f32; 8] {
+        match self {
+            Pace::ByFacing => s.stride,
+            Pace::Side => [s.stride[2]; 8],
+            Pace::Average => [s.stride.iter().sum::<f32>() / 8.0; 8],
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Pace::ByFacing => "PACE BY FACING, AS NOW",
+            Pace::Side => "ONE PACE: SIDE-ON STRIDE",
+            Pace::Average => "ONE PACE: AVERAGE STRIDE",
+        }
+    }
+}
+
+/// The walks scene's map is a band per unit, each a view high.
+const WALKS_BAND: i32 = 13;
+
+/// A unit in the walks scene walks an octagon, one side per facing, clockwise from east.
+#[derive(Clone, Debug)]
+struct Circuit {
+    corners: [(f32, f32); 8],
+    /// The corner it's walking to.
+    next: usize,
+}
+
 /// Ticks a unit must stand still before it's drawn standing, so a one-tick stall
 /// mid-walk doesn't flicker to the standing pose.
 const STAND_AFTER: u32 = 3;
@@ -81,6 +131,8 @@ struct Look {
     want: usize,
     /// Walk frames advanced, by distance.
     phase: f32,
+    /// How far it moves per walk frame, per facing (see `Pace`).
+    stride: [f32; 8],
     /// Ticks since it last moved under its own power.
     still: u32,
     /// Its position last tick, and its smoothed velocity, in world pixels.
@@ -154,6 +206,9 @@ pub struct SpriteDemo {
     legs: Vec<(usize, u32)>,
     /// A move order's target, shown for a moment: world pixels and ticks left.
     flash: Option<(i32, i32, u32)>,
+    /// In the walks scene, each unit's circuit, and the columns' labels (world pixels).
+    circuits: Vec<Option<Circuit>>,
+    labels: Vec<(i32, i32, String)>,
 }
 
 fn px(p: Pos) -> (f32, f32) {
@@ -210,7 +265,7 @@ impl SpriteDemo {
         let looks = world
             .units
             .iter()
-            .map(|u| Look { facing: 0, want: 0, phase: 0.0, still: STAND_AFTER, last: px(u.pos), vel: (0.0, 0.0), air: None })
+            .map(|u| Look { facing: 0, want: 0, phase: 0.0, stride: sprites.units[u.kind].stride, still: STAND_AFTER, last: px(u.pos), vel: (0.0, 0.0), air: None })
             .collect();
         let timings = sprites
             .units
@@ -220,7 +275,67 @@ impl SpriteDemo {
         let hops = world.layers.iter().map(|l| jumps::hops(&world.map, l)).collect();
         let trips = vec![None; world.units.len()];
         let legs = vec![(0, 0); LEGS.len()];
-        SpriteDemo { world, sprites, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None }
+        let circuits = vec![None; world.units.len()];
+        SpriteDemo { world, sprites, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None, circuits, labels: Vec::new() }
+    }
+
+    /// The walks scene (`--walks`): each unit walking its eight facings in turn, once
+    /// for each `Pace`, to compare them. Henry: "I didn't get to see the different
+    /// directions of the other two unit's walks." On open ground, a band per unit one
+    /// view high: the scouts at the top, then the Dinosaurs, then the Megabeasts; in
+    /// each band a column per pace.
+    pub fn walks() -> SpriteDemo {
+        let mut d = SpriteDemo::new(false);
+        let rows = 3 * WALKS_BAND + 1;
+        let map: String = (0..rows).map(|_| ".".repeat(30) + "\n").collect();
+        let mut world = World::new(Map::parse(&map).expect("the walks scene's map"), d.world.kinds.clone());
+        let (mut circuits, mut labels, mut looks) = (Vec::new(), Vec::new(), Vec::new());
+        for (k, s) in d.sprites.units.iter().enumerate() {
+            let top = (k as i32 * WALKS_BAND * TILE_PX) as f32;
+            // A side takes the scouts and the Megabeast a second and a half or so.
+            let side = (s.speed * 1.6).min(80.0);
+            for (m, pace) in Pace::ALL.into_iter().enumerate() {
+                let (cx, cy) = (160.0 + 320.0 * m as f32, top + 240.0);
+                let mut corners = [(cx - side / 2.0, cy - side * (1.0 + SQRT_2) / 2.0); 8];
+                for j in 1..8 {
+                    // East, then south-east and on round: y is down, so the angle turns clockwise.
+                    let a = (j - 1) as f32 * TAU / 8.0;
+                    corners[j] = (corners[j - 1].0 + side * a.cos(), corners[j - 1].1 + side * a.sin());
+                }
+                world.spawn(k, 1, to_pos(corners[0]));
+                circuits.push(Some(Circuit { corners, next: 1 }));
+                labels.push((320 * m as i32 + 8, top as i32 + 8, format!("{}: {}", s.name.to_uppercase(), pace.label())));
+                looks.push(Look { facing: 2, want: 2, phase: 0.0, stride: pace.strides(s), still: 0, last: corners[0], vel: (0.0, 0.0), air: None });
+            }
+        }
+        // The scene moves them itself, so the sim leaves them be.
+        for u in &mut world.units {
+            u.hidden = true;
+        }
+        d.hops = world.layers.iter().map(|l| jumps::hops(&world.map, l)).collect();
+        d.trips = vec![None; world.units.len()];
+        (d.world, d.looks, d.circuits, d.labels) = (world, looks, circuits, labels);
+        d
+    }
+
+    /// Moves a unit on its circuit for one tick, at its walking speed.
+    fn walk_circuit(&mut self, i: usize) -> Motion {
+        let Some(mut c) = self.circuits[i].take() else { return Motion::Sim };
+        let mut p = px(self.world.units[i].pos);
+        let mut left = self.sprites.units[self.world.units[i].kind].speed / TICKS_PER_SECOND as f32;
+        while left > 1e-4 {
+            let to = c.corners[c.next];
+            let d = dist(p, to);
+            if d <= left {
+                (p, left, c.next) = (to, left - d, (c.next + 1) % 8);
+            } else {
+                p = (p.0 + (to.0 - p.0) * left / d, p.1 + (to.1 - p.1) * left / d);
+                left = 0.0;
+            }
+        }
+        self.set_pos(i, p);
+        self.circuits[i] = Some(c);
+        Motion::Walked
     }
 
     fn jumps(&self, kind: usize) -> bool {
@@ -239,7 +354,8 @@ impl SpriteDemo {
         let s = &self.sprites.units[kind];
         let f = hop.crossing.facing();
         let lateral = if hop.crossing.vertical() { Self::approach(hop, spread).0 } else { Self::approach(hop, spread).1 };
-        jumps::plan(&hop.crossing, lateral, s.speed, &s.jump[f], &s.walk[f], self.timings[kind][f].as_ref().unwrap())
+        let outline = |fr: &Frame| self.sprites.outline(fr);
+        jumps::plan(&hop.crossing, lateral, s.speed, &s.jump[f], &s.walk[f], self.timings[kind][f].as_ref().unwrap(), &outline)
     }
 
     /// Orders units to a point. Those that jump and have cliffs to jump on the way go
@@ -424,7 +540,7 @@ impl SpriteDemo {
                 }
             }
         }
-        let motions: Vec<Motion> = (0..self.world.units.len()).map(|i| self.drive(i)).collect();
+        let motions: Vec<Motion> = (0..self.world.units.len()).map(|i| if self.circuits[i].is_some() { self.walk_circuit(i) } else { self.drive(i) }).collect();
         self.world.step();
         for ((u, l), motion) in self.world.units.iter().zip(self.looks.iter_mut()).zip(motions) {
             let s = &self.sprites.units[u.kind];
@@ -455,7 +571,7 @@ impl SpriteDemo {
             }
             l.facing = turn_one(l.facing, l.want);
             if l.still == 0 {
-                l.phase += moved / s.stride[l.facing];
+                l.phase += moved / l.stride[l.facing];
             } else if l.still >= STAND_AFTER {
                 l.phase = 0.0;
             }
@@ -519,7 +635,8 @@ impl SpriteDemo {
 
     /// Sends the selected units to a world pixel.
     pub fn command(&mut self, wx: i32, wy: i32) {
-        if self.selected.is_empty() {
+        // In the walks scene the units keep to their circuits.
+        if self.selected.is_empty() || !self.labels.is_empty() {
             return;
         }
         let ids = self.selected.clone();
@@ -535,6 +652,12 @@ impl SpriteDemo {
             draw_pebbles(fb, map, cam);
             draw_edges(fb, map, cam);
             self.draw_units(fb, cam);
+            for (x, y, label) in &self.labels {
+                let (sx, sy) = (x - cam.x, y - cam.y);
+                if (0..VIEW_H - 8).contains(&sy) {
+                    text_shadowed(fb, sx, sy, label, palette::WHITE, palette::ROCK_LIP);
+                }
+            }
         });
         self.draw_help(fb);
     }
@@ -563,6 +686,14 @@ impl SpriteDemo {
     fn draw_help(&self, fb: &mut Framebuffer) {
         let x = MINIMAP_X + minimap_size(&self.world.map).0 + 16;
         let y = MINIMAP_Y;
+        if !self.labels.is_empty() {
+            text(fb, x, y, "WALKS: EACH UNIT WALKS AN OCTAGON, ONE SIDE PER FACING, CLOCKWISE FROM EAST.", palette::WHITE);
+            text(fb, x, y + 14, "SCOUTS AT THE TOP. SCROLL DOWN FOR THE DINOSAURS, THEN THE MEGABEASTS.", palette::TEXT_DIM);
+            text(fb, x, y + 26, "LEFT: A FRAME PER STRIDE MEASURED IN EACH FACING, AS THE DEMO PLAYS NOW.", palette::TEXT_DIM);
+            text(fb, x, y + 38, "MIDDLE AND RIGHT: ONE PACE IN EVERY FACING, FROM THE SIDE-ON OR THE AVERAGE STRIDE.", palette::TEXT_DIM);
+            text(fb, x, y + 50, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
+            return;
+        }
         text(fb, x, y, "MOVEMENT DEMO: THE SPRITE TEST'S UNITS", palette::WHITE);
         text(fb, x, y + 14, "LEFT-CLICK OR DRAG: SELECT.  RIGHT-CLICK: MOVE.", palette::TEXT_DIM);
         text(fb, x, y + 26, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
@@ -777,6 +908,72 @@ mod tests {
         assert!(d.selected.is_empty());
         d.select_box(0, 0, 350, 300);
         assert_eq!(d.selected.len(), 6, "the scouts");
+    }
+
+    /// In the walks scene, every unit shows all eight facings walking within 13 seconds,
+    /// staying in its own band and column, and a one-pace column advances its walk by
+    /// the same stride whichever way it faces.
+    #[test]
+    fn the_walks_scene_shows_every_facing_at_each_pace() {
+        let mut d = SpriteDemo::walks();
+        assert_eq!(d.world.units.len(), 9);
+        let mut seen = vec![[false; 8]; 9];
+        for _ in 0..(13 * TICKS_PER_SECOND) {
+            d.step();
+            for (i, u) in d.world.units.iter().enumerate() {
+                let l = &d.looks[i];
+                assert!(l.still < STAND_AFTER && l.air.is_none());
+                seen[i][l.facing] = true;
+                let (x, y) = px(u.pos);
+                let (m, band) = (i % 3, (i / 3) as f32 * (WALKS_BAND * TILE_PX) as f32);
+                assert!(x > 320.0 * m as f32 + 40.0 && x < 320.0 * (m + 1) as f32 - 40.0, "unit {i} at {x}");
+                assert!(y > band + 90.0 && y < band + (WALKS_BAND * TILE_PX) as f32, "unit {i} at {y}");
+            }
+        }
+        assert!(seen.iter().all(|f| f.iter().all(|&s| s)), "{seen:?}");
+        let mega = &d.looks[6..9];
+        assert_eq!(mega[0].stride, d.sprites.units[2].stride);
+        assert!(mega[1].stride.iter().all(|&s| s == d.sprites.units[2].stride[2]));
+        assert!(mega[2].stride.iter().all(|&s| s == mega[2].stride[0]));
+    }
+
+    /// Henry: "there's a bug where the Dino's nose clips through the terrain sometimes."
+    /// Through the whole script, no part of a unit on the low ground below a cliff's
+    /// height is drawn inside the rock, walking, crouching to jump or landing. It may
+    /// touch it, by a few pixels: a scout walking along the foot of a cliff puts a foot
+    /// 2 px into the bottom of the face.
+    #[test]
+    fn no_unit_reaches_into_the_rock() {
+        const TOUCH: f32 = 3.0;
+        let mut d = SpriteDemo::new(true);
+        let mut bad = Vec::new();
+        for _ in 0..840 {
+            d.step();
+            for i in 0..d.world.units.len() {
+                let (u, l) = (&d.world.units[i], &d.looks[i]);
+                if let (Some(f), Some(t)) = (l.air, d.timings[u.kind][l.facing].as_ref())
+                    && (t.a0..=t.a1).contains(&f)
+                {
+                    continue;
+                }
+                let feet = px(u.pos);
+                let (left, top, _, _) = d.frame_rect(i);
+                let frame = d.frame(i);
+                let inside = (0..frame.h).flat_map(|y| (0..frame.w).map(move |x| (x, y))).filter(|&(x, y)| d.sprites.pixel(frame, x, y) != 0).find(|&(x, y)| {
+                    let (wx, wy) = (left as f32 + x as f32 + 0.5, top as f32 + y as f32 + 0.5);
+                    jumps::in_rock(&d.world.map, feet, wx, feet.1 - wy + TOUCH)
+                });
+                if let Some((x, y)) = inside {
+                    let shows = match l.air {
+                        Some(f) => format!("jump frame {f}"),
+                        None if l.still >= STAND_AFTER => "standing".into(),
+                        None => "walking".into(),
+                    };
+                    bad.push(format!("t {} {} {} facing {} {shows} at {:?}: pixel {x},{y}", d.world.tick, d.world.kinds[u.kind].name, u.id, l.facing, feet));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{} ticks, first: {:?}", bad.len(), &bad[..bad.len().min(8)]);
     }
 
     /// Runs until every unit of a kind has stopped, checking on the way that no unit

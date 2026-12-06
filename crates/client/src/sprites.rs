@@ -167,6 +167,20 @@ impl SpriteSet {
         self.atlas[(f.y + y) * self.atlas_w + f.x + x]
     }
 
+    /// A frame's opaque pixels, each as its x from the ground point and its height above
+    /// it, at the pixel's middle.
+    pub fn outline(&self, f: &Frame) -> Vec<(f32, f32)> {
+        let mut out = Vec::new();
+        for y in 0..f.h {
+            for x in 0..f.w {
+                if self.pixel(f, x, y) != 0 {
+                    out.push((x as f32 + 0.5 - f.ax, f.ay - y as f32 - 0.5));
+                }
+            }
+        }
+        out
+    }
+
     /// Draws a frame with its top-left corner at a screen point, clipped to the
     /// screen's top `clip_h` rows.
     pub fn draw(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, clip_h: i32) {

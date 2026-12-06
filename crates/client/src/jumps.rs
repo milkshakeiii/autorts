@@ -31,6 +31,9 @@ const LATER_S: f32 = 0.05;
 pub const CARRY: f32 = 0.5;
 /// Going down off a north-facing edge, the front foot stops this far onto the rim's rock.
 const RIM: f32 = 3.0;
+/// How far, in pixels, a sprite keeps out of the rock beyond what its frames need: a
+/// sprite is drawn at a whole pixel, which can move it half a pixel closer.
+const CLEAR: f32 = 1.0;
 const C: f32 = TILE_PX as f32;
 const TICK_S: f32 = 1.0 / TICKS_PER_SECOND as f32;
 
@@ -129,6 +132,36 @@ pub fn face(map: &Map, x: i32, y: i32) -> Option<Face> {
         Some(Face::West)
     } else {
         None
+    }
+}
+
+/// Whether a point of a unit's sprite, drawn `h` px above its feet at world x `x`, is
+/// inside a cliff, for a unit on the ground below one. Henry, 2026-12-05: "there's a bug
+/// where the Dino's nose clips through the terrain sometimes."
+///
+/// - Beside a face looking east or west a sprite is seen side on, so the point is as far
+///   back as the feet. The face slopes across its tile, from the cliff's height on the
+///   plateau's side to nothing on the low ground's, and the plateau is solid below its
+///   height.
+/// - In the shadow under a north-facing edge, the plateau stands in front: a point drawn
+///   below the edge is behind it.
+///
+/// Facing the south rock face, a sprite is seen from in front or behind, where how far
+/// back a point is and how high it is can't be told apart, so nothing there counts.
+pub fn in_rock(map: &Map, feet: (f32, f32), x: f32, h: f32) -> bool {
+    let (fx, fy) = ((feet.0 / C).floor() as i32, (feet.1 / C).floor() as i32);
+    let tx = (x / C).floor() as i32;
+    if face(map, fx, fy) == Some(Face::North) {
+        return feet.1 - h >= (fy + 1) as f32 * C && matches!(tile_at(map, tx, fy + 1), Some(Tile::High | Tile::Cliff));
+    }
+    if h >= C || !low(tile_at(map, fx, fy)) {
+        return false;
+    }
+    match (tile_at(map, tx, fy), face(map, tx, fy)) {
+        (Some(Tile::High), _) => true,
+        (_, Some(Face::East)) => (tx + 1) as f32 * C - x > h,
+        (_, Some(Face::West)) => x - tx as f32 * C > h,
+        _ => false,
     }
 }
 
@@ -238,14 +271,30 @@ fn highest(fs: &[&Frame], f: impl Fn(&Frame) -> f32) -> f32 {
 ///   walk frame past it, and it lands with its back foot the carried distance past the
 ///   edge, in the shadow. Going up, the front foot reaches the edge, no further, and it
 ///   lands the carried distance onto the plateau.
-pub fn plan(c: &Crossing, lateral: f32, speed: f32, jump: &[Frame], walk: &[Frame], timing: &Timing) -> JumpPath {
+///
+/// On the low ground, where it walks up and crouches or lands and walks away, no part of
+/// it below the cliff's height reaches into the rock (`in_rock`): a long head or tail
+/// moves the takeoff or landing back from the cliff. `outline` gives a frame's opaque
+/// pixels, each as its x from the ground point and its height above it.
+pub fn plan(c: &Crossing, lateral: f32, speed: f32, jump: &[Frame], walk: &[Frame], timing: &Timing, outline: &dyn Fn(&Frame) -> Vec<(f32, f32)>) -> JumpPath {
     let (x, y) = (c.tile.0 as f32 * C, c.tile.1 as f32 * C);
     let n = jump.len();
     let d = CARRY * speed * timing.air_len;
     let v = speed * TICK_S;
     let crouch: Vec<&Frame> = if timing.a0 > 1 { jump[1..timing.a0].iter().collect() } else { vec![&jump[0]] };
     let landing = &jump[(timing.a1 + 1).min(n - 1)];
+    let lands: Vec<&Frame> = jump[(timing.a1 + 1).min(n - 1)..].iter().collect();
     let walk: Vec<&Frame> = walk.iter().collect();
+    let points = |fs: &[&Frame]| fs.iter().flat_map(|&f| outline(f)).collect::<Vec<_>>();
+    // How far frames reach along x (`sgn`), below the cliff's height, past their height:
+    // a face slopes one tile across for its height, so a point may be as far into the
+    // face's tile as it is high.
+    let reach = |fs: &[&Frame], sgn: f32| points(fs).into_iter().filter(|&(_, h)| h < C).map(|(dx, h)| sgn * dx - h + CLEAR).fold(0.0, f32::max);
+    // How far below the ground point frames draw.
+    let drop = |fs: &[&Frame]| points(fs).into_iter().map(|(_, h)| CLEAR - h).fold(f32::NEG_INFINITY, f32::max);
+    fn both<'a>(a: &[&'a Frame], b: &[&'a Frame]) -> Vec<&'a Frame> {
+        a.iter().chain(b).copied().collect()
+    }
     let (take, ground, height) = match c.face {
         Face::South => {
             let (yt, yb) = (y, y + C);
@@ -258,12 +307,13 @@ pub fn plan(c: &Crossing, lateral: f32, speed: f32, jump: &[Frame], walk: &[Fram
                 let front = lowest(&crouch, |f| f.feet.yl.min(f.feet.yr));
                 let walk_front = lowest(&walk, |f| f.feet.yl.min(f.feet.yr));
                 let take = (yb + RIM - front).max(yb + RIM - v - walk_front);
-                let land = yb - d - landing.feet.yl.max(landing.feet.yr);
+                // In the shadow, nothing may show below the edge: it would be behind the plateau.
+                let land = (yb - d - landing.feet.yl.max(landing.feet.yr)).min(yb - drop(&both(&lands, &walk)));
                 ((lateral, take), (0.0, -(C + (take - land).abs())), (0.0, C))
             } else {
                 let front = highest(&crouch, |f| f.feet.yl.max(f.feet.yr));
                 let walk_front = highest(&walk, |f| f.feet.yl.max(f.feet.yr));
-                let take = (yb - front).min(yb + v - walk_front);
+                let take = (yb - front).min(yb + v - walk_front).min(yb - drop(&both(&crouch, &walk)));
                 let land = yb + d - landing.feet.yl.min(landing.feet.yr);
                 ((lateral, take), (0.0, C + (land - take).abs()), (0.0, -C))
             }
@@ -271,13 +321,20 @@ pub fn plan(c: &Crossing, lateral: f32, speed: f32, jump: &[Frame], walk: &[Fram
         Face::East | Face::West => {
             let sgn = c.dir().0 as f32;
             let (near, far) = if sgn > 0.0 { (x, x + C) } else { (x + C, x) };
-            let lands: Vec<&Frame> = jump[(timing.a1 + 1).min(n - 1)..].iter().collect();
             let (front, back) = if sgn > 0.0 {
                 (jump[0].feet.x1, lowest(&lands, |f| f.feet.x0))
             } else {
                 (jump[0].feet.x0, highest(&lands, |f| f.feet.x1))
             };
-            let (tx, lx) = if c.down { (near - front, far + sgn * d - back) } else { (near - sgn * d - front, far - back) };
+            let (tx, lx) = if c.down {
+                // Landing, the tail is toward the cliff; it lands at least far enough out.
+                let out = (d - sgn * back).max(reach(&both(&lands, &walk), -sgn));
+                (near - front, far + sgn * out)
+            } else {
+                // Walking up and crouching, the head is toward the cliff.
+                let back_off = (d + sgn * front).max(reach(&both(&crouch, &walk), sgn));
+                (near - sgn * back_off, far - back)
+            };
             ((tx, lateral), (lx - tx, 0.0), (0.0, if c.down { C } else { -C }))
         }
     };
@@ -422,10 +479,11 @@ mod tests {
         let s = SpriteSet::test_units();
         let dino = &s.units[1];
         let speed = dino.speed;
+        let out = |f: &Frame| s.outline(f);
         // A rock face facing south, at tile (5, 5): down lands the carried distance past it.
         let c = Crossing { face: Face::South, down: true, tile: (5, 5) };
         let t = Timing::new(&dino.jump[0]);
-        let p = plan(&c, 176.0, speed, &dino.jump[0], &dino.walk[0], &t);
+        let p = plan(&c, 176.0, speed, &dino.jump[0], &dino.walk[0], &t, &out);
         let d = CARRY * speed * t.air_len;
         assert_eq!(p.take, (176.0, 160.0));
         let land = p.land();
@@ -435,7 +493,7 @@ mod tests {
         // East, down: it lands a tile south, past the column.
         let c = Crossing { face: Face::East, down: true, tile: (5, 5) };
         let t = Timing::new(&dino.jump[2]);
-        let p = plan(&c, 150.0, speed, &dino.jump[2], &dino.walk[2], &t);
+        let p = plan(&c, 150.0, speed, &dino.jump[2], &dino.walk[2], &t, &out);
         assert!((p.land().1 - 182.0).abs() < 1e-3);
         assert!(p.take.0 + dino.jump[2][0].feet.x1 <= 160.0 + 1e-3, "the front foot is at the edge, not past it");
         assert!(p.land().0 > 192.0);
@@ -443,7 +501,7 @@ mod tests {
         // the cliff tile's south side.
         let c = Crossing { face: Face::North, down: true, tile: (5, 5) };
         let t = Timing::new(&dino.jump[4]);
-        let p = plan(&c, 176.0, speed, &dino.jump[4], &dino.walk[4], &t);
+        let p = plan(&c, 176.0, speed, &dino.jump[4], &dino.walk[4], &t, &out);
         assert!(p.take.1 > 192.0 && p.land().1 < 192.0 && p.land().1 > 160.0, "{p:?}");
     }
 

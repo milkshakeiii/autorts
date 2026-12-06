@@ -76,6 +76,11 @@ impl Scene {
         Scene::Sprites(Box::new(SpriteDemo::new(scripted)))
     }
 
+    /// The sprite demo's walks scene: every unit walking each facing, at each pace.
+    pub fn walks() -> Scene {
+        Scene::Sprites(Box::new(SpriteDemo::walks()))
+    }
+
     pub fn world(&self) -> &World {
         match self {
             Scene::Movement { world, .. } => world,

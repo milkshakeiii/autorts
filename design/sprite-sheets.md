@@ -181,7 +181,11 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - 3–6: "more beetle-like" text. All four got thin insect legs. Henry: "I do want the thick, stubby legs, not actual beetle legs."
       - 7–10: a beetle's segmented domed shell on legs "thick, short and stubby like a tortoise's or an elephant's".
       - 11–13: PixelLab Pixen with the same stubby text and a few named flat colours, 3 generations (Henry: "we could just try prompting pixelLab differently"). The first Pixen round had asked for "thick and straight" legs; its thin legs came from "rhinoceros crossed with a beetle".
-      - Waiting on Henry's pick. Next, PixelLab turns the pick into the other facings, and Henry checks them before any rigging.
+      - Henry: "honestly all of 1-10 look good." He turned down nb-pixel 3 because it faces east-south-east, and PixelLab's because they "look slightly worse art quality and they only have 4 legs."
+    - **The turn.** Claude picked 8: a beetle's shell on stubby legs, squarely south-east, with its legs standing furthest apart of the ten. PixelLab's eight-way turn from it cost 2 generations, on a 112 px canvas so the tusks aren't cut. [`previews/megabeast_se_turn.png`](../art-tests/nano-banana-sprites/previews/megabeast_se_turn.png) labels each frame with the facing PixelLab returned it as.
+      - Claude's read: south-east, east and north-east look right. After that the facings fall behind. The one labelled north turns toward north-east, the one labelled north-west faces straight north, and west is drawn three times (labelled west, south-west and south). So there's no true south or south-west.
+      - Claude's read: the pick's one blue stripe came back as several.
+      - Waiting on Henry's eye. Next, PixelLab turns the pick into the other facings, and Henry checks them before any rigging.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

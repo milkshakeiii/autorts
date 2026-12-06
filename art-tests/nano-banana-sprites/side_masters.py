@@ -30,6 +30,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 import pl
 from run_nb import MEGABEAST_SIDE
+from run_pl import to_img
 
 HERE = Path(__file__).resolve().parent
 NB_PIXEL = next(p for p in (Path(os.environ.get("NB_PIXEL", "")) / "nb_pixel.py",
@@ -182,9 +183,48 @@ def draw_sheet(pics: list, lines: list, p: Path) -> None:
     print(p, out.size)
 
 
+# Henry: "honestly all of 1-10 look good", but not nb-pixel 3, which faces east-south-east.
+# Claude picked 8 of megabeast_se_masters.png: a beetle's shell on stubby legs, squarely
+# south-east, with the legs standing furthest apart of the ten, which a rig needs.
+PICK = "se_stubby_2"
+TURN = HERE / "raw" / "pixellab" / "megabeast_se" / "rotate"
+DIRS8 = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
+CANVAS = 112  # the pick is 97 px wide: a 96 px canvas would cut its tusks
+
+
+def turn() -> None:
+    """PixelLab's eight-way turn from the pick, facing south-east, on a CANVAS px square with
+    its feet 85% down. The body text goes with it, without the pose."""
+    im = Image.open(OUT / f"{PICK}.png").convert("RGBA")
+    im = im.crop(im.getbbox())
+    canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
+    canvas.paste(im, ((CANVAS - im.width) // 2, round(0.85 * CANVAS) - im.height))
+    TURN.mkdir(parents=True, exist_ok=True)
+    canvas.save(TURN / "first_frame.png")
+    body = {"first_frame": pl.b64(TURN / "first_frame.png"), "first_frame_direction": "south-east",
+            "description": STUBBY, "no_background": True}
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag="megabeast_se_turn")
+    j = pl.wait(r["background_job_id"])
+    i0 = DIRS8.index("south-east")
+    for d, x in zip(DIRS8[i0:] + DIRS8[:i0], j["last_response"]["images"]):
+        to_img(x).save(TURN / f"{d}.png")
+    print("saved", TURN, "usage", r.get("usage"), j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def sheet_turn() -> None:
+    """The eight facings in a ring-like row, clockwise from south, at their own size, x3."""
+    pics = [(d, Image.open(TURN / f"{d}.png").convert("RGBA")) for d in DIRS8]
+    pics = [(d, im.crop(im.getbbox())) for d, im in pics]
+    pics.append(("the pick (nb-pixel, south-east)", Image.open(OUT / f"{PICK}.png").convert("RGBA")))
+    lines = ["PixelLab's eight-way turn from the nb-pixel pick, which faces south-east, labelled as PixelLab returned them.",
+             "Each at the size it came out, x3, not resampled. Last: the pick it was turned from."]
+    draw_sheet(pics, lines, HERE / "previews" / "megabeast_se_turn.png")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 4
     {"nbpixel": lambda: nbpixel(n), "se": lambda: nbpixel(n, "se"), "se_beetle": lambda: nbpixel(n, "se_beetle"),
      "se_stubby": lambda: nbpixel(n, "se_stubby"), "pixen_se_stubby": lambda: pixen(n, "pixen_se_stubby"),
-     "pixen": lambda: pixen(n), "sheet": sheet, "sheet_se": sheet_se}[cmd]()
+     "pixen": lambda: pixen(n), "sheet": sheet, "sheet_se": sheet_se, "turn": turn, "sheet_turn": sheet_turn}[cmd]()

@@ -88,6 +88,7 @@ A rig fixes that by construction:
 - Facing south, the Megabeast's two tusks hang down between its front feet, as long as its legs. The rig had one tusk point, on the chin. PixelLab walked the tusks like legs. Henry: "the tusks are 'walking' in the south-facing one".
 - Now each tusk has a base, where it leaves the head, and a tip. They move only with the head (the bob, the sway and the nod), never with the gait.
 - The text says it too: "two long curved tusks that hang from it and stay still, and six thick stubby legs that do all the walking".
+- South drawn again with both: *Claude's measure*, the tusk tips used to rise and fall 8 to 9 px in turn, like a pair of feet; now they move together within 3 px, with the bob. Henry's look still to come.
 - Do the same for horns, antennae, tails, hanging weapons and anything else a picture shows as a limb.
 
 **Shape the 3D leg like the drawn legs.**
@@ -113,14 +114,14 @@ A rig fixes that by construction:
 |---|---|---|
 | East (west mirrored) | three times; the second, bob-only, is the one in use | the third, with the surge, taken out: "bob-only is better" |
 | South-east (south-west mirrored) | once | the natural one: "a very slight lateral sway" |
-| South | twice; the second from the rig pinned to the picture, hind legs on Henry's marks | first: wanted redone "for the legs". Second: "the tusks are 'walking'". Rig since given tusk joints; not drawn again yet |
+| South | three times; the second from the rig pinned to the picture, hind legs on Henry's marks; the third with tusk joints | first: wanted redone "for the legs". Second: "the tusks are 'walking'". Third: not seen yet |
 | North | three times; the third from the redrawn picture and the pinned rig, without the surge | second: "The legs are much improved". third: "looks pretty good" (all eight together) |
 | North-east (north-west mirrored) | three times; the third from the pinned rig, without the surge | second: "The legs are much improved". third: "looks pretty good" (all eight together) |
 
 - The rigs as first sent and as drawn last are in [`previews/megabeast_rig_pinned.png`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.png) and [`previews/megabeast_rig_pinned.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.gif).
 - South, north-east, north-west and north beside their first walks: [`previews/megabeast_rig_redraw.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_redraw.gif). All eight facings walking: [`previews/megabeast_rig_walk8.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_walk8.gif). The same in the sprite test's layout (x3, 10 fps): [`previews/megabeast_rig_walk_8dir.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_walk_8dir.gif).
 - *Claude's measure* of the walks in use, how far the top of the shell moves: sideways 1.4 px facing south-east and south, 1.0 north, 0.3 east, 0.2 north-east; up and down 1.0 to 1.5 px in every facing.
-- PixelLab: 421 generations used of 425 (the cap raised 5 on Henry's "Yes, draw all three").
+- PixelLab: 424 generations used of 425 (the cap raised 5 on Henry's "Yes, draw all three").
 
 ## Using it for other units (Claude's proposals, untried)
 

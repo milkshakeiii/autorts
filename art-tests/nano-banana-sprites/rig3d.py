@@ -218,11 +218,18 @@ PIN = {
         "shell_top": (56, 18), "head": (56, 66), "tusk": (56, 79),
         "front_right_hip": (31, 55), "front_right_knee": (31, 69), "front_right_foot": (29, 86),
         "front_left_hip": (81, 55), "front_left_knee": (81, 69), "front_left_foot": (83, 86),
-        "mid_right_hip": (31, 50), "mid_right_knee": (21, 60), "mid_right_foot": (16, 72),
-        "mid_left_hip": (81, 50), "mid_left_knee": (91, 60), "mid_left_foot": (96, 72),
+        # The hind legs aren't hidden after all. Henry marked where they are, on the rounded
+        # bump at each upper side of the shell: hip (29, 44), knee (23, 48), foot (23, 58.5),
+        # and the same on the right. Facing north that bump was already read as the far legs;
+        # facing south it had been misread as the top of the middle leg. So the middle leg's
+        # hip moves down below the bump, where the leg meets the body, as facing north.
+        "hind_right_hip": (30, 44), "hind_right_knee": (24, 48), "hind_right_foot": (24, 58),
+        "hind_left_hip": (82, 44), "hind_left_knee": (88, 48), "hind_left_foot": (88, 58),
+        "mid_right_hip": (29, 57), "mid_right_knee": (22, 63), "mid_right_foot": (16, 72),
+        "mid_left_hip": (83, 57), "mid_left_knee": (90, 63), "mid_left_foot": (96, 72),
     },
 }
-HIDDEN = {"north-east": {"front_left", "mid_left", "hind_left"}, "south": {"hind_left", "hind_right"}}
+HIDDEN = {"north-east": {"front_left", "mid_left", "hind_left"}}
 TUCK = 2  # px a hidden foot or knee stays inside the picture's outline
 LEG_JOINTS = ("hip", "knee", "foot")
 

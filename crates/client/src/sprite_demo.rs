@@ -67,13 +67,13 @@ const LEGS: [(&str, &[(i32, i32)]); 3] = [
 /// Ticks a group stands before its next leg.
 const LEG_PAUSE: u32 = 12;
 
-/// How fast a walk plays. Henry, 2026-12-05: "The movement of the mega beast is
-/// different between the different directions which isn't desirable." One frame per
-/// stride measured in each facing keeps the feet planted, but the test sprites' strides
-/// differ by facing (the Megabeast's 2 px north and south and 3.1 east and west, the
-/// Dinosaur's 4.6 and 10.1), so their legs move faster in some facings than others.
-/// One pace in every facing keeps the legs even, and the feet slide where the stride
-/// differs. The walks scene (`--walks`) shows the three side by side.
+/// How fast a walk plays. One frame per stride measured in each facing keeps the feet
+/// planted, but the test sprites' strides differ by facing (the Megabeast's 2 px north
+/// and south and 3.1 east and west, the Dinosaur's 4.6 and 10.1), so their legs move
+/// faster in some facings than others. One pace in every facing keeps the legs even,
+/// and the feet slide where the stride differs. The walks scene (`--walks`) shows the
+/// three side by side. (Henry's remark that the Megabeast moved differently by facing
+/// turned out to be about its gait, not its pace: `design/sprite-sheets.md`.)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pace {
     /// One frame per the stride measured in each facing, as the demo plays now.

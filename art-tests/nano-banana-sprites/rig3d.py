@@ -336,11 +336,10 @@ def rest2d(d: str) -> dict[str, tuple[float, float]] | None:
 
 def motion(d: str, phase: float, act: str = "walk") -> dict[str, tuple[float, float]]:
     """How far each joint moves on the picture from the rest pose at this phase: the 3D
-    gait and body motion (or the dig), projected."""
+    gait and body motion (or the dig, or the lunge), projected."""
     a = project(d, skeleton())
-    b = project(d, skeleton(phase) if act == "walk" else dig_skeleton(phase))
-    still = DIG_STILL.get(d, ()) if act == "dig" else ()
-    return {n: (0.0, 0.0) if n in still else (b[n][0] - a[n][0], b[n][1] - a[n][1]) for n in a}
+    b = project(d, posed(phase, act))
+    return {n: (b[n][0] - a[n][0], b[n][1] - a[n][1]) for n in a}
 
 
 def outline(d: str):
@@ -456,10 +455,16 @@ DIG_SINK = {"chest": 2.0, "body": 1.0, "pelvis": 0.3}  # px the body sinks, fron
 SINK_OF = {"chest": "chest", "neck": "chest", "body": "body", "shell_top": "body", "pelvis": "pelvis",
            "rump": "pelvis", "front": "chest", "mid": "body", "hind": "pelvis"}
 HEAD_CHAIN = ("head", *TUSKS)
-# Facing north the head is hidden behind the shell, and its joints sit on the shell: dipping
-# them slid them down across it, where PixelLab would draw a head. So they stay still there,
-# and only the body dips.
-DIG_STILL = {"north": ("neck", *HEAD_CHAIN)}
+# Facing north the head is hidden behind the shell. Its joints were first held still there
+# while the body dipped, but PixelLab, told to dig with the tusks, drew a face with tusks at the
+# rear, as the text dig had grown a tail. Henry: "maybe just a slight lunge when facing north,
+# same lunge as the others, but without the head motion or digging prompt". So facing north
+# the whole body lunges forward by the head's reach, in the dig's timing, the front dipping as
+# in the others, the feet planted, the head carried along with the chest. It eases back rather
+# than raking back past the start, which seen from behind dropped the whole body 2.6 px, more
+# than the lunge itself moved it (Claude's measure).
+WORK_ACT = {"north": "lunge"}
+LUNGE_REACH = [0.0, 0.4, 0.9, 1.0, 0.7, 0.35, 0.1, 0.0]  # forward, per frame: the dig's reach, eased back
 
 
 def dig_skeleton(phase: float) -> dict[str, tuple[str | None, float, float, float]]:
@@ -490,6 +495,32 @@ def dig_skeleton(phase: float) -> dict[str, tuple[str | None, float, float, floa
         du, dh = du * math.cos(a) + dh * math.sin(a), dh * math.cos(a) - du * math.sin(a)
         out[name] = (parent, hu + du + DIG_FWD * reach, v, hh + dh - sink)
     return out
+
+
+def lunge_skeleton(phase: float) -> dict[str, tuple[str | None, float, float, float]]:
+    """Every joint in 3D in north's lunge at this phase: the body moved forward by the dig's
+    reach, eased back, and sunk as in the dig, the head and neck with the chest, the knees
+    half, the feet where they stand."""
+    k = int(round(phase * FRAMES)) % FRAMES
+    down, reach = DIG_DOWN[k], LUNGE_REACH[k]
+    out = {}
+    for name, (parent, u, v, h) in skeleton().items():
+        part = name.split("_")[0]
+        key = "chest" if name in ("neck", *HEAD_CHAIN) else SINK_OF.get(name, SINK_OF.get(part, "body"))
+        sink, fwd = DIG_SINK[key] * down, DIG_FWD * reach
+        if name.endswith("_foot"):
+            sink = fwd = 0.0
+        elif name.endswith("_knee"):
+            sink, fwd = sink / 2, fwd / 2
+        out[name] = (parent, u + fwd, v, h - sink)
+    return out
+
+
+def posed(phase: float | None, act: str = "walk") -> dict[str, tuple[str | None, float, float, float]]:
+    """The skeleton in 3D for an act (walk, dig or lunge) at this phase; standing if None."""
+    if phase is None or act == "walk":
+        return skeleton(phase)
+    return dig_skeleton(phase) if act == "dig" else lunge_skeleton(phase)
 
 
 def camera(d: str) -> dict:
@@ -557,8 +588,8 @@ def rig(d: str) -> list[dict]:
 def keypoints(d: str, phase: float | None = None, act: str = "walk") -> list[dict]:
     """Each joint on the canvas, its draw order (near legs 2, body and beside-legs 1, far
     legs 0, the same in every frame) and its depth (128 under the body's middle, higher
-    toward the camera, across the ground). act is walk or dig."""
-    j = dig_skeleton(phase) if act == "dig" and phase is not None else skeleton(phase)
+    toward the camera, across the ground). act is walk, dig or lunge."""
+    j = posed(phase, act)
     pts = project(d, j)
     rest = rest2d(d)
     if rest is not None:  # pinned to the picture; the rig supplies the movement
@@ -658,11 +689,11 @@ def dig_gif() -> None:
     for k in range(FRAMES):
         sheet = Image.new("RGBA", (CANVAS * 3 * 4, CANVAS * 3 * 2 + 30), (60, 60, 70, 255))
         dr = ImageDraw.Draw(sheet)
-        dr.text((8, 6), f"The dig (work), on the 3D rig, frame {k}.  " + LEGEND, fill="white", font=font)
+        dr.text((8, 6), f"The dig (work), on the 3D rig, frame {k}; north lunges.  " + LEGEND, fill="white", font=font)
         for n, d in enumerate(DIRS8):
             im = picture(d)
             im.putalpha(im.getchannel("A").point(lambda a: a * 0.45))
-            c = draw(im, d, keypoints(d, k / FRAMES, "dig"), 3)
+            c = draw(im, d, keypoints(d, k / FRAMES, WORK_ACT.get(d, "dig")), 3)
             sheet.alpha_composite(c, ((n % 4) * c.width, 30 + (n // 4) * c.height))
             dr.text(((n % 4) * c.width + 6, 34 + (n // 4) * c.height), d, fill="yellow", font=font)
         frames.append(sheet.convert("RGB"))
@@ -706,22 +737,29 @@ DIG_DESC = ("a huge armoured beast with a broad domed shell of bone-white plates
 DIG_ACTION = ("digging with its tusks: lowers its head until the tusks touch the ground, rakes them back, and "
               "lifts its head again; its six legs stay planted; no dirt, no dust, no other effects")
 DIG_OUT = OUT / "dig"
+# North's lunge: no head, no digging (Henry: "without the head motion or digging prompt").
+LUNGE_DESC = ("a huge armoured beast with a broad domed shell of bone-white plates, a crest of violet crystal "
+              "spines, and six thick stubby legs; blue stripes on its shell")
+LUNGE_ACTION = "lunges forward slightly and settles back; its six legs stay planted; no other effects"
 
 
 def animate_dig(directions: list[str]) -> None:
-    """Draws the dig in each facing from the rig: DIG_OUT/<facing>/dig_<k>.png."""
+    """Draws the dig in each facing from the rig (north's lunge facing north):
+    DIG_OUT/<facing>/dig_<k>.png."""
     import pl
     from run_pl import to_img
     for d in directions:
         src = MIRROR.get(d, d)
-        body = {"description": DIG_DESC, "action": DIG_ACTION, "direction": d, "view": "high top-down",
+        act = WORK_ACT.get(d, "dig")
+        desc, action = (LUNGE_DESC, LUNGE_ACTION) if act == "lunge" else (DIG_DESC, DIG_ACTION)
+        body = {"description": desc, "action": action, "direction": d, "view": "high top-down",
                 "first_frame": pl.b64(STANCE / f"{src}.png"), "first_frame_keypoints": keypoints(d),
-                "rig": rig(d), "keypoints": [keypoints(d, k / FRAMES, "dig") for k in range(FRAMES)],
+                "rig": rig(d), "keypoints": [keypoints(d, k / FRAMES, act) for k in range(FRAMES)],
                 "template_id": "mannequin", "seed": 1, "no_background": True}
         (DIG_OUT / d).mkdir(parents=True, exist_ok=True)
         (DIG_OUT / d / "request.json").write_text(
             json.dumps({k: v for k, v in body.items() if k != "first_frame"}, indent=1))
-        r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"rig3d_dig_{d}")
+        r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"rig3d_{act}_{d}")
         j = pl.wait(r["background_job_id"])
         for i, x in enumerate(j["last_response"]["images"]):
             to_img(x).save(DIG_OUT / d / f"dig_{i}.png")

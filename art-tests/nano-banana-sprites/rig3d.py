@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""The Megabeast's walk from one six-legged rig built in 3D, the second rig attempt.
+
+Henry: "I'd be interested to see whether an actual correct six-legged rig would look
+correct", then, with the new standing pictures, "those look pretty good. show me a rig attempt".
+
+The first attempt (skel_walk.py) let PixelLab place a flat rig on each picture and moved
+its joints in 2D, so its gait had no depth and its placement facing south was wrong. Here
+the body is one 3D skeleton: six legs (hip, knee, foot), a spine, a head and tusks. Every
+facing is that skeleton turned and projected through the game's camera, with each joint's
+depth. The tripod gait is written once in 3D (front and hind legs on one side step with
+the middle leg on the other), so every facing walks the same way by construction.
+
+    python rig3d.py fit                  # fits the body and a camera per facing to points on the pictures
+    python rig3d.py rest                 # previews/megabeast_rig_rest.png: the rest pose on each picture
+    python rig3d.py gait                 # previews/megabeast_rig_gait.gif: the gait as stick figures, 8 facings
+    python rig3d.py animate [DIR ...]    # PixelLab draws 8 walk frames per facing (3 generations each)
+    python rig3d.py walk                 # previews/megabeast_rig_walk.gif: the animated facings
+
+The standing pictures are raw/pixellab/megabeast_se/stance (side_masters.py stance),
+112 px square. West-side pictures are the east side mirrored.
+"""
+from __future__ import annotations
+
+import json
+import math
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+HERE = Path(__file__).resolve().parent
+STANCE = HERE / "raw" / "pixellab" / "megabeast_se" / "stance"
+OUT = HERE / "raw" / "pixellab" / "megabeast_se" / "rig3d"
+DIRS8 = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
+MIRROR = {"west": "east", "north-west": "north-east", "south-west": "south-east"}
+ANGLE = {"east": 0, "north-east": 45, "north": 90, "north-west": 135, "west": 180, "south-west": -135,
+         "south": -90, "south-east": -45}
+CANVAS = 112
+
+# The camera looks down at ELEV degrees. A step across the ground toward the top of the
+# screen shows as sin(ELEV) of its length, and height as cos(ELEV).
+ELEV = 40.0
+SIN, COS = math.sin(math.radians(ELEV)), math.cos(math.radians(ELEV))
+
+# The body, in pixels: u forward along the body, v to the beast's left, h up. Measured
+# off the east picture (legs 24.5 px apart, feet on the ground, hips under the shell) and
+# the south one (how far the feet spread).
+LEGS = {"front": 24.5, "mid": 0.0, "hind": -24.5}
+FOOT_V = {"front": 26.0, "mid": 30.0, "hind": 18.0}  # how far out each foot stands
+BODY = {  # name: (parent, u, v, h)
+    "body": (None, 0.0, 0.0, 36.0),
+    "pelvis": ("body", -24.0, 0.0, 34.0),
+    "rump": ("pelvis", -38.0, 0.0, 22.0),
+    "chest": ("body", 24.0, 0.0, 34.0),
+    "shell_top": ("body", 0.0, 0.0, 56.0),
+    "neck": ("chest", 34.0, 0.0, 28.0),
+    "head": ("neck", 42.0, 0.0, 18.0),
+    "tusk": ("head", 54.0, 0.0, 8.0),
+}
+ROOT_OF = {"front": "chest", "mid": "body", "hind": "pelvis"}
+
+# The gait: a foot reaches REACH px forward and back of where it stands, and lifts LIFT px
+# while it swings. Eight frames a cycle; the body moves REACH / 2 a frame, about the 3 px
+# the template walk moved facing east.
+FRAMES = 8
+REACH = 6.0
+LIFT = 4.0
+GROUP_A = {("front", "left"), ("mid", "right"), ("hind", "left")}
+
+# PixelLab drew each facing with its own tilt and size: facing south-east the body lies
+# flatter than a 40-degree camera would show it. So each made facing gets its own camera
+# (where the ground under the body's middle is, a scale, the tilt, and a small turn),
+# fitted with the body's measurements to points read off the pictures by eye.
+OBSERVED = {  # joint: (x, y) on the 112 px picture
+    "east": {"head": (88, 55), "rump": (10, 50), "shell_top": (48, 25), "hind_right_foot": (24, 83),
+             "mid_right_foot": (48, 88), "front_right_foot": (73, 86.5)},
+    "south-east": {"head": (78, 68), "rump": (17, 43), "shell_top": (50, 28), "hind_right_foot": (15, 71.7),
+                   "mid_right_foot": (31, 82.5), "front_right_foot": (54, 91.7)},
+    "south": {"head": (56, 66.7), "shell_top": (56, 18), "front_right_foot": (27.5, 85),
+              "front_left_foot": (84, 85), "mid_right_foot": (16.7, 71), "mid_left_foot": (94, 71)},
+    "north-east": {"head": (90, 47), "rump": (10, 57), "shell_top": (55, 28), "hind_right_foot": (41, 89),
+                   "mid_right_foot": (66, 84), "front_right_foot": (91, 78)},
+    "north": {"rump": (63, 80), "shell_top": (55, 18), "hind_left_foot": (40, 90), "hind_right_foot": (82, 86),
+              "mid_left_foot": (17, 76), "mid_right_foot": (96, 69)},
+}
+MADE = list(OBSERVED)
+FIT = OUT / "fit.json"
+
+
+def fitted() -> dict:
+    return json.loads(FIT.read_text()) if FIT.exists() else {}
+
+
+def fit() -> None:
+    """Least squares over every observed point: the body's measurements, shared, and a
+    camera per made facing. A soft loss, so one badly read point can't drag the rest."""
+    import numpy as np
+    from scipy.optimize import least_squares
+    global FOOT_V
+    names = ["foot_front", "foot_mid", "foot_hind", "head_u", "head_h", "rump_u", "rump_h", "shell_h"]
+    x0 = [FOOT_V["front"], FOOT_V["mid"], FOOT_V["hind"], BODY["head"][1], BODY["head"][3], BODY["rump"][1],
+          BODY["rump"][3], BODY["shell_top"][3]]
+    for d in MADE:
+        x0 += [56.0, 70.0, 1.0, ELEV, 0.0]
+
+    def unpack(p):
+        body = dict(zip(names, p[:8]))
+        cams = {d: dict(zip(["cx", "cy", "s", "elev", "turn"], p[8 + 5 * i: 13 + 5 * i])) for i, d in enumerate(MADE)}
+        return body, cams
+
+    def resid(p):
+        body, cams = unpack(p)
+        r = []
+        for d in MADE:
+            pts = project(d, skeleton(body=body), cams[d])
+            for j, (ox, oy) in OBSERVED[d].items():
+                r += [pts[j][0] - ox, pts[j][1] - oy]
+            r += [0.5 * cams[d]["turn"]]  # a turn costs a little: keep facings near their names
+        return np.array(r)
+
+    lo = [10, 10, 5, 20, 0, -60, 0, 30] + [0, 0, 0.6, 5, -25] * len(MADE)
+    hi = [50, 50, 40, 70, 40, -20, 40, 80] + [112, 112, 1.6, 75, 25] * len(MADE)
+    sol = least_squares(resid, x0, bounds=(lo, hi), loss="soft_l1", f_scale=3.0)
+    body, cams = unpack(sol.x)
+    res = resid(sol.x)
+    errs = {}
+    k = 0
+    for d in MADE:
+        n = len(OBSERVED[d])
+        e = res[k:k + 2 * n].reshape(-1, 2)
+        errs[d] = {j: round(float(np.hypot(*v)), 1) for j, v in zip(OBSERVED[d], e)}
+        k += 2 * n + 1
+    FIT.parent.mkdir(parents=True, exist_ok=True)
+    FIT.write_text(json.dumps({"body": {k: round(float(v), 2) for k, v in body.items()},
+                               "cams": {d: {k: round(float(v), 3) for k, v in c.items()} for d, c in cams.items()},
+                               "error_px": errs}, indent=1))
+    print(json.dumps(json.loads(FIT.read_text()), indent=1))
+
+
+def skeleton(phase: float | None = None, body: dict | None = None) -> dict[str, tuple[str | None, float, float, float]]:
+    """Every joint in 3D: name -> (parent, u, v, h). phase None is the standing pose. body
+    holds the fitted measurements (fit.json's, unless given)."""
+    b = body if body is not None else fitted().get("body")
+    j = dict(BODY)
+    foot_v = dict(FOOT_V)
+    if b:
+        foot_v = {"front": b["foot_front"], "mid": b["foot_mid"], "hind": b["foot_hind"]}
+        j["head"] = ("neck", b["head_u"], 0.0, b["head_h"])
+        j["neck"] = ("chest", (24.0 + b["head_u"]) / 2, 0.0, (34.0 + b["head_h"]) / 2 + 4)
+        j["tusk"] = ("head", b["head_u"] + 12.0, 0.0, max(b["head_h"] - 10.0, 0.0))
+        j["rump"] = ("pelvis", b["rump_u"], 0.0, b["rump_h"])
+        j["shell_top"] = ("body", 0.0, 0.0, b["shell_h"])
+    for place, u0 in LEGS.items():
+        for side, sgn in (("left", 1.0), ("right", -1.0)):
+            fv = foot_v[place] * sgn
+            du, lift = 0.0, 0.0
+            if phase is not None:
+                p = (phase + (0.0 if (place, side) in GROUP_A else 0.5)) % 1.0
+                if p < 0.5:  # down, pushing back
+                    du = REACH * (1 - 4 * p)
+                else:  # swinging forward, lifted
+                    du = REACH * (-1 + 4 * (p - 0.5))
+                    lift = LIFT * math.sin(math.pi * (p - 0.5) / 0.5)
+            n = f"{place}_{side}"
+            j[f"{n}_hip"] = (ROOT_OF[place], u0, fv * 0.55, 27.0)
+            j[f"{n}_knee"] = (f"{n}_hip", u0 + du * 0.5, fv + 3.0 * sgn, 15.0 + lift * 1.2)
+            j[f"{n}_foot"] = (f"{n}_knee", u0 + du, fv, lift)
+    return j
+
+
+def camera(d: str) -> dict:
+    """A facing's fitted camera; the west side's is its east-side twin's, mirrored."""
+    cams = fitted().get("cams", {})
+    if d in MIRROR:
+        c = dict(cams[MIRROR[d]])
+        c["cx"], c["turn"] = CANVAS - c["cx"], -c["turn"]
+        return c
+    return cams[d]
+
+
+def project(d: str, j: dict, cam: dict | None = None) -> dict[str, tuple[float, float, float]]:
+    """name -> (x, y, nearness) on the canvas. Nearness is toward the camera, in px."""
+    c = cam if cam is not None else camera(d)
+    a = math.radians(ANGLE[d] + c["turn"])
+    fx, fy = math.cos(a), math.sin(a)  # forward on the ground: east is +x, north is +y
+    lx, ly = -fy, fx  # the beast's left
+    sn, cs = math.sin(math.radians(c["elev"])), math.cos(math.radians(c["elev"]))
+    out = {}
+    for name, (_, u, v, h) in j.items():
+        gx, gy = u * fx + v * lx, u * fy + v * ly
+        out[name] = (c["cx"] + c["s"] * gx, c["cy"] - c["s"] * (gy * sn + h * cs), c["s"] * (-gy * cs + h * sn))
+    return out
+
+
+def rig(d: str) -> list[dict]:
+    """The joints, parents first, with which side of the body each is on, seen from the camera."""
+    rest = project(d, skeleton())
+    mid = rest["body"][2]
+    out = []
+    for name, (parent, *_rest) in skeleton().items():
+        near = rest[name][2] - mid
+        side = "mid" if not any(s in name for s in ("_left_", "_right_")) else "near" if near > 0 else "far"
+        out.append({"name": name, "parent": parent, "side": side})
+    return out
+
+
+def keypoints(d: str, phase: float | None = None) -> list[dict]:
+    pts = project(d, skeleton(phase))
+    mid = project(d, skeleton())["body"][2]
+    kps = []
+    for name, (x, y, near) in pts.items():
+        rel = near - mid
+        z = 1 if not any(s in name for s in ("_left_", "_right_")) else 2 if rel > 0 else 0
+        kps.append({"x": round(min(max(x / CANVAS, 0), 1), 4), "y": round(min(max(y / CANVAS, 0), 1), 4),
+                    "label": name, "z_index": z, "depth": round(min(max(128 + 1.5 * rel, 0), 255), 1)})
+    return kps
+
+
+def picture(d: str) -> Image.Image:
+    return Image.open(STANCE / f"{d}.png").convert("RGBA")
+
+
+def draw(im: Image.Image | None, d: str, kps: list[dict], scale: int = 4) -> Image.Image:
+    bg = Image.new("RGBA", (CANVAS * scale, CANVAS * scale), (150, 125, 90, 255))
+    if im is not None:
+        faint = im.resize(bg.size, Image.NEAREST)
+        bg.alpha_composite(faint)
+    dr = ImageDraw.Draw(bg)
+    at = {k["label"]: (k["x"] * CANVAS * scale, k["y"] * CANVAS * scale, k["z_index"]) for k in kps}
+    joints = rig(d)
+    for z in (0, 1, 2):  # far, body, near: drawn back to front
+        for jn in joints:
+            if jn["parent"] and at[jn["name"]][2] == z:
+                (x0, y0, _), (x1, y1, _) = at[jn["parent"]], at[jn["name"]]
+                col = {0: (40, 200, 60), 1: (230, 40, 40), 2: (30, 140, 255)}[z]
+                dr.line([(x0, y0), (x1, y1)], fill=col, width=3)
+        for name, (x, y, zz) in at.items():
+            if zz == z:
+                col = {0: (40, 200, 60), 1: (255, 220, 0), 2: (30, 140, 255)}[z]
+                dr.ellipse((x - 4, y - 4, x + 4, y + 4), fill=col, outline=(0, 0, 0))
+    return bg
+
+
+def rest_sheet() -> None:
+    font = ImageFont.truetype("arial.ttf", 20)
+    cells = [draw(picture(d), d, keypoints(d), 4) for d in DIRS8]
+    w = cells[0].width
+    out = Image.new("RGBA", (w * 4, 40 + w * 2), (60, 60, 70, 255))
+    dr = ImageDraw.Draw(out)
+    dr.text((10, 8), "The rest pose of the 3D rig on each standing picture. Blue: legs on the near side. "
+                     "Green: far side. Red/yellow: body, head, tusks.", fill="white", font=font)
+    for k, (d, c) in enumerate(zip(DIRS8, cells)):
+        out.alpha_composite(c, ((k % 4) * w, 40 + (k // 4) * w))
+        dr.text(((k % 4) * w + 8, 44 + (k // 4) * w), d, fill="yellow", font=font)
+    p = HERE / "previews" / "megabeast_rig_rest.png"
+    out.save(p)
+    print(p)
+
+
+def gait_gif() -> None:
+    """The gait alone, as stick figures over faint standing pictures, all eight facings."""
+    font = ImageFont.truetype("arial.ttf", 18)
+    frames = []
+    for k in range(FRAMES):
+        sheet = Image.new("RGBA", (CANVAS * 3 * 4, CANVAS * 3 * 2 + 30), (60, 60, 70, 255))
+        dr = ImageDraw.Draw(sheet)
+        dr.text((8, 6), "The tripod gait in 3D, projected into every facing (stick figures only, no drawing)",
+                fill="white", font=font)
+        for n, d in enumerate(DIRS8):
+            im = picture(d)
+            im.putalpha(im.getchannel("A").point(lambda a: a * 0.35))
+            c = draw(im, d, keypoints(d, k / FRAMES), 3)
+            sheet.alpha_composite(c, ((n % 4) * c.width, 30 + (n // 4) * c.height))
+            dr.text(((n % 4) * c.width + 6, 34 + (n // 4) * c.height), d, fill="yellow", font=font)
+        frames.append(sheet.convert("RGB"))
+    p = HERE / "previews" / "megabeast_rig_gait.gif"
+    frames[0].save(p, save_all=True, append_images=frames[1:], duration=125, loop=0)
+    print(p)
+
+
+DESC = ("a huge armoured beast with a broad domed shell of bone-white plates, a crest of violet crystal spines, "
+        "a heavy armoured head with two curved tusks, and six thick stubby legs; blue stripes on its shell")
+
+
+def animate(directions: list[str]) -> None:
+    import pl
+    from run_pl import to_img
+    for d in directions:
+        src = MIRROR.get(d, d)
+        body = {"description": DESC, "action": "walk", "direction": d, "view": "high top-down",
+                "first_frame": pl.b64(STANCE / f"{src}.png"), "first_frame_keypoints": keypoints(d),
+                "rig": rig(d), "keypoints": [keypoints(d, k / FRAMES) for k in range(FRAMES)],
+                "template_id": "mannequin", "seed": 1, "no_background": True}
+        (OUT / d).mkdir(parents=True, exist_ok=True)
+        (OUT / d / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"}, indent=1))
+        r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"rig3d_walk_{d}")
+        j = pl.wait(r["background_job_id"])
+        for i, x in enumerate(j["last_response"]["images"]):
+            to_img(x).save(OUT / d / f"walk_{i}.png")
+        print("animated", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+        print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def walk_gif() -> None:
+    """Each animated facing's walk beside its stick-figure gait, x4, at the demo's pace."""
+    font = ImageFont.truetype("arial.ttf", 18)
+    done = [d for d in DIRS8 if (OUT / MIRROR.get(d, d) / "walk_0.png").exists()]
+    S = 4
+    frames = []
+    for k in range(FRAMES):
+        sheet = Image.new("RGBA", (CANVAS * S * 2, CANVAS * S * len(done) + 30), (60, 60, 70, 255))
+        dr = ImageDraw.Draw(sheet)
+        dr.text((8, 6), "Left: PixelLab's drawing from the rig.  Right: the rig's pose for that frame.", fill="white",
+                font=font)
+        for n, d in enumerate(done):
+            im = Image.open(OUT / MIRROR.get(d, d) / f"walk_{k}.png").convert("RGBA")
+            if d in MIRROR:
+                im = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            cell = Image.new("RGBA", (CANVAS * S, CANVAS * S), (150, 125, 90, 255))
+            cell.alpha_composite(im.resize(cell.size, Image.NEAREST))
+            sheet.alpha_composite(cell, (0, 30 + n * cell.height))
+            sheet.alpha_composite(draw(None, d, keypoints(d, k / FRAMES), S), (cell.width, 30 + n * cell.height))
+            dr.text((6, 34 + n * cell.height), d, fill="yellow", font=font)
+        frames.append(sheet.convert("RGB"))
+    p = HERE / "previews" / "megabeast_rig_walk.gif"
+    frames[0].save(p, save_all=True, append_images=frames[1:], duration=125, loop=0)
+    print(p)
+
+
+if __name__ == "__main__":
+    cmd, args = sys.argv[1], sys.argv[2:]
+    {"fit": fit, "rest": rest_sheet, "gait": gait_gif, "animate": lambda: animate(args or ["east"]), "walk": walk_gif}[cmd]()

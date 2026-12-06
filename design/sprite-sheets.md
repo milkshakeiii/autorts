@@ -190,7 +190,18 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - The west side is those three mirrored.
       - One more call sent the seven as finished facings and drew only south, for 2 generations. The seven came back unchanged.
       - [`previews/megabeast_se_stance.png`](../art-tests/nano-banana-sprites/previews/megabeast_se_stance.png) shows the eight, and [`previews/megabeast_se_stance.gif`](../art-tests/nano-banana-sprites/previews/megabeast_se_stance.gif) turns through them.
-      - Waiting on Henry's eye. PixelLab: 383 of 400 generations used. Next, PixelLab turns the pick into the other facings, and Henry checks them before any rigging.
+      - Henry: "those look pretty good. show me a rig attempt".
+    - **Second rig attempt: one rig in 3D** (`rig3d.py`).
+      - What went wrong the first time: PixelLab placed a flat rig on each picture, and the gait moved its joints in 2D.
+      - The skeleton: six legs (hip, knee, foot), a spine, the head and tusks, built once in 3D. Every facing is that skeleton turned and projected, with each joint's depth, near or far side, and draw order.
+      - The gait: a tripod gait (front and hind legs on one side step with the middle leg on the other), written once in 3D. So every facing walks the same way by construction.
+      - **PixelLab drew each facing with its own tilt and size.** Its south-east lies flatter than any one camera would show, and its north-east is turned 15 degrees toward east. So each made facing has its own camera, fitted by least squares with the body's measurements to points read off the pictures by eye. The fit lands within 4 px of every point.
+      - Only east was animated, for 3 generations. PixelLab: 386 of 400 used.
+      - Previews:
+        - [`previews/megabeast_rig_rest.png`](../art-tests/nano-banana-sprites/previews/megabeast_rig_rest.png): the rest pose on each picture.
+        - [`previews/megabeast_rig_gait.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_gait.gif): the gait as stick figures in all eight facings.
+        - [`previews/megabeast_rig_walk.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_walk.gif): east's drawn walk beside its rig.
+      - Waiting on Henry's eye. Next, PixelLab turns the pick into the other facings, and Henry checks them before any rigging.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

@@ -293,14 +293,14 @@ def draw(im: Image.Image | None, d: str, kps: list[dict], scale: int = 4) -> Ima
     at = {k["label"]: (k["x"] * CANVAS * scale, k["y"] * CANVAS * scale, k["z_index"]) for k in kps}
     joints = rig(d)
 
+    legs = leg_sides(d)
+
     def colour(name: str, dot: bool) -> tuple:
-        if "_left_" in name:
-            return (40, 200, 60)
-        if "_right_" in name:
-            return (30, 140, 255)
+        if "_left_" in name or "_right_" in name:  # by nearness, as PixelLab is told it
+            return {"near": (30, 140, 255), "mid": (235, 235, 235), "far": (40, 200, 60)}[side_of(name, legs)]
         return (255, 220, 0) if dot else (230, 40, 40)
 
-    width = {0: 2, 1: 3, 2: 5}  # far legs thin, near legs thick
+    width = {0: 3, 1: 3, 2: 3}
     for z in (0, 1, 2):  # far, then the body and beside-legs, then near: back to front
         for jn in joints:
             if jn["parent"] and at[jn["name"]][2] == z:
@@ -313,8 +313,10 @@ def draw(im: Image.Image | None, d: str, kps: list[dict], scale: int = 4) -> Ima
     return bg
 
 
-LEGEND = ("Green: the beast's left legs.  Blue: its right legs.  Red/yellow: body, head, tusks.  "
-          "Thick: near the camera.  Thin: far side.")
+# Henry: "no need to show me left and right, it's easy to see by eye". So the colours are
+# each leg's side as PixelLab gets it.
+LEGEND = ("Blue: legs on the near side (drawn in front of the body).  Green: far side (behind).  "
+          "White: beside the body.  Red/yellow: body, head, tusks.")
 
 
 def rest_sheet() -> None:

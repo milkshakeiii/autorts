@@ -209,7 +209,7 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
         - near: draw order 2;
         - beside the body: 1, the same as the body (the middle legs facing north or south);
         - far: 0.
-      - Depth is measured across the ground too. The previews now colour the beast's own left legs green and its right legs blue, with near legs drawn thick.
+      - Depth is measured across the ground too. The previews colour each leg by that side: blue near, green far, white beside the body (Henry: "no need to show me left and right, it's easy to see by eye").
       - **Body motion.** The body sinks 1.5 px at each touchdown and rises between. It rolls 4 degrees toward the side with two feet down and shifts 0.8 px that way. The head nods a little behind the body. It's written in 3D, so every facing gets the same motion.
       - East needs redrawing (3 generations) for both fixes. Waiting on Henry's eye on the new stick figures. Next, PixelLab turns the pick into the other facings, and Henry checks them before any rigging.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."

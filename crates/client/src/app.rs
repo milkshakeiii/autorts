@@ -6,8 +6,8 @@
 //! quits from the start screen, a replay or a demo; in a match it cancels, or
 //! leaves the match.
 //! The pointer scrolls at the screen's edges, and a click or drag on the minimap moves
-//! the camera there. In the sprite demo, a left-click or drag on the map selects and a
-//! right-click moves.
+//! the camera there. In the sprite demo, a left-click or drag on the map selects, a
+//! right-click moves, and F has the selected units attack.
 
 use std::num::NonZeroU32;
 use std::rc::Rc;

@@ -55,6 +55,8 @@ pub struct UnitSprites {
     pub stand: [Frame; 8],
     pub walk: [Vec<Frame>; 8],
     pub jump: [Vec<Frame>; 8],
+    /// Its attack, played in place: the Megabeast's crystal shot, so far.
+    pub attack: [Vec<Frame>; 8],
 }
 
 /// A set of unit sprites and the atlas they're drawn from.
@@ -135,6 +137,7 @@ impl SpriteSet {
                         }
                         "walk" => &mut units[u].walk[fi],
                         "jump" => &mut units[u].jump[fi],
+                        "attack" => &mut units[u].attack[fi],
                         other => return Err(bad(&format!("unknown animation {other}"))),
                     };
                     if index != list.len() {

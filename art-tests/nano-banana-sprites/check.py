@@ -13,6 +13,7 @@ unit); sheets/ and previews/ show the frames as delivered, which is what Henry j
 
     python check.py            # sprites/, sheets/, previews/, work/metrics.json, work/results_table.md
     python check.py crystal    # previews/megabeast_crystal_shot.gif: the rigged Megabeast's ranged attack
+    python check.py se death   # previews/megabeast_death.gif: its death
 
 Rerolls (animation names ending _r2, _r3) are kept beside the first tries and compared in
 previews/rerolls_*.gif. The palette is fitted on the first tries only, so the first tries'
@@ -42,7 +43,7 @@ _spec.loader.exec_module(soldier)
 RAW = HERE / "raw" / "pixellab"
 FIRST = ["megabeast", "dinosaur", "airship"]  # the first test's units
 UNITS = FIRST + ["scout", "boat"]             # + the 32 px scout and boat (SMALL_SWIM_CLIMB.md)
-NEW_KINDS = ["swim", "climb", "melee", "work", "jump"]
+NEW_KINDS = ["swim", "climb", "melee", "work", "jump", "ranged"]
 BACKDROP = {"swim": (44, 84, 104), "climb": (112, 92, 72)}  # water and rock; everything else on GROUND
 ROUTES = {"l2": "C", "l1": "B"}
 DIRS = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
@@ -1153,26 +1154,31 @@ def _place(small: np.ndarray, big: np.ndarray) -> tuple[int, int]:
     return best[1], best[2]
 
 
-def crystal_gif(scale: int = 3, hold: int = 5) -> Path | None:
-    """The rigged Megabeast's crystal shot (run_pl.py crystal) in 8 facings, the west side
-    flipped from the east. Each shot is played from its standing picture, held for `hold`
-    frames between shots, at 10 fps."""
-    NEW_KINDS.append("ranged")
+SE_GIFS = {"ranged": ("crystal shot", "megabeast_crystal_shot.gif", 0),
+           "death": ("death", "megabeast_death.gif", 10)}
+
+
+def crystal_gif(scale: int = 3, hold: int = 5, kind: str = "ranged") -> Path | None:
+    """One of the rigged Megabeast's animations (run_pl.py se KIND; ranged is the crystal
+    shot) in 8 facings, the west side flipped from the east. Each play starts from the
+    standing picture, held for `hold` frames between plays, at 10 fps; a death then holds
+    its last frame."""
     c = load_char("megabeast_se", "rig")
-    if not c or not any(k == "ranged" for k, _ in c["anims"]):
+    if not c or not any(k == kind for k, _ in c["anims"]):
         return None
+    title, name, last = SE_GIFS[kind]
     stand = RAW / "megabeast_se" / "stance"
     fr, names = {}, {}
     for d in DIRS:
         src = MIRROR_OF.get(d, d)
-        if ("ranged", src) not in c["anims"]:
+        if (kind, src) not in c["anims"]:
             continue
-        anim = c["anims"][("ranged", src)]
+        anim = c["anims"][(kind, src)]
         s = np.asarray(Image.open(stand / f"{src}.png").convert("RGBA"))
         ox, oy = _place(s, anim[0])  # PixMiniMax drew on a bigger canvas than the 112 px standing picture
         held = np.zeros_like(anim[0])
         held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
-        seq = [held] * hold + anim
+        seq = [held] * hold + anim + [anim[-1]] * last
         fr[d] = [f[:, ::-1] for f in seq] if src != d else seq
         names[d] = d if src == d else f"{d} ({SHORT[src]} flipped)"
     dirs = list(fr)
@@ -1186,7 +1192,8 @@ def crystal_gif(scale: int = 3, hold: int = 5) -> Path | None:
     for t in range(len(fr[dirs[0]])):
         im = Image.new("RGB", (cols * (cw + PAD) + PAD, rows * (ch + PAD) + PAD + 26), (30, 30, 30))
         dr = ImageDraw.Draw(im)
-        dr.text((PAD, 4), f"rigged Megabeast: crystal shot, PixMiniMax text, frame {max(0, t - hold + 1)}. "
+        n = len(fr[dirs[0]]) - hold - last
+        dr.text((PAD, 4), f"rigged Megabeast: {title}, PixMiniMax text, frame {min(n, max(0, t - hold + 1))}. "
                           f"x{scale}, 10 fps", fill=(240, 240, 240), font=big)
         for i, dd in enumerate(dirs):
             x0, y0 = PAD + (i % cols) * (cw + PAD), 26 + PAD + (i // cols) * (ch + PAD)
@@ -1195,7 +1202,7 @@ def crystal_gif(scale: int = 3, hold: int = 5) -> Path | None:
             b = up(fr[dd][t], scale)
             im.paste(b, (x0, y0 + TOP), b)
         out.append(im)
-    p = HERE / "previews" / "megabeast_crystal_shot.gif"
+    p = HERE / "previews" / name
     save_gif(out, p, 1000 // FPS)
     return p
 
@@ -1252,5 +1259,7 @@ def main() -> None:
 if __name__ == "__main__":
     if sys.argv[1:] == ["crystal"]:
         print(crystal_gif())
+    elif sys.argv[1:2] == ["se"]:
+        print(crystal_gif(kind=sys.argv[2]))
     else:
         main()

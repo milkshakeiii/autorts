@@ -13,8 +13,9 @@
 //! - `--economy`: stage 3's economy demo (two scripted openings) instead.
 //! - `--fight N`: show stage 4's fight N (1 to 6) instead.
 //! - `--fog`: show the game as player 1 sees it, under fog of war.
-//! - `--sprites`: show the sprite demo instead: the sprite test's units, to select
-//!   and move. Without a window (`--frames`, `--screenshot`) they follow a script.
+//! - `--sprites`: show the sprite demo instead: the sprite test's units, to select,
+//!   move, and with F, attack. Without a window (`--frames`, `--screenshot`) they
+//!   follow a script, attacking at each stop.
 //! - `--walks`: show the sprite demo's walks scene: each unit walking every facing,
 //!   at each of the paces it compares, a band of the map per unit.
 //! - `--map PATH`: show a map file instead of the built-in demo map (with no units).

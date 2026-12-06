@@ -233,6 +233,13 @@ impl Scene {
                 Key::Cancel => true,
                 _ => false,
             },
+            Scene::Sprites(d) => match k {
+                Key::Letter('F') => {
+                    d.fire_selected();
+                    true
+                }
+                _ => false,
+            },
             _ => false,
         }
     }

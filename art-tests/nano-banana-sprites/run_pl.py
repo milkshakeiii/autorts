@@ -11,6 +11,7 @@ facings from text (L1), facings from the Nano Banana master (L2), then its walk 
     python run_pl.py small                                      # SMALL_SWIM_CLIMB.md: the 32 px scout, swim, climb
     python run_pl.py small2                                     # its second round: jumps, a melee reroll, a boat
     python run_pl.py crystal                                    # the rigged Megabeast's crystal shot (ranged attack)
+    python run_pl.py se death                                   # the rigged Megabeast's death
     python run_pl.py facings_ns dinosaur [2]                    # redraw its north and south facings only (2: north again)
     python run_pl.py anims_ns dinosaur                          # then its walk and jump facing north and south
     python run_pl.py fetch dinosaur l1|l2                       # download the character's ZIP
@@ -263,7 +264,7 @@ def anim_body(unit: str, kind: str, mode: str, tag: str = "") -> dict:
         return {"mode": "pixminimax", "template_action": "walking"}
     if mode == "pixminimax":  # custom text; frame counts are multiples of 4
         body = {"mode": "pixminimax", "action_description": text, "frame_count": 4 * round(n / 4)}
-        if tag or unit in SIZES or kind in ("swim", "climb", "melee", "work", "jump", "ranged"):
+        if tag or unit in SIZES or unit == "megabeast_se" or kind in ("swim", "climb", "melee", "work", "jump", "ranged"):
             body["keep_first_frame"] = False  # the first runs left the reference pose in as frame 0
         return body
     raise SystemExit(f"unknown mode {mode}")
@@ -541,6 +542,13 @@ RANGED = {"megabeast_se": (
     "body returns to the starting pose; legs stay planted; it stays on the same spot; only that one crystal changes; "
     "no projectile, no other effects")}
 KINDS["ranged"] = (RANGED, 8)
+# Then its death, as the next animation to try from text. Henry, on the crystal shot: "overall
+# these seem totally acceptable … let's just put them in and see if the next animation works
+# equally well (work? death?)". The first Megabeast's death passed his eye without a reroll.
+DEATH["megabeast_se"] = (
+    "dies: struck hard, its six legs buckle and it collapses onto its belly, then slumps over onto its side and lies "
+    "still on the ground, back plates cracked and the violet crystals on its back broken and dark; it keeps its shape "
+    "and colours; no lightning, no glow, no blood")
 
 
 def import_se() -> None:
@@ -559,13 +567,13 @@ def import_se() -> None:
     print("imported", r["character_id"], r.get("usage"), j.get("usage"))
 
 
-def crystal() -> None:
-    """The crystal shot in the 5 drawn facings, one facing a request, so the budget guard
-    looks again before each."""
+def se(kind: str) -> None:
+    """One of the rigged Megabeast's animations (ranged: the crystal shot; death) in the 5
+    drawn facings, one facing a request, so the budget guard looks again before each."""
     if "rig" not in ids().get("megabeast_se", {}):
         import_se()
     start = {d: SE_STANCE / f"{d}.png" for d in DIRS5}
-    print(animate("megabeast_se", "rig", "ranged", "pixminimax", DIRS5, start=start))
+    print(animate("megabeast_se", "rig", kind, "pixminimax", DIRS5, start=start))
     fetch("megabeast_se", "rig")
 
 
@@ -597,7 +605,10 @@ if __name__ == "__main__":
         small2()
         sys.exit(0)
     if sys.argv[1:2] == ["crystal"]:
-        crystal()
+        se("ranged")
+        sys.exit(0)
+    if sys.argv[1:2] == ["se"]:
+        se(sys.argv[2])
         sys.exit(0)
     cmd, unit, *rest = sys.argv[1:]
     {"master": lambda: make_master(unit, rest[0]), "l1": lambda: l1(unit), "l2": lambda: l2(unit),

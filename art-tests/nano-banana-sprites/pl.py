@@ -30,8 +30,10 @@ API = "https://api.pixellab.ai/v2"
 # The plan's 300, then 100 for the small-size, swim and climb test, then 20 so the rigged
 # Megabeast walk can finish (Henry: "no need to worry about running slightly over the
 # generations budget"), then 5 more for its last three facings (Henry: "Yes, draw all three"),
-# then 5 for its crystal shot drawn from text (Henry: "Try it from the text and we'll see").
-CAP_GENS = 300 + 100 + 20 + 5 + 5
+# then 5 for its crystal shot drawn from text (Henry: "Try it from the text and we'll see"),
+# then 5 for its next animation, a death (Henry: "see if the next animation works equally well
+# (work? death?)").
+CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5
 USD_PER_GEN = 0.008
 
 

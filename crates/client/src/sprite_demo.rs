@@ -4,7 +4,8 @@
 //! Henry, 2026-12-05: "we should probably do a playable movement demo to check if
 //! thte animations string together acceptably as well."
 //!
-//! Left-click or drag to select, right-click to move. A walk advances by distance
+//! Left-click or drag to select, right-click to move, F to attack in place (the
+//! Megabeast's crystal shot, the only attack so far). A walk advances by distance
 //! moved, one frame per stride of the unit's facing (`design/sprite-sheets.md`,
 //! section 3), and a unit that stops stands in its last facing. The walks scene
 //! (`walks`, `--walks`) shows every facing's walk at other paces too (`Pace`).
@@ -58,7 +59,8 @@ const SPAWNS: [(&str, usize, i32, i32); 3] = [("scout", 6, 9, 6), ("dinosaur", 2
 /// second, and starts over at the end. Between them the jumpers make every kind of
 /// jump: the scouts up the west face, down the east, up the east and down the west;
 /// the Dinosaurs up the rock face, down off the north edge, up from the shadow and
-/// down the rock face, then up the east face and down the west.
+/// down the rock face, then up the east face and down the west. At each stop, a kind
+/// with an attack makes it first (the Megabeast's crystal shot).
 const LEGS: [(&str, &[(i32, i32)]); 3] = [
     ("scout", &[(16, 6), (25, 7), (16, 6), (8, 7)]),
     ("dinosaur", &[(14, 7), (14, 2), (14, 12), (26, 7), (17, 6), (7, 7), (14, 12)]),
@@ -146,6 +148,16 @@ struct Look {
     vel: (f32, f32),
     /// The jump frame showing, while it jumps.
     air: Option<usize>,
+    /// Ticks into its attack, while it attacks.
+    act: Option<u32>,
+}
+
+/// Attacks play at the rate the sprite test's previews showed them.
+const ATTACK_FPS: u32 = 10;
+
+/// The attack frame `t` ticks in.
+fn attack_frame(t: u32) -> usize {
+    (t * ATTACK_FPS / TICKS_PER_SECOND) as usize
 }
 
 /// A jumper on its way somewhere with cliffs to jump.
@@ -208,8 +220,9 @@ pub struct SpriteDemo {
     trips: Vec<Option<Trip>>,
     selected: Vec<u32>,
     scripted: bool,
-    /// Per group in `LEGS`: the next leg, and how long the group has stood still.
-    legs: Vec<(usize, u32)>,
+    /// Per group in `LEGS`: the next leg, how long the group has stood still, and
+    /// whether it has attacked at this stop.
+    legs: Vec<(usize, u32, bool)>,
     /// A move order's target, shown for a moment: world pixels and ticks left.
     flash: Option<(i32, i32, u32)>,
     /// In the walks scene, each unit's circuit, and the columns' labels (world pixels).
@@ -271,7 +284,7 @@ impl SpriteDemo {
         let looks = world
             .units
             .iter()
-            .map(|u| Look { facing: 0, want: 0, phase: 0.0, stride: PACE.strides(&sprites.units[u.kind]), still: STAND_AFTER, last: px(u.pos), vel: (0.0, 0.0), air: None })
+            .map(|u| Look { facing: 0, want: 0, phase: 0.0, stride: PACE.strides(&sprites.units[u.kind]), still: STAND_AFTER, last: px(u.pos), vel: (0.0, 0.0), air: None, act: None })
             .collect();
         let timings = sprites
             .units
@@ -280,7 +293,7 @@ impl SpriteDemo {
             .collect();
         let hops = world.layers.iter().map(|l| jumps::hops(&world.map, l)).collect();
         let trips = vec![None; world.units.len()];
-        let legs = vec![(0, 0); LEGS.len()];
+        let legs = vec![(0, 0, false); LEGS.len()];
         let circuits = vec![None; world.units.len()];
         SpriteDemo { world, sprites, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None, circuits, labels: Vec::new() }
     }
@@ -311,7 +324,7 @@ impl SpriteDemo {
                 world.spawn(k, 1, to_pos(corners[0]));
                 circuits.push(Some(Circuit { corners, next: 1 }));
                 labels.push((320 * m as i32 + 8, top as i32 + 8, format!("{}: {}", s.name.to_uppercase(), pace.label())));
-                looks.push(Look { facing: 2, want: 2, phase: 0.0, stride: pace.strides(s), still: 0, last: corners[0], vel: (0.0, 0.0), air: None });
+                looks.push(Look { facing: 2, want: 2, phase: 0.0, stride: pace.strides(s), still: 0, last: corners[0], vel: (0.0, 0.0), air: None, act: None });
             }
         }
         // The scene moves them itself, so the sim leaves them be.
@@ -535,14 +548,19 @@ impl SpriteDemo {
             for (g, (name, legs)) in LEGS.iter().enumerate() {
                 let ids = self.ids_of(name);
                 let idle = self.world.units.iter().enumerate().filter(|(_, u)| ids.contains(&u.id)).all(|(i, u)| {
-                    !u.is_moving() && self.trips[i].is_none() && self.looks[i].still >= STAND_AFTER
+                    !u.is_moving() && self.trips[i].is_none() && self.looks[i].still >= STAND_AFTER && self.looks[i].act.is_none()
                 });
-                let (next, stood) = self.legs[g];
-                self.legs[g] = (next, if idle { stood + 1 } else { 0 });
-                if idle && stood + 1 >= LEG_PAUSE {
+                let (next, stood, fired) = self.legs[g];
+                self.legs[g] = (next, if idle { stood + 1 } else { 0 }, fired);
+                // Units with an attack make it once at each stop, in the facing they
+                // arrived in.
+                if idle && !fired {
+                    self.fire(&ids);
+                    self.legs[g].2 = true;
+                } else if idle && stood + 1 >= LEG_PAUSE {
                     let (tx, ty) = legs[next % legs.len()];
                     self.order(&ids, Pos::tile_center(tx, ty));
-                    self.legs[g] = (next + 1, 0);
+                    self.legs[g] = (next + 1, 0, false);
                 }
             }
         }
@@ -569,6 +587,8 @@ impl SpriteDemo {
             };
             if walking {
                 l.still = 0;
+                // A move cuts an attack short.
+                l.act = None;
                 if l.vel.0.hypot(l.vel.1) > 0.3 * speed {
                     l.want = facing_toward(l.vel, l.want);
                 }
@@ -576,6 +596,9 @@ impl SpriteDemo {
                 l.still = l.still.saturating_add(1);
             }
             l.facing = turn_one(l.facing, l.want);
+            if let Some(t) = l.act {
+                l.act = (attack_frame(t + 1) < s.attack[l.facing].len()).then_some(t + 1);
+            }
             if l.still == 0 {
                 l.phase += moved / l.stride[l.facing];
             } else if l.still >= STAND_AFTER {
@@ -596,6 +619,9 @@ impl SpriteDemo {
         let s = &self.sprites.units[u.kind];
         if let Some(f) = l.air {
             &s.jump[l.facing][f]
+        } else if let Some(t) = l.act {
+            let a = &s.attack[l.facing];
+            &a[attack_frame(t).min(a.len() - 1)]
         } else if l.still >= STAND_AFTER {
             &s.stand[l.facing]
         } else {
@@ -637,6 +663,26 @@ impl SpriteDemo {
             })
             .map(|u| u.id)
             .collect();
+    }
+
+    /// The selected units that have an attack stop and make it once, in place, facing
+    /// the way they face (`F`). So far only the Megabeast has one: its crystal shot,
+    /// without its projectile. Henry: "I need to see them in game to but sure … let's
+    /// just put them in".
+    pub fn fire_selected(&mut self) {
+        let ids = self.selected.clone();
+        self.fire(&ids);
+    }
+
+    fn fire(&mut self, ids: &[u32]) {
+        for i in 0..self.world.units.len() {
+            let (id, kind) = (self.world.units[i].id, self.world.units[i].kind);
+            if !ids.contains(&id) || self.trips[i].is_some() || self.sprites.units[kind].attack[self.looks[i].facing].is_empty() {
+                continue;
+            }
+            self.world.order_stop(&[id]);
+            self.looks[i].act = Some(0);
+        }
     }
 
     /// Sends the selected units to a world pixel.
@@ -704,6 +750,7 @@ impl SpriteDemo {
         text(fb, x, y + 14, "LEFT-CLICK OR DRAG: SELECT.  RIGHT-CLICK: MOVE.", palette::TEXT_DIM);
         text(fb, x, y + 26, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
         text(fb, x, y + 38, "SCOUTS AND DINOSAURS JUMP CLIFFS; THE MEGABEAST TAKES THE RAMP.", palette::TEXT_DIM);
+        text(fb, x, y + 50, "F: THE MEGABEAST FIRES ITS CRYSTAL SHOT (NO PROJECTILE YET).", palette::TEXT_DIM);
         let mut counts: Vec<(String, usize)> = Vec::new();
         for u in self.world.units.iter().filter(|u| self.selected.contains(&u.id)) {
             let name = self.world.kinds[u.kind].name.to_uppercase();
@@ -718,7 +765,7 @@ impl SpriteDemo {
             let parts: Vec<String> = counts.iter().map(|(n, c)| format!("{c} {n}")).collect();
             format!("SELECTED: {}", parts.join(", "))
         };
-        text(fb, x, y + 56, &sel, palette::WHITE);
+        text(fb, x, y + 68, &sel, palette::WHITE);
     }
 }
 
@@ -913,6 +960,44 @@ mod tests {
         }
         assert!(!d.world.units[i].is_moving());
         assert_eq!(d.frame(i), &d.sprites.units[1].stand[2], "stands facing east");
+    }
+
+    /// F has a selected Megabeast make its crystal shot in place, frame by frame, then
+    /// stand again; a move order cuts it short. A unit with no attack ignores it.
+    #[test]
+    fn the_megabeast_fires_in_place_then_stands() {
+        let mut d = SpriteDemo::new(false);
+        let mega = d.ids_of("megabeast")[0];
+        let i = d.world.units.iter().position(|u| u.id == mega).unwrap();
+        let k = d.world.units[i].kind;
+        let facing = d.looks[i].facing;
+        let n = d.sprites.units[k].attack[facing].len();
+        assert_eq!(n, 8);
+        let scout = d.ids_of("scout")[0];
+        d.selected = vec![mega, scout];
+        d.fire_selected();
+        let start = d.world.units[i].pos;
+        let mut shown = Vec::new();
+        for _ in 0..(n as u32 * TICKS_PER_SECOND / ATTACK_FPS + 2) {
+            d.step();
+            if let Some(t) = d.looks[i].act {
+                shown.push(attack_frame(t));
+            }
+        }
+        shown.dedup();
+        assert_eq!(shown, (0..n).collect::<Vec<_>>(), "every frame, in order");
+        assert_eq!(d.world.units[i].pos, start, "in place");
+        assert_eq!(d.frame(i), &d.sprites.units[k].stand[facing], "stands again");
+        assert!(d.looks.iter().enumerate().all(|(j, l)| j == i || l.act.is_none()), "only the Megabeast attacks");
+        d.fire_selected();
+        d.step();
+        assert!(d.looks[i].act.is_some());
+        let (x, y) = (start.x / SUB, start.y / SUB);
+        d.command(x, y + 150);
+        for _ in 0..10 {
+            d.step();
+        }
+        assert!(d.looks[i].act.is_none(), "the move cut it short");
     }
 
     #[test]

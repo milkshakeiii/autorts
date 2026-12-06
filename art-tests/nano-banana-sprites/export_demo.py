@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from check import _feet, _feet_anchor, _feet_lr, load_char, opaque
+from check import _feet, _feet_anchor, _feet_lr, _place, load_char, opaque
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "crates" / "client" / "assets" / "test-sprites"
@@ -58,7 +58,11 @@ UNITS = {
     # "looks pretty good", then, after the last fixes, "Yes, tusks fixed" and "Yes, keep
     # it"; asked whether to use it here: "Yes, use it". It stands in rig3d.py's
     # standing pictures, which are drawn larger than the template walk's.
-    "megabeast": dict(speed=36, size=4, tail_north=False, stand="rig3d", walk=("rig3d", "walk"), jump=None),
+    # Its ranged attack, the crystal shot PixMiniMax drew from text (run_pl.py crystal), from
+    # the copy of it PixelLab knows as megabeast_se, route rig. Henry: "overall these seem
+    # totally acceptable. I need to see them in game to but sure … let's just put them in".
+    "megabeast": dict(speed=36, size=4, tail_north=False, stand="rig3d", walk=("rig3d", "walk"), jump=None,
+                      attack=("megabeast_se", "rig", "ranged")),
 }
 
 
@@ -184,7 +188,11 @@ def main() -> None:
             if cut(stand) and jump is not None and not cut(jump[0]):
                 print(f"{unit} {facing}: the standing picture runs off its canvas; standing in the jump's first frame")
                 stand = jump[0]
-            made[facing] = (stand, walk, jump, tail)
+            attack = None
+            if cfg.get("attack"):
+                au, ar, ak = cfg["attack"]
+                attack = char(au, ar)["anims"][(ak, facing)]
+            made[facing] = (stand, walk, jump, tail, attack)
             if facing != "north" and facing != "north-east":
                 s = measure_stride(walk, facing)
                 strides[(unit, facing)] = s if s else 4.0
@@ -192,10 +200,11 @@ def main() -> None:
         strides[(unit, "north-east")] = strides[(unit, "south-east")]
         for facing in FACINGS:
             src = MIRROR.get(facing, facing)
-            stand, walk, jump, tail = made[src]
+            stand, walk, jump, tail, attack = made[src]
             if facing in MIRROR:
                 stand, walk = flip(stand), [flip(f) for f in walk]
                 jump = [flip(f) for f in jump] if jump else None
+                attack = [flip(f) for f in attack] if attack else None
             strides[(unit, facing)] = strides[(unit, src)]
             sx, sy = body_x(stand), _feet(stand, tail)[1]
             frames.append((unit, facing, "stand", 0, stand, sx, sy, feet_info(stand, tail, sx, sy)))
@@ -208,6 +217,13 @@ def main() -> None:
                 jx = body_x(jump[0])
                 for i, f in enumerate(jump):
                     frames.append((unit, facing, "jump", i, f, jx, jy, feet_info(f, tail, jx, jy)))
+            if attack:
+                # PixMiniMax drew it on a bigger canvas than the standing picture it
+                # started from: it stands where the standing picture sits in its first frame.
+                ox, oy = _place(stand, attack[0])
+                tx, ty = sx + ox, sy + oy
+                for i, f in enumerate(attack):
+                    frames.append((unit, facing, "attack", i, f, tx, ty, feet_info(f, tail, tx, ty)))
 
     # One palette for every sprite: 200 colours from all their opaque pixels.
     px = np.concatenate([f[opaque(f)][:, :3] for (_, _, _, _, f, _, _, _) in frames])

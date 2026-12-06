@@ -145,6 +145,13 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
   - Its stride and its takeoff edge may need the front and back pairs measured apart.
   - The Megabeast, the six-legged test unit, walked well with PixelLab's template except facing north-west and south-west, which needed its north-east walk flipped. It hasn't jumped or been placed on terrain yet, so it's the unit to try this on.
   - **A six-legged gait changes with facing.** In the movement demo, Henry: "The movement of the mega beast is different between the different directions which isn't desirable … It's not about the speed primarily it's more just the pattern of the leg movement keeps changing with the six legs" (2026-12-05). Each facing looked fine in its own GIF; turning in play shows the gait change. The cause, Claude's read: PixelLab's walking template wrote each direction's walk on its own, and the Megabeast's character had no skeleton to share (template `custom`; the two-legged units used `mannequin`). So each facing got its own gait, and only mirrored pairs match (east and west, north-east and north-west).
+  - **Tried, timeboxed: one gait, drawn by PixelLab in every facing** (Henry: "Let's try it but let's also timebox this because it's fine if we just can't use six legged units"). PixelLab has no six-legged skeleton; its animal ones (bear, cat, dog, horse, lion) are four-legged. But it can take a custom rig. [`skel_walk.py`](../art-tests/nano-banana-sprites/skel_walk.py):
+    - Asked without a rig, PixelLab's `estimate-custom-skeleton` built one from the east-facing image on its own: six legs (front, middle, hind; near and far), three joints each, plus spine, head, tusks and crest. Given that rig and the east image as a reference, it placed the same joints on the other facings.
+    - The script writes one tripod gait (left front, right middle and left hind step together, then the other three) and moves each foot and knee along the facing's direction on screen.
+    - `animate-with-skeleton-v3` draws the 8 frames from those poses, one call per made facing. The west-side facings are flips.
+    - It cost 20 generations: 5 to place the joints and 15 to draw the walks.
+    - The new walk's strides are also closer across facings (1.7 to 2.1 px, against 2.0 to 3.1 for the template walk). The demo uses it now.
+    - Waiting on Henry's eye. If it doesn't hold, six-legged units are out for now.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

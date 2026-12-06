@@ -51,9 +51,16 @@ UNITS = {
                            "north-east": ("l2", "walk_pmm")},
                      jump={"south": ("l2", "jump_r2"), "north": ("l2", "jump_r2"),
                            "south-east": ("l2", "jump"), "east": ("l2", "jump"), "north-east": ("l2", "jump")}),
-    # Six legs, no jump: it walks, and takes the ramps.
-    "megabeast": dict(speed=36, size=4, tail_north=False, stand="l2", walk=("l2", "walk_pmm"), jump=None),
+    # Six legs, no jump: it walks, and takes the ramps. Its walk is one gait drawn in
+    # every facing (skel_walk.py): PixelLab's template walk gave each facing its own.
+    "megabeast": dict(speed=36, size=4, tail_north=False, stand="l2", walk=("skel", "walk"), jump=None),
 }
+
+
+def skel_walk(unit: str, facing: str) -> list[np.ndarray]:
+    """A walk skel_walk.py had PixelLab draw from one gait."""
+    d = HERE / "raw" / "pixellab" / f"{unit}_l2" / "skel_walk" / facing
+    return [np.asarray(Image.open(d / f"walk_{i}.png").convert("RGBA")) for i in range(8)]
 
 
 def source(spec, facing):
@@ -137,7 +144,7 @@ def main() -> None:
             tail = cfg["tail_north"] and facing == "north"
             stand = char(unit, cfg["stand"])["rot"][facing]
             wr, wk = source(cfg["walk"], facing)
-            walk = char(unit, wr)["anims"][(wk, facing)]
+            walk = skel_walk(unit, facing) if wr == "skel" else char(unit, wr)["anims"][(wk, facing)]
             js = source(cfg["jump"], facing)
             jump = char(unit, js[0])["anims"][(js[1], facing)] if js else None
             made[facing] = (stand, walk, jump, tail)

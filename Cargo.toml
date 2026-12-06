@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/sim", "crates/client", "crates/tools"]
+members = ["crates/sim", "crates/bot", "crates/client", "crates/tools"]
 default-members = ["crates/client"]
 
 [workspace.package]
@@ -9,6 +9,7 @@ edition = "2024"
 
 [workspace.dependencies]
 autorts-sim = { path = "crates/sim" }
+autorts-bot = { path = "crates/bot" }
 
 [profile.dev.package."*"]
 opt-level = 2

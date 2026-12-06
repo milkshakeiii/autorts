@@ -33,6 +33,8 @@ fn main() -> ExitCode {
         ),
         Some("openings") => openings(args.get(1).and_then(|a| a.parse().ok()).unwrap_or(9)),
         Some("fights") => fights(),
+        Some("match") => matches(&args[1..]),
+        Some("duel") => duels(),
         Some("bench-fight") => bench_fight(args.get(1).and_then(|a| a.parse().ok()).unwrap_or(200)),
         Some("movement-frames") => match args.get(1) {
             Some(dir) => movement_frames(PathBuf::from(dir), args.get(2).and_then(|a| a.parse().ok()).unwrap_or(60)),
@@ -42,7 +44,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("usage: tools check-data [DIR] | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | fights | bench-fight [PER SIDE]");
+            eprintln!("usage: tools check-data [DIR] | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | fights | bench-fight [PER SIDE] | duel | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
             ExitCode::FAILURE
         }
     }
@@ -281,3 +283,285 @@ fn bench_fight(per_side: u32) -> ExitCode {
     );
     ExitCode::SUCCESS
 }
+
+/// Plays bot A against bot B over many matches: every pairing of factions, from
+/// both starts, with a different seed each time. Stalled matches are saved as
+/// replays. With `--one SETUP`, plays one match (a replay) and reports on it.
+fn matches(args: &[String]) -> ExitCode {
+    use autorts_bot::matches::{Outcome, Setup};
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let mut games = 200usize;
+    let (mut a, mut b) = ("v0".to_string(), "ref0".to_string());
+    let mut seed = 1u64;
+    let mut minutes = 40u32;
+    let mut save = PathBuf::from("replays");
+    let mut one: Option<String> = None;
+    let mut log = false;
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        let mut value = || it.next().cloned().unwrap_or_default();
+        match arg.as_str() {
+            "--a" => a = value(),
+            "--b" => b = value(),
+            "--seed" => seed = value().parse().unwrap_or(1),
+            "--minutes" => minutes = value().parse().unwrap_or(40),
+            "--save" => save = value().into(),
+            "--one" => one = Some(value()),
+            "--log" => log = true,
+            n => match n.parse() {
+                Ok(n) => games = n,
+                Err(_) => {
+                    eprintln!("match: unknown option {n}");
+                    return ExitCode::FAILURE;
+                }
+            },
+        }
+    }
+    if let Some(line) = one {
+        // A file holding the setup, or the setup itself.
+        let line = std::fs::read_to_string(&line).unwrap_or(line);
+        return match Setup::from_line(line.trim()).and_then(|s| one_match(&s, log)) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("match: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    const NAMES: [&str; 2] = ["Terran", "Zerg"];
+    // The eight ways to pair them up: A's faction, B's faction, and A's start.
+    let configs: Vec<(usize, usize, u8)> = (0..2).flat_map(|fa| (0..2).flat_map(move |fb| (1..=2u8).map(move |start| (fa, fb, start)))).collect();
+    let setups: Vec<(usize, Setup)> = (0..games)
+        .map(|i| {
+            let c = i % configs.len();
+            let (fa, fb, start) = configs[c];
+            let (factions, bots) = if start == 1 { ([fa, fb], [a.clone(), b.clone()]) } else { ([fb, fa], [b.clone(), a.clone()]) };
+            (c, Setup { factions, bots, seed: seed + i as u64, max_minutes: minutes })
+        })
+        .collect();
+    let started = Instant::now();
+    let next = AtomicUsize::new(0);
+    type Played = (usize, Setup, Result<Outcome, String>);
+    let results: Mutex<Vec<Played>> = Mutex::new(Vec::new());
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some((c, setup)) = setups.get(i) else { break };
+                    let r = setup.play();
+                    results.lock().unwrap().push((*c, setup.clone(), r));
+                }
+            });
+        }
+    });
+    let mut results = results.into_inner().unwrap();
+    results.sort_by_key(|r| r.1.seed);
+    // wins, losses, stalls, and total minutes, for each pairing.
+    let mut table = vec![(0u32, 0u32, 0u32, 0.0f64); configs.len()];
+    let mut stalled = Vec::new();
+    for (c, setup, r) in &results {
+        let o = match r {
+            Ok(o) => o,
+            Err(e) => {
+                eprintln!("match: {e}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let a_player = configs[*c].2;
+        let t = &mut table[*c];
+        match o.winner {
+            Some(w) if w == a_player => t.0 += 1,
+            Some(_) => t.1 += 1,
+            None => {
+                t.2 += 1;
+                stalled.push(setup.clone());
+            }
+        }
+        t.3 += o.minutes();
+    }
+    println!("{a} against {b}: {games} matches, {:.0} s real", started.elapsed().as_secs_f64());
+    for (c, (fa, fb, start)) in configs.iter().enumerate() {
+        let (w, l, s, mins) = table[c];
+        let n = (w + l + s).max(1);
+        println!(
+            "  {a} as {:<6} from start {start} against {b} as {:<6}: {w:>3} won, {l:>3} lost, {s:>2} stalled, {:.1} min on average",
+            NAMES[*fa],
+            NAMES[*fb],
+            mins / n as f64
+        );
+    }
+    let sum = |pick: &dyn Fn(&(usize, usize, u8)) -> bool| {
+        let (mut w, mut n) = (0, 0);
+        for (c, cfg) in configs.iter().enumerate() {
+            if pick(cfg) {
+                w += table[c].0;
+                n += table[c].0 + table[c].1 + table[c].2;
+            }
+        }
+        (w, n, 100.0 * w as f64 / n.max(1) as f64)
+    };
+    let line = |what: &str, (w, n, pct): (u32, u32, f64)| println!("  {what}: {w} of {n} ({pct:.0}%)");
+    line(&format!("{a} won, overall"), sum(&|_| true));
+    for (f, name) in NAMES.iter().enumerate() {
+        line(&format!("as {name}"), sum(&|c| c.0 == f));
+    }
+    for start in 1..=2u8 {
+        line(&format!("from start {start}"), sum(&|c| c.2 == start));
+    }
+    if stalled.is_empty() {
+        println!("  no match stalled");
+    } else {
+        let _ = std::fs::create_dir_all(&save);
+        for s in &stalled {
+            let path = save.join(format!("stalled-{}.txt", s.seed));
+            match std::fs::write(&path, s.to_line() + "\n") {
+                Ok(()) => println!("  stalled: saved {}", path.display()),
+                Err(e) => println!("  stalled: {} (couldn't save: {e})", s.to_line()),
+            }
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+/// Plays one match and reports on it; with `log`, minute by minute.
+fn one_match(setup: &autorts_bot::matches::Setup, log: bool) -> Result<(), String> {
+    use autorts_bot::matches::{outcome, step};
+    let (mut g, mut bots) = setup.start()?;
+    let limit = setup.max_minutes as u64 * 60 * TICKS_PER_SECOND as u64;
+    let started = Instant::now();
+    let mut winner = None;
+    while g.world.tick < limit && winner.is_none() {
+        step(&mut g, &mut bots);
+        if g.world.tick.is_multiple_of(TICKS_PER_SECOND as u64) {
+            winner = g.winner();
+        }
+        if log && g.world.tick.is_multiple_of(60 * TICKS_PER_SECOND as u64) {
+            print!("{:>3} min", g.world.tick / (60 * TICKS_PER_SECOND as u64));
+            for (i, b) in bots.iter().enumerate() {
+                let p = &g.players[i];
+                let workers = g.world.units.iter().filter(|u| u.owner == b.player && !g.units[u.kind].gather.is_empty()).count();
+                let army: Vec<u32> = g.world.units.iter().filter(|u| u.owner == b.player && g.units[u.kind].gather.is_empty() && b.intel.power[u.kind] > 0).map(|u| u.id).collect();
+                let power: i64 = army.iter().map(|&id| b.intel.unit_power(&g, id)).sum();
+                let buildings = g.buildings.iter().filter(|x| x.owner == b.player).count();
+                let mode = b.tactics.as_ref().map_or(String::new(), |t| format!(" {:?} bar {}", t.mode, t.bar));
+                print!(
+                    "  |  {} {}: {} workers, {} army ({}), {} buildings, {}/{} matter/energy, supply {}/{}, lost {}{}",
+                    b.name,
+                    b.player,
+                    workers,
+                    army.len(),
+                    power,
+                    buildings,
+                    p.matter(),
+                    p.energy(),
+                    p.supply_used2 / 2,
+                    p.supply_cap2 / 2,
+                    p.lost,
+                    mode
+                );
+            }
+            println!();
+        }
+    }
+    let o = outcome(&g, winner);
+    println!(
+        "{}: {} after {:.1} min ({:.1} s real); units lost: {} and {}; state {:016x}",
+        setup.to_line(),
+        match o.winner {
+            Some(w) => format!("player {w} ({}) won", setup.bots[w as usize - 1]),
+            None => "stalled".to_string(),
+        },
+        o.minutes(),
+        started.elapsed().as_secs_f64(),
+        o.lost[0],
+        o.lost[1],
+        o.hash
+    );
+    Ok(())
+}
+
+/// Even fights on a flat field, with the tactical layer running one side and the
+/// units' own reflexes the other; then the same with the sides swapped. Shows
+/// what the tactical layer's small decisions are worth.
+fn duels() -> ExitCode {
+    use autorts_bot::intel::Intel;
+    use autorts_bot::tactics::Tactics;
+    use autorts_sim::fights::{flat_game, place};
+    use autorts_sim::terrain::Pos;
+    type Side = &'static [(&'static str, u32)];
+    let fights: &[(&str, Side, Side)] = &[
+        ("12 Marines each", &[("marine", 12)], &[("marine", 12)]),
+        ("24 Zerglings each", &[("zergling", 24)], &[("zergling", 24)]),
+        ("12 Hydralisks each", &[("hydralisk", 12)], &[("hydralisk", 12)]),
+        ("12 Marines vs 20 Zerglings", &[("marine", 12)], &[("zergling", 20)]),
+        ("10 Marines and 2 Medics each", &[("marine", 10), ("medic", 2)], &[("marine", 10), ("medic", 2)]),
+        ("8 Firebats vs 24 Zerglings", &[("firebat", 8)], &[("zergling", 24)]),
+        ("4 Siege Tanks and 8 Marines vs 14 Hydralisks and 16 Zerglings", &[("siege_tank", 4), ("marine", 8)], &[("hydralisk", 14), ("zergling", 16)]),
+        ("6 Vultures vs 20 Zerglings", &[("vulture", 6)], &[("zergling", 20)]),
+        ("8 Mutalisks vs 10 Marines", &[("mutalisk", 8)], &[("marine", 10)]),
+        ("8 Vultures vs 12 Hydralisks", &[("vulture", 8)], &[("hydralisk", 12)]),
+        ("2 Battlecruisers vs 12 Hydralisks", &[("battlecruiser", 2)], &[("hydralisk", 12)]),
+        ("3 Lurkers and 8 Zerglings vs 14 Marines", &[("lurker", 3), ("zergling", 8)], &[("marine", 14)]),
+    ];
+    const TRIALS: u64 = 24;
+    println!("{:<62} {:>24} {:>24} {:>24}", "average units left, west : east (west's wins)", "reflexes only", "tactics west", "tactics east");
+    for (name, west, east) in fights {
+        let mut cells = Vec::new();
+        for who in [0u8, 1, 2] {
+            let (mut wl, mut el, mut wins) = (0usize, 0usize, 0u32);
+            for trial in 0..TRIALS {
+                // Each trial starts from slightly different places.
+                let mut rng = Rng::new(trial * 977 + 5);
+                let mut g = flat_game(64, 40);
+                let (wp, ep) = ((14 + rng.below(4) as i32, 16 + rng.below(9) as i32), (33 + rng.below(4) as i32, 16 + rng.below(9) as i32));
+                let mut ids = [Vec::new(), Vec::new()];
+                // SWAP_SIDES puts player 1 on the east, to tell a bias by player from one by place.
+                let (wp, ep) = if std::env::var("SWAP_SIDES").is_ok() { (ep, wp) } else { (wp, ep) };
+                for (i, (side, at)) in [(west, wp), (east, ep)].into_iter().enumerate() {
+                    for (j, (kind, n)) in side.iter().enumerate() {
+                        // Support and big units behind the front line.
+                        let back = if (i == 0) == (wp.0 < ep.0) { -(j as i32) * 3 } else { j as i32 * 3 };
+                        ids[i].extend(place(&mut g, i as u8 + 1, kind, *n, (at.0 + back, at.1)));
+                    }
+                }
+                let (wt, et) = (Pos::tile_center(wp.0, wp.1), Pos::tile_center(ep.0, ep.1));
+                g.order_attack_move(&ids[0], et);
+                g.order_attack_move(&ids[1], wt);
+                let mut bots: Vec<(Intel, Tactics, Pos)> = Vec::new();
+                for p in [1u8, 2] {
+                    if who == p {
+                        let intel = Intel::new(&g, p);
+                        let mut t = Tactics::new(&g, &intel, trial);
+                        t.pull_back = std::env::var("NO_PULL").is_err();
+                        t.focus = std::env::var("NO_FOCUS").is_err();
+                        t.kite = std::env::var("NO_KITE").is_err();
+                        bots.push((intel, t, if p == 1 { et } else { wt }));
+                    }
+                }
+                let fighting = |g: &autorts_sim::game::Game, p: u8| g.world.units.iter().any(|u| u.owner == p && (!g.combat_kinds[u.kind].attacks.is_empty() || g.world.kinds[u.kind].id == "lurker"));
+                let mut t = 0;
+                while t < 90 * TICKS_PER_SECOND && fighting(&g, 1) && fighting(&g, 2) {
+                    for (intel, tac, obj) in bots.iter_mut() {
+                        tac.skirmish(&mut g, intel, *obj);
+                    }
+                    g.step();
+                    t += 1;
+                }
+                let left = |p: u8| g.world.units.iter().filter(|u| u.owner == p).count();
+                wl += left(1);
+                el += left(2);
+                if !fighting(&g, 2) && fighting(&g, 1) {
+                    wins += 1;
+                }
+            }
+            cells.push(format!("{:.1} : {:.1} ({}/{})", wl as f64 / TRIALS as f64, el as f64 / TRIALS as f64, wins, TRIALS));
+        }
+        println!("{:<62} {:>24} {:>24} {:>24}", name, cells[0], cells[1], cells[2]);
+    }
+    ExitCode::SUCCESS
+}
+

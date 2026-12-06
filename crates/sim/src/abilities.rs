@@ -43,6 +43,11 @@ impl Game {
         Ok(())
     }
 
+    /// Whether a unit could use its ability number `ai` now, apart from its target.
+    pub fn can_use(&self, unit: u32, ai: usize) -> bool {
+        self.check_ability(unit, ai).is_ok()
+    }
+
     /// Whether a spell can be aimed at this.
     fn valid_cast_target(&self, caster: u32, rules: &AbilityRules, target: CastTarget) -> bool {
         let Some(u) = self.world.unit(caster) else { return false };

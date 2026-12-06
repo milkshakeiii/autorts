@@ -1,0 +1,8 @@
+[package]
+name = "autorts-bot"
+description = "The bot: the tactical layer that runs units, build orders, and the reference bots."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+autorts-sim.workspace = true

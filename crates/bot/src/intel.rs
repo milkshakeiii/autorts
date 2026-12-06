@@ -1,0 +1,233 @@
+//! What one player knows: only what its own units and buildings can see, plus
+//! what it remembers. The bot never looks at anything the player couldn't.
+
+use std::collections::BTreeMap;
+
+use autorts_sim::combat::{AbilityRules, Target};
+use autorts_sim::game::Game;
+use autorts_sim::terrain::{Pos, TILE};
+
+/// An enemy building, as last seen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Known {
+    pub kind: usize,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// An enemy unit in sight right now.
+#[derive(Clone, Copy, Debug)]
+pub struct Seen {
+    pub id: u32,
+    pub kind: usize,
+    pub pos: Pos,
+    pub hp: i64,
+    pub flies: bool,
+    /// Its fighting strength now (see `kind_power`), scaled by its health.
+    pub power: i64,
+}
+
+pub struct Intel {
+    pub me: u8,
+    pub enemy: u8,
+    /// The middle of each side's starting building.
+    pub home: Pos,
+    pub enemy_home: Pos,
+    /// Enemy buildings, as last seen, by id.
+    pub known: BTreeMap<u32, Known>,
+    /// The enemy has shown a unit that can turn invisible.
+    pub seen_invisible: bool,
+    /// The strongest enemy army seen lately. It fades over a few minutes.
+    pub enemy_power: i64,
+    /// Enemy units in sight, refreshed by `look`.
+    pub seen: Vec<Seen>,
+    /// Enemy units near this player's buildings and workers, and their strength.
+    pub threat: Option<(Pos, i64)>,
+    /// Each unit kind's fighting strength at full health.
+    pub power: Vec<i64>,
+    /// Each building kind's, for buildings that attack.
+    pub building_power: Vec<i64>,
+    /// Places already searched for hidden buildings, since the last was found.
+    pub searched: Vec<(i32, i32)>,
+}
+
+/// A unit kind's fighting strength, from its numbers alone: the root of damage a
+/// second times health, with a bonus for range. A kind with no attack counts as
+/// the form it switches to, or a little for its spells.
+pub fn kind_power(g: &Game, kind: usize) -> i64 {
+    let own = attack_power(&g.combat_kinds[kind].attacks, g.combat_kinds[kind].health);
+    if own > 0 {
+        return own;
+    }
+    let ck = &g.combat_kinds[kind];
+    let form = ck
+        .abilities
+        .iter()
+        .filter_map(|a| match &a.rules {
+            AbilityRules::Transform { into } => into.iter().map(|&k| attack_power(&g.combat_kinds[k].attacks, g.combat_kinds[k].health)).max(),
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0);
+    // Only forms it can switch to freely count (a Lurker and its burrowed form), not
+    // what it could become at a price.
+    let two_way = ck.abilities.iter().any(|a| match &a.rules {
+        AbilityRules::Transform { into } => into.iter().any(|&k| {
+            g.combat_kinds[k].abilities.iter().any(|b| matches!(&b.rules, AbilityRules::Transform { into } if into.contains(&kind)))
+        }),
+        _ => false,
+    });
+    if two_way && form > 0 {
+        return form;
+    }
+    if ck.abilities.iter().any(|a| a.rules.mana() > 0 || matches!(a.rules, AbilityRules::Heal { .. })) {
+        let c = g.units[kind].cost;
+        return ((c.matter + c.energy) as i64 * 10 / 6).max(50);
+    }
+    0
+}
+
+/// Strength in tenths: a Marine is about 250.
+pub fn attack_power(attacks: &[autorts_sim::combat::AttackRules], health: i64) -> i64 {
+    attacks
+        .iter()
+        .map(|a| {
+            let dps = a.damage as f64 / 1000.0 * 24.0 / a.cooldown.max(1) as f64 * if a.area.is_some() { 1.4 } else { 1.0 };
+            let range = a.range as f64 / TILE as f64;
+            ((dps * health as f64 / 1000.0).sqrt() * (1.0 + 0.1 * (range - 1.0).max(0.0)) * 10.0) as i64
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+impl Intel {
+    pub fn new(g: &Game, me: u8) -> Intel {
+        let enemy = 3 - me;
+        let start = |p: u8| {
+            let (x, y) = g.start_tile(p).unwrap_or((0, 0));
+            Pos::new(x * TILE + 2 * TILE, y * TILE + 3 * TILE / 2)
+        };
+        Intel {
+            me,
+            enemy,
+            home: start(me),
+            enemy_home: start(enemy),
+            known: BTreeMap::new(),
+            seen_invisible: false,
+            enemy_power: 0,
+            seen: Vec::new(),
+            threat: None,
+            power: (0..g.units.len()).map(|k| kind_power(g, k)).collect(),
+            building_power: (0..g.building_kinds.len())
+                .map(|k| attack_power(&g.building_combat[k].attacks, g.building_kinds[k].hp))
+                .collect(),
+            searched: Vec::new(),
+        }
+    }
+
+    /// A unit's strength now.
+    pub fn unit_power(&self, g: &Game, id: u32) -> i64 {
+        let Some(u) = g.world.unit(id) else { return 0 };
+        let Some(f) = g.fighter(id) else { return 0 };
+        self.power[u.kind] * (f.hp.max(0) * 2 + g.max_hp(u.kind)) / (3 * g.max_hp(u.kind).max(1))
+    }
+
+    /// Refreshes the enemy units in sight. Cheap enough to call several times a second.
+    pub fn look(&mut self, g: &Game) {
+        self.seen.clear();
+        for u in &g.world.units {
+            if u.owner == self.me || !g.can_see(self.me, Target::Unit(u.id)) {
+                continue;
+            }
+            let hp = g.fighter(u.id).map_or(0, |f| f.hp);
+            let max = g.max_hp(u.kind).max(1);
+            self.seen.push(Seen {
+                id: u.id,
+                kind: u.kind,
+                pos: u.pos,
+                hp,
+                flies: g.combat_kinds[u.kind].flies,
+                power: self.power[u.kind] * (hp.max(0) * 2 + max) / (3 * max),
+            });
+        }
+    }
+
+    /// Once a second: remembers buildings, notices invisibility, and works out
+    /// whether this player's bases are under threat.
+    pub fn update(&mut self, g: &Game) {
+        self.look(g);
+        for b in &g.buildings {
+            if b.owner != self.me && g.can_see(self.me, Target::Building(b.id)) && self.known.insert(b.id, Known { kind: b.kind, x: b.x, y: b.y }).is_none() {
+                self.searched.clear();
+            }
+        }
+        // Forget buildings that are seen to be gone.
+        let me = self.me;
+        self.known.retain(|id, k| g.building(*id).is_some() || !g.visible(me, k.x, k.y));
+        if !self.seen_invisible {
+            self.seen_invisible = self.seen.iter().any(|s| {
+                let hides = |k: usize| g.combat_kinds[k].abilities.iter().any(|a| matches!(a.rules, AbilityRules::Invisibility { .. }));
+                hides(s.kind)
+                    || g.combat_kinds[s.kind].abilities.iter().any(|a| matches!(&a.rules, AbilityRules::Transform { into } if into.iter().any(|&k| hides(k))))
+            });
+        }
+        // The enemy's army, as far as it has shown itself: workers don't count.
+        let army: i64 = self.seen.iter().filter(|s| g.units[s.kind].gather.is_empty()).map(|s| s.power).sum();
+        self.enemy_power = army.max(self.enemy_power * 995 / 1000);
+        // Threats: enemy fighters within 10 tiles of one of this player's buildings.
+        let near = 10 * TILE as i64;
+        let mut sum = (0i64, 0i64, 0i64, 0i64);
+        for s in &self.seen {
+            if self.power[s.kind] == 0 {
+                continue;
+            }
+            let close = g.buildings.iter().any(|b| b.owner == self.me && g.building_center(b).dist(s.pos) < near);
+            if close {
+                sum = (sum.0 + s.pos.x as i64, sum.1 + s.pos.y as i64, sum.2 + 1, sum.3 + s.power);
+            }
+        }
+        self.threat = (sum.2 > 0).then(|| (Pos::new((sum.0 / sum.2) as i32, (sum.1 / sum.2) as i32), sum.3));
+    }
+
+    /// Where to go to destroy enemy buildings: the known one nearest to `from`; or
+    /// the enemy's start, until it's been seen empty; or the next place to search.
+    pub fn attack_target(&mut self, g: &Game, from: Pos) -> Pos {
+        let centre = |k: &Known| {
+            let bk = &g.building_kinds[k.kind];
+            Pos::new(k.x * TILE + bk.w * TILE / 2, k.y * TILE + bk.h * TILE / 2)
+        };
+        if let Some(k) = self.known.values().min_by_key(|k| centre(k).dist(from)) {
+            return centre(k);
+        }
+        // Search: the enemy's start, then the base spots, then the energy nodes, then
+        // everywhere, nearest first. A place counts as searched once it's in sight.
+        let mut places: Vec<(i32, i32)> = vec![self.enemy_home.tile()];
+        places.extend(g.base_spots().into_iter().map(|(x, y)| (x + 2, y + 1)));
+        places.extend(g.nodes.iter().filter(|n| n.rect.2 > 1).map(|n| (n.rect.0, n.rect.1 + n.rect.3)));
+        let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
+        for y in (4..h).step_by(8) {
+            for x in (4..w).step_by(8) {
+                places.push((x, y));
+            }
+        }
+        let me = self.me;
+        for &p in &places {
+            if g.visible(me, p.0, p.1) && !self.searched.contains(&p) {
+                self.searched.push(p);
+            }
+        }
+        let first = places[0];
+        if !self.searched.contains(&first) {
+            return Pos::tile_center(first.0, first.1);
+        }
+        let next = places.iter().filter(|p| !self.searched.contains(p)).min_by_key(|p| Pos::tile_center(p.0, p.1).dist(from));
+        match next {
+            Some(p) => Pos::tile_center(p.0, p.1),
+            None => {
+                // Everything's been looked at: start again.
+                self.searched.clear();
+                self.enemy_home
+            }
+        }
+    }
+}

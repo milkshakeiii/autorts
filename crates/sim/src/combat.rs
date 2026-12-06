@@ -460,7 +460,7 @@ impl Game {
         a.range + tiles(self.bonus(owner, kind, Stat::Range))
     }
 
-    fn attack_damage(&self, owner: u8, kind: usize, a: &AttackRules) -> i64 {
+    pub fn attack_damage(&self, owner: u8, kind: usize, a: &AttackRules) -> i64 {
         a.damage + milli(self.bonus(owner, kind, Stat::Damage))
     }
 
@@ -497,7 +497,7 @@ impl Game {
     }
 
     /// Defenses in tenths of a percent, after research and weakening.
-    fn unit_defenses(&self, id: u32, owner: u8, kind: usize) -> [i64; 3] {
+    pub fn unit_defenses(&self, id: u32, owner: u8, kind: usize) -> [i64; 3] {
         let add = (self.bonus(owner, kind, Stat::Defense) * 10.0).round() as i64;
         let (stacks, per, _, _) = self.fighters[&id].weaken;
         let d = self.combat_kinds[kind].defenses;
@@ -600,6 +600,18 @@ impl Game {
             if let Some(f) = self.fighters.get_mut(&id) {
                 f.target = Some(target);
             }
+        }
+    }
+
+    /// Sends a worker that was ordered about back to gathering.
+    pub fn resume_work(&mut self, id: u32) {
+        if self.jobs.contains_key(&id) && !self.tasks.contains_key(&id) {
+            self.world.order_stop(&[id]);
+            if let Some(f) = self.fighters.get_mut(&id) {
+                f.order = Order::Idle;
+                f.target = None;
+            }
+            self.tasks.insert(id, crate::game::Task::Idle);
         }
     }
 
@@ -757,6 +769,9 @@ impl Game {
         }
         for bi in 0..self.buildings.len() {
             self.step_building_attacks(bi, &grid);
+        }
+        for (t, kind, damage, effects) in std::mem::take(&mut self.pending_hits) {
+            self.deal(t, kind, damage, &effects);
         }
         self.remove_dead();
         // Speeds, for the world's movement step.
@@ -1262,9 +1277,11 @@ impl Game {
                 }
             }
         }
+        // Hits land at the end of the tick, after everyone has fired, so that who
+        // goes first in a tick gives no advantage.
         let whole = hits[0].1;
         for (ht, share) in hits {
-            self.deal(ht, a.kind, damage * share / whole, &a.effects);
+            self.pending_hits.push((ht, a.kind, damage * share / whole, a.effects.clone()));
         }
     }
 

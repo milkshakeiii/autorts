@@ -282,6 +282,7 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
   - The other side's resources and production aren't shown while playing. `--watch` still shows both.
 - **Not yet:** cancelling queued units, rally points, and control groups. None were asked for; say if you want them.
 
+### Stage 6: the bot, version 0
 
 **Before starting this stage, stop and tell Henry.** It's the main bot-brain work, and he wants to switch the session's model to Fable first. Don't begin until he says the switch is done.
 

@@ -65,6 +65,13 @@ BODY = {  # name: (parent, u, v, h)
     "neck": ("chest", 34.0, 0.0, 28.0),
     "head": ("neck", 42.0, 0.0, 18.0),
     "tusk": ("head", 54.0, 0.0, 8.0),
+    # The tusks' tips, one each side, so PixelLab sees them as tusks and not as legs. Facing
+    # south they hang down between the front feet, and the walk drawn without them moved them
+    # like legs (Henry: "the tusks are 'walking' in the south-facing one").
+    "tusk_left_base": ("head", 48.0, 7.0, 12.0),
+    "tusk_left_tip": ("tusk_left_base", 56.0, 9.0, 3.0),
+    "tusk_right_base": ("head", 48.0, -7.0, 12.0),
+    "tusk_right_tip": ("tusk_right_base", 56.0, -9.0, 3.0),
 }
 ROOT_OF = {"front": "chest", "mid": "body", "hind": "pelvis"}
 
@@ -214,9 +221,11 @@ PIN = {
     # the blue one doesn't meet the leg at the point the leg meets the body". So the front
     # hips sit where the front legs meet the body, at the shell's lower corners. The two
     # hanging shapes either side of the chin are the tusks (too close together for feet), so
-    # the rig's one tusk joint sits on the chin.
+    # the rig's tusk joint sits on the chin, and each tusk has a base where it leaves the
+    # head and a tip where it hangs.
     "south": {
         "shell_top": (56, 18), "head": (56, 66), "tusk": (56, 79),
+        "tusk_right_base": (46, 69), "tusk_right_tip": (44, 87), "tusk_left_base": (66, 69), "tusk_left_tip": (68, 87),
         "front_right_hip": (31, 55), "front_right_knee": (31, 69), "front_right_foot": (29, 86),
         "front_left_hip": (81, 55), "front_left_knee": (81, 69), "front_left_foot": (83, 86),
         # The hind legs aren't hidden after all. Henry marked where they are, on the rounded
@@ -260,7 +269,7 @@ def rest2d(d: str) -> dict[str, tuple[float, float]] | None:
         offs = [(pins[n][0] - proj[n][0], pins[n][1] - proj[n][1]) for n in names if n in pins]
         return (sum(o[0] for o in offs) / len(offs), sum(o[1] for o in offs) / len(offs)) if offs else (0.0, 0.0)
 
-    body_off = mean_off([n for n in BODY if n not in ("head", "neck", "tusk")])
+    body_off = mean_off([n for n in BODY if n not in ("head", "neck", *TUSKS)])
     out = {}
     for n, p in proj.items():
         if n in pins:
@@ -336,6 +345,9 @@ def skeleton(phase: float | None = None, body: dict | None = None) -> dict[str, 
         j["head"] = ("neck", b["head_u"], 0.0, b["head_h"])
         j["neck"] = ("chest", (24.0 + b["head_u"]) / 2, 0.0, (34.0 + b["head_h"]) / 2 + 4)
         j["tusk"] = ("head", b["head_u"] + 12.0, 0.0, max(b["head_h"] - 10.0, 0.0))
+        for side, sgn in (("left", 1.0), ("right", -1.0)):
+            j[f"tusk_{side}_base"] = ("head", b["head_u"] + 6.0, 7.0 * sgn, max(b["head_h"] - 6.0, 4.0))
+            j[f"tusk_{side}_tip"] = (f"tusk_{side}_base", b["head_u"] + 14.0, 9.0 * sgn, 3.0)
         j["rump"] = ("pelvis", b["rump_u"], 0.0, b["rump_h"])
         j["shell_top"] = ("body", 0.0, 0.0, b["shell_h"])
     for place, u0 in LEGS.items():
@@ -382,7 +394,8 @@ ROLL = math.radians(4.0)
 SWAY = 0.8  # px sideways
 NOD = 1.0  # px, the head's own dip, on top of the body's
 ROLL_AXIS = 27.0  # height the body rolls about: the hips'
-BODY_JOINTS = {"body", "pelvis", "rump", "chest", "shell_top", "neck", "head", "tusk"}
+TUSKS = ("tusk", "tusk_left_base", "tusk_left_tip", "tusk_right_base", "tusk_right_tip")
+BODY_JOINTS = {"body", "pelvis", "rump", "chest", "shell_top", "neck", "head", *TUSKS}
 
 
 def carry(j: dict, phase: float) -> dict:
@@ -399,7 +412,7 @@ def carry(j: dict, phase: float) -> dict:
             a = w * roll
             dv, dh = v, h - ROLL_AXIS
             v, h = dv * math.cos(a) - dh * math.sin(a), ROLL_AXIS + dh * math.cos(a) + dv * math.sin(a)
-            h += w * bob + (nod if name in ("head", "tusk") else 0.0)
+            h += w * bob + (nod if name == "head" or name in TUSKS else 0.0)
         out[name] = (parent, u, v, h)
     return out
 
@@ -454,6 +467,8 @@ def leg_sides(d: str) -> dict[str, str]:
 
 
 def side_of(name: str, legs: dict[str, str]) -> str:
+    if name.startswith("tusk_"):  # a tusk is on its front leg's side
+        return legs[f"front_{name.split('_')[1]}"]
     return legs.get("_".join(name.split("_")[:2]), "mid")
 
 
@@ -501,14 +516,14 @@ def draw(im: Image.Image | None, d: str, kps: list[dict], scale: int = 4) -> Ima
     legs = leg_sides(d)
 
     def colour(name: str, dot: bool) -> tuple:
-        if "_left_" in name or "_right_" in name:  # by nearness, as PixelLab is told it
+        if ("_left_" in name or "_right_" in name) and not name.startswith("tusk"):  # by nearness, as PixelLab is told it
             return {"near": (30, 140, 255), "mid": (235, 235, 235), "far": (40, 200, 60)}[side_of(name, legs)]
         return (255, 220, 0) if dot else (230, 40, 40)
 
     width = {0: 3, 1: 3, 2: 3}
     for z in (0, 1, 2):  # far, then the body and beside-legs, then near: back to front
         for jn in joints:
-            if jn["parent"] and at[jn["name"]][2] == z:
+            if jn["parent"] and jn["name"] in at and at[jn["name"]][2] == z:  # older rigs lack the tusk tips
                 (x0, y0, _), (x1, y1, _) = at[jn["parent"]], at[jn["name"]]
                 dr.line([(x0, y0), (x1, y1)], fill=colour(jn["name"], False), width=width[z])
         for name, (x, y, zz) in at.items():
@@ -561,7 +576,10 @@ def gait_gif() -> None:
 
 
 DESC = ("a huge armoured beast with a broad domed shell of bone-white plates, a crest of violet crystal spines, "
-        "a heavy armoured head with two curved tusks, and six thick stubby legs; blue stripes on its shell")
+        "a heavy armoured head with two long curved tusks that hang from it and stay still, and six thick stubby "
+        "legs that do all the walking; blue stripes on its shell")
+# The tusks' part ("that hang from it and stay still", "that do all the walking") was added
+# for south's second walk, whose first had the tusks stepping like legs.
 
 
 def animate(directions: list[str]) -> None:

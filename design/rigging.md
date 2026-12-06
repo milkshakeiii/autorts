@@ -1,8 +1,10 @@
 # Animating from a 3D rig: what we learned
 
-How to get an animation that matches across all eight facings, learned on the six-legged Megabeast (December 2026). Henry, on its rigged walk in eight facings: "this is quite interesting. we should document what we've learned here and use it throughout our game development." The code is [`../art-tests/nano-banana-sprites/rig3d.py`](../art-tests/nano-banana-sprites/rig3d.py). The full history is in [`sprite-sheets.md`](sprite-sheets.md), "Still open". Henry's words are quoted. Claude's reads and proposals are marked as such.
+How to get an animation that matches across all eight facings, learned on the six-legged Megabeast (December 2026). Henry, on its rigged walk in eight facings: "this is quite interesting. we should document what we've learned here and use it throughout our game development." And once it was nearly done: "we should definitely document our learnings and use this where appropriate, I'm excited to have learned about this rigging technique." The code is [`../art-tests/nano-banana-sprites/rig3d.py`](../art-tests/nano-banana-sprites/rig3d.py). The full history is in [`sprite-sheets.md`](sprite-sheets.md), "Still open". Henry's words are quoted. Claude's reads and proposals are marked as such.
 
-**Henry's eye on the GIFs is still the gate.** Nothing here has passed it yet. The route is the most promising one so far, and some facings still need fixing (see "Status").
+**Henry's eye on the GIFs is still the gate.** On the Megabeast's eight facings: "looks pretty good", then "there's just one problem left. the tusks are 'walking' in the south-facing one. otherwise it looks good." So the route works, with the fixes below.
+
+**For the next unit, start with the checklist at the end.**
 
 ## Why a rig
 
@@ -82,6 +84,12 @@ A rig fixes that by construction:
 
 **PixelLab often draws less body motion than the rig asks for** (*Claude's measure*). In the first five walks it drew a quarter to two fifths of the bob, and an eighth to a half of the sideways sway. Facing north-east it drew 0.3 px of the 2.6 px it was asked for, though that rig was also off the picture. But it drew 3.0 px of east's 3.3 px surge, and only 1.0 px of north's 5.7 px sway. So measure what comes back in every facing, and raise the motion where too little shows.
 
+**Give every part that looks like a leg its own joints.**
+- Facing south, the Megabeast's two tusks hang down between its front feet, as long as its legs. The rig had one tusk point, on the chin. PixelLab walked the tusks like legs. Henry: "the tusks are 'walking' in the south-facing one".
+- Now each tusk has a base, where it leaves the head, and a tip. They move only with the head (the bob, the sway and the nod), never with the gait.
+- The text says it too: "two long curved tusks that hang from it and stay still, and six thick stubby legs that do all the walking".
+- Do the same for horns, antennae, tails, hanging weapons and anything else a picture shows as a limb.
+
 **Shape the 3D leg like the drawn legs.**
 - The Megabeast's rig first had each knee 3 px outside its foot. As drawn, its legs splay the other way: facing south the middle leg's foot is 5 px outside its knee, the front leg's 2 px.
 - Pinned legs hid the mistake. The hidden legs come straight from 3D, so they showed it first. Henry, on south's hind legs: "The green leg's foot is inward from the joint above it, but it looks like it should be outward".
@@ -105,7 +113,7 @@ A rig fixes that by construction:
 |---|---|---|
 | East (west mirrored) | three times; the second, bob-only, is the one in use | the third, with the surge, taken out: "bob-only is better" |
 | South-east (south-west mirrored) | once | the natural one: "a very slight lateral sway" |
-| South | twice; the second from the rig pinned to the picture, hind legs on Henry's marks | first: wanted redone "for the legs". second: "looks pretty good" (all eight together) |
+| South | twice; the second from the rig pinned to the picture, hind legs on Henry's marks | first: wanted redone "for the legs". Second: "the tusks are 'walking'". Rig since given tusk joints; not drawn again yet |
 | North | three times; the third from the redrawn picture and the pinned rig, without the surge | second: "The legs are much improved". third: "looks pretty good" (all eight together) |
 | North-east (north-west mirrored) | three times; the third from the pinned rig, without the surge | second: "The legs are much improved". third: "looks pretty good" (all eight together) |
 
@@ -120,3 +128,20 @@ A rig fixes that by construction:
 - **Other actions:** an attack or a death could be posed once in 3D and drawn the same way in every facing.
 - **The code:** `rig3d.py` holds the Megabeast's skeleton, gait, observed points and pins inline. For the next unit, move those into per-unit data and keep the fitting, pinning, checking and previews shared.
 - **Pinning by hand is slow:** about 20 joints per facing, read by eye. A tool that clicks joints onto the picture, or that snaps them to the leg outlines, would speed it up.
+
+## Checklist for the next unit
+
+Before spending a generation on a walk (or any action) drawn from a rig:
+
+1. **Standing pictures.** North and south face straight. Five facings drawn, the west side mirrored. Redraw a bad facing alone.
+2. **The 3D skeleton.** Legs shaped as the pictures draw them (where the knee sits against the foot). Every part that looks like a limb (tusks, horns, a tail) has joints of its own.
+3. **The gait and body motion, once in 3D.** A bob at each touchdown. A sway and roll across the body, toward the side with more feet down. No forward-back surge.
+4. **A camera fitted per facing,** to the feet, head, rump and top of the body read off each picture.
+5. **The rest pose pinned to each picture.**
+   - Hips where the leg meets the body; knees at the bend; feet where they stand.
+   - Read opposite facings the same way: the same shapes are the same legs.
+   - Hidden legs hidden, but not buried: just inside the outline, in every frame.
+6. **Sides.** One side per whole leg, from where its foot stands. `mid` only for the middle line (spine, tail) and legs level with the body.
+7. **Show Henry the rig over the pictures,** still and moving, and wait for his OK.
+8. **Draw each facing:** `/animate-with-skeleton-v3`, `mannequin`, 8 frames for 3 generations. The text names which parts walk and which stay still.
+9. **Measure what came back:** how much the body bobs and sways in each facing. Then show Henry every facing at once, in the sprite test's layout (`rig3d.py walk_8dir`).

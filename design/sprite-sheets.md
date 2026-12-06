@@ -243,6 +243,8 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
         - Claude's read, not a pass: no lost legs or reshaped shells. Claude's measure: south's shell now sways 1.4 px sideways, like south-east's (0.8 before). North-east has the bob only; its sway points mostly into the screen.
         - [`previews/megabeast_rig_redraw.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_redraw.gif) shows them beside their first walks; [`previews/megabeast_rig_walk8.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_walk8.gif) all eight facings.
         - Henry: "looks pretty good". The same walk in the sprite test's layout (x3, 10 fps): [`previews/megabeast_rig_walk_8dir.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_walk_8dir.gif).
+        - Henry: "there's just one problem left. the tusks are 'walking' in the south-facing one. otherwise it looks good. we should definitely document our learnings and use this where appropriate, I'm excited to have learned about this rigging technique."
+        - The rig had one tusk point, on the chin, and PixelLab walked the two hanging tusks like legs. Now each tusk has a base and a tip that move only with the head, and the text says the tusks stay still while the six legs walk. South's rig with them waits on Henry's look before it's drawn. [`rigging.md`](rigging.md) now ends with a checklist for the next unit.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

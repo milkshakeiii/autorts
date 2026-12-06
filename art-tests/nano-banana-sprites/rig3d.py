@@ -26,6 +26,8 @@ down, and the head nods a frame behind.
     python rig3d.py walk_8dir            # previews/megabeast_rig_walk_8dir.gif: the walk laid out like the sprite test's
     python rig3d.py splice               # pastes the first north-east walk's far hind leg into the one in use
     python rig3d.py dig                  # previews/megabeast_rig_dig.gif: the dig (its work) on the rig, 8 facings
+    python rig3d.py draw_dig [DIR ...]   # PixelLab draws the dig's 8 frames per facing (3 generations each)
+    python rig3d.py dig_drawn            # previews/megabeast_rig_dig_drawn.gif: the drawn dig, all eight facings
 
 The standing pictures are raw/pixellab/megabeast_se/stance (side_masters.py stance),
 112 px square. West-side pictures are the east side mirrored.
@@ -695,6 +697,67 @@ def animate(directions: list[str]) -> None:
         print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
+# The dig, drawn: the walk's call with the dig's poses. The tusks move with the head here, so
+# the description no longer says they stay still, and the action leaves out what the text dig
+# made up (Henry: "dirt and stuff is being hallucinated in").
+DIG_DESC = ("a huge armoured beast with a broad domed shell of bone-white plates, a crest of violet crystal spines, "
+            "a heavy armoured head with two long curved tusks that curl forward from its jaw and move only with "
+            "the head, and six thick stubby legs; blue stripes on its shell")
+DIG_ACTION = ("digging with its tusks: lowers its head until the tusks touch the ground, rakes them back, and "
+              "lifts its head again; its six legs stay planted; no dirt, no dust, no other effects")
+DIG_OUT = OUT / "dig"
+
+
+def animate_dig(directions: list[str]) -> None:
+    """Draws the dig in each facing from the rig: DIG_OUT/<facing>/dig_<k>.png."""
+    import pl
+    from run_pl import to_img
+    for d in directions:
+        src = MIRROR.get(d, d)
+        body = {"description": DIG_DESC, "action": DIG_ACTION, "direction": d, "view": "high top-down",
+                "first_frame": pl.b64(STANCE / f"{src}.png"), "first_frame_keypoints": keypoints(d),
+                "rig": rig(d), "keypoints": [keypoints(d, k / FRAMES, "dig") for k in range(FRAMES)],
+                "template_id": "mannequin", "seed": 1, "no_background": True}
+        (DIG_OUT / d).mkdir(parents=True, exist_ok=True)
+        (DIG_OUT / d / "request.json").write_text(
+            json.dumps({k: v for k, v in body.items() if k != "first_frame"}, indent=1))
+        r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"rig3d_dig_{d}")
+        j = pl.wait(r["background_job_id"])
+        for i, x in enumerate(j["last_response"]["images"]):
+            to_img(x).save(DIG_OUT / d / f"dig_{i}.png")
+        print("dug", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+        print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def dig_drawn_gif() -> None:
+    """previews/megabeast_rig_dig_drawn.gif: the drawn dig in all eight facings (the west side
+    mirrored), each beside nothing but itself, at the 10 frames a second work plays at, played
+    twice from a standing hold, as it loops while the unit works."""
+    font = ImageFont.truetype("arial.ttf", 18)
+    S = 3
+    still = 5
+    order = [None] * still + list(range(FRAMES)) * 2
+    frames = []
+    for k in order:
+        sheet = Image.new("RGBA", (CANVAS * S * 4, CANVAS * S * 2 + 30), (60, 60, 70, 255))
+        dr = ImageDraw.Draw(sheet)
+        dr.text((8, 6), "The dig (work), drawn by PixelLab from the 3D rig, every facing (the west side mirrored).  "
+                + ("Standing." if k is None else f"Frame {k}."), fill="white", font=font)
+        for n, d in enumerate(DIRS8):
+            src = MIRROR.get(d, d)
+            im = Image.open(STANCE / f"{src}.png" if k is None else DIG_OUT / src / f"dig_{k}.png").convert("RGBA")
+            if d in MIRROR:
+                im = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            cell = Image.new("RGBA", (CANVAS * S, CANVAS * S), (150, 125, 90, 255))
+            cell.alpha_composite(im.resize(cell.size, Image.NEAREST))
+            sheet.alpha_composite(cell, ((n % 4) * cell.width, 30 + (n // 4) * cell.height))
+            dr.text(((n % 4) * cell.width + 6, 34 + (n // 4) * cell.height), d, fill="yellow", font=font)
+        frames.append(sheet.convert("RGB"))
+    p = HERE / "previews" / "megabeast_rig_dig_drawn.gif"
+    frames[0].save(p, save_all=True, append_images=frames[1:], duration=100, loop=0)
+    print(p)
+
+
 def walk_gif() -> None:
     """Each animated facing's walk beside its stick-figure gait, x4, at the demo's pace."""
     font = ImageFont.truetype("arial.ttf", 18)
@@ -936,4 +999,5 @@ if __name__ == "__main__":
     {"fit": fit, "rest": rest_sheet, "gait": gait_gif, "animate": lambda: animate(args or ["east"]), "walk": walk_gif,
      "compare": compare_east, "walk8": walk8_gif,
      "fit_north": lambda: fit_camera("north"), "pinned": pinned_previews, "redraw": redraw_compare,
-     "walk_8dir": walk_8dir, "splice": splice_far_leg, "dig": dig_gif}[cmd]()
+     "walk_8dir": walk_8dir, "splice": splice_far_leg, "dig": dig_gif,
+     "draw_dig": lambda: animate_dig(args or ["south"]), "dig_drawn": dig_drawn_gif}[cmd]()

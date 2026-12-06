@@ -32,8 +32,9 @@ API = "https://api.pixellab.ai/v2"
 # generations budget"), then 5 more for its last three facings (Henry: "Yes, draw all three"),
 # then 5 for its crystal shot drawn from text (Henry: "Try it from the text and we'll see"),
 # then 5 for its next animation, a death (Henry: "see if the next animation works equally well
-# (work? death?)"), then 5 for its work, digging with its tusks (Henry: "Digs with its tusks").
-CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5
+# (work? death?)"), then 5 for its work, digging with its tusks (Henry: "Digs with its tusks"),
+# then 15 for that dig drawn again on the 3D rig, 5 facings at 3 each (Henry: "Draw it").
+CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5 + 15
 USD_PER_GEN = 0.008
 
 

@@ -232,6 +232,10 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
         - Claude's measure: the shell now moves sideways 3.0 px facing east (0.3 before) and 3.4 px facing north-east (0.3). Facing north it moves 1.0 px (1.5 before).
         - South's hind legs ran along the shell's upper sides in its first rig, and its walk grew legs there. Its rig is now pinned too, with the hind legs inside the shell. Not drawn yet: waiting on Henry's look.
         - [`previews/megabeast_rig_redraw.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_redraw.gif) shows the first walks beside the new ones. [`previews/megabeast_rig_walk8.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_walk8.gif) is updated. The earlier walks are kept in raw/ as `east_v2`, `north-east_v1`, `north_v1`, `south_v1` and `south-east_v1`.
+      - **Henry on the redraws:** "The legs are much improved."
+        - On the surge: "It looks like we added forward-backward motion to the body. That's not what we wanted. We wanted a subtle left-right sway like the SE and SW have. I think bob-only is better than the one with added forward-backward motion." So the surge is out of the rig, and east is back to its second walk (bob-only, kept as `east_v2`; the surge walk is kept as `east_v3`). Facing east and west the beast's left-right sway points into the screen, so there it can't show as left-right movement ([`rigging.md`](rigging.md), "Lessons").
+        - North-east and north were drawn with the surge, so they're to draw again without it.
+        - On south's pinned rig: "The green one appears too far inside the shell and the blue one doesn't meet the leg at the point the leg meets the body". Now the front hips sit where the front legs meet the shell, and the hind legs start from their place in 3D and move just inside the outline. Waiting on Henry's look.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

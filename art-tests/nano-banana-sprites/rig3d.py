@@ -185,7 +185,8 @@ def fit_camera(d: str) -> None:
 # the body, where a near leg's bone would cross the shell), the knee where it bends, the
 # foot where it stands. A leg the picture hides (HIDDEN) is its near twin moved across the
 # body as the fitted camera sees it, then raised until it stays inside the picture's outline
-# in every frame, so PixelLab keeps it hidden. A joint left unpinned moves with the pinned
+# in every frame, so PixelLab keeps it hidden. With no twin in sight, it starts from its own
+# place in 3D and moves toward the body's middle, only as far as it has to. A joint left unpinned moves with the pinned
 # joints of its own leg, or of the body. The gait still comes from the 3D rig: each frame is
 # the pinned rest pose plus the rig's own movement in that frame.
 PIN = {
@@ -206,16 +207,18 @@ PIN = {
     },
     # Facing south the hind legs are behind the body. The fitted camera put their knees on the
     # shell's outline, and the first walk grew a pair of legs out of the shell's upper sides.
-    # Here they sit well inside the shell. The two hanging shapes either side of the chin are
-    # the tusks (too close together for feet), so the rig's one tusk joint sits on the chin.
+    # They're left at their place in 3D and moved just inside the outline (HIDDEN). Placed by
+    # hand deep inside the shell, Henry: "The green one appears too far inside the shell and
+    # the blue one doesn't meet the leg at the point the leg meets the body". So the front
+    # hips sit where the front legs meet the body, at the shell's lower corners. The two
+    # hanging shapes either side of the chin are the tusks (too close together for feet), so
+    # the rig's one tusk joint sits on the chin.
     "south": {
         "shell_top": (56, 18), "head": (56, 66), "tusk": (56, 79),
-        "front_right_hip": (31, 61), "front_right_knee": (30, 75), "front_right_foot": (29, 86),
-        "front_left_hip": (81, 61), "front_left_knee": (82, 75), "front_left_foot": (83, 86),
+        "front_right_hip": (31, 55), "front_right_knee": (31, 69), "front_right_foot": (29, 86),
+        "front_left_hip": (81, 55), "front_left_knee": (81, 69), "front_left_foot": (83, 86),
         "mid_right_hip": (31, 50), "mid_right_knee": (21, 60), "mid_right_foot": (16, 72),
         "mid_left_hip": (81, 50), "mid_left_knee": (91, 60), "mid_left_foot": (96, 72),
-        "hind_right_hip": (42, 40), "hind_right_knee": (38, 48), "hind_right_foot": (36, 56),
-        "hind_left_hip": (70, 40), "hind_left_knee": (74, 48), "hind_left_foot": (76, 56),
     },
 }
 HIDDEN = {"north-east": {"front_left", "mid_left", "hind_left"}, "south": {"hind_left", "hind_right"}}
@@ -261,21 +264,29 @@ def rest2d(d: str) -> dict[str, tuple[float, float]] | None:
         out[n] = (p[0] + dx, p[1] + dy)
     if d in HIDDEN:
         inside = outline(d)
+        mx, my = inside.middle
         for leg in HIDDEN[d]:
-            if f"{leg}_foot" in pins:  # placed by hand; still checked below
-                base = {j: out[f"{leg}_{j}"] for j in LEG_JOINTS}
-            else:  # across the body as the camera sees it: the far foot from the near one, projected
-                tw = _twin(leg)
+            tw = _twin(leg)
+            if f"{tw}_foot" in pins and tw not in HIDDEN[d]:
+                # Across the body as the camera sees it: the far foot from the near one, projected,
+                # then raised until hidden.
                 sx = proj[f"{leg}_foot"][0] - proj[f"{tw}_foot"][0]
                 sy = proj[f"{leg}_foot"][1] - proj[f"{tw}_foot"][1]
                 base = {j: (out[f"{tw}_{j}"][0] + sx, out[f"{tw}_{j}"][1] + sy) for j in LEG_JOINTS}
+                way = (0.0, -1.0)
+            else:  # its own place in 3D, moved toward the body's middle until hidden
+                base = {j: out[f"{leg}_{j}"] for j in LEG_JOINTS}
+                fx, fy = base["knee"]
+                n = math.hypot(mx - fx, my - fy) or 1.0
+                way = ((mx - fx) / n, (my - fy) / n)
             moves = [motion(d, k / FRAMES) for k in range(FRAMES)]
-            for lift in range(0, 41):
-                if all(inside(base[j][0] + mv[f"{leg}_{j}"][0], base[j][1] - lift + mv[f"{leg}_{j}"][1])
+            for step in range(0, 81):
+                ox, oy = way[0] * step / 2, way[1] * step / 2
+                if all(inside(base[j][0] + ox + mv[f"{leg}_{j}"][0], base[j][1] + oy + mv[f"{leg}_{j}"][1])
                        for mv in moves for j in ("knee", "foot")):
                     break
             for j in LEG_JOINTS:
-                out[f"{leg}_{j}"] = (base[j][0], base[j][1] - lift)
+                out[f"{leg}_{j}"] = (base[j][0] + ox, base[j][1] + oy)
     return out
 
 
@@ -292,7 +303,13 @@ def outline(d: str):
     from PIL import ImageFilter
     a = picture(d).getchannel("A").point(lambda v: 255 if v > 0 else 0)
     a = a.filter(ImageFilter.MinFilter(2 * TUCK + 1))
-    return lambda x, y: 0 <= x < CANVAS and 0 <= y < CANVAS and a.getpixel((int(x), int(y))) > 0
+
+    def inside(x: float, y: float) -> bool:
+        return 0 <= x < CANVAS and 0 <= y < CANVAS and a.getpixel((int(x), int(y))) > 0
+
+    box = a.getbbox()
+    inside.middle = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+    return inside
 
 
 def skeleton(phase: float | None = None, body: dict | None = None) -> dict[str, tuple[str | None, float, float, float]]:
@@ -338,14 +355,15 @@ def skeleton(phase: float | None = None, body: dict | None = None) -> dict[str, 
 # across the body, so they show sideways on screen facing north, south and the southern
 # diagonals, but facing east and west they point into the screen and don't show (Claude's
 # measure of the drawn walks: the shell moved 1.4 px sideways facing south-east, 0.3 px
-# facing east). So the body also surges along its length (SURGE): it drops back a little at
-# each touchdown, as the new feet take its weight, and catches up as they push. Facing east
-# and west that is the sideways movement on screen.
+# facing east). A surge along the body was tried for east and west (the body dropping back
+# 1.5 px at each touchdown and catching up), and taken out. Henry: "It looks like we added
+# forward-backward motion to the body. That's not what we wanted. We wanted a subtle
+# left-right sway like the SE and SW have. I think bob-only is better than the one with
+# added forward-backward motion."
 BOB = 1.5  # px up and down
 ROLL = math.radians(4.0)
 SWAY = 0.8  # px sideways
 NOD = 1.0  # px, the head's own dip, on top of the body's
-SURGE = 1.5  # px back and forth along the body
 ROLL_AXIS = 27.0  # height the body rolls about: the hips'
 BODY_JOINTS = {"body", "pelvis", "rump", "chest", "shell_top", "neck", "head", "tusk"}
 
@@ -356,12 +374,10 @@ def carry(j: dict, phase: float) -> dict:
     roll = -ROLL * math.sin(2 * math.pi * phase)  # left side down while group A stands
     sway = SWAY * math.sin(2 * math.pi * phase)
     nod = -NOD * math.sin(4 * math.pi * phase)  # the bob, a frame (an eighth of a cycle) later
-    surge = -SURGE * math.sin(4 * math.pi * phase)  # falls back after each touchdown, then catches up
     out = {}
     for name, (parent, u, v, h) in j.items():
         w = 1.0 if name in BODY_JOINTS or name.endswith("_hip") else 0.5 if name.endswith("_knee") else 0.0
         if w:
-            u += w * surge
             v += w * sway
             a = w * roll
             dv, dh = v, h - ROLL_AXIS
@@ -643,18 +659,17 @@ def _first_picture(d: str) -> Image.Image:
     return im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if d in MIRROR else im
 
 
-PINNED = ["east", "north-east", "north", "north-west", "south"]
+PINNED = ["north-east", "north", "north-west", "south"]
 
 
 def pinned_previews() -> None:
-    """previews/megabeast_rig_pinned.png: each facing's rig as its walk was sent, beside the new
-    rig (pinned to the picture where PIN says, and with SURGE). previews/megabeast_rig_pinned.gif:
-    the same, walking."""
+    """previews/megabeast_rig_pinned.png: each facing's rig as its first walk was sent, beside the
+    new rig, pinned to the picture. previews/megabeast_rig_pinned.gif: the same, walking."""
     font = ImageFont.truetype("arial.ttf", 18)
     S = 4
     w = CANVAS * S
-    lines = ["Left: the rig each walk was sent.  Right: the new rig, with the body surging",
-             "along its length, and pinned to the picture facing north, north-east and south (north redrawn).",
+    lines = ["Left: the rig each first walk was sent.  Right: the new rig, pinned to the picture",
+             "facing north, north-east and south (north redrawn).",
              *[t.strip() + "." for t in LEGEND.split(".  ") if t.strip()]]
     lines = [t[:-1] if t.endswith("..") else t for t in lines]
     top = 12 + 22 * len(lines)

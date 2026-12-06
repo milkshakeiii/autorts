@@ -28,7 +28,7 @@ A rig fixes that by construction:
    - It rolls toward the side with two feet down, and shifts a little that way.
    - The head nods a frame behind.
    - Without this, "the body is unnaturally still". With it: "body movement looks good".
-   - **The body has to move sideways on screen in every facing**, not just up and down (lesson below).
+   - **A subtle left-right sway** reads as natural where it shows. Don't fake it with forward-back motion where it doesn't (lesson below).
 5. **Fit a camera per facing.** PixelLab draws each facing with its own tilt, size and slight turn. Its south-east lay flatter than any one camera would show, and its north-east was turned 15 degrees toward east. Each made facing gets a camera fitted by least squares to points read off its picture by eye: the feet, the head, the rump and the top of the shell.
 6. **Pin the rest pose to the picture.** Read every visible joint off the picture by eye. Keep the hidden legs hidden. (Lessons below.)
 7. **Show Henry the rig over the pictures, still and moving, before spending generations.** Henry: "show me the new rigging before you send it."
@@ -50,27 +50,29 @@ A rig fixes that by construction:
 - The fix (not yet drawn): pin the rest pose to the picture. The camera still gives each frame's movement.
 
 **Read the joints where the picture shows them.**
-- **Hip:** where the leg comes out from under the body, not the true hip inside it. *Claude's read:* a near leg is drawn over the body, so a bone that starts inside the shell asks PixelLab to draw a leg across the shell.
+- **Hip:** where the leg meets the body, not the true hip inside it, and not partway down the leg. *Claude's read:* a near leg is drawn over the body, so a bone that starts inside the shell asks PixelLab to draw a leg across the shell. Henry, on a south rig with the front hips set too low: "the blue one doesn't meet the leg at the point the leg meets the body".
 - **Knee:** where the leg bends.
 - **Foot:** where it stands.
 
 **A leg the picture hides stays hidden.**
 - Facing north-east, the far legs don't show at all. The fitted camera put the far hind foot below the rump. In some drawn frames something dark pokes out there (Claude's read: that foot).
 - Now a hidden leg is its near twin moved across the body as the camera sees it, then raised until it stays at least 2 px inside the picture's outline in every frame.
-- Facing south, the hind legs are behind the body. The fitted camera put their knees on the shell's outline, and the first walk grew a pair of legs out of the shell's upper sides. Now they're placed by hand well inside the shell, and checked the same way.
+- **Hidden, but not buried.** Facing south, the hind legs are behind the body. The fitted camera put their knees on the shell's outline, and the first walk grew a pair of legs out of the shell's upper sides. Placed by hand deep inside the shell, Henry: "The green one appears too far inside the shell". So a hidden leg with no visible twin starts from its own place in 3D, and moves toward the body's middle only as far as it must to stay 2 px inside the outline.
 
 **One side per whole leg.**
 - Tell PixelLab each joint's side: `near`, `mid` or `far` from the camera. Draw order: near legs 2, the body 1, far legs 0. Depth: 128 at the body's middle, higher toward the camera.
 - Decide the side by where the foot stands on the ground. Worked out joint by joint, with height counted as nearer, a high hip came out near while its foot came out far, so one leg was half in front of the body and half behind. Henry spotted it in the preview colours: "sometimes there's a mix on one leg of green and blue".
 - `mid` only for what's level with the body's middle. PixelLab's text for it: "the middle, e.g. a spine or tail". For legs, that's only the middle pair facing north or south.
 
-**The body has to move sideways on screen in every facing.**
+**A subtle left-right sway looks natural. Forward-back motion doesn't.**
 - Henry: "the south-east and south-west animations currently look more natural than the E, NE, NW, and W ones, because in addition to the up and down bobbing of the body, there's a very slight lateral sway as well".
-- The cause, from *Claude's measure* of the drawn walks: the roll and sideways sway go across the body. They show sideways on screen when the camera sees the body from the front, back or a southern diagonal. Facing east and west they point into the screen and vanish.
-  - How far the top of the shell moved sideways: 1.4 px facing south-east, 1.5 north, 0.8 south, 0.3 east and 0.3 north-east.
-  - The bob shows in every facing (1.2 to 1.5 px).
-- So write each body motion in 3D, then check that every facing shows some sideways movement on screen. Facing east and west, sideways on screen means along the body.
-- For the Megabeast the body now also surges along its length: it drops back 1.5 px at each touchdown and catches up as the feet push. That's *Claude's pick*. It moves 2 times a cycle, against the sway's once, so it may not read the same. Facing east the rig's shell now moves 3.3 px sideways, where it moved 0.2. Drawn again from it, east's shell moves 3.0 px sideways (it moved 0.3) and north-east's 3.4 px (0.3). Waiting on Henry's eye.
+- The rig's roll and sideways sway go across the body. From *Claude's measure* of the drawn walks, they show sideways on screen when the camera sees the body from the front, the back or a southern diagonal:
+  - how far the top of the shell moved sideways: 1.4 px facing south-east, 1.5 north, 0.8 south, 0.3 east and 0.3 north-east;
+  - the bob shows in every facing (1.2 to 1.5 px).
+- Facing east and west, the beast's left and right point toward and away from the camera, so its sway can't show as left-right movement on screen.
+- **Tried and taken out: a surge along the body.** The body dropped back 1.5 px at each touchdown and caught up as the feet pushed. Facing east it moved the shell 3.0 px sideways on screen. Henry: "It looks like we added forward-backward motion to the body. That's not what we wanted. We wanted a subtle left-right sway like the SE and SW have. I think bob-only is better than the one with added forward-backward motion."
+- So keep the sway across the body, and accept bob-only where the view hides the sway.
+- *Claude's proposal, untried:* a stronger roll, so the shell visibly rocks toward and away from the camera. That's the beast's own sway as a side view can show it.
 
 **PixelLab often draws less body motion than the rig asks for** (*Claude's measure*). In the first five walks it drew a quarter to two fifths of the bob, and an eighth to a half of the sideways sway. Facing north-east it drew 0.3 px of the 2.6 px it was asked for, though that rig was also off the picture. But it drew 3.0 px of east's 3.3 px surge, and only 1.0 px of north's 5.7 px sway. So measure what comes back in every facing, and raise the motion where too little shows.
 
@@ -89,11 +91,11 @@ A rig fixes that by construction:
 
 | Facing | Drawn from the rig | Henry |
 |---|---|---|
-| East (west mirrored) | three times; the third with the surge | first two: "Yes, animate the rest"; then wanted more sway, like south-east's. Third waiting |
+| East (west mirrored) | three times; back to the second, bob-only | the third, with the surge, taken out: "bob-only is better" |
 | South-east (south-west mirrored) | once | the natural one: "a very slight lateral sway" |
-| South | once; rig since pinned, not drawn again yet | wants it redone "for the legs" |
-| North | twice; the second from the redrawn picture and the pinned rig | first: "the legs are in the wrong place". Second waiting |
-| North-east (north-west mirrored) | twice; the second from the pinned rig | first: "the top right leg is wrong", "the front left leg is misplaced" (north-west). Second waiting |
+| South | once; rig pinned twice since, not drawn again yet | wants it redone "for the legs"; the second pin fixes his two points on the first |
+| North | twice; the second from the redrawn picture and the pinned rig, with the surge | "The legs are much improved". To draw again without the surge |
+| North-east (north-west mirrored) | twice; the second from the pinned rig, with the surge | "The legs are much improved". To draw again without the surge |
 
 - The rigs as first sent and as now are in [`previews/megabeast_rig_pinned.png`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.png) and [`previews/megabeast_rig_pinned.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.gif). South's new rig is waiting on Henry's look before it's drawn.
 - The redrawn facings beside their first walks are in [`previews/megabeast_rig_redraw.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_redraw.gif). All eight facings walking are in [`previews/megabeast_rig_walk8.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_walk8.gif).

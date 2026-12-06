@@ -84,6 +84,9 @@ pub enum Action {
     Job(Resource),
     /// Turn the selected units into scouts: they go and look at the enemy's base.
     Scout,
+    /// Hand the selected buildings over to the bot to choose what they make
+    /// (true), or take them back (false).
+    Automate(bool),
     /// Stop placing a building.
     Cancel,
     Pause,
@@ -647,6 +650,11 @@ impl Play {
         self.bots.get(self.me as usize - 1).and_then(|b| b.tactics.as_ref())
     }
 
+    /// Whether a building of the player's has been handed over to the bot.
+    pub fn is_automated(&self, building: u32) -> bool {
+        self.bots.get(self.me as usize - 1).is_some_and(|b| b.automated(building))
+    }
+
     /// Whether a unit of the player's is out scouting.
     pub fn is_scout(&self, id: u32) -> bool {
         self.tactics().is_some_and(|t| t.is_scout(id))
@@ -734,6 +742,18 @@ impl Play {
                         out.push(Button { label: label(&r.name), key: ' ', action, blocked, tip });
                     }
                 }
+                // Handing them over to the bot: it keeps its place on a full card.
+                let can: Vec<u32> = own.iter().copied().filter(|&b| autorts_bot::automate::can_automate(g, b)).collect();
+                if !can.is_empty() {
+                    let all = can.iter().all(|&b| self.is_automated(b));
+                    out.truncate((CARD_COLS * CARD_ROWS) as usize - 1 - self.placing.is_some() as usize);
+                    let (label, tip) = if all {
+                        ("STOP\nAUTOMATING", "TAKE IT BACK FROM THE BOT")
+                    } else {
+                        ("AUTOMATE", "AUTOMATE: THE BOT CHOOSES WHAT IT MAKES, AS IT WOULD FOR ITSELF")
+                    };
+                    out.push(Button { label: label.into(), key: ' ', action: Action::Automate(!all), blocked: None, tip: tip.into() });
+                }
             }
             Selection::Units(_) => {
                 let workers = self.workers_selected();
@@ -817,6 +837,16 @@ impl Play {
                 }
             }
             Action::EnemyUnits => self.enemy_open = !self.enemy_open,
+            Action::Automate(on) => {
+                let buildings: Vec<u32> = self.own_buildings().into_iter().filter(|&b| autorts_bot::automate::can_automate(&self.game, b)).collect();
+                if !buildings.is_empty() {
+                    let n = buildings.len();
+                    if self.order(Command::Automate { buildings, on: *on }).is_ok() {
+                        let what = if n == 1 { "IT".to_string() } else { format!("THESE {n}") };
+                        self.say(if *on { format!("THE BOT CHOOSES WHAT {what} MAKE{} NOW", if n == 1 { "S" } else { "" }) } else { format!("{what} {} YOURS AGAIN", if n == 1 { "IS" } else { "ARE" }) });
+                    }
+                }
+            }
             Action::Scout => {
                 // Only the ones that can go are sent, and recorded.
                 let units: Vec<u32> = match self.tactics() {
@@ -1271,6 +1301,14 @@ impl Play {
     /// Selection marks, the building being placed, and the box being dragged.
     fn draw_marks(&self, fb: &mut Framebuffer, cam: Camera) {
         let g = &self.game;
+        // Automated buildings say so in their corner.
+        for bd in g.buildings.iter().filter(|b| b.owner == self.me && self.is_automated(b.id)) {
+            let (x, y) = (bd.x * 32 - cam.x + 3, bd.y * 32 - cam.y + 3);
+            if x > -40 && x < VIEW_W && y > BAR_H && y < VIEW_H - 10 {
+                fb.fill_rect(x - 1, y - 1, text_width("AUTO") + 2, 9, palette::PANEL_DARK);
+                text(fb, x, y, "AUTO", palette::BAR_WORK);
+            }
+        }
         match &self.selection {
             Selection::Buildings(ids) => {
                 for bd in ids.iter().filter_map(|&b| g.building(b)) {
@@ -1408,13 +1446,18 @@ impl Play {
             Selection::Buildings(ids) if ids.len() > 1 => {
                 let busy: usize = ids.iter().filter_map(|&b| g.building(b)).map(|b| b.active.len()).sum();
                 let waiting: usize = ids.iter().filter_map(|&b| g.building(b)).map(|b| b.queue.len()).sum();
-                line(fb, &format!("{} BUILDINGS, MAKING {busy}, {waiting} WAITING. ORDERS GO TO THE LEAST BUSY.", ids.len()), palette::WHITE);
+                let auto = ids.iter().filter(|&&b| self.is_automated(b)).count();
+                let auto = if auto > 0 { format!(", {auto} AUTOMATED") } else { String::new() };
+                line(fb, &format!("{} BUILDINGS{auto}, MAKING {busy}, {waiting} WAITING. ORDERS GO TO THE LEAST BUSY.", ids.len()), palette::WHITE);
                 self.draw_makeup(fb, |k| g.building_kinds[k].name.to_uppercase(), |_| None);
             }
             Selection::Buildings(ids) => {
                 if let Some(bd) = g.building(ids[0]) {
                     let k = &g.building_kinds[bd.kind];
                     line(fb, &k.name.to_uppercase(), palette::WHITE);
+                    if self.is_automated(bd.id) {
+                        line(fb, "AUTOMATED: THE BOT CHOOSES WHAT IT MAKES", palette::BAR_WORK);
+                    }
                     line(fb, &format!("HEALTH {}/{}", bd.hp.max(0) / 1000, k.hp / 1000), palette::TEXT_DIM);
                     if !bd.complete {
                         line(fb, &format!("BUILDING {}%", pct(k.build_ticks - bd.build_ticks_left, k.build_ticks)), palette::BAR_BUILD);
@@ -2127,6 +2170,72 @@ mod tests {
             p.play.selection = sel;
             assert!(p.play.card().iter().all(|b| !"WASD".contains(b.key)));
         }
+    }
+
+    /// Henry's wishlist: "an 'automate this building' button that causes the AI
+    /// to take over what a building should produce". Handed over, a Hatchery keeps
+    /// making Drones, and Overlords before supply runs out; Barracks make the bot's
+    /// army mix. Taken back, they stop. It's in the replay, which plays out the same.
+    #[test]
+    fn automated_buildings_make_what_the_bot_would() {
+        // Zerg: the Hatchery alone.
+        let mut p = Player::new(1);
+        p.wait(1);
+        let hatch = p.play.game.buildings.iter().find(|b| b.owner == 1).unwrap().id;
+        let (drone, overlord) = (p.play.game.world.kind_index("drone").unwrap(), p.play.game.world.kind_index("overlord").unwrap());
+        let c = p.play.game.building_center(p.play.game.building(hatch).unwrap());
+        p.click_world(c.x / SUB, c.y / SUB);
+        p.click_button(Action::Automate(true));
+        assert!(p.play.is_automated(hatch));
+        assert!(p.play.card().iter().any(|b| b.action == Action::Automate(false)), "the button now takes it back");
+        let mut capped = 0;
+        for _ in 0..4 * 60 {
+            p.wait(1);
+            let pl = p.play.game.player(1);
+            if pl.supply_used2 >= pl.supply_cap2 {
+                capped += 1;
+            }
+        }
+        let g = &p.play.game;
+        assert!(g.count_units(1, drone) >= 16, "{} drones", g.count_units(1, drone));
+        assert!(g.count_units(1, overlord) >= 3, "{} overlords", g.count_units(1, overlord));
+        assert!(capped < 30, "supply ran out for {capped} seconds");
+        // Taken back: nothing new is started.
+        p.click_button(Action::Automate(false));
+        assert!(!p.play.is_automated(hatch));
+        p.wait(30);
+        let bd = p.play.game.building(hatch).unwrap();
+        assert!(bd.active.is_empty() && bd.queue.is_empty());
+        // The replay has both orders and plays out the same.
+        p.play.close();
+        let replay = p.play.recorder.replay.clone();
+        let texts: Vec<String> = replay.entries.iter().map(|e| e.command.to_text(&p.play.game)).collect();
+        assert_eq!(texts, vec![format!("automate on {hatch}"), format!("automate off {hatch}")]);
+        let end = replay.end.clone().unwrap();
+        assert_eq!(autorts_bot::replay::Replay::parse(&replay.to_text()).unwrap().play_through().unwrap().hash, end.hash);
+
+        // Terran: two Barracks and plenty of money. The Barracks make the bot's mix
+        // of infantry, not just Marines.
+        let mut p = Player::new(0);
+        p.wait(1);
+        let (rax, depot) = (p.kind("barracks"), p.kind("supply_depot"));
+        let mut ids = Vec::new();
+        for kind in [rax, rax, depot, depot, depot, depot] {
+            let (x, y) = open_spot(&p.play.game, kind);
+            ids.push(p.play.game.add_building(kind, 1, x, y, true));
+        }
+        let academy = p.kind("academy");
+        let (x, y) = open_spot(&p.play.game, academy);
+        p.play.game.add_building(academy, 1, x, y, true);
+        p.play.game.players[0].matter_milli += 3_000_000;
+        p.play.game.players[0].energy_milli += 1_000_000;
+        p.play.selection = Selection::Buildings(ids[..2].to_vec());
+        p.click_button(Action::Automate(true));
+        p.wait(150);
+        let g = &p.play.game;
+        let made: Vec<(String, usize)> = ["marine", "firebat", "medic"].iter().map(|id| (id.to_string(), g.count_units(1, g.world.kind_index(id).unwrap()))).collect();
+        assert!(made.iter().filter(|m| m.1 > 0).count() >= 2, "{made:?}");
+        assert!(made.iter().map(|m| m.1).sum::<usize>() >= 8, "{made:?}");
     }
 
     impl Player {

@@ -16,6 +16,7 @@
 //! - `tactics`: the tactical layer alone, for a human player's units.
 //! - `idle`: nothing.
 
+pub mod automate;
 pub mod build;
 pub mod duel;
 pub mod intel;
@@ -51,6 +52,8 @@ pub struct Bot {
     builder: Option<Builder>,
     pub tactics: Option<Tactics>,
     timed: Option<Timed>,
+    /// The buildings a person has handed over to the bot, if any.
+    pub automation: Option<automate::Automation>,
 }
 
 impl Bot {
@@ -76,7 +79,26 @@ impl Bot {
             "idle" => (None, None, None),
             other => return Err(format!("no bot called {other}; the bots are {}", BOTS.join(", "))),
         };
-        Ok(Bot { player, name: name.to_string(), intel, builder, tactics, timed })
+        Ok(Bot { player, name: name.to_string(), intel, builder, tactics, timed, automation: None })
+    }
+
+    /// Hands buildings over to the bot to choose what they make, or takes them
+    /// back.
+    pub fn automate(&mut self, g: &Game, buildings: &[u32], on: bool) {
+        let me = self.player;
+        let a = self.automation.get_or_insert_with(|| automate::Automation::new(g, me));
+        for &b in buildings {
+            if on && g.building(b).is_some_and(|bd| bd.owner == me) && automate::can_automate(g, b) {
+                a.buildings.insert(b);
+            } else if !on {
+                a.buildings.remove(&b);
+            }
+        }
+    }
+
+    /// Whether a building has been handed over to the bot.
+    pub fn automated(&self, building: u32) -> bool {
+        self.automation.as_ref().is_some_and(|a| a.buildings.contains(&building))
     }
 
     /// The army this bot is making now: unit kinds and their shares.
@@ -92,6 +114,9 @@ impl Bot {
         }
         if let Some(b) = self.builder.as_mut() {
             b.act(g, &self.intel);
+        }
+        if let Some(a) = self.automation.as_mut() {
+            a.act(g, &self.intel);
         }
         if let Some(t) = self.tactics.as_mut() {
             t.act(g, &mut self.intel);

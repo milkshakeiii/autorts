@@ -433,6 +433,15 @@ These are with build orders the bot works out for itself (below). With the hand-
 - What happened: Henry built about 45 Sunken Colonies over the match, with up to 16 standing at once, and bot v0 attacked into them again and again. Terran lost about 410 units and Zerg about 230, not counting Drones. From 12 to 18 minutes bot v0 had between 2,400 and 3,700 matter unspent and only a small army. It reached 194 of 200 supply at 22 minutes and was wearing the Zerg base down when Henry left.
 - What it shows about the bot: when it decides to attack, it counts the enemy's army but not the enemy's buildings that shoot, and once a fight starts it doesn't pull back. It also doesn't spend its money fast enough when it has a lot.
 
+**Henry's wishlist, built (2026-12-06).** "I think we should work on these wishlist items because they're just QoL improvements."
+
+- **W A S D** scroll, like the arrows. Button keys skip those four letters.
+- **Control groups:** Ctrl and a digit sets one (units or buildings, not both), Shift and a digit adds to it, the digit selects it, and the digit twice within a third of a second moves the camera there.
+- **What a selection is made of:** with several units or buildings selected, the panel lists each kind, how many, and (for units) their health together. A click on a kind keeps only those; Shift-click drops them. A box now selects all the player's units in it, not just the workers; the workers' buttons still come up whenever there are workers among them.
+- **Several buildings at once:** a double click or Ctrl-click on a building selects every building of that kind; Shift-click adds or takes out; a box with no units in it selects the buildings it touches. Their buttons show together, and each order goes to the least busy selected building that can take it (fewest things being made and waiting, then the oldest). A double click or Ctrl-click on a unit selects every unit of its kind in view.
+- **Automate this building:** the Automate button hands the selected buildings to the bot ([`crates/bot/src/automate.rs`](crates/bot/src/automate.rs)). Each keeps its production slots full, with nothing waiting: supply units first if supply is about to run short; workers if the bases can use more (in every slot of a building that makes only workers, otherwise one slot, or two while there are fewer than 12); then the bot's army mix, chosen again every ten seconds to suit what's been seen of the enemy's army, from what the player's buildings can already make; and, for a building that makes no units, the research that helps that army most. It spends only what isn't promised to buildings the player has ordered, and it builds nothing: supply buildings, production and tech stay the player's. "AUTO" marks automated buildings on the map. Handing over and taking back are orders like any other, recorded in the replay.
+- Henry's first replay, made before these changes, still plays out the same with them.
+
 **The question this whole plan exists to answer:** is placing buildings and queueing units while the bot fights fun?
 
 ## Still open (from the design)

@@ -26,13 +26,17 @@ With Rust installed, from this folder:
 
 - `cargo run --release` opens the start screen, in borderless fullscreen: choose your faction, the opponent's, and the opponent (bot v0, or the easier reference bot 0), then Start. Your start corner is left to chance. `-- --play zerg` (or `terran`) skips the start screen. After each match comes a notes screen (how much fun it was, 1 to 5, and free text), then the start screen again. Replays and notes go in `target/release/replays`.
 - In a match, you place buildings, queue units and research, and choose what workers gather. The bot's tactical layer runs your units: they gather outside your base, defend it, and go on the attack when the army is big enough. Units are circles, fliers are ringed in white, buildings are blocks, and the map is under fog of war.
-  - Click a building or unit to select it, or drag a box round units. Right-click or Esc clears it.
+  - Click a building or unit to select it, or drag a box round units (a box with no units in it selects the buildings it touches). Shift-click adds to the selection or takes out of it; a double click, or Ctrl-click, selects every building of that kind, or every unit of that kind in view. Right-click or Esc clears it.
+  - With several units or buildings selected, the panel lists each kind, how many, and their health. Click a kind to keep only those, Shift-click to drop them.
+  - Orders for several buildings go to the least busy one that can take them.
+  - A building's Automate button hands it to the bot, which chooses what it makes (workers, supply units, its army mix suited to what it has seen of yours, research); "AUTO" marks it on the map. Stop Automating takes it back.
+  - Control groups: Ctrl and a digit sets one, Shift and a digit adds to it, the digit selects it, and the digit twice moves the camera there.
   - Every kind of enemy unit your side has seen is written up with its numbers in a list: the Enemy Units button on the top bar, or Tab, shows and hides it.
   - Any unit of yours has a Scout button: it goes to look at the enemy's base, runs a lap round it, and comes back.
   - The buttons at the bottom right are what you can do with the selection: with nothing or workers selected, what to build; with a building, what it makes and researches. A worker that can gather both resources has a button for each, and selected workers have two buttons to switch what they gather. Every button has a key, shown in its corner, and the line at the bottom of the panel says what it costs or why it can't be used.
   - To build, pick a building and click the map: green is a legal spot. Right-click, Esc or the Cancel button stops placing.
   - The bar along the top shows resources, supply and the clock. Its buttons (or Space, and `-` and `=`) pause and change the speed.
-  - The arrow keys or the screen's edges scroll, and a click or drag on the minimap jumps there.
+  - The arrow keys, W A S D, or the screen's edges scroll, and a click or drag on the minimap jumps there. No button uses W, A, S or D.
   - F11 switches to a window. Esc with nothing to cancel, pressed twice, ends the match, as does the Leave button pressed twice.
 - `-- --replay FILE` (or just `-- FILE`) watches a replay, with both sides in view: Space pauses, `-` and `=` change the speed. It also takes a bot match's setup, such as `-- --replay "factions=zerg,terran bots=v0,ref0 seed=7"`: a match between bots always plays out the same way, so its setup is its replay.
 - `-- --watch` shows a match between two copies of bot v0, Terran against Zerg, with both sides' resources in the panel. `--seed 7` picks which match.

@@ -522,6 +522,7 @@ fn replays(files: &[String]) -> ExitCode {
                 Command::Research { .. } => "research",
                 Command::Job { .. } => "job",
                 Command::Scout { .. } => "scout",
+                Command::Automate { .. } => "automate",
             };
             *counts.entry(what).or_insert(0) += 1;
         }

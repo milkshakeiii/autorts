@@ -48,6 +48,8 @@ pub enum Command {
     Job { workers: Vec<u32>, resource: Resource },
     /// Send units to scout the enemy's base.
     Scout { units: Vec<u32> },
+    /// Hand buildings over to the bot to choose what they make, or take them back.
+    Automate { buildings: Vec<u32>, on: bool },
 }
 
 /// Why an order wasn't carried out.
@@ -99,6 +101,11 @@ impl Command {
                 }
                 Ok(())
             }
+            Command::Automate { buildings, on } => {
+                let bot = bots.iter_mut().find(|b| b.player == player).ok_or_else(|| Refused::Other("NO BOT TO HAND IT TO".into()))?;
+                bot.automate(g, buildings, *on);
+                Ok(())
+            }
             Command::Scout { units } => {
                 let bot = bots.iter_mut().find(|b| b.player == player).ok_or_else(|| Refused::Other("NO ONE TO SEND".into()))?;
                 let tactics = bot.tactics.as_mut().ok_or_else(|| Refused::Other("NO ONE TO SEND".into()))?;
@@ -133,6 +140,7 @@ impl Command {
             Command::Research { building, research } => format!("research {building} {research}"),
             Command::Job { workers, resource } => format!("job {} {}", resource_name(*resource), ids(workers)),
             Command::Scout { units } => format!("scout {}", ids(units)),
+            Command::Automate { buildings, on } => format!("automate {} {}", if *on { "on" } else { "off" }, ids(buildings)),
         }
     }
 
@@ -158,6 +166,14 @@ impl Command {
             Some("research") => Ok(Command::Research { building: num(1)? as u32, research: words.get(2).ok_or_else(|| format!("{s}: too short"))?.to_string() }),
             Some("job") => Ok(Command::Job { resource: resource(words.get(1).ok_or_else(|| format!("{s}: too short"))?)?, workers: ids(2)? }),
             Some("scout") => Ok(Command::Scout { units: ids(1)? }),
+            Some("automate") => {
+                let on = match words.get(1).copied() {
+                    Some("on") => true,
+                    Some("off") => false,
+                    _ => return Err(format!("{s}: automate on or off?")),
+                };
+                Ok(Command::Automate { buildings: ids(2)?, on })
+            }
             _ => Err(format!("{s}: not an order")),
         }
     }

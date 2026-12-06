@@ -14,10 +14,22 @@ You place buildings, queue units and research, and choose what workers gather.
 The bot runs your units: they defend, gather into an army, and attack when
 it's big enough. Any unit's Scout button sends it to look at the enemy's base.
 
-Keys: the arrow keys or the screen's edges scroll; click the minimap to jump.
-Every button has a letter key. Space pauses, - and + change speed, Tab shows
-the enemy units you've seen, F11 switches between fullscreen and a window.
+Keys: the arrow keys, W A S D, or the screen's edges scroll; click the minimap
+to jump. Every button has a letter key. Space pauses, - and + change speed, Tab
+shows the enemy units you've seen, F11 switches between fullscreen and a window.
 Esc cancels; with nothing to cancel, Esc twice (or Leave twice) ends the match.
+
+Selecting: Shift-click adds or removes. A double click (or Ctrl-click) selects
+every building of that kind, or every unit of that kind on screen. A box with
+no units in it selects buildings. With several things selected, the panel
+lists each kind: click one to keep only those, Shift-click to drop them.
+Orders for several buildings go to the least busy one.
+
+Control groups: Ctrl+digit sets, Shift+digit adds, the digit selects, and the
+digit twice moves the camera there.
+
+A building's Automate button hands it to the bot, which then chooses what it
+makes. "AUTO" marks it on the map; Stop Automating takes it back.
 
 After each match there's a short notes screen: how much fun it was, 1 to 5,
 and anything you want to say.

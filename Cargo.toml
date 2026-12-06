@@ -13,3 +13,11 @@ autorts-bot = { path = "crates/bot" }
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# The simulation and the bot are optimized in debug builds too: the tests play
+# whole matches, and the bot tries fights out in its head.
+[profile.dev.package.autorts-sim]
+opt-level = 2
+
+[profile.dev.package.autorts-bot]
+opt-level = 2

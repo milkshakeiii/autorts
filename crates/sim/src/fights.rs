@@ -32,10 +32,26 @@ pub fn game_on(text: &str) -> Game {
     g
 }
 
-/// Puts `count` units of a kind in a square block centred on a tile, a little
-/// apart. Returns their ids.
-pub fn place(g: &mut Game, owner: u8, kind: &str, count: u32, center: (i32, i32)) -> Vec<u32> {
-    let k = g.world.kind_index(kind).unwrap_or_else(|| panic!("no unit kind {kind}"));
+/// A flat field with the same factions, rules and players as another game, so
+/// its unit kinds have the same numbers. For trying a fight out.
+pub fn field_like(g: &Game, w: usize, h: usize) -> Game {
+    let row = ".".repeat(w);
+    let player_factions: Vec<usize> = g.players.iter().map(|p| p.faction).collect();
+    let mut field = Game::new(
+        Map::parse(&vec![row; h].join("\n")).unwrap(),
+        MapResources { matter_per_patch: 0, energy_per_node: 0 },
+        g.rules.clone(),
+        g.factions.clone(),
+        &player_factions,
+    );
+    for p in field.players.iter_mut() {
+        p.supply_cap2 = 400;
+    }
+    field
+}
+
+/// Puts `count` units of a kind, by its number, in a square block centred on a tile.
+pub fn place_kind(g: &mut Game, owner: u8, k: usize, count: u32, center: (i32, i32)) -> Vec<u32> {
     let step = 2 * g.world.kinds[k].radius + 2 * SUB;
     let side = (count as f64).sqrt().ceil() as i32;
     let c = Pos::tile_center(center.0, center.1);
@@ -46,6 +62,13 @@ pub fn place(g: &mut Game, owner: u8, kind: &str, count: u32, center: (i32, i32)
             g.spawn_unit(owner, k, p)
         })
         .collect()
+}
+
+/// Puts `count` units of a kind in a square block centred on a tile, a little
+/// apart. Returns their ids.
+pub fn place(g: &mut Game, owner: u8, kind: &str, count: u32, center: (i32, i32)) -> Vec<u32> {
+    let k = g.world.kind_index(kind).unwrap_or_else(|| panic!("no unit kind {kind}"));
+    place_kind(g, owner, k, count, center)
 }
 
 /// Who's left after a fight.

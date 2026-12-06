@@ -41,7 +41,7 @@ pub struct Intel {
     /// seen in the last few minutes and not seen to die.
     pub enemy_power: i64,
     /// Those fighters: strength and when last seen, by unit id.
-    army_seen: BTreeMap<u32, (i64, u64)>,
+    army_seen: BTreeMap<u32, (i64, u64, usize)>,
     /// Enemy units in sight, refreshed by `look`.
     pub seen: Vec<Seen>,
     /// The ones in sight at the last `update`.
@@ -135,6 +135,18 @@ impl Intel {
         }
     }
 
+    /// What the enemy's army is made of, as far as it's known: each unit kind and
+    /// the strength seen of it, strongest first.
+    pub fn enemy_mix(&self) -> Vec<(usize, i64)> {
+        let mut by_kind: BTreeMap<usize, i64> = BTreeMap::new();
+        for (power, _, kind) in self.army_seen.values() {
+            *by_kind.entry(*kind).or_insert(0) += power;
+        }
+        let mut mix: Vec<(usize, i64)> = by_kind.into_iter().collect();
+        mix.sort_by_key(|&(k, p)| (std::cmp::Reverse(p), k));
+        mix
+    }
+
     /// A unit's strength now.
     pub fn unit_power(&self, g: &Game, id: u32) -> i64 {
         let Some(u) = g.world.unit(id) else { return 0 };
@@ -195,13 +207,13 @@ impl Intel {
         // The enemy's army, as far as it has shown itself: workers don't count.
         let tick = g.world.tick;
         for s in self.seen.iter().filter(|s| g.units[s.kind].gather.is_empty() && self.power[s.kind] > 0) {
-            self.army_seen.insert(s.id, (s.power, tick));
+            self.army_seen.insert(s.id, (s.power, tick, s.kind));
         }
         // A remembered unit is forgotten after a while, or when it's seen to die: in
         // sight a second ago, and gone now. One that dies out of sight is still
         // counted, since the player couldn't know.
         let died: Vec<u32> = self.last_seen.iter().copied().filter(|id| g.world.unit(*id).is_none()).collect();
-        self.army_seen.retain(|id, (_, at)| !died.contains(id) && tick < *at + 150 * 24);
+        self.army_seen.retain(|id, (_, at, _)| !died.contains(id) && tick < *at + 150 * 24);
         self.enemy_power = self.army_seen.values().map(|v| v.0).sum();
         self.last_seen = self.seen.iter().map(|s| s.id).collect();
         // Threats: enemy fighters within 10 tiles of one of this player's buildings.

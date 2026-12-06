@@ -304,21 +304,24 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
 
 | Bot v0 against reference bot 0 | Won | Stalled | Average length |
 |---|---|---|---|
-| As Terran from start 1, against Terran | 25 of 25 | 0 | 8.6 min |
-| As Terran from start 2, against Terran | 25 of 25 | 0 | 8.5 min |
-| As Terran from start 1, against Zerg | 25 of 25 | 0 | 8.5 min |
-| As Terran from start 2, against Zerg | 25 of 25 | 0 | 8.3 min |
-| As Zerg from start 1, against Terran | 25 of 25 | 0 | 6.9 min |
-| As Zerg from start 2, against Terran | 25 of 25 | 0 | 6.7 min |
-| As Zerg from start 1, against Zerg | 25 of 25 | 0 | 8.6 min |
-| As Zerg from start 2, against Zerg | 25 of 25 | 0 | 8.5 min |
-| **All** | **200 of 200** | **0** | |
+| As Terran from start 1, against Terran | 25 of 25 | 0 | 8.0 min |
+| As Terran from start 2, against Terran | 25 of 25 | 0 | 8.1 min |
+| As Terran from start 1, against Zerg | 25 of 25 | 0 | 7.0 min |
+| As Terran from start 2, against Zerg | 25 of 25 | 0 | 6.8 min |
+| As Zerg from start 1, against Terran | 25 of 25 | 0 | 6.0 min |
+| As Zerg from start 2, against Terran | 25 of 25 | 0 | 5.9 min |
+| As Zerg from start 1, against Zerg | 24 of 25 | 0 | 8.4 min |
+| As Zerg from start 2, against Zerg | 25 of 25 | 0 | 8.3 min |
+| **All** | **199 of 200** | **0** | |
+
+These are with build orders the bot works out for itself (below). With the hand-written ones it replaced, the same check came out 200 of 200.
 
 - **Running it:**
   - `cargo run --release -p autorts-tools -- match 200` plays those 200 matches in about three minutes and prints the table. `--a` and `--b` choose the bots. A match still going after 40 game minutes counts as stalled, and its setup is saved in `replays/`.
   - A match is fixed by one line, such as `factions=zerg,terran bots=v0,ref0 seed=7`: the same line always plays out the same way, so the line is the replay. `cargo run --release -- --replay "LINE"` shows it in the window, and `tools match --one "LINE" --log` prints it minute by minute.
   - `cargo run --release -- --watch` shows bot v0 against itself, Terran against Zerg.
   - `cargo run --release` is now a real match: you against bot v0, with the tactical layer running your units.
+  - `cargo run --release -p autorts-tools -- plans` prints the build order the bot works out for each faction, and what it switches to against each enemy unit.
 - **The layers** (the new `crates/bot`):
   - **What a bot knows.** Only what its side can see, plus what it remembers: enemy buildings as last seen, and each enemy fighter seen in the last two and a half minutes, unless it was seen to die. It reads nothing hidden by fog of war. It does know the map, including where the enemy starts (the map has two starts), and for an enemy unit in sight it reads its health and mana, which the player's panel shows too, and the effects on it (slowed, locked down). It notices invisibility when a unit in view vanishes, as a player watching would.
   - **Strength.** Each unit kind gets a strength from its numbers alone: the root of damage a second times health, with a bonus for range. A Marine is about 250. The tactical layer compares armies by adding these up.
@@ -329,11 +332,18 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
     - *Abilities,* by kind: units with a free two-way form (Siege Mode, a Lurker burrowing) switch to the form that fits what's near; area spells go where they hit the most; single-target spells go to the strongest fitting target; Stim is used when a fight starts; invisibility is used to close in; healers and casters follow the army's middle; a detector follows once the enemy has shown invisibility.
     - *Workers* near an attack fight if that would win it, flee to another base if there is one, and otherwise fight anyway. They go back to work afterwards. Workers putting up a building are left alone.
     - *Scouting.* A scout goes to the enemy's base, runs a lap round the enemy's first building, and comes home; it turns back early if it's hurt. A bot sends one now and then by itself (a fast fighter, or a worker early on). The human player's side doesn't: instead any unit of the player's has a **Scout** button (Henry, 2026-12-05: "let's allow a player to click a button on any unit to turn it into a scout"). A worker goes back to work afterwards and a fighter back to the army.
-  - **The build-order layer** follows a plan written per faction: buildings at worker counts, the army's mix, research in order, and how far to scale production when money piles up. It keeps supply ahead, re-orders buildings that are destroyed, staffs energy, and saves for the next building.
-    - *Reactions:* when the enemy shows invisibility, it builds its detection (Terran: an Engineering Bay and a Missile Turret per base; Zerg: an Evolution Chamber and a Spore Colony per base). When the enemy's known army is stronger than its own, the army comes before everything else, and Zerg adds Sunken Colonies, up to 5.
-    - *Bot v0, Terran:* two Barracks, a Refinery, an Academy, an expansion at 18 SCVs, then a Factory with a Machine Shop; Marines, Medics, Firebats and Siege Tanks; infantry upgrades.
-    - *Bot v0, Zerg:* an expansion at 10 Drones, a Spawning Pool, Drones up to 16 as fast as they come, a Hydralisk Den, two Sunken Colonies; Zerglings and Hydralisks; upgrades.
-  - **Reference bot 0:** workers (16 SCVs or 14 Drones), one Barracks or Spawning Pool, Marines or Zerglings without pause, and no tactical layer. At about five minutes, and every 45 seconds after, every idle fighter is sent at the enemy.
+  - **The build order is worked out from the faction's data** (Henry, 2026-12-05: the bot "shouldn't be tied to specific units or factions", and "build calculated build orders"; this is for AI opponents, since "the human player decides their own build order"). No unit, building or faction is named anywhere in the bot. `tools plans` prints what it comes up with.
+    - *The basics* are read off the data: the worker is the unit that gathers, the main building is what trains it, supply comes from whatever provides it, energy from the building that stands on energy nodes.
+    - *Each fighting unit gets a score:* strength for its cost, times strength for its supply, marked down for how much has to be built before it can be trained. Melee units count for 70%, since only the front of a crowd can reach.
+    - *The opening army* is the best-scoring units (up to four, each at least 40% as good as the best), always including the one that takes the least to unlock, with shares that follow the scores. A unit that heals and doesn't fight is added at one for every 6 supply of army. If nothing chosen can shoot up, the best unit that can is added.
+    - *The buildings* those units need go up cheapest first, on a fixed timetable of worker counts (10, 12, 16, 21 and so on), with a second and third place to make the opening unit, energy buildings, expansions, and the buildings for the best research fitted in. A faction whose main building makes its army (Zerg) takes a second main building first.
+    - *Research* is whatever improves the current army most for its cost.
+    - *Once it has seen the enemy's army, it chooses its own again to suit it,* every ten seconds. For each unit it could train and each kind of enemy unit it has seen, it tries a practice fight for the same money on open ground (two runs, with the tactical layer on its own side), and scores the unit by how much of the enemy it destroys and how much of itself it keeps. It makes the units that do best, in proportion, and builds what they need. Three limits keep this from getting it killed: it always keeps the best unit it can already make; it starts no new buildings for this while the enemy's known army is stronger than its own; and it spends at most half its army's worth on each unit's buildings. It always keeps something that can shoot up.
+    - *What comes out for the demo factions.* Terran opens with two Barracks, a Refinery, an Academy, an expansion and a Factory, making Marines, Vultures, Goliaths, Siege Tanks and Medics. Zerg opens with a second Hatchery, a Spawning Pool, a Hydralisk Den and two Sunken Colonies, making Zerglings and Hydralisks. Against Zerglings, Terran switches to Vultures, Firebats and Wraiths; against Marines, Zerg makes mostly Zerglings; against Vultures or Firebats, Zerg goes for Mutalisks.
+    - *Why practice fights:* strength numbers alone got it badly wrong. 15 Marines and 2 Medics lose to 30 Zerglings every time, and 12 Marines, 2 Medics and 3 Firebats beat 44 with 7 left. The first worked-out build order had no Firebats, and as Terran it lost all 12 of its first matches against reference Zerg.
+  - **Following the build order:** the layer underneath keeps workers and supply coming, puts up the buildings as they come due, replaces the ones it loses, staffs energy, saves for the next building, and adds production when money piles up.
+    - *Reactions:* when the enemy shows invisibility, it builds the cheapest building that detects, one per base, and whatever that needs (Terran: an Engineering Bay and Missile Turrets; Zerg: an Evolution Chamber and Spore Colonies). When the enemy's known army is stronger than its own, the army comes before everything else, and a faction with a building that shoots at the ground adds up to 5 of them (Zerg's Sunken Colony).
+  - **Reference bot 0** uses the same planner in its simple form: workers (16), the buildings for the one unit that takes the least to unlock (a Barracks for Marines, a Spawning Pool for Zerglings), that unit without pause, and no tactical layer, research or adapting. At about five minutes, and every 45 seconds after, every idle fighter is sent at the enemy.
 - **What the tactical layer is worth** (`tools duel`): even fights on open ground, 24 runs each, with the tactical layer on one side and the units' own reflexes on the other.
 
   | Fight | Reflexes on both sides | Tactics on the first side |
@@ -351,10 +361,11 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
   - **Seeing a Zergling isn't seeing invisibility.** A unit that would need research to hide only counts once one is seen to vanish. Units that can hide whenever they like (a Wraith, a Lurker) still count on sight.
 - **For Henry's review:**
   - **Your army attacks on its own** when it's big enough, by the rule above. You have no say in when. Is that what you want for the first playable, or should there be something like a "hold" and "go" switch?
-  - **How general the bot is** (Henry, 2026-12-05: "it shouldn't be tied to specific units or factions"). The tactical layer and what a bot knows name no unit, building or faction: they work from stats and ability kinds. The build-order layer's machinery is the same, but the build orders it follows are written by hand for Terran and Zerg, as this stage's plan said, and a faction with no written order gets none. Making the bot work out its own build order from a faction's data is the missing piece.
+  - **How general the bot is.** Nothing in it names a unit, a building or a faction, and a test checks it: with every unit and building of both factions renamed, the same match plays out move for move the same. What it hasn't had is a faction built differently from these two. Things that could trip it: the timetable's worker counts are fixed numbers that suit these factions' costs; it only makes units a building trains, so not ones made by changing another unit (Lurkers, Guardians); and it doesn't make spell-casters other than healers.
+  - **What the bot knows about the enemy's units.** Once it has seen a kind of enemy unit, it uses that kind's numbers and cost for its practice fights. That assumes a player can look up an enemy unit's sheet once they've met it. Say if that should be hidden.
   - **Reference bot 0 as Zerg is strong for a first rung.** The Hatchery's 3 production slots give it about 47 Zerglings at its five-minute attack; as Terran it has about 12 Marines. Bot v0 holds both, but the two reference bots aren't equally hard.
   - **The two starts aren't quite even** in one small way: the same seed gives each start a different match, and a mirror match between two copies of the same bot is won a little more often from start 2 (10 of 16 in one small sample). It could be chance. Stage 8's balance run will show.
-- **Not done:** bot v0 makes only the units in its plan, so it never uses air units, Lurkers, or most spells in a real match. The tactical layer can use them (the duels and tests do), but no build order asks for them yet.
+- **Not done:** practice fights are one kind against one kind, on open ground, with no research, so the bot doesn't see how units work together (Medics behind Marines) or what cliffs and choke points change. Two copies of bot v0 against each other went past 40 minutes in 2 of 24 matches.
 
 ### Stage 7: art
 

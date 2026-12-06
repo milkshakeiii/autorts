@@ -1,7 +1,7 @@
 //! Even fights on a flat field, to see what the tactical layer's small decisions
 //! are worth: it runs one side, and the units' own reflexes run the other.
 
-use autorts_sim::fights::{flat_game, place};
+use autorts_sim::fights::{field_like, flat_game, place_kind};
 use autorts_sim::game::Game;
 use autorts_sim::rng::Rng;
 use autorts_sim::terrain::Pos;
@@ -33,6 +33,8 @@ impl Default for Switches {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DuelResult {
     pub left: [usize; 2],
+    /// The health each side has left, in thousandths of what it started with.
+    pub health: [u32; 2],
     /// The player with fighting units left when the other has none.
     pub winner: Option<u8>,
 }
@@ -45,8 +47,18 @@ fn fighting(g: &Game, p: u8) -> bool {
 /// ordered to attack toward the other. `tactics` is the player the tactical layer
 /// runs: 1, 2, or 0 for neither. Each `trial` starts from slightly different places.
 pub fn duel(first: Side, second: Side, tactics: u8, trial: u64, sw: Switches) -> DuelResult {
+    let base = flat_game(2, 2);
+    let kinds = |side: Side| -> Vec<(usize, u32)> {
+        side.iter().map(|(id, n)| (base.world.kind_index(id).unwrap_or_else(|| panic!("no unit kind {id}")), *n)).collect()
+    };
+    duel_kinds(&base, &kinds(first), &kinds(second), tactics, trial, sw)
+}
+
+/// The same, for unit kinds by number, with the factions and rules of `base`: any
+/// game, so the bot can try a fight out for whatever factions it's playing.
+pub fn duel_kinds(base: &Game, first: &[(usize, u32)], second: &[(usize, u32)], tactics: u8, trial: u64, sw: Switches) -> DuelResult {
     let mut rng = Rng::new(trial * 977 + 5);
-    let mut g = flat_game(64, 40);
+    let mut g = field_like(base, 64, 40);
     let (wp, ep) = ((14 + rng.below(4) as i32, 16 + rng.below(9) as i32), (33 + rng.below(4) as i32, 16 + rng.below(9) as i32));
     let (wp, ep) = if sw.swap_sides { (ep, wp) } else { (wp, ep) };
     let mut ids = [Vec::new(), Vec::new()];
@@ -54,9 +66,11 @@ pub fn duel(first: Side, second: Side, tactics: u8, trial: u64, sw: Switches) ->
         for (j, (kind, n)) in side.iter().enumerate() {
             // Support and big units behind the front line.
             let back = if (i == 0) == (wp.0 < ep.0) { -(j as i32) * 3 } else { j as i32 * 3 };
-            ids[i].extend(place(&mut g, i as u8 + 1, kind, *n, (at.0 + back, at.1)));
+            ids[i].extend(place_kind(&mut g, i as u8 + 1, *kind, *n, (at.0 + back, at.1)));
         }
     }
+    let health = |g: &Game, p: u8| -> i64 { g.world.units.iter().filter(|u| u.owner == p).map(|u| g.fighter(u.id).map_or(0, |f| f.hp.max(0))).sum() };
+    let start = [health(&g, 1).max(1), health(&g, 2).max(1)];
     let (wt, et) = (Pos::tile_center(wp.0, wp.1), Pos::tile_center(ep.0, ep.1));
     g.order_attack_move(&ids[0], et);
     g.order_attack_move(&ids[1], wt);
@@ -82,5 +96,5 @@ pub fn duel(first: Side, second: Side, tactics: u8, trial: u64, sw: Switches) ->
         (false, true) => Some(2),
         _ => None,
     };
-    DuelResult { left: [left(1), left(2)], winner }
+    DuelResult { left: [left(1), left(2)], health: [(health(&g, 1) * 1000 / start[0]) as u32, (health(&g, 2) * 1000 / start[1]) as u32], winner }
 }

@@ -1,4 +1,5 @@
-//! The build-order layer: follows a plan (see `plans`). It keeps workers and supply
+//! The build-order layer: follows a plan (see `planner`, which works one out from
+//! a faction's data). It keeps workers and supply
 //! coming, puts up the plan's buildings in order and replaces the ones it loses,
 //! trains an army in the plan's proportions, researches, adds production when money
 //! piles up, and reacts when the enemy shows invisibility.
@@ -39,7 +40,8 @@ pub enum Site {
 #[derive(Clone, Debug)]
 pub struct Step {
     pub at: At,
-    pub building: &'static str,
+    /// The building kind.
+    pub building: usize,
     pub site: Site,
 }
 
@@ -50,41 +52,47 @@ pub enum Count {
     PerBase,
 }
 
-/// A build order and what follows it.
+/// A build order and what follows it. Units and buildings are kinds (indices
+/// into the game's lists), so a plan belongs to one faction of one game.
 #[derive(Clone, Debug, Default)]
 pub struct Plan {
-    pub worker: &'static str,
-    pub supply_building: Option<&'static str>,
-    pub supply_unit: Option<&'static str>,
+    pub worker: usize,
+    pub supply_building: Option<usize>,
+    pub supply_unit: Option<usize>,
     pub max_workers: usize,
     /// Main buildings train only workers until there are this many; after that,
     /// one worker at a time each, leaving the other slots for the army.
     pub fast_workers: usize,
     pub steps: Vec<Step>,
-    /// The army: units and their shares.
-    pub army: Vec<(&'static str, u32)>,
-    pub research: Vec<&'static str>,
+    /// The army: unit kinds and their shares (of supply).
+    pub army: Vec<(usize, u32)>,
+    /// Units that don't fight but help those that do (healers): the kind, and how
+    /// many supply of army there is to each one.
+    pub support: Vec<(usize, u32)>,
+    /// Whether to choose the army again once the enemy's has been seen.
+    pub adapt: bool,
+    /// Whether to research what improves the army.
+    pub research: bool,
     /// Production to add when money piles up: the building, and the most to have.
-    pub scale: Vec<(&'static str, usize)>,
+    pub scale: Vec<(usize, usize)>,
     /// Buildings to add once the enemy shows a unit that can turn invisible.
-    pub detection: Vec<(&'static str, Count)>,
-    /// Units to turn into other units: from, into, and how many of every ten.
-    pub morphs: Vec<(&'static str, &'static str, u32)>,
+    pub detection: Vec<(usize, Count)>,
     /// A building that shoots, to add when the enemy's army is ahead, and the most
     /// to have.
-    pub defense: Option<(&'static str, usize)>,
+    pub defense: Option<(usize, usize)>,
 }
 
 pub struct Builder {
     pub player: u8,
     pub plan: Plan,
-    faction: usize,
     next_step: usize,
     /// Buildings to put up, in order.
     todo: VecDeque<(usize, Site)>,
     /// How many of each building kind the plan has called for so far, and where.
     wanted: Vec<(usize, Site)>,
     reacted: bool,
+    /// Chooses the army again once the enemy's has been seen.
+    composer: Option<crate::planner::Composer>,
     energy_glut: bool,
     rng: Rng,
 }
@@ -117,29 +125,21 @@ fn clear_around(g: &Game, x: i32, y: i32, w: i32, h: i32) -> bool {
 
 impl Builder {
     pub fn new(g: &Game, player: u8, plan: Plan, seed: u64) -> Builder {
-        let faction = g.player(player).faction;
         // The buildings a side starts with count as called for, so they're replaced.
         let mut wanted = vec![(0usize, Site::Main); g.building_kinds.len()];
         for b in g.buildings.iter().filter(|b| b.owner == player) {
             wanted[b.kind] = (wanted[b.kind].0 + 1, Site::Expansion);
         }
-        Builder { player, plan, faction, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, energy_glut: false, rng: Rng::new(seed) }
-    }
-
-    fn bkind(&self, g: &Game, id: &str) -> Option<usize> {
-        g.building_kind_index(self.faction, id)
-    }
-
-    fn ukind(&self, g: &Game, id: &str) -> Option<usize> {
-        g.unit_kind_index(self.faction, id)
+        let composer = plan.adapt.then(|| crate::planner::Composer::new(g, player));
+        Builder { player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed) }
     }
 
     /// This player's finished main buildings: the ones that train its worker.
     pub fn halls(&self, g: &Game) -> Vec<u32> {
-        let wk = self.ukind(g, self.plan.worker);
+        let wk = self.plan.worker;
         g.buildings
             .iter()
-            .filter(|b| b.owner == self.player && b.complete && wk.is_some_and(|w| g.building_kinds[b.kind].trains.contains(&w)))
+            .filter(|b| b.owner == self.player && b.complete && g.building_kinds[b.kind].trains.contains(&wk))
             .map(|b| b.id)
             .collect()
     }
@@ -170,6 +170,16 @@ impl Builder {
     fn want(&mut self, kind: usize, site: Site) {
         self.wanted[kind] = (self.wanted[kind].0 + 1, site);
         self.todo.push_back((kind, site));
+    }
+
+    /// How many of a unit kind are queued or being made.
+    fn making(&self, g: &Game, kind: usize) -> usize {
+        g.buildings
+            .iter()
+            .filter(|b| b.owner == self.player)
+            .flat_map(|b| b.queue.iter().chain(b.active.iter().map(|a| &a.job)))
+            .filter(|j| matches!(j, Job::Train { kind: k, .. } if *k == kind))
+            .count()
     }
 
     /// Supply taken by units queued but not yet started.
@@ -208,15 +218,13 @@ impl Builder {
     /// Orders more supply. Returns whether it managed to.
     fn add_supply(&mut self, g: &mut Game, intel: &Intel) -> bool {
         let p = self.player;
-        if let Some(name) = self.plan.supply_building
-            && let Some(kind) = self.bkind(g, name)
+        if let Some(kind) = self.plan.supply_building
             && self.afford(g, g.building_kinds[kind].cost)
             && let Some((x, y)) = self.site(g, intel, kind, Site::Main)
         {
             return g.order_build(p, kind, x, y).is_ok();
         }
-        if let Some(name) = self.plan.supply_unit
-            && let Some(kind) = self.ukind(g, name)
+        if let Some(kind) = self.plan.supply_unit
             && self.afford(g, g.units[kind].cost)
         {
             let mut halls = self.halls(g);
@@ -244,7 +252,7 @@ impl Builder {
     }
 
     fn workers(&self, g: &Game) -> usize {
-        self.ukind(g, self.plan.worker).map_or(0, |k| g.count_units(self.player, k))
+        g.count_units(self.player, self.plan.worker)
     }
 
     /// Where to put a building.
@@ -335,7 +343,7 @@ impl Builder {
             return;
         }
         let p = self.player;
-        let Some(worker_kind) = self.ukind(g, self.plan.worker) else { return };
+        let worker_kind = self.plan.worker;
         let workers = self.workers(g);
         let secs = (g.world.tick / TICKS_PER_SECOND as u64) as u32;
         let threatened = intel.threat.is_some();
@@ -350,15 +358,17 @@ impl Builder {
                 break;
             }
             self.next_step += 1;
-            if let Some(kind) = self.bkind(g, step.building) {
-                self.want(kind, step.site);
-            }
+            self.want(step.building, step.site);
+        }
+        // The army, chosen again every ten seconds to suit what's been seen of the
+        // enemy's, and the buildings it needs.
+        if self.composer.is_some() && (g.world.tick / 12).is_multiple_of(20) {
+            self.recompose(g, intel);
         }
         // The reaction to invisibility.
         if intel.seen_invisible && !self.reacted {
             self.reacted = true;
-            for (name, count) in self.plan.detection.clone() {
-                let Some(kind) = self.bkind(g, name) else { continue };
+            for (kind, count) in self.plan.detection.clone() {
                 let n = match count {
                     Count::One => 1usize.saturating_sub(self.have(g, kind) + self.pending(g, kind) + self.todo.iter().filter(|t| t.0 == kind).count()),
                     Count::PerBase => self.halls(g).len().max(1),
@@ -436,9 +446,8 @@ impl Builder {
         }
         // And, for a side that has them, buildings that shoot: one more whenever the
         // enemy's army is well ahead, up to the plan's limit.
-        if let Some((name, most)) = self.plan.defense
+        if let Some((kind, most)) = self.plan.defense
             && intel.enemy_power * 10 > mine * 12
-            && let Some(kind) = self.bkind(g, name)
             && self.have(g, kind) + self.pending(g, kind) + self.todo.iter().filter(|t| t.0 == kind).count() < most
             && g.check_build(p, kind).is_ok()
         {
@@ -479,7 +488,7 @@ impl Builder {
         }
 
         // Research, in the plan's order, in buildings that aren't busy.
-        if !saving && !threatened {
+        if !saving && !threatened && self.plan.research {
             self.research(g);
         }
 
@@ -487,15 +496,11 @@ impl Builder {
         if !saving && !(fast && self.plan.fast_workers > 0 && halls.len() == 1 && self.only_halls_train(g)) {
             self.train_army(g, workers < want_workers && !threatened, worker_kind);
         }
-        if !saving {
-            self.morph(g);
-        }
 
         // More production when money piles up.
         if !saving && self.todo.is_empty() {
             let matter = g.player(p).matter();
-            for (name, most) in self.plan.scale.clone() {
-                let Some(kind) = self.bkind(g, name) else { continue };
+            for (kind, most) in self.plan.scale.clone() {
                 let have = self.have(g, kind) + self.pending(g, kind);
                 let all_busy = g.buildings.iter().filter(|b| b.owner == p && b.kind == kind).all(|b| b.complete && !b.active.is_empty());
                 if have < most && all_busy && matter >= 150 + g.building_kinds[kind].cost.matter as u64 && g.check_build(p, kind).is_ok() {
@@ -514,27 +519,72 @@ impl Builder {
         !g.buildings.iter().any(|b| b.owner == self.player && b.complete && !g.building_kinds[b.kind].trains.is_empty() && !halls.contains(&b.id))
     }
 
+    /// Chooses the army again, to suit the enemy's.
+    fn recompose(&mut self, g: &Game, intel: &Intel) {
+        let p = self.player;
+        let mut built: std::collections::BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p).map(|b| b.kind).collect();
+        built.extend(self.todo.iter().map(|t| t.0));
+        built.extend(g.tasks.iter().filter(|(id, _)| g.world.unit(**id).is_some_and(|u| u.owner == p)).filter_map(|(_, t)| if let Task::Build { kind, .. } = t { Some(*kind) } else { None }));
+        let Some(composer) = self.composer.as_mut() else { return };
+        let finished: std::collections::BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p && b.complete).map(|b| b.kind).collect();
+        let Some(crate::planner::Composition { army, tech }) = composer.compose(g, &intel.enemy_mix(), &built, &finished) else { return };
+        // More places to make the new army, when money piles up.
+        for (unit, _) in &army {
+            if let Some(b) = composer.producer(*unit)
+                && !self.plan.scale.iter().any(|s| s.0 == b)
+            {
+                self.plan.scale.push((b, 3));
+            }
+        }
+        self.plan.army = army;
+        // What it needs comes before the rest of the list, requirements first. Not
+        // while the enemy's army is the stronger, though: then it's no time to be
+        // spending on buildings, and what can be made already has to do.
+        let mine: i64 = g.world.units.iter().filter(|u| u.owner == p && g.units[u.kind].gather.is_empty()).map(|u| intel.unit_power(g, u.id)).sum();
+        if intel.threat.is_some() || intel.enemy_power > mine {
+            return;
+        }
+        // And spending on new buildings is kept in proportion to the army: at most
+        // half of what the army's worth, for each unit's buildings.
+        let army_worth: u32 = g.world.units.iter().filter(|u| u.owner == p && g.units[u.kind].gather.is_empty()).map(|u| crate::planner::worth(g, u.kind)).sum();
+        let mut add: Vec<usize> = Vec::new();
+        for group in &tech {
+            let cost: u32 = group.iter().map(|&b| g.building_kinds[b].cost.matter + g.building_kinds[b].cost.energy).sum();
+            if cost * 2 > army_worth {
+                break;
+            }
+            add.extend(group.iter().copied());
+        }
+        for &b in add.iter().rev() {
+            self.wanted[b] = (self.wanted[b].0 + 1, Site::Main);
+            self.todo.push_front((b, Site::Main));
+        }
+    }
+
+    /// Research: whatever improves the army most for its cost, in a building
+    /// that isn't busy.
     fn research(&mut self, g: &mut Game) {
         let p = self.player;
-        for id in self.plan.research.clone() {
-            let found = g.buildings.iter().find(|b| {
-                b.owner == p && b.complete && b.active.is_empty() && b.queue.is_empty() && g.building_kinds[b.kind].research.iter().any(|r| r.id == id)
-            });
-            let Some(b) = found else { continue };
+        let mut best: Option<(f64, u32, String)> = None;
+        for b in g.buildings.iter().filter(|b| b.owner == p && b.complete && b.active.is_empty() && b.queue.is_empty()) {
+            let k = &g.building_kinds[b.kind];
             // A building that also trains units only researches if there's another
             // like it to carry on training.
-            let k = &g.building_kinds[b.kind];
             if !k.trains.is_empty() && g.buildings.iter().filter(|o| o.owner == p && o.kind == b.kind && o.complete).count() < 2 {
                 continue;
             }
-            let bid = b.id;
-            match g.check_research(bid, id) {
-                Ok((_, _, cost)) if self.afford(g, cost) => {
-                    let _ = g.queue_research(bid, id);
-                    return;
+            for r in &k.research {
+                let Ok((_, _, cost)) = g.check_research(b.id, &r.id) else { continue };
+                let improves = |u: usize| crate::planner::improves(g, u, &r.id);
+                let benefit = self.plan.army.iter().filter(|(u, _)| improves(*u)).map(|(_, s)| *s).sum::<u32>() + self.plan.support.iter().filter(|(u, _)| improves(*u)).count() as u32 * 2;
+                let value = benefit as f64 / (cost.matter + cost.energy).max(1) as f64;
+                if benefit > 0 && best.as_ref().is_none_or(|(v, _, _)| value > *v) && self.afford(g, cost) {
+                    best = Some((value, b.id, r.id.clone()));
                 }
-                _ => {}
             }
+        }
+        if let Some((_, b, id)) = best {
+            let _ = g.queue_research(b, &id);
         }
     }
 
@@ -545,7 +595,7 @@ impl Builder {
     /// worker, so the army doesn't crowd the economy out.
     fn train_army(&mut self, g: &mut Game, keep_worker_slot: bool, worker_kind: usize) {
         let p = self.player;
-        let shares: Vec<(usize, u32)> = self.plan.army.iter().filter_map(|(id, s)| self.ukind(g, id).map(|k| (k, *s))).collect();
+        let shares: Vec<(usize, u32)> = self.plan.army.clone();
         if shares.is_empty() {
             return;
         }
@@ -568,6 +618,18 @@ impl Builder {
                 let total: u32 = have.iter().sum::<u32>().max(1);
                 let pl = g.player(p);
                 let room = pl.supply_cap2.saturating_sub(pl.supply_used2 + self.supply_queued(g));
+                // Support first, when the army has outgrown it.
+                let mut made = false;
+                for &(sk, per) in &self.plan.support {
+                    let n = (g.count_units(p, sk) + self.making(g, sk)) as u32;
+                    if (n + 1) * per * 2 <= total && g.units[sk].supply2 <= room && g.check_train(b, sk).is_ok() && self.afford(g, g.units[sk].cost) {
+                        made = g.queue_train(b, sk, None).is_ok();
+                        break;
+                    }
+                }
+                if made {
+                    continue;
+                }
                 // The units this building could make now, furthest below their share first.
                 let mut order: Vec<(i64, usize)> = Vec::new();
                 for (i, (k, share)) in shares.iter().enumerate() {
@@ -597,27 +659,6 @@ impl Builder {
                 if g.queue_train(b, k, None).is_err() {
                     break;
                 }
-            }
-        }
-    }
-
-    /// Turns some units into others, as the plan says.
-    fn morph(&mut self, g: &mut Game) {
-        let p = self.player;
-        for (from, into, tenths) in self.plan.morphs.clone() {
-            let (Some(fk), Some(ik)) = (self.ukind(g, from), self.ukind(g, into)) else { continue };
-            let froms: Vec<u32> = g.world.units.iter().filter(|u| u.owner == p && u.kind == fk && g.fighter(u.id).is_some_and(|f| f.morph.is_none())).map(|u| u.id).collect();
-            let morphing = g.world.units.iter().filter(|u| u.owner == p && g.fighter(u.id).is_some_and(|f| f.morph.is_some_and(|m| m.0 == ik))).count();
-            // Its other forms count too (a burrowed Lurker is a Lurker).
-            let intos = g.world.units.iter().filter(|u| u.owner == p && (u.kind == ik || crate::tactics::forms(g, ik).contains(&u.kind))).count() + morphing;
-            let all = froms.len() + intos;
-            if all < 4 || intos as u32 * 10 >= all as u32 * tenths || !self.afford(g, g.units[ik].cost) {
-                continue;
-            }
-            // The one nearest home, so it isn't caught changing in a fight.
-            let home = g.start_tile(p).map(|(x, y)| Pos::tile_center(x, y)).unwrap_or(Pos::new(0, 0));
-            if let Some(&id) = froms.iter().min_by_key(|&&id| g.world.unit(id).unwrap().pos.dist(home)) {
-                let _ = g.transform(id, into);
             }
         }
     }

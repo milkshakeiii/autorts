@@ -128,3 +128,142 @@ fn a_scout_made_by_hand_looks_and_comes_home() {
     assert!(g.world.unit(worker).unwrap().pos.dist(home) < 12 * TILE as i64);
     assert!(bots[0].intel.known.len() == 1, "having seen the enemy's first building");
 }
+
+// ---- Build orders worked out from the data ----
+
+fn kind(g: &autorts_sim::game::Game, id: &str) -> usize {
+    g.world.kind_index(id).unwrap()
+}
+
+/// The build orders the bot works out for the two demo factions are sensible
+/// ones. (The planner names nothing; this test does, to check what came out.)
+#[test]
+fn build_orders_are_worked_out_from_the_data() {
+    use crate::build::{At, Count, Site};
+    use crate::planner::{Style, plan};
+    use autorts_sim::game::Game;
+
+    let g = Game::on_demo_map(&[0, 1]);
+    let b = |f: usize, id: &str| g.building_kind_index(f, id).unwrap();
+
+    let terran = plan(&g, 0, Style::Full);
+    assert_eq!(terran.worker, kind(&g, "scv"));
+    assert_eq!(terran.supply_building, Some(b(0, "supply_depot")));
+    assert_eq!(terran.supply_unit, None);
+    // It opens with what unlocks soonest, twice over, and expands.
+    assert_eq!((terran.steps[0].at, terran.steps[0].building), (At::Workers(10), b(0, "barracks")));
+    assert_eq!(terran.steps[1].building, b(0, "barracks"));
+    assert!(terran.steps.iter().any(|s| s.building == b(0, "command_center") && s.site == Site::Expansion));
+    assert!(terran.steps.iter().any(|s| s.building == b(0, "refinery") && s.site == Site::Energy));
+    // Every building it plans has its requirements planned before it.
+    for (i, s) in terran.steps.iter().enumerate() {
+        for r in &g.building_kinds[s.building].requires {
+            let before = terran.steps[..i].iter().any(|e| e.building == *r) || g.building_kinds[*r].start_count > 0;
+            assert!(before, "{} is planned before its {}", g.building_kinds[s.building].id, g.building_kinds[*r].id);
+        }
+    }
+    assert!(terran.army.iter().any(|a| a.0 == kind(&g, "marine")), "the opening unit is in the army");
+    assert!(terran.army.len() >= 3, "and it's a mixed army: {:?}", terran.army);
+    assert_eq!(terran.support, vec![(kind(&g, "medic"), 6)]);
+    assert_eq!(terran.detection.last(), Some(&(b(0, "missile_turret"), Count::PerBase)));
+    assert_eq!(terran.defense, None, "Terran has no building that shoots at the ground");
+
+    let zerg = plan(&g, 1, Style::Full);
+    assert_eq!(zerg.worker, kind(&g, "drone"));
+    assert_eq!(zerg.supply_unit, Some(kind(&g, "overlord")));
+    // Its main building makes its army, so it takes a second one first.
+    assert_eq!((zerg.steps[0].building, zerg.steps[0].site), (b(1, "hatchery"), Site::Expansion));
+    assert_eq!(zerg.steps[1].building, b(1, "spawning_pool"));
+    assert!(zerg.fast_workers > 0, "three workers at a time, to begin with");
+    assert_eq!(zerg.defense.map(|d| d.0), Some(b(1, "sunken_colony")));
+    let army: Vec<usize> = zerg.army.iter().map(|a| a.0).collect();
+    assert!(army.contains(&kind(&g, "zergling")) && army.contains(&kind(&g, "hydralisk")), "{army:?}");
+
+    // Reference bot 0: workers, the buildings for one unit, and that unit.
+    let simple = plan(&g, 0, Style::Simple);
+    assert_eq!(simple.steps.len(), 1);
+    assert_eq!(simple.army, vec![(kind(&g, "marine"), 1)]);
+    assert!(!simple.adapt);
+}
+
+/// Trying fights out tells the bot what the numbers alone don't: Firebats, whose
+/// flames hit many at once, are worth far more against Zerglings than Marines
+/// are, and a unit that can't reach the enemy is worth nothing against it.
+#[test]
+fn practice_fights_show_what_counters_what() {
+    use crate::planner::efficiency;
+    use autorts_sim::game::Game;
+
+    let g = Game::on_demo_map(&[0, 1]);
+    let e = |mine: &str, theirs: &str| efficiency(&g, 1, kind(&g, mine), kind(&g, theirs));
+    assert!(e("firebat", "zergling") > 2 * e("marine", "zergling"));
+    assert_eq!(e("valkyrie", "zergling"), 0, "it only shoots up");
+    assert_eq!(e("firebat", "mutalisk"), 0, "and these only along the ground");
+    assert!(e("wraith", "zergling") > 900, "nothing to fear from what can't shoot up");
+    assert!(e("marine", "mutalisk") > e("marine", "zergling"));
+}
+
+/// Once the enemy's army has been seen, the army is chosen to suit it.
+#[test]
+fn the_army_is_chosen_to_suit_the_enemy() {
+    use crate::planner::Composer;
+    use autorts_sim::data::Targets;
+    use autorts_sim::game::Game;
+    use std::collections::BTreeSet;
+
+    let g = Game::on_demo_map(&[0, 1]);
+    let mut composer = Composer::new(&g, 1);
+    // With every building up, so only the fights decide.
+    let all: BTreeSet<usize> = (0..g.building_kinds.len()).collect();
+    assert!(composer.compose(&g, &[], &all, &all).is_none(), "nothing seen, nothing to go on");
+
+    let crate::planner::Composition { army, tech } = composer.compose(&g, &[(kind(&g, "zergling"), 5000)], &all, &all).unwrap();
+    assert!(tech.is_empty());
+    let share = |army: &[(usize, u32)], id: &str| army.iter().find(|a| a.0 == kind(&g, id)).map_or(0, |a| a.1);
+    assert!(share(&army, "firebat") + share(&army, "vulture") + share(&army, "wraith") >= 10, "{army:?}");
+    assert!(army.iter().any(|a| g.combat_kinds[a.0].attacks.iter().any(|at| at.targets != Targets::Ground)), "something can still shoot up");
+
+    let army = composer.compose(&g, &[(kind(&g, "mutalisk"), 5000)], &all, &all).unwrap().army;
+    for (k, _) in &army {
+        assert!(g.combat_kinds[*k].attacks.iter().any(|a| a.targets != Targets::Ground), "{} can't hit a Mutalisk", g.world.kinds[*k].id);
+    }
+
+    // With only the opening's buildings up, it asks for what the new army needs,
+    // and keeps something it can make already.
+    let g2 = Game::on_demo_map(&[0, 1]);
+    let have: BTreeSet<usize> = ["command_center", "barracks"].iter().map(|id| g2.building_kind_index(0, id).unwrap()).collect();
+    let crate::planner::Composition { army, tech } = composer.compose(&g2, &[(kind(&g2, "zergling"), 5000)], &have, &have).unwrap();
+    assert!(!tech.is_empty());
+    assert!(share(&army, "marine") > 0, "{army:?}");
+}
+
+/// The bot doesn't go by names. The same match with every unit and building of
+/// both factions renamed plays out move for move the same.
+#[test]
+fn renaming_everything_changes_nothing() {
+    use crate::Bot;
+    use autorts_sim::data::{Faction, TERRAN_TOML, ZERG_TOML};
+    use autorts_sim::game::Game;
+
+    fn renamed(toml: &str) -> Faction {
+        let f = Faction::parse(toml).unwrap();
+        let mut text = toml.to_string();
+        let ids: Vec<String> = f.units.iter().map(|u| u.id.clone()).chain(f.buildings.iter().map(|b| b.id.clone())).collect();
+        for id in ids {
+            text = text.replace(&format!("\"{id}\""), &format!("\"thing_{}\"", id.chars().rev().collect::<String>()));
+        }
+        text = text.replace("name = \"", "name = \"The ");
+        Faction::parse(&text).unwrap()
+    }
+    let play = |mut g: Game| {
+        let mut bots = [Bot::new("v0", &g, 1, 4).unwrap(), Bot::new("ref0", &g, 2, 4).unwrap()];
+        for _ in 0..4 * 60 * 24 {
+            crate::matches::step(&mut g, &mut bots);
+        }
+        (crate::matches::outcome(&g, None).hash, bots[0].army_plan())
+    };
+    let plain = play(Game::on_demo_map(&[0, 1]));
+    let other = Game::on_demo_map_with(vec![renamed(TERRAN_TOML), renamed(ZERG_TOML)], &[0, 1]);
+    assert!(other.world.kind_index("marine").is_none() && other.world.kind_index("thing_eniram").is_some());
+    assert_eq!(play(other), plain);
+}

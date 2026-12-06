@@ -4,13 +4,14 @@
 //!   never from what's hidden by fog of war.
 //! - `tactics`: runs the units. It's the same for every side, and it's what runs a
 //!   human player's units too.
-//! - `build`: follows a build order (`plans`). A human player takes this layer's
+//! - `planner`: works a build order out from the faction's data.
+//! - `build`: follows that build order. A human player takes these two layers'
 //!   place.
 //!
 //! The bots, by name:
-//! - `v0`: a build order for its faction, and the tactical layer.
-//! - `ref0`: reference bot 0, deliberately simple: workers, one production
-//!   building, and everything sent at the enemy at a set time and every so often
+//! - `v0`: a build order worked out for its faction, and the tactical layer.
+//! - `ref0`: reference bot 0, deliberately simple: workers, the buildings for one
+//!   unit, and everything sent at the enemy at a set time and every so often
 //!   after. No tactical layer.
 //! - `tactics`: the tactical layer alone, for a human player's units.
 //! - `idle`: nothing.
@@ -19,7 +20,7 @@ pub mod build;
 pub mod duel;
 pub mod intel;
 pub mod matches;
-pub mod plans;
+pub mod planner;
 pub mod tactics;
 #[cfg(test)]
 mod tests;
@@ -55,17 +56,17 @@ impl Bot {
     /// A bot by name, for a player of a match that's just been set up.
     pub fn new(name: &str, g: &Game, player: u8, seed: u64) -> Result<Bot, String> {
         let intel = Intel::new(g, player);
-        let terran = g.factions[g.player(player).faction].faction.name == "Terran";
+        let faction = g.player(player).faction;
         let mut rng = Rng::new(seed ^ (player as u64) << 32 ^ 0xb07);
         let (builder, tactics, timed) = match name {
             "v0" => {
-                let plan = if terran { plans::terran_v0() } else { plans::zerg_v0() };
+                let plan = planner::plan(g, faction, planner::Style::Full);
                 let mut tactics = Tactics::new(g, &intel, rng.next_u64());
                 tactics.scouting = true;
                 (Some(Builder::new(g, player, plan, rng.next_u64())), Some(tactics), None)
             }
             "ref0" => {
-                let plan = if terran { plans::terran_ref0() } else { plans::zerg_ref0() };
+                let plan = planner::plan(g, faction, planner::Style::Simple);
                 // The first attack at about five minutes, give or take 20 seconds.
                 let at = (280 + rng.below(41)) * TICKS_PER_SECOND as u64;
                 (Some(Builder::new(g, player, plan, rng.next_u64())), None, Some(Timed { next: at, every: 45 * TICKS_PER_SECOND as u64 }))
@@ -75,6 +76,11 @@ impl Bot {
             other => return Err(format!("no bot called {other}; the bots are {}", BOTS.join(", "))),
         };
         Ok(Bot { player, name: name.to_string(), intel, builder, tactics, timed })
+    }
+
+    /// The army this bot is making now: unit kinds and their shares.
+    pub fn army_plan(&self) -> Vec<(usize, u32)> {
+        self.builder.as_ref().map_or(Vec::new(), |b| b.plan.army.clone())
     }
 
     /// One tick: call it before the game's own step.

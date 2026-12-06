@@ -35,6 +35,7 @@ fn main() -> ExitCode {
         Some("fights") => fights(),
         Some("match") => matches(&args[1..]),
         Some("duel") => duels(),
+        Some("plans") => plans(),
         Some("bench-fight") => bench_fight(args.get(1).and_then(|a| a.parse().ok()).unwrap_or(200)),
         Some("movement-frames") => match args.get(1) {
             Some(dir) => movement_frames(PathBuf::from(dir), args.get(2).and_then(|a| a.parse().ok()).unwrap_or(60)),
@@ -44,7 +45,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("usage: tools check-data [DIR] | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | fights | bench-fight [PER SIDE] | duel | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
+            eprintln!("usage: tools check-data [DIR] | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | fights | bench-fight [PER SIDE] | duel | plans | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
             ExitCode::FAILURE
         }
     }
@@ -455,6 +456,8 @@ fn one_match(setup: &autorts_bot::matches::Setup, log: bool) -> Result<(), Strin
                 let power: i64 = army.iter().map(|&id| b.intel.unit_power(&g, id)).sum();
                 let buildings = g.buildings.iter().filter(|x| x.owner == b.player).count();
                 let mode = b.tactics.as_ref().map_or(String::new(), |t| format!(" {:?} bar {}", t.mode, t.bar));
+                let making: Vec<String> = b.army_plan().iter().map(|(k, s)| format!("{} {}", g.world.kinds[*k].id, s)).collect();
+                let mode = format!("{mode}, making {}", making.join(" "));
                 print!(
                     "  |  {} {}: {} workers, {} army ({}), {} buildings, {}/{} matter/energy, supply {}/{}, lost {}{}",
                     b.name,
@@ -489,6 +492,38 @@ fn one_match(setup: &autorts_bot::matches::Setup, log: bool) -> Result<(), Strin
         o.hash
     );
     Ok(())
+}
+
+/// The build order the bot works out for each faction, for bot v0 and for
+/// reference bot 0.
+fn plans() -> ExitCode {
+    use autorts_bot::planner::{Composer, Style, describe, plan};
+    let g = autorts_sim::game::Game::on_demo_map(&[0, 1]);
+    for (faction, name) in g.factions.iter().enumerate().map(|(i, f)| (i, f.faction.name.clone())) {
+        for (style, bot) in [(Style::Full, "bot v0"), (Style::Simple, "reference bot 0")] {
+            println!("{name}, {bot}:");
+            for line in describe(&g, &plan(&g, faction, style)).lines() {
+                println!("  {line}");
+            }
+            if style == Style::Full {
+                // What it switches to once it has seen the enemy's army: here, as if
+                // it had every building, against each unit the other faction trains.
+                let me = g.players.iter().position(|p| p.faction == faction).unwrap() as u8 + 1;
+                let mut composer = Composer::new(&g, me);
+                let all: std::collections::BTreeSet<usize> = (0..g.building_kinds.len()).collect();
+                println!("  once it has seen the enemy's army, it makes what does best against it in practice fights. With every building up:");
+                for e in (0..g.units.len()).filter(|&k| g.units[k].faction != faction && g.units[k].gather.is_empty() && !g.combat_kinds[k].attacks.is_empty() && g.building_kinds.iter().any(|b| b.trains.contains(&k))) {
+                    let Some(c) = composer.compose(&g, &[(e, 1000)], &all, &all) else { continue };
+                    let army = c.army;
+                    let shares: u32 = army.iter().map(|a| a.1).sum::<u32>().max(1);
+                    let text: Vec<String> = army.iter().map(|(k, s)| format!("{} {}%", g.world.kinds[*k].name, s * 100 / shares)).collect();
+                    println!("    against {}: {}", g.world.kinds[e].name, text.join(", "));
+                }
+            }
+            println!();
+        }
+    }
+    ExitCode::SUCCESS
 }
 
 /// Even fights on a flat field, with the tactical layer running one side and the

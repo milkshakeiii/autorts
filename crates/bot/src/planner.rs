@@ -1,0 +1,560 @@
+//! Works a build order out from a faction's data, so the bot can play a faction
+//! nobody has written a build order for. Nothing here names a unit or a building:
+//! it reads what each one costs, needs, trains, researches and can do.
+//!
+//! How it reasons:
+//! - **The basics** come straight from the data: the worker is the unit that
+//!   gathers, the main building is what trains it, supply comes from whatever
+//!   provides it, and energy from the building that stands on energy nodes.
+//! - **Each fighting unit gets a score**: strength for its cost, times strength for
+//!   its supply, marked down for how much has to be built before it can be made.
+//!   Melee units count for less, since only some of a crowd can reach.
+//! - **The army** is the best-scoring units (up to four, each at least 40% as good
+//!   as the best), always including the one that takes the least to unlock, so
+//!   there's something to defend with early. Their shares follow their scores. A
+//!   healer is added if there is one, and something that can shoot up if nothing
+//!   else can.
+//! - **The buildings** to unlock those units go up cheapest first, on a fixed
+//!   timetable of worker counts, with energy, expansions, more production and the
+//!   buildings for useful research fitted in between.
+//! - **Research** is whatever improves the army's units, best value first.
+//! - **Once the enemy's army has been seen,** the army is chosen again to suit it
+//!   (`Composer`): the bot tries each of its units against each kind of enemy unit
+//!   it has seen, in a small practice fight for the same money on open ground, and
+//!   makes the ones that do best. It builds whatever those need.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use autorts_sim::combat::AbilityRules;
+use autorts_sim::data::{Resource, Targets};
+use autorts_sim::game::Game;
+use autorts_sim::terrain::TILE;
+
+use crate::build::{At, Count, Plan, Site, Step};
+use crate::duel::{Switches, duel_kinds};
+use crate::intel::kind_power;
+
+/// What kind of plan to make.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    /// Bot v0's: a mixed army, expansions, research.
+    Full,
+    /// Reference bot 0's: workers, the buildings for one unit, and that unit.
+    Simple,
+}
+
+/// One unit the plan might make.
+#[derive(Clone, Debug)]
+pub struct Candidate {
+    pub kind: usize,
+    /// The building that trains it.
+    pub producer: usize,
+    /// Everything that has to exist before it can be trained, beyond what the
+    /// side starts with: requirements first.
+    pub tech: Vec<usize>,
+    tech_cost: u32,
+    score: f64,
+    hits_air: bool,
+    uses_energy: bool,
+}
+
+struct Facts<'a> {
+    g: &'a Game,
+    faction: usize,
+    /// Building kinds a side starts with.
+    owned: BTreeSet<usize>,
+}
+
+fn total(c: autorts_sim::data::Cost) -> u32 {
+    c.matter + c.energy
+}
+
+impl Facts<'_> {
+    fn buildings(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.g.building_kinds.len()).filter(|&k| self.g.building_kinds[k].faction == self.faction)
+    }
+
+    fn units(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.g.units.len()).filter(|&k| self.g.units[k].faction == self.faction)
+    }
+
+    /// The buildings needed for `wants` that aren't in `have`, requirements first.
+    fn needs(&self, wants: &[usize], have: &BTreeSet<usize>) -> Vec<usize> {
+        fn visit(g: &Game, b: usize, have: &BTreeSet<usize>, out: &mut Vec<usize>, depth: u32) {
+            if have.contains(&b) || out.contains(&b) || depth > 32 {
+                return;
+            }
+            for &r in &g.building_kinds[b].requires {
+                visit(g, r, have, out, depth + 1);
+            }
+            out.push(b);
+        }
+        let mut out = Vec::new();
+        for &b in wants {
+            visit(self.g, b, have, &mut out, 0);
+        }
+        out
+    }
+
+    fn cost_of(&self, buildings: &[usize]) -> u32 {
+        buildings.iter().map(|&b| total(self.g.building_kinds[b].cost)).sum()
+    }
+
+    /// The building that trains a unit: one the side starts with if there is one,
+    /// otherwise the cheapest to get.
+    fn producer(&self, unit: usize) -> Option<usize> {
+        self.buildings()
+            .filter(|&b| self.g.building_kinds[b].trains.contains(&unit))
+            .min_by_key(|&b| (!self.owned.contains(&b), self.cost_of(&self.needs(&[b], &self.owned)), b))
+    }
+
+    /// What has to be built before a unit can be trained.
+    fn unit_tech(&self, unit: usize, producer: usize, have: &BTreeSet<usize>) -> Vec<usize> {
+        let mut wants = vec![producer];
+        wants.extend(self.g.units[unit].requires.iter().copied());
+        self.needs(&wants, have)
+    }
+
+    fn candidate(&self, kind: usize) -> Option<Candidate> {
+        let g = self.g;
+        let (u, ck) = (&g.units[kind], &g.combat_kinds[kind]);
+        if !u.gather.is_empty() || ck.attacks.is_empty() {
+            return None;
+        }
+        let producer = self.producer(kind)?;
+        let tech = self.unit_tech(kind, producer, &self.owned);
+        let tech_cost = self.cost_of(&tech);
+        let reach = ck.attacks.iter().map(|a| a.range).max().unwrap_or(0);
+        // Melee: only the front of a crowd gets to fight.
+        let power = kind_power(g, kind) as f64 * if reach < 3 * TILE as i64 / 2 { 0.7 } else { 1.0 };
+        let cost = total(u.cost).max(1) as f64;
+        let supply = (u.supply2 as f64 / 2.0).max(0.5);
+        let score = (power / cost) * (power / supply) / (1.0 + tech_cost as f64 / 1000.0);
+        Some(Candidate {
+            kind,
+            producer,
+            tech_cost,
+            score,
+            hits_air: ck.attacks.iter().any(|a| a.targets != Targets::Ground),
+            uses_energy: u.cost.energy > 0 || tech.iter().any(|&b| g.building_kinds[b].cost.energy > 0),
+            tech,
+        })
+    }
+
+    fn hits_ground(&self, kind: usize) -> bool {
+        self.g.combat_kinds[kind].attacks.iter().any(|a| a.targets != Targets::Air)
+    }
+}
+
+/// The plan for a faction, worked out from its data.
+pub fn plan(g: &Game, faction: usize, style: Style) -> Plan {
+    let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
+    // The worker gathers; the main building trains it.
+    let gatherers: Vec<usize> = (0..g.units.len()).filter(|&k| g.units[k].faction == faction && !g.units[k].gather.is_empty()).collect();
+    let Some(&worker) = gatherers.iter().max_by_key(|&&k| (g.units[k].start_count, std::cmp::Reverse(k))) else { return Plan::default() };
+    let trains_worker = |b: usize| g.building_kinds[b].faction == faction && g.building_kinds[b].trains.contains(&worker);
+    let Some(hall) = (0..g.building_kinds.len()).filter(|&b| trains_worker(b)).max_by_key(|&b| (owned.contains(&b), std::cmp::Reverse(b))) else { return Plan::default() };
+    let f = Facts { g, faction, owned };
+
+    // Supply: the building (other than the main one) or unit that gives the most
+    // for its cost.
+    let supply_building = f
+        .buildings()
+        .filter(|&b| b != hall && g.building_kinds[b].supply_provided2 > 0 && g.building_kinds[b].trains.is_empty())
+        .max_by_key(|&b| (g.building_kinds[b].supply_provided2 * 1000 / total(g.building_kinds[b].cost).max(1), b));
+    let supply_unit = f
+        .units()
+        .filter(|&u| g.units[u].supply_provided2 > 0 && f.producer(u).is_some())
+        .max_by_key(|&u| (g.units[u].supply_provided2 * 1000 / total(g.units[u].cost).max(1), u));
+    let fast = g.building_kinds[hall].slots > 1;
+
+    // The units worth making, best first. They have to be able to hit the ground.
+    let all: Vec<Candidate> = f.units().filter_map(|k| f.candidate(k)).collect();
+    let mut ground: Vec<Candidate> = all.iter().filter(|c| f.hits_ground(c.kind)).cloned().collect();
+    ground.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.kind.cmp(&b.kind)));
+    // The one that takes the least to unlock: the opening's unit.
+    let Some(core) = ground.iter().min_by(|a, b| a.tech_cost.cmp(&b.tech_cost).then(b.score.total_cmp(&a.score)).then(a.kind.cmp(&b.kind))).cloned() else {
+        return Plan { worker, supply_building, supply_unit, max_workers: 16, ..Plan::default() };
+    };
+
+    if style == Style::Simple {
+        let steps = core.tech.iter().map(|&b| Step { at: At::Workers(10), building: b, site: Site::Main }).collect();
+        return Plan {
+            worker,
+            supply_building,
+            supply_unit,
+            max_workers: 16,
+            fast_workers: if fast { 10 } else { 0 },
+            steps,
+            army: vec![(core.kind, 1)],
+            ..Plan::default()
+        };
+    }
+
+    // ---- The army ----
+    let best = ground[0].score;
+    let mut chosen: Vec<Candidate> = ground.iter().filter(|c| c.score * 10.0 >= best * 4.0).take(4).cloned().collect();
+    if !chosen.iter().any(|c| c.kind == core.kind) {
+        chosen.push(core.clone());
+    }
+    if !chosen.iter().any(|c| c.hits_air) {
+        // Something has to be able to shoot up.
+        let mut up: Vec<&Candidate> = all.iter().filter(|c| c.hits_air).collect();
+        up.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.kind.cmp(&b.kind)));
+        if let Some(c) = up.first() {
+            chosen.push((*c).clone());
+        }
+    }
+    let sum: f64 = chosen.iter().map(|c| c.score).sum();
+    let army: Vec<(usize, u32)> = chosen.iter().map(|c| (c.kind, ((c.score / sum * 20.0).round() as u32).max(1))).collect();
+    // Unlocked cheapest first.
+    chosen.sort_by(|a, b| a.tech_cost.cmp(&b.tech_cost).then(b.score.total_cmp(&a.score)).then(a.kind.cmp(&b.kind)));
+
+    // A healer, if the faction has one: a unit with no attack that heals.
+    let mut have = f.owned.clone();
+    have.extend(chosen.iter().flat_map(|c| c.tech.iter().copied()));
+    let healer = f
+        .units()
+        .filter(|&u| g.units[u].gather.is_empty() && g.combat_kinds[u].attacks.is_empty() && g.combat_kinds[u].abilities.iter().any(|a| matches!(a.rules, AbilityRules::Heal { .. })))
+        .filter_map(|u| f.producer(u).map(|p| (u, p)))
+        .min_by_key(|&(u, p)| (f.cost_of(&f.unit_tech(u, p, &have)), u));
+    let mut healer_tech: Vec<usize> = Vec::new();
+    if let Some((u, p)) = healer {
+        // Its buildings count from the opening unit's alone, since it goes up early.
+        let mut early = f.owned.clone();
+        early.extend(core.tech.iter().copied());
+        healer_tech = f.unit_tech(u, p, &early);
+    }
+    // One for every six supply of army.
+    let support: Vec<(usize, u32)> = healer.iter().map(|&(u, _)| (u, 6)).collect();
+
+    // ---- Research: whatever improves the army, best value first ----
+    struct Res {
+        id: String,
+        building: usize,
+        value: f64,
+    }
+    let improves = |unit: usize, id: &str| g.combat_kinds[unit].research.iter().any(|r| r.0 == id) || g.combat_kinds[unit].abilities.iter().any(|a| a.research.as_deref() == Some(id));
+    let mut research: Vec<Res> = Vec::new();
+    for b in f.buildings() {
+        for r in &g.building_kinds[b].research {
+            let benefit: u32 = army.iter().filter(|(u, _)| improves(*u, &r.id)).map(|(_, s)| *s).sum::<u32>() + support.iter().filter(|(u, _)| improves(*u, &r.id)).count() as u32 * 2;
+            if benefit > 0 {
+                research.push(Res { id: r.id.clone(), building: b, value: benefit as f64 / total(r.cost).max(1) as f64 });
+            }
+        }
+    }
+    research.sort_by(|a, b| b.value.total_cmp(&a.value).then(a.id.cmp(&b.id)));
+
+    // ---- The buildings, in order ----
+    // Each entry goes up at the next worker count on the timetable.
+    let mut queue: Vec<usize> = Vec::new();
+    let mut have = f.owned.clone();
+    let add = |queue: &mut Vec<usize>, have: &mut BTreeSet<usize>, bs: Vec<usize>| {
+        for b in bs {
+            have.insert(b);
+            queue.push(b);
+        }
+    };
+    let hall_army = core.producer == hall;
+    // The opening unit's buildings, and a second place to make it.
+    let first = f.needs(&core.tech, &have);
+    add(&mut queue, &mut have, first);
+    if !hall_army {
+        queue.push(core.producer);
+    }
+    // Then the rest of the army's, cheapest first, with the healer's and the
+    // buildings for the best research fitted in after the second unit.
+    let mut lab_added = false;
+    let labs = |queue: &mut Vec<usize>, have: &mut BTreeSet<usize>, most: usize| {
+        for r in research.iter().take(most) {
+            let extra = f.needs(&[r.building], have);
+            // Only a building that's cheap to add from here.
+            if f.cost_of(&extra) <= 250 {
+                for b in extra {
+                    have.insert(b);
+                    queue.push(b);
+                }
+            }
+        }
+    };
+    let heal = f.needs(&healer_tech, &have);
+    add(&mut queue, &mut have, heal);
+    for (i, c) in chosen.iter().enumerate() {
+        let tech = f.needs(&c.tech, &have);
+        add(&mut queue, &mut have, tech);
+        if i >= 1 && !lab_added {
+            labs(&mut queue, &mut have, 3);
+            lab_added = true;
+        }
+    }
+    labs(&mut queue, &mut have, 8);
+    // A third place to make the opening unit.
+    if !hall_army {
+        queue.push(core.producer);
+    }
+    // The timetable, in workers. A side whose main building makes its army takes a
+    // second one first, for production as much as for income.
+    let timetable: &[usize] = if hall_army { &[11, 16, 20, 23, 26, 29, 32, 35, 38, 41, 44] } else { &[10, 12, 16, 21, 23, 26, 28, 31, 35, 38, 41, 44] };
+    let mut steps: Vec<Step> = queue.iter().zip(timetable).map(|(&b, &w)| Step { at: At::Workers(w), building: b, site: Site::Main }).collect();
+    let expansions: &[usize] = if hall_army { &[10, 28, 40] } else { &[18, 34, 44] };
+    for (i, &w) in expansions.iter().enumerate() {
+        steps.push(Step { at: At::Workers(w), building: hall, site: Site::Expansion });
+        if hall_army && i == 0 {
+            // And another at home later, for more production.
+            steps.push(Step { at: At::Workers(24), building: hall, site: Site::Main });
+        }
+    }
+    // Energy, if anything planned costs any.
+    let energy_building = f.buildings().filter(|&b| g.building_kinds[b].on_node == Some(Resource::Energy)).min_by_key(|&b| (total(g.building_kinds[b].cost), b));
+    let wants_energy = chosen.iter().any(|c| c.uses_energy) || support.iter().any(|(u, _)| g.units[*u].cost.energy > 0) || queue.iter().any(|&b| g.building_kinds[b].cost.energy > 0);
+    if let (Some(e), true) = (energy_building, wants_energy) {
+        for w in [if hall_army { 13 } else { 14 }, 26, 38] {
+            steps.push(Step { at: At::Workers(w), building: e, site: Site::Energy });
+        }
+    }
+    // A building that shoots at the ground, if there is one: two early, in front
+    // of the base nearest the enemy, and more when the enemy's army is ahead.
+    let defense = f
+        .buildings()
+        .filter(|&b| g.building_combat[b].attacks.iter().any(|a| a.targets != Targets::Air))
+        .min_by_key(|&b| (f.cost_of(&f.needs(&[b], &f.owned)), b));
+    if let Some(d) = defense
+        && f.needs(&[d], &have).len() == 1
+    {
+        for w in [16, 18] {
+            steps.push(Step { at: At::Workers(w), building: d, site: Site::Defense });
+        }
+    }
+    steps.sort_by_key(|s| match s.at {
+        At::Workers(w) => w,
+        At::Time(t) => t as usize,
+    });
+
+    // More production when money piles up: the buildings that make the army.
+    let mut scale: Vec<(usize, usize)> = Vec::new();
+    for c in &chosen {
+        if !scale.iter().any(|s| s.0 == c.producer) {
+            scale.push((c.producer, if c.producer == core.producer { 6 } else { 3 }));
+        }
+    }
+
+    // Against invisibility: the cheapest building that detects, one per base, and
+    // whatever it needs first.
+    let mut detection: Vec<(usize, Count)> = Vec::new();
+    if let Some(d) = f.buildings().filter(|&b| g.building_combat[b].detects).min_by_key(|&b| (f.cost_of(&f.needs(&[b], &f.owned)), b)) {
+        let needs = f.needs(&[d], &f.owned);
+        detection.extend(needs.iter().filter(|&&b| b != d).map(|&b| (b, Count::One)));
+        detection.push((d, Count::PerBase));
+    }
+
+    Plan {
+        worker,
+        supply_building,
+        supply_unit,
+        max_workers: 48,
+        fast_workers: if fast { 16 } else { 0 },
+        steps,
+        army,
+        support,
+        adapt: true,
+        research: true,
+        scale,
+        detection,
+        defense: defense.map(|d| (d, 5)),
+    }
+}
+
+/// Whether a research improves a unit: one of its numbers, or an ability of its.
+pub fn improves(g: &Game, unit: usize, research: &str) -> bool {
+    g.combat_kinds[unit].research.iter().any(|r| r.0 == research) || g.combat_kinds[unit].abilities.iter().any(|a| a.research.as_deref() == Some(research))
+}
+
+/// What a unit is worth in resources. A form a unit switches to for free is worth
+/// what the unit is; something that can't be bought is priced by its strength.
+pub fn worth(g: &Game, kind: usize) -> u32 {
+    let own = total(g.units[kind].cost);
+    if own > 0 {
+        return own;
+    }
+    let from = (0..g.units.len())
+        .filter(|&k| total(g.units[k].cost) > 0 && g.combat_kinds[k].abilities.iter().any(|a| matches!(&a.rules, AbilityRules::Transform { into } if into.contains(&kind))))
+        .map(|k| total(g.units[k].cost))
+        .min();
+    from.unwrap_or((kind_power(g, kind) / 5).max(10) as u32)
+}
+
+/// How well one kind of unit does against another for the same money, from 0
+/// (does them no harm) to 1000 (destroys them and isn't hurt): the share of the
+/// enemy's health it removes, marked down by half the share of its own it loses.
+/// Found by trying it: two practice fights on open ground, with the tactical
+/// layer running this player's side.
+pub fn efficiency(base: &Game, me: u8, mine: usize, theirs: usize) -> u32 {
+    let (cm, ce) = (worth(base, mine), worth(base, theirs));
+    let budget = cm.max(ce).max(600);
+    let (mut nm, mut ne) = ((budget / cm).clamp(1, 36), (budget / ce).clamp(1, 36));
+    // If one side hit the limit, the other is cut to the same money.
+    let spent = (nm * cm).min(ne * ce);
+    nm = (spent / cm).max(1).min(nm);
+    ne = (spent / ce).max(1).min(ne);
+    let mut sum = 0;
+    for trial in 0..2 {
+        let (first, second) = if me == 1 { ([(mine, nm)], [(theirs, ne)]) } else { ([(theirs, ne)], [(mine, nm)]) };
+        let r = duel_kinds(base, &first, &second, me, trial, Switches::default());
+        let (kept, theirs_left) = if me == 1 { (r.health[0], r.health[1]) } else { (r.health[1], r.health[0]) };
+        sum += (1000 - theirs_left.min(1000)) * (500 + kept.min(1000) / 2) / 1000;
+    }
+    sum / 2
+}
+
+/// An army to make, and what has to be built for it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Composition {
+    /// Unit kinds and their shares.
+    pub army: Vec<(usize, u32)>,
+    /// The buildings still needed, grouped by the unit they're for, cheapest
+    /// group first, requirements first within a group.
+    pub tech: Vec<Vec<usize>>,
+}
+
+/// Chooses the army again once the enemy's has been seen.
+pub struct Composer {
+    me: u8,
+    /// Every fighting unit the faction can train.
+    candidates: Vec<Candidate>,
+    /// Practice fights already tried: (mine, theirs) to efficiency.
+    tried: BTreeMap<(usize, usize), u32>,
+    /// The enemy kinds the last choice was made against.
+    against: Vec<usize>,
+}
+
+impl Composer {
+    pub fn new(g: &Game, me: u8) -> Composer {
+        let faction = g.player(me).faction;
+        let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
+        let f = Facts { g, faction, owned };
+        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new() }
+    }
+
+    /// The army to make against what's been seen of the enemy's (`mix`: unit kinds
+    /// and the strength seen of each), and the buildings it needs that aren't in
+    /// `built` (standing, started or on the list). `finished` is the buildings that
+    /// are up. `None` while nothing's been seen, or if nothing can hurt it.
+    pub fn compose(&mut self, g: &Game, mix: &[(usize, i64)], built: &BTreeSet<usize>, finished: &BTreeSet<usize>) -> Option<Composition> {
+        // The kinds that make up most of it: up to four, each a tenth or more.
+        let all: i64 = mix.iter().map(|m| m.1).sum();
+        let main: Vec<(usize, i64)> = mix.iter().copied().filter(|m| m.1 * 10 >= all).take(4).collect();
+        let weight: i64 = main.iter().map(|m| m.1).sum();
+        if weight <= 0 {
+            return None;
+        }
+        self.against = main.iter().map(|m| m.0).collect();
+        let mut scored: Vec<(f64, usize)> = Vec::new();
+        // The best of what can be made already, so production never waits on a
+        // building: (efficiency, candidate).
+        let mut ready: Option<(f64, usize)> = None;
+        for (i, c) in self.candidates.iter().enumerate() {
+            let mut eff = 0.0;
+            for &(theirs, w) in &main {
+                let me = self.me;
+                let e = *self.tried.entry((c.kind, theirs)).or_insert_with(|| efficiency(g, me, c.kind, theirs));
+                eff += e as f64 / 1000.0 * w as f64 / weight as f64;
+            }
+            // Marked down for what would have to be built first.
+            let missing: u32 = c.tech.iter().filter(|b| !built.contains(b)).map(|&b| total(g.building_kinds[b].cost)).sum();
+            scored.push((eff * eff / (1.0 + missing as f64 / 1000.0), i));
+            if c.tech.iter().all(|b| finished.contains(b)) && ready.is_none_or(|r| eff * eff > r.0) {
+                ready = Some((eff * eff, i));
+            }
+        }
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        let best = scored.first()?.0;
+        if best < 0.01 {
+            return None;
+        }
+        let mut chosen: Vec<(f64, usize)> = scored.into_iter().filter(|s| s.0 * 2.0 >= best).take(4).collect();
+        if let Some(r) = ready
+            && r.0 > 0.0
+            && !chosen.iter().any(|c| c.1 == r.1)
+        {
+            chosen.push(r);
+        }
+        let sum: f64 = chosen.iter().map(|s| s.0).sum();
+        let mut army: Vec<(usize, u32)> = chosen.iter().map(|&(s, i)| (self.candidates[i].kind, ((s / sum * 20.0).round() as u32).max(1))).collect();
+        // Something that can shoot up, in case: a sixth of the army, from what can
+        // be made already.
+        if !chosen.iter().any(|c| self.candidates[c.1].hits_air) {
+            let up = self.candidates.iter().filter(|c| c.hits_air && c.tech.iter().all(|b| finished.contains(b))).max_by(|a, b| a.score.total_cmp(&b.score).then(b.kind.cmp(&a.kind)));
+            if let Some(c) = up {
+                let shares: u32 = army.iter().map(|a| a.1).sum();
+                army.push((c.kind, (shares / 5).max(1)));
+            }
+        }
+        // What they need, cheapest to unlock first.
+        let missing = |i: usize| -> u32 { self.candidates[i].tech.iter().filter(|b| !built.contains(b)).map(|&b| total(g.building_kinds[b].cost)).sum() };
+        let mut order: Vec<usize> = chosen.iter().map(|c| c.1).collect();
+        order.sort_by_key(|&i| (missing(i), i));
+        let mut listed: Vec<usize> = Vec::new();
+        let mut tech: Vec<Vec<usize>> = Vec::new();
+        for i in order {
+            let group: Vec<usize> = self.candidates[i].tech.iter().copied().filter(|b| !built.contains(b) && !listed.contains(b)).collect();
+            if !group.is_empty() {
+                listed.extend(group.iter().copied());
+                tech.push(group);
+            }
+        }
+        Some(Composition { army, tech })
+    }
+
+    /// The building that trains a unit kind.
+    pub fn producer(&self, kind: usize) -> Option<usize> {
+        self.candidates.iter().find(|c| c.kind == kind).map(|c| c.producer)
+    }
+
+    /// The enemy unit kinds the army was last chosen against.
+    pub fn against(&self) -> &[usize] {
+        &self.against
+    }
+}
+
+/// The plan, written out with names, to read.
+pub fn describe(g: &Game, plan: &Plan) -> String {
+    let b = |k: usize| g.building_kinds[k].name.clone();
+    let u = |k: usize| g.world.kinds[k].name.clone();
+    let mut out = String::new();
+    out += &format!("worker: {} (up to {}{})\n", u(plan.worker), plan.max_workers, if plan.fast_workers > 0 { format!(", nothing but workers until {}", plan.fast_workers) } else { String::new() });
+    let supply: Vec<String> = plan.supply_building.map(b).into_iter().chain(plan.supply_unit.map(u)).collect();
+    out += &format!("supply: {}\n", supply.join(", "));
+    out += "buildings, by worker count:\n";
+    for s in &plan.steps {
+        let at = match s.at {
+            At::Workers(w) => format!("{w:>3}"),
+            At::Time(t) => format!("{t} s"),
+        };
+        let site = match s.site {
+            Site::Main => "",
+            Site::Expansion => " (expansion)",
+            Site::Energy => " (on energy)",
+            Site::Defense => " (in front)",
+        };
+        out += &format!("  {at}  {}{site}\n", b(s.building));
+    }
+    let shares: u32 = plan.army.iter().map(|a| a.1).sum::<u32>().max(1);
+    out += &format!("army, by supply: {}\n", plan.army.iter().map(|(k, s)| format!("{} {}%", u(*k), s * 100 / shares)).collect::<Vec<_>>().join(", "));
+    for (k, per) in &plan.support {
+        out += &format!("and one {} for every {per} supply of army\n", u(*k));
+    }
+    if plan.research {
+        out += "research: whatever improves the army most for its cost\n";
+    }
+    if !plan.scale.is_empty() {
+        out += &format!("more production when money piles up: {}\n", plan.scale.iter().map(|(k, n)| format!("{} (up to {n})", b(*k))).collect::<Vec<_>>().join(", "));
+    }
+    if let Some((d, n)) = plan.defense {
+        out += &format!("when the enemy's army is ahead: {} (up to {n})\n", b(d));
+    }
+    if !plan.detection.is_empty() {
+        out += &format!("when the enemy shows invisibility: {}\n", plan.detection.iter().map(|(k, c)| format!("{}{}", b(*k), if *c == Count::PerBase { " at each base" } else { "" })).collect::<Vec<_>>().join(", "));
+    }
+    out
+}

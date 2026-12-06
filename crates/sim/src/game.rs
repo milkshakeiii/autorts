@@ -423,9 +423,16 @@ impl Game {
 
     /// A match on the demo map, with each player's faction (0 Terran, 1 Zerg).
     pub fn on_demo_map(player_factions: &[usize]) -> Game {
-        use crate::data::{RULES_TOML, TERRAN_TOML, ZERG_TOML};
-        use crate::map::DEMO_MAP;
+        use crate::data::{TERRAN_TOML, ZERG_TOML};
         let factions = vec![Faction::parse(TERRAN_TOML).unwrap(), Faction::parse(ZERG_TOML).unwrap()];
+        Game::on_demo_map_with(factions, player_factions)
+    }
+
+    /// A match on the demo map between any factions: each player's is an index
+    /// into `factions`.
+    pub fn on_demo_map_with(factions: Vec<Faction>, player_factions: &[usize]) -> Game {
+        use crate::data::RULES_TOML;
+        use crate::map::DEMO_MAP;
         Game::new(
             Map::parse(DEMO_MAP).unwrap(),
             toml::from_str(DEMO_RESOURCES).unwrap(),

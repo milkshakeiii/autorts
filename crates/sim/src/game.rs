@@ -199,6 +199,8 @@ pub enum Task {
     Gather { resource: Resource, node: Option<usize>, phase: GatherPhase },
     Build { kind: usize, x: i32, y: i32, waited: u32 },
     Constructing { building: u32 },
+    /// On the way to carry on a building whose worker was killed or called away.
+    Resume { building: u32, waited: u32 },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -718,7 +720,7 @@ impl Game {
                 continue;
             }
             let busy = match self.tasks.get(&u.id) {
-                Some(Task::Build { .. }) | Some(Task::Constructing { .. }) => continue,
+                Some(Task::Build { .. }) | Some(Task::Constructing { .. }) | Some(Task::Resume { .. }) => continue,
                 Some(Task::Gather { resource: Resource::Energy, .. }) => 1,
                 Some(Task::Gather { phase: GatherPhase::ToDropoff { .. }, .. }) => 1,
                 _ => 0,
@@ -778,12 +780,17 @@ impl Game {
             let kind = self.buildings[bi].kind;
             if !self.buildings[bi].complete {
                 // A building whose worker stays only grows while the worker is there.
+                let id = self.buildings[bi].id;
                 if let Some(w) = self.buildings[bi].builder
-                    && self.world.unit(w).is_none()
+                    && (self.world.unit(w).is_none() || self.tasks.get(&w) != Some(&Task::Constructing { building: id }))
                 {
                     self.buildings[bi].builder = None;
                 }
                 if self.buildings[bi].needs_builder && self.buildings[bi].builder.is_none() {
+                    // Left unfinished: once a second, look for a worker to carry on.
+                    if (self.world.tick + id as u64).is_multiple_of(TICKS_PER_SECOND as u64) {
+                        self.send_to_resume(bi);
+                    }
                     continue;
                 }
                 let k = &self.building_kinds[kind];
@@ -907,8 +914,65 @@ impl Game {
                         self.tasks.insert(id, Task::Idle);
                     }
                 }
+                Task::Resume { building, waited } => self.step_resume(id, building, waited),
             }
         }
+    }
+
+    /// Sends the nearest worker that's at work to carry on an unfinished building
+    /// that has lost its worker, unless one's already coming or there are enemies
+    /// in sight around it.
+    fn send_to_resume(&mut self, bi: usize) {
+        let (id, owner, kind) = (self.buildings[bi].id, self.buildings[bi].owner, self.buildings[bi].kind);
+        if self.tasks.values().any(|t| matches!(t, Task::Resume { building, .. } if *building == id)) {
+            return;
+        }
+        let site = self.building_center(&self.buildings[bi]);
+        let danger = self.world.units.iter().any(|u| {
+            u.owner != owner && u.pos.dist(site) < 8 * TILE as i64 && !self.combat_kinds[u.kind].attacks.is_empty() && self.can_see(owner, crate::combat::Target::Unit(u.id))
+        });
+        if danger {
+            return;
+        }
+        let worker = self
+            .world
+            .units
+            .iter()
+            .filter(|u| u.owner == owner && !u.hidden && self.units[u.kind].build.as_ref().is_some_and(|(_, ks)| ks.contains(&kind)))
+            .filter(|u| matches!(self.tasks.get(&u.id), Some(Task::Idle) | Some(Task::Gather { .. })))
+            .min_by_key(|u| (u.pos.dist(site), u.id))
+            .map(|u| u.id);
+        if let Some(w) = worker {
+            self.leave_gathering(w);
+            self.tasks.insert(w, Task::Resume { building: id, waited: 0 });
+        }
+    }
+
+    fn step_resume(&mut self, id: u32, building: u32, waited: u32) {
+        let Some(bi) = self.building_index(building) else {
+            self.tasks.insert(id, Task::Idle);
+            return;
+        };
+        let b = &self.buildings[bi];
+        if b.complete || b.builder.is_some() || waited > 60 * TICKS_PER_SECOND {
+            self.tasks.insert(id, Task::Idle);
+            return;
+        }
+        let k = &self.building_kinds[b.kind];
+        let rect = (b.x * TILE, b.y * TILE, k.w * TILE, k.h * TILE);
+        let u = self.world.unit(id).unwrap();
+        let r = self.world.kinds[u.kind].radius as i64;
+        if dist_to_rect(u.pos, rect) > r + REACH {
+            if !u.is_moving() || waited == 0 {
+                let p = approach_point(u.pos, rect, r);
+                self.world.order_move(&[id], p);
+            }
+            self.tasks.insert(id, Task::Resume { building, waited: waited + 1 });
+            return;
+        }
+        self.world.order_stop(&[id]);
+        self.buildings[bi].builder = Some(id);
+        self.tasks.insert(id, Task::Constructing { building });
     }
 
     fn step_build(&mut self, id: u32, kind: usize, x: i32, y: i32, waited: u32) {
@@ -1482,6 +1546,58 @@ mod tests {
         }
         assert!(started && g.buildings.iter().any(|b| b.kind == depot && b.complete));
         assert_eq!(g.player(1).supply_cap2, cap + 16);
+    }
+
+    #[test]
+    fn an_unfinished_building_that_loses_its_worker_gets_another() {
+        let mut g = Game::demo();
+        rich(&mut g, 1);
+        g.step();
+        let depot = g.building_kind_index(0, "supply_depot").unwrap();
+        let (x, y) = spot(&g, 1, depot);
+        let first = g.order_build(1, depot, x, y).unwrap();
+        let mut left = 0;
+        for _ in 0..90 * TICKS_PER_SECOND {
+            g.step();
+            let Some(b) = g.buildings.iter().find(|b| b.kind == depot) else { continue };
+            if b.builder == Some(first) && b.build_ticks_left < 200 {
+                // Partly built: the worker dies.
+                left = b.build_ticks_left;
+                g.kill_unit(first);
+                break;
+            }
+        }
+        assert!(left > 0, "the depot was started");
+        // It stops growing, another SCV comes, and it's finished.
+        g.step();
+        g.step();
+        let b = g.buildings.iter().find(|b| b.kind == depot).unwrap();
+        assert!(b.builder.is_none() && b.build_ticks_left >= left - 1);
+        for _ in 0..60 * TICKS_PER_SECOND {
+            g.step();
+        }
+        let b = g.buildings.iter().find(|b| b.kind == depot).unwrap();
+        assert!(b.complete, "another worker finished it");
+
+        // A worker called away stops building too, and comes back or is replaced.
+        // (On open ground, so it isn't walled in by the first.)
+        let (sx, sy) = g.start_tile(1).unwrap();
+        let open = |x: i32, y: i32| (-2..=2).all(|oy| (-2..=2).all(|ox| g.can_place(1, depot, x + ox, y + oy)));
+        let (x, y) = (0..12).flat_map(|d| [(sx + d, sy + 8), (sx + 8, sy + d)]).find(|&(x, y)| open(x, y)).unwrap();
+        let second = g.order_build(1, depot, x, y).unwrap();
+        for _ in 0..90 * TICKS_PER_SECOND {
+            g.step();
+            if g.buildings.iter().any(|b| b.kind == depot && b.builder == Some(second)) {
+                break;
+            }
+        }
+        g.order_move_units(&[second], Pos::tile_center(x + 8, y));
+        g.step();
+        assert!(g.buildings.iter().any(|b| b.kind == depot && !b.complete && b.builder.is_none()));
+        for _ in 0..60 * TICKS_PER_SECOND {
+            g.step();
+        }
+        assert_eq!(g.buildings.iter().filter(|b| b.kind == depot && b.complete).count(), 2);
     }
 
     #[test]

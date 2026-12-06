@@ -40,6 +40,7 @@ pub fn terran_v0() -> Plan {
         scale: vec![("barracks", 6), ("factory", 3)],
         detection: vec![("engineering_bay", Count::One), ("missile_turret", Count::PerBase)],
         morphs: vec![],
+        defense: None,
     }
 }
 
@@ -72,6 +73,7 @@ pub fn zerg_v0() -> Plan {
         scale: vec![("hatchery", 6)],
         detection: vec![("evolution_chamber", Count::One), ("spore_colony", Count::PerBase)],
         morphs: vec![],
+        defense: Some(("sunken_colony", 5)),
     }
 }
 

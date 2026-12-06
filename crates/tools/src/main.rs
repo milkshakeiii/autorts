@@ -363,6 +363,7 @@ fn matches(args: &[String]) -> ExitCode {
     // wins, losses, stalls, and total minutes, for each pairing.
     let mut table = vec![(0u32, 0u32, 0u32, 0.0f64); configs.len()];
     let mut stalled = Vec::new();
+    let mut lost = Vec::new();
     for (c, setup, r) in &results {
         let o = match r {
             Ok(o) => o,
@@ -375,7 +376,10 @@ fn matches(args: &[String]) -> ExitCode {
         let t = &mut table[*c];
         match o.winner {
             Some(w) if w == a_player => t.0 += 1,
-            Some(_) => t.1 += 1,
+            Some(_) => {
+                t.1 += 1;
+                lost.push(setup.to_line());
+            }
             None => {
                 t.2 += 1;
                 stalled.push(setup.clone());
@@ -411,6 +415,9 @@ fn matches(args: &[String]) -> ExitCode {
     }
     for start in 1..=2u8 {
         line(&format!("from start {start}"), sum(&|c| c.2 == start));
+    }
+    for l in &lost {
+        println!("  lost: {l}");
     }
     if stalled.is_empty() {
         println!("  no match stalled");
@@ -488,11 +495,7 @@ fn one_match(setup: &autorts_bot::matches::Setup, log: bool) -> Result<(), Strin
 /// units' own reflexes the other; then the same with the sides swapped. Shows
 /// what the tactical layer's small decisions are worth.
 fn duels() -> ExitCode {
-    use autorts_bot::intel::Intel;
-    use autorts_bot::tactics::Tactics;
-    use autorts_sim::fights::{flat_game, place};
-    use autorts_sim::terrain::Pos;
-    type Side = &'static [(&'static str, u32)];
+    use autorts_bot::duel::{Side, Switches, duel};
     let fights: &[(&str, Side, Side)] = &[
         ("12 Marines each", &[("marine", 12)], &[("marine", 12)]),
         ("24 Zerglings each", &[("zergling", 24)], &[("zergling", 24)]),
@@ -508,55 +511,23 @@ fn duels() -> ExitCode {
         ("3 Lurkers and 8 Zerglings vs 14 Marines", &[("lurker", 3), ("zergling", 8)], &[("marine", 14)]),
     ];
     const TRIALS: u64 = 24;
+    // Switches, to see what each decision is worth on its own.
+    let sw = Switches {
+        pull_back: std::env::var("NO_PULL").is_err(),
+        focus: std::env::var("NO_FOCUS").is_err(),
+        kite: std::env::var("NO_KITE").is_err(),
+        swap_sides: std::env::var("SWAP_SIDES").is_ok(),
+    };
     println!("{:<62} {:>24} {:>24} {:>24}", "average units left, west : east (west's wins)", "reflexes only", "tactics west", "tactics east");
     for (name, west, east) in fights {
         let mut cells = Vec::new();
         for who in [0u8, 1, 2] {
             let (mut wl, mut el, mut wins) = (0usize, 0usize, 0u32);
             for trial in 0..TRIALS {
-                // Each trial starts from slightly different places.
-                let mut rng = Rng::new(trial * 977 + 5);
-                let mut g = flat_game(64, 40);
-                let (wp, ep) = ((14 + rng.below(4) as i32, 16 + rng.below(9) as i32), (33 + rng.below(4) as i32, 16 + rng.below(9) as i32));
-                let mut ids = [Vec::new(), Vec::new()];
-                // SWAP_SIDES puts player 1 on the east, to tell a bias by player from one by place.
-                let (wp, ep) = if std::env::var("SWAP_SIDES").is_ok() { (ep, wp) } else { (wp, ep) };
-                for (i, (side, at)) in [(west, wp), (east, ep)].into_iter().enumerate() {
-                    for (j, (kind, n)) in side.iter().enumerate() {
-                        // Support and big units behind the front line.
-                        let back = if (i == 0) == (wp.0 < ep.0) { -(j as i32) * 3 } else { j as i32 * 3 };
-                        ids[i].extend(place(&mut g, i as u8 + 1, kind, *n, (at.0 + back, at.1)));
-                    }
-                }
-                let (wt, et) = (Pos::tile_center(wp.0, wp.1), Pos::tile_center(ep.0, ep.1));
-                g.order_attack_move(&ids[0], et);
-                g.order_attack_move(&ids[1], wt);
-                let mut bots: Vec<(Intel, Tactics, Pos)> = Vec::new();
-                for p in [1u8, 2] {
-                    if who == p {
-                        let intel = Intel::new(&g, p);
-                        let mut t = Tactics::new(&g, &intel, trial);
-                        t.pull_back = std::env::var("NO_PULL").is_err();
-                        t.focus = std::env::var("NO_FOCUS").is_err();
-                        t.kite = std::env::var("NO_KITE").is_err();
-                        bots.push((intel, t, if p == 1 { et } else { wt }));
-                    }
-                }
-                let fighting = |g: &autorts_sim::game::Game, p: u8| g.world.units.iter().any(|u| u.owner == p && (!g.combat_kinds[u.kind].attacks.is_empty() || g.world.kinds[u.kind].id == "lurker"));
-                let mut t = 0;
-                while t < 90 * TICKS_PER_SECOND && fighting(&g, 1) && fighting(&g, 2) {
-                    for (intel, tac, obj) in bots.iter_mut() {
-                        tac.skirmish(&mut g, intel, *obj);
-                    }
-                    g.step();
-                    t += 1;
-                }
-                let left = |p: u8| g.world.units.iter().filter(|u| u.owner == p).count();
-                wl += left(1);
-                el += left(2);
-                if !fighting(&g, 2) && fighting(&g, 1) {
-                    wins += 1;
-                }
+                let r = duel(west, east, who, trial, sw);
+                wl += r.left[0];
+                el += r.left[1];
+                wins += (r.winner == Some(1)) as u32;
             }
             cells.push(format!("{:.1} : {:.1} ({}/{})", wl as f64 / TRIALS as f64, el as f64 / TRIALS as f64, wins, TRIALS));
         }

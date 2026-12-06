@@ -34,6 +34,9 @@ pub enum Scene {
     Sprites(Box<SpriteDemo>),
     /// Stage 5: a match the player plays (see `play`).
     Play(Box<crate::play::Play>),
+    /// A match between two bots, to watch: a replay, since a setup always plays out
+    /// the same way.
+    Match { game: Box<Game>, bots: Vec<autorts_bot::Bot> },
 }
 
 impl Scene {
@@ -60,6 +63,12 @@ impl Scene {
         }
     }
 
+    /// A match between two bots.
+    pub fn bot_match(setup: &autorts_bot::matches::Setup) -> Result<Scene, String> {
+        let (game, bots) = setup.start()?;
+        Ok(Scene::Match { game: Box::new(game), bots: bots.into() })
+    }
+
     pub fn economy() -> Scene {
         Scene::Economy { game: Box::new(Game::demo()), openings: demo_openings() }
     }
@@ -84,7 +93,7 @@ impl Scene {
     pub fn world(&self) -> &World {
         match self {
             Scene::Movement { world, .. } => world,
-            Scene::Economy { game, .. } | Scene::Fight { game, .. } => &game.world,
+            Scene::Economy { game, .. } | Scene::Fight { game, .. } | Scene::Match { game, .. } => &game.world,
             Scene::Play(p) => &p.game.world,
             Scene::Sprites(d) => &d.world,
         }
@@ -93,7 +102,7 @@ impl Scene {
     pub fn game(&self) -> Option<&Game> {
         match self {
             Scene::Movement { .. } | Scene::Sprites(_) => None,
-            Scene::Economy { game, .. } | Scene::Fight { game, .. } => Some(game),
+            Scene::Economy { game, .. } | Scene::Fight { game, .. } | Scene::Match { game, .. } => Some(game),
             Scene::Play(p) => Some(&p.game),
         }
     }
@@ -166,6 +175,12 @@ impl Scene {
                 world.step();
             }
             Scene::Economy { game, openings } => autorts_sim::opening::step(game, openings),
+            Scene::Match { game, bots } => {
+                // The match stops when it's won.
+                if game.winner().is_none() {
+                    autorts_bot::matches::step(game, bots);
+                }
+            }
             Scene::Fight { game, .. } => game.step(),
             Scene::Sprites(d) => d.step(),
             Scene::Play(p) => p.step(),

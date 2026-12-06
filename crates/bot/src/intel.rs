@@ -37,10 +37,15 @@ pub struct Intel {
     pub known: BTreeMap<u32, Known>,
     /// The enemy has shown a unit that can turn invisible.
     pub seen_invisible: bool,
-    /// The strongest enemy army seen lately. It fades over a few minutes.
+    /// The enemy's army as far as it's known: the strength of every enemy fighter
+    /// seen in the last few minutes and not known to be dead.
     pub enemy_power: i64,
+    /// Those fighters: strength and when last seen, by unit id.
+    army_seen: BTreeMap<u32, (i64, u64)>,
     /// Enemy units in sight, refreshed by `look`.
     pub seen: Vec<Seen>,
+    /// The ones in sight at the last `update`.
+    last_seen: Vec<u32>,
     /// Enemy units near this player's buildings and workers, and their strength.
     pub threat: Option<(Pos, i64)>,
     /// Each unit kind's fighting strength at full health.
@@ -49,6 +54,8 @@ pub struct Intel {
     pub building_power: Vec<i64>,
     /// Places already searched for hidden buildings, since the last was found.
     pub searched: Vec<(i32, i32)>,
+    /// The tick the enemy's start was last in sight, if it ever was.
+    pub scouted_at: Option<u64>,
 }
 
 /// A unit kind's fighting strength, from its numbers alone: the root of damage a
@@ -115,13 +122,16 @@ impl Intel {
             known: BTreeMap::new(),
             seen_invisible: false,
             enemy_power: 0,
+            army_seen: BTreeMap::new(),
             seen: Vec::new(),
+            last_seen: Vec::new(),
             threat: None,
             power: (0..g.units.len()).map(|k| kind_power(g, k)).collect(),
             building_power: (0..g.building_kinds.len())
                 .map(|k| attack_power(&g.building_combat[k].attacks, g.building_kinds[k].hp))
                 .collect(),
             searched: Vec::new(),
+            scouted_at: None,
         }
     }
 
@@ -165,15 +175,31 @@ impl Intel {
         let me = self.me;
         self.known.retain(|id, k| g.building(*id).is_some() || !g.visible(me, k.x, k.y));
         if !self.seen_invisible {
-            self.seen_invisible = self.seen.iter().any(|s| {
-                let hides = |k: usize| g.combat_kinds[k].abilities.iter().any(|a| matches!(a.rules, AbilityRules::Invisibility { .. }));
-                hides(s.kind)
-                    || g.combat_kinds[s.kind].abilities.iter().any(|a| matches!(&a.rules, AbilityRules::Transform { into } if into.iter().any(|&k| hides(k))))
+            // Seeing a unit that can hide whenever it likes is warning enough. One
+            // that needs research first only counts once it's been seen to vanish:
+            // in sight a second ago, and now gone from a place still in view.
+            let free = |k: usize| g.combat_kinds[k].abilities.iter().any(|a| matches!(a.rules, AbilityRules::Invisibility { .. }) && a.research.is_none());
+            let shown = self.seen.iter().any(|s| {
+                free(s.kind) || g.combat_kinds[s.kind].abilities.iter().any(|a| a.research.is_none() && matches!(&a.rules, AbilityRules::Transform { into } if into.iter().any(|&k| free(k))))
             });
+            let me = self.me;
+            let vanished = self.last_seen.iter().any(|&id| {
+                g.invisible(id) && !g.can_see(me, Target::Unit(id)) && g.world.unit(id).is_some_and(|u| g.visible(me, u.pos.tile().0, u.pos.tile().1))
+            });
+            self.seen_invisible = shown || vanished;
+        }
+        self.last_seen = self.seen.iter().map(|s| s.id).collect();
+        let (hx, hy) = self.enemy_home.tile();
+        if g.visible(self.me, hx, hy) {
+            self.scouted_at = Some(g.world.tick);
         }
         // The enemy's army, as far as it has shown itself: workers don't count.
-        let army: i64 = self.seen.iter().filter(|s| g.units[s.kind].gather.is_empty()).map(|s| s.power).sum();
-        self.enemy_power = army.max(self.enemy_power * 995 / 1000);
+        let tick = g.world.tick;
+        for s in self.seen.iter().filter(|s| g.units[s.kind].gather.is_empty() && self.power[s.kind] > 0) {
+            self.army_seen.insert(s.id, (s.power, tick));
+        }
+        self.army_seen.retain(|id, (_, at)| g.world.unit(*id).is_some() && tick < *at + 150 * 24);
+        self.enemy_power = self.army_seen.values().map(|v| v.0).sum();
         // Threats: enemy fighters within 10 tiles of one of this player's buildings.
         let near = 10 * TILE as i64;
         let mut sum = (0i64, 0i64, 0i64, 0i64);

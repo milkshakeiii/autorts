@@ -16,10 +16,13 @@
 //! - `idle`: nothing.
 
 pub mod build;
+pub mod duel;
 pub mod intel;
 pub mod matches;
 pub mod plans;
 pub mod tactics;
+#[cfg(test)]
+mod tests;
 
 use autorts_sim::combat::Order;
 use autorts_sim::game::Game;
@@ -57,7 +60,9 @@ impl Bot {
         let (builder, tactics, timed) = match name {
             "v0" => {
                 let plan = if terran { plans::terran_v0() } else { plans::zerg_v0() };
-                (Some(Builder::new(g, player, plan, rng.next_u64())), Some(Tactics::new(g, &intel, rng.next_u64())), None)
+                let mut tactics = Tactics::new(g, &intel, rng.next_u64());
+                tactics.scouting = true;
+                (Some(Builder::new(g, player, plan, rng.next_u64())), Some(tactics), None)
             }
             "ref0" => {
                 let plan = if terran { plans::terran_ref0() } else { plans::zerg_ref0() };

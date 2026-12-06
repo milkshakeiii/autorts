@@ -1,6 +1,6 @@
 //! Playing a match (stage 5): the player places buildings, queues units and
-//! research, and chooses what workers gather; the units themselves are left to the
-//! AI. The other side is a scripted opening until the bot exists.
+//! research, and chooses what workers gather; the bot's tactical layer runs the
+//! units. The other side is bot v0.
 //!
 //! Everything here works in logical pixels (the 960×540 framebuffer), so a test
 //! can play by "clicking" just as a person does. Every action is a button, and every
@@ -17,7 +17,6 @@
 use autorts_sim::combat::Target;
 use autorts_sim::data::{Cost, Resource};
 use autorts_sim::game::{Game, Job, Refusal, Task};
-use autorts_sim::opening::Opening;
 use autorts_sim::terrain::SUB;
 
 use crate::font::{ADVANCE, text, text_width};
@@ -92,8 +91,9 @@ pub enum Key {
 
 pub struct Play {
     pub game: Game,
-    /// The scripted players.
-    ai: Vec<Opening>,
+    /// The bots: the tactical layer for the player's units, and bot v0 for the
+    /// other side.
+    bots: Vec<autorts_bot::Bot>,
     pub me: u8,
     pub selection: Selection,
     /// The building being placed.
@@ -170,10 +170,11 @@ impl Play {
     pub fn new(faction: usize) -> Play {
         let other = 1 - faction;
         let game = Game::on_demo_map(&[faction, other]);
-        let ai = vec![if other == 0 { Opening::terran(2) } else { Opening::zerg(2) }];
+        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
+        let bots = Play::bots(&game, seed);
         Play {
             game,
-            ai,
+            bots,
             me: 1,
             selection: Selection::None,
             placing: None,
@@ -184,6 +185,17 @@ impl Play {
             drag: None,
             message: None,
         }
+    }
+
+    fn bots(game: &Game, seed: u64) -> Vec<autorts_bot::Bot> {
+        ["tactics", "v0"].iter().enumerate().map(|(i, name)| autorts_bot::Bot::new(name, game, i as u8 + 1, seed).expect("the bots exist")).collect()
+    }
+
+    /// The same match with a fixed seed, so tests repeat exactly.
+    pub fn with_seed(faction: usize, seed: u64) -> Play {
+        let mut p = Play::new(faction);
+        p.bots = Play::bots(&p.game, seed);
+        p
     }
 
     pub fn start_camera(&self) -> Camera {
@@ -208,7 +220,7 @@ impl Play {
         self.acc += SPEEDS[self.speed];
         while self.acc >= 100 {
             self.acc -= 100;
-            autorts_sim::opening::step(&mut self.game, &mut self.ai);
+            autorts_bot::matches::step(&mut self.game, &mut self.bots);
         }
         // Forget what's gone.
         match &mut self.selection {
@@ -735,7 +747,7 @@ impl Play {
                     if let Some(r) = g.jobs.get(&ids[0]) {
                         line(fb, &format!("GATHERS {}", if *r == Resource::Matter { "MATTER" } else { "ENERGY" }), palette::TEXT_DIM);
                     } else if u.owner == self.me {
-                        line(fb, "THE AI CONTROLS IT", palette::TEXT_DIM);
+                        line(fb, "THE BOT CONTROLS IT", palette::TEXT_DIM);
                     }
                 } else {
                     let workers = self.workers_selected().len();
@@ -794,7 +806,7 @@ mod tests {
 
     impl Player {
         fn new(faction: usize) -> Player {
-            let play = Play::new(faction);
+            let play = Play::with_seed(faction, 7);
             let cam = play.start_camera();
             Player { play, cam }
         }

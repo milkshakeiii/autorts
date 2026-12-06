@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use autorts_sim::combat::{AbilityRules, CastTarget, Order, Target};
 use autorts_sim::data::{AttackType, Targets};
-use autorts_sim::game::Game;
+use autorts_sim::game::{Game, Task};
 use autorts_sim::rng::Rng;
 use autorts_sim::terrain::{Pos, TILE, flow_field, downhill};
 use autorts_sim::world::TICKS_PER_SECOND;
@@ -101,6 +101,18 @@ pub struct Tactics {
     kinds: Vec<KindInfo>,
     /// Units backing away between shots.
     kiting: BTreeSet<u32>,
+    /// Whether to send a unit to look at the enemy's base now and then. Off for a
+    /// human player's side, whose workers aren't the bot's to send away.
+    pub scouting: bool,
+    scout: Option<u32>,
+    /// When a scout last got right up to the enemy's start.
+    looked_at: Option<u64>,
+    /// How far the scout has got: 0 on its way in, then the legs of its lap.
+    scout_leg: u8,
+    /// Worker scouts on their way home.
+    returning: BTreeSet<u32>,
+    next_scout: u64,
+    rng: Rng,
     /// Whether stepping back when hurt is on (a switch, for tests).
     pub pull_back: bool,
     /// Whether backing away between shots is on (a switch, for tests).
@@ -219,6 +231,13 @@ impl Tactics {
             path,
             kinds,
             kiting: BTreeSet::new(),
+            scouting: false,
+            scout: None,
+            looked_at: None,
+            scout_leg: 0,
+            returning: BTreeSet::new(),
+            next_scout: (140 + rng.below(30)) * TICKS_PER_SECOND as u64,
+            rng,
             pull_back: true,
             kite: true,
             focus: true,
@@ -259,7 +278,7 @@ impl Tactics {
             .copied()
             .filter(|&id| {
                 let (Some(u), Some(f)) = (g.world.unit(id), g.fighter(id)) else { return false };
-                if !self.kinds[u.kind].mobile || f.morph.is_some() || self.pulled.contains_key(&id) {
+                if !self.kinds[u.kind].mobile || f.morph.is_some() || self.pulled.contains_key(&id) || self.scout == Some(id) {
                     return false;
                 }
                 match &f.order {
@@ -340,7 +359,15 @@ impl Tactics {
             Mode::Gather => {
                 let pl = g.player(me);
                 let maxed = pl.supply_used2 as f64 >= g.rules.max_supply * 2.0 * 0.92;
-                let ready = all_power >= self.bar && all_power * 10 >= intel.enemy_power * 13;
+                // Having looked at the enemy lately, it's enough to be clearly the
+                // stronger. Without that, wait for a big army.
+                let looked = self.looked_at.is_some_and(|t| tick < t + 40 * TICKS_PER_SECOND as u64);
+                let enough = (self.bar / 2).max(intel.enemy_power * 14 / 10);
+                let ready = if looked { all_power >= enough } else { all_power >= self.bar.max(intel.enemy_power * 13 / 10) };
+                // Strong enough on what's known, but it's old news: look first.
+                if self.scouting && !looked && all_power >= enough && self.scout.is_none() {
+                    self.next_scout = self.next_scout.min(tick);
+                }
                 if intel.threat.is_none() && !fighters.is_empty() && (ready || maxed) {
                     self.mode = Mode::Attack;
                     self.army = fighters.iter().copied().collect();
@@ -352,7 +379,11 @@ impl Tactics {
                     Some(at) => {
                         let mine: i64 = army.iter().filter(|&&id| g.world.unit(id).is_some_and(|u| u.pos.dist(at) < 12 * T)).map(|&id| intel.unit_power(g, id)).sum();
                         let theirs = local_enemy(at);
-                        if theirs > 0 && mine * 10 < theirs * 8 {
+                        // Falling back only works before the fight is joined: once
+                        // the enemy is on top of the army, running just gets it shot
+                        // in the back.
+                        let joined = army.iter().filter(|&&id| g.world.unit(id).is_some_and(|u| intel.seen.iter().any(|s| s.pos.dist(u.pos) < 3 * T))).count();
+                        if theirs > 0 && mine * 10 < theirs * 8 && joined * 4 < army.len() {
                             // Losing: fall back, and come again stronger.
                             self.bar = (self.bar * 13 / 10).max(theirs * 3 / 2);
                             self.mode = Mode::Retreat(tick + 25 * TICKS_PER_SECOND as u64);
@@ -425,6 +456,89 @@ impl Tactics {
 
         self.support(g, intel, anchor.unwrap_or(rally), rally);
         self.workers(g, intel);
+        if self.scouting {
+            self.scout(g, intel, tick);
+        }
+    }
+
+    /// Sends one unit to look at the enemy's base now and then: a fast fighter if
+    /// there are a few, otherwise a worker. It runs a lap around the enemy's first
+    /// building, and turns back if it gets hurt.
+    fn scout(&mut self, g: &mut Game, intel: &Intel, tick: u64) {
+        let me = self.me;
+        match self.scout {
+            None => {
+                if tick < self.next_scout || self.mode == Mode::Attack {
+                    return;
+                }
+                let fighters: Vec<&autorts_sim::world::Unit> = g.world.units.iter().filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].fighter && self.kinds[u.kind].mobile).collect();
+                let pick = if fighters.len() >= 6 {
+                    fighters.iter().max_by_key(|u| (g.world.kinds[u.kind].speed, u.id)).map(|u| u.id)
+                } else {
+                    g.world
+                        .units
+                        .iter()
+                        .filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].worker && g.jobs.contains_key(&u.id) && matches!(g.tasks.get(&u.id), Some(autorts_sim::game::Task::Gather { .. })))
+                        .min_by_key(|u| (u.pos.dist(intel.enemy_home), u.id))
+                        .map(|u| u.id)
+                };
+                if let Some(id) = pick {
+                    g.order_move_units(&[id], intel.enemy_home);
+                    self.scout = Some(id);
+                    self.scout_leg = 0;
+                    self.army.remove(&id);
+                }
+            }
+            Some(id) => {
+                let state = g.world.unit(id).map(|u| (u.pos, u.kind, u.is_moving()));
+                let hp = g.fighter(id).map_or(0, |f| f.hp);
+                let again = tick + (80 + self.rng.below(40)) * TICKS_PER_SECOND as u64;
+                let Some((pos, kind, moving)) = state else {
+                    self.scout = None;
+                    self.next_scout = again;
+                    return;
+                };
+                // Once it's there it runs a lap around the enemy's first building,
+                // since it can't see far: only then has it had a proper look.
+                let lap = [(5, 0), (0, 5), (-5, 0), (0, -5)];
+                let goal = match self.scout_leg {
+                    0 => intel.enemy_home,
+                    n => {
+                        let (dx, dy) = lap[(n as usize - 1) % 4];
+                        let (hx, hy) = intel.enemy_home.tile();
+                        Pos::tile_center(hx + dx, hy + dy)
+                    }
+                };
+                let hurt = hp * 10 < g.max_hp(kind) * 5;
+                let arrived = pos.dist(goal) < if self.scout_leg == 0 { 5 * T } else { 2 * T };
+                if (arrived || !moving) && !hurt && self.scout_leg < 4 {
+                    self.scout_leg += 1;
+                    if self.scout_leg >= 3 {
+                        self.looked_at = Some(tick);
+                    }
+                    let (dx, dy) = lap[self.scout_leg as usize - 1];
+                    let (hx, hy) = intel.enemy_home.tile();
+                    g.order_move_units(&[id], Pos::tile_center(hx + dx, hy + dy));
+                } else if arrived || hurt || !moving {
+                    if arrived {
+                        self.looked_at = Some(tick);
+                    }
+                    self.scout = None;
+                    self.scout_leg = 0;
+                    self.next_scout = again;
+                    if self.kinds[kind].worker {
+                        g.order_move_units(&[id], intel.home);
+                        self.returning.insert(id);
+                    }
+                }
+            }
+        }
+        // Scouts that are workers go back to work once they're home.
+        let home: Vec<u32> = self.returning.iter().copied().filter(|&id| g.world.unit(id).is_none_or(|u| u.pos.dist(intel.home) < 10 * T || !u.is_moving())).collect();
+        for id in home {
+            self.returning.remove(&id);
+            g.resume_work(id);
+        }
     }
 
     /// Units with no attack. Healers and casters follow the army's middle; a
@@ -481,6 +595,8 @@ impl Tactics {
             .units
             .iter()
             .filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].worker && u.pos.dist(at) < 9 * T && g.jobs.contains_key(&u.id))
+            // Not the ones putting up buildings.
+            .filter(|u| !matches!(g.tasks.get(&u.id), Some(Task::Build { .. } | Task::Constructing { .. } | Task::Resume { .. })))
             .map(|u| (u.pos.dist(at), u.id, u.kind))
             .collect();
         let defenders: i64 = self.fighters(g).iter().filter(|&&id| g.world.unit(id).is_some_and(|u| u.pos.dist(at) < 12 * T)).map(|&id| intel.unit_power(g, id)).sum();
@@ -577,7 +693,7 @@ impl Tactics {
             if f.morph.is_some() || f.locked > 0 || matches!(f.order, Order::Cast { .. }) {
                 continue;
             }
-            if info.worker && !self.fighting_workers.contains(&m.id) {
+            if (info.worker && !self.fighting_workers.contains(&m.id)) || self.scout == Some(m.id) {
                 continue;
             }
             let max_hp = g.max_hp(m.kind).max(1);

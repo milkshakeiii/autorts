@@ -70,6 +70,9 @@ pub struct Plan {
     pub detection: Vec<(&'static str, Count)>,
     /// Units to turn into other units: from, into, and how many of every ten.
     pub morphs: Vec<(&'static str, &'static str, u32)>,
+    /// A building that shoots, to add when the enemy's army is ahead, and the most
+    /// to have.
+    pub defense: Option<(&'static str, usize)>,
 }
 
 pub struct Builder {
@@ -82,6 +85,7 @@ pub struct Builder {
     /// How many of each building kind the plan has called for so far, and where.
     wanted: Vec<(usize, Site)>,
     reacted: bool,
+    energy_glut: bool,
     rng: Rng,
 }
 
@@ -119,7 +123,7 @@ impl Builder {
         for b in g.buildings.iter().filter(|b| b.owner == player) {
             wanted[b.kind] = (wanted[b.kind].0 + 1, Site::Expansion);
         }
-        Builder { player, plan, faction, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, rng: Rng::new(seed) }
+        Builder { player, plan, faction, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, energy_glut: false, rng: Rng::new(seed) }
     }
 
     fn bkind(&self, g: &Game, id: &str) -> Option<usize> {
@@ -270,7 +274,7 @@ impl Builder {
                 .iter()
                 .filter(|n| n.resource == Resource::Energy && n.remaining_milli > 0 && g.can_place(p, kind, n.rect.0, n.rect.1))
                 .map(|n| (halls.iter().map(|hp| dist_to_rect(*hp, rect_px(n.rect))).min().unwrap_or(i64::MAX), n))
-                .filter(|(d, _)| *d < 16 * TILE as i64)
+                .filter(|(d, _)| *d < 24 * TILE as i64)
                 .min_by_key(|(d, n)| (*d, n.rect.0, n.rect.1))
                 .map(|(_, n)| (n.rect.0, n.rect.1)),
             Site::Main | Site::Defense => {
@@ -356,7 +360,7 @@ impl Builder {
             for (name, count) in self.plan.detection.clone() {
                 let Some(kind) = self.bkind(g, name) else { continue };
                 let n = match count {
-                    Count::One => 1usize.saturating_sub(self.have(g, kind)),
+                    Count::One => 1usize.saturating_sub(self.have(g, kind) + self.pending(g, kind) + self.todo.iter().filter(|t| t.0 == kind).count()),
                     Count::PerBase => self.halls(g).len().max(1),
                 };
                 for _ in 0..n {
@@ -396,7 +400,18 @@ impl Builder {
                         self.todo.rotate_left(1);
                     }
                 }
-                Err(_) => saving = true,
+                Err(_) => {
+                    // Short of money. If it's only energy that's short, there's no
+                    // use saving matter for it: carry on, and try something else.
+                    let r = g.promised(p);
+                    if g.player(p).matter() >= (cost.matter + r.matter) as u64 {
+                        if self.todo.len() > 1 {
+                            self.todo.rotate_left(1);
+                        }
+                    } else {
+                        saving = true;
+                    }
+                }
                 Ok(_) => match self.site(g, intel, kind, site) {
                     None => {
                         // Nowhere to put it: drop it.
@@ -412,9 +427,23 @@ impl Builder {
                 },
             }
         }
-        // Under attack, the army comes before buildings.
-        if threatened {
+        // Under attack, or with the enemy's army seen to be the stronger, the army
+        // comes before buildings.
+        let mine: i64 = g.world.units.iter().filter(|u| u.owner == p && g.units[u.kind].gather.is_empty()).map(|u| intel.unit_power(g, u.id)).sum();
+        let danger = threatened || intel.enemy_power > mine;
+        if danger {
             saving = false;
+        }
+        // And, for a side that has them, buildings that shoot: one more whenever the
+        // enemy's army is well ahead, up to the plan's limit.
+        if let Some((name, most)) = self.plan.defense
+            && intel.enemy_power * 10 > mine * 12
+            && let Some(kind) = self.bkind(g, name)
+            && self.have(g, kind) + self.pending(g, kind) + self.todo.iter().filter(|t| t.0 == kind).count() < most
+            && g.check_build(p, kind).is_ok()
+        {
+            self.wanted[kind] = (self.wanted[kind].0 + 1, Site::Defense);
+            self.todo.push_front((kind, Site::Defense));
         }
 
         // Supply ahead: about one round of production spare.
@@ -431,7 +460,7 @@ impl Builder {
 
         // Workers.
         let want_workers = self.worker_target(g);
-        let fast = workers < self.plan.fast_workers;
+        let fast = workers < self.plan.fast_workers && !danger;
         if !saving && workers < want_workers {
             for &b in &halls {
                 let Some(bd) = g.building(b) else { continue };
@@ -539,18 +568,32 @@ impl Builder {
                 let total: u32 = have.iter().sum::<u32>().max(1);
                 let pl = g.player(p);
                 let room = pl.supply_cap2.saturating_sub(pl.supply_used2 + self.supply_queued(g));
-                let mut pick: Option<(i64, usize)> = None;
+                // The units this building could make now, furthest below their share first.
+                let mut order: Vec<(i64, usize)> = Vec::new();
                 for (i, (k, share)) in shares.iter().enumerate() {
-                    if g.units[*k].supply2 > room || g.check_train(b, *k).is_err() || !self.afford(g, g.units[*k].cost) {
+                    let trainable = matches!(g.check_train(b, *k), Ok(_) | Err(Refusal::CantAfford));
+                    if g.units[*k].supply2 > room || !trainable {
                         continue;
                     }
-                    // How far below its share it is.
-                    let lack = *share as i64 * total as i64 - have[i] as i64 * total_share as i64;
-                    if pick.is_none_or(|(l, _)| lack > l) {
-                        pick = Some((lack, *k));
+                    order.push((have[i] as i64 * total_share as i64 - *share as i64 * total as i64, *k));
+                }
+                order.sort();
+                // Take the first that can be paid for. One that's short of matter is
+                // waited for, so cheap units don't starve dear ones; one that's short
+                // only of energy is passed over.
+                let mut pick = None;
+                for (_, k) in order {
+                    let cost = g.units[k].cost;
+                    if self.afford(g, cost) {
+                        pick = Some(k);
+                        break;
+                    }
+                    let r = g.promised(p);
+                    if g.player(p).matter() < (cost.matter + r.matter) as u64 {
+                        break;
                     }
                 }
-                let Some((_, k)) = pick else { break };
+                let Some(k) = pick else { break };
                 if g.queue_train(b, k, None).is_err() {
                     break;
                 }
@@ -581,6 +624,9 @@ impl Builder {
 
     /// How many more workers the energy buildings want.
     fn energy_short(&self, g: &Game) -> usize {
+        if self.energy_glut {
+            return 0;
+        }
         let on = g.jobs.iter().filter(|(id, r)| **r == Resource::Energy && g.world.unit(**id).is_some_and(|u| u.owner == self.player)).count();
         (3 * self.energy_buildings(g)).saturating_sub(on)
     }
@@ -589,7 +635,15 @@ impl Builder {
     fn staff_energy(&mut self, g: &mut Game) {
         let p = self.player;
         let on: Vec<u32> = g.jobs.iter().filter(|(id, r)| **r == Resource::Energy && g.world.unit(**id).is_some_and(|u| u.owner == p)).map(|(id, _)| *id).collect();
-        let want = 3 * self.energy_buildings(g);
+        // When energy has piled up far beyond matter, the energy workers gather matter
+        // until it's wanted again.
+        let pl = g.player(p);
+        if pl.energy() >= 400 && pl.matter() * 3 < pl.energy() {
+            self.energy_glut = true;
+        } else if pl.energy() < 150 {
+            self.energy_glut = false;
+        }
+        let want = if self.energy_glut { 0 } else { 3 * self.energy_buildings(g) };
         if on.len() > want {
             for &id in on.iter().skip(want) {
                 g.set_job(id, Resource::Matter);

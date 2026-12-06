@@ -4,7 +4,11 @@
 //! research, and choose what workers gather, against a scripted opening. Options:
 //! - `--movement`: show stage 2's movement demo instead.
 //! - `--play zerg`: play as Zerg (Terran is the default).
-//! - `--watch`: watch the economy demo (stage 3's two scripted openings) instead.
+//! - `--watch`: watch bot v0 play itself, Terran against Zerg, instead. `--seed N`
+//!   picks which match.
+//! - `--replay SETUP`: watch a bot match from its setup line (or a file holding
+//!   one), such as a stalled match that `tools match` saved.
+//! - `--economy`: stage 3's economy demo (two scripted openings) instead.
 //! - `--fight N`: show stage 4's fight N (1 to 6) instead.
 //! - `--fog`: show the game as player 1 sees it, under fog of war.
 //! - `--sprites`: show the sprite demo instead: the sprite test's units, to select
@@ -45,6 +49,9 @@ fn main() -> ExitCode {
     let mut sprites = false;
     let mut fight: Option<usize> = None;
     let mut watch = false;
+    let mut economy = false;
+    let mut replay: Option<String> = None;
+    let mut seed = 1u64;
     let mut faction = 0usize;
     let mut walks = false;
     let mut frames: Option<PathBuf> = None;
@@ -61,6 +68,12 @@ fn main() -> ExitCode {
             },
             "--fog" => autorts_client::scene::set_fog(Some(1)),
             "--watch" => watch = true,
+            "--economy" => economy = true,
+            "--replay" => replay = Some(value()),
+            "--seed" => match value().parse() {
+                Ok(n) => seed = n,
+                Err(_) => return fail("--seed needs a whole number"),
+            },
             "--play" => match value().to_lowercase().as_str() {
                 "terran" => faction = 0,
                 "zerg" => faction = 1,
@@ -86,7 +99,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [--play terran|zerg | --watch | --movement | --sprites | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [--play terran|zerg | --watch [--seed N] | --replay SETUP | --economy | --movement | --sprites | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             other => return fail(&format!("unknown option {other}")),
@@ -110,7 +123,21 @@ fn main() -> ExitCode {
             None => return fail("--fight needs a number from 1 to 6"),
         },
         None if movement => Scene::movement(),
-        None if watch => Scene::economy(),
+        None if economy => Scene::economy(),
+        None if watch || replay.is_some() => {
+            use autorts_bot::matches::Setup;
+            let setup = match &replay {
+                Some(r) => {
+                    let line = std::fs::read_to_string(r).unwrap_or(r.clone());
+                    Setup::from_line(line.trim())
+                }
+                None => Ok(Setup { factions: [0, 1], bots: ["v0".into(), "v0".into()], seed, max_minutes: 60 }),
+            };
+            match setup.and_then(|s| Scene::bot_match(&s)) {
+                Ok(s) => s,
+                Err(e) => return fail(&e),
+            }
+        }
         None => Scene::play(faction),
     };
     let mut cam = scene.start_camera();

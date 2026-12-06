@@ -222,9 +222,52 @@ def sheet_turn() -> None:
     draw_sheet(pics, lines, HERE / "previews" / "megabeast_se_turn.png")
 
 
+# The turn's facings drifted after north-east: its "north" turned toward north-east, its
+# "north-west" faced straight north, and west came three times. Henry agreed to keep what
+# was right, mirror the west side, and have PixelLab draw only south ("Yes, redraw south").
+STANCE = HERE / "raw" / "pixellab" / "megabeast_se" / "stance"
+KEEP = {"south-east": "south-east", "east": "east", "north-east": "north-east", "north": "north-west"}  # ours: turn's
+MIRROR = {"south-west": "south-east", "west": "east", "north-west": "north-east"}
+
+
+def stance() -> None:
+    """Seven facings kept or mirrored, then one PixelLab call that draws only south."""
+    STANCE.mkdir(parents=True, exist_ok=True)
+    for ours, theirs in KEEP.items():
+        Image.open(TURN / f"{theirs}.png").convert("RGBA").save(STANCE / f"{ours}.png")
+    for ours, src in MIRROR.items():
+        Image.open(STANCE / f"{src}.png").transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(STANCE / f"{ours}.png")
+    others = [d for d in DIRS8 if d not in ("south", "south-east")]
+    body = {"first_frame": pl.b64(STANCE / "south-east.png"), "first_frame_direction": "south-east",
+            "direction_images": {d: pl.b64(STANCE / f"{d}.png") for d in others}, "view": "high top-down",
+            "description": STUBBY, "no_background": True}
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag="megabeast_se_south")
+    j = pl.wait(r["background_job_id"])
+    i0 = DIRS8.index("south-east")
+    for d, x in zip(DIRS8[i0:] + DIRS8[:i0], j["last_response"]["images"]):
+        if d == "south":
+            to_img(x).save(STANCE / "south.png")
+        else:  # what came back for the others should be ours, unchanged
+            back = to_img(x)
+            same = back.size == Image.open(STANCE / f"{d}.png").size and \
+                list(back.getdata()) == list(Image.open(STANCE / f"{d}.png").convert("RGBA").getdata())
+            print(d, "returned unchanged" if same else "came back changed")
+    print("saved", STANCE, "usage", r.get("usage"), j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def sheet_stance() -> None:
+    pics = [(d, Image.open(STANCE / f"{d}.png").convert("RGBA")) for d in DIRS8]
+    pics = [(d, im.crop(im.getbbox())) for d, im in pics]
+    lines = ["The standing pictures, clockwise from south. South: PixelLab's new drawing.  North: the turn's 'north-west'.",
+             "South-east, east, north-east: the turn's.  The west side: those three mirrored.  x3, not resampled."]
+    draw_sheet(pics, lines, HERE / "previews" / "megabeast_se_stance.png")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 4
     {"nbpixel": lambda: nbpixel(n), "se": lambda: nbpixel(n, "se"), "se_beetle": lambda: nbpixel(n, "se_beetle"),
      "se_stubby": lambda: nbpixel(n, "se_stubby"), "pixen_se_stubby": lambda: pixen(n, "pixen_se_stubby"),
-     "pixen": lambda: pixen(n), "sheet": sheet, "sheet_se": sheet_se, "turn": turn, "sheet_turn": sheet_turn}[cmd]()
+     "pixen": lambda: pixen(n), "sheet": sheet, "sheet_se": sheet_se, "turn": turn, "sheet_turn": sheet_turn,
+     "stance": stance, "sheet_stance": sheet_stance}[cmd]()

@@ -185,7 +185,12 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - **The turn.** Claude picked 8: a beetle's shell on stubby legs, squarely south-east, with its legs standing furthest apart of the ten. PixelLab's eight-way turn from it cost 2 generations, on a 112 px canvas so the tusks aren't cut. [`previews/megabeast_se_turn.png`](../art-tests/nano-banana-sprites/previews/megabeast_se_turn.png) labels each frame with the facing PixelLab returned it as.
       - Claude's read: south-east, east and north-east look right. After that the facings fall behind. The one labelled north turns toward north-east, the one labelled north-west faces straight north, and west is drawn three times (labelled west, south-west and south). So there's no true south or south-west.
       - Claude's read: the pick's one blue stripe came back as several.
-      - Waiting on Henry's eye. Next, PixelLab turns the pick into the other facings, and Henry checks them before any rigging.
+    - **South redrawn alone** (Henry: "Yes, redraw south").
+      - Kept from the turn: south-east, east and north-east, plus its "north-west" frame as north.
+      - The west side is those three mirrored.
+      - One more call sent the seven as finished facings and drew only south, for 2 generations. The seven came back unchanged.
+      - [`previews/megabeast_se_stance.png`](../art-tests/nano-banana-sprites/previews/megabeast_se_stance.png) shows the eight, and [`previews/megabeast_se_stance.gif`](../art-tests/nano-banana-sprites/previews/megabeast_se_stance.gif) turns through them.
+      - Waiting on Henry's eye. PixelLab: 383 of 400 generations used. Next, PixelLab turns the pick into the other facings, and Henry checks them before any rigging.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

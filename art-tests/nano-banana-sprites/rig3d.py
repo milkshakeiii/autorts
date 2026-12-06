@@ -29,6 +29,9 @@ down, and the head nods a frame behind.
     python rig3d.py draw_dig [DIR ...]   # PixelLab draws the dig's 8 frames per facing (3 generations each)
     python rig3d.py dig_drawn            # previews/megabeast_rig_dig_drawn.gif: the drawn dig, all eight facings
     python rig3d.py east_scrape          # previews/megabeast_dig_east_scrape.gif: east's scraping digs, and the fix
+    python rig3d.py gore                 # previews/megabeast_rig_gore.gif: the gore (melee attack) on the rig
+    python rig3d.py draw_gore [DIR ...]  # PixelLab draws the gore's 8 frames per facing (3 generations each)
+    python rig3d.py gore_drawn           # previews/megabeast_rig_gore_drawn.gif: the drawn gore, all eight facings
 
 The standing pictures are raw/pixellab/megabeast_se/stance (side_masters.py stance),
 112 px square. West-side pictures are the east side mirrored.
@@ -507,17 +510,18 @@ def dig_skeleton(phase: float, depth: float = 1.0) -> dict[str, tuple[str | None
     return out
 
 
-def lunge_skeleton(phase: float) -> dict[str, tuple[str | None, float, float, float]]:
-    """Every joint in 3D in north's lunge at this phase: the body moved forward by the dig's
-    reach, eased back, and sunk as in the dig, the head and neck with the chest, the knees
-    half, the feet where they stand."""
+def lunge_skeleton(phase: float, reach: list[float] = LUNGE_REACH, down: list[float] = DIG_DOWN,
+                   size: float = DIG_FWD) -> dict[str, tuple[str | None, float, float, float]]:
+    """Every joint in 3D in north's lunge at this phase: the body moved forward by size px
+    times reach, and sunk as in the dig by down, the head and neck with the chest, the knees
+    half, the feet where they stand. The dig's by default; the gore's is quicker."""
     k = int(round(phase * FRAMES)) % FRAMES
-    down, reach = DIG_DOWN[k], LUNGE_REACH[k]
+    dn, rc = down[k], reach[k]
     out = {}
     for name, (parent, u, v, h) in skeleton().items():
         part = name.split("_")[0]
         key = "chest" if name in ("neck", *HEAD_CHAIN) else SINK_OF.get(name, SINK_OF.get(part, "body"))
-        sink, fwd = DIG_SINK[key] * down, DIG_FWD * reach
+        sink, fwd = DIG_SINK[key] * dn, size * rc
         if name.endswith(("_hip", "_knee")):
             fwd *= LUNGE_LEGS[part]
         if name.endswith("_foot"):
@@ -528,13 +532,68 @@ def lunge_skeleton(phase: float) -> dict[str, tuple[str | None, float, float, fl
     return out
 
 
+# The gore, its melee attack. Henry: "Yes, gore first", to Claude's idea: it lowers its head,
+# lunges half a step forward, and hooks its tusks up and through, then settles back. It's the
+# dig's motion, quicker, with the hook, so it's drawn from the rig as the dig had to be: from
+# text, the animation that moved the head made parts up. The body lunges with the head, the
+# legs' hips taking their share as in north's lunge. Facing east (and west) the head goes down
+# only as far as the dig's there (DIG_DEPTH), keeping the tusks off the ground; facing north,
+# where the head is hidden, the body lunges on its own, as in the dig.
+GORE_DOWN = [0.0, 0.6, 1.0, 0.8, -0.2, -0.5, -0.25, -0.05]  # head lowered (+) or raised (-), per frame
+GORE_PITCH = [0.0, 0.5, 1.0, 0.7, -0.6, -1.0, -0.5, -0.1]  # nose down (+), or up in the hook (-), per frame
+GORE_LUNGE = [0.0, -0.25, 0.1, 0.8, 1.0, 0.7, 0.3, 0.05]  # the body forward, per frame: wind-up, then lunge
+GORE_HEAD = 4.0  # px the head lowers at the bottom (and rises, by half that, in the hook)
+GORE_PITCH_MAX = math.radians(12.0)
+GORE_FWD = 3.0  # px the body lunges
+GORE_REACH = 2.0  # px the head reaches beyond the body
+GORE_ACT = {"north": "gore_lunge"}
+
+
+def gore_skeleton(phase: float, depth: float = 1.0) -> dict[str, tuple[str | None, float, float, float]]:
+    """Every joint in 3D in the gore at this phase: the body lunged and its front sunk while
+    the head is low, the head and tusks lowered or raised, reaching, and pitched about the
+    head, the knees half, the feet where they stand. depth as in the dig."""
+    k = int(round(phase * FRAMES)) % FRAMES
+    down, pitch, lunge = GORE_DOWN[k], GORE_PITCH[k], GORE_LUNGE[k]
+    low = max(down, 0.0)
+    j = skeleton()
+    out = {}
+    for name, (parent, u, v, h) in j.items():
+        part = name.split("_")[0]
+        sink, fwd = DIG_SINK[SINK_OF.get(name, SINK_OF.get(part, "body"))] * low, GORE_FWD * lunge
+        if name.endswith(("_hip", "_knee")):
+            fwd *= LUNGE_LEGS[part]
+        if name.endswith("_foot"):
+            sink = fwd = 0.0
+        elif name.endswith("_knee"):
+            sink, fwd = sink / 2, fwd / 2
+        elif name == "neck":
+            sink += 0.5 * GORE_HEAD * depth * down
+            fwd += 0.5 * GORE_REACH * lunge
+        out[name] = (parent, u + fwd, v, h - sink)
+    hu, hh = j["head"][1], j["head"][3]
+    sink = DIG_SINK["chest"] * low + GORE_HEAD * depth * down
+    a = GORE_PITCH_MAX * depth * pitch
+    for name in HEAD_CHAIN:
+        parent, u, v, h = j[name]
+        du, dh = u - hu, h - hh
+        du, dh = du * math.cos(a) + dh * math.sin(a), dh * math.cos(a) - du * math.sin(a)
+        out[name] = (parent, hu + du + (GORE_FWD + GORE_REACH) * lunge, v, hh + dh - sink)
+    return out
+
+
 def posed(phase: float | None, act: str = "walk", d: str | None = None) -> dict[str, tuple[str | None, float, float, float]]:
-    """The skeleton in 3D for an act (walk, dig or lunge) at this phase, facing d; standing if
-    None."""
+    """The skeleton in 3D for an act (walk, dig, lunge, gore or gore_lunge) at this phase,
+    facing d; standing if None."""
     if phase is None or act == "walk":
         return skeleton(phase)
+    depth = DIG_DEPTH.get(MIRROR.get(d, d), 1.0)
     if act == "dig":
-        return dig_skeleton(phase, DIG_DEPTH.get(MIRROR.get(d, d), 1.0))
+        return dig_skeleton(phase, depth)
+    if act == "gore":
+        return gore_skeleton(phase, depth)
+    if act == "gore_lunge":
+        return lunge_skeleton(phase, GORE_LUNGE, [max(x, 0.0) for x in GORE_DOWN], GORE_FWD)
     return lunge_skeleton(phase)
 
 
@@ -696,23 +755,36 @@ def gait_gif() -> None:
     print(p)
 
 
-def dig_gif() -> None:
-    """previews/megabeast_rig_dig.gif: the dig as stick figures over the standing pictures,
-    all eight facings, at the 10 frames a second the game plays attacks and work at."""
+# Per act on the rig: its title, the act it is facing each way (by default the first), and the
+# preview's name.
+ACTS = {"dig": ("The dig (work)", WORK_ACT, "dig", "north lunges"),
+        "gore": ("The gore (melee attack)", GORE_ACT, "gore", "north lunges")}
+
+
+def act_of(kind: str, d: str) -> str:
+    """The act a facing does for a kind of animation (dig or gore): north lunges instead."""
+    return ACTS[kind][1].get(d, ACTS[kind][2])
+
+
+def act_gif(kind: str) -> None:
+    """previews/megabeast_rig_<kind>.gif: the dig or the gore as stick figures over the
+    standing pictures, all eight facings, at the 10 frames a second the game plays attacks
+    and work at."""
+    title, _, _, note = ACTS[kind]
     font = ImageFont.truetype("arial.ttf", 18)
     frames = []
     for k in range(FRAMES):
         sheet = Image.new("RGBA", (CANVAS * 3 * 4, CANVAS * 3 * 2 + 30), (60, 60, 70, 255))
         dr = ImageDraw.Draw(sheet)
-        dr.text((8, 6), f"The dig (work), on the 3D rig, frame {k}; north lunges.  " + LEGEND, fill="white", font=font)
+        dr.text((8, 6), f"{title}, on the 3D rig, frame {k}; {note}.  " + LEGEND, fill="white", font=font)
         for n, d in enumerate(DIRS8):
             im = picture(d)
             im.putalpha(im.getchannel("A").point(lambda a: a * 0.45))
-            c = draw(im, d, keypoints(d, k / FRAMES, WORK_ACT.get(d, "dig")), 3)
+            c = draw(im, d, keypoints(d, k / FRAMES, act_of(kind, d)), 3)
             sheet.alpha_composite(c, ((n % 4) * c.width, 30 + (n // 4) * c.height))
             dr.text(((n % 4) * c.width + 6, 34 + (n // 4) * c.height), d, fill="yellow", font=font)
         frames.append(sheet.convert("RGB"))
-    p = HERE / "previews" / "megabeast_rig_dig.gif"
+    p = HERE / "previews" / f"megabeast_rig_{kind}.gif"
     frames[0].save(p, save_all=True, append_images=frames[1:], duration=100, loop=0)
     print(p)
 
@@ -761,47 +833,62 @@ LUNGE_DESC = ("a huge armoured beast with a broad domed shell of bone-white plat
 LUNGE_ACTION = "lunges forward slightly and settles back; its six legs stay planted; no other effects"
 
 
-def animate_dig(directions: list[str]) -> None:
-    """Draws the dig in each facing from the rig (north's lunge facing north):
-    DIG_OUT/<facing>/dig_<k>.png."""
+GORE_DESC = DIG_DESC
+GORE_ACTION = ("goring with its tusks: lowers its head, lunges forward and hooks its tusks upward, then settles "
+               "back to the starting pose; its six legs stay planted; no dirt, no dust, no blood, no other effects")
+GORE_LUNGE_ACTION = "lunges forward sharply and settles back; its six legs stay planted; no other effects"
+# Each act's text: (description, action).
+TEXTS = {"dig": (DIG_DESC, DIG_ACTION), "lunge": (LUNGE_DESC, LUNGE_ACTION),
+         "gore": (GORE_DESC, GORE_ACTION), "gore_lunge": (LUNGE_DESC, GORE_LUNGE_ACTION)}
+
+
+def animate_act(kind: str, directions: list[str]) -> None:
+    """Draws the dig or the gore in each facing from the rig (north's lunge facing north):
+    OUT/<kind>/<facing>/<kind>_<k>.png."""
     import pl
     from run_pl import to_img
+    folder = OUT / kind
     for d in directions:
         src = MIRROR.get(d, d)
-        act = WORK_ACT.get(d, "dig")
-        desc, action = (LUNGE_DESC, LUNGE_ACTION) if act == "lunge" else (DIG_DESC, DIG_ACTION)
+        act = act_of(kind, d)
+        desc, action = TEXTS[act]
         body = {"description": desc, "action": action, "direction": d, "view": "high top-down",
                 "first_frame": pl.b64(STANCE / f"{src}.png"), "first_frame_keypoints": keypoints(d),
                 "rig": rig(d), "keypoints": [keypoints(d, k / FRAMES, act) for k in range(FRAMES)],
                 "template_id": "mannequin", "seed": 1, "no_background": True}
-        (DIG_OUT / d).mkdir(parents=True, exist_ok=True)
-        (DIG_OUT / d / "request.json").write_text(
+        (folder / d).mkdir(parents=True, exist_ok=True)
+        (folder / d / "request.json").write_text(
             json.dumps({k: v for k, v in body.items() if k != "first_frame"}, indent=1))
         r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"rig3d_{act}_{d}")
         j = pl.wait(r["background_job_id"])
         for i, x in enumerate(j["last_response"]["images"]):
-            to_img(x).save(DIG_OUT / d / f"dig_{i}.png")
-        print("dug", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+            to_img(x).save(folder / d / f"{kind}_{i}.png")
+        print("drew", kind, d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
         print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
-def dig_drawn_gif() -> None:
-    """previews/megabeast_rig_dig_drawn.gif: the drawn dig in all eight facings (the west side
-    mirrored), each beside nothing but itself, at the 10 frames a second work plays at, played
-    twice from a standing hold, as it loops while the unit works."""
+# Per drawn animation: its title, and how many times it plays from each standing hold.
+DRAWN = {"dig": ("The dig (work)", 2), "gore": ("The gore (melee attack)", 1)}
+
+
+def drawn_gif(kind: str) -> None:
+    """previews/megabeast_rig_<kind>_drawn.gif: the drawn dig or gore in all eight facings (the
+    west side mirrored), at the 10 frames a second attacks and work play at, from a standing
+    hold: the dig twice, as it loops while the unit works, the gore once."""
+    title, reps = DRAWN[kind]
     font = ImageFont.truetype("arial.ttf", 18)
     S = 3
     still = 5
-    order = [None] * still + list(range(FRAMES)) * 2
+    order = [None] * still + list(range(FRAMES)) * reps
     frames = []
     for k in order:
         sheet = Image.new("RGBA", (CANVAS * S * 4, CANVAS * S * 2 + 30), (60, 60, 70, 255))
         dr = ImageDraw.Draw(sheet)
-        dr.text((8, 6), "The dig (work), drawn by PixelLab from the 3D rig, every facing (the west side mirrored; north lunges).  "
-                + ("Standing." if k is None else f"Frame {k}."), fill="white", font=font)
+        dr.text((8, 6), f"{title}, drawn by PixelLab from the 3D rig, every facing (the west side mirrored; "
+                f"north lunges).  " + ("Standing." if k is None else f"Frame {k}."), fill="white", font=font)
         for n, d in enumerate(DIRS8):
             src = MIRROR.get(d, d)
-            im = Image.open(STANCE / f"{src}.png" if k is None else DIG_OUT / src / f"dig_{k}.png").convert("RGBA")
+            im = Image.open(STANCE / f"{src}.png" if k is None else OUT / kind / src / f"{kind}_{k}.png").convert("RGBA")
             if d in MIRROR:
                 im = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
             cell = Image.new("RGBA", (CANVAS * S, CANVAS * S), (150, 125, 90, 255))
@@ -809,7 +896,7 @@ def dig_drawn_gif() -> None:
             sheet.alpha_composite(cell, ((n % 4) * cell.width, 30 + (n // 4) * cell.height))
             dr.text(((n % 4) * cell.width + 6, 34 + (n // 4) * cell.height), d, fill="yellow", font=font)
         frames.append(sheet.convert("RGB"))
-    p = HERE / "previews" / "megabeast_rig_dig_drawn.gif"
+    p = HERE / "previews" / f"megabeast_rig_{kind}_drawn.gif"
     frames[0].save(p, save_all=True, append_images=frames[1:], duration=100, loop=0)
     print(p)
 
@@ -1080,5 +1167,7 @@ if __name__ == "__main__":
     {"fit": fit, "rest": rest_sheet, "gait": gait_gif, "animate": lambda: animate(args or ["east"]), "walk": walk_gif,
      "compare": compare_east, "walk8": walk8_gif,
      "fit_north": lambda: fit_camera("north"), "pinned": pinned_previews, "redraw": redraw_compare,
-     "walk_8dir": walk_8dir, "splice": splice_far_leg, "dig": dig_gif,
-     "draw_dig": lambda: animate_dig(args or ["south"]), "dig_drawn": dig_drawn_gif, "east_scrape": east_scrape_gif}[cmd]()
+     "walk_8dir": walk_8dir, "splice": splice_far_leg, "dig": lambda: act_gif("dig"),
+     "draw_dig": lambda: animate_act("dig", args or ["south"]), "dig_drawn": lambda: drawn_gif("dig"),
+     "east_scrape": east_scrape_gif, "gore": lambda: act_gif("gore"),
+     "draw_gore": lambda: animate_act("gore", args or ["south"]), "gore_drawn": lambda: drawn_gif("gore")}[cmd]()

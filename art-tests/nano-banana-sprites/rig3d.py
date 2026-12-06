@@ -315,10 +315,21 @@ def skeleton(phase: float | None = None, body: dict | None = None) -> dict[str, 
 # takes the weight from the other. The body sinks at each and rises between (BOB). It rolls
 # toward the side with two feet down, and shifts a little that way (ROLL, SWAY): group A
 # has two left feet, group B two right. The head nods a frame behind the body (NOD).
+#
+# Henry, on the walk in eight facings: "the south-east and south-west animations currently
+# look more natural than the E, NE, NW, and W ones, because in addition to the up and down
+# bobbing of the body, there's a very slight lateral sway as well". The roll and sway are
+# across the body, so they show sideways on screen facing north, south and the southern
+# diagonals, but facing east and west they point into the screen and don't show (Claude's
+# measure of the drawn walks: the shell moved 1.4 px sideways facing south-east, 0.3 px
+# facing east). So the body also surges along its length (SURGE): it drops back a little at
+# each touchdown, as the new feet take its weight, and catches up as they push. Facing east
+# and west that is the sideways movement on screen.
 BOB = 1.5  # px up and down
 ROLL = math.radians(4.0)
 SWAY = 0.8  # px sideways
 NOD = 1.0  # px, the head's own dip, on top of the body's
+SURGE = 1.5  # px back and forth along the body
 ROLL_AXIS = 27.0  # height the body rolls about: the hips'
 BODY_JOINTS = {"body", "pelvis", "rump", "chest", "shell_top", "neck", "head", "tusk"}
 
@@ -329,10 +340,12 @@ def carry(j: dict, phase: float) -> dict:
     roll = -ROLL * math.sin(2 * math.pi * phase)  # left side down while group A stands
     sway = SWAY * math.sin(2 * math.pi * phase)
     nod = -NOD * math.sin(4 * math.pi * phase)  # the bob, a frame (an eighth of a cycle) later
+    surge = -SURGE * math.sin(4 * math.pi * phase)  # falls back after each touchdown, then catches up
     out = {}
     for name, (parent, u, v, h) in j.items():
         w = 1.0 if name in BODY_JOINTS or name.endswith("_hip") else 0.5 if name.endswith("_knee") else 0.0
         if w:
+            u += w * surge
             v += w * sway
             a = w * roll
             dv, dh = v, h - ROLL_AXIS
@@ -612,18 +625,21 @@ def _first_picture(d: str) -> Image.Image:
     return im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if d in MIRROR else im
 
 
-PINNED = ["north", "north-east", "north-west"]
+PINNED = ["east", "north-east", "north", "north-west"]
 
 
 def pinned_previews() -> None:
-    """previews/megabeast_rig_pinned.png: each facing's rig as the first walk was sent it, beside
-    the rig pinned to the picture. previews/megabeast_rig_pinned.gif: the same, walking."""
+    """previews/megabeast_rig_pinned.png: each facing's rig as its walk was sent, beside the new
+    rig (pinned to the picture where PIN says, and with SURGE). previews/megabeast_rig_pinned.gif:
+    the same, walking."""
     font = ImageFont.truetype("arial.ttf", 18)
     S = 4
     w = CANVAS * S
-    top = 56
-    lines = ["Left: the rig the first walk was sent.  Right: the rig pinned to the picture (north redrawn).",
-             LEGEND]
+    lines = ["Left: the rig each walk was sent.  Right: the new rig, with the body surging",
+             "along its length, and pinned to the picture facing north and north-east (north redrawn).",
+             *[t.strip() + "." for t in LEGEND.split(".  ") if t.strip()]]
+    lines = [t[:-1] if t.endswith("..") else t for t in lines]
+    top = 12 + 22 * len(lines)
 
     def sheet(k: int | None) -> Image.Image:
         out = Image.new("RGBA", (w * 2, top + w * len(PINNED)), (60, 60, 70, 255))
@@ -639,7 +655,8 @@ def pinned_previews() -> None:
             out.alpha_composite(draw(old, d, _sent(d, k), S), (0, top + row * w))
             out.alpha_composite(draw(new, d, new_kps, S), (w, top + row * w))
             dr.text((8, top + row * w + 4), f"{d}: as sent", fill="yellow", font=font)
-            dr.text((w + 8, top + row * w + 4), f"{d}: pinned", fill="yellow", font=font)
+            dr.text((w + 8, top + row * w + 4), f"{d}: new" + (", pinned" if rest2d(d) else ""), fill="yellow",
+                    font=font)
         return out
 
     p = HERE / "previews" / "megabeast_rig_pinned.png"

@@ -28,6 +28,7 @@ A rig fixes that by construction:
    - It rolls toward the side with two feet down, and shifts a little that way.
    - The head nods a frame behind.
    - Without this, "the body is unnaturally still". With it: "body movement looks good".
+   - **The body has to move sideways on screen in every facing**, not just up and down (lesson below).
 5. **Fit a camera per facing.** PixelLab draws each facing with its own tilt, size and slight turn. Its south-east lay flatter than any one camera would show, and its north-east was turned 15 degrees toward east. Each made facing gets a camera fitted by least squares to points read off its picture by eye: the feet, the head, the rump and the top of the shell.
 6. **Pin the rest pose to the picture.** Read every visible joint off the picture by eye. Keep the hidden legs hidden. (Lessons below.)
 7. **Show Henry the rig over the pictures, still and moving, before spending generations.** Henry: "show me the new rigging before you send it."
@@ -62,6 +63,16 @@ A rig fixes that by construction:
 - Decide the side by where the foot stands on the ground. Worked out joint by joint, with height counted as nearer, a high hip came out near while its foot came out far, so one leg was half in front of the body and half behind. Henry spotted it in the preview colours: "sometimes there's a mix on one leg of green and blue".
 - `mid` only for what's level with the body's middle. PixelLab's text for it: "the middle, e.g. a spine or tail". For legs, that's only the middle pair facing north or south.
 
+**The body has to move sideways on screen in every facing.**
+- Henry: "the south-east and south-west animations currently look more natural than the E, NE, NW, and W ones, because in addition to the up and down bobbing of the body, there's a very slight lateral sway as well".
+- The cause, from *Claude's measure* of the drawn walks: the roll and sideways sway go across the body. They show sideways on screen when the camera sees the body from the front, back or a southern diagonal. Facing east and west they point into the screen and vanish.
+  - How far the top of the shell moved sideways: 1.4 px facing south-east, 1.5 north, 0.8 south, 0.3 east and 0.3 north-east.
+  - The bob shows in every facing (1.2 to 1.5 px).
+- So write each body motion in 3D, then check that every facing shows some sideways movement on screen. Facing east and west, sideways on screen means along the body.
+- For the Megabeast the body now also surges along its length: it drops back 1.5 px at each touchdown and catches up as the feet push. That's *Claude's pick*, untried in a drawing. It moves 2 times a cycle, against the sway's once, so it may not read the same. Facing east the rig's shell now moves 3.3 px sideways, where it moved 0.2.
+
+**PixelLab draws less body motion than the rig asks for** (*Claude's measure*). Over the five drawn facings it drew a quarter to two fifths of the bob, and an eighth to a half of the sideways sway. Facing north-east it drew 0.3 px of the 2.6 px it was asked for, though that rig was also off the picture. So ask for 2 to 4 times the motion you want to see, and measure what comes back.
+
 **Facing north and south the legs move little,** because the steps go toward and away from the camera. That's the view, not a fault.
 
 **Previews:**
@@ -82,7 +93,7 @@ A rig fixes that by construction:
 | North | once; standing picture since redrawn, rig pinned | "the legs are in the wrong place" |
 | North-east (north-west mirrored) | once; rig since pinned | "the top right leg is wrong", "the front left leg is misplaced" (north-west) |
 
-The pinned rigs for north, north-east and north-west are in [`previews/megabeast_rig_pinned.png`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.png) and [`previews/megabeast_rig_pinned.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.gif). They're waiting on Henry's look before they're drawn.
+The new rigs for east, north-east, north and north-west are in [`previews/megabeast_rig_pinned.png`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.png) and [`previews/megabeast_rig_pinned.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.gif): pinned to the picture where the first rig was off, and with the surge. They're waiting on Henry's look before they're drawn.
 
 ## Using it for other units (Claude's proposals, untried)
 

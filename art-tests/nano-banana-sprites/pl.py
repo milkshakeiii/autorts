@@ -29,8 +29,9 @@ RAW = HERE / "raw" / "pixellab"
 API = "https://api.pixellab.ai/v2"
 # The plan's 300, then 100 for the small-size, swim and climb test, then 20 so the rigged
 # Megabeast walk can finish (Henry: "no need to worry about running slightly over the
-# generations budget"), then 5 more for its last three facings (Henry: "Yes, draw all three").
-CAP_GENS = 300 + 100 + 20 + 5
+# generations budget"), then 5 more for its last three facings (Henry: "Yes, draw all three"),
+# then 5 for its crystal shot drawn from text (Henry: "Try it from the text and we'll see").
+CAP_GENS = 300 + 100 + 20 + 5 + 5
 USD_PER_GEN = 0.008
 
 

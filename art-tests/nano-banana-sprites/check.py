@@ -12,6 +12,7 @@ sprites/ are mapped to the plan's shared palette (24 colours plus a 4-step team 
 unit); sheets/ and previews/ show the frames as delivered, which is what Henry judges.
 
     python check.py            # sprites/, sheets/, previews/, work/metrics.json, work/results_table.md
+    python check.py crystal    # previews/megabeast_crystal_shot.gif: the rigged Megabeast's ranged attack
 
 Rerolls (animation names ending _r2, _r3) are kept beside the first tries and compared in
 previews/rerolls_*.gif. The palette is fitted on the first tries only, so the first tries'
@@ -1136,6 +1137,69 @@ def team_sheet(unit: str, c: dict, scale: int = 3) -> Path:
 
 # ---------------------------------------------------------------- run
 
+def _place(small: np.ndarray, big: np.ndarray) -> tuple[int, int]:
+    """Where `small` sits in `big`: the offset whose opaque pixels match best, then colours."""
+    sm, s = small[..., 3] > 0, small[..., :3].astype(int)
+    h, w = sm.shape
+    best = None
+    for oy in range(big.shape[0] - h + 1):
+        for ox in range(big.shape[1] - w + 1):
+            sub = big[oy:oy + h, ox:ox + w]
+            fm = sub[..., 3] > 0
+            both = sm & fm
+            score = (sm ^ fm).sum() * 100 + np.abs(sub[..., :3].astype(int) - s).sum(-1)[both].sum() / 100
+            if best is None or score < best[0]:
+                best = (score, ox, oy)
+    return best[1], best[2]
+
+
+def crystal_gif(scale: int = 3, hold: int = 5) -> Path | None:
+    """The rigged Megabeast's crystal shot (run_pl.py crystal) in 8 facings, the west side
+    flipped from the east. Each shot is played from its standing picture, held for `hold`
+    frames between shots, at 10 fps."""
+    NEW_KINDS.append("ranged")
+    c = load_char("megabeast_se", "rig")
+    if not c or not any(k == "ranged" for k, _ in c["anims"]):
+        return None
+    stand = RAW / "megabeast_se" / "stance"
+    fr, names = {}, {}
+    for d in DIRS:
+        src = MIRROR_OF.get(d, d)
+        if ("ranged", src) not in c["anims"]:
+            continue
+        anim = c["anims"][("ranged", src)]
+        s = np.asarray(Image.open(stand / f"{src}.png").convert("RGBA"))
+        ox, oy = _place(s, anim[0])  # PixMiniMax drew on a bigger canvas than the 112 px standing picture
+        held = np.zeros_like(anim[0])
+        held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
+        seq = [held] * hold + anim
+        fr[d] = [f[:, ::-1] for f in seq] if src != d else seq
+        names[d] = d if src == d else f"{d} ({SHORT[src]} flipped)"
+    dirs = list(fr)
+    H = max(f[0].shape[0] for f in fr.values())
+    W = max(f[0].shape[1] for f in fr.values())
+    cols, TOP, PAD = 4, 22, 6
+    rows = (len(dirs) + cols - 1) // cols
+    cw, ch = W * scale, H * scale + TOP
+    big = soldier.font(15)
+    out = []
+    for t in range(len(fr[dirs[0]])):
+        im = Image.new("RGB", (cols * (cw + PAD) + PAD, rows * (ch + PAD) + PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        dr.text((PAD, 4), f"rigged Megabeast: crystal shot, PixMiniMax text, frame {max(0, t - hold + 1)}. "
+                          f"x{scale}, 10 fps", fill=(240, 240, 240), font=big)
+        for i, dd in enumerate(dirs):
+            x0, y0 = PAD + (i % cols) * (cw + PAD), 26 + PAD + (i // cols) * (ch + PAD)
+            dr.text((x0 + 2, y0 + 2), names[dd], fill=(200, 200, 160), font=big)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=GROUND)
+            b = up(fr[dd][t], scale)
+            im.paste(b, (x0, y0 + TOP), b)
+        out.append(im)
+    p = HERE / "previews" / "megabeast_crystal_shot.gif"
+    save_gif(out, p, 1000 // FPS)
+    return p
+
+
 def main() -> None:
     for sub in ("sprites", "sheets", "previews"):
         (HERE / sub).mkdir(exist_ok=True)
@@ -1186,4 +1250,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["crystal"]:
+        print(crystal_gif())
+    else:
+        main()

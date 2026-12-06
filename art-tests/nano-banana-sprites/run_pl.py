@@ -10,6 +10,7 @@ facings from text (L1), facings from the Nano Banana master (L2), then its walk 
     python run_pl.py reroll                                     # what Henry circled (see plan_reroll)
     python run_pl.py small                                      # SMALL_SWIM_CLIMB.md: the 32 px scout, swim, climb
     python run_pl.py small2                                     # its second round: jumps, a melee reroll, a boat
+    python run_pl.py crystal                                    # the rigged Megabeast's crystal shot (ranged attack)
     python run_pl.py facings_ns dinosaur [2]                    # redraw its north and south facings only (2: north again)
     python run_pl.py anims_ns dinosaur                          # then its walk and jump facing north and south
     python run_pl.py fetch dinosaur l1|l2                       # download the character's ZIP
@@ -262,7 +263,7 @@ def anim_body(unit: str, kind: str, mode: str, tag: str = "") -> dict:
         return {"mode": "pixminimax", "template_action": "walking"}
     if mode == "pixminimax":  # custom text; frame counts are multiples of 4
         body = {"mode": "pixminimax", "action_description": text, "frame_count": 4 * round(n / 4)}
-        if tag or unit in SIZES or kind in ("swim", "climb", "melee", "work", "jump"):
+        if tag or unit in SIZES or kind in ("swim", "climb", "melee", "work", "jump", "ranged"):
             body["keep_first_frame"] = False  # the first runs left the reference pose in as frame 0
         return body
     raise SystemExit(f"unknown mode {mode}")
@@ -296,7 +297,8 @@ def animate(unit: str, route: str, kind: str, mode: str, directions: list[str], 
             body["animation_group_id"] = g["animation_group_id"]
         for attempt in range(60):  # wait out a full queue
             try:
-                r = pl.post("/characters/animations", body, estimate=2 * len(todo), tag=f"{unit}_{route}_{key}")
+                per = 1 if mode.startswith("pixminimax") else 2  # PixMiniMax: 1 a direction (RESULTS.md)
+                r = pl.post("/characters/animations", body, estimate=per * len(todo), tag=f"{unit}_{route}_{key}")
                 break
             except RuntimeError as e:
                 if "HTTP 429" not in str(e) or attempt == 59:
@@ -518,6 +520,55 @@ def batch(workers: int = 4) -> None:
             fetch(unit, route)
 
 
+# The rigged Megabeast's ranged attack. Henry (2026-12-06): "We could just have the biggest
+# crystal shine or pop, disappear, and grow back. Combined with a projectile and maybe a little
+# surge that should look fine I think as long as it works for every angle." Then: "Try it from
+# the text and we'll see". PixMiniMax draws it from text, starting from the standing pictures
+# rig3d.py's walk starts from, on a copy of the rigged Megabeast imported from them. The
+# projectile is a sprite of its own, so the text leaves it out.
+SE_STANCE = RAW / "megabeast_se" / "stance"
+DESC["megabeast_se"] = (
+    "a huge armoured beast, low and wide: a broad domed shell of thick overlapping bone-white plates, segmented "
+    "like a giant beetle's back, a crest of glowing violet crystal spines along the shell, and a heavy armoured head "
+    "with two great curved tusks. It has exactly six legs, three on each side: a front pair, a middle pair and a "
+    "hind pair, evenly spaced along the body. The legs are thick, short and stubby like a tortoise's or an "
+    "elephant's. It has no tail. Team-colour part: a stripe along its back plates, saturated pure blue; no other "
+    "blue anywhere.")
+TEMPLATE["megabeast_se"] = "custom"
+RANGED = {"megabeast_se": (
+    "fires a crystal from its back: the tallest violet crystal on its back glows bright, bursts in a small flash and "
+    "vanishes, the body surges forward slightly, then the crystal grows back out of the shell to full size and the "
+    "body returns to the starting pose; legs stay planted; it stays on the same spot; only that one crystal changes; "
+    "no projectile, no other effects")}
+KINDS["ranged"] = (RANGED, 8)
+
+
+def import_se() -> None:
+    """Import the rigged Megabeast's 8 standing pictures as a character: every direction is
+    supplied, so the import draws nothing."""
+    unit = "megabeast_se"
+    body = {"description": DESC[unit], "reference_image": pl.b64(SE_STANCE / "south.png"),
+            "direction_images": {d: pl.b64(SE_STANCE / f"{d}.png") for d in DIRS8 if d != "south"},
+            "view": "high top-down", "template_id": TEMPLATE[unit], "name": "megabeast rigged (standing pictures)",
+            "no_background": True}
+    r = pl.post("/create-character-v3", body, estimate=1, tag="se_import_megabeast")
+    j = pl.wait(r["background_job_id"])
+    update_ids(lambda d: d.setdefault(unit, {}).__setitem__("rig", {
+        "character_id": r["character_id"], "import_usage": r.get("usage"), "import_job_usage": j.get("usage"),
+        "view_px": 112}))
+    print("imported", r["character_id"], r.get("usage"), j.get("usage"))
+
+
+def crystal() -> None:
+    """The crystal shot in the 5 drawn facings, one facing a request, so the budget guard
+    looks again before each."""
+    if "rig" not in ids().get("megabeast_se", {}):
+        import_se()
+    start = {d: SE_STANCE / f"{d}.png" for d in DIRS5}
+    print(animate("megabeast_se", "rig", "ranged", "pixminimax", DIRS5, start=start))
+    fetch("megabeast_se", "rig")
+
+
 def _safe(fn, *a):
     try:
         return fn(*a)
@@ -544,6 +595,9 @@ if __name__ == "__main__":
         sys.exit(0)
     if sys.argv[1:2] == ["small2"]:
         small2()
+        sys.exit(0)
+    if sys.argv[1:2] == ["crystal"]:
+        crystal()
         sys.exit(0)
     cmd, unit, *rest = sys.argv[1:]
     {"master": lambda: make_master(unit, rest[0]), "l1": lambda: l1(unit), "l2": lambda: l2(unit),

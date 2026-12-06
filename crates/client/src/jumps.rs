@@ -148,19 +148,23 @@ pub fn face(map: &Map, x: i32, y: i32) -> Option<Face> {
 ///
 /// Facing the south rock face, a sprite is seen from in front or behind, where how far
 /// back a point is and how high it is can't be told apart, so nothing there counts.
-pub fn in_rock(map: &Map, feet: (f32, f32), x: f32, h: f32) -> bool {
+///
+/// `touch` is how far, in pixels, it may touch the rock and not count.
+pub fn in_rock(map: &Map, feet: (f32, f32), x: f32, h: f32, touch: f32) -> bool {
     let (fx, fy) = ((feet.0 / C).floor() as i32, (feet.1 / C).floor() as i32);
     let tx = (x / C).floor() as i32;
     if face(map, fx, fy) == Some(Face::North) {
-        return feet.1 - h >= (fy + 1) as f32 * C && matches!(tile_at(map, tx, fy + 1), Some(Tile::High | Tile::Cliff));
+        return feet.1 - h - touch >= (fy + 1) as f32 * C && matches!(tile_at(map, tx, fy + 1), Some(Tile::High | Tile::Cliff));
     }
-    if h >= C || !low(tile_at(map, fx, fy)) {
+    if h + touch >= C || !low(tile_at(map, fx, fy)) {
         return false;
     }
+    // A foot drawn a pixel below the ground point is still on the ground.
+    let allowed = h.max(0.0) + touch;
     match (tile_at(map, tx, fy), face(map, tx, fy)) {
         (Some(Tile::High), _) => true,
-        (_, Some(Face::East)) => (tx + 1) as f32 * C - x > h,
-        (_, Some(Face::West)) => x - tx as f32 * C > h,
+        (_, Some(Face::East)) => (tx + 1) as f32 * C - x > allowed,
+        (_, Some(Face::West)) => x - tx as f32 * C > allowed,
         _ => false,
     }
 }
@@ -289,7 +293,7 @@ pub fn plan(c: &Crossing, lateral: f32, speed: f32, jump: &[Frame], walk: &[Fram
     // How far frames reach along x (`sgn`), below the cliff's height, past their height:
     // a face slopes one tile across for its height, so a point may be as far into the
     // face's tile as it is high.
-    let reach = |fs: &[&Frame], sgn: f32| points(fs).into_iter().filter(|&(_, h)| h < C).map(|(dx, h)| sgn * dx - h + CLEAR).fold(0.0, f32::max);
+    let reach = |fs: &[&Frame], sgn: f32| points(fs).into_iter().filter(|&(_, h)| h < C).map(|(dx, h)| sgn * dx - h.max(0.0) + CLEAR).fold(0.0, f32::max);
     // How far below the ground point frames draw.
     let drop = |fs: &[&Frame]| points(fs).into_iter().map(|(_, h)| CLEAR - h).fold(f32::NEG_INFINITY, f32::max);
     fn both<'a>(a: &[&'a Frame], b: &[&'a Frame]) -> Vec<&'a Frame> {

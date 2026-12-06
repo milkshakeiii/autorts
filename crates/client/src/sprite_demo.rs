@@ -76,7 +76,7 @@ const LEG_PAUSE: u32 = 12;
 /// turned out to be about its gait, not its pace: `design/sprite-sheets.md`.)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pace {
-    /// One frame per the stride measured in each facing, as the demo plays now.
+    /// One frame per the stride measured in each facing, as the demo first played.
     ByFacing,
     /// One frame per the east and west stride, in every facing: the feet stay planted
     /// side on.
@@ -98,12 +98,18 @@ impl Pace {
 
     fn label(self) -> &'static str {
         match self {
-            Pace::ByFacing => "PACE BY FACING, AS NOW",
+            Pace::ByFacing => "PACE BY FACING, AS BEFORE",
             Pace::Side => "ONE PACE: SIDE-ON STRIDE",
             Pace::Average => "ONE PACE: AVERAGE STRIDE",
         }
     }
 }
+
+/// The pace the demo plays. Henry, watching the scout in the walks scene: "The right two
+/// look good. The left one indeed has uneven stride pace." Of the two one-pace columns,
+/// the side-on stride keeps the feet planted side on, where sliding shows most, and is
+/// the pace the Dinosaur's east walk passed at in the mocks (Claude's pick).
+const PACE: Pace = Pace::Side;
 
 /// The walks scene's map is a band per unit, each a view high.
 const WALKS_BAND: i32 = 13;
@@ -265,7 +271,7 @@ impl SpriteDemo {
         let looks = world
             .units
             .iter()
-            .map(|u| Look { facing: 0, want: 0, phase: 0.0, stride: sprites.units[u.kind].stride, still: STAND_AFTER, last: px(u.pos), vel: (0.0, 0.0), air: None })
+            .map(|u| Look { facing: 0, want: 0, phase: 0.0, stride: PACE.strides(&sprites.units[u.kind]), still: STAND_AFTER, last: px(u.pos), vel: (0.0, 0.0), air: None })
             .collect();
         let timings = sprites
             .units
@@ -689,8 +695,8 @@ impl SpriteDemo {
         if !self.labels.is_empty() {
             text(fb, x, y, "WALKS: EACH UNIT WALKS AN OCTAGON, ONE SIDE PER FACING, CLOCKWISE FROM EAST.", palette::WHITE);
             text(fb, x, y + 14, "SCOUTS AT THE TOP. SCROLL DOWN FOR THE DINOSAURS, THEN THE MEGABEASTS.", palette::TEXT_DIM);
-            text(fb, x, y + 26, "LEFT: A FRAME PER STRIDE MEASURED IN EACH FACING, AS THE DEMO PLAYS NOW.", palette::TEXT_DIM);
-            text(fb, x, y + 38, "MIDDLE AND RIGHT: ONE PACE IN EVERY FACING, FROM THE SIDE-ON OR THE AVERAGE STRIDE.", palette::TEXT_DIM);
+            text(fb, x, y + 26, "LEFT: A FRAME PER STRIDE MEASURED IN EACH FACING, AS THE DEMO FIRST PLAYED.", palette::TEXT_DIM);
+            text(fb, x, y + 38, "MIDDLE: ONE PACE FROM THE SIDE-ON STRIDE, AS IT PLAYS NOW. RIGHT: FROM THE AVERAGE.", palette::TEXT_DIM);
             text(fb, x, y + 50, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
             return;
         }
@@ -961,7 +967,7 @@ mod tests {
                 let frame = d.frame(i);
                 let inside = (0..frame.h).flat_map(|y| (0..frame.w).map(move |x| (x, y))).filter(|&(x, y)| d.sprites.pixel(frame, x, y) != 0).find(|&(x, y)| {
                     let (wx, wy) = (left as f32 + x as f32 + 0.5, top as f32 + y as f32 + 0.5);
-                    jumps::in_rock(&d.world.map, feet, wx, feet.1 - wy + TOUCH)
+                    jumps::in_rock(&d.world.map, feet, wx, feet.1 - wy, TOUCH)
                 });
                 if let Some((x, y)) = inside {
                     let shows = match l.air {

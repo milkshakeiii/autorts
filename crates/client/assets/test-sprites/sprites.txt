@@ -25,14 +25,14 @@ stride dinosaur NW 6.27
 stride dinosaur W 10.05
 stride dinosaur SW 6.27
 unit megabeast 36 4
-stride megabeast S 1.71
-stride megabeast SE 1.83
-stride megabeast E 2.12
-stride megabeast NE 1.83
-stride megabeast N 1.71
-stride megabeast NW 1.83
-stride megabeast W 2.12
-stride megabeast SW 1.83
+stride megabeast S 2.00
+stride megabeast SE 2.24
+stride megabeast E 3.08
+stride megabeast NE 2.24
+stride megabeast N 2.00
+stride megabeast NW 2.24
+stride megabeast W 3.08
+stride megabeast SW 2.24
 frame scout S stand 0 0 0 28 27 13.0 26.0 0.0 0.0 -9.0 12.0
 frame scout S walk 0 29 0 28 31 12.7 26.8 -2.8 3.2 2.3 11.3
 frame scout S walk 1 58 0 28 31 12.7 27.8 -1.8 2.2 -5.7 10.3
@@ -306,74 +306,74 @@ frame dinosaur SW jump 5 401 1033 101 57 43.0 73.0 -21.0 -17.0 -18.0 15.0
 frame dinosaur SW jump 6 503 1033 100 65 43.0 76.0 -16.0 -12.0 -19.0 14.0
 frame dinosaur SW jump 7 604 1033 96 79 43.0 75.0 -3.0 3.0 -19.0 20.0
 frame megabeast S stand 0 701 1033 59 63 29.0 62.0 0.0 0.0 -24.0 23.0
-frame megabeast S walk 0 761 1033 57 68 28.0 63.6 3.4 1.4 -22.0 24.0
-frame megabeast S walk 1 819 1033 57 67 28.0 63.6 2.4 0.4 -23.0 24.0
-frame megabeast S walk 2 877 1033 57 63 28.0 63.6 -1.6 -1.6 -24.0 23.0
-frame megabeast S walk 3 935 1033 57 63 28.0 63.6 -1.6 -1.6 -24.0 23.0
-frame megabeast S walk 4 0 1113 59 68 29.0 63.6 1.4 3.4 -24.0 21.0
-frame megabeast S walk 5 60 1113 59 65 29.0 63.6 0.4 0.4 -24.0 24.0
-frame megabeast S walk 6 120 1113 59 63 29.0 63.6 -1.6 -1.6 -24.0 23.0
-frame megabeast S walk 7 180 1113 57 63 28.0 63.6 -1.6 -1.6 -24.0 23.0
-frame megabeast SE stand 0 238 1113 72 65 35.0 64.0 0.0 0.0 -22.0 31.0
-frame megabeast SE walk 0 311 1113 78 70 36.2 64.5 4.5 4.5 -5.2 4.8
-frame megabeast SE walk 1 390 1113 78 69 36.2 64.5 3.5 3.5 -6.2 3.8
-frame megabeast SE walk 2 469 1113 75 67 34.2 64.5 1.5 1.5 -15.2 24.8
-frame megabeast SE walk 3 545 1113 72 65 32.2 64.5 -0.5 -5.5 -16.2 31.8
-frame megabeast SE walk 4 618 1113 68 64 31.2 64.5 -1.5 -3.5 -15.2 31.8
-frame megabeast SE walk 5 687 1113 66 63 32.2 64.5 -2.5 -4.5 -17.2 32.8
-frame megabeast SE walk 6 754 1113 70 64 34.2 64.5 -1.5 -1.5 -19.2 31.8
-frame megabeast SE walk 7 825 1113 73 67 35.2 64.5 0.5 1.5 -20.2 24.8
-frame megabeast E stand 0 899 1113 72 58 32.0 57.0 0.0 0.0 -29.0 23.0
-frame megabeast E walk 0 0 1184 75 59 35.5 56.8 -0.8 1.2 -35.5 16.5
-frame megabeast E walk 1 76 1184 71 59 31.5 56.8 1.2 1.2 -31.5 17.5
-frame megabeast E walk 2 148 1184 70 59 30.5 56.8 1.2 1.2 -28.5 20.5
-frame megabeast E walk 3 219 1184 71 59 31.5 56.8 1.2 -1.8 -25.5 24.5
-frame megabeast E walk 4 291 1184 74 59 34.5 56.8 1.2 -0.8 -23.5 27.5
-frame megabeast E walk 5 366 1184 72 57 32.5 56.8 -0.8 -0.8 -27.5 23.5
-frame megabeast E walk 6 439 1184 70 57 30.5 56.8 -1.8 -0.8 -30.5 21.5
-frame megabeast E walk 7 510 1184 72 57 32.5 56.8 -0.8 -0.8 -32.5 19.5
-frame megabeast NE stand 0 583 1184 68 63 34.0 58.5 3.5 -3.5 -32.0 19.0
-frame megabeast NE walk 0 652 1184 72 61 37.5 58.3 1.7 0.7 -37.5 15.5
-frame megabeast NE walk 1 725 1184 70 62 35.5 58.3 2.7 -2.3 -31.5 16.5
-frame megabeast NE walk 2 796 1184 68 63 33.5 58.3 3.7 -5.3 -31.5 16.5
-frame megabeast NE walk 3 865 1184 67 65 32.5 58.3 5.7 -5.3 -16.5 -8.5
-frame megabeast NE walk 4 933 1184 66 65 31.5 58.3 5.7 -5.3 -18.5 -8.5
-frame megabeast NE walk 5 0 1250 67 62 32.5 58.3 2.7 -3.3 -31.5 21.5
-frame megabeast NE walk 6 68 1250 69 59 34.5 58.3 -0.3 -1.3 -34.5 19.5
-frame megabeast NE walk 7 138 1250 70 61 35.5 58.3 1.7 -1.3 -35.5 18.5
-frame megabeast N stand 0 209 1250 56 67 28.0 65.0 -1.0 1.0 -26.0 10.0
-frame megabeast N walk 0 266 1250 59 71 29.1 66.2 -3.2 3.8 -5.1 10.9
-frame megabeast N walk 1 326 1250 59 67 29.1 66.2 -2.2 -0.2 -6.1 10.9
-frame megabeast N walk 2 386 1250 59 67 29.1 66.2 -0.2 -1.2 -7.1 9.9
-frame megabeast N walk 3 446 1250 59 69 29.1 66.2 1.8 0.8 -7.1 9.9
-frame megabeast N walk 4 506 1250 59 70 29.1 66.2 2.8 1.8 -8.1 9.9
-frame megabeast N walk 5 566 1250 59 67 29.1 66.2 -1.2 -0.2 -7.1 10.9
-frame megabeast N walk 6 626 1250 60 69 29.1 66.2 -3.2 1.8 -6.1 10.9
-frame megabeast N walk 7 687 1250 59 70 29.1 66.2 -3.2 2.8 -5.1 10.9
-frame megabeast NW stand 0 747 1250 68 63 33.0 58.5 -3.5 3.5 -19.0 32.0
-frame megabeast NW walk 0 816 1250 72 61 33.5 58.3 0.7 1.7 -15.5 37.5
-frame megabeast NW walk 1 889 1250 70 62 33.5 58.3 -2.3 2.7 -16.5 31.5
-frame megabeast NW walk 2 0 1322 68 63 33.5 58.3 -5.3 3.7 -16.5 31.5
-frame megabeast NW walk 3 69 1322 67 65 33.5 58.3 -5.3 5.7 8.5 16.5
-frame megabeast NW walk 4 137 1322 66 65 33.5 58.3 -5.3 5.7 8.5 18.5
-frame megabeast NW walk 5 204 1322 67 62 33.5 58.3 -3.3 2.7 -21.5 31.5
-frame megabeast NW walk 6 272 1322 69 59 33.5 58.3 -1.3 -0.3 -19.5 34.5
-frame megabeast NW walk 7 342 1322 70 61 33.5 58.3 -1.3 1.7 -18.5 35.5
-frame megabeast W stand 0 413 1322 72 58 39.0 56.5 -0.5 0.5 -23.0 29.0
-frame megabeast W walk 0 486 1322 75 59 38.5 56.8 1.2 0.2 -16.5 35.5
-frame megabeast W walk 1 562 1322 71 59 38.5 56.8 1.2 1.2 -17.5 31.5
-frame megabeast W walk 2 634 1322 70 59 38.5 56.8 0.2 1.2 -20.5 28.5
-frame megabeast W walk 3 705 1322 71 59 38.5 56.8 -1.8 1.2 -24.5 25.5
-frame megabeast W walk 4 777 1322 74 59 38.5 56.8 -0.8 1.2 -27.5 23.5
-frame megabeast W walk 5 852 1322 72 57 38.5 56.8 -0.8 -0.8 -23.5 27.5
-frame megabeast W walk 6 925 1322 70 57 38.5 56.8 -0.8 -1.8 -21.5 30.5
-frame megabeast W walk 7 0 1388 72 57 38.5 56.8 -0.8 -0.8 -19.5 32.5
-frame megabeast SW stand 0 73 1388 72 65 36.0 64.0 0.0 0.0 -31.0 22.0
-frame megabeast SW walk 0 146 1388 78 70 40.8 64.4 4.6 4.6 -4.8 5.2
-frame megabeast SW walk 1 225 1388 78 69 40.8 64.4 3.6 3.6 -3.8 6.2
-frame megabeast SW walk 2 304 1388 75 67 39.8 64.4 0.6 1.6 -24.8 15.2
-frame megabeast SW walk 3 380 1388 72 65 38.8 64.4 -5.4 -0.4 -31.8 16.2
-frame megabeast SW walk 4 453 1388 68 64 35.8 64.4 -3.4 -1.4 -31.8 15.2
-frame megabeast SW walk 5 522 1388 66 63 32.8 64.4 -4.4 -2.4 -32.8 17.2
-frame megabeast SW walk 6 589 1388 70 64 34.8 64.4 -1.4 -1.4 -31.8 19.2
-frame megabeast SW walk 7 660 1388 73 67 36.8 64.4 1.6 0.6 -24.8 20.2
+frame megabeast S walk 0 761 1033 59 63 28.5 63.1 -1.1 -1.1 -23.5 23.5
+frame megabeast S walk 1 821 1033 59 67 28.5 62.1 3.9 -0.1 -23.5 23.5
+frame megabeast S walk 2 881 1033 58 65 28.5 63.1 0.9 -1.1 -23.5 23.5
+frame megabeast S walk 3 940 1033 57 63 27.5 63.1 -1.1 -1.1 -23.5 23.5
+frame megabeast S walk 4 0 1113 56 63 27.5 63.1 -1.1 -1.1 -23.5 23.5
+frame megabeast S walk 5 57 1113 56 67 27.5 62.1 -0.1 3.9 -22.5 23.5
+frame megabeast S walk 6 114 1113 58 66 28.5 63.1 -1.1 1.9 -22.5 23.5
+frame megabeast S walk 7 173 1113 59 64 28.5 63.1 -1.1 -0.1 -23.5 23.5
+frame megabeast SE stand 0 233 1113 72 65 35.0 64.0 0.0 0.0 -22.0 31.0
+frame megabeast SE walk 0 306 1113 72 65 34.0 60.8 3.2 3.2 -21.0 32.0
+frame megabeast SE walk 1 379 1113 71 64 35.0 60.8 2.2 2.2 -23.0 31.0
+frame megabeast SE walk 2 451 1113 68 63 35.0 60.8 1.2 1.2 -25.0 32.0
+frame megabeast SE walk 3 520 1113 63 63 31.0 61.8 0.2 -0.8 -26.0 31.0
+frame megabeast SE walk 4 584 1113 60 62 28.0 61.8 -0.8 -4.8 -27.0 31.0
+frame megabeast SE walk 5 645 1113 63 59 30.0 61.8 -3.8 -4.8 -30.0 32.0
+frame megabeast SE walk 6 709 1113 65 61 31.0 61.8 -2.8 -1.8 -17.0 33.0
+frame megabeast SE walk 7 775 1113 70 66 33.0 60.8 2.2 4.2 -19.0 25.0
+frame megabeast E stand 0 846 1113 72 58 32.0 57.0 0.0 0.0 -29.0 23.0
+frame megabeast E walk 0 919 1113 72 58 31.4 55.5 1.5 1.5 -28.4 23.6
+frame megabeast E walk 1 0 1181 70 58 30.4 55.5 1.5 0.5 -30.4 20.6
+frame megabeast E walk 2 71 1181 72 58 33.4 55.5 1.5 0.5 -33.4 17.6
+frame megabeast E walk 3 144 1181 74 58 36.4 55.5 1.5 0.5 -36.4 13.6
+frame megabeast E walk 4 219 1181 75 58 36.4 56.5 -1.5 0.5 -36.4 9.6
+frame megabeast E walk 5 295 1181 75 56 35.4 56.5 -2.5 -1.5 -35.4 11.6
+frame megabeast E walk 6 371 1181 72 55 31.4 56.5 -2.5 -2.5 -31.4 18.6
+frame megabeast E walk 7 444 1181 70 57 28.4 55.5 0.5 0.5 -27.4 26.6
+frame megabeast NE stand 0 515 1181 68 63 34.0 58.5 3.5 -3.5 -32.0 19.0
+frame megabeast NE walk 0 584 1181 68 63 34.0 57.6 4.4 -2.6 -32.0 19.0
+frame megabeast NE walk 1 653 1181 68 64 35.0 58.6 4.4 -1.6 -19.0 15.0
+frame megabeast NE walk 2 722 1181 68 60 35.0 59.6 -0.6 -0.6 -35.0 11.0
+frame megabeast NE walk 3 791 1181 68 61 34.0 60.6 -0.6 -0.6 -33.0 7.0
+frame megabeast NE walk 4 860 1181 68 59 33.0 60.6 -5.6 -2.6 -33.0 8.0
+frame megabeast NE walk 5 929 1181 71 62 35.0 59.6 -0.6 1.4 -31.0 12.0
+frame megabeast NE walk 6 0 1246 74 62 37.0 58.6 2.4 2.4 -31.0 20.0
+frame megabeast NE walk 7 75 1246 72 62 34.0 57.6 3.4 -3.6 -32.0 24.0
+frame megabeast N stand 0 148 1246 56 67 28.0 65.0 -1.0 1.0 -26.0 10.0
+frame megabeast N walk 0 205 1246 56 67 25.0 62.8 1.2 3.2 -23.0 13.0
+frame megabeast N walk 1 262 1246 54 67 24.0 64.8 0.2 1.2 -5.0 24.0
+frame megabeast N walk 2 317 1246 52 65 24.0 63.8 0.2 0.2 -5.0 23.0
+frame megabeast N walk 3 370 1246 52 65 26.0 63.8 -3.8 0.2 -18.0 21.0
+frame megabeast N walk 4 423 1246 49 66 26.0 62.8 2.2 1.2 -17.0 21.0
+frame megabeast N walk 5 473 1246 51 66 26.0 64.8 0.2 0.2 -18.0 1.0
+frame megabeast N walk 6 525 1246 53 66 25.0 64.8 0.2 -4.8 -20.0 17.0
+frame megabeast N walk 7 579 1246 55 65 24.0 63.8 0.2 -1.8 -24.0 14.0
+frame megabeast NW stand 0 635 1246 68 63 33.0 58.5 -3.5 3.5 -19.0 32.0
+frame megabeast NW walk 0 704 1246 68 63 33.0 57.8 -2.8 4.2 -19.0 32.0
+frame megabeast NW walk 1 773 1246 68 64 32.0 58.8 -1.8 4.2 -15.0 19.0
+frame megabeast NW walk 2 842 1246 68 60 32.0 59.8 -0.8 -0.8 -11.0 35.0
+frame megabeast NW walk 3 911 1246 68 61 33.0 60.8 -0.8 -0.8 -7.0 33.0
+frame megabeast NW walk 4 0 1314 68 59 34.0 60.8 -2.8 -3.8 -8.0 33.0
+frame megabeast NW walk 5 69 1314 71 62 35.0 59.8 1.2 0.2 -12.0 31.0
+frame megabeast NW walk 6 141 1314 74 62 36.0 58.8 2.2 2.2 -20.0 31.0
+frame megabeast NW walk 7 216 1314 72 62 37.0 57.8 -3.8 3.2 -24.0 32.0
+frame megabeast W stand 0 289 1314 72 58 39.0 56.5 -0.5 0.5 -23.0 29.0
+frame megabeast W walk 0 362 1314 72 58 39.6 55.4 0.6 1.6 -23.6 28.4
+frame megabeast W walk 1 435 1314 70 58 38.6 55.4 0.6 1.6 -20.6 30.4
+frame megabeast W walk 2 506 1314 72 58 37.6 55.4 0.6 1.6 -17.6 33.4
+frame megabeast W walk 3 579 1314 74 58 36.6 55.4 0.6 1.6 -13.6 36.4
+frame megabeast W walk 4 654 1314 75 58 37.6 56.4 0.6 -1.4 -9.6 36.4
+frame megabeast W walk 5 730 1314 75 56 38.6 56.4 -1.4 -2.4 -11.6 35.4
+frame megabeast W walk 6 806 1314 72 55 39.6 56.4 -2.4 -2.4 -18.6 31.4
+frame megabeast W walk 7 879 1314 70 57 40.6 55.4 0.6 0.6 -26.6 27.4
+frame megabeast SW stand 0 950 1314 72 65 36.0 64.0 0.0 0.0 -31.0 22.0
+frame megabeast SW walk 0 0 1380 72 65 37.0 60.9 3.1 3.1 -32.0 21.0
+frame megabeast SW walk 1 73 1380 71 64 35.0 60.9 2.1 2.1 -31.0 23.0
+frame megabeast SW walk 2 145 1380 68 63 32.0 60.9 1.1 1.1 -32.0 25.0
+frame megabeast SW walk 3 214 1380 63 63 31.0 61.9 -1.9 0.1 -31.0 26.0
+frame megabeast SW walk 4 278 1380 60 62 31.0 61.9 -4.9 -0.9 -31.0 27.0
+frame megabeast SW walk 5 339 1380 63 59 32.0 61.9 -4.9 -3.9 -32.0 30.0
+frame megabeast SW walk 6 403 1380 65 61 33.0 61.9 -1.9 -1.9 -33.0 17.0
+frame megabeast SW walk 7 469 1380 70 66 36.0 60.9 4.1 3.1 -25.0 19.0

@@ -67,7 +67,7 @@ Everything the sprite tests learned about getting a unit's animations to look ri
 
 - **Check it on pebbled ground,** where sliding feet show. For the Dinosaur Henry picked 4 px a tick at the mock's 20 ticks a second (80 px a second) as looking best.
 - *Claude's note:* strides were measured by hand from the frames. Production needs this measured automatically, per facing.
-- **In play, the leg speed changes with facing** (Claude's measure). A frame per stride measured in each facing kept the feet planted in each GIF, but a unit that turns changes its leg speed: the Megabeast's legs go 1.5 times as fast north and south as east and west, the Dinosaur's 2.2 times. Claude first took Henry's "The movement of the mega beast is different between the different directions which isn't desirable" for this. Henry: "It's not about the speed primarily it's more just the pattern of the leg movement keeps changing with the six legs" (see "Still open"). Playing one pace in every facing keeps the legs even, and the feet slide wherever that facing's stride differs. The test sprites' strides differ by more than the view's foreshortening would explain (the scout's diagonal strides are longer than its east-west one), so the walks themselves take uneven steps. *Claude's proposal for new sheets:* walks whose steps cover the same ground in every facing, so one pace keeps every facing's feet planted. Measure each facing's stride as the sheet comes in and flag any that's far off. Which pace the test sprites play is Henry's call, from the walks scene (`autorts --walks`).
+- **In play, the leg speed changes with facing** (Claude's measure). A frame per stride measured in each facing kept the feet planted in each GIF, but a unit that turns changes its leg speed: the Megabeast's legs go 1.5 times as fast north and south as east and west, the Dinosaur's 2.2 times. Claude first took Henry's "The movement of the mega beast is different between the different directions which isn't desirable" for this. Henry: "It's not about the speed primarily it's more just the pattern of the leg movement keeps changing with the six legs" (see "Still open"). Playing one pace in every facing keeps the legs even, and the feet slide wherever that facing's stride differs. The test sprites' strides differ by more than the view's foreshortening would explain (the scout's diagonal strides are longer than its east-west one), so the walks themselves take uneven steps. *Claude's proposal for new sheets:* walks whose steps cover the same ground in every facing, so one pace keeps every facing's feet planted. Measure each facing's stride as the sheet comes in and flag any that's far off. Henry, on the scout in the walks scene (`autorts --walks`): "The right two look good. The left one indeed has uneven stride pace." So a walk plays one pace in every facing. The demo uses the side-on stride, which keeps the feet planted side on, where sliding shows most (Claude's pick of the two).
 
 ## 4. Jumps across a one-tile cliff
 
@@ -151,7 +151,13 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - `animate-with-skeleton-v3` draws the 8 frames from those poses, one call per made facing. The west-side facings are flips.
     - It cost 20 generations: 5 to place the joints and 15 to draw the walks.
     - The new walk's strides are also closer across facings (1.7 to 2.1 px, against 2.0 to 3.1 for the template walk). The demo uses it now.
-    - Waiting on Henry's eye. If it doesn't hold, six-legged units are out for now.
+    - Henry: "The megabeast_skel_walk.gif is a huge disaster BUT, the rigging thing is interesting. I'd be interested to see whether an actual correct six-legged rig would look correct."
+    - Why, Claude's read:
+      - Facing south, PixelLab's placed rig was wrong: the far legs' joints bunched under the head instead of on the legs.
+      - Facing east, it put the far legs' joints inside the body.
+      - The gait moved joints flat on screen, with no depth and no body motion, so steps toward or away from the camera had nothing to go on.
+      - Even facing east, where the rig was right, the drawn legs only loosely followed the poses.
+    - One last attempt, with a rig built correctly, once Henry has seen the plan. If that doesn't hold, six-legged units are out for now.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

@@ -51,9 +51,10 @@ UNITS = {
                            "north-east": ("l2", "walk_pmm")},
                      jump={"south": ("l2", "jump_r2"), "north": ("l2", "jump_r2"),
                            "south-east": ("l2", "jump"), "east": ("l2", "jump"), "north-east": ("l2", "jump")}),
-    # Six legs, no jump: it walks, and takes the ramps. Its walk is one gait drawn in
-    # every facing (skel_walk.py): PixelLab's template walk gave each facing its own.
-    "megabeast": dict(speed=36, size=4, tail_north=False, stand="l2", walk=("skel", "walk"), jump=None),
+    # Six legs, no jump: it walks, and takes the ramps. PixelLab's template walk gives
+    # each facing its own gait; skel_walk.py's first try at one gait in every facing,
+    # ("skel", "walk"), was "a huge disaster" (Henry), so it keeps the template walk.
+    "megabeast": dict(speed=36, size=4, tail_north=False, stand="l2", walk=("l2", "walk_pmm"), jump=None),
 }
 
 

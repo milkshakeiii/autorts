@@ -15,6 +15,7 @@ unit); sheets/ and previews/ show the frames as delivered, which is what Henry j
     python check.py crystal    # previews/megabeast_crystal_shot.gif: the rigged Megabeast's ranged attack
     python check.py se death   # previews/megabeast_death.gif: its death
     python check.py se work    # previews/megabeast_work.gif: its work, digging with its tusks
+    python check.py se special # previews/megabeast_crest_flare.gif: its special, the crest flaring
 
 Rerolls (animation names ending _r2, _r3) are kept beside the first tries and compared in
 previews/rerolls_*.gif. The palette is fitted on the first tries only, so the first tries'
@@ -44,7 +45,7 @@ _spec.loader.exec_module(soldier)
 RAW = HERE / "raw" / "pixellab"
 FIRST = ["megabeast", "dinosaur", "airship"]  # the first test's units
 UNITS = FIRST + ["scout", "boat"]             # + the 32 px scout and boat (SMALL_SWIM_CLIMB.md)
-NEW_KINDS = ["swim", "climb", "melee", "work", "jump", "ranged"]
+NEW_KINDS = ["swim", "climb", "melee", "work", "jump", "ranged", "special"]
 BACKDROP = {"swim": (44, 84, 104), "climb": (112, 92, 72)}  # water and rock; everything else on GROUND
 ROUTES = {"l2": "C", "l1": "B"}
 DIRS = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
@@ -1160,7 +1161,8 @@ def _place(small: np.ndarray, big: np.ndarray) -> tuple[int, int]:
 # loops while the unit works).
 SE_GIFS = {"ranged": ("crystal shot", "megabeast_crystal_shot.gif", 0, 1),
            "death": ("death", "megabeast_death.gif", 10, 1),
-           "work": ("work, digging with its tusks", "megabeast_work.gif", 0, 2)}
+           "work": ("work, digging with its tusks", "megabeast_work.gif", 0, 2),
+           "special": ("special, the crest flares", "megabeast_crest_flare.gif", 0, 1)}
 
 
 def crystal_gif(scale: int = 3, hold: int = 5, kind: str = "ranged") -> Path | None:

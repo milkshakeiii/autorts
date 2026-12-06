@@ -13,6 +13,7 @@ facings from text (L1), facings from the Nano Banana master (L2), then its walk 
     python run_pl.py crystal                                    # the rigged Megabeast's crystal shot (ranged attack)
     python run_pl.py se death                                   # the rigged Megabeast's death
     python run_pl.py se work                                    # the rigged Megabeast's work: digs with its tusks
+    python run_pl.py se special                                 # its special: the crest flares
     python run_pl.py facings_ns dinosaur [2]                    # redraw its north and south facings only (2: north again)
     python run_pl.py anims_ns dinosaur                          # then its walk and jump facing north and south
     python run_pl.py fetch dinosaur l1|l2                       # download the character's ZIP
@@ -557,6 +558,17 @@ WORK["megabeast_se"] = (
     "into the ground in front of it, scrapes and prods twice, then raises its head back to the starting pose; legs "
     "stay planted; it stays on the same spot; the crystals on its back stay still; no other effects")
 
+# Then its special. Asked "okay on to attack animations?", Claude proposed the gore for its
+# melee attack, on the rig, and for its special the crest flaring, from text: it moves only
+# the crystals and the body, not the head, which text animations make parts up for. Henry:
+# "Crest-flare special".
+SPECIAL = {"megabeast_se": (
+    "uses its special power: braces itself, its body sinking slightly, and the whole crest of violet crystal spines "
+    "along its back flares up, glowing bright violet and growing taller, pulses once with violet light, then dims "
+    "and shrinks back to normal size as the body rises back to the starting pose; legs stay planted; it stays on "
+    "the same spot; its head and tusks stay still; only the crystals glow; no projectile, no other effects")}
+KINDS["special"] = (SPECIAL, 8)
+
 
 def import_se() -> None:
     """Import the rigged Megabeast's 8 standing pictures as a character: every direction is
@@ -575,7 +587,7 @@ def import_se() -> None:
 
 
 def se(kind: str) -> None:
-    """One of the rigged Megabeast's animations (ranged: the crystal shot; death; work) in the 5
+    """One of the rigged Megabeast's animations (ranged: the crystal shot; death; work; special) in the 5
     drawn facings, one facing a request, so the budget guard looks again before each."""
     if "rig" not in ids().get("megabeast_se", {}):
         import_se()

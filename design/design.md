@@ -109,6 +109,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - The bot isn't tied to particular units or factions (2026-12-05): "it shouldn't be tied to specific units or factions."
 - Build orders are calculated, not written per faction (2026-12-05): "build calculated build orders, although that will only be relevant for AI opponents; the human player decides their own build order, of course."
 - For the first version, the player can click a button on any of their units to turn it into a scout (2026-12-05).
+- A side knows an enemy unit's numbers and cost once it has seen that kind of unit (2026-12-05): "i think that's fair." The game shows them to the human player during play without their having to find, click and remember: "we should populate that information somewhere during live gameplay for the human, not force them to spot, click, and memorize it."
 - The bots don't cheat the fog of war (2026-12-05, asked as "the bots aren't cheating the fog of war, right?").
 
 ## Open questions

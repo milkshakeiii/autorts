@@ -13,6 +13,8 @@
 //!   A worker that can gather both resources has two buttons, one for each.
 //! - With workers selected, the first two buttons switch what they gather.
 //! - The bar along the top pauses, slows and speeds up the game.
+//! - Every kind of enemy unit the player's side has seen is written up, with its
+//!   numbers, in a list that the Enemy Units button (or Tab) opens over the map.
 
 use autorts_sim::combat::Target;
 use autorts_sim::data::{Cost, Resource};
@@ -66,6 +68,8 @@ pub enum Action {
     Pause,
     Slower,
     Faster,
+    /// Show or hide the list of enemy units seen so far.
+    EnemyUnits,
 }
 
 /// A button on the command card.
@@ -89,6 +93,8 @@ pub enum Key {
     Faster,
     /// Esc: cancel placing, or clear the selection.
     Cancel,
+    /// Tab: show or hide the list of enemy units seen.
+    EnemyUnits,
 }
 
 pub struct Play {
@@ -110,6 +116,10 @@ pub struct Play {
     drag: Option<(i32, i32)>,
     /// A message for the player, and the window ticks left to show it.
     message: Option<(String, u32)>,
+    /// Whether the list of enemy units seen is showing.
+    pub enemy_open: bool,
+    /// How many entries of that list the player has had on screen.
+    enemy_read: usize,
 }
 
 fn refusal_text(r: &Refusal) -> String {
@@ -157,9 +167,106 @@ pub fn button_rect(i: usize) -> (i32, i32, i32, i32) {
 }
 
 /// The top bar's buttons: pause, slower, faster.
-pub fn bar_buttons() -> [(Action, (i32, i32, i32, i32)); 3] {
+pub fn bar_buttons() -> [(Action, (i32, i32, i32, i32)); 4] {
     let x = VIEW_W - 4 - 3 * 40;
-    [(Action::Pause, (x, 0, 38, BAR_H)), (Action::Slower, (x + 40, 0, 38, BAR_H)), (Action::Faster, (x + 80, 0, 38, BAR_H))]
+    [(Action::Pause, (x, 0, 38, BAR_H)), (Action::Slower, (x + 40, 0, 38, BAR_H)), (Action::Faster, (x + 80, 0, 38, BAR_H)), (Action::EnemyUnits, (x - 190, 0, 104, BAR_H))]
+}
+
+/// The enemy list: its width, and where it starts.
+const SHEET_W: i32 = 322;
+const SHEET_Y: i32 = BAR_H + 4;
+
+fn num(x: f64) -> String {
+    // (A hair over, so that 0.625 is written 0.63 as the data files have it.)
+    let s = format!("{:.2}", x + 1e-9);
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+fn attack_line(a: &autorts_sim::combat::AttackRules) -> String {
+    use autorts_sim::combat::EffectRules;
+    use autorts_sim::data::{AreaShape, AttackType, Targets};
+    let tiles = |v: i64| num(v as f64 / (32 * SUB) as f64);
+    let mut s = format!(
+        "{} {} EVERY {}S, RANGE {}, HITS {}",
+        match a.kind {
+            AttackType::Melee => "MELEE",
+            AttackType::Ranged => "RANGED",
+            AttackType::Special => "SPECIAL",
+        },
+        num(a.damage as f64 / 1000.0),
+        num(a.cooldown as f64 / 24.0),
+        tiles(a.range),
+        match a.targets {
+            Targets::Ground => "GROUND",
+            Targets::Air => "AIR",
+            Targets::Both => "BOTH",
+        }
+    );
+    if let Some((shape, radius, _)) = a.area {
+        s += &format!(
+            ", {} {}",
+            match shape {
+                AreaShape::Splash => "SPLASH",
+                AreaShape::Line => "LINE",
+                AreaShape::Cone => "CONE",
+                AreaShape::Bounce => "BOUNCE",
+            },
+            tiles(radius)
+        );
+    }
+    for e in &a.effects {
+        s += match e {
+            EffectRules::Poison { .. } => ", POISONS",
+            EffectRules::Slow { .. } => ", SLOWS",
+            EffectRules::Weaken { .. } => ", WEAKENS",
+        };
+    }
+    s
+}
+
+/// A unit kind written up for the player: its name and cost, then its numbers,
+/// its attacks, and what else it can do. These are the kind's own numbers, before
+/// any research.
+pub fn unit_sheet(g: &Game, kind: usize) -> Vec<String> {
+    use autorts_sim::combat::AbilityRules;
+    let (u, ck) = (&g.units[kind], &g.combat_kinds[kind]);
+    let half = |h: u32| num(h as f64 / 2.0);
+    let mut head = g.world.kinds[kind].name.to_uppercase();
+    if u.cost.matter + u.cost.energy > 0 {
+        head += &format!(": {} MATTER", u.cost.matter);
+        if u.cost.energy > 0 {
+            head += &format!(", {} ENERGY", u.cost.energy);
+        }
+        head += &format!(", {} SUPPLY", half(u.supply2));
+    }
+    let mut body = format!("HEALTH {}, DEFENSE {}/{}/{}%, SPEED {}", ck.health / 1000, ck.defenses[0] / 10, ck.defenses[1] / 10, ck.defenses[2] / 10, num(ck.speed));
+    if ck.flies {
+        body += ", FLIES";
+    }
+    if let Some((_, max, _)) = ck.mana {
+        body += &format!(", MANA {}", max / 1000);
+    }
+    let mut out = vec![head, body];
+    out.extend(ck.attacks.iter().map(attack_line));
+    if ck.attacks.is_empty() {
+        out.push("NO ATTACK".into());
+    }
+    let can: Vec<String> = ck.abilities.iter().filter(|a| !matches!(a.rules, AbilityRules::Worker)).map(|a| a.name.to_uppercase()).collect();
+    if !can.is_empty() {
+        out.push(format!("CAN: {}", can.join(", ")));
+    }
+    out
+}
+
+/// The same for a building kind.
+pub fn building_sheet(g: &Game, kind: usize) -> Vec<String> {
+    let (k, bc) = (&g.building_kinds[kind], &g.building_combat[kind]);
+    let mut out = vec![format!("{} (BUILDING)", k.name.to_uppercase()), format!("HEALTH {}", k.hp / 1000)];
+    out.extend(bc.attacks.iter().map(attack_line));
+    if bc.detects {
+        out.push("DETECTS INVISIBLE UNITS".into());
+    }
+    out
 }
 
 fn inside((x, y, w, h): (i32, i32, i32, i32), (px, py): (i32, i32)) -> bool {
@@ -186,6 +293,8 @@ impl Play {
             pointer: None,
             drag: None,
             message: None,
+            enemy_open: false,
+            enemy_read: 0,
         }
     }
 
@@ -224,6 +333,16 @@ impl Play {
             self.acc -= 100;
             autorts_bot::matches::step(&mut self.game, &mut self.bots);
         }
+        // A kind of enemy unit seen for the first time is announced; its numbers
+        // are in the list from then on.
+        let known = self.enemy_sheets().len();
+        if self.enemy_open {
+            self.enemy_read = known;
+        } else if known > self.enemy_read && self.message.is_none() {
+            let newest = self.enemy_sheets().first().map(|s| s[0].split(':').next().unwrap_or("").to_string()).unwrap_or_default();
+            self.say(format!("NEW ENEMY: {newest}. TAB SHOWS ITS NUMBERS."));
+            self.enemy_read = known;
+        }
         // Forget what's gone.
         match &mut self.selection {
             Selection::Building(b) if self.game.building(*b).is_none() => self.selection = Selection::None,
@@ -241,6 +360,45 @@ impl Play {
             self.paused = true;
             self.say(if w == self.me { "YOU WIN" } else { "YOU LOSE" });
         }
+    }
+
+    /// What the player's side has learned of the enemy's units: a write-up of each
+    /// kind it has seen, newest first, then of each kind of building that fights.
+    pub fn enemy_sheets(&self) -> Vec<Vec<String>> {
+        let Some(bot) = self.bots.get(self.me as usize - 1) else { return Vec::new() };
+        let g = &self.game;
+        let mut out: Vec<Vec<String>> = bot.intel.kinds_seen.iter().rev().map(|&k| unit_sheet(g, k)).collect();
+        out.extend(bot.intel.buildings_seen.iter().rev().filter(|&&k| !g.building_combat[k].attacks.is_empty() || g.building_combat[k].detects).map(|&k| building_sheet(g, k)));
+        out
+    }
+
+    /// Where the list of enemy units is drawn: each write-up's top-left corner.
+    /// It fills columns from the right edge of the map leftwards.
+    fn enemy_layout(&self) -> Vec<(i32, i32)> {
+        let (mut x, mut y) = (VIEW_W - 4 - SHEET_W, SHEET_Y + 14);
+        let mut out = Vec::new();
+        for sheet in self.enemy_sheets() {
+            let h = sheet.len() as i32 * 10 + 5;
+            if y + h > VIEW_H - 4 {
+                x -= SHEET_W + 4;
+                y = SHEET_Y + 14;
+            }
+            out.push((x, y));
+            y += h;
+        }
+        out
+    }
+
+    /// The part of the screen the list covers, when it's showing.
+    fn enemy_rect(&self) -> (i32, i32, i32, i32) {
+        let layout = self.enemy_layout();
+        let left = layout.iter().map(|p| p.0).min().unwrap_or(VIEW_W - 4 - SHEET_W);
+        let bottom = if left < VIEW_W - 4 - SHEET_W {
+            VIEW_H - 4
+        } else {
+            self.enemy_sheets().iter().zip(&layout).map(|(s, p)| p.1 + s.len() as i32 * 10 + 5).max().unwrap_or(SHEET_Y + 28)
+        };
+        (left - 4, SHEET_Y, VIEW_W - 4 - (left - 4), bottom - SHEET_Y)
     }
 
     // ---- What the buttons are ----
@@ -407,6 +565,7 @@ impl Play {
                     self.say(refusal_text(&r));
                 }
             }
+            Action::EnemyUnits => self.enemy_open = !self.enemy_open,
             Action::Scout => {
                 let ids = self.own_selected();
                 let i = self.me as usize - 1;
@@ -547,6 +706,10 @@ impl Play {
             }
             return false;
         }
+        // The list of enemy units, when it's showing, isn't clicked through.
+        if self.enemy_open && inside(self.enemy_rect(), (lx, ly)) {
+            return true;
+        }
         let (wx, wy) = (lx + cam.x, ly + cam.y);
         if self.placing.is_some() {
             self.place(wx, wy);
@@ -577,6 +740,7 @@ impl Play {
             Key::Pause => self.act(&Action::Pause),
             Key::Slower => self.act(&Action::Slower),
             Key::Faster => self.act(&Action::Faster),
+            Key::EnemyUnits => self.act(&Action::EnemyUnits),
             Key::Cancel => {
                 if self.placing.take().is_none() {
                     if self.selection == Selection::None {
@@ -611,6 +775,9 @@ impl Play {
         self.draw_bar(fb);
         self.draw_info(fb);
         self.draw_card(fb);
+        if self.enemy_open {
+            self.draw_enemy(fb);
+        }
         if let Some((m, _)) = &self.message {
             let w = text_width(m) + 8;
             let (x, y) = ((VIEW_W - w) / 2, VIEW_H - 24);
@@ -731,12 +898,15 @@ impl Play {
         for (a, (x, y, w, h)) in bar_buttons() {
             let hover = self.pointer.is_some_and(|p| inside((x, y, w, h), p));
             fb.fill_rect(x, y, w, h, if hover { palette::PANEL_LIGHT } else { palette::PANEL });
+            let enemy = format!("ENEMY UNITS {}", self.enemy_sheets().len());
             let t = match a {
                 Action::Pause => if self.paused { "PLAY" } else { "PAUSE" },
                 Action::Slower => "-",
+                Action::EnemyUnits => enemy.as_str(),
                 _ => "+",
             };
-            text(fb, x + (w - text_width(t)) / 2, y + 3, t, palette::WHITE);
+            let lit = a == Action::EnemyUnits && self.enemy_open;
+            text(fb, x + (w - text_width(t)) / 2, y + 3, t, if lit { palette::BAR_BUILD } else { palette::WHITE });
         }
     }
 
@@ -821,6 +991,25 @@ impl Play {
                 };
                 let s: String = tip.chars().take(max_chars).collect();
                 text(fb, INFO_X, VIEW_H + PANEL_H - 14, &s, if b.blocked.is_some() { palette::BAR_BUILD } else { palette::WHITE });
+            }
+        }
+    }
+
+    /// The list of enemy units seen, over the right of the map.
+    fn draw_enemy(&self, fb: &mut Framebuffer) {
+        let (x, y, w, h) = self.enemy_rect();
+        fb.fill_rect(x, y, w, h, palette::PANEL_DARK);
+        fb.rect_outline(x, y, w, h, palette::TEXT_DIM);
+        let sheets = self.enemy_sheets();
+        text(fb, x + 4, y + 4, "ENEMY UNITS SEEN SO FAR (TAB HIDES THIS)", palette::BAR_BUILD);
+        if sheets.is_empty() {
+            text(fb, x + 4, y + 16, "NONE YET. A SCOUT WOULD FIND SOME.", palette::TEXT_DIM);
+        }
+        let max_chars = ((SHEET_W - 4) / ADVANCE) as usize;
+        for (sheet, (sx, sy)) in sheets.iter().zip(self.enemy_layout()) {
+            for (i, l) in sheet.iter().enumerate() {
+                let l: String = l.chars().take(max_chars).collect();
+                text(fb, sx, sy + 10 * i as i32, &l, if i == 0 { palette::WHITE } else { palette::TEXT_DIM });
             }
         }
     }
@@ -1089,6 +1278,68 @@ mod tests {
             assert!(now.dist(enemy_home) + 8 * 32 * SUB as i64 <= at.dist(enemy_home), "the scout is on its way");
             assert!(!p.play.game.tasks.contains_key(&id), "and off work");
         }
+    }
+
+    /// Henry: "we should populate that information somewhere during live gameplay
+    /// for the human, not force them to spot, click, and memorize it." A scout is
+    /// sent; what it sees is written up in the list without the player clicking
+    /// on any of it, and stays there.
+    #[test]
+    fn enemy_units_seen_are_written_up_for_the_player() {
+        let mut p = Player::new(1);
+        p.wait(2);
+        assert!(p.play.enemy_sheets().is_empty());
+        let (id, at) = p.play.game.world.units.iter().find(|u| u.owner == 1 && !u.hidden && p.play.game.jobs.contains_key(&u.id)).map(|u| (u.id, u.pos)).unwrap();
+        p.click_world(at.x / SUB, at.y / SUB);
+        p.click_button(Action::Scout);
+        let mut announced = false;
+        for _ in 0..120 {
+            p.wait(1);
+            announced |= p.play.message.as_ref().is_some_and(|m| m.0.starts_with("NEW ENEMY: "));
+            if announced && !p.play.is_scout(id) {
+                break;
+            }
+        }
+        assert!(announced, "the first sighting is announced");
+        let sheets = p.play.enemy_sheets();
+        let scv = sheets.iter().find(|s| s[0].starts_with("SCV")).expect("the scout saw workers");
+        assert_eq!(scv[0], "SCV: 50 MATTER, 1 SUPPLY");
+        assert_eq!(scv[1], "HEALTH 60, DEFENSE 0/0/20%, SPEED 3.66");
+        assert_eq!(scv[2], "MELEE 5 EVERY 0.63S, RANGE 0.5, HITS GROUND");
+        // The button on the top bar and Tab both show and hide the list.
+        assert!(!p.play.enemy_open);
+        p.click_bar(Action::EnemyUnits);
+        assert!(p.play.enemy_open);
+        // While it shows, a click on it doesn't reach the map under it.
+        p.play.selection = Selection::None;
+        let (x, y, _, _) = p.play.enemy_rect();
+        p.play.left_down((x + 10, y + 10), p.cam);
+        p.play.left_up((x + 10, y + 10), p.cam);
+        assert_eq!(p.play.selection, Selection::None);
+        assert!(p.play.key(Key::EnemyUnits));
+        assert!(!p.play.enemy_open);
+        // It's remembered after the units are out of sight.
+        p.wait(20);
+        assert!(p.play.enemy_sheets().iter().any(|s| s[0].starts_with("SCV")));
+    }
+
+    #[test]
+    fn a_unit_is_written_up_from_its_numbers() {
+        let g = Game::on_demo_map(&[0, 1]);
+        let k = |id: &str| g.world.kind_index(id).unwrap();
+        assert_eq!(
+            unit_sheet(&g, k("wraith")),
+            vec![
+                "WRAITH: 185 MATTER, 65 ENERGY, 2 SUPPLY",
+                "HEALTH 120, DEFENSE 0/0/0%, SPEED 4.96, FLIES, MANA 200",
+                "RANGED 8 EVERY 1.25S, RANGE 5, HITS GROUND",
+                "RANGED 20 EVERY 0.92S, RANGE 5, HITS AIR",
+                "CAN: CLOAK"
+            ]
+        );
+        assert_eq!(unit_sheet(&g, k("firebat"))[2], "SPECIAL 16 EVERY 0.92S, RANGE 1, HITS GROUND, CONE 1");
+        let sunken = g.building_kind_index(1, "sunken_colony").unwrap();
+        assert_eq!(building_sheet(&g, sunken)[0], "SUNKEN COLONY (BUILDING)");
     }
 
     impl Player {

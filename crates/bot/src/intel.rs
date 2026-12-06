@@ -44,6 +44,10 @@ pub struct Intel {
     army_seen: BTreeMap<u32, (i64, u64, usize)>,
     /// Enemy units in sight, refreshed by `look`.
     pub seen: Vec<Seen>,
+    /// Every kind of enemy unit seen so far, in the order they were first seen.
+    pub kinds_seen: Vec<usize>,
+    /// Every kind of enemy building seen so far, likewise.
+    pub buildings_seen: Vec<usize>,
     /// The ones in sight at the last `update`.
     last_seen: Vec<u32>,
     /// Enemy units near this player's buildings and workers, and their strength.
@@ -125,6 +129,8 @@ impl Intel {
             army_seen: BTreeMap::new(),
             seen: Vec::new(),
             last_seen: Vec::new(),
+            kinds_seen: Vec::new(),
+            buildings_seen: Vec::new(),
             threat: None,
             power: (0..g.units.len()).map(|k| kind_power(g, k)).collect(),
             building_power: (0..g.building_kinds.len())
@@ -161,6 +167,9 @@ impl Intel {
             if u.owner == self.me || !g.can_see(self.me, Target::Unit(u.id)) {
                 continue;
             }
+            if !self.kinds_seen.contains(&u.kind) {
+                self.kinds_seen.push(u.kind);
+            }
             let hp = g.fighter(u.id).map_or(0, |f| f.hp);
             let max = g.max_hp(u.kind).max(1);
             self.seen.push(Seen {
@@ -179,8 +188,13 @@ impl Intel {
     pub fn update(&mut self, g: &Game) {
         self.look(g);
         for b in &g.buildings {
-            if b.owner != self.me && g.can_see(self.me, Target::Building(b.id)) && self.known.insert(b.id, Known { kind: b.kind, x: b.x, y: b.y }).is_none() {
-                self.searched.clear();
+            if b.owner != self.me && g.can_see(self.me, Target::Building(b.id)) {
+                if !self.buildings_seen.contains(&b.kind) {
+                    self.buildings_seen.push(b.kind);
+                }
+                if self.known.insert(b.id, Known { kind: b.kind, x: b.x, y: b.y }).is_none() {
+                    self.searched.clear();
+                }
             }
         }
         // Forget buildings that are seen to be gone.

@@ -281,6 +281,7 @@ impl ApplicationHandler for App {
                             KeyCode::Minus | KeyCode::NumpadSubtract => Some(Key::Slower),
                             KeyCode::Equal | KeyCode::NumpadAdd => Some(Key::Faster),
                             KeyCode::Escape => Some(Key::Cancel),
+                            KeyCode::Tab => Some(Key::EnemyUnits),
                             _ => {
                                 let name = format!("{code:?}");
                                 name.strip_prefix("Key").and_then(|c| c.chars().next()).filter(|_| name.len() == 4).map(Key::Letter)

@@ -14,8 +14,8 @@
 //! - `--fight N`: show stage 4's fight N (1 to 6) instead.
 //! - `--fog`: show the game as player 1 sees it, under fog of war.
 //! - `--sprites`: show the sprite demo instead: the sprite test's units, to select,
-//!   move, with F, attack, and with G, work. Without a window (`--frames`, `--screenshot`) they
-//!   follow a script, attacking at each stop.
+//!   move, with F, attack, with D, gore, and with G, work. Without a window (`--frames`,
+//!   `--screenshot`) they follow a script, attacking at each stop.
 //! - `--showcase`: show the sprite demo's showcase: the Megabeast walking a lap,
 //!   firing and working at its stops, for a GIF (`art-tests/nano-banana-sprites/showcase_gif.py`).
 //! - `--walks`: show the sprite demo's walks scene: each unit walking every facing,

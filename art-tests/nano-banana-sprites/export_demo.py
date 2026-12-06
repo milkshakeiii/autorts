@@ -63,8 +63,10 @@ UNITS = {
     # totally acceptable. I need to see them in game to but sure … let's just put them in".
     # Its work, the dig PixelLab drew from rig3d.py's rig (north lunges instead). Henry:
     # "alright put a backlog item to fix those grey pixels in the east facing and put it in".
+    # Its melee attack, the gore PixelLab drew from rig3d.py's rig (north lunges instead).
+    # Henry: "put it in the demo and make a backlog item to make it more vicious".
     "megabeast": dict(speed=36, size=4, tail_north=False, stand="rig3d", walk=("rig3d", "walk"), jump=None,
-                      attack=("megabeast_se", "rig", "ranged"), work="rig3d_dig"),
+                      attack=("megabeast_se", "rig", "ranged"), work="dig", melee="gore"),
 }
 
 
@@ -88,10 +90,13 @@ def rig3d_walk(unit: str, facing: str) -> list[np.ndarray]:
     return [np.asarray(Image.open(d / f"walk_{i}.png").convert("RGBA")) for i in range(8)]
 
 
-def rig3d_dig(unit: str, facing: str) -> list[np.ndarray]:
-    """The dig (its work) PixelLab drew from rig3d.py's rig, on the standing picture's canvas."""
-    d = RIG3D / f"{unit}_se" / "rig3d" / "dig" / facing
-    return [np.asarray(Image.open(d / f"dig_{i}.png").convert("RGBA")) for i in range(8)]
+def rig3d_act(unit: str, facing: str, kind: str | None) -> list[np.ndarray] | None:
+    """An act PixelLab drew from rig3d.py's rig on the standing picture's canvas, the dig (its
+    work) or the gore (its melee attack); None for none."""
+    if kind is None:
+        return None
+    d = RIG3D / f"{unit}_se" / "rig3d" / kind / facing
+    return [np.asarray(Image.open(d / f"{kind}_{i}.png").convert("RGBA")) for i in range(8)]
 
 
 def source(spec, facing):
@@ -200,8 +205,9 @@ def main() -> None:
             if cfg.get("attack"):
                 au, ar, ak = cfg["attack"]
                 attack = char(au, ar)["anims"][(ak, facing)]
-            work = rig3d_dig(unit, facing) if cfg.get("work") == "rig3d_dig" else None
-            made[facing] = (stand, walk, jump, tail, attack, work)
+            work = rig3d_act(unit, facing, cfg.get("work"))
+            melee = rig3d_act(unit, facing, cfg.get("melee"))
+            made[facing] = (stand, walk, jump, tail, attack, work, melee)
             if facing != "north" and facing != "north-east":
                 s = measure_stride(walk, facing)
                 strides[(unit, facing)] = s if s else 4.0
@@ -209,12 +215,13 @@ def main() -> None:
         strides[(unit, "north-east")] = strides[(unit, "south-east")]
         for facing in FACINGS:
             src = MIRROR.get(facing, facing)
-            stand, walk, jump, tail, attack, work = made[src]
+            stand, walk, jump, tail, attack, work, melee = made[src]
             if facing in MIRROR:
                 stand, walk = flip(stand), [flip(f) for f in walk]
                 jump = [flip(f) for f in jump] if jump else None
                 attack = [flip(f) for f in attack] if attack else None
                 work = [flip(f) for f in work] if work else None
+                melee = [flip(f) for f in melee] if melee else None
             strides[(unit, facing)] = strides[(unit, src)]
             sx, sy = body_x(stand), _feet(stand, tail)[1]
             frames.append((unit, facing, "stand", 0, stand, sx, sy, feet_info(stand, tail, sx, sy)))
@@ -234,11 +241,11 @@ def main() -> None:
                 tx, ty = sx + ox, sy + oy
                 for i, f in enumerate(attack):
                     frames.append((unit, facing, "attack", i, f, tx, ty, feet_info(f, tail, tx, ty)))
-            if work:
-                # Drawn on the standing picture's canvas, feet planted: it stands where
-                # the standing picture does.
-                for i, f in enumerate(work):
-                    frames.append((unit, facing, "work", i, f, sx, sy, feet_info(f, tail, sx, sy)))
+            # The rig's acts are drawn on the standing picture's canvas, feet planted: they
+            # stand where the standing picture does.
+            for name, act in (("work", work), ("melee", melee)):
+                for i, f in enumerate(act or []):
+                    frames.append((unit, facing, name, i, f, sx, sy, feet_info(f, tail, sx, sy)))
 
     # One palette for every sprite: 200 colours from all their opaque pixels.
     px = np.concatenate([f[opaque(f)][:, :3] for (_, _, _, _, f, _, _, _) in frames])

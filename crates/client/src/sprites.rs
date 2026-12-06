@@ -55,8 +55,10 @@ pub struct UnitSprites {
     pub stand: [Frame; 8],
     pub walk: [Vec<Frame>; 8],
     pub jump: [Vec<Frame>; 8],
-    /// Its attack, played in place: the Megabeast's crystal shot, so far.
+    /// Its (ranged) attack, played in place: the Megabeast's crystal shot, so far.
     pub attack: [Vec<Frame>; 8],
+    /// Its melee attack, played in place: the Megabeast's tusk gore, so far.
+    pub melee: [Vec<Frame>; 8],
     /// Its work, looped in place while it works: the Megabeast's dig, so far.
     pub work: [Vec<Frame>; 8],
 }
@@ -140,6 +142,7 @@ impl SpriteSet {
                         "walk" => &mut units[u].walk[fi],
                         "jump" => &mut units[u].jump[fi],
                         "attack" => &mut units[u].attack[fi],
+                        "melee" => &mut units[u].melee[fi],
                         "work" => &mut units[u].work[fi],
                         other => return Err(bad(&format!("unknown animation {other}"))),
                     };

@@ -238,6 +238,10 @@ impl Scene {
                     d.fire_selected();
                     true
                 }
+                Key::Letter('D') => {
+                    d.gore_selected();
+                    true
+                }
                 Key::Letter('G') => {
                     d.work_selected();
                     true

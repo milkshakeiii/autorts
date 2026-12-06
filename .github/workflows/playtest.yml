@@ -1,0 +1,69 @@
+# Builds the Windows playtest build and puts it on the "playtest" release, as
+# autorts-playtest-windows.zip, whenever the game's code or data changes on main.
+# The test and build logs go on the release too, so they can be read without
+# signing in to GitHub.
+name: Windows playtest build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/**"
+      - "data/**"
+      - "maps/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "playtest/**"
+      - ".github/workflows/playtest.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: playtest
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The files as they are in the repository, without Windows line endings.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view playtest > /dev/null 2>&1 || gh release create playtest --title "Playtest build" --notes "Being built." --prerelease --target "$GITHUB_SHA"
+      - name: Test
+        run: |
+          if cargo test --release -p autorts-bot -p autorts-client > test-log.txt 2>&1; then echo passed > tests.txt; else echo FAILED > tests.txt; fi
+          tail -5 test-log.txt
+      - name: Build
+        run: cargo build --release -p autorts-client > build-log.txt 2>&1 || (tail -40 build-log.txt; exit 1)
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force autorts-playtest | Out-Null
+          Copy-Item target/release/autorts.exe autorts-playtest/
+          Copy-Item playtest/README.txt autorts-playtest/
+          Compress-Archive -Path autorts-playtest -DestinationPath autorts-playtest-windows.zip -Force
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload playtest autorts-playtest-windows.zip --clobber
+          gh release edit playtest --notes "The Windows playtest build, from commit ${GITHUB_SHA::7}. Download autorts-playtest-windows.zip, unzip it, and double-click autorts.exe; README.txt inside says the rest. Tests on Windows: $(cat tests.txt)."
+      - name: Logs
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in test-log.txt build-log.txt; do [ -f "$f" ] && gh release upload playtest "$f" --clobber; done
+          true

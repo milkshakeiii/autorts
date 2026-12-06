@@ -1,14 +1,23 @@
-//! What the window runs and shows. Until the player's controls exist (stage 5),
-//! it's one of the demos. Only the sprite demo takes orders.
+//! What the window runs and shows: the start screen, a match, the notes after
+//! it, a replay, or one of the demos.
+//!
+//! The playtest goes start screen → match → notes → start screen, until the
+//! player quits. Each match's replay and notes are saved as it goes.
 
+use std::path::PathBuf;
+
+use autorts_bot::replay::{Replay, Runner};
 use autorts_sim::game::Game;
 use autorts_sim::opening::{Opening, demo_openings};
 use autorts_sim::rng::Rng;
 use autorts_sim::scenario::{DemoGroup, demo_wander, movement_demo};
 use autorts_sim::world::World;
 
-use crate::palette::Palette;
+use crate::font::{text, text_width};
+use crate::palette::{self, Palette};
+use crate::play::{Key, Play, SPEEDS};
 use crate::present::Framebuffer;
+use crate::screens::{Choices, Menu, Next, Notes};
 use crate::sprite_demo::SpriteDemo;
 use crate::view::{Camera, draw_frame, draw_frame_fogged};
 
@@ -32,11 +41,94 @@ pub enum Scene {
     Fight { game: Box<Game>, number: usize },
     /// The sprite test's units on a small map, to see their animations in play.
     Sprites(Box<SpriteDemo>),
-    /// Stage 5: a match the player plays (see `play`).
-    Play(Box<crate::play::Play>),
-    /// A match between two bots, to watch: a replay, since a setup always plays out
-    /// the same way.
-    Match { game: Box<Game>, bots: Vec<autorts_bot::Bot> },
+    /// The start screen.
+    Menu(Box<Menu>),
+    /// A match the player plays (see `play`).
+    Play(Box<Play>, Flow),
+    /// The notes after a match.
+    Notes(Box<Notes>, Flow),
+    /// A replay, to watch: of a match the player played, or one between bots.
+    Watch(Box<Watch>),
+    /// The player has asked to quit.
+    Quit,
+}
+
+/// What carries from one screen of the playtest to the next.
+#[derive(Clone, Debug)]
+pub struct Flow {
+    /// Where replays and notes go.
+    pub dir: PathBuf,
+    /// The choices on the start screen, kept for the next match.
+    pub choices: Choices,
+}
+
+/// A replay being watched, with both sides in view unless fog is on.
+pub struct Watch {
+    pub run: Runner,
+    pub paused: bool,
+    pub speed: usize,
+    acc: u32,
+    /// What it is, for the line along the top.
+    title: String,
+}
+
+impl Watch {
+    pub fn new(replay: Replay, title: &str) -> Result<Watch, String> {
+        Ok(Watch { run: Runner::new(replay)?, paused: false, speed: 1, acc: 0, title: title.to_uppercase() })
+    }
+
+    fn step(&mut self) {
+        if self.paused {
+            return;
+        }
+        self.acc += SPEEDS[self.speed];
+        while self.acc >= 100 {
+            self.acc -= 100;
+            if self.run.over() {
+                // Orders given at the very end.
+                self.run.apply_due();
+                break;
+            }
+            self.run.step();
+        }
+    }
+
+    fn key(&mut self, k: Key) -> bool {
+        match k {
+            Key::Pause => self.paused = !self.paused,
+            Key::Slower => self.speed = self.speed.saturating_sub(1),
+            Key::Faster => self.speed = (self.speed + 1).min(SPEEDS.len() - 1),
+            _ => return false,
+        }
+        true
+    }
+
+    fn draw_bar(&self, fb: &mut Framebuffer) {
+        let g = &self.run.game;
+        let secs = g.world.tick / 24;
+        let state = if self.run.over() {
+            match g.winner() {
+                Some(w) => format!("OVER, PLAYER {w} WON"),
+                None => "OVER".into(),
+            }
+        } else if self.paused {
+            "PAUSED".into()
+        } else {
+            format!("SPEED {}%", SPEEDS[self.speed])
+        };
+        let humans: Vec<String> = self.run.replay.humans.iter().map(|h| format!("PLAYER {h} WAS A PERSON")).collect();
+        let line = format!(
+            "REPLAY {}{}   {}:{:02}   {}   SPACE PAUSES, - AND + CHANGE SPEED",
+            self.title,
+            if humans.is_empty() { String::new() } else { format!(" ({})", humans.join(", ")) },
+            secs / 60,
+            secs % 60,
+            state
+        );
+        fb.fill_rect(0, 0, crate::view::VIEW_W, 12, palette::PANEL_DARK);
+        text(fb, 6, 3, &line, palette::WHITE);
+        let _ = text_width;
+    }
 }
 
 impl Scene {
@@ -50,23 +142,127 @@ impl Scene {
         Scene::Movement { world: Box::new(world), groups: Vec::new(), rng: Rng::new(7) }
     }
 
-    /// A match to play, as Terran (0) or Zerg (1).
-    pub fn play(faction: usize) -> Scene {
-        Scene::Play(Box::new(crate::play::Play::new(faction)))
+    /// The start screen, saving matches in `dir`.
+    pub fn menu(dir: PathBuf) -> Scene {
+        Scene::Menu(Box::new(Menu::new(&dir, Choices::default())))
+    }
+
+    /// Straight into a match as Terran (0) or Zerg (1), against bot v0 with the
+    /// other faction, from a start left to chance.
+    pub fn play(faction: usize, dir: PathBuf) -> Scene {
+        let choices = Choices { faction: Some(faction), enemy_faction: Some(1 - faction), enemy_bot: "v0" };
+        let (setup, me) = choices.setup(crate::screens::clock_seed());
+        Scene::start_match(setup, me, Flow { dir, choices })
+    }
+
+    /// A match, with its replay saved in the flow's folder as it goes.
+    fn start_match(setup: autorts_bot::matches::Setup, me: u8, flow: Flow) -> Scene {
+        let path = flow.dir.join(format!("{}.replay", autorts_bot::replay::next_name(&flow.dir)));
+        match Play::from_setup(setup, me, Some(&path)) {
+            Ok(p) => Scene::Play(Box::new(p), flow),
+            Err(_) => Scene::Menu(Box::new(Menu::new(&flow.dir, flow.choices))),
+        }
     }
 
     /// The match being played, if this is one.
-    pub fn play_mut(&mut self) -> Option<&mut crate::play::Play> {
+    pub fn play_mut(&mut self) -> Option<&mut Play> {
         match self {
-            Scene::Play(p) => Some(p),
+            Scene::Play(p, _) => Some(p),
             _ => None,
         }
     }
 
-    /// A match between two bots.
-    pub fn bot_match(setup: &autorts_bot::matches::Setup) -> Result<Scene, String> {
-        let (game, bots) = setup.start()?;
-        Ok(Scene::Match { game: Box::new(game), bots: bots.into() })
+    /// A replay to watch.
+    pub fn watch(replay: Replay, title: &str) -> Result<Scene, String> {
+        Ok(Scene::Watch(Box::new(Watch::new(replay, title)?)))
+    }
+
+    /// Whether the player has asked to quit.
+    pub fn wants_quit(&self) -> bool {
+        matches!(self, Scene::Quit)
+    }
+
+    /// The pointer moved, in logical pixels.
+    pub fn hover(&mut self, p: Option<(i32, i32)>) {
+        match self {
+            Scene::Play(play, _) => play.hover(p),
+            Scene::Menu(m) => m.hover(p),
+            Scene::Notes(n, _) => n.hover(p),
+            _ => {}
+        }
+    }
+
+    /// A left click on one of the screens around a match (not the match itself,
+    /// which takes its clicks through `play_mut`). Returns whether it was used.
+    pub fn screen_click(&mut self, p: (i32, i32)) -> bool {
+        match self {
+            Scene::Menu(m) => m.left_down(p),
+            Scene::Notes(n, _) => n.left_down(p),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Whether this is a screen around a match, with no map.
+    pub fn is_screen(&self) -> bool {
+        matches!(self, Scene::Menu(_) | Scene::Notes(..) | Scene::Quit)
+    }
+
+    /// A key, for the scenes that take keys. Returns whether it was used.
+    pub fn key(&mut self, k: Key) -> bool {
+        match self {
+            Scene::Play(p, _) => p.key(k),
+            Scene::Watch(w) => w.key(k),
+            Scene::Menu(m) => match k {
+                Key::Enter => {
+                    m.enter();
+                    true
+                }
+                _ => false,
+            },
+            Scene::Notes(n, _) => match k {
+                Key::Backspace => {
+                    n.backspace();
+                    true
+                }
+                Key::Enter => {
+                    n.type_text("\n");
+                    true
+                }
+                // Esc doesn't quit from here: the notes would be lost.
+                Key::Cancel => true,
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Typed text, for the scenes that take it. Returns whether it was used.
+    pub fn type_text(&mut self, s: &str) -> bool {
+        match self {
+            Scene::Notes(n, _) => {
+                n.type_text(s);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether typed letters go to text rather than to buttons.
+    pub fn takes_text(&self) -> bool {
+        matches!(self, Scene::Notes(..))
+    }
+
+    /// The window is closing: the match, if one is going, is recorded as left, and
+    /// notes being written are saved.
+    pub fn close(&mut self) {
+        match self {
+            Scene::Play(p, _) => p.close(),
+            Scene::Notes(n, _) => {
+                let _ = n.save();
+            }
+            _ => {}
+        }
     }
 
     pub fn economy() -> Scene {
@@ -90,20 +286,24 @@ impl Scene {
         Scene::Sprites(Box::new(SpriteDemo::walks()))
     }
 
-    pub fn world(&self) -> &World {
+    /// The world on show, if there's a map.
+    pub fn world(&self) -> Option<&World> {
         match self {
-            Scene::Movement { world, .. } => world,
-            Scene::Economy { game, .. } | Scene::Fight { game, .. } | Scene::Match { game, .. } => &game.world,
-            Scene::Play(p) => &p.game.world,
-            Scene::Sprites(d) => &d.world,
+            Scene::Movement { world, .. } => Some(world),
+            Scene::Economy { game, .. } | Scene::Fight { game, .. } => Some(&game.world),
+            Scene::Watch(w) => Some(&w.run.game.world),
+            Scene::Play(p, _) => Some(&p.game.world),
+            Scene::Sprites(d) => Some(&d.world),
+            Scene::Menu(_) | Scene::Notes(..) | Scene::Quit => None,
         }
     }
 
     pub fn game(&self) -> Option<&Game> {
         match self {
-            Scene::Movement { .. } | Scene::Sprites(_) => None,
-            Scene::Economy { game, .. } | Scene::Fight { game, .. } | Scene::Match { game, .. } => Some(game),
-            Scene::Play(p) => Some(&p.game),
+            Scene::Movement { .. } | Scene::Sprites(_) | Scene::Menu(_) | Scene::Notes(..) | Scene::Quit => None,
+            Scene::Economy { game, .. } | Scene::Fight { game, .. } => Some(game),
+            Scene::Watch(w) => Some(&w.run.game),
+            Scene::Play(p, _) => Some(&p.game),
         }
     }
 
@@ -118,14 +318,17 @@ impl Scene {
     pub fn start_camera(&self) -> Camera {
         match self {
             Scene::Sprites(d) => d.start_camera(),
-            Scene::Play(p) => p.start_camera(),
+            Scene::Play(p, _) => p.start_camera(),
             Scene::Fight { game, .. } => {
                 let mut c = Camera { x: 0, y: 0 };
                 let (x, y) = autorts_sim::fights::fight_center();
                 c.center_on(x, y, &game.world.map);
                 c
             }
-            _ => Camera::at_start(&self.world().map, 1),
+            _ => match self.world() {
+                Some(w) => Camera::at_start(&w.map, 1),
+                None => Camera { x: 0, y: 0 },
+            },
         }
     }
 
@@ -133,11 +336,20 @@ impl Scene {
     pub fn draw(&self, fb: &mut Framebuffer, cam: Camera) {
         match self {
             Scene::Sprites(d) => d.draw(fb, cam),
-            Scene::Play(p) => p.draw(fb, cam),
-            _ => match (self.game(), FOG.with(|f| *f.borrow())) {
-                (Some(g), Some(p)) => draw_frame_fogged(fb, g, cam, p),
-                _ => draw_frame(fb, self.world(), self.game(), cam),
-            },
+            Scene::Play(p, _) => p.draw(fb, cam),
+            Scene::Menu(m) => m.draw(fb),
+            Scene::Notes(n, _) => n.draw(fb),
+            Scene::Quit => fb.fill_rect(0, 0, crate::present::FB_W as i32, crate::present::FB_H as i32, palette::BLACK),
+            _ => {
+                let Some(world) = self.world() else { return };
+                match (self.game(), FOG.with(|f| *f.borrow())) {
+                    (Some(g), Some(p)) => draw_frame_fogged(fb, g, cam, p),
+                    _ => draw_frame(fb, world, self.game(), cam),
+                }
+                if let Scene::Watch(w) = self {
+                    w.draw_bar(fb);
+                }
+            }
         }
     }
 
@@ -167,23 +379,43 @@ impl Scene {
         matches!(self, Scene::Sprites(_))
     }
 
-    /// One tick.
-    pub fn step(&mut self) {
+    /// One tick. Returns whether the scene changed to another (start screen to
+    /// match, match to notes, and so on), so the window can move its camera.
+    pub fn step(&mut self) -> bool {
         match self {
             Scene::Movement { world, groups, rng } => {
                 demo_wander(world, groups, rng);
                 world.step();
             }
             Scene::Economy { game, openings } => autorts_sim::opening::step(game, openings),
-            Scene::Match { game, bots } => {
-                // The match stops when it's won.
-                if game.winner().is_none() {
-                    autorts_bot::matches::step(game, bots);
-                }
-            }
+            Scene::Watch(w) => w.step(),
             Scene::Fight { game, .. } => game.step(),
             Scene::Sprites(d) => d.step(),
-            Scene::Play(p) => p.step(),
+            Scene::Play(p, _) => p.step(),
+            Scene::Notes(n, _) => n.step(),
+            Scene::Menu(_) | Scene::Quit => {}
+        }
+        // Moving on.
+        let next = match self {
+            Scene::Menu(m) if m.quit => Some(Scene::Quit),
+            Scene::Menu(m) if m.start.is_some() => {
+                let (setup, me) = m.start.take().unwrap();
+                Some(Scene::start_match(setup, me, Flow { dir: m.dir.clone(), choices: m.choices.clone() }))
+            }
+            Scene::Play(p, flow) if p.done => Some(Scene::Notes(Box::new(Notes::new(p.summary(), &flow.dir)), flow.clone())),
+            Scene::Notes(n, flow) => match n.next {
+                Some(Next::Again) => Some(Scene::Menu(Box::new(Menu::new(&flow.dir, flow.choices.clone())))),
+                Some(Next::Quit) => Some(Scene::Quit),
+                None => None,
+            },
+            _ => None,
+        };
+        match next {
+            Some(s) => {
+                *self = s;
+                true
+            }
+            None => false,
         }
     }
 }

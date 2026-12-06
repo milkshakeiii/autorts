@@ -1,13 +1,15 @@
 //! Auto-RTS.
 //!
-//! `autorts` opens a match to play (stage 5): you place buildings, queue units and
-//! research, and choose what workers gather, against a scripted opening. Options:
+//! `autorts` opens the start screen of the playtest (stage 8): choose a faction
+//! and an opponent, play, then leave notes; each match's replay and notes go in a
+//! `replays` folder beside the program. Options:
+//! - `FILE` or `--replay FILE`: watch a replay (a file can be dropped on the
+//!   program for this). It also takes a bot match's setup line, such as a stalled
+//!   match that `tools match` saved.
 //! - `--movement`: show stage 2's movement demo instead.
-//! - `--play zerg`: play as Zerg (Terran is the default).
+//! - `--play terran` or `--play zerg`: go straight into a match.
 //! - `--watch`: watch bot v0 play itself, Terran against Zerg, instead. `--seed N`
 //!   picks which match.
-//! - `--replay SETUP`: watch a bot match from its setup line (or a file holding
-//!   one), such as a stalled match that `tools match` saved.
 //! - `--economy`: stage 3's economy demo (two scripted openings) instead.
 //! - `--fight N`: show stage 4's fight N (1 to 6) instead.
 //! - `--fog`: show the game as player 1 sees it, under fog of war.
@@ -23,10 +25,15 @@
 //!   `--ticks N` ticks, as DIR/frame_00000.png and so on. Takes `--size` and
 //!   `--camera` too.
 
+// Started with a double-click on Windows, the game opens no console window.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use autorts_bot::replay::Replay;
 use autorts_client::app::App;
+use autorts_client::files::{log_crashes, replays_dir};
 use autorts_client::scene::Scene;
 use autorts_client::screenshot::save_frame;
 use autorts_client::view::Camera;
@@ -39,6 +46,7 @@ fn pair(s: &str, sep: char) -> Option<(i64, i64)> {
 }
 
 fn main() -> ExitCode {
+    log_crashes();
     let mut args = std::env::args().skip(1);
     let mut map_path: Option<PathBuf> = None;
     let mut shot: Option<PathBuf> = None;
@@ -52,7 +60,7 @@ fn main() -> ExitCode {
     let mut economy = false;
     let mut replay: Option<String> = None;
     let mut seed = 1u64;
-    let mut faction = 0usize;
+    let mut faction: Option<usize> = None;
     let mut walks = false;
     let mut frames: Option<PathBuf> = None;
     let mut every: u64 = 12;
@@ -75,8 +83,8 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--seed needs a whole number"),
             },
             "--play" => match value().to_lowercase().as_str() {
-                "terran" => faction = 0,
-                "zerg" => faction = 1,
+                "terran" => faction = Some(0),
+                "zerg" => faction = Some(1),
                 _ => return fail("--play needs terran or zerg"),
             },
             "--walks" => walks = true,
@@ -99,9 +107,11 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [--play terran|zerg | --watch [--seed N] | --replay SETUP | --economy | --movement | --sprites | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --watch [--seed N] | --economy | --movement | --sprites | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
+            // A file on its own, as when one is dropped on the program: a replay.
+            other if !other.starts_with("--") && replay.is_none() => replay = Some(other.to_string()),
             other => return fail(&format!("unknown option {other}")),
         }
     }
@@ -126,24 +136,29 @@ fn main() -> ExitCode {
         None if economy => Scene::economy(),
         None if watch || replay.is_some() => {
             use autorts_bot::matches::Setup;
-            let setup = match &replay {
+            let (loaded, title) = match &replay {
                 Some(r) => {
-                    let line = std::fs::read_to_string(r).unwrap_or(r.clone());
-                    Setup::from_line(line.trim())
+                    let title = std::path::Path::new(r).file_stem().filter(|_| std::path::Path::new(r).exists()).map_or(String::new(), |s| s.to_string_lossy().to_string());
+                    (Replay::load(r), title)
                 }
-                None => Ok(Setup { factions: [0, 1], bots: ["v0".into(), "v0".into()], seed, max_minutes: 60 }),
+                None => (Ok(Replay::of_setup(Setup { factions: [0, 1], bots: ["v0".into(), "v0".into()], seed, max_minutes: 60 })), format!("BOT V0 AGAINST BOT V0, SEED {seed}")),
             };
-            match setup.and_then(|s| Scene::bot_match(&s)) {
+            match loaded.and_then(|r| Scene::watch(r, &title)) {
                 Ok(s) => s,
                 Err(e) => return fail(&e),
             }
         }
-        None => Scene::play(faction),
+        None => match faction {
+            Some(f) => Scene::play(f, replays_dir()),
+            None => Scene::menu(replays_dir()),
+        },
     };
     let mut cam = scene.start_camera();
     if let Some((x, y)) = camera {
         cam = Camera { x, y };
-        cam.clamp(&scene.world().map);
+        if let Some(w) = scene.world() {
+            cam.clamp(&w.map);
+        }
     }
     if let Some(dir) = frames {
         if let Err(e) = std::fs::create_dir_all(&dir) {
@@ -177,5 +192,13 @@ fn main() -> ExitCode {
 
 fn fail(msg: &str) -> ExitCode {
     eprintln!("autorts: {msg}");
+    // Started with a double-click on Windows, there's no console to print to.
+    #[cfg(windows)]
+    {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(replays_dir().join("errors.txt")) {
+            let _ = writeln!(f, "autorts: {msg}");
+        }
+    }
     ExitCode::FAILURE
 }

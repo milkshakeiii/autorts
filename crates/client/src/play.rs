@@ -1,6 +1,11 @@
 //! Playing a match (stage 5): the player places buildings, queues units and
 //! research, and chooses what workers gather; the bot's tactical layer runs the
-//! units. The other side is bot v0.
+//! units. The other side is a bot (v0 unless chosen otherwise).
+//!
+//! Every order the player gives is recorded, with its tick, so the match can be
+//! replayed exactly (see `autorts_bot::replay`). The match ends when one side
+//! wins, or when the player leaves (the Leave button, clicked twice, or Esc with
+//! nothing to cancel, twice); then `done` is set once the player has seen the end.
 //!
 //! Everything here works in logical pixels (the 960×540 framebuffer), so a test
 //! can play by "clicking" just as a person does. Every action is a button, and every
@@ -16,9 +21,13 @@
 //! - Every kind of enemy unit the player's side has seen is written up, with its
 //!   numbers, in a list that the Enemy Units button (or Tab) opens over the map.
 
+use std::path::Path;
+
+use autorts_bot::matches::Setup;
+use autorts_bot::replay::{Command, Recorder, Refused};
 use autorts_sim::combat::Target;
 use autorts_sim::data::{Cost, Resource};
-use autorts_sim::game::{Game, Job, Refusal, Task};
+use autorts_sim::game::{Game, Job, Refusal};
 use autorts_sim::terrain::SUB;
 
 use crate::font::{ADVANCE, text, text_width};
@@ -70,6 +79,10 @@ pub enum Action {
     Faster,
     /// Show or hide the list of enemy units seen so far.
     EnemyUnits,
+    /// End the match: the first press asks, the second leaves.
+    Leave,
+    /// After the match: go on to the notes.
+    Continue,
 }
 
 /// A button on the command card.
@@ -95,13 +108,70 @@ pub enum Key {
     Cancel,
     /// Tab: show or hide the list of enemy units seen.
     EnemyUnits,
+    /// Enter: go on, once the match is over.
+    Enter,
+    Backspace,
+}
+
+/// How a match ended for the player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Result_ {
+    Won,
+    Lost,
+    Left,
+}
+
+/// A match that's over, for the notes afterwards.
+#[derive(Clone, Debug)]
+pub struct Summary {
+    /// The replay's name, like match-003, if it was saved.
+    pub name: Option<String>,
+    pub faction: String,
+    pub enemy_faction: String,
+    pub enemy_bot: String,
+    /// The player's start: 1 top left, 2 bottom right.
+    pub start: u8,
+    pub result: Result_,
+    pub ticks: u64,
+    pub build: String,
+}
+
+impl Summary {
+    /// One line, like "YOU WON AS TERRAN AGAINST BOT V0 (ZERG) IN 8:12".
+    pub fn line(&self) -> String {
+        let secs = self.ticks / 24;
+        let time = format!("{}:{:02}", secs / 60, secs % 60);
+        let what = match self.result {
+            Result_::Won => format!("YOU WON AS {} AGAINST {} ({}) IN {time}", self.faction, self.enemy_bot, self.enemy_faction),
+            Result_::Lost => format!("YOU LOST AS {} AGAINST {} ({}) IN {time}", self.faction, self.enemy_bot, self.enemy_faction),
+            Result_::Left => format!("YOU LEFT AT {time}, AS {} AGAINST {} ({})", self.faction, self.enemy_bot, self.enemy_faction),
+        };
+        what.to_uppercase()
+    }
+}
+
+/// A bot's name as the player sees it.
+pub fn bot_title(name: &str) -> String {
+    match name {
+        "v0" => "BOT V0".into(),
+        "ref0" => "REFERENCE BOT 0".into(),
+        other => format!("BOT {}", other.to_uppercase()),
+    }
 }
 
 pub struct Play {
     pub game: Game,
-    /// The bots: the tactical layer for the player's units, and bot v0 for the
-    /// other side.
+    /// The bots, by player: the tactical layer for the player's units, and a
+    /// whole bot for the other side.
     bots: Vec<autorts_bot::Bot>,
+    /// The replay, written as the match goes.
+    pub recorder: Recorder,
+    /// How it ended, once it has.
+    pub result: Option<Result_>,
+    /// The match is over and the player has moved on.
+    pub done: bool,
+    /// The first press of Leave: window ticks left to press it again.
+    leave_armed: u32,
     pub me: u8,
     pub selection: Selection,
     /// The building being placed.
@@ -167,9 +237,21 @@ pub fn button_rect(i: usize) -> (i32, i32, i32, i32) {
 }
 
 /// The top bar's buttons: pause, slower, faster.
-pub fn bar_buttons() -> [(Action, (i32, i32, i32, i32)); 4] {
+pub fn bar_buttons() -> [(Action, (i32, i32, i32, i32)); 5] {
     let x = VIEW_W - 4 - 3 * 40;
-    [(Action::Pause, (x, 0, 38, BAR_H)), (Action::Slower, (x + 40, 0, 38, BAR_H)), (Action::Faster, (x + 80, 0, 38, BAR_H)), (Action::EnemyUnits, (x - 190, 0, 104, BAR_H))]
+    [
+        (Action::Pause, (x, 0, 38, BAR_H)),
+        (Action::Slower, (x + 40, 0, 38, BAR_H)),
+        (Action::Faster, (x + 80, 0, 38, BAR_H)),
+        (Action::EnemyUnits, (x - 190, 0, 104, BAR_H)),
+        (Action::Leave, (x - 250, 0, 54, BAR_H)),
+    ]
+}
+
+/// The box shown over the map once the match is over; a click in it goes on.
+pub fn end_rect() -> (i32, i32, i32, i32) {
+    let (w, h) = (360, 64);
+    ((VIEW_W - w) / 2, (VIEW_H - h) / 2, w, h)
 }
 
 /// The enemy list: its width, and where it starts.
@@ -274,17 +356,20 @@ fn inside((x, y, w, h): (i32, i32, i32, i32), (px, py): (i32, i32)) -> bool {
 }
 
 impl Play {
-    /// A match on the demo map: the player is player 1 with `faction` (0 Terran,
-    /// 1 Zerg), against the other faction's scripted opening.
-    pub fn new(faction: usize) -> Play {
-        let other = 1 - faction;
-        let game = Game::on_demo_map(&[faction, other]);
-        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
-        let bots = Play::bots(&game, seed);
-        Play {
+    /// A match from its setup, with the player playing `me`, whose bot should be
+    /// the tactical layer alone ("tactics"). With a path, the replay is written
+    /// there as the match goes.
+    pub fn from_setup(setup: Setup, me: u8, replay: Option<&Path>) -> Result<Play, String> {
+        let (game, bots) = setup.start()?;
+        let recorder = Recorder::new(setup, vec![me], crate::BUILD, replay);
+        Ok(Play {
             game,
-            bots,
-            me: 1,
+            bots: bots.into(),
+            recorder,
+            result: None,
+            done: false,
+            leave_armed: 0,
+            me,
             selection: Selection::None,
             placing: None,
             paused: false,
@@ -295,18 +380,86 @@ impl Play {
             message: None,
             enemy_open: false,
             enemy_read: 0,
+        })
+    }
+
+    /// The setup for a match: the player's faction and start, the enemy's faction
+    /// and bot, and a seed.
+    pub fn setup(faction: usize, me: u8, enemy_faction: usize, enemy_bot: &str, seed: u64) -> Setup {
+        let mut factions = [faction, enemy_faction];
+        let mut bots = ["tactics".to_string(), enemy_bot.to_string()];
+        if me == 2 {
+            factions.swap(0, 1);
+            bots.swap(0, 1);
+        }
+        Setup { factions, bots, seed, max_minutes: 0 }
+    }
+
+    /// The same match every time, for tests: the player is player 1 with `faction`
+    /// (0 Terran, 1 Zerg), against bot v0 with the other.
+    pub fn with_seed(faction: usize, seed: u64) -> Play {
+        Play::from_setup(Play::setup(faction, 1, 1 - faction, "v0", seed), 1, None).expect("the bots exist")
+    }
+
+    /// The match so far, for the notes.
+    pub fn summary(&self) -> Summary {
+        let s = &self.recorder.replay.setup;
+        let (mine, theirs) = (self.me as usize - 1, 2 - self.me as usize);
+        let name = |f: usize| self.game.factions[f].faction.name.clone();
+        Summary {
+            name: self.recorder.path.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().to_string()),
+            faction: name(s.factions[mine]),
+            enemy_faction: name(s.factions[theirs]),
+            enemy_bot: bot_title(&s.bots[theirs]),
+            start: self.me,
+            result: self.result.unwrap_or(Result_::Left),
+            ticks: self.game.world.tick,
+            build: self.recorder.replay.build.clone(),
         }
     }
 
-    fn bots(game: &Game, seed: u64) -> Vec<autorts_bot::Bot> {
-        ["tactics", "v0"].iter().enumerate().map(|(i, name)| autorts_bot::Bot::new(name, game, i as u8 + 1, seed).expect("the bots exist")).collect()
+    /// Gives an order for the player, and records it if it's carried out.
+    fn order(&mut self, command: Command) -> Result<(), Refused> {
+        if self.result.is_some() {
+            return Err(Refused::Other("THE MATCH IS OVER".into()));
+        }
+        command.apply(&mut self.game, &mut self.bots, self.me)?;
+        self.recorder.record(&self.game, self.me, command);
+        Ok(())
     }
 
-    /// The same match with a fixed seed, so tests repeat exactly.
-    pub fn with_seed(faction: usize, seed: u64) -> Play {
-        let mut p = Play::new(faction);
-        p.bots = Play::bots(&p.game, seed);
-        p
+    /// Ends the match where it stands.
+    fn end(&mut self, result: Result_) {
+        if self.result.is_some() {
+            return;
+        }
+        self.result = Some(result);
+        self.paused = true;
+        self.placing = None;
+        let winner = match result {
+            Result_::Won => Some(self.me),
+            Result_::Lost => Some(3 - self.me),
+            Result_::Left => None,
+        };
+        self.recorder.finish(&self.game, winner);
+    }
+
+    /// The window is closing: a match still going is recorded as left.
+    pub fn close(&mut self) {
+        self.end(Result_::Left);
+    }
+
+    /// Leave, or the first press of it.
+    fn leave(&mut self) {
+        if self.result.is_some() {
+            self.done = true;
+        } else if self.leave_armed > 0 {
+            self.end(Result_::Left);
+            self.done = true;
+        } else {
+            self.leave_armed = 3 * 24;
+            self.say("PRESS LEAVE AGAIN (OR ESC) TO END THE MATCH");
+        }
     }
 
     pub fn start_camera(&self) -> Camera {
@@ -317,6 +470,13 @@ impl Play {
         self.message = Some((msg.into(), 3 * 24));
     }
 
+    fn refused(&mut self, r: Refused) {
+        match r {
+            Refused::Game(r) => self.say(refusal_text(&r)),
+            Refused::Other(why) => self.say(why),
+        }
+    }
+
     /// One window tick: the game advances at its speed, unless paused.
     pub fn step(&mut self) {
         if let Some((_, t)) = self.message.as_mut() {
@@ -325,6 +485,7 @@ impl Play {
                 self.message = None;
             }
         }
+        self.leave_armed = self.leave_armed.saturating_sub(1);
         if self.paused {
             return;
         }
@@ -354,11 +515,8 @@ impl Play {
             }
             _ => {}
         }
-        if let Some(w) = self.game.winner()
-            && !self.paused
-        {
-            self.paused = true;
-            self.say(if w == self.me { "YOU WIN" } else { "YOU LOSE" });
+        if let Some(w) = self.game.winner() {
+            self.end(if w == self.me { Result_::Won } else { Result_::Lost });
         }
     }
 
@@ -543,7 +701,14 @@ impl Play {
     /// Does a button's action.
     pub fn act(&mut self, action: &Action) {
         match action {
-            Action::Pause => self.paused = !self.paused,
+            // Once it's over, it stays paused.
+            Action::Pause => self.paused = !self.paused || self.result.is_some(),
+            Action::Leave => self.leave(),
+            Action::Continue => {
+                if self.result.is_some() {
+                    self.done = true;
+                }
+            }
             Action::Cancel => self.placing = None,
             Action::Slower => self.speed = self.speed.saturating_sub(1),
             Action::Faster => self.speed = (self.speed + 1).min(SPEEDS.len() - 1),
@@ -553,43 +718,36 @@ impl Play {
             },
             Action::Train(uk, job) => {
                 if let Selection::Building(b) = self.selection
-                    && let Err(r) = self.game.queue_train(b, *uk, *job)
+                    && let Err(r) = self.order(Command::Train { building: b, unit: *uk, job: *job })
                 {
-                    self.say(refusal_text(&r));
+                    self.refused(r);
                 }
             }
             Action::Research(id) => {
                 if let Selection::Building(b) = self.selection
-                    && let Err(r) = self.game.queue_research(b, id)
+                    && let Err(r) = self.order(Command::Research { building: b, research: id.clone() })
                 {
-                    self.say(refusal_text(&r));
+                    self.refused(r);
                 }
             }
             Action::EnemyUnits => self.enemy_open = !self.enemy_open,
             Action::Scout => {
-                let ids = self.own_selected();
-                let i = self.me as usize - 1;
-                let mut refused = None;
-                let mut sent = 0;
-                if let Some(bot) = self.bots.get_mut(i)
-                    && let Some(t) = bot.tactics.as_mut()
-                {
-                    for id in ids {
-                        match t.make_scout(&mut self.game, &bot.intel, id) {
-                            Ok(()) => sent += 1,
-                            Err(why) => refused = Some(why),
-                        }
-                    }
-                }
-                if let (0, Some(why)) = (sent, refused) {
+                // Only the ones that can go are sent, and recorded.
+                let units: Vec<u32> = match self.tactics() {
+                    Some(t) => self.own_selected().into_iter().filter(|&id| t.can_scout(&self.game, id).is_ok()).collect(),
+                    None => Vec::new(),
+                };
+                if units.is_empty() {
+                    let why = self.own_selected().first().and_then(|&id| self.tactics().and_then(|t| t.can_scout(&self.game, id).err())).unwrap_or("NO ONE TO SEND");
                     self.say(why);
+                } else if let Err(r) = self.order(Command::Scout { units }) {
+                    self.refused(r);
                 }
             }
             Action::Job(r) => {
-                for w in self.workers_selected() {
-                    self.game.set_job(w, *r);
-                    // A worker taken off work by an order goes back to it.
-                    self.game.tasks.entry(w).or_insert(Task::Idle);
+                let workers = self.workers_selected();
+                if !workers.is_empty() {
+                    let _ = self.order(Command::Job { workers, resource: *r });
                 }
             }
         }
@@ -630,9 +788,9 @@ impl Play {
             return;
         }
         let (x, y) = self.placement_at(k, wx, wy);
-        match self.game.order_build(self.me, k, x, y) {
-            Ok(_) => self.placing = None,
-            Err(r) => self.say(refusal_text(&r)),
+        match self.order(Command::Build { kind: k, x, y }) {
+            Ok(()) => self.placing = None,
+            Err(r) => self.refused(r),
         }
     }
 
@@ -693,6 +851,10 @@ impl Play {
                 return true;
             }
         }
+        if self.result.is_some() && inside(end_rect(), (lx, ly)) {
+            self.done = true;
+            return true;
+        }
         if ly >= VIEW_H {
             let card = self.card();
             for (i, b) in card.iter().enumerate() {
@@ -744,11 +906,20 @@ impl Play {
             Key::Cancel => {
                 if self.placing.take().is_none() {
                     if self.selection == Selection::None {
-                        return false;
+                        // Nothing to cancel: Esc is a way out of the match.
+                        self.leave();
+                        return true;
                     }
                     self.selection = Selection::None;
                 }
             }
+            Key::Enter => {
+                if self.result.is_none() {
+                    return false;
+                }
+                self.done = true;
+            }
+            Key::Backspace => return false,
             Key::Letter(c) => {
                 let c = c.to_ascii_uppercase();
                 let card = self.card();
@@ -777,6 +948,19 @@ impl Play {
         self.draw_card(fb);
         if self.enemy_open {
             self.draw_enemy(fb);
+        }
+        if let Some(r) = self.result {
+            let (x, y, w, h) = end_rect();
+            fb.fill_rect(x, y, w, h, palette::PANEL_DARK);
+            fb.rect_outline(x, y, w, h, palette::BAR_BUILD);
+            let big = match r {
+                Result_::Won => "YOU WIN",
+                Result_::Lost => "YOU LOSE",
+                Result_::Left => "YOU LEFT",
+            };
+            crate::font::text_scaled(fb, x + (w - 3 * text_width(big)) / 2, y + 10, big, palette::WHITE, 3);
+            let go = "CLICK HERE OR PRESS ENTER TO LEAVE NOTES";
+            text(fb, x + (w - text_width(go)) / 2, y + h - 16, go, palette::BAR_BUILD);
         }
         if let Some((m, _)) = &self.message {
             let w = text_width(m) + 8;
@@ -903,9 +1087,10 @@ impl Play {
                 Action::Pause => if self.paused { "PLAY" } else { "PAUSE" },
                 Action::Slower => "-",
                 Action::EnemyUnits => enemy.as_str(),
+                Action::Leave => if self.leave_armed > 0 { "LEAVE?" } else { "LEAVE" },
                 _ => "+",
             };
-            let lit = a == Action::EnemyUnits && self.enemy_open;
+            let lit = (a == Action::EnemyUnits && self.enemy_open) || (a == Action::Leave && self.leave_armed > 0);
             text(fb, x + (w - text_width(t)) / 2, y + 3, t, if lit { palette::BAR_BUILD } else { palette::WHITE });
         }
     }
@@ -1219,6 +1404,129 @@ mod tests {
         assert!(p.play.key(Key::Letter(key)));
         p.wait(20);
         assert!(p.play.game.world.units.iter().any(|u| u.owner == 1 && u.kind == marine));
+
+        // Leaving: Esc clears the selection, then asks, then leaves.
+        assert!(p.play.key(Key::Cancel));
+        assert_eq!(p.play.selection, Selection::None);
+        assert!(p.play.key(Key::Cancel));
+        assert_eq!(p.play.result, None, "asked first");
+        assert!(p.play.key(Key::Cancel));
+        assert_eq!((p.play.result, p.play.done), (Some(Result_::Left), true));
+        let tick = p.play.game.world.tick;
+        p.wait(5);
+        assert_eq!(p.play.game.world.tick, tick, "over: nothing moves");
+
+        // The whole opening, at its two speeds and with its pauses, replays exactly
+        // from what was recorded, and survives being written out and read back.
+        let replay = p.play.recorder.replay.clone();
+        assert!(replay.entries.len() >= 15, "{} orders", replay.entries.len());
+        let end = replay.end.clone().expect("the end is recorded");
+        assert_eq!(end.tick, tick);
+        assert_eq!(end.hash, autorts_bot::matches::outcome(&p.play.game, None).hash);
+        let read = autorts_bot::replay::Replay::parse(&replay.to_text()).unwrap();
+        assert_eq!(read, replay);
+        let out = read.play_through().unwrap();
+        assert_eq!((out.ticks, out.hash), (end.tick, end.hash), "the replay plays out the same");
+    }
+
+    /// Henry's playtest, end to end: the start screen, a match from either start,
+    /// leaving it, notes, and the start screen again. The replay and the notes are
+    /// in the folder.
+    #[test]
+    fn start_screen_match_notes_and_back() {
+        use crate::scene::Scene;
+        use crate::screens::{Choices, MenuAction, NotesAction};
+
+        let dir = std::env::temp_dir().join(format!("autorts-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut scene = Scene::menu(dir.clone());
+        let click = |scene: &mut Scene, r: (i32, i32, i32, i32)| assert!(scene.screen_click((r.0 + r.2 / 2, r.1 + r.3 / 2)));
+        // Zerg, against reference bot 0.
+        let Scene::Menu(m) = &scene else { panic!() };
+        let find = |m: &crate::screens::Menu, a: MenuAction| m.buttons().into_iter().find(|b| b.0 == a).unwrap().1;
+        let (zerg, ref0, start) = (find(m, MenuAction::Faction(Some(1))), find(m, MenuAction::EnemyBot("ref0")), find(m, MenuAction::Start));
+        click(&mut scene, zerg);
+        click(&mut scene, ref0);
+        click(&mut scene, start);
+        assert!(scene.step(), "on to the match");
+        let Scene::Play(play, _) = &mut scene else { panic!("not playing") };
+        let me = play.me;
+        assert_eq!(play.game.player(me).faction, 1);
+        assert_eq!(play.recorder.replay.setup.bots[2 - me as usize], "ref0");
+        assert_eq!(play.recorder.replay.setup.bots[me as usize - 1], "tactics");
+        // Some orders: a Drone, and two workers to energy.
+        let (hatch, _) = play.game.buildings.iter().find(|b| b.owner == me).map(|b| (b.id, b.kind)).unwrap();
+        play.selection = Selection::Building(hatch);
+        let drone = play.game.world.kind_index("drone").unwrap();
+        play.act(&Action::Train(drone, Some(Resource::Matter)));
+        for _ in 0..24 * 30 {
+            scene.step();
+        }
+        let Scene::Play(play, _) = &mut scene else { panic!() };
+        let two: Vec<u32> = play.game.jobs.keys().copied().filter(|id| play.game.world.unit(*id).is_some_and(|u| u.owner == me)).take(2).collect();
+        play.selection = Selection::Units(two);
+        play.act(&Action::Job(Resource::Energy));
+        play.selection = Selection::None;
+        let r = bar_buttons().into_iter().find(|b| b.0 == Action::Leave).unwrap().1;
+        let cam = play.start_camera();
+        play.left_down((r.0 + 5, r.1 + 5), cam);
+        play.left_down((r.0 + 5, r.1 + 5), cam);
+        assert!(scene.step(), "on to the notes");
+
+        // The notes: 4 for fun, and a line of text.
+        let Scene::Notes(notes, _) = &scene else { panic!("no notes") };
+        assert!(notes.summary.line().starts_with("YOU LEFT AT 0:30, AS ZERG AGAINST REFERENCE BOT 0 ("), "{}", notes.summary.line());
+        let four = notes.buttons().into_iter().find(|b| b.0 == NotesAction::Fun(4)).unwrap().1;
+        let again = notes.buttons().into_iter().find(|b| b.0 == NotesAction::Again).unwrap().1;
+        click(&mut scene, four);
+        assert!(scene.takes_text());
+        scene.type_text("Drones are fun?");
+        assert!(scene.key(Key::Backspace));
+        assert!(scene.key(Key::Enter));
+        scene.type_text("Yes!");
+        click(&mut scene, again);
+        assert!(scene.step(), "back to the start screen");
+        let Scene::Menu(m) = &scene else { panic!("not the start screen") };
+        assert_eq!(m.choices, Choices { faction: Some(1), enemy_faction: None, enemy_bot: "ref0" }, "the choices are kept");
+
+        // The files.
+        let notes = std::fs::read_to_string(dir.join("match-001.notes.txt")).unwrap();
+        assert!(notes.contains("Fun, 1 to 5: 4\n"), "{notes}");
+        assert!(notes.contains("Played: Zerg from start"), "{notes}");
+        assert!(notes.ends_with("Drones are fun\nYes!\n"), "{notes}");
+        let replay = autorts_bot::replay::Replay::load(dir.join("match-001.replay").to_str().unwrap()).unwrap();
+        assert_eq!(replay.humans, vec![me]);
+        assert_eq!(replay.entries.len(), 2);
+        let end = replay.end.clone().unwrap();
+        assert_eq!(replay.play_through().unwrap().hash, end.hash);
+        // The next match gets the next name.
+        assert_eq!(autorts_bot::replay::next_name(&dir), "match-002");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Which start the player gets is left to chance, and so is a faction chosen
+    /// as random; a faction chosen isn't.
+    #[test]
+    fn starts_are_left_to_chance() {
+        use crate::screens::Choices;
+        let fixed = Choices { faction: Some(0), enemy_faction: Some(1), enemy_bot: "v0" };
+        let mut starts = [0; 2];
+        for seed in 0..40 {
+            let (setup, me) = fixed.setup(seed);
+            starts[me as usize - 1] += 1;
+            assert_eq!(setup.factions[me as usize - 1], 0);
+            assert_eq!(setup.factions[2 - me as usize], 1);
+            assert_eq!(setup.bots[me as usize - 1], "tactics");
+        }
+        assert!(starts[0] >= 10 && starts[1] >= 10, "{starts:?}");
+        let random = Choices { faction: None, enemy_faction: None, enemy_bot: "v0" };
+        let mut kinds = std::collections::BTreeSet::new();
+        for seed in 0..40 {
+            let (setup, _) = random.setup(seed);
+            kinds.insert(setup.factions);
+        }
+        assert_eq!(kinds.len(), 4, "every pairing comes up");
     }
 
     #[test]

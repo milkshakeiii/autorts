@@ -59,6 +59,21 @@ fn glyph(c: char) -> [u8; 7] {
         ')' => [0b01000, 0b00100, 0b00010, 0b00010, 0b00010, 0b00100, 0b01000],
         '%' => [0b11000, 0b11001, 0b00010, 0b00100, 0b01000, 0b10011, 0b00011],
         '\'' => [0b00100, 0b00100, 0b01000, 0b00000, 0b00000, 0b00000, 0b00000],
+        '?' => [0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b00000, 0b00100],
+        '!' => [0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00000, 0b00100],
+        '"' => [0b01010, 0b01010, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000],
+        ';' => [0b00000, 0b01100, 0b01100, 0b00000, 0b01100, 0b00100, 0b01000],
+        '=' => [0b00000, 0b00000, 0b11111, 0b00000, 0b11111, 0b00000, 0b00000],
+        '_' => [0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b11111],
+        '\\' => [0b10000, 0b01000, 0b01000, 0b00100, 0b00010, 0b00010, 0b00001],
+        '<' => [0b00010, 0b00100, 0b01000, 0b10000, 0b01000, 0b00100, 0b00010],
+        '>' => [0b01000, 0b00100, 0b00010, 0b00001, 0b00010, 0b00100, 0b01000],
+        '#' => [0b01010, 0b01010, 0b11111, 0b01010, 0b11111, 0b01010, 0b01010],
+        '&' => [0b01100, 0b10010, 0b10100, 0b01000, 0b10101, 0b10010, 0b01101],
+        '*' => [0b00000, 0b00100, 0b10101, 0b01110, 0b10101, 0b00100, 0b00000],
+        '[' => [0b01110, 0b01000, 0b01000, 0b01000, 0b01000, 0b01000, 0b01110],
+        ']' => [0b01110, 0b00010, 0b00010, 0b00010, 0b00010, 0b00010, 0b01110],
+        '@' => [0b01110, 0b10001, 0b10111, 0b10101, 0b10111, 0b10000, 0b01110],
         ' ' => [0; 7],
         // Anything else: a hollow box, so a missing glyph shows up.
         _ => [0b11111, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b11111],
@@ -88,6 +103,23 @@ pub fn text(fb: &mut Framebuffer, x: i32, y: i32, s: &str, c: Index) -> i32 {
     text_width(s)
 }
 
+/// Text drawn `n` times bigger, each pixel an n×n block.
+pub fn text_scaled(fb: &mut Framebuffer, x: i32, y: i32, s: &str, c: Index, n: i32) -> i32 {
+    let mut cx = x;
+    for ch in s.chars() {
+        let g = glyph(ch);
+        for (row, bits) in g.iter().enumerate() {
+            for col in 0..GLYPH_W {
+                if bits & (1 << (GLYPH_W - 1 - col)) != 0 {
+                    fb.fill_rect(cx + col * n, y + row as i32 * n, n, n, c);
+                }
+            }
+        }
+        cx += ADVANCE * n;
+    }
+    text_width(s) * n
+}
+
 /// Text with a one-pixel shadow below and to the right, for drawing over the map.
 pub fn text_shadowed(fb: &mut Framebuffer, x: i32, y: i32, s: &str, c: Index, shadow: Index) -> i32 {
     text(fb, x + 1, y + 1, s, shadow);
@@ -102,7 +134,7 @@ mod tests {
     fn every_glyph_the_hud_uses_exists_and_differs() {
         let box_glyph = glyph('~');
         let mut seen = std::collections::HashSet::new();
-        for c in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ/:.,-+()%'".chars() {
+        for c in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ/:.,-+()%'?!\";=_\\<>#&*[]@".chars() {
             let g = glyph(c);
             assert_ne!(g, box_glyph, "{c} has no glyph");
             assert!(seen.insert(g), "{c} looks like another letter");

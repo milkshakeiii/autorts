@@ -36,6 +36,7 @@ fn main() -> ExitCode {
         Some("match") => matches(&args[1..]),
         Some("duel") => duels(),
         Some("plans") => plans(),
+        Some("replay") => replays(&args[1..]),
         Some("bench-fight") => bench_fight(args.get(1).and_then(|a| a.parse().ok()).unwrap_or(200)),
         Some("movement-frames") => match args.get(1) {
             Some(dir) => movement_frames(PathBuf::from(dir), args.get(2).and_then(|a| a.parse().ok()).unwrap_or(60)),
@@ -45,7 +46,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("usage: tools check-data [DIR] | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | fights | bench-fight [PER SIDE] | duel | plans | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
+            eprintln!("usage: tools check-data [DIR] | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | fights | bench-fight [PER SIDE] | duel | plans | replay FILE... | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
             ExitCode::FAILURE
         }
     }
@@ -492,6 +493,58 @@ fn one_match(setup: &autorts_bot::matches::Setup, log: bool) -> Result<(), Strin
         o.hash
     );
     Ok(())
+}
+
+/// Checks replays: plays each through without graphics and says whether it
+/// comes out as it was recorded, with what the person in it did.
+fn replays(files: &[String]) -> ExitCode {
+    use autorts_bot::replay::{Command, Replay};
+    if files.is_empty() {
+        eprintln!("usage: tools replay FILE...");
+        return ExitCode::FAILURE;
+    }
+    let mut ok = true;
+    for f in files {
+        let r = match Replay::load(f) {
+            Ok(r) => r,
+            Err(e) => {
+                println!("{f}: {e}");
+                ok = false;
+                continue;
+            }
+        };
+        println!("{f}: {} (build {}), people: {:?}, {} orders", r.setup.to_line(), r.build, r.humans, r.entries.len());
+        let mut counts = std::collections::BTreeMap::new();
+        for e in &r.entries {
+            let what = match &e.command {
+                Command::Build { .. } => "build",
+                Command::Train { .. } => "train",
+                Command::Research { .. } => "research",
+                Command::Job { .. } => "job",
+                Command::Scout { .. } => "scout",
+            };
+            *counts.entry(what).or_insert(0) += 1;
+        }
+        println!("  orders by kind: {counts:?}");
+        match (r.play_through(), &r.end) {
+            (Ok(out), Some(end)) => {
+                let same = out.hash == end.hash && out.ticks == end.tick;
+                ok &= same;
+                println!(
+                    "  ended at {:.1} min, winner {:?}; replayed: {}",
+                    end.tick as f64 / 1440.0,
+                    end.winner,
+                    if same { "the same".to_string() } else { format!("DIFFERENT (hash {:016x} at tick {})", out.hash, out.ticks) }
+                );
+            }
+            (Ok(out), None) => println!("  no end recorded (cut short); the bots played on to {:.1} min, winner {:?}", out.minutes(), out.winner),
+            (Err(e), _) => {
+                ok = false;
+                println!("  can't play it: {e}");
+            }
+        }
+    }
+    if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
 /// The build order the bot works out for each faction, for bot v0 and for

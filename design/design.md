@@ -111,6 +111,8 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - For the first version, the player can click a button on any of their units to turn it into a scout (2026-12-05).
 - A side knows an enemy unit's numbers and cost once it has seen that kind of unit (2026-12-05): "i think that's fair." The game shows them to the human player during play without their having to find, click and remember: "we should populate that information somewhere during live gameplay for the human, not force them to spot, click, and memorize it."
 - The bots don't cheat the fog of war (2026-12-05, asked as "the bots aren't cheating the fog of war, right?").
+- The player gets no hold or go switch for the army: when and where to fight is the AI's job (2026-12-05): "because if BW is any guide, ultimately the strong AIs won't just blob their armies; they will engage on many fronts."
+- Balancing the reference bots against each other is not a high priority while the AI is still far from its best (2026-12-05, of reference Zerg being stronger than reference Terran).
 
 ## Open questions
 

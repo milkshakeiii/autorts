@@ -267,3 +267,35 @@ fn renaming_everything_changes_nothing() {
     assert!(other.world.kind_index("marine").is_none() && other.world.kind_index("thing_eniram").is_some());
     assert_eq!(play(other), plain);
 }
+
+/// Every kind of order survives being written as words and read back, and a
+/// file with only a setup line in it reads as a match between bots.
+#[test]
+fn replays_read_back_what_they_wrote() {
+    use crate::replay::{Command, End, Entry, Replay};
+    use autorts_sim::data::Resource;
+
+    let setup = setup("factions=zerg,terran bots=tactics,v0 seed=9 minutes=0");
+    let g = setup.start().unwrap().0;
+    let pool = g.building_kind_index(1, "spawning_pool").unwrap();
+    let orders = vec![
+        Entry { tick: 5, player: 1, command: Command::Build { kind: pool, x: 12, y: -3 } },
+        Entry { tick: 5, player: 1, command: Command::Train { building: 4, unit: kind(&g, "drone"), job: Some(Resource::Energy) } },
+        Entry { tick: 9, player: 1, command: Command::Train { building: 4, unit: kind(&g, "zergling"), job: None } },
+        Entry { tick: 30, player: 1, command: Command::Research { building: 7, research: "burrow".into() } },
+        Entry { tick: 31, player: 1, command: Command::Job { workers: vec![3, 8, 12], resource: Resource::Matter } },
+        Entry { tick: 400, player: 1, command: Command::Scout { units: vec![17] } },
+    ];
+    let r = Replay { setup: setup.clone(), humans: vec![1], entries: orders, end: Some(End { tick: 500, winner: None, hash: 0xfeed }), build: "abc1234".into(), started: 1_765_000_000 };
+    let text = r.to_text();
+    assert!(text.contains("\n5 1 build spawning_pool 12 -3\n"), "{text}");
+    assert!(text.contains("\n31 1 job matter 3 8 12\n"), "{text}");
+    assert!(text.ends_with("end 500 left hash 000000000000feed\n"), "{text}");
+    assert_eq!(Replay::parse(&text), Ok(r));
+    // A bot match's setup line alone.
+    let bots = Replay::parse("factions=terran,zerg bots=v0,ref0 seed=3 minutes=40\n").unwrap();
+    assert_eq!((bots.setup.seed, bots.humans.len(), bots.entries.len()), (3, 0, 0));
+    // Mistakes say where they are.
+    let bad = text.replace("build spawning_pool", "build nothing_at_all");
+    assert!(Replay::parse(&bad).unwrap_err().contains("no building called nothing_at_all"));
+}

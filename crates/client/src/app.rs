@@ -1,9 +1,10 @@
 //! The game window: a fixed 24-tick loop, input, and presenting the framebuffer.
 //!
-//! For now it runs a demo (see `scene`): by default the two scripted openings
-//! building their economies, with units as debug circles and buildings as blocks.
+//! It runs a scene (see `scene`): by default the start screen, then matches.
 //!
-//! Keys: the arrow keys scroll, F11 switches between fullscreen and a window, Esc quits.
+//! Keys: the arrow keys scroll, F11 switches between fullscreen and a window. Esc
+//! quits from the start screen, a replay or a demo; in a match it cancels, or
+//! leaves the match.
 //! The pointer scrolls at the screen's edges, and a click or drag on the minimap moves
 //! the camera there. In the sprite demo, a left-click or drag on the map selects and a
 //! right-click moves.
@@ -126,6 +127,12 @@ impl App {
             }
             return;
         }
+        if self.scene.is_screen() {
+            if let (Some(l), MouseButton::Left, true) = (pointer, button, pressed) {
+                self.scene.screen_click(l);
+            }
+            return;
+        }
         if !self.scene.takes_orders() {
             return;
         }
@@ -156,13 +163,18 @@ impl App {
     /// One fixed tick: the world, scrolling and minimap clicks.
     fn update(&mut self) {
         let pointer = self.pointer_logical();
-        let mut dragging = false;
-        if let Some(play) = self.scene.play_mut() {
-            play.hover(pointer);
-            dragging = play.dragging();
+        self.scene.hover(pointer);
+        let dragging = self.scene.play_mut().is_some_and(|p| p.dragging());
+        if self.scene.step() {
+            // On to another screen or match: the camera starts over.
+            self.cam = self.scene.start_camera();
+            self.input.drag = None;
         }
-        self.scene.step();
-        let map = &self.scene.world().map;
+        let Some(world) = self.scene.world() else {
+            self.input.clicked = false;
+            return;
+        };
+        let map = &world.map;
         let mut dx = 0;
         let mut dy = 0;
         if self.input.left { dx -= SCROLL_PER_TICK; }
@@ -257,7 +269,10 @@ impl ApplicationHandler for App {
 
     fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
-            WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::CloseRequested => {
+                self.scene.close();
+                el.exit();
+            }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 self.update_cursor(el);
                 if let Some(g) = &self.gfx {
@@ -273,15 +288,38 @@ impl ApplicationHandler for App {
             WindowEvent::KeyboardInput { event, .. } => {
                 let down = event.state == ElementState::Pressed;
                 if let PhysicalKey::Code(code) = event.physical_key {
-                    // A match being played takes its keys first.
-                    if down && let Some(play) = self.scene.play_mut() {
-                        use crate::play::Key;
+                    use crate::play::Key;
+                    // Typing: the notes after a match take what's typed, with
+                    // Backspace and Enter, and repeats.
+                    if down && self.scene.takes_text() {
+                        let key = match code {
+                            KeyCode::Backspace => Some(Key::Backspace),
+                            KeyCode::Enter | KeyCode::NumpadEnter => Some(Key::Enter),
+                            KeyCode::Escape => Some(Key::Cancel),
+                            _ => None,
+                        };
+                        match (key, event.text.as_ref()) {
+                            (Some(k), _) => {
+                                self.scene.key(k);
+                            }
+                            (None, Some(t)) => {
+                                self.scene.type_text(t);
+                            }
+                            _ => {}
+                        }
+                        if !matches!(code, KeyCode::F11) {
+                            return;
+                        }
+                    }
+                    // A match, a replay or a screen takes its keys first.
+                    if down {
                         let key = match code {
                             KeyCode::Space | KeyCode::Pause => Some(Key::Pause),
                             KeyCode::Minus | KeyCode::NumpadSubtract => Some(Key::Slower),
                             KeyCode::Equal | KeyCode::NumpadAdd => Some(Key::Faster),
                             KeyCode::Escape => Some(Key::Cancel),
                             KeyCode::Tab => Some(Key::EnemyUnits),
+                            KeyCode::Enter | KeyCode::NumpadEnter => Some(Key::Enter),
                             _ => {
                                 let name = format!("{code:?}");
                                 name.strip_prefix("Key").and_then(|c| c.chars().next()).filter(|_| name.len() == 4).map(Key::Letter)
@@ -289,7 +327,7 @@ impl ApplicationHandler for App {
                         };
                         if let Some(k) = key
                             && !event.repeat
-                            && play.key(k)
+                            && self.scene.key(k)
                         {
                             return;
                         }
@@ -328,6 +366,10 @@ impl ApplicationHandler for App {
     }
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        if self.scene.wants_quit() {
+            el.exit();
+            return;
+        }
         let now = Instant::now();
         if now >= self.next_tick {
             // Catch up at most a few ticks after a stall, rather than racing.

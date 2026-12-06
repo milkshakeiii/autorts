@@ -21,6 +21,7 @@ pub mod duel;
 pub mod intel;
 pub mod matches;
 pub mod planner;
+pub mod replay;
 pub mod tactics;
 #[cfg(test)]
 mod tests;

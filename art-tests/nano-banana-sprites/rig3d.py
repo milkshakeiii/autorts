@@ -17,7 +17,9 @@ down, and the head nods a frame behind.
     python rig3d.py rest                 # previews/megabeast_rig_rest.png: the rest pose on each picture
     python rig3d.py gait                 # previews/megabeast_rig_gait.gif: the gait as stick figures, 8 facings
     python rig3d.py animate [DIR ...]    # PixelLab draws 8 walk frames per facing (3 generations each)
-    python rig3d.py walk                 # previews/megabeast_rig_walk.gif: the animated facings
+    python rig3d.py walk                 # previews/megabeast_rig_walk.gif: the animated facings beside the rig
+    python rig3d.py walk8                # previews/megabeast_rig_walk8.gif: the drawn walk, all eight facings
+    python rig3d.py compare              # previews/megabeast_rig_east_compare.gif: east before and after the fixes
 
 The standing pictures are raw/pixellab/megabeast_se/stance (side_masters.py stance),
 112 px square. West-side pictures are the east side mirrored.
@@ -237,18 +239,18 @@ def ground_near(d: str, j: dict) -> dict[str, float]:
     return {name: -(u * fy + v * ly) for name, (_, u, v, h) in j.items()}
 
 
-NEAR_BAND = 6.0  # px: a leg this close to the middle, across the ground, is beside the body
-
-
 def leg_sides(d: str) -> dict[str, str]:
     """Each leg's side from the camera, one for the whole leg, from where its foot stands:
-    near, far, or mid when it stands beside the body (facing south, the middle legs)."""
+    near or far. Only the middle pair facing north or south stands level with the body, and
+    gets mid. (PixelLab describes mid as "the middle, e.g. a spine or tail", so it isn't
+    stretched to the diagonals' legs, which stand a little in front or behind.)"""
     g = ground_near(d, skeleton())
     out = {}
     for place in LEGS:
         for side in ("left", "right"):
             n = g[f"{place}_{side}_foot"]
-            out[f"{place}_{side}"] = "near" if n > NEAR_BAND else "far" if n < -NEAR_BAND else "mid"
+            beside = place == "mid" and d in ("north", "south")
+            out[f"{place}_{side}"] = "mid" if beside else "near" if n > 0 else "far"
     return out
 
 
@@ -404,6 +406,31 @@ def walk_gif() -> None:
     print(p)
 
 
+def walk8_gif() -> None:
+    """The drawn walk in all eight facings, laid out like the gait GIF; the west side is
+    the east side mirrored."""
+    font = ImageFont.truetype("arial.ttf", 18)
+    S = 3
+    frames = []
+    for k in range(FRAMES):
+        sheet = Image.new("RGBA", (CANVAS * S * 4, CANVAS * S * 2 + 30), (60, 60, 70, 255))
+        dr = ImageDraw.Draw(sheet)
+        dr.text((8, 6), "PixelLab's drawing from the 3D rig, every facing (the west side mirrored)", fill="white",
+                font=font)
+        for n, d in enumerate(DIRS8):
+            im = Image.open(OUT / MIRROR.get(d, d) / f"walk_{k}.png").convert("RGBA")
+            if d in MIRROR:
+                im = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            cell = Image.new("RGBA", (CANVAS * S, CANVAS * S), (150, 125, 90, 255))
+            cell.alpha_composite(im.resize(cell.size, Image.NEAREST))
+            sheet.alpha_composite(cell, ((n % 4) * cell.width, 30 + (n // 4) * cell.height))
+            dr.text(((n % 4) * cell.width + 6, 34 + (n // 4) * cell.height), d, fill="yellow", font=font)
+        frames.append(sheet.convert("RGB"))
+    p = HERE / "previews" / "megabeast_rig_walk8.gif"
+    frames[0].save(p, save_all=True, append_images=frames[1:], duration=125, loop=0)
+    print(p)
+
+
 def compare_east() -> None:
     """East's first drawing (a still body, and one near foot sent as behind the body) beside
     the redrawing from the fixed rig with the body riding the gait, and the rig itself."""
@@ -430,4 +457,4 @@ def compare_east() -> None:
 if __name__ == "__main__":
     cmd, args = sys.argv[1], sys.argv[2:]
     {"fit": fit, "rest": rest_sheet, "gait": gait_gif, "animate": lambda: animate(args or ["east"]), "walk": walk_gif,
-     "compare": compare_east}[cmd]()
+     "compare": compare_east, "walk8": walk8_gif}[cmd]()

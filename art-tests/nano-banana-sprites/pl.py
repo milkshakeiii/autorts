@@ -27,7 +27,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 RAW = HERE / "raw" / "pixellab"
 API = "https://api.pixellab.ai/v2"
-CAP_GENS = 300 + 100  # the plan's 300, then 100 for the small-size, swim and climb test
+# The plan's 300, then 100 for the small-size, swim and climb test, then 20 so the rigged
+# Megabeast walk can finish (Henry: "no need to worry about running slightly over the
+# generations budget").
+CAP_GENS = 300 + 100 + 20
 USD_PER_GEN = 0.008
 
 

@@ -20,6 +20,8 @@ down, and the head nods a frame behind.
     python rig3d.py walk                 # previews/megabeast_rig_walk.gif: the animated facings beside the rig
     python rig3d.py walk8                # previews/megabeast_rig_walk8.gif: the drawn walk, all eight facings
     python rig3d.py compare              # previews/megabeast_rig_east_compare.gif: east before and after the fixes
+    python rig3d.py fit_north            # fits north's camera again, for the redrawn north
+    python rig3d.py pinned               # previews/megabeast_rig_pinned.png/.gif: the rig pinned to the pictures
 
 The standing pictures are raw/pixellab/megabeast_se/stance (side_masters.py stance),
 112 px square. West-side pictures are the east side mirrored.
@@ -85,8 +87,11 @@ OBSERVED = {  # joint: (x, y) on the 112 px picture
               "front_left_foot": (84, 85), "mid_right_foot": (16.7, 71), "mid_left_foot": (94, 71)},
     "north-east": {"head": (90, 47), "rump": (10, 57), "shell_top": (55, 28), "hind_right_foot": (41, 89),
                    "mid_right_foot": (66, 84), "front_right_foot": (91, 78)},
-    "north": {"rump": (63, 80), "shell_top": (55, 18), "hind_left_foot": (40, 90), "hind_right_foot": (82, 86),
-              "mid_left_foot": (17, 76), "mid_right_foot": (96, 69)},
+    # North redrawn (side_masters.py redraw north): Henry, "the north sprite's facing is a
+    # bit off in the first place". The first north's points were rump (63, 80), shell_top
+    # (55, 18), hind feet (40, 90) and (82, 86), mid feet (17, 76) and (96, 69).
+    "north": {"rump": (56, 79), "shell_top": (56, 22), "hind_left_foot": (32, 87), "hind_right_foot": (80, 87),
+              "mid_left_foot": (20, 72), "mid_right_foot": (92, 72)},
 }
 MADE = list(OBSERVED)
 FIT = OUT / "fit.json"
@@ -140,6 +145,138 @@ def fit() -> None:
                                "cams": {d: {k: round(float(v), 3) for k, v in c.items()} for d, c in cams.items()},
                                "error_px": errs}, indent=1))
     print(json.dumps(json.loads(FIT.read_text()), indent=1))
+
+
+def fit_camera(d: str) -> None:
+    """Fits one facing's camera again, the body's measurements kept, for a redrawn picture."""
+    import numpy as np
+    from scipy.optimize import least_squares
+    f = json.loads(FIT.read_text())
+    body = f["body"]
+    keys = ["cx", "cy", "s", "elev", "turn"]
+
+    def resid(p):
+        cam = dict(zip(keys, p))
+        pts = project(d, skeleton(body=body), cam)
+        r = [v for j, (ox, oy) in OBSERVED[d].items() for v in (pts[j][0] - ox, pts[j][1] - oy)]
+        return np.array(r + [0.5 * cam["turn"]])
+
+    c0 = f["cams"][d]
+    sol = least_squares(resid, [c0[k] for k in keys], bounds=([0, 0, 0.6, 5, -25], [112, 112, 1.6, 75, 25]),
+                        loss="soft_l1", f_scale=3.0)
+    e = resid(sol.x)[:-1].reshape(-1, 2)
+    f["cams"][d] = {k: round(float(v), 3) for k, v in zip(keys, sol.x)}
+    f["error_px"][d] = {j: round(float(np.hypot(*v)), 1) for j, v in zip(OBSERVED[d], e)}
+    FIT.write_text(json.dumps(f, indent=1))
+    print(d, f["cams"][d], f["error_px"][d])
+
+
+# The fitted camera lands the points it was fitted to within 4 px, but not the joints it
+# wasn't: facing north it put the front legs and the head up on the shell, where the picture
+# has none; facing north-east it put the near front leg's knee out on the tusk and the far
+# hind foot below the rump. PixelLab draws legs where the rig says they are, so the walks
+# moved legs there (Henry: "in the north animation the legs are in the wrong place. I think
+# that's because of how off the rigging was from the sprite"; north-west, mirrored from
+# north-east, "the front left leg is misplaced"; north-east, "the top right leg is wrong too").
+#
+# So a facing's rest pose is pinned to its picture. PIN holds each visible leg's joints read
+# off the picture by eye: the hip where the leg comes out from under the shell (not inside
+# the body, where a near leg's bone would cross the shell), the knee where it bends, the
+# foot where it stands. A leg the picture hides (HIDDEN) is its near twin moved across the
+# body as the fitted camera sees it, then raised until it stays inside the picture's outline
+# in every frame, so PixelLab keeps it hidden. A joint left unpinned moves with the pinned
+# joints of its own leg, or of the body. The gait still comes from the 3D rig: each frame is
+# the pinned rest pose plus the rig's own movement in that frame.
+PIN = {
+    "north": {
+        "shell_top": (56, 22), "rump": (56, 79), "neck": (56, 36), "head": (56, 31), "tusk": (56, 28),
+        "hind_left_hip": (34, 66), "hind_left_knee": (33, 76), "hind_left_foot": (32, 87),
+        "hind_right_hip": (78, 66), "hind_right_knee": (79, 76), "hind_right_foot": (80, 87),
+        "mid_left_hip": (31, 56), "mid_left_knee": (25, 64), "mid_left_foot": (20, 72),
+        "mid_right_hip": (81, 56), "mid_right_knee": (87, 64), "mid_right_foot": (92, 72),
+        "front_left_hip": (31, 43), "front_left_knee": (26, 50), "front_left_foot": (25, 58),
+        "front_right_hip": (81, 43), "front_right_knee": (86, 50), "front_right_foot": (87, 58),
+    },
+    "north-east": {
+        "head": (90, 47), "rump": (10, 57), "shell_top": (55, 28),
+        "hind_right_hip": (40, 67), "hind_right_knee": (40, 78), "hind_right_foot": (40, 89),
+        "mid_right_hip": (62, 62), "mid_right_knee": (62, 74), "mid_right_foot": (65, 86),
+        "front_right_hip": (79, 58), "front_right_knee": (85, 68), "front_right_foot": (90, 79),
+    },
+}
+HIDDEN = {"north-east": {"front_left", "mid_left", "hind_left"}}
+TUCK = 2  # px a hidden foot or knee stays inside the picture's outline
+LEG_JOINTS = ("hip", "knee", "foot")
+
+
+def _twin(leg: str) -> str:
+    place, side = leg.split("_")
+    return f"{place}_{'right' if side == 'left' else 'left'}"
+
+
+def _swap(name: str) -> str:
+    return name.replace("_left_", "_@_").replace("_right_", "_left_").replace("_@_", "_right_")
+
+
+def rest2d(d: str) -> dict[str, tuple[float, float]] | None:
+    """The rest pose on the picture: pinned where PIN says, otherwise projected and moved with
+    its pinned neighbours. None for a facing with no pins. The west side's is its east-side
+    twin's, mirrored, with left and right swapped."""
+    if d in MIRROR:
+        src = rest2d(MIRROR[d])
+        return None if src is None else {_swap(n): (CANVAS - x, y) for n, (x, y) in src.items()}
+    if d not in PIN:
+        return None
+    pins = PIN[d]
+    proj = {n: (x, y) for n, (x, y, _) in project(d, skeleton()).items()}
+
+    def mean_off(names):
+        offs = [(pins[n][0] - proj[n][0], pins[n][1] - proj[n][1]) for n in names if n in pins]
+        return (sum(o[0] for o in offs) / len(offs), sum(o[1] for o in offs) / len(offs)) if offs else (0.0, 0.0)
+
+    body_off = mean_off([n for n in BODY if n not in ("head", "neck", "tusk")])
+    out = {}
+    for n, p in proj.items():
+        if n in pins:
+            out[n] = tuple(map(float, pins[n]))
+            continue
+        leg = n.rsplit("_", 1)[0] if n.rsplit("_", 1)[-1] in LEG_JOINTS else None
+        dx, dy = mean_off([f"{leg}_{j}" for j in LEG_JOINTS]) if leg else body_off
+        if leg and dx == dy == 0.0:
+            dx, dy = body_off
+        out[n] = (p[0] + dx, p[1] + dy)
+    if d in HIDDEN:
+        inside = outline(d)
+        for leg in HIDDEN[d]:
+            tw = _twin(leg)
+            # Across the body as the camera sees it: the far foot from the near one, projected.
+            sx = proj[f"{leg}_foot"][0] - proj[f"{tw}_foot"][0]
+            sy = proj[f"{leg}_foot"][1] - proj[f"{tw}_foot"][1]
+            base = {j: (out[f"{tw}_{j}"][0] + sx, out[f"{tw}_{j}"][1] + sy) for j in LEG_JOINTS}
+            moves = [motion(d, k / FRAMES) for k in range(FRAMES)]
+            for lift in range(0, 41):
+                if all(inside(base[j][0] + mv[f"{leg}_{j}"][0], base[j][1] - lift + mv[f"{leg}_{j}"][1])
+                       for mv in moves for j in ("knee", "foot")):
+                    break
+            for j in LEG_JOINTS:
+                out[f"{leg}_{j}"] = (base[j][0], base[j][1] - lift)
+    return out
+
+
+def motion(d: str, phase: float) -> dict[str, tuple[float, float]]:
+    """How far each joint moves on the picture from the rest pose at this phase: the 3D
+    gait and body motion, projected."""
+    a = project(d, skeleton())
+    b = project(d, skeleton(phase))
+    return {n: (b[n][0] - a[n][0], b[n][1] - a[n][1]) for n in a}
+
+
+def outline(d: str):
+    """A test for a point lying TUCK px or more inside the standing picture's outline."""
+    from PIL import ImageFilter
+    a = picture(d).getchannel("A").point(lambda v: 255 if v > 0 else 0)
+    a = a.filter(ImageFilter.MinFilter(2 * TUCK + 1))
+    return lambda x, y: 0 <= x < CANVAS and 0 <= y < CANVAS and a.getpixel((int(x), int(y))) > 0
 
 
 def skeleton(phase: float | None = None, body: dict | None = None) -> dict[str, tuple[str | None, float, float, float]]:
@@ -271,6 +408,10 @@ def keypoints(d: str, phase: float | None = None) -> list[dict]:
     toward the camera, across the ground)."""
     j = skeleton(phase)
     pts = project(d, j)
+    rest = rest2d(d)
+    if rest is not None:  # pinned to the picture; the rig supplies the movement
+        mv = motion(d, phase) if phase is not None else {n: (0.0, 0.0) for n in pts}
+        pts = {n: (rest[n][0] + mv[n][0], rest[n][1] + mv[n][1], pts[n][2]) for n in pts}
     g = ground_near(d, j)
     legs = leg_sides(d)
     z_of = {"near": 2, "mid": 1, "far": 0}
@@ -454,7 +595,64 @@ def compare_east() -> None:
     print(p)
 
 
+def _sent(d: str, k: int | None = None) -> list[dict]:
+    """The keypoints a facing's walk was first sent with (request.json), the west side mirrored."""
+    src = MIRROR.get(d, d)
+    r = json.loads((OUT / src / "request.json").read_text())
+    kps = r["first_frame_keypoints"] if k is None else r["keypoints"][k]
+    if d in MIRROR:
+        kps = [{**kp, "x": 1 - kp["x"], "label": _swap(kp["label"])} for kp in kps]
+    return kps
+
+
+def _first_picture(d: str) -> Image.Image:
+    """The standing picture the first walk was drawn from (north was redrawn since)."""
+    v1 = STANCE / f"{MIRROR.get(d, d)}_v1.png"
+    im = Image.open(v1 if v1.exists() else STANCE / f"{MIRROR.get(d, d)}.png").convert("RGBA")
+    return im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if d in MIRROR else im
+
+
+PINNED = ["north", "north-east", "north-west"]
+
+
+def pinned_previews() -> None:
+    """previews/megabeast_rig_pinned.png: each facing's rig as the first walk was sent it, beside
+    the rig pinned to the picture. previews/megabeast_rig_pinned.gif: the same, walking."""
+    font = ImageFont.truetype("arial.ttf", 18)
+    S = 4
+    w = CANVAS * S
+    top = 56
+    lines = ["Left: the rig the first walk was sent.  Right: the rig pinned to the picture (north redrawn).",
+             LEGEND]
+
+    def sheet(k: int | None) -> Image.Image:
+        out = Image.new("RGBA", (w * 2, top + w * len(PINNED)), (60, 60, 70, 255))
+        dr = ImageDraw.Draw(out)
+        for i, t in enumerate(lines):
+            dr.text((8, 6 + 22 * i), t, fill="white", font=font)
+        for row, d in enumerate(PINNED):
+            old, new = _first_picture(d), picture(d)
+            if k is not None:  # faint, so the rig reads over it
+                for im in (old, new):
+                    im.putalpha(im.getchannel("A").point(lambda a: a * 0.45))
+            new_kps = keypoints(d, None if k is None else k / FRAMES)
+            out.alpha_composite(draw(old, d, _sent(d, k), S), (0, top + row * w))
+            out.alpha_composite(draw(new, d, new_kps, S), (w, top + row * w))
+            dr.text((8, top + row * w + 4), f"{d}: as sent", fill="yellow", font=font)
+            dr.text((w + 8, top + row * w + 4), f"{d}: pinned", fill="yellow", font=font)
+        return out
+
+    p = HERE / "previews" / "megabeast_rig_pinned.png"
+    sheet(None).save(p)
+    print(p)
+    frames = [sheet(k).convert("RGB") for k in range(FRAMES)]
+    g = HERE / "previews" / "megabeast_rig_pinned.gif"
+    frames[0].save(g, save_all=True, append_images=frames[1:], duration=150, loop=0)
+    print(g)
+
+
 if __name__ == "__main__":
     cmd, args = sys.argv[1], sys.argv[2:]
     {"fit": fit, "rest": rest_sheet, "gait": gait_gif, "animate": lambda: animate(args or ["east"]), "walk": walk_gif,
-     "compare": compare_east, "walk8": walk8_gif}[cmd]()
+     "compare": compare_east, "walk8": walk8_gif,
+     "fit_north": lambda: fit_camera("north"), "pinned": pinned_previews}[cmd]()

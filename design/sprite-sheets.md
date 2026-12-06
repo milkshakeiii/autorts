@@ -24,6 +24,7 @@ Everything the sprite tests learned about getting a unit's animations to look ri
 
 **Animations**
 - **Walk:** PixelLab's own walking template (PixMiniMax, `template_action: walking`). Henry: "very usable".
+  - **When a gait has to match across facings** (six legs, so far): draw each facing from one rig built in 3D. The route and its lessons: [`rigging.md`](rigging.md).
 - **Everything else:** PixMiniMax from text, at 8 frames, 1 generation per direction.
   - v3 costs 2–3 generations, and on rerolls Henry passed only 2 of its 5 against all 5 of PixMiniMax's.
 - **Texts that worked:**
@@ -216,7 +217,16 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - **The other four drawn facings animated** (Henry: "Yes, animate the rest"): south-east, south, north-east and north, 3 generations each. The west side is mirrored. PixelLab: 401 of 420 used; the cap went up 20 on Henry's word above.
         - Before sending them, `mid` was kept only for the middle legs facing north or south. On the diagonals every leg is now near or far, as PixelLab's description of `side` reads.
         - [`previews/megabeast_rig_walk8.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_walk8.gif): all eight facings walking. [`previews/megabeast_rig_gait.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_gait.gif) was redrawn with the new sides.
-        - Claude's read, not a pass: looking over the 32 new frames as stills, I saw no obvious breaks, such as a missing leg or a reshaped shell. Facing south and north the legs move only a little, because the steps go toward and away from the camera. Waiting on Henry's eye.
+        - Claude's read, not a pass: looking over the 32 new frames as stills, I saw no obvious breaks, such as a missing leg or a reshaped shell. Facing south and north the legs move only a little, because the steps go toward and away from the camera.
+      - **Henry on the eight facings:** "this is quite interesting. we should document what we've learned here and use it throughout our game development." So the route and its lessons are now [`rigging.md`](rigging.md). His problems:
+        - north: "the legs are in the wrong place. I think that's because of how off the rigging was from the sprite. And the north sprite's facing is a bit off in the first place";
+        - north-west: "the front left leg is misplaced and again i think it's because the rigging is off from the sprite";
+        - north-east: "the top right leg is wrong too".
+      - **The cause, Claude's read:** the fitted camera lands only the points it was fitted to. Facing north, it put the front legs and the head up on the shell. Facing north-east, it put the near front leg's knee out on the tusk and the far hind foot below the rump. PixelLab drew legs where the rig said.
+      - **North redrawn** alone, the other seven sent as finished facings, 2 generations (`side_masters.py redraw north`). It now faces straight away and shows all six legs. The first one is kept as `north_v1.png`.
+      - **The rig pinned to the pictures** for north and north-east (north-west mirrors north-east). Each visible leg's hip, knee and foot are read off the picture by eye. North-east's hidden far legs are kept inside the outline in every frame. The gait still comes from the 3D rig.
+        - [`previews/megabeast_rig_pinned.png`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.png) and [`.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.gif) show each rig as first sent beside the pinned one.
+        - Henry: "show me the new rigging before you send it." So north and north-east aren't drawn again yet. PixelLab: 403 of 420 used; drawing both costs 6.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

@@ -33,7 +33,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 
 ## Skin sets (decided 2026-12-04)
 
-**What it takes to make a sheet look right,** from the sprite tests: [`sprite-sheets.md`](sprite-sheets.md).
+**What it takes to make a sheet look right,** from the sprite tests: [`sprite-sheets.md`](sprite-sheets.md). For a walk that has to match across facings, drawn from one 3D rig: [`rigging.md`](rigging.md).
 
 - **A skin set is a themed collection of unit sprites and buildings.** Players can mix sets.
 - **Unit sprites come in three sizes, 1×1, 2×2 and 3×3, each for ground and air.** The build plan's canvases for sizes 1–3 are 32, 48 and 64 px, with 96 px for the biggest units.

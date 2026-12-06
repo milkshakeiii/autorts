@@ -9,6 +9,7 @@
     python side_masters.py se_stubby [N] # nb-pixel, facing south-east, a beetle's shell on stubby legs
     python side_masters.py pixen_se_stubby [N]  # PixelLab Pixen, the same stubby text
     python side_masters.py sheet_se      # previews/megabeast_se_masters.png
+    python side_masters.py redraw DIR    # PixelLab draws one standing facing again, the other seven kept
 
 Both get the same body text as P2: six legs placed as a rig needs them, each with a knee,
 and no tail. Neither is resampled: each picture is shown at the size it came out.
@@ -256,6 +257,28 @@ def stance() -> None:
     print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
+def redraw(d: str) -> None:
+    """Draws one facing again, the way south was: the other seven go to PixelLab as finished
+    facings, and only d is drawn. The old picture is kept as {d}_v1.png. (Henry, on the
+    rigged walk: "the north sprite's facing is a bit off in the first place".)"""
+    old = STANCE / f"{d}_v1.png"
+    if not old.exists():
+        Image.open(STANCE / f"{d}.png").save(old)
+    first = "south-east" if d != "south-east" else "east"
+    others = [o for o in DIRS8 if o not in (d, first)]
+    body = {"first_frame": pl.b64(STANCE / f"{first}.png"), "first_frame_direction": first,
+            "direction_images": {o: pl.b64(STANCE / f"{o}.png") for o in others}, "view": "high top-down",
+            "description": STUBBY, "no_background": True}
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"megabeast_se_redraw_{d}")
+    j = pl.wait(r["background_job_id"])
+    i0 = DIRS8.index(first)
+    for o, x in zip(DIRS8[i0:] + DIRS8[:i0], j["last_response"]["images"]):
+        if o == d:
+            to_img(x).save(STANCE / f"{d}.png")
+    print("saved", STANCE / f"{d}.png", "usage", r.get("usage"), j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
 def sheet_stance() -> None:
     pics = [(d, Image.open(STANCE / f"{d}.png").convert("RGBA")) for d in DIRS8]
     pics = [(d, im.crop(im.getbbox())) for d, im in pics]
@@ -266,8 +289,8 @@ def sheet_stance() -> None:
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    n = int(sys.argv[2]) if len(sys.argv) > 2 else 4
+    n = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 4
     {"nbpixel": lambda: nbpixel(n), "se": lambda: nbpixel(n, "se"), "se_beetle": lambda: nbpixel(n, "se_beetle"),
      "se_stubby": lambda: nbpixel(n, "se_stubby"), "pixen_se_stubby": lambda: pixen(n, "pixen_se_stubby"),
      "pixen": lambda: pixen(n), "sheet": sheet, "sheet_se": sheet_se, "turn": turn, "sheet_turn": sheet_turn,
-     "stance": stance, "sheet_stance": sheet_stance}[cmd]()
+     "stance": stance, "sheet_stance": sheet_stance, "redraw": lambda: redraw(sys.argv[2])}[cmd]()

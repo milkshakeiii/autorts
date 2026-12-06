@@ -1,0 +1,92 @@
+# Animating from a 3D rig: what we learned
+
+How to get an animation that matches across all eight facings, learned on the six-legged Megabeast (December 2026). Henry, on its rigged walk in eight facings: "this is quite interesting. we should document what we've learned here and use it throughout our game development." The code is [`../art-tests/nano-banana-sprites/rig3d.py`](../art-tests/nano-banana-sprites/rig3d.py). The full history is in [`sprite-sheets.md`](sprite-sheets.md), "Still open". Henry's words are quoted. Claude's reads and proposals are marked as such.
+
+**Henry's eye on the GIFs is still the gate.** Nothing here has passed it yet. The route is the most promising one so far, and some facings still need fixing (see "Status").
+
+## Why a rig
+
+PixelLab's walking template writes each facing's walk on its own. For two-legged units it was "very usable". For the six-legged one it wasn't: "The movement of the mega beast is different between the different directions which isn't desirable … It's not about the speed primarily it's more just the pattern of the leg movement keeps changing with the six legs".
+
+A rig fixes that by construction:
+
+- The skeleton is built once, in 3D.
+- The gait is written once, in 3D.
+- Every facing is the same skeleton, turned and projected.
+- PixelLab draws each facing's frames from those poses.
+
+## The route
+
+1. **Draw the master** with Henry's nb-pixel, facing south-east: it shows the most of the body. A turn made from a head-on south invented legs: "they have hallucinations everywhere. I can't even tell how many legs it has."
+2. **Turn it into eight facings** with PixelLab's `/generate-8-rotations-v3` (2 generations at 112 px).
+   - Keep the good facings and redraw a bad one alone: send the other seven as finished facings and keep only the one it draws (2 generations). South and north were each redrawn this way.
+   - Draw five facings and mirror the west side.
+   - **Check that north and south face straight.** A facing that's off in its standing picture stays off in its walk. Henry, on the first north: "the north sprite's facing is a bit off in the first place".
+3. **Build the skeleton once in 3D.** Each joint has a position forward along the body, to its left, and up. Each leg has a hip, a knee and a foot; the body has a spine, a head and whatever it carries (tusks).
+4. **Write the gait once in 3D**, and have the body ride it. The Megabeast uses a tripod gait: front and hind on one side step with the middle leg on the other.
+   - The body sinks at each touchdown and rises between.
+   - It rolls toward the side with two feet down, and shifts a little that way.
+   - The head nods a frame behind.
+   - Without this, "the body is unnaturally still". With it: "body movement looks good".
+5. **Fit a camera per facing.** PixelLab draws each facing with its own tilt, size and slight turn. Its south-east lay flatter than any one camera would show, and its north-east was turned 15 degrees toward east. Each made facing gets a camera fitted by least squares to points read off its picture by eye: the feet, the head, the rump and the top of the shell.
+6. **Pin the rest pose to the picture.** Read every visible joint off the picture by eye. Keep the hidden legs hidden. (Lessons below.)
+7. **Show Henry the rig over the pictures, still and moving, before spending generations.** Henry: "show me the new rigging before you send it."
+8. **Animate** each drawn facing with `/animate-with-skeleton-v3`. 8 frames cost 3 generations.
+   - `first_frame`: the standing picture.
+   - `first_frame_keypoints`: the pinned rest pose.
+   - `keypoints`: one set per frame, the pinned rest pose plus the rig's movement in that frame.
+   - `rig`: the joints, parents first, each with its side.
+   - `template_id`: `mannequin`.
+9. **Henry's eye on the GIF**, every facing at once.
+
+## Lessons
+
+**The rig must sit on the picture.**
+- PixelLab draws legs where the rig says they are. If a joint is off the picture's leg, the walk moves the leg there.
+- A fitted camera lands the points it was fitted to, within 4 px. The joints it wasn't fitted to land wherever the 3D body puts them.
+  - Facing north, it put the front legs and the head up on the shell, and the walk grew legs there. Henry: "in the north animation the legs are in the wrong place. I think that's because of how off the rigging was from the sprite".
+  - Facing north-east, it put the near front leg's knee out on the tusk. Henry: "the top right leg is wrong too", and on north-west, its mirror, "the front left leg is misplaced".
+- The fix (not yet drawn): pin the rest pose to the picture. The camera still gives each frame's movement.
+
+**Read the joints where the picture shows them.**
+- **Hip:** where the leg comes out from under the body, not the true hip inside it. *Claude's read:* a near leg is drawn over the body, so a bone that starts inside the shell asks PixelLab to draw a leg across the shell.
+- **Knee:** where the leg bends.
+- **Foot:** where it stands.
+
+**A leg the picture hides stays hidden.**
+- Facing north-east, the far legs don't show at all. The fitted camera put the far hind foot below the rump. In some drawn frames something dark pokes out there (Claude's read: that foot).
+- Now a hidden leg is its near twin moved across the body as the camera sees it, then raised until it stays at least 2 px inside the picture's outline in every frame.
+
+**One side per whole leg.**
+- Tell PixelLab each joint's side: `near`, `mid` or `far` from the camera. Draw order: near legs 2, the body 1, far legs 0. Depth: 128 at the body's middle, higher toward the camera.
+- Decide the side by where the foot stands on the ground. Worked out joint by joint, with height counted as nearer, a high hip came out near while its foot came out far, so one leg was half in front of the body and half behind. Henry spotted it in the preview colours: "sometimes there's a mix on one leg of green and blue".
+- `mid` only for what's level with the body's middle. PixelLab's text for it: "the middle, e.g. a spine or tail". For legs, that's only the middle pair facing north or south.
+
+**Facing north and south the legs move little,** because the steps go toward and away from the camera. That's the view, not a fault.
+
+**Previews:**
+- Colour each leg by its side: blue near, green far, white beside the body. Henry: "no need to show me left and right, it's easy to see by eye".
+- Show the rig over the standing picture, large, before animating. Show the drawn walk in all eight facings in one GIF.
+
+**Costs** (PixelLab generations):
+- turning the master: 2;
+- redrawing one facing: 2;
+- a walk: 3 per drawn facing, so 15 for five facings with the west side mirrored.
+
+## Status
+
+| Facing | Drawn from the rig | Henry |
+|---|---|---|
+| East (west mirrored) | twice: before and after the side and body-motion fixes | went on to the rest: "Yes, animate the rest" |
+| South-east, south (south-west mirrored) | once | no problems named |
+| North | once; standing picture since redrawn, rig pinned | "the legs are in the wrong place" |
+| North-east (north-west mirrored) | once; rig since pinned | "the top right leg is wrong", "the front left leg is misplaced" (north-west) |
+
+The pinned rigs for north, north-east and north-west are in [`previews/megabeast_rig_pinned.png`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.png) and [`previews/megabeast_rig_pinned.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.gif). They're waiting on Henry's look before they're drawn.
+
+## Using it for other units (Claude's proposals, untried)
+
+- **Two- and four-legged units:** the same route with their own skeleton and gait. A rig pays off most where the template walk doesn't: six legs, odd body plans, a walk that must match a turn.
+- **Other actions:** an attack or a death could be posed once in 3D and drawn the same way in every facing.
+- **The code:** `rig3d.py` holds the Megabeast's skeleton, gait, observed points and pins inline. For the next unit, move those into per-unit data and keep the fitting, pinning, checking and previews shared.
+- **Pinning by hand is slow:** about 20 joints per facing, read by eye. A tool that clicks joints onto the picture, or that snaps them to the leg outlines, would speed it up.

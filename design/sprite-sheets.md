@@ -158,6 +158,10 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - The gait moved joints flat on screen, with no depth and no body motion, so steps toward or away from the camera had nothing to go on.
       - Even facing east, where the rig was right, the drawn legs only loosely followed the poses.
     - One last attempt, with a rig built correctly, once Henry has seen the plan. If that doesn't hold, six-legged units are out for now.
+  - **Step one of a rigged walk is the standing pictures** (Henry: "Let's slow down. What's step one of building the rigged walk? Getting individual facing frames we're happy with?"). PixelLab draws each walk frame by re-posing that facing's standing picture. So each picture must look right, and all of them must show one body in one stance, so one rig fits them all. The first try skipped that check.
+    - On the Megabeast's five, Henry: "does this thing have a bony tail appentage or not? let's just get rid of the bony tail appentage. the north facing one is also angled too far east".
+    - Remade, 3 generations: PixelLab's turnaround from the straight south, with text saying it has no tail and stands with all six legs under it. Also a north from PixelLab's single-image turn, plainer than the rest and showing four legs. [`previews/megabeast_stances.png`](../art-tests/nano-banana-sprites/previews/megabeast_stances.png) shows them before and after. Waiting on Henry's eye.
+    - Claude's read on the remade set: no tail, and a straight north, but simpler than before. Facing east it shows four legs.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

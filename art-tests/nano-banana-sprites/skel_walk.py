@@ -13,6 +13,14 @@ just can't use six legged units."
     python skel_walk.py show                        # draws the joints on the standing images
     python skel_walk.py animate [DIRECTION ...]     # 8 walk frames (3 generations each)
     python skel_walk.py gif                         # previews/megabeast_skel_walk.gif
+    python skel_walk.py north                       # step one: a straight north (2 generations)
+    python skel_walk.py turn                        # step one: the other facings, no tail (3 generations)
+    python skel_walk.py stances                     # previews/megabeast_stances.png, old and new
+
+Step one of a rigged walk is a standing picture per facing that Henry likes and that
+shows one body in one stance, so one rig fits them all. Henry, on the first five: "does
+this thing have a bony tail appentage or not? let's just get rid of the bony tail
+appentage. the north facing one is also angled too far east".
 
 West-side facings are their east-side twins, flipped.
 """
@@ -50,6 +58,71 @@ LIFT = 4.0
 SHORTEN = 0.75
 FORWARD = {"south": (0.0, 1.0), "south-east": (0.707, 0.707), "east": (1.0, 0.0),
            "north-east": (0.707, -0.707), "north": (0.0, -1.0)}
+
+
+STANCE = HERE / "raw" / "pixellab" / "megabeast_l2" / "stance"
+NO_TAIL = (" It has no tail: its body ends at the back in rounded plates, and nothing sticks out behind it but "
+           "its hind legs. It stands still with all six legs straight under its body, three on each side, "
+           "evenly spaced.")
+# The order the turnaround returns its facings, from the south (run_pl.py's DIRS8).
+ALL8 = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
+
+
+def to_img(x) -> Image.Image:
+    b = x["base64"] if isinstance(x, dict) else x
+    return Image.open(io.BytesIO(base64.b64decode(b))).convert("RGBA")
+
+
+def north() -> None:
+    """A straight north: PixelLab's single-image turn from the straight south, as the
+    Dinosaur's north was made. It takes a 128 px canvas, so the 96 px picture is padded."""
+    pad = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    pad.paste(Image.open(SRC / "south.png").convert("RGBA"), (16, 16))
+    b = io.BytesIO(); pad.save(b, "PNG")
+    body = {"from_image": {"type": "base64", "base64": base64.b64encode(b.getvalue()).decode(), "format": "png"},
+            "image_size": {"width": 128, "height": 128}, "from_direction": "south", "to_direction": "north",
+            "from_view": "high top-down", "to_view": "high top-down"}
+    r = pl.post("/rotate", body, estimate=2, tag="stance_north_megabeast")
+    if r.get("background_job_id"):
+        r = pl.wait(r["background_job_id"])["last_response"]
+    x = r.get("image") or (r.get("images") or [None])[0]
+    STANCE.mkdir(parents=True, exist_ok=True)
+    to_img(x).crop((16, 16, 112, 112)).save(STANCE / "north.png")
+    Image.open(SRC / "south.png").save(STANCE / "south.png")
+    print("saved north; usage", r.get("usage"))
+
+
+def turn() -> None:
+    """Every facing, turned from the south alone, with no tail. (The single-image turn's
+    north came out plainer than the rest, with four legs, so it isn't given as a facing.)"""
+    body = {"first_frame": pl.b64(STANCE / "south.png"), "first_frame_direction": "south",
+            "description": DESC["megabeast"] + NO_TAIL, "no_background": True}
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag="stance_turn_megabeast")
+    j = pl.wait(r["background_job_id"])
+    for d, x in zip(ALL8, j["last_response"]["images"]):
+        to_img(x).save(STANCE / f"turned_{d}.png")
+    print("saved", len(j["last_response"]["images"]), "facings; usage", j.get("usage"))
+
+
+def stances() -> None:
+    """The five made facings before, and after (turned from the south with no tail), with
+    the single-image turn's north beside them, on the ground's colour."""
+    sc = 3
+    rows = [("BEFORE", [(d, SRC / f"{d}.png") for d in DIRS]),
+            ("AFTER", [(d, STANCE / f"turned_{d}.png") for d in DIRS] + [("north, single turn", STANCE / "north.png")])]
+    sheet = Image.new("RGB", (96 * sc * 6, (96 * sc + 20) * 2), (150, 125, 90))
+    dr = ImageDraw.Draw(sheet)
+    dr.fontmode = "1"
+    for row, (label, cells) in enumerate(rows):
+        y = row * (96 * sc + 20)
+        for i, (d, path) in enumerate(cells):
+            im = Image.open(path).convert("RGBA").resize((96 * sc, 96 * sc), Image.NEAREST)
+            bg = Image.new("RGBA", im.size, (150, 125, 90, 255)); bg.alpha_composite(im)
+            sheet.paste(bg.convert("RGB"), (i * 96 * sc, y + 20))
+            dr.text((i * 96 * sc + 6, y + 4), f"{label}: {d.upper()}", fill=(0, 0, 0))
+    out = HERE / "previews" / "megabeast_stances.png"
+    sheet.save(out)
+    print("wrote", out)
 
 
 def rig(direction: str) -> list[dict]:
@@ -191,4 +264,5 @@ def gif() -> None:
 if __name__ == "__main__":
     cmd, rest_args = sys.argv[1], sys.argv[2:]
     {"estimate": lambda: estimate(rest_args or DIRS), "show": show,
-     "animate": lambda: animate(rest_args or DIRS), "gif": gif}[cmd]()
+     "animate": lambda: animate(rest_args or DIRS), "gif": gif,
+     "north": north, "turn": turn, "stances": stances}[cmd]()

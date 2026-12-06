@@ -136,6 +136,8 @@ A rig fixes that by construction:
 
 ## Checklist for the next unit
 
+**Not every animation needs a rig.** The rigged Megabeast's crystal shot and death were drawn by PixMiniMax from text, starting from its standing pictures, at 1 generation a facing, and both passed: "overall these seem totally acceptable", then "ranged attack in game looks pretty good 👍", and "death gifs look good too" ([`sprite-sheets.md`](sprite-sheets.md), the rigged Megabeast). *Claude's read:* the rig is for gaits, where legs must step the same way in every facing; try text first for a motion where they stand or simply buckle.
+
 Before spending a generation on a walk (or any action) drawn from a rig:
 
 1. **Standing pictures.** North and south face straight. Five facings drawn, the west side mirrored. Redraw a bad facing alone.

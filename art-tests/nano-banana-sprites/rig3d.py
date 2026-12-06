@@ -797,7 +797,7 @@ def dig_drawn_gif() -> None:
     for k in order:
         sheet = Image.new("RGBA", (CANVAS * S * 4, CANVAS * S * 2 + 30), (60, 60, 70, 255))
         dr = ImageDraw.Draw(sheet)
-        dr.text((8, 6), "The dig (work), drawn by PixelLab from the 3D rig, every facing (the west side mirrored).  "
+        dr.text((8, 6), "The dig (work), drawn by PixelLab from the 3D rig, every facing (the west side mirrored; north lunges).  "
                 + ("Standing." if k is None else f"Frame {k}."), fill="white", font=font)
         for n, d in enumerate(DIRS8):
             src = MIRROR.get(d, d)

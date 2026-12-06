@@ -34,8 +34,9 @@ API = "https://api.pixellab.ai/v2"
 # then 5 for its next animation, a death (Henry: "see if the next animation works equally well
 # (work? death?)"), then 5 for its work, digging with its tusks (Henry: "Digs with its tusks"),
 # then 15 for that dig drawn again on the 3D rig, 5 facings at 3 each (Henry: "Draw it"), then 3
-# to draw east's again (Henry: "for the east, we will need one without the scrape").
-CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5 + 15 + 3
+# to draw east's again (Henry: "for the east, we will need one without the scrape"), then 6 for
+# north's lunge and east's shallower dig (Henry: "Draw both").
+CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5 + 15 + 3 + 6
 USD_PER_GEN = 0.008
 
 

@@ -211,7 +211,8 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
         - far: 0.
       - Depth is measured across the ground too. The previews colour each leg by that side: blue near, green far, white beside the body (Henry: "no need to show me left and right, it's easy to see by eye").
       - **Body motion.** The body sinks 1.5 px at each touchdown and rises between. It rolls 4 degrees toward the side with two feet down and shifts 0.8 px that way. The head nods a little behind the body. It's written in 3D, so every facing gets the same motion.
-      - East needs redrawing (3 generations) for both fixes. Waiting on Henry's eye on the new stick figures. Next, PixelLab turns the pick into the other facings, and Henry checks them before any rigging.
+      - Henry: "body movement looks good". On white, Claude's note: PixelLab describes a joint's `side` as "near, mid (the middle, e.g. a spine or tail) or far". Using `mid` for legs beside the body stretches that. Before the diagonals are animated, their beside legs should get near or far, keeping `mid` only for north's and south's middle pair.
+      - **East redrawn** from the fixed rig with the body motion, 3 generations (Henry: "ok let's see east. no need to worry about running slightly over the generations budget"). PixelLab: 389 of 400 used. The top of the shell now moves 3 px over the cycle; in the first drawing it was still. [`previews/megabeast_rig_east_compare.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_east_compare.gif) puts the first drawing, the redrawing and the rig side by side. Waiting on Henry's eye.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

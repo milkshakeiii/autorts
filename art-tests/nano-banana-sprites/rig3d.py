@@ -404,6 +404,30 @@ def walk_gif() -> None:
     print(p)
 
 
+def compare_east() -> None:
+    """East's first drawing (a still body, and one near foot sent as behind the body) beside
+    the redrawing from the fixed rig with the body riding the gait, and the rig itself."""
+    font = ImageFont.truetype("arial.ttf", 18)
+    S = 4
+    frames = []
+    for k in range(FRAMES):
+        sheet = Image.new("RGBA", (CANVAS * S * 3, CANVAS * S + 30), (60, 60, 70, 255))
+        dr = ImageDraw.Draw(sheet)
+        for n, folder in enumerate(("east_v1", "east")):
+            im = Image.open(OUT / folder / f"walk_{k}.png").convert("RGBA")
+            cell = Image.new("RGBA", (CANVAS * S, CANVAS * S), (150, 125, 90, 255))
+            cell.alpha_composite(im.resize(cell.size, Image.NEAREST))
+            sheet.alpha_composite(cell, (n * cell.width, 30))
+        sheet.alpha_composite(draw(None, "east", keypoints("east", k / FRAMES), S), (CANVAS * S * 2, 30))
+        for n, label in enumerate(("First drawing: still body", "Redrawn: the body rides the gait", "The rig")):
+            dr.text((n * CANVAS * S + 8, 6), label, fill="white", font=font)
+        frames.append(sheet.convert("RGB"))
+    p = HERE / "previews" / "megabeast_rig_east_compare.gif"
+    frames[0].save(p, save_all=True, append_images=frames[1:], duration=125, loop=0)
+    print(p)
+
+
 if __name__ == "__main__":
     cmd, args = sys.argv[1], sys.argv[2:]
-    {"fit": fit, "rest": rest_sheet, "gait": gait_gif, "animate": lambda: animate(args or ["east"]), "walk": walk_gif}[cmd]()
+    {"fit": fit, "rest": rest_sheet, "gait": gait_gif, "animate": lambda: animate(args or ["east"]), "walk": walk_gif,
+     "compare": compare_east}[cmd]()

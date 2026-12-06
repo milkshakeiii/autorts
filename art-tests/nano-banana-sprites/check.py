@@ -1142,15 +1142,33 @@ def team_sheet(unit: str, c: dict, scale: int = 3) -> Path:
 
 def _place(small: np.ndarray, big: np.ndarray) -> tuple[int, int]:
     """Where `small` sits in `big`: the offset whose opaque pixels match best, then colours."""
+    return _fit(small, [big])
+
+
+def _place_anim(small: np.ndarray, frames: list[np.ndarray], ends_standing: bool = True) -> tuple[int, int]:
+    """Where a standing picture sits in an animation drawn from it, on the same canvas in
+    every frame: the offset that fits its first and last frames best together, or its first
+    alone if it doesn't end standing (a death). Placed on the first alone, it sat 1 to 3 px
+    off where PixMiniMax's first frame had already moved off the standing pose, so the loop
+    jumped going back to standing. Henry, on the crest flare: "there's a stutter which
+    bothers my eyes at the end of the loop for all except N/S"."""
+    return _fit(small, [frames[0], frames[-1]] if ends_standing else frames[:1])
+
+
+def _fit(small: np.ndarray, bigs: list[np.ndarray]) -> tuple[int, int]:
+    """The offset where `small` fits best in every one of `bigs` (all one size) together:
+    opaque pixels first, then colours."""
     sm, s = small[..., 3] > 0, small[..., :3].astype(int)
     h, w = sm.shape
     best = None
-    for oy in range(big.shape[0] - h + 1):
-        for ox in range(big.shape[1] - w + 1):
-            sub = big[oy:oy + h, ox:ox + w]
-            fm = sub[..., 3] > 0
-            both = sm & fm
-            score = (sm ^ fm).sum() * 100 + np.abs(sub[..., :3].astype(int) - s).sum(-1)[both].sum() / 100
+    for oy in range(bigs[0].shape[0] - h + 1):
+        for ox in range(bigs[0].shape[1] - w + 1):
+            score = 0.0
+            for big in bigs:
+                sub = big[oy:oy + h, ox:ox + w]
+                fm = sub[..., 3] > 0
+                both = sm & fm
+                score += (sm ^ fm).sum() * 100 + np.abs(sub[..., :3].astype(int) - s).sum(-1)[both].sum() / 100
             if best is None or score < best[0]:
                 best = (score, ox, oy)
     return best[1], best[2]
@@ -1182,7 +1200,8 @@ def crystal_gif(scale: int = 3, hold: int = 5, kind: str = "ranged") -> Path | N
             continue
         anim = c["anims"][(kind, src)]
         s = np.asarray(Image.open(stand / f"{src}.png").convert("RGBA"))
-        ox, oy = _place(s, anim[0])  # PixMiniMax drew on a bigger canvas than the 112 px standing picture
+        # PixMiniMax drew on a bigger canvas than the 112 px standing picture.
+        ox, oy = _place_anim(s, anim, ends_standing=kind != "death")
         held = np.zeros_like(anim[0])
         held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
         seq = [held] * hold + anim * reps + [anim[-1]] * last

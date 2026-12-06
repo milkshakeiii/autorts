@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from check import _feet, _feet_anchor, _feet_lr, _place, load_char, opaque
+from check import _feet, _feet_anchor, _feet_lr, _place_anim, load_char, opaque
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "crates" / "client" / "assets" / "test-sprites"
@@ -236,8 +236,9 @@ def main() -> None:
                     frames.append((unit, facing, "jump", i, f, jx, jy, feet_info(f, tail, jx, jy)))
             if attack:
                 # PixMiniMax drew it on a bigger canvas than the standing picture it
-                # started from: it stands where the standing picture sits in its first frame.
-                ox, oy = _place(stand, attack[0])
+                # started from: it stands where the standing picture sits in its first and
+                # last frames, as it ends standing.
+                ox, oy = _place_anim(stand, attack)
                 tx, ty = sx + ox, sy + oy
                 for i, f in enumerate(attack):
                     frames.append((unit, facing, "attack", i, f, tx, ty, feet_info(f, tail, tx, ty)))

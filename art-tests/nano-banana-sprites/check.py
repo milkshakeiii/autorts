@@ -14,6 +14,7 @@ unit); sheets/ and previews/ show the frames as delivered, which is what Henry j
     python check.py            # sprites/, sheets/, previews/, work/metrics.json, work/results_table.md
     python check.py crystal    # previews/megabeast_crystal_shot.gif: the rigged Megabeast's ranged attack
     python check.py se death   # previews/megabeast_death.gif: its death
+    python check.py se work    # previews/megabeast_work.gif: its work, digging with its tusks
 
 Rerolls (animation names ending _r2, _r3) are kept beside the first tries and compared in
 previews/rerolls_*.gif. The palette is fitted on the first tries only, so the first tries'
@@ -1154,8 +1155,12 @@ def _place(small: np.ndarray, big: np.ndarray) -> tuple[int, int]:
     return best[1], best[2]
 
 
-SE_GIFS = {"ranged": ("crystal shot", "megabeast_crystal_shot.gif", 0),
-           "death": ("death", "megabeast_death.gif", 10)}
+# Per animation: its name in the title, the preview's file, how many frames the last frame
+# holds (a death lies still), and how many times it plays from each standing hold (work
+# loops while the unit works).
+SE_GIFS = {"ranged": ("crystal shot", "megabeast_crystal_shot.gif", 0, 1),
+           "death": ("death", "megabeast_death.gif", 10, 1),
+           "work": ("work, digging with its tusks", "megabeast_work.gif", 0, 2)}
 
 
 def crystal_gif(scale: int = 3, hold: int = 5, kind: str = "ranged") -> Path | None:
@@ -1166,7 +1171,7 @@ def crystal_gif(scale: int = 3, hold: int = 5, kind: str = "ranged") -> Path | N
     c = load_char("megabeast_se", "rig")
     if not c or not any(k == kind for k, _ in c["anims"]):
         return None
-    title, name, last = SE_GIFS[kind]
+    title, name, last, reps = SE_GIFS[kind]
     stand = RAW / "megabeast_se" / "stance"
     fr, names = {}, {}
     for d in DIRS:
@@ -1178,7 +1183,7 @@ def crystal_gif(scale: int = 3, hold: int = 5, kind: str = "ranged") -> Path | N
         ox, oy = _place(s, anim[0])  # PixMiniMax drew on a bigger canvas than the 112 px standing picture
         held = np.zeros_like(anim[0])
         held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
-        seq = [held] * hold + anim + [anim[-1]] * last
+        seq = [held] * hold + anim * reps + [anim[-1]] * last
         fr[d] = [f[:, ::-1] for f in seq] if src != d else seq
         names[d] = d if src == d else f"{d} ({SHORT[src]} flipped)"
     dirs = list(fr)
@@ -1192,8 +1197,9 @@ def crystal_gif(scale: int = 3, hold: int = 5, kind: str = "ranged") -> Path | N
     for t in range(len(fr[dirs[0]])):
         im = Image.new("RGB", (cols * (cw + PAD) + PAD, rows * (ch + PAD) + PAD + 26), (30, 30, 30))
         dr = ImageDraw.Draw(im)
-        n = len(fr[dirs[0]]) - hold - last
-        dr.text((PAD, 4), f"rigged Megabeast: {title}, PixMiniMax text, frame {min(n, max(0, t - hold + 1))}. "
+        n = (len(fr[dirs[0]]) - hold - last) // reps
+        k = 0 if t < hold else min(n, (t - hold) % n + 1) if t < hold + n * reps else n
+        dr.text((PAD, 4), f"rigged Megabeast: {title}, PixMiniMax text, frame {k}. "
                           f"x{scale}, 10 fps", fill=(240, 240, 240), font=big)
         for i, dd in enumerate(dirs):
             x0, y0 = PAD + (i % cols) * (cw + PAD), 26 + PAD + (i // cols) * (ch + PAD)

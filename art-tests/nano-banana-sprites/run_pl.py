@@ -12,6 +12,7 @@ facings from text (L1), facings from the Nano Banana master (L2), then its walk 
     python run_pl.py small2                                     # its second round: jumps, a melee reroll, a boat
     python run_pl.py crystal                                    # the rigged Megabeast's crystal shot (ranged attack)
     python run_pl.py se death                                   # the rigged Megabeast's death
+    python run_pl.py se work                                    # the rigged Megabeast's work: digs with its tusks
     python run_pl.py facings_ns dinosaur [2]                    # redraw its north and south facings only (2: north again)
     python run_pl.py anims_ns dinosaur                          # then its walk and jump facing north and south
     python run_pl.py fetch dinosaur l1|l2                       # download the character's ZIP
@@ -549,6 +550,12 @@ DEATH["megabeast_se"] = (
     "dies: struck hard, its six legs buckle and it collapses onto its belly, then slumps over onto its side and lies "
     "still on the ground, back plates cracked and the violet crystals on its back broken and dark; it keeps its shape "
     "and colours; no lightning, no glow, no blood")
+# Then its work (building, gathering, repairing). Asked how it should look, Henry picked
+# Claude's first idea: "Digs with its tusks". It loops while the unit works.
+WORK["megabeast_se"] = (
+    "works the ground with its tusks, as when building, gathering or repairing: lowers its head and digs its tusks "
+    "into the ground in front of it, scrapes and prods twice, then raises its head back to the starting pose; legs "
+    "stay planted; it stays on the same spot; the crystals on its back stay still; no other effects")
 
 
 def import_se() -> None:
@@ -568,7 +575,7 @@ def import_se() -> None:
 
 
 def se(kind: str) -> None:
-    """One of the rigged Megabeast's animations (ranged: the crystal shot; death) in the 5
+    """One of the rigged Megabeast's animations (ranged: the crystal shot; death; work) in the 5
     drawn facings, one facing a request, so the budget guard looks again before each."""
     if "rig" not in ids().get("megabeast_se", {}):
         import_se()

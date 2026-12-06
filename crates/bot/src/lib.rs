@@ -8,17 +8,29 @@
 //! - `build`: follows that build order. A human player takes these two layers'
 //!   place.
 //!
+//! - `fight`: tries a fight out on a practice field, with the real rules, before
+//!   it's taken.
+//!
 //! The bots, by name:
-//! - `v0`: a build order worked out for its faction, and the tactical layer.
+//! - `v1`: the strongest. Its build order is worked out for its faction; it
+//!   chooses its units by trying them against the enemy's whole army; and it
+//!   decides whether to attack, carry on, run, or wait at home (and how many
+//!   buildings that shoot it needs there) by trying the fights out first.
+//! - `v0`: a build order worked out for its faction, and the tactical layer
+//!   going by sums of strength. Kept exactly as it was, as the yardstick bot
+//!   v1 is measured against.
 //! - `ref0`: reference bot 0, deliberately simple: workers, the buildings for one
 //!   unit, and everything sent at the enemy at a set time and every so often
 //!   after. No tactical layer.
-//! - `tactics`: the tactical layer alone, for a human player's units.
+//! - `tactics1`: bot v1's tactical layer alone, for a human player's units.
+//! - `tactics`: bot v0's, which ran the player's units in the first playtests
+//!   (their replays still play).
 //! - `idle`: nothing.
 
 pub mod automate;
 pub mod build;
 pub mod duel;
+pub mod fight;
 pub mod intel;
 pub mod matches;
 pub mod planner;
@@ -36,7 +48,7 @@ use build::Builder;
 use intel::Intel;
 use tactics::Tactics;
 
-pub const BOTS: [&str; 4] = ["v0", "ref0", "tactics", "idle"];
+pub const BOTS: [&str; 6] = ["v1", "v0", "ref0", "tactics1", "tactics", "idle"];
 
 /// Reference bot 0's attack: at a set time, and every so often after, every
 /// fighting unit that's standing about is sent at the enemy.
@@ -63,11 +75,17 @@ impl Bot {
         let faction = g.player(player).faction;
         let mut rng = Rng::new(seed ^ (player as u64) << 32 ^ 0xb07);
         let (builder, tactics, timed) = match name {
-            "v0" => {
+            "v0" | "v1" => {
                 let plan = planner::plan(g, faction, planner::Style::Full);
                 let mut tactics = Tactics::new(g, &intel, rng.next_u64());
                 tactics.scouting = true;
-                (Some(Builder::new(g, player, plan, rng.next_u64())), Some(tactics), None)
+                tactics.sim = name == "v1";
+                let mut builder = Builder::new(g, player, plan, rng.next_u64());
+                if name == "v1" {
+                    builder.level = 1;
+                    builder.set_mixed(true);
+                }
+                (Some(builder), Some(tactics), None)
             }
             "ref0" => {
                 let plan = planner::plan(g, faction, planner::Style::Simple);
@@ -75,7 +93,11 @@ impl Bot {
                 let at = (280 + rng.below(41)) * TICKS_PER_SECOND as u64;
                 (Some(Builder::new(g, player, plan, rng.next_u64())), None, Some(Timed { next: at, every: 45 * TICKS_PER_SECOND as u64 }))
             }
-            "tactics" => (None, Some(Tactics::new(g, &intel, rng.next_u64())), None),
+            "tactics" | "tactics1" => {
+                let mut tactics = Tactics::new(g, &intel, rng.next_u64());
+                tactics.sim = name == "tactics1";
+                (None, Some(tactics), None)
+            }
             "idle" => (None, None, None),
             other => return Err(format!("no bot called {other}; the bots are {}", BOTS.join(", "))),
         };
@@ -113,6 +135,7 @@ impl Bot {
             self.intel.update(g);
         }
         if let Some(b) = self.builder.as_mut() {
+            b.towers_wanted = self.tactics.as_ref().is_some_and(|t| t.towers_wanted);
             b.act(g, &self.intel);
         }
         if let Some(a) = self.automation.as_mut() {

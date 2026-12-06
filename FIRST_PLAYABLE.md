@@ -446,6 +446,47 @@ These are with build orders the bot works out for itself (below). With the hand-
 - **Automate this building:** the Automate button hands the selected buildings to the bot ([`crates/bot/src/automate.rs`](crates/bot/src/automate.rs)). Each keeps its production slots full, with nothing waiting: supply units first if supply is about to run short; workers if the bases can use more (in every slot of a building that makes only workers, otherwise one slot, or two while there are fewer than 12); then the bot's army mix, chosen again every ten seconds to suit what's been seen of the enemy's army, from what the player's buildings can already make; and, for a building that makes no units, the research that helps that army most. It spends only what isn't promised to buildings the player has ordered, and it builds nothing: supply buildings, production and tech stay the player's. "AUTO" marks automated buildings on the map. Handing over and taking back are orders like any other, recorded in the replay.
 - Henry's first replay, made before these changes, still plays out the same with them.
 
+**Second playtest (2026-12-06).** Henry played Zerg from start 1 against bot v0 (Terran) for 16 minutes and left without a winner or a rating: "I thought my AI sent my units to die a bit too often." In his replay, 94 of his units died at the Terran base, against 13 of the bot's.
+
+**Bot v1 (2026-12-06).** Henry: "I think we're ready to take another pass at optimized, high-performing BW-style bot AI." And, of his two replays: "don't overfit to the two games I've played, we want very general purpose strong." Bot v0 is kept exactly as it was, as the yardstick (a test checks it), and bot v1 is judged on matches against it in every pairing, not on Henry's two games.
+
+What bot v1 does that v0 doesn't:
+
+- **It tries a fight out before taking it** ([`crates/bot/src/fight.rs`](crates/bot/src/fight.rs)). The strong Brood War bots simulate a fight to decide whether to take it. This game is cheap to run and always plays out the same, so v1 doesn't need a simplified model: it sets the fight up on an open practice field with the real rules, the tactical layer running both sides, and runs it for 20 to 30 seconds of game time. What goes in is only what its side knows: its own units, the enemy fighters it remembers, and the enemy's buildings that shoot.
+  - It attacks when the fight at the enemy's nearest base, against the enemy's whole army as it's reckoned, comes out decisively (most of the enemy destroyed, for half the cost or less).
+  - On the way and in the fight it carries on while the trade is still worth it. If it isn't, running away is tried too, and it runs only if that costs less than staying.
+  - While it waits, it tries the enemy's army coming at it. If it would lose in the open, it waits at home among its buildings that shoot. If it would lose there too, it builds more of them, two at a time, until it wouldn't.
+  - It doesn't let its units chase across the map, and it moves when it's shelled by something out of sight.
+- **It reckons with what it hasn't seen.** It remembers every enemy fighter it has seen and not seen die. Without a scout's recent look, it takes the enemy to have made as much army as it has itself, less what it saw die, and plans against halfway between that and what it knows.
+- **It chooses units against the enemy's whole army**, not kind by kind, at about the size of that army and with both sides fighting properly. Kind by kind, Zerglings looked fine against Marines and against Firebats; sixty of them died in three seconds to the two together. When supply is nearly full, it compares for the same supply, not the same money.
+- **It spends differently.** A building doesn't go on making a unit there's already more than its share of. Money goes to the units that were chosen first, and only what's to spare goes on second-best units. When nothing it can make is half as good as what a new building would bring, the building doesn't wait for a big army first.
+
+Measured (`tools match 64 --a v1 --b v0 --seed 17`, 40-minute limit):
+
+| Bot v1 as | Bot v0 as | Won | Lost | Stalled |
+|---|---|---|---|---|
+| Terran | Terran | 5 | 4 | 7 |
+| Terran | Zerg | 10 | 6 | 0 |
+| Zerg | Terran | 13 | 3 | 0 |
+| Zerg | Zerg | 15 | 1 | 0 |
+| all 64 | | 43 (67%) | 14 | 7 |
+
+- **About 70%, give or take five.** The last three runs, of nearly the same code, gave 46, 42 and 43 of 64. A run takes about 14 minutes here, and three or four matches between two runs is within chance, so only the big effects are known. The biggest: choosing units against the whole army and sizing towers by trial took bot v1 as Zerg against bot v0 as Terran from 2 of 16 to 12 of 16.
+- Against reference bot 0 it won 32 of 32, in 5 to 8 minutes.
+- For comparison, between two copies of bot v0, Zerg beat Terran in 14 of 16. Bot v1 as Terran beat bot v0's Zerg in 10 to 13 of 16.
+- **It costs time.** A tried fight takes 10 to 80 thousandths of a second, on the game's own thread. In a twelve-minute match between two copies of bot v1, ten ticks took over a twentieth of a second and one took a tenth: a stutter now and then. The practice fights for choosing units are run one each half second for that reason; all at once, they froze the game for up to half a second.
+
+Not done, and known weak points:
+
+- **Terran against bot v0's Terran is about even,** and a third of those matches stall. It isn't known why it's no better. Bot v0 leaves thousands of matter unspent in those matches and still holds.
+- **Stalls.** In nine stalled matches looked at: three had bot v1 down to a last building that bot v0 never found (really losses); three had bot v1 well ahead and not finishing; three had bot v0 ahead and not attacking. By then the map's matter is mined out. Two copies of bot v1 stalled in 4 of 16.
+- **One army.** It still gathers everything in one place and attacks in one place. Henry's point that strong bots fight on many fronts is not addressed yet.
+- **Unknown towers.** The trial at the enemy's base includes only the buildings it has seen there.
+- **Boxed-in units.** With sixty buildings, bot v1 sometimes walls its own units in (seen: Siege Tanks behind a Factory at the map's edge). An army no longer waits for them more than 20 seconds.
+- Tried and dropped, because each lost matches: holding money back for more factories before making second-best units (58%); expanding for energy as soon as a unit went unmade for want of it; and trusting only what a scout saw, which sent 104 Marines into an army the scout had missed.
+
+The player's units are run by bot v1's tactical layer (`tactics1`). The start screen offers bot v1 (the default), bot v0 and reference bot 0. Replays from before, which name `tactics` and `v0`, play as they did.
+
 **The question this whole plan exists to answer:** is placing buildings and queueing units while the bot fights fun?
 
 ## Still open (from the design)

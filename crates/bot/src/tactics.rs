@@ -5,6 +5,20 @@
 //! whether to fall back, who defends, and whether workers fight or flee. Four times
 //! a second it handles the small ones: who shoots what, who steps back, and which
 //! abilities to use.
+//!
+//! There are two ways of deciding the big things. Bot v0 adds strengths up. Bot v1
+//! (`sim`) tries the fight out first, on what this side knows (see `fight`):
+//! - It attacks on knowing it's ahead: when the fight at the enemy's nearest
+//!   base, against everything the enemy is reckoned to have and what shoots
+//!   there, comes out decisively. Unseen, the enemy is reckoned to have made as
+//!   much army as this side.
+//! - It carries on while the fight's still worth it, and breaks off when it
+//!   isn't, unless running would cost more than staying: that's tried too.
+//! - Attacked, it meets the attack if that goes well and stands at its nearest
+//!   main building if it doesn't.
+//! - While it waits, it tries the enemy's whole army coming at it. If it would
+//!   lose in the open it waits at home, among its buildings that shoot; if it
+//!   would lose there too, it asks the build layer for more of them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,7 +29,9 @@ use autorts_sim::rng::Rng;
 use autorts_sim::terrain::{Pos, TILE, flow_field, downhill};
 use autorts_sim::world::TICKS_PER_SECOND;
 
+use crate::fight::{Prediction, Side, SimBuilding, SimUnit, escape, predict};
 use crate::intel::{Intel, Seen};
+use crate::planner::worth;
 
 const T: i64 = TILE as i64;
 /// How often the small decisions are made, in ticks.
@@ -113,6 +129,47 @@ pub struct Tactics {
     returning: BTreeSet<u32>,
     next_scout: u64,
     rng: Rng,
+    /// Whether fights are tried out before they're taken, and while they go on
+    /// (see `fight`). Off for bot v0, which goes by adding up strengths.
+    pub sim: bool,
+    /// Where the attack is headed: the middle of a group of enemy buildings.
+    target: Option<Pos>,
+    /// When to think about fights again.
+    next_think: u64,
+    /// At full supply the army goes whatever the odds, and doesn't turn back.
+    committed: bool,
+    /// While defending: where to make a stand instead of at the threat, when
+    /// meeting it head on would go badly.
+    defend_at: Option<Pos>,
+    /// How the last fight tried came out, for logs.
+    pub last_tried: Option<Prediction>,
+    /// Every fighter this side has made, and what they cost in all: the enemy,
+    /// unseen, is reckoned to have made as much.
+    made: BTreeSet<u32>,
+    made_worth: u64,
+    /// After an attack that was called off: the strength to have before trying
+    /// again, unless the enemy's army is seen to have shrunk from what it was
+    /// reckoned at then.
+    retry: Option<(i64, u32)>,
+    /// Each fighter's health a second ago, and until when the army counts as
+    /// under fire from something it can't see.
+    health: BTreeMap<u32, i64>,
+    shelled_until: u64,
+    /// When to think about a fight at home again.
+    next_defend: u64,
+    /// Since when the attacking army has been closing up, and until when it
+    /// won't stop to again: closing up is given twenty seconds, so a unit
+    /// that can't come (boxed in at home, say) doesn't hold the army for good.
+    closing_since: Option<u64>,
+    no_closing_until: u64,
+    /// When this side last made a fighter.
+    last_made: u64,
+    /// Whether the army waits at its bases, with what shoots there, and not out
+    /// in front: it does when the enemy's army would beat it in the open.
+    pub hold_back: bool,
+    /// And whether it would lose even there: then more buildings that shoot
+    /// are wanted (the build layer's told).
+    pub towers_wanted: bool,
     /// Whether stepping back when hurt is on (a switch, for tests).
     pub pull_back: bool,
     /// Whether backing away between shots is on (a switch, for tests).
@@ -237,6 +294,23 @@ impl Tactics {
             returning: BTreeSet::new(),
             next_scout: (140 + rng.below(30)) * TICKS_PER_SECOND as u64,
             rng,
+            sim: false,
+            target: None,
+            next_think: 0,
+            committed: false,
+            defend_at: None,
+            last_tried: None,
+            made: BTreeSet::new(),
+            made_worth: 0,
+            retry: None,
+            health: BTreeMap::new(),
+            shelled_until: 0,
+            next_defend: 0,
+            closing_since: None,
+            no_closing_until: 0,
+            last_made: 0,
+            hold_back: false,
+            towers_wanted: false,
             pull_back: true,
             kite: true,
             focus: true,
@@ -252,6 +326,21 @@ impl Tactics {
         let bases = g.buildings.iter().filter(|b| b.owner == self.me && b.complete && !g.building_kinds[b.kind].dropoff.is_empty()).count().max(1);
         let i = (16 + 8 * (bases - 1)).min(self.path.len() / 3).min(self.path.len() - 1);
         Pos::tile_center(self.path[i].0, self.path[i].1)
+    }
+
+    /// Where the army waits when it's holding back: at the base nearest the
+    /// enemy, among the buildings that shoot there if there are any.
+    fn home_stand(&self, g: &Game, intel: &Intel) -> Pos {
+        let me = self.me;
+        let Some(hall) = g.buildings.iter().filter(|b| b.owner == me && b.complete && !g.building_kinds[b.kind].dropoff.is_empty()).map(|b| g.building_center(b)).min_by_key(|c| c.dist(intel.enemy_home)) else {
+            return intel.home;
+        };
+        let towers: Vec<Pos> = g.buildings.iter().filter(|b| b.owner == me && b.complete && intel.building_power[b.kind] > 0).map(|b| g.building_center(b)).filter(|c| c.dist(hall) < 12 * T).collect();
+        if towers.is_empty() {
+            return hall;
+        }
+        let n = towers.len() as i64;
+        Pos::new((towers.iter().map(|p| p.x as i64).sum::<i64>() / n) as i32, (towers.iter().map(|p| p.y as i64).sum::<i64>() / n) as i32)
     }
 
     fn fighters(&self, g: &Game) -> Vec<u32> {
@@ -328,7 +417,7 @@ impl Tactics {
         let tick = g.world.tick;
         let me = self.me;
         let fighters = self.fighters(g);
-        let rally = self.rally(g, intel);
+        let rally = if self.sim && self.hold_back { self.home_stand(g, intel) } else { self.rally(g, intel) };
         self.army.retain(|id| fighters.contains(id));
         self.pulled.retain(|id, until| *until > tick && g.world.unit(*id).is_some());
         self.clouds.retain(|c| c.2 > tick);
@@ -354,52 +443,56 @@ impl Tactics {
             units + towers
         };
 
-        match self.mode {
-            Mode::Gather => {
-                let pl = g.player(me);
-                let maxed = pl.supply_used2 as f64 >= g.rules.max_supply * 2.0 * 0.92;
-                // Having looked at the enemy lately, it's enough to be clearly the
-                // stronger. Without that, wait for a big army.
-                let looked = self.looked_at.is_some_and(|t| tick < t + 40 * TICKS_PER_SECOND as u64);
-                let enough = (self.bar / 2).max(intel.enemy_power * 14 / 10);
-                let ready = if looked { all_power >= enough } else { all_power >= self.bar.max(intel.enemy_power * 13 / 10) };
-                // Strong enough on what's known, but it's old news: look first.
-                if self.scouting && !looked && all_power >= enough && self.scouts.is_empty() {
-                    self.next_scout = self.next_scout.min(tick);
+        if self.sim {
+            self.think(g, intel, &fighters, &army, &reserve, anchor, rally, all_power);
+        } else {
+            match self.mode {
+                Mode::Gather => {
+                    let pl = g.player(me);
+                    let maxed = pl.supply_used2 as f64 >= g.rules.max_supply * 2.0 * 0.92;
+                    // Having looked at the enemy lately, it's enough to be clearly the
+                    // stronger. Without that, wait for a big army.
+                    let looked = self.looked_at.is_some_and(|t| tick < t + 40 * TICKS_PER_SECOND as u64);
+                    let enough = (self.bar / 2).max(intel.enemy_power * 14 / 10);
+                    let ready = if looked { all_power >= enough } else { all_power >= self.bar.max(intel.enemy_power * 13 / 10) };
+                    // Strong enough on what's known, but it's old news: look first.
+                    if self.scouting && !looked && all_power >= enough && self.scouts.is_empty() {
+                        self.next_scout = self.next_scout.min(tick);
+                    }
+                    if intel.threat.is_none() && !fighters.is_empty() && (ready || maxed) {
+                        self.mode = Mode::Attack;
+                        self.army = fighters.iter().copied().collect();
+                    }
                 }
-                if intel.threat.is_none() && !fighters.is_empty() && (ready || maxed) {
-                    self.mode = Mode::Attack;
-                    self.army = fighters.iter().copied().collect();
-                }
-            }
-            Mode::Attack => {
-                match anchor {
-                    None => self.mode = Mode::Gather,
-                    Some(at) => {
-                        let mine: i64 = army.iter().filter(|&&id| g.world.unit(id).is_some_and(|u| u.pos.dist(at) < 12 * T)).map(|&id| intel.unit_power(g, id)).sum();
-                        let theirs = local_enemy(at);
-                        // Falling back only works before the fight is joined: once
-                        // the enemy is on top of the army, running just gets it shot
-                        // in the back.
-                        let joined = army.iter().filter(|&&id| g.world.unit(id).is_some_and(|u| intel.seen.iter().any(|s| s.pos.dist(u.pos) < 3 * T))).count();
-                        if theirs > 0 && mine * 10 < theirs * 8 && joined * 4 < army.len() {
-                            // Losing: fall back, and come again stronger.
-                            self.bar = (self.bar * 13 / 10).max(theirs * 3 / 2);
-                            self.mode = Mode::Retreat(tick + 25 * TICKS_PER_SECOND as u64);
-                        } else if let Some((_, threat)) = intel.threat {
-                            // A serious attack at home that the reserve can't handle: come back.
-                            let home: i64 = power(g, intel, &reserve);
-                            if threat * 10 > home * 12 && threat * 10 > all_power * 3 {
-                                self.mode = Mode::Gather;
+                Mode::Attack => {
+                    match anchor {
+                        None => self.mode = Mode::Gather,
+                        Some(at) => {
+                            let mine: i64 = army.iter().filter(|&&id| g.world.unit(id).is_some_and(|u| u.pos.dist(at) < 12 * T)).map(|&id| intel.unit_power(g, id)).sum();
+                            let theirs = local_enemy(at);
+                            // Falling back only works before the fight is joined: once
+                            // the enemy is on top of the army, running just gets it shot
+                            // in the back.
+                            let joined = army.iter().filter(|&&id| g.world.unit(id).is_some_and(|u| intel.seen.iter().any(|s| s.pos.dist(u.pos) < 3 * T))).count();
+                            if theirs > 0 && mine * 10 < theirs * 8 && joined * 4 < army.len() {
+                                // Losing: fall back, and come again stronger.
+                                self.bar = (self.bar * 13 / 10).max(theirs * 3 / 2);
+                                self.mode = Mode::Retreat(tick + 25 * TICKS_PER_SECOND as u64);
+                            } else if let Some((_, threat)) = intel.threat {
+                                // A serious attack at home that the reserve can't handle: come back.
+                                let home: i64 = power(g, intel, &reserve);
+                                if threat * 10 > home * 12 && threat * 10 > all_power * 3 {
+                                    self.mode = Mode::Gather;
+                                }
                             }
                         }
                     }
                 }
-            }
-            Mode::Retreat(until) => {
-                let back = anchor.is_none_or(|at| at.dist(rally) < 6 * T);
-                if back || tick >= until {
-                    self.mode = Mode::Gather;
+                Mode::Retreat(until) => {
+                    let back = anchor.is_none_or(|at| at.dist(rally) < 6 * T);
+                    if back || tick >= until {
+                        self.mode = Mode::Gather;
+                    }
                 }
             }
         }
@@ -411,13 +504,36 @@ impl Tactics {
         });
         match self.mode {
             Mode::Gather => {
-                self.objective = threat_at.unwrap_or(rally);
-                let close = if threat_at.is_some() { 2 * T } else { 3 * T + (fighters.len() as i64).min(60) * T / 12 };
-                self.send(g, &fighters, self.objective, close);
+                self.objective = self.defend_at.or(threat_at).unwrap_or(rally);
+                let close = if threat_at.is_some() || self.defend_at.is_some() { 2 * T } else { 3 * T + (fighters.len() as i64).min(60) * T / 12 };
+                if self.sim {
+                    // Nobody chases off across the map: a fighter that's got far
+                    // from where the army is wanted, and isn't at a base either,
+                    // is called back, and comes without stopping to fight.
+                    let to = self.objective;
+                    let (strayed, rest): (Vec<u32>, Vec<u32>) = fighters.iter().copied().partition(|&id| {
+                        g.world.unit(id).is_some_and(|u| {
+                            self.kinds[u.kind].mobile
+                                && !self.scouts.contains_key(&id)
+                                && u.pos.dist(to) > 14 * T
+                                && !g.buildings.iter().any(|b| b.owner == me && g.building_center(b).dist(u.pos) < 10 * T)
+                        })
+                    });
+                    let recall: Vec<u32> = strayed.into_iter().filter(|&id| !matches!(g.fighter(id).map(|f| &f.order), Some(Order::Move(p)) if *p == to)).collect();
+                    if !recall.is_empty() {
+                        g.order_move_units(&recall, to);
+                    }
+                    self.send(g, &rest, to, close);
+                } else {
+                    self.send(g, &fighters, self.objective, close);
+                }
             }
             Mode::Attack => {
                 let at = anchor.unwrap_or(rally);
-                let target = intel.attack_target(g, at);
+                let target = match self.target.filter(|_| self.sim) {
+                    Some(t) => t,
+                    None => intel.attack_target(g, at),
+                };
                 // Keep together on the way: if the army is strung out and nothing's
                 // in sight, close up on its middle first.
                 let mut spread: Vec<i64> = army.iter().filter_map(|&id| g.world.unit(id)).filter(|u| self.kinds[u.kind].mobile).map(|u| u.pos.dist(at)).collect();
@@ -426,7 +542,20 @@ impl Tactics {
                 let quiet = !intel.seen.iter().any(|s| s.pos.dist(at) < 12 * T);
                 let limit = 6 * T + (army.len() as i64).min(80) * T / 8;
                 let gathered = at.dist(target) < 10 * T;
-                self.objective = if quiet && wide > limit && !gathered { at } else { target };
+                let mut close_up = quiet && wide > limit && !gathered;
+                if self.sim {
+                    if close_up && tick >= self.no_closing_until {
+                        let since = *self.closing_since.get_or_insert(tick);
+                        if tick >= since + 20 * TICKS_PER_SECOND as u64 {
+                            self.no_closing_until = tick + 60 * TICKS_PER_SECOND as u64;
+                            self.closing_since = None;
+                        }
+                    } else {
+                        self.closing_since = None;
+                    }
+                    close_up &= tick >= self.no_closing_until;
+                }
+                self.objective = if close_up { at } else { target };
                 self.send(g, &army, self.objective, 2 * T);
                 // The reserve defends, or waits at the rally point until it's worth sending.
                 if let Some(t) = threat_at {
@@ -456,6 +585,418 @@ impl Tactics {
         self.support(g, intel, anchor.unwrap_or(rally), rally);
         self.workers(g, intel);
         self.scout(g, intel, tick);
+    }
+
+    // ---- Fights tried out first (bot v1) ----
+
+    /// This side's part in a fight around a place: the given units within `r` of
+    /// it, as they stand, and its buildings that shoot there.
+    fn side_of(&self, g: &Game, intel: &Intel, ids: &[u32], around: Pos, r: i64) -> Side {
+        let units = ids
+            .iter()
+            .filter_map(|&id| Some((g.world.unit(id)?, g.fighter(id)?)))
+            .filter(|(u, _)| u.pos.dist(around) < r)
+            .map(|(u, f)| SimUnit { kind: u.kind, pos: u.pos, hp: f.hp })
+            .collect();
+        let buildings = g
+            .buildings
+            .iter()
+            .filter(|b| b.owner == self.me && b.complete && intel.building_power[b.kind] > 0 && g.building_center(b).dist(around) < r)
+            .map(|b| SimBuilding { kind: b.kind, x: b.x, y: b.y })
+            .collect();
+        Side { units, buildings }
+    }
+
+    /// The enemy's part in a fight around a place, as far as it's known: fighters
+    /// in sight within `r`, ones seen there in the last ten seconds, and the
+    /// buildings that shoot.
+    fn enemy_near(&self, g: &Game, intel: &Intel, around: Pos, r: i64) -> Side {
+        self.enemy_about(g, intel, around, r, r, 10)
+    }
+
+    /// The same, with fighters remembered within `far` from the last `seconds`.
+    fn enemy_about(&self, g: &Game, intel: &Intel, around: Pos, r: i64, far: i64, seconds: u64) -> Side {
+        let tick = g.world.tick;
+        let fights = |k: usize| g.units[k].gather.is_empty() && intel.power[k] > 0;
+        let mut units: Vec<SimUnit> = intel.seen.iter().filter(|s| fights(s.kind) && s.pos.dist(around) < r).map(|s| SimUnit { kind: s.kind, pos: s.pos, hp: s.hp }).collect();
+        for m in intel.roster() {
+            if m.placed && m.tick + seconds * TICKS_PER_SECOND as u64 >= tick && m.pos.dist(around) < far && !intel.seen.iter().any(|s| s.id == m.id) {
+                units.push(SimUnit { kind: m.kind, pos: m.pos, hp: m.hp });
+            }
+        }
+        let buildings = intel
+            .known
+            .values()
+            .filter(|k| intel.building_power[k.kind] > 0)
+            .filter(|k| Pos::new(k.x * TILE + g.building_kinds[k.kind].w * TILE / 2, k.y * TILE + g.building_kinds[k.kind].h * TILE / 2).dist(around) < r)
+            .map(|k| SimBuilding { kind: k.kind, x: k.x, y: k.y })
+            .collect();
+        Side { units, buildings }
+    }
+
+    /// The known enemy buildings in groups (each within twelve tiles of its
+    /// group's middle): the middle, and the buildings in it that shoot.
+    fn enemy_bases(&self, g: &Game, intel: &Intel) -> Vec<(Pos, Vec<SimBuilding>)> {
+        let mut groups: Vec<(Vec<Pos>, Vec<SimBuilding>)> = Vec::new();
+        let middle = |ps: &[Pos]| {
+            let n = ps.len() as i64;
+            Pos::new((ps.iter().map(|p| p.x as i64).sum::<i64>() / n) as i32, (ps.iter().map(|p| p.y as i64).sum::<i64>() / n) as i32)
+        };
+        for k in intel.known.values() {
+            let bk = &g.building_kinds[k.kind];
+            let c = Pos::new(k.x * TILE + bk.w * TILE / 2, k.y * TILE + bk.h * TILE / 2);
+            let i = match groups.iter().position(|(ps, _)| middle(ps).dist(c) < 12 * T) {
+                Some(i) => i,
+                None => {
+                    groups.push((Vec::new(), Vec::new()));
+                    groups.len() - 1
+                }
+            };
+            groups[i].0.push(c);
+            if intel.building_power[k.kind] > 0 {
+                groups[i].1.push(SimBuilding { kind: k.kind, x: k.x, y: k.y });
+            }
+        }
+        groups.into_iter().map(|(ps, towers)| (middle(&ps), towers)).collect()
+    }
+
+    /// What the enemy's army is reckoned to be worth: what's known of it (every
+    /// fighter remembered, by its health), and the estimate to plan against.
+    /// Just after a scout's had a good look, that's what's known. Otherwise
+    /// there may be more that hasn't been seen: the enemy is taken to have made
+    /// as much army as this side has, less what it's been seen to lose, and the
+    /// estimate is halfway between that and what's known, if that's more.
+    fn enemy_worth(&self, g: &Game, intel: &Intel, looked: bool) -> (u32, u32) {
+        let known: u64 = intel.roster().map(|r| worth(g, r.kind) as u64 * r.hp.clamp(0, g.max_hp(r.kind)) as u64 / g.max_hp(r.kind).max(1) as u64).sum();
+        let mirror = self.made_worth.saturating_sub(intel.killed_worth);
+        let est = if looked && self.scouting { known } else { known.max((known + mirror) / 2) };
+        (known as u32, est as u32)
+    }
+
+    /// Tries attacking an enemy base with these units: the nearest (the others
+    /// are behind it, as a rule), or, `on_the_way`, the one it's headed for if
+    /// that's still standing. Before setting out every unit counts, as if
+    /// gathered up; on the way, those that are with the army.
+    /// The enemy's whole army is taken to be there: every fighter remembered, and
+    /// more of the same kinds to make up the estimate of its worth. Returns the
+    /// base, and how the fight came out; `None` for the fight means nothing's
+    /// known of the enemy's army to try it against.
+    fn try_attack(&mut self, g: &Game, intel: &Intel, ids: &[u32], from: Pos, looked: bool, on_the_way: bool) -> Option<(Pos, Option<Prediction>)> {
+        let (keep, all) = (self.target.filter(|_| on_the_way), !on_the_way);
+        let bases = self.enemy_bases(g, intel);
+        let (centre, towers) = match keep.and_then(|k| bases.iter().find(|(c, _)| c.dist(k) < 6 * T)) {
+            Some(b) => b.clone(),
+            None => bases.into_iter().min_by_key(|(c, _)| c.dist(from))?,
+        };
+        let mut mine = self.side_of(g, intel, ids, from, if all { i64::MAX } else { 20 * T });
+        if all {
+            // (Gathered up, for the trial.)
+            let units: Vec<(usize, i64)> = mine.units.iter().map(|u| (u.kind, u.hp)).collect();
+            mine.units = Tactics::placed(&units, from);
+        }
+        // The army as it stands, moved to fourteen tiles short of the base.
+        let d = centre.dist(from).max(1);
+        let stand = if d > 14 * T { Pos::new(centre.x + ((from.x - centre.x) as i64 * 14 * T / d) as i32, centre.y + ((from.y - centre.y) as i64 * 14 * T / d) as i32) } else { from };
+        let (dx, dy) = (stand.x - from.x, stand.y - from.y);
+        let here = Side { units: mine.units.iter().map(|u| SimUnit { pos: Pos::new(u.pos.x + dx, u.pos.y + dy), ..*u }).collect(), buildings: Vec::new() };
+        let Some(units) = self.enemy_force(g, intel, looked).filter(|_| !here.units.is_empty()) else {
+            return Some((centre, None));
+        };
+        let theirs = Side { units: Tactics::placed(&units, centre), buildings: towers };
+        let (here, theirs) = Tactics::scaled(here, theirs);
+        Some((centre, Some(predict(g, self.me, &here, &theirs, 30, true))))
+    }
+
+    /// The enemy's whole army as it's reckoned: every fighter remembered (kind
+    /// and health), and more of the same kinds to make up the estimate of its
+    /// worth. `None` if nothing's known of it.
+    fn enemy_force(&self, g: &Game, intel: &Intel, looked: bool) -> Option<Vec<(usize, i64)>> {
+        let mut units: Vec<(usize, i64)> = intel.roster().map(|r| (r.kind, r.hp)).collect();
+        if units.is_empty() {
+            return None;
+        }
+        let (known, estimate) = self.enemy_worth(g, intel, looked);
+        if estimate > known {
+            let mut by_kind: BTreeMap<usize, u64> = BTreeMap::new();
+            for &(k, _) in &units {
+                *by_kind.entry(k).or_default() += worth(g, k) as u64;
+            }
+            let total: u64 = by_kind.values().sum::<u64>().max(1);
+            for (k, w) in by_kind {
+                let n = ((estimate - known) as u64 * w / total + worth(g, k) as u64 / 2) / (worth(g, k) as u64).max(1);
+                units.extend((0..n.min(200)).map(|_| (k, g.max_hp(k))));
+            }
+        }
+        units.sort();
+        Some(units)
+    }
+
+    /// Units gathered in rows around a place.
+    fn placed(units: &[(usize, i64)], around: Pos) -> Vec<SimUnit> {
+        units.iter().enumerate().map(|(i, &(kind, hp))| SimUnit { kind, pos: Pos::new(around.x + (i as i32 % 10 - 5) * TILE * 2 / 3, around.y + (i as i32 / 10 - 3) * TILE * 2 / 3), hp }).collect()
+    }
+
+    /// A big fight is tried at a smaller scale, the same on both sides.
+    fn scaled(mut mine: Side, mut theirs: Side) -> (Side, Side) {
+        let scale = (mine.units.len() + theirs.units.len()).div_ceil(90).max(1);
+        if scale > 1 {
+            mine.units.sort_by_key(|u| u.kind);
+            theirs.units.sort_by_key(|u| u.kind);
+            for side in [&mut mine, &mut theirs] {
+                side.units = std::mem::take(&mut side.units).into_iter().step_by(scale).collect();
+                side.buildings = std::mem::take(&mut side.buildings).into_iter().step_by(scale).collect();
+            }
+        }
+        (mine, theirs)
+    }
+
+    /// Whether the army, where it stands, would lose to the enemy's whole army
+    /// (as it's reckoned) coming at it in the open, with no buildings in it.
+    /// `None` if there's nothing known to try it against.
+    fn outmatched(&self, g: &Game, intel: &Intel, ids: &[u32], from: Pos, looked: bool) -> Option<bool> {
+        let mine = Side { units: self.side_of(g, intel, ids, from, 15 * T).units, buildings: Vec::new() };
+        let units = self.enemy_force(g, intel, looked)?;
+        if mine.units.is_empty() {
+            return Some(true);
+        }
+        let d = from.dist(intel.enemy_home).max(1);
+        let at = Pos::new(from.x + ((intel.enemy_home.x - from.x) as i64 * 12 * T / d) as i32, from.y + ((intel.enemy_home.y - from.y) as i64 * 12 * T / d) as i32);
+        let (mine, theirs) = Tactics::scaled(mine, Side { units: Tactics::placed(&units, at), buildings: Vec::new() });
+        let p = predict(g, self.me, &mine, &theirs, 20, true);
+        Some(!p.worth_it(if self.hold_back { 120 } else { 90 }))
+    }
+
+    /// Whether the enemy's whole army (as it's reckoned), coming at the base
+    /// where the army holds back, would win there too: against the army and
+    /// the buildings that shoot there.
+    fn beaten_at_home(&self, g: &Game, intel: &Intel, ids: &[u32], looked: bool) -> bool {
+        let Some(units) = self.enemy_force(g, intel, looked) else { return false };
+        let stand = self.home_stand(g, intel);
+        // The army, as if gathered at the stand.
+        let mine: Vec<(usize, i64)> = ids.iter().filter_map(|&id| Some((g.world.unit(id)?.kind, g.fighter(id)?.hp))).collect();
+        let buildings = g.buildings.iter().filter(|b| b.owner == self.me && b.complete && intel.building_power[b.kind] > 0 && g.building_center(b).dist(stand) < 12 * T).map(|b| SimBuilding { kind: b.kind, x: b.x, y: b.y }).collect();
+        let d = stand.dist(intel.enemy_home).max(1);
+        let at = Pos::new(stand.x + ((intel.enemy_home.x - stand.x) as i64 * 13 * T / d) as i32, stand.y + ((intel.enemy_home.y - stand.y) as i64 * 13 * T / d) as i32);
+        let (mine, theirs) = Tactics::scaled(Side { units: Tactics::placed(&mine, stand), buildings }, Side { units: Tactics::placed(&units, at), buildings: Vec::new() });
+        !predict(g, self.me, &mine, &theirs, 25, true).worth_it(130)
+    }
+
+    /// Whether a fight that's going badly is still better stayed in than run
+    /// from: running is tried out too, and costs whatever gets caught.
+    fn better_to_stay(&self, g: &Game, mine: &Side, theirs: &Side, fight: &Prediction) -> bool {
+        if theirs.units.is_empty() {
+            return false;
+        }
+        let run = escape(g, self.me, mine, theirs, 12);
+        fight.mine_lost as i64 - fight.theirs_lost as i64 <= run.mine_lost as i64
+    }
+
+    /// An attack called off: no trying again until the army's a quarter
+    /// stronger, or the enemy's is seen to be well down.
+    fn call_off(&mut self, g: &Game, intel: &Intel, all_power: i64) {
+        let (_, estimate) = self.enemy_worth(g, intel, false);
+        self.retry = Some((all_power * 5 / 4, estimate));
+    }
+
+    /// Once a second, with fights tried out: whether to attack, and where; whether
+    /// to carry on; where to stand when attacked.
+    ///
+    /// The rule is to attack on knowing it's ahead. Going in takes a fight that
+    /// comes out decisively, against everything the enemy is reckoned to have,
+    /// at its base, with what shoots there. Carrying on takes only a fight that's
+    /// still worth it, so the army doesn't turn round at every change of news.
+    #[allow(clippy::too_many_arguments)]
+    fn think(&mut self, g: &mut Game, intel: &mut Intel, fighters: &[u32], army: &[u32], reserve: &[u32], anchor: Option<Pos>, rally: Pos, all_power: i64) {
+        let tick = g.world.tick;
+        let me = self.me;
+        let sec = TICKS_PER_SECOND as u64;
+        let pl = g.player(me);
+        let supply = pl.supply_used2 as f64 / (g.rules.max_supply * 2.0);
+        let maxed = supply >= 0.92;
+        if supply < 0.7 {
+            self.committed = false;
+        }
+        for &id in fighters {
+            if self.made.insert(id)
+                && let Some(u) = g.world.unit(id)
+            {
+                self.made_worth += worth(g, u.kind) as u64;
+                self.last_made = tick;
+            }
+        }
+        let looked = self.looked_at.is_some_and(|t| tick < t + 40 * sec);
+        // Under fire from something out of sight (it outranges what the army
+        // can see): a fighter hurt with no enemy in view anywhere near it.
+        let mut now: BTreeMap<u32, i64> = BTreeMap::new();
+        for &id in fighters {
+            let (Some(u), Some(f)) = (g.world.unit(id), g.fighter(id)) else { continue };
+            now.insert(id, f.hp);
+            if self.health.get(&id).is_some_and(|&was| f.hp < was) && !intel.seen.iter().any(|s| intel.power[s.kind] > 0 && s.pos.dist(u.pos) < 9 * T) {
+                self.shelled_until = tick + 4 * sec;
+            }
+        }
+        self.health = now;
+        let shelled = tick < self.shelled_until;
+        match self.mode {
+            Mode::Gather => {
+                // Attacked at home, or with the enemy's army coming up to this one:
+                // meet it, unless that would go badly. Then stand at the nearest
+                // main building, with whatever shoots there and the new units
+                // coming out.
+                let from = anchor.unwrap_or(rally);
+                let coming = intel.threat.map(|t| t.0).or_else(|| {
+                    let near: Vec<Pos> = intel.seen.iter().filter(|s| intel.power[s.kind] > 0 && g.units[s.kind].gather.is_empty() && s.pos.dist(from) < 14 * T).map(|s| s.pos).collect();
+                    let n = near.len() as i64;
+                    (n >= 3).then(|| Pos::new((near.iter().map(|p| p.x as i64).sum::<i64>() / n) as i32, (near.iter().map(|p| p.y as i64).sum::<i64>() / n) as i32))
+                });
+                // Shelled from out of sight: what's doing it is most likely what
+                // was last seen nearby. With nothing remembered there, the army
+                // gets out from under it.
+                let hidden = if shelled && coming.is_none() {
+                    let about = self.enemy_about(g, intel, from, 14 * T, 22 * T, 40);
+                    let n = about.units.len() as i64;
+                    Some((n > 0).then(|| Pos::new((about.units.iter().map(|u| u.pos.x as i64).sum::<i64>() / n) as i32, (about.units.iter().map(|u| u.pos.y as i64).sum::<i64>() / n) as i32)))
+                } else {
+                    None
+                };
+                let home = |s: &Tactics, at: Pos| g.buildings.iter().filter(|b| b.owner == me && b.complete && !g.building_kinds[b.kind].dropoff.is_empty()).map(|b| g.building_center(b)).min_by_key(|c| c.dist(at)).filter(|_| s.sim);
+                if let Some(None) = hidden {
+                    self.defend_at = home(self, from);
+                    return;
+                }
+                let far = hidden.is_some();
+                // (Only so far, though: the army isn't drawn out across the map
+                // after whatever shows itself. Beyond reach of the gathering
+                // place and the bases, it lets them come.)
+                let leash = |at: &Pos| intel.threat.is_some() || at.dist(rally) < 12 * T || g.buildings.iter().any(|b| b.owner == me && g.building_center(b).dist(*at) < 12 * T);
+                let coming = coming.or(hidden.flatten()).filter(leash);
+                if let Some(at) = coming {
+                    if tick >= self.next_defend {
+                        self.next_defend = tick + 2 * sec;
+                        let mine = self.side_of(g, intel, fighters, at, 18 * T);
+                        let theirs = if far { self.enemy_about(g, intel, at, 14 * T, 14 * T, 40) } else { self.enemy_near(g, intel, at, 14 * T) };
+                        // (Having fallen back, it takes a clearly better fight to come out again.)
+                        let fallen_back = self.defend_at.is_some_and(|d| d.dist(at) > 4 * T);
+                        self.defend_at = intel.threat.is_none().then_some(at);
+                        if !theirs.is_empty() && !mine.units.is_empty() {
+                            let p = predict(g, me, &mine, &theirs, 20, true);
+                            self.last_tried = Some(p);
+                            if !p.worth_it(if fallen_back { 110 } else { 80 }) && (fallen_back || !self.better_to_stay(g, &mine, &theirs, &p)) {
+                                self.defend_at = home(self, at);
+                            }
+                        }
+                    }
+                    return;
+                }
+                self.defend_at = None;
+                if fighters.is_empty() || tick < self.next_think {
+                    return;
+                }
+                self.next_think = tick + 5 * sec;
+                // (Every fighter counts, wherever it stands: they close up on the way.)
+                let tried = self.try_attack(g, intel, fighters, from, looked, false);
+                // With nothing known of the enemy's army, as bot v0 does: wait
+                // for a big army, or a look that finds the enemy's small.
+                let enough = (self.bar / 2).max(intel.enemy_power * 14 / 10);
+                let big = if looked { all_power >= enough } else { all_power >= self.bar };
+                let (_, estimate) = self.enemy_worth(g, intel, looked);
+                let again = self.retry.is_none_or(|(power, then)| all_power >= power || (estimate as u64) * 10 <= then as u64 * 7);
+                let go = match tried {
+                    None | Some((_, None)) => {
+                        if self.scouting && !looked && all_power >= enough && self.scouts.is_empty() {
+                            self.next_scout = self.next_scout.min(tick);
+                        }
+                        big && again
+                    }
+                    Some((_, Some(p))) => {
+                        self.last_tried = Some(p);
+                        // It would go well on what's known: a look would settle it.
+                        if !looked && self.scouting && self.scouts.is_empty() && all_power >= enough {
+                            self.next_scout = self.next_scout.min(tick);
+                        }
+                        // With nothing more coming (no fighter made this last
+                        // minute), there's nothing to wait for: a good trade will do.
+                        let stagnant = tick > self.last_made + 60 * sec;
+                        (p.decisive() || (stagnant && p.worth_it(120))) && again
+                    }
+                };
+                // At full supply there's nothing to wait for, as long as the fight
+                // isn't a plain waste, or there's money enough to make the army again.
+                let full = maxed && (tried.is_none_or(|t| t.1.is_none_or(|p| p.worth_it(100))) || pl.matter() >= 3000);
+                if !(go || full) {
+                    // Not going: then is the army safe out in front, or should it
+                    // wait at home, with what shoots there?
+                    if let Some(out) = self.outmatched(g, intel, fighters, from, looked) {
+                        self.hold_back = out;
+                        self.towers_wanted = out && self.beaten_at_home(g, intel, fighters, looked);
+                    }
+                }
+                if go || full {
+                    self.hold_back = false;
+                    self.towers_wanted = false;
+                    self.committed = full && !go;
+                    self.target = tried.map(|t| t.0);
+                    self.retry = None;
+                    self.mode = Mode::Attack;
+                    self.army = fighters.iter().copied().collect();
+                    self.next_think = tick + 3 * sec;
+                }
+            }
+            Mode::Attack => {
+                let Some(at) = anchor else {
+                    self.mode = Mode::Gather;
+                    return;
+                };
+                if tick >= self.next_think {
+                    let theirs = self.enemy_near(g, intel, at, 14 * T);
+                    if !theirs.is_empty() {
+                        // In touch with the enemy: is this fight worth carrying on?
+                        self.next_think = tick + 2 * sec;
+                        let mine = self.side_of(g, intel, army, at, 14 * T);
+                        let p = predict(g, me, &mine, &theirs, 20, true);
+                        self.last_tried = Some(p);
+                        // (An army sent at full supply takes more turning back.)
+                        if !p.worth_it(if self.committed { 50 } else { 80 }) && !self.better_to_stay(g, &mine, &theirs, &p) {
+                            self.mode = Mode::Retreat(tick + 25 * sec);
+                            self.next_think = tick + 8 * sec;
+                            self.call_off(g, intel, all_power);
+                        }
+                    } else {
+                        // On the way: is it still worth going?
+                        self.next_think = tick + 5 * sec;
+                        match self.try_attack(g, intel, army, at, looked, true) {
+                            Some((to, Some(p))) => {
+                                self.last_tried = Some(p);
+                                if p.wins() || p.worth_it(100) || self.committed {
+                                    self.target = Some(to);
+                                } else {
+                                    self.mode = Mode::Gather;
+                                    self.call_off(g, intel, all_power);
+                                }
+                            }
+                            Some((to, None)) => self.target = Some(to),
+                            None => self.target = None,
+                        }
+                    }
+                }
+                if self.mode == Mode::Attack
+                    && let Some((_, threat)) = intel.threat
+                {
+                    // A serious attack at home that the reserve can't handle: come back.
+                    let home: i64 = power(g, intel, reserve);
+                    if threat * 10 > home * 12 && threat * 10 > all_power * 3 {
+                        self.mode = Mode::Gather;
+                        self.next_think = tick;
+                    }
+                }
+            }
+            Mode::Retreat(until) => {
+                let back = anchor.is_none_or(|at| at.dist(rally) < 6 * T);
+                if back || tick >= until {
+                    self.mode = Mode::Gather;
+                }
+            }
+        }
     }
 
     /// Turns a unit into a scout: it goes to look at the enemy's base, runs a lap

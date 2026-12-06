@@ -299,3 +299,101 @@ fn replays_read_back_what_they_wrote() {
     let bad = text.replace("build spawning_pool", "build nothing_at_all");
     assert!(Replay::parse(&bad).unwrap_err().contains("no building called nothing_at_all"));
 }
+
+// ---- Bot v1 ----
+
+/// Bots v0 and reference 0, and the tactical layer of the first playtests, are
+/// the yardsticks later bots are measured against, and old replays were played
+/// against them: they go on playing exactly as they did. (These are the final
+/// states of three matches from before bot v1 was written.)
+#[test]
+fn the_older_bots_play_as_they_always_did() {
+    for (line, state) in [
+        ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x503b3a97ad2f0365u64),
+        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0x0c5d3867237fec8e),
+        ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0x589285d19a711856),
+    ] {
+        assert_eq!(setup(line).play().unwrap().hash, state, "{line}");
+    }
+}
+
+fn side(g: &autorts_sim::game::Game, units: &[(&str, i32)], at: (i32, i32), towers: &[(&str, i32)]) -> crate::fight::Side {
+    use crate::fight::{Side, SimBuilding, SimUnit};
+    use autorts_sim::terrain::{Pos, TILE};
+    let mut s = Side::default();
+    let mut i = 0;
+    for (id, n) in units {
+        let k = kind(g, id);
+        for _ in 0..*n {
+            s.units.push(SimUnit { kind: k, pos: Pos::new(at.0 * TILE + (i % 6) * TILE / 2, at.1 * TILE + (i / 6) * TILE / 2), hp: g.max_hp(k) });
+            i += 1;
+        }
+    }
+    for (j, (id, n)) in towers.iter().enumerate() {
+        let k = (0..g.building_kinds.len()).find(|&k| g.building_kinds[k].id == *id).unwrap();
+        for m in 0..*n {
+            s.buildings.push(SimBuilding { kind: k, x: at.0 + (m % 4) * 3, y: at.1 - 3 + (m / 4 + j as i32) * 3 });
+        }
+    }
+    s
+}
+
+/// A fight tried out before it's taken comes out the way it would: a mixed
+/// Terran group beats twice its number of Zerglings and it's worth doing;
+/// Marines walking into Sunken Colonies isn't; and Siege Tanks take the same
+/// colonies apart from out of reach.
+#[test]
+fn a_fight_tried_first_says_how_it_would_go() {
+    use crate::fight::predict;
+    use autorts_sim::game::Game;
+
+    let g = Game::on_demo_map(&[0, 1]);
+    let p = predict(&g, 1, &side(&g, &[("marine", 12), ("firebat", 3), ("medic", 2)], (20, 20), &[]), &side(&g, &[("zergling", 40)], (34, 20), &[]), 25, true);
+    assert!(p.wins() && p.decisive(), "{p:?}");
+    let p = predict(&g, 1, &side(&g, &[("marine", 20)], (20, 20), &[]), &side(&g, &[("zergling", 8)], (36, 20), &[("sunken_colony", 6)]), 25, true);
+    assert!(!p.worth_it(100) && !p.decisive(), "{p:?}");
+    let p = predict(&g, 1, &side(&g, &[("siege_tank", 8)], (20, 20), &[]), &side(&g, &[], (36, 20), &[("sunken_colony", 6)]), 25, true);
+    assert!(p.mine_lost == 0 && p.theirs_lost > 0, "{p:?}");
+}
+
+/// Running away is tried out too, and costs what gets caught: a good deal with
+/// Zerglings after the Marines, next to nothing from buildings, which can't follow.
+#[test]
+fn running_away_is_tried_first_too() {
+    use crate::fight::escape;
+    use autorts_sim::game::Game;
+
+    let g = Game::on_demo_map(&[0, 1]);
+    let marines = side(&g, &[("marine", 15)], (26, 20), &[]);
+    let chased = escape(&g, 1, &marines, &side(&g, &[("zergling", 30)], (33, 20), &[]), 12);
+    let shot_at = escape(&g, 1, &marines, &side(&g, &[], (33, 20), &[("sunken_colony", 3)]), 12);
+    assert!(chased.mine_lost > 3 * shot_at.mine_lost.max(40), "chased {chased:?}, shot at {shot_at:?}");
+    assert_eq!(chased.theirs_lost, 0);
+}
+
+/// A unit is tried against the enemy's army as a whole, at its size. Zerglings
+/// do well enough against Marines, and against Marines with Firebats among
+/// them they're no use, though they'd pass against each taken alone; what
+/// flies is, since most of that army can't shoot up.
+#[test]
+fn units_are_tried_against_the_whole_army() {
+    use crate::planner::efficiency_mix;
+    use autorts_sim::game::Game;
+
+    let g = Game::on_demo_map(&[1, 0]);
+    let e = |mine: &str, mix: &[(&str, i64)]| efficiency_mix(&g, 1, kind(&g, mine), &mix.iter().map(|m| (kind(&g, m.0), m.1)).collect::<Vec<_>>(), 2400, false);
+    let marines = e("zergling", &[("marine", 4)]);
+    let mixed = e("zergling", &[("marine", 2), ("firebat", 2)]);
+    assert!(marines > 2 * mixed, "against Marines {marines}, with Firebats among them {mixed}");
+    assert!(e("mutalisk", &[("marine", 1), ("firebat", 3)]) > 2 * mixed);
+}
+
+/// Bot v1 beats reference bot 0 as either faction. (`tools match` plays it
+/// against bot v0 by the hundred; this is to catch it broken outright.)
+#[test]
+fn v1_beats_the_reference_bot() {
+    let as_terran = setup("factions=terran,zerg bots=v1,ref0 seed=1 minutes=30").play().unwrap();
+    assert_eq!(as_terran.winner, Some(1), "{as_terran:?}");
+    let as_zerg = setup("factions=terran,zerg bots=ref0,v1 seed=1 minutes=30").play().unwrap();
+    assert_eq!(as_zerg.winner, Some(2), "{as_zerg:?}");
+}

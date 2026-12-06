@@ -147,10 +147,10 @@ impl Scene {
         Scene::Menu(Box::new(Menu::new(&dir, Choices::default())))
     }
 
-    /// Straight into a match as Terran (0) or Zerg (1), against bot v0 with the
+    /// Straight into a match as Terran (0) or Zerg (1), against bot v1 with the
     /// other faction, from a start left to chance.
     pub fn play(faction: usize, dir: PathBuf) -> Scene {
-        let choices = Choices { faction: Some(faction), enemy_faction: Some(1 - faction), enemy_bot: "v0" };
+        let choices = Choices { faction: Some(faction), enemy_faction: Some(1 - faction), enemy_bot: "v1" };
         let (setup, me) = choices.setup(crate::screens::clock_seed());
         Scene::start_match(setup, me, Flow { dir, choices })
     }

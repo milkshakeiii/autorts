@@ -168,9 +168,14 @@ impl Summary {
     }
 }
 
+/// The bot that runs the player's units: bot v1's tactical layer alone. (What
+/// gets built and trained is the player's to decide.)
+pub const HUMAN_BOT: &str = "tactics1";
+
 /// A bot's name as the player sees it.
 pub fn bot_title(name: &str) -> String {
     match name {
+        "v1" => "BOT V1".into(),
         "v0" => "BOT V0".into(),
         "ref0" => "REFERENCE BOT 0".into(),
         other => format!("BOT {}", other.to_uppercase()),
@@ -389,7 +394,7 @@ fn inside((x, y, w, h): (i32, i32, i32, i32), (px, py): (i32, i32)) -> bool {
 
 impl Play {
     /// A match from its setup, with the player playing `me`, whose bot should be
-    /// the tactical layer alone ("tactics"). With a path, the replay is written
+    /// the tactical layer alone (`HUMAN_BOT`). With a path, the replay is written
     /// there as the match goes.
     pub fn from_setup(setup: Setup, me: u8, replay: Option<&Path>) -> Result<Play, String> {
         let (game, bots) = setup.start()?;
@@ -426,7 +431,7 @@ impl Play {
     /// and bot, and a seed.
     pub fn setup(faction: usize, me: u8, enemy_faction: usize, enemy_bot: &str, seed: u64) -> Setup {
         let mut factions = [faction, enemy_faction];
-        let mut bots = ["tactics".to_string(), enemy_bot.to_string()];
+        let mut bots = [HUMAN_BOT.to_string(), enemy_bot.to_string()];
         if me == 2 {
             factions.swap(0, 1);
             bots.swap(0, 1);
@@ -1836,7 +1841,7 @@ mod tests {
         let me = play.me;
         assert_eq!(play.game.player(me).faction, 1);
         assert_eq!(play.recorder.replay.setup.bots[2 - me as usize], "ref0");
-        assert_eq!(play.recorder.replay.setup.bots[me as usize - 1], "tactics");
+        assert_eq!(play.recorder.replay.setup.bots[me as usize - 1], HUMAN_BOT);
         // Some orders: a Drone, and two workers to energy.
         let (hatch, _) = play.game.buildings.iter().find(|b| b.owner == me).map(|b| (b.id, b.kind)).unwrap();
         play.selection = Selection::Buildings(vec![hatch]);
@@ -1899,7 +1904,7 @@ mod tests {
             starts[me as usize - 1] += 1;
             assert_eq!(setup.factions[me as usize - 1], 0);
             assert_eq!(setup.factions[2 - me as usize], 1);
-            assert_eq!(setup.bots[me as usize - 1], "tactics");
+            assert_eq!(setup.bots[me as usize - 1], HUMAN_BOT);
         }
         assert!(starts[0] >= 10 && starts[1] >= 10, "{starts:?}");
         let random = Choices { faction: None, enemy_faction: None, enemy_bot: "v0" };

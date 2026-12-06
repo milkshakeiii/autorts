@@ -306,7 +306,7 @@ pub fn plan(g: &Game, faction: usize, style: Style) -> Plan {
         }
     }
     // Energy, if anything planned costs any.
-    let energy_building = f.buildings().filter(|&b| g.building_kinds[b].on_node == Some(Resource::Energy)).min_by_key(|&b| (total(g.building_kinds[b].cost), b));
+    let energy_building: Option<usize> = f.buildings().filter(|&b| g.building_kinds[b].on_node == Some(Resource::Energy)).min_by_key(|&b| (total(g.building_kinds[b].cost), b));
     let wants_energy = chosen.iter().any(|c| c.uses_energy) || support.iter().any(|(u, _)| g.units[*u].cost.energy > 0) || queue.iter().any(|&b| g.building_kinds[b].cost.energy > 0);
     if let (Some(e), true) = (energy_building, wants_energy) {
         for w in [if hall_army { 13 } else { 14 }, 26, 38] {
@@ -362,6 +362,8 @@ pub fn plan(g: &Game, faction: usize, style: Style) -> Plan {
         scale,
         detection,
         defense: defense.map(|d| (d, 5)),
+        energy_building,
+        hall: Some(hall),
     }
 }
 
@@ -407,6 +409,54 @@ pub fn efficiency(base: &Game, me: u8, mine: usize, theirs: usize) -> u32 {
     sum / 2
 }
 
+/// How well one kind of unit does against a whole mixed army, on the same
+/// scale. A unit can do well against each kind in an army taken one at a time
+/// and still be no use against them together (Zerglings against Marines with a
+/// few Firebats among them), and what wins a small fight can lose a big one
+/// (Vultures against Siege Tanks), so bot v1 tries the unit against the mix
+/// itself, at about the size of the enemy's army, with the tactical layer
+/// running both sides as it would in the match.
+///
+/// `mix` is unit kinds with weights; `budget` is what the enemy's side of the
+/// trial costs. This side gets the same money's worth, or with `by_supply`
+/// (for when it's supply that's short, not money) the same supply's worth.
+pub fn efficiency_mix(base: &Game, me: u8, mine: usize, mix: &[(usize, i64)], budget: u32, by_supply: bool) -> u32 {
+    use crate::fight::{Side, SimUnit, predict};
+    use autorts_sim::terrain::{Pos, TILE};
+    let cm = worth(base, mine).max(1);
+    let weight: i64 = mix.iter().map(|m| m.1).sum::<i64>().max(1);
+    let mut theirs: Vec<(usize, u32)> = mix
+        .iter()
+        .map(|&(k, w)| {
+            let c = worth(base, k).max(1) as i64;
+            (k, ((budget as i64 * w / weight + c / 2) / c).clamp(0, 40) as u32)
+        })
+        .filter(|t| t.1 > 0)
+        .collect();
+    if theirs.is_empty() {
+        let Some(&(k, _)) = mix.first() else { return 0 };
+        theirs.push((k, 1));
+    }
+    let spent: u32 = theirs.iter().map(|&(k, n)| n * worth(base, k)).sum();
+    let supply: u32 = theirs.iter().map(|&(k, n)| n * base.units[k].supply2.max(1)).sum();
+    let nm = if by_supply { supply / base.units[mine].supply2.max(1) } else { spent / cm }.clamp(1, 60);
+    let rows = |units: &[(usize, u32)], x: i32| -> Side {
+        let mut side = Side::default();
+        let mut i = 0;
+        for &(kind, n) in units {
+            for _ in 0..n {
+                side.units.push(SimUnit { kind, pos: Pos::new(x * TILE + (i / 8) * TILE * 2 / 3, 16 * TILE + (i % 8) * TILE * 2 / 3), hp: base.max_hp(kind) });
+                i += 1;
+            }
+        }
+        side
+    };
+    let p = predict(base, me, &rows(&[(mine, nm)], 20), &rows(&theirs, 36), 30, true);
+    let killed = p.theirs_lost as u64 * 1000 / (p.theirs as u64).max(1);
+    let kept = 1000 - (p.mine_lost as u64 * 1000 / (p.mine as u64).max(1)).min(1000);
+    (killed.min(1000) * (500 + kept / 2) / 1000) as u32
+}
+
 /// An army to make, and what has to be built for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Composition {
@@ -417,6 +467,10 @@ pub struct Composition {
     pub tech: Vec<Vec<usize>>,
 }
 
+/// A trial against a mixed army: this side's unit, the enemy's kinds and their
+/// shares, the size of the trial, and whether it's by supply.
+type MixTrial = (usize, Vec<(usize, i64)>, u32, bool);
+
 /// Chooses the army again once the enemy's has been seen.
 pub struct Composer {
     me: u8,
@@ -426,6 +480,24 @@ pub struct Composer {
     tried: BTreeMap<(usize, usize), u32>,
     /// The enemy kinds the last choice was made against.
     against: Vec<usize>,
+    /// Every unit that could be trained, with how well it does against the enemy's
+    /// army as last seen (0 to 1), best first.
+    pub ranked: Vec<(usize, f64)>,
+    /// Whether the likeliest units are tried against the enemy's army as a whole
+    /// (see `efficiency_mix`), not just kind by kind. (Bot v0 doesn't.)
+    pub mixed: bool,
+    /// Those trials: (mine, the enemy's kinds and their shares in quarters, the
+    /// size of the trial, whether by supply).
+    tried_mix: BTreeMap<MixTrial, u32>,
+    /// What the enemy's army is reckoned to be worth, for the size of the
+    /// trials; and whether it's supply this side is short of, not money.
+    pub enemy_worth: u32,
+    pub by_supply: bool,
+    /// Trials still to run before the army can be chosen. A trial takes long
+    /// enough to notice (a twentieth of a second or so), so with `mixed` only
+    /// one is run at a time, and `compose` says nothing till they're all done:
+    /// ask again in a moment.
+    pub pending: bool,
 }
 
 impl Composer {
@@ -433,7 +505,7 @@ impl Composer {
         let faction = g.player(me).faction;
         let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
         let f = Facts { g, faction, owned };
-        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new() }
+        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), enemy_worth: 0, by_supply: false, pending: false }
     }
 
     /// The army to make against what's been seen of the enemy's (`mix`: unit kinds
@@ -453,13 +525,78 @@ impl Composer {
         // The best of what can be made already, so production never waits on a
         // building: (efficiency, candidate).
         let mut ready: Option<(f64, usize)> = None;
-        for (i, c) in self.candidates.iter().enumerate() {
+        self.ranked.clear();
+        // Kind by kind first.
+        let mut work = if self.mixed { 1 } else { usize::MAX };
+        self.pending = false;
+        let mut effs: Vec<f64> = Vec::new();
+        for c in &self.candidates {
             let mut eff = 0.0;
             for &(theirs, w) in &main {
                 let me = self.me;
+                if !self.tried.contains_key(&(c.kind, theirs)) {
+                    if work == 0 {
+                        self.pending = true;
+                        continue;
+                    }
+                    work -= 1;
+                }
                 let e = *self.tried.entry((c.kind, theirs)).or_insert_with(|| efficiency(g, me, c.kind, theirs));
                 eff += e as f64 / 1000.0 * w as f64 / weight as f64;
             }
+            effs.push(eff);
+        }
+        if self.pending {
+            return None;
+        }
+        if self.mixed {
+            // Then the likeliest five, and the likeliest two that can be made
+            // already, against the enemy's army as a whole (its shares to the
+            // nearest quarter).
+            let mix: Vec<(usize, i64)> = main.iter().map(|&(k, w)| (k, (w * 4 + weight / 2) / weight)).filter(|m| m.1 > 0).collect();
+            let mut order: Vec<usize> = (0..effs.len()).collect();
+            order.sort_by(|&a, &b| effs[b].total_cmp(&effs[a]).then(a.cmp(&b)));
+            let mut worst: f64 = 1.0;
+            // (The trial's as big as the enemy's army, in three sizes.)
+            let budget = if self.enemy_worth >= 3200 { 4000 } else if self.enemy_worth >= 1800 { 2400 } else { 1200 };
+            let by_supply = self.by_supply;
+            let mut ready_tried = 0;
+            for (rank, &i) in order.iter().enumerate() {
+                let c = &self.candidates[i];
+                let is_ready = c.tech.iter().all(|b| finished.contains(b));
+                // (The likeliest five, and the likeliest two that can be made already.)
+                let try_ready = is_ready && ready_tried < 2;
+                if try_ready {
+                    ready_tried += 1;
+                }
+                if (rank < 5 || try_ready) && !mix.is_empty() {
+                    if self.tried_mix.len() > 600 {
+                        self.tried_mix.clear();
+                    }
+                    let me = self.me;
+                    let key = (c.kind, mix.clone(), budget, by_supply);
+                    if !self.tried_mix.contains_key(&key) {
+                        if work == 0 {
+                            self.pending = true;
+                            continue;
+                        }
+                        work -= 1;
+                    }
+                    let e = *self.tried_mix.entry(key).or_insert_with(|| efficiency_mix(g, me, c.kind, &mix, budget, by_supply));
+                    effs[i] = e as f64 / 1000.0;
+                    worst = worst.min(effs[i]);
+                } else {
+                    // (The rest weren't likely anyway: no better than the worst tried.)
+                    effs[i] = effs[i].min(worst);
+                }
+            }
+            if self.pending {
+                return None;
+            }
+        }
+        for (i, c) in self.candidates.iter().enumerate() {
+            let eff = effs[i];
+            self.ranked.push((c.kind, eff));
             // Marked down for what would have to be built first.
             let missing: u32 = c.tech.iter().filter(|b| !built.contains(b)).map(|&b| total(g.building_kinds[b].cost)).sum();
             scored.push((eff * eff / (1.0 + missing as f64 / 1000.0), i));
@@ -468,6 +605,7 @@ impl Composer {
             }
         }
         scored.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        self.ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         let best = scored.first()?.0;
         if best < 0.01 {
             return None;
@@ -509,6 +647,13 @@ impl Composer {
     /// The building that trains a unit kind.
     pub fn producer(&self, kind: usize) -> Option<usize> {
         self.candidates.iter().find(|c| c.kind == kind).map(|c| c.producer)
+    }
+
+    /// How well the best unit does that could be made with these buildings
+    /// finished, and the best of all, against the enemy's army as last seen.
+    pub fn ready_and_best(&self, finished: &BTreeSet<usize>) -> (f64, f64) {
+        let ready = self.ranked.iter().filter(|r| self.candidates.iter().any(|c| c.kind == r.0 && c.tech.iter().all(|b| finished.contains(b)))).map(|r| r.1).fold(0.0, f64::max);
+        (ready, self.ranked.first().map_or(0.0, |r| r.1))
     }
 
     /// The enemy unit kinds the army was last chosen against.

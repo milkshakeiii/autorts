@@ -456,7 +456,10 @@ fn one_match(setup: &autorts_bot::matches::Setup, log: bool) -> Result<(), Strin
                 let army: Vec<u32> = g.world.units.iter().filter(|u| u.owner == b.player && g.units[u.kind].gather.is_empty() && b.intel.power[u.kind] > 0).map(|u| u.id).collect();
                 let power: i64 = army.iter().map(|&id| b.intel.unit_power(&g, id)).sum();
                 let buildings = g.buildings.iter().filter(|x| x.owner == b.player).count();
-                let mode = b.tactics.as_ref().map_or(String::new(), |t| format!(" {:?} bar {}", t.mode, t.bar));
+                let mode = b.tactics.as_ref().map_or(String::new(), |t| {
+                    let tried = t.last_tried.map_or(String::new(), |p| format!(" tried -{}/{} vs -{}/{}", p.mine_lost, p.mine, p.theirs_lost, p.theirs));
+                    format!(" {:?}{tried}", t.mode)
+                });
                 let making: Vec<String> = b.army_plan().iter().map(|(k, s)| format!("{} {}", g.world.kinds[*k].id, s)).collect();
                 let mode = format!("{mode}, making {}", making.join(" "));
                 print!(

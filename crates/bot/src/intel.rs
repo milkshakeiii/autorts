@@ -27,6 +27,19 @@ pub struct Seen {
     pub power: i64,
 }
 
+/// An enemy fighter as last seen.
+#[derive(Clone, Copy, Debug)]
+pub struct Remembered {
+    pub id: u32,
+    pub kind: usize,
+    pub pos: Pos,
+    pub hp: i64,
+    pub tick: u64,
+    /// Whether it may still be where it was seen: not once that place has been
+    /// in sight again without it.
+    pub placed: bool,
+}
+
 pub struct Intel {
     pub me: u8,
     pub enemy: u8,
@@ -42,6 +55,11 @@ pub struct Intel {
     pub enemy_power: i64,
     /// Those fighters: strength and when last seen, by unit id.
     army_seen: BTreeMap<u32, (i64, u64, usize)>,
+    /// Every enemy fighter seen and not seen to die (nor lost track of for three
+    /// minutes), as last seen (bot v1 goes by these; bot v0 by the shorter memory above).
+    roster: BTreeMap<u32, Remembered>,
+    /// What the enemy fighters seen to die had cost, in all.
+    pub killed_worth: u64,
     /// Enemy units in sight, refreshed by `look`.
     pub seen: Vec<Seen>,
     /// Every kind of enemy unit seen so far, in the order they were first seen.
@@ -127,6 +145,8 @@ impl Intel {
             seen_invisible: false,
             enemy_power: 0,
             army_seen: BTreeMap::new(),
+            roster: BTreeMap::new(),
+            killed_worth: 0,
             seen: Vec::new(),
             last_seen: Vec::new(),
             kinds_seen: Vec::new(),
@@ -151,6 +171,12 @@ impl Intel {
         let mut mix: Vec<(usize, i64)> = by_kind.into_iter().collect();
         mix.sort_by_key(|&(k, p)| (std::cmp::Reverse(p), k));
         mix
+    }
+
+    /// The enemy's fighters as remembered: every one seen and not seen to die,
+    /// nor lost track of for three minutes.
+    pub fn roster(&self) -> impl Iterator<Item = &Remembered> {
+        self.roster.values()
     }
 
     /// A unit's strength now.
@@ -222,6 +248,7 @@ impl Intel {
         let tick = g.world.tick;
         for s in self.seen.iter().filter(|s| g.units[s.kind].gather.is_empty() && self.power[s.kind] > 0) {
             self.army_seen.insert(s.id, (s.power, tick, s.kind));
+            self.roster.insert(s.id, Remembered { id: s.id, kind: s.kind, pos: s.pos, hp: s.hp, tick, placed: true });
         }
         // A remembered unit is forgotten after a while, or when it's seen to die: in
         // sight a second ago, and gone now. One that dies out of sight is still
@@ -229,6 +256,23 @@ impl Intel {
         let died: Vec<u32> = self.last_seen.iter().copied().filter(|id| g.world.unit(*id).is_none()).collect();
         self.army_seen.retain(|id, (_, at, _)| !died.contains(id) && tick < *at + 150 * 24);
         self.enemy_power = self.army_seen.values().map(|v| v.0).sum();
+        for id in &died {
+            if let Some(r) = self.roster.remove(id) {
+                self.killed_worth += crate::planner::worth(g, r.kind) as u64;
+            }
+        }
+        // One that's been lost track of (not where it was, when that place was
+        // next in sight) and hasn't turned up in three minutes is given up: it
+        // may well have died where nobody saw. One that could still be where it
+        // was last seen is kept however long ago that was.
+        self.roster.retain(|_, r| r.placed || tick < r.tick + 180 * 24);
+        let me = self.me;
+        for r in self.roster.values_mut().filter(|r| r.placed && r.tick != tick) {
+            let (x, y) = r.pos.tile();
+            if g.visible(me, x, y) {
+                r.placed = false;
+            }
+        }
         self.last_seen = self.seen.iter().map(|s| s.id).collect();
         // Threats: enemy fighters within 10 tiles of one of this player's buildings.
         let near = 10 * TILE as i64;

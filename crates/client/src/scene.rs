@@ -299,6 +299,11 @@ impl Scene {
         Scene::Sprites(Box::new(SpriteDemo::new(scripted)))
     }
 
+    /// The sprite demo's showcase: the Megabeast walking, firing and working, for a GIF.
+    pub fn showcase() -> Scene {
+        Scene::Sprites(Box::new(SpriteDemo::showcase()))
+    }
+
     /// The sprite demo's walks scene: every unit walking each facing, at each pace.
     pub fn walks() -> Scene {
         Scene::Sprites(Box::new(SpriteDemo::walks()))

@@ -70,6 +70,40 @@ const LEGS: [(&str, &[(i32, i32)]); 3] = [
 /// Ticks a group stands before its next leg.
 const LEG_PAUSE: u32 = 12;
 
+/// What the Megabeast does next in the showcase.
+#[derive(Clone, Copy, Debug)]
+enum Beat {
+    /// Walk to a tile.
+    Go(i32, i32),
+    /// Make its attack once.
+    Fire,
+    /// Work for `SHOWCASE_WORK_LOOPS` loops.
+    Work,
+}
+
+/// The showcase (`--showcase`): the Megabeast walks a lap from where it starts and back,
+/// firing and working at the stops in turn, for a GIF to share. Henry: "can you make a
+/// little GIF for me to share of the megabeast walks sw->fires->walks sw->works->walks
+/// south->fires, etc?" It starts facing north, as it ends the lap, so the lap loops.
+const SHOWCASE: [Beat; 12] = [
+    Beat::Go(26, 5),
+    Beat::Fire,
+    Beat::Go(24, 7),
+    Beat::Work,
+    Beat::Go(24, 9),
+    Beat::Fire,
+    Beat::Go(26, 7),
+    Beat::Work,
+    Beat::Go(28, 5),
+    Beat::Fire,
+    Beat::Go(28, 3),
+    Beat::Work,
+];
+/// How many times the dig loops at a showcase stop.
+const SHOWCASE_WORK_LOOPS: usize = 2;
+/// Ticks the Megabeast stands between showcase beats.
+const SHOWCASE_PAUSE: u32 = 6;
+
 /// How fast a walk plays. One frame per stride measured in each facing keeps the feet
 /// planted, but the test sprites' strides differ by facing (the rigged Megabeast's 1 px
 /// north and south and 2.9 east and west, the Dinosaur's 4.6 and 10.1), so their legs move
@@ -231,6 +265,8 @@ pub struct SpriteDemo {
     /// In the walks scene, each unit's circuit, and the columns' labels (world pixels).
     circuits: Vec<Option<Circuit>>,
     labels: Vec<(i32, i32, String)>,
+    /// In the showcase, the next beat and how long the Megabeast has stood ready for it.
+    showcase: Option<(usize, u32)>,
 }
 
 fn px(p: Pos) -> (f32, f32) {
@@ -298,7 +334,51 @@ impl SpriteDemo {
         let trips = vec![None; world.units.len()];
         let legs = vec![(0, 0, false); LEGS.len()];
         let circuits = vec![None; world.units.len()];
-        SpriteDemo { world, sprites, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None, circuits, labels: Vec::new() }
+        SpriteDemo { world, sprites, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None, circuits, labels: Vec::new(), showcase: None }
+    }
+
+    /// The showcase (`--showcase`): the Megabeast's lap of `SHOWCASE`, the other units
+    /// standing where they start. It has walked one lap already, and has just set off on
+    /// the next: the sim stops a unit short of its target, so the first lap doesn't end
+    /// where the Megabeast starts, but every lap after it ends where it began.
+    pub fn showcase() -> SpriteDemo {
+        let mut d = SpriteDemo::new(false);
+        let i = d.megabeast();
+        (d.looks[i].facing, d.looks[i].want) = (4, 4);
+        d.showcase = Some((0, 0));
+        while d.showcase.is_some_and(|(beat, _)| beat <= SHOWCASE.len()) {
+            d.step();
+        }
+        d
+    }
+
+    /// The Megabeast's index in the world.
+    fn megabeast(&self) -> usize {
+        let id = self.ids_of("megabeast")[0];
+        self.world.units.iter().position(|u| u.id == id).expect("the Megabeast")
+    }
+
+    /// The showcase's next beat, once the Megabeast has stood ready for it a moment.
+    fn showcase_step(&mut self) {
+        let Some((beat, ready)) = self.showcase else { return };
+        let i = self.megabeast();
+        let (u, l) = (&self.world.units[i], &self.looks[i]);
+        let idle = !u.is_moving() && l.still >= STAND_AFTER && l.act.is_none() && l.work.is_none();
+        let ready = if idle { ready + 1 } else { 0 };
+        if ready < SHOWCASE_PAUSE {
+            self.showcase = Some((beat, ready));
+            return;
+        }
+        let id = u.id;
+        match SHOWCASE[beat % SHOWCASE.len()] {
+            Beat::Go(tx, ty) => self.order(&[id], Pos::tile_center(tx, ty)),
+            Beat::Fire => self.fire(&[id]),
+            Beat::Work => {
+                self.world.order_stop(&[id]);
+                self.looks[i].work = Some(0);
+            }
+        }
+        self.showcase = Some((beat + 1, 0));
     }
 
     /// The walks scene (`--walks`): each unit walking its eight facings in turn, once
@@ -567,6 +647,7 @@ impl SpriteDemo {
                 }
             }
         }
+        self.showcase_step();
         let motions: Vec<Motion> = (0..self.world.units.len()).map(|i| if self.circuits[i].is_some() { self.walk_circuit(i) } else { self.drive(i) }).collect();
         self.world.step();
         for ((u, l), motion) in self.world.units.iter().zip(self.looks.iter_mut()).zip(motions) {
@@ -603,7 +684,9 @@ impl SpriteDemo {
                 l.act = (act_frame(t + 1) < s.attack[l.facing].len()).then_some(t + 1);
             }
             if let Some(t) = l.work {
-                l.work = Some(t.wrapping_add(1));
+                // In the showcase the dig loops a set number of times.
+                let done = self.showcase.is_some() && act_frame(t + 1) >= SHOWCASE_WORK_LOOPS * s.work[l.facing].len();
+                l.work = (!done).then(|| t.wrapping_add(1));
             }
             if l.still == 0 {
                 l.phase += moved / l.stride[l.facing];
@@ -1074,6 +1157,24 @@ mod tests {
             d.step();
         }
         assert!(d.looks[i].work.is_none(), "the move ended it");
+    }
+
+    /// The showcase's Megabeast walks its lap, firing and working on the way, and ends
+    /// it where it began, within a pixel, so a recording of one lap loops.
+    #[test]
+    fn the_showcase_lap_ends_where_it_began() {
+        let mut d = SpriteDemo::showcase();
+        let i = d.megabeast();
+        let (start, beat0) = (d.world.units[i].pos, d.showcase.unwrap().0);
+        let (mut fired, mut worked) = (false, false);
+        while d.showcase.unwrap().0 < beat0 + SHOWCASE.len() {
+            d.step();
+            fired |= d.looks[i].act.is_some();
+            worked |= d.looks[i].work.is_some();
+        }
+        let end = d.world.units[i].pos;
+        assert!(fired && worked);
+        assert!((end.x - start.x).abs() < SUB && (end.y - start.y).abs() < SUB, "{start:?} to {end:?}");
     }
 
     #[test]

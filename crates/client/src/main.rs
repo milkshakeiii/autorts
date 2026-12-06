@@ -16,6 +16,8 @@
 //! - `--sprites`: show the sprite demo instead: the sprite test's units, to select,
 //!   move, with F, attack, and with G, work. Without a window (`--frames`, `--screenshot`) they
 //!   follow a script, attacking at each stop.
+//! - `--showcase`: show the sprite demo's showcase: the Megabeast walking a lap,
+//!   firing and working at its stops, for a GIF (`art-tests/nano-banana-sprites/showcase_gif.py`).
 //! - `--walks`: show the sprite demo's walks scene: each unit walking every facing,
 //!   at each of the paces it compares, a band of the map per unit.
 //! - `--map PATH`: show a map file instead of the built-in demo map (with no units).
@@ -63,6 +65,7 @@ fn main() -> ExitCode {
     let mut seed = 1u64;
     let mut faction: Option<usize> = None;
     let mut walks = false;
+    let mut showcase = false;
     let mut frames: Option<PathBuf> = None;
     let mut every: u64 = 12;
     while let Some(a) = args.next() {
@@ -89,6 +92,7 @@ fn main() -> ExitCode {
                 _ => return fail("--play needs terran or zerg"),
             },
             "--walks" => walks = true,
+            "--showcase" => showcase = true,
             "--frames" => frames = Some(value().into()),
             "--every" => match value().parse() {
                 Ok(n) if n > 0 => every = n,
@@ -108,7 +112,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --watch [--seed N] | --economy | --movement | --sprites | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --watch [--seed N] | --economy | --movement | --sprites | --showcase | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.
@@ -128,6 +132,7 @@ fn main() -> ExitCode {
             }
         }
         None if walks => Scene::walks(),
+        None if showcase => Scene::showcase(),
         None if sprites => Scene::sprites(frames.is_some() || shot.is_some()),
         None if fight.is_some() => match Scene::fight(fight.unwrap()) {
             Some(s) => s,

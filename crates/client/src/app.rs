@@ -170,11 +170,15 @@ impl App {
             self.cam = self.scene.start_camera();
             self.input.drag = None;
         }
+        let look = self.scene.play_mut().and_then(|p| p.look_at.take());
         let Some(world) = self.scene.world() else {
             self.input.clicked = false;
             return;
         };
         let map = &world.map;
+        if let Some((x, y)) = look {
+            self.cam.center_on(x, y, map);
+        }
         let mut dx = 0;
         let mut dy = 0;
         if self.input.left { dx -= SCROLL_PER_TICK; }
@@ -269,6 +273,11 @@ impl ApplicationHandler for App {
 
     fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
+            WindowEvent::ModifiersChanged(m) => {
+                let st = m.state();
+                // Cmd counts as Ctrl on a Mac.
+                self.scene.set_modifiers(st.shift_key(), st.control_key() || st.super_key());
+            }
             WindowEvent::CloseRequested => {
                 self.scene.close();
                 el.exit();
@@ -325,6 +334,19 @@ impl ApplicationHandler for App {
                                 name.strip_prefix("Key").and_then(|c| c.chars().next()).filter(|_| name.len() == 4).map(Key::Letter)
                             }
                         };
+                        let key = key.or(match code {
+                            KeyCode::Digit1 | KeyCode::Numpad1 => Some(Key::Group(1)),
+                            KeyCode::Digit2 | KeyCode::Numpad2 => Some(Key::Group(2)),
+                            KeyCode::Digit3 | KeyCode::Numpad3 => Some(Key::Group(3)),
+                            KeyCode::Digit4 | KeyCode::Numpad4 => Some(Key::Group(4)),
+                            KeyCode::Digit5 | KeyCode::Numpad5 => Some(Key::Group(5)),
+                            KeyCode::Digit6 | KeyCode::Numpad6 => Some(Key::Group(6)),
+                            KeyCode::Digit7 | KeyCode::Numpad7 => Some(Key::Group(7)),
+                            KeyCode::Digit8 | KeyCode::Numpad8 => Some(Key::Group(8)),
+                            KeyCode::Digit9 | KeyCode::Numpad9 => Some(Key::Group(9)),
+                            KeyCode::Digit0 | KeyCode::Numpad0 => Some(Key::Group(0)),
+                            _ => None,
+                        });
                         if let Some(k) = key
                             && !event.repeat
                             && self.scene.key(k)
@@ -333,10 +355,11 @@ impl ApplicationHandler for App {
                         }
                     }
                     match code {
-                        KeyCode::ArrowLeft => self.input.left = down,
-                        KeyCode::ArrowRight => self.input.right = down,
-                        KeyCode::ArrowUp => self.input.up = down,
-                        KeyCode::ArrowDown => self.input.down = down,
+                        // The arrows, or W A S D, scroll.
+                        KeyCode::ArrowLeft | KeyCode::KeyA => self.input.left = down,
+                        KeyCode::ArrowRight | KeyCode::KeyD => self.input.right = down,
+                        KeyCode::ArrowUp | KeyCode::KeyW => self.input.up = down,
+                        KeyCode::ArrowDown | KeyCode::KeyS => self.input.down = down,
                         KeyCode::Escape if down => el.exit(),
                         KeyCode::F11 if down && !event.repeat => {
                             if let Some(g) = &self.gfx {

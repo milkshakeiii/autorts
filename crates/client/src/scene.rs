@@ -237,6 +237,13 @@ impl Scene {
         }
     }
 
+    /// Shift and Ctrl, as they are now.
+    pub fn set_modifiers(&mut self, shift: bool, ctrl: bool) {
+        if let Scene::Play(p, _) = self {
+            p.set_modifiers(shift, ctrl);
+        }
+    }
+
     /// Typed text, for the scenes that take it. Returns whether it was used.
     pub fn type_text(&mut self, s: &str) -> bool {
         match self {

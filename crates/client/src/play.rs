@@ -51,13 +51,25 @@ const BAR_H: i32 = 12;
 /// Where the selection's details go, between the minimap and the card.
 const INFO_X: i32 = MINIMAP_X + 96 + 12;
 
-/// What the player has selected.
+/// What the player has selected: units, or buildings, but not both.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Selection {
     None,
-    Building(u32),
+    /// One building or several. Orders for several go to the least busy one that
+    /// can carry them out.
+    Buildings(Vec<u32>),
     Units(Vec<u32>),
 }
+
+/// How many control groups there are: keys 1 to 9 and 0.
+pub const GROUPS: usize = 10;
+
+/// Window ticks within which a second click or key press counts as a double.
+const DOUBLE: u64 = 8;
+
+/// The selection's make-up, in the panel: columns and rows of kinds.
+const MAKEUP_W: i32 = 140;
+const MAKEUP_ROWS: i32 = 7;
 
 /// What a button does.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,6 +120,9 @@ pub enum Key {
     Cancel,
     /// Tab: show or hide the list of enemy units seen.
     EnemyUnits,
+    /// A digit: a control group. With Ctrl it's set, with Shift added to, and
+    /// alone it's selected (twice quickly, the camera goes there too).
+    Group(u8),
     /// Enter: go on, once the match is over.
     Enter,
     Backspace,
@@ -190,6 +205,19 @@ pub struct Play {
     pub enemy_open: bool,
     /// How many entries of that list the player has had on screen.
     enemy_read: usize,
+    /// The control groups, by digit.
+    pub groups: Vec<Selection>,
+    /// Shift and Ctrl, held.
+    shift: bool,
+    ctrl: bool,
+    /// Window ticks so far, paused or not, for telling double clicks.
+    ui_tick: u64,
+    /// The last control group selected, and when.
+    last_group: Option<(u8, u64)>,
+    /// The last thing clicked on the map, and when: for double clicks.
+    last_click: Option<(Selection, u64)>,
+    /// Where the window should move the camera to (world pixels), once.
+    pub look_at: Option<(i32, i32)>,
 }
 
 fn refusal_text(r: &Refusal) -> String {
@@ -218,9 +246,10 @@ fn label(name: &str) -> String {
     if rest.is_empty() { first } else { format!("{first}\n{rest}") }
 }
 
-/// Gives each button a key: the first letter of its label that's free.
+/// Gives each button a key: the first letter of its label that's free. W, A, S
+/// and D move the camera, so no button has them.
 fn assign_keys(buttons: &mut [Button]) {
-    let mut used: Vec<char> = Vec::new();
+    let mut used: Vec<char> = vec!['W', 'A', 'S', 'D'];
     for b in buttons.iter_mut() {
         let key = b.label.chars().filter(|c| c.is_ascii_alphabetic()).find(|c| !used.contains(c)).or_else(|| ('A'..='Z').find(|c| !used.contains(c)));
         if let Some(k) = key {
@@ -380,6 +409,13 @@ impl Play {
             message: None,
             enemy_open: false,
             enemy_read: 0,
+            groups: vec![Selection::None; GROUPS],
+            shift: false,
+            ctrl: false,
+            ui_tick: 0,
+            last_group: None,
+            last_click: None,
+            look_at: None,
         })
     }
 
@@ -486,6 +522,7 @@ impl Play {
             }
         }
         self.leave_armed = self.leave_armed.saturating_sub(1);
+        self.ui_tick += 1;
         if self.paused {
             return;
         }
@@ -506,14 +543,19 @@ impl Play {
         }
         // Forget what's gone.
         match &mut self.selection {
-            Selection::Building(b) if self.game.building(*b).is_none() => self.selection = Selection::None,
+            Selection::Buildings(ids) => {
+                ids.retain(|&id| self.game.building(id).is_some());
+                if ids.is_empty() {
+                    self.selection = Selection::None;
+                }
+            }
             Selection::Units(ids) => {
                 ids.retain(|&id| self.game.world.unit(id).is_some());
                 if ids.is_empty() {
                     self.selection = Selection::None;
                 }
             }
-            _ => {}
+            Selection::None => {}
         }
         if let Some(w) = self.game.winner() {
             self.end(if w == self.me { Result_::Won } else { Result_::Lost });
@@ -572,6 +614,26 @@ impl Play {
         }
     }
 
+    /// The player's own buildings in the selection.
+    fn own_buildings(&self) -> Vec<u32> {
+        match &self.selection {
+            Selection::Buildings(ids) => ids.iter().copied().filter(|&id| self.game.building(id).is_some_and(|b| b.owner == self.me)).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Of the selected buildings that `can` take an order, the one with the least
+    /// to do (made and waiting), and the first of those.
+    fn least_busy(&self, can: impl Fn(&Game, u32) -> bool) -> Option<u32> {
+        self.own_buildings()
+            .into_iter()
+            .filter(|&b| can(&self.game, b))
+            .min_by_key(|&b| {
+                let bd = self.game.building(b).unwrap();
+                (bd.active.len() + bd.queue.len(), b)
+            })
+    }
+
     /// The player's own units in the selection.
     fn own_selected(&self) -> Vec<u32> {
         match &self.selection {
@@ -616,40 +678,61 @@ impl Play {
         let g = &self.game;
         let mut out = Vec::new();
         match &self.selection {
-            Selection::Building(b) => {
-                let Some(bd) = g.building(*b) else { return out };
-                if bd.owner != self.me {
-                    return out;
-                }
-                let k = &g.building_kinds[bd.kind];
-                for &uk in &k.trains {
-                    let name = g.world.kinds[uk].name.clone();
-                    let jobs: Vec<Option<Resource>> =
-                        if g.units[uk].gather.len() > 1 { vec![Some(Resource::Matter), Some(Resource::Energy)] } else { vec![None] };
-                    for job in jobs {
-                        let check = g.check_train(*b, uk);
-                        let lab = match job {
-                            Some(Resource::Matter) => format!("{}\nMATTER", name.to_uppercase().chars().take(10).collect::<String>()),
-                            Some(Resource::Energy) => format!("{}\nENERGY", name.to_uppercase().chars().take(10).collect::<String>()),
-                            None => label(&name),
-                        };
-                        let supply = g.units[uk].supply2;
-                        let tip = format!(
-                            "{}: {}{}",
-                            name.to_uppercase(),
-                            cost_text(g.units[uk].cost),
-                            if supply > 0 { format!(", {} SUPPLY", if supply.is_multiple_of(2) { format!("{}", supply / 2) } else { format!("{}.5", supply / 2) }) } else { String::new() }
-                        );
-                        out.push(Button { label: lab, key: ' ', action: Action::Train(uk, job), blocked: check.err().map(|r| refusal_text(&r)), tip });
+            Selection::Buildings(_) => {
+                // Every selected building's buttons together. A button works if it
+                // works for any of them, and says why not from the first.
+                let own = self.own_buildings();
+                let mut seen: Vec<Action> = Vec::new();
+                for &b in &own {
+                    let bd = g.building(b).unwrap();
+                    let k = &g.building_kinds[bd.kind];
+                    for &uk in &k.trains {
+                        let name = g.world.kinds[uk].name.clone();
+                        let jobs: Vec<Option<Resource>> =
+                            if g.units[uk].gather.len() > 1 { vec![Some(Resource::Matter), Some(Resource::Energy)] } else { vec![None] };
+                        for job in jobs {
+                            let action = Action::Train(uk, job);
+                            if seen.contains(&action) {
+                                continue;
+                            }
+                            seen.push(action.clone());
+                            let checks: Vec<Result<(), Refusal>> =
+                                own.iter().filter(|&&o| g.building(o).is_some_and(|ob| g.building_kinds[ob.kind].trains.contains(&uk))).map(|&o| g.check_train(o, uk).map(|_| ())).collect();
+                            let blocked = if checks.iter().any(|c| c.is_ok()) { None } else { checks.iter().find_map(|c| c.clone().err()).map(|r| refusal_text(&r)) };
+                            let lab = match job {
+                                Some(Resource::Matter) => format!("{}\nMATTER", name.to_uppercase().chars().take(10).collect::<String>()),
+                                Some(Resource::Energy) => format!("{}\nENERGY", name.to_uppercase().chars().take(10).collect::<String>()),
+                                None => label(&name),
+                            };
+                            let supply = g.units[uk].supply2;
+                            let tip = format!(
+                                "{}: {}{}",
+                                name.to_uppercase(),
+                                cost_text(g.units[uk].cost),
+                                if supply > 0 { format!(", {} SUPPLY", if supply.is_multiple_of(2) { format!("{}", supply / 2) } else { format!("{}.5", supply / 2) }) } else { String::new() }
+                            );
+                            out.push(Button { label: lab, key: ' ', action, blocked, tip });
+                        }
                     }
-                }
-                for r in &k.research {
-                    let check = g.check_research(*b, &r.id);
-                    let tip = match &check {
-                        Ok((_, level, cost)) => format!("{}{}: {}", r.name.to_uppercase(), if r.levels > 1 { format!(" {level}") } else { String::new() }, cost_text(*cost)),
-                        Err(_) => r.name.to_uppercase(),
-                    };
-                    out.push(Button { label: label(&r.name), key: ' ', action: Action::Research(r.id.clone()), blocked: check.err().map(|e| refusal_text(&e)), tip });
+                    for r in &k.research {
+                        let action = Action::Research(r.id.clone());
+                        if seen.contains(&action) {
+                            continue;
+                        }
+                        seen.push(action.clone());
+                        let checks: Vec<_> = own
+                            .iter()
+                            .filter(|&&o| g.building(o).is_some_and(|ob| g.building_kinds[ob.kind].research.iter().any(|x| x.id == r.id)))
+                            .map(|&o| g.check_research(o, &r.id))
+                            .collect();
+                        let ok = checks.iter().find_map(|c| c.as_ref().ok().copied());
+                        let tip = match ok {
+                            Some((_, level, cost)) => format!("{}{}: {}", r.name.to_uppercase(), if r.levels > 1 { format!(" {level}") } else { String::new() }, cost_text(cost)),
+                            None => r.name.to_uppercase(),
+                        };
+                        let blocked = if ok.is_some() { None } else { checks.iter().find_map(|c| c.clone().err()).map(|e| refusal_text(&e)) };
+                        out.push(Button { label: label(&r.name), key: ' ', action, blocked, tip });
+                    }
                 }
             }
             Selection::Units(_) => {
@@ -717,14 +800,17 @@ impl Play {
                 Err(r) => self.say(refusal_text(&r)),
             },
             Action::Train(uk, job) => {
-                if let Selection::Building(b) = self.selection
+                // To the least busy selected building that can take it.
+                let target = self.least_busy(|g, b| g.check_train(b, *uk).is_ok()).or_else(|| self.own_buildings().first().copied());
+                if let Some(b) = target
                     && let Err(r) = self.order(Command::Train { building: b, unit: *uk, job: *job })
                 {
                     self.refused(r);
                 }
             }
             Action::Research(id) => {
-                if let Selection::Building(b) = self.selection
+                let target = self.least_busy(|g, b| g.check_research(b, id).is_ok()).or_else(|| self.own_buildings().first().copied());
+                if let Some(b) = target
                     && let Err(r) = self.order(Command::Research { building: b, research: id.clone() })
                 {
                     self.refused(r);
@@ -801,7 +887,7 @@ impl Play {
             let k = &self.game.building_kinds[b.kind];
             let (x0, y0) = (b.x * 32 * SUB, b.y * 32 * SUB);
             if px >= x0 && py >= y0 && px < x0 + k.w * 32 * SUB && py < y0 + k.h * 32 * SUB && (b.owner == self.me || self.game.can_see(self.me, Target::Building(b.id))) {
-                return Selection::Building(b.id);
+                return Selection::Buildings(vec![b.id]);
             }
         }
         let best = self
@@ -819,7 +905,8 @@ impl Play {
         }
     }
 
-    /// The player's units in a box (world pixels); workers only, if there are any.
+    /// The player's units in a box (world pixels), or if there are none, the
+    /// player's buildings that the box touches.
     fn pick_box(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> Selection {
         let (l, r, t, b) = (x0.min(x1) * SUB, x0.max(x1) * SUB, y0.min(y1) * SUB, y0.max(y1) * SUB);
         let mine: Vec<u32> = self
@@ -830,9 +917,201 @@ impl Play {
             .filter(|u| u.owner == self.me && !u.hidden && u.pos.x >= l && u.pos.x <= r && u.pos.y >= t && u.pos.y <= b)
             .map(|u| u.id)
             .collect();
-        let workers: Vec<u32> = mine.iter().copied().filter(|&id| !self.game.units[self.game.world.unit(id).unwrap().kind].gather.is_empty()).collect();
-        let pick = if workers.is_empty() { mine } else { workers };
-        if pick.is_empty() { Selection::None } else { Selection::Units(pick) }
+        if !mine.is_empty() {
+            return Selection::Units(mine);
+        }
+        let buildings: Vec<u32> = self
+            .game
+            .buildings
+            .iter()
+            .filter(|bd| {
+                let k = &self.game.building_kinds[bd.kind];
+                let (bx0, by0) = (bd.x * 32 * SUB, bd.y * 32 * SUB);
+                bd.owner == self.me && bx0 <= r && by0 <= b && bx0 + k.w * 32 * SUB >= l && by0 + k.h * 32 * SUB >= t
+            })
+            .map(|bd| bd.id)
+            .collect();
+        if buildings.is_empty() { Selection::None } else { Selection::Buildings(buildings) }
+    }
+
+    /// Everything of the player's of the same kind as what's picked: buildings
+    /// anywhere, units in view.
+    fn all_like(&self, picked: &Selection, cam: Camera) -> Selection {
+        match picked {
+            Selection::Buildings(ids) if ids.len() == 1 => {
+                let Some(b) = self.game.building(ids[0]).filter(|b| b.owner == self.me) else { return picked.clone() };
+                Selection::Buildings(self.game.buildings.iter().filter(|o| o.owner == self.me && o.kind == b.kind).map(|o| o.id).collect())
+            }
+            Selection::Units(ids) if ids.len() == 1 => {
+                let Some(u) = self.game.world.unit(ids[0]).filter(|u| u.owner == self.me) else { return picked.clone() };
+                let (l, t) = (cam.x * SUB, cam.y * SUB);
+                let (r, b) = (l + VIEW_W * SUB, t + VIEW_H * SUB);
+                let kind = u.kind;
+                Selection::Units(
+                    self.game.world.units.iter().filter(|o| o.owner == self.me && !o.hidden && o.kind == kind && o.pos.x >= l && o.pos.x < r && o.pos.y >= t && o.pos.y < b).map(|o| o.id).collect(),
+                )
+            }
+            _ => picked.clone(),
+        }
+    }
+
+    /// With Shift held, what's picked is added to the selection, or taken out of it
+    /// if it was all in it already. Units and buildings don't mix: picking one
+    /// kind with the other selected starts again.
+    fn combine(&self, picked: Selection) -> Selection {
+        let own = |s: &Selection| -> bool {
+            match s {
+                Selection::Buildings(ids) => ids.iter().all(|&b| self.game.building(b).is_some_and(|b| b.owner == self.me)),
+                Selection::Units(ids) => ids.iter().all(|&u| self.game.world.unit(u).is_some_and(|u| u.owner == self.me)),
+                Selection::None => true,
+            }
+        };
+        if !self.shift || !own(&picked) || !own(&self.selection) {
+            return picked;
+        }
+        let merge = |old: &[u32], new: &[u32]| -> Vec<u32> {
+            if new.iter().all(|id| old.contains(id)) {
+                old.iter().copied().filter(|id| !new.contains(id)).collect()
+            } else {
+                let mut v = old.to_vec();
+                v.extend(new.iter().copied().filter(|id| !old.contains(id)));
+                v
+            }
+        };
+        let out = match (&self.selection, &picked) {
+            (_, Selection::None) => self.selection.clone(),
+            (Selection::Buildings(old), Selection::Buildings(new)) => Selection::Buildings(merge(old, new)),
+            (Selection::Units(old), Selection::Units(new)) => Selection::Units(merge(old, new)),
+            _ => picked,
+        };
+        match out {
+            Selection::Buildings(v) | Selection::Units(v) if v.is_empty() => Selection::None,
+            other => other,
+        }
+    }
+
+    /// The kinds in the selection, with how many of each, in the order the panel
+    /// shows them: most first.
+    pub fn makeup(&self) -> Vec<(usize, usize)> {
+        let g = &self.game;
+        let kinds: Vec<usize> = match &self.selection {
+            Selection::Units(ids) => ids.iter().filter_map(|&id| g.world.unit(id)).map(|u| u.kind).collect(),
+            Selection::Buildings(ids) => ids.iter().filter_map(|&id| g.building(id)).map(|b| b.kind).collect(),
+            Selection::None => Vec::new(),
+        };
+        let mut counts: Vec<(usize, usize)> = Vec::new();
+        for k in kinds {
+            match counts.iter_mut().find(|c| c.0 == k) {
+                Some(c) => c.1 += 1,
+                None => counts.push((k, 1)),
+            }
+        }
+        counts.sort_by_key(|&(k, n)| (std::cmp::Reverse(n), k));
+        counts
+    }
+
+    /// Where each kind of the make-up is shown in the panel.
+    fn makeup_rect(i: usize) -> (i32, i32, i32, i32) {
+        let (col, row) = (i as i32 / MAKEUP_ROWS, i as i32 % MAKEUP_ROWS);
+        (INFO_X + col * MAKEUP_W, VIEW_H + 20 + row * 11, MAKEUP_W - 4, 11)
+    }
+
+    /// Narrows the selection to one kind, or with Shift takes that kind out.
+    pub fn narrow(&mut self, kind: usize) {
+        let g = &self.game;
+        let shift = self.shift;
+        let keep = |k: usize| (k == kind) != shift;
+        self.selection = match &self.selection {
+            Selection::Units(ids) => Selection::Units(ids.iter().copied().filter(|&id| g.world.unit(id).is_some_and(|u| keep(u.kind))).collect()),
+            Selection::Buildings(ids) => Selection::Buildings(ids.iter().copied().filter(|&id| g.building(id).is_some_and(|b| keep(b.kind))).collect()),
+            Selection::None => Selection::None,
+        };
+        if matches!(&self.selection, Selection::Units(v) | Selection::Buildings(v) if v.is_empty()) {
+            self.selection = Selection::None;
+        }
+    }
+
+    /// Shift and Ctrl, as they are now.
+    pub fn set_modifiers(&mut self, shift: bool, ctrl: bool) {
+        self.shift = shift;
+        self.ctrl = ctrl;
+    }
+
+    /// A control group key.
+    fn group(&mut self, n: u8) {
+        let i = n as usize % GROUPS;
+        // What of the selection can go in a group: the player's own.
+        let own = match &self.selection {
+            Selection::Units(_) => Selection::Units(self.own_selected()),
+            Selection::Buildings(_) => Selection::Buildings(self.own_buildings()),
+            Selection::None => Selection::None,
+        };
+        let own = match own {
+            Selection::Units(v) | Selection::Buildings(v) if v.is_empty() => Selection::None,
+            other => other,
+        };
+        if self.ctrl {
+            self.groups[i] = own;
+            self.say(format!("GROUP {n} SET"));
+            return;
+        }
+        if self.shift {
+            let joined = match (&self.groups[i], &own) {
+                (_, Selection::None) => return,
+                (Selection::None, _) => own.clone(),
+                (Selection::Units(a), Selection::Units(b)) => Selection::Units(a.iter().chain(b.iter().filter(|x| !a.contains(x))).copied().collect()),
+                (Selection::Buildings(a), Selection::Buildings(b)) => Selection::Buildings(a.iter().chain(b.iter().filter(|x| !a.contains(x))).copied().collect()),
+                _ => {
+                    self.say("A GROUP HOLDS UNITS OR BUILDINGS, NOT BOTH");
+                    return;
+                }
+            };
+            self.groups[i] = joined;
+            self.say(format!("ADDED TO GROUP {n}"));
+            return;
+        }
+        // Select it, without what's gone.
+        let g = &self.game;
+        let alive = match &self.groups[i] {
+            Selection::Units(v) => Selection::Units(v.iter().copied().filter(|&id| g.world.unit(id).is_some()).collect()),
+            Selection::Buildings(v) => Selection::Buildings(v.iter().copied().filter(|&id| g.building(id).is_some()).collect()),
+            Selection::None => Selection::None,
+        };
+        let alive = match alive {
+            Selection::Units(v) | Selection::Buildings(v) if v.is_empty() => Selection::None,
+            other => other,
+        };
+        self.groups[i] = alive.clone();
+        if alive == Selection::None {
+            self.say(format!("GROUP {n} IS EMPTY. CTRL+{n} PUTS THE SELECTION IN IT"));
+            return;
+        }
+        self.placing = None;
+        self.selection = alive;
+        // Twice quickly: the camera goes there.
+        if self.last_group.is_some_and(|(m, t)| m == n && self.ui_tick <= t + DOUBLE) {
+            self.look_at = self.selection_center();
+        }
+        self.last_group = Some((n, self.ui_tick));
+    }
+
+    /// The middle of the selection, in world pixels: of its first part, if it's
+    /// spread out.
+    fn selection_center(&self) -> Option<(i32, i32)> {
+        let g = &self.game;
+        let points: Vec<(i32, i32)> = match &self.selection {
+            Selection::Units(v) => v.iter().filter_map(|&id| g.world.unit(id)).map(|u| (u.pos.x / SUB, u.pos.y / SUB)).collect(),
+            Selection::Buildings(v) => v.iter().filter_map(|&id| g.building(id)).map(|b| {
+                let c = g.building_center(b);
+                (c.x / SUB, c.y / SUB)
+            }).collect(),
+            Selection::None => Vec::new(),
+        };
+        let first = *points.first()?;
+        // Only those near the first, so a group across the map centres on one place.
+        let near: Vec<&(i32, i32)> = points.iter().filter(|p| (p.0 - first.0).abs() < VIEW_W && (p.1 - first.1).abs() < VIEW_H).collect();
+        let n = near.len() as i32;
+        Some((near.iter().map(|p| p.0).sum::<i32>() / n, near.iter().map(|p| p.1).sum::<i32>() / n))
     }
 
     // ---- Input, in logical pixels ----
@@ -856,6 +1135,14 @@ impl Play {
             return true;
         }
         if ly >= VIEW_H {
+            // A kind in the selection's make-up: narrow to it.
+            let makeup = self.makeup();
+            if makeup.len() > 1
+                && let Some(i) = (0..makeup.len()).find(|&i| inside(Play::makeup_rect(i), (lx, ly)))
+            {
+                self.narrow(makeup[i].0);
+                return true;
+            }
             let card = self.card();
             for (i, b) in card.iter().enumerate() {
                 if inside(button_rect(i), (lx, ly)) {
@@ -886,7 +1173,17 @@ impl Play {
         self.pointer = Some((lx, ly));
         let Some((x0, y0)) = self.drag.take() else { return };
         let (x1, y1) = (lx.clamp(0, VIEW_W - 1) + cam.x, ly.clamp(0, VIEW_H - 1) + cam.y);
-        self.selection = if (x1 - x0).abs() < 4 && (y1 - y0).abs() < 4 { self.pick(x0, y0) } else { self.pick_box(x0, y0, x1, y1) };
+        let click = (x1 - x0).abs() < 4 && (y1 - y0).abs() < 4;
+        let mut picked = if click { self.pick(x0, y0) } else { self.pick_box(x0, y0, x1, y1) };
+        if click {
+            // A double click, or Ctrl and a click: all of that kind.
+            let double = self.last_click.as_ref().is_some_and(|(s, t)| *s == picked && self.ui_tick <= t + DOUBLE);
+            self.last_click = Some((picked.clone(), self.ui_tick));
+            if double || self.ctrl {
+                picked = self.all_like(&picked, cam);
+            }
+        }
+        self.selection = self.combine(picked);
     }
 
     /// The right button: cancels placing, or clears the selection.
@@ -920,6 +1217,7 @@ impl Play {
                 self.done = true;
             }
             Key::Backspace => return false,
+            Key::Group(n) => self.group(n),
             Key::Letter(c) => {
                 let c = c.to_ascii_uppercase();
                 let card = self.card();
@@ -974,8 +1272,8 @@ impl Play {
     fn draw_marks(&self, fb: &mut Framebuffer, cam: Camera) {
         let g = &self.game;
         match &self.selection {
-            Selection::Building(b) => {
-                if let Some(bd) = g.building(*b) {
+            Selection::Buildings(ids) => {
+                for bd in ids.iter().filter_map(|&b| g.building(b)) {
                     let k = &g.building_kinds[bd.kind];
                     let (x, y) = (bd.x * 32 - cam.x, bd.y * 32 - cam.y);
                     if y < VIEW_H {
@@ -1107,8 +1405,14 @@ impl Play {
         };
         let pct = |done: u32, total: u32| 100 * done / total.max(1);
         match &self.selection {
-            Selection::Building(b) => {
-                if let Some(bd) = g.building(*b) {
+            Selection::Buildings(ids) if ids.len() > 1 => {
+                let busy: usize = ids.iter().filter_map(|&b| g.building(b)).map(|b| b.active.len()).sum();
+                let waiting: usize = ids.iter().filter_map(|&b| g.building(b)).map(|b| b.queue.len()).sum();
+                line(fb, &format!("{} BUILDINGS, MAKING {busy}, {waiting} WAITING. ORDERS GO TO THE LEAST BUSY.", ids.len()), palette::WHITE);
+                self.draw_makeup(fb, |k| g.building_kinds[k].name.to_uppercase(), |_| None);
+            }
+            Selection::Buildings(ids) => {
+                if let Some(bd) = g.building(ids[0]) {
                     let k = &g.building_kinds[bd.kind];
                     line(fb, &k.name.to_uppercase(), palette::WHITE);
                     line(fb, &format!("HEALTH {}/{}", bd.hp.max(0) / 1000, k.hp / 1000), palette::TEXT_DIM);
@@ -1156,8 +1460,21 @@ impl Play {
                         line(fb, "THE BOT CONTROLS IT", palette::TEXT_DIM);
                     }
                 } else {
-                    let workers = self.workers_selected().len();
-                    line(fb, &format!("{} SELECTED{}", ids.len(), if workers > 0 { format!(", {workers} WORKERS") } else { String::new() }), palette::WHITE);
+                    line(fb, &format!("{} SELECTED. CLICK A KIND TO KEEP ONLY THOSE, SHIFT-CLICK TO DROP THEM.", ids.len()), palette::WHITE);
+                    // Each kind's health, all together.
+                    let health = |k: usize| -> Option<u32> {
+                        let (mut hp, mut max) = (0i64, 0i64);
+                        for &id in ids.iter() {
+                            if let (Some(u), Some(f)) = (g.world.unit(id), g.fighter(id))
+                                && u.kind == k
+                            {
+                                hp += f.hp.max(0);
+                                max += g.max_hp(k);
+                            }
+                        }
+                        (max > 0).then(|| (100 * hp / max) as u32)
+                    };
+                    self.draw_makeup(fb, |k| g.world.kinds[k].name.to_uppercase(), health);
                 }
             }
             Selection::None => {
@@ -1177,6 +1494,28 @@ impl Play {
                 let s: String = tip.chars().take(max_chars).collect();
                 text(fb, INFO_X, VIEW_H + PANEL_H - 14, &s, if b.blocked.is_some() { palette::BAR_BUILD } else { palette::WHITE });
             }
+        }
+    }
+
+    /// The selection's make-up: each kind, how many, and (for units) their health.
+    fn draw_makeup(&self, fb: &mut Framebuffer, name: impl Fn(usize) -> String, health: impl Fn(usize) -> Option<u32>) {
+        let makeup = self.makeup();
+        let shown = (MAKEUP_ROWS * ((CARD_X - 8 - INFO_X) / MAKEUP_W)) as usize;
+        for (i, &(k, n)) in makeup.iter().enumerate().take(shown) {
+            let (x, y, w, h) = Play::makeup_rect(i);
+            if i + 1 == shown && makeup.len() > shown {
+                text(fb, x, y, &format!("AND {} MORE KINDS", makeup.len() - i), palette::TEXT_DIM);
+                break;
+            }
+            if self.pointer.is_some_and(|p| inside((x - 2, y - 2, w, h), p)) {
+                fb.fill_rect(x - 2, y - 2, w, h, palette::PANEL_LIGHT);
+            }
+            let mut s = format!("{n} {}", name(k));
+            if let Some(pc) = health(k) {
+                s += &format!(" {pc}%");
+            }
+            let s: String = s.chars().take(((MAKEUP_W - 6) / ADVANCE) as usize).collect();
+            text(fb, x, y, &s, palette::TEXT_DIM);
         }
     }
 
@@ -1317,7 +1656,7 @@ mod tests {
         assert!(p.play.paused);
         let (cc, at) = p.building_at("command_center");
         p.click_world(at.0, at.1);
-        assert_eq!(p.play.selection, Selection::Building(cc));
+        assert_eq!(p.play.selection, Selection::Buildings(vec![cc]));
         let scv = p.play.game.world.kind_index("scv").unwrap();
         p.click_button(Action::Train(scv, Some(Resource::Matter)));
         assert_eq!(p.play.game.player(1).matter(), 0);
@@ -1457,7 +1796,7 @@ mod tests {
         assert_eq!(play.recorder.replay.setup.bots[me as usize - 1], "tactics");
         // Some orders: a Drone, and two workers to energy.
         let (hatch, _) = play.game.buildings.iter().find(|b| b.owner == me).map(|b| (b.id, b.kind)).unwrap();
-        play.selection = Selection::Building(hatch);
+        play.selection = Selection::Buildings(vec![hatch]);
         let drone = play.game.world.kind_index("drone").unwrap();
         play.act(&Action::Train(drone, Some(Resource::Matter)));
         for _ in 0..24 * 30 {
@@ -1648,6 +1987,146 @@ mod tests {
         assert_eq!(unit_sheet(&g, k("firebat"))[2], "SPECIAL 16 EVERY 0.92S, RANGE 1, HITS GROUND, CONE 1");
         let sunken = g.building_kind_index(1, "sunken_colony").unwrap();
         assert_eq!(building_sheet(&g, sunken)[0], "SUNKEN COLONY (BUILDING)");
+    }
+
+    /// Somewhere near the player's start where a building of this kind fits, with
+    /// room around it.
+    fn open_spot(g: &Game, kind: usize) -> (i32, i32) {
+        let (sx, sy) = g.start_tile(1).unwrap();
+        let fits = |x: i32, y: i32| (-2..=2).all(|oy| (-2..=2).all(|ox| g.can_place(1, kind, x + ox, y + oy)));
+        (0..20).flat_map(|d| [(sx + 10 + d, sy + 2), (sx + 2, sy + 10 + d), (sx + 10 + d, sy + 10)]).find(|&(x, y)| fits(x, y)).expect("room for it")
+    }
+
+    /// Henry's wishlist: several buildings selected at once, with orders spread
+    /// across them. A double click selects every building of a kind, a Shift-click
+    /// takes one out again, and a box round buildings (and no units) selects them.
+    #[test]
+    fn orders_for_several_buildings_go_to_the_least_busy() {
+        let mut p = Player::new(0);
+        p.wait(1);
+        let cc = p.kind("command_center");
+        let (x, y) = open_spot(&p.play.game, cc);
+        let second = p.play.game.add_building(cc, 1, x, y, true);
+        let first = p.play.game.buildings.iter().find(|b| b.owner == 1 && b.kind == cc && b.id != second).unwrap().id;
+        // A double click on the new one: both.
+        let center = |g: &Game, b: u32| {
+            let c = g.building_center(g.building(b).unwrap());
+            (c.x / SUB, c.y / SUB)
+        };
+        let (cx, cy) = center(&p.play.game, second);
+        p.click_world(cx, cy);
+        assert_eq!(p.play.selection, Selection::Buildings(vec![second]));
+        p.click_world(cx, cy);
+        let Selection::Buildings(mut both) = p.play.selection.clone() else { panic!() };
+        both.sort();
+        assert_eq!(both, vec![first.min(second), first.max(second)]);
+        assert!(p.play.makeup() == vec![(cc, 2)]);
+        // Four SCVs: two each, the least busy first.
+        let scv = p.play.game.world.kind_index("scv").unwrap();
+        p.play.game.players[0].matter_milli += 1_000_000;
+        let before = p.play.recorder.replay.entries.len();
+        for _ in 0..4 {
+            p.click_button(Action::Train(scv, Some(Resource::Matter)));
+        }
+        let to: Vec<u32> = p.play.recorder.replay.entries[before..]
+            .iter()
+            .map(|e| match e.command {
+                Command::Train { building, .. } => building,
+                _ => panic!(),
+            })
+            .collect();
+        assert_eq!(to.iter().filter(|&&b| b == first).count(), 2, "{to:?}");
+        assert_eq!(to.iter().filter(|&&b| b == second).count(), 2, "{to:?}");
+        // Shift-click the new one: it's taken out.
+        p.wait(1);
+        p.play.set_modifiers(true, false);
+        p.click_world(cx, cy);
+        p.play.set_modifiers(false, false);
+        assert_eq!(p.play.selection, Selection::Buildings(vec![first]));
+        // A box round the new one alone, where no units are.
+        p.wait(1);
+        let (kw, kh) = (p.play.game.building_kinds[cc].w * 32, p.play.game.building_kinds[cc].h * 32);
+        let (bx, by) = (x * 32 - 4, y * 32 - 4);
+        p.look_at(bx + kw / 2, by + kh / 2);
+        let cam = p.cam;
+        let units_there = p.play.game.world.units.iter().any(|u| u.owner == 1 && (u.pos.x / SUB) >= bx && (u.pos.x / SUB) <= bx + kw + 8 && (u.pos.y / SUB) >= by && (u.pos.y / SUB) <= by + kh + 8);
+        assert!(!units_there, "the new one is out of the way");
+        assert!(p.play.left_down((bx - cam.x, by - cam.y), cam));
+        p.play.left_up((bx + kw + 8 - cam.x, by + kh + 8 - cam.y), cam);
+        assert_eq!(p.play.selection, Selection::Buildings(vec![second]));
+    }
+
+    /// Henry's wishlist: what a selection of several units is made of, shown in the
+    /// panel, where a click on a kind keeps only those and a Shift-click drops them.
+    #[test]
+    fn the_panel_shows_what_a_selection_is_made_of() {
+        let mut p = Player::new(0);
+        p.wait(1);
+        let (marine, scv) = (p.play.game.world.kind_index("marine").unwrap(), p.play.game.world.kind_index("scv").unwrap());
+        let (sx, sy) = p.play.game.start_tile(1).unwrap();
+        let at = Pos::tile_center(sx + 3, sy + 6);
+        let marines: Vec<u32> = (0..3).map(|i| p.play.game.spawn_unit(1, marine, Pos::new(at.x + i * 12 * SUB, at.y))).collect();
+        let scvs: Vec<u32> = p.play.game.world.units.iter().filter(|u| u.owner == 1 && u.kind == scv).map(|u| u.id).collect();
+        let mut all = scvs.clone();
+        all.extend(&marines);
+        p.play.selection = Selection::Units(all);
+        assert_eq!(p.play.makeup(), vec![(scv, scvs.len()), (marine, 3)]);
+        // Shift-click the Marines' line: they're dropped.
+        let (x, y, w, h) = Play::makeup_rect(1);
+        p.play.set_modifiers(true, false);
+        assert!(p.play.left_down((x + w / 2, y + h / 2), p.cam));
+        p.play.set_modifiers(false, false);
+        assert_eq!(p.play.selection, Selection::Units(scvs.clone()));
+        // Back, and a click keeps only them.
+        let mut all = scvs.clone();
+        all.extend(&marines);
+        p.play.selection = Selection::Units(all);
+        assert!(p.play.left_down((x + w / 2, y + h / 2), p.cam));
+        assert_eq!(p.play.selection, Selection::Units(marines.clone()));
+        // The workers' buttons go with the workers: Marines alone can only scout.
+        assert!(p.play.card().iter().all(|b| b.action == Action::Scout));
+    }
+
+    /// Henry's wishlist: control groups. Ctrl and a digit set one, Shift and a digit
+    /// add to it, the digit selects it, and the digit twice moves the camera to it.
+    /// No button uses W, A, S or D, which move the camera.
+    #[test]
+    fn control_groups() {
+        let mut p = Player::new(1);
+        p.wait(1);
+        let drones: Vec<u32> = p.play.game.world.units.iter().filter(|u| u.owner == 1 && p.play.game.jobs.contains_key(&u.id)).map(|u| u.id).collect();
+        let hatch = p.play.game.buildings.iter().find(|b| b.owner == 1).unwrap().id;
+        p.play.selection = Selection::Units(drones[..2].to_vec());
+        p.play.set_modifiers(false, true);
+        assert!(p.play.key(Key::Group(1)));
+        p.play.set_modifiers(false, false);
+        p.play.selection = Selection::Units(drones[2..4].to_vec());
+        p.play.set_modifiers(true, false);
+        assert!(p.play.key(Key::Group(1)));
+        // Buildings and units don't mix in a group.
+        p.play.selection = Selection::Buildings(vec![hatch]);
+        assert!(p.play.key(Key::Group(1)));
+        assert!(p.play.message.as_ref().unwrap().0.contains("NOT BOTH"));
+        p.play.set_modifiers(false, true);
+        assert!(p.play.key(Key::Group(4)));
+        p.play.set_modifiers(false, false);
+        p.play.selection = Selection::None;
+        assert!(p.play.key(Key::Group(1)));
+        assert_eq!(p.play.selection, Selection::Units(drones[..4].to_vec()));
+        assert_eq!(p.play.look_at, None);
+        p.wait(4);
+        assert!(p.play.key(Key::Group(4)));
+        assert_eq!(p.play.selection, Selection::Buildings(vec![hatch]));
+        assert!(p.play.key(Key::Group(4)), "twice quickly");
+        let c = p.play.game.building_center(p.play.game.building(hatch).unwrap());
+        assert_eq!(p.play.look_at, Some((c.x / SUB, c.y / SUB)));
+        assert!(p.play.key(Key::Group(7)));
+        assert!(p.play.message.as_ref().unwrap().0.starts_with("GROUP 7 IS EMPTY"));
+        // No button takes the camera's keys, whatever is selected.
+        for sel in [Selection::None, Selection::Units(drones.clone()), Selection::Buildings(vec![hatch])] {
+            p.play.selection = sel;
+            assert!(p.play.card().iter().all(|b| !"WASD".contains(b.key)));
+        }
     }
 
     impl Player {

@@ -338,7 +338,11 @@ def skeleton(phase: float | None = None, body: dict | None = None) -> dict[str, 
                     lift = LIFT * math.sin(math.pi * (p - 0.5) / 0.5)
             n = f"{place}_{side}"
             j[f"{n}_hip"] = (ROOT_OF[place], u0, fv * 0.55, 27.0)
-            j[f"{n}_knee"] = (f"{n}_hip", u0 + du * 0.5, fv + 3.0 * sgn, 15.0 + lift * 1.2)
+            # The knee stands 3 px inside the foot: the legs splay down and out, as drawn (facing
+            # south the middle leg's foot is 5 px outside its knee, the front leg's 2 px). It
+            # first stood 3 px outside; Henry, on south's hind legs placed from 3D: "The green
+            # leg's foot is inward from the joint above it, but it looks like it should be outward".
+            j[f"{n}_knee"] = (f"{n}_hip", u0 + du * 0.5, fv - 3.0 * sgn, 15.0 + lift * 1.2)
             j[f"{n}_foot"] = (f"{n}_knee", u0 + du, fv, lift)
     return j if phase is None else carry(j, phase)
 

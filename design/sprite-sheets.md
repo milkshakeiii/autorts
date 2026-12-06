@@ -235,7 +235,8 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - **Henry on the redraws:** "The legs are much improved."
         - On the surge: "It looks like we added forward-backward motion to the body. That's not what we wanted. We wanted a subtle left-right sway like the SE and SW have. I think bob-only is better than the one with added forward-backward motion." So the surge is out of the rig, and east is back to its second walk (bob-only, kept as `east_v2`; the surge walk is kept as `east_v3`). Facing east and west the beast's left-right sway points into the screen, so there it can't show as left-right movement ([`rigging.md`](rigging.md), "Lessons").
         - North-east and north were drawn with the surge, so they're to draw again without it.
-        - On south's pinned rig: "The green one appears too far inside the shell and the blue one doesn't meet the leg at the point the leg meets the body". Now the front hips sit where the front legs meet the shell, and the hind legs start from their place in 3D and move just inside the outline. Waiting on Henry's look.
+        - On south's pinned rig: "The green one appears too far inside the shell and the blue one doesn't meet the leg at the point the leg meets the body". Now the front hips sit where the front legs meet the shell, and the hind legs start from their place in 3D and move just inside the outline.
+        - Then: "The green leg's foot is inward from the joint above it, but it looks like it should be outward". The 3D leg had each knee 3 px outside its foot, where the drawn legs splay the other way. Fixed in the skeleton: each knee now stands 3 px inside its foot. Waiting on Henry's look.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

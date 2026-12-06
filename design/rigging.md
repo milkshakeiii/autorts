@@ -23,6 +23,7 @@ A rig fixes that by construction:
    - Draw five facings and mirror the west side.
    - **Check that north and south face straight.** A facing that's off in its standing picture stays off in its walk. Henry, on the first north: "the north sprite's facing is a bit off in the first place".
 3. **Build the skeleton once in 3D.** Each joint has a position forward along the body, to its left, and up. Each leg has a hip, a knee and a foot; the body has a spine, a head and whatever it carries (tusks).
+   - Shape each leg the way the pictures draw it. The Megabeast's legs splay down and out: each foot stands outside its knee (lesson below).
 4. **Write the gait once in 3D**, and have the body ride it. The Megabeast uses a tripod gait: front and hind on one side step with the middle leg on the other.
    - The body sinks at each touchdown and rises between.
    - It rolls toward the side with two feet down, and shifts a little that way.
@@ -75,6 +76,12 @@ A rig fixes that by construction:
 - *Claude's proposal, untried:* a stronger roll, so the shell visibly rocks toward and away from the camera. That's the beast's own sway as a side view can show it.
 
 **PixelLab often draws less body motion than the rig asks for** (*Claude's measure*). In the first five walks it drew a quarter to two fifths of the bob, and an eighth to a half of the sideways sway. Facing north-east it drew 0.3 px of the 2.6 px it was asked for, though that rig was also off the picture. But it drew 3.0 px of east's 3.3 px surge, and only 1.0 px of north's 5.7 px sway. So measure what comes back in every facing, and raise the motion where too little shows.
+
+**Shape the 3D leg like the drawn legs.**
+- The Megabeast's rig first had each knee 3 px outside its foot. As drawn, its legs splay the other way: facing south the middle leg's foot is 5 px outside its knee, the front leg's 2 px.
+- Pinned legs hid the mistake. The hidden legs come straight from 3D, so they showed it first. Henry, on south's hind legs: "The green leg's foot is inward from the joint above it, but it looks like it should be outward".
+- So before animating, compare the 3D leg's shape with the visible legs in the pictures, not just where the feet stand.
+- Fixed: each knee now stands 3 px inside its foot. That moves the knees in east's and south-east's rigs, which were drawn before the fix; facing east the near knees sit about 3 px higher. Their walks stand as drawn.
 
 **Facing north and south the legs move little,** because the steps go toward and away from the camera. That's the view, not a fault.
 

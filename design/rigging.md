@@ -57,6 +57,7 @@ A rig fixes that by construction:
 **A leg the picture hides stays hidden.**
 - Facing north-east, the far legs don't show at all. The fitted camera put the far hind foot below the rump. In some drawn frames something dark pokes out there (Claude's read: that foot).
 - Now a hidden leg is its near twin moved across the body as the camera sees it, then raised until it stays at least 2 px inside the picture's outline in every frame.
+- Facing south, the hind legs are behind the body. The fitted camera put their knees on the shell's outline, and the first walk grew a pair of legs out of the shell's upper sides. Now they're placed by hand well inside the shell, and checked the same way.
 
 **One side per whole leg.**
 - Tell PixelLab each joint's side: `near`, `mid` or `far` from the camera. Draw order: near legs 2, the body 1, far legs 0. Depth: 128 at the body's middle, higher toward the camera.
@@ -69,9 +70,9 @@ A rig fixes that by construction:
   - How far the top of the shell moved sideways: 1.4 px facing south-east, 1.5 north, 0.8 south, 0.3 east and 0.3 north-east.
   - The bob shows in every facing (1.2 to 1.5 px).
 - So write each body motion in 3D, then check that every facing shows some sideways movement on screen. Facing east and west, sideways on screen means along the body.
-- For the Megabeast the body now also surges along its length: it drops back 1.5 px at each touchdown and catches up as the feet push. That's *Claude's pick*, untried in a drawing. It moves 2 times a cycle, against the sway's once, so it may not read the same. Facing east the rig's shell now moves 3.3 px sideways, where it moved 0.2.
+- For the Megabeast the body now also surges along its length: it drops back 1.5 px at each touchdown and catches up as the feet push. That's *Claude's pick*. It moves 2 times a cycle, against the sway's once, so it may not read the same. Facing east the rig's shell now moves 3.3 px sideways, where it moved 0.2. Drawn again from it, east's shell moves 3.0 px sideways (it moved 0.3) and north-east's 3.4 px (0.3). Waiting on Henry's eye.
 
-**PixelLab draws less body motion than the rig asks for** (*Claude's measure*). Over the five drawn facings it drew a quarter to two fifths of the bob, and an eighth to a half of the sideways sway. Facing north-east it drew 0.3 px of the 2.6 px it was asked for, though that rig was also off the picture. So ask for 2 to 4 times the motion you want to see, and measure what comes back.
+**PixelLab often draws less body motion than the rig asks for** (*Claude's measure*). In the first five walks it drew a quarter to two fifths of the bob, and an eighth to a half of the sideways sway. Facing north-east it drew 0.3 px of the 2.6 px it was asked for, though that rig was also off the picture. But it drew 3.0 px of east's 3.3 px surge, and only 1.0 px of north's 5.7 px sway. So measure what comes back in every facing, and raise the motion where too little shows.
 
 **Facing north and south the legs move little,** because the steps go toward and away from the camera. That's the view, not a fault.
 
@@ -88,12 +89,14 @@ A rig fixes that by construction:
 
 | Facing | Drawn from the rig | Henry |
 |---|---|---|
-| East (west mirrored) | twice: before and after the side and body-motion fixes | went on to the rest: "Yes, animate the rest" |
-| South-east, south (south-west mirrored) | once | no problems named |
-| North | once; standing picture since redrawn, rig pinned | "the legs are in the wrong place" |
-| North-east (north-west mirrored) | once; rig since pinned | "the top right leg is wrong", "the front left leg is misplaced" (north-west) |
+| East (west mirrored) | three times; the third with the surge | first two: "Yes, animate the rest"; then wanted more sway, like south-east's. Third waiting |
+| South-east (south-west mirrored) | once | the natural one: "a very slight lateral sway" |
+| South | once; rig since pinned, not drawn again yet | wants it redone "for the legs" |
+| North | twice; the second from the redrawn picture and the pinned rig | first: "the legs are in the wrong place". Second waiting |
+| North-east (north-west mirrored) | twice; the second from the pinned rig | first: "the top right leg is wrong", "the front left leg is misplaced" (north-west). Second waiting |
 
-The new rigs for east, north-east, north and north-west are in [`previews/megabeast_rig_pinned.png`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.png) and [`previews/megabeast_rig_pinned.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.gif): pinned to the picture where the first rig was off, and with the surge. They're waiting on Henry's look before they're drawn.
+- The rigs as first sent and as now are in [`previews/megabeast_rig_pinned.png`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.png) and [`previews/megabeast_rig_pinned.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.gif). South's new rig is waiting on Henry's look before it's drawn.
+- The redrawn facings beside their first walks are in [`previews/megabeast_rig_redraw.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_redraw.gif). All eight facings walking are in [`previews/megabeast_rig_walk8.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_walk8.gif).
 
 ## Using it for other units (Claude's proposals, untried)
 

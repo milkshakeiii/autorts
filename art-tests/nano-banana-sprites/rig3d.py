@@ -22,6 +22,7 @@ down, and the head nods a frame behind.
     python rig3d.py compare              # previews/megabeast_rig_east_compare.gif: east before and after the fixes
     python rig3d.py fit_north            # fits north's camera again, for the redrawn north
     python rig3d.py pinned               # previews/megabeast_rig_pinned.png/.gif: the rig pinned to the pictures
+    python rig3d.py redraw               # previews/megabeast_rig_redraw.gif: the redrawn facings, before and after
 
 The standing pictures are raw/pixellab/megabeast_se/stance (side_masters.py stance),
 112 px square. West-side pictures are the east side mirrored.
@@ -203,8 +204,21 @@ PIN = {
         "mid_right_hip": (62, 62), "mid_right_knee": (62, 74), "mid_right_foot": (65, 86),
         "front_right_hip": (79, 58), "front_right_knee": (85, 68), "front_right_foot": (90, 79),
     },
+    # Facing south the hind legs are behind the body. The fitted camera put their knees on the
+    # shell's outline, and the first walk grew a pair of legs out of the shell's upper sides.
+    # Here they sit well inside the shell. The two hanging shapes either side of the chin are
+    # the tusks (too close together for feet), so the rig's one tusk joint sits on the chin.
+    "south": {
+        "shell_top": (56, 18), "head": (56, 66), "tusk": (56, 79),
+        "front_right_hip": (31, 61), "front_right_knee": (30, 75), "front_right_foot": (29, 86),
+        "front_left_hip": (81, 61), "front_left_knee": (82, 75), "front_left_foot": (83, 86),
+        "mid_right_hip": (31, 50), "mid_right_knee": (21, 60), "mid_right_foot": (16, 72),
+        "mid_left_hip": (81, 50), "mid_left_knee": (91, 60), "mid_left_foot": (96, 72),
+        "hind_right_hip": (42, 40), "hind_right_knee": (38, 48), "hind_right_foot": (36, 56),
+        "hind_left_hip": (70, 40), "hind_left_knee": (74, 48), "hind_left_foot": (76, 56),
+    },
 }
-HIDDEN = {"north-east": {"front_left", "mid_left", "hind_left"}}
+HIDDEN = {"north-east": {"front_left", "mid_left", "hind_left"}, "south": {"hind_left", "hind_right"}}
 TUCK = 2  # px a hidden foot or knee stays inside the picture's outline
 LEG_JOINTS = ("hip", "knee", "foot")
 
@@ -248,11 +262,13 @@ def rest2d(d: str) -> dict[str, tuple[float, float]] | None:
     if d in HIDDEN:
         inside = outline(d)
         for leg in HIDDEN[d]:
-            tw = _twin(leg)
-            # Across the body as the camera sees it: the far foot from the near one, projected.
-            sx = proj[f"{leg}_foot"][0] - proj[f"{tw}_foot"][0]
-            sy = proj[f"{leg}_foot"][1] - proj[f"{tw}_foot"][1]
-            base = {j: (out[f"{tw}_{j}"][0] + sx, out[f"{tw}_{j}"][1] + sy) for j in LEG_JOINTS}
+            if f"{leg}_foot" in pins:  # placed by hand; still checked below
+                base = {j: out[f"{leg}_{j}"] for j in LEG_JOINTS}
+            else:  # across the body as the camera sees it: the far foot from the near one, projected
+                tw = _twin(leg)
+                sx = proj[f"{leg}_foot"][0] - proj[f"{tw}_foot"][0]
+                sy = proj[f"{leg}_foot"][1] - proj[f"{tw}_foot"][1]
+                base = {j: (out[f"{tw}_{j}"][0] + sx, out[f"{tw}_{j}"][1] + sy) for j in LEG_JOINTS}
             moves = [motion(d, k / FRAMES) for k in range(FRAMES)]
             for lift in range(0, 41):
                 if all(inside(base[j][0] + mv[f"{leg}_{j}"][0], base[j][1] - lift + mv[f"{leg}_{j}"][1])
@@ -611,7 +627,9 @@ def compare_east() -> None:
 def _sent(d: str, k: int | None = None) -> list[dict]:
     """The keypoints a facing's walk was first sent with (request.json), the west side mirrored."""
     src = MIRROR.get(d, d)
-    r = json.loads((OUT / src / "request.json").read_text())
+    kept = {"east": "east_v2", "north-east": "north-east_v1", "north": "north_v1", "south": "south_v1"}
+    folder = OUT / kept[src] if src in kept and (OUT / kept[src]).exists() else OUT / src
+    r = json.loads((folder / "request.json").read_text())
     kps = r["first_frame_keypoints"] if k is None else r["keypoints"][k]
     if d in MIRROR:
         kps = [{**kp, "x": 1 - kp["x"], "label": _swap(kp["label"])} for kp in kps]
@@ -625,7 +643,7 @@ def _first_picture(d: str) -> Image.Image:
     return im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if d in MIRROR else im
 
 
-PINNED = ["east", "north-east", "north", "north-west"]
+PINNED = ["east", "north-east", "north", "north-west", "south"]
 
 
 def pinned_previews() -> None:
@@ -636,7 +654,7 @@ def pinned_previews() -> None:
     S = 4
     w = CANVAS * S
     lines = ["Left: the rig each walk was sent.  Right: the new rig, with the body surging",
-             "along its length, and pinned to the picture facing north and north-east (north redrawn).",
+             "along its length, and pinned to the picture facing north, north-east and south (north redrawn).",
              *[t.strip() + "." for t in LEGEND.split(".  ") if t.strip()]]
     lines = [t[:-1] if t.endswith("..") else t for t in lines]
     top = 12 + 22 * len(lines)
@@ -668,8 +686,43 @@ def pinned_previews() -> None:
     print(g)
 
 
+REDRAWN = ["east", "west", "north-east", "north-west", "north"]
+
+
+def redraw_compare() -> None:
+    """previews/megabeast_rig_redraw.gif: each redrawn facing's first walk beside its new one
+    (the west side mirrored), and the new rig."""
+    kept = {"east": "east_v2", "north-east": "north-east_v1", "north": "north_v1"}
+    font = ImageFont.truetype("arial.ttf", 18)
+    S = 3
+    w = CANVAS * S
+    frames = []
+    for k in range(FRAMES):
+        sheet = Image.new("RGBA", (w * 3, 52 + w * len(REDRAWN)), (60, 60, 70, 255))
+        dr = ImageDraw.Draw(sheet)
+        dr.text((8, 6), "Left: the first walk.  Middle: drawn again from the new rig.  Right: the new rig.", fill="white",
+                font=font)
+        dr.text((8, 28), "East and west: the body surges.  North and north-east: the rig pinned to the picture.",
+                fill="white", font=font)
+        for row, d in enumerate(REDRAWN):
+            src = MIRROR.get(d, d)
+            for col, folder in enumerate((OUT / kept[src], OUT / src)):
+                im = Image.open(folder / f"walk_{k}.png").convert("RGBA")
+                if d in MIRROR:
+                    im = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+                cell = Image.new("RGBA", (w, w), (150, 125, 90, 255))
+                cell.alpha_composite(im.resize((w, w), Image.NEAREST))
+                sheet.alpha_composite(cell, (col * w, 52 + row * w))
+            sheet.alpha_composite(draw(None, d, keypoints(d, k / FRAMES), S), (2 * w, 52 + row * w))
+            dr.text((6, 56 + row * w), d, fill="yellow", font=font)
+        frames.append(sheet.convert("RGB"))
+    p = HERE / "previews" / "megabeast_rig_redraw.gif"
+    frames[0].save(p, save_all=True, append_images=frames[1:], duration=125, loop=0)
+    print(p)
+
+
 if __name__ == "__main__":
     cmd, args = sys.argv[1], sys.argv[2:]
     {"fit": fit, "rest": rest_sheet, "gait": gait_gif, "animate": lambda: animate(args or ["east"]), "walk": walk_gif,
      "compare": compare_east, "walk8": walk8_gif,
-     "fit_north": lambda: fit_camera("north"), "pinned": pinned_previews}[cmd]()
+     "fit_north": lambda: fit_camera("north"), "pinned": pinned_previews, "redraw": redraw_compare}[cmd]()

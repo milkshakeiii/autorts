@@ -186,7 +186,8 @@ def fit_camera(d: str) -> None:
 # foot where it stands. A leg the picture hides (HIDDEN) is its near twin moved across the
 # body as the fitted camera sees it, then raised until it stays inside the picture's outline
 # in every frame, so PixelLab keeps it hidden. With no twin in sight, it starts from its own
-# place in 3D and moves toward the body's middle, only as far as it has to. A joint left unpinned moves with the pinned
+# place in 3D and slides along the line to the body's middle to the outermost spot where it
+# stays hidden: hidden, but not buried. A joint left unpinned moves with the pinned
 # joints of its own leg, or of the body. The gait still comes from the 3D rig: each frame is
 # the pinned rest pose plus the rig's own movement in that frame.
 PIN = {
@@ -273,14 +274,18 @@ def rest2d(d: str) -> dict[str, tuple[float, float]] | None:
                 sx = proj[f"{leg}_foot"][0] - proj[f"{tw}_foot"][0]
                 sy = proj[f"{leg}_foot"][1] - proj[f"{tw}_foot"][1]
                 base = {j: (out[f"{tw}_{j}"][0] + sx, out[f"{tw}_{j}"][1] + sy) for j in LEG_JOINTS}
-                way = (0.0, -1.0)
-            else:  # its own place in 3D, moved toward the body's middle until hidden
+                way, steps = (0.0, -1.0), range(0, 81)
+            else:
+                # Its own place in 3D, slid along the line to the body's middle to the outermost
+                # spot where it stays hidden in every frame: up to 8 px out, or in as far as it
+                # must. Henry, on a south rig whose hind legs sat 6 px inside the shell's edge:
+                # "now the knee is back to being too far inside the body".
                 base = {j: out[f"{leg}_{j}"] for j in LEG_JOINTS}
                 fx, fy = base["knee"]
                 n = math.hypot(mx - fx, my - fy) or 1.0
-                way = ((mx - fx) / n, (my - fy) / n)
+                way, steps = ((mx - fx) / n, (my - fy) / n), range(-16, 81)
             moves = [motion(d, k / FRAMES) for k in range(FRAMES)]
-            for step in range(0, 81):
+            for step in steps:
                 ox, oy = way[0] * step / 2, way[1] * step / 2
                 if all(inside(base[j][0] + ox + mv[f"{leg}_{j}"][0], base[j][1] + oy + mv[f"{leg}_{j}"][1])
                        for mv in moves for j in ("knee", "foot")):

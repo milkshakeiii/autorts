@@ -58,7 +58,7 @@ A rig fixes that by construction:
 **A leg the picture hides stays hidden.**
 - Facing north-east, the far legs don't show at all. The fitted camera put the far hind foot below the rump. In some drawn frames something dark pokes out there (Claude's read: that foot).
 - Now a hidden leg is its near twin moved across the body as the camera sees it, then raised until it stays at least 2 px inside the picture's outline in every frame.
-- **Hidden, but not buried.** Facing south, the hind legs are behind the body. The fitted camera put their knees on the shell's outline, and the first walk grew a pair of legs out of the shell's upper sides. Placed by hand deep inside the shell, Henry: "The green one appears too far inside the shell". So a hidden leg with no visible twin starts from its own place in 3D, and moves toward the body's middle only as far as it must to stay 2 px inside the outline.
+- **Hidden, but not buried.** Facing south, the hind legs are behind the body. The fitted camera put their knees on the shell's outline, and the first walk grew a pair of legs out of the shell's upper sides. Placed by hand deep inside the shell, Henry: "The green one appears too far inside the shell". Left at its 3D place, 6 px inside the edge: "now the knee is back to being too far inside the body". So a hidden leg with no visible twin starts from its own place in 3D, then slides along the line to the body's middle, to the outermost spot where it stays 2 px inside the outline in every frame (at most 8 px out).
 
 **One side per whole leg.**
 - Tell PixelLab each joint's side: `near`, `mid` or `far` from the camera. Draw order: near legs 2, the body 1, far legs 0. Depth: 128 at the body's middle, higher toward the camera.

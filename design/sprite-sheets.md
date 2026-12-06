@@ -167,6 +167,8 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - The remake was turned from one of those seven, the straight south. That view is head-on and hides the legs and the body's length, so PixelLab had to invent the rest of the body. It was also a copy of a copy.
       - **Lesson:** turn from the picture that shows the most body, and from the original picture, not from one a model already turned.
     - **No picture settles the leg count, not even Nano Banana's.** Claude's read: Nano Banana's picture shows four or five legs. Every facing since was drawn by a model working from "six-legged" in the text. The bony thing behind the north-east original may be its hind legs drawn to look like a tail.
+    - **What the test is for now.** Henry: "this is actually less about six-legged units for me now and more about figuring out whether rigging can help improve the animation consistency. try a new one."
+    - **New masters, 6 Nano Banana calls (4 Nano Banana 2.1, 2 Pro).** Each is the Megabeast facing east, with text placing six legs as a rig needs them, each with a knee, and no tail (`run_nb.py P2`). All but one were drawn bigger than the 96 px canvas. [`previews/megabeast_side_masters.png`](../art-tests/nano-banana-sprites/previews/megabeast_side_masters.png) numbers them, as drawn and at game size, next to the old east. Waiting on Henry's pick. Next, PixelLab turns the pick into the other facings, and Henry checks them before any rigging.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).
 - Boats: whether they come per skin set or are shared by the game, and in which sizes.

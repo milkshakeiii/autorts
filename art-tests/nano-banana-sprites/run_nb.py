@@ -2,7 +2,9 @@
 """Nano Banana calls for the revised plan. After the soldier test only the standing
 masters are made: P0 (calibration, Dinosaur), P1 (3 per unit) and Pro's P1 (Megabeast x2).
 
-    python run_nb.py P0|P1|PRO_P1 [--dry-run]
+    python run_nb.py P0|P1|PRO_P1|P2 [--dry-run]
+
+P2 is the Megabeast facing east, with six clear legs and no tail, to turn and rig from.
 
 Raw outputs go to raw/<test>/. A call whose output already exists is skipped.
 """
@@ -48,7 +50,32 @@ def p1_prompt(unit: str) -> str:
             f"Do not draw the cross. {UNITS[unit]} {C} {S}")
 
 
+# P2: the Megabeast again, facing east, as one clear picture to turn and rig from. Henry
+# rejected the first turns ("I can't even tell how many legs it has"), and its tail-like
+# bone ("let's just get rid of the bony tail appentage"). So this text pins the body down:
+# six legs placed as a rig needs them, each with a knee, and no tail.
+MEGABEAST_SIDE = (
+    "Unit: a huge armoured beast, low and wide like a rhinoceros crossed with a beetle, with thick overlapping "
+    "bone-white plates on its back, a crest of glowing violet crystal spines and two great curved tusks. It has exactly "
+    "six legs, three on each side: a front pair under its shoulders, a middle pair under the middle of its body and a "
+    "hind pair under its rump, evenly spaced. The legs are thick and straight, each with a clear knee and a broad "
+    "flat foot, and stand straight down under the body. It has no tail: its body ends at the back in rounded plates, "
+    "and nothing sticks out behind it. Team-colour part: a stripe along its back plates, saturated pure blue; no other "
+    "blue anywhere.")
+
+
+def p2_prompt() -> str:
+    return ("Image 1 is the canvas; the red cross marks where the unit touches the ground. Draw the unit standing still, "
+            "facing straight to the right, so its whole near side is seen and its head points right. All three legs on "
+            "the near side are drawn in full and apart from each other; the three far-side legs show just behind them, "
+            "so six feet touch the ground. About 80 pixels across on a 96×96 pixel canvas, on the cross. Do not draw the "
+            f"cross. {MEGABEAST_SIDE} {C} {S}")
+
+
 def jobs(test: str) -> list[tuple]:
+    if test == "P2":
+        return ([(f"P2_megabeast_e_{i}", p2_prompt(), [TPL / "t_1x1.png"], "1:1", NB21) for i in (1, 2, 3, 4)]
+                + [(f"P2_megabeast_e_pro_{i}", p2_prompt(), [TPL / "t_1x1.png"], "1:1", PRO) for i in (1, 2)])
     if test == "P0":
         return [(f"P0_dinosaur_n{n}", p0_prompt(n), [], "1:1", NB21) for n in (128, 96, 64)]
     if test == "P1":

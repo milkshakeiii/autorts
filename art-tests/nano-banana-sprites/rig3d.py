@@ -511,10 +511,12 @@ def dig_skeleton(phase: float, depth: float = 1.0) -> dict[str, tuple[str | None
 
 
 def lunge_skeleton(phase: float, reach: list[float] = LUNGE_REACH, down: list[float] = DIG_DOWN,
-                   size: float = DIG_FWD) -> dict[str, tuple[str | None, float, float, float]]:
+                   size: float = DIG_FWD, legs: dict[str, float] = LUNGE_LEGS
+                   ) -> dict[str, tuple[str | None, float, float, float]]:
     """Every joint in 3D in north's lunge at this phase: the body moved forward by size px
-    times reach, and sunk as in the dig by down, the head and neck with the chest, the knees
-    half, the feet where they stand. The dig's by default; the gore's is quicker."""
+    times reach, and sunk as in the dig by down (raised where it's negative), the head and
+    neck with the chest, the hips by their legs' share, the knees half, the feet where they
+    stand. The dig's by default; the gore's is bigger."""
     k = int(round(phase * FRAMES)) % FRAMES
     dn, rc = down[k], reach[k]
     out = {}
@@ -523,7 +525,7 @@ def lunge_skeleton(phase: float, reach: list[float] = LUNGE_REACH, down: list[fl
         key = "chest" if name in ("neck", *HEAD_CHAIN) else SINK_OF.get(name, SINK_OF.get(part, "body"))
         sink, fwd = DIG_SINK[key] * dn, size * rc
         if name.endswith(("_hip", "_knee")):
-            fwd *= LUNGE_LEGS[part]
+            fwd *= legs[part]
         if name.endswith("_foot"):
             sink = fwd = 0.0
         elif name.endswith("_knee"):
@@ -534,51 +536,65 @@ def lunge_skeleton(phase: float, reach: list[float] = LUNGE_REACH, down: list[fl
 
 # The gore, its melee attack. Henry: "Yes, gore first", to Claude's idea: it lowers its head,
 # lunges half a step forward, and hooks its tusks up and through, then settles back. It's the
-# dig's motion, quicker, with the hook, so it's drawn from the rig as the dig had to be: from
-# text, the animation that moved the head made parts up. The body lunges with the head, the
-# legs' hips taking their share as in north's lunge. Facing east (and west) the head goes down
-# only as far as the dig's there (DIG_DEPTH), keeping the tusks off the ground; facing north,
-# where the head is hidden, the body lunges on its own, as in the dig.
-GORE_DOWN = [0.0, 0.6, 1.0, 0.8, -0.2, -0.5, -0.25, -0.05]  # head lowered (+) or raised (-), per frame
-GORE_PITCH = [0.0, 0.5, 1.0, 0.7, -0.6, -1.0, -0.5, -0.1]  # nose down (+), or up in the hook (-), per frame
-GORE_LUNGE = [0.0, -0.25, 0.1, 0.8, 1.0, 0.7, 0.3, 0.05]  # the body forward, per frame: wind-up, then lunge
-GORE_HEAD = 4.0  # px the head lowers at the bottom (and rises, by half that, in the hook)
-GORE_PITCH_MAX = math.radians(12.0)
-GORE_FWD = 3.0  # px the body lunges
-GORE_REACH = 2.0  # px the head reaches beyond the body
+# dig's motion with a lunge and a hook, so it's drawn from the rig as the dig had to be: from
+# text, the animation that moved the head made parts up. Facing east (and west) the head goes
+# down only as far as the dig's there (DIG_DEPTH), keeping the tusks off the ground; facing
+# north, where the head is hidden, the body lunges on its own, as in the dig.
+# The first rig (a 3 px lunge, a 12 degree hook), Henry: "i don't think it's vicious enough".
+# So it rears back, cocking its head, then drives its head down and lunges twice as far, the
+# legs following; then rips the tusks up 22 degrees past level with a twist of the head, the
+# front of the body rearing up with them, and holds it a frame before it settles.
+GORE_DOWN = [0.0, -0.3, 1.0, 0.7, -0.8, -0.9, -0.3, -0.05]  # head (and front) lowered (+) or raised (-)
+GORE_PITCH = [0.0, -0.4, 1.0, 0.6, -1.0, -0.9, -0.3, -0.05]  # nose down (+), or up (-): cocked, then the rip
+GORE_LUNGE = [0.0, -0.6, 0.3, 1.0, 1.0, 0.8, 0.35, 0.05]  # the body forward (+) or reared back (-)
+GORE_ROLL = [0.0, 0.0, 0.0, 0.3, 1.0, 0.7, 0.2, 0.0]  # the head's twist in the rip
+GORE_HEAD = 6.0  # px the head lowers at the bottom
+GORE_PITCH_MAX = math.radians(22.0)
+GORE_ROLL_MAX = math.radians(15.0)
+GORE_FWD = 6.0  # px the body lunges
+GORE_REACH = 4.0  # px the head reaches beyond the body
+GORE_LEGS = {"front": 1.0, "mid": 0.8, "hind": 0.6}  # the share of the lunge a leg's hip takes
 GORE_ACT = {"north": "gore_lunge"}
+# Facing east and north-east the head is at the picture's edge, and the tusks went off it, so
+# the lunge there is smaller, keeping every joint 3 px inside the 112 px picture; and facing
+# east the tusks go down no further than in the dig there (5.4 px), which kept them off the
+# ground, and swing up less in the rip, for the room.
+GORE_ROOM = {"east": 0.5, "north-east": 0.8}
+GORE_DEPTH = {"east": 0.35}
 
 
-def gore_skeleton(phase: float, depth: float = 1.0) -> dict[str, tuple[str | None, float, float, float]]:
-    """Every joint in 3D in the gore at this phase: the body lunged and its front sunk while
-    the head is low, the head and tusks lowered or raised, reaching, and pitched about the
-    head, the knees half, the feet where they stand. depth as in the dig."""
+def gore_skeleton(phase: float, depth: float = 1.0, room: float = 1.0
+                  ) -> dict[str, tuple[str | None, float, float, float]]:
+    """Every joint in 3D in the gore at this phase: the body lunged, its front sunk or reared
+    with the head, the head and tusks lowered or raised, reaching, pitched and twisted about
+    the head, the hips by their legs' share, the knees half, the feet where they stand. depth
+    as in the dig; room scales the lunge."""
     k = int(round(phase * FRAMES)) % FRAMES
-    down, pitch, lunge = GORE_DOWN[k], GORE_PITCH[k], GORE_LUNGE[k]
-    low = max(down, 0.0)
+    down, pitch, lunge, roll = GORE_DOWN[k], GORE_PITCH[k], GORE_LUNGE[k], GORE_ROLL[k]
     j = skeleton()
     out = {}
     for name, (parent, u, v, h) in j.items():
         part = name.split("_")[0]
-        sink, fwd = DIG_SINK[SINK_OF.get(name, SINK_OF.get(part, "body"))] * low, GORE_FWD * lunge
+        sink, fwd = DIG_SINK[SINK_OF.get(name, SINK_OF.get(part, "body"))] * down, GORE_FWD * room * lunge
         if name.endswith(("_hip", "_knee")):
-            fwd *= LUNGE_LEGS[part]
+            fwd *= GORE_LEGS[part]
         if name.endswith("_foot"):
             sink = fwd = 0.0
         elif name.endswith("_knee"):
             sink, fwd = sink / 2, fwd / 2
         elif name == "neck":
             sink += 0.5 * GORE_HEAD * depth * down
-            fwd += 0.5 * GORE_REACH * lunge
+            fwd += 0.5 * GORE_REACH * room * lunge
         out[name] = (parent, u + fwd, v, h - sink)
-    hu, hh = j["head"][1], j["head"][3]
-    sink = DIG_SINK["chest"] * low + GORE_HEAD * depth * down
-    a = GORE_PITCH_MAX * depth * pitch
+    hu, hv, hh = j["head"][1], j["head"][2], j["head"][3]
+    sink = DIG_SINK["chest"] * down + GORE_HEAD * depth * down
+    a, r = GORE_PITCH_MAX * depth * pitch, GORE_ROLL_MAX * roll
     for name in HEAD_CHAIN:
         parent, u, v, h = j[name]
-        du, dh = u - hu, h - hh
+        du, dv, dh = u - hu, v - hv, h - hh
         du, dh = du * math.cos(a) + dh * math.sin(a), dh * math.cos(a) - du * math.sin(a)
-        out[name] = (parent, hu + du + (GORE_FWD + GORE_REACH) * lunge, v, hh + dh - sink)
+        dv, dh = dv * math.cos(r) - dh * math.sin(r), dh * math.cos(r) + dv * math.sin(r)
+        out[name] = (parent, hu + du + (GORE_FWD + GORE_REACH) * room * lunge, hv + dv, hh + dh - sink)
     return out
 
 
@@ -591,9 +607,10 @@ def posed(phase: float | None, act: str = "walk", d: str | None = None) -> dict[
     if act == "dig":
         return dig_skeleton(phase, depth)
     if act == "gore":
-        return gore_skeleton(phase, depth)
+        side = MIRROR.get(d, d)
+        return gore_skeleton(phase, GORE_DEPTH.get(side, depth), GORE_ROOM.get(side, 1.0))
     if act == "gore_lunge":
-        return lunge_skeleton(phase, GORE_LUNGE, [max(x, 0.0) for x in GORE_DOWN], GORE_FWD)
+        return lunge_skeleton(phase, GORE_LUNGE, GORE_DOWN, GORE_FWD, GORE_LEGS)
     return lunge_skeleton(phase)
 
 
@@ -834,9 +851,11 @@ LUNGE_ACTION = "lunges forward slightly and settles back; its six legs stay plan
 
 
 GORE_DESC = DIG_DESC
-GORE_ACTION = ("goring with its tusks: lowers its head, lunges forward and hooks its tusks upward, then settles "
-               "back to the starting pose; its six legs stay planted; no dirt, no dust, no blood, no other effects")
-GORE_LUNGE_ACTION = "lunges forward sharply and settles back; its six legs stay planted; no other effects"
+GORE_ACTION = ("a vicious gore: rears back, drives its head down and lunges forward, then rips its tusks savagely "
+               "upward with a twist of its head, and settles back to the starting pose; its six feet stay planted; "
+               "no dirt, no dust, no blood, no other effects")
+GORE_LUNGE_ACTION = ("rears back, then lunges forward violently and settles back to the starting pose; its six feet "
+                     "stay planted; no other effects")
 # Each act's text: (description, action).
 TEXTS = {"dig": (DIG_DESC, DIG_ACTION), "lunge": (LUNGE_DESC, LUNGE_ACTION),
          "gore": (GORE_DESC, GORE_ACTION), "gore_lunge": (LUNGE_DESC, GORE_LUNGE_ACTION)}

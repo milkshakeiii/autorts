@@ -428,6 +428,11 @@ These are with build orders the bot works out for itself (below). With the hand-
 - **Notes after a match.** A screen with the result ("YOU LOST AS TERRAN AGAINST BOT V0 (ZERG) IN 5:05"), "How much fun was it?" with buttons 1 to 5, and a box to type in. Save and play again, or save and quit. The notes go to `replays/match-NNN.notes.txt` beside the replay, with the match, the factions, the start, the result, the time, the rating and the build. Closing the window on the notes screen saves them too.
 - **If it crashes,** what happened is written to `replays/crash.txt`.
 
+**First playtest (2026-12-06).** Henry played Zerg from start 2 against bot v0 (Terran) for 25 minutes and left the match with no winner. He rated it 5 for fun: "it felt like starcraft where the units control themselves, which is great." His wishlist is in `design.md`. His replay, recorded on Windows, plays to the same end state on Linux.
+
+- What happened: Henry built about 45 Sunken Colonies over the match, with up to 16 standing at once, and bot v0 attacked into them again and again. Terran lost about 410 units and Zerg about 230, not counting Drones. From 12 to 18 minutes bot v0 had between 2,400 and 3,700 matter unspent and only a small army. It reached 194 of 200 supply at 22 minutes and was wearing the Zerg base down when Henry left.
+- What it shows about the bot: when it decides to attack, it counts the enemy's army but not the enemy's buildings that shoot, and once a fight starts it doesn't pull back. It also doesn't spend its money fast enough when it has a lot.
+
 **The question this whole plan exists to answer:** is placing buildings and queueing units while the bot fights fun?
 
 ## Still open (from the design)

@@ -174,6 +174,13 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - 4 from PixelLab alone, 4 generations. Pixen, the model that drew the frog's first picture, was asked straight for an east-facing picture on a 96 px canvas.
       - [`previews/megabeast_side_masters_2.png`](../art-tests/nano-banana-sprites/previews/megabeast_side_masters_2.png) numbers all eight, each at the size it came out.
       - Claude's read: nb-pixel's look like P2's, heavy like a mammoth with thick legs that run together. Pixen's look more like beetles, with thin legs that stand apart and can be counted. But they face south-east more than east, and their colours wander from the palette.
+      - **Henry: nb-pixel over PixelLab.** "the nb-pixel ones look more like what I want". The PixelLab ones "don't look recolorable" and "the style just isn't as close to what I want." Of nb-pixel's, "nb-pixel 3 looks pretty good even though it's more mammoth-like and less beetle-like. It's also facing kind of SE. We could try again with asking for SE and with asking for it to be more beetle-like."
+    - **Turning doesn't have to start from east.** PixelLab's eight-way turn starts from any facing, and the first Megabeast and the Dinosaur were both turned from south-east. East was only picked to show every leg for the rig.
+    - **South-east rounds, all `side_masters.py`, 17 Nano Banana calls in all.** [`previews/megabeast_se_masters.png`](../art-tests/nano-banana-sprites/previews/megabeast_se_masters.png) numbers them:
+      - 1–2: nb-pixel 3's body text, now facing south-east.
+      - 3–6: "more beetle-like" text. All four got thin insect legs. Henry: "I do want the thick, stubby legs, not actual beetle legs."
+      - 7–10: a beetle's segmented domed shell on legs "thick, short and stubby like a tortoise's or an elephant's".
+      - 11–13: PixelLab Pixen with the same stubby text and a few named flat colours, 3 generations (Henry: "we could just try prompting pixelLab differently"). The first Pixen round had asked for "thick and straight" legs; its thin legs came from "rhinoceros crossed with a beetle".
       - Waiting on Henry's pick. Next, PixelLab turns the pick into the other facings, and Henry checks them before any rigging.
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).

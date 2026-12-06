@@ -140,9 +140,12 @@ pub fn face(map: &Map, x: i32, y: i32) -> Option<Face> {
 /// where the Dino's nose clips through the terrain sometimes."
 ///
 /// - Beside a face looking east or west a sprite is seen side on, so the point is as far
-///   back as the feet. The face slopes across its tile, from the cliff's height on the
-///   plateau's side to nothing on the low ground's, and the plateau is solid below its
-///   height.
+///   back as the feet, and nothing of it may be drawn over the face's tile or the plateau
+///   beyond, however high. The face was first taken as a slope a point could reach into
+///   as far as it was high, and a point above the cliff's height as passing over it; but
+///   a cliff here is drawn without its height, and Henry, on a Dinosaur standing at the
+///   foot of an east face with its tail 45 px up and 12 px into the face: "the dinosaur
+///   clipping bug is still there".
 /// - In the shadow under a north-facing edge, the plateau stands in front: a point drawn
 ///   below the edge is behind it.
 ///
@@ -150,9 +153,9 @@ pub fn face(map: &Map, x: i32, y: i32) -> Option<Face> {
 /// back a point is and how high it is can't be told apart, so nothing there counts.
 ///
 /// Beside a ramp, the plateau's top is level with the ramp's, so a point over it is in
-/// the rock only if it's more than `touch` px in. (The rigged Megabeast, wider than the
-/// template walk's, puts a middle foot 1 to 2 px over the plateau beside the ramp
-/// walking up it off centre.)
+/// the rock only if it's lower than the cliff and more than `touch` px in. (The rigged
+/// Megabeast, wider than the template walk's, puts a middle foot 1 to 2 px over the
+/// plateau beside the ramp walking up it off centre.)
 ///
 /// `touch` is how far, in pixels, it may touch the rock and not count.
 pub fn in_rock(map: &Map, feet: (f32, f32), x: f32, h: f32, touch: f32) -> bool {
@@ -161,15 +164,15 @@ pub fn in_rock(map: &Map, feet: (f32, f32), x: f32, h: f32, touch: f32) -> bool 
     if face(map, fx, fy) == Some(Face::North) {
         return feet.1 - h - touch >= (fy + 1) as f32 * C && matches!(tile_at(map, tx, fy + 1), Some(Tile::High | Tile::Cliff));
     }
-    if h + touch >= C || !low(tile_at(map, fx, fy)) {
+    let at_feet = tile_at(map, fx, fy);
+    if !low(at_feet) {
         return false;
     }
-    // A foot drawn a pixel below the ground point is still on the ground.
-    let allowed = h.max(0.0) + touch;
     match (tile_at(map, tx, fy), face(map, tx, fy)) {
-        (Some(Tile::High), _) => (if tx > fx { x - tx as f32 * C } else { (tx + 1) as f32 * C - x }) > touch,
-        (_, Some(Face::East)) => (tx + 1) as f32 * C - x > allowed,
-        (_, Some(Face::West)) => x - tx as f32 * C > allowed,
+        (Some(Tile::High), _) if at_feet == Some(Tile::Ramp) => h + touch < C && (if tx > fx { x - tx as f32 * C } else { (tx + 1) as f32 * C - x }) > touch,
+        (Some(Tile::High), _) => true,
+        (_, Some(Face::East)) => (tx + 1) as f32 * C - x > touch,
+        (_, Some(Face::West)) => x - tx as f32 * C > touch,
         _ => false,
     }
 }
@@ -282,8 +285,8 @@ fn highest(fs: &[&Frame], f: impl Fn(&Frame) -> f32) -> f32 {
 ///   lands the carried distance onto the plateau.
 ///
 /// On the low ground, where it walks up and crouches or lands and walks away, no part of
-/// it below the cliff's height reaches into the rock (`in_rock`): a long head or tail
-/// moves the takeoff or landing back from the cliff. `outline` gives a frame's opaque
+/// it reaches into the rock (`in_rock`): beside an east or west face, at any height, so a
+/// long head or tail moves the takeoff or landing back from the cliff. `outline` gives a frame's opaque
 /// pixels, each as its x from the ground point and its height above it.
 pub fn plan(c: &Crossing, lateral: f32, speed: f32, jump: &[Frame], walk: &[Frame], timing: &Timing, outline: &dyn Fn(&Frame) -> Vec<(f32, f32)>) -> JumpPath {
     let (x, y) = (c.tile.0 as f32 * C, c.tile.1 as f32 * C);
@@ -295,10 +298,9 @@ pub fn plan(c: &Crossing, lateral: f32, speed: f32, jump: &[Frame], walk: &[Fram
     let lands: Vec<&Frame> = jump[(timing.a1 + 1).min(n - 1)..].iter().collect();
     let walk: Vec<&Frame> = walk.iter().collect();
     let points = |fs: &[&Frame]| fs.iter().flat_map(|&f| outline(f)).collect::<Vec<_>>();
-    // How far frames reach along x (`sgn`), below the cliff's height, past their height:
-    // a face slopes one tile across for its height, so a point may be as far into the
-    // face's tile as it is high.
-    let reach = |fs: &[&Frame], sgn: f32| points(fs).into_iter().filter(|&(_, h)| h < C).map(|(dx, h)| sgn * dx - h.max(0.0) + CLEAR).fold(0.0, f32::max);
+    // How far frames reach along x (`sgn`), at any height: nothing may be drawn over an
+    // east or west face (`in_rock`).
+    let reach = |fs: &[&Frame], sgn: f32| points(fs).into_iter().map(|(dx, _)| sgn * dx + CLEAR).fold(0.0, f32::max);
     // How far below the ground point frames draw.
     let drop = |fs: &[&Frame]| points(fs).into_iter().map(|(_, h)| CLEAR - h).fold(f32::NEG_INFINITY, f32::max);
     fn both<'a>(a: &[&'a Frame], b: &[&'a Frame]) -> Vec<&'a Frame> {

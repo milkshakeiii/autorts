@@ -103,14 +103,16 @@ A rig fixes that by construction:
 
 | Facing | Drawn from the rig | Henry |
 |---|---|---|
-| East (west mirrored) | three times; back to the second, bob-only | the third, with the surge, taken out: "bob-only is better" |
+| East (west mirrored) | three times; the second, bob-only, is the one in use | the third, with the surge, taken out: "bob-only is better" |
 | South-east (south-west mirrored) | once | the natural one: "a very slight lateral sway" |
-| South | once; rig pinned twice since, not drawn again yet | wants it redone "for the legs"; the second pin fixes his two points on the first |
-| North | twice; the second from the redrawn picture and the pinned rig, with the surge | "The legs are much improved". To draw again without the surge |
-| North-east (north-west mirrored) | twice; the second from the pinned rig, with the surge | "The legs are much improved". To draw again without the surge |
+| South | twice; the second from the rig pinned to the picture, hind legs on Henry's marks | first: wanted redone "for the legs". Second waiting |
+| North | three times; the third from the redrawn picture and the pinned rig, without the surge | second: "The legs are much improved". Third waiting |
+| North-east (north-west mirrored) | three times; the third from the pinned rig, without the surge | second: "The legs are much improved". Third waiting |
 
-- The rigs as first sent and as now are in [`previews/megabeast_rig_pinned.png`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.png) and [`previews/megabeast_rig_pinned.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.gif). South's new rig is waiting on Henry's look before it's drawn.
-- The redrawn facings beside their first walks are in [`previews/megabeast_rig_redraw.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_redraw.gif). All eight facings walking are in [`previews/megabeast_rig_walk8.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_walk8.gif).
+- The rigs as first sent and as drawn last are in [`previews/megabeast_rig_pinned.png`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.png) and [`previews/megabeast_rig_pinned.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_pinned.gif).
+- South, north-east, north-west and north beside their first walks: [`previews/megabeast_rig_redraw.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_redraw.gif). All eight facings walking: [`previews/megabeast_rig_walk8.gif`](../art-tests/nano-banana-sprites/previews/megabeast_rig_walk8.gif).
+- *Claude's measure* of the walks in use, how far the top of the shell moves: sideways 1.4 px facing south-east and south, 1.0 north, 0.3 east, 0.2 north-east; up and down 1.0 to 1.5 px in every facing.
+- PixelLab: 421 generations used of 425 (the cap raised 5 on Henry's "Yes, draw all three").
 
 ## Using it for other units (Claude's proposals, untried)
 

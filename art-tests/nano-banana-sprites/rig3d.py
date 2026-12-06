@@ -717,13 +717,13 @@ def pinned_previews() -> None:
     print(g)
 
 
-REDRAWN = ["east", "west", "north-east", "north-west", "north"]
+REDRAWN = ["south", "north-east", "north-west", "north"]
 
 
 def redraw_compare() -> None:
     """previews/megabeast_rig_redraw.gif: each redrawn facing's first walk beside its new one
-    (the west side mirrored), and the new rig."""
-    kept = {"east": "east_v2", "north-east": "north-east_v1", "north": "north_v1"}
+    (the west side mirrored), and the rig it was drawn from."""
+    kept = {"north-east": "north-east_v1", "north": "north_v1", "south": "south_v1"}
     font = ImageFont.truetype("arial.ttf", 18)
     S = 3
     w = CANVAS * S
@@ -731,10 +731,9 @@ def redraw_compare() -> None:
     for k in range(FRAMES):
         sheet = Image.new("RGBA", (w * 3, 52 + w * len(REDRAWN)), (60, 60, 70, 255))
         dr = ImageDraw.Draw(sheet)
-        dr.text((8, 6), "Left: the first walk.  Middle: drawn again from the new rig.  Right: the new rig.", fill="white",
-                font=font)
-        dr.text((8, 28), "East and west: the body surges.  North and north-east: the rig pinned to the picture.",
+        dr.text((8, 6), "Left: the first walk.  Middle: drawn again from the rig pinned to the picture.",
                 fill="white", font=font)
+        dr.text((8, 28), "Right: that rig.  North's standing picture was redrawn too.", fill="white", font=font)
         for row, d in enumerate(REDRAWN):
             src = MIRROR.get(d, d)
             for col, folder in enumerate((OUT / kept[src], OUT / src)):

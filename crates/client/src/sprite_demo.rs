@@ -5,7 +5,8 @@
 //! thte animations string together acceptably as well."
 //!
 //! Left-click or drag to select, right-click to move, F to attack in place (the
-//! Megabeast's crystal shot, the only attack so far), D to attack in melee in place (the
+//! Megabeast's crystal shot, the only attack so far: it lobs a crystal from its back to a
+//! spot ahead, where the crystal shatters), D to attack in melee in place (the
 //! Megabeast's tusk gore), S to make its special in place (the Megabeast's crest flare), G
 //! to work in place until moved (the Megabeast's dig, the only work so far). A walk
 //! advances by distance
@@ -219,6 +220,58 @@ fn act_frame(t: u32) -> usize {
     (t * ACT_FPS / TICKS_PER_SECOND) as usize
 }
 
+/// The crystal shot's flight, as the preview Henry picked it from showed it
+/// (`art-tests/nano-banana-sprites/projectile.py`): launched as the ranged attack reaches
+/// this frame, from the burst on its back; lobbed to a spot `SHOT_RANGE` px ahead in
+/// `SHOT_TICKS`, rising `SHOT_APEX` px above the straight line at the top; tumbling a turn
+/// every `SHOT_TICKS_PER_TURN` ticks, timed to come down upright as its impact starts. Henry
+/// picked "Tumbling crystal" and "Lobbed in an arc", then crystal 3 ("i think 3 will work as
+/// long as we make an impact effect") and "Impact 1". The range is Claude's pick.
+const SHOT_LAUNCH_FRAME: usize = 2;
+const SHOT_RANGE: f32 = 192.0;
+const SHOT_TICKS: u32 = 18;
+const SHOT_APEX: f32 = 44.0;
+const SHOT_TICKS_PER_TURN: u32 = 2;
+
+/// A projectile in the air.
+#[derive(Clone, Copy, Debug)]
+struct Shot {
+    /// The kind of unit that fired it, for its frames.
+    kind: usize,
+    /// Its shadow's start and end on the ground, in world pixels.
+    from: (f32, f32),
+    to: (f32, f32),
+    /// How high above its shadow it starts.
+    lift: f32,
+    /// Ticks in the air.
+    t: u32,
+}
+
+impl Shot {
+    /// Where it is now: its shadow on the ground, and how high above it.
+    fn place(&self) -> ((f32, f32), f32) {
+        let u = self.t as f32 / SHOT_TICKS as f32;
+        let ground = (self.from.0 + (self.to.0 - self.from.0) * u, self.from.1 + (self.to.1 - self.from.1) * u);
+        (ground, self.lift * (1.0 - u) + 4.0 * SHOT_APEX * u * (1.0 - u))
+    }
+
+    /// Its tumble frame, of `n` turns: counted back from upright as it lands, spinning
+    /// forward, clockwise flying right and the other way flying left.
+    fn turn(&self, n: usize) -> usize {
+        let back = ((SHOT_TICKS - self.t).saturating_sub(1) / SHOT_TICKS_PER_TURN) as usize % n;
+        let k = (n - back) % n;
+        if self.to.0 < self.from.0 { (n - k) % n } else { k }
+    }
+}
+
+/// A projectile's impact, playing where it landed.
+#[derive(Clone, Copy, Debug)]
+struct Hit {
+    kind: usize,
+    at: (f32, f32),
+    t: u32,
+}
+
 /// A jumper on its way somewhere with cliffs to jump.
 #[derive(Clone, Debug)]
 struct Trip {
@@ -289,6 +342,9 @@ pub struct SpriteDemo {
     labels: Vec<(i32, i32, String)>,
     /// In the showcase, the next beat and how long the Megabeast has stood ready for it.
     showcase: Option<(usize, u32)>,
+    /// Projectiles in the air, and their impacts.
+    shots: Vec<Shot>,
+    hits: Vec<Hit>,
 }
 
 fn px(p: Pos) -> (f32, f32) {
@@ -356,7 +412,7 @@ impl SpriteDemo {
         let trips = vec![None; world.units.len()];
         let legs = vec![(0, 0, false); LEGS.len()];
         let circuits = vec![None; world.units.len()];
-        SpriteDemo { world, sprites, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None, circuits, labels: Vec::new(), showcase: None }
+        SpriteDemo { world, sprites, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None, circuits, labels: Vec::new(), showcase: None, shots: Vec::new(), hits: Vec::new() }
     }
 
     /// The showcase (`--showcase`): the Megabeast's lap of `SHOWCASE`, the other units
@@ -672,6 +728,7 @@ impl SpriteDemo {
         self.showcase_step();
         let motions: Vec<Motion> = (0..self.world.units.len()).map(|i| if self.circuits[i].is_some() { self.walk_circuit(i) } else { self.drive(i) }).collect();
         self.world.step();
+        let mut fired = Vec::new();
         for ((u, l), motion) in self.world.units.iter().zip(self.looks.iter_mut()).zip(motions) {
             let s = &self.sprites.units[u.kind];
             let p = px(u.pos);
@@ -704,6 +761,14 @@ impl SpriteDemo {
             l.facing = turn_one(l.facing, l.want);
             if let Some((a, t)) = l.act {
                 l.act = (act_frame(t + 1) < a.frames(s)[l.facing].len()).then_some((a, t + 1));
+                // The crystal shot lobs its crystal ahead as the attack reaches its burst.
+                if a == Act::Ranged && !s.shot.is_empty() && act_frame(t) < SHOT_LAUNCH_FRAME && act_frame(t + 1) == SHOT_LAUNCH_FRAME {
+                    let (dx, dy) = s.launch[l.facing];
+                    let ahead = l.facing as f32 * TAU / 8.0;
+                    let from = (p.0 + dx, p.1);
+                    let to = (from.0 + SHOT_RANGE * ahead.sin(), from.1 + SHOT_RANGE * ahead.cos());
+                    fired.push(Shot { kind: u.kind, from, to, lift: -dy, t: 0 });
+                }
             }
             if let Some(t) = l.work {
                 // In the showcase the dig loops a set number of times.
@@ -716,6 +781,20 @@ impl SpriteDemo {
                 l.phase = 0.0;
             }
         }
+        // Impacts play once; projectiles land in theirs.
+        for h in &mut self.hits {
+            h.t += 1;
+        }
+        let units = &self.sprites.units;
+        self.hits.retain(|h| act_frame(h.t) < units[h.kind].hit.len());
+        for shot in &mut self.shots {
+            shot.t += 1;
+            if shot.t >= SHOT_TICKS {
+                self.hits.push(Hit { kind: shot.kind, at: shot.to, t: 0 });
+            }
+        }
+        self.shots.retain(|shot| shot.t < SHOT_TICKS);
+        self.shots.extend(fired);
         if let Some((_, _, t)) = &mut self.flash {
             *t = t.saturating_sub(1);
             if *t == 0 {
@@ -780,9 +859,9 @@ impl SpriteDemo {
     }
 
     /// The selected units that have an attack stop and make it once, in place, facing
-    /// the way they face (`F`). So far only the Megabeast has one: its crystal shot,
-    /// without its projectile. Henry: "I need to see them in game to but sure … let's
-    /// just put them in".
+    /// the way they face (`F`). So far only the Megabeast has one: its crystal shot, which
+    /// lobs a crystal from its back to a spot ahead (`Shot`). Henry: "I need to see them in
+    /// game to but sure … let's just put them in".
     pub fn fire_selected(&mut self) {
         let ids = self.selected.clone();
         self.act(&ids, Act::Ranged);
@@ -877,9 +956,24 @@ impl SpriteDemo {
                 ellipse(fb, units[i].pos.x / SUB - cam.x, units[i].pos.y / SUB - ry + RING_BELOW - cam.y, rx, ry);
             }
         }
+        for shot in &self.shots {
+            let ((x, y), _) = shot.place();
+            shadow(fb, x.round() as i32 - cam.x, y.round() as i32 - cam.y, 5, 2);
+        }
         for &i in &order {
             let (l, t, _, _) = self.frame_rect(i);
             self.sprites.draw(fb, self.frame(i), l - cam.x, t - cam.y, VIEW_H);
+        }
+        for h in &self.hits {
+            let s = &self.sprites.units[h.kind];
+            let f = &s.hit[act_frame(h.t).min(s.hit.len() - 1)];
+            self.sprites.draw(fb, f, (h.at.0 - f.ax).round() as i32 - cam.x, (h.at.1 - f.ay).round() as i32 - cam.y, VIEW_H);
+        }
+        for shot in &self.shots {
+            let s = &self.sprites.units[shot.kind];
+            let ((x, y), lift) = shot.place();
+            let f = &s.shot[shot.turn(s.shot.len())];
+            self.sprites.draw(fb, f, (x - f.ax).round() as i32 - cam.x, (y - lift - f.ay).round() as i32 - cam.y, VIEW_H);
         }
         if let Some((x, y, ticks)) = self.flash {
             let r = 2 + ticks as i32 / 2;
@@ -903,7 +997,7 @@ impl SpriteDemo {
         text(fb, x, y + 14, "LEFT-CLICK OR DRAG: SELECT.  RIGHT-CLICK: MOVE.", palette::TEXT_DIM);
         text(fb, x, y + 26, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
         text(fb, x, y + 38, "SCOUTS AND DINOSAURS JUMP CLIFFS; THE MEGABEAST TAKES THE RAMP.", palette::TEXT_DIM);
-        text(fb, x, y + 50, "THE MEGABEAST: F FIRES ITS CRYSTAL SHOT (NO PROJECTILE YET).  D GORES WITH ITS TUSKS (MELEE).", palette::TEXT_DIM);
+        text(fb, x, y + 50, "THE MEGABEAST: F FIRES ITS CRYSTAL SHOT.  D GORES WITH ITS TUSKS (MELEE).", palette::TEXT_DIM);
         text(fb, x, y + 62, "S FLARES ITS CREST (ITS SPECIAL).  G WORKS (DIGS) UNTIL MOVED, OR G AGAIN.", palette::TEXT_DIM);
         let mut counts: Vec<(String, usize)> = Vec::new();
         for u in self.world.units.iter().filter(|u| self.selected.contains(&u.id)) {
@@ -935,6 +1029,21 @@ fn ring(s: &UnitSprites, radius: i32) -> (i32, i32) {
     let w = s.stand.iter().map(|f| f.w as f32).sum::<f32>() / 8.0;
     let rx = ((0.4 * w).round() as i32).max(radius + 2);
     (rx, rx / 2 + 1)
+}
+
+/// A filled ellipse in the shadow color, clipped to the map view: a projectile's shadow.
+fn shadow(fb: &mut Framebuffer, cx: i32, cy: i32, rx: i32, ry: i32) {
+    for dy in -ry..=ry {
+        let y = cy + dy;
+        if !(0..VIEW_H).contains(&y) {
+            continue;
+        }
+        let half = (rx as f32 * (1.0 - (dy as f32 / (ry as f32 + 0.5)).powi(2)).max(0.0).sqrt()).round() as i32;
+        let (x0, x1) = ((cx - half).max(0), (cx + half).min(VIEW_W - 1));
+        if x0 <= x1 {
+            fb.fill_rect(x0, y, x1 - x0 + 1, 1, palette::SHADOW);
+        }
+    }
 }
 
 /// An ellipse's outline in the selection color, clipped to the map view.
@@ -1153,6 +1262,60 @@ mod tests {
             d.step();
         }
         assert!(d.looks[i].act.is_none(), "the move cut it short");
+    }
+
+    /// The crystal shot lobs a crystal from the burst on the Megabeast's back as the attack
+    /// reaches its burst frame; the crystal comes down upright `SHOT_RANGE` px ahead in its
+    /// facing, `SHOT_TICKS` later, and shatters there, the impact playing its frames once.
+    #[test]
+    fn the_crystal_shot_lobs_a_crystal_that_shatters_ahead() {
+        let mut d = SpriteDemo::new(false);
+        let mega = d.ids_of("megabeast")[0];
+        let i = d.world.units.iter().position(|u| u.id == mega).unwrap();
+        let k = d.world.units[i].kind;
+        let s = &d.sprites.units[k];
+        assert_eq!((s.shot.len(), s.hit.len()), (8, 4));
+        assert!(s.launch.iter().all(|&(_, dy)| dy < -50.0), "it leaves from its back, high up");
+        for (e, w) in [(1, 7), (2, 6), (3, 5)] {
+            assert_eq!(s.launch[e].0, -s.launch[w].0, "the west side mirrors the east");
+        }
+        assert!(d.sprites.units.iter().filter(|u| u.name != "megabeast").all(|u| u.shot.is_empty()));
+        d.selected = vec![mega];
+        d.fire_selected();
+        let facing = d.looks[i].facing;
+        let start = px(d.world.units[i].pos);
+        let mut ticks = 0;
+        while d.shots.is_empty() {
+            d.step();
+            ticks += 1;
+            assert!(ticks < 30, "it fires");
+        }
+        let (_, t) = d.looks[i].act.expect("still attacking");
+        assert_eq!(act_frame(t), SHOT_LAUNCH_FRAME);
+        let shot = d.shots[0];
+        let (dx, dy) = d.sprites.units[k].launch[facing];
+        assert_eq!((shot.from, shot.lift), ((start.0 + dx, start.1), -dy), "from the burst, above its shadow");
+        let ahead = facing as f32 * TAU / 8.0;
+        let to = (shot.from.0 + SHOT_RANGE * ahead.sin(), shot.from.1 + SHOT_RANGE * ahead.cos());
+        assert!((shot.to.0 - to.0).abs() < 0.01 && (shot.to.1 - to.1).abs() < 0.01, "ahead in its facing");
+        for _ in 1..SHOT_TICKS {
+            d.step();
+        }
+        assert_eq!(d.shots.len(), 1);
+        assert_eq!(d.shots[0].turn(8), 0, "upright as it comes down");
+        let ((x, y), lift) = d.shots[0].place();
+        assert!((x - to.0).abs() < 12.0 && (y - to.1).abs() < 12.0 && lift < dy.abs() / 4.0);
+        d.step();
+        assert!(d.shots.is_empty(), "it lands");
+        assert_eq!(d.hits.len(), 1);
+        assert_eq!(d.hits[0].at, to);
+        let mut shown = Vec::new();
+        while let Some(h) = d.hits.first() {
+            shown.push(act_frame(h.t));
+            d.step();
+        }
+        shown.dedup();
+        assert_eq!(shown, (0..4).collect::<Vec<_>>(), "the impact plays once, in order");
     }
 
     /// D has a selected Megabeast gore in place, its gore's frames in order, then stand

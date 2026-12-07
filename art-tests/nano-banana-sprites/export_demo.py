@@ -24,6 +24,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import projectile
 from check import _feet, _feet_anchor, _feet_lr, _place_anim, load_char, opaque
 
 HERE = Path(__file__).resolve().parent
@@ -67,9 +68,11 @@ UNITS = {
     # Henry: "put it in the demo and make a backlog item to make it more vicious".
     # Its special, the crest flaring, PixMiniMax drew from text like the crystal shot.
     # Henry: "Into the demo".
+    # Its crystal shot's projectile and impact, from projectile.py: crystal 3, tumbling,
+    # landing in impact 1 (Henry: "Impact 1").
     "megabeast": dict(speed=36, size=4, tail_north=False, stand="rig3d", walk=("rig3d", "walk"), jump=None,
                       attack=("megabeast_se", "rig", "ranged"), work="dig", melee="gore",
-                      special=("megabeast_se", "rig", "special")),
+                      special=("megabeast_se", "rig", "special"), shot=True),
 }
 
 
@@ -180,9 +183,11 @@ def main() -> None:
             chars[(unit, route)] = c
         return chars[(unit, route)]
 
-    # (unit, facing, anim, index, rgba, anchor x, anchor y, extra) per frame
+    # (unit, facing, anim, index, rgba, anchor x, anchor y, extra) per frame; an effect's
+    # facing is None
     frames = []
     strides: dict[tuple[str, str], float] = {}
+    launches: dict[tuple[str, str], tuple[float, float]] = {}
     for unit, cfg in UNITS.items():
         made = {}
         for facing in MADE:
@@ -247,11 +252,27 @@ def main() -> None:
                 tx, ty = sx + ox, sy + oy
                 for i, f in enumerate(act):
                     frames.append((unit, facing, name, i, f, tx, ty, feet_info(f, tail, tx, ty)))
+                if name == "attack" and cfg.get("shot"):
+                    # Where its projectile leaves from: the burst, from the ground point.
+                    held = np.zeros_like(act[0])
+                    held[oy:oy + stand.shape[0], ox:ox + stand.shape[1]] = stand
+                    bx, by = projectile.launch_point(held, act)
+                    launches[(unit, facing)] = (bx - tx, by - ty)
             # The rig's acts are drawn on the standing picture's canvas, feet planted: they
             # stand where the standing picture does.
             for name, act in (("work", work), ("melee", melee)):
                 for i, f in enumerate(act or []):
                     frames.append((unit, facing, name, i, f, sx, sy, feet_info(f, tail, sx, sy)))
+        if cfg.get("shot"):
+            # The projectile, tumbling, held by its middle; its impact, by where it lands.
+            for i, f in enumerate(projectile.tumble(Image.open(projectile.OUT / f"{projectile.CHOSEN}.png"))):
+                a = np.asarray(f.convert("RGBA"))
+                frames.append((unit, None, "shot", i, a, a.shape[1] / 2, a.shape[0] / 2, ""))
+            hit = projectile.impact_frames(projectile.HIT)
+            foot = projectile.impact_foot(hit)
+            for i, f in enumerate(hit):
+                a = np.asarray(f)
+                frames.append((unit, None, "hit", i, a, a.shape[1] / 2, foot + 0.5, ""))
 
     # One palette for every sprite: 200 colours from all their opaque pixels.
     px = np.concatenate([f[opaque(f)][:, :3] for (_, _, _, _, f, _, _, _) in frames])
@@ -306,16 +327,26 @@ def main() -> None:
         "#   (the anchor is the point the unit stands on, from the frame's top left;",
         "#    FOOT_L and FOOT_R are each foot's lowest row below the anchor, negative when",
         "#    lifted; FEET_X0 and FEET_X1 the feet band's ends, from the anchor)",
+        "# effect NAME ANIM INDEX X Y W H ANCHOR_X ANCHOR_Y",
+        "#   (its ranged attack's projectile, shot, tumbling, anchored at its middle, and",
+        "#    its impact, hit, anchored where it lands)",
+        "# launch NAME FACING DX DY",
+        "#   (where the projectile leaves from in its ranged attack, from the ground point)",
     ]
     short = dict(zip(FACINGS, ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]))
     for unit, cfg in UNITS.items():
         lines.append(f"unit {unit} {cfg['speed']} {cfg['size']}")
         for facing in FACINGS:
             lines.append(f"stride {unit} {short[facing]} {strides[(unit, facing)]:.2f}")
+    for (unit, facing), (dx, dy) in launches.items():
+        lines.append(f"launch {unit} {short[facing]} {dx:.1f} {dy:.1f}")
     for c, (x, y) in zip(crops, places):
         unit, facing, anim, i, a, ax, ay, extra = c
         h, w = a.shape
-        lines.append(f"frame {unit} {short[facing]} {anim} {i} {x} {y} {w} {h} {ax:.1f} {ay:.1f} {extra}".rstrip())
+        if facing is None:
+            lines.append(f"effect {unit} {anim} {i} {x} {y} {w} {h} {ax:.1f} {ay:.1f}")
+        else:
+            lines.append(f"frame {unit} {short[facing]} {anim} {i} {x} {y} {w} {h} {ax:.1f} {ay:.1f} {extra}".rstrip())
     (OUT / "sprites.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"{len(crops)} frames, atlas {W}x{H}, {len(pal)} colours -> {OUT}")
     for unit in UNITS:

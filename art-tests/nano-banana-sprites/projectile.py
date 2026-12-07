@@ -140,6 +140,18 @@ def tumble(c: Image.Image) -> list[Image.Image]:
     return [rotsprite(c, 360 * k / TURNS) for k in range(TURNS)]
 
 
+def launch_point(held: np.ndarray, anim: list[np.ndarray]) -> tuple[float, float]:
+    """Where the crystal shot's crystal leaves from, in the animation's canvas: the middle of
+    the burst (the bright pixels its first three frames add over the standing picture, held
+    where it sits in them), 6 px below the burst's top."""
+    burst = []
+    for f in anim[:3]:
+        add = (f[..., :3].astype(int).sum(-1) > 600) & (np.abs(f[..., :3].astype(int) - held[..., :3]).sum(-1) > 120)
+        ys, xs = np.nonzero(add)
+        burst += list(zip(xs, ys))
+    return float(np.mean([q[0] for q in burst])), float(np.min([q[1] for q in burst]) + 6)
+
+
 def fire_gif(lanes: list[tuple[str, list[Image.Image], list[Image.Image] | None]], path: Path, title: str,
              scale: int = 2) -> Path:
     """The Megabeast facing south-east fires its crystal shot, and in each lane a crystal,
@@ -152,13 +164,7 @@ def fire_gif(lanes: list[tuple[str, list[Image.Image], list[Image.Image] | None]
     ox, oy = check._place_anim(stand, anim)
     held = np.zeros_like(anim[0])
     held[oy:oy + stand.shape[0], ox:ox + stand.shape[1]] = stand
-    # The burst: the bright pixels the first frames add over the standing picture.
-    burst = []
-    for f in anim[:3]:
-        add = (f[..., :3].astype(int).sum(-1) > 600) & (np.abs(f[..., :3].astype(int) - held[..., :3]).sum(-1) > 120)
-        ys, xs = np.nonzero(add)
-        burst += list(zip(xs, ys))
-    by = np.min([q[1] for q in burst]) + 6
+    by = launch_point(held, anim)[1]
     gx, gy = check._feet(held)
     W, H = 360, 190
     ax, ay = 20, 30  # where the animation's canvas sits in a lane
@@ -255,6 +261,8 @@ def impact(n: int) -> None:
 # (confidence 0.43 and 0.48) and impact 2's 14.5 (0.32 to 0.41); impact 3's read 3.3 again, and
 # 13.1, four times that, is the one at which its crystal is crystal 3's size (Claude's pick).
 IMPACT_GRID = {1: 19.6, 2: 14.5, 3: 13.1}
+# Asked which impact crystal 3 should land in, Henry: "Impact 1".
+HIT = 1
 
 
 def regrid() -> None:

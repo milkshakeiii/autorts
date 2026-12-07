@@ -63,6 +63,14 @@ pub struct UnitSprites {
     pub special: [Vec<Frame>; 8],
     /// Its work, looped in place while it works: the Megabeast's dig, so far.
     pub work: [Vec<Frame>; 8],
+    /// Its ranged attack's projectile, tumbling, each frame a turn on from the last,
+    /// anchored at its middle: the Megabeast's crystal, so far. Empty for none.
+    pub shot: Vec<Frame>,
+    /// Where the projectile lands, anchored at the spot: the crystal shattering.
+    pub hit: Vec<Frame>,
+    /// Where the projectile leaves from in its ranged attack, per facing, in pixels from
+    /// the ground point (up is negative).
+    pub launch: [(f32, f32); 8],
 }
 
 /// A set of unit sprites and the atlas they're drawn from.
@@ -116,6 +124,27 @@ impl SpriteSet {
             let num = |i: usize| -> Result<f32, String> { p.get(i).and_then(|s| s.parse().ok()).ok_or_else(|| bad("expected a number")) };
             match p[0] {
                 "unit" if p.len() == 4 => units.push(UnitSprites { name: p[1].into(), speed: num(2)?, size: num(3)? as u32, ..Default::default() }),
+                "launch" if p.len() == 5 => {
+                    let u = find(&mut units, p[1])?;
+                    units[u].launch[facing_index(p[2])?] = (num(3)?, num(4)?);
+                }
+                "effect" if p.len() == 10 => {
+                    let u = find(&mut units, p[1])?;
+                    let index = num(3)? as usize;
+                    let f = Frame { x: num(4)? as usize, y: num(5)? as usize, w: num(6)? as usize, h: num(7)? as usize, ax: num(8)?, ay: num(9)?, feet: Feet::default() };
+                    if f.x + f.w > atlas_w || f.y + f.h > atlas_h {
+                        return Err(bad("the frame is outside the atlas"));
+                    }
+                    let list = match p[2] {
+                        "shot" => &mut units[u].shot,
+                        "hit" => &mut units[u].hit,
+                        other => return Err(bad(&format!("unknown effect {other}"))),
+                    };
+                    if index != list.len() {
+                        return Err(bad("frames must come in order"));
+                    }
+                    list.push(f);
+                }
                 "stride" if p.len() == 4 => {
                     let u = find(&mut units, p[1])?;
                     units[u].stride[facing_index(p[2])?] = num(3)?;

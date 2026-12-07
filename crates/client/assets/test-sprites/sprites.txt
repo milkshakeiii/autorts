@@ -6,6 +6,11 @@
 #   (the anchor is the point the unit stands on, from the frame's top left;
 #    FOOT_L and FOOT_R are each foot's lowest row below the anchor, negative when
 #    lifted; FEET_X0 and FEET_X1 the feet band's ends, from the anchor)
+# effect NAME ANIM INDEX X Y W H ANCHOR_X ANCHOR_Y
+#   (its ranged attack's projectile, shot, tumbling, anchored at its middle, and
+#    its impact, hit, anchored where it lands)
+# launch NAME FACING DX DY
+#   (where the projectile leaves from in its ranged attack, from the ground point)
 unit scout 40 1
 stride scout S 1.41
 stride scout SE 3.00
@@ -33,6 +38,14 @@ stride megabeast N 1.00
 stride megabeast NW 2.00
 stride megabeast W 2.91
 stride megabeast SW 2.00
+launch megabeast S -0.5 -69.0
+launch megabeast SE 10.4 -80.5
+launch megabeast E 13.5 -66.5
+launch megabeast NE 13.2 -74.0
+launch megabeast N -0.4 -76.0
+launch megabeast NW -13.2 -74.0
+launch megabeast W -13.5 -66.5
+launch megabeast SW -10.4 -80.5
 frame scout S stand 0 0 0 28 27 13.0 26.0 0.0 0.0 -9.0 12.0
 frame scout S walk 0 29 0 28 31 12.7 26.8 -2.8 3.2 2.3 11.3
 frame scout S walk 1 58 0 28 31 12.7 27.8 -1.8 2.2 -5.7 10.3
@@ -633,3 +646,15 @@ frame megabeast SW melee 4 0 3619 104 78 58.0 76.5 0.5 0.5 -8.0 30.0
 frame megabeast SW melee 5 105 3619 103 79 57.0 77.5 0.5 0.5 -36.0 30.0
 frame megabeast SW melee 6 209 3619 98 79 52.0 77.5 0.5 0.5 -35.0 30.0
 frame megabeast SW melee 7 308 3619 95 79 49.0 77.5 0.5 -0.5 -33.0 30.0
+effect megabeast shot 0 404 3619 8 18 4.0 9.0
+effect megabeast shot 1 413 3619 14 14 7.0 7.0
+effect megabeast shot 2 428 3619 18 8 9.0 4.0
+effect megabeast shot 3 447 3619 14 14 7.0 7.0
+effect megabeast shot 4 462 3619 8 18 4.0 9.0
+effect megabeast shot 5 471 3619 14 14 7.0 7.0
+effect megabeast shot 6 486 3619 18 8 9.0 4.0
+effect megabeast shot 7 505 3619 14 14 7.0 7.0
+effect megabeast hit 0 520 3619 11 19 7.0 18.5
+effect megabeast hit 1 532 3619 16 20 8.5 19.5
+effect megabeast hit 2 549 3619 18 16 9.0 15.5
+effect megabeast hit 3 568 3619 15 4 7.0 3.5

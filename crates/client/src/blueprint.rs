@@ -613,7 +613,10 @@ impl Editor {
         {
             add(format!("WITH WHAT IT TURNS FROM, IT COSTS {} MATTER + {} ENERGY IN {:.0}S", it.cost.matter, it.cost.energy, it.time), palette::WHITE);
         }
-        add(format!("DISCOUNTS: COST X{:.2}, SUPPLY X{:.2}, TIME X{:.2}, TECH DEPTH {} X{:.2}", d.parts[0], d.parts[1], d.parts[2], it.depth, d.parts[3]), palette::TEXT_DIM);
+        // A building's build time is its HP: its time discount is for HP above
+        // its minimum.
+        let time = if it.kind == Kind::Building { "HP" } else { "TIME" };
+        add(format!("DISCOUNTS: COST X{:.2}, SUPPLY X{:.2}, {time} X{:.2}, TECH DEPTH {} X{:.2}", d.parts[0], d.parts[1], d.parts[2], it.depth, d.parts[3]), palette::TEXT_DIM);
         for f in it.flags.iter().filter(|f| f.breaks_rule()) {
             add(flag_text(f), palette::HP_LOW);
         }

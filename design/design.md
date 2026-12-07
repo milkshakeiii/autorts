@@ -124,6 +124,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Tech depth counts the buildings needed before a unit can be made (Claude's draft) and, for a unit unlocked by research, that research (2026-12-06): "if the unit is unlocked with a research, yes, that should count as tech depth."
 - Research is priced by how much it improves units, and its own resource cost, research time and tech depth bring its points down the same way (2026-12-06): "i think we can price the research based on how much it improves units. yes to research having those factors accounted for."
 - No floor: the discounts can take a unit's points to zero (2026-12-06): "I don't see any reason to add a floor unless it's a very low floor. Zero works."
+- How many special abilities a unit can have goes up with its tech depth: "1-3-5-anynumber". Basic attacks and gathering don't count (2026-12-06).
 - That point cost is for a single unit. A faction's cost isn't the sum of its units' (2026-12-06): "just a sum wouldn't make sense. what I described is just for a single unit, and then we need to decide on how we go from single costs to the team cost."
 
 ## Open questions

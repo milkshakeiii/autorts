@@ -114,6 +114,8 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - The player gets no hold or go switch for the army: when and where to fight is the AI's job (2026-12-05): "because if BW is any guide, ultimately the strong AIs won't just blob their armies; they will engage on many fronts."
 - Henry's wishlist after the first playtest (2026-12-06): control groups; WASD to move the camera; when several units are selected, showing what the selection is made of; an "automate this building" button that has the AI take over what a building produces; selecting several buildings at once, with the orders given spread across them. Henry: "I think we should work on these wishlist items because they're just QoL improvements."
 - The bot should be strong in general, not fitted to the matches Henry has played (2026-12-06): "don't overfit to the two games I've played, we want very general purpose strong." After his second playtest: "I thought my AI sent my units to die a bit too often."
+- The bot should value vision (2026-12-06): "I think the AI should value vision a bit more as well. it looks like it doesn't really scout, and even units the players clicks scout on don't seem that smart with how they scout."
+- After bot v2, the next work is army building, which is where the balance levers are (2026-12-06): "there's no point in balancing zerg vs. terran I don't think".
 - Balancing the reference bots against each other is not a high priority while the AI is still far from its best (2026-12-05, of reference Zerg being stronger than reference Terran).
 
 ## Open questions

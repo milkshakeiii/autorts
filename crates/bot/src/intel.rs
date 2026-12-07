@@ -60,6 +60,9 @@ pub struct Intel {
     roster: BTreeMap<u32, Remembered>,
     /// What the enemy fighters seen to die had cost, in all.
     pub killed_worth: u64,
+    /// The enemy's workers seen in the last two minutes and not seen to die:
+    /// kind, and when last seen.
+    workers: BTreeMap<u32, (usize, u64)>,
     /// Enemy units in sight, refreshed by `look`.
     pub seen: Vec<Seen>,
     /// Every kind of enemy unit seen so far, in the order they were first seen.
@@ -147,6 +150,7 @@ impl Intel {
             army_seen: BTreeMap::new(),
             roster: BTreeMap::new(),
             killed_worth: 0,
+            workers: BTreeMap::new(),
             seen: Vec::new(),
             last_seen: Vec::new(),
             kinds_seen: Vec::new(),
@@ -177,6 +181,11 @@ impl Intel {
     /// nor lost track of for three minutes.
     pub fn roster(&self) -> impl Iterator<Item = &Remembered> {
         self.roster.values()
+    }
+
+    /// The enemy's workers as remembered, by kind.
+    pub fn enemy_workers(&self) -> impl Iterator<Item = usize> + '_ {
+        self.workers.values().map(|w| w.0)
     }
 
     /// A unit's strength now.
@@ -256,6 +265,10 @@ impl Intel {
         let died: Vec<u32> = self.last_seen.iter().copied().filter(|id| g.world.unit(*id).is_none()).collect();
         self.army_seen.retain(|id, (_, at, _)| !died.contains(id) && tick < *at + 150 * 24);
         self.enemy_power = self.army_seen.values().map(|v| v.0).sum();
+        for s in self.seen.iter().filter(|s| !g.units[s.kind].gather.is_empty()) {
+            self.workers.insert(s.id, (s.kind, tick));
+        }
+        self.workers.retain(|id, (_, at)| !died.contains(id) && tick < *at + 120 * 24);
         for id in &died {
             if let Some(r) = self.roster.remove(id) {
                 self.killed_worth += crate::planner::worth(g, r.kind) as u64;

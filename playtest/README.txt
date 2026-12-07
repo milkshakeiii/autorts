@@ -12,8 +12,9 @@ left to chance.
 
 You place buildings, queue units and research, and choose what workers gather.
 The bot runs your units: they defend, gather into an army, and attack when
-they reckon they'd win. Any unit's Scout button sends it to look at the enemy's
-base. Of the opponents, bot v1 is the strongest and reference bot 0 the easiest.
+they reckon they'd win. Any unit's Scout button sends it out to look at the
+enemy and stay out watching, keeping clear of what could catch it. Of the
+opponents, bot v2 is the newest and reference bot 0 the easiest.
 
 Keys: the arrow keys, W A S D, or the screen's edges scroll; click the minimap
 to jump. Every button has a letter key. Space pauses, - and + change speed, Tab

@@ -70,7 +70,7 @@ pub struct Choices {
 
 impl Default for Choices {
     fn default() -> Choices {
-        Choices { faction: Some(0), enemy_faction: None, enemy_bot: "v1" }
+        Choices { faction: Some(0), enemy_faction: None, enemy_bot: "v2" }
     }
 }
 
@@ -115,7 +115,7 @@ impl Menu {
             out.push((MenuAction::Faction(*f), (BTN_X + i as i32 * 96, 160, 88, 20), name.to_string(), c.faction == *f));
             out.push((MenuAction::EnemyFaction(*f), (BTN_X + i as i32 * 96, 190, 88, 20), name.to_string(), c.enemy_faction == *f));
         }
-        for (i, bot) in ["v1", "v0", "ref0"].into_iter().enumerate() {
+        for (i, bot) in ["v2", "v1", "v0", "ref0"].into_iter().enumerate() {
             let label = if bot == "ref0" { "REFERENCE BOT 0 (EASIEST)".to_string() } else { bot_title(bot) };
             let w = if bot == "ref0" { 192 } else { 88 };
             out.push((MenuAction::EnemyBot(bot), (BTN_X + i as i32 * 96, 220, w, 20), label, c.enemy_bot == bot));
@@ -164,7 +164,7 @@ impl Menu {
         let lines = [
             "YOU PLACE BUILDINGS, QUEUE UNITS AND RESEARCH, AND CHOOSE WHAT WORKERS GATHER.",
             "THE BOT RUNS YOUR UNITS: THEY DEFEND, GATHER INTO AN ARMY, AND ATTACK WHEN THEY RECKON THEY'D WIN.",
-            "ANY UNIT'S SCOUT BUTTON SENDS IT TO LOOK AT THE ENEMY'S BASE. WHICH CORNER YOU START IN IS LEFT TO CHANCE.",
+            "ANY UNIT'S SCOUT BUTTON SENDS IT OUT TO WATCH THE ENEMY. WHICH CORNER YOU START IN IS LEFT TO CHANCE.",
             "",
             "ARROW KEYS OR THE SCREEN'S EDGES SCROLL. CLICK THE MINIMAP TO JUMP. EVERY BUTTON HAS A LETTER KEY.",
             "SPACE PAUSES. - AND + CHANGE SPEED. TAB SHOWS THE ENEMY UNITS YOU'VE SEEN. F11 SWITCHES FULLSCREEN.",

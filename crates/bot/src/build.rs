@@ -85,6 +85,21 @@ pub struct Plan {
     pub defense: Option<(usize, usize)>,
 }
 
+/// Whether the enemy could be making fighters, from what's been seen of its
+/// buildings (and the main building it started with): some unit of its that
+/// fights has a building that trains it and everything it requires.
+pub fn enemy_can_fight(g: &Game, intel: &Intel) -> bool {
+    let faction = g.player(intel.enemy).faction;
+    let seen = |b: usize| intel.buildings_seen.contains(&b) || (g.building_kinds[b].faction == faction && g.building_kinds[b].start_count > 0);
+    (0..g.units.len()).any(|u| {
+        g.units[u].faction == faction
+            && g.units[u].gather.is_empty()
+            && !g.combat_kinds[u].attacks.is_empty()
+            && g.units[u].requires.iter().all(|&r| seen(r))
+            && (0..g.building_kinds.len()).any(|b| g.building_kinds[b].trains.contains(&u) && seen(b))
+    })
+}
+
 /// What an army is chosen against: the enemy's kinds by worth, the size of its
 /// army, and whether it's supply this side is short of.
 type Asked = (Vec<(usize, i64)>, u32, bool);
@@ -115,6 +130,8 @@ pub struct Builder {
     /// Word from the tactical layer (bot v1): the enemy's army would beat this
     /// one even at home, so more buildings that shoot are wanted.
     pub towers_wanted: bool,
+    /// Whether it's hard pressed just now (see `act`).
+    pressed: bool,
 }
 
 fn rect_px(r: (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
@@ -151,7 +168,7 @@ impl Builder {
             wanted[b.kind] = (wanted[b.kind].0 + 1, Site::Expansion);
         }
         let composer = plan.adapt.then(|| crate::planner::Composer::new(g, player));
-        Builder { player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, asked: None, towers_wanted: false }
+        Builder { player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, asked: None, towers_wanted: false, pressed: false }
     }
 
     /// Whether the army's units are chosen by trying them against the enemy's
@@ -426,9 +443,44 @@ impl Builder {
             }
         }
 
+        // From level 2, hard pressed (the tactical layer's word that the enemy's
+        // army would win even at this side's base, which has next to no army),
+        // only what helps now goes up: places to make the army's units, supply, buildings that shoot.
+        // The rest waits its turn at the back.
+        // And if the enemy's seen to be able to make fighters when this side
+        // can't yet, the buildings for the first of the army's units are next,
+        // whatever the timetable says: before a new base, before anything.
+        let mut behind = false;
+        let all: Vec<usize> = self.composer.as_ref().map_or(Vec::new(), |c| c.fighters().collect());
+        if self.level >= 2 && !all.iter().any(|&u| self.makeable(g, u)) && enemy_can_fight(g, intel) {
+            behind = true;
+            let have = |s: &Builder, b: usize| s.have(g, b) + s.pending(g, b) > 0;
+            let first: Option<Vec<usize>> = all
+                .iter()
+                .filter_map(|&u| self.composer.as_ref()?.tech_for(u).map(|t| t.iter().copied().filter(|&b| !have(self, b)).collect::<Vec<usize>>()))
+                .min_by_key(|t| (t.iter().map(|&b| g.building_kinds[b].cost.matter + g.building_kinds[b].cost.energy).sum::<u32>(), t.len()));
+            for &b in first.iter().flatten().rev() {
+                self.bring_forward(b);
+            }
+        }
+        // (Only with next to no army of its own: later on it's buildings that
+        // shoot and better units that are wanted, and those mustn't wait.)
+        let army_worth: u32 = g.world.units.iter().filter(|u| u.owner == p && g.units[u.kind].gather.is_empty() && intel.power[u.kind] > 0).map(|u| crate::planner::worth(g, u.kind)).sum();
+        let pressed = self.level >= 2 && (behind || (self.towers_wanted && army_worth < 400));
+        self.pressed = pressed;
+        if pressed {
+            let n = self.todo.len();
+            let mut turns = 0;
+            while turns < n && self.todo.front().is_some_and(|t| !self.helps_now(g, t.0)) {
+                self.todo.rotate_left(1);
+                turns += 1;
+            }
+        }
+        let waits = pressed && self.todo.front().is_some_and(|t| !self.helps_now(g, t.0));
+
         // The next building: save up for it rather than spending on anything else.
         let mut saving = false;
-        if let Some(&(kind, site)) = self.todo.front() {
+        if let Some(&(kind, site)) = self.todo.front().filter(|_| !waits) {
             let cost = g.building_kinds[kind].cost;
             match g.check_build(p, kind) {
                 // Its prerequisite isn't up yet, or there's no worker: wait, without
@@ -509,9 +561,13 @@ impl Builder {
             saving = true;
         }
 
-        // Workers.
+        // Workers. (Hard pressed, the army gets the money first.)
         let want_workers = self.worker_target(g);
         let fast = workers < self.plan.fast_workers && !danger;
+        let army_first = pressed;
+        if army_first && !saving {
+            self.train_army(g, false, worker_kind);
+        }
         if !saving && workers < want_workers {
             for &b in &halls {
                 let Some(bd) = g.building(b) else { continue };
@@ -539,12 +595,12 @@ impl Builder {
         }
 
         // The army.
-        if !saving && !(fast && self.plan.fast_workers > 0 && halls.len() == 1 && self.only_halls_train(g)) {
+        if !saving && !army_first && !(fast && self.plan.fast_workers > 0 && halls.len() == 1 && self.only_halls_train(g)) {
             self.train_army(g, workers < want_workers && !threatened, worker_kind);
         }
 
         // More production when money piles up.
-        if !saving && self.todo.is_empty() {
+        if !saving && (self.todo.is_empty() || waits) {
             let matter = g.player(p).matter();
             for (kind, most) in self.plan.scale.clone() {
                 // (From level 1, the more there is in the bank, the more it may have.)
@@ -559,6 +615,48 @@ impl Builder {
         }
 
         self.staff_energy(g);
+    }
+
+    /// Puts a building at the front of the queue: one that's waiting there
+    /// already, or one the plan has for later (which then isn't built twice).
+    fn bring_forward(&mut self, kind: usize) {
+        if let Some(i) = self.todo.iter().position(|t| t.0 == kind) {
+            let t = self.todo.remove(i).unwrap();
+            self.todo.push_front(t);
+        } else if let Some(i) = self.plan.steps.iter().skip(self.next_step).position(|s| s.building == kind) {
+            let step = self.plan.steps.remove(self.next_step + i);
+            self.wanted[kind] = (self.wanted[kind].0 + 1, step.site);
+            self.todo.push_front((kind, step.site));
+        }
+    }
+
+    /// Whether a building would help in a fight soon: it shoots, gives supply,
+    /// or makes one of the army's units that can be made (or is what the
+    /// first of them still needs, when none can be).
+    fn helps_now(&self, g: &Game, kind: usize) -> bool {
+        let k = &g.building_kinds[kind];
+        if self.plan.defense.is_some_and(|d| d.0 == kind) || !g.building_combat[kind].attacks.is_empty() || (k.supply_provided2 > 0 && k.trains.is_empty()) {
+            return true;
+        }
+        let p = self.player;
+        let all: Vec<usize> = self.composer.as_ref().map_or(self.plan.army.iter().map(|a| a.0).collect(), |c| c.fighters().collect());
+        let any = all.iter().any(|&u| self.makeable(g, u));
+        let has = |b: usize| g.buildings.iter().any(|o| o.owner == p && o.kind == b);
+        if any {
+            // Another place to make one of the army's units that can be made.
+            return self.plan.army.iter().any(|(u, _)| k.trains.contains(u) && self.makeable(g, *u));
+        }
+        // With nothing that fights to be made yet: whatever some unit is still
+        // missing, be it something it requires or a place to make it.
+        all.iter().any(|u| (g.units[*u].requires.contains(&kind) && !has(kind)) || (k.trains.contains(u) && !(0..g.building_kinds.len()).any(|b| g.building_kinds[b].trains.contains(u) && has(b))))
+    }
+
+    /// Whether a unit could be made now, money aside: some finished building of
+    /// this player's trains it, and what it requires is built.
+    fn makeable(&self, g: &Game, unit: usize) -> bool {
+        let p = self.player;
+        let done = |kind: usize| g.buildings.iter().any(|b| b.owner == p && b.kind == kind && b.complete);
+        g.units[unit].requires.iter().all(|&r| done(r)) && (0..g.building_kinds.len()).any(|b| g.building_kinds[b].trains.contains(&unit) && done(b))
     }
 
     /// Growing the economy out of what's left over (from level 1), one building
@@ -653,7 +751,9 @@ impl Builder {
         // already is even half as good against the enemy's army as what the new
         // buildings would bring, the buildings can't wait.)
         let (ready, best) = composer.ready_and_best(&finished);
-        let urgent = self.level >= 1 && ready * 2.0 < best;
+        // (Not from level 2 when hard pressed and there's something to make.)
+        let hard = self.pressed && ready > 0.0;
+        let urgent = self.level >= 1 && ready * 2.0 < best && !hard;
         let mine: i64 = g.world.units.iter().filter(|u| u.owner == p && g.units[u.kind].gather.is_empty()).map(|u| intel.unit_power(g, u.id)).sum();
         if intel.threat.is_some() || (intel.enemy_power > mine && !urgent) {
             return;
@@ -756,6 +856,13 @@ impl Builder {
                         continue;
                     }
                     let over = have[i] as i64 * total_share as i64 - *share as i64 * total as i64;
+                    // (From level 2, only while something that's wanted can be
+                    // made: with the army's proper units still waiting on their
+                    // buildings, what can be made is made.)
+                    if self.level >= 2 && !shares.iter().enumerate().any(|(j, (kj, sj))| j != i && have[j] as i64 * total_share as i64 <= *sj as i64 * total as i64 && self.makeable(g, *kj)) {
+                        order.push((over, *k));
+                        continue;
+                    }
                     // (From level 1 the army keeps to its proportions: a building
                     // doesn't go on making a unit there's already more than its
                     // share of, just because that's all it can make.)

@@ -302,16 +302,20 @@ fn replays_read_back_what_they_wrote() {
 
 // ---- Bot v1 ----
 
-/// Bots v0 and reference 0, and the tactical layer of the first playtests, are
-/// the yardsticks later bots are measured against, and old replays were played
+/// The older bots, and the tactical layers of the earlier playtests, are the
+/// yardsticks later bots are measured against, and old replays were played
 /// against them: they go on playing exactly as they did. (These are the final
-/// states of three matches from before bot v1 was written.)
+/// states of matches from before the next bot was written.)
 #[test]
 fn the_older_bots_play_as_they_always_did() {
     for (line, state) in [
         ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x503b3a97ad2f0365u64),
         ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0x0c5d3867237fec8e),
         ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0x589285d19a711856),
+        // (And bot v1 and its tactical layer, from before bot v2.)
+        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0x2f49906cf4d0b245),
+        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x17facf48de488518),
+        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0xe5cd17862f48b533),
     ] {
         assert_eq!(setup(line).play().unwrap().hash, state, "{line}");
     }
@@ -396,4 +400,57 @@ fn v1_beats_the_reference_bot() {
     assert_eq!(as_terran.winner, Some(1), "{as_terran:?}");
     let as_zerg = setup("factions=terran,zerg bots=ref0,v1 seed=1 minutes=30").play().unwrap();
     assert_eq!(as_zerg.winner, Some(2), "{as_zerg:?}");
+}
+
+// ---- Bot v2 ----
+
+/// A scout from bot v2's tactical layer finds the enemy's base and watches
+/// it: against a Zergling rush, a worker sent at 40 seconds has seen the
+/// enemy's first building within a minute and a half, and sees the first
+/// Zerglings a good twenty seconds before any of them reach its own base.
+/// (It doesn't outlive them long: a worker can't outrun Zerglings.)
+#[test]
+fn a_scout_finds_the_enemy_and_gives_warning() {
+    use autorts_sim::terrain::TILE;
+
+    let (mut g, mut bots) = setup("factions=terran,zerg bots=tactics2,rush seed=3").start().unwrap();
+    for _ in 0..40 * 24 {
+        crate::matches::step(&mut g, &mut bots);
+    }
+    let worker = g.world.units.iter().find(|u| u.owner == 1 && g.jobs.contains_key(&u.id)).unwrap().id;
+    let home = bots[0].intel.home;
+    let [me, _] = &mut bots;
+    assert_eq!(me.tactics.as_mut().unwrap().make_scout(&mut g, &me.intel, worker), Ok(()));
+    let (mut found_at, mut seen_at, mut here_at) = (None, None, None);
+    for t in 0..140 * 24 {
+        crate::matches::step(&mut g, &mut bots);
+        let now = 40 + t / 24;
+        if found_at.is_none() && !bots[0].intel.known.is_empty() {
+            found_at = Some(now);
+        }
+        if seen_at.is_none() && bots[0].intel.roster().next().is_some() {
+            seen_at = Some(now);
+        }
+        if here_at.is_none() && g.world.units.iter().any(|u| u.owner == 2 && g.units[u.kind].gather.is_empty() && u.pos.dist(home) < 12 * TILE as i64) {
+            here_at = Some(now);
+        }
+    }
+    assert!(found_at.is_some_and(|t| t < 90), "found the enemy's base at {found_at:?} s");
+    let (seen, here) = (seen_at.expect("saw the Zerglings"), here_at.expect("which came"));
+    assert!(seen + 20 <= here, "saw them at {seen} s, and they arrived at {here} s");
+}
+
+/// The rush that beats bot v1 (six workers, the opening unit's buildings,
+/// nothing but that unit, sent every ten seconds from two minutes) doesn't beat
+/// bot v2 with the same faction: its scout sees what's coming, and its own
+/// first army building jumps the queue.
+#[test]
+fn v2_meets_the_rush() {
+    let lost = setup("factions=zerg,zerg bots=rush,v1 seed=3 minutes=12").play().unwrap();
+    assert_eq!(lost.winner, Some(1), "bot v1 falls to it: {lost:?}");
+    for line in ["factions=zerg,zerg bots=rush,v2 seed=3 minutes=20", "factions=zerg,zerg bots=v2,rush seed=4 minutes=20"] {
+        let o = setup(line).play().unwrap();
+        let v2 = if line.contains("bots=v2") { 1 } else { 2 };
+        assert_eq!(o.winner, Some(v2), "{line}: {o:?}");
+    }
 }

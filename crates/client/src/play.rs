@@ -168,13 +168,14 @@ impl Summary {
     }
 }
 
-/// The bot that runs the player's units: bot v1's tactical layer alone. (What
+/// The bot that runs the player's units: bot v2's tactical layer alone. (What
 /// gets built and trained is the player's to decide.)
-pub const HUMAN_BOT: &str = "tactics1";
+pub const HUMAN_BOT: &str = "tactics2";
 
 /// A bot's name as the player sees it.
 pub fn bot_title(name: &str) -> String {
     match name {
+        "v2" => "BOT V2".into(),
         "v1" => "BOT V1".into(),
         "v0" => "BOT V0".into(),
         "ref0" => "REFERENCE BOT 0".into(),

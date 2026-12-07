@@ -41,6 +41,9 @@ pub enum Style {
     Full,
     /// Reference bot 0's: workers, the buildings for one unit, and that unit.
     Simple,
+    /// The rush's: a handful of workers, the buildings for the opening unit as
+    /// soon as they can be paid for, and nothing but that unit after.
+    Rush,
 }
 
 /// One unit the plan might make.
@@ -177,6 +180,11 @@ pub fn plan(g: &Game, faction: usize, style: Style) -> Plan {
         return Plan { worker, supply_building, supply_unit, max_workers: 16, ..Plan::default() };
     };
 
+    if style == Style::Rush {
+        let steps = core.tech.iter().map(|&b| Step { at: At::Workers(6), building: b, site: Site::Main }).collect();
+        let scale = if core.producer == hall { Vec::new() } else { vec![(core.producer, 3)] };
+        return Plan { worker, supply_building, supply_unit, max_workers: 9, fast_workers: 0, steps, army: vec![(core.kind, 1)], scale, ..Plan::default() };
+    }
     if style == Style::Simple {
         let steps = core.tech.iter().map(|&b| Step { at: At::Workers(10), building: b, site: Site::Main }).collect();
         return Plan {
@@ -647,6 +655,17 @@ impl Composer {
     /// The building that trains a unit kind.
     pub fn producer(&self, kind: usize) -> Option<usize> {
         self.candidates.iter().find(|c| c.kind == kind).map(|c| c.producer)
+    }
+
+    /// Everything that has to be built before a unit can be trained, beyond
+    /// what the side starts with: requirements first.
+    pub fn tech_for(&self, unit: usize) -> Option<&[usize]> {
+        self.candidates.iter().find(|c| c.kind == unit).map(|c| c.tech.as_slice())
+    }
+
+    /// Every unit that fights and could be trained.
+    pub fn fighters(&self) -> impl Iterator<Item = usize> + '_ {
+        self.candidates.iter().map(|c| c.kind)
     }
 
     /// How well the best unit does that could be made with these buildings

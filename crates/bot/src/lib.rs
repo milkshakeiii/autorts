@@ -12,19 +12,27 @@
 //!   it's taken.
 //!
 //! The bots, by name:
-//! - `v1`: the strongest. Its build order is worked out for its faction; it
-//!   chooses its units by trying them against the enemy's whole army; and it
-//!   decides whether to attack, carry on, run, or wait at home (and how many
+//! - `v2`: the newest. Bot v1, and it keeps a scout out all match (see
+//!   `tactics::Eyes`) and acts on what's seen: its first army building jumps
+//!   the queue when the enemy's seen to be ahead with theirs, and with next
+//!   to no army against a known one, the army comes before anything else.
+//! - `v1`: its build order is worked out for its faction; it chooses its
+//!   units by trying them against the enemy's whole army; and it decides
+//!   whether to attack, carry on, run, or wait at home (and how many
 //!   buildings that shoot it needs there) by trying the fights out first.
+//!   Kept exactly as it was, like bot v0.
 //! - `v0`: a build order worked out for its faction, and the tactical layer
 //!   going by sums of strength. Kept exactly as it was, as the yardstick bot
 //!   v1 is measured against.
 //! - `ref0`: reference bot 0, deliberately simple: workers, the buildings for one
 //!   unit, and everything sent at the enemy at a set time and every so often
 //!   after. No tactical layer.
-//! - `tactics1`: bot v1's tactical layer alone, for a human player's units.
-//! - `tactics`: bot v0's, which ran the player's units in the first playtests
-//!   (their replays still play).
+//! - `rush`: a handful of workers, the buildings for the opening unit, nothing
+//!   but that unit, sent at the enemy every ten seconds from two minutes in.
+//!   A yardstick for meeting a rush. No tactical layer.
+//! - `tactics2`: bot v2's tactical layer alone, for a human player's units.
+//! - `tactics1`, `tactics`: bot v1's and v0's, which ran the player's units
+//!   in earlier playtests (their replays still play).
 //! - `idle`: nothing.
 
 pub mod automate;
@@ -48,7 +56,7 @@ use build::Builder;
 use intel::Intel;
 use tactics::Tactics;
 
-pub const BOTS: [&str; 6] = ["v1", "v0", "ref0", "tactics1", "tactics", "idle"];
+pub const BOTS: [&str; 9] = ["v2", "v1", "v0", "ref0", "rush", "tactics2", "tactics1", "tactics", "idle"];
 
 /// Reference bot 0's attack: at a set time, and every so often after, every
 /// fighting unit that's standing about is sent at the enemy.
@@ -75,14 +83,19 @@ impl Bot {
         let faction = g.player(player).faction;
         let mut rng = Rng::new(seed ^ (player as u64) << 32 ^ 0xb07);
         let (builder, tactics, timed) = match name {
-            "v0" | "v1" => {
+            "v0" | "v1" | "v2" => {
+                let level = match name {
+                    "v0" => 0,
+                    "v1" => 1,
+                    _ => 2,
+                };
                 let plan = planner::plan(g, faction, planner::Style::Full);
                 let mut tactics = Tactics::new(g, &intel, rng.next_u64());
                 tactics.scouting = true;
-                tactics.sim = name == "v1";
+                tactics.set_level(level);
                 let mut builder = Builder::new(g, player, plan, rng.next_u64());
-                if name == "v1" {
-                    builder.level = 1;
+                if level >= 1 {
+                    builder.level = level;
                     builder.set_mixed(true);
                 }
                 (Some(builder), Some(tactics), None)
@@ -93,9 +106,20 @@ impl Bot {
                 let at = (280 + rng.below(41)) * TICKS_PER_SECOND as u64;
                 (Some(Builder::new(g, player, plan, rng.next_u64())), None, Some(Timed { next: at, every: 45 * TICKS_PER_SECOND as u64 }))
             }
-            "tactics" | "tactics1" => {
+            "rush" => {
+                // Everything it has is sent at the enemy from two minutes in,
+                // and every ten seconds after.
+                let plan = planner::plan(g, faction, planner::Style::Rush);
+                let at = (115 + rng.below(11)) * TICKS_PER_SECOND as u64;
+                (Some(Builder::new(g, player, plan, rng.next_u64())), None, Some(Timed { next: at, every: 10 * TICKS_PER_SECOND as u64 }))
+            }
+            "tactics" | "tactics1" | "tactics2" => {
                 let mut tactics = Tactics::new(g, &intel, rng.next_u64());
-                tactics.sim = name == "tactics1";
+                tactics.set_level(match name {
+                    "tactics" => 0,
+                    "tactics1" => 1,
+                    _ => 2,
+                });
                 (None, Some(tactics), None)
             }
             "idle" => (None, None, None),

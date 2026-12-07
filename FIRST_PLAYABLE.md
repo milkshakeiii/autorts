@@ -498,6 +498,63 @@ Not done, and known weak points:
 
 The player's units are run by bot v1's tactical layer (`tactics1`). The start screen offers bot v1 (the default), bot v0 and reference bot 0. Replays from before, which name `tactics` and `v0`, play as they did.
 
+**Third playtest (2026-12-06).** Henry played a round against bot v1: "it's too easy to win with a zergling rush now so I didn't get much data." And of scouting: "I think the AI should value vision a bit more as well. it looks like it doesn't really scout, and even units the players clicks scout on don't seem that smart with how they scout." He asked for one more round on the bot, "a v2 that beats v1 handily", and then to move on to army building, which is where the balance levers are ("there's no point in balancing zerg vs. terran I don't think").
+
+**Bot v2 (2026-12-06).** Bot v1 is now frozen too, as the yardstick (the same test checks it). **Bot v2 doesn't beat it handily: head to head it's a little ahead at best.** What it does do is scout, and meet the rush.
+
+*The rush, reproduced.* There's a new bot, `rush`: six workers, the buildings for the faction's opening unit, nothing but that unit, everything sent at the enemy every ten seconds from two minutes in. As Zerg it's Henry's Zergling rush.
+
+| Against `rush`, 32 matches | Won | as Terran against its Zerg | as Zerg against its Zerg |
+|---|---|---|---|
+| Bot v1 | 20 | 0 of 8 | 4 of 8 |
+| Bot v2 | 28 | 4 of 8 | 8 of 8 |
+
+(Both win all 16 against the Terran rush.)
+
+*Scouting* ([`crates/bot/src/tactics.rs`](crates/bot/src/tactics.rs), `Eyes`). Bot v1 sent a unit for one lap of the enemy's first building every minute or two. Bot v2:
+
+- sends a worker in the first minute, and keeps a scout out all match: the fastest fighter once there are six, and two scouts once there are fifteen;
+- keeps the map in squares, each with when it was last in sight. A scout goes to the square that's worth seeing (around the enemy's buildings; from three minutes, the spots where bases go) and has gone longest unseen, allowing for the walk;
+- keeps clear of whatever could hit it: enemy units in sight or seen in the last twenty seconds, and known buildings that shoot, by their reach, and by more for a unit fast enough to catch it. A square it can't get near is left for 45 seconds;
+- with nothing gone stale, watches the enemy's base from the way in, as near as is safe, so it sees what's made as it comes out;
+- goes home when badly hurt, and another takes over.
+
+A unit the player clicks Scout on does the same (and stays out; it's the player's to spend). Against the rush, a worker sent at 40 seconds has found the base before a minute and a half and sees the first Zerglings a good twenty seconds before they arrive; a test checks that. It doesn't outlive them long: a worker can't outrun Zerglings. In one match looked at closely, it knew of about 80% of the enemy's army by worth through the middle of the match. It's still poor at buildings: a ground scout can't get into a defended base, and it knew of under half of them.
+
+*Acting on what's seen.*
+
+- If the enemy is seen to be able to make fighters and bot v2 can't yet, the buildings for its first unit jump the queue, ahead of a new base.
+- With next to no army, when the tactical layer says the enemy's known army would win even at home: only buildings that help now go up (production for units it can make, supply, buildings that shoot), and the army's units get the money before workers do.
+- While the army's proper units are still waiting on their buildings, whatever can be made is made. (Bot v1 stopped making Marines when it saw Zerglings, because it had decided on Firebats and had no Academy.)
+- Trying an attack, the enemy's workers count as defenders while it has next to no army.
+- With more bases than the enemy is seen to have, after a look, a trade that's a little the better will do: time is on its side.
+- An attack called off can be tried again after a minute and a half. (Bot v1 waits for a bigger army, which a side with no income never gets: that's one way it fails to finish a won match.)
+- Units that are told to move and don't (boxed in by its own buildings) are left out of the reckoning.
+
+*Measured against bot v1* (`tools match 32 --a v2 --b v1 --seed 17`):
+
+| Bot v2 as | Bot v1 as | Won | Lost | Stalled |
+|---|---|---|---|---|
+| Terran | Terran | 4 | 1 | 3 |
+| Terran | Zerg | 1 | 5 | 2 |
+| Zerg | Terran | 3 | 2 | 3 |
+| Zerg | Zerg | 4 | 2 | 2 |
+| all 32 | | 12 | 10 | 10 |
+
+- Three runs of the last few versions gave 13–11–8, 12–10–10 and 12–10–10. That's about even.
+- Against reference bot 0: 32 of 32. Against bot v0: 22 of 32, about what bot v1 gets, but as Terran against bot v0's Terran it won none of 8 (6 lost, 2 stalled), where bot v1 is about even.
+- **Zerg beats Terran at this level, whoever plays it.** Between two copies of bot v1 (near enough), Zerg won 14 of 16. Bot v2 doesn't change that from either side.
+
+*Not done, and what was learned.*
+
+- **Finishing.** In ten stalled matches, bot v2 was far ahead in five (99 units against 22; 92 against 8; 111 against 14) and didn't finish. One cause was the wait after a called-off attack, now fixed. Another is that half its army by worth was Siege Tanks and Goliaths boxed in at home: a big unit is a tile wide, and bot-placed buildings leave one-tile lanes. Leaving two tiles all round was tried: it lost all 8 against the Zergling rush (was 4) and did no better against bot v1 (9–11–12), so it's not in. Placing buildings so big units can get out is the next thing to fix here.
+- **One army**, still. Fighting on several fronts wasn't started.
+- **Terran against the Zergling rush** is 4 of 8, and close when it loses (41 units lost against 50). Henry's point stands that this is for the balance levers.
+- Tried and dropped: the opening unit's buildings always before the first new base (lost the Zerg mirror 3 to 11 against bot v1's greedier opening; the scout's warning does the job without the cost); counting as hard pressed whenever the enemy's army was the bigger (2 to 11: it froze the economy); units before workers all through an attack (no gain, more stalls).
+- Small samples again: 16 matches of one pairing take five minutes and can't tell 7 wins from 10.
+
+The start screen offers bot v2 (the default), v1, v0 and reference bot 0. The player's units are run by bot v2's tactical layer (`tactics2`). Next, by Henry's word: army building.
+
 **The question this whole plan exists to answer:** is placing buildings and queueing units while the bot fights fun?
 
 ## Still open (from the design)

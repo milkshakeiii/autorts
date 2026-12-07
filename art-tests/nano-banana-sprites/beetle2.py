@@ -29,9 +29,10 @@ put to Henry before drawing, for him to judge on the rotations:
     python beetle2.py sheet_horn       # previews/beetle2_unicorn_masters.png
     python beetle2.py turn PICK ATTEMPT ROUND  # another turn, to its own folder, with ROUNDS[ROUND]'s text
     python beetle2.py sheet_unicorn    # previews/beetle2_turn_unicorn.png: the unicorn-horned pick's turns
-    python beetle2.py fly6 N KIND      # Nano Banana draws N flying masters (KIND: edit, new, mix, plain, lilac)
+    python beetle2.py fly6 N KIND      # Nano Banana draws N flying masters (KIND: edit, new, mix, plain, lilac,
+                                        # lady, ladytext)
     python beetle2.py fly6_extract     # nb-pixel extracts each, its shell the size of the ground beetle's
-    python beetle2.py sheet_fly6 [plain]  # previews/beetle2_fly6_masters.png (plain: beetle2_fly_plain.png)
+    python beetle2.py sheet_fly6 [plain|lady]  # previews/beetle2_fly6_masters.png, or SHEETS' sheet
 
 Henry, on the pick: "yeah a beetle with wings beneath its shell like a ladybug would be perfect
 because we need creatures that can transform into flying versions of themselves. that will
@@ -571,7 +572,35 @@ FLY6["plain"] = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle standi
                  "version of the exact same beetle. " + _TAIL)
 FLY6["lilac"] = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle standing on the ground. Draw a flying "
                  "version of the exact same beetle, with pale lilac wings. " + _TAIL)
+# Henry, with a photo of a ladybug in flight: "can we make the wing/shell proportions look closer
+# to a real ladybug's? the shell is about right in the ground beetle but it shrunk in the flying
+# images. the wings are too small." So "lady" sends his photo as image 2, for how the wing cases
+# and wings are held, and "ladytext" says the same in words. His photo is kept in raw/ (not in git).
+LADYBUG = RAW / "ref" / "ladybug.png"
+LADY_WINGS = ("its two wing cases keep their full size and shape, as big as when it stands, lifted up and held out "
+              "to the sides; from under them its pale lilac hind wings unfold, long and broad, each longer than a "
+              "wing case, reaching out behind it")
+FLY6["lady"] = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle standing on the ground; image 2 is a photo of "
+                "a ladybug flying. Draw a flying version of the exact same beetle as image 1, its wing cases and wings "
+                f"held in the proportions of the ladybug's in image 2: {LADY_WINGS}. The same body, head, horn, legs, "
+                "colours and pixel style as image 1; only how its wing cases and wings are held comes from image 2. "
+                "It faces toward the lower right, as in image 1. " + _TAIL)
+FLY6["ladytext"] = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle standing on the ground. Draw a flying "
+                    f"version of the exact same beetle, held like a ladybug in flight: {LADY_WINGS}, like a ladybug's. "
+                    "It faces toward the lower right, as in image 1. " + _TAIL)
+# The first four (Claude's read): bigger wings and the shell at full size, but the wing cases
+# barely lift, parting only a little at the top. So "ladyb" and "ladybtext" lift them high and
+# apart, with the body showing between them, and make the wings about twice a wing case's length.
+LADY_WINGS_B = ("its two wing cases keep their full size and shape, as big as when it stands, and are lifted high, "
+                "tilted up and forward and held wide apart, so its dark body shows between them; from under them its "
+                "pale lilac hind wings unfold, long and broad, each about twice as long as a wing case, spread out to "
+                "the sides and reaching far out behind it")
+FLY6["ladyb"] = FLY6["lady"].replace(LADY_WINGS, LADY_WINGS_B)
+FLY6["ladybtext"] = FLY6["ladytext"].replace(LADY_WINGS, LADY_WINGS_B)
+assert LADY_WINGS_B in FLY6["ladyb"] and LADY_WINGS_B in FLY6["ladybtext"]
 FLY6_INPUTS = {"plain": [HORN_RAW / "unicorn_2.jpg"], "lilac": [HORN_RAW / "unicorn_2.jpg"],
+               "lady": [HORN_RAW / "unicorn_2.jpg", LADYBUG], "ladytext": [HORN_RAW / "unicorn_2.jpg"],
+               "ladyb": [HORN_RAW / "unicorn_2.jpg", LADYBUG], "ladybtext": [HORN_RAW / "unicorn_2.jpg"],
                "edit": [FLY_RAW / "uni_lilac_1.jpg"], "new": [HORN_RAW / "unicorn_2.jpg"],
                "mix": [HORN_RAW / "unicorn_2.jpg", FLY_RAW / "uni_lilac_1.jpg"]}
 
@@ -607,7 +636,7 @@ def fly6_extract() -> None:
 # but their raised wing cases and whitish wings throw the shell measure off: it gave grids from
 # 14.0 to 18.3. So they are cut at the ground master's own grid, and the flying beetle is the
 # ground beetle's size.
-SAME_GRID = ("plain", "lilac")
+SAME_GRID = ("plain", "lilac", "lady", "ladytext", "ladyb", "ladybtext")
 
 
 PLAIN_TITLE = ("The 2x2 beetle flying, from one plain line: Nano Banana with the",
@@ -616,11 +645,20 @@ PLAIN_TITLE = ("The 2x2 beetle flying, from one plain line: Nano Banana with the
                "Cut out by nb-pixel at the ground master's grid, so the same size. x3, x1.")
 
 
-def sheet_fly6(scale: int = 3, plain: bool = False) -> Path:
+LADY_TITLE = ("The 2x2 beetle flying, held like a ladybug (Henry's photo): Nano Banana with the ground",
+              "master (1) as image 1. lady: the photo as image 2. ladytext: in words only. b: the wing cases",
+              "lifted high and apart, the wings about twice their length. Cut out at the ground master's grid,",
+              "so the same size. x3, then x1. lady 1's wing runs off the edge of its picture.")
+SHEETS = {"plain": (("plain", "lilac"), PLAIN_TITLE, "beetle2_fly_plain.png"),
+          "lady": (("lady", "ladytext", "ladyb", "ladybtext"), LADY_TITLE, "beetle2_fly_lady.png")}
+
+
+def sheet_fly6(scale: int = 3, plain: bool | str = False) -> Path:
     """Henry's pick, then each six-legged master, at 3x, then each at 1x beside the ground beetle.
-    plain: the ground master, then the plain and lilac ones (previews/beetle2_fly_plain.png)."""
+    plain ("plain" or "lady"): the ground master, then those kinds (SHEETS)."""
     if plain:
-        ps = [OUT / f"{IN_USE}.png"] + [p for k in SAME_GRID for p in sorted((OUT / "fly").glob(f"six_{k}_*.png"))]
+        kinds, title, name = SHEETS["plain" if plain is True else plain]
+        ps = [OUT / f"{IN_USE}.png"] + [p for k in kinds for p in sorted((OUT / "fly").glob(f"six_{k}_*.png"))]
     else:
         ps = [OUT / "fly" / "uni_lilac_1.png"] + sorted(p for p in (OUT / "fly").glob("six_*.png")
                                                         if p.stem.split("_")[1] not in SAME_GRID)
@@ -635,7 +673,7 @@ def sheet_fly6(scale: int = 3, plain: bool = False) -> Path:
     top = 116
     out = Image.new("RGBA", (cols * cw, top + rows * (ch + low + 24)), (60, 60, 70, 255))
     d = ImageDraw.Draw(out)
-    for i, line in enumerate(PLAIN_TITLE if plain else (
+    for i, line in enumerate(title if plain else (
             "The 2x2 beetle flying, with six legs: Henry's pick (1), then new Nano Banana",
             "masters, extracted by nb-pixel with the shell at the ground beetle's size. x3, then x1.",
             "edit: the pick, legs changed. new: the ground beetle flying. mix: the ground beetle",
@@ -652,7 +690,7 @@ def sheet_fly6(scale: int = 3, plain: bool = False) -> Path:
         out.paste(GROUND, (x + 10, gy, x + cw - 10, gy + low))
         out.alpha_composite(ground, (x + 20, gy + low - 6 - ground.height))
         out.alpha_composite(im, (x + 30 + ground.width, gy + 4))
-    path = HERE / "previews" / ("beetle2_fly_plain.png" if plain else "beetle2_fly6_masters.png")
+    path = HERE / "previews" / (name if plain else "beetle2_fly6_masters.png")
     out.save(path)
     print(path, out.size)
     return path
@@ -692,6 +730,6 @@ if __name__ == "__main__":
     elif cmd == "fly6_extract":
         fly6_extract()
     elif cmd == "sheet_fly6":
-        sheet_fly6(plain=sys.argv[2:3] == ["plain"])
+        sheet_fly6(plain=sys.argv[2] if len(sys.argv) > 2 else False)
     else:
         print(__doc__)

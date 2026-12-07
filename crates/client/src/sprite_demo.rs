@@ -4,6 +4,10 @@
 //! Henry, 2026-12-05: "we should probably do a playable movement demo to check if
 //! thte animations string together acceptably as well."
 //!
+//! `autorts --sprites` shows its battle (`battle`): the units on two sides, mining and
+//! fighting, so every animation plays where it would. What follows is the sandbox
+//! (`--sandbox`), the units on one side.
+//!
 //! Left-click or drag to select, right-click to move, F to attack in place (the
 //! Megabeast's crystal shot, the only attack so far: it lobs a crystal from its back to a
 //! spot ahead, where the crystal shatters), D to attack in melee in place (the
@@ -35,6 +39,9 @@ use crate::palette::{self, Palette};
 use crate::present::Framebuffer;
 use crate::sprites::{Frame, SpriteSet, UnitSprites};
 use crate::view::{Camera, MINIMAP_X, MINIMAP_Y, VIEW_H, VIEW_W, draw_frame_with, minimap_size};
+
+mod battle;
+use battle::{BLUE, BODY_LIES, Battle, Fighter, RED, shot_flight};
 
 /// Low ground around a plateau, with a ramp on its south side and a pond to the
 /// south-east. 36 × 14 tiles: the plateau and the ground around it fit in one view.
@@ -190,6 +197,8 @@ struct Look {
     act: Option<(Act, u32)>,
     /// Ticks into its work, while it works: it loops until the unit moves.
     work: Option<u32>,
+    /// Ticks since it died, once it has: its death plays, then it lies there a while.
+    dead: Option<u32>,
 }
 
 /// What a unit does once, in place: its attacks (its crystal shot, say, or its gore) and its
@@ -232,12 +241,22 @@ const SHOT_RANGE: f32 = 192.0;
 const SHOT_TICKS: u32 = 18;
 const SHOT_APEX: f32 = 44.0;
 const SHOT_TICKS_PER_TURN: u32 = 2;
+/// In the battle, what a crystal takes off each enemy it lands on, and how far past where it
+/// lands it reaches, to a unit's edge (Claude's numbers).
+const SHOT_DAMAGE: i32 = 40;
+const SPLASH_REACH: f32 = 14.0;
 
 /// A projectile in the air.
 #[derive(Clone, Copy, Debug)]
 struct Shot {
-    /// The kind of unit that fired it, for its frames.
+    /// The kind of unit that fired it, for its frames, and its side.
     kind: usize,
+    owner: u8,
+    /// What it takes off the other side's units where it lands (in the battle).
+    damage: i32,
+    /// Ticks in flight, and how high it rises above the straight line at the top.
+    ticks: u32,
+    apex: f32,
     /// Its shadow's start and end on the ground, in world pixels.
     from: (f32, f32),
     to: (f32, f32),
@@ -250,15 +269,15 @@ struct Shot {
 impl Shot {
     /// Where it is now: its shadow on the ground, and how high above it.
     fn place(&self) -> ((f32, f32), f32) {
-        let u = self.t as f32 / SHOT_TICKS as f32;
+        let u = self.t as f32 / self.ticks as f32;
         let ground = (self.from.0 + (self.to.0 - self.from.0) * u, self.from.1 + (self.to.1 - self.from.1) * u);
-        (ground, self.lift * (1.0 - u) + 4.0 * SHOT_APEX * u * (1.0 - u))
+        (ground, self.lift * (1.0 - u) + 4.0 * self.apex * u * (1.0 - u))
     }
 
     /// Its tumble frame, of `n` turns: counted back from upright as it lands, spinning
     /// forward, clockwise flying right and the other way flying left.
     fn turn(&self, n: usize) -> usize {
-        let back = ((SHOT_TICKS - self.t).saturating_sub(1) / SHOT_TICKS_PER_TURN) as usize % n;
+        let back = ((self.ticks - self.t).saturating_sub(1) / SHOT_TICKS_PER_TURN) as usize % n;
         let k = (n - back) % n;
         if self.to.0 < self.from.0 { (n - k) % n } else { k }
     }
@@ -345,6 +364,9 @@ pub struct SpriteDemo {
     /// Projectiles in the air, and their impacts.
     shots: Vec<Shot>,
     hits: Vec<Hit>,
+    /// In the battle (`battle`), each unit's part in the fight, and the round.
+    fighters: Vec<Fighter>,
+    battle: Option<Battle>,
 }
 
 fn px(p: Pos) -> (f32, f32) {
@@ -401,7 +423,7 @@ impl SpriteDemo {
         let looks = world
             .units
             .iter()
-            .map(|u| Look { facing: 0, want: 0, phase: 0.0, stride: PACE.strides(&sprites.units[u.kind]), still: STAND_AFTER, last: px(u.pos), vel: (0.0, 0.0), air: None, act: None, work: None })
+            .map(|u| Look { facing: 0, want: 0, phase: 0.0, stride: PACE.strides(&sprites.units[u.kind]), still: STAND_AFTER, last: px(u.pos), vel: (0.0, 0.0), air: None, act: None, work: None, dead: None })
             .collect();
         let timings = sprites
             .units
@@ -412,7 +434,7 @@ impl SpriteDemo {
         let trips = vec![None; world.units.len()];
         let legs = vec![(0, 0, false); LEGS.len()];
         let circuits = vec![None; world.units.len()];
-        SpriteDemo { world, sprites, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None, circuits, labels: Vec::new(), showcase: None, shots: Vec::new(), hits: Vec::new() }
+        SpriteDemo { world, sprites, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None, circuits, labels: Vec::new(), showcase: None, shots: Vec::new(), hits: Vec::new(), fighters: Vec::new(), battle: None }
     }
 
     /// The showcase (`--showcase`): the Megabeast's lap of `SHOWCASE`, the other units
@@ -485,7 +507,7 @@ impl SpriteDemo {
                 world.spawn(k, 1, to_pos(corners[0]));
                 circuits.push(Some(Circuit { corners, next: 1 }));
                 labels.push((320 * m as i32 + 8, top as i32 + 8, format!("{}: {}", s.name.to_uppercase(), pace.label())));
-                looks.push(Look { facing: 2, want: 2, phase: 0.0, stride: pace.strides(s), still: 0, last: corners[0], vel: (0.0, 0.0), air: None, act: None, work: None });
+                looks.push(Look { facing: 2, want: 2, phase: 0.0, stride: pace.strides(s), still: 0, last: corners[0], vel: (0.0, 0.0), air: None, act: None, work: None, dead: None });
             }
         }
         // The scene moves them itself, so the sim leaves them be.
@@ -694,7 +716,9 @@ impl SpriteDemo {
     /// at the top.
     pub fn start_camera(&self) -> Camera {
         let mut cam = Camera { x: 0, y: 0 };
-        cam.center_on(18 * TILE_PX, VIEW_H / 2, &self.world.map);
+        // The battle's patches are at the east end.
+        let x = if self.battle.is_some() { 21 } else { 18 };
+        cam.center_on(x * TILE_PX, VIEW_H / 2, &self.world.map);
         cam
     }
 
@@ -726,14 +750,21 @@ impl SpriteDemo {
             }
         }
         self.showcase_step();
+        self.battle_step();
+        // Where each unit's crystal shot would land, if it has a target.
+        let aims: Vec<Option<(f32, f32)>> = (0..self.world.units.len()).map(|i| self.aim(i)).collect();
         let motions: Vec<Motion> = (0..self.world.units.len()).map(|i| if self.circuits[i].is_some() { self.walk_circuit(i) } else { self.drive(i) }).collect();
         self.world.step();
         let mut fired = Vec::new();
-        for ((u, l), motion) in self.world.units.iter().zip(self.looks.iter_mut()).zip(motions) {
+        for (i, ((u, l), motion)) in self.world.units.iter().zip(self.looks.iter_mut()).zip(motions).enumerate() {
             let s = &self.sprites.units[u.kind];
             let p = px(u.pos);
             let d = (p.0 - l.last.0, p.1 - l.last.1);
             l.last = p;
+            if let Some(t) = l.dead {
+                l.dead = Some(t.saturating_add(1));
+                continue;
+            }
             l.vel = (0.5 * l.vel.0 + 0.5 * d.0, 0.5 * l.vel.1 + 0.5 * d.1);
             let speed = s.speed / TICKS_PER_SECOND as f32;
             let moved = d.0.hypot(d.1);
@@ -766,8 +797,19 @@ impl SpriteDemo {
                     let (dx, dy) = s.launch[l.facing];
                     let ahead = l.facing as f32 * TAU / 8.0;
                     let from = (p.0 + dx, p.1);
-                    let to = (from.0 + SHOT_RANGE * ahead.sin(), from.1 + SHOT_RANGE * ahead.cos());
-                    fired.push(Shot { kind: u.kind, from, to, lift: -dy, t: 0 });
+                    // At its target in the battle, else a spot ahead.
+                    let shot = match aims[i] {
+                        Some(to) => {
+                            let (ticks, apex) = shot_flight(dist(from, to));
+                            Shot { kind: u.kind, owner: u.owner, damage: SHOT_DAMAGE, ticks, apex, from, to, lift: -dy, t: 0 }
+                        }
+                        None => {
+                            let to = (from.0 + SHOT_RANGE * ahead.sin(), from.1 + SHOT_RANGE * ahead.cos());
+                            let damage = if self.battle.is_some() { SHOT_DAMAGE } else { 0 };
+                            Shot { kind: u.kind, owner: u.owner, damage, ticks: SHOT_TICKS, apex: SHOT_APEX, from, to, lift: -dy, t: 0 }
+                        }
+                    };
+                    fired.push(shot);
                 }
             }
             if let Some(t) = l.work {
@@ -787,14 +829,26 @@ impl SpriteDemo {
         }
         let units = &self.sprites.units;
         self.hits.retain(|h| act_frame(h.t) < units[h.kind].hit.len());
+        let mut landed = Vec::new();
         for shot in &mut self.shots {
             shot.t += 1;
-            if shot.t >= SHOT_TICKS {
+            if shot.t >= shot.ticks {
                 self.hits.push(Hit { kind: shot.kind, at: shot.to, t: 0 });
+                landed.push(*shot);
             }
         }
-        self.shots.retain(|shot| shot.t < SHOT_TICKS);
+        self.shots.retain(|shot| shot.t < shot.ticks);
         self.shots.extend(fired);
+        // A crystal hurts the other side's units it lands on, or beside.
+        for shot in landed.iter().filter(|s| s.damage > 0) {
+            for i in 0..self.world.units.len() {
+                let u = &self.world.units[i];
+                let edge = dist(px(u.pos), shot.to) - (self.world.kinds[u.kind].radius / SUB) as f32;
+                if u.owner != shot.owner && edge <= SPLASH_REACH {
+                    self.hurt(i, shot.damage);
+                }
+            }
+        }
         if let Some((_, _, t)) = &mut self.flash {
             *t = t.saturating_sub(1);
             if *t == 0 {
@@ -807,7 +861,10 @@ impl SpriteDemo {
     fn frame(&self, i: usize) -> &Frame {
         let (u, l) = (&self.world.units[i], &self.looks[i]);
         let s = &self.sprites.units[u.kind];
-        if let Some(f) = l.air {
+        if let Some(t) = l.dead.filter(|_| !s.death[l.facing].is_empty()) {
+            let d = &s.death[l.facing];
+            &d[act_frame(t).min(d.len() - 1)]
+        } else if let Some(f) = l.air {
             &s.jump[l.facing][f]
         } else if let Some((a, t)) = l.act {
             let a = &a.frames(s)[l.facing];
@@ -832,23 +889,33 @@ impl SpriteDemo {
 
     /// Selects the unit drawn at a world pixel, the frontmost if several; or nothing.
     pub fn click(&mut self, wx: i32, wy: i32) {
-        let hit = (0..self.world.units.len())
-            .filter(|&i| {
-                let (l, t, w, h) = self.frame_rect(i);
-                let f = self.frame(i);
-                (l..l + w).contains(&wx) && (t..t + h).contains(&wy) && self.sprites.pixel(f, (wx - l) as usize, (wy - t) as usize) != 0
-            })
-            .max_by_key(|&i| (self.world.units[i].pos.y, self.world.units[i].id));
+        let hit = self.unit_at(wx, wy);
         self.selected = hit.map(|i| vec![self.world.units[i].id]).unwrap_or_default();
     }
 
-    /// Selects every unit whose footprint touches a box of world pixels.
+    /// The living unit drawn at a world pixel, the frontmost if several.
+    fn unit_at(&self, wx: i32, wy: i32) -> Option<usize> {
+        (0..self.world.units.len())
+            .filter(|&i| {
+                let (l, t, w, h) = self.frame_rect(i);
+                let f = self.frame(i);
+                self.looks[i].dead.is_none() && (l..l + w).contains(&wx) && (t..t + h).contains(&wy) && self.sprites.pixel(f, (wx - l) as usize, (wy - t) as usize) != 0
+            })
+            .max_by_key(|&i| (self.world.units[i].pos.y, self.world.units[i].id))
+    }
+
+    /// Selects every unit whose footprint touches a box of world pixels: in the battle, the
+    /// living ones on the blue side.
     pub fn select_box(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
         let (l, r, t, b) = (x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1));
+        let battle = self.battle.is_some();
         self.selected = self
             .world
             .units
             .iter()
+            .zip(&self.looks)
+            .filter(|(u, look)| !battle || (u.owner == BLUE && look.dead.is_none()))
+            .map(|(u, _)| u)
             .filter(|u| {
                 let (x, y) = (u.pos.x / SUB, u.pos.y / SUB);
                 let rad = self.world.kinds[u.kind].radius / SUB;
@@ -858,9 +925,9 @@ impl SpriteDemo {
             .collect();
     }
 
-    /// The selected units that have an attack stop and make it once, in place, facing
-    /// the way they face (`F`). So far only the Megabeast has one: its crystal shot, which
-    /// lobs a crystal from its back to a spot ahead (`Shot`). Henry: "I need to see them in
+    /// The selected units that have a ranged attack stop and make it once, in place, facing
+    /// the way they face (`F`): the Megabeast's crystal shot, which lobs a crystal from its
+    /// back to a spot ahead, or at its target in the battle (`Shot`), and the Dinosaur's bolt. Henry: "I need to see them in
     /// game to but sure … let's just put them in".
     pub fn fire_selected(&mut self) {
         let ids = self.selected.clone();
@@ -868,8 +935,8 @@ impl SpriteDemo {
     }
 
     /// The selected units that have a melee attack stop and make it once, in place, facing
-    /// the way they face (`D`). So far only the Megabeast has one: it gores with its tusks
-    /// (facing north, it lunges). Henry: "put it in the demo and make a backlog item to
+    /// the way they face (`D`): the Megabeast gores with its tusks (facing north, it
+    /// lunges), and the scout thrusts its spear. Henry: "put it in the demo and make a backlog item to
     /// make it more vicious".
     pub fn gore_selected(&mut self) {
         let ids = self.selected.clone();
@@ -888,7 +955,7 @@ impl SpriteDemo {
     fn act(&mut self, ids: &[u32], act: Act) {
         for i in 0..self.world.units.len() {
             let (id, kind) = (self.world.units[i].id, self.world.units[i].kind);
-            if !ids.contains(&id) || self.trips[i].is_some() || act.frames(&self.sprites.units[kind])[self.looks[i].facing].is_empty() {
+            if !ids.contains(&id) || self.trips[i].is_some() || self.looks[i].dead.is_some() || act.frames(&self.sprites.units[kind])[self.looks[i].facing].is_empty() {
                 continue;
             }
             self.world.order_stop(&[id]);
@@ -897,14 +964,14 @@ impl SpriteDemo {
     }
 
     /// The selected units that can work start working in place, facing the way they
-    /// face, and loop until they move; those already working stop (`G`). So far only
-    /// the Megabeast works: it digs with its tusks (facing north, it lunges). Henry:
+    /// face, and loop until they move; those already working stop (`G`): the Megabeast
+    /// digs with its tusks (facing north, it lunges), and the scout gathers. Henry:
     /// "alright put a backlog item to fix those grey pixels in the east facing and put
     /// it in".
     pub fn work_selected(&mut self) {
         for i in 0..self.world.units.len() {
             let (id, kind) = (self.world.units[i].id, self.world.units[i].kind);
-            if !self.selected.contains(&id) || self.trips[i].is_some() || self.sprites.units[kind].work[self.looks[i].facing].is_empty() {
+            if !self.selected.contains(&id) || self.trips[i].is_some() || self.looks[i].dead.is_some() || self.sprites.units[kind].work[self.looks[i].facing].is_empty() {
                 continue;
             }
             let l = &mut self.looks[i];
@@ -923,6 +990,10 @@ impl SpriteDemo {
         if self.selected.is_empty() || !self.labels.is_empty() {
             return;
         }
+        if self.battle.is_some() {
+            self.battle_command(wx, wy);
+            return;
+        }
         let ids = self.selected.clone();
         self.order(&ids, Pos::new(wx * SUB + SUB / 2, wy * SUB + SUB / 2));
         self.flash = Some((wx, wy, TICKS_PER_SECOND / 2));
@@ -933,6 +1004,12 @@ impl SpriteDemo {
         draw_frame_with(fb, &self.world, None, cam, |fb| {
             let map = &self.world.map;
             draw_cliffs(fb, map, cam);
+            // The battle's matter patches stand on low ground: the outcrop is drawn over it.
+            for (tx, ty, sx, sy) in visible(map, cam) {
+                if map.tile(tx as usize, ty as usize) == Tile::Matter {
+                    rect(fb, sx, sy, TILE_PX, TILE_PX, if (tx + ty) % 2 == 1 { palette::LOW_ALT } else { palette::LOW });
+                }
+            }
             draw_pebbles(fb, map, cam);
             draw_edges(fb, map, cam);
             self.draw_units(fb, cam);
@@ -948,8 +1025,10 @@ impl SpriteDemo {
 
     fn draw_units(&self, fb: &mut Framebuffer, cam: Camera) {
         let units = &self.world.units;
-        let mut order: Vec<usize> = (0..units.len()).collect();
-        order.sort_by_key(|&i| (units[i].pos.y, units[i].id));
+        // Bodies lie under the living, and are gone after a while.
+        let shown = |i: usize| self.looks[i].dead.is_none_or(|t| t < BODY_LIES);
+        let mut order: Vec<usize> = (0..units.len()).filter(|&i| shown(i)).collect();
+        order.sort_by_key(|&i| (self.looks[i].dead.is_none(), units[i].pos.y, units[i].id));
         for &i in &order {
             if self.selected.contains(&units[i].id) {
                 let (rx, ry) = ring(&self.sprites.units[units[i].kind], self.world.kinds[units[i].kind].radius / SUB);
@@ -960,9 +1039,47 @@ impl SpriteDemo {
             let ((x, y), _) = shot.place();
             shadow(fb, x.round() as i32 - cam.x, y.round() as i32 - cam.y, 5, 2);
         }
-        for &i in &order {
-            let (l, t, _, _) = self.frame_rect(i);
-            self.sprites.draw(fb, self.frame(i), l - cam.x, t - cam.y, VIEW_H);
+        // The living and the matter patches, back to front; a patch's outcrop stands on its
+        // tile's bottom edge.
+        let patch = self.sprites.prop("patch");
+        let patches: Vec<(i32, i32)> = self.battle.as_ref().map(|b| b.patches.clone()).unwrap_or_default();
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+        enum Drawn {
+            Unit(usize),
+            Patch(i32, i32),
+        }
+        let mut back_to_front: Vec<(i32, Drawn)> = order.iter().map(|&i| (if self.looks[i].dead.is_some() { i32::MIN } else { units[i].pos.y / SUB }, Drawn::Unit(i))).collect();
+        back_to_front.extend(patches.iter().map(|&(tx, ty)| ((ty + 1) * TILE_PX - 8, Drawn::Patch(tx, ty))));
+        back_to_front.sort();
+        for (_, d) in back_to_front {
+            match (d, patch) {
+                (Drawn::Unit(i), _) => {
+                    let (l, t, _, _) = self.frame_rect(i);
+                    self.sprites.draw_side(fb, self.frame(i), l - cam.x, t - cam.y, VIEW_H, units[i].owner == RED);
+                }
+                (Drawn::Patch(tx, ty), Some(f)) => {
+                    let (x, y) = (tx * TILE_PX + TILE_PX / 2, (ty + 1) * TILE_PX);
+                    self.sprites.draw(fb, f, (x as f32 - f.ax).round() as i32 - cam.x, (y as f32 - f.ay).round() as i32 - cam.y, VIEW_H);
+                }
+                (Drawn::Patch(..), None) => {}
+            }
+        }
+        // Health, over the hurt and the selected.
+        for (i, f) in self.fighters.iter().enumerate() {
+            if self.looks[i].dead.is_some() || (f.hp >= f.max && !self.selected.contains(&units[i].id)) {
+                continue;
+            }
+            let s = &self.sprites.units[units[i].kind];
+            let stand = &s.stand[self.looks[i].facing];
+            let (rx, _) = ring(s, self.world.kinds[units[i].kind].radius / SUB);
+            let (w, x) = (2 * rx, units[i].pos.x / SUB - rx - cam.x);
+            let y = units[i].pos.y / SUB - stand.ay.round() as i32 - 5 - cam.y;
+            if (0..VIEW_H - 3).contains(&y) {
+                let full = (w * f.hp.max(0) / f.max.max(1)).max(1);
+                rect(fb, x - 1, y - 1, w + 2, 4, palette::BAR_BACK);
+                let c = if f.hp * 3 > f.max * 2 { palette::BAR_WORK } else if f.hp * 3 > f.max { palette::BAR_BUILD } else { palette::UNIT_1 };
+                rect(fb, x, y, full, 2, c);
+            }
         }
         for h in &self.hits {
             let s = &self.sprites.units[h.kind];
@@ -993,12 +1110,26 @@ impl SpriteDemo {
             text(fb, x, y + 50, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
             return;
         }
+        if self.battle.is_some() {
+            text(fb, x, y, "SPRITE DEMO: THE MEGABEAST AND ITS SCOUTS MINE; THE RED SIDE COMES FOR THEM.", palette::WHITE);
+            text(fb, x, y + 14, "LEFT-CLICK OR DRAG: SELECT.  RIGHT-CLICK: MOVE, ATTACK A RED UNIT, OR MINE A PATCH.", palette::TEXT_DIM);
+            text(fb, x, y + 26, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
+            text(fb, x, y + 38, "THE MEGABEAST FLARES ITS CREST AT THE FIRST SIGHT OF THEM, LOBS CRYSTALS, AND GORES.", palette::TEXT_DIM);
+            text(fb, x, y + 50, "WHEN EITHER SIDE IS GONE, EVERYONE COMES BACK.  F, D, S, G: FIRE, GORE, FLARE, WORK.", palette::TEXT_DIM);
+            self.draw_selected(fb, x, y + 68);
+            return;
+        }
         text(fb, x, y, "MOVEMENT DEMO: THE SPRITE TEST'S UNITS", palette::WHITE);
         text(fb, x, y + 14, "LEFT-CLICK OR DRAG: SELECT.  RIGHT-CLICK: MOVE.", palette::TEXT_DIM);
         text(fb, x, y + 26, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
         text(fb, x, y + 38, "SCOUTS AND DINOSAURS JUMP CLIFFS; THE MEGABEAST TAKES THE RAMP.", palette::TEXT_DIM);
         text(fb, x, y + 50, "THE MEGABEAST: F FIRES ITS CRYSTAL SHOT.  D GORES WITH ITS TUSKS (MELEE).", palette::TEXT_DIM);
         text(fb, x, y + 62, "S FLARES ITS CREST (ITS SPECIAL).  G WORKS (DIGS) UNTIL MOVED, OR G AGAIN.", palette::TEXT_DIM);
+        self.draw_selected(fb, x, y + 80);
+    }
+
+    /// What's selected, as a line of text.
+    fn draw_selected(&self, fb: &mut Framebuffer, x: i32, y: i32) {
         let mut counts: Vec<(String, usize)> = Vec::new();
         for u in self.world.units.iter().filter(|u| self.selected.contains(&u.id)) {
             let name = self.world.kinds[u.kind].name.to_uppercase();
@@ -1013,7 +1144,7 @@ impl SpriteDemo {
             let parts: Vec<String> = counts.iter().map(|(n, c)| format!("{c} {n}")).collect();
             format!("SELECTED: {}", parts.join(", "))
         };
-        text(fb, x, y + 80, &sel, palette::WHITE);
+        text(fb, x, y, &sel, palette::WHITE);
     }
 }
 
@@ -1405,7 +1536,10 @@ mod tests {
         shown.dedup();
         assert_eq!(shown, (0..n).chain(0..n).collect::<Vec<_>>(), "every frame, in order, looping");
         assert_eq!(d.world.units[i].pos, start, "in place");
-        assert!(d.looks.iter().enumerate().all(|(j, l)| j == i || l.work.is_none()), "only the Megabeast works");
+        // The scout gathers too; no one else works.
+        let sc = d.world.units.iter().position(|u| u.id == scout).unwrap();
+        assert!(d.looks[sc].work.is_some(), "the scout works too");
+        assert!(d.looks.iter().enumerate().all(|(j, l)| j == i || j == sc || l.work.is_none()), "only the selected work");
         d.work_selected();
         d.step();
         assert_eq!(d.frame(i), &d.sprites.units[k].stand[facing], "G again: it stands");

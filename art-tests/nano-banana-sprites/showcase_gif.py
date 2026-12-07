@@ -10,11 +10,18 @@ to the ground the Megabeast covers, and writes one lap at 2x and the game's 24 t
 second, so it loops. Build the game first: `cargo build --release -p autorts-client`.
 
     python showcase_gif.py
+
+`python showcase_gif.py battle` does the same for the battle (`autorts --sprites`): one
+round, from the blue side mining through the red side's attack to everyone coming back,
+as previews/sprite_battle.gif, at every other tick (12 frames a second) to keep it small.
+Henry: "we should set the demo up to make every animation show up in a realistic way
+(attack something, mine something, etc)".
 """
 
 from __future__ import annotations
 
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -25,6 +32,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 GAME = ROOT / "target" / "release" / "autorts.exe"
 OUT = HERE / "previews" / "megabeast_showcase.gif"
+BATTLE_OUT = HERE / "previews" / "sprite_battle.gif"
+BATTLE_TICKS = 1000  # more than a round
 TICKS = 800  # more than a lap
 TICKS_PER_SECOND = 24
 VIEW_H = 420  # the map's part of the 960x540 frame; the panel is below it
@@ -33,12 +42,13 @@ PAD = 16
 SCALE = 2
 
 
-def main() -> None:
+def main(battle: bool = False) -> None:
+    flag, out_path, ticks, every = ("--sprites", BATTLE_OUT, BATTLE_TICKS, 2) if battle else ("--showcase", OUT, TICKS, 1)
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([str(GAME), "--showcase", "--frames", tmp, "--every", "1", "--ticks", str(TICKS),
+        subprocess.run([str(GAME), flag, "--frames", tmp, "--every", "1", "--ticks", str(ticks),
                         "--size", "960x540", "--camera", CAMERA], check=True)
         frames = [np.asarray(Image.open(Path(tmp) / f"frame_{t:05d}.png").convert("RGB"))[:VIEW_H]
-                  for t in range(TICKS + 1)]
+                  for t in range(ticks + 1)]
     first = frames[0]
     diffs = [int((np.abs(f.astype(int) - first).sum(2) > 0).sum()) for f in frames]
     # The lap: the first frame, after the Megabeast has gone, that matches the first again.
@@ -53,17 +63,18 @@ def main() -> None:
     x0, y0 = max(xs.min() - PAD, 0), max(ys.min() - PAD, 0)
     x1, y1 = min(xs.max() + PAD + 1, first.shape[1]), min(ys.max() + PAD + 1, VIEW_H)
     print(f"crop {x0},{y0} to {x1},{y1}")
-    imgs = [Image.fromarray(f[y0:y1, x0:x1]) for f in frames[:lap]]
+    imgs = [Image.fromarray(f[y0:y1, x0:x1]) for f in frames[:lap:every]]
     # The game draws from one palette, so one for every frame, with no dithering.
     pal = Image.fromarray(np.concatenate([np.asarray(im) for im in imgs[:: max(1, lap // 24)]])).quantize(
         colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     out = [im.resize((im.width * SCALE, im.height * SCALE), Image.NEAREST).quantize(palette=pal, dither=Image.Dither.NONE)
            for im in imgs]
     # 24 ticks a second in a GIF's hundredths: 40 and 50 ms in turn, so the lap keeps time.
-    ms = [round((k + 1) * 100 / TICKS_PER_SECOND) * 10 - round(k * 100 / TICKS_PER_SECOND) * 10 for k in range(lap)]
-    out[0].save(OUT, save_all=True, append_images=out[1:], duration=ms, loop=0, optimize=False, disposal=1)
-    print(OUT, f"{OUT.stat().st_size / 1e6:.1f} MB, {len(out)} frames, {out[0].width}x{out[0].height}")
+    fps = TICKS_PER_SECOND / every
+    ms = [round((k + 1) * 100 / fps) * 10 - round(k * 100 / fps) * 10 for k in range(len(out))]
+    out[0].save(out_path, save_all=True, append_images=out[1:], duration=ms, loop=0, optimize=False, disposal=1)
+    print(out_path, f"{out_path.stat().st_size / 1e6:.1f} MB, {len(out)} frames, {out[0].width}x{out[0].height}")
 
 
 if __name__ == "__main__":
-    main()
+    main(battle=sys.argv[1:] == ["battle"])

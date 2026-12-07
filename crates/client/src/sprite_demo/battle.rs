@@ -1,0 +1,600 @@
+//! The battle (`--sprites`): the sprite test's units on two sides, so that every animation
+//! shows where it would in play. Henry, 2026-12-06: "we should set the demo up to make every
+//! animation show up in a realistic way (attack something, mine something, etc)".
+//!
+//! Asked how, Henry picked a red side that fights back ("Red team that fights back"), a
+//! crystal outcrop to mine, drawn with nb-pixel, one tile like the sim's matter patches ("32x32,
+//! one square, like in the simulation"), and the scout's spear thrust and the Dinosaur's attack
+//! "In as they are". So the blue Megabeast digs at a patch while blue scouts gather at the
+//! others; red scouts come off the plateau and red Dinosaurs from the west, jumping its
+//! cliffs. The Megabeast flares its crest when it sees them, lobs crystals at them, gores
+//! those that reach it, and they wear it down until it dies. A round ends when either side
+//! is gone; then everyone comes back and it starts again.
+//!
+//! The fighting is the demo's own, like its jumps: the sim moves the units and the demo
+//! decides who attacks whom. The numbers are Claude's, set so a round shows everything.
+
+use super::*;
+
+/// The sides: the player's, and the one it fights, drawn with its team band in red.
+pub(super) const BLUE: u8 = 1;
+pub(super) const RED: u8 = 2;
+
+/// The sprite demo's map with a line of matter patches (`M`) on the east side, where the
+/// blue side mines. As in the sim, each patch is a tile nothing walks on.
+const BATTLE_MAP: &str = "\
+....................................
+....................................
+....................................
+....................................
+............##########...........M..
+............#''''''''#..............
+............#''''''''#...........M..
+............#''''''''#..............
+............#'''///''#...........M..
+............#'''///''#..............
+............####///###..........M...
+................///.................
+.............................~~~~...
+.............................~~~~...
+";
+
+/// What a unit does when it has nothing to fight, or instead of fighting.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Job {
+    /// Stands, and fights what comes in sight.
+    Guard,
+    /// Mines a patch (an index into the patches): walks to its spot beside it and works.
+    /// A worker (a scout) keeps working whatever comes; the Megabeast leaves off to fight.
+    Mine(usize),
+    /// Goes for the enemy, wherever it is: the red side.
+    Hunt,
+    /// The player's move: walks there, ignoring enemies, then guards.
+    Move,
+    /// The player's order to attack one enemy.
+    Attack(u32),
+}
+
+/// Who starts where: sprite, side, tile, and job.
+const ROSTER: [(&str, u8, i32, i32, Job); 10] = [
+    ("megabeast", BLUE, 27, 8, Job::Mine(3)),
+    ("scout", BLUE, 30, 3, Job::Mine(0)),
+    ("scout", BLUE, 30, 5, Job::Mine(1)),
+    ("scout", BLUE, 30, 7, Job::Mine(2)),
+    ("scout", RED, 15, 5, Job::Hunt),
+    ("scout", RED, 17, 5, Job::Hunt),
+    ("scout", RED, 15, 7, Job::Hunt),
+    ("scout", RED, 19, 6, Job::Hunt),
+    ("dinosaur", RED, 14, 6, Job::Hunt),
+    ("dinosaur", RED, 14, 8, Job::Hunt),
+];
+
+/// Ticks before the red side sets off, so a round opens on the blue side mining.
+const RED_WAITS: u32 = 3 * TICKS_PER_SECOND;
+/// Ticks a decided round goes on before everyone comes back, so the last death plays out.
+const ROUND_ENDS: u32 = 4 * TICKS_PER_SECOND;
+/// Ticks a body lies before it's gone.
+pub(super) const BODY_LIES: u32 = 3 * TICKS_PER_SECOND;
+/// Ticks between sending a unit after a moving target.
+const RESEND: u32 = 12;
+/// No strike frame: the attack lands with its projectile instead.
+const ON_LANDING: usize = usize::MAX;
+
+/// An attack: the act that makes it, how far it reaches between the two units' edges, what
+/// it takes off, how long until the next, and the frame where it lands.
+#[derive(Clone, Copy, Debug)]
+struct Weapon {
+    act: Act,
+    reach: f32,
+    damage: i32,
+    cooldown: u32,
+    strike: usize,
+}
+
+/// A kind of unit in a fight.
+struct Stats {
+    hp: i32,
+    /// How far it sees enemies, between centres.
+    sight: f32,
+    /// Its attacks, the shortest first: it uses the first that reaches.
+    weapons: &'static [Weapon],
+    /// Whether it flares its special at the first enemy it sees: the Megabeast's crest.
+    cries: bool,
+}
+
+fn stats(name: &str) -> Stats {
+    match name {
+        // Its gore, then its crystal shot, which lands with the crystal (`Shot`).
+        "megabeast" => Stats {
+            hp: 370,
+            sight: 240.0,
+            weapons: &[
+                Weapon { act: Act::Melee, reach: 8.0, damage: 60, cooldown: 30, strike: 4 },
+                Weapon { act: Act::Ranged, reach: 190.0, damage: SHOT_DAMAGE, cooldown: 50, strike: ON_LANDING },
+            ],
+            cries: true,
+        },
+        // Its bolt, drawn into its attack: it lands as the bolt would.
+        "dinosaur" => Stats {
+            hp: 160,
+            sight: 220.0,
+            weapons: &[Weapon { act: Act::Ranged, reach: 140.0, damage: 16, cooldown: 40, strike: 5 }],
+            cries: false,
+        },
+        // Its spear thrust.
+        _ => Stats {
+            hp: 50,
+            sight: 180.0,
+            weapons: &[Weapon { act: Act::Melee, reach: 6.0, damage: 6, cooldown: 20, strike: 4 }],
+            cries: false,
+        },
+    }
+}
+
+/// One unit's part in the fight.
+#[derive(Clone, Debug)]
+pub(super) struct Fighter {
+    pub hp: i32,
+    pub max: i32,
+    /// Ticks until it can attack again.
+    cooldown: u32,
+    /// The enemy it's after.
+    pub target: Option<u32>,
+    pub job: Job,
+    /// Where it was last sent after its target, and ticks until it may be sent again.
+    sent: Option<(f32, f32)>,
+    wait: u32,
+    /// Whether it has flared its special at the enemies in sight.
+    cried: bool,
+}
+
+/// The round.
+#[derive(Clone, Debug)]
+pub(super) struct Battle {
+    /// The matter patches, in tiles, in the map's order.
+    pub patches: Vec<(i32, i32)>,
+    /// Ticks into the round, and since it was decided, once it is.
+    t: u32,
+    over: Option<u32>,
+}
+
+/// The facing that looks along `v`.
+fn octant(v: (f32, f32)) -> usize {
+    (v.0.atan2(v.1).to_degrees().rem_euclid(360.0) / 45.0).round() as usize % 8
+}
+
+impl SpriteDemo {
+    /// The battle: the demo's units on two sides, mining and fighting, a round at a time.
+    pub fn battle() -> SpriteDemo {
+        let mut d = SpriteDemo::new(false);
+        let map = Map::parse(BATTLE_MAP).expect("the battle's map");
+        let mut patches = Vec::new();
+        for y in 0..map.height() {
+            for x in 0..map.width() {
+                if map.tile(x, y) == Tile::Matter {
+                    patches.push((x as i32, y as i32));
+                }
+            }
+        }
+        let mut world = World::new(map, d.world.kinds.clone());
+        let (mut looks, mut fighters) = (Vec::new(), Vec::new());
+        for (name, side, tx, ty, job) in ROSTER {
+            let k = world.kind_index(name).expect("a test unit");
+            let pos = Pos::tile_center(tx, ty);
+            world.spawn(k, side, pos);
+            // The blue side faces east, toward its patches; the red side west, as it waits.
+            let f = if side == BLUE { 2 } else { 6 };
+            looks.push(Look { facing: f, want: f, phase: 0.0, stride: PACE.strides(&d.sprites.units[k]), still: STAND_AFTER, last: px(pos), vel: (0.0, 0.0), air: None, act: None, work: None, dead: None });
+            let st = stats(name);
+            fighters.push(Fighter { hp: st.hp, max: st.hp, cooldown: 0, target: None, job, sent: None, wait: 0, cried: false });
+        }
+        d.hops = world.layers.iter().map(|l| jumps::hops(&world.map, l)).collect();
+        d.trips = vec![None; world.units.len()];
+        d.circuits = vec![None; world.units.len()];
+        (d.world, d.looks, d.fighters) = (world, looks, fighters);
+        d.battle = Some(Battle { patches, t: 0, over: None });
+        d
+    }
+
+    fn name_of(&self, i: usize) -> &str {
+        &self.sprites.units[self.world.units[i].kind].name
+    }
+
+    fn alive(&self, i: usize) -> bool {
+        self.looks[i].dead.is_none()
+    }
+
+    fn index_of(&self, id: u32) -> Option<usize> {
+        self.world.units.iter().position(|u| u.id == id)
+    }
+
+    fn radius(&self, i: usize) -> f32 {
+        (self.world.kinds[self.world.units[i].kind].radius / SUB) as f32
+    }
+
+    /// The gap between two units' edges.
+    fn gap(&self, i: usize, j: usize) -> f32 {
+        dist(px(self.world.units[i].pos), px(self.world.units[j].pos)) - self.radius(i) - self.radius(j)
+    }
+
+    /// Whether a unit is in the air, or on its way to a jump, where the demo moves it.
+    fn jumping(&self, i: usize) -> bool {
+        self.trips[i].as_ref().is_some_and(|t| !matches!(t.phase, Phase::Walk))
+    }
+
+    /// Where a patch's worker stands: beside it on its west side, facing it. A wide unit (the
+    /// Megabeast) can't stand on a tile beside a blocked one, as the sim has it, so it stands
+    /// as near as it can, at the east edge of the tile beyond.
+    fn patch_spot(&self, i: usize, p: usize) -> (f32, f32) {
+        let (tx, ty) = self.battle.as_ref().expect("a battle").patches[p];
+        let c = (tx as f32 * C + C / 2.0, ty as f32 * C + C / 2.0);
+        if self.world.kinds[self.world.units[i].kind].wide() {
+            ((tx - 1) as f32 * C - 1.5, c.1)
+        } else {
+            (c.0 - C / 2.0 - self.radius(i) - 2.0, c.1)
+        }
+    }
+
+    /// Takes `damage` off a unit; at none left, it dies where it stands.
+    pub(super) fn hurt(&mut self, i: usize, damage: i32) {
+        if !self.alive(i) || self.fighters.is_empty() {
+            return;
+        }
+        self.fighters[i].hp -= damage;
+        if self.fighters[i].hp <= 0 {
+            let id = self.world.units[i].id;
+            self.world.order_stop(&[id]);
+            self.world.units[i].hidden = true;
+            self.trips[i] = None;
+            let l = &mut self.looks[i];
+            (l.dead, l.act, l.work, l.air) = (Some(0), None, None, None);
+            self.selected.retain(|&s| s != id);
+        }
+    }
+
+    /// The units on the other side from `i` that are alive.
+    fn enemies(&self, i: usize) -> impl Iterator<Item = usize> + '_ {
+        let side = self.world.units[i].owner;
+        (0..self.world.units.len()).filter(move |&j| self.world.units[j].owner != side && self.alive(j))
+    }
+
+    /// Where to aim at a unit with something that takes `ticks` to get there: where it'll be.
+    pub(super) fn lead(&self, j: usize, ticks: f32) -> (f32, f32) {
+        let (p, v) = (px(self.world.units[j].pos), self.looks[j].vel);
+        (p.0 + v.0 * ticks, p.1 + v.1 * ticks)
+    }
+
+    /// Where a unit's crystal shot would land: on its target, led, or none.
+    pub(super) fn aim(&self, i: usize) -> Option<(f32, f32)> {
+        let target = self.fighters.get(i)?.target?;
+        let j = self.index_of(target).filter(|&j| self.alive(j))?;
+        let d = dist(px(self.world.units[i].pos), px(self.world.units[j].pos));
+        Some(self.lead(j, shot_flight(d).0 as f32))
+    }
+
+    /// The round: who's after whom, who attacks, mines and walks; then whether it's over.
+    pub(super) fn battle_step(&mut self) {
+        let Some(b) = self.battle.as_mut() else { return };
+        b.t += 1;
+        let (t, over) = (b.t, b.over);
+        if let Some(o) = over {
+            if o >= ROUND_ENDS {
+                // Everyone comes back. The units' ids come out the same, so the selection holds.
+                let selected = std::mem::take(&mut self.selected);
+                *self = SpriteDemo::battle();
+                self.selected = selected;
+                return;
+            }
+            self.battle.as_mut().unwrap().over = Some(o + 1);
+        }
+        for i in 0..self.world.units.len() {
+            if self.alive(i) {
+                self.fight(i, t);
+            }
+        }
+        let side_left = |side: u8| (0..self.world.units.len()).any(|i| self.world.units[i].owner == side && self.alive(i) && !(side == BLUE && self.name_of(i) == "scout"));
+        if over.is_none() && (!side_left(BLUE) || !side_left(RED)) {
+            self.battle.as_mut().unwrap().over = Some(0);
+        }
+    }
+
+    /// One unit's tick of the fight.
+    fn fight(&mut self, i: usize, t: u32) {
+        let st = stats(self.name_of(i));
+        let id = self.world.units[i].id;
+        {
+            let f = &mut self.fighters[i];
+            f.cooldown = f.cooldown.saturating_sub(1);
+            f.wait = f.wait.saturating_sub(1);
+        }
+        // An attack under way lands at its strike frame, if the target's still in reach.
+        if let Some((a, at)) = self.looks[i].act {
+            if let Some(w) = st.weapons.iter().find(|w| w.act == a)
+                && w.strike != ON_LANDING
+                && act_frame(at) == w.strike
+                && (at == 0 || act_frame(at - 1) < w.strike)
+                && let Some(j) = self.fighters[i].target.and_then(|t| self.index_of(t))
+                && self.alive(j)
+                && self.gap(i, j) <= w.reach + 8.0
+            {
+                self.hurt(j, w.damage);
+            }
+            return;
+        }
+        if self.jumping(i) {
+            return;
+        }
+        let me = px(self.world.units[i].pos);
+        let job = self.fighters[i].job;
+        let side = self.world.units[i].owner;
+        if job == Job::Move {
+            if !self.world.units[i].is_moving() && self.trips[i].is_none() && self.looks[i].still >= STAND_AFTER {
+                self.fighters[i].job = Job::Guard;
+            }
+            return;
+        }
+        if side == RED && t < RED_WAITS {
+            return;
+        }
+        // Who it's after: the enemy it was told to attack; or the one it's after, while it's in
+        // sight; or the nearest in sight. The red side hunts the Megabeast wherever it is, and
+        // the rest of the blue side when it's gone. A worker mining doesn't look up.
+        let worker = matches!(job, Job::Mine(_)) && st.weapons.iter().all(|w| w.act != Act::Ranged) && side == BLUE;
+        let near = |d: &SpriteDemo, j: usize| dist(me, px(d.world.units[j].pos));
+        let in_sight = |d: &SpriteDemo, j: usize| near(d, j) <= st.sight;
+        let target = match job {
+            Job::Attack(t) => self.index_of(t).filter(|&j| self.alive(j)),
+            _ if worker => None,
+            _ => {
+                let kept = self.fighters[i].target.and_then(|t| self.index_of(t)).filter(|&j| self.alive(j) && near(self, j) <= 1.25 * st.sight);
+                let seen = self.enemies(i).filter(|&j| in_sight(self, j)).min_by(|&a, &b| near(self, a).total_cmp(&near(self, b)));
+                let hunted = (job == Job::Hunt)
+                    .then(|| {
+                        let fighters: Vec<usize> = self.enemies(i).filter(|&j| self.name_of(j) != "scout").collect();
+                        let pool = if fighters.is_empty() { self.enemies(i).collect() } else { fighters };
+                        pool.into_iter().min_by(|&a, &b| near(self, a).total_cmp(&near(self, b)))
+                    })
+                    .flatten();
+                kept.or(if job == Job::Hunt { hunted.or(seen) } else { seen })
+            }
+        };
+        if let Job::Attack(_) = job
+            && target.is_none()
+        {
+            self.fighters[i].job = Job::Guard;
+        }
+        self.fighters[i].target = target.map(|j| self.world.units[j].id);
+        let Some(j) = target else {
+            self.fighters[i].cried = false;
+            if let Job::Mine(p) = job {
+                self.mine(i, p);
+            }
+            return;
+        };
+        let there = px(self.world.units[j].pos);
+        self.looks[i].work = None;
+        let want = octant((there.0 - me.0, there.1 - me.1));
+        // The first sight of them: the Megabeast flares its crest.
+        if st.cries && !self.fighters[i].cried && in_sight(self, j) {
+            self.halt(i);
+            self.looks[i].want = want;
+            if self.looks[i].facing == want && self.looks[i].still >= STAND_AFTER {
+                self.looks[i].act = Some((Act::Special, 0));
+                self.fighters[i].cried = true;
+            }
+            return;
+        }
+        let gap = self.gap(i, j);
+        if let Some(w) = st.weapons.iter().find(|w| gap <= w.reach).copied() {
+            self.halt(i);
+            self.looks[i].want = want;
+            if self.looks[i].facing == want && self.looks[i].still >= STAND_AFTER && self.fighters[i].cooldown == 0 {
+                self.looks[i].act = Some((w.act, 0));
+                self.fighters[i].cooldown = w.cooldown;
+            }
+            return;
+        }
+        // Out of reach: after it. The Megabeast doesn't chase up or down the plateau: it waits
+        // for them to come down.
+        let level = |p: (f32, f32)| {
+            let m = &self.world.map;
+            let (tx, ty) = (((p.0 / C) as usize).min(m.width() - 1), ((p.1 / C) as usize).min(m.height() - 1));
+            m.tile(tx, ty) == Tile::High
+        };
+        if job != Job::Hunt && !matches!(job, Job::Attack(_)) && level(me) != level(there) {
+            self.halt(i);
+            return;
+        }
+        let moved = self.fighters[i].sent.is_none_or(|s| dist(s, there) > 24.0);
+        if self.fighters[i].wait == 0 && (moved || !self.world.units[i].is_moving()) && self.trips[i].is_none() {
+            self.order(&[id], to_pos(there));
+            self.fighters[i].sent = Some(there);
+            self.fighters[i].wait = RESEND;
+        }
+    }
+
+    /// Stops a unit where it is, unless it's on its way to a jump or in one.
+    fn halt(&mut self, i: usize) {
+        if self.jumping(i) {
+            return;
+        }
+        if self.world.units[i].is_moving() || self.trips[i].is_some() {
+            let id = self.world.units[i].id;
+            self.world.order_stop(&[id]);
+            self.trips[i] = None;
+        }
+        self.fighters[i].sent = None;
+    }
+
+    /// A unit mining a patch: to its spot, then facing the patch, working.
+    fn mine(&mut self, i: usize, p: usize) {
+        let spot = self.patch_spot(i, p);
+        let me = px(self.world.units[i].pos);
+        let moving = self.world.units[i].is_moving() || self.trips[i].is_some();
+        if dist(me, spot) > 12.0 {
+            if self.looks[i].work.is_some() || moving || self.fighters[i].wait > 0 {
+                return;
+            }
+            if dist(me, spot) > 24.0 || self.fighters[i].sent.is_none() {
+                let id = self.world.units[i].id;
+                self.order(&[id], to_pos(spot));
+                self.fighters[i].sent = Some(spot);
+                self.fighters[i].wait = 2 * RESEND;
+                return;
+            }
+        }
+        if moving {
+            return;
+        }
+        let (tx, ty) = self.battle.as_ref().expect("a battle").patches[p];
+        let c = (tx as f32 * C + C / 2.0, ty as f32 * C + C / 2.0);
+        let want = octant((c.0 - me.0, c.1 - me.1));
+        let l = &mut self.looks[i];
+        l.want = want;
+        if l.work.is_none() && l.facing == want && l.still >= STAND_AFTER {
+            l.work = Some(0);
+        }
+    }
+
+    /// The selected blue units, told to attack an enemy, mine a patch or move.
+    pub(super) fn battle_command(&mut self, wx: i32, wy: i32) {
+        let ids: Vec<u32> = self.selected.iter().copied().filter(|&id| self.index_of(id).is_some_and(|i| self.world.units[i].owner == BLUE)).collect();
+        if ids.is_empty() {
+            return;
+        }
+        let enemy = self.unit_at(wx, wy).filter(|&j| self.world.units[j].owner == RED);
+        let (tx, ty) = (wx.div_euclid(TILE_PX), wy.div_euclid(TILE_PX));
+        let patch = self.battle.as_ref().and_then(|b| b.patches.iter().position(|&p| p == (tx, ty)));
+        for &id in &ids {
+            let Some(i) = self.index_of(id) else { continue };
+            let f = &mut self.fighters[i];
+            (f.target, f.sent, f.wait) = (None, None, 0);
+            f.job = match (enemy, patch) {
+                (Some(j), _) => Job::Attack(self.world.units[j].id),
+                (None, Some(p)) => Job::Mine(p),
+                _ => Job::Move,
+            };
+            self.looks[i].work = None;
+        }
+        if enemy.is_none() && patch.is_none() {
+            self.order(&ids, Pos::new(wx * SUB + SUB / 2, wy * SUB + SUB / 2));
+            self.flash = Some((wx, wy, TICKS_PER_SECOND / 2));
+        }
+    }
+}
+
+/// How long a crystal shot flies over a distance, and how high it rises above the straight
+/// line: as the preview Henry picked from, over `SHOT_RANGE`, and a little quicker and lower
+/// over less.
+pub(super) fn shot_flight(d: f32) -> (u32, f32) {
+    let k = (d / SHOT_RANGE).clamp(0.2, 1.5).sqrt();
+    ((SHOT_TICKS as f32 * k).round() as u32, SHOT_APEX * k)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    /// What each unit is showing: its sprite, its side and the animation.
+    fn showing(d: &SpriteDemo, i: usize) -> (String, u8, &'static str) {
+        let l = &d.looks[i];
+        let anim = if l.dead.is_some() {
+            "death"
+        } else if l.air.is_some() {
+            "jump"
+        } else if let Some((a, _)) = l.act {
+            match a {
+                Act::Ranged => "ranged",
+                Act::Melee => "melee",
+                Act::Special => "special",
+            }
+        } else if l.work.is_some() {
+            "work"
+        } else if l.still >= STAND_AFTER {
+            "stand"
+        } else {
+            "walk"
+        };
+        (d.name_of(i).to_string(), d.world.units[i].owner, anim)
+    }
+
+    /// Runs a round to its end, noting every animation shown and every shot that landed.
+    fn round() -> (BTreeSet<(String, u8, &'static str)>, u32, usize, SpriteDemo) {
+        let mut d = SpriteDemo::battle();
+        let mut seen = BTreeSet::new();
+        let mut landed = 0;
+        for t in 0..90 * TICKS_PER_SECOND {
+            d.step();
+            if d.battle.as_ref().unwrap().t == 1 && t > 0 {
+                return (seen, t, landed, d);
+            }
+            landed += d.hits.iter().filter(|h| h.t == 0).count();
+            for i in 0..d.world.units.len() {
+                seen.insert(showing(&d, i));
+            }
+        }
+        panic!("the round never ended");
+    }
+
+    #[test]
+    fn a_round_shows_every_animation_then_starts_over() {
+        let (seen, ticks, landed, d) = round();
+        let blue_mega = |a| ("megabeast".to_string(), BLUE, a);
+        for a in ["walk", "stand", "work", "special", "ranged", "melee", "death"] {
+            assert!(seen.contains(&blue_mega(a)), "the Megabeast never showed its {a}: {seen:?}");
+        }
+        for a in ["walk", "work"] {
+            assert!(seen.contains(&("scout".to_string(), BLUE, a)), "a blue scout never showed its {a}");
+        }
+        for (name, anims) in [("scout", ["walk", "jump", "melee", "death"]), ("dinosaur", ["walk", "jump", "ranged", "death"])] {
+            for a in anims {
+                assert!(seen.contains(&(name.to_string(), RED, a)), "a red {name} never showed its {a}: {seen:?}");
+            }
+        }
+        assert!(landed > 0, "no crystal landed");
+        // A round is short enough to watch, and it starts over just as it began.
+        assert!(ticks < 40 * TICKS_PER_SECOND, "a round took {} s", ticks / TICKS_PER_SECOND);
+        let mut fresh = SpriteDemo::battle();
+        fresh.step();
+        let at = |d: &SpriteDemo| d.world.units.iter().map(|u| (u.id, u.pos)).collect::<Vec<_>>();
+        assert_eq!(at(&d), at(&fresh));
+    }
+
+    #[test]
+    #[ignore]
+    fn timeline() {
+        let mut d = SpriteDemo::battle();
+        for t in 0..60 * TICKS_PER_SECOND {
+            d.step();
+            if t % 12 == 0 {
+                let mut line = format!("{:5.1}s", t as f32 / 24.0);
+                for i in 0..d.world.units.len() {
+                    let (n, side, a) = showing(&d, i);
+                    let p = px(d.world.units[i].pos);
+                    line += &format!(" | {}{} {} ({:.0},{:.0}) hp{} {:?}", if side == BLUE { "b" } else { "r" }, &n[..2], a, p.0 / C, p.1 / C, d.fighters[i].hp, d.fighters[i].job);
+                }
+                println!("{line}");
+            }
+            if d.battle.as_ref().unwrap().t == 1 && t > 0 {
+                break;
+            }
+        }
+    }
+
+    #[test]
+    fn workers_mine_their_patches() {
+        // By the time the red side sets off, and a little more to get there.
+        let mut d = SpriteDemo::battle();
+        for _ in 0..RED_WAITS + TICKS_PER_SECOND {
+            d.step();
+        }
+        for i in 0..d.world.units.len() {
+            if let Job::Mine(p) = d.fighters[i].job {
+                assert!(d.looks[i].work.is_some(), "{} isn't mining patch {p}", d.name_of(i));
+                // Where the sim let it stop, near its spot.
+                assert!(dist(px(d.world.units[i].pos), d.patch_spot(i, p)) <= 24.0);
+            }
+        }
+    }
+}

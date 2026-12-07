@@ -61,8 +61,10 @@ pub struct UnitSprites {
     pub melee: [Vec<Frame>; 8],
     /// Its special, played in place: the Megabeast's crest flare, so far.
     pub special: [Vec<Frame>; 8],
-    /// Its work, looped in place while it works: the Megabeast's dig, so far.
+    /// Its work, looped in place while it works: the Megabeast's dig, the scout's gathering.
     pub work: [Vec<Frame>; 8],
+    /// Its death, played once, the last frame held.
+    pub death: [Vec<Frame>; 8],
     /// Its ranged attack's projectile, tumbling, each frame a turn on from the last,
     /// anchored at its middle: the Megabeast's crystal, so far. Empty for none.
     pub shot: Vec<Frame>,
@@ -73,9 +75,21 @@ pub struct UnitSprites {
     pub launch: [(f32, f32); 8],
 }
 
+/// The team band's palette entries: the first, how many, and the first of their red twins,
+/// which a unit on the second side is drawn with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TeamBand {
+    pub blue: Index,
+    pub n: usize,
+    pub red: Index,
+}
+
 /// A set of unit sprites and the atlas they're drawn from.
 pub struct SpriteSet {
     pub units: Vec<UnitSprites>,
+    /// Things on the map, by name: the matter patch.
+    pub props: Vec<(String, Frame)>,
+    pub team: Option<TeamBand>,
     atlas_w: usize,
     atlas: Vec<Index>,
     /// The atlas's palette: 256 colors, of which entries from `FIRST_INDEX` are used.
@@ -113,6 +127,8 @@ impl SpriteSet {
         atlas.truncate(atlas_w * atlas_h);
 
         let mut units: Vec<UnitSprites> = Vec::new();
+        let mut props = Vec::new();
+        let mut team = None;
         let find = |units: &mut Vec<UnitSprites>, name: &str| units.iter().position(|u| u.name == name).ok_or_else(|| format!("unit {name} isn't declared"));
         for (n, line) in text.lines().enumerate() {
             let line = line.trim();
@@ -124,6 +140,20 @@ impl SpriteSet {
             let num = |i: usize| -> Result<f32, String> { p.get(i).and_then(|s| s.parse().ok()).ok_or_else(|| bad("expected a number")) };
             match p[0] {
                 "unit" if p.len() == 4 => units.push(UnitSprites { name: p[1].into(), speed: num(2)?, size: num(3)? as u32, ..Default::default() }),
+                "team" if p.len() == 4 => {
+                    let (blue, n, red) = (num(1)? as usize, num(2)? as usize, num(3)? as usize);
+                    if blue < FIRST_INDEX || blue + n > 256 || red < FIRST_INDEX || red + n > 256 {
+                        return Err(bad("the team band is outside the sprites' colors"));
+                    }
+                    team = Some(TeamBand { blue: blue as Index, n, red: red as Index });
+                }
+                "prop" if p.len() == 8 => {
+                    let f = Frame { x: num(2)? as usize, y: num(3)? as usize, w: num(4)? as usize, h: num(5)? as usize, ax: num(6)?, ay: num(7)?, feet: Feet::default() };
+                    if f.x + f.w > atlas_w || f.y + f.h > atlas_h {
+                        return Err(bad("the frame is outside the atlas"));
+                    }
+                    props.push((p[1].to_string(), f));
+                }
                 "launch" if p.len() == 5 => {
                     let u = find(&mut units, p[1])?;
                     units[u].launch[facing_index(p[2])?] = (num(3)?, num(4)?);
@@ -176,6 +206,7 @@ impl SpriteSet {
                         "melee" => &mut units[u].melee[fi],
                         "special" => &mut units[u].special[fi],
                         "work" => &mut units[u].work[fi],
+                        "death" => &mut units[u].death[fi],
                         other => return Err(bad(&format!("unknown animation {other}"))),
                     };
                     if index != list.len() {
@@ -193,7 +224,12 @@ impl SpriteSet {
                 }
             }
         }
-        Ok(SpriteSet { units, atlas_w, atlas, colors })
+        Ok(SpriteSet { units, props, team, atlas_w, atlas, colors })
+    }
+
+    /// A prop's frame, by name.
+    pub fn prop(&self, name: &str) -> Option<&Frame> {
+        self.props.iter().find(|(n, _)| n == name).map(|(_, f)| f)
     }
 
     /// Puts the sprites' colors into the palette, from `FIRST_INDEX` up.
@@ -225,6 +261,12 @@ impl SpriteSet {
     /// Draws a frame with its top-left corner at a screen point, clipped to the
     /// screen's top `clip_h` rows.
     pub fn draw(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, clip_h: i32) {
+        self.draw_side(fb, f, left, top, clip_h, false);
+    }
+
+    /// Draws a frame as `draw` does, its team band in red for the second side.
+    pub fn draw_side(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, clip_h: i32, red: bool) {
+        let band = self.team.filter(|_| red);
         for r in 0..f.h as i32 {
             let sy = top + r;
             if sy < 0 || sy >= clip_h {
@@ -235,7 +277,10 @@ impl SpriteSet {
             for (c, &i) in src.iter().enumerate() {
                 let sx = left + c as i32;
                 if i != 0 && sx >= 0 && (sx as usize) < FB_W {
-                    fb.px[row + sx as usize] = i;
+                    fb.px[row + sx as usize] = match band {
+                        Some(b) if (b.blue..b.blue + b.n as Index).contains(&i) => b.red + (i - b.blue),
+                        _ => i,
+                    };
                 }
             }
         }
@@ -265,6 +310,13 @@ mod tests {
                 }
             }
         }
+        // The team band and its red twin are sprite colors of their own, and the matter
+        // patch is there.
+        let band = s.team.expect("a team band");
+        assert!(band.n > 0 && band.blue as usize >= FIRST_INDEX && band.red >= band.blue + band.n as Index);
+        assert!(s.prop("patch").is_some_and(|f| f.w > 0 && f.w <= 32 && f.h <= 32));
+        // Every unit dies.
+        assert!(s.units.iter().all(|u| u.death.iter().all(|d| !d.is_empty())));
         // Only the scout and the Dinosaur jump.
         assert!(s.units[0].jump.iter().all(|j| !j.is_empty()));
         assert!(s.units[1].jump.iter().all(|j| !j.is_empty()));

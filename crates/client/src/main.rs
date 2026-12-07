@@ -13,9 +13,13 @@
 //! - `--economy`: stage 3's economy demo (two scripted openings) instead.
 //! - `--fight N`: show stage 4's fight N (1 to 6) instead.
 //! - `--fog`: show the game as player 1 sees it, under fog of war.
-//! - `--sprites`: show the sprite demo instead: the sprite test's units, to select,
-//!   move, with F, attack, with D, gore, with S, flare, and with G, work. Without a
-//!   window (`--frames`, `--screenshot`) they follow a script, attacking at each stop.
+//! - `--sprites`: show the sprite demo instead: the sprite test's units on two sides,
+//!   the Megabeast and its scouts mining while red scouts and Dinosaurs come for them,
+//!   round after round. Select to move, attack a red unit or mine a patch, and with F,
+//!   attack, with D, gore, with S, flare, and with G, work.
+//! - `--sandbox`: the sprite demo's units on one side, to move, jump and act, as the
+//!   sprite demo was before its battle. Without a window (`--frames`, `--screenshot`)
+//!   they follow a script, jumping the cliffs and attacking at each stop.
 //! - `--showcase`: show the sprite demo's showcase: the Megabeast walking a lap,
 //!   firing and working at its stops, for a GIF (`art-tests/nano-banana-sprites/showcase_gif.py`).
 //! - `--walks`: show the sprite demo's walks scene: each unit walking every facing,
@@ -58,6 +62,7 @@ fn main() -> ExitCode {
     let mut ticks: u64 = 0;
     let mut movement = false;
     let mut sprites = false;
+    let mut sandbox = false;
     let mut fight: Option<usize> = None;
     let mut watch = false;
     let mut economy = false;
@@ -92,6 +97,7 @@ fn main() -> ExitCode {
                 _ => return fail("--play needs terran or zerg"),
             },
             "--walks" => walks = true,
+            "--sandbox" => sandbox = true,
             "--showcase" => showcase = true,
             "--frames" => frames = Some(value().into()),
             "--every" => match value().parse() {
@@ -112,7 +118,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --watch [--seed N] | --economy | --movement | --sprites | --showcase | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --watch [--seed N] | --economy | --movement | --sprites | --sandbox | --showcase | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.
@@ -133,7 +139,8 @@ fn main() -> ExitCode {
         }
         None if walks => Scene::walks(),
         None if showcase => Scene::showcase(),
-        None if sprites => Scene::sprites(frames.is_some() || shot.is_some()),
+        None if sandbox => Scene::sprites(frames.is_some() || shot.is_some()),
+        None if sprites => Scene::battle(),
         None if fight.is_some() => match Scene::fight(fight.unwrap()) {
             Some(s) => s,
             None => return fail("--fight needs a number from 1 to 6"),

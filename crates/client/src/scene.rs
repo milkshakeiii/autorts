@@ -301,10 +301,15 @@ impl Scene {
         Some(Scene::Fight { game: Box::new(game), number })
     }
 
-    /// The sprite demo. With `scripted`, the units follow a script, for runs without
-    /// a window.
+    /// The sprite demo's sandbox: the units on one side, to move, jump and act. With
+    /// `scripted`, they follow a script, for runs without a window.
     pub fn sprites(scripted: bool) -> Scene {
         Scene::Sprites(Box::new(SpriteDemo::new(scripted)))
+    }
+
+    /// The sprite demo's battle: the units on two sides, mining and fighting.
+    pub fn battle() -> Scene {
+        Scene::Sprites(Box::new(SpriteDemo::battle()))
     }
 
     /// The sprite demo's showcase: the Megabeast walking, firing and working, for a GIF.

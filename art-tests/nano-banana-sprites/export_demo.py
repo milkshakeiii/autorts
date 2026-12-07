@@ -11,6 +11,10 @@ Reads PixelLab's frames from raw/ (not committed) and writes, for the client:
   point it stands on (its feet, see design/sprite-sheets.md), where its feet are (for
   the cliff jumps' takeoff and landing), and each walk's stride.
 
+The palette keeps the team band (check.py's team_mask: saturated blue) on entries of its own,
+a ramp of TEAM_N blues, followed by the same ramp in red, so the game can draw a second side
+by swapping one for the other (as recolour.py tested).
+
 The west side is the east side flipped, as the tests judged it. Facings, in order:
 S, SE, E, NE, N, NW, W, SW.
 
@@ -24,8 +28,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import outcrop
 import projectile
-from check import _feet, _feet_anchor, _feet_lr, _place_anim, load_char, opaque
+from check import _feet, _feet_anchor, _feet_lr, _fit, _place_anim, load_char, opaque, team_mask
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "crates" / "client" / "assets" / "test-sprites"
@@ -36,12 +41,27 @@ MIRROR = {"north-west": "north-east", "west": "east", "south-west": "south-east"
 # The screen direction each facing walks in, to find the planted foot's backward shift.
 DIRV = {"east": (1, 0), "south": (0, 1), "north": (0, -1), "south-east": (1, 1), "north-east": (1, -1)}
 
+# The team band's ramp, and the red it's swapped for on the second side (recolour.py's red).
+TEAM_N = 8
+RED = (0xD0, 0x20, 0x20)
+
 # Each unit: speed in px a second; size (1 small to 4 huge); whether a tail hangs below
 # its feet facing north; and where each animation comes from, per made facing:
-# (route, animation) or a dict of facing -> (route, animation).
+# (route, animation) or a dict of facing -> (route, animation). Its acts (ACTS) come as
+# (route, animation) or (character, route, animation), drawn from its standing picture by
+# PixelLab and placed where that picture fits them, or as the name of a rig3d.py act, drawn
+# on the standing picture's canvas.
+# For the battle in the movement demo (Henry: "we should set the demo up to make every
+# animation show up in a realistic way (attack something, mine something, etc)"), the
+# scout's and the Dinosaur's acts from the sprite tests: the scout's work and death passed
+# ("walk, work, and death look good"); its spear thrust, the melee reroll, didn't quite
+# ("the spear looks like it's phasing through its body, but it's improved from the
+# original"); the Dinosaur's attack and death are the PixMiniMax rerolls Henry circled, the
+# attack with its bolt drawn in. Henry, asked about the two weak ones: "In as they are".
 UNITS = {
     "scout": dict(speed=40, size=1, tail_north=False,
-                  stand="l1", walk=("l1", "walk_pmm"), jump=("l1", "jump")),
+                  stand="l1", walk=("l1", "walk_pmm"), jump=("l1", "jump"),
+                  melee=("l1", "melee_r2"), work=("l1", "work"), death=("l1", "death")),
     # Its north and south were remade straight (SMALL_SWIM_CLIMB.md, round 3). Size 4:
     # its body is 112 px long facing east, and at size 3 (a 16 px footprint) two
     # walking together overlapped by half.
@@ -51,7 +71,8 @@ UNITS = {
                            "south-east": ("l2", "walk_pmm"), "east": ("l2", "walk_pmm"),
                            "north-east": ("l2", "walk_pmm")},
                      jump={"south": ("l2", "jump_r2"), "north": ("l2", "jump_r2"),
-                           "south-east": ("l2", "jump"), "east": ("l2", "jump"), "north-east": ("l2", "jump")}),
+                           "south-east": ("l2", "jump"), "east": ("l2", "jump"), "north-east": ("l2", "jump")},
+                     attack=("l2", "attack_r2_pmm"), death=("l2", "death_r2_pmm")),
     # Six legs, no jump: it walks, and takes the ramps. PixelLab's template walk gave
     # each facing its own gait, and skel_walk.py's first try at one gait in every facing,
     # ("skel", "walk"), was "a huge disaster" (Henry). The walk drawn from one rig built
@@ -70,10 +91,16 @@ UNITS = {
     # Henry: "Into the demo".
     # Its crystal shot's projectile and impact, from projectile.py: crystal 3, tumbling,
     # landing in impact 1 (Henry: "Impact 1").
+    # Its death, drawn by PixMiniMax from text. Henry: "death gifs look good too".
     "megabeast": dict(speed=36, size=4, tail_north=False, stand="rig3d", walk=("rig3d", "walk"), jump=None,
                       attack=("megabeast_se", "rig", "ranged"), work="dig", melee="gore",
-                      special=("megabeast_se", "rig", "special"), shot=True),
+                      special=("megabeast_se", "rig", "special"), death=("megabeast_se", "rig", "death"), shot=True),
 }
+# What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
+ACTS = ("attack", "melee", "special", "work", "death")
+# The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
+# square, like in the simulation", then "4".
+PATCH = outcrop.OUT / "tile32_20x20_2.png"
 
 
 def skel_walk(unit: str, facing: str) -> list[np.ndarray]:
@@ -103,6 +130,40 @@ def rig3d_act(unit: str, facing: str, kind: str | None) -> list[np.ndarray] | No
         return None
     d = RIG3D / f"{unit}_se" / "rig3d" / kind / facing
     return [np.asarray(Image.open(d / f"{kind}_{i}.png").convert("RGBA")) for i in range(8)]
+
+
+def place(stand: np.ndarray, act: list[np.ndarray], ends_standing: bool) -> tuple[int, int]:
+    """Where the standing picture's canvas sits in an act's canvas (check.py's _place_anim). Where
+    the standing picture's canvas is the bigger (the Dinosaur's, which stands in its jump's
+    first frame), its picture alone is fitted, and the offset can be negative."""
+    if stand.shape[0] <= act[0].shape[0] and stand.shape[1] <= act[0].shape[1]:
+        return _place_anim(stand, act, ends_standing)
+    ys, xs = np.nonzero(opaque(stand))
+    y0, x0 = ys.min(), xs.min()
+    ox, oy = _fit(stand[y0:ys.max() + 1, x0:xs.max() + 1], [act[0], act[-1]] if ends_standing else act[:1])
+    return ox - x0, oy - y0
+
+
+def act_frames(unit: str, cfg: dict, facing: str, name: str, char) -> tuple[list[np.ndarray] | None, bool]:
+    """One of a unit's acts in a facing, and whether it's drawn on its standing picture's
+    canvas (a rig3d.py act) rather than placed where that picture fits it."""
+    spec = cfg.get(name)
+    if spec is None:
+        return None, False
+    if isinstance(spec, str):
+        return rig3d_act(unit, facing, spec), True
+    who, route, anim = spec if len(spec) == 3 else (unit, *spec)
+    return char(who, route)["anims"][(anim, facing)], False
+
+
+def red_ramp(team: np.ndarray) -> np.ndarray:
+    """The team ramp in red, each entry keeping its shading: its luminance against the ramp's
+    mean scales the red, darker below the mean and toward white above it (recolour.py's ramp)."""
+    lum = team.astype(float) @ np.array([0.299, 0.587, 0.114])
+    t = lum / max(lum.mean(), 1e-6)
+    c = np.array(RED, float)
+    out = np.where(t[:, None] <= 1, c * t[:, None], c + (255 - c) * ((t[:, None] - 1) / max(t.max() - 1, 1e-6)) * 0.7)
+    return np.clip(np.round(out), 0, 255).astype(np.int32)
 
 
 def source(spec, facing):
@@ -209,12 +270,8 @@ def main() -> None:
             if cut(stand) and jump is not None and not cut(jump[0]):
                 print(f"{unit} {facing}: the standing picture runs off its canvas; standing in the jump's first frame")
                 stand = jump[0]
-            # Drawn by PixMiniMax from text: its attack (ranged) and its special.
-            attack, special = [char(*cfg[k][:2])["anims"][(cfg[k][2], facing)] if cfg.get(k) else None
-                               for k in ("attack", "special")]
-            work = rig3d_act(unit, facing, cfg.get("work"))
-            melee = rig3d_act(unit, facing, cfg.get("melee"))
-            made[facing] = (stand, walk, jump, tail, attack, work, melee, special)
+            acts = {name: act_frames(unit, cfg, facing, name, char) for name in ACTS}
+            made[facing] = (stand, walk, jump, tail, acts)
             if facing != "north" and facing != "north-east":
                 s = measure_stride(walk, facing)
                 strides[(unit, facing)] = s if s else 4.0
@@ -222,14 +279,11 @@ def main() -> None:
         strides[(unit, "north-east")] = strides[(unit, "south-east")]
         for facing in FACINGS:
             src = MIRROR.get(facing, facing)
-            stand, walk, jump, tail, attack, work, melee, special = made[src]
+            stand, walk, jump, tail, acts = made[src]
             if facing in MIRROR:
                 stand, walk = flip(stand), [flip(f) for f in walk]
                 jump = [flip(f) for f in jump] if jump else None
-                attack = [flip(f) for f in attack] if attack else None
-                work = [flip(f) for f in work] if work else None
-                melee = [flip(f) for f in melee] if melee else None
-                special = [flip(f) for f in special] if special else None
+                acts = {name: ([flip(f) for f in act] if act else None, canvas) for name, (act, canvas) in acts.items()}
             strides[(unit, facing)] = strides[(unit, src)]
             sx, sy = body_x(stand), _feet(stand, tail)[1]
             frames.append((unit, facing, "stand", 0, stand, sx, sy, feet_info(stand, tail, sx, sy)))
@@ -242,14 +296,20 @@ def main() -> None:
                 jx = body_x(jump[0])
                 for i, f in enumerate(jump):
                     frames.append((unit, facing, "jump", i, f, jx, jy, feet_info(f, tail, jx, jy)))
-            for name, act in (("attack", attack), ("special", special)):
+            for name in ACTS:
+                act, canvas = acts[name]
                 if not act:
                     continue
-                # PixMiniMax drew it on a bigger canvas than the standing picture it
-                # started from: it stands where the standing picture sits in its first and
-                # last frames, as it ends standing.
-                ox, oy = _place_anim(stand, act)
-                tx, ty = sx + ox, sy + oy
+                if canvas:
+                    # The rig's acts are drawn on the standing picture's canvas, feet
+                    # planted: they stand where the standing picture does.
+                    tx, ty = sx, sy
+                else:
+                    # PixelLab drew it on its own canvas, from the standing picture: it
+                    # stands where the standing picture sits in its first and last frames,
+                    # as it ends standing, or in its first, for a death.
+                    ox, oy = place(stand, act, ends_standing=name != "death")
+                    tx, ty = sx + ox, sy + oy
                 for i, f in enumerate(act):
                     frames.append((unit, facing, name, i, f, tx, ty, feet_info(f, tail, tx, ty)))
                 if name == "attack" and cfg.get("shot"):
@@ -258,11 +318,6 @@ def main() -> None:
                     held[oy:oy + stand.shape[0], ox:ox + stand.shape[1]] = stand
                     bx, by = projectile.launch_point(held, act)
                     launches[(unit, facing)] = (bx - tx, by - ty)
-            # The rig's acts are drawn on the standing picture's canvas, feet planted: they
-            # stand where the standing picture does.
-            for name, act in (("work", work), ("melee", melee)):
-                for i, f in enumerate(act or []):
-                    frames.append((unit, facing, name, i, f, sx, sy, feet_info(f, tail, sx, sy)))
         if cfg.get("shot"):
             # The projectile, tumbling, held by its middle; its impact, by where it lands.
             for i, f in enumerate(projectile.tumble(Image.open(projectile.OUT / f"{projectile.CHOSEN}.png"))):
@@ -274,20 +329,41 @@ def main() -> None:
                 a = np.asarray(f)
                 frames.append((unit, None, "hit", i, a, a.shape[1] / 2, foot + 0.5, ""))
 
-    # One palette for every sprite: 200 colours from all their opaque pixels.
-    px = np.concatenate([f[opaque(f)][:, :3] for (_, _, _, _, f, _, _, _) in frames])
+    # The matter patch, standing on the middle of its tile's bottom edge.
+    patch = np.asarray(Image.open(PATCH).convert("RGBA"))
+    frames.append(("patch", None, "prop", 0, patch, patch.shape[1] / 2, float(patch.shape[0]), ""))
+
+    # One palette for every sprite, 200 colours from all their opaque pixels: the team band's
+    # ramp of TEAM_N blues and its red twin, and the rest for everything else.
     n_col = 256 - FIRST_INDEX
-    sample = Image.fromarray(px.reshape(-1, 1, 3).astype(np.uint8), "RGB")
-    pal_img = sample.quantize(colors=n_col, method=Image.Quantize.MEDIANCUT)
-    pal = np.array(pal_img.getpalette()[: 3 * n_col], dtype=np.int32).reshape(-1, 3)
+    n_main = n_col - 2 * TEAM_N
+    team_of = {id(f): team_mask(f) for (_, _, _, _, f, _, _, _) in frames}
+
+    def median_cut(px: np.ndarray, n: int) -> np.ndarray:
+        sample = Image.fromarray(px.reshape(-1, 1, 3).astype(np.uint8), "RGB")
+        q = sample.quantize(colors=n, method=Image.Quantize.MEDIANCUT)
+        used = len(q.getcolors(n) or [])
+        p = np.array(q.getpalette()[: 3 * n], dtype=np.int32).reshape(-1, 3)[: max(used, 1)]
+        return np.concatenate([p, np.repeat(p[-1:], n - len(p), 0)]) if len(p) < n else p
+
+    main = median_cut(np.concatenate([f[opaque(f) & ~team_of[id(f)]][:, :3] for (_, _, _, _, f, _, _, _) in frames]), n_main)
+    team = median_cut(np.concatenate([f[team_of[id(f)]][:, :3] for (_, _, _, _, f, _, _, _) in frames]), TEAM_N)
+    team = team[np.argsort(team @ np.array([299, 587, 114]))]  # dark to light
+    pal = np.concatenate([main, team, red_ramp(team)])
+    blue_first, red_first = FIRST_INDEX + n_main, FIRST_INDEX + n_main + TEAM_N
+
+    def nearest(cols: np.ndarray, p: np.ndarray, first: int) -> np.ndarray:
+        uniq, inv = np.unique(cols, axis=0, return_inverse=True)
+        d = ((uniq[:, None, :] - p[None, :, :]) ** 2).sum(-1)
+        return (first + d.argmin(1))[inv.ravel()].astype(np.uint8)
 
     def to_index(f: np.ndarray) -> np.ndarray:
-        m = opaque(f)
+        m, t = opaque(f), team_of[id(f)]
         out = np.zeros(m.shape, np.uint8)
-        cols = f[m][:, :3].astype(np.int32)
-        uniq, inv = np.unique(cols, axis=0, return_inverse=True)
-        d = ((uniq[:, None, :] - pal[None, :, :]) ** 2).sum(-1)
-        out[m] = (FIRST_INDEX + d.argmin(1))[inv.ravel()].astype(np.uint8)
+        rest = m & ~t
+        out[rest] = nearest(f[rest][:, :3].astype(np.int32), main, FIRST_INDEX)
+        if t.any():
+            out[t] = nearest(f[t][:, :3].astype(np.int32), team, blue_first)
         return out
 
     # Crop each frame to its pixels and pack the atlas in shelves.
@@ -332,6 +408,11 @@ def main() -> None:
         "#    its impact, hit, anchored where it lands)",
         "# launch NAME FACING DX DY",
         "#   (where the projectile leaves from in its ranged attack, from the ground point)",
+        "# team BLUE_FIRST N RED_FIRST",
+        "#   (the team band's palette entries, and their red twins for the second side)",
+        "# prop NAME X Y W H ANCHOR_X ANCHOR_Y",
+        "#   (a thing on the map: the matter patch, anchored at its tile's bottom edge)",
+        f"team {blue_first} {TEAM_N} {red_first}",
     ]
     short = dict(zip(FACINGS, ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]))
     for unit, cfg in UNITS.items():
@@ -343,7 +424,9 @@ def main() -> None:
     for c, (x, y) in zip(crops, places):
         unit, facing, anim, i, a, ax, ay, extra = c
         h, w = a.shape
-        if facing is None:
+        if anim == "prop":
+            lines.append(f"prop {unit} {x} {y} {w} {h} {ax:.1f} {ay:.1f}")
+        elif facing is None:
             lines.append(f"effect {unit} {anim} {i} {x} {y} {w} {h} {ax:.1f} {ay:.1f}")
         else:
             lines.append(f"frame {unit} {short[facing]} {anim} {i} {x} {y} {w} {h} {ax:.1f} {ay:.1f} {extra}".rstrip())

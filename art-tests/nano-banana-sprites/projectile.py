@@ -9,6 +9,11 @@ a small shadow on the ground under it).
     python projectile.py draw N GRID   # nb-pixel draws N crystals at grid hint GRID (e.g. 12x12)
     python projectile.py sheet         # previews/megabeast_projectile_candidates.png
     python projectile.py flight        # previews/megabeast_projectile_flight.gif: each crystal fired
+    python projectile.py impact N      # Nano Banana draws N impacts, crystal 3 shattering, 4 frames each
+    python projectile.py regrid        # nb-pixel extracts each impact at its grid, cut into frames
+    python projectile.py landing       # previews/megabeast_projectile_impacts.gif: crystal 3 lands in each
+    python projectile.py impact N      # Nano Banana draws N impacts (crystal 3 shattering), 4 frames each
+    python projectile.py landing       # previews/megabeast_projectile_impacts.gif: crystal 3 lands, each impact
 
 The crystal is drawn with Henry's nb-pixel generate, as the Megabeast's masters were, through
 side_masters.py's shim, which counts each call against this test's Nano Banana budget
@@ -135,10 +140,11 @@ def tumble(c: Image.Image) -> list[Image.Image]:
     return [rotsprite(c, 360 * k / TURNS) for k in range(TURNS)]
 
 
-def flight(scale: int = 2) -> Path:
-    """previews/megabeast_projectile_flight.gif: the Megabeast facing south-east fires its
-    crystal shot, and each crystal drawn so far, tumbling, is lobbed from the burst to the
-    ground, one lane each, at the game's 24 ticks a second."""
+def fire_gif(lanes: list[tuple[str, list[Image.Image], list[Image.Image] | None]], path: Path, title: str,
+             scale: int = 2) -> Path:
+    """The Megabeast facing south-east fires its crystal shot, and in each lane a crystal,
+    tumbling, is lobbed from the burst to the ground and lands in its impact, if it has one, at
+    the game's 24 ticks a second. A lane: its label, its tumble, its impact's frames."""
     import check
     c = check.load_char("megabeast_se", "rig")
     anim = c["anims"][("ranged", "south-east")]
@@ -152,30 +158,29 @@ def flight(scale: int = 2) -> Path:
         add = (f[..., :3].astype(int).sum(-1) > 600) & (np.abs(f[..., :3].astype(int) - held[..., :3]).sum(-1) > 120)
         ys, xs = np.nonzero(add)
         burst += list(zip(xs, ys))
-    bx, by = np.mean([p[0] for p in burst]), np.min([p[1] for p in burst]) + 6
+    by = np.min([q[1] for q in burst]) + 6
     gx, gy = check._feet(held)
-    crystals = sorted(OUT.glob("crystal_*.png"))
-    spins = [tumble(Image.open(p).convert("RGBA")) for p in crystals]
     W, H = 360, 190
     ax, ay = 20, 30  # where the animation's canvas sits in a lane
     target = (ax + gx + 190, ay + gy + 40)
-    hold, after = 6, 14
+    hold, after = 6, 16
     launch = hold + round(LAUNCH_FRAME * TICKS_PER_SECOND / check.FPS)
-    n = launch + FLIGHT_TICKS + after
+    land = launch + FLIGHT_TICKS
+    n = land + after
     font = ImageFont.truetype("arial.ttf", 13)
+    cols = 2 if len(lanes) > 1 else 1
+    rows = (len(lanes) + cols - 1) // cols
     frames = []
     for t in range(n):
         k = (t - hold) * check.FPS // TICKS_PER_SECOND
         body = anim[k] if 0 <= t - hold and k < len(anim) else held
-        im = Image.new("RGBA", (2 * W, 2 * H + 20), (40, 40, 46, 255))
-        dr = ImageDraw.Draw(im)
-        dr.text((6, 3), "The crystal shot's projectile: each crystal, tumbling, lobbed (1x; lanes as in the candidates)",
-                fill=(240, 240, 240), font=font)
-        for i, (p, spin) in enumerate(zip(crystals, spins)):
+        im = Image.new("RGBA", (cols * W, rows * H + 20), (40, 40, 46, 255))
+        ImageDraw.Draw(im).text((6, 3), title, fill=(240, 240, 240), font=font)
+        for i, (label, spin, hit) in enumerate(lanes):
             lane = Image.new("RGBA", (W, H), (150, 125, 90, 255))
             ld = ImageDraw.Draw(lane)
             u = (t - launch) / FLIGHT_TICKS
-            flying = 0 <= u <= 1
+            flying = 0 <= u < 1 if hit else 0 <= u <= 1
             if flying:
                 # The shadow slides from under the beast to the target; the crystal rises from
                 # the burst and falls onto it.
@@ -184,16 +189,153 @@ def flight(scale: int = 2) -> Path:
                 ld.ellipse([sx - 5, sy - 2, sx + 5, sy + 2], fill=SHADOW)
             lane.alpha_composite(Image.fromarray(body), (ax, ay))
             if flying:
-                s = spin[((t - launch) // TICKS_PER_TURN) % TURNS]
+                # Turned so it comes down upright, as the impact starts.
+                s = spin[-((land - t - 1) // TICKS_PER_TURN) % TURNS] if hit else \
+                    spin[((t - launch) // TICKS_PER_TURN) % TURNS]
                 lane.alpha_composite(s, (round(sx - s.width / 2), round(sy - lift - s.height / 2)))
-            ld.text((4, H - 16), f"{i + 1}: {p.stem.removeprefix('crystal_')}", fill=(255, 255, 160), font=font)
-            big = lane.resize((W * scale // 2, H * scale // 2), Image.NEAREST) if scale != 2 else lane
-            im.alpha_composite(big, (W * (i % 2), 20 + H * (i // 2)))
+            elif hit and t >= land:
+                j = (t - land) * check.FPS // TICKS_PER_SECOND
+                if j < len(hit):
+                    f = hit[j]
+                    # Each frame's middle, and the bottom of the first's crystal, on the target.
+                    lane.alpha_composite(f, (round(target[0] - f.width / 2), round(target[1] - impact_foot(hit))))
+            ld.text((4, H - 16), label, fill=(255, 255, 160), font=font)
+            im.alpha_composite(lane, (W * (i % cols), 20 + H * (i // cols)))
         frames.append(im.resize((im.width * scale, im.height * scale), Image.NEAREST).convert("RGB"))
     ms = [round((k + 1) * 100 / TICKS_PER_SECOND) * 10 - round(k * 100 / TICKS_PER_SECOND) * 10 for k in range(n)]
-    path = HERE / "previews" / "megabeast_projectile_flight.gif"
     frames[0].save(path, save_all=True, append_images=frames[1:], duration=ms, loop=0, disposal=1)
     return path
+
+
+def flight() -> Path:
+    """previews/megabeast_projectile_flight.gif: each crystal drawn so far, fired."""
+    crystals = sorted(OUT.glob("crystal_*.png"))
+    lanes = [(f"{i + 1}: {q.stem.removeprefix('crystal_')}", tumble(Image.open(q).convert("RGBA")), None)
+             for i, q in enumerate(crystals)]
+    return fire_gif(lanes, HERE / "previews" / "megabeast_projectile_flight.gif",
+                    "The crystal shot's projectile: each crystal, tumbling, lobbed (1x; lanes as in the candidates)")
+
+
+# Henry: "i think 3 will work as long as we make an impact effect". Crystal 3 is the first
+# nb-pixel drew at grid hint 16x16.
+CHOSEN = "crystal_16x16_1"
+# The impact, drawn whole in one picture so its frames match each other and the crystal, with
+# crystal 3's own picture as the reference: nb-pixel's sprite wording around it (it can't send
+# a reference itself). The flash is asked for in white and lilac, not violet, which the magenta
+# backdrop's keying could eat.
+IMPACT_FRAMES = 4
+IMPACT = (
+    "Crisp 16x16 16-bit pixel art game sprite sheet: image 1 is a violet crystal shard. Draw a 4-frame animation "
+    "strip of that same crystal shard, with the same colours and the same pixel style, hitting the ground and "
+    "shattering, seen from a high three-quarter overhead view, in one row from left to right: frame 1, it strikes "
+    "the ground point-first, cracks, and a small bright white-and-lilac flash bursts at the tip; frame 2, it bursts "
+    "into seven or eight sharp crystal fragments flying outward from the flash; frame 3, the fragments spread wider "
+    "and lower, tumbling outward along the ground, the flash gone; frame 4, a few small fragments lie scattered on "
+    "the ground. Every frame the same size, evenly spaced, with clear empty background between frames, and nothing "
+    "else, no text, no frame borders, no numbers; centered on a pure flat solid #FF00FF magenta background. Strict "
+    "uniform square pixel grid, clean cel-shaded retro palette, zero anti-aliasing, zero smooth gradients, zero "
+    "drop shadow, zero glow bleed.")
+
+
+def impact(n: int) -> None:
+    """Nano Banana draws n impacts: raw/projectile/impact_<i>.jpg. `regrid` extracts them."""
+    import gen
+    for _ in range(n):
+        i = 1
+        while list(RAW.glob(f"impact_{i}.*g")):
+            i += 1
+        meta = gen.generate(IMPACT, RAW / f"impact_{i}.png", aspect_ratio="21:9",
+                            inputs=[RAW / f"{CHOSEN}.jpg"], tag=f"projectile_impact_{i}")
+        print(f"impact_{i}", meta.get("out"), meta.get("px"))
+
+
+# The grid each impact is drawn on, in raw pixels per pixel. nb-pixel's extract read about 3.3
+# in every strip, a misread (confidence 0.25): it made the frames 100 px wide and the crystal in
+# them three times crystal 3. Extracted a frame at a time, impact 1's clearest frames read 19.6
+# (confidence 0.43 and 0.48) and impact 2's 14.5 (0.32 to 0.41); impact 3's read 3.3 again, and
+# 13.1, four times that, is the one at which its crystal is crystal 3's size (Claude's pick).
+IMPACT_GRID = {1: 19.6, 2: 14.5, 3: 13.1}
+
+
+def regrid() -> None:
+    """Each impact extracted by nb-pixel at its grid (IMPACT_GRID) and cut into its frames."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("nb_pixel", NB_PIXEL)
+    nb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nb)
+    found = nb.detect_native_period
+    for i, period in IMPACT_GRID.items():
+        # nb-pixel's own extract, but with the grid given rather than found: it still fits the
+        # grid lines to the picture's edges and samples each cell itself.
+        nb.detect_native_period = lambda *a, q=period: (q, q, 1.0)
+        try:
+            info = nb.extract_file(next(RAW.glob(f"impact_{i}.*g")), OUT / f"impact_{i}.png", mode="sprite")
+        finally:
+            nb.detect_native_period = found
+        print(f"impact_{i}", period, info["native_size"])
+        cut(OUT / f"impact_{i}.png")
+
+
+def cut(path: Path) -> list[Image.Image]:
+    """An impact strip cut into its frames, at the emptiest columns nearest its quarters, each
+    frame the strip's full height, so they keep their places."""
+    im = Image.open(path).convert("RGBA")
+    filled = (np.asarray(im)[..., 3] > 0).sum(0)
+    w = im.width
+    cuts = [0]
+    for k in range(1, IMPACT_FRAMES):
+        want = w * k / IMPACT_FRAMES
+        near = range(int(want - w / 8), int(want + w / 8))
+        cuts.append(min(near, key=lambda x: (filled[x], abs(x - want))))
+    cuts.append(w)
+    folder = path.with_suffix("")
+    folder.mkdir(exist_ok=True)
+    frames = []
+    for k in range(IMPACT_FRAMES):
+        f = im.crop((cuts[k], 0, cuts[k + 1], im.height))
+        f.save(folder / f"{k}.png")
+        frames.append(f)
+    print(path.stem, "cut at", cuts, [f.size for f in frames])
+    return frames
+
+
+def impact_frames(i: int) -> list[Image.Image]:
+    return [Image.open(OUT / f"impact_{i}" / f"{k}.png").convert("RGBA") for k in range(IMPACT_FRAMES)]
+
+
+def impact_foot(frames: list[Image.Image]) -> int:
+    """Where the ground is in an impact's frames: the bottom of its first frame's crystal."""
+    a = np.asarray(frames[0])[..., 3] > 0
+    return int(np.nonzero(a.any(1))[0].max())
+
+
+def impact_sheet(scale: int = 4) -> Path:
+    """previews/megabeast_projectile_impact_frames.png: crystal 3, then each impact's frames, at 4x."""
+    font = ImageFont.truetype("arial.ttf", 14)
+    rows = [("crystal 3", [Image.open(OUT / f"{CHOSEN}.png").convert("RGBA")])]
+    rows += [(f"impact {i} (grid {IMPACT_GRID[i]})", impact_frames(i)) for i in IMPACT_GRID]
+    cw = max(f.width for _, fs in rows for f in fs) * scale + 10
+    rh = [max(f.height for f in fs) * scale + 26 for _, fs in rows]
+    im = Image.new("RGBA", (cw * IMPACT_FRAMES + 10, sum(rh) + 10), (150, 125, 90, 255))
+    dr = ImageDraw.Draw(im)
+    y = 6
+    for (label, fs), h in zip(rows, rh):
+        dr.text((10, y), label, fill=(255, 255, 160), font=font)
+        for k, f in enumerate(fs):
+            im.alpha_composite(f.resize((f.width * scale, f.height * scale), Image.NEAREST), (10 + k * cw, y + 20))
+        y += h
+    path = HERE / "previews" / "megabeast_projectile_impact_frames.png"
+    im.save(path)
+    return path
+
+
+def landing() -> Path:
+    """previews/megabeast_projectile_impacts.gif: crystal 3 fired, landing in each impact."""
+    print(impact_sheet())
+    spin = tumble(Image.open(OUT / f"{CHOSEN}.png").convert("RGBA"))
+    lanes = [(f"impact {i} (grid {IMPACT_GRID[i]})", spin, impact_frames(i)) for i in IMPACT_GRID]
+    return fire_gif(lanes, HERE / "previews" / "megabeast_projectile_impacts.gif",
+                    "Crystal 3 fired, tumbling, and landing in each impact (1x)")
 
 
 if __name__ == "__main__":
@@ -204,5 +346,11 @@ if __name__ == "__main__":
         print(sheet())
     elif cmd == "flight":
         print(flight())
+    elif cmd == "impact":
+        impact(int(sys.argv[2]))
+    elif cmd == "regrid":
+        regrid()
+    elif cmd == "landing":
+        print(landing())
     else:
         raise SystemExit(__doc__)

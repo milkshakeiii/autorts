@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""The 1x1 beetle: the beetle set's third unit, after the 3x3 Megabeast and the 2x2 beetle.
+
+Henry, 2026-12-07: "for the 1x1 beetle we'll do one that walks on two legs (and has four arms).
+it will need the full flying treatment as well. I think it can use a slingshot for its ranged
+attack and hit things with a stick for its melee attack". Asked about its look, he picked
+"Antennae, no horn" (the set's palette and wing cases, two antennae instead of a horn: more
+insect foot soldier), and for its flying form "Upright, hovering" (it stays upright as it
+stands, its wings beating out from under its open wing cases, all four arms free, so it uses
+the slingshot and the stick from the air).
+
+So, Claude's text for it:
+
+- upright on two sturdy legs, four arms, two a side, one pair above the other;
+- the upper pair for the slingshot (one holds it, one pulls the band), the lower for the stick;
+- the 2x2 beetle's back: two smooth domed bone-white wing cases meeting in a seam, a shield
+  plate over its neck, small violet crystal studs along the seam, one pure blue stripe for the
+  team band, so it recolours as the others do;
+- a small beetle head with two antennae, no horn.
+
+The route is the 2x2's (design/rigging.md): masters drawn with Henry's nb-pixel facing
+south-east, one picked, then PixelLab's eight-way turn for Henry to judge.
+
+    python beetle1.py draw N [POSE]    # nb-pixel draws N masters facing south-east (POSE: se, front)
+    python beetle1.py small            # each extracted again by nb-pixel, SMALL px tall
+    python beetle1.py sheet            # previews/beetle1_masters.png, each beside the scout and the 2x2
+    python beetle1.py turn PICK [DIR]  # PixelLab's eight-way turn from a pick (its _small extract) facing DIR
+    python beetle1.py sheet_turn PICK.. # previews/beetle1_turn.png, a row per pick
+
+nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano
+Banana budget (gen.py).
+"""
+from __future__ import annotations
+
+import importlib.util
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+from side_masters import DIRS8, NB_PIXEL, shim
+
+HERE = Path(__file__).resolve().parent
+RAW = HERE / "raw" / "beetle1"
+OUT = HERE / "work" / "beetle1"
+TURNS = HERE / "raw" / "pixellab" / "beetle1"
+SCOUT = HERE.parent.parent / "crates" / "client" / "assets" / "test-sprites"
+BEETLE2 = HERE / "raw" / "pixellab" / "beetle2" / "stance" / "south-east.png"
+GROUND = (150, 125, 90, 255)
+
+BODY = ("a small beetle-like alien foot soldier that stands upright and walks on two legs like a person. Its back is "
+        "two smooth domed bone-white wing cases that meet in a straight seam down the middle, like a beetle's, with a "
+        "row of small glowing violet crystal studs along the seam, and a bone-white shield plate over its neck. A small "
+        "armoured beetle head with two long thin antennae curving up and back; it has no horn. It has two sturdy "
+        "bone-white legs and four thin bone-white arms, two on each side, one pair above the other. One of its upper "
+        "hands holds a small Y-shaped wooden slingshot; one of its lower hands holds a short plain wooden stick. "
+        "Team-colour part: a stripe down the middle of its wing cases, saturated pure blue; no other blue anywhere.")
+POSE = ("Standing upright and still, facing toward the lower right, so its face, its chest, its near side and both "
+        "near arms are seen, and the far arms show on the other side of its body; both feet flat on the ground, "
+        "a little apart.")
+# The first eight, from POSE, all came out facing away, up and to the right: the stripe down the
+# middle of the back toward the viewer, the face in profile or hidden (Claude's read). So the next
+# round says which side of it faces the viewer. (9-14 were meant to, but the command line dropped the
+# pose, so they are POSE's again; the front ones begin at 15.)
+POSES = {"se": POSE,
+         "front": ("Standing upright and still, turned toward the viewer and a little to the right: its face, its pale "
+                   "chest and belly plates and all four arms are in front of its body, toward the viewer; its wing "
+                   "cases are on its back, behind it, and show only at its sides and above its shoulders. Both feet flat "
+                   "on the ground, a little apart.")}
+VIEW = "Seen from a high three-quarter overhead view, 1-pixel dark outline"
+GRID = "32x32"
+# The scout, the other 1x1 unit, stands 28 px wide and 27 tall; the 2x2 is 60 px across on two
+# tiles. Upright on one tile, this is taken 34 px tall: a little taller than the scout, as its
+# antennae and wing cases stand above its head (Claude's choice, to look at beside them).
+SMALL = 34
+
+
+def draw(n: int, pose: str = "se") -> None:
+    """nb-pixel draws n masters: work/beetle1/master_<i>.png, its raw picture in raw/beetle1."""
+    env = {**os.environ, "PATH": f"{shim()}{os.pathsep}{os.environ['PATH']}"}
+    RAW.mkdir(parents=True, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    i = 0
+    for _ in range(n):
+        i += 1
+        while (OUT / f"master_{i}.png").exists():
+            i += 1
+        stem = f"master_{i}"
+        cmd = [sys.executable, str(NB_PIXEL), "generate", f"{BODY} {POSES[pose]} {VIEW}", "--grid-hint", GRID,
+               "--pad", "0", "--keep-raw", str(RAW / f"{stem}.jpg"), "-o", str(OUT / f"{stem}.png"), "--json"]
+        r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+        print(stem, r.returncode, (r.stdout or "")[-300:], (r.stderr or "")[-300:])
+
+
+def masters() -> list[Path]:
+    return sorted((p for p in OUT.glob("master_[0-9]*.png") if not p.stem.endswith("_small")),
+                  key=lambda p: int(p.stem.split("_")[1]))
+
+
+def small() -> None:
+    """Each master extracted again by nb-pixel from its raw picture at the grid that makes it
+    SMALL px tall: work/beetle1/<stem>_small.png (beetle2.py's small, by height)."""
+    spec = importlib.util.spec_from_file_location("nb_pixel", NB_PIXEL)
+    nb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nb)
+    found = nb.detect_native_period
+    for p in masters():
+        raw, out = RAW / f"{p.stem}.jpg", OUT / f"{p.stem}_small.png"
+        im = Image.open(p)
+        period = 1024 / max(im.width, im.height)
+        for _ in range(5):
+            nb.detect_native_period = lambda *a, q=period: (q, q, 1.0)
+            try:
+                nb.extract_file(raw, out, mode="sprite", pad=0)
+            finally:
+                nb.detect_native_period = found
+            im = Image.open(out)
+            h = im.crop(im.getbbox()).height
+            if h == SMALL:
+                break
+            period *= h / SMALL
+        print(out.name, f"grid {period:.2f}", Image.open(out).size)
+
+
+def scout() -> Image.Image:
+    """The scout's standing picture facing south-east, as the demo exports it."""
+    import check as ck
+    im = Image.fromarray(ck.load_char("scout", "l1")["rot"]["south-east"]).convert("RGBA")
+    return im.crop(im.getbbox())
+
+
+def sheet(scale: int = 4) -> Path:
+    """Every master at 4x, numbered, then at 1x on a 32 px tile beside the scout and the 2x2
+    beetle, extracted again SMALL px tall (`small`), the size it would be in the game."""
+    ps = masters()
+    ims = [Image.open(p).convert("RGBA") for p in ps]
+    ims = [im.crop(im.getbbox()) for im in ims]
+    # nb-pixel's own grid made some masters 200 px tall: those show at their 34 px extract, x4
+    ims = [Image.open(OUT / f"{p.stem}_small.png").convert("RGBA") if im.height > 100 else im for p, im in zip(ps, ims)]
+    ims = [im.crop(im.getbbox()) for im in ims]
+    smalls = []
+    for p in ps:
+        q = OUT / f"{p.stem}_small.png"
+        im = Image.open(q if q.exists() else p).convert("RGBA")
+        smalls.append(im.crop(im.getbbox()))
+    sc = scout()
+    b2 = Image.open(BEETLE2).convert("RGBA")
+    b2 = b2.crop(b2.getbbox())
+    font = ImageFont.truetype("arial.ttf", 20)
+    cols = 4
+    big_w = max(im.width for im in ims) * scale
+    cw = max(big_w, 3 * 32 + sc.width + b2.width + 40) + 24
+    ch = max(im.height for im in ims) * scale + 40
+    low = max(b2.height, 48) + 16
+    rows = -(-len(ims) // cols)
+    top = 64
+    W, H = cols * cw, top + rows * (ch + low + 24)
+    out = Image.new("RGBA", (W, H), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    d.text((10, 8), "The 1x1 beetle: nb-pixel masters, as drawn, at 4x (1 at its extract: drawn 204 px tall). 1-14 asked "
+           "to face south-east; 15 on, toward the viewer.", fill="white", font=font)
+    d.text((10, 34), f"Below each: extracted again {SMALL} px tall, at 1x on a 32 px tile, beside the scout and the 2x2 "
+           "beetle. Not resampled.", fill="white", font=font)
+    for k, (im, sm) in enumerate(zip(ims, smalls)):
+        x, y = (k % cols) * cw, top + (k // cols) * (ch + low + 24)
+        d.text((x + 10, y + 4), f"{k + 1}   ({im.width}x{im.height} px, {sm.width}x{sm.height} below)", fill="yellow",
+               font=font)
+        big = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+        out.alpha_composite(big, (x + (cw - big.width) // 2, y + ch - big.height))
+        gy = y + ch + 10
+        out.paste(GROUND, (x + 10, gy, x + cw - 10, gy + low))
+        foot = gy + low - 6
+        d.rectangle([x + 16, foot - 32, x + 47, foot - 1], outline=(120, 100, 70))
+        out.alpha_composite(sm, (x + 32 - sm.width // 2, foot - sm.height))
+        out.alpha_composite(sc, (x + 60, foot - sc.height))
+        out.alpha_composite(b2, (x + 60 + sc.width + 12, foot - b2.height))
+    path = HERE / "previews" / "beetle1_masters.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+CANVAS = 48  # the turn's canvas: the pick is SMALL px tall facing south-east; its arms and stick reach out
+
+
+def turn(pick: str, facing: str = "south-east") -> None:
+    """PixelLab's eight-way turn from a pick's small extract, which faces `facing`, on a CANVAS px
+    square with its feet 85% down (beetle2.py's turn), with its body text. The masters drawn to
+    face south-east mostly face away, up and to the right: those are turned from north-east."""
+    import pl
+    from run_pl import to_img
+    out = TURNS / f"rotate_{pick}"
+    im = Image.open(OUT / f"{pick}_small.png").convert("RGBA")
+    im = im.crop(im.getbbox())
+    canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
+    canvas.paste(im, ((CANVAS - im.width) // 2, round(0.85 * CANVAS) - im.height))
+    out.mkdir(parents=True, exist_ok=True)
+    canvas.save(out / "first_frame.png")
+    body = {"first_frame": pl.b64(out / "first_frame.png"), "first_frame_direction": facing,
+            "description": BODY, "no_background": True}
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"beetle1_turn_{pick}")
+    j = pl.wait(r["background_job_id"])
+    i0 = DIRS8.index(facing)
+    for d, x in zip(DIRS8[i0:] + DIRS8[:i0], j["last_response"]["images"]):
+        to_img(x).save(out / f"{d}.png")
+    print("saved", out, "usage", r.get("usage"), j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def sheet_turn(*picks: str) -> Path:
+    """A row per pick: its eight facings clockwise from south, x4 on the ground colour, feet on
+    one line, then the pick itself."""
+    S, top, gap = 4, 70, 30
+    rows = []
+    for pick in picks:
+        src = TURNS / f"rotate_{pick}"
+        row = [(d, Image.open(src / f"{d}.png").convert("RGBA")) for d in DIRS8]
+        row.append(("the pick", Image.open(OUT / f"{pick}_small.png").convert("RGBA")))
+        rows.append((pick, [(d, im.crop(im.getbbox())) for d, im in row]))
+    cw = max(im.width for _, row in rows for _, im in row) * S + 24
+    ch = max(im.height for _, row in rows for _, im in row) * S
+    font, small_font = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
+    out = Image.new("RGBA", (9 * cw + 10, top + len(rows) * (ch + 2 * gap + 10)), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    d.text((10, 8), "The 1x1 beetle: PixelLab's eight-way turns, a row per pick, clockwise from south, labelled as "
+           "PixelLab returned them.", fill="white", font=font)
+    d.text((10, 36), "x4, not resampled; last in each row, the pick it turned.", fill="white", font=font)
+    y = top
+    for pick, row in rows:
+        d.text((10, y), f"from master {pick.split('_')[1]}", fill=(255, 230, 0), font=font)
+        y += gap
+        d.rectangle((0, y, out.width, y + ch + gap - 6), fill=(146, 124, 88, 255))
+        for k, (name, im) in enumerate(row):
+            x = k * cw + 10
+            d.text((x, y + 2), name, fill="white", font=small_font)
+            big = im.resize((im.width * S, im.height * S), Image.NEAREST)
+            out.alpha_composite(big, (x, y + gap - 6 + ch - big.height))
+        y += ch + gap + 10
+    path = HERE / "previews" / "beetle1_turn.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+if __name__ == "__main__":
+    cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+    {"draw": lambda: draw(int(args[0]) if args else 1, *args[1:2]), "small": small, "sheet": sheet,
+     "turn": lambda: turn(*args[:2]), "sheet_turn": lambda: sheet_turn(*args)}.get(cmd, lambda: print(__doc__))()

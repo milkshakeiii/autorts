@@ -426,6 +426,19 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - *Claude's read:* both keep them on. The seventh lifts them in a V, as the other facings do, and is in use. The eighth spreads them flat to the sides like a cape.
     - [`previews/beetle2_flight.gif`](../art-tests/nano-banana-sprites/previews/beetle2_flight.gif), [`previews/beetle2_air.gif`](../art-tests/nano-banana-sprites/previews/beetle2_air.gif), [`previews/beetle2_ranged.gif`](../art-tests/nano-banana-sprites/previews/beetle2_ranged.gif).
   - PixelLab: 73 more generations, 664 used. The runaway guard went up to 200 above use again (`pl.py`).
+  - **Henry, on that round:** "ranged attack is mostly fixed. only problem is the inconsistent color of the horn on the south one (and the wings are maybe slightly too white)". And: "takeoff still isn't working. what if we do it like this: create a full set of flying facings we're happy with, then do a rigged landing (takeoff is just reverse landing)?"
+    - **The ranged attack facing south.** *Claude's read* of the seventh: its fired horn has an orange rim and throws orange sparks, where the other facings' is plain white, and its wings are a whiter pink than south-east's.
+      - The ninth asked for "a soft violet like its crystals" and a horn that "glows plain bright white". *Claude's read:* the wings came out a stronger pink than the other facings', and the flash still had a rim, magenta now.
+      - The tenth and eleventh, two rolls of one text, ask for "the soft purple of lavender flowers" and a horn that "turns pure white for a moment". *Claude's read:* both fire a white horn, and their wings are the other facings' pink-lilac. The tenth's flash is plain bone-white, like the horn, with its wing cases joined at the middle; it is in use. The eleventh hinges them in a V, as the seventh did, but its flash has a pink tip.
+      - [`previews/beetle2_ranged.gif`](../art-tests/nano-banana-sprites/previews/beetle2_ranged.gif).
+    - **The full flying set.** East and north-east got their legs the same way as the other facings, read off the rig's rest pose on their standing pictures, Pro Flash's picked (Claude's read): three near legs facing east, and facing north-east the far front foot past the head as well. [`previews/beetle2_fly_set.png`](../art-tests/nano-banana-sprites/previews/beetle2_fly_set.png) shows each flying picture under its standing one (`anim_beetle2.py fly_set`). It is for Henry's eye before the landing is rigged. The flying GIFs still show east and north-east's old legs.
+    - **The landing, Claude's plan, for after the set passes:**
+      - PixelLab's skeleton call takes custom joints, "wings, tails, weapons, extra legs". So the beetle's rig gains its wing cases and wings, and the wing fold is posed in the rig like the legs, not left to text.
+      - Each flying picture gets its joints read off by eye, as the standing ones were.
+      - Eight frames per facing: it drops, its legs reach down and plant, the wings fold away under the wing cases as they close, and it settles into the rig's rest pose.
+      - The stick figures over both pictures are shown before anything is drawn. Then 3 generations a facing.
+      - The take-off is the landing backwards; the wing-beat loop and the attacks in the air are drawn again from the new flying pictures where they changed.
+  - PixelLab: 17 more generations, 681 used.
   - **Still to do for the beetle:**
     - The horn it fires, as a projectile sprite.
     - Export to the demo, with the team mask telling the violet crystals from the blue band. The flying form's north is blue under its wing cases, which the mask will take as band.

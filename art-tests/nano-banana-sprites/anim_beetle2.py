@@ -153,6 +153,27 @@ for _tag, _how in (("r7", HINGE), ("r8", PART)):
         "is dark grey; the wings are long rounded ovals with fine darker violet veins, like a ladybug's hind wings;")
     assert TEXT[f"ranged_{_tag}_south"].count(_how) == 1 and "dark grey" in TEXT[f"ranged_{_tag}_south"]
 
+# Henry, on the seventh: "ranged attack is mostly fixed. only problem is the inconsistent color of
+# the horn on the south one (and the wings are maybe slightly too white)". Claude's read: facing
+# south the fired horn has an orange rim and throws orange sparks, where the other facings' is
+# plain white, and its wings are a whiter pink than south-east's. The ninth says both.
+TEXT["ranged_r9_south"] = TEXT["ranged_r7_south"].replace(
+    "a pair of thin pale lilac wings with darker violet veins", "a pair of lilac wings, a soft violet like its "
+    "crystals, with darker violet veins").replace(
+    "the horn glows white and vanishes, fired, then grows back", "the whole horn glows plain bright white, outlined "
+    "in dark like the rest of it, and vanishes, fired, then grows back bone-white")
+assert TEXT["ranged_r9_south"].count("soft violet") == 1 and "plain bright white" in TEXT["ranged_r9_south"]
+# The ninth (Claude's read): the wings came out a stronger pink than the other facings' and the
+# flash still had a rim, magenta now. So the tenth and eleventh (two rolls of one text) ask for
+# lavender wings and a horn that turns pure white.
+for _tag in ("r10", "r11"):
+    TEXT[f"ranged_{_tag}_south"] = TEXT["ranged_r7_south"].replace(
+        "a pair of thin pale lilac wings with darker violet veins", "a pair of light lilac wings, the soft purple "
+        "of lavender flowers, with darker violet veins").replace(
+        "the horn glows white and vanishes, fired, then grows back", "the horn turns pure white for a moment and "
+        "vanishes, fired, then grows back bone-white")
+    assert "lavender" in TEXT[f"ranged_{_tag}_south"] and "pure white" in TEXT[f"ranged_{_tag}_south"]
+
 # Its special. Henry: "special: let's jsut do horn glows, maybe with some kind of body wiggle.
 # kind of boring but I think it'll work." Facing north and south the text says where the head
 # is on the picture, as the ranged attack's had to.
@@ -239,7 +260,10 @@ GIFS = {"ranged": ("ranged attack, tip forward, open the wings, fire the horn", 
 # Facing south, the seventh (Claude's pick): its wing cases stay joined to the body at their front
 # ends and lift in a V, as they do facing south-east to north-east. The eighth kept them on too,
 # but spread flat to the sides like a cape.
-USE = {"ranged": {"*": "r3", "north": "r6", "south": "r7"},
+# Then the tenth (Claude's pick): the fired horn plain bone-white like the horn, and lilac wings
+# like the other facings'; its wing cases stay joined at the middle. The eleventh hinged them in
+# a V, like the seventh, but its flash has a pink tip.
+USE = {"ranged": {"*": "r3", "north": "r6", "south": "r10"},
        "melee": {"*": "", "south": "rig", "north-east": "rig", "north": "rig"},
        "death": {"*": ""},
        "special": {"*": "", "south": "r2"},
@@ -380,7 +404,9 @@ def fly_legs(directions: list[str], tag: str = "") -> None:
 # front, middle and hind leg on the near side and the far front foot glimpsed; facing north,
 # pixen's text, the hind pair hanging and the middle pair out to the sides, as on the ground.
 # East and north-east keep the turn's legs, which Henry hasn't flagged.
-LEGS_USE = {"south": "pixen2s1", "south-east": "flash", "north": "pixen"}
+# Facing east and north-east, Pro Flash's (Claude's picks): three near legs facing east, and
+# three with the far front foot past the head facing north-east, as on the ground.
+LEGS_USE = {"south": "pixen2s1", "south-east": "flash", "east": "flash", "north-east": "flash", "north": "pixen"}
 
 
 def fly_legs_use(use: dict[str, str] | None = None) -> None:
@@ -452,6 +478,17 @@ LEGS_TEXT = {
                 "thick as its legs on the ground, hanging loose under its body: on each side, the front leg hangs "
                 "down beside its head, the middle leg hangs a little further out, and the hind leg hangs furthest "
                 "out, just below the edge of the wing"),
+    # Henry, on the take-off again: "takeoff still isn't working. what if we do it like this:
+    # create a full set of flying facings we're happy with, then do a rigged landing". So east and
+    # north-east, which kept the turn's legs, get theirs read off the rig's rest pose on the ground
+    # pictures too: three near legs facing east, and facing north-east the far front foot as well.
+    "east": ("seen from the side, three stubby bone-white legs hang loose from its near side, spaced along its "
+             "body: a front leg under its chest, a middle leg under the middle of its body and a hind leg under "
+             "the back of its body; its far-side legs hang behind them, out of sight"),
+    "north-east": ("three stubby bone-white legs hang loose from its near side, spaced along its body: a hind leg "
+                   "under the back end of its body, nearest the viewer, a middle leg under the middle of its body "
+                   "and a front leg under its front; beyond the front leg, the foot of a far-side front leg peeks "
+                   "out, smaller and in shadow"),
     "south-east": ("three stubby bone-white legs hang loose from its near side, spaced along its body: a front leg "
                    "under its head, a middle leg under the middle of its body and a hind leg under the back of its "
                    "body; beyond them, the feet of its three far-side legs peek out from under the other side of its "
@@ -711,6 +748,45 @@ def flight(d: str, tag: dict | None = None, loops: int = 3, hold: int = 5) -> tu
     return seq, what
 
 
+def fly_set_sheet(scale: int = 3, name: str = "beetle2_fly_set.png") -> Path:
+    """previews/beetle2_fly_set.png: the flying pictures in the 8 facings under the standing ones,
+    at 3x, then both at 1x on the ground colour, each flying picture's legs named."""
+    from PIL import ImageFont
+    font, small = ImageFont.truetype("arial.ttf", 18), ImageFont.truetype("arial.ttf", 15)
+    how = {"pixen": "legs: pixen, from text", "pixen2s1": "legs: pixen, from text", "flash": "legs: Pro Flash, from text"}
+    crop = lambda p: (lambda im: im.crop(im.getbbox()))(Image.open(p).convert("RGBA"))
+    g = {d: crop(STANCE / f"{d}.png") for d in ck.DIRS}
+    f = {d: crop(FLY_STANCE / f"{d}.png") for d in ck.DIRS}
+    cw = max(im.width for im in [*g.values(), *f.values()]) * scale + 16
+    gh, fh = max(im.height for im in g.values()) * scale, max(im.height for im in f.values()) * scale
+    low = max(im.height for im in f.values()) + 16
+    top = 60
+    out = Image.new("RGBA", (cw * 8, top + 26 + gh + 20 + fh + 46 + low + 10), (60, 60, 70, 255))
+    dr = ImageDraw.Draw(out)
+    dr.text((10, 6), "The 2x2 beetle's flying set: each facing's flying picture under its standing one, x3, then both at x1. "
+                     "Its legs read off the standing picture of that facing.", fill="white", font=font)
+    dr.text((10, 32), "Wings, wing cases and body from the lilac turn (Henry's \"Lilac (3)\"); the west side is the east "
+                      "side mirrored.", fill="white", font=font)
+    for i, d in enumerate(ck.DIRS):
+        x = i * cw
+        src = MIRROR.get(d, d)
+        dr.text((x + 8, top), d, fill="yellow", font=font)
+        out.alpha_composite(g[d].resize((g[d].width * scale, g[d].height * scale), Image.NEAREST),
+                            (x + (cw - g[d].width * scale) // 2, top + 26 + gh - g[d].height * scale))
+        y = top + 26 + gh + 20
+        out.alpha_composite(f[d].resize((f[d].width * scale, f[d].height * scale), Image.NEAREST),
+                            (x + (cw - f[d].width * scale) // 2, y + fh - f[d].height * scale))
+        note = ("mirrored" if src != d else how.get(LEGS_USE.get(d, ""), "legs: the turn's"))
+        dr.text((x + 8, y + fh + 6), note, fill=(200, 200, 160), font=small)
+        y += fh + 40
+        out.paste(ck.GROUND, (x + 6, y, x + cw - 6, y + low))
+        out.alpha_composite(g[d], (x + cw // 2 - g[d].width - 4, y + low - 4 - g[d].height))
+        out.alpha_composite(f[d], (x + cw // 2 + 4, y + 4))
+    path = HERE / "previews" / name
+    out.save(path)
+    print(path, out.size)
+    return path
+
 def flight_gif(tag: dict | None = None, scale: int = 3, name: str = "beetle2_flight.gif") -> Path:
     """The flight in the 8 facings (or those drawn so far), the west side flipped, at 10 fps."""
     fr, names, whats = {}, {}, None
@@ -797,7 +873,7 @@ def air_gif(scale: int = 3, name: str = "beetle2_air.gif") -> Path:
     return p
 
 
-TAGS = tuple(f"r{i}" for i in range(2, 10))  # reroll tags, told apart from facings on the command line
+TAGS = tuple(f"r{i}" for i in range(2, 20))  # reroll tags, told apart from facings on the command line
 
 
 if __name__ == "__main__":
@@ -812,4 +888,5 @@ if __name__ == "__main__":
                                           next((a for a in args if a.startswith("ref")), "ref")),
      "draw_fly": lambda: draw_fly(args[0], [a for a in args[1:] if a not in TAGS],
                                   next((a for a in args[1:] if a in TAGS), "")),
+     "fly_set": fly_set_sheet,
      "gif": lambda: gif(args[0])}.get(cmd, lambda: print(__doc__))()

@@ -346,6 +346,52 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - *Claude's read:* the legs step in every facing, and the horn stays one straight spike. Far feet show under the body here and there facing east, south-east and north-east, as the rig asked.
     - *Claude's measure*, from the blue stripe's middle: the body bobs 2.0 to 2.7 px in every facing. It sways 2.5 px facing south, 2.1 south-east, 2.2 north, 1.2 north-east, and none east.
     - That is more for its size than the Megabeast's walk (1.4 px sway, 1 to 1.5 px bob). If it reads as wobbly, the rig's bob and roll can come down and the walk be drawn again.
+  - **Henry's wing pick: lilac**, "Lilac (3)", the third unicorn-horned flying master (`uni_lilac_1`).
+  - **Its other animations are Claude's to run** (Henry: "I'll let you try to manage the animations yourself according to the learnings from the 3x3 work"). They're drawn in `anim_beetle2.py`, from text where text works, as the rigged Megabeast's crystal shot and death were, and from the rig where it doesn't. Five facings each, the west side mirrored. PixelLab: 65 generations for all of them; 568 used.
+  - **On the ground, from text.** Its eight standing pictures were imported as a PixelLab character (0.25 generations). Then PixMiniMax drew 8 frames from each standing picture, 1 generation a facing.
+    - **The ranged attack** (Henry's: "it tips its whole body onto its front legs, opens its wings, and shoots a spike out of its nose"). The horn vanishes and grows back, as the Megabeast's crystal did. The horn it fires will be a sprite of its own, not yet drawn.
+      - East was drawn first, three times. *Claude's read:*
+        - The first lifted the wing cases and spread the wings, but the wings flickered between white and lilac, the horn glowed hot pink and the body hardly tipped.
+        - The second named each of those. It tipped forward and kept the lilac and the stripe, but fired the horn at about 45 degrees.
+      - Meanwhile, Henry: "the horn should point straight horizontal in the ranged attack. rigging might be needed if it won't do it on text". The third asks for the head to lower until the horn points "straight ahead, level and horizontal, aimed forward like a lance". *Claude's read:* it does. The body tips steeply onto its front legs, the hind legs leave the ground, the wings spread, and the horn is level as it glows and goes.
+      - The third text in the other four facings, *Claude's read:*
+        - South-east and north-east level the horn and fire it.
+        - Facing north it fired from its rear, and facing south off to the left.
+        - So those two were drawn again with text saying where the head is on the picture ("its back end is nearest the viewer, at the bottom of the picture, and its head is at the top"). North now flashes at the head, though its body under the raised wing cases comes out blue and its wings bat-like. South fires toward the camera.
+      - Text was enough, so no rig. [`previews/beetle2_ranged.gif`](../art-tests/nano-banana-sprites/previews/beetle2_ranged.gif).
+    - **Its melee: a horn jab**, Claude's pick. It draws back, lunges and thrusts the horn level, then settles.
+      - From text, *Claude's read:* good facing east and south-east. Facing north a spike grew out of its rear, facing north-east the horn hardly moved, and facing south it stabbed down and to the left.
+      - Drawn again through `/animate-pixminimax`, which is told the facing: worse. Its subject text named the wings, and wings sprouted. Facing north-east a spike came out of the rear again, and facing north it turned round to face the camera.
+      - So south, north-east and north are drawn from the rig (`rig_beetle2.py jab`, then `draw_jab`; 3 generations each). The body draws back and lunges 3 px, and the head reaches 3 px further and pitches nose-down 73 degrees, until the horn is level. The rig: [`previews/beetle2_rig_jab.png`](../art-tests/nano-banana-sprites/previews/beetle2_rig_jab.png).
+      - *Claude's read* of those three: facing south the horn swings down at the camera, facing north-east forward and level. Facing north it only shortens as it levels away from the camera, as the Megabeast's gore was slight facing north.
+      - [`previews/beetle2_melee.gif`](../art-tests/nano-banana-sprites/previews/beetle2_melee.gif), each facing labelled with its draw.
+    - **Its death**, Claude's pick: it collapses, rolls onto its back with its legs curled in the air and lies still, its wing cases cracked.
+      - *Claude's read:* every facing ends belly-up with its legs in the air. Brief red specks show in four facings despite "no blood", as on the Megabeast's death, which passed.
+      - [`previews/beetle2_death.gif`](../art-tests/nano-banana-sprites/previews/beetle2_death.gif).
+  - **The flying form.**
+    - **Its turn.** PixelLab turned the lilac master eight ways on a 112 px canvas (`beetle2.py turn fly/uni_lilac_1`; 2 generations).
+      - *Claude's read:* every facing faces the way it's labelled, north and south straight, with the lilac wings and the blue stripe. Facing east and west, one wing shows above the body and one below.
+      - Its standing pictures are five of these, the west side mirrored (`anim_beetle2.py fly_stance`). [`previews/beetle2_turn_fly.png`](../art-tests/nano-banana-sprites/previews/beetle2_turn_fly.png).
+    - **Its animations come straight from the pictures.** `/animate-pixminimax` draws them with no character. That call takes a last frame, so a motion can be drawn between two pictures.
+    - **The take-off** runs from the standing picture to the flying one, on one 136x144 canvas.
+      - How high it flies is Claude's choice: the flying shell's middle 26 px above the standing shell's, which lifts the hanging feet 20 px off the ground facing south-east. Measured on the shell, since facing east a wing hangs lowest.
+      - The first take-off, 8 frames facing east. *Claude's read:* it leapt half-airborne with its wings out in frame 1, and added dust at its feet.
+      - The second, 12 frames with the steps in order. *Claude's read:* four frames of crouch, then the wing cases open and it lifts in two or three frames facing south, south-east and east, more gradually facing north and north-east, and settles onto the flying picture. This one is drawn in all five facings and in use.
+    - **Landing** is the take-off played backwards.
+    - **The flying loop** starts and ends on the flying picture. *Claude's read:* the wings beat and the body bobs.
+    - [`previews/beetle2_flight.gif`](../art-tests/nano-banana-sprites/previews/beetle2_flight.gif) plays standing, take-off, three loops, landing, standing.
+    - **Its attacks and death in the air**, from the flying picture: the ranged attack (nose-down, horn level, fire, regrow), a horn jab, and a death that burns up in the sky, by Henry's rule for fliers ([`art.md`](art.md)).
+      - *Claude's read:*
+        - The death bursts into violet flame and crumbles into embers that fade to nothing, in every facing.
+        - The attacks are good facing south-east, east and north-east.
+        - Facing south both went down and to the right, and facing north both turned round to face the camera.
+      - Facing south, text saying where the head is fixed them: they go straight down the picture.
+      - Facing north that wasn't enough. The third asks for a lunge of the body with only the horn's tip showing, and no horn movement. *Claude's read:* now it keeps facing away; the ranged attack flashes straight up the picture and the horn grows back.
+      - [`previews/beetle2_air.gif`](../art-tests/nano-banana-sprites/previews/beetle2_air.gif) plays wing beats, the ranged attack, the jab twice, and burning up.
+  - **Still to do for the beetle:**
+    - The horn it fires, as a projectile sprite.
+    - Export to the demo, with the team mask telling the violet crystals from the blue band. The flying form's north is blue under its wing cases, which the mask will take as band.
+    - Its special and work, when Henry says.
 - The Dinosaur's tail runs off its 96 px standing pictures facing south, south-east, east and north-east, and its nose facing east and north-east. Henry: "this is about the dinosaur's nose and tail getting cut off". The demo stands it in its jump's first frame there, drawn whole on a bigger canvas. But the walks and jumps were drawn from the cut pictures, and facing east and north-east PixelLab left the tail's end blunt in every frame. A unit's standing pictures need a canvas its whole body fits on, before anything is animated from them (the Megabeast's 112 px canvas was chosen "so the tusks aren't cut"). Henry won't fix this Dinosaur: "I think I'm going to want a dinosaur skin set. Let's just start from scratch with new dinosaurs at that time, noting to ourselves that we may want to let their tails overflow the functional size." ([`art.md`](art.md)).
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).

@@ -19,6 +19,8 @@ shared"); only the skeleton and the fit, which name the Megabeast's parts, are t
     python rig_beetle2.py gait           # previews/beetle2_rig_gait.gif: the gait over each picture
     python rig_beetle2.py animate DIR..  # PixelLab draws 8 walk frames per facing (3 generations each)
     python rig_beetle2.py walk_8dir      # previews/beetle2_walk_8dir.gif: the drawn walk, eight facings
+    python rig_beetle2.py jab            # previews/beetle2_rig_jab.png: the horn jab (melee) on the rig
+    python rig_beetle2.py draw_jab DIR.. # PixelLab draws the jab's 8 frames per facing (3 generations each)
 
 The standing pictures are raw/pixellab/beetle2/stance (beetle2.py stance), 80 px square. The
 west side is the east side mirrored.
@@ -372,6 +374,106 @@ def animate(directions: list[str]) -> None:
         print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
+# The horn jab, its melee attack, on the rig. PixMiniMax drew it from text well facing east and
+# south-east, but facing north and north-east it lost track of which end is the head: a spike
+# grew out of the rear, or it turned round to face the camera (Claude's read; anim_beetle2.py).
+# The rig knows where the head is in every facing. The body draws back, then lunges JAB_FWD px,
+# the hips taking their legs' share and the feet planted, while the head reaches JAB_REACH px
+# further and pitches nose-down until the horn is level, as the text jabs did, then all settle.
+JAB_PITCH = [0.0, -0.2, 0.5, 1.0, 1.0, 0.6, 0.25, 0.05]  # of the pitch that levels the horn; up (-)
+JAB_LUNGE = [0.0, -0.6, 0.3, 1.0, 0.9, 0.5, 0.2, 0.0]  # the body forward (+) or drawn back (-)
+JAB_FWD = 3.0
+JAB_REACH = 3.0
+JAB_LEGS = {"front": 1.0, "mid": 0.8, "hind": 0.6}
+HEAD_CHAIN = ("head", "horn", "horn_tip", "jaw")
+
+
+def horn_level() -> float:
+    """The nose-down pitch, in radians, that brings the horn level."""
+    j = skeleton()
+    (_, u0, _, h0), (_, u1, _, h1) = j["horn"], j["horn_tip"]
+    return math.atan2(h1 - h0, u1 - u0)
+
+
+def jab_skeleton(phase: float) -> dict[str, tuple[str | None, float, float, float]]:
+    k = int(round(phase * R.FRAMES)) % R.FRAMES
+    j = skeleton()
+    lunge = JAB_LUNGE[k]
+    out = {}
+    for name, (parent, u, v, h) in j.items():
+        part = name.split("_")[0]
+        fwd = JAB_FWD * lunge
+        if name.endswith("_hip"):
+            fwd *= JAB_LEGS[part]
+        elif name.endswith("_knee"):
+            fwd *= JAB_LEGS[part] / 2
+        elif name.endswith("_foot"):
+            fwd = 0.0
+        elif name == "neck":
+            fwd += 0.5 * JAB_REACH * lunge
+        out[name] = (parent, u + fwd, v, h)
+    hu, hh = j["head"][1], j["head"][3]
+    for name in HEAD_CHAIN:
+        parent, u, v, h = j[name]
+        a = horn_level() * JAB_PITCH[k] * (0.5 if name == "jaw" else 1.0)  # the jaw swings half, staying under
+        du, dh = u - hu, h - hh
+        du, dh = du * math.cos(a) + dh * math.sin(a), dh * math.cos(a) - du * math.sin(a)
+        out[name] = (parent, hu + du + (JAB_FWD + JAB_REACH) * lunge, v, hh + dh)
+    return out
+
+
+_posed = R.posed
+
+
+def posed(phase: float | None, act: str = "walk", d: str | None = None):
+    if act == "jab" and phase is not None:
+        return jab_skeleton(phase)
+    return _posed(phase, act, d)
+
+
+R.posed = posed
+ACTS = {"jab": ("stabs with its horn: draws back a little, then lunges forward, swinging its long straight horn "
+                "down until it is level and thrusting it straight ahead, then pulls back to the starting pose; its "
+                "six feet stay planted; its wing cases stay closed; no other effects")}
+
+
+def animate_act(kind: str, directions: list[str]) -> None:
+    """PixelLab's skeleton animation draws an act (the jab) from the rig: OUT/<kind>/<facing>/<k>.png."""
+    import pl
+    from run_pl import to_img
+    for d in directions:
+        src = R.MIRROR.get(d, d)
+        body = {"description": DESC, "action": ACTS[kind], "direction": d, "view": "high top-down",
+                "first_frame": pl.b64(R.STANCE / f"{src}.png"), "first_frame_keypoints": R.keypoints(d),
+                "rig": R.rig(d), "keypoints": [R.keypoints(d, k / R.FRAMES, kind) for k in range(R.FRAMES)],
+                "template_id": "mannequin", "seed": 1, "no_background": True}
+        out = R.OUT / kind / d
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"}, indent=1))
+        r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"beetle2_{kind}_{d}")
+        j = pl.wait(r["background_job_id"])
+        for i, x in enumerate(j["last_response"]["images"]):
+            to_img(x).save(out / f"{i}.png")
+        print("drew", kind, d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+        print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def act_sheet(kind: str = "jab", dirs: list[str] | None = None, scale: int = 4) -> Path:
+    """The act's stick figure over each standing picture, frame by frame: a check before drawing."""
+    dirs = dirs or ["south", "south-east", "east", "north-east", "north"]
+    tiles = [[R.draw(R.picture(d), d, R.keypoints(d, k / R.FRAMES, kind), scale) for k in range(R.FRAMES)]
+             for d in dirs]
+    w, h = tiles[0][0].size
+    out = Image.new("RGBA", (w * R.FRAMES, h * len(dirs)), (30, 30, 30, 255))
+    for i, row in enumerate(tiles):
+        for k, im in enumerate(row):
+            out.alpha_composite(im, (k * w, i * h))
+    path = HERE / "previews" / f"beetle2_rig_{kind}.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
 def walk_8dir(dirs: list[str] | None = None, name: str = "beetle2_walk_8dir.gif") -> Path:
     """The drawn walk in the eight facings (or those drawn so far), in the sprite test's layout
     (check.py's anim_gif: 4x2, x3, 10 fps), the west side flipped from the east side; beside each,
@@ -413,4 +515,5 @@ def walk_8dir(dirs: list[str] | None = None, name: str = "beetle2_walk_8dir.gif"
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     {"fit": fit, "rest": rest_sheet, "gait": gait_gif, "animate": lambda: animate(sys.argv[2:] or ["east"]),
-     "walk_8dir": walk_8dir}.get(cmd, lambda: print(__doc__))()
+     "walk_8dir": walk_8dir, "jab": lambda: act_sheet("jab"),
+     "draw_jab": lambda: animate_act("jab", sys.argv[2:] or ["north"])}.get(cmd, lambda: print(__doc__))()

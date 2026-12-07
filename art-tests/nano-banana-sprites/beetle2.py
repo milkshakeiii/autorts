@@ -89,6 +89,16 @@ ROUNDS["unicorn_one"] = ROUNDS["elytra"].replace(
     "one short thick horn curving upward like a rhinoceros beetle's",
     "a single long straight pointed horn on its nose, like a unicorn's horn, bone-white with a spiral groove; it "
     "has no antennae and no other horns")
+# The flying form, for its turn: the unicorn_one text with its wing cases raised, Henry's lilac
+# wings spread and its legs tucked up.
+ROUNDS["fly"] = (
+    "a stocky armoured beetle-like beast in flight: its two smooth domed bone-white wing cases are raised and held "
+    "up and out to the sides like a ladybug's in flight, and a pair of large pale lilac wings with darker violet "
+    "veins is spread wide from beneath them. A broad bone-white shield plate over its neck. A short row of glowing "
+    "violet crystal spikes along the wing cases. A small armoured head with a single long straight pointed horn on "
+    "its nose, like a unicorn's horn, bone-white; it has no antennae and no other horns. Its six thick stubby legs "
+    "are tucked up under its body, and it hovers in the air with nothing under it. Team-colour part: a stripe along "
+    "its wing cases, saturated pure blue; no other blue anywhere.")
 STEMS = {"domed": "master", "elytra": "elytra"}
 POSE = ("Standing still, facing toward the lower right, so its head, its near side and both near legs are seen, and "
         "the two far legs show on the other side of its body; four feet touch the ground, the front and hind legs "
@@ -207,8 +217,12 @@ TURNS = {"elytra_1_small": ("rotate", "elytra", "nb-pixel 7: wing cases, six leg
          "master_2_small": ("rotate_domed", "domed", "nb-pixel 2: a domed shell, four legs"),
          # Claude's pick of the four unicorn-horned redraws: 2, whose horn points most forward,
          # the way it will shoot, with a clean outline (3's legs came out edged in purple).
-         "unicorn_2": ("rotate_unicorn", "unicorn", "the pick with a unicorn's horn (redraw 2)")}
+         "unicorn_2": ("rotate_unicorn", "unicorn", "the pick with a unicorn's horn (redraw 2)"),
+         # Henry's pick of the flying masters: "Lilac (3)", which is uni_lilac_1.
+         "fly/uni_lilac_1": ("rotate_fly", "fly", "the flying form, lilac wings (3)")}
 CANVAS = 80  # the pick is 60 px across facing south-east; facing east it may be longer
+# The flying form turns on a bigger canvas, its wings spread, centred since it has no feet.
+TURN_CANVAS = {"fly/uni_lilac_1": 112}
 
 
 def turn_dir(pick: str, attempt: str = "") -> Path:
@@ -222,8 +236,9 @@ def turn(pick: str = PICK, attempt: str = "", rnd: str | None = None) -> None:
     TURN = turn_dir(pick, attempt)
     im = Image.open(OUT / f"{pick}.png").convert("RGBA")
     im = im.crop(im.getbbox())
-    canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
-    canvas.paste(im, ((CANVAS - im.width) // 2, round(0.85 * CANVAS) - im.height))
+    C = TURN_CANVAS.get(pick, CANVAS)
+    canvas = Image.new("RGBA", (C, C), (0, 0, 0, 0))
+    canvas.paste(im, ((C - im.width) // 2, (C - im.height) // 2 if pick in TURN_CANVAS else round(0.85 * C) - im.height))
     TURN.mkdir(parents=True, exist_ok=True)
     canvas.save(TURN / "first_frame.png")
     body = {"first_frame": pl.b64(TURN / "first_frame.png"), "first_frame_direction": "south-east",
@@ -495,7 +510,7 @@ def sheet_unicorn(scale: int = 4) -> Path:
 
 def turn_gif(scale: int = 3) -> Path:
     """Both turns side by side, stepping clockwise through the facings, on the ground at 3x."""
-    picks = [p for p in TURNS if (turn_dir(p) / "south.png").exists()]
+    picks = [p for p in TURNS if (turn_dir(p) / "south.png").exists() and p not in TURN_CANVAS]
     font = ImageFont.truetype("arial.ttf", 16)
     cell = CANVAS * scale
     frames = []

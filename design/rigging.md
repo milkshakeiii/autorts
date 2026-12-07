@@ -137,13 +137,22 @@ A rig fixes that by construction:
 - **The 2x2 beetle is the second unit on this route** (2026-12-06; [`../art-tests/nano-banana-sprites/rig_beetle2.py`](../art-tests/nano-banana-sprites/rig_beetle2.py)). It sets rig3d.py's module globals to its own body, gait sizes, points and pins, and reuses the projection, pinning, hiding and drawing. Only its skeleton and fit are its own, since rig3d.py's name the Megabeast's parts.
 
 - **Two- and four-legged units:** the same route with their own skeleton and gait. A rig pays off most where the template walk doesn't: six legs, odd body plans, a walk that must match a turn.
-- **Other actions:** an attack or a death could be posed once in 3D and drawn the same way in every facing.
+- **Other actions:** an attack or a death could be posed once in 3D and drawn the same way in every facing. The Megabeast's dig and gore were, and the 2x2 beetle's horn jab where text lost its head (above).
 - **The code:** `rig3d.py` holds the Megabeast's skeleton, gait, observed points and pins inline. For the next unit, move those into per-unit data and keep the fitting, pinning, checking and previews shared.
 - **Pinning by hand is slow:** about 20 joints per facing, read by eye. A tool that clicks joints onto the picture, or that snaps them to the leg outlines, would speed it up.
 
 ## Checklist for the next unit
 
 **Not every animation needs a rig.** The rigged Megabeast's crystal shot and death were drawn by PixMiniMax from text, starting from its standing pictures, at 1 generation a facing, and both passed: "overall these seem totally acceptable", then "ranged attack in game looks pretty good 👍", and "death gifs look good too" ([`sprite-sheets.md`](sprite-sheets.md), the rigged Megabeast). *Claude's read:* the rig is for gaits, where legs must step the same way in every facing; try text first for a motion where they stand or simply buckle.
+
+**But text loses the head where the picture hides it** (the 2x2 beetle, 2026-12-06; [`sprite-sheets.md`](sprite-sheets.md)). *Claude's read* of its horn jab from text:
+- Facing east and south-east it was good.
+- Facing north a spike grew out of its rear, and facing north-east the horn hardly moved.
+- Drawn again through `/animate-pixminimax`, which is told the facing "to aim attacks that way", it turned round to face the camera facing north.
+
+The rig places the head in every facing, so the jab was drawn from it there (`rig_beetle2.py jab`): the head pitches nose-down until the horn is level, and the body lunges. Its ranged attack facing north also fired from its rear, until the text said where the head is on the picture: "its back end is nearest the viewer, at the bottom of the picture, and its head is at the top of the picture, far from the viewer". So for a motion that moves the head, the text says where the head is on the picture facing north and south, and the rig takes the facings where that isn't enough.
+
+**What the text names may appear.** The direct call's subject text named the beetle's lilac wings, and wings sprouted in its horn jab, though the action said the wing cases stay closed. Leave out of the text any part that should stay hidden in the motion.
 
 Before spending a generation on a walk (or any action) drawn from a rig:
 

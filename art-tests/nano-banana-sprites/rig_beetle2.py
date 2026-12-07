@@ -17,6 +17,8 @@ shared"); only the skeleton and the fit, which name the Megabeast's parts, are t
     python rig_beetle2.py fit            # fits the body and a camera per facing to points on the pictures
     python rig_beetle2.py rest           # previews/beetle2_rig_rest.png: the rest pose on each picture
     python rig_beetle2.py gait           # previews/beetle2_rig_gait.gif: the gait over each picture
+    python rig_beetle2.py animate DIR..  # PixelLab draws 8 walk frames per facing (3 generations each)
+    python rig_beetle2.py walk_8dir      # previews/beetle2_walk_8dir.gif: the drawn walk, eight facings
 
 The standing pictures are raw/pixellab/beetle2/stance (beetle2.py stance), 80 px square. The
 west side is the east side mirrored.
@@ -73,18 +75,20 @@ R.TUSKS = HEAD_PARTS = ("horn", "horn_tip", "jaw")
 R.BODY_JOINTS = {"body", "pelvis", "rump", "chest", "shell_top", "neck", "head", *HEAD_PARTS}
 
 # Points read off each picture by eye, for the cameras (rig3d.py fit). Claude's reads, on the
-# pictures at 9x on a grid.
+# pictures at 9x on a grid. These are the unicorn-horned beetle's (Henry: "I'd actually like to
+# change its horn to be straight and spikey like a unicorn's horn"), turned again, so every
+# joint was read again.
 R.OBSERVED = OBSERVED = {
-    "east": {"head": (66, 38), "rump": (10, 37), "horn_tip": (72, 28), "hind_right_foot": (18, 61),
-             "mid_right_foot": (35, 64), "front_right_foot": (55, 60)},
-    "south-east": {"head": (60, 49), "rump": (13, 31), "horn_tip": (68, 41), "hind_right_foot": (14, 48),
-                   "mid_right_foot": (25, 59), "front_right_foot": (40, 66), "front_left_foot": (56, 56)},
-    "south": {"head": (41, 54), "shell_top": (41, 14), "front_right_foot": (25, 62), "front_left_foot": (57, 62),
-              "mid_right_foot": (15, 50), "mid_left_foot": (67, 50)},
-    "north-east": {"head": (60, 30), "rump": (12, 42), "horn_tip": (58, 17), "hind_right_foot": (29, 65),
-                   "mid_right_foot": (47, 64), "front_right_foot": (60, 54), "hind_left_foot": (9, 49)},
-    "north": {"rump": (37, 55), "horn_tip": (40, 12), "hind_left_foot": (20, 61), "hind_right_foot": (51, 64),
-              "mid_left_foot": (15, 49), "mid_right_foot": (60, 55)},
+    "east": {"head": (63, 43), "rump": (11, 38), "horn_tip": (68.5, 22.5), "hind_right_foot": (16.5, 64),
+             "mid_right_foot": (36.5, 65.5), "front_right_foot": (56, 63)},
+    "south-east": {"head": (59.5, 50), "rump": (14.5, 31), "horn_tip": (68, 34), "hind_right_foot": (13.5, 50.5),
+                   "mid_right_foot": (24, 61), "front_right_foot": (38.5, 66.5), "front_left_foot": (54.5, 58.5)},
+    "south": {"head": (40, 53), "shell_top": (42, 13.5), "front_right_foot": (21, 61), "front_left_foot": (53, 65.5),
+              "mid_right_foot": (17.5, 47), "mid_left_foot": (63, 53)},
+    "north-east": {"head": (60, 32), "rump": (12.5, 42), "horn_tip": (60.5, 13), "hind_right_foot": (31, 67),
+                   "mid_right_foot": (53, 59.5), "front_right_foot": (66.5, 51), "hind_left_foot": (13.5, 52)},
+    "north": {"rump": (37, 54), "horn_tip": (42.5, 10), "hind_left_foot": (17.5, 61), "hind_right_foot": (47.5, 67),
+              "mid_right_foot": (63, 52), "front_right_foot": (63.5, 39)},
 }
 R.MADE = MADE = list(OBSERVED)
 
@@ -92,49 +96,52 @@ R.MADE = MADE = list(OBSERVED)
 # shell, knees at the bend, feet where they stand (design/rigging.md, "Lessons").
 R.PIN = {
     "east": {
-        "head": (66, 38), "rump": (10, 37), "horn": (68, 34), "horn_tip": (72, 28), "jaw": (66, 45),
-        "hind_right_hip": (19, 47), "hind_right_knee": (19, 54), "hind_right_foot": (18, 61),
-        "mid_right_hip": (35, 48), "mid_right_knee": (35, 56), "mid_right_foot": (35, 64),
-        "front_right_hip": (48, 47), "front_right_knee": (51, 54), "front_right_foot": (55, 60),
+        "head": (63, 43), "rump": (11, 38), "shell_top": (34, 21), "horn": (64.5, 37), "horn_tip": (68.5, 22.5),
+        "jaw": (64.5, 48),
+        "hind_right_hip": (22, 51.5), "hind_right_knee": (20.5, 57), "hind_right_foot": (16.5, 64),
+        "mid_right_hip": (36.5, 51), "mid_right_knee": (36.5, 57.5), "mid_right_foot": (36.5, 65.5),
+        "front_right_hip": (49.5, 51), "front_right_knee": (52.5, 56.5), "front_right_foot": (56, 63),
     },
     "south-east": {
-        "head": (60, 49), "rump": (13, 31), "horn": (64, 46), "horn_tip": (68, 41), "jaw": (64, 53),
-        "hind_right_hip": (20, 41), "hind_right_knee": (17, 44), "hind_right_foot": (14, 48),
-        "mid_right_hip": (28, 47), "mid_right_knee": (26, 53), "mid_right_foot": (25, 59),
-        "front_right_hip": (40, 52), "front_right_knee": (41, 58), "front_right_foot": (40, 66),
+        "head": (59.5, 50), "rump": (14.5, 31), "shell_top": (33, 15), "horn": (64.5, 41), "horn_tip": (68, 34),
+        "jaw": (64, 55),
+        "hind_right_hip": (19, 43.5), "hind_right_knee": (15.5, 46), "hind_right_foot": (13.5, 50.5),
+        "mid_right_hip": (27, 49), "mid_right_knee": (25, 54.5), "mid_right_foot": (24, 61),
+        "front_right_hip": (39, 52), "front_right_knee": (39, 59), "front_right_foot": (38.5, 66.5),
         # The far front leg shows under the pronotum, beside the head.
-        "front_left_hip": (53, 47), "front_left_knee": (55, 51), "front_left_foot": (56, 56),
+        "front_left_hip": (52, 47.5), "front_left_knee": (53, 53), "front_left_foot": (54.5, 58.5),
     },
     "south": {
-        "head": (41, 54), "horn": (41, 51), "horn_tip": (41, 47), "jaw": (41, 61),
-        "front_right_hip": (30, 50), "front_right_knee": (26, 56), "front_right_foot": (25, 62),
-        "front_left_hip": (52, 50), "front_left_knee": (56, 56), "front_left_foot": (57, 62),
-        "mid_right_hip": (24, 42), "mid_right_knee": (19, 45), "mid_right_foot": (15, 50),
-        "mid_left_hip": (58, 42), "mid_left_knee": (63, 45), "mid_left_foot": (67, 50),
-        # The hind legs show as the bumps at the shell's sides, above the middle legs.
-        "hind_right_hip": (24, 35), "hind_right_knee": (21, 37), "hind_right_foot": (20, 40),
-        "hind_left_hip": (58, 35), "hind_left_knee": (61, 37), "hind_left_foot": (62, 40),
+        # The horn points at the camera: a spike up and to the left from the middle of the face.
+        "head": (40, 53), "shell_top": (42, 13.5), "horn": (37, 49), "horn_tip": (34, 42.5), "jaw": (40, 59),
+        "front_right_hip": (25.5, 49.5), "front_right_knee": (22.5, 54), "front_right_foot": (21, 61),
+        "front_left_hip": (51, 52), "front_left_knee": (53, 57.5), "front_left_foot": (53, 65.5),
+        "mid_right_hip": (23.5, 40.5), "mid_right_knee": (20, 43.5), "mid_right_foot": (17.5, 47),
+        "mid_left_hip": (57, 44.5), "mid_left_knee": (59.5, 48.5), "mid_left_foot": (63, 53),
+        # The far left hind leg shows as the bump at the shell's right side, above the middle leg;
+        # the right one doesn't show.
+        "hind_left_hip": (55.5, 37.5), "hind_left_knee": (59, 38), "hind_left_foot": (62, 40),
     },
     "north-east": {
-        "head": (60, 30), "rump": (12, 42), "horn": (59, 24), "horn_tip": (58, 17), "jaw": (62, 35),
-        "hind_right_hip": (29, 51), "hind_right_knee": (29, 58), "hind_right_foot": (29, 65),
-        "mid_right_hip": (45, 49), "mid_right_knee": (47, 56), "mid_right_foot": (47, 64),
-        "front_right_hip": (53, 45), "front_right_knee": (57, 49), "front_right_foot": (60, 54),
+        "head": (60, 32), "rump": (12.5, 42), "shell_top": (35, 19), "horn": (60.5, 26), "horn_tip": (60.5, 13),
+        "jaw": (62, 35.5),
+        "hind_right_hip": (33, 53), "hind_right_knee": (32.5, 59.5), "hind_right_foot": (31, 67),
+        "mid_right_hip": (48.5, 49), "mid_right_knee": (50, 54), "mid_right_foot": (53, 59.5),
+        "front_right_hip": (58, 43.5), "front_right_knee": (62, 46), "front_right_foot": (66.5, 51),
         # The far hind leg sticks out behind the rump, lower left.
-        "hind_left_hip": (14, 46), "hind_left_knee": (11, 47), "hind_left_foot": (9, 49),
+        "hind_left_hip": (17, 45.5), "hind_left_knee": (14.5, 48), "hind_left_foot": (13.5, 52),
     },
     "north": {
-        "rump": (37, 55), "horn_tip": (40, 12),
-        "hind_right_hip": (50, 54), "hind_right_knee": (51, 59), "hind_right_foot": (51, 64),
-        "hind_left_hip": (22, 52), "hind_left_knee": (20, 56), "hind_left_foot": (20, 61),
-        "mid_right_hip": (55, 48), "mid_right_knee": (58, 51), "mid_right_foot": (60, 55),
-        "mid_left_hip": (21, 46), "mid_left_knee": (17, 47), "mid_left_foot": (15, 49),
-        "front_right_hip": (55, 40), "front_right_knee": (58, 43), "front_right_foot": (59, 46),
-        "front_left_hip": (21, 40), "front_left_knee": (18, 42), "front_left_foot": (17, 43),
+        "rump": (37, 54), "horn_tip": (42.5, 10),
+        "hind_right_hip": (45, 55.5), "hind_right_knee": (46, 61), "hind_right_foot": (47.5, 67),
+        "hind_left_hip": (23, 53), "hind_left_knee": (20, 57), "hind_left_foot": (17.5, 61),
+        "mid_right_hip": (57, 44.5), "mid_right_knee": (60, 47.5), "mid_right_foot": (63, 52),
+        "front_right_hip": (57, 34.5), "front_right_knee": (60.5, 36), "front_right_foot": (63.5, 39),
     },
 }
-R.HIDDEN = {"east": {"front_left", "mid_left", "hind_left"}, "south-east": {"mid_left", "hind_left"},
-            "north-east": {"front_left", "mid_left"}}
+R.HIDDEN = HIDDEN = {"east": {"front_left", "mid_left", "hind_left"}, "south-east": {"mid_left", "hind_left"},
+                     "south": {"hind_right"}, "north-east": {"front_left", "mid_left"},
+                     "north": {"front_left", "mid_left"}}
 R.TUCK = 1  # px a hidden foot or knee stays inside the outline: the beetle is small
 
 
@@ -173,6 +180,83 @@ def skeleton(phase: float | None = None, body: dict | None = None) -> dict[str, 
 
 
 R.skeleton = skeleton
+
+
+# The far legs the pictures hide. rig3d.py tucks each one just inside the outline in every
+# frame, so it never shows. Henry, on this rig: "is it possible to make them both relatively
+# consistent for each direction but simultaneously get a hint of a far-side leg here and there
+# to keep the illusion of 6 legs up? (sometimes when the far side 3 legs are completely obscured
+# it starts looking weirdly three legged)", as on the Megabeast, where a far leg glimpsed in
+# about half the frames "really helped the illusion". So one rule, in every facing: each hidden
+# leg starts where it really stands (across the body from its near twin as the camera sees it,
+# or its own place in 3D), then moves as little as it can until its knee stays inside the
+# outline in every frame and its foot is out below the body in GLIMPSE of the FRAMES frames, as
+# it steps. It moves up the screen (behind the body), or at most DROP px down: a far foot
+# dropped further, to show, stood beside the near foot facing north-east, where a far foot
+# can't be. Where no such move hides the knee (north's far middle leg, whose place is out past
+# the turned body), it also slides toward the body's middle, as rig3d.py's hidden legs do.
+GLIMPSE = 3
+DROP = 3.0
+_rest2d = R.rest2d
+
+
+def rest2d(d: str) -> dict[str, tuple[float, float]] | None:
+    if d in R.MIRROR:
+        src = rest2d(R.MIRROR[d])
+        return None if src is None else {R._swap(n): (CANVAS - x, y) for n, (x, y) in src.items()}
+    saved, R.HIDDEN = R.HIDDEN, {}
+    try:
+        out = _rest2d(d)  # the far legs where the rig puts them, moved with the body
+    finally:
+        R.HIDDEN = saved
+    if out is None or d not in HIDDEN:
+        return out
+    pins = R.PIN[d]
+    proj = {n: (x, y) for n, (x, y, _) in R.project(d, skeleton()).items()}
+    inside = R.outline(d)
+    solid = R.picture(d).getchannel("A")
+
+    def shown(x: float, y: float) -> bool:
+        return not (0 <= x < CANVAS and 0 <= y < CANVAS and solid.getpixel((int(x), int(y))) > 0)
+
+    moves = [R.motion(d, k / R.FRAMES) for k in range(R.FRAMES)]
+    for leg in sorted(HIDDEN[d]):
+        tw = R._twin(leg)
+        if f"{tw}_foot" in pins and tw not in HIDDEN[d]:
+            sx = proj[f"{leg}_foot"][0] - proj[f"{tw}_foot"][0]
+            sy = proj[f"{leg}_foot"][1] - proj[f"{tw}_foot"][1]
+            base = {j: (out[f"{tw}_{j}"][0] + sx, out[f"{tw}_{j}"][1] + sy) for j in R.LEG_JOINTS}
+        else:
+            base = {j: out[f"{leg}_{j}"] for j in R.LEG_JOINTS}
+        mx, my = inside.middle
+        kx, ky = base["knee"]
+        n = math.hypot(mx - kx, my - ky) or 1.0
+        way = ((mx - kx) / n, (my - ky) / n)
+        best = None
+        for slide in range(0, 33):  # half px toward the middle
+            for step in range(-int(2 * DROP), 81):  # half px; up the screen is positive
+                ox, oy = way[0] * slide / 2, way[1] * slide / 2 - step / 2
+
+                def at(j, mv):
+                    return base[j][0] + ox + mv[f"{leg}_{j}"][0], base[j][1] + oy + mv[f"{leg}_{j}"][1]
+
+                if not all(inside(*at("knee", mv)) for mv in moves):
+                    continue
+                out_frames = sum(shown(*at("foot", mv)) for mv in moves)
+                score = (abs(out_frames - GLIMPSE), slide, abs(step))
+                if best is None or score < best[0]:
+                    best = (score, ox, oy, out_frames)
+            if best and best[0][0] == 0:
+                break
+        ox, oy = (best[1], best[2]) if best else (0.0, 0.0)
+        GLIMPSED[(d, leg)] = best[3] if best else None
+        for j in R.LEG_JOINTS:
+            out[f"{leg}_{j}"] = (base[j][0] + ox, base[j][1] + oy)
+    return out
+
+
+GLIMPSED: dict = {}
+R.rest2d = rest2d
 
 
 def fit() -> None:
@@ -261,6 +345,72 @@ def gait_gif() -> Path:
     return p
 
 
+# The text names what walks and what stays still, as the Megabeast's did after its tusks walked.
+DESC = ("a stocky beetle-like beast with two smooth bone-white wing cases with a blue stripe and small violet "
+        "crystals along it, a bone-white shield plate over its neck, a small head with one long straight horn like "
+        "a unicorn's that stays still, and six thick stubby legs that do all the walking")
+
+
+def animate(directions: list[str]) -> None:
+    """rig3d.py's animate with the beetle's text: PixelLab's skeleton animation draws FRAMES walk
+    frames per facing from its standing picture, the pinned rest pose and the rig's poses."""
+    import pl
+    from run_pl import to_img
+    for d in directions:
+        src = R.MIRROR.get(d, d)
+        body = {"description": DESC, "action": "walk", "direction": d, "view": "high top-down",
+                "first_frame": pl.b64(R.STANCE / f"{src}.png"), "first_frame_keypoints": R.keypoints(d),
+                "rig": R.rig(d), "keypoints": [R.keypoints(d, k / R.FRAMES) for k in range(R.FRAMES)],
+                "template_id": "mannequin", "seed": 1, "no_background": True}
+        (R.OUT / d).mkdir(parents=True, exist_ok=True)
+        (R.OUT / d / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"}, indent=1))
+        r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"beetle2_walk_{d}")
+        j = pl.wait(r["background_job_id"])
+        for i, x in enumerate(j["last_response"]["images"]):
+            to_img(x).save(R.OUT / d / f"walk_{i}.png")
+        print("animated", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+        print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def walk_8dir(dirs: list[str] | None = None, name: str = "beetle2_walk_8dir.gif") -> Path:
+    """The drawn walk in the eight facings (or those drawn so far), in the sprite test's layout
+    (check.py's anim_gif: 4x2, x3, 10 fps), the west side flipped from the east side; beside each,
+    the rig's stick figure for the same frame."""
+    import numpy as np
+    import check as ck
+    scale, TOP, PAD = 3, 22, 6
+    dirs = dirs or [d for d in ck.DIRS if (R.OUT / R.MIRROR.get(d, d) / "walk_0.png").exists()]
+    fr, names = {}, {}
+    for d in dirs:
+        src = R.MIRROR.get(d, d)
+        frames = [np.array(Image.open(R.OUT / src / f"walk_{k}.png").convert("RGBA")) for k in range(R.FRAMES)]
+        fr[d] = [f[:, ::-1] for f in frames] if d in R.MIRROR else frames
+        names[d] = f"{d} ({ck.SHORT[src]} flipped)" if d in R.MIRROR else d
+    H, W = fr[dirs[0]][0].shape[:2]
+    cols = 4
+    rows = -(-len(dirs) // cols)
+    cw, ch = W * scale, H * scale + TOP
+    big = ck.soldier.font(15)
+    out = []
+    for t in range(R.FRAMES):
+        im = Image.new("RGB", (cols * (cw + PAD) + PAD, rows * (ch + PAD) + PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        dr.text((PAD, 4), "2x2 beetle, 3D rig: walk, drawn by PixelLab from the rig. x3, 10 fps", fill=(240, 240, 240),
+                font=big)
+        for i, d in enumerate(dirs):
+            x0, y0 = PAD + (i % cols) * (cw + PAD), 26 + PAD + (i // cols) * (ch + PAD)
+            dr.text((x0 + 2, y0 + 2), names[d], fill=(200, 200, 160), font=big)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=ck.backdrop("walk"))
+            b = ck.up(fr[d][t], scale)
+            im.paste(b, (x0, y0 + TOP), b)
+        out.append(im)
+    path = HERE / "previews" / name
+    ck.save_gif(out, path, 1000 // ck.FPS)
+    print(path)
+    return path
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    {"fit": fit, "rest": rest_sheet, "gait": gait_gif}.get(cmd, lambda: print(__doc__))()
+    {"fit": fit, "rest": rest_sheet, "gait": gait_gif, "animate": lambda: animate(sys.argv[2:] or ["east"]),
+     "walk_8dir": walk_8dir}.get(cmd, lambda: print(__doc__))()

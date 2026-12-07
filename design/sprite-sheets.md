@@ -320,7 +320,32 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - The fit lands within 6.3 px of every point read (south-east's hind foot), most within 2.
     - [`previews/beetle2_rig_rest.png`](../art-tests/nano-banana-sprites/previews/beetle2_rig_rest.png), [`previews/beetle2_rig_gait.gif`](../art-tests/nano-banana-sprites/previews/beetle2_rig_gait.gif).
     - *Claude's measure* of the rig: the shell sways 3.8 px facing south, 3.2 north and none east, and bobs 1.5 to 2.5 px.
-    - Not drawn yet: it takes 15 generations, and the cap has 4 left.
+    - Not drawn then: it took 15 generations, and the cap had 4 left (below).
+  - **The PixelLab cap is a guard now, not a budget.** Henry: "the cap was something you came up with, I'm not too worried about pixelLab budget as long as we're making progress and being somewhat smart about it". `pl.py` keeps it 200 above what was used then, against a runaway loop.
+  - **A unicorn's horn.** Henry: "I'd actually like to change its horn to be straight and spikey like a unicorn's horn, so that it's more reasonable-looking to shoot it at things."
+    - Nano Banana redrew the pick four times from its own raw picture, changing only the horn (`beetle2.py horn`; 4 calls, 73 of 120 used). nb-pixel extracted each at the pick's scale.
+    - All four kept the body. Claude picked 2: its horn points most forward of the four, the way it will shoot, and its outline is clean (3's legs came out edged in purple). [`previews/beetle2_unicorn_masters.png`](../art-tests/nano-banana-sprites/previews/beetle2_unicorn_masters.png).
+    - **Its turn took three tries, 1 generation each.** *Claude's read:*
+      - The first drew the horn as a fork facing east and north-east, and as two antennae facing north.
+      - Two more turns had text naming "a single long straight pointed horn ... no antennae and no other horns". b still grew antennae facing north-east and north.
+      - c keeps one straight horn in every facing: up and forward facing east and north-east, its tip over the shell facing north, a spike at the camera facing south.
+      - [`previews/beetle2_turn_unicorn.png`](../art-tests/nano-banana-sprites/previews/beetle2_turn_unicorn.png) shows all three. c is the stance; the first stance is kept as `stance_rhino`.
+  - **The rig, pinned again** on the new pictures: every joint read again.
+    - The fit lands within about 5 px of every point read, except the far front foot facing south-east (11.5 px), which its pin holds to the picture anyway.
+    - North and south come out turned 7 and 6 degrees. *Claude's read:* small enough to leave at 60 px.
+  - **The far legs** (Henry: "is it possible to make them both relatively consistent for each direction but simultaneously get a hint of a far-side leg here and there to keep the illusion of 6 legs up?"). One rule in every facing (design/rigging.md, "Lessons"): each hidden far leg starts where it really stands, keeps its knee hidden, and shows its foot below the body in 3 of 8 frames.
+    - Facing east all three far feet peek out that way. Facing south-east one does in 3 frames and one in 1. Facing north-east one does.
+    - Where the knee can't stay hidden with the foot out, the leg stays hidden: south's far hind leg, and north's far front and middle legs.
+    - [`previews/beetle2_rig_rest.png`](../art-tests/nano-banana-sprites/previews/beetle2_rig_rest.png), [`previews/beetle2_rig_gait.gif`](../art-tests/nano-banana-sprites/previews/beetle2_rig_gait.gif).
+  - **The flying form, drawn again with the horn** (`beetle2.py fly N WINGS uni`): 4 more calls (77 of 120 used), from the unicorn-horned pick.
+    - [`previews/beetle2_fly_masters_unicorn.png`](../art-tests/nano-banana-sprites/previews/beetle2_fly_masters_unicorn.png).
+    - *Claude's read:* all four keep the horn. 1 (amber) and 3 (lilac) keep the blue stripe; 2 lost most of it, and 4's went lilac.
+    - The wing colour is still Henry's to pick.
+  - **The walk, drawn from the rig** (`rig_beetle2.py animate`; 15 generations, 503 used). East was drawn first and checked, then the other four. The west side is mirrored.
+    - [`previews/beetle2_walk_8dir.gif`](../art-tests/nano-banana-sprites/previews/beetle2_walk_8dir.gif), in the sprite test's layout (x3, 10 fps).
+    - *Claude's read:* the legs step in every facing, and the horn stays one straight spike. Far feet show under the body here and there facing east, south-east and north-east, as the rig asked.
+    - *Claude's measure*, from the blue stripe's middle: the body bobs 2.0 to 2.7 px in every facing. It sways 2.5 px facing south, 2.1 south-east, 2.2 north, 1.2 north-east, and none east.
+    - That is more for its size than the Megabeast's walk (1.4 px sway, 1 to 1.5 px bob). If it reads as wobbly, the rig's bob and roll can come down and the walk be drawn again.
 - The Dinosaur's tail runs off its 96 px standing pictures facing south, south-east, east and north-east, and its nose facing east and north-east. Henry: "this is about the dinosaur's nose and tail getting cut off". The demo stands it in its jump's first frame there, drawn whole on a bigger canvas. But the walks and jumps were drawn from the cut pictures, and facing east and north-east PixelLab left the tail's end blunt in every frame. A unit's standing pictures need a canvas its whole body fits on, before anything is animated from them (the Megabeast's 112 px canvas was chosen "so the tusks aren't cut"). Henry won't fix this Dinosaur: "I think I'm going to want a dinosaur skin set. Let's just start from scratch with new dinosaurs at that time, noting to ourselves that we may want to let their tails overflow the functional size." ([`art.md`](art.md)).
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).

@@ -31,6 +31,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 - **Still to ask Henry:** the colour palette, more of the look (shells, horns, mandibles, how alien), and the set's buildings.
 - **The 2x2 beetle** (2026-12-06) is drawn to Claude's picks, put to Henry first: the Megabeast's palette (flat bone-white plates, violet crystals, one pure blue stripe), a horn and small mandibles instead of tusks, and stubby legs. Of its two turns, Henry picked the six-legged beetle with wing cases: "yeah a beetle with wings beneath its shell like a ladybug would be perfect" ([`sprite-sheets.md`](sprite-sheets.md), "Still open").
   - **Its ranged attack:** "it tips its whole body onto its front legs, opens its wings, and shoots a spike out of its nose."
+  - **Its horn is a unicorn's:** "I'd actually like to change its horn to be straight and spikey like a unicorn's horn, so that it's more reasonable-looking to shoot it at things."
 - **Creatures that transform into flying versions of themselves** (Henry, 2026-12-06): "we need creatures that can transform into flying versions of themselves. that will cover the 2x2 flying beetle we need then too." The 2x2 beetle is the first: its wing cases lift and its wings unfold from beneath, like a ladybug's. Its wing colour is still to pick.
 - *Claude's note:* the Megabeast recoloured well partly because its materials were flat and distinct (bone-white plates, violet crystals, a pure blue stripe). Asking for that in every unit's text should keep recolouring easy.
 

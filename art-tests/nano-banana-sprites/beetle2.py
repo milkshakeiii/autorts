@@ -20,9 +20,15 @@ put to Henry before drawing, for him to judge on the rotations:
     python beetle2.py sheet_turn       # previews/beetle2_turn.png and beetle2_turn_domed.png
     python beetle2.py turn_gif         # previews/beetle2_turn.gif: both turns, facing by facing
     python beetle2.py stance           # the standing pictures: five of the turn's, the west side mirrored
-    python beetle2.py fly N WINGS      # Nano Banana draws N flying masters from the pick (WINGS: amber, lilac)
+    python beetle2.py fly N WINGS [uni] # Nano Banana draws N flying masters from the pick (WINGS: amber, lilac);
+                                        # uni: from the unicorn-horned pick
     python beetle2.py fly_extract      # nb-pixel extracts each, its shell the size of the ground beetle's
-    python beetle2.py sheet_fly        # previews/beetle2_fly_masters.png
+    python beetle2.py sheet_fly [uni]  # previews/beetle2_fly_masters.png (uni: beetle2_fly_masters_unicorn.png)
+    python beetle2.py horn N           # Nano Banana redraws the pick with a unicorn's horn, N times
+    python beetle2.py horn_extract     # nb-pixel extracts each at the pick's scale
+    python beetle2.py sheet_horn       # previews/beetle2_unicorn_masters.png
+    python beetle2.py turn PICK ATTEMPT ROUND  # another turn, to its own folder, with ROUNDS[ROUND]'s text
+    python beetle2.py sheet_unicorn    # previews/beetle2_turn_unicorn.png: the unicorn-horned pick's turns
 
 Henry, on the pick: "yeah a beetle with wings beneath its shell like a ladybug would be perfect
 because we need creatures that can transform into flying versions of themselves. that will
@@ -73,6 +79,16 @@ ROUNDS = {
                "armoured head with one short thick horn curving upward like a rhinoceros beetle's, and a pair of small "
                "curved mandibles. " + LEGS),
 }
+# The pick's text with Henry's unicorn horn, for its turn (below).
+ROUNDS["unicorn"] = ROUNDS["elytra"].replace(
+    "one short thick horn curving upward like a rhinoceros beetle's",
+    "one long straight spiky horn like a unicorn's, bone-white with a spiral groove, pointing forward from its nose")
+# Its first turn drew the horn as a fork facing east and north-east and as two antennae facing
+# north (Claude's read), so the next turns name one horn and no antennae.
+ROUNDS["unicorn_one"] = ROUNDS["elytra"].replace(
+    "one short thick horn curving upward like a rhinoceros beetle's",
+    "a single long straight pointed horn on its nose, like a unicorn's horn, bone-white with a spiral groove; it "
+    "has no antennae and no other horns")
 STEMS = {"domed": "master", "elytra": "elytra"}
 POSE = ("Standing still, facing toward the lower right, so its head, its near side and both near legs are seen, and "
         "the two far legs show on the other side of its body; four feet touch the ground, the front and hind legs "
@@ -188,18 +204,22 @@ def sheet(scale: int = 3) -> Path:
 # asked for four. So 2, the clearest four-legged one, was turned too, for Henry to compare.
 PICK = "elytra_1_small"
 TURNS = {"elytra_1_small": ("rotate", "elytra", "nb-pixel 7: wing cases, six legs"),
-         "master_2_small": ("rotate_domed", "domed", "nb-pixel 2: a domed shell, four legs")}
+         "master_2_small": ("rotate_domed", "domed", "nb-pixel 2: a domed shell, four legs"),
+         # Claude's pick of the four unicorn-horned redraws: 2, whose horn points most forward,
+         # the way it will shoot, with a clean outline (3's legs came out edged in purple).
+         "unicorn_2": ("rotate_unicorn", "unicorn", "the pick with a unicorn's horn (redraw 2)")}
 CANVAS = 80  # the pick is 60 px across facing south-east; facing east it may be longer
 
 
-def turn_dir(pick: str) -> Path:
-    return HERE / "raw" / "pixellab" / "beetle2" / TURNS[pick][0]
+def turn_dir(pick: str, attempt: str = "") -> Path:
+    return HERE / "raw" / "pixellab" / "beetle2" / (TURNS[pick][0] + (f"_{attempt}" if attempt else ""))
 
 
-def turn(pick: str = PICK) -> None:
+def turn(pick: str = PICK, attempt: str = "", rnd: str | None = None) -> None:
     """PixelLab's eight-way turn from a pick, facing south-east, on a CANVAS px square with its
-    feet 85% down (side_masters.py's turn). Its body text goes with it, without the pose."""
-    TURN = turn_dir(pick)
+    feet 85% down (side_masters.py's turn). Its body text goes with it, without the pose. A
+    named attempt goes to its own folder, with the text of round rnd if given."""
+    TURN = turn_dir(pick, attempt)
     im = Image.open(OUT / f"{pick}.png").convert("RGBA")
     im = im.crop(im.getbbox())
     canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
@@ -207,8 +227,8 @@ def turn(pick: str = PICK) -> None:
     TURN.mkdir(parents=True, exist_ok=True)
     canvas.save(TURN / "first_frame.png")
     body = {"first_frame": pl.b64(TURN / "first_frame.png"), "first_frame_direction": "south-east",
-            "description": ROUNDS[TURNS[pick][1]], "no_background": True}
-    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"beetle2_turn_{pick}")
+            "description": ROUNDS[rnd or TURNS[pick][1]], "no_background": True}
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"beetle2_turn_{pick}{attempt}")
     j = pl.wait(r["background_job_id"])
     i0 = DIRS8.index("south-east")
     for d, x in zip(DIRS8[i0:] + DIRS8[:i0], j["last_response"]["images"]):
@@ -221,18 +241,25 @@ def sheet_turn() -> None:
     """For each turned pick: the eight facings clockwise from south, at their own size, x3,
     then the pick."""
     for pick, (sub, rnd, what) in TURNS.items():
-        if not (turn_dir(pick) / "south.png").exists():
+        if not (turn_dir(pick) / "south.png").exists() or pick == IN_USE:
             continue
         pics = [(d, Image.open(turn_dir(pick) / f"{d}.png").convert("RGBA")) for d in DIRS8]
         pics = [(d, im.crop(im.getbbox())) for d, im in pics]
         im = Image.open(OUT / f"{pick}.png").convert("RGBA")
         pics.append(("the pick", im.crop(im.getbbox())))
-        lines = [f"2x2 beetle: PixelLab's eight-way turn from {what}.",
+        lines = [f"2x2 beetle: PixelLab's turn from {what}.",
                  "Labelled as PixelLab returned them; x3, not resampled. Last: the pick."]
-        draw_sheet(pics, lines, HERE / "previews" / ("beetle2_turn.png" if pick == PICK else f"beetle2_turn_{rnd}.png"))
+        draw_sheet(pics, lines, HERE / "previews" / ("beetle2_turn.png" if pick == "elytra_1_small" else f"beetle2_turn_{rnd}.png"))
 
 
-# Henry picked the wing-case beetle (above), so its turn is the one in use.
+# Henry picked the wing-case beetle (above), and then gave it a unicorn's horn, so the turn in
+# use is the unicorn-horned one. The first stance, with the rhinoceros beetle's horn, is kept
+# in stance_rhino.
+IN_USE = "unicorn_2"
+# Of its three turns, c keeps one straight horn in every facing (Claude's read): the first drew
+# a fork facing east and north-east and antennae facing north, and b antennae facing north-east
+# and north.
+IN_USE_TURN = "c"
 STANCE = HERE / "raw" / "pixellab" / "beetle2" / "stance"
 KEEP = ("south", "south-east", "east", "north-east", "north")
 MIRROR = {"south-west": "south-east", "west": "east", "north-west": "north-east"}
@@ -242,9 +269,12 @@ def stance() -> None:
     """Five of the turn's facings, and the west side mirrored from them, as the Megabeast's:
     its animations are drawn for five facings and mirrored, so its standing pictures are too.
     Claude's read: all eight came back facing the way they're labelled, north and south straight."""
+    old = STANCE.with_name("stance_rhino")
+    if STANCE.exists() and not old.exists():
+        STANCE.rename(old)
     STANCE.mkdir(parents=True, exist_ok=True)
     for d in KEEP:
-        Image.open(turn_dir(PICK) / f"{d}.png").convert("RGBA").save(STANCE / f"{d}.png")
+        Image.open(turn_dir(IN_USE, IN_USE_TURN) / f"{d}.png").convert("RGBA").save(STANCE / f"{d}.png")
     for d, src in MIRROR.items():
         Image.open(STANCE / f"{src}.png").transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(STANCE / f"{d}.png")
     print("saved", STANCE)
@@ -271,17 +301,23 @@ FLY = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle-like beast. Draw
        "smooth gradients, zero glow.")
 
 
-def fly(n: int, wings: str) -> None:
-    """Nano Banana draws n flying masters: raw/beetle2/fly/fly_<wings>_<i>.png."""
+# Drawn again from the unicorn-horned pick (redraw 2), with the horn named so it stays.
+FLY_UNI = FLY.replace("horn and near side are seen", "long straight unicorn horn and near side are seen")
+
+
+def fly(n: int, wings: str, uni: bool = False) -> None:
+    """Nano Banana draws n flying masters: raw/beetle2/fly/fly_<wings>_<i>.png, or from the
+    unicorn-horned pick, uni_<wings>_<i>.png."""
     import gen
     FLY_RAW.mkdir(parents=True, exist_ok=True)
+    stem, ref = ("uni", HORN_RAW / "unicorn_2.jpg") if uni else ("fly", RAW / "elytra_1.jpg")
     for _ in range(n):
         i = 1
-        while list(FLY_RAW.glob(f"fly_{wings}_{i}.*g")):
+        while list(FLY_RAW.glob(f"{stem}_{wings}_{i}.*g")):
             i += 1
-        meta = gen.generate(FLY.format(wings=WINGS[wings]), FLY_RAW / f"fly_{wings}_{i}.png", aspect_ratio="1:1",
-                            inputs=[RAW / "elytra_1.jpg"], tag=f"beetle2_fly_{wings}_{i}")
-        print(f"fly_{wings}_{i}", meta.get("out"), meta.get("px"))
+        meta = gen.generate((FLY_UNI if uni else FLY).format(wings=WINGS[wings]), FLY_RAW / f"{stem}_{wings}_{i}.png",
+                            aspect_ratio="1:1", inputs=[ref], tag=f"beetle2_{stem}_{wings}_{i}")
+        print(f"{stem}_{wings}_{i}", meta.get("out"), meta.get("px"))
 
 
 def _nb():
@@ -325,15 +361,15 @@ def fly_extract() -> None:
     ground_shell = shell_width(RAW / "elytra_1.jpg")
     out_dir = OUT / "fly"
     out_dir.mkdir(parents=True, exist_ok=True)
-    for raw in sorted(FLY_RAW.glob("fly_*.*g")):
+    for raw in sorted(FLY_RAW.glob("*_*_*.*g")):
         period = ground_period * shell_width(raw) / ground_shell
         im = _extract(nb, raw, out_dir / f"{raw.stem}.png", period)
         print(raw.stem, f"grid {period:.2f}", im.size)
 
 
-def sheet_fly(scale: int = 3) -> Path:
+def sheet_fly(scale: int = 3, uni: bool = False) -> Path:
     """The flying masters at 3x, then each at 1x beside the ground beetle on two tiles."""
-    ps = sorted((OUT / "fly").glob("fly_*.png"))
+    ps = sorted((OUT / "fly").glob("uni_*.png" if uni else "fly_*.png"))
     ims = [Image.open(p).convert("RGBA") for p in ps]
     ims = [im.crop(im.getbbox()) for im in ims]
     ground = Image.open(STANCE / "south-east.png").convert("RGBA")
@@ -354,14 +390,104 @@ def sheet_fly(scale: int = 3) -> Path:
     for k, (p, im) in enumerate(zip(ps, ims)):
         x, y = (k % cols) * cw, top + (k // cols) * (ch + low + 24)
         wings = p.stem.split("_")[1]
-        d.text((x + 10, y + 4), f"{k + 1}: {wings} wings   ({im.width}x{im.height} px)", fill="yellow", font=font)
+        d.text((x + 10, y + 4), f"{k + 1}: {wings} ({im.width}x{im.height})", fill="yellow", font=font)
         big = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
         out.alpha_composite(big, (x + (cw - big.width) // 2, y + ch - big.height))
         gy = y + ch + 10
         out.paste(GROUND, (x + 10, gy, x + cw - 10, gy + low))
         out.alpha_composite(ground, (x + 20, gy + low - 6 - ground.height))
         out.alpha_composite(im, (x + 30 + ground.width, gy + 4))
-    path = HERE / "previews" / "beetle2_fly_masters.png"
+    path = HERE / "previews" / ("beetle2_fly_masters_unicorn.png" if uni else "beetle2_fly_masters.png")
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+# Henry, on the picked beetle: "I'd actually like to change its horn to be straight and spikey
+# like a unicorn's horn, so that it's more reasonable-looking to shoot it at things." So Nano
+# Banana redraws the pick from its own raw picture, changing only the horn, and the new master
+# is turned again.
+HORN_RAW = RAW / "unicorn"
+UNICORN = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle-like beast. Draw the same beast again, with the same "
+           "body, the same pose facing toward the lower right, the same six stubby legs, the same bone-white wing cases "
+           "with the blue stripe, the same colours and the same pixel style, changing only its horn: instead of the "
+           "curved rhinoceros-beetle horn, a single long straight spiky horn like a unicorn's, bone-white with a "
+           "spiral groove, tapering to a sharp point, as long as its head, growing from its nose and pointing straight "
+           "forward and a little up. Seen from a high three-quarter overhead view, 1-pixel dark outline. One beast, "
+           "nothing else: no shadow, no ground, no text; centered on a pure flat solid #FF00FF magenta background. "
+           "Strict uniform square pixel grid, clean cel-shaded retro palette, zero anti-aliasing, zero smooth "
+           "gradients, zero glow.")
+
+
+def horn(n: int) -> None:
+    """Nano Banana redraws the pick n times with a unicorn's horn: raw/beetle2/unicorn/unicorn_<i>.png."""
+    import gen
+    HORN_RAW.mkdir(parents=True, exist_ok=True)
+    for _ in range(n):
+        i = 1
+        while list(HORN_RAW.glob(f"unicorn_{i}.*g")):
+            i += 1
+        meta = gen.generate(UNICORN, HORN_RAW / f"unicorn_{i}.png", aspect_ratio="1:1", inputs=[RAW / "elytra_1.jpg"],
+                            tag=f"beetle2_unicorn_{i}")
+        print(f"unicorn_{i}", meta.get("out"), meta.get("px"))
+
+
+def horn_extract() -> None:
+    """Each extracted by nb-pixel with its shell at the pick's scale (fly_extract's rule)."""
+    nb = _nb()
+    ground_shell = shell_width(RAW / "elytra_1.jpg")
+    for raw in sorted(HORN_RAW.glob("unicorn_*.*g")):
+        period = GROUND_GRID * shell_width(raw) / ground_shell
+        im = _extract(nb, raw, OUT / f"{raw.stem}.png", period)
+        print(raw.stem, f"grid {period:.2f}", im.size)
+
+
+def sheet_horn(scale: int = 4) -> Path:
+    """The pick and each unicorn-horned redraw, at 60 px-scale, x4, then x1 on the ground."""
+    ps = [OUT / f"{PICK}.png"] + sorted(OUT.glob("unicorn_[0-9]*.png"), key=lambda p: int(p.stem.split("_")[1]))
+    ims = [Image.open(p).convert("RGBA") for p in ps]
+    ims = [im.crop(im.getbbox()) for im in ims]
+    font = ImageFont.truetype("arial.ttf", 20)
+    cw = max(im.width for im in ims) * scale + 24
+    ch = max(im.height for im in ims) * scale + 40
+    out = Image.new("RGBA", (len(ims) * cw, 64 + ch + 90), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    d.text((10, 8), "The 2x2 beetle with a unicorn's horn: Nano Banana redrawing the pick (first) from its own picture,",
+           fill="white", font=font)
+    d.text((10, 34), "extracted by nb-pixel at the pick's scale. x4, then x1 on the ground. Not resampled.", fill="white",
+           font=font)
+    for k, im in enumerate(ims):
+        x = k * cw
+        d.text((x + 10, 64), ("the pick" if k == 0 else f"{k}") + f"   ({im.width}x{im.height})", fill="yellow", font=font)
+        big = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+        out.alpha_composite(big, (x + (cw - big.width) // 2, 64 + ch - big.height))
+        out.paste(GROUND, (x + 10, 64 + ch + 6, x + cw - 10, 64 + ch + 84))
+        out.alpha_composite(im, (x + (cw - im.width) // 2, 64 + ch + 78 - im.height))
+    path = HERE / "previews" / "beetle2_unicorn_masters.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+def sheet_unicorn(scale: int = 4) -> Path:
+    """The unicorn-horned pick's three turns, a row each, in the five facings drawn (the west
+    side is mirrored from them): previews/beetle2_turn_unicorn.png."""
+    font = ImageFont.truetype("arial.ttf", 18)
+    names = ["south", "south-east", "east", "north-east", "north"]
+    attempts = [("", "the first, with the pick's text"), ("b", "b: one horn, no antennae"),
+                ("c", "c: one horn, no antennae (in use)")]
+    cell = CANVAS * scale
+    out = Image.new("RGBA", (cell * len(names), 40 + (cell + 26) * len(attempts)), GROUND)
+    d = ImageDraw.Draw(out)
+    d.text((8, 8), "2x2 beetle with a unicorn's horn: PixelLab's three eight-way turns from redraw 2. x4, not resampled.",
+           fill="white", font=font)
+    for r, (att, what) in enumerate(attempts):
+        for k, n in enumerate(names):
+            im = Image.open(turn_dir(IN_USE, att) / f"{n}.png").convert("RGBA")
+            y = 40 + r * (cell + 26)
+            out.alpha_composite(im.resize((cell, cell), Image.NEAREST), (cell * k, y + 22))
+            d.text((cell * k + 6, y + 2), f"{what}: {n}" if k == 0 else n, fill="yellow", font=font)
+    path = HERE / "previews" / "beetle2_turn_unicorn.png"
     out.save(path)
     print(path, out.size)
     return path
@@ -396,18 +522,26 @@ if __name__ == "__main__":
     elif cmd == "sheet":
         sheet()
     elif cmd == "turn":
-        turn(sys.argv[2] if len(sys.argv) > 2 else PICK)
+        turn(sys.argv[2] if len(sys.argv) > 2 else PICK, *sys.argv[3:5])
     elif cmd == "sheet_turn":
         sheet_turn()
     elif cmd == "turn_gif":
         turn_gif()
+    elif cmd == "sheet_unicorn":
+        sheet_unicorn()
     elif cmd == "stance":
         stance()
     elif cmd == "fly":
-        fly(int(sys.argv[2]), sys.argv[3])
+        fly(int(sys.argv[2]), sys.argv[3], uni=sys.argv[4:5] == ["uni"])
     elif cmd == "fly_extract":
         fly_extract()
     elif cmd == "sheet_fly":
-        sheet_fly()
+        sheet_fly(uni=sys.argv[2:3] == ["uni"])
+    elif cmd == "horn":
+        horn(int(sys.argv[2]))
+    elif cmd == "horn_extract":
+        horn_extract()
+    elif cmd == "sheet_horn":
+        sheet_horn()
     else:
         print(__doc__)

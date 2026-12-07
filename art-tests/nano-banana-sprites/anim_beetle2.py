@@ -101,6 +101,9 @@ TEXT = {
                         "grows back; the wings fold away under the wing cases, the wing cases close, and it "
                         "settles back onto all six legs in the starting pose; it stays on the same spot; no "
                         "projectile, no other effects"),
+    # Henry, on the fourth: "ranged attack south and north, the color of the inside body. it should
+    # be dark grey like the others. instead one is blue and the other is white." The fifth says so,
+    # and names the wings' shape, since north's came out bat-like.
     # Claude's: a jab with the horn, the Megabeast's gore made small.
     "melee": ("stabs with its horn: draws its head and body back a little, then lunges forward and thrusts its long "
               "straight horn hard straight ahead, then pulls back to the starting pose; legs stay planted; it stays "
@@ -112,13 +115,53 @@ TEXT = {
 }
 
 
+UNDER = ("; under the raised wing cases its body is dark grey, as underneath, not blue and not white; the wing cases "
+         "themselves stay bone-white with the blue stripe; the wings are long and rounded like a beetle's hind "
+         "wings, not bat wings")
+for _d in ("north", "south"):
+    TEXT[f"ranged_r5_{_d}"] = TEXT[f"ranged_r4_{_d}"].replace(" spread wide to either side;",
+                                                             " spread wide to either side" + UNDER + ";")
+    assert TEXT[f"ranged_r5_{_d}"] != TEXT[f"ranged_r4_{_d}"]
+
+# The fifth (Claude's read): dark grey under the wing cases in both, but bat-like wings in both,
+# and facing north the wing cases vanished. Naming "not bat wings" seems to have brought them
+# in, as naming the wings brought wings into the jab. So the sixth names only what's wanted.
+UNDER6 = ("; the two bone-white wing cases, with the blue stripe, stay raised and in sight; under them its body is "
+          "dark grey; the wings are long rounded ovals with fine darker violet veins, like a ladybug's hind wings")
+for _d in ("north", "south"):
+    TEXT[f"ranged_r6_{_d}"] = TEXT[f"ranged_r4_{_d}"].replace(" spread wide to either side;",
+                                                             " spread wide to either side" + UNDER6 + ";")
+    assert TEXT[f"ranged_r6_{_d}"] != TEXT[f"ranged_r4_{_d}"]
+
+# Its special. Henry: "special: let's jsut do horn glows, maybe with some kind of body wiggle.
+# kind of boring but I think it'll work." Facing north and south the text says where the head
+# is on the picture, as the ranged attack's had to.
+SPECIAL = ("uses its special power: its horn glows bright violet-white and pulses with light twice, while its whole "
+           "body wiggles quickly from side to side; legs stay planted; it stays on the same spot; the wing cases "
+           "stay closed; then the glow fades and it settles back into the starting pose; no projectile, no other "
+           "effects")
+TEXT["special"] = SPECIAL
+TEXT["special_north"] = ("It is seen from behind: its back end is nearest the viewer, at the bottom of the picture, and "
+                         "its head is at the top of the picture; only the tip of its horn shows, above its head at the "
+                         "top of the picture; it never turns round. It " + SPECIAL.replace("its horn glows",
+                                                                                          "the tip of its horn glows"))
+TEXT["special_south"] = ("It faces the viewer: its head is nearest the viewer, at the bottom of the picture; it keeps "
+                         "facing the viewer. It " + SPECIAL)
+
+# Claude's measure of the first: the stripe sways 4 to 5 px facing south-east, east, north-east
+# and north, but 0.4 px facing south. So south's second says which way the wiggle goes there.
+TEXT["special_r2_south"] = TEXT["special_south"].replace(
+    "its whole body wiggles quickly from side to side",
+    "its whole body wiggles quickly from side to side, swaying left and right across the picture by a few pixels")
+
 _DIR = [""]  # the facing being drawn, for a text written for one facing
 
 
 def _body(unit: str, kind: str, mode: str, tag: str = "") -> dict:
     if unit != UNIT:
         return _orig(unit, kind, mode, tag)
-    text = TEXT[next(k for k in (f"{kind}_{tag}_{_DIR[0]}", f"{kind}_{tag}", kind) if k in TEXT)]
+    keys = (f"{kind}_{tag}_{_DIR[0]}", f"{kind}_{tag}") if tag else (f"{kind}_{_DIR[0]}",)
+    text = TEXT[next(k for k in (*keys, kind) if k in TEXT)]
     return {"mode": "pixminimax", "action_description": text, "frame_count": 8, "keep_first_frame": False}
 
 
@@ -158,6 +201,7 @@ def draw(kind: str, directions: list[str] | None = None, tag: str = "") -> None:
 GIFS = {"ranged": ("ranged attack, tip forward, open the wings, fire the horn", 0, 1),
         "melee": ("melee, a horn jab", 0, 2),
         "death": ("death", 10, 1),
+        "special": ("special, the horn glows and the body wiggles", 0, 1),
         "air_ranged": ("flying ranged attack", 0, 1),
         "air_melee": ("flying melee, a horn jab", 0, 2),
         "air_death": ("flying death, burning up", 6, 1)}
@@ -166,14 +210,16 @@ GIFS = {"ranged": ("ranged attack, tip forward, open the wings, fire the horn", 
 # The draw in use for each animation, by facing ("*" for the rest): a reroll's tag ("" for the
 # first) on the character, "clip:<tag>" for an /animate-pixminimax clip, or "rig" for the rig's
 # drawing (rig_beetle2.py). Claude's picks:
-# - ranged: the third text, whose horn is level when it fires; north and south from the fourth,
-#   which says where the head is on the picture (the third fired from the rear facing north).
+# - ranged: the third text, whose horn is level when it fires; north and south from the sixth,
+#   which says where the head is on the picture (the third fired from the rear facing north) and
+#   that the body under the wing cases is dark grey, as in the other facings.
 # - melee: the first text facing south-east and east; the rig where text lost the head.
 # - the flying attacks: the first text; facing south the second, straight down the picture;
 #   facing north the third, a lunge of the body with only the horn's tip showing.
-USE = {"ranged": {"*": "r3", "north": "r4", "south": "r4"},
+USE = {"ranged": {"*": "r3", "north": "r6", "south": "r6"},
        "melee": {"*": "", "south": "rig", "north-east": "rig", "north": "rig"},
        "death": {"*": ""},
+       "special": {"*": "", "south": "r2"},
        "air_ranged": {"*": "clip:", "south": "clip:r2", "north": "clip:r3"},
        "air_melee": {"*": "clip:", "south": "clip:r2", "north": "clip:r3"},
        "air_death": {"*": "clip:"}}
@@ -276,6 +322,46 @@ def fly_stance() -> None:
     for d, src in MIRROR.items():
         Image.open(FLY_STANCE / f"{src}.png").transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(FLY_STANCE / f"{d}.png")
     print("saved", FLY_STANCE)
+
+
+# Henry, on the flying GIFs: "pretty smooth, but the south and southeast ones lost a set of
+# legs". Claude's count: the turn drew four legs in every facing, against six on the ground,
+# and facing south and south-east the take-off visibly drops a pair. So /edit-image-pixen,
+# which keeps the picture and changes only what it's asked, adds the middle pair there. The
+# four-legged pictures are kept in stance_fly_4legs.
+LEGS6 = ("give it six legs: add the missing middle pair of thick stubby bone-white legs, so three legs hang under "
+         "its body on each side, front, middle and hind, all the same size and colour as the others; change "
+         "nothing else")
+
+
+def fly_legs(directions: list[str], tag: str = "") -> None:
+    """The flying picture with six legs, one facing a request (1 generation each): saved to
+    clips/legs[_tag]/<d>.png to look at, then put in use by fly_legs_use."""
+    out = CLIPS / ("legs" + (f"_{tag}" if tag else ""))
+    out.mkdir(parents=True, exist_ok=True)
+    for d in directions:
+        src = (FLY_STANCE.with_name("stance_fly_4legs") if FLY_STANCE.with_name("stance_fly_4legs").exists()
+               else FLY_STANCE) / f"{d}.png"
+        body = {"image": pl.b64(src), "description": LEGS6, "no_background": True}
+        r = pl.post("/edit-image-pixen", body, estimate=1, tag=f"beetle2_legs{tag}_{d}")
+        j = pl.wait(r["background_job_id"])
+        lr = j["last_response"]
+        x = (lr.get("images") or [lr.get("image")])[0]
+        P.to_img(x).save(out / f"{d}.png")
+        print("legs", d, P.to_img(x).size, "usage", r.get("usage"), j.get("usage"))
+
+
+def fly_legs_use(tag: str = "", directions: tuple[str, ...] = ("south", "south-east")) -> None:
+    old = FLY_STANCE.with_name("stance_fly_4legs")
+    if not old.exists():
+        import shutil
+        shutil.copytree(FLY_STANCE, old)
+    src = CLIPS / ("legs" + (f"_{tag}" if tag else ""))
+    for d in directions:
+        Image.open(src / f"{d}.png").convert("RGBA").save(FLY_STANCE / f"{d}.png")
+    for d, s in MIRROR.items():
+        Image.open(FLY_STANCE / f"{s}.png").transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(FLY_STANCE / f"{d}.png")
+    print("in use:", directions, "from", src)
 
 
 # How high it flies, Claude's choice: the middle of its shell this many px above where it was
@@ -589,7 +675,7 @@ def air_gif(scale: int = 3, name: str = "beetle2_air.gif") -> Path:
     return p
 
 
-TAGS = ("r2", "r3", "r4")
+TAGS = tuple(f"r{i}" for i in range(2, 10))  # reroll tags, told apart from facings on the command line
 
 
 if __name__ == "__main__":
@@ -597,6 +683,8 @@ if __name__ == "__main__":
     {"import": import_char,
      "draw": lambda: draw(args[0], [a for a in args[1:] if a not in TAGS], next((a for a in args[1:] if a in TAGS), "")),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "fly_stance": fly_stance, "flight_gif": flight_gif, "air_gif": air_gif,
+     "fly_legs": lambda: fly_legs([a for a in args if a not in TAGS], next((a for a in args if a in TAGS), "")),
+     "fly_legs_use": lambda: fly_legs_use(args[0] if args else ""),
      "draw_fly": lambda: draw_fly(args[0], [a for a in args[1:] if a not in TAGS],
                                   next((a for a in args[1:] if a in TAGS), "")),
      "gif": lambda: gif(args[0])}.get(cmd, lambda: print(__doc__))()

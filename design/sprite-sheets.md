@@ -388,10 +388,26 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - Facing south, text saying where the head is fixed them: they go straight down the picture.
       - Facing north that wasn't enough. The third asks for a lunge of the body with only the horn's tip showing, and no horn movement. *Claude's read:* now it keeps facing away; the ranged attack flashes straight up the picture and the horn grows back.
       - [`previews/beetle2_air.gif`](../art-tests/nano-banana-sprites/previews/beetle2_air.gif) plays wing beats, the ranged attack, the jab twice, and burning up.
+  - **Henry, on all of it: "not bad overall".** Three problems, a backlog item and a new use:
+    - **The ranged attack facing south and north:** "the color of the inside body. it should be dark grey like the others. instead one is blue and the other is white."
+      - The fifth text said so. *Claude's read:* dark grey in both, but the wings came out bat-like in both, and facing north the wing cases vanished. Naming "not bat wings" seems to have brought them in.
+      - The sixth names only what's wanted: the wing cases stay raised and in sight, the body under them is dark grey, and the wings are "long rounded ovals ... like a ladybug's hind wings". *Claude's read:* all three hold in both facings. Facing south the horn's flash has a red rim the other facings don't.
+    - **The flying form, facing south and south-east:** "pretty smooth, but the south and southeast ones lost a set of legs".
+      - *Claude's count:* the flying turn drew four legs in every facing, against six on the ground, and facing south and south-east the take-off visibly drops a pair.
+      - `/edit-image-pixen`, which keeps a picture and changes only what it's asked (1 generation), added the middle pair to those two flying pictures (`anim_beetle2.py fly_legs`). *Claude's read:* six legs now hang facing south and south-east, and nothing else changed; facing south-east they hang longer than the stubby ground legs. The four-legged pictures are kept in `stance_fly_4legs`.
+      - Every flying animation was drawn again in those two facings (10 generations). *Claude's read:* six legs in every frame. East, north-east and north keep four legs, which Henry didn't flag; the far ones are hidden there.
+    - **Backlog: the death facing east and north-east.** Henry: "the E and NE death animations don't follow proper leg logic. they look weirdly okay even though they don't follow logic which is why this is a backlog item not a fix." In `FIRST_PLAYABLE.md`.
+    - **Its jump is its take-off then its landing.** Henry: "the fact that you made a take-off actually solves jumping. we can use take-off then land for jumping. also a very nice touch for when the player transforms their ground beetles to flying ones."
+  - **Its special: the horn glows and the body wiggles.** Henry: "special: let's jsut do horn glows, maybe with some kind of body wiggle. kind of boring but I think it'll work."
+    - From text, on the ground beetle, 1 generation a facing. Facing north and south the text says where the head is.
+    - *Claude's read:* the horn glows and pulses twice in every facing. Facing north only its tip, at the top, glows, and it keeps facing away. The glow came out magenta, not the violet-white asked for.
+    - *Claude's measure*, from the blue stripe: the body sways 4 to 5 px side to side facing south-east, east, north-east and north, but 0.4 px facing south. South's second text says the sway goes left and right across the picture: 6.4 px.
+    - [`previews/beetle2_special.gif`](../art-tests/nano-banana-sprites/previews/beetle2_special.gif). The flying form has none yet.
+  - PixelLab: 23 more generations, one of them wasted on a draw stopped for a wrong tag; 591 used.
   - **Still to do for the beetle:**
     - The horn it fires, as a projectile sprite.
     - Export to the demo, with the team mask telling the violet crystals from the blue band. The flying form's north is blue under its wing cases, which the mask will take as band.
-    - Its special and work, when Henry says.
+    - Its work, when Henry says; a special for the flying form if it needs one.
 - The Dinosaur's tail runs off its 96 px standing pictures facing south, south-east, east and north-east, and its nose facing east and north-east. Henry: "this is about the dinosaur's nose and tail getting cut off". The demo stands it in its jump's first frame there, drawn whole on a bigger canvas. But the walks and jumps were drawn from the cut pictures, and facing east and north-east PixelLab left the tail's end blunt in every frame. A unit's standing pictures need a canvas its whole body fits on, before anything is animated from them (the Megabeast's 112 px canvas was chosen "so the tusks aren't cut"). Henry won't fix this Dinosaur: "I think I'm going to want a dinosaur skin set. Let's just start from scratch with new dinosaurs at that time, noting to ourselves that we may want to let their tails overflow the functional size." ([`art.md`](art.md)).
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).

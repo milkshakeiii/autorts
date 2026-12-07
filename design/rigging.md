@@ -152,7 +152,7 @@ A rig fixes that by construction:
 
 The rig places the head in every facing, so the jab was drawn from it there (`rig_beetle2.py jab`): the head pitches nose-down until the horn is level, and the body lunges. Its ranged attack facing north also fired from its rear, until the text said where the head is on the picture: "its back end is nearest the viewer, at the bottom of the picture, and its head is at the top of the picture, far from the viewer". So for a motion that moves the head, the text says where the head is on the picture facing north and south, and the rig takes the facings where that isn't enough.
 
-**What the text names may appear.** The direct call's subject text named the beetle's lilac wings, and wings sprouted in its horn jab, though the action said the wing cases stay closed. Leave out of the text any part that should stay hidden in the motion.
+**What the text names may appear.** The direct call's subject text named the beetle's lilac wings, and wings sprouted in its horn jab, though the action said the wing cases stay closed. Leave out of the text any part that should stay hidden in the motion. A "not" doesn't help either: asked for wings "not bat wings", its ranged attack drew bat wings facing north and south. Describe only what's wanted ("long rounded ovals ... like a ladybug's hind wings").
 
 Before spending a generation on a walk (or any action) drawn from a rig:
 

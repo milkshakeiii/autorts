@@ -21,11 +21,13 @@ So, Claude's text for it:
 The route is the 2x2's (design/rigging.md): masters drawn with Henry's nb-pixel facing
 south-east, one picked, then PixelLab's eight-way turn for Henry to judge.
 
-    python beetle1.py draw N [POSE]    # nb-pixel draws N masters facing south-east (POSE: se, front)
+    python beetle1.py draw N [POSE [GRID]]  # nb-pixel draws N masters (POSE: se, front; GRID: its grid hint)
     python beetle1.py small            # each extracted again by nb-pixel, SMALL px tall
     python beetle1.py sheet            # previews/beetle1_masters.png, each beside the scout and the 2x2
-    python beetle1.py turn PICK [DIR]  # PixelLab's eight-way turn from a pick (its _small extract) facing DIR
-    python beetle1.py sheet_turn PICK.. # previews/beetle1_turn.png, a row per pick
+    python beetle1.py turn PICK [DIR [native]]  # PixelLab's eight-way turn from a pick facing DIR: its
+                                                # _small extract, or with native, the master as drawn
+    python beetle1.py sheet_turn PICK.. # previews/beetle1_turn.png, a row per pick, then the scout and 2x2
+    python beetle1.py sheet_native N..  # previews/beetle1_native.png: masters as drawn, beside the scout and 2x2
 
 nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano
 Banana budget (gen.py).
@@ -68,8 +70,19 @@ POSES = {"se": POSE,
          "front": ("Standing upright and still, turned toward the viewer and a little to the right: its face, its pale "
                    "chest and belly plates and all four arms are in front of its body, toward the viewer; its wing "
                    "cases are on its back, behind it, and show only at its sides and above its shoulders. Both feet flat "
-                   "on the ground, a little apart.")}
+                   "on the ground, a little apart."),
+         # Master 25, turned, showed its wing case blue from the front, and PixelLab painted the whole
+         # back blue with red stripes. So, from master 27, the front says what of the wing cases shows.
+         "front_white": ("Standing upright and still, turned toward the viewer and a little to the right: its face, "
+                         "its pale chest and belly plates and all four arms are in front of its body, toward the "
+                         "viewer. Its wing cases are on its back, behind it; from the front only their bone-white "
+                         "edges show at its sides and above its shoulders, and the blue stripe down the middle of "
+                         "its back is hidden or barely shows. Both feet flat on the ground, a little apart.")}
 VIEW = "Seen from a high three-quarter overhead view, 1-pixel dark outline"
+# Nano Banana draws at about twice the hinted grid (nb-pixel's note), so "32x32" gave masters 40 to
+# 90 px tall, and cut again 34 px tall they looked shrunk (Henry: "the beetle looks like it was resized
+# too much, let's get a base sprite that looks good"). From master 19 they're drawn at "24x24", near
+# their size.
 GRID = "32x32"
 # The scout, the other 1x1 unit, stands 28 px wide and 27 tall; the 2x2 is 60 px across on two
 # tiles. Upright on one tile, this is taken 34 px tall: a little taller than the scout, as its
@@ -77,7 +90,7 @@ GRID = "32x32"
 SMALL = 34
 
 
-def draw(n: int, pose: str = "se") -> None:
+def draw(n: int, pose: str = "se", grid: str = GRID) -> None:
     """nb-pixel draws n masters: work/beetle1/master_<i>.png, its raw picture in raw/beetle1."""
     env = {**os.environ, "PATH": f"{shim()}{os.pathsep}{os.environ['PATH']}"}
     RAW.mkdir(parents=True, exist_ok=True)
@@ -88,7 +101,7 @@ def draw(n: int, pose: str = "se") -> None:
         while (OUT / f"master_{i}.png").exists():
             i += 1
         stem = f"master_{i}"
-        cmd = [sys.executable, str(NB_PIXEL), "generate", f"{BODY} {POSES[pose]} {VIEW}", "--grid-hint", GRID,
+        cmd = [sys.executable, str(NB_PIXEL), "generate", f"{BODY} {POSES[pose]} {VIEW}", "--grid-hint", grid,
                "--pad", "0", "--keep-raw", str(RAW / f"{stem}.jpg"), "-o", str(OUT / f"{stem}.png"), "--json"]
         r = subprocess.run(cmd, env=env, capture_output=True, text=True)
         print(stem, r.returncode, (r.stdout or "")[-300:], (r.stderr or "")[-300:])
@@ -185,14 +198,15 @@ def sheet(scale: int = 4) -> Path:
 CANVAS = 48  # the turn's canvas: the pick is SMALL px tall facing south-east; its arms and stick reach out
 
 
-def turn(pick: str, facing: str = "south-east") -> None:
+def turn(pick: str, facing: str = "south-east", size: str = "small") -> None:
     """PixelLab's eight-way turn from a pick's small extract, which faces `facing`, on a CANVAS px
     square with its feet 85% down (beetle2.py's turn), with its body text. The masters drawn to
-    face south-east mostly face away, up and to the right: those are turned from north-east."""
+    face south-east mostly face away, up and to the right: those are turned from north-east. With
+    size "native", the master as drawn, not cut again: drawn near its size, it needs no shrinking."""
     import pl
     from run_pl import to_img
-    out = TURNS / f"rotate_{pick}"
-    im = Image.open(OUT / f"{pick}_small.png").convert("RGBA")
+    out = TURNS / f"rotate_{pick}" if size == "small" else TURNS / f"rotate_{pick}_{size}"
+    im = Image.open(OUT / (f"{pick}_small.png" if size == "small" else f"{pick}.png")).convert("RGBA")
     im = im.crop(im.getbbox())
     canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
     canvas.paste(im, ((CANVAS - im.width) // 2, round(0.85 * CANVAS) - im.height))
@@ -211,13 +225,15 @@ def turn(pick: str, facing: str = "south-east") -> None:
 
 def sheet_turn(*picks: str) -> Path:
     """A row per pick: its eight facings clockwise from south, x4 on the ground colour, feet on
-    one line, then the pick itself."""
+    one line, then the pick itself. A pick named master_<n>_native is turn's from the master as
+    drawn; master_<n>_native_<x>, its try x, its folder renamed so."""
     S, top, gap = 4, 70, 30
     rows = []
     for pick in picks:
         src = TURNS / f"rotate_{pick}"
         row = [(d, Image.open(src / f"{d}.png").convert("RGBA")) for d in DIRS8]
-        row.append(("the pick", Image.open(OUT / f"{pick}_small.png").convert("RGBA")))
+        native = "_native" in pick
+        row.append(("the pick", Image.open(OUT / (f"master_{pick.split('_')[1]}.png" if native else f"{pick}_small.png")).convert("RGBA")))
         rows.append((pick, [(d, im.crop(im.getbbox())) for d, im in row]))
     cw = max(im.width for _, row in rows for _, im in row) * S + 24
     ch = max(im.height for _, row in rows for _, im in row) * S
@@ -229,7 +245,7 @@ def sheet_turn(*picks: str) -> Path:
     d.text((10, 36), "x4, not resampled; last in each row, the pick it turned.", fill="white", font=font)
     y = top
     for pick, row in rows:
-        d.text((10, y), f"from master {pick.split('_')[1]}", fill=(255, 230, 0), font=font)
+        d.text((10, y), f"from master {pick.split('_')[1]}" + ((", as drawn" + (f", try {pick.split('_')[-1]}" if not pick.endswith("_native") else "")) if "_native" in pick else ", cut again 34 px tall"), fill=(255, 230, 0), font=font)
         y += gap
         d.rectangle((0, y, out.width, y + ch + gap - 6), fill=(146, 124, 88, 255))
         for k, (name, im) in enumerate(row):
@@ -238,7 +254,50 @@ def sheet_turn(*picks: str) -> Path:
             big = im.resize((im.width * S, im.height * S), Image.NEAREST)
             out.alpha_composite(big, (x, y + gap - 6 + ch - big.height))
         y += ch + gap + 10
+    out = with_scale(out, S)
     path = HERE / "previews" / "beetle1_turn.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+def with_scale(sheet: Image.Image, s: int) -> Image.Image:
+    """`sheet` with a row below it of the scout and the 2x2 beetle at `s`x, for scale."""
+    b2 = Image.open(BEETLE2).convert("RGBA")
+    pics = [("the scout (1x1)", scout()), ("the 2x2 beetle", b2.crop(b2.getbbox()))]
+    h = max(im.height for _, im in pics) * s
+    out = Image.new("RGBA", (sheet.width, sheet.height + h + 40), (60, 60, 70, 255))
+    out.paste(sheet, (0, 0))
+    d = ImageDraw.Draw(out)
+    d.rectangle((0, sheet.height, out.width, out.height), fill=(146, 124, 88, 255))
+    x = 10
+    for name, im in pics:
+        d.text((x, sheet.height + 4), name, fill="white", font=ImageFont.truetype("arial.ttf", 16))
+        out.alpha_composite(im.resize((im.width * s, im.height * s), Image.NEAREST), (x, out.height - 6 - im.height * s))
+        x += im.width * s + 40
+    return out
+
+
+def sheet_native(*nums: str) -> Path:
+    """Masters as drawn, x5 on the ground colour, feet on one line, with their sizes; then the
+    scout and the 2x2 beetle at x5, for scale."""
+    S = 5
+    pics = [(n, Image.open(OUT / f"master_{n}.png").convert("RGBA")) for n in nums]
+    pics = [(n, im.crop(im.getbbox())) for n, im in pics]
+    h = max(im.height for _, im in pics) * S
+    w = sum(im.width * S + 30 for _, im in pics) + 10
+    out = Image.new("RGBA", (max(w, 700), h + 90), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small_font = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
+    d.text((10, 8), "The 1x1 beetle: masters as drawn, x5, not resampled.", fill="white", font=font)
+    d.rectangle((0, 40, out.width, out.height), fill=(146, 124, 88, 255))
+    x = 10
+    for n, im in pics:
+        d.text((x, 44), f"{n}: {im.width}x{im.height}", fill="white", font=small_font)
+        out.alpha_composite(im.resize((im.width * S, im.height * S), Image.NEAREST), (x, out.height - 6 - im.height * S))
+        x += im.width * S + 30
+    out = with_scale(out, S)
+    path = HERE / "previews" / "beetle1_native.png"
     out.save(path)
     print(path, out.size)
     return path
@@ -246,5 +305,5 @@ def sheet_turn(*picks: str) -> Path:
 
 if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
-    {"draw": lambda: draw(int(args[0]) if args else 1, *args[1:2]), "small": small, "sheet": sheet,
-     "turn": lambda: turn(*args[:2]), "sheet_turn": lambda: sheet_turn(*args)}.get(cmd, lambda: print(__doc__))()
+    {"draw": lambda: draw(int(args[0]) if args else 1, *args[1:3]), "small": small, "sheet": sheet,
+     "turn": lambda: turn(*args[:3]), "sheet_native": lambda: sheet_native(*args), "sheet_turn": lambda: sheet_turn(*args)}.get(cmd, lambda: print(__doc__))()

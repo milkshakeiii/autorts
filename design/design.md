@@ -126,6 +126,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - No floor: the discounts can take a unit's points to zero (2026-12-06): "I don't see any reason to add a floor unless it's a very low floor. Zero works."
 - How many special abilities a unit can have goes up with its tech depth: "1-3-5-anynumber". Basic attacks and gathering don't count (2026-12-06). The 1 is for depth 0 (a unit trained at a starting building), so depth 1 (a Marine) allows 3, depth 2 allows 5, and depth 3 or more any number.
 - Buildings get a point cost the same way: what they do (attacking, detection, production slots, supply, gathering speed) and their HP cost points, and their resource cost, build time and depth bring it down (2026-12-06): "yes, you've got it. and HP too." Whether being smaller or larger is better is open: "I don't know. Maybe smaller is better?"
+- From units to a team (2026-12-06): the 12-04 idea stays ("that's the idea"), but the part before the counterability adjustment isn't a sum either: "the highest point-cost unit counts at full point cost, then the next one costs at (2/3) that, and then (2/3) that, and so forth? (2/3) of course being tunable."
 - The minimum resource cost still splits as before (2026-12-06): the points from a unit's special abilities set its minimum energy cost, and the rest its minimum matter cost.
 - That point cost is for a single unit. A faction's cost isn't the sum of its units' (2026-12-06): "just a sum wouldn't make sense. what I described is just for a single unit, and then we need to decide on how we go from single costs to the team cost."
 
@@ -137,7 +138,7 @@ Asked one at a time.
 
 - How much matter (or energy) each extra production slot adds.
 
-- How a faction's cost comes from its units' point costs. (The 12-04 scheme, raw strength plus counterability, is one candidate; to come back to once a single unit's cost is settled.)
+- How a faction's cost comes from its units' point costs: being settled (see the 2026-12-06 entries above).
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

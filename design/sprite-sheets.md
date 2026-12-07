@@ -509,6 +509,7 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - *Claude's measure:* the take-off's end and the wing beats' last frame both sit on the flying picture with no shift.
     - [`previews/beetle2_air_fly6.gif`](../art-tests/nano-banana-sprites/previews/beetle2_air_fly6.gif) plays wing beats, the ranged attack, the jab twice and burning up, as `beetle2_air.gif` did. [`previews/beetle2_flight_fly6.gif`](../art-tests/nano-banana-sprites/previews/beetle2_flight_fly6.gif) plays standing, the take-off, three loops of wing beats, the landing, and standing.
   - PixelLab: 20 more generations, 735 used.
+  - **Henry: "They pass"** (2026-12-07), the air and flight GIFs from the passed flying pictures. So the flying form's wing beats, attacks and death are the `f6` clips.
   - **Still to do for the beetle:**
     - The horn it fires, as a projectile sprite.
     - Export to the demo, with the team mask telling the violet crystals from the blue band. The flying form's north is blue under its wing cases, which the mask will take as band.

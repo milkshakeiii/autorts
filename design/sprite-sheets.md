@@ -525,6 +525,15 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - Burst 1 is four slivers in an X, 17 px across, then the four spread 43 px apart with four specks between.
       - Burst 2 is a cluster 10 px across, then a ring of splinters and specks 18 px across.
     - [`previews/beetle2_horn_thin_candidates.png`](../art-tests/nano-banana-sprites/previews/beetle2_horn_thin_candidates.png); fired: [`previews/beetle2_horn_thin_flight.gif`](../art-tests/nano-banana-sprites/previews/beetle2_horn_thin_flight.gif) (each horn, landing in burst 2) and [`previews/beetle2_horn_thin_impacts.gif`](../art-tests/nano-banana-sprites/previews/beetle2_horn_thin_impacts.gif) (horn 2 landing in each burst).
+  - **Henry, on round 2: "still too long, too fat, and too much shrapnel. and it should move a little faster too"**
+    - **Round 3** (`horn_shot.py draw 3`, `impact 3`): four horns at grid hints 12x12 and 10x10, asked for "short, very thin" and "tapering evenly ... with no flat end and no head". Two bursts of "just three tiny bone-white splinters", with "no specks, no dots". 6 Nano Banana calls, 117 of the 120 guard used. The horn now flies 20 px a tick, a quarter faster.
+    - **The grid is now measured, not found** (`measure_grid`): the dark runs of the 1-pixel outlines, fitted against their length in pixels. On round 2's bursts it gives 11.37 and 22.83, where their specks measure 11.46 and 22.9. nb-pixel read one horn at half its grid (10.22 for 20.48), doubling its pixels, so round 3's horns and bursts are all extracted at their measured grids (`regrid 3`).
+    - *Claude's read* (horns numbered as in the previews):
+      - Horn 3 (12x12_2) is the one thin, even taper: 25 by 9 px.
+      - Horns 1 and 2 (10x10) are 18 px long but fat at the base, a cone and a nail.
+      - 12x12_1 is left out: the model drew a grid over its magenta backdrop, which nb-pixel can't key out.
+      - Burst 2 is three splinters in a Y 12 px across, then the three apart, 20 px across. Burst 1 is the same with longer splinters: 21 px, then 26 px across.
+    - [`previews/beetle2_horn_tiny_candidates.png`](../art-tests/nano-banana-sprites/previews/beetle2_horn_tiny_candidates.png); fired: [`previews/beetle2_horn_tiny_flight.gif`](../art-tests/nano-banana-sprites/previews/beetle2_horn_tiny_flight.gif) (each horn, landing in burst 2) and [`previews/beetle2_horn_tiny_impacts.gif`](../art-tests/nano-banana-sprites/previews/beetle2_horn_tiny_impacts.gif) (horn 3 landing in each burst).
   - **Still to do for the beetle:**
     - The horn it fires: Henry's pick of a horn and a burst, then the shot in all eight facings, from the ground and the air.
     - Export to the demo, with the team mask telling the violet crystals from the blue band. The flying form's north is blue under its wing cases, which the mask will take as band.

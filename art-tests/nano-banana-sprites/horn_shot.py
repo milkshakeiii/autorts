@@ -12,11 +12,13 @@ Then, on the first draws: "that's not how I pictured the glow. maybe just remove
 projectiles are all too wide or too long. take the shortest two and try it like that but thinner.
 the explosion is too slow and has too much in it. we just want one or two frames of minimal
 shards. no horn in the frames, no shine". So round 2 draws thin horns with no glow, the length of
-round 1's shortest two, and bursts of a few bare splinters, a tick a frame.
+round 1's shortest two, and bursts of a few bare splinters, a tick a frame. On those: "still too
+long, too fat, and too much shrapnel. and it should move a little faster too". So round 3 draws
+shorter, thinner horns at smaller grid hints, and three splinters, and flies a quarter faster.
 
     python horn_shot.py draw R N GRID     # round R's text: nb-pixel draws N horns at grid hint GRID (e.g. 16x16)
     python horn_shot.py impact R N GRID   # round R's text: nb-pixel draws N two-frame bursts (e.g. 32x18)
-    python horn_shot.py regrid            # nb-pixel extracts round 2's bursts again at their measured grids
+    python horn_shot.py regrid R          # nb-pixel extracts round R's bursts again at their measured grids
     python horn_shot.py sheet R           # previews/beetle2_horn[_thin]_candidates.png
     python horn_shot.py flight R          # previews/beetle2_horn[_thin]_flight.gif: each horn fired, facing south-east
     python horn_shot.py landing R         # previews/beetle2_horn[_thin]_impacts.gif: one horn landing in each burst
@@ -79,10 +81,29 @@ SHARDS = ("Two frames of a tiny hit effect, side by side, left and right, the sa
           "dark outline. No flash, no glow, no star, no sparkle, no shine, no horn, no spike, no dust. Nothing else: "
           "no background, no ground, no text, no frame borders, no numbers")
 
+# Round 3. Shorter and thinner than round 2's horns (30 and 36 px), at grid hints under 16x16,
+# tapering to a point with no flat end (round 2's horn 2 had a flat base like a nail's head); and
+# three splinters, no specks.
+TINY = ("A tiny horn spike shot through the air like a dart, flying straight to the right: a short, very thin, "
+        "perfectly straight spiral unicorn horn lying flat and horizontal, tapering evenly from its narrow base at "
+        "the left to a sharp point at the right, with no flat end and no head, only a few pixels thick. Pale "
+        "bone-white cream with a darker beige-grey shade along its lower edge and a 1-pixel near-black outline. "
+        "Seen from the side. No glow, no trail, no streak, no motion lines. Nothing else: no background, no "
+        "ground, no sparkles, no shadow, nothing else in the picture.")
+FEW = ("Two frames of a tiny hit effect, side by side, left and right, the same size, with clear empty space "
+       "between them: just three tiny bone-white splinters flicking apart from one point, where a thin spike has "
+       "just gone into something. Left frame: the three splinters right at the point, almost touching. Right "
+       "frame: the same three splinters a little farther out. Each splinter only two or three pixels long, plain "
+       "pale cream with a dark outline. Only three splinters in each frame and nothing else: no specks, no dots, "
+       "no flash, no glow, no star, no sparkle, no shine, no horn, no spike, no dust, no background, no ground, no "
+       "text, no frame borders, no numbers")
+
 # Each round: its horns' file prefix and text, its bursts' prefix and text, its previews' name,
-# and how many ticks each frame of a burst shows.
-ROUNDS = {"1": ("horn", HORN, "impact", IMPACT, "beetle2_horn", 2),
-          "2": ("thin", THIN, "shards", SHARDS, "beetle2_horn_thin", 1)}
+# how many ticks each frame of a burst shows, and how many px a tick the horn flies (Claude's
+# guess of 16 at first; Henry: "it should move a little faster too", so a quarter faster).
+ROUNDS = {"1": ("horn", HORN, "impact", IMPACT, "beetle2_horn", 2, 16),
+          "2": ("thin", THIN, "shards", SHARDS, "beetle2_horn_thin", 1, 16),
+          "3": ("tiny", TINY, "few", FEW, "beetle2_horn_tiny", 1, 20)}
 
 
 def _nb(prompt: str, stem: str, grid: str, aspect: str = "") -> None:
@@ -125,15 +146,39 @@ def impact(rnd: str, n: int, grid: str) -> None:
 SHARDS_GRID = {"shards_32x18_1": 11.46, "shards_32x18_2": 22.9}
 
 
-def regrid() -> None:
-    """Round 2's bursts extracted by nb-pixel at their grids (SHARDS_GRID), as projectile.py's
-    regrid does: its own extract, with the grid given rather than found."""
+def _runs(a: np.ndarray) -> list[int]:
+    d = np.diff(np.pad(a.astype(np.int8), ((0, 0), (1, 1))), axis=1)
+    return [int(n) for row in d for n in np.nonzero(row == -1)[0] - np.nonzero(row == 1)[0]]
+
+
+def measure_grid(raw: Path) -> float:
+    """A drawing's grid, in raw pixels per pixel, from its 1-pixel dark outlines: the lengths of
+    the dark runs along its rows and columns are whole numbers of pixels, each a little short from
+    the JPEG's blur, so a line fitted to length against pixel count has the grid as its slope. On
+    round 2's bursts it gives 11.37 and 22.83, where their single-pixel specks measure 11.46 and
+    22.9."""
+    a = np.asarray(Image.open(raw).convert("RGB")).astype(int)
+    dark = a.sum(-1) < 200
+    r = np.array([n for n in _runs(dark) + _runs(dark.T) if n >= 4])
+    p0 = np.bincount(r).argmax()
+    k = np.round(r / p0)
+    ok = (k >= 1) & (np.abs(r / p0 - k) < 0.25)
+    return float(np.polyfit(k[ok], r[ok], 1)[0])
+
+
+def regrid(rnd: str) -> None:
+    """A round's bursts extracted by nb-pixel at their grids, as projectile.py's regrid does: its
+    own extract, with the grid given rather than found. Round 2's grids are SHARDS_GRID. Later
+    rounds' are measured (measure_grid), and their horns' too: nb-pixel read round 3's horn 2 at
+    10.22, half its 20.48, which doubled every pixel."""
     import importlib.util
     spec = importlib.util.spec_from_file_location("nb_pixel", NB_PIXEL)
     nb = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(nb)
     found = nb.detect_native_period
-    for stem, period in SHARDS_GRID.items():
+    grids = SHARDS_GRID if rnd == "2" else {p.stem: measure_grid(p) for k in (0, 2)
+                                            for p in sorted(RAW.glob(f"{ROUNDS[rnd][k]}_*.jpg"))}
+    for stem, period in grids.items():
         nb.detect_native_period = lambda *a, q=period: (q, q, 1.0)
         try:
             info = nb.extract_file(RAW / f"{stem}.jpg", OUT / f"{stem}.png", mode="sprite")
@@ -142,12 +187,16 @@ def regrid() -> None:
         print(stem, period, info["native_size"])
 
 
+# Drawings left out of the previews, and why.
+SKIP = {"tiny_12x12_1": "the model drew a grid over its magenta backdrop, which nb-pixel can't key out"}
+
+
 def horns(rnd: str) -> list[Path]:
-    return sorted(OUT.glob(f"{ROUNDS[rnd][0]}_*.png"), key=lambda p: p.stat().st_mtime)
+    return [p for p in sorted(OUT.glob(f"{ROUNDS[rnd][0]}_*.png"), key=lambda p: p.stem) if p.stem not in SKIP]
 
 
 def impacts(rnd: str) -> list[Path]:
-    return sorted(OUT.glob(f"{ROUNDS[rnd][2]}_*.png"), key=lambda p: p.stat().st_mtime)
+    return sorted(OUT.glob(f"{ROUNDS[rnd][2]}_*.png"), key=lambda p: p.stem)
 
 
 def cut(path: Path) -> list[Image.Image]:
@@ -232,11 +281,10 @@ def sheet(rnd: str, scale: int = 4) -> Path:
 
 
 # The flight (Claude's guesses, to be judged by eye): launched from the attack's flash, in the
-# frame where it is brightest, the horn's middle on the flash's; it flies SPEED px a tick in a
+# frame where it is brightest, the horn's middle on the flash's; it flies the round's px a tick in a
 # straight line to a spot RANGE px off in the facing's direction, coming down from NOSE px above
 # the ground to HIT px, where a target's body would be; its shadow slides along the ground under
 # it. Each frame of the burst shows for the round's ticks.
-SPEED = 16
 RANGE = 150
 NOSE = 10
 HIT = 6
@@ -262,7 +310,7 @@ def flash(frames: list[np.ndarray]) -> tuple[int, float, float]:
 
 
 def fire_gif(lanes: list[tuple[str, Image.Image, list[Image.Image] | None]], path: Path, title: str,
-             burst_ticks: int, facing: str = "south-east", scale: int = 2) -> Path:
+             burst_ticks: int, speed: int, facing: str = "south-east", scale: int = 2) -> Path:
     """The beetle facing `facing` fires its ranged attack, and in each lane a horn flies from
     its flash, point-first, to the ground RANGE px off and bursts there, if it has a burst, at
     the game's 24 ticks a second. A lane: its label, its horn, its burst's frames."""
@@ -285,7 +333,7 @@ def fire_gif(lanes: list[tuple[str, Image.Image, list[Image.Image] | None]], pat
     # Ground under the flash, and the spot it flies to.
     g0 = (ax + fx, ay + fy + NOSE)
     g1 = (g0[0] + ux * RANGE, g0[1] + uy * RANGE)
-    ticks = max(1, round(RANGE / SPEED))
+    ticks = max(1, round(RANGE / speed))
     hold, after = 6, 14
     launch = hold + round(k_fire * TICKS_PER_SECOND / ck.FPS)
     land = launch + ticks
@@ -332,7 +380,10 @@ def fire_gif(lanes: list[tuple[str, Image.Image, list[Image.Image] | None]], pat
 # the beetle's own horn in size; horn 1 is hooked like a tusk, horn 4 longer than the beetle).
 # Round 2: horn 2 (thin, 30 px, as long as round 1's shortest two; horn 4 is thin too but 36 px,
 # and horns 1 and 3 came out wide cones) and burst 2 (the fewest and smallest shards).
-SHOW = {"1": ("horn_16x16_2", "impact_32x18_2"), "2": ("thin_16x16_2", "shards_32x18_2")}
+# Round 3: horn 12x12_2 (the one thin even taper; the 10x10 two have fat bases) and burst 2 (the
+# smaller three splinters).
+SHOW = {"1": ("horn_16x16_2", "impact_32x18_2"), "2": ("thin_16x16_2", "shards_32x18_2"),
+        "3": ("tiny_12x12_2", "few_32x18_2")}
 
 
 def _label(kind: str, paths: list[Path], p: Path) -> str:
@@ -342,22 +393,22 @@ def _label(kind: str, paths: list[Path], p: Path) -> str:
 def flight(rnd: str) -> Path:
     """previews/<round>_flight.gif: each horn fired facing south-east, bursting in the round's
     shown burst."""
-    name, ticks = ROUNDS[rnd][4:]
+    name, ticks, speed = ROUNDS[rnd][4:]
     bs, hs = impacts(rnd), horns(rnd)
     b = OUT / f"{SHOW[rnd][1]}.png"
     lanes = [(_label("horn", hs, p), Image.open(p).convert("RGBA"), cut(b)) for p in hs]
     return fire_gif(lanes, HERE / "previews" / f"{name}_flight.gif",
-                    f"The 2x2 beetle's horn shot: each horn fired, landing in burst {bs.index(b) + 1} (1x)", ticks)
+                    f"The 2x2 beetle's horn shot: each horn fired, landing in burst {bs.index(b) + 1} (1x)", ticks, speed)
 
 
 def landing(rnd: str) -> Path:
     """previews/<round>_impacts.gif: the round's shown horn fired, landing in each burst."""
-    name, ticks = ROUNDS[rnd][4:]
+    name, ticks, speed = ROUNDS[rnd][4:]
     bs, hs = impacts(rnd), horns(rnd)
     h = OUT / f"{SHOW[rnd][0]}.png"
     lanes = [(_label("burst", bs, p), Image.open(h).convert("RGBA"), cut(p)) for p in bs]
     return fire_gif(lanes, HERE / "previews" / f"{name}_impacts.gif",
-                    f"The 2x2 beetle's horn shot: horn {hs.index(h) + 1} fired, landing in each burst (1x)", ticks)
+                    f"The 2x2 beetle's horn shot: horn {hs.index(h) + 1} fired, landing in each burst (1x)", ticks, speed)
 
 
 if __name__ == "__main__":
@@ -367,7 +418,7 @@ if __name__ == "__main__":
     elif cmd == "impact":
         impact(sys.argv[2], int(sys.argv[3]), sys.argv[4])
     elif cmd == "regrid":
-        regrid()
+        regrid(sys.argv[2])
     elif cmd == "sheet":
         print(sheet(sys.argv[2]))
     elif cmd == "flight":

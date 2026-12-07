@@ -21,6 +21,13 @@ Henry: "we should set the demo up to make every animation show up in a realistic
 hero (`autorts --sprites --beetle`): two rounds, as it fights from the air in one and comes
 down in the other, as previews/sprite_battle_beetle.gif. Henry: "yes and make it easy for me to
 switch between the megabeast and the beetle in the demo".
+
+`python showcase_gif.py pair` records the pair (`autorts --sprites --pair`): the Megabeast
+and the beetle side by side against waves of frogs, the beetle taking off at 10 seconds,
+flying back a little, and landing at 20, as previews/sprite_battle_pair.gif. Henry: "can you
+get me a gif of a megabeast and a beetle fighting frogs side my side, and the beetles takes
+off a flies back a bit after ~10s and then lands after ~10 more seconds?" Its crop starts
+west of the plateau, so the frogs from the west walk in from its edge.
 """
 
 from __future__ import annotations
@@ -39,6 +46,9 @@ GAME = ROOT / "target" / "release" / "autorts.exe"
 OUT = HERE / "previews" / "megabeast_showcase.gif"
 BATTLE_OUT = HERE / "previews" / "sprite_battle.gif"
 BEETLE_OUT = HERE / "previews" / "sprite_battle_beetle.gif"
+PAIR_OUT = HERE / "previews" / "sprite_battle_pair.gif"
+PAIR_TICKS = 1000  # more than the pair's round
+PAIR_LEFT = 160  # in the frame: world x 352, a tile west of the plateau
 BEETLE_TICKS = 1300  # more than two rounds
 BATTLE_TICKS = 1000  # more than a round
 TICKS = 800  # more than a lap
@@ -50,10 +60,11 @@ SCALE = 2
 
 
 def main(mode: str = "showcase") -> None:
-    flags, out_path, ticks, every, rounds = {
-        "showcase": (["--showcase"], OUT, TICKS, 1, 1),
-        "battle": (["--sprites"], BATTLE_OUT, BATTLE_TICKS, 2, 1),
-        "beetle": (["--sprites", "--beetle"], BEETLE_OUT, BEETLE_TICKS, 2, 2)}[mode]
+    flags, out_path, ticks, every, rounds, left = {
+        "showcase": (["--showcase"], OUT, TICKS, 1, 1, 0),
+        "battle": (["--sprites"], BATTLE_OUT, BATTLE_TICKS, 2, 1, 0),
+        "beetle": (["--sprites", "--beetle"], BEETLE_OUT, BEETLE_TICKS, 2, 2, 0),
+        "pair": (["--sprites", "--pair"], PAIR_OUT, PAIR_TICKS, 2, 1, PAIR_LEFT)}[mode]
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run([str(GAME), *flags, "--frames", tmp, "--every", "1", "--ticks", str(ticks),
                         "--size", "960x540", "--camera", CAMERA], check=True)
@@ -73,7 +84,7 @@ def main(mode: str = "showcase") -> None:
     for f in frames[:lap]:
         changed |= np.abs(f.astype(int) - first).sum(2) > 0
     ys, xs = np.nonzero(changed)
-    x0, y0 = max(xs.min() - PAD, 0), max(ys.min() - PAD, 0)
+    x0, y0 = max(xs.min() - PAD, left), max(ys.min() - PAD, 0)
     x1, y1 = min(xs.max() + PAD + 1, first.shape[1]), min(ys.max() + PAD + 1, VIEW_H)
     print(f"crop {x0},{y0} to {x1},{y1}")
     imgs = [Image.fromarray(f[y0:y1, x0:x1]) for f in frames[:lap:every]]

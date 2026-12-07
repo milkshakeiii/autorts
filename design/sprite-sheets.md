@@ -554,7 +554,7 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - It beats its wings, flying or hovering, with its shadow on the ground under it, drawn over the units on the ground.
       - It lands where it could stand, or flies to the nearest such ground first. Its attacks and death in the air are the flying form's.
       - The horn leaves at the attack's firing frame from the points the eight-facing previews used, flies straight at 20 px a tick, and comes down to strike 6 px above the spot.
-    - **The battle** (`autorts --sprites`; Tab swaps the Megabeast for the beetle, or back; `--beetle` starts with it):
+    - **The battle** (`autorts --sprites`; Tab goes from the Megabeast to the beetle, then to the pair below, and back; `--beetle` starts with the beetle):
       - The beetle has no work, so it patrols between two posts by the patches.
       - At the first sight of the red side, its horn glows (its special). Then it takes off and fights from the air.
       - Every other round it comes down once it's lost half its health, fights on the ground and dies there; in the rounds between, it burns up in the air.
@@ -562,6 +562,12 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - [`previews/sprite_battle_beetle.gif`](../art-tests/nano-banana-sprites/previews/sprite_battle_beetle.gif) (`showcase_gif.py beetle`) is two rounds as the game draws them, 49 seconds.
     - **The sandbox** (`--sandbox`) has it beside the others. Its script flies onto the plateau, walks across it, flies off, and walks east.
       - *Claude's read:* walking up the ramp hugging its east edge, the beetle's back end is drawn 4 to 5 px over the plateau's top. The rock test allows 3 px, so the script keeps the beetle off the ramp.
+    - **Henry: "passes"** (2026-12-07).
+  - **The pair** (2026-12-07; `autorts --sprites --pair`, or Tab from the beetle's battle). Henry: "can you get me a gif of a megabeast and a beetle fighting frogs side my side, and the beetles takes off a flies back a bit after ~10s and then lands after ~10 more seconds?"
+    - The Megabeast and the beetle stand side by side, four tiles apart, guarding. Frogs (the red scouts) come at them in waves: four off the plateau, five from the north-west and south-west corners, then two waves of five round the plateau from the west edge.
+    - The beetle fights on the ground until 10 seconds in. Once its attack ends, it takes off, flies 3 tiles back (east, away from the frogs) and fights from the air. At 20 seconds it lands where it is and fights on the ground.
+    - *Claude's numbers:* the waves are set so the frogs keep coming for about 30 seconds and the pair outlasts them.
+    - [`previews/sprite_battle_pair.gif`](../art-tests/nano-banana-sprites/previews/sprite_battle_pair.gif) (`showcase_gif.py pair`) is one round as the game draws it, 36 seconds. Its crop starts a tile west of the plateau, so the frogs from the west walk in from its edge.
   - **Still to do for the beetle:**
     - Its work, when Henry says; a special for the flying form if it needs one.
     - Its jump: Henry's idea, the take-off then the landing, to cross a cliff on its way somewhere.

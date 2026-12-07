@@ -22,7 +22,8 @@
 //! the sim moves it as a flier, straight over cliffs and water, and it lands where it can
 //! stand, flying on to the nearest such ground first (`Wing`). Its horn flies straight,
 //! point-first. Henry: "yes and make it easy for me to switch between the megabeast and the
-//! beetle in the demo": in the battle, Tab swaps one for the other.
+//! beetle in the demo": in the battle, Tab swaps one for the other, then for the two side by
+//! side against frogs (`battle`).
 //!
 //! The scout and the Dinosaur jump cliffs (`jumps`); the Megabeast, which has no jump,
 //! takes the ramp. The sim doesn't know about jumps yet, so the demo plans a jumper's
@@ -1346,18 +1347,24 @@ impl SpriteDemo {
             return;
         }
         if let Some(b) = &self.battle {
-            if b.hero == "beetle2" {
+            if b.hero == "pair" {
+                text(fb, x, y, "SPRITE DEMO: THE MEGABEAST AND THE 2X2 BEETLE SIDE BY SIDE; FROGS COME IN WAVES.", palette::WHITE);
+            } else if b.hero == "beetle2" {
                 text(fb, x, y, "SPRITE DEMO: THE 2X2 BEETLE PATROLS AND ITS SCOUTS MINE; THE RED SIDE COMES FOR THEM.", palette::WHITE);
             } else {
                 text(fb, x, y, "SPRITE DEMO: THE MEGABEAST AND ITS SCOUTS MINE; THE RED SIDE COMES FOR THEM.", palette::WHITE);
             }
             text(fb, x, y + 14, "LEFT-CLICK OR DRAG: SELECT.  RIGHT-CLICK: MOVE, ATTACK A RED UNIT, OR MINE A PATCH.", palette::TEXT_DIM);
             text(fb, x, y + 26, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
-            if b.hero == "beetle2" {
+            if b.hero == "pair" {
+                text(fb, x, y + 38, "AT 10 SECONDS THE BEETLE TAKES OFF, FLIES BACK A LITTLE AND FIGHTS FROM THE AIR;", palette::TEXT_DIM);
+                text(fb, x, y + 50, "AT 20 IT LANDS.  T: TAKE OFF OR LAND.  WHEN EITHER SIDE IS GONE, EVERYONE COMES BACK.", palette::TEXT_DIM);
+                text(fb, x, y + 76, "TAB: SWITCH TO THE MEGABEAST", palette::WHITE);
+            } else if b.hero == "beetle2" {
                 text(fb, x, y + 38, "THE BEETLE'S HORN GLOWS AT THE FIRST SIGHT OF THEM; IT FLIES UP AND FIRES ITS HORN.", palette::TEXT_DIM);
                 text(fb, x, y + 50, "EVERY OTHER ROUND IT COMES DOWN, HURT, AND FIGHTS ON THE GROUND.  T: TAKE OFF OR LAND.", palette::TEXT_DIM);
                 text(fb, x, y + 62, "F, D, S: FIRE, JAB, GLOW.  WHEN EITHER SIDE IS GONE, EVERYONE COMES BACK.", palette::TEXT_DIM);
-                text(fb, x, y + 76, "TAB: SWITCH TO THE MEGABEAST", palette::WHITE);
+                text(fb, x, y + 76, "TAB: SWITCH TO THE MEGABEAST AND THE BEETLE TOGETHER", palette::WHITE);
             } else {
                 text(fb, x, y + 38, "THE MEGABEAST FLARES ITS CREST AT THE FIRST SIGHT OF THEM, LOBS CRYSTALS, AND GORES.", palette::TEXT_DIM);
                 text(fb, x, y + 50, "WHEN EITHER SIDE IS GONE, EVERYONE COMES BACK.  F, D, S, G: FIRE, GORE, FLARE, WORK.", palette::TEXT_DIM);

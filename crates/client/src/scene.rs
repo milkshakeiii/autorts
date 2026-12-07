@@ -275,7 +275,7 @@ impl Scene {
                     d.fly_selected();
                     true
                 }
-                // In the battle, the Megabeast for the beetle, or back.
+                // In the battle, the Megabeast for the beetle, the beetle for the pair, and back.
                 Key::EnemyUnits => {
                     d.switch_hero();
                     true
@@ -355,9 +355,10 @@ impl Scene {
     }
 
     /// The sprite demo's battle: the units on two sides, mining and fighting, with the
-    /// Megabeast for the blue side's hero, or the 2x2 beetle (`beetle`).
-    pub fn battle(beetle: bool) -> Scene {
-        Scene::Sprites(Box::new(SpriteDemo::battle_of(if beetle { "beetle2" } else { "megabeast" }, 0)))
+    /// Megabeast for the blue side's hero ("megabeast"), or the 2x2 beetle ("beetle2"); or the
+    /// two side by side against frogs ("pair").
+    pub fn battle(hero: &str) -> Scene {
+        Scene::Sprites(Box::new(SpriteDemo::battle_of(hero, 0)))
     }
 
     /// The sprite demo's showcase: the Megabeast walking, firing and working, for a GIF.

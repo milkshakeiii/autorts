@@ -17,8 +17,8 @@
 //!   the Megabeast and its scouts mining while red scouts and Dinosaurs come for them,
 //!   round after round. Select to move, attack a red unit or mine a patch, and with F,
 //!   attack, with D, gore, with S, flare, and with G, work. Tab swaps the Megabeast for the
-//!   2x2 beetle, or back; T has the beetle take off, or land. `--beetle`: start with the
-//!   beetle.
+//!   2x2 beetle, then for the two side by side against frogs, then back; T has the beetle
+//!   take off, or land. `--beetle`: start with the beetle; `--pair`: with the two.
 //! - `--sandbox`: the sprite demo's units on one side, to move, jump and act, as the
 //!   sprite demo was before its battle. Without a window (`--frames`, `--screenshot`)
 //!   they follow a script, jumping the cliffs and attacking at each stop.
@@ -74,6 +74,7 @@ fn main() -> ExitCode {
     let mut walks = false;
     let mut showcase = false;
     let mut beetle = false;
+    let mut two = false;
     let mut frames: Option<PathBuf> = None;
     let mut every: u64 = 12;
     let mut factions: Option<String> = None;
@@ -87,6 +88,7 @@ fn main() -> ExitCode {
             "--movement" => movement = true,
             "--sprites" => sprites = true,
             "--beetle" => beetle = true,
+            "--pair" => two = true,
             "--fight" => match value().parse() {
                 Ok(n) => fight = Some(n),
                 Err(_) => return fail("--fight needs a number from 1 to 6"),
@@ -126,7 +128,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --factions last|new|terran|zerg|FILE [--select ID] | --watch [--seed N] | --economy | --movement | --sprites [--beetle] | --sandbox | --showcase | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --factions last|new|terran|zerg|FILE [--select ID] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --pair] | --sandbox | --showcase | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.
@@ -163,7 +165,7 @@ fn main() -> ExitCode {
         None if walks => Scene::walks(),
         None if showcase => Scene::showcase(),
         None if sandbox => Scene::sprites(frames.is_some() || shot.is_some()),
-        None if sprites => Scene::battle(beetle),
+        None if sprites => Scene::battle(if two { "pair" } else if beetle { "beetle2" } else { "megabeast" }),
         None if fight.is_some() => match Scene::fight(fight.unwrap()) {
             Some(s) => s,
             None => return fail("--fight needs a number from 1 to 6"),

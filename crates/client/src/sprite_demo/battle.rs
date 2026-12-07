@@ -21,6 +21,14 @@
 //! takes off and fights from the air, firing its horn and jabbing. Every other round, once
 //! it's lost half its health, it comes down and fights on the ground, and dies there; in the
 //! rounds between, it dies in the air. So two rounds show all it does.
+//!
+//! Tab's third battle, the pair (`autorts --sprites --pair`), has the Megabeast and the beetle
+//! side by side, guarding, while frogs (the red scouts) come at them in three waves: off the
+//! plateau, then round it from the west. Henry: "can you get me a gif of a megabeast and a
+//! beetle fighting frogs side my side, and the beetles takes off a flies back a bit after ~10s
+//! and then lands after ~10 more seconds?" So here the beetle keeps to the ground until
+//! `PAIR_TAKES_OFF`, takes off, flies back a little way from the fight and fights from the
+//! air, and comes down where it is at `PAIR_LANDS`.
 
 use super::*;
 
@@ -70,7 +78,7 @@ pub(super) enum Job {
 const PATROL: [(i32, i32); 2] = [(27, 8), (27, 5)];
 
 /// Who starts where: sprite, side, tile, and job. The first is the blue side's hero, the
-/// Megabeast or the beetle (`HEROES`).
+/// Megabeast or the beetle (`hero_job`).
 const ROSTER: [(&str, u8, i32, i32, Job); 10] = [
     ("megabeast", BLUE, 27, 8, Job::Mine(3)),
     ("scout", BLUE, 30, 3, Job::Mine(0)),
@@ -84,9 +92,51 @@ const ROSTER: [(&str, u8, i32, i32, Job); 10] = [
     ("dinosaur", RED, 14, 8, Job::Hunt),
 ];
 
-/// The blue side's heroes, and their jobs: the Megabeast mines, and the beetle, which has no
-/// work, patrols beside the patches.
-pub(super) const HEROES: [(&str, Job); 2] = [("megabeast", Job::Mine(3)), ("beetle2", Job::Patrol(1))];
+/// The battles Tab goes through: with the Megabeast for the blue side's hero, with the
+/// beetle, and the pair (`PAIR`).
+pub(super) const HEROES: [&str; 3] = ["megabeast", "beetle2", "pair"];
+
+/// A hero's job: the Megabeast mines, and the beetle, which has no work, patrols beside the
+/// patches.
+fn hero_job(hero: &str) -> Job {
+    if hero == "beetle2" { Job::Patrol(1) } else { Job::Mine(3) }
+}
+
+/// The pair: the Megabeast and the beetle side by side, guarding, four tiles apart, and
+/// waves of frogs, with the ticks each waits before it sets off. Four wait on the plateau's
+/// east side and reach the pair first; five start in the north-west and south-west corners;
+/// and two waves of five start at the west edge, out of the GIF's view, the second a few
+/// seconds after the first, so they come round the plateau as the beetle lands. *Claude's
+/// numbers*, set so the frogs keep coming for half a minute and the pair outlasts them.
+const PAIR: [(&str, u8, i32, i32, Job, u32); 21] = [
+    ("megabeast", BLUE, 25, 5, Job::Guard, 0),
+    ("beetle2", BLUE, 25, 9, Job::Guard, 0),
+    ("scout", RED, 19, 5, Job::Hunt, TICKS_PER_SECOND),
+    ("scout", RED, 20, 6, Job::Hunt, TICKS_PER_SECOND),
+    ("scout", RED, 19, 7, Job::Hunt, TICKS_PER_SECOND),
+    ("scout", RED, 20, 8, Job::Hunt, TICKS_PER_SECOND),
+    ("scout", RED, 9, 1, Job::Hunt, TICKS_PER_SECOND),
+    ("scout", RED, 10, 2, Job::Hunt, TICKS_PER_SECOND),
+    ("scout", RED, 9, 12, Job::Hunt, TICKS_PER_SECOND),
+    ("scout", RED, 10, 13, Job::Hunt, TICKS_PER_SECOND),
+    ("scout", RED, 11, 12, Job::Hunt, TICKS_PER_SECOND),
+    ("scout", RED, 1, 5, Job::Hunt, TICKS_PER_SECOND),
+    ("scout", RED, 2, 7, Job::Hunt, TICKS_PER_SECOND),
+    ("scout", RED, 1, 9, Job::Hunt, TICKS_PER_SECOND),
+    ("scout", RED, 3, 11, Job::Hunt, TICKS_PER_SECOND),
+    ("scout", RED, 2, 3, Job::Hunt, TICKS_PER_SECOND),
+    ("scout", RED, 0, 4, Job::Hunt, 7 * TICKS_PER_SECOND),
+    ("scout", RED, 0, 6, Job::Hunt, 7 * TICKS_PER_SECOND),
+    ("scout", RED, 0, 8, Job::Hunt, 7 * TICKS_PER_SECOND),
+    ("scout", RED, 0, 10, Job::Hunt, 7 * TICKS_PER_SECOND),
+    ("scout", RED, 1, 12, Job::Hunt, 7 * TICKS_PER_SECOND),
+];
+
+/// In the pair: ticks into the round when the beetle takes off, when it lands, and how far
+/// back (east, away from the frogs) it flies once it's up.
+const PAIR_TAKES_OFF: u32 = 10 * TICKS_PER_SECOND;
+const PAIR_LANDS: u32 = 20 * TICKS_PER_SECOND;
+const PAIR_BACK: f32 = 3.0 * C;
 
 /// Ticks before the red side sets off, so a round opens on the blue side mining.
 const RED_WAITS: u32 = 3 * TICKS_PER_SECOND;
@@ -174,6 +224,8 @@ pub(super) struct Fighter {
     pub max: i32,
     /// Ticks until it can attack again.
     cooldown: u32,
+    /// Ticks into the round before it sets off.
+    from: u32,
     /// The enemy it's after.
     pub target: Option<u32>,
     pub job: Job,
@@ -196,7 +248,8 @@ pub(super) struct Battle {
     /// Ticks into the round, and since it was decided, once it is.
     t: u32,
     over: Option<u32>,
-    /// The blue side's hero (`HEROES`), and how many rounds have gone before this one.
+    /// The blue side's hero, or "pair" (`HEROES`), and how many rounds have gone before this
+    /// one.
     pub hero: &'static str,
     pub round: u32,
 }
@@ -210,12 +263,19 @@ impl SpriteDemo {
     /// The battle: the demo's units on two sides, mining and fighting, a round at a time, the
     /// Megabeast the blue side's hero.
     pub fn battle() -> SpriteDemo {
-        SpriteDemo::battle_of(HEROES[0].0, 0)
+        SpriteDemo::battle_of(HEROES[0], 0)
     }
 
-    /// The battle with a hero (`HEROES`), after some rounds.
+    /// The battle with a hero, or the pair (`HEROES`), after some rounds.
     pub fn battle_of(hero: &str, round: u32) -> SpriteDemo {
-        let (hero, hero_job) = HEROES.into_iter().find(|&(h, _)| h == hero).unwrap_or(HEROES[0]);
+        let hero = HEROES.into_iter().find(|&h| h == hero).unwrap_or(HEROES[0]);
+        let pair = hero == "pair";
+        let roster: Vec<(&str, u8, i32, i32, Job, u32)> = if pair {
+            PAIR.to_vec()
+        } else {
+            let from = |side| if side == RED { RED_WAITS } else { 0 };
+            ROSTER.iter().enumerate().map(|(n, &(name, side, x, y, job))| if n == 0 { (hero, side, x, y, hero_job(hero), 0) } else { (name, side, x, y, job, from(side)) }).collect()
+        };
         let mut d = SpriteDemo::new(false);
         let map = Map::parse(BATTLE_MAP).expect("the battle's map");
         let mut patches = Vec::new();
@@ -228,8 +288,7 @@ impl SpriteDemo {
         }
         let mut world = World::new(map, d.world.kinds.clone());
         let (mut looks, mut fighters) = (Vec::new(), Vec::new());
-        for (n, (name, side, tx, ty, job)) in ROSTER.into_iter().enumerate() {
-            let (name, job) = if n == 0 { (hero, hero_job) } else { (name, job) };
+        for (name, side, tx, ty, job, from) in roster {
             let k = world.kind_index(name).expect("a test unit");
             let pos = Pos::tile_center(tx, ty);
             world.spawn(k, side, pos);
@@ -237,7 +296,7 @@ impl SpriteDemo {
             let f = if side == BLUE { 2 } else { 6 };
             looks.push(Look::new(f, PACE.strides(&d.sprites.units[k]), STAND_AFTER, px(pos)));
             let st = stats(name);
-            fighters.push(Fighter { hp: st.hp, max: st.hp, cooldown: 0, target: None, job, sent: None, wait: 0, cried: false, flew: false, landed: false });
+            fighters.push(Fighter { hp: st.hp, max: st.hp, cooldown: 0, from, target: None, job, sent: None, wait: 0, cried: false, flew: false, landed: false });
         }
         d.hops = world.layers.iter().map(|l| jumps::hops(&world.map, l)).collect();
         d.trips = vec![None; world.units.len()];
@@ -247,10 +306,10 @@ impl SpriteDemo {
         d
     }
 
-    /// The battle starts over with the other hero (`Tab`).
+    /// The battle starts over with the next hero, or the pair (`Tab`).
     pub fn switch_hero(&mut self) {
         let Some(b) = &self.battle else { return };
-        let next = HEROES[(HEROES.iter().position(|&(h, _)| h == b.hero).unwrap_or(0) + 1) % HEROES.len()].0;
+        let next = HEROES[(HEROES.iter().position(|&h| h == b.hero).unwrap_or(0) + 1) % HEROES.len()];
         *self = SpriteDemo::battle_of(next, 0);
     }
 
@@ -338,7 +397,7 @@ impl SpriteDemo {
     pub(super) fn battle_step(&mut self) {
         let Some(b) = self.battle.as_mut() else { return };
         b.t += 1;
-        let (t, over) = (b.t, b.over);
+        let (t, over, pair) = (b.t, b.over, b.hero == "pair");
         if let Some(o) = over {
             if o >= ROUND_ENDS {
                 // Everyone comes back. The units' ids come out the same, so the selection holds.
@@ -350,6 +409,9 @@ impl SpriteDemo {
             }
             self.battle.as_mut().unwrap().over = Some(o + 1);
         }
+        if pair {
+            self.pair_step(t);
+        }
         for i in 0..self.world.units.len() {
             if self.alive(i) {
                 self.fight(i, t);
@@ -358,6 +420,33 @@ impl SpriteDemo {
         let side_left = |side: u8| (0..self.world.units.len()).any(|i| self.world.units[i].owner == side && self.alive(i) && !(side == BLUE && self.name_of(i) == "scout"));
         if over.is_none() && (!side_left(BLUE) || !side_left(RED)) {
             self.battle.as_mut().unwrap().over = Some(0);
+        }
+    }
+
+    /// The pair's beetle: on the ground until `PAIR_TAKES_OFF`, then up, and back a little way
+    /// from the fight before it fights from the air; down where it is at `PAIR_LANDS`. It
+    /// finishes an attack first, and once the player has told it to fly or land (`T`), it's
+    /// left to them.
+    fn pair_step(&mut self, t: u32) {
+        let Some(i) = (0..self.world.units.len()).find(|&i| self.world.units[i].owner == BLUE && self.sprite(i).flies()) else { return };
+        if !self.alive(i) || self.looks[i].act.is_some() || self.jumping(i) {
+            return;
+        }
+        let (f, wing) = (&self.fighters[i], self.looks[i].wing);
+        if t >= PAIR_TAKES_OFF && !f.flew && wing == Wing::Ground {
+            let p = px(self.world.units[i].pos);
+            self.halt(i);
+            self.take_off(i);
+            if let Wing::Rising(_) = self.looks[i].wing {
+                let back = ((p.0 + PAIR_BACK).min(self.world.map.width() as f32 * C - C), p.1);
+                self.looks[i].then = Some(to_pos(back));
+                let f = &mut self.fighters[i];
+                (f.flew, f.job, f.target) = (true, Job::Move, None);
+            }
+        } else if t >= PAIR_LANDS && !f.landed && wing == Wing::Up {
+            self.land(i);
+            let f = &mut self.fighters[i];
+            (f.landed, f.job) = (true, Job::Guard);
         }
     }
 
@@ -397,7 +486,7 @@ impl SpriteDemo {
             }
             return;
         }
-        if side == RED && t < RED_WAITS {
+        if t < self.fighters[i].from {
             return;
         }
         // Who it's after: the enemy it was told to attack; or the one it's after, while it's in
@@ -451,8 +540,8 @@ impl SpriteDemo {
             return;
         }
         // Then a flier takes off and fights from the air; every other round it comes down, hurt,
-        // and fights on.
-        if st.flies {
+        // and fights on. In the pair, it flies and lands when `pair_step` says.
+        if st.flies && self.battle.as_ref().is_some_and(|b| b.hero != "pair") {
             let (f, wing) = (&self.fighters[i], self.looks[i].wing);
             let round = self.battle.as_ref().map_or(0, |b| b.round);
             if !f.flew && wing == Wing::Ground {
@@ -697,16 +786,70 @@ mod tests {
             assert!(first.contains(&beetle(a)) || second.contains(&beetle(a)), "the beetle never showed its {a}");
         }
         assert!(!first.iter().chain(&second).any(|(n, _, _)| n == "megabeast"));
+        // Tab: the pair, then the Megabeast again.
+        d.switch_hero();
+        let b = d.battle.as_ref().unwrap();
+        assert_eq!((b.hero, b.round), ("pair", 0));
+        assert_eq!((d.name_of(0), d.name_of(1)), ("megabeast", "beetle2"));
         d.switch_hero();
         let b = d.battle.as_ref().unwrap();
         assert_eq!((b.hero, b.round), ("megabeast", 0));
         assert_eq!(d.name_of(0), "megabeast");
     }
 
+    /// The pair: the Megabeast and the beetle side by side. The beetle fights on the ground,
+    /// takes off about 10 seconds in, flies back east and fights from the air, then lands about
+    /// 20 seconds in and fights on the ground again; the frogs keep coming after it lands, and
+    /// the pair outlasts them.
+    #[test]
+    fn in_the_pair_the_beetle_flies_back_at_10_seconds_and_lands_at_20() {
+        let mut d = SpriteDemo::battle_of("pair", 0);
+        assert_eq!((d.name_of(0), d.name_of(1)), ("megabeast", "beetle2"));
+        assert!((2..d.world.units.len()).all(|j| d.name_of(j) == "scout" && d.world.units[j].owner == RED));
+        let (mut rose, mut fell) = (None, None);
+        let (mut before, mut between, mut after) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+        let (mut both_alive, mut frogs_late, mut ended) = (false, false, false);
+        for t in 0..60 * TICKS_PER_SECOND {
+            d.step();
+            if d.battle.as_ref().unwrap().t == 1 && t > 0 {
+                ended = true;
+                break;
+            }
+            // Ticks into the round, as `pair_step` counts them.
+            let t = d.battle.as_ref().unwrap().t;
+            let (l, p) = (&d.looks[1], px(d.world.units[1].pos));
+            if rose.is_none() && matches!(l.wing, Wing::Rising(_)) {
+                rose = Some((t, p));
+            }
+            if fell.is_none() && matches!(l.wing, Wing::Falling(_)) {
+                fell = Some((t, p));
+            }
+            let a = showing(&d, 1).2;
+            match (rose, fell) {
+                (None, _) => before.insert(a),
+                (Some(_), None) => between.insert(a),
+                _ => after.insert(a),
+            };
+            both_alive = d.alive(0) && d.alive(1);
+            frogs_late |= t >= PAIR_LANDS + 5 * TICKS_PER_SECOND && (2..d.world.units.len()).any(|j| d.alive(j));
+        }
+        let ((up, from), (down, to)) = (rose.expect("the beetle never took off"), fell.expect("the beetle never landed"));
+        assert!((PAIR_TAKES_OFF..PAIR_TAKES_OFF + 2 * TICKS_PER_SECOND).contains(&up), "it took off at {up}");
+        assert!((PAIR_LANDS..PAIR_LANDS + 2 * TICKS_PER_SECOND).contains(&down), "it landed at {down}");
+        assert!(to.0 - from.0 >= 2.0 * C, "it flew from {from:?} to {to:?}");
+        for (anims, when) in [(&before, "before taking off"), (&after, "after landing")] {
+            assert!(anims.contains("ranged") || anims.contains("melee"), "it didn't fight {when}: {anims:?}");
+        }
+        assert!(between.contains("air ranged") || between.contains("air melee"), "it didn't fight from the air: {between:?}");
+        assert!(frogs_late, "the frogs were gone before the beetle had fought on the ground");
+        assert!(ended && both_alive, "the round didn't end with the pair standing");
+    }
+
     #[test]
     #[ignore]
     fn timeline() {
-        let mut d = SpriteDemo::battle();
+        let hero = std::env::var("HERO").unwrap_or("megabeast".into());
+        let mut d = SpriteDemo::battle_of(&hero, 0);
         for t in 0..60 * TICKS_PER_SECOND {
             d.step();
             if t % 12 == 0 {

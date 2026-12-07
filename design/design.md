@@ -128,6 +128,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Buildings get a point cost the same way: what they do (attacking, detection, production slots, supply, gathering speed) and their HP cost points, and their resource cost, build time and depth bring it down (2026-12-06): "yes, you've got it. and HP too." Whether being smaller or larger is better is open: "I don't know. Maybe smaller is better?"
 - From units to a team (2026-12-06): the 12-04 idea stays ("that's the idea"), but the part before the counterability adjustment isn't a sum either: "the highest point-cost unit counts at full point cost, then the next one costs at (2/3) that, and then (2/3) that, and so forth? (2/3) of course being tunable." So units worth 30, 20 and 10 points count as 30 + 2/3 × 20 + 4/9 × 10. Buildings and research go in the same list: "buildings will be unlikely to be high up in the list. research techs might be high up in the list if they give big bonuses."
 - The goldfish still has a part, since it's "more about economy than about unit point cost" (2026-12-06). Proposed, with a question mark: "'raw strength' could be measured in point cost?" Counted before the discounts (2026-12-06, "before I guess, yeah"), so a unit's resource cost and build time show up in the goldfish only as fewer of it being fielded.
+- Start with the basic team cost alone (the discounted list), and see whether it's missing any fundamental balance levers (2026-12-06): "I think we should just start with the basic team cost and see if we think it's missing any fundamental balance levers that we need." The goldfish and counterability are open questions: "we might be able to do away with the economy goldfish thing entirely. let's leave it as an open question. heck, we might even be able to do away with counterability."
 - The minimum resource cost still splits as before (2026-12-06): the points from a unit's special abilities set its minimum energy cost, and the rest its minimum matter cost.
 - That point cost is for a single unit. A faction's cost isn't the sum of its units' (2026-12-06): "just a sum wouldn't make sense. what I described is just for a single unit, and then we need to decide on how we go from single costs to the team cost."
 
@@ -139,7 +140,8 @@ Asked one at a time.
 
 - How much matter (or energy) each extra production slot adds.
 
-- How a faction's cost comes from its units' point costs: being settled (see the 2026-12-06 entries above).
+- Whether the economy goldfish stays, and how it would combine with the list (2026-12-06). Its overlap with the list: gathering speed, production slots and supply are priced in both.
+- Whether counterability stays (2026-12-06).
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

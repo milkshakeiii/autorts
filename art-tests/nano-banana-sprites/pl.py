@@ -37,8 +37,10 @@ API = "https://api.pixellab.ai/v2"
 # to draw east's again (Henry: "for the east, we will need one without the scrape"), then 6 for
 # north's lunge and east's shallower dig (Henry: "Draw both"), then 15 for the gore on the rig,
 # 5 facings at 3 each (Henry: "it still doesn't look extremely vicious but it's better, let's
-# try it"), then 5 for its special from text, 5 facings at 1 each (Henry: "Crest-flare special").
-CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5 + 15 + 3 + 6 + 15 + 5
+# try it"), then 5 for its special from text, 5 facings at 1 each (Henry: "Crest-flare special"),
+# then 5 for the 2x2 beetle's eight-way turn and one facing redrawn (Henry: "i'll take a look at
+# the basic 2x2 beetl rotations").
+CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5 + 15 + 3 + 6 + 15 + 5 + 5
 USD_PER_GEN = 0.008
 
 

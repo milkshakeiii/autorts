@@ -120,6 +120,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Army building starts with the scoring, not the blueprint screen (2026-12-06).
 - Everything that makes a unit stronger costs points, and each thing's points are a balance lever (2026-12-06): "everything that makes a unit stronger costs points, and we just tune the points of each thing as a balance lever." The approximate contributions are first inferred from "a variety of simulations".
 - Proposed (2026-12-06, "I propose"): a unit starts from a raw point cost, and a minimum resource cost comes from that. The player can bring the point cost down by adding resource cost and tech depth. Tech depth also raises the maximum number of special abilities a unit can have ("I think").
+- That point cost is for a single unit. A faction's cost isn't the sum of its units' (2026-12-06): "just a sum wouldn't make sense. what I described is just for a single unit, and then we need to decide on how we go from single costs to the team cost."
 
 ## Open questions
 
@@ -128,6 +129,8 @@ Asked one at a time.
 - Sprites: after the soldier test, Nano Banana is for concept art and standing masters only (Henry watched its walks: none usable). PixelLab's Dinosaur walk passed Henry's gate ("very usable" with PixelLab's own walking template; "night and day" against Nano Banana). The rest of the PixelLab test is running. 3D models remain the fallback. Research summary in [`art.md`](art.md). Henry will run the hands-on test, [`art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md), with Claude Code on his computer, where the Gemini CLI is authenticated. It also tests PixelLab, which Henry has API access to, alone and turning Nano Banana's design.
 
 - How much matter (or energy) each extra production slot adds.
+
+- How a faction's cost comes from its units' point costs. (The 12-04 scheme, raw strength plus counterability, is one candidate; to come back to once a single unit's cost is settled.)
 
 Still to ask later:
 - Should deep-tech answers "penalize" you just as much as having an answer to everything in your opening set does? (Henry's question.)

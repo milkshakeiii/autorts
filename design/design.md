@@ -125,6 +125,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Research is priced by how much it improves units, and its own resource cost, research time and tech depth bring its points down the same way (2026-12-06): "i think we can price the research based on how much it improves units. yes to research having those factors accounted for."
 - No floor: the discounts can take a unit's points to zero (2026-12-06): "I don't see any reason to add a floor unless it's a very low floor. Zero works."
 - How many special abilities a unit can have goes up with its tech depth: "1-3-5-anynumber". Basic attacks and gathering don't count (2026-12-06). The 1 is for depth 0 (a unit trained at a starting building), so depth 1 (a Marine) allows 3, depth 2 allows 5, and depth 3 or more any number.
+- Buildings get a point cost the same way: what they do (attacking, detection, production slots, supply, gathering speed) and their HP cost points, and their resource cost, build time and depth bring it down (2026-12-06): "yes, you've got it. and HP too." Whether being smaller or larger is better is open: "I don't know. Maybe smaller is better?"
 - That point cost is for a single unit. A faction's cost isn't the sum of its units' (2026-12-06): "just a sum wouldn't make sense. what I described is just for a single unit, and then we need to decide on how we go from single costs to the team cost."
 
 ## Open questions

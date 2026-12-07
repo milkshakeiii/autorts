@@ -135,6 +135,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - That point cost is for a single unit. A faction's cost isn't the sum of its units' (2026-12-06): "just a sum wouldn't make sense. what I described is just for a single unit, and then we need to decide on how we go from single costs to the team cost."
 - The scoring only needs to be roughly right before we start designing teams with it, and it's judged from those teams, not from the StarCraft-like factions (2026-12-06, after draft 4 priced Terran and Zerg): "I think we just want to get something in approximately the right shape and then start designing teams with it and thinking about it from that perspective rather than from our starcraft teams, which come from a different game than ours after all."
 - Research and buildings keep the same resource discount as units for now, even though their cost is paid once (2026-12-06). Claude pointed out that this may make them the cheapest place to put a team's strength; Henry: "leave it and see whether it actually is exploitable."
+- Teams get designed on the game's own army-building screen, with live points, built now (2026-12-06): "I know we're building it on rules we expect to change, but I don't think we expect the whole shape of the rules to change, and getting a good iteration feel for me designing the teams is almost the same problem as getting a good feel for players using the army building screen, so that UI work is worth it."
 
 ## Open questions
 

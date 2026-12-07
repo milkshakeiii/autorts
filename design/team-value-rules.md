@@ -160,7 +160,7 @@ Henry (2026-12-06): "we might be able to do away with the economy goldfish thing
 ## Open
 
 - Whether something has to price timing and production, from the Zergling rush (section 7.1). The parked goldfish is one way.
-- How research and buildings should compare their one-time cost to the minimum (section 7.2).
+- Research and buildings pay their cost once but get the same resource discount as units, which may make them the cheapest place to put a team's strength (section 7.2). Henry (2026-12-06): "leave it and see whether it actually is exploitable."
 - Size for buildings.
 - Shared cooldowns between attacks, if that becomes a feature (Henry's example of something that shouldn't be a straight product).
 - Every lever's value.

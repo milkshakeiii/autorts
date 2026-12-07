@@ -540,6 +540,7 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - How high it starts: from the ground, 10 px above the ground (Claude's guess). In the air, that plus how far the landing drops the flier to its standing spot. It comes down to 6 px above the ground at the spot, where a target's body would be.
     - *Claude's read:* in every facing the horn points the way it flies, its shadow runs under it, and the three splinters burst on the spot. From the air it starts 29 to 33 px above the ground, so a shot at a spot north travels only a short way up the screen: it comes down about 23 px on the way.
     - [`previews/beetle2_horn_shot_ground.gif`](../art-tests/nano-banana-sprites/previews/beetle2_horn_shot_ground.gif), [`previews/beetle2_horn_shot_air.gif`](../art-tests/nano-banana-sprites/previews/beetle2_horn_shot_air.gif).
+    - **Henry: "It passes"** (2026-12-07).
   - **Still to do for the beetle:**
     - Export to the demo, with its horn shot, and the team mask telling the violet crystals from the blue band. The flying form's north is blue under its wing cases, which the mask will take as band.
     - Its work, when Henry says; a special for the flying form if it needs one.

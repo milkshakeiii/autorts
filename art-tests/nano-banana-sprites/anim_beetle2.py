@@ -16,6 +16,9 @@ rigged Megabeast's crystal shot and death were. The west side is mirrored in the
                                                  # air_ranged, air_melee, air_death (and melee rerolls)
     python anim_beetle2.py flight_gif            # previews/beetle2_flight.gif: take-off, flying, landing
     python anim_beetle2.py air_gif               # previews/beetle2_air.gif: the flying form's attacks and death
+    python anim_beetle2.py draw_fly6 [KIND ...] [DIR ...]   # hover and the air clips again, from stance_fly6
+    python anim_beetle2.py air6_gif              # previews/beetle2_air_fly6.gif: those, as air_gif
+    python anim_beetle2.py flight6_gif           # previews/beetle2_flight_fly6.gif: take-off, wing beats, landing
 
 The ground beetle's horn jab is drawn from the rig where text lost its head (rig_beetle2.py jab).
 
@@ -700,6 +703,36 @@ def draw_fly(kind: str, directions: list[str] | None = None, tag: str = "") -> N
             pmm(kind, d, FLY_STANCE / f"{d}.png", FLY_STANCE / f"{d}.png", FLY_POSE, tag)
 
 
+# The flying form drawn again from the flying pictures Henry passed ("beetle2_fly6_stance passes";
+# raw/pixellab/beetle2/stance_fly6), each on the landing's 160 px canvas where the take-off
+# (land_beetle2.py, played backwards) leaves it, so a clip starts where the take-off ends. The
+# texts are the ones in use: south and north keep their rerolls' (r2, r3). Saved as <kind>_f6.
+F6 = "f6"
+F6_KINDS = ("hover", "air_ranged", "air_melee", "air_death")
+for _k in F6_KINDS:
+    for _d, _old in (("south", "r2"), ("north", "r3")):
+        if f"{_k}_{_old}_{_d}" in CLIP_TEXT:
+            CLIP_TEXT[f"{_k}_{F6}_{_d}"] = CLIP_TEXT[f"{_k}_{_old}_{_d}"]
+        elif f"{_k}_r2_{_d}" in CLIP_TEXT:
+            CLIP_TEXT[f"{_k}_{F6}_{_d}"] = CLIP_TEXT[f"{_k}_r2_{_d}"]
+
+
+def fly6_frame(d: str) -> Path:
+    """The passed flying picture facing d on the landing's canvas: clips/start_fly6/<d>.png."""
+    import land_beetle2 as L
+    out = CLIPS / "start_fly6" / f"{d}.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    L.fly_picture(d).save(out)
+    return out
+
+
+def draw_fly6(kinds: list[str] | None = None, directions: list[str] | None = None) -> None:
+    for kind in kinds or F6_KINDS:
+        for d in directions or DIRS5:
+            first = fly6_frame(d)
+            pmm(kind, d, first, first if kind == "hover" or AIR.get(kind) else None, FLY_POSE, F6)
+
+
 def _frames(folder: Path) -> list[np.ndarray]:
     return [np.asarray(Image.open(folder / f"{k}.png").convert("RGBA")) for k in range(40)
             if (folder / f"{k}.png").exists()]
@@ -825,7 +858,10 @@ def flight_gif(tag: dict | None = None, scale: int = 3, name: str = "beetle2_fli
     return p
 
 
-def air_gif(scale: int = 3, name: str = "beetle2_air.gif") -> Path:
+USE_F6 = {k: {"*": f"clip:{F6}"} for k in F6_KINDS}
+
+
+def air_gif(scale: int = 3, name: str = "beetle2_air.gif", use: dict | None = None, note: str = "") -> Path:
     """The flying form in action, in the 8 facings (the west side flipped), at 10 fps: wing
     beats, its ranged attack, wing beats, its horn jab twice, wing beats, then it burns up. All
     are drawn from the same flying picture on one canvas, so they line up as drawn."""
@@ -836,8 +872,9 @@ def air_gif(scale: int = 3, name: str = "beetle2_air.gif") -> Path:
         src = MIRROR.get(d, d)
         seq, what = [], []
         for title, kind, reps in acts:
-            use = USE.get(kind, {"*": "clip:"})
-            f = anim_frames(kind, src, use.get(src, use["*"])) if kind in USE else _frames(CLIPS / kind / src)
+            uses = use or USE
+            u = uses.get(kind, {"*": "clip:"})
+            f = anim_frames(kind, src, u.get(src, u["*"])) if kind in uses else _frames(CLIPS / kind / src)
             seq += f * reps
             what += [title] * (len(f) * reps)
         if not seq:
@@ -858,8 +895,54 @@ def air_gif(scale: int = 3, name: str = "beetle2_air.gif") -> Path:
     for t in range(n):
         im = Image.new("RGB", (cols * (cw + PAD) + PAD, rows * (ch + PAD) + PAD + 26), (30, 30, 30))
         dr = ImageDraw.Draw(im)
-        dr.text((PAD, 4), f"2x2 beetle flying, PixMiniMax: {whats[t]}. x{scale}, 10 fps", fill=(240, 240, 240),
+        dr.text((PAD, 4), f"2x2 beetle flying, PixMiniMax{note}: {whats[t]}. x{scale}, 10 fps", fill=(240, 240, 240),
                 font=big)
+        for i, dd in enumerate(dirs):
+            x0, y0 = PAD + (i % cols) * (cw + PAD), 26 + PAD + (i // cols) * (ch + PAD)
+            dr.text((x0 + 2, y0 + 2), names[dd], fill=(200, 200, 160), font=big)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=ck.GROUND)
+            b = ck.up(fr[dd][t], scale)
+            im.paste(b, (x0, y0 + TOP), b)
+        out.append(im)
+    p = HERE / "previews" / name
+    ck.save_gif(out, p, 1000 // ck.FPS)
+    print(p, out[0].size, n, "frames")
+    return p
+
+
+def flight6_gif(scale: int = 2, loops: int = 3, name: str = "beetle2_flight_fly6.gif") -> Path:
+    """The flight from the passed flying pictures, in the 8 facings (the west side flipped), at
+    10 fps: standing, the take-off (the landing backwards), the wing-beat loop, the landing,
+    standing. All on the landing's canvas, so they line up as drawn."""
+    import land_beetle2 as L
+    fr, names, whats = {}, {}, None
+    for d in ck.DIRS:
+        src = MIRROR.get(d, d)
+        if not (CLIPS / f"hover_{F6}" / src / "0.png").exists():
+            continue
+        land = [np.asarray(im) for im in L.drawn(src)]
+        ground = np.asarray(L.ground_picture(src))
+        hover = _frames(CLIPS / f"hover_{F6}" / src)
+        seq = [ground] * 5 + land[::-1] + hover * loops + land + [ground] * 5
+        what = (["standing"] * 5 + [f"take-off {k + 1}" for k in range(len(land))]
+                + [f"flying {k + 1}" for k in range(len(hover))] * loops
+                + [f"landing {k + 1}" for k in range(len(land))] + ["standing"] * 5)
+        fr[d] = [f[:, ::-1] for f in seq] if src != d else seq
+        names[d] = d if src == d else f"{d} ({ck.SHORT[src]} flipped)"
+        whats = whats or what
+    dirs = list(fr)
+    n = min(len(s) for s in fr.values())
+    H, W = fr[dirs[0]][0].shape[:2]
+    cols, TOP, PAD = 4, 22, 6
+    rows = -(-len(dirs) // cols)
+    cw, ch = W * scale, H * scale + TOP
+    big = ck.soldier.font(15)
+    out = []
+    for t in range(n):
+        im = Image.new("RGB", (cols * (cw + PAD) + PAD, rows * (ch + PAD) + PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        dr.text((PAD, 4), f"2x2 beetle from the passed flying pictures: {whats[t]}. The take-off is the landing "
+                          f"backwards; the wing beats are PixMiniMax. x{scale}, 10 fps", fill=(240, 240, 240), font=big)
         for i, dd in enumerate(dirs):
             x0, y0 = PAD + (i % cols) * (cw + PAD), 26 + PAD + (i // cols) * (ch + PAD)
             dr.text((x0 + 2, y0 + 2), names[dd], fill=(200, 200, 160), font=big)
@@ -889,4 +972,7 @@ if __name__ == "__main__":
      "draw_fly": lambda: draw_fly(args[0], [a for a in args[1:] if a not in TAGS],
                                   next((a for a in args[1:] if a in TAGS), "")),
      "fly_set": fly_set_sheet,
+     "draw_fly6": lambda: draw_fly6([a for a in args if a in F6_KINDS] or None, [a for a in args if a in ck.DIRS] or None),
+     "air6_gif": lambda: air_gif(2, "beetle2_air_fly6.gif", USE_F6, " from the passed flying pictures"),
+     "flight6_gif": flight6_gif,
      "gif": lambda: gif(args[0])}.get(cmd, lambda: print(__doc__))()

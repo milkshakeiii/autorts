@@ -496,6 +496,19 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - [`previews/beetle2_land_rig.png`](../art-tests/nano-banana-sprites/previews/beetle2_land_rig.png), every frame then the standing picture; moving, all eight facings: [`previews/beetle2_land_rig.gif`](../art-tests/nano-banana-sprites/previews/beetle2_land_rig.gif), and the take-off, the same played backwards: [`previews/beetle2_takeoff_rig.gif`](../art-tests/nano-banana-sprites/previews/beetle2_takeoff_rig.gif). Each holds the flying picture before and the standing one after, so a jump at either end shows.
   - PixelLab: 20 more generations, 715 used.
   - **Henry: "pass. cool. one small backlog item: fix the way the horns grow or shrink a bit. i'm pretty happy with that overall though."** *Claude's measure:* the flying pictures' horn is 1.2 to 1.3 times as long as the standing pictures', and 2 times facing north. The item is in [`../FIRST_PLAYABLE.md`](../FIRST_PLAYABLE.md); the lessons are in [`rigging.md`](rigging.md), a move between two pictures.
+  - **Henry: "yes, redraw them. oh, one more backlog item: the number of crystaline bumps on its back. that number changes when it should really always be consistent."** The crystal count is in [`../FIRST_PLAYABLE.md`](../FIRST_PLAYABLE.md).
+  - **The flying form drawn again from the passed flying pictures** (2026-12-07; `anim_beetle2.py draw_fly6`). PixMiniMax drew the wing-beat loop, the ranged attack, the horn jab and the death: 5 facings at 1 generation each, the west side mirrored.
+    - Each starts from the flying picture on the landing's 160 px canvas, where the take-off leaves it.
+    - The texts are the ones in use, with south's and north's rerolls.
+    - *Claude's read:*
+      - The wings beat with the body held still, six legs showing, in every facing.
+      - Both attacks bring the horn level and back. The ranged attack fires a white streak (a lilac beam facing south and north), and the horn grows back. The jab thrusts the horn out.
+      - Facing north-east, both attacks swing the horn round to point right across the picture, not up and to the right.
+      - Facing north, the jab is a lunge of the body, as its text asks.
+      - The death bursts into magenta flame, blackens and crumbles to embers in all five.
+    - *Claude's measure:* the take-off's end and the wing beats' last frame both sit on the flying picture with no shift.
+    - [`previews/beetle2_air_fly6.gif`](../art-tests/nano-banana-sprites/previews/beetle2_air_fly6.gif) plays wing beats, the ranged attack, the jab twice and burning up, as `beetle2_air.gif` did. [`previews/beetle2_flight_fly6.gif`](../art-tests/nano-banana-sprites/previews/beetle2_flight_fly6.gif) plays standing, the take-off, three loops of wing beats, the landing, and standing.
+  - PixelLab: 20 more generations, 735 used.
   - **Still to do for the beetle:**
     - The horn it fires, as a projectile sprite.
     - Export to the demo, with the team mask telling the violet crystals from the blue band. The flying form's north is blue under its wing cases, which the mask will take as band.

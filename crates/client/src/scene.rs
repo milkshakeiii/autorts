@@ -242,6 +242,10 @@ impl Scene {
                     d.gore_selected();
                     true
                 }
+                Key::Letter('S') => {
+                    d.special_selected();
+                    true
+                }
                 Key::Letter('G') => {
                     d.work_selected();
                     true

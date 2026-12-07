@@ -6,8 +6,9 @@
 //!
 //! Left-click or drag to select, right-click to move, F to attack in place (the
 //! Megabeast's crystal shot, the only attack so far), D to attack in melee in place (the
-//! Megabeast's tusk gore), G to work in place until moved (the Megabeast's dig, the only
-//! work so far). A walk advances by distance
+//! Megabeast's tusk gore), S to make its special in place (the Megabeast's crest flare), G
+//! to work in place until moved (the Megabeast's dig, the only work so far). A walk
+//! advances by distance
 //! moved, one frame per stride of the unit's facing (`design/sprite-sheets.md`,
 //! section 3), and a unit that stops stands in its last facing. The walks scene
 //! (`walks`, `--walks`) shows every facing's walk at other paces too (`Pace`).
@@ -184,25 +185,28 @@ struct Look {
     vel: (f32, f32),
     /// The jump frame showing, while it jumps.
     air: Option<usize>,
-    /// Which attack it makes, and ticks into it, while it attacks.
-    act: Option<(Attack, u32)>,
+    /// Which act it makes (an attack or its special), and ticks into it, while it acts.
+    act: Option<(Act, u32)>,
     /// Ticks into its work, while it works: it loops until the unit moves.
     work: Option<u32>,
 }
 
-/// A unit's attacks: its crystal shot, say, or its gore.
+/// What a unit does once, in place: its attacks (its crystal shot, say, or its gore) and its
+/// special (its crest flare).
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Attack {
+enum Act {
     Ranged,
     Melee,
+    Special,
 }
 
-impl Attack {
+impl Act {
     /// Its frames in each facing for a kind of unit.
     fn frames(self, s: &UnitSprites) -> &[Vec<Frame>; 8] {
         match self {
-            Attack::Ranged => &s.attack,
-            Attack::Melee => &s.melee,
+            Act::Ranged => &s.attack,
+            Act::Melee => &s.melee,
+            Act::Special => &s.special,
         }
     }
 }
@@ -390,7 +394,7 @@ impl SpriteDemo {
         let id = u.id;
         match SHOWCASE[beat % SHOWCASE.len()] {
             Beat::Go(tx, ty) => self.order(&[id], Pos::tile_center(tx, ty)),
-            Beat::Fire => self.attack(&[id], Attack::Ranged),
+            Beat::Fire => self.act(&[id], Act::Ranged),
             Beat::Work => {
                 self.world.order_stop(&[id]);
                 self.looks[i].work = Some(0);
@@ -656,7 +660,7 @@ impl SpriteDemo {
                 // Units with an attack make it once at each stop, in the facing they
                 // arrived in.
                 if idle && !fired {
-                    self.attack(&ids, Attack::Ranged);
+                    self.act(&ids, Act::Ranged);
                     self.legs[g].2 = true;
                 } else if idle && stood + 1 >= LEG_PAUSE {
                     let (tx, ty) = legs[next % legs.len()];
@@ -781,7 +785,7 @@ impl SpriteDemo {
     /// just put them in".
     pub fn fire_selected(&mut self) {
         let ids = self.selected.clone();
-        self.attack(&ids, Attack::Ranged);
+        self.act(&ids, Act::Ranged);
     }
 
     /// The selected units that have a melee attack stop and make it once, in place, facing
@@ -790,18 +794,26 @@ impl SpriteDemo {
     /// make it more vicious".
     pub fn gore_selected(&mut self) {
         let ids = self.selected.clone();
-        self.attack(&ids, Attack::Melee);
+        self.act(&ids, Act::Melee);
     }
 
-    /// These units, those that have this attack, stop and make it once, in place.
-    fn attack(&mut self, ids: &[u32], attack: Attack) {
+    /// The selected units that have a special stop and make it once, in place, facing the
+    /// way they face (`S`). So far only the Megabeast has one: its crest flares. Henry:
+    /// "Into the demo".
+    pub fn special_selected(&mut self) {
+        let ids = self.selected.clone();
+        self.act(&ids, Act::Special);
+    }
+
+    /// These units, those that have this act, stop and make it once, in place.
+    fn act(&mut self, ids: &[u32], act: Act) {
         for i in 0..self.world.units.len() {
             let (id, kind) = (self.world.units[i].id, self.world.units[i].kind);
-            if !ids.contains(&id) || self.trips[i].is_some() || attack.frames(&self.sprites.units[kind])[self.looks[i].facing].is_empty() {
+            if !ids.contains(&id) || self.trips[i].is_some() || act.frames(&self.sprites.units[kind])[self.looks[i].facing].is_empty() {
                 continue;
             }
             self.world.order_stop(&[id]);
-            (self.looks[i].act, self.looks[i].work) = (Some((attack, 0)), None);
+            (self.looks[i].act, self.looks[i].work) = (Some((act, 0)), None);
         }
     }
 
@@ -891,9 +903,8 @@ impl SpriteDemo {
         text(fb, x, y + 14, "LEFT-CLICK OR DRAG: SELECT.  RIGHT-CLICK: MOVE.", palette::TEXT_DIM);
         text(fb, x, y + 26, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
         text(fb, x, y + 38, "SCOUTS AND DINOSAURS JUMP CLIFFS; THE MEGABEAST TAKES THE RAMP.", palette::TEXT_DIM);
-        text(fb, x, y + 50, "F: THE MEGABEAST FIRES ITS CRYSTAL SHOT (NO PROJECTILE YET).", palette::TEXT_DIM);
-        text(fb, x, y + 62, "D: THE MEGABEAST GORES WITH ITS TUSKS (ITS MELEE ATTACK).", palette::TEXT_DIM);
-        text(fb, x, y + 74, "G: THE MEGABEAST WORKS (DIGS) UNTIL MOVED, OR G AGAIN.", palette::TEXT_DIM);
+        text(fb, x, y + 50, "THE MEGABEAST: F FIRES ITS CRYSTAL SHOT (NO PROJECTILE YET).  D GORES WITH ITS TUSKS (MELEE).", palette::TEXT_DIM);
+        text(fb, x, y + 62, "S FLARES ITS CREST (ITS SPECIAL).  G WORKS (DIGS) UNTIL MOVED, OR G AGAIN.", palette::TEXT_DIM);
         let mut counts: Vec<(String, usize)> = Vec::new();
         for u in self.world.units.iter().filter(|u| self.selected.contains(&u.id)) {
             let name = self.world.kinds[u.kind].name.to_uppercase();
@@ -908,7 +919,7 @@ impl SpriteDemo {
             let parts: Vec<String> = counts.iter().map(|(n, c)| format!("{c} {n}")).collect();
             format!("SELECTED: {}", parts.join(", "))
         };
-        text(fb, x, y + 92, &sel, palette::WHITE);
+        text(fb, x, y + 80, &sel, palette::WHITE);
     }
 }
 
@@ -1124,7 +1135,7 @@ mod tests {
         for _ in 0..(n as u32 * TICKS_PER_SECOND / ACT_FPS + 2) {
             d.step();
             if let Some((a, t)) = d.looks[i].act {
-                assert_eq!(a, Attack::Ranged);
+                assert_eq!(a, Act::Ranged);
                 shown.push(act_frame(t));
             }
         }
@@ -1173,6 +1184,38 @@ mod tests {
         assert_eq!(d.world.units[i].pos, start, "in place");
         assert_eq!(d.frame(i), &d.sprites.units[k].stand[facing], "stands again");
         assert!(d.looks.iter().enumerate().all(|(j, l)| j == i || l.act.is_none()), "only the Megabeast gores");
+    }
+
+    /// S has a selected Megabeast flare its crest in place, its special's frames in order,
+    /// then stand again, in every facing. A unit with no special ignores it.
+    #[test]
+    fn the_megabeast_flares_its_crest_in_place_then_stands() {
+        let mut d = SpriteDemo::new(false);
+        let mega = d.ids_of("megabeast")[0];
+        let i = d.world.units.iter().position(|u| u.id == mega).unwrap();
+        let k = d.world.units[i].kind;
+        assert!(d.sprites.units[k].special.iter().all(|m| m.len() == 8), "in every facing");
+        let scout = d.ids_of("scout")[0];
+        d.selected = vec![mega, scout];
+        for facing in 0..8 {
+            (d.looks[i].facing, d.looks[i].want) = (facing, facing);
+            d.special_selected();
+            let start = d.world.units[i].pos;
+            let n = d.sprites.units[k].special[facing].len();
+            let mut shown = Vec::new();
+            for _ in 0..(n as u32 * TICKS_PER_SECOND / ACT_FPS + 2) {
+                d.step();
+                if d.looks[i].act.is_some() {
+                    let f = d.frame(i);
+                    shown.push(d.sprites.units[k].special[facing].iter().position(|m| m == f).expect("a special frame"));
+                }
+            }
+            shown.dedup();
+            assert_eq!(shown, (0..n).collect::<Vec<_>>(), "every frame, in order, facing {facing}");
+            assert_eq!(d.world.units[i].pos, start, "in place");
+            assert_eq!(d.frame(i), &d.sprites.units[k].stand[facing], "stands again");
+            assert!(d.looks.iter().enumerate().all(|(j, l)| j == i || l.act.is_none()), "only the Megabeast flares");
+        }
     }
 
     /// G has a selected Megabeast work in place, its dig looping frame by frame, until G

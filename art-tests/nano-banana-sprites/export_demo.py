@@ -65,8 +65,11 @@ UNITS = {
     # "alright put a backlog item to fix those grey pixels in the east facing and put it in".
     # Its melee attack, the gore PixelLab drew from rig3d.py's rig (north lunges instead).
     # Henry: "put it in the demo and make a backlog item to make it more vicious".
+    # Its special, the crest flaring, PixMiniMax drew from text like the crystal shot.
+    # Henry: "Into the demo".
     "megabeast": dict(speed=36, size=4, tail_north=False, stand="rig3d", walk=("rig3d", "walk"), jump=None,
-                      attack=("megabeast_se", "rig", "ranged"), work="dig", melee="gore"),
+                      attack=("megabeast_se", "rig", "ranged"), work="dig", melee="gore",
+                      special=("megabeast_se", "rig", "special")),
 }
 
 
@@ -201,13 +204,12 @@ def main() -> None:
             if cut(stand) and jump is not None and not cut(jump[0]):
                 print(f"{unit} {facing}: the standing picture runs off its canvas; standing in the jump's first frame")
                 stand = jump[0]
-            attack = None
-            if cfg.get("attack"):
-                au, ar, ak = cfg["attack"]
-                attack = char(au, ar)["anims"][(ak, facing)]
+            # Drawn by PixMiniMax from text: its attack (ranged) and its special.
+            attack, special = [char(*cfg[k][:2])["anims"][(cfg[k][2], facing)] if cfg.get(k) else None
+                               for k in ("attack", "special")]
             work = rig3d_act(unit, facing, cfg.get("work"))
             melee = rig3d_act(unit, facing, cfg.get("melee"))
-            made[facing] = (stand, walk, jump, tail, attack, work, melee)
+            made[facing] = (stand, walk, jump, tail, attack, work, melee, special)
             if facing != "north" and facing != "north-east":
                 s = measure_stride(walk, facing)
                 strides[(unit, facing)] = s if s else 4.0
@@ -215,13 +217,14 @@ def main() -> None:
         strides[(unit, "north-east")] = strides[(unit, "south-east")]
         for facing in FACINGS:
             src = MIRROR.get(facing, facing)
-            stand, walk, jump, tail, attack, work, melee = made[src]
+            stand, walk, jump, tail, attack, work, melee, special = made[src]
             if facing in MIRROR:
                 stand, walk = flip(stand), [flip(f) for f in walk]
                 jump = [flip(f) for f in jump] if jump else None
                 attack = [flip(f) for f in attack] if attack else None
                 work = [flip(f) for f in work] if work else None
                 melee = [flip(f) for f in melee] if melee else None
+                special = [flip(f) for f in special] if special else None
             strides[(unit, facing)] = strides[(unit, src)]
             sx, sy = body_x(stand), _feet(stand, tail)[1]
             frames.append((unit, facing, "stand", 0, stand, sx, sy, feet_info(stand, tail, sx, sy)))
@@ -234,14 +237,16 @@ def main() -> None:
                 jx = body_x(jump[0])
                 for i, f in enumerate(jump):
                     frames.append((unit, facing, "jump", i, f, jx, jy, feet_info(f, tail, jx, jy)))
-            if attack:
+            for name, act in (("attack", attack), ("special", special)):
+                if not act:
+                    continue
                 # PixMiniMax drew it on a bigger canvas than the standing picture it
                 # started from: it stands where the standing picture sits in its first and
                 # last frames, as it ends standing.
-                ox, oy = _place_anim(stand, attack)
+                ox, oy = _place_anim(stand, act)
                 tx, ty = sx + ox, sy + oy
-                for i, f in enumerate(attack):
-                    frames.append((unit, facing, "attack", i, f, tx, ty, feet_info(f, tail, tx, ty)))
+                for i, f in enumerate(act):
+                    frames.append((unit, facing, name, i, f, tx, ty, feet_info(f, tail, tx, ty)))
             # The rig's acts are drawn on the standing picture's canvas, feet planted: they
             # stand where the standing picture does.
             for name, act in (("work", work), ("melee", melee)):

@@ -129,6 +129,8 @@ A rig fixes that by construction:
 
 ## Using it for other units (Claude's proposals, untried)
 
+- **The 2x2 beetle is the second unit on this route** (2026-12-06; [`../art-tests/nano-banana-sprites/rig_beetle2.py`](../art-tests/nano-banana-sprites/rig_beetle2.py)). It sets rig3d.py's module globals to its own body, gait sizes, points and pins, and reuses the projection, pinning, hiding and drawing. Only its skeleton and fit are its own, since rig3d.py's name the Megabeast's parts.
+
 - **Two- and four-legged units:** the same route with their own skeleton and gait. A rig pays off most where the template walk doesn't: six legs, odd body plans, a walk that must match a turn.
 - **Other actions:** an attack or a death could be posed once in 3D and drawn the same way in every facing.
 - **The code:** `rig3d.py` holds the Megabeast's skeleton, gait, observed points and pins inline. For the next unit, move those into per-unit data and keep the fitting, pinning, checking and previews shared.

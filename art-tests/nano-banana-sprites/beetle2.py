@@ -19,6 +19,15 @@ put to Henry before drawing, for him to judge on the rotations:
     python beetle2.py turn [PICK]      # PixelLab's eight-way turn from a pick (default: Claude's)
     python beetle2.py sheet_turn       # previews/beetle2_turn.png and beetle2_turn_domed.png
     python beetle2.py turn_gif         # previews/beetle2_turn.gif: both turns, facing by facing
+    python beetle2.py stance           # the standing pictures: five of the turn's, the west side mirrored
+    python beetle2.py fly N WINGS      # Nano Banana draws N flying masters from the pick (WINGS: amber, lilac)
+    python beetle2.py fly_extract      # nb-pixel extracts each, its shell the size of the ground beetle's
+    python beetle2.py sheet_fly        # previews/beetle2_fly_masters.png
+
+Henry, on the pick: "yeah a beetle with wings beneath its shell like a ladybug would be perfect
+because we need creatures that can transform into flying versions of themselves. that will
+cover the 2x2 flying beetle we need then too." So the beetle is also the set's 2x2 flier: its
+wing cases lift and its wings unfold from beneath them.
 
 The route is design/rigging.md's: a master drawn with Henry's nb-pixel, facing south-east,
 then PixelLab's eight-way turn. nb-pixel goes through side_masters.py's shim, which counts
@@ -223,6 +232,141 @@ def sheet_turn() -> None:
         draw_sheet(pics, lines, HERE / "previews" / ("beetle2_turn.png" if pick == PICK else f"beetle2_turn_{rnd}.png"))
 
 
+# Henry picked the wing-case beetle (above), so its turn is the one in use.
+STANCE = HERE / "raw" / "pixellab" / "beetle2" / "stance"
+KEEP = ("south", "south-east", "east", "north-east", "north")
+MIRROR = {"south-west": "south-east", "west": "east", "north-west": "north-east"}
+
+
+def stance() -> None:
+    """Five of the turn's facings, and the west side mirrored from them, as the Megabeast's:
+    its animations are drawn for five facings and mirrored, so its standing pictures are too.
+    Claude's read: all eight came back facing the way they're labelled, north and south straight."""
+    STANCE.mkdir(parents=True, exist_ok=True)
+    for d in KEEP:
+        Image.open(turn_dir(PICK) / f"{d}.png").convert("RGBA").save(STANCE / f"{d}.png")
+    for d, src in MIRROR.items():
+        Image.open(STANCE / f"{src}.png").transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(STANCE / f"{d}.png")
+    print("saved", STANCE)
+
+
+# The flying beetle, drawn by Nano Banana with the pick's own raw picture as image 1, in
+# nb-pixel's sprite wording (nb-pixel can't send a reference itself; projectile.py's impact was
+# drawn the same way). The wings are a look choice, so two colourings for Henry: a real
+# beetle's smoky amber, or lilac like its crystals. Flat opaque colours, because a see-through
+# wing would show the magenta backdrop, which the keying then eats.
+FLY_RAW = RAW / "fly"
+WINGS = {
+    "amber": "thin smoky amber-grey membranes with dark brown veins, like a real beetle's hind wings",
+    "lilac": "thin pale lilac membranes with darker violet veins, the colour of its crystals",
+}
+FLY = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle-like beast. Draw the same beast, with the same body, "
+       "the same colours and the same pixel style, flying: its two bone-white wing cases, with the blue stripe on "
+       "them, are raised and held up and out to the sides like a ladybug's in flight, and from beneath them a pair of "
+       "large {wings} is unfolded and spread wide, drawn in flat opaque colours. Its six stubby legs are tucked up "
+       "under its body, and it hovers in the air with nothing under it. It faces toward the lower right, so its head, "
+       "horn and near side are seen. Seen from a high three-quarter overhead view, 1-pixel dark outline. One beast, "
+       "nothing else: no shadow, no ground, no motion lines, no text; centered on a pure flat solid #FF00FF magenta "
+       "background. Strict uniform square pixel grid, clean cel-shaded retro palette, zero anti-aliasing, zero "
+       "smooth gradients, zero glow.")
+
+
+def fly(n: int, wings: str) -> None:
+    """Nano Banana draws n flying masters: raw/beetle2/fly/fly_<wings>_<i>.png."""
+    import gen
+    FLY_RAW.mkdir(parents=True, exist_ok=True)
+    for _ in range(n):
+        i = 1
+        while list(FLY_RAW.glob(f"fly_{wings}_{i}.*g")):
+            i += 1
+        meta = gen.generate(FLY.format(wings=WINGS[wings]), FLY_RAW / f"fly_{wings}_{i}.png", aspect_ratio="1:1",
+                            inputs=[RAW / "elytra_1.jpg"], tag=f"beetle2_fly_{wings}_{i}")
+        print(f"fly_{wings}_{i}", meta.get("out"), meta.get("px"))
+
+
+def _nb():
+    spec = importlib.util.spec_from_file_location("nb_pixel", NB_PIXEL)
+    nb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nb)
+    return nb
+
+
+def _extract(nb, raw: Path, out: Path, period: float) -> Image.Image:
+    found = nb.detect_native_period
+    nb.detect_native_period = lambda *a, q=period: (q, q, 1.0)
+    try:
+        nb.extract_file(raw, out, mode="sprite", pad=0)
+    finally:
+        nb.detect_native_period = found
+    return Image.open(out).convert("RGBA")
+
+
+def shell_width(raw: Path) -> int:
+    """How wide the bone-white shell is in a raw picture, in raw px: the widest row of
+    pale, unsaturated pixels. The wings are left out, being amber or lilac."""
+    import numpy as np
+    a = np.asarray(Image.open(raw).convert("RGB")).astype(int)
+    mx, mn = a.max(-1), a.min(-1)
+    pale = (mn > 170) & (mx - mn < 45)
+    rows = pale.sum(1)
+    return int(np.percentile(rows[rows > 0], 98)) if (rows > 0).any() else 0
+
+
+# The grid `small` found for the pick, raw px per pixel, at which it is SMALL px across.
+GROUND_GRID = 15.98
+
+
+def fly_extract() -> None:
+    """Each flying master extracted by nb-pixel at the grid that puts its shell at the ground
+    beetle's scale: the ground pick's grid, times how much wider its shell is drawn than the
+    pick's. So the wings may overflow the 2x2 footprint, but the body doesn't grow."""
+    nb = _nb()
+    ground_period = GROUND_GRID
+    ground_shell = shell_width(RAW / "elytra_1.jpg")
+    out_dir = OUT / "fly"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for raw in sorted(FLY_RAW.glob("fly_*.*g")):
+        period = ground_period * shell_width(raw) / ground_shell
+        im = _extract(nb, raw, out_dir / f"{raw.stem}.png", period)
+        print(raw.stem, f"grid {period:.2f}", im.size)
+
+
+def sheet_fly(scale: int = 3) -> Path:
+    """The flying masters at 3x, then each at 1x beside the ground beetle on two tiles."""
+    ps = sorted((OUT / "fly").glob("fly_*.png"))
+    ims = [Image.open(p).convert("RGBA") for p in ps]
+    ims = [im.crop(im.getbbox()) for im in ims]
+    ground = Image.open(STANCE / "south-east.png").convert("RGBA")
+    ground = ground.crop(ground.getbbox())
+    font = ImageFont.truetype("arial.ttf", 20)
+    cols = 4
+    cw = max(max(im.width for im in ims) * scale, max(im.width for im in ims) + ground.width + 60) + 24
+    ch = max(im.height for im in ims) * scale + 40
+    low = max(max(im.height for im in ims), ground.height) + 30
+    rows = -(-len(ims) // cols)
+    top = 64
+    out = Image.new("RGBA", (cols * cw, top + rows * (ch + low + 24)), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    d.text((10, 8), "The 2x2 beetle flying: Nano Banana from the ground beetle's master, extracted by nb-pixel with its",
+           fill="white", font=font)
+    d.text((10, 34), "shell at the ground beetle's size. Each at 3x, then at 1x beside the ground beetle. Not resampled.",
+           fill="white", font=font)
+    for k, (p, im) in enumerate(zip(ps, ims)):
+        x, y = (k % cols) * cw, top + (k // cols) * (ch + low + 24)
+        wings = p.stem.split("_")[1]
+        d.text((x + 10, y + 4), f"{k + 1}: {wings} wings   ({im.width}x{im.height} px)", fill="yellow", font=font)
+        big = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+        out.alpha_composite(big, (x + (cw - big.width) // 2, y + ch - big.height))
+        gy = y + ch + 10
+        out.paste(GROUND, (x + 10, gy, x + cw - 10, gy + low))
+        out.alpha_composite(ground, (x + 20, gy + low - 6 - ground.height))
+        out.alpha_composite(im, (x + 30 + ground.width, gy + 4))
+    path = HERE / "previews" / "beetle2_fly_masters.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
 def turn_gif(scale: int = 3) -> Path:
     """Both turns side by side, stepping clockwise through the facings, on the ground at 3x."""
     picks = [p for p in TURNS if (turn_dir(p) / "south.png").exists()]
@@ -257,5 +401,13 @@ if __name__ == "__main__":
         sheet_turn()
     elif cmd == "turn_gif":
         turn_gif()
+    elif cmd == "stance":
+        stance()
+    elif cmd == "fly":
+        fly(int(sys.argv[2]), sys.argv[3])
+    elif cmd == "fly_extract":
+        fly_extract()
+    elif cmd == "sheet_fly":
+        sheet_fly()
     else:
         print(__doc__)

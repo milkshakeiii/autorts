@@ -304,6 +304,23 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - The crystals shrank to studs along the stripe in both turns (grey in the domed one).
     - *Claude's measure:* the team mask (`check.py`) takes 103 to 206 px a facing, plus up to 53 px of the crystals' dark violet, which it reads as blue. The export will need to tell them apart: the violet has more red than green, the band less.
     - PixelLab: 485 of 489 used; the cap went up 5 on Henry's word above.
+  - **Henry's pick: the wing-case beetle.** "yeah a beetle with wings beneath its shell like a ladybug would be perfect because we need creatures that can transform into flying versions of themselves. that will cover the 2x2 flying beetle we need then too." So the six-legged beetle is the 2x2 beetle, and its flying form is the set's 2x2 flier.
+  - **Its ranged attack, Henry's:** "the ranged attack should be it tips its whole body onto its front legs, opens its wings, and shoots a spike out of its nose." This replaces Claude's crystal shards. The wings it opens are the flying form's.
+  - **Standing pictures** (`beetle2.py stance`): five of the turn's, the west side mirrored from them, as for the Megabeast, since its animations are drawn for five facings and mirrored.
+  - **The flying form.**
+    - Nano Banana drew four, with the ground beetle's own raw picture as image 1 in nb-pixel's sprite wording (`beetle2.py fly`), as crystal 3's impact was drawn. 4 calls; 69 of 120 used.
+    - Each has its wing cases raised like a ladybug's, its wings unfolded from beneath and its legs tucked. Two have amber wings, two lilac. The colours are flat and opaque, because see-through wings would show the magenta backdrop, which the keying eats.
+    - nb-pixel extracted each with its shell at the ground beetle's scale: the ground pick's grid, scaled by how much wider the shell is drawn. They are 66 to 80 px across, the wings overflowing the 2x2 footprint.
+    - [`previews/beetle2_fly_masters.png`](../art-tests/nano-banana-sprites/previews/beetle2_fly_masters.png).
+    - *Claude's read:* all four keep the ground beetle's body. The lilac wings tie in with the crystals; the amber ones read as dull grey-brown. The wing colour is Henry's to pick.
+  - **The walk's rig** (`rig_beetle2.py`), on design/rigging.md's route:
+    - The body is measured off the east picture. It gets the Megabeast's tripod gait, scaled to its legs: reach 4.5 px, lift 3, bob 1, sway 0.6, and a 3-degree roll. At the Megabeast's 4 degrees, the shell swayed 4.6 px facing south.
+    - The horn, its tip and the jaw have joints of their own.
+    - Every visible joint is pinned on the five pictures. The far legs are hidden as on the Megabeast's north-east.
+    - The fit lands within 6.3 px of every point read (south-east's hind foot), most within 2.
+    - [`previews/beetle2_rig_rest.png`](../art-tests/nano-banana-sprites/previews/beetle2_rig_rest.png), [`previews/beetle2_rig_gait.gif`](../art-tests/nano-banana-sprites/previews/beetle2_rig_gait.gif).
+    - *Claude's measure* of the rig: the shell sways 3.8 px facing south, 3.2 north and none east, and bobs 1.5 to 2.5 px.
+    - Not drawn yet: it takes 15 generations, and the cap has 4 left.
 - The Dinosaur's tail runs off its 96 px standing pictures facing south, south-east, east and north-east, and its nose facing east and north-east. Henry: "this is about the dinosaur's nose and tail getting cut off". The demo stands it in its jump's first frame there, drawn whole on a bigger canvas. But the walks and jumps were drawn from the cut pictures, and facing east and north-east PixelLab left the tail's end blunt in every frame. A unit's standing pictures need a canvas its whole body fits on, before anything is animated from them (the Megabeast's 112 px canvas was chosen "so the tusks aren't cut"). Henry won't fix this Dinosaur: "I think I'm going to want a dinosaur skin set. Let's just start from scratch with new dinosaurs at that time, noting to ourselves that we may want to let their tails overflow the functional size." ([`art.md`](art.md)).
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).

@@ -9,6 +9,9 @@
 //!   overview of the whole map every half second, as PNGs, for making a GIF.
 //! - `tools openings [MINUTES]`: plays the scripted Terran and Zerg openings
 //!   (default 9 minutes) and prints each side's economy minute by minute.
+//! - `tools points [FILE...] [--lab]`: every item's point cost and each faction's
+//!   team cost, as markdown tables (default: Terran and Zerg). With `--lab`, the
+//!   combat formula against what the pricing lab measured.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -37,6 +40,7 @@ fn main() -> ExitCode {
         Some("duel") => duels(),
         Some("plans") => plans(),
         Some("replay") => replays(&args[1..]),
+        Some("points") => points(&args[1..]),
         Some("bench-fight") => bench_fight(args.get(1).and_then(|a| a.parse().ok()).unwrap_or(200)),
         Some("movement-frames") => match args.get(1) {
             Some(dir) => movement_frames(PathBuf::from(dir), args.get(2).and_then(|a| a.parse().ok()).unwrap_or(60)),
@@ -46,7 +50,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("usage: tools check-data [DIR] | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | fights | bench-fight [PER SIDE] | duel | plans | replay FILE... | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
+            eprintln!("usage: tools check-data [DIR] | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | points [FILE...] [--lab] | fights | bench-fight [PER SIDE] | duel | plans | replay FILE... | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
             ExitCode::FAILURE
         }
     }
@@ -54,6 +58,119 @@ fn main() -> ExitCode {
 
 fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("can't read {}: {e}", path.display()))
+}
+
+/// What the pricing lab measured for the real units as they are (lab value), for
+/// `points --lab`: `lab units`, 2026-12-06.
+const LAB: [(&str, f64); 17] = [
+    ("marine", 0.0439),
+    ("scv", 0.0136),
+    ("firebat", 0.0611),
+    ("ghost", 0.0696),
+    ("siege_tank", 0.1157),
+    ("goliath", 0.1362),
+    ("vulture", 0.0902),
+    ("wraith", 0.1192),
+    ("battlecruiser", 0.4846),
+    ("drone", 0.0076),
+    ("valkyrie", 0.0851),
+    ("hydralisk", 0.0926),
+    ("zergling", 0.0099),
+    ("mutalisk", 0.0925),
+    ("guardian", 0.1969),
+    ("ultralisk", 0.2837),
+    ("devourer", 0.0438),
+];
+
+fn points(args: &[String]) -> ExitCode {
+    use autorts_sim::data::{RULES_TOML, TERRAN_TOML, ZERG_TOML};
+    use autorts_sim::points::{Kind, Levers, Tree, report, unit_raw};
+    let levers = Levers::standard();
+    let rules = Rules::parse(RULES_TOML).expect("rules");
+    let lab = args.iter().any(|a| a == "--lab");
+    let paths: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
+    let mut factions = Vec::new();
+    if paths.is_empty() {
+        factions.push(Faction::parse(TERRAN_TOML).expect("terran"));
+        factions.push(Faction::parse(ZERG_TOML).expect("zerg"));
+    }
+    for p in paths {
+        match read(Path::new(p)).and_then(|t| Faction::parse(&t).map_err(|e| format!("{p}: {e}"))) {
+            Ok(f) => factions.push(f),
+            Err(e) => {
+                eprintln!("{e}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    let name = |id: &str| id.replace('_', " ");
+    if lab {
+        // Both relative to the Marine, with free forms in, as the lab's bot uses them.
+        println!("| Unit | Formula ÷ lab |\n|---|---|");
+        let none = Default::default();
+        let mut combat = std::collections::BTreeMap::new();
+        for f in &factions {
+            let tree = Tree::new(f);
+            for (id, _) in LAB {
+                if f.unit(id).is_some() {
+                    combat.insert(id, unit_raw(&levers, &tree, id, &none, &[]).0);
+                }
+            }
+        }
+        let Some(&marine) = combat.get("marine") else {
+            eprintln!("--lab needs the Terran faction");
+            return ExitCode::FAILURE;
+        };
+        let k = marine / LAB[0].1;
+        for (id, v) in LAB {
+            if let Some(c) = combat.get(id) {
+                println!("| {} | {:.2} |", name(id), c / v / k);
+            }
+        }
+        return ExitCode::SUCCESS;
+    }
+    let fractions = ["1", "2/3", "4/9", "8/27", "16/81"];
+    for f in &factions {
+        let r = report(&levers, f, &rules);
+        let mut items: Vec<_> = r.items.iter().collect();
+        items.sort_by(|a, b| b.points.total_cmp(&a.points));
+        let total: f64 = items.iter().map(|i| i.points).sum();
+        println!("\n## {}: team cost {:.0}\n", f.faction.name, r.team);
+        let top: Vec<String> = items.iter().take(5).map(|i| format!("{:.0}", i.points)).collect();
+        println!(
+            "The sum of all {} items' points is {:.0}; the top five count {} at {}.\n",
+            items.len(),
+            total,
+            top.join(", "),
+            fractions[..top.len()].join(", ").replacen(", 16/81", " and 16/81", 1)
+        );
+        println!("| | Raw points (combat + abilities + roles) | Depth | Fair cost (matter+energy) | Actual cost | Discounts (resources × supply × time × depth) | Points | Notes |");
+        println!("|---|---|---|---|---|---|---|---|");
+        for i in items {
+            let d = &i.discount;
+            let raw = if i.kind == Kind::Research {
+                let t: Vec<String> = i.touched.iter().map(|t| name(t)).collect();
+                format!("{:.0} (improves {})", i.raw, if t.is_empty() { "nothing priced".into() } else { t.join(", ") })
+            } else {
+                format!("{:.0} ({:.0} + {:.0} + {:.0})", i.raw, i.combat, i.abilities, i.roles)
+            };
+            let id = if i.levels > 1 { format!("{} x{}", name(&i.id), i.levels) } else { name(&i.id) };
+            let parts: Vec<String> = d.parts.iter().map(|p| format!("{p:.2}")).collect();
+            let notes: Vec<String> = i.flags.iter().map(|f| f.to_string()).collect();
+            println!(
+                "| {id} | {raw} | {} | {:.0}+{:.0} | {}+{} | {} | {:.0} | {} |",
+                i.depth,
+                d.min_matter,
+                d.min_energy,
+                i.cost.matter,
+                i.cost.energy,
+                parts.join(" × "),
+                i.points,
+                notes.join("; ")
+            );
+        }
+    }
+    ExitCode::SUCCESS
 }
 
 fn check_data(dir: PathBuf) -> ExitCode {
@@ -73,7 +190,10 @@ fn check_data(dir: PathBuf) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    files.retain(|p| p.extension().is_some_and(|x| x == "toml") && p.file_name().is_some_and(|n| n != "rules.toml"));
+    files.retain(|p| p.extension().is_some_and(|x| x == "toml") && p.file_name().is_some_and(|n| n != "rules.toml" && n != "points.toml"));
+    if let Err(e) = read(&dir.join("points.toml")).and_then(|t| autorts_sim::points::Levers::parse(&t).map_err(|e| format!("points.toml: {e}"))) {
+        problems.push(e);
+    }
     files.sort();
     let mut summary = Vec::new();
     for path in &files {

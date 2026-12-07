@@ -2,7 +2,7 @@
 
 Claude's draft of the point rules Henry set out on 2026-12-06 (see [`design.md`](design.md)). Every unit, building and research gets a point cost. Its resource cost, supply, build time and tech depth bring that cost down, and a faction's team cost comes from its items' costs, the biggest first. Draft 3's cap, goldfish and counterability are parked (section 8).
 
-Nothing here is decided until Henry reviews it. Every number is a lever, and each one is a first estimate (Henry: "let's start with an estimate and go from there"). They live in one place, `LEVERS` in [`points/points_draft.py`](points/points_draft.py), which also prices the factions. The results for Terran and Zerg are in [`points/draft4-tables.md`](points/draft4-tables.md).
+Nothing here is decided until Henry reviews it. Every number is a lever, and each one is a first estimate (Henry: "let's start with an estimate and go from there"). They live in one place, [`data/points.toml`](../data/points.toml). The game prices factions with them (`crates/sim/src/points.rs`), and `cargo run -p autorts-tools -- points` prints the tables. The results for Terran and Zerg are in [`points/draft4-tables.md`](points/draft4-tables.md).
 
 ## 1. A unit's raw points
 

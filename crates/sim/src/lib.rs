@@ -10,6 +10,7 @@ pub mod fights;
 pub mod game;
 pub mod map;
 pub mod opening;
+pub mod points;
 pub mod rng;
 pub mod scenario;
 pub mod terrain;

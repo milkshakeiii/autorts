@@ -1,0 +1,784 @@
+//! Point costs: the team value rules, draft 4 (Claude's draft of Henry's
+//! 2026-12-06 rules, in `design/team-value-rules.md`).
+//!
+//! Every unit, building and research gets raw points from what it does. Its
+//! resource cost, supply, build time and tech depth bring them down, and a
+//! faction's team cost counts its items' points biggest first, each next one at
+//! 2/3 of the weight before. Every number is a lever, in `data/points.toml`.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::Deserialize;
+
+use crate::data::{Ability, AreaShape, Attack, AttackType, Cost, Defenses, Effect, Faction, Movement, Rules, Stat, Unit};
+
+pub const POINTS_TOML: &str = include_str!("../../../data/points.toml");
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fit {
+    pub c: f64,
+    pub hp: f64,
+    pub dps: f64,
+    pub spd: f64,
+    #[serde(default)]
+    pub rng: f64,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shapes {
+    pub splash: f64,
+    pub cone: f64,
+    pub line: f64,
+    pub bounce: f64,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AbilityPoints {
+    pub heal: f64,
+    pub defensive_matrix: f64,
+    pub slow_cloud: f64,
+    pub poison_cloud: f64,
+    pub lockdown: f64,
+    pub deathtouch: f64,
+    pub spell_attack: f64,
+    pub emp: f64,
+    pub stim: f64,
+    pub detection: f64,
+    pub invisibility_share: f64,
+    pub invisibility_flat: f64,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Roles {
+    pub gather_per_resource: f64,
+    pub build: f64,
+    pub supply_per: f64,
+    pub production_slot: f64,
+    pub dropoff_per_resource: f64,
+    pub on_node: f64,
+    pub building_hp: f64,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Discounts {
+    pub resource_per_point: f64,
+    pub resource_exponent: f64,
+    pub supply_min_per_point: f64,
+    pub supply_min_floor: f64,
+    pub supply_exponent: f64,
+    pub time_min_per_point: f64,
+    pub time_min_floor: f64,
+    pub time_exponent: f64,
+    pub depth_step: f64,
+}
+
+/// The levers: `data/points.toml`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Levers {
+    pub melee: Fit,
+    pub ranged: Fit,
+    pub scale: f64,
+    pub ground_only: f64,
+    pub air_only: f64,
+    pub flying: f64,
+    pub splash_per_tile: f64,
+    pub shape: Shapes,
+    pub range_cap: f64,
+    pub melee_below: f64,
+    pub min_range_per_tile: f64,
+    pub special_damage: f64,
+    pub size_step: f64,
+    pub sight_per_tile: f64,
+    pub regen_per_hp_s: f64,
+    pub immobile_speed: f64,
+    pub effect_slow: f64,
+    pub effect_weaken: f64,
+    pub two_forms_share: f64,
+    pub ability: AbilityPoints,
+    pub roles: Roles,
+    pub discounts: Discounts,
+    pub abilities_allowed: Vec<u32>,
+    pub team_ratio: f64,
+}
+
+impl Levers {
+    pub fn parse(text: &str) -> Result<Levers, toml::de::Error> {
+        toml::from_str(text)
+    }
+
+    /// The levers built into the game.
+    pub fn standard() -> Levers {
+        Levers::parse(POINTS_TOML).expect("data/points.toml parses")
+    }
+
+    /// How many special abilities a unit at this tech depth may have; `None` for
+    /// any number.
+    pub fn abilities_allowed(&self, depth: u32) -> Option<u32> {
+        self.abilities_allowed.get(depth as usize).copied()
+    }
+}
+
+/// A finite number, or zero: points never come out as NaN or infinity, whatever
+/// stats are typed in.
+fn finite(x: f64) -> f64 {
+    if x.is_finite() { x } else { 0.0 }
+}
+
+// ---- Combat ----
+
+/// The lab value of a unit fighting with one attack, before what it can hit.
+#[allow(clippy::too_many_arguments)]
+pub fn attack_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, a: &Attack, flies: bool, size: u32, sight: f64, regen: f64) -> f64 {
+    let melee = a.range < l.melee_below;
+    let mut dps = a.damage / a.cooldown;
+    for e in &a.effects {
+        if let Effect::Poison { damage, duration } = e {
+            dps += damage / a.cooldown.max(*duration);
+        }
+    }
+    let mean_def = (defenses.melee + defenses.ranged + defenses.special) / 300.0;
+    let ehp = hp / (1.0 - mean_def);
+    let spd = if speed > 0.0 { speed } else { l.immobile_speed };
+    let k = if melee { l.melee } else { l.ranged };
+    let mut v = k.c + k.hp * ehp.ln() + k.dps * dps.ln() + k.spd * spd.ln();
+    if !melee {
+        v += k.rng * a.range.min(l.range_cap).ln();
+    }
+    let mut v = v.exp();
+    if flies {
+        v *= l.flying;
+    }
+    if let Some(area) = &a.area {
+        let mut r = area.radius;
+        if let Some(full) = area.full_radius {
+            r = full + (r - full) / 2.0;
+        }
+        let shape = match area.shape {
+            AreaShape::Splash => l.shape.splash,
+            AreaShape::Cone => l.shape.cone,
+            AreaShape::Line => l.shape.line,
+            AreaShape::Bounce => l.shape.bounce,
+        };
+        v *= (l.splash_per_tile * r * shape).exp();
+    }
+    if a.min_range > 0.0 {
+        v *= l.min_range_per_tile.powf(a.min_range);
+    }
+    if a.kind == AttackType::Special {
+        v *= l.special_damage;
+    }
+    for e in &a.effects {
+        match e {
+            Effect::Slow { .. } => v *= l.effect_slow,
+            Effect::Weaken { .. } => v *= l.effect_weaken,
+            Effect::Poison { .. } => {}
+        }
+    }
+    v *= l.size_step.powf(size as f64 - 1.0);
+    v *= l.sight_per_tile.powf(sight - 7.0);
+    v *= l.regen_per_hp_s.powf(regen);
+    finite(v)
+}
+
+/// Ground and air apart: the best attack against each, weighted as the lab found.
+#[allow(clippy::too_many_arguments)]
+pub fn combat_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, attacks: &[Attack], flies: bool, size: u32, sight: f64, regen: f64) -> f64 {
+    let (mut ground, mut air) = (0.0f64, 0.0f64);
+    for a in attacks {
+        let v = attack_value(l, hp, defenses, speed, a, flies, size, sight, regen);
+        use crate::data::Targets::*;
+        if matches!(a.targets, Ground | Both) {
+            ground = ground.max(v);
+        }
+        if matches!(a.targets, Air | Both) {
+            air = air.max(v);
+        }
+    }
+    l.ground_only * ground + l.air_only * air
+}
+
+/// A unit's combat value, in lab units (not yet scaled to points).
+pub fn unit_combat(l: &Levers, u: &Unit) -> f64 {
+    combat_value(l, u.health, &u.defenses, u.speed, &u.attacks, u.movement.contains(&Movement::Fly), u.size, u.sight, u.health_regen)
+}
+
+// ---- A faction's tech tree ----
+
+/// What the rules need to know about a faction's wires.
+pub struct Tree<'a> {
+    pub f: &'a Faction,
+    /// Research id → the research and the building it's at.
+    research: BTreeMap<&'a str, (&'a crate::data::Research, &'a str)>,
+    /// Buildings in play at the start.
+    start: BTreeSet<&'a str>,
+    /// Unit → the buildings that train it.
+    trainers: BTreeMap<&'a str, Vec<&'a str>>,
+    /// Free forms (siege mode, burrowed): form → the unit it's a form of, in
+    /// the faction's order.
+    pub form_of: Vec<(&'a str, &'a str)>,
+    /// Paid transforms: unit → the unit it comes from, and the research needed.
+    pub comes_from: BTreeMap<&'a str, (&'a str, Option<&'a str>)>,
+}
+
+impl<'a> Tree<'a> {
+    pub fn new(f: &'a Faction) -> Tree<'a> {
+        let mut research = BTreeMap::new();
+        for b in &f.buildings {
+            for r in &b.research {
+                research.insert(r.id.as_str(), (r, b.id.as_str()));
+            }
+        }
+        let start = f.buildings.iter().filter(|b| b.start_count > 0).map(|b| b.id.as_str()).collect();
+        let mut trainers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for b in &f.buildings {
+            for t in &b.trains {
+                trainers.entry(t.as_str()).or_default().push(b.id.as_str());
+            }
+        }
+        let mut form_of: Vec<(&str, &str)> = Vec::new();
+        let mut comes_from = BTreeMap::new();
+        for u in &f.units {
+            for ab in &u.abilities {
+                let Ability::Transform { into, research, .. } = ab else { continue };
+                for to in into {
+                    let Some(t) = f.unit(to) else { continue };
+                    let back = t.abilities.iter().any(|a2| matches!(a2, Ability::Transform { into, .. } if into.contains(&u.id)));
+                    let free = t.cost.total() == 0;
+                    if back && free {
+                        form_of.retain(|(x, _)| *x != to.as_str());
+                        form_of.push((to.as_str(), u.id.as_str()));
+                    } else if !back && !free {
+                        comes_from.insert(to.as_str(), (u.id.as_str(), research.as_deref()));
+                    }
+                }
+            }
+        }
+        Tree { f, research, start, trainers, form_of, comes_from }
+    }
+
+    /// Every building these need, with what those need in turn.
+    pub fn closure<'b>(&self, needed: impl IntoIterator<Item = &'b str>) -> BTreeSet<&'a str> {
+        let mut out = BTreeSet::new();
+        let mut todo: Vec<String> = needed.into_iter().map(str::to_string).collect();
+        while let Some(b) = todo.pop() {
+            let Some(bld) = self.f.building(&b) else { continue };
+            if !out.insert(bld.id.as_str()) {
+                continue;
+            }
+            todo.extend(bld.requires.iter().cloned());
+        }
+        out
+    }
+
+    /// The buildings and research a unit needs, along the cheapest way to it.
+    pub fn unit_needs(&self, uid: &str) -> (BTreeSet<&'a str>, BTreeSet<&'a str>) {
+        self.unit_needs_guarded(uid, 0)
+    }
+
+    fn unit_needs_guarded(&self, uid: &str, depth: u32) -> (BTreeSet<&'a str>, BTreeSet<&'a str>) {
+        let Some(u) = self.f.unit(uid) else { return Default::default() };
+        if let Some(&(src, res)) = self.comes_from.get(uid)
+            && depth < 16
+        {
+            let (mut blds, mut rs) = self.unit_needs_guarded(src, depth + 1);
+            blds.extend(self.closure(u.requires.iter().map(String::as_str)));
+            if let Some(res) = res
+                && let Some(&(r, at)) = self.research.get(res)
+            {
+                blds.extend(self.closure(std::iter::once(at).chain(r.requires.iter().map(String::as_str))));
+                rs.insert(r.id.as_str());
+            }
+            return (blds, rs);
+        }
+        let options: Vec<BTreeSet<&str>> = self
+            .trainers
+            .get(uid)
+            .map(|ts| ts.iter().map(|t| self.closure(std::iter::once(*t).chain(u.requires.iter().map(String::as_str)))).collect())
+            .unwrap_or_default();
+        let best = options.into_iter().min_by(|a, b| {
+            let (na, nb) = (a.difference(&self.start).count(), b.difference(&self.start).count());
+            na.cmp(&nb).then_with(|| a.iter().cmp(b.iter()))
+        });
+        (best.unwrap_or_default(), BTreeSet::new())
+    }
+
+    /// A unit's tech depth: the buildings it needs that aren't in play at the
+    /// start, plus the research that unlocks it.
+    pub fn unit_depth(&self, uid: &str) -> u32 {
+        let (blds, rs) = self.unit_needs(uid);
+        (blds.difference(&self.start).count() + rs.len()) as u32
+    }
+
+    pub fn building_depth(&self, bid: &str) -> u32 {
+        self.closure([bid]).difference(&self.start).count() as u32
+    }
+
+    /// A paid transform's cost and time include the unit it comes from.
+    pub fn full_cost(&self, uid: &str) -> (Cost, f64) {
+        let mut cost = Cost::default();
+        let mut time = 0.0;
+        let mut at = uid;
+        for _ in 0..16 {
+            let Some(u) = self.f.unit(at) else { break };
+            cost.matter += u.cost.matter;
+            cost.energy += u.cost.energy;
+            time += u.build_time;
+            match self.comes_from.get(at) {
+                Some(&(src, _)) => at = src,
+                None => break,
+            }
+        }
+        (cost, time)
+    }
+
+    /// Where a research is: the research and its building.
+    pub fn research(&self, rid: &str) -> Option<(&'a crate::data::Research, &'a str)> {
+        self.research.get(rid).copied()
+    }
+}
+
+/// Abilities that count toward the limit by depth. Henry: basic attacks and
+/// gathering don't count; Claude's reading: building doesn't either.
+pub fn special_abilities(u: &Unit) -> usize {
+    u.abilities.iter().filter(|a| !a.is_worker_ability()).count()
+}
+
+/// A copy of a unit with a research's stat changes made, `levels` times.
+pub fn apply_research(u: &Unit, r: &crate::data::Research, levels: u32) -> Unit {
+    let mut u = u.clone();
+    for e in &r.effects {
+        if !e.units.contains(&u.id) {
+            continue;
+        }
+        let add = e.add * levels as f64;
+        match e.stat {
+            Stat::Damage => u.attacks.iter_mut().for_each(|a| a.damage += add),
+            Stat::Range => u.attacks.iter_mut().for_each(|a| a.range += add),
+            Stat::Defense => {
+                let d = &mut u.defenses;
+                d.melee = (d.melee + add).min(90.0);
+                d.ranged = (d.ranged + add).min(90.0);
+                d.special = (d.special + add).min(90.0);
+            }
+            Stat::Speed => u.speed += add,
+            Stat::Sight => u.sight += add,
+            Stat::AttackSpeedPercent => u.attacks.iter_mut().for_each(|a| a.cooldown /= 1.0 + add / 100.0),
+            Stat::MaxMana => {} // not priced yet
+        }
+    }
+    u
+}
+
+/// Points from abilities and from roles, added to the combat part: (roles, abilities).
+fn ability_points(l: &Levers, u: &Unit, combat: f64, researched: &BTreeSet<&str>) -> (f64, f64) {
+    let (mut roles, mut ab) = (0.0, 0.0);
+    let p = &l.ability;
+    for a in &u.abilities {
+        if let Some(r) = a.research()
+            && !researched.contains(r)
+        {
+            continue;
+        }
+        match a {
+            Ability::Gather { .. } => roles += l.roles.gather_per_resource,
+            Ability::Build { .. } => roles += l.roles.build,
+            Ability::Invisibility { .. } => ab += p.invisibility_share * combat + p.invisibility_flat,
+            Ability::Transform { .. } => {} // free forms are in combat; paid ones are units of their own
+            Ability::Detection { .. } => ab += p.detection,
+            Ability::Stim { .. } => ab += p.stim,
+            Ability::Heal { .. } => ab += p.heal,
+            Ability::Lockdown { .. } => ab += p.lockdown,
+            Ability::DefensiveMatrix { .. } => ab += p.defensive_matrix,
+            Ability::Emp { .. } => ab += p.emp,
+            Ability::PoisonCloud { .. } => ab += p.poison_cloud,
+            Ability::SlowCloud { .. } => ab += p.slow_cloud,
+            Ability::SpellAttack { .. } => ab += p.spell_attack,
+            Ability::Deathtouch { .. } => ab += p.deathtouch,
+        }
+    }
+    roles += l.roles.supply_per * u.supply_provided;
+    (roles, ab)
+}
+
+/// A unit's raw points, split into combat, abilities and roles. Free forms count
+/// as the better form. `researched` unlocks abilities; `applied` makes stat
+/// changes.
+pub fn unit_raw(l: &Levers, tree: &Tree, uid: &str, researched: &BTreeSet<&str>, applied: &[(&crate::data::Research, u32)]) -> (f64, f64, f64) {
+    let Some(base) = tree.f.unit(uid) else { return (0.0, 0.0, 0.0) };
+    let mut u = base.clone();
+    for (r, lv) in applied {
+        u = apply_research(&u, r, *lv);
+    }
+    let mut combat = unit_combat(l, &u);
+    let forms: Vec<&str> = tree.form_of.iter().filter(|(_, of)| *of == uid).map(|(f, _)| *f).collect();
+    for fid in &forms {
+        let Some(fu) = tree.f.unit(fid) else { continue };
+        let mut fu = fu.clone();
+        for (r, lv) in applied {
+            fu = apply_research(&fu, r, *lv);
+        }
+        combat = combat.max(unit_combat(l, &fu)) * (1.0 + l.two_forms_share);
+    }
+    combat *= l.scale;
+    let (roles, mut ab) = ability_points(l, &u, combat, researched);
+    for fid in &forms {
+        if let Some(fu) = tree.f.unit(fid) {
+            ab += ability_points(l, fu, combat, researched).1;
+        }
+    }
+    (combat, ab, roles)
+}
+
+// ---- Discounts ----
+
+/// Where something breaks a rule, or a note about it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Flag {
+    /// Costs less matter than its minimum.
+    Matter { have: u32, min: f64 },
+    Energy { have: u32, min: f64 },
+    Supply { have: f64, min: f64 },
+    Time { have: f64, min: f64 },
+    /// More special abilities than its depth allows.
+    Abilities { have: u32, allowed: u32, depth: u32 },
+    /// A note: in play from the start.
+    StartsInPlay,
+    /// A note: research that unlocks a unit, priced with the unit.
+    UnlocksUnit,
+    /// A note: research whose effects aren't priced.
+    ImprovesNothing,
+}
+
+impl Flag {
+    /// Whether it breaks a rule, rather than being a note.
+    pub fn breaks_rule(&self) -> bool {
+        !matches!(self, Flag::StartsInPlay | Flag::UnlocksUnit | Flag::ImprovesNothing)
+    }
+}
+
+impl std::fmt::Display for Flag {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Flag::Matter { have, min } => write!(f, "matter {have} < {min:.0}"),
+            Flag::Energy { have, min } => write!(f, "energy {have} < {min:.0}"),
+            Flag::Supply { have, min } => write!(f, "supply {have} < {min:.2}"),
+            Flag::Time { have, min } => write!(f, "time {have:.1}s < {min:.1}s"),
+            Flag::Abilities { have, allowed, depth } => write!(f, "{have} special abilities, {allowed} allowed at depth {depth}"),
+            Flag::StartsInPlay => write!(f, "starts in play"),
+            Flag::UnlocksUnit => write!(f, "unlocks a unit (priced with the unit)"),
+            Flag::ImprovesNothing => write!(f, "improves nothing priced yet"),
+        }
+    }
+}
+
+/// The discounts: their product, each one (resources, supply, time, depth), and
+/// the minimum matter and energy.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Discount {
+    pub mult: f64,
+    pub parts: [f64; 4],
+    pub min_matter: f64,
+    pub min_energy: f64,
+    pub min_supply: Option<f64>,
+    pub min_time: f64,
+}
+
+/// `supply` is `None` for buildings and research, and for units that give
+/// supply (Claude's reading: a supply giver isn't held to a supply minimum).
+#[allow(clippy::too_many_arguments)]
+pub fn discounts(l: &Levers, raw: f64, ab_raw: f64, cost: Cost, supply: Option<f64>, time: f64, depth: u32, flags: &mut Vec<Flag>) -> Discount {
+    let d = &l.discounts;
+    let min_matter = (raw - ab_raw) * d.resource_per_point;
+    let min_energy = ab_raw * d.resource_per_point;
+    let total_min = min_matter + min_energy;
+    let total = cost.total() as f64;
+    // Costs are whole numbers: under the minimum means under it once rounded.
+    if (cost.matter as f64) < min_matter.round() {
+        flags.push(Flag::Matter { have: cost.matter, min: min_matter });
+    }
+    if (cost.energy as f64) < min_energy.round() {
+        flags.push(Flag::Energy { have: cost.energy, min: min_energy });
+    }
+    let d_res = if total > 0.0 { (total_min / total).powf(d.resource_exponent).min(1.0) } else { 1.0 };
+    let mut d_sup = 1.0;
+    let mut min_supply = None;
+    if let Some(supply) = supply {
+        let s_min = d.supply_min_floor.max(raw * d.supply_min_per_point);
+        min_supply = Some(s_min);
+        if supply + 1e-9 < s_min {
+            flags.push(Flag::Supply { have: supply, min: s_min });
+        } else if supply > 0.0 {
+            d_sup = (s_min / supply).powf(d.supply_exponent);
+        }
+    }
+    let t_min = d.time_min_floor.max(raw * d.time_min_per_point);
+    let mut d_time = 1.0;
+    if time + 1e-9 < t_min {
+        flags.push(Flag::Time { have: time, min: t_min });
+    } else if time > 0.0 {
+        d_time = (t_min / time).powf(d.time_exponent);
+    }
+    let d_depth = 1.0 / (1.0 + d.depth_step * depth as f64);
+    let parts = [finite(d_res), finite(d_sup), finite(d_time), finite(d_depth)];
+    Discount { mult: parts.iter().product(), parts, min_matter, min_energy, min_supply, min_time: t_min }
+}
+
+// ---- A whole faction ----
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Unit,
+    Building,
+    Research,
+}
+
+/// One item's points.
+#[derive(Debug, Clone)]
+pub struct Item {
+    pub kind: Kind,
+    pub id: String,
+    pub name: String,
+    pub combat: f64,
+    pub abilities: f64,
+    pub roles: f64,
+    /// Raw points: combat + abilities + roles (for research, what it adds).
+    pub raw: f64,
+    pub depth: u32,
+    pub discount: Discount,
+    pub cost: Cost,
+    pub supply: Option<f64>,
+    pub time: f64,
+    /// Points after the discounts.
+    pub points: f64,
+    pub flags: Vec<Flag>,
+    /// Research: the units it improves.
+    pub touched: Vec<String>,
+    /// Research levels.
+    pub levels: u32,
+}
+
+impl Item {
+    pub fn breaks_rules(&self) -> bool {
+        self.flags.iter().any(Flag::breaks_rule)
+    }
+}
+
+/// Every item's points, and the team cost.
+#[derive(Debug, Clone)]
+pub struct Report {
+    pub items: Vec<Item>,
+    pub team: f64,
+}
+
+impl Report {
+    pub fn item(&self, kind: Kind, id: &str) -> Option<&Item> {
+        self.items.iter().find(|i| i.kind == kind && i.id == id)
+    }
+
+    /// Items by points, biggest first, with the weight each counts at in the
+    /// team cost.
+    pub fn ranked(&self, l: &Levers) -> Vec<(&Item, f64)> {
+        let mut v: Vec<&Item> = self.items.iter().collect();
+        v.sort_by(|a, b| b.points.total_cmp(&a.points));
+        v.into_iter().enumerate().map(|(i, it)| (it, l.team_ratio.powi(i as i32))).collect()
+    }
+}
+
+/// Prices a faction.
+pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
+    let tree = Tree::new(f);
+    let none = BTreeSet::new();
+    let mut items = Vec::new();
+    for u in &f.units {
+        if u.cost.total() == 0 {
+            continue; // free forms and summons go with their unit
+        }
+        let depth = tree.unit_depth(&u.id);
+        let (combat, ab, roles) = unit_raw(l, &tree, &u.id, &none, &[]);
+        let raw = combat + ab + roles;
+        let supply = if u.supply_provided > 0.0 { None } else { Some(u.supply) };
+        let (cost, time) = tree.full_cost(&u.id);
+        let mut flags = Vec::new();
+        let discount = discounts(l, raw, ab, cost, supply, time, depth, &mut flags);
+        let n_sp = special_abilities(u) as u32;
+        if let Some(allowed) = l.abilities_allowed(depth)
+            && n_sp > allowed
+        {
+            flags.push(Flag::Abilities { have: n_sp, allowed, depth });
+        }
+        let points = finite(raw * discount.mult);
+        items.push(Item {
+            kind: Kind::Unit,
+            id: u.id.clone(),
+            name: u.name.clone(),
+            combat,
+            abilities: ab,
+            roles,
+            raw,
+            depth,
+            discount,
+            cost,
+            supply: Some(u.supply),
+            time,
+            points,
+            flags,
+            touched: Vec::new(),
+            levels: 1,
+        });
+    }
+    for b in &f.buildings {
+        let mut combat = 0.0;
+        if !b.attacks.is_empty() {
+            combat = combat_value(l, b.hp, &rules.building_defenses, 0.0, &b.attacks, false, 1, b.sight, b.health_regen) * l.scale;
+        }
+        let r = &l.roles;
+        let mut roles = r.building_hp * b.hp + r.supply_per * b.supply_provided;
+        if !b.trains.is_empty() {
+            roles += r.production_slot * b.production_slots as f64;
+        }
+        roles += r.dropoff_per_resource * b.dropoff.len() as f64;
+        if b.on_node.is_some() {
+            roles += r.on_node * b.collection_speed;
+        }
+        let ab = if b.detection { l.ability.detection } else { 0.0 };
+        let raw = combat + roles + ab;
+        let depth = tree.building_depth(&b.id);
+        let time = b.hp * rules.building_seconds_per_hp;
+        let mut flags = Vec::new();
+        let discount = discounts(l, raw, ab, b.cost, None, time, depth, &mut flags);
+        if b.start_count > 0 {
+            flags.push(Flag::StartsInPlay);
+        }
+        let points = finite(raw * discount.mult);
+        items.push(Item {
+            kind: Kind::Building,
+            id: b.id.clone(),
+            name: b.name.clone(),
+            combat,
+            abilities: ab,
+            roles,
+            raw,
+            depth,
+            discount,
+            cost: b.cost,
+            supply: None,
+            time,
+            points,
+            flags,
+            touched: Vec::new(),
+            levels: 1,
+        });
+    }
+    for b in &f.buildings {
+        for r in &b.research {
+            let levels = r.levels.max(1);
+            let mut raw = 0.0;
+            let mut ab = 0.0;
+            let mut touched = Vec::new();
+            let researched: BTreeSet<&str> = [r.id.as_str()].into();
+            for u in &f.units {
+                if u.cost.total() == 0 && !tree.form_of.iter().any(|(fid, _)| *fid == u.id) {
+                    continue;
+                }
+                let (bc, ba, br) = unit_raw(l, &tree, &u.id, &none, &[]);
+                let (nc, na, nr) = unit_raw(l, &tree, &u.id, &researched, &[(r, levels)]);
+                let d = (nc + na + nr) - (bc + ba + br);
+                if d > 0.01 {
+                    raw += d;
+                    ab += (na - ba).max(0.0);
+                    touched.push(u.id.clone());
+                }
+            }
+            let tri = (levels - 1) * levels / 2;
+            let cost = Cost {
+                matter: r.cost.matter * levels + r.cost_per_level.matter * tri,
+                energy: r.cost.energy * levels + r.cost_per_level.energy * tri,
+            };
+            let depth = tree.building_depth(&b.id) + 1;
+            let time = r.time * levels as f64;
+            let mut flags = Vec::new();
+            let discount = discounts(l, raw, ab, cost, None, time, depth, &mut flags);
+            if raw == 0.0 {
+                flags.push(if tree.comes_from.values().any(|(_, res)| *res == Some(r.id.as_str())) { Flag::UnlocksUnit } else { Flag::ImprovesNothing });
+            }
+            let points = finite(raw * discount.mult);
+            items.push(Item {
+                kind: Kind::Research,
+                id: r.id.clone(),
+                name: r.name.clone(),
+                combat: 0.0,
+                abilities: ab,
+                roles: 0.0,
+                raw,
+                depth,
+                discount,
+                cost,
+                supply: None,
+                time,
+                points,
+                flags,
+                touched,
+                levels,
+            });
+        }
+    }
+    let mut pts: Vec<f64> = items.iter().map(|i| i.points).collect();
+    pts.sort_by(|a, b| b.total_cmp(a));
+    let team = pts.iter().enumerate().map(|(i, p)| p * l.team_ratio.powi(i as i32)).sum();
+    Report { items, team }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::{RULES_TOML, TERRAN_TOML, ZERG_TOML};
+
+    fn priced(text: &str) -> Report {
+        report(&Levers::standard(), &Faction::parse(text).unwrap(), &Rules::parse(RULES_TOML).unwrap())
+    }
+
+    #[test]
+    fn a_marine_is_worth_50_raw_and_23_after_discounts() {
+        let r = priced(TERRAN_TOML);
+        let m = r.item(Kind::Unit, "marine").unwrap();
+        assert!((m.combat - 50.0).abs() < 0.5, "the scale lever is out of date: a Marine's combat is {}", m.combat);
+        assert!((m.points - 23.4).abs() < 0.3, "{}", m.points);
+        assert_eq!(m.depth, 1);
+    }
+
+    #[test]
+    fn the_team_costs_match_the_draft() {
+        // The numbers in design/points/draft4-tables.md, from the first (Python)
+        // calculator.
+        let t = priced(TERRAN_TOML);
+        let z = priced(ZERG_TOML);
+        assert!((t.team - 367.0).abs() < 1.0, "Terran {}", t.team);
+        assert!((z.team - 315.0).abs() < 1.0, "Zerg {}", z.team);
+        let lurker = z.item(Kind::Unit, "lurker").unwrap();
+        assert_eq!(lurker.depth, 4);
+        assert_eq!(lurker.cost, Cost { matter: 185, energy: 65 });
+        let tank = t.item(Kind::Unit, "siege_tank").unwrap();
+        assert!((tank.points - 112.0).abs() < 1.0, "{}", tank.points);
+        let plating = t.item(Kind::Research, "ship_plating").unwrap();
+        assert!((plating.raw - 244.0).abs() < 1.0, "{}", plating.raw);
+    }
+
+    #[test]
+    fn silly_stats_give_finite_points() {
+        let mut f = Faction::parse(TERRAN_TOML).unwrap();
+        let m = f.units.iter_mut().find(|u| u.id == "marine").unwrap();
+        m.attacks[0].cooldown = 0.0;
+        m.attacks[0].damage = 0.0;
+        m.health = 0.0;
+        m.speed = 0.0;
+        let r = report(&Levers::standard(), &f, &Rules::parse(RULES_TOML).unwrap());
+        assert!(r.team.is_finite());
+        assert!(r.items.iter().all(|i| i.points.is_finite()));
+    }
+}

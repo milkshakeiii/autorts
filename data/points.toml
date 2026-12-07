@@ -1,0 +1,94 @@
+# Point costs: the levers of the team value rules, draft 4 (Claude's draft of
+# Henry's 2026-12-06 rules; see design/team-value-rules.md). Every number here
+# is a lever to tune, and each one is a first estimate.
+#
+# A unit's raw points are combat + abilities + roles. Its resource cost, supply,
+# build time and tech depth bring them down. A team's cost counts its items'
+# points biggest first: the first in full, the next x team_ratio, then
+# x team_ratio^2, and so on.
+
+# ---- Combat: fitted to 600 random unit designs fought in the pricing lab ----
+# value = e^c x EHP^hp x DPS^dps x speed^spd [x range^rng] x the multipliers
+melee = { c = -9.414, hp = 0.767, dps = 0.566, spd = 0.866 }
+ranged = { c = -7.507, hp = 0.480, dps = 0.515, spd = 0.547, rng = 0.639 }
+# Points per unit of lab value, set so a Terran Marine's combat is 50. Refit
+# this whenever the combat numbers change (a test checks the Marine).
+scale = 1044.834
+# A unit hitting both ground and air counts its best attack against each, at
+# these weights.
+ground_only = 0.75
+air_only = 0.27
+flying = 1.51
+# Area damage: x e^(splash_per_tile x effective radius). The effective radius
+# is the full-damage radius plus half the falloff, times its shape's number.
+splash_per_tile = 0.676
+shape = { splash = 1.0, cone = 1.15, line = 1.3, bounce = 0.18 }
+# The fit's range; the lab saw range level off beyond.
+range_cap = 9.0
+# Range under this uses the melee formula.
+melee_below = 1.0
+min_range_per_tile = 0.94
+special_damage = 0.88
+# Per size step above 1 (the lab: bigger is slightly worse).
+size_step = 0.98
+# Per tile of sight above 7 (the lab sees 1.03 in a fight; scouting is an estimate).
+sight_per_tile = 1.05
+# Per 1 HP/s of health regeneration (estimate).
+regen_per_hp_s = 1.04
+# The speed a unit or building that can't move counts as.
+immobile_speed = 1.5
+effect_slow = 1.15
+effect_weaken = 1.15
+# A free switch between two forms (siege mode): the better form, x (1 + this).
+two_forms_share = 0.15
+
+# Special abilities allowed, by tech depth (Henry: "1-3-5-anynumber"):
+# depth 0, 1, 2; any number beyond. Gathering and building don't count.
+abilities_allowed = [1, 3, 5]
+
+# The team cost: each item, biggest first, counts this much of the one before.
+team_ratio = 0.6666667
+
+# ---- Abilities: points added ----
+# From the lab: on a Marine-like unit, or (support) what one caster adds to a
+# group of fighters. Casters did two to three times better.
+[ability]
+heal = 50
+defensive_matrix = 60
+slow_cloud = 60
+poison_cloud = 50
+lockdown = 15
+deathtouch = 21
+spell_attack = 28
+emp = 10
+stim = 10
+detection = 25
+# Invisibility (Cloak, Burrow): this share of the unit's combat, plus the flat part.
+invisibility_share = 0.25
+invisibility_flat = 5
+
+# ---- Roles: points added (estimates) ----
+[roles]
+gather_per_resource = 20
+build = 10
+supply_per = 4
+production_slot = 20
+dropoff_per_resource = 15
+on_node = 15
+building_hp = 0.02
+
+# ---- Discounts: each is 1 at its minimum and goes down from there ----
+[discounts]
+# Minimum resource cost per raw point; abilities set the energy part.
+resource_per_point = 1.0
+# Points x (minimum / actual)^this.
+resource_exponent = 1.0
+supply_min_per_point = 0.01
+supply_min_floor = 0.5
+supply_exponent = 0.5
+# Seconds.
+time_min_per_point = 0.1
+time_min_floor = 3.0
+time_exponent = 0.25
+# Points / (1 + this x depth).
+depth_step = 0.15

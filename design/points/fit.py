@@ -1,4 +1,4 @@
-"""Fits the combat formula in points_draft.py to random unit designs from the lab.
+"""Fits the combat formula in data/points.toml to random unit designs from the lab.
 
 lab-random.csv: 600 random designs, from
   cargo run --release -p autorts-tools --example lab -- random 600 SEED

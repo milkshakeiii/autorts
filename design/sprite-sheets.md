@@ -404,6 +404,28 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - *Claude's measure*, from the blue stripe: the body sways 4 to 5 px side to side facing south-east, east, north-east and north, but 0.4 px facing south. South's second text says the sway goes left and right across the picture: 6.4 px.
     - [`previews/beetle2_special.gif`](../art-tests/nano-banana-sprites/previews/beetle2_special.gif). The flying form has none yet.
   - PixelLab: 23 more generations, one of them wasted on a draw stopped for a wrong tag; 591 used.
+  - **Henry, on those fixes:** "special looks good. unfortunately, takeoff got worse. SW now has four legs on one side, quite scary, while N and S are still not fixed. south[r6] ranged attack the shell detaches completely from the body. i'm allowing a couple different shell motions but detaching completely from the body looks too weird."
+    - **The flying legs, each facing read off its ground picture.** *Claude's read* of the "six legs, three on each side" edit: text alone can't place legs for a facing.
+      - Facing south-east it drew five long legs in a row on the near side, and the mirror carried them to south-west.
+      - Facing south the two new legs sat by the head and read as mouthparts.
+      - Facing north the picture showed two legs and was never edited.
+    - **The reference edit didn't copy legs.** PixelLab's Pro Flash edit (`/edit-image-pro-flash`, 6 generations) takes one reference picture. Given the ground picture of the same facing, it treated it as a style, not as legs to copy: north came back with two legs, south-east with five in a row.
+    - **Each facing's legs in words.** Each facing got its legs in words, read off its ground picture: which legs show and where each hangs (`anim_beetle2.py fly_legs_text`, `LEGS_TEXT`). Pixen (1 generation) and Pro Flash (6 to 7) drew each.
+    - **Claude's picks** (`LEGS_USE`; the turn's pictures stay in `stance_fly_4legs`):
+      - Facing north, pixen's: the hind pair hangs down and the middle pair sits out to the sides, as on the ground.
+      - Facing south-east, Pro Flash's: a hind, middle and front leg on the near side, and the far front foot glimpsed.
+      - Facing south, pixen's second text, which says how thick the legs are and where each pair hangs: three thick legs a side, spread as on the ground, and its face back under the horn.
+      - Rejected facing south: pixen's first drew thin spidery legs; Pro Flash put the hind pair on its shoulders as round knobs, then bunched all six under its head like fingers.
+      - East and north-east keep the turn's legs, three and two showing, which Henry hasn't flagged.
+    - **Drawn again.** Every flying animation was drawn again facing south, south-east and north (15 generations).
+      - *Claude's read:* the take-off keeps the ground picture's legs in all three facings: six facing south, three on the near side facing south-east, four facing north.
+      - Facing north, the ranged attack's flash now slants up and to the left, about 20 degrees off straight up, and the body twists that way for a few frames. All four draws from the new picture do it (3 generations more); the draw from the two-legged picture fired straight up. The one that slants least is in use.
+    - **The ranged attack facing south.** *Claude's read* of the sixth: its wing cases float above its body as two slabs, with a dark gap under them. Two more texts, 1 generation each:
+      - The seventh hinges the wing cases at their front ends: "their front ends stay joined to its body while their back ends lift and part, like a ladybug's".
+      - The eighth keeps them lying on its back, parting a little at the rear.
+      - *Claude's read:* both keep them on. The seventh lifts them in a V, as the other facings do, and is in use. The eighth spreads them flat to the sides like a cape.
+    - [`previews/beetle2_flight.gif`](../art-tests/nano-banana-sprites/previews/beetle2_flight.gif), [`previews/beetle2_air.gif`](../art-tests/nano-banana-sprites/previews/beetle2_air.gif), [`previews/beetle2_ranged.gif`](../art-tests/nano-banana-sprites/previews/beetle2_ranged.gif).
+  - PixelLab: 73 more generations, 664 used. The runaway guard went up to 200 above use again (`pl.py`).
   - **Still to do for the beetle:**
     - The horn it fires, as a projectile sprite.
     - Export to the demo, with the team mask telling the violet crystals from the blue band. The flying form's north is blue under its wing cases, which the mask will take as band.

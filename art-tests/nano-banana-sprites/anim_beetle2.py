@@ -9,6 +9,9 @@ rigged Megabeast's crystal shot and death were. The west side is mirrored in the
     python anim_beetle2.py fetch                 # download the character's ZIP
     python anim_beetle2.py gif KIND              # previews/beetle2_<kind>.gif, each facing from the draw in USE
     python anim_beetle2.py fly_stance            # the flying form's standing pictures, from its turn
+    python anim_beetle2.py fly_legs_text TAG DIR ...   # a flying picture's legs redrawn from LEGS_TEXT
+                                                 # (TAG pixen|flash, then text number and seed: pixen2s1)
+    python anim_beetle2.py fly_legs_use          # LEGS_USE's pictures into stance_fly, west side mirrored
     python anim_beetle2.py draw_fly KIND [DIR ...] [rN]   # /animate-pixminimax clips: takeoff, hover,
                                                  # air_ranged, air_melee, air_death (and melee rerolls)
     python anim_beetle2.py flight_gif            # previews/beetle2_flight.gif: take-off, flying, landing
@@ -133,6 +136,23 @@ for _d in ("north", "south"):
                                                              " spread wide to either side" + UNDER6 + ";")
     assert TEXT[f"ranged_r6_{_d}"] != TEXT[f"ranged_r4_{_d}"]
 
+# Henry, on the sixth: "south[r6] ranged attack the shell detaches completely from the body. i'm
+# allowing a couple different shell motions but detaching completely from the body looks too
+# weird." Claude's read: its wing cases float above the body as two slabs, a dark gap under
+# them. So the seventh hinges them at their front ends, as a ladybug's are, and the eighth
+# hardly opens them: they stay on its back and part a little at the rear.
+HINGE = ("its two bone-white wing cases, with the blue stripe, swing open on hinges at their front ends, just behind "
+         "its head: their front ends stay joined to its body while their back ends lift and part, like a "
+         "ladybug's, as")
+PART = ("its two bone-white wing cases, with the blue stripe, stay lying on its back and only part a little at the "
+        "rear, like a beetle's about to fly, as")
+for _tag, _how in (("r7", HINGE), ("r8", PART)):
+    TEXT[f"ranged_{_tag}_south"] = TEXT["ranged_r4_south"].replace("its two bone-white wing cases lift open and up as",
+                                                                   _how).replace(
+        " spread wide to either side;", " spread wide to either side from under them; its body under the wing cases "
+        "is dark grey; the wings are long rounded ovals with fine darker violet veins, like a ladybug's hind wings;")
+    assert TEXT[f"ranged_{_tag}_south"].count(_how) == 1 and "dark grey" in TEXT[f"ranged_{_tag}_south"]
+
 # Its special. Henry: "special: let's jsut do horn glows, maybe with some kind of body wiggle.
 # kind of boring but I think it'll work." Facing north and south the text says where the head
 # is on the picture, as the ranged attack's had to.
@@ -216,7 +236,10 @@ GIFS = {"ranged": ("ranged attack, tip forward, open the wings, fire the horn", 
 # - melee: the first text facing south-east and east; the rig where text lost the head.
 # - the flying attacks: the first text; facing south the second, straight down the picture;
 #   facing north the third, a lunge of the body with only the horn's tip showing.
-USE = {"ranged": {"*": "r3", "north": "r6", "south": "r6"},
+# Facing south, the seventh (Claude's pick): its wing cases stay joined to the body at their front
+# ends and lift in a V, as they do facing south-east to north-east. The eighth kept them on too,
+# but spread flat to the sides like a cape.
+USE = {"ranged": {"*": "r3", "north": "r6", "south": "r7"},
        "melee": {"*": "", "south": "rig", "north-east": "rig", "north": "rig"},
        "death": {"*": ""},
        "special": {"*": "", "south": "r2"},
@@ -351,18 +374,117 @@ def fly_legs(directions: list[str], tag: str = "") -> None:
         print("legs", d, P.to_img(x).size, "usage", r.get("usage"), j.get("usage"))
 
 
-def fly_legs_use(tag: str = "", directions: tuple[str, ...] = ("south", "south-east")) -> None:
+# The legs in use (Claude's picks, from clips/legs_<tag>): facing south, pixen's second text,
+# seed 1, three thick legs a side spread as on the ground, and its face back under the horn
+# (Pro Flash's bunched them under it like fingers); facing south-east, Pro Flash's text, a
+# front, middle and hind leg on the near side and the far front foot glimpsed; facing north,
+# pixen's text, the hind pair hanging and the middle pair out to the sides, as on the ground.
+# East and north-east keep the turn's legs, which Henry hasn't flagged.
+LEGS_USE = {"south": "pixen2s1", "south-east": "flash", "north": "pixen"}
+
+
+def fly_legs_use(use: dict[str, str] | None = None) -> None:
     old = FLY_STANCE.with_name("stance_fly_4legs")
     if not old.exists():
         import shutil
         shutil.copytree(FLY_STANCE, old)
-    src = CLIPS / ("legs" + (f"_{tag}" if tag else ""))
-    for d in directions:
-        Image.open(src / f"{d}.png").convert("RGBA").save(FLY_STANCE / f"{d}.png")
+    for d in DIRS5:  # the turn's pictures, then the picks over them
+        Image.open(old / f"{d}.png").convert("RGBA").save(FLY_STANCE / f"{d}.png")
+    for d, tag in (use or LEGS_USE).items():
+        Image.open(CLIPS / ("legs" + (f"_{tag}" if tag else "")) / f"{d}.png").convert("RGBA").save(FLY_STANCE / f"{d}.png")
     for d, s in MIRROR.items():
         Image.open(FLY_STANCE / f"{s}.png").transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(FLY_STANCE / f"{d}.png")
-    print("in use:", directions, "from", src)
+    print("in use:", use or LEGS_USE)
 
+
+# Henry, on the six-legged edits: "SW now has four legs on one side, quite scary, while N and S
+# are still not fixed". Claude's read: text alone can't place legs for each facing. Facing
+# south-east it put four on the near side, and the mirror carried that to south-west. Facing
+# south, the two added legs sit by the head and read as mouthparts. Facing north it was never
+# edited and shows two. So PixelLab's Pro Flash edit, which takes one reference picture, gets
+# the ground picture of the same facing: the legs to copy, counted and placed as on the ground.
+# That way the take-off keeps the legs it starts with.
+LEGS_REF = ("The reference picture is this same beast standing on the ground, seen from the same side. Give the "
+            "flying beast the reference's legs: the same thick stubby bone-white legs, as many of them in sight as "
+            "in the reference, coming out of its body in the same places, now hanging loose under its body as it "
+            "flies. Keep everything else as it is: its raised wing cases with the blue stripe, its pale lilac "
+            "wings, its shell, its horn and its colours.")
+
+
+def fly_legs_ref(directions: list[str], tag: str = "ref") -> None:
+    """The flying picture given the ground picture's legs by /edit-image-pro-flash, with the
+    ground picture as its reference: clips/legs_<tag>/<d>.png, put in use by fly_legs_use."""
+    out = CLIPS / f"legs_{tag}"
+    out.mkdir(parents=True, exist_ok=True)
+    for d in directions:
+        before = pl.gens_used()
+        body = {"image": pl.b64(FLY_STANCE.with_name("stance_fly_4legs") / f"{d}.png"), "method": "reference",
+                "reference_image": pl.b64(STANCE / f"{d}.png"), "description": LEGS_REF, "no_background": True}
+        r = pl.post("/edit-image-pro-flash", body, estimate=2, tag=f"beetle2_legs_{tag}_{d}")
+        j = pl.wait(r["background_job_id"])
+        lr = j["last_response"]
+        x = (lr.get("images") or [lr.get("image")])[0] if (lr.get("images") or lr.get("image")) else None
+        if x is None:
+            import base64, io, urllib.request
+            print("keys", list(lr)[:20])
+            url = lr.get("image_url") or lr.get("url")
+            im = Image.open(io.BytesIO(urllib.request.urlopen(url).read())).convert("RGBA")
+        else:
+            im = P.to_img(x)
+        im.save(out / f"{d}.png")
+        print("legs", tag, d, im.size, f"cost ~{pl.gens_used() - before:.2f} generations")
+
+# The reference edit (Claude's read) took the ground picture as a style to match, not as legs
+# to copy: north came back with two legs, south-east with five in a row. So each facing gets
+# its legs in words, read off the ground picture of that facing: which legs show and where.
+# Facing south-east its near side is its right side.
+LEGS_TEXT = {
+    "north": ("seen from behind, four of its six stubby bone-white legs show, hanging loose under its body: the "
+              "hind pair hangs straight down below the back end of its shell, close together, and the middle pair "
+              "sticks out to the left and to the right from under the sides of its shell, a little higher up"),
+    "south": ("seen from the front, its six stubby bone-white legs hang loose under its body: the front pair "
+              "hangs down on either side of its head, the middle pair sticks out to the left and to the right from "
+              "under the sides of its shell, and the hind pair shows further back, beyond the middle pair, higher "
+              "up near the back of its body"),
+    # The first south (Claude's read): pixen drew thin spidery legs, Pro Flash put the hind
+    # pair on the shoulders as round knobs. So the second says how thick, and where each hangs.
+    "south_2": ("seen from the front, all six of its thick stubby bone-white legs show, three on each side, as "
+                "thick as its legs on the ground, hanging loose under its body: on each side, the front leg hangs "
+                "down beside its head, the middle leg hangs a little further out, and the hind leg hangs furthest "
+                "out, just below the edge of the wing"),
+    "south-east": ("three stubby bone-white legs hang loose from its near side, spaced along its body: a front leg "
+                   "under its head, a middle leg under the middle of its body and a hind leg under the back of its "
+                   "body; beyond them, the feet of its three far-side legs peek out from under the other side of its "
+                   "body, smaller and in shadow"),
+}
+LEGS_KEEP = ("; keep everything else as it is: its raised wing cases with the blue stripe, its pale lilac wings, its "
+             "shell, its horn and its colours")
+
+
+def fly_legs_text(directions: list[str], tag: str = "flash") -> None:
+    """The flying picture's legs redrawn by LEGS_TEXT for its facing, by /edit-image-pro-flash
+    (tag "flash", 6 generations) or /edit-image-pixen (tag "pixen", 1): clips/legs_<tag>/<d>.png."""
+    out = CLIPS / f"legs_{tag}"
+    out.mkdir(parents=True, exist_ok=True)
+    for d in directions:
+        before = pl.gens_used()
+        src = FLY_STANCE.with_name("stance_fly_4legs") / f"{d}.png"
+        n = "".join(c for c in tag[5:].split("s")[0] if c.isdigit())  # flash2s7: text 2, seed 7
+        text = LEGS_TEXT.get(f"{d}_{n}", LEGS_TEXT[d]) + LEGS_KEEP
+        if tag.startswith("flash"):
+            body = {"image": pl.b64(src), "method": "text", "description": text, "no_background": True,
+                    "seed": int(tag.rsplit("s", 1)[-1]) if "s" in tag[5:] else 0}
+            r = pl.post("/edit-image-pro-flash", body, estimate=6, tag=f"beetle2_legs_{tag}_{d}")
+        else:
+            body = {"image": pl.b64(src), "description": text, "no_background": True}
+            if "s" in tag[5:]:
+                body["seed"] = int(tag.rsplit("s", 1)[-1])
+            r = pl.post("/edit-image-pixen", body, estimate=1, tag=f"beetle2_legs_{tag}_{d}")
+        lr = pl.wait(r["background_job_id"])["last_response"]
+        x = (lr.get("images") or [lr.get("image")])[0] if (lr.get("images") or lr.get("image")) else lr.get("image_url")
+        im = P.to_img(x)
+        im.save(out / f"{d}.png")
+        print("legs", tag, d, im.size, f"cost ~{pl.gens_used() - before:.2f} generations")
 
 # How high it flies, Claude's choice: the middle of its shell this many px above where it was
 # standing, which lifts its hanging feet 20 px off the ground facing south-east. Measured on the
@@ -684,7 +806,10 @@ if __name__ == "__main__":
      "draw": lambda: draw(args[0], [a for a in args[1:] if a not in TAGS], next((a for a in args[1:] if a in TAGS), "")),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "fly_stance": fly_stance, "flight_gif": flight_gif, "air_gif": air_gif,
      "fly_legs": lambda: fly_legs([a for a in args if a not in TAGS], next((a for a in args if a in TAGS), "")),
-     "fly_legs_use": lambda: fly_legs_use(args[0] if args else ""),
+     "fly_legs_use": lambda: fly_legs_use(),
+     "fly_legs_text": lambda: fly_legs_text([a for a in args if a in ck.DIRS], next((a for a in args if a not in ck.DIRS), "flash")),
+     "fly_legs_ref": lambda: fly_legs_ref([a for a in args if a not in TAGS and not a.startswith("ref")],
+                                          next((a for a in args if a.startswith("ref")), "ref")),
      "draw_fly": lambda: draw_fly(args[0], [a for a in args[1:] if a not in TAGS],
                                   next((a for a in args[1:] if a in TAGS), "")),
      "gif": lambda: gif(args[0])}.get(cmd, lambda: print(__doc__))()

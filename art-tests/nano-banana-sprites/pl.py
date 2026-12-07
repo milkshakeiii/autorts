@@ -42,8 +42,9 @@ API = "https://api.pixellab.ai/v2"
 # the basic 2x2 beetl rotations"). Then the cap stopped being a budget: it was Claude's, and
 # Henry: "the cap was something you came up with, I'm not too worried about pixelLab budget as
 # long as we're making progress and being somewhat smart about it". It stays as a guard against
-# a runaway loop, 200 above what was used then.
-CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5 + 15 + 3 + 6 + 15 + 5 + 5 + 196
+# a runaway loop, 200 above what was used then. Raised once more on the 2x2 beetle's flying legs,
+# at 644 used, to 200 above that again.
+CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5 + 15 + 3 + 6 + 15 + 5 + 5 + 196 + 159
 USD_PER_GEN = 0.008
 
 

@@ -154,6 +154,8 @@ The rig places the head in every facing, so the jab was drawn from it there (`ri
 
 **What the text names may appear.** The direct call's subject text named the beetle's lilac wings, and wings sprouted in its horn jab, though the action said the wing cases stay closed. Leave out of the text any part that should stay hidden in the motion. A "not" doesn't help either: asked for wings "not bat wings", its ranged attack drew bat wings facing north and south. Describe only what's wanted ("long rounded ovals ... like a ladybug's hind wings").
 
+**Legs added to a picture need words for that facing.** The 2x2 beetle's flying turn drew fewer legs than its ground pictures ([`sprite-sheets.md`](sprite-sheets.md)). Asked to "give it six legs ... three legs hang under its body on each side", `/edit-image-pixen` put five in a row on the near side facing south-east. PixelLab's Pro Flash edit, given the ground picture as its reference, took that as a style, not as legs to copy. What worked was each facing's legs in words, read off the ground picture of that facing: which pairs show, and where each hangs. Say how thick, too: without that, pixen drew thin spidery legs.
+
 Before spending a generation on a walk (or any action) drawn from a rig:
 
 1. **Standing pictures.** North and south face straight. Five facings drawn, the west side mirrored. Redraw a bad facing alone.

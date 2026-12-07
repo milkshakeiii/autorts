@@ -3,6 +3,7 @@
 //! A match is fixed by its setup: the factions, the bots and a seed. Playing the
 //! same setup again gives the same match, so a setup is also a replay.
 
+use autorts_sim::data::{Faction, TERRAN_TOML, ZERG_TOML};
 use autorts_sim::game::Game;
 use autorts_sim::world::TICKS_PER_SECOND;
 
@@ -18,6 +19,9 @@ pub struct Setup {
     /// A match still going after this many game minutes is stopped and counted
     /// as stalled.
     pub max_minutes: u32,
+    /// A player's own faction, as a faction file, in place of `factions`: one
+    /// made on the army-building screen.
+    pub custom: [Option<String>; 2],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,23 +46,29 @@ const FACTIONS: [&str; 2] = ["terran", "zerg"];
 
 impl Setup {
     /// One line of text, to save a match as a replay.
+    /// Their own factions aren't in it: a replay saves them on lines of their own.
     pub fn to_line(&self) -> String {
-        format!(
-            "factions={},{} bots={},{} seed={} minutes={}",
-            FACTIONS[self.factions[0]], FACTIONS[self.factions[1]], self.bots[0], self.bots[1], self.seed, self.max_minutes
-        )
+        let name = |i: usize| if self.custom[i].is_some() { "custom" } else { FACTIONS[self.factions[i]] };
+        format!("factions={},{} bots={},{} seed={} minutes={}", name(0), name(1), self.bots[0], self.bots[1], self.seed, self.max_minutes)
+    }
+
+    /// A match between the built-in factions (0 Terran, 1 Zerg).
+    pub fn new(factions: [usize; 2], bots: [&str; 2], seed: u64, max_minutes: u32) -> Setup {
+        Setup { factions, bots: bots.map(str::to_string), seed, max_minutes, custom: [None, None] }
     }
 
     pub fn from_line(line: &str) -> Result<Setup, String> {
-        let mut s = Setup { factions: [0, 1], bots: ["v0".into(), "v0".into()], seed: 0, max_minutes: 40 };
+        let mut s = Setup::new([0, 1], ["v0", "v0"], 0, 40);
+        let mut custom = [false, false];
         for part in line.split_whitespace() {
             let (key, value) = part.split_once('=').ok_or_else(|| format!("{part}: expected key=value"))?;
             let pair = || value.split_once(',').ok_or_else(|| format!("{key} needs two values with a comma"));
             match key {
                 "factions" => {
                     let (a, b) = pair()?;
-                    let f = |n: &str| FACTIONS.iter().position(|x| *x == n).ok_or_else(|| format!("no faction called {n}"));
+                    let f = |n: &str| if n == "custom" { Ok(0) } else { FACTIONS.iter().position(|x| *x == n).ok_or_else(|| format!("no faction called {n}")) };
                     s.factions = [f(a)?, f(b)?];
+                    custom = [a == "custom", b == "custom"];
                 }
                 "bots" => {
                     let (a, b) = pair()?;
@@ -69,12 +79,33 @@ impl Setup {
                 other => return Err(format!("unknown key {other}")),
             }
         }
+        // Filled in by the replay's faction lines.
+        for (i, c) in custom.into_iter().enumerate() {
+            if c {
+                s.custom[i] = Some(String::new());
+            }
+        }
         Ok(s)
+    }
+
+    /// The factions in the game, and each player's index into them.
+    pub fn factions(&self) -> Result<(Vec<Faction>, [usize; 2]), String> {
+        let mut list = vec![Faction::parse(TERRAN_TOML).expect("terran"), Faction::parse(ZERG_TOML).expect("zerg")];
+        let mut players = self.factions;
+        for (i, c) in self.custom.iter().enumerate() {
+            if let Some(text) = c {
+                let f = Faction::parse(text).map_err(|e| format!("player {}'s faction: {e}", i + 1))?;
+                players[i] = list.len();
+                list.push(f);
+            }
+        }
+        Ok((list, players))
     }
 
     /// The match, set up and ready to step: the game and its two bots.
     pub fn start(&self) -> Result<(Game, [Bot; 2]), String> {
-        let g = Game::on_demo_map(&self.factions);
+        let (list, players) = self.factions()?;
+        let g = Game::on_demo_map_with(list, &players);
         let a = Bot::new(&self.bots[0], &g, 1, self.seed)?;
         let b = Bot::new(&self.bots[1], &g, 2, self.seed)?;
         Ok((g, [a, b]))

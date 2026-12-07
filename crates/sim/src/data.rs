@@ -6,34 +6,38 @@
 //! "wires" between rectangles (trains, requires, turns into, summons, builds) are
 //! written as ids.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// A faction file: `data/terran.toml`, `data/zerg.toml`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Faction {
     pub faction: FactionInfo,
-    #[serde(default, rename = "unit")]
+    #[serde(default, rename = "unit", skip_serializing_if = "Vec::is_empty")]
     pub units: Vec<Unit>,
-    #[serde(default, rename = "building")]
+    #[serde(default, rename = "building", skip_serializing_if = "Vec::is_empty")]
     pub buildings: Vec<Building>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FactionInfo {
     pub name: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modeled_on: Option<String>,
+    /// Where each unit's and building's rectangle sits on the army-building
+    /// screen, by id. Rectangles without a place get one when it opens.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub layout: std::collections::BTreeMap<String, [i32; 2]>,
 }
 
 /// A cost in the two resources.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Cost {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero_u")]
     pub matter: u32,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero_u")]
     pub energy: u32,
 }
 
@@ -41,9 +45,13 @@ impl Cost {
     pub fn total(&self) -> u32 {
         self.matter + self.energy
     }
+
+    pub fn is_zero(&self) -> bool {
+        self.total() == 0
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Resource {
     Matter,
@@ -51,7 +59,7 @@ pub enum Resource {
 }
 
 /// Percentages of each attack type's damage that are blocked.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Defenses {
     pub melee: f64,
@@ -59,7 +67,7 @@ pub struct Defenses {
     pub special: f64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mana {
     pub start: f64,
@@ -68,7 +76,7 @@ pub struct Mana {
     pub regen: f64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Movement {
     Walk,
@@ -77,7 +85,7 @@ pub enum Movement {
     Fly,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AttackType {
     Melee,
@@ -85,7 +93,7 @@ pub enum AttackType {
     Special,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Targets {
     Ground,
@@ -94,7 +102,7 @@ pub enum Targets {
 }
 
 /// A basic attack, or any attack a unit or building makes.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Attack {
     #[serde(rename = "type")]
@@ -105,19 +113,19 @@ pub struct Attack {
     /// Tiles.
     pub range: f64,
     /// Tiles; inside this the attack can't hit.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub min_range: f64,
     pub targets: Targets,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub area: Option<Area>,
     /// Effects applied to whatever the attack hits.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<Effect>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AreaShape {
     /// Everything within the radius of the target.
@@ -130,7 +138,7 @@ pub enum AreaShape {
     Bounce,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Area {
     pub shape: AreaShape,
@@ -139,12 +147,12 @@ pub struct Area {
     /// here to the edge, and a quarter beyond, as Brood War's rings work (Henry:
     /// "Splash damage can fall off", 2026-12-05). Without it, full damage everywhere
     /// in the area.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub full_radius: Option<f64>,
 }
 
 /// An effect an attack puts on what it hits.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Effect {
     /// Damage over time.
@@ -155,7 +163,7 @@ pub enum Effect {
     Weaken { defense_percent: f64, attack_percent: f64, duration: f64, max_stacks: u32 },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BuildMode {
     /// The worker stays until the building is finished (Terran).
@@ -166,21 +174,21 @@ pub enum BuildMode {
     UsedUp,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sharing {
     OnePerNode,
     MultiplesOk,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Deposit {
     CarryBack,
     Instant,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LockdownCondition {
     Ground,
@@ -190,7 +198,7 @@ pub enum LockdownCondition {
     Big,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Summon {
     pub unit: String,
@@ -201,64 +209,64 @@ pub struct Summon {
 /// one, the unit has it from the start. Every ability that's used has a `cooldown`
 /// (Henry, 2026-12-05); the ones that work by themselves (building, gathering,
 /// detection) don't.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Ability {
-    Build { name: String, mode: BuildMode, buildings: Vec<String>, #[serde(default)] research: Option<String> },
+    Build { name: String, mode: BuildMode, buildings: Vec<String>, #[serde(default, skip_serializing_if = "Option::is_none")] research: Option<String> },
     Gather {
         name: String,
         resource: Resource,
         sharing: Sharing,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         max_per_node: Option<u32>,
         deposit: Deposit,
         /// Carry it back: how much one trip brings.
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         amount: Option<f64>,
         /// Carry it back: seconds spent gathering at the node each trip.
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         time: Option<f64>,
         /// Instant deposit: how much a second.
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         rate: Option<f64>,
         /// The building it gathers at, for resources gathered inside one.
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<String>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         research: Option<String>,
     },
-    Detection { name: String, #[serde(default)] research: Option<String> },
+    Detection { name: String, #[serde(default, skip_serializing_if = "Option::is_none")] research: Option<String> },
     /// Invisibility, the one kind (Henry, 2026-12-05): it costs mana (or none) and
     /// lasts a while, or until the unit attacks if `duration` is left out. Attacking
     /// always breaks it.
     Invisibility {
         name: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "is_zero")]
         mana_cost: f64,
         /// Seconds. Without it, it lasts until the unit attacks.
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         duration: Option<f64>,
         /// Seconds before it can be used again, counted from when it ends.
         cooldown: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         research: Option<String>,
     },
     Stim {
         name: String,
         health_cost: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "is_zero")]
         mana_cost: f64,
         attack_speed_percent: f64,
         move_speed_percent: f64,
         duration: f64,
         /// Seconds before it can be used again, counted from when it ends.
         cooldown: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         research: Option<String>,
     },
     /// Heals a hurt friendly unit, spending mana: `amount` each time, up to once
     /// every `cooldown`.
-    Heal { name: String, health_per_mana: f64, amount: f64, cooldown: f64, range: f64, #[serde(default)] research: Option<String> },
+    Heal { name: String, health_per_mana: f64, amount: f64, cooldown: f64, range: f64, #[serde(default, skip_serializing_if = "Option::is_none")] research: Option<String> },
     Lockdown {
         name: String,
         mana_cost: f64,
@@ -266,11 +274,11 @@ pub enum Ability {
         duration: f64,
         condition: LockdownCondition,
         cooldown: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         research: Option<String>,
     },
-    DefensiveMatrix { name: String, mana_cost: f64, range: f64, absorbs: f64, duration: f64, cooldown: f64, #[serde(default)] research: Option<String> },
-    Emp { name: String, mana_cost: f64, range: f64, radius: f64, cooldown: f64, #[serde(default)] research: Option<String> },
+    DefensiveMatrix { name: String, mana_cost: f64, range: f64, absorbs: f64, duration: f64, cooldown: f64, #[serde(default, skip_serializing_if = "Option::is_none")] research: Option<String> },
+    Emp { name: String, mana_cost: f64, range: f64, radius: f64, cooldown: f64, #[serde(default, skip_serializing_if = "Option::is_none")] research: Option<String> },
     PoisonCloud {
         name: String,
         mana_cost: f64,
@@ -280,7 +288,7 @@ pub enum Ability {
         duration: f64,
         can_kill: bool,
         cooldown: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         research: Option<String>,
     },
     SlowCloud {
@@ -292,10 +300,10 @@ pub enum Ability {
         attack_percent: f64,
         duration: f64,
         cooldown: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         research: Option<String>,
     },
-    SpellAttack { name: String, mana_cost: f64, range: f64, damage: f64, attack_type: AttackType, cooldown: f64, #[serde(default)] research: Option<String> },
+    SpellAttack { name: String, mana_cost: f64, range: f64, damage: f64, attack_type: AttackType, cooldown: f64, #[serde(default, skip_serializing_if = "Option::is_none")] research: Option<String> },
     /// Damage of a percentage of the target's maximum health (special damage, so
     /// special defense cuts it).
     Deathtouch {
@@ -305,15 +313,15 @@ pub enum Ability {
         percent: f64,
         targets: Targets,
         cooldown: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         summons: Option<Summon>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         research: Option<String>,
     },
     /// Turns into another unit. A pair of forms that switch back and forth do so for
     /// free, in the quicker form's build time; otherwise the cost and time are the
     /// new form's.
-    Transform { name: String, into: Vec<String>, cooldown: f64, #[serde(default)] research: Option<String> },
+    Transform { name: String, into: Vec<String>, cooldown: f64, #[serde(default, skip_serializing_if = "Option::is_none")] research: Option<String> },
 }
 
 impl Ability {
@@ -396,15 +404,15 @@ impl Ability {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Unit {
     pub id: String,
     pub name: String,
     pub health: f64,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub health_regen: f64,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mana: Option<Mana>,
     pub defenses: Defenses,
     /// Tiles per second. Zero for units that can't move.
@@ -415,31 +423,31 @@ pub struct Unit {
     /// 1 small, 2 medium, 3 large.
     pub size: u32,
     pub supply: f64,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub supply_provided: f64,
     pub cost: Cost,
     /// Seconds.
     pub build_time: f64,
     /// Buildings that must exist, besides the one that trains it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requires: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero_u")]
     pub start_count: u32,
     /// Seconds before it dies on its own.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lifetime: Option<f64>,
-    #[serde(default, rename = "attack")]
+    #[serde(default, rename = "attack", skip_serializing_if = "Vec::is_empty")]
     pub attacks: Vec<Attack>,
-    #[serde(default, rename = "ability")]
+    #[serde(default, rename = "ability", skip_serializing_if = "Vec::is_empty")]
     pub abilities: Vec<Ability>,
     /// Why this unit is exempt from Henry's cost rule, if it is.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_rule_exempt: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Placement {
     Land,
@@ -447,7 +455,7 @@ pub enum Placement {
     Water,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stat {
     Damage,
@@ -461,7 +469,7 @@ pub enum Stat {
 }
 
 /// What one level of a research does.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResearchEffect {
     pub units: Vec<String>,
@@ -471,7 +479,7 @@ pub struct ResearchEffect {
 
 /// A line inside a building: a research that unlocks abilities (named by the
 /// abilities' `research` fields) or raises stats.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Research {
     pub id: String,
@@ -479,14 +487,14 @@ pub struct Research {
     pub cost: Cost,
     /// Seconds.
     pub time: f64,
-    #[serde(default = "one")]
+    #[serde(default = "one", skip_serializing_if = "is_one")]
     pub levels: u32,
     /// Added to the cost for each level after the first.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Cost::is_zero")]
     pub cost_per_level: Cost,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requires: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<ResearchEffect>,
 }
 
@@ -494,53 +502,73 @@ fn one() -> u32 {
     1
 }
 
+fn is_one(x: &u32) -> bool {
+    *x == 1
+}
+
+fn is_one_f(x: &f64) -> bool {
+    *x == 1.0
+}
+
+fn is_zero(x: &f64) -> bool {
+    *x == 0.0
+}
+
+fn is_zero_u(x: &u32) -> bool {
+    *x == 0
+}
+
+fn is_land(p: &Placement) -> bool {
+    *p == Placement::Land
+}
+
 fn one_f() -> f64 {
     1.0
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Building {
     pub id: String,
     pub name: String,
     /// Also sets the build time, through the rules' seconds per HP.
     pub hp: f64,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub health_regen: f64,
     pub cost: Cost,
     /// Width and height in tiles.
     pub size: [u32; 2],
     pub sight: f64,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub supply_provided: f64,
     /// Resources workers can drop off here.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dropoff: Vec<Resource>,
     /// The kind of resource node it must be built on, if any.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_node: Option<Resource>,
     /// For buildings on nodes: how fast gathering goes here (1 is normal).
-    #[serde(default = "one_f")]
+    #[serde(default = "one_f", skip_serializing_if = "is_one_f")]
     pub collection_speed: f64,
-    #[serde(default = "land")]
+    #[serde(default = "land", skip_serializing_if = "is_land")]
     pub placement: Placement,
-    #[serde(default, rename = "attack")]
+    #[serde(default, rename = "attack", skip_serializing_if = "Vec::is_empty")]
     pub attacks: Vec<Attack>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub detection: bool,
     /// Units it trains.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trains: Vec<String>,
     /// How many units it trains at once.
-    #[serde(default = "one")]
+    #[serde(default = "one", skip_serializing_if = "is_one")]
     pub production_slots: u32,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requires: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero_u")]
     pub start_count: u32,
-    #[serde(default, rename = "research")]
+    #[serde(default, rename = "research", skip_serializing_if = "Vec::is_empty")]
     pub research: Vec<Research>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
 
@@ -549,7 +577,7 @@ fn land() -> Placement {
 }
 
 /// The shared rules: `data/rules.toml`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rules {
     pub ticks_per_second: u32,
@@ -563,7 +591,7 @@ pub struct Rules {
 
 /// Henry's cost rule: a unit's energy is the share of its total cost that pays for
 /// its abilities.
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CostRule {
     /// Percent of the total per ability, area attack or on-hit effect the unit has
@@ -577,6 +605,11 @@ pub struct CostRule {
 impl Faction {
     pub fn parse(text: &str) -> Result<Faction, toml::de::Error> {
         toml::from_str(text)
+    }
+
+    /// The faction as a file, as `parse` reads it.
+    pub fn to_toml(&self) -> String {
+        toml::to_string_pretty(self).expect("a faction always serializes")
     }
 
     pub fn unit(&self, id: &str) -> Option<&Unit> {
@@ -598,3 +631,19 @@ impl Rules {
 pub const RULES_TOML: &str = include_str!("../../../data/rules.toml");
 pub const TERRAN_TOML: &str = include_str!("../../../data/terran.toml");
 pub const ZERG_TOML: &str = include_str!("../../../data/zerg.toml");
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn factions_save_and_read_back_the_same() {
+        for text in [TERRAN_TOML, ZERG_TOML] {
+            let f = Faction::parse(text).unwrap();
+            let saved = f.to_toml();
+            let back = Faction::parse(&saved).unwrap_or_else(|e| panic!("{e}\n{saved}"));
+            assert_eq!(format!("{f:?}"), format!("{back:?}"));
+            assert_eq!(saved, back.to_toml());
+        }
+    }
+}

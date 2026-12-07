@@ -225,6 +225,14 @@ impl Replay {
         s += &format!("build {}\n", if self.build.is_empty() { "unknown" } else { &self.build });
         s += &format!("started {}\n", self.started);
         s += &format!("setup {}\n", self.setup.to_line());
+        // A player's own faction: its file, a line at a time.
+        for (i, c) in self.setup.custom.iter().enumerate() {
+            for line in c.iter().flat_map(|t| t.lines()) {
+                if !line.trim().is_empty() {
+                    s += &format!("faction {} {}\n", i + 1, line.trim());
+                }
+            }
+        }
         for h in &self.humans {
             s += &format!("human {h}\n");
         }
@@ -268,7 +276,23 @@ impl Replay {
             return Ok(Replay::of_setup(Setup::from_line(lines[0])?));
         }
         let setup_line = lines.iter().find_map(|l| l.strip_prefix("setup ")).ok_or("no setup line")?;
-        let mut r = Replay::of_setup(Setup::from_line(setup_line)?);
+        let mut setup = Setup::from_line(setup_line)?;
+        for line in &lines {
+            let Some(rest) = line.strip_prefix("faction ") else { continue };
+            let (player, text) = rest.split_once(' ').unwrap_or((rest, ""));
+            let i = match player {
+                "1" => 0,
+                "2" => 1,
+                _ => return Err(format!("{line}: no player {player}")),
+            };
+            let c = setup.custom[i].get_or_insert_with(String::new);
+            c.push_str(text);
+            c.push('\n');
+        }
+        if setup.custom.iter().any(|c| c.as_deref() == Some("")) {
+            return Err("a player's own faction is missing from the replay".into());
+        }
+        let mut r = Replay::of_setup(setup);
         let g = r.game()?;
         for (n, line) in lines.iter().enumerate() {
             let (first, rest) = line.split_once(' ').unwrap_or((line, ""));
@@ -280,7 +304,7 @@ impl Replay {
                 }
                 "build" => r.build = rest.trim().to_string(),
                 "started" => r.started = rest.trim().parse().unwrap_or(0),
-                "setup" => {}
+                "setup" | "faction" => {}
                 "human" => r.humans.push(rest.trim().parse().map_err(|_| format!("line {}: bad player", n + 1))?),
                 "end" => {
                     let w: Vec<&str> = rest.split_whitespace().collect();
@@ -299,7 +323,7 @@ impl Replay {
                     if player != 1 && player != 2 {
                         return Err(format!("line {}: no player {player}", n + 1));
                     }
-                    let faction = r.setup.factions[player as usize - 1];
+                    let faction = g.player(player).faction;
                     let command = Command::from_text(&g, faction, order).map_err(|e| format!("line {}: {e}", n + 1))?;
                     r.entries.push(Entry { tick, player, command });
                 }

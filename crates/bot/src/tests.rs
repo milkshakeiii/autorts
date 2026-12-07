@@ -7,7 +7,7 @@ fn setup(line: &str) -> Setup {
 
 #[test]
 fn a_setup_survives_being_written_as_a_line() {
-    let s = Setup { factions: [1, 0], bots: ["ref0".into(), "v0".into()], seed: 77, max_minutes: 12 };
+    let s = Setup::new([1, 0], ["ref0", "v0"], 77, 12);
     assert_eq!(s.to_line(), "factions=zerg,terran bots=ref0,v0 seed=77 minutes=12");
     assert_eq!(Setup::from_line(&s.to_line()), Ok(s));
     assert!(Setup::from_line("factions=terran").is_err());
@@ -453,4 +453,35 @@ fn v2_meets_the_rush() {
         let v2 = if line.contains("bots=v2") { 1 } else { 2 };
         assert_eq!(o.winner, Some(v2), "{line}: {o:?}");
     }
+}
+
+/// A faction made on the army-building screen plays a match, and its replay
+/// carries the faction with it.
+#[test]
+fn a_faction_of_ones_own_plays_and_replays() {
+    use autorts_sim::edit::{Node, connect, minimal_kit, new_building, new_unit};
+    let mut f = minimal_kit();
+    let barracks = new_building(&mut f);
+    let soldier = new_unit(&mut f);
+    connect(&mut f, &Node::Building("base".into()), &Node::Building(barracks.clone())).unwrap();
+    connect(&mut f, &Node::Unit("worker".into()), &Node::Building(barracks.clone())).unwrap();
+    connect(&mut f, &Node::Building(barracks.clone()), &Node::Unit(soldier.clone())).unwrap();
+    let mut s = Setup::new([0, 1], ["v2", "ref0"], 3, 8);
+    s.custom[0] = Some(f.to_toml());
+    let (mut g, mut bots) = s.start().unwrap();
+    let limit = 6 * 60 * 24;
+    while g.world.tick < limit && g.winner().is_none() {
+        crate::matches::step(&mut g, &mut bots);
+    }
+    let p = g.player(1);
+    assert!(p.gathered_matter_milli > 2_000_000, "it gathered only {} matter", p.gathered_matter_milli / 1000);
+    assert!(p.gathered_energy_milli > 0, "it gathered no energy");
+    let soldiers = g.world.kind_index(&soldier).unwrap();
+    let made = g.world.units.iter().filter(|u| u.owner == 1 && u.kind == soldiers).count() as u32 + p.lost;
+    assert!(made > 0, "it never made a soldier");
+    // The replay keeps the faction.
+    let r = crate::replay::Replay::of_setup(s.clone());
+    let back = crate::replay::Replay::parse(&r.to_text()).unwrap();
+    assert_eq!(back.setup.custom[0].as_deref().map(autorts_sim::data::Faction::parse).map(|f| f.unwrap().to_toml()), Some(f.to_toml()));
+    assert_eq!(back.setup.to_line(), s.to_line());
 }

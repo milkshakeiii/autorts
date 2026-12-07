@@ -158,7 +158,7 @@ fn main() -> ExitCode {
                     let title = std::path::Path::new(r).file_stem().filter(|_| std::path::Path::new(r).exists()).map_or(String::new(), |s| s.to_string_lossy().to_string());
                     (Replay::load(r), title)
                 }
-                None => (Ok(Replay::of_setup(Setup { factions: [0, 1], bots: ["v2".into(), "v2".into()], seed, max_minutes: 60 })), format!("BOT V2 AGAINST BOT V2, SEED {seed}")),
+                None => (Ok(Replay::of_setup(Setup::new([0, 1], ["v2", "v2"], seed, 60))), format!("BOT V2 AGAINST BOT V2, SEED {seed}")),
             };
             match loaded.and_then(|r| Scene::watch(r, &title)) {
                 Ok(s) => s,

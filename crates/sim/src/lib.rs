@@ -6,6 +6,7 @@ pub mod combat;
 #[cfg(test)]
 mod combat_tests;
 pub mod data;
+pub mod edit;
 pub mod fights;
 pub mod game;
 pub mod map;

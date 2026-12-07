@@ -292,7 +292,19 @@ impl Builder {
         (n + 3 * self.energy_buildings(g)).min(self.plan.max_workers)
     }
 
+    /// Places to gather energy: working energy buildings, or, for workers that
+    /// gather energy straight from the node (a faction made on the army-building
+    /// screen may), the live energy nodes near finished main buildings.
     fn energy_buildings(&self, g: &Game) -> usize {
+        let direct = g.units[self.plan.worker].gather.iter().any(|s| s.resource == Resource::Energy && s.at.is_none());
+        if direct {
+            // Matter first, as a refinery would wait.
+            if self.workers(g) < 10 {
+                return 0;
+            }
+            let halls: Vec<_> = self.halls(g).into_iter().filter_map(|b| g.building(b)).filter(|b| b.complete).map(|b| g.building_center(b)).collect();
+            return g.nodes.iter().filter(|nd| nd.resource == Resource::Energy && nd.remaining_milli > 0 && halls.iter().any(|&c| dist_to_rect(c, rect_px(nd.rect)) < 10 * TILE as i64)).count();
+        }
         g.buildings.iter().filter(|b| b.owner == self.player && b.complete && self.live_energy(g, b)).count()
     }
 
@@ -557,7 +569,10 @@ impl Builder {
         let halls = self.halls(g);
         let makers = g.buildings.iter().filter(|b| b.owner == p && b.complete && !g.building_kinds[b.kind].trains.is_empty()).count() as u32;
         let spare_wanted = 2 * (2 + 2 * makers);
-        if cap < max2 && committed + spare_wanted > cap + self.supply_coming(g) && !self.add_supply(g, intel) {
+        // (A faction with nothing that gives supply but its main buildings can't
+        // add any: it doesn't wait for it.)
+        let can_add = self.plan.supply_building.is_some() || self.plan.supply_unit.is_some();
+        if can_add && cap < max2 && committed + spare_wanted > cap + self.supply_coming(g) && !self.add_supply(g, intel) {
             saving = true;
         }
 

@@ -437,7 +437,7 @@ impl Play {
             factions.swap(0, 1);
             bots.swap(0, 1);
         }
-        Setup { factions, bots, seed, max_minutes: 0 }
+        Setup { factions, bots, seed, max_minutes: 0, custom: [None, None] }
     }
 
     /// The same match every time, for tests: the player is player 1 with `faction`

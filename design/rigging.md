@@ -117,6 +117,32 @@ A rig fixes that by construction:
 - redrawing one facing: 2;
 - a walk: 3 per drawn facing, so 15 for five facings with the west side mirrored.
 
+## A move between two pictures: the 2x2 beetle's landing
+
+Learned on the 2x2 beetle's landing, from its flying picture to its standing one, in December 2026 (`land_beetle2.py`; the history is in [`sprite-sheets.md`](sprite-sheets.md)). Henry, on the rig: "looks pretty convincing to me". On the drawn landing and its take-off: "pass. cool. one small backlog item: fix the way the horns grow or shrink a bit. i'm pretty happy with that overall though." The take-off is the landing played backwards.
+
+**Pin both ends.** A walk starts and ends on one picture; a landing starts on one and ends on another.
+- Pin the first frame to the first picture's joints and the last frame to the last picture's, each read by eye as the walk's rest pose is.
+- Give each part its own blend between the two, timed with its own motion: the body with its height, the legs with their reach, the wings with their fold, the wing cases with their closing. So each part stays on its picture until it moves.
+
+**One canvas holds both pictures.** 160 px: the 128 px flier, and the standing beetle where it lands, its neck plate straight under the flier's. The hover height is Claude's choice: its hanging feet clear the ground by about a standing leg's height.
+
+**A part that opens and closes gets joints of its own.** The wing cases and the wings are custom joints, a base and a tip each side, posed closed and open in 3D; PixelLab's skeleton call takes custom joints. Each is drawn on its middle leg's side.
+
+**Leave out a joint that has nowhere to be.** The walk's shell-top joint, the top of the closed dome, pointed into the air above the flier once the cases lifted. Henry: "what's the red thing sticking out btw?" The landing's rig leaves it out.
+
+**The skeleton call may not reach the last picture.** It's given only the first frame. It drew the drop, the legs reaching down and the wings folding, but the wing cases stayed parted to the end. So the last frame jumped to the closed standing picture.
+- **A bridge finishes it.** `/animate-pixminimax` takes a first and a last frame. Given the rig's frame 6 and the standing picture itself, it drew the cases closing in 4 frames, 1 generation a facing.
+  - It returns 5 pictures: the first frame unchanged, then 4 new ones.
+  - *Claude's measure:* its last frame sits on the standing picture with no shift, differing only in shading.
+- So use the rig for the part where limbs must move the same way in every facing, and a bridge for the last settle onto the picture.
+
+**Measure the parts both pictures share before rigging between them.** The flying pictures draw the horn 1.2 to 1.3 times as long as the standing pictures do, and twice as long facing north (*Claude's measure*). The landing shortens it as it goes. Henry: "fix the way the horns grow or shrink a bit". A part that should keep its size (a horn, the head) needs the same size on both pictures first.
+
+**Preview it held at both ends.** The previews hold the first picture before the move and the last one after, so a jump at either end shows.
+
+**The pictures themselves need room.** The flying master was first drawn from a ground master that filled its picture edge to edge. Nano Banana redraws the same beetle in place and at the same size, so the flier's shell shrank and its wings stayed small to fit the standing beetle's box. Henry: "those still have shrunken shell and small wings." Given the ground master at 0.6 size in an empty picture, it kept the shell's size and spread the wings into the room.
+
 ## Status
 
 | Facing | Drawn from the rig | Henry |
@@ -139,6 +165,7 @@ A rig fixes that by construction:
 
 - **Two- and four-legged units:** the same route with their own skeleton and gait. A rig pays off most where the template walk doesn't: six legs, odd body plans, a walk that must match a turn.
 - **Other actions:** an attack or a death could be posed once in 3D and drawn the same way in every facing. The Megabeast's dig and gore were, and the 2x2 beetle's horn jab where text lost its head (above).
+- **A move between two pictures:** the 2x2 beetle's landing was rigged from its flying picture to its standing one, and passed (above). A transformation, or any move from one form to another, can go the same way.
 - **The code:** `rig3d.py` holds the Megabeast's skeleton, gait, observed points and pins inline. For the next unit, move those into per-unit data and keep the fitting, pinning, checking and previews shared.
 - **Pinning by hand is slow:** about 20 joints per facing, read by eye. A tool that clicks joints onto the picture, or that snaps them to the leg outlines, would speed it up.
 

@@ -117,6 +117,9 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - The bot should value vision (2026-12-06): "I think the AI should value vision a bit more as well. it looks like it doesn't really scout, and even units the players clicks scout on don't seem that smart with how they scout."
 - After bot v2, the next work is army building, which is where the balance levers are (2026-12-06): "there's no point in balancing zerg vs. terran I don't think".
 - Balancing the reference bots against each other is not a high priority while the AI is still far from its best (2026-12-05, of reference Zerg being stronger than reference Terran).
+- Army building starts with the scoring, not the blueprint screen (2026-12-06).
+- Everything that makes a unit stronger costs points, and each thing's points are a balance lever (2026-12-06): "everything that makes a unit stronger costs points, and we just tune the points of each thing as a balance lever." The approximate contributions are first inferred from "a variety of simulations".
+- Proposed (2026-12-06, "I propose"): a unit starts from a raw point cost, and a minimum resource cost comes from that. The player can bring the point cost down by adding resource cost and tech depth. Tech depth also raises the maximum number of special abilities a unit can have ("I think").
 
 ## Open questions
 

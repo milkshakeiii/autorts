@@ -1,188 +1,166 @@
-# Team value: rules (draft 3)
+# Team value: rules (draft 4)
 
-Claude's draft of exact rules for the approach Henry chose on 2026-12-04: a formula caps each unit while you edit, and a team has two scores: **raw strength**, from a goldfish army-building test, and **counterability**, from coverage fights against a reference library (Henry, 2026-12-04). The total comes from those two, and players can see the scores update as they build their team. Nothing here is decided until Henry reviews it. Every number is a first guess, to tune.
+Claude's draft of the point rules Henry set out on 2026-12-06 (see [`design.md`](design.md)). Every unit, building and research gets a point cost. Its resource cost, supply, build time and tech depth bring that cost down, and a faction's team cost comes from its items' costs, the biggest first. Draft 3's cap, goldfish and counterability are parked (section 8).
 
-Some rules depend on questions still open, such as what you set inside a unit rectangle, how abilities work and how many resources there are. Those spots are marked **Open**.
+Nothing here is decided until Henry reviews it. Every number is a lever, and each one is a first estimate (Henry: "let's start with an estimate and go from there"). They live in one place, `LEVERS` in [`points/points_draft.py`](points/points_draft.py), which also prices the factions. The results for Terran and Zerg are in [`points/draft4-tables.md`](points/draft4-tables.md).
 
-## 1. Difficulty
+## 1. A unit's raw points
 
-For each unit (and each building that attacks):
+**Raw points = combat + abilities + roles.**
 
-- **C**: its total resource cost. **Open:** how resources combine, if there's more than one.
-- **T**: its build time in seconds.
-- **S**: its supply.
-- **K**: its tech depth. This is the number of buildings that must be built before it can be made, counting the one that makes it, along the cheapest chain of wires from the buildings a faction starts with.
-- A unit that comes from transforming another adds the other unit's C and T to its own, and its K is the other unit's K plus any buildings the transformation needs.
+Combat is a product, because the lab found that a unit's stats multiply (Henry agreed: "product makes sense mostly"). Abilities and roles are added on top, because what a unit does outside a fight shouldn't grow with how well it fights (Henry: "maybe gathering ability shouldn't multiply with combat stuff").
 
-**D = (C + 2T + 25S) × (1 + 0.15K)**
+### Combat
 
-## 2. Strength
+How it was measured:
+- The pricing lab ([`crates/tools/examples/lab.rs`](../crates/tools/examples/lab.rs)) fights a test unit against five armies: bio, mech, Zergling-Hydralisk, Mutalisks and Ultralisks.
+- Against each army, it finds how many of the test unit it takes to tie. The unit's value is the average, over the five, of 1 ÷ that number.
+- Fights run on the practice field, with the same battle AI as real matches, for 45 seconds.
+- 600 random unit designs went through the lab, and the formula below was fitted to them. It explains 91% of the spread (R² 0.91). A typical design is off by a factor of 1.37 either way.
 
-Assumed stats (**Open**, until we settle what you set inside a unit rectangle):
-- health H;
-- damage per attack, and seconds between attacks;
-- range R in tiles (1 or less is melee);
-- speed v in tiles per second;
-- what it can hit (ground, air or both), and whether it flies.
+**Combat = scale × e^c × EHP^h × DPS^d × speed^v × range^r × the multipliers below.**
 
-Strength is calculated as follows:
+| Part | Melee (range under 1) | Ranged |
+|---|---|---|
+| c | −9.41 | −7.51 |
+| h: effective HP (HP ÷ (1 − average defense)) | 0.77 | 0.48 |
+| d: damage per second (poison included) | 0.57 | 0.52 |
+| v: speed in tiles per second (a building counts as 1.5) | 0.87 | 0.55 |
+| r: range in tiles, up to 9 | — | 0.64 |
 
-- dps = damage ÷ seconds between attacks
-- **s = √(dps × H) × (1 + 0.1 × max(0, R − 1)) × (v ÷ 3)^0.25 × 1.15 if it can hit both ground and air × 1.2 if it flies × ability multipliers (Open)**
-- A building that attacks uses 0.6 in place of the speed factor.
+- Ranged units come out close to √(HP × DPS), as Lanchester's square law predicts. Melee units come out closer to HP × DPS.
+- **scale** is set so a Marine's combat is 50 points.
 
-√(dps × H) comes from Lanchester's square law: with it, strength grows in step with cost for units that are equally good per cost.
+| Multiplier | Value | Where it comes from |
+|---|---|---|
+| Hits ground only | × 0.75 | the lab |
+| Hits air only | × 0.27 | the lab; the panel has only one air army, so this is rough |
+| Hits both | × 1.02 (0.75 + 0.27) | each target type uses its best attack |
+| Flies | × 1.51 | the lab |
+| Area damage | × e^(0.68 × effective radius) | the lab; effective radius is the full-damage radius plus half the falloff, × 1.0 for a circle, 1.15 for a cone, 1.3 for a line and 0.18 for a bounce |
+| Minimum range | × 0.94 per tile | the lab |
+| Special damage | × 0.88 | the lab |
+| Slow or weaken on hit | × 1.15 each | estimate |
+| Size | × 0.98 per step above 1 | the lab: bigger is slightly worse |
+| Sight | × 1.05 per tile above 7 | the lab sees 1.03 in a fight; scouting added as an estimate |
+| Health regeneration | × 1.04 per HP per second | the lab sees fights only; estimate |
+| Two free forms (siege mode, burrowed Lurker) | the better form, × 1.15 | estimate |
 
-## 3. The cap (live, while you edit)
+### Abilities (added)
 
-- A unit is within its cap if **s ≤ 0.23 × D**.
-- Every unit rectangle shows s against 0.23 × D as a bar, updated as you edit.
-- A unit over its cap blocks lock-in.
+| Ability | Points | Where it comes from |
+|---|---|---|
+| Heal | 50 | a Medic with 4 to 8 Marines was worth 0.9 to 1.2 Marines |
+| Defensive matrix | 60 | a Science Vessel with only this was worth 1.45 Marines |
+| Slow cloud | 60 | a Queen with Hydralisks was worth about a Hydralisk |
+| Poison cloud | 50 | a Defiler was worth a Hydralisk, or 2.7 Zerglings |
+| Spell attack | 28 | on a Marine: × 1.56 |
+| Deathtouch | 21 | on a Marine: × 1.42 |
+| Lockdown | 15 | on a Marine: × 1.30 |
+| Detection | 25 | estimate |
+| EMP | 10 | estimate; no gain seen, as little in the panel has energy |
+| Stim | 10 | estimate; on a Marine without healing, × 0.90 |
+| Invisibility (Cloak, Burrow) | 25% of combat, + 5 | estimate; no gain seen in the lab, which has detection |
 
-Where 0.23 comes from: using Brood War's marine, zealot and dragoon stats as I remember them, all three come out at roughly 0.21 to 0.24.
+- Spells were worth two to three times more on a caster behind fighters than on a fighter.
+- A paid transform (Hydralisk → Lurker, Mutalisk → Guardian) makes a unit priced on its own. Its cost and build time include the unit it comes from.
 
-## 4. The reference library
+### Roles (added; estimates)
 
-The threats are a fixed set of unit types, each built exactly at its cap. The first draft has eight, all made only from the stats above:
-
-| Threat | Shape |
+| Role | Points |
 |---|---|
-| Swarm | cheap, fast, melee |
-| Heavies | slow, tough, melee |
-| Rifles | range 4, hit ground and air |
-| Longbows | range 7, fragile, slow, hit ground only |
-| Raiders | fast, range 3, fragile |
-| Fighters | fly, hit air only |
-| Gunships | fly, hit ground only |
-| Tower | a building; range 6, hits ground and air |
+| Gathering | 20 per resource |
+| Building | 10 |
+| Supply given | 4 per supply |
 
-- More threats join as abilities are designed: splash, cloak, healing and summons.
-- Exact stats live with the game data.
-- All threats count equally.
+## 2. Discounts
 
-## 5. Raw strength (goldfish army-building)
+**Points = raw points × resources × supply × build time × tech depth.** Each discount is 1 at its minimum and goes down from there. There's no floor (Henry: "Zero works").
 
-Henry chose goldfishing for the base value (2026-12-04). The details below are Claude's draft.
+| Discount | Minimum | Discount above the minimum |
+|---|---|---|
+| **Resources** | 1 resource per raw point. Abilities set the energy part, everything else the matter part. | (minimum ÷ actual total)¹ |
+| **Supply** | 0.01 per raw point, at least 0.5. Units that give supply have none. | (minimum ÷ supply)^0.5 |
+| **Build time** | 0.1 s per raw point, at least 3 s | (minimum ÷ time)^0.25 |
+| **Tech depth** | — | 1 ÷ (1 + 0.15 × depth) |
 
-- The bot plays the faction alone, with no enemy, from the normal start, using a fixed seed.
-- It runs on maps with water and cliffs too (Henry, 2026-12-04), so naval units and climbers count. Claude's first draft has three goldfish maps: dry land, a coast with open water, and cliffs with ramps.
-- It builds to put as much army strength on the field as it can (Henry, 2026-12-04: "otherwise you could game it by putting in something inefficient that you're not going to use in real play").
-- The best build for minute 4 isn't the best for minute 12: a rush against an economy build. So the goldfish runs once per checkpoint, each run building for the most strength at its own checkpoint.
-- Finding those builds takes a build-order planner. That belongs to the bot work, along with the general RTS player.
-- **Army strength** at a moment is Σ s (section 2) over the faction's living combat units and attacking buildings. Workers and other buildings don't count.
-  - Adding s is consistent with Lanchester: N identical units have N × s.
-- The test reads army strength at three checkpoints: 4, 8 and 12 minutes of game time.
-- A **reference faction**, fixed for each game version like the reference threats, is goldfished the same way. **Open:** what it is.
-- **Raw strength = 100 × the average, over every goldfish map and checkpoint, of (your army strength ÷ the reference faction's army strength)**. 100 means "as strong as the reference".
-- Economy, production speed, tech and supply prices, and how strong the units are for their difficulty all show up in this one number. Late units count only once they arrive.
+- A cost below its minimum isn't allowed. The tables flag those cases in the data as it is now.
+- **Tech depth** counts the buildings needed before the unit can be made that a faction doesn't start with, along the cheapest way, plus any research that unlocks it (Henry: "if the unit is unlocked with a research, yes, that should count as tech depth").
 
-## 6. Counterability (from fights)
+**Worked example: the Marine.** Raw 50. It costs 50 matter, so the resource discount is 1. The supply minimum is 0.5, against its 1 supply: × 0.71. The time minimum is 5 s, against 15 s: × 0.76. It needs a Barracks, depth 1: × 0.87. **50 × 0.71 × 0.76 × 0.87 = 23 points.**
 
-Also called the counter-breadth adjustment.
+## 3. How many special abilities
 
-Henry agreed (2026-12-04) that the difficulty of building a unit plays into its fight score. So the two sides of every fight are matched by difficulty D, not by resource cost alone.
+Henry's "1-3-5-anynumber":
 
-**Step 1: one fight**
-- One of your units fights one threat.
-- Each side gets the same amount of difficulty, **F = max(1200, 2 × the larger of the two D's)**. For example, with D 100 Spearmen against D 150 Longbows, that's 12 Spearmen against 8 Longbows.
-- A remainder becomes one extra unit at that fraction of its health.
-- The fight happens on one of the test arenas (below). Each side starts at its own end, 20 tiles apart, with every unit on the nearest tile it can stand on.
-- Buildings stand at their side's start. Mobile units attack-move toward the other side's start.
-- Both sides are run by the same battle AI as real matches, abilities included. Units with mana start with what they'd have when newly built.
-- A fight ends when one side has nothing left, or after 60 seconds.
-- When the fight ends, each side's leftover is Σ D × (health left ÷ max health) over its units, not counting summoned units.
-- **Score = (your leftover − their leftover) ÷ F**, from −1 to +1. Winning with half your side left scores +0.5. Losing while they keep a quarter scores −0.25.
-- If neither side can hurt the other, the fight times out with both sides whole and scores 0. A threat that can't hurt a unit is no threat to it.
+| Depth | Special abilities allowed |
+|---|---|
+| 0 | 1 |
+| 1 | 3 |
+| 2 | 5 |
+| 3 or more | any number |
 
-**The test arenas.** The fights happen on a mix of terrains (Henry, 2026-12-04). Claude's first draft has four arenas, each 48 × 24 tiles:
-1. Open ground.
-2. Lake: water fills the middle third, with land paths along the top and bottom edges.
-3. Cliffs: high ground in the middle, reached by two ramps.
-4. Mixed: a river with one ford, and a ridge of cliffs with one ramp.
+- Basic attacks and gathering don't count (Henry). Claude's reading: building doesn't count either.
+- A transform counts.
+- Nothing in Terran or Zerg is over the limit now.
 
-If either side's unit can't stand anywhere on an arena (a swim-only unit on open ground), that pairing skips that arena.
+## 4. Buildings
 
-**Step 2: a cell**
-- Each pairing runs 8 times on each arena both sides can use: 4 with your side on the left and 4 with it on the right.
-- In each run, every unit's start is nudged up to 1 tile by a fixed seed.
-- The cell is the average of all those runs.
-- Because the seeds are fixed, an unchanged faction always gets the same numbers.
+Buildings are priced the same way, with these roles (estimates):
 
-**Step 3: the grid**
-- One row per unit in your faction, and per building that attacks.
-- A transformed unit gets its own row.
-- Summoned units fight as part of their summoner's row.
-- One column per threat.
+| Role | Points |
+|---|---|
+| Attacking | the combat formula, with the building's defenses and a speed of 1.5 |
+| Detection | 25 |
+| Health | 0.02 per HP |
+| Supply given | 4 per supply |
+| Production | 20 per production slot |
+| Resource drop-off | 15 per resource |
+| Built on a resource node | 15 × collection speed |
 
-**Step 4: your best answer to each threat.** In each column, only the highest cell counts. Your other units' results against that threat don't matter.
+- A building's build time is its HP × 0.05 s, as in the rules now.
+- Whether being smaller or bigger should cost points is open (Henry: "Maybe smaller is better?"). Draft 4 doesn't price size for buildings.
 
-**Step 5: team value.** **V** is the average of the best answers, one per threat.
+## 5. Research
 
-**Step 6: the score.** **Counterability = 100 × V**, from −100 to +100.
-- It counts toward the total through **L**, its own lever, tuned separately (Henry, 2026-12-04). See section 7.
-- The reference threats are a fixed set for each game version. How many there are doesn't set the size of the adjustment; L does.
+- **Raw points** are what it adds to the units it improves: for each unit, its raw points with the research (all levels) minus without, added up.
+- Its cost, research time and tech depth bring it down like a unit's. Its depth is its building's depth + 1.
+- Research that unlocks a unit (Lurker Aspect) has no points of its own. It counts in that unit's depth.
+- Research that raises maximum energy isn't priced yet.
 
-**What this means while building**
-- Making a unit stronger raises its fight scores. That raises counterability only in columns where it is your best answer. It may also raise raw strength, if the goldfish builds that unit.
-- A unit that is nobody's best answer adds nothing to counterability.
-- Leaving a threat unanswered keeps that column low, which leaves room in the budget for making other units stronger.
+## 6. Team cost
 
-**A unit's worth to counterability** is 100 × (V − what V would be without it).
+Henry's rule: sort every unit, building and research by points, biggest first. **The first counts in full, the next × 2/3, then × 4/9, and so on.** 2/3 is a lever.
 
-**Worked example** (four threats, to keep it short):
+## 7. Terran and Zerg
 
-| | Swarm | Armor | Artillery | Air |
-|---|---|---|---|---|
-| Spearmen | +0.6 | −0.4 | −0.8 | −1.0 |
-| Archers | −0.2 | −0.6 | −0.3 | +0.5 |
-| Catapults | +0.8 | +0.4 | −0.9 | −1.0 |
-| **Best answer** | **+0.8** | **+0.4** | **−0.3** | **+0.5** |
+Full tables: [`points/draft4-tables.md`](points/draft4-tables.md).
 
-- V = (0.8 + 0.4 − 0.3 + 0.5) ÷ 4 = 0.35.
-- Without the Catapults, the best answers would be +0.6, −0.4, −0.3 and +0.5. That's V = 0.10, so the Catapults are worth 25 counterability.
-- Weakening the Catapults until they score +0.7 against Swarm and +0.3 against Armor brings V to 0.30.
-- Weakening the Spearmen instead would change nothing, because they're nobody's best answer.
+| | Team cost | Biggest five |
+|---|---|---|
+| Terran | 367 | Battlecruiser 172, Wraith 131, Siege Tank 112, Goliath 90, Missile Turret 77 |
+| Zerg | 315 | Sunken Colony 176, Ultralisk 95, Lurker 72, Spore Colony 71, Guardian 43 |
 
-## 7. Total and the budget
+**What the numbers show:**
 
-- **Total = raw strength + L × counterability.** Henry said the total comes from the two scores "in an obvious way", and this sum is Claude's reading of that.
-- A faction can be locked in only if its total is at or under the budget and every unit is within its cap.
-- Both numbers are **Open**: L, and the budget.
+1. **Per-item points don't see the Zergling rush.** A Zergling is worth 6 points. It fights worse than its cost in the lab, and the formula already rates it 1.32× too high. The rush wins on timing and production, which no single item's points capture.
+2. **Buildings and research come out near zero.** Their one-time costs are far above the 1-per-point minimum, so the resource discount takes most of their points. Research is priced on one of each unit it improves, but it pays off on every one of them. No research gets more than 13 points (Ship Plating). Buildings that don't attack get under 10, apart from the starting Command Center (23) and Hatchery (31).
+3. **Ten units, and the Sunken Colony, cost less matter than their minimum:** the SCV, Drone, Firebat, Ghost, Vulture, Siege Tank, Goliath, Hydralisk, Mutalisk and Guardian. The Ghost, Siege Tank, Wraith and Guardian are also under their supply minimum. Some of that is the formula's error (next point).
+4. **The formula misses some units.** Against the lab, relative to the Marine, it rates the Valkyrie 1.97×, Siege Tank 1.60×, Devourer 1.55× and Firebat 0.67×. With only one air army in the panel, air-only units are the least certain.
+5. **Detectors have no energy cost.** The Missile Turret, Spore Colony and Overlord detect, and abilities set the minimum energy cost, so as drafted each needs 25 energy.
+6. **Casters' energy is below their minimum:** the Medic's 20 against 50, the Queen's 50 against 60, and the Ghost's 25 against 27.
 
-## 8. The scorecard
+## 8. Parked
 
-Players can open it from the blueprint screen at any time. It shows:
+Henry (2026-12-06): "we might be able to do away with the economy goldfish thing entirely. let's leave it as an open question. heck, we might even be able to do away with counterability."
 
-- the grid: a row per unit, a column per threat, each cell's margin, and the best answer in each column highlighted;
-- raw strength, counterability and the total against the budget;
-- the goldfish: army strength over time against the reference faction's;
-- each unit's worth to the adjustment, and its cap bar;
-- a replay of one of a cell's fights, when you open that cell.
-
-It recomputes in the background after every change, or when the player asks, and is marked out of date until it finishes. Lock-in waits for an up-to-date scorecard.
-
-## Henry's review notes (2026-12-04)
-
-1. "Wouldn't that mean the number of reference threats determines the magnitude of the adjustment?"
-   - Yes. Each threat counts 1/N.
-   - With 4 threats, a hole (best answer −1 instead of +0.5) costs about 19 points. With 8 threats it costs about 9, and with 16 about 5.
-   - Splitting one kind of threat into variants also makes answers to that kind count more.
-   - Henry: "we should just have our group of reference threats and whatever group of whatever size we have decided upon for any given game version, that doesn't change the magnitude of the counter-breadth adjustment, which is a separate lever." That's the lever L in section 5. Claude's idea of weighting threats by kind is dropped.
-2. "It doesn't appear to account for the price of answers yet."
-   - The price of each answering unit is in the fights, because sides are matched by difficulty. An answer twice as hard to build brings half as many units, so it only scores well if it's proportionally stronger.
-   - What the fights don't see is the price of unlocking an answer at all: the prerequisite buildings and the time before the first one can be built. Tech depth's 1 + 0.15K multiplier is given back as strength by the cap, so a deep-tech answer at its cap scores the same as a first-tier one.
-   - Henry: "okay, so it does partially account for that. that seems okay. although I agree it's a potential question whether deep tech answers should 'penalize' you just as much as having an answer to everything in your opening set does."
+- Draft 3 had the cap, the goldfish (raw strength), the reference threats and counterability. That text is in this file's history, before the draft-4 commit.
+- If the goldfish comes back, raw strength could be counted in points before discounts (Henry: "before I guess, yeah").
 
 ## Open
 
-- The reference faction for the goldfish.
-- The lever L.
-- Whether deep-tech answers should count as much as answers in the opening set.
-
-- Section 2's strength formula has to be redone for the unit stats in [`units.md`](units.md): three attack types and defenses, mana, regen, movement types and the ability options.
-- How abilities add to strength. Henry (2026-12-05): every ability has a cooldown, and it counts toward the ability's point cost.
-- Resources: how many there are, and how they combine into C.
-- Research and upgrades: whether fights assume they're done, and what they cost.
-- Pairs that only work together, like a healer behind a tank. These could become extra rows.
-- The final reference library, and whether some threats should count more.
-- The budget.
+- Whether something has to price timing and production, from the Zergling rush (section 7.1). The parked goldfish is one way.
+- How research and buildings should compare their one-time cost to the minimum (section 7.2).
+- Size for buildings.
+- Shared cooldowns between attacks, if that becomes a feature (Henry's example of something that shouldn't be a straight product).
+- Every lever's value.

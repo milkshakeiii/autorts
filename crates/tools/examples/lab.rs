@@ -10,7 +10,7 @@
 //! `-- units` tries the real Terran and Zerg units as they are.
 
 use autorts_bot::fight::{Side, SimUnit, predict};
-use autorts_sim::data::{AttackType, Area, AreaShape, Faction, FactionInfo, Movement, TERRAN_TOML, Targets, Unit, ZERG_TOML};
+use autorts_sim::data::{Ability, AttackType, Area, AreaShape, Faction, FactionInfo, Movement, TERRAN_TOML, Targets, Unit, ZERG_TOML};
 use autorts_sim::game::Game;
 use autorts_sim::terrain::{Pos, SUB, TILE};
 
@@ -44,13 +44,22 @@ fn army(g: &Game, parts: &[(&str, usize)]) -> Side {
     s
 }
 
-/// The score of `n` test units against an army: their share destroyed less
+/// The score of `n` packages of test units against an army (a package is so
+/// many of each kind, the first kind in front): their share destroyed less
 /// ours. `None` when nobody touched anybody.
-fn score(g: &Game, kind: usize, n: usize, theirs: &Side) -> Option<f64> {
+fn score(g: &Game, pkg: &[(usize, usize)], n: usize, theirs: &Side) -> Option<f64> {
     if n == 0 {
         return Some(-1.0);
     }
-    let mine = Side { units: block(g, kind, n, 28, 24, -1), buildings: Vec::new() };
+    let mut units = Vec::new();
+    let mut x = 28;
+    for &(kind, per) in pkg {
+        let count = n * per;
+        units.extend(block(g, kind, count, x, 24, -1));
+        let cols = count.div_ceil(10) as i32;
+        x -= (cols * (2 * g.world.kinds[kind].radius + 2 * SUB) + TILE - 1) / TILE + 1;
+    }
+    let mine = Side { units, buildings: Vec::new() };
     let p = predict(g, 1, &mine, theirs, 45, true);
     if p.mine_lost == 0 && p.theirs_lost == 0 {
         return None;
@@ -60,7 +69,11 @@ fn score(g: &Game, kind: usize, n: usize, theirs: &Side) -> Option<f64> {
 
 /// How many it takes to tie (fractional), or None if not even MAX_N do.
 fn tie(g: &Game, kind: usize, theirs: &Side) -> Option<f64> {
-    let s = |n: usize| score(g, kind, n, theirs).unwrap_or(-1.0);
+    tie_pkg(g, &[(kind, 1)], theirs)
+}
+
+fn tie_pkg(g: &Game, pkg: &[(usize, usize)], theirs: &Side) -> Option<f64> {
+    let s = |n: usize| score(g, pkg, n, theirs).unwrap_or(-1.0);
     // Find the first n with a positive score: doubling, then halving.
     let mut hi = 1;
     let mut s_hi = s(1);
@@ -91,10 +104,96 @@ fn tie(g: &Game, kind: usize, theirs: &Side) -> Option<f64> {
     Some(lo as f64 + (0.0 - s_lo) / (s_hi - s_lo).max(1e-9))
 }
 
+/// An ability with whatever research it needs taken off.
+fn unlock(a: Ability) -> Ability {
+    let mut a = a;
+    match &mut a {
+        Ability::Build { research, .. }
+        | Ability::Gather { research, .. }
+        | Ability::Detection { research, .. }
+        | Ability::Invisibility { research, .. }
+        | Ability::Stim { research, .. }
+        | Ability::Heal { research, .. }
+        | Ability::Lockdown { research, .. }
+        | Ability::DefensiveMatrix { research, .. }
+        | Ability::Emp { research, .. }
+        | Ability::PoisonCloud { research, .. }
+        | Ability::SlowCloud { research, .. }
+        | Ability::SpellAttack { research, .. }
+        | Ability::Deathtouch { research, .. }
+        | Ability::Transform { research, .. } => *research = None,
+    }
+    a
+}
+
+/// The panel of opponent armies.
+fn panel(g: &Game) -> Vec<(&'static str, Side)> {
+    vec![
+        ("bio", army(g, &[("marine", 12), ("firebat", 4), ("medic", 2)])),
+        ("mech", army(g, &[("vulture", 4), ("siege_tank", 3), ("goliath", 3)])),
+        ("ling-hydra", army(g, &[("zergling", 16), ("hydralisk", 6)])),
+        ("muta", army(g, &[("mutalisk", 8)])),
+        ("ultra", army(g, &[("ultralisk", 3), ("hydralisk", 4)])),
+    ]
+}
+
+/// A package's value: the average over the panel of 1/(packages to tie).
+fn value(g: &Game, pkg: &[(usize, usize)], panel: &[(&str, Side)]) -> (f64, Vec<Option<f64>>) {
+    let ties: Vec<Option<f64>> = panel.iter().map(|(_, side)| tie_pkg(g, pkg, side)).collect();
+    (ties.iter().map(|t| t.map_or(0.0, |n| 1.0 / n.max(0.05))).sum::<f64>() / ties.len() as f64, ties)
+}
+
+/// Support units: the value a package of fighters gains from one of them.
+fn support(terran: Faction, zerg: Faction) {
+    let g = Game::on_demo_map_with(vec![terran, zerg], &[0, 1]);
+    let panel = panel(&g);
+    let k = |id: &str| g.world.kind_index(id).unwrap();
+    let cases: Vec<(&str, &str, usize)> = vec![
+        ("marine", "medic", 4),
+        ("marine", "medic", 8),
+        ("marine", "science_vessel", 8),
+        ("hydralisk", "queen", 6),
+        ("hydralisk", "defiler", 6),
+        ("zergling", "defiler", 12),
+    ];
+    let jobs: Vec<Vec<(usize, usize)>> = cases.iter().flat_map(|&(host, sup, per)| [vec![(k(host), per)], vec![(k(host), per), (k(sup), 1)]]).collect();
+    let out = std::sync::Mutex::new(vec![(0.0, Vec::new()); jobs.len()]);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..2 {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if i >= jobs.len() {
+                    break;
+                }
+                let v = value(&g, &jobs[i], &panel);
+                out.lock().unwrap()[i] = v;
+            });
+        }
+    });
+    let out = out.into_inner().unwrap();
+    for (c, (host, sup, per)) in cases.iter().enumerate() {
+        let (alone, with) = (&out[2 * c], &out[2 * c + 1]);
+        let host_one = alone.0 / *per as f64;
+        println!(
+            "{per} {host} + 1 {sup}: package {:.4} vs {:.4} without; the {sup} is worth {:.2} {host}s ({:.4})   ties with {:?} without {:?}",
+            with.0,
+            alone.0,
+            (with.0 - alone.0) / host_one,
+            with.0 - alone.0,
+            with.1.iter().map(|t| t.map(|x| (x * 100.0).round() / 100.0)).collect::<Vec<_>>(),
+            alone.1.iter().map(|t| t.map(|x| (x * 100.0).round() / 100.0)).collect::<Vec<_>>()
+        );
+    }
+}
+
 fn main() {
     let filter = std::env::args().nth(1).unwrap_or_default();
     let terran = Faction::parse(TERRAN_TOML).unwrap();
     let zerg = Faction::parse(ZERG_TOML).unwrap();
+    if filter == "support" {
+        return support(terran, zerg);
+    }
     let marine = terran.unit("marine").unwrap().clone();
     let ling = zerg.unit("zergling").unwrap().clone();
 
@@ -150,6 +249,23 @@ fn main() {
         add(&format!("rifle splash {r}"), m, &|u| u.attacks[0].area = Some(Area { shape: AreaShape::Splash, radius: r, full_radius: None }));
     }
     add("rifle min range 2", m, &|u| u.attacks[0].min_range = 2.0);
+    for (shape, r, full, label) in [
+        (AreaShape::Bounce, 1.5, None, "bounce 1.5"),
+        (AreaShape::Line, 0.6, None, "line 0.6"),
+        (AreaShape::Cone, 1.0, None, "cone 1"),
+        (AreaShape::Splash, 1.25, Some(0.3), "splash 1.25 falling off from 0.3"),
+        (AreaShape::Splash, 1.5, Some(0.5), "splash 1.5 falling off from 0.5"),
+        (AreaShape::Splash, 1.5, None, "splash 1.5"),
+    ] {
+        add(&format!("rifle shape {label}"), m, &|u| u.attacks[0].area = Some(Area { shape, radius: r, full_radius: full }));
+    }
+    for r in [4.0, 7.0, 12.0] {
+        add(&format!("rifle immobile range {r}"), m, &|u| {
+            u.speed = 0.0;
+            u.movement.clear();
+            u.attacks[0].range = r;
+        });
+    }
     add("rifle melee type", m, &|u| u.attacks[0].kind = AttackType::Melee);
     add("rifle special type", m, &|u| u.attacks[0].kind = AttackType::Special);
     let l = &ling;
@@ -189,6 +305,38 @@ fn main() {
         u.health *= 2.0;
         u.speed *= 1.5;
     });
+    // Abilities, from the real units, on the rifle (with a mana pool where needed).
+    if filter == "abilities" {
+        variants.clear();
+        let ghost = terran.unit("ghost").unwrap().clone();
+        let firebat = terran.unit("firebat").unwrap().clone();
+        let vessel = terran.unit("science_vessel").unwrap().clone();
+        let queen = zerg.unit("queen").unwrap().clone();
+        let defiler = zerg.unit("defiler").unwrap().clone();
+        let bc = terran.unit("battlecruiser").unwrap().clone();
+        let mut picks: Vec<(String, Ability, Option<autorts_sim::data::Mana>)> = Vec::new();
+        for (u, which) in [(&firebat, "stim"), (&ghost, "invisibility"), (&ghost, "lockdown"), (&vessel, "defensive_matrix"), (&vessel, "emp"), (&vessel, "poison_cloud"), (&queen, "slow_cloud"), (&queen, "deathtouch"), (&defiler, "poison_cloud"), (&bc, "spell_attack")] {
+            for a in &u.abilities {
+                let tag = format!("{a:?}").to_lowercase().replace('_', "");
+                if tag.starts_with(&which.replace('_', "")) {
+                    picks.push((format!("{} from {}", which, u.id), unlock(a.clone()), u.mana));
+                }
+            }
+        }
+        let mut addv = |name: String, u: Unit| {
+            let mut u = u;
+            u.id = format!("lab_a{}", variants.len());
+            variants.push((name, u));
+        };
+        let mut base = marine.clone();
+        base.mana = Some(autorts_sim::data::Mana { start: 200.0, max: 200.0, regen: 0.75 });
+        addv("rifle".into(), base.clone());
+        for (name, a, _) in picks {
+            let mut u = base.clone();
+            u.abilities.push(a);
+            addv(format!("rifle + {name}"), u);
+        }
+    }
     // The real units, as they are.
     if filter == "units" {
         variants.clear();
@@ -204,17 +352,70 @@ fn main() {
             }
         }
     }
-    let variants: Vec<(String, Unit)> = variants.into_iter().filter(|v| filter.is_empty() || filter == "units" || v.0.contains(&filter)).collect();
+    // Random designs, for fitting: `random N SEED`.
+    if filter == "random" {
+        variants.clear();
+        let n: usize = std::env::args().nth(2).and_then(|v| v.parse().ok()).unwrap_or(100);
+        let mut rng = autorts_sim::rng::Rng::new(std::env::args().nth(3).and_then(|v| v.parse().ok()).unwrap_or(1));
+        let mut uni = |lo: f64, hi: f64| lo + (hi - lo) * (rng.below(1_000_000) as f64 / 1_000_000.0);
+        for i in 0..n {
+            let mut u = marine.clone();
+            u.id = format!("lab_r{i}");
+            let log = |x: f64| x;
+            u.health = (uni(25f64.ln(), 400f64.ln())).exp();
+            let melee = uni(0.0, 1.0) < 0.3;
+            let a = &mut u.attacks[0];
+            a.damage = (uni(3f64.ln(), 50f64.ln())).exp();
+            a.cooldown = (uni(0.3f64.ln(), 2.5f64.ln())).exp();
+            a.range = if melee { 0.5 } else { uni(1.5, 9.0) };
+            a.kind = if melee { AttackType::Melee } else if uni(0.0, 1.0) < 0.25 { AttackType::Special } else { AttackType::Ranged };
+            let t = uni(0.0, 1.0);
+            a.targets = if t < 0.4 { Targets::Ground } else if t < 0.85 || melee { Targets::Both } else { Targets::Air };
+            if uni(0.0, 1.0) < 0.2 {
+                a.area = Some(Area { shape: AreaShape::Splash, radius: uni(0.3, 1.5), full_radius: None });
+            }
+            if !melee && a.range >= 4.0 && uni(0.0, 1.0) < 0.12 {
+                a.min_range = uni(1.0, 3.0);
+            }
+            let _ = log;
+            u.speed = uni(1.5, 6.0);
+            u.defenses.melee = uni(0.0, 50.0).round();
+            u.defenses.ranged = uni(0.0, 50.0).round();
+            u.defenses.special = uni(0.0, 50.0).round();
+            if uni(0.0, 1.0) < 0.2 {
+                u.movement = vec![Movement::Fly];
+            }
+            u.size = 1 + uni(0.0, 2.99) as u32;
+            u.sight = uni(5.0, 11.0).round();
+            u.health_regen = if uni(0.0, 1.0) < 0.3 { uni(0.1, 2.0) } else { 0.0 };
+            let a = &u.attacks[0];
+            let name = format!(
+                "csv,{:.1},{:.2},{:.3},{:.2},{:?},{:?},{:.2},{:.2},{:.2},{},{},{},{},{},{},{:.2}",
+                u.health,
+                a.damage,
+                a.cooldown,
+                a.range,
+                a.kind,
+                a.targets,
+                a.area.map_or(0.0, |x| x.radius),
+                a.min_range,
+                u.speed,
+                u.defenses.melee,
+                u.defenses.ranged,
+                u.defenses.special,
+                u.movement.contains(&Movement::Fly) as u8,
+                u.size,
+                u.sight,
+                u.health_regen
+            );
+            variants.push((name, u));
+        }
+    }
+    let variants: Vec<(String, Unit)> = variants.into_iter().filter(|v| filter.is_empty() || ["units", "random", "abilities"].contains(&filter.as_str()) || v.0.contains(&filter)).collect();
 
     let lab = Faction { faction: FactionInfo { name: "Lab".into(), modeled_on: None }, units: variants.iter().map(|v| v.1.clone()).collect(), buildings: Vec::new() };
     let g = Game::on_demo_map_with(vec![terran, zerg, lab], &[0, 1]);
-    let panel: Vec<(&str, Side)> = vec![
-        ("bio", army(&g, &[("marine", 12), ("firebat", 4), ("medic", 2)])),
-        ("mech", army(&g, &[("vulture", 4), ("siege_tank", 3), ("goliath", 3)])),
-        ("ling-hydra", army(&g, &[("zergling", 16), ("hydralisk", 6)])),
-        ("muta", army(&g, &[("mutalisk", 8)])),
-        ("ultra", army(&g, &[("ultralisk", 3), ("hydralisk", 4)])),
-    ];
+    let panel = panel(&g);
     println!("{:28} {}", "variant", panel.iter().map(|p| format!("{:>10}", p.0)).collect::<String>());
     let results = std::sync::Mutex::new(Vec::new());
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -230,6 +431,11 @@ fn main() {
                 let t = std::time::Instant::now();
                 let ties: Vec<Option<f64>> = panel.iter().map(|(_, side)| tie(&g, kind, side)).collect();
                 let value: f64 = ties.iter().map(|t| t.map_or(0.0, |n| 1.0 / n.max(0.05))).sum::<f64>() / ties.len() as f64;
+                if name.starts_with("csv,") {
+                    println!("{},{:.6},{}", name, value, ties.iter().map(|t| t.map_or("".to_string(), |n| format!("{n:.3}"))).collect::<Vec<_>>().join(","));
+                    results.lock().unwrap().push((i, name.clone(), value, ties));
+                    continue;
+                }
                 let line = format!(
                     "{:28} {} | value {:.4} ({:.0}s)",
                     name,

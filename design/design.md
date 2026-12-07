@@ -139,6 +139,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Trying out a change on the army-building screen is mainly playing a match with the faction right away (Henry places buildings, the bot runs the units), then landing back on the screen where he left off (2026-12-06, "probably the first one, primarily"). Watching a bot match or a quick fight test of one unit were the other options.
 - On the army-building screen, rectangles stay small on the canvas (name, icon, points), and clicking one opens all its fields in a side panel, like Unreal's Details panel (2026-12-06, Henry chose this over rectangles that open in place, or that always show every field).
 - A number in the side panel changes by pressing on it and dragging left or right, as in Unreal and Blender; clicking without dragging types an exact value (2026-12-06). Points and team cost update as it changes.
+- A new faction starts with a minimal kit: one main building (a drop-off that trains a worker and starts in play) and one worker that gathers and builds, wired up, with plain stats, so it can play a match from the start (2026-12-06; Henry chose this over an empty canvas or a copy of a faction).
 
 ## Open questions
 

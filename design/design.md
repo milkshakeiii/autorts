@@ -133,6 +133,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - A unit's points are mostly a product, not a sum (2026-12-06, after the first lab simulations showed the contributions multiply): "i believe product makes sense mostly, yes. there might be something that shouldn't just be a straight product. like if two attacks have a shared cooldown (although I guess that's not a feature currently), for example. or, like, maybe gathering ability shouldn't multiple with combat stuff."
 - What a straight fight barely sees (sight, health regeneration, size, speed on a ranged unit) starts from an estimate (2026-12-06): "let's start with an estimate and go from there."
 - That point cost is for a single unit. A faction's cost isn't the sum of its units' (2026-12-06): "just a sum wouldn't make sense. what I described is just for a single unit, and then we need to decide on how we go from single costs to the team cost."
+- The scoring only needs to be roughly right before we start designing teams with it, and it's judged from those teams, not from the StarCraft-like factions (2026-12-06, after draft 4 priced Terran and Zerg): "I think we just want to get something in approximately the right shape and then start designing teams with it and thinking about it from that perspective rather than from our starcraft teams, which come from a different game than ours after all."
 
 ## Open questions
 

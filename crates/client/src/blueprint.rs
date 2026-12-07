@@ -1,0 +1,1765 @@
+//! The army-building screen: a faction's units and buildings as rectangles on a
+//! canvas, wired together, with the selected one's fields in a side panel and
+//! the points updating as it changes (Henry, 2026-12-06).
+//!
+//! - Rectangles stay small: a name and points. Clicking one opens all its fields
+//!   in the side panel.
+//! - A number changes by pressing on it and dragging left or right; a click
+//!   without dragging types an exact value.
+//! - Dragging from a rectangle's dot (or with the right button from anywhere on
+//!   it) to another makes a wire, and what it means comes from what's at each end.
+//! - Something under its minimum is marked red, but PLAY still works.
+//! - PLAY starts a match with the faction; when it ends, the screen comes back.
+
+use std::path::{Path as FsPath, PathBuf};
+
+use autorts_bot::matches::Setup;
+use autorts_sim::check::{Kind as ProblemKind, check_faction};
+use autorts_sim::data::{Faction, RULES_TOML, Rules, TERRAN_TOML, ZERG_TOML};
+use autorts_sim::edit::{self, Node, Wire, WireKind};
+use autorts_sim::points::{Flag, Item, Kind, Levers, Report, report};
+use autorts_sim::rng::Rng;
+use toml::Value;
+
+use crate::fields::{self, Act, Context, Field, ItemKind, Path, Row, Seg, Spec};
+use crate::font::{ADVANCE, text, text_scaled, text_width};
+use crate::palette::{self, Index};
+use crate::play::{Key, Play};
+use crate::present::{FB_H, FB_W, Framebuffer};
+use crate::screens::clock_seed;
+
+const W: i32 = FB_W as i32;
+const H: i32 = FB_H as i32;
+/// The bar along the top, and the one under it.
+const TOP_H: i32 = 18;
+const TOOL_H: i32 = 16;
+const CANVAS_Y: i32 = TOP_H + TOOL_H;
+/// The line along the bottom of the canvas, for messages and what's under the pointer.
+const STATUS_Y: i32 = H - 12;
+pub const PANEL_X: i32 = 700;
+const PANEL_W: i32 = W - PANEL_X;
+/// A rectangle: its width, its title's height, and a research line's height.
+pub const RECT_W: i32 = 120;
+const HEAD_H: i32 = 16;
+const LINE_H: i32 = 10;
+/// The panel's rows.
+const ROW_H: i32 = 11;
+/// Where a row's value starts, from the panel's left.
+const VALUE_X: i32 = 150;
+const VALUE_W: i32 = PANEL_W - VALUE_X - 8;
+/// Pixels of dragging per step of a number.
+const PX_PER_STEP: i32 = 3;
+
+type Rect = (i32, i32, i32, i32);
+
+/// Ids with their names.
+type Names = Vec<(String, String)>;
+
+fn inside((x, y, w, h): Rect, (px, py): (i32, i32)) -> bool {
+    px >= x && px < x + w && py >= y && py < y + h
+}
+
+/// What's selected.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Sel {
+    None,
+    Node(Node),
+    Wire(Wire),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Drag {
+    None,
+    /// A rectangle being moved, held at this offset from its corner.
+    Move { node: Node, grab: (i32, i32) },
+    /// A wire being drawn from here.
+    Wire { from: Node },
+    /// The canvas being moved.
+    Pan { start: (i32, i32), pan0: (i32, i32) },
+    /// A number being dragged.
+    Scrub { node: Node, path: Path, spec: Spec, x0: i32, v0: f64, moved: bool },
+}
+
+/// What a typed text goes to.
+#[derive(Debug, Clone, PartialEq)]
+enum Target {
+    FactionName,
+    Field { node: Node, path: Path, number: Option<Spec> },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct TextEdit {
+    target: Target,
+    text: String,
+}
+
+/// A faction to open.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Source {
+    New,
+    Builtin(usize),
+    File(PathBuf),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Popup {
+    None,
+    Open(Vec<(String, Source)>),
+    Ability(String),
+}
+
+/// A button along the top.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Top {
+    Open,
+    Save,
+    Name,
+    Enemy,
+    Play,
+    Back,
+    AddUnit,
+    AddBuilding,
+}
+
+pub struct Editor {
+    pub faction: Faction,
+    /// The file it's saved in, once it has been.
+    pub file: Option<PathBuf>,
+    /// Where factions are saved.
+    pub dir: PathBuf,
+    /// Where replays go, for matches played from here.
+    pub replays: PathBuf,
+    levers: Levers,
+    rules: Rules,
+    pub report: Report,
+    pub problems: Vec<String>,
+    wires: Vec<Wire>,
+    pan: (i32, i32),
+    pub sel: Sel,
+    pointer: Option<(i32, i32)>,
+    /// Where the pointer was last seen in the window, for a button let go
+    /// outside it.
+    last_pointer: (i32, i32),
+    drag: Drag,
+    edit: Option<TextEdit>,
+    scroll: i32,
+    popup: Popup,
+    /// The enemy's faction in a match: 0 Terran, 1 Zerg.
+    pub enemy: usize,
+    message: Option<(String, u32)>,
+    shift: bool,
+    ctrl: bool,
+    /// Set by PLAY: the match to start, and the player's number.
+    pub start: Option<(Setup, u8)>,
+    /// Set by BACK: back to the start screen.
+    pub back: bool,
+    ticks: u32,
+    dirty: bool,
+    /// The faction as it was when the click or key now under way began.
+    gesture: Option<Faction>,
+    /// For undo and redo: the faction before each change, and after each undo.
+    history: Vec<Faction>,
+    future: Vec<Faction>,
+}
+
+/// The folder factions are saved in: `factions`, beside the replays folder.
+pub fn factions_dir(replays: &FsPath) -> PathBuf {
+    replays.parent().map_or_else(|| PathBuf::from("factions"), |p| p.join("factions"))
+}
+
+/// A file name from a faction's name: lower case, letters and digits.
+fn file_stem(name: &str) -> String {
+    let s: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
+    let s = s.trim_matches('_').to_string();
+    if s.is_empty() { "faction".into() } else { s }
+}
+
+fn node_kind(n: &Node) -> Kind {
+    match n {
+        Node::Unit(_) => Kind::Unit,
+        Node::Building(_) => Kind::Building,
+        Node::Research(_) => Kind::Research,
+    }
+}
+
+impl Editor {
+    /// The screen, with the faction last saved, or a new one.
+    pub fn open_last(replays: &FsPath) -> Editor {
+        let dir = factions_dir(replays);
+        let mut e = Editor::with(edit::minimal_kit(), None, dir.clone(), replays.to_path_buf());
+        if let Some((_, Source::File(p))) = e.saved().into_iter().next() {
+            e.open(&Source::File(p));
+            e.message = None;
+        }
+        e
+    }
+
+    pub fn with(faction: Faction, file: Option<PathBuf>, dir: PathBuf, replays: PathBuf) -> Editor {
+        let levers = Levers::standard();
+        let rules = Rules::parse(RULES_TOML).expect("rules");
+        let report = report(&levers, &faction, &rules);
+        let mut e = Editor {
+            faction,
+            file,
+            dir,
+            replays,
+            levers,
+            rules,
+            report,
+            problems: Vec::new(),
+            wires: Vec::new(),
+            pan: (0, 0),
+            sel: Sel::None,
+            pointer: None,
+            last_pointer: (0, 0),
+            drag: Drag::None,
+            edit: None,
+            scroll: 0,
+            popup: Popup::None,
+            enemy: 1,
+            message: None,
+            shift: false,
+            ctrl: false,
+            start: None,
+            back: false,
+            ticks: 0,
+            dirty: false,
+            gesture: None,
+            history: Vec::new(),
+            future: Vec::new(),
+        };
+        e.place_missing();
+        e.changed();
+        e.dirty = false;
+        e
+    }
+
+    fn place_missing(&mut self) {
+        let heights: std::collections::BTreeMap<String, i32> = self.faction.buildings.iter().map(|b| (b.id.clone(), HEAD_H + LINE_H * b.research.len() as i32)).collect();
+        edit::place_missing(&mut self.faction, RECT_W + 24, |n| match n {
+            Node::Building(id) => heights.get(id).copied().unwrap_or(HEAD_H),
+            _ => HEAD_H,
+        });
+    }
+
+    /// Everything that follows a change: the points, the problems, the wires.
+    fn changed(&mut self) {
+        self.report = report(&self.levers, &self.faction, &self.rules);
+        self.problems = check_faction(&self.faction, &self.rules).into_iter().filter(|p| p.kind != ProblemKind::CostRule).map(|p| p.message).collect();
+        self.wires = edit::wires(&self.faction);
+        self.dirty = true;
+        // A selection that's gone is cleared.
+        let gone = match &self.sel {
+            Sel::Node(n) => !self.exists(n),
+            Sel::Wire(w) => !self.wires.contains(w),
+            Sel::None => false,
+        };
+        if gone {
+            self.sel = Sel::None;
+        }
+    }
+
+    fn exists(&self, n: &Node) -> bool {
+        match n {
+            Node::Unit(id) => self.faction.unit(id).is_some(),
+            Node::Building(id) => self.faction.building(id).is_some(),
+            Node::Research(id) => self.research_building(id).is_some(),
+        }
+    }
+
+    fn research_building(&self, rid: &str) -> Option<&autorts_sim::data::Building> {
+        self.faction.buildings.iter().find(|b| b.research.iter().any(|r| r.id == rid))
+    }
+
+    /// Selects a unit, building or research by id.
+    pub fn select(&mut self, id: &str) {
+        let n = if self.faction.unit(id).is_some() {
+            Node::Unit(id.into())
+        } else if self.faction.building(id).is_some() {
+            Node::Building(id.into())
+        } else if self.research_building(id).is_some() {
+            Node::Research(id.into())
+        } else {
+            return;
+        };
+        self.sel = Sel::Node(n);
+        self.scroll = 0;
+    }
+
+    pub fn say(&mut self, s: impl Into<String>) {
+        self.message = Some((s.into().to_uppercase(), 24 * 6));
+    }
+
+    // ---- Files ----
+
+    /// The saved factions, newest first.
+    fn saved(&self) -> Vec<(String, Source)> {
+        let Ok(rd) = std::fs::read_dir(&self.dir) else { return Vec::new() };
+        let mut files: Vec<(std::time::SystemTime, PathBuf)> = rd
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+            .map(|p| (std::fs::metadata(&p).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), p))
+            .collect();
+        files.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        files
+            .into_iter()
+            .map(|(_, p)| {
+                let name = std::fs::read_to_string(&p).ok().and_then(|t| Faction::parse(&t).ok()).map_or_else(|| p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(), |f| f.faction.name);
+                (name.to_uppercase(), Source::File(p))
+            })
+            .collect()
+    }
+
+    fn open_list(&self) -> Vec<(String, Source)> {
+        let mut v = vec![("NEW (THE MINIMAL KIT)".to_string(), Source::New), ("TERRAN (A COPY)".into(), Source::Builtin(0)), ("ZERG (A COPY)".into(), Source::Builtin(1))];
+        v.extend(self.saved());
+        v
+    }
+
+    pub fn open(&mut self, src: &Source) {
+        if self.dirty {
+            self.save();
+        }
+        let (faction, file) = match src {
+            Source::New => (edit::minimal_kit(), None),
+            Source::Builtin(i) => {
+                let mut f = Faction::parse(if *i == 0 { TERRAN_TOML } else { ZERG_TOML }).expect("built in");
+                f.faction.name = format!("{} copy", f.faction.name);
+                f.faction.modeled_on = None;
+                (f, None)
+            }
+            Source::File(p) => match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| Faction::parse(&t).map_err(|e| e.to_string())) {
+                Ok(f) => (f, Some(p.clone())),
+                Err(e) => {
+                    self.say(format!("CAN'T OPEN {}: {e}", p.display()));
+                    return;
+                }
+            },
+        };
+        let name = faction.faction.name.clone();
+        *self = Editor::with(faction, file, self.dir.clone(), self.replays.clone());
+        self.say(format!("OPENED {name}"));
+    }
+
+    /// Saves to its file, choosing one from its name the first time.
+    pub fn save(&mut self) -> bool {
+        if let Err(e) = std::fs::create_dir_all(&self.dir) {
+            self.say(format!("CAN'T SAVE: {e}"));
+            return false;
+        }
+        let path = match &self.file {
+            Some(p) => p.clone(),
+            None => {
+                let stem = file_stem(&self.faction.faction.name);
+                let mut p = self.dir.join(format!("{stem}.toml"));
+                let mut n = 2;
+                while p.exists() {
+                    p = self.dir.join(format!("{stem}_{n}.toml"));
+                    n += 1;
+                }
+                p
+            }
+        };
+        match std::fs::write(&path, self.faction.to_toml()) {
+            Ok(()) => {
+                self.say(format!("SAVED IN {}", crate::files::shown(&path)));
+                self.file = Some(path);
+                self.dirty = false;
+                true
+            }
+            Err(e) => {
+                self.say(format!("CAN'T SAVE: {e}"));
+                false
+            }
+        }
+    }
+
+    /// Saves, and sets up a match with the faction against bot v2.
+    pub fn play(&mut self) {
+        let fatal = check_faction(&self.faction, &self.rules).iter().any(|p| matches!(p.kind, ProblemKind::Duplicate | ProblemKind::BrokenWire));
+        if fatal {
+            self.say("FIX THE BROKEN WIRES FIRST (SEE THE PROBLEMS)");
+            return;
+        }
+        self.save();
+        let seed = clock_seed();
+        let me = 1 + Rng::new(seed).below(2) as u8;
+        let mut setup = Play::setup(0, me, self.enemy, "v2", seed);
+        setup.custom[me as usize - 1] = Some(self.faction.to_toml());
+        self.start = Some((setup, me));
+    }
+
+    // ---- The canvas ----
+
+    fn rect_of(&self, n: &Node) -> Option<Rect> {
+        let id = edit::node_id(n);
+        let h = match n {
+            Node::Building(b) => HEAD_H + LINE_H * self.faction.building(b)?.research.len() as i32,
+            Node::Unit(_) => HEAD_H,
+            Node::Research(rid) => {
+                let b = self.research_building(rid)?;
+                let i = b.research.iter().position(|r| r.id == *rid)? as i32;
+                let (x, y, _, _) = self.rect_of(&Node::Building(b.id.clone()))?;
+                return Some((x, y + HEAD_H + i * LINE_H, RECT_W, LINE_H));
+            }
+        };
+        let &[x, y] = self.faction.faction.layout.get(id)?;
+        Some((x - self.pan.0, y - self.pan.1 + CANVAS_Y, RECT_W, h))
+    }
+
+    /// Every rectangle, buildings first.
+    fn nodes(&self) -> Vec<Node> {
+        self.faction.buildings.iter().map(|b| Node::Building(b.id.clone())).chain(self.faction.units.iter().map(|u| Node::Unit(u.id.clone()))).collect()
+    }
+
+    /// What's under a point on the canvas: a research line before its building.
+    fn node_at(&self, p: (i32, i32)) -> Option<Node> {
+        for n in self.nodes().into_iter().rev() {
+            let Some(r) = self.rect_of(&n) else { continue };
+            if !inside(r, p) {
+                continue;
+            }
+            if let Node::Building(b) = &n
+                && let Some(b) = self.faction.building(b)
+            {
+                for res in &b.research {
+                    let rn = Node::Research(res.id.clone());
+                    if self.rect_of(&rn).is_some_and(|rr| inside(rr, p)) {
+                        return Some(rn);
+                    }
+                }
+            }
+            return Some(n);
+        }
+        None
+    }
+
+    /// A wire's dot: the right end of a rectangle's title or of a research line.
+    fn port(&self, n: &Node) -> Option<(i32, i32)> {
+        let (x, y, w, h) = self.rect_of(n)?;
+        let h = if matches!(n, Node::Research(_)) { h } else { HEAD_H };
+        Some((x + w, y + h / 2))
+    }
+
+    fn port_at(&self, p: (i32, i32)) -> Option<Node> {
+        let mut all = self.nodes();
+        for b in &self.faction.buildings {
+            all.extend(b.research.iter().map(|r| Node::Research(r.id.clone())));
+        }
+        all.into_iter().find(|n| self.port(n).is_some_and(|(x, y)| (p.0 - x).abs() <= 4 && (p.1 - y).abs() <= 4))
+    }
+
+    /// A wire's line, as points: out of its start, across, and into its end. A
+    /// wire going back to the left goes round underneath both rectangles.
+    fn wire_points(&self, w: &Wire) -> Option<Vec<(i32, i32)>> {
+        let (x1, y1) = self.port(&w.from)?;
+        let (tx, ty, _, th) = self.rect_of(&w.to)?;
+        let ty = ty + if matches!(w.to, Node::Research(_)) { th } else { HEAD_H } / 2;
+        if tx - 7 >= x1 + 6 {
+            return Some(vec![(x1, y1), (x1 + 6, y1), (tx - 7, ty), (tx - 1, ty)]);
+        }
+        let body = |n: &Node| match n {
+            Node::Research(rid) => self.research_building(rid).map(|b| Node::Building(b.id.clone())).unwrap_or(n.clone()),
+            _ => n.clone(),
+        };
+        let bottom = |n: &Node| self.rect_of(&body(n)).map_or(0, |(_, y, _, h)| y + h);
+        let under = bottom(&w.from).max(bottom(&w.to)) + 4;
+        Some(vec![(x1, y1), (x1 + 6, y1), (x1 + 6, under), (tx - 7, under), (tx - 7, ty), (tx - 1, ty)])
+    }
+
+    /// Whether a wire is drawn: a worker's wires to everything it builds only
+    /// when one of its ends is selected or under the pointer.
+    fn shown(&self, w: &Wire) -> bool {
+        if w.kind != WireKind::Builds {
+            return true;
+        }
+        let hot = |n: &Node| self.sel == Sel::Node(n.clone()) || self.pointer.filter(|p| p.0 < PANEL_X && p.1 >= CANVAS_Y).and_then(|p| self.node_at(p)).as_ref() == Some(n);
+        hot(&w.from) || hot(&w.to) || self.sel == Sel::Wire(w.clone())
+    }
+
+    fn wire_at(&self, p: (i32, i32)) -> Option<Wire> {
+        let near = |a: (i32, i32), b: (i32, i32)| {
+            let (ax, ay, bx, by, px, py) = (a.0 as f64, a.1 as f64, b.0 as f64, b.1 as f64, p.0 as f64, p.1 as f64);
+            let (dx, dy) = (bx - ax, by - ay);
+            let len2 = dx * dx + dy * dy;
+            let t = if len2 == 0.0 { 0.0 } else { (((px - ax) * dx + (py - ay) * dy) / len2).clamp(0.0, 1.0) };
+            let (cx, cy) = (ax + t * dx, ay + t * dy);
+            ((px - cx).powi(2) + (py - cy).powi(2)).sqrt() <= 3.0
+        };
+        self.wires.iter().filter(|w| self.shown(w)).find(|w| self.wire_points(w).is_some_and(|pts| pts.windows(2).any(|s| near(s[0], s[1])))).cloned()
+    }
+
+    fn item(&self, n: &Node) -> Option<&Item> {
+        self.report.item(node_kind(n), edit::node_id(n))
+    }
+
+    fn name(&self, n: &Node) -> String {
+        match n {
+            Node::Unit(id) => self.faction.unit(id).map_or(id.clone(), |u| u.name.clone()),
+            Node::Building(id) => self.faction.building(id).map_or(id.clone(), |b| b.name.clone()),
+            Node::Research(id) => self.research_building(id).and_then(|b| b.research.iter().find(|r| r.id == *id)).map_or(id.clone(), |r| r.name.clone()),
+        }
+        .to_uppercase()
+    }
+
+    fn wire_text(&self, w: &Wire) -> String {
+        format!("{} {} {}", self.name(&w.from), w.kind.label(), self.name(&w.to))
+    }
+
+    // ---- The side panel's item ----
+
+    fn value_of(&self, n: &Node) -> Option<(Value, ItemKind)> {
+        let v = match n {
+            Node::Unit(id) => (Value::try_from(self.faction.unit(id)?).ok()?, ItemKind::Unit),
+            Node::Building(id) => (Value::try_from(self.faction.building(id)?).ok()?, ItemKind::Building),
+            Node::Research(id) => (Value::try_from(self.research_building(id)?.research.iter().find(|r| r.id == *id)?).ok()?, ItemKind::Research),
+        };
+        Some((fields::with_defaults(v.0, v.1), v.1))
+    }
+
+    /// Changes the item through its value. A change the data can't take is
+    /// refused, and said why.
+    fn change(&mut self, n: &Node, f: impl FnOnce(&mut Value)) {
+        let Some((mut v, _)) = self.value_of(n) else { return };
+        f(&mut v);
+        let v = fields::without_sentinels(v);
+        let ok = match n {
+            Node::Unit(id) => v.try_into().map(|u| {
+                if let Some(slot) = self.faction.units.iter_mut().find(|x| x.id == *id) {
+                    *slot = u;
+                }
+            }),
+            Node::Building(id) => v.try_into().map(|b| {
+                if let Some(slot) = self.faction.buildings.iter_mut().find(|x| x.id == *id) {
+                    *slot = b;
+                }
+            }),
+            Node::Research(id) => v.try_into().map(|r| {
+                if let Some(slot) = self.faction.buildings.iter_mut().flat_map(|b| b.research.iter_mut()).find(|x| x.id == *id) {
+                    *slot = r;
+                }
+            }),
+        };
+        match ok {
+            Ok(()) => self.changed(),
+            Err(e) => self.say(format!("THAT CAN'T BE: {e}")),
+        }
+    }
+
+    fn context_lists(&self) -> (Names, Names, Names) {
+        let research = self.faction.buildings.iter().flat_map(|b| b.research.iter().map(|r| (r.id.clone(), r.name.clone()))).collect();
+        let buildings = self.faction.buildings.iter().map(|b| (b.id.clone(), b.name.clone())).collect();
+        let units = self.faction.units.iter().map(|u| (u.id.clone(), u.name.clone())).collect();
+        (research, buildings, units)
+    }
+
+    fn rows(&self) -> Vec<Row> {
+        let Sel::Node(n) = &self.sel else { return Vec::new() };
+        let Some((v, kind)) = self.value_of(n) else { return Vec::new() };
+        let (r, b, u) = self.context_lists();
+        fields::rows(&v, kind, &Context { research_ids: &r, building_ids: &b, unit_ids: &u })
+    }
+
+    /// The panel's fixed top, above the rows.
+    fn panel_head_h(&self) -> i32 {
+        match &self.sel {
+            Sel::Node(n) => 36 + 10 * self.item_lines(n).len() as i32,
+            _ => 0,
+        }
+    }
+
+    /// The lines under an item's points: where they come from, and what breaks
+    /// a rule.
+    fn item_lines(&self, n: &Node) -> Vec<(String, Index)> {
+        let Some(it) = self.item(n) else {
+            return vec![("NO POINTS OF ITS OWN: A FORM OR A SUMMONED UNIT".into(), palette::TEXT_DIM)];
+        };
+        let chars = (PANEL_W - 12) / ADVANCE;
+        let mut out = Vec::new();
+        let mut add = |s: String, c: Index| out.extend(wrap(&s, chars).into_iter().map(|l| (l, c)));
+        if it.kind == Kind::Research {
+            add(format!("RAW {:.0}: WHAT IT ADDS TO {} UNIT{}", it.raw, it.touched.len(), if it.touched.len() == 1 { "" } else { "S" }), palette::WHITE);
+        } else {
+            add(format!("RAW {:.0} = COMBAT {:.0} + ABILITIES {:.0} + ROLES {:.0}", it.raw, it.combat, it.abilities, it.roles), palette::WHITE);
+        }
+        let d = &it.discount;
+        add(format!("MINIMUM COST {:.0} MATTER + {:.0} ENERGY", d.min_matter, d.min_energy), palette::WHITE);
+        // A paid transform's cost includes what it comes from.
+        if let Node::Unit(id) = n
+            && let Some(u) = self.faction.unit(id)
+            && u.cost != it.cost
+        {
+            add(format!("WITH WHAT IT TURNS FROM, IT COSTS {} MATTER + {} ENERGY IN {:.0}S", it.cost.matter, it.cost.energy, it.time), palette::WHITE);
+        }
+        add(format!("DISCOUNTS: COST X{:.2}, SUPPLY X{:.2}, TIME X{:.2}, TECH DEPTH {} X{:.2}", d.parts[0], d.parts[1], d.parts[2], it.depth, d.parts[3]), palette::TEXT_DIM);
+        for f in it.flags.iter().filter(|f| f.breaks_rule()) {
+            add(flag_text(f), palette::HP_LOW);
+        }
+        out
+    }
+
+    fn rows_top(&self) -> i32 {
+        TOP_H + 4 + self.panel_head_h()
+    }
+
+    /// Each row and where it is.
+    fn row_rects(&self) -> Vec<(Row, Rect)> {
+        let top = self.rows_top() - self.scroll;
+        self.rows().into_iter().enumerate().map(|(i, r)| (r, (PANEL_X, top + i as i32 * ROW_H, PANEL_W, ROW_H))).collect()
+    }
+
+    /// Where a row's value sits.
+    fn value_rect(r: &Row, (x, y, _, h): Rect) -> Rect {
+        match &r.field {
+            Field::Button(a) => (x + 6 + r.indent * 8, y + 1, text_width(&fields::act_label(a)) + 8, h - 1),
+            Field::Header { remove: Some(_) } => (x + PANEL_W - 20, y + 1, 12, h - 2),
+            _ => (x + VALUE_X, y + 1, VALUE_W, h - 2),
+        }
+    }
+
+    fn delete_rect(&self) -> Rect {
+        (W - 58, TOP_H + 4, 52, 12)
+    }
+
+    // ---- Buttons along the top ----
+
+    pub fn top_buttons(&self) -> Vec<(Top, Rect, String)> {
+        let mut v = vec![
+            (Top::Open, (4, 2, 64, 14), "OPEN...".to_string()),
+            (Top::Save, (72, 2, 44, 14), "SAVE".to_string()),
+            (Top::Name, (124, 2, 200, 14), self.faction.faction.name.to_uppercase()),
+        ];
+        let enemy = if self.enemy == 0 { "VS TERRAN" } else { "VS ZERG" };
+        v.push((Top::Enemy, (W - 196, 2, 72, 14), enemy.into()));
+        v.push((Top::Play, (W - 120, 2, 56, 14), "PLAY".into()));
+        v.push((Top::Back, (W - 60, 2, 56, 14), "BACK".into()));
+        v.push((Top::AddUnit, (4, TOP_H, 64, 14), "+ UNIT".into()));
+        v.push((Top::AddBuilding, (72, TOP_H, 88, 14), "+ BUILDING".into()));
+        v
+    }
+
+    pub fn top(&mut self, t: &Top) {
+        match t {
+            Top::Open => self.popup = Popup::Open(self.open_list()),
+            Top::Save => {
+                self.save();
+            }
+            Top::Name => self.edit = Some(TextEdit { target: Target::FactionName, text: self.faction.faction.name.clone() }),
+            Top::Enemy => self.enemy = 1 - self.enemy,
+            Top::Play => self.play(),
+            Top::Back => {
+                if self.dirty {
+                    self.save();
+                }
+                self.back = true;
+            }
+            Top::AddUnit => {
+                let id = edit::new_unit(&mut self.faction);
+                self.put_in_view(&id);
+                self.sel = Sel::Node(Node::Unit(id));
+                self.scroll = 0;
+                self.changed();
+            }
+            Top::AddBuilding => {
+                let id = edit::new_building(&mut self.faction);
+                self.put_in_view(&id);
+                self.sel = Sel::Node(Node::Building(id));
+                self.scroll = 0;
+                self.changed();
+            }
+        }
+    }
+
+    /// A new rectangle goes where it can be seen, below whatever's there.
+    fn put_in_view(&mut self, id: &str) {
+        let x = self.pan.0 + 16;
+        let mut y = self.pan.1 + 16;
+        let taken = |e: &Editor, y: i32| e.nodes().iter().any(|n| e.rect_of(n).is_some_and(|(rx, ry, rw, rh)| rx < x - e.pan.0 + RECT_W && rx + rw > x - e.pan.0 && ry < y - e.pan.1 + CANVAS_Y + HEAD_H + 4 && ry + rh + 4 > y - e.pan.1 + CANVAS_Y));
+        while taken(self, y) && y < self.pan.1 + 2000 {
+            y += HEAD_H + 6;
+        }
+        self.faction.faction.layout.insert(id.to_string(), [x, y]);
+    }
+
+    // ---- Input ----
+
+    pub fn set_modifiers(&mut self, shift: bool, ctrl: bool) {
+        self.shift = shift;
+        self.ctrl = ctrl;
+    }
+
+    /// Whether typed keys go to a text being edited.
+    pub fn typing(&self) -> bool {
+        self.edit.is_some()
+    }
+
+    /// Where the pointer was last seen in the window.
+    pub fn last_pointer(&self) -> (i32, i32) {
+        self.last_pointer
+    }
+
+    pub fn hover(&mut self, p: Option<(i32, i32)>) {
+        self.pointer = p;
+        if let Some(p) = p {
+            self.last_pointer = p;
+        }
+        self.ticks = self.ticks.wrapping_add(1);
+        if let Some((_, t)) = &mut self.message {
+            *t = t.saturating_sub(1);
+            if *t == 0 {
+                self.message = None;
+            }
+        }
+        let Some(p) = p else { return };
+        match self.drag.clone() {
+            Drag::Move { node, grab } => {
+                let id = edit::node_id(&node).to_string();
+                let at = [p.0 - grab.0 + self.pan.0, p.1 - grab.1 + self.pan.1 - CANVAS_Y];
+                if self.faction.faction.layout.get(&id) != Some(&at) {
+                    self.faction.faction.layout.insert(id, at);
+                    self.dirty = true;
+                }
+            }
+            Drag::Pan { start, pan0 } => self.pan = (pan0.0 - (p.0 - start.0), pan0.1 - (p.1 - start.1)),
+            Drag::Scrub { node, path, spec, x0, v0, moved } => {
+                let dx = p.0 - x0;
+                if !moved && dx.abs() <= 2 {
+                    return;
+                }
+                let step = if self.shift { spec.step / 10.0 } else { spec.step };
+                let x = v0 + (dx / PX_PER_STEP) as f64 * step;
+                self.drag = Drag::Scrub { node: node.clone(), path: path.clone(), spec, x0, v0, moved: true };
+                let current = self.value_of(&node).and_then(|(v, _)| fields::get(&v, &path).and_then(|x| x.as_float().or(x.as_integer().map(|i| i as f64))));
+                if current != Some(x.clamp(spec.min, spec.max)) {
+                    self.change(&node, |v| fields::set_number(v, &path, spec, x));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Arrow keys (or W A S D) move the canvas.
+    pub fn pan_by(&mut self, dx: i32, dy: i32) {
+        self.pan.0 += dx;
+        self.pan.1 += dy;
+    }
+
+    /// The mouse wheel: the panel scrolls, or the canvas moves.
+    pub fn wheel(&mut self, lines: f64) {
+        let over_panel = self.pointer.is_some_and(|p| p.0 >= PANEL_X);
+        let px = (lines * 3.0 * ROW_H as f64).round() as i32;
+        if over_panel {
+            let rows = self.rows().len() as i32;
+            let room = H - self.rows_top() - 8;
+            let most = (rows * ROW_H - room).max(0);
+            self.scroll = (self.scroll - px).clamp(0, most);
+        } else if self.shift {
+            self.pan.0 -= px;
+        } else {
+            self.pan.1 -= px;
+        }
+    }
+
+    fn commit_edit(&mut self) {
+        let Some(e) = self.edit.take() else { return };
+        let text = e.text.trim().to_string();
+        match e.target {
+            Target::FactionName => {
+                if !text.is_empty() {
+                    self.faction.faction.name = text;
+                    self.dirty = true;
+                }
+            }
+            Target::Field { node, path, number: Some(spec) } => match text.parse::<f64>() {
+                Ok(x) => self.change(&node, |v| fields::set_number(v, &path, spec, x)),
+                Err(_) => self.say(format!("{text} ISN'T A NUMBER")),
+            },
+            Target::Field { node, path, number: None } => {
+                if !text.is_empty() {
+                    self.change(&node, |v| fields::set(v, &path, Value::String(text)));
+                }
+            }
+        }
+    }
+
+    pub fn type_text(&mut self, s: &str) {
+        let Some(e) = &mut self.edit else { return };
+        for c in s.chars() {
+            let ok = match e.target {
+                Target::Field { number: Some(_), .. } => c.is_ascii_digit() || c == '.' || c == '-',
+                _ => !c.is_control() && c.is_ascii(),
+            };
+            if ok && e.text.chars().count() < 28 {
+                e.text.push(c);
+            }
+        }
+    }
+
+    /// A click or key begins: the faction as it is, to undo back to.
+    fn begin(&mut self) {
+        if self.gesture.is_none() {
+            self.gesture = Some(self.faction.clone());
+        }
+    }
+
+    /// It ends: if it changed anything, that's one step to undo.
+    fn end(&mut self) {
+        let Some(before) = self.gesture.take() else { return };
+        if before.to_toml() != self.faction.to_toml() {
+            self.history.push(before);
+            if self.history.len() > 200 {
+                self.history.remove(0);
+            }
+            self.future.clear();
+        }
+    }
+
+    pub fn undo(&mut self) {
+        let Some(f) = self.history.pop() else {
+            self.say("NOTHING TO UNDO");
+            return;
+        };
+        self.future.push(std::mem::replace(&mut self.faction, f));
+        // (Not a change to undo in its turn.)
+        self.gesture = None;
+        self.changed();
+        self.say("UNDONE");
+    }
+
+    pub fn redo(&mut self) {
+        let Some(f) = self.future.pop() else {
+            self.say("NOTHING TO REDO");
+            return;
+        };
+        self.history.push(std::mem::replace(&mut self.faction, f));
+        self.gesture = None;
+        self.changed();
+        self.say("REDONE");
+    }
+
+    pub fn key(&mut self, k: Key) -> bool {
+        self.begin();
+        let used = self.key_inner(k);
+        self.end();
+        used
+    }
+
+    fn key_inner(&mut self, k: Key) -> bool {
+        if let Some(e) = &mut self.edit {
+            match k {
+                Key::Backspace => {
+                    e.text.pop();
+                }
+                Key::Enter => self.commit_edit(),
+                Key::Cancel => self.edit = None,
+                _ => {}
+            }
+            return true;
+        }
+        match k {
+            Key::Cancel => {
+                if self.popup != Popup::None {
+                    self.popup = Popup::None;
+                } else if self.sel != Sel::None {
+                    self.sel = Sel::None;
+                } else {
+                    self.top(&Top::Back);
+                }
+                true
+            }
+            Key::Delete => {
+                self.delete_selected();
+                true
+            }
+            Key::Letter('S') if self.ctrl => {
+                self.save();
+                true
+            }
+            Key::Letter('Z') if self.ctrl && self.shift => {
+                self.redo();
+                true
+            }
+            Key::Letter('Z') if self.ctrl => {
+                self.undo();
+                true
+            }
+            Key::Letter('Y') if self.ctrl => {
+                self.redo();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub fn delete_selected(&mut self) {
+        match self.sel.clone() {
+            Sel::Node(n) => {
+                let name = self.name(&n);
+                edit::remove(&mut self.faction, &n);
+                self.sel = Sel::None;
+                self.changed();
+                self.say(format!("{name} REMOVED"));
+            }
+            Sel::Wire(w) => {
+                let t = self.wire_text(&w);
+                edit::disconnect(&mut self.faction, &w);
+                self.sel = Sel::None;
+                self.changed();
+                self.say(format!("NO LONGER: {t}"));
+            }
+            Sel::None => {}
+        }
+    }
+
+    pub fn left_down(&mut self, p: (i32, i32)) {
+        self.begin();
+        self.left_down_inner(p);
+        // A drag ends when the button's let go.
+        if self.drag == Drag::None {
+            self.end();
+        }
+    }
+
+    fn left_down_inner(&mut self, p: (i32, i32)) {
+        if self.edit.is_some() {
+            self.commit_edit();
+        }
+        // A list that's open takes the click, or closes.
+        match std::mem::replace(&mut self.popup, Popup::None) {
+            Popup::None => {}
+            pop => {
+                for (i, (_, r)) in self.popup_items(&pop).into_iter().enumerate() {
+                    if inside(r, p) {
+                        match &pop {
+                            Popup::Open(list) => {
+                                let src = list[i].1.clone();
+                                self.open(&src);
+                            }
+                            Popup::Ability(unit) => {
+                                let kind = edit::ABILITY_KINDS[i].0;
+                                let unit = unit.clone();
+                                edit::add_ability(&mut self.faction, &unit, kind);
+                                self.changed();
+                            }
+                            Popup::None => {}
+                        }
+                        return;
+                    }
+                }
+                return;
+            }
+        }
+        if let Some((t, ..)) = self.top_buttons().into_iter().find(|b| inside(b.1, p)) {
+            self.top(&t);
+            return;
+        }
+        if p.1 < CANVAS_Y && p.0 < PANEL_X {
+            return;
+        }
+        if p.0 >= PANEL_X {
+            self.panel_down(p);
+            return;
+        }
+        // The canvas.
+        if let Some(n) = self.port_at(p) {
+            self.drag = Drag::Wire { from: n };
+            return;
+        }
+        if let Some(n) = self.node_at(p) {
+            let body = match &n {
+                Node::Research(rid) => self.research_building(rid).map(|b| Node::Building(b.id.clone())).unwrap_or(n.clone()),
+                _ => n.clone(),
+            };
+            if self.sel != Sel::Node(n.clone()) {
+                self.scroll = 0;
+            }
+            self.sel = Sel::Node(n);
+            if let Some((x, y, ..)) = self.rect_of(&body) {
+                self.drag = Drag::Move { node: body, grab: (p.0 - x, p.1 - y) };
+            }
+            return;
+        }
+        if let Some(w) = self.wire_at(p) {
+            if self.sel == Sel::Wire(w.clone()) {
+                if let Some(k) = edit::switch(&mut self.faction, &w) {
+                    let nw = Wire { kind: k, ..w };
+                    self.changed();
+                    self.say(self.wire_text(&nw));
+                    self.sel = Sel::Wire(nw);
+                }
+            } else {
+                self.say(format!("{}{}", self.wire_text(&w), if edit::switch(&mut self.faction.clone(), &w).is_some() { ". CLICK AGAIN TO SWITCH" } else { "" }));
+                self.sel = Sel::Wire(w);
+            }
+            return;
+        }
+        self.sel = Sel::None;
+        self.drag = Drag::Pan { start: p, pan0: self.pan };
+    }
+
+    pub fn left_up(&mut self, p: (i32, i32)) {
+        self.left_up_inner(p);
+        if self.drag == Drag::None {
+            self.end();
+        }
+    }
+
+    fn left_up_inner(&mut self, p: (i32, i32)) {
+        match std::mem::replace(&mut self.drag, Drag::None) {
+            Drag::Wire { from } => self.finish_wire(&from, p),
+            Drag::Scrub { node, path, spec, moved: false, .. } => {
+                let text = self.value_of(&node).and_then(|(v, _)| fields::get(&v, &path).cloned()).map_or(String::new(), |v| match v {
+                    Value::Integer(i) => i.to_string(),
+                    Value::Float(f) => fields::show_number(f, Spec { optional: false, ..spec }),
+                    _ => String::new(),
+                });
+                self.edit = Some(TextEdit { target: Target::Field { node, path, number: Some(spec) }, text });
+            }
+            _ => {}
+        }
+    }
+
+    pub fn right_down(&mut self, p: (i32, i32)) {
+        self.begin();
+        if p.0 < PANEL_X
+            && p.1 >= CANVAS_Y
+            && let Some(n) = self.node_at(p)
+        {
+            self.drag = Drag::Wire { from: n };
+        }
+    }
+
+    pub fn right_up(&mut self, p: (i32, i32)) {
+        if let Drag::Wire { from } = std::mem::replace(&mut self.drag, Drag::None) {
+            self.finish_wire(&from, p);
+        }
+        self.end();
+    }
+
+    fn finish_wire(&mut self, from: &Node, p: (i32, i32)) {
+        let Some(to) = self.node_at(p).filter(|_| p.0 < PANEL_X) else { return };
+        if to == *from {
+            return;
+        }
+        match edit::connect(&mut self.faction, from, &to) {
+            Ok(kind) => {
+                let w = Wire { kind, from: from.clone(), to };
+                self.changed();
+                self.say(self.wire_text(&w));
+                self.sel = Sel::Wire(w);
+            }
+            Err(e) => self.say(e),
+        }
+    }
+
+    fn panel_down(&mut self, p: (i32, i32)) {
+        let Sel::Node(n) = self.sel.clone() else {
+            if let Sel::Wire(_) = self.sel
+                && inside(self.delete_rect(), p)
+            {
+                self.delete_selected();
+            }
+            return;
+        };
+        if inside(self.delete_rect(), p) {
+            self.delete_selected();
+            return;
+        }
+        if p.1 < self.rows_top() {
+            return;
+        }
+        let Some((row, rect)) = self.row_rects().into_iter().find(|(_, r)| inside(*r, p)) else { return };
+        let vr = Self::value_rect(&row, rect);
+        match row.field {
+            Field::Header { remove: Some(path) } if inside(vr, p) => self.change(&n, |v| fields::remove(v, &path)),
+            Field::Number { path, spec, value } if inside(vr, p) => {
+                self.drag = Drag::Scrub { node: n, path, spec, x0: p.0, v0: value, moved: false };
+            }
+            Field::Text { path, value } if inside(vr, p) => self.edit = Some(TextEdit { target: Target::Field { node: n, path, number: None }, text: value }),
+            Field::Choice { path, options, current } if inside(vr, p) => {
+                let next = if self.shift { (current + options.len() - 1) % options.len() } else { (current + 1) % options.len() };
+                let o = options[next].clone();
+                self.change(&n, |v| {
+                    if o == "none" {
+                        fields::remove(v, &path);
+                    } else {
+                        fields::set(v, &path, Value::String(o));
+                    }
+                });
+            }
+            Field::Toggle { path, on } if inside(vr, p) => self.change(&n, |v| fields::set(v, &path, Value::Boolean(!on))),
+            Field::Member { path, member, .. } if inside(vr, p) => self.change(&n, |v| fields::toggle_member(v, &path, &member)),
+            Field::Button(a) if inside(vr, p) => match a {
+                Act::Push(path, x) => self.change(&n, |v| fields::push(v, &path, x)),
+                Act::Put(path, x) => self.change(&n, |v| fields::set(v, &path, x)),
+                Act::Remove(path) => self.change(&n, |v| fields::remove(v, &path)),
+                Act::ChooseAbility => self.popup = Popup::Ability(edit::node_id(&n).to_string()),
+                Act::AddResearch => {
+                    if let Some(rid) = edit::new_research(&mut self.faction, edit::node_id(&n)) {
+                        self.changed();
+                        self.sel = Sel::Node(Node::Research(rid));
+                        self.scroll = 0;
+                    }
+                }
+            },
+            _ => {}
+        }
+    }
+
+    fn popup_items(&self, pop: &Popup) -> Vec<(String, Rect)> {
+        match pop {
+            Popup::None => Vec::new(),
+            Popup::Open(list) => list.iter().enumerate().map(|(i, (l, _))| (l.clone(), (4, TOP_H + i as i32 * 12, 260, 12))).collect(),
+            Popup::Ability(_) => {
+                let y0 = (H - 12 * edit::ABILITY_KINDS.len() as i32) / 2;
+                edit::ABILITY_KINDS.iter().enumerate().map(|(i, (_, l))| (l.to_string(), (PANEL_X - 170, y0 + i as i32 * 12, 160, 12))).collect()
+            }
+        }
+    }
+
+    // ---- Drawing ----
+
+    pub fn draw(&self, fb: &mut Framebuffer) {
+        fb.fill_rect(0, 0, W, H, palette::ED_CANVAS);
+        self.draw_wires(fb);
+        for n in self.nodes() {
+            self.draw_rect(fb, &n);
+        }
+        // A wire being drawn.
+        if let (Drag::Wire { from }, Some(p)) = (&self.drag, self.pointer)
+            && let Some(a) = self.port(from)
+        {
+            line(fb, a, p, palette::WHITE);
+        }
+        self.draw_legend(fb);
+        self.draw_top(fb);
+        self.draw_panel(fb);
+        self.draw_status(fb);
+        self.draw_popup(fb);
+    }
+
+    fn wire_color(k: WireKind) -> Index {
+        match k {
+            WireKind::Trains => palette::BAR_WORK,
+            WireKind::Requires => palette::TEXT_DIM,
+            WireKind::Builds => palette::BAR_BUILD,
+            WireKind::TurnsInto | WireKind::Summons => palette::MANA,
+            WireKind::Improves | WireKind::Unlocks => palette::MATTER,
+            WireKind::GathersAt => palette::ENERGY,
+        }
+    }
+
+    fn draw_wires(&self, fb: &mut Framebuffer) {
+        let hover = self.pointer.filter(|p| p.0 < PANEL_X && p.1 >= CANVAS_Y && self.drag == Drag::None).and_then(|p| self.wire_at(p));
+        for w in self.wires.iter().filter(|w| self.shown(w)) {
+            let Some(pts) = self.wire_points(w) else { continue };
+            let chosen = self.sel == Sel::Wire(w.clone()) || hover.as_ref() == Some(w);
+            let c = if chosen { palette::WHITE } else { Self::wire_color(w.kind) };
+            for s in pts.windows(2) {
+                line(fb, s[0], s[1], c);
+                if chosen {
+                    line(fb, (s[0].0, s[0].1 + 1), (s[1].0, s[1].1 + 1), c);
+                }
+            }
+            // The arrowhead.
+            let (x, y) = pts[pts.len() - 1];
+            for i in 0..4 {
+                fb.fill_rect(x - 4 + i, y - (3 - i), 1, 2 * (3 - i) + 1, c);
+            }
+        }
+    }
+
+    fn draw_rect(&self, fb: &mut Framebuffer, n: &Node) {
+        let Some((x, y, w, h)) = self.rect_of(n) else { return };
+        if x > PANEL_X || y > H || x + w < 0 || y + h < CANVAS_Y {
+            return;
+        }
+        let item = self.item(n);
+        let broken = item.is_some_and(Item::breaks_rules);
+        let head = if matches!(n, Node::Unit(_)) { palette::ED_UNIT } else { palette::ED_BUILDING };
+        fb.fill_rect(x, y, w, h, palette::ED_RESEARCH);
+        fb.fill_rect(x, y, w, HEAD_H, head);
+        let pts = item.map_or("-".to_string(), |i| format!("{:.0}", i.points));
+        let pw = text_width(&pts);
+        text(fb, x + 4, y + 5, &clip(&self.name(n), (w - pw - 12) / ADVANCE), palette::WHITE);
+        text(fb, x + w - pw - 5, y + 5, &pts, if broken { palette::HP_LOW } else { palette::BAR_BUILD });
+        // Research lines.
+        if let Node::Building(bid) = n
+            && let Some(b) = self.faction.building(bid)
+        {
+            for (i, r) in b.research.iter().enumerate() {
+                let ly = y + HEAD_H + i as i32 * LINE_H;
+                let rn = Node::Research(r.id.clone());
+                let ri = self.item(&rn);
+                let rp = ri.map_or("-".to_string(), |i| format!("{:.0}", i.points));
+                let rbroken = ri.is_some_and(Item::breaks_rules);
+                if self.sel == Sel::Node(rn.clone()) {
+                    fb.fill_rect(x + 1, ly, w - 2, LINE_H, palette::PANEL_LIGHT);
+                }
+                text(fb, x + 8, ly + 2, &clip(&r.name.to_uppercase(), (w - text_width(&rp) - 16) / ADVANCE), palette::TEXT_DIM);
+                text(fb, x + w - text_width(&rp) - 5, ly + 2, &rp, if rbroken { palette::HP_LOW } else { palette::TEXT_DIM });
+                fb.fill_rect(x + w, ly + LINE_H / 2 - 1, 3, 3, palette::MATTER);
+            }
+        }
+        let outline = if self.sel == Sel::Node(n.clone()) {
+            palette::WHITE
+        } else if broken {
+            palette::HP_LOW
+        } else {
+            palette::BLACK
+        };
+        fb.rect_outline(x, y, w, h, outline);
+        if self.sel == Sel::Node(n.clone()) || broken {
+            fb.rect_outline(x - 1, y - 1, w + 2, h + 2, outline);
+        }
+        // The wire dot.
+        let hot = self.pointer.is_some_and(|p| self.port(n).is_some_and(|(px, py)| (p.0 - px).abs() <= 4 && (p.1 - py).abs() <= 4));
+        fb.fill_rect(x + w - 1, y + HEAD_H / 2 - 2, 4, 5, if hot { palette::WHITE } else { palette::BAR_WORK });
+    }
+
+    fn draw_legend(&self, fb: &mut Framebuffer) {
+        let kinds = [WireKind::Trains, WireKind::Requires, WireKind::Builds, WireKind::TurnsInto, WireKind::Improves];
+        let mut x = 6;
+        let y = STATUS_Y - 12;
+        for k in kinds {
+            fb.fill_rect(x, y + 3, 10, 2, Self::wire_color(k));
+            x += 14;
+            x += text(fb, x, y, k.label(), Self::wire_color(k)) + 12;
+        }
+    }
+
+    fn draw_top(&self, fb: &mut Framebuffer) {
+        fb.fill_rect(0, 0, W, TOP_H, palette::PANEL);
+        fb.fill_rect(0, TOP_H, PANEL_X, TOOL_H, palette::PANEL_DARK);
+        for (t, r, label) in self.top_buttons() {
+            let hover = self.pointer.is_some_and(|p| inside(r, p));
+            let (x, y, w, h) = r;
+            let editing_name = t == Top::Name && matches!(self.edit, Some(TextEdit { target: Target::FactionName, .. }));
+            fb.fill_rect(x, y, w, h, if editing_name { palette::BLACK } else if hover { palette::PANEL_LIGHT } else { palette::PANEL_DARK });
+            fb.rect_outline(x, y, w, h, if t == Top::Play { palette::BAR_WORK } else { palette::TEXT_DIM });
+            let shown = if editing_name { self.edit_text() } else { label };
+            text(fb, x + 4, y + 4, &clip(&shown, (w - 8) / ADVANCE), palette::WHITE);
+        }
+        let team = format!("TEAM COST {:.0}", self.report.team);
+        let tx = 340;
+        text_scaled(fb, tx, 2, &team, palette::BAR_BUILD, 2);
+        if !self.problems.is_empty() {
+            let s = format!("{} PROBLEM{}", self.problems.len(), if self.problems.len() == 1 { "" } else { "S" });
+            text(fb, tx + text_width(&team) * 2 + 12, 6, &s, palette::HP_LOW);
+        }
+        let saved = if self.dirty { "NOT SAVED" } else { "SAVED" };
+        text(fb, PANEL_X - text_width(saved) - 6, TOP_H + 4, saved, palette::TEXT_DIM);
+        text(fb, 168, TOP_H + 4, "DRAG FROM A DOT TO WIRE. DRAG A NUMBER, OR CLICK TO TYPE IT.", palette::TEXT_DIM);
+    }
+
+    fn edit_text(&self) -> String {
+        let Some(e) = &self.edit else { return String::new() };
+        let cursor = if (self.ticks / 12).is_multiple_of(2) { "_" } else { " " };
+        format!("{}{cursor}", e.text.to_uppercase())
+    }
+
+    fn draw_status(&self, fb: &mut Framebuffer) {
+        fb.fill_rect(0, STATUS_Y, PANEL_X, H - STATUS_Y, palette::PANEL_DARK);
+        let hover = self.pointer.filter(|p| p.0 < PANEL_X && p.1 >= CANVAS_Y && p.1 < STATUS_Y);
+        let (s, c) = if let Some((m, _)) = &self.message {
+            (m.clone(), palette::BAR_BUILD)
+        } else if let Some(w) = hover.filter(|_| self.drag == Drag::None).and_then(|p| self.wire_at(p)) {
+            (self.wire_text(&w), palette::WHITE)
+        } else if let Drag::Wire { from } = &self.drag {
+            (format!("WIRE FROM {}: LET GO ON ANOTHER RECTANGLE", self.name(from)), palette::WHITE)
+        } else {
+            ("CLICK A RECTANGLE TO SEE ITS FIELDS. DELETE REMOVES WHAT'S SELECTED. CTRL+Z UNDOES, CTRL+S SAVES.".into(), palette::TEXT_DIM)
+        };
+        text(fb, 6, STATUS_Y + 3, &clip(&s, (PANEL_X - 12) / ADVANCE), c);
+    }
+
+    fn draw_panel(&self, fb: &mut Framebuffer) {
+        fb.fill_rect(PANEL_X, TOP_H, PANEL_W, H - TOP_H, palette::PANEL);
+        fb.fill_rect(PANEL_X, TOP_H, 1, H - TOP_H, palette::BLACK);
+        let x = PANEL_X + 6;
+        match &self.sel {
+            Sel::None => self.draw_overview(fb),
+            Sel::Wire(w) => {
+                let mut y = TOP_H + 6;
+                text(fb, x, y, "WIRE", palette::TEXT_DIM);
+                self.button(fb, self.delete_rect(), "DELETE");
+                y += 16;
+                for l in wrap(&self.wire_text(w), (PANEL_W - 12) / ADVANCE) {
+                    text(fb, x, y, &l, Self::wire_color(w.kind));
+                    y += 10;
+                }
+                if matches!((&w.from, &w.to), (Node::Building(_), Node::Unit(_))) && matches!(w.kind, WireKind::Trains | WireKind::Requires) {
+                    y += 6;
+                    for l in wrap("CLICK THE WIRE AGAIN TO SWITCH IT BETWEEN TRAINS AND REQUIRED FIRST.", (PANEL_W - 12) / ADVANCE) {
+                        text(fb, x, y, &l, palette::TEXT_DIM);
+                        y += 10;
+                    }
+                }
+            }
+            Sel::Node(n) => self.draw_item(fb, n),
+        }
+    }
+
+    fn button(&self, fb: &mut Framebuffer, r: Rect, label: &str) {
+        let hover = self.pointer.is_some_and(|p| inside(r, p));
+        let (x, y, w, h) = r;
+        fb.fill_rect(x, y, w, h, if hover { palette::PANEL_LIGHT } else { palette::PANEL_DARK });
+        fb.rect_outline(x, y, w, h, palette::TEXT_DIM);
+        text(fb, x + (w - text_width(label)) / 2, y + (h - 7) / 2, label, palette::WHITE);
+    }
+
+    fn draw_overview(&self, fb: &mut Framebuffer) {
+        let x = PANEL_X + 6;
+        let mut y = TOP_H + 6;
+        text(fb, x, y, &self.faction.faction.name.to_uppercase(), palette::WHITE);
+        y += 12;
+        text_scaled(fb, x, y, &format!("TEAM COST {:.0}", self.report.team), palette::BAR_BUILD, 2);
+        y += 20;
+        for l in wrap("EVERY ITEM'S POINTS, BIGGEST FIRST. EACH COUNTS 2/3 OF THE ONE BEFORE.", (PANEL_W - 12) / ADVANCE) {
+            text(fb, x, y, &l, palette::TEXT_DIM);
+            y += 10;
+        }
+        y += 2;
+        let ranked = self.report.ranked(&self.levers);
+        let show = if self.problems.is_empty() { 22 } else { 12 };
+        for (it, weight) in ranked.iter().take(show) {
+            let c = if it.breaks_rules() { palette::HP_LOW } else { palette::WHITE };
+            text(fb, x, y, &clip(&it.name.to_uppercase(), 22), c);
+            let s = format!("{:.0} X{:.2}", it.points, weight);
+            text(fb, PANEL_X + PANEL_W - 8 - text_width(&s), y, &s, c);
+            y += 10;
+        }
+        if ranked.len() > show {
+            text(fb, x, y, &format!("AND {} MORE", ranked.len() - show), palette::TEXT_DIM);
+            y += 10;
+        }
+        if !self.problems.is_empty() {
+            y += 6;
+            text(fb, x, y, "PROBLEMS", palette::HP_LOW);
+            y += 12;
+            for p in &self.problems {
+                for l in wrap(&p.to_uppercase(), (PANEL_W - 12) / ADVANCE) {
+                    if y > H - 12 {
+                        return;
+                    }
+                    text(fb, x, y, &l, palette::HP_LOW);
+                    y += 10;
+                }
+            }
+        }
+    }
+
+    fn draw_item(&self, fb: &mut Framebuffer, n: &Node) {
+        let x = PANEL_X + 6;
+        let mut y = TOP_H + 6;
+        let kind = match n {
+            Node::Unit(_) => "UNIT".to_string(),
+            Node::Building(_) => "BUILDING".to_string(),
+            Node::Research(rid) => format!("RESEARCH AT {}", self.research_building(rid).map_or(String::new(), |b| b.name.to_uppercase())),
+        };
+        text(fb, x, y, &kind, palette::TEXT_DIM);
+        self.button(fb, self.delete_rect(), "DELETE");
+        y += 12;
+        if let Some(it) = self.item(n) {
+            let broken = it.breaks_rules();
+            let pts = format!("{:.0}", it.points);
+            text_scaled(fb, x, y, &pts, if broken { palette::HP_LOW } else { palette::BAR_BUILD }, 2);
+            let rank = self.report.ranked(&self.levers).iter().position(|(i, _)| i.kind == it.kind && i.id == it.id).unwrap_or(0);
+            let weight = self.levers.team_ratio.powi(rank as i32);
+            text(fb, x + text_width(&pts) * 2 + 8, y + 4, &format!("POINTS. NO. {} IN THE TEAM: X{weight:.2}", rank + 1), palette::TEXT_DIM);
+            y += 18;
+        }
+        for (l, c) in self.item_lines(n) {
+            text(fb, x, y, &l, c);
+            y += 10;
+        }
+        let top = self.rows_top();
+        fb.fill_rect(PANEL_X + 1, top - 3, PANEL_W - 1, 1, palette::PANEL_DARK);
+        let flags = self.item(n).map(|i| i.flags.clone()).unwrap_or_default();
+        for (row, rect) in self.row_rects() {
+            if rect.1 < top || rect.1 + ROW_H > H {
+                continue;
+            }
+            self.draw_row(fb, n, &row, rect, &flags);
+        }
+        // More below, or above.
+        let rows = self.rows().len() as i32;
+        if self.scroll > 0 {
+            text(fb, W - 14, top, "^", palette::WHITE);
+        }
+        if top - self.scroll + rows * ROW_H > H {
+            text(fb, W - 14, H - 9, "V", palette::WHITE);
+        }
+    }
+
+    fn draw_row(&self, fb: &mut Framebuffer, n: &Node, row: &Row, rect: Rect, flags: &[Flag]) {
+        let (x, y, ..) = rect;
+        let lx = x + 6 + row.indent * 8;
+        let vr = Self::value_rect(row, rect);
+        let hover = self.pointer.is_some_and(|p| inside(vr, p));
+        // A field that breaks a rule is red.
+        let red = |path: &[Seg]| {
+            let k = path.iter().rev().find_map(|s| match s {
+                Seg::Key(k) => Some(k.as_str()),
+                _ => None,
+            });
+            let parent = if path.len() >= 2 {
+                match &path[path.len() - 2] {
+                    Seg::Key(k) => k.as_str(),
+                    _ => "",
+                }
+            } else {
+                ""
+            };
+            flags.iter().any(|f| match f {
+                Flag::Matter { .. } => k == Some("matter") && parent == "cost",
+                Flag::Energy { .. } => k == Some("energy") && parent == "cost",
+                Flag::Supply { .. } => k == Some("supply"),
+                Flag::Time { .. } => k == Some("build_time") || k == Some("time") || k == Some("hp"),
+                _ => false,
+            })
+        };
+        let editing = |path: &Path| matches!(&self.edit, Some(TextEdit { target: Target::Field { node, path: p, .. }, .. }) if node == n && p == path);
+        let box_ = |fb: &mut Framebuffer, s: &str, c: Index, on: bool| {
+            let (bx, by, bw, bh) = vr;
+            fb.fill_rect(bx, by, bw, bh, if on { palette::BLACK } else if hover { palette::PANEL_LIGHT } else { palette::PANEL_DARK });
+            text(fb, bx + 3, by + 2, &clip(s, (bw - 6) / ADVANCE), c);
+        };
+        match &row.field {
+            Field::Header { remove } => {
+                fb.fill_rect(x + 1, y, PANEL_W - 1, ROW_H - 1, palette::PANEL_DARK);
+                let c = if row.label == "ABILITY" || flags.iter().any(|f| matches!(f, Flag::Abilities { .. })) && remove.as_ref().is_some_and(|p| matches!(p.first(), Some(Seg::Key(k)) if k == "ability")) {
+                    palette::HP_LOW
+                } else {
+                    palette::WHITE
+                };
+                text(fb, lx, y + 2, &row.label, c);
+                if remove.is_some() {
+                    let (bx, by, bw, bh) = vr;
+                    fb.fill_rect(bx, by, bw, bh, if hover { palette::HP_LOW } else { palette::PANEL });
+                    text(fb, bx + 4, by + 1, "X", palette::WHITE);
+                }
+                return;
+            }
+            Field::Button(a) => {
+                let (bx, by, bw, bh) = vr;
+                fb.fill_rect(bx, by, bw, bh, if hover { palette::PANEL_LIGHT } else { palette::PANEL_DARK });
+                fb.rect_outline(bx, by, bw, bh, palette::TEXT_DIM);
+                text(fb, bx + 4, by + 2, &fields::act_label(a), palette::WHITE);
+                return;
+            }
+            _ => {}
+        }
+        let label_c = match &row.field {
+            Field::Number { path, .. } if red(path) => palette::HP_LOW,
+            _ => palette::TEXT_DIM,
+        };
+        text(fb, lx, y + 2, &clip(&row.label, (VALUE_X - 8 - row.indent * 8) / ADVANCE), label_c);
+        let (r, b, u) = self.context_lists();
+        let names: Names = r.into_iter().chain(b).chain(u).collect();
+        match &row.field {
+            Field::Number { path, spec, value } => {
+                let s = if editing(path) { self.edit_text() } else { fields::show_number(*value, *spec) };
+                box_(fb, &s, if red(path) { palette::HP_LOW } else { palette::WHITE }, editing(path));
+                if !editing(path) {
+                    // Dragging marks.
+                    let (bx, by, bw, _) = vr;
+                    text(fb, bx + bw - 11, by + 2, "<>", palette::TEXT_DIM);
+                }
+            }
+            Field::Text { path, value } => {
+                let s = if editing(path) { self.edit_text() } else { value.to_uppercase() };
+                box_(fb, &s, palette::WHITE, editing(path));
+            }
+            Field::Choice { options, current, .. } => box_(fb, &fields::option_label(&options[*current], &names), palette::MATTER, false),
+            Field::Toggle { on, .. } | Field::Member { on, .. } => box_(fb, if *on { "YES" } else { "NO" }, if *on { palette::BAR_WORK } else { palette::TEXT_DIM }, false),
+            _ => {}
+        }
+    }
+
+    fn draw_popup(&self, fb: &mut Framebuffer) {
+        let items = self.popup_items(&self.popup);
+        if items.is_empty() {
+            return;
+        }
+        let (x0, y0) = (items[0].1.0, items[0].1.1);
+        let w = items[0].1.2;
+        let h = items.len() as i32 * 12;
+        fb.fill_rect(x0 - 2, y0 - 2, w + 4, h + 4, palette::BLACK);
+        for (l, r) in items {
+            let hover = self.pointer.is_some_and(|p| inside(r, p));
+            fb.fill_rect(r.0, r.1, r.2, r.3, if hover { palette::PANEL_LIGHT } else { palette::PANEL_DARK });
+            text(fb, r.0 + 4, r.1 + 3, &clip(&l, (r.2 - 8) / ADVANCE), palette::WHITE);
+        }
+    }
+}
+
+/// What a rule break means, said plainly.
+fn flag_text(f: &Flag) -> String {
+    match f {
+        Flag::Matter { have, min } => format!("MATTER {have} IS UNDER ITS MINIMUM {min:.0}"),
+        Flag::Energy { have, min } => format!("ENERGY {have} IS UNDER ITS MINIMUM {min:.0}"),
+        Flag::Supply { have, min } => format!("SUPPLY {have} IS UNDER ITS MINIMUM {min:.2}"),
+        Flag::Time { have, min } => format!("TIME {have:.1}S IS UNDER ITS MINIMUM {min:.1}S"),
+        Flag::Abilities { have, allowed, depth } => format!("{have} SPECIAL ABILITIES: {allowed} ALLOWED AT DEPTH {depth}"),
+        other => other.to_string().to_uppercase(),
+    }
+}
+
+/// Cuts a line to fit, with a dot to show it was cut.
+fn clip(s: &str, chars: i32) -> String {
+    let n = chars.max(1) as usize;
+    if s.chars().count() <= n { s.to_string() } else { s.chars().take(n.saturating_sub(1)).collect::<String>() + "." }
+}
+
+/// Splits text into lines of at most `chars` characters, at spaces.
+pub fn wrap(s: &str, chars: i32) -> Vec<String> {
+    let n = chars.max(1) as usize;
+    let mut out = Vec::new();
+    let mut line = String::new();
+    for w in s.split_whitespace() {
+        if !line.is_empty() && line.chars().count() + 1 + w.chars().count() > n {
+            out.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(w);
+    }
+    if !line.is_empty() {
+        out.push(line);
+    }
+    out
+}
+
+/// A one-pixel line.
+fn line(fb: &mut Framebuffer, (x0, y0): (i32, i32), (x1, y1): (i32, i32), c: Index) {
+    let (dx, dy) = ((x1 - x0).abs(), -(y1 - y0).abs());
+    let (sx, sy) = (if x0 < x1 { 1 } else { -1 }, if y0 < y1 { 1 } else { -1 });
+    let (mut x, mut y, mut err) = (x0, y0, dx + dy);
+    for _ in 0..4000 {
+        fb.set(x, y, c);
+        if x == x1 && y == y1 {
+            break;
+        }
+        let e2 = 2 * err;
+        if e2 >= dy {
+            err += dy;
+            x += sx;
+        }
+        if e2 <= dx {
+            err += dx;
+            y += sy;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("autorts-blueprint-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("replays")).unwrap();
+        d.join("replays")
+    }
+
+    fn click(e: &mut Editor, p: (i32, i32)) {
+        e.hover(Some(p));
+        e.left_down(p);
+        e.left_up(p);
+    }
+
+    fn center(r: Rect) -> (i32, i32) {
+        (r.0 + r.2 / 2, r.1 + r.3 / 2)
+    }
+
+    fn top_button(e: &Editor, t: Top) -> (i32, i32) {
+        center(e.top_buttons().into_iter().find(|b| b.0 == t).unwrap().1)
+    }
+
+    fn row_value(e: &Editor, label: &str) -> (i32, i32) {
+        let (row, rect) = e.row_rects().into_iter().find(|(r, _)| r.label == label).unwrap_or_else(|| panic!("no row {label}"));
+        center(Editor::value_rect(&row, rect))
+    }
+
+    #[test]
+    fn a_new_faction_is_built_wired_priced_and_saved_by_clicking() {
+        let replays = temp_dir("build");
+        let mut e = Editor::open_last(&replays);
+        assert_eq!(e.faction.units.len(), 1, "the minimal kit");
+        let before = e.report.team;
+        // A building and a unit.
+        { let at = top_button(&e, Top::AddBuilding); click(&mut e, at); }
+        let Sel::Node(Node::Building(barracks)) = e.sel.clone() else { panic!("{:?}", e.sel) };
+        { let at = top_button(&e, Top::AddUnit); click(&mut e, at); }
+        let Sel::Node(Node::Unit(soldier)) = e.sel.clone() else { panic!() };
+        // Wires, by dragging from the dots.
+        let drag = |e: &mut Editor, a: &Node, b: &Node| {
+            let from = e.port(a).unwrap();
+            let to = center(e.rect_of(b).unwrap());
+            e.hover(Some(from));
+            e.left_down(from);
+            e.hover(Some(to));
+            e.left_up(to);
+        };
+        drag(&mut e, &Node::Unit("worker".into()), &Node::Building(barracks.clone()));
+        drag(&mut e, &Node::Building(barracks.clone()), &Node::Unit(soldier.clone()));
+        let w = edit::wires(&e.faction);
+        assert!(w.iter().any(|w| w.kind == WireKind::Builds && w.to == Node::Building(barracks.clone())), "{w:?}");
+        assert!(w.iter().any(|w| w.kind == WireKind::Trains && w.to == Node::Unit(soldier.clone())), "{w:?}");
+        assert!(e.problems.is_empty(), "{:?}", e.problems);
+        // The soldier's health, dragged up: its points go up.
+        { let at = center(e.rect_of(&Node::Unit(soldier.clone())).unwrap()); click(&mut e, at); }
+        let pts = e.report.item(Kind::Unit, &soldier).unwrap().points;
+        let at = row_value(&e, "HEALTH");
+        e.hover(Some(at));
+        e.left_down(at);
+        e.hover(Some((at.0 + 30, at.1)));
+        e.left_up((at.0 + 30, at.1));
+        let u = e.faction.unit(&soldier).unwrap();
+        assert_eq!(u.health, 50.0 + 10.0 * 5.0, "ten steps of 5");
+        assert!(e.report.item(Kind::Unit, &soldier).unwrap().points > pts);
+        // Clicked without dragging, a number is typed.
+        { let at = row_value(&e, "HEALTH"); click(&mut e, at); }
+        assert!(e.typing());
+        e.key(Key::Backspace);
+        e.key(Key::Backspace);
+        e.key(Key::Backspace);
+        e.type_text("75");
+        e.key(Key::Enter);
+        assert_eq!(e.faction.unit(&soldier).unwrap().health, 75.0);
+        // A matter cost under its minimum is marked, and PLAY still works.
+        { let at = row_value(&e, "MATTER"); click(&mut e, at); }
+        for _ in 0..3 {
+            e.key(Key::Backspace);
+        }
+        e.type_text("1");
+        e.key(Key::Enter);
+        assert!(e.report.item(Kind::Unit, &soldier).unwrap().breaks_rules());
+        assert!(e.report.team > before);
+        { let at = top_button(&e, Top::Play); click(&mut e, at); }
+        let (setup, me) = e.start.take().expect("a match");
+        assert!(setup.custom[me as usize - 1].is_some());
+        setup.start().expect("the match starts");
+        // Saved on PLAY, and read back the same.
+        let file = e.file.clone().unwrap();
+        let back = Faction::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(back.to_toml(), e.faction.to_toml());
+        // Opened again next time.
+        let again = Editor::open_last(&replays);
+        assert_eq!(again.faction.to_toml(), e.faction.to_toml());
+    }
+
+    #[test]
+    fn abilities_research_and_deleting() {
+        let replays = temp_dir("abilities");
+        let mut e = Editor::open_last(&replays);
+        { let at = top_button(&e, Top::AddUnit); click(&mut e, at); }
+        let Sel::Node(Node::Unit(u)) = e.sel.clone() else { panic!() };
+        // + ABILITY opens the list; HEAL gives mana too.
+        let label_rows: Vec<String> = e.row_rects().into_iter().map(|(r, _)| fields::act_label(match &r.field {
+            Field::Button(a) => a,
+            _ => return String::new(),
+        })).collect();
+        assert!(label_rows.contains(&"+ ABILITY".to_string()), "{label_rows:?}");
+        let (row, rect) = e.row_rects().into_iter().find(|(r, _)| r.field == Field::Button(Act::ChooseAbility)).unwrap();
+        click(&mut e, center(Editor::value_rect(&row, rect)));
+        let items = e.popup_items(&e.popup);
+        let heal = items.iter().find(|(l, _)| l == "HEAL").unwrap().1;
+        click(&mut e, center(heal));
+        let unit = e.faction.unit(&u).unwrap();
+        assert!(unit.abilities.iter().any(|a| matches!(a, autorts_sim::data::Ability::Heal { .. })));
+        assert!(unit.mana.is_some());
+        // Research on the base, wired to the unit.
+        { let at = center(e.rect_of(&Node::Building("base".into())).unwrap()); click(&mut e, at); }
+        let (row, rect) = e.row_rects().into_iter().find(|(r, _)| r.field == Field::Button(Act::AddResearch)).unwrap();
+        click(&mut e, center(Editor::value_rect(&row, rect)));
+        let Sel::Node(Node::Research(rid)) = e.sel.clone() else { panic!("{:?}", e.sel) };
+        let from = e.port(&Node::Research(rid.clone())).unwrap();
+        let to = center(e.rect_of(&Node::Unit(u.clone())).unwrap());
+        e.left_down(from);
+        e.hover(Some(to));
+        e.left_up(to);
+        assert!(e.report.item(Kind::Research, &rid).unwrap().touched.contains(&u));
+        // Deleting the unit takes its wires.
+        { let at = center(e.rect_of(&Node::Unit(u.clone())).unwrap()); click(&mut e, at); }
+        e.key(Key::Delete);
+        assert!(e.faction.unit(&u).is_none());
+        assert!(edit::wires(&e.faction).iter().all(|w| w.to != Node::Unit(u.clone())));
+    }
+
+    #[test]
+    fn undo_and_redo_go_a_whole_click_or_drag_at_a_time() {
+        let replays = temp_dir("undo");
+        let mut e = Editor::open_last(&replays);
+        let start = e.faction.to_toml();
+        { let at = top_button(&e, Top::AddUnit); click(&mut e, at); }
+        let Sel::Node(Node::Unit(u)) = e.sel.clone() else { panic!() };
+        let added = e.faction.to_toml();
+        // One drag of a number is one step, however many values it went through.
+        let at = row_value(&e, "HEALTH");
+        e.left_down(at);
+        for dx in [5, 10, 20, 30] {
+            e.hover(Some((at.0 + dx, at.1)));
+        }
+        e.left_up((at.0 + 30, at.1));
+        assert_eq!(e.faction.unit(&u).unwrap().health, 100.0);
+        e.set_modifiers(false, true);
+        e.key(Key::Letter('Z'));
+        assert_eq!(e.faction.to_toml(), added);
+        e.key(Key::Letter('Z'));
+        assert_eq!(e.faction.to_toml(), start);
+        e.key(Key::Letter('Y'));
+        assert_eq!(e.faction.to_toml(), added);
+    }
+
+    #[test]
+    fn play_goes_to_a_match_and_comes_back_to_the_screen() {
+        use crate::scene::Scene;
+        let replays = temp_dir("play");
+        let mut scene = Scene::Editor(Box::new(Editor::open_last(&replays)));
+        scene.editor_mut().unwrap().play();
+        assert!(scene.step(), "on to the match");
+        assert!(matches!(scene, Scene::Try(..)));
+        for _ in 0..24 {
+            scene.step();
+        }
+        for _ in 0..3 {
+            scene.key(Key::Cancel);
+        }
+        let mut back = false;
+        for _ in 0..5 {
+            back |= scene.step();
+        }
+        assert!(back && scene.editor_mut().is_some(), "back on the screen");
+        // The match's replay was saved, with the faction in it.
+        let replay = std::fs::read_dir(&replays).unwrap().filter_map(|e| e.ok()).find(|e| e.path().extension().is_some_and(|x| x == "replay")).unwrap().path();
+        let r = autorts_bot::replay::Replay::load(replay.to_str().unwrap()).unwrap();
+        assert!(r.setup.custom.iter().any(Option::is_some));
+    }
+
+    #[test]
+    fn terran_opens_with_every_rectangle_placed_and_wires_drawn() {
+        let replays = temp_dir("terran");
+        let mut e = Editor::open_last(&replays);
+        e.open(&Source::Builtin(0));
+        assert!(e.nodes().iter().all(|n| e.rect_of(n).is_some()));
+        assert!(e.wires.iter().all(|w| e.wire_points(w).is_some()), "every wire has both ends");
+        assert!((e.report.team - 367.0).abs() < 1.0);
+        let mut fb = Framebuffer::new();
+        e.draw(&mut fb);
+        // Clicking a wire selects it; a second click switches trains to required.
+        let w = e.wires.iter().find(|w| w.kind == WireKind::Trains).unwrap().clone();
+        let pts = e.wire_points(&w).unwrap();
+        let mid = ((pts[1].0 + pts[2].0) / 2, (pts[1].1 + pts[2].1) / 2);
+        if e.wire_at(mid) == Some(w.clone()) {
+            click(&mut e, mid);
+            assert_eq!(e.sel, Sel::Wire(w.clone()));
+            click(&mut e, mid);
+            assert!(matches!(&e.sel, Sel::Wire(x) if x.kind == WireKind::Requires));
+        }
+    }
+}

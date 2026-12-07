@@ -13,6 +13,7 @@ use autorts_sim::rng::Rng;
 use autorts_sim::scenario::{DemoGroup, demo_wander, movement_demo};
 use autorts_sim::world::World;
 
+use crate::blueprint::Editor;
 use crate::font::{text, text_width};
 use crate::palette::{self, Palette};
 use crate::play::{Key, Play, SPEEDS};
@@ -49,6 +50,11 @@ pub enum Scene {
     Notes(Box<Notes>, Flow),
     /// A replay, to watch: of a match the player played, or one between bots.
     Watch(Box<Watch>),
+    /// The army-building screen.
+    Editor(Box<Editor>),
+    /// A match with a faction from the army-building screen, which comes back
+    /// when it's over.
+    Try(Box<Play>, Box<Editor>),
     /// The player has asked to quit.
     Quit,
 }
@@ -167,7 +173,20 @@ impl Scene {
     /// The match being played, if this is one.
     pub fn play_mut(&mut self) -> Option<&mut Play> {
         match self {
-            Scene::Play(p, _) => Some(p),
+            Scene::Play(p, _) | Scene::Try(p, _) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// The army-building screen, opened on the last faction saved.
+    pub fn editor(replays: PathBuf) -> Scene {
+        Scene::Editor(Box::new(Editor::open_last(&replays)))
+    }
+
+    /// The army-building screen, if it's showing.
+    pub fn editor_mut(&mut self) -> Option<&mut Editor> {
+        match self {
+            Scene::Editor(e) => Some(e),
             _ => None,
         }
     }
@@ -185,7 +204,8 @@ impl Scene {
     /// The pointer moved, in logical pixels.
     pub fn hover(&mut self, p: Option<(i32, i32)>) {
         match self {
-            Scene::Play(play, _) => play.hover(p),
+            Scene::Play(play, _) | Scene::Try(play, _) => play.hover(p),
+            Scene::Editor(e) => e.hover(p),
             Scene::Menu(m) => m.hover(p),
             Scene::Notes(n, _) => n.hover(p),
             _ => {}
@@ -211,7 +231,8 @@ impl Scene {
     /// A key, for the scenes that take keys. Returns whether it was used.
     pub fn key(&mut self, k: Key) -> bool {
         match self {
-            Scene::Play(p, _) => p.key(k),
+            Scene::Play(p, _) | Scene::Try(p, _) => p.key(k),
+            Scene::Editor(e) => e.key(k),
             Scene::Watch(w) => w.key(k),
             Scene::Menu(m) => match k {
                 Key::Enter => {
@@ -267,8 +288,10 @@ impl Scene {
 
     /// Shift and Ctrl, as they are now.
     pub fn set_modifiers(&mut self, shift: bool, ctrl: bool) {
-        if let Scene::Play(p, _) = self {
-            p.set_modifiers(shift, ctrl);
+        match self {
+            Scene::Play(p, _) | Scene::Try(p, _) => p.set_modifiers(shift, ctrl),
+            Scene::Editor(e) => e.set_modifiers(shift, ctrl),
+            _ => {}
         }
     }
 
@@ -279,13 +302,21 @@ impl Scene {
                 n.type_text(s);
                 true
             }
+            Scene::Editor(e) if e.typing() => {
+                e.type_text(s);
+                true
+            }
             _ => false,
         }
     }
 
     /// Whether typed letters go to text rather than to buttons.
     pub fn takes_text(&self) -> bool {
-        matches!(self, Scene::Notes(..))
+        match self {
+            Scene::Notes(..) => true,
+            Scene::Editor(e) => e.typing(),
+            _ => false,
+        }
     }
 
     /// The window is closing: the match, if one is going, is recorded as left, and
@@ -293,6 +324,13 @@ impl Scene {
     pub fn close(&mut self) {
         match self {
             Scene::Play(p, _) => p.close(),
+            Scene::Try(p, e) => {
+                p.close();
+                e.save();
+            }
+            Scene::Editor(e) => {
+                e.save();
+            }
             Scene::Notes(n, _) => {
                 let _ = n.save();
             }
@@ -338,18 +376,18 @@ impl Scene {
             Scene::Movement { world, .. } => Some(world),
             Scene::Economy { game, .. } | Scene::Fight { game, .. } => Some(&game.world),
             Scene::Watch(w) => Some(&w.run.game.world),
-            Scene::Play(p, _) => Some(&p.game.world),
+            Scene::Play(p, _) | Scene::Try(p, _) => Some(&p.game.world),
             Scene::Sprites(d) => Some(&d.world),
-            Scene::Menu(_) | Scene::Notes(..) | Scene::Quit => None,
+            Scene::Menu(_) | Scene::Notes(..) | Scene::Editor(_) | Scene::Quit => None,
         }
     }
 
     pub fn game(&self) -> Option<&Game> {
         match self {
-            Scene::Movement { .. } | Scene::Sprites(_) | Scene::Menu(_) | Scene::Notes(..) | Scene::Quit => None,
+            Scene::Movement { .. } | Scene::Sprites(_) | Scene::Menu(_) | Scene::Notes(..) | Scene::Editor(_) | Scene::Quit => None,
             Scene::Economy { game, .. } | Scene::Fight { game, .. } => Some(game),
             Scene::Watch(w) => Some(&w.run.game),
-            Scene::Play(p, _) => Some(&p.game),
+            Scene::Play(p, _) | Scene::Try(p, _) => Some(&p.game),
         }
     }
 
@@ -364,7 +402,7 @@ impl Scene {
     pub fn start_camera(&self) -> Camera {
         match self {
             Scene::Sprites(d) => d.start_camera(),
-            Scene::Play(p, _) => p.start_camera(),
+            Scene::Play(p, _) | Scene::Try(p, _) => p.start_camera(),
             Scene::Fight { game, .. } => {
                 let mut c = Camera { x: 0, y: 0 };
                 let (x, y) = autorts_sim::fights::fight_center();
@@ -382,7 +420,8 @@ impl Scene {
     pub fn draw(&self, fb: &mut Framebuffer, cam: Camera) {
         match self {
             Scene::Sprites(d) => d.draw(fb, cam),
-            Scene::Play(p, _) => p.draw(fb, cam),
+            Scene::Play(p, _) | Scene::Try(p, _) => p.draw(fb, cam),
+            Scene::Editor(e) => e.draw(fb),
             Scene::Menu(m) => m.draw(fb),
             Scene::Notes(n, _) => n.draw(fb),
             Scene::Quit => fb.fill_rect(0, 0, crate::present::FB_W as i32, crate::present::FB_H as i32, palette::BLACK),
@@ -437,13 +476,39 @@ impl Scene {
             Scene::Watch(w) => w.step(),
             Scene::Fight { game, .. } => game.step(),
             Scene::Sprites(d) => d.step(),
-            Scene::Play(p, _) => p.step(),
+            Scene::Play(p, _) | Scene::Try(p, _) => p.step(),
             Scene::Notes(n, _) => n.step(),
-            Scene::Menu(_) | Scene::Quit => {}
+            Scene::Menu(_) | Scene::Editor(_) | Scene::Quit => {}
         }
         // Moving on.
         let next = match self {
             Scene::Menu(m) if m.quit => Some(Scene::Quit),
+            Scene::Menu(m) if m.factions => Some(Scene::editor(m.dir.clone())),
+            Scene::Editor(e) if e.back => Some(Scene::Menu(Box::new(Menu::new(&e.replays, Choices::default())))),
+            Scene::Editor(e) if e.start.is_some() => {
+                let (setup, me) = e.start.take().unwrap();
+                let path = e.replays.join(format!("{}.replay", autorts_bot::replay::next_name(&e.replays)));
+                match Play::from_setup(setup, me, Some(&path)) {
+                    Ok(p) => {
+                        let Scene::Editor(e) = std::mem::replace(self, Scene::Quit) else { unreachable!() };
+                        Some(Scene::Try(Box::new(p), e))
+                    }
+                    Err(err) => {
+                        e.say(format!("THE MATCH WOULDN'T START: {err}"));
+                        None
+                    }
+                }
+            }
+            Scene::Try(p, _) if p.done => {
+                let result = p.result;
+                let Scene::Try(_, mut e) = std::mem::replace(self, Scene::Quit) else { unreachable!() };
+                e.say(match result {
+                    Some(crate::play::Result_::Won) => "YOU WON. THE REPLAY IS SAVED.",
+                    Some(crate::play::Result_::Lost) => "YOU LOST. THE REPLAY IS SAVED.",
+                    _ => "YOU LEFT THE MATCH. THE REPLAY IS SAVED.",
+                });
+                Some(Scene::Editor(e))
+            }
             Scene::Menu(m) if m.start.is_some() => {
                 let (setup, me) = m.start.take().unwrap();
                 Some(Scene::start_match(setup, me, Flow { dir: m.dir.clone(), choices: m.choices.clone() }))

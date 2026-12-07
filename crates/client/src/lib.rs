@@ -4,7 +4,9 @@
 pub const BUILD: &str = env!("AUTORTS_BUILD");
 
 pub mod app;
+pub mod blueprint;
 pub mod cursor;
+pub mod fields;
 pub mod files;
 pub mod font;
 pub mod jumps;

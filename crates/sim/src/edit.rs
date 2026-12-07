@@ -17,6 +17,7 @@ use crate::points::Tree;
 pub const MINIMAL_KIT: &str = r#"
 [faction]
 name = "New faction"
+layout = { base = [8, 8], worker = [152, 8] }
 
 [[unit]]
 id = "worker"
@@ -28,7 +29,7 @@ movement = ["walk"]
 sight = 7
 size = 1
 supply = 1
-cost = { matter = 50 }
+cost = { matter = 60 }
 build_time = 12
 start_count = 4
 
@@ -654,8 +655,25 @@ pub fn place_missing(f: &mut Faction, col_w: i32, row_h: impl Fn(&Node) -> i32) 
     for b in &f.buildings {
         todo.push((tree.building_depth(&b.id), Node::Building(b.id.clone())));
     }
+    // A unit nothing trains (a form, or summoned) goes a column past the unit it
+    // comes from.
+    let made: std::collections::BTreeSet<&str> = f.buildings.iter().flat_map(|b| b.trains.iter().map(String::as_str)).collect();
+    let all_wires = wires(f);
+    let column = |id: &str| -> u32 {
+        let mut at = id.to_string();
+        let mut extra = 0;
+        for _ in 0..8 {
+            if made.contains(at.as_str()) || tree.comes_from.contains_key(at.as_str()) {
+                break;
+            }
+            let Some(src) = all_wires.iter().find(|w| matches!(w.kind, WireKind::TurnsInto | WireKind::Summons) && w.to == Node::Unit(at.clone())).map(|w| node_id(&w.from).to_string()) else { break };
+            at = src;
+            extra += 1;
+        }
+        tree.unit_depth(&at) + extra
+    };
     for u in &f.units {
-        todo.push((tree.unit_depth(&u.id), Node::Unit(u.id.clone())));
+        todo.push((column(&u.id), Node::Unit(u.id.clone())));
     }
     for (d, n) in &todo {
         let id = node_id(n);

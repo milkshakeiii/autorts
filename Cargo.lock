@@ -102,6 +102,7 @@ dependencies = [
  "autorts-sim",
  "png",
  "softbuffer",
+ "toml",
  "winit",
 ]
 

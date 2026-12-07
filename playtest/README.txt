@@ -36,6 +36,32 @@ makes. "AUTO" marks it on the map; Stop Automating takes it back.
 After each match there's a short notes screen: how much fun it was, 1 to 5,
 and anything you want to say.
 
+Army building
+-------------
+
+The start screen's "Army building: design a faction" button opens the screen
+where you design a faction of your own. Its units and buildings are
+rectangles; click one to see all its numbers in the panel on the right.
+
+- Drag a number left or right to change it, or click it to type one. Hold
+  Shift while dragging for smaller steps.
+- Drag from a rectangle's green dot to another rectangle to wire them. What
+  a wire means comes from its ends: a building to a unit trains it, a unit to
+  a building builds it, a building to a building is required first, a unit to
+  a unit turns into it, and a research line to a unit improves it. Click a
+  wire to select it; click a building-to-unit wire again to switch it between
+  "trains" and "required first".
+- Delete (or Backspace) removes what's selected. Dragging empty space, the
+  arrow keys or W A S D move the canvas; the mouse wheel scrolls the panel.
+- Each rectangle shows its points, and the team cost is along the top. Red
+  means something costs less than its minimum; you can still play it.
+- Play saves the faction and starts a match with it against bot v2 ("Vs Zerg"
+  or "Vs Terran" picks the enemy's faction). When the match ends, you're back
+  on the screen.
+- Factions are saved in the "factions" folder next to autorts.exe. Open...
+  lists them, a new faction (a main building and a worker), and copies of
+  Terran and Zerg. Ctrl+Z undoes, Ctrl+Y redoes, and Ctrl+S saves.
+
 Every match is saved in the "replays" folder next to autorts.exe:
   match-001.replay       the replay
   match-001.notes.txt    your notes on it

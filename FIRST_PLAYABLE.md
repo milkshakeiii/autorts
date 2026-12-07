@@ -563,6 +563,17 @@ A unit the player clicks Scout on does the same (and stays out; it's the player'
 
 The start screen offers bot v2 (the default), v1, v0 and reference bot 0. The player's units are run by bot v2's tactical layer (`tactics2`). Next, by Henry's word: army building.
 
+### Army building, first version (2026-12-07)
+
+Henry chose to start army building with the scoring, then to build the game's own army-building screen next, so he can design teams with it ("getting a good iteration feel for me designing the teams is almost the same problem as getting a good feel for players using the army building screen"). His choices for the screen are in [`design/design.md`](design/design.md); the rest are Claude's defaults.
+
+- **Points in the game.** `autorts_sim::points` is the draft-4 calculator ([`design/team-value-rules.md`](design/team-value-rules.md)), with every lever in [`data/points.toml`](data/points.toml). It gives the same numbers as the first draft did (Terran 367, Zerg 315).
+- **Factions of one's own.** A faction saves to TOML and reads back the same, with each rectangle's place. A match setup can carry a player's own faction, and its replay saves the faction too. `autorts_sim::edit` has the minimal kit a new faction starts from, and makes and breaks wires from what's at each end.
+- **The screen** ([`crates/client/src/blueprint.rs`](crates/client/src/blueprint.rs), with the side panel's fields in [`fields.rs`](crates/client/src/fields.rs), made from the data rather than written out one by one): rectangles with their points; wires drawn by kind; a side panel for the selected rectangle, with numbers that drag or take typing; red where something's under its minimum; NEW, OPEN, SAVE, PLAY against bot v2, and back to the screen after the match.
+- **The bot** copes with a faction that has no supply building, and with workers that gather energy straight from the node. Nothing changes for Terran or Zerg.
+
+Undo and redo go a whole click or drag at a time. Not done yet: zoom; a canvas laid out better than columns by tech depth; the bot playing a custom faction well (it's untested beyond the minimal kit and small additions).
+
 **The question this whole plan exists to answer:** is placing buildings and queueing units while the bot fights fun?
 
 ## Still open (from the design)

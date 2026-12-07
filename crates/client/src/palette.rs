@@ -63,6 +63,11 @@ pub const HP_GOOD: Index = 60;
 pub const HP_MID: Index = 61;
 pub const HP_LOW: Index = 62;
 pub const MANA: Index = 63;
+// The army-building screen.
+pub const ED_CANVAS: Index = 64;
+pub const ED_UNIT: Index = 65;
+pub const ED_BUILDING: Index = 66;
+pub const ED_RESEARCH: Index = 67;
 
 /// The palette's colors, as 0x00RRGGBB.
 pub struct Palette {
@@ -141,6 +146,10 @@ impl Palette {
         set(HP_MID, rgb(230, 200, 50));
         set(HP_LOW, rgb(220, 50, 40));
         set(MANA, rgb(150, 110, 240));
+        set(ED_CANVAS, rgb(30, 33, 40));
+        set(ED_UNIT, rgb(40, 92, 116));
+        set(ED_BUILDING, rgb(116, 78, 42));
+        set(ED_RESEARCH, rgb(56, 60, 70));
         Palette { colors }
     }
 

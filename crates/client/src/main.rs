@@ -76,10 +76,14 @@ fn main() -> ExitCode {
     let mut beetle = false;
     let mut frames: Option<PathBuf> = None;
     let mut every: u64 = 12;
+    let mut factions: Option<String> = None;
+    let mut select: Option<String> = None;
     while let Some(a) = args.next() {
         let mut value = || args.next().unwrap_or_default();
         match a.as_str() {
             "--map" => map_path = Some(value().into()),
+            "--factions" => factions = Some(value()),
+            "--select" => select = Some(value()),
             "--movement" => movement = true,
             "--sprites" => sprites = true,
             "--beetle" => beetle = true,
@@ -122,7 +126,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --watch [--seed N] | --economy | --movement | --sprites [--beetle] | --sandbox | --showcase | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --factions last|new|terran|zerg|FILE [--select ID] | --watch [--seed N] | --economy | --movement | --sprites [--beetle] | --sandbox | --showcase | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.
@@ -140,6 +144,21 @@ fn main() -> ExitCode {
                 Ok(m) => Scene::map_only(World::new(m, Vec::new())),
                 Err(e) => return fail(&format!("bad map: {e}")),
             }
+        }
+        None if factions.is_some() => {
+            use autorts_client::blueprint::{Editor, Source};
+            let mut e = Editor::open_last(&replays_dir());
+            match factions.as_deref().unwrap_or("last") {
+                "last" => {}
+                "new" => e.open(&Source::New),
+                "terran" => e.open(&Source::Builtin(0)),
+                "zerg" => e.open(&Source::Builtin(1)),
+                file => e.open(&Source::File(file.into())),
+            }
+            if let Some(id) = &select {
+                e.select(id);
+            }
+            Scene::Editor(Box::new(e))
         }
         None if walks => Scene::walks(),
         None if showcase => Scene::showcase(),

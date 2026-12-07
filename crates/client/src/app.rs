@@ -116,6 +116,22 @@ impl App {
     /// A mouse button pressed or released, for the scenes that take orders.
     fn mouse(&mut self, button: MouseButton, pressed: bool) {
         let (pointer, cam) = (self.pointer_logical(), self.cam);
+        if let Some(ed) = self.scene.editor_mut() {
+            // A button let go outside the window ends a drag where the pointer left.
+            let l = match (pointer, pressed) {
+                (Some(l), _) => l,
+                (None, false) => ed.last_pointer(),
+                (None, true) => return,
+            };
+            match (button, pressed) {
+                (MouseButton::Left, true) => ed.left_down(l),
+                (MouseButton::Left, false) => ed.left_up(l),
+                (MouseButton::Right, true) => ed.right_down(l),
+                (MouseButton::Right, false) => ed.right_up(l),
+                _ => {}
+            }
+            return;
+        }
         if let Some(play) = self.scene.play_mut() {
             let Some(l) = pointer else { return };
             match (button, pressed) {
@@ -170,6 +186,11 @@ impl App {
             // On to another screen or match: the camera starts over.
             self.cam = self.scene.start_camera();
             self.input.drag = None;
+        }
+        // The army-building screen's canvas moves with the arrow keys, or W A S D.
+        if let Some(ed) = self.scene.editor_mut() {
+            let k = |b: bool| b as i32;
+            ed.pan_by((k(self.input.right) - k(self.input.left)) * SCROLL_PER_TICK, (k(self.input.down) - k(self.input.up)) * SCROLL_PER_TICK);
         }
         let look = self.scene.play_mut().and_then(|p| p.look_at.take());
         let Some(world) = self.scene.world() else {
@@ -330,6 +351,7 @@ impl ApplicationHandler for App {
                             KeyCode::Escape => Some(Key::Cancel),
                             KeyCode::Tab => Some(Key::EnemyUnits),
                             KeyCode::Enter | KeyCode::NumpadEnter => Some(Key::Enter),
+                            KeyCode::Delete | KeyCode::Backspace => Some(Key::Delete),
                             _ => {
                                 let name = format!("{code:?}");
                                 name.strip_prefix("Key").and_then(|c| c.chars().next()).filter(|_| name.len() == 4).map(Key::Letter)
@@ -373,6 +395,15 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::CursorMoved { position, .. } => self.input.pointer = Some(position),
+            WindowEvent::MouseWheel { delta, .. } => {
+                let lines = match delta {
+                    winit::event::MouseScrollDelta::LineDelta(_, y) => y as f64,
+                    winit::event::MouseScrollDelta::PixelDelta(p) => p.y / 30.0,
+                };
+                if let Some(ed) = self.scene.editor_mut() {
+                    ed.wheel(lines);
+                }
+            }
             WindowEvent::CursorLeft { .. } => self.input.pointer = None,
             WindowEvent::MouseInput { state, button, .. } => {
                 let pressed = state == ElementState::Pressed;

@@ -129,6 +129,9 @@ pub enum Key {
     /// Enter: go on, once the match is over.
     Enter,
     Backspace,
+    /// Delete (or Backspace, when nothing's being typed): on the army-building
+    /// screen, removes what's selected.
+    Delete,
 }
 
 /// How a match ended for the player.
@@ -450,11 +453,11 @@ impl Play {
     pub fn summary(&self) -> Summary {
         let s = &self.recorder.replay.setup;
         let (mine, theirs) = (self.me as usize - 1, 2 - self.me as usize);
-        let name = |f: usize| self.game.factions[f].faction.name.clone();
+        let name = |i: usize| self.game.factions[self.game.players[i].faction].faction.name.clone();
         Summary {
             name: self.recorder.path.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().to_string()),
-            faction: name(s.factions[mine]),
-            enemy_faction: name(s.factions[theirs]),
+            faction: name(mine),
+            enemy_faction: name(theirs),
             enemy_bot: bot_title(&s.bots[theirs]),
             start: self.me,
             result: self.result.unwrap_or(Result_::Left),
@@ -1252,7 +1255,7 @@ impl Play {
                 }
                 self.done = true;
             }
-            Key::Backspace => return false,
+            Key::Backspace | Key::Delete => return false,
             Key::Group(n) => self.group(n),
             Key::Letter(c) => {
                 let c = c.to_ascii_uppercase();

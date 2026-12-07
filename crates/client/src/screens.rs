@@ -57,6 +57,8 @@ pub enum MenuAction {
     EnemyFaction(Option<usize>),
     EnemyBot(&'static str),
     Start,
+    /// The army-building screen.
+    Factions,
     Quit,
 }
 
@@ -94,6 +96,8 @@ pub struct Menu {
     pointer: Option<(i32, i32)>,
     /// Set when Start is pressed: the match to play, and the player's number.
     pub start: Option<(Setup, u8)>,
+    /// Set when the army-building screen is asked for.
+    pub factions: bool,
     pub quit: bool,
 }
 
@@ -102,7 +106,7 @@ const BTN_X: i32 = 430;
 
 impl Menu {
     pub fn new(dir: &Path, choices: Choices) -> Menu {
-        Menu { choices, dir: dir.to_path_buf(), pointer: None, start: None, quit: false }
+        Menu { choices, dir: dir.to_path_buf(), pointer: None, start: None, factions: false, quit: false }
     }
 
     /// The buttons: what each does, where it is, its label, and whether it's the
@@ -122,6 +126,7 @@ impl Menu {
         }
         out.push((MenuAction::Start, (W / 2 - 150, 268, 140, 28), "START (ENTER)".into(), false));
         out.push((MenuAction::Quit, (W / 2 + 10, 268, 140, 28), "QUIT".into(), false));
+        out.push((MenuAction::Factions, (W / 2 - 150, 300, 300, 22), "ARMY BUILDING: DESIGN A FACTION".into(), false));
         out
     }
 
@@ -131,6 +136,7 @@ impl Menu {
             MenuAction::EnemyFaction(f) => self.choices.enemy_faction = *f,
             MenuAction::EnemyBot(b) => self.choices.enemy_bot = b,
             MenuAction::Start => self.start = Some(self.choices.setup(clock_seed())),
+            MenuAction::Factions => self.factions = true,
             MenuAction::Quit => self.quit = true,
         }
     }
@@ -173,9 +179,9 @@ impl Menu {
             "EVERY MATCH IS SAVED AS A REPLAY, WITH YOUR NOTES ON IT, IN:",
         ];
         for (i, l) in lines.iter().enumerate() {
-            centered(fb, 330 + 12 * i as i32, l, palette::TEXT_DIM);
+            centered(fb, 340 + 12 * i as i32, l, palette::TEXT_DIM);
         }
-        centered(fb, 330 + 12 * lines.len() as i32, &shown(&self.dir), palette::BAR_BUILD);
+        centered(fb, 340 + 12 * lines.len() as i32, &shown(&self.dir), palette::BAR_BUILD);
     }
 }
 

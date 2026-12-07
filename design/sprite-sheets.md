@@ -555,7 +555,7 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - It lands where it could stand, or flies to the nearest such ground first. Its attacks and death in the air are the flying form's.
       - The horn leaves at the attack's firing frame from the points the eight-facing previews used, flies straight at 20 px a tick, and comes down to strike 6 px above the spot.
     - **The battle** (`autorts --sprites`; Tab goes from the Megabeast to the beetle, then to the pair below, and back; `--beetle` starts with the beetle):
-      - The beetle has no work, so it patrols between two posts by the patches.
+      - The beetle mines a patch as the Megabeast does, raking at it (its work, below). Until it had a work, it patrolled between two posts by the patches.
       - At the first sight of the red side, its horn glows (its special). Then it takes off and fights from the air.
       - Every other round it comes down once it's lost half its health, fights on the ground and dies there; in the rounds between, it burns up in the air.
       - T has it take off or land, in the battle and the sandbox.
@@ -569,9 +569,35 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - *Claude's numbers:* the waves are set so the frogs keep coming for about 30 seconds and the pair outlasts them.
     - [`previews/sprite_battle_pair.gif`](../art-tests/nano-banana-sprites/previews/sprite_battle_pair.gif) (`showcase_gif.py pair`) is one round as the game draws it, 36 seconds. Its crop starts a tile west of the plateau, so the frogs from the west walk in from its edge.
     - **Henry: "It's good"** (2026-12-07).
+  - **Its jump** (2026-12-07). Henry: "do the jump and the work", the jump being his idea: "we can use take-off then land for jumping".
+    - The demo plans the beetle's way as it plans a jumper's (`jumps::route`): where crossing a cliff is shorter than walking round, it walks to the edge where a scout or a Dinosaur would jump.
+    - There it takes off (the landing played backwards), flies straight across to the tile past the cliff, lands there, or on the nearest ground it can stand on, and walks on.
+    - Only the crossing is flown: it's on the ground before and after, as a jumper is.
+  - **Its work** (2026-12-07). Asked how it works, Henry picked "Rakes with front legs": its body stays still while its two front legs take turns scraping at the ground in front of it, like a dog digging.
+    - **On the rig** (`rig_beetle2.py rake`):
+      - The head and chest dip a little and lean in.
+      - One front leg reaches forward, comes down and scrapes back along the ground. Then the other does the same.
+      - The other four feet stay planted.
+      - [`previews/beetle2_rig_rake.png`](../art-tests/nano-banana-sprites/previews/beetle2_rig_rake.png).
+    - **Drawn from it:** 3 generations a facing, 15 in all.
+      - East grew a dark grey smudge on the ground under the raking foot (dirt again).
+      - It was drawn again with another seed (3 more); the first is kept as `east_v1`.
+    - *Claude's read:* it is clean in all five facings.
+      - East, north-east and north rake plainly with the near front leg; south and south-east rake more subtly.
+      - Side-on, the far leg is hidden behind the body, so that half of the loop shows little.
+    - [`previews/beetle2_work.gif`](../art-tests/nano-banana-sprites/previews/beetle2_work.gif) (`anim_beetle2.py`).
+    - In the battle it now mines instead of patrolling (above).
+  - **Its showcase** (2026-12-07; `autorts --showcase --beetle`), the Megabeast's showcase for the beetle's jump and work.
+    - In a 38-second lap, it walks onto the plateau, taking off at the east face, flying across and landing, then rakes.
+    - It flies off the north edge the same way and fires.
+    - Then it goes east and back over the low ground, raking and firing.
+    - Each beat waits until the beetle has landed and stood a moment.
+    - [`previews/beetle2_showcase.gif`](../art-tests/nano-banana-sprites/previews/beetle2_showcase.gif) (`showcase_gif.py beetle_showcase`). *Claude's read:* it loops; across the seam the beetle turns one facing as it sets off.
   - **Still to do for the beetle:**
-    - Its work, when Henry says; a special for the flying form if it needs one.
-    - Its jump: Henry's idea, the take-off then the landing, to cross a cliff on its way somewhere.
+    - A special for the flying form, if it needs one.
+- **The 1x1 beetle, the beetle set's third unit** (2026-12-07). Henry: "for the 1x1 beetle we'll do one that walks on two legs (and has four arms). it will need the full flying treatment as well. I think it can use a slingshot for its ranged attack and hit things with a stick for its melee attack". Asked about its look, he picked "Antennae, no horn" (the set's palette and wing cases, two antennae instead of a horn: more insect foot soldier), and for its flying form "Upright, hovering" (it stays upright, wings beating out from under its open wing cases, all four arms free, so it uses the slingshot and the stick from the air). The Nano Banana guard went from 120 to 160 on his word, "Raise to 160". The script is `beetle1.py`.
+  - **Claude's text for it:** upright on two sturdy legs; four arms, two a side, one pair above the other, the upper pair for the slingshot (one holds it, one pulls the band) and the lower for the stick; the 2x2's back (two smooth domed bone-white wing cases meeting in a seam, a shield plate over the neck, small violet crystal studs along the seam, one pure blue stripe for the team band); a small beetle head with two antennae and no horn.
+  - **Its size** (*Claude's choice*): 34 px tall, a little taller than the scout (27), the other 1x1 unit, as its antennae and wing cases stand above its head.
 - The Dinosaur's tail runs off its 96 px standing pictures facing south, south-east, east and north-east, and its nose facing east and north-east. Henry: "this is about the dinosaur's nose and tail getting cut off". The demo stands it in its jump's first frame there, drawn whole on a bigger canvas. But the walks and jumps were drawn from the cut pictures, and facing east and north-east PixelLab left the tail's end blunt in every frame. A unit's standing pictures need a canvas its whole body fits on, before anything is animated from them (the Megabeast's 112 px canvas was chosen "so the tusks aren't cut"). Henry won't fix this Dinosaur: "I think I'm going to want a dinosaur skin set. Let's just start from scratch with new dinosaurs at that time, noting to ourselves that we may want to let their tails overflow the functional size." ([`art.md`](art.md)).
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).

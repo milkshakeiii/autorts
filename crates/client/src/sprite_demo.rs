@@ -119,6 +119,21 @@ const SHOWCASE: [Beat; 12] = [
     Beat::Go(28, 3),
     Beat::Work,
 ];
+/// The beetle's showcase (`--showcase --beetle`): its jump and its work. Henry: "the fact
+/// that you made a take-off actually solves jumping. we can use take-off then land for
+/// jumping", then "do the jump and the work". It walks onto the plateau, taking off at the
+/// east face, flying across and landing, and rakes; off the north edge the same way, and
+/// fires; then east and back over the low ground, raking and firing.
+const BEETLE_SHOWCASE: [Beat; 8] = [
+    Beat::Go(18, 6),
+    Beat::Work,
+    Beat::Go(17, 2),
+    Beat::Fire,
+    Beat::Go(25, 3),
+    Beat::Work,
+    Beat::Go(25, 7),
+    Beat::Fire,
+];
 /// How many times the dig loops at a showcase stop.
 const SHOWCASE_WORK_LOOPS: usize = 2;
 /// Ticks the Megabeast stands between showcase beats.
@@ -405,6 +420,8 @@ enum Phase {
     Jump(JumpPath, u32),
     /// Walking on from the landing, until it's on ground the sim lets it stand on.
     Out((f32, f32)),
+    /// A flier's jump: taking off at the edge, flying across, and landing beyond (`Wing`).
+    Fly,
 }
 
 /// What moved a unit this tick, for how it looks.
@@ -453,8 +470,10 @@ pub struct SpriteDemo {
     /// In the walks scene, each unit's circuit, and the columns' labels (world pixels).
     circuits: Vec<Option<Circuit>>,
     labels: Vec<(i32, i32, String)>,
-    /// In the showcase, the next beat and how long the Megabeast has stood ready for it.
+    /// In the showcase, the next beat and how long its unit has stood ready for it; the unit
+    /// (its sprite) and its lap.
     showcase: Option<(usize, u32)>,
+    star: (&'static str, &'static [Beat]),
     /// Projectiles in the air, and their impacts.
     shots: Vec<Shot>,
     hits: Vec<Hit>,
@@ -528,43 +547,47 @@ impl SpriteDemo {
         let trips = vec![None; world.units.len()];
         let legs = vec![(0, 0, false, false); LEGS.len()];
         let circuits = vec![None; world.units.len()];
-        SpriteDemo { world, sprites, skin, air_kind, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None, circuits, labels: Vec::new(), showcase: None, shots: Vec::new(), hits: Vec::new(), fighters: Vec::new(), battle: None }
+        SpriteDemo { world, sprites, skin, air_kind, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None, circuits, labels: Vec::new(), showcase: None, star: ("megabeast", &SHOWCASE), shots: Vec::new(), hits: Vec::new(), fighters: Vec::new(), battle: None }
     }
 
     /// The showcase (`--showcase`): the Megabeast's lap of `SHOWCASE`, the other units
-    /// standing where they start. It has walked one lap already, and has just set off on
-    /// the next: the sim stops a unit short of its target, so the first lap doesn't end
-    /// where the Megabeast starts, but every lap after it ends where it began.
-    pub fn showcase() -> SpriteDemo {
+    /// standing where they start; with `beetle`, the beetle's of `BEETLE_SHOWCASE`. It has
+    /// walked one lap already, and has just set off on the next: the sim stops a unit short
+    /// of its target, so the first lap doesn't end where it starts, but every lap after it
+    /// ends where it began.
+    pub fn showcase(beetle: bool) -> SpriteDemo {
         let mut d = SpriteDemo::new(false);
-        let i = d.megabeast();
+        d.star = if beetle { ("beetle2", &BEETLE_SHOWCASE) } else { ("megabeast", &SHOWCASE) };
+        let i = d.star();
         (d.looks[i].facing, d.looks[i].want) = (4, 4);
         d.showcase = Some((0, 0));
-        while d.showcase.is_some_and(|(beat, _)| beat <= SHOWCASE.len()) {
+        while d.showcase.is_some_and(|(beat, _)| beat <= d.star.1.len()) {
             d.step();
         }
         d
     }
 
-    /// The Megabeast's index in the world.
-    fn megabeast(&self) -> usize {
-        let id = self.ids_of("megabeast")[0];
-        self.world.units.iter().position(|u| u.id == id).expect("the Megabeast")
+    /// The showcase's unit's index in the world.
+    fn star(&self) -> usize {
+        let id = self.ids_of(self.star.0)[0];
+        self.world.units.iter().position(|u| u.id == id).expect("the showcase's unit")
     }
 
-    /// The showcase's next beat, once the Megabeast has stood ready for it a moment.
+    /// The showcase's next beat, once its unit has stood ready for it a moment.
     fn showcase_step(&mut self) {
         let Some((beat, ready)) = self.showcase else { return };
-        let i = self.megabeast();
+        let i = self.star();
         let (u, l) = (&self.world.units[i], &self.looks[i]);
-        let idle = !u.is_moving() && l.still >= STAND_AFTER && l.act.is_none() && l.work.is_none();
+        // Not on a jump, nor taking off or landing.
+        let idle = !u.is_moving() && l.still >= STAND_AFTER && l.act.is_none() && l.work.is_none() && self.trips[i].is_none() && l.wing == Wing::Ground;
         let ready = if idle { ready + 1 } else { 0 };
         if ready < SHOWCASE_PAUSE {
             self.showcase = Some((beat, ready));
             return;
         }
         let id = u.id;
-        match SHOWCASE[beat % SHOWCASE.len()] {
+        let lap = self.star.1;
+        match lap[beat % lap.len()] {
             Beat::Go(tx, ty) => self.order(&[id], Pos::tile_center(tx, ty)),
             Beat::Fire => self.act(&[id], Act::Ranged),
             Beat::Work => {
@@ -645,6 +668,13 @@ impl SpriteDemo {
         if hop.crossing.vertical() { (hop.crossing.tile.0 as f32 * C + C / 2.0 + spread, fy) } else { (fx, fy + spread) }
     }
 
+    /// Where a flier lands from its jump: the middle of the tile it walks on to, moved across
+    /// by its spread, as `approach` has it on the near side.
+    fn beyond(hop: &Hop, spread: f32) -> (f32, f32) {
+        let (tx, ty) = (hop.to.0 as f32 * C + C / 2.0, hop.to.1 as f32 * C + C / 2.0);
+        if hop.crossing.vertical() { (hop.crossing.tile.0 as f32 * C + C / 2.0 + spread, ty) } else { (tx, ty + spread) }
+    }
+
     /// Where a unit takes off and lands for a jump.
     fn plan_hop(&self, kind: usize, hop: &Hop, spread: f32) -> JumpPath {
         let s = &self.sprites.units[self.skin[kind]];
@@ -699,10 +729,12 @@ impl SpriteDemo {
         }
     }
 
-    /// Starts a jumper on a trip, if its way has cliffs to jump. False if it walks.
+    /// Starts a jumper on a trip, if its way has cliffs to jump. False if it walks. A flier on
+    /// the ground jumps by flying (`Phase::Fly`).
     fn send(&mut self, i: usize, target: Pos, spread: f32) -> bool {
         let u = &self.world.units[i];
-        if !self.jumps(u.kind) {
+        let flier = self.sprite(i).flies() && self.looks[i].wing == Wing::Ground && self.looks[i].dead.is_none();
+        if !self.jumps(u.kind) && !flier {
             return false;
         }
         let li = self.world.kinds[u.kind].layer;
@@ -743,6 +775,18 @@ impl SpriteDemo {
                         // It couldn't get there: let it be.
                         return Motion::Sim;
                     }
+                    if !self.jumps(kind) {
+                        // A flier takes off here, flies across, and lands beyond. Henry: "we
+                        // can use take-off then land for jumping."
+                        self.world.order_stop(&[id]);
+                        self.take_off(i);
+                        if self.looks[i].wing != Wing::Ground {
+                            self.looks[i].then = Some(to_pos(Self::beyond(&hop, trip.spread)));
+                            trip.phase = Phase::Fly;
+                            self.trips[i] = Some(trip);
+                        }
+                        return Motion::Sim;
+                    }
                     let path = self.plan_hop(kind, &hop, trip.spread);
                     self.world.order_stop(&[id]);
                     self.world.units[i].hidden = true;
@@ -775,6 +819,34 @@ impl SpriteDemo {
                     trip.phase = Phase::Jump(path, k + 1);
                     Motion::Air(frame, path.facing)
                 }
+            }
+            Phase::Fly => {
+                match self.looks[i].wing {
+                    // There: it lands, where it can stand (`land`).
+                    Wing::Up if !self.world.units[i].is_moving() => self.land(i),
+                    // Down: on with the trip, as from a jump's landing.
+                    Wing::Ground => {
+                        trip.hops.pop_front();
+                        if let Some(next) = trip.next.take() {
+                            if !self.send(i, next, trip.spread) {
+                                self.world.order_move(&[id], next);
+                            }
+                            return Motion::Sim;
+                        }
+                        match trip.hops.front() {
+                            None => {
+                                self.world.order_move(&[id], trip.target);
+                                return Motion::Sim;
+                            }
+                            Some(next) => {
+                                self.world.order_move(&[id], to_pos(Self::approach(next, trip.spread)));
+                                trip.phase = Phase::Walk;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                Motion::Sim
             }
             Phase::Out(dir) => {
                 let layer = &self.world.layers[self.world.kinds[kind].layer];
@@ -1350,7 +1422,7 @@ impl SpriteDemo {
             if b.hero == "pair" {
                 text(fb, x, y, "SPRITE DEMO: THE MEGABEAST AND THE 2X2 BEETLE SIDE BY SIDE; FROGS COME IN WAVES.", palette::WHITE);
             } else if b.hero == "beetle2" {
-                text(fb, x, y, "SPRITE DEMO: THE 2X2 BEETLE PATROLS AND ITS SCOUTS MINE; THE RED SIDE COMES FOR THEM.", palette::WHITE);
+                text(fb, x, y, "SPRITE DEMO: THE 2X2 BEETLE AND ITS SCOUTS MINE; THE RED SIDE COMES FOR THEM.", palette::WHITE);
             } else {
                 text(fb, x, y, "SPRITE DEMO: THE MEGABEAST AND ITS SCOUTS MINE; THE RED SIDE COMES FOR THEM.", palette::WHITE);
             }
@@ -1823,12 +1895,54 @@ mod tests {
         assert!(d.looks[i].work.is_none(), "the move ended it");
     }
 
+    /// The beetle jumps a cliff by flying. Ordered onto the plateau from the low ground, it
+    /// walks to the east face, takes off there, flies across, lands on the plateau and walks
+    /// on; ordered off the north edge, it does the same going down. It flies only across the
+    /// cliff: it's on the ground at the start and the end of each.
+    #[test]
+    fn the_beetle_jumps_cliffs_by_taking_off_and_landing() {
+        let mut d = SpriteDemo::new(false);
+        let id = d.ids_of("beetle2")[0];
+        let i = d.world.units.iter().position(|u| u.id == id).unwrap();
+        for (goal, high) in [((18, 6), true), ((17, 2), false)] {
+            let target = Pos::tile_center(goal.0, goal.1);
+            d.order(&[id], target);
+            assert!(d.trips[i].is_some(), "no jump on the way to {goal:?}");
+            let (mut rose, mut fell, mut up) = (None, None, 0);
+            for t in 0..30 * TICKS_PER_SECOND {
+                d.step();
+                let l = &d.looks[i];
+                let p = px(d.world.units[i].pos);
+                if rose.is_none() && matches!(l.wing, Wing::Rising(_)) {
+                    rose = Some(p);
+                }
+                if fell.is_none() && matches!(l.wing, Wing::Falling(_)) {
+                    fell = Some(p);
+                }
+                up += (l.wing == Wing::Up) as u32;
+                if rose.is_some() && d.trips[i].is_none() && !d.world.units[i].is_moving() && l.wing == Wing::Ground && l.still >= STAND_AFTER {
+                    break;
+                }
+                assert!(t + 1 < 30 * TICKS_PER_SECOND, "it never got to {goal:?}");
+            }
+            let (Some(a), Some(b)) = (rose, fell) else { panic!("it didn't take off and land on the way to {goal:?}") };
+            assert!(up > 0, "it never flew");
+            // It flew across the cliff, a few tiles, not the whole way.
+            let across = dist(a, b);
+            assert!((C..5.0 * C).contains(&across), "it flew {across} px, from {a:?} to {b:?}");
+            let p = px(d.world.units[i].pos);
+            let on = d.world.map.tile((p.0 / C) as usize, (p.1 / C) as usize);
+            assert_eq!(on == Tile::High, high, "it stopped at {p:?} on {on:?}");
+            assert!(dist(p, px(target)) < 1.5 * C, "it stopped at {p:?}, short of {goal:?}");
+        }
+    }
+
     /// The showcase's Megabeast walks its lap, firing and working on the way, and ends
     /// it where it began, within a pixel, so a recording of one lap loops.
     #[test]
     fn the_showcase_lap_ends_where_it_began() {
-        let mut d = SpriteDemo::showcase();
-        let i = d.megabeast();
+        let mut d = SpriteDemo::showcase(false);
+        let i = d.star();
         let (start, beat0) = (d.world.units[i].pos, d.showcase.unwrap().0);
         let (mut fired, mut worked) = (false, false);
         while d.showcase.unwrap().0 < beat0 + SHOWCASE.len() {
@@ -1838,6 +1952,29 @@ mod tests {
         }
         let end = d.world.units[i].pos;
         assert!(fired && worked);
+        assert!((end.x - start.x).abs() < SUB && (end.y - start.y).abs() < SUB, "{start:?} to {end:?}");
+    }
+
+    /// The beetle's showcase lap: it jumps onto the plateau and off it by taking off and
+    /// landing, rakes and fires at the stops, and ends the lap where it began.
+    #[test]
+    fn the_beetle_showcase_lap_jumps_works_and_ends_where_it_began() {
+        let mut d = SpriteDemo::showcase(true);
+        let i = d.star();
+        assert_eq!(d.sprite(i).name, "beetle2");
+        let (start, beat0) = (d.world.units[i].pos, d.showcase.unwrap().0);
+        let (mut fired, mut worked, mut took_off, mut was) = (false, false, 0, d.looks[i].wing);
+        while d.showcase.unwrap().0 < beat0 + BEETLE_SHOWCASE.len() {
+            d.step();
+            let l = &d.looks[i];
+            fired |= l.act.is_some();
+            worked |= l.work.is_some();
+            took_off += (was == Wing::Ground && matches!(l.wing, Wing::Rising(_))) as u32;
+            was = l.wing;
+        }
+        let end = d.world.units[i].pos;
+        assert!(fired && worked);
+        assert_eq!(took_off, 2, "it should jump up the plateau and off it");
         assert!((end.x - start.x).abs() < SUB && (end.y - start.y).abs() < SUB, "{start:?} to {end:?}");
     }
 

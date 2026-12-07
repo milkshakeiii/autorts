@@ -28,7 +28,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 LOG = HERE / "raw" / "calls.jsonl"
-BUDGET = 120
+# Raised from 120 on Henry's word (2026-12-07), for the 1x1 beetle's masters and flying pictures:
+# "Raise to 160".
+BUDGET = 160
 _lock = threading.Lock()
 
 

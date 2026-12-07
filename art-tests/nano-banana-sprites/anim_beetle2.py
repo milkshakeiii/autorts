@@ -20,7 +20,8 @@ rigged Megabeast's crystal shot and death were. The west side is mirrored in the
     python anim_beetle2.py air6_gif              # previews/beetle2_air_fly6.gif: those, as air_gif
     python anim_beetle2.py flight6_gif           # previews/beetle2_flight_fly6.gif: take-off, wing beats, landing
 
-The ground beetle's horn jab is drawn from the rig where text lost its head (rig_beetle2.py jab).
+The ground beetle's horn jab is drawn from the rig where text lost its head (rig_beetle2.py jab),
+and its work, the rake, from the rig in every facing (rig_beetle2.py rake). `gif work` previews it.
 
 Henry handed the beetle's animations to Claude (2026-12-06): "I'll let you try to manage the
 animations yourself according to the learnings from the 3x3 work". The texts are Claude's,
@@ -244,6 +245,7 @@ def draw(kind: str, directions: list[str] | None = None, tag: str = "") -> None:
 # still), and how many times it plays from each standing hold.
 GIFS = {"ranged": ("ranged attack, tip forward, open the wings, fire the horn", 0, 1),
         "melee": ("melee, a horn jab", 0, 2),
+        "work": ("work, raking with its front legs", 0, 3),
         "death": ("death", 10, 1),
         "special": ("special, the horn glows and the body wiggles", 0, 1),
         "air_ranged": ("flying ranged attack", 0, 1),
@@ -269,11 +271,13 @@ GIFS = {"ranged": ("ranged attack, tip forward, open the wings, fire the horn", 
 USE = {"ranged": {"*": "r3", "north": "r6", "south": "r10"},
        "melee": {"*": "", "south": "rig", "north-east": "rig", "north": "rig"},
        "death": {"*": ""},
+       # Its work, Henry's pick: "Rakes with front legs". Drawn from the rig in every facing.
+       "work": {"*": "rig"},
        "special": {"*": "", "south": "r2"},
        "air_ranged": {"*": "clip:", "south": "clip:r2", "north": "clip:r3"},
        "air_melee": {"*": "clip:", "south": "clip:r2", "north": "clip:r3"},
        "air_death": {"*": "clip:"}}
-RIG_ACT = {"melee": "jab"}
+RIG_ACT = {"melee": "jab", "work": "rake"}
 
 
 def anim_frames(kind: str, d: str, src: str, c: dict | None = None) -> list[np.ndarray]:

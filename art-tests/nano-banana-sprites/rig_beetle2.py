@@ -21,6 +21,9 @@ shared"); only the skeleton and the fit, which name the Megabeast's parts, are t
     python rig_beetle2.py walk_8dir      # previews/beetle2_walk_8dir.gif: the drawn walk, eight facings
     python rig_beetle2.py jab            # previews/beetle2_rig_jab.png: the horn jab (melee) on the rig
     python rig_beetle2.py draw_jab DIR.. # PixelLab draws the jab's 8 frames per facing (3 generations each)
+    python rig_beetle2.py rake           # previews/beetle2_rig_rake.png: the rake (its work) on the rig
+    python rig_beetle2.py draw_rake DIR.. [sN]  # PixelLab draws the rake's 8 frames per facing (3 generations
+                                        # each); with sN, again with seed N, the last draw kept as <facing>_v<N-1>
 
 The standing pictures are raw/pixellab/beetle2/stance (beetle2.py stance), 80 px square. The
 west side is the east side mirrored.
@@ -422,32 +425,78 @@ def jab_skeleton(phase: float) -> dict[str, tuple[str | None, float, float, floa
     return out
 
 
+# The rake, its work. Henry, asked how it should look when it mines, builds or repairs: "Rakes
+# with front legs" (the body still, the two front legs scraping at the ground in front in turn,
+# like a dog digging). Each front foot in turn lifts and reaches forward, comes down ahead of
+# where it stood, drags back along the ground past it, and steps back into place, while the
+# other five feet stay planted. The chest and head dip a little as it leans in, most at each
+# stroke's scrape. Claude's numbers, for the beetle's 17 to 19 px between feet.
+RAKE_FWD = [3.0, 6.5, 3.0, -2.0]  # the raking foot ahead (+) of where it stands, over its four frames
+RAKE_LIFT = [4.0, 2.0, 0.0, 0.5]  # and above the ground
+RAKE_DIP = [0.4, 0.9, 1.2, 0.8, 0.4, 0.9, 1.2, 0.8]  # px the chest and head dip, frame by frame
+
+
+def rake_skeleton(phase: float) -> dict[str, tuple[str | None, float, float, float]]:
+    k = int(round(phase * R.FRAMES)) % R.FRAMES
+    s = k % 4
+    j = skeleton()
+    out = {}
+    for name, (parent, u, v, h) in j.items():
+        dip = 0.0
+        if name in ("chest", "neck", *HEAD_CHAIN):
+            dip = RAKE_DIP[k]
+        elif name in ("body", "shell_top"):
+            dip = 0.5 * RAKE_DIP[k]
+        elif name.startswith("front_") and name.endswith("_hip"):
+            dip = 0.7 * RAKE_DIP[k]
+        out[name] = (parent, u, v, h - dip)
+    leg = "front_left" if k < 4 else "front_right"
+    parent, u, v, h = j[f"{leg}_foot"]
+    out[f"{leg}_foot"] = (parent, u + RAKE_FWD[s], v, h + RAKE_LIFT[s])
+    parent, u, v, h = j[f"{leg}_knee"]
+    out[f"{leg}_knee"] = (parent, u + 0.6 * RAKE_FWD[s], v, h + 1.2 * RAKE_LIFT[s] + (1.0 if RAKE_LIFT[s] > 0.5 else 0.0))
+    return out
+
+
 _posed = R.posed
 
 
 def posed(phase: float | None, act: str = "walk", d: str | None = None):
     if act == "jab" and phase is not None:
         return jab_skeleton(phase)
+    if act == "rake" and phase is not None:
+        return rake_skeleton(phase)
     return _posed(phase, act, d)
 
 
 R.posed = posed
 ACTS = {"jab": ("stabs with its horn: draws back a little, then lunges forward, swinging its long straight horn "
                 "down until it is level and thrusting it straight ahead, then pulls back to the starting pose; its "
-                "six feet stay planted; its wing cases stay closed; no other effects")}
+                "six feet stay planted; its wing cases stay closed; no other effects"),
+        "rake": ("digs at the ground in front of it with its two front legs like a dog digging: one front leg "
+                 "reaches forward and scrapes back along the ground, then the other; its body and head stay still, "
+                 "leaning in a little; its other four feet stay planted; its wing cases stay closed; no dirt, no "
+                 "dust, no other effects")}
 
 
 def animate_act(kind: str, directions: list[str]) -> None:
-    """PixelLab's skeleton animation draws an act (the jab) from the rig: OUT/<kind>/<facing>/<k>.png."""
+    """PixelLab's skeleton animation draws an act (the jab, the rake) from the rig:
+    OUT/<kind>/<facing>/<k>.png. A last argument sN draws again with seed N, keeping the draw
+    before as <facing>_v<N-1>."""
     import pl
     from run_pl import to_img
+    seed = 1
+    if directions and directions[-1].startswith("s") and directions[-1][1:].isdigit():
+        seed, directions = int(directions[-1][1:]), directions[:-1]
     for d in directions:
         src = R.MIRROR.get(d, d)
         body = {"description": DESC, "action": ACTS[kind], "direction": d, "view": "high top-down",
                 "first_frame": pl.b64(R.STANCE / f"{src}.png"), "first_frame_keypoints": R.keypoints(d),
                 "rig": R.rig(d), "keypoints": [R.keypoints(d, k / R.FRAMES, kind) for k in range(R.FRAMES)],
-                "template_id": "mannequin", "seed": 1, "no_background": True}
+                "template_id": "mannequin", "seed": seed, "no_background": True}
         out = R.OUT / kind / d
+        if seed > 1 and out.exists():
+            out.rename(R.OUT / kind / f"{d}_v{seed - 1}")
         out.mkdir(parents=True, exist_ok=True)
         (out / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"}, indent=1))
         r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"beetle2_{kind}_{d}")
@@ -516,4 +565,5 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     {"fit": fit, "rest": rest_sheet, "gait": gait_gif, "animate": lambda: animate(sys.argv[2:] or ["east"]),
      "walk_8dir": walk_8dir, "jab": lambda: act_sheet("jab"),
-     "draw_jab": lambda: animate_act("jab", sys.argv[2:] or ["north"])}.get(cmd, lambda: print(__doc__))()
+     "draw_jab": lambda: animate_act("jab", sys.argv[2:] or ["north"]), "rake": lambda: act_sheet("rake"),
+     "draw_rake": lambda: animate_act("rake", sys.argv[2:] or ["east"])}.get(cmd, lambda: print(__doc__))()

@@ -175,15 +175,17 @@ _BEETLE: dict = {}
 def beetle2_made(facing: str) -> tuple[np.ndarray, list[np.ndarray], None, dict]:
     """The beetle facing one of the made facings: its standing picture, its walk from the rig, no
     jump, and its acts, each as anim_beetle2.py's USE picks it and its previews showed it. The horn
-    jab drawn from the rig is on the standing picture's canvas; the rest are placed."""
+    jab and the rake (its work) drawn from the rig are on the standing picture's canvas; the rest
+    are placed."""
     import anim_beetle2 as ab
     import check as ck
     if "char" not in _BEETLE:
         _BEETLE["char"] = ck.load_char(ab.UNIT, ab.ROUTE)
     stand = np.asarray(Image.open(ab.STANCE / f"{facing}.png").convert("RGBA"))
     walk = [np.asarray(Image.open(ab.B2 / "rig" / facing / f"walk_{i}.png").convert("RGBA")) for i in range(8)]
-    acts = {"work": (None, False)}
-    for name, kind in (("attack", "ranged"), ("melee", "melee"), ("special", "special"), ("death", "death")):
+    acts = {}
+    for name, kind in (("work", "work"), ("attack", "ranged"), ("melee", "melee"), ("special", "special"),
+                       ("death", "death")):
         src = ab.USE[kind].get(facing, ab.USE[kind]["*"])
         acts[name] = (ab.anim_frames(kind, facing, src, _BEETLE["char"]), src == "rig")
     return stand, walk, None, acts

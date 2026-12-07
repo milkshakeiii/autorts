@@ -28,6 +28,11 @@ flying back a little, and landing at 20, as previews/sprite_battle_pair.gif. Hen
 get me a gif of a megabeast and a beetle fighting frogs side my side, and the beetles takes
 off a flies back a bit after ~10s and then lands after ~10 more seconds?" Its crop starts
 west of the plateau, so the frogs from the west walk in from its edge.
+
+`python showcase_gif.py beetle_showcase` records the 2x2 beetle's showcase (`autorts --showcase
+--beetle`): one lap, jumping onto the plateau and off its north edge by taking off and landing,
+raking (its work) and firing at the stops, as previews/beetle2_showcase.gif. Henry: "do the jump
+and the work".
 """
 
 from __future__ import annotations
@@ -47,6 +52,8 @@ OUT = HERE / "previews" / "megabeast_showcase.gif"
 BATTLE_OUT = HERE / "previews" / "sprite_battle.gif"
 BEETLE_OUT = HERE / "previews" / "sprite_battle_beetle.gif"
 PAIR_OUT = HERE / "previews" / "sprite_battle_pair.gif"
+BEETLE_SHOWCASE_OUT = HERE / "previews" / "beetle2_showcase.gif"
+BEETLE_SHOWCASE_TICKS = 1400  # more than the beetle's lap
 PAIR_TICKS = 1000  # more than the pair's round
 PAIR_LEFT = 160  # in the frame: world x 352, a tile west of the plateau
 BEETLE_TICKS = 1300  # more than two rounds
@@ -64,7 +71,8 @@ def main(mode: str = "showcase") -> None:
         "showcase": (["--showcase"], OUT, TICKS, 1, 1, 0),
         "battle": (["--sprites"], BATTLE_OUT, BATTLE_TICKS, 2, 1, 0),
         "beetle": (["--sprites", "--beetle"], BEETLE_OUT, BEETLE_TICKS, 2, 2, 0),
-        "pair": (["--sprites", "--pair"], PAIR_OUT, PAIR_TICKS, 2, 1, PAIR_LEFT)}[mode]
+        "pair": (["--sprites", "--pair"], PAIR_OUT, PAIR_TICKS, 2, 1, PAIR_LEFT),
+        "beetle_showcase": (["--showcase", "--beetle"], BEETLE_SHOWCASE_OUT, BEETLE_SHOWCASE_TICKS, 2, 1, 0)}[mode]
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run([str(GAME), *flags, "--frames", tmp, "--every", "1", "--ticks", str(ticks),
                         "--size", "960x540", "--camera", CAMERA], check=True)

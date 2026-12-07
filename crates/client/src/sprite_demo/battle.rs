@@ -16,9 +16,10 @@
 //!
 //! The blue side's hero is the Megabeast or the 2x2 beetle: Tab swaps one for the other
 //! (Henry: "make it easy for me to switch between the megabeast and the beetle in the demo"),
-//! and `autorts --sprites --beetle` starts with the beetle. The beetle has no work, so it
-//! patrols beside the patches. At the first sight of the red side its horn glows (its special), then it
-//! takes off and fights from the air, firing its horn and jabbing. Every other round, once
+//! and `autorts --sprites --beetle` starts with the beetle. It mines the Megabeast's patch,
+//! raking at it with its front legs (Henry: "do the jump and the work"). At the first sight of
+//! the red side its horn glows (its special), then it takes off and fights from the air, firing
+//! its horn and jabbing. Every other round, once
 //! it's lost half its health, it comes down and fights on the ground, and dies there; in the
 //! rounds between, it dies in the air. So two rounds show all it does.
 //!
@@ -69,16 +70,10 @@ pub(super) enum Job {
     Move,
     /// The player's order to attack one enemy.
     Attack(u32),
-    /// Walks between the `PATROL` posts, standing a moment at each, and fights what comes in
-    /// sight: the beetle, which has no work. The post it's making for.
-    Patrol(usize),
 }
 
-/// The posts the beetle walks between, by the patches, while it has no one to fight.
-const PATROL: [(i32, i32); 2] = [(27, 8), (27, 5)];
-
 /// Who starts where: sprite, side, tile, and job. The first is the blue side's hero, the
-/// Megabeast or the beetle (`hero_job`).
+/// Megabeast or the beetle, which mine the same patch.
 const ROSTER: [(&str, u8, i32, i32, Job); 10] = [
     ("megabeast", BLUE, 27, 8, Job::Mine(3)),
     ("scout", BLUE, 30, 3, Job::Mine(0)),
@@ -95,12 +90,6 @@ const ROSTER: [(&str, u8, i32, i32, Job); 10] = [
 /// The battles Tab goes through: with the Megabeast for the blue side's hero, with the
 /// beetle, and the pair (`PAIR`).
 pub(super) const HEROES: [&str; 3] = ["megabeast", "beetle2", "pair"];
-
-/// A hero's job: the Megabeast mines, and the beetle, which has no work, patrols beside the
-/// patches.
-fn hero_job(hero: &str) -> Job {
-    if hero == "beetle2" { Job::Patrol(1) } else { Job::Mine(3) }
-}
 
 /// The pair: the Megabeast and the beetle side by side, guarding, four tiles apart, and
 /// waves of frogs, with the ticks each waits before it sets off. Four wait on the plateau's
@@ -274,7 +263,7 @@ impl SpriteDemo {
             PAIR.to_vec()
         } else {
             let from = |side| if side == RED { RED_WAITS } else { 0 };
-            ROSTER.iter().enumerate().map(|(n, &(name, side, x, y, job))| if n == 0 { (hero, side, x, y, hero_job(hero), 0) } else { (name, side, x, y, job, from(side)) }).collect()
+            ROSTER.iter().enumerate().map(|(n, &(name, side, x, y, job))| (if n == 0 { hero } else { name }, side, x, y, job, from(side))).collect()
         };
         let mut d = SpriteDemo::new(false);
         let map = Map::parse(BATTLE_MAP).expect("the battle's map");
@@ -521,7 +510,6 @@ impl SpriteDemo {
             self.fighters[i].cried = false;
             match job {
                 Job::Mine(p) => self.mine(i, p),
-                Job::Patrol(k) => self.patrol(i, k),
                 _ => {}
             }
             return;
@@ -595,25 +583,6 @@ impl SpriteDemo {
             self.trips[i] = None;
         }
         self.fighters[i].sent = None;
-    }
-
-    /// A unit on patrol: to its post, a moment there, then to the other.
-    fn patrol(&mut self, i: usize, k: usize) {
-        let (tx, ty) = PATROL[k];
-        let post = (tx as f32 * C + C / 2.0, ty as f32 * C + C / 2.0);
-        let moving = self.world.units[i].is_moving() || self.trips[i].is_some();
-        if moving || self.fighters[i].wait > 0 {
-            return;
-        }
-        let id = self.world.units[i].id;
-        if dist(px(self.world.units[i].pos), post) > 12.0 {
-            self.order(&[id], to_pos(post));
-            self.fighters[i].wait = RESEND;
-        } else if self.looks[i].still >= STAND_AFTER {
-            // There: it stands a moment, then sets off for the other.
-            self.fighters[i].job = Job::Patrol((k + 1) % PATROL.len());
-            self.fighters[i].wait = TICKS_PER_SECOND / 2;
-        }
     }
 
     /// A unit mining a patch: to its spot, then facing the patch, working.
@@ -775,7 +744,7 @@ mod tests {
         let (second, ticks2, _, mut d) = round_of(d);
         assert!(ticks2 < 40 * TICKS_PER_SECOND, "the second round took {} s", ticks2 / TICKS_PER_SECOND);
         let beetle = |a| ("beetle2".to_string(), BLUE, a);
-        for a in ["stand", "special", "take-off", "fly", "air ranged", "air death"] {
+        for a in ["work", "special", "take-off", "fly", "air ranged", "air death"] {
             assert!(first.contains(&beetle(a)), "in the first round the beetle never showed its {a}: {first:?}");
         }
         for a in ["special", "take-off", "fly", "air ranged", "landing", "ranged", "death"] {

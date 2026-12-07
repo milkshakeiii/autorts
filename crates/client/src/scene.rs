@@ -361,9 +361,10 @@ impl Scene {
         Scene::Sprites(Box::new(SpriteDemo::battle_of(hero, 0)))
     }
 
-    /// The sprite demo's showcase: the Megabeast walking, firing and working, for a GIF.
-    pub fn showcase() -> Scene {
-        Scene::Sprites(Box::new(SpriteDemo::showcase()))
+    /// The sprite demo's showcase: the Megabeast walking, firing and working, for a GIF; or
+    /// the 2x2 beetle (`beetle`), jumping cliffs by flying, raking and firing.
+    pub fn showcase(beetle: bool) -> Scene {
+        Scene::Sprites(Box::new(SpriteDemo::showcase(beetle)))
     }
 
     /// The sprite demo's walks scene: every unit walking each facing, at each pace.

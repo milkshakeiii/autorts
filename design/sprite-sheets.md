@@ -516,6 +516,15 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - The previews have the beetle fire facing south-east at a spot 150 px off. The horn leaves the attack's flash, flies 16 px a tick (Claude's guess) and bursts there, each frame of the burst shown for 2 ticks.
     - *Claude's measure:* facing south-east the flash points 12 degrees below level, and the demo's south-east is 45 degrees down, so a shot at a target straight south-east leaves at an angle to the flash. Facing east the flash points 21 degrees up.
     - [`previews/beetle2_horn_candidates.png`](../art-tests/nano-banana-sprites/previews/beetle2_horn_candidates.png), every horn and burst; fired: [`previews/beetle2_horn_flight.gif`](../art-tests/nano-banana-sprites/previews/beetle2_horn_flight.gif) (each horn, landing in burst 2) and [`previews/beetle2_horn_impacts.gif`](../art-tests/nano-banana-sprites/previews/beetle2_horn_impacts.gif) (horn 2 landing in each burst).
+  - **Henry, on those: "that's not how I pictured the glow. maybe just remove the glow. the projectiles are all too wide or too long. take the shortest two and try it like that but thinner. the explosion is too slow and has too much in it. we just want one or two frames of minimal shards. no horn in the frames, no shine"**
+    - **Round 2** (`horn_shot.py draw 2`, `impact 2`): four horns at grid hint 16x16, the hint round 1's shortest two were drawn at, asked for "thin, needle-like" with "no glow, no trail". Two bursts of "four or five tiny bone-white splinters", with "no flash, no glow, no star, no sparkle, no shine, no horn". 6 Nano Banana calls, 111 used. Each frame of a burst now shows for 1 tick.
+    - nb-pixel misread the bursts' pixel grid, three and six times too fine, as it misread the Megabeast's impacts. *Claude's measure*, from their smallest specks: 11.46 raw px a pixel in burst 1, 22.9 in burst 2. Both are extracted again at those (`regrid`).
+    - *Claude's read:*
+      - Horns 2 (30 px) and 4 (36 px) are thin needles with no glow; horn 2's base is flat, like a nail's head.
+      - Horns 1 and 3 came out wide cones again.
+      - Burst 1 is four slivers in an X, 17 px across, then the four spread 43 px apart with four specks between.
+      - Burst 2 is a cluster 10 px across, then a ring of splinters and specks 18 px across.
+    - [`previews/beetle2_horn_thin_candidates.png`](../art-tests/nano-banana-sprites/previews/beetle2_horn_thin_candidates.png); fired: [`previews/beetle2_horn_thin_flight.gif`](../art-tests/nano-banana-sprites/previews/beetle2_horn_thin_flight.gif) (each horn, landing in burst 2) and [`previews/beetle2_horn_thin_impacts.gif`](../art-tests/nano-banana-sprites/previews/beetle2_horn_thin_impacts.gif) (horn 2 landing in each burst).
   - **Still to do for the beetle:**
     - The horn it fires: Henry's pick of a horn and a burst, then the shot in all eight facings, from the ground and the air.
     - Export to the demo, with the team mask telling the violet crystals from the blue band. The flying form's north is blue under its wing cases, which the mask will take as band.

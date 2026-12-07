@@ -27,7 +27,8 @@ south-east, one picked, then PixelLab's eight-way turn for Henry to judge.
     python beetle1.py turn PICK [DIR [native]]  # PixelLab's eight-way turn from a pick facing DIR: its
                                                 # _small extract, or with native, the master as drawn
     python beetle1.py sheet_turn PICK.. # previews/beetle1_turn.png, a row per pick, then the scout and 2x2
-    python beetle1.py sheet_native N..  # previews/beetle1_native.png: masters as drawn, beside the scout and 2x2
+    python beetle1.py sheet_native N[=NOTE]..  # previews/beetle1_native.png: masters as drawn, each with its
+                                               # note, beside the scout and 2x2
 
 nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano
 Banana budget (gen.py).
@@ -52,11 +53,14 @@ SCOUT = HERE.parent.parent / "crates" / "client" / "assets" / "test-sprites"
 BEETLE2 = HERE / "raw" / "pixellab" / "beetle2" / "stance" / "south-east.png"
 GROUND = (150, 125, 90, 255)
 
+# From master 41 the arms are counted out: Henry, of masters 16, 25, 26 and 36, "i'm pretty sure the base
+# sprites you used so far don't have the right number of arms" (Claude's count: two or three show).
 BODY = ("a small beetle-like alien foot soldier that stands upright and walks on two legs like a person. Its back is "
         "two smooth domed bone-white wing cases that meet in a straight seam down the middle, like a beetle's, with a "
         "row of small glowing violet crystal studs along the seam, and a bone-white shield plate over its neck. A small "
         "armoured beetle head with two long thin antennae curving up and back; it has no horn. It has two sturdy "
-        "bone-white legs and four thin bone-white arms, two on each side, one pair above the other. One of its upper "
+        "bone-white legs and exactly four thin bone-white arms, two on each side of its body, one pair above the "
+        "other: four arms and four hands in all. One of its upper "
         "hands holds a small Y-shaped wooden slingshot; one of its lower hands holds a short plain wooden stick. "
         "Team-colour part: a stripe down the middle of its wing cases, saturated pure blue; no other blue anywhere.")
 POSE = ("Standing upright and still, facing toward the lower right, so its face, its chest, its near side and both "
@@ -77,7 +81,15 @@ POSES = {"se": POSE,
                          "its pale chest and belly plates and all four arms are in front of its body, toward the "
                          "viewer. Its wing cases are on its back, behind it; from the front only their bone-white "
                          "edges show at its sides and above its shoulders, and the blue stripe down the middle of "
-                         "its back is hidden or barely shows. Both feet flat on the ground, a little apart.")}
+                         "its back is hidden or barely shows. Both feet flat on the ground, a little apart."),
+         # Every pose before hid the far pair of arms behind the body. This one places all four.
+         "four_arms": ("Standing upright and still, facing the viewer, turned only a little toward the lower right. "
+                       "All four of its arms are clearly visible, held out from its body so that none is hidden "
+                       "behind it: on one side its upper hand raises the slingshot and its lower hand holds the "
+                       "stick; on the other side its upper and lower arms reach out, one above the other, hands open "
+                       "and empty. Its domed bone-white wing cases show behind it, above its shoulders and at its "
+                       "sides, with a little of the blue stripe at the top where they meet. Both feet flat on the "
+                       "ground, a little apart.")}
 VIEW = "Seen from a high three-quarter overhead view, 1-pixel dark outline"
 # Nano Banana draws at about twice the hinted grid (nb-pixel's note), so "32x32" gave masters 40 to
 # 90 px tall, and cut again 34 px tall they looked shrunk (Henry: "the beetle looks like it was resized
@@ -279,14 +291,15 @@ def with_scale(sheet: Image.Image, s: int) -> Image.Image:
 
 
 def sheet_native(*nums: str) -> Path:
-    """Masters as drawn, x5 on the ground colour, feet on one line, with their sizes; then the
-    scout and the 2x2 beetle at x5, for scale."""
+    """Masters as drawn, x5 on the ground colour, feet on one line, with their sizes and notes
+    (an argument N=NOTE); then the scout and the 2x2 beetle at x5, for scale."""
     S = 5
-    pics = [(n, Image.open(OUT / f"master_{n}.png").convert("RGBA")) for n in nums]
+    notes = dict((a.split("=", 1) + [""])[:2] for a in nums)
+    pics = [(n, Image.open(OUT / f"master_{n}.png").convert("RGBA")) for n in notes]
     pics = [(n, im.crop(im.getbbox())) for n, im in pics]
     h = max(im.height for _, im in pics) * S
-    w = sum(im.width * S + 30 for _, im in pics) + 10
-    out = Image.new("RGBA", (max(w, 700), h + 90), (60, 60, 70, 255))
+    w = sum(max(im.width * S, 150) + 30 for _, im in pics) + 10
+    out = Image.new("RGBA", (max(w, 700), h + 110), (60, 60, 70, 255))
     d = ImageDraw.Draw(out)
     font, small_font = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
     d.text((10, 8), "The 1x1 beetle: masters as drawn, x5, not resampled.", fill="white", font=font)
@@ -294,8 +307,9 @@ def sheet_native(*nums: str) -> Path:
     x = 10
     for n, im in pics:
         d.text((x, 44), f"{n}: {im.width}x{im.height}", fill="white", font=small_font)
+        d.text((x, 64), notes[n], fill=(255, 230, 0), font=small_font)
         out.alpha_composite(im.resize((im.width * S, im.height * S), Image.NEAREST), (x, out.height - 6 - im.height * S))
-        x += im.width * S + 30
+        x += max(im.width * S, 150) + 30
     out = with_scale(out, S)
     path = HERE / "previews" / "beetle1_native.png"
     out.save(path)

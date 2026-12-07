@@ -577,6 +577,7 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - Now, east or west, it lands where its standing picture is clear of the cliff tile (`jumps::flier_lands_x`). Going down, a point may reach into the face's tile as far as it is high, as a jumper's may.
       - It also flies the last few pixels itself before it comes down.
       - *Claude's read:* it comes down with its back end at the plateau's edge, none of it over the face.
+      - **Henry: "jump landing spot looks fine now"** (2026-12-07).
   - **Its work** (2026-12-07). Asked how it works, Henry picked "Rakes with front legs": its body stays still while its two front legs take turns scraping at the ground in front of it, like a dog digging.
     - **On the rig** (`rig_beetle2.py rake`):
       - The head and chest dip a little and lean in.
@@ -618,7 +619,18 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - Master 25 (23x30), the cleanest drawing at its size: upright in every facing, and no facing sits. But from the front its wing case shows blue. In three tries of four, PixelLab painted the whole back blue with red stripes; the fourth kept it white with no stripe.
       - Master 36 (26x31): a white back, but no stripe, so from behind it has no team colour.
       - Master 26 (36x43): white wing cases with a blue stripe from every side, upright throughout; north-east leans. But it is 43 px tall, where the scout (the other 1x1) is 27 and the 2x2 beetle 54.
-    - The Nano Banana guard stands at 157 of 160. Which way to go is Henry's call.
+  - **Henry's answer** (2026-12-07): "the guard is something you made up, just don't go crazy with API calls and we're fine. but remember to always check with me about which base sprite to use before building things on it. i'm pretty sure the base sprites you used so far don't have the right number of arms."
+    - `gen.py`'s guard is now only a guard against a runaway loop (400 calls), as `pl.py`'s is.
+    - *Claude's count* agrees: 25 shows two arms, both on one side; 36 two or three; 26 two and a stub. The three-quarter pose hid the far pair behind the body, and nothing in the text said they must show.
+    - From master 41 the body text says "exactly four ... four arms and four hands in all", and a new pose (`four_arms`) places each arm: the slingshot and stick on one side, and two open hands on the other.
+    - 16 drawn at "24x24" (41 to 56). Most show four arms, but the well-drawn ones came out 43 to 85 px tall, and those near 30 are cruder.
+    - **The candidates, for Henry to pick from**, as drawn beside the scout and the 2x2 beetle, with Claude's arm counts: [`previews/beetle1_native.png`](../art-tests/nano-banana-sprites/previews/beetle1_native.png).
+      - 54 (33x30): four arms, seen from behind, with the stripe and violet studs down the middle as on the 2x2.
+      - 56 (39x41): four arms, from behind.
+      - 49 (44x43): four arms, with its face.
+      - 41 and 47 (28 and 27 px): four arms, but crude.
+      - 52 (34x32): three arms, maybe four.
+    - Nothing is turned until Henry picks.
   - **Claude's text for it:** upright on two sturdy legs; four arms, two a side, one pair above the other, the upper pair for the slingshot (one holds it, one pulls the band) and the lower for the stick; the 2x2's back (two smooth domed bone-white wing cases meeting in a seam, a shield plate over the neck, small violet crystal studs along the seam, one pure blue stripe for the team band); a small beetle head with two antennae and no horn.
   - **Its size** (*Claude's choice*): 34 px tall, a little taller than the scout (27), the other 1x1 unit, as its antennae and wing cases stand above its head.
 - The Dinosaur's tail runs off its 96 px standing pictures facing south, south-east, east and north-east, and its nose facing east and north-east. Henry: "this is about the dinosaur's nose and tail getting cut off". The demo stands it in its jump's first frame there, drawn whole on a bigger canvas. But the walks and jumps were drawn from the cut pictures, and facing east and north-east PixelLab left the tail's end blunt in every frame. A unit's standing pictures need a canvas its whole body fits on, before anything is animated from them (the Megabeast's 112 px canvas was chosen "so the tusks aren't cut"). Henry won't fix this Dinosaur: "I think I'm going to want a dinosaur skin set. Let's just start from scratch with new dinosaurs at that time, noting to ourselves that we may want to let their tails overflow the functional size." ([`art.md`](art.md)).

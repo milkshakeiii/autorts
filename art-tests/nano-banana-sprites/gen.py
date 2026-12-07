@@ -10,7 +10,8 @@ call log and a hard budget cap.
         --aspect-ratio 3:2 --image-size 1K --out raw/x.png
 
 Reads the key from GEMINI_API_KEY; never stores or prints it. Every successful
-(billed) call is appended to raw/calls.jsonl; past BUDGET calls it refuses.
+(billed) call is appended to raw/calls.jsonl; past BUDGET calls it refuses, a guard against a
+runaway loop, not a budget.
 """
 from __future__ import annotations
 
@@ -28,9 +29,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 LOG = HERE / "raw" / "calls.jsonl"
-# Raised from 120 on Henry's word (2026-12-07), for the 1x1 beetle's masters and flying pictures:
-# "Raise to 160".
-BUDGET = 160
+# Only a guard against a runaway loop, as pl.py's CAP_GENS is. Henry (2026-12-07): "the guard is
+# something you made up, just don't go crazy with API calls and we're fine." Raise it when needed.
+BUDGET = 400
 _lock = threading.Lock()
 
 

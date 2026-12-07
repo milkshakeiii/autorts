@@ -439,6 +439,16 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - The stick figures over both pictures are shown before anything is drawn. Then 3 generations a facing.
       - The take-off is the landing backwards; the wing-beat loop and the attacks in the air are drawn again from the new flying pictures where they changed.
   - PixelLab: 17 more generations, 681 used.
+  - **Henry, on the flying set: "flying set does not pass at all. show me what you started with?"**
+    - [`previews/beetle2_fly_start.png`](../art-tests/nano-banana-sprites/previews/beetle2_fly_start.png) shows his pick, PixelLab's eight-way turn of it as drawn, and the set sent.
+    - *Claude's read* of the turn: the wings grow from a different place in each facing, the wing cases change shape from facing to facing, and it drew two to four legs. Editing legs into each facing afterwards didn't hold the set together.
+    - Henry: "okay, oops, my lilac (3) pick looks like the source of a lot of these problems, because it only has four legs".
+    - **New flying masters with six legs** (`beetle2.py fly6`, 6 Nano Banana calls). The legs are worded as the edits that worked: three near legs named front, middle and hind, and the far three partly hidden beyond them, "a little darker". Three kinds, two of each:
+      - "edit": his pick, with only its legs changed;
+      - "new": the ground beetle drawn flying, as the pick was;
+      - "mix": the ground beetle given the pick's wings and wing cases.
+    - *Claude's count:* six legs in all six, three pale near legs and the far ones darker beyond them. The edits keep the pick's look closest. Mix 2's wings sit lower and smaller, and new 2 is drawn a little bigger.
+    - [`previews/beetle2_fly6_masters.png`](../art-tests/nano-banana-sprites/previews/beetle2_fly6_masters.png). After Henry's pick: a new eight-way turn, checked facing by facing for six legs before anything is animated from it, then the rigged landing.
   - **Still to do for the beetle:**
     - The horn it fires, as a projectile sprite.
     - Export to the demo, with the team mask telling the violet crystals from the blue band. The flying form's north is blue under its wing cases, which the mask will take as band.

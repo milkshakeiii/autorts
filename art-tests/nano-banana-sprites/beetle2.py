@@ -29,6 +29,9 @@ put to Henry before drawing, for him to judge on the rotations:
     python beetle2.py sheet_horn       # previews/beetle2_unicorn_masters.png
     python beetle2.py turn PICK ATTEMPT ROUND  # another turn, to its own folder, with ROUNDS[ROUND]'s text
     python beetle2.py sheet_unicorn    # previews/beetle2_turn_unicorn.png: the unicorn-horned pick's turns
+    python beetle2.py fly6 N KIND      # Nano Banana draws N six-legged flying masters (KIND: edit, new, mix)
+    python beetle2.py fly6_extract     # nb-pixel extracts each, its shell the size of the ground beetle's
+    python beetle2.py sheet_fly6       # previews/beetle2_fly6_masters.png
 
 Henry, on the pick: "yeah a beetle with wings beneath its shell like a ladybug would be perfect
 because we need creatures that can transform into flying versions of themselves. that will
@@ -528,6 +531,102 @@ def turn_gif(scale: int = 3) -> Path:
     return path
 
 
+
+# Henry, on the flying set and its source: "flying set does not pass at all. show me what you
+# started with?", then: "okay, oops, my lilac (3) pick looks like the source of a lot of these
+# problems, because it only has four legs". The turn kept the four legs it was given, and
+# editing legs into each facing afterwards didn't hold the set together. So new masters with six
+# legs, three kinds, each in nb-pixel's sprite wording:
+#   edit: Henry's pick redrawn, changing only its legs;
+#   new:  the ground beetle (the unicorn pick) drawn flying, as the pick was, its legs hanging;
+#   mix:  the ground beetle for the body and legs, with the pick's wings and wing cases.
+# The legs are worded as the edits that worked were: which show, and where each hangs.
+SIX_LEGS = ("six thick stubby bone-white legs, as thick as when it stands, hanging down loose under its body: three "
+            "on its near side, a front leg under its head, a middle leg under the middle of its body and a hind leg "
+            "under the back of its body, and beyond them the three legs of its far side, partly hidden behind the "
+            "near ones and a little darker")
+_TAIL = ("Seen from a high three-quarter overhead view, 1-pixel dark outline. One beast, nothing else: no shadow, no "
+         "ground, no motion lines, no text; centered on a pure flat solid #FF00FF magenta background. Strict uniform "
+         "square pixel grid, clean cel-shaded retro palette, zero anti-aliasing, zero smooth gradients, zero glow.")
+FLY6 = {
+    "edit": ("Crisp 16-bit pixel art game sprite: image 1 is a flying beetle-like beast. Draw the same picture again: "
+             "the same beast, the same pose facing toward the lower right, the same raised bone-white wing cases with "
+             "the blue stripe, the same pale lilac wings, the same long straight unicorn horn, the same colours and the "
+             f"same pixel style, changing only its legs: it has {SIX_LEGS}. " + _TAIL),
+    "new": ("Crisp 16-bit pixel art game sprite: image 1 is a beetle-like beast. Draw the same beast, with the same body, "
+            "the same colours and the same pixel style, flying: its two bone-white wing cases, with the blue stripe on "
+            "them, are raised and held up and out to the sides like a ladybug's in flight, and from beneath them a pair "
+            f"of large {WINGS['lilac']} is unfolded and spread wide, drawn in flat opaque colours. It has {SIX_LEGS}, "
+            "and it hovers in the air with nothing under it. It faces toward the lower right, so its head, long "
+            "straight unicorn horn and near side are seen. " + _TAIL),
+    "mix": ("Crisp 16-bit pixel art game sprite: image 1 is a beetle-like beast standing; image 2 is the same beast "
+            "flying. Draw the beast of image 1 flying, with the same body, head, horn, colours and pixel style as image "
+            "1, its wing cases raised and its lilac wings spread exactly as in image 2, and the legs of image 1: "
+            f"{SIX_LEGS}. It hovers in the air with nothing under it, facing toward the lower right. " + _TAIL),
+}
+FLY6_INPUTS = {"edit": [FLY_RAW / "uni_lilac_1.jpg"], "new": [HORN_RAW / "unicorn_2.jpg"],
+               "mix": [HORN_RAW / "unicorn_2.jpg", FLY_RAW / "uni_lilac_1.jpg"]}
+
+
+def fly6(n: int, kind: str) -> None:
+    """Nano Banana draws n six-legged flying masters: raw/beetle2/fly/six_<kind>_<i>.jpg."""
+    import gen
+    for _ in range(n):
+        i = 1
+        while list(FLY_RAW.glob(f"six_{kind}_{i}.*g")):
+            i += 1
+        meta = gen.generate(FLY6[kind], FLY_RAW / f"six_{kind}_{i}.png", aspect_ratio="1:1", inputs=FLY6_INPUTS[kind],
+                            tag=f"beetle2_six_{kind}_{i}")
+        print(f"six_{kind}_{i}", meta.get("out"), meta.get("px"))
+
+
+def fly6_extract() -> None:
+    """Each extracted by nb-pixel with its shell at the ground beetle's scale (fly_extract's rule)."""
+    nb = _nb()
+    ground_shell = shell_width(RAW / "elytra_1.jpg")
+    out_dir = OUT / "fly"
+    for raw in sorted(FLY_RAW.glob("six_*_*.*g")):
+        if raw.suffix == ".json":
+            continue
+        period = GROUND_GRID * shell_width(raw) / ground_shell
+        im = _extract(nb, raw, out_dir / f"{raw.stem}.png", period)
+        print(raw.stem, f"grid {period:.2f}", im.size)
+
+
+def sheet_fly6(scale: int = 3) -> Path:
+    """Henry's pick, then each six-legged master, at 3x, then each at 1x beside the ground beetle."""
+    ps = [OUT / "fly" / "uni_lilac_1.png"] + sorted((OUT / "fly").glob("six_*.png"))
+    ims = [(lambda im: im.crop(im.getbbox()))(Image.open(p).convert("RGBA")) for p in ps]
+    ground = (lambda im: im.crop(im.getbbox()))(Image.open(STANCE / "south-east.png").convert("RGBA"))
+    font = ImageFont.truetype("arial.ttf", 20)
+    cols = 4
+    cw = max(max(im.width for im in ims) * scale, max(im.width for im in ims) + ground.width + 60) + 24
+    ch = max(im.height for im in ims) * scale + 40
+    low = max(max(im.height for im in ims), ground.height) + 30
+    rows = -(-len(ims) // cols)
+    top = 116
+    out = Image.new("RGBA", (cols * cw, top + rows * (ch + low + 24)), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    for i, line in enumerate(("The 2x2 beetle flying, with six legs: Henry's pick (1), then new Nano Banana",
+                              "masters, extracted by nb-pixel with the shell at the ground beetle's size. x3, then x1.",
+                              "edit: the pick, legs changed. new: the ground beetle flying. mix: the ground beetle",
+                              "with the pick's wings and wing cases.")):
+        d.text((10, 8 + 26 * i), line, fill="white", font=font)
+    for k, (p, im) in enumerate(zip(ps, ims)):
+        x, y = (k % cols) * cw, top + (k // cols) * (ch + low + 24)
+        label = "your pick" if k == 0 else p.stem.replace("six_", "").replace("_", " ")
+        d.text((x + 10, y + 4), f"{k + 1}: {label}", fill="yellow", font=font)
+        big = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+        out.alpha_composite(big, (x + (cw - big.width) // 2, y + ch - big.height))
+        gy = y + ch + 10
+        out.paste(GROUND, (x + 10, gy, x + cw - 10, gy + low))
+        out.alpha_composite(ground, (x + 20, gy + low - 6 - ground.height))
+        out.alpha_composite(im, (x + 30 + ground.width, gy + 4))
+    path = HERE / "previews" / "beetle2_fly6_masters.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "draw":
@@ -558,5 +657,11 @@ if __name__ == "__main__":
         horn_extract()
     elif cmd == "sheet_horn":
         sheet_horn()
+    elif cmd == "fly6":
+        fly6(int(sys.argv[2]), sys.argv[3])
+    elif cmd == "fly6_extract":
+        fly6_extract()
+    elif cmd == "sheet_fly6":
+        sheet_fly6()
     else:
         print(__doc__)

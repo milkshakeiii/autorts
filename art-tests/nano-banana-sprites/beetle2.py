@@ -35,8 +35,9 @@ put to Henry before drawing, for him to judge on the rotations:
     python beetle2.py sheet_fly6 [plain|lady|room]  # previews/beetle2_fly6_masters.png, or SHEETS' sheet
     python beetle2.py sheet_turn_tries PICK a,b,c  # previews/beetle2_turn_<round>_tries.png: a row per attempt
     python beetle2.py stance_fly6 [b]  # the flying stance: turn b's five facings, the west side mirrored
-    python beetle2.py redraw_fly6 [south,north] [TAG]  # PixelLab draws only those facings again
-    python beetle2.py sheet_fly6_sn [_v1,_r1,_r2]  # previews/beetle2_fly6_south_north.png
+    python beetle2.py redraw_fly6 [south,north] [TAG] [ROUND]  # PixelLab draws only those facings again
+    python beetle2.py use_fly6 east,north-east TAG  # a redraw's facings into the flying stance, west re-mirrored
+    python beetle2.py sheet_fly6_sn [_v1,_r1,_r2] [DIRS]  # previews/beetle2_fly6_south_north.png, or DIRS'
     python beetle2.py use_fly6_sn [_r1]  # that redraw's south and north into the flying stance
     python beetle2.py sheet_stance_fly6  # previews/beetle2_fly6_stance.png: the eight facings
 
@@ -378,31 +379,36 @@ def symmetry(p: Path) -> float:
                for k in range(-12, 13))
 
 
-def sheet_fly6_sn(tags: tuple[str, ...] = ("_v1", "_r1", "_r2"), scale: int = 3) -> Path:
+def sheet_fly6_sn(tags: tuple[str, ...] = ("_v1", "_r1", "_r2"), scale: int = 3,
+                  dirs: tuple[str, ...] = ("south", "north")) -> Path:
     """South and north of the flying stance: turn b's (v1), then each redraw, x3, with each one's
-    symmetry; south-east last for reference."""
+    symmetry; south-east last for reference. Or other facings (dirs), without the symmetry."""
     rows = [[(f"{d}{t}", FLY6_STANCE / f"{d}{t}.png") for t in tags] + [("south-east", FLY6_STANCE / "south-east.png")]
-            for d in ("south", "north")]
+            for d in dirs]
     ims = [[(n, p, (lambda im: im.crop(im.getbbox()))(Image.open(p).convert("RGBA"))) for n, p in row] for row in rows]
     cw = max(im.width for row in ims for *_, im in row) * scale + 24
     ch = max(im.height for row in ims for *_, im in row) * scale + 40
     font = ImageFont.truetype("arial.ttf", 20)
-    lines = ["2x2 beetle flying: south and north drawn again by PixelLab, given turn b's other six facings",
-             "(v1: turn b's own). Symmetry: Claude's measure of facing straight, the outline against its own",
-             "flip (ground beetle: south 0.76, north 0.66). x3, not resampled; south-east for reference."]
+    sn = dirs == ("south", "north")
+    lines = (["2x2 beetle flying: south and north drawn again by PixelLab, given turn b's other six facings",
+              "(v1: turn b's own). Symmetry: Claude's measure of facing straight, the outline against its own",
+              "flip (ground beetle: south 0.76, north 0.66). x3, not resampled; south-east for reference."] if sn else
+             ["2x2 beetle flying: east and north-east drawn again by PixelLab for a straight horn, given south,",
+              "south-east, north and south-west (v1: turn b's own, the horn hooked). x3, not resampled; south-east",
+              "for reference."])
     top = 26 * len(lines) + 16
-    out = Image.new("RGBA", (cw * len(ims[0]), top + ch * 2), (60, 60, 70, 255))
+    out = Image.new("RGBA", (cw * len(ims[0]), top + ch * len(ims)), (60, 60, 70, 255))
     d = ImageDraw.Draw(out)
     for i, line in enumerate(lines):
         d.text((10, 8 + 26 * i), line, fill="white", font=font)
     for r, row in enumerate(ims):
         for c, (n, p, im) in enumerate(row):
             x, y = c * cw, top + r * ch
-            label = n.replace("_", " ") + ("" if n == "south-east" else f"   symmetry {symmetry(p):.2f}")
+            label = n.replace("_", " ") + ("" if n == "south-east" or not sn else f"   symmetry {symmetry(p):.2f}")
             d.text((x + 8, y + 4), label, fill="yellow", font=font)
             big = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
             out.alpha_composite(big, (x + (cw - big.width) // 2, y + ch - big.height - 4))
-    path = HERE / "previews" / "beetle2_fly6_south_north.png"
+    path = HERE / "previews" / ("beetle2_fly6_south_north.png" if sn else f"beetle2_fly6_{'_'.join(dirs)}.png")
     out.save(path)
     print(path, out.size)
     return path
@@ -411,6 +417,11 @@ def sheet_fly6_sn(tags: tuple[str, ...] = ("_v1", "_r1", "_r2"), scale: int = 3)
 # Claude's pick of the redraws: r1 for both. Both tries face straight (symmetry 0.99-1.00, turn
 # b's own 0.44-0.53) and came out nearly alike; the other six facings came back unchanged.
 FLY6_SN = "_r1"
+# Then east and north-east drawn again with fly6c, for a straight horn (Henry: "east and
+# northeast got a bit of a hook in their horn"). Claude's read: both tries drew it straight, a
+# plain cone; h2 for both, its head facing east the cleaner, the eye showing. West and north-west
+# are mirrored from them again; the other four came back unchanged.
+FLY6_SIDES = "_h2"
 
 
 def use_fly6_sn(tag: str = FLY6_SN) -> None:
@@ -419,11 +430,22 @@ def use_fly6_sn(tag: str = FLY6_SN) -> None:
     print("south and north from", tag)
 
 
+def use_fly6(dirs: tuple[str, ...], tag: str) -> None:
+    """A redraw's facings into the flying stance, and the west side mirrored again from them."""
+    for d in dirs:
+        Image.open(FLY6_STANCE / f"{d}{tag}.png").save(FLY6_STANCE / f"{d}.png")
+    for d, src in MIRROR.items():
+        if src in dirs:
+            Image.open(FLY6_STANCE / f"{src}.png").transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(FLY6_STANCE / f"{d}.png")
+    print(", ".join(dirs), "from", tag)
+
+
 def sheet_stance_fly6() -> None:
     pics = [(d, Image.open(FLY6_STANCE / f"{d}.png").convert("RGBA")) for d in DIRS8]
     pics = [(d, im.crop(im.getbbox())) for d, im in pics]
-    lines = ["2x2 beetle flying, the eight facings: turn b's south-east, east and north-east, the west side mirrored,",
-             f"south and north drawn again by PixelLab ({FLY6_SN[1:]}). x3, not resampled."]
+    lines = ["2x2 beetle flying, the eight facings: turn b's south-east, the west side mirrored; south and north",
+             f"drawn again by PixelLab ({FLY6_SN[1:]}), then east and north-east for a straight horn ({FLY6_SIDES[1:]}).",
+             "x3, not resampled."]
     draw_sheet(pics, lines, HERE / "previews" / "beetle2_fly6_stance.png")
     font = ImageFont.truetype("arial.ttf", 16)
     frames = []
@@ -727,6 +749,15 @@ ROUNDS["fly6b"] = (
     "violet crystal spikes is set along the inner edge of each wing case, fixed to it; nothing floats around it, no "
     "sparkles and no loose specks. Team-colour part: a stripe along the inner edge of each of its two wing cases, "
     "saturated pure blue; no other blue anywhere.")
+# Henry, on the eight flying facings: "almost great. only complaint is that east and northeast got
+# a bit of a hook in their horn (which should be straight)". So fly6c says the horn is straight
+# from its base to its tip, and east and north-east are drawn again from south, south-east, north
+# and south-west, the hooked west side (mirrored from them) not sent.
+ROUNDS["fly6c"] = ROUNDS["fly6b"].replace(
+    "a single long straight pointed horn on its nose, like a unicorn's horn, bone-white;",
+    "a single long pointed horn on its nose, like a unicorn's horn, bone-white, perfectly straight from its base to "
+    "its sharp tip, with no curve, bend or hook anywhere along it;")
+assert ROUNDS["fly6c"] != ROUNDS["fly6b"]
 _TAIL = ("Seen from a high three-quarter overhead view, 1-pixel dark outline. One beast, nothing else: no shadow, no "
          "ground, no motion lines, no text; centered on a pure flat solid #FF00FF magenta background. Strict uniform "
          "square pixel grid, clean cel-shaded retro palette, zero anti-aliasing, zero smooth gradients, zero glow.")
@@ -939,10 +970,13 @@ if __name__ == "__main__":
     elif cmd == "stance_fly6":
         stance_fly6(*sys.argv[2:3])
     elif cmd == "redraw_fly6":
-        redraw_fly6(tuple(sys.argv[2].split(",")) if len(sys.argv) > 2 else ("south", "north"), "fly6b",
-                    sys.argv[3] if len(sys.argv) > 3 else "")
+        redraw_fly6(tuple(sys.argv[2].split(",")) if len(sys.argv) > 2 else ("south", "north"),
+                    sys.argv[4] if len(sys.argv) > 4 else "fly6b", sys.argv[3] if len(sys.argv) > 3 else "")
+    elif cmd == "use_fly6":
+        use_fly6(tuple(sys.argv[2].split(",")), sys.argv[3])
     elif cmd == "sheet_fly6_sn":
-        sheet_fly6_sn(tuple(sys.argv[2].split(",")) if len(sys.argv) > 2 else ("_v1", "_r1", "_r2"))
+        sheet_fly6_sn(tuple(sys.argv[2].split(",")) if len(sys.argv) > 2 else ("_v1", "_r1", "_r2"),
+                      dirs=tuple(sys.argv[3].split(",")) if len(sys.argv) > 3 else ("south", "north"))
     elif cmd == "use_fly6_sn":
         use_fly6_sn(*sys.argv[2:3])
     elif cmd == "sheet_stance_fly6":

@@ -479,7 +479,11 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - *Claude's measure* of facing straight, the outline against its own flip: b's own south 0.53 and north 0.44 (the ground beetle's 0.76 and 0.66); both redraws 0.99-1.00. They came out nearly alike; r1 is in use.
       - *Claude's read:* south and north now face straight, head and horn on the middle line, the wings spread flat to both sides. Seen from behind, its abdomen ends in a purple point.
       - [`previews/beetle2_fly6_south_north.png`](../art-tests/nano-banana-sprites/previews/beetle2_fly6_south_north.png); the eight facings: [`previews/beetle2_fly6_stance.png`](../art-tests/nano-banana-sprites/previews/beetle2_fly6_stance.png), stepping round: [`previews/beetle2_fly6_turn.gif`](../art-tests/nano-banana-sprites/previews/beetle2_fly6_turn.gif).
-  - PixelLab: 10 more generations, 691 used.
+    - **Henry: "almost great. only complaint is that east and northeast got a bit of a hook in their horn (which should be straight)".**
+      - So "fly6c" says the horn is "perfectly straight from its base to its sharp tip, with no curve, bend or hook anywhere along it". PixelLab drew east and north-east again, twice, given south, south-east, north and south-west; the west side, mirrored from the hooked ones, wasn't sent. The four sent came back unchanged.
+      - *Claude's read:* both tries drew the horn as a straight cone in both facings. h2 is in use, its head facing east the cleaner, the eye showing; west and north-west are mirrored from it again.
+      - [`previews/beetle2_fly6_east_north-east.png`](../art-tests/nano-banana-sprites/previews/beetle2_fly6_east_north-east.png); the eight facings and the GIF above are redrawn with it.
+  - PixelLab: 14 more generations, 695 used.
   - **Still to do for the beetle:**
     - The horn it fires, as a projectile sprite.
     - Export to the demo, with the team mask telling the violet crystals from the blue band. The flying form's north is blue under its wing cases, which the mask will take as band.

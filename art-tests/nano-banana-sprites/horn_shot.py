@@ -15,6 +15,7 @@ shards. no horn in the frames, no shine". So round 2 draws thin horns with no gl
 round 1's shortest two, and bursts of a few bare splinters, a tick a frame. On those: "still too
 long, too fat, and too much shrapnel. and it should move a little faster too". So round 3 draws
 shorter, thinner horns at smaller grid hints, and three splinters, and flies a quarter faster.
+Asked whether round 3's horn 12x12_2 and burst 2 work: "Yes, use them" (CHOSEN).
 
     python horn_shot.py draw R N GRID     # round R's text: nb-pixel draws N horns at grid hint GRID (e.g. 16x16)
     python horn_shot.py impact R N GRID   # round R's text: nb-pixel draws N two-frame bursts (e.g. 32x18)
@@ -22,6 +23,7 @@ shorter, thinner horns at smaller grid hints, and three splinters, and flies a q
     python horn_shot.py sheet R           # previews/beetle2_horn[_thin]_candidates.png
     python horn_shot.py flight R          # previews/beetle2_horn[_thin]_flight.gif: each horn fired, facing south-east
     python horn_shot.py landing R         # previews/beetle2_horn[_thin]_impacts.gif: one horn landing in each burst
+    python horn_shot.py facings ground|air  # previews/beetle2_horn_shot_<ground|air>.gif: CHOSEN fired in 8 facings
 
 Drawn with Henry's nb-pixel generate, as the Megabeast's crystal was, through side_masters.py's
 shim, which counts each call against this test's Nano Banana budget (gen.py). Not resampled:
@@ -411,6 +413,119 @@ def landing(rnd: str) -> Path:
                     f"The 2x2 beetle's horn shot: horn {hs.index(h) + 1} fired, landing in each burst (1x)", ticks, speed)
 
 
+# Henry: "Yes, use them": round 3's horn and burst, at its speed and a tick a burst frame.
+CHOSEN = ("tiny_12x12_2", "few_32x18_2")
+CHOSEN_ROUND = "3"
+
+# Where the shot leaves from where the flash rule (`flash`) finds nothing: facing south from the
+# ground the fired horn is bone-white, and in the air the streaks are bone-white and lilac, colours
+# the beetle's own body and wings have. Claude's measure, read off a 5 px grid: the firing frame,
+# and the middle of its streak (in the air facing north, the star over the head), in px on the
+# animation's canvas. The west side is mirrored.
+FLASH_BY_EYE = {("ground", "south"): (1, 40, 72), ("air", "south"): (3, 80, 110),
+                ("air", "south-east"): (1, 113, 96), ("air", "east"): (2, 98, 75),
+                ("air", "north-east"): (1, 113, 63), ("air", "north"): (1, 80, 37)}
+FACE_RANGE = 90  # how far it flies in the eight-facing previews, to keep the lanes small
+
+
+def shooter(d: str, air: bool) -> tuple[list[np.ndarray], np.ndarray, int, float, float, float]:
+    """The beetle facing d firing its ranged attack, from the ground or the air: its frames, the
+    picture held before them, the firing frame, the flash's middle, and how high above the ground
+    the flash is, on screen. From the ground that's NOSE; in the air NOSE plus how far the landing
+    drops the flier to the ground (land_beetle2.ground_at)."""
+    import anim_beetle2 as ab
+    import check as ck
+    import land_beetle2 as L
+    src = ck.MIRROR_OF.get(d, d)
+    if air:
+        anim = ab.anim_frames("air_ranged", src, "clip:f6")
+        held = np.asarray(L.fly_picture(src))
+        c = L.R.camera(src)
+        height = NOSE + c["s"] * L.HOVER * math.cos(math.radians(c["elev"]))
+    else:
+        anim = ab.anim_frames("ranged", src, ab.USE["ranged"].get(src, ab.USE["ranged"]["*"]))
+        stand = np.asarray(Image.open(ab.STANCE / f"{src}.png").convert("RGBA"))
+        ox, oy = ck._place_anim(stand, anim)
+        held = np.zeros_like(anim[0])
+        held[oy:oy + stand.shape[0], ox:ox + stand.shape[1]] = stand
+        height = NOSE
+    eye = FLASH_BY_EYE.get(("air" if air else "ground", src))
+    k, fx, fy = eye if eye else flash(anim)
+    if src != d:
+        anim = [f[:, ::-1] for f in anim]
+        held = held[:, ::-1]
+        fx = held.shape[1] - 1 - fx
+    return anim, held, k, fx, fy, height
+
+
+def facings_gif(air: bool, scale: int = 2) -> Path:
+    """previews/beetle2_horn_shot_<ground|air>.gif: the beetle fires CHOSEN in each of the 8
+    facings at a spot FACE_RANGE px off in that facing's direction, at the game's 24 ticks a
+    second. Each lane is centred on what it shows."""
+    import check as ck
+    _, _, _, _, _, ticks_burst, speed = ROUNDS[CHOSEN_ROUND]
+    horn = Image.open(OUT / f"{CHOSEN[0]}.png").convert("RGBA")
+    burst = cut(OUT / f"{CHOSEN[1]}.png")
+    spin = turns(horn)
+    dirs = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
+    hold, after = 6, 14
+    ticks = max(1, round(FACE_RANGE / speed))
+    lanes = []
+    for d in dirs:
+        anim, held, k, fx, fy, height = shooter(d, air)
+        a = math.radians(ANGLE[d])
+        g0 = (fx, fy + height)
+        g1 = (g0[0] + math.sin(a) * FACE_RANGE, g0[1] + math.cos(a) * FACE_RANGE)
+        # What the lane shows: the beetle in every frame, and where the burst lands.
+        ys, xs = np.nonzero(np.max([f[..., 3] for f in anim + [held]], axis=0))
+        x0, x1 = min(xs.min(), g1[0] - 14), max(xs.max(), g1[0] + 14)
+        y0, y1 = min(ys.min(), g1[1] - HIT - 14), max(ys.max(), g1[1] + 6)
+        launch = hold + round(k * TICKS_PER_SECOND / ck.FPS)
+        lanes.append(dict(d=d, anim=anim, held=held, fx=fx, fy=fy, height=height, g0=g0, g1=g1, launch=launch,
+                          box=(x0, y0, x1, y1), name=d + (f" ({ck.SHORT[ck.MIRROR_OF[d]]} flipped)" if d in ck.MIRROR_OF else "")))
+    LW = int(max(l["box"][2] - l["box"][0] for l in lanes)) + 16
+    LH = int(max(l["box"][3] - l["box"][1] for l in lanes)) + 30
+    n = max(max(l["launch"] + ticks + IMPACT_FRAMES * ticks_burst,
+                hold + round(len(l["anim"]) * TICKS_PER_SECOND / ck.FPS)) for l in lanes) + after
+    font = ImageFont.truetype("arial.ttf", 13)
+    cols = 4
+    title = f"Horn shot {'from the air' if air else 'from the ground'}: {speed} px a tick, to a spot {FACE_RANGE} px off (1x)"
+    frames = []
+    for t in range(n):
+        im = Image.new("RGBA", (cols * LW, 2 * LH + 20), (40, 40, 46, 255))
+        ImageDraw.Draw(im).text((6, 3), title, fill=(240, 240, 240), font=font)
+        for i, l in enumerate(lanes):
+            lane = Image.new("RGBA", (LW, LH), (150, 125, 90, 255))
+            ld = ImageDraw.Draw(lane)
+            # The lane's content centred in it.
+            ox = (LW - (l["box"][2] - l["box"][0])) / 2 - l["box"][0]
+            oy = (LH - 16 - (l["box"][3] - l["box"][1])) / 2 - l["box"][1]
+            k = (t - hold) * ck.FPS // TICKS_PER_SECOND
+            body = l["anim"][k] if 0 <= t - hold and k < len(l["anim"]) else l["held"]
+            lane.alpha_composite(Image.fromarray(np.ascontiguousarray(body)), (round(ox), round(oy)))
+            g0, g1 = l["g0"], l["g1"]
+            head = (g1[0] - l["fx"], g1[1] - HIT - l["fy"])
+            u = (t - l["launch"]) / ticks
+            if 0 <= u < 1:
+                sx, sy = g0[0] + (g1[0] - g0[0]) * u, g0[1] + (g1[1] - g0[1]) * u
+                lift = l["height"] + (HIT - l["height"]) * u
+                ld.ellipse([ox + sx - 4, oy + sy - 1.5, ox + sx + 4, oy + sy + 1.5], fill=SHADOW)
+                s = turn_for(spin, *head)
+                lane.alpha_composite(s, (round(ox + sx - s.width / 2), round(oy + sy - lift - s.height / 2)))
+            elif t >= l["launch"] + ticks:
+                j = (t - l["launch"] - ticks) // ticks_burst
+                if j < len(burst):
+                    f = burst[j]
+                    lane.alpha_composite(f, (round(ox + g1[0] - f.width / 2), round(oy + g1[1] - HIT - f.height / 2)))
+            ld.text((4, LH - 16), l["name"], fill=(255, 255, 160), font=font)
+            im.alpha_composite(lane, (LW * (i % cols), 20 + LH * (i // cols)))
+        frames.append(im.resize((im.width * scale, im.height * scale), Image.NEAREST).convert("RGB"))
+    ms = [round((k + 1) * 100 / TICKS_PER_SECOND) * 10 - round(k * 100 / TICKS_PER_SECOND) * 10 for k in range(n)]
+    path = HERE / "previews" / f"beetle2_horn_shot_{'air' if air else 'ground'}.gif"
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=ms, loop=0, disposal=1)
+    return path
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "draw":
@@ -425,5 +540,7 @@ if __name__ == "__main__":
         print(flight(sys.argv[2]))
     elif cmd == "landing":
         print(landing(sys.argv[2]))
+    elif cmd == "facings":
+        print(facings_gif(sys.argv[2] == "air"))
     else:
         raise SystemExit(__doc__)

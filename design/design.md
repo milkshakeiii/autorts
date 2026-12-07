@@ -120,6 +120,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Army building starts with the scoring, not the blueprint screen (2026-12-06).
 - Everything that makes a unit stronger costs points, and each thing's points are a balance lever (2026-12-06): "everything that makes a unit stronger costs points, and we just tune the points of each thing as a balance lever." The approximate contributions are first inferred from "a variety of simulations".
 - Proposed (2026-12-06, "I propose"): a unit starts from a raw point cost, and a minimum resource cost comes from that. The player can bring the point cost down by adding resource cost and tech depth. Tech depth also raises the maximum number of special abilities a unit can have ("I think").
+- Supply and build time work like resource cost (2026-12-06): "those should have relatively low minimums and increasing them brings the cost down, I think."
 - That point cost is for a single unit. A faction's cost isn't the sum of its units' (2026-12-06): "just a sum wouldn't make sense. what I described is just for a single unit, and then we need to decide on how we go from single costs to the team cost."
 
 ## Open questions

@@ -33,6 +33,12 @@ put to Henry before drawing, for him to judge on the rotations:
                                         # lady, ladytext, ladyb, ladybtext, room, roomtext)
     python beetle2.py fly6_extract     # nb-pixel extracts each, its shell the size of the ground beetle's
     python beetle2.py sheet_fly6 [plain|lady|room]  # previews/beetle2_fly6_masters.png, or SHEETS' sheet
+    python beetle2.py sheet_turn_tries PICK a,b,c  # previews/beetle2_turn_<round>_tries.png: a row per attempt
+    python beetle2.py stance_fly6 [b]  # the flying stance: turn b's five facings, the west side mirrored
+    python beetle2.py redraw_fly6 [south,north] [TAG]  # PixelLab draws only those facings again
+    python beetle2.py sheet_fly6_sn [_v1,_r1,_r2]  # previews/beetle2_fly6_south_north.png
+    python beetle2.py use_fly6_sn [_r1]  # that redraw's south and north into the flying stance
+    python beetle2.py sheet_stance_fly6  # previews/beetle2_fly6_stance.png: the eight facings
 
 Henry, on the pick: "yeah a beetle with wings beneath its shell like a ladybug would be perfect
 because we need creatures that can transform into flying versions of themselves. that will
@@ -227,6 +233,21 @@ TURNS = {"elytra_1_small": ("rotate", "elytra", "nb-pixel 7: wing cases, six leg
 CANVAS = 80  # the pick is 60 px across facing south-east; facing east it may be longer
 # The flying form turns on a bigger canvas, its wings spread, centred since it has no feet.
 TURN_CANVAS = {"fly/uni_lilac_1": 112}
+# Henry's pick of the flying masters drawn with room around them: "roomtext 2 is my pick". Its
+# wings span 99 px facing south-east, so it turns on a 128 px canvas, with its own text: the wing
+# cases full size, lifted and apart, a blue stripe on each, the wings each as long as its body,
+# and its six legs hanging (not tucked, as the first flying form's were).
+TURNS["fly/six_roomtext_2"] = ("rotate_fly6", "fly6", "the flying form drawn with room (roomtext 2)")
+TURN_CANVAS["fly/six_roomtext_2"] = 128
+ROUNDS["fly6"] = (
+    "a stocky armoured beetle-like beast in flight, held like a ladybug: its two smooth domed bone-white wing cases "
+    "keep their full size, lifted high, tilted up and forward and held apart, so its dark ridged body shows between "
+    "them; from under them a pair of huge broad pale lilac wings with darker violet veins is spread wide, each about "
+    "as long as its whole body. A broad bone-white shield plate over its neck. A row of glowing violet crystal spikes "
+    "along the inner edge of each wing case. A small armoured head with a single long straight pointed horn on its "
+    "nose, like a unicorn's horn, bone-white; it has no antennae and no other horns. Six thick stubby bone-white legs "
+    "hang down loose under its body, three on each side, and it hovers in the air with nothing under it. Team-colour "
+    "part: a stripe along the inner edge of each of its two wing cases, saturated pure blue; no other blue anywhere.")
 
 
 def turn_dir(pick: str, attempt: str = "") -> Path:
@@ -270,6 +291,151 @@ def sheet_turn() -> None:
                  "Labelled as PixelLab returned them; x3, not resampled. Last: the pick."]
         draw_sheet(pics, lines, HERE / "previews" / ("beetle2_turn.png" if pick == "elytra_1_small" else f"beetle2_turn_{rnd}.png"))
 
+
+
+def sheet_turn_tries(pick: str, attempts: list[str], scale: int = 3) -> Path:
+    """One row per turn attempt of a pick: the five facings drawn (KEEP), x3, then the pick."""
+    pick_im = Image.open(OUT / f"{pick}.png").convert("RGBA")
+    rows = [[(d, Image.open(turn_dir(pick, a) / f"{d}.png").convert("RGBA")) for d in KEEP] for a in attempts]
+    rows = [[(d, im.crop(im.getbbox())) for d, im in row] for row in rows]
+    cw = max(im.width for row in rows for _, im in row) * scale + 20
+    ch = max(im.height for row in rows for _, im in row) * scale + 34
+    font = ImageFont.truetype("arial.ttf", 20)
+    lines = [f"2x2 beetle: PixelLab's turns of {TURNS[pick][2]}, one row per try, x3, not",
+             "resampled: " + "; ".join(f"{a or 'a'}: text {TURNS[pick][1] if not a else 'fly6b'}" for a in attempts)
+             + ". The west side is mirrored from these. Right: the pick."]
+    top = 26 * len(lines) + 16
+    out = Image.new("RGBA", (cw * (len(KEEP) + 1), top + ch * len(rows)), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    for i, line in enumerate(lines):
+        d.text((10, 8 + 26 * i), line, fill="white", font=font)
+    for r, (a, row) in enumerate(zip(attempts, rows)):
+        for c, (name, im) in enumerate(row + [("the pick", pick_im.crop(pick_im.getbbox()))]):
+            x, y = c * cw, top + r * ch
+            d.text((x + 8, y + 4), f"{a or 'a'}: {name}" if c < len(KEEP) else name, fill="yellow", font=font)
+            big = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+            out.alpha_composite(big, (x + (cw - big.width) // 2, y + ch - big.height - 4))
+    path = HERE / "previews" / f"beetle2_turn_{TURNS[pick][1]}_tries.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+# Henry, on roomtext 2's three turns: "b is close, the only problem is that north and south don't
+# appear to actually be facing north and south". So the flying stance takes turn b's south-east,
+# east and north-east, mirrors the west side from them, and PixelLab draws only south and north
+# again, given the other six as finished facings (rigging.md: keep the good facings and redraw a
+# bad one alone). Turn b's own south and north are kept as {d}_v1.png.
+FLY6_STANCE = HERE / "raw" / "pixellab" / "beetle2" / "stance_fly6"
+FLY6_PICK = "fly/six_roomtext_2"
+
+
+def stance_fly6(attempt: str = "b") -> None:
+    FLY6_STANCE.mkdir(parents=True, exist_ok=True)
+    for d in KEEP:
+        Image.open(turn_dir(FLY6_PICK, attempt) / f"{d}.png").convert("RGBA").save(FLY6_STANCE / f"{d}.png")
+    for d, src in MIRROR.items():
+        Image.open(FLY6_STANCE / f"{src}.png").transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(FLY6_STANCE / f"{d}.png")
+    print("saved", FLY6_STANCE)
+
+
+def redraw_fly6(dirs: tuple[str, ...] = ("south", "north"), rnd: str = "fly6b", tag: str = "") -> None:
+    """PixelLab draws only `dirs` again, from south-east, the other facings sent as finished."""
+    for d in dirs:
+        old = FLY6_STANCE / f"{d}_v1.png"
+        if not old.exists():
+            Image.open(FLY6_STANCE / f"{d}.png").save(old)
+    first = "south-east"
+    others = [o for o in DIRS8 if o not in dirs and o != first]
+    body = {"first_frame": pl.b64(FLY6_STANCE / f"{first}.png"), "first_frame_direction": first,
+            "direction_images": {o: pl.b64(FLY6_STANCE / f"{o}.png") for o in others}, "view": "high top-down",
+            "description": ROUNDS[rnd], "no_background": True}
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"beetle2_fly6_redraw_{'_'.join(dirs)}{tag}")
+    j = pl.wait(r["background_job_id"])
+    i0 = DIRS8.index(first)
+    for o, x in zip(DIRS8[i0:] + DIRS8[:i0], j["last_response"]["images"]):
+        if o in dirs:
+            to_img(x).save(FLY6_STANCE / f"{o}{tag}.png")
+        else:  # what came back for the others should be ours, unchanged
+            back, ours = to_img(x), Image.open(FLY6_STANCE / f"{o}.png").convert("RGBA")
+            same = back.size == ours.size and list(back.getdata()) == list(ours.getdata())
+            print(o, "returned unchanged" if same else "came back changed")
+    print("saved", FLY6_STANCE, "usage", r.get("usage"), j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def symmetry(p: Path) -> float:
+    """Claude's measure of facing straight: how well a picture's outline matches its own
+    left-right flip (intersection over union, at the best axis). The ground beetle's south
+    scores 0.76 and its north 0.66."""
+    import numpy as np
+    a = np.asarray(Image.open(p).convert("RGBA"))[..., 3] > 0
+    ys, xs = np.nonzero(a)
+    a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    pad = np.zeros((a.shape[0], a.shape[1] + 30), bool)
+    pad[:, 15:15 + a.shape[1]] = a
+    return max(((pad & np.roll(pad[:, ::-1], k, axis=1)).sum() / (pad | np.roll(pad[:, ::-1], k, axis=1)).sum())
+               for k in range(-12, 13))
+
+
+def sheet_fly6_sn(tags: tuple[str, ...] = ("_v1", "_r1", "_r2"), scale: int = 3) -> Path:
+    """South and north of the flying stance: turn b's (v1), then each redraw, x3, with each one's
+    symmetry; south-east last for reference."""
+    rows = [[(f"{d}{t}", FLY6_STANCE / f"{d}{t}.png") for t in tags] + [("south-east", FLY6_STANCE / "south-east.png")]
+            for d in ("south", "north")]
+    ims = [[(n, p, (lambda im: im.crop(im.getbbox()))(Image.open(p).convert("RGBA"))) for n, p in row] for row in rows]
+    cw = max(im.width for row in ims for *_, im in row) * scale + 24
+    ch = max(im.height for row in ims for *_, im in row) * scale + 40
+    font = ImageFont.truetype("arial.ttf", 20)
+    lines = ["2x2 beetle flying: south and north drawn again by PixelLab, given turn b's other six facings",
+             "(v1: turn b's own). Symmetry: Claude's measure of facing straight, the outline against its own",
+             "flip (ground beetle: south 0.76, north 0.66). x3, not resampled; south-east for reference."]
+    top = 26 * len(lines) + 16
+    out = Image.new("RGBA", (cw * len(ims[0]), top + ch * 2), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    for i, line in enumerate(lines):
+        d.text((10, 8 + 26 * i), line, fill="white", font=font)
+    for r, row in enumerate(ims):
+        for c, (n, p, im) in enumerate(row):
+            x, y = c * cw, top + r * ch
+            label = n.replace("_", " ") + ("" if n == "south-east" else f"   symmetry {symmetry(p):.2f}")
+            d.text((x + 8, y + 4), label, fill="yellow", font=font)
+            big = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+            out.alpha_composite(big, (x + (cw - big.width) // 2, y + ch - big.height - 4))
+    path = HERE / "previews" / "beetle2_fly6_south_north.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+# Claude's pick of the redraws: r1 for both. Both tries face straight (symmetry 0.99-1.00, turn
+# b's own 0.44-0.53) and came out nearly alike; the other six facings came back unchanged.
+FLY6_SN = "_r1"
+
+
+def use_fly6_sn(tag: str = FLY6_SN) -> None:
+    for d in ("south", "north"):
+        Image.open(FLY6_STANCE / f"{d}{tag}.png").save(FLY6_STANCE / f"{d}.png")
+    print("south and north from", tag)
+
+
+def sheet_stance_fly6() -> None:
+    pics = [(d, Image.open(FLY6_STANCE / f"{d}.png").convert("RGBA")) for d in DIRS8]
+    pics = [(d, im.crop(im.getbbox())) for d, im in pics]
+    lines = ["2x2 beetle flying, the eight facings: turn b's south-east, east and north-east, the west side mirrored,",
+             f"south and north drawn again by PixelLab ({FLY6_SN[1:]}). x3, not resampled."]
+    draw_sheet(pics, lines, HERE / "previews" / "beetle2_fly6_stance.png")
+    font = ImageFont.truetype("arial.ttf", 16)
+    frames = []
+    for d in DIRS8:  # stepping clockwise through the facings, as drawn on their 128 px canvas, x3
+        im = Image.open(FLY6_STANCE / f"{d}.png").convert("RGBA")
+        f = Image.new("RGBA", (im.width * 3, im.height * 3 + 28), GROUND)
+        f.alpha_composite(im.resize((im.width * 3, im.height * 3), Image.NEAREST), (0, 28))
+        ImageDraw.Draw(f).text((8, 6), f"2x2 beetle flying: {d}", fill="white", font=font)
+        frames.append(f.convert("RGB"))
+    path = HERE / "previews" / "beetle2_fly6_turn.gif"
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=500, loop=0)
+    print(path, frames[0].size)
 
 # Henry picked the wing-case beetle (above), and then gave it a unicorn's horn, so the turn in
 # use is the unicorn-horned one. The first stance, with the rhinoceros beetle's horn, is kept
@@ -546,6 +712,21 @@ SIX_LEGS = ("six thick stubby bone-white legs, as thick as when it stands, hangi
             "on its near side, a front leg under its head, a middle leg under the middle of its body and a hind leg "
             "under the back of its body, and beyond them the three legs of its far side, partly hidden behind the "
             "near ones and a little darker")
+# Claude's count of roomtext 2's first turn (rotate_fly6): south 4 legs and its head a tangle, east 2 or 3, north-east 2,
+# north 4; stray pink specks float around five facings; facing east and north-east the near wing
+# case lies flat on its back. So fly6b words the legs as the leg edits that worked did (near and
+# far, front, middle and hind), keeps the wing cases lifted in every view, and fixes the crystals
+# on: attempts b and c.
+ROUNDS["fly6b"] = (
+    "a stocky armoured beetle-like beast in flight, held like a ladybug: its two smooth domed bone-white wing cases "
+    "keep their full size and stay lifted high and held apart in every view, tilted up and forward, so its dark "
+    "ridged body shows between them; from under them a pair of huge broad pale lilac wings with darker violet veins "
+    "is spread wide, each about as long as its whole body. A broad bone-white shield plate over its neck. A small "
+    "armoured head with a single long straight pointed horn on its nose, like a unicorn's horn, bone-white; it has no "
+    f"antennae and no other horns. It has {SIX_LEGS}. It hovers in the air with nothing under it. A row of small "
+    "violet crystal spikes is set along the inner edge of each wing case, fixed to it; nothing floats around it, no "
+    "sparkles and no loose specks. Team-colour part: a stripe along the inner edge of each of its two wing cases, "
+    "saturated pure blue; no other blue anywhere.")
 _TAIL = ("Seen from a high three-quarter overhead view, 1-pixel dark outline. One beast, nothing else: no shadow, no "
          "ground, no motion lines, no text; centered on a pure flat solid #FF00FF magenta background. Strict uniform "
          "square pixel grid, clean cel-shaded retro palette, zero anti-aliasing, zero smooth gradients, zero glow.")
@@ -755,6 +936,19 @@ if __name__ == "__main__":
         turn(sys.argv[2] if len(sys.argv) > 2 else PICK, *sys.argv[3:5])
     elif cmd == "sheet_turn":
         sheet_turn()
+    elif cmd == "stance_fly6":
+        stance_fly6(*sys.argv[2:3])
+    elif cmd == "redraw_fly6":
+        redraw_fly6(tuple(sys.argv[2].split(",")) if len(sys.argv) > 2 else ("south", "north"), "fly6b",
+                    sys.argv[3] if len(sys.argv) > 3 else "")
+    elif cmd == "sheet_fly6_sn":
+        sheet_fly6_sn(tuple(sys.argv[2].split(",")) if len(sys.argv) > 2 else ("_v1", "_r1", "_r2"))
+    elif cmd == "use_fly6_sn":
+        use_fly6_sn(*sys.argv[2:3])
+    elif cmd == "sheet_stance_fly6":
+        sheet_stance_fly6()
+    elif cmd == "sheet_turn_tries":
+        sheet_turn_tries(sys.argv[2], ["" if a == "a" else a for a in sys.argv[3].split(",")])
     elif cmd == "turn_gif":
         turn_gif()
     elif cmd == "sheet_unicorn":

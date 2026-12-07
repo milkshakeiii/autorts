@@ -24,6 +24,7 @@ A rig fixes that by construction:
    - Keep the good facings and redraw a bad one alone: send the other seven as finished facings and keep only the one it draws (2 generations). South and north were each redrawn this way.
    - Draw five facings and mirror the west side.
    - **Check that north and south face straight.** A facing that's off in its standing picture stays off in its walk. Henry, on the first north: "the north sprite's facing is a bit off in the first place".
+     - *Claude's measure:* how well the outline matches its own left-right flip. The 2x2 beetle standing scored 0.76 facing south and 0.66 north. Its flying turn's south and north, which Henry saw were off, scored 0.44-0.53; drawn again alone, 0.99-1.00.
 3. **Build the skeleton once in 3D.** Each joint has a position forward along the body, to its left, and up. Each leg has a hip, a knee and a foot; the body has a spine, a head and whatever it carries (tusks).
    - Shape each leg the way the pictures draw it. The Megabeast's legs splay down and out: each foot stands outside its knee (lesson below).
 4. **Write the gait once in 3D**, and have the body ride it. The Megabeast uses a tripod gait: front and hind on one side step with the middle leg on the other.

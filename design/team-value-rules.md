@@ -81,7 +81,7 @@ How it was measured:
 |---|---|---|
 | **Resources** | 1 resource per raw point. Abilities set the energy part, everything else the matter part. | (minimum ÷ actual total)¹ |
 | **Supply** | 0.01 per raw point, at least 0.5. Units that give supply have none. | (minimum ÷ supply)^0.5 |
-| **Build time** | 0.1 s per raw point, at least 3 s | (minimum ÷ time)^0.25 |
+| **Build time** | 0.1 s per raw point, at least 3 s. A building's build time is its HP × 0.05 s, so for buildings this is a minimum HP (Henry, 2026-12-07). | (minimum ÷ time)^0.25 |
 | **Tech depth** | — | 1 ÷ (1 + 0.15 × depth) |
 
 - A cost below its minimum isn't allowed. The tables flag those cases in the data as it is now. On the army-building screen, costs snap up to their minimums (Henry, 2026-12-07); a paid transform's own cost rises by what its whole cost lacks.
@@ -118,7 +118,7 @@ Buildings are priced the same way, with these roles (estimates):
 | Resource drop-off | 15 per resource |
 | Built on a resource node | 15 × collection speed |
 
-- A building's build time is its HP × 0.05 s, as in the rules now.
+- A building's build time is its HP × 0.05 s, as in the rules now, so its build-time minimum is a minimum HP (Henry, 2026-12-07: "simpler to the same effect"). More HP makes an attacking building fight better, which raises its points and so its minimum HP again; the Sunken Colony settles at 697 HP, from 300.
 - Whether being smaller or bigger should cost points is open (Henry: "Maybe smaller is better?"). Draft 4 doesn't price size for buildings.
 
 ## 5. Research

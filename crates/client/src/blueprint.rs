@@ -10,8 +10,9 @@
 //!   it) to another makes a wire, and what it means comes from what's at each end.
 //! - Costs never go below their minimums: dragging or typing one lower stops at
 //!   the minimum, and a change that raises a minimum raises the cost with it
-//!   (Henry, 2026-12-07). What can't snap (a building's build time, which comes
-//!   from its HP, or too many special abilities for the depth) is marked red.
+//!   (Henry, 2026-12-07). A building's build time comes from its HP, so it has
+//!   a minimum HP instead. Too many special abilities for the depth can't snap,
+//!   and is marked red.
 //! - PLAY starts a match with the faction; when it ends, the screen comes back.
 
 use std::path::{Path as FsPath, PathBuf};
@@ -1436,7 +1437,8 @@ impl Editor {
                 Flag::Matter { .. } => k == Some("matter") && parent == "cost",
                 Flag::Energy { .. } => k == Some("energy") && parent == "cost",
                 Flag::Supply { .. } => k == Some("supply"),
-                Flag::Time { .. } => k == Some("build_time") || k == Some("time") || k == Some("hp"),
+                Flag::Time { .. } => k == Some("build_time") || k == Some("time"),
+                Flag::Hp { .. } => k == Some("hp"),
                 _ => false,
             })
         };
@@ -1522,6 +1524,7 @@ fn flag_text(f: &Flag) -> String {
         Flag::Energy { have, min } => format!("ENERGY {have} IS UNDER ITS MINIMUM {min:.0}"),
         Flag::Supply { have, min } => format!("SUPPLY {have} IS UNDER ITS MINIMUM {min:.2}"),
         Flag::Time { have, min } => format!("TIME {have:.1}S IS UNDER ITS MINIMUM {min:.1}S"),
+        Flag::Hp { have, min } => format!("HP {have:.0} IS UNDER ITS MINIMUM {min:.0}"),
         Flag::Abilities { have, allowed, depth } => format!("{have} SPECIAL ABILITIES: {allowed} ALLOWED AT DEPTH {depth}"),
         other => other.to_string().to_uppercase(),
     }

@@ -445,6 +445,10 @@ pub enum Flag {
     Energy { have: u32, min: f64 },
     Supply { have: f64, min: f64 },
     Time { have: f64, min: f64 },
+    /// A building's HP under its minimum: its build time is its HP x the rules'
+    /// seconds per HP, so the build-time minimum is a minimum HP (Henry,
+    /// 2026-12-07: "simpler to the same effect").
+    Hp { have: f64, min: f64 },
     /// More special abilities than its depth allows.
     Abilities { have: u32, allowed: u32, depth: u32 },
     /// A note: in play from the start.
@@ -469,6 +473,7 @@ impl std::fmt::Display for Flag {
             Flag::Energy { have, min } => write!(f, "energy {have} < {min:.0}"),
             Flag::Supply { have, min } => write!(f, "supply {have} < {min:.2}"),
             Flag::Time { have, min } => write!(f, "time {have:.1}s < {min:.1}s"),
+            Flag::Hp { have, min } => write!(f, "HP {have:.0} < {min:.0}"),
             Flag::Abilities { have, allowed, depth } => write!(f, "{have} special abilities, {allowed} allowed at depth {depth}"),
             Flag::StartsInPlay => write!(f, "starts in play"),
             Flag::UnlocksUnit => write!(f, "unlocks a unit (priced with the unit)"),
@@ -652,6 +657,11 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
         let time = b.hp * rules.building_seconds_per_hp;
         let mut flags = Vec::new();
         let discount = discounts(l, raw, ab, b.cost, None, time, depth, &mut flags);
+        for fl in &mut flags {
+            if let Flag::Time { min, .. } = *fl {
+                *fl = Flag::Hp { have: b.hp, min: min / rules.building_seconds_per_hp };
+            }
+        }
         if b.start_count > 0 {
             flags.push(Flag::StartsInPlay);
         }
@@ -737,14 +747,15 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
 /// Raises every cost that's under its minimum to it (Henry, 2026-12-07: "the
 /// costs should probably just snap to their minimums if they would go below
 /// them"): matter, energy, supply and build time, for units and research, and
-/// matter and energy for buildings. A paid transform's own cost rises by what
-/// its whole cost lacks. A building's build time comes from its HP, so it isn't
-/// changed. Returns what rose, as "name: what from → to".
+/// matter, energy and HP (its build time) for buildings. A paid transform's own
+/// cost rises by what its whole cost lacks. Returns what rose, as "name: what
+/// from → to".
 pub fn snap_costs(l: &Levers, f: &mut Faction, rules: &Rules) -> Vec<String> {
-    let mut said = Vec::new();
-    // Raising one unit can raise a transform's whole cost, never lower it, so a
-    // few rounds settle it.
-    for _ in 0..4 {
+    let before = f.clone();
+    // Raising one unit can raise a transform's whole cost, never lower it; and
+    // more HP makes a building stronger, which raises its minimum HP a little
+    // (by less each time). So it takes a few rounds to settle.
+    for _ in 0..64 {
         let r = report(l, f, rules);
         let mut any = false;
         for it in &r.items {
@@ -762,7 +773,6 @@ pub fn snap_costs(l: &Levers, f: &mut Faction, rules: &Rules) -> Vec<String> {
                             && add > 0
                         {
                             let field = if matter { &mut c.matter } else { &mut c.energy };
-                            said.push(format!("{}: {} {} → {}", it.name, if matter { "matter" } else { "energy" }, field, *field + add));
                             *field += add;
                             any = true;
                         }
@@ -772,7 +782,6 @@ pub fn snap_costs(l: &Levers, f: &mut Faction, rules: &Rules) -> Vec<String> {
                         if let Some(u) = f.units.iter_mut().find(|u| u.id == it.id)
                             && to > *have
                         {
-                            said.push(format!("{}: supply {} → {}", it.name, have, to));
                             u.supply = to;
                             any = true;
                         }
@@ -783,7 +792,6 @@ pub fn snap_costs(l: &Levers, f: &mut Faction, rules: &Rules) -> Vec<String> {
                             && add > 0.0
                         {
                             let to = ((u.build_time + add) * 10.0).round() / 10.0;
-                            said.push(format!("{}: build time {}s → {}s", it.name, u.build_time, to));
                             u.build_time = to;
                             any = true;
                         }
@@ -796,8 +804,16 @@ pub fn snap_costs(l: &Levers, f: &mut Faction, rules: &Rules) -> Vec<String> {
                             && add > 0
                         {
                             let field = if matter { &mut res.cost.matter } else { &mut res.cost.energy };
-                            said.push(format!("{}: {} {} → {}", it.name, if matter { "matter" } else { "energy" }, field, *field + add));
                             *field += add;
+                            any = true;
+                        }
+                    }
+                    (Kind::Building, Flag::Hp { have, min }) => {
+                        let to = (min - 1e-9).ceil();
+                        if let Some(b) = f.buildings.iter_mut().find(|b| b.id == it.id)
+                            && to > *have
+                        {
+                            b.hp = to;
                             any = true;
                         }
                     }
@@ -807,7 +823,6 @@ pub fn snap_costs(l: &Levers, f: &mut Faction, rules: &Rules) -> Vec<String> {
                         if let Some(res) = f.buildings.iter_mut().flat_map(|b| b.research.iter_mut()).find(|x| x.id == it.id)
                             && to > res.time
                         {
-                            said.push(format!("{}: time {}s → {}s", it.name, res.time, to));
                             res.time = to;
                             any = true;
                         }
@@ -818,6 +833,29 @@ pub fn snap_costs(l: &Levers, f: &mut Faction, rules: &Rules) -> Vec<String> {
         }
         if !any {
             break;
+        }
+    }
+    // What rose, from before to after.
+    let mut said = Vec::new();
+    let mut rose = |name: &str, what: &str, a: String, b: String| {
+        if a != b {
+            said.push(format!("{name}: {what} {a} → {b}"));
+        }
+    };
+    for (a, b) in before.units.iter().zip(&f.units) {
+        rose(&b.name, "matter", a.cost.matter.to_string(), b.cost.matter.to_string());
+        rose(&b.name, "energy", a.cost.energy.to_string(), b.cost.energy.to_string());
+        rose(&b.name, "supply", a.supply.to_string(), b.supply.to_string());
+        rose(&b.name, "build time", format!("{}s", a.build_time), format!("{}s", b.build_time));
+    }
+    for (a, b) in before.buildings.iter().zip(&f.buildings) {
+        rose(&b.name, "matter", a.cost.matter.to_string(), b.cost.matter.to_string());
+        rose(&b.name, "energy", a.cost.energy.to_string(), b.cost.energy.to_string());
+        rose(&b.name, "HP", a.hp.to_string(), b.hp.to_string());
+        for (ra, rb) in a.research.iter().zip(&b.research) {
+            rose(&rb.name, "matter", ra.cost.matter.to_string(), rb.cost.matter.to_string());
+            rose(&rb.name, "energy", ra.cost.energy.to_string(), rb.cost.energy.to_string());
+            rose(&rb.name, "time", format!("{}s", ra.time), format!("{}s", rb.time));
         }
     }
     said
@@ -868,7 +906,7 @@ mod tests {
             assert!(!said.is_empty());
             let r = report(&l, &f, &rules);
             for it in &r.items {
-                let left: Vec<&Flag> = it.flags.iter().filter(|x| matches!(x, Flag::Matter { .. } | Flag::Energy { .. } | Flag::Supply { .. }) || (it.kind != Kind::Building && matches!(x, Flag::Time { .. }))).collect();
+                let left: Vec<&Flag> = it.flags.iter().filter(|x| matches!(x, Flag::Matter { .. } | Flag::Energy { .. } | Flag::Supply { .. } | Flag::Time { .. } | Flag::Hp { .. })).collect();
                 assert!(left.is_empty(), "{}: {left:?}", it.id);
             }
             // Snapped is snapped: nothing more to do.
@@ -877,6 +915,13 @@ mod tests {
         // The Marine is at its minimum already; the Siege Tank rises, and a
         // Lurker's own cost rises only by what its whole cost (with the
         // Hydralisk) lacks.
+        let mut z = Faction::parse(ZERG_TOML).unwrap();
+        let said = snap_costs(&l, &mut z, &rules);
+        // The Sunken Colony's build time was under its minimum: it gets more HP,
+        // said once, from where it was to where it settled.
+        let sunken: Vec<&String> = said.iter().filter(|s| s.starts_with("Sunken Colony: HP")).collect();
+        assert_eq!(sunken.len(), 1, "{said:?}");
+        assert!(z.building("sunken_colony").unwrap().hp > 300.0);
         let mut t = Faction::parse(TERRAN_TOML).unwrap();
         snap_costs(&l, &mut t, &rules);
         assert_eq!(t.unit("marine").unwrap().cost.matter, 50);

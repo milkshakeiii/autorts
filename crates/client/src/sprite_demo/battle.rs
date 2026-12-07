@@ -13,6 +13,14 @@
 //!
 //! The fighting is the demo's own, like its jumps: the sim moves the units and the demo
 //! decides who attacks whom. The numbers are Claude's, set so a round shows everything.
+//!
+//! The blue side's hero is the Megabeast or the 2x2 beetle: Tab swaps one for the other
+//! (Henry: "make it easy for me to switch between the megabeast and the beetle in the demo"),
+//! and `autorts --sprites --beetle` starts with the beetle. The beetle has no work, so it
+//! patrols beside the patches. At the first sight of the red side its horn glows (its special), then it
+//! takes off and fights from the air, firing its horn and jabbing. Every other round, once
+//! it's lost half its health, it comes down and fights on the ground, and dies there; in the
+//! rounds between, it dies in the air. So two rounds show all it does.
 
 use super::*;
 
@@ -53,9 +61,16 @@ pub(super) enum Job {
     Move,
     /// The player's order to attack one enemy.
     Attack(u32),
+    /// Walks between the `PATROL` posts, standing a moment at each, and fights what comes in
+    /// sight: the beetle, which has no work. The post it's making for.
+    Patrol(usize),
 }
 
-/// Who starts where: sprite, side, tile, and job.
+/// The posts the beetle walks between, by the patches, while it has no one to fight.
+const PATROL: [(i32, i32); 2] = [(27, 8), (27, 5)];
+
+/// Who starts where: sprite, side, tile, and job. The first is the blue side's hero, the
+/// Megabeast or the beetle (`HEROES`).
 const ROSTER: [(&str, u8, i32, i32, Job); 10] = [
     ("megabeast", BLUE, 27, 8, Job::Mine(3)),
     ("scout", BLUE, 30, 3, Job::Mine(0)),
@@ -68,6 +83,10 @@ const ROSTER: [(&str, u8, i32, i32, Job); 10] = [
     ("dinosaur", RED, 14, 6, Job::Hunt),
     ("dinosaur", RED, 14, 8, Job::Hunt),
 ];
+
+/// The blue side's heroes, and their jobs: the Megabeast mines, and the beetle, which has no
+/// work, patrols beside the patches.
+pub(super) const HEROES: [(&str, Job); 2] = [("megabeast", Job::Mine(3)), ("beetle2", Job::Patrol(1))];
 
 /// Ticks before the red side sets off, so a round opens on the blue side mining.
 const RED_WAITS: u32 = 3 * TICKS_PER_SECOND;
@@ -98,8 +117,11 @@ struct Stats {
     sight: f32,
     /// Its attacks, the shortest first: it uses the first that reaches.
     weapons: &'static [Weapon],
-    /// Whether it flares its special at the first enemy it sees: the Megabeast's crest.
+    /// Whether it flares its special at the first enemy it sees: the Megabeast's crest, the
+    /// beetle's horn.
     cries: bool,
+    /// Whether it takes off after that, to fight from the air: the beetle.
+    flies: bool,
 }
 
 fn stats(name: &str) -> Stats {
@@ -113,6 +135,18 @@ fn stats(name: &str) -> Stats {
                 Weapon { act: Act::Ranged, reach: 190.0, damage: SHOT_DAMAGE, cooldown: 50, strike: ON_LANDING },
             ],
             cries: true,
+            flies: false,
+        },
+        // Its horn jab, then its horn shot, which lands with the horn; the same in the air.
+        "beetle2" => Stats {
+            hp: 300,
+            sight: 240.0,
+            weapons: &[
+                Weapon { act: Act::Melee, reach: 8.0, damage: 40, cooldown: 26, strike: 4 },
+                Weapon { act: Act::Ranged, reach: 170.0, damage: SHOT_DAMAGE, cooldown: 40, strike: ON_LANDING },
+            ],
+            cries: true,
+            flies: true,
         },
         // Its bolt, drawn into its attack: it lands as the bolt would.
         "dinosaur" => Stats {
@@ -120,6 +154,7 @@ fn stats(name: &str) -> Stats {
             sight: 220.0,
             weapons: &[Weapon { act: Act::Ranged, reach: 140.0, damage: 16, cooldown: 40, strike: 5 }],
             cries: false,
+            flies: false,
         },
         // Its spear thrust.
         _ => Stats {
@@ -127,6 +162,7 @@ fn stats(name: &str) -> Stats {
             sight: 180.0,
             weapons: &[Weapon { act: Act::Melee, reach: 6.0, damage: 6, cooldown: 20, strike: 4 }],
             cries: false,
+            flies: false,
         },
     }
 }
@@ -146,6 +182,10 @@ pub(super) struct Fighter {
     wait: u32,
     /// Whether it has flared its special at the enemies in sight.
     cried: bool,
+    /// A flier's take-off and landing this round, once it has made them (or the player has
+    /// told it to fly).
+    pub flew: bool,
+    pub landed: bool,
 }
 
 /// The round.
@@ -156,6 +196,9 @@ pub(super) struct Battle {
     /// Ticks into the round, and since it was decided, once it is.
     t: u32,
     over: Option<u32>,
+    /// The blue side's hero (`HEROES`), and how many rounds have gone before this one.
+    pub hero: &'static str,
+    pub round: u32,
 }
 
 /// The facing that looks along `v`.
@@ -164,8 +207,15 @@ fn octant(v: (f32, f32)) -> usize {
 }
 
 impl SpriteDemo {
-    /// The battle: the demo's units on two sides, mining and fighting, a round at a time.
+    /// The battle: the demo's units on two sides, mining and fighting, a round at a time, the
+    /// Megabeast the blue side's hero.
     pub fn battle() -> SpriteDemo {
+        SpriteDemo::battle_of(HEROES[0].0, 0)
+    }
+
+    /// The battle with a hero (`HEROES`), after some rounds.
+    pub fn battle_of(hero: &str, round: u32) -> SpriteDemo {
+        let (hero, hero_job) = HEROES.into_iter().find(|&(h, _)| h == hero).unwrap_or(HEROES[0]);
         let mut d = SpriteDemo::new(false);
         let map = Map::parse(BATTLE_MAP).expect("the battle's map");
         let mut patches = Vec::new();
@@ -178,26 +228,34 @@ impl SpriteDemo {
         }
         let mut world = World::new(map, d.world.kinds.clone());
         let (mut looks, mut fighters) = (Vec::new(), Vec::new());
-        for (name, side, tx, ty, job) in ROSTER {
+        for (n, (name, side, tx, ty, job)) in ROSTER.into_iter().enumerate() {
+            let (name, job) = if n == 0 { (hero, hero_job) } else { (name, job) };
             let k = world.kind_index(name).expect("a test unit");
             let pos = Pos::tile_center(tx, ty);
             world.spawn(k, side, pos);
             // The blue side faces east, toward its patches; the red side west, as it waits.
             let f = if side == BLUE { 2 } else { 6 };
-            looks.push(Look { facing: f, want: f, phase: 0.0, stride: PACE.strides(&d.sprites.units[k]), still: STAND_AFTER, last: px(pos), vel: (0.0, 0.0), air: None, act: None, work: None, dead: None });
+            looks.push(Look::new(f, PACE.strides(&d.sprites.units[k]), STAND_AFTER, px(pos)));
             let st = stats(name);
-            fighters.push(Fighter { hp: st.hp, max: st.hp, cooldown: 0, target: None, job, sent: None, wait: 0, cried: false });
+            fighters.push(Fighter { hp: st.hp, max: st.hp, cooldown: 0, target: None, job, sent: None, wait: 0, cried: false, flew: false, landed: false });
         }
         d.hops = world.layers.iter().map(|l| jumps::hops(&world.map, l)).collect();
         d.trips = vec![None; world.units.len()];
         d.circuits = vec![None; world.units.len()];
         (d.world, d.looks, d.fighters) = (world, looks, fighters);
-        d.battle = Some(Battle { patches, t: 0, over: None });
+        d.battle = Some(Battle { patches, t: 0, over: None, hero, round });
         d
     }
 
+    /// The battle starts over with the other hero (`Tab`).
+    pub fn switch_hero(&mut self) {
+        let Some(b) = &self.battle else { return };
+        let next = HEROES[(HEROES.iter().position(|&(h, _)| h == b.hero).unwrap_or(0) + 1) % HEROES.len()].0;
+        *self = SpriteDemo::battle_of(next, 0);
+    }
+
     fn name_of(&self, i: usize) -> &str {
-        &self.sprites.units[self.world.units[i].kind].name
+        &self.sprite(i).name
     }
 
     fn alive(&self, i: usize) -> bool {
@@ -264,12 +322,16 @@ impl SpriteDemo {
         (p.0 + v.0 * ticks, p.1 + v.1 * ticks)
     }
 
-    /// Where a unit's crystal shot would land: on its target, led, or none.
+    /// Where a unit's projectile would land: on its target, led by how long it flies, or none.
     pub(super) fn aim(&self, i: usize) -> Option<(f32, f32)> {
         let target = self.fighters.get(i)?.target?;
         let j = self.index_of(target).filter(|&j| self.alive(j))?;
         let d = dist(px(self.world.units[i].pos), px(self.world.units[j].pos));
-        Some(self.lead(j, shot_flight(d).0 as f32))
+        let ticks = match self.sprite(i).straight {
+            Some((speed, _, _)) => d / speed,
+            None => shot_flight(d).0 as f32,
+        };
+        Some(self.lead(j, ticks))
     }
 
     /// The round: who's after whom, who attacks, mines and walks; then whether it's over.
@@ -281,7 +343,8 @@ impl SpriteDemo {
             if o >= ROUND_ENDS {
                 // Everyone comes back. The units' ids come out the same, so the selection holds.
                 let selected = std::mem::take(&mut self.selected);
-                *self = SpriteDemo::battle();
+                let b = self.battle.as_ref().unwrap();
+                *self = SpriteDemo::battle_of(b.hero, b.round + 1);
                 self.selected = selected;
                 return;
             }
@@ -321,7 +384,8 @@ impl SpriteDemo {
             }
             return;
         }
-        if self.jumping(i) {
+        // Taking off or landing, or on its way down: it fights once it's up or down.
+        if self.jumping(i) || matches!(self.looks[i].wing, Wing::Rising(_) | Wing::Falling(_) | Wing::Seeking) {
             return;
         }
         let me = px(self.world.units[i].pos);
@@ -366,8 +430,10 @@ impl SpriteDemo {
         self.fighters[i].target = target.map(|j| self.world.units[j].id);
         let Some(j) = target else {
             self.fighters[i].cried = false;
-            if let Job::Mine(p) = job {
-                self.mine(i, p);
+            match job {
+                Job::Mine(p) => self.mine(i, p),
+                Job::Patrol(k) => self.patrol(i, k),
+                _ => {}
             }
             return;
         };
@@ -383,6 +449,22 @@ impl SpriteDemo {
                 self.fighters[i].cried = true;
             }
             return;
+        }
+        // Then a flier takes off and fights from the air; every other round it comes down, hurt,
+        // and fights on.
+        if st.flies {
+            let (f, wing) = (&self.fighters[i], self.looks[i].wing);
+            let round = self.battle.as_ref().map_or(0, |b| b.round);
+            if !f.flew && wing == Wing::Ground {
+                self.take_off(i);
+                self.fighters[i].flew = true;
+                return;
+            }
+            if !f.landed && wing == Wing::Up && round % 2 == 1 && 2 * f.hp < f.max {
+                self.land(i);
+                self.fighters[i].landed = true;
+                return;
+            }
         }
         let gap = self.gap(i, j);
         if let Some(w) = st.weapons.iter().find(|w| gap <= w.reach).copied() {
@@ -401,7 +483,7 @@ impl SpriteDemo {
             let (tx, ty) = (((p.0 / C) as usize).min(m.width() - 1), ((p.1 / C) as usize).min(m.height() - 1));
             m.tile(tx, ty) == Tile::High
         };
-        if job != Job::Hunt && !matches!(job, Job::Attack(_)) && level(me) != level(there) {
+        if job != Job::Hunt && !matches!(job, Job::Attack(_)) && self.looks[i].wing == Wing::Ground && level(me) != level(there) {
             self.halt(i);
             return;
         }
@@ -424,6 +506,25 @@ impl SpriteDemo {
             self.trips[i] = None;
         }
         self.fighters[i].sent = None;
+    }
+
+    /// A unit on patrol: to its post, a moment there, then to the other.
+    fn patrol(&mut self, i: usize, k: usize) {
+        let (tx, ty) = PATROL[k];
+        let post = (tx as f32 * C + C / 2.0, ty as f32 * C + C / 2.0);
+        let moving = self.world.units[i].is_moving() || self.trips[i].is_some();
+        if moving || self.fighters[i].wait > 0 {
+            return;
+        }
+        let id = self.world.units[i].id;
+        if dist(px(self.world.units[i].pos), post) > 12.0 {
+            self.order(&[id], to_pos(post));
+            self.fighters[i].wait = RESEND;
+        } else if self.looks[i].still >= STAND_AFTER {
+            // There: it stands a moment, then sets off for the other.
+            self.fighters[i].job = Job::Patrol((k + 1) % PATROL.len());
+            self.fighters[i].wait = TICKS_PER_SECOND / 2;
+        }
     }
 
     /// A unit mining a patch: to its spot, then facing the patch, working.
@@ -499,16 +600,25 @@ mod tests {
     /// What each unit is showing: its sprite, its side and the animation.
     fn showing(d: &SpriteDemo, i: usize) -> (String, u8, &'static str) {
         let l = &d.looks[i];
+        let up = l.wing.up();
         let anim = if l.dead.is_some() {
-            "death"
+            if l.wing.off() { "air death" } else { "death" }
         } else if l.air.is_some() {
             "jump"
+        } else if let Wing::Rising(_) = l.wing {
+            "take-off"
+        } else if let Wing::Falling(_) = l.wing {
+            "landing"
         } else if let Some((a, _)) = l.act {
-            match a {
-                Act::Ranged => "ranged",
-                Act::Melee => "melee",
-                Act::Special => "special",
+            match (a, up) {
+                (Act::Ranged, false) => "ranged",
+                (Act::Melee, false) => "melee",
+                (Act::Special, _) => "special",
+                (Act::Ranged, true) => "air ranged",
+                (Act::Melee, true) => "air melee",
             }
+        } else if up {
+            "fly"
         } else if l.work.is_some() {
             "work"
         } else if l.still >= STAND_AFTER {
@@ -521,7 +631,10 @@ mod tests {
 
     /// Runs a round to its end, noting every animation shown and every shot that landed.
     fn round() -> (BTreeSet<(String, u8, &'static str)>, u32, usize, SpriteDemo) {
-        let mut d = SpriteDemo::battle();
+        round_of(SpriteDemo::battle())
+    }
+
+    fn round_of(mut d: SpriteDemo) -> (BTreeSet<(String, u8, &'static str)>, u32, usize, SpriteDemo) {
         let mut seen = BTreeSet::new();
         let mut landed = 0;
         for t in 0..90 * TICKS_PER_SECOND {
@@ -559,6 +672,35 @@ mod tests {
         fresh.step();
         let at = |d: &SpriteDemo| d.world.units.iter().map(|u| (u.id, u.pos)).collect::<Vec<_>>();
         assert_eq!(at(&d), at(&fresh));
+        assert_eq!(d.battle.as_ref().map(|b| (b.hero, b.round)), Some(("megabeast", 1)));
+    }
+
+    /// With the beetle for the hero, two rounds show everything it does: its horn glows, it
+    /// takes off, flies and fights from the air, and dies there in the first; in the second
+    /// it comes down, hurt, fights on the ground and dies there. Tab brings the Megabeast back.
+    #[test]
+    fn two_beetle_rounds_show_it_on_the_ground_and_in_the_air() {
+        let (first, ticks, landed, d) = round_of(SpriteDemo::battle_of("beetle2", 0));
+        assert!(ticks < 40 * TICKS_PER_SECOND, "a round took {} s", ticks / TICKS_PER_SECOND);
+        assert!(landed > 0, "no horn landed");
+        let (second, ticks2, _, mut d) = round_of(d);
+        assert!(ticks2 < 40 * TICKS_PER_SECOND, "the second round took {} s", ticks2 / TICKS_PER_SECOND);
+        let beetle = |a| ("beetle2".to_string(), BLUE, a);
+        for a in ["stand", "special", "take-off", "fly", "air ranged", "air death"] {
+            assert!(first.contains(&beetle(a)), "in the first round the beetle never showed its {a}: {first:?}");
+        }
+        for a in ["special", "take-off", "fly", "air ranged", "landing", "ranged", "death"] {
+            assert!(second.contains(&beetle(a)), "in the second round the beetle never showed its {a}: {second:?}");
+        }
+        assert!(!first.contains(&beetle("death")) && !second.contains(&beetle("air death")));
+        for a in ["melee", "air melee", "walk"] {
+            assert!(first.contains(&beetle(a)) || second.contains(&beetle(a)), "the beetle never showed its {a}");
+        }
+        assert!(!first.iter().chain(&second).any(|(n, _, _)| n == "megabeast"));
+        d.switch_hero();
+        let b = d.battle.as_ref().unwrap();
+        assert_eq!((b.hero, b.round), ("megabeast", 0));
+        assert_eq!(d.name_of(0), "megabeast");
     }
 
     #[test]

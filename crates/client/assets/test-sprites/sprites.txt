@@ -9,8 +9,17 @@
 # effect NAME ANIM INDEX X Y W H ANCHOR_X ANCHOR_Y
 #   (its ranged attack's projectile, shot, tumbling, anchored at its middle, and
 #    its impact, hit, anchored where it lands)
-# launch NAME FACING DX DY
-#   (where the projectile leaves from in its ranged attack, from the ground point)
+# launch NAME ANIM FACING FRAME DX DY LIFT
+#   (when and where the projectile leaves in its ranged attack, ANIM attack, or air_attack
+#    in the air: the attack's frame, the projectile's shadow from the ground point, and
+#    how high above its shadow it starts)
+# straight NAME PX_PER_TICK TICKS_PER_HIT_FRAME HIT_HEIGHT
+#   (its projectile flies straight, point-first, coming down to HIT_HEIGHT px over the
+#    spot: its shot frames are turns, clockwise from pointing east, and its hit plays a
+#    frame every TICKS_PER_HIT_FRAME ticks; without this line it's lobbed and tumbles)
+# flier NAME PX_PER_S
+#   (it flies too, this fast: its fly, land, air_attack, air_melee and air_death frames,
+#    held by the ground point under it; its take-off is its landing played backwards)
 # team BLUE_FIRST N RED_FIRST
 #   (the team band's palette entries, and their red twins for the second side)
 # prop NAME X Y W H ANCHOR_X ANCHOR_Y
@@ -43,14 +52,41 @@ stride megabeast N 1.00
 stride megabeast NW 2.00
 stride megabeast W 2.91
 stride megabeast SW 2.00
-launch megabeast S -0.5 -69.0
-launch megabeast SE 10.4 -80.5
-launch megabeast E 13.5 -66.5
-launch megabeast NE 13.2 -74.0
-launch megabeast N -0.4 -76.0
-launch megabeast NW -13.2 -74.0
-launch megabeast W -13.5 -66.5
-launch megabeast SW -10.4 -80.5
+unit beetle2 24 2
+stride beetle2 S 1.00
+stride beetle2 SE 2.24
+stride beetle2 E 2.00
+stride beetle2 NE 2.24
+stride beetle2 N 1.00
+stride beetle2 NW 2.24
+stride beetle2 W 2.00
+stride beetle2 SW 2.24
+flier beetle2 60
+straight beetle2 20 1 6
+launch megabeast attack S 2 -0.5 0.0 69.0
+launch megabeast attack SE 2 10.4 0.0 80.5
+launch megabeast attack E 2 13.5 0.0 66.5
+launch megabeast attack NE 2 13.2 0.0 74.0
+launch megabeast attack N 2 -0.4 0.0 76.0
+launch megabeast attack NW 2 -13.2 0.0 74.0
+launch megabeast attack W 2 -13.5 0.0 66.5
+launch megabeast attack SW 2 -10.4 0.0 80.5
+launch beetle2 attack S 1 -10.0 10.0 10.0
+launch beetle2 air_attack S 3 0.0 27.6 29.6
+launch beetle2 attack SE 1 25.8 1.8 10.0
+launch beetle2 air_attack SE 1 33.0 9.4 33.4
+launch beetle2 attack E 1 24.3 -4.9 10.0
+launch beetle2 air_attack E 2 15.0 -2.7 31.8
+launch beetle2 attack NE 2 29.0 -10.0 10.0
+launch beetle2 air_attack NE 1 31.0 -8.1 32.9
+launch beetle2 attack N 0 10.4 -40.4 10.0
+launch beetle2 air_attack N 1 2.0 -35.3 28.7
+launch beetle2 attack NW 2 -29.0 -10.0 10.0
+launch beetle2 air_attack NW 1 -31.0 -8.1 32.9
+launch beetle2 attack W 1 -24.3 -5.4 10.0
+launch beetle2 air_attack W 2 -15.0 -2.7 31.8
+launch beetle2 attack SW 1 -25.8 1.8 10.0
+launch beetle2 air_attack SW 1 -33.0 9.4 33.4
 frame scout S stand 0 0 0 28 27 13.0 26.0 0.0 0.0 -9.0 12.0
 frame scout S walk 0 29 0 28 31 12.7 26.8 -2.8 3.2 2.3 11.3
 frame scout S walk 1 58 0 28 31 12.7 27.8 -1.8 2.2 -5.7 10.3
@@ -1047,4 +1083,686 @@ effect megabeast hit 0 107 5501 11 19 7.0 18.5
 effect megabeast hit 1 119 5501 16 20 8.5 19.5
 effect megabeast hit 2 136 5501 18 16 9.0 15.5
 effect megabeast hit 3 155 5501 15 4 7.0 3.5
-prop patch 171 5501 28 30 14.0 31.0
+frame beetle2 S stand 0 171 5501 51 55 25.0 52.0 -2.0 2.0 -22.0 17.0
+frame beetle2 S walk 0 223 5501 52 58 26.2 51.4 -1.4 5.6 -13.2 16.8
+frame beetle2 S walk 1 276 5501 52 58 26.2 52.4 -2.4 4.6 -13.2 16.8
+frame beetle2 S walk 2 329 5501 51 57 25.2 53.4 -3.4 2.6 -21.2 16.8
+frame beetle2 S walk 3 381 5501 51 55 25.2 52.4 -2.4 1.6 -22.2 16.8
+frame beetle2 S walk 4 433 5501 50 53 24.2 51.4 0.6 -0.4 -22.2 23.8
+frame beetle2 S walk 5 484 5501 51 53 25.2 52.4 -0.4 -0.4 -22.2 23.8
+frame beetle2 S walk 6 536 5501 51 54 25.2 53.4 -2.4 -0.4 -22.2 16.8
+frame beetle2 S walk 7 588 5501 51 55 25.2 52.4 -2.4 1.6 -22.2 16.8
+frame beetle2 S attack 0 640 5501 51 56 25.0 53.0 0.0 2.0 -23.0 18.0
+frame beetle2 S attack 1 692 5501 67 64 34.0 55.0 8.0 3.0 -13.0 19.0
+frame beetle2 S attack 2 760 5501 70 64 35.0 56.0 7.0 4.0 -13.0 19.0
+frame beetle2 S attack 3 831 5501 70 64 35.0 56.0 7.0 4.0 -13.0 19.0
+frame beetle2 S attack 4 902 5501 70 64 35.0 56.0 7.0 4.0 -13.0 19.0
+frame beetle2 S attack 5 0 5566 63 58 32.0 55.0 2.0 2.0 -24.0 19.0
+frame beetle2 S attack 6 64 5566 51 56 25.0 53.0 0.0 2.0 -23.0 18.0
+frame beetle2 S attack 7 116 5566 51 55 25.0 52.0 -2.0 2.0 -22.0 17.0
+frame beetle2 S melee 0 168 5566 51 55 25.0 52.0 -2.0 2.0 -22.0 17.0
+frame beetle2 S melee 1 220 5566 51 56 25.0 53.0 -3.0 2.0 -22.0 17.0
+frame beetle2 S melee 2 272 5566 51 55 25.0 52.0 -3.0 2.0 -22.0 17.0
+frame beetle2 S melee 3 324 5566 51 58 25.0 51.0 6.0 2.0 -21.0 17.0
+frame beetle2 S melee 4 376 5566 51 55 25.0 51.0 3.0 2.0 -22.0 17.0
+frame beetle2 S melee 5 428 5566 51 54 25.0 51.0 -3.0 2.0 -22.0 17.0
+frame beetle2 S melee 6 480 5566 51 55 25.0 52.0 -2.0 2.0 -22.0 17.0
+frame beetle2 S melee 7 532 5566 51 55 25.0 52.0 -2.0 2.0 -22.0 17.0
+frame beetle2 S special 0 584 5566 51 55 25.0 52.0 -2.0 2.0 -22.0 17.0
+frame beetle2 S special 1 636 5566 51 55 25.0 52.0 -2.0 2.0 -22.0 17.0
+frame beetle2 S special 2 688 5566 51 55 25.0 52.0 -2.0 2.0 -22.0 17.0
+frame beetle2 S special 3 740 5566 51 55 25.0 52.0 -2.0 2.0 -22.0 17.0
+frame beetle2 S special 4 792 5566 51 55 25.0 52.0 -2.0 2.0 -22.0 17.0
+frame beetle2 S special 5 844 5566 51 55 25.0 52.0 -2.0 2.0 -22.0 17.0
+frame beetle2 S special 6 896 5566 51 55 25.0 52.0 -2.0 2.0 -22.0 17.0
+frame beetle2 S special 7 948 5566 51 55 25.0 52.0 -2.0 2.0 -22.0 17.0
+frame beetle2 S death 0 0 5625 51 55 25.0 52.0 -3.0 2.0 -22.0 17.0
+frame beetle2 S death 1 52 5625 57 49 28.0 51.0 -6.0 -3.0 -26.0 20.0
+frame beetle2 S death 2 110 5625 60 44 29.0 41.0 2.0 2.0 -29.0 22.0
+frame beetle2 S death 3 171 5625 53 44 26.0 51.0 -8.0 -13.0 -26.0 10.0
+frame beetle2 S death 4 225 5625 55 48 29.0 54.0 -9.0 -7.0 -11.0 14.0
+frame beetle2 S death 5 281 5625 56 50 27.0 49.0 -2.0 0.0 -10.0 17.0
+frame beetle2 S death 6 338 5625 56 49 28.0 49.0 -3.0 -1.0 -11.0 16.0
+frame beetle2 S death 7 395 5625 56 49 28.0 49.0 -3.0 -1.0 -11.0 16.0
+frame beetle2 S fly 0 452 5625 109 59 55.0 77.0 -19.0 -19.0 -20.0 19.0
+frame beetle2 S fly 1 562 5625 122 59 61.0 76.0 -18.0 -18.0 -20.0 19.0
+frame beetle2 S fly 2 685 5625 108 62 54.0 77.0 -16.0 -16.0 -21.0 20.0
+frame beetle2 S fly 3 794 5625 120 58 60.0 75.0 -18.0 -18.0 -20.0 19.0
+frame beetle2 S fly 4 915 5625 108 59 54.0 77.0 -19.0 -19.0 -20.0 19.0
+frame beetle2 S fly 5 0 5688 122 59 61.0 76.0 -18.0 -18.0 -20.0 19.0
+frame beetle2 S fly 6 123 5688 108 62 54.0 77.0 -16.0 -16.0 -21.0 20.0
+frame beetle2 S fly 7 232 5688 120 58 60.0 75.0 -18.0 -18.0 -20.0 19.0
+frame beetle2 S air_attack 0 353 5688 107 63 53.0 78.0 -16.0 -16.0 -21.0 20.0
+frame beetle2 S air_attack 1 461 5688 120 80 60.0 69.0 10.0 10.0 -2.0 1.0
+frame beetle2 S air_attack 2 582 5688 107 86 53.0 75.0 9.0 10.0 -3.0 1.0
+frame beetle2 S air_attack 3 690 5688 120 87 60.0 69.0 16.0 17.0 -5.0 4.0
+frame beetle2 S air_attack 4 811 5688 107 92 53.0 76.0 15.0 15.0 -2.0 1.0
+frame beetle2 S air_attack 5 0 5781 120 63 60.0 71.0 -9.0 -9.0 -21.0 20.0
+frame beetle2 S air_attack 6 121 5781 107 63 53.0 79.0 -17.0 -17.0 -25.0 24.0
+frame beetle2 S air_attack 7 229 5781 120 58 60.0 75.0 -18.0 -18.0 -20.0 19.0
+frame beetle2 S air_melee 0 350 5781 118 60 59.0 81.0 -22.0 -22.0 -19.0 18.0
+frame beetle2 S air_melee 1 469 5781 120 61 60.0 84.0 -24.0 -24.0 -19.0 18.0
+frame beetle2 S air_melee 2 590 5781 120 81 60.0 64.0 15.0 16.0 -2.0 1.0
+frame beetle2 S air_melee 3 711 5781 116 86 58.0 68.0 17.0 15.0 -2.0 1.0
+frame beetle2 S air_melee 4 828 5781 118 82 59.0 64.0 17.0 17.0 -2.0 1.0
+frame beetle2 S air_melee 5 0 5868 120 69 60.0 66.0 2.0 2.0 -3.0 2.0
+frame beetle2 S air_melee 6 121 5868 116 59 58.0 72.0 -14.0 -14.0 -20.0 19.0
+frame beetle2 S air_melee 7 238 5868 120 58 60.0 75.0 -18.0 -18.0 -20.0 19.0
+frame beetle2 S air_death 0 359 5868 120 58 60.0 75.0 -18.0 -18.0 -20.0 19.0
+frame beetle2 S air_death 1 480 5868 117 126 59.0 95.0 -6.0 30.0 17.0 33.0
+frame beetle2 S air_death 2 598 5868 122 151 61.0 107.0 18.0 43.0 16.0 38.0
+frame beetle2 S air_death 3 721 5868 117 147 59.0 106.0 -16.0 40.0 11.0 44.0
+frame beetle2 S air_death 4 839 5868 118 145 59.0 106.0 -19.0 38.0 10.0 45.0
+frame beetle2 S air_death 5 0 6020 113 144 57.0 106.0 -23.0 37.0 10.0 46.0
+frame beetle2 S air_death 6 114 6020 70 105 26.0 109.0 -28.0 -5.0 7.0 43.0
+frame beetle2 S air_death 7 185 6020 52 56 26.0 87.0 -32.0 -32.0 -18.0 17.0
+frame beetle2 S land 0 238 6020 120 58 60.0 75.0 -18.0 -18.0 -20.0 19.0
+frame beetle2 S land 1 359 6020 120 64 60.0 71.0 -9.0 -8.0 -20.0 19.0
+frame beetle2 S land 2 480 6020 120 68 60.0 66.0 -2.0 1.0 -22.0 18.0
+frame beetle2 S land 3 601 6020 117 68 58.0 61.0 1.0 6.0 -24.0 18.0
+frame beetle2 S land 4 719 6020 93 63 45.0 56.0 1.0 6.0 -24.0 18.0
+frame beetle2 S land 5 813 6020 57 61 27.0 54.0 1.0 6.0 -24.0 18.0
+frame beetle2 S land 6 871 6020 55 59 27.0 52.0 1.0 6.0 -24.0 18.0
+frame beetle2 S land 7 927 6020 54 55 25.0 48.0 3.0 6.0 -24.0 18.0
+frame beetle2 S land 8 0 6165 53 57 25.0 51.0 1.0 5.0 -24.0 18.0
+frame beetle2 S land 9 54 6165 51 55 25.0 52.0 -2.0 2.0 -22.0 17.0
+frame beetle2 SE stand 0 106 6165 59 54 28.0 53.0 0.0 0.0 -18.0 17.0
+frame beetle2 SE walk 0 166 6165 62 53 29.9 50.9 1.1 0.1 -12.9 21.1
+frame beetle2 SE walk 1 229 6165 61 52 28.9 51.9 -0.9 -0.9 -14.9 24.1
+frame beetle2 SE walk 2 291 6165 59 52 26.9 52.9 -2.9 -1.9 -16.9 24.1
+frame beetle2 SE walk 3 351 6165 56 53 23.9 51.9 -2.9 0.1 -18.9 17.1
+frame beetle2 SE walk 4 408 6165 55 55 22.9 50.9 -0.9 3.1 -18.9 9.1
+frame beetle2 SE walk 5 464 6165 56 55 24.9 51.9 0.1 2.1 -15.9 7.1
+frame beetle2 SE walk 6 521 6165 58 55 26.9 52.9 0.1 1.1 -14.9 5.1
+frame beetle2 SE walk 7 580 6165 61 54 28.9 51.9 1.1 1.1 -14.9 18.1
+frame beetle2 SE attack 0 642 6165 73 59 36.0 58.0 0.0 0.0 -18.0 36.0
+frame beetle2 SE attack 1 716 6165 75 60 36.0 57.0 2.0 0.0 -36.0 38.0
+frame beetle2 SE attack 2 792 6165 80 60 36.0 57.0 2.0 0.0 -36.0 43.0
+frame beetle2 SE attack 3 873 6165 75 60 36.0 57.0 2.0 0.0 -36.0 36.0
+frame beetle2 SE attack 4 949 6165 75 60 36.0 57.0 2.0 0.0 -36.0 36.0
+frame beetle2 SE attack 5 0 6226 72 59 35.0 58.0 0.0 0.0 -35.0 22.0
+frame beetle2 SE attack 6 73 6226 61 57 28.0 56.0 0.0 0.0 -18.0 22.0
+frame beetle2 SE attack 7 135 6226 59 54 28.0 53.0 0.0 0.0 -18.0 17.0
+frame beetle2 SE melee 0 195 6226 59 56 28.0 55.0 -2.0 0.0 -18.0 5.0
+frame beetle2 SE melee 1 255 6226 59 57 28.0 56.0 -4.0 0.0 -18.0 5.0
+frame beetle2 SE melee 2 315 6226 60 57 29.0 56.0 -5.0 0.0 -18.0 5.0
+frame beetle2 SE melee 3 376 6226 70 51 28.0 50.0 0.0 -1.0 -18.0 41.0
+frame beetle2 SE melee 4 447 6226 69 51 28.0 50.0 0.0 0.0 -18.0 40.0
+frame beetle2 SE melee 5 517 6226 69 52 28.0 51.0 0.0 0.0 -18.0 22.0
+frame beetle2 SE melee 6 587 6226 65 53 28.0 52.0 0.0 0.0 -18.0 17.0
+frame beetle2 SE melee 7 653 6226 59 54 28.0 53.0 0.0 0.0 -18.0 17.0
+frame beetle2 SE special 0 713 6226 59 53 28.0 52.0 0.0 0.0 -18.0 23.0
+frame beetle2 SE special 1 773 6226 59 55 28.0 54.0 -1.0 0.0 -18.0 5.0
+frame beetle2 SE special 2 833 6226 58 56 28.0 55.0 -2.0 0.0 -18.0 5.0
+frame beetle2 SE special 3 892 6226 58 56 28.0 55.0 -2.0 0.0 -18.0 5.0
+frame beetle2 SE special 4 951 6226 59 56 28.0 55.0 -1.0 0.0 -18.0 5.0
+frame beetle2 SE special 5 0 6286 59 55 28.0 54.0 -1.0 0.0 -18.0 5.0
+frame beetle2 SE special 6 60 6286 59 55 28.0 54.0 -1.0 0.0 -18.0 5.0
+frame beetle2 SE special 7 120 6286 59 55 28.0 54.0 -1.0 0.0 -18.0 5.0
+frame beetle2 SE death 0 180 6286 62 50 28.0 55.0 -6.0 -6.0 -18.0 19.0
+frame beetle2 SE death 1 243 6286 59 44 26.0 43.0 -3.0 0.0 -6.0 32.0
+frame beetle2 SE death 2 303 6286 60 52 28.0 54.0 -5.0 -3.0 -14.0 31.0
+frame beetle2 SE death 3 364 6286 62 53 30.0 53.0 -5.0 -1.0 -12.0 31.0
+frame beetle2 SE death 4 427 6286 60 53 28.0 52.0 -4.0 0.0 -12.0 31.0
+frame beetle2 SE death 5 488 6286 59 53 27.0 51.0 -3.0 1.0 -12.0 31.0
+frame beetle2 SE death 6 548 6286 59 53 27.0 51.0 -3.0 1.0 -12.0 31.0
+frame beetle2 SE death 7 608 6286 59 53 27.0 51.0 -3.0 1.0 -12.0 31.0
+frame beetle2 SE fly 0 668 6286 88 64 41.0 84.0 -21.0 -21.0 -41.0 16.0
+frame beetle2 SE fly 1 757 6286 101 63 51.0 82.0 -20.0 -20.0 -19.0 16.0
+frame beetle2 SE fly 2 859 6286 95 70 53.0 88.0 -19.0 -19.0 -19.0 16.0
+frame beetle2 SE fly 3 0 6357 104 63 53.0 80.0 -18.0 -18.0 -51.0 16.0
+frame beetle2 SE fly 4 105 6357 84 68 37.0 80.0 -13.0 -18.0 -37.0 4.0
+frame beetle2 SE fly 5 190 6357 90 63 42.0 81.0 -19.0 -19.0 -42.0 16.0
+frame beetle2 SE fly 6 281 6357 102 67 54.0 86.0 -20.0 -20.0 -19.0 16.0
+frame beetle2 SE fly 7 384 6357 99 63 50.0 84.0 -22.0 -22.0 -49.0 16.0
+frame beetle2 SE air_attack 0 484 6357 115 59 47.0 73.0 -15.0 -20.0 -47.0 27.0
+frame beetle2 SE air_attack 1 600 6357 98 69 30.0 72.0 -4.0 -15.0 -30.0 -14.0
+frame beetle2 SE air_attack 2 699 6357 96 68 32.0 72.0 -7.0 -5.0 -32.0 63.0
+frame beetle2 SE air_attack 3 796 6357 113 72 46.0 74.0 -15.0 -3.0 62.0 66.0
+frame beetle2 SE air_attack 4 910 6357 102 60 47.0 72.0 -13.0 -18.0 -47.0 46.0
+frame beetle2 SE air_attack 5 0 6430 78 70 30.0 73.0 -4.0 -20.0 -30.0 -15.0
+frame beetle2 SE air_attack 6 79 6430 78 70 36.0 84.0 -15.0 -22.0 -35.0 4.0
+frame beetle2 SE air_attack 7 158 6430 99 63 50.0 84.0 -22.0 -22.0 -49.0 16.0
+frame beetle2 SE air_melee 0 258 6430 82 63 39.0 86.0 -24.0 -24.0 -39.0 14.0
+frame beetle2 SE air_melee 1 341 6430 88 63 46.0 87.0 -25.0 -25.0 -45.0 12.0
+frame beetle2 SE air_melee 2 430 6430 101 70 61.0 95.0 -26.0 -26.0 -25.0 10.0
+frame beetle2 SE air_melee 3 532 6430 104 80 48.0 94.0 -15.0 -15.0 -9.0 55.0
+frame beetle2 SE air_melee 4 637 6430 99 63 42.0 79.0 -17.0 -17.0 -42.0 53.0
+frame beetle2 SE air_melee 5 737 6430 86 63 35.0 80.0 -18.0 -18.0 -34.0 21.0
+frame beetle2 SE air_melee 6 824 6430 102 69 53.0 88.0 -20.0 -20.0 -16.0 18.0
+frame beetle2 SE air_melee 7 0 6511 99 63 50.0 84.0 -22.0 -22.0 -49.0 16.0
+frame beetle2 SE air_death 0 100 6511 136 118 56.0 91.0 -22.0 26.0 60.0 79.0
+frame beetle2 SE air_death 1 237 6511 136 133 56.0 109.0 -22.0 23.0 48.0 79.0
+frame beetle2 SE air_death 2 374 6511 139 128 59.0 106.0 -22.0 21.0 59.0 79.0
+frame beetle2 SE air_death 3 514 6511 130 124 57.0 109.0 -22.0 14.0 56.0 72.0
+frame beetle2 SE air_death 4 645 6511 127 123 57.0 111.0 -26.0 11.0 55.0 69.0
+frame beetle2 SE air_death 5 773 6511 92 82 58.0 111.0 -30.0 -30.0 -16.0 22.0
+frame beetle2 SE air_death 6 866 6511 89 70 57.0 104.0 -36.0 -35.0 -15.0 22.0
+frame beetle2 SE air_death 7 956 6511 46 22 24.0 71.0 -52.0 -50.0 -24.0 21.0
+frame beetle2 SE land 0 0 6645 99 63 50.0 84.0 -22.0 -22.0 -49.0 16.0
+frame beetle2 SE land 1 100 6645 101 77 51.0 86.0 -10.0 -10.0 -18.0 4.0
+frame beetle2 SE land 2 202 6645 101 72 51.0 73.0 -3.0 -2.0 -18.0 4.0
+frame beetle2 SE land 3 304 6645 95 73 49.0 70.0 2.0 2.0 -18.0 22.0
+frame beetle2 SE land 4 400 6645 80 63 43.0 60.0 2.0 2.0 -19.0 5.0
+frame beetle2 SE land 5 481 6645 63 58 31.0 55.0 2.0 2.0 -19.0 26.0
+frame beetle2 SE land 6 545 6645 62 57 29.0 54.0 2.0 2.0 -19.0 22.0
+frame beetle2 SE land 7 608 6645 60 56 29.0 53.0 2.0 2.0 -18.0 5.0
+frame beetle2 SE land 8 669 6645 59 54 28.0 53.0 0.0 0.0 -18.0 17.0
+frame beetle2 SE land 9 729 6645 59 54 28.0 53.0 0.0 0.0 -18.0 17.0
+frame beetle2 E stand 0 789 6645 60 47 27.0 45.5 -0.5 0.5 -24.0 22.0
+frame beetle2 E walk 0 850 6645 61 47 27.9 44.3 -0.3 1.7 -27.9 17.1
+frame beetle2 E walk 1 912 6645 60 47 26.9 45.3 -0.3 0.7 -25.9 19.1
+frame beetle2 E walk 2 0 6723 60 48 26.9 46.3 0.7 0.7 -23.9 21.1
+frame beetle2 E walk 3 61 6723 60 47 26.9 45.3 0.7 -0.3 -20.9 24.1
+frame beetle2 E walk 4 122 6723 61 47 27.9 44.3 1.7 -1.3 -19.9 27.1
+frame beetle2 E walk 5 184 6723 60 46 26.9 45.3 -0.3 -1.3 -21.9 24.1
+frame beetle2 E walk 6 245 6723 60 47 26.9 46.3 -0.3 -1.3 -24.9 21.1
+frame beetle2 E walk 7 306 6723 60 46 26.9 45.3 -0.3 -0.3 -25.9 21.1
+frame beetle2 E attack 0 367 6723 66 58 30.0 56.5 -1.5 0.5 -24.0 22.0
+frame beetle2 E attack 1 434 6723 65 64 29.0 57.5 5.5 5.5 -24.0 22.0
+frame beetle2 E attack 2 500 6723 65 64 29.0 57.5 5.5 5.5 -24.0 22.0
+frame beetle2 E attack 3 566 6723 52 64 29.0 57.5 5.5 5.5 -24.0 22.0
+frame beetle2 E attack 4 619 6723 52 64 29.0 57.5 5.5 5.5 -24.0 22.0
+frame beetle2 E attack 5 672 6723 65 60 30.0 58.5 -0.5 0.5 -24.0 22.0
+frame beetle2 E attack 6 738 6723 64 53 30.0 51.5 -1.5 0.5 -24.0 22.0
+frame beetle2 E attack 7 803 6723 60 47 27.0 45.5 -0.5 0.5 -24.0 22.0
+frame beetle2 E melee 0 864 6723 60 48 28.0 46.5 -0.5 0.5 -24.0 22.0
+frame beetle2 E melee 1 925 6723 60 51 33.0 49.5 -1.5 0.5 -24.0 19.0
+frame beetle2 E melee 2 0 6788 60 50 33.0 48.5 -1.5 0.5 -24.0 17.0
+frame beetle2 E melee 3 61 6788 67 47 24.0 45.5 0.5 0.5 -24.0 22.0
+frame beetle2 E melee 4 129 6788 67 47 25.0 45.5 0.5 0.5 -24.0 22.0
+frame beetle2 E melee 5 197 6788 66 47 26.0 45.5 0.5 0.5 -24.0 22.0
+frame beetle2 E melee 6 264 6788 61 47 27.0 45.5 -0.5 0.5 -24.0 22.0
+frame beetle2 E melee 7 326 6788 60 47 27.0 45.5 -0.5 0.5 -24.0 22.0
+frame beetle2 E special 0 387 6788 60 48 28.0 46.5 -0.5 0.5 -24.0 22.0
+frame beetle2 E special 1 448 6788 64 53 29.0 51.5 -0.5 0.5 -24.0 22.0
+frame beetle2 E special 2 513 6788 60 49 29.0 47.5 -1.5 0.5 -24.0 22.0
+frame beetle2 E special 3 574 6788 60 49 27.0 47.5 0.5 0.5 -24.0 22.0
+frame beetle2 E special 4 635 6788 60 49 25.0 47.5 0.5 0.5 -24.0 22.0
+frame beetle2 E special 5 696 6788 60 48 26.0 46.5 0.5 0.5 -24.0 22.0
+frame beetle2 E special 6 757 6788 60 47 27.0 45.5 -0.5 0.5 -24.0 22.0
+frame beetle2 E special 7 818 6788 60 47 27.0 45.5 -0.5 0.5 -24.0 22.0
+frame beetle2 E death 0 879 6788 61 44 26.0 52.5 -9.5 -9.5 -20.0 18.0
+frame beetle2 E death 1 941 6788 61 40 26.0 44.5 -5.5 -5.5 -6.0 17.0
+frame beetle2 E death 2 0 6842 61 40 26.0 41.5 -2.5 -3.5 -20.0 19.0
+frame beetle2 E death 3 62 6842 60 47 26.0 53.5 -7.5 -7.5 -22.0 33.0
+frame beetle2 E death 4 123 6842 60 47 26.0 52.5 -6.5 -6.5 -22.0 33.0
+frame beetle2 E death 5 184 6842 60 47 26.0 50.5 -4.5 -4.5 -22.0 33.0
+frame beetle2 E death 6 245 6842 60 48 26.0 50.5 -3.5 -3.5 -22.0 33.0
+frame beetle2 E death 7 306 6842 60 47 26.0 50.5 -4.5 -4.5 -22.0 33.0
+frame beetle2 E fly 0 367 6842 75 68 36.0 71.5 -4.5 -14.5 -21.0 4.0
+frame beetle2 E fly 1 443 6842 75 60 36.0 71.5 -12.5 -15.5 -32.0 21.0
+frame beetle2 E fly 2 519 6842 83 74 44.0 86.5 -13.5 -15.5 -25.0 21.0
+frame beetle2 E fly 3 603 6842 75 84 36.0 87.5 -4.5 -9.5 -23.0 4.0
+frame beetle2 E fly 4 679 6842 75 68 36.0 72.5 -5.5 -15.5 -20.0 4.0
+frame beetle2 E fly 5 755 6842 75 60 36.0 71.5 -12.5 -15.5 -32.0 21.0
+frame beetle2 E fly 6 831 6842 83 74 44.0 85.5 -12.5 -14.5 -25.0 21.0
+frame beetle2 E fly 7 915 6842 75 85 36.0 85.5 -1.5 -11.5 -23.0 4.0
+frame beetle2 E air_attack 0 0 6928 77 71 40.0 70.5 -3.5 -0.5 -11.0 4.0
+frame beetle2 E air_attack 1 78 6928 84 81 50.0 83.5 -3.5 -13.5 -34.0 -3.0
+frame beetle2 E air_attack 2 163 6928 85 76 55.0 87.5 -15.5 -12.5 -49.0 -7.0
+frame beetle2 E air_attack 3 249 6928 106 75 55.0 74.5 -0.5 -3.5 -33.0 -17.0
+frame beetle2 E air_attack 4 356 6928 105 79 53.0 84.5 -6.5 -12.5 -41.0 -8.0
+frame beetle2 E air_attack 5 462 6928 85 75 53.0 86.5 -14.5 -12.5 -48.0 -5.0
+frame beetle2 E air_attack 6 548 6928 81 73 45.0 72.5 -0.5 -0.5 -17.0 -2.0
+frame beetle2 E air_attack 7 630 6928 75 84 36.0 85.5 -2.5 -7.5 -23.0 4.0
+frame beetle2 E air_melee 0 706 6928 75 78 40.0 86.5 -9.5 -15.5 -28.0 16.0
+frame beetle2 E air_melee 1 782 6928 75 74 44.0 87.5 -14.5 -15.5 -38.0 10.0
+frame beetle2 E air_melee 2 858 6928 75 85 46.0 88.5 -4.5 -9.5 -27.0 1.0
+frame beetle2 E air_melee 3 934 6928 89 84 25.0 83.5 -0.5 -4.5 -6.0 10.0
+frame beetle2 E air_melee 4 0 7014 88 78 25.0 83.5 -6.5 -12.5 -21.0 19.0
+frame beetle2 E air_melee 5 89 7014 88 74 27.0 84.5 -11.5 -11.5 -23.0 21.0
+frame beetle2 E air_melee 6 178 7014 84 84 30.0 84.5 -1.5 -5.5 -11.0 8.0
+frame beetle2 E air_melee 7 263 7014 75 84 36.0 85.5 -2.5 -7.5 -23.0 4.0
+frame beetle2 E air_death 0 339 7014 78 74 37.0 83.5 -10.5 -12.5 -24.0 23.0
+frame beetle2 E air_death 1 418 7014 75 61 33.0 68.5 -8.5 -9.5 -22.0 24.0
+frame beetle2 E air_death 2 494 7014 75 85 31.0 80.5 3.5 -1.5 -19.0 9.0
+frame beetle2 E air_death 3 570 7014 98 114 52.0 99.5 13.5 12.5 -50.0 41.0
+frame beetle2 E air_death 4 669 7014 124 116 66.0 95.5 19.5 17.5 -57.0 46.0
+frame beetle2 E air_death 5 794 7014 136 112 73.0 89.5 21.5 12.5 -62.0 37.0
+frame beetle2 E air_death 6 0 7131 111 113 59.0 90.5 21.5 9.5 -20.0 37.0
+frame beetle2 E air_death 7 112 7131 86 34 49.0 88.5 -69.5 -55.5 35.0 36.0
+frame beetle2 E land 0 199 7131 75 86 36.0 87.5 -2.5 -7.5 -24.0 20.0
+frame beetle2 E land 1 275 7131 75 90 36.0 87.5 1.5 -3.5 -25.0 22.0
+frame beetle2 E land 2 351 7131 73 88 36.0 72.5 14.5 8.5 -17.0 -3.0
+frame beetle2 E land 3 425 7131 71 83 36.0 73.5 8.5 2.5 -25.0 22.0
+frame beetle2 E land 4 497 7131 70 67 36.0 59.5 6.5 2.5 -25.0 22.0
+frame beetle2 E land 5 568 7131 68 52 34.0 48.5 1.5 2.5 -25.0 23.0
+frame beetle2 E land 6 637 7131 65 54 32.0 50.5 1.5 2.5 -25.0 22.0
+frame beetle2 E land 7 703 7131 62 49 29.0 45.5 1.5 2.5 -25.0 22.0
+frame beetle2 E land 8 766 7131 60 46 27.0 44.5 0.5 0.5 -25.0 23.0
+frame beetle2 E land 9 827 7131 60 47 27.0 45.5 -0.5 0.5 -24.0 22.0
+frame beetle2 NE stand 0 888 7131 59 57 26.0 52.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE walk 0 948 7131 56 58 26.1 51.4 5.6 -4.4 -13.1 -3.1
+frame beetle2 NE walk 1 0 7245 58 57 27.1 52.4 3.6 -4.4 -12.1 18.9
+frame beetle2 NE walk 2 59 7245 60 56 27.1 53.4 1.6 -3.4 -10.1 17.9
+frame beetle2 NE walk 3 120 7245 64 55 29.1 52.4 1.6 -2.4 -8.1 15.9
+frame beetle2 NE walk 4 185 7245 67 55 30.1 51.4 2.6 0.6 -7.1 14.9
+frame beetle2 NE walk 5 253 7245 63 56 28.1 51.4 3.6 -1.4 -8.1 15.9
+frame beetle2 NE walk 6 317 7245 59 59 26.1 53.4 4.6 -6.4 -10.1 -2.1
+frame beetle2 NE walk 7 377 7245 58 58 26.1 52.4 4.6 -5.4 -12.1 -2.1
+frame beetle2 NE attack 0 436 7245 65 54 26.0 49.0 4.0 2.0 -10.0 19.0
+frame beetle2 NE attack 1 502 7245 78 66 39.0 57.0 8.0 4.0 -23.0 19.0
+frame beetle2 NE attack 2 581 7245 78 68 39.0 58.0 9.0 3.0 -23.0 19.0
+frame beetle2 NE attack 3 660 7245 83 68 39.0 58.0 9.0 3.0 -23.0 19.0
+frame beetle2 NE attack 4 744 7245 72 66 39.0 57.0 8.0 4.0 -23.0 19.0
+frame beetle2 NE attack 5 817 7245 75 57 38.0 52.0 4.0 2.0 -19.0 19.0
+frame beetle2 NE attack 6 893 7245 61 52 28.0 47.0 4.0 1.0 -10.0 19.0
+frame beetle2 NE attack 7 955 7245 59 57 26.0 52.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE melee 0 0 7314 59 57 26.0 52.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE melee 1 60 7314 61 56 28.0 51.0 4.0 0.0 -10.0 19.0
+frame beetle2 NE melee 2 122 7314 61 52 26.0 47.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE melee 3 184 7314 66 51 26.0 46.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE melee 4 251 7314 65 51 26.0 46.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE melee 5 317 7314 60 53 26.0 48.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE melee 6 378 7314 59 57 26.0 52.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE melee 7 438 7314 59 57 26.0 52.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE special 0 498 7314 64 57 31.0 52.0 4.0 0.0 -10.0 19.0
+frame beetle2 NE special 1 563 7314 62 57 26.0 52.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE special 2 626 7314 66 62 26.0 57.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE special 3 693 7314 59 57 26.0 52.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE special 4 753 7314 64 57 31.0 52.0 4.0 0.0 -10.0 19.0
+frame beetle2 NE special 5 818 7314 59 57 26.0 52.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE special 6 878 7314 59 57 26.0 52.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE special 7 938 7314 59 57 26.0 52.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE death 0 0 7377 64 48 27.0 46.0 1.0 -4.0 -8.0 17.0
+frame beetle2 NE death 1 65 7377 56 37 25.0 38.0 -2.0 -3.0 -21.0 9.0
+frame beetle2 NE death 2 122 7377 62 37 26.0 42.0 -6.0 -8.0 -20.0 23.0
+frame beetle2 NE death 3 185 7377 58 47 28.0 50.0 -4.0 -5.0 -20.0 7.0
+frame beetle2 NE death 4 244 7377 60 49 28.0 51.0 -3.0 -3.0 -24.0 9.0
+frame beetle2 NE death 5 305 7377 59 50 28.0 49.0 0.0 -1.0 -23.0 9.0
+frame beetle2 NE death 6 365 7377 60 49 28.0 50.0 -2.0 -2.0 -23.0 9.0
+frame beetle2 NE death 7 426 7377 60 49 28.0 49.0 -1.0 -2.0 -22.0 8.0
+frame beetle2 NE fly 0 487 7377 76 77 50.0 76.0 -7.0 0.0 -4.0 23.0
+frame beetle2 NE fly 1 564 7377 86 72 50.0 75.0 -6.0 -4.0 -4.0 35.0
+frame beetle2 NE fly 2 651 7377 85 83 33.0 85.0 -4.0 -3.0 -27.0 15.0
+frame beetle2 NE fly 3 737 7377 87 76 37.0 77.0 -3.0 -2.0 -4.0 15.0
+frame beetle2 NE fly 4 825 7377 80 75 50.0 72.0 -3.0 2.0 -4.0 29.0
+frame beetle2 NE fly 5 906 7377 78 77 50.0 74.0 -4.0 2.0 -4.0 27.0
+frame beetle2 NE fly 6 0 7461 91 74 40.0 77.0 -6.0 -4.0 -4.0 15.0
+frame beetle2 NE fly 7 92 7461 86 78 35.0 83.0 -7.0 -6.0 -27.0 15.0
+frame beetle2 NE air_attack 0 179 7461 83 67 46.0 68.0 -5.0 -2.0 -9.0 32.0
+frame beetle2 NE air_attack 1 263 7461 82 82 38.0 75.0 -4.0 6.0 -15.0 26.0
+frame beetle2 NE air_attack 2 346 7461 87 81 42.0 71.0 -5.0 9.0 3.0 18.0
+frame beetle2 NE air_attack 3 434 7461 81 84 36.0 76.0 -5.0 7.0 -15.0 25.0
+frame beetle2 NE air_attack 4 516 7461 87 81 42.0 71.0 -5.0 9.0 3.0 18.0
+frame beetle2 NE air_attack 5 604 7461 83 82 38.0 75.0 -5.0 6.0 -15.0 26.0
+frame beetle2 NE air_attack 6 688 7461 83 66 46.0 67.0 -5.0 -2.0 -9.0 32.0
+frame beetle2 NE air_attack 7 772 7461 87 71 49.0 76.0 -7.0 -6.0 -4.0 37.0
+frame beetle2 NE air_melee 0 860 7461 88 71 52.0 76.0 -7.0 -6.0 -7.0 35.0
+frame beetle2 NE air_melee 1 0 7546 94 76 49.0 81.0 -7.0 -6.0 -30.0 10.0
+frame beetle2 NE air_melee 2 95 7546 87 71 57.0 76.0 -7.0 -6.0 -32.0 29.0
+frame beetle2 NE air_melee 3 183 7546 87 72 32.0 76.0 -5.0 -5.0 6.0 54.0
+frame beetle2 NE air_melee 4 271 7546 87 68 33.0 72.0 -5.0 -5.0 5.0 52.0
+frame beetle2 NE air_melee 5 359 7546 90 63 42.0 64.0 -5.0 -2.0 2.0 40.0
+frame beetle2 NE air_melee 6 450 7546 93 75 40.0 79.0 -5.0 -5.0 -1.0 19.0
+frame beetle2 NE air_melee 7 544 7546 87 71 49.0 76.0 -7.0 -6.0 -4.0 37.0
+frame beetle2 NE air_death 0 632 7546 87 71 49.0 76.0 -7.0 -6.0 -4.0 37.0
+frame beetle2 NE air_death 1 720 7546 92 74 43.0 79.0 -7.0 -6.0 -4.0 48.0
+frame beetle2 NE air_death 2 813 7546 92 86 42.0 92.0 -8.0 -7.0 -25.0 49.0
+frame beetle2 NE air_death 3 906 7546 92 82 40.0 90.0 -11.0 -9.0 -23.0 51.0
+frame beetle2 NE air_death 4 0 7633 92 83 38.0 92.0 -11.0 -10.0 -21.0 53.0
+frame beetle2 NE air_death 5 93 7633 81 79 33.0 93.0 -15.0 -15.0 -18.0 46.0
+frame beetle2 NE air_death 6 175 7633 74 78 26.0 95.0 -18.0 -19.0 -15.0 45.0
+frame beetle2 NE air_death 7 250 7633 70 60 21.0 92.0 -33.0 -40.0 -12.0 48.0
+frame beetle2 NE land 0 321 7633 87 71 49.0 76.0 -7.0 -6.0 -4.0 37.0
+frame beetle2 NE land 1 409 7633 89 72 50.0 71.0 -11.0 0.0 -12.0 38.0
+frame beetle2 NE land 2 499 7633 88 75 50.0 66.0 -1.0 8.0 -11.0 37.0
+frame beetle2 NE land 3 588 7633 83 65 48.0 59.0 5.0 3.0 -11.0 34.0
+frame beetle2 NE land 4 672 7633 75 61 42.0 54.0 6.0 3.0 -11.0 24.0
+frame beetle2 NE land 5 748 7633 63 58 30.0 51.0 6.0 0.0 -11.0 18.0
+frame beetle2 NE land 6 812 7633 63 58 30.0 51.0 6.0 0.0 -11.0 18.0
+frame beetle2 NE land 7 876 7633 60 60 27.0 53.0 6.0 0.0 -11.0 18.0
+frame beetle2 NE land 8 937 7633 59 57 26.0 52.0 4.0 -4.0 -10.0 19.0
+frame beetle2 NE land 9 0 7717 59 57 26.0 52.0 4.0 -4.0 -10.0 19.0
+frame beetle2 N stand 0 60 7717 51 60 25.0 56.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N walk 0 112 7717 52 62 24.8 54.6 -5.6 6.4 2.2 11.2
+frame beetle2 N walk 1 165 7717 51 60 24.8 54.6 -3.6 4.4 -23.8 11.2
+frame beetle2 N walk 2 217 7717 52 59 25.8 56.6 -2.6 1.4 -24.8 11.2
+frame beetle2 N walk 3 270 7717 52 57 25.8 55.6 -0.6 0.4 -25.8 11.2
+frame beetle2 N walk 4 323 7717 52 57 25.8 54.6 1.4 0.4 -25.8 11.2
+frame beetle2 N walk 5 376 7717 52 59 25.8 55.6 -2.6 2.4 -25.8 11.2
+frame beetle2 N walk 6 429 7717 52 60 25.8 55.6 -4.6 3.4 -24.8 11.2
+frame beetle2 N walk 7 482 7717 51 62 24.8 55.6 -5.6 5.4 2.2 11.2
+frame beetle2 N attack 0 534 7717 55 60 29.0 56.0 -3.0 3.0 -25.0 12.0
+frame beetle2 N attack 1 590 7717 71 59 35.0 53.0 -3.0 5.0 -29.0 23.0
+frame beetle2 N attack 2 662 7717 68 56 34.0 50.0 -1.0 5.0 -27.0 18.0
+frame beetle2 N attack 3 731 7717 68 56 34.0 50.0 -1.0 5.0 -27.0 18.0
+frame beetle2 N attack 4 800 7717 68 56 34.0 50.0 -1.0 5.0 -27.0 18.0
+frame beetle2 N attack 5 869 7717 68 56 34.0 50.0 -1.0 5.0 -27.0 18.0
+frame beetle2 N attack 6 938 7717 55 56 29.0 52.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N attack 7 0 7780 51 60 25.0 56.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N melee 0 52 7780 51 59 25.0 55.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N melee 1 104 7780 51 56 25.0 52.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N melee 2 156 7780 51 60 25.0 56.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N melee 3 208 7780 51 57 25.0 53.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N melee 4 260 7780 51 57 25.0 53.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N melee 5 312 7780 51 60 25.0 56.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N melee 6 364 7780 51 61 25.0 57.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N melee 7 416 7780 51 60 25.0 56.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N special 0 468 7780 51 60 25.0 56.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N special 1 520 7780 51 60 25.0 56.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N special 2 572 7780 51 59 25.0 55.0 -3.0 3.0 -25.0 12.0
+frame beetle2 N special 3 624 7780 51 60 25.0 56.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N special 4 676 7780 51 60 25.0 56.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N special 5 728 7780 51 60 25.0 56.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N special 6 780 7780 51 60 25.0 56.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N special 7 832 7780 51 60 25.0 56.0 -3.0 3.0 -25.0 11.0
+frame beetle2 N death 0 884 7780 56 49 29.0 49.0 -1.0 -4.0 -21.0 12.0
+frame beetle2 N death 1 941 7780 64 48 33.0 52.0 -5.0 -14.0 -29.0 -9.0
+frame beetle2 N death 2 0 7842 68 44 36.0 49.0 -6.0 -7.0 -19.0 12.0
+frame beetle2 N death 3 69 7842 50 47 25.0 52.0 -6.0 -7.0 -18.0 13.0
+frame beetle2 N death 4 120 7842 52 44 26.0 45.0 -2.0 -4.0 -19.0 13.0
+frame beetle2 N death 5 173 7842 53 42 26.0 44.0 -3.0 -4.0 -19.0 12.0
+frame beetle2 N death 6 227 7842 51 44 25.0 46.0 -3.0 -4.0 -17.0 12.0
+frame beetle2 N death 7 279 7842 51 44 25.0 46.0 -3.0 -4.0 -17.0 12.0
+frame beetle2 N fly 0 331 7842 112 71 54.0 80.0 -10.0 -10.0 -24.0 27.0
+frame beetle2 N fly 1 444 7842 117 72 56.0 79.0 -9.0 -8.0 -24.0 27.0
+frame beetle2 N fly 2 562 7842 121 72 58.0 78.0 -7.0 -7.0 -24.0 27.0
+frame beetle2 N fly 3 684 7842 114 71 55.0 76.0 -6.0 -6.0 -24.0 27.0
+frame beetle2 N fly 4 799 7842 108 71 52.0 75.0 -5.0 -5.0 -24.0 27.0
+frame beetle2 N fly 5 0 7915 118 72 57.0 77.0 -6.0 -6.0 -24.0 27.0
+frame beetle2 N fly 6 119 7915 122 72 59.0 78.0 -7.0 -7.0 -24.0 27.0
+frame beetle2 N fly 7 242 7915 116 71 56.0 79.0 -9.0 -9.0 -24.0 27.0
+frame beetle2 N air_attack 0 359 7915 116 71 56.0 74.0 -4.0 -4.0 -24.0 27.0
+frame beetle2 N air_attack 1 476 7915 116 82 56.0 78.0 3.0 3.0 -24.0 27.0
+frame beetle2 N air_attack 2 593 7915 118 87 57.0 85.0 1.0 1.0 -27.0 30.0
+frame beetle2 N air_attack 3 712 7915 116 86 56.0 84.0 1.0 1.0 -27.0 30.0
+frame beetle2 N air_attack 4 829 7915 116 50 56.0 51.0 -2.0 -2.0 -24.0 27.0
+frame beetle2 N air_attack 5 0 8003 116 53 56.0 55.0 -3.0 -3.0 -25.0 28.0
+frame beetle2 N air_attack 6 117 8003 116 59 56.0 64.0 -6.0 -6.0 -25.0 28.0
+frame beetle2 N air_attack 7 234 8003 116 71 56.0 79.0 -9.0 -9.0 -24.0 27.0
+frame beetle2 N air_melee 0 351 8003 112 71 54.0 76.0 -6.0 -7.0 -24.0 27.0
+frame beetle2 N air_melee 1 464 8003 118 71 57.0 72.0 -2.0 -2.0 -25.0 28.0
+frame beetle2 N air_melee 2 583 8003 110 71 53.0 69.0 1.0 1.0 -25.0 28.0
+frame beetle2 N air_melee 3 694 8003 119 71 57.0 69.0 1.0 1.0 -25.0 28.0
+frame beetle2 N air_melee 4 814 8003 112 71 54.0 74.0 -4.0 -4.0 -24.0 27.0
+frame beetle2 N air_melee 5 0 8075 118 73 57.0 80.0 -8.0 -8.0 -22.0 25.0
+frame beetle2 N air_melee 6 119 8075 110 73 53.0 83.0 -11.0 -11.0 -22.0 25.0
+frame beetle2 N air_melee 7 230 8075 119 72 58.0 80.0 -9.0 -9.0 -24.0 27.0
+frame beetle2 N air_death 0 350 8075 118 71 57.0 80.0 -10.0 -10.0 -24.0 27.0
+frame beetle2 N air_death 1 469 8075 116 91 56.0 78.0 10.0 12.0 -16.0 19.0
+frame beetle2 N air_death 2 586 8075 123 120 59.0 81.0 34.0 38.0 -3.0 7.0
+frame beetle2 N air_death 3 710 8075 120 112 58.0 81.0 29.0 30.0 -6.0 9.0
+frame beetle2 N air_death 4 831 8075 121 113 58.0 81.0 31.0 31.0 -4.0 7.0
+frame beetle2 N air_death 5 0 8196 121 115 58.0 82.0 18.0 32.0 -3.0 7.0
+frame beetle2 N air_death 6 122 8196 79 67 29.0 83.0 -18.0 -17.0 -23.0 26.0
+frame beetle2 N air_death 7 202 8196 50 35 23.0 71.0 -37.0 -37.0 -13.0 15.0
+frame beetle2 N land 0 253 8196 116 71 56.0 79.0 -9.0 -9.0 -24.0 27.0
+frame beetle2 N land 1 370 8196 118 74 57.0 76.0 -4.0 -3.0 -26.0 26.0
+frame beetle2 N land 2 489 8196 117 74 56.0 70.0 -1.0 3.0 -27.0 19.0
+frame beetle2 N land 3 607 8196 112 71 54.0 64.0 -1.0 6.0 -28.0 13.0
+frame beetle2 N land 4 720 8196 92 66 44.0 59.0 -1.0 6.0 -28.0 12.0
+frame beetle2 N land 5 813 8196 58 65 29.0 58.0 -1.0 6.0 -28.0 12.0
+frame beetle2 N land 6 872 8196 57 65 28.0 58.0 -1.0 6.0 -28.0 12.0
+frame beetle2 N land 7 930 8196 57 63 28.0 57.0 -1.0 5.0 -28.0 11.0
+frame beetle2 N land 8 0 8312 54 62 26.0 57.0 -2.0 4.0 -26.0 11.0
+frame beetle2 N land 9 55 8312 51 60 25.0 56.0 -3.0 3.0 -25.0 11.0
+frame beetle2 NW stand 0 107 8312 59 57 32.0 52.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW walk 0 167 8312 56 58 28.9 51.1 -4.1 5.9 3.1 13.1
+frame beetle2 NW walk 1 224 8312 58 57 29.9 52.1 -4.1 3.9 -18.9 12.1
+frame beetle2 NW walk 2 283 8312 60 56 31.9 53.1 -3.1 1.9 -17.9 10.1
+frame beetle2 NW walk 3 344 8312 64 55 33.9 52.1 -2.1 1.9 -15.9 8.1
+frame beetle2 NW walk 4 409 8312 67 55 35.9 51.1 -1.1 2.9 -14.9 7.1
+frame beetle2 NW walk 5 477 8312 63 56 33.9 51.1 -4.1 3.9 -15.9 8.1
+frame beetle2 NW walk 6 541 8312 59 59 31.9 53.1 -6.1 4.9 2.1 10.1
+frame beetle2 NW walk 7 601 8312 58 58 30.9 52.1 -5.1 4.9 2.1 12.1
+frame beetle2 NW attack 0 660 8312 65 54 38.0 49.0 2.0 4.0 -19.0 10.0
+frame beetle2 NW attack 1 726 8312 78 66 38.0 57.0 3.0 8.0 -19.0 23.0
+frame beetle2 NW attack 2 805 8312 78 68 38.0 58.0 2.0 9.0 -19.0 23.0
+frame beetle2 NW attack 3 884 8312 83 68 43.0 58.0 2.0 9.0 -19.0 23.0
+frame beetle2 NW attack 4 0 8381 72 66 32.0 57.0 3.0 8.0 -19.0 23.0
+frame beetle2 NW attack 5 73 8381 75 57 36.0 52.0 2.0 4.0 -19.0 19.0
+frame beetle2 NW attack 6 149 8381 61 52 32.0 47.0 1.0 4.0 -19.0 10.0
+frame beetle2 NW attack 7 211 8381 59 57 32.0 52.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW melee 0 271 8381 59 57 32.0 52.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW melee 1 331 8381 61 56 32.0 51.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW melee 2 393 8381 61 52 34.0 47.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW melee 3 455 8381 66 51 39.0 46.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW melee 4 522 8381 65 51 38.0 46.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW melee 5 588 8381 60 53 33.0 48.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW melee 6 649 8381 59 57 32.0 52.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW melee 7 709 8381 59 57 32.0 52.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW special 0 769 8381 64 57 32.0 52.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW special 1 834 8381 62 57 35.0 52.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW special 2 897 8381 66 62 39.0 57.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW special 3 964 8381 59 57 32.0 52.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW special 4 0 8448 64 57 32.0 52.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW special 5 65 8448 59 57 32.0 52.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW special 6 125 8448 59 57 32.0 52.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW special 7 185 8448 59 57 32.0 52.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW death 0 245 8448 64 48 36.0 46.0 -6.0 1.0 -17.0 8.0
+frame beetle2 NW death 1 310 8448 56 37 30.0 38.0 -3.0 -2.0 -9.0 21.0
+frame beetle2 NW death 2 367 8448 62 37 35.0 42.0 -8.0 -6.0 -23.0 20.0
+frame beetle2 NW death 3 430 8448 58 47 29.0 50.0 -5.0 -4.0 -7.0 20.0
+frame beetle2 NW death 4 489 8448 60 49 31.0 51.0 -3.0 -3.0 -9.0 24.0
+frame beetle2 NW death 5 550 8448 59 50 30.0 49.0 -1.0 0.0 -9.0 23.0
+frame beetle2 NW death 6 610 8448 60 49 31.0 50.0 -2.0 -2.0 -9.0 23.0
+frame beetle2 NW death 7 671 8448 60 49 31.0 49.0 -2.0 -1.0 -8.0 22.0
+frame beetle2 NW fly 0 732 8448 76 77 25.0 76.0 0.0 -6.0 -23.0 4.0
+frame beetle2 NW fly 1 809 8448 86 72 35.0 75.0 -4.0 -5.0 -35.0 4.0
+frame beetle2 NW fly 2 896 8448 85 83 51.0 85.0 -3.0 -3.0 -15.0 27.0
+frame beetle2 NW fly 3 0 8532 87 76 49.0 77.0 -2.0 -2.0 -15.0 4.0
+frame beetle2 NW fly 4 88 8532 80 75 29.0 72.0 2.0 -2.0 -29.0 4.0
+frame beetle2 NW fly 5 169 8532 78 77 27.0 74.0 2.0 -3.0 -27.0 4.0
+frame beetle2 NW fly 6 248 8532 91 74 50.0 77.0 -4.0 -4.0 -15.0 4.0
+frame beetle2 NW fly 7 340 8532 86 78 50.0 83.0 -6.0 -6.0 -15.0 27.0
+frame beetle2 NW air_attack 0 427 8532 83 67 36.0 68.0 -2.0 -5.0 -32.0 9.0
+frame beetle2 NW air_attack 1 511 8532 82 82 43.0 75.0 6.0 -4.0 -26.0 15.0
+frame beetle2 NW air_attack 2 594 8532 87 81 44.0 71.0 9.0 -5.0 -18.0 -3.0
+frame beetle2 NW air_attack 3 682 8532 81 84 44.0 76.0 7.0 -5.0 -25.0 15.0
+frame beetle2 NW air_attack 4 764 8532 87 81 44.0 71.0 9.0 -5.0 -18.0 -3.0
+frame beetle2 NW air_attack 5 852 8532 83 82 44.0 75.0 6.0 -5.0 -26.0 15.0
+frame beetle2 NW air_attack 6 936 8532 83 66 36.0 67.0 -2.0 -5.0 -32.0 9.0
+frame beetle2 NW air_attack 7 0 8617 87 71 37.0 76.0 -6.0 -6.0 -37.0 4.0
+frame beetle2 NW air_melee 0 88 8617 88 71 35.0 76.0 -6.0 -7.0 -35.0 7.0
+frame beetle2 NW air_melee 1 177 8617 94 76 44.0 81.0 -6.0 -6.0 -10.0 30.0
+frame beetle2 NW air_melee 2 272 8617 87 71 29.0 76.0 -6.0 -6.0 -29.0 32.0
+frame beetle2 NW air_melee 3 360 8617 87 72 54.0 76.0 -5.0 -5.0 -54.0 -6.0
+frame beetle2 NW air_melee 4 448 8617 87 68 53.0 72.0 -5.0 -5.0 -52.0 -5.0
+frame beetle2 NW air_melee 5 536 8617 90 63 47.0 64.0 -2.0 -5.0 -40.0 -2.0
+frame beetle2 NW air_melee 6 627 8617 93 75 52.0 79.0 -5.0 -5.0 -19.0 1.0
+frame beetle2 NW air_melee 7 721 8617 87 71 37.0 76.0 -6.0 -6.0 -37.0 4.0
+frame beetle2 NW air_death 0 809 8617 87 71 37.0 76.0 -6.0 -6.0 -37.0 4.0
+frame beetle2 NW air_death 1 897 8617 92 74 48.0 79.0 -6.0 -6.0 -48.0 4.0
+frame beetle2 NW air_death 2 0 8694 92 86 49.0 92.0 -7.0 -7.0 -49.0 25.0
+frame beetle2 NW air_death 3 93 8694 92 82 51.0 90.0 -9.0 -10.0 -51.0 23.0
+frame beetle2 NW air_death 4 186 8694 92 83 53.0 92.0 -10.0 -10.0 -53.0 21.0
+frame beetle2 NW air_death 5 279 8694 81 79 47.0 93.0 -16.0 -15.0 -46.0 18.0
+frame beetle2 NW air_death 6 361 8694 74 78 47.0 95.0 -19.0 -18.0 -45.0 15.0
+frame beetle2 NW air_death 7 436 8694 70 60 48.0 92.0 -40.0 -33.0 -48.0 12.0
+frame beetle2 NW land 0 507 8694 87 71 37.0 76.0 -6.0 -6.0 -37.0 4.0
+frame beetle2 NW land 1 595 8694 89 72 38.0 71.0 0.0 -11.0 -38.0 12.0
+frame beetle2 NW land 2 685 8694 88 75 37.0 66.0 8.0 -1.0 -37.0 11.0
+frame beetle2 NW land 3 774 8694 83 65 34.0 59.0 2.0 5.0 -34.0 11.0
+frame beetle2 NW land 4 858 8694 75 61 32.0 54.0 3.0 6.0 -24.0 11.0
+frame beetle2 NW land 5 934 8694 63 58 32.0 51.0 -2.0 6.0 -18.0 11.0
+frame beetle2 NW land 6 0 8781 63 58 32.0 51.0 -2.0 6.0 -18.0 11.0
+frame beetle2 NW land 7 64 8781 60 60 32.0 53.0 -2.0 6.0 -18.0 11.0
+frame beetle2 NW land 8 125 8781 59 57 32.0 52.0 -4.0 4.0 -19.0 10.0
+frame beetle2 NW land 9 185 8781 59 57 32.0 52.0 -4.0 4.0 -19.0 10.0
+frame beetle2 W stand 0 245 8781 60 47 32.0 46.0 0.0 0.0 -22.0 24.0
+frame beetle2 W walk 0 306 8781 61 47 32.1 44.3 1.7 -0.3 -17.1 27.9
+frame beetle2 W walk 1 368 8781 60 47 32.1 45.3 0.7 0.7 -19.1 25.9
+frame beetle2 W walk 2 429 8781 60 48 32.1 46.3 0.7 0.7 -21.1 23.9
+frame beetle2 W walk 3 490 8781 60 47 32.1 45.3 -1.3 0.7 -24.1 20.9
+frame beetle2 W walk 4 551 8781 61 47 32.1 44.3 -1.3 1.7 -27.1 19.9
+frame beetle2 W walk 5 613 8781 60 46 32.1 45.3 -1.3 -0.3 -24.1 21.9
+frame beetle2 W walk 6 674 8781 60 47 32.1 46.3 -1.3 -0.3 -21.1 24.9
+frame beetle2 W walk 7 735 8781 60 46 32.1 45.3 -0.3 -0.3 -21.1 25.9
+frame beetle2 W attack 0 796 8781 66 58 35.0 57.0 0.0 -2.0 -22.0 24.0
+frame beetle2 W attack 1 863 8781 65 64 35.0 58.0 5.0 5.0 -22.0 24.0
+frame beetle2 W attack 2 929 8781 65 64 35.0 58.0 5.0 5.0 -22.0 24.0
+frame beetle2 W attack 3 0 8846 52 64 22.0 58.0 5.0 5.0 -22.0 24.0
+frame beetle2 W attack 4 53 8846 52 64 22.0 58.0 5.0 5.0 -22.0 24.0
+frame beetle2 W attack 5 106 8846 65 60 34.0 59.0 0.0 -1.0 -22.0 24.0
+frame beetle2 W attack 6 172 8846 64 53 33.0 52.0 0.0 -2.0 -22.0 24.0
+frame beetle2 W attack 7 237 8846 60 47 32.0 46.0 0.0 0.0 -22.0 24.0
+frame beetle2 W melee 0 298 8846 60 48 31.0 47.0 0.0 0.0 -22.0 24.0
+frame beetle2 W melee 1 359 8846 60 51 26.0 50.0 0.0 -2.0 -19.0 24.0
+frame beetle2 W melee 2 420 8846 60 50 26.0 49.0 0.0 -2.0 -17.0 24.0
+frame beetle2 W melee 3 481 8846 67 47 42.0 46.0 0.0 0.0 -22.0 24.0
+frame beetle2 W melee 4 549 8846 67 47 41.0 46.0 0.0 0.0 -22.0 24.0
+frame beetle2 W melee 5 617 8846 66 47 39.0 46.0 0.0 0.0 -22.0 24.0
+frame beetle2 W melee 6 684 8846 61 47 33.0 46.0 0.0 0.0 -22.0 24.0
+frame beetle2 W melee 7 746 8846 60 47 32.0 46.0 0.0 0.0 -22.0 24.0
+frame beetle2 W special 0 807 8846 60 48 31.0 47.0 0.0 0.0 -22.0 24.0
+frame beetle2 W special 1 868 8846 64 53 34.0 52.0 0.0 0.0 -22.0 24.0
+frame beetle2 W special 2 933 8846 60 49 30.0 48.0 0.0 -1.0 -22.0 24.0
+frame beetle2 W special 3 0 8911 60 49 32.0 48.0 0.0 0.0 -22.0 24.0
+frame beetle2 W special 4 61 8911 60 49 34.0 48.0 0.0 0.0 -22.0 24.0
+frame beetle2 W special 5 122 8911 60 48 33.0 47.0 0.0 0.0 -22.0 24.0
+frame beetle2 W special 6 183 8911 60 47 32.0 46.0 0.0 0.0 -22.0 24.0
+frame beetle2 W special 7 244 8911 60 47 32.0 46.0 0.0 0.0 -22.0 24.0
+frame beetle2 W death 0 305 8911 61 44 34.0 53.0 -10.0 -10.0 -18.0 20.0
+frame beetle2 W death 1 367 8911 61 40 34.0 45.0 -7.0 -6.0 -17.0 6.0
+frame beetle2 W death 2 429 8911 61 40 34.0 42.0 -4.0 -3.0 -19.0 20.0
+frame beetle2 W death 3 491 8911 60 47 33.0 54.0 -8.0 -8.0 -33.0 22.0
+frame beetle2 W death 4 552 8911 60 47 33.0 53.0 -7.0 -7.0 -33.0 22.0
+frame beetle2 W death 5 613 8911 60 47 33.0 51.0 -5.0 -5.0 -33.0 22.0
+frame beetle2 W death 6 674 8911 60 48 33.0 51.0 -4.0 -4.0 -33.0 22.0
+frame beetle2 W death 7 735 8911 60 47 33.0 51.0 -5.0 -5.0 -33.0 22.0
+frame beetle2 W fly 0 796 8911 75 68 38.0 71.5 -14.5 -4.5 -4.0 21.0
+frame beetle2 W fly 1 872 8911 75 60 38.0 71.5 -15.5 -12.5 -21.0 32.0
+frame beetle2 W fly 2 0 8980 83 74 38.0 86.5 -15.5 -13.5 -21.0 25.0
+frame beetle2 W fly 3 84 8980 75 84 38.0 87.5 -11.5 -4.5 -4.0 23.0
+frame beetle2 W fly 4 160 8980 75 68 38.0 72.5 -15.5 -5.5 -4.0 20.0
+frame beetle2 W fly 5 236 8980 75 60 38.0 71.5 -15.5 -12.5 -21.0 32.0
+frame beetle2 W fly 6 312 8980 83 74 38.0 85.5 -14.5 -12.5 -21.0 25.0
+frame beetle2 W fly 7 396 8980 75 85 38.0 85.5 -12.5 -1.5 -4.0 23.0
+frame beetle2 W air_attack 0 472 8980 77 71 36.0 70.5 -0.5 -2.5 -4.0 11.0
+frame beetle2 W air_attack 1 550 8980 84 81 33.0 83.5 -13.5 -3.5 3.0 34.0
+frame beetle2 W air_attack 2 635 8980 85 76 29.0 87.5 -12.5 -15.5 7.0 49.0
+frame beetle2 W air_attack 3 721 8980 106 75 50.0 74.5 -4.5 -0.5 17.0 33.0
+frame beetle2 W air_attack 4 828 8980 105 79 51.0 84.5 -12.5 -6.5 8.0 41.0
+frame beetle2 W air_attack 5 934 8980 85 75 31.0 86.5 -12.5 -14.5 5.0 48.0
+frame beetle2 W air_attack 6 0 9066 81 73 35.0 72.5 -0.5 -0.5 2.0 17.0
+frame beetle2 W air_attack 7 82 9066 75 84 38.0 85.5 -9.5 -2.5 -4.0 23.0
+frame beetle2 W air_melee 0 158 9066 75 78 34.0 86.5 -15.5 -9.5 -16.0 28.0
+frame beetle2 W air_melee 1 234 9066 75 74 30.0 87.5 -15.5 -14.5 -10.0 38.0
+frame beetle2 W air_melee 2 310 9066 75 85 28.0 88.5 -10.5 -4.5 -1.0 27.0
+frame beetle2 W air_melee 3 386 9066 89 84 63.0 83.5 -5.5 -0.5 -10.0 6.0
+frame beetle2 W air_melee 4 476 9066 88 78 62.0 83.5 -13.5 -6.5 -19.0 21.0
+frame beetle2 W air_melee 5 565 9066 88 74 60.0 84.5 -11.5 -11.5 -21.0 23.0
+frame beetle2 W air_melee 6 654 9066 84 84 53.0 84.5 -6.5 -1.5 -8.0 11.0
+frame beetle2 W air_melee 7 739 9066 75 84 38.0 85.5 -9.5 -2.5 -4.0 23.0
+frame beetle2 W air_death 0 815 9066 78 74 40.0 83.5 -12.5 -10.5 -23.0 24.0
+frame beetle2 W air_death 1 894 9066 75 61 41.0 68.5 -9.5 -8.5 -24.0 22.0
+frame beetle2 W air_death 2 0 9152 75 85 43.0 80.5 -4.5 3.5 -9.0 19.0
+frame beetle2 W air_death 3 76 9152 98 114 45.0 99.5 12.5 13.5 -41.0 50.0
+frame beetle2 W air_death 4 175 9152 124 116 57.0 95.5 17.5 19.5 -46.0 57.0
+frame beetle2 W air_death 5 300 9152 136 112 62.0 89.5 12.5 21.5 -37.0 62.0
+frame beetle2 W air_death 6 437 9152 111 113 51.0 90.5 9.5 21.5 -37.0 20.0
+frame beetle2 W air_death 7 549 9152 86 34 36.0 88.5 -55.5 -69.5 -36.0 -35.0
+frame beetle2 W land 0 636 9152 75 86 38.0 87.5 -9.5 -2.5 -20.0 24.0
+frame beetle2 W land 1 712 9152 75 90 38.0 87.5 -5.5 1.5 -22.0 25.0
+frame beetle2 W land 2 788 9152 73 88 36.0 72.5 6.5 14.5 3.0 17.0
+frame beetle2 W land 3 862 9152 71 83 34.0 73.5 2.5 8.5 -22.0 25.0
+frame beetle2 W land 4 934 9152 70 67 33.0 59.5 2.5 6.5 -22.0 25.0
+frame beetle2 W land 5 0 9269 68 52 33.0 48.5 2.5 2.5 -23.0 25.0
+frame beetle2 W land 6 69 9269 65 54 32.0 50.5 2.5 1.5 -22.0 25.0
+frame beetle2 W land 7 135 9269 62 49 32.0 45.5 2.5 2.5 -22.0 25.0
+frame beetle2 W land 8 198 9269 60 46 32.0 44.5 0.5 0.5 -23.0 25.0
+frame beetle2 W land 9 259 9269 60 47 32.0 45.5 0.5 0.5 -22.0 24.0
+frame beetle2 SW stand 0 320 9269 59 54 30.0 53.0 0.0 0.0 -17.0 18.0
+frame beetle2 SW walk 0 380 9269 62 53 31.1 51.1 -1.1 0.9 -21.1 12.9
+frame beetle2 SW walk 1 443 9269 61 52 31.1 52.1 -1.1 -1.1 -24.1 14.9
+frame beetle2 SW walk 2 505 9269 59 52 31.1 53.1 -2.1 -2.1 -24.1 16.9
+frame beetle2 SW walk 3 565 9269 56 53 31.1 52.1 -0.1 -2.1 -17.1 18.9
+frame beetle2 SW walk 4 622 9269 55 55 31.1 51.1 2.9 -0.1 -9.1 18.9
+frame beetle2 SW walk 5 678 9269 56 55 30.1 52.1 1.9 0.9 -7.1 15.9
+frame beetle2 SW walk 6 735 9269 58 55 30.1 53.1 0.9 0.9 -5.1 14.9
+frame beetle2 SW walk 7 794 9269 61 54 31.1 52.1 0.9 0.9 -18.1 14.9
+frame beetle2 SW attack 0 856 9269 73 59 36.0 58.0 0.0 0.0 -36.0 18.0
+frame beetle2 SW attack 1 930 9269 75 60 38.0 57.0 0.0 2.0 -38.0 36.0
+frame beetle2 SW attack 2 0 9330 80 60 43.0 57.0 0.0 2.0 -43.0 36.0
+frame beetle2 SW attack 3 81 9330 75 60 38.0 57.0 0.0 2.0 -36.0 36.0
+frame beetle2 SW attack 4 157 9330 75 60 38.0 57.0 0.0 2.0 -36.0 36.0
+frame beetle2 SW attack 5 233 9330 72 59 36.0 58.0 0.0 0.0 -22.0 35.0
+frame beetle2 SW attack 6 306 9330 61 57 32.0 56.0 0.0 0.0 -22.0 18.0
+frame beetle2 SW attack 7 368 9330 59 54 30.0 53.0 0.0 0.0 -17.0 18.0
+frame beetle2 SW melee 0 428 9330 59 56 30.0 55.0 0.0 -1.0 -5.0 18.0
+frame beetle2 SW melee 1 488 9330 59 57 30.0 56.0 0.0 -2.0 -5.0 18.0
+frame beetle2 SW melee 2 548 9330 60 57 30.0 56.0 0.0 -4.0 -5.0 18.0
+frame beetle2 SW melee 3 609 9330 70 51 41.0 50.0 -1.0 0.0 -41.0 18.0
+frame beetle2 SW melee 4 680 9330 69 51 40.0 50.0 -1.0 0.0 -40.0 18.0
+frame beetle2 SW melee 5 750 9330 69 52 40.0 51.0 0.0 0.0 -22.0 18.0
+frame beetle2 SW melee 6 820 9330 65 53 36.0 52.0 0.0 0.0 -17.0 18.0
+frame beetle2 SW melee 7 886 9330 59 54 30.0 53.0 0.0 0.0 -17.0 18.0
+frame beetle2 SW special 0 946 9330 59 53 30.0 52.0 0.0 0.0 -23.0 18.0
+frame beetle2 SW special 1 0 9391 59 55 30.0 54.0 0.0 0.0 -5.0 18.0
+frame beetle2 SW special 2 60 9391 58 56 29.0 55.0 0.0 -1.0 -5.0 18.0
+frame beetle2 SW special 3 119 9391 58 56 29.0 55.0 0.0 -1.0 -5.0 18.0
+frame beetle2 SW special 4 178 9391 59 56 30.0 55.0 0.0 0.0 -5.0 18.0
+frame beetle2 SW special 5 238 9391 59 55 30.0 54.0 0.0 0.0 -5.0 18.0
+frame beetle2 SW special 6 298 9391 59 55 30.0 54.0 0.0 0.0 -5.0 18.0
+frame beetle2 SW special 7 358 9391 59 55 30.0 54.0 0.0 0.0 -5.0 18.0
+frame beetle2 SW death 0 418 9391 62 50 33.0 55.0 -6.0 -6.0 -19.0 18.0
+frame beetle2 SW death 1 481 9391 59 44 32.0 43.0 0.0 -3.0 -32.0 6.0
+frame beetle2 SW death 2 541 9391 60 52 31.0 54.0 -3.0 -4.0 -31.0 14.0
+frame beetle2 SW death 3 602 9391 62 53 31.0 53.0 -1.0 -4.0 -31.0 12.0
+frame beetle2 SW death 4 665 9391 60 53 31.0 52.0 0.0 -3.0 -31.0 12.0
+frame beetle2 SW death 5 726 9391 59 53 31.0 51.0 1.0 -2.0 -31.0 12.0
+frame beetle2 SW death 6 786 9391 59 53 31.0 51.0 1.0 -2.0 -31.0 12.0
+frame beetle2 SW death 7 846 9391 59 53 31.0 51.0 1.0 -2.0 -31.0 12.0
+frame beetle2 SW fly 0 906 9391 88 64 46.0 84.0 -21.0 -21.0 -16.0 41.0
+frame beetle2 SW fly 1 0 9456 101 63 49.0 82.0 -20.0 -20.0 -16.0 19.0
+frame beetle2 SW fly 2 102 9456 95 70 41.0 88.0 -20.0 -19.0 -16.0 19.0
+frame beetle2 SW fly 3 198 9456 104 63 50.0 80.0 -18.0 -18.0 -16.0 51.0
+frame beetle2 SW fly 4 303 9456 84 68 46.0 80.0 -18.0 -13.0 -4.0 37.0
+frame beetle2 SW fly 5 388 9456 90 63 47.0 81.0 -19.0 -19.0 -16.0 42.0
+frame beetle2 SW fly 6 479 9456 102 67 47.0 86.0 -21.0 -20.0 -16.0 19.0
+frame beetle2 SW fly 7 582 9456 99 63 48.0 84.0 -22.0 -22.0 -16.0 49.0
+frame beetle2 SW air_attack 0 682 9456 115 59 67.0 73.0 -20.0 -15.0 -27.0 47.0
+frame beetle2 SW air_attack 1 798 9456 98 69 67.0 72.0 -15.0 -4.0 14.0 30.0
+frame beetle2 SW air_attack 2 897 9456 96 68 63.0 72.0 -5.0 -7.0 -63.0 32.0
+frame beetle2 SW air_attack 3 0 9527 113 72 66.0 74.0 -3.0 -15.0 -66.0 -62.0
+frame beetle2 SW air_attack 4 114 9527 102 60 54.0 72.0 -18.0 -13.0 -46.0 47.0
+frame beetle2 SW air_attack 5 217 9527 78 70 47.0 73.0 -20.0 -4.0 15.0 30.0
+frame beetle2 SW air_attack 6 296 9527 78 70 41.0 84.0 -22.0 -15.0 -4.0 35.0
+frame beetle2 SW air_attack 7 375 9527 99 63 48.0 84.0 -22.0 -22.0 -16.0 49.0
+frame beetle2 SW air_melee 0 475 9527 82 63 42.0 86.0 -24.0 -24.0 -14.0 39.0
+frame beetle2 SW air_melee 1 558 9527 88 63 41.0 87.0 -25.0 -25.0 -12.0 45.0
+frame beetle2 SW air_melee 2 647 9527 101 70 39.0 95.0 -26.0 -26.0 -10.0 25.0
+frame beetle2 SW air_melee 3 749 9527 104 80 55.0 94.0 -16.0 -15.0 -55.0 9.0
+frame beetle2 SW air_melee 4 854 9527 99 63 56.0 79.0 -18.0 -17.0 -53.0 42.0
+frame beetle2 SW air_melee 5 0 9608 86 63 50.0 80.0 -18.0 -18.0 -21.0 34.0
+frame beetle2 SW air_melee 6 87 9608 102 69 48.0 88.0 -20.0 -20.0 -18.0 16.0
+frame beetle2 SW air_melee 7 190 9608 99 63 48.0 84.0 -22.0 -22.0 -16.0 49.0
+frame beetle2 SW air_death 0 290 9608 136 118 79.0 91.0 26.0 -22.0 -79.0 -60.0
+frame beetle2 SW air_death 1 427 9608 136 133 79.0 109.0 23.0 -22.0 -79.0 -48.0
+frame beetle2 SW air_death 2 564 9608 139 128 79.0 106.0 21.0 -22.0 -79.0 -59.0
+frame beetle2 SW air_death 3 704 9608 130 124 72.0 109.0 14.0 -22.0 -72.0 -56.0
+frame beetle2 SW air_death 4 835 9608 127 123 69.0 111.0 11.0 -23.0 -69.0 -55.0
+frame beetle2 SW air_death 5 0 9742 92 82 33.0 111.0 -30.0 -30.0 -22.0 16.0
+frame beetle2 SW air_death 6 93 9742 89 70 31.0 104.0 -36.0 -35.0 -22.0 15.0
+frame beetle2 SW air_death 7 183 9742 46 22 21.0 71.0 -50.0 -52.0 -21.0 24.0
+frame beetle2 SW land 0 230 9742 99 63 48.0 84.0 -22.0 -22.0 -16.0 49.0
+frame beetle2 SW land 1 330 9742 101 77 49.0 86.0 -10.0 -10.0 -4.0 18.0
+frame beetle2 SW land 2 432 9742 101 72 49.0 73.0 -2.0 -3.0 -4.0 18.0
+frame beetle2 SW land 3 534 9742 95 73 45.0 70.0 1.0 2.0 -22.0 18.0
+frame beetle2 SW land 4 630 9742 80 63 36.0 60.0 1.0 2.0 -5.0 19.0
+frame beetle2 SW land 5 711 9742 63 58 31.0 55.0 2.0 2.0 -26.0 19.0
+frame beetle2 SW land 6 775 9742 62 57 32.0 54.0 2.0 2.0 -22.0 19.0
+frame beetle2 SW land 7 838 9742 60 56 30.0 53.0 2.0 2.0 -5.0 18.0
+frame beetle2 SW land 8 899 9742 59 54 30.0 53.0 0.0 0.0 -17.0 18.0
+frame beetle2 SW land 9 959 9742 59 54 30.0 53.0 0.0 0.0 -17.0 18.0
+effect beetle2 shot 0 0 9825 23 7 11.5 3.5
+effect beetle2 shot 1 24 9825 22 11 11.0 5.5
+effect beetle2 shot 2 47 9825 18 18 9.0 9.0
+effect beetle2 shot 3 66 9825 11 22 5.5 11.0
+effect beetle2 shot 4 78 9825 7 23 3.5 11.5
+effect beetle2 shot 5 86 9825 12 22 6.0 11.0
+effect beetle2 shot 6 99 9825 18 18 9.0 9.0
+effect beetle2 shot 7 118 9825 22 11 11.0 5.5
+effect beetle2 shot 8 141 9825 23 7 11.5 3.5
+effect beetle2 shot 9 165 9825 22 11 11.0 5.5
+effect beetle2 shot 10 188 9825 18 18 9.0 9.0
+effect beetle2 shot 11 207 9825 11 22 5.5 11.0
+effect beetle2 shot 12 219 9825 7 23 3.5 11.5
+effect beetle2 shot 13 227 9825 11 22 5.5 11.0
+effect beetle2 shot 14 239 9825 18 18 9.0 9.0
+effect beetle2 shot 15 258 9825 22 12 11.0 6.0
+effect beetle2 hit 0 281 9825 12 12 6.0 12.0
+effect beetle2 hit 1 294 9825 20 19 10.0 15.5
+prop patch 315 9825 28 30 14.0 31.0

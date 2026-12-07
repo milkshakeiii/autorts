@@ -16,7 +16,9 @@
 //! - `--sprites`: show the sprite demo instead: the sprite test's units on two sides,
 //!   the Megabeast and its scouts mining while red scouts and Dinosaurs come for them,
 //!   round after round. Select to move, attack a red unit or mine a patch, and with F,
-//!   attack, with D, gore, with S, flare, and with G, work.
+//!   attack, with D, gore, with S, flare, and with G, work. Tab swaps the Megabeast for the
+//!   2x2 beetle, or back; T has the beetle take off, or land. `--beetle`: start with the
+//!   beetle.
 //! - `--sandbox`: the sprite demo's units on one side, to move, jump and act, as the
 //!   sprite demo was before its battle. Without a window (`--frames`, `--screenshot`)
 //!   they follow a script, jumping the cliffs and attacking at each stop.
@@ -71,6 +73,7 @@ fn main() -> ExitCode {
     let mut faction: Option<usize> = None;
     let mut walks = false;
     let mut showcase = false;
+    let mut beetle = false;
     let mut frames: Option<PathBuf> = None;
     let mut every: u64 = 12;
     while let Some(a) = args.next() {
@@ -79,6 +82,7 @@ fn main() -> ExitCode {
             "--map" => map_path = Some(value().into()),
             "--movement" => movement = true,
             "--sprites" => sprites = true,
+            "--beetle" => beetle = true,
             "--fight" => match value().parse() {
                 Ok(n) => fight = Some(n),
                 Err(_) => return fail("--fight needs a number from 1 to 6"),
@@ -118,7 +122,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --watch [--seed N] | --economy | --movement | --sprites | --sandbox | --showcase | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --watch [--seed N] | --economy | --movement | --sprites [--beetle] | --sandbox | --showcase | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.
@@ -140,7 +144,7 @@ fn main() -> ExitCode {
         None if walks => Scene::walks(),
         None if showcase => Scene::showcase(),
         None if sandbox => Scene::sprites(frames.is_some() || shot.is_some()),
-        None if sprites => Scene::battle(),
+        None if sprites => Scene::battle(beetle),
         None if fight.is_some() => match Scene::fight(fight.unwrap()) {
             Some(s) => s,
             None => return fail("--fight needs a number from 1 to 6"),

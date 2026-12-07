@@ -18,6 +18,12 @@
 //! section 3), and a unit that stops stands in its last facing. The walks scene
 //! (`walks`, `--walks`) shows every facing's walk at other paces too (`Pace`).
 //!
+//! The 2x2 beetle walks, and flies: T has it take off where it stands, or land. In the air
+//! the sim moves it as a flier, straight over cliffs and water, and it lands where it can
+//! stand, flying on to the nearest such ground first (`Wing`). Its horn flies straight,
+//! point-first. Henry: "yes and make it easy for me to switch between the megabeast and the
+//! beetle in the demo": in the battle, Tab swaps one for the other.
+//!
 //! The scout and the Dinosaur jump cliffs (`jumps`); the Megabeast, which has no jump,
 //! takes the ramp. The sim doesn't know about jumps yet, so the demo plans a jumper's
 //! way and moves it itself from the last tile before a cliff to the first one past it,
@@ -30,7 +36,7 @@ use std::collections::VecDeque;
 use std::f32::consts::{SQRT_2, TAU};
 
 use autorts_sim::map::{Map, TILE_PX, Tile};
-use autorts_sim::terrain::{Pos, SUB, WALK};
+use autorts_sim::terrain::{FLY, Pos, SUB, WALK};
 use autorts_sim::world::{TICKS_PER_SECOND, UnitKind, World, radius_px};
 
 use crate::font::{text, text_shadowed};
@@ -63,7 +69,7 @@ const MAP: &str = "\
 ";
 
 /// Where each unit starts: (sprite name, how many, tile).
-const SPAWNS: [(&str, usize, i32, i32); 3] = [("scout", 6, 9, 6), ("dinosaur", 2, 14, 12), ("megabeast", 1, 28, 3)];
+const SPAWNS: [(&str, usize, i32, i32); 4] = [("scout", 6, 9, 6), ("dinosaur", 2, 14, 12), ("megabeast", 1, 28, 3), ("beetle2", 1, 31, 8)];
 
 /// The script for runs without a window (`--frames`, `--screenshot`): each kind goes
 /// to the next tile on its list, as one group, once it has stood still for half a
@@ -71,11 +77,14 @@ const SPAWNS: [(&str, usize, i32, i32); 3] = [("scout", 6, 9, 6), ("dinosaur", 2
 /// jump: the scouts up the west face, down the east, up the east and down the west;
 /// the Dinosaurs up the rock face, down off the north edge, up from the shadow and
 /// down the rock face, then up the east face and down the west. At each stop, a kind
-/// with an attack makes it first (the Megabeast's crystal shot).
-const LEGS: [(&str, &[(i32, i32)]); 3] = [
+/// with an attack makes it first (the Megabeast's crystal shot). A flier then takes off, or
+/// lands, before the next leg, so the beetle flies a leg and walks the next: onto the
+/// plateau, across it, off it, and east over the low ground.
+const LEGS: [(&str, &[(i32, i32)]); 4] = [
     ("scout", &[(16, 6), (25, 7), (16, 6), (8, 7)]),
     ("dinosaur", &[(14, 7), (14, 2), (14, 12), (26, 7), (17, 6), (7, 7), (14, 12)]),
     ("megabeast", &[(17, 6), (28, 12), (28, 3)]),
+    ("beetle2", &[(17, 6), (14, 6), (24, 12), (30, 8)]),
 ];
 /// Ticks a group stands before its next leg.
 const LEG_PAUSE: u32 = 12;
@@ -176,6 +185,39 @@ const STAND_AFTER: u32 = 3;
 /// beyond the half-octant, so a unit heading along a boundary doesn't flicker.
 const TURN_SLACK: f32 = 8.0;
 
+/// Where a flier is: on the ground, in the air, or on its way between them. It takes off and
+/// lands in place, as its landing's frames show it (the take-off is the landing played
+/// backwards), and the sim moves it as a flier (`FLY`) only once it's up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Wing {
+    Ground,
+    /// Taking off, ticks in.
+    Rising(u32),
+    Up,
+    /// Flying to the nearest ground it can stand on, to land there.
+    Seeking,
+    /// Landing, ticks in.
+    Falling(u32),
+}
+
+impl Wing {
+    /// Whether it's off the ground, or on its way up or down: it's drawn over the units on the
+    /// ground, with its shadow under it, and dies as fliers do.
+    fn off(self) -> bool {
+        self != Wing::Ground
+    }
+
+    /// Whether it's in the air, flying or hovering, where it can act.
+    fn up(self) -> bool {
+        matches!(self, Wing::Up | Wing::Seeking)
+    }
+
+    /// Whether it's taking off or landing: it can't do anything else meanwhile.
+    fn turning(self) -> bool {
+        matches!(self, Wing::Rising(_) | Wing::Falling(_))
+    }
+}
+
 /// How one unit looks: which way it faces and where it is in its walk.
 #[derive(Clone, Debug)]
 struct Look {
@@ -199,6 +241,18 @@ struct Look {
     work: Option<u32>,
     /// Ticks since it died, once it has: its death plays, then it lies there a while.
     dead: Option<u32>,
+    /// A flier's place: on the ground or in the air.
+    wing: Wing,
+    /// Ticks of its life, for its wing beats.
+    beat: u32,
+    /// An order given while it took off or landed, for once it has.
+    then: Option<Pos>,
+}
+
+impl Look {
+    fn new(facing: usize, stride: [f32; 8], still: u32, last: (f32, f32)) -> Look {
+        Look { facing, want: facing, phase: 0.0, stride, still, last, vel: (0.0, 0.0), air: None, act: None, work: None, dead: None, wing: Wing::Ground, beat: 0, then: None }
+    }
 }
 
 /// What a unit does once, in place: its attacks (its crystal shot, say, or its gore) and its
@@ -211,15 +265,21 @@ enum Act {
 }
 
 impl Act {
-    /// Its frames in each facing for a kind of unit.
-    fn frames(self, s: &UnitSprites) -> &[Vec<Frame>; 8] {
-        match self {
-            Act::Ranged => &s.attack,
-            Act::Melee => &s.melee,
-            Act::Special => &s.special,
+    /// Its frames in each facing for a kind of unit, on the ground or in the air (no special
+    /// there).
+    fn frames(self, s: &UnitSprites, air: bool) -> &[Vec<Frame>; 8] {
+        match (self, air) {
+            (Act::Ranged, false) => &s.attack,
+            (Act::Melee, false) => &s.melee,
+            (Act::Special, false) => &s.special,
+            (Act::Ranged, true) => &s.air_attack,
+            (Act::Melee, true) => &s.air_melee,
+            (Act::Special, true) => &NO_FRAMES,
         }
     }
 }
+
+static NO_FRAMES: [Vec<Frame>; 8] = [const { Vec::new() }; 8];
 
 /// Attacks and work play at the rate the sprite test's previews showed them.
 const ACT_FPS: u32 = 10;
@@ -231,12 +291,11 @@ fn act_frame(t: u32) -> usize {
 
 /// The crystal shot's flight, as the preview Henry picked it from showed it
 /// (`art-tests/nano-banana-sprites/projectile.py`): launched as the ranged attack reaches
-/// this frame, from the burst on its back; lobbed to a spot `SHOT_RANGE` px ahead in
-/// `SHOT_TICKS`, rising `SHOT_APEX` px above the straight line at the top; tumbling a turn
-/// every `SHOT_TICKS_PER_TURN` ticks, timed to come down upright as its impact starts. Henry
+/// its third frame, from the burst on its back (the sprites' `launch`); lobbed to a spot
+/// `SHOT_RANGE` px ahead in `SHOT_TICKS`, rising `SHOT_APEX` px above the straight line at
+/// the top; tumbling a turn every `SHOT_TICKS_PER_TURN` ticks, timed to come down upright as its impact starts. Henry
 /// picked "Tumbling crystal" and "Lobbed in an arc", then crystal 3 ("i think 3 will work as
 /// long as we make an impact effect") and "Impact 1". The range is Claude's pick.
-const SHOT_LAUNCH_FRAME: usize = 2;
 const SHOT_RANGE: f32 = 192.0;
 const SHOT_TICKS: u32 = 18;
 const SHOT_APEX: f32 = 44.0;
@@ -249,8 +308,8 @@ const SPLASH_REACH: f32 = 14.0;
 /// A projectile in the air.
 #[derive(Clone, Copy, Debug)]
 struct Shot {
-    /// The kind of unit that fired it, for its frames, and its side.
-    kind: usize,
+    /// The sprite of the unit that fired it, for its frames, and its side.
+    sprite: usize,
     owner: u8,
     /// What it takes off the other side's units where it lands (in the battle).
     damage: i32,
@@ -264,6 +323,9 @@ struct Shot {
     lift: f32,
     /// Ticks in the air.
     t: u32,
+    /// A straight shot (the beetle's horn): how high over the spot it strikes. It comes down to
+    /// there in a straight line, point-first, instead of lobbed and tumbling.
+    strike: Option<f32>,
 }
 
 impl Shot {
@@ -271,7 +333,24 @@ impl Shot {
     fn place(&self) -> ((f32, f32), f32) {
         let u = self.t as f32 / self.ticks as f32;
         let ground = (self.from.0 + (self.to.0 - self.from.0) * u, self.from.1 + (self.to.1 - self.from.1) * u);
-        (ground, self.lift * (1.0 - u) + 4.0 * self.apex * u * (1.0 - u))
+        match self.strike {
+            Some(h) => (ground, self.lift + (h - self.lift) * u),
+            None => (ground, self.lift * (1.0 - u) + 4.0 * self.apex * u * (1.0 - u)),
+        }
+    }
+
+    /// Its frame, of `n`: a straight shot's turn for its heading on the screen, from where it
+    /// leaves to where it strikes (clockwise from east, as the screen's y runs down); a lobbed
+    /// one's tumble.
+    fn frame(&self, n: usize) -> usize {
+        match self.strike {
+            Some(h) => {
+                let (dx, dy) = (self.to.0 - self.from.0, (self.to.1 - h) - (self.from.1 - self.lift));
+                let a = dy.atan2(dx).to_degrees().rem_euclid(360.0);
+                (a / (360.0 / n as f32)).round() as usize % n
+            }
+            None => self.turn(n),
+        }
     }
 
     /// Its tumble frame, of `n` turns: counted back from upright as it lands, spinning
@@ -286,9 +365,18 @@ impl Shot {
 /// A projectile's impact, playing where it landed.
 #[derive(Clone, Copy, Debug)]
 struct Hit {
-    kind: usize,
+    sprite: usize,
     at: (f32, f32),
     t: u32,
+}
+
+/// The impact frame `t` ticks in: a straight shot's plays at its own rate, a crystal's at the
+/// acts' rate.
+fn hit_frame(s: &UnitSprites, t: u32) -> usize {
+    match s.straight {
+        Some((_, ticks, _)) => (t / ticks.max(1)) as usize,
+        None => act_frame(t),
+    }
 }
 
 /// A jumper on its way somewhere with cliffs to jump.
@@ -342,6 +430,11 @@ fn to_pos(p: (f32, f32)) -> Pos {
 pub struct SpriteDemo {
     pub world: World,
     sprites: SpriteSet,
+    /// Each sim kind's sprite: a sprite's own kind walks, and a flier has a second kind for
+    /// the air, which the sim moves as a flier.
+    skin: Vec<usize>,
+    /// Each sprite's kind in the air, if it flies.
+    air_kind: Vec<Option<usize>>,
     /// Each sprite unit's jump timing per facing, if it jumps.
     timings: Vec<Vec<Option<Timing>>>,
     /// The jumps units can make, per sim layer.
@@ -351,9 +444,9 @@ pub struct SpriteDemo {
     trips: Vec<Option<Trip>>,
     selected: Vec<u32>,
     scripted: bool,
-    /// Per group in `LEGS`: the next leg, how long the group has stood still, and
-    /// whether it has attacked at this stop.
-    legs: Vec<(usize, u32, bool)>,
+    /// Per group in `LEGS`: the next leg, how long the group has stood still, whether it
+    /// has attacked at this stop, and whether its fliers have taken off or landed there.
+    legs: Vec<(usize, u32, bool, bool)>,
     /// A move order's target, shown for a moment: world pixels and ticks left.
     flash: Option<(i32, i32, u32)>,
     /// In the walks scene, each unit's circuit, and the columns' labels (world pixels).
@@ -394,18 +487,22 @@ impl SpriteDemo {
     /// The demo. With `scripted`, the units follow `LEGS`, for runs without a window.
     pub fn new(scripted: bool) -> SpriteDemo {
         let sprites = SpriteSet::test_units();
-        let kinds = sprites
-            .units
-            .iter()
-            .map(|s| UnitKind {
-                id: s.name.clone(),
-                name: s.name.clone(),
-                radius: radius_px(s.size) * SUB,
-                speed: (s.speed * SUB as f32 / TICKS_PER_SECOND as f32).round() as i32,
-                mask: WALK,
-                layer: 0,
-            })
-            .collect();
+        let kind = |s: &UnitSprites, air: bool| UnitKind {
+            id: if air { format!("{}_air", s.name) } else { s.name.clone() },
+            name: shown_name(&s.name).to_string(),
+            radius: radius_px(s.size) * SUB,
+            speed: ((if air { s.fly_speed } else { s.speed }) * SUB as f32 / TICKS_PER_SECOND as f32).round() as i32,
+            mask: if air { FLY } else { WALK },
+            layer: 0,
+        };
+        let mut kinds: Vec<UnitKind> = sprites.units.iter().map(|s| kind(s, false)).collect();
+        let mut skin: Vec<usize> = (0..kinds.len()).collect();
+        let mut air_kind = vec![None; kinds.len()];
+        for (k, s) in sprites.units.iter().enumerate().filter(|(_, s)| s.flies()) {
+            air_kind[k] = Some(kinds.len());
+            kinds.push(kind(s, true));
+            skin.push(k);
+        }
         let mut world = World::new(Map::parse(MAP).expect("the sprite demo's map"), kinds);
         for (name, n, tx, ty) in SPAWNS {
             // A block centred on the tile.
@@ -420,11 +517,7 @@ impl SpriteDemo {
                 world.spawn(k, 1, Pos::new(c.x + ox as i32, c.y + oy as i32));
             }
         }
-        let looks = world
-            .units
-            .iter()
-            .map(|u| Look { facing: 0, want: 0, phase: 0.0, stride: PACE.strides(&sprites.units[u.kind]), still: STAND_AFTER, last: px(u.pos), vel: (0.0, 0.0), air: None, act: None, work: None, dead: None })
-            .collect();
+        let looks = world.units.iter().map(|u| Look::new(0, PACE.strides(&sprites.units[skin[u.kind]]), STAND_AFTER, px(u.pos))).collect();
         let timings = sprites
             .units
             .iter()
@@ -432,9 +525,9 @@ impl SpriteDemo {
             .collect();
         let hops = world.layers.iter().map(|l| jumps::hops(&world.map, l)).collect();
         let trips = vec![None; world.units.len()];
-        let legs = vec![(0, 0, false); LEGS.len()];
+        let legs = vec![(0, 0, false, false); LEGS.len()];
         let circuits = vec![None; world.units.len()];
-        SpriteDemo { world, sprites, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None, circuits, labels: Vec::new(), showcase: None, shots: Vec::new(), hits: Vec::new(), fighters: Vec::new(), battle: None }
+        SpriteDemo { world, sprites, skin, air_kind, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None, circuits, labels: Vec::new(), showcase: None, shots: Vec::new(), hits: Vec::new(), fighters: Vec::new(), battle: None }
     }
 
     /// The showcase (`--showcase`): the Megabeast's lap of `SHOWCASE`, the other units
@@ -484,11 +577,11 @@ impl SpriteDemo {
     /// The walks scene (`--walks`): each unit walking its eight facings in turn, once
     /// for each `Pace`, to compare them. Henry: "I didn't get to see the different
     /// directions of the other two unit's walks." On open ground, a band per unit one
-    /// view high: the scouts at the top, then the Dinosaurs, then the Megabeasts; in
-    /// each band a column per pace.
+    /// view high: the scouts at the top, then the Dinosaurs, the Megabeasts and the beetles;
+    /// in each band a column per pace.
     pub fn walks() -> SpriteDemo {
         let mut d = SpriteDemo::new(false);
-        let rows = 3 * WALKS_BAND + 1;
+        let rows = d.sprites.units.len() as i32 * WALKS_BAND + 1;
         let map: String = (0..rows).map(|_| ".".repeat(30) + "\n").collect();
         let mut world = World::new(Map::parse(&map).expect("the walks scene's map"), d.world.kinds.clone());
         let (mut circuits, mut labels, mut looks) = (Vec::new(), Vec::new(), Vec::new());
@@ -507,7 +600,7 @@ impl SpriteDemo {
                 world.spawn(k, 1, to_pos(corners[0]));
                 circuits.push(Some(Circuit { corners, next: 1 }));
                 labels.push((320 * m as i32 + 8, top as i32 + 8, format!("{}: {}", s.name.to_uppercase(), pace.label())));
-                looks.push(Look { facing: 2, want: 2, phase: 0.0, stride: pace.strides(s), still: 0, last: corners[0], vel: (0.0, 0.0), air: None, act: None, work: None, dead: None });
+                looks.push(Look::new(2, pace.strides(s), 0, corners[0]));
             }
         }
         // The scene moves them itself, so the sim leaves them be.
@@ -524,7 +617,7 @@ impl SpriteDemo {
     fn walk_circuit(&mut self, i: usize) -> Motion {
         let Some(mut c) = self.circuits[i].take() else { return Motion::Sim };
         let mut p = px(self.world.units[i].pos);
-        let mut left = self.sprites.units[self.world.units[i].kind].speed / TICKS_PER_SECOND as f32;
+        let mut left = self.sprite(i).speed / TICKS_PER_SECOND as f32;
         while left > 1e-4 {
             let to = c.corners[c.next];
             let d = dist(p, to);
@@ -541,7 +634,7 @@ impl SpriteDemo {
     }
 
     fn jumps(&self, kind: usize) -> bool {
-        self.timings[kind].iter().all(|t| t.is_some())
+        self.timings[self.skin[kind]].iter().all(|t| t.is_some())
     }
 
     /// Where the sim walks a unit to before a jump: the middle of the tile it jumps
@@ -553,11 +646,11 @@ impl SpriteDemo {
 
     /// Where a unit takes off and lands for a jump.
     fn plan_hop(&self, kind: usize, hop: &Hop, spread: f32) -> JumpPath {
-        let s = &self.sprites.units[kind];
+        let s = &self.sprites.units[self.skin[kind]];
         let f = hop.crossing.facing();
         let lateral = if hop.crossing.vertical() { Self::approach(hop, spread).0 } else { Self::approach(hop, spread).1 };
         let outline = |fr: &Frame| self.sprites.outline(fr);
-        jumps::plan(&hop.crossing, lateral, s.speed, &s.jump[f], &s.walk[f], self.timings[kind][f].as_ref().unwrap(), &outline)
+        jumps::plan(&hop.crossing, lateral, s.speed, &s.jump[f], &s.walk[f], self.timings[self.skin[kind]][f].as_ref().unwrap(), &outline)
     }
 
     /// Orders units to a point. Those that jump and have cliffs to jump on the way go
@@ -580,12 +673,20 @@ impl SpriteDemo {
             let off = (p.0 - mid.0, p.1 - mid.1);
             let shrink = (40.0 / off.0.hypot(off.1).max(1.0)).min(1.0);
             let own = Pos::new(target.x + (off.0 * shrink * SUB as f32) as i32, target.y + (off.1 * shrink * SUB as f32) as i32);
-            // In the middle of a jump: it lands first.
+            // In the middle of a jump: it lands first. Taking off or landing: it finishes.
             if let Some(t) = self.trips[i].as_mut()
                 && !matches!(t.phase, Phase::Walk)
             {
                 t.next = Some(own);
                 continue;
+            }
+            if self.looks[i].wing.turning() {
+                self.looks[i].then = Some(own);
+                continue;
+            }
+            // On its way down: it flies on instead.
+            if self.looks[i].wing == Wing::Seeking {
+                self.looks[i].wing = Wing::Up;
             }
             self.trips[i] = None;
             if !self.send(i, own, spread) {
@@ -626,7 +727,7 @@ impl SpriteDemo {
     fn drive(&mut self, i: usize) -> Motion {
         let Some(mut trip) = self.trips[i].take() else { return Motion::Sim };
         let (id, kind) = (self.world.units[i].id, self.world.units[i].kind);
-        let v = self.sprites.units[kind].speed / TICKS_PER_SECOND as f32;
+        let v = self.sprites.units[self.skin[kind]].speed / TICKS_PER_SECOND as f32;
         let p = px(self.world.units[i].pos);
         let hop = trip.hops[0];
         let motion = match trip.phase {
@@ -659,7 +760,7 @@ impl SpriteDemo {
                 Motion::Walked
             }
             Phase::Jump(path, k) => {
-                let timing = self.timings[kind][path.facing].as_ref().unwrap();
+                let timing = self.timings[self.skin[kind]][path.facing].as_ref().unwrap();
                 let t = k as f32 / TICKS_PER_SECOND as f32;
                 if t >= timing.total {
                     let (dx, dy) = hop.crossing.dir();
@@ -722,9 +823,110 @@ impl SpriteDemo {
         cam
     }
 
+    /// The units with a sprite, on the ground or in the air.
     fn ids_of(&self, name: &str) -> Vec<u32> {
-        let k = self.world.kind_index(name);
-        self.world.units.iter().filter(|u| Some(u.kind) == k).map(|u| u.id).collect()
+        self.world.units.iter().filter(|u| self.sprites.units[self.skin[u.kind]].name == name).map(|u| u.id).collect()
+    }
+
+    /// A unit's sprites.
+    fn sprite(&self, i: usize) -> &UnitSprites {
+        &self.sprites.units[self.skin[self.world.units[i].kind]]
+    }
+
+    /// Whether a unit could stand where it is: a flier, whether it can land there.
+    fn ground_open(&self, i: usize) -> bool {
+        let k = self.skin[self.world.units[i].kind];
+        self.world.layers[self.world.kinds[k].layer].open_at(self.world.units[i].pos)
+    }
+
+    /// A flier on the ground takes off where it stands, cutting short what it was doing.
+    fn take_off(&mut self, i: usize) {
+        if self.looks[i].wing != Wing::Ground || !self.sprite(i).flies() || self.looks[i].dead.is_some() || self.trips[i].is_some() {
+            return;
+        }
+        let id = self.world.units[i].id;
+        self.world.order_stop(&[id]);
+        let l = &mut self.looks[i];
+        (l.wing, l.act, l.work, l.then) = (Wing::Rising(0), None, None, None);
+    }
+
+    /// A flier in the air lands where it is, if it could stand there, or flies to the nearest
+    /// ground it could stand on and lands there.
+    fn land(&mut self, i: usize) {
+        if !self.looks[i].wing.up() || self.looks[i].dead.is_some() {
+            return;
+        }
+        let id = self.world.units[i].id;
+        self.world.order_stop(&[id]);
+        let l = &mut self.looks[i];
+        (l.act, l.then) = (None, None);
+        if self.ground_open(i) {
+            self.looks[i].wing = Wing::Falling(0);
+            return;
+        }
+        let k = self.skin[self.world.units[i].kind];
+        let (tx, ty) = self.world.units[i].pos.tile();
+        if let Some((gx, gy)) = self.world.layers[self.world.kinds[k].layer].nearest_open(tx, ty) {
+            self.world.order_move(&[id], Pos::tile_center(gx, gy));
+            self.looks[i].wing = Wing::Seeking;
+        }
+    }
+
+    /// The fliers taking off finish it and go up, those landing come down, and those on their
+    /// way to land do once they're there. A flier's sim kind changes as it leaves the ground
+    /// and as it's back on it.
+    fn wings(&mut self) {
+        for i in 0..self.world.units.len() {
+            if self.looks[i].dead.is_some() {
+                continue;
+            }
+            let k = self.skin[self.world.units[i].kind];
+            let n = self.sprites.units[k].land[self.looks[i].facing].len();
+            let id = self.world.units[i].id;
+            match self.looks[i].wing {
+                Wing::Rising(t) if act_frame(t + 1) >= n => {
+                    self.world.units[i].kind = self.air_kind[k].expect("a flier");
+                    self.looks[i].wing = Wing::Up;
+                    if let Some(to) = self.looks[i].then.take() {
+                        self.world.order_move(&[id], to);
+                    }
+                }
+                Wing::Falling(t) if act_frame(t + 1) >= n => {
+                    self.world.units[i].kind = k;
+                    let l = &mut self.looks[i];
+                    (l.wing, l.still, l.phase) = (Wing::Ground, STAND_AFTER, 0.0);
+                    if let Some(to) = self.looks[i].then.take() {
+                        self.order(&[id], to);
+                    }
+                }
+                Wing::Rising(t) => self.looks[i].wing = Wing::Rising(t + 1),
+                Wing::Falling(t) => self.looks[i].wing = Wing::Falling(t + 1),
+                Wing::Seeking if !self.world.units[i].is_moving() => {
+                    self.looks[i].wing = if self.ground_open(i) { Wing::Falling(0) } else { Wing::Up };
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The selected fliers take off, or land (`T`). Henry, on the take-off: "a very nice touch
+    /// for when the player transforms their ground beetles to flying ones." In the battle, the
+    /// player's word stands: the beetle doesn't take off or land on its own after it.
+    pub fn fly_selected(&mut self) {
+        for i in 0..self.world.units.len() {
+            if !self.selected.contains(&self.world.units[i].id) || self.looks[i].dead.is_some() {
+                continue;
+            }
+            match self.looks[i].wing {
+                Wing::Ground => self.take_off(i),
+                Wing::Up | Wing::Seeking => self.land(i),
+                _ => continue,
+            }
+            if let Some(f) = self.fighters.get_mut(i) {
+                f.flew = true;
+                f.landed = true;
+            }
+        }
     }
 
     /// One tick: the script, the jumpers, the world, then how each unit looks.
@@ -733,19 +935,26 @@ impl SpriteDemo {
             for (g, (name, legs)) in LEGS.iter().enumerate() {
                 let ids = self.ids_of(name);
                 let idle = self.world.units.iter().enumerate().filter(|(_, u)| ids.contains(&u.id)).all(|(i, u)| {
-                    !u.is_moving() && self.trips[i].is_none() && self.looks[i].still >= STAND_AFTER && self.looks[i].act.is_none()
+                    let l = &self.looks[i];
+                    !u.is_moving() && self.trips[i].is_none() && l.still >= STAND_AFTER && l.act.is_none() && matches!(l.wing, Wing::Ground | Wing::Up)
                 });
-                let (next, stood, fired) = self.legs[g];
-                self.legs[g] = (next, if idle { stood + 1 } else { 0 }, fired);
+                let (next, stood, fired, flown) = self.legs[g];
+                self.legs[g] = (next, if idle { stood + 1 } else { 0 }, fired, flown);
+                let fliers: Vec<usize> = (0..self.world.units.len()).filter(|&i| ids.contains(&self.world.units[i].id) && self.sprite(i).flies()).collect();
                 // Units with an attack make it once at each stop, in the facing they
-                // arrived in.
+                // arrived in; fliers then take off, or land.
                 if idle && !fired {
                     self.act(&ids, Act::Ranged);
                     self.legs[g].2 = true;
+                } else if idle && !flown && !fliers.is_empty() {
+                    for i in fliers {
+                        if self.looks[i].wing == Wing::Ground { self.take_off(i) } else { self.land(i) }
+                    }
+                    self.legs[g].3 = true;
                 } else if idle && stood + 1 >= LEG_PAUSE {
                     let (tx, ty) = legs[next % legs.len()];
                     self.order(&ids, Pos::tile_center(tx, ty));
-                    self.legs[g] = (next + 1, 0, false);
+                    self.legs[g] = (next + 1, 0, false, false);
                 }
             }
         }
@@ -757,10 +966,12 @@ impl SpriteDemo {
         self.world.step();
         let mut fired = Vec::new();
         for (i, ((u, l), motion)) in self.world.units.iter().zip(self.looks.iter_mut()).zip(motions).enumerate() {
-            let s = &self.sprites.units[u.kind];
+            let sprite = self.skin[u.kind];
+            let s = &self.sprites.units[sprite];
             let p = px(u.pos);
             let d = (p.0 - l.last.0, p.1 - l.last.1);
             l.last = p;
+            l.beat = l.beat.wrapping_add(1);
             if let Some(t) = l.dead {
                 l.dead = Some(t.saturating_add(1));
                 continue;
@@ -791,25 +1002,27 @@ impl SpriteDemo {
             }
             l.facing = turn_one(l.facing, l.want);
             if let Some((a, t)) = l.act {
-                l.act = (act_frame(t + 1) < a.frames(s)[l.facing].len()).then_some((a, t + 1));
-                // The crystal shot lobs its crystal ahead as the attack reaches its burst.
-                if a == Act::Ranged && !s.shot.is_empty() && act_frame(t) < SHOT_LAUNCH_FRAME && act_frame(t + 1) == SHOT_LAUNCH_FRAME {
-                    let (dx, dy) = s.launch[l.facing];
+                let air = l.wing.up();
+                l.act = (act_frame(t + 1) < a.frames(s, air)[l.facing].len()).then_some((a, t + 1));
+                // The projectile leaves as the attack reaches its launch frame: the crystal from
+                // the burst on the Megabeast's back, the horn from the beetle's nose.
+                let la = if air { s.air_launch[l.facing] } else { s.launch[l.facing] };
+                let launch = if la.frame == 0 { t == 0 } else { act_frame(t) < la.frame && act_frame(t + 1) == la.frame };
+                if a == Act::Ranged && !s.shot.is_empty() && launch {
                     let ahead = l.facing as f32 * TAU / 8.0;
-                    let from = (p.0 + dx, p.1);
+                    let from = (p.0 + la.dx, p.1 + la.dy);
                     // At its target in the battle, else a spot ahead.
-                    let shot = match aims[i] {
-                        Some(to) => {
+                    let to = aims[i].unwrap_or((from.0 + SHOT_RANGE * ahead.sin(), from.1 + SHOT_RANGE * ahead.cos()));
+                    let damage = if self.battle.is_some() { SHOT_DAMAGE } else { 0 };
+                    let shot = Shot { sprite, owner: u.owner, damage, ticks: SHOT_TICKS, apex: SHOT_APEX, from, to, lift: la.lift, t: 0, strike: None };
+                    fired.push(match s.straight {
+                        Some((speed, _, h)) => Shot { ticks: ((dist(from, to) / speed).round() as u32).max(1), apex: 0.0, strike: Some(h), ..shot },
+                        None if aims[i].is_some() => {
                             let (ticks, apex) = shot_flight(dist(from, to));
-                            Shot { kind: u.kind, owner: u.owner, damage: SHOT_DAMAGE, ticks, apex, from, to, lift: -dy, t: 0 }
+                            Shot { ticks, apex, ..shot }
                         }
-                        None => {
-                            let to = (from.0 + SHOT_RANGE * ahead.sin(), from.1 + SHOT_RANGE * ahead.cos());
-                            let damage = if self.battle.is_some() { SHOT_DAMAGE } else { 0 };
-                            Shot { kind: u.kind, owner: u.owner, damage, ticks: SHOT_TICKS, apex: SHOT_APEX, from, to, lift: -dy, t: 0 }
-                        }
-                    };
-                    fired.push(shot);
+                        None => shot,
+                    });
                 }
             }
             if let Some(t) = l.work {
@@ -823,17 +1036,18 @@ impl SpriteDemo {
                 l.phase = 0.0;
             }
         }
+        self.wings();
         // Impacts play once; projectiles land in theirs.
         for h in &mut self.hits {
             h.t += 1;
         }
         let units = &self.sprites.units;
-        self.hits.retain(|h| act_frame(h.t) < units[h.kind].hit.len());
+        self.hits.retain(|h| hit_frame(&units[h.sprite], h.t) < units[h.sprite].hit.len());
         let mut landed = Vec::new();
         for shot in &mut self.shots {
             shot.t += 1;
             if shot.t >= shot.ticks {
-                self.hits.push(Hit { kind: shot.kind, at: shot.to, t: 0 });
+                self.hits.push(Hit { sprite: shot.sprite, at: shot.to, t: 0 });
                 landed.push(*shot);
             }
         }
@@ -859,16 +1073,25 @@ impl SpriteDemo {
 
     /// The frame a unit shows now.
     fn frame(&self, i: usize) -> &Frame {
-        let (u, l) = (&self.world.units[i], &self.looks[i]);
-        let s = &self.sprites.units[u.kind];
-        if let Some(t) = l.dead.filter(|_| !s.death[l.facing].is_empty()) {
-            let d = &s.death[l.facing];
-            &d[act_frame(t).min(d.len() - 1)]
-        } else if let Some(f) = l.air {
-            &s.jump[l.facing][f]
+        let l = &self.looks[i];
+        let s = self.sprite(i);
+        let f = l.facing;
+        // A flier dies as it is, on the ground or off it.
+        let death = if l.wing.off() && !s.air_death[f].is_empty() { &s.air_death[f] } else { &s.death[f] };
+        let land = &s.land[f];
+        if let Some(t) = l.dead.filter(|_| !death.is_empty()) {
+            &death[act_frame(t).min(death.len() - 1)]
+        } else if let Some(j) = l.air {
+            &s.jump[f][j]
+        } else if let Wing::Rising(t) = l.wing {
+            &land[land.len() - 1 - act_frame(t).min(land.len() - 1)]
+        } else if let Wing::Falling(t) = l.wing {
+            &land[act_frame(t).min(land.len() - 1)]
         } else if let Some((a, t)) = l.act {
-            let a = &a.frames(s)[l.facing];
+            let a = &a.frames(s, l.wing.up())[f];
             &a[act_frame(t).min(a.len() - 1)]
+        } else if l.wing.up() {
+            &s.fly[f][act_frame(l.beat) % s.fly[f].len()]
         } else if let Some(t) = l.work.filter(|_| !s.work[l.facing].is_empty()) {
             let w = &s.work[l.facing];
             &w[act_frame(t) % w.len()]
@@ -954,8 +1177,8 @@ impl SpriteDemo {
     /// These units, those that have this act, stop and make it once, in place.
     fn act(&mut self, ids: &[u32], act: Act) {
         for i in 0..self.world.units.len() {
-            let (id, kind) = (self.world.units[i].id, self.world.units[i].kind);
-            if !ids.contains(&id) || self.trips[i].is_some() || self.looks[i].dead.is_some() || act.frames(&self.sprites.units[kind])[self.looks[i].facing].is_empty() {
+            let (id, l) = (self.world.units[i].id, &self.looks[i]);
+            if !ids.contains(&id) || self.trips[i].is_some() || l.dead.is_some() || l.wing.turning() || act.frames(self.sprite(i), l.wing.up())[l.facing].is_empty() {
                 continue;
             }
             self.world.order_stop(&[id]);
@@ -970,8 +1193,8 @@ impl SpriteDemo {
     /// it in".
     pub fn work_selected(&mut self) {
         for i in 0..self.world.units.len() {
-            let (id, kind) = (self.world.units[i].id, self.world.units[i].kind);
-            if !self.selected.contains(&id) || self.trips[i].is_some() || self.looks[i].dead.is_some() || self.sprites.units[kind].work[self.looks[i].facing].is_empty() {
+            let id = self.world.units[i].id;
+            if !self.selected.contains(&id) || self.trips[i].is_some() || self.looks[i].dead.is_some() || self.looks[i].wing.off() || self.sprite(i).work[self.looks[i].facing].is_empty() {
                 continue;
             }
             let l = &mut self.looks[i];
@@ -1031,8 +1254,13 @@ impl SpriteDemo {
         order.sort_by_key(|&i| (self.looks[i].dead.is_none(), units[i].pos.y, units[i].id));
         for &i in &order {
             if self.selected.contains(&units[i].id) {
-                let (rx, ry) = ring(&self.sprites.units[units[i].kind], self.world.kinds[units[i].kind].radius / SUB);
+                let (rx, ry) = ring(self.sprite(i), self.world.kinds[units[i].kind].radius / SUB);
                 ellipse(fb, units[i].pos.x / SUB - cam.x, units[i].pos.y / SUB - ry + RING_BELOW - cam.y, rx, ry);
+            }
+            // A flier's shadow, on the ground under it.
+            if self.looks[i].wing.off() && self.looks[i].dead.is_none() {
+                let r = self.world.kinds[units[i].kind].radius / SUB;
+                shadow(fb, units[i].pos.x / SUB - cam.x, units[i].pos.y / SUB - cam.y, r, r / 3);
             }
         }
         for shot in &self.shots {
@@ -1048,7 +1276,13 @@ impl SpriteDemo {
             Unit(usize),
             Patch(i32, i32),
         }
-        let mut back_to_front: Vec<(i32, Drawn)> = order.iter().map(|&i| (if self.looks[i].dead.is_some() { i32::MIN } else { units[i].pos.y / SUB }, Drawn::Unit(i))).collect();
+        // The dead under the rest, and fliers over them, as long as they're off the ground.
+        let depth = |i: usize| match (self.looks[i].wing.off(), self.looks[i].dead.is_some()) {
+            (true, _) => (1 << 20) + units[i].pos.y / SUB,
+            (false, true) => i32::MIN,
+            (false, false) => units[i].pos.y / SUB,
+        };
+        let mut back_to_front: Vec<(i32, Drawn)> = order.iter().map(|&i| (depth(i), Drawn::Unit(i))).collect();
         back_to_front.extend(patches.iter().map(|&(tx, ty)| ((ty + 1) * TILE_PX - 8, Drawn::Patch(tx, ty))));
         back_to_front.sort();
         for (_, d) in back_to_front {
@@ -1069,11 +1303,12 @@ impl SpriteDemo {
             if self.looks[i].dead.is_some() || (f.hp >= f.max && !self.selected.contains(&units[i].id)) {
                 continue;
             }
-            let s = &self.sprites.units[units[i].kind];
-            let stand = &s.stand[self.looks[i].facing];
+            let s = self.sprite(i);
+            let fc = self.looks[i].facing;
+            let top = if self.looks[i].wing.off() { s.fly[fc][0].ay } else { s.stand[fc].ay };
             let (rx, _) = ring(s, self.world.kinds[units[i].kind].radius / SUB);
             let (w, x) = (2 * rx, units[i].pos.x / SUB - rx - cam.x);
-            let y = units[i].pos.y / SUB - stand.ay.round() as i32 - 5 - cam.y;
+            let y = units[i].pos.y / SUB - top.round() as i32 - 5 - cam.y;
             if (0..VIEW_H - 3).contains(&y) {
                 let full = (w * f.hp.max(0) / f.max.max(1)).max(1);
                 rect(fb, x - 1, y - 1, w + 2, 4, palette::BAR_BACK);
@@ -1082,14 +1317,14 @@ impl SpriteDemo {
             }
         }
         for h in &self.hits {
-            let s = &self.sprites.units[h.kind];
-            let f = &s.hit[act_frame(h.t).min(s.hit.len() - 1)];
+            let s = &self.sprites.units[h.sprite];
+            let f = &s.hit[hit_frame(s, h.t).min(s.hit.len() - 1)];
             self.sprites.draw(fb, f, (h.at.0 - f.ax).round() as i32 - cam.x, (h.at.1 - f.ay).round() as i32 - cam.y, VIEW_H);
         }
         for shot in &self.shots {
-            let s = &self.sprites.units[shot.kind];
+            let s = &self.sprites.units[shot.sprite];
             let ((x, y), lift) = shot.place();
-            let f = &s.shot[shot.turn(s.shot.len())];
+            let f = &s.shot[shot.frame(s.shot.len())];
             self.sprites.draw(fb, f, (x - f.ax).round() as i32 - cam.x, (y - lift - f.ay).round() as i32 - cam.y, VIEW_H);
         }
         if let Some((x, y, ticks)) = self.flash {
@@ -1104,19 +1339,31 @@ impl SpriteDemo {
         let y = MINIMAP_Y;
         if !self.labels.is_empty() {
             text(fb, x, y, "WALKS: EACH UNIT WALKS AN OCTAGON, ONE SIDE PER FACING, CLOCKWISE FROM EAST.", palette::WHITE);
-            text(fb, x, y + 14, "SCOUTS AT THE TOP. SCROLL DOWN FOR THE DINOSAURS, THEN THE MEGABEASTS.", palette::TEXT_DIM);
+            text(fb, x, y + 14, "SCOUTS AT THE TOP. SCROLL DOWN FOR THE DINOSAURS, THE MEGABEASTS AND THE BEETLES.", palette::TEXT_DIM);
             text(fb, x, y + 26, "LEFT: A FRAME PER STRIDE MEASURED IN EACH FACING, AS THE DEMO FIRST PLAYED.", palette::TEXT_DIM);
             text(fb, x, y + 38, "MIDDLE: ONE PACE FROM THE SIDE-ON STRIDE, AS IT PLAYS NOW. RIGHT: FROM THE AVERAGE.", palette::TEXT_DIM);
             text(fb, x, y + 50, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
             return;
         }
-        if self.battle.is_some() {
-            text(fb, x, y, "SPRITE DEMO: THE MEGABEAST AND ITS SCOUTS MINE; THE RED SIDE COMES FOR THEM.", palette::WHITE);
+        if let Some(b) = &self.battle {
+            if b.hero == "beetle2" {
+                text(fb, x, y, "SPRITE DEMO: THE 2X2 BEETLE PATROLS AND ITS SCOUTS MINE; THE RED SIDE COMES FOR THEM.", palette::WHITE);
+            } else {
+                text(fb, x, y, "SPRITE DEMO: THE MEGABEAST AND ITS SCOUTS MINE; THE RED SIDE COMES FOR THEM.", palette::WHITE);
+            }
             text(fb, x, y + 14, "LEFT-CLICK OR DRAG: SELECT.  RIGHT-CLICK: MOVE, ATTACK A RED UNIT, OR MINE A PATCH.", palette::TEXT_DIM);
             text(fb, x, y + 26, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
-            text(fb, x, y + 38, "THE MEGABEAST FLARES ITS CREST AT THE FIRST SIGHT OF THEM, LOBS CRYSTALS, AND GORES.", palette::TEXT_DIM);
-            text(fb, x, y + 50, "WHEN EITHER SIDE IS GONE, EVERYONE COMES BACK.  F, D, S, G: FIRE, GORE, FLARE, WORK.", palette::TEXT_DIM);
-            self.draw_selected(fb, x, y + 68);
+            if b.hero == "beetle2" {
+                text(fb, x, y + 38, "THE BEETLE'S HORN GLOWS AT THE FIRST SIGHT OF THEM; IT FLIES UP AND FIRES ITS HORN.", palette::TEXT_DIM);
+                text(fb, x, y + 50, "EVERY OTHER ROUND IT COMES DOWN, HURT, AND FIGHTS ON THE GROUND.  T: TAKE OFF OR LAND.", palette::TEXT_DIM);
+                text(fb, x, y + 62, "F, D, S: FIRE, JAB, GLOW.  WHEN EITHER SIDE IS GONE, EVERYONE COMES BACK.", palette::TEXT_DIM);
+                text(fb, x, y + 76, "TAB: SWITCH TO THE MEGABEAST", palette::WHITE);
+            } else {
+                text(fb, x, y + 38, "THE MEGABEAST FLARES ITS CREST AT THE FIRST SIGHT OF THEM, LOBS CRYSTALS, AND GORES.", palette::TEXT_DIM);
+                text(fb, x, y + 50, "WHEN EITHER SIDE IS GONE, EVERYONE COMES BACK.  F, D, S, G: FIRE, GORE, FLARE, WORK.", palette::TEXT_DIM);
+                text(fb, x, y + 76, "TAB: SWITCH TO THE 2X2 BEETLE", palette::WHITE);
+            }
+            self.draw_selected(fb, x, y + 90);
             return;
         }
         text(fb, x, y, "MOVEMENT DEMO: THE SPRITE TEST'S UNITS", palette::WHITE);
@@ -1125,7 +1372,8 @@ impl SpriteDemo {
         text(fb, x, y + 38, "SCOUTS AND DINOSAURS JUMP CLIFFS; THE MEGABEAST TAKES THE RAMP.", palette::TEXT_DIM);
         text(fb, x, y + 50, "THE MEGABEAST: F FIRES ITS CRYSTAL SHOT.  D GORES WITH ITS TUSKS (MELEE).", palette::TEXT_DIM);
         text(fb, x, y + 62, "S FLARES ITS CREST (ITS SPECIAL).  G WORKS (DIGS) UNTIL MOVED, OR G AGAIN.", palette::TEXT_DIM);
-        self.draw_selected(fb, x, y + 80);
+        text(fb, x, y + 74, "THE 2X2 BEETLE: T TAKES OFF OR LANDS.  F FIRES ITS HORN, D JABS, S GLOWS.", palette::TEXT_DIM);
+        self.draw_selected(fb, x, y + 92);
     }
 
     /// What's selected, as a line of text.
@@ -1145,6 +1393,14 @@ impl SpriteDemo {
             format!("SELECTED: {}", parts.join(", "))
         };
         text(fb, x, y, &sel, palette::WHITE);
+    }
+}
+
+/// What the demo calls a sprite, for what's selected.
+fn shown_name(sprite: &str) -> &str {
+    match sprite {
+        "beetle2" => "2x2 beetle",
+        other => other,
     }
 }
 
@@ -1406,11 +1662,11 @@ mod tests {
         let k = d.world.units[i].kind;
         let s = &d.sprites.units[k];
         assert_eq!((s.shot.len(), s.hit.len()), (8, 4));
-        assert!(s.launch.iter().all(|&(_, dy)| dy < -50.0), "it leaves from its back, high up");
+        assert!(s.launch.iter().all(|l| l.lift > 50.0 && l.dy == 0.0), "it leaves from its back, high up");
         for (e, w) in [(1, 7), (2, 6), (3, 5)] {
-            assert_eq!(s.launch[e].0, -s.launch[w].0, "the west side mirrors the east");
+            assert_eq!(s.launch[e].dx, -s.launch[w].dx, "the west side mirrors the east");
         }
-        assert!(d.sprites.units.iter().filter(|u| u.name != "megabeast").all(|u| u.shot.is_empty()));
+        assert!(d.sprites.units.iter().filter(|u| u.name != "megabeast" && u.name != "beetle2").all(|u| u.shot.is_empty()));
         d.selected = vec![mega];
         d.fire_selected();
         let facing = d.looks[i].facing;
@@ -1422,10 +1678,10 @@ mod tests {
             assert!(ticks < 30, "it fires");
         }
         let (_, t) = d.looks[i].act.expect("still attacking");
-        assert_eq!(act_frame(t), SHOT_LAUNCH_FRAME);
+        let la = d.sprites.units[k].launch[facing];
+        assert_eq!(act_frame(t), la.frame);
         let shot = d.shots[0];
-        let (dx, dy) = d.sprites.units[k].launch[facing];
-        assert_eq!((shot.from, shot.lift), ((start.0 + dx, start.1), -dy), "from the burst, above its shadow");
+        assert_eq!((shot.from, shot.lift), ((start.0 + la.dx, start.1 + la.dy), la.lift), "from the burst, above its shadow");
         let ahead = facing as f32 * TAU / 8.0;
         let to = (shot.from.0 + SHOT_RANGE * ahead.sin(), shot.from.1 + SHOT_RANGE * ahead.cos());
         assert!((shot.to.0 - to.0).abs() < 0.01 && (shot.to.1 - to.1).abs() < 0.01, "ahead in its facing");
@@ -1435,7 +1691,7 @@ mod tests {
         assert_eq!(d.shots.len(), 1);
         assert_eq!(d.shots[0].turn(8), 0, "upright as it comes down");
         let ((x, y), lift) = d.shots[0].place();
-        assert!((x - to.0).abs() < 12.0 && (y - to.1).abs() < 12.0 && lift < dy.abs() / 4.0);
+        assert!((x - to.0).abs() < 12.0 && (y - to.1).abs() < 12.0 && lift < la.lift / 4.0);
         d.step();
         assert!(d.shots.is_empty(), "it lands");
         assert_eq!(d.hits.len(), 1);
@@ -1600,8 +1856,8 @@ mod tests {
     #[test]
     fn the_walks_scene_shows_every_facing_at_each_pace() {
         let mut d = SpriteDemo::walks();
-        assert_eq!(d.world.units.len(), 9);
-        let mut seen = vec![[false; 8]; 9];
+        assert_eq!(d.world.units.len(), 12);
+        let mut seen = vec![[false; 8]; 12];
         for _ in 0..(13 * TICKS_PER_SECOND) {
             d.step();
             for (i, u) in d.world.units.iter().enumerate() {
@@ -1635,9 +1891,13 @@ mod tests {
             d.step();
             for i in 0..d.world.units.len() {
                 let (u, l) = (&d.world.units[i], &d.looks[i]);
-                if let (Some(f), Some(t)) = (l.air, d.timings[u.kind][l.facing].as_ref())
+                if let (Some(f), Some(t)) = (l.air, d.timings[d.skin[u.kind]][l.facing].as_ref())
                     && (t.a0..=t.a1).contains(&f)
                 {
+                    continue;
+                }
+                // A flier in the air is above the rock.
+                if l.wing.up() {
                     continue;
                 }
                 let feet = px(u.pos);
@@ -1658,6 +1918,138 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{} ticks, first: {:?}", bad.len(), &bad[..bad.len().min(8)]);
+    }
+
+    /// T has the beetle take off where it stands, its landing's frames played backwards, then
+    /// fly as the sim moves fliers, straight across the plateau's cliffs, beating its wings; T
+    /// again has it land, its landing's frames in order, and it walks again. Over a cliff, it
+    /// flies on to ground it can stand on first.
+    #[test]
+    fn the_beetle_takes_off_flies_over_the_cliffs_and_lands() {
+        let mut d = SpriteDemo::new(false);
+        let id = d.ids_of("beetle2")[0];
+        let i = d.world.units.iter().position(|u| u.id == id).unwrap();
+        let k = d.world.units[i].kind;
+        let facing = d.looks[i].facing;
+        let land = d.sprites.units[k].land[facing].clone();
+        d.selected = vec![id, d.ids_of("megabeast")[0]];
+        d.fly_selected();
+        let start = d.world.units[i].pos;
+        let mut shown = Vec::new();
+        while d.looks[i].wing != Wing::Up {
+            d.step();
+            if d.looks[i].wing.turning() {
+                shown.push(land.iter().position(|f| f == d.frame(i)).expect("a landing frame"));
+            }
+            assert!(shown.len() < 100, "it never got up");
+        }
+        shown.dedup();
+        assert_eq!(shown, (0..land.len()).rev().collect::<Vec<_>>(), "the landing, backwards");
+        assert_eq!(d.world.units[i].pos, start, "in place");
+        assert!(d.world.kinds[d.world.units[i].kind].flies());
+        assert!(d.looks.iter().enumerate().all(|(j, l)| j == i || l.wing == Wing::Ground), "only the beetle flies");
+        // Across the plateau, west to east over both its cliffs, then back to its west cliff.
+        let (y, x0, x1) = (6 * TILE_PX + 16, 8 * TILE_PX, 26 * TILE_PX);
+        d.order(&[id], Pos::new(x0 * SUB, y * SUB));
+        let mut beats = std::collections::BTreeSet::new();
+        for _ in 0..400 {
+            d.step();
+            beats.insert(d.sprites.units[k].fly[d.looks[i].facing].iter().position(|f| f == d.frame(i)).expect("a wing beat"));
+        }
+        assert_eq!(beats.len(), d.sprites.units[k].fly[0].len(), "every wing beat");
+        d.order(&[id], Pos::new(x1 * SUB, y * SUB));
+        let mut over_rock = false;
+        for _ in 0..400 {
+            d.step();
+            let (tx, ty) = d.world.units[i].pos.tile();
+            over_rock |= d.world.map.tile(tx as usize, ty as usize) == Tile::Cliff;
+        }
+        assert!(over_rock, "straight over the cliffs");
+        assert!((d.world.units[i].pos.x / SUB - x1).abs() < 24, "it got there: {:?}", d.world.units[i].pos);
+        // Over the west cliff, it can't land: it flies on to the nearest ground and lands there.
+        d.order(&[id], Pos::tile_center(12, 6));
+        for _ in 0..400 {
+            d.step();
+        }
+        d.fly_selected();
+        assert_eq!(d.looks[i].wing, Wing::Seeking);
+        let mut shown = Vec::new();
+        for _ in 0..200 {
+            d.step();
+            if let Wing::Falling(_) = d.looks[i].wing {
+                let f = d.looks[i].facing;
+                shown.push(d.sprites.units[k].land[f].iter().position(|fr| fr == d.frame(i)).expect("a landing frame"));
+            }
+        }
+        shown.dedup();
+        assert_eq!(shown, (0..land.len()).collect::<Vec<_>>(), "the landing, in order");
+        assert_eq!(d.looks[i].wing, Wing::Ground);
+        assert_eq!(d.world.units[i].kind, k, "on the ground, it walks");
+        assert!(d.ground_open(i));
+        let f = d.looks[i].facing;
+        assert_eq!(d.frame(i), &d.sprites.units[k].stand[f], "it stands");
+    }
+
+    /// F has the beetle fire its horn, from the ground and from the air: the horn leaves its
+    /// nose at the attack's firing frame, flies straight at the horn's speed, point-first, and
+    /// comes down to strike a spot ahead, where its splinters burst a tick a frame.
+    #[test]
+    fn the_beetle_fires_its_horn_straight_from_the_ground_and_the_air() {
+        let mut d = SpriteDemo::new(false);
+        let id = d.ids_of("beetle2")[0];
+        let i = d.world.units.iter().position(|u| u.id == id).unwrap();
+        let k = d.world.units[i].kind;
+        let (speed, ticks_per_hit, strike) = d.sprites.units[k].straight.expect("a straight shot");
+        d.selected = vec![id];
+        for air in [false, true] {
+            if air {
+                d.fly_selected();
+                while d.looks[i].wing != Wing::Up {
+                    d.step();
+                }
+                for _ in 0..30 {
+                    d.step();
+                }
+            }
+            for facing in [0, 2, 3, 5] {
+                (d.looks[i].facing, d.looks[i].want) = (facing, facing);
+                d.fire_selected();
+                let start = px(d.world.units[i].pos);
+                let mut t = 0;
+                while d.shots.is_empty() {
+                    d.step();
+                    t += 1;
+                    assert!(t < 30, "it fires");
+                }
+                let s = &d.sprites.units[k];
+                let la = if air { s.air_launch[facing] } else { s.launch[facing] };
+                let (n, n_hit) = (s.shot.len(), s.hit.len() as u32);
+                let shot = d.shots[0];
+                assert_eq!((shot.from, shot.lift, shot.strike), ((start.0 + la.dx, start.1 + la.dy), la.lift, Some(strike)));
+                assert_eq!(shot.ticks, (SHOT_RANGE / speed).round() as u32, "at the horn's speed");
+                // Point-first: the turn's angle is the heading's, within half a turn.
+                let heading = (shot.to.1 - strike - (shot.from.1 - shot.lift)).atan2(shot.to.0 - shot.from.0).to_degrees();
+                let off = (shot.frame(n) as f32 * 360.0 / n as f32 - heading).rem_euclid(360.0);
+                assert!(off.min(360.0 - off) <= 360.0 / n as f32 / 2.0 + 0.01, "facing {facing}: turn {} for {heading}", shot.frame(n));
+                let mut lifts = Vec::new();
+                while !d.shots.is_empty() {
+                    lifts.push(d.shots[0].place().1);
+                    d.step();
+                }
+                assert!(lifts.windows(2).all(|w| (w[1] - w[0]) * (strike - la.lift) >= 0.0), "a straight line down: {lifts:?}");
+                let h = d.hits[0];
+                assert_eq!(h.at, shot.to);
+                let mut ticks = 0;
+                while !d.hits.is_empty() {
+                    d.step();
+                    ticks += 1;
+                }
+                assert_eq!(ticks, n_hit * ticks_per_hit, "its burst, a tick a frame");
+                while d.looks[i].act.is_some() {
+                    d.step();
+                }
+            }
+        }
     }
 
     /// Runs until every unit of a kind has stopped, checking on the way that no unit

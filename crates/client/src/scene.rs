@@ -250,6 +250,15 @@ impl Scene {
                     d.work_selected();
                     true
                 }
+                Key::Letter('T') => {
+                    d.fly_selected();
+                    true
+                }
+                // In the battle, the Megabeast for the beetle, or back.
+                Key::EnemyUnits => {
+                    d.switch_hero();
+                    true
+                }
                 _ => false,
             },
             _ => false,
@@ -307,9 +316,10 @@ impl Scene {
         Scene::Sprites(Box::new(SpriteDemo::new(scripted)))
     }
 
-    /// The sprite demo's battle: the units on two sides, mining and fighting.
-    pub fn battle() -> Scene {
-        Scene::Sprites(Box::new(SpriteDemo::battle()))
+    /// The sprite demo's battle: the units on two sides, mining and fighting, with the
+    /// Megabeast for the blue side's hero, or the 2x2 beetle (`beetle`).
+    pub fn battle(beetle: bool) -> Scene {
+        Scene::Sprites(Box::new(SpriteDemo::battle_of(if beetle { "beetle2" } else { "megabeast" }, 0)))
     }
 
     /// The sprite demo's showcase: the Megabeast walking, firing and working, for a GIF.

@@ -16,6 +16,11 @@ round, from the blue side mining through the red side's attack to everyone comin
 as previews/sprite_battle.gif, at every other tick (12 frames a second) to keep it small.
 Henry: "we should set the demo up to make every animation show up in a realistic way
 (attack something, mine something, etc)".
+
+`python showcase_gif.py beetle` records the battle with the 2x2 beetle for the blue side's
+hero (`autorts --sprites --beetle`): two rounds, as it fights from the air in one and comes
+down in the other, as previews/sprite_battle_beetle.gif. Henry: "yes and make it easy for me to
+switch between the megabeast and the beetle in the demo".
 """
 
 from __future__ import annotations
@@ -33,6 +38,8 @@ ROOT = HERE.parents[1]
 GAME = ROOT / "target" / "release" / "autorts.exe"
 OUT = HERE / "previews" / "megabeast_showcase.gif"
 BATTLE_OUT = HERE / "previews" / "sprite_battle.gif"
+BEETLE_OUT = HERE / "previews" / "sprite_battle_beetle.gif"
+BEETLE_TICKS = 1300  # more than two rounds
 BATTLE_TICKS = 1000  # more than a round
 TICKS = 800  # more than a lap
 TICKS_PER_SECOND = 24
@@ -42,10 +49,13 @@ PAD = 16
 SCALE = 2
 
 
-def main(battle: bool = False) -> None:
-    flag, out_path, ticks, every = ("--sprites", BATTLE_OUT, BATTLE_TICKS, 2) if battle else ("--showcase", OUT, TICKS, 1)
+def main(mode: str = "showcase") -> None:
+    flags, out_path, ticks, every, rounds = {
+        "showcase": (["--showcase"], OUT, TICKS, 1, 1),
+        "battle": (["--sprites"], BATTLE_OUT, BATTLE_TICKS, 2, 1),
+        "beetle": (["--sprites", "--beetle"], BEETLE_OUT, BEETLE_TICKS, 2, 2)}[mode]
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([str(GAME), flag, "--frames", tmp, "--every", "1", "--ticks", str(ticks),
+        subprocess.run([str(GAME), *flags, "--frames", tmp, "--every", "1", "--ticks", str(ticks),
                         "--size", "960x540", "--camera", CAMERA], check=True)
         frames = [np.asarray(Image.open(Path(tmp) / f"frame_{t:05d}.png").convert("RGB"))[:VIEW_H]
                   for t in range(ticks + 1)]
@@ -54,6 +64,9 @@ def main(battle: bool = False) -> None:
     # The lap: the first frame, after the Megabeast has gone, that matches the first again.
     gone = next(t for t, n in enumerate(diffs) if n > 1000)
     lap = min(range(gone + 100, len(frames)), key=lambda t: diffs[t])
+    for _ in range(rounds - 1):  # the next time round
+        gone = next(t for t in range(lap, len(frames)) if diffs[t] > 1000)
+        lap = min(range(gone + 100, len(frames)), key=lambda t: diffs[t])
     print(f"a lap is {lap} ticks ({lap / TICKS_PER_SECOND:.1f} s); its last frame differs from the first in "
           f"{diffs[lap]} px")
     changed = np.zeros(first.shape[:2], bool)
@@ -77,4 +90,4 @@ def main(battle: bool = False) -> None:
 
 
 if __name__ == "__main__":
-    main(battle=sys.argv[1:] == ["battle"])
+    main(sys.argv[1] if len(sys.argv) > 1 else "showcase")

@@ -11,6 +11,10 @@ Reads PixelLab's frames from raw/ (not committed) and writes, for the client:
   point it stands on (its feet, see design/sprite-sheets.md), where its feet are (for
   the cliff jumps' takeoff and landing), and each walk's stride.
 
+A flier (the 2x2 beetle) has its flying form too: its wing beats, its landing (the take-off is
+the landing played backwards), and its attacks and death in the air, all held by the ground
+point under it, where it would stand.
+
 The palette keeps the team band (check.py's team_mask: saturated blue) on entries of its own,
 a ramp of TEAM_N blues, followed by the same ramp in red, so the game can draw a second side
 by swapping one for the other (as recolour.py tested).
@@ -28,6 +32,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import horn_shot
 import outcrop
 import projectile
 from check import _feet, _feet_anchor, _feet_lr, _fit, _place_anim, load_char, opaque, team_mask
@@ -95,6 +100,14 @@ UNITS = {
     "megabeast": dict(speed=36, size=4, tail_north=False, stand="rig3d", walk=("rig3d", "walk"), jump=None,
                       attack=("megabeast_se", "rig", "ranged"), work="dig", melee="gore",
                       special=("megabeast_se", "rig", "special"), death=("megabeast_se", "rig", "death"), shot=True),
+    # The 2x2 beetle, whose animations Henry handed to Claude: its walk from the rig
+    # (rig_beetle2.py); its ranged attack, horn jab, special and death as anim_beetle2.py's USE
+    # has them; its flying form, which Henry passed ("They pass"), as flier() has it; and its horn
+    # shot, which flies straight and point-first (horn_shot.py; Henry: "Yes, use them", then "It
+    # passes"). Henry: "yes and make it easy for me to switch between the megabeast and the
+    # beetle in the demo". No work yet. Its speed walks its 2 px side-on stride at about 12
+    # frames a second, as the Megabeast's does; it flies at 60 px a second (Claude's choices).
+    "beetle2": dict(speed=24, size=2, tail_north=False, made="beetle2", jump=None, fly_speed=60, shot="horn"),
 }
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
@@ -154,6 +167,49 @@ def act_frames(unit: str, cfg: dict, facing: str, name: str, char) -> tuple[list
         return rig3d_act(unit, facing, spec), True
     who, route, anim = spec if len(spec) == 3 else (unit, *spec)
     return char(who, route)["anims"][(anim, facing)], False
+
+
+_BEETLE: dict = {}
+
+
+def beetle2_made(facing: str) -> tuple[np.ndarray, list[np.ndarray], None, dict]:
+    """The beetle facing one of the made facings: its standing picture, its walk from the rig, no
+    jump, and its acts, each as anim_beetle2.py's USE picks it and its previews showed it. The horn
+    jab drawn from the rig is on the standing picture's canvas; the rest are placed."""
+    import anim_beetle2 as ab
+    import check as ck
+    if "char" not in _BEETLE:
+        _BEETLE["char"] = ck.load_char(ab.UNIT, ab.ROUTE)
+    stand = np.asarray(Image.open(ab.STANCE / f"{facing}.png").convert("RGBA"))
+    walk = [np.asarray(Image.open(ab.B2 / "rig" / facing / f"walk_{i}.png").convert("RGBA")) for i in range(8)]
+    acts = {"work": (None, False)}
+    for name, kind in (("attack", "ranged"), ("melee", "melee"), ("special", "special"), ("death", "death")):
+        src = ab.USE[kind].get(facing, ab.USE[kind]["*"])
+        acts[name] = (ab.anim_frames(kind, facing, src, _BEETLE["char"]), src == "rig")
+    return stand, walk, None, acts
+
+
+# The flying form's animations, by the names the demo knows them: the passed clips (anim_beetle2.py's
+# f6 draws) and the landing (land_beetle2.py's drawn frames, the bridge's in the end).
+FLY_ANIMS = {"fly": "hover", "air_attack": "air_ranged", "air_melee": "air_melee", "air_death": "air_death"}
+
+
+def flier(facing: str) -> tuple[dict[str, list[np.ndarray]], tuple[float, float]]:
+    """The flying form facing any facing, every frame on the landing's canvas (land_beetle2.py),
+    and the ground point under it there: where its standing picture's ground point sits on that
+    canvas, as the landing ends. The west side is the east side flipped."""
+    import anim_beetle2 as ab
+    import land_beetle2 as L
+    src = MIRROR.get(facing, facing)
+    anims = {name: ab._frames(ab.CLIPS / f"{clip}_{ab.F6}" / src) for name, clip in FLY_ANIMS.items()}
+    anims["land"] = [np.asarray(im) for im in L.drawn(src)]
+    stand = np.asarray(Image.open(ab.STANCE / f"{src}.png").convert("RGBA"))
+    gx, gy = L.ground_at(src)
+    ground = (round(gx) + body_x(stand), round(gy) + _feet(stand, False)[1])
+    if facing in MIRROR:
+        anims = {name: [flip(f) for f in fr] for name, fr in anims.items()}
+        ground = (L.LAND - 1 - ground[0], ground[1])
+    return anims, ground
 
 
 def red_ramp(team: np.ndarray) -> np.ndarray:
@@ -226,7 +282,10 @@ def flip(f: np.ndarray) -> np.ndarray:
 def feet_info(f: np.ndarray, tail: bool, ax: float, ay: float) -> str:
     """Where a frame's feet are, from its ground point: the lowest row left and right of
     the body's middle (_feet_lr), and the feet band's left and right ends, from its
-    bottom 15% of rows (as the east-west cliff mock found the front and back foot)."""
+    bottom 15% of rows (as the east-west cliff mock found the front and back foot). None for
+    an empty frame (the end of a death that burns up)."""
+    if not opaque(f).any():
+        return "0 0 0 0"
     _, yl, yr = _feet_lr(f, tail)
     ys, xs = np.nonzero(opaque(f))
     sel = ys >= ys.max() - max(3, round(0.15 * (ys.max() - ys.min())))
@@ -248,11 +307,22 @@ def main() -> None:
     # facing is None
     frames = []
     strides: dict[tuple[str, str], float] = {}
-    launches: dict[tuple[str, str], tuple[float, float]] = {}
+    # (unit, anim, facing) -> the frame its projectile leaves at, and where it leaves from: the
+    # projectile's shadow, from the ground point, and how high above it the projectile starts.
+    launches: dict[tuple[str, str, str], tuple[int, float, float, float]] = {}
     for unit, cfg in UNITS.items():
         made = {}
         for facing in MADE:
             tail = cfg["tail_north"] and facing == "north"
+            if cfg.get("made") == "beetle2":
+                stand, walk, jump, acts = beetle2_made(facing)
+                made[facing] = (stand, walk, jump, tail, acts)
+                s = measure_stride(walk, facing) if facing not in ("north", "north-east") else None
+                if s:
+                    strides[(unit, facing)] = s
+                elif facing not in ("north", "north-east"):
+                    strides[(unit, facing)] = 4.0
+                continue
             stand = rig3d_stand(unit, facing) if cfg["stand"] == "rig3d" else char(unit, cfg["stand"])["rot"][facing]
             wr, wk = source(cfg["walk"], facing)
             if wr == "skel":
@@ -312,13 +382,39 @@ def main() -> None:
                     tx, ty = sx + ox, sy + oy
                 for i, f in enumerate(act):
                     frames.append((unit, facing, name, i, f, tx, ty, feet_info(f, tail, tx, ty)))
-                if name == "attack" and cfg.get("shot"):
-                    # Where its projectile leaves from: the burst, from the ground point.
+                if name == "attack" and cfg.get("shot") == "horn":
+                    # The horn leaves the nose at its flash, horn_shot.NOSE px up, its shadow
+                    # under it (horn_shot.shooter, as its previews fired it).
+                    _, _, k, fx, fy, height = horn_shot.shooter(facing, air=False)
+                    launches[(unit, "attack", facing)] = (k, fx - tx, fy + height - ty, height)
+                elif name == "attack" and cfg.get("shot"):
+                    # Where its projectile leaves from: the burst, from the ground point, at
+                    # the attack's third frame.
                     held = np.zeros_like(act[0])
                     held[oy:oy + stand.shape[0], ox:ox + stand.shape[1]] = stand
                     bx, by = projectile.launch_point(held, act)
-                    launches[(unit, facing)] = (bx - tx, by - ty)
-        if cfg.get("shot"):
+                    launches[(unit, "attack", facing)] = (2, bx - tx, 0.0, ty - by)
+            if cfg.get("fly_speed"):
+                anims, (gx, gy) = flier(facing)
+                for name, fr in anims.items():
+                    for i, f in enumerate(fr):
+                        frames.append((unit, facing, name, i, f, gx, gy, feet_info(f, False, gx, gy)))
+                if cfg.get("shot") == "horn":
+                    # From the air: its flash, and the shadow under it, which the landing's drop
+                    # puts further down (horn_shot.shooter).
+                    _, _, k, fx, fy, height = horn_shot.shooter(facing, air=True)
+                    launches[(unit, "air_attack", facing)] = (k, fx - gx, fy + height - gy, height)
+        if cfg.get("shot") == "horn":
+            # The horn, turned 16 ways clockwise from pointing east, each held by its middle; its
+            # burst, by the spot it strikes, horn_shot.HIT px above the ground.
+            horn = Image.open(horn_shot.OUT / f"{horn_shot.CHOSEN[0]}.png").convert("RGBA")
+            for i, f in enumerate(horn_shot.turns(horn)):
+                a = np.asarray(f.convert("RGBA"))
+                frames.append((unit, None, "shot", i, a, a.shape[1] / 2, a.shape[0] / 2, ""))
+            for i, f in enumerate(horn_shot.cut(horn_shot.OUT / f"{horn_shot.CHOSEN[1]}.png")):
+                a = np.asarray(f.convert("RGBA"))
+                frames.append((unit, None, "hit", i, a, a.shape[1] / 2, a.shape[0] / 2 + horn_shot.HIT, ""))
+        elif cfg.get("shot"):
             # The projectile, tumbling, held by its middle; its impact, by where it lands.
             for i, f in enumerate(projectile.tumble(Image.open(projectile.OUT / f"{projectile.CHOSEN}.png"))):
                 a = np.asarray(f.convert("RGBA"))
@@ -370,6 +466,8 @@ def main() -> None:
     crops = []
     for (unit, facing, anim, i, f, ax, ay, extra) in frames:
         ys, xs = np.nonzero(opaque(f))
+        if len(ys) == 0:  # nothing left: one empty pixel
+            ys, xs = np.array([0]), np.array([0])
         y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
         crops.append((unit, facing, anim, i, to_index(f)[y0:y1, x0:x1], ax - x0, ay - y0, extra))
     W = 1024
@@ -406,8 +504,17 @@ def main() -> None:
         "# effect NAME ANIM INDEX X Y W H ANCHOR_X ANCHOR_Y",
         "#   (its ranged attack's projectile, shot, tumbling, anchored at its middle, and",
         "#    its impact, hit, anchored where it lands)",
-        "# launch NAME FACING DX DY",
-        "#   (where the projectile leaves from in its ranged attack, from the ground point)",
+        "# launch NAME ANIM FACING FRAME DX DY LIFT",
+        "#   (when and where the projectile leaves in its ranged attack, ANIM attack, or air_attack",
+        "#    in the air: the attack's frame, the projectile's shadow from the ground point, and",
+        "#    how high above its shadow it starts)",
+        "# straight NAME PX_PER_TICK TICKS_PER_HIT_FRAME HIT_HEIGHT",
+        "#   (its projectile flies straight, point-first, coming down to HIT_HEIGHT px over the",
+        "#    spot: its shot frames are turns, clockwise from pointing east, and its hit plays a",
+        "#    frame every TICKS_PER_HIT_FRAME ticks; without this line it's lobbed and tumbles)",
+        "# flier NAME PX_PER_S",
+        "#   (it flies too, this fast: its fly, land, air_attack, air_melee and air_death frames,",
+        "#    held by the ground point under it; its take-off is its landing played backwards)",
         "# team BLUE_FIRST N RED_FIRST",
         "#   (the team band's palette entries, and their red twins for the second side)",
         "# prop NAME X Y W H ANCHOR_X ANCHOR_Y",
@@ -419,8 +526,13 @@ def main() -> None:
         lines.append(f"unit {unit} {cfg['speed']} {cfg['size']}")
         for facing in FACINGS:
             lines.append(f"stride {unit} {short[facing]} {strides[(unit, facing)]:.2f}")
-    for (unit, facing), (dx, dy) in launches.items():
-        lines.append(f"launch {unit} {short[facing]} {dx:.1f} {dy:.1f}")
+        if cfg.get("fly_speed"):
+            lines.append(f"flier {unit} {cfg['fly_speed']}")
+        if cfg.get("shot") == "horn":
+            _, _, _, _, _, ticks, speed = horn_shot.ROUNDS[horn_shot.CHOSEN_ROUND]
+            lines.append(f"straight {unit} {speed} {ticks} {horn_shot.HIT}")
+    for (unit, anim, facing), (k, dx, dy, lift) in launches.items():
+        lines.append(f"launch {unit} {anim} {short[facing]} {k} {dx:.1f} {dy:.1f} {lift:.1f}")
     for c, (x, y) in zip(crops, places):
         unit, facing, anim, i, a, ax, ay, extra = c
         h, w = a.shape

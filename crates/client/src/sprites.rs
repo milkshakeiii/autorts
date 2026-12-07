@@ -42,6 +42,18 @@ pub struct Frame {
     pub feet: Feet,
 }
 
+/// When and where a ranged attack's projectile leaves.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Launch {
+    /// The attack's frame it leaves at.
+    pub frame: usize,
+    /// Its shadow's start, from the ground point, in pixels.
+    pub dx: f32,
+    pub dy: f32,
+    /// How high above its shadow it starts.
+    pub lift: f32,
+}
+
 /// One unit's frames, per facing.
 #[derive(Debug, Default)]
 pub struct UnitSprites {
@@ -65,14 +77,35 @@ pub struct UnitSprites {
     pub work: [Vec<Frame>; 8],
     /// Its death, played once, the last frame held.
     pub death: [Vec<Frame>; 8],
-    /// Its ranged attack's projectile, tumbling, each frame a turn on from the last,
-    /// anchored at its middle: the Megabeast's crystal, so far. Empty for none.
+    /// Its ranged attack's projectile, anchored at its middle: the Megabeast's crystal,
+    /// tumbling, each frame a turn on from the last; or, flying straight (`straight`), the
+    /// beetle's horn, each frame a turn clockwise from pointing east. Empty for none.
     pub shot: Vec<Frame>,
-    /// Where the projectile lands, anchored at the spot: the crystal shattering.
+    /// Where the projectile lands, anchored at the spot: the crystal shattering, the horn's
+    /// splinters.
     pub hit: Vec<Frame>,
-    /// Where the projectile leaves from in its ranged attack, per facing, in pixels from
-    /// the ground point (up is negative).
-    pub launch: [(f32, f32); 8],
+    /// When and where the projectile leaves in its ranged attack, per facing, on the ground
+    /// and in the air.
+    pub launch: [Launch; 8],
+    pub air_launch: [Launch; 8],
+    /// A projectile that flies straight, point-first: px a tick, ticks a hit frame, and how
+    /// high over the spot it strikes. None for one that's lobbed, tumbling.
+    pub straight: Option<(f32, u32, f32)>,
+    /// A flier's speed in the air, world pixels a second; 0 for a unit that doesn't fly.
+    pub fly_speed: f32,
+    /// A flier's flying form, held by the ground point under it: its wing beats, looped; its
+    /// landing (played backwards, its take-off); its attacks in the air; its death there.
+    pub fly: [Vec<Frame>; 8],
+    pub land: [Vec<Frame>; 8],
+    pub air_attack: [Vec<Frame>; 8],
+    pub air_melee: [Vec<Frame>; 8],
+    pub air_death: [Vec<Frame>; 8],
+}
+
+impl UnitSprites {
+    pub fn flies(&self) -> bool {
+        self.fly_speed > 0.0
+    }
 }
 
 /// The team band's palette entries: the first, how many, and the first of their red twins,
@@ -154,9 +187,22 @@ impl SpriteSet {
                     }
                     props.push((p[1].to_string(), f));
                 }
-                "launch" if p.len() == 5 => {
+                "launch" if p.len() == 8 => {
                     let u = find(&mut units, p[1])?;
-                    units[u].launch[facing_index(p[2])?] = (num(3)?, num(4)?);
+                    let l = Launch { frame: num(4)? as usize, dx: num(5)?, dy: num(6)?, lift: num(7)? };
+                    match p[2] {
+                        "attack" => units[u].launch[facing_index(p[3])?] = l,
+                        "air_attack" => units[u].air_launch[facing_index(p[3])?] = l,
+                        other => return Err(bad(&format!("no projectile leaves in {other}"))),
+                    }
+                }
+                "straight" if p.len() == 5 => {
+                    let u = find(&mut units, p[1])?;
+                    units[u].straight = Some((num(2)?, num(3)? as u32, num(4)?));
+                }
+                "flier" if p.len() == 3 => {
+                    let u = find(&mut units, p[1])?;
+                    units[u].fly_speed = num(2)?;
                 }
                 "effect" if p.len() == 10 => {
                     let u = find(&mut units, p[1])?;
@@ -207,6 +253,11 @@ impl SpriteSet {
                         "special" => &mut units[u].special[fi],
                         "work" => &mut units[u].work[fi],
                         "death" => &mut units[u].death[fi],
+                        "fly" => &mut units[u].fly[fi],
+                        "land" => &mut units[u].land[fi],
+                        "air_attack" => &mut units[u].air_attack[fi],
+                        "air_melee" => &mut units[u].air_melee[fi],
+                        "air_death" => &mut units[u].air_death[fi],
                         other => return Err(bad(&format!("unknown animation {other}"))),
                     };
                     if index != list.len() {
@@ -221,6 +272,9 @@ impl SpriteSet {
             for (fi, facing) in FACINGS.iter().enumerate() {
                 if u.walk[fi].is_empty() || u.stand[fi].w == 0 || u.stride[fi] <= 0.0 {
                     return Err(format!("{} has no stand, walk or stride facing {facing}", u.name));
+                }
+                if u.flies() && (u.fly[fi].is_empty() || u.land[fi].is_empty()) {
+                    return Err(format!("{} flies, but has no wing beats or landing facing {facing}", u.name));
                 }
             }
         }
@@ -295,7 +349,7 @@ mod tests {
     fn test_units_load_with_every_facing() {
         let s = SpriteSet::test_units();
         let names: Vec<&str> = s.units.iter().map(|u| u.name.as_str()).collect();
-        assert_eq!(names, ["scout", "dinosaur", "megabeast"]);
+        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2"]);
         for u in &s.units {
             for (fi, facing) in FACINGS.iter().enumerate() {
                 // Each walk is a loop of several frames, and every frame has pixels.
@@ -321,6 +375,22 @@ mod tests {
         assert!(s.units[0].jump.iter().all(|j| !j.is_empty()));
         assert!(s.units[1].jump.iter().all(|j| !j.is_empty()));
         assert!(s.units[2].jump.iter().all(|j| j.is_empty()));
+        assert!(s.units[3].jump.iter().all(|j| j.is_empty()));
+        // Only the beetle flies: it beats its wings, lands, attacks and dies in the air, and
+        // its horn flies straight, in 16 turns.
+        assert!(s.units[..3].iter().all(|u| !u.flies()));
+        let b = &s.units[3];
+        assert!(b.flies());
+        for anims in [&b.fly, &b.land, &b.air_attack, &b.air_melee, &b.air_death] {
+            assert!(anims.iter().all(|a| a.len() >= 4));
+        }
+        assert_eq!(b.shot.len(), 16);
+        assert!(b.straight.is_some() && !b.hit.is_empty());
+        assert!(s.units[2].straight.is_none() && !s.units[2].shot.is_empty());
+        // Its projectile leaves from the front of it, above the ground: higher in the air.
+        for fi in 0..8 {
+            assert!(b.launch[fi].lift > 0.0 && b.air_launch[fi].lift > b.launch[fi].lift);
+        }
     }
 
     /// The west side is the east side mirrored: same sizes, and the ground point

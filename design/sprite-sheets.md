@@ -541,9 +541,30 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - *Claude's read:* in every facing the horn points the way it flies, its shadow runs under it, and the three splinters burst on the spot. From the air it starts 29 to 33 px above the ground, so a shot at a spot north travels only a short way up the screen: it comes down about 23 px on the way.
     - [`previews/beetle2_horn_shot_ground.gif`](../art-tests/nano-banana-sprites/previews/beetle2_horn_shot_ground.gif), [`previews/beetle2_horn_shot_air.gif`](../art-tests/nano-banana-sprites/previews/beetle2_horn_shot_air.gif).
     - **Henry: "It passes"** (2026-12-07).
+  - **In the demo** (2026-12-07). Henry: "yes and make it easy for me to switch between the megabeast and the beetle in the demo".
+    - **What's exported** (`export_demo.py`):
+      - its walk from the rig, and its ranged attack, horn jab, special and death as `anim_beetle2.py`'s `USE` picks them;
+      - its flying form: the `f6` wing beats, attacks and death, and the landing, all on the landing's canvas and held by the ground point under the flier, where its standing picture's ground point sits as the landing ends;
+      - its horn, turned 16 ways, and the burst.
+    - **The team mask** (`check.py`'s, unchanged) takes the blue stripe and leaves the violet crystals and the special's glow, standing and flying. *Claude's read:* in the air facing north-east it also takes a few dark-blue pixels at the abdomen's tip.
+    - **Speeds** (*Claude's choices*): it walks 24 px a second, its 2 px side-on stride at about 12 frames a second, as the Megabeast's 2.9 px stride is at 36. It flies at 60 px a second.
+    - **How it flies in the demo:**
+      - It takes off in place, the landing played backwards.
+      - Only then does the sim move it as a flier, straight over cliffs and water.
+      - It beats its wings, flying or hovering, with its shadow on the ground under it, drawn over the units on the ground.
+      - It lands where it could stand, or flies to the nearest such ground first. Its attacks and death in the air are the flying form's.
+      - The horn leaves at the attack's firing frame from the points the eight-facing previews used, flies straight at 20 px a tick, and comes down to strike 6 px above the spot.
+    - **The battle** (`autorts --sprites`; Tab swaps the Megabeast for the beetle, or back; `--beetle` starts with it):
+      - The beetle has no work, so it patrols between two posts by the patches.
+      - At the first sight of the red side, its horn glows (its special). Then it takes off and fights from the air.
+      - Every other round it comes down once it's lost half its health, fights on the ground and dies there; in the rounds between, it burns up in the air.
+      - T has it take off or land, in the battle and the sandbox.
+      - [`previews/sprite_battle_beetle.gif`](../art-tests/nano-banana-sprites/previews/sprite_battle_beetle.gif) (`showcase_gif.py beetle`) is two rounds as the game draws them, 49 seconds.
+    - **The sandbox** (`--sandbox`) has it beside the others. Its script flies onto the plateau, walks across it, flies off, and walks east.
+      - *Claude's read:* walking up the ramp hugging its east edge, the beetle's back end is drawn 4 to 5 px over the plateau's top. The rock test allows 3 px, so the script keeps the beetle off the ramp.
   - **Still to do for the beetle:**
-    - Export to the demo, with its horn shot, and the team mask telling the violet crystals from the blue band. The flying form's north is blue under its wing cases, which the mask will take as band.
     - Its work, when Henry says; a special for the flying form if it needs one.
+    - Its jump: Henry's idea, the take-off then the landing, to cross a cliff on its way somewhere.
 - The Dinosaur's tail runs off its 96 px standing pictures facing south, south-east, east and north-east, and its nose facing east and north-east. Henry: "this is about the dinosaur's nose and tail getting cut off". The demo stands it in its jump's first frame there, drawn whole on a bigger canvas. But the walks and jumps were drawn from the cut pictures, and facing east and north-east PixelLab left the tail's end blunt in every frame. A unit's standing pictures need a canvas its whole body fits on, before anything is animated from them (the Megabeast's 112 px canvas was chosen "so the tusks aren't cut"). Henry won't fix this Dinosaur: "I think I'm going to want a dinosaur skin set. Let's just start from scratch with new dinosaurs at that time, noting to ourselves that we may want to let their tails overflow the functional size." ([`art.md`](art.md)).
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).

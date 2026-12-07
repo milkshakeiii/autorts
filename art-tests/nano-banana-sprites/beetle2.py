@@ -29,9 +29,9 @@ put to Henry before drawing, for him to judge on the rotations:
     python beetle2.py sheet_horn       # previews/beetle2_unicorn_masters.png
     python beetle2.py turn PICK ATTEMPT ROUND  # another turn, to its own folder, with ROUNDS[ROUND]'s text
     python beetle2.py sheet_unicorn    # previews/beetle2_turn_unicorn.png: the unicorn-horned pick's turns
-    python beetle2.py fly6 N KIND      # Nano Banana draws N six-legged flying masters (KIND: edit, new, mix)
+    python beetle2.py fly6 N KIND      # Nano Banana draws N flying masters (KIND: edit, new, mix, plain, lilac)
     python beetle2.py fly6_extract     # nb-pixel extracts each, its shell the size of the ground beetle's
-    python beetle2.py sheet_fly6       # previews/beetle2_fly6_masters.png
+    python beetle2.py sheet_fly6 [plain]  # previews/beetle2_fly6_masters.png (plain: beetle2_fly_plain.png)
 
 Henry, on the pick: "yeah a beetle with wings beneath its shell like a ladybug would be perfect
 because we need creatures that can transform into flying versions of themselves. that will
@@ -564,7 +564,15 @@ FLY6 = {
             "1, its wing cases raised and its lilac wings spread exactly as in image 2, and the legs of image 1: "
             f"{SIX_LEGS}. It hovers in the air with nothing under it, facing toward the lower right. " + _TAIL),
 }
-FLY6_INPUTS = {"edit": [FLY_RAW / "uni_lilac_1.jpg"], "new": [HORN_RAW / "unicorn_2.jpg"],
+# Henry: "did you try just giving it the beetle on the ground and telling it to make a flying
+# version of the exact same beetle?" Not until then. So "plain" says only that, and "lilac" adds
+# the wing colour he picked; the sprite wording stays, for the cut-out.
+FLY6["plain"] = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle standing on the ground. Draw a flying "
+                 "version of the exact same beetle. " + _TAIL)
+FLY6["lilac"] = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle standing on the ground. Draw a flying "
+                 "version of the exact same beetle, with pale lilac wings. " + _TAIL)
+FLY6_INPUTS = {"plain": [HORN_RAW / "unicorn_2.jpg"], "lilac": [HORN_RAW / "unicorn_2.jpg"],
+               "edit": [FLY_RAW / "uni_lilac_1.jpg"], "new": [HORN_RAW / "unicorn_2.jpg"],
                "mix": [HORN_RAW / "unicorn_2.jpg", FLY_RAW / "uni_lilac_1.jpg"]}
 
 
@@ -589,13 +597,33 @@ def fly6_extract() -> None:
         if raw.suffix == ".json":
             continue
         period = GROUND_GRID * shell_width(raw) / ground_shell
+        if raw.stem.split("_")[1] in SAME_GRID:
+            period = GROUND_GRID * shell_width(HORN_RAW / f"{IN_USE}.jpg") / ground_shell
         im = _extract(nb, raw, out_dir / f"{raw.stem}.png", period)
         print(raw.stem, f"grid {period:.2f}", im.size)
 
 
-def sheet_fly6(scale: int = 3) -> Path:
-    """Henry's pick, then each six-legged master, at 3x, then each at 1x beside the ground beetle."""
-    ps = [OUT / "fly" / "uni_lilac_1.png"] + sorted((OUT / "fly").glob("six_*.png"))
+# The plain and lilac masters redraw the ground master in place, at its size (Claude's read),
+# but their raised wing cases and whitish wings throw the shell measure off: it gave grids from
+# 14.0 to 18.3. So they are cut at the ground master's own grid, and the flying beetle is the
+# ground beetle's size.
+SAME_GRID = ("plain", "lilac")
+
+
+PLAIN_TITLE = ("The 2x2 beetle flying, from one plain line: Nano Banana with the",
+               "ground master (1) as image 1, \"Draw a flying version of the exact",
+               "same beetle\" (plain), or the same \"with pale lilac wings\" (lilac).",
+               "Cut out by nb-pixel at the ground master's grid, so the same size. x3, x1.")
+
+
+def sheet_fly6(scale: int = 3, plain: bool = False) -> Path:
+    """Henry's pick, then each six-legged master, at 3x, then each at 1x beside the ground beetle.
+    plain: the ground master, then the plain and lilac ones (previews/beetle2_fly_plain.png)."""
+    if plain:
+        ps = [OUT / f"{IN_USE}.png"] + [p for k in SAME_GRID for p in sorted((OUT / "fly").glob(f"six_{k}_*.png"))]
+    else:
+        ps = [OUT / "fly" / "uni_lilac_1.png"] + sorted(p for p in (OUT / "fly").glob("six_*.png")
+                                                        if p.stem.split("_")[1] not in SAME_GRID)
     ims = [(lambda im: im.crop(im.getbbox()))(Image.open(p).convert("RGBA")) for p in ps]
     ground = (lambda im: im.crop(im.getbbox()))(Image.open(STANCE / "south-east.png").convert("RGBA"))
     font = ImageFont.truetype("arial.ttf", 20)
@@ -607,14 +635,16 @@ def sheet_fly6(scale: int = 3) -> Path:
     top = 116
     out = Image.new("RGBA", (cols * cw, top + rows * (ch + low + 24)), (60, 60, 70, 255))
     d = ImageDraw.Draw(out)
-    for i, line in enumerate(("The 2x2 beetle flying, with six legs: Henry's pick (1), then new Nano Banana",
-                              "masters, extracted by nb-pixel with the shell at the ground beetle's size. x3, then x1.",
-                              "edit: the pick, legs changed. new: the ground beetle flying. mix: the ground beetle",
-                              "with the pick's wings and wing cases.")):
+    for i, line in enumerate(PLAIN_TITLE if plain else (
+            "The 2x2 beetle flying, with six legs: Henry's pick (1), then new Nano Banana",
+            "masters, extracted by nb-pixel with the shell at the ground beetle's size. x3, then x1.",
+            "edit: the pick, legs changed. new: the ground beetle flying. mix: the ground beetle",
+            "with the pick's wings and wing cases.")):
         d.text((10, 8 + 26 * i), line, fill="white", font=font)
     for k, (p, im) in enumerate(zip(ps, ims)):
         x, y = (k % cols) * cw, top + (k // cols) * (ch + low + 24)
-        label = "your pick" if k == 0 else p.stem.replace("six_", "").replace("_", " ")
+        label = (("the ground master" if plain else "your pick") if k == 0
+                 else p.stem.replace("six_", "").replace("_", " "))
         d.text((x + 10, y + 4), f"{k + 1}: {label}", fill="yellow", font=font)
         big = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
         out.alpha_composite(big, (x + (cw - big.width) // 2, y + ch - big.height))
@@ -622,7 +652,7 @@ def sheet_fly6(scale: int = 3) -> Path:
         out.paste(GROUND, (x + 10, gy, x + cw - 10, gy + low))
         out.alpha_composite(ground, (x + 20, gy + low - 6 - ground.height))
         out.alpha_composite(im, (x + 30 + ground.width, gy + 4))
-    path = HERE / "previews" / "beetle2_fly6_masters.png"
+    path = HERE / "previews" / ("beetle2_fly_plain.png" if plain else "beetle2_fly6_masters.png")
     out.save(path)
     print(path, out.size)
     return path
@@ -662,6 +692,6 @@ if __name__ == "__main__":
     elif cmd == "fly6_extract":
         fly6_extract()
     elif cmd == "sheet_fly6":
-        sheet_fly6()
+        sheet_fly6(plain=sys.argv[2:3] == ["plain"])
     else:
         print(__doc__)

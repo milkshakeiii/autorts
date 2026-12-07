@@ -449,6 +449,12 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - "mix": the ground beetle given the pick's wings and wing cases.
     - *Claude's count:* six legs in all six, three pale near legs and the far ones darker beyond them. The edits keep the pick's look closest. Mix 2's wings sit lower and smaller, and new 2 is drawn a little bigger.
     - [`previews/beetle2_fly6_masters.png`](../art-tests/nano-banana-sprites/previews/beetle2_fly6_masters.png). After Henry's pick: a new eight-way turn, checked facing by facing for six legs before anything is animated from it, then the rigged landing.
+    - **Henry: "did you try just giving it the beetle on the ground and telling it to make a flying version of the exact same beetle?"** Not until then. Two more kinds, two of each, with the ground master as image 1 and the sprite wording kept for the cut-out:
+      - "plain": "Draw a flying version of the exact same beetle.";
+      - "lilac": the same, "with pale lilac wings".
+    - *Claude's read:* closer to the ground beetle than any before. The same body, head and horn, six legs where the ground beetle has them, and the violet crystals along its back, which the earlier flying masters dropped. Its wing cases lift only a little. The plain ones' wings came out clear and grey-white, the lilac ones' pale lilac.
+    - *Claude's measure:* the shell measure that sets the cut-out's grid gave 14.0 to 18.3 for these, thrown off by the raised wing cases and whitish wings. They redraw the ground master in place at its size, so they are cut at its own grid (16.5), and the flying beetle is the ground beetle's size. The earlier flying masters, cut by the shell measure, came out about 15% bigger.
+    - [`previews/beetle2_fly_plain.png`](../art-tests/nano-banana-sprites/previews/beetle2_fly_plain.png); the pictures as drawn: [`previews/beetle2_fly_plain_raw.png`](../art-tests/nano-banana-sprites/previews/beetle2_fly_plain_raw.png).
   - **Still to do for the beetle:**
     - The horn it fires, as a projectile sprite.
     - Export to the demo, with the team mask telling the violet crystals from the blue band. The flying form's north is blue under its wing cases, which the mask will take as band.

@@ -84,7 +84,7 @@ How it was measured:
 | **Build time** | 0.1 s per raw point, at least 3 s | (minimum ÷ time)^0.25 |
 | **Tech depth** | — | 1 ÷ (1 + 0.15 × depth) |
 
-- A cost below its minimum isn't allowed. The tables flag those cases in the data as it is now.
+- A cost below its minimum isn't allowed. The tables flag those cases in the data as it is now. On the army-building screen, costs snap up to their minimums (Henry, 2026-12-07); a paid transform's own cost rises by what its whole cost lacks.
 - **Tech depth** counts the buildings needed before the unit can be made that a faction doesn't start with, along the cheapest way, plus any research that unlocks it (Henry: "if the unit is unlocked with a research, yes, that should count as tech depth").
 
 **Worked example: the Marine.** Raw 50. It costs 50 matter, so the resource discount is 1. The supply minimum is 0.5, against its 1 supply: × 0.71. The time minimum is 5 s, against 15 s: × 0.76. It needs a Barracks, depth 1: × 0.87. **50 × 0.71 × 0.76 × 0.87 = 23 points.**

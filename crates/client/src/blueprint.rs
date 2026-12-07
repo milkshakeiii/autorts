@@ -8,7 +8,10 @@
 //!   without dragging types an exact value.
 //! - Dragging from a rectangle's dot (or with the right button from anywhere on
 //!   it) to another makes a wire, and what it means comes from what's at each end.
-//! - Something under its minimum is marked red, but PLAY still works.
+//! - Costs never go below their minimums: dragging or typing one lower stops at
+//!   the minimum, and a change that raises a minimum raises the cost with it
+//!   (Henry, 2026-12-07). What can't snap (a building's build time, which comes
+//!   from its HP, or too many special abilities for the depth) is marked red.
 //! - PLAY starts a match with the faction; when it ends, the screen comes back.
 
 use std::path::{Path as FsPath, PathBuf};
@@ -17,7 +20,7 @@ use autorts_bot::matches::Setup;
 use autorts_sim::check::{Kind as ProblemKind, check_faction};
 use autorts_sim::data::{Faction, RULES_TOML, Rules, TERRAN_TOML, ZERG_TOML};
 use autorts_sim::edit::{self, Node, Wire, WireKind};
-use autorts_sim::points::{Flag, Item, Kind, Levers, Report, report};
+use autorts_sim::points::{Flag, Item, Kind, Levers, Report, report, snap_costs};
 use autorts_sim::rng::Rng;
 use toml::Value;
 
@@ -229,8 +232,14 @@ impl Editor {
             future: Vec::new(),
         };
         e.place_missing();
-        e.changed();
-        e.dirty = false;
+        // Costs under their minimums (Terran's and Zerg's, or a file saved
+        // before costs snapped) rise as it opens.
+        let raised = e.changed();
+        e.dirty = raised > 0;
+        e.message = None;
+        if raised > 0 {
+            e.say(if raised == 1 { "1 COST RAISED TO ITS MINIMUM".to_string() } else { format!("{raised} COSTS RAISED TO THEIR MINIMUMS") });
+        }
         e
     }
 
@@ -242,8 +251,15 @@ impl Editor {
         });
     }
 
-    /// Everything that follows a change: the points, the problems, the wires.
-    fn changed(&mut self) {
+    /// Everything that follows a change: costs up to their minimums (Henry,
+    /// 2026-12-07), the points, the problems, the wires. Returns the costs that
+    /// rose.
+    fn changed(&mut self) -> usize {
+        let raised = snap_costs(&self.levers, &mut self.faction, &self.rules);
+        if let Some(first) = raised.first() {
+            let more = if raised.len() > 1 { format!(" (AND {} MORE)", raised.len() - 1) } else { String::new() };
+            self.say(format!("UP TO ITS MINIMUM: {first}{more}"));
+        }
         self.report = report(&self.levers, &self.faction, &self.rules);
         self.problems = check_faction(&self.faction, &self.rules).into_iter().filter(|p| p.kind != ProblemKind::CostRule).map(|p| p.message).collect();
         self.wires = edit::wires(&self.faction);
@@ -257,6 +273,7 @@ impl Editor {
         if gone {
             self.sel = Sel::None;
         }
+        raised.len()
     }
 
     fn exists(&self, n: &Node) -> bool {
@@ -339,7 +356,8 @@ impl Editor {
         };
         let name = faction.faction.name.clone();
         *self = Editor::with(faction, file, self.dir.clone(), self.replays.clone());
-        self.say(format!("OPENED {name}"));
+        let raised = self.message.take().map(|(m, _)| format!(". {m}")).unwrap_or_default();
+        self.say(format!("OPENED {name}{raised}"));
     }
 
     /// Saves to its file, choosing one from its name the first time.
@@ -542,7 +560,9 @@ impl Editor {
             }),
         };
         match ok {
-            Ok(()) => self.changed(),
+            Ok(()) => {
+                self.changed();
+            }
             Err(e) => self.say(format!("THAT CAN'T BE: {e}")),
         }
     }
@@ -1631,14 +1651,24 @@ mod tests {
         e.type_text("75");
         e.key(Key::Enter);
         assert_eq!(e.faction.unit(&soldier).unwrap().health, 75.0);
-        // A matter cost under its minimum is marked, and PLAY still works.
+        // A matter cost typed under its minimum stops at it.
         { let at = row_value(&e, "MATTER"); click(&mut e, at); }
         for _ in 0..3 {
             e.key(Key::Backspace);
         }
         e.type_text("1");
         e.key(Key::Enter);
-        assert!(e.report.item(Kind::Unit, &soldier).unwrap().breaks_rules());
+        let it = e.report.item(Kind::Unit, &soldier).unwrap();
+        assert!(!it.breaks_rules());
+        assert_eq!(e.faction.unit(&soldier).unwrap().cost.matter as f64, it.discount.min_matter.round());
+        // More health raises the minimum, and the cost with it.
+        let before_matter = e.faction.unit(&soldier).unwrap().cost.matter;
+        let at = row_value(&e, "HEALTH");
+        e.left_down(at);
+        e.hover(Some((at.0 + 60, at.1)));
+        e.left_up((at.0 + 60, at.1));
+        assert!(e.faction.unit(&soldier).unwrap().cost.matter > before_matter);
+        assert!(!e.report.item(Kind::Unit, &soldier).unwrap().breaks_rules());
         assert!(e.report.team > before);
         { let at = top_button(&e, Top::Play); click(&mut e, at); }
         let (setup, me) = e.start.take().expect("a match");
@@ -1748,7 +1778,8 @@ mod tests {
         e.open(&Source::Builtin(0));
         assert!(e.nodes().iter().all(|n| e.rect_of(n).is_some()));
         assert!(e.wires.iter().all(|w| e.wire_points(w).is_some()), "every wire has both ends");
-        assert!((e.report.team - 367.0).abs() < 1.0);
+        assert!(e.report.team > 300.0 && e.report.team < 367.5, "Terran, snapped: {}", e.report.team);
+        assert!(e.report.items.iter().all(|i| !i.breaks_rules()), "nothing under its minimum");
         let mut fb = Framebuffer::new();
         e.draw(&mut fb);
         // Clicking a wire selects it; a second click switches trains to required.

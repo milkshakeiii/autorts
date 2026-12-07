@@ -734,6 +734,95 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
     Report { items, team }
 }
 
+/// Raises every cost that's under its minimum to it (Henry, 2026-12-07: "the
+/// costs should probably just snap to their minimums if they would go below
+/// them"): matter, energy, supply and build time, for units and research, and
+/// matter and energy for buildings. A paid transform's own cost rises by what
+/// its whole cost lacks. A building's build time comes from its HP, so it isn't
+/// changed. Returns what rose, as "name: what from → to".
+pub fn snap_costs(l: &Levers, f: &mut Faction, rules: &Rules) -> Vec<String> {
+    let mut said = Vec::new();
+    // Raising one unit can raise a transform's whole cost, never lower it, so a
+    // few rounds settle it.
+    for _ in 0..4 {
+        let r = report(l, f, rules);
+        let mut any = false;
+        for it in &r.items {
+            for flag in &it.flags {
+                let up = |have: f64, min: f64| -> f64 { (min - have).max(0.0) };
+                match (it.kind, flag) {
+                    (Kind::Unit | Kind::Building, Flag::Matter { have, min } | Flag::Energy { have, min }) => {
+                        let matter = matches!(flag, Flag::Matter { .. });
+                        let add = up(*have as f64, min.round()) as u32;
+                        let cost = match it.kind {
+                            Kind::Unit => f.units.iter_mut().find(|u| u.id == it.id).map(|u| &mut u.cost),
+                            _ => f.buildings.iter_mut().find(|b| b.id == it.id).map(|b| &mut b.cost),
+                        };
+                        if let Some(c) = cost
+                            && add > 0
+                        {
+                            let field = if matter { &mut c.matter } else { &mut c.energy };
+                            said.push(format!("{}: {} {} → {}", it.name, if matter { "matter" } else { "energy" }, field, *field + add));
+                            *field += add;
+                            any = true;
+                        }
+                    }
+                    (Kind::Unit, Flag::Supply { have, min }) => {
+                        let to = ((min - 1e-9) * 2.0).ceil() / 2.0;
+                        if let Some(u) = f.units.iter_mut().find(|u| u.id == it.id)
+                            && to > *have
+                        {
+                            said.push(format!("{}: supply {} → {}", it.name, have, to));
+                            u.supply = to;
+                            any = true;
+                        }
+                    }
+                    (Kind::Unit, Flag::Time { have, min }) => {
+                        let add = ((up(*have, *min) - 1e-9) * 10.0).ceil() / 10.0;
+                        if let Some(u) = f.units.iter_mut().find(|u| u.id == it.id)
+                            && add > 0.0
+                        {
+                            let to = ((u.build_time + add) * 10.0).round() / 10.0;
+                            said.push(format!("{}: build time {}s → {}s", it.name, u.build_time, to));
+                            u.build_time = to;
+                            any = true;
+                        }
+                    }
+                    (Kind::Research, Flag::Matter { have, min } | Flag::Energy { have, min }) => {
+                        let matter = matches!(flag, Flag::Matter { .. });
+                        let levels = it.levels.max(1);
+                        let add = (up(*have as f64, min.round()) / levels as f64).ceil() as u32;
+                        if let Some(res) = f.buildings.iter_mut().flat_map(|b| b.research.iter_mut()).find(|x| x.id == it.id)
+                            && add > 0
+                        {
+                            let field = if matter { &mut res.cost.matter } else { &mut res.cost.energy };
+                            said.push(format!("{}: {} {} → {}", it.name, if matter { "matter" } else { "energy" }, field, *field + add));
+                            *field += add;
+                            any = true;
+                        }
+                    }
+                    (Kind::Research, Flag::Time { min, .. }) => {
+                        let levels = it.levels.max(1) as f64;
+                        let to = ((min / levels - 1e-9) * 10.0).ceil() / 10.0;
+                        if let Some(res) = f.buildings.iter_mut().flat_map(|b| b.research.iter_mut()).find(|x| x.id == it.id)
+                            && to > res.time
+                        {
+                            said.push(format!("{}: time {}s → {}s", it.name, res.time, to));
+                            res.time = to;
+                            any = true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if !any {
+            break;
+        }
+    }
+    said
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -767,6 +856,32 @@ mod tests {
         assert!((tank.points - 112.0).abs() < 1.0, "{}", tank.points);
         let plating = t.item(Kind::Research, "ship_plating").unwrap();
         assert!((plating.raw - 244.0).abs() < 1.0, "{}", plating.raw);
+    }
+
+    #[test]
+    fn costs_snap_up_to_their_minimums_and_no_further() {
+        let l = Levers::standard();
+        let rules = Rules::parse(RULES_TOML).unwrap();
+        for text in [TERRAN_TOML, ZERG_TOML] {
+            let mut f = Faction::parse(text).unwrap();
+            let said = snap_costs(&l, &mut f, &rules);
+            assert!(!said.is_empty());
+            let r = report(&l, &f, &rules);
+            for it in &r.items {
+                let left: Vec<&Flag> = it.flags.iter().filter(|x| matches!(x, Flag::Matter { .. } | Flag::Energy { .. } | Flag::Supply { .. }) || (it.kind != Kind::Building && matches!(x, Flag::Time { .. }))).collect();
+                assert!(left.is_empty(), "{}: {left:?}", it.id);
+            }
+            // Snapped is snapped: nothing more to do.
+            assert!(snap_costs(&l, &mut f, &rules).is_empty());
+        }
+        // The Marine is at its minimum already; the Siege Tank rises, and a
+        // Lurker's own cost rises only by what its whole cost (with the
+        // Hydralisk) lacks.
+        let mut t = Faction::parse(TERRAN_TOML).unwrap();
+        snap_costs(&l, &mut t, &rules);
+        assert_eq!(t.unit("marine").unwrap().cost.matter, 50);
+        assert!(t.unit("siege_tank").unwrap().cost.matter > 150);
+        assert_eq!(t.unit("siege_tank").unwrap().supply, 2.5);
     }
 
     #[test]

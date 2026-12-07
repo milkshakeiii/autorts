@@ -53,8 +53,10 @@ rectangles; click one to see all its numbers in the panel on the right.
   "trains" and "required first".
 - Delete (or Backspace) removes what's selected. Dragging empty space, the
   arrow keys or W A S D move the canvas; the mouse wheel scrolls the panel.
-- Each rectangle shows its points, and the team cost is along the top. Red
-  means something costs less than its minimum; you can still play it.
+- Each rectangle shows its points, and the team cost is along the top. Costs
+  never go below their minimums: drag one lower and it stops there, and when
+  a change raises a minimum (more health, say), the cost rises with it. Red
+  means a rule is broken that can't be fixed that way; you can still play.
 - Play saves the faction and starts a match with it against bot v2 ("Vs Zerg"
   or "Vs Terran" picks the enemy's faction). When the match ends, you're back
   on the screen.

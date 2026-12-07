@@ -30,9 +30,9 @@ put to Henry before drawing, for him to judge on the rotations:
     python beetle2.py turn PICK ATTEMPT ROUND  # another turn, to its own folder, with ROUNDS[ROUND]'s text
     python beetle2.py sheet_unicorn    # previews/beetle2_turn_unicorn.png: the unicorn-horned pick's turns
     python beetle2.py fly6 N KIND      # Nano Banana draws N flying masters (KIND: edit, new, mix, plain, lilac,
-                                        # lady, ladytext)
+                                        # lady, ladytext, ladyb, ladybtext, room, roomtext)
     python beetle2.py fly6_extract     # nb-pixel extracts each, its shell the size of the ground beetle's
-    python beetle2.py sheet_fly6 [plain|lady]  # previews/beetle2_fly6_masters.png, or SHEETS' sheet
+    python beetle2.py sheet_fly6 [plain|lady|room]  # previews/beetle2_fly6_masters.png, or SHEETS' sheet
 
 Henry, on the pick: "yeah a beetle with wings beneath its shell like a ladybug would be perfect
 because we need creatures that can transform into flying versions of themselves. that will
@@ -598,7 +598,48 @@ LADY_WINGS_B = ("its two wing cases keep their full size and shape, as big as wh
 FLY6["ladyb"] = FLY6["lady"].replace(LADY_WINGS, LADY_WINGS_B)
 FLY6["ladybtext"] = FLY6["ladytext"].replace(LADY_WINGS, LADY_WINGS_B)
 assert LADY_WINGS_B in FLY6["ladyb"] and LADY_WINGS_B in FLY6["ladybtext"]
-FLY6_INPUTS = {"plain": [HORN_RAW / "unicorn_2.jpg"], "lilac": [HORN_RAW / "unicorn_2.jpg"],
+# Henry: "hmm, what do you thihnk we're doing wrong? those still have shrunken shell and small
+# wings." Claude's measure: the ground master fills its picture edge to edge (29 to 1004 px of
+# 1024), and every flying master kept that same square, so the wings got only the corners and
+# the shell was squeezed to 83-91% of its bone-white area. So "room" gives Nano Banana the ground
+# master at ROOM of its size in the middle of an empty picture (the reference, not a sprite) and
+# asks for the beetle at that size, its wings spread into the space; the cut-out's grid scales
+# by ROOM too, so the shell stays the ground beetle's size.
+# Claude's measure of the four (matching the head against the ground master's): each kept the
+# beetle at 0.60 of its size, as asked, and on a matching finer pixel grid (about 10 px). Brought
+# to the ground beetle's size, the shell's bone-white is 93-108% of the standing beetle's (the
+# earlier rounds 73-91%) and the lilac wings 56-76% of it (lilac, lady and ladyb 25-38%, plain
+# 3-5%). So the earlier rounds lost shell and wing to the edges of a picture the beetle filled.
+ROOM = 0.6
+ROOM_REF = RAW / "ref" / "unicorn_2_room.png"
+
+
+def room_ref() -> Path:
+    im = Image.open(HORN_RAW / "unicorn_2.jpg").convert("RGB")
+    small = im.resize((round(im.width * ROOM), round(im.height * ROOM)), Image.LANCZOS)
+    out = Image.new("RGB", im.size, (255, 0, 255))
+    out.paste(small, ((im.width - small.width) // 2, (im.height - small.height) // 2 + 40))
+    ROOM_REF.parent.mkdir(parents=True, exist_ok=True)
+    out.save(ROOM_REF)
+    return ROOM_REF
+
+
+ROOM_WINGS = ("its two wing cases keep their full size and shape, as big as when it stands, lifted high, tilted up "
+              "and forward and held wide apart, so its dark body shows between them; from under them its pale lilac "
+              "hind wings unfold, huge and broad, each about as long as its whole body, spread out wide into the "
+              "empty space around it")
+FLY6["room"] = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle standing on the ground, drawn small in the "
+                "middle of the picture with empty space around it; image 2 is a photo of a ladybug flying. Draw a "
+                "flying version of the exact same beetle as image 1, at the same size and in the same place, its wing "
+                f"cases and wings held in the proportions of the ladybug's in image 2: {ROOM_WINGS}. The same body, "
+                "head, horn, legs, colours and pixel style as image 1; only how its wing cases and wings are held "
+                "comes from image 2. It faces toward the lower right, as in image 1. " + _TAIL)
+FLY6["roomtext"] = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle standing on the ground, drawn small in "
+                    "the middle of the picture with empty space around it. Draw a flying version of the exact same "
+                    "beetle, at the same size and in the same place, held like a ladybug in flight: "
+                    f"{ROOM_WINGS}, like a ladybug's. It faces toward the lower right, as in image 1. " + _TAIL)
+FLY6_INPUTS = {"room": [ROOM_REF, LADYBUG], "roomtext": [ROOM_REF],
+               "plain": [HORN_RAW / "unicorn_2.jpg"], "lilac": [HORN_RAW / "unicorn_2.jpg"],
                "lady": [HORN_RAW / "unicorn_2.jpg", LADYBUG], "ladytext": [HORN_RAW / "unicorn_2.jpg"],
                "ladyb": [HORN_RAW / "unicorn_2.jpg", LADYBUG], "ladybtext": [HORN_RAW / "unicorn_2.jpg"],
                "edit": [FLY_RAW / "uni_lilac_1.jpg"], "new": [HORN_RAW / "unicorn_2.jpg"],
@@ -628,6 +669,8 @@ def fly6_extract() -> None:
         period = GROUND_GRID * shell_width(raw) / ground_shell
         if raw.stem.split("_")[1] in SAME_GRID:
             period = GROUND_GRID * shell_width(HORN_RAW / f"{IN_USE}.jpg") / ground_shell
+        if raw.stem.split("_")[1] in ("room", "roomtext"):
+            period = GROUND_GRID * shell_width(HORN_RAW / f"{IN_USE}.jpg") / ground_shell * ROOM
         im = _extract(nb, raw, out_dir / f"{raw.stem}.png", period)
         print(raw.stem, f"grid {period:.2f}", im.size)
 
@@ -636,7 +679,7 @@ def fly6_extract() -> None:
 # but their raised wing cases and whitish wings throw the shell measure off: it gave grids from
 # 14.0 to 18.3. So they are cut at the ground master's own grid, and the flying beetle is the
 # ground beetle's size.
-SAME_GRID = ("plain", "lilac", "lady", "ladytext", "ladyb", "ladybtext")
+SAME_GRID = ("plain", "lilac", "lady", "ladytext", "ladyb", "ladybtext", "room", "roomtext")
 
 
 PLAIN_TITLE = ("The 2x2 beetle flying, from one plain line: Nano Banana with the",
@@ -649,7 +692,12 @@ LADY_TITLE = ("The 2x2 beetle flying, held like a ladybug (Henry's photo): Nano 
               "master (1) as image 1. lady: the photo as image 2. ladytext: in words only. b: the wing cases",
               "lifted high and apart, the wings about twice their length. Cut out at the ground master's grid,",
               "so the same size. x3, then x1. lady 1's wing runs off the edge of its picture.")
+ROOM_TITLE = ("The 2x2 beetle flying, given room: Nano Banana with the ground master (1) at 0.6 size",
+              "in an empty picture, the wing cases kept full size and the wings each about as long as its",
+              "body. room: with the ladybug photo; roomtext: words only. Cut out at 0.6 of the ground",
+              "master's grid, so the same size. x3, then x1.")
 SHEETS = {"plain": (("plain", "lilac"), PLAIN_TITLE, "beetle2_fly_plain.png"),
+          "room": (("room", "roomtext"), ROOM_TITLE, "beetle2_fly_room.png"),
           "lady": (("lady", "ladytext", "ladyb", "ladybtext"), LADY_TITLE, "beetle2_fly_lady.png")}
 
 
@@ -726,6 +774,8 @@ if __name__ == "__main__":
     elif cmd == "sheet_horn":
         sheet_horn()
     elif cmd == "fly6":
+        if sys.argv[3].startswith("room"):
+            room_ref()
         fly6(int(sys.argv[2]), sys.argv[3])
     elif cmd == "fly6_extract":
         fly6_extract()

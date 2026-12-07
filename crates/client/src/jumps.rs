@@ -350,6 +350,24 @@ pub fn plan(c: &Crossing, lateral: f32, speed: f32, jump: &[Frame], walk: &[Fram
     JumpPath { take, ground, height, up: !c.down, facing: c.facing() }
 }
 
+/// Where a flier lands from a crossing east or west, its x: far enough past the cliff tile
+/// that `stand`, its standing picture in the crossing's facing, draws clear of it, and
+/// never nearer than the middle of the tile past it. Up, nothing of it hangs back over the
+/// face: Henry, of the 2x2 beetle landing a tile onto the plateau with its back half over
+/// the face, "the west-facing jump lands too early". Down, a point may reach as far into the
+/// face's tile as it is high, as a jumper's landing may (`plan`).
+pub fn flier_lands_x(c: &Crossing, stand: &Frame, outline: &dyn Fn(&Frame) -> Vec<(f32, f32)>) -> f32 {
+    let sgn = c.dir().0 as f32;
+    let far = c.tile.0 as f32 * C + if sgn > 0.0 { C } else { 0.0 };
+    let points = outline(stand);
+    let back = if c.down {
+        points.iter().filter(|&&(_, h)| h < C).map(|&(dx, h)| -sgn * dx - h.max(0.0) + CLEAR).fold(0.0, f32::max)
+    } else {
+        points.iter().map(|&(dx, _)| -sgn * dx + CLEAR).fold(0.0, f32::max)
+    };
+    far + sgn * back.max(C / 2.0)
+}
+
 /// A jump a unit can make: the crossing, and the open tiles it walks from and on to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hop {

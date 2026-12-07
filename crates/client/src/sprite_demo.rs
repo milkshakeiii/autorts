@@ -669,10 +669,15 @@ impl SpriteDemo {
     }
 
     /// Where a flier lands from its jump: the middle of the tile it walks on to, moved across
-    /// by its spread, as `approach` has it on the near side.
-    fn beyond(hop: &Hop, spread: f32) -> (f32, f32) {
-        let (tx, ty) = (hop.to.0 as f32 * C + C / 2.0, hop.to.1 as f32 * C + C / 2.0);
-        if hop.crossing.vertical() { (hop.crossing.tile.0 as f32 * C + C / 2.0 + spread, ty) } else { (tx, ty + spread) }
+    /// by its spread, as `approach` has it on the near side. East or west, further on if its
+    /// standing picture would hang over the cliff there (`jumps::flier_lands_x`).
+    fn beyond(&self, kind: usize, hop: &Hop, spread: f32) -> (f32, f32) {
+        let ty = hop.to.1 as f32 * C + C / 2.0;
+        if hop.crossing.vertical() {
+            return (hop.crossing.tile.0 as f32 * C + C / 2.0 + spread, ty);
+        }
+        let stand = &self.sprites.units[self.skin[kind]].stand[hop.crossing.facing()];
+        (jumps::flier_lands_x(&hop.crossing, stand, &|fr: &Frame| self.sprites.outline(fr)), ty + spread)
     }
 
     /// Where a unit takes off and lands for a jump.
@@ -781,7 +786,7 @@ impl SpriteDemo {
                         self.world.order_stop(&[id]);
                         self.take_off(i);
                         if self.looks[i].wing != Wing::Ground {
-                            self.looks[i].then = Some(to_pos(Self::beyond(&hop, trip.spread)));
+                            self.looks[i].then = Some(to_pos(self.beyond(kind, &hop, trip.spread)));
                             trip.phase = Phase::Fly;
                             self.trips[i] = Some(trip);
                         }
@@ -822,8 +827,20 @@ impl SpriteDemo {
             }
             Phase::Fly => {
                 match self.looks[i].wing {
-                    // There: it lands, where it can stand (`land`).
-                    Wing::Up if !self.world.units[i].is_moving() => self.land(i),
+                    // There: it lands, where it can stand (`land`). The sim stops it short of
+                    // the spot, by up to its radius, so it flies the rest itself first: short,
+                    // it would come down with its back over the cliff.
+                    Wing::Up if !self.world.units[i].is_moving() => {
+                        let spot = self.beyond(kind, &hop, trip.spread);
+                        let (d, fv) = (dist(p, spot), self.sprites.units[self.skin[kind]].fly_speed / TICKS_PER_SECOND as f32);
+                        if d > fv {
+                            self.set_pos(i, (p.0 + (spot.0 - p.0) * fv / d, p.1 + (spot.1 - p.1) * fv / d));
+                            self.trips[i] = Some(trip);
+                            return Motion::Walked;
+                        }
+                        self.set_pos(i, spot);
+                        self.land(i);
+                    }
                     // Down: on with the trip, as from a jump's landing.
                     Wing::Ground => {
                         trip.hops.pop_front();
@@ -1917,7 +1934,7 @@ mod tests {
                     rose = Some(p);
                 }
                 if fell.is_none() && matches!(l.wing, Wing::Falling(_)) {
-                    fell = Some(p);
+                    fell = Some((p, l.facing));
                 }
                 up += (l.wing == Wing::Up) as u32;
                 if rose.is_some() && d.trips[i].is_none() && !d.world.units[i].is_moving() && l.wing == Wing::Ground && l.still >= STAND_AFTER {
@@ -1925,7 +1942,17 @@ mod tests {
                 }
                 assert!(t + 1 < 30 * TICKS_PER_SECOND, "it never got to {goal:?}");
             }
-            let (Some(a), Some(b)) = (rose, fell) else { panic!("it didn't take off and land on the way to {goal:?}") };
+            let (Some(a), Some((b, facing))) = (rose, fell) else { panic!("it didn't take off and land on the way to {goal:?}") };
+            // Landing on the plateau, it comes down with all of it over the plateau, none
+            // hanging back over the cliff. Henry: "the west-facing jump lands too early".
+            if high {
+                let kind = d.world.units[i].kind;
+                let stand = &d.sprites.units[d.skin[kind]].stand[facing];
+                for (dx, _) in d.sprites.outline(stand) {
+                    let on = d.world.map.tile(((b.0 + dx) / C) as usize, (b.1 / C) as usize);
+                    assert_eq!(on, Tile::High, "landing at {b:?}, its picture at x {} is over {on:?}", b.0 + dx);
+                }
+            }
             assert!(up > 0, "it never flew");
             // It flew across the cliff, a few tiles, not the whole way.
             let across = dist(a, b);

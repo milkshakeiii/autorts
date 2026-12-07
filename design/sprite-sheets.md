@@ -573,6 +573,10 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - The demo plans the beetle's way as it plans a jumper's (`jumps::route`): where crossing a cliff is shorter than walking round, it walks to the edge where a scout or a Dinosaur would jump.
     - There it takes off (the landing played backwards), flies straight across to the tile past the cliff, lands there, or on the nearest ground it can stand on, and walks on.
     - Only the crossing is flown: it's on the ground before and after, as a jumper is.
+    - **Henry: "the west-facing jump lands too early."** Onto the plateau over its east face, it came down in the middle of the tile past the cliff, where a scout lands, with its back half over the face. It also came down short of that spot, as the sim stops a unit up to its radius short of its target.
+      - Now, east or west, it lands where its standing picture is clear of the cliff tile (`jumps::flier_lands_x`). Going down, a point may reach into the face's tile as far as it is high, as a jumper's may.
+      - It also flies the last few pixels itself before it comes down.
+      - *Claude's read:* it comes down with its back end at the plateau's edge, none of it over the face.
   - **Its work** (2026-12-07). Asked how it works, Henry picked "Rakes with front legs": its body stays still while its two front legs take turns scraping at the ground in front of it, like a dog digging.
     - **On the rig** (`rig_beetle2.py rake`):
       - The head and chest dip a little and lean in.
@@ -587,12 +591,13 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - Side-on, the far leg is hidden behind the body, so that half of the loop shows little.
     - [`previews/beetle2_work.gif`](../art-tests/nano-banana-sprites/previews/beetle2_work.gif) (`anim_beetle2.py`).
     - In the battle it now mines instead of patrolling (above).
+    - **Henry: "i'll approve those work animations"** (2026-12-07).
   - **Its showcase** (2026-12-07; `autorts --showcase --beetle`), the Megabeast's showcase for the beetle's jump and work.
     - In a 38-second lap, it walks onto the plateau, taking off at the east face, flying across and landing, then rakes.
     - It flies off the north edge the same way and fires.
     - Then it goes east and back over the low ground, raking and firing.
     - Each beat waits until the beetle has landed and stood a moment.
-    - [`previews/beetle2_showcase.gif`](../art-tests/nano-banana-sprites/previews/beetle2_showcase.gif) (`showcase_gif.py beetle_showcase`). *Claude's read:* it loops; across the seam the beetle turns one facing as it sets off.
+    - [`previews/beetle2_showcase.gif`](../art-tests/nano-banana-sprites/previews/beetle2_showcase.gif) (`showcase_gif.py beetle_showcase`). Recorded again after the landing fix (37.2 seconds), its last frame is the same as its first.
   - **Still to do for the beetle:**
     - A special for the flying form, if it needs one.
 - **The 1x1 beetle, the beetle set's third unit** (2026-12-07). Henry: "for the 1x1 beetle we'll do one that walks on two legs (and has four arms). it will need the full flying treatment as well. I think it can use a slingshot for its ranged attack and hit things with a stick for its melee attack". Asked about its look, he picked "Antennae, no horn" (the set's palette and wing cases, two antennae instead of a horn: more insect foot soldier), and for its flying form "Upright, hovering" (it stays upright, wings beating out from under its open wing cases, all four arms free, so it uses the slingshot and the stick from the air). The Nano Banana guard went from 120 to 160 on his word, "Raise to 160". The script is `beetle1.py`.

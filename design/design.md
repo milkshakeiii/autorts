@@ -140,6 +140,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - On the army-building screen, rectangles stay small on the canvas (name, icon, points), and clicking one opens all its fields in a side panel, like Unreal's Details panel (2026-12-06, Henry chose this over rectangles that open in place, or that always show every field).
 - A number in the side panel changes by pressing on it and dragging left or right, as in Unreal and Blender; clicking without dragging types an exact value (2026-12-06). Points and team cost update as it changes.
 - A new faction starts with a minimal kit: one main building (a drop-off that trains a worker and starts in play) and one worker that gathers and builds, wired up, with plain stats, so it can play a match from the start (2026-12-06; Henry chose this over an empty canvas or a copy of a faction).
+- Something priced below its minimum is marked on the screen (the rectangle and the field turn red and say why), but PLAY still works, so ideas can be tried before the price is fixed; locking a faction in for real would still need it fixed (2026-12-07; Henry chose this over blocking PLAY, or fields that stop at the minimum).
 
 ## Open questions
 

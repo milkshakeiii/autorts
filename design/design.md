@@ -138,6 +138,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Teams get designed on the game's own army-building screen, with live points, built now (2026-12-06): "I know we're building it on rules we expect to change, but I don't think we expect the whole shape of the rules to change, and getting a good iteration feel for me designing the teams is almost the same problem as getting a good feel for players using the army building screen, so that UI work is worth it."
 - Trying out a change on the army-building screen is mainly playing a match with the faction right away (Henry places buildings, the bot runs the units), then landing back on the screen where he left off (2026-12-06, "probably the first one, primarily"). Watching a bot match or a quick fight test of one unit were the other options.
 - On the army-building screen, rectangles stay small on the canvas (name, icon, points), and clicking one opens all its fields in a side panel, like Unreal's Details panel (2026-12-06, Henry chose this over rectangles that open in place, or that always show every field).
+- A number in the side panel changes by pressing on it and dragging left or right, as in Unreal and Blender; clicking without dragging types an exact value (2026-12-06). Points and team cost update as it changes.
 
 ## Open questions
 

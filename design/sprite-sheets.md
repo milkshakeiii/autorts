@@ -568,6 +568,7 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - The beetle fights on the ground until 10 seconds in. Once its attack ends, it takes off, flies 3 tiles back (east, away from the frogs) and fights from the air. At 20 seconds it lands where it is and fights on the ground.
     - *Claude's numbers:* the waves are set so the frogs keep coming for about 30 seconds and the pair outlasts them.
     - [`previews/sprite_battle_pair.gif`](../art-tests/nano-banana-sprites/previews/sprite_battle_pair.gif) (`showcase_gif.py pair`) is one round as the game draws it, 36 seconds. Its crop starts a tile west of the plateau, so the frogs from the west walk in from its edge.
+    - **Henry: "It's good"** (2026-12-07).
   - **Still to do for the beetle:**
     - Its work, when Henry says; a special for the flying form if it needs one.
     - Its jump: Henry's idea, the take-off then the landing, to cross a cliff on its way somewhere.

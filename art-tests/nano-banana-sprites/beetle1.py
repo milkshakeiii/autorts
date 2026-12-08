@@ -666,10 +666,42 @@ FLY_TEXT["front4"] = FLY_TEXT["front2"].replace(
     "Two thin antennae, no horn", "Image 3 is the flying version to copy: draw it as image 3 is drawn, its pose, "
     "hind wings, and lifted wing cases with their bold violet spots and blue stripe, but on image 1's grid of square "
     "pixels, each pixel exactly as big as image 1's, at image 1's size. Two thin antennae, no horn", 1)
+# Henry: "Front 3_3 looks ok. The backs have either too small wings or split wings". Claude's read: back3_1's hind
+# wings are small; back3_2's cross its shell, so each wing case shows in two pieces; back3_3 parts its cases over a
+# dark belly. back4 keeps the shell closed and whole, as it stands; back5 is front3_3 seen from behind. In both the
+# hind wings are big and whole, drawn over the arms and tools.
+FLY_OVER_TOOLS = ("Seen from behind, the hind wings are between the viewer and its arms, so wherever a wing crosses an "
+                  "arm, a hand, the slingshot or the stick, the wing is drawn over it and hides it, and only what "
+                  "reaches past the wing's edge shows.")
+FLY_TEXT["back4"] = (
+    "Crisp 16-bit pixel art game sprite: image 1 is a beetle-like alien foot soldier seen from behind, standing on the "
+    "ground, drawn small in the middle of the picture with empty space around it. Draw a flying version of the exact "
+    "same character, at the same size and in the same place, still seen from behind. It hovers upright in the air, as "
+    "it stands, its two legs hanging down below it, feet off the ground. Its two domed bone-white wing cases stay "
+    "closed and whole exactly as in image 1, just as big, meeting down the middle with the blue team stripe along the "
+    "seam and all their violet crystal spots; nothing crosses or cuts them. From under their outer edges its pale "
+    "lilac hind wings unfold, long and broad, each about one and a half times as long as a wing case, each one whole "
+    "unbroken piece, spread out wide to both sides into the empty space around it. Its four arms hold the Y-shaped "
+    "wooden slingshot in its upper hand on the left of the picture and the short wooden stick in its upper hand on the "
+    f"right of the picture, its two lower hands empty. {FLY_OVER_TOOLS} The same head, antennae, body, colours and "
+    "pixel style as image 1. " + FLY_TAIL)
+FLY_TEXT["back5"] = (
+    "Crisp 16-bit pixel art game sprite: image 1 is a beetle-like alien foot soldier seen from behind, standing on the "
+    "ground, drawn small in the middle of the picture with empty space around it; image 2 is the same soldier flying, "
+    "seen from the front. Draw the flying soldier of image 2 seen from behind, at image 1's size and in image 1's "
+    "place. It hovers upright in the air, its two legs hanging down below it, feet off the ground. Its two domed "
+    "bone-white wing cases are lifted and spread exactly as in image 2, but seen from behind, so their whole outer "
+    "faces show, each case whole and as big as in image 1, with all its violet crystal spots and the blue team stripe "
+    "along its inner edge. From under them its pale lilac hind wings unfold, as long and broad as in image 2, each one "
+    "whole unbroken piece, spread out wide to both sides. Its four arms hold the Y-shaped wooden slingshot in its "
+    "upper hand on the left of the picture and the short wooden stick in its upper hand on the right of the picture, "
+    f"its two lower hands empty. {FLY_OVER_TOOLS} The same head, antennae, body, colours and pixel style as image 1. "
+    + FLY_TAIL)
 # Each kind's pictures: the standing view it redraws, given room; then any given as they are.
 FLY_INPUTS = {"back": ("back",), "front": ("front",), "back2": ("back",), "front2": ("front", RAW / f"{PAIR[0]}.jpg"),
               "back3": ("back",), "front3": ("front", "back"), "front2sq": (RAW / "fly" / "front2_2.jpg", "front"),
-              "front4": ("front", "back", RAW / "fly" / "front2_2.jpg")}
+              "front4": ("front", "back", RAW / "fly" / "front2_2.jpg"),
+              "back4": ("back",), "back5": ("back", RAW / "fly" / "front3_3.jpg")}
 
 
 def fly_ref(view: str) -> Path:
@@ -793,11 +825,11 @@ def sheet_fly_grid(name: str, other: str, scale: int = 6) -> Path:
 
 def sheet_fly(*kinds: str, scale: int = 4) -> Path:
     """previews/beetle1_fly_masters.png (with kinds: beetle1_fly_masters_<kinds>.png): the standing pair, then
-    each flying master of those kinds (all, without), x`scale` on the ground colour, feet on one line; and the raw
+    each flying master of those kinds or names (all, without), x`scale` on the ground colour, feet on one line; and the raw
     pictures as drawn, small, under them."""
     stands = [(f"standing {v}", Image.open(OUT / f"{FLY_OF[v]}.png").convert("RGBA")) for v in ("front", "back")]
     flies = [(p.stem, Image.open(p).convert("RGBA")) for p in sorted(FLY_OUT.glob("*_*.png"))
-             if not kinds or p.stem.rsplit("_", 1)[0] in kinds]
+             if not kinds or p.stem.rsplit("_", 1)[0] in kinds or p.stem in kinds]
     cells = [(n, im.crop(im.getbbox())) for n, im in stands + flies]
     cw = max(im.width for _, im in cells) * scale + 20
     ch = max(im.height for _, im in cells) * scale

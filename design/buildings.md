@@ -32,6 +32,6 @@ Henry's decisions of 2026-12-04.
 "Man you've got me wanting to build a fully featured WC-SC-AoE faction framework! I want it too, but again let's have some restraint."
 
 - Abilities on buildings ("maybe not for buildings").
-- Turning into another building ("tempting, but I'd say no for v1").
+- ~~Turning into another building ("tempting, but I'd say no for v1").~~ Back in (2026-12-07): a building becomes another by researching an upgrade, and keeps what it could build. See [`design.md`](design.md).
 - Garrison ("again tempting but no for v1").
 - Lifting off or moving.

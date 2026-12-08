@@ -55,7 +55,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
   - buildings on resource nodes have a collection speed;
   - buildings have research, production and health regen, and a number in play at start;
   - how a building gets built is a property of the units' build ability;
-  - abilities on buildings, turning into another building, garrison and moving buildings are left out of v1.
+  - abilities on buildings, ~~turning into another building~~, garrison and moving buildings are left out of v1. (Turning into another building is back in, 2026-12-07: see below.)
 - A research is a line inside the building that researches it, with a wire to each unit it improves. It can raise stats, give an ability, or both.
 - No limit on how many abilities a unit carries until there's a need for one.
 - v1 has cloak and detection. Cloak breaks when the unit attacks, which makes it "slightly less punishing if you don't want to have to put detection into every army."
@@ -151,6 +151,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Wishlist (2026-12-07): a fourth worker build mode, **collaborate**, "which works like stays but multiple workers can build the same building at once"; and "you can buy extra build speed on your builders."
 - Selecting, in a match (2026-12-07): "units show their basic stats when you have one unit selected, and box-selection works on enemy units if the box only contains enemy units (same as most RTSs)".
 - Idle units should stand still (2026-12-07): "i'm not sure if this is strictly a bug but I'd prefer if the units sat still while idle rather than making jiggly clumps".
+- **Buildings can upgrade into other buildings** (2026-12-07, reversing "tempting, but I'd say no for v1"): "I think it's important for conceptually organizing your building plan. let's add it. buildings can become other buildings by researching an upgrade, and unlike units, they keep their old things they could build when they upgrade."
 
 ## Open questions
 

@@ -18,7 +18,9 @@ body leans back a little at full draw and forward at the release; the stick stay
     python rig_beetle1.py rest            # previews/beetle1_rig_rest.png: the rest pose on each picture
     python rig_beetle1.py shot            # previews/beetle1_rig_shot.png and .gif: the shot on the rig
     python rig_beetle1.py draw_shot DIR.. # PixelLab draws the shot's 8 frames per facing (3 generations
-                                          # each); only after Henry's OK of the rig
+                                          # each); Henry, of the rig: "Yes, draw it"
+    python rig_beetle1.py drawn           # previews/beetle1_ranged_rig.gif: the drawn shot, all eight facings,
+                                          # and previews/beetle1_ranged_rig.png: each frame beside the rig's
 
 The standing pictures are raw/pixellab/beetle1/stance (anim_beetle1.py stance, east replaced by
 nb_1), 48 px square. The west side is the east side mirrored.
@@ -477,7 +479,65 @@ def draw_shot(directions: list[str]) -> None:
         print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
+def drawn(scale: int = 4, hold: int = 5, reps: int = 2) -> Path:
+    """The drawn shot in all eight facings (check.py's layout: 4x2, 10 fps), the west side the east
+    side flipped, each play starting from the standing picture held `hold` frames; and a sheet of
+    each facing's frames over the rig's for the same frame."""
+    import numpy as np
+    import check as ck
+    font = ck.soldier.font(15)
+    fr, names = {}, {}
+    for d in ck.DIRS:
+        src = R.MIRROR.get(d, d)
+        if not (OUT / "shot" / src / "0.png").exists():
+            continue
+        seq = [np.asarray(Image.open(OUT / "shot" / src / f"{k}.png").convert("RGBA")) for k in range(FRAMES)]
+        st = np.asarray(Image.open(STANCE / f"{src}.png").convert("RGBA"))
+        seq = [st] * hold + seq * reps
+        fr[d] = [f[:, ::-1] for f in seq] if d in R.MIRROR else seq
+        names[d] = f"{d} ({ck.SHORT[src]} flipped)" if d in R.MIRROR else d
+    dirs = list(fr)
+    TOP, PAD, cols = 22, 6, 4
+    rows = -(-len(dirs) // cols)
+    cw, ch = CANVAS * scale, CANVAS * scale + TOP
+    out = []
+    for t in range(len(fr[dirs[0]])):
+        im = Image.new("RGB", (cols * (cw + PAD) + PAD, rows * (ch + PAD) + PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        k = "standing" if t < hold else f"frame {(t - hold) % FRAMES}"  # numbered as in the sheet
+        dr.text((PAD, 4), f"1x1 beetle: ranged, the slingshot, drawn from the rig, {k}. x{scale}, 10 fps",
+                fill=(240, 240, 240), font=font)
+        for i, d in enumerate(dirs):
+            x0, y0 = PAD + (i % cols) * (cw + PAD), 26 + PAD + (i // cols) * (ch + PAD)
+            dr.text((x0 + 2, y0 + 2), names[d], fill=(200, 200, 160), font=font)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=ck.GROUND)
+            b = ck.up(fr[d][t], scale)
+            im.paste(b, (x0, y0 + TOP), b)
+        out.append(im)
+    gif = HERE / "previews" / "beetle1_ranged_rig.gif"
+    ck.save_gif(out, gif, 1000 // ck.FPS)
+    made = [d for d in DIRS5 if (OUT / "shot" / d / "0.png").exists()]
+    sc = 5
+    w = CANVAS * sc
+    sheet = Image.new("RGBA", (120 + w * FRAMES, 40 + 2 * w * len(made)), (40, 40, 48, 255))
+    dr = ImageDraw.Draw(sheet)
+    dr.text((10, 10), "1x1 beetle: the shot as drawn (each upper row) over the rig's frame (each lower row), frames 0 to 7",
+            fill="white", font=font)
+    for r, d in enumerate(made):
+        dr.text((8, 40 + 2 * r * w + w // 2), d, fill="yellow", font=font)
+        for k in range(FRAMES):
+            a = Image.open(OUT / "shot" / d / f"{k}.png").convert("RGBA")
+            cell = Image.new("RGBA", (w, w), (*ck.GROUND, 255))
+            cell.alpha_composite(a.resize((w, w), Image.NEAREST))
+            sheet.alpha_composite(cell, (120 + k * w, 40 + 2 * r * w))
+            sheet.alpha_composite(draw(d, k, sc), (120 + k * w, 40 + (2 * r + 1) * w))
+    png = HERE / "previews" / "beetle1_ranged_rig.png"
+    sheet.save(png)
+    print(gif, len(out), "frames;", png, sheet.size)
+    return gif
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    {"fit": fit, "rest": rest_sheet, "shot": shot_sheet,
+    {"fit": fit, "rest": rest_sheet, "shot": shot_sheet, "drawn": drawn,
      "draw_shot": lambda: draw_shot([a for a in sys.argv[2:] if a in DIRS5])}.get(cmd, lambda: print(__doc__))()

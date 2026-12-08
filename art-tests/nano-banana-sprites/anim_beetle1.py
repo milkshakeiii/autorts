@@ -12,6 +12,11 @@ standing pictures are Henry's pick of PixelLab's turns from his pair (beetle1.py
                                               # rN a reroll beside the first, text PixMiniMax from MOTION
     python anim_beetle1.py compare DIR rN..   # previews/beetle1_walk_<DIR>.gif: that facing's walks side by side
     python anim_beetle1.py fix_antennae       # the walk facing south and north, the standing antennae on each frame
+    python anim_beetle1.py keypose TAG [DIR ..]  # the slingshot at full draw, by /edit-image-pixen from each
+                                              # standing picture (TAG pixen<seed>, 1 generation a facing)
+    python anim_beetle1.py keypose_nb N [DIR ..]  # the same by Nano Banana, N tries a facing: from Henry's pair's raw
+                                              # pictures facing south and north, else the standing picture blown up
+    python anim_beetle1.py keypose_sheet TAG..   # previews/beetle1_keypose.png: each facing standing, then each try
     python anim_beetle1.py fetch              # download the character's ZIP
     python anim_beetle1.py draw KIND.. [DIR ..] [rN]  # PixMiniMax from TEXT (ranged, melee, death), each
                                               # facing from its standing picture; kinds side by side
@@ -161,7 +166,8 @@ def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5, reps: i
 # Claude's picks, before Henry saw them: rerolls where the first draw failed plainly (Claude's read). Ranged facing
 # south lost its slingshot in mid-shot, the stick hanging down in front; r2 holds it at its chest, aimed at the
 # viewer. Melee facing north-east drew an orange flame in one frame; r2 a white swish.
-USE = {"walk": {"*": "", "south-east": "r2"}, "ranged": {"*": "", "south": "r2"},
+# Henry, of the east walks: "walk selection: r3".
+USE = {"walk": {"*": "", "south-east": "r2", "east": "r3"}, "ranged": {"*": "", "south": "r2"},
        "melee": {"*": "", "north-east": "r2"}, "death": {"*": ""}}
 GIFS = {"walk": ("walk, PixelLab's walking template", 0, 3), "ranged": ("ranged, the slingshot", 0, 2),
         "melee": ("melee, the stick", 0, 2), "death": ("death", 10, 1)}
@@ -230,6 +236,154 @@ FIXED = B.TURNS / "fixed"
 # The standing picture's antennae (rows y0..y1, columns x0..x1, the last row where they meet the head) and the head
 # below them that each frame is lined up on, read off the 48 px pictures.
 ANTENNAE = {"south": ((11, 15, 15, 31), (15, 21, 18, 30)), "north": ((11, 15, 16, 32), (15, 21, 18, 31))}
+
+
+# Henry (2026-12-07), of the slingshot drawn from text: "slingshot: totally wonky". Of Claude's three ways (a key
+# pose first, a rig, a simpler text): "try the key pose approach and if it doesn't work we'll try rigging it". So the
+# shot's peak, the band drawn back, is drawn first as a still in each facing, for Henry to judge; then PixMiniMax
+# moves between known pictures (standing to full draw, full draw to standing), as the 2x2's landing was bridged.
+# Each facing's pose in words read off its standing picture (try c), as the 2x2's flying legs were
+# (design/rigging.md: legs added to a picture need words for that facing).
+# /edit-image-pixen takes at most 500 characters.
+KEYPOSE = {
+    "south": ("facing the viewer, it shoots its slingshot at the viewer, at full draw: its upper hand on the right of "
+              "the picture holds the small Y-shaped wooden slingshot out in front of its chest, prongs up, and its "
+              "lower hand on the right pulls the slingshot's thin dark band back to its chest"),
+    "south-east": ("it shoots its slingshot toward the lower right, at full draw: its upper hand on the right of the "
+                   "picture holds the small Y-shaped wooden slingshot out at arm's length toward the lower right, "
+                   "prongs up, and its lower hand on the right pulls the slingshot's thin dark band back to its chest"),
+    "east": ("seen from the side, it shoots its slingshot to the right, at full draw: its far upper hand holds the "
+             "small Y-shaped wooden slingshot out at arm's length in front of its face, prongs up, and its far lower "
+             "hand pulls the slingshot's thin dark band back to its chest"),
+    "north-east": ("seen from behind, it shoots its slingshot toward the upper right, at full draw: its upper hand on "
+                   "the left of the picture holds the small Y-shaped wooden slingshot out at arm's length toward the "
+                   "upper right, prongs up, and its lower hand on the left pulls the thin dark band back to its shoulder"),
+    "north": ("seen from behind, it shoots its slingshot up the picture, away from the viewer, at full draw: its upper "
+              "hand on the left of the picture holds the small Y-shaped wooden slingshot up and out just above its "
+              "head, prongs up, and its lower hand on the left pulls the thin dark band back to its shoulder"),
+}
+KEYPOSE_KEEP = "; keep the rest as it is: body, head, antennae, legs, other arms, the stick upright in its other hand"
+KEYPOSES = B.TURNS / "keypose"
+
+
+def keypose(tag: str, directions: list[str] | None = None) -> None:
+    """The slingshot at full draw, by /edit-image-pixen from each standing picture (1 generation a facing):
+    KEYPOSES/<tag>/<facing>.png. TAG pixen<seed>."""
+    out = KEYPOSES / tag
+    out.mkdir(parents=True, exist_ok=True)
+    def one(d):
+        body = {"image": pl.b64(STANCE / f"{d}.png"), "description": KEYPOSE[d] + KEYPOSE_KEEP,
+                "no_background": True, "seed": int(tag[5:] or 0)}
+        r = pl.post("/edit-image-pixen", body, estimate=1, tag=f"beetle1_keypose_{tag}_{d}")
+        lr = pl.wait(r["background_job_id"])["last_response"]
+        x = (lr.get("images") or [lr.get("image")])[0] if (lr.get("images") or lr.get("image")) else lr.get("image_url")
+        im = P.to_img(x)
+        im.save(out / f"{d}.png")
+        return f"keypose {tag} {d} {im.size}"
+    with ThreadPoolExecutor(3) as ex:
+        for line in ex.map(one, directions or DIRS5):
+            print(line)
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def keypose_sheet(*tags: str, scale: int = 5) -> Path:
+    """A row per facing: its standing picture, then each try at the full draw, at scale, feet on one line."""
+    rows = []
+    for d in DIRS5:
+        row = [("standing", Image.open(STANCE / f"{d}.png").convert("RGBA"))]
+        row += [(t, Image.open(KEYPOSES / t / f"{d}.png").convert("RGBA")) for t in tags if (KEYPOSES / t / f"{d}.png").exists()]
+        rows.append((d, [(n, im.crop(im.getbbox())) for n, im in row]))
+    cw = max(im.width for _, row in rows for _, im in row) * scale + 20
+    ch = max(im.height for _, row in rows for _, im in row) * scale
+    font, small = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
+    left, top, gap = 130, 44, 24
+    ncol = max(len(row) for _, row in rows)
+    title = (f"The 1x1 beetle's slingshot at full draw, from each standing picture: pixenN, PixelLab's pixen edit; "
+             f"nbN, Nano Banana. x{scale}, feet on one line.")
+    out = Image.new("RGBA", (max(left + ncol * cw, int(font.getlength(title)) + 20), top + len(rows) * (ch + gap + 6)),
+                    (60, 60, 70, 255))
+    dr = ImageDraw.Draw(out)
+    dr.text((10, 10), title, fill="white", font=font)
+    y = top
+    for d, row in rows:
+        dr.rectangle((0, y, out.width, y + ch + gap), fill=(146, 124, 88, 255))
+        dr.text((10, y + gap + ch // 2 - 10), d, fill=(255, 230, 0), font=font)
+        for k, (name, im) in enumerate(row):
+            x = left + k * cw
+            dr.text((x, y + 3), name, fill="white", font=small)
+            out.alpha_composite(im.resize((im.width * scale, im.height * scale), Image.NEAREST),
+                                (x, y + gap + ch - im.height * scale))
+        y += ch + gap + 6
+    path = HERE / "previews" / "beetle1_keypose.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+# Pixen's tries (Claude's read): facing south and north the slingshot went and the band came out as a bar across
+# the body; facing north-east the tools swapped hands; facing south-east and east one try each held a pose, but
+# lost the stick. So Nano Banana, which drew the pair, draws the pose too, from the pair's own raw pictures facing
+# south and north, and from the standing picture blown up onto a 20 px grid in the other facings; each is
+# extracted by nb-pixel on its input's grid.
+NB_VIEW = {"south": "seen from the front", "south-east": "facing toward the lower right of the picture",
+           "east": "seen from its side, facing right", "north-east": "seen from behind, facing toward the upper right",
+           "north": "seen from behind"}
+NB_KEY = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle-like alien foot soldier {view}. Draw image 1 again: "
+          "the same character at the same size, with the same body, head, antennae, legs, colours and pixel style, on "
+          "the same pixel grid, with one change: {pose}. The short wooden stick stays upright in its other upper hand, "
+          "and its other lower hand stays open and empty. ")
+NB_RAW = {"south": (B.RAW / f"{B.PAIR[1]}.jpg", 20.483), "north": (B.RAW / f"{B.PAIR[0]}.jpg", 20.483)}  # 54's grid
+UP = 20  # the blown-up standing pictures' grid
+
+
+def _nb():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("nb_pixel", B.NB_PIXEL)
+    nb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nb)
+    return nb
+
+
+def keypose_nb(n: int, directions: list[str] | None = None) -> None:
+    import gen
+    raw = B.RAW / "keypose"
+    raw.mkdir(parents=True, exist_ok=True)
+    jobs = []
+    for d in directions or DIRS5:
+        if d in NB_RAW:
+            src, period = NB_RAW[d]
+        else:
+            im = Image.open(STANCE / f"{d}.png").convert("RGBA")
+            flat = Image.new("RGBA", im.size, (255, 0, 255, 255))
+            flat.alpha_composite(im)
+            big = Image.new("RGB", (1024, 1024), (255, 0, 255))
+            big.paste(flat.convert("RGB").resize((im.width * UP, im.height * UP), Image.NEAREST),
+                      ((1024 - im.width * UP) // 2, (1024 - im.height * UP) // 2))
+            src, period = raw / f"in_{d}.png", float(UP)
+            big.save(src)
+        for i in range(1, n + 1):
+            k = i
+            while list(raw.glob(f"{d}_{k}.*")) or any(j[2] == k and j[0] == d for j in jobs):
+                k += 1
+            jobs.append((d, src, k, period))
+    def one(job):
+        d, src, k, period = job
+        prompt = NB_KEY.format(view=NB_VIEW[d], pose=KEYPOSE[d]) + B.TAIL
+        gen.generate(prompt, raw / f"{d}_{k}.png", inputs=[src], tag=f"beetle1_keypose_{d}_{k}")
+        return job
+    nb = _nb()
+    found = nb.detect_native_period
+    with ThreadPoolExecutor(5) as ex:
+        for d, src, k, period in ex.map(one, jobs):
+            out = KEYPOSES / f"nb{k}"
+            out.mkdir(parents=True, exist_ok=True)
+            nb.detect_native_period = lambda *a, q=period: (q, q, 1.0)
+            try:
+                info = nb.extract_file(next(raw.glob(f"{d}_{k}.*")), out / f"{d}.png", mode="sprite", pad=0,
+                                       max_colors=B.EXTRACT_COLORS)
+            finally:
+                nb.detect_native_period = found
+            print("keypose nb", d, k, info["native_size"])
 
 
 def fix_antennae(kind: str = "walk") -> None:
@@ -319,6 +473,8 @@ if __name__ == "__main__":
                         "pixminimax" if "text" in args else "pixminimax-walking"),
      "compare": lambda: compare(args[0], ["" if a == "first" else a for a in args[1:]]),
      "fix_antennae": fix_antennae,
+     "keypose": lambda: keypose(args[0], args[1:] or None), "keypose_sheet": lambda: keypose_sheet(*args),
+     "keypose_nb": lambda: keypose_nb(int(args[0]), args[1:] or None),
      "draw": lambda: draw([a for a in args if a in TEXT], [a for a in args if a in P.DIRS8] or None,
                         next((a for a in args if REROLL.match(a)), "")),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0])}.get(cmd, lambda: print(__doc__))()

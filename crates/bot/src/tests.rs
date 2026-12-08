@@ -316,6 +316,10 @@ fn the_older_bots_play_as_they_always_did() {
         ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0x2f49906cf4d0b245),
         ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x17facf48de488518),
         ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0xe5cd17862f48b533),
+        // (And bot v2 and its tactical layer, from before bot v3.)
+        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x7f8f18b71ab0929a),
+        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0x334e817721daa7b6),
+        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x22faf03324fcbc35),
     ] {
         assert_eq!(setup(line).play().unwrap().hash, state, "{line}");
     }
@@ -531,4 +535,178 @@ fn henrys_own_faction_match_is_won_without_waiting() {
     assert_eq!(run.game.winner(), Some(1));
     let s = run.game.world.tick / 24;
     assert!(s < 180, "won at {s}s (it was 368s)");
+}
+
+/// A change to a plain unit, for the lab.
+type Change<'a> = &'a dyn Fn(&mut autorts_sim::data::Unit);
+
+/// A faction for the small-decision tests: the minimal kit, plus units given
+/// as (id, changes to a plain ranged unit).
+fn lab_game(units: &[(&str, Change)]) -> autorts_sim::game::Game {
+    use autorts_sim::edit::{Node, connect, minimal_kit, new_unit};
+    let mut f = minimal_kit();
+    for (id, change) in units {
+        let made = new_unit(&mut f);
+        connect(&mut f, &Node::Building("base".into()), &Node::Unit(made.clone())).unwrap();
+        let u = f.units.iter_mut().find(|u| u.id == made).unwrap();
+        change(u);
+        u.id = id.to_string();
+        u.name = id.to_string();
+        for b in &mut f.buildings {
+            for t in &mut b.trains {
+                if *t == made {
+                    *t = id.to_string();
+                }
+            }
+        }
+    }
+    autorts_sim::game::Game::on_demo_map_with(vec![f.clone(), f], &[0, 1])
+}
+
+/// The health each side has left, in thousandths, over some trials of a fight
+/// with the tactical layer on both sides at these levels.
+fn fought(base: &autorts_sim::game::Game, west: &[(&str, u32)], east: &[(&str, u32)], levels: [u8; 2], trials: u64, seconds: u32) -> [u32; 2] {
+    let kinds = |side: &[(&str, u32)]| -> Vec<(usize, u32)> { side.iter().map(|(id, n)| (base.world.kind_index(id).unwrap(), *n)).collect() };
+    let mut sum = [0, 0];
+    for t in 0..trials {
+        let r = crate::duel::duel_levels(base, &kinds(west), &kinds(east), levels, t, seconds);
+        sum[0] += r.health[0];
+        sum[1] += r.health[1];
+    }
+    [sum[0] / trials as u32, sum[1] / trials as u32]
+}
+
+/// Bot v3's small decisions (Henry, 2026-12-07: "running away low-HP units
+/// for them to heal, harassing workers, better focus first/rock paper
+/// scissors fire", "And kiting"), each against bot v2's in the same fight.
+#[test]
+fn level_3_kites_whatever_fights_hand_to_hand() {
+    let base = autorts_sim::game::Game::on_demo_map(&[0, 1]);
+    // Hydralisks against Ultralisks, which are faster: stepping back between
+    // shots turns a lost fight into a won one.
+    let old = fought(&base, &[("hydralisk", 8)], &[("ultralisk", 2)], [2, 2], 8, 90);
+    let new = fought(&base, &[("hydralisk", 8)], &[("ultralisk", 2)], [3, 2], 8, 90);
+    eprintln!("hydralisks v ultralisks: {old:?} -> {new:?}");
+    assert!(old[0] < old[1] && new[0] > new[1] + 200, "{old:?} {new:?}");
+    // A unit with a weapon for the ground and another for the air kites too.
+    let old = fought(&base, &[("goliath", 6)], &[("marine", 12)], [2, 2], 8, 90);
+    let new = fought(&base, &[("goliath", 6)], &[("marine", 12)], [3, 2], 8, 90);
+    eprintln!("goliaths v marines: {old:?} -> {new:?}");
+    assert!(new[0] > old[0] + 150, "{old:?} {new:?}");
+}
+
+#[test]
+fn level_3_shoots_what_its_weapons_hurt_most() {
+    use autorts_sim::data::Unit;
+    // Two enemies alike but for their defense against ranged attacks.
+    let plain = |u: &mut Unit| {
+        u.health = 60.0;
+        u.attacks[0].damage = 8.0;
+        u.attacks[0].range = 4.0;
+    };
+    let plated = |u: &mut Unit| {
+        plain(u);
+        u.defenses.ranged = 80.0;
+    };
+    let base = lab_game(&[("shooter", &plain), ("bare", &plain), ("plated", &plated)]);
+    let old = fought(&base, &[("shooter", 14)], &[("plated", 5), ("bare", 5)], [2, 2], 8, 90);
+    let new = fought(&base, &[("shooter", 14)], &[("plated", 5), ("bare", 5)], [3, 2], 8, 90);
+    eprintln!("plated and bare: {old:?} -> {new:?}");
+    assert!(new[0] as i32 - new[1] as i32 > old[0] as i32 - old[1] as i32 + 50, "{old:?} {new:?}");
+}
+
+#[test]
+fn level_3_takes_hurt_units_that_mend_fast_out_of_the_fight() {
+    use autorts_sim::data::{AttackType, Unit};
+    let troll = |u: &mut Unit| {
+        u.health = 200.0;
+        u.health_regen = 8.0;
+        u.attacks[0].damage = 12.0;
+    };
+    let brawler = |u: &mut Unit| {
+        u.health = 200.0;
+        u.health_regen = 8.0;
+        u.attacks[0].damage = 12.0;
+        u.attacks[0].range = 0.5;
+        u.attacks[0].kind = AttackType::Melee;
+    };
+    let sprite = |u: &mut Unit| {
+        u.health = 100.0;
+        u.health_regen = 5.0;
+        u.attacks[0].damage = 8.0;
+    };
+    let soldier = |u: &mut Unit| {
+        u.health = 150.0;
+        u.attacks[0].damage = 12.0;
+    };
+    let base = lab_game(&[("troll", &troll), ("brawler", &brawler), ("sprite", &sprite), ("soldier", &soldier)]);
+    let mut gain = 0;
+    for (west, east) in [([("troll", 8)], [("troll", 8)]), ([("brawler", 8)], [("brawler", 8)]), ([("sprite", 10)], [("sprite", 10)]), ([("troll", 8)], [("soldier", 12)]), ([("brawler", 8)], [("soldier", 10)])] {
+        let old = fought(&base, &west, &east, [2, 2], 8, 120);
+        let new = fought(&base, &west, &east, [3, 2], 8, 120);
+        eprintln!("{west:?} v {east:?}: {old:?} -> {new:?}");
+        gain += (new[0] as i32 - new[1] as i32) - (old[0] as i32 - old[1] as i32);
+    }
+    eprintln!("gain {gain}");
+    assert!(gain > 500, "{gain}");
+}
+
+/// Level 3 sends a few fast units at the enemy's workers when their army's
+/// away from them, and they come home again.
+#[test]
+fn level_3_raids_workers_whose_army_is_away() {
+    use autorts_sim::terrain::Pos;
+    use autorts_sim::edit::{Node, connect, minimal_kit, new_unit};
+    let with = |change: Change| {
+        let mut f = minimal_kit();
+        let id = new_unit(&mut f);
+        connect(&mut f, &Node::Building("base".into()), &Node::Unit(id.clone())).unwrap();
+        change(f.units.iter_mut().find(|u| u.id == id).unwrap());
+        (f, id)
+    };
+    let (mut riders, rider) = with(&|u| {
+        u.speed = 6.0;
+        u.start_count = 13;
+    });
+    // The riders' base shoots, so they're safe at home but can't win an attack.
+    let mut shot = riders.units.iter().find(|u| u.id == rider).unwrap().attacks[0].clone();
+    shot.damage = 400.0;
+    shot.range = 9.0;
+    riders.buildings[0].attacks.push(shot);
+    let (guards, _) = with(&|u| {
+        u.speed = 2.0;
+        u.health = 600.0;
+        u.attacks[0].damage = 3.0;
+        u.attacks[0].range = 5.0;
+        u.start_count = 9;
+    });
+    let mut s = Setup::new([0, 1], ["tactics3", "idle"], 5, 8);
+    s.custom = [Some(riders.to_toml()), Some(guards.to_toml())];
+    let (mut g, mut bots) = s.start().unwrap();
+    // (Both factions call their unit the same, so: whose it is.)
+    let fighters = |g: &autorts_sim::game::Game, p: u8| -> Vec<u32> { g.world.units.iter().filter(|u| u.owner == p && g.units[u.kind].gather.is_empty()).map(|u| u.id).collect() };
+    let workers = |g: &autorts_sim::game::Game| g.world.units.iter().filter(|u| u.owner == 2 && !g.units[u.kind].gather.is_empty()).count();
+    let base = |g: &autorts_sim::game::Game, p: u8| g.buildings.iter().find(|b| b.owner == p).map(|b| g.building_center(b)).unwrap();
+    let (home, theirs) = (base(&g, 1), base(&g, 2));
+    // The guards' walk: to the corner that's neither side's.
+    let away = Pos::new(home.x, theirs.y);
+    let before = workers(&g);
+    let (mut out, mut most) = (None, 0);
+    while g.world.tick < 8 * 60 * 24 {
+        if g.world.tick == 100 * 24 {
+            g.order_move_units(&fighters(&g, 2), away);
+        }
+        crate::matches::step(&mut g, &mut bots);
+        let t = bots[0].tactics.as_ref().unwrap();
+        let raiding = g.world.units.iter().filter(|u| u.owner == 1 && t.raiding(u.id)).count();
+        if raiding > 0 && out.is_none() {
+            out = Some(g.world.tick / 24);
+        }
+        most = most.max(raiding);
+    }
+    let out = out.expect("a raid went out");
+    eprintln!("raid out at {out}s, {most} units; their workers {before} -> {}", workers(&g));
+    assert!(most <= 4, "a few units, not the army: {most}");
+    assert!(workers(&g) + 2 <= before, "{before} -> {}", workers(&g));
+    assert!(fighters(&g, 1).len() >= 12, "and they came home: {}", fighters(&g, 1).len());
 }

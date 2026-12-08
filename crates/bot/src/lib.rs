@@ -12,10 +12,17 @@
 //!   it's taken.
 //!
 //! The bots, by name:
-//! - `v2`: the newest. Bot v1, and it keeps a scout out all match (see
-//!   `tactics::Eyes`) and acts on what's seen: its first army building jumps
-//!   the queue when the enemy's seen to be ahead with theirs, and with next
-//!   to no army against a known one, the army comes before anything else.
+//! - `v3`: the newest. Bot v2 with more care for each unit in a fight: it
+//!   backs away between shots from anything with less reach, shoots what its
+//!   weapons hurt most, takes badly hurt units that mend fast out of the
+//!   fight until they've mended, and sends a few fast units at the enemy's
+//!   workers when the way is open. Its practice fights are fought this way
+//!   too.
+//! - `v2`: bot v1, and it keeps a scout out all match (see `tactics::Eyes`)
+//!   and acts on what's seen: its first army building jumps the queue when
+//!   the enemy's seen to be ahead with theirs, and with next to no army
+//!   against a known one, the army comes before anything else. Kept exactly
+//!   as it was, like bots v1 and v0.
 //! - `v1`: its build order is worked out for its faction; it chooses its
 //!   units by trying them against the enemy's whole army; and it decides
 //!   whether to attack, carry on, run, or wait at home (and how many
@@ -30,9 +37,9 @@
 //! - `rush`: a handful of workers, the buildings for the opening unit, nothing
 //!   but that unit, sent at the enemy every ten seconds from two minutes in.
 //!   A yardstick for meeting a rush. No tactical layer.
-//! - `tactics2`: bot v2's tactical layer alone, for a human player's units.
-//! - `tactics1`, `tactics`: bot v1's and v0's, which ran the player's units
-//!   in earlier playtests (their replays still play).
+//! - `tactics3`: bot v3's tactical layer alone, for a human player's units.
+//! - `tactics2`, `tactics1`, `tactics`: bot v2's, v1's and v0's, which ran the
+//!   player's units in earlier playtests (their replays still play).
 //! - `idle`: nothing.
 
 pub mod automate;
@@ -56,7 +63,7 @@ use build::Builder;
 use intel::Intel;
 use tactics::Tactics;
 
-pub const BOTS: [&str; 9] = ["v2", "v1", "v0", "ref0", "rush", "tactics2", "tactics1", "tactics", "idle"];
+pub const BOTS: [&str; 11] = ["v3", "v2", "v1", "v0", "ref0", "rush", "tactics3", "tactics2", "tactics1", "tactics", "idle"];
 
 /// Reference bot 0's attack: at a set time, and every so often after, every
 /// fighting unit that's standing about is sent at the enemy.
@@ -79,15 +86,17 @@ pub struct Bot {
 impl Bot {
     /// A bot by name, for a player of a match that's just been set up.
     pub fn new(name: &str, g: &Game, player: u8, seed: u64) -> Result<Bot, String> {
+        fight::try_fights_at(Bot::level_of(name));
         let intel = Intel::new(g, player);
         let faction = g.player(player).faction;
         let mut rng = Rng::new(seed ^ (player as u64) << 32 ^ 0xb07);
         let (builder, tactics, timed) = match name {
-            "v0" | "v1" | "v2" => {
+            "v0" | "v1" | "v2" | "v3" => {
                 let level = match name {
                     "v0" => 0,
                     "v1" => 1,
-                    _ => 2,
+                    "v2" => 2,
+                    _ => 3,
                 };
                 let plan = planner::plan(g, faction, planner::Style::Full);
                 let mut tactics = Tactics::new(g, &intel, rng.next_u64());
@@ -113,12 +122,13 @@ impl Bot {
                 let at = (115 + rng.below(11)) * TICKS_PER_SECOND as u64;
                 (Some(Builder::new(g, player, plan, rng.next_u64())), None, Some(Timed { next: at, every: 10 * TICKS_PER_SECOND as u64 }))
             }
-            "tactics" | "tactics1" | "tactics2" => {
+            "tactics" | "tactics1" | "tactics2" | "tactics3" => {
                 let mut tactics = Tactics::new(g, &intel, rng.next_u64());
                 tactics.set_level(match name {
                     "tactics" => 0,
                     "tactics1" => 1,
-                    _ => 2,
+                    "tactics2" => 2,
+                    _ => 3,
                 });
                 (None, Some(tactics), None)
             }
@@ -153,7 +163,16 @@ impl Bot {
     }
 
     /// One tick: call it before the game's own step.
+    /// A bot's level, by its name: 3 for bot v3 and its tactical layer.
+    fn level_of(name: &str) -> u8 {
+        match name {
+            "v3" | "tactics3" => 3,
+            _ => 0,
+        }
+    }
+
     pub fn act(&mut self, g: &mut Game) {
+        fight::try_fights_at(Bot::level_of(&self.name));
         let tick = g.world.tick;
         if (tick + self.player as u64 * 3).is_multiple_of(TICKS_PER_SECOND as u64) && (self.builder.is_some() || self.tactics.is_some()) {
             self.intel.update(g);

@@ -394,7 +394,7 @@ impl Editor {
         }
     }
 
-    /// Saves, and sets up a match with the faction against bot v2.
+    /// Saves, and sets up a match with the faction against bot v3.
     pub fn play(&mut self) {
         let fatal = check_faction(&self.faction, &self.rules).iter().any(|p| matches!(p.kind, ProblemKind::Duplicate | ProblemKind::BrokenWire));
         if fatal {
@@ -404,7 +404,7 @@ impl Editor {
         self.save();
         let seed = clock_seed();
         let me = 1 + Rng::new(seed).below(2) as u8;
-        let mut setup = Play::setup(0, me, self.enemy, "v2", seed);
+        let mut setup = Play::setup(0, me, self.enemy, "v3", seed);
         setup.custom[me as usize - 1] = Some(self.faction.to_toml());
         self.start = Some((setup, me));
     }

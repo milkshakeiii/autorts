@@ -574,12 +574,46 @@ Henry chose to start army building with the scoring, then to build the game's ow
 
 - **Points in the game.** `autorts_sim::points` is the draft-4 calculator ([`design/team-value-rules.md`](design/team-value-rules.md)), with every lever in [`data/points.toml`](data/points.toml). It gives the same numbers as the first draft did (Terran 367, Zerg 315).
 - **Factions of one's own.** A faction saves to TOML and reads back the same, with each rectangle's place. A match setup can carry a player's own faction, and its replay saves the faction too. `autorts_sim::edit` has the minimal kit a new faction starts from, and makes and breaks wires from what's at each end.
-- **The screen** ([`crates/client/src/blueprint.rs`](crates/client/src/blueprint.rs), with the side panel's fields in [`fields.rs`](crates/client/src/fields.rs), made from the data rather than written out one by one): rectangles with their points; wires drawn by kind; a side panel for the selected rectangle, with numbers that drag or take typing; costs that snap up to their minimums (Henry's change after trying it: at first they were only marked red); NEW, OPEN, SAVE, PLAY against bot v2, and back to the screen after the match.
+- **The screen** ([`crates/client/src/blueprint.rs`](crates/client/src/blueprint.rs), with the side panel's fields in [`fields.rs`](crates/client/src/fields.rs), made from the data rather than written out one by one): rectangles with their points; wires drawn by kind; a side panel for the selected rectangle, with numbers that drag or take typing; costs that snap up to their minimums (Henry's change after trying it: at first they were only marked red); NEW, OPEN, SAVE, PLAY against the newest bot, and back to the screen after the match.
 - **The bot** copes with a faction that has no supply building, and with workers that gather energy straight from the node. Nothing changes for Terran or Zerg.
 
 **The player's side, after Henry's first match with his own faction (2026-12-07).** "why did it take so long for my army to crush my opponent? why didn't my AI do any scouting (other than the units I told to scout)?" The AI that runs the player's units sent no scouts of its own (that was off for a player's side, so as not to take their workers), and even after the player's scout had seen the enemy all but gone, it went on taking the enemy to have made as much army as it had. So it called off its first attack and waited. Now, from level 2, a player's side sends a fighter to scout (never a worker, and only while another fighter stays), and trusts a fresh look whoever's scout made it. Henry's match, played again with his orders, is won at 2:09 instead of 6:08. The bots themselves play as before.
 
 Undo and redo go a whole click or drag at a time. Not done yet: zoom; a canvas laid out better than columns by tech depth; the bot playing a custom faction well (it's untested beyond the minimal kit and small additions).
+
+### Bot v3: the micro round (2026-12-07)
+
+Henry: "other areas I think can improve in is micro techniques, like: running away low-HP units for them to heal, harassing workers, better focus first/rock paper scissors fire, etc", and then "And kiting". Bot v2 is frozen as the yardstick (the same test checks it). Bot v3 is bot v2 with four changes to how each unit is run ([`crates/bot/src/tactics.rs`](crates/bot/src/tactics.rs), level 3), and its practice fights are fought the new way too.
+
+| Change | What it does | What was measured |
+|---|---|---|
+| Kiting | A unit backs away between shots from anything with less reach, whether or not it's the faster. (Bot v2 only kited what it could outrun.) A unit with two weapons goes by the one that can hit its chaser. | 8 Hydralisks against 2 Ultralisks: lost with bot v2's micro, won with 41% of their health left. 6 Goliaths against 12 Marines: 83% left. |
+| Fire by defenses | A target scores higher the more of the shooter's damage gets through its defenses. | Nothing in Terran against Zerg, where defenses are small. In a made-up fight (14 shooters against 5 plated and 5 bare units) it's a clear gain. |
+| Mending | A unit that mends two fifths of its health in half a minute leaves the fight under 15% health, if two friends are still fighting, and comes back at 35%. | No Terran or Zerg unit mends that fast, so nothing there. For made-up fast menders it's a gain in four fights of five. Leaving earlier (35%) and coming back later (75%) lost fights that were won. |
+| Worker raids | When the enemy's army is seen away from a base of theirs that has no towers, up to a quarter of the army (a sixth when home is short of defenders, six units at most, all faster than anything that could hit them) goes for the workers, round by a map corner if the straight way passes the enemy. They leave when something would beat them or the workers are gone. | In a made-up match (the enemy's army walks off) three raiders kill all four workers and come home unhurt. **In bot matches it has done next to nothing so far**: see below. |
+
+*All twenty even fights* (`tools duel-levels 3 2`, 24 tries each, both ways round): bot v3's micro ends with 23.4% of its health left on average, bot v2's with 10.1%.
+
+*Whole matches against bot v2* (8 per pairing, 30 game minutes):
+
+| Bot v3 as | Bot v2 as | Won | Lost | Stalled |
+|---|---|---|---|---|
+| Zerg | Terran | 8 | 0 | 0 |
+| Terran | Zerg | 1 | 6 | 1 |
+| Terran | Terran | 2 | 3 | 3 |
+| Zerg | Zerg | 5 | 1 | 2 |
+| **All** | | **16** | **10** | **6** |
+
+Two earlier batches, before the last changes, came out much the same (18 to 9 with 5 stalled; 17 to 12 with 3 stalled).
+
+What's true and not flattering:
+
+- **The gain is Zerg's.** Over the three batches bot v3 as Zerg won 40 of 48 and lost 4. As Terran it won 11 of 48 and lost 27: against Zerg it loses about as often as bot v2 did (Zerg still beats Terran whoever plays it), and in the Terran mirror it's level with bot v2 at best (7 won, 11 lost, 6 stalled). Marines against Marines have the same reach, so there's nothing to kite.
+- **Worker raids hardly happen in bot matches, and haven't paid yet.** In four matches watched, seven raids went out. One reached the worker line, and killed nothing before something came for it. The other six turned back on the way: the opening mostly comes when the enemy's army leaves its base to attack, so the raid meets that army, or a tower nobody had seen, and two to six fast units can't get past. Four raiders were lost. Whole-match results with raids as they are now (the table) are within the noise of the batch before, when a raid was called home the moment home was attacked and so rarely got anywhere. It's on because Henry asked for it and the cost is small. What would make it pay isn't known yet.
+- **Whole matches can't tell the parts apart.** Taking the new kiting out, or fighting the practice fights bot v2's way, moved 8-match results by no more than they move between two batches of the same bot. The even fights are where the parts were measured.
+- Small samples, as ever: eight matches a pairing.
+
+The start screen offers bot v3 (the default), v2, v1, v0 and reference bot 0. The player's units are run by bot v3's tactical layer (`tactics3`), so a player's own army kites, mends and raids too. Next, by Henry's word: the socket-filling mode for army building.
 
 **The question this whole plan exists to answer:** is placing buildings and queueing units while the bot fights fun?
 

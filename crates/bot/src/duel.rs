@@ -98,3 +98,48 @@ pub fn duel_kinds(base: &Game, first: &[(usize, u32)], second: &[(usize, u32)], 
     };
     DuelResult { left: [left(1), left(2)], health: [(health(&g, 1) * 1000 / start[0]) as u32, (health(&g, 2) * 1000 / start[1]) as u32], winner }
 }
+
+/// A fight with the tactical layer running both sides, each at its own level
+/// (bot v2's is 2, bot v3's is 3): what one round of small decisions is worth
+/// against the last. Returns as `duel` does.
+pub fn duel_levels(base: &Game, first: &[(usize, u32)], second: &[(usize, u32)], levels: [u8; 2], trial: u64, seconds: u32) -> DuelResult {
+    let mut rng = Rng::new(trial * 977 + 5);
+    let mut g = field_like(base, 64, 40);
+    let (wp, ep) = ((14 + rng.below(4) as i32, 16 + rng.below(9) as i32), (33 + rng.below(4) as i32, 16 + rng.below(9) as i32));
+    let mut ids = [Vec::new(), Vec::new()];
+    for (i, (side, at)) in [(first, wp), (second, ep)].into_iter().enumerate() {
+        for (j, (kind, n)) in side.iter().enumerate() {
+            let back = if i == 0 { -(j as i32) * 3 } else { j as i32 * 3 };
+            ids[i].extend(place_kind(&mut g, i as u8 + 1, *kind, *n, (at.0 + back, at.1)));
+        }
+    }
+    let health = |g: &Game, p: u8| -> i64 { g.world.units.iter().filter(|u| u.owner == p).map(|u| g.fighter(u.id).map_or(0, |f| f.hp.max(0))).sum() };
+    let start = [health(&g, 1).max(1), health(&g, 2).max(1)];
+    let (wt, et) = (Pos::tile_center(wp.0, wp.1), Pos::tile_center(ep.0, ep.1));
+    g.order_attack_move(&ids[0], et);
+    g.order_attack_move(&ids[1], wt);
+    let mut sides: Vec<(Intel, Tactics, Pos)> = [(1u8, et), (2u8, wt)]
+        .into_iter()
+        .map(|(p, objective)| {
+            let intel = Intel::new(&g, p);
+            let mut t = Tactics::new(&g, &intel, trial + p as u64);
+            t.set_level(levels[p as usize - 1]);
+            (intel, t, objective)
+        })
+        .collect();
+    let mut t = 0;
+    while t < seconds * TICKS_PER_SECOND && fighting(&g, 1) && fighting(&g, 2) {
+        for (intel, tac, objective) in sides.iter_mut() {
+            tac.skirmish(&mut g, intel, *objective);
+        }
+        g.step();
+        t += 1;
+    }
+    let left = |p: u8| g.world.units.iter().filter(|u| u.owner == p).count();
+    let winner = match (fighting(&g, 1), fighting(&g, 2)) {
+        (true, false) => Some(1),
+        (false, true) => Some(2),
+        _ => None,
+    };
+    DuelResult { left: [left(1), left(2)], health: [(health(&g, 1) * 1000 / start[0]) as u32, (health(&g, 2) * 1000 / start[1]) as u32], winner }
+}

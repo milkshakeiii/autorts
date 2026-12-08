@@ -12,9 +12,12 @@ left to chance.
 
 You place buildings, queue units and research, and choose what workers gather.
 The bot runs your units: they defend, gather into an army, and attack when
-they reckon they'd win. Any unit's Scout button sends it out to look at the
+they reckon they'd win. In a fight they back away between shots from
+anything with less reach, shoot what their weapons hurt most, and step out
+badly hurt if they mend fast; a few fast ones go for the enemy's workers
+when the enemy's army is away from them. Any unit's Scout button sends it out to look at the
 enemy and stay out watching, keeping clear of what could catch it. Of the
-opponents, bot v2 is the newest and reference bot 0 the easiest.
+opponents, bot v3 is the newest and reference bot 0 the easiest.
 
 Keys: the arrow keys, W A S D, or the screen's edges scroll; click the minimap
 to jump. Every button has a letter key. Space pauses, - and + change speed, Tab
@@ -61,7 +64,7 @@ rectangles; click one to see all its numbers in the panel on the right.
   never go below their minimums: drag one lower and it stops there, and when
   a change raises a minimum (more health, say), the cost rises with it. Red
   means a rule is broken that can't be fixed that way; you can still play.
-- Play saves the faction and starts a match with it against bot v2 ("Vs Zerg"
+- Play saves the faction and starts a match with it against bot v3 ("Vs Zerg"
   or "Vs Terran" picks the enemy's faction). When the match ends, you're back
   on the screen.
 - Factions are saved in the "factions" folder next to autorts.exe. Open...

@@ -38,6 +38,7 @@ fn main() -> ExitCode {
         Some("fights") => fights(),
         Some("match") => matches(&args[1..]),
         Some("duel") => duels(),
+        Some("duel-levels") => duel_levels(&args[1..]),
         Some("plans") => plans(),
         Some("replay") => replays(&args[1..]),
         Some("points") => points(&args[1..]),
@@ -50,7 +51,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("usage: tools check-data [DIR] | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | points [FILE...] [--lab] | fights | bench-fight [PER SIDE] | duel | plans | replay FILE... | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
+            eprintln!("usage: tools check-data [DIR] | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | points [FILE...] [--lab] | fights | bench-fight [PER SIDE] | duel | duel-levels [NEW OLD] | plans | replay FILE... | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
             ExitCode::FAILURE
         }
     }
@@ -701,6 +702,66 @@ fn plans() -> ExitCode {
             println!();
         }
     }
+    ExitCode::SUCCESS
+}
+
+/// Fights with the tactical layer on both sides, one a level above the other
+/// (default 3 against 2), each fight both ways round: the share of its
+/// starting health each level has left, on average, and its wins.
+fn duel_levels(args: &[String]) -> ExitCode {
+    use autorts_bot::duel::duel_levels;
+    let (new, old): (u8, u8) = (args.first().and_then(|a| a.parse().ok()).unwrap_or(3), args.get(1).and_then(|a| a.parse().ok()).unwrap_or(2));
+    let base = autorts_sim::game::Game::on_demo_map(&[0, 1]);
+    type F<'a> = &'a [(&'a str, u32)];
+    let fights: &[(&str, F, F)] = &[
+        ("12 Marines each", &[("marine", 12)], &[("marine", 12)]),
+        ("12 Hydralisks each", &[("hydralisk", 12)], &[("hydralisk", 12)]),
+        ("24 Zerglings each", &[("zergling", 24)], &[("zergling", 24)]),
+        ("12 Marines vs 14 Zerglings", &[("marine", 12)], &[("zergling", 14)]),
+        ("10 Marines, 2 Medics vs 7 Hydralisks", &[("marine", 10), ("medic", 2)], &[("hydralisk", 7)]),
+        ("8 Marines, 4 Firebats vs 6 Hydralisks, 8 Zerglings", &[("marine", 8), ("firebat", 4)], &[("hydralisk", 6), ("zergling", 8)]),
+        ("4 Tanks, 8 Marines vs 14 Hydralisks, 16 Zerglings", &[("siege_tank", 4), ("marine", 8)], &[("hydralisk", 14), ("zergling", 16)]),
+        ("6 Goliaths, 6 Marines vs 8 Mutalisks, 8 Hydralisks", &[("goliath", 6), ("marine", 6)], &[("mutalisk", 8), ("hydralisk", 8)]),
+        ("8 Vultures vs 7 Hydralisks", &[("vulture", 8)], &[("hydralisk", 7)]),
+        ("2 Battlecruisers, 6 Marines vs 8 Hydralisks, 2 Mutalisks", &[("battlecruiser", 2), ("marine", 6)], &[("hydralisk", 8), ("mutalisk", 2)]),
+        ("3 Ultralisks, 12 Zerglings vs 8 Tanks, 14 Marines", &[("ultralisk", 3), ("zergling", 12)], &[("siege_tank", 8), ("marine", 14)]),
+        ("3 Lurkers, 8 Zerglings vs 20 Marines, 3 Medics", &[("lurker", 3), ("zergling", 8)], &[("marine", 20), ("medic", 3)]),
+        // Kiting: longer reach against something a little faster.
+        ("10 Marines vs 6 Firebats", &[("marine", 10)], &[("firebat", 6)]),
+        ("8 Hydralisks vs 8 Firebats", &[("hydralisk", 8)], &[("firebat", 8)]),
+        ("5 Goliaths vs 20 Zerglings", &[("goliath", 5)], &[("zergling", 20)]),
+        ("6 Goliaths vs 12 Marines", &[("goliath", 6)], &[("marine", 12)]),
+        ("8 Hydralisks vs 2 Ultralisks", &[("hydralisk", 8)], &[("ultralisk", 2)]),
+        // Longer reach against something that shoots.
+        ("2 Battlecruisers vs 14 Marines", &[("battlecruiser", 2)], &[("marine", 14)]),
+        ("4 Guardians vs 7 Hydralisks", &[("guardian", 4)], &[("hydralisk", 7)]),
+        ("8 Ghosts vs 6 Hydralisks", &[("ghost", 8)], &[("hydralisk", 6)]),
+    ];
+    const TRIALS: u64 = 24;
+    let kinds = |side: F| -> Vec<(usize, u32)> { side.iter().map(|(id, n)| (base.world.kind_index(id).unwrap_or_else(|| panic!("no unit kind {id}")), *n)).collect() };
+    println!("{:<58} {:>22} {:>22}", format!("health left, level {new} : level {old} (level {new}'s wins)"), "new on the west", "new on the east");
+    let (mut tn, mut to, mut n) = (0.0, 0.0, 0);
+    for (name, west, east) in fights {
+        let mut cells = Vec::new();
+        for new_west in [true, false] {
+            let (mut hn, mut ho, mut wins) = (0u32, 0u32, 0u32);
+            for trial in 0..TRIALS {
+                let levels = if new_west { [new, old] } else { [old, new] };
+                let r = duel_levels(&base, &kinds(west), &kinds(east), levels, trial, 90);
+                let (i, j) = if new_west { (0, 1) } else { (1, 0) };
+                hn += r.health[i];
+                ho += r.health[j];
+                wins += (r.winner == Some(i as u8 + 1)) as u32;
+            }
+            let (a, b) = (hn as f64 / TRIALS as f64 / 10.0, ho as f64 / TRIALS as f64 / 10.0);
+            tn += a;
+            to += b;
+            n += 1;
+            cells.push(format!("{a:.0}% : {b:.0}% ({wins}/{TRIALS})"));
+        }
+        println!("{:<58} {:>22} {:>22}", name, cells[0], cells[1]);
+    }
+    println!("{:<58} {:>22}", "all fights", format!("{:.1}% : {:.1}%", tn / n as f64, to / n as f64));
     ExitCode::SUCCESS
 }
 

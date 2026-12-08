@@ -102,6 +102,20 @@ impl Prediction {
     }
 }
 
+thread_local! {
+    /// The tactical level fights are tried out at: the level of the bot that's
+    /// asking (set as its turn begins), from level 3. Before that, level 0, as
+    /// the fights were always tried.
+    static TRIED_AT: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+}
+
+/// Sets the level fights are tried out at, for the bot whose turn it is: its
+/// own from level 3 (it then tries fights with the small decisions it would
+/// really make, and takes the enemy to be as good), 0 below that.
+pub fn try_fights_at(level: u8) {
+    TRIED_AT.with(|l| l.set(if level >= 3 { level } else { 0 }));
+}
+
 const FIELD_W: i32 = 72;
 const FIELD_H: i32 = 48;
 
@@ -180,6 +194,7 @@ fn run(base: &Game, me: u8, mine: &Side, theirs: &Side, seconds: u32, skilled: b
             let mut t = Tactics::new(&g, &intel, 1);
             // Whether to fight is what's being asked, so no second-guessing inside.
             t.sim = false;
+            t.level = TRIED_AT.with(|l| l.get());
             minds.push((intel, t, goals[i]));
         }
     }

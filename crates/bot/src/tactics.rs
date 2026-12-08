@@ -73,6 +73,14 @@ pub fn forms(g: &Game, kind: usize) -> Vec<usize> {
     into(kind).into_iter().filter(|&f| into(f).contains(&kind)).collect()
 }
 
+/// Mending (level 3): a unit that mends fast leaves the fight below this
+/// percent of its health,
+const MEND_BELOW: i64 = 15;
+/// comes back at this percent,
+const MEND_UNTIL: i64 = 35;
+/// and only leaves at all with this many friends still fighting beside it.
+const MEND_COVER: usize = 2;
+
 fn type_index(t: AttackType) -> usize {
     match t {
         AttackType::Melee => 0,
@@ -121,6 +129,29 @@ struct Eyes {
 /// The side of a square of the map as scouts keep it, in tiles.
 const LOOK: i32 = 6;
 
+/// A raid, from level 3: a few fast units sent at the enemy's workers while
+/// the enemy's army is away from them. They go straight there, or round by a
+/// corner of the map (fliers, and anything whose straight way passes the
+/// enemy's army or what shoots), shoot workers first, and leave when
+/// something that would beat them turns up or the workers are gone. (Henry,
+/// 2026-12-07: "harassing workers".)
+#[derive(Clone, Debug)]
+struct Raid {
+    units: BTreeSet<u32>,
+    /// The enemy's worker line.
+    target: Pos,
+    /// A corner to go by on the way, for fliers.
+    via: Option<Pos>,
+    /// When it got there.
+    arrived: Option<u64>,
+    /// When a worker was last in sight there.
+    workers_seen: u64,
+    /// On its way back.
+    home: bool,
+    /// It left because there were no workers left to shoot.
+    dry: bool,
+}
+
 pub struct Tactics {
     pub me: u8,
     pub mode: Mode,
@@ -130,6 +161,11 @@ pub struct Tactics {
     army: BTreeSet<u32>,
     /// Where the army is headed.
     pub objective: Pos,
+    /// From level 3: the raid that's out, and when the next may go.
+    raid: Option<Raid>,
+    next_raid: u64,
+    /// From level 3: hurt units keeping out of the fight until they've mended.
+    mending: BTreeSet<u32>,
     /// Units stepping back from a fight, and until when.
     pulled: BTreeMap<u32, u64>,
     /// When each unit may step back again.
@@ -328,6 +364,9 @@ impl Tactics {
             bar,
             army: BTreeSet::new(),
             objective: intel.home,
+            raid: None,
+            next_raid: 0,
+            mending: BTreeSet::new(),
             pulled: BTreeMap::new(),
             pull_rest: BTreeMap::new(),
             fighting_workers: BTreeSet::new(),
@@ -402,7 +441,33 @@ impl Tactics {
     }
 
     fn fighters(&self, g: &Game) -> Vec<u32> {
-        g.world.units.iter().filter(|u| u.owner == self.me && !u.hidden && self.kinds[u.kind].fighter && !self.scouts.contains_key(&u.id)).map(|u| u.id).collect()
+        g.world
+            .units
+            .iter()
+            .filter(|u| u.owner == self.me && !u.hidden && self.kinds[u.kind].fighter && !self.scouts.contains_key(&u.id) && !self.raiding(u.id))
+            .map(|u| u.id)
+            .collect()
+    }
+
+    /// Whether a unit is out on a raid.
+    pub fn raiding(&self, id: u32) -> bool {
+        self.raid.as_ref().is_some_and(|r| r.units.contains(&id))
+    }
+
+    /// Where a unit is headed when it has nothing nearer to do: the raid's
+    /// target for a raider, the army's objective for the rest.
+    fn goal(&self, id: u32) -> Pos {
+        match &self.raid {
+            Some(r) if r.units.contains(&id) => r.target,
+            _ => self.objective,
+        }
+    }
+
+    /// Whether a hurt unit of this kind is worth taking out of a fight to mend:
+    /// it gets two fifths of its health back by itself in half a minute.
+    fn mends(g: &Game, kind: usize) -> bool {
+        let ck = &g.combat_kinds[kind];
+        ck.regen * TICKS_PER_SECOND as i64 * 30 * 5 >= ck.health * 2
     }
 
     /// The army's unit nearest its middle, to measure from.
@@ -424,7 +489,7 @@ impl Tactics {
             .copied()
             .filter(|&id| {
                 let (Some(u), Some(f)) = (g.world.unit(id), g.fighter(id)) else { return false };
-                if !self.kinds[u.kind].mobile || f.morph.is_some() || self.pulled.contains_key(&id) || self.scouts.contains_key(&id) {
+                if !self.kinds[u.kind].mobile || f.morph.is_some() || self.pulled.contains_key(&id) || self.scouts.contains_key(&id) || self.mending.contains(&id) {
                     return false;
                 }
                 match &f.order {
@@ -474,6 +539,10 @@ impl Tactics {
     fn decide(&mut self, g: &mut Game, intel: &mut Intel) {
         let tick = g.world.tick;
         let me = self.me;
+        if self.level >= 3 {
+            self.run_raid(g, intel, tick);
+            self.mending.retain(|id| g.world.unit(*id).is_some());
+        }
         let fighters = self.fighters(g);
         let rally = if self.sim && self.hold_back { self.home_stand(g, intel) } else { self.rally(g, intel) };
         self.army.retain(|id| fighters.contains(id));
@@ -1135,6 +1204,186 @@ impl Tactics {
         }
     }
 
+    /// The raid, once a second, from level 3. See `Raid`.
+    fn run_raid(&mut self, g: &mut Game, intel: &Intel, tick: u64) {
+        let sec = TICKS_PER_SECOND as u64;
+        let me = self.me;
+        let gathers: Vec<bool> = g.units.iter().map(|u| !u.gather.is_empty()).collect();
+        let is_worker = |k: usize| gathers[k];
+        if let Some(mut r) = self.raid.take() {
+            r.units.retain(|id| g.world.unit(*id).is_some());
+            let ids: Vec<u32> = r.units.iter().copied().collect();
+            let Some(at) = self.anchor(g, &ids) else {
+                // All lost: not again for a good while.
+                self.next_raid = tick + 150 * sec;
+                return;
+            };
+            if r.home {
+                // Back among its own buildings, it's the army's again.
+                if g.buildings.iter().any(|b| b.owner == me && g.building_center(b).dist(at) < 12 * T) {
+                    // (A worker line shot empty takes a while to fill again.)
+                    self.next_raid = tick + if r.dry { 120 } else { 45 } * sec;
+                    return;
+                }
+                self.raid = Some(r);
+                return;
+            }
+            // (An attack on home doesn't call it back: the enemy's army being
+            // away from its workers is the opening, and the raid's small.)
+            let mut back = false;
+            // Something here that would cost more than it's worth: leave.
+            let theirs = self.enemy_near(g, intel, at, 9 * T);
+            if !theirs.is_empty() {
+                let mine = Side { units: ids.iter().filter_map(|&id| Some((g.world.unit(id)?, g.fighter(id)?))).map(|(u, f)| SimUnit { kind: u.kind, pos: u.pos, hp: f.hp }).collect(), buildings: Vec::new() };
+                let p = predict(g, me, &mine, &theirs, 10, true);
+                // (Ten seconds of it would cost two fifths of the raid.)
+                if p.mine_lost as u64 * 10 > p.mine as u64 * 4 {
+                    back = true;
+                }
+            }
+            let (hp, max): (i64, i64) = ids.iter().filter_map(|&id| Some((g.fighter(id)?.hp, g.max_hp(g.world.unit(id)?.kind)))).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+            back |= hp * 2 < max;
+            if let Some(via) = r.via
+                && at.dist(via) < 5 * T
+            {
+                r.via = None;
+                g.order_move_units(&ids, r.target);
+            }
+            if at.dist(r.target) < 7 * T && r.arrived.is_none() {
+                r.arrived = Some(tick);
+                r.workers_seen = tick;
+            }
+            if intel.seen.iter().any(|s| is_worker(s.kind) && s.pos.dist(r.target) < 12 * T) {
+                r.workers_seen = tick;
+            }
+            // Nobody left to shoot, or it's been long enough.
+            if let Some(since) = r.arrived {
+                r.dry = tick > r.workers_seen + 6 * sec;
+                back |= r.dry || tick > since + 75 * sec;
+            } else {
+                // (On the way: keep going, whatever was in the way.)
+                let to = r.via.unwrap_or(r.target);
+                let idle: Vec<u32> = ids.iter().copied().filter(|&id| g.fighter(id).is_some_and(|f| matches!(f.order, Order::Idle) && f.target.is_none())).collect();
+                if !idle.is_empty() {
+                    g.order_move_units(&idle, to);
+                }
+            }
+            if back {
+                r.home = true;
+                g.order_move_units(&ids, intel.home);
+            }
+            self.raid = Some(r);
+            return;
+        }
+        if tick < self.next_raid || tick < 150 * sec {
+            return;
+        }
+        if self.mode != Mode::Gather || intel.threat.is_some() || self.looked_at.is_none() {
+            return;
+        }
+        self.next_raid = tick + 10 * sec;
+        // Who could go: fighters faster than anything of the enemy's that could
+        // hit them, so they can always get away.
+        let fighters = self.fighters(g);
+        if fighters.len() < 6 {
+            return;
+        }
+        let speed = |k: usize| g.world.kinds[k].speed as i64;
+        let enemy_kinds: BTreeSet<usize> = intel.roster().map(|m| m.kind).chain(intel.seen.iter().map(|s| s.kind)).filter(|&k| intel.power[k] > 0 && !is_worker(k)).collect();
+        let outruns = |k: usize| {
+            let flies = g.combat_kinds[k].flies;
+            enemy_kinds.iter().filter(|&&e| g.combat_kinds[e].attacks.iter().any(|a| a.hits(flies))).all(|&e| speed(k) * 100 >= speed(e) * 105)
+        };
+        let mut able: Vec<(i64, u32, usize)> = fighters
+            .iter()
+            .filter_map(|&id| Some((g.world.unit(id)?, g.fighter(id)?)))
+            .filter(|(u, f)| {
+                let k = &self.kinds[u.kind];
+                k.mobile && k.deploys_to.is_none() && !self.stuck.contains(&u.id) && !self.mending.contains(&u.id) && f.hp * 10 >= g.max_hp(u.kind) * 7 && g.combat_kinds[u.kind].attacks.iter().any(|a| a.hits(false)) && outruns(u.kind)
+            })
+            .map(|(u, _)| (-speed(u.kind), u.id, u.kind))
+            .collect();
+        able.sort();
+        let Some(&(_, _, lead)) = able.first() else {
+            return;
+        };
+        let flies = g.combat_kinds[lead].flies;
+        let all_power = power(g, intel, &fighters);
+        // A quarter of the army at most; a sixth, when home needs what it has.
+        let share = if self.towers_wanted { 6 } else { 4 };
+        let mut ids: Vec<u32> = Vec::new();
+        let mut sum = 0;
+        for &(_, id, k) in &able {
+            let p = intel.unit_power(g, id);
+            if g.combat_kinds[k].flies != flies || ids.len() >= 6 || (sum + p) * share > all_power {
+                continue;
+            }
+            sum += p;
+            ids.push(id);
+        }
+        if ids.len() < 2 {
+            return;
+        }
+        // Where: an enemy base with workers and nothing that shoots (at these),
+        // away from the enemy's army.
+        let centre = |k: &crate::intel::Known| Pos::new(k.x * TILE + g.building_kinds[k.kind].w * TILE / 2, k.y * TILE + g.building_kinds[k.kind].h * TILE / 2);
+        let towers: Vec<Pos> = intel.known.values().filter(|k| g.building_combat[k.kind].attacks.iter().any(|a| a.hits(flies))).map(centre).collect();
+        // (Where its fighters were last seen, this last minute.)
+        let army: Vec<Pos> = intel.roster().filter(|m| m.placed && m.tick + 60 * sec >= tick && intel.power[m.kind] > 0 && !is_worker(m.kind)).map(|m| m.pos).collect();
+        // Only while the enemy's army is known to be somewhere else: some of it
+        // seen in the last while, or its base looked at.
+        let fresh = intel.roster().any(|m| m.placed && m.tick + 45 * sec >= tick && intel.power[m.kind] > 0 && !is_worker(m.kind)) || self.looked_at.is_some_and(|t| t + 60 * sec >= tick);
+        if !fresh {
+            return;
+        }
+        let halls = intel
+            .known
+            .values()
+            .filter(|k| !g.building_kinds[k.kind].dropoff.is_empty())
+            .map(centre)
+            .filter(|c| !towers.iter().any(|t| t.dist(*c) < 10 * T))
+            .filter(|c| !army.iter().any(|a| a.dist(*c) < 22 * T));
+        let Some(hall) = halls.max_by_key(|c| (army.iter().map(|a| a.dist(*c)).min().unwrap_or(i64::MAX / 2), c.dist(intel.enemy_home), c.x, c.y)) else {
+            return;
+        };
+        // The workers are between the main building and what they gather.
+        let nodes: Vec<Pos> = g
+            .nodes
+            .iter()
+            .filter(|n| n.remaining_milli > 0)
+            .map(|n| Pos::new(n.rect.0 * TILE + n.rect.2 * TILE / 2, n.rect.1 * TILE + n.rect.3 * TILE / 2))
+            .filter(|p| p.dist(hall) < 9 * T)
+            .collect();
+        let target = if nodes.is_empty() {
+            hall
+        } else {
+            let n = nodes.len() as i64;
+            let (nx, ny) = (nodes.iter().map(|p| p.x as i64).sum::<i64>() / n, nodes.iter().map(|p| p.y as i64).sum::<i64>() / n);
+            Pos::new(((hall.x as i64 + nx) / 2) as i32, ((hall.y as i64 + ny) / 2) as i32)
+        };
+        // Fliers go round by a corner, whichever is further from the enemy's
+        // army; so does anything whose straight way there passes the enemy's
+        // army or what shoots.
+        let from = self.anchor(g, &ids).unwrap_or(intel.home);
+        let passes = |p: &Pos| {
+            let (dx, dy) = ((target.x - from.x) as i64, (target.y - from.y) as i64);
+            let along = (((p.x - from.x) as i64 * dx + (p.y - from.y) as i64 * dy) * 100 / (dx * dx + dy * dy).max(1)).clamp(0, 100);
+            p.dist(Pos::new(from.x + (dx * along / 100) as i32, from.y + (dy * along / 100) as i32)) < 12 * T
+        };
+        let via = (flies || army.iter().chain(towers.iter()).any(passes)).then(|| {
+            let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
+            let edge = |v: i32, most: i32| if v < most / 2 { 2 * TILE } else { most - 2 * TILE };
+            let corners = [Pos::new(edge(from.x, w), edge(target.y, h)), Pos::new(edge(target.x, w), edge(from.y, h))];
+            let clear = |c: &Pos| army.iter().chain(towers.iter()).map(|a| a.dist(*c)).min().unwrap_or(i64::MAX / 2);
+            if clear(&corners[0]) >= clear(&corners[1]) { corners[0] } else { corners[1] }
+        });
+        for id in &ids {
+            self.army.remove(id);
+        }
+        g.order_move_units(&ids, via.unwrap_or(target));
+        self.raid = Some(Raid { units: ids.into_iter().collect(), target, via, arrived: None, workers_seen: tick, home: false, dry: false });
+    }
+
     /// Turns a unit into a scout: it goes to look at the enemy's base, runs a lap
     /// around the enemy's first building, and comes back, or turns back early if
     /// it gets hurt. Any unit that can move will do.
@@ -1668,6 +1917,13 @@ impl Tactics {
             if (info.worker && !self.fighting_workers.contains(&m.id)) || self.scouts.contains_key(&m.id) {
                 continue;
             }
+            // A raider keeps going until it's there, and comes back without stopping.
+            let raider = self.raid.as_ref().filter(|r| r.units.contains(&m.id)).map(|r| (r.home, r.target));
+            if let Some((home, target)) = raider
+                && (home || m.pos.dist(target) > 9 * T)
+            {
+                continue;
+            }
             let max_hp = g.max_hp(m.kind).max(1);
             let reach = info.range + m.radius;
 
@@ -1700,7 +1956,25 @@ impl Tactics {
                 }
                 self.pulled.remove(&m.id);
                 self.pull_rest.insert(m.id, tick + 4 * TICKS_PER_SECOND as u64);
-                g.order_attack_move(&[m.id], self.objective);
+                g.order_attack_move(&[m.id], self.goal(m.id));
+            }
+            // Mending (from level 3): a hurt unit that heals fast by itself stays
+            // out of reach until it's most of the way back.
+            if self.mending.contains(&m.id) {
+                if m.hp * 100 >= max_hp * MEND_UNTIL {
+                    self.mending.remove(&m.id);
+                    g.order_attack_move(&[m.id], self.goal(m.id));
+                } else {
+                    let foes = near.within(m.pos, 8 * T);
+                    if let Some(foe) = foes.iter().map(|&i| intel.seen[i].pos).min_by_key(|p| p.dist(m.pos)) {
+                        let d = foe.dist(m.pos).max(1);
+                        let away = Pos::new(m.pos.x + ((m.pos.x - foe.x) as i64 * 5 * T / d) as i32, m.pos.y + ((m.pos.y - foe.y) as i64 * 5 * T / d) as i32);
+                        g.order_move_units(&[m.id], away);
+                    } else if !matches!(f.order, Order::Idle) {
+                        g.order_stop_units(&[m.id]);
+                    }
+                    continue;
+                }
             }
             if retreating && self.army.contains(&m.id) {
                 continue;
@@ -1725,6 +1999,20 @@ impl Tactics {
             // Invisibility: to close in unseen, when the enemy is near but out of range.
             if nearest > info.range + T && nearest < 9 * T && !info.worker && self.mode != Mode::Gather {
                 self.hide(g, m.id);
+            }
+
+            // From level 3: badly hurt, and it mends fast by itself: out of the
+            // fight to mend, if others are there to carry on.
+            if self.level >= 3 && raider.is_none() && info.mobile && !info.worker && m.hp * 100 < max_hp * MEND_BELOW && Tactics::mends(g, m.kind) {
+                let friends = mine.iter().filter(|o| o.id != m.id && self.kinds[o.kind].fighter && !self.mending.contains(&o.id) && o.pos.dist(m.pos) < 6 * T).count();
+                if friends >= MEND_COVER {
+                    self.mending.insert(m.id);
+                    let foe = close.iter().map(|&i| intel.seen[i].pos).min_by_key(|p| p.dist(m.pos)).unwrap();
+                    let d = foe.dist(m.pos).max(1);
+                    let away = Pos::new(m.pos.x + ((m.pos.x - foe.x) as i64 * 5 * T / d) as i32, m.pos.y + ((m.pos.y - foe.y) as i64 * 5 * T / d) as i32);
+                    g.order_move_units(&[m.id], away);
+                    continue;
+                }
             }
 
             // Stepping back when badly hurt, if others are there to carry on.
@@ -1765,9 +2053,21 @@ impl Tactics {
                         let k = &self.kinds[s.kind];
                         let their_speed = g.combat_kinds[s.kind].speed * g.world.unit(s.id).map_or(100, |u| u.speed_percent) as f64;
                         let gap = s.pos.dist(m.pos) - m.radius - g.world.kinds[s.kind].radius as i64;
-                        intel.power[s.kind] > 0 && k.range + T < info.range && their_speed * 1.1 <= my_speed && gap <= k.range + 2 * T
+                        // (From level 3, however fast it is: it has to stop
+                        // to hit, so it gets fewer blows in at what keeps
+                        // stepping away, and closes only while this unit
+                        // stands to fire.)
+                        let slower = self.level >= 3 || their_speed * 1.1 <= my_speed;
+                        intel.power[s.kind] > 0 && k.range + T < info.range && slower && gap <= k.range + 2 * T
                     })
                     .min_by_key(|s| s.pos.dist(m.pos));
+                // (From level 3 it's the weapon that can hit the chaser that has
+                // to be readying: a unit with one for the ground and one for
+                // the air always has one of them ready.)
+                let cd = match chaser {
+                    Some(s) if self.level >= 3 => g.combat_kinds[m.kind].attacks.iter().zip(&f.cooldowns).filter(|(a, _)| a.hits(s.flies)).map(|(_, c)| *c as u64).min().unwrap_or(0),
+                    _ => cd,
+                };
                 if cd > MICRO_EVERY + 2
                     && let Some(s) = chaser
                 {
@@ -1781,11 +2081,13 @@ impl Tactics {
 
             if !self.focus || g.combat_kinds[m.kind].attacks.is_empty() {
                 if was_kiting {
-                    g.order_attack_move(&[m.id], self.objective);
+                    g.order_attack_move(&[m.id], self.goal(m.id));
                 }
                 continue;
             }
             // Choosing a target.
+            // A raider shoots workers while there are any to shoot.
+            let workers_only = raider.is_some() && close.iter().any(|&i| !g.units[intel.seen[i].kind].gather.is_empty() && left[i] > 0);
             let attacks: Vec<(i64, i64, i64, usize, bool, bool)> = g.combat_kinds[m.kind]
                 .attacks
                 .iter()
@@ -1801,7 +2103,7 @@ impl Tactics {
             let mut best: Option<(i64, usize, i64)> = None;
             for &i in &close {
                 let s = &intel.seen[i];
-                if left[i] <= 0 {
+                if left[i] <= 0 || (workers_only && g.units[s.kind].gather.is_empty()) {
                     continue;
                 }
                 let gap = (s.pos.dist(m.pos) - m.radius - g.world.kinds[s.kind].radius as i64).max(0);
@@ -1809,12 +2111,13 @@ impl Tactics {
                 let Some(u) = g.world.unit(s.id) else { continue };
                 let def = g.unit_defenses(s.id, u.owner, s.kind);
                 let slack = if ranged { T } else { 5 * T };
-                let dmg = attacks
+                // (And what it would do with no defenses in the way.)
+                let hit = attacks
                     .iter()
                     .filter(|a| (if s.flies { a.5 } else { a.4 }) && gap <= a.0 + slack && gap >= a.1)
-                    .map(|a| a.2 * (1000 - def[a.3]) / 1000)
+                    .map(|a| (a.2 * (1000 - def[a.3]) / 1000, a.2))
                     .max();
-                let Some(dmg) = dmg else { continue };
+                let Some((dmg, undefended)) = hit else { continue };
                 if dmg <= 0 {
                     continue;
                 }
@@ -1822,6 +2125,11 @@ impl Tactics {
                     // The most dangerous for the health it has left; a bonus for the
                     // target already chosen, and for one this shot would finish.
                     let mut sc = (intel.power[s.kind].max(20)) * 1_000_000 / left[i].max(1);
+                    // From level 3, what this unit's hits do to it counts: the
+                    // quickest to bring down for its danger, defenses and all.
+                    if self.level >= 3 {
+                        sc = sc * dmg / undefended.max(1);
+                    }
                     if current == Some(s.id) {
                         sc = sc * 12 / 10;
                     }
@@ -1840,6 +2148,9 @@ impl Tactics {
                         continue;
                     }
                     let mut sc = 1_000_000_000 / (gap + T).max(1);
+                    if self.level >= 3 {
+                        sc = sc * dmg / undefended.max(1);
+                    }
                     if current == Some(s.id) {
                         sc = sc * 13 / 10;
                     }
@@ -1861,8 +2172,8 @@ impl Tactics {
                 if f.order != Order::Attack(t) {
                     g.order_attack(&[m.id], t);
                 }
-            } else if (was_kiting || matches!(f.order, Order::Idle)) && f.target.is_none() && (self.army.contains(&m.id) || self.mode == Mode::Gather) && info.mobile && !info.worker {
-                g.order_attack_move(&[m.id], self.objective);
+            } else if (was_kiting || matches!(f.order, Order::Idle)) && f.target.is_none() && (self.army.contains(&m.id) || self.mode == Mode::Gather || raider.is_some()) && info.mobile && !info.worker {
+                g.order_attack_move(&[m.id], self.goal(m.id));
             }
         }
     }

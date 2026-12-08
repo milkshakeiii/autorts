@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""The 1x1 beetle's animations, on the 2x2's route (anim_beetle2.py, design/rigging.md). Its
+standing pictures are Henry's pick of PixelLab's turns from his pair (beetle1.py turn_pair):
+"c". It walks on two legs, so its walk is PixelLab's own walking template, as the scout's is
+(run_pl.py small); rigging.md: for two-legged units that walk was "very usable".
+
+    python anim_beetle1.py stance             # try c's eight facings as the standing pictures
+    python anim_beetle1.py west_sheet         # previews/beetle1_west.png: try c's west side beside
+                                              # the east side mirrored, the tools swapping hands
+    python anim_beetle1.py import             # the standing pictures as a PixelLab character
+    python anim_beetle1.py walk [DIR ...]     # PixelLab's walking template; default the 5 facings
+    python anim_beetle1.py fetch              # download the character's ZIP
+    python anim_beetle1.py gif KIND           # previews/beetle1_<kind>.gif, all eight facings, the
+                                              # west side as drawn, or mirrored where it isn't
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+import beetle1 as B
+import check as ck
+import pl
+import run_pl as P
+
+HERE = Path(__file__).resolve().parent
+UNIT, ROUTE = "beetle1", "char"
+TURN = B.pair_dir("c")  # Henry (2026-12-07), of the tries a, b and c: "c"
+STANCE = B.TURNS / "stance"
+DIRS5 = P.DIRS5
+
+P.DESC[UNIT] = B.PAIR_BODY
+P.TEMPLATE[UNIT] = "mannequin"  # two legs, as the scout's
+# run_pl.py looks up a walk text for every unit; the walking template doesn't use it, the text modes would.
+P.MOTION[UNIT] = "walking on its two legs, legs alternating, the slingshot and the stick held up in its upper hands"
+
+
+def stance() -> None:
+    """All eight of try c's facings, as drawn: its tools are in different hands, so its west side
+    isn't the east side's mirror image (west_sheet)."""
+    STANCE.mkdir(parents=True, exist_ok=True)
+    for d in B.DIRS8:
+        Image.open(TURN / f"{d}.png").convert("RGBA").save(STANCE / f"{d}.png")
+    print("saved", STANCE)
+
+
+def west_sheet(scale: int = 5) -> Path:
+    """Try c's west, south-west and north-west, and below each the facing it would be mirrored
+    from, flipped: the slingshot and the stick swap hands."""
+    rows = [("as drawn", [(d, Image.open(STANCE / f"{d}.png").convert("RGBA")) for d in ck.MIRROR_OF]),
+            ("mirrored", [(f"{ck.SHORT[s]} flipped", Image.open(STANCE / f"{s}.png").convert("RGBA")
+                           .transpose(Image.Transpose.FLIP_LEFT_RIGHT)) for s in ck.MIRROR_OF.values()])]
+    rows = [(n, [(d, im.crop(im.getbbox())) for d, im in row]) for n, row in rows]
+    cw = max(im.width for _, row in rows for _, im in row) * scale + 40
+    ch = max(im.height for _, row in rows for _, im in row) * scale
+    font, small = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
+    left, top, gap = 120, 70, 30
+    out = Image.new("RGBA", (left + 3 * cw, top + 2 * (ch + gap + 10)), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    d.text((10, 8), "The 1x1 beetle's west side: try c as drawn, and the east side mirrored.", fill="white", font=font)
+    d.text((10, 36), f"x{scale}. Mirrored, the slingshot and the stick swap hands.", fill="white", font=font)
+    y = top
+    for name, row in rows:
+        d.rectangle((0, y, out.width, y + ch + gap), fill=(146, 124, 88, 255))
+        d.text((10, y + gap + ch // 2 - 10), name, fill=(255, 230, 0), font=font)
+        for k, (label, im) in enumerate(row):
+            x = left + k * cw
+            d.text((x, y + 4), label, fill="white", font=small)
+            big = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+            out.alpha_composite(big, (x, y + gap + ch - big.height))
+        y += ch + gap + 10
+    path = HERE / "previews" / "beetle1_west.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+def import_char() -> None:
+    """The standing pictures as a PixelLab character: every direction is supplied, so the import
+    draws nothing (anim_beetle2.py's import_char)."""
+    if UNIT in P.ids() and ROUTE in P.ids()[UNIT]:
+        print("already imported", P.ids()[UNIT][ROUTE]["character_id"])
+        return
+    body = {"description": B.PAIR_BODY, "reference_image": pl.b64(STANCE / "south.png"),
+            "direction_images": {d: pl.b64(STANCE / f"{d}.png") for d in P.DIRS8 if d != "south"},
+            "view": "high top-down", "template_id": P.TEMPLATE[UNIT], "name": "1x1 beetle (standing pictures)",
+            "no_background": True}
+    r = pl.post("/create-character-v3", body, estimate=1, tag="beetle1_import")
+    j = pl.wait(r["background_job_id"])
+    P.update_ids(lambda d: d.setdefault(UNIT, {}).__setitem__(ROUTE, {
+        "character_id": r["character_id"], "import_usage": r.get("usage"), "import_job_usage": j.get("usage"),
+        "view_px": B.CANVAS}))
+    print("imported", r["character_id"], r.get("usage"), j.get("usage"))
+
+
+def walk(directions: list[str] | None = None) -> None:
+    """PixelLab's walking template (run_pl.py's pixminimax-walking), the scout's walk."""
+    import_char()
+    print(P.animate(UNIT, ROUTE, "walk", "pixminimax-walking", directions or DIRS5))
+    P.fetch(UNIT, ROUTE)
+
+
+KIND_KEY = {"walk": "walk_pixminimax-walking"}
+
+
+def gif(kind: str, scale: int = 4, hold: int = 5, reps: int = 3) -> Path | None:
+    """One animation in all eight facings: each facing as drawn, or where it isn't, the facing it
+    mirrors flipped (labelled so). Each play starts from the standing picture, held `hold` frames,
+    at 10 fps."""
+    c = ck.load_char(UNIT, ROUTE)
+    key = ck.canon(KIND_KEY.get(kind, kind))
+    fr, names = {}, {}
+    for d in ck.DIRS:
+        src = d if (key, d) in c["anims"] else ck.MIRROR_OF.get(d)
+        if src is None or (key, src) not in c["anims"]:
+            continue
+        anim = c["anims"][(key, src)]
+        s = np.asarray(Image.open(STANCE / f"{src}.png").convert("RGBA"))
+        ox, oy = ck._place_anim(s, anim, ends_standing=True)
+        held = np.zeros_like(anim[0])
+        held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
+        seq = [held] * hold + anim * reps
+        fr[d] = [f[:, ::-1] for f in seq] if src != d else seq
+        names[d] = d if src == d else f"{d} ({ck.SHORT[src]} flipped)"
+    if not fr:
+        print("nothing drawn for", kind)
+        return None
+    dirs = list(fr)
+    H = max(f[0].shape[0] for f in fr.values())
+    W = max(f[0].shape[1] for f in fr.values())
+    cols, TOP, PAD = 4, 22, 6
+    rows = (len(dirs) + cols - 1) // cols
+    cw, ch = W * scale, H * scale + TOP
+    big = ck.soldier.font(15)
+    out = []
+    n = len(fr[dirs[0]]) - hold
+    per = n // reps
+    for t in range(len(fr[dirs[0]])):
+        im = Image.new("RGB", (cols * (cw + PAD) + PAD, rows * (ch + PAD) + PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        k = 0 if t < hold else (t - hold) % per + 1
+        dr.text((PAD, 4), f"1x1 beetle: {kind}, PixelLab's walking template, frame {k}. x{scale}, 10 fps",
+                fill=(240, 240, 240), font=big)
+        for i, dd in enumerate(dirs):
+            x0, y0 = PAD + (i % cols) * (cw + PAD), 26 + PAD + (i // cols) * (ch + PAD)
+            dr.text((x0 + 2, y0 + 2), names[dd], fill=(200, 200, 160), font=big)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=ck.GROUND)
+            f = fr[dd][t]
+            fh, fw = f.shape[:2]
+            b = ck.up(f, scale)
+            im.paste(b, (x0 + (W - fw) * scale // 2, y0 + TOP + (H - fh) * scale // 2), b)
+        out.append(im)
+    p = HERE / "previews" / f"beetle1_{kind}.gif"
+    ck.save_gif(out, p, 1000 // ck.FPS)
+    print(p, out[0].size, len(out), "frames")
+    return p
+
+
+if __name__ == "__main__":
+    cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+    {"stance": stance, "west_sheet": west_sheet, "import": import_char, "walk": lambda: walk(args or None),
+     "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0])}.get(cmd, lambda: print(__doc__))()

@@ -8,7 +8,9 @@ standing pictures are Henry's pick of PixelLab's turns from his pair (beetle1.py
     python anim_beetle1.py west_sheet         # previews/beetle1_west.png: try c's west side beside
                                               # the east side mirrored, the tools swapping hands
     python anim_beetle1.py import             # the standing pictures as a PixelLab character
-    python anim_beetle1.py walk [DIR ...]     # PixelLab's walking template; default the 5 facings
+    python anim_beetle1.py walk [DIR ...] [rN] [text]  # PixelLab's walking template; default the 5 facings;
+                                              # rN a reroll beside the first, text PixMiniMax from MOTION
+    python anim_beetle1.py compare DIR rN..   # previews/beetle1_walk_<DIR>.gif: that facing's walks side by side
     python anim_beetle1.py fetch              # download the character's ZIP
     python anim_beetle1.py gif KIND           # previews/beetle1_<kind>.gif, all eight facings, the
                                               # west side as drawn, or mirrored where it isn't
@@ -35,7 +37,12 @@ DIRS5 = P.DIRS5
 P.DESC[UNIT] = B.PAIR_BODY
 P.TEMPLATE[UNIT] = "mannequin"  # two legs, as the scout's
 # run_pl.py looks up a walk text for every unit; the walking template doesn't use it, the text modes would.
-P.MOTION[UNIT] = "walking on its two legs, legs alternating, the slingshot and the stick held up in its upper hands"
+# Henry, of the template walk facing south-east (Claude's read: it strides wide and crouches): "SE is very goofy".
+# So a walk from text says how it walks.
+P.MOTION[UNIT] = ("walking upright on its two legs with short, even steps, legs alternating, its body upright and "
+                  "level and its head steady, the slingshot and the stick held up in its upper hands")
+# Which walks are which: check.py names every PixMiniMax walk walk_pmm[_rN], template or text.
+WALKS = {"": "template", "r2": "template, reroll", "r3": "template, reroll", "r4": "text"}
 
 
 def stance() -> None:
@@ -96,11 +103,48 @@ def import_char() -> None:
     print("imported", r["character_id"], r.get("usage"), j.get("usage"))
 
 
-def walk(directions: list[str] | None = None) -> None:
-    """PixelLab's walking template (run_pl.py's pixminimax-walking), the scout's walk."""
+def walk(directions: list[str] | None = None, tag: str = "", mode: str = "pixminimax-walking") -> None:
+    """PixelLab's walking template (run_pl.py's pixminimax-walking), the scout's walk; with mode
+    pixminimax, PixMiniMax from MOTION's text. A tag (rN) draws a reroll beside the first."""
     import_char()
-    print(P.animate(UNIT, ROUTE, "walk", "pixminimax-walking", directions or DIRS5))
+    print(P.animate(UNIT, ROUTE, "walk", mode, directions or DIRS5, tag=tag))
     P.fetch(UNIT, ROUTE)
+
+
+def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5, reps: int = 4) -> Path:
+    """One facing's walks side by side (WALKS names them), each from its standing picture."""
+    c = ck.load_char(UNIT, ROUTE)
+    s = np.asarray(Image.open(STANCE / f"{facing}.png").convert("RGBA"))
+    cols = []
+    for t in tags:
+        anim = c["anims"][("walk_pmm" + (f"_{t}" if t else ""), facing)]
+        ox, oy = ck._place_anim(s, anim, ends_standing=True)
+        held = np.zeros_like(anim[0])
+        held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
+        cols.append((f"{t or 'first'}: {WALKS[t]}", [held] * hold + anim * reps))
+    H = max(f[0].shape[0] for _, f in cols)
+    W = max(f[0].shape[1] for _, f in cols)
+    TOP, PAD = 22, 6
+    cw, ch = W * scale, H * scale + TOP
+    big = ck.soldier.font(15)
+    out = []
+    for t in range(len(cols[0][1])):
+        im = Image.new("RGB", (len(cols) * (cw + PAD) + PAD, ch + 2 * PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        k = 0 if t < hold else (t - hold) % 8 + 1
+        dr.text((PAD, 4), f"1x1 beetle: walk facing {facing}, frame {k}. x{scale}, 10 fps", fill=(240, 240, 240), font=big)
+        for i, (name, seq) in enumerate(cols):
+            x0, y0 = PAD + i * (cw + PAD), 26 + PAD
+            dr.text((x0 + 2, y0 + 2), name, fill=(200, 200, 160), font=big)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=ck.GROUND)
+            f = seq[t]
+            b = ck.up(f, scale)
+            im.paste(b, (x0 + (W - f.shape[1]) * scale // 2, y0 + TOP + (H - f.shape[0]) * scale // 2), b)
+        out.append(im)
+    p = HERE / "previews" / f"beetle1_walk_{facing}.gif"
+    ck.save_gif(out, p, 1000 // ck.FPS)
+    print(p, out[0].size, len(out), "frames")
+    return p
 
 
 KIND_KEY = {"walk": "walk_pixminimax-walking"}
@@ -161,5 +205,8 @@ def gif(kind: str, scale: int = 4, hold: int = 5, reps: int = 3) -> Path | None:
 
 if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
-    {"stance": stance, "west_sheet": west_sheet, "import": import_char, "walk": lambda: walk(args or None),
+    {"stance": stance, "west_sheet": west_sheet, "import": import_char,
+     "walk": lambda: walk([a for a in args if a in P.DIRS8] or None, next((a for a in args if a[:1] == "r"), ""),
+                        "pixminimax" if "text" in args else "pixminimax-walking"),
+     "compare": lambda: compare(args[0], ["" if a == "first" else a for a in args[1:]]),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0])}.get(cmd, lambda: print(__doc__))()

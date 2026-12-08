@@ -697,11 +697,23 @@ FLY_TEXT["back5"] = (
     "upper hand on the left of the picture and the short wooden stick in its upper hand on the right of the picture, "
     f"its two lower hands empty. {FLY_OVER_TOOLS} The same head, antennae, body, colours and pixel style as image 1. "
     + FLY_TAIL)
+# Henry: "Back 5_3 looks about right but isn't the underbody supposed to be dark grey?" It is on the 2x2's flier:
+# between its parted wing cases its body is dark slate with a violet tint, banded (colours sampled from
+# previews/beetle2_fly6_south_north.png). back6 is back5_3 with only that changed.
+FLY_TEXT["back6"] = (
+    "Crisp 16-bit pixel art game sprite: image 1 is a flying beetle-like alien foot soldier seen from behind. Draw "
+    "image 1 again exactly: the same pose, size and place in the picture, the same lifted spotted wing cases with "
+    "their blue stripe, the same lilac hind wings, head, antennae, arms, hands, slingshot, stick and hanging legs, "
+    "on the same pixel grid. Change only one thing: the back of its body between and below the lifted wing cases, "
+    "now pale bone-white, is dark, as a ladybug's body under its wing cases: dark slate grey with a violet tint "
+    "(about #383142 and #33384f), banded into segments by near-black lines (#1e192c), with a few muted violet "
+    "highlights (#6d5a7d). Its head, arms, hands and legs stay bone-white. " + FLY_TAIL)
 # Each kind's pictures: the standing view it redraws, given room; then any given as they are.
 FLY_INPUTS = {"back": ("back",), "front": ("front",), "back2": ("back",), "front2": ("front", RAW / f"{PAIR[0]}.jpg"),
               "back3": ("back",), "front3": ("front", "back"), "front2sq": (RAW / "fly" / "front2_2.jpg", "front"),
               "front4": ("front", "back", RAW / "fly" / "front2_2.jpg"),
-              "back4": ("back",), "back5": ("back", RAW / "fly" / "front3_3.jpg")}
+              "back4": ("back",), "back5": ("back", RAW / "fly" / "front3_3.jpg"),
+              "back6": (RAW / "fly" / "back5_3.jpg",)}
 
 
 def fly_ref(view: str) -> Path:

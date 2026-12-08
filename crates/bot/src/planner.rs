@@ -90,6 +90,10 @@ impl Facts<'_> {
             for &r in &g.building_kinds[b].requires {
                 visit(g, r, have, out, depth + 1);
             }
+            // A building that comes by upgrading needs the one it's upgraded from.
+            if let Some(from) = g.building_kinds[b].upgraded_from {
+                visit(g, from, have, out, depth + 1);
+            }
             out.push(b);
         }
         let mut out = Vec::new();

@@ -134,6 +134,7 @@ Buildings are priced the same way, with these roles (estimates):
 
 - A building's build time is its HP × 0.05 s, as in the rules now, so its build-time minimum is a minimum HP (Henry, 2026-12-07: "simpler to the same effect"). More HP makes an attacking building fight better, which raises its points and so its minimum HP again; the Sunken Colony settles at 697 HP, from 300.
 - Whether being smaller or bigger should cost points is open (Henry: "Maybe smaller is better?"). Draft 4 doesn't price size for buildings.
+- **Upgrades** (Claude's estimate, 2026-12-07, for Henry's review): a building upgraded from another counts for what it adds to that one, part by part (combat, roles, abilities), never below 0, since it takes that one's place. A Keep that only adds 375 HP to its Base is worth what 375 HP is. Its tech depth is one more than the building it comes from. The upgrade costs what the new building costs and takes its build time, so its minimum cost and HP work as for any building. Production counts if it trains anything, its own or what it keeps.
 
 ## 5. Research
 

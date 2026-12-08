@@ -383,6 +383,8 @@ pub struct Tree<'a> {
     pub form_of: Vec<(&'a str, &'a str)>,
     /// Paid transforms: unit → the unit it comes from, and the research needed.
     pub comes_from: BTreeMap<&'a str, (&'a str, Option<&'a str>)>,
+    /// Upgrades: building → the building it's upgraded from.
+    pub upgraded_from: BTreeMap<&'a str, &'a str>,
 }
 
 impl<'a> Tree<'a> {
@@ -418,7 +420,13 @@ impl<'a> Tree<'a> {
                 }
             }
         }
-        Tree { f, research, start, trainers, form_of, comes_from }
+        let mut upgraded_from = BTreeMap::new();
+        for b in &f.buildings {
+            for u in &b.upgrades {
+                upgraded_from.entry(u.as_str()).or_insert(b.id.as_str());
+            }
+        }
+        Tree { f, research, start, trainers, form_of, comes_from, upgraded_from }
     }
 
     /// Every building these need, with what those need in turn.
@@ -431,6 +439,10 @@ impl<'a> Tree<'a> {
                 continue;
             }
             todo.extend(bld.requires.iter().cloned());
+            // An upgraded building needs the one it's upgraded from.
+            if let Some(p) = self.upgraded_from.get(bld.id.as_str()) {
+                todo.push(p.to_string());
+            }
         }
         out
     }
@@ -834,31 +846,29 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
             levels: 1,
         });
     }
+    // Whether a building trains anything, its own or kept from the building
+    // it's upgraded from.
+    let trains = |id: &str| -> bool {
+        let mut at = id;
+        for _ in 0..=f.buildings.len() {
+            if f.building(at).is_some_and(|b| !b.trains.is_empty()) {
+                return true;
+            }
+            match tree.upgraded_from.get(at) {
+                Some(p) => at = p,
+                None => break,
+            }
+        }
+        false
+    };
     for b in &f.buildings {
-        let mut combat = 0.0;
-        if !b.attacks.is_empty() {
-            combat = combat_value(l, b.hp, &rules.building_defenses, 0.0, &b.attacks, false, 1, b.sight, b.health_regen) * l.scale;
+        let (mut combat, mut roles, mut ab) = building_parts(l, rules, b, trains(&b.id));
+        // An upgrade counts for what it adds to the building it's upgraded
+        // from, which it takes the place of.
+        if let Some(p) = tree.upgraded_from.get(b.id.as_str()).and_then(|p| f.building(p)) {
+            let (pc, pr, pa) = building_parts(l, rules, p, trains(&p.id));
+            (combat, roles, ab) = ((combat - pc).max(0.0), (roles - pr).max(0.0), (ab - pa).max(0.0));
         }
-        let r = &l.roles;
-        let mut roles = r.building_hp * b.hp + r.supply_per * b.supply_provided;
-        if !b.trains.is_empty() {
-            roles += r.production_slot * b.production_slots as f64;
-        }
-        roles += r.dropoff_per_resource * b.dropoff.len() as f64;
-        if b.on_node.is_some() {
-            roles += r.on_node * b.collection_speed;
-        }
-        if b.attacks.is_empty() {
-            roles += r.building_regen * b.health_regen;
-        }
-        let ab = if b.detection { l.ability.detection } else { 0.0 };
-        // Kept to the coast or the water.
-        let place = match b.placement {
-            Placement::Land => 1.0,
-            Placement::Coast => r.placement_coast,
-            Placement::Water => r.placement_water,
-        };
-        let (combat, roles, ab) = (combat * place, roles * place, ab * place);
         let raw = combat + roles + ab;
         let depth = tree.building_depth(&b.id);
         let time = b.hp * rules.building_seconds_per_hp;
@@ -952,6 +962,35 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
         + f.buildings.iter().map(|b| b.start_count as f64 * b.cost.total() as f64).sum::<f64>();
     let team_start = l.start_per_resource * in_play;
     Report { items, team: team_items + team_start, team_items, team_start }
+}
+
+/// A building's combat, roles and abilities, before discounts. `trains`:
+/// whether it trains anything (its own, or kept through an upgrade).
+fn building_parts(l: &Levers, rules: &Rules, b: &crate::data::Building, trains: bool) -> (f64, f64, f64) {
+    let mut combat = 0.0;
+    if !b.attacks.is_empty() {
+        combat = combat_value(l, b.hp, &rules.building_defenses, 0.0, &b.attacks, false, 1, b.sight, b.health_regen) * l.scale;
+    }
+    let r = &l.roles;
+    let mut roles = r.building_hp * b.hp + r.supply_per * b.supply_provided;
+    if trains {
+        roles += r.production_slot * b.production_slots as f64;
+    }
+    roles += r.dropoff_per_resource * b.dropoff.len() as f64;
+    if b.on_node.is_some() {
+        roles += r.on_node * b.collection_speed;
+    }
+    if b.attacks.is_empty() {
+        roles += r.building_regen * b.health_regen;
+    }
+    let ab = if b.detection { l.ability.detection } else { 0.0 };
+    // Kept to the coast or the water.
+    let place = match b.placement {
+        Placement::Land => 1.0,
+        Placement::Coast => r.placement_coast,
+        Placement::Water => r.placement_water,
+    };
+    (combat * place, roles * place, ab * place)
 }
 
 /// Raises every cost that's under its minimum to it (Henry, 2026-12-07: "the

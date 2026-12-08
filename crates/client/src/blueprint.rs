@@ -256,6 +256,7 @@ impl Editor {
     /// 2026-12-07), the points, the problems, the wires. Returns the costs that
     /// rose.
     fn changed(&mut self) -> usize {
+        edit::tidy_upgrades(&mut self.faction);
         let raised = snap_costs(&self.levers, &mut self.faction, &self.rules);
         if let Some(first) = raised.first() {
             let more = if raised.len() > 1 { format!(" (AND {} MORE)", raised.len() - 1) } else { String::new() };
@@ -590,7 +591,15 @@ impl Editor {
         let Some((v, kind)) = self.value_of(n) else { return Vec::new() };
         let (r, b, u) = self.context_lists();
         let mut out = self.link_rows(n);
-        let mut rows = fields::rows(&v, kind, &Context { research_ids: &r, building_ids: &b, unit_ids: &u });
+        let upgraded_from = match n {
+            Node::Building(id) => edit::upgraded_from(&self.faction, id).map(|p| {
+                let line = edit::upgrade_line(&self.faction, id);
+                let trains = line.iter().skip(1).any(|a| self.faction.building(a).is_some_and(|b| !b.trains.is_empty()));
+                (self.faction.building(p).map_or(p.to_string(), |b| b.name.clone()), trains)
+            }),
+            _ => None,
+        };
+        let mut rows = fields::rows(&v, kind, &Context { research_ids: &r, building_ids: &b, unit_ids: &u, upgraded_from });
         // Each ability's own points, on its title.
         if let Node::Unit(id) = n
             && let Some(unit) = self.faction.unit(id)
@@ -630,6 +639,18 @@ impl Editor {
         }
         for r in research {
             out.push(Row { indent: 0, label: "RESEARCH HERE".into(), field: Field::Link { node: r, wire: None } });
+        }
+        // What an upgrade keeps from the buildings it's upgraded from.
+        if let Node::Building(id) = n {
+            for a in edit::upgrade_line(&self.faction, id).into_iter().skip(1) {
+                let Some(b) = self.faction.building(a) else { continue };
+                for u in &b.trains {
+                    out.push(Row { indent: 0, label: format!("TRAINS (AS {})", b.name.to_uppercase()), field: Field::Link { node: Node::Unit(u.clone()), wire: None } });
+                }
+                for r in &b.research {
+                    out.push(Row { indent: 0, label: format!("RESEARCH (AS {})", b.name.to_uppercase()), field: Field::Link { node: Node::Research(r.id.clone()), wire: None } });
+                }
+            }
         }
         // A bar before its own fields.
         out.push(Row { indent: 0, label: String::new(), field: Field::Header { remove: None } });
@@ -1205,6 +1226,15 @@ impl Editor {
                         self.scroll = 0;
                     }
                 }
+                Act::AddUpgrade => {
+                    if let Some(id) = edit::add_upgrade(&mut self.faction, edit::node_id(&n)) {
+                        self.put_in_view(&id);
+                        self.changed();
+                        self.say(format!("{} UPGRADES INTO {}: IT KEEPS WHAT {} TRAINS AND RESEARCHES", self.name(&n), self.name(&Node::Building(id.clone())), self.name(&n)));
+                        self.sel = Sel::Node(Node::Building(id));
+                        self.scroll = 0;
+                    }
+                }
             },
             _ => {}
         }
@@ -1250,6 +1280,7 @@ impl Editor {
             WireKind::TurnsInto | WireKind::Summons => palette::MANA,
             WireKind::Improves | WireKind::Unlocks => palette::MATTER,
             WireKind::GathersAt => palette::ENERGY,
+            WireKind::UpgradesInto => palette::WHITE,
         }
     }
 
@@ -1322,7 +1353,7 @@ impl Editor {
     }
 
     fn draw_legend(&self, fb: &mut Framebuffer) {
-        let kinds = [WireKind::Trains, WireKind::Requires, WireKind::Builds, WireKind::TurnsInto, WireKind::Improves];
+        let kinds = [WireKind::Trains, WireKind::Requires, WireKind::Builds, WireKind::TurnsInto, WireKind::Improves, WireKind::UpgradesInto];
         let mut x = 6;
         let y = STATUS_Y - 12;
         for k in kinds {
@@ -1392,9 +1423,16 @@ impl Editor {
                     text(fb, x, y, &l, Self::wire_color(w.kind));
                     y += 10;
                 }
-                if matches!((&w.from, &w.to), (Node::Building(_), Node::Unit(_))) && matches!(w.kind, WireKind::Trains | WireKind::Requires) {
+                let hint = match (&w.from, &w.to, w.kind) {
+                    (Node::Building(_), Node::Unit(_), WireKind::Trains | WireKind::Requires) => Some("CLICK THE WIRE AGAIN TO SWITCH IT BETWEEN TRAINS AND REQUIRED FIRST."),
+                    (Node::Building(_), Node::Building(_), WireKind::Requires | WireKind::UpgradesInto) if edit::switch(&mut self.faction.clone(), w).is_some() => {
+                        Some("CLICK THE WIRE AGAIN TO SWITCH IT BETWEEN REQUIRED FIRST AND UPGRADES INTO. AN UPGRADE KEEPS WHAT IT'S UPGRADED FROM TRAINS AND RESEARCHES, AND HAS ITS SIZE.")
+                    }
+                    _ => None,
+                };
+                if let Some(hint) = hint {
                     y += 6;
-                    for l in wrap("CLICK THE WIRE AGAIN TO SWITCH IT BETWEEN TRAINS AND REQUIRED FIRST.", (PANEL_W - 12) / ADVANCE) {
+                    for l in wrap(hint, (PANEL_W - 12) / ADVANCE) {
                         text(fb, x, y, &l, palette::TEXT_DIM);
                         y += 10;
                     }
@@ -1626,6 +1664,7 @@ fn outward(k: WireKind) -> &'static str {
         WireKind::Improves => "IMPROVES",
         WireKind::Unlocks => "UNLOCKS AN ABILITY OF",
         WireKind::GathersAt => "GATHERS INSIDE",
+        WireKind::UpgradesInto => "UPGRADES INTO",
     }
 }
 
@@ -1640,6 +1679,7 @@ fn inward(k: WireKind) -> &'static str {
         WireKind::Improves => "IMPROVED BY",
         WireKind::Unlocks => "ABILITY UNLOCKED BY",
         WireKind::GathersAt => "GATHERED INSIDE BY",
+        WireKind::UpgradesInto => "UPGRADED FROM",
     }
 }
 
@@ -1886,6 +1926,10 @@ mod tests {
         for src in [Source::Builtin(0), Source::Builtin(1), Source::New] {
             let mut e = Editor::open_last(&replays);
             e.open(&src);
+            // With an upgrade in it, whose size and placement follow along.
+            let first = e.faction.buildings[0].id.clone();
+            edit::add_upgrade(&mut e.faction, &first).unwrap();
+            e.changed();
             for step in 0..2500 {
                 let mut nodes = e.nodes();
                 nodes.extend(e.faction.buildings.iter().flat_map(|b| b.research.iter().map(|r| Node::Research(r.id.clone()))));
@@ -1943,6 +1987,35 @@ mod tests {
         { let at = center(Editor::value_rect(&row, rect)); click(&mut e, at); }
         assert_eq!(e.sel, Sel::Node(Node::Unit("worker".into())));
         assert!(e.rows().iter().any(|r| r.label == "TRAINED AT"));
+    }
+
+    /// Henry, 2026-12-07: "buildings can become other buildings by researching
+    /// an upgrade, and unlike units, they keep their old things they could
+    /// build when they upgrade."
+    #[test]
+    fn a_building_gets_an_upgrade_from_its_panel() {
+        let replays = temp_dir("upgrade");
+        let mut e = Editor::open_last(&replays);
+        e.open(&Source::New);
+        e.select("base");
+        let (row, rect) = e.row_rects().into_iter().find(|(r, _)| r.field == Field::Button(Act::AddUpgrade)).unwrap();
+        { let at = center(Editor::value_rect(&row, rect)); click(&mut e, at); }
+        let Sel::Node(Node::Building(keep)) = e.sel.clone() else { panic!("{:?}", e.sel) };
+        assert!(e.faction.building("base").unwrap().upgrades.contains(&keep));
+        let rows = e.rows();
+        let links: Vec<(String, Node)> = rows.iter().filter_map(|r| match &r.field {
+            Field::Link { node, .. } => Some((r.label.clone(), node.clone())),
+            _ => None,
+        }).collect();
+        assert!(links.contains(&("UPGRADED FROM".into(), Node::Building("base".into()))), "{links:?}");
+        assert!(links.contains(&("TRAINS (AS BASE)".into(), Node::Unit("worker".into()))), "{links:?}");
+        // Its size is the Base's, not its own to set; it trains, so it has slots.
+        assert!(rows.iter().any(|r| r.label == "SIZE AND PLACE: AS BASE"));
+        assert!(!rows.iter().any(|r| r.label.starts_with("WIDTH")));
+        assert!(rows.iter().any(|r| matches!(&r.field, Field::Number { path, .. } if path == &vec![fields::key("production_slots")])));
+        // It has points of its own, and the faction is sound and plays.
+        assert!(e.item(&Node::Building(keep.clone())).is_some_and(|i| i.points > 0.0));
+        assert!(e.problems.is_empty(), "{:?}", e.problems);
     }
 
     #[test]

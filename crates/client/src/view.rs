@@ -291,10 +291,7 @@ fn draw_buildings(fb: &mut Framebuffer, game: &Game, cam: Camera) {
         }
         // One bar per job under way (a Hatchery has three), the newest at the bottom.
         for (i, a) in b.active.iter().enumerate() {
-            let total = match a.job {
-                Job::Train { kind, .. } => game.units[kind].build_ticks,
-                Job::Research { index, .. } => k.research[index].ticks,
-            };
+            let total = game.job_ticks(b.kind, &a.job);
             let y = sy + h - 8 - 6 * (b.active.len() - 1 - i) as i32;
             bar(fb, bx, y, bw, (total - a.ticks_left) as u64, total as u64, palette::BAR_WORK);
         }
@@ -360,10 +357,7 @@ fn draw_hud(fb: &mut Framebuffer, game: &Game) {
                 making.push(format!("{} {}%", k.name, 100 * (k.build_ticks - b.build_ticks_left) / k.build_ticks.max(1)));
             }
             for a in &b.active {
-                let (name, total) = match a.job {
-                    Job::Train { kind, .. } => (game.world.kinds[kind].name.clone(), game.units[kind].build_ticks),
-                    Job::Research { index, .. } => (k.research[index].name.clone(), k.research[index].ticks),
-                };
+                let (name, total) = (game.job_name(b.kind, &a.job), game.job_ticks(b.kind, &a.job));
                 making.push(format!("{name} {}%", 100 * (total - a.ticks_left) / total.max(1)));
             }
         }

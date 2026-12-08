@@ -568,6 +568,16 @@ pub struct Building {
     pub start_count: u32,
     #[serde(default, rename = "research", skip_serializing_if = "Vec::is_empty")]
     pub research: Vec<Research>,
+    /// Buildings it can become, by an upgrade researched in it. The upgrade
+    /// costs what the new building costs and takes its build time; the new
+    /// building keeps everything the old one could train and research, and
+    /// counts as it for whatever requires it. (Henry, 2026-12-07: "buildings
+    /// can become other buildings by researching an upgrade, and unlike
+    /// units, they keep their old things they could build when they
+    /// upgrade.") A building can be upgraded into from one building only,
+    /// and has its size and placement.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub upgrades: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }

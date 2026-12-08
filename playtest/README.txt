@@ -56,7 +56,15 @@ rectangles; click one to see all its numbers in the panel on the right.
   a building builds it, a building to a building is required first, a unit to
   a unit turns into it, and a research line to a unit improves it. Click a
   wire to select it; click a building-to-unit wire again to switch it between
-  "trains" and "required first".
+  "trains" and "required first", and a building-to-building wire between
+  "required first" and "upgrades into".
+- Upgrades: "+ Upgrade" on a building adds one it can become (a copy with
+  more health, to change as you like), wired in white. In a match, the
+  building's Upgrade button turns it into that one where it stands. It keeps
+  everything it could train and research, counts as what it was for whatever
+  requires that, and makes nothing else while upgrading. The upgrade costs
+  what the new building costs and takes its build time. Its size and
+  placement are the building's it comes from.
 - The panel lists what the selected rectangle is wired to, said from its
   side ("trains Worker", "built by Worker"). Click a name there to go to it,
   or its X to cut that wire. Fields that don't apply aren't shown, and what

@@ -108,6 +108,8 @@ pub enum WireKind {
     Unlocks,
     /// A worker gathers inside a building.
     GathersAt,
+    /// A building can be upgraded into another.
+    UpgradesInto,
 }
 
 impl WireKind {
@@ -121,6 +123,7 @@ impl WireKind {
             WireKind::Improves => "IMPROVES",
             WireKind::Unlocks => "UNLOCKS",
             WireKind::GathersAt => "GATHERS AT",
+            WireKind::UpgradesInto => "UPGRADES INTO",
         }
     }
 }
@@ -146,6 +149,9 @@ pub fn wires(f: &Faction) -> Vec<Wire> {
         }
         for r in &b.requires {
             out.push(wire(WireKind::Requires, Building(r.clone()), Building(b.id.clone())));
+        }
+        for u in &b.upgrades {
+            out.push(wire(WireKind::UpgradesInto, Building(b.id.clone()), Building(u.clone())));
         }
         for res in &b.research {
             for r in &res.requires {
@@ -318,6 +324,11 @@ pub fn disconnect(f: &mut Faction, w: &Wire) {
                 u.requires.retain(|x| x != r);
             }
         }
+        (WireKind::UpgradesInto, Building(a), Building(b)) => {
+            if let Some(a) = f.buildings.iter_mut().find(|x| x.id == *a) {
+                a.upgrades.retain(|x| x != b);
+            }
+        }
         (WireKind::Requires, Building(b), Research(rid)) => {
             if let Some(r) = research_mut(f, rid) {
                 r.requires.retain(|x| x != b);
@@ -381,9 +392,30 @@ pub fn disconnect(f: &mut Faction, w: &Wire) {
     }
 }
 
-/// Switches a building → unit wire between "trains" and "required first". Returns
-/// the new kind, or `None` if this wire has no other meaning.
+/// Switches a building → unit wire between "trains" and "required first", and a
+/// building → building wire between "required first" and "upgrades into"
+/// (when the second building isn't upgraded from another already). Returns the
+/// new kind, or `None` if this wire has no other meaning.
 pub fn switch(f: &mut Faction, w: &Wire) -> Option<WireKind> {
+    if let (Node::Building(a), Node::Building(b)) = (&w.from, &w.to) {
+        match w.kind {
+            WireKind::Requires => {
+                if upgraded_from(f, b).is_some() || upgrade_line(f, a).contains(&b.as_str()) {
+                    return None;
+                }
+                disconnect(f, w);
+                f.buildings.iter_mut().find(|x| x.id == *a)?.upgrades.push(b.clone());
+                tidy_upgrades(f);
+                return Some(WireKind::UpgradesInto);
+            }
+            WireKind::UpgradesInto => {
+                disconnect(f, w);
+                f.buildings.iter_mut().find(|x| x.id == *b)?.requires.push(a.clone());
+                return Some(WireKind::Requires);
+            }
+            _ => return None,
+        }
+    }
     let (Node::Building(b), Node::Unit(u)) = (&w.from, &w.to) else { return None };
     let next = match w.kind {
         WireKind::Trains => WireKind::Requires,
@@ -476,6 +508,74 @@ sight = 8
     );
     f.buildings.push(toml::from_str(&text).expect("a plain building parses"));
     id
+}
+
+/// The building this one is upgraded from, if any.
+pub fn upgraded_from<'a>(f: &'a Faction, building: &str) -> Option<&'a str> {
+    f.buildings.iter().find(|b| b.upgrades.iter().any(|u| u == building)).map(|b| b.id.as_str())
+}
+
+/// A building and every building it's upgraded from, down the line, oldest
+/// last.
+pub fn upgrade_line<'a>(f: &'a Faction, building: &'a str) -> Vec<&'a str> {
+    let mut v = vec![building];
+    while let Some(p) = upgraded_from(f, v.last().unwrap()) {
+        if v.contains(&p) {
+            break;
+        }
+        v.push(p);
+    }
+    v
+}
+
+/// Keeps upgrades sound: a building is upgraded from one building at most, not
+/// from itself or round in a circle, and has that building's size and
+/// placement.
+pub fn tidy_upgrades(f: &mut Faction) {
+    let mut seen: Vec<String> = Vec::new();
+    for i in 0..f.buildings.len() {
+        let me = f.buildings[i].id.clone();
+        let ups = std::mem::take(&mut f.buildings[i].upgrades);
+        let mut keep = Vec::new();
+        for u in ups {
+            let circle = upgrade_line(f, &me).contains(&u.as_str());
+            if u != me && !seen.contains(&u) && !circle && f.building(&u).is_some() {
+                seen.push(u.clone());
+                keep.push(u);
+            }
+        }
+        f.buildings[i].upgrades = keep;
+    }
+    for i in 0..f.buildings.len() {
+        let Some(p) = upgraded_from(f, &f.buildings[i].id).map(str::to_string) else { continue };
+        let Some(src) = f.building(&p) else { continue };
+        let (size, placement, on_node) = (src.size, src.placement, src.on_node);
+        let b = &mut f.buildings[i];
+        b.size = size;
+        b.placement = placement;
+        b.on_node = on_node;
+    }
+}
+
+/// Adds a building that this one upgrades into: a copy of it with a quarter
+/// more health, training and researching nothing of its own yet (it keeps
+/// what this one does). Returns its id.
+pub fn add_upgrade(f: &mut Faction, building: &str) -> Option<String> {
+    let src = f.building(building)?.clone();
+    let id = unique_id(f, &format!("{}_upgraded", src.id));
+    let mut b = src.clone();
+    b.id = id.clone();
+    b.name = format!("{} II", src.name);
+    b.hp = (src.hp * 1.25).round();
+    b.trains = Vec::new();
+    b.research = Vec::new();
+    b.requires = Vec::new();
+    b.upgrades = Vec::new();
+    b.start_count = 0;
+    b.note = None;
+    f.buildings.push(b);
+    f.buildings.iter_mut().find(|x| x.id == building)?.upgrades.push(id.clone());
+    Some(id)
 }
 
 /// Adds a research line to a building. Returns its id.
@@ -679,10 +779,11 @@ pub fn place_missing(f: &mut Faction, col_w: i32, row_h: impl Fn(&Node) -> i32) 
     for u in &f.units {
         todo.push((column(&u.id), Node::Unit(u.id.clone())));
     }
-    for (d, n) in &todo {
+    // (By where each one is, not its depth: it may have been moved.)
+    for (_, n) in &todo {
         let id = node_id(n);
-        if let Some(&[_, y]) = f.faction.layout.get(id) {
-            let e = col.entry(*d).or_insert(0);
+        if let Some(&[x, y]) = f.faction.layout.get(id) {
+            let e = col.entry(((x - 8).max(0) / col_w.max(1)) as u32).or_insert(0);
             *e = (*e).max(y + row_h(n) + 8);
         }
     }
@@ -767,5 +868,54 @@ mod tests {
         }
         let saved = f.to_toml();
         Faction::parse(&saved).unwrap();
+    }
+
+    /// Henry, 2026-12-07: "buildings can become other buildings by researching
+    /// an upgrade". On the screen: a button makes one, and a "required first"
+    /// wire between buildings switches to "upgrades into" and back.
+    #[test]
+    fn upgrades_are_made_and_kept_sound() {
+        let mut f = minimal_kit();
+        let keep = add_upgrade(&mut f, "base").unwrap();
+        assert_eq!(keep, "base_upgraded");
+        let k = f.building(&keep).unwrap();
+        assert_eq!((k.name.as_str(), k.hp, k.size, k.start_count), ("Base II", 1875.0, [4, 3], 0));
+        assert!(k.trains.is_empty(), "it keeps the Base's, without listing them");
+        assert!(wires(&f).contains(&wire(WireKind::UpgradesInto, Node::Building("base".into()), Node::Building(keep.clone()))));
+        assert_eq!(problems(&f), Vec::<String>::new());
+        assert_eq!(upgrade_line(&f, &keep), [keep.as_str(), "base"]);
+        // Its size follows the Base's.
+        f.buildings[0].size = [5, 5];
+        tidy_upgrades(&mut f);
+        assert_eq!(f.building(&keep).unwrap().size, [5, 5]);
+        // A building that requires the Keep can be switched to an upgrade of it,
+        // and back; but a building upgraded from one already can't be from two.
+        let castle = new_building(&mut f);
+        connect(&mut f, &Node::Building(keep.clone()), &Node::Building(castle.clone())).unwrap();
+        let w = wire(WireKind::Requires, Node::Building(keep.clone()), Node::Building(castle.clone()));
+        assert_eq!(switch(&mut f, &w), Some(WireKind::UpgradesInto));
+        assert_eq!(upgrade_line(&f, &castle), [castle.as_str(), keep.as_str(), "base"]);
+        assert_eq!(f.building(&castle).unwrap().size, [5, 5]);
+        assert_eq!(problems(&f), Vec::<String>::new());
+        let tower = new_building(&mut f);
+        connect(&mut f, &Node::Building("base".into()), &Node::Building(castle.clone())).unwrap();
+        assert_eq!(switch(&mut f, &wire(WireKind::Requires, Node::Building("base".into()), Node::Building(castle.clone()))), None, "the castle comes from the keep");
+        connect(&mut f, &Node::Building(castle.clone()), &Node::Building(tower.clone())).unwrap();
+        let back = wire(WireKind::UpgradesInto, Node::Building(keep.clone()), Node::Building(castle.clone()));
+        assert_eq!(switch(&mut f, &back), Some(WireKind::Requires));
+        assert!(f.building(&castle).unwrap().requires.contains(&keep));
+        // Taking the Keep away takes its wires; the Base upgrades into nothing.
+        remove(&mut f, &Node::Building(keep.clone()));
+        assert!(f.building("base").unwrap().upgrades.is_empty());
+        // Points: an upgrade counts for what it adds, one step deeper.
+        let mut g = minimal_kit();
+        let k2 = add_upgrade(&mut g, "base").unwrap();
+        let rules = Rules::parse(RULES_TOML).unwrap();
+        let levers = crate::points::Levers::parse(crate::points::POINTS_TOML).unwrap();
+        let rep = crate::points::report(&levers, &g, &rules);
+        let item = |id: &str| rep.items.iter().find(|i| i.id == id).unwrap().clone();
+        assert_eq!(item(&k2).depth, 1);
+        let hp_points = levers.roles.building_hp * (1875.0 - 1500.0);
+        assert!((item(&k2).raw - hp_points).abs() < 1e-6, "{} vs {hp_points}", item(&k2).raw);
     }
 }

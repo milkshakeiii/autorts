@@ -152,6 +152,8 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Selecting, in a match (2026-12-07): "units show their basic stats when you have one unit selected, and box-selection works on enemy units if the box only contains enemy units (same as most RTSs)".
 - Idle units should stand still (2026-12-07): "i'm not sure if this is strictly a bug but I'd prefer if the units sat still while idle rather than making jiggly clumps".
 - **Buildings can upgrade into other buildings** (2026-12-07, reversing "tempting, but I'd say no for v1"): "I think it's important for conceptually organizing your building plan. let's add it. buildings can become other buildings by researching an upgrade, and unlike units, they keep their old things they could build when they upgrade."
+  - Terran and Zerg stay as they are, with Lair, Hive and Greater Spire as separate buildings (2026-12-07): "no need to go back and change Zerg."
+- Next after upgrades: the socket-filling mode, "with the sockets based on real RTS teams that we know of, including upgrades" (2026-12-07).
 
 ## Open questions
 

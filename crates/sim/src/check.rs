@@ -119,6 +119,9 @@ pub fn check_faction(f: &Faction, rules: &Rules) -> Vec<Problem> {
         for r in &b.requires {
             wire(format!("building {}", b.id), "requires", r, building_ids.contains(r.as_str()));
         }
+        for u in &b.upgrades {
+            wire(format!("building {}", b.id), "upgrades into", u, building_ids.contains(u.as_str()));
+        }
         for res in &b.research {
             for r in &res.requires {
                 wire(format!("research {}", res.id), "requires", r, building_ids.contains(r.as_str()));
@@ -158,6 +161,36 @@ pub fn check_faction(f: &Faction, rules: &Rules) -> Vec<Problem> {
                 }
                 _ => {}
             }
+        }
+    }
+
+    // ---- Upgrades: one building each comes from, the same size and place,
+    // and no going round in a circle ----
+    let mut upgraded_from: HashMap<&str, &str> = HashMap::new();
+    for b in &f.buildings {
+        for u in &b.upgrades {
+            if *u == b.id {
+                rep.add(Kind::Rule, format!("{name}: building {} upgrades into itself", b.id));
+            } else if let Some(other) = upgraded_from.insert(u.as_str(), b.id.as_str()) {
+                rep.add(Kind::Rule, format!("{name}: building {u} is upgraded from both {other} and {}; it can come from one building only", b.id));
+            }
+            if let Some(t) = f.buildings.iter().find(|t| t.id == *u)
+                && (t.size != b.size || t.placement != b.placement || t.on_node != b.on_node)
+            {
+                rep.add(Kind::Rule, format!("{name}: {} upgrades into {u}, which needs the same size and placement", b.id));
+            }
+        }
+    }
+    for b in &f.buildings {
+        let mut at = b.id.as_str();
+        let mut steps = 0;
+        while let Some(&p) = upgraded_from.get(at) {
+            steps += 1;
+            if p == b.id || steps > f.buildings.len() {
+                rep.add(Kind::Rule, format!("{name}: the upgrades from {} go round in a circle", b.id));
+                break;
+            }
+            at = p;
         }
     }
 
@@ -209,7 +242,9 @@ pub fn check_faction(f: &Faction, rules: &Rules) -> Vec<Problem> {
                             && researched(a.research(), &have_r)
                     })
             });
-            if reqs && builder {
+            // (Or upgraded into, from a building that can be had.)
+            let upgraded = upgraded_from.get(b.id.as_str()).is_some_and(|p| have_b.contains(p));
+            if reqs && (builder || upgraded) {
                 have_b.insert(&b.id);
                 changed = true;
             }
@@ -591,6 +626,37 @@ mod tests {
         let z = Faction::parse(ZERG_TOML).unwrap();
         assert_eq!((t.units.len(), t.buildings.len()), (13, 15));
         assert_eq!((z.units.len(), z.buildings.len()), (13, 14));
+    }
+
+    /// Upgrades: a building comes from one other at most, has its size and
+    /// placement, and they don't go round in a circle.
+    #[test]
+    fn catches_upgrades_that_cant_work() {
+        let with = |f: &dyn Fn(&mut Faction)| {
+            let mut t = Faction::parse(TERRAN_TOML).unwrap();
+            f(&mut t);
+            check_faction(&t, &rules()).into_iter().filter(|p| p.kind == Kind::Rule || p.kind == Kind::BrokenWire).map(|p| p.to_string()).collect::<Vec<_>>()
+        };
+        let b = |t: &mut Faction, id: &str| t.buildings.iter().position(|b| b.id == id).unwrap();
+        // A Barracks that can become a Factory is fine (they're the same size).
+        assert_eq!(with(&|t| { let i = b(t, "barracks"); t.buildings[i].upgrades = vec!["factory".into()]; }), Vec::<String>::new());
+        assert!(with(&|t| { let i = b(t, "barracks"); t.buildings[i].upgrades = vec!["barracks".into()]; })[0].contains("into itself"));
+        assert!(with(&|t| { let i = b(t, "barracks"); t.buildings[i].upgrades = vec!["supply_depot".into()]; })[0].contains("same size"));
+        assert!(with(&|t| { let i = b(t, "barracks"); t.buildings[i].upgrades = vec!["castle".into()]; })[0].contains("doesn't exist"));
+        assert!(with(&|t| {
+            let (i, j) = (b(t, "barracks"), b(t, "factory"));
+            t.buildings[i].upgrades = vec!["factory".into()];
+            t.buildings[j].upgrades = vec!["barracks".into()];
+        })
+        .iter()
+        .any(|p| p.contains("circle")));
+        assert!(with(&|t| {
+            let (i, j) = (b(t, "barracks"), b(t, "starport"));
+            t.buildings[i].upgrades = vec!["factory".into()];
+            t.buildings[j].upgrades = vec!["factory".into()];
+        })
+        .iter()
+        .any(|p| p.contains("one building only")));
     }
 
     #[test]

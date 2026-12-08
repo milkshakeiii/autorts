@@ -770,3 +770,55 @@ fn an_army_waiting_at_home_stands_still() {
     assert!(old >= 5, "the clump used to jiggle: {old}");
     assert_eq!(new, 0);
 }
+
+/// Henry, 2026-12-07: "buildings can become other buildings by researching an
+/// upgrade". A faction whose only fighter comes from an upgraded main
+/// building: the bot upgrades it, keeps making workers there, and makes the
+/// fighter. A replay of a person upgrading plays back the same.
+#[test]
+fn the_bot_upgrades_a_building_to_get_what_it_needs() {
+    use autorts_sim::edit::{Node, add_upgrade, connect, minimal_kit, new_unit};
+    let mut f = minimal_kit();
+    let keep = add_upgrade(&mut f, "base").unwrap();
+    // (Room for an army: the Keep gives more supply, and trains three at once.)
+    let kb = f.buildings.iter_mut().find(|b| b.id == keep).unwrap();
+    kb.supply_provided = 40.0;
+    kb.production_slots = 3;
+    let knight = new_unit(&mut f);
+    connect(&mut f, &Node::Building(keep.clone()), &Node::Unit(knight.clone())).unwrap();
+    for bot in ["v3", "v2"] {
+        let mut s = Setup::new([0, 1], [bot, "idle"], 3, 8);
+        s.custom[0] = Some(f.to_toml());
+        let (mut g, mut bots) = s.start().unwrap();
+        let fi = g.player(1).faction;
+        let (k, base, kn) = (g.building_kind_index(fi, &keep).unwrap(), g.building_kind_index(fi, "base").unwrap(), g.unit_kind_index(fi, &knight).unwrap());
+        let mut upgraded_at = None;
+        while g.world.tick < 8 * 60 * 24 && g.winner().is_none() {
+            crate::matches::step(&mut g, &mut bots);
+            if upgraded_at.is_none() && g.buildings.iter().any(|b| b.owner == 1 && b.kind == k) {
+                upgraded_at = Some(g.world.tick / 24);
+            }
+        }
+        let at = upgraded_at.unwrap_or_else(|| panic!("{bot}: it never upgraded"));
+        let made = g.world.units.iter().filter(|u| u.owner == 1 && u.kind == kn).count() as u32 + g.player(1).lost;
+        let bases = g.buildings.iter().filter(|b| b.owner == 1 && b.kind == base).count();
+        let workers = g.world.units.iter().filter(|u| u.owner == 1 && !g.units[u.kind].gather.is_empty()).count();
+        eprintln!("{bot}: upgraded at {at}s; knights made {made}; bases besides {bases}; workers {workers}; winner {:?} at {}s", g.winner(), g.world.tick / 24);
+        assert!(made >= 5, "{bot}: {made} knights");
+        assert!(workers >= 10, "{bot}: the Keep goes on making workers: {workers}");
+        assert_eq!(g.winner(), Some(1), "{bot}");
+    }
+    // A person's upgrade, in a replay.
+    let mut s = Setup::new([0, 1], ["tactics3", "idle"], 3, 0);
+    s.custom[0] = Some(f.to_toml());
+    let (g, _) = s.start().unwrap();
+    let hall = g.buildings.iter().find(|b| b.owner == 1).unwrap().id;
+    let k = g.building_kind_index(g.player(1).faction, &keep).unwrap();
+    let mut r = crate::replay::Replay::of_setup(s.clone());
+    r.humans = vec![1];
+    let order = crate::replay::Command::Upgrade { building: hall, into: k };
+    assert_eq!(order.to_text(&g), format!("upgrade {hall} {keep}"));
+    r.entries.push(crate::replay::Entry { tick: 24 * 40, player: 1, command: order.clone() });
+    let back = crate::replay::Replay::parse(&r.to_text()).unwrap();
+    assert_eq!(back.entries[0].command, order);
+}

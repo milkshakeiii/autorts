@@ -82,6 +82,8 @@ pub enum Action {
     Train(usize, Option<Resource>),
     /// Queue a research at the selected building.
     Research(String),
+    /// Upgrade the selected building into this kind.
+    Upgrade(usize),
     /// Switch the selected workers to gathering this.
     Job(Resource),
     /// Turn the selected units into scouts: they go and look at the enemy's base.
@@ -241,6 +243,7 @@ fn refusal_text(r: &Refusal) -> String {
         Refusal::CantAfford => "NOT ENOUGH RESOURCES".into(),
         Refusal::QueueFull => "QUEUE FULL".into(),
         Refusal::Researched => "DONE".into(),
+        Refusal::Upgrading => "UPGRADING".into(),
         Refusal::NotBuiltYet => "NOT FINISHED".into(),
         Refusal::NoBuilder => "NO WORKER CAN BUILD IT".into(),
         Refusal::BadSpot => "CAN'T BUILD THERE".into(),
@@ -787,6 +790,20 @@ impl Play {
                         let blocked = if ok.is_some() { None } else { checks.iter().find_map(|c| c.clone().err()).map(|e| refusal_text(&e)) };
                         out.push(Button { label: label(&r.name), key: ' ', action, blocked, tip });
                     }
+                    // Upgrades (Henry, 2026-12-07): it becomes the new building,
+                    // keeping what it could make.
+                    for &t in &k.upgrades {
+                        let action = Action::Upgrade(t);
+                        if seen.contains(&action) {
+                            continue;
+                        }
+                        seen.push(action.clone());
+                        let checks: Vec<_> = own.iter().filter(|&&o| g.building(o).is_some_and(|ob| g.building_kinds[ob.kind].upgrades.contains(&t))).map(|&o| g.check_upgrade(o, t)).collect();
+                        let blocked = if checks.iter().any(|c| c.is_ok()) { None } else { checks.iter().find_map(|c| c.clone().err()).map(|e| refusal_text(&e)) };
+                        let name = g.building_kinds[t].name.to_uppercase();
+                        let tip = format!("UPGRADE TO {name}: {}. IT KEEPS WHAT IT TRAINS AND RESEARCHES, AND MAKES NOTHING ELSE MEANWHILE", cost_text(g.building_kinds[t].cost));
+                        out.push(Button { label: format!("UPGRADE\n{}", name.chars().take(10).collect::<String>()), key: ' ', action, blocked, tip });
+                    }
                 }
                 // Handing them over to the bot: it keeps its place on a full card.
                 let can: Vec<u32> = own.iter().copied().filter(|&b| autorts_bot::automate::can_automate(g, b)).collect();
@@ -878,6 +895,14 @@ impl Play {
                 let target = self.least_busy(|g, b| g.check_research(b, id).is_ok()).or_else(|| self.own_buildings().first().copied());
                 if let Some(b) = target
                     && let Err(r) = self.order(Command::Research { building: b, research: id.clone() })
+                {
+                    self.refused(r);
+                }
+            }
+            Action::Upgrade(t) => {
+                let target = self.least_busy(|g, b| g.check_upgrade(b, *t).is_ok()).or_else(|| self.own_buildings().first().copied());
+                if let Some(b) = target
+                    && let Err(r) = self.order(Command::Upgrade { building: b, into: *t })
                 {
                     self.refused(r);
                 }
@@ -1523,20 +1548,14 @@ impl Play {
                         line(fb, &format!("BUILDING {}%", pct(k.build_ticks - bd.build_ticks_left, k.build_ticks)), palette::BAR_BUILD);
                     }
                     for a in &bd.active {
-                        let (name, total) = match a.job {
-                            Job::Train { kind, .. } => (g.world.kinds[kind].name.to_uppercase(), g.units[kind].build_ticks),
-                            Job::Research { index, .. } => (k.research[index].name.to_uppercase(), k.research[index].ticks),
-                        };
+                        let (name, total) = (g.job_name(bd.kind, &a.job).to_uppercase(), g.job_ticks(bd.kind, &a.job));
                         line(fb, &format!("MAKING {name} {}%", pct(total - a.ticks_left, total)), palette::BAR_WORK);
                     }
                     if !bd.queue.is_empty() {
                         let names: Vec<String> = bd
                             .queue
                             .iter()
-                            .map(|j| match j {
-                                Job::Train { kind, .. } => g.world.kinds[*kind].name.to_uppercase(),
-                                Job::Research { index, .. } => k.research[*index].name.to_uppercase(),
-                            })
+                            .map(|j| g.job_name(bd.kind, j).to_uppercase())
                             .collect();
                         line(fb, &format!("NEXT: {}", names.join(", ")), palette::TEXT_DIM);
                     }
@@ -2247,6 +2266,40 @@ mod tests {
         p.wait(1);
         let Selection::Units(left) = &p.play.selection else { panic!("{:?}", p.play.selection) };
         assert!(!left.contains(&theirs[0]) && left.len() < 3, "{left:?}");
+    }
+
+    /// Henry, 2026-12-07: "buildings can become other buildings by researching
+    /// an upgrade". The building's card has a button for it; the building goes
+    /// on making what it made; the order is in the replay.
+    #[test]
+    fn a_building_upgrades_from_its_button() {
+        use autorts_sim::edit::{add_upgrade, minimal_kit};
+        let mut f = minimal_kit();
+        let keep = add_upgrade(&mut f, "base").unwrap();
+        let mut setup = Play::setup(0, 1, 1, "idle", 7);
+        setup.custom[0] = Some(f.to_toml());
+        let play = Play::from_setup(setup, 1, None).unwrap();
+        let cam = play.start_camera();
+        let mut p = Player { play, cam };
+        let fi = p.play.game.player(1).faction;
+        let (k, worker) = (p.play.game.building_kind_index(fi, &keep).unwrap(), p.play.game.unit_kind_index(fi, "worker").unwrap());
+        p.play.game.players[0].matter_milli = 5_000_000;
+        let hall = p.play.game.buildings.iter().find(|b| b.owner == 1).unwrap().id;
+        p.play.selection = Selection::Buildings(vec![hall]);
+        let card = p.play.card();
+        let b = card.iter().find(|b| b.action == Action::Upgrade(k)).unwrap_or_else(|| panic!("{card:?}"));
+        assert_eq!(b.label, "UPGRADE\nBASE II");
+        assert!(b.tip.starts_with("UPGRADE TO BASE II: 400"), "{}", b.tip);
+        p.click_button(Action::Upgrade(k));
+        // Asked twice, it says it's at it already.
+        assert_eq!(p.play.card().iter().find(|b| b.action == Action::Upgrade(k)).unwrap().blocked.as_deref(), Some("UPGRADING"));
+        let ticks = p.play.game.building_kinds[k].build_ticks;
+        for _ in 0..ticks + 2 {
+            p.play.step();
+        }
+        assert_eq!(p.play.game.building(hall).unwrap().kind, k);
+        assert!(p.play.card().iter().any(|b| b.action == Action::Train(worker, Some(Resource::Matter))), "it still makes workers");
+        assert!(p.play.recorder.replay.to_text().contains(&format!("upgrade {hall} {keep}")));
     }
 
     /// Henry's wishlist: control groups. Ctrl and a digit set one, Shift and a digit

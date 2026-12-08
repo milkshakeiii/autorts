@@ -44,6 +44,8 @@ pub enum Command {
     Train { building: u32, unit: usize, job: Option<Resource> },
     /// Queue research at a building.
     Research { building: u32, research: String },
+    /// Upgrade a building into another kind.
+    Upgrade { building: u32, into: usize },
     /// Switch workers to gathering this resource.
     Job { workers: Vec<u32>, resource: Resource },
     /// Send units to scout the enemy's base.
@@ -90,6 +92,12 @@ impl Command {
                     return Err(Refused::Game(Refusal::NotYours));
                 }
                 g.queue_research(*building, research).map_err(Refused::Game)
+            }
+            Command::Upgrade { building, into } => {
+                if g.building(*building).is_none_or(|b| b.owner != player) {
+                    return Err(Refused::Game(Refusal::NotYours));
+                }
+                g.queue_upgrade(*building, *into).map_err(Refused::Game)
             }
             Command::Job { workers, resource } => {
                 for &w in workers {
@@ -138,6 +146,7 @@ impl Command {
                 s
             }
             Command::Research { building, research } => format!("research {building} {research}"),
+            Command::Upgrade { building, into } => format!("upgrade {building} {}", g.building_kinds[*into].id),
             Command::Job { workers, resource } => format!("job {} {}", resource_name(*resource), ids(workers)),
             Command::Scout { units } => format!("scout {}", ids(units)),
             Command::Automate { buildings, on } => format!("automate {} {}", if *on { "on" } else { "off" }, ids(buildings)),
@@ -164,6 +173,11 @@ impl Command {
                 Ok(Command::Train { building: num(1)? as u32, unit: unit(words.get(2).ok_or_else(|| format!("{s}: too short"))?)?, job })
             }
             Some("research") => Ok(Command::Research { building: num(1)? as u32, research: words.get(2).ok_or_else(|| format!("{s}: too short"))?.to_string() }),
+            Some("upgrade") => {
+                let id = words.get(2).ok_or_else(|| format!("{s}: too short"))?;
+                let into = g.building_kind_index(faction, id).ok_or_else(|| format!("no building called {id}"))?;
+                Ok(Command::Upgrade { building: num(1)? as u32, into })
+            }
             Some("job") => Ok(Command::Job { resource: resource(words.get(1).ok_or_else(|| format!("{s}: too short"))?)?, workers: ids(2)? }),
             Some("scout") => Ok(Command::Scout { units: ids(1)? }),
             Some("automate") => {

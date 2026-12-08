@@ -199,17 +199,35 @@ impl Builder {
     }
 
     /// How many of a building kind this player has, started or finished. Energy
-    /// buildings on dry nodes don't count.
+    /// buildings on dry nodes don't count. A building upgraded from it counts as
+    /// one.
     fn have(&self, g: &Game, kind: usize) -> usize {
         let energy = g.building_kinds[kind].on_node == Some(Resource::Energy);
-        g.buildings.iter().filter(|b| b.owner == self.player && b.kind == kind && (!energy || self.live_energy(g, b))).count()
+        g.buildings.iter().filter(|b| b.owner == self.player && g.building_kinds[b.kind].counts_as.contains(&kind) && (!energy || self.live_energy(g, b))).count()
     }
 
+    /// How many of a building kind are on their way: workers sent to put one
+    /// up, and buildings upgrading into one.
     fn pending(&self, g: &Game, kind: usize) -> usize {
-        g.tasks
+        let sent = g.tasks.iter().filter(|(id, t)| matches!(t, Task::Build { kind: k, .. } if *k == kind) && g.world.unit(**id).is_some_and(|u| u.owner == self.player)).count();
+        let upgrading = g
+            .buildings
             .iter()
-            .filter(|(id, t)| matches!(t, Task::Build { kind: k, .. } if *k == kind) && g.world.unit(**id).is_some_and(|u| u.owner == self.player))
-            .count()
+            .filter(|b| b.owner == self.player && b.queue.iter().chain(b.active.iter().map(|a| &a.job)).any(|j| *j == Job::Upgrade { into: kind }))
+            .count();
+        sent + upgrading
+    }
+
+    /// For a building that only comes by upgrading another: the building of this
+    /// player's to upgrade (the least busy finished one it's upgraded from), and
+    /// whether it can start now.
+    fn upgrade_site(&self, g: &Game, kind: usize) -> Option<(u32, Result<Cost, Refusal>)> {
+        let from = g.building_kinds[kind].upgraded_from?;
+        g.buildings
+            .iter()
+            .filter(|b| b.owner == self.player && b.kind == from && b.complete)
+            .min_by_key(|b| (b.queue.len() + b.active.len(), b.id))
+            .map(|b| (b.id, g.check_upgrade(b.id, kind)))
     }
 
     fn want(&mut self, kind: usize, site: Site) {
@@ -492,7 +510,27 @@ impl Builder {
 
         // The next building: save up for it rather than spending on anything else.
         let mut saving = false;
-        if let Some(&(kind, site)) = self.todo.front().filter(|_| !waits) {
+        let upgrade = self.todo.front().filter(|_| !waits).and_then(|&(kind, _)| (g.building_kinds[kind].upgraded_from.is_some() && g.check_build(p, kind) == Err(Refusal::NoBuilder)).then_some(kind));
+        if let Some(kind) = upgrade {
+            // One that comes by upgrading a building: the least busy of those it's
+            // upgraded from becomes it.
+            let cost = g.building_kinds[kind].cost;
+            match self.upgrade_site(g, kind) {
+                Some((b, Ok(_))) if self.afford(g, cost) => {
+                    if g.queue_upgrade(b, kind).is_ok() {
+                        self.todo.pop_front();
+                    }
+                }
+                Some((_, Ok(_) | Err(Refusal::CantAfford))) if g.player(p).matter() < (cost.matter + g.promised(p).matter) as u64 => saving = true,
+                // Not yet (nothing to upgrade, a prerequisite missing, or money
+                // only short of energy): let something behind it go first.
+                _ => {
+                    if self.todo.len() > 1 {
+                        self.todo.rotate_left(1);
+                    }
+                }
+            }
+        } else if let Some(&(kind, site)) = self.todo.front().filter(|_| !waits) {
             let cost = g.building_kinds[kind].cost;
             match g.check_build(p, kind) {
                 // Its prerequisite isn't up yet, or there's no worker: wait, without
@@ -656,7 +694,7 @@ impl Builder {
         let p = self.player;
         let all: Vec<usize> = self.composer.as_ref().map_or(self.plan.army.iter().map(|a| a.0).collect(), |c| c.fighters().collect());
         let any = all.iter().any(|&u| self.makeable(g, u));
-        let has = |b: usize| g.buildings.iter().any(|o| o.owner == p && o.kind == b);
+        let has = |b: usize| g.buildings.iter().any(|o| o.owner == p && g.building_kinds[o.kind].counts_as.contains(&b));
         if any {
             // Another place to make one of the army's units that can be made.
             return self.plan.army.iter().any(|(u, _)| k.trains.contains(u) && self.makeable(g, *u));
@@ -670,7 +708,7 @@ impl Builder {
     /// this player's trains it, and what it requires is built.
     fn makeable(&self, g: &Game, unit: usize) -> bool {
         let p = self.player;
-        let done = |kind: usize| g.buildings.iter().any(|b| b.owner == p && b.kind == kind && b.complete);
+        let done = |kind: usize| g.buildings.iter().any(|b| b.owner == p && g.building_kinds[b.kind].counts_as.contains(&kind) && b.complete);
         g.units[unit].requires.iter().all(|&r| done(r)) && (0..g.building_kinds.len()).any(|b| g.building_kinds[b].trains.contains(&unit) && done(b))
     }
 

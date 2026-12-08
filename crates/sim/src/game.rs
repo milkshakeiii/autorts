@@ -101,12 +101,23 @@ pub struct BuildingKind {
     pub on_node: Option<Resource>,
     pub placement: Placement,
     pub start_count: u32,
+    /// Building kinds it can be upgraded into.
+    pub upgrades: Vec<usize>,
+    /// The building it's upgraded from, if any.
+    pub upgraded_from: Option<usize>,
+    /// What it counts as for requirements: itself, and every building it's
+    /// upgraded from, down the line. (Its `trains` and `research` already
+    /// hold theirs.)
+    pub counts_as: Vec<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Job {
     Train { kind: usize, gather: Option<Resource> },
     Research { index: usize, level: u32 },
+    /// Becoming another building. Like research, it has the building to
+    /// itself.
+    Upgrade { into: usize },
 }
 
 #[derive(Clone, Debug)]
@@ -239,6 +250,9 @@ pub enum Refusal {
     NoSupply,
     /// Used too recently.
     CoolingDown,
+    CantUpgradeThat,
+    /// Already becoming another building.
+    Upgrading,
 }
 
 pub struct Game {
@@ -299,6 +313,9 @@ impl Game {
                     on_node: b.on_node,
                     placement: b.placement,
                     start_count: b.start_count,
+                    upgrades: Vec::new(),
+                    upgraded_from: None,
+                    counts_as: Vec::new(),
                 });
             }
         }
@@ -328,8 +345,53 @@ impl Game {
                         requires: r.requires.iter().filter_map(|q| bindex(fi, q)).collect(),
                     })
                     .collect();
+                k.upgrades = b.upgrades.iter().filter_map(|u| bindex(fi, u)).collect();
                 bi += 1;
             }
+        }
+        // Upgrades: each building gets what the one it's upgraded from can
+        // train and research, ahead of its own (so a research's place in the
+        // list doesn't change when a building is upgraded), and counts as it.
+        for k in 0..wired.len() {
+            for &t in &wired[k].upgrades.clone() {
+                wired[t].upgraded_from.get_or_insert(k);
+            }
+        }
+        let line = |k: usize| -> Vec<usize> {
+            // Oldest first, ending with k. (Bounded, against a loop in the data.)
+            let mut v = vec![k];
+            while let Some(p) = wired[*v.last().unwrap()].upgraded_from {
+                if v.contains(&p) || v.len() > wired.len() {
+                    break;
+                }
+                v.push(p);
+            }
+            v.reverse();
+            v
+        };
+        let lines: Vec<Vec<usize>> = (0..wired.len()).map(line).collect();
+        let own = wired.clone();
+        for (k, l) in lines.into_iter().enumerate() {
+            if l.len() == 1 {
+                wired[k].counts_as = vec![k];
+                continue;
+            }
+            let (mut trains, mut research) = (Vec::new(), Vec::<ResearchKind>::new());
+            for &a in &l {
+                for &u in &own[a].trains {
+                    if !trains.contains(&u) {
+                        trains.push(u);
+                    }
+                }
+                for r in &own[a].research {
+                    if !research.iter().any(|x| x.id == r.id) {
+                        research.push(r.clone());
+                    }
+                }
+            }
+            wired[k].trains = trains;
+            wired[k].research = research;
+            wired[k].counts_as = l;
         }
         let building_kinds = wired;
         let mut units = Vec::new();
@@ -570,7 +632,7 @@ impl Game {
 
     pub(crate) fn has_buildings(&self, owner: u8, kinds: &[usize]) -> Result<(), Refusal> {
         for &k in kinds {
-            if !self.buildings.iter().any(|b| b.owner == owner && b.kind == k && b.complete) {
+            if !self.buildings.iter().any(|b| b.owner == owner && b.complete && self.building_kinds[b.kind].counts_as.contains(&k)) {
                 return Err(Refusal::Missing(self.building_kinds[k].name.clone()));
             }
         }
@@ -634,13 +696,13 @@ impl Game {
         let index = find_index(&k.research, |r| r.id == research_id).ok_or(Refusal::CantResearchThat)?;
         let r = k.research[index].clone();
         let done = self.player(owner).research.get(research_id).copied().unwrap_or(0);
-        let bkind = b.kind;
+        // (Queued anywhere: a building upgraded from this one shares its research.)
         let queued = self
             .buildings
             .iter()
-            .filter(|b| b.owner == owner && b.kind == bkind)
-            .flat_map(|b| b.queue.iter().chain(b.active.iter().map(|a| &a.job)))
-            .filter(|j| matches!(j, Job::Research { index: i, .. } if *i == index))
+            .filter(|b| b.owner == owner)
+            .flat_map(|b| b.queue.iter().chain(b.active.iter().map(|a| &a.job)).map(move |j| (b.kind, j)))
+            .filter(|(bk, j)| matches!(j, Job::Research { index: i, .. } if self.building_kinds[*bk].research[*i].id == research_id))
             .count() as u32;
         let level = done + queued + 1;
         if level > r.levels {
@@ -668,6 +730,80 @@ impl Game {
         self.player_mut(owner).pay(cost);
         self.buildings[bi].queue.push(Job::Research { index, level });
         Ok(())
+    }
+
+    /// Whether a building can start becoming another now, and what it costs:
+    /// what the new building costs. (For buttons, and `queue_upgrade`.)
+    pub fn check_upgrade(&self, building: u32, into: usize) -> Result<Cost, Refusal> {
+        let bi = self.building_index(building).ok_or(Refusal::NotYours)?;
+        let b = &self.buildings[bi];
+        if !b.complete {
+            return Err(Refusal::NotBuiltYet);
+        }
+        if !self.building_kinds[b.kind].upgrades.contains(&into) {
+            return Err(Refusal::CantUpgradeThat);
+        }
+        if b.queue.iter().chain(b.active.iter().map(|a| &a.job)).any(|j| matches!(j, Job::Upgrade { .. })) {
+            return Err(Refusal::Upgrading);
+        }
+        if b.queue.len() + b.active.len() >= self.queue_limit(b) {
+            return Err(Refusal::QueueFull);
+        }
+        self.has_buildings(b.owner, &self.building_kinds[into].requires)?;
+        let cost = self.building_kinds[into].cost;
+        if !self.player(b.owner).can_afford(cost) {
+            return Err(Refusal::CantAfford);
+        }
+        Ok(cost)
+    }
+
+    /// How long a job takes at a building of this kind, in ticks, and what it's
+    /// called: the unit, the research, or "Upgrade to" the building.
+    pub fn job_ticks(&self, building_kind: usize, job: &Job) -> u32 {
+        match job {
+            Job::Train { kind, .. } => self.units[*kind].build_ticks,
+            Job::Research { index, .. } => self.building_kinds[building_kind].research[*index].ticks,
+            Job::Upgrade { into } => self.building_kinds[*into].build_ticks.max(1),
+        }
+    }
+
+    pub fn job_name(&self, building_kind: usize, job: &Job) -> String {
+        match job {
+            Job::Train { kind, .. } => self.world.kinds[*kind].name.clone(),
+            Job::Research { index, .. } => self.building_kinds[building_kind].research[*index].name.clone(),
+            Job::Upgrade { into } => format!("Upgrade to {}", self.building_kinds[*into].name),
+        }
+    }
+
+    /// Queues a building's upgrade into another, if it can be. It's paid now.
+    pub fn queue_upgrade(&mut self, building: u32, into: usize) -> Result<(), Refusal> {
+        let cost = self.check_upgrade(building, into)?;
+        let bi = self.building_index(building).unwrap();
+        let owner = self.buildings[bi].owner;
+        self.player_mut(owner).pay(cost);
+        self.buildings[bi].queue.push(Job::Upgrade { into });
+        Ok(())
+    }
+
+    /// A building becomes another kind where it stands: its health keeps its
+    /// share, and what's queued carries over.
+    fn finish_upgrade(&mut self, bi: usize, into: usize) {
+        let from = self.buildings[bi].kind;
+        let (old_hp, new_hp) = (self.building_kinds[from].hp.max(1), self.building_kinds[into].hp);
+        let attacks = self.building_combat[into].attacks.len();
+        let old_research: Vec<String> = self.building_kinds[from].research.iter().map(|r| r.id.clone()).collect();
+        let new_research: Vec<String> = self.building_kinds[into].research.iter().map(|r| r.id.clone()).collect();
+        let b = &mut self.buildings[bi];
+        b.kind = into;
+        b.hp = (b.hp as i128 * new_hp as i128 / old_hp as i128) as i64;
+        b.cooldowns = vec![0; attacks];
+        for j in b.queue.iter_mut().chain(b.active.iter_mut().map(|a| &mut a.job)) {
+            if let Job::Research { index, .. } = j
+                && let Some(n) = new_research.iter().position(|id| *id == old_research[*index])
+            {
+                *index = n;
+            }
+        }
     }
 
     /// Money promised to buildings whose workers are on their way: it's paid when
@@ -820,16 +956,17 @@ impl Game {
             while qi < self.buildings[bi].queue.len() {
                 let b = &self.buildings[bi];
                 let job = b.queue[qi].clone();
-                let researching = b.active.iter().any(|a| matches!(a.job, Job::Research { .. }));
+                let researching = b.active.iter().any(|a| !matches!(a.job, Job::Train { .. }));
                 let training = b.active.iter().filter(|a| matches!(a.job, Job::Train { .. })).count();
                 let room = match job {
                     Job::Train { .. } => training < slots && !researching,
-                    Job::Research { .. } => b.active.is_empty(),
+                    Job::Research { .. } | Job::Upgrade { .. } => b.active.is_empty(),
                 };
                 if !room {
                     break;
                 }
                 let t = match &job {
+                    Job::Research { .. } | Job::Upgrade { .. } => self.job_ticks(kind, &job),
                     Job::Train { kind: uk, .. } => {
                         let s2 = self.units[*uk].supply2;
                         let p = self.player(owner);
@@ -841,7 +978,6 @@ impl Game {
                         self.player_mut(owner).supply_used2 += s2;
                         self.units[*uk].build_ticks
                     }
-                    Job::Research { index, .. } => self.building_kinds[kind].research[*index].ticks,
                 };
                 let b = &mut self.buildings[bi];
                 b.queue.remove(qi);
@@ -870,6 +1006,7 @@ impl Game {
                         let id = self.building_kinds[kind].research[index].id.clone();
                         self.player_mut(owner).research.insert(id, level);
                     }
+                    Job::Upgrade { into } => self.finish_upgrade(bi, into),
                 }
             }
         }
@@ -1720,5 +1857,96 @@ mod tests {
             assert_eq!(bd.active.len() + bd.queue.len(), limit);
             assert_eq!(bd.queue.len(), 4);
         }
+    }
+
+    /// Henry, 2026-12-07: "buildings can become other buildings by researching
+    /// an upgrade, and unlike units, they keep their old things they could
+    /// build when they upgrade."
+    #[test]
+    fn a_building_upgrades_in_place_and_keeps_what_it_could_make() {
+        let mut f = crate::edit::minimal_kit();
+        let extra = r#"
+[[unit]]
+id = "knight"
+name = "Knight"
+health = 100
+defenses = { melee = 0, ranged = 0, special = 0 }
+speed = 3.0
+movement = ["walk"]
+sight = 7
+size = 1
+supply = 2
+cost = { matter = 100 }
+build_time = 20
+requires = ["base"]
+
+[[unit.attack]]
+type = "melee"
+damage = 10
+cooldown = 1
+range = 0.5
+targets = "ground"
+
+[[building]]
+id = "keep"
+name = "Keep"
+hp = 2500
+cost = { matter = 300 }
+size = [4, 3]
+sight = 11
+supply_provided = 20
+dropoff = ["matter", "energy"]
+trains = ["knight"]
+
+[[building.research]]
+id = "masonry"
+name = "Masonry"
+cost = { matter = 50 }
+time = 10
+"#;
+        let more = crate::data::Faction::parse(&format!("{}{extra}", crate::edit::MINIMAL_KIT)).unwrap();
+        f.units = more.units;
+        f.buildings = more.buildings;
+        f.buildings[0].upgrades = vec!["keep".into()];
+        f.buildings[0].research.push(toml::from_str("id = \"tools\"\nname = \"Tools\"\ncost = { matter = 50 }\ntime = 10").unwrap());
+        let rules = crate::data::Rules::parse(crate::data::RULES_TOML).unwrap();
+        let problems: Vec<String> = crate::check::check_faction(&f, &rules).into_iter().filter(|p| p.kind != crate::check::Kind::CostRule).map(|p| p.to_string()).collect();
+        assert!(problems.is_empty(), "{problems:?}");
+        let mut g = Game::on_demo_map_with(vec![f.clone(), f], &[0, 0]);
+        rich(&mut g, 1);
+        let (base, keep) = (g.building_kind_index(0, "base").unwrap(), g.building_kind_index(0, "keep").unwrap());
+        let (worker, knight) = (g.unit_kind_index(0, "worker").unwrap(), g.unit_kind_index(0, "knight").unwrap());
+        // The Keep can train Workers and research Tools, as the Base can, and
+        // counts as a Base.
+        assert_eq!(g.building_kinds[keep].trains, vec![worker, knight]);
+        assert_eq!(g.building_kinds[keep].research.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["tools", "masonry"]);
+        assert_eq!(g.building_kinds[keep].counts_as, vec![base, keep]);
+        let b = g.buildings.iter().find(|b| b.owner == 1).unwrap().id;
+        assert_eq!(g.check_train(b, knight), Err(Refusal::CantTrainThat));
+        // Hurt, it upgrades, paying the Keep's cost; nothing's trained meanwhile.
+        g.buildings.iter_mut().find(|x| x.id == b).unwrap().hp = 750_000;
+        let before = g.player(1).matter_milli;
+        g.queue_upgrade(b, keep).unwrap();
+        assert_eq!(before - g.player(1).matter_milli, 300_000);
+        assert_eq!(g.queue_upgrade(b, keep), Err(Refusal::Upgrading));
+        g.queue_train(b, worker, None).unwrap();
+        g.step();
+        assert!(matches!(g.building(b).unwrap().active[..], [Active { job: Job::Upgrade { .. }, .. }]));
+        let ticks = g.building_kinds[keep].build_ticks;
+        for _ in 0..ticks {
+            g.step();
+        }
+        let bd = g.building(b).unwrap();
+        assert_eq!(bd.kind, keep);
+        assert_eq!(bd.hp, 1_250_000, "half health stays half");
+        // The Worker queued before goes ahead; the Keep's own Knight, and
+        // research from both, can be had.
+        assert!(matches!(bd.active[..], [Active { job: Job::Train { .. }, .. }]));
+        g.check_train(b, knight).unwrap();
+        g.queue_research(b, "tools").unwrap();
+        g.check_research(b, "masonry").unwrap();
+        assert_eq!(g.check_upgrade(b, keep), Err(Refusal::CantUpgradeThat));
+        // A Knight needs a Base, and the Keep is one.
+        assert_eq!(g.has_buildings(1, &[base]), Ok(()));
     }
 }

@@ -617,6 +617,19 @@ What's true and not flattering:
 
 The start screen offers bot v3 (the default), v2, v1, v0 and reference bot 0. The player's units are run by bot v3's tactical layer (`tactics3`), so a player's own army kites, mends and raids too. Next, by Henry's word: the socket-filling mode for army building.
 
+### Building upgrades (2026-12-07)
+
+Henry, reversing "tempting, but I'd say no for v1": "I think it's important for conceptually organizing your building plan. let's add it. buildings can become other buildings by researching an upgrade, and unlike units, they keep their old things they could build when they upgrade." Terran and Zerg stay as they are ("no need to go back and change Zerg").
+
+- **The data.** A building lists the buildings it `upgrades` into. One building can be upgraded into from one other only, and has its size and placement ([`crates/sim/src/check.rs`](crates/sim/src/check.rs) checks this).
+- **In a match** ([`crates/sim/src/game.rs`](crates/sim/src/game.rs)). The upgrade is a job in the building, like research: it costs what the new building costs, takes its build time, and the building makes nothing else meanwhile. When it's done, the building becomes the new one where it stands, with the same share of its health. The new one can train and research everything the old one could (its own come after), and counts as the old one for anything that requires it. The building's card has an Upgrade button, and replays record the order (`upgrade BUILDING KIND`).
+- **On the army-building screen.** "+ Upgrade" on a building adds a copy of it with a quarter more health that it upgrades into, wired in white; a building-to-building wire clicked twice switches between "required first" and "upgrades into". The upgrade's size and placement follow the building's it comes from and aren't shown. Its panel lists what it keeps ("trains (as Base)").
+- **Points** ([`design/team-value-rules.md`](design/team-value-rules.md), Claude's estimate): an upgrade counts for what it adds to the building it comes from, one step deeper in tech.
+- **The bot** treats an upgrade like any building it needs, except that the least busy building it comes from becomes it. In a test faction whose only fighter is trained by an upgraded Base, bots v2 and v3 upgrade at about four minutes, keep making workers there, and win against an idle side. Terran and Zerg play exactly as before (the frozen bots' matches are unchanged).
+- **Not done:** a bot whose main building has one production slot and also trains its army starves the army of that slot while it wants workers; an upgrade that adds slots is the way round it for now.
+
+The next thing Henry asked for is the socket-filling mode, "with the sockets based on real RTS teams that we know of, including upgrades".
+
 **The question this whole plan exists to answer:** is placing buildings and queueing units while the bot fights fun?
 
 ## Still open (from the design)

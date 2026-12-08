@@ -645,6 +645,7 @@ fn replays(files: &[String]) -> ExitCode {
                 Command::Build { .. } => "build",
                 Command::Train { .. } => "train",
                 Command::Research { .. } => "research",
+                Command::Upgrade { .. } => "upgrade",
                 Command::Job { .. } => "job",
                 Command::Scout { .. } => "scout",
                 Command::Automate { .. } => "automate",

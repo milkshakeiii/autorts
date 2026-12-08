@@ -115,7 +115,7 @@ pub fn choices(key: &str) -> Option<&'static [&'static str]> {
 
 /// Keys that are wires, or not for the panel.
 fn hidden(key: &str) -> bool {
-    matches!(key, "id" | "kind" | "note" | "cost_rule_exempt" | "trains" | "requires" | "buildings" | "into" | "units" | "modeled_on" | "layout" | "research")
+    matches!(key, "id" | "kind" | "note" | "cost_rule_exempt" | "trains" | "requires" | "buildings" | "into" | "units" | "modeled_on" | "layout" | "research" | "upgrades")
 }
 
 /// The label for a key.
@@ -180,6 +180,8 @@ pub enum Act {
     ChooseAbility,
     /// For the screen: add a research line to the building.
     AddResearch,
+    /// For the screen: add a building this one upgrades into.
+    AddUpgrade,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -552,6 +554,10 @@ pub struct Context<'a> {
     pub research_ids: &'a [(String, String)],
     pub building_ids: &'a [(String, String)],
     pub unit_ids: &'a [(String, String)],
+    /// For a building: the name of the building it's upgraded from, whose
+    /// size and placement it has, and whether it trains anything that one
+    /// does.
+    pub upgraded_from: Option<(String, bool)>,
 }
 
 pub fn rows(v: &Value, kind: ItemKind, cx: &Context) -> Vec<Row> {
@@ -569,8 +575,17 @@ pub fn rows(v: &Value, kind: ItemKind, cx: &Context) -> Vec<Row> {
         match (k.as_str(), &t[k]) {
             // Only for a building on a resource node.
             ("collection_speed", _) if t.get("on_node").and_then(Value::as_str).is_none_or(|n| n == "none") => {}
-            // Only for a building that trains something.
-            ("production_slots", _) if !t.contains_key("trains") => {}
+            // Only for a building that trains something (or keeps something to
+            // train from the building it's upgraded from).
+            ("production_slots", _) if !t.contains_key("trains") && !cx.upgraded_from.as_ref().is_some_and(|(_, trains)| *trains) => {}
+            // An upgrade has the size and placement of what it's upgraded from.
+            ("size" | "placement" | "on_node", _) if cx.upgraded_from.is_some() => {
+                if k == "size" {
+                    let from = cx.upgraded_from.as_ref().map_or(String::new(), |(n, _)| n.to_uppercase());
+                    out.push(row(0, format!("SIZE AND PLACE: AS {from}"), Field::Note));
+                }
+            }
+            ("collection_speed", _) if cx.upgraded_from.is_some() && t.get("on_node").and_then(Value::as_str).is_none_or(|n| n == "none") => {}
             ("attack", Value::Array(a)) => {
                 for (i, at) in a.iter().enumerate() {
                     let p = vec![key("attack"), Seg::Index(i)];
@@ -636,6 +651,7 @@ pub fn rows(v: &Value, kind: ItemKind, cx: &Context) -> Vec<Row> {
         ItemKind::Building => {
             out.push(row(0, "", Field::Button(Act::Push(vec![key("attack")], new_attack()))));
             out.push(row(0, "", Field::Button(Act::AddResearch)));
+            out.push(row(0, "", Field::Button(Act::AddUpgrade)));
         }
         ItemKind::Research => {
             let units = t.get("effects").and_then(Value::as_array).and_then(|a| a.first()).and_then(|e| e.get("units")).cloned().unwrap_or(Value::Array(Vec::new()));
@@ -663,6 +679,7 @@ pub fn act_label(a: &Act) -> String {
         Act::Remove(_) => "X".into(),
         Act::ChooseAbility => "+ ABILITY".into(),
         Act::AddResearch => "+ RESEARCH".into(),
+        Act::AddUpgrade => "+ UPGRADE".into(),
     }
 }
 
@@ -828,7 +845,7 @@ mod tests {
     use autorts_sim::data::{Faction, TERRAN_TOML, Unit};
 
     fn cx() -> Context<'static> {
-        Context { research_ids: &[], building_ids: &[], unit_ids: &[] }
+        Context { research_ids: &[], building_ids: &[], unit_ids: &[], upgraded_from: None }
     }
 
     #[test]

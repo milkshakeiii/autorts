@@ -33,6 +33,8 @@ south-east, one picked, then PixelLab's eight-way turn for Henry to judge.
     python beetle1.py sheet_turn PICK.. # previews/beetle1_turn.png, a row per pick, then the scout and 2x2
     python beetle1.py turn_pair [TRY]   # PixelLab's eight-way turn from Henry's pair (PAIR): front as south, back as north
     python beetle1.py sheet_pair TRY..  # previews/beetle1_turn.png, a row per try of turn_pair
+    python beetle1.py turn_fly [TRY]    # the same from the flying pair (FLY_PAIR), centred on FLY_CANVAS
+    python beetle1.py sheet_fly_turn TRY..  # previews/beetle1_fly_turn.png, a row per try of turn_fly
     python beetle1.py sheet_native N[=NOTE]..  # previews/beetle1_native.png: masters as drawn, each with its
                                                # note, beside the scout and 2x2
     python beetle1.py fly VIEW N        # Nano Banana draws N flying masters seen from VIEW (back, front), from the
@@ -407,30 +409,32 @@ PAIR_BODY = BODY.replace("One of its upper hands holds a small Y-shaped wooden s
 assert PAIR_BODY != BODY
 
 
-def pair_dir(attempt: str = "") -> Path:
-    return TURNS / ("rotate_pair" + (f"_{attempt}" if attempt else ""))
+def pair_dir(attempt: str = "", fly: bool = False) -> Path:
+    return TURNS / (("rotate_fly" if fly else "rotate_pair") + (f"_{attempt}" if attempt else ""))
 
 
-def turn_pair(attempt: str = "") -> None:
+def turn_pair(attempt: str = "", fly: bool = False) -> None:
     """PixelLab's eight-way turn from Henry's pair: the front as south (first_frame) and the back as north
     (direction_images), each as drawn on a CANVAS px square, feet 85% down, so PixelLab invents neither the
-    face nor the back. Henry: "i don't want pixelLab to have to invent the fact and torso"."""
+    face nor the back. Henry: "i don't want pixelLab to have to invent the fact and torso". With fly, the
+    flying pair (FLY_PAIR) on FLY_CANVAS, centred, as it has no feet on the ground (the 2x2's flier was)."""
     import pl
     from run_pl import to_img
-    out = pair_dir(attempt)
+    out = pair_dir(attempt, fly)
     out.mkdir(parents=True, exist_ok=True)
     given = {}
-    for d, stem in (("north", PAIR[0]), ("south", PAIR[1])):
-        im = Image.open(OUT / f"{stem}.png").convert("RGBA")
+    size = FLY_CANVAS if fly else CANVAS
+    for d, stem in zip(("north", "south"), FLY_PAIR if fly else PAIR):
+        im = Image.open((FLY_OUT if fly else OUT) / f"{stem}.png").convert("RGBA")
         im = im.crop(im.getbbox())
-        canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
-        canvas.paste(im, ((CANVAS - im.width) // 2, round(0.85 * CANVAS) - im.height))
+        canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        canvas.paste(im, ((size - im.width) // 2, (size - im.height) // 2 if fly else round(0.85 * size) - im.height))
         canvas.save(out / f"given_{d}.png")
         given[d] = canvas
     body = {"first_frame": pl.b64(out / "given_south.png"), "first_frame_direction": "south",
-            "direction_images": {"north": pl.b64(out / "given_north.png")}, "description": PAIR_BODY,
+            "direction_images": {"north": pl.b64(out / "given_north.png")}, "description": FLY_BODY if fly else PAIR_BODY,
             "view": "high top-down", "no_background": True}  # view: required with direction_images; the 2x2's fly redraw's
-    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"beetle1_turn_pair{attempt}")
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"beetle1_turn_{'fly' if fly else 'pair'}{attempt}")
     j = pl.wait(r["background_job_id"])
     for d, x in zip(DIRS8, j["last_response"]["images"]):
         im = to_img(x)
@@ -442,13 +446,15 @@ def turn_pair(attempt: str = "") -> None:
     print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
-def sheet_pair(*attempts: str) -> Path:
+def sheet_pair(*attempts: str, fly: bool = False) -> Path:
     """A row per try of turn_pair: its eight facings clockwise from south, x4 on the ground colour, feet on
-    one line, then the front and back it was given; then the scout and the 2x2 for scale."""
+    one line, then the front and back it was given; then the scout and the 2x2 for scale. With fly, the
+    flying pair's tries: previews/beetle1_fly_turn.png."""
     S, top, gap = 4, 70, 30
     rows = []
+    pair = FLY_PAIR if fly else PAIR
     for a in attempts or ("",):
-        src = pair_dir(a)
+        src = pair_dir(a, fly)
         row = [(d, Image.open(src / f"{d}.png").convert("RGBA")) for d in DIRS8]
         row += [(f"given {d}", Image.open(src / f"given_{d}.png").convert("RGBA")) for d in ("south", "north")]
         rows.append((a, [(d, im.crop(im.getbbox())) for d, im in row]))
@@ -457,8 +463,8 @@ def sheet_pair(*attempts: str) -> Path:
     font, small_font = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
     out = Image.new("RGBA", (10 * cw + 10, top + len(rows) * (ch + 2 * gap + 10)), (60, 60, 70, 255))
     d = ImageDraw.Draw(out)
-    d.text((10, 8), f"The 1x1 beetle: PixelLab's eight-way turn from your pick, {PAIR[1]} as south and {PAIR[0]} "
-           "as north,", fill="white", font=font)
+    d.text((10, 8), f"The 1x1 beetle{' flying' if fly else ''}: PixelLab's eight-way turn from your pick, {pair[1]} "
+           f"as south and {pair[0]} as north,", fill="white", font=font)
     d.text((10, 36), "clockwise from south, labelled as PixelLab returned them; x4, not resampled; last, the two "
            "it was given.", fill="white", font=font)
     y = top
@@ -473,7 +479,7 @@ def sheet_pair(*attempts: str) -> Path:
             out.alpha_composite(big, (x, y + gap - 6 + ch - big.height))
         y += ch + gap + 10
     out = with_scale(out, S)
-    path = HERE / "previews" / "beetle1_turn.png"
+    path = HERE / "previews" / ("beetle1_fly_turn.png" if fly else "beetle1_turn.png")
     out.save(path)
     print(path, out.size)
     return path
@@ -708,6 +714,20 @@ FLY_TEXT["back6"] = (
     "now pale bone-white, is dark, as a ladybug's body under its wing cases: dark slate grey with a violet tint "
     "(about #383142 and #33384f), banded into segments by near-black lines (#1e192c), with a few muted violet "
     "highlights (#6d5a7d). Its head, arms, hands and legs stay bone-white. " + FLY_TAIL)
+# Henry, of back6_1 to back6_3: "Back6s all look the same to me. They pass." Claude's choice: back6_2, whose dark
+# back has a seam down the middle as the 2x2's has. With his "Front 3_3 looks ok", the flying pair, turned eight
+# ways as the standing pair was (turn_fly): front3_3 as south, back6_2 as north.
+FLY_PAIR = ("back6_2", "front3_3")
+FLY_CANVAS = 96  # the pair is 74 px across facing south; the 2x2's flier, 99 px across, turned on 128
+FLY_BODY = ("a small beetle-like alien foot soldier hovering upright in the air like a person, its two sturdy bone-white "
+            "legs hanging down, feet off the ground. Its two domed bone-white wing cases, with small violet crystal "
+            "spots, are lifted and spread up and out above its shoulders like a ladybug's in flight; from under them a "
+            "pair of broad pale lilac wings with darker violet veins spreads wide to both sides. Between the lifted wing "
+            "cases its back is dark slate grey, in bands. A small armoured beetle head with two long thin antennae; it "
+            "has no horn. Exactly four thin bone-white arms, two on each side of its body, one pair above the other. "
+            "One upper hand holds a small Y-shaped wooden slingshot and the other upper hand a short plain wooden "
+            "stick, held upright; its two lower hands are open and empty. Team-colour part: a stripe along the inner "
+            "edge of each wing case, saturated pure blue; no other blue anywhere.")
 # Each kind's pictures: the standing view it redraws, given room; then any given as they are.
 FLY_INPUTS = {"back": ("back",), "front": ("front",), "back2": ("back",), "front2": ("front", RAW / f"{PAIR[0]}.jpg"),
               "back3": ("back",), "front3": ("front", "back"), "front2sq": (RAW / "fly" / "front2_2.jpg", "front"),
@@ -874,5 +894,6 @@ if __name__ == "__main__":
      "turn": lambda: turn(*args[:3]), "front": lambda: front(int(args[0]), *args[1:2]), "front_extract": lambda: front_extract(*args[:1]),
      "redraw": lambda: redraw(args[0], int(args[1]), *args[2:3]), "sheet_native": lambda: sheet_native(*args), "sheet_turn": lambda: sheet_turn(*args),
      "turn_pair": lambda: turn_pair(*args[:1]), "sheet_pair": lambda: sheet_pair(*args),
+     "turn_fly": lambda: turn_pair(*args[:1], fly=True), "sheet_fly_turn": lambda: sheet_pair(*args, fly=True),
      "fly": lambda: fly(args[0], int(args[1])), "fly_extract": fly_extract, "sheet_fly": lambda: sheet_fly(*args),
      "sheet_fly_grid": lambda: sheet_fly_grid(*args)}.get(cmd, lambda: print(__doc__))()

@@ -210,6 +210,8 @@ def compare(facing: str, tags: list[str], kind: str = "walk", scale: int = 5, ho
 # viewer in the middle frames, as r2 and r3 did. The death r5: it drops the stick as the text says; r6 keeps both
 # tools. The slingshot facing east is still the first draw, from try c's east, till the rig.
 # Henry (2026-12-07): "Walk r7, death r5".
+# The slingshot drawn from text here was "totally wonky" (Henry). The one in use is drawn from a rig
+# (rig_beetle1.py, raw/pixellab/beetle1/rig/shot, previews/beetle1_ranged_rig.gif); Henry passed it, east last: "Pass".
 USE = {"walk": {"*": "", "south-east": "r2", "east": "r7"}, "ranged": {"*": "", "south": "r2"},
        "melee": {"*": "", "north-east": "r2", "east": "r5"}, "death": {"*": "", "east": "r5"}}
 GIFS = {"walk": ("walk, PixelLab's walking template", 0, 3), "ranged": ("ranged, the slingshot", 0, 2),

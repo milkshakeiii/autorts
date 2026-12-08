@@ -24,6 +24,7 @@ body leans back a little at full draw and forward at the release; the stick stay
     python rig_beetle1.py scoop           # previews/beetle1_rig_scoop.png and .gif: the scoop (its work) on the rig
     python rig_beetle1.py scoop_fix       # previews/beetle1_rig_scoop_fix.png and .gif: east and north-east changed
     python rig_beetle1.py scoop_ne        # previews/beetle1_rig_scoop_ne.png and .gif: north-east, the far hand hidden
+    python rig_beetle1.py scoop_turns     # previews/beetle1_rig_scoop_turns.png and .gif: east and north-east, in turn
     python rig_beetle1.py draw_scoop DIR..# PixelLab draws the scoop's 8 frames per facing (3 generations each)
     python rig_beetle1.py drawn_scoop     # previews/beetle1_work_rig.gif and .png, as drawn does for the shot
     python rig_beetle1.py draw_shot DIR.. # PixelLab draws the shot's 8 frames per facing (3 generations
@@ -127,14 +128,16 @@ PIN = {
         "stick_top": (13.5, 17), "stick_end": (14, 31),
     },
     # nb_1: the near upper arm crosses the chest to hold the stick upright in front of the head; the
-    # far upper arm holds the slingshot out in front of the chest; the far lower arm doesn't show.
+    # far upper arm holds the slingshot out in front of the chest. The far lower arm was pinned inside the
+    # body, as if it didn't show; Henry circled it on the picture (2026-12-07): it hangs down in front of the
+    # belly, its hand by the near thigh. Pinned there since; the shot was drawn from the old pins.
     "east": {
         "body": (24.5, 29.5), "pelvis": (25, 33.5), "chest": (26, 26), "neck": (26.5, 23.5), "head": (27.5, 19),
         "shell_top": (22, 17.5), "rump": (18.5, 28), "antenna_left": (27, 10), "antenna_right": (28.5, 9),
         "leg_left_hip": (24, 34), "leg_left_knee": (23.5, 37), "leg_left_foot": (23, 39.5),
         "leg_right_hip": (26, 34), "leg_right_knee": (26.5, 37), "leg_right_foot": (27.5, 39.5),
         "upper_left_shoulder": (28, 24.5), "upper_left_elbow": (31, 25), "upper_left_hand": (35.5, 24.5),
-        "lower_left_shoulder": (27, 29), "lower_left_elbow": (28.5, 31), "lower_left_hand": (29.5, 32.5),
+        "lower_left_shoulder": (24.5, 28.5), "lower_left_elbow": (23.5, 31), "lower_left_hand": (25.5, 33.5),
         "upper_right_shoulder": (25, 26), "upper_right_elbow": (26, 27), "upper_right_hand": (27.5, 26.5),
         "lower_right_shoulder": (28.5, 30), "lower_right_elbow": (31, 30.5), "lower_right_hand": (33, 31.5),
         "sling_base": (35.5, 27), "sling_fork": (35, 22), "pouch": (35, 18.5),
@@ -412,9 +415,15 @@ SCOOP_W = {"left": [0.0, 1.0, 1.0, 1.0, 0.3, 0.0, 0.0, 0.0], "right": [0.0, 0.0,
 # it moves, because it will be obscured by the shell." So facing north-east the hands take turns again, and on its
 # turn the far (left) lower arm folds into its shoulder, inside the shell's outline (HIDE_HAND): it goes out of
 # sight behind the shell, and comes back to rest after.
-SCOOPER = {"east": "right"}
+# Henry, of east's second draw: "east: one hand moves now, the other is still still", and he circled the other on
+# the picture: the far lower arm, hanging in front of the belly (pinned there since). So facing east the hands take
+# turns too: that one first, swinging out ahead below the near arm, down by its knees and up to its chest; then the
+# near one on its bigger arc. Both are drawn in front of the body (SIDE_SCOOP), as the picture has them.
+SCOOPER: dict[str, str] = {}
 HIDE_HAND = {"north-east": "left"}
 BIG_ARC = {"east": "right", "north-east": "right"}  # the near lower hand that sweeps SCOOP_HAND_ONE
+HAND_OF = {("east", "left"): {"reach": (5.0, -0.5, -4.0), "dig": (1.5, -1.0, -6.0), "up": (1.5, -2.5, 1.0)}}
+SIDE_SCOOP = {"east": {"lower_left": "near"}}
 # Henry, of the first draw: "east: hands don't move". The near hand rests out in front facing east, so reaching
 # and digging moved it 1 to 3 px. Where one hand scoops it sweeps a quarter circle instead: out straight ahead,
 # down in front of its knees, back up to its chest, each 5 to 7 px from the last on the picture.
@@ -505,7 +514,7 @@ def scoop_pose(k: int, side: str, d: str) -> tuple[dict, float]:
     if HIDE_HAND.get(m) == side:  # folded into the shoulder, out of sight behind the shell
         elbow = hand = s3
     else:
-        du, dv, dh = (SCOOP_HAND_ONE if BIG_ARC.get(m) == side else SCOOP_HAND)[step]
+        du, dv, dh = HAND_OF.get((m, side), SCOOP_HAND_ONE if BIG_ARC.get(m) == side else SCOOP_HAND)[step]
         elbow, hand = ik(s3, (s3[0] + du, s3[1] + sgn * dv, s3[2] + dh), l1, l2, (-0.5, sgn * 1.0, 0.0))
     j[el] = (sh, *elbow)
     j[ha] = (el, *hand)
@@ -576,6 +585,7 @@ def sides(d: str, act: str = "shot") -> dict[str, str]:
             out[f"lower_{side}"] = "near" if max(g0, g1) > MID else "far" if max(g0, g1) < -MID else "mid"
         if R.MIRROR.get(d, d) in HIDE_SCOOP:
             out.update({"lower_left": "far", "lower_right": "far"})
+        out.update(SIDE_SCOOP.get(R.MIRROR.get(d, d), {}))
         return out
     out.update(SIDE_OF.get(d, {}))
     return out
@@ -612,6 +622,9 @@ def keypoints(d: str, k: int | None = None, act: str = "shot") -> list[dict]:
         g = near(d, pose3d(POSE[k], LEAN[k], SWAY[k], drawer(d)))
     s = sides(d, act)
     z = {"near": 2, "mid": 1, "far": 0}
+    if act == "scoop":  # an arm drawn in front though far in the body: in front in depth too
+        for limb in SIDE_SCOOP.get(R.MIRROR.get(d, d), {}):
+            g.update({n: abs(v) for n, v in g.items() if n.startswith(limb + "_")})
     return [{"x": round(min(max(x / CANVAS, 0), 1), 4), "y": round(min(max(y / CANVAS, 0), 1), 4), "label": n,
              "z_index": z[side_of(n, s)], "depth": round(min(max(128 + 3.0 * g[n], 0), 255), 1)}
             for n, (x, y) in pts.items()]
@@ -689,7 +702,9 @@ SHEET_TITLE = {"shot": ("the slingshot shot", "rest, aim, aim, drawing, drawn, r
                "scoop_one": ("the scoop, its work, the near hand scooping twice",
                              "rest, reaches out, down, up, out, down, up, rising"),
                "scoop_ne": ("the scoop facing north-east, the far hand hidden behind the shell on its turn",
-                            "rest, far hand in, hidden, hidden, near hand out, down, up, rising")}
+                            "rest, far hand in, hidden, hidden, near hand out, down, up, rising"),
+               "scoop_turns": ("the scoop facing east and north-east, the middle hands taking turns",
+                               "rest, far hand out (NE: hidden), down, up, near hand out, down, up, rising")}
 
 
 def shot_sheet(dirs: list[str] = DIRS5, name: str = "beetle1_rig_shot", scale: int = 6,
@@ -763,11 +778,11 @@ ACT_SCOOP = ("works: bends forward a little and with its two lower hands, one af
              "hands; its two legs stay planted; no effects")
 FACE_SCOOP = {"north": ("It is seen from behind: its back is toward the viewer and it faces away, up the picture; it "
                         "never turns round, and its shell hides its arms as it works. It ")}
-ONE_HAND = ("works: bends forward a little; its near lower hand swings out straight ahead, down in front of its "
-            "knees and back up to its chest, twice, as if scooping; {far}then it straightens up; its hands stay "
-            "empty and the ground stays bare; the slingshot and the stick stay in its upper hands; its two legs stay "
-            "planted; no effects")
-ACT_OF_SCOOP = {"east": ONE_HAND.format(far=""),
+ACT_OF_SCOOP = {                "east": ("works: bends forward a little and its two lower hands take turns scooping: first the one "
+                         "hanging in front of its belly swings out ahead, down by its knees and back up to its chest; "
+                         "then the one held out in front swings out ahead, down in front of its knees and back up to "
+                         "its chest; then it straightens up; its hands stay empty and the ground stays bare; the "
+                         "slingshot and the stick stay in its upper hands; its two legs stay planted; no effects"),
                 "north-east": ("works: bends forward a little and its two lower hands take turns scooping: first its "
                                "far lower hand reaches in front of it, hidden behind its shell, then comes back; then "
                                "its near lower hand swings out ahead, down in front of its knees and back up to its "
@@ -913,6 +928,8 @@ if __name__ == "__main__":
      "scoop": lambda: shot_sheet(DIRS5, "beetle1_rig_scoop", act="scoop"),
      "scoop_fix": lambda: shot_sheet(["east", "north-east"], "beetle1_rig_scoop_fix", act="scoop", title="scoop_one"),
      "scoop_ne": lambda: shot_sheet(["north-east"], "beetle1_rig_scoop_ne", act="scoop", title="scoop_ne"),
+     "scoop_turns": lambda: shot_sheet(["east", "north-east"], "beetle1_rig_scoop_turns", act="scoop",
+                                       title="scoop_turns"),
      "redrawn": lambda: redrawn([a for a in sys.argv[2:] if a in DIRS5],
                                 next((a for a in sys.argv[2:] if a[:1] == "v" and a[1:].isdigit()), "v1"),
                                 act="scoop" if "scoop" in sys.argv[2:] else "shot"),

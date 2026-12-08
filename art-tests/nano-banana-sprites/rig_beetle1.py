@@ -17,6 +17,8 @@ body leans back a little at full draw and forward at the release; the stick stay
     python rig_beetle1.py fit             # a camera per facing, fitted to body points on the pictures
     python rig_beetle1.py rest            # previews/beetle1_rig_rest.png: the rest pose on each picture
     python rig_beetle1.py shot            # previews/beetle1_rig_shot.png and .gif: the shot on the rig
+    python rig_beetle1.py shot_fix        # previews/beetle1_rig_shot_fix.png and .gif: south, east and north on
+                                          # the rig with Henry's fixes (the sway, north hidden, east's hand)
     python rig_beetle1.py draw_shot DIR.. # PixelLab draws the shot's 8 frames per facing (3 generations
                                           # each); Henry, of the rig: "Yes, draw it"
     python rig_beetle1.py drawn           # previews/beetle1_ranged_rig.gif: the drawn shot, all eight facings,
@@ -217,6 +219,14 @@ W_UP = [0.0, 0.5, 1.0, 1.0, 1.0, 1.0, 0.55, 0.15]  # the slingshot arm, the slin
 W_LO = [0.0, 0.5, 1.0, 1.0, 1.0, 1.0, 0.3, 0.0]  # the drawing arm
 LO_FROM = ["rest", "aim", "aim", "drawing", "drawn", "drawn", "drawn", "drawn"]  # the drawing arm's pose
 LEAN = [0.0, 0.0, 0.0, -0.4, -0.7, 0.5, 0.2, 0.0]  # px the chest leans forward (+) or back (-)
+# Henry, of the shot drawn facing south: "south needs a little bit of sway, it's too still". So the upper body
+# sways across and rolls about the hips with the shot (Claude's numbers): toward the slingshot's side (+) as it
+# raises it, back as it draws, further back at the release's recoil, then home. The head moves about 1.8 px at
+# most; PixelLab draws less body motion than it is asked for (design/rigging.md). One rig for every facing:
+# facing east and west the sway runs toward and away from the camera and hardly shows.
+SWAY = [0.0, 0.5, 1.0, 0.6, -0.3, -1.0, -0.6, -0.2]  # px, to its left (+)
+ROLL_PER_PX = math.radians(3.0)  # roll about the hips, per px of sway
+ROLL_AXIS = 8.0  # the hips' height
 UP_CHAIN = ("upper_left_shoulder", "upper_left_elbow", "upper_left_hand", "sling_base", "sling_fork", "pouch")
 LO_CHAIN = ("lower_left_shoulder", "lower_left_elbow", "lower_left_hand")
 LEANS = {"chest": 1.0, "neck": 1.0, "head": 1.0, "antenna_left": 1.0, "antenna_right": 1.0, "shell_top": 1.0,
@@ -226,8 +236,30 @@ LEANS = {"chest": 1.0, "neck": 1.0, "head": 1.0, "antenna_left": 1.0, "antenna_r
          "leg_right_hip": 0.2}
 
 
-def pose3d(name: str, lean: float = 0.0) -> dict:
-    """The skeleton in one of the shot's poses, the chest leaning `lean` px."""
+def sway_weight(n: str) -> float:
+    """How much of the sway and roll a joint takes: the arms and tools ride the chest; the legs stay."""
+    if n.startswith(("upper_", "lower_", "sling_", "pouch", "stick_")):
+        return 1.0
+    if n.startswith("leg_"):
+        return 0.2 if n.endswith("_hip") else 0.1 if n.endswith("_knee") else 0.0
+    return {"body": 0.5, "rump": 0.5, "pelvis": 0.3}.get(n, 1.0)
+
+
+def pose3d(name: str, lean: float = 0.0, sway: float = 0.0) -> dict:
+    """The skeleton in one of the shot's poses, the chest leaning `lean` px and swaying `sway` px."""
+    out = _pose3d(name, lean)
+    if not sway:
+        return out
+    moved = {}
+    for n, (p, u, v, h) in out.items():
+        w = sway_weight(n)
+        v, a = v + w * sway, -w * sway * ROLL_PER_PX  # rolled the same way, so the head goes furthest
+        dh = h - ROLL_AXIS
+        moved[n] = (p, u, v * math.cos(a) - dh * math.sin(a), ROLL_AXIS + dh * math.cos(a) + v * math.sin(a))
+    return moved
+
+
+def _pose3d(name: str, lean: float = 0.0) -> dict:
     j = skeleton()
     out = {n: (p, u + lean * LEANS.get(n, 0.0), v, h) for n, (p, u, v, h) in j.items()}
     if name == "rest":
@@ -280,18 +312,46 @@ def frame2d(d: str, k: int | None) -> dict[str, tuple[float, float]]:
     if k is None:
         return rest
     a = _proj(d, pose3d("rest"))
-    lean = _proj(d, pose3d("rest", LEAN[k]))
+    lean = _proj(d, pose3d("rest", LEAN[k], SWAY[k]))
     out = {n: (rest[n][0] + lean[n][0] - a[n][0], rest[n][1] + lean[n][1] - a[n][1]) for n in rest}
+    inside = outline(d) if R.MIRROR.get(d, d) in HIDE else None
     for chain, w, pose in ((UP_CHAIN, W_UP[k], POSE[k]), (LO_CHAIN, W_LO[k], LO_FROM[k])):
         if not w or pose == "rest":
             continue
-        p = _proj(d, pose3d(pose, LEAN[k]))
+        p = _proj(d, pose3d(pose, LEAN[k], SWAY[k]))
         sh = chain[0]
         ox, oy = rest[sh][0] - a[sh][0], rest[sh][1] - a[sh][1]  # onto the pinned shoulder
         for n in chain[1:]:
             tx, ty = p[n][0] + ox, p[n][1] + oy
+            if inside:
+                tx, ty = tuck(inside, tx, ty, out["body"])
             out[n] = (out[n][0] + w * (tx - out[n][0]), out[n][1] + w * (ty - out[n][1]))
     return out
+
+
+# Henry, of the shot drawn facing north: "north needs the shell to obscure everything". Seen from behind, the
+# slingshot, its band and both arms that shoot it go behind the body: each pose's joint slides toward the
+# middle of the shell until it is TUCK px inside the standing picture's outline (as rigging.md's hidden legs
+# are), and the arms blend there from their places in the picture, so they swing in behind the shell and back.
+HIDE = {"north"}
+TUCK = 2
+
+
+def outline(d: str):
+    """A test for a point TUCK px or more inside the standing picture's outline."""
+    from PIL import ImageFilter
+    a = picture(d).getchannel("A").point(lambda v: 255 if v > 0 else 0).filter(ImageFilter.MinFilter(2 * TUCK + 1))
+    return lambda x, y: 0 <= x < CANVAS and 0 <= y < CANVAS and a.getpixel((int(x), int(y))) > 0
+
+
+def tuck(inside, x: float, y: float, to: tuple[float, float]) -> tuple[float, float]:
+    """(x, y) slid along the line to `to` until it is inside."""
+    n = max(math.hypot(to[0] - x, to[1] - y), 1e-6)
+    for step in range(0, int(2 * n) + 1):
+        px, py = x + (to[0] - x) * step / (2 * n), y + (to[1] - y) * step / (2 * n)
+        if inside(px, py):
+            return px, py
+    return to
 
 
 def near(d: str, j: dict) -> dict[str, float]:
@@ -312,12 +372,20 @@ CHAINS = {  # one side per whole limb, from where its end is when it matters
 MID = 2.0
 
 
+# Where Henry's eye overrules the geometry. Facing north the arms that shoot go behind the shell (HIDE), so
+# they're drawn behind it. Facing east, of the drawing hand, which the rig had behind the body as the far
+# lower arm: "east needs the second hand to move". So it's drawn in front, where it reaches up to the band,
+# pulls it back to the face and lets go.
+SIDE_OF = {"north": {"upper_left": "far", "lower_left": "far"}, "east": {"lower_left": "near"}}
+
+
 def sides(d: str) -> dict[str, str]:
     """near, far or mid for each limb, the slingshot with its arm and the stick with its arm."""
     out = {}
     for limb, (end, pose) in CHAINS.items():
         g = near(d, pose3d(pose))[end]
         out[limb] = "mid" if abs(g) <= MID else "near" if g > 0 else "far"
+    out.update(SIDE_OF.get(d, {}))
     return out
 
 
@@ -339,7 +407,7 @@ def keypoints(d: str, k: int | None = None) -> list[dict]:
     """Each joint on the canvas, its draw order (near 2, mid 1, far 0) and its depth (128 under the
     body's middle, higher toward the camera)."""
     pts = frame2d(d, k)
-    g = near(d, pose3d(POSE[k] if k is not None else "rest", LEAN[k] if k is not None else 0.0))
+    g = near(d, pose3d(POSE[k], LEAN[k], SWAY[k]) if k is not None else pose3d("rest"))
     s = sides(d)
     z = {"near": 2, "mid": 1, "far": 0}
     return [{"x": round(min(max(x / CANVAS, 0), 1), 4), "y": round(min(max(y / CANVAS, 0), 1), 4), "label": n,
@@ -413,35 +481,35 @@ def rest_sheet(scale: int = 8) -> Path:
     return p
 
 
-def shot_sheet(scale: int = 6) -> tuple[Path, Path]:
-    """The shot frame by frame over each picture (a row a facing), and the same moving, 10 fps."""
+def shot_sheet(dirs: list[str] = DIRS5, name: str = "beetle1_rig_shot", scale: int = 6) -> tuple[Path, Path]:
+    """The shot frame by frame over each picture (a row a facing), and the same moving, 8 fps."""
     font = ImageFont.truetype("arial.ttf", 16)
     w = CANVAS * scale
-    sheet = Image.new("RGBA", (w * FRAMES + 120, w * len(DIRS5) + 60), (40, 40, 48, 255))
+    sheet = Image.new("RGBA", (w * FRAMES + 120, w * len(dirs) + 60), (40, 40, 48, 255))
     dr = ImageDraw.Draw(sheet)
     dr.text((10, 6), "The 1x1 beetle: the slingshot shot on the rig, frames 0 to 7 (rest, aim, aim, drawing, drawn, "
             "release, lowering, lowering).", fill="white", font=font)
     dr.text((10, 30), LEGEND, fill="white", font=ImageFont.truetype("arial.ttf", 13))
-    for r, d in enumerate(DIRS5):
+    for r, d in enumerate(dirs):
         dr.text((8, 60 + r * w + w // 2), d, fill="yellow", font=font)
         for k in range(FRAMES):
             sheet.alpha_composite(draw(d, k, scale), (120 + k * w, 60 + r * w))
-    p1 = HERE / "previews" / "beetle1_rig_shot.png"
+    p1 = HERE / "previews" / f"{name}.png"
     sheet.save(p1)
     big = 7
     wb = CANVAS * big
     frames = []
     for t in range(FRAMES * 3):
         k = t % FRAMES
-        im = Image.new("RGBA", (wb * len(DIRS5), wb + 34), (40, 40, 48, 255))
+        im = Image.new("RGBA", (max(wb * len(dirs), 1060), wb + 34), (40, 40, 48, 255))
         dr = ImageDraw.Draw(im)
         dr.text((8, 6), f"1x1 beetle: the slingshot on the rig, frame {k}, 8 fps.  Blue near, green far, white beside; "
                 "orange the slingshot, pink its band, brown the stick.", fill="white", font=font)
-        for i, d in enumerate(DIRS5):
+        for i, d in enumerate(dirs):
             im.alpha_composite(draw(d, k, big), (i * wb, 34))
             dr.text((i * wb + 6, 38), d, fill="yellow", font=font)
         frames.append(im.convert("RGB"))
-    p2 = HERE / "previews" / "beetle1_rig_shot.gif"
+    p2 = HERE / "previews" / f"{name}.gif"
     frames[0].save(p2, save_all=True, append_images=frames[1:], duration=125, loop=0)
     print(p1, sheet.size)
     print(p2, frames[0].size)
@@ -458,13 +526,18 @@ ACT = ("shoots its slingshot: raises the slingshot in its upper hand and aims it
        "slingshot; the stick stays upright in its other hand; its two legs stay planted; no projectile, no effects")
 
 
+# Facing north the text says where it faces, as anim_beetle1.py's FACES do, and that the shell hides the shot.
+FACE = {"north": ("It is seen from behind: its back is toward the viewer and it faces away, up the picture; it never "
+                  "turns round, and its shell hides its arms and the slingshot as it shoots. It ")}
+
+
 def draw_shot(directions: list[str]) -> None:
     """PixelLab's skeleton animation draws the shot's FRAMES frames per facing from its standing
     picture, the pinned rest pose and the rig's poses: OUT/shot/<facing>/<k>.png."""
     import pl
     from run_pl import to_img
     for d in directions:
-        body = {"description": DESC, "action": ACT, "direction": d, "view": "high top-down",
+        body = {"description": DESC, "action": FACE.get(d, "") + ACT, "direction": d, "view": "high top-down",
                 "first_frame": pl.b64(STANCE / f"{d}.png"), "first_frame_keypoints": keypoints(d),
                 "rig": rig(d), "keypoints": [keypoints(d, k) for k in range(FRAMES)],
                 "template_id": "mannequin", "seed": 1, "no_background": True}
@@ -540,4 +613,5 @@ def drawn(scale: int = 4, hold: int = 5, reps: int = 2) -> Path:
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     {"fit": fit, "rest": rest_sheet, "shot": shot_sheet, "drawn": drawn,
+     "shot_fix": lambda: shot_sheet(["south", "east", "north"], "beetle1_rig_shot_fix"),
      "draw_shot": lambda: draw_shot([a for a in sys.argv[2:] if a in DIRS5])}.get(cmd, lambda: print(__doc__))()

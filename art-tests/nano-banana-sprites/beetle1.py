@@ -39,6 +39,8 @@ south-east, one picked, then PixelLab's eight-way turn for Henry to judge.
                                         # pair's picture of it given room (FLY_ROOM), to raw/beetle1/fly/
     python beetle1.py fly_extract       # those cut out on the pair's grid times FLY_ROOM: work/beetle1/fly/
     python beetle1.py sheet_fly [KIND..]  # previews/beetle1_fly_masters[_KINDS].png: each beside the standing pair
+    python beetle1.py sheet_fly_grid NAME OTHER  # previews/beetle1_fly_NAME_grid.png: a master on squashed pixels cut
+                                        # square and on its own pixels, beside the standing front and OTHER
 
 nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano
 Banana budget (gen.py).
@@ -634,8 +636,40 @@ FLY_TEXT["front2"] = (
     "image 1: the Y-shaped wooden slingshot in its upper hand on the right of the picture, the short wooden stick "
     "upright in its upper hand on the left of the picture, its two lower hands open and empty. The same face, "
     "antennae, body, colours and pixel style as image 1. " + FLY_TAIL)
+
+# Henry, of those: "front2_2 looks good, the one on top has artifacts ... the backs have a problem: the tools are
+# rendered in front of the wings which doesn't make sense". Claude's measure: given the standing back at full size as
+# image 2, Nano Banana drew every front2 on pixels 12.3 raw px wide but 10.2 tall, so the square cut on 12.3 dropped
+# one row in six (the stick and slingshot went); cut on their own grid they stand 1.2 times too tall. front3 is front2
+# with the standing back given at the same room as the front, so both are on one grid; front2sq asks for front2_2
+# itself redrawn on square pixels. back3 is back2 with the hind wings, on its back and nearest the viewer, drawn over
+# its arms and tools.
+FLY_TEXT["back3"] = (
+    "Crisp 16-bit pixel art game sprite: image 1 is a beetle-like alien foot soldier seen from behind, standing on the "
+    "ground, drawn small in the middle of the picture with empty space around it. Draw a flying version of the exact "
+    "same character, at the same size and in the same place, still seen from behind. It hovers upright in the air, as "
+    f"it stands, its two legs hanging down below it, feet off the ground. {FLY_CASES_BACK} Its four arms hold the "
+    "Y-shaped wooden slingshot in its upper hand on the left of the picture and the short wooden stick in its upper "
+    "hand on the right of the picture, its two lower hands empty. Seen from behind, the hind wings grow from its back, "
+    "between the viewer and its arms, so the wings are in front: wherever a wing crosses an arm, a hand, the slingshot "
+    "or the stick, the wing is drawn over it and hides it, and only the parts that reach past the wing's edge show. "
+    "The same head, antennae, body, colours and pixel style as image 1. " + FLY_TAIL)
+FLY_TEXT["front3"] = FLY_TEXT["front2"]
+FLY_TEXT["front2sq"] = (
+    "Crisp 16-bit pixel art game sprite: image 1 is a flying beetle-like alien foot soldier, but its pixels are "
+    "squashed, wider than they are tall. Image 2 shows the pixel size it should have. Draw image 1 again exactly: the "
+    "same pose, the same size and place in the picture, the same lilac hind wings, the same lifted spotted wing cases "
+    "with their blue stripe, the same four arms, wooden stick and Y-shaped slingshot, face, antennae, hanging legs and "
+    "colours; but on a strict grid of square pixels, each pixel exactly as big as image 2's. " + FLY_TAIL)
+# front2sq kept front2_2's squashed pixels. front4 copies front2_2's look (image 3) onto the room's square grid.
+FLY_TEXT["front4"] = FLY_TEXT["front2"].replace(
+    "Two thin antennae, no horn", "Image 3 is the flying version to copy: draw it as image 3 is drawn, its pose, "
+    "hind wings, and lifted wing cases with their bold violet spots and blue stripe, but on image 1's grid of square "
+    "pixels, each pixel exactly as big as image 1's, at image 1's size. Two thin antennae, no horn", 1)
 # Each kind's pictures: the standing view it redraws, given room; then any given as they are.
-FLY_INPUTS = {"back": ("back",), "front": ("front",), "back2": ("back",), "front2": ("front", RAW / f"{PAIR[0]}.jpg")}
+FLY_INPUTS = {"back": ("back",), "front": ("front",), "back2": ("back",), "front2": ("front", RAW / f"{PAIR[0]}.jpg"),
+              "back3": ("back",), "front3": ("front", "back"), "front2sq": (RAW / "fly" / "front2_2.jpg", "front"),
+              "front4": ("front", "back", RAW / "fly" / "front2_2.jpg")}
 
 
 def fly_ref(view: str) -> Path:
@@ -682,7 +716,79 @@ def fly_extract() -> None:
             info = nb.extract_file(raw, FLY_OUT / f"{raw.stem}.png", mode="sprite", pad=0, max_colors=EXTRACT_COLORS)
         finally:
             nb.detect_native_period = found
-        print(raw.stem, info["native_size"], f"grid {period:.2f} raw px a pixel")
+        own = drawn_grid(nb, raw, period)
+        warn = "  NOT SQUARE: its own grid differs" if max(abs(g / period - 1) for g in own) > 0.04 else ""
+        print(raw.stem, info["native_size"], f"grid {period:.2f} raw px a pixel; drawn on "
+              f"{own[0]:.2f} x {own[1]:.2f}{warn}")
+
+
+def drawn_grid(nb, raw: Path, period: float) -> tuple[float, float]:
+    """The raw drawing's own pixel width and height in raw px: the comb of its edges that lines up best, near the
+    grid it is cut on (a pixel's width 0.95 to 1.05 times it, its height 0.75 to 1.05 times it)."""
+    import numpy as np
+    im = Image.open(raw).convert("RGBA")
+    work = nb.remove_sprite_backdrop(im, nb.detect_mode_and_bg(im)[1])
+    bbox = work.getbbox()
+    gx, gy = nb.compute_edge_profiles(work, bbox)
+
+    def comb(sig, p):
+        sig = np.asarray(sig, float)
+        sig = sig - np.convolve(sig, np.ones(31) / 31, "same")
+        return max(sig[np.round(np.arange(ph, len(sig) - 1, p)).astype(int)].mean()
+                   for ph in np.linspace(0, p, 40, endpoint=False))
+
+    def best(sig, lo, hi):
+        ps = np.arange(period * lo, period * hi, 0.02)
+        return float(ps[int(np.argmax([comb(sig, p) for p in ps]))])
+
+    return best(gx[bbox[0]:bbox[2]], 0.95, 1.05), best(gy[bbox[1]:bbox[3]], 0.75, 1.05)
+
+
+def sheet_fly_grid(name: str, other: str, scale: int = 6) -> Path:
+    """previews/beetle1_fly_<name>_grid.png: master `name`, drawn on pixels that aren't square, as fly_extract cuts it
+    (on the walker's square grid) and as cut on its own pixels (work/beetle1/fly_own/), beside the standing front and
+    master `other`, feet on one line."""
+    import tempfile
+    spec = importlib.util.spec_from_file_location("nb_pixel", NB_PIXEL)
+    nb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nb)
+    period = nb.extract_file(RAW / "master_54.jpg", Path(tempfile.gettempdir()) / "beetle1_pick.png",
+                             mode="sprite", pad=0)["detected_block_px"] * FLY_ROOM
+    own = drawn_grid(nb, FLY_RAW / f"{name}.jpg", period)
+    found = nb.detect_native_period
+    (OUT / "fly_own").mkdir(parents=True, exist_ok=True)
+    nb.detect_native_period = lambda *a: (own[0], own[1], 1.0)
+    try:
+        nb.extract_file(FLY_RAW / f"{name}.jpg", OUT / "fly_own" / f"{name}.png", mode="sprite", pad=0,
+                        max_colors=EXTRACT_COLORS)
+    finally:
+        nb.detect_native_period = found
+    cells = [("standing front", OUT / f"{FLY_OF['front']}.png"),
+             (f"{name}, cut square", FLY_OUT / f"{name}.png"),
+             (f"{name}, its own pixels", OUT / "fly_own" / f"{name}.png"),
+             (other, FLY_OUT / f"{other}.png")]
+    ims = [(n, Image.open(q).convert("RGBA")) for n, q in cells]
+    ims = [(n, im.crop(im.getbbox())) for n, im in ims]
+    cw = max(im.width for _, im in ims) * scale + 30
+    ch = max(im.height for _, im in ims) * scale
+    font, small_font = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 18)
+    top = 70
+    out = Image.new("RGBA", (len(ims) * cw + 10, top + 30 + ch + 20), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    d.text((10, 8), f"{name} is drawn on pixels {own[0]:.1f} raw px wide but {own[1]:.1f} tall; the walker's grid is "
+           f"{period:.1f} square. x{scale}.", fill="white", font=font)
+    d.text((10, 36), "Cut square, one row in six is lost; on its own pixels it is clean but stands "
+           f"{own[0] / own[1]:.2f} times as tall.", fill="white", font=font)
+    d.rectangle((0, top + 26, out.width, out.height), fill=GROUND)
+    for k, (n, im) in enumerate(ims):
+        x = k * cw + 10
+        d.text((x, top), f"{n}: {im.width}x{im.height}", fill="white", font=small_font)
+        big = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+        out.alpha_composite(big, (x, top + 30 + ch - big.height))
+    path = HERE / "previews" / f"beetle1_fly_{name}_grid.png"
+    out.save(path)
+    print(path, out.size)
+    return path
 
 
 def sheet_fly(*kinds: str, scale: int = 4) -> Path:
@@ -724,4 +830,5 @@ if __name__ == "__main__":
      "turn": lambda: turn(*args[:3]), "front": lambda: front(int(args[0]), *args[1:2]), "front_extract": lambda: front_extract(*args[:1]),
      "redraw": lambda: redraw(args[0], int(args[1]), *args[2:3]), "sheet_native": lambda: sheet_native(*args), "sheet_turn": lambda: sheet_turn(*args),
      "turn_pair": lambda: turn_pair(*args[:1]), "sheet_pair": lambda: sheet_pair(*args),
-     "fly": lambda: fly(args[0], int(args[1])), "fly_extract": fly_extract, "sheet_fly": lambda: sheet_fly(*args)}.get(cmd, lambda: print(__doc__))()
+     "fly": lambda: fly(args[0], int(args[1])), "fly_extract": fly_extract, "sheet_fly": lambda: sheet_fly(*args),
+     "sheet_fly_grid": lambda: sheet_fly_grid(*args)}.get(cmd, lambda: print(__doc__))()

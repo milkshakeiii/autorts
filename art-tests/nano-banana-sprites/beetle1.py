@@ -38,7 +38,7 @@ south-east, one picked, then PixelLab's eight-way turn for Henry to judge.
     python beetle1.py fly VIEW N        # Nano Banana draws N flying masters seen from VIEW (back, front), from the
                                         # pair's picture of it given room (FLY_ROOM), to raw/beetle1/fly/
     python beetle1.py fly_extract       # those cut out on the pair's grid times FLY_ROOM: work/beetle1/fly/
-    python beetle1.py sheet_fly         # previews/beetle1_fly_masters.png: each beside the standing pair
+    python beetle1.py sheet_fly [KIND..]  # previews/beetle1_fly_masters[_KINDS].png: each beside the standing pair
 
 nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano
 Banana budget (gen.py).
@@ -602,6 +602,42 @@ FLY_TEXT = {
               "empty. The same face, antennae, body, colours and pixel style as image 1. " + FLY_TAIL)}
 
 
+# Henry, of those six: "on the back images, the wings got too small, and on the front ones, they lost their spots"
+# (his "wings" here, as for the 2x2's stripe, are the wing cases). Claude's read: lifted high in a V, the backs' wing
+# cases are seen end-on and shrink; the fronts show their plain undersides. So back2 keeps them as big as standing,
+# lifted only a little and tilted out so their spotted outer faces still show; front2 gets the standing back as image
+# 2 for the cases' spots and stripe, and turns them so their outer faces show from the front.
+FLY_CASES_BACK = ("Its two domed bone-white wing cases stay exactly as big as in image 1, each as long as its back and "
+                  "together as wide as its whole body, with all their violet crystal spots and the blue team stripe along "
+                  "the inner edge of each; they are lifted only a little and parted at the middle, tilted outward like a "
+                  "ladybug's, so they still show their whole spotted outer faces and still cover most of its back. From "
+                  "under them its pale lilac hind wings unfold, long and broad, each about one and a half times as long "
+                  "as a wing case, spread out wide to both sides into the empty space around it.")
+FLY_TEXT["back2"] = (
+    "Crisp 16-bit pixel art game sprite: image 1 is a beetle-like alien foot soldier seen from behind, standing on the "
+    "ground, drawn small in the middle of the picture with empty space around it. Draw a flying version of the exact "
+    "same character, at the same size and in the same place, still seen from behind. It hovers upright in the air, as "
+    f"it stands, its two legs hanging down below it, feet off the ground. {FLY_CASES_BACK} All four arms are free and "
+    "show, held out from its body as in image 1: the Y-shaped wooden slingshot in its upper hand on the left of the "
+    "picture, the short wooden stick upright in its upper hand on the right of the picture, its two lower hands open "
+    "and empty. The same head, antennae, body, colours and pixel style as image 1. " + FLY_TAIL)
+FLY_TEXT["front2"] = (
+    "Crisp 16-bit pixel art game sprite: image 1 is a beetle-like alien foot soldier seen from the front, standing on "
+    "the ground, drawn small in the middle of the picture with empty space around it; image 2 is the same soldier seen "
+    "from behind. Draw a flying version of the exact same character as image 1, at the same size and in the same "
+    "place, still seen from the front, its face and pale chest toward the viewer. It hovers upright in the air, as it "
+    "stands, its two legs hanging down below it, feet off the ground. Behind it its two domed bone-white wing cases, "
+    "exactly as big as in image 2, are lifted and held open above its shoulders and out to its sides, turned so their "
+    "outer faces show toward the viewer, with the same violet crystal spots and blue team stripe as in image 2. From "
+    "under them its pale lilac hind wings unfold, long and broad, each about one and a half times as long as a wing "
+    "case, spread out wide to both sides behind it. All four arms are free and show, held out from its body as in "
+    "image 1: the Y-shaped wooden slingshot in its upper hand on the right of the picture, the short wooden stick "
+    "upright in its upper hand on the left of the picture, its two lower hands open and empty. The same face, "
+    "antennae, body, colours and pixel style as image 1. " + FLY_TAIL)
+# Each kind's pictures: the standing view it redraws, given room; then any given as they are.
+FLY_INPUTS = {"back": ("back",), "front": ("front",), "back2": ("back",), "front2": ("front", RAW / f"{PAIR[0]}.jpg")}
+
+
 def fly_ref(view: str) -> Path:
     """The pair's raw picture of `view` at FLY_ROOM of its size, in the middle of an empty magenta picture."""
     im = Image.open(RAW / f"{FLY_OF[view]}.jpg").convert("RGB")
@@ -615,15 +651,16 @@ def fly_ref(view: str) -> Path:
 
 
 def fly(view: str, n: int) -> None:
-    """Nano Banana draws n flying masters seen from `view`: raw/beetle1/fly/<view>_<i>.jpg, then fly_extract."""
+    """Nano Banana draws n flying masters of kind `view` (FLY_TEXT): raw/beetle1/fly/<view>_<i>.jpg, then
+    fly_extract."""
     import gen
-    ref = fly_ref(view)
+    ref = [fly_ref(x) if isinstance(x, str) else x for x in FLY_INPUTS[view]]
     FLY_RAW.mkdir(parents=True, exist_ok=True)
     for _ in range(n):
         i = 1
         while list(FLY_RAW.glob(f"{view}_{i}.*g")):
             i += 1
-        gen.generate(FLY_TEXT[view], FLY_RAW / f"{view}_{i}.png", aspect_ratio="1:1", inputs=[ref],
+        gen.generate(FLY_TEXT[view], FLY_RAW / f"{view}_{i}.png", aspect_ratio="1:1", inputs=ref,
                      tag=f"beetle1_fly_{view}_{i}")
     fly_extract()
 
@@ -648,11 +685,13 @@ def fly_extract() -> None:
         print(raw.stem, info["native_size"], f"grid {period:.2f} raw px a pixel")
 
 
-def sheet_fly(scale: int = 4) -> Path:
-    """previews/beetle1_fly_masters.png: the standing pair, then each flying master, x`scale` on the ground
-    colour, feet on one line; and the raw pictures as drawn, small, under them."""
+def sheet_fly(*kinds: str, scale: int = 4) -> Path:
+    """previews/beetle1_fly_masters.png (with kinds: beetle1_fly_masters_<kinds>.png): the standing pair, then
+    each flying master of those kinds (all, without), x`scale` on the ground colour, feet on one line; and the raw
+    pictures as drawn, small, under them."""
     stands = [(f"standing {v}", Image.open(OUT / f"{FLY_OF[v]}.png").convert("RGBA")) for v in ("front", "back")]
-    flies = [(p.stem, Image.open(p).convert("RGBA")) for p in sorted(FLY_OUT.glob("*_*.png"))]
+    flies = [(p.stem, Image.open(p).convert("RGBA")) for p in sorted(FLY_OUT.glob("*_*.png"))
+             if not kinds or p.stem.rsplit("_", 1)[0] in kinds]
     cells = [(n, im.crop(im.getbbox())) for n, im in stands + flies]
     cw = max(im.width for _, im in cells) * scale + 20
     ch = max(im.height for _, im in cells) * scale
@@ -673,7 +712,7 @@ def sheet_fly(scale: int = 4) -> Path:
         out.alpha_composite(big, (x, top + 24 + ch + 4 - big.height))
     for k, r in enumerate(raws):
         out.paste(r, ((k + len(stands)) * cw + 10, top + ch + 50))
-    path = HERE / "previews" / "beetle1_fly_masters.png"
+    path = HERE / "previews" / ("beetle1_fly_masters" + ("_" + "_".join(kinds) if kinds else "") + ".png")
     out.save(path)
     print(path, out.size)
     return path
@@ -685,4 +724,4 @@ if __name__ == "__main__":
      "turn": lambda: turn(*args[:3]), "front": lambda: front(int(args[0]), *args[1:2]), "front_extract": lambda: front_extract(*args[:1]),
      "redraw": lambda: redraw(args[0], int(args[1]), *args[2:3]), "sheet_native": lambda: sheet_native(*args), "sheet_turn": lambda: sheet_turn(*args),
      "turn_pair": lambda: turn_pair(*args[:1]), "sheet_pair": lambda: sheet_pair(*args),
-     "fly": lambda: fly(args[0], int(args[1])), "fly_extract": fly_extract, "sheet_fly": sheet_fly}.get(cmd, lambda: print(__doc__))()
+     "fly": lambda: fly(args[0], int(args[1])), "fly_extract": fly_extract, "sheet_fly": lambda: sheet_fly(*args)}.get(cmd, lambda: print(__doc__))()

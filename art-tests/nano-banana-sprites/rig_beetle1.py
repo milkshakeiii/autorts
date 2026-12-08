@@ -25,7 +25,8 @@ body leans back a little at full draw and forward at the release; the stick stay
                                           # each); Henry, of the rig: "Yes, draw it"
     python rig_beetle1.py drawn           # previews/beetle1_ranged_rig.gif: the drawn shot, all eight facings,
                                           # and previews/beetle1_ranged_rig.png: each frame beside the rig's
-    python rig_beetle1.py redrawn DIR..   # previews/beetle1_ranged_rig_redraw.gif: first draws beside the redraws
+    python rig_beetle1.py redrawn DIR.. [vN]  # previews/beetle1_ranged_rig_redraw[_vN].gif: the draws before
+                                          # (first, or vN) beside the ones in use
 
 The standing pictures are raw/pixellab/beetle1/stance (anim_beetle1.py stance, east replaced by
 nb_1), 48 px square. The west side is the east side mirrored.
@@ -650,15 +651,16 @@ def drawn(scale: int = 4, hold: int = 5, reps: int = 2) -> Path:
     return gif
 
 
-def redrawn(dirs: list[str], scale: int = 5, hold: int = 5, reps: int = 3) -> Path:
-    """previews/beetle1_ranged_rig_redraw.gif: each facing's first draw (<facing>_v1) beside the one in use."""
+def redrawn(dirs: list[str], before: str = "v1", scale: int = 5, hold: int = 5, reps: int = 3) -> Path:
+    """previews/beetle1_ranged_rig_redraw.gif: each facing's draw before (<facing>_v1 unless `before` says)
+    beside the one in use; for a later draw, ..._redraw_<before>.gif."""
     import numpy as np
     import check as ck
     font = ck.soldier.font(15)
     cols = []
     for d in dirs:
         st = np.asarray(Image.open(STANCE / f"{d}.png").convert("RGBA"))
-        for tag, folder in (("first", f"{d}_v1"), ("again", d)):
+        for tag, folder in ((f"before ({before})" if before != "v1" else "first", f"{d}_{before}"), ("again", d)):
             seq = [np.asarray(Image.open(OUT / "shot" / folder / f"{k}.png").convert("RGBA")) for k in range(FRAMES)]
             cols.append((f"{d}, {tag}", [st] * hold + seq * reps))
     TOP, PAD = 22, 6
@@ -677,7 +679,7 @@ def redrawn(dirs: list[str], scale: int = 5, hold: int = 5, reps: int = 3) -> Pa
             b = ck.up(seq[t], scale)
             im.paste(b, (x0, y0 + TOP), b)
         out.append(im)
-    path = HERE / "previews" / "beetle1_ranged_rig_redraw.gif"
+    path = HERE / "previews" / ("beetle1_ranged_rig_redraw" + (f"_{before}" if before != "v1" else "") + ".gif")
     ck.save_gif(out, path, 1000 // ck.FPS)
     print(path, out[0].size)
     return path
@@ -688,5 +690,6 @@ if __name__ == "__main__":
     {"fit": fit, "rest": rest_sheet, "shot": shot_sheet, "drawn": drawn,
      "shot_fix": lambda: shot_sheet(["south", "east", "north"], "beetle1_rig_shot_fix"),
      "shot_east": lambda: shot_sheet(["east"], "beetle1_rig_shot_east"),
-     "redrawn": lambda: redrawn([a for a in sys.argv[2:] if a in DIRS5]),
+     "redrawn": lambda: redrawn([a for a in sys.argv[2:] if a in DIRS5],
+                                next((a for a in sys.argv[2:] if a[:1] == "v" and a[1:].isdigit()), "v1")),
      "draw_shot": lambda: draw_shot([a for a in sys.argv[2:] if a in DIRS5])}.get(cmd, lambda: print(__doc__))()

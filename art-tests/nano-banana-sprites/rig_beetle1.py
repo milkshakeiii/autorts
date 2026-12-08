@@ -22,6 +22,7 @@ body leans back a little at full draw and forward at the release; the stick stay
     python rig_beetle1.py shot_east       # previews/beetle1_rig_shot_east.png and .gif: east, its near lower hand
                                           # drawing the band
     python rig_beetle1.py scoop           # previews/beetle1_rig_scoop.png and .gif: the scoop (its work) on the rig
+    python rig_beetle1.py scoop_fix       # previews/beetle1_rig_scoop_fix.png and .gif: east and north-east changed
     python rig_beetle1.py draw_scoop DIR..# PixelLab draws the scoop's 8 frames per facing (3 generations each)
     python rig_beetle1.py drawn_scoop     # previews/beetle1_work_rig.gif and .png, as drawn does for the shot
     python rig_beetle1.py draw_shot DIR.. # PixelLab draws the shot's 8 frames per facing (3 generations
@@ -404,7 +405,13 @@ SCOOP_SEQ = {"left": [None, "reach", "dig", "up", "up", None, None, None],
 SCOOP_W = {"left": [0.0, 1.0, 1.0, 1.0, 0.3, 0.0, 0.0, 0.0], "right": [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.3]}
 # Facing east only the near lower arm is in the picture, and a far hand brought out to work drew no hand (the
 # shot's lesson, rigging.md). So facing east the near hand scoops in both halves of the loop; the far arm rests.
-SCOOPER = {"east": "right"}
+# Henry, of the first draw: "northeast: hand teleports through back of shell" (the far hand crossed 8 px behind
+# the shell to reach forward). So facing north-east too the near hand does both scoops and the far arm rests.
+SCOOPER = {"east": "right", "north-east": "right"}
+# Henry, of the first draw: "east: hands don't move". The near hand rests out in front facing east, so reaching
+# and digging moved it 1 to 3 px. Where one hand scoops it sweeps a quarter circle instead: out straight ahead,
+# down in front of its knees, back up to its chest, each 5 to 7 px from the last on the picture.
+SCOOP_HAND_ONE = {"reach": (6.0, -0.5, -1.0), "dig": (1.5, -1.0, -6.0), "up": (1.5, -2.5, 1.0)}
 HIDE_SCOOP = {"north"}  # seen from behind, the shell hides the scooping hands, as it hides the shot
 
 
@@ -487,7 +494,7 @@ def scoop_pose(k: int, side: str, d: str) -> tuple[dict, float]:
     l1 = math.dist(sk[sh][1:], sk[el][1:])
     l2 = math.dist(sk[el][1:], sk[ha][1:])
     s3 = j[sh][1:]
-    du, dv, dh = SCOOP_HAND[step]
+    du, dv, dh = (SCOOP_HAND_ONE if SCOOPER.get(R.MIRROR.get(d, d)) else SCOOP_HAND)[step]
     elbow, hand = ik(s3, (s3[0] + du, s3[1] + sgn * dv, s3[2] + dh), l1, l2, (-0.5, sgn * 1.0, 0.0))
     j[el] = (sh, *elbow)
     j[ha] = (el, *hand)
@@ -666,17 +673,21 @@ def rest_sheet(scale: int = 8) -> Path:
 
 SHEET_TITLE = {"shot": ("the slingshot shot", "rest, aim, aim, drawing, drawn, release, lowering, lowering"),
                "scoop": ("the scoop, its work", "rest, left reaches, digs, scoops up, right reaches, digs, scoops up, "
-                                            "rising")}
+                                            "rising"),
+               "scoop_one": ("the scoop, its work, the near hand scooping twice",
+                             "rest, reaches out, down, up, out, down, up, rising")}
 
 
 def shot_sheet(dirs: list[str] = DIRS5, name: str = "beetle1_rig_shot", scale: int = 6,
-               act: str = "shot") -> tuple[Path, Path]:
-    """The act frame by frame over each picture (a row a facing), and the same moving, 8 fps."""
+               act: str = "shot", title: str = "") -> tuple[Path, Path]:
+    """The act frame by frame over each picture (a row a facing), and the same moving, 8 fps; titled
+    as SHEET_TITLE[title or act]."""
+    title = title or act
     font = ImageFont.truetype("arial.ttf", 16)
     w = CANVAS * scale
     sheet = Image.new("RGBA", (w * FRAMES + 120, w * len(dirs) + 60), (40, 40, 48, 255))
     dr = ImageDraw.Draw(sheet)
-    dr.text((10, 6), f"The 1x1 beetle: {SHEET_TITLE[act][0]} on the rig, frames 0 to 7 ({SHEET_TITLE[act][1]}).",
+    dr.text((10, 6), f"The 1x1 beetle: {SHEET_TITLE[title][0]} on the rig, frames 0 to 7 ({SHEET_TITLE[title][1]}).",
             fill="white", font=font)
     dr.text((10, 30), LEGEND, fill="white", font=ImageFont.truetype("arial.ttf", 13))
     for r, d in enumerate(dirs):
@@ -692,7 +703,7 @@ def shot_sheet(dirs: list[str] = DIRS5, name: str = "beetle1_rig_shot", scale: i
         k = t % FRAMES
         im = Image.new("RGBA", (max(wb * len(dirs), 1060), wb + 34), (40, 40, 48, 255))
         dr = ImageDraw.Draw(im)
-        dr.text((8, 6), f"1x1 beetle: {SHEET_TITLE[act][0]} on the rig, frame {k}, 8 fps.  Blue near, green far, "
+        dr.text((8, 6), f"1x1 beetle: {SHEET_TITLE[title][0]} on the rig, frame {k}, 8 fps.  Blue near, green far, "
                 "white beside; orange the slingshot, pink its band, brown the stick.", fill="white", font=font)
         for i, d in enumerate(dirs):
             im.alpha_composite(draw(d, k, big, act=act), (i * wb, 34))
@@ -730,14 +741,20 @@ ACT_OF = {"east": ("shoots its slingshot: holds the slingshot out ahead in its f
 
 # The scoop's words, as the shot's: what it does, facing north that the shell hides it, facing east that the near
 # lower hand does it (SCOOPER).
-ACT_SCOOP = ("works the ground: bends forward a little and with its two lower hands, one after the other, reaches "
-             "down in front of its feet, digs in and scoops up a handful to its belly; then it straightens up; the "
-             "slingshot and the stick stay in its upper hands; its two legs stay planted; no effects")
+# Henry, of the first draw: "south-east: unwanted dirt" (a brown lump by its feet, from "scoops up a handful"). So
+# the hands stay empty and the ground bare.
+ACT_SCOOP = ("works: bends forward a little and with its two lower hands, one after the other, reaches down in "
+             "front of its feet and sweeps the open hand back up to its belly, as if scooping; then it straightens "
+             "up; its hands stay empty and the ground stays bare; the slingshot and the stick stay in its upper "
+             "hands; its two legs stay planted; no effects")
 FACE_SCOOP = {"north": ("It is seen from behind: its back is toward the viewer and it faces away, up the picture; it "
                         "never turns round, and its shell hides its arms as it works. It ")}
-ACT_OF_SCOOP = {"east": ("works the ground: bends forward a little; its near lower hand reaches down in front of its "
-                         "feet, digs in and scoops up a handful to its belly, twice; then it straightens up; the "
-                         "slingshot and the stick stay in its upper hands; its two legs stay planted; no effects")}
+ONE_HAND = ("works: bends forward a little; its near lower hand swings out straight ahead, down in front of its "
+            "knees and back up to its chest, twice, as if scooping; {far}then it straightens up; its hands stay "
+            "empty and the ground stays bare; the slingshot and the stick stay in its upper hands; its two legs stay "
+            "planted; no effects")
+ACT_OF_SCOOP = {"east": ONE_HAND.format(far=""),
+                "north-east": ONE_HAND.format(far="its far arms stay still, hidden behind its shell; ")}
 WORDS = {"shot": (FACE, ACT_OF, ACT), "scoop": (FACE_SCOOP, ACT_OF_SCOOP, ACT_SCOOP)}
 
 
@@ -833,9 +850,10 @@ def drawn(scale: int = 4, hold: int = 5, reps: int = 2, act: str = "shot") -> Pa
     return gif
 
 
-def redrawn(dirs: list[str], before: str = "v1", scale: int = 5, hold: int = 5, reps: int = 3) -> Path:
-    """previews/beetle1_ranged_rig_redraw.gif: each facing's draw before (<facing>_v1 unless `before` says)
-    beside the one in use; for a later draw, ..._redraw_<before>.gif."""
+def redrawn(dirs: list[str], before: str = "v1", scale: int = 5, hold: int = 5, reps: int = 3,
+            act: str = "shot") -> Path:
+    """previews/beetle1_ranged_rig_redraw.gif (the scoop: beetle1_work_rig_redraw.gif): each facing's draw
+    before (<facing>_v1 unless `before` says) beside the one in use; for a later draw, ..._redraw_<before>.gif."""
     import numpy as np
     import check as ck
     font = ck.soldier.font(15)
@@ -843,7 +861,7 @@ def redrawn(dirs: list[str], before: str = "v1", scale: int = 5, hold: int = 5, 
     for d in dirs:
         st = np.asarray(Image.open(STANCE / f"{d}.png").convert("RGBA"))
         for tag, folder in ((f"before ({before})" if before != "v1" else "first", f"{d}_{before}"), ("again", d)):
-            seq = [np.asarray(Image.open(OUT / "shot" / folder / f"{k}.png").convert("RGBA")) for k in range(FRAMES)]
+            seq = [np.asarray(Image.open(OUT / act / folder / f"{k}.png").convert("RGBA")) for k in range(FRAMES)]
             cols.append((f"{d}, {tag}", [st] * hold + seq * reps))
     TOP, PAD = 22, 6
     cw, ch = CANVAS * scale, CANVAS * scale + TOP
@@ -852,7 +870,8 @@ def redrawn(dirs: list[str], before: str = "v1", scale: int = 5, hold: int = 5, 
         im = Image.new("RGB", (len(cols) * (cw + PAD) + PAD, ch + 2 * PAD + 26), (30, 30, 30))
         dr = ImageDraw.Draw(im)
         k = "standing" if t < hold else f"frame {(t - hold) % FRAMES}"
-        dr.text((PAD, 4), f"1x1 beetle: the slingshot, first draw and drawn again from the changed rig, {k}. "
+        what = "the slingshot" if act == "shot" else "the scoop"
+        dr.text((PAD, 4), f"1x1 beetle: {what}, first draw and drawn again, {k}. "
                 f"x{scale}, 10 fps", fill=(240, 240, 240), font=font)
         for i, (name, seq) in enumerate(cols):
             x0, y0 = PAD + i * (cw + PAD), 26 + PAD
@@ -861,7 +880,7 @@ def redrawn(dirs: list[str], before: str = "v1", scale: int = 5, hold: int = 5, 
             b = ck.up(seq[t], scale)
             im.paste(b, (x0, y0 + TOP), b)
         out.append(im)
-    path = HERE / "previews" / ("beetle1_ranged_rig_redraw" + (f"_{before}" if before != "v1" else "") + ".gif")
+    path = HERE / "previews" / (f"{DRAWN[act][2]}_redraw" + (f"_{before}" if before != "v1" else "") + ".gif")
     ck.save_gif(out, path, 1000 // ck.FPS)
     print(path, out[0].size)
     return path
@@ -873,8 +892,10 @@ if __name__ == "__main__":
      "shot_fix": lambda: shot_sheet(["south", "east", "north"], "beetle1_rig_shot_fix"),
      "shot_east": lambda: shot_sheet(["east"], "beetle1_rig_shot_east"),
      "scoop": lambda: shot_sheet(DIRS5, "beetle1_rig_scoop", act="scoop"),
+     "scoop_fix": lambda: shot_sheet(["east", "north-east"], "beetle1_rig_scoop_fix", act="scoop", title="scoop_one"),
      "redrawn": lambda: redrawn([a for a in sys.argv[2:] if a in DIRS5],
-                                next((a for a in sys.argv[2:] if a[:1] == "v" and a[1:].isdigit()), "v1")),
+                                next((a for a in sys.argv[2:] if a[:1] == "v" and a[1:].isdigit()), "v1"),
+                                act="scoop" if "scoop" in sys.argv[2:] else "shot"),
      "draw_shot": lambda: draw_shot([a for a in sys.argv[2:] if a in DIRS5]),
      "draw_scoop": lambda: draw_shot([a for a in sys.argv[2:] if a in DIRS5], "scoop"),
      "drawn_scoop": lambda: drawn(act="scoop")}.get(cmd, lambda: print(__doc__))()

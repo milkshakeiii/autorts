@@ -666,7 +666,7 @@ fn level_3_raids_workers_whose_army_is_away() {
     };
     let (mut riders, rider) = with(&|u| {
         u.speed = 6.0;
-        u.start_count = 13;
+        u.start_count = 20;
     });
     // The riders' base shoots, so they're safe at home but can't win an attack.
     let mut shot = riders.units.iter().find(|u| u.id == rider).unwrap().attacks[0].clone();
@@ -691,22 +691,82 @@ fn level_3_raids_workers_whose_army_is_away() {
     // The guards' walk: to the corner that's neither side's.
     let away = Pos::new(home.x, theirs.y);
     let before = workers(&g);
-    let (mut out, mut most) = (None, 0);
-    while g.world.tick < 8 * 60 * 24 {
+    // When it went, with how many of the army, and how things stood when it
+    // was back: their workers, and the riders lost meanwhile.
+    let (mut out, mut most, mut back) = (None, 0, None);
+    while g.world.tick < 8 * 60 * 24 && back.is_none() {
         if g.world.tick == 100 * 24 {
             g.order_move_units(&fighters(&g, 2), away);
         }
         crate::matches::step(&mut g, &mut bots);
         let t = bots[0].tactics.as_ref().unwrap();
         let raiding = g.world.units.iter().filter(|u| u.owner == 1 && t.raiding(u.id)).count();
-        if raiding > 0 && out.is_none() {
-            out = Some(g.world.tick / 24);
+        match out {
+            None if raiding > 0 => out = Some((g.world.tick / 24, fighters(&g, 1).len())),
+            Some((_, riders)) if raiding == 0 => back = Some((workers(&g), riders - fighters(&g, 1).len())),
+            _ => {}
         }
         most = most.max(raiding);
     }
-    let out = out.expect("a raid went out");
-    eprintln!("raid out at {out}s, {most} units; their workers {before} -> {}", workers(&g));
+    let (out, _) = out.expect("a raid went out");
+    let (left, lost) = back.expect("and came back");
+    eprintln!("raid out at {out}s, {most} units; their workers {before} -> {left}; riders lost meanwhile {lost}");
     assert!(most <= 4, "a few units, not the army: {most}");
-    assert!(workers(&g) + 2 <= before, "{before} -> {}", workers(&g));
-    assert!(fighters(&g, 1).len() >= 12, "and they came home: {}", fighters(&g, 1).len());
+    assert!(left + 2 <= before, "{before} -> {left}");
+    assert!(lost <= 1, "{lost}");
+}
+
+/// Henry, 2026-12-07: "I'd prefer if the units sat still while idle rather
+/// than making jiggly clumps". An army waiting at home stands still once it's
+/// there, at level 3. (Before, each unit was sent back to the one spot the
+/// moment it stopped, and that spot was the middle of a building.)
+#[test]
+fn an_army_waiting_at_home_stands_still() {
+    use autorts_sim::terrain::{Pos, TILE};
+    let moving = |bot: &str| -> (usize, usize) {
+        let s = Setup::new([1, 0], [bot, "idle"], 5, 3);
+        let (mut g, mut bots) = s.start().unwrap();
+        let (sx, sy) = g.start_tile(1).unwrap();
+        let (ling, hydra) = (g.world.kind_index("zergling").unwrap(), g.world.kind_index("hydralisk").unwrap());
+        // A known enemy army keeps this one at home.
+        let (ex, ey) = g.start_tile(2).unwrap();
+        let marine = g.world.kind_index("marine").unwrap();
+        for i in 0..120 {
+            g.spawn_unit(2, marine, Pos::tile_center(ex - 4 + i % 12, ey - 4 + i / 12));
+        }
+        let run = |g: &mut autorts_sim::game::Game, bots: &mut [crate::Bot; 2], seconds: u64| {
+            for _ in 0..seconds * 24 {
+                crate::matches::step(g, bots);
+            }
+        };
+        // A small army against that waits at home, once its scout has
+        // looked. Two minutes, to have got to its place:
+        let mine: Vec<u32> = (0..16).map(|i| g.spawn_unit(1, if i < 12 { ling } else { hydra }, Pos::tile_center(sx + 8 + i % 4, sy + 8 + i / 4))).collect();
+        run(&mut g, &mut bots, 120);
+        // (Not the scouts, who are out.)
+        let t = bots[0].tactics.as_ref().unwrap();
+        let mine: Vec<u32> = mine.into_iter().filter(|&id| g.world.unit(id).is_some() && !t.is_scout(id)).collect();
+        assert!(t.mode == crate::tactics::Mode::Gather && mine.len() >= 6, "{:?} {}", t.mode, mine.len());
+        // Ten seconds, looked at every second: who keeps moving? (One shove
+        // from a scout setting off doesn't count.)
+        let at = |g: &autorts_sim::game::Game| -> Vec<Pos> { mine.iter().map(|&id| g.world.unit(id).unwrap().pos).collect() };
+        let mut restless = vec![0; mine.len()];
+        let mut was = at(&g);
+        for _ in 0..10 {
+            run(&mut g, &mut bots, 1);
+            let now = at(&g);
+            for (i, (a, b)) in was.iter().zip(&now).enumerate() {
+                restless[i] += (a.dist(*b) > (TILE / 16) as i64) as u32;
+            }
+            was = now;
+        }
+        assert_eq!(bots[0].tactics.as_ref().unwrap().mode, crate::tactics::Mode::Gather);
+        let t = bots[0].tactics.as_ref().unwrap();
+        (restless.iter().zip(&mine).filter(|&(&r, &id)| r >= 5 && !t.is_scout(id)).count(), mine.len())
+    };
+    let (old, n) = moving("tactics2");
+    let (new, m) = moving("tactics3");
+    eprintln!("units waiting at home and still moving: {old} of {n} at level 2, {new} of {m} at level 3");
+    assert!(old >= 5, "the clump used to jiggle: {old}");
+    assert_eq!(new, 0);
 }

@@ -150,6 +150,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - The AI's micro can improve (2026-12-07): "running away low-HP units for them to heal, harassing workers, better focus first/rock paper scissors fire, etc." Henry chose a micro round (bot v3) before the socket-filling mode, and added kiting to it ("And kiting").
 - Wishlist (2026-12-07): a fourth worker build mode, **collaborate**, "which works like stays but multiple workers can build the same building at once"; and "you can buy extra build speed on your builders."
 - Selecting, in a match (2026-12-07): "units show their basic stats when you have one unit selected, and box-selection works on enemy units if the box only contains enemy units (same as most RTSs)".
+- Idle units should stand still (2026-12-07): "i'm not sure if this is strictly a bug but I'd prefer if the units sat still while idle rather than making jiggly clumps".
 
 ## Open questions
 

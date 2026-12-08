@@ -632,7 +632,47 @@ impl Tactics {
         match self.mode {
             Mode::Gather => {
                 self.objective = self.defend_at.or(threat_at).unwrap_or(rally);
-                let close = if threat_at.is_some() || self.defend_at.is_some() { 2 * T } else { 3 * T + (fighters.len() as i64).min(60) * T / 12 };
+                let mut close = if threat_at.is_some() || self.defend_at.is_some() { 2 * T } else { 3 * T + (fighters.len() as i64).min(60) * T / 12 };
+                if self.level >= 3 && threat_at.is_none() {
+                    // (Henry, 2026-12-07: "I'd prefer if the units sat still
+                    // while idle rather than making jiggly clumps".) The place
+                    // to stand is never inside a building, which nothing can
+                    // get to: it's just outside, on the enemy's side.
+                    let to = self.objective;
+                    let area: i64 = fighters.iter().filter_map(|&id| g.world.unit(id)).map(|u| (g.world.kinds[u.kind].radius as i64).pow(2)).sum();
+                    // (About the room the army takes up, standing together.)
+                    let room = area.isqrt() * 13 / 10;
+                    let inside = g.buildings.iter().filter(|b| b.owner == me).find(|b| {
+                        let k = &g.building_kinds[b.kind];
+                        let (x0, y0) = (b.x * TILE, b.y * TILE);
+                        to.x >= x0 && to.y >= y0 && to.x < x0 + k.w * TILE && to.y < y0 + k.h * TILE
+                    });
+                    if let Some(b) = inside {
+                        let k = &g.building_kinds[b.kind];
+                        let c = g.building_center(b);
+                        let out = k.w.max(k.h) as i64 * T / 2 + T / 2 + room / 2;
+                        let d = c.dist(intel.enemy_home).max(1);
+                        let stand = Pos::new(c.x + ((intel.enemy_home.x - c.x) as i64 * out / d) as i32, c.y + ((intel.enemy_home.y - c.y) as i64 * out / d) as i32);
+                        let (tx, ty) = stand.tile();
+                        if !g.world.is_blocked(tx, ty) {
+                            self.objective = stand;
+                        }
+                    }
+                    // Near enough is where the whole army has room: any nearer
+                    // and they'd push at each other for a spot for ever. A unit
+                    // that gets that near stops there.
+                    let to = self.objective;
+                    close = close.max(T + room);
+                    let there: Vec<u32> = fighters
+                        .iter()
+                        .copied()
+                        .filter(|&id| !self.scouts.contains_key(&id))
+                        .filter(|&id| g.fighter(id).is_some_and(|f| f.target.is_none() && f.order == Order::AttackMove(to)) && g.world.unit(id).is_some_and(|u| u.pos.dist(to) <= close))
+                        .collect();
+                    if !there.is_empty() {
+                        g.order_stop_units(&there);
+                    }
+                }
                 if self.sim {
                     // Nobody chases off across the map: a fighter that's got far
                     // from where the army is wanted, and isn't at a base either,

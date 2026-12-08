@@ -31,6 +31,8 @@ south-east, one picked, then PixelLab's eight-way turn for Henry to judge.
     python beetle1.py turn PICK [DIR [native]]  # PixelLab's eight-way turn from a pick facing DIR: its
                                                 # _small extract, or with native, the master as drawn
     python beetle1.py sheet_turn PICK.. # previews/beetle1_turn.png, a row per pick, then the scout and 2x2
+    python beetle1.py turn_pair [TRY]   # PixelLab's eight-way turn from Henry's pair (PAIR): front as south, back as north
+    python beetle1.py sheet_pair TRY..  # previews/beetle1_turn.png, a row per try of turn_pair
     python beetle1.py sheet_native N[=NOTE]..  # previews/beetle1_native.png: masters as drawn, each with its
                                                # note, beside the scout and 2x2
 
@@ -388,6 +390,89 @@ def turn(pick: str, facing: str = "south-east", size: str = "small") -> None:
     print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
+# Henry (2026-12-07), of the pairs back54w2a_1 + front54u2a_1 and back54w3a_1 + front54u3a_1: "w/u 3a".
+PAIR = ("back54w3a_1", "front54u3a_1")
+# BODY as the pair is drawn: both tools in the upper hands (Henry: "let's have both the implements be held in the
+# upper hands, left and right"), the lower hands empty.
+PAIR_BODY = BODY.replace("One of its upper hands holds a small Y-shaped wooden slingshot; one of its lower hands holds a "
+                         "short plain wooden stick. ",
+                         "One upper hand holds a small Y-shaped wooden slingshot and the other upper hand a short plain "
+                         "wooden stick, held upright; its two lower hands are open and empty. ")
+assert PAIR_BODY != BODY
+
+
+def pair_dir(attempt: str = "") -> Path:
+    return TURNS / ("rotate_pair" + (f"_{attempt}" if attempt else ""))
+
+
+def turn_pair(attempt: str = "") -> None:
+    """PixelLab's eight-way turn from Henry's pair: the front as south (first_frame) and the back as north
+    (direction_images), each as drawn on a CANVAS px square, feet 85% down, so PixelLab invents neither the
+    face nor the back. Henry: "i don't want pixelLab to have to invent the fact and torso"."""
+    import pl
+    from run_pl import to_img
+    out = pair_dir(attempt)
+    out.mkdir(parents=True, exist_ok=True)
+    given = {}
+    for d, stem in (("north", PAIR[0]), ("south", PAIR[1])):
+        im = Image.open(OUT / f"{stem}.png").convert("RGBA")
+        im = im.crop(im.getbbox())
+        canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
+        canvas.paste(im, ((CANVAS - im.width) // 2, round(0.85 * CANVAS) - im.height))
+        canvas.save(out / f"given_{d}.png")
+        given[d] = canvas
+    body = {"first_frame": pl.b64(out / "given_south.png"), "first_frame_direction": "south",
+            "direction_images": {"north": pl.b64(out / "given_north.png")}, "description": PAIR_BODY,
+            "view": "high top-down", "no_background": True}  # view: required with direction_images; the 2x2's fly redraw's
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"beetle1_turn_pair{attempt}")
+    j = pl.wait(r["background_job_id"])
+    for d, x in zip(DIRS8, j["last_response"]["images"]):
+        im = to_img(x)
+        im.save(out / f"{d}.png")
+        if d in given:  # what came back for those given should be them, unchanged
+            same = im.size == given[d].size and list(im.getdata()) == list(given[d].getdata())
+            print(d, "returned unchanged" if same else "came back changed")
+    print("saved", out, "usage", r.get("usage"), j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def sheet_pair(*attempts: str) -> Path:
+    """A row per try of turn_pair: its eight facings clockwise from south, x4 on the ground colour, feet on
+    one line, then the front and back it was given; then the scout and the 2x2 for scale."""
+    S, top, gap = 4, 70, 30
+    rows = []
+    for a in attempts or ("",):
+        src = pair_dir(a)
+        row = [(d, Image.open(src / f"{d}.png").convert("RGBA")) for d in DIRS8]
+        row += [(f"given {d}", Image.open(src / f"given_{d}.png").convert("RGBA")) for d in ("south", "north")]
+        rows.append((a, [(d, im.crop(im.getbbox())) for d, im in row]))
+    cw = max(im.width for _, row in rows for _, im in row) * S + 24
+    ch = max(im.height for _, row in rows for _, im in row) * S
+    font, small_font = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
+    out = Image.new("RGBA", (10 * cw + 10, top + len(rows) * (ch + 2 * gap + 10)), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    d.text((10, 8), f"The 1x1 beetle: PixelLab's eight-way turn from your pick, {PAIR[1]} as south and {PAIR[0]} "
+           "as north,", fill="white", font=font)
+    d.text((10, 36), "clockwise from south, labelled as PixelLab returned them; x4, not resampled; last, the two "
+           "it was given.", fill="white", font=font)
+    y = top
+    for a, row in rows:
+        d.text((10, y), f"try {a}" if a else "the turn", fill=(255, 230, 0), font=font)
+        y += gap
+        d.rectangle((0, y, out.width, y + ch + gap - 6), fill=(146, 124, 88, 255))
+        for k, (name, im) in enumerate(row):
+            x = k * cw + 10
+            d.text((x, y + 2), name, fill="white", font=small_font)
+            big = im.resize((im.width * S, im.height * S), Image.NEAREST)
+            out.alpha_composite(big, (x, y + gap - 6 + ch - big.height))
+        y += ch + gap + 10
+    out = with_scale(out, S)
+    path = HERE / "previews" / "beetle1_turn.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
 def sheet_turn(*picks: str) -> Path:
     """A row per pick: its eight facings clockwise from south, x4 on the ground colour, feet on
     one line, then the pick itself. A pick named master_<n>_native is turn's from the master as
@@ -475,4 +560,5 @@ if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
     {"draw": lambda: draw(int(args[0]) if args else 1, *args[1:3]), "small": small, "sheet": sheet,
      "turn": lambda: turn(*args[:3]), "front": lambda: front(int(args[0]), *args[1:2]), "front_extract": lambda: front_extract(*args[:1]),
-     "redraw": lambda: redraw(args[0], int(args[1]), *args[2:3]), "sheet_native": lambda: sheet_native(*args), "sheet_turn": lambda: sheet_turn(*args)}.get(cmd, lambda: print(__doc__))()
+     "redraw": lambda: redraw(args[0], int(args[1]), *args[2:3]), "sheet_native": lambda: sheet_native(*args), "sheet_turn": lambda: sheet_turn(*args),
+     "turn_pair": lambda: turn_pair(*args[:1]), "sheet_pair": lambda: sheet_pair(*args)}.get(cmd, lambda: print(__doc__))()

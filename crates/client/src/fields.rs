@@ -115,7 +115,7 @@ pub fn choices(key: &str) -> Option<&'static [&'static str]> {
 
 /// Keys that are wires, or not for the panel.
 fn hidden(key: &str) -> bool {
-    matches!(key, "id" | "kind" | "note" | "cost_rule_exempt" | "trains" | "requires" | "buildings" | "into" | "units" | "modeled_on" | "layout" | "research" | "upgrades")
+    matches!(key, "id" | "kind" | "note" | "cost_rule_exempt" | "trains" | "requires" | "buildings" | "into" | "units" | "modeled_on" | "layout" | "research" | "upgrades" | "socket" | "skin" | "template" | "template_about" | "team_color")
 }
 
 /// The label for a key.
@@ -558,6 +558,9 @@ pub struct Context<'a> {
     /// size and placement it has, and whether it trains anything that one
     /// does.
     pub upgraded_from: Option<(String, bool)>,
+    /// A template's socket (Henry, 2026-12-08): its wires and start count stay
+    /// as they are, so what would change them isn't offered.
+    pub sockets: bool,
 }
 
 pub fn rows(v: &Value, kind: ItemKind, cx: &Context) -> Vec<Row> {
@@ -586,6 +589,13 @@ pub fn rows(v: &Value, kind: ItemKind, cx: &Context) -> Vec<Row> {
                 }
             }
             ("collection_speed", _) if cx.upgraded_from.is_some() && t.get("on_node").and_then(Value::as_str).is_none_or(|n| n == "none") => {}
+            // A socket's start count is the template's.
+            ("start_count", x) if cx.sockets => {
+                let n = x.as_integer().unwrap_or(0);
+                if n > 0 {
+                    out.push(row(0, format!("IN PLAY AT START: {n}"), Field::Note));
+                }
+            }
             ("attack", Value::Array(a)) => {
                 for (i, at) in a.iter().enumerate() {
                     let p = vec![key("attack"), Seg::Index(i)];
@@ -597,14 +607,19 @@ pub fn rows(v: &Value, kind: ItemKind, cx: &Context) -> Vec<Row> {
                 for (i, ab) in a.iter().enumerate() {
                     let p = vec![key("ability"), Seg::Index(i)];
                     let kind = ab.get("kind").and_then(Value::as_str).unwrap_or("").replace('_', " ").to_uppercase();
-                    out.push(row(0, kind, Field::Header { remove: Some(p.clone()) }));
+                    // In a socket, an ability that carries a wire stays.
+                    let remove = (!(cx.sockets && carries_a_wire(ab))).then(|| p.clone());
+                    out.push(row(0, kind, Field::Header { remove }));
                     ability_rows(&mut out, ab, &p, cx);
                 }
             }
             ("effects", Value::Array(a)) if kind == ItemKind::Research => {
                 for (i, e) in a.iter().enumerate() {
                     let p = vec![key("effects"), Seg::Index(i)];
-                    out.push(row(0, format!("EFFECT {}", i + 1), Field::Header { remove: Some(p.clone()) }));
+                    // In a socket, an effect on units is a wire, and stays.
+                    let wired = e.get("units").and_then(Value::as_array).is_some_and(|u| !u.is_empty());
+                    let remove = (!(cx.sockets && wired)).then(|| p.clone());
+                    out.push(row(0, format!("EFFECT {}", i + 1), Field::Header { remove }));
                     plain_rows(&mut out, e, &p, 1, &["stat", "add"]);
                 }
             }
@@ -650,8 +665,10 @@ pub fn rows(v: &Value, kind: ItemKind, cx: &Context) -> Vec<Row> {
         }
         ItemKind::Building => {
             out.push(row(0, "", Field::Button(Act::Push(vec![key("attack")], new_attack()))));
-            out.push(row(0, "", Field::Button(Act::AddResearch)));
-            out.push(row(0, "", Field::Button(Act::AddUpgrade)));
+            if !cx.sockets {
+                out.push(row(0, "", Field::Button(Act::AddResearch)));
+                out.push(row(0, "", Field::Button(Act::AddUpgrade)));
+            }
         }
         ItemKind::Research => {
             let units = t.get("effects").and_then(Value::as_array).and_then(|a| a.first()).and_then(|e| e.get("units")).cloned().unwrap_or(Value::Array(Vec::new()));
@@ -749,12 +766,17 @@ fn ability_rows(out: &mut Vec<Row>, v: &Value, p: &Path, cx: &Context) {
                 let mut up = path.clone();
                 up.push(key("unit"));
                 let current = sm.get("unit").and_then(Value::as_str).unwrap_or("");
-                out.push(choice_of(1, "SUMMONS", up, cx.unit_ids, current, false));
+                if cx.sockets {
+                    out.push(row(1, format!("SUMMONS {}", name_in(cx.unit_ids, current)), Field::Note));
+                } else {
+                    out.push(choice_of(1, "SUMMONS", up, cx.unit_ids, current, false));
+                }
                 let mut cp = path.clone();
                 cp.push(key("count"));
                 let value = sm.get("count").and_then(Value::as_integer).unwrap_or(1) as f64;
                 out.push(row(1, "HOW MANY", Field::Number { path: cp, spec: spec("count").unwrap(), value }));
             }
+            ("at", Value::String(b)) if cx.sockets => out.push(row(1, format!("GATHERS AT {}", name_in(cx.building_ids, b)), Field::Note)),
             ("at", Value::String(b)) => out.push(choice_of(1, "GATHERS AT", path, cx.building_ids, b, true)),
             _ => leaf(out, k, &t[k], &path, 1),
         }
@@ -769,12 +791,31 @@ fn ability_rows(out: &mut Vec<Row>, v: &Value, p: &Path, cx: &Context) {
     let mut rp = p.clone();
     rp.push(key("research"));
     let current = t.get("research").and_then(Value::as_str).unwrap_or("none");
+    if cx.sockets {
+        // (A socket's wires stay as they are.)
+        if current != "none" {
+            out.push(row(1, format!("UNLOCKED BY {}", name_in(cx.research_ids, current)), Field::Note));
+        }
+        return;
+    }
     out.push(choice_of(1, "UNLOCKED BY", rp, cx.research_ids, current, true));
     if kind == "gather" && !t.contains_key("at") {
         let mut ap = p.clone();
         ap.push(key("at"));
         out.push(choice_of(1, "GATHERS AT", ap, cx.building_ids, "none", true));
     }
+}
+
+/// An id's name, upper case, from a list of ids with their names.
+fn name_in(ids: &[(String, String)], id: &str) -> String {
+    ids.iter().find(|(i, _)| i == id).map_or(id, |(_, n)| n.as_str()).to_uppercase()
+}
+
+/// Whether an ability (as a value) carries a wire: building, gathering at a
+/// building, turning into a unit, summoning one, or waiting on a research.
+fn carries_a_wire(ab: &Value) -> bool {
+    let kind = ab.get("kind").and_then(Value::as_str).unwrap_or("");
+    ab.get("research").is_some() || kind == "build" || kind == "transform" || ab.get("at").is_some() || ab.get("summons").is_some()
 }
 
 /// A choice among ids, shown by name; with `none`, first comes NONE (the key
@@ -845,7 +886,7 @@ mod tests {
     use autorts_sim::data::{Faction, TERRAN_TOML, Unit};
 
     fn cx() -> Context<'static> {
-        Context { research_ids: &[], building_ids: &[], unit_ids: &[], upgraded_from: None }
+        Context { research_ids: &[], building_ids: &[], unit_ids: &[], upgraded_from: None, sockets: false }
     }
 
     #[test]

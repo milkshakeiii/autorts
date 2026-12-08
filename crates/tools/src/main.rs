@@ -42,6 +42,7 @@ fn main() -> ExitCode {
         Some("plans") => plans(),
         Some("replay") => replays(&args[1..]),
         Some("points") => points(&args[1..]),
+        Some("templates") => templates(),
         Some("bench-fight") => bench_fight(args.get(1).and_then(|a| a.parse().ok()).unwrap_or(200)),
         Some("movement-frames") => match args.get(1) {
             Some(dir) => movement_frames(PathBuf::from(dir), args.get(2).and_then(|a| a.parse().ok()).unwrap_or(60)),
@@ -51,7 +52,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("usage: tools check-data [DIR] | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | points [FILE...] [--lab] | fights | bench-fight [PER SIDE] | duel | duel-levels [NEW OLD] | plans | replay FILE... | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
+            eprintln!("usage: tools check-data [DIR] | templates | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | points [FILE...] [--lab] | fights | bench-fight [PER SIDE] | duel | duel-levels [NEW OLD] | plans | replay FILE... | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
             ExitCode::FAILURE
         }
     }
@@ -208,6 +209,34 @@ fn check_data(dir: PathBuf) -> ExitCode {
             Err(e) => problems.push(e),
         }
     }
+    // The socket templates: sound, every item in a socket, and nothing worth
+    // more than its socket allows.
+    let levers = autorts_sim::points::Levers::standard();
+    let tdir = dir.join("templates");
+    let mut tfiles: Vec<PathBuf> = std::fs::read_dir(&tdir).map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect()).unwrap_or_default();
+    tfiles.sort();
+    for path in &tfiles {
+        let name = format!("templates/{}", path.file_name().unwrap().to_string_lossy());
+        match read(path).and_then(|t| Faction::parse(&t).map_err(|e| format!("{name}: {e}"))) {
+            Ok(f) => {
+                summary.push(format!("template {} ({} units, {} buildings)", f.faction.name, f.units.len(), f.buildings.len()));
+                problems.extend(check_faction(&f, &rules).into_iter().filter(|p| p.kind != autorts_sim::check::Kind::CostRule).map(|p| format!("{name}: {p}")));
+                if f.faction.template.is_none() {
+                    problems.push(format!("{name}: not marked as a template"));
+                }
+                let socketed = autorts_sim::templates::sockets(&f).len();
+                let items = f.units.len() + f.buildings.iter().map(|b| 1 + b.research.len()).sum::<usize>();
+                if socketed != items {
+                    problems.push(format!("{name}: {} of {items} items have no socket", items - socketed));
+                }
+                let rep = autorts_sim::points::report(&levers, &f, &rules);
+                for (_, _, n, pts, max) in autorts_sim::templates::over(&f, &rep) {
+                    problems.push(format!("{name}: {n} is worth {pts:.1}, over its socket's {max}"));
+                }
+            }
+            Err(e) => problems.push(e),
+        }
+    }
     if problems.is_empty() {
         println!("data OK: {}", summary.join(", "));
         ExitCode::SUCCESS
@@ -218,6 +247,56 @@ fn check_data(dir: PathBuf) -> ExitCode {
         println!("{} problem(s)", problems.len());
         ExitCode::FAILURE
     }
+}
+
+/// Makes the socket templates in `data/templates/` (see
+/// `autorts_sim::templates`): Brood War's Terran and Zerg from the factions in
+/// `data/`, the others from their outlines.
+fn templates() -> ExitCode {
+    use autorts_sim::templates::{brood_war_zerg, fit, from_outline, from_real};
+    let levers = autorts_sim::points::Levers::standard();
+    let rules = Rules::parse(autorts_sim::data::RULES_TOML).expect("rules");
+    let terran = Faction::parse(autorts_sim::data::TERRAN_TOML).expect("terran");
+    let zerg = Faction::parse(autorts_sim::data::ZERG_TOML).expect("zerg");
+    let header = |from: &str| format!("# A socket template, made by `cargo run -p autorts-tools -- templates` from {from}.\n# Don't edit it by hand: change that, and make it again.\n\n");
+    let mut made: Vec<(&str, Faction, String)> = vec![
+        (
+            "brood_war_terran",
+            from_real(&terran, "Brood War Terran", "StarCraft: Brood War (1998), the Terran: versatile infantry, vehicles from the Factory and ships from the Starport, each with an add-on; SCVs that stay to build.", "Brood War", &levers, &rules),
+            header("data/terran.toml"),
+        ),
+        (
+            "brood_war_zerg",
+            from_real(&brood_war_zerg(&zerg), "Brood War Zerg", "StarCraft: Brood War (1998), the Zerg: everything hatches at the Hatchery, which upgrades into a Lair and a Hive; Drones are used up by what they build; Overlords give supply.", "Brood War", &levers, &rules),
+            header("data/zerg.toml, with Lair, Hive and Greater Spire as upgrades"),
+        ),
+    ];
+    for name in ["brood_war_protoss", "warcraft_3_human"] {
+        let path = format!("data/templates/outlines/{name}.toml");
+        match read(Path::new(&path)).and_then(|t| from_outline(&t).map_err(|e| format!("{path}: {e}"))) {
+            Ok(f) => made.push((name, f, header(&path))),
+            Err(e) => {
+                eprintln!("{e}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    let mut ok = true;
+    for (name, mut f, head) in made {
+        let raised = fit(&mut f, &levers, &rules);
+        let problems: Vec<String> = check_faction(&f, &rules).into_iter().filter(|p| p.kind != autorts_sim::check::Kind::CostRule).map(|p| p.to_string()).collect();
+        let path = format!("data/templates/{name}.toml");
+        if let Err(e) = std::fs::write(&path, format!("{head}{}", f.to_toml())) {
+            eprintln!("can't write {path}: {e}");
+            return ExitCode::FAILURE;
+        }
+        println!("{path}: {} units, {} buildings; costs raised to fit: {}", f.units.len(), f.buildings.len(), if raised.is_empty() { "none".to_string() } else { raised.join(", ") });
+        for p in &problems {
+            println!("  problem: {p}");
+            ok = false;
+        }
+    }
+    if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
 /// Half the units for each side, a mix of kinds, sent somewhere new every 10 seconds.

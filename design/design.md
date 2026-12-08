@@ -154,6 +154,8 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - **Buildings can upgrade into other buildings** (2026-12-07, reversing "tempting, but I'd say no for v1"): "I think it's important for conceptually organizing your building plan. let's add it. buildings can become other buildings by researching an upgrade, and unlike units, they keep their old things they could build when they upgrade."
   - Terran and Zerg stay as they are, with Lair, Hive and Greater Spire as separate buildings (2026-12-07): "no need to go back and change Zerg."
 - Next after upgrades: the socket-filling mode, "with the sockets based on real RTS teams that we know of, including upgrades" (2026-12-07).
+- **What a socket fixes** (2026-12-08): Henry chose "All but kind and wires": a socket fixes whether it's a unit, building, research or upgrade, its wires, how many start in play, and its point maximum; the player sets everything else (stats, attacks, abilities, movement, size, cost, name), and it can't go over the maximum. Asked for with it: "Try to make the UI user-friendly and leave a spot for unit sprite previews and color choices (team color + individual unit skin colors)".
+  - Research is a socket too (2026-12-08): "And a research tech counts as a rectangle."
 
 ## Open questions
 

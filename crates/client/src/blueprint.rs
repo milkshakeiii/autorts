@@ -23,8 +23,10 @@ use autorts_sim::data::{Faction, RULES_TOML, Rules, TERRAN_TOML, ZERG_TOML};
 use autorts_sim::edit::{self, Node, Wire, WireKind};
 use autorts_sim::points::{Flag, Item, Kind, Levers, Report, report, snap_costs};
 use autorts_sim::rng::Rng;
+use autorts_sim::templates;
 use toml::Value;
 
+use crate::colors;
 use crate::fields::{self, Act, Context, Field, ItemKind, Path, Row, Seg, Spec};
 use crate::font::{ADVANCE, text, text_scaled, text_width};
 use crate::palette::{self, Index};
@@ -51,6 +53,10 @@ const ROW_H: i32 = 11;
 /// Where a row's value starts, from the panel's left.
 const VALUE_X: i32 = 150;
 const VALUE_W: i32 = PANEL_W - VALUE_X - 8;
+/// Where the team colors start, in the bar under the top.
+const TEAM_X: i32 = PANEL_X - 8 * 14 - 4;
+/// The preview of a unit or building at the top of the panel.
+const PREVIEW: i32 = 52;
 /// Pixels of dragging per step of a number.
 const PX_PER_STEP: i32 = 3;
 
@@ -84,6 +90,27 @@ enum Drag {
     Scrub { node: Node, path: Path, spec: Spec, x0: i32, v0: f64, moved: bool },
 }
 
+/// Why a change wasn't made.
+#[derive(Debug, Clone, PartialEq)]
+enum Refused {
+    /// The data can't take it.
+    Data(String),
+    /// It would change a template's wires, start counts or sockets.
+    Fixed,
+    /// It would take an item over its socket's maximum.
+    Over { name: String, max: f64 },
+}
+
+impl Refused {
+    fn text(&self) -> String {
+        match self {
+            Refused::Data(s) => s.clone(),
+            Refused::Fixed => "A TEMPLATE'S WIRES AND START COUNTS STAY AS THEY ARE".into(),
+            Refused::Over { name, max } => format!("THAT WOULD TAKE {name} OVER ITS SOCKET'S MAXIMUM, {max:.0} POINTS"),
+        }
+    }
+}
+
 /// What a typed text goes to.
 #[derive(Debug, Clone, PartialEq)]
 enum Target {
@@ -103,6 +130,8 @@ pub enum Source {
     New,
     Builtin(usize),
     File(PathBuf),
+    /// A socket template, to fill in (Henry, 2026-12-08).
+    Template(usize),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -123,6 +152,8 @@ pub enum Top {
     Back,
     AddUnit,
     AddBuilding,
+    /// One of the team colors.
+    Team(usize),
 }
 
 pub struct Editor {
@@ -190,7 +221,9 @@ impl Editor {
     /// The screen, with the faction last saved, or a new one.
     pub fn open_last(replays: &FsPath) -> Editor {
         let dir = factions_dir(replays);
-        let mut e = Editor::with(edit::minimal_kit(), None, dir.clone(), replays.to_path_buf());
+        // With nothing saved yet, the first socket template.
+        let first = templates::template(0).unwrap_or_else(edit::minimal_kit);
+        let mut e = Editor::with(first, None, dir.clone(), replays.to_path_buf());
         if let Some((_, Source::File(p))) = e.saved().into_iter().next() {
             e.open(&Source::File(p));
             e.message = None;
@@ -278,6 +311,17 @@ impl Editor {
         raised.len()
     }
 
+    /// Whether this is a template's sockets being filled in (Henry, 2026-12-08):
+    /// the rectangles, wires and start counts stay, and each item's points stay
+    /// within its socket's maximum.
+    pub fn sockets(&self) -> bool {
+        self.faction.faction.template.is_some()
+    }
+
+    fn socket(&self, n: &Node) -> Option<&autorts_sim::data::Socket> {
+        templates::socket(&self.faction, n)
+    }
+
     fn exists(&self, n: &Node) -> bool {
         match n {
             Node::Unit(id) => self.faction.unit(id).is_some(),
@@ -331,7 +375,10 @@ impl Editor {
     }
 
     fn open_list(&self) -> Vec<(String, Source)> {
-        let mut v = vec![("NEW (THE MINIMAL KIT)".to_string(), Source::New), ("TERRAN (A COPY)".into(), Source::Builtin(0)), ("ZERG (A COPY)".into(), Source::Builtin(1))];
+        let mut v: Vec<(String, Source)> = templates::names().into_iter().enumerate().map(|(i, n)| (format!("NEW: FILL IN {}", n.to_uppercase()), Source::Template(i))).collect();
+        v.push(("NEW FREE-FORM: THE MINIMAL KIT (UNDER DEVELOPMENT)".to_string(), Source::New));
+        v.push(("FREE-FORM: A COPY OF TERRAN".into(), Source::Builtin(0)));
+        v.push(("FREE-FORM: A COPY OF ZERG".into(), Source::Builtin(1)));
         v.extend(self.saved());
         v
     }
@@ -342,6 +389,13 @@ impl Editor {
         }
         let (faction, file) = match src {
             Source::New => (edit::minimal_kit(), None),
+            Source::Template(i) => match templates::template(*i) {
+                Some(f) => (f, None),
+                None => {
+                    self.say("THAT TEMPLATE IS BROKEN");
+                    return;
+                }
+            },
             Source::Builtin(i) => {
                 let mut f = Faction::parse(if *i == 0 { TERRAN_TOML } else { ZERG_TOML }).expect("built in");
                 f.faction.name = format!("{} copy", f.faction.name);
@@ -541,7 +595,71 @@ impl Editor {
     /// Changes the item through its value. A change the data can't take is
     /// refused, and said why.
     fn change(&mut self, n: &Node, f: impl FnOnce(&mut Value)) {
-        let Some((mut v, kind)) = self.value_of(n) else { return };
+        if let Err(e) = self.try_change(n, f) {
+            self.say(e.text());
+        }
+    }
+
+    /// Sets a number. In a template, one that would take an item over its
+    /// socket's maximum stops at the last step that doesn't.
+    fn set_number(&mut self, n: &Node, path: &Path, spec: Spec, x: f64) {
+        match self.try_change(n, |v| fields::set_number(v, path, spec, x)) {
+            Ok(()) => {}
+            Err(Refused::Over { name, max }) => {
+                let now = self.value_of(n).and_then(|(v, _)| fields::get(&v, path).and_then(|x| x.as_float().or(x.as_integer().map(|i| i as f64))));
+                let Some(now) = now else { return };
+                let step = spec.step.max(1e-6);
+                let steps = ((x - now) / step).round() as i64;
+                // The furthest step towards it that's allowed.
+                let (mut good, mut bad) = (0i64, steps);
+                while (bad - good).abs() > 1 {
+                    let mid = good + (bad - good) / 2;
+                    let ok = self.would_take(n, |v| fields::set_number(v, path, spec, now + mid as f64 * step));
+                    if ok { good = mid } else { bad = mid }
+                }
+                if good != 0 {
+                    let _ = self.try_change(n, |v| fields::set_number(v, path, spec, now + good as f64 * step));
+                }
+                self.say(format!("{name} IS AT ITS SOCKET'S MAXIMUM, {max:.0} POINTS"));
+            }
+            Err(e) => self.say(e.text()),
+        }
+    }
+
+    /// Whether a change would be taken, leaving everything as it is.
+    fn would_take(&mut self, n: &Node, f: impl FnOnce(&mut Value)) -> bool {
+        let (faction, report, problems, wires, dirty, message) = (self.faction.clone(), self.report.clone(), self.problems.clone(), self.wires.clone(), self.dirty, self.message.clone());
+        let ok = self.try_change(n, f).is_ok();
+        (self.faction, self.report, self.problems, self.wires, self.dirty, self.message) = (faction, report, problems, wires, dirty, message);
+        ok
+    }
+
+    /// A change, or why not. In a template it mustn't change a wire, a start
+    /// count or a socket, nor take anything over its socket's maximum; if it
+    /// would, everything's left as it was.
+    fn try_change(&mut self, n: &Node, f: impl FnOnce(&mut Value)) -> Result<(), Refused> {
+        let before = self.sockets().then(|| (self.faction.clone(), templates::fixed(&self.faction)));
+        self.apply(n, f).map_err(Refused::Data)?;
+        let Some((faction, fixed)) = before else { return Ok(()) };
+        let refused = if templates::fixed(&self.faction) != fixed {
+            Some(Refused::Fixed)
+        } else {
+            templates::over(&self.faction, &self.report).into_iter().next().map(|(_, _, name, _, max)| Refused::Over { name: name.to_uppercase(), max })
+        };
+        match refused {
+            Some(r) => {
+                self.faction = faction;
+                let message = self.message.clone();
+                self.changed();
+                self.message = message;
+                Err(r)
+            }
+            None => Ok(()),
+        }
+    }
+
+    fn apply(&mut self, n: &Node, f: impl FnOnce(&mut Value)) -> Result<(), String> {
+        let Some((mut v, kind)) = self.value_of(n) else { return Ok(()) };
         let before = v.clone();
         f(&mut v);
         // What depends on what changed follows it, so the item stays valid.
@@ -567,8 +685,9 @@ impl Editor {
         match ok {
             Ok(()) => {
                 self.changed();
+                Ok(())
             }
-            Err(e) => self.say(format!("THAT CAN'T BE: {e}")),
+            Err(e) => Err(format!("THAT CAN'T BE: {e}")),
         }
     }
 
@@ -599,20 +718,21 @@ impl Editor {
             }),
             _ => None,
         };
-        let mut rows = fields::rows(&v, kind, &Context { research_ids: &r, building_ids: &b, unit_ids: &u, upgraded_from });
-        // Each ability's own points, on its title.
+        let mut rows = fields::rows(&v, kind, &Context { research_ids: &r, building_ids: &b, unit_ids: &u, upgraded_from, sockets: self.sockets() });
+        // Each ability's own points, on its title (the titles come in the
+        // abilities' order).
         if let Node::Unit(id) = n
             && let Some(unit) = self.faction.unit(id)
         {
             let combat = self.item(n).map_or(0.0, |i| i.combat);
+            let mut next = 0;
             for row in &mut rows {
-                if let Field::Header { remove: Some(path) } = &row.field
-                    && let [Seg::Key(k), Seg::Index(i)] = path.as_slice()
-                    && k == "ability"
-                    && let Some(a) = unit.abilities.get(*i)
-                {
+                let Some(a) = unit.abilities.get(next) else { break };
+                let title = v.get("ability").and_then(|x| x.get(next)).and_then(|x| x.get("kind")).and_then(Value::as_str).unwrap_or("").replace('_', " ").to_uppercase();
+                if matches!(row.field, Field::Header { .. }) && row.indent == 0 && row.label == title {
                     let (r, b) = autorts_sim::points::ability_part(&self.levers, unit, a, combat);
                     row.label = if a.research().is_some() { format!("{}: {:.0} (IN ITS RESEARCH)", row.label, r + b) } else { format!("{}: {:.0}", row.label, r + b) };
+                    next += 1;
                 }
             }
         }
@@ -635,7 +755,9 @@ impl Editor {
         out.push(Row { indent: 0, label: "WIRED TO".into(), field: Field::Header { remove: None } });
         for w in mine {
             let (other, rel) = if w.from == *n { (&w.to, outward(w.kind)) } else { (&w.from, inward(w.kind)) };
-            out.push(Row { indent: 0, label: rel.into(), field: Field::Link { node: other.clone(), wire: Some(w.clone()) } });
+            // (A template's wires can't be cut.)
+            let wire = (!self.sockets()).then(|| w.clone());
+            out.push(Row { indent: 0, label: rel.into(), field: Field::Link { node: other.clone(), wire } });
         }
         for r in research {
             out.push(Row { indent: 0, label: "RESEARCH HERE".into(), field: Field::Link { node: r, wire: None } });
@@ -660,9 +782,37 @@ impl Editor {
     /// The panel's fixed top, above the rows.
     fn panel_head_h(&self) -> i32 {
         match &self.sel {
-            Sel::Node(n) => 36 + 10 * self.item_lines(n).len() as i32,
+            Sel::Node(n) => 12 + Self::top_block_h(n) + 10 * self.head_lines(n).len() as i32 + 6,
             _ => 0,
         }
+    }
+
+    /// A unit or building has a preview at the top of the panel (with its skin
+    /// beside it, for a unit); a research line, just its points.
+    fn top_block_h(n: &Node) -> i32 {
+        if matches!(n, Node::Research(_)) { 18 } else { PREVIEW + 6 }
+    }
+
+    /// The lines under the points: what its socket is for, then where the
+    /// points come from.
+    fn head_lines(&self, n: &Node) -> Vec<(String, Index)> {
+        let mut out = Vec::new();
+        if let Some(s) = self.socket(n) {
+            out.extend(wrap(&s.about.to_uppercase(), (PANEL_W - 12) / ADVANCE).into_iter().map(|l| (l, palette::WHITE)));
+            if s.max.is_none() {
+                out.push(("ITS POINTS COUNT IN WHAT IT COMES FROM.".into(), palette::TEXT_DIM));
+            }
+            out.push((String::new(), palette::TEXT_DIM));
+        }
+        out.extend(self.item_lines(n));
+        out
+    }
+
+    /// The skin colors beside a unit's preview.
+    fn skin_rects(&self) -> Vec<(usize, Rect)> {
+        let Sel::Node(Node::Unit(_)) = &self.sel else { return Vec::new() };
+        let (x, y) = (PANEL_X + 6 + PREVIEW + 8 + 30, TOP_H + 6 + 12 + 34);
+        (0..colors::SKINS.len()).map(|i| (i, (x + i as i32 * 14, y, 12, 12))).collect()
     }
 
     /// The lines under an item's points: where they come from, and what breaks
@@ -733,8 +883,9 @@ impl Editor {
         (x + PANEL_W - 20, y + 1, 12, h - 2)
     }
 
+    /// The DELETE button (none for a template's rectangles and wires).
     fn delete_rect(&self) -> Rect {
-        (W - 58, TOP_H + 4, 52, 12)
+        if self.sockets() { (0, 0, 0, 0) } else { (W - 58, TOP_H + 4, 52, 12) }
     }
 
     // ---- Buttons along the top ----
@@ -749,8 +900,14 @@ impl Editor {
         v.push((Top::Enemy, (W - 196, 2, 72, 14), enemy.into()));
         v.push((Top::Play, (W - 120, 2, 56, 14), "PLAY".into()));
         v.push((Top::Back, (W - 60, 2, 56, 14), "BACK".into()));
-        v.push((Top::AddUnit, (4, TOP_H, 64, 14), "+ UNIT".into()));
-        v.push((Top::AddBuilding, (72, TOP_H, 88, 14), "+ BUILDING".into()));
+        if !self.sockets() {
+            v.push((Top::AddUnit, (4, TOP_H, 64, 14), "+ UNIT".into()));
+            v.push((Top::AddBuilding, (72, TOP_H, 88, 14), "+ BUILDING".into()));
+        }
+        // The team colors, at the right of the bar under the top.
+        for i in 0..colors::TEAM.len() {
+            v.push((Top::Team(i), (TEAM_X + i as i32 * 14, TOP_H + 2, 12, 12), String::new()));
+        }
         v
     }
 
@@ -775,6 +932,12 @@ impl Editor {
                 self.sel = Sel::Node(Node::Unit(id));
                 self.scroll = 0;
                 self.changed();
+            }
+            Top::Team(i) => {
+                let name = colors::TEAM[*i].0;
+                self.faction.faction.team_color = Some(name.to_string());
+                self.dirty = true;
+                self.say(format!("TEAM COLOR: {}", name.to_uppercase()));
             }
             Top::AddBuilding => {
                 let id = edit::new_building(&mut self.faction);
@@ -847,7 +1010,7 @@ impl Editor {
                 self.drag = Drag::Scrub { node: node.clone(), path: path.clone(), spec, x0, v0, moved: true };
                 let current = self.value_of(&node).and_then(|(v, _)| fields::get(&v, &path).and_then(|x| x.as_float().or(x.as_integer().map(|i| i as f64))));
                 if current != Some(x.clamp(spec.min, spec.max)) {
-                    self.change(&node, |v| fields::set_number(v, &path, spec, x));
+                    self.set_number(&node, &path, spec, x);
                 }
             }
             _ => {}
@@ -887,7 +1050,7 @@ impl Editor {
                 }
             }
             Target::Field { node, path, number: Some(spec) } => match text.parse::<f64>() {
-                Ok(x) => self.change(&node, |v| fields::set_number(v, &path, spec, x)),
+                Ok(x) => self.set_number(&node, &path, spec, x),
                 Err(_) => self.say(format!("{text} ISN'T A NUMBER")),
             },
             Target::Field { node, path, number: None } => {
@@ -1008,6 +1171,10 @@ impl Editor {
     }
 
     pub fn delete_selected(&mut self) {
+        if self.sockets() && self.sel != Sel::None {
+            self.say("IN A TEMPLATE EVERY RECTANGLE AND WIRE STAYS: CHANGE WHAT'S IN IT INSTEAD");
+            return;
+        }
         match self.sel.clone() {
             Sel::Node(n) => {
                 let name = self.name(&n);
@@ -1076,7 +1243,7 @@ impl Editor {
             return;
         }
         // The canvas.
-        if let Some(n) = self.port_at(p) {
+        if let Some(n) = self.port_at(p).filter(|_| !self.sockets()) {
             self.drag = Drag::Wire { from: n };
             return;
         }
@@ -1095,7 +1262,10 @@ impl Editor {
             return;
         }
         if let Some(w) = self.wire_at(p) {
-            if self.sel == Sel::Wire(w.clone()) {
+            if self.sockets() {
+                self.say(self.wire_text(&w));
+                self.sel = Sel::Wire(w);
+            } else if self.sel == Sel::Wire(w.clone()) {
                 if let Some(k) = edit::switch(&mut self.faction, &w) {
                     let nw = Wire { kind: k, ..w };
                     self.changed();
@@ -1136,6 +1306,12 @@ impl Editor {
 
     pub fn right_down(&mut self, p: (i32, i32)) {
         self.begin();
+        if self.sockets() {
+            if p.0 < PANEL_X && p.1 >= CANVAS_Y && self.node_at(p).is_some() {
+                self.say(Refused::Fixed.text());
+            }
+            return;
+        }
         if p.0 < PANEL_X
             && p.1 >= CANVAS_Y
             && let Some(n) = self.node_at(p)
@@ -1178,6 +1354,15 @@ impl Editor {
         };
         if inside(self.delete_rect(), p) {
             self.delete_selected();
+            return;
+        }
+        if let (Node::Unit(id), Some((i, _))) = (&n, self.skin_rects().into_iter().find(|(_, r)| inside(*r, p))) {
+            let name = colors::SKINS[i].0;
+            if let Some(u) = self.faction.units.iter_mut().find(|u| u.id == *id) {
+                u.skin = Some(name.to_string());
+                self.dirty = true;
+            }
+            self.say(format!("SKIN: {}", name.to_uppercase()));
             return;
         }
         if p.1 < self.rows_top() {
@@ -1243,7 +1428,7 @@ impl Editor {
     fn popup_items(&self, pop: &Popup) -> Vec<(String, Rect)> {
         match pop {
             Popup::None => Vec::new(),
-            Popup::Open(list) => list.iter().enumerate().map(|(i, (l, _))| (l.clone(), (4, TOP_H + i as i32 * 12, 260, 12))).collect(),
+            Popup::Open(list) => list.iter().enumerate().map(|(i, (l, _))| (l.clone(), (4, TOP_H + i as i32 * 12, 330, 12))).collect(),
             Popup::Ability(_) => {
                 let y0 = (H - 12 * edit::ABILITY_KINDS.len() as i32) / 2;
                 edit::ABILITY_KINDS.iter().enumerate().map(|(i, (_, l))| (l.to_string(), (PANEL_X - 170, y0 + i as i32 * 12, 160, 12))).collect()
@@ -1314,10 +1499,19 @@ impl Editor {
         let head = if matches!(n, Node::Unit(_)) { palette::ED_UNIT } else { palette::ED_BUILDING };
         fb.fill_rect(x, y, w, h, palette::ED_RESEARCH);
         fb.fill_rect(x, y, w, HEAD_H, head);
-        let pts = item.map_or("-".to_string(), |i| format!("{:.0}", i.points));
+        let max = self.socket(n).and_then(|s| s.max);
+        let pts = match (item, max) {
+            (Some(i), Some(m)) => format!("{:.0}/{m:.0}", i.points),
+            (Some(i), None) => format!("{:.0}", i.points),
+            (None, _) => "-".to_string(),
+        };
         let pw = text_width(&pts);
         text(fb, x + 4, y + 5, &clip(&self.name(n), (w - pw - 12) / ADVANCE), palette::WHITE);
         text(fb, x + w - pw - 5, y + 5, &pts, if broken { palette::HP_LOW } else { palette::BAR_BUILD });
+        // How full its socket is.
+        if let (Some(i), Some(m)) = (item, max) {
+            socket_bar(fb, x + 1, y + HEAD_H - 3, w - 2, 2, i.points, m);
+        }
         // Research lines.
         if let Node::Building(bid) = n
             && let Some(b) = self.faction.building(bid)
@@ -1326,7 +1520,11 @@ impl Editor {
                 let ly = y + HEAD_H + i as i32 * LINE_H;
                 let rn = Node::Research(r.id.clone());
                 let ri = self.item(&rn);
-                let rp = ri.map_or("-".to_string(), |i| format!("{:.0}", i.points));
+                let rp = match (ri, r.socket.as_ref().and_then(|s| s.max)) {
+                    (Some(i), Some(m)) => format!("{:.0}/{m:.0}", i.points),
+                    (Some(i), None) => format!("{:.0}", i.points),
+                    (None, _) => "-".to_string(),
+                };
                 let rbroken = ri.is_some_and(Item::breaks_rules);
                 if self.sel == Sel::Node(rn.clone()) {
                     fb.fill_rect(x + 1, ly, w - 2, LINE_H, palette::PANEL_LIGHT);
@@ -1369,6 +1567,12 @@ impl Editor {
         for (t, r, label) in self.top_buttons() {
             let hover = self.pointer.is_some_and(|p| inside(r, p));
             let (x, y, w, h) = r;
+            if let Top::Team(i) = t {
+                let chosen = colors::team_of(self.faction.faction.team_color.as_deref()) == i && self.faction.faction.team_color.is_some();
+                fb.fill_rect(x, y, w, h, colors::team_index(i));
+                fb.rect_outline(x - 1, y - 1, w + 2, h + 2, if chosen { palette::WHITE } else if hover { palette::TEXT_DIM } else { palette::BLACK });
+                continue;
+            }
             let editing_name = t == Top::Name && matches!(self.edit, Some(TextEdit { target: Target::FactionName, .. }));
             fb.fill_rect(x, y, w, h, if editing_name { palette::BLACK } else if hover { palette::PANEL_LIGHT } else { palette::PANEL_DARK });
             fb.rect_outline(x, y, w, h, if t == Top::Play { palette::BAR_WORK } else { palette::TEXT_DIM });
@@ -1383,8 +1587,13 @@ impl Editor {
             text(fb, tx + text_width(&team) * 2 + 12, 6, &s, palette::HP_LOW);
         }
         let saved = if self.dirty { "NOT SAVED" } else { "SAVED" };
-        text(fb, PANEL_X - text_width(saved) - 6, TOP_H + 4, saved, palette::TEXT_DIM);
-        text(fb, 168, TOP_H + 4, "DRAG FROM A DOT TO WIRE. DRAG A NUMBER, OR CLICK TO TYPE IT.", palette::TEXT_DIM);
+        text(fb, W - 196 - text_width(saved) - 8, 6, saved, palette::TEXT_DIM);
+        text(fb, TEAM_X - text_width("TEAM COLOR") - 6, TOP_H + 4, "TEAM COLOR", palette::TEXT_DIM);
+        if self.sockets() {
+            text(fb, 6, TOP_H + 4, "CLICK A RECTANGLE TO FILL IN ITS SOCKET. DRAG A NUMBER, OR CLICK TO TYPE IT.", palette::TEXT_DIM);
+        } else {
+            text(fb, 168, TOP_H + 4, "DRAG FROM A DOT TO WIRE. DRAG A NUMBER, OR CLICK TO TYPE IT.", palette::TEXT_DIM);
+        }
     }
 
     fn edit_text(&self) -> String {
@@ -1403,7 +1612,12 @@ impl Editor {
         } else if let Drag::Wire { from } = &self.drag {
             (format!("WIRE FROM {}: LET GO ON ANOTHER RECTANGLE", self.name(from)), palette::WHITE)
         } else {
-            ("CLICK A RECTANGLE TO SEE ITS FIELDS. DELETE REMOVES WHAT'S SELECTED. CTRL+Z UNDOES, CTRL+S SAVES.".into(), palette::TEXT_DIM)
+            let s = if self.sockets() {
+                "EACH RECTANGLE IS A SOCKET: FILL IT IN UP TO ITS MAXIMUM POINTS. CTRL+Z UNDOES, CTRL+S SAVES."
+            } else {
+                "CLICK A RECTANGLE TO SEE ITS FIELDS. DELETE REMOVES WHAT'S SELECTED. CTRL+Z UNDOES, CTRL+S SAVES."
+            };
+            (s.into(), palette::TEXT_DIM)
         };
         text(fb, 6, STATUS_Y + 3, &clip(&s, (PANEL_X - 12) / ADVANCE), c);
     }
@@ -1424,6 +1638,7 @@ impl Editor {
                     y += 10;
                 }
                 let hint = match (&w.from, &w.to, w.kind) {
+                    _ if self.sockets() => Some("A TEMPLATE'S WIRES STAY AS THEY ARE."),
                     (Node::Building(_), Node::Unit(_), WireKind::Trains | WireKind::Requires) => Some("CLICK THE WIRE AGAIN TO SWITCH IT BETWEEN TRAINS AND REQUIRED FIRST."),
                     (Node::Building(_), Node::Building(_), WireKind::Requires | WireKind::UpgradesInto) if edit::switch(&mut self.faction.clone(), w).is_some() => {
                         Some("CLICK THE WIRE AGAIN TO SWITCH IT BETWEEN REQUIRED FIRST AND UPGRADES INTO. AN UPGRADE KEEPS WHAT IT'S UPGRADED FROM TRAINS AND RESEARCHES, AND HAS ITS SIZE.")
@@ -1450,7 +1665,48 @@ impl Editor {
         text(fb, x + (w - text_width(label)) / 2, y + (h - 7) / 2, label, palette::WHITE);
     }
 
+    /// The preview: a stand-in until the sprites are drawn in the team color
+    /// and skin (Henry, 2026-12-08: "leave a spot for unit sprite previews").
+    fn draw_preview(&self, fb: &mut Framebuffer, n: &Node, x: i32, y: i32) {
+        fb.fill_rect(x, y, PREVIEW, PREVIEW, palette::PANEL_DARK);
+        fb.rect_outline(x, y, PREVIEW, PREVIEW, palette::TEXT_DIM);
+        let team = colors::team_index(colors::team_of(self.faction.faction.team_color.as_deref()));
+        let (cx, mut cy) = (x + PREVIEW / 2, y + PREVIEW / 2 - 3);
+        match n {
+            Node::Unit(id) => {
+                let Some(u) = self.faction.unit(id) else { return };
+                let (main, shade) = colors::skin_index(colors::skin_of(u.skin.as_deref()));
+                let r = (5 + 3 * u.size as i32).min(17);
+                if u.movement.contains(&autorts_sim::data::Movement::Fly) {
+                    disc(fb, cx + 3, cy + 7, r - 3, palette::BLACK);
+                    cy -= 4;
+                }
+                disc(fb, cx, cy, r, shade);
+                disc(fb, cx - 1, cy - 1, r - 2, main);
+                // The team band, where a sprite's team color goes.
+                for dy in -1..=1 {
+                    let dx = (((r * r - dy * dy) as f64).sqrt()) as i32 - 1;
+                    fb.fill_rect(cx - dx, cy + 3 + dy, 2 * dx + 1, 1, team);
+                }
+            }
+            Node::Building(id) => {
+                let Some(b) = self.faction.building(id) else { return };
+                let (w, h) = (b.size[0].max(1) as i32, b.size[1].max(1) as i32);
+                let t = (40 / w.max(h)).min(10);
+                let (bw, bh) = (w * t, h * t);
+                fb.fill_rect(cx - bw / 2, cy - bh / 2, bw, bh, team);
+                fb.rect_outline(cx - bw / 2, cy - bh / 2, bw, bh, palette::BLACK);
+            }
+            Node::Research(_) => {}
+        }
+        text(fb, x + 3, y + PREVIEW - 9, "PREVIEW", palette::TEXT_DIM);
+    }
+
     fn draw_overview(&self, fb: &mut Framebuffer) {
+        if self.sockets() {
+            self.draw_socket_overview(fb);
+            return;
+        }
         let x = PANEL_X + 6;
         let mut y = TOP_H + 6;
         text(fb, x, y, &self.faction.faction.name.to_uppercase(), palette::WHITE);
@@ -1493,6 +1749,64 @@ impl Editor {
         }
     }
 
+    /// With nothing selected, a template's faction: what the template is, and
+    /// how full each socket is.
+    fn draw_socket_overview(&self, fb: &mut Framebuffer) {
+        let x = PANEL_X + 6;
+        let mut y = TOP_H + 6;
+        let chars = (PANEL_W - 12) / ADVANCE;
+        text(fb, x, y, &clip(&self.faction.faction.name.to_uppercase(), chars), palette::WHITE);
+        y += 12;
+        let template = self.faction.faction.template.clone().unwrap_or_default();
+        text(fb, x, y, &clip(&format!("SOCKETS FROM {}", template.to_uppercase()), chars), palette::TEXT_DIM);
+        y += 12;
+        if let Some(about) = &self.faction.faction.template_about {
+            for l in wrap(&about.to_uppercase(), chars) {
+                text(fb, x, y, &l, palette::WHITE);
+                y += 10;
+            }
+            y += 4;
+        }
+        let all = templates::sockets(&self.faction);
+        let (mut used, mut room) = (0.0, 0.0);
+        let mut rows: Vec<(String, f64, f64)> = Vec::new();
+        for ((kind, id), s) in &all {
+            let (Some(max), Some(it)) = (s.max, self.report.item(*kind, id)) else { continue };
+            used += it.points;
+            room += max;
+            rows.push((it.name.to_uppercase(), it.points, max));
+        }
+        text_scaled(fb, x, y, &format!("{used:.0} OF {room:.0}"), palette::BAR_BUILD, 2);
+        y += 16;
+        text(fb, x, y, "POINTS FILLED IN, OF THE SOCKETS' MOST", palette::TEXT_DIM);
+        y += 10;
+        socket_bar(fb, x, y, PANEL_W - 14, 4, used, room);
+        y += 8;
+        text(fb, x, y, &format!("TEAM COST {:.0}", self.report.team), palette::WHITE);
+        y += 12;
+        for l in wrap("EACH RECTANGLE IS A SOCKET: ITS WIRES, AND HOW MANY START, STAY. CLICK ONE TO FILL IT IN, UP TO ITS MAXIMUM.", chars) {
+            text(fb, x, y, &l, palette::TEXT_DIM);
+            y += 10;
+        }
+        y += 4;
+        // The biggest sockets first.
+        rows.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
+        for (name, pts, max) in rows {
+            if y > H - 20 {
+                text(fb, x, y, "...", palette::TEXT_DIM);
+                break;
+            }
+            text(fb, x, y, &clip(&name, 22), palette::WHITE);
+            let s = format!("{pts:.0}/{max:.0}");
+            text(fb, PANEL_X + PANEL_W - 70 - text_width(&s), y, &s, palette::BAR_BUILD);
+            socket_bar(fb, PANEL_X + PANEL_W - 64, y + 2, 56, 3, pts, max);
+            y += 10;
+        }
+        if !self.problems.is_empty() && y < H - 20 {
+            text(fb, x, y + 4, &format!("{} PROBLEMS: SEE THE RED", self.problems.len()), palette::HP_LOW);
+        }
+    }
+
     fn draw_item(&self, fb: &mut Framebuffer, n: &Node) {
         let x = PANEL_X + 6;
         let mut y = TOP_H + 6;
@@ -1501,19 +1815,51 @@ impl Editor {
             Node::Building(_) => "BUILDING".to_string(),
             Node::Research(rid) => format!("RESEARCH AT {}", self.research_building(rid).map_or(String::new(), |b| b.name.to_uppercase())),
         };
+        let kind = if self.socket(n).is_some() { format!("{kind}: A SOCKET") } else { kind };
         text(fb, x, y, &kind, palette::TEXT_DIM);
-        self.button(fb, self.delete_rect(), "DELETE");
+        if !self.sockets() {
+            self.button(fb, self.delete_rect(), "DELETE");
+        }
         y += 12;
+        let px = if matches!(n, Node::Research(_)) {
+            x
+        } else {
+            self.draw_preview(fb, n, x, y);
+            x + PREVIEW + 8
+        };
         if let Some(it) = self.item(n) {
             let broken = it.breaks_rules();
             let pts = format!("{:.0}", it.points);
-            text_scaled(fb, x, y, &pts, if broken { palette::HP_LOW } else { palette::BAR_BUILD }, 2);
-            let rank = self.report.ranked(&self.levers).iter().position(|(i, _)| i.kind == it.kind && i.id == it.id).unwrap_or(0);
-            let weight = self.levers.team_ratio.powi(rank as i32);
-            text(fb, x + text_width(&pts) * 2 + 8, y + 4, &format!("POINTS. NO. {} IN THE TEAM: X{weight:.2}", rank + 1), palette::TEXT_DIM);
-            y += 18;
+            text_scaled(fb, px, y, &pts, if broken { palette::HP_LOW } else { palette::BAR_BUILD }, 2);
+            let after = px + text_width(&pts) * 2 + 8;
+            match self.socket(n).and_then(|s| s.max) {
+                Some(max) => {
+                    text(fb, after, y + 4, &format!("OF {max:.0} POINTS"), palette::TEXT_DIM);
+                    socket_bar(fb, px, y + 18, (PANEL_X + PANEL_W - 10 - px).min(160), 4, it.points, max);
+                }
+                None => {
+                    let rank = self.report.ranked(&self.levers).iter().position(|(i, _)| i.kind == it.kind && i.id == it.id).unwrap_or(0);
+                    let weight = self.levers.team_ratio.powi(rank as i32);
+                    text(fb, after, y + 4, "POINTS", palette::TEXT_DIM);
+                    text(fb, px, y + 18, &format!("NO. {} IN THE TEAM: X{weight:.2}", rank + 1), palette::TEXT_DIM);
+                }
+            }
         }
-        for (l, c) in self.item_lines(n) {
+        // A unit's skin.
+        if let Node::Unit(id) = n {
+            let chosen = colors::skin_of(self.faction.unit(id).and_then(|u| u.skin.as_deref()));
+            let set = self.faction.unit(id).is_some_and(|u| u.skin.is_some());
+            text(fb, px, TOP_H + 6 + 12 + 36, "SKIN", palette::TEXT_DIM);
+            for (i, (sx, sy, sw, sh)) in self.skin_rects() {
+                let (main, shade) = colors::skin_index(i);
+                fb.fill_rect(sx, sy, sw, sh, main);
+                fb.fill_rect(sx, sy + sh / 2, sw, sh - sh / 2, shade);
+                let hover = self.pointer.is_some_and(|p| inside((sx, sy, sw, sh), p));
+                fb.rect_outline(sx - 1, sy - 1, sw + 2, sh + 2, if set && i == chosen { palette::WHITE } else if hover { palette::TEXT_DIM } else { palette::BLACK });
+            }
+        }
+        y += Self::top_block_h(n);
+        for (l, c) in self.head_lines(n) {
             text(fb, x, y, &l, c);
             y += 10;
         }
@@ -1613,7 +1959,9 @@ impl Editor {
             Field::Number { path, .. } if red(path) => palette::HP_LOW,
             _ => palette::TEXT_DIM,
         };
-        text(fb, lx, y + 2, &clip(&row.label, (VALUE_X - 8 - row.indent * 8) / ADVANCE), label_c);
+        // A note has no value, so it can use the whole width.
+        let room = if row.field == Field::Note { PANEL_W - 12 - row.indent * 8 } else { VALUE_X - 8 - row.indent * 8 };
+        text(fb, lx, y + 2, &clip(&row.label, room / ADVANCE), label_c);
         let (r, b, u) = self.context_lists();
         let names: Names = r.into_iter().chain(b).chain(u).collect();
         match &row.field {
@@ -1723,6 +2071,22 @@ pub fn wrap(s: &str, chars: i32) -> Vec<String> {
 }
 
 /// A one-pixel line.
+/// A socket's fill: points out of its maximum, green when it's full.
+fn socket_bar(fb: &mut Framebuffer, x: i32, y: i32, w: i32, h: i32, points: f64, max: f64) {
+    fb.fill_rect(x, y, w, h, palette::BAR_BACK);
+    let fill = if max > 0.0 { ((points / max).clamp(0.0, 1.0) * w as f64).round() as i32 } else { 0 };
+    let full = points >= max - 0.5;
+    fb.fill_rect(x, y, fill, h, if full { palette::BAR_WORK } else { palette::BAR_BUILD });
+}
+
+/// A filled circle.
+fn disc(fb: &mut Framebuffer, cx: i32, cy: i32, r: i32, c: Index) {
+    for dy in -r..=r {
+        let dx = (((r * r - dy * dy) as f64).sqrt()).round() as i32;
+        fb.fill_rect(cx - dx, cy + dy, 2 * dx + 1, 1, c);
+    }
+}
+
 fn line(fb: &mut Framebuffer, (x0, y0): (i32, i32), (x1, y1): (i32, i32), c: Index) {
     let (dx, dy) = ((x1 - x0).abs(), -(y1 - y0).abs());
     let (sx, sy) = (if x0 < x1 { 1 } else { -1 }, if y0 < y1 { 1 } else { -1 });
@@ -1778,6 +2142,8 @@ mod tests {
     fn a_new_faction_is_built_wired_priced_and_saved_by_clicking() {
         let replays = temp_dir("build");
         let mut e = Editor::open_last(&replays);
+        e.open(&Source::New);
+        e.message = None;
         assert_eq!(e.faction.units.len(), 1, "the minimal kit");
         let before = e.report.team;
         // A building and a unit.
@@ -1856,6 +2222,8 @@ mod tests {
     fn abilities_research_and_deleting() {
         let replays = temp_dir("abilities");
         let mut e = Editor::open_last(&replays);
+        e.open(&Source::New);
+        e.message = None;
         { let at = top_button(&e, Top::AddUnit); click(&mut e, at); }
         let Sel::Node(Node::Unit(u)) = e.sel.clone() else { panic!() };
         // + ABILITY opens the list; HEAL gives mana too.
@@ -1894,6 +2262,8 @@ mod tests {
     fn undo_and_redo_go_a_whole_click_or_drag_at_a_time() {
         let replays = temp_dir("undo");
         let mut e = Editor::open_last(&replays);
+        e.open(&Source::New);
+        e.message = None;
         let start = e.faction.to_toml();
         { let at = top_button(&e, Top::AddUnit); click(&mut e, at); }
         let Sel::Node(Node::Unit(u)) = e.sel.clone() else { panic!() };
@@ -1923,13 +2293,17 @@ mod tests {
     fn panel_edits_cant_make_an_invalid_item() {
         let replays = temp_dir("fuzz");
         let mut rng = Rng::new(std::env::var("FUZZ_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(11));
-        for src in [Source::Builtin(0), Source::Builtin(1), Source::New] {
+        for src in [Source::Builtin(0), Source::Builtin(1), Source::New, Source::Template(1), Source::Template(3)] {
             let mut e = Editor::open_last(&replays);
             e.open(&src);
-            // With an upgrade in it, whose size and placement follow along.
-            let first = e.faction.buildings[0].id.clone();
-            edit::add_upgrade(&mut e.faction, &first).unwrap();
-            e.changed();
+            // With an upgrade in it, whose size and placement follow along
+            // (a template has its own).
+            if !e.sockets() {
+                let first = e.faction.buildings[0].id.clone();
+                edit::add_upgrade(&mut e.faction, &first).unwrap();
+                e.changed();
+            }
+            let fixed = templates::fixed(&e.faction);
             for step in 0..2500 {
                 let mut nodes = e.nodes();
                 nodes.extend(e.faction.buildings.iter().flat_map(|b| b.research.iter().map(|r| Node::Research(r.id.clone()))));
@@ -1944,7 +2318,7 @@ mod tests {
                 match row.field {
                     Field::Number { path, spec, .. } => {
                         let x = spec.min - 5.0 + r(&mut rng) * (spec.max - spec.min + 10.0);
-                        e.change(&n, |v| fields::set_number(v, &path, spec, x));
+                        e.set_number(&n, &path, spec, x);
                     }
                     Field::Choice { path, options, .. } => {
                         let o = options[rng.below(options.len() as u64) as usize].clone();
@@ -1965,8 +2339,99 @@ mod tests {
                 if step % 50 == 49 {
                     let bad: Vec<String> = check_faction(&e.faction, &e.rules).into_iter().filter(|p| matches!(p.kind, ProblemKind::OutOfRange | ProblemKind::Rule)).map(|p| p.message).collect();
                     assert!(bad.is_empty(), "{src:?} by step {step}: {bad:?}");
+                    // A template's wires, start counts and sockets stay, and
+                    // nothing goes over its maximum.
+                    if e.sockets() {
+                        assert!(templates::fixed(&e.faction) == fixed, "{src:?} by step {step}");
+                        assert_eq!(templates::over(&e.faction, &e.report), Vec::new(), "{src:?} by step {step}");
+                    }
                 }
             }
+        }
+    }
+
+    /// Henry, 2026-12-08: socket mode. A template's sockets are filled in up to
+    /// their maximums; its rectangles, wires and start counts stay; the team
+    /// color and each unit's skin are chosen beside a preview.
+    #[test]
+    fn a_templates_sockets_are_filled_in_within_their_maximums() {
+        let replays = temp_dir("sockets");
+        // With nothing saved, the screen opens on the first template.
+        let mut e = Editor::open_last(&replays);
+        assert!(e.sockets());
+        assert_eq!(e.faction.faction.name, "Brood War Terran");
+        assert!(e.open_list()[0].0.starts_with("NEW: FILL IN BROOD WAR TERRAN"));
+        assert!(!e.top_buttons().iter().any(|b| b.0 == Top::AddUnit), "no new rectangles");
+        let marine = Node::Unit("marine".into());
+        let max = e.socket(&marine).unwrap().max.unwrap();
+        e.select("marine");
+        // Dragging health up a long way stops at the socket's maximum.
+        let at = row_value(&e, "HEALTH");
+        e.hover(Some(at));
+        e.left_down(at);
+        e.hover(Some((at.0 + 3000, at.1)));
+        e.left_up((at.0 + 3000, at.1));
+        let pts = e.item(&marine).unwrap().points;
+        let health = e.faction.unit("marine").unwrap().health;
+        assert!(pts <= max + 0.01 && pts > max - 3.0, "{pts} of {max}, health {health}");
+        assert!(health > 50.0);
+        assert!(e.message.as_ref().unwrap().0.contains("MAXIMUM"), "{:?}", e.message);
+        // So does a typed number.
+        let at = row_value(&e, "DAMAGE");
+        click(&mut e, at);
+        e.edit.as_mut().unwrap().text = "500".into();
+        e.key(Key::Enter);
+        assert!(e.item(&marine).unwrap().points <= max + 0.01);
+        assert!(e.faction.unit("marine").unwrap().attacks[0].damage < 500.0);
+        // An ability that carries a wire has no X; deleting is refused; and
+        // no wire can be drawn.
+        e.select("scv");
+        let rows = e.rows();
+        assert!(rows.iter().any(|r| r.label.starts_with("GATHER") && r.field == Field::Header { remove: None }), "the gathering at the refinery stays");
+        assert!(rows.iter().any(|r| r.label == "IN PLAY AT START: 4"));
+        e.key(Key::Delete);
+        assert!(e.faction.unit("scv").is_some());
+        let wires = e.wires.clone();
+        let from = e.port(&Node::Unit("scv".into())).unwrap();
+        let to = e.rect_of(&marine).map(center).unwrap();
+        e.hover(Some(from));
+        e.left_down(from);
+        e.hover(Some(to));
+        e.left_up(to);
+        assert_eq!(e.wires, wires);
+        // The team color, and the marine's skin.
+        { let p = top_button(&e, Top::Team(2)); click(&mut e, p); }
+        assert_eq!(e.faction.faction.team_color.as_deref(), Some("teal"));
+        e.select("marine");
+        let (_, r) = e.skin_rects()[4];
+        click(&mut e, center(r));
+        assert_eq!(e.faction.unit("marine").unwrap().skin.as_deref(), Some("steel"));
+        // Saved and opened again, it's still the template's sockets, filled in.
+        assert!(e.save());
+        let file = e.file.clone().unwrap();
+        let mut again = Editor::open_last(&replays);
+        again.open(&Source::File(file));
+        assert!(again.sockets());
+        assert_eq!(again.faction.unit("marine").unwrap().skin.as_deref(), Some("steel"));
+        assert_eq!(again.faction.faction.team_color.as_deref(), Some("teal"));
+        assert!(again.faction.unit("marine").unwrap().health > 50.0);
+        // And it plays.
+        again.play();
+        assert!(again.start.is_some());
+    }
+
+    /// Every template opens with every rectangle placed and no problems.
+    #[test]
+    fn every_template_opens_clean() {
+        let replays = temp_dir("templates");
+        let mut e = Editor::open_last(&replays);
+        for i in 0..templates::TEMPLATES.len() {
+            e.open(&Source::Template(i));
+            assert!(e.sockets());
+            assert!(e.problems.is_empty(), "{}: {:?}", e.faction.faction.name, e.problems);
+            assert!(e.nodes().iter().all(|n| e.rect_of(n).is_some()));
+            assert!(templates::over(&e.faction, &e.report).is_empty());
+            e.dirty = false;
         }
     }
 

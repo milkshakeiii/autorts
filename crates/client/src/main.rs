@@ -130,7 +130,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --factions last|new|terran|zerg|FILE [--select ID] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --factions last|new|terran|zerg|template-N|FILE [--select ID] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.
@@ -157,6 +157,8 @@ fn main() -> ExitCode {
                 "new" => e.open(&Source::New),
                 "terran" => e.open(&Source::Builtin(0)),
                 "zerg" => e.open(&Source::Builtin(1)),
+                // A socket template, by its number: template-0, template-1, ...
+                t if t.starts_with("template-") => e.open(&Source::Template(t[9..].parse().unwrap_or(0))),
                 file => e.open(&Source::File(file.into())),
             }
             if let Some(id) = &select {

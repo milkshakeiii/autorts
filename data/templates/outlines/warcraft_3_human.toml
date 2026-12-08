@@ -1,0 +1,364 @@
+# Warcraft III's Human Alliance as a socket template: the tech tree (what
+# builds, trains, requires, upgrades into and improves what), how many start,
+# and each socket's point maximum. The contents are plain: `tools templates`
+# fills in the rest. Matter stands for gold and energy for lumber; Peasants cut
+# lumber straight from an energy node.
+#
+# The maximums are Claude's estimates (2026-12-08), by likeness to the Terran
+# and Zerg items whose points the rules give. Heroes, the Altar of Kings, the
+# Arcane Vault, Militia, upkeep, Masonry and Lumber Harvesting are left out
+# (the rules have nothing for heroes, buildings' armor or carrying more).
+# Requirements: the Arcane Sanctum needs a Keep; the Workshop a Keep and a
+# Blacksmith; the Gryphon Aviary a Keep and a Lumber Mill; Knights a Castle, a
+# Blacksmith and a Lumber Mill; Gryphon Riders and Siege Engines a Castle.
+
+[faction]
+name = "Warcraft III Human"
+template_about = "Warcraft III (2002), the Human Alliance: a Town Hall that upgrades into a Keep and a Castle; Scout Towers that upgrade into Guard, Cannon or Arcane Towers; gold (matter) and lumber (energy)."
+
+# ---- Units ----
+
+[[unit]]
+id = "peasant"
+name = "Peasant"
+start_count = 5
+socket = { max = 70, about = "Warcraft III's Peasant: the worker. Builds, staying until it's done; mines gold and cuts lumber; 220 HP; 5 at the start." }
+
+[[unit.attack]]
+type = "melee"
+damage = 5.5
+cooldown = 2
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "build"
+name = "Build"
+mode = "stays"
+buildings = ["town_hall", "farm", "barracks", "lumber_mill", "blacksmith", "arcane_sanctum", "workshop", "gryphon_aviary", "scout_tower"]
+
+[[unit.ability]]
+kind = "gather"
+name = "Mine gold"
+resource = "matter"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 10
+time = 5
+
+[[unit.ability]]
+kind = "gather"
+name = "Cut lumber"
+resource = "energy"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 10
+time = 8
+
+[[unit]]
+id = "footman"
+name = "Footman"
+socket = { max = 25, about = "Warcraft III's Footman: armored melee infantry; 420 HP. Defend turns away arrows." }
+
+[[unit]]
+id = "rifleman"
+name = "Rifleman"
+requires = ["blacksmith"]
+socket = { max = 40, about = "Warcraft III's Rifleman: ranged infantry that hits ground and air; 505 HP. Long Rifles adds range." }
+
+[[unit]]
+id = "knight"
+name = "Knight"
+requires = ["castle", "blacksmith", "lumber_mill"]
+socket = { max = 90, about = "Warcraft III's Knight: fast, heavily armored cavalry; 885 HP; the Humans' strongest melee unit." }
+
+[[unit]]
+id = "priest"
+name = "Priest"
+mana = { start = 50, max = 200, regen = 0.67 }
+socket = { max = 20, about = "Warcraft III's Priest: a frail healer with a weak ranged attack; Heal, Dispel, Inner Fire." }
+
+[[unit.ability]]
+kind = "heal"
+name = "Heal"
+health_per_mana = 3
+amount = 15
+cooldown = 1
+range = 4
+
+[[unit]]
+id = "sorceress"
+name = "Sorceress"
+mana = { start = 50, max = 200, regen = 0.67 }
+socket = { max = 30, about = "Warcraft III's Sorceress: a frail caster; Slow, Invisibility, Polymorph." }
+
+[[unit.ability]]
+kind = "slow_cloud"
+name = "Slow"
+mana_cost = 50
+range = 7
+radius = 1
+move_percent = 60
+attack_percent = 25
+duration = 30
+cooldown = 1
+
+[[unit]]
+id = "spell_breaker"
+name = "Spell Breaker"
+mana = { start = 50, max = 250, regen = 0.67 }
+socket = { max = 30, about = "Warcraft III's Spell Breaker: an anti-magic fighter; spell-immune; steals and dispels spells." }
+
+[[unit]]
+id = "flying_machine"
+name = "Flying Machine"
+movement = ["fly"]
+socket = { max = 30, about = "Warcraft III's Flying Machine: a fast, cheap flying scout that shoots air; it detects. Flying Machine Bombs lets it hit the ground." }
+
+[[unit.ability]]
+kind = "detection"
+name = "Detection"
+
+[[unit]]
+id = "mortar_team"
+name = "Mortar Team"
+socket = { max = 50, about = "Warcraft III's Mortar Team: long-range artillery that hits the ground in an area; good against buildings." }
+
+[[unit]]
+id = "siege_engine"
+name = "Siege Engine"
+requires = ["castle"]
+socket = { max = 70, about = "Warcraft III's Siege Engine: a slow armored tank that wrecks buildings; Barrage hits air too." }
+
+[[unit]]
+id = "gryphon_rider"
+name = "Gryphon Rider"
+movement = ["fly"]
+requires = ["castle"]
+socket = { max = 100, about = "Warcraft III's Gryphon Rider: a flying hammer-thrower that hits ground and air; 875 HP. Storm Hammers makes its hammers hit what's behind." }
+
+[[unit]]
+id = "dragonhawk_rider"
+name = "Dragonhawk Rider"
+movement = ["fly"]
+mana = { start = 50, max = 200, regen = 0.67 }
+socket = { max = 60, about = "Warcraft III's Dragonhawk Rider: a flier that hits air; Aerial Shackles holds one flier, Cloud stops buildings firing." }
+
+# ---- Buildings ----
+
+[[building]]
+id = "town_hall"
+name = "Town Hall"
+size = [4, 3]
+supply_provided = 12
+dropoff = ["matter", "energy"]
+trains = ["peasant"]
+upgrades = ["keep"]
+start_count = 1
+socket = { max = 25, about = "Warcraft III's Town Hall: trains Peasants; gold and lumber are brought here; gives 12 food; upgrades into a Keep; 1500 HP." }
+
+[[building]]
+id = "keep"
+name = "Keep"
+size = [4, 3]
+supply_provided = 12
+dropoff = ["matter", "energy"]
+upgrades = ["castle"]
+socket = { max = 10, about = "Warcraft III's Keep: the Town Hall upgraded; tier 2 (the Arcane Sanctum, Workshop and Gryphon Aviary); upgrades into a Castle; 2000 HP." }
+
+[[building]]
+id = "castle"
+name = "Castle"
+size = [4, 3]
+supply_provided = 12
+dropoff = ["matter", "energy"]
+socket = { max = 10, about = "Warcraft III's Castle: the Keep upgraded; tier 3 (Knights, Gryphon Riders, Siege Engines); 2500 HP." }
+
+[[building]]
+id = "farm"
+name = "Farm"
+size = [2, 2]
+supply_provided = 6
+socket = { max = 10, about = "Warcraft III's Farm: gives 6 food; 500 HP." }
+
+[[building]]
+id = "barracks"
+name = "Barracks"
+size = [3, 3]
+trains = ["footman", "rifleman", "knight"]
+socket = { max = 5, about = "Warcraft III's Barracks: trains Footmen, Riflemen and Knights; Defend, Long Rifles, Animal War Training." }
+
+[[building.research]]
+id = "defend"
+name = "Defend"
+cost = { matter = 150, energy = 100 }
+time = 60
+effects = [{ units = ["footman"], stat = "defense", add = 10 }]
+socket = { max = 5, about = "Warcraft III's Defend: the Footman turns away arrows (here, armor)." }
+
+[[building.research]]
+id = "long_rifles"
+name = "Long Rifles"
+cost = { matter = 75, energy = 125 }
+time = 40
+effects = [{ units = ["rifleman"], stat = "range", add = 2 }]
+socket = { max = 5, about = "Warcraft III's Long Rifles: +2 range for the Rifleman." }
+
+[[building.research]]
+id = "animal_war_training"
+name = "Animal War Training"
+requires = ["castle", "lumber_mill", "blacksmith"]
+cost = { matter = 125, energy = 125 }
+time = 40
+effects = [{ units = ["knight", "gryphon_rider", "dragonhawk_rider"], stat = "defense", add = 10 }]
+socket = { max = 5, about = "Warcraft III's Animal War Training: +100 HP for Knights, Gryphon Riders and Dragonhawk Riders (here, armor)." }
+
+[[building]]
+id = "lumber_mill"
+name = "Lumber Mill"
+size = [3, 3]
+dropoff = ["energy"]
+socket = { max = 5, about = "Warcraft III's Lumber Mill: lumber is brought here too; leads to Knights and the Gryphon Aviary." }
+
+[[building]]
+id = "blacksmith"
+name = "Blacksmith"
+size = [3, 3]
+socket = { max = 5, about = "Warcraft III's Blacksmith: swords, gunpowder, plating and leather armor; leads to Riflemen and the Workshop." }
+
+[[building.research]]
+id = "iron_forged_swords"
+name = "Iron Forged Swords"
+levels = 3
+cost = { matter = 100, energy = 50 }
+time = 60
+cost_per_level = { matter = 75, energy = 125 }
+effects = [{ units = ["footman", "knight", "gryphon_rider"], stat = "damage", add = 1 }]
+socket = { max = 10, about = "Warcraft III's Iron Forged Swords (3 levels): more damage for Footmen, Knights and Gryphon Riders." }
+
+[[building.research]]
+id = "black_gunpowder"
+name = "Black Gunpowder"
+levels = 3
+cost = { matter = 100, energy = 50 }
+time = 60
+cost_per_level = { matter = 75, energy = 125 }
+effects = [{ units = ["rifleman", "mortar_team", "siege_engine", "flying_machine", "dragonhawk_rider"], stat = "damage", add = 1 }]
+socket = { max = 10, about = "Warcraft III's Black Gunpowder (3 levels): more damage for Riflemen, Mortar Teams, Siege Engines, Flying Machines and Dragonhawk Riders." }
+
+[[building.research]]
+id = "iron_plating"
+name = "Iron Plating"
+levels = 3
+cost = { matter = 125, energy = 75 }
+time = 60
+cost_per_level = { matter = 50, energy = 100 }
+effects = [{ units = ["footman", "knight", "siege_engine", "flying_machine"], stat = "defense", add = 10 }]
+socket = { max = 10, about = "Warcraft III's Iron Plating (3 levels): +2 armor a level for Footmen, Knights, Siege Engines and Flying Machines." }
+
+[[building.research]]
+id = "studded_leather_armor"
+name = "Studded Leather Armor"
+levels = 3
+cost = { matter = 100, energy = 100 }
+time = 60
+cost_per_level = { matter = 75, energy = 75 }
+effects = [{ units = ["rifleman", "mortar_team", "gryphon_rider", "dragonhawk_rider"], stat = "defense", add = 10 }]
+socket = { max = 10, about = "Warcraft III's Studded Leather Armor (3 levels): +2 armor a level for Riflemen, Mortar Teams, Gryphon Riders and Dragonhawk Riders." }
+
+[[building]]
+id = "arcane_sanctum"
+name = "Arcane Sanctum"
+size = [3, 3]
+requires = ["keep"]
+trains = ["priest", "sorceress", "spell_breaker"]
+socket = { max = 5, about = "Warcraft III's Arcane Sanctum (needs a Keep): trains Priests, Sorceresses and Spell Breakers; their training." }
+
+[[building.research]]
+id = "priest_training"
+name = "Priest Training"
+levels = 2
+cost = { matter = 100, energy = 50 }
+time = 60
+cost_per_level = { matter = 50, energy = 50 }
+effects = [{ units = ["priest"], stat = "max_mana", add = 100 }]
+socket = { max = 5, about = "Warcraft III's Priest Adept and Master Training (2 levels): more mana and spells for the Priest." }
+
+[[building.research]]
+id = "sorceress_training"
+name = "Sorceress Training"
+levels = 2
+cost = { matter = 100, energy = 50 }
+time = 60
+cost_per_level = { matter = 50, energy = 50 }
+effects = [{ units = ["sorceress"], stat = "max_mana", add = 100 }]
+socket = { max = 5, about = "Warcraft III's Sorceress Adept and Master Training (2 levels): more mana and spells for the Sorceress." }
+
+[[building]]
+id = "workshop"
+name = "Workshop"
+size = [3, 3]
+requires = ["keep", "blacksmith"]
+trains = ["flying_machine", "mortar_team", "siege_engine"]
+socket = { max = 5, about = "Warcraft III's Workshop (needs a Keep and a Blacksmith): builds Flying Machines, Mortar Teams and Siege Engines." }
+
+[[building.research]]
+id = "fragmentation_shards"
+name = "Fragmentation Shards"
+cost = { matter = 100, energy = 100 }
+time = 40
+effects = [{ units = ["mortar_team"], stat = "damage", add = 6 }]
+socket = { max = 5, about = "Warcraft III's Fragmentation Shards: more damage for the Mortar Team." }
+
+[[building.research]]
+id = "flying_machine_bombs"
+name = "Flying Machine Bombs"
+cost = { matter = 150, energy = 100 }
+time = 40
+effects = [{ units = ["flying_machine"], stat = "damage", add = 3 }]
+socket = { max = 5, about = "Warcraft III's Flying Machine Bombs: lets the Flying Machine hit the ground (here, more damage)." }
+
+[[building]]
+id = "gryphon_aviary"
+name = "Gryphon Aviary"
+size = [3, 3]
+requires = ["keep", "lumber_mill"]
+trains = ["gryphon_rider", "dragonhawk_rider"]
+socket = { max = 5, about = "Warcraft III's Gryphon Aviary (needs a Keep and a Lumber Mill): trains Gryphon Riders and Dragonhawk Riders." }
+
+[[building.research]]
+id = "storm_hammers"
+name = "Storm Hammers"
+requires = ["castle"]
+cost = { matter = 125, energy = 225 }
+time = 40
+effects = [{ units = ["gryphon_rider"], stat = "damage", add = 6 }]
+socket = { max = 5, about = "Warcraft III's Storm Hammers: the Gryphon Rider's hammers hit what's behind (here, more damage)." }
+
+[[building]]
+id = "scout_tower"
+name = "Scout Tower"
+size = [2, 2]
+requires = ["lumber_mill"]
+upgrades = ["guard_tower", "cannon_tower", "arcane_tower"]
+socket = { max = 10, about = "Warcraft III's Scout Tower: sees far; upgrades into a Guard, Cannon or Arcane Tower; 300 HP." }
+
+[[building]]
+id = "guard_tower"
+name = "Guard Tower"
+size = [2, 2]
+socket = { max = 60, about = "Warcraft III's Guard Tower: arrows at range, ground and air; 500 HP." }
+
+[[building]]
+id = "cannon_tower"
+name = "Cannon Tower"
+size = [2, 2]
+requires = ["workshop"]
+socket = { max = 60, about = "Warcraft III's Cannon Tower (needs a Workshop): slow, heavy shots at the ground in an area; 600 HP." }
+
+[[building]]
+id = "arcane_tower"
+name = "Arcane Tower"
+size = [2, 2]
+requires = ["arcane_sanctum"]
+socket = { max = 40, about = "Warcraft III's Arcane Tower (needs an Arcane Sanctum): drains casters' mana; detects; 500 HP." }

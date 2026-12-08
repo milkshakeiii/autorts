@@ -592,6 +592,7 @@ pub fn new_research(f: &mut Faction, building: &str) -> Option<String> {
         cost_per_level: Cost::default(),
         requires: Vec::new(),
         effects: Vec::new(),
+        socket: None,
     });
     Some(id)
 }

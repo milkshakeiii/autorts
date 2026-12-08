@@ -68,6 +68,9 @@ pub const ED_CANVAS: Index = 64;
 pub const ED_UNIT: Index = 65;
 pub const ED_BUILDING: Index = 66;
 pub const ED_RESEARCH: Index = 67;
+/// The team colors (8), then the skins' main and shade colors (16): see `colors`.
+pub const ED_TEAM: Index = 68;
+pub const ED_SKIN: Index = 76;
 
 /// The palette's colors, as 0x00RRGGBB.
 pub struct Palette {
@@ -150,6 +153,13 @@ impl Palette {
         set(ED_UNIT, rgb(40, 92, 116));
         set(ED_BUILDING, rgb(116, 78, 42));
         set(ED_RESEARCH, rgb(56, 60, 70));
+        for (i, (_, c)) in crate::colors::TEAM.iter().enumerate() {
+            set(ED_TEAM + i as Index, rgb(c[0], c[1], c[2]));
+        }
+        for (i, (_, main, shade)) in crate::colors::SKINS.iter().enumerate() {
+            set(ED_SKIN + 2 * i as Index, rgb(main[0], main[1], main[2]));
+            set(ED_SKIN + 2 * i as Index + 1, rgb(shade[0], shade[1], shade[2]));
+        }
         Palette { colors }
     }
 

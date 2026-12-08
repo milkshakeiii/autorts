@@ -1,0 +1,1207 @@
+# A socket template, made by `cargo run -p autorts-tools -- templates` from data/terran.toml.
+# Don't edit it by hand: change that, and make it again.
+
+[faction]
+name = "Brood War Terran"
+template = "Brood War Terran"
+template_about = "StarCraft: Brood War (1998), the Terran: versatile infantry, vehicles from the Factory and ships from the Starport, each with an add-on; SCVs that stay to build."
+
+[[unit]]
+id = "scv"
+name = "SCV"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+start_count = 4
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 71
+
+[unit.socket]
+max = 70.0
+about = "Brood War's SCV: walks, 60 HP; melee 5 every 0.63s, hits ground; gathers matter and energy; 4 at the start."
+
+[[unit.attack]]
+type = "melee"
+damage = 5.0
+cooldown = 1.0
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "build"
+name = "Build"
+mode = "stays"
+buildings = [
+    "command_center",
+    "supply_depot",
+    "refinery",
+    "barracks",
+    "engineering_bay",
+    "missile_turret",
+    "academy",
+    "factory",
+    "machine_shop",
+    "armory",
+    "starport",
+    "control_tower",
+    "science_facility",
+    "covert_ops",
+    "physics_lab",
+]
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather matter"
+resource = "matter"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 3.15
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather energy"
+resource = "energy"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 1.55
+at = "refinery"
+
+[[unit]]
+id = "marine"
+name = "Marine"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 25.0
+about = "Brood War's Marine: walks, 40 HP; ranged 6 every 0.63s at range 4, hits ground and air."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "firebat"
+name = "Firebat"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["academy"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 20.0
+about = "Brood War's Firebat: walks, 50 HP; special 16 every 0.92s, hits ground, in an area; Stim."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "medic"
+name = "Medic"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["academy"]
+
+[unit.mana]
+start = 50.0
+max = 200.0
+regen = 0.75
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 15.0
+about = "Brood War's Medic: walks, 60 HP; no attack; Heal."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "ghost"
+name = "Ghost"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = [
+    "academy",
+    "covert_ops",
+]
+
+[unit.mana]
+start = 50.0
+max = 200.0
+regen = 0.75
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 50.0
+about = "Brood War's Ghost: walks, 45 HP; ranged 10 every 0.92s at range 7, hits ground and air; Cloak, Lockdown."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "lockdown"
+name = "Lockdown"
+mana_cost = 100.0
+range = 8.0
+duration = 40.0
+condition = "big"
+cooldown = 10.0
+research = "lockdown"
+
+[[unit]]
+id = "vulture"
+name = "Vulture"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 50.0
+about = "Brood War's Vulture: walks, 80 HP; ranged 20 every 1.26s at range 5, hits ground."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "siege_tank"
+name = "Siege Tank"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["machine_shop"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 115.0
+about = "Brood War's Siege Tank: walks, 150 HP; ranged 30 every 1.55s at range 7, hits ground; Siege Mode."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "transform"
+name = "Siege Mode"
+into = ["siege_tank_sieged"]
+cooldown = 3.0
+
+[[unit]]
+id = "siege_tank_sieged"
+name = "Siege Tank (sieged)"
+health = 50.0
+speed = 0.0
+movement = []
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+about = "Brood War's Siege Tank (sieged): can't move, 150 HP; special 70 every 3.15s at range 12, hits ground, in an area; Tank Mode."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "transform"
+name = "Tank Mode"
+into = ["siege_tank"]
+cooldown = 3.0
+
+[[unit]]
+id = "goliath"
+name = "Goliath"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["armory"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 90.0
+about = "Brood War's Goliath: walks, 125 HP; ranged 12 every 0.92s at range 6, hits ground; special 20 every 0.92s at range 5, hits air, in an area."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "wraith"
+name = "Wraith"
+health = 50.0
+speed = 3.0
+movement = ["fly"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+
+[unit.mana]
+start = 50.0
+max = 200.0
+regen = 0.75
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 135.0
+about = "Brood War's Wraith: flies, 120 HP; ranged 8 every 1.26s at range 5, hits ground; ranged 20 every 0.92s at range 5, hits air; Cloak."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "science_vessel"
+name = "Science Vessel"
+health = 50.0
+speed = 3.0
+movement = ["fly"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = [
+    "control_tower",
+    "science_facility",
+]
+
+[unit.mana]
+start = 50.0
+max = 200.0
+regen = 0.75
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 78
+
+[unit.socket]
+max = 10.0
+about = "Brood War's Science Vessel: flies, 200 HP; no attack; Detection, Defensive Matrix, EMP, Irradiate."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "emp"
+name = "EMP"
+mana_cost = 100.0
+range = 8.0
+radius = 2.0
+cooldown = 10.0
+research = "emp"
+
+[[unit.ability]]
+kind = "poison_cloud"
+name = "Irradiate"
+mana_cost = 75.0
+range = 9.0
+radius = 1.0
+damage = 250.0
+duration = 23.0
+can_kill = true
+cooldown = 5.0
+research = "irradiate"
+
+[[unit]]
+id = "battlecruiser"
+name = "Battlecruiser"
+health = 50.0
+speed = 3.0
+movement = ["fly"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = [
+    "control_tower",
+    "physics_lab",
+]
+
+[unit.mana]
+start = 50.0
+max = 200.0
+regen = 0.75
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 175.0
+about = "Brood War's Battlecruiser: flies, 500 HP; ranged 25 every 1.26s at range 6, hits ground and air; Yamato."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "valkyrie"
+name = "Valkyrie"
+health = 50.0
+speed = 3.0
+movement = ["fly"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = [
+    "control_tower",
+    "armory",
+]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 40.0
+about = "Brood War's Valkyrie: flies, 200 HP; special 48 every 2.69s at range 6, hits air, in an area."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[building]]
+id = "command_center"
+name = "Command Center"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+supply_provided = 10.0
+dropoff = [
+    "matter",
+    "energy",
+]
+trains = ["scv"]
+start_count = 1
+
+[building.cost]
+matter = 339
+
+[building.socket]
+max = 25.0
+about = "Brood War's Command Center: trains SCV; resources are brought here; gives 10 supply; 1500 HP."
+
+[[building]]
+id = "supply_depot"
+name = "Supply Depot"
+hp = 1000.0
+size = [
+    3,
+    2,
+]
+sight = 8.0
+supply_provided = 8.0
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 10.0
+about = "Brood War's Supply Depot: gives 8 supply; 500 HP."
+
+[[building]]
+id = "refinery"
+name = "Refinery"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+on_node = "energy"
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Refinery: built on an energy node; 750 HP."
+
+[[building]]
+id = "barracks"
+name = "Barracks"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+trains = [
+    "marine",
+    "firebat",
+    "medic",
+    "ghost",
+]
+requires = ["command_center"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Barracks: trains Marine, Firebat, Medic and Ghost; 1000 HP."
+
+[[building]]
+id = "engineering_bay"
+name = "Engineering Bay"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+requires = ["command_center"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Engineering Bay: unlocks what requires it; 850 HP."
+
+[[building.research]]
+id = "infantry_weapons"
+name = "Infantry Weapons"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[building.research.cost_per_level]
+matter = 75
+energy = 75
+
+[[building.research.effects]]
+units = [
+    "marine",
+    "ghost",
+]
+stat = "damage"
+add = 1.0
+
+[[building.research.effects]]
+units = ["firebat"]
+stat = "damage"
+add = 2.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Infantry Weapons (3 levels): +1 damage for Marine and Ghost; +2 damage for Firebat."
+
+[[building.research]]
+id = "infantry_armor"
+name = "Infantry Armor"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[building.research.cost_per_level]
+matter = 75
+energy = 75
+
+[[building.research.effects]]
+units = [
+    "scv",
+    "marine",
+    "firebat",
+    "medic",
+    "ghost",
+]
+stat = "defense"
+add = 10.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Infantry Armor (3 levels): +10% defense for SCV, Marine, Firebat, Medic and Ghost."
+
+[[building]]
+id = "missile_turret"
+name = "Missile Turret"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+requires = ["engineering_bay"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 80.0
+about = "Brood War's Missile Turret: ranged 20 every 0.63s at range 7, hits air; detects; 200 HP."
+
+[[building]]
+id = "academy"
+name = "Academy"
+hp = 1000.0
+size = [
+    3,
+    2,
+]
+sight = 8.0
+requires = ["barracks"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Academy: unlocks what requires it; 600 HP."
+
+[[building.research]]
+id = "u238_shells"
+name = "U-238 Shells"
+time = 63.0
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["marine"]
+stat = "range"
+add = 1.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's U-238 Shells: +1 range for Marine."
+
+[[building.research]]
+id = "caduceus_reactor"
+name = "Caduceus Reactor"
+time = 104.58
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["medic"]
+stat = "max_mana"
+add = 50.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Caduceus Reactor: +50 maximum mana for Medic."
+
+[[building]]
+id = "factory"
+name = "Factory"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+trains = [
+    "vulture",
+    "siege_tank",
+    "goliath",
+]
+requires = ["barracks"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Factory: trains Vulture, Siege Tank and Goliath; 1250 HP."
+
+[[building]]
+id = "machine_shop"
+name = "Machine Shop"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+requires = ["factory"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Machine Shop: unlocks what requires it; 750 HP."
+
+[[building.research]]
+id = "ion_thrusters"
+name = "Ion Thrusters"
+time = 63.0
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[[building.research.effects]]
+units = ["vulture"]
+stat = "speed"
+add = 2.38
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Ion Thrusters: +2.38 speed for Vulture."
+
+[[building.research]]
+id = "charon_boosters"
+name = "Charon Boosters"
+time = 83.79
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[[building.research.effects]]
+units = ["goliath"]
+stat = "range"
+add = 3.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Charon Boosters: +3 range for Goliath."
+
+[[building]]
+id = "armory"
+name = "Armory"
+hp = 1000.0
+size = [
+    3,
+    2,
+]
+sight = 8.0
+requires = ["factory"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Armory: unlocks what requires it; 750 HP."
+
+[[building.research]]
+id = "vehicle_weapons"
+name = "Vehicle Weapons"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[building.research.cost_per_level]
+matter = 75
+energy = 75
+
+[[building.research.effects]]
+units = ["vulture"]
+stat = "damage"
+add = 2.0
+
+[[building.research.effects]]
+units = ["siege_tank"]
+stat = "damage"
+add = 3.0
+
+[[building.research.effects]]
+units = ["siege_tank_sieged"]
+stat = "damage"
+add = 5.0
+
+[[building.research.effects]]
+units = ["goliath"]
+stat = "damage"
+add = 1.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Vehicle Weapons (3 levels): +2 damage for Vulture; +3 damage for Siege Tank; +5 damage for Siege Tank (sieged); +1 damage for Goliath."
+
+[[building.research]]
+id = "vehicle_plating"
+name = "Vehicle Plating"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[building.research.cost_per_level]
+matter = 75
+energy = 75
+
+[[building.research.effects]]
+units = [
+    "vulture",
+    "siege_tank",
+    "siege_tank_sieged",
+    "goliath",
+]
+stat = "defense"
+add = 10.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Vehicle Plating (3 levels): +10% defense for Vulture, Siege Tank, Siege Tank (sieged) and Goliath."
+
+[[building.research]]
+id = "ship_weapons"
+name = "Ship Weapons"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[building.research.cost_per_level]
+matter = 50
+energy = 50
+
+[[building.research.effects]]
+units = ["wraith"]
+stat = "damage"
+add = 1.0
+
+[[building.research.effects]]
+units = ["battlecruiser"]
+stat = "damage"
+add = 3.0
+
+[[building.research.effects]]
+units = ["valkyrie"]
+stat = "damage"
+add = 8.0
+
+[building.research.socket]
+max = 10.0
+about = "Brood War's Ship Weapons (3 levels): +1 damage for Wraith; +3 damage for Battlecruiser; +8 damage for Valkyrie."
+
+[[building.research]]
+id = "ship_plating"
+name = "Ship Plating"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[building.research.cost_per_level]
+matter = 75
+energy = 75
+
+[[building.research.effects]]
+units = [
+    "wraith",
+    "science_vessel",
+    "battlecruiser",
+    "valkyrie",
+]
+stat = "defense"
+add = 10.0
+
+[building.research.socket]
+max = 15.0
+about = "Brood War's Ship Plating (3 levels): +10% defense for Wraith, Science Vessel, Battlecruiser and Valkyrie."
+
+[[building]]
+id = "starport"
+name = "Starport"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+trains = [
+    "wraith",
+    "science_vessel",
+    "battlecruiser",
+    "valkyrie",
+]
+requires = ["factory"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Starport: trains Wraith, Science Vessel, Battlecruiser and Valkyrie; 1300 HP."
+
+[[building]]
+id = "control_tower"
+name = "Control Tower"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+requires = ["starport"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Control Tower: unlocks what requires it; 500 HP."
+
+[[building.research]]
+id = "apollo_reactor"
+name = "Apollo Reactor"
+time = 104.58
+
+[building.research.cost]
+matter = 200
+energy = 200
+
+[[building.research.effects]]
+units = ["wraith"]
+stat = "max_mana"
+add = 50.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Apollo Reactor: +50 maximum mana for Wraith."
+
+[[building]]
+id = "science_facility"
+name = "Science Facility"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+requires = ["starport"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Science Facility: unlocks what requires it; 850 HP."
+
+[[building.research]]
+id = "emp"
+name = "EMP"
+time = 75.6
+
+[building.research.cost]
+matter = 200
+energy = 200
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's EMP: unlocks Science Vessel's EMP."
+
+[[building.research]]
+id = "irradiate"
+name = "Irradiate"
+time = 50.4
+
+[building.research.cost]
+matter = 200
+energy = 200
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Irradiate: unlocks Science Vessel's Irradiate."
+
+[[building.research]]
+id = "titan_reactor"
+name = "Titan Reactor"
+time = 104.58
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["science_vessel"]
+stat = "max_mana"
+add = 50.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Titan Reactor: +50 maximum mana for Science Vessel."
+
+[[building]]
+id = "covert_ops"
+name = "Covert Ops"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+requires = ["science_facility"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Covert Ops: unlocks what requires it; 750 HP."
+
+[[building.research]]
+id = "lockdown"
+name = "Lockdown"
+time = 63.0
+
+[building.research.cost]
+matter = 200
+energy = 200
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Lockdown: unlocks Ghost's Lockdown."
+
+[[building.research]]
+id = "ocular_implants"
+name = "Ocular Implants"
+time = 104.58
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[[building.research.effects]]
+units = ["ghost"]
+stat = "sight"
+add = 2.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Ocular Implants: +2 sight for Ghost."
+
+[[building.research]]
+id = "moebius_reactor"
+name = "Moebius Reactor"
+time = 104.58
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["ghost"]
+stat = "max_mana"
+add = 50.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Moebius Reactor: +50 maximum mana for Ghost."
+
+[[building]]
+id = "physics_lab"
+name = "Physics Lab"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+requires = ["science_facility"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Physics Lab: unlocks what requires it; 600 HP."
+
+[[building.research]]
+id = "colossus_reactor"
+name = "Colossus Reactor"
+time = 104.58
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["battlecruiser"]
+stat = "max_mana"
+add = 50.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Colossus Reactor: +50 maximum mana for Battlecruiser."

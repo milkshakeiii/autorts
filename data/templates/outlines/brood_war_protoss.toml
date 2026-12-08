@@ -1,0 +1,452 @@
+# Brood War's Protoss as a socket template: the tech tree (what builds,
+# trains, requires and improves what), how many start, and each socket's
+# point maximum. The contents are plain: `tools templates` fills in the rest.
+#
+# The maximums are Claude's estimates (2026-12-08), by likeness to the Terran
+# and Zerg items whose points the rules give: the Probe as the SCV, the
+# Dragoon as the Goliath, the Carrier as the Battlecruiser, and so on. Shields
+# aren't in the rules, so they count as health. Dark Archon, Hallucination,
+# Recall, Stasis Field, Mind Control and the Arbiter's cloaking field are left
+# out.
+
+[faction]
+name = "Brood War Protoss"
+template_about = "StarCraft: Brood War (1998), the Protoss: few, strong, costly units; buildings warped in by a Probe that leaves at once; shields (here, health)."
+
+# ---- Units ----
+
+[[unit]]
+id = "probe"
+name = "Probe"
+start_count = 4
+socket = { max = 70, about = "Brood War's Probe: the worker. Warps buildings in and leaves at once; gathers matter and energy; 20 HP and 20 shields; 4 at the start." }
+
+[[unit.attack]]
+type = "melee"
+damage = 5
+cooldown = 0.92
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "build"
+name = "Warp in"
+mode = "leaves"
+buildings = ["nexus", "pylon", "assimilator", "gateway", "forge", "photon_cannon", "cybernetics_core", "shield_battery", "robotics_facility", "stargate", "citadel_of_adun", "templar_archives", "robotics_support_bay", "observatory", "fleet_beacon", "arbiter_tribunal"]
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather matter"
+resource = "matter"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8
+time = 3.15
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather energy"
+resource = "energy"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8
+time = 1.55
+at = "assimilator"
+
+[[unit]]
+id = "zealot"
+name = "Zealot"
+socket = { max = 30, about = "Brood War's Zealot: fast, tough melee infantry; 2 x 8 damage; 100 HP and 60 shields. Leg Enhancements makes it faster." }
+
+[[unit]]
+id = "dragoon"
+name = "Dragoon"
+requires = ["cybernetics_core"]
+socket = { max = 90, about = "Brood War's Dragoon: a walker with a long-range shot that hits ground and air; 100 HP and 80 shields. Singularity Charge adds range." }
+
+[[unit]]
+id = "high_templar"
+name = "High Templar"
+requires = ["templar_archives"]
+mana = { start = 50, max = 200, regen = 0.75 }
+socket = { max = 50, about = "Brood War's High Templar: a frail caster with no attack; Psionic Storm hurts everything in an area. Two merge into an Archon (here, one turns into it)." }
+
+[[unit.ability]]
+kind = "spell_attack"
+name = "Psionic Storm"
+mana_cost = 75
+range = 9
+damage = 112
+attack_type = "special"
+cooldown = 3
+research = "psionic_storm"
+
+[[unit.ability]]
+kind = "transform"
+name = "Archon Warp"
+cooldown = 0
+into = ["archon"]
+
+[[unit]]
+id = "dark_templar"
+name = "Dark Templar"
+requires = ["templar_archives"]
+socket = { max = 50, about = "Brood War's Dark Templar: always cloaked melee; 40 damage a strike; 80 HP and 40 shields." }
+
+[[unit.ability]]
+kind = "invisibility"
+name = "Permanent cloak"
+cooldown = 0
+
+[[unit]]
+id = "archon"
+name = "Archon"
+requires = ["templar_archives"]
+socket = { max = 100, about = "Brood War's Archon: two High Templar merged; a short-range energy blast that hits ground and air in an area; 10 HP and 350 shields." }
+
+[[unit]]
+id = "shuttle"
+name = "Shuttle"
+movement = ["fly"]
+socket = { max = 10, about = "Brood War's Shuttle: a flying transport with no attack. (Carrying isn't in the rules yet.)" }
+
+[[unit]]
+id = "reaver"
+name = "Reaver"
+requires = ["robotics_support_bay"]
+socket = { max = 110, about = "Brood War's Reaver: a slow crawler firing scarabs that wreck ground units in an area; 100 HP and 80 shields." }
+
+[[unit]]
+id = "observer"
+name = "Observer"
+movement = ["fly"]
+requires = ["observatory"]
+socket = { max = 25, about = "Brood War's Observer: a cloaked flying detector with no attack." }
+
+[[unit.ability]]
+kind = "detection"
+name = "Detection"
+
+[[unit.ability]]
+kind = "invisibility"
+name = "Permanent cloak"
+cooldown = 0
+
+[[unit]]
+id = "scout"
+name = "Scout"
+movement = ["fly"]
+socket = { max = 100, about = "Brood War's Scout: a fighter, strong against air, weak against ground; 150 HP and 100 shields." }
+
+[[unit]]
+id = "corsair"
+name = "Corsair"
+movement = ["fly"]
+mana = { start = 50, max = 200, regen = 0.75 }
+socket = { max = 60, about = "Brood War's Corsair: a fast anti-air flier with splash; Disruption Web stops ground units under it firing." }
+
+[[unit.ability]]
+kind = "slow_cloud"
+name = "Disruption Web"
+mana_cost = 125
+range = 9
+radius = 2
+move_percent = 0
+attack_percent = 100
+duration = 13
+cooldown = 5
+research = "disruption_web"
+
+[[unit]]
+id = "carrier"
+name = "Carrier"
+movement = ["fly"]
+requires = ["fleet_beacon"]
+socket = { max = 175, about = "Brood War's Carrier: a huge flier that launches interceptors at long range, ground and air; 300 HP and 150 shields." }
+
+[[unit]]
+id = "arbiter"
+name = "Arbiter"
+movement = ["fly"]
+requires = ["arbiter_tribunal"]
+mana = { start = 50, max = 200, regen = 0.75 }
+socket = { max = 60, about = "Brood War's Arbiter: a support flier that cloaks the units around it, with Recall and Stasis Field (left out here)." }
+
+# ---- Buildings ----
+
+[[building]]
+id = "nexus"
+name = "Nexus"
+size = [4, 3]
+supply_provided = 9
+dropoff = ["matter", "energy"]
+trains = ["probe"]
+start_count = 1
+socket = { max = 25, about = "Brood War's Nexus: trains Probes; resources are brought here; gives 9 supply; 750 HP and 750 shields." }
+
+[[building]]
+id = "pylon"
+name = "Pylon"
+size = [2, 2]
+supply_provided = 8
+socket = { max = 10, about = "Brood War's Pylon: gives 8 supply (and powers buildings, not in the rules)." }
+
+[[building]]
+id = "assimilator"
+name = "Assimilator"
+size = [2, 2]
+on_node = "energy"
+collection_speed = 1
+socket = { max = 5, about = "Brood War's Assimilator: built on an energy node, for Probes to gather from." }
+
+[[building]]
+id = "gateway"
+name = "Gateway"
+size = [4, 3]
+trains = ["zealot", "dragoon", "high_templar", "dark_templar"]
+socket = { max = 5, about = "Brood War's Gateway: warps in Zealots, Dragoons, High Templar and Dark Templar." }
+
+[[building]]
+id = "forge"
+name = "Forge"
+size = [3, 2]
+socket = { max = 5, about = "Brood War's Forge: ground weapons, ground armor and shields." }
+
+[[building.research]]
+id = "ground_weapons"
+name = "Ground Weapons"
+levels = 3
+cost = { matter = 100, energy = 100 }
+time = 167
+cost_per_level = { matter = 50, energy = 50 }
+effects = [{ units = ["zealot", "dragoon", "dark_templar", "archon", "reaver"], stat = "damage", add = 1 }]
+socket = { max = 10, about = "Brood War's Protoss Ground Weapons (3 levels): +1 damage a level for the ground units." }
+
+[[building.research]]
+id = "ground_armor"
+name = "Ground Armor"
+levels = 3
+cost = { matter = 100, energy = 100 }
+time = 167
+cost_per_level = { matter = 75, energy = 75 }
+effects = [{ units = ["probe", "zealot", "dragoon", "high_templar", "dark_templar", "archon", "reaver"], stat = "defense", add = 10 }]
+socket = { max = 10, about = "Brood War's Protoss Ground Armor (3 levels): +1 armor a level for the ground units." }
+
+[[building.research]]
+id = "plasma_shields"
+name = "Plasma Shields"
+levels = 3
+cost = { matter = 200, energy = 200 }
+time = 167
+cost_per_level = { matter = 100, energy = 100 }
+effects = [{ units = ["probe", "zealot", "dragoon", "high_templar", "dark_templar", "archon", "shuttle", "reaver", "observer", "scout", "corsair", "carrier", "arbiter"], stat = "defense", add = 10 }]
+socket = { max = 10, about = "Brood War's Plasma Shields (3 levels): +1 shield armor a level for everything." }
+
+[[building]]
+id = "photon_cannon"
+name = "Photon Cannon"
+size = [2, 2]
+requires = ["forge"]
+socket = { max = 100, about = "Brood War's Photon Cannon: a tower that shoots ground and air and detects; 100 HP and 100 shields." }
+
+[[building]]
+id = "cybernetics_core"
+name = "Cybernetics Core"
+size = [3, 2]
+requires = ["gateway"]
+socket = { max = 5, about = "Brood War's Cybernetics Core: unlocks Dragoons and the second tier; air weapons and armor; Singularity Charge." }
+
+[[building.research]]
+id = "air_weapons"
+name = "Air Weapons"
+levels = 3
+cost = { matter = 100, energy = 100 }
+time = 167
+cost_per_level = { matter = 75, energy = 75 }
+effects = [{ units = ["scout", "corsair", "carrier", "arbiter"], stat = "damage", add = 1 }]
+socket = { max = 10, about = "Brood War's Protoss Air Weapons (3 levels): +1 damage a level for the fliers." }
+
+[[building.research]]
+id = "air_armor"
+name = "Air Armor"
+levels = 3
+cost = { matter = 150, energy = 150 }
+time = 167
+cost_per_level = { matter = 75, energy = 75 }
+effects = [{ units = ["shuttle", "observer", "scout", "corsair", "carrier", "arbiter"], stat = "defense", add = 10 }]
+socket = { max = 10, about = "Brood War's Protoss Air Armor (3 levels): +1 armor a level for the fliers." }
+
+[[building.research]]
+id = "singularity_charge"
+name = "Singularity Charge"
+cost = { matter = 150, energy = 150 }
+time = 104
+effects = [{ units = ["dragoon"], stat = "range", add = 2 }]
+socket = { max = 5, about = "Brood War's Singularity Charge: +2 range for the Dragoon." }
+
+[[building]]
+id = "shield_battery"
+name = "Shield Battery"
+size = [3, 2]
+requires = ["gateway"]
+socket = { max = 10, about = "Brood War's Shield Battery: recharges the shields of units nearby (not in the rules)." }
+
+[[building]]
+id = "robotics_facility"
+name = "Robotics Facility"
+size = [3, 2]
+requires = ["cybernetics_core"]
+trains = ["shuttle", "reaver", "observer"]
+socket = { max = 5, about = "Brood War's Robotics Facility: builds Shuttles, Reavers and Observers." }
+
+[[building]]
+id = "stargate"
+name = "Stargate"
+size = [4, 3]
+requires = ["cybernetics_core"]
+trains = ["scout", "corsair", "carrier", "arbiter"]
+socket = { max = 5, about = "Brood War's Stargate: builds Scouts, Corsairs, Carriers and Arbiters." }
+
+[[building]]
+id = "citadel_of_adun"
+name = "Citadel of Adun"
+size = [3, 2]
+requires = ["cybernetics_core"]
+socket = { max = 5, about = "Brood War's Citadel of Adun: Leg Enhancements; leads to the Templar Archives." }
+
+[[building.research]]
+id = "leg_enhancements"
+name = "Leg Enhancements"
+cost = { matter = 150, energy = 150 }
+time = 84
+effects = [{ units = ["zealot"], stat = "speed", add = 2 }]
+socket = { max = 5, about = "Brood War's Leg Enhancements: a much faster Zealot." }
+
+[[building]]
+id = "templar_archives"
+name = "Templar Archives"
+size = [3, 2]
+requires = ["citadel_of_adun"]
+socket = { max = 5, about = "Brood War's Templar Archives: unlocks High Templar, Dark Templar and Archons; Psionic Storm, Khaydarin Amulet." }
+
+[[building.research]]
+id = "psionic_storm"
+name = "Psionic Storm"
+cost = { matter = 200, energy = 200 }
+time = 126
+socket = { max = 5, about = "Brood War's Psionic Storm: unlocks the High Templar's storm." }
+
+[[building.research]]
+id = "khaydarin_amulet"
+name = "Khaydarin Amulet"
+cost = { matter = 150, energy = 150 }
+time = 167
+effects = [{ units = ["high_templar"], stat = "max_mana", add = 50 }]
+socket = { max = 5, about = "Brood War's Khaydarin Amulet: +50 maximum energy for the High Templar." }
+
+[[building]]
+id = "robotics_support_bay"
+name = "Robotics Support Bay"
+size = [3, 2]
+requires = ["robotics_facility"]
+socket = { max = 5, about = "Brood War's Robotics Support Bay: unlocks Reavers; Scarab Damage, Gravitic Drive." }
+
+[[building.research]]
+id = "scarab_damage"
+name = "Scarab Damage"
+cost = { matter = 200, energy = 200 }
+time = 167
+effects = [{ units = ["reaver"], stat = "damage", add = 25 }]
+socket = { max = 5, about = "Brood War's Scarab Damage: +25 damage for the Reaver." }
+
+[[building.research]]
+id = "gravitic_drive"
+name = "Gravitic Drive"
+cost = { matter = 200, energy = 200 }
+time = 167
+effects = [{ units = ["shuttle"], stat = "speed", add = 2 }]
+socket = { max = 5, about = "Brood War's Gravitic Drive: a faster Shuttle." }
+
+[[building]]
+id = "observatory"
+name = "Observatory"
+size = [3, 2]
+requires = ["robotics_facility"]
+socket = { max = 5, about = "Brood War's Observatory: unlocks Observers; Gravitic Boosters, Sensor Array." }
+
+[[building.research]]
+id = "gravitic_boosters"
+name = "Gravitic Boosters"
+cost = { matter = 150, energy = 150 }
+time = 167
+effects = [{ units = ["observer"], stat = "speed", add = 2 }]
+socket = { max = 5, about = "Brood War's Gravitic Boosters: a faster Observer." }
+
+[[building.research]]
+id = "sensor_array"
+name = "Sensor Array"
+cost = { matter = 150, energy = 150 }
+time = 167
+effects = [{ units = ["observer"], stat = "sight", add = 2 }]
+socket = { max = 5, about = "Brood War's Sensor Array: +2 sight for the Observer." }
+
+[[building]]
+id = "fleet_beacon"
+name = "Fleet Beacon"
+size = [3, 2]
+requires = ["stargate"]
+socket = { max = 5, about = "Brood War's Fleet Beacon: unlocks Carriers; Apial Sensors, Gravitic Thrusters, Carrier Capacity, Disruption Web, Argus Jewel." }
+
+[[building.research]]
+id = "apial_sensors"
+name = "Apial Sensors"
+cost = { matter = 100, energy = 100 }
+time = 167
+effects = [{ units = ["scout"], stat = "sight", add = 2 }]
+socket = { max = 5, about = "Brood War's Apial Sensors: +2 sight for the Scout." }
+
+[[building.research]]
+id = "gravitic_thrusters"
+name = "Gravitic Thrusters"
+cost = { matter = 200, energy = 200 }
+time = 167
+effects = [{ units = ["scout"], stat = "speed", add = 1.5 }]
+socket = { max = 5, about = "Brood War's Gravitic Thrusters: a faster Scout." }
+
+[[building.research]]
+id = "carrier_capacity"
+name = "Carrier Capacity"
+cost = { matter = 100, energy = 100 }
+time = 104
+effects = [{ units = ["carrier"], stat = "damage", add = 2 }]
+socket = { max = 5, about = "Brood War's Carrier Capacity: 8 interceptors instead of 4 (here, more damage)." }
+
+[[building.research]]
+id = "disruption_web"
+name = "Disruption Web"
+cost = { matter = 200, energy = 200 }
+time = 84
+socket = { max = 5, about = "Brood War's Disruption Web: unlocks the Corsair's web." }
+
+[[building.research]]
+id = "argus_jewel"
+name = "Argus Jewel"
+cost = { matter = 100, energy = 100 }
+time = 167
+effects = [{ units = ["corsair"], stat = "max_mana", add = 50 }]
+socket = { max = 5, about = "Brood War's Argus Jewel: +50 maximum energy for the Corsair." }
+
+[[building]]
+id = "arbiter_tribunal"
+name = "Arbiter Tribunal"
+size = [3, 2]
+requires = ["templar_archives", "stargate"]
+socket = { max = 5, about = "Brood War's Arbiter Tribunal: unlocks Arbiters; Khaydarin Core." }
+
+[[building.research]]
+id = "khaydarin_core"
+name = "Khaydarin Core"
+cost = { matter = 150, energy = 150 }
+time = 167
+effects = [{ units = ["arbiter"], stat = "max_mana", add = 50 }]
+socket = { max = 5, about = "Brood War's Khaydarin Core: +50 maximum energy for the Arbiter." }

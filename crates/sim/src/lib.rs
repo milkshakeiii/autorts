@@ -14,5 +14,6 @@ pub mod opening;
 pub mod points;
 pub mod rng;
 pub mod scenario;
+pub mod templates;
 pub mod terrain;
 pub mod world;

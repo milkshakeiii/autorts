@@ -1,0 +1,1181 @@
+# A socket template, made by `cargo run -p autorts-tools -- templates` from data/zerg.toml, with Lair, Hive and Greater Spire as upgrades.
+# Don't edit it by hand: change that, and make it again.
+
+[faction]
+name = "Brood War Zerg"
+template = "Brood War Zerg"
+template_about = "StarCraft: Brood War (1998), the Zerg: everything hatches at the Hatchery, which upgrades into a Lair and a Hive; Drones are used up by what they build; Overlords give supply."
+
+[[unit]]
+id = "drone"
+name = "Drone"
+health = 50.0
+speed = 3.0
+movement = [
+    "walk",
+    "swim",
+]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+start_count = 4
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 58
+
+[unit.socket]
+max = 40.0
+about = "Brood War's Drone: walks, 40 HP; melee 5 every 0.92s, hits ground; gathers matter and energy; Burrow; 4 at the start."
+
+[[unit.attack]]
+type = "melee"
+damage = 5.0
+cooldown = 1.0
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "build"
+name = "Build"
+mode = "used_up"
+buildings = [
+    "hatchery",
+    "extractor",
+    "spawning_pool",
+    "evolution_chamber",
+    "hydralisk_den",
+    "spire",
+    "queens_nest",
+    "defiler_mound",
+    "ultralisk_cavern",
+    "sunken_colony",
+    "spore_colony",
+]
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather matter"
+resource = "matter"
+sharing = "multiples_ok"
+max_per_node = 3
+deposit = "instant"
+rate = 1.2
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather energy"
+resource = "energy"
+sharing = "multiples_ok"
+max_per_node = 3
+deposit = "instant"
+rate = 1.6
+at = "extractor"
+
+[[unit.ability]]
+kind = "invisibility"
+name = "Burrow"
+cooldown = 5.0
+research = "burrow"
+
+[[unit]]
+id = "zergling"
+name = "Zergling"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["spawning_pool"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 10.0
+about = "Brood War's Zergling: walks, 35 HP; melee 5 every 0.34s, hits ground; Burrow."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "invisibility"
+name = "Burrow"
+cooldown = 5.0
+research = "burrow"
+
+[[unit]]
+id = "hydralisk"
+name = "Hydralisk"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["hydralisk_den"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 45.0
+about = "Brood War's Hydralisk: walks, 80 HP; ranged 10 every 0.63s at range 4, hits ground and air; Lurker Aspect, Burrow."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "transform"
+name = "Lurker Aspect"
+into = ["lurker"]
+cooldown = 0.0
+research = "lurker_aspect"
+
+[[unit.ability]]
+kind = "invisibility"
+name = "Burrow"
+cooldown = 5.0
+research = "burrow"
+
+[[unit]]
+id = "lurker"
+name = "Lurker"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["lair"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 45.0
+about = "Brood War's Lurker: walks, 125 HP; no attack; Burrow."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "transform"
+name = "Burrow"
+into = ["lurker_burrowed"]
+cooldown = 3.0
+
+[[unit]]
+id = "lurker_burrowed"
+name = "Lurker (burrowed)"
+health = 50.0
+speed = 0.0
+movement = []
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+about = "Brood War's Lurker (burrowed): can't move, 125 HP; special 20 every 1.55s at range 6, hits ground, in an area; Burrowed, Unburrow."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "transform"
+name = "Unburrow"
+into = ["lurker"]
+cooldown = 3.0
+
+[[unit]]
+id = "mutalisk"
+name = "Mutalisk"
+health = 50.0
+speed = 3.0
+movement = ["fly"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["spire"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 40.0
+about = "Brood War's Mutalisk: flies, 120 HP; special 9 every 1.26s at range 3, hits ground and air, in an area; Metamorphosis."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "transform"
+name = "Metamorphosis"
+into = [
+    "guardian",
+    "devourer",
+]
+cooldown = 0.0
+
+[[unit]]
+id = "guardian"
+name = "Guardian"
+health = 50.0
+speed = 3.0
+movement = ["fly"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["greater_spire"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 65.0
+about = "Brood War's Guardian: flies, 150 HP; ranged 20 every 1.26s at range 8, hits ground."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "devourer"
+name = "Devourer"
+health = 50.0
+speed = 3.0
+movement = ["fly"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["greater_spire"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 15.0
+about = "Brood War's Devourer: flies, 250 HP; ranged 25 every 4.2s at range 6, hits air."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "queen"
+name = "Queen"
+health = 50.0
+speed = 3.0
+movement = ["fly"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["queens_nest"]
+
+[unit.mana]
+start = 50.0
+max = 200.0
+regen = 0.75
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 164
+
+[unit.socket]
+max = 5.0
+about = "Brood War's Queen: flies, 120 HP; no attack; Ensnare, Spawn Broodling."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "deathtouch"
+name = "Spawn Broodling"
+mana_cost = 150.0
+range = 9.0
+percent = 50.0
+targets = "ground"
+cooldown = 10.0
+research = "spawn_broodling"
+
+[unit.ability.summons]
+unit = "broodling"
+count = 2
+
+[[unit]]
+id = "defiler"
+name = "Defiler"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["defiler_mound"]
+
+[unit.mana]
+start = 50.0
+max = 200.0
+regen = 0.75
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 63
+
+[unit.socket]
+max = 5.0
+about = "Brood War's Defiler: walks, 80 HP; no attack; Plague, Burrow."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "invisibility"
+name = "Burrow"
+cooldown = 5.0
+research = "burrow"
+
+[[unit]]
+id = "ultralisk"
+name = "Ultralisk"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["ultralisk_cavern"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 95.0
+about = "Brood War's Ultralisk: walks, 400 HP; special 20 every 0.63s, hits ground, in an area."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "overlord"
+name = "Overlord"
+health = 50.0
+speed = 3.0
+movement = ["fly"]
+sight = 7.0
+size = 1
+supply = 1.0
+supply_provided = 8.0
+build_time = 15.0
+start_count = 1
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 230
+
+[unit.socket]
+max = 25.0
+about = "Brood War's Overlord: flies, 200 HP; no attack; gives 8 supply; Detection; 1 at the start."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "broodling"
+name = "Broodling"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+lifetime = 30.0
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+about = "Brood War's Broodling: walks, 30 HP; melee 4 every 0.63s, hits ground."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[building]]
+id = "hatchery"
+name = "Hatchery"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+supply_provided = 1.0
+dropoff = [
+    "matter",
+    "energy",
+]
+trains = [
+    "drone",
+    "zergling",
+    "hydralisk",
+    "mutalisk",
+    "queen",
+    "defiler",
+    "ultralisk",
+    "overlord",
+]
+production_slots = 3
+start_count = 1
+upgrades = ["lair"]
+
+[building.cost]
+matter = 290
+
+[building.socket]
+max = 35.0
+about = "Brood War's Hatchery: trains Drone, Zergling, Hydralisk, Mutalisk, Queen, Defiler, Ultralisk and Overlord; upgrades into Lair; resources are brought here; gives 1 supply; 1250 HP."
+
+[[building.research]]
+id = "burrow"
+name = "Burrow"
+time = 50.4
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[building.research.socket]
+max = 10.0
+about = "Brood War's Burrow: unlocks Drone's Burrow, Zergling's Burrow, Hydralisk's Burrow, Defiler's Burrow."
+
+[[building.research]]
+id = "pneumatized_carapace"
+name = "Pneumatized Carapace"
+time = 83.79
+requires = ["lair"]
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["overlord"]
+stat = "speed"
+add = 1.86
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Pneumatized Carapace: +1.86 speed for Overlord."
+
+[[building.research]]
+id = "antennae"
+name = "Antennae"
+time = 83.79
+requires = ["lair"]
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["overlord"]
+stat = "sight"
+add = 2.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Antennae: +2 sight for Overlord."
+
+[[building]]
+id = "lair"
+name = "Lair"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+supply_provided = 1.0
+dropoff = [
+    "matter",
+    "energy",
+]
+production_slots = 3
+requires = ["spawning_pool"]
+upgrades = ["hive"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Lair: upgrades into Hive; resources are brought here; gives 1 supply; 1800 HP."
+
+[[building]]
+id = "hive"
+name = "Hive"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+supply_provided = 1.0
+dropoff = [
+    "matter",
+    "energy",
+]
+production_slots = 3
+requires = ["queens_nest"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Hive: resources are brought here; gives 1 supply; 2500 HP."
+
+[[building]]
+id = "extractor"
+name = "Extractor"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+on_node = "energy"
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 10.0
+about = "Brood War's Extractor: built on an energy node; 750 HP."
+
+[[building]]
+id = "spawning_pool"
+name = "Spawning Pool"
+hp = 1000.0
+size = [
+    3,
+    2,
+]
+sight = 8.0
+requires = ["hatchery"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Spawning Pool: unlocks what requires it; 750 HP."
+
+[[building.research]]
+id = "metabolic_boost"
+name = "Metabolic Boost"
+time = 63.0
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[[building.research.effects]]
+units = ["zergling"]
+stat = "speed"
+add = 2.07
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Metabolic Boost: +2.07 speed for Zergling."
+
+[[building.research]]
+id = "adrenal_glands"
+name = "Adrenal Glands"
+time = 63.0
+requires = ["hive"]
+
+[building.research.cost]
+matter = 200
+energy = 200
+
+[[building.research.effects]]
+units = ["zergling"]
+stat = "attack_speed_percent"
+add = 33.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Adrenal Glands: +33 % attack speed for Zergling."
+
+[[building]]
+id = "evolution_chamber"
+name = "Evolution Chamber"
+hp = 1000.0
+size = [
+    3,
+    2,
+]
+sight = 8.0
+requires = ["hatchery"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Evolution Chamber: unlocks what requires it; 750 HP."
+
+[[building.research]]
+id = "melee_attacks"
+name = "Melee Attacks"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[building.research.cost_per_level]
+matter = 50
+energy = 50
+
+[[building.research.effects]]
+units = [
+    "zergling",
+    "broodling",
+]
+stat = "damage"
+add = 1.0
+
+[[building.research.effects]]
+units = ["ultralisk"]
+stat = "damage"
+add = 3.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Melee Attacks (3 levels): +1 damage for Zergling and Broodling; +3 damage for Ultralisk."
+
+[[building.research]]
+id = "missile_attacks"
+name = "Missile Attacks"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[building.research.cost_per_level]
+matter = 50
+energy = 50
+
+[[building.research.effects]]
+units = ["hydralisk"]
+stat = "damage"
+add = 1.0
+
+[[building.research.effects]]
+units = ["lurker_burrowed"]
+stat = "damage"
+add = 2.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Missile Attacks (3 levels): +1 damage for Hydralisk; +2 damage for Lurker (burrowed)."
+
+[[building.research]]
+id = "carapace"
+name = "Carapace"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[building.research.cost_per_level]
+matter = 75
+energy = 75
+
+[[building.research.effects]]
+units = [
+    "drone",
+    "zergling",
+    "hydralisk",
+    "lurker",
+    "lurker_burrowed",
+    "defiler",
+    "ultralisk",
+    "broodling",
+]
+stat = "defense"
+add = 10.0
+
+[building.research.socket]
+max = 10.0
+about = "Brood War's Carapace (3 levels): +10% defense for Drone, Zergling, Hydralisk, Lurker, Lurker (burrowed), Defiler, Ultralisk and Broodling."
+
+[[building]]
+id = "hydralisk_den"
+name = "Hydralisk Den"
+hp = 1000.0
+size = [
+    3,
+    2,
+]
+sight = 8.0
+requires = ["spawning_pool"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Hydralisk Den: unlocks what requires it; 850 HP."
+
+[[building.research]]
+id = "muscular_augments"
+name = "Muscular Augments"
+time = 63.0
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["hydralisk"]
+stat = "speed"
+add = 1.36
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Muscular Augments: +1.36 speed for Hydralisk."
+
+[[building.research]]
+id = "grooved_spines"
+name = "Grooved Spines"
+time = 63.0
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["hydralisk"]
+stat = "range"
+add = 1.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Grooved Spines: +1 range for Hydralisk."
+
+[[building.research]]
+id = "lurker_aspect"
+name = "Lurker Aspect"
+time = 75.6
+requires = ["lair"]
+
+[building.research.cost]
+matter = 200
+energy = 200
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Lurker Aspect: unlocks Hydralisk's Lurker Aspect."
+
+[[building]]
+id = "spire"
+name = "Spire"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+requires = ["lair"]
+upgrades = ["greater_spire"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Spire: upgrades into Greater Spire; 600 HP."
+
+[[building.research]]
+id = "flyer_attacks"
+name = "Flyer Attacks"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[building.research.cost_per_level]
+matter = 75
+energy = 75
+
+[[building.research.effects]]
+units = ["mutalisk"]
+stat = "damage"
+add = 1.0
+
+[[building.research.effects]]
+units = [
+    "guardian",
+    "devourer",
+]
+stat = "damage"
+add = 2.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Flyer Attacks (3 levels): +1 damage for Mutalisk; +2 damage for Guardian and Devourer."
+
+[[building.research]]
+id = "flyer_carapace"
+name = "Flyer Carapace"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[building.research.cost_per_level]
+matter = 75
+energy = 75
+
+[[building.research.effects]]
+units = [
+    "mutalisk",
+    "guardian",
+    "devourer",
+    "overlord",
+    "queen",
+]
+stat = "defense"
+add = 10.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Flyer Carapace (3 levels): +10% defense for Mutalisk, Guardian, Devourer, Overlord and Queen."
+
+[[building]]
+id = "greater_spire"
+name = "Greater Spire"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+requires = ["hive"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Greater Spire: unlocks what requires it; 1000 HP."
+
+[[building]]
+id = "queens_nest"
+name = "Queen's Nest"
+hp = 1000.0
+size = [
+    3,
+    2,
+]
+sight = 8.0
+requires = ["lair"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Queen's Nest: unlocks what requires it; 850 HP."
+
+[[building.research]]
+id = "spawn_broodling"
+name = "Spawn Broodling"
+time = 50.4
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Spawn Broodling: unlocks Queen's Spawn Broodling."
+
+[[building.research]]
+id = "gamete_meiosis"
+name = "Gamete Meiosis"
+time = 104.58
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["queen"]
+stat = "max_mana"
+add = 50.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Gamete Meiosis: +50 maximum mana for Queen."
+
+[[building]]
+id = "defiler_mound"
+name = "Defiler Mound"
+hp = 1000.0
+size = [
+    4,
+    2,
+]
+sight = 8.0
+requires = ["hive"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Defiler Mound: unlocks what requires it; 850 HP."
+
+[[building.research]]
+id = "metasynaptic_node"
+name = "Metasynaptic Node"
+time = 104.58
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["defiler"]
+stat = "max_mana"
+add = 50.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Metasynaptic Node: +50 maximum mana for Defiler."
+
+[[building]]
+id = "ultralisk_cavern"
+name = "Ultralisk Cavern"
+hp = 1000.0
+size = [
+    3,
+    2,
+]
+sight = 8.0
+requires = ["hive"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Ultralisk Cavern: unlocks what requires it; 600 HP."
+
+[[building.research]]
+id = "anabolic_synthesis"
+name = "Anabolic Synthesis"
+time = 83.79
+
+[building.research.cost]
+matter = 200
+energy = 200
+
+[[building.research.effects]]
+units = ["ultralisk"]
+stat = "speed"
+add = 1.9
+
+[building.research.socket]
+max = 15.0
+about = "Brood War's Anabolic Synthesis: +1.9 speed for Ultralisk."
+
+[[building.research]]
+id = "chitinous_plating"
+name = "Chitinous Plating"
+time = 83.79
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["ultralisk"]
+stat = "defense"
+add = 20.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Chitinous Plating: +20% defense for Ultralisk."
+
+[[building]]
+id = "sunken_colony"
+name = "Sunken Colony"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+requires = ["spawning_pool"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 180.0
+about = "Brood War's Sunken Colony: ranged 40 every 1.34s at range 7, hits ground; 300 HP."
+
+[[building]]
+id = "spore_colony"
+name = "Spore Colony"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+requires = ["evolution_chamber"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 75.0
+about = "Brood War's Spore Colony: ranged 15 every 0.63s at range 7, hits air; detects; 400 HP."

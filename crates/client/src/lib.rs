@@ -5,6 +5,7 @@ pub const BUILD: &str = env!("AUTORTS_BUILD");
 
 pub mod app;
 pub mod blueprint;
+pub mod colors;
 pub mod cursor;
 pub mod fields;
 pub mod files;

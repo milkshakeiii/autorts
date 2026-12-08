@@ -739,7 +739,7 @@ pub fn discounts(l: &Levers, raw: f64, ab_raw: f64, cost: Cost, supply: Option<f
 
 // ---- A whole faction ----
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
     Unit,
     Building,

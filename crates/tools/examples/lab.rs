@@ -413,7 +413,7 @@ fn main() {
     }
     let variants: Vec<(String, Unit)> = variants.into_iter().filter(|v| filter.is_empty() || ["units", "random", "abilities"].contains(&filter.as_str()) || v.0.contains(&filter)).collect();
 
-    let lab = Faction { faction: FactionInfo { name: "Lab".into(), modeled_on: None, layout: Default::default() }, units: variants.iter().map(|v| v.1.clone()).collect(), buildings: Vec::new() };
+    let lab = Faction { faction: FactionInfo { name: "Lab".into(), modeled_on: None, layout: Default::default(), template: None, template_about: None, team_color: None }, units: variants.iter().map(|v| v.1.clone()).collect(), buildings: Vec::new() };
     let g = Game::on_demo_map_with(vec![terran, zerg, lab], &[0, 1]);
     let panel = panel(&g);
     println!("{:28} {}", "variant", panel.iter().map(|p| format!("{:>10}", p.0)).collect::<String>());

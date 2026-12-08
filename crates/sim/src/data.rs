@@ -29,6 +29,30 @@ pub struct FactionInfo {
     /// screen, by id. Rectangles without a place get one when it opens.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub layout: std::collections::BTreeMap<String, [i32; 2]>,
+    /// A faction made by filling in a template's sockets: the template's name.
+    /// Its rectangles, wires and start counts stay as the template has them,
+    /// and each item's points stay within its socket's maximum (Henry,
+    /// 2026-12-08).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<String>,
+    /// What the template is: the game it comes from, and a line about it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template_about: Option<String>,
+    /// The team color's name (see the client's `colors`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team_color: Option<String>,
+}
+
+/// A template's slot for one unit, building or research line: the most points
+/// what's in it may be worth, and what the slot is for. `max` is `None` for a
+/// form or summoned unit, which has no points of its own (it counts in the
+/// points of what it comes from).
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Socket {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+    pub about: String,
 }
 
 /// A cost in the two resources.
@@ -433,6 +457,11 @@ pub struct Unit {
     pub requires: Vec<String>,
     #[serde(default, skip_serializing_if = "is_zero_u")]
     pub start_count: u32,
+    /// Its skin color's name (see the client's `colors`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub socket: Option<Socket>,
     /// Seconds before it dies on its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lifetime: Option<f64>,
@@ -496,6 +525,8 @@ pub struct Research {
     pub requires: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<ResearchEffect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub socket: Option<Socket>,
 }
 
 fn one() -> u32 {
@@ -566,6 +597,8 @@ pub struct Building {
     pub requires: Vec<String>,
     #[serde(default, skip_serializing_if = "is_zero_u")]
     pub start_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub socket: Option<Socket>,
     #[serde(default, rename = "research", skip_serializing_if = "Vec::is_empty")]
     pub research: Vec<Research>,
     /// Buildings it can become, by an upgrade researched in it. The upgrade

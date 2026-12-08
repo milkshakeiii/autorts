@@ -822,3 +822,27 @@ fn the_bot_upgrades_a_building_to_get_what_it_needs() {
     let back = crate::replay::Replay::parse(&r.to_text()).unwrap();
     assert_eq!(back.entries[0].command, order);
 }
+
+/// Henry, 2026-12-08: socket mode. Every template, as it opens (plain
+/// contents in every socket), plays: the bot gathers, builds and fights with
+/// it.
+#[test]
+fn every_socket_template_plays_as_it_opens() {
+    for i in 0..autorts_sim::templates::TEMPLATES.len() {
+        let t = autorts_sim::templates::template(i).unwrap();
+        let mut s = Setup::new([0, 1], ["v3", "idle"], 4, 7);
+        s.custom[0] = Some(t.to_toml());
+        let (mut g, mut bots) = s.start().unwrap();
+        let start_workers = g.world.units.iter().filter(|u| u.owner == 1).count();
+        while g.world.tick < 7 * 60 * 24 && g.winner().is_none() {
+            crate::matches::step(&mut g, &mut bots);
+        }
+        let mine = |worker: bool| g.world.units.iter().filter(|u| u.owner == 1 && g.units[u.kind].gather.is_empty() != worker).count();
+        let buildings = g.buildings.iter().filter(|b| b.owner == 1).count();
+        let energy = g.player(1).energy_milli / 1000;
+        eprintln!("{}: workers {} (from {start_workers}), fighters {}, buildings {buildings}, energy {energy}, winner {:?} at {}s", t.faction.name, mine(true), mine(false), g.winner(), g.world.tick / 24);
+        assert!(mine(true) > start_workers + 4, "{}: workers", t.faction.name);
+        assert!(buildings >= 3, "{}: buildings", t.faction.name);
+        assert!(g.winner() == Some(1) || mine(false) >= 6, "{}: an army", t.faction.name);
+    }
+}

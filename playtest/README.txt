@@ -49,6 +49,25 @@ The start screen's "Army building: design a faction" button opens the screen
 where you design a faction of your own. Its units and buildings are
 rectangles; click one to see all its numbers in the panel on the right.
 
+Sockets (the main way, from now on): Open... lists four templates taken from
+real games' teams: Brood War's Terran, Zerg and Protoss, and Warcraft III's
+Humans. A template's rectangles are sockets: what each is (unit, building or
+research), its wires, and how many start in play are fixed, and each has a
+most it can be worth in points (shown as "8/25", with a bar). You fill in
+everything else: stats, attacks, abilities, movement, size, cost, name. They
+start plain. Dragging a number stops at the socket's maximum; a lower cost
+leaves less room, a higher one more. Each socket's panel says what it was in
+the real game. With nothing selected, the panel shows how full every socket
+is. The screen opens on Brood War Terran until you've saved a faction.
+
+Colors: the squares at the top right of the canvas pick the team color, and
+a unit's panel has its skin beside a preview. For now the preview is a
+stand-in until the sprites are drawn with them, and matches don't use them
+yet.
+
+Free-form (under development): "New free-form" in Open..., or a copy of
+Terran or Zerg, lets you add, remove and wire anything, as below.
+
 - Drag a number left or right to change it, or click it to type one. Hold
   Shift while dragging for smaller steps.
 - Drag from a rectangle's green dot to another rectangle to wire them. What

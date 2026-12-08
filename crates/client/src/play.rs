@@ -11,7 +11,9 @@
 //! can play by "clicking" just as a person does. Every action is a button, and every
 //! button has a key.
 //!
-//! - Left-click a building or unit to select it, or drag a box round workers.
+//! - Left-click a building or unit to select it, or drag a box round units: the
+//!   player's, or with none of the player's in it, the enemy's. One unit
+//!   selected shows its numbers.
 //! - With nothing or workers selected, the right of the panel shows what can be
 //!   built: pick one, then click the map to place it. Right-click or Esc cancels.
 //! - With a building selected, it shows what the building trains and researches.
@@ -382,6 +384,38 @@ pub fn unit_sheet(g: &Game, kind: usize) -> Vec<String> {
     out
 }
 
+/// One unit's numbers as they stand for its owner, research counted: for the
+/// panel, when it's the only thing selected. (Henry, 2026-12-07: "units show
+/// their basic stats when you have one unit selected".)
+pub fn unit_stats(g: &Game, owner: u8, kind: usize) -> Vec<String> {
+    use autorts_sim::combat::AbilityRules;
+    use autorts_sim::data::Stat;
+    let ck = &g.combat_kinds[kind];
+    let defense = (g.bonus(owner, kind, Stat::Defense) * 10.0).round() as i64;
+    let d = |i: usize| num((ck.defenses[i] + defense) as f64 / 10.0);
+    let mut body = format!("SPEED {}   SIGHT {}", num(ck.speed + g.bonus(owner, kind, Stat::Speed)), num(g.sight(owner, kind) as f64 / (32 * SUB) as f64));
+    if ck.flies {
+        body += "   FLIES";
+    }
+    let mut out = vec![body, format!("DEFENSE: MELEE {}%, RANGED {}%, SPECIAL {}%", d(0), d(1), d(2))];
+    let faster = 1.0 + g.bonus(owner, kind, Stat::AttackSpeedPercent) / 100.0;
+    out.extend(ck.attacks.iter().map(|a| {
+        let mut a = a.clone();
+        a.damage = g.attack_damage(owner, kind, &a);
+        a.range = g.attack_range(owner, kind, &a);
+        a.cooldown = (a.cooldown as f64 / faster).round() as _;
+        attack_line(&a)
+    }));
+    if ck.attacks.is_empty() {
+        out.push("NO ATTACK".into());
+    }
+    let can: Vec<String> = ck.abilities.iter().filter(|a| !matches!(a.rules, AbilityRules::Worker)).map(|a| a.name.to_uppercase()).collect();
+    if !can.is_empty() {
+        out.push(format!("CAN: {}", can.join(", ")));
+    }
+    out
+}
+
 /// The same for a building kind.
 pub fn building_sheet(g: &Game, kind: usize) -> Vec<String> {
     let (k, bc) = (&g.building_kinds[kind], &g.building_combat[kind]);
@@ -563,7 +597,9 @@ impl Play {
                 }
             }
             Selection::Units(ids) => {
-                ids.retain(|&id| self.game.world.unit(id).is_some());
+                // (And the enemy's units that have gone out of sight.)
+                let (g, me) = (&self.game, self.me);
+                ids.retain(|&id| g.world.unit(id).is_some_and(|u| u.owner == me || g.can_see(me, Target::Unit(id))));
                 if ids.is_empty() {
                     self.selection = Selection::None;
                 }
@@ -945,8 +981,11 @@ impl Play {
         }
     }
 
-    /// The player's units in a box (world pixels), or if there are none, the
-    /// player's buildings that the box touches.
+    /// The player's units in a box (world pixels); if there are none, the
+    /// player's buildings that the box touches; and if none of those either,
+    /// the enemy's units in it that can be seen. (Henry, 2026-12-07:
+    /// "box-selection works on enemy units if the box only contains enemy
+    /// units (same as most RTSs)".)
     fn pick_box(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> Selection {
         let (l, r, t, b) = (x0.min(x1) * SUB, x0.max(x1) * SUB, y0.min(y1) * SUB, y0.max(y1) * SUB);
         let mine: Vec<u32> = self
@@ -971,7 +1010,18 @@ impl Play {
             })
             .map(|bd| bd.id)
             .collect();
-        if buildings.is_empty() { Selection::None } else { Selection::Buildings(buildings) }
+        if !buildings.is_empty() {
+            return Selection::Buildings(buildings);
+        }
+        let theirs: Vec<u32> = self
+            .game
+            .world
+            .units
+            .iter()
+            .filter(|u| u.owner != self.me && !u.hidden && u.pos.x >= l && u.pos.x <= r && u.pos.y >= t && u.pos.y <= b && self.game.can_see(self.me, Target::Unit(u.id)))
+            .map(|u| u.id)
+            .collect();
+        if theirs.is_empty() { Selection::None } else { Selection::Units(theirs) }
     }
 
     /// Everything of the player's of the same kind as what's picked: buildings
@@ -1511,6 +1561,11 @@ impl Play {
                         line(fb, &format!("GATHERS {}", if *r == Resource::Matter { "MATTER" } else { "ENERGY" }), palette::TEXT_DIM);
                     } else if u.owner == self.me {
                         line(fb, "THE BOT CONTROLS IT", palette::TEXT_DIM);
+                    } else {
+                        line(fb, "THE ENEMY'S", palette::BAR_BUILD);
+                    }
+                    for l in unit_stats(g, u.owner, u.kind) {
+                        line(fb, &l, palette::TEXT_DIM);
                     }
                 } else {
                     line(fb, &format!("{} SELECTED. CLICK A KIND TO KEEP ONLY THOSE, SHIFT-CLICK TO DROP THEM.", ids.len()), palette::WHITE);
@@ -2138,6 +2193,60 @@ mod tests {
         assert_eq!(p.play.selection, Selection::Units(marines.clone()));
         // The workers' buttons go with the workers: Marines alone can only scout.
         assert!(p.play.card().iter().all(|b| b.action == Action::Scout));
+    }
+
+    /// Henry, 2026-12-07: "units show their basic stats when you have one unit
+    /// selected, and box-selection works on enemy units if the box only
+    /// contains enemy units (same as most RTSs)".
+    #[test]
+    fn one_unit_shows_its_numbers_and_a_box_of_only_enemies_selects_them() {
+        let mut p = Player::new(0);
+        p.wait(1);
+        let k = |p: &Player, id: &str| p.play.game.world.kind_index(id).unwrap();
+        let (marine, zergling) = (k(&p, "marine"), k(&p, "zergling"));
+        let (sx, sy) = p.play.game.start_tile(1).unwrap();
+        let at = Pos::tile_center(sx + 3, sy + 6);
+        let mine = p.play.game.spawn_unit(1, marine, at);
+        let theirs: Vec<u32> = (0..3).map(|i| p.play.game.spawn_unit(2, zergling, Pos::new(at.x + (60 + i * 14) * SUB, at.y))).collect();
+        p.wait(1);
+        let pos = |p: &Player, id: u32| p.play.game.world.unit(id).map(|u| (u.pos.x / SUB, u.pos.y / SUB)).unwrap();
+        let drag = |p: &mut Player, (x0, y0): (i32, i32), (x1, y1): (i32, i32)| {
+            p.look_at((x0 + x1) / 2, (y0 + y1) / 2);
+            let l = |x: i32, y: i32| (x - p.cam.x, y - p.cam.y);
+            assert!(p.play.left_down(l(x0, y0), p.cam));
+            p.play.left_up(l(x1, y1), p.cam);
+        };
+        // A box round the enemy's units alone selects them, and the card has
+        // nothing for them.
+        let (xs, ys): (Vec<i32>, Vec<i32>) = theirs.iter().map(|&id| pos(&p, id)).unzip();
+        let (l, r, t, b) = (xs.iter().min().unwrap() - 8, xs.iter().max().unwrap() + 8, ys.iter().min().unwrap() - 8, ys.iter().max().unwrap() + 8);
+        drag(&mut p, (l, t), (r, b));
+        let mut got = match &p.play.selection {
+            Selection::Units(ids) => ids.clone(),
+            other => panic!("{other:?}"),
+        };
+        got.sort();
+        assert_eq!(got, theirs);
+        assert!(p.play.card().is_empty(), "{:?}", p.play.card());
+        // With one of the player's own in the box, it's the player's alone.
+        let (mx, my) = pos(&p, mine);
+        drag(&mut p, (l.min(mx - 8), t.min(my - 8)), (r.max(mx + 8), b.max(my + 8)));
+        assert_eq!(p.play.selection, Selection::Units(vec![mine]));
+        // One unit's numbers, with its owner's research counted.
+        assert_eq!(unit_stats(&p.play.game, 1, marine), vec!["SPEED 2.98   SIGHT 7", "DEFENSE: MELEE 0%, RANGED 0%, SPECIAL 20%", "RANGED 6 EVERY 0.63S, RANGE 4, HITS BOTH"]);
+        p.play.game.players[0].research.insert("infantry_weapons".into(), 2);
+        p.play.game.players[0].research.insert("infantry_armor".into(), 1);
+        let after = unit_stats(&p.play.game, 1, marine);
+        assert_eq!(after[1], "DEFENSE: MELEE 10%, RANGED 10%, SPECIAL 30%");
+        assert_eq!(after[2], "RANGED 8 EVERY 0.63S, RANGE 4, HITS BOTH");
+        assert_eq!(unit_stats(&p.play.game, 2, marine)[2], "RANGED 6 EVERY 0.63S, RANGE 4, HITS BOTH", "the enemy's research is its own");
+        // An enemy unit that goes out of sight leaves the selection.
+        p.play.selection = Selection::Units(theirs.clone());
+        let far = Pos::tile_center(sx + 40, sy + 40);
+        p.play.game.world.units.iter_mut().find(|u| u.id == theirs[0]).unwrap().pos = far;
+        p.wait(1);
+        let Selection::Units(left) = &p.play.selection else { panic!("{:?}", p.play.selection) };
+        assert!(!left.contains(&theirs[0]) && left.len() < 3, "{left:?}");
     }
 
     /// Henry's wishlist: control groups. Ctrl and a digit set one, Shift and a digit

@@ -26,9 +26,12 @@ Esc cancels; with nothing to cancel, Esc twice (or Leave twice) ends the match.
 
 Selecting: Shift-click adds or removes. A double click (or Ctrl-click) selects
 every building of that kind, or every unit of that kind on screen. A box with
-no units in it selects buildings. With several things selected, the panel
-lists each kind: click one to keep only those, Shift-click to drop them.
-Orders for several buildings go to the least busy one.
+none of your units in it selects your buildings, and with none of those
+either, the enemy units in it. With one unit selected, yours or the enemy's,
+the panel shows its numbers (speed, sight, defenses, attacks), with research
+counted. With several things selected, the panel lists each kind: click one
+to keep only those, Shift-click to drop them. Orders for several buildings go
+to the least busy one.
 
 Control groups: Ctrl+digit sets, Shift+digit adds, the digit selects, and the
 digit twice moves the camera there.

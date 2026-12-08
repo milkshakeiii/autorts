@@ -149,6 +149,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Army building gets a second mode, **socket filling**: "you get a pre-determined set of rectangles, wires, and point maximums and fill in the units, building, and upgrades yourself." Free-form building stays as a mode, under development (2026-12-07). The reason: in his first match with his own faction Henry started with 20 workers and two strong units and won at once, and "this degenerate strategy will be pretty hard (not impossible) to get rid of in a free-form environment whenever you can spend team points on making your opening stronger." To be built soon.
 - The AI's micro can improve (2026-12-07): "running away low-HP units for them to heal, harassing workers, better focus first/rock paper scissors fire, etc." Henry chose a micro round (bot v3) before the socket-filling mode, and added kiting to it ("And kiting").
 - Wishlist (2026-12-07): a fourth worker build mode, **collaborate**, "which works like stays but multiple workers can build the same building at once"; and "you can buy extra build speed on your builders."
+- Selecting, in a match (2026-12-07): "units show their basic stats when you have one unit selected, and box-selection works on enemy units if the box only contains enemy units (same as most RTSs)".
 
 ## Open questions
 

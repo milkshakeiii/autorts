@@ -13,6 +13,12 @@ PIN). Between them each part's offset from the rig blends with its own motion.
 
     python land_beetle1.py rig           # previews/beetle1_rig_land.png and .gif: the stick figures
     python land_beetle1.py ends          # previews/beetle1_rig_land_ends.png: both ends, large, to check the pins
+    python land_beetle1.py draw DIR..    # PixelLab draws the 8 frames per facing (3 generations each); Henry, of
+                                        # the rig: "Let's try it"
+    python land_beetle1.py bridge DIR..  # PixMiniMax closes the wing cases onto the standing picture (1 each)
+    python land_beetle1.py gifs [nobridge]  # previews/beetle1_land_rig.png, beetle1_land_rig.gif and
+                                        # beetle1_takeoff_rig.gif: the drawn landing and take-off (nobridge:
+                                        # the rig's 8 frames alone, *_nobridge)
 
 The flying pictures are raw/pixellab/beetle1/rotate_fly_b (beetle1.py turn_fly b), 96 px square;
 the standing ones raw/pixellab/beetle1/stance, 48 px. The landing is drawn on the flier's own
@@ -493,6 +499,178 @@ def ends_sheet(scale: int = 8) -> Path:
     return path
 
 
+# What the text names may appear (design/rigging.md): it names only what's in the picture.
+DESC = ("a small upright beetle soldier on two legs with four arms, two domed bone-white wing cases with small violet "
+        "crystal spots and a blue stripe, pale lilac wings, a dark slate banded back under the wing cases, a small "
+        "head with two antennae, a Y-shaped wooden slingshot in its upper left hand and a short wooden stick held "
+        "upright in its upper right hand")
+ACTION = ("lands: it flies down from the air to the ground below, its two hanging legs reaching down until both feet "
+          "stand on the ground, its knees bending a little as it touches down, while its lilac wings fold away under "
+          "its wing cases and the two wing cases close down over its back, and it settles standing upright; the "
+          "slingshot and the stick stay in its upper hands; no dust, no other effects")
+# PixMiniMax takes at most 300 characters of subject (HTTP 422), so the bridge's is shorter.
+SUBJECT = ("a small upright beetle soldier on two legs with four arms, domed bone-white wing cases with violet spots and "
+           "a blue stripe, lilac wings, a dark banded back, a small head with two antennae, a wooden slingshot and a "
+           "short wooden stick in its upper hands")
+assert len(SUBJECT) <= 300
+# Facing north the text says where it faces, as anim_beetle1.py's FACES do.
+FACE = {"north": ("It is seen from behind: its back is toward the viewer and it faces away, up the picture; it never "
+                  "turns round. It ")}
+
+
+def _post(path: str, body: dict, estimate: float, tag: str) -> dict:
+    """pl.post, waiting out a full queue."""
+    import time
+    import pl
+    for attempt in range(60):
+        try:
+            return pl.post(path, body, estimate=estimate, tag=tag)
+        except RuntimeError as e:
+            if "HTTP 429" not in str(e) or attempt == 59:
+                raise
+            time.sleep(30)
+
+
+def draw_landing(directions: list[str]) -> None:
+    """PixelLab's skeleton animation draws the landing's 8 frames per facing from the flying
+    picture: OUT/<facing>/<k>.png."""
+    import json
+    import pl
+    from run_pl import to_img
+    for d in directions:
+        offs = ends(d)
+        first = OUT / d / "first_frame.png"
+        first.parent.mkdir(parents=True, exist_ok=True)
+        fly_picture(d).save(first)
+        body = {"description": DESC, "action": FACE.get(d, "") + ACTION, "direction": d, "view": "high top-down",
+                "first_frame": pl.b64(first), "first_frame_keypoints": keypoints(d, 0, offs), "rig": rig(d),
+                "keypoints": [keypoints(d, k, offs) for k in range(FRAMES)], "template_id": "mannequin", "seed": 1,
+                "no_background": True}
+        (OUT / d / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"},
+                                                         indent=1))
+        r = _post("/animate-with-skeleton-v3", body, 3, f"beetle1_land_{d}")
+        j = pl.wait(r["background_job_id"])
+        for i, x in enumerate(j["last_response"]["images"]):
+            to_img(x).save(OUT / d / f"{i}.png")
+        print("drew landing", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+        print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+# The bridge, as the 2x2's: PixMiniMax draws from the drawn frame BRIDGE_FROM to the standing
+# picture itself, BRIDGE_FRAMES frames, 1 generation a facing; the landing is the drawn frames up
+# to there, then the bridge's, so it ends on the standing picture. The drawn landing folds the
+# wings, but its last frames never close the shell (Claude's read): facing north, north-east and
+# east the dark banded back still shows where the standing picture has the white spotted shell
+# with its blue stripe, and facing south and south-east the cases stay a little raised.
+BRIDGE_FROM = 5
+BRIDGE_FRAMES = 4
+BRIDGE_POSE = ("standing upright on its two legs on the ground, its two wing cases half open and parted over its dark "
+               "back, the last of its pale lilac wings folding away under them")
+BRIDGE_TEXT = ("closes its wing cases: the two parted bone-white wing cases with their violet spots swing down and "
+               "together until they meet in one line down the middle of its back, the blue stripe along the seam, "
+               "covering the folded lilac wings and its dark back, while it stands still on its two legs; the "
+               "slingshot and the stick stay in its upper hands; nothing else moves; no dust, no other effects")
+
+
+def draw_bridge(directions: list[str]) -> None:
+    """/animate-pixminimax from the drawn frame BRIDGE_FROM to the standing picture, on the landing
+    canvas: OUT/<facing>/bridge/<k>.png, every image it returns (0 is the first frame)."""
+    import pl
+    from run_pl import to_img
+    for d in directions:
+        out = OUT / d / "bridge"
+        out.mkdir(parents=True, exist_ok=True)
+        last = out / "last_frame.png"
+        ground_picture(d).save(last)
+        body = {"first_frame": pl.b64(OUT / d / f"{BRIDGE_FROM}.png"), "last_frame": pl.b64(last),
+                "description": FACE.get(d, "") + BRIDGE_TEXT, "frame_count": BRIDGE_FRAMES, "no_background": True,
+                "direction": d, "view": "high top-down", "subject_description": SUBJECT, "initial_pose": BRIDGE_POSE}
+        r = _post("/animate-pixminimax", body, 1, f"beetle1_land_bridge_{d}")
+        j = pl.wait(r["background_job_id"])
+        imgs = j["last_response"]["images"]
+        for k, x in enumerate(imgs):
+            to_img(x).save(out / f"{k}.png")
+        print("bridge", d, len(imgs), "images, usage", j.get("usage"))
+        print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+DIRS8 = ("south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west")
+
+
+def drawn(d: str, bridge: bool = True) -> list[Image.Image]:
+    """The landing's frames facing d, on the landing canvas: the rig's drawn frames, and, once
+    drawn, the bridge's in place of those after BRIDGE_FROM; the west side flipped."""
+    src = R.MIRROR.get(d, d)
+    ims = [Image.open(OUT / src / f"{k}.png").convert("RGBA") for k in range(FRAMES)]
+    frames = sorted((OUT / src / "bridge").glob("[0-9]*.png"), key=lambda q: int(q.stem)) if bridge else []
+    if frames:
+        ims = ims[:BRIDGE_FROM + 1] + [Image.open(q).convert("RGBA") for q in frames[1:]]
+    return [im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for im in ims] if d in R.MIRROR else ims
+
+
+def land_gif(takeoff: bool = False, scale: int = 3, bridge: bool = True) -> Path:
+    """The drawn landing in eight facings, 4x2, at 10 fps: the flying picture held, the frames, then
+    the standing picture held, so any jump at either end shows. takeoff: the same played backwards."""
+    dirs = [d for d in DIRS8 if (OUT / R.MIRROR.get(d, d) / f"{FRAMES - 1}.png").exists()]
+    font = ImageFont.truetype("arial.ttf", 16)
+    x0, y0, x1, y1 = BOX
+    seqs = {}
+    for d in dirs:
+        seq = [fly_picture(d)] * 5 + drawn(d, bridge) + [ground_picture(d)] * 8
+        seqs[d] = seq[::-1] if takeoff else seq
+    cols, top, pad = 4, 30, 6
+    cw, ch = (x1 - x0) * scale, (y1 - y0) * scale
+    rows = -(-len(dirs) // cols)
+    frames = []
+    for t in range(len(seqs[dirs[0]])):
+        f = Image.new("RGB", (cols * (cw + pad) + pad, top + rows * (ch + 22 + pad)), (30, 30, 30))
+        dr = ImageDraw.Draw(f)
+        what = "take-off: the landing played backwards" if takeoff else "landing"
+        dr.text((pad, 6), f"1x1 beetle, {what}, drawn by PixelLab from the rig. x{scale}, 10 fps; the west side "
+                "flipped from the east.", fill=(240, 240, 240), font=font)
+        for i, d in enumerate(dirs):
+            cx, cy = pad + (i % cols) * (cw + pad), top + (i // cols) * (ch + 22 + pad)
+            dr.text((cx + 2, cy), d, fill=(200, 200, 160), font=font)
+            cell = Image.new("RGBA", (LAND, LAND), (150, 125, 90, 255))
+            cell.alpha_composite(seqs[d][t])
+            f.paste(cell.crop(BOX).resize((cw, ch), Image.NEAREST).convert("RGB"), (cx, cy + 22))
+        frames.append(f)
+    name = "beetle1_takeoff_rig" if takeoff else "beetle1_land_rig"
+    path = HERE / "previews" / f"{name}{'' if bridge else '_nobridge'}.gif"
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=100, loop=0)
+    print(path, frames[0].size, len(frames), "frames")
+    return path
+
+
+def land_sheet(scale: int = 3, bridge: bool = True) -> Path:
+    """Each drawn facing's frames in a row beside the rig's, then the standing picture."""
+    dirs = [d for d in DIRS5 if (OUT / d / f"{FRAMES - 1}.png").exists()]
+    font = ImageFont.truetype("arial.ttf", 18)
+    x0, y0, x1, y1 = BOX
+    cw, ch = (x1 - x0) * scale, (y1 - y0) * scale
+    n = max(len(drawn(d, bridge)) for d in dirs) + 1
+    out = Image.new("RGB", (cw * n, 34 + len(dirs) * (2 * ch + 24)), (30, 30, 30))
+    dr = ImageDraw.Draw(out)
+    done = f"the rig's frames 1-{BRIDGE_FROM + 1}, the bridge closing the wing cases, " if bridge else "its 8 frames, "
+    dr.text((8, 8), f"1x1 beetle landing, drawn by PixelLab: {done}then the standing picture; under each, the "
+            "rig's frame. x3.", fill="white", font=font)
+    for r, d in enumerate(dirs):
+        y = 34 + r * (2 * ch + 24)
+        dr.text((8, y), d, fill="yellow", font=font)
+        offs = ends(d)
+        for k, im in enumerate(drawn(d, bridge) + [ground_picture(d)]):
+            cell = Image.new("RGBA", (LAND, LAND), (150, 125, 90, 255))
+            cell.alpha_composite(im)
+            out.paste(cell.crop(BOX).resize((cw, ch), Image.NEAREST).convert("RGB"), (k * cw, y + 22))
+            if k <= (BRIDGE_FROM if bridge and len(drawn(d, bridge)) != FRAMES else FRAMES - 1):  # the rig's own frames
+                rk = draw(faint(im, 0.5), d, keypoints(d, k, offs), scale, BOX)
+                out.paste(rk.convert("RGB"), (k * cw, y + 22 + ch))
+    path = HERE / "previews" / f"beetle1_land_rig{'' if bridge else '_nobridge'}.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "rig":
@@ -500,5 +678,14 @@ if __name__ == "__main__":
         rig_gif()
     elif cmd == "ends":
         ends_sheet()
+    elif cmd == "draw":
+        draw_landing(sys.argv[2:] or ["south-east"])
+    elif cmd == "bridge":
+        draw_bridge(sys.argv[2:] or ["south-east"])
+    elif cmd == "gifs":
+        bridged = "nobridge" not in sys.argv[2:]
+        land_sheet(bridge=bridged)
+        land_gif(bridge=bridged)
+        land_gif(takeoff=True, bridge=bridged)
     else:
         print(__doc__)

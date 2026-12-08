@@ -17,6 +17,9 @@ standing pictures are Henry's pick of PixelLab's turns from his pair (beetle1.py
     python anim_beetle1.py keypose_nb N [DIR ..]  # the same by Nano Banana, N tries a facing: from Henry's pair's raw
                                               # pictures facing south and north, else the standing picture blown up
     python anim_beetle1.py keypose_sheet TAG..   # previews/beetle1_keypose.png: each facing standing, then each try
+    python anim_beetle1.py east_pl TRY        # east's standing picture redrawn alone by PixelLab, the seven others given
+    python anim_beetle1.py east_nb N          # the same by Nano Banana, from east blown up
+    python anim_beetle1.py east_sheet         # previews/beetle1_east.png: east now, then each redraw
     python anim_beetle1.py fetch              # download the character's ZIP
     python anim_beetle1.py draw KIND.. [DIR ..] [rN]  # PixMiniMax from TEXT (ranged, melee, death), each
                                               # facing from its standing picture; kinds side by side
@@ -386,6 +389,102 @@ def keypose_nb(n: int, directions: list[str] | None = None) -> None:
             print("keypose nb", d, k, info["native_size"])
 
 
+# Henry (2026-12-07): "I just realized the east/west walks don't have a slingshot in either hand". Try c's east
+# hides it behind the body, in its far hand, and west is east mirrored. Earlier, of the walk facing east: "head gets
+# picked up with the stick" (Claude's read: its stick stands right in front of its head). So east is redrawn with
+# both tools showing and the stick clear of its head, for Henry to pick before anything is drawn from it.
+EAST_TEXT = ("Facing east, seen from its right side: it holds the short wooden stick upright in its near upper hand, a "
+             "little in front of its body and clear of its head, and the small Y-shaped wooden slingshot in its far "
+             "upper hand, held up in front of its chest so that the slingshot shows ahead of its body.")
+EAST_NB = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle-like alien foot soldier seen from its right side, "
+           "facing right. Draw image 1 again: the same character at the same size, with the same body, head, antennae, "
+           "legs, colours and pixel style, on the same pixel grid, with one change, to its hands: the small Y-shaped "
+           "wooden slingshot, in its far upper hand, now shows, held up in front of its chest, ahead of its body, prongs "
+           "up; the short wooden stick stays upright in its near upper hand, held a little forward so it stands clear "
+           "of its head and face. Its lower hands are open and empty. ")
+EAST = B.TURNS / "east"
+
+
+def east_pl(attempt: str) -> None:
+    """PixelLab draws east alone (design/rigging.md: redraw a bad facing alone), from south, the six others
+    given as finished: EAST/pl_<attempt>.png."""
+    from run_pl import to_img
+    EAST.mkdir(parents=True, exist_ok=True)
+    others = [d for d in B.DIRS8 if d not in ("south", "east")]
+    body = {"first_frame": pl.b64(STANCE / "south.png"), "first_frame_direction": "south",
+            "direction_images": {d: pl.b64(STANCE / f"{d}.png") for d in others}, "view": "high top-down",
+            "description": B.PAIR_BODY + " " + EAST_TEXT, "no_background": True}
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"beetle1_east_{attempt}")
+    j = pl.wait(r["background_job_id"])
+    for d, x in zip(B.DIRS8, j["last_response"]["images"]):
+        im = to_img(x)
+        if d == "east":
+            im.save(EAST / f"pl_{attempt}.png")
+        else:
+            ours = Image.open(STANCE / f"{d}.png").convert("RGBA")
+            same = im.size == ours.size and list(im.getdata()) == list(ours.getdata())
+            print(d, "returned unchanged" if same else "came back changed")
+    print("saved", EAST / f"pl_{attempt}.png", "usage", j.get("usage"))
+
+
+def east_nb(n: int) -> None:
+    """Nano Banana redraws east from its standing picture blown up onto a UP px grid, n times, each extracted
+    by nb-pixel on that grid: EAST/nb_<i>.png."""
+    import gen
+    raw = B.RAW / "east"
+    raw.mkdir(parents=True, exist_ok=True)
+    im = Image.open(STANCE / "east.png").convert("RGBA")
+    flat = Image.new("RGBA", im.size, (255, 0, 255, 255))
+    flat.alpha_composite(im)
+    big = Image.new("RGB", (1024, 1024), (255, 0, 255))
+    big.paste(flat.convert("RGB").resize((im.width * UP, im.height * UP), Image.NEAREST),
+              ((1024 - im.width * UP) // 2, (1024 - im.height * UP) // 2))
+    src = raw / "in_east.png"
+    big.save(src)
+    first = 1
+    while list(raw.glob(f"east_{first}.*")):
+        first += 1
+    ks = list(range(first, first + n))
+    with ThreadPoolExecutor(n) as ex:
+        list(ex.map(lambda k: gen.generate(EAST_NB + B.TAIL, raw / f"east_{k}.png", inputs=[src],
+                                           tag=f"beetle1_east_{k}"), ks))
+    nb = _nb()
+    found = nb.detect_native_period
+    EAST.mkdir(parents=True, exist_ok=True)
+    for k in ks:
+        nb.detect_native_period = lambda *a: (float(UP), float(UP), 1.0)
+        try:
+            info = nb.extract_file(next(raw.glob(f"east_{k}.*")), EAST / f"nb_{k}.png", mode="sprite", pad=0,
+                                   max_colors=B.EXTRACT_COLORS)
+        finally:
+            nb.detect_native_period = found
+        print("east nb", k, info["native_size"])
+
+
+def east_sheet(scale: int = 6) -> Path:
+    """East's standing picture now, then each redraw, feet on one line, at scale."""
+    pics = [("now (try c)", Image.open(STANCE / "east.png").convert("RGBA"))]
+    pics += [(p.stem, Image.open(p).convert("RGBA")) for p in sorted(EAST.glob("*.png"))]
+    pics = [(n, im.crop(im.getbbox())) for n, im in pics]
+    cw = max(im.width for _, im in pics) * scale + 30
+    ch = max(im.height for _, im in pics) * scale
+    font, small = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
+    title = f"The 1x1 beetle facing east: now, and redrawn with the slingshot showing. pl: PixelLab; nb: Nano Banana. x{scale}."
+    out = Image.new("RGBA", (max(len(pics) * cw + 20, int(font.getlength(title)) + 20), ch + 80), (60, 60, 70, 255))
+    dr = ImageDraw.Draw(out)
+    dr.text((10, 8), title, fill="white", font=font)
+    dr.rectangle((0, 40, out.width, out.height), fill=(146, 124, 88, 255))
+    for k, (n, im) in enumerate(pics):
+        x = 10 + k * cw
+        dr.text((x, 44), f"{n}: {im.width}x{im.height}", fill="white", font=small)
+        out.alpha_composite(im.resize((im.width * scale, im.height * scale), Image.NEAREST),
+                            (x, out.height - 6 - im.height * scale))
+    path = HERE / "previews" / "beetle1_east.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
 def fix_antennae(kind: str = "walk") -> None:
     c = ck.load_char(UNIT, ROUTE)
     for d, ((y0, y1, x0, x1), (hy0, hy1, hx0, hx1)) in ANTENNAE.items():
@@ -475,6 +574,7 @@ if __name__ == "__main__":
      "fix_antennae": fix_antennae,
      "keypose": lambda: keypose(args[0], args[1:] or None), "keypose_sheet": lambda: keypose_sheet(*args),
      "keypose_nb": lambda: keypose_nb(int(args[0]), args[1:] or None),
+     "east_pl": lambda: east_pl(args[0]), "east_nb": lambda: east_nb(int(args[0])), "east_sheet": east_sheet,
      "draw": lambda: draw([a for a in args if a in TEXT], [a for a in args if a in P.DIRS8] or None,
                         next((a for a in args if REROLL.match(a)), "")),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0])}.get(cmd, lambda: print(__doc__))()

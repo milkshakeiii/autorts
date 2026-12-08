@@ -172,7 +172,8 @@ def compare(facing: str, tags: list[str], kind: str = "walk", scale: int = 5, ho
         ox, oy = ck._place_anim(s, anim, ends_standing=kind != "death")
         held = np.zeros_like(anim[0])
         held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
-        label = WALKS[t] if kind == "walk" else "text" + (", from nb_1" if t in ("r5", "r6") else "")
+        label = WALKS[t] if kind == "walk" else "text" + (", from nb_1" if t in ("r5", "r6") and kind != "special"
+                                                          else ", its own words" if f"{kind}_{t}" in TEXT else "")
         cols.append((f"{t or 'first'}: {label}", [held] * hold + anim * reps + [anim[-1]] * last))
     H = max(f[0].shape[0] for _, f in cols)
     W = max(f[0].shape[1] for _, f in cols)
@@ -213,9 +214,11 @@ def compare(facing: str, tags: list[str], kind: str = "walk", scale: int = 5, ho
 # The slingshot drawn from text here was "totally wonky" (Henry). The one in use is drawn from a rig
 # (rig_beetle1.py, raw/pixellab/beetle1/rig/shot, previews/beetle1_ranged_rig.gif); Henry passed it, east last: "Pass".
 USE = {"walk": {"*": "", "south-east": "r2", "east": "r7"}, "ranged": {"*": "", "south": "r2"},
-       "melee": {"*": "", "north-east": "r2", "east": "r5"}, "death": {"*": "", "east": "r5"}}
+       "melee": {"*": "", "north-east": "r2", "east": "r5"}, "death": {"*": "", "east": "r5"},
+       "special": {"*": "", "north-east": "r2", "east": "r3"}}
 GIFS = {"walk": ("walk, PixelLab's walking template", 0, 3), "ranged": ("ranged, the slingshot", 0, 2),
-        "melee": ("melee, the stick", 0, 2), "death": ("death", 10, 1)}
+        "melee": ("melee, the stick", 0, 2), "death": ("death", 10, 1),
+        "special": ("special, the antennae and stick glow", 0, 2)}
 
 # Henry's brief (2026-12-07): "I think it can use a slingshot for its ranged attack and hit things with a stick for
 # its melee attack". The texts are Claude's, on the 2x2's lessons (design/rigging.md): what a text names may appear,
@@ -233,6 +236,19 @@ TEXT = {
     "death": ("dies: struck hard, it staggers back and drops the slingshot and the stick, its legs buckle and it falls "
               "over onto its back, its two legs and four arms curled up in the air like a dead beetle's, and lies "
               "still on the ground; it keeps its shape and colours; no lightning, no glow, no blood"),
+    # Henry, asked how its special looks: "antennae and stick glow with a wiggle and lifting the stick". From text, as
+    # the 2x2's horn glow was: a glow is colour, which a rig can't give. Pale violet, the set's crystals' colour (the
+    # 2x2's glow, asked for violet-white, came out magenta).
+    "special": ("casts its power: lifts the stick high over its head and holds it there while its two antennae and "
+                "the stick glow soft pale violet and pulse twice, its body wiggling a little side to side; then the "
+                "glow fades and it lowers the stick; the slingshot stays in its other upper hand; " + STILL),
+    # Facing east the stick stands in front of its face, and twice (Claude's read) the stick's glow and the
+    # antennae's ran together into a glowing ghost over the whole head, the stick never rising. So facing east
+    # the words say where the stick is and that the head doesn't glow (draw special east r3).
+    "special_r3": ("casts its power: raises the stick it holds upright in front of its chest straight up until it "
+                   "stands high above its head, and holds it there while the stick and the thin antennae on top of "
+                   "its head glow soft pale violet and pulse twice, its body wiggling a little; then the glow fades "
+                   "and it lowers the stick; its head and face keep their shape and colours; " + STILL),
 }
 FACES = {"north": "It is seen from behind: its back is toward the viewer and it faces away, up the picture; it never "
                   "turns round. It ",

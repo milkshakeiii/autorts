@@ -21,6 +21,8 @@ body leans back a little at full draw and forward at the release; the stick stay
                                           # the rig with Henry's fixes (the sway, north hidden, east's hand)
     python rig_beetle1.py shot_east       # previews/beetle1_rig_shot_east.png and .gif: east, its near lower hand
                                           # drawing the band
+    python rig_beetle1.py scoop           # previews/beetle1_rig_scoop.png and .gif: the scoop (its work) on the rig
+    python rig_beetle1.py draw_scoop DIR..# PixelLab draws the scoop's 8 frames per facing (3 generations each)
     python rig_beetle1.py draw_shot DIR.. # PixelLab draws the shot's 8 frames per facing (3 generations
                                           # each); Henry, of the rig: "Yes, draw it"
     python rig_beetle1.py drawn           # previews/beetle1_ranged_rig.gif: the drawn shot, all eight facings,
@@ -327,13 +329,15 @@ def rest2d(d: str) -> dict[str, tuple[float, float]]:
     return {n: (float(x), float(y)) for n, (x, y) in PIN[d].items()}
 
 
-def frame2d(d: str, k: int | None) -> dict[str, tuple[float, float]]:
+def frame2d(d: str, k: int | None, act: str = "shot") -> dict[str, tuple[float, float]]:
     """Each joint on the picture in frame k (None: at rest). The body moves from its pin by the
     lean, projected. Each arm of the shot goes from its pin to its pose, projected and moved to
-    the arm's pinned shoulder, by W_UP or W_LO."""
+    the arm's pinned shoulder, by W_UP or W_LO. act "scoop" is the work (scoop2d)."""
     rest = rest2d(d)
     if k is None:
         return rest
+    if act == "scoop":
+        return scoop2d(d, k)
     a = _proj(d, pose3d("rest"))
     lean = _proj(d, pose3d("rest", LEAN[k], SWAY[k], drawer(d)))
     out = {n: (rest[n][0] + lean[n][0] - a[n][0], rest[n][1] + lean[n][1] - a[n][1]) for n in rest}
@@ -381,6 +385,137 @@ def tuck(inside, x: float, y: float, to: tuple[float, float]) -> tuple[float, fl
     return to
 
 
+# The scoop, its work. Henry, asked how it works: "Scoops with lower hands", and "i bet you'll have to rig work
+# because we want it to use the middle hands". So the rig: feet planted, it bends its knees a little and bows its
+# upper body forward from the hips, and its two lower (middle) hands take turns, left then right, reaching down in
+# front, digging in and scooping up to its belly. The upper hands keep the slingshot and the stick, riding the chest
+# (they tip forward with the bow). One loop starts and ends standing, as the Megabeast's dig does: work loops while
+# the unit works. Claude's numbers. The lower arms are short (6.3 px from shoulder to hand), so each hand is put where
+# its arm reaches, the elbow bent out to the side; the first try placed the hands on the ground and stretched the
+# arms to twice their length.
+SCOOP_BOW = [0.0, 12.0, 20.0, 10.0, 12.0, 20.0, 10.0, 3.0]  # degrees the upper body bows forward from the hips
+SCOOP_CROUCH = [0.0, 0.8, 1.5, 0.8, 0.8, 1.5, 0.8, 0.3]  # px the hips sink, the knees going forward
+SCOOP_SWAY = [0.0, 0.3, 0.5, 0.2, -0.3, -0.5, -0.2, 0.0]  # toward the scooping hand's side, as in the shot
+# Where the hand goes from its shoulder: forward, inward (toward the middle), up.
+SCOOP_HAND = {"reach": (4.5, -1.0, -3.5), "dig": (3.3, -1.8, -4.8), "up": (2.5, -3.0, -0.5)}
+SCOOP_SEQ = {"left": [None, "reach", "dig", "up", "up", None, None, None],
+             "right": [None, None, None, None, "reach", "dig", "up", "up"]}
+SCOOP_W = {"left": [0.0, 1.0, 1.0, 1.0, 0.3, 0.0, 0.0, 0.0], "right": [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.3]}
+# Facing east only the near lower arm is in the picture, and a far hand brought out to work drew no hand (the
+# shot's lesson, rigging.md). So facing east the near hand scoops in both halves of the loop; the far arm rests.
+SCOOPER = {"east": "right"}
+HIDE_SCOOP = {"north"}  # seen from behind, the shell hides the scooping hands, as it hides the shot
+
+
+def _scoop_raw(k: int) -> dict:
+    """The skeleton at rest, crouched and bowed as in frame k (no sway yet)."""
+    bow, crouch = math.radians(SCOOP_BOW[k]), SCOOP_CROUCH[k]
+    sk = skeleton()
+    pu, ph = sk["pelvis"][1], sk["pelvis"][3] - crouch
+    out = {}
+    for n, (p, u, v, h) in sk.items():
+        if n.endswith("_foot"):
+            out[n] = (p, u, v, h)
+        elif n.endswith("_knee"):
+            out[n] = (p, u + 0.4 * crouch, v, h - 0.5 * crouch)
+        elif n.endswith("_hip") or n == "pelvis":
+            out[n] = (p, u, v, h - crouch)
+        else:  # the upper body, turned forward about the hips
+            du, dh = u - pu, h - crouch - ph
+            out[n] = (p, pu + du * math.cos(bow) + dh * math.sin(bow), v,
+                      ph + dh * math.cos(bow) - du * math.sin(bow))
+    return out
+
+
+def ik(s: tuple, h: tuple, l1: float, l2: float, hint: tuple) -> tuple[tuple, tuple]:
+    """A two-bone arm from shoulder s toward hand h, the elbow bent toward `hint`: the elbow, and the
+    hand pulled in if the arm can't reach."""
+    dv = [h[i] - s[i] for i in range(3)]
+    dist = math.sqrt(sum(x * x for x in dv)) or 1e-6
+    ax = [x / dist for x in dv]
+    d = min(dist, l1 + l2 - 0.05)
+    hand = tuple(s[i] + ax[i] * d for i in range(3))
+    a = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
+    r = math.sqrt(max(l1 * l1 - a * a, 0.0))
+    dot = sum(hint[i] * ax[i] for i in range(3))
+    perp = [hint[i] - dot * ax[i] for i in range(3)]
+    pl = math.sqrt(sum(x * x for x in perp)) or 1e-6
+    elbow = tuple(s[i] + ax[i] * a + perp[i] / pl * r for i in range(3))
+    return elbow, hand
+
+
+def scoop_body(k: int) -> dict:
+    """Frame k's skeleton, crouched, bowed and swaying, the lower arms where the picture has them."""
+    return pose_sway(_scoop_raw(k), SCOOP_SWAY[k])
+
+
+def pose_sway(j: dict, sway: float) -> dict:
+    if not sway:
+        return j
+    out = {}
+    for n, (p, u, v, h) in j.items():
+        w = sway_weight(n)
+        v, a = v + w * sway, -w * sway * ROLL_PER_PX
+        dh = h - ROLL_AXIS
+        out[n] = (p, u, v * math.cos(a) - dh * math.sin(a), ROLL_AXIS + dh * math.cos(a) + v * math.sin(a))
+    return out
+
+
+def scoop_step(k: int, side: str, d: str) -> tuple[str | None, float]:
+    """What the lower hand on `side` is doing in frame k, facing d, and how far it has gone from the
+    picture into it."""
+    who = SCOOPER.get(R.MIRROR.get(d, d))
+    if who:  # one hand does both scoops
+        if side != who:
+            return None, 0.0
+        half = "left" if SCOOP_W["left"][k] >= SCOOP_W["right"][k] else "right"  # the half of the loop it's in
+        return SCOOP_SEQ[half][k], SCOOP_W[half][k]
+    return SCOOP_SEQ[side][k], SCOOP_W[side][k]
+
+
+def scoop_pose(k: int, side: str, d: str) -> tuple[dict, float]:
+    """Frame k's skeleton with the lower hand on `side` where its scoop puts it, and how far that hand
+    has gone from the picture into it."""
+    step, wt = scoop_step(k, side, d)
+    if not step:
+        return scoop_body(k), 0.0
+    j = _scoop_raw(k)
+    sk = skeleton()
+    sgn = 1.0 if side == "left" else -1.0
+    sh, el, ha = f"lower_{side}_shoulder", f"lower_{side}_elbow", f"lower_{side}_hand"
+    l1 = math.dist(sk[sh][1:], sk[el][1:])
+    l2 = math.dist(sk[el][1:], sk[ha][1:])
+    s3 = j[sh][1:]
+    du, dv, dh = SCOOP_HAND[step]
+    elbow, hand = ik(s3, (s3[0] + du, s3[1] + sgn * dv, s3[2] + dh), l1, l2, (-0.5, sgn * 1.0, 0.0))
+    j[el] = (sh, *elbow)
+    j[ha] = (el, *hand)
+    return pose_sway(j, SCOOP_SWAY[k]), wt
+
+
+def scoop2d(d: str, k: int) -> dict[str, tuple[float, float]]:
+    """The scoop on the picture: the body from its pins by the crouch, lean and sway, projected; each
+    lower arm blended from its pins into its scoop, projected onto its pinned shoulder."""
+    rest = rest2d(d)
+    a = _proj(d, pose3d("rest"))
+    b = _proj(d, scoop_body(k))
+    out = {n: (rest[n][0] + b[n][0] - a[n][0], rest[n][1] + b[n][1] - a[n][1]) for n in rest}
+    inside = outline(d) if R.MIRROR.get(d, d) in HIDE_SCOOP else None
+    for side in ("left", "right"):
+        j, w = scoop_pose(k, side, d)
+        if not w:
+            continue
+        p = _proj(d, j)
+        sh = f"lower_{side}_shoulder"
+        ox, oy = rest[sh][0] - a[sh][0], rest[sh][1] - a[sh][1]
+        for n in (f"lower_{side}_elbow", f"lower_{side}_hand"):
+            tx, ty = p[n][0] + ox, p[n][1] + oy
+            if inside:
+                tx, ty = tuck(inside, tx, ty, out["body"])
+            out[n] = (out[n][0] + w * (tx - out[n][0]), out[n][1] + w * (ty - out[n][1]))
+    return out
+
+
 def near(d: str, j: dict) -> dict[str, float]:
     """How far each joint is toward the camera across the ground, from under the body's middle."""
     c = camera(d)
@@ -406,12 +541,22 @@ MID = 2.0
 SIDE_OF = {"north": {"upper_left": "far", "lower_left": "far"}}
 
 
-def sides(d: str) -> dict[str, str]:
-    """near, far or mid for each limb, the slingshot with its arm and the stick with its arm."""
+def sides(d: str, act: str = "shot") -> dict[str, str]:
+    """near, far or mid for each limb, the slingshot with its arm and the stick with its arm. In the
+    scoop a lower arm is near if it is near standing or digging, far if far in both."""
     out = {}
     for limb, (end, pose) in CHAINS.items():
         g = near(d, pose3d(pose, draws=drawer(d)))[end]
         out[limb] = "mid" if abs(g) <= MID else "near" if g > 0 else "far"
+    if act == "scoop":
+        for side in ("left", "right"):
+            hand = f"lower_{side}_hand"
+            g0 = near(d, pose3d("rest"))[hand]
+            g1 = max(near(d, scoop_pose(k, side, d)[0])[hand] for k in range(FRAMES))
+            out[f"lower_{side}"] = "near" if max(g0, g1) > MID else "far" if max(g0, g1) < -MID else "mid"
+        if R.MIRROR.get(d, d) in HIDE_SCOOP:
+            out.update({"lower_left": "far", "lower_right": "far"})
+        return out
     out.update(SIDE_OF.get(d, {}))
     return out
 
@@ -425,17 +570,27 @@ def side_of(name: str, s: dict[str, str]) -> str:
     return s.get(limb, "mid")
 
 
-def rig(d: str) -> list[dict]:
-    s = sides(d)
+def rig(d: str, act: str = "shot") -> list[dict]:
+    s = sides(d, act)
     return [{"name": n, "parent": p, "side": side_of(n, s)} for n, (p, *_r) in skeleton().items()]
 
 
-def keypoints(d: str, k: int | None = None) -> list[dict]:
+def keypoints(d: str, k: int | None = None, act: str = "shot") -> list[dict]:
     """Each joint on the canvas, its draw order (near 2, mid 1, far 0) and its depth (128 under the
     body's middle, higher toward the camera)."""
-    pts = frame2d(d, k)
-    g = near(d, pose3d(POSE[k], LEAN[k], SWAY[k], drawer(d)) if k is not None else pose3d("rest"))
-    s = sides(d)
+    pts = frame2d(d, k, act)
+    if k is None:
+        g = near(d, pose3d("rest"))
+    elif act == "scoop":
+        j = scoop_body(k)
+        for side in ("left", "right"):
+            js, w = scoop_pose(k, side, d)
+            if w:
+                j.update({n: js[n] for n in (f"lower_{side}_elbow", f"lower_{side}_hand")})
+        g = near(d, j)
+    else:
+        g = near(d, pose3d(POSE[k], LEAN[k], SWAY[k], drawer(d)))
+    s = sides(d, act)
     z = {"near": 2, "mid": 1, "far": 0}
     return [{"x": round(min(max(x / CANVAS, 0), 1), 4), "y": round(min(max(y / CANVAS, 0), 1), 4), "label": n,
              "z_index": z[side_of(n, s)], "depth": round(min(max(128 + 3.0 * g[n], 0), 255), 1)}
@@ -454,15 +609,15 @@ LEGEND = ("Blue: near side (drawn in front of the body).  Green: far side (behin
           "Red/yellow: body, head, antennae.  Orange: the slingshot; pink: its band.  Brown: the stick.")
 
 
-def draw(d: str, k: int | None, scale: int = 8, faint: float = 0.55) -> Image.Image:
+def draw(d: str, k: int | None, scale: int = 8, faint: float = 0.55, act: str = "shot") -> Image.Image:
     bg = Image.new("RGBA", (CANVAS * scale, CANVAS * scale), (150, 125, 90, 255))
     im = picture(d)
     im.putalpha(im.getchannel("A").point(lambda a: int(a * faint)))
     bg.alpha_composite(im.resize(bg.size, Image.NEAREST))
     dr = ImageDraw.Draw(bg)
-    kps = keypoints(d, k)
+    kps = keypoints(d, k, act)
     at = {p["label"]: (p["x"] * CANVAS * scale, p["y"] * CANVAS * scale, p["z_index"]) for p in kps}
-    s = sides(d)
+    s = sides(d, act)
 
     def colour(n: str, dot: bool) -> tuple:
         if n.startswith("sling_"):
@@ -476,7 +631,7 @@ def draw(d: str, k: int | None, scale: int = 8, faint: float = 0.55) -> Image.Im
         return (255, 220, 0) if dot else (230, 40, 40)
 
     for z in (0, 1, 2):
-        for jn in rig(d):
+        for jn in rig(d, act):
             n, p = jn["name"], jn["parent"]
             if p and at[n][2] == z:
                 dr.line([at[p][:2], at[n][:2]], fill=colour(n, False), width=3)
@@ -508,19 +663,25 @@ def rest_sheet(scale: int = 8) -> Path:
     return p
 
 
-def shot_sheet(dirs: list[str] = DIRS5, name: str = "beetle1_rig_shot", scale: int = 6) -> tuple[Path, Path]:
-    """The shot frame by frame over each picture (a row a facing), and the same moving, 8 fps."""
+SHEET_TITLE = {"shot": ("the slingshot shot", "rest, aim, aim, drawing, drawn, release, lowering, lowering"),
+               "scoop": ("the scoop, its work", "rest, left reaches, digs, scoops up, right reaches, digs, scoops up, "
+                                            "rising")}
+
+
+def shot_sheet(dirs: list[str] = DIRS5, name: str = "beetle1_rig_shot", scale: int = 6,
+               act: str = "shot") -> tuple[Path, Path]:
+    """The act frame by frame over each picture (a row a facing), and the same moving, 8 fps."""
     font = ImageFont.truetype("arial.ttf", 16)
     w = CANVAS * scale
     sheet = Image.new("RGBA", (w * FRAMES + 120, w * len(dirs) + 60), (40, 40, 48, 255))
     dr = ImageDraw.Draw(sheet)
-    dr.text((10, 6), "The 1x1 beetle: the slingshot shot on the rig, frames 0 to 7 (rest, aim, aim, drawing, drawn, "
-            "release, lowering, lowering).", fill="white", font=font)
+    dr.text((10, 6), f"The 1x1 beetle: {SHEET_TITLE[act][0]} on the rig, frames 0 to 7 ({SHEET_TITLE[act][1]}).",
+            fill="white", font=font)
     dr.text((10, 30), LEGEND, fill="white", font=ImageFont.truetype("arial.ttf", 13))
     for r, d in enumerate(dirs):
         dr.text((8, 60 + r * w + w // 2), d, fill="yellow", font=font)
         for k in range(FRAMES):
-            sheet.alpha_composite(draw(d, k, scale), (120 + k * w, 60 + r * w))
+            sheet.alpha_composite(draw(d, k, scale, act=act), (120 + k * w, 60 + r * w))
     p1 = HERE / "previews" / f"{name}.png"
     sheet.save(p1)
     big = 7
@@ -530,10 +691,10 @@ def shot_sheet(dirs: list[str] = DIRS5, name: str = "beetle1_rig_shot", scale: i
         k = t % FRAMES
         im = Image.new("RGBA", (max(wb * len(dirs), 1060), wb + 34), (40, 40, 48, 255))
         dr = ImageDraw.Draw(im)
-        dr.text((8, 6), f"1x1 beetle: the slingshot on the rig, frame {k}, 8 fps.  Blue near, green far, white beside; "
-                "orange the slingshot, pink its band, brown the stick.", fill="white", font=font)
+        dr.text((8, 6), f"1x1 beetle: {SHEET_TITLE[act][0]} on the rig, frame {k}, 8 fps.  Blue near, green far, "
+                "white beside; orange the slingshot, pink its band, brown the stick.", fill="white", font=font)
         for i, d in enumerate(dirs):
-            im.alpha_composite(draw(d, k, big), (i * wb, 34))
+            im.alpha_composite(draw(d, k, big, act=act), (i * wb, 34))
             dr.text((i * wb + 6, 38), d, fill="yellow", font=font)
         frames.append(im.convert("RGB"))
     p2 = HERE / "previews" / f"{name}.gif"
@@ -566,30 +727,44 @@ ACT_OF = {"east": ("shoots its slingshot: holds the slingshot out ahead in its f
                    "projectile, no effects")}
 
 
-def draw_shot(directions: list[str]) -> None:
-    """PixelLab's skeleton animation draws the shot's FRAMES frames per facing from its standing
-    picture, the pinned rest pose and the rig's poses: OUT/shot/<facing>/<k>.png."""
+# The scoop's words, as the shot's: what it does, facing north that the shell hides it, facing east that the near
+# lower hand does it (SCOOPER).
+ACT_SCOOP = ("works the ground: bends forward a little and with its two lower hands, one after the other, reaches "
+             "down in front of its feet, digs in and scoops up a handful to its belly; then it straightens up; the "
+             "slingshot and the stick stay in its upper hands; its two legs stay planted; no effects")
+FACE_SCOOP = {"north": ("It is seen from behind: its back is toward the viewer and it faces away, up the picture; it "
+                        "never turns round, and its shell hides its arms as it works. It ")}
+ACT_OF_SCOOP = {"east": ("works the ground: bends forward a little; its near lower hand reaches down in front of its "
+                         "feet, digs in and scoops up a handful to its belly, twice; then it straightens up; the "
+                         "slingshot and the stick stay in its upper hands; its two legs stay planted; no effects")}
+WORDS = {"shot": (FACE, ACT_OF, ACT), "scoop": (FACE_SCOOP, ACT_OF_SCOOP, ACT_SCOOP)}
+
+
+def draw_shot(directions: list[str], act: str = "shot") -> None:
+    """PixelLab's skeleton animation draws the act's FRAMES frames per facing from its standing
+    picture, the pinned rest pose and the rig's poses: OUT/<act>/<facing>/<k>.png."""
     import pl
     from run_pl import to_img
+    face, act_of, words = WORDS[act]
     for d in directions:
-        body = {"description": DESC, "action": FACE.get(d, "") + ACT_OF.get(d, ACT), "direction": d,
+        body = {"description": DESC, "action": face.get(d, "") + act_of.get(d, words), "direction": d,
                 "view": "high top-down",
-                "first_frame": pl.b64(STANCE / f"{d}.png"), "first_frame_keypoints": keypoints(d),
-                "rig": rig(d), "keypoints": [keypoints(d, k) for k in range(FRAMES)],
+                "first_frame": pl.b64(STANCE / f"{d}.png"), "first_frame_keypoints": keypoints(d, None, act),
+                "rig": rig(d, act), "keypoints": [keypoints(d, k, act) for k in range(FRAMES)],
                 "template_id": "mannequin", "seed": 1, "no_background": True}
-        out = OUT / "shot" / d
+        out = OUT / act / d
         if (out / "0.png").exists():  # the draw before is kept as <facing>_v1, _v2, ...
             n = 1
-            while (OUT / "shot" / f"{d}_v{n}").exists():
+            while (OUT / act / f"{d}_v{n}").exists():
                 n += 1
-            out.rename(OUT / "shot" / f"{d}_v{n}")
+            out.rename(OUT / act / f"{d}_v{n}")
         out.mkdir(parents=True, exist_ok=True)
         (out / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"}, indent=1))
-        r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"beetle1_shot_{d}")
+        r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"beetle1_{act}_{d}")
         j = pl.wait(r["background_job_id"])
         for i, x in enumerate(j["last_response"]["images"]):
             to_img(x).save(out / f"{i}.png")
-        print("drew the shot", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+        print("drew the", act, d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
         print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
@@ -690,6 +865,8 @@ if __name__ == "__main__":
     {"fit": fit, "rest": rest_sheet, "shot": shot_sheet, "drawn": drawn,
      "shot_fix": lambda: shot_sheet(["south", "east", "north"], "beetle1_rig_shot_fix"),
      "shot_east": lambda: shot_sheet(["east"], "beetle1_rig_shot_east"),
+     "scoop": lambda: shot_sheet(DIRS5, "beetle1_rig_scoop", act="scoop"),
      "redrawn": lambda: redrawn([a for a in sys.argv[2:] if a in DIRS5],
                                 next((a for a in sys.argv[2:] if a[:1] == "v" and a[1:].isdigit()), "v1")),
-     "draw_shot": lambda: draw_shot([a for a in sys.argv[2:] if a in DIRS5])}.get(cmd, lambda: print(__doc__))()
+     "draw_shot": lambda: draw_shot([a for a in sys.argv[2:] if a in DIRS5]),
+     "draw_scoop": lambda: draw_shot([a for a in sys.argv[2:] if a in DIRS5], "scoop")}.get(cmd, lambda: print(__doc__))()

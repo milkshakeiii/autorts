@@ -24,6 +24,7 @@ south-east, one picked, then PixelLab's eight-way turn for Henry to judge.
     python beetle1.py draw N [POSE [GRID]]  # nb-pixel draws N masters (POSE: se, front; GRID: its grid hint)
     python beetle1.py front N [PICK]   # Nano Banana redraws master PICK (54) seen from the front, N times
     python beetle1.py front_extract [PICK]  # those redraws extracted on the pick's grid
+    python beetle1.py redraw NAME N [BACK]  # Nano Banana's redraw NAME (REDRAWS: back54u, front54u from back BACK)
     python beetle1.py small            # each extracted again by nb-pixel, SMALL px tall
     python beetle1.py sheet            # previews/beetle1_masters.png, each beside the scout and the 2x2
     python beetle1.py turn PICK [DIR [native]]  # PixelLab's eight-way turn from a pick facing DIR: its
@@ -150,6 +151,63 @@ def masters() -> list[Path]:
                   key=lambda p: int(p.stem.split("_")[1]))
 
 
+# Henry, of the fronts: "54_3 is close, there's just a tiny discrepency where we either need to make the back
+# facing one's shell slightly wider of the front facing shell slightly narrower. the others are all much too
+# wide. since we're doing regenerations, let's have both the implements be held in the upper hands, left and
+# right." Claude's measure: away from the arms, 54 is 15 px wide and front54_3 18. Claude's choices: the front
+# is narrowed to the back, which Henry passed; from behind the slingshot stays in the upper hand on the left of
+# the picture and the stick moves to the upper hand on the right, so from the front the slingshot is on the
+# right. The back is redrawn first (back54u), then the front from it and front54_3 (front54u).
+TAIL = "Two thin antennae, no horn; two legs, both feet flat on the ground. 1-pixel dark outline. One character, nothing else: no shadow, no ground, no text; centered on a pure flat solid #FF00FF magenta background. Strict uniform square pixel grid, clean cel-shaded retro palette, zero anti-aliasing, zero smooth gradients, zero glow."
+BACK_UPPER = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle-like alien foot soldier seen from behind. Draw "
+              "exactly the same character, still seen from behind, at the same size, with the same body, the same "
+              "colours and the same pixel style, with one change, to its hands: it holds the Y-shaped wooden "
+              "slingshot in its upper hand on the left of the picture, as in image 1, and the short plain wooden "
+              "stick in its upper hand on the right of the picture, held upright. Its two lower hands are open and "
+              "empty. All four arms show, held out from its body as in image 1. " + TAIL)
+FRONT_MATCH = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle-like alien foot soldier seen from behind, and "
+               "image 2 is the same soldier seen from the front. Draw image 2 again: the same character seen from the "
+               "front, at the same size, with the same face, chest, colours and pixel style, with two changes. First, "
+               "its body is narrower than in image 2: exactly as wide as the domed wing cases in image 1, so its front "
+               "and its back are the same width. Second, its hands match image 1's: it holds the slingshot and the "
+               "stick in its two upper hands, one on each side. Seen from the front, the Y-shaped wooden slingshot is "
+               "in its upper hand on the right of the picture and the short plain wooden stick in its upper hand on "
+               "the left of the picture, held upright. Its two lower hands are open and empty. All four arms show, "
+               "held out from its body. Its bone-white wing cases are on its back, behind it, and show only at its "
+               "sides and above its shoulders. Its belly is plain pale plates, with no brown spot. " + TAIL)
+# FRONT_MATCH got the hands right but left the body 18 px wide to the back's 15 (Claude's measure), so both
+# ways Henry offered are tried: the back widened to the front (back54w), the front slimmed to the back (front54n).
+BACK_WIDER = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle-like alien foot soldier seen from behind, and "
+              "image 2 is the same soldier seen from the front. Draw image 1 again: the same character seen from "
+              "behind, at the same height, with the same colours, pixel style and hands (the slingshot in its upper "
+              "hand on the left of the picture, the stick upright in its upper hand on the right of the picture, its "
+              "lower hands open and empty), with one change: its domed wing cases are a little wider, a pixel or two "
+              "wider on each side, so that its back is exactly as wide as its body seen from the front in image 2. "
+              + TAIL)
+FRONT_NARROW = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle-like alien foot soldier seen from behind, and "
+                "image 2 is the same soldier seen from the front. Draw image 2 again: the same character seen from the "
+                "front, at the same height, with the same face, chest, colours, pixel style and hands, with one change: "
+                "it is slimmer. Its body is a pixel or two narrower on each side than in image 2, so that it is exactly "
+                "as wide as the wing cases in image 1, and no wider. Its arms stay as long as in image 2. " + TAIL)
+REDRAWS = {"back54u": (BACK_UPPER, ["master_54"]), "front54u": (FRONT_MATCH, ["back54u_PICK", "front54_3"]),
+           "back54w": (BACK_WIDER, ["back54u_1", "front54u_2"]), "front54n": (FRONT_NARROW, ["back54u_1", "front54u_2"])}
+
+
+def redraw(name: str, n: int, back: str = "") -> None:
+    """Nano Banana draws REDRAWS[name] n times from its reference pictures' raw pictures, in order
+    (back54u_PICK is the back picked from those drawn: `back`), to raw/beetle1/<name>_<i>.jpg, each
+    extracted on master 54's grid to work/beetle1/<name>_<i>.png (`front_extract`'s way)."""
+    import gen
+    prompt, refs = REDRAWS[name]
+    inputs = [RAW / f"{r.replace('PICK', back)}.jpg" for r in refs]
+    for _ in range(n):
+        i = 1
+        while list(RAW.glob(f"{name}_{i}.*")):
+            i += 1
+        gen.generate(prompt, RAW / f"{name}_{i}.png", inputs=inputs, tag=f"beetle1_{name}_{i}")
+    extract_on("54", name)
+
+
 def front(n: int, pick: str = "54") -> None:
     """Nano Banana draws master `pick` seen from the front (FRONT_OF), n times, from its raw picture:
     raw/beetle1/front<pick>_<i>.jpg, then front_extract."""
@@ -164,8 +222,19 @@ def front(n: int, pick: str = "54") -> None:
 
 
 def front_extract(pick: str = "54") -> None:
-    """Each front<pick>_<i>.jpg extracted by nb-pixel on the pick's own grid, the raw px a pixel
-    that nb-pixel finds in the pick's raw picture, to work/beetle1/front<pick>_<i>.png. The redraws
+    """The front redraws of master `pick`, extracted on its grid (`extract_on`)."""
+    extract_on(pick, f"front{pick}")
+
+
+# nb-pixel's default of 32 colours merged the slingshot's and stick's brown into the violet of the crystal
+# studs, a purple-grey (Claude's measure: (103,78,89) for the raw's (128,80,48) to (160,128,96)). At 64 they
+# stay brown (136,90,59), and the studs and stripe are truer to the raw picture, with no magenta fringe.
+EXTRACT_COLORS = 64
+
+
+def extract_on(pick: str, name: str) -> None:
+    """Each raw/beetle1/<name>_<i>.jpg extracted by nb-pixel on master `pick`'s own grid, the raw px
+    a pixel that nb-pixel finds in the pick's raw picture, to work/beetle1/<name>_<i>.png. The redraws
     keep the pick's grid by eye (Claude's read), where nb-pixel's own guess at theirs came out a
     sixth of it."""
     import tempfile
@@ -175,10 +244,10 @@ def front_extract(pick: str = "54") -> None:
     period = nb.extract_file(RAW / f"master_{pick}.jpg", Path(tempfile.gettempdir()) / "beetle1_pick.png",
                              mode="sprite", pad=0)["detected_block_px"]
     found = nb.detect_native_period
-    for raw in sorted(RAW.glob(f"front{pick}_*.jpg")):
+    for raw in sorted(RAW.glob(f"{name}_*.jpg")):
         nb.detect_native_period = lambda *a, q=period: (q, q, 1.0)
         try:
-            info = nb.extract_file(raw, OUT / f"{raw.stem}.png", mode="sprite", pad=0)
+            info = nb.extract_file(raw, OUT / f"{raw.stem}.png", mode="sprite", pad=0, max_colors=EXTRACT_COLORS)
         finally:
             nb.detect_native_period = found
         print(raw.stem, info["native_size"], f"on master {pick}'s grid, {period:.2f} raw px a pixel")
@@ -381,4 +450,5 @@ def sheet_native(*nums: str) -> Path:
 if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
     {"draw": lambda: draw(int(args[0]) if args else 1, *args[1:3]), "small": small, "sheet": sheet,
-     "turn": lambda: turn(*args[:3]), "front": lambda: front(int(args[0]), *args[1:2]), "front_extract": lambda: front_extract(*args[:1]), "sheet_native": lambda: sheet_native(*args), "sheet_turn": lambda: sheet_turn(*args)}.get(cmd, lambda: print(__doc__))()
+     "turn": lambda: turn(*args[:3]), "front": lambda: front(int(args[0]), *args[1:2]), "front_extract": lambda: front_extract(*args[:1]),
+     "redraw": lambda: redraw(args[0], int(args[1]), *args[2:3]), "sheet_native": lambda: sheet_native(*args), "sheet_turn": lambda: sheet_turn(*args)}.get(cmd, lambda: print(__doc__))()

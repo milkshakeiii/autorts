@@ -1,0 +1,483 @@
+#!/usr/bin/env python3
+"""The 1x1 beetle's slingshot shot from a rig: rig3d.py's projection and cameras, with the
+beetle's own skeleton (two legs, four arms, the slingshot and its band, the stick).
+
+Henry, of the slingshot drawn from text: "totally wonky", then of its full-draw key pose drawn
+as a still: "the slightshot animations don't look close". On his word before that ("try the key
+pose approach and if it doesn't work we'll try rigging it"), the slingshot goes to a rig.
+
+Its standing pictures don't agree with one 3D body: facing east (nb_1) the far upper hand holds
+the slingshot out in front of the chest, facing south it holds it out to the side. So, as the 2x2
+beetle's landing pinned both ends (design/rigging.md), every joint's rest place is read off each
+picture by eye (PIN). The shot's key poses are posed once in 3D and projected through each
+facing's fitted camera, and each frame blends the arms from the picture's rest pose into those
+poses and back, so the aim and the draw are the same in every facing. The legs stay planted; the
+body leans back a little at full draw and forward at the release; the stick stays in its hand.
+
+    python rig_beetle1.py fit             # a camera per facing, fitted to body points on the pictures
+    python rig_beetle1.py rest            # previews/beetle1_rig_rest.png: the rest pose on each picture
+    python rig_beetle1.py shot            # previews/beetle1_rig_shot.png and .gif: the shot on the rig
+    python rig_beetle1.py draw_shot DIR.. # PixelLab draws the shot's 8 frames per facing (3 generations
+                                          # each); only after Henry's OK of the rig
+
+The standing pictures are raw/pixellab/beetle1/stance (anim_beetle1.py stance, east replaced by
+nb_1), 48 px square. The west side is the east side mirrored.
+"""
+from __future__ import annotations
+
+import json
+import math
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+import rig3d as R
+
+HERE = Path(__file__).resolve().parent
+STANCE = HERE / "raw" / "pixellab" / "beetle1" / "stance"
+OUT = HERE / "raw" / "pixellab" / "beetle1" / "rig"
+FIT = OUT / "fit.json"
+CANVAS = 48
+DIRS5 = ["south", "south-east", "east", "north-east", "north"]
+FRAMES = 8
+
+# The body in 3D at rest, in px: u forward, v to its left, h up. Claude's measures, off the
+# pictures facing south (its width) and east (its depth and height). Its slingshot is in its
+# upper left hand and its stick in its upper right, in every picture.
+SIDES = (("left", 1.0), ("right", -1.0))
+BODY = {  # name: (parent, u, v, h)
+    "body": (None, 0.0, 0.0, 12.0),
+    "pelvis": ("body", 0.0, 0.0, 8.0),
+    "chest": ("body", 0.5, 0.0, 16.0),
+    "neck": ("chest", 1.0, 0.0, 19.0),
+    "head": ("neck", 1.5, 0.0, 22.5),
+    "shell_top": ("chest", -4.0, 0.0, 22.0),
+    "rump": ("body", -7.0, 0.0, 12.0),
+}
+# The antennae, the stick and the slingshot get joints of their own, so PixelLab sees them as
+# parts and not as more limbs (the Megabeast's tusks walked until they had theirs).
+HEAD_PARTS = {"antenna_left": ("head", 2.5, 4.0, 30.0), "antenna_right": ("head", 2.5, -4.0, 30.0)}
+LIMB = {  # per side: joint -> (parent, u, v out from the middle, h)
+    "leg_{s}_hip": ("pelvis", 0.0, 3.5, 7.0), "leg_{s}_knee": ("leg_{s}_hip", 0.5, 3.8, 3.5),
+    "leg_{s}_foot": ("leg_{s}_knee", 0.5, 4.0, 0.0),
+    "upper_{s}_shoulder": ("chest", 0.5, 6.0, 16.5), "upper_{s}_elbow": ("upper_{s}_shoulder", 1.0, 9.5, 16.5),
+    "upper_{s}_hand": ("upper_{s}_elbow", 1.5, 13.0, 16.5),
+    "lower_{s}_shoulder": ("chest", 0.5, 6.0, 12.0), "lower_{s}_elbow": ("lower_{s}_shoulder", 1.0, 9.0, 10.5),
+    "lower_{s}_hand": ("lower_{s}_elbow", 1.5, 11.5, 9.0),
+}
+TOOLS = {  # the slingshot's handle end, its fork and the band's pouch (between the prong tips at rest); the stick
+    "sling_base": ("upper_left_hand", 1.5, 13.0, 13.0), "sling_fork": ("upper_left_hand", 1.5, 13.0, 20.0),
+    "pouch": ("sling_fork", 1.5, 13.0, 22.0),
+    "stick_top": ("upper_right_hand", 1.5, -13.0, 26.0), "stick_end": ("upper_right_hand", 1.5, -13.0, 12.0),
+}
+
+
+def skeleton() -> dict[str, tuple[str | None, float, float, float]]:
+    """Every joint at rest, parents first."""
+    j = dict(BODY)
+    j.update(HEAD_PARTS)
+    for s, sgn in SIDES:
+        for name, (parent, u, v, h) in LIMB.items():
+            j[name.format(s=s)] = (parent.format(s=s), u, sgn * v, h)
+    j.update(TOOLS)
+    return j
+
+
+# Every joint's rest place on each picture, read off it by eye at 14x on a grid (Claude's reads):
+# hips where the leg meets the body, knees at the bend, feet where they stand; shoulders where an
+# arm leaves the body, elbows at the bend, hands where they grip. Joints the picture hides are
+# placed where they would be behind the body. The pouch sits between the slingshot's prong tips.
+PIN = {
+    "south": {
+        "body": (23.5, 30.5), "pelvis": (23.5, 34), "chest": (23.5, 27), "neck": (23.5, 24), "head": (23.5, 19),
+        "shell_top": (23.5, 18), "rump": (23.5, 31), "antenna_left": (29.5, 11.5), "antenna_right": (17.5, 11.5),
+        "leg_left_hip": (27, 35), "leg_left_knee": (27.5, 38), "leg_left_foot": (28, 40.5),
+        "leg_right_hip": (20.5, 35), "leg_right_knee": (20.5, 38), "leg_right_foot": (19.5, 40.5),
+        "upper_left_shoulder": (30.5, 25.5), "upper_left_elbow": (33.5, 25.5), "upper_left_hand": (36.5, 25.5),
+        "lower_left_shoulder": (30.5, 30.5), "lower_left_elbow": (33, 32.5), "lower_left_hand": (35.5, 34),
+        "upper_right_shoulder": (17, 25.5), "upper_right_elbow": (13, 25.5), "upper_right_hand": (9.5, 25.5),
+        "lower_right_shoulder": (16.5, 30.5), "lower_right_elbow": (13.5, 32.5), "lower_right_hand": (10.5, 34),
+        "sling_base": (36.5, 29), "sling_fork": (36.5, 22), "pouch": (37, 20),
+        "stick_top": (8.5, 16), "stick_end": (9, 30),
+    },
+    "south-east": {
+        "body": (24, 30), "pelvis": (23.5, 34), "chest": (24.5, 26.5), "neck": (24.5, 23), "head": (25, 18.5),
+        "shell_top": (21, 18.5), "rump": (17.5, 30), "antenna_left": (28.5, 10.5), "antenna_right": (21, 12.5),
+        "leg_left_hip": (26.5, 35), "leg_left_knee": (27, 37.5), "leg_left_foot": (27.5, 39.5),
+        "leg_right_hip": (21, 35), "leg_right_knee": (20.5, 38), "leg_right_foot": (20, 40.5),
+        "upper_left_shoulder": (29.5, 23.5), "upper_left_elbow": (32.5, 23.5), "upper_left_hand": (35.5, 23.5),
+        "lower_left_shoulder": (29.5, 28.5), "lower_left_elbow": (31.5, 30.5), "lower_left_hand": (34, 32.5),
+        "upper_right_shoulder": (19, 26), "upper_right_elbow": (17, 26.5), "upper_right_hand": (14.5, 26.5),
+        "lower_right_shoulder": (19, 31), "lower_right_elbow": (17.5, 33), "lower_right_hand": (15.5, 34.5),
+        "sling_base": (35.5, 26), "sling_fork": (35.5, 20.5), "pouch": (36, 18),
+        "stick_top": (13.5, 17), "stick_end": (14, 31),
+    },
+    # nb_1: the near upper arm crosses the chest to hold the stick upright in front of the head; the
+    # far upper arm holds the slingshot out in front of the chest; the far lower arm doesn't show.
+    "east": {
+        "body": (24.5, 29.5), "pelvis": (25, 33.5), "chest": (26, 26), "neck": (26.5, 23.5), "head": (27.5, 19),
+        "shell_top": (22, 17.5), "rump": (18.5, 28), "antenna_left": (27, 10), "antenna_right": (28.5, 9),
+        "leg_left_hip": (24, 34), "leg_left_knee": (23.5, 37), "leg_left_foot": (23, 39.5),
+        "leg_right_hip": (26, 34), "leg_right_knee": (26.5, 37), "leg_right_foot": (27.5, 39.5),
+        "upper_left_shoulder": (28, 24.5), "upper_left_elbow": (31, 25), "upper_left_hand": (35.5, 24.5),
+        "lower_left_shoulder": (27, 29), "lower_left_elbow": (28.5, 31), "lower_left_hand": (29.5, 32.5),
+        "upper_right_shoulder": (25, 26), "upper_right_elbow": (26, 27), "upper_right_hand": (27.5, 26.5),
+        "lower_right_shoulder": (28.5, 30), "lower_right_elbow": (31, 30.5), "lower_right_hand": (33, 31.5),
+        "sling_base": (35.5, 27), "sling_fork": (35, 22), "pouch": (35, 18.5),
+        "stick_top": (27.5, 16.5), "stick_end": (27.5, 30.5),
+    },
+    # The slingshot shows at the far side, its arms behind the shell's left edge.
+    "north-east": {
+        "body": (22.5, 29), "pelvis": (23.5, 34), "chest": (24, 24), "neck": (23, 19.5), "head": (25.5, 15.5),
+        "shell_top": (20.5, 21.5), "rump": (19.5, 34), "antenna_left": (21.5, 10), "antenna_right": (31.5, 12.5),
+        "leg_left_hip": (20, 35), "leg_left_knee": (19.5, 37.5), "leg_left_foot": (19, 39.5),
+        "leg_right_hip": (27, 34.5), "leg_right_knee": (27.5, 37.5), "leg_right_foot": (29, 40),
+        "upper_left_shoulder": (17.5, 22.5), "upper_left_elbow": (15.5, 22.5), "upper_left_hand": (14, 22.5),
+        "lower_left_shoulder": (17, 28), "lower_left_elbow": (15.5, 30), "lower_left_hand": (14.5, 32),
+        "upper_right_shoulder": (29.5, 26), "upper_right_elbow": (32, 26.5), "upper_right_hand": (35, 26.5),
+        "lower_right_shoulder": (30, 30), "lower_right_elbow": (31.5, 32), "lower_right_hand": (33.5, 34),
+        "sling_base": (14.5, 24), "sling_fork": (13.5, 20), "pouch": (12.5, 17),
+        "stick_top": (35.5, 17), "stick_end": (35.5, 31),
+    },
+    "north": {
+        "body": (24.5, 28.5), "pelvis": (24.5, 34.5), "chest": (24.5, 24), "neck": (24, 20), "head": (24, 16.5),
+        "shell_top": (24.5, 21), "rump": (24.5, 35), "antenna_left": (19.5, 12), "antenna_right": (29, 11.5),
+        "leg_left_hip": (21, 35.5), "leg_left_knee": (20.5, 38), "leg_left_foot": (20, 40.5),
+        "leg_right_hip": (28, 35.5), "leg_right_knee": (28.5, 38), "leg_right_foot": (29, 40.5),
+        "upper_left_shoulder": (17, 25.5), "upper_left_elbow": (14, 25.5), "upper_left_hand": (11.5, 25.5),
+        "lower_left_shoulder": (17, 30.5), "lower_left_elbow": (15, 32), "lower_left_hand": (13, 33.5),
+        "upper_right_shoulder": (31.5, 25.5), "upper_right_elbow": (34.5, 25.5), "upper_right_hand": (37.5, 25.5),
+        "lower_right_shoulder": (31.5, 30.5), "lower_right_elbow": (33.5, 32), "lower_right_hand": (35, 33.5),
+        "sling_base": (11, 29.5), "sling_fork": (11, 22), "pouch": (11, 20),
+        "stick_top": (38.5, 16), "stick_end": (38.5, 30),
+    },
+}
+# The points each camera is fitted to: the body's, which the pictures agree on, not the arms'.
+FIT_ON = ("head", "neck", "chest", "leg_left_hip", "leg_right_hip", "leg_left_foot", "leg_right_foot")
+# The camera's tilt, fixed (Claude's choice): an upright body's points don't settle it, and fitted
+# free it went to its 10 degree floor facing south, south-east and east. The 2x2 beetle's and the
+# Megabeast's fits, whose spread legs settle it, came out 19 to 40 degrees; 28 is about their mean.
+ELEV = 28.0
+
+
+def cams() -> dict:
+    return json.loads(FIT.read_text())["cams"] if FIT.exists() else {}
+
+
+def camera(d: str) -> dict:
+    c = cams()
+    if d in R.MIRROR:
+        m = dict(c[R.MIRROR[d]])
+        m["cx"], m["turn"] = CANVAS - m["cx"], -m["turn"]
+        return m
+    return c[d]
+
+
+def fit() -> None:
+    """A camera per facing (centre, scale, a small turn; the tilt ELEV), least squares over FIT_ON."""
+    import numpy as np
+    from scipy.optimize import least_squares
+    j = skeleton()
+    out, err = {}, {}
+    for d in DIRS5:
+        def resid(p):
+            cam = dict(zip(["cx", "cy", "s", "turn"], p), elev=ELEV)
+            pts = R.project(d, j, cam)
+            r = [v for n in FIT_ON for v in (pts[n][0] - PIN[d][n][0], pts[n][1] - PIN[d][n][1])]
+            return np.array(r + [0.3 * cam["turn"]])
+        sol = least_squares(resid, [24.0, 40.0, 1.2, 0.0], bounds=([0, 0, 0.6, -25], [48, 48, 2.0, 25]),
+                            loss="soft_l1", f_scale=1.0)
+        out[d] = {k: round(float(v), 3) for k, v in zip(["cx", "cy", "s", "turn"], sol.x)} | {"elev": ELEV}
+        e = resid(sol.x)[:-1].reshape(-1, 2)
+        err[d] = {n: round(float(np.hypot(*v)), 1) for n, v in zip(FIT_ON, e)}
+    FIT.parent.mkdir(parents=True, exist_ok=True)
+    FIT.write_text(json.dumps({"cams": out, "error_px": err}, indent=1))
+    print(FIT.read_text())
+
+
+# The shot, posed once in 3D (Claude's poses). AIM: the upper left arm straight out ahead at the
+# height of its chin, the slingshot upright in its hand, a little left of the middle line; the
+# lower left hand up at the pouch. DRAWN: the lower left hand has pulled the pouch straight back
+# to beside its face, the elbow out and back. RELEASE: the pouch snaps forward through the fork,
+# the empty hand still back.
+AIM_HAND = (11.0, 3.0, 19.0)
+AIM_ELBOW = (6.0, 6.5, 18.0)
+SLING_DOWN, SLING_UP = 3.0, 3.5  # the handle below the hand, the fork above it
+DRAWN_POUCH_U = 2.5  # how far forward the pouch is at full draw: beside the face
+LOWER_ELBOW_AIM = (4.0, 8.5, 14.0)
+LOWER_ELBOW_DRAWN = (-1.0, 8.5, 16.0)
+SNAP = 2.0  # px the pouch flies through the fork at the release
+
+# Frame by frame: which pose, and how far each arm has gone from the picture into it.
+POSE = ["rest", "aim", "aim", "drawing", "drawn", "release", "aim", "aim"]
+W_UP = [0.0, 0.5, 1.0, 1.0, 1.0, 1.0, 0.55, 0.15]  # the slingshot arm, the slingshot and the pouch
+W_LO = [0.0, 0.5, 1.0, 1.0, 1.0, 1.0, 0.3, 0.0]  # the drawing arm
+LO_FROM = ["rest", "aim", "aim", "drawing", "drawn", "drawn", "drawn", "drawn"]  # the drawing arm's pose
+LEAN = [0.0, 0.0, 0.0, -0.4, -0.7, 0.5, 0.2, 0.0]  # px the chest leans forward (+) or back (-)
+UP_CHAIN = ("upper_left_shoulder", "upper_left_elbow", "upper_left_hand", "sling_base", "sling_fork", "pouch")
+LO_CHAIN = ("lower_left_shoulder", "lower_left_elbow", "lower_left_hand")
+LEANS = {"chest": 1.0, "neck": 1.0, "head": 1.0, "antenna_left": 1.0, "antenna_right": 1.0, "shell_top": 1.0,
+         "body": 0.5, "rump": 0.5, "upper_right_shoulder": 1.0, "upper_right_elbow": 1.0, "upper_right_hand": 1.0,
+         "stick_top": 1.0, "stick_end": 1.0, "lower_right_shoulder": 1.0, "lower_right_elbow": 1.0,
+         "lower_right_hand": 1.0, "upper_left_shoulder": 1.0, "lower_left_shoulder": 1.0, "leg_left_hip": 0.2,
+         "leg_right_hip": 0.2}
+
+
+def pose3d(name: str, lean: float = 0.0) -> dict:
+    """The skeleton in one of the shot's poses, the chest leaning `lean` px."""
+    j = skeleton()
+    out = {n: (p, u + lean * LEANS.get(n, 0.0), v, h) for n, (p, u, v, h) in j.items()}
+    if name == "rest":
+        return out
+    hu, hv, hh = AIM_HAND
+    sh = out["upper_left_shoulder"]
+    du = sh[1] - j["upper_left_shoulder"][1]  # the lean, carried to the arm
+    hand = (hu + du, hv, hh)
+    fork = (hand[0], hv, hh + SLING_UP)
+    pouch_rest = (hand[0], hv, hh + SLING_UP + 1.5)
+    out["upper_left_elbow"] = ("upper_left_shoulder", AIM_ELBOW[0] + du, AIM_ELBOW[1], AIM_ELBOW[2])
+    out["upper_left_hand"] = ("upper_left_elbow", *hand)
+    out["sling_base"] = ("upper_left_hand", hand[0], hv, hh - SLING_DOWN)
+    out["sling_fork"] = ("upper_left_hand", *fork)
+    drawn = (DRAWN_POUCH_U + du, hv, fork[2] + 0.5)
+    if name == "aim":
+        pouch, lo_hand, lo_elbow = pouch_rest, (pouch_rest[0] - 0.5, hv + 0.5, pouch_rest[2] - 1.0), LOWER_ELBOW_AIM
+    elif name == "drawing":
+        t = 0.6
+        pouch = tuple(a + t * (b - a) for a, b in zip(pouch_rest, drawn))
+        lo_hand = (pouch[0] - 0.5, hv + 0.5, pouch[2] - 1.0)
+        lo_elbow = tuple(a + t * (b - a) for a, b in zip(LOWER_ELBOW_AIM, LOWER_ELBOW_DRAWN))
+    elif name == "drawn":
+        pouch, lo_hand, lo_elbow = drawn, (drawn[0] - 0.5, hv + 0.5, drawn[2] - 1.0), LOWER_ELBOW_DRAWN
+    else:  # release: the pouch through the fork, the hand left where it let go
+        pouch = (fork[0] + SNAP, hv, fork[2] + 1.0)
+        lo_hand, lo_elbow = (drawn[0] - 0.5, hv + 1.0, drawn[2] - 1.0), LOWER_ELBOW_DRAWN
+    out["pouch"] = ("sling_fork", *pouch)
+    out["lower_left_hand"] = ("lower_left_elbow", *lo_hand)
+    out["lower_left_elbow"] = ("lower_left_shoulder", lo_elbow[0] + du, lo_elbow[1], lo_elbow[2])
+    return out
+
+
+def _proj(d: str, j: dict) -> dict[str, tuple[float, float, float]]:
+    return R.project(d, j, camera(d))
+
+
+def rest2d(d: str) -> dict[str, tuple[float, float]]:
+    """The pins; the west side's are the east side's, mirrored, left and right swapped."""
+    if d in R.MIRROR:
+        return {R._swap(n): (CANVAS - x, y) for n, (x, y) in rest2d(R.MIRROR[d]).items()}
+    return {n: (float(x), float(y)) for n, (x, y) in PIN[d].items()}
+
+
+def frame2d(d: str, k: int | None) -> dict[str, tuple[float, float]]:
+    """Each joint on the picture in frame k (None: at rest). The body moves from its pin by the
+    lean, projected. Each arm of the shot goes from its pin to its pose, projected and moved to
+    the arm's pinned shoulder, by W_UP or W_LO."""
+    rest = rest2d(d)
+    if k is None:
+        return rest
+    a = _proj(d, pose3d("rest"))
+    lean = _proj(d, pose3d("rest", LEAN[k]))
+    out = {n: (rest[n][0] + lean[n][0] - a[n][0], rest[n][1] + lean[n][1] - a[n][1]) for n in rest}
+    for chain, w, pose in ((UP_CHAIN, W_UP[k], POSE[k]), (LO_CHAIN, W_LO[k], LO_FROM[k])):
+        if not w or pose == "rest":
+            continue
+        p = _proj(d, pose3d(pose, LEAN[k]))
+        sh = chain[0]
+        ox, oy = rest[sh][0] - a[sh][0], rest[sh][1] - a[sh][1]  # onto the pinned shoulder
+        for n in chain[1:]:
+            tx, ty = p[n][0] + ox, p[n][1] + oy
+            out[n] = (out[n][0] + w * (tx - out[n][0]), out[n][1] + w * (ty - out[n][1]))
+    return out
+
+
+def near(d: str, j: dict) -> dict[str, float]:
+    """How far each joint is toward the camera across the ground, from under the body's middle."""
+    c = camera(d)
+    a = math.radians(R.ANGLE[d] + c["turn"])
+    fy, ly = math.sin(a), math.cos(a)
+    return {n: -(u * fy + v * ly) for n, (_, u, v, h) in j.items()}
+
+
+CHAINS = {  # one side per whole limb, from where its end is when it matters
+    "leg_left": ("leg_left_foot", "rest"), "leg_right": ("leg_right_foot", "rest"),
+    "upper_left": ("upper_left_hand", "aim"), "lower_left": ("lower_left_hand", "drawn"),
+    "upper_right": ("upper_right_hand", "rest"), "lower_right": ("lower_right_hand", "rest"),
+}
+# px either side of the body's middle that counts as beside it: the legs facing south and north (design/rigging.md:
+# "mid only for what's level with the body's middle"); at 2.5 a diagonal's leg came out beside it.
+MID = 2.0
+
+
+def sides(d: str) -> dict[str, str]:
+    """near, far or mid for each limb, the slingshot with its arm and the stick with its arm."""
+    out = {}
+    for limb, (end, pose) in CHAINS.items():
+        g = near(d, pose3d(pose))[end]
+        out[limb] = "mid" if abs(g) <= MID else "near" if g > 0 else "far"
+    return out
+
+
+def side_of(name: str, s: dict[str, str]) -> str:
+    if name.startswith(("sling_", "pouch")):
+        return s["upper_left"]
+    if name.startswith("stick_"):
+        return s["upper_right"]
+    limb = "_".join(name.split("_")[:2])
+    return s.get(limb, "mid")
+
+
+def rig(d: str) -> list[dict]:
+    s = sides(d)
+    return [{"name": n, "parent": p, "side": side_of(n, s)} for n, (p, *_r) in skeleton().items()]
+
+
+def keypoints(d: str, k: int | None = None) -> list[dict]:
+    """Each joint on the canvas, its draw order (near 2, mid 1, far 0) and its depth (128 under the
+    body's middle, higher toward the camera)."""
+    pts = frame2d(d, k)
+    g = near(d, pose3d(POSE[k] if k is not None else "rest", LEAN[k] if k is not None else 0.0))
+    s = sides(d)
+    z = {"near": 2, "mid": 1, "far": 0}
+    return [{"x": round(min(max(x / CANVAS, 0), 1), 4), "y": round(min(max(y / CANVAS, 0), 1), 4), "label": n,
+             "z_index": z[side_of(n, s)], "depth": round(min(max(128 + 3.0 * g[n], 0), 255), 1)}
+            for n, (x, y) in pts.items()]
+
+
+def picture(d: str) -> Image.Image:
+    src = R.MIRROR.get(d, d)
+    im = Image.open(STANCE / f"{src}.png").convert("RGBA")
+    return im.transpose(Image.FLIP_LEFT_RIGHT) if d in R.MIRROR else im
+
+
+COLOURS = {"near": (30, 140, 255), "mid": (235, 235, 235), "far": (40, 200, 60)}
+TOOL_COLOUR = {"sling": (255, 150, 0), "stick": (150, 90, 40)}
+LEGEND = ("Blue: near side (drawn in front of the body).  Green: far side (behind).  White: beside the body.  "
+          "Red/yellow: body, head, antennae.  Orange: the slingshot; pink: its band.  Brown: the stick.")
+
+
+def draw(d: str, k: int | None, scale: int = 8, faint: float = 0.55) -> Image.Image:
+    bg = Image.new("RGBA", (CANVAS * scale, CANVAS * scale), (150, 125, 90, 255))
+    im = picture(d)
+    im.putalpha(im.getchannel("A").point(lambda a: int(a * faint)))
+    bg.alpha_composite(im.resize(bg.size, Image.NEAREST))
+    dr = ImageDraw.Draw(bg)
+    kps = keypoints(d, k)
+    at = {p["label"]: (p["x"] * CANVAS * scale, p["y"] * CANVAS * scale, p["z_index"]) for p in kps}
+    s = sides(d)
+
+    def colour(n: str, dot: bool) -> tuple:
+        if n.startswith("sling_"):
+            return TOOL_COLOUR["sling"]
+        if n == "pouch":
+            return (255, 90, 200)
+        if n.startswith("stick_"):
+            return TOOL_COLOUR["stick"]
+        if n.startswith(("leg_", "upper_", "lower_")):
+            return COLOURS[side_of(n, s)]
+        return (255, 220, 0) if dot else (230, 40, 40)
+
+    for z in (0, 1, 2):
+        for jn in rig(d):
+            n, p = jn["name"], jn["parent"]
+            if p and at[n][2] == z:
+                dr.line([at[p][:2], at[n][:2]], fill=colour(n, False), width=3)
+        if z == at["pouch"][2]:  # the band, from the fork's prongs to the pouch
+            fx, fy, _ = at["sling_fork"]
+            px, py, _ = at["pouch"]
+            for side in (-1, 1):
+                dr.line([(fx + side * 1.5 * scale, fy - 1.5 * scale), (px, py)], fill=(255, 90, 200), width=2)
+        for n, (x, y, zz) in at.items():
+            if zz == z:
+                r = 3 + zz
+                dr.ellipse((x - r, y - r, x + r, y + r), fill=colour(n, True), outline=(0, 0, 0))
+    return bg
+
+
+def rest_sheet(scale: int = 8) -> Path:
+    font = ImageFont.truetype("arial.ttf", 18)
+    w = CANVAS * scale
+    out = Image.new("RGBA", (w * len(DIRS5), w + 70), (60, 60, 70, 255))
+    dr = ImageDraw.Draw(out)
+    dr.text((10, 6), "The 1x1 beetle: the rig's rest pose, pinned to each standing picture.", fill="white", font=font)
+    dr.text((10, 30), LEGEND, fill="white", font=ImageFont.truetype("arial.ttf", 14))
+    for i, d in enumerate(DIRS5):
+        out.alpha_composite(draw(d, None, scale), (i * w, 70))
+        dr.text((i * w + 8, 74), d, fill="yellow", font=font)
+    p = HERE / "previews" / "beetle1_rig_rest.png"
+    out.save(p)
+    print(p, out.size)
+    return p
+
+
+def shot_sheet(scale: int = 6) -> tuple[Path, Path]:
+    """The shot frame by frame over each picture (a row a facing), and the same moving, 10 fps."""
+    font = ImageFont.truetype("arial.ttf", 16)
+    w = CANVAS * scale
+    sheet = Image.new("RGBA", (w * FRAMES + 120, w * len(DIRS5) + 60), (40, 40, 48, 255))
+    dr = ImageDraw.Draw(sheet)
+    dr.text((10, 6), "The 1x1 beetle: the slingshot shot on the rig, frames 0 to 7 (rest, aim, aim, drawing, drawn, "
+            "release, lowering, lowering).", fill="white", font=font)
+    dr.text((10, 30), LEGEND, fill="white", font=ImageFont.truetype("arial.ttf", 13))
+    for r, d in enumerate(DIRS5):
+        dr.text((8, 60 + r * w + w // 2), d, fill="yellow", font=font)
+        for k in range(FRAMES):
+            sheet.alpha_composite(draw(d, k, scale), (120 + k * w, 60 + r * w))
+    p1 = HERE / "previews" / "beetle1_rig_shot.png"
+    sheet.save(p1)
+    big = 7
+    wb = CANVAS * big
+    frames = []
+    for t in range(FRAMES * 3):
+        k = t % FRAMES
+        im = Image.new("RGBA", (wb * len(DIRS5), wb + 34), (40, 40, 48, 255))
+        dr = ImageDraw.Draw(im)
+        dr.text((8, 6), f"1x1 beetle: the slingshot on the rig, frame {k}, 8 fps.  Blue near, green far, white beside; "
+                "orange the slingshot, pink its band, brown the stick.", fill="white", font=font)
+        for i, d in enumerate(DIRS5):
+            im.alpha_composite(draw(d, k, big), (i * wb, 34))
+            dr.text((i * wb + 6, 38), d, fill="yellow", font=font)
+        frames.append(im.convert("RGB"))
+    p2 = HERE / "previews" / "beetle1_rig_shot.gif"
+    frames[0].save(p2, save_all=True, append_images=frames[1:], duration=125, loop=0)
+    print(p1, sheet.size)
+    print(p2, frames[0].size)
+    return p1, p2
+
+
+# The text names what moves and what stays still (design/rigging.md: what the text names may appear,
+# so the stone isn't named).
+DESC = ("a small upright beetle soldier on two legs with four arms, two smooth bone-white wing cases with small "
+        "violet crystals, a small head with two antennae, a Y-shaped wooden slingshot in its upper left hand and a "
+        "short wooden stick held upright in its upper right hand")
+ACT = ("shoots its slingshot: raises the slingshot in its upper hand and aims it straight ahead, its lower hand on "
+       "the same side pulls the band back to its face, then lets go and the band snaps forward; then it lowers the "
+       "slingshot; the stick stays upright in its other hand; its two legs stay planted; no projectile, no effects")
+
+
+def draw_shot(directions: list[str]) -> None:
+    """PixelLab's skeleton animation draws the shot's FRAMES frames per facing from its standing
+    picture, the pinned rest pose and the rig's poses: OUT/shot/<facing>/<k>.png."""
+    import pl
+    from run_pl import to_img
+    for d in directions:
+        body = {"description": DESC, "action": ACT, "direction": d, "view": "high top-down",
+                "first_frame": pl.b64(STANCE / f"{d}.png"), "first_frame_keypoints": keypoints(d),
+                "rig": rig(d), "keypoints": [keypoints(d, k) for k in range(FRAMES)],
+                "template_id": "mannequin", "seed": 1, "no_background": True}
+        out = OUT / "shot" / d
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"}, indent=1))
+        r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"beetle1_shot_{d}")
+        j = pl.wait(r["background_job_id"])
+        for i, x in enumerate(j["last_response"]["images"]):
+            to_img(x).save(out / f"{i}.png")
+        print("drew the shot", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+        print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    {"fit": fit, "rest": rest_sheet, "shot": shot_sheet,
+     "draw_shot": lambda: draw_shot([a for a in sys.argv[2:] if a in DIRS5])}.get(cmd, lambda: print(__doc__))()

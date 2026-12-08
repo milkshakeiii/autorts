@@ -11,6 +11,7 @@ standing pictures are Henry's pick of PixelLab's turns from his pair (beetle1.py
     python anim_beetle1.py walk [DIR ...] [rN] [text]  # PixelLab's walking template; default the 5 facings;
                                               # rN a reroll beside the first, text PixMiniMax from MOTION
     python anim_beetle1.py compare DIR rN..   # previews/beetle1_walk_<DIR>.gif: that facing's walks side by side
+    python anim_beetle1.py fix_antennae       # the walk facing south and north, the standing antennae on each frame
     python anim_beetle1.py fetch              # download the character's ZIP
     python anim_beetle1.py draw KIND.. [DIR ..] [rN]  # PixMiniMax from TEXT (ranged, melee, death), each
                                               # facing from its standing picture; kinds side by side
@@ -220,6 +221,40 @@ def key(kind: str, tag: str) -> str:
     return ck.canon(f"{kind}_pixminimax" + (f"_{tag}" if tag else ""))
 
 
+# Henry (2026-12-07), of the walk facing south and north: "the antenna have black pixels randomly. might be able
+# to fix those by hand". In some frames PixelLab drew the antennae all outline, no pale inside (Claude's read:
+# south's 4 and 6, north's 5 and 6). So every frame there gets the standing picture's antennae, pasted where that
+# frame's head is: they bob with the head and keep their shape. The frames as drawn are kept; the fixed ones go to
+# FIXED, and gif uses them in place of the first draw.
+FIXED = B.TURNS / "fixed"
+# The standing picture's antennae (rows y0..y1, columns x0..x1, the last row where they meet the head) and the head
+# below them that each frame is lined up on, read off the 48 px pictures.
+ANTENNAE = {"south": ((11, 15, 15, 31), (15, 21, 18, 30)), "north": ((11, 15, 16, 32), (15, 21, 18, 31))}
+
+
+def fix_antennae(kind: str = "walk") -> None:
+    c = ck.load_char(UNIT, ROUTE)
+    for d, ((y0, y1, x0, x1), (hy0, hy1, hx0, hx1)) in ANTENNAE.items():
+        s = np.asarray(Image.open(STANCE / f"{d}.png").convert("RGBA")).astype(int)
+        head = s[hy0:hy1, hx0:hx1]
+        out = FIXED / kind / d
+        out.mkdir(parents=True, exist_ok=True)
+        for i, f in enumerate(c["anims"][(key(kind, USE[kind].get(d, USE[kind]["*"])), d)]):
+            f = f.copy()
+            def miss(dx, dy):
+                w = f[hy0 + dy:hy1 + dy, hx0 + dx:hx1 + dx].astype(int)
+                return int(((w[..., 3] > 128) != (head[..., 3] > 128)).sum()
+                           + ((np.abs(w[..., :3] - head[..., :3]).sum(-1) > 60) & (head[..., 3] > 128)).sum())
+            dx, dy = min(((dx, dy) for dx in range(-2, 3) for dy in range(-4, 5)), key=lambda t: miss(*t))
+            f[y0 + dy - 1:y1 + dy, x0 + dx:x1 + dx] = 0  # the drawn antennae, and a row above for strays
+            src = s[y0:y1, x0:x1]
+            dst = f[y0 + dy:y1 + dy, x0 + dx:x1 + dx]
+            dst[src[..., 3] > 128] = src[src[..., 3] > 128]
+            Image.fromarray(f).save(out / f"{kind}_{i}.png")
+            print(d, i, "head at", (dx, dy), "mismatch", miss(dx, dy))
+    print("saved", FIXED / kind)
+
+
 def gif(kind: str, scale: int = 4, hold: int = 5) -> Path | None:
     """One animation in all eight facings: each facing as drawn, or where it isn't, the facing it
     mirrors flipped (labelled so), each from the draw USE picks. Each play starts from the standing
@@ -233,13 +268,17 @@ def gif(kind: str, scale: int = 4, hold: int = 5) -> Path | None:
         if src is None or (key(kind, tag), src) not in c["anims"]:
             continue
         anim = c["anims"][(key(kind, tag), src)]
+        fixed = FIXED / kind / src
+        if fixed.exists():
+            anim = [np.asarray(Image.open(fixed / f"{kind}_{i}.png").convert("RGBA")) for i in range(len(anim))]
         s = np.asarray(Image.open(STANCE / f"{src}.png").convert("RGBA"))
         ox, oy = ck._place_anim(s, anim, ends_standing=kind != "death")
         held = np.zeros_like(anim[0])
         held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
         seq = [held] * hold + anim * reps + [anim[-1]] * last
         fr[d] = [f[:, ::-1] for f in seq] if src != d else seq
-        names[d] = (d if src == d else f"{d} ({ck.SHORT[src]} flipped)") + (f" [{tag}]" if tag else "")
+        names[d] = ((d if src == d else f"{d} ({ck.SHORT[src]} flipped)") + (f" [{tag}]" if tag else "")
+                    + (" [antennae fixed]" if fixed.exists() else ""))
     if not fr:
         print("nothing drawn for", kind)
         return None
@@ -279,6 +318,7 @@ if __name__ == "__main__":
      "walk": lambda: walk([a for a in args if a in P.DIRS8] or None, next((a for a in args if REROLL.match(a)), ""),
                         "pixminimax" if "text" in args else "pixminimax-walking"),
      "compare": lambda: compare(args[0], ["" if a == "first" else a for a in args[1:]]),
+     "fix_antennae": fix_antennae,
      "draw": lambda: draw([a for a in args if a in TEXT], [a for a in args if a in P.DIRS8] or None,
                         next((a for a in args if REROLL.match(a)), "")),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0])}.get(cmd, lambda: print(__doc__))()

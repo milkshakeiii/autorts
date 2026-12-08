@@ -12,12 +12,18 @@ standing pictures are Henry's pick of PixelLab's turns from his pair (beetle1.py
                                               # rN a reroll beside the first, text PixMiniMax from MOTION
     python anim_beetle1.py compare DIR rN..   # previews/beetle1_walk_<DIR>.gif: that facing's walks side by side
     python anim_beetle1.py fetch              # download the character's ZIP
+    python anim_beetle1.py draw KIND.. [DIR ..] [rN]  # PixMiniMax from TEXT (ranged, melee, death), each
+                                              # facing from its standing picture; kinds side by side
     python anim_beetle1.py gif KIND           # previews/beetle1_<kind>.gif, all eight facings, the
-                                              # west side as drawn, or mirrored where it isn't
+                                              # west side as drawn, or mirrored where it isn't; each
+                                              # facing's draw as USE picks it
 """
 from __future__ import annotations
 
+import re
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +36,9 @@ import run_pl as P
 
 HERE = Path(__file__).resolve().parent
 UNIT, ROUTE = "beetle1", "char"
+# A reroll's tag. The first draw of ranged, melee and death was tagged "ranged" by a slip in the command line,
+# so PixelLab names them ranged_pixminimax_ranged and so on; check.py reads them as ranged, melee and death.
+REROLL = re.compile(r"r\d+$")
 TURN = B.pair_dir("c")  # Henry (2026-12-07), of the tries a, b and c: "c"
 STANCE = B.TURNS / "stance"
 DIRS5 = P.DIRS5
@@ -147,28 +156,90 @@ def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5, reps: i
     return p
 
 
-KIND_KEY = {"walk": "walk_pixminimax-walking"}
+# Henry, of the south-east walks: "r2".
+# Claude's picks, before Henry saw them: rerolls where the first draw failed plainly (Claude's read). Ranged facing
+# south lost its slingshot in mid-shot, the stick hanging down in front; r2 holds it at its chest, aimed at the
+# viewer. Melee facing north-east drew an orange flame in one frame; r2 a white swish.
+USE = {"walk": {"*": "", "south-east": "r2"}, "ranged": {"*": "", "south": "r2"},
+       "melee": {"*": "", "north-east": "r2"}, "death": {"*": ""}}
+GIFS = {"walk": ("walk, PixelLab's walking template", 0, 3), "ranged": ("ranged, the slingshot", 0, 2),
+        "melee": ("melee, the stick", 0, 2), "death": ("death", 10, 1)}
+
+# Henry's brief (2026-12-07): "I think it can use a slingshot for its ranged attack and hit things with a stick for
+# its melee attack". The texts are Claude's, on the 2x2's lessons (design/rigging.md): what a text names may appear,
+# so the stone isn't named; the shot is a sprite of its own; and facing north and south the text says where it faces,
+# as the 2x2 turned round to face the camera facing north.
+STILL = "legs stay planted; it stays on the same spot; no projectile, no other effects"
+TEXT = {
+    "ranged": ("shoots its slingshot: it raises the Y-shaped wooden slingshot in its upper hand and aims it straight "
+               "ahead, the way it faces; its lower hand on the same side pulls the slingshot's band back to its chest, "
+               "holds it a moment, then lets go and the band snaps forward; then it lowers the slingshot back to the "
+               "starting pose; the stick stays held upright in its other upper hand; " + STILL),
+    "melee": ("hits with its stick: it raises the short wooden stick in its upper hand high over its head, then swings "
+              "it down hard in front of it in an overhead strike, the way it faces, then brings it back to the "
+              "starting pose; the slingshot stays held in its other upper hand; " + STILL),
+    "death": ("dies: struck hard, it staggers back and drops the slingshot and the stick, its legs buckle and it falls "
+              "over onto its back, its two legs and four arms curled up in the air like a dead beetle's, and lies "
+              "still on the ground; it keeps its shape and colours; no lightning, no glow, no blood"),
+}
+FACES = {"north": "It is seen from behind: its back is toward the viewer and it faces away, up the picture; it never "
+                  "turns round. It ",
+         "south": "It faces the viewer, down the picture, and keeps facing the viewer. It "}
+_DIR = threading.local()  # the facing a thread is drawing, for FACES
 
 
-def gif(kind: str, scale: int = 4, hold: int = 5, reps: int = 3) -> Path | None:
+def _body(unit: str, kind: str, mode: str, tag: str = "") -> dict:
+    if unit != UNIT or kind not in TEXT:
+        return _orig(unit, kind, mode, tag)
+    d = getattr(_DIR, "d", "")
+    text = TEXT.get(f"{kind}_{tag}", TEXT[kind]) if tag else TEXT[kind]
+    return {"mode": "pixminimax", "action_description": FACES.get(d, "") + text, "frame_count": 8,
+            "keep_first_frame": False}
+
+
+_orig, P.anim_body = P.anim_body, _body
+
+
+def draw(kinds: list[str], directions: list[str] | None = None, tag: str = "") -> None:
+    """PixMiniMax draws each kind from TEXT in the given facings, each facing from its standing picture,
+    one facing a request; the kinds side by side, a thread each."""
+    import_char()
+    def one(kind):
+        out = []
+        for d in directions or DIRS5:
+            _DIR.d = d
+            out.append(P.animate(UNIT, ROUTE, kind, "pixminimax", [d], tag=tag, start={d: STANCE / f"{d}.png"}))
+        return out
+    with ThreadPoolExecutor(len(kinds)) as ex:
+        for lines in ex.map(one, kinds):
+            print(*lines, sep="\n")
+    P.fetch(UNIT, ROUTE)
+
+
+def key(kind: str, tag: str) -> str:
+    return ck.canon(f"{kind}_pixminimax" + (f"_{tag}" if tag else ""))
+
+
+def gif(kind: str, scale: int = 4, hold: int = 5) -> Path | None:
     """One animation in all eight facings: each facing as drawn, or where it isn't, the facing it
-    mirrors flipped (labelled so). Each play starts from the standing picture, held `hold` frames,
-    at 10 fps."""
+    mirrors flipped (labelled so), each from the draw USE picks. Each play starts from the standing
+    picture, held `hold` frames, at 10 fps; a death then holds its last frame."""
     c = ck.load_char(UNIT, ROUTE)
-    key = ck.canon(KIND_KEY.get(kind, kind))
+    title, last, reps = GIFS[kind]
     fr, names = {}, {}
     for d in ck.DIRS:
-        src = d if (key, d) in c["anims"] else ck.MIRROR_OF.get(d)
-        if src is None or (key, src) not in c["anims"]:
+        src = d if (key(kind, USE[kind].get(d, USE[kind]["*"])), d) in c["anims"] else ck.MIRROR_OF.get(d)
+        tag = USE[kind].get(src, USE[kind]["*"]) if src else ""
+        if src is None or (key(kind, tag), src) not in c["anims"]:
             continue
-        anim = c["anims"][(key, src)]
+        anim = c["anims"][(key(kind, tag), src)]
         s = np.asarray(Image.open(STANCE / f"{src}.png").convert("RGBA"))
-        ox, oy = ck._place_anim(s, anim, ends_standing=True)
+        ox, oy = ck._place_anim(s, anim, ends_standing=kind != "death")
         held = np.zeros_like(anim[0])
         held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
-        seq = [held] * hold + anim * reps
+        seq = [held] * hold + anim * reps + [anim[-1]] * last
         fr[d] = [f[:, ::-1] for f in seq] if src != d else seq
-        names[d] = d if src == d else f"{d} ({ck.SHORT[src]} flipped)"
+        names[d] = (d if src == d else f"{d} ({ck.SHORT[src]} flipped)") + (f" [{tag}]" if tag else "")
     if not fr:
         print("nothing drawn for", kind)
         return None
@@ -180,13 +251,12 @@ def gif(kind: str, scale: int = 4, hold: int = 5, reps: int = 3) -> Path | None:
     cw, ch = W * scale, H * scale + TOP
     big = ck.soldier.font(15)
     out = []
-    n = len(fr[dirs[0]]) - hold
-    per = n // reps
+    per = (len(fr[dirs[0]]) - hold - last) // reps
     for t in range(len(fr[dirs[0]])):
         im = Image.new("RGB", (cols * (cw + PAD) + PAD, rows * (ch + PAD) + PAD + 26), (30, 30, 30))
         dr = ImageDraw.Draw(im)
-        k = 0 if t < hold else (t - hold) % per + 1
-        dr.text((PAD, 4), f"1x1 beetle: {kind}, PixelLab's walking template, frame {k}. x{scale}, 10 fps",
+        k = 0 if t < hold else (t - hold) % per + 1 if t < hold + per * reps else per
+        dr.text((PAD, 4), f"1x1 beetle: {title}, frame {k}. x{scale}, 10 fps",
                 fill=(240, 240, 240), font=big)
         for i, dd in enumerate(dirs):
             x0, y0 = PAD + (i % cols) * (cw + PAD), 26 + PAD + (i // cols) * (ch + PAD)
@@ -206,7 +276,9 @@ def gif(kind: str, scale: int = 4, hold: int = 5, reps: int = 3) -> Path | None:
 if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
     {"stance": stance, "west_sheet": west_sheet, "import": import_char,
-     "walk": lambda: walk([a for a in args if a in P.DIRS8] or None, next((a for a in args if a[:1] == "r"), ""),
+     "walk": lambda: walk([a for a in args if a in P.DIRS8] or None, next((a for a in args if REROLL.match(a)), ""),
                         "pixminimax" if "text" in args else "pixminimax-walking"),
      "compare": lambda: compare(args[0], ["" if a == "first" else a for a in args[1:]]),
+     "draw": lambda: draw([a for a in args if a in TEXT], [a for a in args if a in P.DIRS8] or None,
+                        next((a for a in args if REROLL.match(a)), "")),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0])}.get(cmd, lambda: print(__doc__))()

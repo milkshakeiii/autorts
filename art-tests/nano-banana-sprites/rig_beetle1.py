@@ -19,6 +19,8 @@ body leans back a little at full draw and forward at the release; the stick stay
     python rig_beetle1.py shot            # previews/beetle1_rig_shot.png and .gif: the shot on the rig
     python rig_beetle1.py shot_fix        # previews/beetle1_rig_shot_fix.png and .gif: south, east and north on
                                           # the rig with Henry's fixes (the sway, north hidden, east's hand)
+    python rig_beetle1.py shot_east       # previews/beetle1_rig_shot_east.png and .gif: east, its near lower hand
+                                          # drawing the band
     python rig_beetle1.py draw_shot DIR.. # PixelLab draws the shot's 8 frames per facing (3 generations
                                           # each); Henry, of the rig: "Yes, draw it"
     python rig_beetle1.py drawn           # previews/beetle1_ranged_rig.gif: the drawn shot, all eight facings,
@@ -212,6 +214,22 @@ SLING_DOWN, SLING_UP = 3.0, 3.5  # the handle below the hand, the fork above it
 DRAWN_POUCH_U = 2.5  # how far forward the pouch is at full draw: beside the face
 LOWER_ELBOW_AIM = (4.0, 8.5, 14.0)
 LOWER_ELBOW_DRAWN = (-1.0, 8.5, 16.0)
+# Which lower hand draws the band. Henry, of east drawn with the far lower hand brought in front: "east the
+# other hand is still still". That far arm isn't in the picture facing east, and PixelLab drew its pull as a
+# band from the chest, while the near lower arm, the one in sight, kept its pose. So facing east the near
+# lower hand draws (Claude's choice), crossing in front of the chest, as a slingshot is usually drawn with
+# the other hand; the far one stays hidden behind the body. Its elbow stays out on its own side.
+DRAWER = {"east": "lower_right"}
+ELBOWS = {"lower_left": (LOWER_ELBOW_AIM, LOWER_ELBOW_DRAWN), "lower_right": ((5.0, -4.0, 13.5), (0.0, -5.0, 15.5))}
+
+
+def drawer(d: str) -> str:
+    return DRAWER.get(d, "lower_left")
+
+
+def lo_chain(d: str) -> tuple[str, str, str]:
+    a = drawer(d)
+    return f"{a}_shoulder", f"{a}_elbow", f"{a}_hand"
 SNAP = 2.0  # px the pouch flies through the fork at the release
 
 # Frame by frame: which pose, and how far each arm has gone from the picture into it.
@@ -246,9 +264,10 @@ def sway_weight(n: str) -> float:
     return {"body": 0.5, "rump": 0.5, "pelvis": 0.3}.get(n, 1.0)
 
 
-def pose3d(name: str, lean: float = 0.0, sway: float = 0.0) -> dict:
-    """The skeleton in one of the shot's poses, the chest leaning `lean` px and swaying `sway` px."""
-    out = _pose3d(name, lean)
+def pose3d(name: str, lean: float = 0.0, sway: float = 0.0, draws: str = "lower_left") -> dict:
+    """The skeleton in one of the shot's poses, the chest leaning `lean` px and swaying `sway` px, the lower
+    arm `draws` drawing the band."""
+    out = _pose3d(name, lean, draws)
     if not sway:
         return out
     moved = {}
@@ -260,7 +279,7 @@ def pose3d(name: str, lean: float = 0.0, sway: float = 0.0) -> dict:
     return moved
 
 
-def _pose3d(name: str, lean: float = 0.0) -> dict:
+def _pose3d(name: str, lean: float = 0.0, draws: str = "lower_left") -> dict:
     j = skeleton()
     out = {n: (p, u + lean * LEANS.get(n, 0.0), v, h) for n, (p, u, v, h) in j.items()}
     if name == "rest":
@@ -276,21 +295,23 @@ def _pose3d(name: str, lean: float = 0.0) -> dict:
     out["sling_base"] = ("upper_left_hand", hand[0], hv, hh - SLING_DOWN)
     out["sling_fork"] = ("upper_left_hand", *fork)
     drawn = (DRAWN_POUCH_U + du, hv, fork[2] + 0.5)
+    e_aim, e_drawn = ELBOWS[draws]
+    side = 0.5 if draws == "lower_left" else -0.5  # the hand on the band, a little to its own side
     if name == "aim":
-        pouch, lo_hand, lo_elbow = pouch_rest, (pouch_rest[0] - 0.5, hv + 0.5, pouch_rest[2] - 1.0), LOWER_ELBOW_AIM
+        pouch, lo_hand, lo_elbow = pouch_rest, (pouch_rest[0] - 0.5, hv + side, pouch_rest[2] - 1.0), e_aim
     elif name == "drawing":
         t = 0.6
         pouch = tuple(a + t * (b - a) for a, b in zip(pouch_rest, drawn))
-        lo_hand = (pouch[0] - 0.5, hv + 0.5, pouch[2] - 1.0)
-        lo_elbow = tuple(a + t * (b - a) for a, b in zip(LOWER_ELBOW_AIM, LOWER_ELBOW_DRAWN))
+        lo_hand = (pouch[0] - 0.5, hv + side, pouch[2] - 1.0)
+        lo_elbow = tuple(a + t * (b - a) for a, b in zip(e_aim, e_drawn))
     elif name == "drawn":
-        pouch, lo_hand, lo_elbow = drawn, (drawn[0] - 0.5, hv + 0.5, drawn[2] - 1.0), LOWER_ELBOW_DRAWN
+        pouch, lo_hand, lo_elbow = drawn, (drawn[0] - 0.5, hv + side, drawn[2] - 1.0), e_drawn
     else:  # release: the pouch through the fork, the hand left where it let go
         pouch = (fork[0] + SNAP, hv, fork[2] + 1.0)
-        lo_hand, lo_elbow = (drawn[0] - 0.5, hv + 1.0, drawn[2] - 1.0), LOWER_ELBOW_DRAWN
+        lo_hand, lo_elbow = (drawn[0] - 0.5, hv + 2 * side, drawn[2] - 1.0), e_drawn
     out["pouch"] = ("sling_fork", *pouch)
-    out["lower_left_hand"] = ("lower_left_elbow", *lo_hand)
-    out["lower_left_elbow"] = ("lower_left_shoulder", lo_elbow[0] + du, lo_elbow[1], lo_elbow[2])
+    out[f"{draws}_hand"] = (f"{draws}_elbow", *lo_hand)
+    out[f"{draws}_elbow"] = (f"{draws}_shoulder", lo_elbow[0] + du, lo_elbow[1], lo_elbow[2])
     return out
 
 
@@ -313,17 +334,21 @@ def frame2d(d: str, k: int | None) -> dict[str, tuple[float, float]]:
     if k is None:
         return rest
     a = _proj(d, pose3d("rest"))
-    lean = _proj(d, pose3d("rest", LEAN[k], SWAY[k]))
+    lean = _proj(d, pose3d("rest", LEAN[k], SWAY[k], drawer(d)))
     out = {n: (rest[n][0] + lean[n][0] - a[n][0], rest[n][1] + lean[n][1] - a[n][1]) for n in rest}
     inside = outline(d) if R.MIRROR.get(d, d) in HIDE else None
-    for chain, w, pose in ((UP_CHAIN, W_UP[k], POSE[k]), (LO_CHAIN, W_LO[k], LO_FROM[k])):
+    for chain, w, pose in ((UP_CHAIN, W_UP[k], POSE[k]), (lo_chain(d), W_LO[k], LO_FROM[k])):
         if not w or pose == "rest":
             continue
-        p = _proj(d, pose3d(pose, LEAN[k], SWAY[k]))
-        sh = chain[0]
+        p = _proj(d, pose3d(pose, LEAN[k], SWAY[k], drawer(d)))
+        sh, up = chain[0], UP_CHAIN[0]
         ox, oy = rest[sh][0] - a[sh][0], rest[sh][1] - a[sh][1]  # onto the pinned shoulder
+        ux, uy = rest[up][0] - a[up][0], rest[up][1] - a[up][1]
         for n in chain[1:]:
-            tx, ty = p[n][0] + ox, p[n][1] + oy
+            # The drawing hand goes where the band is, so it takes the slingshot arm's offset, and its
+            # elbow half of it: on their own shoulder's, facing east the hand missed the band by 3 px.
+            f = 1.0 if n.endswith("_hand") and chain is not UP_CHAIN else 0.5 if chain is not UP_CHAIN else 0.0
+            tx, ty = p[n][0] + ox + f * (ux - ox), p[n][1] + oy + f * (uy - oy)
             if inside:
                 tx, ty = tuck(inside, tx, ty, out["body"])
             out[n] = (out[n][0] + w * (tx - out[n][0]), out[n][1] + w * (ty - out[n][1]))
@@ -377,14 +402,14 @@ MID = 2.0
 # they're drawn behind it. Facing east, of the drawing hand, which the rig had behind the body as the far
 # lower arm: "east needs the second hand to move". So it's drawn in front, where it reaches up to the band,
 # pulls it back to the face and lets go.
-SIDE_OF = {"north": {"upper_left": "far", "lower_left": "far"}, "east": {"lower_left": "near"}}
+SIDE_OF = {"north": {"upper_left": "far", "lower_left": "far"}}
 
 
 def sides(d: str) -> dict[str, str]:
     """near, far or mid for each limb, the slingshot with its arm and the stick with its arm."""
     out = {}
     for limb, (end, pose) in CHAINS.items():
-        g = near(d, pose3d(pose))[end]
+        g = near(d, pose3d(pose, draws=drawer(d)))[end]
         out[limb] = "mid" if abs(g) <= MID else "near" if g > 0 else "far"
     out.update(SIDE_OF.get(d, {}))
     return out
@@ -408,7 +433,7 @@ def keypoints(d: str, k: int | None = None) -> list[dict]:
     """Each joint on the canvas, its draw order (near 2, mid 1, far 0) and its depth (128 under the
     body's middle, higher toward the camera)."""
     pts = frame2d(d, k)
-    g = near(d, pose3d(POSE[k], LEAN[k], SWAY[k]) if k is not None else pose3d("rest"))
+    g = near(d, pose3d(POSE[k], LEAN[k], SWAY[k], drawer(d)) if k is not None else pose3d("rest"))
     s = sides(d)
     z = {"near": 2, "mid": 1, "far": 0}
     return [{"x": round(min(max(x / CANVAS, 0), 1), 4), "y": round(min(max(y / CANVAS, 0), 1), 4), "label": n,
@@ -532,13 +557,22 @@ FACE = {"north": ("It is seen from behind: its back is toward the viewer and it 
                   "turns round, and its shell hides its arms and the slingshot as it shoots. It ")}
 
 
+# Facing east the near lower hand draws (DRAWER), so the text says so.
+ACT_OF = {"east": ("shoots its slingshot: holds the slingshot out ahead in its far upper hand and aims it straight "
+                   "ahead; its near lower hand reaches up to the slingshot, takes the band and pulls it back to its "
+                   "face, holds it a moment, then lets go and the band snaps forward; the hand drops back and it "
+                   "lowers the slingshot; the stick stays upright in its other hand; its two legs stay planted; no "
+                   "projectile, no effects")}
+
+
 def draw_shot(directions: list[str]) -> None:
     """PixelLab's skeleton animation draws the shot's FRAMES frames per facing from its standing
     picture, the pinned rest pose and the rig's poses: OUT/shot/<facing>/<k>.png."""
     import pl
     from run_pl import to_img
     for d in directions:
-        body = {"description": DESC, "action": FACE.get(d, "") + ACT, "direction": d, "view": "high top-down",
+        body = {"description": DESC, "action": FACE.get(d, "") + ACT_OF.get(d, ACT), "direction": d,
+                "view": "high top-down",
                 "first_frame": pl.b64(STANCE / f"{d}.png"), "first_frame_keypoints": keypoints(d),
                 "rig": rig(d), "keypoints": [keypoints(d, k) for k in range(FRAMES)],
                 "template_id": "mannequin", "seed": 1, "no_background": True}
@@ -653,5 +687,6 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     {"fit": fit, "rest": rest_sheet, "shot": shot_sheet, "drawn": drawn,
      "shot_fix": lambda: shot_sheet(["south", "east", "north"], "beetle1_rig_shot_fix"),
+     "shot_east": lambda: shot_sheet(["east"], "beetle1_rig_shot_east"),
      "redrawn": lambda: redrawn([a for a in sys.argv[2:] if a in DIRS5]),
      "draw_shot": lambda: draw_shot([a for a in sys.argv[2:] if a in DIRS5])}.get(cmd, lambda: print(__doc__))()

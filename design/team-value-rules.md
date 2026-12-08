@@ -40,11 +40,14 @@ How it was measured:
 | Area damage | × e^(0.68 × effective radius) | the lab; effective radius is the full-damage radius plus half the falloff, × 1.0 for a circle, 1.15 for a cone, 1.3 for a line and 0.18 for a bounce |
 | Minimum range | × 0.94 per tile | the lab |
 | Special damage | × 0.88 | the lab |
-| Slow or weaken on hit | × 1.15 each | estimate |
+| Slow or weaken on hit | × 1.15 each at a 30% slow for 3 s, or 10% weakening for 5 s up to 3 stacks; more or less with the percent, and with the square root of the duration and stacks | estimate |
 | Size | × 0.98 per step above 1 | the lab: bigger is slightly worse |
 | Sight | × 1.05 per tile above 7 | the lab sees 1.03 in a fight; scouting added as an estimate |
 | Health regeneration | × 1.04 per HP per second | the lab sees fights only; estimate |
 | Two free forms (siege mode, burrowed Lurker) | the better form, × 1.15 | estimate |
+| Climbing; swimming as well as walking | × 1.1 each | estimate (2026-12-07) |
+| Swimming only (kept to the water) | × 0.85 | estimate (2026-12-07) |
+| Lifetime | × lifetime ÷ 60 s, at most 1 | estimate (2026-12-07): it fights at most that long |
 
 ### Abilities (added)
 
@@ -63,15 +66,24 @@ How it was measured:
 | Invisibility (Cloak, Burrow) | 25% of combat, + 5 | estimate; no gain seen in the lab, which has detection |
 
 - Spells were worth two to three times more on a caster behind fighters than on a fighter.
+- **An ability's numbers count** (estimates, 2026-12-07). The points above are for the version they were measured on, Brood War's (as in `data/`, listed in `data/points.toml`). Any other version counts × its power ÷ that version's power. Power is:
+  - what one cast does: damage, healing, shielding, seconds of lockdown, how much a slow slows × how long;
+  - × casts in a 60-second fight, from its mana cost and the unit's mana (half way between starting and most, plus regeneration over the fight) or its cooldown;
+  - × range^0.3, and × radius^1.5 for an area;
+  - × 1.3 for poison that can kill, or deathtouch that hits ground and air; × (1 + 0.25 per unit deathtouch summons).
+  - Invisibility counts its share of the time; stim counts how much it speeds up, the share of the time it's on, and the share of the unit's health it costs.
+  - So mana (starting, most and regeneration) counts through the spells, and research that raises maximum mana counts through them too.
 - A paid transform (Hydralisk → Lurker, Mutalisk → Guardian) makes a unit priced on its own. Its cost and build time include the unit it comes from.
 
 ### Roles (added; estimates)
 
 | Role | Points |
 |---|---|
-| Gathering | 20 per resource |
-| Building | 10 |
+| Gathering | 20 per resource, × its speed ÷ the minimal kit worker's (2026-12-07) |
+| Building | 10 if the worker stays, 15 if it leaves, 5 if it's used up (2026-12-07) |
 | Supply given | 4 per supply |
+
+- **Gathering speed** is resources a second: for carrying back, the amount ÷ (the time + a trip there and back over 3 tiles at the worker's speed); for depositing instantly, the rate. Several to a node counts × (1 + 0.2 × (1 − 1 ÷ the most per node)), and no limit × 1.2.
 
 ## 2. Discounts
 
@@ -117,6 +129,8 @@ Buildings are priced the same way, with these roles (estimates):
 | Production | 20 per production slot |
 | Resource drop-off | 15 per resource |
 | Built on a resource node | 15 × collection speed |
+| Regeneration (a building without an attack) | 1.2 per HP a second (2026-12-07) |
+| Kept to the coast, or the water | × 0.9, or × 0.8, on all of it (2026-12-07) |
 
 - A building's build time is its HP × 0.05 s, as in the rules now, so its build-time minimum is a minimum HP (Henry, 2026-12-07: "simpler to the same effect"). More HP makes an attacking building fight better, which raises its points and so its minimum HP again; the Sunken Colony settles at 697 HP, from 300.
 - Whether being smaller or bigger should cost points is open (Henry: "Maybe smaller is better?"). Draft 4 doesn't price size for buildings.
@@ -126,22 +140,26 @@ Buildings are priced the same way, with these roles (estimates):
 - **Raw points** are what it adds to the units it improves: for each unit, its raw points with the research (all levels) minus without, added up.
 - Its cost, research time and tech depth bring it down like a unit's. Its depth is its building's depth + 1.
 - Research that unlocks a unit (Lurker Aspect) has no points of its own. It counts in that unit's depth.
-- Research that raises maximum energy isn't priced yet.
+- Research that raises maximum mana counts through the spells it lets the unit cast more of (2026-12-07).
 
 ## 6. Team cost
 
 Henry's rule: sort every unit, building and research by points, biggest first. **The first counts in full, the next × 2/3, then × 4/9, and so on.** 2/3 is a lever.
 
+**What's in play at the start** adds to the team cost directly, not to its item's points (Henry, 2026-12-07: "it's not about the strength of that unit type, after all"): 0.1 points per resource it would cost to buy. The minimal kit's Base and four Workers add 64; Terran's and Zerg's starts add 60 each.
+
 ## 7. Terran and Zerg
 
 Full tables: [`points/draft4-tables.md`](points/draft4-tables.md).
 
-| | Team cost | Biggest five |
-|---|---|---|
-| Terran | 367 | Battlecruiser 172, Wraith 131, Siege Tank 112, Goliath 90, Missile Turret 77 |
-| Zerg | 315 | Sunken Colony 176, Ultralisk 95, Lurker 72, Spore Colony 71, Guardian 43 |
+| | Team cost | Items | In play at the start | Biggest five |
+|---|---|---|---|---|
+| Terran | 430 | 370 | 60 | Battlecruiser 172, Wraith 131, Siege Tank 112, Goliath 90, Missile Turret 77 |
+| Zerg | 371 | 311 | 60 | Sunken Colony 176, Ultralisk 95, Spore Colony 71, Guardian 60, Lurker 43 |
 
-**What the numbers show:**
+These are the factions as they are in `data/`, with costs under their minimums. Opened on the army-building screen, those costs rise to their minimums, and the numbers change again.
+
+**What the numbers show** (the first draft's; the estimates of 2026-12-07 changed little but the SCV, which now gathers energy faster than the reference worker and is worth 68, from 45):
 
 1. **Per-item points don't see the Zergling rush.** A Zergling is worth 6 points. It fights worse than its cost in the lab, and the formula already rates it 1.32× too high. The rush wins on timing and production, which no single item's points capture.
 2. **Buildings and research come out near zero.** Their one-time costs are far above the 1-per-point minimum, so the resource discount takes most of their points. Research is priced on one of each unit it improves, but it pays off on every one of them. No research gets more than 13 points (Ship Plating). Buildings that don't attack get under 10, apart from the starting Command Center (23) and Hatchery (31).

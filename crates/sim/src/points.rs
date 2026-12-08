@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
-use crate::data::{Ability, AreaShape, Attack, AttackType, Cost, Defenses, Effect, Faction, Movement, Rules, Stat, Unit};
+use crate::data::{Ability, AreaShape, Attack, AttackType, BuildMode, Cost, Defenses, Deposit, Effect, Faction, Mana, Movement, Placement, Rules, Sharing, Stat, Targets, Unit};
 
 pub const POINTS_TOML: &str = include_str!("../../../data/points.toml");
 
@@ -55,12 +55,62 @@ pub struct AbilityPoints {
 #[serde(deny_unknown_fields)]
 pub struct Roles {
     pub gather_per_resource: f64,
-    pub build: f64,
+    pub build_stays: f64,
+    pub build_leaves: f64,
+    pub build_used_up: f64,
     pub supply_per: f64,
     pub production_slot: f64,
     pub dropoff_per_resource: f64,
     pub on_node: f64,
     pub building_hp: f64,
+    pub building_regen: f64,
+    pub placement_coast: f64,
+    pub placement_water: f64,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SlowRef {
+    pub percent: f64,
+    pub duration: f64,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeakenRef {
+    pub percent: f64,
+    pub duration: f64,
+    pub stacks: u32,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GatherLevers {
+    pub trip_tiles: f64,
+    pub share_bonus: f64,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Spells {
+    pub window: f64,
+    pub range_exponent: f64,
+    pub radius_exponent: f64,
+    pub can_kill: f64,
+    pub both_targets: f64,
+    pub per_summon: f64,
+}
+
+/// The versions the abilities' and gathering's points were measured on.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reference {
+    pub mana: Mana,
+    pub stim_health: f64,
+    pub worker_speed: f64,
+    pub matter: Ability,
+    pub energy: Ability,
+    pub abilities: Vec<Ability>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -100,11 +150,20 @@ pub struct Levers {
     pub effect_slow: f64,
     pub effect_weaken: f64,
     pub two_forms_share: f64,
+    pub climb: f64,
+    pub swim: f64,
+    pub swim_only: f64,
+    pub slow_ref: SlowRef,
+    pub weaken_ref: WeakenRef,
+    pub start_per_resource: f64,
     pub ability: AbilityPoints,
     pub roles: Roles,
     pub discounts: Discounts,
     pub abilities_allowed: Vec<u32>,
     pub team_ratio: f64,
+    pub gather: GatherLevers,
+    pub spells: Spells,
+    pub reference: Reference,
 }
 
 impl Levers {
@@ -175,8 +234,20 @@ pub fn attack_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, a: &At
     }
     for e in &a.effects {
         match e {
-            Effect::Slow { .. } => v *= l.effect_slow,
-            Effect::Weaken { .. } => v *= l.effect_weaken,
+            // Scaled from the reference's strength: percent, and the square
+            // root of how long (and of the stacks).
+            Effect::Slow { move_percent, attack_percent, duration } => {
+                let r = l.slow_ref;
+                v *= 1.0 + (l.effect_slow - 1.0) * ((move_percent + attack_percent) / 2.0 / r.percent) * (duration / r.duration).max(0.0).sqrt();
+            }
+            Effect::Weaken { defense_percent, attack_percent, duration, max_stacks } => {
+                let r = l.weaken_ref;
+                v *= 1.0
+                    + (l.effect_weaken - 1.0)
+                        * ((defense_percent + attack_percent) / 2.0 / r.percent)
+                        * (duration / r.duration).max(0.0).sqrt()
+                        * (*max_stacks as f64 / r.stacks as f64).sqrt();
+            }
             Effect::Poison { .. } => {}
         }
     }
@@ -205,7 +276,95 @@ pub fn combat_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, attack
 
 /// A unit's combat value, in lab units (not yet scaled to points).
 pub fn unit_combat(l: &Levers, u: &Unit) -> f64 {
-    combat_value(l, u.health, &u.defenses, u.speed, &u.attacks, u.movement.contains(&Movement::Fly), u.size, u.sight, u.health_regen)
+    let mut v = combat_value(l, u.health, &u.defenses, u.speed, &u.attacks, u.movement.contains(&Movement::Fly), u.size, u.sight, u.health_regen);
+    // Cliffs and water.
+    let m = &u.movement;
+    if m.contains(&Movement::Climb) {
+        v *= l.climb;
+    }
+    if m.contains(&Movement::Swim) {
+        v *= if m.contains(&Movement::Walk) || m.contains(&Movement::Climb) { l.swim } else { l.swim_only };
+    }
+    // A unit with a lifetime fights at most that long of a fight.
+    if let Some(t) = u.lifetime {
+        v *= (t / l.spells.window).clamp(0.0, 1.0);
+    }
+    v
+}
+
+/// How many times a fight lets it cast: from mana (half way between starting
+/// and most, plus regeneration over the fight) and the cooldown.
+fn casts(mana_cost: f64, cooldown: f64, mana: Option<&Mana>, window: f64) -> f64 {
+    let by_cooldown = window / cooldown.max(0.05);
+    if mana_cost <= 0.0 {
+        return by_cooldown;
+    }
+    let Some(m) = mana else { return 0.0 };
+    by_cooldown.min(((m.start + m.max) / 2.0 + m.regen * window) / mana_cost)
+}
+
+/// What an ability does in a fight. Only its size against the reference's
+/// matters: what it does a cast, times casts, times range and radius.
+fn power(l: &Levers, a: &Ability, mana: Option<&Mana>, health: f64, window: f64) -> f64 {
+    let sp = &l.spells;
+    let rf = |r: f64| r.max(0.25).powf(sp.range_exponent);
+    let af = |r: f64| r.max(0.25).powf(sp.radius_exponent);
+    let p = match a {
+        Ability::Heal { health_per_mana, amount, cooldown, range, .. } => {
+            let by_cooldown = amount * window / cooldown.max(0.05);
+            let by_mana = mana.map_or(0.0, |m| ((m.start + m.max) / 2.0 + m.regen * window) * health_per_mana);
+            by_cooldown.min(by_mana) * rf(*range)
+        }
+        Ability::Invisibility { mana_cost, duration, cooldown, .. } => match duration {
+            None => 1.0,
+            Some(d) => (casts(*mana_cost, *cooldown, mana, window) * d / window).min(1.0),
+        },
+        Ability::Stim { health_cost, mana_cost, attack_speed_percent, move_speed_percent, duration, cooldown, .. } => {
+            let uptime = (casts(*mana_cost, *cooldown, mana, window) * duration / window).min(1.0);
+            (attack_speed_percent + move_speed_percent) / 200.0 * uptime * (1.0 - health_cost / health.max(1.0)).max(0.0)
+        }
+        Ability::Lockdown { mana_cost, range, duration, cooldown, .. } => duration * casts(*mana_cost, *cooldown, mana, window) * rf(*range),
+        Ability::DefensiveMatrix { mana_cost, range, absorbs, cooldown, .. } => absorbs * casts(*mana_cost, *cooldown, mana, window) * rf(*range),
+        Ability::Emp { mana_cost, range, radius, cooldown, .. } => casts(*mana_cost, *cooldown, mana, window) * af(*radius) * rf(*range),
+        Ability::PoisonCloud { mana_cost, range, radius, damage, can_kill, cooldown, .. } => {
+            damage * casts(*mana_cost, *cooldown, mana, window) * af(*radius) * rf(*range) * if *can_kill { sp.can_kill } else { 1.0 }
+        }
+        Ability::SlowCloud { mana_cost, range, radius, move_percent, attack_percent, duration, cooldown, .. } => {
+            (move_percent + attack_percent) / 200.0 * duration * casts(*mana_cost, *cooldown, mana, window) * af(*radius) * rf(*range)
+        }
+        Ability::SpellAttack { mana_cost, range, damage, cooldown, .. } => damage * casts(*mana_cost, *cooldown, mana, window) * rf(*range),
+        Ability::Deathtouch { mana_cost, range, percent, targets, cooldown, summons, .. } => {
+            percent / 100.0
+                * casts(*mana_cost, *cooldown, mana, window)
+                * rf(*range)
+                * if *targets == Targets::Both { sp.both_targets } else { 1.0 }
+                * (1.0 + sp.per_summon * summons.as_ref().map_or(0.0, |s| s.count as f64))
+        }
+        Ability::Gather { .. } | Ability::Build { .. } | Ability::Detection { .. } | Ability::Transform { .. } => 1.0,
+    };
+    finite(p)
+}
+
+/// An ability's power against the version its points were measured on.
+fn power_ratio(l: &Levers, a: &Ability, mana: Option<&Mana>, health: f64, window: f64) -> f64 {
+    let Some(r) = l.reference.abilities.iter().find(|r| std::mem::discriminant(*r) == std::mem::discriminant(a)) else { return 1.0 };
+    let reference = power(l, r, Some(&l.reference.mana), l.reference.stim_health, l.spells.window);
+    if reference <= 0.0 { 1.0 } else { finite(power(l, a, mana, health, window) / reference) }
+}
+
+/// Resources a second a worker gathers, counting the trip for carrying back,
+/// and more for being able to share a node.
+fn gather_rate(l: &Levers, a: &Ability, speed: f64) -> f64 {
+    let Ability::Gather { sharing, max_per_node, deposit, amount, time, rate, .. } = a else { return 0.0 };
+    let base = match deposit {
+        Deposit::CarryBack => amount.unwrap_or(0.0) / (time.unwrap_or(0.0) + 2.0 * l.gather.trip_tiles / speed.max(0.1)).max(0.05),
+        Deposit::Instant => rate.unwrap_or(0.0),
+    };
+    let share = match sharing {
+        Sharing::OnePerNode => 1.0,
+        Sharing::MultiplesOk => 1.0 + l.gather.share_bonus * (1.0 - max_per_node.map_or(0.0, |n| 1.0 / n.max(1) as f64)),
+    };
+    finite(base * share)
 }
 
 // ---- A faction's tech tree ----
@@ -369,38 +528,70 @@ pub fn apply_research(u: &Unit, r: &crate::data::Research, levels: u32) -> Unit 
             Stat::Speed => u.speed += add,
             Stat::Sight => u.sight += add,
             Stat::AttackSpeedPercent => u.attacks.iter_mut().for_each(|a| a.cooldown /= 1.0 + add / 100.0),
-            Stat::MaxMana => {} // not priced yet
+            Stat::MaxMana => {
+                if let Some(m) = &mut u.mana {
+                    m.max += add;
+                }
+            }
         }
     }
     u
 }
 
 /// Points from abilities and from roles, added to the combat part: (roles, abilities).
+/// One ability's points, as (roles, abilities): gathering and building are
+/// roles, the rest abilities. `combat` is the unit's combat points.
+pub fn ability_part(l: &Levers, u: &Unit, a: &Ability, combat: f64) -> (f64, f64) {
+    let p = &l.ability;
+    // A unit with a lifetime gets at most that long of a fight.
+    let window = u.lifetime.map_or(l.spells.window, |t| t.clamp(0.0, l.spells.window));
+    // Its numbers count: x its power / the reference's.
+    let k = power_ratio(l, a, u.mana.as_ref(), u.health, window);
+    match a {
+        Ability::Gather { resource, .. } => {
+            let reference = match resource {
+                crate::data::Resource::Matter => &l.reference.matter,
+                crate::data::Resource::Energy => &l.reference.energy,
+            };
+            let r0 = gather_rate(l, reference, l.reference.worker_speed);
+            let r1 = gather_rate(l, a, u.speed);
+            (l.roles.gather_per_resource * if r0 > 0.0 { r1 / r0 } else { 1.0 }, 0.0)
+        }
+        Ability::Build { mode, .. } => (
+            match mode {
+                BuildMode::Stays => l.roles.build_stays,
+                BuildMode::Leaves => l.roles.build_leaves,
+                BuildMode::UsedUp => l.roles.build_used_up,
+            },
+            0.0,
+        ),
+        Ability::Invisibility { .. } => (0.0, (p.invisibility_share * combat + p.invisibility_flat) * k),
+        Ability::Transform { .. } => (0.0, 0.0), // free forms are in combat; paid ones are units of their own
+        Ability::Detection { .. } => (0.0, p.detection),
+        Ability::Stim { .. } => (0.0, p.stim * k),
+        Ability::Heal { .. } => (0.0, p.heal * k),
+        Ability::Lockdown { .. } => (0.0, p.lockdown * k),
+        Ability::DefensiveMatrix { .. } => (0.0, p.defensive_matrix * k),
+        Ability::Emp { .. } => (0.0, p.emp * k),
+        Ability::PoisonCloud { .. } => (0.0, p.poison_cloud * k),
+        Ability::SlowCloud { .. } => (0.0, p.slow_cloud * k),
+        Ability::SpellAttack { .. } => (0.0, p.spell_attack * k),
+        Ability::Deathtouch { .. } => (0.0, p.deathtouch * k),
+    }
+}
+
+/// Points from abilities and from roles, added to the combat part: (roles, abilities).
 fn ability_points(l: &Levers, u: &Unit, combat: f64, researched: &BTreeSet<&str>) -> (f64, f64) {
     let (mut roles, mut ab) = (0.0, 0.0);
-    let p = &l.ability;
     for a in &u.abilities {
         if let Some(r) = a.research()
             && !researched.contains(r)
         {
             continue;
         }
-        match a {
-            Ability::Gather { .. } => roles += l.roles.gather_per_resource,
-            Ability::Build { .. } => roles += l.roles.build,
-            Ability::Invisibility { .. } => ab += p.invisibility_share * combat + p.invisibility_flat,
-            Ability::Transform { .. } => {} // free forms are in combat; paid ones are units of their own
-            Ability::Detection { .. } => ab += p.detection,
-            Ability::Stim { .. } => ab += p.stim,
-            Ability::Heal { .. } => ab += p.heal,
-            Ability::Lockdown { .. } => ab += p.lockdown,
-            Ability::DefensiveMatrix { .. } => ab += p.defensive_matrix,
-            Ability::Emp { .. } => ab += p.emp,
-            Ability::PoisonCloud { .. } => ab += p.poison_cloud,
-            Ability::SlowCloud { .. } => ab += p.slow_cloud,
-            Ability::SpellAttack { .. } => ab += p.spell_attack,
-            Ability::Deathtouch { .. } => ab += p.deathtouch,
-        }
+        let (r, b) = ability_part(l, u, a, combat);
+        roles += r;
+        ab += b;
     }
     roles += l.roles.supply_per * u.supply_provided;
     (roles, ab)
@@ -578,7 +769,13 @@ impl Item {
 #[derive(Debug, Clone)]
 pub struct Report {
     pub items: Vec<Item>,
+    /// The team cost: the items' part and the start's.
     pub team: f64,
+    /// The items, biggest first, each at 2/3 the weight of the one before.
+    pub team_items: f64,
+    /// What's in play at the start, by what it would cost to buy (Henry,
+    /// 2026-12-07: "a cost added to the team points directly").
+    pub team_start: f64,
 }
 
 impl Report {
@@ -651,7 +848,17 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
         if b.on_node.is_some() {
             roles += r.on_node * b.collection_speed;
         }
+        if b.attacks.is_empty() {
+            roles += r.building_regen * b.health_regen;
+        }
         let ab = if b.detection { l.ability.detection } else { 0.0 };
+        // Kept to the coast or the water.
+        let place = match b.placement {
+            Placement::Land => 1.0,
+            Placement::Coast => r.placement_coast,
+            Placement::Water => r.placement_water,
+        };
+        let (combat, roles, ab) = (combat * place, roles * place, ab * place);
         let raw = combat + roles + ab;
         let depth = tree.building_depth(&b.id);
         let time = b.hp * rules.building_seconds_per_hp;
@@ -740,8 +947,11 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
     }
     let mut pts: Vec<f64> = items.iter().map(|i| i.points).collect();
     pts.sort_by(|a, b| b.total_cmp(a));
-    let team = pts.iter().enumerate().map(|(i, p)| p * l.team_ratio.powi(i as i32)).sum();
-    Report { items, team }
+    let team_items: f64 = pts.iter().enumerate().map(|(i, p)| p * l.team_ratio.powi(i as i32)).sum();
+    let in_play: f64 = f.units.iter().map(|u| u.start_count as f64 * tree.full_cost(&u.id).0.total() as f64).sum::<f64>()
+        + f.buildings.iter().map(|b| b.start_count as f64 * b.cost.total() as f64).sum::<f64>();
+    let team_start = l.start_per_resource * in_play;
+    Report { items, team: team_items + team_start, team_items, team_start }
 }
 
 /// Raises every cost that's under its minimum to it (Henry, 2026-12-07: "the
@@ -885,8 +1095,13 @@ mod tests {
         // calculator.
         let t = priced(TERRAN_TOML);
         let z = priced(ZERG_TOML);
-        assert!((t.team - 367.0).abs() < 1.0, "Terran {}", t.team);
-        assert!((z.team - 315.0).abs() < 1.0, "Zerg {}", z.team);
+        // The items' part was 367 and 315 in the first draft; gathering speed,
+        // spells' numbers and so on (2026-12-07) moved it a little, and what's
+        // in play at the start adds 60 to each.
+        assert!((t.team_items - 370.0).abs() < 1.0, "Terran {}", t.team_items);
+        assert!((z.team_items - 311.0).abs() < 1.0, "Zerg {}", z.team_items);
+        assert!((t.team_start - 60.0).abs() < 1e-9 && (z.team_start - 60.0).abs() < 1e-9);
+        assert_eq!(t.team, t.team_items + t.team_start);
         let lurker = z.item(Kind::Unit, "lurker").unwrap();
         assert_eq!(lurker.depth, 4);
         assert_eq!(lurker.cost, Cost { matter: 185, energy: 65 });
@@ -927,6 +1142,46 @@ mod tests {
         assert_eq!(t.unit("marine").unwrap().cost.matter, 50);
         assert!(t.unit("siege_tank").unwrap().cost.matter > 150);
         assert_eq!(t.unit("siege_tank").unwrap().supply, 2.5);
+    }
+
+    #[test]
+    fn what_a_player_sets_counts() {
+        let l = Levers::standard();
+        let rules = Rules::parse(RULES_TOML).unwrap();
+        let price = |f: &Faction, id: &str| report(&l, f, &rules).items.iter().find(|i| i.id == id).unwrap().raw;
+        let base = Faction::parse(TERRAN_TOML).unwrap();
+        // A heal that heals twice as much a mana.
+        let mut f = base.clone();
+        for a in &mut f.units.iter_mut().find(|u| u.id == "medic").unwrap().abilities {
+            if let Ability::Heal { health_per_mana, .. } = a {
+                *health_per_mana *= 2.0;
+            }
+        }
+        assert!(price(&f, "medic") > price(&base, "medic") + 20.0);
+        // Faster gathering.
+        let mut f = base.clone();
+        for a in &mut f.units.iter_mut().find(|u| u.id == "scv").unwrap().abilities {
+            if let Ability::Gather { amount: Some(am), .. } = a {
+                *am *= 2.0;
+            }
+        }
+        assert!(price(&f, "scv") > price(&base, "scv") + 10.0);
+        // More mana, a bigger yamato.
+        let mut f = base.clone();
+        f.units.iter_mut().find(|u| u.id == "battlecruiser").unwrap().mana.as_mut().unwrap().regen *= 2.0;
+        assert!(price(&f, "battlecruiser") > price(&base, "battlecruiser"));
+        // Climbing.
+        let mut f = base.clone();
+        f.units.iter_mut().find(|u| u.id == "marine").unwrap().movement.push(Movement::Climb);
+        assert!(price(&f, "marine") > price(&base, "marine"));
+        // Starting with more workers costs team points.
+        let mut f = base.clone();
+        f.units.iter_mut().find(|u| u.id == "scv").unwrap().start_count += 2;
+        let (a, b) = (report(&l, &base, &rules), report(&l, &f, &rules));
+        assert!((b.team - a.team - 2.0 * 50.0 * l.start_per_resource).abs() < 1e-6);
+        // The reference versions get exactly the points the lab measured.
+        let medic = report(&l, &base, &rules).items.into_iter().find(|i| i.id == "medic").unwrap();
+        assert!((medic.abilities - l.ability.heal).abs() < 1e-6, "{}", medic.abilities);
     }
 
     #[test]

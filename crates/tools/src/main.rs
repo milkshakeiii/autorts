@@ -136,6 +136,7 @@ fn points(args: &[String]) -> ExitCode {
         items.sort_by(|a, b| b.points.total_cmp(&a.points));
         let total: f64 = items.iter().map(|i| i.points).sum();
         println!("\n## {}: team cost {:.0}\n", f.faction.name, r.team);
+        println!("Items {:.0}, plus {:.0} for what's in play at the start.\n", r.team_items, r.team_start);
         let top: Vec<String> = items.iter().take(5).map(|i| format!("{:.0}", i.points)).collect();
         println!(
             "The sum of all {} items' points is {:.0}; the top five count {} at {}.\n",

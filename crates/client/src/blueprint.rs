@@ -590,7 +590,24 @@ impl Editor {
         let Some((v, kind)) = self.value_of(n) else { return Vec::new() };
         let (r, b, u) = self.context_lists();
         let mut out = self.link_rows(n);
-        out.extend(fields::rows(&v, kind, &Context { research_ids: &r, building_ids: &b, unit_ids: &u }));
+        let mut rows = fields::rows(&v, kind, &Context { research_ids: &r, building_ids: &b, unit_ids: &u });
+        // Each ability's own points, on its title.
+        if let Node::Unit(id) = n
+            && let Some(unit) = self.faction.unit(id)
+        {
+            let combat = self.item(n).map_or(0.0, |i| i.combat);
+            for row in &mut rows {
+                if let Field::Header { remove: Some(path) } = &row.field
+                    && let [Seg::Key(k), Seg::Index(i)] = path.as_slice()
+                    && k == "ability"
+                    && let Some(a) = unit.abilities.get(*i)
+                {
+                    let (r, b) = autorts_sim::points::ability_part(&self.levers, unit, a, combat);
+                    row.label = if a.research().is_some() { format!("{}: {:.0} (IN ITS RESEARCH)", row.label, r + b) } else { format!("{}: {:.0}", row.label, r + b) };
+                }
+            }
+        }
+        out.extend(rows);
         out
     }
 
@@ -654,6 +671,16 @@ impl Editor {
         // its minimum.
         let time = if it.kind == Kind::Building { "HP" } else { "TIME" };
         add(format!("DISCOUNTS: COST X{:.2}, SUPPLY X{:.2}, {time} X{:.2}, TECH DEPTH {} X{:.2}", d.parts[0], d.parts[1], d.parts[2], it.depth, d.parts[3]), palette::TEXT_DIM);
+        // In play at the start: a cost on the team, not on the item.
+        let start = match n {
+            Node::Unit(id) => self.faction.unit(id).map_or(0, |u| u.start_count),
+            Node::Building(id) => self.faction.building(id).map_or(0, |b| b.start_count),
+            Node::Research(_) => 0,
+        };
+        if start > 0 {
+            let adds = self.levers.start_per_resource * start as f64 * it.cost.total() as f64;
+            add(format!("{start} IN PLAY AT START ADD {adds:.0} TO THE TEAM COST"), palette::WHITE);
+        }
         for f in it.flags.iter().filter(|f| f.breaks_rule()) {
             add(flag_text(f), palette::HP_LOW);
         }
@@ -1391,7 +1418,9 @@ impl Editor {
         text(fb, x, y, &self.faction.faction.name.to_uppercase(), palette::WHITE);
         y += 12;
         text_scaled(fb, x, y, &format!("TEAM COST {:.0}", self.report.team), palette::BAR_BUILD, 2);
-        y += 20;
+        y += 18;
+        text(fb, x, y, &format!("= ITEMS {:.0} + IN PLAY AT START {:.0}", self.report.team_items, self.report.team_start), palette::WHITE);
+        y += 12;
         for l in wrap("EVERY ITEM'S POINTS, BIGGEST FIRST. EACH COUNTS 2/3 OF THE ONE BEFORE.", (PANEL_W - 12) / ADVANCE) {
             text(fb, x, y, &l, palette::TEXT_DIM);
             y += 10;
@@ -1948,7 +1977,7 @@ mod tests {
         e.open(&Source::Builtin(0));
         assert!(e.nodes().iter().all(|n| e.rect_of(n).is_some()));
         assert!(e.wires.iter().all(|w| e.wire_points(w).is_some()), "every wire has both ends");
-        assert!(e.report.team > 300.0 && e.report.team < 367.5, "Terran, snapped: {}", e.report.team);
+        assert!(e.report.team_items > 300.0 && e.report.team_items < 375.0, "Terran, snapped: {}", e.report.team_items);
         assert!(e.report.items.iter().all(|i| !i.breaks_rules()), "nothing under its minimum");
         let mut fb = Framebuffer::new();
         e.draw(&mut fb);

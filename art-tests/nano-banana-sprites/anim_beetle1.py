@@ -10,7 +10,8 @@ standing pictures are Henry's pick of PixelLab's turns from his pair (beetle1.py
     python anim_beetle1.py import             # the standing pictures as a PixelLab character
     python anim_beetle1.py walk [DIR ...] [rN] [text]  # PixelLab's walking template; default the 5 facings;
                                               # rN a reroll beside the first, text PixMiniMax from MOTION
-    python anim_beetle1.py compare DIR rN..   # previews/beetle1_walk_<DIR>.gif: that facing's walks side by side
+    python anim_beetle1.py compare DIR [KIND] rN..  # previews/beetle1_<KIND>_<DIR>.gif: that facing's walks (or
+                                              # draws of KIND) side by side
     python anim_beetle1.py fix_antennae       # the walk facing south and north, the standing antennae on each frame
     python anim_beetle1.py keypose TAG [DIR ..]  # the slingshot at full draw, by /edit-image-pixen from each
                                               # standing picture (TAG pixen<seed>, 1 generation a facing)
@@ -20,6 +21,7 @@ standing pictures are Henry's pick of PixelLab's turns from his pair (beetle1.py
     python anim_beetle1.py east_pl TRY        # east's standing picture redrawn alone by PixelLab, the seven others given
     python anim_beetle1.py east_nb N          # the same by Nano Banana, from east blown up
     python anim_beetle1.py east_sheet         # previews/beetle1_east.png: east now, then each redraw
+    python anim_beetle1.py use_east PICK      # a redraw as east's standing picture, feet where east's were
     python anim_beetle1.py fetch              # download the character's ZIP
     python anim_beetle1.py draw KIND.. [DIR ..] [rN]  # PixMiniMax from TEXT (ranged, melee, death), each
                                               # facing from its standing picture; kinds side by side
@@ -45,6 +47,10 @@ import run_pl as P
 
 HERE = Path(__file__).resolve().parent
 UNIT, ROUTE = "beetle1", "char"
+# PixelLab's walking template draws from the character's own picture and refuses a start frame (HTTP 422: "it
+# animates the character's rotation"), so the standing pictures with east's new one (REPLACED) are a second
+# character, whose template walks facing east stand beside the first's.
+ROUTE2 = "char_e"
 # A reroll's tag. The first draw of ranged, melee and death was tagged "ranged" by a slip in the command line,
 # so PixelLab names them ranged_pixminimax_ranged and so on; check.py reads them as ranged, melee and death.
 REROLL = re.compile(r"r\d+$")
@@ -60,7 +66,9 @@ P.TEMPLATE[UNIT] = "mannequin"  # two legs, as the scout's
 P.MOTION[UNIT] = ("walking upright on its two legs with short, even steps, legs alternating, its body upright and "
                   "level and its head steady, the slingshot and the stick held up in its upper hands")
 # Which walks are which: check.py names every PixMiniMax walk walk_pmm[_rN], template or text.
-WALKS = {"": "template", "r2": "template, reroll", "r3": "template, reroll", "r4": "text"}
+# r5 and on, and every other draw tagged r5, start from east's new standing picture, nb_1 (REPLACED).
+WALKS = {"": "template", "r2": "template, reroll", "r3": "template, reroll", "r4": "text",
+         "r5": "template, from nb_1", "r6": "template, from nb_1", "r7": "text, from nb_1"}
 
 
 def stance() -> None:
@@ -103,19 +111,21 @@ def west_sheet(scale: int = 5) -> Path:
     return path
 
 
-def import_char() -> None:
+def import_char(route: str = ROUTE) -> None:
     """The standing pictures as a PixelLab character: every direction is supplied, so the import
-    draws nothing (anim_beetle2.py's import_char)."""
-    if UNIT in P.ids() and ROUTE in P.ids()[UNIT]:
-        print("already imported", P.ids()[UNIT][ROUTE]["character_id"])
+    draws nothing (anim_beetle2.py's import_char). ROUTE was imported before east was replaced,
+    ROUTE2 after."""
+    if UNIT in P.ids() and route in P.ids()[UNIT]:
+        print("already imported", P.ids()[UNIT][route]["character_id"])
         return
     body = {"description": B.PAIR_BODY, "reference_image": pl.b64(STANCE / "south.png"),
             "direction_images": {d: pl.b64(STANCE / f"{d}.png") for d in P.DIRS8 if d != "south"},
-            "view": "high top-down", "template_id": P.TEMPLATE[UNIT], "name": "1x1 beetle (standing pictures)",
+            "view": "high top-down", "template_id": P.TEMPLATE[UNIT],
+            "name": "1x1 beetle (standing pictures)" + (", east " + REPLACED["east"] if route == ROUTE2 else ""),
             "no_background": True}
-    r = pl.post("/create-character-v3", body, estimate=1, tag="beetle1_import")
+    r = pl.post("/create-character-v3", body, estimate=1, tag="beetle1_import" + ("_e" if route == ROUTE2 else ""))
     j = pl.wait(r["background_job_id"])
-    P.update_ids(lambda d: d.setdefault(UNIT, {}).__setitem__(ROUTE, {
+    P.update_ids(lambda d: d.setdefault(UNIT, {}).__setitem__(route, {
         "character_id": r["character_id"], "import_usage": r.get("usage"), "import_job_usage": j.get("usage"),
         "view_px": B.CANVAS}))
     print("imported", r["character_id"], r.get("usage"), j.get("usage"))
@@ -123,23 +133,47 @@ def import_char() -> None:
 
 def walk(directions: list[str] | None = None, tag: str = "", mode: str = "pixminimax-walking") -> None:
     """PixelLab's walking template (run_pl.py's pixminimax-walking), the scout's walk; with mode
-    pixminimax, PixMiniMax from MOTION's text. A tag (rN) draws a reroll beside the first."""
+    pixminimax, PixMiniMax from MOTION's text. A tag (rN) draws a reroll beside the first. A facing whose
+    standing picture was replaced after the first import (REPLACED) starts from its new picture: from text
+    as a start frame, the template on the second character (ROUTE2)."""
     import_char()
-    print(P.animate(UNIT, ROUTE, "walk", mode, directions or DIRS5, tag=tag))
-    P.fetch(UNIT, ROUTE)
+    routes = {ROUTE}
+    for d in directions or DIRS5:
+        if d in REPLACED and mode == "pixminimax-walking":
+            import_char(ROUTE2)
+            routes.add(ROUTE2)
+            print(P.animate(UNIT, ROUTE2, "walk", mode, [d], tag=tag))
+        else:
+            start = {d: STANCE / f"{d}.png"} if d in REPLACED else None
+            print(P.animate(UNIT, ROUTE, "walk", mode, [d], tag=tag, start=start))
+    for r in sorted(routes):
+        P.fetch(UNIT, r)
 
 
-def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5, reps: int = 4) -> Path:
-    """One facing's walks side by side (WALKS names them), each from its standing picture."""
+def load() -> dict:
+    """The first character's animations, with the second's (ROUTE2) beside them."""
     c = ck.load_char(UNIT, ROUTE)
+    c2 = ck.load_char(UNIT, ROUTE2)
+    for k, v in (c2["anims"] if c2 else {}).items():
+        c["anims"].setdefault(k, v)
+    return c
+
+
+def compare(facing: str, tags: list[str], kind: str = "walk", scale: int = 5, hold: int = 5) -> Path:
+    """One facing's walks side by side (WALKS names them), each from its standing picture; or with kind,
+    its draws of that (a death played once, then held)."""
+    c = load()
     s = np.asarray(Image.open(STANCE / f"{facing}.png").convert("RGBA"))
+    reps, last = (4, 0) if kind != "death" else (1, 10)
     cols = []
     for t in tags:
-        anim = c["anims"][("walk_pmm" + (f"_{t}" if t else ""), facing)]
-        ox, oy = ck._place_anim(s, anim, ends_standing=True)
+        name = ("walk_pmm" + (f"_{t}" if t else "")) if kind == "walk" else key(kind, t)
+        anim = c["anims"][(name, facing)]
+        ox, oy = ck._place_anim(s, anim, ends_standing=kind != "death")
         held = np.zeros_like(anim[0])
         held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
-        cols.append((f"{t or 'first'}: {WALKS[t]}", [held] * hold + anim * reps))
+        label = WALKS[t] if kind == "walk" else "text" + (", from nb_1" if t in ("r5", "r6") else "")
+        cols.append((f"{t or 'first'}: {label}", [held] * hold + anim * reps + [anim[-1]] * last))
     H = max(f[0].shape[0] for _, f in cols)
     W = max(f[0].shape[1] for _, f in cols)
     TOP, PAD = 22, 6
@@ -149,8 +183,9 @@ def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5, reps: i
     for t in range(len(cols[0][1])):
         im = Image.new("RGB", (len(cols) * (cw + PAD) + PAD, ch + 2 * PAD + 26), (30, 30, 30))
         dr = ImageDraw.Draw(im)
-        k = 0 if t < hold else (t - hold) % 8 + 1
-        dr.text((PAD, 4), f"1x1 beetle: walk facing {facing}, frame {k}. x{scale}, 10 fps", fill=(240, 240, 240), font=big)
+        k = 0 if t < hold else (t - hold) % 8 + 1 if t < hold + 8 * reps else 8
+        dr.text((PAD, 4), f"1x1 beetle: {kind} facing {facing}, frame {k}. x{scale}, 10 fps", fill=(240, 240, 240),
+                font=big)
         for i, (name, seq) in enumerate(cols):
             x0, y0 = PAD + i * (cw + PAD), 26 + PAD
             dr.text((x0 + 2, y0 + 2), name, fill=(200, 200, 160), font=big)
@@ -159,7 +194,7 @@ def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5, reps: i
             b = ck.up(f, scale)
             im.paste(b, (x0 + (W - f.shape[1]) * scale // 2, y0 + TOP + (H - f.shape[0]) * scale // 2), b)
         out.append(im)
-    p = HERE / "previews" / f"beetle1_walk_{facing}.gif"
+    p = HERE / "previews" / f"beetle1_{kind}_{facing}.gif"
     ck.save_gif(out, p, 1000 // ck.FPS)
     print(p, out[0].size, len(out), "frames")
     return p
@@ -170,8 +205,12 @@ def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5, reps: i
 # south lost its slingshot in mid-shot, the stick hanging down in front; r2 holds it at its chest, aimed at the
 # viewer. Melee facing north-east drew an orange flame in one frame; r2 a white swish.
 # Henry, of the east walks: "walk selection: r3".
-USE = {"walk": {"*": "", "south-east": "r2", "east": "r3"}, "ranged": {"*": "", "south": "r2"},
-       "melee": {"*": "", "north-east": "r2"}, "death": {"*": ""}}
+# Henry, of east's redraws: "nb_1" (REPLACED), so east is drawn again from it (r5 on): Claude's picks, for Henry to
+# judge. The walk r7, from text: it stays side on, both tools showing; the template's r5 and r6 turn it toward the
+# viewer in the middle frames, as r2 and r3 did. The death r5: it drops the stick as the text says; r6 keeps both
+# tools. The slingshot facing east is still the first draw, from try c's east, till the rig.
+USE = {"walk": {"*": "", "south-east": "r2", "east": "r7"}, "ranged": {"*": "", "south": "r2"},
+       "melee": {"*": "", "north-east": "r2", "east": "r5"}, "death": {"*": "", "east": "r5"}}
 GIFS = {"walk": ("walk, PixelLab's walking template", 0, 3), "ranged": ("ranged, the slingshot", 0, 2),
         "melee": ("melee, the stick", 0, 2), "death": ("death", 10, 1)}
 
@@ -485,8 +524,36 @@ def east_sheet(scale: int = 6) -> Path:
     return path
 
 
+# Henry, of the east redraws: "nb_1". Try c's east is kept as stance/east_c.png. Animations drawn before this,
+# facing east, were drawn from try c's.
+REPLACED = {"east": "nb_1"}
+
+
+def use_east(pick: str = "nb_1") -> None:
+    """EAST/<pick>.png as east's standing picture, on the 48 px canvas with its lowest row on the old one's
+    and across where its outline best overlaps the old one's."""
+    old_p = STANCE / "east_c.png"
+    if not old_p.exists():
+        Image.open(STANCE / "east.png").save(old_p)
+    old = np.asarray(Image.open(old_p).convert("RGBA"))[..., 3] > 128
+    new = Image.open(EAST / f"{pick}.png").convert("RGBA")
+    new = new.crop(new.getbbox())
+    m = np.asarray(new)[..., 3] > 128
+    ys = np.nonzero(old.any(1))[0]
+    y = ys.max() + 1 - new.height
+    def overlap(x):
+        c = np.zeros_like(old)
+        c[y:y + new.height, x:x + new.width] = m
+        return (c & old).sum()
+    x = max(range(0, old.shape[1] - new.width + 1), key=overlap)
+    canvas = Image.new("RGBA", (old.shape[1], old.shape[0]), (0, 0, 0, 0))
+    canvas.paste(new, (x, y))
+    canvas.save(STANCE / "east.png")
+    print("east is", pick, "at", (x, y), "overlapping the old outline in", overlap(x), "of", int(old.sum()), "px")
+
+
 def fix_antennae(kind: str = "walk") -> None:
-    c = ck.load_char(UNIT, ROUTE)
+    c = load()
     for d, ((y0, y1, x0, x1), (hy0, hy1, hx0, hx1)) in ANTENNAE.items():
         s = np.asarray(Image.open(STANCE / f"{d}.png").convert("RGBA")).astype(int)
         head = s[hy0:hy1, hx0:hx1]
@@ -512,7 +579,7 @@ def gif(kind: str, scale: int = 4, hold: int = 5) -> Path | None:
     """One animation in all eight facings: each facing as drawn, or where it isn't, the facing it
     mirrors flipped (labelled so), each from the draw USE picks. Each play starts from the standing
     picture, held `hold` frames, at 10 fps; a death then holds its last frame."""
-    c = ck.load_char(UNIT, ROUTE)
+    c = load()
     title, last, reps = GIFS[kind]
     fr, names = {}, {}
     for d in ck.DIRS:
@@ -570,11 +637,13 @@ if __name__ == "__main__":
     {"stance": stance, "west_sheet": west_sheet, "import": import_char,
      "walk": lambda: walk([a for a in args if a in P.DIRS8] or None, next((a for a in args if REROLL.match(a)), ""),
                         "pixminimax" if "text" in args else "pixminimax-walking"),
-     "compare": lambda: compare(args[0], ["" if a == "first" else a for a in args[1:]]),
+     "compare": lambda: compare(args[0], ["" if a == "first" else a for a in args[1:] if a not in TEXT],
+                                 next((a for a in args[1:] if a in TEXT), "walk")),
      "fix_antennae": fix_antennae,
      "keypose": lambda: keypose(args[0], args[1:] or None), "keypose_sheet": lambda: keypose_sheet(*args),
      "keypose_nb": lambda: keypose_nb(int(args[0]), args[1:] or None),
      "east_pl": lambda: east_pl(args[0]), "east_nb": lambda: east_nb(int(args[0])), "east_sheet": east_sheet,
+     "use_east": lambda: use_east(*args[:1]),
      "draw": lambda: draw([a for a in args if a in TEXT], [a for a in args if a in P.DIRS8] or None,
                         next((a for a in args if REROLL.match(a)), "")),
-     "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0])}.get(cmd, lambda: print(__doc__))()
+     "fetch": lambda: [P.fetch(UNIT, r) for r in (ROUTE, ROUTE2) if r in P.ids()[UNIT]], "gif": lambda: gif(args[0])}.get(cmd, lambda: print(__doc__))()

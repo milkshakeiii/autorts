@@ -215,7 +215,7 @@ def compare(facing: str, tags: list[str], kind: str = "walk", scale: int = 5, ho
 # (rig_beetle1.py, raw/pixellab/beetle1/rig/shot, previews/beetle1_ranged_rig.gif); Henry passed it, east last: "Pass".
 USE = {"walk": {"*": "", "south-east": "r2", "east": "r7"}, "ranged": {"*": "", "south": "r2"},
        "melee": {"*": "", "north-east": "r2", "east": "r5"}, "death": {"*": "", "east": "r5"},
-       "special": {"*": "", "north-east": "r2", "east": "r3"}}
+       "special": {"*": "", "north-east": "r2", "east": "r2"}}
 GIFS = {"walk": ("walk, PixelLab's walking template", 0, 3), "ranged": ("ranged, the slingshot", 0, 2),
         "melee": ("melee, the stick", 0, 2), "death": ("death", 10, 1),
         "special": ("special, the antennae and stick glow", 0, 2)}
@@ -245,6 +245,8 @@ TEXT = {
     # Facing east the stick stands in front of its face, and twice (Claude's read) the stick's glow and the
     # antennae's ran together into a glowing ghost over the whole head, the stick never rising. So facing east
     # the words say where the stick is and that the head doesn't glow (draw special east r3).
+    # Henry, of the three: "all pass except east where it got creative", then "actually r2 east looks OK". So
+    # east uses r2.
     "special_r3": ("casts its power: raises the stick it holds upright in front of its chest straight up until it "
                    "stands high above its head, and holds it there while the stick and the thin antennae on top of "
                    "its head glow soft pale violet and pulse twice, its body wiggling a little; then the glow fades "

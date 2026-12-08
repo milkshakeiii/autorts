@@ -24,7 +24,8 @@ south-east, one picked, then PixelLab's eight-way turn for Henry to judge.
     python beetle1.py draw N [POSE [GRID]]  # nb-pixel draws N masters (POSE: se, front; GRID: its grid hint)
     python beetle1.py front N [PICK]   # Nano Banana redraws master PICK (54) seen from the front, N times
     python beetle1.py front_extract [PICK]  # those redraws extracted on the pick's grid
-    python beetle1.py redraw NAME N [BACK]  # Nano Banana's redraw NAME (REDRAWS: back54u, front54u from back BACK)
+    python beetle1.py redraw NAME N [BACK]  # Nano Banana's redraw NAME (REDRAWS: back54u, front54u from back BACK;
+                                            # back54w2s and the rest: a candidate with its stick on the grid)
     python beetle1.py small            # each extracted again by nb-pixel, SMALL px tall
     python beetle1.py sheet            # previews/beetle1_masters.png, each beside the scout and the 2x2
     python beetle1.py turn PICK [DIR [native]]  # PixelLab's eight-way turn from a pick facing DIR: its
@@ -189,8 +190,31 @@ FRONT_NARROW = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle-like al
                 "front, at the same height, with the same face, chest, colours, pixel style and hands, with one change: "
                 "it is slimmer. Its body is a pixel or two narrower on each side than in image 2, so that it is exactly "
                 "as wide as the wing cases in image 1, and no wider. Its arms stay as long as in image 2. " + TAIL)
+# Henry (2026-12-07): "The tool in the right hand is cut off." Nano Banana drew the stick half a pixel off
+# its own grid (half a pixel of outline, a pixel of wood, half a pixel of outline), so on the grid it is two
+# columns, each half outline and half wood, and the outer one came out wood: no outline on the outside.
+STICK = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle-like alien foot soldier seen from {view}. Draw "
+         "image 1 again, exactly the same: the same character, pose, size, body, colours, hands and pixel style, "
+         "with one change, to the short plain wooden stick it holds upright in its upper hand on the {side} of the "
+         "picture. Draw the stick like the slingshot's wood: a line of brown wood one pixel wide with a whole dark "
+         "outline pixel on each side of it, three pixels wide in all, sitting on the same square pixel grid as the "
+         "rest of the sprite, every pixel of it whole. " + TAIL)
+STICK_BACK, STICK_FRONT = STICK.format(view="behind", side="right"), STICK.format(view="the front", side="left")
+# Four of four STICK redraws kept the stick as it was: a pixel of wood between outlines half a pixel thick,
+# where the body's outlines are a whole pixel. So ARM_STICK asks for the arm's thickness instead of pixel counts.
+ARM_STICK = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle-like alien foot soldier seen from {view}. "
+             "Draw image 1 again, exactly the same: the same character, pose, size, body, colours, hands and pixel "
+             "style, with one change, to the short plain wooden stick it holds upright in its upper hand on the "
+             "{side} of the picture: its dark outline is too thin, half as thick as the outline around the rest of "
+             "the sprite. Draw the stick exactly as thick as the arm that holds it: its dark outline as thick as the "
+             "dark outline around that arm, and its brown wood as wide as that arm's bone-white inside. " + TAIL)
+ARM_BACK, ARM_FRONT = ARM_STICK.format(view="behind", side="right"), ARM_STICK.format(view="the front", side="left")
 REDRAWS = {"back54u": (BACK_UPPER, ["master_54"]), "front54u": (FRONT_MATCH, ["back54u_PICK", "front54_3"]),
-           "back54w": (BACK_WIDER, ["back54u_1", "front54u_2"]), "front54n": (FRONT_NARROW, ["back54u_1", "front54u_2"])}
+           "back54w": (BACK_WIDER, ["back54u_1", "front54u_2"]), "front54n": (FRONT_NARROW, ["back54u_1", "front54u_2"]),
+           "back54w2s": (STICK_BACK, ["back54w_2"]), "back54w3s": (STICK_BACK, ["back54w_3"]),
+           "front54u2s": (STICK_FRONT, ["front54u_2"]), "front54u3s": (STICK_FRONT, ["front54u_3"]),
+           "back54w2a": (ARM_BACK, ["back54w_2"]), "back54w3a": (ARM_BACK, ["back54w_3"]),
+           "front54u2a": (ARM_FRONT, ["front54u_2"]), "front54u3a": (ARM_FRONT, ["front54u_3"])}
 
 
 def redraw(name: str, n: int, back: str = "") -> None:

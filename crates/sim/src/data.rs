@@ -43,7 +43,7 @@ pub struct Cost {
 
 impl Cost {
     pub fn total(&self) -> u32 {
-        self.matter + self.energy
+        self.matter.saturating_add(self.energy)
     }
 
     pub fn is_zero(&self) -> bool {

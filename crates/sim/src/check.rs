@@ -79,7 +79,8 @@ pub fn expected_energy(unit: &Unit, rules: &Rules) -> Option<u32> {
     let pct = (r.percent_per_ability * n as u32).min(r.max_percent);
     // floor(total × pct/100 ÷ round_to + ½) × round_to, in whole numbers.
     let step = r.round_to.max(1);
-    Some((total * pct + 50 * step) / (100 * step) * step)
+    let (total, pct, step) = (total as u64, pct as u64, step as u64);
+    Some(((total * pct + 50 * step) / (100 * step) * step).min(u32::MAX as u64) as u32)
 }
 
 /// Checks one faction against the shared rules. An empty list means it's sound.

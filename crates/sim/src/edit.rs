@@ -607,6 +607,10 @@ pub fn add_ability(f: &mut Faction, unit: &str, kind: &str) -> Option<()> {
     if (a.mana_cost() > 0.0 || matches!(a, Ability::Heal { .. })) && u.mana.is_none() {
         u.mana = Some(crate::data::Mana { start: 50.0, max: 200.0, regen: 0.56 });
     }
+    // Enough mana to cast it.
+    if let Some(m) = &mut u.mana {
+        m.max = m.max.max(a.mana_cost());
+    }
     u.abilities.push(a);
     Some(())
 }

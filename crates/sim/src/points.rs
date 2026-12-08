@@ -326,8 +326,8 @@ impl<'a> Tree<'a> {
         let mut at = uid;
         for _ in 0..16 {
             let Some(u) = self.f.unit(at) else { break };
-            cost.matter += u.cost.matter;
-            cost.energy += u.cost.energy;
+            cost.matter = cost.matter.saturating_add(u.cost.matter);
+            cost.energy = cost.energy.saturating_add(u.cost.energy);
             time += u.build_time;
             match self.comes_from.get(at) {
                 Some(&(src, _)) => at = src,
@@ -707,8 +707,8 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
             }
             let tri = (levels - 1) * levels / 2;
             let cost = Cost {
-                matter: r.cost.matter * levels + r.cost_per_level.matter * tri,
-                energy: r.cost.energy * levels + r.cost_per_level.energy * tri,
+                matter: r.cost.matter.saturating_mul(levels).saturating_add(r.cost_per_level.matter.saturating_mul(tri)),
+                energy: r.cost.energy.saturating_mul(levels).saturating_add(r.cost_per_level.energy.saturating_mul(tri)),
             };
             let depth = tree.building_depth(&b.id) + 1;
             let time = r.time * levels as f64;
@@ -773,7 +773,7 @@ pub fn snap_costs(l: &Levers, f: &mut Faction, rules: &Rules) -> Vec<String> {
                             && add > 0
                         {
                             let field = if matter { &mut c.matter } else { &mut c.energy };
-                            *field += add;
+                            *field = field.saturating_add(add);
                             any = true;
                         }
                     }
@@ -804,7 +804,7 @@ pub fn snap_costs(l: &Levers, f: &mut Faction, rules: &Rules) -> Vec<String> {
                             && add > 0
                         {
                             let field = if matter { &mut res.cost.matter } else { &mut res.cost.energy };
-                            *field += add;
+                            *field = field.saturating_add(add);
                             any = true;
                         }
                     }

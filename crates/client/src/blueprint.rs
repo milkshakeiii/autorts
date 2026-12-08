@@ -540,8 +540,11 @@ impl Editor {
     /// Changes the item through its value. A change the data can't take is
     /// refused, and said why.
     fn change(&mut self, n: &Node, f: impl FnOnce(&mut Value)) {
-        let Some((mut v, _)) = self.value_of(n) else { return };
+        let Some((mut v, kind)) = self.value_of(n) else { return };
+        let before = v.clone();
         f(&mut v);
+        // What depends on what changed follows it, so the item stays valid.
+        fields::normalize(&before, &mut v, kind);
         let v = fields::without_sentinels(v);
         let ok = match n {
             Node::Unit(id) => v.try_into().map(|u| {
@@ -568,6 +571,13 @@ impl Editor {
         }
     }
 
+    /// Gives a unit a new ability of a kind, through the same checks as any
+    /// change (a spell gets the mana it needs).
+    pub fn add_ability(&mut self, unit: &str, kind: &str) {
+        let Some(a) = edit::default_ability(kind).and_then(|a| Value::try_from(a).ok()) else { return };
+        self.change(&Node::Unit(unit.to_string()), |v| fields::push(v, &[fields::key("ability")], a));
+    }
+
     fn context_lists(&self) -> (Names, Names, Names) {
         let research = self.faction.buildings.iter().flat_map(|b| b.research.iter().map(|r| (r.id.clone(), r.name.clone()))).collect();
         let buildings = self.faction.buildings.iter().map(|b| (b.id.clone(), b.name.clone())).collect();
@@ -579,7 +589,34 @@ impl Editor {
         let Sel::Node(n) = &self.sel else { return Vec::new() };
         let Some((v, kind)) = self.value_of(n) else { return Vec::new() };
         let (r, b, u) = self.context_lists();
-        fields::rows(&v, kind, &Context { research_ids: &r, building_ids: &b, unit_ids: &u })
+        let mut out = self.link_rows(n);
+        out.extend(fields::rows(&v, kind, &Context { research_ids: &r, building_ids: &b, unit_ids: &u }));
+        out
+    }
+
+    /// What it's wired to, said from its side (Henry, 2026-12-07: a building's
+    /// details should say it trains workers), and a building's research lines.
+    fn link_rows(&self, n: &Node) -> Vec<Row> {
+        let mut out = Vec::new();
+        let mine: Vec<&Wire> = self.wires.iter().filter(|w| w.from == *n || w.to == *n).collect();
+        let research: Vec<Node> = match n {
+            Node::Building(b) => self.faction.building(b).map(|b| b.research.iter().map(|r| Node::Research(r.id.clone())).collect()).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        if mine.is_empty() && research.is_empty() {
+            return out;
+        }
+        out.push(Row { indent: 0, label: "WIRED TO".into(), field: Field::Header { remove: None } });
+        for w in mine {
+            let (other, rel) = if w.from == *n { (&w.to, outward(w.kind)) } else { (&w.from, inward(w.kind)) };
+            out.push(Row { indent: 0, label: rel.into(), field: Field::Link { node: other.clone(), wire: Some(w.clone()) } });
+        }
+        for r in research {
+            out.push(Row { indent: 0, label: "RESEARCH HERE".into(), field: Field::Link { node: r, wire: None } });
+        }
+        // A bar before its own fields.
+        out.push(Row { indent: 0, label: String::new(), field: Field::Header { remove: None } });
+        out
     }
 
     /// The panel's fixed top, above the rows.
@@ -638,8 +675,14 @@ impl Editor {
         match &r.field {
             Field::Button(a) => (x + 6 + r.indent * 8, y + 1, text_width(&fields::act_label(a)) + 8, h - 1),
             Field::Header { remove: Some(_) } => (x + PANEL_W - 20, y + 1, 12, h - 2),
+            Field::Link { wire: Some(_), .. } => (x + VALUE_X, y + 1, VALUE_W - 16, h - 2),
             _ => (x + VALUE_X, y + 1, VALUE_W, h - 2),
         }
+    }
+
+    /// The X that cuts a wire from the panel.
+    fn cut_rect((x, y, _, h): Rect) -> Rect {
+        (x + PANEL_W - 20, y + 1, 12, h - 2)
     }
 
     fn delete_rect(&self) -> Rect {
@@ -963,8 +1006,7 @@ impl Editor {
                             Popup::Ability(unit) => {
                                 let kind = edit::ABILITY_KINDS[i].0;
                                 let unit = unit.clone();
-                                edit::add_ability(&mut self.faction, &unit, kind);
-                                self.changed();
+                                self.add_ability(&unit, kind);
                             }
                             Popup::None => {}
                         }
@@ -1114,6 +1156,16 @@ impl Editor {
             }
             Field::Toggle { path, on } if inside(vr, p) => self.change(&n, |v| fields::set(v, &path, Value::Boolean(!on))),
             Field::Member { path, member, .. } if inside(vr, p) => self.change(&n, |v| fields::toggle_member(v, &path, &member)),
+            Field::Link { wire: Some(w), .. } if inside(Self::cut_rect(rect), p) => {
+                let t = self.wire_text(&w);
+                edit::disconnect(&mut self.faction, &w);
+                self.changed();
+                self.say(format!("NO LONGER: {t}"));
+            }
+            Field::Link { node, .. } if inside(vr, p) => {
+                self.sel = Sel::Node(node);
+                self.scroll = 0;
+            }
             Field::Button(a) if inside(vr, p) => match a {
                 Act::Push(path, x) => self.change(&n, |v| fields::push(v, &path, x)),
                 Act::Put(path, x) => self.change(&n, |v| fields::set(v, &path, x)),
@@ -1474,6 +1526,20 @@ impl Editor {
                 text(fb, bx + 4, by + 2, &fields::act_label(a), palette::WHITE);
                 return;
             }
+            Field::Link { node, wire } => {
+                let c = wire.as_ref().map_or(palette::TEXT_DIM, |w| Self::wire_color(w.kind));
+                text(fb, lx, y + 2, &clip(&row.label, (VALUE_X - 8) / ADVANCE), c);
+                let (bx, by, bw, bh) = vr;
+                fb.fill_rect(bx, by, bw, bh, if hover { palette::PANEL_LIGHT } else { palette::PANEL_DARK });
+                text(fb, bx + 3, by + 2, &clip(&self.name(node), (bw - 6) / ADVANCE), palette::WHITE);
+                if wire.is_some() {
+                    let (cx, cy, cw, ch) = Self::cut_rect(rect);
+                    let hot = self.pointer.is_some_and(|p| inside((cx, cy, cw, ch), p));
+                    fb.fill_rect(cx, cy, cw, ch, if hot { palette::HP_LOW } else { palette::PANEL });
+                    text(fb, cx + 4, cy + 1, "X", palette::WHITE);
+                }
+                return;
+            }
             _ => {}
         }
         let label_c = match &row.field {
@@ -1517,6 +1583,34 @@ impl Editor {
             fb.fill_rect(r.0, r.1, r.2, r.3, if hover { palette::PANEL_LIGHT } else { palette::PANEL_DARK });
             text(fb, r.0 + 4, r.1 + 3, &clip(&l, (r.2 - 8) / ADVANCE), palette::WHITE);
         }
+    }
+}
+
+/// A wire, said from the end it leaves.
+fn outward(k: WireKind) -> &'static str {
+    match k {
+        WireKind::Trains => "TRAINS",
+        WireKind::Requires => "REQUIRED FIRST FOR",
+        WireKind::Builds => "BUILDS",
+        WireKind::TurnsInto => "TURNS INTO",
+        WireKind::Summons => "SUMMONS",
+        WireKind::Improves => "IMPROVES",
+        WireKind::Unlocks => "UNLOCKS AN ABILITY OF",
+        WireKind::GathersAt => "GATHERS INSIDE",
+    }
+}
+
+/// A wire, said from the end it goes into.
+fn inward(k: WireKind) -> &'static str {
+    match k {
+        WireKind::Trains => "TRAINED AT",
+        WireKind::Requires => "REQUIRES",
+        WireKind::Builds => "BUILT BY",
+        WireKind::TurnsInto => "TURNS FROM",
+        WireKind::Summons => "SUMMONED BY",
+        WireKind::Improves => "IMPROVED BY",
+        WireKind::Unlocks => "ABILITY UNLOCKED BY",
+        WireKind::GathersAt => "GATHERED INSIDE BY",
     }
 }
 
@@ -1750,6 +1844,76 @@ mod tests {
         assert_eq!(e.faction.to_toml(), start);
         e.key(Key::Letter('Y'));
         assert_eq!(e.faction.to_toml(), added);
+    }
+
+    /// Henry (2026-12-07): "we should make invalid states like this
+    /// unrepresentable." Thousands of random edits through the panel's own
+    /// rows, and the data check finds nothing out of range or against a rule:
+    /// only wiring left half done can be a problem.
+    #[test]
+    fn panel_edits_cant_make_an_invalid_item() {
+        let replays = temp_dir("fuzz");
+        let mut rng = Rng::new(std::env::var("FUZZ_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(11));
+        for src in [Source::Builtin(0), Source::Builtin(1), Source::New] {
+            let mut e = Editor::open_last(&replays);
+            e.open(&src);
+            for step in 0..2500 {
+                let mut nodes = e.nodes();
+                nodes.extend(e.faction.buildings.iter().flat_map(|b| b.research.iter().map(|r| Node::Research(r.id.clone()))));
+                let n = nodes[rng.below(nodes.len() as u64) as usize].clone();
+                e.sel = Sel::Node(n.clone());
+                let rows: Vec<Row> = e.rows().into_iter().filter(|r| !matches!(r.field, Field::Note | Field::Text { .. } | Field::Link { .. } | Field::Header { remove: None } | Field::Button(Act::AddResearch))).collect();
+                if rows.is_empty() {
+                    continue;
+                }
+                let row = rows[rng.below(rows.len() as u64) as usize].clone();
+                let r = |rng: &mut Rng| rng.below(10_000) as f64 / 10_000.0;
+                match row.field {
+                    Field::Number { path, spec, .. } => {
+                        let x = spec.min - 5.0 + r(&mut rng) * (spec.max - spec.min + 10.0);
+                        e.change(&n, |v| fields::set_number(v, &path, spec, x));
+                    }
+                    Field::Choice { path, options, .. } => {
+                        let o = options[rng.below(options.len() as u64) as usize].clone();
+                        e.change(&n, |v| if o == "none" { fields::remove(v, &path) } else { fields::set(v, &path, Value::String(o)) });
+                    }
+                    Field::Toggle { path, on } => e.change(&n, |v| fields::set(v, &path, Value::Boolean(!on))),
+                    Field::Member { path, member, .. } => e.change(&n, |v| fields::toggle_member(v, &path, &member)),
+                    Field::Header { remove: Some(path) } => e.change(&n, |v| fields::remove(v, &path)),
+                    Field::Button(Act::Push(path, x)) => e.change(&n, |v| fields::push(v, &path, x)),
+                    Field::Button(Act::Put(path, x)) => e.change(&n, |v| fields::set(v, &path, x)),
+                    Field::Button(Act::ChooseAbility) => {
+                        let kind = edit::ABILITY_KINDS[rng.below(edit::ABILITY_KINDS.len() as u64) as usize].0;
+                        e.add_ability(edit::node_id(&n), kind);
+                    }
+                    _ => {}
+                }
+                assert!(!e.message.as_ref().is_some_and(|(m, _)| m.starts_with("THAT CAN'T BE")), "{src:?} step {step}: {:?} on {n:?}: {:?}", row.label, e.message);
+                if step % 50 == 49 {
+                    let bad: Vec<String> = check_faction(&e.faction, &e.rules).into_iter().filter(|p| matches!(p.kind, ProblemKind::OutOfRange | ProblemKind::Rule)).map(|p| p.message).collect();
+                    assert!(bad.is_empty(), "{src:?} by step {step}: {bad:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_building_says_what_it_trains_and_who_builds_it() {
+        let replays = temp_dir("links");
+        let mut e = Editor::open_last(&replays);
+        e.open(&Source::New);
+        e.select("base");
+        let links: Vec<(String, Node)> = e.rows().into_iter().filter_map(|r| match r.field {
+            Field::Link { node, .. } => Some((r.label, node)),
+            _ => None,
+        }).collect();
+        assert!(links.contains(&("TRAINS".into(), Node::Unit("worker".into()))), "{links:?}");
+        assert!(links.contains(&("BUILT BY".into(), Node::Unit("worker".into()))), "{links:?}");
+        // Clicking the worker there selects it.
+        let (row, rect) = e.row_rects().into_iter().find(|(r, _)| r.label == "TRAINS").unwrap();
+        { let at = center(Editor::value_rect(&row, rect)); click(&mut e, at); }
+        assert_eq!(e.sel, Sel::Node(Node::Unit("worker".into())));
+        assert!(e.rows().iter().any(|r| r.label == "TRAINED AT"));
     }
 
     #[test]

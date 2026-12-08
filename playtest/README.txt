@@ -51,6 +51,10 @@ rectangles; click one to see all its numbers in the panel on the right.
   a unit turns into it, and a research line to a unit improves it. Click a
   wire to select it; click a building-to-unit wire again to switch it between
   "trains" and "required first".
+- The panel lists what the selected rectangle is wired to, said from its
+  side ("trains Worker", "built by Worker"). Click a name there to go to it,
+  or its X to cut that wire. Fields that don't apply aren't shown, and what
+  depends on a field follows it, so nothing you set there can be invalid.
 - Delete (or Backspace) removes what's selected. Dragging empty space, the
   arrow keys or W A S D move the canvas; the mouse wheel scrolls the panel.
 - Each rectangle shows its points, and the team cost is along the top. Costs

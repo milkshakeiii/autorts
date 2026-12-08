@@ -65,30 +65,32 @@ pub fn spec(key: &str) -> Option<Spec> {
         "start_count" => int(1.0, 0.0, 20.0),
         "lifetime" => opt(num(1.0, 0.0, 600.0, 0)),
         "melee" | "ranged" | "special" => num(1.0, 0.0, 95.0, 0),
-        "start" | "max" => num(5.0, 0.0, 1000.0, 0),
+        "start" => num(5.0, 0.0, 1000.0, 0),
+        "max" => num(5.0, 1.0, 1000.0, 0),
         "regen" => num(0.01, 0.0, 10.0, 2),
-        "damage" => num(1.0, 0.0, 2000.0, 1),
+        "damage" => num(1.0, 0.5, 2000.0, 1),
         "cooldown" => num(0.05, 0.05, 120.0, 2),
-        "range" => num(0.25, 0.0, 20.0, 2),
+        "range" => num(0.25, 0.25, 20.0, 2),
         "min_range" => num(0.25, 0.0, 20.0, 2),
         "radius" => num(0.25, 0.25, 10.0, 2),
         "full_radius" => opt(num(0.25, 0.0, 10.0, 2)),
         "duration" => num(0.5, 0.5, 300.0, 1),
-        "move_percent" | "attack_percent" | "defense_percent" | "attack_speed_percent" | "move_speed_percent" | "percent" => num(1.0, 0.0, 100.0, 0),
+        "move_percent" | "attack_percent" | "defense_percent" | "attack_speed_percent" | "move_speed_percent" => num(1.0, 0.0, 100.0, 0),
+        "percent" => num(1.0, 1.0, 100.0, 0),
         "max_stacks" => int(1.0, 1.0, 20.0),
         "mana_cost" => num(5.0, 0.0, 1000.0, 0),
         "health_cost" => num(1.0, 0.0, 1000.0, 0),
         "health_per_mana" => num(0.1, 0.1, 50.0, 1),
-        "amount" => opt(num(1.0, 0.0, 500.0, 1)),
-        "time" => opt(num(0.5, 0.0, 600.0, 1)),
-        "rate" => opt(num(0.05, 0.0, 50.0, 2)),
+        "amount" => num(1.0, 0.5, 500.0, 1),
+        "time" => num(0.5, 0.5, 600.0, 1),
+        "rate" => num(0.05, 0.05, 50.0, 2),
         "max_per_node" => opt(int(1.0, 0.0, 20.0)),
         "absorbs" => num(10.0, 0.0, 5000.0, 0),
         "count" => int(1.0, 1.0, 20.0),
         "production_slots" => int(1.0, 1.0, 10.0),
         "collection_speed" => num(0.1, 0.1, 10.0, 1),
         "levels" => int(1.0, 1.0, 10.0),
-        "add" => num(0.5, -100.0, 100.0, 1),
+        "add" => num(0.5, 0.5, 100.0, 1),
         _ => return None,
     })
 }
@@ -157,6 +159,10 @@ pub enum Field {
     Member { path: Path, member: String, on: bool },
     /// A button.
     Button(Act),
+    /// Another rectangle (or research line) this one is wired to, or a research
+    /// line in this building: clicking it selects that one. With a wire, it can
+    /// be cut from here.
+    Link { node: autorts_sim::edit::Node, wire: Option<autorts_sim::edit::Wire> },
     /// A line of text.
     Note,
 }
@@ -394,6 +400,145 @@ pub fn without_sentinels(mut v: Value) -> Value {
     v
 }
 
+fn num_of(v: &Value) -> Option<f64> {
+    v.as_float().or(v.as_integer().map(|i| i as f64))
+}
+
+fn get_num(t: &Map<String, Value>, k: &str) -> Option<f64> {
+    t.get(k).and_then(num_of)
+}
+
+fn words(t: &Map<String, Value>, k: &str) -> Vec<String> {
+    t.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default()
+}
+
+/// Whether an ability needs its unit to have mana.
+fn needs_mana(ab: &Value) -> f64 {
+    let cost = ab.get("mana_cost").and_then(num_of).unwrap_or(0.0);
+    if ab.get("kind").and_then(Value::as_str) == Some("heal") { cost.max(1.0) } else { cost }
+}
+
+/// Keeps an item to the rules the game checks, after a change (Henry,
+/// 2026-12-07: "we should make invalid states like this unrepresentable"). What
+/// depends on something follows it: a one-per-node gatherer has no number per
+/// node, an area attack is special damage, a ground unit's melee hits ground,
+/// and so on. `before` is the item before the change, to tell which way a
+/// pair that must agree (speed and movement) was changed.
+pub fn normalize(before: &Value, v: &mut Value, kind: ItemKind) {
+    let Value::Table(t) = v else { return };
+    if kind == ItemKind::Research {
+        return; // its numbers' own limits are enough
+    }
+    if kind == ItemKind::Unit {
+        // Speed and movement agree: a unit that can't move has speed 0 and no
+        // movement, and the other way round.
+        let speed_before = before.get("speed").and_then(num_of).unwrap_or(0.0);
+        let moved_before = before.get("movement").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+        let speed = get_num(t, "speed").unwrap_or(0.0);
+        let moves = !words(t, "movement").is_empty();
+        if speed == 0.0 && speed_before > 0.0 {
+            t.insert("movement".into(), Value::Array(Vec::new()));
+        } else if !moves && moved_before {
+            t.insert("speed".into(), f(0.0));
+        } else if moves && speed == 0.0 {
+            t.insert("speed".into(), f(2.0));
+        } else if !moves && speed > 0.0 {
+            t.insert("movement".into(), Value::Array(vec![s("walk")]));
+        }
+        // Mana: enough for its abilities, and starting mana within the most.
+        let need = t.get("ability").and_then(Value::as_array).map_or(0.0, |a| a.iter().map(needs_mana).fold(0.0, f64::max));
+        if need > 0.0 && !t.contains_key("mana") {
+            t.insert("mana".into(), table(&[("start", f(50.0)), ("max", f(need.max(200.0))), ("regen", f(0.56))]));
+        }
+        if let Some(Value::Table(m)) = t.get_mut("mana") {
+            let max = get_num(m, "max").unwrap_or(1.0).max(need).max(1.0);
+            let start = get_num(m, "start").unwrap_or(0.0).min(max);
+            m.insert("max".into(), f(max));
+            m.insert("start".into(), f(start));
+        }
+        // Stim costs less health than the unit has.
+        let health = get_num(t, "health").unwrap_or(1.0);
+        if let Some(Value::Array(abs)) = t.get_mut("ability") {
+            for ab in abs.iter_mut().filter_map(Value::as_table_mut) {
+                match ab.get("kind").and_then(Value::as_str) {
+                    Some("stim") => {
+                        let hc = get_num(ab, "health_cost").unwrap_or(0.0);
+                        if hc >= health {
+                            ab.insert("health_cost".into(), f((health - 1.0).max(0.0)));
+                        }
+                    }
+                    Some("gather") => normalize_gather(ab),
+                    _ => {}
+                }
+            }
+        }
+    }
+    // (After movement has settled.)
+    let flies = kind == ItemKind::Unit && words(t, "movement").iter().any(|m| m == "fly");
+    if let Some(Value::Array(attacks)) = t.get_mut("attack") {
+        for a in attacks.iter_mut().filter_map(Value::as_table_mut) {
+            normalize_attack(a, flies);
+        }
+    }
+}
+
+/// A gatherer carries back an amount per trip, or gathers at a rate; one per
+/// node has no number per node.
+fn normalize_gather(ab: &mut Map<String, Value>) {
+    match ab.get("deposit").and_then(Value::as_str) {
+        Some("instant") => {
+            ab.remove("amount");
+            ab.remove("time");
+            ab.entry("rate").or_insert(f(1.0));
+        }
+        _ => {
+            ab.remove("rate");
+            ab.entry("amount").or_insert(f(8.0));
+            ab.entry("time").or_insert(f(3.0));
+        }
+    }
+    if ab.get("sharing").and_then(Value::as_str) != Some("multiples_ok") {
+        ab.remove("max_per_node");
+    }
+}
+
+fn normalize_attack(a: &mut Map<String, Value>, flies: bool) {
+    // Area attacks are special damage.
+    if let Some(Value::Table(area)) = a.get_mut("area") {
+        let falls_off = matches!(area.get("shape").and_then(Value::as_str), Some("splash" | "cone"));
+        let radius = get_num(area, "radius").unwrap_or(1.0);
+        match get_num(area, "full_radius") {
+            Some(_) if !falls_off => {
+                area.remove("full_radius");
+            }
+            Some(full) if full > radius => {
+                area.insert("full_radius".into(), f(radius));
+            }
+            _ => {}
+        }
+        a.insert("type".into(), s("special"));
+    }
+    // The minimum range is under the range, and melee has none.
+    let range = get_num(a, "range").unwrap_or(1.0);
+    if a.get("type").and_then(Value::as_str) == Some("melee") {
+        a.insert("min_range".into(), f(0.0));
+    } else if get_num(a, "min_range").unwrap_or(0.0) >= range {
+        a.insert("min_range".into(), f((range - 0.25).max(0.0)));
+    }
+    // A ground unit's melee hits ground; a flier's, fliers.
+    if a.get("type").and_then(Value::as_str) == Some("melee") {
+        a.insert("targets".into(), s(if flies { "air" } else { "ground" }));
+    }
+    // A slow slows something.
+    if let Some(Value::Array(effects)) = a.get_mut("effects") {
+        for e in effects.iter_mut().filter_map(Value::as_table_mut) {
+            if e.get("kind").and_then(Value::as_str) == Some("slow") && get_num(e, "move_percent") == Some(0.0) && get_num(e, "attack_percent") == Some(0.0) {
+                e.insert("move_percent".into(), f(1.0));
+            }
+        }
+    }
+}
+
 fn sorted_keys<'a>(t: &'a Map<String, Value>, order: &[&str]) -> Vec<&'a String> {
     let mut keys: Vec<&String> = t.keys().filter(|k| !hidden(k)).collect();
     keys.sort_by_key(|k| order.iter().position(|o| o == k).unwrap_or(order.len()));
@@ -417,14 +562,20 @@ pub fn rows(v: &Value, kind: ItemKind, cx: &Context) -> Vec<Row> {
         ItemKind::Building => BUILDING_ORDER,
         ItemKind::Research => RESEARCH_ORDER,
     };
+    let flies = kind == ItemKind::Unit && words(t, "movement").iter().any(|m| m == "fly");
+    let mana_needed = t.get("ability").and_then(Value::as_array).is_some_and(|a| a.iter().any(|ab| needs_mana(ab) > 0.0));
     for k in sorted_keys(t, order) {
         let path = vec![key(k)];
         match (k.as_str(), &t[k]) {
+            // Only for a building on a resource node.
+            ("collection_speed", _) if t.get("on_node").and_then(Value::as_str).is_none_or(|n| n == "none") => {}
+            // Only for a building that trains something.
+            ("production_slots", _) if !t.contains_key("trains") => {}
             ("attack", Value::Array(a)) => {
                 for (i, at) in a.iter().enumerate() {
                     let p = vec![key("attack"), Seg::Index(i)];
                     out.push(row(0, format!("ATTACK {}", i + 1), Field::Header { remove: Some(p.clone()) }));
-                    attack_rows(&mut out, at, &p, 1);
+                    attack_rows(&mut out, at, &p, 1, flies);
                 }
             }
             ("ability", Value::Array(a)) => {
@@ -443,7 +594,8 @@ pub fn rows(v: &Value, kind: ItemKind, cx: &Context) -> Vec<Row> {
                 }
             }
             ("mana", Value::Table(_)) => {
-                out.push(row(0, "MANA", Field::Header { remove: Some(path.clone()) }));
+                // Not taken away while an ability needs it.
+                out.push(row(0, "MANA", Field::Header { remove: (!mana_needed).then(|| path.clone()) }));
                 plain_rows(&mut out, &t[k], &path, 1, &["start", "max", "regen"]);
             }
             ("cost" | "cost_per_level" | "defenses", Value::Table(_)) => {
@@ -514,16 +666,31 @@ pub fn act_label(a: &Act) -> String {
     }
 }
 
-fn attack_rows(out: &mut Vec<Row>, v: &Value, p: &Path, indent: i32) {
+fn attack_rows(out: &mut Vec<Row>, v: &Value, p: &Path, indent: i32, flies: bool) {
     let Value::Table(t) = v else { return };
+    let fixed = |path: &Path, lbl: &str, only: &str| row(indent, lbl, Field::Choice { path: path.clone(), options: vec![only.to_string()], current: 0 });
     for k in sorted_keys(t, ATTACK_ORDER) {
         let mut path = p.clone();
         path.push(key(k));
         match (k.as_str(), &t[k]) {
-            ("area", Value::Table(_)) => {
+            // An area attack is special damage.
+            ("type", _) if t.contains_key("area") => out.push(fixed(&path, &label(k), "special")),
+            // A ground unit's melee hits ground; a flier's, fliers.
+            ("targets", _) if t.get("type").and_then(Value::as_str) == Some("melee") => out.push(fixed(&path, &label(k), if flies { "air" } else { "ground" })),
+            ("min_range", _) if t.get("type").and_then(Value::as_str) == Some("melee") => {}
+            ("area", Value::Table(area)) => {
                 out.push(row(indent, "AREA DAMAGE", Field::Header { remove: Some(path.clone()) }));
-                plain_rows(out, &t[k], &path, indent + 1, &["shape", "radius", "full_radius"]);
-                if t[k].get("full_radius").is_none() {
+                // Only splash and cones fall off from a full-damage radius.
+                let falls_off = matches!(area.get("shape").and_then(Value::as_str), Some("splash" | "cone"));
+                let keys: Vec<&str> = if falls_off { vec!["shape", "radius", "full_radius"] } else { vec!["shape", "radius"] };
+                for k2 in keys {
+                    if let Some(x) = area.get(k2) {
+                        let mut ap = path.clone();
+                        ap.push(key(k2));
+                        leaf(out, k2, x, &ap, indent + 1);
+                    }
+                }
+                if falls_off && area.get("full_radius").is_none() {
                     let mut fr = path.clone();
                     fr.push(key("full_radius"));
                     out.push(row(indent + 1, label("full_radius"), Field::Number { path: fr, spec: spec("full_radius").unwrap(), value: 0.0 }));
@@ -573,6 +740,12 @@ fn ability_rows(out: &mut Vec<Row>, v: &Value, p: &Path, cx: &Context) {
             }
             ("at", Value::String(b)) => out.push(choice_of(1, "GATHERS AT", path, cx.building_ids, b, true)),
             _ => leaf(out, k, &t[k], &path, 1),
+        }
+        // Several to a node: how many at most (none: no limit).
+        if kind == "gather" && k == "sharing" && t[k].as_str() == Some("multiples_ok") && !t.contains_key("max_per_node") {
+            let mut mp = p.clone();
+            mp.push(key("max_per_node"));
+            out.push(row(1, label("max_per_node"), Field::Number { path: mp, spec: spec("max_per_node").unwrap(), value: 0.0 }));
         }
     }
     // What a research gates, and where gathering happens, can also be none.

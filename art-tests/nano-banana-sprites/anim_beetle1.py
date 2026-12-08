@@ -209,6 +209,7 @@ def compare(facing: str, tags: list[str], kind: str = "walk", scale: int = 5, ho
 # judge. The walk r7, from text: it stays side on, both tools showing; the template's r5 and r6 turn it toward the
 # viewer in the middle frames, as r2 and r3 did. The death r5: it drops the stick as the text says; r6 keeps both
 # tools. The slingshot facing east is still the first draw, from try c's east, till the rig.
+# Henry (2026-12-07): "Walk r7, death r5".
 USE = {"walk": {"*": "", "south-east": "r2", "east": "r7"}, "ranged": {"*": "", "south": "r2"},
        "melee": {"*": "", "north-east": "r2", "east": "r5"}, "death": {"*": "", "east": "r5"}}
 GIFS = {"walk": ("walk, PixelLab's walking template", 0, 3), "ranged": ("ranged, the slingshot", 0, 2),

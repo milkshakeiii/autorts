@@ -631,6 +631,18 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
       - 41 and 47 (28 and 27 px): four arms, but crude.
       - 52 (34x32): three arms, maybe four.
     - Nothing is turned until Henry picks.
+  - **Henry: "54 looks fine for from behind but do you have a front facing one? i don't want pixelLab to have to invent the fact and torso"** (2026-12-07).
+    - From text, a pose that turns it to face the viewer (`four_front`, masters 57 to 62) still came out too big: 35 to 225 px tall.
+    - **54 from the front, drawn from 54** (`beetle1.py front`): Nano Banana got 54's raw picture and was asked for the same character turned to face the viewer, at the same size and in the same pixel style. From behind, it holds the slingshot and stick on the left of the picture, so from the front they are on the right.
+      - It came out the same size and on the same pixel grid all four times. Extracted on 54's grid (`front_extract`; nb-pixel's own guess at the grid was a sixth of it), each is 33x30, as 54 is.
+      - *Claude's read:* all four keep 54's outline and four arms (two open hands on one side, the slingshot and stick on the other) and add a face and chest plates.
+        - front54_1 has the cleanest face and chest (Claude's pick).
+        - front54_2 has a lighter chest.
+        - front54_3 carries 54's white neck plate round to the front as a bib, but has an odd brown spot low on its belly.
+        - front54_4's belly greys over.
+      - From the front none shows any blue: the stripe is on its back. The slingshot and stick come out darker and more purple than in the raw pictures, as they do in 54.
+    - [`previews/beetle1_native.png`](../art-tests/nano-banana-sprites/previews/beetle1_native.png) now shows 54, its four fronts and the two nearest text fronts, beside the scout and the 2x2 beetle.
+    - Once Henry picks a front, the plan is to turn it with PixelLab given both: the front as south and 54 as north (`direction_images`, as the 2x2's flying redraw was given its facings), so it invents neither the face nor the back.
   - **Claude's text for it:** upright on two sturdy legs; four arms, two a side, one pair above the other, the upper pair for the slingshot (one holds it, one pulls the band) and the lower for the stick; the 2x2's back (two smooth domed bone-white wing cases meeting in a seam, a shield plate over the neck, small violet crystal studs along the seam, one pure blue stripe for the team band); a small beetle head with two antennae and no horn.
   - **Its size** (*Claude's choice*): 34 px tall, a little taller than the scout (27), the other 1x1 unit, as its antennae and wing cases stand above its head.
 - The Dinosaur's tail runs off its 96 px standing pictures facing south, south-east, east and north-east, and its nose facing east and north-east. Henry: "this is about the dinosaur's nose and tail getting cut off". The demo stands it in its jump's first frame there, drawn whole on a bigger canvas. But the walks and jumps were drawn from the cut pictures, and facing east and north-east PixelLab left the tail's end blunt in every frame. A unit's standing pictures need a canvas its whole body fits on, before anything is animated from them (the Megabeast's 112 px canvas was chosen "so the tusks aren't cut"). Henry won't fix this Dinosaur: "I think I'm going to want a dinosaur skin set. Let's just start from scratch with new dinosaurs at that time, noting to ourselves that we may want to let their tails overflow the functional size." ([`art.md`](art.md)).

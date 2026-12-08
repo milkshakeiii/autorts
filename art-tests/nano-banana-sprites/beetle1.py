@@ -22,6 +22,8 @@ The route is the 2x2's (design/rigging.md): masters drawn with Henry's nb-pixel 
 south-east, one picked, then PixelLab's eight-way turn for Henry to judge.
 
     python beetle1.py draw N [POSE [GRID]]  # nb-pixel draws N masters (POSE: se, front; GRID: its grid hint)
+    python beetle1.py front N [PICK]   # Nano Banana redraws master PICK (54) seen from the front, N times
+    python beetle1.py front_extract [PICK]  # those redraws extracted on the pick's grid
     python beetle1.py small            # each extracted again by nb-pixel, SMALL px tall
     python beetle1.py sheet            # previews/beetle1_masters.png, each beside the scout and the 2x2
     python beetle1.py turn PICK [DIR [native]]  # PixelLab's eight-way turn from a pick facing DIR: its
@@ -89,7 +91,31 @@ POSES = {"se": POSE,
                        "stick; on the other side its upper and lower arms reach out, one above the other, hands open "
                        "and empty. Its domed bone-white wing cases show behind it, above its shoulders and at its "
                        "sides, with a little of the blue stripe at the top where they meet. Both feet flat on the "
-                       "ground, a little apart.")}
+                       "ground, a little apart."),
+         # Most four_arms masters came out seen from behind. Henry, of 54: "54 looks fine for from behind
+         # but do you have a front facing one? i don't want pixelLab to have to invent the fact and torso".
+         "four_front": ("Seen from the front: it stands upright and still, facing straight toward the viewer, "
+                        "its face with its two eyes looking out at the viewer, its pale chest and belly plates "
+                        "toward the viewer. Its back and wing cases face away from the viewer; only their "
+                        "bone-white edges show at its sides and above its shoulders. All four arms are clearly "
+                        "visible, held out from its body: on one side its upper hand raises the slingshot and its "
+                        "lower hand holds the stick; on the other side its upper and lower hands are open and empty. "
+                        "Both feet flat on the ground, a little apart.")}
+
+# Master 54 seen from the front, drawn by Nano Banana from 54 itself, so the front matches the back
+# Henry passed. From behind, 54 holds the slingshot and stick in its left hands, on the left of the
+# picture; from the front they're on the right.
+FRONT_OF = ("Crisp 16-bit pixel art game sprite: image 1 is a beetle-like alien foot soldier seen from behind. Draw "
+            "the same character at the same size, with the same body, the same colours and the same pixel style, "
+            "but turned around to face the viewer, seen from the front: now its face with its two eyes and its pale "
+            "chest and belly plates are seen. It has exactly four thin arms, two on each side, held out from its "
+            "body as in image 1, so all four show. On the right of the picture its upper hand holds the Y-shaped "
+            "wooden slingshot and its lower hand holds the short wooden stick; the two hands on the left of the "
+            "picture are open and empty. Its bone-white wing cases are on its back, behind it, and show only at its "
+            "sides and above its shoulders. Two thin antennae, no horn; two legs, both feet flat on the ground. "
+            "Seen from a high three-quarter overhead view, 1-pixel dark outline. One character, nothing else: no "
+            "shadow, no ground, no text; centered on a pure flat solid #FF00FF magenta background. Strict uniform "
+            "square pixel grid, clean cel-shaded retro palette, zero anti-aliasing, zero smooth gradients, zero glow.")
 VIEW = "Seen from a high three-quarter overhead view, 1-pixel dark outline"
 # Nano Banana draws at about twice the hinted grid (nb-pixel's note), so "32x32" gave masters 40 to
 # 90 px tall, and cut again 34 px tall they looked shrunk (Henry: "the beetle looks like it was resized
@@ -122,6 +148,40 @@ def draw(n: int, pose: str = "se", grid: str = GRID) -> None:
 def masters() -> list[Path]:
     return sorted((p for p in OUT.glob("master_[0-9]*.png") if not p.stem.endswith("_small")),
                   key=lambda p: int(p.stem.split("_")[1]))
+
+
+def front(n: int, pick: str = "54") -> None:
+    """Nano Banana draws master `pick` seen from the front (FRONT_OF), n times, from its raw picture:
+    raw/beetle1/front<pick>_<i>.jpg, then front_extract."""
+    import gen
+    ref = RAW / f"master_{pick}.jpg"
+    for _ in range(n):
+        i = 1
+        while list(RAW.glob(f"front{pick}_{i}.*")):
+            i += 1
+        gen.generate(FRONT_OF, RAW / f"front{pick}_{i}.png", inputs=[ref], tag=f"beetle1_front{pick}_{i}")
+    front_extract(pick)
+
+
+def front_extract(pick: str = "54") -> None:
+    """Each front<pick>_<i>.jpg extracted by nb-pixel on the pick's own grid, the raw px a pixel
+    that nb-pixel finds in the pick's raw picture, to work/beetle1/front<pick>_<i>.png. The redraws
+    keep the pick's grid by eye (Claude's read), where nb-pixel's own guess at theirs came out a
+    sixth of it."""
+    import tempfile
+    spec = importlib.util.spec_from_file_location("nb_pixel", NB_PIXEL)
+    nb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nb)
+    period = nb.extract_file(RAW / f"master_{pick}.jpg", Path(tempfile.gettempdir()) / "beetle1_pick.png",
+                             mode="sprite", pad=0)["detected_block_px"]
+    found = nb.detect_native_period
+    for raw in sorted(RAW.glob(f"front{pick}_*.jpg")):
+        nb.detect_native_period = lambda *a, q=period: (q, q, 1.0)
+        try:
+            info = nb.extract_file(raw, OUT / f"{raw.stem}.png", mode="sprite", pad=0)
+        finally:
+            nb.detect_native_period = found
+        print(raw.stem, info["native_size"], f"on master {pick}'s grid, {period:.2f} raw px a pixel")
 
 
 def small() -> None:
@@ -292,10 +352,11 @@ def with_scale(sheet: Image.Image, s: int) -> Image.Image:
 
 def sheet_native(*nums: str) -> Path:
     """Masters as drawn, x5 on the ground colour, feet on one line, with their sizes and notes
-    (an argument N=NOTE); then the scout and the 2x2 beetle at x5, for scale."""
+    (an argument N=NOTE, N a master's number or another picture's stem, such as front54_1); then the
+    scout and the 2x2 beetle at x5, for scale."""
     S = 5
     notes = dict((a.split("=", 1) + [""])[:2] for a in nums)
-    pics = [(n, Image.open(OUT / f"master_{n}.png").convert("RGBA")) for n in notes]
+    pics = [(n, Image.open(OUT / (f"master_{n}.png" if n.isdigit() else f"{n}.png")).convert("RGBA")) for n in notes]
     pics = [(n, im.crop(im.getbbox())) for n, im in pics]
     h = max(im.height for _, im in pics) * S
     w = sum(max(im.width * S, 150) + 30 for _, im in pics) + 10
@@ -320,4 +381,4 @@ def sheet_native(*nums: str) -> Path:
 if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
     {"draw": lambda: draw(int(args[0]) if args else 1, *args[1:3]), "small": small, "sheet": sheet,
-     "turn": lambda: turn(*args[:3]), "sheet_native": lambda: sheet_native(*args), "sheet_turn": lambda: sheet_turn(*args)}.get(cmd, lambda: print(__doc__))()
+     "turn": lambda: turn(*args[:3]), "front": lambda: front(int(args[0]), *args[1:2]), "front_extract": lambda: front_extract(*args[:1]), "sheet_native": lambda: sheet_native(*args), "sheet_turn": lambda: sheet_turn(*args)}.get(cmd, lambda: print(__doc__))()

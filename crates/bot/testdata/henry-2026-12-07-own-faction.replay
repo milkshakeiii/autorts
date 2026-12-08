@@ -1,0 +1,150 @@
+# Auto-RTS replay. Watch it with: autorts --replay THIS_FILE (or drop this file on autorts.exe)
+replay 1
+build 87d758b
+started 1796692324
+setup factions=custom,zerg bots=tactics2,v2 seed=1796692324183811400 minutes=0
+faction 1 [faction]
+faction 1 name = "New faction"
+faction 1 [faction.layout]
+faction 1 base = [
+faction 1 8,
+faction 1 8,
+faction 1 ]
+faction 1 unit = [
+faction 1 188,
+faction 1 88,
+faction 1 ]
+faction 1 worker = [
+faction 1 175,
+faction 1 31,
+faction 1 ]
+faction 1 [[unit]]
+faction 1 id = "worker"
+faction 1 name = "Worker"
+faction 1 health = 40.0
+faction 1 speed = 3.0
+faction 1 movement = ["walk"]
+faction 1 sight = 7.0
+faction 1 size = 1
+faction 1 supply = 1.0
+faction 1 build_time = 12.0
+faction 1 start_count = 20
+faction 1 [unit.defenses]
+faction 1 melee = 0.0
+faction 1 ranged = 0.0
+faction 1 special = 0.0
+faction 1 [unit.cost]
+faction 1 matter = 60
+faction 1 [[unit.attack]]
+faction 1 type = "melee"
+faction 1 damage = 5.0
+faction 1 cooldown = 1.0
+faction 1 range = 0.5
+faction 1 targets = "ground"
+faction 1 [[unit.ability]]
+faction 1 kind = "build"
+faction 1 name = "Build"
+faction 1 mode = "stays"
+faction 1 buildings = ["base"]
+faction 1 [[unit.ability]]
+faction 1 kind = "gather"
+faction 1 name = "Gather matter"
+faction 1 resource = "matter"
+faction 1 sharing = "one_per_node"
+faction 1 deposit = "carry_back"
+faction 1 amount = 8.0
+faction 1 time = 3.0
+faction 1 [[unit.ability]]
+faction 1 kind = "gather"
+faction 1 name = "Gather energy"
+faction 1 resource = "energy"
+faction 1 sharing = "multiples_ok"
+faction 1 max_per_node = 3
+faction 1 deposit = "instant"
+faction 1 rate = 1.2
+faction 1 [[unit]]
+faction 1 id = "unit"
+faction 1 name = "Unit 2"
+faction 1 health = 140.0
+faction 1 speed = 3.0
+faction 1 movement = ["walk"]
+faction 1 sight = 7.0
+faction 1 size = 1
+faction 1 supply = 3.0
+faction 1 build_time = 25.1
+faction 1 start_count = 2
+faction 1 [unit.defenses]
+faction 1 melee = 24.0
+faction 1 ranged = 23.0
+faction 1 special = 30.0
+faction 1 [unit.cost]
+faction 1 matter = 250
+faction 1 [[unit.attack]]
+faction 1 type = "ranged"
+faction 1 damage = 66.0
+faction 1 cooldown = 1.0
+faction 1 range = 4.0
+faction 1 targets = "ground"
+faction 1 [[building]]
+faction 1 id = "base"
+faction 1 name = "Base"
+faction 1 hp = 1500.0
+faction 1 size = [
+faction 1 4,
+faction 1 3,
+faction 1 ]
+faction 1 sight = 10.0
+faction 1 supply_provided = 10.0
+faction 1 dropoff = [
+faction 1 "matter",
+faction 1 "energy",
+faction 1 ]
+faction 1 trains = [
+faction 1 "worker",
+faction 1 "unit",
+faction 1 ]
+faction 1 start_count = 1
+faction 1 [building.cost]
+faction 1 matter = 400
+human 1
+72 1 scout 21
+615 1 build base 11 5
+1512 1 build base 17 5
+1546 1 build base 17 10
+3037 1 build base 22 5
+3059 1 build base 22 10
+3118 1 build base 22 1
+3782 1 train 1 unit
+3861 1 train 5 unit
+3878 1 train 6 unit
+4418 1 train 3 unit
+4702 1 train 5 unit
+4939 1 train 1 unit
+5319 1 train 6 unit
+5337 1 train 7 unit
+5952 1 scout 5
+6090 1 train 1 worker matter
+6093 1 train 1 worker matter
+6133 1 train 3 worker matter
+6137 1 train 3 worker matter
+6156 1 train 6 worker matter
+6160 1 train 6 worker matter
+6168 1 train 5 worker matter
+6172 1 train 5 worker matter
+6182 1 train 8 worker matter
+6186 1 train 8 worker matter
+6194 1 train 7 worker matter
+6198 1 train 7 worker matter
+6212 1 train 9 worker matter
+6216 1 train 9 worker matter
+7175 1 train 5 unit
+7187 1 train 1 unit
+7195 1 train 3 unit
+7308 1 build base 11 1
+8542 1 train 1 unit
+8551 1 train 5 unit
+8560 1 train 8 unit
+8578 1 train 7 unit
+8595 1 train 6 unit
+8713 1 build base 11 15
+end 8844 winner 1 hash d044c91905c7b1a9

@@ -147,13 +147,16 @@ pub struct Tactics {
     /// Units backing away between shots.
     kiting: BTreeSet<u32>,
     /// Whether to send a unit to look at the enemy's base now and then. Off for a
-    /// human player's side, whose workers aren't the bot's to send away.
+    /// human player's side, whose workers aren't the bot's to send away. (From
+    /// level 2 that side still sends fighters: see `sends_scouts`.)
     pub scouting: bool,
     /// Which bot's tactical layer this is: 0, 1 or 2. (`sim` is on from 1.)
     pub level: u8,
     /// Units out scouting: how far each has got (0 on its way in, then the legs of
     /// its lap) and when it was last sent on.
     scouts: BTreeMap<u32, (u8, u64)>,
+    /// Scouts this side's AI sent out itself, rather than the player.
+    own_scouts: BTreeSet<u32>,
     /// When a scout last got right up to the enemy's start.
     looked_at: Option<u64>,
     /// Scouts that don't fight, on their way home.
@@ -337,6 +340,7 @@ impl Tactics {
             scouting: false,
             level: 0,
             scouts: BTreeMap::new(),
+            own_scouts: BTreeSet::new(),
             eyes: BTreeMap::new(),
             seen_at: BTreeMap::new(),
             blocked: BTreeMap::new(),
@@ -723,7 +727,9 @@ impl Tactics {
     fn enemy_worth(&self, g: &Game, intel: &Intel, looked: bool) -> (u32, u32) {
         let known: u64 = intel.roster().map(|r| worth(g, r.kind) as u64 * r.hp.clamp(0, g.max_hp(r.kind)) as u64 / g.max_hp(r.kind).max(1) as u64).sum();
         let mirror = self.made_worth.saturating_sub(intel.killed_worth);
-        let est = if looked && self.scouting { known } else { known.max((known + mirror) / 2) };
+        // (From level 2 a look is trusted whoever made it: a human player's
+        // scouts see as well as a bot's.)
+        let est = if looked && self.sends_scouts() { known } else { known.max((known + mirror) / 2) };
         (known as u32, est as u32)
     }
 
@@ -1018,7 +1024,7 @@ impl Tactics {
                 let again = self.retry.is_none_or(|(power, then)| all_power >= power || (estimate as u64) * 10 <= then as u64 * 7) || (self.level >= 2 && tick > self.retry_at + 90 * sec);
                 let go = match tried {
                     None | Some((_, None)) => {
-                        if self.scouting && !looked && all_power >= enough && self.scouts.is_empty() {
+                        if self.sends_scouts() && !looked && all_power >= enough && self.scouts.is_empty() {
                             self.next_scout = self.next_scout.min(tick);
                         }
                         big && again
@@ -1026,7 +1032,7 @@ impl Tactics {
                     Some((_, Some(p))) => {
                         self.last_tried = Some(p);
                         // It would go well on what's known: a look would settle it.
-                        if !looked && self.scouting && self.scouts.is_empty() && all_power >= enough {
+                        if !looked && self.sends_scouts() && self.scouts.is_empty() && all_power >= enough {
                             self.next_scout = self.next_scout.min(tick);
                         }
                         // With nothing more coming (no fighter made this last
@@ -1144,6 +1150,14 @@ impl Tactics {
         Ok(())
     }
 
+    /// Whether this side sends scouts out itself. A bot does; from level 2 a
+    /// human player's side does too, but only fighters, never workers (Henry,
+    /// 2026-12-07: "why didn't my AI do any scouting (other than the units I
+    /// told to scout)?").
+    fn sends_scouts(&self) -> bool {
+        self.scouting || self.level >= 2
+    }
+
     /// Which bot's tactical layer this is to be. From 2 a scout goes out in the
     /// first minute, not the third, when this side sends them itself.
     pub fn set_level(&mut self, level: u8) {
@@ -1221,7 +1235,7 @@ impl Tactics {
         // nobody who's hurt.)
         let fit = |id: u32, kind: usize| g.fighter(id).is_none_or(|f| f.hp * 10 >= g.max_hp(kind) * 7);
         let mine: i64 = g.world.units.iter().filter(|u| u.owner == me && self.kinds[u.kind].fighter).map(|u| intel.unit_power(g, u.id)).sum();
-        if self.scouting && tick >= self.next_scout && intel.threat.is_none_or(|t| t.1 * 2 < mine) {
+        if self.sends_scouts() && tick >= self.next_scout && intel.threat.is_none_or(|t| t.1 * 2 < mine) {
             let fighters: Vec<(u32, i64)> = g
                 .world
                 .units
@@ -1233,7 +1247,10 @@ impl Tactics {
             // A worker that's been scouting goes back to work when a fighter can.
             let relieve = self.scouts.keys().copied().find(|&id| fighters.len() >= 6 && g.world.unit(id).is_some_and(|u| self.kinds[u.kind].worker));
             let wanted = if fighters.len() >= 15 { 2 } else { 1 };
-            let pick = if self.scouts.len() < wanted || relieve.is_some() {
+            let pick = if !self.scouting {
+                // A human player's side: a fighter, as long as one stays.
+                if self.scouts.len() < wanted && fighters.len() >= 2 { fastest } else { None }
+            } else if self.scouts.len() < wanted || relieve.is_some() {
                 if fighters.len() >= 6 {
                     fastest
                 } else if self.scouts.is_empty() {
@@ -1256,7 +1273,9 @@ impl Tactics {
                     g.order_move_units(&[old], intel.home);
                     self.returning.insert(old);
                 }
-                let _ = self.make_scout(g, intel, id);
+                if self.make_scout(g, intel, id).is_ok() {
+                    self.own_scouts.insert(id);
+                }
             }
             self.next_scout = tick + 5 * sec;
         }
@@ -1268,6 +1287,7 @@ impl Tactics {
                 // Lost: another goes out before long.
                 self.scouts.remove(&id);
                 self.eyes.remove(&id);
+                self.own_scouts.remove(&id);
                 self.next_scout = self.next_scout.max(tick + (10 + self.rng.below(10)) * sec);
                 continue;
             };
@@ -1275,8 +1295,9 @@ impl Tactics {
             let hp = g.fighter(id).map_or(0, |f| f.hp);
             // Badly hurt, one this side sent itself goes back, and another
             // takes over. (One the player sent stays out: it's theirs to spend.)
-            if self.scouting && hp * 10 < g.max_hp(kind) * 4 {
+            if (self.scouting || self.own_scouts.contains(&id)) && hp * 10 < g.max_hp(kind) * 4 {
                 self.scouts.remove(&id);
+                self.own_scouts.remove(&id);
                 self.next_scout = self.next_scout.max(tick + 5 * sec);
                 g.order_move_units(&[id], intel.home);
                 if !self.kinds[kind].fighter {

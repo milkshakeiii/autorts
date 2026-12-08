@@ -485,3 +485,50 @@ fn a_faction_of_ones_own_plays_and_replays() {
     assert_eq!(back.setup.custom[0].as_deref().map(autorts_sim::data::Faction::parse).map(|f| f.unwrap().to_toml()), Some(f.to_toml()));
     assert_eq!(back.setup.to_line(), s.to_line());
 }
+
+/// A human player's side (the AI that runs the player's units, `tactics2`)
+/// sends a fighter to scout by itself, never a worker, and trusts what its
+/// scouts see: with the enemy beaten down, it finishes the job rather than
+/// waiting for an army it only imagines (Henry, 2026-12-07: "why did it take
+/// so long for my army to crush my opponent? why didn't my AI do any
+/// scouting").
+#[test]
+fn a_players_side_scouts_with_fighters_and_trusts_what_it_sees() {
+    use autorts_sim::edit::{minimal_kit, new_unit, connect, Node};
+    let mut f = minimal_kit();
+    let soldier = new_unit(&mut f);
+    connect(&mut f, &Node::Building("base".into()), &Node::Unit(soldier.clone())).unwrap();
+    f.units.iter_mut().find(|u| u.id == soldier).unwrap().start_count = 3;
+    let mut s = Setup::new([0, 1], ["tactics2", "idle"], 5, 3);
+    s.custom[0] = Some(f.to_toml());
+    let (mut g, mut bots) = s.start().unwrap();
+    let kind = g.world.kind_index(&soldier).unwrap();
+    let mut scouted_at = None;
+    while g.world.tick < 3 * 60 * 24 {
+        crate::matches::step(&mut g, &mut bots);
+        let t = bots[0].tactics.as_ref().unwrap();
+        if scouted_at.is_none() && g.world.units.iter().any(|u| u.owner == 1 && t.is_scout(u.id)) {
+            assert!(g.world.units.iter().filter(|u| u.owner == 1 && t.is_scout(u.id)).all(|u| u.kind == kind), "only fighters scout");
+            scouted_at = Some(g.world.tick / 24);
+        }
+    }
+    let at = scouted_at.expect("a fighter went to scout");
+    assert!(at <= 60, "a scout went out at {at}s");
+}
+
+/// Henry's match of 2026-12-07 with a faction of his own: his units' AI
+/// called off its first attack, and then waited, because it took the enemy to
+/// have made as much army as it had, even after its scout had seen the enemy
+/// all but gone. Played again with his orders, it now wins in about two
+/// minutes, not six.
+#[test]
+fn henrys_own_faction_match_is_won_without_waiting() {
+    let r = crate::replay::Replay::parse(include_str!("../testdata/henry-2026-12-07-own-faction.replay")).unwrap();
+    let mut run = crate::replay::Runner::new(r).unwrap();
+    while !run.over() && run.game.winner().is_none() {
+        run.step();
+    }
+    assert_eq!(run.game.winner(), Some(1));
+    let s = run.game.world.tick / 24;
+    assert!(s < 180, "won at {s}s (it was 368s)");
+}

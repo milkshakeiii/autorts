@@ -23,6 +23,7 @@ body leans back a little at full draw and forward at the release; the stick stay
                                           # each); Henry, of the rig: "Yes, draw it"
     python rig_beetle1.py drawn           # previews/beetle1_ranged_rig.gif: the drawn shot, all eight facings,
                                           # and previews/beetle1_ranged_rig.png: each frame beside the rig's
+    python rig_beetle1.py redrawn DIR..   # previews/beetle1_ranged_rig_redraw.gif: first draws beside the redraws
 
 The standing pictures are raw/pixellab/beetle1/stance (anim_beetle1.py stance, east replaced by
 nb_1), 48 px square. The west side is the east side mirrored.
@@ -542,6 +543,11 @@ def draw_shot(directions: list[str]) -> None:
                 "rig": rig(d), "keypoints": [keypoints(d, k) for k in range(FRAMES)],
                 "template_id": "mannequin", "seed": 1, "no_background": True}
         out = OUT / "shot" / d
+        if (out / "0.png").exists():  # the draw before is kept as <facing>_v1, _v2, ...
+            n = 1
+            while (OUT / "shot" / f"{d}_v{n}").exists():
+                n += 1
+            out.rename(OUT / "shot" / f"{d}_v{n}")
         out.mkdir(parents=True, exist_ok=True)
         (out / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"}, indent=1))
         r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"beetle1_shot_{d}")
@@ -610,8 +616,42 @@ def drawn(scale: int = 4, hold: int = 5, reps: int = 2) -> Path:
     return gif
 
 
+def redrawn(dirs: list[str], scale: int = 5, hold: int = 5, reps: int = 3) -> Path:
+    """previews/beetle1_ranged_rig_redraw.gif: each facing's first draw (<facing>_v1) beside the one in use."""
+    import numpy as np
+    import check as ck
+    font = ck.soldier.font(15)
+    cols = []
+    for d in dirs:
+        st = np.asarray(Image.open(STANCE / f"{d}.png").convert("RGBA"))
+        for tag, folder in (("first", f"{d}_v1"), ("again", d)):
+            seq = [np.asarray(Image.open(OUT / "shot" / folder / f"{k}.png").convert("RGBA")) for k in range(FRAMES)]
+            cols.append((f"{d}, {tag}", [st] * hold + seq * reps))
+    TOP, PAD = 22, 6
+    cw, ch = CANVAS * scale, CANVAS * scale + TOP
+    out = []
+    for t in range(len(cols[0][1])):
+        im = Image.new("RGB", (len(cols) * (cw + PAD) + PAD, ch + 2 * PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        k = "standing" if t < hold else f"frame {(t - hold) % FRAMES}"
+        dr.text((PAD, 4), f"1x1 beetle: the slingshot, first draw and drawn again from the changed rig, {k}. "
+                f"x{scale}, 10 fps", fill=(240, 240, 240), font=font)
+        for i, (name, seq) in enumerate(cols):
+            x0, y0 = PAD + i * (cw + PAD), 26 + PAD
+            dr.text((x0 + 2, y0 + 2), name, fill=(200, 200, 160), font=font)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=ck.GROUND)
+            b = ck.up(seq[t], scale)
+            im.paste(b, (x0, y0 + TOP), b)
+        out.append(im)
+    path = HERE / "previews" / "beetle1_ranged_rig_redraw.gif"
+    ck.save_gif(out, path, 1000 // ck.FPS)
+    print(path, out[0].size)
+    return path
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     {"fit": fit, "rest": rest_sheet, "shot": shot_sheet, "drawn": drawn,
      "shot_fix": lambda: shot_sheet(["south", "east", "north"], "beetle1_rig_shot_fix"),
+     "redrawn": lambda: redrawn([a for a in sys.argv[2:] if a in DIRS5]),
      "draw_shot": lambda: draw_shot([a for a in sys.argv[2:] if a in DIRS5])}.get(cmd, lambda: print(__doc__))()

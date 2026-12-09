@@ -32,6 +32,9 @@ down, and the head nods a frame behind.
     python rig3d.py gore                 # previews/megabeast_rig_gore.gif: the gore (melee attack) on the rig
     python rig3d.py draw_gore [DIR ...]  # PixelLab draws the gore's 8 frames per facing (3 generations each)
     python rig3d.py gore_drawn           # previews/megabeast_rig_gore_drawn.gif: the drawn gore, all eight facings
+    python rig3d.py jump                 # previews/megabeast_rig_jump.gif and .png: the jump on the rig
+    python rig3d.py draw_jump [DIR ...]  # PixelLab draws the jump's 8 frames per facing (3 generations each)
+    python rig3d.py jump_drawn           # previews/megabeast_rig_jump_drawn.gif: the drawn jump, all eight facings
 
 The standing pictures are raw/pixellab/megabeast_se/stance (side_masters.py stance),
 112 px square. West-side pictures are the east side mirrored.
@@ -598,11 +601,88 @@ def gore_skeleton(phase: float, depth: float = 1.0, room: float = 1.0
     return out
 
 
+# The jump. Henry (2026-12-09): "let's do the mega beast's jump and then we'll be 'sprite
+# complete'". A jump is drawn in place and the game moves the unit across the cliff
+# (design/sprite-sheets.md, section 4): the scout's and the Dinosaur's, from text, passed as a
+# standing frame, crouch frames, frames in the air and landing frames, the air ones being those
+# whose feet lift at least a quarter of the highest lift (and 2 px). Here, on the rig: it stands,
+# crouches twice as low, springs up nose-first, its legs pushing off behind it then folding up under
+# it at the top, comes down front-first with its legs reaching for the ground, lands heavily,
+# sinking lower than it crouched, and rises back toward standing. The tusks hang 3 px above the
+# ground standing, so as the body sinks the head lifts, keeping their tips TUSK_CLEAR px off it:
+# facing east the dig's tusks that came within 2 px of the ground were drawn scraping it. In the air each foot is placed
+# from its hip (JUMP_LEG below it), and on the ground where it stands; each knee is placed by its
+# two-bone reach, bent out from the body as standing, so the legs keep their lengths. Claude's
+# numbers.
+JUMP_BODY = [0.0, -3.0, -6.0, 6.0, 10.0, 6.0, -5.0, -1.5]  # px the body rises (+) or sinks (-)
+JUMP_AIR = [False, False, False, True, True, True, False, False]  # off the ground
+JUMP_LEG = [27.0, 27.0, 27.0, 28.0, 23.0, 26.0, 27.0, 27.0]  # in the air, px a foot hangs below its hip
+JUMP_TUCK = [0.0, 0.0, 0.0, 0.1, 1.0, 0.3, 0.0, 0.0]  # how far the feet draw in toward the body, in the air
+JUMP_SWING = [0.0, 0.0, 0.0, -3.0, 0.0, 2.0, 0.0, 0.0]  # px the feet trail back (-), or reach forward (+)
+JUMP_PITCH = [0.0, -1.0, -2.0, 7.0, 3.0, -4.0, -2.0, -0.5]  # degrees, nose up (+) or down (-)
+JUMP_HEAD = [0.0, 1.0, 2.0, -1.0, 0.0, 1.0, 2.0, 0.5]  # px the head dips (+) on its own, with the body's motion
+JUMP_TUCK_IN = 0.2  # the share of a foot's reach out from its hip it draws in, fully tucked
+# The way a knee bends: out from the body, as standing; in the air out and down, so the folded legs
+# stay under the body (bent out and up, at the top of the jump the far legs' knees came out above
+# the shell's outline facing south and north).
+KNEE_OUT = 0.2
+KNEE_OUT_AIR = -0.5
+TUSK_CLEAR = 2.0  # px the tusks' tips stay above the ground
+JUMP_CENTRE = ("body", 0.0, 36.0)  # what the body pitches about: under the shell's middle (u, h)
+
+
+def jump_skeleton(phase: float) -> dict[str, tuple[str | None, float, float, float]]:
+    """Every joint in 3D in frame k = phase * FRAMES of the jump."""
+    import rig_beetle1 as RB
+    k = int(round(phase * FRAMES)) % FRAMES
+    j = skeleton()
+    if k == 0:
+        return j
+    lift, a = JUMP_BODY[k], math.radians(JUMP_PITCH[k])
+    _, cu, ch = JUMP_CENTRE
+
+    def carried(u: float, h: float) -> tuple[float, float]:
+        du, dh = u - cu, h - ch
+        return cu + du * math.cos(a) - dh * math.sin(a), ch + dh * math.cos(a) + du * math.sin(a) + lift
+
+    out = {}
+    for name, (parent, u, v, h) in j.items():
+        if name in BODY_JOINTS or name.endswith("_hip"):
+            u, h = carried(u, h)
+            if name == "head" or name in TUSKS:
+                h -= JUMP_HEAD[k]
+            elif name == "neck":
+                h -= JUMP_HEAD[k] / 2
+        out[name] = (parent, u, v, h)
+    low = min(out[f"tusk_{s}_tip"][3] for s in ("left", "right"))
+    if low < TUSK_CLEAR:
+        for name in ("neck", *HEAD_CHAIN):
+            parent, u, v, h = out[name]
+            out[name] = (parent, u, v, h + (TUSK_CLEAR - low) * (0.5 if name == "neck" else 1.0))
+    for place in LEGS:
+        for side in ("left", "right"):
+            n = f"{place}_{side}"
+            hip0, knee0, foot0 = (j[f"{n}_{p}"][1:] for p in LEG_JOINTS)
+            hip = out[f"{n}_hip"][1:]
+            if JUMP_AIR[k]:
+                reach = foot0[1] - hip0[1]
+                foot = (hip[0] + JUMP_SWING[k], hip[1] + reach * (1 - JUMP_TUCK_IN * JUMP_TUCK[k]), hip[2] - JUMP_LEG[k])
+            else:
+                foot = foot0
+            knee, foot = RB.ik(hip, foot, math.dist(hip0, knee0), math.dist(knee0, foot0),
+                               (0.0, 1.0 if side == "left" else -1.0, KNEE_OUT_AIR if JUMP_AIR[k] else KNEE_OUT))
+            out[f"{n}_knee"] = (f"{n}_hip", *knee)
+            out[f"{n}_foot"] = (f"{n}_knee", *foot)
+    return out
+
+
 def posed(phase: float | None, act: str = "walk", d: str | None = None) -> dict[str, tuple[str | None, float, float, float]]:
-    """The skeleton in 3D for an act (walk, dig, lunge, gore or gore_lunge) at this phase,
-    facing d; standing if None."""
+    """The skeleton in 3D for an act (walk, dig, lunge, gore, gore_lunge or jump) at this
+    phase, facing d; standing if None."""
     if phase is None or act == "walk":
         return skeleton(phase)
+    if act == "jump":
+        return jump_skeleton(phase)
     depth = DIG_DEPTH.get(MIRROR.get(d, d), 1.0)
     if act == "dig":
         return dig_skeleton(phase, depth)
@@ -686,6 +766,8 @@ def keypoints(d: str, phase: float | None = None, act: str = "walk") -> list[dic
     if rest is not None:  # pinned to the picture; the rig supplies the movement
         mv = motion(d, phase, act) if phase is not None else {n: (0.0, 0.0) for n in pts}
         pts = {n: (rest[n][0] + mv[n][0], rest[n][1] + mv[n][1], pts[n][2]) for n in pts}
+    if act == "jump" and phase is not None and rest is not None:
+        pts = keep_hidden(d, pts, rest)
     g = ground_near(d, j)
     legs = leg_sides(d)
     z_of = {"near": 2, "mid": 1, "far": 0}
@@ -695,6 +777,30 @@ def keypoints(d: str, phase: float | None = None, act: str = "walk") -> list[dic
                     "label": name, "z_index": z_of[side_of(name, legs)],
                     "depth": round(min(max(128 + 2.0 * g[name], 0), 255), 1)})
     return kps
+
+
+def keep_hidden(d: str, pts: dict, rest: dict) -> dict:
+    """The far legs' knees and feet that the standing picture hides stay hidden: each one that
+    would come out of the picture's outline, carried with the body, is moved toward the body's
+    middle until it's back inside. In the jump, facing south, the hind knees bent out past the
+    shell's sides by up to 8 px as the body sank and rose (Claude's measure); Henry, of the 1x1
+    beetle's shot facing north: "north needs the shell to obscure everything"."""
+    inside = outline(d)
+    legs = leg_sides(d)
+    bx, by = pts["body"][0] - rest["body"][0], pts["body"][1] - rest["body"][1]
+    out = dict(pts)
+    for n, (x, y, near) in pts.items():
+        leg = "_".join(n.split("_")[:2])
+        if legs.get(leg) != "far" or not n.endswith(("_knee", "_foot")) or not inside(*rest[n]):
+            continue
+        tx, ty = pts["body"][0], pts["body"][1]
+        steps = int(math.hypot(tx - x, ty - y) * 2) + 1
+        for s in range(steps + 1):
+            px, py = x + (tx - x) * s / steps, y + (ty - y) * s / steps
+            if inside(px - bx, py - by):
+                break
+        out[n] = (px, py, near)
+    return out
 
 
 def picture(d: str) -> Image.Image:
@@ -775,7 +881,9 @@ def gait_gif() -> None:
 # Per act on the rig: its title, the act it is facing each way (by default the first), and the
 # preview's name.
 ACTS = {"dig": ("The dig (work)", WORK_ACT, "dig", "north lunges"),
-        "gore": ("The gore (melee attack)", GORE_ACT, "gore", "north lunges")}
+        "gore": ("The gore (melee attack)", GORE_ACT, "gore", "north lunges"),
+        "jump": ("The jump", {}, "jump", "in place, as the game moves it across the cliff")}
+HOLD = {"jump": 4}  # standing frames before each play in the previews, for an act that plays once
 
 
 def act_of(kind: str, d: str) -> str:
@@ -790,14 +898,15 @@ def act_gif(kind: str) -> None:
     title, _, _, note = ACTS[kind]
     font = ImageFont.truetype("arial.ttf", 18)
     frames = []
-    for k in range(FRAMES):
+    for k in [None] * HOLD.get(kind, 0) + list(range(FRAMES)):
         sheet = Image.new("RGBA", (CANVAS * 3 * 4, CANVAS * 3 * 2 + 30), (60, 60, 70, 255))
         dr = ImageDraw.Draw(sheet)
-        dr.text((8, 6), f"{title}, on the 3D rig, frame {k}; {note}.  " + LEGEND, fill="white", font=font)
+        dr.text((8, 6), f"{title}, on the 3D rig, " + ("standing" if k is None else f"frame {k}") + f"; {note}.  "
+                + LEGEND, fill="white", font=font)
         for n, d in enumerate(DIRS8):
             im = picture(d)
             im.putalpha(im.getchannel("A").point(lambda a: a * 0.45))
-            c = draw(im, d, keypoints(d, k / FRAMES, act_of(kind, d)), 3)
+            c = draw(im, d, keypoints(d, None if k is None else k / FRAMES, act_of(kind, d)), 3)
             sheet.alpha_composite(c, ((n % 4) * c.width, 30 + (n // 4) * c.height))
             dr.text(((n % 4) * c.width + 6, 34 + (n // 4) * c.height), d, fill="yellow", font=font)
         frames.append(sheet.convert("RGB"))
@@ -851,6 +960,12 @@ LUNGE_ACTION = "lunges forward slightly and settles back; its six legs stay plan
 
 
 GORE_DESC = DIG_DESC
+# The jump's words (Claude's), on the texts that worked for the scout's and the Dinosaur's jumps:
+# it stays on the same spot, and ends on the starting pose. They don't name the ground.
+JUMP_ACTION = ("jumps in place: crouches low on its six legs, springs up into the air nose first, its legs pushing "
+               "off and then folding up under its body, comes down front first with its legs reaching down, lands "
+               "heavily on all six feet and settles back to the starting pose; it stays on the same spot; no other "
+               "effects")
 GORE_ACTION = ("a vicious gore: rears back, drives its head down and lunges forward, then rips its tusks savagely "
                "upward with a twist of its head, and settles back to the starting pose; its six feet stay planted; "
                "no dirt, no dust, no blood, no other effects")
@@ -858,11 +973,12 @@ GORE_LUNGE_ACTION = ("rears back, then lunges forward violently and settles back
                      "stay planted; no other effects")
 # Each act's text: (description, action).
 TEXTS = {"dig": (DIG_DESC, DIG_ACTION), "lunge": (LUNGE_DESC, LUNGE_ACTION),
-         "gore": (GORE_DESC, GORE_ACTION), "gore_lunge": (LUNGE_DESC, GORE_LUNGE_ACTION)}
+         "gore": (GORE_DESC, GORE_ACTION), "gore_lunge": (LUNGE_DESC, GORE_LUNGE_ACTION),
+         "jump": (DIG_DESC, JUMP_ACTION)}
 
 
 def animate_act(kind: str, directions: list[str]) -> None:
-    """Draws the dig or the gore in each facing from the rig (north's lunge facing north):
+    """Draws the dig, the gore or the jump in each facing from the rig (north's lunge facing north):
     OUT/<kind>/<facing>/<kind>_<k>.png."""
     import pl
     from run_pl import to_img
@@ -887,7 +1003,29 @@ def animate_act(kind: str, directions: list[str]) -> None:
 
 
 # Per drawn animation: its title, and how many times it plays from each standing hold.
-DRAWN = {"dig": ("The dig (work)", 2), "gore": ("The gore (melee attack)", 1)}
+DRAWN = {"dig": ("The dig (work)", 2), "gore": ("The gore (melee attack)", 1), "jump": ("The jump", 1)}
+
+
+def act_sheet(kind: str, scale: int = 3) -> None:
+    """previews/megabeast_rig_<kind>.png: every frame of an act on the rig over the faint
+    standing picture, a row for each drawn facing."""
+    title, _, _, note = ACTS[kind]
+    font = ImageFont.truetype("arial.ttf", 20)
+    made = ["south", "south-east", "east", "north-east", "north"]
+    w = CANVAS * scale
+    out = Image.new("RGBA", (w * FRAMES, 64 + w * len(made)), (60, 60, 70, 255))
+    dr = ImageDraw.Draw(out)
+    dr.text((10, 8), f"{title}, on the 3D rig, frames 0 to {FRAMES - 1}; {note}.", fill="white", font=font)
+    dr.text((10, 34), LEGEND, fill="white", font=ImageFont.truetype("arial.ttf", 17))
+    for r, d in enumerate(made):
+        im = picture(d)
+        im.putalpha(im.getchannel("A").point(lambda a: a * 0.45))
+        for k in range(FRAMES):
+            out.alpha_composite(draw(im, d, keypoints(d, k / FRAMES, act_of(kind, d)), scale), (k * w, 64 + r * w))
+        dr.text((8, 68 + r * w), d, fill="yellow", font=font)
+    p = HERE / "previews" / f"megabeast_rig_{kind}.png"
+    out.save(p)
+    print(p, out.size)
 
 
 def drawn_gif(kind: str) -> None:
@@ -1189,4 +1327,7 @@ if __name__ == "__main__":
      "walk_8dir": walk_8dir, "splice": splice_far_leg, "dig": lambda: act_gif("dig"),
      "draw_dig": lambda: animate_act("dig", args or ["south"]), "dig_drawn": lambda: drawn_gif("dig"),
      "east_scrape": east_scrape_gif, "gore": lambda: act_gif("gore"),
-     "draw_gore": lambda: animate_act("gore", args or ["south"]), "gore_drawn": lambda: drawn_gif("gore")}[cmd]()
+     "draw_gore": lambda: animate_act("gore", args or ["south"]), "gore_drawn": lambda: drawn_gif("gore"),
+     "jump": lambda: (act_gif("jump"), act_sheet("jump")),
+     "draw_jump": lambda: animate_act("jump", args or ["south", "south-east", "east", "north-east", "north"]),
+     "jump_drawn": lambda: drawn_gif("jump")}[cmd]()

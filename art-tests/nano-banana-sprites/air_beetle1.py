@@ -107,9 +107,18 @@ TEXT["air_work_r4"] = ("keeps flying in place while, again and again, its two le
                        "close under its belly, then drop back down; its legs stay empty; its wings keep beating; "
                        "the slingshot and the stick stay in its upper hands; its body stays level; it stays on the "
                        "same spot in the air; no other effects")
+# Henry, of the fourth (2026-12-09): "they look fine actually for leg swings but it doesn't look like
+# gathering. let's try a different approach: the beetle takes its long stick and pokes it downward
+# twice." So the fifth pokes the stick down below its feet twice, its legs still.
+TEXT["air_work_r5"] = ("keeps flying in place while it pokes its long wooden stick downward twice: gripping the "
+                       "stick in its upper hand, it thrusts it straight down below its body, the tip reaching well "
+                       "below its feet, then pulls it back up, then thrusts it down again and pulls it back up, and "
+                       "returns to the starting pose; its wings keep beating; the slingshot stays in its other "
+                       "upper hand; its two legs hang still; its body stays level; it stays on the same spot in the "
+                       "air; no other effects")
 LOOPS = {"hover": True, "air_melee": True, "air_death": False, "air_special": True,
          "air_work": True, "air_work_r2": True, "air_work_r3": True,
-         "air_work_r4": True}  # does it end back on the flying picture?
+         "air_work_r4": True, "air_work_r5": True}  # does it end back on the flying picture?
 # Henry, of the flying loop (2026-12-08): "Flying looks good except for north which jumps up and down
 # too much." Claude's measure: north's body moves 2 px, as the other facings' do, but up and down
 # twice in the loop where theirs go once. Facing north it is drawn again from STEADY, at one height,
@@ -129,17 +138,15 @@ STEADY = {"north": ("hovers in place in the air at one steady height: its pale l
 # "try 3 for the the flying loop".
 PICK: dict[tuple[str, str], str] = {("hover", "north"): "hover_s3",
                                     ("hover", "south-east"): "hover_s3"}  # (kind, facing): the draw's folder under OUT
-# Its work in the air, Claude's pick: the fourth text, the scoop Henry asked for; facing east on seed
-# 3, which keeps the wing case upright (the first seed tipped it back to beat like a wing, as the third
-# text's east turned it into one).
-PICK.update({("air_work", d): "air_work_r4" for d in ("south", "south-east", "north-east", "north")})
-PICK[("air_work", "east")] = "air_work_r4_s3"
+# Its work in the air: the fifth text, the stick poked down, in every facing (the scoop, the fourth,
+# was facing east on seed 3, which kept the wing case upright).
+PICK.update({("air_work", d): "air_work_r5" for d in ("south", "south-east", "east", "north-east", "north")})
 RIGGED = {"shot"}  # drawn from a rig: every frame is the rig's, none of them the first frame
 GIFS = {"hover": ("flying loop", 0, 3), "air_melee": ("melee in the air, the stick", 0, 2),
         "air_death": ("death in the air, burning up", 8, 1),
         "shot": ("ranged in the air, the slingshot", 0, 2),
         "air_special": ("special in the air, the antennae and stick glow", 0, 1),
-        "air_work": ("work in the air, scooping with its legs", 0, 3)}  # title, frames held empty after, plays
+        "air_work": ("work in the air, poking its stick down", 0, 3)}  # title, frames held empty after, plays
 
 
 def fly_file(d: str) -> Path:

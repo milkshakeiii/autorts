@@ -124,7 +124,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 | `beetle2` | 2×2 ground | stand, walk, melee, ranged, special, work, death | (jumps by taking off and landing) |
 | `beetle2_air` | 2×2 air | fly, land, melee, ranged, special, death | (no work in the air for now; Henry: "we don't need the 2x2 to have flying work for now") |
 | `beetle1` | 1×1 ground | stand, walk, melee, ranged, special, work, death | (jumps by taking off and landing) |
-| `beetle1_air` | 1×1 air | fly, land, melee, ranged, special, death | work (drawn, not yet passed: its legs scoop up toward its body) |
+| `beetle1_air` | 1×1 air | fly, land, melee, ranged, special, death | work (drawn, not yet passed: it pokes its stick down) |
 
 - **Projectiles:**
   - `crystal`, the Megabeast's, lobbed and tumbling;

@@ -363,15 +363,17 @@ LEGEND = ("Blue: near (in front of the body). Green: far (behind). White: beside
           "antennae. Orange: slingshot, pink: its band. Brown: stick. Cyan: wing cases. Violet: wings.")
 
 
-def draw(im: Image.Image | None, d: str, kps: list[dict], scale: int = 3, box: tuple | None = None) -> Image.Image:
-    """The stick figure over `im` on the landing canvas, cropped to `box` (canvas px) if given."""
+def draw(im: Image.Image | None, d: str, kps: list[dict], scale: int = 3, box: tuple | None = None,
+         joints: list[dict] | None = None, s: dict[str, str] | None = None) -> Image.Image:
+    """The stick figure over `im` on the landing canvas, cropped to `box` (canvas px) if given; another
+    act's rig and sides if given (air_beetle1.py's shot)."""
     x0, y0, x1, y1 = box or (0, 0, LAND, LAND)
     bg = Image.new("RGBA", ((x1 - x0) * scale, (y1 - y0) * scale), (150, 125, 90, 255))
     if im is not None:
         bg.alpha_composite(im.crop((x0, y0, x1, y1)).resize(bg.size, Image.NEAREST))
     dr = ImageDraw.Draw(bg)
     at = {p["label"]: ((p["x"] * LAND - x0) * scale, (p["y"] * LAND - y0) * scale, p["z_index"]) for p in kps}
-    s = sides(d)
+    s = s or sides(d)
 
     def colour(n: str, dot: bool) -> tuple:
         if n.startswith("sling_"):
@@ -388,7 +390,7 @@ def draw(im: Image.Image | None, d: str, kps: list[dict], scale: int = 3, box: t
             return COLOURS[side_of(n, s)]
         return (255, 220, 0) if dot else (230, 40, 40)
 
-    joints = rig(d)
+    joints = joints or rig(d)
     for zz in (0, 1, 2):
         for jn in joints:
             n, p = jn["name"], jn["parent"]

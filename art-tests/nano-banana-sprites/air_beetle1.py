@@ -1,0 +1,310 @@
+#!/usr/bin/env python3
+"""The 1x1 beetle's flying form: its flying loop, its attacks in the air and its death in the air.
+
+Henry picked the flying pictures (try b, land_beetle1.py) and passed the landing and take-off. The
+flying loop, the stick hit in the air and the death in the air are drawn from text by PixMiniMax
+from the flying picture, as the 2x2's were (anim_beetle2.py draw_fly; design/sprite-sheets.md):
+the loop and the hit end back on the flying picture, given as the last frame; the death burns up in
+the sky, Henry's rule for fliers (design/art.md). The slingshot in the air is rigged, on Henry's
+"Rig it, I doubt text would work" (2026-12-08): on the ground the shot from text was "totally
+wonky" and only the rig passed (rig_beetle1.py). Its rig is the ground shot's 3D poses at the
+hover, the legs hanging and the wings spread and beating, pinned to the flying picture's joints
+(land_beetle1.py's PIN_FLY).
+
+    python air_beetle1.py draw KIND.. [DIR ..]  # PixMiniMax from TEXT (hover, air_melee, air_death), from the
+                                               # flying picture; default the 5 facings
+    python air_beetle1.py gif KIND..           # previews/beetle1_<kind>.gif, all eight facings, the west side flipped
+    python air_beetle1.py rig                  # previews/beetle1_rig_air_shot.png and .gif: the air shot's stick figures
+    python air_beetle1.py draw_shot DIR..      # PixelLab draws the air shot from its rig (3 generations a facing)
+
+Everything is on the flier's own 96 px canvas. The west side is the east side flipped.
+"""
+from __future__ import annotations
+
+import math
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+import land_beetle1 as L
+import rig3d as R
+import rig_beetle1 as RB
+
+HERE = Path(__file__).resolve().parent
+OUT = HERE / "raw" / "pixellab" / "beetle1" / "air"
+CANVAS = L.LAND
+DIRS5 = RB.DIRS5
+DIRS8 = L.DIRS8
+
+# ---------------------------------------------------------------------------------------------
+# From text. Claude's texts, on the 2x2's (anim_beetle2.py CLIP_TEXT) and the 1x1's ground ones
+# (anim_beetle1.py TEXT): facing north and south the text says where it faces, as the 2x2's air
+# attacks turned round to face the camera facing north and went off to the side facing south.
+FLY_POSE = ("hovering upright in the air, its two bone-white wing cases raised up and out above its shoulders, its "
+            "pale lilac wings spread wide to either side, its two legs hanging down, the slingshot and the stick in "
+            "its upper hands")
+TEXT = {
+    "hover": ("hovers in place in the air: its pale lilac wings beat fast, sweeping up and down, while its raised "
+              "wing cases hold still and its body bobs gently up and down; its two legs hang still; the slingshot "
+              "and the stick stay in its upper hands; it stays on the same spot; no other effects"),
+    "air_melee": ("hits with its stick while flying: it raises the short wooden stick in its upper hand high over its "
+                  "head, then swings it down hard in front of it in an overhead strike, the way it faces, then brings "
+                  "it back to the starting pose; its wings keep beating; the slingshot stays held in its other upper "
+                  "hand; its two legs hang still; it stays on the same spot in the air; no other effects"),
+    "air_death": ("dies in the air: struck hard, it bursts into violet flame, its wings burn away, its shell blackens "
+                  "and cracks, and it crumbles apart into ash and embers that scatter and fade, burning up in the sky "
+                  "until nothing is left; it does not fall to the ground"),
+}
+FACES = {"north": ("It is seen from behind: its back is toward the viewer and it faces away, up the picture; it never "
+                   "turns round. It "),
+         "south": "It faces the viewer, down the picture, and keeps facing the viewer. It "}
+LOOPS = {"hover": True, "air_melee": True, "air_death": False}  # does it end back on the flying picture?
+GIFS = {"hover": ("flying loop", 0, 3), "air_melee": ("melee in the air, the stick", 0, 2),
+        "air_death": ("death in the air, burning up", 8, 1)}  # title, frames held empty after, plays
+
+
+def fly_file(d: str) -> Path:
+    return L.FLY / f"{R.MIRROR.get(d, d)}.png"
+
+
+def draw_text(kinds: list[str], directions: list[str] | None = None, tag: str = "") -> None:
+    """PixMiniMax draws each kind from TEXT in each facing, from the flying picture, toward it as the
+    last frame if the kind ends there: OUT/<kind>[_tag]/<facing>/<k>.png, every image it returns (0 is
+    the first frame)."""
+    import pl
+    from run_pl import to_img
+    for kind in kinds:
+        for d in directions or DIRS5:
+            body = {"first_frame": pl.b64(fly_file(d)), "description": FACES.get(d, "") + TEXT[kind],
+                    "frame_count": 8, "no_background": True, "direction": d, "view": "high top-down",
+                    "subject_description": L.SUBJECT, "initial_pose": FLY_POSE}
+            if LOOPS[kind]:
+                body["last_frame"] = pl.b64(fly_file(d))
+            r = L._post("/animate-pixminimax", body, 2, f"beetle1_{kind}{'_' + tag if tag else ''}_{d}")
+            j = pl.wait(r["background_job_id"])
+            out = OUT / (kind + (f"_{tag}" if tag else "")) / d
+            out.mkdir(parents=True, exist_ok=True)
+            imgs = j["last_response"]["images"]
+            for k, x in enumerate(imgs):
+                to_img(x).save(out / f"{k}.png")
+            print(kind, d, len(imgs), "images, usage", j.get("usage"))
+            print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def frames_of(kind: str, d: str) -> list[Image.Image]:
+    """A kind's drawn frames facing d, the first frame (the flying picture) left out; the west side flipped."""
+    where = OUT / kind / R.MIRROR.get(d, d)
+    ims = [Image.open(q).convert("RGBA") for q in sorted(where.glob("[0-9]*.png"), key=lambda q: int(q.stem))][1:]
+    return [im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for im in ims] if d in R.MIRROR else ims
+
+
+BOX = (4, 16, 92, 80)  # the canvas px the flier uses
+
+
+def gif(kind: str, scale: int = 3, hold: int = 5) -> Path:
+    """A kind in all eight facings, 4x2, at 10 fps, each play from the flying picture held `hold` frames."""
+    title, after, plays = GIFS[kind]
+    dirs = [d for d in DIRS8 if (OUT / kind / R.MIRROR.get(d, d) / "1.png").exists()]
+    font = ImageFont.truetype("arial.ttf", 16)
+    x0, y0, x1, y1 = BOX
+    cw, ch = (x1 - x0) * scale, (y1 - y0) * scale
+    empty = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
+    seqs = {}
+    for d in dirs:
+        play = frames_of(kind, d)
+        seqs[d] = play * plays if kind == "hover" else [L.fly_picture(d)] * hold + play * plays + [empty] * after
+    cols, top, pad = 4, 30, 6
+    rows = -(-len(dirs) // cols)
+    frames = []
+    for t in range(max(len(s) for s in seqs.values())):
+        f = Image.new("RGB", (cols * (cw + pad) + pad, top + rows * (ch + 22 + pad)), (30, 30, 30))
+        dr = ImageDraw.Draw(f)
+        dr.text((pad, 6), f"1x1 beetle, {title}, PixMiniMax from text. x{scale}, 10 fps; the west side flipped from "
+                "the east.", fill=(240, 240, 240), font=font)
+        for i, d in enumerate(dirs):
+            cx, cy = pad + (i % cols) * (cw + pad), top + (i // cols) * (ch + 22 + pad)
+            dr.text((cx + 2, cy), d, fill=(200, 200, 160), font=font)
+            cell = Image.new("RGBA", (CANVAS, CANVAS), (150, 125, 90, 255))
+            s = seqs[d]
+            cell.alpha_composite(s[min(t, len(s) - 1)])
+            f.paste(cell.crop(BOX).resize((cw, ch), Image.NEAREST).convert("RGB"), (cx, cy + 22))
+        frames.append(f)
+    path = HERE / "previews" / f"beetle1_{kind}.gif"
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=100, loop=0)
+    print(path, frames[0].size, len(frames), "frames")
+    return path
+
+
+# ---------------------------------------------------------------------------------------------
+# The air shot, rigged: rig_beetle1.py's shot (its poses, timing, lean and sway, and which lower
+# hand draws the band) on the hover skeleton, land_beetle1.py's first frame: the body HOVER px up,
+# the legs hanging, the wing cases lifted and the wings spread. Every frame is pinned to the flying
+# picture (PIN_FLY), as the ground shot's are to the standing one, and each arm goes from its pin
+# to its pose as on the ground. The wings beat through it, up and down a frame each, SHOT_BEAT px
+# at the tips (Claude's choice), so it doesn't hang still in the air while it shoots; the wing
+# cases hold still. Facing north, as on the ground (Henry: "north needs the shell to obscure
+# everything"), the arms that shoot and the slingshot are tucked inside the flier's outline; facing
+# north and north-east the wings are drawn over the upper arms and tools (Henry, of the flying
+# backs: the tools in front of the wings "doesn't make sense").
+FRAMES = RB.FRAMES
+SHOT_BEAT = [0.0, 4.0, -4.0, 4.0, -4.0, 4.0, -4.0, 0.0]
+HIDE = {"north"}
+TUCK = 2
+
+
+def hover(j: dict, beat: float = 0.0) -> dict:
+    """A pose of rig_beetle1's lifted to the hover: the legs hanging from the hips, the wing cases
+    lifted and the wings spread, their tips `beat` px up; the wings ride the chest."""
+    j = {n: v for n, v in j.items() if n != "shell_top"}
+    c0, c1 = RB.skeleton()["chest"][1:], j["chest"][1:]
+    dc = [b - a for a, b in zip(c0, c1)]
+    lift = L.HOVER
+    out = {}
+    for n, (p, u, v, h) in j.items():
+        if n.startswith("leg_") and not n.endswith("_hip"):  # land_beetle1.py's hanging legs
+            hu, hv, hh = j[n.rsplit("_", 1)[0] + "_hip"][1:]
+            hh += lift
+            if n.endswith("_foot"):
+                out[n] = (p, hu - L.HANG_BACK, hv * L.HANG_IN, hh - L.HANG_DROP)
+            else:
+                out[n] = (p, hu - L.HANG_BACK / 2, hv * (1 + L.HANG_IN) / 2, hh - L.HANG_DROP / 2)
+        else:
+            out[n] = (p, u, v, h + lift)
+    for n, (p, u, v, h) in L.wings3d(1.0, 1.0, beat, lift).items():
+        out[n] = (p, u + dc[0], v + dc[1], h + dc[2])
+    return out
+
+
+def shot3d(d: str, k: int | None, pose: str | None = None) -> dict:
+    """The hover skeleton in frame k of the shot (None: at rest), in its pose or the one given."""
+    if k is None:
+        return hover(RB.pose3d("rest"))
+    return hover(RB.pose3d(pose or RB.POSE[k], RB.LEAN[k], RB.SWAY[k], RB.drawer(d)), SHOT_BEAT[k])
+
+
+def _proj(d: str, j: dict) -> dict[str, tuple[float, float, float]]:
+    return R.project(d, j, L.cam_land(d))
+
+
+def outline(d: str):
+    """A test for a point TUCK px or more inside the flying picture's outline."""
+    a = L.fly_picture(d).getchannel("A").point(lambda v: 255 if v > 0 else 0)
+    a = a.filter(ImageFilter.MinFilter(2 * TUCK + 1))
+    return lambda x, y: 0 <= x < CANVAS and 0 <= y < CANVAS and a.getpixel((int(x), int(y))) > 0
+
+
+def shot2d(d: str, k: int | None) -> dict[str, tuple[float, float]]:
+    """rig_beetle1.py's frame2d on the flying picture: the body from its pin by the lean, sway and
+    beat, projected; each arm of the shot from its pin to its pose, onto its pinned shoulder."""
+    rest = L.fly_pins(d)
+    if k is None:
+        return rest
+    a = _proj(d, shot3d(d, None))
+    lean = _proj(d, shot3d(d, k, "rest"))
+    out = {n: (rest[n][0] + lean[n][0] - a[n][0], rest[n][1] + lean[n][1] - a[n][1]) for n in rest}
+    inside = outline(d) if R.MIRROR.get(d, d) in HIDE else None
+    for chain, w, pose in ((RB.UP_CHAIN, RB.W_UP[k], RB.POSE[k]), (RB.lo_chain(d), RB.W_LO[k], RB.LO_FROM[k])):
+        if not w or pose == "rest":
+            continue
+        p = _proj(d, shot3d(d, k, pose))
+        sh, up = chain[0], RB.UP_CHAIN[0]
+        ox, oy = rest[sh][0] - a[sh][0], rest[sh][1] - a[sh][1]
+        ux, uy = rest[up][0] - a[up][0], rest[up][1] - a[up][1]
+        for n in chain[1:]:
+            f = 1.0 if n.endswith("_hand") and chain is not RB.UP_CHAIN else 0.5 if chain is not RB.UP_CHAIN else 0.0
+            tx, ty = p[n][0] + ox + f * (ux - ox), p[n][1] + oy + f * (uy - oy)
+            if inside:
+                tx, ty = RB.tuck(inside, tx, ty, out["body"])
+            out[n] = (out[n][0] + w * (tx - out[n][0]), out[n][1] + w * (ty - out[n][1]))
+    return out
+
+
+def sides(d: str) -> dict[str, str]:
+    """The ground shot's sides for the limbs and tools, land_beetle1.py's for the wings; facing north
+    and north-east the upper arms and tools behind the wings."""
+    s = RB.sides(d, "shot")
+    s.update({n: v for n, v in L.sides(d).items() if n.startswith(L.WING_PARTS)})
+    if R.MIRROR.get(d, d) in L.UNDER_WINGS:
+        s.update({"upper_left": "far", "upper_right": "far"})
+    return s
+
+
+def rig(d: str) -> list[dict]:
+    s = sides(d)
+    return [{"name": n, "parent": p, "side": RB.side_of(n, s)} for n, (p, *_r) in shot3d(d, None).items()]
+
+
+def keypoints(d: str, k: int | None = None) -> list[dict]:
+    pts = shot2d(d, k)
+    g = RB.near(d, shot3d(d, k))
+    s = sides(d)
+    z = {"near": 2, "mid": 1, "far": 0}
+    return [{"x": round(min(max(x / CANVAS, 0), 1), 4), "y": round(min(max(y / CANVAS, 0), 1), 4), "label": n,
+             "z_index": z[RB.side_of(n, s)], "depth": round(min(max(128 + 3.0 * g[n], 0), 255), 1)}
+            for n, (x, y) in pts.items()]
+
+
+def figure(im: Image.Image | None, d: str, k: int | None, scale: int = 3, box: tuple | None = None) -> Image.Image:
+    return L.draw(im, d, keypoints(d, k), scale, box, rig(d), sides(d))
+
+
+RIG_BOX = (4, 22, 92, 74)
+
+
+def rig_sheet(scale: int = 4) -> Path:
+    """The air shot's stick figures, every frame over the flying picture (faint), five facings."""
+    font = ImageFont.truetype("arial.ttf", 20)
+    rows = [[figure(L.faint(L.fly_picture(d), 0.5), d, k, scale, RIG_BOX) for k in range(FRAMES)] for d in DIRS5]
+    w, h = rows[0][0].size
+    top = 64
+    out = Image.new("RGBA", (w * FRAMES, top + h * len(rows)), (30, 30, 30, 255))
+    dr = ImageDraw.Draw(out)
+    dr.text((10, 8), "1x1 beetle, the slingshot in the air, the rig over the flying picture (try b): rest, aim, aim, "
+            f"drawing, drawn, release, lowering, lowering; the wings beating. x{scale}.", fill="white", font=font)
+    dr.text((10, 34), L.LEGEND, fill="white", font=ImageFont.truetype("arial.ttf", 17))
+    for i, row in enumerate(rows):
+        for k, im in enumerate(row):
+            out.alpha_composite(im, (k * w, top + i * h))
+        dr.text((8, top + i * h + 4), DIRS5[i], fill="yellow", font=font)
+    path = HERE / "previews" / "beetle1_rig_air_shot.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+def rig_gif(scale: int = 4) -> Path:
+    """The air shot's stick figures moving, five facings, over the flying picture (faint), twice."""
+    font = ImageFont.truetype("arial.ttf", 16)
+    frames = []
+    for k in ([None] * 4 + list(range(FRAMES))) * 2:
+        cells = [figure(L.faint(L.fly_picture(d), 0.5), d, k, scale, RIG_BOX) for d in DIRS5]
+        w, h = cells[0].size
+        f = Image.new("RGBA", (w * len(cells), h + 50), (30, 30, 30, 255))
+        dr = ImageDraw.Draw(f)
+        dr.text((8, 6), "1x1 beetle, the slingshot in the air, the rig over the flying picture (try b), "
+                f"frame {0 if k is None else k + 1} of {FRAMES}. x{scale}.", fill="white", font=font)
+        dr.text((8, 28), L.LEGEND, fill="white", font=ImageFont.truetype("arial.ttf", 13))
+        for i, c in enumerate(cells):
+            f.alpha_composite(c, (i * w, 50))
+            dr.text((i * w + 6, 54), DIRS5[i], fill="yellow", font=font)
+        frames.append(f.convert("RGB"))
+    path = HERE / "previews" / "beetle1_rig_air_shot.gif"
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=130, loop=0)
+    print(path, frames[0].size)
+    return path
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "draw":
+        args = sys.argv[2:]
+        draw_text([a for a in args if a in TEXT], [a for a in args if a not in TEXT] or None)
+    elif cmd == "gif":
+        for k in sys.argv[2:] or list(TEXT):
+            gif(k)
+    elif cmd == "rig":
+        rig_sheet()
+        rig_gif()
+    else:
+        print(__doc__)

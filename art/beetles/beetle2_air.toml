@@ -44,9 +44,16 @@ projectile = "horn"
 launch = { S = 3, SE = 1, E = 2, NE = 1, N = 1 }
 from = { S = [0.0, 27.6, 29.6], SE = [33.0, 9.4, 33.4], E = [15.0, -2.7, 32.3], NE = [31.0, -8.1, 32.9], N = [2.0, -35.3, 28.7] }
 
+# the horn glow in the air (anim_beetle2.py's f6 clips)
+[special]
+row = 20
+frames = 8
+play = "once"
+fps = 10
+
 # burning up (anim_beetle2.py's f6 clips)
 [death]
-row = 20
+row = 25
 frames = 8
 play = "once"
 fps = 10

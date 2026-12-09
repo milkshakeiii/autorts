@@ -44,9 +44,16 @@ projectile = "stone"
 launch = 5
 from = { S = [2.6, 5.9, 29.7], SE = [10.0, 6.8, 31.5], E = [13.9, -3.3, 28.1], NE = [9.6, 0.8, 36.4], N = [0.1, 1.7, 34.2] }
 
+# the antennae and stick glowing in the air, PixMiniMax from text (air_beetle1.py)
+[special]
+row = 20
+frames = 8
+play = "once"
+fps = 10
+
 # burning up, PixMiniMax from text (air_beetle1.py)
 [death]
-row = 20
+row = 25
 frames = 8
 play = "once"
 fps = 10

@@ -81,6 +81,7 @@ SOURCE = {
     ("beetle2_air", "land"): "land_beetle2.py's drawn frames and bridge; the take-off is the landing backwards",
     ("beetle2_air", "melee"): "the horn jab in the air (anim_beetle2.py's f6 clips)",
     ("beetle2_air", "ranged"): "the horn shot in the air (anim_beetle2.py's f6 clips)",
+    ("beetle2_air", "special"): "the horn glow in the air (anim_beetle2.py's f6 clips)",
     ("beetle2_air", "death"): "burning up (anim_beetle2.py's f6 clips)",
     ("beetle1", "stand"): "anim_beetle1.py's standing pictures (try c, east redrawn as nb_1)",
     ("beetle1", "walk"): "PixelLab's walking template (south-east r2, east r7 from text; the antennae fixed facing south and north)",
@@ -93,6 +94,7 @@ SOURCE = {
     ("beetle1_air", "land"): "land_beetle1.py's drawn frames and bridge; the take-off is the landing backwards",
     ("beetle1_air", "melee"): "the stick hit in the air, PixMiniMax from text (air_beetle1.py)",
     ("beetle1_air", "ranged"): "the slingshot in the air, drawn from its rig (air_beetle1.py)",
+    ("beetle1_air", "special"): "the antennae and stick glowing in the air, PixMiniMax from text (air_beetle1.py)",
     ("beetle1_air", "death"): "burning up, PixMiniMax from text (air_beetle1.py)",
 }
 PROJECTILE = {

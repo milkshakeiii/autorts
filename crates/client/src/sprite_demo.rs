@@ -283,8 +283,7 @@ enum Act {
 }
 
 impl Act {
-    /// Its frames in each facing for a kind of unit, on the ground or in the air (no special
-    /// there).
+    /// Its frames in each facing for a kind of unit, on the ground or in the air.
     fn frames(self, s: &UnitSprites, air: bool) -> &[Vec<Frame>; 8] {
         match (self, air) {
             (Act::Ranged, false) => &s.attack,
@@ -292,12 +291,10 @@ impl Act {
             (Act::Special, false) => &s.special,
             (Act::Ranged, true) => &s.air_attack,
             (Act::Melee, true) => &s.air_melee,
-            (Act::Special, true) => &NO_FRAMES,
+            (Act::Special, true) => &s.air_special,
         }
     }
 }
-
-static NO_FRAMES: [Vec<Frame>; 8] = [const { Vec::new() }; 8];
 
 /// Attacks and work play at the rate the sprite test's previews showed them.
 const ACT_FPS: u32 = 10;
@@ -1259,8 +1256,8 @@ impl SpriteDemo {
     }
 
     /// The selected units that have a special stop and make it once, in place, facing the
-    /// way they face (`S`). So far only the Megabeast has one: its crest flares. Henry:
-    /// "Into the demo".
+    /// way they face (`S`). The Megabeast's crest flares (Henry: "Into the demo"); the
+    /// beetles glow, on the ground and in the air.
     pub fn special_selected(&mut self) {
         let ids = self.selected.clone();
         self.act(&ids, Act::Special);
@@ -1876,6 +1873,44 @@ mod tests {
             assert_eq!(d.world.units[i].pos, start, "in place");
             assert_eq!(d.frame(i), &d.sprites.units[k].stand[facing], "stands again");
             assert!(d.looks.iter().enumerate().all(|(j, l)| j == i || l.act.is_none()), "only the Megabeast flares");
+        }
+    }
+
+    /// S has a beetle in the air glow there (Henry, of both: "passes"): its special in the
+    /// air, every frame in order, in place, in every facing; then it beats its wings again.
+    #[test]
+    fn the_beetles_glow_in_the_air() {
+        for name in ["beetle2", "beetle1"] {
+            let mut d = SpriteDemo::new(false);
+            let id = d.ids_of(name)[0];
+            let i = d.world.units.iter().position(|u| u.id == id).unwrap();
+            let k = d.world.units[i].kind;
+            assert!(d.sprites.units[k].air_special.iter().all(|m| m.len() == 8), "{name} in every facing");
+            d.selected = vec![id];
+            d.fly_selected();
+            while d.looks[i].wing != Wing::Up {
+                d.step();
+            }
+            for _ in 0..30 {
+                d.step();
+            }
+            for facing in 0..8 {
+                (d.looks[i].facing, d.looks[i].want) = (facing, facing);
+                d.special_selected();
+                let start = d.world.units[i].pos;
+                let s = d.sprites.units[k].air_special[facing].clone();
+                let mut shown = Vec::new();
+                for _ in 0..(s.len() as u32 * TICKS_PER_SECOND / ACT_FPS + 2) {
+                    d.step();
+                    if d.looks[i].act.is_some() {
+                        shown.push(s.iter().position(|m| m == d.frame(i)).expect("a special frame in the air"));
+                    }
+                }
+                shown.dedup();
+                assert_eq!(shown, (0..s.len()).collect::<Vec<_>>(), "{name}: every frame, in order, facing {facing}");
+                assert_eq!(d.world.units[i].pos, start, "{name} in place");
+                assert!(d.sprites.units[k].fly[facing].contains(d.frame(i)), "{name} beats its wings again, facing {facing}");
+            }
         }
     }
 

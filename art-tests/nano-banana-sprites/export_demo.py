@@ -236,8 +236,10 @@ def beetle1_made(facing: str) -> tuple[np.ndarray, list[np.ndarray], None, dict]
 
 
 # The flying form's animations, by the names the demo knows them: the passed clips (anim_beetle2.py's
-# f6 draws) and the landing (land_beetle2.py's drawn frames, the bridge's in the end).
-FLY_ANIMS = {"fly": "hover", "air_attack": "air_ranged", "air_melee": "air_melee", "air_death": "air_death"}
+# f6 draws; its special in the air, Henry: "2x2 special: passes") and the landing (land_beetle2.py's
+# drawn frames, the bridge's in the end).
+FLY_ANIMS = {"fly": "hover", "air_attack": "air_ranged", "air_melee": "air_melee", "air_special": "air_special",
+             "air_death": "air_death"}
 
 
 def flier(facing: str) -> tuple[dict[str, list[np.ndarray]], tuple[float, float]]:
@@ -259,8 +261,10 @@ def flier(facing: str) -> tuple[dict[str, list[np.ndarray]], tuple[float, float]
 
 
 # The 1x1's, from air_beetle1.py's draws (the flying loop facing north and south-east the tries
-# Henry picked; the slingshot drawn from its rig) and land_beetle1.py's landing.
-FLY_ANIMS1 = {"fly": "hover", "air_attack": "shot", "air_melee": "air_melee", "air_death": "air_death"}
+# Henry picked; the slingshot drawn from its rig; its special in the air, Henry: "1x1 special:
+# passes") and land_beetle1.py's landing.
+FLY_ANIMS1 = {"fly": "hover", "air_attack": "shot", "air_melee": "air_melee", "air_special": "air_special",
+              "air_death": "air_death"}
 
 
 def flier1(facing: str) -> tuple[dict[str, list[np.ndarray]], tuple[float, float]]:
@@ -656,7 +660,7 @@ def main() -> None:
         "#    spot: its shot frames are turns, clockwise from pointing east, and its hit plays a",
         "#    frame every TICKS_PER_HIT_FRAME ticks; without this line it's lobbed and tumbles)",
         "# flier NAME PX_PER_S",
-        "#   (it flies too, this fast: its fly, land, air_attack, air_melee and air_death frames,",
+        "#   (it flies too, this fast: its fly, land, air_attack, air_melee, air_special and air_death frames,",
         "#    held by the ground point under it; its take-off is its landing played backwards)",
         "# team BLUE_FIRST N RED_FIRST",
         "#   (the team band's palette entries, and their red twins for the second side)",

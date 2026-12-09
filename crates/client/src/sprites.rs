@@ -94,11 +94,13 @@ pub struct UnitSprites {
     /// A flier's speed in the air, world pixels a second; 0 for a unit that doesn't fly.
     pub fly_speed: f32,
     /// A flier's flying form, held by the ground point under it: its wing beats, looped; its
-    /// landing (played backwards, its take-off); its attacks in the air; its death there.
+    /// landing (played backwards, its take-off); its attacks and special in the air; its death
+    /// there.
     pub fly: [Vec<Frame>; 8],
     pub land: [Vec<Frame>; 8],
     pub air_attack: [Vec<Frame>; 8],
     pub air_melee: [Vec<Frame>; 8],
+    pub air_special: [Vec<Frame>; 8],
     pub air_death: [Vec<Frame>; 8],
 }
 
@@ -257,6 +259,7 @@ impl SpriteSet {
                         "land" => &mut units[u].land[fi],
                         "air_attack" => &mut units[u].air_attack[fi],
                         "air_melee" => &mut units[u].air_melee[fi],
+                        "air_special" => &mut units[u].air_special[fi],
                         "air_death" => &mut units[u].air_death[fi],
                         other => return Err(bad(&format!("unknown animation {other}"))),
                     };
@@ -376,13 +379,13 @@ mod tests {
         assert!(s.units[1].jump.iter().all(|j| !j.is_empty()));
         assert!(s.units[2].jump.iter().all(|j| j.is_empty()));
         assert!(s.units[3..].iter().all(|u| u.jump.iter().all(|j| j.is_empty())));
-        // Only the beetles fly: they beat their wings, land, attack and die in the air. The
+        // Only the beetles fly: they beat their wings, land, attack, glow and die in the air. The
         // 2x2's horn flies straight, in 16 turns; the 1x1's stone flies straight too, one
         // frame for every heading.
         assert!(s.units[..3].iter().all(|u| !u.flies()));
         for b in &s.units[3..] {
             assert!(b.flies(), "{}", b.name);
-            for anims in [&b.fly, &b.land, &b.air_attack, &b.air_melee, &b.air_death] {
+            for anims in [&b.fly, &b.land, &b.air_attack, &b.air_melee, &b.air_special, &b.air_death] {
                 assert!(anims.iter().all(|a| a.len() >= 4), "{}", b.name);
             }
             assert!(b.straight.is_some() && !b.hit.is_empty(), "{}", b.name);

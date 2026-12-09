@@ -14,8 +14,10 @@ hover, the legs hanging and the wings spread and beating, pinned to the flying p
     python air_beetle1.py draw KIND.. [DIR ..]  # PixMiniMax from TEXT (hover, air_melee, air_death, air_special,
                                                # air_work), from the
                                                # flying picture; default the 5 facings
+    python air_beetle1.py seeds KIND DIR SEED..  # KIND from TEXT drawn again, tries by seed: OUT/<kind>_s<seed>/
     python air_beetle1.py steady north SEED..  # the flying loop drawn again from STEADY, tries by seed: OUT/hover_s<seed>/
-    python air_beetle1.py tries [DIR]          # previews/beetle1_hover_<dir>_tries.gif: the loop's draws side by side
+    python air_beetle1.py tries [DIR [KIND]]   # previews/beetle1_<kind>_<dir>_tries.gif: a kind's draws side by side
+                                               # (default the flying loop)
     python air_beetle1.py gif KIND..           # previews/beetle1_<kind>.gif, all eight facings, the west side flipped
     python air_beetle1.py rig                  # previews/beetle1_rig_air_shot.png and .gif: the air shot's stick figures
     python air_beetle1.py draw_shot DIR..      # PixelLab draws the air shot from its rig (3 generations a facing):
@@ -97,8 +99,17 @@ TEXT["air_work_r3"] = ("keeps flying in place while its two legs, hanging below 
                        "turn, one reaching forward and down while the other swings back, over and over in a steady "
                        "rhythm; its wings keep beating; the slingshot and the stick stay in its upper hands; its "
                        "body stays level; it stays on the same spot in the air; no other effects")
+# Henry, of the third (2026-12-09): "instead, the legs should scoop up toward the body. east one got
+# garbled; inner shell become wing, outer shell became tail". So the fourth scoops, both legs together,
+# and still names nothing on the ground; facing east it is drawn on other seeds too (`seeds`).
+TEXT["air_work_r4"] = ("keeps flying in place while, again and again, its two legs, hanging below its body, reach "
+                       "down and then scoop up toward its body together, swinging forward and up and folding in "
+                       "close under its belly, then drop back down; its legs stay empty; its wings keep beating; "
+                       "the slingshot and the stick stay in its upper hands; its body stays level; it stays on the "
+                       "same spot in the air; no other effects")
 LOOPS = {"hover": True, "air_melee": True, "air_death": False, "air_special": True,
-         "air_work": True, "air_work_r2": True, "air_work_r3": True}  # does it end back on the flying picture?
+         "air_work": True, "air_work_r2": True, "air_work_r3": True,
+         "air_work_r4": True}  # does it end back on the flying picture?
 # Henry, of the flying loop (2026-12-08): "Flying looks good except for north which jumps up and down
 # too much." Claude's measure: north's body moves 2 px, as the other facings' do, but up and down
 # twice in the loop where theirs go once. Facing north it is drawn again from STEADY, at one height,
@@ -118,14 +129,17 @@ STEADY = {"north": ("hovers in place in the air at one steady height: its pale l
 # "try 3 for the the flying loop".
 PICK: dict[tuple[str, str], str] = {("hover", "north"): "hover_s3",
                                     ("hover", "south-east"): "hover_s3"}  # (kind, facing): the draw's folder under OUT
-# Its work in the air, Claude's pick: the third text in every facing, the only one with no clods.
-PICK.update({("air_work", d): "air_work_r3" for d in ("south", "south-east", "east", "north-east", "north")})
+# Its work in the air, Claude's pick: the fourth text, the scoop Henry asked for; facing east on seed
+# 3, which keeps the wing case upright (the first seed tipped it back to beat like a wing, as the third
+# text's east turned it into one).
+PICK.update({("air_work", d): "air_work_r4" for d in ("south", "south-east", "north-east", "north")})
+PICK[("air_work", "east")] = "air_work_r4_s3"
 RIGGED = {"shot"}  # drawn from a rig: every frame is the rig's, none of them the first frame
 GIFS = {"hover": ("flying loop", 0, 3), "air_melee": ("melee in the air, the stick", 0, 2),
         "air_death": ("death in the air, burning up", 8, 1),
         "shot": ("ranged in the air, the slingshot", 0, 2),
         "air_special": ("special in the air, the antennae and stick glow", 0, 1),
-        "air_work": ("work in the air, scraping with its legs", 0, 3)}  # title, frames held empty after, plays
+        "air_work": ("work in the air, scooping with its legs", 0, 3)}  # title, frames held empty after, plays
 
 
 def fly_file(d: str) -> Path:
@@ -160,6 +174,12 @@ def draw_text(kinds: list[str], directions: list[str] | None = None) -> None:
     for kind in kinds:
         for d in directions or DIRS5:
             _draw(kind, d, TEXT[kind], kind)
+
+
+def draw_seeds(kind: str, d: str, seeds: list[int]) -> None:
+    """A kind from TEXT facing d, a try for each seed: OUT/<kind>_s<seed>/<facing>/."""
+    for s in seeds:
+        _draw(kind, d, TEXT[kind], f"{kind}_s{s}", s)
 
 
 def draw_steady(d: str, seeds: list[int]) -> None:
@@ -352,11 +372,14 @@ def figure(im: Image.Image | None, d: str, k: int | None, scale: int = 3, box: t
     return L.draw(im, d, keypoints(d, k), scale, box, rig(d), sides(d))
 
 
-def tries_gif(d: str = "north", scale: int = 4, plays: int = 3) -> Path:
-    """One facing's flying loop, the first draw and each try from STEADY, side by side, at 10 fps."""
+def tries_gif(d: str = "north", kind: str = "hover", scale: int = 4, plays: int = 3) -> Path:
+    """One facing's kind (the flying loop, or a text such as air_work_r4), the first draw and each try
+    by seed (from STEADY, or `seeds`), side by side, at 10 fps."""
     m = R.MIRROR.get(d, d)
-    tries = ["hover"] + sorted((q.parent.name for q in OUT.glob(f"hover_s*/{m}") if q.is_dir()),
-                               key=lambda t: int(t.rsplit("_s", 1)[-1]))
+    base = kind.split("_r")[0]  # the kind PICK knows it by
+    who = "Henry's" if base == "hover" else "Claude's"
+    tries = [kind] + sorted((q.parent.name for q in OUT.glob(f"{kind}_s*/{m}") if q.is_dir()),
+                            key=lambda t: int(t.rsplit("_s", 1)[-1]))
     font = ImageFont.truetype("arial.ttf", 16)
     x0, y0, x1, y1 = BOX
     cw, ch = (x1 - x0) * scale, (y1 - y0) * scale
@@ -369,18 +392,19 @@ def tries_gif(d: str = "north", scale: int = 4, plays: int = 3) -> Path:
     for k in range(max(len(s) for s in seqs) * plays):
         f = Image.new("RGB", (len(tries) * (cw + pad) + pad, top + ch + 22 + pad), (30, 30, 30))
         dr = ImageDraw.Draw(f)
-        dr.text((pad, 6), f"1x1 beetle, flying loop facing {d}: the first draw and the tries from steady text. "
+        how = "the tries from steady text" if base == "hover" else "the same text on other seeds"
+        dr.text((pad, 6), f"1x1 beetle, {GIFS[base][0]}, facing {d}: the first draw and {how}. "
                 f"x{scale}, 10 fps.", fill=(240, 240, 240), font=font)
         for i, (t, s) in enumerate(zip(tries, seqs)):
             cx = pad + i * (cw + pad)
-            name = "first draw" if t == "hover" else f"try {t.rsplit('_s', 1)[-1]}"
-            pick = " (Henry's pick)" if PICK.get(("hover", m)) == t else ""
+            name = "first draw" if t == kind else f"{'try' if base == 'hover' else 'seed'} {t.rsplit('_s', 1)[-1]}"
+            pick = f" ({who} pick)" if PICK.get((base, m), base) == t else ""
             dr.text((cx + 2, top), name + pick, fill=(200, 200, 160), font=font)
             cell = Image.new("RGBA", (CANVAS, CANVAS), (150, 125, 90, 255))
             cell.alpha_composite(s[k % len(s)])
             f.paste(cell.crop(BOX).resize((cw, ch), Image.NEAREST).convert("RGB"), (cx, top + 22))
         frames.append(f)
-    path = HERE / "previews" / f"beetle1_hover_{d}_tries.gif"
+    path = HERE / "previews" / f"beetle1_{base}_{d}_tries.gif"
     frames[0].save(path, save_all=True, append_images=frames[1:], duration=100, loop=0)
     print(path, frames[0].size, len(frames), "frames")
     return path
@@ -543,11 +567,14 @@ if __name__ == "__main__":
     if cmd == "draw":
         args = sys.argv[2:]
         draw_text([a for a in args if a in TEXT], [a for a in args if a not in TEXT] or None)
+    elif cmd == "seeds":
+        args = sys.argv[2:]
+        draw_seeds(args[0], args[1], [int(a) for a in args[2:]])
     elif cmd == "steady":
         args = sys.argv[2:]
         draw_steady(next((a for a in args if not a.isdigit()), "north"), [int(a) for a in args if a.isdigit()] or [1])
     elif cmd == "tries":
-        tries_gif(*sys.argv[2:3])
+        tries_gif(*sys.argv[2:4])
     elif cmd == "gif":
         for k in sys.argv[2:] or list(TEXT):
             gif(k)

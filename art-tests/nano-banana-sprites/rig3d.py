@@ -683,7 +683,7 @@ def posed(phase: float | None, act: str = "walk", d: str | None = None) -> dict[
     phase, facing d; standing if None."""
     if phase is None or act == "walk":
         return skeleton(phase)
-    if act == "jump":
+    if act in ("jump", "jump_north"):
         return jump_skeleton(phase)
     depth = DIG_DEPTH.get(MIRROR.get(d, d), 1.0)
     if act == "dig":
@@ -768,7 +768,7 @@ def keypoints(d: str, phase: float | None = None, act: str = "walk") -> list[dic
     if rest is not None:  # pinned to the picture; the rig supplies the movement
         mv = motion(d, phase, act) if phase is not None else {n: (0.0, 0.0) for n in pts}
         pts = {n: (rest[n][0] + mv[n][0], rest[n][1] + mv[n][1], pts[n][2]) for n in pts}
-    if act == "jump" and phase is not None and rest is not None:
+    if act in ("jump", "jump_north") and phase is not None and rest is not None:
         pts = keep_hidden(d, pts, rest)
     g = ground_near(d, j)
     legs = leg_sides(d)
@@ -884,7 +884,7 @@ def gait_gif() -> None:
 # preview's name.
 ACTS = {"dig": ("The dig (work)", WORK_ACT, "dig", "north lunges"),
         "gore": ("The gore (melee attack)", GORE_ACT, "gore", "north lunges"),
-        "jump": ("The jump", {}, "jump", "in place, as the game moves it across the cliff")}
+        "jump": ("The jump", {"north": "jump_north"}, "jump", "in place, as the game moves it across the cliff")}
 HOLD = {"jump": 4}  # standing frames before each play in the previews, for an act that plays once
 
 
@@ -968,6 +968,11 @@ JUMP_ACTION = ("jumps in place: crouches low on its six legs, springs up into th
                "off and then folding up under its body, comes down front first with its legs reaching down, lands "
                "heavily on all six feet and settles back to the starting pose; it stays on the same spot; no other "
                "effects")
+# Facing north the same jump, in the dig's lunge's words, without the head or the nose: words for
+# the head facing north drew a face on its rump.
+JUMP_NORTH_ACTION = ("jumps in place: crouches low on its six legs, springs up into the air, its legs pushing off and "
+                     "then folding up under its body, comes down with its legs reaching down, lands heavily on all six "
+                     "feet and settles back to the starting pose; it stays on the same spot; no other effects")
 GORE_ACTION = ("a vicious gore: rears back, drives its head down and lunges forward, then rips its tusks savagely "
                "upward with a twist of its head, and settles back to the starting pose; its six feet stay planted; "
                "no dirt, no dust, no blood, no other effects")
@@ -976,7 +981,7 @@ GORE_LUNGE_ACTION = ("rears back, then lunges forward violently and settles back
 # Each act's text: (description, action).
 TEXTS = {"dig": (DIG_DESC, DIG_ACTION), "lunge": (LUNGE_DESC, LUNGE_ACTION),
          "gore": (GORE_DESC, GORE_ACTION), "gore_lunge": (LUNGE_DESC, GORE_LUNGE_ACTION),
-         "jump": (DIG_DESC, JUMP_ACTION)}
+         "jump": (DIG_DESC, JUMP_ACTION), "jump_north": (LUNGE_DESC, JUMP_NORTH_ACTION)}
 
 
 def animate_act(kind: str, directions: list[str]) -> None:
@@ -1043,8 +1048,9 @@ def drawn_gif(kind: str) -> None:
     for k in order:
         sheet = Image.new("RGBA", (CANVAS * S * 4, CANVAS * S * 2 + 30), (60, 60, 70, 255))
         dr = ImageDraw.Draw(sheet)
-        dr.text((8, 6), f"{title}, drawn by PixelLab from the 3D rig, every facing (the west side mirrored; "
-                f"north lunges).  " + ("Standing." if k is None else f"Frame {k}."), fill="white", font=font)
+        dr.text((8, 6), f"{title}, drawn by PixelLab from the 3D rig, every facing (the west side mirrored"
+                + ("; north lunges" if ACTS[kind][1].get("north", "").endswith("lunge") else "") + ").  "
+                + ("Standing." if k is None else f"Frame {k}."), fill="white", font=font)
         for n, d in enumerate(DIRS8):
             src = MIRROR.get(d, d)
             im = Image.open(STANCE / f"{src}.png" if k is None else OUT / kind / src / f"{kind}_{k}.png").convert("RGBA")

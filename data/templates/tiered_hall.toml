@@ -65,7 +65,7 @@ time = 5.0
 
 [[unit.ability]]
 kind = "gather"
-name = "Gather matter"
+name = "Gather energy"
 resource = "energy"
 sharing = "one_per_node"
 deposit = "carry_back"

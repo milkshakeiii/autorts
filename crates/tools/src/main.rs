@@ -290,9 +290,29 @@ fn templates() -> ExitCode {
             }
         }
     }
+    let mut raised: Vec<Vec<String>> = Vec::new();
+    for (_, f, _) in &mut made {
+        raised.push(fit(f, &levers, &rules));
+    }
+    // The openings to start with, cut from the full examples, come first.
+    let mut openings: Vec<(String, Faction, String)> = Vec::new();
+    for (from, keep, name, about) in autorts_sim::templates::OPENINGS {
+        let Some((file, full, _)) = made.iter().find(|(_, f, _)| f.faction.name == from) else {
+            eprintln!("no example {from} to cut an opening from");
+            return ExitCode::FAILURE;
+        };
+        let mut f = autorts_sim::templates::opening(full, keep, name, about);
+        let items = f.units.len() + f.buildings.iter().map(|b| 1 + b.research.len()).sum::<usize>();
+        if items != keep.len() {
+            eprintln!("{name}: kept {items} items of the {} asked for", keep.len());
+            return ExitCode::FAILURE;
+        }
+        raised.insert(openings.len(), fit(&mut f, &levers, &rules));
+        openings.push((format!("{file}_opening"), f, header(&format!("data/templates/examples/{file}.toml, cut down to its opening"))));
+    }
+    let made: Vec<(String, Faction, String)> = openings.into_iter().chain(made.into_iter().map(|(n, f, h)| (n.to_string(), f, h))).collect();
     let mut ok = true;
-    for (i, (name, mut f, head)) in made.into_iter().enumerate() {
-        let raised = fit(&mut f, &levers, &rules);
+    for (i, ((name, f, head), raised)) in made.into_iter().zip(raised).enumerate() {
         let problems: Vec<String> = check_faction(&f, &rules).into_iter().filter(|p| p.kind != autorts_sim::check::Kind::CostRule).map(|p| p.to_string()).collect();
         // The base in its shape, with every socket empty.
         let (shape, about) = autorts_sim::templates::SHAPES[i];

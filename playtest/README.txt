@@ -50,8 +50,8 @@ where you design a faction of your own. Its units and buildings are
 rectangles; click one to see all its numbers in the panel on the right.
 
 Sockets (the main way, from now on): until you've saved a faction, the
-screen opens on an empty base, a set of rectangles named only for their
-shape ("Hall", "Worker", "Production 1", "Unit 5", "Research 3"). Each
+screen opens on a small empty base, a set of rectangles named only for their
+shape ("Hall", "Worker", "Production 1", "Unit 2", "Research 1"). Each
 rectangle is a socket: what it
 is (unit, building or research), its wires, and how many start in play are
 fixed, and each has a most it can be worth in points (shown as "8/25", with
@@ -63,10 +63,13 @@ filled first says which. Empty it to take it out again. Dragging a number
 stops at the socket's maximum; a lower cost leaves less room, a higher one
 more. With nothing selected, the panel shows how full every socket is.
 
-Open... lists the four bases (Add-ons, One hall, Three gates, Tiered hall),
-then each one's example, filled in from the real team whose shape it has:
-Brood War's Terran, Zerg and Protoss, and Warcraft III's Humans. An
-example's sockets each say what they were in the real game.
+Open... lists the bases, with how many sockets each has: two small ones to
+start with (One gate, about 11 sockets, and Two techs, 10), then four full
+teams' worth (Add-ons, One hall, Three gates, Tiered hall, 40 to 50). Then
+each one's example, filled in from the real team whose shape it has: the
+openings of Brood War's Terran (up to the Academy) and Zerg (up to the
+Hydralisk Den), then Brood War's Terran, Zerg and Protoss, and Warcraft
+III's Humans. An example's sockets each say what they were in the real game.
 
 Colors: the squares at the top right of the canvas pick the team color, and
 a unit's panel has its skin beside a preview. For now the preview is a

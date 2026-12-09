@@ -1,0 +1,303 @@
+# A socket template, made by `cargo run -p autorts-tools -- templates` from data/templates/examples/brood_war_terran.toml, cut down to its opening.
+# Don't edit it by hand: change that, and make it again.
+
+[faction]
+name = "Brood War Terran opening"
+template = "Brood War Terran opening"
+template_about = "StarCraft: Brood War (1998), the Terran up to the Academy: Marines from the Barracks, then Firebats and Medics once there's an Academy; SCVs that stay to build."
+
+[[unit]]
+id = "scv"
+name = "SCV"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+start_count = 4
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 71
+
+[unit.socket]
+max = 70.0
+about = "Brood War's SCV: walks, 60 HP; melee 5 every 0.63s, hits ground; gathers matter and energy; 4 at the start."
+
+[[unit.attack]]
+type = "melee"
+damage = 5.0
+cooldown = 1.0
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "build"
+name = "Build"
+mode = "stays"
+buildings = [
+    "command_center",
+    "supply_depot",
+    "refinery",
+    "barracks",
+    "academy",
+]
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather matter"
+resource = "matter"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 3.15
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather energy"
+resource = "energy"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 1.55
+at = "refinery"
+
+[[unit]]
+id = "marine"
+name = "Marine"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 25.0
+about = "Brood War's Marine: walks, 40 HP; ranged 6 every 0.63s at range 4, hits ground and air."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "firebat"
+name = "Firebat"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["academy"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 20.0
+about = "Brood War's Firebat: walks, 50 HP; special 16 every 0.92s, hits ground, in an area; Stim."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "medic"
+name = "Medic"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["academy"]
+
+[unit.mana]
+start = 50.0
+max = 200.0
+regen = 0.75
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 15.0
+about = "Brood War's Medic: walks, 60 HP; no attack; Heal."
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[building]]
+id = "command_center"
+name = "Command Center"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+supply_provided = 10.0
+dropoff = [
+    "matter",
+    "energy",
+]
+trains = ["scv"]
+start_count = 1
+
+[building.cost]
+matter = 339
+
+[building.socket]
+max = 25.0
+about = "Brood War's Command Center: trains SCV; resources are brought here; gives 10 supply; 1500 HP."
+
+[[building]]
+id = "supply_depot"
+name = "Supply Depot"
+hp = 1000.0
+size = [
+    3,
+    2,
+]
+sight = 8.0
+supply_provided = 8.0
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 10.0
+about = "Brood War's Supply Depot: gives 8 supply; 500 HP."
+
+[[building]]
+id = "refinery"
+name = "Refinery"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+on_node = "energy"
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Refinery: built on an energy node; 750 HP."
+
+[[building]]
+id = "barracks"
+name = "Barracks"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+trains = [
+    "marine",
+    "firebat",
+    "medic",
+]
+requires = ["command_center"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Barracks: trains Marine, Firebat, Medic and Ghost; 1000 HP."
+
+[[building]]
+id = "academy"
+name = "Academy"
+hp = 1000.0
+size = [
+    3,
+    2,
+]
+sight = 8.0
+requires = ["barracks"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Brood War's Academy: unlocks what requires it; 600 HP."
+
+[[building.research]]
+id = "u238_shells"
+name = "U-238 Shells"
+time = 63.0
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["marine"]
+stat = "range"
+add = 1.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's U-238 Shells: +1 range for Marine."
+
+[[building.research]]
+id = "caduceus_reactor"
+name = "Caduceus Reactor"
+time = 104.58
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["medic"]
+stat = "max_mana"
+add = 50.0
+
+[building.research.socket]
+max = 5.0
+about = "Brood War's Caduceus Reactor: +50 maximum mana for Medic."

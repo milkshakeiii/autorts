@@ -70,7 +70,7 @@ rate = 1.2
 
 [[unit.ability]]
 kind = "gather"
-name = "Gather matter"
+name = "Gather energy"
 resource = "energy"
 sharing = "multiples_ok"
 max_per_node = 3
@@ -473,8 +473,8 @@ range = 4.0
 targets = "ground"
 
 [[unit]]
-id = "starting_unit_1"
-name = "Starting unit 1"
+id = "supply_unit_1"
+name = "Supply unit 1"
 health = 50.0
 speed = 3.0
 movement = ["fly"]
@@ -558,7 +558,7 @@ trains = [
     "unit_8",
     "unit_9",
     "unit_10",
-    "starting_unit_1",
+    "supply_unit_1",
 ]
 production_slots = 3
 start_count = 1
@@ -569,7 +569,7 @@ matter = 290
 
 [building.socket]
 max = 35.0
-about = "1 start in play; built by Worker; trains Starting unit 1, Unit 1, Unit 10, Unit 2, Unit 5, Unit 8, Unit 9 and Worker; upgrades into Hall II; required first for Tech 1 and Tech 2; holds Research 1, Research 2 and Research 3; starts as a drop-off; starts giving supply."
+about = "1 start in play; built by Worker; trains Supply unit 1, Unit 1, Unit 10, Unit 2, Unit 5, Unit 8, Unit 9 and Worker; upgrades into Hall II; required first for Tech 1 and Tech 2; holds Research 1, Research 2 and Research 3; starts as a drop-off; starts giving supply."
 empty = true
 
 [[building.research]]
@@ -597,13 +597,13 @@ matter = 150
 energy = 150
 
 [[building.research.effects]]
-units = ["starting_unit_1"]
+units = ["supply_unit_1"]
 stat = "speed"
 add = 1.86
 
 [building.research.socket]
 max = 5.0
-about = "In Hall; requires Hall II; improves Starting unit 1."
+about = "In Hall; requires Hall II; improves Supply unit 1."
 empty = true
 
 [[building.research]]
@@ -617,13 +617,13 @@ matter = 150
 energy = 150
 
 [[building.research.effects]]
-units = ["starting_unit_1"]
+units = ["supply_unit_1"]
 stat = "sight"
 add = 2.0
 
 [building.research.socket]
 max = 5.0
-about = "In Hall; requires Hall II; improves Starting unit 1."
+about = "In Hall; requires Hall II; improves Supply unit 1."
 empty = true
 
 [[building]]
@@ -1010,7 +1010,7 @@ units = [
     "unit_5",
     "unit_6",
     "unit_7",
-    "starting_unit_1",
+    "supply_unit_1",
     "unit_8",
 ]
 stat = "defense"
@@ -1018,7 +1018,7 @@ add = 10.0
 
 [building.research.socket]
 max = 5.0
-about = "In Tech 4; improves Starting unit 1, Unit 5, Unit 6, Unit 7 and Unit 8."
+about = "In Tech 4; improves Supply unit 1, Unit 5, Unit 6, Unit 7 and Unit 8."
 empty = true
 
 [[building]]

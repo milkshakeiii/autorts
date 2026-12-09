@@ -421,7 +421,10 @@ impl Editor {
     }
 
     fn open_list(&self) -> Vec<(String, Source)> {
-        let mut v: Vec<(String, Source)> = templates::base_names().into_iter().enumerate().map(|(i, n)| (format!("NEW: {} (EMPTY SOCKETS)", n.to_uppercase()), Source::Base(i))).collect();
+        // The bases, the small ones first, saying how many sockets each has.
+        let mut v: Vec<(String, Source)> = (0..templates::BASES.len())
+            .filter_map(|i| templates::base(i).map(|b| (format!("NEW: {} ({} EMPTY SOCKETS)", b.faction.name.to_uppercase(), templates::sockets(&b).len()), Source::Base(i))))
+            .collect();
         v.extend(templates::example_names().into_iter().enumerate().map(|(i, n)| (format!("EXAMPLE: {} (FILLED IN)", n.to_uppercase()), Source::Example(i))));
         v.push(("NEW FREE-FORM: THE MINIMAL KIT (UNDER DEVELOPMENT)".to_string(), Source::New));
         v.push(("FREE-FORM: A COPY OF TERRAN".into(), Source::Builtin(0)));
@@ -2467,7 +2470,7 @@ mod tests {
     fn panel_edits_cant_make_an_invalid_item() {
         let replays = temp_dir("fuzz");
         let mut rng = Rng::new(std::env::var("FUZZ_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(11));
-        for src in [Source::Builtin(0), Source::Builtin(1), Source::New, Source::Example(1), Source::Example(3)] {
+        for src in [Source::Builtin(0), Source::Builtin(1), Source::New, Source::Example(3), Source::Example(5)] {
             let mut e = Editor::open_last(&replays);
             e.open(&src);
             // With an upgrade in it, whose size and placement follow along
@@ -2533,8 +2536,8 @@ mod tests {
         // The examples: real teams, filled in.
         let mut e = Editor::open_last(&replays);
         let list = e.open_list();
-        assert!(list.iter().any(|(l, s)| l == "EXAMPLE: BROOD WAR TERRAN (FILLED IN)" && *s == Source::Example(0)), "{list:?}");
-        e.open(&Source::Example(0));
+        assert!(list.iter().any(|(l, s)| l == "EXAMPLE: BROOD WAR TERRAN (FILLED IN)" && *s == Source::Example(2)), "{list:?}");
+        e.open(&Source::Example(2));
         assert!(e.sockets());
         assert!(!e.top_buttons().iter().any(|b| b.0 == Top::AddUnit), "no new rectangles");
         let marine = Node::Unit("marine".into());
@@ -2624,8 +2627,11 @@ mod tests {
     fn a_base_starts_empty_and_is_filled_in_socket_by_socket() {
         let replays = temp_dir("bases");
         let mut e = Editor::open_last(&replays);
-        assert_eq!(e.faction.faction.name, "Add-ons");
-        assert!(e.open_list()[0].0 == "NEW: ADD-ONS (EMPTY SOCKETS)");
+        // Henry, 2026-12-09: "the full faction-size sockets are a bit too
+        // intimidating at first": a small one first.
+        assert_eq!(e.faction.faction.name, "One gate");
+        let list: Vec<String> = e.open_list().into_iter().map(|(l, _)| l).collect();
+        assert_eq!(list[..3], ["NEW: ONE GATE (11 EMPTY SOCKETS)", "NEW: TWO TECHS (10 EMPTY SOCKETS)", "NEW: ADD-ONS (46 EMPTY SOCKETS)"]);
         assert!(e.report.items.is_empty(), "nothing's in the team");
         assert_eq!(e.report.team, 0.0);
         // Play wants what starts in play first.

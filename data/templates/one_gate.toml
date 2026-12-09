@@ -1,0 +1,314 @@
+# A socket base, made by `cargo run -p autorts-tools -- templates` from the example brood_war_terran_opening.
+# Don't edit it by hand: change that, and make it again.
+
+[faction]
+name = "One gate"
+template = "One gate"
+template_about = "A small one to start with: one production building, a tech building that opens up two of its three units, and a worker that stays to build. The start of Brood War's Terran, up to the Academy (an example in Open...)."
+
+[[unit]]
+id = "worker"
+name = "Worker"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+start_count = 4
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 71
+
+[unit.socket]
+max = 70.0
+about = "4 start in play; trained at Hall; builds Hall, Node building, Production 1, Supply 1 and Tech 1; gathers inside Node building."
+empty = true
+
+[[unit.attack]]
+type = "melee"
+damage = 5.0
+cooldown = 1.0
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "build"
+name = "Build"
+mode = "stays"
+buildings = [
+    "hall",
+    "supply_1",
+    "node_building",
+    "production_1",
+    "tech_1",
+]
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather matter"
+resource = "matter"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 3.15
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather energy"
+resource = "energy"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 1.55
+at = "node_building"
+
+[[unit]]
+id = "unit_1"
+name = "Unit 1"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 25.0
+about = "Trained at Production 1; improved by Research 1."
+empty = true
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "unit_2"
+name = "Unit 2"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["tech_1"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 20.0
+about = "Trained at Production 1; requires Tech 1."
+empty = true
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "unit_3"
+name = "Unit 3"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["tech_1"]
+
+[unit.mana]
+start = 50.0
+max = 200.0
+regen = 0.75
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 15.0
+about = "Trained at Production 1; requires Tech 1; improved by Research 2."
+empty = true
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[building]]
+id = "hall"
+name = "Hall"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+supply_provided = 10.0
+dropoff = [
+    "matter",
+    "energy",
+]
+trains = ["worker"]
+start_count = 1
+
+[building.cost]
+matter = 339
+
+[building.socket]
+max = 25.0
+about = "1 start in play; built by Worker; trains Worker; required first for Production 1; starts as a drop-off; starts giving supply."
+empty = true
+
+[[building]]
+id = "supply_1"
+name = "Supply 1"
+hp = 1000.0
+size = [
+    3,
+    2,
+]
+sight = 8.0
+supply_provided = 8.0
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 10.0
+about = "Built by Worker; starts giving supply."
+empty = true
+
+[[building]]
+id = "node_building"
+name = "Node building"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+on_node = "energy"
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Built by Worker; starts on an energy node."
+empty = true
+
+[[building]]
+id = "production_1"
+name = "Production 1"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+trains = [
+    "unit_1",
+    "unit_2",
+    "unit_3",
+]
+requires = ["hall"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Built by Worker; requires Hall; trains Unit 1, Unit 2 and Unit 3; required first for Tech 1."
+empty = true
+
+[[building]]
+id = "tech_1"
+name = "Tech 1"
+hp = 1000.0
+size = [
+    3,
+    2,
+]
+sight = 8.0
+requires = ["production_1"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Built by Worker; requires Production 1; required first for Unit 2 and Unit 3; holds Research 1 and Research 2."
+empty = true
+
+[[building.research]]
+id = "research_1"
+name = "Research 1"
+time = 63.0
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["unit_1"]
+stat = "range"
+add = 1.0
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 1; improves Unit 1."
+empty = true
+
+[[building.research]]
+id = "research_2"
+name = "Research 2"
+time = 104.58
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["unit_3"]
+stat = "max_mana"
+add = 50.0
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 1; improves Unit 3."
+empty = true

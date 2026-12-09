@@ -18,11 +18,16 @@
 //! filled ("Out until filled"). The examples are the same teams with the real
 //! names, every socket filled.
 //!
+//! Two small ones come first, "to start with" (Henry, 2026-12-09: "the full
+//! faction-size sockets are a bit too intimidating at first"): the openings
+//! of Brood War's Terran (up to the Academy) and Zerg (up to the Hydralisk
+//! Den), cut from the full examples with their wires and maximums.
+//!
 //! `tools templates` makes the files: the examples in
 //! `data/templates/examples/` (Brood War's Terran and Zerg from `data/`, Zerg
-//! with Lair, Hive and Greater Spire as upgrades as in Brood War, and the
-//! others from hand-written outlines in `data/templates/outlines/`), and a
-//! base from each in `data/templates/`.
+//! with Lair, Hive and Greater Spire as upgrades as in Brood War, the others
+//! from hand-written outlines in `data/templates/outlines/`, and the openings
+//! cut from Terran and Zerg), and a base from each in `data/templates/`.
 
 use std::collections::BTreeMap;
 
@@ -33,7 +38,9 @@ use crate::edit;
 use crate::points::{Kind, Levers, Report, report, snap_costs};
 
 /// The bases, with every socket empty, as made by `tools templates`.
-pub const BASES: [&str; 4] = [
+pub const BASES: [&str; 6] = [
+    include_str!("../../../data/templates/one_gate.toml"),
+    include_str!("../../../data/templates/two_techs.toml"),
     include_str!("../../../data/templates/add_ons.toml"),
     include_str!("../../../data/templates/one_hall.toml"),
     include_str!("../../../data/templates/three_gates.toml"),
@@ -41,7 +48,9 @@ pub const BASES: [&str; 4] = [
 ];
 
 /// The examples: real teams in the bases' shapes, every socket filled.
-pub const EXAMPLES: [&str; 4] = [
+pub const EXAMPLES: [&str; 6] = [
+    include_str!("../../../data/templates/examples/brood_war_terran_opening.toml"),
+    include_str!("../../../data/templates/examples/brood_war_zerg_opening.toml"),
     include_str!("../../../data/templates/examples/brood_war_terran.toml"),
     include_str!("../../../data/templates/examples/brood_war_zerg.toml"),
     include_str!("../../../data/templates/examples/brood_war_protoss.toml"),
@@ -50,7 +59,9 @@ pub const EXAMPLES: [&str; 4] = [
 
 /// The bases' names and what shape each is, as base `i` and example `i` have
 /// it: (name, about).
-pub const SHAPES: [(&str, &str); 4] = [
+pub const SHAPES: [(&str, &str); 6] = [
+    ("One gate", "A small one to start with: one production building, a tech building that opens up two of its three units, and a worker that stays to build. The start of Brood War's Terran, up to the Academy (an example in Open...)."),
+    ("Two techs", "A small one to start with: every unit comes from the hall, each tech building opening one up; a worker used up by what it builds, and a unit that gives supply. The start of Brood War's Zerg, up to the Hydralisk Den (an example in Open...)."),
     ("Add-ons", "Three production buildings, each with tech buildings of its own to open up its units, and a worker that stays to build. The shape of Brood War's Terran (an example in Open...)."),
     ("One hall", "Every unit comes from one building, which upgrades twice to open up the later ones; a worker used up by what it builds. The shape of Brood War's Zerg (an example in Open...)."),
     ("Three gates", "Three production buildings, opened up by a long chain of tech buildings; a worker that starts a building and leaves. The shape of Brood War's Protoss (an example in Open...)."),
@@ -159,6 +170,51 @@ pub fn playable(f: &Faction) -> Faction {
         }
     }
     toml::to_string(&v).ok().and_then(|t| Faction::parse(&t).ok()).unwrap_or_else(|| f.clone())
+}
+
+/// The openings to start with: which example each is cut from (by name),
+/// what it keeps, its name and what it was.
+pub const OPENINGS: [(&str, &[&str], &str, &str); 2] = [
+    (
+        "Brood War Terran",
+        &["command_center", "scv", "supply_depot", "refinery", "barracks", "marine", "academy", "firebat", "medic", "u238_shells", "caduceus_reactor"],
+        "Brood War Terran opening",
+        "StarCraft: Brood War (1998), the Terran up to the Academy: Marines from the Barracks, then Firebats and Medics once there's an Academy; SCVs that stay to build.",
+    ),
+    (
+        "Brood War Zerg",
+        &["hatchery", "drone", "overlord", "extractor", "spawning_pool", "metabolic_boost", "zergling", "hydralisk_den", "grooved_spines", "hydralisk"],
+        "Brood War Zerg opening",
+        "StarCraft: Brood War (1998), the Zerg up to the Hydralisk Den: Zerglings and Hydralisks hatch at the Hatchery once their tech building is up; Drones are used up by what they build; Overlords give supply.",
+    ),
+];
+
+/// The start of a real team: an example cut down to the items in `keep`,
+/// with whatever in them pointed at the rest left out. Its sockets, wires and
+/// maximums are the example's.
+pub fn opening(example: &Faction, keep: &[&str], name: &str, about: &str) -> Faction {
+    let mut f = example.clone();
+    let out = |id: &str, s: &mut Option<Socket>| {
+        if !keep.contains(&id)
+            && let Some(s) = s
+        {
+            s.empty = true;
+        }
+    };
+    for u in &mut f.units {
+        out(&u.id, &mut u.socket);
+    }
+    for b in &mut f.buildings {
+        out(&b.id, &mut b.socket);
+        for r in &mut b.research {
+            out(&r.id, &mut r.socket);
+        }
+    }
+    let mut f = playable(&f);
+    f.faction.name = name.to_string();
+    f.faction.template = Some(name.to_string());
+    f.faction.template_about = Some(about.to_string());
+    f
 }
 
 /// Every unit, building and research line, as nodes.
@@ -618,6 +674,8 @@ pub fn abstract_base(example: &Faction, name: &str, about: &str) -> Faction {
         let builds = u.abilities.iter().any(|a| matches!(a, Ability::Build { .. }));
         let role = if u.start_count > 0 && builds {
             "Worker".to_string()
+        } else if u.supply_provided > 0.0 {
+            format!("Supply unit {}", next("supply unit"))
         } else if u.start_count > 0 {
             format!("Starting unit {}", next("starting"))
         } else {
@@ -653,12 +711,17 @@ pub fn abstract_base(example: &Faction, name: &str, about: &str) -> Faction {
     for u in &mut f.units {
         u.name = by_id.get(&u.id).cloned().unwrap_or_else(|| u.id.clone());
         for a in &mut u.abilities {
-            if let Ok(kind) = Value::try_from(&*a).map(|x| x.get("kind").and_then(Value::as_str).unwrap_or("").to_string()) {
-                // The plain ability's name, or its kind's.
-                let name = edit::default_ability(&kind).map(|p| p.name().to_string()).unwrap_or_else(|| {
-                    let k = kind.replace('_', " ");
-                    format!("{}{}", k.get(..1).unwrap_or("").to_uppercase(), k.get(1..).unwrap_or(""))
-                });
+            if let Ok(v) = Value::try_from(&*a) {
+                let kind = v.get("kind").and_then(Value::as_str).unwrap_or("").to_string();
+                // The plain ability's name, or its kind's; gathering says what.
+                let resource = v.get("resource").and_then(Value::as_str).filter(|_| kind == "gather");
+                let name = match resource {
+                    Some(r) => format!("Gather {r}"),
+                    None => edit::default_ability(&kind).map(|p| p.name().to_string()).unwrap_or_else(|| {
+                        let k = kind.replace('_', " ");
+                        format!("{}{}", k.get(..1).unwrap_or("").to_uppercase(), k.get(1..).unwrap_or(""))
+                    }),
+                };
                 set_ability_name(a, &name);
             }
         }
@@ -964,8 +1027,8 @@ mod tests {
     fn the_templates_are_sound_and_up_to_date() {
         let (levers, rules) = setup();
         let names = example_names();
-        assert_eq!(names, ["Brood War Terran", "Brood War Zerg", "Brood War Protoss", "Warcraft III Human"]);
-        assert_eq!(base_names(), ["Add-ons", "One hall", "Three gates", "Tiered hall"]);
+        assert_eq!(names, ["Brood War Terran opening", "Brood War Zerg opening", "Brood War Terran", "Brood War Zerg", "Brood War Protoss", "Warcraft III Human"]);
+        assert_eq!(base_names(), ["One gate", "Two techs", "Add-ons", "One hall", "Three gates", "Tiered hall"]);
         for (i, text) in EXAMPLES.iter().enumerate() {
             let f = Faction::parse(text).unwrap_or_else(|e| panic!("{}: {e}", names[i]));
             assert_eq!(f.faction.template.as_deref(), Some(names[i].as_str()));
@@ -978,9 +1041,14 @@ mod tests {
             assert_eq!(over(&f, &rep), Vec::new(), "{}", names[i]);
             // Nothing's changed since the files were made.
             let mut again = match i {
-                0 => from_real(&Faction::parse(TERRAN_TOML).unwrap(), &names[0], f.faction.template_about.as_deref().unwrap(), "Brood War", &levers, &rules),
-                1 => from_real(&brood_war_zerg(&Faction::parse(ZERG_TOML).unwrap()), &names[1], f.faction.template_about.as_deref().unwrap(), "Brood War", &levers, &rules),
-                2 => from_outline(include_str!("../../../data/templates/outlines/brood_war_protoss.toml")).unwrap(),
+                0 | 1 => {
+                    let (from, keep, name, about) = OPENINGS[i];
+                    let full = (0..EXAMPLES.len()).filter_map(example).find(|e| e.faction.name == from).unwrap();
+                    opening(&full, keep, name, about)
+                }
+                2 => from_real(&Faction::parse(TERRAN_TOML).unwrap(), &names[2], f.faction.template_about.as_deref().unwrap(), "Brood War", &levers, &rules),
+                3 => from_real(&brood_war_zerg(&Faction::parse(ZERG_TOML).unwrap()), &names[3], f.faction.template_about.as_deref().unwrap(), "Brood War", &levers, &rules),
+                4 => from_outline(include_str!("../../../data/templates/outlines/brood_war_protoss.toml")).unwrap(),
                 _ => from_outline(include_str!("../../../data/templates/outlines/warcraft_3_human.toml")).unwrap(),
             };
             fit(&mut again, &levers, &rules);
@@ -1007,7 +1075,7 @@ mod tests {
     #[test]
     fn an_example_keeps_the_real_teams_wires() {
         let (levers, rules) = setup();
-        for (real, i) in [(Faction::parse(TERRAN_TOML).unwrap(), 0), (brood_war_zerg(&Faction::parse(ZERG_TOML).unwrap()), 1)] {
+        for (real, i) in [(Faction::parse(TERRAN_TOML).unwrap(), 2), (brood_war_zerg(&Faction::parse(ZERG_TOML).unwrap()), 3)] {
             let t = example(i).unwrap();
             assert_eq!(edit::wires(&t), edit::wires(&real));
             let starts = |f: &Faction| f.units.iter().map(|u| u.start_count).chain(f.buildings.iter().map(|b| b.start_count)).collect::<Vec<_>>();
@@ -1019,15 +1087,42 @@ mod tests {
                 }
             }
         }
-        let z = example(1).unwrap();
+        let z = example(3).unwrap();
         assert_eq!(z.building("hatchery").unwrap().upgrades, ["lair"]);
         assert_eq!(z.building("lair").unwrap().upgrades, ["hive"]);
         assert_eq!(z.building("spire").unwrap().upgrades, ["greater_spire"]);
         assert!(z.building("lair").unwrap().dropoff.len() == 2, "a Lair is still a Hatchery");
-        let h = example(3).unwrap();
+        let h = example(5).unwrap();
         assert_eq!(h.building("town_hall").unwrap().upgrades, ["keep"]);
         assert_eq!(h.building("scout_tower").unwrap().upgrades, ["guard_tower", "cannon_tower", "arcane_tower"]);
         assert_eq!(h.unit("peasant").unwrap().start_count, 5);
+    }
+
+    /// An opening is the start of its full example: the same sockets and
+    /// wires, cut off, small enough to start with, and still playable from
+    /// what it has (a worker that builds every building in it).
+    #[test]
+    fn an_opening_is_the_start_of_a_real_team() {
+        for (i, (from, keep, _, _)) in OPENINGS.iter().enumerate() {
+            let o = example(i).unwrap();
+            let full = (0..EXAMPLES.len()).filter_map(example).find(|e| e.faction.name == *from).unwrap();
+            let (all_wires, all_starts, all_sockets) = fixed(&full);
+            let (wires, starts, sockets) = fixed(&o);
+            for (k, s) in &sockets {
+                assert_eq!(all_sockets.get(k), Some(s), "{from}: {k:?} as in the full team");
+            }
+            for w in &wires {
+                assert!(all_wires.contains(w), "{from}: {w:?}");
+            }
+            for st in &starts {
+                assert!(all_starts.contains(st), "{from}: {st:?}");
+            }
+            assert_eq!(sockets.len(), keep.len());
+            assert!((9..=11).contains(&keep.len()), "small");
+            let names: Vec<String> = base(i).unwrap().buildings.iter().map(|b| b.name.clone()).collect();
+            assert!(names.iter().any(|n| n == "Hall") && names.iter().any(|n| n == "Node building"), "{names:?}");
+        }
+        assert!(base(1).unwrap().units.iter().any(|u| u.name == "Supply unit 1"), "the Overlord's socket");
     }
 
     /// What a socket was for is said from the real thing in an example, and
@@ -1036,7 +1131,7 @@ mod tests {
     fn a_socket_says_what_it_was_or_what_shape_it_is() {
         let t = example(0).unwrap();
         assert_eq!(t.unit("marine").unwrap().socket.as_ref().unwrap().about, "Brood War's Marine: walks, 40 HP; ranged 6 every 0.63s at range 4, hits ground and air.");
-        let h = base(3).unwrap();
+        let h = base(5).unwrap();
         let names: Vec<&str> = h.buildings.iter().map(|b| b.name.as_str()).collect();
         assert!(names.contains(&"Hall") && names.contains(&"Hall II") && names.contains(&"Hall III"), "{names:?}");
         assert!(["IIa", "IIb", "IIc"].iter().all(|s| names.iter().any(|n| n.ends_with(s))), "the tower's three upgrades: {names:?}");

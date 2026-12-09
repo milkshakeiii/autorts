@@ -65,6 +65,7 @@ STRIKE = 4
 SOURCE = {
     ("megabeast", "stand"): "rig3d.py's standing pictures",
     ("megabeast", "walk"): "drawn from the 3D rig (rig3d.py)",
+    ("megabeast", "jump"): "a jump in place, drawn from the rig (rig3d.py's jump)",
     ("megabeast", "melee"): "the tusk gore, drawn from the rig",
     ("megabeast", "ranged"): "the crystal shot, PixMiniMax from text",
     ("megabeast", "special"): "the crest flaring, PixMiniMax from text",

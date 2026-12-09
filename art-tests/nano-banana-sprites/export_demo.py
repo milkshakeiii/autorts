@@ -86,7 +86,7 @@ UNITS = {
                      jump={"south": ("l2", "jump_r2"), "north": ("l2", "jump_r2"),
                            "south-east": ("l2", "jump"), "east": ("l2", "jump"), "north-east": ("l2", "jump")},
                      attack=("l2", "attack_r2_pmm"), death=("l2", "death_r2_pmm")),
-    # Six legs, no jump: it walks, and takes the ramps. PixelLab's template walk gave
+    # Six legs. PixelLab's template walk gave
     # each facing its own gait, and skel_walk.py's first try at one gait in every facing,
     # ("skel", "walk"), was "a huge disaster" (Henry). The walk drawn from one rig built
     # in 3D (rig3d.py, design/rigging.md) has one gait in every facing. Henry, on it:
@@ -105,7 +105,9 @@ UNITS = {
     # Its crystal shot's projectile and impact, from projectile.py: crystal 3, tumbling,
     # landing in impact 1 (Henry: "Impact 1").
     # Its death, drawn by PixMiniMax from text. Henry: "death gifs look good too".
-    "megabeast": dict(speed=36, size=4, tail_north=False, stand="rig3d", walk=("rig3d", "walk"), jump=None,
+    # Its jump, PixelLab drew from rig3d.py's rig in place, on the standing picture's canvas;
+    # the game moves it across the cliff. Henry: "It passes".
+    "megabeast": dict(speed=36, size=4, tail_north=False, stand="rig3d", walk=("rig3d", "walk"), jump=("rig3d", "jump"),
                       attack=("megabeast_se", "rig", "ranged"), work="dig", melee="gore",
                       special=("megabeast_se", "rig", "special"), death=("megabeast_se", "rig", "death"), shot=True),
     # The 2x2 beetle, whose animations Henry handed to Claude: its walk from the rig
@@ -155,7 +157,7 @@ def rig3d_walk(unit: str, facing: str) -> list[np.ndarray]:
 
 def rig3d_act(unit: str, facing: str, kind: str | None) -> list[np.ndarray] | None:
     """An act PixelLab drew from rig3d.py's rig on the standing picture's canvas, the dig (its
-    work) or the gore (its melee attack); None for none."""
+    work), the gore (its melee attack) or the jump; None for none."""
     if kind is None:
         return None
     d = RIG3D / f"{unit}_se" / "rig3d" / kind / facing
@@ -409,6 +411,7 @@ def unit_art(unit: str, cfg: dict) -> dict:
     effects = []
     straight = None
     made = {}
+    on_stand: dict[str, bool] = {}  # facing -> whether its jump is drawn on the standing picture's canvas
     for facing in MADE:
         tail = cfg["tail_north"] and facing == "north"
         if cfg.get("made") in ("beetle2", "beetle1"):
@@ -429,7 +432,8 @@ def unit_art(unit: str, cfg: dict) -> dict:
         else:
             walk = char(unit, wr)["anims"][(wk, facing)]
         js = source(cfg["jump"], facing)
-        jump = char(unit, js[0])["anims"][(js[1], facing)] if js else None
+        jump = (rig3d_act(unit, facing, js[1]) if js[0] == "rig3d" else char(unit, js[0])["anims"][(js[1], facing)])             if js else None
+        jump_on_stand = bool(js) and js[0] == "rig3d"
         # The Dinosaur's standing pictures are on a 96 px canvas, and facing south,
         # south-east, east and north-east its tail or nose runs off it. Henry: "this
         # is about the dinosaur's nose and tail getting cut off". Its jump's first
@@ -439,6 +443,7 @@ def unit_art(unit: str, cfg: dict) -> dict:
             stand = jump[0]
         acts = {name: act_frames(unit, cfg, facing, name, char) for name in ACTS}
         made[facing] = (stand, walk, jump, tail, acts)
+        on_stand[facing] = jump_on_stand
         if facing != "north" and facing != "north-east":
             s = measure_stride(walk, facing)
             strides[facing] = s if s else 4.0
@@ -459,8 +464,10 @@ def unit_art(unit: str, cfg: dict) -> dict:
         for i, f in enumerate(walk):
             frames.append((facing, "walk", i, f, wx, wy, tail))
         if jump:
-            jy = _feet(jump[0], tail)[1]
-            jx = body_x(jump[0])
+            # A jump drawn from rig3d.py's rig is on the standing picture's canvas: it stands
+            # where the standing picture does, as the rig's acts do. Otherwise, where its first
+            # frame's feet are.
+            jx, jy = (sx, sy) if on_stand.get(src) else (body_x(jump[0]), _feet(jump[0], tail)[1])
             for i, f in enumerate(jump):
                 frames.append((facing, "jump", i, f, jx, jy, tail))
         for name in ACTS:

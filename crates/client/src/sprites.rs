@@ -376,10 +376,8 @@ mod tests {
         assert!(s.prop("patch").is_some_and(|f| f.w > 0 && f.w <= 32 && f.h <= 32));
         // Every unit dies.
         assert!(s.units.iter().all(|u| u.death.iter().all(|d| !d.is_empty())));
-        // Only the scout and the Dinosaur jump.
-        assert!(s.units[0].jump.iter().all(|j| !j.is_empty()));
-        assert!(s.units[1].jump.iter().all(|j| !j.is_empty()));
-        assert!(s.units[2].jump.iter().all(|j| j.is_empty()));
+        // The scout, the Dinosaur and the Megabeast jump; the beetles fly over cliffs instead.
+        assert!(s.units[..3].iter().all(|u| u.jump.iter().all(|j| !j.is_empty())));
         assert!(s.units[3..].iter().all(|u| u.jump.iter().all(|j| j.is_empty())));
         // Only the beetles fly: they beat their wings, land, attack, glow and die in the air. The
         // 2x2's horn flies straight, in 16 turns; the 1x1's stone flies straight too, one

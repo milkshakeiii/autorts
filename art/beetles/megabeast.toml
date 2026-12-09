@@ -24,9 +24,16 @@ frames = 8
 play = "distance"
 stride = { S = 1.00, SE = 2.00, E = 2.91, NE = 2.00, N = 1.00 }
 
+# a jump in place, drawn from the rig (rig3d.py's jump)
+[jump]
+row = 10
+frames = 8
+play = "once"
+fps = 10
+
 # the tusk gore, drawn from the rig
 [melee]
-row = 10
+row = 15
 frames = 8
 play = "once"
 fps = 10
@@ -34,7 +41,7 @@ strike = 4
 
 # the crystal shot, PixMiniMax from text
 [ranged]
-row = 15
+row = 20
 frames = 8
 play = "once"
 fps = 10
@@ -44,21 +51,21 @@ from = { S = [-0.5, 0.0, 69.0], SE = [10.4, 0.0, 81.0], E = [13.5, 0.0, 67.0], N
 
 # the crest flaring, PixMiniMax from text
 [special]
-row = 20
+row = 25
 frames = 8
 play = "once"
 fps = 10
 
 # the dig, drawn from the rig
 [work]
-row = 25
+row = 30
 frames = 8
 play = "loop"
 fps = 10
 
 # PixMiniMax from text
 [death]
-row = 30
+row = 35
 frames = 8
 play = "once"
 fps = 10

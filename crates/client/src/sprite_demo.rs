@@ -27,8 +27,8 @@
 //! side against frogs (`battle`). The 1x1 beetle walks and flies the same way; its stone
 //! flies straight too.
 //!
-//! The scout and the Dinosaur jump cliffs (`jumps`); the Megabeast, which has no jump,
-//! takes the ramp. The sim doesn't know about jumps yet, so the demo plans a jumper's
+//! The scout, the Dinosaur and the Megabeast jump cliffs (`jumps`); the beetles fly over
+//! them. The sim doesn't know about jumps yet, so the demo plans a jumper's
 //! way and moves it itself from the last tile before a cliff to the first one past it,
 //! taking it out of the sim's hands meanwhile. The sim walks it the rest of the way.
 //! Cliffs facing north are drawn as the plateau's edge with its shadow at the foot, as
@@ -1484,7 +1484,7 @@ impl SpriteDemo {
         text(fb, x, y, "MOVEMENT DEMO: THE SPRITE TEST'S UNITS", palette::WHITE);
         text(fb, x, y + 14, "LEFT-CLICK OR DRAG: SELECT.  RIGHT-CLICK: MOVE.", palette::TEXT_DIM);
         text(fb, x, y + 26, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
-        text(fb, x, y + 38, "SCOUTS AND DINOSAURS JUMP CLIFFS; THE MEGABEAST TAKES THE RAMP.", palette::TEXT_DIM);
+        text(fb, x, y + 38, "SCOUTS, DINOSAURS AND THE MEGABEAST JUMP CLIFFS.", palette::TEXT_DIM);
         text(fb, x, y + 50, "THE MEGABEAST: F FIRES ITS CRYSTAL SHOT.  D GORES WITH ITS TUSKS (MELEE).", palette::TEXT_DIM);
         text(fb, x, y + 62, "S FLARES ITS CREST (ITS SPECIAL).  G WORKS (DIGS) UNTIL MOVED, OR G AGAIN.", palette::TEXT_DIM);
         text(fb, x, y + 74, "THE 2X2 BEETLE: T TAKES OFF OR LANDS.  F FIRES ITS HORN, D JABS, S GLOWS.", palette::TEXT_DIM);
@@ -2379,6 +2379,20 @@ mod tests {
         d.order(&ids, Pos::tile_center(25, 7));
         assert!(run_until_still(&mut d, "scout", 600) > 0);
         assert!(tiles_of(&d, "scout").iter().all(|&t| t == Tile::Low));
+    }
+
+    /// The Megabeast jumps too, now that it has a jump: up the plateau's east face, not by
+    /// the ramp, and down off it again.
+    #[test]
+    fn the_megabeast_jumps_up_onto_the_plateau_and_down_off_it() {
+        let mut d = SpriteDemo::new(false);
+        let ids = d.ids_of("megabeast");
+        d.order(&ids, Pos::tile_center(17, 6));
+        assert!(run_until_still(&mut d, "megabeast", 900) > 0, "it jumped");
+        assert!(tiles_of(&d, "megabeast").iter().all(|&t| t == Tile::High), "on the plateau");
+        d.order(&ids, Pos::tile_center(28, 12));
+        assert!(run_until_still(&mut d, "megabeast", 900) > 0, "it jumped down");
+        assert!(tiles_of(&d, "megabeast").iter().all(|&t| t == Tile::Low));
     }
 
     #[test]

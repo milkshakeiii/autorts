@@ -429,6 +429,13 @@ impl<'a> Tree<'a> {
         Tree { f, research, start, trainers, form_of, comes_from, upgraded_from }
     }
 
+    /// A free form, summon or merge, which goes with the unit it comes from:
+    /// one that costs nothing and isn't trained or in play at the start. (A
+    /// trained unit that costs nothing is under its minimum, not free.)
+    pub fn free(&self, u: &crate::data::Unit) -> bool {
+        u.cost.total() == 0 && u.start_count == 0 && !self.trainers.contains_key(u.id.as_str())
+    }
+
     /// Every building these need, with what those need in turn.
     pub fn closure<'b>(&self, needed: impl IntoIterator<Item = &'b str>) -> BTreeSet<&'a str> {
         let mut out = BTreeSet::new();
@@ -810,7 +817,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
     let none = BTreeSet::new();
     let mut items = Vec::new();
     for u in &f.units {
-        if u.cost.total() == 0 {
+        if tree.free(u) {
             continue; // free forms and summons go with their unit
         }
         let depth = tree.unit_depth(&u.id);
@@ -910,7 +917,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
             let mut touched = Vec::new();
             let researched: BTreeSet<&str> = [r.id.as_str()].into();
             for u in &f.units {
-                if u.cost.total() == 0 && !tree.form_of.iter().any(|(fid, _)| *fid == u.id) {
+                if tree.free(u) && !tree.form_of.iter().any(|(fid, _)| *fid == u.id) {
                     continue;
                 }
                 let (bc, ba, br) = unit_raw(l, &tree, &u.id, &none, &[]);

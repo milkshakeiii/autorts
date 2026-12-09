@@ -2680,6 +2680,40 @@ mod tests {
         assert!(!again.is_empty(&Node::Unit("worker".into())) && again.is_empty(&Node::Building(prod)));
     }
 
+    /// Henry, 2026-12-09: "some sort of bug happens when I fill in the 70
+    /// cost worker and then drag left on its matter slot. "1 problem" show up
+    /// and won't go away". A worker filled in alone builds nothing yet, which
+    /// isn't a problem; and a cost dragged down stops at its minimum, even
+    /// past 0 (at 0 it had counted as a free form, with no minimum).
+    #[test]
+    fn a_worker_alone_is_sound_and_its_cost_stops_at_its_minimum() {
+        let replays = temp_dir("worker-cost");
+        let mut e = Editor::open_last(&replays);
+        for b in 0..templates::BASES.len() {
+            e.open(&Source::Base(b));
+            for id in ["worker", "hall"] {
+                e.select(id);
+                let at = center(e.fill_rect());
+                click(&mut e, at);
+                assert!(!e.is_empty(&Node::Unit("worker".into())));
+                assert!(e.problems.is_empty(), "{}: {:?}", e.faction.faction.name, e.problems);
+                let before = e.faction.unit("worker").unwrap().cost.matter;
+                let at = row_value(&e, "MATTER");
+                e.hover(Some(at));
+                e.left_down(at);
+                for step in 1..40 {
+                    e.hover(Some((at.0 - step * 10, at.1)));
+                }
+                e.left_up((at.0 - 400, at.1));
+                let worker = e.faction.unit("worker").unwrap();
+                assert!(worker.cost.matter > 0 && worker.cost.matter <= before, "{}: {} from {before}", e.faction.faction.name, worker.cost.matter);
+                let item = e.item(&Node::Unit("worker".into())).expect("it keeps its points");
+                assert!(item.points > 0.0 && !item.flags.iter().any(|f| matches!(f, Flag::Matter { .. })), "at its minimum: {:?}", item.flags);
+                assert!(e.problems.is_empty(), "{}: {:?}", e.faction.faction.name, e.problems);
+            }
+        }
+    }
+
     #[test]
     fn a_building_says_what_it_trains_and_who_builds_it() {
         let replays = temp_dir("links");
@@ -2778,3 +2812,4 @@ mod tests {
         }
     }
 }
+

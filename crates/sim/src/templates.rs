@@ -140,7 +140,9 @@ pub fn playable(f: &Faction) -> Faction {
                 abs.retain(|a| {
                     let waits = a.get("research").is_some_and(gone) || a.get("at").is_some_and(gone) || a.get("summons").and_then(|s| s.get("unit")).is_some_and(gone);
                     let into_gone = a.get("into").and_then(Value::as_array).is_some_and(|i| i.iter().all(gone));
-                    !waits && !into_gone
+                    // A worker whose buildings are all empty builds nothing yet.
+                    let builds_gone = a.get("buildings").and_then(Value::as_array).is_some_and(|i| !i.is_empty() && i.iter().all(gone));
+                    !waits && !into_gone && !builds_gone
                 });
                 for a in abs.iter_mut().filter_map(Value::as_table_mut) {
                     keep_list(a, "into");

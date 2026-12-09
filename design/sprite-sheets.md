@@ -130,6 +130,8 @@ A jump is made in place, and the game moves the unit. All of this passed Henry's
 
 ## 7. What a sheet should carry into the game (Claude's proposal)
 
+The format the game now takes a set's art in, with the ground point, strides, strike and launch frames in each unit form's manifest: [`sprite-format.md`](sprite-format.md).
+
 Each of these is measured in the test's [`check.py`](../art-tests/nano-banana-sprites/check.py) and could be computed when a sheet is imported, then judged in GIFs:
 - per animation and facing: the ground point (`_feet`, with the tail left out facing north) and the body's middle;
 - per walk and facing: the averaged ground point (`_feet_anchor`) and the stride;
@@ -867,6 +869,20 @@ The movement demo's export ([`export_demo.py`](../art-tests/nano-banana-sprites/
     - **Henry: "It passes"** (2026-12-08). The 1x1 beetle is done: on the ground, in the air, and in the demo.
   - **Claude's text for it:** upright on two sturdy legs; four arms, two a side, one pair above the other, the upper pair for the slingshot (one holds it, one pulls the band) and the lower for the stick; the 2x2's back (two smooth domed bone-white wing cases meeting in a seam, a shield plate over the neck, small violet crystal studs along the seam, one pure blue stripe for the team band); a small beetle head with two antennae and no horn.
   - **Its size** (*Claude's choice*): 34 px tall, a little taller than the scout (27), the other 1x1 unit, as its antennae and wing cases stand above its head.
+- **The beetle set's special and work in the air** (2026-12-09). Of the gaps the sheet format's index showed ([`sprite-format.md`](sprite-format.md)), Henry: "air special and work; the 1x1 flying beetle can work with its lowest legs. we don't need the 2x2 to have flying work for now."
+  - **Drawn from text** by PixMiniMax, from each flier's flying picture back to it, in the five drawn facings, as their other air clips were:
+    - the 1x1's special (`air_beetle1.py draw air_special`): its ground special, which Henry passed, in the air. The stick rises over its head while the antennae and stick glow pale violet;
+    - the 2x2's special (`anim_beetle2.py draw_fly6 air_special`): its ground special, the horn glow with a wiggle, in the air. Facing north only the horn's tip shows, and facing south the wiggle goes across the picture, as the ground special's texts said;
+    - the 1x1's work (`air_beetle1.py draw air_work`): its two legs, which hang below it, swinging back and forth in turn at its flying height.
+  - **The work took three texts** (*Claude's reads*):
+    - The first ("digging at the ground ... like a bird scratching in the dirt") kicked up dirt clods under its feet in four facings, despite "no dust". At flying height they'd float in mid-air.
+    - The second said the legs stay empty, with "no dirt, no clods, no stones". It drew clods in all five facings, east included. Naming dirt, even to forbid it, seems to bring it, as "scoops up a handful" did in the ground work.
+    - The third names nothing on the ground: the legs just swing in turn. It has no clods in any facing. *Claude's pick*: the third, in all five (`air_beetle1.py PICK`).
+  - ***Claude's reads* of what's in use:**
+    - The 1x1's special: facing north, an orange-red scrap, probably the slingshot, shows at its left side for four frames.
+    - The 1x1's work: the legs swing clearly facing south-east, east and north, and only a little facing south and north-east. Facing east the lower wing's dark edge, from the flying picture, comes and goes as it beats.
+    - The 2x2's special: the horn flashes a magenta-white star in every facing, like the ground special. Facing south the star is the largest, bigger than its head, and the wiggle hardly shows in any facing.
+  - [`previews/beetle1_air_special.gif`](../art-tests/nano-banana-sprites/previews/beetle1_air_special.gif), [`previews/beetle1_air_work.gif`](../art-tests/nano-banana-sprites/previews/beetle1_air_work.gif) and [`previews/beetle2_air_special.gif`](../art-tests/nano-banana-sprites/previews/beetle2_air_special.gif): the eight facings, the west side flipped, x3 (the 2x2's x2) at 10 fps. For Henry to judge. PixelLab: about 972 of 1038 used.
 - The Dinosaur's tail runs off its 96 px standing pictures facing south, south-east, east and north-east, and its nose facing east and north-east. Henry: "this is about the dinosaur's nose and tail getting cut off". The demo stands it in its jump's first frame there, drawn whole on a bigger canvas. But the walks and jumps were drawn from the cut pictures, and facing east and north-east PixelLab left the tail's end blunt in every frame. A unit's standing pictures need a canvas its whole body fits on, before anything is animated from them (the Megabeast's 112 px canvas was chosen "so the tusks aren't cut"). Henry won't fix this Dinosaur: "I think I'm going to want a dinosaur skin set. Let's just start from scratch with new dinosaurs at that time, noting to ourselves that we may want to let their tails overflow the functional size." ([`art.md`](art.md)).
 - The Dinosaur's drop off a north-facing cliff "still goes slightly too far off the clifif before jumping, but we're close."
 - Strides need an automatic measure (section 3).

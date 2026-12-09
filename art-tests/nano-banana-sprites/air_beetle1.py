@@ -11,7 +11,8 @@ wonky" and only the rig passed (rig_beetle1.py). Its rig is the ground shot's 3D
 hover, the legs hanging and the wings spread and beating, pinned to the flying picture's joints
 (land_beetle1.py's PIN_FLY).
 
-    python air_beetle1.py draw KIND.. [DIR ..]  # PixMiniMax from TEXT (hover, air_melee, air_death), from the
+    python air_beetle1.py draw KIND.. [DIR ..]  # PixMiniMax from TEXT (hover, air_melee, air_death, air_special,
+                                               # air_work), from the
                                                # flying picture; default the 5 facings
     python air_beetle1.py steady north SEED..  # the flying loop drawn again from STEADY, tries by seed: OUT/hover_s<seed>/
     python air_beetle1.py tries [DIR]          # previews/beetle1_hover_<dir>_tries.gif: the loop's draws side by side
@@ -60,11 +61,44 @@ TEXT = {
     "air_death": ("dies in the air: struck hard, it bursts into violet flame, its wings burn away, its shell blackens "
                   "and cracks, and it crumbles apart into ash and embers that scatter and fade, burning up in the sky "
                   "until nothing is left; it does not fall to the ground"),
+    # Henry (2026-12-09), of the index's gaps: "air special and work; the 1x1 flying beetle can work with
+    # its lowest legs". Its special in the air is the one Henry passed on the ground ("antennae and stick
+    # glow with a wiggle and lifting the stick"), its wings beating.
+    "air_special": ("casts its power while flying: it lifts the stick high over its head and holds it there while "
+                    "its two antennae and the stick glow soft pale violet and pulse twice, its body wiggling a little "
+                    "side to side; then the glow fades and it lowers the stick; its wings keep beating; the slingshot "
+                    "stays in its other upper hand; its two legs hang still; it stays on the same spot in the air; no "
+                    "other effects"),
+    # Its work in the air, with "its lowest legs": its two legs, which hang below it (Claude's read).
+    # It works at its flying height, as the game keeps it there, so the legs reach down and scrape.
+    "air_work": ("works the ground below it while flying: it stays at the same height in the air while its two legs "
+                 "reach down below its body and scrape back and forth in turn, kicking and digging at the ground "
+                 "under it like a bird scratching in the dirt; its wings keep beating; the slingshot and the stick "
+                 "stay in its upper hands; its body stays level; it stays on the same spot in the air; no dust, no "
+                 "other effects"),
 }
 FACES = {"north": ("It is seen from behind: its back is toward the viewer and it faces away, up the picture; it never "
                    "turns round. It "),
          "south": "It faces the viewer, down the picture, and keeps facing the viewer. It "}
-LOOPS = {"hover": True, "air_melee": True, "air_death": False}  # does it end back on the flying picture?
+# The first work (Claude's read): the legs scrape well, but facing south, south-east, north-east and
+# north it kicked up dirt clods under its feet, despite "no dust", which at flying height would float
+# in the air (Henry turned down "unwanted dirt" in the ground work too). As there, the words asked for
+# it ("digging at the ground ... scratching in the dirt"), so the second says the legs stay empty and
+# nothing is kicked up.
+TEXT["air_work_r2"] = ("works while flying: it stays at the same height in the air while its two legs reach down "
+                       "below its body and scrape back and forth in turn, one forward while the other goes back, "
+                       "like a bird scratching; its legs stay empty; nothing is kicked up, no dirt, no clods, no "
+                       "stones, no dust, no particles; its wings keep beating; the slingshot and the stick stay in "
+                       "its upper hands; its body stays level; it stays on the same spot in the air; no other "
+                       "effects")
+# The second (Claude's read) had clods in every facing, east too: naming dirt, even to forbid it, and
+# "scratching" seem to bring it. So the third names nothing on the ground: the legs swing in turn.
+TEXT["air_work_r3"] = ("keeps flying in place while its two legs, hanging below its body, swing back and forth in "
+                       "turn, one reaching forward and down while the other swings back, over and over in a steady "
+                       "rhythm; its wings keep beating; the slingshot and the stick stay in its upper hands; its "
+                       "body stays level; it stays on the same spot in the air; no other effects")
+LOOPS = {"hover": True, "air_melee": True, "air_death": False, "air_special": True,
+         "air_work": True, "air_work_r2": True, "air_work_r3": True}  # does it end back on the flying picture?
 # Henry, of the flying loop (2026-12-08): "Flying looks good except for north which jumps up and down
 # too much." Claude's measure: north's body moves 2 px, as the other facings' do, but up and down
 # twice in the loop where theirs go once. Facing north it is drawn again from STEADY, at one height,
@@ -84,10 +118,14 @@ STEADY = {"north": ("hovers in place in the air at one steady height: its pale l
 # "try 3 for the the flying loop".
 PICK: dict[tuple[str, str], str] = {("hover", "north"): "hover_s3",
                                     ("hover", "south-east"): "hover_s3"}  # (kind, facing): the draw's folder under OUT
+# Its work in the air, Claude's pick: the third text in every facing, the only one with no clods.
+PICK.update({("air_work", d): "air_work_r3" for d in ("south", "south-east", "east", "north-east", "north")})
 RIGGED = {"shot"}  # drawn from a rig: every frame is the rig's, none of them the first frame
 GIFS = {"hover": ("flying loop", 0, 3), "air_melee": ("melee in the air, the stick", 0, 2),
         "air_death": ("death in the air, burning up", 8, 1),
-        "shot": ("ranged in the air, the slingshot", 0, 2)}  # title, frames held empty after, plays
+        "shot": ("ranged in the air, the slingshot", 0, 2),
+        "air_special": ("special in the air, the antennae and stick glow", 0, 1),
+        "air_work": ("work in the air, scraping with its legs", 0, 3)}  # title, frames held empty after, plays
 
 
 def fly_file(d: str) -> Path:

@@ -721,6 +721,64 @@ for _k in F6_KINDS:
             CLIP_TEXT[f"{_k}_{F6}_{_d}"] = CLIP_TEXT[f"{_k}_r2_{_d}"]
 
 
+# Its special in the air (Henry, 2026-12-09: "air special and work ... we don't need the 2x2 to have
+# flying work for now"): the horn glow Henry passed on the ground, its wings beating. Facing north and
+# south the text says where the head is, as the air attacks' had to; facing south, which way the
+# wiggle goes, as the ground special's second text did.
+AIR_SPECIAL = ("uses its special power while flying: its horn glows bright violet-white and pulses with light twice, "
+               "while its whole body wiggles quickly from side to side; its wings keep beating; it stays on the "
+               "same spot in the air; then the glow fades and it settles back into the starting pose; no "
+               "projectile, no other effects")
+CLIP_TEXT["air_special"] = AIR_SPECIAL
+CLIP_TEXT[f"air_special_{F6}_north"] = BEHIND + NORTH_ONLY + "It " + AIR_SPECIAL.replace(
+    "its horn glows", "the tip of its horn glows")
+CLIP_TEXT[f"air_special_{F6}_south"] = FRONT + "It " + AIR_SPECIAL.replace(
+    "its whole body wiggles quickly from side to side",
+    "its whole body wiggles quickly from side to side, swaying left and right across the picture by a few pixels")
+AIR["air_special"] = True
+F6_KINDS = F6_KINDS + ("air_special",)
+GIFS["air_special"] = ("flying special, the horn glows and the body wiggles", 0, 1)
+
+
+def fly6_gif(kind: str, scale: int = 2, hold: int = 5) -> Path:
+    """previews/beetle2_<kind>.gif: one of the flying form's f6 clips in the 8 facings (the west side
+    flipped), each play from the flying picture held `hold` frames, at 10 fps."""
+    title, last, reps = GIFS[kind]
+    fr, names = {}, {}
+    for d in ck.DIRS:
+        src = MIRROR.get(d, d)
+        if not (CLIPS / f"{kind}_{F6}" / src / "0.png").exists():
+            continue
+        fly = np.asarray(Image.open(fly6_frame(src)).convert("RGBA"))
+        clip = _frames(CLIPS / f"{kind}_{F6}" / src)
+        seq = [fly] * hold + clip * reps + [clip[-1]] * last
+        fr[d] = [f[:, ::-1] for f in seq] if src != d else seq
+        names[d] = d if src == d else f"{d} ({ck.SHORT[src]} flipped)"
+    dirs = list(fr)
+    n = min(len(s) for s in fr.values())
+    H, W = fr[dirs[0]][0].shape[:2]
+    cols, TOP, PAD = 4, 22, 6
+    rows = -(-len(dirs) // cols)
+    cw, ch = W * scale, H * scale + TOP
+    big = ck.soldier.font(15)
+    out = []
+    for t in range(n):
+        im = Image.new("RGB", (cols * (cw + PAD) + PAD, rows * (ch + PAD) + PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        dr.text((PAD, 4), f"2x2 beetle, {title}, PixMiniMax from text. x{scale}, 10 fps", fill=(240, 240, 240), font=big)
+        for i, dd in enumerate(dirs):
+            x0, y0 = PAD + (i % cols) * (cw + PAD), 26 + PAD + (i // cols) * (ch + PAD)
+            dr.text((x0 + 2, y0 + 2), names[dd], fill=(200, 200, 160), font=big)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=ck.GROUND)
+            b = ck.up(fr[dd][t], scale)
+            im.paste(b, (x0, y0 + TOP), b)
+        out.append(im)
+    p = HERE / "previews" / f"beetle2_{kind}.gif"
+    ck.save_gif(out, p, 1000 // ck.FPS)
+    print(p, out[0].size, n, "frames")
+    return p
+
+
 def fly6_frame(d: str) -> Path:
     """The passed flying picture facing d on the landing's canvas: clips/start_fly6/<d>.png."""
     import land_beetle2 as L
@@ -978,5 +1036,6 @@ if __name__ == "__main__":
      "fly_set": fly_set_sheet,
      "draw_fly6": lambda: draw_fly6([a for a in args if a in F6_KINDS] or None, [a for a in args if a in ck.DIRS] or None),
      "air6_gif": lambda: air_gif(2, "beetle2_air_fly6.gif", USE_F6, " from the passed flying pictures"),
+     "fly6_gif": lambda: fly6_gif(args[0]),
      "flight6_gif": flight6_gif,
      "gif": lambda: gif(args[0])}.get(cmd, lambda: print(__doc__))()

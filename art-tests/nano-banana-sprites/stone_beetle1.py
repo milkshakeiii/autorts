@@ -8,6 +8,7 @@ by pixel here, in the violets of the beetle's own crystal studs, with no image m
 
     python stone_beetle1.py sheet     # previews/beetle1_stone_candidates.png: each stone and its burst, 1x and 8x
     python stone_beetle1.py flight    # previews/beetle1_stone_flight.gif: each stone fired facing south-east
+    python stone_beetle1.py facings ground|air  # previews/beetle1_stone_<ground|air>.gif: CHOSEN in all eight facings
 
 It leaves the slingshot's fork in the shot's release frame, where the rig puts the fork (on the
 ground rig_beetle1.py's frame2d, in the air air_beetle1.py's shot2d), its shadow on the ground
@@ -48,6 +49,12 @@ STONES = {
     "9 px, glowing core": [[DARK, MID, DARK], [MID, LILAC, MID], [DARK, MID, DARK]],
     "9 px, lit": [[BRIGHT, BRIGHTEST, MID], [BRIGHTEST, LILAC, MID], [MID, MID, DARK]],
 }
+
+
+# Henry, of the four: "i can't come up with an opinion, they all look fine to me" (2026-12-08). So
+# Claude's pick: the 9 px glowing core. At 1x the 4 px ones are a speck; of the 9 px, its dark
+# corners round it off, and its lilac core reads as the magic glow.
+CHOSEN = "9 px, glowing core"
 
 
 def stone(name: str) -> Image.Image:
@@ -163,6 +170,71 @@ def flight(d: str = "south-east", air: bool = False, scale: int = 3) -> Path:
     return path
 
 
+FACE_RANGE = 90  # how far it flies in the eight-facing previews, as the horn's do
+
+
+def facings_gif(air: bool, scale: int = 2) -> Path:
+    """previews/beetle1_stone_<ground|air>.gif: the beetle shoots CHOSEN in each of the eight facings
+    at a spot FACE_RANGE px off that way, at the game's 24 ticks a second; each lane is centred on
+    what it shows."""
+    import check as ck
+    s = stone(CHOSEN)
+    bursts = burst()
+    hold, after = 6, 14
+    ticks = max(1, round(FACE_RANGE / SPEED))
+    lanes = []
+    for d in L.DIRS8:
+        frames, held, fx, fy, gx, gy = shooter(d, air)
+        a = math.radians(ANGLE[d])
+        g0 = (gx, gy)
+        g1 = (gx + math.sin(a) * FACE_RANGE, gy + math.cos(a) * FACE_RANGE)
+        ys, xs = np.nonzero(np.max([f[..., 3] for f in frames + [held]], axis=0))
+        box = (min(xs.min(), g1[0] - 8), min(ys.min(), g1[1] - HIT - 8), max(xs.max(), g1[0] + 8), max(ys.max(), g1[1] + 4))
+        launch = hold + round(RELEASE * TICKS_PER_SECOND / ck.FPS)
+        name = d + (f" ({R.MIRROR[d]} flipped)" if d in R.MIRROR else "")
+        lanes.append(dict(frames=frames, held=held, fy=fy, height=gy - fy, g0=g0, g1=g1, launch=launch, box=box,
+                          name=name))
+    LW = int(max(l["box"][2] - l["box"][0] for l in lanes)) + 16
+    LH = int(max(l["box"][3] - l["box"][1] for l in lanes)) + 30
+    n = max(max(l["launch"] + ticks + len(bursts) * BURST_TICKS, hold + round(len(l["frames"]) * TICKS_PER_SECOND / ck.FPS))
+            for l in lanes) + after
+    font = ImageFont.truetype("arial.ttf", 12)
+    cols = 4
+    title = (f"1x1 beetle, the slingshot's stone ({CHOSEN}) {'from the air' if air else 'from the ground'}: "
+             f"{SPEED} px a tick, to a spot {FACE_RANGE} px off (x{scale})")
+    out = []
+    for t in range(n):
+        im = Image.new("RGBA", (cols * LW, 2 * LH + 18), (40, 40, 46, 255))
+        ImageDraw.Draw(im).text((6, 3), title, fill=(240, 240, 240), font=font)
+        for i, l in enumerate(lanes):
+            lane = Image.new("RGBA", (LW, LH), (150, 125, 90, 255))
+            ld = ImageDraw.Draw(lane)
+            ox = (LW - (l["box"][2] - l["box"][0])) / 2 - l["box"][0]
+            oy = (LH - 16 - (l["box"][3] - l["box"][1])) / 2 - l["box"][1]
+            k = (t - hold) * ck.FPS // TICKS_PER_SECOND
+            body = l["frames"][k] if 0 <= t - hold and k < len(l["frames"]) else l["held"]
+            lane.alpha_composite(Image.fromarray(np.ascontiguousarray(body)), (round(ox), round(oy)))
+            g0, g1 = l["g0"], l["g1"]
+            u = (t - l["launch"]) / ticks
+            if 0 <= u < 1:
+                sx, sy = ox + g0[0] + (g1[0] - g0[0]) * u, oy + g0[1] + (g1[1] - g0[1]) * u
+                lift = l["height"] + (HIT - l["height"]) * u
+                x0 = round(sx - s.width / 2)
+                ld.rectangle([x0, round(sy), x0 + s.width - 1, round(sy)], fill=SHADOW)
+                lane.alpha_composite(s, (x0, round(sy - lift - s.height / 2)))
+            elif 0 <= t - l["launch"] - ticks < len(bursts) * BURST_TICKS:
+                f = bursts[(t - l["launch"] - ticks) // BURST_TICKS]
+                lane.alpha_composite(f, (round(ox + g1[0] - f.width / 2), round(oy + g1[1] - HIT - f.height / 2)))
+            ld.text((4, LH - 15), l["name"], fill=(255, 255, 160), font=font)
+            im.alpha_composite(lane, (LW * (i % cols), 18 + LH * (i // cols)))
+        out.append(im.resize((im.width * scale, im.height * scale), Image.NEAREST).convert("RGB"))
+    ms = [round((k + 1) * 100 / TICKS_PER_SECOND) * 10 - round(k * 100 / TICKS_PER_SECOND) * 10 for k in range(n)]
+    path = HERE / "previews" / f"beetle1_stone_{'air' if air else 'ground'}.gif"
+    out[0].save(path, save_all=True, append_images=out[1:], duration=ms, loop=0, disposal=1)
+    print(path, out[0].size, n, "frames")
+    return path
+
+
 def sheet(scale: int = 8) -> Path:
     """previews/beetle1_stone_candidates.png: each stone at 1x on the ground's colour and at `scale`,
     then the burst's two frames."""
@@ -189,6 +261,8 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "sheet":
         sheet()
+    elif cmd == "facings":
+        facings_gif(sys.argv[2:3] == ["air"])
     elif cmd == "flight":
         flight(*(sys.argv[2:3] or ["south-east"]), air=sys.argv[3:4] == ["air"])
     else:

@@ -614,12 +614,14 @@ def gore_skeleton(phase: float, depth: float = 1.0, room: float = 1.0
 # from its hip (JUMP_LEG below it), and on the ground where it stands; each knee is placed by its
 # two-bone reach, bent out from the body as standing, so the legs keep their lengths. Claude's
 # numbers.
-JUMP_BODY = [0.0, -3.0, -6.0, 6.0, 10.0, 6.0, -5.0, -1.5]  # px the body rises (+) or sinks (-)
+JUMP_BODY = [0.0, -3.0, -6.0, 7.5, 10.0, 6.0, -5.0, -1.5]  # px the body rises (+) or sinks (-)
 JUMP_AIR = [False, False, False, True, True, True, False, False]  # off the ground
-JUMP_LEG = [27.0, 27.0, 27.0, 28.0, 23.0, 26.0, 27.0, 27.0]  # in the air, px a foot hangs below its hip
+JUMP_LEG = [27.0, 27.0, 27.0, 26.5, 23.0, 26.0, 27.0, 27.0]  # in the air, px a foot hangs below its hip
 JUMP_TUCK = [0.0, 0.0, 0.0, 0.1, 1.0, 0.3, 0.0, 0.0]  # how far the feet draw in toward the body, in the air
 JUMP_SWING = [0.0, 0.0, 0.0, -3.0, 0.0, 2.0, 0.0, 0.0]  # px the feet trail back (-), or reach forward (+)
-JUMP_PITCH = [0.0, -1.0, -2.0, 7.0, 3.0, -4.0, -2.0, -0.5]  # degrees, nose up (+) or down (-)
+JUMP_PITCH = [0.0, -1.0, -2.0, 6.0, 3.0, -4.0, -2.0, -0.5]  # degrees, nose up (+) or down (-)
+# Leaving the ground, the hind feet lift least; the demo counts a frame as in the air only if its
+# feet lift a quarter of their highest lift (jumps.rs), so they lift 3 px or more on the picture there.
 JUMP_HEAD = [0.0, 1.0, 2.0, -1.0, 0.0, 1.0, 2.0, 0.5]  # px the head dips (+) on its own, with the body's motion
 JUMP_TUCK_IN = 0.2  # the share of a foot's reach out from its hip it draws in, fully tucked
 # The way a knee bends: out from the body, as standing; in the air out and down, so the folded legs

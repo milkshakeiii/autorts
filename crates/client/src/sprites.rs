@@ -64,6 +64,10 @@ pub struct UnitSprites {
     pub size: u32,
     /// How far the unit moves per walk frame, in pixels, so its feet stay planted.
     pub stride: [f32; 8],
+    /// How far above a cliff's top its jumps arc, in pixels: 0 rises just to the top.
+    pub apex: f32,
+    /// How many of its jump's air frames show a second: 0 for the usual 10.
+    pub air_fps: f32,
     pub stand: [Frame; 8],
     pub walk: [Vec<Frame>; 8],
     pub jump: [Vec<Frame>; 8],
@@ -223,6 +227,11 @@ impl SpriteSet {
                         return Err(bad("frames must come in order"));
                     }
                     list.push(f);
+                }
+                "arc" if p.len() == 4 => {
+                    let u = find(&mut units, p[1])?;
+                    units[u].apex = num(2)?;
+                    units[u].air_fps = num(3)?;
                 }
                 "stride" if p.len() == 4 => {
                     let u = find(&mut units, p[1])?;

@@ -60,6 +60,10 @@ A TOML file, like the game's data in `data/`.
   - `fps`, for `loop` and `once`: 10 for every animation so far, as the previews and the demo play them.
 - **The walk** has `stride`: by facing, the px moved per frame. The game advances a walk by distance moved, so units of any speed keep their feet planted ([`art.md`](art.md)).
   - Facing north and north-east the body hides the feet, so those take south's and south-east's measures (`export_demo.measure_stride`).
+- **The jump** may have:
+  - `apex`: how far above the cliff's top its arc peaks, in px. Without it, a jump rises just to the top.
+  - `air_fps`: how many of its air frames show a second, so a taller arc hangs in the air. Without it, they play at its `fps`.
+  - The Megabeast's has `apex = 16` and `air_fps = 5`. Henry: "can you add more 'up' to the arc? aka make it a taller arc?"
 - **Melee** has `strike`: the frame its hit lands.
 - **Ranged** has:
   - `projectile`: a projectile's name in the set;

@@ -30,6 +30,8 @@ row = 10
 frames = 8
 play = "once"
 fps = 10
+apex = 16
+air_fps = 5
 
 # the tusk gore, drawn from the rig
 [melee]

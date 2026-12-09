@@ -5,10 +5,13 @@
 //!   quarter of the highest lift (and 2 px) are in the air. Before them, the crouch
 //!   frames play with the unit still; the first frame, a standing pose, is skipped.
 //!   Each crouch, air and first landing frame shows for 0.1 s (the mocks' 2 ticks at 20
-//!   a second), and any later landing frames 0.05 s.
+//!   a second), and any later landing frames 0.05 s. A unit may hold its air frames
+//!   longer, so a taller arc hangs in the air (the Megabeast's, at 5 a second).
 //! - **The path**: the unit moves only in the air. Over the ground it goes at an even
 //!   speed, and up or down it eases like a real jump (fast then slowing going up, slow
-//!   then falling going down). It carries half its walking speed through the air.
+//!   then falling going down). It carries half its walking speed through the air. A unit
+//!   with an apex arcs that far above the cliff's top (`arc`). Henry, of the Megabeast's:
+//!   "can you add more 'up' to the arc? aka make it a taller arc?"
 //! - **Takeoff and landing**, by the feet: see `plan`.
 //!
 //! The sim doesn't know about jumps yet (`FIRST_PLAYABLE.md`, Stage 7), so the
@@ -53,6 +56,12 @@ pub struct Timing {
 
 impl Timing {
     pub fn new(jump: &[Frame]) -> Timing {
+        Timing::with_air(jump, 0.0)
+    }
+
+    /// With its air frames shown `air_fps` a second; 0 for the usual 10.
+    pub fn with_air(jump: &[Frame], air_fps: f32) -> Timing {
+        let air_s = if air_fps > 0.0 { 1.0 / air_fps } else { FRAME_S };
         let n = jump.len();
         // How far each frame's feet are off the ground.
         let lift: Vec<f32> = jump.iter().map(|f| -(f.feet.yl + f.feet.yr) / 2.0).collect();
@@ -65,8 +74,8 @@ impl Timing {
         };
         let mut plan: Vec<(usize, f32)> = (1..a0).map(|i| (i, FRAME_S)).collect();
         let air_start = plan.len() as f32 * FRAME_S;
-        plan.extend((a0..=a1).map(|i| (i, FRAME_S)));
-        let air_len = (a1 - a0 + 1) as f32 * FRAME_S;
+        plan.extend((a0..=a1).map(|i| (i, air_s)));
+        let air_len = (a1 - a0 + 1) as f32 * air_s;
         plan.push(((a1 + 1).min(n - 1), FRAME_S));
         plan.extend((a1 + 2..n).map(|i| (i, LATER_S)));
         let mut shown = Vec::new();
@@ -244,17 +253,31 @@ pub struct JumpPath {
     pub height: (f32, f32),
     pub up: bool,
     pub facing: usize,
+    /// How far above the cliff's top the arc peaks, in pixels (`arc`).
+    pub apex: f32,
 }
 
 impl JumpPath {
     pub fn at(&self, s: f32) -> (f32, f32) {
-        let h = if self.up { 1.0 - (1.0 - s) * (1.0 - s) } else { s * s };
+        let end = if self.up { 1.0 } else { -1.0 };
+        let h = arc(end, self.apex / self.height.0.hypot(self.height.1), s) * end;
         (self.take.0 + self.ground.0 * s + self.height.0 * h, self.take.1 + self.ground.1 * s + self.height.1 * h)
     }
 
     pub fn land(&self) -> (f32, f32) {
         self.at(1.0)
     }
+}
+
+/// How high a jump is, `s` of the way through the air, in cliff heights: a fall under
+/// steady gravity from 0 to `end` (1 going up, -1 going down), peaking `apex` cliff heights
+/// above the higher end. With no apex, going up it slows to a stop at the top, `1 − (1 − s)²`,
+/// and going down it falls from a standstill, `−s²`.
+pub fn arc(end: f32, apex: f32, s: f32) -> f32 {
+    let top = end.max(0.0) + apex.max(0.0);
+    // a s² + b s, through `end` at 1, its highest point `top`.
+    let a = (end - 2.0 * top) - 2.0 * (top * (top - end)).sqrt();
+    a * s * s + (end - a) * s
 }
 
 fn lowest(fs: &[&Frame], f: impl Fn(&Frame) -> f32) -> f32 {
@@ -284,8 +307,10 @@ fn highest(fs: &[&Frame], f: impl Fn(&Frame) -> f32) -> f32 {
 /// On the low ground, where it walks up and crouches or lands and walks away, no part of
 /// it below the cliff's height reaches into the rock (`in_rock`): a long head or tail
 /// moves the takeoff or landing back from the cliff. `outline` gives a frame's opaque
-/// pixels, each as its x from the ground point and its height above it.
-pub fn plan(c: &Crossing, lateral: f32, speed: f32, jump: &[Frame], walk: &[Frame], timing: &Timing, outline: &dyn Fn(&Frame) -> Vec<(f32, f32)>) -> JumpPath {
+/// pixels, each as its x from the ground point and its height above it. `apex` is how far
+/// above the cliff's top it arcs, in pixels.
+#[allow(clippy::too_many_arguments)]
+pub fn plan(c: &Crossing, lateral: f32, speed: f32, jump: &[Frame], walk: &[Frame], timing: &Timing, apex: f32, outline: &dyn Fn(&Frame) -> Vec<(f32, f32)>) -> JumpPath {
     let (x, y) = (c.tile.0 as f32 * C, c.tile.1 as f32 * C);
     let n = jump.len();
     let d = CARRY * speed * timing.air_len;
@@ -347,7 +372,7 @@ pub fn plan(c: &Crossing, lateral: f32, speed: f32, jump: &[Frame], walk: &[Fram
             ((tx, lateral), (lx - tx, 0.0), (0.0, if c.down { C } else { -C }))
         }
     };
-    JumpPath { take, ground, height, up: !c.down, facing: c.facing() }
+    JumpPath { take, ground, height, up: !c.down, facing: c.facing(), apex }
 }
 
 /// Where a flier lands from a crossing east or west, its x: far enough past the cliff tile
@@ -510,7 +535,7 @@ mod tests {
         // A rock face facing south, at tile (5, 5): down lands the carried distance past it.
         let c = Crossing { face: Face::South, down: true, tile: (5, 5) };
         let t = Timing::new(&dino.jump[0]);
-        let p = plan(&c, 176.0, speed, &dino.jump[0], &dino.walk[0], &t, &out);
+        let p = plan(&c, 176.0, speed, &dino.jump[0], &dino.walk[0], &t, dino.apex, &out);
         let d = CARRY * speed * t.air_len;
         assert_eq!(p.take, (176.0, 160.0));
         let land = p.land();
@@ -520,7 +545,7 @@ mod tests {
         // East, down: it lands a tile south, past the column.
         let c = Crossing { face: Face::East, down: true, tile: (5, 5) };
         let t = Timing::new(&dino.jump[2]);
-        let p = plan(&c, 150.0, speed, &dino.jump[2], &dino.walk[2], &t, &out);
+        let p = plan(&c, 150.0, speed, &dino.jump[2], &dino.walk[2], &t, dino.apex, &out);
         assert!((p.land().1 - 182.0).abs() < 1e-3);
         assert!(p.take.0 + dino.jump[2][0].feet.x1 <= 160.0 + 1e-3, "the front foot is at the edge, not past it");
         assert!(p.land().0 > 192.0);
@@ -528,8 +553,39 @@ mod tests {
         // the cliff tile's south side.
         let c = Crossing { face: Face::North, down: true, tile: (5, 5) };
         let t = Timing::new(&dino.jump[4]);
-        let p = plan(&c, 176.0, speed, &dino.jump[4], &dino.walk[4], &t, &out);
+        let p = plan(&c, 176.0, speed, &dino.jump[4], &dino.walk[4], &t, dino.apex, &out);
         assert!(p.take.1 > 192.0 && p.land().1 < 192.0 && p.land().1 > 160.0, "{p:?}");
+    }
+
+    /// With no apex, a jump eases as before: up, slowing to a stop at the top; down, falling
+    /// from a standstill. With one, it rises past the top by the apex and comes down onto it,
+    /// or hops up by the apex before it falls; either way it ends where it did.
+    #[test]
+    fn an_apex_arcs_the_jump_over_the_top() {
+        for s in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            assert!((arc(1.0, 0.0, s) - (1.0 - (1.0 - s) * (1.0 - s))).abs() < 1e-5);
+            assert!((arc(-1.0, 0.0, s) + s * s).abs() < 1e-5);
+        }
+        let peak = |end: f32, apex: f32| (0..=1000).map(|i| arc(end, apex, i as f32 / 1000.0)).fold(f32::MIN, f32::max);
+        for (end, apex) in [(1.0, 0.5), (-1.0, 0.5), (1.0, 0.25), (-1.0, 0.25)] {
+            assert!((arc(end, apex, 1.0) - end).abs() < 1e-5, "it lands where it did");
+            assert!((peak(end, apex) - (f32::max(end, 0.0) + apex)).abs() < 1e-3, "it peaks by the apex over the top");
+        }
+        // On a path: a 16 px apex over a 32 px cliff, going up, peaks 48 px up.
+        let p = JumpPath { take: (0.0, 100.0), ground: (0.0, 0.0), height: (0.0, -32.0), up: true, facing: 4, apex: 16.0 };
+        let top = (0..=100).map(|i| p.at(i as f32 / 100.0).1).fold(f32::MAX, f32::min);
+        assert!((top - 52.0).abs() < 0.05 && (p.land().1 - 68.0).abs() < 1e-3, "{top}");
+    }
+
+    /// Air frames shown 5 a second stay up twice as long, and only they slow down.
+    #[test]
+    fn held_air_frames_hang_in_the_air_longer() {
+        let s = SpriteSet::test_units();
+        let jump = &s.units[1].jump[0];
+        let (usual, held) = (Timing::new(jump), Timing::with_air(jump, 5.0));
+        assert!((held.air_len - 2.0 * usual.air_len).abs() < 1e-5);
+        assert_eq!(held.air_start, usual.air_start);
+        assert!((held.total - usual.total - usual.air_len).abs() < 1e-5);
     }
 
     const PLATEAU: &str = "\

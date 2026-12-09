@@ -547,7 +547,7 @@ impl SpriteDemo {
         let timings = sprites
             .units
             .iter()
-            .map(|s| s.jump.iter().map(|j| (!j.is_empty()).then(|| Timing::new(j))).collect())
+            .map(|s| s.jump.iter().map(|j| (!j.is_empty()).then(|| Timing::with_air(j, s.air_fps))).collect())
             .collect();
         let hops = world.layers.iter().map(|l| jumps::hops(&world.map, l)).collect();
         let trips = vec![None; world.units.len()];
@@ -692,7 +692,7 @@ impl SpriteDemo {
         let f = hop.crossing.facing();
         let lateral = if hop.crossing.vertical() { Self::approach(hop, spread).0 } else { Self::approach(hop, spread).1 };
         let outline = |fr: &Frame| self.sprites.outline(fr);
-        jumps::plan(&hop.crossing, lateral, s.speed, &s.jump[f], &s.walk[f], self.timings[self.skin[kind]][f].as_ref().unwrap(), &outline)
+        jumps::plan(&hop.crossing, lateral, s.speed, &s.jump[f], &s.walk[f], self.timings[self.skin[kind]][f].as_ref().unwrap(), s.apex, &outline)
     }
 
     /// Orders units to a point. Those that jump and have cliffs to jump on the way go

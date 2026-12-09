@@ -106,8 +106,11 @@ UNITS = {
     # landing in impact 1 (Henry: "Impact 1").
     # Its death, drawn by PixMiniMax from text. Henry: "death gifs look good too".
     # Its jump, PixelLab drew from rig3d.py's rig in place, on the standing picture's canvas;
-    # the game moves it across the cliff. Henry: "It passes".
+    # the game moves it across the cliff. Henry: "It passes". It arcs `apex` px above the
+    # cliff's top, its air frames shown `air_fps` a second, so it hangs in the air for the
+    # taller arc (Claude's numbers); Henry: "can you add more 'up' to the arc?"
     "megabeast": dict(speed=36, size=4, tail_north=False, stand="rig3d", walk=("rig3d", "walk"), jump=("rig3d", "jump"),
+                      apex=16, air_fps=5,
                       attack=("megabeast_se", "rig", "ranged"), work="dig", melee="gore",
                       special=("megabeast_se", "rig", "special"), death=("megabeast_se", "rig", "death"), shot=True),
     # The 2x2 beetle, whose animations Henry handed to Claude: its walk from the rig
@@ -403,7 +406,9 @@ def unit_art(unit: str, cfg: dict) -> dict:
       from the ground point, and how high above it the projectile starts;
     - effects: (anim, index, rgba, anchor x, anchor y), its projectile (shot) and impact (hit);
     - straight: (px a tick, ticks a hit frame, strike height) for a projectile that flies
-      straight, or None.
+      straight, or None;
+    - apex: how far above a cliff's top its jumps arc, in px (0 to rise just to the top);
+    - air_fps: how many of its jump's air frames show a second (0 for the usual).
     sheets.py writes the skin sets' sheets from it; main reads those instead, where they exist."""
     frames = []
     strides: dict[str, float] = {}
@@ -548,7 +553,8 @@ def unit_art(unit: str, cfg: dict) -> dict:
         for i, f in enumerate(hit):
             a = np.asarray(f)
             effects.append(("hit", i, a, a.shape[1] / 2, foot + 0.5))
-    return dict(frames=frames, strides=strides, launches=launches, effects=effects, straight=straight)
+    return dict(frames=frames, strides=strides, launches=launches, effects=effects, straight=straight,
+                apex=float(cfg.get("apex", 0.0)), air_fps=float(cfg.get("air_fps", 0.0)))
 
 
 def main() -> None:
@@ -561,6 +567,7 @@ def main() -> None:
     # projectile's shadow, from the ground point, and how high above it the projectile starts.
     launches: dict[tuple[str, str, str], tuple[int, float, float, float]] = {}
     straights: dict[str, tuple[float, int, float]] = {}
+    arcs: dict[str, tuple[float, float]] = {}
     # The team band, as a skin set's mask sheet marks it, by frame; check.py's team_mask finds the
     # rest by their hue.
     marked: dict[int, np.ndarray] = {}
@@ -579,6 +586,7 @@ def main() -> None:
             launches[(unit, anim, facing)] = v
         if art["straight"]:
             straights[unit] = art["straight"]
+        arcs[unit] = (art.get("apex", 0.0), art.get("air_fps", 0.0))
 
     # The matter patch, standing on the middle of its tile's bottom edge.
     patch = np.asarray(Image.open(PATCH).convert("RGBA"))
@@ -652,6 +660,9 @@ def main() -> None:
         "# art-tests/nano-banana-sprites. Facings: S SE E NE N NW W SW.",
         "# unit NAME SPEED_PX_PER_S SIZE",
         "# stride NAME FACING PX_PER_WALK_FRAME",
+        "# arc NAME APEX_PX AIR_FPS",
+        "#   (its jumps arc APEX_PX above the cliff's top, their air frames shown AIR_FPS a second;",
+        "#    without this line they rise just to the top, every frame at the jump's 10 a second)",
         "# frame NAME FACING ANIM INDEX X Y W H ANCHOR_X ANCHOR_Y FOOT_L FOOT_R FEET_X0 FEET_X1",
         "#   (the anchor is the point the unit stands on, from the frame's top left;",
         "#    FOOT_L and FOOT_R are each foot's lowest row below the anchor, negative when",
@@ -682,6 +693,8 @@ def main() -> None:
         lines.append(f"unit {unit} {cfg['speed']} {cfg['size']}")
         for facing in FACINGS:
             lines.append(f"stride {unit} {short[facing]} {strides[(unit, facing)]:.2f}")
+        if any(arcs.get(unit, (0, 0))):
+            lines.append(f"arc {unit} {arcs[unit][0]:g} {arcs[unit][1]:g}")
         if cfg.get("fly_speed"):
             lines.append(f"flier {unit} {cfg['fly_speed']}")
         if unit in straights:

@@ -205,6 +205,10 @@ def write_unit(out: Path, name: str, form: str, frames: list, index: list, art: 
             lines.append(f"fps = {FPS}")
         if s == "walk":
             lines.append("stride = { " + ", ".join(f"{SHORT[d]} = {art['strides'][d]:.2f}" for d in DRAWN) + " }")
+        if s == "jump" and art.get("apex"):
+            lines.append(f"apex = {art['apex']:g}")
+        if s == "jump" and art.get("air_fps"):
+            lines.append(f"air_fps = {art['air_fps']:g}")
         if s == "melee":
             lines.append(f"strike = {STRIKE}")
         if s == "ranged":
@@ -284,6 +288,7 @@ def load(unit: str) -> dict:
     flipped; with masks, the team band of each frame by id, as its mask sheet marks it."""
     ground, air, shot = FORMS[unit]
     frames, masks, strides, launches, effects = [], {}, {}, {}, []
+    apex = air_fps = 0.0
     for name, index in ((ground, GROUND), (air, AIR)):
         if name is None:
             continue
@@ -311,6 +316,8 @@ def load(unit: str) -> dict:
                     masks[id(f)] = k.copy()
                 if "stride" in a:
                     strides[facing] = float(a["stride"][SHORT[src]])
+                if s == "jump":
+                    apex, air_fps = float(a.get("apex", 0.0)), float(a.get("air_fps", 0.0))
                 if "from" in a:
                     dx, dy, lift = a["from"][SHORT[src]]
                     k = a["launch"][SHORT[src]] if isinstance(a["launch"], dict) else a["launch"]
@@ -324,7 +331,8 @@ def load(unit: str) -> dict:
         for i in range(m[anim]["frames"]):
             effects.append((anim, i, sheet[r * H:(r + 1) * H, i * W:(i + 1) * W].copy(), float(PX), float(PY)))
     straight = (m["speed"], m["hit"]["ticks_per_frame"], m["strike_height"]) if m["flight"] == "straight" else None
-    return dict(frames=frames, masks=masks, strides=strides, launches=launches, effects=effects, straight=straight)
+    return dict(frames=frames, masks=masks, strides=strides, launches=launches, effects=effects, straight=straight,
+                apex=apex, air_fps=air_fps)
 
 
 def _box(f: np.ndarray) -> tuple[int, int, int, int] | None:
@@ -363,6 +371,7 @@ def check() -> None:
             side = "west side" if key[0] in MIRROR else "drawn side"
             moved[side] = max(moved.get(side, 0.0), d)
         stride = max(abs(old["strides"][f] - new["strides"][f]) for f in FACINGS)
+        assert (old["apex"], old["air_fps"]) == (new["apex"], new["air_fps"]), unit
         # Where each projectile leaves from, against the attack's first frame's pixels.
         launch = {}
         for (anim, facing), (k, dx, dy, lift) in old["launches"].items():

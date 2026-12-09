@@ -2,6 +2,9 @@
 # art-tests/nano-banana-sprites. Facings: S SE E NE N NW W SW.
 # unit NAME SPEED_PX_PER_S SIZE
 # stride NAME FACING PX_PER_WALK_FRAME
+# arc NAME APEX_PX AIR_FPS
+#   (its jumps arc APEX_PX above the cliff's top, their air frames shown AIR_FPS a second;
+#    without this line they rise just to the top, every frame at the jump's 10 a second)
 # frame NAME FACING ANIM INDEX X Y W H ANCHOR_X ANCHOR_Y FOOT_L FOOT_R FEET_X0 FEET_X1
 #   (the anchor is the point the unit stands on, from the frame's top left;
 #    FOOT_L and FOOT_R are each foot's lowest row below the anchor, negative when
@@ -53,6 +56,7 @@ stride megabeast N 1.00
 stride megabeast NW 2.00
 stride megabeast W 2.91
 stride megabeast SW 2.00
+arc megabeast 16 5
 unit beetle2 24 2
 stride beetle2 S 1.00
 stride beetle2 SE 2.24

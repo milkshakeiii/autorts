@@ -13,6 +13,8 @@ hover, the legs hanging and the wings spread and beating, pinned to the flying p
 
     python air_beetle1.py draw KIND.. [DIR ..]  # PixMiniMax from TEXT (hover, air_melee, air_death), from the
                                                # flying picture; default the 5 facings
+    python air_beetle1.py steady north SEED..  # the flying loop drawn again from STEADY, tries by seed: OUT/hover_s<seed>/
+    python air_beetle1.py tries [DIR]          # previews/beetle1_hover_<dir>_tries.gif: the loop's draws side by side
     python air_beetle1.py gif KIND..           # previews/beetle1_<kind>.gif, all eight facings, the west side flipped
     python air_beetle1.py rig                  # previews/beetle1_rig_air_shot.png and .gif: the air shot's stick figures
     python air_beetle1.py draw_shot DIR..      # PixelLab draws the air shot from its rig (3 generations a facing)
@@ -60,6 +62,16 @@ FACES = {"north": ("It is seen from behind: its back is toward the viewer and it
                    "turns round. It "),
          "south": "It faces the viewer, down the picture, and keeps facing the viewer. It "}
 LOOPS = {"hover": True, "air_melee": True, "air_death": False}  # does it end back on the flying picture?
+# Henry, of the flying loop (2026-12-08): "Flying looks good except for north which jumps up and down
+# too much." Claude's measure: north's body moves 2 px, as the other facings' do, but up and down
+# twice in the loop where theirs go once. Facing north it is drawn again from STEADY, at one height,
+# its tools out of sight in front of it (the first draw showed the slingshot over the left wing), in
+# tries by seed; PICK names the try a facing uses.
+STEADY = {"north": ("hovers in place in the air at one steady height: its pale lilac wings beat fast, sweeping up and "
+                    "down, while its raised wing cases hold still; its body stays level and does not rise or sink at "
+                    "all; its two legs hang still; its arms, the slingshot and the stick stay out of sight in front of "
+                    "it, hidden by its body and wings; it stays on the same spot; no other effects")}
+PICK: dict[tuple[str, str], str] = {}  # (kind, facing): the draw's folder under OUT, when not the kind's own
 GIFS = {"hover": ("flying loop", 0, 3), "air_melee": ("melee in the air, the stick", 0, 2),
         "air_death": ("death in the air, burning up", 8, 1)}  # title, frames held empty after, plays
 
@@ -68,33 +80,46 @@ def fly_file(d: str) -> Path:
     return L.FLY / f"{R.MIRROR.get(d, d)}.png"
 
 
-def draw_text(kinds: list[str], directions: list[str] | None = None, tag: str = "") -> None:
-    """PixMiniMax draws each kind from TEXT in each facing, from the flying picture, toward it as the
-    last frame if the kind ends there: OUT/<kind>[_tag]/<facing>/<k>.png, every image it returns (0 is
-    the first frame)."""
+def _draw(kind: str, d: str, text: str, folder: str, seed: int | None = None) -> None:
+    """PixMiniMax draws kind facing d from text, from the flying picture, toward it as the last frame
+    if the kind ends there: OUT/<folder>/<facing>/<k>.png, every image it returns (0 is the first frame)."""
     import pl
     from run_pl import to_img
+    body = {"first_frame": pl.b64(fly_file(d)), "description": FACES.get(d, "") + text, "frame_count": 8,
+            "no_background": True, "direction": d, "view": "high top-down", "subject_description": L.SUBJECT,
+            "initial_pose": FLY_POSE}
+    if LOOPS[kind]:
+        body["last_frame"] = pl.b64(fly_file(d))
+    if seed is not None:
+        body["seed"] = seed
+    r = L._post("/animate-pixminimax", body, 2, f"beetle1_{folder}_{d}")
+    j = pl.wait(r["background_job_id"])
+    out = OUT / folder / d
+    out.mkdir(parents=True, exist_ok=True)
+    imgs = j["last_response"]["images"]
+    for k, x in enumerate(imgs):
+        to_img(x).save(out / f"{k}.png")
+    print(folder, d, len(imgs), "images, usage", j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def draw_text(kinds: list[str], directions: list[str] | None = None) -> None:
+    """Each kind from TEXT in each facing: OUT/<kind>/<facing>/."""
     for kind in kinds:
         for d in directions or DIRS5:
-            body = {"first_frame": pl.b64(fly_file(d)), "description": FACES.get(d, "") + TEXT[kind],
-                    "frame_count": 8, "no_background": True, "direction": d, "view": "high top-down",
-                    "subject_description": L.SUBJECT, "initial_pose": FLY_POSE}
-            if LOOPS[kind]:
-                body["last_frame"] = pl.b64(fly_file(d))
-            r = L._post("/animate-pixminimax", body, 2, f"beetle1_{kind}{'_' + tag if tag else ''}_{d}")
-            j = pl.wait(r["background_job_id"])
-            out = OUT / (kind + (f"_{tag}" if tag else "")) / d
-            out.mkdir(parents=True, exist_ok=True)
-            imgs = j["last_response"]["images"]
-            for k, x in enumerate(imgs):
-                to_img(x).save(out / f"{k}.png")
-            print(kind, d, len(imgs), "images, usage", j.get("usage"))
-            print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+            _draw(kind, d, TEXT[kind], kind)
+
+
+def draw_steady(d: str, seeds: list[int]) -> None:
+    """The flying loop facing d from STEADY, a try for each seed: OUT/hover_s<seed>/<facing>/."""
+    for s in seeds:
+        _draw("hover", d, STEADY[d], f"hover_s{s}", s)
 
 
 def frames_of(kind: str, d: str) -> list[Image.Image]:
     """A kind's drawn frames facing d, the first frame (the flying picture) left out; the west side flipped."""
-    where = OUT / kind / R.MIRROR.get(d, d)
+    m = R.MIRROR.get(d, d)
+    where = OUT / PICK.get((kind, m), kind) / m
     ims = [Image.open(q).convert("RGBA") for q in sorted(where.glob("[0-9]*.png"), key=lambda q: int(q.stem))][1:]
     return [im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for im in ims] if d in R.MIRROR else ims
 
@@ -249,6 +274,40 @@ def figure(im: Image.Image | None, d: str, k: int | None, scale: int = 3, box: t
     return L.draw(im, d, keypoints(d, k), scale, box, rig(d), sides(d))
 
 
+def tries_gif(d: str = "north", scale: int = 4, plays: int = 3) -> Path:
+    """One facing's flying loop, the first draw and each try from STEADY, side by side, at 10 fps."""
+    m = R.MIRROR.get(d, d)
+    tries = ["hover"] + sorted((q.parent.name for q in OUT.glob(f"hover_s*/{m}") if q.is_dir()),
+                               key=lambda t: int(t.rsplit("_s", 1)[-1]))
+    font = ImageFont.truetype("arial.ttf", 16)
+    x0, y0, x1, y1 = BOX
+    cw, ch = (x1 - x0) * scale, (y1 - y0) * scale
+    seqs = []
+    for t in tries:
+        ims = [Image.open(q).convert("RGBA") for q in sorted((OUT / t / m).glob("[0-9]*.png"), key=lambda q: int(q.stem))][1:]
+        seqs.append([im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for im in ims] if d in R.MIRROR else ims)
+    pad, top = 6, 30
+    frames = []
+    for k in range(max(len(s) for s in seqs) * plays):
+        f = Image.new("RGB", (len(tries) * (cw + pad) + pad, top + ch + 22 + pad), (30, 30, 30))
+        dr = ImageDraw.Draw(f)
+        dr.text((pad, 6), f"1x1 beetle, flying loop facing {d}: the first draw and the tries from steady text. "
+                f"x{scale}, 10 fps.", fill=(240, 240, 240), font=font)
+        for i, (t, s) in enumerate(zip(tries, seqs)):
+            cx = pad + i * (cw + pad)
+            name = "first draw" if t == "hover" else f"try {t.rsplit('_s', 1)[-1]}"
+            pick = " (Henry's pick)" if PICK.get(("hover", m)) == t else ""
+            dr.text((cx + 2, top), name + pick, fill=(200, 200, 160), font=font)
+            cell = Image.new("RGBA", (CANVAS, CANVAS), (150, 125, 90, 255))
+            cell.alpha_composite(s[k % len(s)])
+            f.paste(cell.crop(BOX).resize((cw, ch), Image.NEAREST).convert("RGB"), (cx, top + 22))
+        frames.append(f)
+    path = HERE / "previews" / f"beetle1_hover_{d}_tries.gif"
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=100, loop=0)
+    print(path, frames[0].size, len(frames), "frames")
+    return path
+
+
 RIG_BOX = (4, 22, 92, 74)
 
 
@@ -300,6 +359,11 @@ if __name__ == "__main__":
     if cmd == "draw":
         args = sys.argv[2:]
         draw_text([a for a in args if a in TEXT], [a for a in args if a not in TEXT] or None)
+    elif cmd == "steady":
+        args = sys.argv[2:]
+        draw_steady(next((a for a in args if not a.isdigit()), "north"), [int(a) for a in args if a.isdigit()] or [1])
+    elif cmd == "tries":
+        tries_gif(*sys.argv[2:3])
     elif cmd == "gif":
         for k in sys.argv[2:] or list(TEXT):
             gif(k)

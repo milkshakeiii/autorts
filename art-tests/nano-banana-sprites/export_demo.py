@@ -44,7 +44,7 @@ from check import _feet, _feet_anchor, _feet_lr, _fit, _place_anim, load_char, o
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "crates" / "client" / "assets" / "test-sprites"
-FIRST_INDEX = 56  # palette entries below this are the game's own
+FIRST_INDEX = 96  # palette entries below this are the game's own (the client's palette.rs)
 FACINGS = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
 MADE = ["south", "south-east", "east", "north-east", "north"]
 MIRROR = {"north-west": "north-east", "west": "east", "south-west": "south-east"}
@@ -54,6 +54,11 @@ DIRV = {"east": (1, 0), "south": (0, 1), "north": (0, -1), "south-east": (1, 1),
 # The team band's ramp, and the red it's swapped for on the second side (recolour.py's red).
 TEAM_N = 8
 RED = (0xD0, 0x20, 0x20)
+# The colour regions a player's colours shade (sheets.REGIONS): each gets this many palette entries,
+# dark to light, for each of the two sides a demo shows (Claude's numbers: what the median cut keeps
+# of each region's shading). The rest of the sprites' colours share what's left.
+REGION_N = {1: ("team", TEAM_N), 2: ("main", 20), 3: ("second", 12)}
+SIDES = 2
 
 # The 1x1 beetle's walking speed: its side-on stride (measure_stride facing east, 1.71 px a frame)
 # at about 12 frames a second (Claude's choice, as the 2x2's).
@@ -568,8 +573,8 @@ def main() -> None:
     launches: dict[tuple[str, str, str], tuple[int, float, float, float]] = {}
     straights: dict[str, tuple[float, int, float]] = {}
     arcs: dict[str, tuple[float, float]] = {}
-    # The team band, as a skin set's mask sheet marks it, by frame; check.py's team_mask finds the
-    # rest by their hue.
+    # The colour regions, as a skin set's mask sheet marks them, by frame; check.py's team_mask finds
+    # a test unit's team band by its hue.
     marked: dict[int, np.ndarray] = {}
     for unit, cfg in UNITS.items():
         # A skin set's unit comes from its sheets (sheets.py, design/sprite-format.md); a test
@@ -580,6 +585,10 @@ def main() -> None:
         for anim, i, f, ax, ay in art["effects"]:
             frames.append((unit, None, anim, i, f, ax, ay, ""))
         marked.update(art.get("masks", {}))
+        # Each form's icon, kept whole: a square for the selection panel and the blueprint screen.
+        for form, (ic, km) in art.get("icons", {}).items():
+            frames.append((unit, form, "icon", 0, ic, 0.0, 0.0, ""))
+            marked[id(ic)] = km
         for facing, s in art["strides"].items():
             strides[(unit, facing)] = s
         for (anim, facing), v in art["launches"].items():
@@ -592,11 +601,15 @@ def main() -> None:
     patch = np.asarray(Image.open(PATCH).convert("RGBA"))
     frames.append(("patch", None, "prop", 0, patch, patch.shape[1] / 2, float(patch.shape[0]), ""))
 
-    # One palette for every sprite, 200 colours from all their opaque pixels: the team band's
-    # ramp of TEAM_N blues and its red twin, and the rest for everything else.
+    # One palette for every sprite, 160 colours from all their opaque pixels: each colour region's
+    # ramp (REGION_N), the first side's, then the same again for the second side, which a player's
+    # colours shade (the client's colors::shade, from each entry's luminance against its region's
+    # mean); and the rest for everything else, kept as drawn.
     n_col = 256 - FIRST_INDEX
-    n_main = n_col - 2 * TEAM_N
-    team_of = {id(f): marked[id(f)] if id(f) in marked else team_mask(f) for (_, _, _, _, f, _, _, _) in frames}
+    n_side = sum(n for _, n in REGION_N.values())
+    n_main = n_col - SIDES * n_side
+    region_of = {id(f): marked[id(f)] if id(f) in marked else team_mask(f).astype(np.uint8)
+                 for (_, _, _, _, f, _, _, _) in frames}
 
     def median_cut(px: np.ndarray, n: int) -> np.ndarray:
         sample = Image.fromarray(px.reshape(-1, 1, 3).astype(np.uint8), "RGB")
@@ -605,11 +618,25 @@ def main() -> None:
         p = np.array(q.getpalette()[: 3 * n], dtype=np.int32).reshape(-1, 3)[: max(used, 1)]
         return np.concatenate([p, np.repeat(p[-1:], n - len(p), 0)]) if len(p) < n else p
 
-    main = median_cut(np.concatenate([f[opaque(f) & ~team_of[id(f)]][:, :3] for (_, _, _, _, f, _, _, _) in frames]), n_main)
-    team = median_cut(np.concatenate([f[team_of[id(f)]][:, :3] for (_, _, _, _, f, _, _, _) in frames]), TEAM_N)
-    team = team[np.argsort(team @ np.array([299, 587, 114]))]  # dark to light
-    pal = np.concatenate([main, team, red_ramp(team)])
-    blue_first, red_first = FIRST_INDEX + n_main, FIRST_INDEX + n_main + TEAM_N
+    def pixels(r: int) -> np.ndarray:
+        return np.concatenate([f[opaque(f) & (region_of[id(f)] == r)][:, :3] for (_, _, _, _, f, _, _, _) in frames])
+
+    lum = np.array([0.299, 0.587, 0.114])
+    main = median_cut(pixels(0), n_main)
+    ramps, first, shades = {}, {}, {}
+    at = FIRST_INDEX + n_main
+    for r, (_, n) in REGION_N.items():
+        px = pixels(r)
+        p = median_cut(px, n)
+        p = p[np.argsort(p @ lum)]  # dark to light
+        ramps[r], first[r] = p, at
+        # Each entry's luminance against the region's mean, over all its pixels.
+        shades[r] = (p @ lum) / max(float((px @ lum).mean()), 1e-6)
+        at += n
+    side0 = np.concatenate([ramps[r] for r in REGION_N])
+    # The second side as the demo first showed it: the team band in red, the rest as drawn.
+    side1 = np.concatenate([red_ramp(ramps[r]) if r == 1 else ramps[r] for r in REGION_N])
+    pal = np.concatenate([main, side0, side1])
 
     def nearest(cols: np.ndarray, p: np.ndarray, first: int) -> np.ndarray:
         uniq, inv = np.unique(cols, axis=0, return_inverse=True)
@@ -617,12 +644,14 @@ def main() -> None:
         return (first + d.argmin(1))[inv.ravel()].astype(np.uint8)
 
     def to_index(f: np.ndarray) -> np.ndarray:
-        m, t = opaque(f), team_of[id(f)]
+        m, reg = opaque(f), region_of[id(f)]
         out = np.zeros(m.shape, np.uint8)
-        rest = m & ~t
+        rest = m & (reg == 0)
         out[rest] = nearest(f[rest][:, :3].astype(np.int32), main, FIRST_INDEX)
-        if t.any():
-            out[t] = nearest(f[t][:, :3].astype(np.int32), team, blue_first)
+        for r in REGION_N:
+            t = m & (reg == r)
+            if t.any():
+                out[t] = nearest(f[t][:, :3].astype(np.int32), ramps[r], first[r])
         return out
 
     # Crop each frame to its pixels and pack the atlas in shelves.
@@ -632,6 +661,8 @@ def main() -> None:
         if len(ys) == 0:  # nothing left: one empty pixel
             ys, xs = np.array([0]), np.array([0])
         y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+        if anim == "icon":  # whole
+            y0, x0, y1, x1 = 0, 0, f.shape[0], f.shape[1]
         crops.append((unit, facing, anim, i, to_index(f)[y0:y1, x0:x1], ax - x0, ay - y0, extra))
     W = 1024
     x = y = shelf = 0
@@ -682,12 +713,18 @@ def main() -> None:
         "#   (it flies too, this fast: its fly, land, air_attack, air_melee, air_special, air_work (if it",
         "#    works in the air) and air_death frames, held by the ground point under it; its take-off is",
         "#    its landing played backwards)",
-        "# team BLUE_FIRST N RED_FIRST",
-        "#   (the team band's palette entries, and their red twins for the second side)",
+        "# region KIND FIRST N TWIN SHADE_1 .. SHADE_N",
+        "#   (a colour region's palette entries, dark to light: KIND team (the team band), main (main",
+        "#    colour 1) or second (main colour 2); FIRST on are the first side's, TWIN on the second",
+        "#    side's; each entry's luminance against the region's mean, which shades a chosen colour)",
+        "# icon NAME FORM X Y W H",
+        "#   (its ground or air form's icon, a square cut from its first standing or flying picture",
+        "#    facing south)",
         "# prop NAME X Y W H ANCHOR_X ANCHOR_Y",
         "#   (a thing on the map: the matter patch, anchored at its tile's bottom edge)",
-        f"team {blue_first} {TEAM_N} {red_first}",
     ]
+    for r, (kind, n) in REGION_N.items():
+        lines.append(f"region {kind} {first[r]} {n} {first[r] + n_side} " + " ".join(f"{t:.3f}" for t in shades[r]))
     short = dict(zip(FACINGS, ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]))
     for unit, cfg in UNITS.items():
         lines.append(f"unit {unit} {cfg['speed']} {cfg['size']}")
@@ -707,6 +744,8 @@ def main() -> None:
         h, w = a.shape
         if anim == "prop":
             lines.append(f"prop {unit} {x} {y} {w} {h} {ax:.1f} {ay:.1f}")
+        elif anim == "icon":
+            lines.append(f"icon {unit} {facing} {x} {y} {w} {h}")
         elif facing is None:
             lines.append(f"effect {unit} {anim} {i} {x} {y} {w} {h} {ax:.1f} {ay:.1f}")
         else:

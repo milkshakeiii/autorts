@@ -2,10 +2,13 @@
 //! 2026-12-08: "leave a spot for unit sprite previews and color choices (team
 //! color + individual unit skin colors)").
 //!
-//! For now the choices are saved with the faction and shown in the preview,
-//! which is a stand-in until the sprites are drawn with them: the sprites'
-//! team band (see `sprites`) is where a team color goes, and a skin will
-//! recolor the rest of a unit's sprite.
+//! A unit's sprite takes three: the team color on its team band, and two skins,
+//! main color 1 (the beetles' shells) and main color 2 (their crystals and
+//! wings). Henry, 2026-12-09: "let's try the two colors first. and don't forget
+//! the team color stripe of course (3rd color)". Each is shaded as the sprite
+//! was drawn (`shade`); a skin not chosen leaves its part as drawn. The choices
+//! are saved with the faction, and the blueprint screen's preview shows them on
+//! the unit's icon (`sprites`).
 
 use crate::palette::{self, Index};
 
@@ -33,6 +36,18 @@ pub const SKINS: [(&str, [u8; 3], [u8; 3]); 8] = [
     ("crimson", [176, 52, 64], [116, 28, 40]),
 ];
 
+/// A chosen color shaded as a sprite's pixel was drawn: `t` is the pixel's luminance against
+/// its part's mean, `top` the part's lightest. At the mean, the color itself; darker below
+/// it, in proportion; lighter above it, up to 0.7 of the way to white at the lightest
+/// (recolour.py's ramp, as in previews/beetles_recolour_options.png).
+pub fn shade(c: [u8; 3], t: f32, top: f32) -> [u8; 3] {
+    c.map(|v| {
+        let v = v as f32;
+        let out = if t <= 1.0 { v * t } else { v + (255.0 - v) * ((t - 1.0) / (top - 1.0).max(1e-6)).min(1.0) * 0.7 };
+        out.round().clamp(0.0, 255.0) as u8
+    })
+}
+
 /// The palette index of a team color.
 pub fn team_index(i: usize) -> Index {
     palette::ED_TEAM + i as Index
@@ -51,4 +66,28 @@ pub fn team_of(name: Option<&str>) -> usize {
 /// A skin's place in the list, by name (the first if unknown or unset).
 pub fn skin_of(name: Option<&str>) -> usize {
     name.and_then(|n| SKINS.iter().position(|(t, ..)| *t == n)).unwrap_or(0)
+}
+
+/// A skin's main color, by name: None if unset or unknown, for as drawn.
+pub fn skin_rgb(name: Option<&str>) -> Option<[u8; 3]> {
+    name.and_then(|n| SKINS.iter().find(|(t, ..)| *t == n)).map(|(_, main, _)| *main)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_color_is_shaded_as_the_sprite_was_drawn() {
+        let jade = SKINS[6].1;
+        // At the part's mean, the color itself; half as bright, half the color.
+        assert_eq!(shade(jade, 1.0, 1.3), jade);
+        assert_eq!(shade(jade, 0.5, 1.3), [36, 84, 60]);
+        // The lightest goes 0.7 of the way to white; nothing goes past it.
+        assert_eq!(shade(jade, 1.3, 1.3), [200, 229, 215]);
+        assert_eq!(shade(jade, 1.6, 1.3), shade(jade, 1.3, 1.3));
+        assert_eq!(skin_rgb(Some("jade")), Some(jade));
+        assert_eq!(skin_rgb(None), None);
+        assert_eq!(skin_rgb(Some("plaid")), None);
+    }
 }

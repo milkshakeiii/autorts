@@ -462,9 +462,13 @@ pub struct Unit {
     pub requires: Vec<String>,
     #[serde(default, skip_serializing_if = "is_zero_u")]
     pub start_count: u32,
-    /// Its skin color's name (see the client's `colors`).
+    /// Its skin color's name (see the client's `colors`): main color 1, on the beetles their
+    /// shells.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skin: Option<String>,
+    /// Its second skin color's name: main color 2, on the beetles their crystals and wings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skin2: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub socket: Option<Socket>,
     /// Seconds before it dies on its own.

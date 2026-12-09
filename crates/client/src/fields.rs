@@ -115,7 +115,7 @@ pub fn choices(key: &str) -> Option<&'static [&'static str]> {
 
 /// Keys that are wires, or not for the panel.
 fn hidden(key: &str) -> bool {
-    matches!(key, "id" | "kind" | "note" | "cost_rule_exempt" | "trains" | "requires" | "buildings" | "into" | "units" | "modeled_on" | "layout" | "research" | "upgrades" | "socket" | "skin" | "template" | "template_about" | "team_color")
+    matches!(key, "id" | "kind" | "note" | "cost_rule_exempt" | "trains" | "requires" | "buildings" | "into" | "units" | "modeled_on" | "layout" | "research" | "upgrades" | "socket" | "skin" | "skin2" | "template" | "template_about" | "team_color")
 }
 
 /// The label for a key.

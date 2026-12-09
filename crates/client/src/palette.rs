@@ -1,7 +1,8 @@
 //! The shared 256-color palette.
 //!
 //! Every pixel on screen is an index into this palette. Indices 8 to 15 are reserved
-//! for player color, and 56 to 255 are the unit sprites' colors (see `sprites`).
+//! for player color, and 96 to 255 are the unit sprites' colors (see `sprites`); the
+//! game's own colors are below 96.
 //! Until the art exists, the terrain uses flat debug colors that
 //! match `maps/demo.png`.
 

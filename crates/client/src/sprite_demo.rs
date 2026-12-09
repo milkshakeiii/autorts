@@ -27,6 +27,11 @@
 //! side against frogs (`battle`). The 1x1 beetle walks and flies the same way; its stone
 //! flies straight too.
 //!
+//! The blue side's team band is blue and the red side's red. C and X cycle the blue
+//! side's main colors 1 and 2 (the beetles' shells, and their crystals and wings)
+//! through the skins and back to as drawn (`design/sprite-format.md`). The panel shows
+//! what's selected as icons, one per kind and side.
+//!
 //! The scout, the Dinosaur and the Megabeast jump cliffs (`jumps`); the beetles fly over
 //! them. The sim doesn't know about jumps yet, so the demo plans a jumper's
 //! way and moves it itself from the last tile before a cliff to the first one past it,
@@ -42,11 +47,12 @@ use autorts_sim::map::{Map, TILE_PX, Tile};
 use autorts_sim::terrain::{FLY, Pos, SUB, WALK};
 use autorts_sim::world::{TICKS_PER_SECOND, UnitKind, World, radius_px};
 
-use crate::font::{text, text_shadowed};
+use crate::colors;
+use crate::font::{text, text_shadowed, text_width};
 use crate::jumps::{self, Face, Hop, JumpPath, Timing};
 use crate::palette::{self, Palette};
-use crate::present::Framebuffer;
-use crate::sprites::{Frame, SpriteSet, UnitSprites};
+use crate::present::{FB_H, Framebuffer};
+use crate::sprites::{Frame, Paint, SpriteSet, UnitSprites};
 use crate::view::{Camera, MINIMAP_X, MINIMAP_Y, VIEW_H, VIEW_W, draw_frame_with, minimap_size};
 
 mod battle;
@@ -473,6 +479,10 @@ pub struct SpriteDemo {
     legs: Vec<(usize, u32, bool, bool)>,
     /// A move order's target, shown for a moment: world pixels and ticks left.
     flash: Option<(i32, i32, u32)>,
+    /// The blue side's main colors 1 and 2, as places in `colors::SKINS`, or None for as drawn
+    /// (C and X cycle them). Its team band is blue, the red side's red; the red side is otherwise
+    /// as drawn.
+    skins: [Option<usize>; 2],
     /// In the walks scene, each unit's circuit, and the columns' labels (world pixels).
     circuits: Vec<Option<Circuit>>,
     labels: Vec<(i32, i32, String)>,
@@ -553,7 +563,7 @@ impl SpriteDemo {
         let trips = vec![None; world.units.len()];
         let legs = vec![(0, 0, false, false); LEGS.len()];
         let circuits = vec![None; world.units.len()];
-        SpriteDemo { world, sprites, skin, air_kind, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None, circuits, labels: Vec::new(), showcase: None, star: ("megabeast", &SHOWCASE), shots: Vec::new(), hits: Vec::new(), fighters: Vec::new(), battle: None }
+        SpriteDemo { world, sprites, skin, air_kind, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None, skins: [None; 2], circuits, labels: Vec::new(), showcase: None, star: ("megabeast", &SHOWCASE), shots: Vec::new(), hits: Vec::new(), fighters: Vec::new(), battle: None }
     }
 
     /// The showcase (`--showcase`): the Megabeast's lap of `SHOWCASE`, the other units
@@ -902,11 +912,24 @@ impl SpriteDemo {
         motion
     }
 
-    /// The palette: the debug colors, and the sprites' own.
+    /// The palette: the debug colors, and the sprites' own, in each side's colors.
     pub fn palette(&self) -> Palette {
         let mut pal = Palette::debug();
         self.sprites.set_palette(&mut pal);
+        let skin = |s: Option<usize>| s.map(|i| colors::SKINS[i].1);
+        self.sprites.set_paint(&mut pal, 0, &Paint { team: Some(colors::TEAM[1].1), main: skin(self.skins[0]), second: skin(self.skins[1]) });
+        self.sprites.set_paint(&mut pal, 1, &Paint { team: Some(colors::TEAM[0].1), ..Paint::default() });
         pal
+    }
+
+    /// The blue side's main color 1 (`part` 0) or 2 (1) goes on to the next skin, and after
+    /// the last back to as drawn.
+    pub fn cycle_skin(&mut self, part: usize) {
+        self.skins[part] = match self.skins[part] {
+            None => Some(0),
+            Some(i) if i + 1 < colors::SKINS.len() => Some(i + 1),
+            Some(_) => None,
+        };
     }
 
     /// The camera at the start: the plateau in the middle of the view, the map's top
@@ -1391,7 +1414,7 @@ impl SpriteDemo {
             match (d, patch) {
                 (Drawn::Unit(i), _) => {
                     let (l, t, _, _) = self.frame_rect(i);
-                    self.sprites.draw_side(fb, self.frame(i), l - cam.x, t - cam.y, VIEW_H, units[i].owner == RED);
+                    self.sprites.draw_side(fb, self.frame(i), l - cam.x, t - cam.y, VIEW_H, (units[i].owner == RED) as usize);
                 }
                 (Drawn::Patch(tx, ty), Some(f)) => {
                     let (x, y) = (tx * TILE_PX + TILE_PX / 2, (ty + 1) * TILE_PX);
@@ -1492,8 +1515,43 @@ impl SpriteDemo {
         self.draw_selected(fb, x, y + 104);
     }
 
+    /// What's selected, as icons at the panel's right, one per kind and side, each with how
+    /// many; and under them, the blue side's colors.
+    fn draw_icons(&self, fb: &mut Framebuffer) {
+        let mut groups: Vec<(usize, bool, u8, usize)> = Vec::new();
+        for i in (0..self.world.units.len()).filter(|&i| self.selected.contains(&self.world.units[i].id)) {
+            let k = self.world.units[i].kind;
+            let (s, air, side) = (self.skin[k], self.air_kind[self.skin[k]] == Some(k), self.world.units[i].owner);
+            match groups.iter_mut().find(|g| (g.0, g.1, g.2) == (s, air, side)) {
+                Some(g) => g.3 += 1,
+                None => groups.push((s, air, side, 1)),
+            }
+        }
+        let right = VIEW_W - 8;
+        for (n, &(s, air, side, count)) in groups.iter().take(ICONS_SHOWN).enumerate() {
+            let (x, y) = (right - (ICONS_SHOWN - n) as i32 * (ICON_BOX + 4) + 4, MINIMAP_Y);
+            fb.fill_rect(x, y, ICON_BOX, ICON_BOX, palette::PANEL_DARK);
+            fb.rect_outline(x, y, ICON_BOX, ICON_BOX, palette::TEXT_DIM);
+            match self.sprites.icon(&self.sprites.units[s].name, air) {
+                Some(f) => self.sprites.draw_side(fb, f, x + (ICON_BOX - f.w as i32) / 2, y + (ICON_BOX - f.h as i32) / 2, FB_H as i32, (side == RED) as usize),
+                None => {
+                    let name = shown_name(&self.sprites.units[s].name).to_uppercase();
+                    text(fb, x + 3, y + 3, &name, palette::TEXT_DIM);
+                }
+            }
+            if count > 1 {
+                let c = format!("X{count}");
+                text_shadowed(fb, x + ICON_BOX - 3 - text_width(&c), y + ICON_BOX - 10, &c, palette::WHITE, palette::BLACK);
+            }
+        }
+        let name = |s: Option<usize>| s.map_or("AS DRAWN".to_string(), |i| colors::SKINS[i].0.to_uppercase());
+        let line = format!("C, X: COLOR 1 {}, COLOR 2 {}", name(self.skins[0]), name(self.skins[1]));
+        text(fb, right - text_width(&line), MINIMAP_Y + ICON_BOX + 8, &line, palette::TEXT_DIM);
+    }
+
     /// What's selected, as a line of text.
     fn draw_selected(&self, fb: &mut Framebuffer, x: i32, y: i32) {
+        self.draw_icons(fb);
         let mut counts: Vec<(String, usize)> = Vec::new();
         for u in self.world.units.iter().filter(|u| self.selected.contains(&u.id)) {
             let name = self.world.kinds[u.kind].name.to_uppercase();
@@ -1520,6 +1578,10 @@ fn shown_name(sprite: &str) -> &str {
         other => other,
     }
 }
+
+/// The selection panel's icon boxes: how big, and how many show.
+const ICON_BOX: i32 = 52;
+const ICONS_SHOWN: usize = 5;
 
 /// How far below a selected unit's feet its ring reaches, in pixels.
 const RING_BELOW: i32 = 3;
@@ -2422,5 +2484,29 @@ mod tests {
         d.order(&ids, Pos::tile_center(26, 12));
         run_until_still(&mut d, "dinosaur", 900);
         assert!(tiles_of(&d, "dinosaur").iter().all(|&t| t == Tile::Low));
+    }
+    /// C and X cycle the blue side's main colors 1 and 2 through the skins and back to as drawn:
+    /// the blue side's shell entries take the skin, shaded as drawn; the red side's stay as drawn.
+    #[test]
+    fn c_and_x_cycle_the_blue_sides_colors() {
+        let mut d = SpriteDemo::new(false);
+        let main = d.sprites.regions.iter().find(|r| r.part == crate::sprites::Part::Main).unwrap().clone();
+        let drawn = d.palette().rgb(main.twin);
+        for want in 0..colors::SKINS.len() {
+            d.cycle_skin(0);
+            assert_eq!(d.skins[0], Some(want));
+        }
+        d.cycle_skin(0);
+        assert_eq!(d.skins, [None, None]);
+        d.cycle_skin(0);
+        d.cycle_skin(1);
+        d.cycle_skin(1);
+        assert_eq!(d.skins, [Some(0), Some(1)]);
+        let pal = d.palette();
+        let top = main.shades.iter().copied().fold(1.0, f32::max);
+        for (k, &t) in main.shades.iter().enumerate() {
+            assert_eq!(pal.rgb(main.first + k as palette::Index), colors::shade(colors::SKINS[0].1, t, top));
+        }
+        assert_eq!(pal.rgb(main.twin), drawn);
     }
 }

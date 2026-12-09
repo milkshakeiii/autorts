@@ -13,6 +13,8 @@ proposal: "Yes, do it".
     python sheets.py check         # the sheets read back as the demo had the frames: the same
                                    # pixels, the ground point within a pixel
     python sheets.py preview NAME  # previews/sheet_<NAME>.png: a sheet x2 on a grid, each row named
+    python sheets.py regions       # previews/beetles_regions.png: every form's standing pictures and
+                                   # icon, beside their masks
 
 export_demo.py reads the sheets for the units in FORMS (load).
 """
@@ -25,6 +27,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from scipy import ndimage
 
 from check import opaque, team_mask
 
@@ -109,6 +112,74 @@ PROJECTILE = {
 # The mask sheets' regions, by palette index, and the colours they're shown in.
 REGIONS = {0: ("none", (0, 0, 0)), 1: ("team band", (40, 90, 255)), 2: ("main colour 1", (235, 225, 200)),
            3: ("main colour 2", (150, 70, 200))}
+# The 1x1's forms: their violet spots are part of the team band, with the stripe, and their tan
+# belly keeps its colour. Henry, of the 1x1 showing no team colour from the front: "the spots on its
+# shell and the stripe should both be the team color. if an image happens to have no or almost no
+# shelltop showing, just leave it".
+SPOTS = {"beetle1", "beetle1_air"}
+# An icon: a square cut from the form's first standing (or flying) picture facing south, at its
+# size. Henry picked "A: front, 1:1" of the styles in previews/beetles_icon_options.png.
+ICON = 48
+# The most pixels a speck of main colour 2 has (colour_regions; Claude's number).
+SPECK = 4
+
+
+def colour_regions(f: np.ndarray, spots: bool = False) -> np.ndarray:
+    """Each pixel's colour region (REGIONS), by its colour. Henry chose two colours a player picks
+    as well as the team band: "let's try the two colors first. and don't forget the team color
+    stripe of course (3rd color)".
+    - 1, the team band: the saturated blue stripe (check.team_mask) and the paler blue its edges
+      are softened with; with `spots` (the 1x1), its violet spots too.
+    - 2, main colour 1: the bone shell, legs, horns and tusks (pale, little colour; and, but on the
+      1x1, whose tan belly is close to it, warmer bone too), and the dark violet seams the
+      Megabeast's plates are drawn with, as the shell's shading.
+    - 3, main colour 2: the violet crystals, and the lilac wings (pale, but violet; nothing else on
+      the beetles is that colour but a few studs on the 2x2's stripe).
+    - The rest keeps its colour: outlines, the 1x1's tan belly and its tools, as in the options
+      Henry chose from (previews/beetles_recolour_options.png).
+    The shell's shading uses the crystals' colours here and there, so a speck of main colour 2 (up
+    to SPECK pixels, touching corners) goes with the shell: a gold crystal mustn't leave gold dots
+    on the Megabeast's legs."""
+    rgb = f[..., :3].astype(float) / 255
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+    d = np.maximum(mx - mn, 1e-6)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    op = opaque(f)
+    violet = op & (s >= 0.18) & (h >= 240) & (h < 335)
+    out = np.zeros(op.shape, np.uint8)
+    out[op & (s < 0.18) & (mx >= 0.25)] = 2
+    if not spots:
+        out[op & (h >= 20) & (h < 70) & (s < 0.35) & (mx >= 0.3)] = 2
+    out[violet & (mx >= 0.22) & (mx < 0.45)] = 2
+    out[violet & (mx >= 0.45)] = 3
+    out[op & (s >= 0.06) & (h >= 245) & (h < 300) & (mx >= 0.6)] = 3
+    lab, n = ndimage.label(out == 3, structure=np.ones((3, 3)))
+    if n:
+        sizes = ndimage.sum(out == 3, lab, range(1, n + 1))
+        out[np.isin(lab, np.nonzero(sizes <= SPECK)[0] + 1)] = 2
+    team = team_mask(f)
+    if spots:
+        team = team | (op & (h >= 255) & (h < 300) & (s >= 0.5) & (mx >= 0.45) & (mx <= 0.85))
+    out[team] = 1
+    edge = ndimage.binary_dilation(team, structure=np.ones((3, 3))) & (out == 0) & (b == mx) & (s >= 0.15) & (mx >= 0.5)
+    out[edge] = 1
+    return out
+
+
+def icon(f: np.ndarray) -> np.ndarray:
+    """An ICON-pixel square from a picture facing south: across its middle and, if it's taller
+    than the square, its bottom (the face and front legs), with 2 px under the feet."""
+    ys, xs = np.nonzero(opaque(f))
+    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    cy = y1 - ICON / 2 - 2 if y1 - y0 > ICON - 4 else (y0 + y1) / 2
+    top, left = int(round(cy - ICON / 2)), int(round((x0 + x1) / 2 - ICON / 2))
+    out = np.zeros((ICON, ICON, 4), np.uint8)
+    sy0, sx0 = max(top, 0), max(left, 0)
+    sy1, sx1 = min(top + ICON, f.shape[0]), min(left + ICON, f.shape[1])
+    out[sy0 - top:sy1 - top, sx0 - left:sx1 - left] = f[sy0:sy1, sx0:sx1]
+    return out
 
 
 def rnd(v: float) -> int:
@@ -132,9 +203,9 @@ def layout(items: list[tuple[np.ndarray, float, float]]) -> tuple[int, int, int,
 
 
 def paste(sheet: np.ndarray, mask: np.ndarray, r: int, c: int, cell: tuple[int, int, int, int],
-          f: np.ndarray, ax: float, ay: float) -> None:
-    """A frame into its cell, its anchor on the cell's point, its opaque pixels only; and its team
-    band into the mask."""
+          f: np.ndarray, ax: float, ay: float, regions: bool = False, spots: bool = False) -> None:
+    """A frame into its cell, its anchor on the cell's point, its opaque pixels only; and its colour
+    regions into the mask (`colour_regions`), or for a projectile, only its team band."""
     W, H, PX, PY = cell
     m = opaque(f)
     if not m.any():
@@ -143,7 +214,7 @@ def paste(sheet: np.ndarray, mask: np.ndarray, r: int, c: int, cell: tuple[int, 
     ty, tx = r * H + PY - rnd(ay) + ys, c * W + PX - rnd(ax) + xs
     sheet[ty, tx, :3] = f[ys, xs, :3]
     sheet[ty, tx, 3] = 255
-    mask[ty, tx] = np.where(team_mask(f)[ys, xs], 1, 0)
+    mask[ty, tx] = colour_regions(f, spots)[ys, xs] if regions else np.where(team_mask(f)[ys, xs], 1, 0)
 
 
 def save_mask(mask: np.ndarray, p: Path) -> None:
@@ -182,16 +253,20 @@ def write_unit(out: Path, name: str, form: str, frames: list, index: list, art: 
         first[s] = k * len(DRAWN)
         for j, d in enumerate(DRAWN):
             for c, (_, f, ax, ay) in enumerate(anims[s][d]):
-                paste(sheet, mask, first[s] + j, c, cell, f, ax, ay)
+                paste(sheet, mask, first[s] + j, c, cell, f, ax, ay, regions=True, spots=name in SPOTS)
     Image.fromarray(sheet, "RGBA").save(out / f"{name}.png", optimize=True)
     save_mask(mask, out / f"{name}.mask.png")
+    ic = icon(anims[order[0]]["south"][0][1])
+    Image.fromarray(ic, "RGBA").save(out / f"{name}.icon.png", optimize=True)
+    save_mask(colour_regions(ic, name in SPOTS), out / f"{name}.icon.mask.png")
 
     lines = [f"# {TITLE[name]} (design/sprite-format.md).",
              "# Written by art-tests/nano-banana-sprites/sheets.py from where each animation was drawn.",
              f'name = "{name}"', f'set = "{SET}"', f'form = "{form}"', f"size = {size}"]
     if other:
         lines.append(f'{"air_form" if form == "ground" else "ground_form"} = "{other}"')
-    lines += [f'sheet = "{name}.png"', f'mask = "{name}.mask.png"', f"cell = [{W}, {H}]", f"point = [{PX}, {PY}]",
+    lines += [f'sheet = "{name}.png"', f'mask = "{name}.mask.png"', f'icon = "{name}.icon.png"',
+              f'icon_mask = "{name}.icon.mask.png"', f"cell = [{W}, {H}]", f"point = [{PX}, {PY}]",
               "facings = [" + ", ".join(f'"{SHORT[d]}"' for d in DRAWN) + "]", "mirror_west = true"]
     for s in order:
         anchors = {d: anims[s][d][0][2:] for d in DRAWN}
@@ -285,16 +360,19 @@ def manifest(name: str) -> dict:
 
 def load(unit: str) -> dict:
     """A unit from its sheets, in export_demo.unit_art's shape, all eight facings, the west side
-    flipped; with masks, the team band of each frame by id, as its mask sheet marks it."""
+    flipped; with masks, the colour regions of each frame by id, as its mask sheet marks them; and
+    icons, each form's icon and its regions, by form."""
     ground, air, shot = FORMS[unit]
-    frames, masks, strides, launches, effects = [], {}, {}, {}, []
+    frames, masks, strides, launches, effects, icons = [], {}, {}, {}, [], {}
     apex = air_fps = 0.0
     for name, index in ((ground, GROUND), (air, AIR)):
         if name is None:
             continue
         m = manifest(name)
         sheet = np.asarray(Image.open(ART / SET / m["sheet"]).convert("RGBA"))
-        team = np.asarray(Image.open(ART / SET / m["mask"])) == 1
+        team = np.asarray(Image.open(ART / SET / m["mask"]))
+        icons[m["form"]] = (np.asarray(Image.open(ART / SET / m["icon"]).convert("RGBA")),
+                            np.asarray(Image.open(ART / SET / m["icon_mask"])))
         W, H = m["cell"]
         PX, PY = m["point"]
         drawn = [LONG[s] for s in m["facings"]]
@@ -332,7 +410,7 @@ def load(unit: str) -> dict:
             effects.append((anim, i, sheet[r * H:(r + 1) * H, i * W:(i + 1) * W].copy(), float(PX), float(PY)))
     straight = (m["speed"], m["hit"]["ticks_per_frame"], m["strike_height"]) if m["flight"] == "straight" else None
     return dict(frames=frames, masks=masks, strides=strides, launches=launches, effects=effects, straight=straight,
-                apex=apex, air_fps=air_fps)
+                apex=apex, air_fps=air_fps, icons=icons)
 
 
 def _box(f: np.ndarray) -> tuple[int, int, int, int] | None:
@@ -343,13 +421,70 @@ def _box(f: np.ndarray) -> tuple[int, int, int, int] | None:
     return ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
 
 
+def regions() -> Path:
+    """previews/beetles_regions.png: each form's first standing (or flying) picture facing each drawn
+    way, x3, each beside its mask in REGIONS' colours; and its icon and the icon's mask."""
+    k, rows = 3, []
+    for unit, (ground, air, _shot) in FORMS.items():
+        for name in (ground, air):
+            if name is None:
+                continue
+            m = manifest(name)
+            sheet = np.asarray(Image.open(ART / SET / m["sheet"]).convert("RGBA"))
+            mask = np.asarray(Image.open(ART / SET / m["mask"]))
+            W, H = m["cell"]
+            r0 = m["stand" if "stand" in m else "fly"]["row"]
+            pics = []
+            for j in range(len(m["facings"])):
+                pics.append(sheet[(r0 + j) * H:(r0 + j + 1) * H, :W])
+                pics.append(mask[(r0 + j) * H:(r0 + j + 1) * H, :W])
+            pics.append(np.asarray(Image.open(ART / SET / m["icon"]).convert("RGBA")))
+            pics.append(np.asarray(Image.open(ART / SET / m["icon_mask"])))
+            rows.append((TITLE[name], pics))
+    pal = np.array([REGIONS[i][1] for i in range(len(REGIONS))], np.uint8)
+    font = ImageFont.truetype("arial.ttf", 16)
+    tiles = []
+    for title, pics in rows:
+        ims = []
+        for p in pics:
+            if p.ndim == 2:
+                a = np.zeros(p.shape + (4,), np.uint8)
+                a[..., :3], a[..., 3] = pal[p], np.where(p > 0, 255, 0)
+                p = a
+            ims.append(Image.fromarray(p, "RGBA").resize((p.shape[1] * k, p.shape[0] * k), Image.NEAREST))
+        tiles.append((title, ims))
+    width = max(sum(i.width + 8 for i in ims) for _, ims in tiles) + 16
+    height = sum(max(i.height for i in ims) + 30 for _, ims in tiles) + 40
+    out = Image.new("RGBA", (width, height), (150, 125, 90, 255))
+    d = ImageDraw.Draw(out)
+    d.text((8, 8), "Colour regions: team band (blue), main colour 1 (bone), main colour 2 (violet); "
+           "the rest keeps its colour. Each picture beside its mask; the icon last.", fill=(255, 255, 255), font=font)
+    y = 40
+    for title, ims in tiles:
+        d.text((8, y), title, fill=(255, 255, 255), font=font)
+        y += 24
+        x = 8
+        for i, im in enumerate(ims):
+            if i % 2 == 0 and i:
+                x += 10
+            out.alpha_composite(im, (x, y))
+            x += im.width + 4
+        y += max(i.height for i in ims) + 6
+    p = HERE / "previews" / "beetles_regions.png"
+    out.save(p, optimize=True)
+    print(p, out.size)
+    return p
+
+
 def check() -> None:
     """Each unit read back from its sheets against the frames it was written from: every frame's
-    opaque pixels the same, and its team band; where they sit from the ground point, the most it
-    moved; the strides, launches, projectile and impact frames."""
+    opaque pixels the same, and its colour regions; where they sit from the ground point, the most
+    it moved; the strides, launches, projectile and impact frames; and each form's icon, a square
+    of its first standing (or flying) picture facing south."""
     import export_demo as E
     for unit in FORMS:
         old, new = E.unit_art(unit, E.UNITS[unit]), load(unit)
+        spots = FORMS[unit][0] in SPOTS
 
         def by_key(art):
             return {(fa, an, i): (f, ax, ay) for fa, an, i, f, ax, ay, _ in art["frames"]}
@@ -366,7 +501,7 @@ def check() -> None:
             assert co.shape == cn.shape, (key, co.shape, cn.shape)
             mo, mn = opaque(co), opaque(cn)
             assert (mo == mn).all() and (co[mo][:, :3] == cn[mn][:, :3]).all(), key
-            assert (team_mask(co) == new["masks"][id(fn)][bn[0]:bn[1], bn[2]:bn[3]]).all(), key
+            assert (colour_regions(co, spots) == new["masks"][id(fn)][bn[0]:bn[1], bn[2]:bn[3]]).all(), key
             d = max(abs((bo[2] - axo) - (bn[2] - axn)), abs((bo[0] - ayo) - (bn[0] - ayn)))
             side = "west side" if key[0] in MIRROR else "drawn side"
             moved[side] = max(moved.get(side, 0.0), d)
@@ -396,7 +531,13 @@ def check() -> None:
             assert (co[opaque(co)][:, :3] == cn[opaque(cn)][:, :3]).all(), key
             emoved = max(emoved, abs((bo[2] - axo) - (bn[2] - axn)), abs((bo[0] - ayo) - (bn[0] - ayn)))
         assert old["straight"] == new["straight"] or old["straight"] is None, (old["straight"], new["straight"])
-        print(f"{unit}: {len(o)} frames and {len(eo)} effect frames, the same pixels and team band; the ground "
+        for form, (ic, km) in new["icons"].items():
+            want = icon(o[("south", "stand" if form == "ground" else "fly", 0)][0])
+            mi, mw = opaque(ic), opaque(want)
+            assert (mi == mw).all() and (ic[mi][:, :3] == want[mw][:, :3]).all(), (unit, form)
+            assert (km == colour_regions(want, spots)).all(), (unit, form)
+        print(f"{unit}: {len(o)} frames and {len(eo)} effect frames, the same pixels and colour regions, and "
+              f"{len(new['icons'])} icons; the ground "
               f"point moved at most {', '.join(f'{v:.2f} px ({k})' for k, v in sorted(moved.items()))}, the effects' "
               f"{emoved:.2f}; strides within {stride:.3f}; launches within "
               f"{', '.join(f'{v:.2f} px ({k})' for k, v in sorted(launch.items()))}")
@@ -442,4 +583,5 @@ def preview(name: str, scale: int = 2) -> Path:
 
 if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
-    {"convert": convert, "check": check, "preview": lambda: [preview(a) for a in args]}.get(cmd, lambda: print(__doc__))()
+    {"convert": convert, "check": check, "regions": regions,
+     "preview": lambda: [preview(a) for a in args]}.get(cmd, lambda: print(__doc__))()

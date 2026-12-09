@@ -275,6 +275,15 @@ impl Scene {
                     d.fly_selected();
                     true
                 }
+                // The blue side's colors: main color 1, then 2.
+                Key::Letter('C') => {
+                    d.cycle_skin(0);
+                    true
+                }
+                Key::Letter('X') => {
+                    d.cycle_skin(1);
+                    true
+                }
                 // In the battle, the Megabeast for the 2x2 beetle, then the 1x1, then the pair, and back.
                 Key::EnemyUnits => {
                     d.switch_hero();
@@ -393,9 +402,11 @@ impl Scene {
         }
     }
 
+    /// The palette, as it is now: the screens that show sprites color them as chosen.
     pub fn palette(&self) -> Palette {
         match self {
             Scene::Sprites(d) => d.palette(),
+            Scene::Editor(e) => e.palette(),
             _ => Palette::debug(),
         }
     }

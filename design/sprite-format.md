@@ -7,13 +7,14 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 ## Where it lives
 
 - **One folder per skin set:** `art/<set>/`, so far [`art/beetles/`](../art/beetles/).
-- **Each unit form** has three files:
+- **Each unit form** has five files:
   - `<name>.png`, the sheet;
   - `<name>.mask.png`, its colour regions;
+  - `<name>.icon.png` and `<name>.icon.mask.png`, its icon and the icon's colour regions;
   - `<name>.toml`, its manifest.
 - **A unit that flies is two forms,** each with its own sheet: `beetle1` on the ground and `beetle1_air` in the air. Each names the other (`air_form`, `ground_form`).
 - **Each projectile** has a sheet and a manifest: `stone.png` and `stone.toml`.
-- **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, and `sheets.py preview NAME` draws a sheet on a grid with its rows named.
+- **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, `sheets.py preview NAME` draws a sheet on a grid with its rows named, and `sheets.py regions` draws every form's standing pictures and icon beside their masks ([`beetles_regions.png`](../art-tests/nano-banana-sprites/previews/beetles_regions.png)).
 
 ## The sheet
 
@@ -41,7 +42,13 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 | 3 | main colour 2 |
 
 - **The regions are shown** blue, bone and violet, so the mask can be looked at.
-- **The beetles' masks mark the team band only:** `check.py`'s team mask, the saturated blue. Their main colours aren't marked yet (below).
+- **A player's colours go on them** (2026-12-09). Henry: "let's try the two colors first. and don't forget the team color stripe of course (3rd color)". The team band takes the team colour, and main colours 1 and 2 take two skins the player picks for each unit. Each is shaded as it was drawn (below), and a skin not picked leaves its region as drawn. The rest keeps its colours.
+- **The beetles' masks are found by colour** (`sheets.colour_regions`, *Claude's rules*), as in the options Henry chose from ([`beetles_recolour_options.png`](../art-tests/nano-banana-sprites/previews/beetles_recolour_options.png)):
+  - **team band:** the saturated blue stripe (`check.py`'s team mask) and the paler blue along its edges. On the 1x1 its violet spots too. Henry, of the 1x1 showing no team colour from the front: "the spots on its shell and the stripe should both be the team color. if an image happens to have no or almost no shelltop showing, just leave it".
+  - **main colour 1:** the bone shell, legs, horns and tusks, with the Megabeast's dark violet seams as their shading.
+  - **main colour 2:** the violet crystals and the lilac wings. A speck of it (4 px or fewer) goes to main colour 1, since the shell's shading borrows the crystals' colours.
+  - **kept:** outlines, the dark parts, the 1x1's tan belly and its tools.
+  - Projectiles' masks mark the team band only.
 
 ## The manifest
 
@@ -52,7 +59,7 @@ A TOML file, like the game's data in `data/`.
   - `form` (`ground` or `air`);
   - `size`, the set's slot: 1, 2 or 3 for 1×1, 2×2 and 3×3;
   - `air_form` or `ground_form`;
-  - `sheet`, `mask`, `cell`, `point`, `facings`, `mirror_west`.
+  - `sheet`, `mask`, `icon`, `icon_mask`, `cell`, `point`, `facings`, `mirror_west`.
 - **Then a table for each animation,** named from the index below. Each has:
   - `row`;
   - `frames`: a count, or a table by facing where they differ (the 1x1's landing has 9 frames facing south and 10 in the rest);
@@ -113,13 +120,13 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 
 **Set-wide:**
 - a projectile and its impact for each ranged or special attack that throws something;
-- an icon for each form. Its place in the format is left for when the first is drawn.
+- an icon for each form: a 48 px square cut at full size from its first standing (or flying) picture facing south, across its middle, or for one taller than the square, its face and front legs. Henry picked this, "A: front, 1:1", of three styles ([`beetles_icon_options.png`](../art-tests/nano-banana-sprites/previews/beetles_icon_options.png)). It has a mask of its own, by the same rules.
 
 **Later, if needed:** a boat form (swimmers become boats on water: [`art.md`](art.md)), an idle fidget, and building sheets.
 
 **Not in the sheets**, because the game draws them itself: flier shadows, a projectile's shadow, and, per [`art.md`](art.md)'s proposal, the cloak shimmer, a worker's load, spell effects and the transform flash.
 
-## The beetle set, as sheets (2026-12-08, the specials, the 1x1's work in the air and the Megabeast's jump added 2026-12-09)
+## The beetle set, as sheets (2026-12-08, the specials, the 1x1's work in the air, the Megabeast's jump, the icons and the main colours added 2026-12-09)
 
 | Form | Slot | Has | Missing |
 |---|---|---|---|
@@ -134,18 +141,15 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
   - `crystal`, the Megabeast's, lobbed and tumbling;
   - `horn`, the 2x2's, straight, in 16 turns;
   - `stone`, the 1x1's, straight, one frame.
-- **Also missing:**
-  - icons for every form;
-  - the main colours in the masks;
-  - the set's buildings.
+- **Also missing:** the set's buildings.
 - **Cells** (*Claude's measure*), from 47×40 px (the 1x1 on the ground) to 159×155 (the 2x2 in the air, whose landing reaches from its flying height down to the ground). The eight sheets come to about 3 MB.
 
 ## From sheets to the game
 
 - **The pack step** turns every set's sheets into what the game loads:
-  - one indexed atlas of every frame, cropped;
-  - the shared palette, the team band's ramp taken from the masks;
-  - an index of where each frame is and the point it stands on.
+  - one indexed atlas of every frame, cropped, and every icon, whole;
+  - the shared palette (below);
+  - an index of where each frame and icon is and the point it stands on.
 - **For now that's `export_demo.py`:** it reads the beetle set's units from their sheets (`sheets.load`) and the test units (the scout and the Dinosaur) from where they were drawn. It writes the movement demo's `atlas.png` and `sprites.txt`.
 - **The demo doesn't read these from the manifests yet:**
   - `fps`: it plays everything at 10 frames a second;
@@ -153,7 +157,19 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
   - the lobbed flight's numbers: `sprite_demo.rs`'s `SHOT_*` constants.
   - The main game would read them from the manifests (*Claude's note*).
 - **The round trip** (`sheets.py check`, *Claude's measure*):
-  - every frame's opaque pixels and team band come back the same as their sources';
+  - every frame's opaque pixels and colour regions come back the same as their sources';
+  - every icon is the square its picture gives;
   - the ground point, now a whole pixel, moved at most 0.56 px;
   - the projectiles' launch points match within 0.1 px.
   - Rendered in the demo, a 50-second battle with the 1x1 drew the same pictures as before, except that in 4 of 21 sampled frames one unit sat 1 px higher.
+
+## The palette and a player's colours (2026-12-09)
+
+- **The shared 256 colours:** the game's own below 96 (the screens, the map, the blueprint screen's colours), the sprites' 160 from 96 up. The sprites began at 56 until the blueprint screen showed icons; the screen's own colours at 60 to 91 were inside them.
+- **Each coloured region has its own ramp,** dark to light: the team band 8 colours, main colour 1 20, main colour 2 12 (*Claude's numbers*), each from its region's pixels. They come twice, once for each side, which makes 80. The other 80 colours are shared by everything else, kept as drawn.
+- **Each ramp colour has a shade:** its brightness against its region's mean, as drawn. A colour a player picks is shaded by it (the client's `colors::shade`, recolour.py's ramp): times the shade below the mean, and toward white above it, up to 0.7 of the way at the region's lightest. A skin not picked leaves the region's colours as drawn. `sprites.txt` gives each region's entries and shades (`region`), and each icon's place (`icon`).
+- **Two sides fit,** enough for the demo and a match of two (*Claude's note*). Each further side would need 40 more colours, which would come out of the 80 kept as drawn.
+- **In the demo** (`autorts --sprites`, `--sandbox`), the blue side's team band is the game's blue and the red side's the game's red. C and X cycle the blue side's main colours 1 and 2 through the eight skins and back to as drawn. The selection panel shows an icon for each kind selected, with how many, and under them the blue side's colours: [`beetles_colours_demo.png`](../art-tests/nano-banana-sprites/previews/beetles_colours_demo.png).
+- **On the blueprint screen,** a unit's preview is its icon in the team colour and its two skins. A unit doesn't choose its sprites yet, so the icon is the beetle of its size (*Claude's choice*): the 1x1 for a small unit, the 2x2 for a medium one, the Megabeast for a large one. A flier gets the flying form of its size; a large flier gets the 2x2's, since there is no 3x3 flier. Beside the preview are a COLOR 1 row and a COLOR 2 row of skins. Clicking the picked one again goes back to as drawn. They're saved as the unit's `skin` and `skin2`: [`blueprint_colours.png`](../art-tests/nano-banana-sprites/previews/blueprint_colours.png).
+- **Every form in seven colourings,** drawn by the client: [`beetles_colours_in_game.png`](../art-tests/nano-banana-sprites/previews/beetles_colours_in_game.png).
+- **Matches still draw units as discs,** so they don't show sprites or these colours yet.

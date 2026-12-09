@@ -228,6 +228,8 @@ impl App {
 
     fn redraw(&mut self) {
         self.scene.draw(&mut self.fb, self.cam);
+        // Colors chosen since the last frame show in this one.
+        self.pal = self.scene.palette();
         // The selection box being dragged, clipped to the map view.
         if let (Some((x0, y0)), Some((lx, ly))) = (self.input.drag, self.pointer_logical()) {
             let (ax, ay) = (x0 - self.cam.x, y0 - self.cam.y);

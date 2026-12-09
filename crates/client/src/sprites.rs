@@ -1,15 +1,18 @@
 //! Unit sprites: one indexed atlas, and where each frame is in it.
 //!
-//! For now the only set is the sprite test's three units (scout, Dinosaur,
-//! Megabeast), exported by `art-tests/nano-banana-sprites/export_demo.py` into
-//! `assets/test-sprites`. See `design/sprite-sheets.md` for what the anchors and
-//! strides are and how they were measured.
+//! For now the only set is the sprite test's units (the scout and the Dinosaur, and
+//! the beetle set's Megabeast, 2x2 and 1x1), exported by
+//! `art-tests/nano-banana-sprites/export_demo.py` into `assets/test-sprites`. See
+//! `design/sprite-sheets.md` for what the anchors and strides are and how they were
+//! measured, and `design/sprite-format.md` for the colour regions a player colours
+//! (`Region`, `Paint`) and the icons.
 
+use crate::colors;
 use crate::palette::{Index, Palette};
 use crate::present::{FB_W, Framebuffer};
 
 /// Palette entries from here up are the sprites' colors; below are the game's own.
-pub const FIRST_INDEX: usize = 56;
+pub const FIRST_INDEX: usize = 96;
 
 /// Facings, in the order a unit's frames are kept: clockwise from south.
 pub const FACINGS: [&str; 8] = ["S", "SE", "E", "NE", "N", "NW", "W", "SW"];
@@ -115,13 +118,42 @@ impl UnitSprites {
     }
 }
 
-/// The team band's palette entries: the first, how many, and the first of their red twins,
-/// which a unit on the second side is drawn with.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TeamBand {
-    pub blue: Index,
-    pub n: usize,
-    pub red: Index,
+/// The parts of a unit a player colors (design/sprite-format.md's mask regions): the team band,
+/// main color 1 (the beetles' shells) and main color 2 (their crystals and wings).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Team,
+    Main,
+    Second,
+}
+
+/// A part's palette entries, dark to light: the first side's from `first`, the second side's
+/// from `twin`; and each entry's shade, its luminance against the part's mean as drawn, which
+/// shades a chosen color (`colors::shade`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Region {
+    pub part: Part,
+    pub first: Index,
+    pub twin: Index,
+    pub shades: Vec<f32>,
+}
+
+/// The colors a side's units are drawn in: each part's chosen color, or None for as drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Paint {
+    pub team: Option<[u8; 3]>,
+    pub main: Option<[u8; 3]>,
+    pub second: Option<[u8; 3]>,
+}
+
+impl Paint {
+    pub fn color(&self, part: Part) -> Option<[u8; 3]> {
+        match part {
+            Part::Team => self.team,
+            Part::Main => self.main,
+            Part::Second => self.second,
+        }
+    }
 }
 
 /// A set of unit sprites and the atlas they're drawn from.
@@ -129,7 +161,13 @@ pub struct SpriteSet {
     pub units: Vec<UnitSprites>,
     /// Things on the map, by name: the matter patch.
     pub props: Vec<(String, Frame)>,
-    pub team: Option<TeamBand>,
+    /// The parts a player colors.
+    pub regions: Vec<Region>,
+    /// Each unit form's icon, by unit name and whether it's the flying form: a square cut from
+    /// its first standing (or flying) picture facing south.
+    pub icons: Vec<(String, bool, Frame)>,
+    /// Each atlas index as the second side draws it: its twin, for a part's entry.
+    twin_of: Vec<Index>,
     atlas_w: usize,
     atlas: Vec<Index>,
     /// The atlas's palette: 256 colors, of which entries from `FIRST_INDEX` are used.
@@ -144,6 +182,12 @@ impl SpriteSet {
     /// The sprite test's units.
     pub fn test_units() -> SpriteSet {
         SpriteSet::parse(TEST_TXT, TEST_PNG).expect("the test sprites in assets/test-sprites")
+    }
+
+    /// The sprite test's units, read once and shared: for the screens that only show icons.
+    pub fn shared() -> &'static SpriteSet {
+        static SET: std::sync::OnceLock<SpriteSet> = std::sync::OnceLock::new();
+        SET.get_or_init(SpriteSet::test_units)
     }
 
     /// Reads a sprite list and its atlas, an 8-bit indexed PNG.
@@ -168,7 +212,8 @@ impl SpriteSet {
 
         let mut units: Vec<UnitSprites> = Vec::new();
         let mut props = Vec::new();
-        let mut team = None;
+        let mut regions: Vec<Region> = Vec::new();
+        let mut icons = Vec::new();
         let find = |units: &mut Vec<UnitSprites>, name: &str| units.iter().position(|u| u.name == name).ok_or_else(|| format!("unit {name} isn't declared"));
         for (n, line) in text.lines().enumerate() {
             let line = line.trim();
@@ -180,12 +225,34 @@ impl SpriteSet {
             let num = |i: usize| -> Result<f32, String> { p.get(i).and_then(|s| s.parse().ok()).ok_or_else(|| bad("expected a number")) };
             match p[0] {
                 "unit" if p.len() == 4 => units.push(UnitSprites { name: p[1].into(), speed: num(2)?, size: num(3)? as u32, ..Default::default() }),
-                "team" if p.len() == 4 => {
-                    let (blue, n, red) = (num(1)? as usize, num(2)? as usize, num(3)? as usize);
-                    if blue < FIRST_INDEX || blue + n > 256 || red < FIRST_INDEX || red + n > 256 {
-                        return Err(bad("the team band is outside the sprites' colors"));
+                "region" if p.len() >= 5 => {
+                    let part = match p[1] {
+                        "team" => Part::Team,
+                        "main" => Part::Main,
+                        "second" => Part::Second,
+                        other => return Err(bad(&format!("unknown part {other}"))),
+                    };
+                    let (first, n, twin) = (num(2)? as usize, num(3)? as usize, num(4)? as usize);
+                    if p.len() != 5 + n {
+                        return Err(bad("a region needs a shade for each entry"));
                     }
-                    team = Some(TeamBand { blue: blue as Index, n, red: red as Index });
+                    if n == 0 || first < FIRST_INDEX || first + n > 256 || twin < FIRST_INDEX || twin + n > 256 {
+                        return Err(bad("the region is outside the sprites' colors"));
+                    }
+                    let shades = (0..n).map(|k| num(5 + k)).collect::<Result<Vec<f32>, String>>()?;
+                    regions.push(Region { part, first: first as Index, twin: twin as Index, shades });
+                }
+                "icon" if p.len() == 7 => {
+                    let f = Frame { x: num(3)? as usize, y: num(4)? as usize, w: num(5)? as usize, h: num(6)? as usize, ..Default::default() };
+                    if f.x + f.w > atlas_w || f.y + f.h > atlas_h {
+                        return Err(bad("the icon is outside the atlas"));
+                    }
+                    let air = match p[2] {
+                        "ground" => false,
+                        "air" => true,
+                        other => return Err(bad(&format!("unknown form {other}"))),
+                    };
+                    icons.push((p[1].to_string(), air, f));
                 }
                 "prop" if p.len() == 8 => {
                     let f = Frame { x: num(2)? as usize, y: num(3)? as usize, w: num(4)? as usize, h: num(5)? as usize, ax: num(6)?, ay: num(7)?, feet: Feet::default() };
@@ -292,7 +359,18 @@ impl SpriteSet {
                 }
             }
         }
-        Ok(SpriteSet { units, props, team, atlas_w, atlas, colors })
+        let mut twin_of: Vec<Index> = (0..=255).collect();
+        for r in &regions {
+            for k in 0..r.shades.len() as Index {
+                twin_of[(r.first + k) as usize] = r.twin + k;
+            }
+        }
+        Ok(SpriteSet { units, props, regions, icons, twin_of, atlas_w, atlas, colors })
+    }
+
+    /// A unit form's icon.
+    pub fn icon(&self, unit: &str, air: bool) -> Option<&Frame> {
+        self.icons.iter().find(|(n, a, _)| n == unit && *a == air).map(|(.., f)| f)
     }
 
     /// A prop's frame, by name.
@@ -304,6 +382,22 @@ impl SpriteSet {
     pub fn set_palette(&self, pal: &mut Palette) {
         for i in FIRST_INDEX..256 {
             pal.set(i as Index, self.colors[i]);
+        }
+    }
+
+    /// Colors a side's parts (0 the first side, 1 the second): each in its chosen color, shaded
+    /// as it was drawn, or as drawn.
+    pub fn set_paint(&self, pal: &mut Palette, side: usize, paint: &Paint) {
+        for r in &self.regions {
+            let at = if side == 0 { r.first } else { r.twin };
+            let top = r.shades.iter().copied().fold(1.0, f32::max);
+            for (k, &t) in r.shades.iter().enumerate() {
+                let c = match paint.color(r.part) {
+                    Some(c) => colors::shade(c, t, top),
+                    None => self.colors[r.first as usize + k],
+                };
+                pal.set(at + k as Index, c);
+            }
         }
     }
 
@@ -329,12 +423,12 @@ impl SpriteSet {
     /// Draws a frame with its top-left corner at a screen point, clipped to the
     /// screen's top `clip_h` rows.
     pub fn draw(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, clip_h: i32) {
-        self.draw_side(fb, f, left, top, clip_h, false);
+        self.draw_side(fb, f, left, top, clip_h, 0);
     }
 
-    /// Draws a frame as `draw` does, its team band in red for the second side.
-    pub fn draw_side(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, clip_h: i32, red: bool) {
-        let band = self.team.filter(|_| red);
+    /// Draws a frame as `draw` does, in a side's colors (`set_paint`): 0 the first side, 1 the
+    /// second.
+    pub fn draw_side(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, clip_h: i32, side: usize) {
         for r in 0..f.h as i32 {
             let sy = top + r;
             if sy < 0 || sy >= clip_h {
@@ -345,10 +439,7 @@ impl SpriteSet {
             for (c, &i) in src.iter().enumerate() {
                 let sx = left + c as i32;
                 if i != 0 && sx >= 0 && (sx as usize) < FB_W {
-                    fb.px[row + sx as usize] = match band {
-                        Some(b) if (b.blue..b.blue + b.n as Index).contains(&i) => b.red + (i - b.blue),
-                        _ => i,
-                    };
+                    fb.px[row + sx as usize] = if side == 1 { self.twin_of[i as usize] } else { i };
                 }
             }
         }
@@ -378,11 +469,27 @@ mod tests {
                 }
             }
         }
-        // The team band and its red twin are sprite colors of their own, and the matter
-        // patch is there.
-        let band = s.team.expect("a team band");
-        assert!(band.n > 0 && band.blue as usize >= FIRST_INDEX && band.red >= band.blue + band.n as Index);
+        // The parts a player colors, the team band and the two main colors, are sprite colors
+        // of their own, the second side's after the first's; and the matter patch is there.
+        let parts: Vec<Part> = s.regions.iter().map(|r| r.part).collect();
+        assert_eq!(parts, [Part::Team, Part::Main, Part::Second]);
+        let last = s.regions.iter().map(|r| r.first as usize + r.shades.len()).max().unwrap();
+        for r in &s.regions {
+            assert!(r.first as usize >= FIRST_INDEX && r.twin as usize >= last, "{:?}", r.part);
+            // Dark to light, around the mean.
+            assert!(r.shades.windows(2).all(|w| w[0] <= w[1]) && r.shades[0] < 1.0 && *r.shades.last().unwrap() > 1.0, "{:?}", r.part);
+        }
         assert!(s.prop("patch").is_some_and(|f| f.w > 0 && f.w <= 32 && f.h <= 32));
+        // Each beetle form has its icon, 48 px square, with pixels in each part.
+        for (unit, air) in [("megabeast", false), ("beetle2", false), ("beetle2", true), ("beetle1", false), ("beetle1", true)] {
+            let f = s.icon(unit, air).unwrap_or_else(|| panic!("{unit} {air}"));
+            assert_eq!((f.w, f.h), (48, 48));
+            for r in &s.regions {
+                let n = (0..f.h).flat_map(|y| (0..f.w).map(move |x| (x, y))).filter(|&(x, y)| (r.first..r.first + r.shades.len() as Index).contains(&s.pixel(f, x, y))).count();
+                assert!(n > 0 || (r.part == Part::Second && !air && unit != "megabeast"), "{unit} {air} {:?}", r.part);
+            }
+        }
+        assert!(s.icon("megabeast", true).is_none() && s.icon("scout", false).is_none());
         // Every unit dies.
         assert!(s.units.iter().all(|u| u.death.iter().all(|d| !d.is_empty())));
         // The scout, the Dinosaur and the Megabeast jump; the beetles fly over cliffs instead.
@@ -427,5 +534,17 @@ mod tests {
                 assert_eq!(u.stride[e], u.stride[w]);
             }
         }
+    }
+    /// The game's own colors are below the sprites', so a screen can show both: the blueprint
+    /// screen's skins, the last of them, too.
+    #[test]
+    fn the_games_own_colors_are_below_the_sprites() {
+        let last = crate::palette::ED_SKIN as usize + 2 * colors::SKINS.len() - 1;
+        assert!(last < FIRST_INDEX);
+        let s = SpriteSet::shared();
+        // And the second side draws a part's entry as its twin, the rest as it is.
+        let r = &s.regions[0];
+        assert_eq!(s.twin_of[r.first as usize + 1], r.twin + 1);
+        assert_eq!(s.twin_of[FIRST_INDEX], FIRST_INDEX as Index);
     }
 }

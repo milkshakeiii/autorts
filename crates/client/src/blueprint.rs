@@ -29,10 +29,11 @@ use toml::Value;
 use crate::colors;
 use crate::fields::{self, Act, Context, Field, ItemKind, Path, Row, Seg, Spec};
 use crate::font::{ADVANCE, text, text_scaled, text_width};
-use crate::palette::{self, Index};
+use crate::palette::{self, Index, Palette};
 use crate::play::{Key, Play};
 use crate::present::{FB_H, FB_W, Framebuffer};
 use crate::screens::clock_seed;
+use crate::sprites::{Paint, SpriteSet};
 
 const W: i32 = FB_W as i32;
 const H: i32 = FB_H as i32;
@@ -63,6 +64,20 @@ const VALUE_W: i32 = PANEL_W - VALUE_X - 8;
 const TEAM_X: i32 = PANEL_X - 8 * 14 - 4;
 /// The preview of a unit or building at the top of the panel.
 const PREVIEW: i32 = 52;
+/// The room for a unit's color rows' labels, beside the preview.
+const SKIN_LABEL_W: i32 = 46;
+
+/// The beetle whose icon stands in for a unit, by its size, until a unit chooses its sprites
+/// (Claude's choice): the 1x1 beetle for a small one, the 2x2 for a medium one, the Megabeast
+/// for a large one; a flier, the flying form of its size, the 2x2's for a large one, as the
+/// 3x3's flying form was skipped.
+fn icon_form(size: u32, flies: bool) -> (&'static str, bool) {
+    match (size, flies) {
+        (0 | 1, f) => ("beetle1", f),
+        (2, f) | (_, f @ true) => ("beetle2", f),
+        _ => ("megabeast", false),
+    }
+}
 /// Pixels of dragging per step of a number.
 const PX_PER_STEP: i32 = 3;
 
@@ -892,14 +907,32 @@ impl Editor {
         out
     }
 
-    /// The skin colors beside a unit's preview.
-    fn skin_rects(&self) -> Vec<(usize, Rect)> {
+    /// The skin colors beside a unit's preview: main color 1's row (`part` 0), then main
+    /// color 2's (1), each skin's place in `colors::SKINS` and its rectangle.
+    fn skin_rects(&self) -> Vec<(usize, usize, Rect)> {
         let Sel::Node(n @ Node::Unit(_)) = &self.sel else { return Vec::new() };
         if self.is_empty(n) {
             return Vec::new();
         }
-        let (x, y) = (PANEL_X + 6 + PREVIEW + 8 + 30, TOP_H + 6 + 12 + 34);
-        (0..colors::SKINS.len()).map(|i| (i, (x + i as i32 * 14, y, 12, 12))).collect()
+        let (x, y) = (PANEL_X + 6 + PREVIEW + 8 + SKIN_LABEL_W, TOP_H + 6 + 12 + 30);
+        (0..2).flat_map(|part| (0..colors::SKINS.len()).map(move |i| (part, i, (x + i as i32 * 14, y + part as i32 * 14, 12, 12)))).collect()
+    }
+
+    /// The palette: the debug colors, and the sprites' own, the preview's in the team color and
+    /// the selected unit's skins (a color not chosen, as drawn).
+    pub fn palette(&self) -> Palette {
+        let mut pal = Palette::debug();
+        let set = SpriteSet::shared();
+        set.set_palette(&mut pal);
+        let u = match &self.sel {
+            Sel::Node(Node::Unit(id)) => self.faction.unit(id),
+            _ => None,
+        };
+        let team = self.faction.faction.team_color.as_deref().and_then(|n| colors::TEAM.iter().find(|(t, _)| *t == n)).map(|(_, c)| *c);
+        let main = colors::skin_rgb(u.and_then(|u| u.skin.as_deref()));
+        let second = colors::skin_rgb(u.and_then(|u| u.skin2.as_deref()));
+        set.set_paint(&mut pal, 0, &Paint { team, main, second });
+        pal
     }
 
     /// The lines under an item's points: where they come from, and what breaks
@@ -1458,13 +1491,15 @@ impl Editor {
             return;
         }
 
-        if let (Node::Unit(id), Some((i, _))) = (&n, self.skin_rects().into_iter().find(|(_, r)| inside(*r, p))) {
+        if let (Node::Unit(id), Some((part, i, _))) = (&n, self.skin_rects().into_iter().find(|(.., r)| inside(*r, p))) {
             let name = colors::SKINS[i].0;
-            if let Some(u) = self.faction.units.iter_mut().find(|u| u.id == *id) {
-                u.skin = Some(name.to_string());
-                self.dirty = true;
-            }
-            self.say(format!("SKIN: {}", name.to_uppercase()));
+            let Some(u) = self.faction.units.iter_mut().find(|u| u.id == *id) else { return };
+            let slot = if part == 0 { &mut u.skin } else { &mut u.skin2 };
+            // The chosen one again: back to as drawn.
+            *slot = if slot.as_deref() == Some(name) { None } else { Some(name.to_string()) };
+            let now = slot.as_deref().map_or("AS DRAWN".to_string(), |s| s.to_uppercase());
+            self.dirty = true;
+            self.say(format!("COLOR {}: {now}", part + 1));
             return;
         }
         if p.1 < self.rows_top() {
@@ -1804,28 +1839,22 @@ impl Editor {
         text(fb, x + (w - text_width(label)) / 2, y + (h - 7) / 2, label, palette::WHITE);
     }
 
-    /// The preview: a stand-in until the sprites are drawn in the team color
-    /// and skin (Henry, 2026-12-08: "leave a spot for unit sprite previews").
+    /// The preview (Henry, 2026-12-08: "leave a spot for unit sprite previews"): a unit's
+    /// icon, the beetle of its size (`icon_form`), in the team color and its skins (`palette`);
+    /// a building, a stand-in in the team color.
     fn draw_preview(&self, fb: &mut Framebuffer, n: &Node, x: i32, y: i32) {
         fb.fill_rect(x, y, PREVIEW, PREVIEW, palette::PANEL_DARK);
         fb.rect_outline(x, y, PREVIEW, PREVIEW, palette::TEXT_DIM);
         let team = colors::team_index(colors::team_of(self.faction.faction.team_color.as_deref()));
-        let (cx, mut cy) = (x + PREVIEW / 2, y + PREVIEW / 2 - 3);
+        let (cx, cy) = (x + PREVIEW / 2, y + PREVIEW / 2 - 3);
         match n {
             Node::Unit(id) => {
                 let Some(u) = self.faction.unit(id) else { return };
-                let (main, shade) = colors::skin_index(colors::skin_of(u.skin.as_deref()));
-                let r = (5 + 3 * u.size as i32).min(17);
-                if u.movement.contains(&autorts_sim::data::Movement::Fly) {
-                    disc(fb, cx + 3, cy + 7, r - 3, palette::BLACK);
-                    cy -= 4;
-                }
-                disc(fb, cx, cy, r, shade);
-                disc(fb, cx - 1, cy - 1, r - 2, main);
-                // The team band, where a sprite's team color goes.
-                for dy in -1..=1 {
-                    let dx = (((r * r - dy * dy) as f64).sqrt()) as i32 - 1;
-                    fb.fill_rect(cx - dx, cy + 3 + dy, 2 * dx + 1, 1, team);
+                let set = SpriteSet::shared();
+                let (name, air) = icon_form(u.size, u.movement.contains(&autorts_sim::data::Movement::Fly));
+                if let Some(f) = set.icon(name, air) {
+                    set.draw(fb, f, x + (PREVIEW - f.w as i32) / 2, y + (PREVIEW - f.h as i32) / 2, H);
+                    return;
                 }
             }
             Node::Building(id) => {
@@ -2018,19 +2047,22 @@ impl Editor {
                 }
             }
         }
-        // A unit's skin.
+        // A unit's skins: main color 1, then 2. None chosen is as drawn.
         if let Node::Unit(id) = n
             && !empty
         {
-            let chosen = colors::skin_of(self.faction.unit(id).and_then(|u| u.skin.as_deref()));
-            let set = self.faction.unit(id).is_some_and(|u| u.skin.is_some());
-            text(fb, px, TOP_H + 6 + 12 + 36, "SKIN", palette::TEXT_DIM);
-            for (i, (sx, sy, sw, sh)) in self.skin_rects() {
+            let u = self.faction.unit(id);
+            let chosen = [u.and_then(|u| u.skin.as_deref()), u.and_then(|u| u.skin2.as_deref())];
+            for part in 0..2 {
+                text(fb, px, TOP_H + 6 + 12 + 32 + part * 14, &format!("COLOR {}", part + 1), palette::TEXT_DIM);
+            }
+            for (part, i, (sx, sy, sw, sh)) in self.skin_rects() {
                 let (main, shade) = colors::skin_index(i);
                 fb.fill_rect(sx, sy, sw, sh, main);
                 fb.fill_rect(sx, sy + sh / 2, sw, sh - sh / 2, shade);
                 let hover = self.pointer.is_some_and(|p| inside((sx, sy, sw, sh), p));
-                fb.rect_outline(sx - 1, sy - 1, sw + 2, sh + 2, if set && i == chosen { palette::WHITE } else if hover { palette::TEXT_DIM } else { palette::BLACK });
+                let on = chosen[part] == Some(colors::SKINS[i].0);
+                fb.rect_outline(sx - 1, sy - 1, sw + 2, sh + 2, if on { palette::WHITE } else if hover { palette::TEXT_DIM } else { palette::BLACK });
             }
         }
         y += Self::top_block_h(n);
@@ -2261,14 +2293,6 @@ fn socket_bar(fb: &mut Framebuffer, x: i32, y: i32, w: i32, h: i32, points: f64,
     let fill = if max > 0.0 { ((points / max).clamp(0.0, 1.0) * w as f64).round() as i32 } else { 0 };
     let full = points >= max - 0.5;
     fb.fill_rect(x, y, fill, h, if full { palette::BAR_WORK } else { palette::BAR_BUILD });
-}
-
-/// A filled circle.
-fn disc(fb: &mut Framebuffer, cx: i32, cy: i32, r: i32, c: Index) {
-    for dy in -r..=r {
-        let dx = (((r * r - dy * dy) as f64).sqrt()).round() as i32;
-        fb.fill_rect(cx - dx, cy + dy, 2 * dx + 1, 1, c);
-    }
 }
 
 fn line(fb: &mut Framebuffer, (x0, y0): (i32, i32), (x1, y1): (i32, i32), c: Index) {
@@ -2590,9 +2614,26 @@ mod tests {
         { let p = top_button(&e, Top::Team(2)); click(&mut e, p); }
         assert_eq!(e.faction.faction.team_color.as_deref(), Some("teal"));
         e.select("marine");
-        let (_, r) = e.skin_rects()[4];
+        let (_, _, r) = e.skin_rects()[4];
         click(&mut e, center(r));
         assert_eq!(e.faction.unit("marine").unwrap().skin.as_deref(), Some("steel"));
+        // Its second color: jade, then jade again, back to as drawn, then jade.
+        let (part, i, r) = e.skin_rects()[8 + 6];
+        assert_eq!((part, colors::SKINS[i].0), (1, "jade"));
+        for want in [Some("jade"), None, Some("jade")] {
+            click(&mut e, center(r));
+            assert_eq!(e.faction.unit("marine").unwrap().skin2.as_deref(), want);
+        }
+        // The preview's palette has them: the shell in steel, the crystals and wings in jade, the
+        // team band in teal, each shaded as drawn.
+        let pal = e.palette();
+        let set = crate::sprites::SpriteSet::shared();
+        for (r, c) in set.regions.iter().zip([colors::TEAM[2].1, colors::SKINS[4].1, colors::SKINS[6].1]) {
+            let top = r.shades.iter().copied().fold(1.0, f32::max);
+            for (k, &t) in r.shades.iter().enumerate() {
+                assert_eq!(pal.rgb(r.first + k as Index), colors::shade(c, t, top), "{:?} {k}", r.part);
+            }
+        }
         // Saved and opened again, it's still the template's sockets, filled in.
         assert!(e.save());
         let file = e.file.clone().unwrap();
@@ -2600,6 +2641,7 @@ mod tests {
         again.open(&Source::File(file));
         assert!(again.sockets());
         assert_eq!(again.faction.unit("marine").unwrap().skin.as_deref(), Some("steel"));
+        assert_eq!(again.faction.unit("marine").unwrap().skin2.as_deref(), Some("jade"));
         assert_eq!(again.faction.faction.team_color.as_deref(), Some("teal"));
         assert!(again.faction.unit("marine").unwrap().health > 50.0);
         // And it plays.

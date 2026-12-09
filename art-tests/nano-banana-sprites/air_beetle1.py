@@ -72,7 +72,13 @@ LOOPS = {"hover": True, "air_melee": True, "air_death": False}  # does it end ba
 STEADY = {"north": ("hovers in place in the air at one steady height: its pale lilac wings beat fast, sweeping up and "
                     "down, while its raised wing cases hold still; its body stays level and does not rise or sink at "
                     "all; its two legs hang still; its arms, the slingshot and the stick stay out of sight in front of "
-                    "it, hidden by its body and wings; it stays on the same spot; no other effects")}
+                    "it, hidden by its body and wings; it stays on the same spot; no other effects"),
+          # Henry (2026-12-08): "it's bothering me slightly that SE bounces at twice the rate of the
+          # other ones". Claude's measure: it moves 1 px, up and down twice in the loop.
+          "south-east": ("hovers in place in the air at one steady height: its pale lilac wings beat fast, sweeping "
+                         "up and down, while its raised wing cases hold still; its body stays level and does not "
+                         "rise or sink at all; its two legs hang still; the slingshot and the stick stay in its "
+                         "upper hands; it stays on the same spot; no other effects")}
 # Henry picked "try 3" (2026-12-08), and passed the hit and the death in the air.
 PICK: dict[tuple[str, str], str] = {("hover", "north"): "hover_s3"}  # (kind, facing): the draw's folder under OUT
 RIGGED = {"shot"}  # drawn from a rig: every frame is the rig's, none of them the first frame
@@ -183,6 +189,18 @@ FRAMES = RB.FRAMES
 SHOT_BEAT = [0.0, 4.0, -4.0, 4.0, -4.0, 4.0, -4.0, 0.0]
 HIDE = {"north"}
 TUCK = 2
+# Henry, of the first draw (2026-12-08): "slightshot is pretty close. only nits are that in the east
+# one you the middle left hadn which should be pulling the sling can't be seen at all and in the NE
+# one the middle left hand has an elbow which is visible behind the wing which I don't think makes
+# sense". Claude's read: facing east the drawing hand pulled the band back into its head and was
+# lost there; so it pulls it back DRAW_FWD px less, to just in front of its face. Facing north-east
+# the "elbow" is the stick: each down-beat opened the gap under the wing case, and PixelLab drew
+# the stick there, hollow and bent like an arm. So facing north-east the wings beat only up from
+# the flying picture's (BEAT_OF), and the stick and the arm holding it stay on their pins (STILL).
+# Claude's numbers.
+DRAW_FWD = {"east": 4.0}
+BEAT_OF = {"north-east": [0.0, 4.0, 0.0, 4.0, 0.0, 4.0, 0.0, 0.0]}
+STILL = {"north-east": ("upper_right_shoulder", "upper_right_elbow", "upper_right_hand", "stick_top", "stick_end")}
 
 
 def hover(j: dict, beat: float = 0.0) -> dict:
@@ -209,10 +227,20 @@ def hover(j: dict, beat: float = 0.0) -> dict:
 
 
 def shot3d(d: str, k: int | None, pose: str | None = None) -> dict:
-    """The hover skeleton in frame k of the shot (None: at rest), in its pose or the one given."""
+    """The hover skeleton in frame k of the shot (None: at rest), in its pose or the one given; the
+    band drawn DRAW_FWD px short, the hand and half the elbow with it."""
     if k is None:
         return hover(RB.pose3d("rest"))
-    return hover(RB.pose3d(pose or RB.POSE[k], RB.LEAN[k], RB.SWAY[k], RB.drawer(d)), SHOT_BEAT[k])
+    m = R.MIRROR.get(d, d)
+    name = pose or RB.POSE[k]
+    j = RB.pose3d(name, RB.LEAN[k], RB.SWAY[k], RB.drawer(d))
+    fwd = DRAW_FWD.get(m, 0.0) * {"drawing": 0.6, "drawn": 1.0, "release": 1.0}.get(name, 0.0)
+    if fwd:
+        a = RB.drawer(d)
+        for n, w in ((f"{a}_hand", 1.0), (f"{a}_elbow", 0.5), ("pouch", 0.0 if name == "release" else 1.0)):
+            p, u, v, h = j[n]
+            j[n] = (p, u + w * fwd, v, h)
+    return hover(j, BEAT_OF.get(m, SHOT_BEAT)[k])
 
 
 def _proj(d: str, j: dict) -> dict[str, tuple[float, float, float]]:
@@ -249,6 +277,8 @@ def shot2d(d: str, k: int | None) -> dict[str, tuple[float, float]]:
             if inside:
                 tx, ty = RB.tuck(inside, tx, ty, out["body"])
             out[n] = (out[n][0] + w * (tx - out[n][0]), out[n][1] + w * (ty - out[n][1]))
+    for n in STILL.get(R.MIRROR.get(d, d), ()):
+        out[n] = rest[n]
     return out
 
 
@@ -318,10 +348,10 @@ def tries_gif(d: str = "north", scale: int = 4, plays: int = 3) -> Path:
 RIG_BOX = (4, 22, 92, 74)
 
 
-def rig_sheet(scale: int = 4) -> Path:
-    """The air shot's stick figures, every frame over the flying picture (faint), five facings."""
+def rig_sheet(scale: int = 4, dirs: tuple[str, ...] = DIRS5, name: str = "beetle1_rig_air_shot") -> Path:
+    """The air shot's stick figures, every frame over the flying picture (faint), the facings given."""
     font = ImageFont.truetype("arial.ttf", 20)
-    rows = [[figure(L.faint(L.fly_picture(d), 0.5), d, k, scale, RIG_BOX) for k in range(FRAMES)] for d in DIRS5]
+    rows = [[figure(L.faint(L.fly_picture(d), 0.5), d, k, scale, RIG_BOX) for k in range(FRAMES)] for d in dirs]
     w, h = rows[0][0].size
     top = 64
     out = Image.new("RGBA", (w * FRAMES, top + h * len(rows)), (30, 30, 30, 255))
@@ -332,8 +362,8 @@ def rig_sheet(scale: int = 4) -> Path:
     for i, row in enumerate(rows):
         for k, im in enumerate(row):
             out.alpha_composite(im, (k * w, top + i * h))
-        dr.text((8, top + i * h + 4), DIRS5[i], fill="yellow", font=font)
-    path = HERE / "previews" / "beetle1_rig_air_shot.png"
+        dr.text((8, top + i * h + 4), dirs[i], fill="yellow", font=font)
+    path = HERE / "previews" / f"{name}.png"
     out.save(path)
     print(path, out.size)
     return path
@@ -351,9 +381,13 @@ SHOT_ACT = ("shoots its slingshot while hovering in the air: raises the slingsho
             "band snaps forward; then it lowers the slingshot; the stick stays upright in its other hand; " + HOVERING)
 SHOT_ACT_OF = {"east": ("shoots its slingshot while hovering in the air: holds the slingshot out ahead in its far upper "
                         "hand and aims it straight ahead; its near lower hand reaches up to the slingshot, takes the "
-                        "band and pulls it back to its face, holds it a moment, then lets go and the band snaps "
-                        "forward; the hand drops back and it lowers the slingshot; the stick stays upright in its "
-                        "other hand; " + HOVERING)}
+                        "band and pulls it back to just in front of its face, the hand in plain view, holds it a "
+                        "moment, then lets go and the band snaps forward; the hand drops back and it lowers the "
+                        "slingshot; the stick stays upright in its other hand; " + HOVERING),
+               "north-east": ("shoots its slingshot while hovering in the air: raises the slingshot in its upper hand "
+                              "and aims it straight ahead, its lower hand on the same side pulls the band back to its "
+                              "face, then lets go and the band snaps forward; then it lowers the slingshot; the stick "
+                              "stays still in its other hand, hidden behind its wing; " + HOVERING)}
 SHOT_FACE = {"north": ("It is seen from behind: its back is toward the viewer and it faces away, up the picture; it "
                        "never turns round, and its body and wings hide its arms and the slingshot as it shoots. It ")}
 
@@ -410,12 +444,12 @@ def shot_sheet(scale: int = 4) -> Path:
     return path
 
 
-def rig_gif(scale: int = 4) -> Path:
-    """The air shot's stick figures moving, five facings, over the flying picture (faint), twice."""
+def rig_gif(scale: int = 4, dirs: tuple[str, ...] = DIRS5, name: str = "beetle1_rig_air_shot") -> Path:
+    """The air shot's stick figures moving, the facings given, over the flying picture (faint), twice."""
     font = ImageFont.truetype("arial.ttf", 16)
     frames = []
     for k in ([None] * 4 + list(range(FRAMES))) * 2:
-        cells = [figure(L.faint(L.fly_picture(d), 0.5), d, k, scale, RIG_BOX) for d in DIRS5]
+        cells = [figure(L.faint(L.fly_picture(d), 0.5), d, k, scale, RIG_BOX) for d in dirs]
         w, h = cells[0].size
         f = Image.new("RGBA", (w * len(cells), h + 50), (30, 30, 30, 255))
         dr = ImageDraw.Draw(f)
@@ -424,9 +458,9 @@ def rig_gif(scale: int = 4) -> Path:
         dr.text((8, 28), L.LEGEND, fill="white", font=ImageFont.truetype("arial.ttf", 13))
         for i, c in enumerate(cells):
             f.alpha_composite(c, (i * w, 50))
-            dr.text((i * w + 6, 54), DIRS5[i], fill="yellow", font=font)
+            dr.text((i * w + 6, 54), dirs[i], fill="yellow", font=font)
         frames.append(f.convert("RGB"))
-    path = HERE / "previews" / "beetle1_rig_air_shot.gif"
+    path = HERE / "previews" / f"{name}.gif"
     frames[0].save(path, save_all=True, append_images=frames[1:], duration=130, loop=0)
     print(path, frames[0].size)
     return path
@@ -450,7 +484,9 @@ if __name__ == "__main__":
     elif cmd == "shot_sheet":
         shot_sheet()
     elif cmd == "rig":
-        rig_sheet()
-        rig_gif()
+        dirs = tuple(sys.argv[2:]) or DIRS5
+        name = "beetle1_rig_air_shot" + ("" if dirs == DIRS5 else "_" + "_".join(dirs))
+        rig_sheet(dirs=dirs, name=name)
+        rig_gif(dirs=dirs, name=name)
     else:
         print(__doc__)

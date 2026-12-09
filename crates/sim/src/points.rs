@@ -156,6 +156,13 @@ pub struct Levers {
     pub slow_ref: SlowRef,
     pub weaken_ref: WeakenRef,
     pub start_per_resource: f64,
+    /// The most combat points a unit or building in play at the start may
+    /// have (Henry, 2026-12-09: "restrict anything with a significant attack
+    /// from starting in play").
+    pub start_combat_most: f64,
+    /// Socket mode: the share of its raw points each copy in play at the
+    /// start counts in its socket (Henry, 2026-12-09).
+    pub start_share: f64,
     pub ability: AbilityPoints,
     pub roles: Roles,
     pub discounts: Discounts,
@@ -661,6 +668,8 @@ pub enum Flag {
     Hp { have: f64, min: f64 },
     /// More special abilities than its depth allows.
     Abilities { have: u32, allowed: u32, depth: u32 },
+    /// In play at the start, with more combat points than that allows.
+    FightsAtStart { combat: f64, most: f64 },
     /// A note: in play from the start.
     StartsInPlay,
     /// A note: research that unlocks a unit, priced with the unit.
@@ -685,6 +694,7 @@ impl std::fmt::Display for Flag {
             Flag::Time { have, min } => write!(f, "time {have:.1}s < {min:.1}s"),
             Flag::Hp { have, min } => write!(f, "HP {have:.0} < {min:.0}"),
             Flag::Abilities { have, allowed, depth } => write!(f, "{have} special abilities, {allowed} allowed at depth {depth}"),
+            Flag::FightsAtStart { combat, most } => write!(f, "starts in play with combat {combat:.0} > {most:.0}"),
             Flag::StartsInPlay => write!(f, "starts in play"),
             Flag::UnlocksUnit => write!(f, "unlocks a unit (priced with the unit)"),
             Flag::ImprovesNothing => write!(f, "improves nothing priced yet"),
@@ -771,6 +781,10 @@ pub struct Item {
     pub time: f64,
     /// Points after the discounts.
     pub points: f64,
+    /// Socket mode: what its copies in play at the start add to its socket
+    /// (Henry, 2026-12-09), since they never pay its price: each counts a
+    /// share of its raw points (the levers' start_share).
+    pub starting: f64,
     pub flags: Vec<Flag>,
     /// Research: the units it improves.
     pub touched: Vec<String>,
@@ -782,6 +796,24 @@ impl Item {
     pub fn breaks_rules(&self) -> bool {
         self.flags.iter().any(Flag::breaks_rule)
     }
+
+    /// What it counts for in its socket: its points and its starting copies.
+    pub fn socket_points(&self) -> f64 {
+        self.points + self.starting
+    }
+}
+
+/// What copies in play at the start add to a socket, and whether they fight
+/// more than that allows.
+fn in_play_at_start(l: &Levers, start: u32, raw: f64, combat: f64, flags: &mut Vec<Flag>) -> f64 {
+    if start == 0 {
+        return 0.0;
+    }
+    // As shown, in whole points (the real SCV's 15.5 is 15).
+    if combat.round() > l.start_combat_most {
+        flags.push(Flag::FightsAtStart { combat, most: l.start_combat_most });
+    }
+    finite(start as f64 * l.start_share * raw)
 }
 
 /// Every item's points, and the team cost.
@@ -834,6 +866,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
             flags.push(Flag::Abilities { have: n_sp, allowed, depth });
         }
         let points = finite(raw * discount.mult);
+        let starting = in_play_at_start(l, u.start_count, raw, combat, &mut flags);
         items.push(Item {
             kind: Kind::Unit,
             id: u.id.clone(),
@@ -848,6 +881,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
             supply: Some(u.supply),
             time,
             points,
+            starting,
             flags,
             touched: Vec::new(),
             levels: 1,
@@ -890,6 +924,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
             flags.push(Flag::StartsInPlay);
         }
         let points = finite(raw * discount.mult);
+        let starting = in_play_at_start(l, b.start_count, raw, combat, &mut flags);
         items.push(Item {
             kind: Kind::Building,
             id: b.id.clone(),
@@ -904,6 +939,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
             supply: None,
             time,
             points,
+            starting,
             flags,
             touched: Vec::new(),
             levels: 1,
@@ -956,6 +992,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
                 supply: None,
                 time,
                 points,
+                starting: 0.0,
                 flags,
                 touched,
                 levels,
@@ -1188,6 +1225,41 @@ mod tests {
         assert_eq!(t.unit("marine").unwrap().cost.matter, 50);
         assert!(t.unit("siege_tank").unwrap().cost.matter > 150);
         assert_eq!(t.unit("siege_tank").unwrap().supply, 2.5);
+    }
+
+    /// Henry, 2026-12-09: "It looks like you can just make the starting
+    /// worker arbitrarily expensive and gather arbitrarily quickly." In socket
+    /// mode each copy in play at the start counts a tenth of its raw points,
+    /// whatever its price; and nothing that starts in play fights much.
+    #[test]
+    fn what_starts_in_play_counts_and_doesnt_fight_much() {
+        let l = Levers::standard();
+        let rules = Rules::parse(RULES_TOML).unwrap();
+        let t = Faction::parse(TERRAN_TOML).unwrap();
+        let rep = report(&l, &t, &rules);
+        let scv = rep.item(Kind::Unit, "scv").unwrap();
+        assert!((scv.starting - 4.0 * l.start_share * scv.raw).abs() < 1e-6, "{}", scv.starting);
+        assert!((scv.socket_points() - scv.points - scv.starting).abs() < 1e-9);
+        assert_eq!(rep.item(Kind::Unit, "marine").unwrap().starting, 0.0);
+        let cc = rep.item(Kind::Building, "command_center").unwrap();
+        assert!((cc.starting - l.start_share * cc.raw).abs() < 1e-6);
+        // The real SCV may start in play, at 15 combat points.
+        assert!(scv.combat.round() <= l.start_combat_most, "{}", scv.combat);
+        assert!(!scv.flags.iter().any(|f| matches!(f, Flag::FightsAtStart { .. })));
+        // A price that's sky-high shrinks its own points, not its starting copies'.
+        let mut dear = t.clone();
+        dear.units.iter_mut().find(|u| u.id == "scv").unwrap().cost.matter = 5000;
+        let rep2 = report(&l, &dear, &rules);
+        let dear_scv = rep2.item(Kind::Unit, "scv").unwrap();
+        assert!(dear_scv.points < scv.points / 3.0 && (dear_scv.starting - scv.starting).abs() < 1e-6);
+        // An SCV with a Marine's gun is a fighter, which can't start in play.
+        let mut armed = t.clone();
+        let marine_attacks = t.unit("marine").unwrap().attacks.clone();
+        armed.units.iter_mut().find(|u| u.id == "scv").unwrap().attacks = marine_attacks;
+        let rep3 = report(&l, &armed, &rules);
+        assert!(rep3.item(Kind::Unit, "scv").unwrap().flags.iter().any(|f| matches!(f, Flag::FightsAtStart { .. })));
+        // A Marine that doesn't start in play is fine.
+        assert!(!rep3.item(Kind::Unit, "marine").unwrap().breaks_rules());
     }
 
     #[test]

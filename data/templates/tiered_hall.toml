@@ -27,7 +27,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 70.0
+max = 95.0
 about = "5 start in play; trained at Hall; builds Hall, Production 1, Production 2, Production 3, Production 4, Supply 1, Tech 1, Tech 2 and Tech 3."
 empty = true
 
@@ -489,7 +489,7 @@ upgrades = ["hall_ii"]
 matter = 395
 
 [building.socket]
-max = 25.0
+max = 40.0
 about = "1 start in play; built by Worker; trains Worker; upgrades into Hall II; starts as a drop-off; starts giving supply."
 empty = true
 

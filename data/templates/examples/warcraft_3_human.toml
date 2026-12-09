@@ -27,7 +27,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 70.0
+max = 95.0
 about = "Warcraft III's Peasant: the worker. Builds, staying until it's done; mines gold and cuts lumber; 220 HP; 5 at the start."
 
 [[unit.attack]]
@@ -477,7 +477,7 @@ upgrades = ["keep"]
 matter = 395
 
 [building.socket]
-max = 25.0
+max = 40.0
 about = "Warcraft III's Town Hall: trains Peasants; gold and lumber are brought here; gives 12 food; upgrades into a Keep; 1500 HP."
 
 [[building]]

@@ -35,7 +35,7 @@ use toml::Value;
 
 use crate::data::{Ability, Attack, Building, Faction, Movement, Research, Rules, Socket, Stat, Targets, Unit};
 use crate::edit;
-use crate::points::{Kind, Levers, Report, report, snap_costs};
+use crate::points::{Flag, Kind, Levers, Report, report, snap_costs};
 
 /// The bases, with every socket empty, as made by `tools templates`.
 pub const BASES: [&str; 6] = [
@@ -316,15 +316,16 @@ pub fn socket<'a>(f: &'a Faction, n: &edit::Node) -> Option<&'a Socket> {
     }
 }
 
-/// The items worth more than their socket's maximum: (kind, id, name,
-/// points, maximum). A small slack allows for rounding.
+/// The items worth more than their socket's maximum, counting their copies in
+/// play at the start: (kind, id, name, points, maximum). A small slack allows
+/// for rounding.
 pub fn over(f: &Faction, rep: &Report) -> Vec<(Kind, String, String, f64, f64)> {
     let mut out = Vec::new();
     let mut check = |kind: Kind, id: &str, s: &Option<Socket>| {
         if let (Some(max), Some(it)) = (s.as_ref().and_then(|s| s.max), rep.item(kind, id))
-            && it.points > max + 0.01
+            && it.socket_points() > max + 0.01
         {
-            out.push((kind, id.to_string(), it.name.clone(), it.points, max));
+            out.push((kind, id.to_string(), it.name.clone(), it.socket_points(), max));
         }
     };
     for u in &f.units {
@@ -337,6 +338,20 @@ pub fn over(f: &Faction, rep: &Report) -> Vec<(Kind, String, String, f64, f64)> 
         }
     }
     out
+}
+
+/// What starts in play with more combat points than that allows (Henry,
+/// 2026-12-09): (kind, id, name, combat points, the most allowed).
+pub fn fights_at_start(rep: &Report) -> Vec<(Kind, String, String, f64, f64)> {
+    rep.items
+        .iter()
+        .filter_map(|it| {
+            it.flags.iter().find_map(|f| match *f {
+                Flag::FightsAtStart { combat, most } => Some((it.kind, it.id.clone(), it.name.clone(), combat, most)),
+                _ => None,
+            })
+        })
+        .collect()
 }
 
 /// Up to the next multiple of 5, and at least 5.
@@ -380,9 +395,12 @@ fn plain_from_unit(u: &Unit) -> Unit {
     p.abilities = u.abilities.iter().filter(|a| carries_a_wire(a)).cloned().collect();
     // (A caster keeps its mana, for the spells it keeps.)
     p.mana = u.mana;
-    // A worker doesn't fight much, and a flier's shot hits both.
+    // A worker doesn't fight much, and nothing else that starts in play
+    // fights at all (Henry, 2026-12-09).
     if u.abilities.iter().any(|a| matches!(a, Ability::Gather { .. })) {
         p.attacks = vec![Attack { kind: crate::data::AttackType::Melee, damage: 5.0, cooldown: 1.0, range: 0.5, min_range: 0.0, targets: Targets::Ground, area: None, effects: Vec::new(), note: None }];
+    } else if u.start_count > 0 {
+        p.attacks.clear();
     }
     p
 }
@@ -584,7 +602,7 @@ pub fn brood_war_zerg(zerg: &Faction) -> Faction {
 /// it was, and plain contents.
 pub fn from_real(real: &Faction, name: &str, about: &str, game: &str, levers: &Levers, rules: &Rules) -> Faction {
     let rep = report(levers, real, rules);
-    let max = |kind: Kind, id: &str| rep.item(kind, id).map(|i| ceil5(i.points));
+    let max = |kind: Kind, id: &str| rep.item(kind, id).map(|i| ceil5(i.socket_points()));
     let mut f = real.clone();
     f.faction.name = name.into();
     f.faction.modeled_on = None;
@@ -887,8 +905,10 @@ fn shape_about(f: &Faction, n: &edit::Node) -> String {
 }
 
 /// A template from a hand-written outline: each unit, building and research
-/// line gets the plain contents for whatever the outline doesn't say.
-pub fn from_outline(text: &str) -> Result<Faction, String> {
+/// line gets the plain contents for whatever the outline doesn't say. An
+/// outline's maximum is the real thing's points; what starts in play gets
+/// room for its starting copies on top, at the plain contents' strength.
+pub fn from_outline(text: &str, levers: &Levers, rules: &Rules) -> Result<Faction, String> {
     let mut v: Value = toml::from_str(text).map_err(|e| e.to_string())?;
     let plain = |x: Value| -> toml::Table { x.as_table().cloned().unwrap_or_default() };
     let pu = plain(Value::try_from(plain_unit()).map_err(|e| e.to_string())?);
@@ -924,6 +944,21 @@ pub fn from_outline(text: &str) -> Result<Faction, String> {
     let mut f = Faction::parse(&text).map_err(|e| e.to_string())?;
     let name = f.faction.name.clone();
     f.faction.template.get_or_insert(name);
+    let rep = report(levers, &f, rules);
+    let room = |kind: Kind, id: &str, s: &mut Option<Socket>| {
+        if let (Some(s), Some(it)) = (s.as_mut(), rep.item(kind, id))
+            && let Some(max) = s.max
+            && it.starting > 0.0
+        {
+            s.max = Some(ceil5(max + it.starting));
+        }
+    };
+    for u in &mut f.units {
+        room(Kind::Unit, &u.id, &mut u.socket);
+    }
+    for b in &mut f.buildings {
+        room(Kind::Building, &b.id, &mut b.socket);
+    }
     Ok(f)
 }
 
@@ -1050,8 +1085,8 @@ mod tests {
                 }
                 2 => from_real(&Faction::parse(TERRAN_TOML).unwrap(), &names[2], f.faction.template_about.as_deref().unwrap(), "Brood War", &levers, &rules),
                 3 => from_real(&brood_war_zerg(&Faction::parse(ZERG_TOML).unwrap()), &names[3], f.faction.template_about.as_deref().unwrap(), "Brood War", &levers, &rules),
-                4 => from_outline(include_str!("../../../data/templates/outlines/brood_war_protoss.toml")).unwrap(),
-                _ => from_outline(include_str!("../../../data/templates/outlines/warcraft_3_human.toml")).unwrap(),
+                4 => from_outline(include_str!("../../../data/templates/outlines/brood_war_protoss.toml"), &levers, &rules).unwrap(),
+                _ => from_outline(include_str!("../../../data/templates/outlines/warcraft_3_human.toml"), &levers, &rules).unwrap(),
             };
             fit(&mut again, &levers, &rules);
             assert!(again.to_toml() == f.to_toml(), "{} is out of date: run `cargo run -p autorts-tools -- templates`", names[i]);

@@ -30,7 +30,7 @@ special = 0.0
 matter = 58
 
 [unit.socket]
-max = 40.0
+max = 65.0
 about = "4 start in play; trained at Hall; builds Hall, Node building, Tech 1, Tech 2, Tech 3, Tech 4, Tech 5, Tech 6, Tech 7, Tech 8 and Tech 9; gathers inside Node building; improved by Research 8; has an ability unlocked by Research 1."
 empty = true
 
@@ -491,19 +491,12 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 230
+matter = 50
 
 [unit.socket]
-max = 25.0
+max = 30.0
 about = "1 start in play; trained at Hall; improved by Research 13, Research 2 and Research 3; starts as a flier; starts giving supply."
 empty = true
-
-[[unit.attack]]
-type = "ranged"
-damage = 6.0
-cooldown = 1.0
-range = 4.0
-targets = "ground"
 
 [[unit]]
 id = "unit_8_changed"
@@ -568,7 +561,7 @@ upgrades = ["hall_ii"]
 matter = 290
 
 [building.socket]
-max = 35.0
+max = 45.0
 about = "1 start in play; built by Worker; trains Supply unit 1, Unit 1, Unit 10, Unit 2, Unit 5, Unit 8, Unit 9 and Worker; upgrades into Hall II; required first for Tech 1 and Tech 2; holds Research 1, Research 2 and Research 3; starts as a drop-off; starts giving supply."
 empty = true
 

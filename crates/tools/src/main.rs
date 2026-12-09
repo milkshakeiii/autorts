@@ -205,6 +205,11 @@ fn check_data(dir: PathBuf) -> ExitCode {
             Ok(f) => {
                 summary.push(format!("{} ({} units, {} buildings)", f.faction.name, f.units.len(), f.buildings.len()));
                 problems.extend(check_faction(&f, &rules).into_iter().map(|p| format!("{name}: {p}")));
+                // Nothing that fights much starts in play (Henry, 2026-12-09).
+                let rep = autorts_sim::points::report(&autorts_sim::points::Levers::standard(), &f, &rules);
+                for (_, _, n, combat, most) in autorts_sim::templates::fights_at_start(&rep) {
+                    problems.push(format!("{name}: {n} starts in play with {combat:.1} combat points, over {most}"));
+                }
             }
             Err(e) => problems.push(e),
         }
@@ -241,6 +246,9 @@ fn check_data(dir: PathBuf) -> ExitCode {
                 let rep = autorts_sim::points::report(&levers, &f, &rules);
                 for (_, _, n, pts, max) in autorts_sim::templates::over(&f, &rep) {
                     problems.push(format!("{name}: {n} is worth {pts:.1}, over its socket's {max}"));
+                }
+                for (_, _, n, combat, most) in autorts_sim::templates::fights_at_start(&rep) {
+                    problems.push(format!("{name}: {n} starts in play with {combat:.1} combat points, over {most}"));
                 }
             }
             Err(e) => problems.push(e),
@@ -282,7 +290,7 @@ fn templates() -> ExitCode {
     ];
     for name in ["brood_war_protoss", "warcraft_3_human"] {
         let path = format!("data/templates/outlines/{name}.toml");
-        match read(Path::new(&path)).and_then(|t| from_outline(&t).map_err(|e| format!("{path}: {e}"))) {
+        match read(Path::new(&path)).and_then(|t| from_outline(&t, &levers, &rules).map_err(|e| format!("{path}: {e}"))) {
             Ok(f) => made.push((name, f, header(&path))),
             Err(e) => {
                 eprintln!("{e}");

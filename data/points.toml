@@ -53,6 +53,18 @@ weaken_ref = { percent = 10.0, duration = 5.0, stacks = 3 }
 # Units and buildings in play at the start add to the team cost directly
 # (Henry, 2026-12-07): this many points per resource they'd cost to buy.
 start_per_resource = 0.1
+# In socket mode, where the sockets' maximums are the limit and there's no
+# team cost, each copy in play at the start adds this share of its raw points
+# to its own socket, whatever its price (Henry, 2026-12-09: "# in play at
+# start should count against the unit's points ... in proportion to the
+# unadjusted strength of the unit"). A tenth, as free-form charges the team
+# per resource.
+start_share = 0.1
+# Nothing that starts in play may have more than this many combat points
+# (Henry, 2026-12-09: "restrict anything with a significant attack from
+# starting in play"): about a real worker's (Brood War's SCV has 15, its
+# Drone 10; a Marine has 50).
+start_combat_most = 15.0
 
 # Special abilities allowed, by tech depth (Henry: "1-3-5-anynumber"):
 # depth 0, 1, 2; any number beyond. Gathering and building don't count.

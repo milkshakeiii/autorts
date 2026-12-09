@@ -27,7 +27,7 @@ special = 0.0
 matter = 71
 
 [unit.socket]
-max = 70.0
+max = 105.0
 about = "Brood War's SCV: walks, 60 HP; melee 5 every 0.63s, hits ground; gathers matter and energy; 4 at the start."
 
 [[unit.attack]]
@@ -183,10 +183,10 @@ trains = ["scv"]
 start_count = 1
 
 [building.cost]
-matter = 339
+matter = 395
 
 [building.socket]
-max = 25.0
+max = 35.0
 about = "Brood War's Command Center: trains SCV; resources are brought here; gives 10 supply; 1500 HP."
 
 [[building]]

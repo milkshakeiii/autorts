@@ -30,7 +30,7 @@ special = 0.0
 matter = 58
 
 [unit.socket]
-max = 40.0
+max = 65.0
 about = "Brood War's Drone: walks, 40 HP; melee 5 every 0.92s, hits ground; gathers matter and energy; Burrow; 4 at the start."
 
 [[unit.attack]]
@@ -151,18 +151,11 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 230
+matter = 50
 
 [unit.socket]
-max = 25.0
+max = 30.0
 about = "Brood War's Overlord: flies, 200 HP; no attack; gives 8 supply; Detection; 1 at the start."
-
-[[unit.attack]]
-type = "ranged"
-damage = 6.0
-cooldown = 1.0
-range = 4.0
-targets = "ground"
 
 [[building]]
 id = "hatchery"
@@ -191,7 +184,7 @@ start_count = 1
 matter = 290
 
 [building.socket]
-max = 35.0
+max = 45.0
 about = "Brood War's Hatchery: trains Drone, Zergling, Hydralisk, Mutalisk, Queen, Defiler, Ultralisk and Overlord; upgrades into Lair; resources are brought here; gives 1 supply; 1250 HP."
 
 [[building]]

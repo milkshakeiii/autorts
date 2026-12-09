@@ -27,7 +27,7 @@ special = 0.0
 matter = 71
 
 [unit.socket]
-max = 70.0
+max = 105.0
 about = "4 start in play; trained at Hall; builds Hall, Node building, Production 1, Supply 1 and Tech 1; gathers inside Node building."
 empty = true
 
@@ -187,10 +187,10 @@ trains = ["worker"]
 start_count = 1
 
 [building.cost]
-matter = 339
+matter = 395
 
 [building.socket]
-max = 25.0
+max = 35.0
 about = "1 start in play; built by Worker; trains Worker; required first for Production 1; starts as a drop-off; starts giving supply."
 empty = true
 

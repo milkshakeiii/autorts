@@ -120,6 +120,8 @@ enum Refused {
     Fixed,
     /// It would take an item over its socket's maximum.
     Over { name: String, max: f64 },
+    /// It would make something that starts in play fight more than allowed.
+    Fights { name: String, most: f64 },
 }
 
 impl Refused {
@@ -128,6 +130,7 @@ impl Refused {
             Refused::Data(s) => s.clone(),
             Refused::Fixed => "A TEMPLATE'S WIRES AND START COUNTS STAY AS THEY ARE".into(),
             Refused::Over { name, max } => format!("THAT WOULD TAKE {name} OVER ITS SOCKET'S MAXIMUM, {max:.0} POINTS"),
+            Refused::Fights { name, most } => format!("{name} STARTS IN PLAY, SO IT CAN'T FIGHT MUCH: AT MOST {most:.0} COMBAT POINTS"),
         }
     }
 }
@@ -323,6 +326,10 @@ impl Editor {
         let team = templates::playable(&self.faction);
         self.report = report(&self.levers, &team, &self.rules);
         self.problems = check_faction(&team, &self.rules).into_iter().filter(|p| p.kind != ProblemKind::CostRule).map(|p| p.message).collect();
+        // Nothing that fights much starts in play (Henry, 2026-12-09).
+        for (_, _, name, combat, most) in templates::fights_at_start(&self.report) {
+            self.problems.push(format!("{name} starts in play with {combat:.0} combat points; at most {most:.0} may"));
+        }
         self.wires = edit::wires(&self.faction);
         self.dirty = true;
         // A selection that's gone is cleared.
@@ -691,7 +698,7 @@ impl Editor {
     fn set_number(&mut self, n: &Node, path: &Path, spec: Spec, x: f64) {
         match self.try_change(n, |v| fields::set_number(v, path, spec, x)) {
             Ok(()) => {}
-            Err(Refused::Over { name, max }) => {
+            Err(limit @ (Refused::Over { .. } | Refused::Fights { .. })) => {
                 let now = self.value_of(n).and_then(|(v, _)| fields::get(&v, path).and_then(|x| x.as_float().or(x.as_integer().map(|i| i as f64))));
                 let Some(now) = now else { return };
                 let step = spec.step.max(1e-6);
@@ -706,7 +713,12 @@ impl Editor {
                 if good != 0 {
                     let _ = self.try_change(n, |v| fields::set_number(v, path, spec, now + good as f64 * step));
                 }
-                self.say(format!("{name} IS AT ITS SOCKET'S MAXIMUM, {max:.0} POINTS"));
+                // What stops the next step (a drag far past may break both).
+                let limit = if bad == steps { limit } else { self.trial(n, |v| fields::set_number(v, path, spec, now + bad as f64 * step)).err().unwrap_or(limit) };
+                self.say(match limit {
+                    Refused::Over { name, max } => format!("{name} IS AT ITS SOCKET'S MAXIMUM, {max:.0} POINTS"),
+                    other => other.text(),
+                });
             }
             Err(e) => self.say(e.text()),
         }
@@ -714,23 +726,34 @@ impl Editor {
 
     /// Whether a change would be taken, leaving everything as it is.
     fn would_take(&mut self, n: &Node, f: impl FnOnce(&mut Value)) -> bool {
+        self.trial(n, f).is_ok()
+    }
+
+    /// A change tried and undone: whether it would be taken, or why not.
+    fn trial(&mut self, n: &Node, f: impl FnOnce(&mut Value)) -> Result<(), Refused> {
         let (faction, report, problems, wires, dirty, message) = (self.faction.clone(), self.report.clone(), self.problems.clone(), self.wires.clone(), self.dirty, self.message.clone());
-        let ok = self.try_change(n, f).is_ok();
+        let r = self.try_change(n, f);
         (self.faction, self.report, self.problems, self.wires, self.dirty, self.message) = (faction, report, problems, wires, dirty, message);
-        ok
+        r
     }
 
     /// A change, or why not. In a template it mustn't change a wire, a start
-    /// count or a socket, nor take anything over its socket's maximum; if it
-    /// would, everything's left as it was.
+    /// count or a socket, nor take anything over its socket's maximum, nor
+    /// make what starts in play fight more than allowed; if it would,
+    /// everything's left as it was. (Something already past a limit can be
+    /// changed, as long as it gets no further past.)
     fn try_change(&mut self, n: &Node, f: impl FnOnce(&mut Value)) -> Result<(), Refused> {
-        let before = self.sockets().then(|| (self.faction.clone(), templates::fixed(&self.faction)));
+        let before = self.sockets().then(|| (self.faction.clone(), templates::fixed(&self.faction), templates::over(&self.faction, &self.report), templates::fights_at_start(&self.report)));
         self.apply(n, f).map_err(Refused::Data)?;
-        let Some((faction, fixed)) = before else { return Ok(()) };
+        let Some((faction, fixed, over, fights)) = before else { return Ok(()) };
+        type Past = (Kind, String, String, f64, f64);
+        let worse = |was: &[Past], now: &Past| !was.iter().any(|w| w.0 == now.0 && w.1 == now.1 && now.3 <= w.3 + 0.01);
         let refused = if templates::fixed(&self.faction) != fixed {
             Some(Refused::Fixed)
+        } else if let Some((_, _, name, _, max)) = templates::over(&self.faction, &self.report).into_iter().find(|x| worse(&over, x)) {
+            Some(Refused::Over { name: name.to_uppercase(), max })
         } else {
-            templates::over(&self.faction, &self.report).into_iter().next().map(|(_, _, name, _, max)| Refused::Over { name: name.to_uppercase(), max })
+            templates::fights_at_start(&self.report).into_iter().find(|x| worse(&fights, x)).map(|(_, _, name, _, most)| Refused::Fights { name: name.to_uppercase(), most })
         };
         match refused {
             Some(r) => {
@@ -971,8 +994,12 @@ impl Editor {
             Node::Building(id) => self.faction.building(id).map_or(0, |b| b.start_count),
             Node::Research(_) => 0,
         };
-        // Not in socket mode, which has no team cost (Henry, 2026-12-09).
-        if start > 0 && !self.sockets() {
+        // Socket mode has no team cost: the copies in play at the start count
+        // in their own socket instead (Henry, 2026-12-09).
+        if start > 0 && self.sockets() {
+            let each = 100.0 * self.levers.start_share;
+            add(format!("{:.0} ITSELF, +{:.0} FOR THE {start} IN PLAY AT START ({each:.0}% OF ITS RAW {:.0} EACH)", it.points, it.starting, it.raw), palette::WHITE);
+        } else if start > 0 {
             let adds = self.levers.start_per_resource * start as f64 * it.cost.total() as f64;
             add(format!("{start} IN PLAY AT START ADD {adds:.0} TO THE TEAM COST"), palette::WHITE);
         }
@@ -1656,7 +1683,7 @@ impl Editor {
         // An empty socket that can be filled now shows "+/max": the + in green.
         let fillable = empty && templates::needs(&self.faction, n).is_empty();
         let pts = match (item, max) {
-            (Some(i), Some(m)) => format!("{:.0}/{m:.0}", i.points),
+            (Some(i), Some(m)) => format!("{:.0}/{m:.0}", i.socket_points()),
             (Some(i), None) => format!("{:.0}", i.points),
             (None, Some(m)) => format!("{}/{m:.0}", if fillable { "+" } else { "-" }),
             (None, None) => (if fillable { "+" } else { "-" }).to_string(),
@@ -1669,7 +1696,7 @@ impl Editor {
         }
         // How full its socket is.
         if let (Some(i), Some(m)) = (item, max) {
-            socket_bar(fb, x + 1, y + HEAD_H - 3, w - 2, 2, i.points, m);
+            socket_bar(fb, x + 1, y + HEAD_H - 3, w - 2, 2, i.socket_points(), m);
         }
         // Research lines.
         if let Node::Building(bid) = n
@@ -1680,7 +1707,7 @@ impl Editor {
                 let rn = Node::Research(r.id.clone());
                 let ri = self.item(&rn);
                 let rp = match (ri, r.socket.as_ref().and_then(|s| s.max)) {
-                    (Some(i), Some(m)) => format!("{:.0}/{m:.0}", i.points),
+                    (Some(i), Some(m)) => format!("{:.0}/{m:.0}", i.socket_points()),
                     (Some(i), None) => format!("{:.0}", i.points),
                     (None, _) => "-".to_string(),
                 };
@@ -1945,7 +1972,7 @@ impl Editor {
             let Some(max) = s.max else { continue };
             room += max;
             let name = self.report.item(*kind, id).map(|i| i.name.clone()).unwrap_or_else(|| self.name(&node_of(*kind, id)));
-            let pts = (!s.empty).then(|| self.report.item(*kind, id).map_or(0.0, |i| i.points));
+            let pts = (!s.empty).then(|| self.report.item(*kind, id).map_or(0.0, Item::socket_points));
             if let Some(p) = pts {
                 used += p;
                 filled += 1;
@@ -2031,13 +2058,14 @@ impl Editor {
         }
         if let Some(it) = self.item(n) {
             let broken = it.breaks_rules();
-            let pts = format!("{:.0}", it.points);
+            let max = self.socket(n).and_then(|s| s.max);
+            let pts = format!("{:.0}", if max.is_some() { it.socket_points() } else { it.points });
             text_scaled(fb, px, y, &pts, if broken { palette::HP_LOW } else { palette::BAR_BUILD }, 2);
             let after = px + text_width(&pts) * 2 + 8;
-            match self.socket(n).and_then(|s| s.max) {
+            match max {
                 Some(max) => {
                     text(fb, after, y + 4, &format!("OF {max:.0} POINTS"), palette::TEXT_DIM);
-                    socket_bar(fb, px, y + 18, (PANEL_X + PANEL_W - 10 - px).min(160), 4, it.points, max);
+                    socket_bar(fb, px, y + 18, (PANEL_X + PANEL_W - 10 - px).min(160), 4, it.socket_points(), max);
                 }
                 None => {
                     let rank = self.report.ranked(&self.levers).iter().position(|(i, _)| i.kind == it.kind && i.id == it.id).unwrap_or(0);
@@ -2247,6 +2275,7 @@ fn flag_text(f: &Flag) -> String {
         Flag::Time { have, min } => format!("TIME {have:.1}S IS UNDER ITS MINIMUM {min:.1}S"),
         Flag::Hp { have, min } => format!("HP {have:.0} IS UNDER ITS MINIMUM {min:.0}"),
         Flag::Abilities { have, allowed, depth } => format!("{have} SPECIAL ABILITIES: {allowed} ALLOWED AT DEPTH {depth}"),
+        Flag::FightsAtStart { combat, most } => format!("STARTS IN PLAY WITH {combat:.0} COMBAT POINTS: AT MOST {most:.0} MAY"),
         other => other.to_string().to_uppercase(),
     }
 }
@@ -2720,6 +2749,55 @@ mod tests {
         let mut again = Editor::open_last(&replays);
         again.open(&Source::File(file));
         assert!(!again.is_empty(&Node::Unit("worker".into())) && again.is_empty(&Node::Building(prod)));
+    }
+
+    /// Henry, 2026-12-09: "It looks like you can just make the starting
+    /// worker arbitrarily expensive and gather arbitrarily quickly", and
+    /// "let's restrict anything with a significant attack from starting in
+    /// play". A socket counts its starting copies, and what starts in play
+    /// can't be made a fighter: a drag stops at the limit, and in free-form a
+    /// fighter put in play at the start is a problem.
+    #[test]
+    fn what_starts_in_play_counts_in_its_socket_and_cant_fight_much() {
+        let replays = temp_dir("start-fights");
+        let mut e = Editor::open_last(&replays);
+        e.open(&Source::Base(0));
+        for id in ["hall", "worker"] {
+            e.select(id);
+            let at = center(e.fill_rect());
+            click(&mut e, at);
+        }
+        let worker = Node::Unit("worker".into());
+        let it = e.item(&worker).unwrap().clone();
+        assert!(it.starting > 0.0 && (it.socket_points() - it.points - it.starting).abs() < 1e-9);
+        assert!(it.socket_points() <= e.socket(&worker).unwrap().max.unwrap());
+        e.select("worker");
+        let at = row_value(&e, "DAMAGE");
+        e.hover(Some(at));
+        e.left_down(at);
+        for step in 1..80 {
+            e.hover(Some((at.0 + step * 10, at.1)));
+        }
+        e.left_up((at.0 + 800, at.1));
+        let it = e.item(&worker).unwrap();
+        assert!(it.combat.round() <= e.levers.start_combat_most, "{}", it.combat);
+        assert!(e.faction.unit("worker").unwrap().attacks[0].damage > 5.0, "it got as far as it may");
+        let said = e.message.clone().map(|(m, _)| m).unwrap_or_default();
+        assert!(said.contains("CAN'T FIGHT MUCH"), "{said}");
+        assert!(e.problems.is_empty(), "{:?}", e.problems);
+        // Free-form: a Marine put in play at the start is a problem.
+        e.open(&Source::Builtin(0));
+        assert!(e.problems.is_empty(), "{:?}", e.problems);
+        e.select("marine");
+        let at = row_value(&e, "IN PLAY AT START");
+        e.hover(Some(at));
+        e.left_down(at);
+        for step in 1..6 {
+            e.hover(Some((at.0 + step * 10, at.1)));
+        }
+        e.left_up((at.0 + 50, at.1));
+        assert!(e.faction.unit("marine").unwrap().start_count > 0);
+        assert!(e.problems.iter().any(|p| p.starts_with("Marine starts in play")), "{:?}", e.problems);
     }
 
     /// Henry, 2026-12-09: "some sort of bug happens when I fill in the 70

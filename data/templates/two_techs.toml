@@ -30,7 +30,7 @@ special = 0.0
 matter = 58
 
 [unit.socket]
-max = 40.0
+max = 65.0
 about = "4 start in play; trained at Hall; builds Hall, Node building, Tech 1 and Tech 2; gathers inside Node building."
 empty = true
 
@@ -154,19 +154,12 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 230
+matter = 50
 
 [unit.socket]
-max = 25.0
+max = 30.0
 about = "1 start in play; trained at Hall; starts as a flier; starts giving supply."
 empty = true
-
-[[unit.attack]]
-type = "ranged"
-damage = 6.0
-cooldown = 1.0
-range = 4.0
-targets = "ground"
 
 [[building]]
 id = "hall"
@@ -195,7 +188,7 @@ start_count = 1
 matter = 290
 
 [building.socket]
-max = 35.0
+max = 45.0
 about = "1 start in play; built by Worker; trains Supply unit 1, Unit 1, Unit 2 and Worker; required first for Tech 1; starts as a drop-off; starts giving supply."
 empty = true
 

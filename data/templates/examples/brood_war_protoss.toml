@@ -27,7 +27,7 @@ special = 0.0
 matter = 76
 
 [unit.socket]
-max = 70.0
+max = 105.0
 about = "Brood War's Probe: the worker. Warps buildings in and leaves at once; gathers matter and energy; 20 HP and 20 shields; 4 at the start."
 
 [[unit.attack]]
@@ -524,10 +524,10 @@ trains = ["probe"]
 start_count = 1
 
 [building.cost]
-matter = 339
+matter = 290
 
 [building.socket]
-max = 25.0
+max = 40.0
 about = "Brood War's Nexus: trains Probes; resources are brought here; gives 9 supply; 750 HP and 750 shields."
 
 [[building]]

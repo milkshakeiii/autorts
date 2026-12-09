@@ -62,6 +62,10 @@ starts in play, the hall and the worker; a socket whose wires need another
 filled first says which. Empty it to take it out again. Dragging a number
 stops at the socket's maximum; a lower cost leaves less room, a higher one
 more. With nothing selected, the panel shows how full every socket is.
+What starts in play (the hall, the workers) also counts its starting copies
+in its socket: a tenth of each one's strength, however much it costs. And
+nothing that starts in play may fight much: at most 15 combat points, about
+a worker's.
 
 Open... lists the bases, with how many sockets each has: two small ones to
 start with (One gate, about 11 sockets, and Two techs, 10), then four full

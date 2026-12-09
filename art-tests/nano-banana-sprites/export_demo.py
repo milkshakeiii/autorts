@@ -262,9 +262,10 @@ def flier(facing: str) -> tuple[dict[str, list[np.ndarray]], tuple[float, float]
 
 # The 1x1's, from air_beetle1.py's draws (the flying loop facing north and south-east the tries
 # Henry picked; the slingshot drawn from its rig; its special in the air, Henry: "1x1 special:
-# passes") and land_beetle1.py's landing.
+# passes"; its work in the air, the stick poked down, drawn from its rig, Henry: "i'll pass all of
+# them except east", then of east, "It passes") and land_beetle1.py's landing.
 FLY_ANIMS1 = {"fly": "hover", "air_attack": "shot", "air_melee": "air_melee", "air_special": "air_special",
-              "air_death": "air_death"}
+              "air_work": "poke", "air_death": "air_death"}
 
 
 def flier1(facing: str) -> tuple[dict[str, list[np.ndarray]], tuple[float, float]]:
@@ -660,8 +661,9 @@ def main() -> None:
         "#    spot: its shot frames are turns, clockwise from pointing east, and its hit plays a",
         "#    frame every TICKS_PER_HIT_FRAME ticks; without this line it's lobbed and tumbles)",
         "# flier NAME PX_PER_S",
-        "#   (it flies too, this fast: its fly, land, air_attack, air_melee, air_special and air_death frames,",
-        "#    held by the ground point under it; its take-off is its landing played backwards)",
+        "#   (it flies too, this fast: its fly, land, air_attack, air_melee, air_special, air_work (if it",
+        "#    works in the air) and air_death frames, held by the ground point under it; its take-off is",
+        "#    its landing played backwards)",
         "# team BLUE_FIRST N RED_FIRST",
         "#   (the team band's palette entries, and their red twins for the second side)",
         "# prop NAME X Y W H ANCHOR_X ANCHOR_Y",

@@ -51,9 +51,16 @@ frames = 8
 play = "once"
 fps = 10
 
+# the stick poked down twice, drawn from its rig (air_beetle1.py's poke)
+[work]
+row = 25
+frames = 8
+play = "loop"
+fps = 10
+
 # burning up, PixMiniMax from text (air_beetle1.py)
 [death]
-row = 25
+row = 30
 frames = 8
 play = "once"
 fps = 10

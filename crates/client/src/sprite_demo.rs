@@ -12,7 +12,8 @@
 //! Megabeast's crystal shot, the only attack so far: it lobs a crystal from its back to a
 //! spot ahead, where the crystal shatters), D to attack in melee in place (the
 //! Megabeast's tusk gore), S to make its special in place (the Megabeast's crest flare), G
-//! to work in place until moved (the Megabeast's dig, the only work so far). A walk
+//! to work in place until moved (the Megabeast's dig; the 1x1 beetle works in the air too,
+//! poking its stick down). A walk
 //! advances by distance
 //! moved, one frame per stride of the unit's facing (`design/sprite-sheets.md`,
 //! section 3), and a unit that stops stands in its last facing. The walks scene
@@ -298,6 +299,12 @@ impl Act {
 
 /// Attacks and work play at the rate the sprite test's previews showed them.
 const ACT_FPS: u32 = 10;
+
+/// A unit's work: on the ground, or in the air if it's up there (empty if it can't work
+/// where it is).
+fn work_frames(s: &UnitSprites, air: bool) -> &[Vec<Frame>; 8] {
+    if air { &s.air_work } else { &s.work }
+}
 
 /// The attack or work frame `t` ticks in.
 fn act_frame(t: u32) -> usize {
@@ -948,7 +955,7 @@ impl SpriteDemo {
         let id = self.world.units[i].id;
         self.world.order_stop(&[id]);
         let l = &mut self.looks[i];
-        (l.act, l.then) = (None, None);
+        (l.act, l.work, l.then) = (None, None, None);
         if self.ground_open(i) {
             self.looks[i].wing = Wing::Falling(0);
             return;
@@ -1116,7 +1123,7 @@ impl SpriteDemo {
             }
             if let Some(t) = l.work {
                 // In the showcase the dig loops a set number of times.
-                let done = self.showcase.is_some() && act_frame(t + 1) >= SHOWCASE_WORK_LOOPS * s.work[l.facing].len();
+                let done = self.showcase.is_some() && act_frame(t + 1) >= SHOWCASE_WORK_LOOPS * work_frames(s, l.wing.up())[l.facing].len();
                 l.work = (!done).then(|| t.wrapping_add(1));
             }
             if l.still == 0 {
@@ -1179,11 +1186,11 @@ impl SpriteDemo {
         } else if let Some((a, t)) = l.act {
             let a = &a.frames(s, l.wing.up())[f];
             &a[act_frame(t).min(a.len() - 1)]
+        } else if let Some(t) = l.work.filter(|_| !work_frames(s, l.wing.up())[f].is_empty()) {
+            let w = &work_frames(s, l.wing.up())[f];
+            &w[act_frame(t) % w.len()]
         } else if l.wing.up() {
             &s.fly[f][act_frame(l.beat) % s.fly[f].len()]
-        } else if let Some(t) = l.work.filter(|_| !s.work[l.facing].is_empty()) {
-            let w = &s.work[l.facing];
-            &w[act_frame(t) % w.len()]
         } else if l.still >= STAND_AFTER {
             &s.stand[l.facing]
         } else {
@@ -1279,11 +1286,13 @@ impl SpriteDemo {
     /// face, and loop until they move; those already working stop (`G`): the Megabeast
     /// digs with its tusks (facing north, it lunges), and the scout gathers. Henry:
     /// "alright put a backlog item to fix those grey pixels in the east facing and put
-    /// it in".
+    /// it in". A flier works in the air if it has work there (the 1x1 beetle pokes its
+    /// stick down; Henry: "It passes"), hovering in place; not while it takes off or lands.
     pub fn work_selected(&mut self) {
         for i in 0..self.world.units.len() {
             let id = self.world.units[i].id;
-            if !self.selected.contains(&id) || self.trips[i].is_some() || self.looks[i].dead.is_some() || self.looks[i].wing.off() || self.sprite(i).work[self.looks[i].facing].is_empty() {
+            let (wing, facing) = (self.looks[i].wing, self.looks[i].facing);
+            if !self.selected.contains(&id) || self.trips[i].is_some() || self.looks[i].dead.is_some() || (wing.off() && !wing.up()) || work_frames(self.sprite(i), wing.up())[facing].is_empty() {
                 continue;
             }
             let l = &mut self.looks[i];
@@ -1910,6 +1919,58 @@ mod tests {
                 assert_eq!(shown, (0..s.len()).collect::<Vec<_>>(), "{name}: every frame, in order, facing {facing}");
                 assert_eq!(d.world.units[i].pos, start, "{name} in place");
                 assert!(d.sprites.units[k].fly[facing].contains(d.frame(i)), "{name} beats its wings again, facing {facing}");
+            }
+        }
+    }
+
+    /// G has a 1x1 beetle in the air work there (Henry, of its poke: "It passes"): its work
+    /// in the air, looped, every frame in order, in place, in every facing, until G again
+    /// stops it and it beats its wings again; landing ends it too. The 2x2, which has no work
+    /// in the air, ignores G there.
+    #[test]
+    fn the_1x1_beetle_works_in_the_air() {
+        for name in ["beetle1", "beetle2"] {
+            let mut d = SpriteDemo::new(false);
+            let id = d.ids_of(name)[0];
+            let i = d.world.units.iter().position(|u| u.id == id).unwrap();
+            let k = d.world.units[i].kind;
+            let works = name == "beetle1";
+            assert!(d.sprites.units[k].air_work.iter().all(|m| m.len() == if works { 8 } else { 0 }), "{name}");
+            d.selected = vec![id];
+            d.fly_selected();
+            while d.looks[i].wing != Wing::Up {
+                d.step();
+            }
+            for _ in 0..30 {
+                d.step();
+            }
+            for facing in 0..8 {
+                (d.looks[i].facing, d.looks[i].want) = (facing, facing);
+                d.work_selected();
+                assert_eq!(d.looks[i].work.is_some(), works, "{name} facing {facing}");
+                if !works {
+                    continue;
+                }
+                let start = d.world.units[i].pos;
+                let w = d.sprites.units[k].air_work[facing].clone();
+                let mut shown = Vec::new();
+                for _ in 0..(2 * w.len() as u32 * TICKS_PER_SECOND / ACT_FPS) {
+                    d.step();
+                    shown.push(w.iter().position(|m| m == d.frame(i)).expect("a work frame in the air"));
+                }
+                shown.dedup();
+                let looped: Vec<usize> = (0..w.len()).chain(0..w.len()).collect();
+                assert!(shown.len() > w.len(), "{name} loops, facing {facing}");
+                assert_eq!(shown[..], looped[..shown.len()], "{name}: every frame, in order, looping, facing {facing}");
+                assert_eq!(d.world.units[i].pos, start, "{name} in place");
+                d.work_selected();
+                d.step();
+                assert!(d.looks[i].work.is_none() && d.sprites.units[k].fly[facing].contains(d.frame(i)), "G stops it, facing {facing}");
+            }
+            if works {
+                d.work_selected();
+                d.fly_selected();
+                assert!(d.looks[i].work.is_none(), "landing ends it");
             }
         }
     }

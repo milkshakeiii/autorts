@@ -94,13 +94,14 @@ pub struct UnitSprites {
     /// A flier's speed in the air, world pixels a second; 0 for a unit that doesn't fly.
     pub fly_speed: f32,
     /// A flier's flying form, held by the ground point under it: its wing beats, looped; its
-    /// landing (played backwards, its take-off); its attacks and special in the air; its death
-    /// there.
+    /// landing (played backwards, its take-off); its attacks and special in the air; its work
+    /// there, looped (empty for one that doesn't work in the air); its death there.
     pub fly: [Vec<Frame>; 8],
     pub land: [Vec<Frame>; 8],
     pub air_attack: [Vec<Frame>; 8],
     pub air_melee: [Vec<Frame>; 8],
     pub air_special: [Vec<Frame>; 8],
+    pub air_work: [Vec<Frame>; 8],
     pub air_death: [Vec<Frame>; 8],
 }
 
@@ -260,6 +261,7 @@ impl SpriteSet {
                         "air_attack" => &mut units[u].air_attack[fi],
                         "air_melee" => &mut units[u].air_melee[fi],
                         "air_special" => &mut units[u].air_special[fi],
+                        "air_work" => &mut units[u].air_work[fi],
                         "air_death" => &mut units[u].air_death[fi],
                         other => return Err(bad(&format!("unknown animation {other}"))),
                     };

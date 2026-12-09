@@ -115,7 +115,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 
 **Not in the sheets**, because the game draws them itself: flier shadows, a projectile's shadow, and, per [`art.md`](art.md)'s proposal, the cloak shimmer, a worker's load, spell effects and the transform flash.
 
-## The beetle set, as sheets (2026-12-08, the specials in the air added 2026-12-09)
+## The beetle set, as sheets (2026-12-08, the specials and the 1x1's work in the air added 2026-12-09)
 
 | Form | Slot | Has | Missing |
 |---|---|---|---|
@@ -124,7 +124,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 | `beetle2` | 2×2 ground | stand, walk, melee, ranged, special, work, death | (jumps by taking off and landing) |
 | `beetle2_air` | 2×2 air | fly, land, melee, ranged, special, death | (no work in the air for now; Henry: "we don't need the 2x2 to have flying work for now") |
 | `beetle1` | 1×1 ground | stand, walk, melee, ranged, special, work, death | (jumps by taking off and landing) |
-| `beetle1_air` | 1×1 air | fly, land, melee, ranged, special, death | work (drawn from a rig, not yet passed: it pokes its stick down) |
+| `beetle1_air` | 1×1 air | fly, land, melee, ranged, special, work, death | |
 
 - **Projectiles:**
   - `crystal`, the Megabeast's, lobbed and tumbling;

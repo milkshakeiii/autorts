@@ -95,6 +95,7 @@ SOURCE = {
     ("beetle1_air", "melee"): "the stick hit in the air, PixMiniMax from text (air_beetle1.py)",
     ("beetle1_air", "ranged"): "the slingshot in the air, drawn from its rig (air_beetle1.py)",
     ("beetle1_air", "special"): "the antennae and stick glowing in the air, PixMiniMax from text (air_beetle1.py)",
+    ("beetle1_air", "work"): "the stick poked down twice, drawn from its rig (air_beetle1.py's poke)",
     ("beetle1_air", "death"): "burning up, PixMiniMax from text (air_beetle1.py)",
 }
 PROJECTILE = {

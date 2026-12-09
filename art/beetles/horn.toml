@@ -1,0 +1,21 @@
+# The 2x2 beetle's horn shot: the horn turned 16 ways, and its burst (horn_shot.py) (design/sprite-format.md).
+# Written by art-tests/nano-banana-sprites/sheets.py.
+name = "horn"
+set = "beetles"
+kind = "projectile"
+sheet = "horn.png"
+cell = [25, 27]
+point = [12, 16]
+flight = "straight"
+speed = 20
+strike_height = 6
+
+[shot]
+row = 0
+frames = 16
+turns = true
+
+[hit]
+row = 1
+frames = 2
+ticks_per_frame = 1

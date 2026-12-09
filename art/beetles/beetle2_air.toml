@@ -1,0 +1,52 @@
+# The 2x2 beetle's flying form, the beetle set's 2x2 air unit (design/sprite-format.md).
+# Written by art-tests/nano-banana-sprites/sheets.py from where each animation was drawn.
+name = "beetle2_air"
+set = "beetles"
+form = "air"
+size = 2
+ground_form = "beetle2"
+sheet = "beetle2_air.png"
+mask = "beetle2_air.mask.png"
+cell = [159, 155]
+point = [79, 111]
+facings = ["S", "SE", "E", "NE", "N"]
+mirror_west = true
+
+# the f6 wing beats (anim_beetle2.py)
+[fly]
+row = 0
+frames = 8
+play = "loop"
+fps = 10
+
+# land_beetle2.py's drawn frames and bridge; the take-off is the landing backwards
+[land]
+row = 5
+frames = 10
+play = "once"
+fps = 10
+
+# the horn jab in the air (anim_beetle2.py's f6 clips)
+[melee]
+row = 10
+frames = 8
+play = "once"
+fps = 10
+strike = 4
+
+# the horn shot in the air (anim_beetle2.py's f6 clips)
+[ranged]
+row = 15
+frames = 8
+play = "once"
+fps = 10
+projectile = "horn"
+launch = { S = 3, SE = 1, E = 2, NE = 1, N = 1 }
+from = { S = [0.0, 27.6, 29.6], SE = [33.0, 9.4, 33.4], E = [15.0, -2.7, 32.3], NE = [31.0, -8.1, 32.9], N = [2.0, -35.3, 28.7] }
+
+# burning up (anim_beetle2.py's f6 clips)
+[death]
+row = 20
+frames = 8
+play = "once"
+fps = 10

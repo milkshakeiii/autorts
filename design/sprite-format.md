@@ -1,0 +1,155 @@
+# Sprite format: how the game takes in a skin set's art
+
+Henry (2026-12-08), on how the main game should take in the art: "my first thought was sprite sheets. flying and ground are 2 different units ofc, and we can come up with a comprehensive index of what types of animations are possible pretty easily (and add to it later if needed)". Of Claude's proposal (a sheet per form, a manifest, a mask, the index below): "Yes, do it".
+
+What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". How the sheets' animations were made: [`sprite-sheets.md`](sprite-sheets.md) and [`rigging.md`](rigging.md).
+
+## Where it lives
+
+- **One folder per skin set:** `art/<set>/`, so far [`art/beetles/`](../art/beetles/).
+- **Each unit form** has three files:
+  - `<name>.png`, the sheet;
+  - `<name>.mask.png`, its colour regions;
+  - `<name>.toml`, its manifest.
+- **A unit that flies is two forms,** each with its own sheet: `beetle1` on the ground and `beetle1_air` in the air. Each names the other (`air_form`, `ground_form`).
+- **Each projectile** has a sheet and a manifest: `stone.png` and `stone.toml`.
+- **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, and `sheets.py preview NAME` draws a sheet on a grid with its rows named.
+
+## The sheet
+
+- **An RGBA PNG.** Every pixel is opaque or transparent, with no partial alpha.
+  - It is full colour. The game's shared 256-colour palette is built from every set's sheets when they're packed (below), as [`art.md`](art.md) decided: "the palette is built from the art rather than chosen by hand".
+- **Fixed cells, no gaps.** Every cell is `cell = [W, H]` px. Row r, column c starts at (c·W, r·H).
+- **One ground point**, `point = [x, y]`, at the same spot in every cell. It is where the unit stands:
+  - for a ground form, its feet (not its lowest pixel: a tail can hang below them);
+  - for an air form, the spot on the ground under it.
+  - The game needs no offset per frame.
+  - The cell is as wide on each side of the point (W = 2x + 1), so a flipped cell keeps its point.
+- **Rows:** each animation takes one row per drawn facing, in the order `facings` gives (S, SE, E, NE, N). Its first row is its `row`.
+- **Columns:** an animation's frames, left to right. A shorter animation leaves the rest of its row empty.
+- **`mirror_west = true`:** the west side (NW, W, SW) is the east side (NE, E, SE) flipped, as Brood War did ([`art.md`](art.md)), and each launch point's x flips with it. A unit whose west side is drawn would list all eight facings and say `false`.
+
+## The mask
+
+- **The same layout as its sheet,** as a palette PNG. Its index is the pixel's colour region:
+
+| Index | Region |
+|---|---|
+| 0 | none |
+| 1 | the team band |
+| 2 | main colour 1 |
+| 3 | main colour 2 |
+
+- **The regions are shown** blue, bone and violet, so the mask can be looked at.
+- **The beetles' masks mark the team band only:** `check.py`'s team mask, the saturated blue. Their main colours aren't marked yet (below).
+
+## The manifest
+
+A TOML file, like the game's data in `data/`.
+
+- **At the top:**
+  - `name`, `set`;
+  - `form` (`ground` or `air`);
+  - `size`, the set's slot: 1, 2 or 3 for 1×1, 2×2 and 3×3;
+  - `air_form` or `ground_form`;
+  - `sheet`, `mask`, `cell`, `point`, `facings`, `mirror_west`.
+- **Then a table for each animation,** named from the index below. Each has:
+  - `row`;
+  - `frames`: a count, or a table by facing where they differ (the 1x1's landing has 9 frames facing south and 10 in the rest);
+  - `play`: `still` (one frame), `distance` (the walk, a frame per stride moved), `loop` or `once`;
+  - `fps`, for `loop` and `once`: 10 for every animation so far, as the previews and the demo play them.
+- **The walk** has `stride`: by facing, the px moved per frame. The game advances a walk by distance moved, so units of any speed keep their feet planted ([`art.md`](art.md)).
+  - Facing north and north-east the body hides the feet, so those take south's and south-east's measures (`export_demo.measure_stride`).
+- **Melee** has `strike`: the frame its hit lands.
+- **Ranged** has:
+  - `projectile`: a projectile's name in the set;
+  - `launch`: the frame the projectile leaves at, or a table by facing (the 2x2's horn leaves at frame 0, 1 or 2 depending on facing);
+  - `from`: by facing, `[dx, dy, height]`, the projectile's shadow from the ground point and how high above its shadow it starts.
+- **A projectile's manifest** has `kind = "projectile"`, `sheet`, `cell` and `point`.
+  - **Row 0, `shot`:** its flight frames, each held by its middle.
+  - **Row 1, `hit`:** its impact, held by the spot it strikes.
+  - **`flight = "straight"`:**
+    - `speed`, in px a tick;
+    - `strike_height`, how far above the spot it comes down to;
+    - `turns = true`: the shot frames are headings, clockwise from pointing east. One frame serves every heading.
+    - The hit plays a frame every `ticks_per_frame` ticks.
+  - **`flight = "lobbed"`:**
+    - `ticks` in flight, its `apex`, and its `range` when fired at nothing;
+    - `turns = false`: the shot frames are a tumble, a turn every `ticks_per_frame` ticks;
+    - the hit plays at `fps`.
+
+## The animation index, version 1
+
+Henry: "we can come up with a comprehensive index of what types of animations are possible pretty easily (and add to it later if needed)". From [`art.md`](art.md)'s list of what every sprite has, and what the demo needed to play the beetles.
+
+**Ground form**, in sheet order:
+
+| Animation | Plays | Notes |
+|---|---|---|
+| `stand` | still | One frame per facing; also its idle. |
+| `walk` | distance | |
+| `jump` | once | Crossing a one-tile cliff, made in place while the game moves the unit. A unit with an air form jumps by taking off and landing instead (Henry: "we can use take-off then land for jumping"). |
+| `melee` | once | `strike` |
+| `ranged` | once | `projectile`, `launch`, `from` |
+| `special` | once | Also casting. |
+| `work` | loop | Building, gathering and repairing, one animation for all three as [`art.md`](art.md) has it, until a unit needs to show them apart (Claude's choice). |
+| `death` | once | The body then lies a while, as the game decides. |
+
+**Air form**, in sheet order:
+
+| Animation | Plays | Notes |
+|---|---|---|
+| `fly` | loop | Flying and hovering; also its idle. |
+| `land` | once | From flying to the ground form's standing picture. The take-off is the landing played backwards. |
+| `melee` | once | Against fliers only (Henry: "I don't think we'll allow air to melee attack ground"). |
+| `ranged` | once | |
+| `special` | once | |
+| `work` | loop | On something on the ground (Henry: "I want air workers to be possible"). |
+| `death` | once | It burns up in the sky. |
+
+**Set-wide:**
+- a projectile and its impact for each ranged or special attack that throws something;
+- an icon for each form. Its place in the format is left for when the first is drawn.
+
+**Later, if needed:** a boat form (swimmers become boats on water: [`art.md`](art.md)), an idle fidget, and building sheets.
+
+**Not in the sheets**, because the game draws them itself: flier shadows, a projectile's shadow, and, per [`art.md`](art.md)'s proposal, the cloak shimmer, a worker's load, spell effects and the transform flash.
+
+## The beetle set, as sheets (2026-12-08)
+
+| Form | Slot | Has | Missing |
+|---|---|---|---|
+| `megabeast` | 3×3 ground | stand, walk, melee, ranged, special, work, death | jump |
+| (none) | 3×3 air | | the whole form |
+| `beetle2` | 2×2 ground | stand, walk, melee, ranged, special, work, death | (jumps by taking off and landing) |
+| `beetle2_air` | 2×2 air | fly, land, melee, ranged, death | special, work |
+| `beetle1` | 1×1 ground | stand, walk, melee, ranged, special, work, death | (jumps by taking off and landing) |
+| `beetle1_air` | 1×1 air | fly, land, melee, ranged, death | special, work |
+
+- **Projectiles:**
+  - `crystal`, the Megabeast's, lobbed and tumbling;
+  - `horn`, the 2x2's, straight, in 16 turns;
+  - `stone`, the 1x1's, straight, one frame.
+- **Also missing:**
+  - icons for every form;
+  - the main colours in the masks;
+  - the set's buildings.
+- **Cells** (*Claude's measure*), from 47×40 px (the 1x1 on the ground) to 159×155 (the 2x2 in the air, whose landing reaches from its flying height down to the ground). The eight sheets come to about 3 MB.
+
+## From sheets to the game
+
+- **The pack step** turns every set's sheets into what the game loads:
+  - one indexed atlas of every frame, cropped;
+  - the shared palette, the team band's ramp taken from the masks;
+  - an index of where each frame is and the point it stands on.
+- **For now that's `export_demo.py`:** it reads the beetle set's units from their sheets (`sheets.load`) and the test units (the scout and the Dinosaur) from where they were drawn. It writes the movement demo's `atlas.png` and `sprites.txt`.
+- **The demo doesn't read these from the manifests yet:**
+  - `fps`: it plays everything at 10 frames a second;
+  - `strike`: `battle.rs` has its own;
+  - the lobbed flight's numbers: `sprite_demo.rs`'s `SHOT_*` constants.
+  - The main game would read them from the manifests (*Claude's note*).
+- **The round trip** (`sheets.py check`, *Claude's measure*):
+  - every frame's opaque pixels and team band come back the same as their sources';
+  - the ground point, now a whole pixel, moved at most 0.56 px;
+  - the projectiles' launch points match within 0.1 px.
+  - Rendered in the demo, a 50-second battle with the 1x1 drew the same pictures as before, except that in 4 of 21 sampled frames one unit sat 1 px higher.

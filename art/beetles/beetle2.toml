@@ -1,0 +1,65 @@
+# The 2x2 beetle, the beetle set's 2x2 ground unit (design/sprite-format.md).
+# Written by art-tests/nano-banana-sprites/sheets.py from where each animation was drawn.
+name = "beetle2"
+set = "beetles"
+form = "ground"
+size = 2
+air_form = "beetle2_air"
+sheet = "beetle2.png"
+mask = "beetle2.mask.png"
+cell = [87, 69]
+point = [43, 59]
+facings = ["S", "SE", "E", "NE", "N"]
+mirror_west = true
+
+# anim_beetle2.py's standing pictures
+[stand]
+row = 0
+frames = 1
+play = "still"
+
+# drawn from the rig (rig_beetle2.py)
+[walk]
+row = 5
+frames = 8
+play = "distance"
+stride = { S = 1.00, SE = 2.24, E = 2.00, NE = 2.24, N = 1.00 }
+
+# the horn jab (anim_beetle2.py's USE)
+[melee]
+row = 10
+frames = 8
+play = "once"
+fps = 10
+strike = 4
+
+# the horn shot (anim_beetle2.py's USE)
+[ranged]
+row = 15
+frames = 8
+play = "once"
+fps = 10
+projectile = "horn"
+launch = { S = 1, SE = 1, E = 1, NE = 2, N = 0 }
+from = { S = [-10.0, 10.0, 10.0], SE = [25.8, 1.8, 10.0], E = [24.3, -4.9, 10.5], NE = [29.0, -10.0, 10.0], N = [10.4, -40.4, 10.0] }
+
+# the horn glow (anim_beetle2.py's USE)
+[special]
+row = 20
+frames = 8
+play = "once"
+fps = 10
+
+# the rake, drawn from the rig
+[work]
+row = 25
+frames = 8
+play = "loop"
+fps = 10
+
+# anim_beetle2.py's USE
+[death]
+row = 30
+frames = 8
+play = "once"
+fps = 10

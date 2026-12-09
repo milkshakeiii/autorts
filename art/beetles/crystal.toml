@@ -1,0 +1,23 @@
+# The Megabeast's crystal shot: crystal 3 tumbling, landing in impact 1 (projectile.py) (design/sprite-format.md).
+# Written by art-tests/nano-banana-sprites/sheets.py.
+name = "crystal"
+set = "beetles"
+kind = "projectile"
+sheet = "crystal.png"
+cell = [19, 29]
+point = [9, 20]
+flight = "lobbed"
+ticks = 18
+apex = 44
+range = 192
+
+[shot]
+row = 0
+frames = 8
+turns = false
+ticks_per_frame = 2
+
+[hit]
+row = 1
+frames = 4
+fps = 10

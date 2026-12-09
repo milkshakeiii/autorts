@@ -1,0 +1,21 @@
+# The 1x1 beetle's violet stone: the 9 px glowing core, and its burst (stone_beetle1.py) (design/sprite-format.md).
+# Written by art-tests/nano-banana-sprites/sheets.py.
+name = "stone"
+set = "beetles"
+kind = "projectile"
+sheet = "stone.png"
+cell = [9, 11]
+point = [4, 10]
+flight = "straight"
+speed = 20
+strike_height = 6
+
+[shot]
+row = 0
+frames = 1
+turns = true
+
+[hit]
+row = 1
+frames = 2
+ticks_per_frame = 1

@@ -135,6 +135,7 @@ Learned on the 2x2 beetle's landing, from its flying picture to its standing one
 - **A bridge finishes it.** `/animate-pixminimax` takes a first and a last frame. Given the rig's frame 6 and the standing picture itself, it drew the cases closing in 4 frames, 1 generation a facing.
   - It returns 5 pictures: the first frame unchanged, then 4 new ones.
   - *Claude's measure:* its last frame sits on the standing picture with no shift, differing only in shading.
+  - **Facing the viewer, say so, and say the shell closes out of sight.** The 1x1 beetle's bridge facing south, told the cases meet "down the middle of its back", drew the seam down its belly, the cases in front of the body. Henry: south "doesn't pass because the wings and shell are rendered in front of the body". Started a frame earlier, while the cases were still up behind its head, and told it faces the viewer and the cases close behind it, out of sight, naming nothing of its back, all three tries kept the belly clear.
 - So use the rig for the part where limbs must move the same way in every facing, and a bridge for the last settle onto the picture.
 
 **Measure the parts both pictures share before rigging between them.** The flying pictures draw the horn 1.2 to 1.3 times as long as the standing pictures do, and twice as long facing north (*Claude's measure*). The landing shortens it as it goes. Henry: "fix the way the horns grow or shrink a bit". A part that should keep its size (a horn, the head) needs the same size on both pictures first.

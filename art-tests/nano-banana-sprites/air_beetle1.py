@@ -23,7 +23,10 @@ hover, the legs hanging and the wings spread and beating, pinned to the flying p
                                                # (or beetle1_rig_air_poke: the work, the stick poked down)
     python air_beetle1.py draw_shot DIR..      # PixelLab draws the air shot from its rig (3 generations a facing):
                                                # OUT/shot/<facing>/; then `gif shot` and `shot_sheet`
+    python air_beetle1.py draw_poke DIR..      # the same for the work, the stick poked down: OUT/poke/<facing>/;
+                                               # then `gif poke` and `poke_sheet`
     python air_beetle1.py shot_sheet           # previews/beetle1_air_shot.png: each drawn frame over the rig's
+                                               # (poke_sheet: beetle1_air_poke.png)
     python air_beetle1.py redrawn DIR..        # previews/beetle1_air_shot_redraw.gif: each facing's first draw beside its latest
 
 Everything is on the flier's own 96 px canvas. The west side is the east side flipped.
@@ -142,12 +145,13 @@ PICK: dict[tuple[str, str], str] = {("hover", "north"): "hover_s3",
 # Its work in the air: the fifth text, the stick poked down, in every facing (the scoop, the fourth,
 # was facing east on seed 3, which kept the wing case upright).
 PICK.update({("air_work", d): "air_work_r5" for d in ("south", "south-east", "east", "north-east", "north")})
-RIGGED = {"shot"}  # drawn from a rig: every frame is the rig's, none of them the first frame
+RIGGED = {"shot", "poke"}  # drawn from a rig: every frame is the rig's, none of them the first frame
 GIFS = {"hover": ("flying loop", 0, 3), "air_melee": ("melee in the air, the stick", 0, 2),
         "air_death": ("death in the air, burning up", 8, 1),
         "shot": ("ranged in the air, the slingshot", 0, 2),
         "air_special": ("special in the air, the antennae and stick glow", 0, 1),
-        "air_work": ("work in the air, poking its stick down", 0, 3)}  # title, frames held empty after, plays
+        "air_work": ("work in the air, poking its stick down", 0, 3),
+        "poke": ("work in the air, the stick poked down twice", 0, 3)}  # title, frames held empty after, plays
 
 
 def fly_file(d: str) -> Path:
@@ -559,55 +563,71 @@ SHOT_ACT_OF = {"east": ("shoots its slingshot while hovering in the air: holds t
                               "stays still in its other hand, hidden behind its wing; " + HOVERING)}
 SHOT_FACE = {"north": ("It is seen from behind: its back is toward the viewer and it faces away, up the picture; it "
                        "never turns round, and its body and wings hide its arms and the slingshot as it shoots. It ")}
+# The poke's words (Claude's), on the rig Henry passed ("Try this rig", 2026-12-09): the stick slides
+# down through its grip, so the words say it stays one straight length; facing north-east and north
+# the arm is behind the wings and only the tip shows below the body.
+POKE_ACT = ("pokes its long wooden stick straight down below itself twice while hovering in the air: its upper hand "
+            "pushes the stick down, the stick sliding down through its grip so its tip jabs below its feet, then "
+            "draws it back up a little and pokes down again, then raises it back to where it started; the stick "
+            "stays straight and one length; the slingshot stays in its other upper hand; " + HOVERING)
+POKE_ACT_OF = {d: POKE_ACT.replace("its upper hand pushes", "its upper hand, hidden behind its wing, pushes")
+                       .replace("its tip jabs below its feet", "only its tip shows, jabbing down below its feet")
+               for d in ("north-east", "north")}
+POKE_FACE = {"north": ("It is seen from behind: its back is toward the viewer and it faces away, up the picture; it "
+                       "never turns round, and its body and wings hide its arms as it pokes. It ")}
+ACT_TEXT = {"shot": (SHOT_FACE, SHOT_ACT_OF, SHOT_ACT), "poke": (POKE_FACE, POKE_ACT_OF, POKE_ACT)}
 
 
-def draw_shot(directions: list[str]) -> None:
-    """PixelLab's skeleton animation draws the air shot's FRAMES frames per facing from the flying
-    picture, the pinned hover and the rig's poses: OUT/shot/<facing>/<k>.png (a draw before is kept
-    as <facing>_v1, _v2, ...)."""
+def draw_rigged(act: str, directions: list[str]) -> None:
+    """PixelLab's skeleton animation draws an act's FRAMES frames per facing (the air shot, or the
+    poke) from the flying picture, the pinned hover and the rig's poses: OUT/<act>/<facing>/<k>.png
+    (a draw before is kept as <facing>_v1, _v2, ...)."""
     import json
     import pl
     from run_pl import to_img
+    face, act_of, text = ACT_TEXT[act]
     for d in directions:
-        body = {"description": L.DESC, "action": SHOT_FACE.get(d, "") + SHOT_ACT_OF.get(d, SHOT_ACT), "direction": d,
-                "view": "high top-down", "first_frame": pl.b64(fly_file(d)), "first_frame_keypoints": keypoints(d, None),
-                "rig": rig(d), "keypoints": [keypoints(d, k) for k in range(FRAMES)], "template_id": "mannequin",
+        body = {"description": L.DESC, "action": face.get(d, "") + act_of.get(d, text), "direction": d,
+                "view": "high top-down", "first_frame": pl.b64(fly_file(d)),
+                "first_frame_keypoints": keypoints(d, None, act), "rig": rig(d),
+                "keypoints": [keypoints(d, k, act) for k in range(FRAMES)], "template_id": "mannequin",
                 "seed": 1, "no_background": True}
-        out = OUT / "shot" / d
+        out = OUT / act / d
         if (out / "0.png").exists():
             n = 1
-            while (OUT / "shot" / f"{d}_v{n}").exists():
+            while (OUT / act / f"{d}_v{n}").exists():
                 n += 1
-            out.rename(OUT / "shot" / f"{d}_v{n}")
+            out.rename(OUT / act / f"{d}_v{n}")
         out.mkdir(parents=True, exist_ok=True)
         (out / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"}, indent=1))
-        r = L._post("/animate-with-skeleton-v3", body, 3, f"beetle1_air_shot_{d}")
+        r = L._post("/animate-with-skeleton-v3", body, 3, f"beetle1_air_{act}_{d}")
         j = pl.wait(r["background_job_id"])
         for i, x in enumerate(j["last_response"]["images"]):
             to_img(x).save(out / f"{i}.png")
-        print("drew the air shot", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+        print("drew the air", act, d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
         print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
-def shot_sheet(scale: int = 4) -> Path:
-    """Each drawn facing's air shot frames (upper row) over the rig's for the same frame (lower row)."""
-    made = [d for d in DIRS5 if (OUT / "shot" / d / "0.png").exists()]
+def act_sheet(act: str = "shot", scale: int = 4) -> Path:
+    """Each drawn facing's frames of an act (the air shot, or the poke; upper row) over the rig's for
+    the same frame (lower row)."""
+    made = [d for d in DIRS5 if (OUT / act / d / "0.png").exists()]
     font = ImageFont.truetype("arial.ttf", 20)
     x0, y0, x1, y1 = RIG_BOX
     w, h = (x1 - x0) * scale, (y1 - y0) * scale
     top = 40
     out = Image.new("RGBA", (w * FRAMES, top + 2 * h * len(made)), (30, 30, 30, 255))
     dr = ImageDraw.Draw(out)
-    dr.text((10, 10), f"1x1 beetle, the slingshot in the air as drawn (each upper row) over the rig's frame (each "
+    dr.text((10, 10), f"1x1 beetle, {RIG_TITLE[act][0]} as drawn (each upper row) over the rig's frame (each "
             f"lower row), frames 0 to 7. x{scale}.", fill="white", font=font)
     for r, d in enumerate(made):
         for k in range(FRAMES):
             cell = Image.new("RGBA", (CANVAS, CANVAS), (150, 125, 90, 255))
-            cell.alpha_composite(Image.open(OUT / "shot" / d / f"{k}.png").convert("RGBA"))
+            cell.alpha_composite(Image.open(OUT / act / d / f"{k}.png").convert("RGBA"))
             out.alpha_composite(cell.crop(RIG_BOX).resize((w, h), Image.NEAREST), (k * w, top + 2 * r * h))
-            out.alpha_composite(figure(None, d, k, scale, RIG_BOX), (k * w, top + (2 * r + 1) * h))
+            out.alpha_composite(figure(None, d, k, scale, RIG_BOX, act), (k * w, top + (2 * r + 1) * h))
         dr.text((8, top + 2 * r * h + 4), d, fill="yellow", font=font)
-    path = HERE / "previews" / "beetle1_air_shot.png"
+    path = HERE / "previews" / f"beetle1_air_{act}.png"
     out.save(path)
     print(path, out.size)
     return path
@@ -651,10 +671,10 @@ if __name__ == "__main__":
     elif cmd == "gif":
         for k in sys.argv[2:] or list(TEXT):
             gif(k)
-    elif cmd == "draw_shot":
-        draw_shot(sys.argv[2:] or DIRS5)
-    elif cmd == "shot_sheet":
-        shot_sheet()
+    elif cmd in ("draw_shot", "draw_poke"):
+        draw_rigged(cmd[5:], sys.argv[2:] or DIRS5)
+    elif cmd in ("shot_sheet", "poke_sheet"):
+        act_sheet(cmd[:4])
     elif cmd == "redrawn":
         redrawn(sys.argv[2:])
     elif cmd == "rig":

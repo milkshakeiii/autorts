@@ -11,10 +11,18 @@
 //! a flier's flying), so it plays from the start. Research lines keep the real
 //! team's effects, since what a research improves is a wire.
 //!
-//! `tools templates` makes the files in `data/templates/`: Brood War's Terran
-//! and Zerg from `data/` (Zerg with Lair, Hive and Greater Spire as upgrades,
-//! as in Brood War), and the others from hand-written outlines in
-//! `data/templates/outlines/`.
+//! The bases (Henry, 2026-12-08: "I want the default to be an empty slate ...
+//! just give them a name based on the shape of the sockets and have them as
+//! abstract bases") have each team's shape with no game's names in it, and
+//! start with every socket empty: an empty socket isn't in the team until it's
+//! filled ("Out until filled"). The examples are the same teams with the real
+//! names, every socket filled.
+//!
+//! `tools templates` makes the files: the examples in
+//! `data/templates/examples/` (Brood War's Terran and Zerg from `data/`, Zerg
+//! with Lair, Hive and Greater Spire as upgrades as in Brood War, and the
+//! others from hand-written outlines in `data/templates/outlines/`), and a
+//! base from each in `data/templates/`.
 
 use std::collections::BTreeMap;
 
@@ -24,21 +32,221 @@ use crate::data::{Ability, Attack, Building, Faction, Movement, Research, Rules,
 use crate::edit;
 use crate::points::{Kind, Levers, Report, report, snap_costs};
 
-/// The templates, as made by `tools templates`.
-pub const TEMPLATES: [&str; 4] = [
-    include_str!("../../../data/templates/brood_war_terran.toml"),
-    include_str!("../../../data/templates/brood_war_zerg.toml"),
-    include_str!("../../../data/templates/brood_war_protoss.toml"),
-    include_str!("../../../data/templates/warcraft_3_human.toml"),
+/// The bases, with every socket empty, as made by `tools templates`.
+pub const BASES: [&str; 4] = [
+    include_str!("../../../data/templates/add_ons.toml"),
+    include_str!("../../../data/templates/one_hall.toml"),
+    include_str!("../../../data/templates/three_gates.toml"),
+    include_str!("../../../data/templates/tiered_hall.toml"),
 ];
 
-/// The templates' names, in order.
-pub fn names() -> Vec<String> {
-    TEMPLATES.iter().map(|t| Faction::parse(t).map_or_else(|e| format!("broken template: {e}"), |f| f.faction.name)).collect()
+/// The examples: real teams in the bases' shapes, every socket filled.
+pub const EXAMPLES: [&str; 4] = [
+    include_str!("../../../data/templates/examples/brood_war_terran.toml"),
+    include_str!("../../../data/templates/examples/brood_war_zerg.toml"),
+    include_str!("../../../data/templates/examples/brood_war_protoss.toml"),
+    include_str!("../../../data/templates/examples/warcraft_3_human.toml"),
+];
+
+/// The bases' names and what shape each is, as base `i` and example `i` have
+/// it: (name, about).
+pub const SHAPES: [(&str, &str); 4] = [
+    ("Add-ons", "Three production buildings, each with tech buildings of its own to open up its units, and a worker that stays to build. The shape of Brood War's Terran (an example in Open...)."),
+    ("One hall", "Every unit comes from one building, which upgrades twice to open up the later ones; a worker used up by what it builds. The shape of Brood War's Zerg (an example in Open...)."),
+    ("Three gates", "Three production buildings, opened up by a long chain of tech buildings; a worker that starts a building and leaves. The shape of Brood War's Protoss (an example in Open...)."),
+    ("Tiered hall", "A hall that upgrades twice, each step opening a tier, and a tower that upgrades three ways. The shape of Warcraft III's Humans (an example in Open...)."),
+];
+
+fn names_in(list: &[&str]) -> Vec<String> {
+    list.iter().map(|t| Faction::parse(t).map_or_else(|e| format!("broken template: {e}"), |f| f.faction.name)).collect()
 }
 
-pub fn template(i: usize) -> Option<Faction> {
-    Faction::parse(TEMPLATES.get(i)?).ok()
+/// The bases' names, in order.
+pub fn base_names() -> Vec<String> {
+    names_in(&BASES)
+}
+
+/// The examples' names, in order.
+pub fn example_names() -> Vec<String> {
+    names_in(&EXAMPLES)
+}
+
+pub fn base(i: usize) -> Option<Faction> {
+    Faction::parse(BASES.get(i)?).ok()
+}
+
+pub fn example(i: usize) -> Option<Faction> {
+    Faction::parse(EXAMPLES.get(i)?).ok()
+}
+
+/// Whether an item's socket is empty.
+pub fn is_empty(f: &Faction, n: &edit::Node) -> bool {
+    socket(f, n).is_some_and(|s| s.empty)
+}
+
+fn empty_ids(f: &Faction) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    let e = |s: &Option<Socket>| s.as_ref().is_some_and(|s| s.empty);
+    for u in &f.units {
+        if e(&u.socket) {
+            out.insert(u.id.clone());
+        }
+    }
+    for b in &f.buildings {
+        if e(&b.socket) {
+            out.insert(b.id.clone());
+        }
+        for r in &b.research {
+            if e(&r.socket) || e(&b.socket) {
+                out.insert(r.id.clone());
+            }
+        }
+    }
+    out
+}
+
+/// The team as it plays: the filled sockets only, and whatever in them points
+/// at an empty one left out (an ability waiting on an empty research, a
+/// worker's building that isn't there, a research effect on an empty unit).
+pub fn playable(f: &Faction) -> Faction {
+    let empty = empty_ids(f);
+    if empty.is_empty() {
+        return f.clone();
+    }
+    let gone = |v: &Value| v.as_str().is_some_and(|s| empty.contains(s));
+    let keep_list = |t: &mut toml::Table, key: &str| {
+        if let Some(Value::Array(a)) = t.get_mut(key) {
+            a.retain(|x| !gone(x));
+        }
+    };
+    let Ok(mut v) = Value::try_from(f) else { return f.clone() };
+    let Some(root) = v.as_table_mut() else { return f.clone() };
+    if let Some(Value::Array(units)) = root.get_mut("unit") {
+        units.retain(|u| !u.get("id").is_some_and(gone));
+        for u in units.iter_mut().filter_map(Value::as_table_mut) {
+            keep_list(u, "requires");
+            if let Some(Value::Array(abs)) = u.get_mut("ability") {
+                abs.retain(|a| {
+                    let waits = a.get("research").is_some_and(gone) || a.get("at").is_some_and(gone) || a.get("summons").and_then(|s| s.get("unit")).is_some_and(gone);
+                    let into_gone = a.get("into").and_then(Value::as_array).is_some_and(|i| i.iter().all(gone));
+                    !waits && !into_gone
+                });
+                for a in abs.iter_mut().filter_map(Value::as_table_mut) {
+                    keep_list(a, "into");
+                    keep_list(a, "buildings");
+                }
+            }
+        }
+    }
+    if let Some(Value::Array(buildings)) = root.get_mut("building") {
+        buildings.retain(|b| !b.get("id").is_some_and(gone));
+        for b in buildings.iter_mut().filter_map(Value::as_table_mut) {
+            keep_list(b, "trains");
+            keep_list(b, "requires");
+            keep_list(b, "upgrades");
+            if let Some(Value::Array(rs)) = b.get_mut("research") {
+                rs.retain(|r| !r.get("id").is_some_and(gone));
+                for r in rs.iter_mut().filter_map(Value::as_table_mut) {
+                    keep_list(r, "requires");
+                    if let Some(Value::Array(es)) = r.get_mut("effects") {
+                        for e in es.iter_mut().filter_map(Value::as_table_mut) {
+                            keep_list(e, "units");
+                        }
+                        es.retain(|e| e.get("units").and_then(Value::as_array).is_none_or(|u| !u.is_empty()));
+                    }
+                }
+            }
+        }
+    }
+    toml::to_string(&v).ok().and_then(|t| Faction::parse(&t).ok()).unwrap_or_else(|| f.clone())
+}
+
+/// Every unit, building and research line, as nodes.
+pub fn all_nodes(f: &Faction) -> Vec<edit::Node> {
+    use edit::Node;
+    let mut out: Vec<Node> = f.units.iter().map(|u| Node::Unit(u.id.clone())).collect();
+    for b in &f.buildings {
+        out.push(Node::Building(b.id.clone()));
+        out.extend(b.research.iter().map(|r| Node::Research(r.id.clone())));
+    }
+    out
+}
+
+/// What a socket needs filled before it can be: the building it's in (for a
+/// research line), what it requires, what it's upgraded from, and something
+/// filled that trains or builds it (or, for a form, the unit it comes from),
+/// unless it starts in play. Empty if it can be filled now.
+pub fn needs(f: &Faction, n: &edit::Node) -> Vec<edit::Node> {
+    use edit::Node;
+    let filled = |n: &Node| !is_empty(f, n);
+    let mut out: Vec<Node> = Vec::new();
+    let mut all = |ns: Vec<Node>| {
+        for n in ns {
+            if !filled(&n) && !out.contains(&n) {
+                out.push(n);
+            }
+        }
+    };
+    let wires = edit::wires(f);
+    let into = |kind: edit::WireKind| -> Vec<Node> { wires.iter().filter(|w| w.kind == kind && w.to == *n).map(|w| w.from.clone()).collect() };
+    match n {
+        Node::Research(id) => {
+            let holder = f.buildings.iter().find(|b| b.research.iter().any(|r| r.id == *id));
+            all(holder.map(|b| vec![Node::Building(b.id.clone())]).unwrap_or_default());
+            all(into(edit::WireKind::Requires));
+        }
+        Node::Building(id) => {
+            all(into(edit::WireKind::Requires));
+            let b = f.building(id);
+            if let Some(p) = edit::upgraded_from(f, id) {
+                all(vec![Node::Building(p.to_string())]);
+            } else if b.is_some_and(|b| b.start_count == 0) {
+                let builders = into(edit::WireKind::Builds);
+                if !builders.iter().any(filled) {
+                    all(builders.into_iter().take(1).collect());
+                }
+            }
+        }
+        Node::Unit(id) => {
+            all(into(edit::WireKind::Requires));
+            if f.unit(id).is_some_and(|u| u.start_count == 0) {
+                let mut makers = into(edit::WireKind::Trains);
+                makers.extend(into(edit::WireKind::TurnsInto));
+                makers.extend(into(edit::WireKind::Summons));
+                if !makers.iter().any(filled) {
+                    all(makers.into_iter().take(1).collect());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The filled sockets that would be left needing this one if it were
+/// emptied.
+pub fn needed_by(f: &Faction, n: &edit::Node) -> Vec<edit::Node> {
+    let mut g = f.clone();
+    set_empty(&mut g, n, true);
+    let mut out = Vec::new();
+    for m in all_nodes(&g) {
+        if m != *n && !is_empty(&g, &m) && !needs(&g, &m).is_empty() {
+            out.push(m);
+        }
+    }
+    out
+}
+
+/// Fills or empties a socket.
+pub fn set_empty(f: &mut Faction, n: &edit::Node, empty: bool) {
+    use edit::Node;
+    let s = match n {
+        Node::Unit(id) => f.units.iter_mut().find(|u| u.id == *id).and_then(|u| u.socket.as_mut()),
+        Node::Building(id) => f.buildings.iter_mut().find(|b| b.id == *id).and_then(|b| b.socket.as_mut()),
+        Node::Research(id) => f.buildings.iter_mut().flat_map(|b| b.research.iter_mut()).find(|r| r.id == *id).and_then(|r| r.socket.as_mut()),
+    };
+    if let Some(s) = s {
+        s.empty = empty;
+    }
 }
 
 /// An item's socket, by its node.
@@ -330,7 +538,7 @@ pub fn from_real(real: &Faction, name: &str, about: &str, game: &str, levers: &L
         .iter()
         .map(|u| {
             let mut p = plain_from_unit(u);
-            p.socket = Some(Socket { max: max(Kind::Unit, &u.id), about: describe_unit(real, u, game) });
+            p.socket = Some(Socket { max: max(Kind::Unit, &u.id), about: describe_unit(real, u, game), empty: false });
             p
         })
         .collect();
@@ -339,14 +547,278 @@ pub fn from_real(real: &Faction, name: &str, about: &str, game: &str, levers: &L
         .iter()
         .map(|b| {
             let mut p = plain_from_building(b);
-            p.socket = Some(Socket { max: max(Kind::Building, &b.id), about: describe_building(real, b, game) });
+            p.socket = Some(Socket { max: max(Kind::Building, &b.id), about: describe_building(real, b, game), empty: false });
             for r in &mut p.research {
-                r.socket = Some(Socket { max: max(Kind::Research, &r.id), about: describe_research(real, r, game) });
+                r.socket = Some(Socket { max: max(Kind::Research, &r.id), about: describe_research(real, r, game), empty: false });
             }
             p
         })
         .collect();
     f
+}
+
+/// A base from an example: the same sockets, wires, start counts and
+/// maximums, with names that only say what shape each socket is ("Hall",
+/// "Worker", "Production 2", "Unit 5", "Research 3"), and every
+/// socket empty.
+pub fn abstract_base(example: &Faction, name: &str, about: &str) -> Faction {
+    // Names first, by role, and ids from them.
+    let parent = |id: &str| edit::upgraded_from(example, id).map(str::to_string);
+    let mut names: BTreeMap<String, String> = BTreeMap::new();
+    let mut count: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut next = |kind: &'static str| {
+        let n = count.entry(kind).or_insert(0);
+        *n += 1;
+        *n
+    };
+    for b in &example.buildings {
+        let role = if b.start_count > 0 {
+            "Hall".to_string()
+        } else if parent(&b.id).is_some() {
+            continue;
+        } else if b.on_node.is_some() {
+            "Node building".to_string()
+        } else if !b.trains.is_empty() {
+            format!("Production {}", next("production"))
+        } else if b.supply_provided > 0.0 && b.research.is_empty() {
+            format!("Supply {}", next("supply"))
+        } else {
+            format!("Tech {}", next("tech"))
+        };
+        names.insert(b.id.clone(), role);
+    }
+    // An upgrade is named after what it comes from: "Hall II".
+    for _ in 0..example.buildings.len() {
+        for b in &example.buildings {
+            if let Some(p) = parent(&b.id)
+                && let Some(pn) = names.get(&p).cloned()
+                && !names.contains_key(&b.id)
+            {
+                let (stem, level) = match pn.rsplit_once(' ') {
+                    Some((stem, l)) if l.chars().all(|c| c == 'I') => (stem.to_string(), l.len() + 1),
+                    _ => (pn.clone(), 2),
+                };
+                // Two upgrades of the same thing get a letter each.
+                let siblings = example.buildings.iter().filter(|x| parent(&x.id).as_deref() == Some(p.as_str())).count();
+                let mut name = format!("{stem} {}", "I".repeat(level));
+                if siblings > 1 {
+                    let i = example.buildings.iter().filter(|x| parent(&x.id).as_deref() == Some(p.as_str())).position(|x| x.id == b.id).unwrap_or(0);
+                    name = format!("{name}{}", (b'a' + i as u8) as char);
+                }
+                names.insert(b.id.clone(), name);
+            }
+        }
+    }
+    let sources: BTreeMap<String, String> = edit::wires(example)
+        .into_iter()
+        .filter(|w| matches!(w.kind, edit::WireKind::TurnsInto | edit::WireKind::Summons))
+        .map(|w| (edit::node_id(&w.to).to_string(), edit::node_id(&w.from).to_string()))
+        .collect();
+    for u in &example.units {
+        let builds = u.abilities.iter().any(|a| matches!(a, Ability::Build { .. }));
+        let role = if u.start_count > 0 && builds {
+            "Worker".to_string()
+        } else if u.start_count > 0 {
+            format!("Starting unit {}", next("starting"))
+        } else {
+            format!("Unit {}", next("unit"))
+        };
+        names.insert(u.id.clone(), role);
+    }
+    // A form or summoned unit is named after what it comes from.
+    for u in &example.units {
+        if u.socket.as_ref().is_some_and(|s| s.max.is_none())
+            && let Some(src) = sources.get(&u.id).and_then(|s| names.get(s)).cloned()
+        {
+            names.insert(u.id.clone(), format!("{src}, changed"));
+        }
+    }
+    for r in example.buildings.iter().flat_map(|b| &b.research) {
+        let n = next("research");
+        names.insert(r.id.clone(), format!("Research {n}"));
+    }
+    let slug = |s: &str| s.to_lowercase().replace([' ', ','], "_").replace("__", "_");
+    let ids: BTreeMap<String, String> = names.iter().map(|(id, n)| (id.clone(), slug(n))).collect();
+
+    // Every id, and every reference to one, renamed; every name, socket line
+    // and ability name made plain.
+    let mut v = Value::try_from(example).expect("a faction is a table");
+    rename(&mut v, &ids);
+    let mut f: Faction = toml::to_string(&v).ok().and_then(|t| Faction::parse(&t).ok()).expect("it still reads");
+    f.faction.name = name.into();
+    f.faction.template = Some(name.into());
+    f.faction.template_about = Some(about.into());
+    f.faction.layout.clear();
+    let by_id: BTreeMap<String, String> = ids.iter().map(|(old, new)| (new.clone(), names[old].clone())).collect();
+    for u in &mut f.units {
+        u.name = by_id.get(&u.id).cloned().unwrap_or_else(|| u.id.clone());
+        for a in &mut u.abilities {
+            if let Ok(kind) = Value::try_from(&*a).map(|x| x.get("kind").and_then(Value::as_str).unwrap_or("").to_string()) {
+                // The plain ability's name, or its kind's.
+                let name = edit::default_ability(&kind).map(|p| p.name().to_string()).unwrap_or_else(|| {
+                    let k = kind.replace('_', " ");
+                    format!("{}{}", k.get(..1).unwrap_or("").to_uppercase(), k.get(1..).unwrap_or(""))
+                });
+                set_ability_name(a, &name);
+            }
+        }
+    }
+    for b in &mut f.buildings {
+        b.name = by_id.get(&b.id).cloned().unwrap_or_else(|| b.id.clone());
+        for r in &mut b.research {
+            r.name = by_id.get(&r.id).cloned().unwrap_or_else(|| r.id.clone());
+        }
+    }
+    let shape = f.clone();
+    let about_of = |n: &edit::Node| shape_about(&shape, n);
+    for u in &mut f.units {
+        let a = about_of(&edit::Node::Unit(u.id.clone()));
+        if let Some(s) = u.socket.as_mut() {
+            (s.about, s.empty) = (a, true);
+        }
+    }
+    for b in &mut f.buildings {
+        let a = about_of(&edit::Node::Building(b.id.clone()));
+        if let Some(s) = b.socket.as_mut() {
+            (s.about, s.empty) = (a, true);
+        }
+        for r in &mut b.research {
+            let a = about_of(&edit::Node::Research(r.id.clone()));
+            if let Some(s) = r.socket.as_mut() {
+                (s.about, s.empty) = (a, true);
+            }
+        }
+    }
+    f
+}
+
+fn set_ability_name(a: &mut Ability, to: &str) {
+    if let Ok(mut v) = Value::try_from(&*a) {
+        if let Some(t) = v.as_table_mut() {
+            t.insert("name".into(), Value::String(to.into()));
+        }
+        if let Ok(b) = v.try_into() {
+            *a = b;
+        }
+    }
+}
+
+/// Renames ids wherever they're named: as an item's id, and in the lists and
+/// fields that point at items.
+fn rename(v: &mut Value, ids: &BTreeMap<String, String>) {
+    const REFS: [&str; 9] = ["id", "requires", "trains", "upgrades", "buildings", "at", "into", "units", "unit"];
+    let swap = |x: &mut Value| {
+        if let Value::String(s) = x
+            && let Some(n) = ids.get(s.as_str())
+        {
+            *s = n.clone();
+        }
+    };
+    match v {
+        Value::Table(t) => {
+            for (k, x) in t.iter_mut() {
+                let is_ref = REFS.contains(&k.as_str()) || (k == "research" && x.is_str());
+                match x {
+                    Value::String(_) if is_ref => swap(x),
+                    Value::Array(a) if is_ref && a.iter().all(Value::is_str) => a.iter_mut().for_each(swap),
+                    _ => rename(x, ids),
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|x| rename(x, ids)),
+        _ => {}
+    }
+}
+
+/// What shape a socket is, in a line: its role, and what it's wired to.
+fn shape_about(f: &Faction, n: &edit::Node) -> String {
+    use edit::{Node, WireKind};
+    let wires = edit::wires(f);
+    let name = |n: &Node| match n {
+        Node::Unit(id) => f.unit(id).map_or(id.clone(), |u| u.name.clone()),
+        Node::Building(id) => f.building(id).map_or(id.clone(), |b| b.name.clone()),
+        Node::Research(id) => f.buildings.iter().flat_map(|b| &b.research).find(|r| r.id == *id).map_or(id.clone(), |r| r.name.clone()),
+    };
+    let list = |ns: Vec<Node>| -> String {
+        let n: Vec<String> = ns.iter().map(name).collect();
+        match n.len() {
+            0 => String::new(),
+            1 => n[0].clone(),
+            _ => format!("{} and {}", n[..n.len() - 1].join(", "), n[n.len() - 1]),
+        }
+    };
+    let from = |k: WireKind| -> Vec<Node> { wires.iter().filter(|w| w.kind == k && w.to == *n).map(|w| w.from.clone()).collect() };
+    let to = |k: WireKind| -> Vec<Node> { wires.iter().filter(|w| w.kind == k && w.from == *n).map(|w| w.to.clone()).collect() };
+    let mut parts: Vec<String> = Vec::new();
+    let add = |parts: &mut Vec<String>, label: &str, ns: Vec<Node>| {
+        if !ns.is_empty() {
+            parts.push(format!("{label} {}", list(ns)));
+        }
+    };
+    match n {
+        Node::Unit(id) => {
+            let u = f.unit(id);
+            if let Some(u) = u.filter(|u| u.start_count > 0) {
+                parts.push(format!("{} start in play", u.start_count));
+            }
+            add(&mut parts, "trained at", from(WireKind::Trains));
+            add(&mut parts, "comes from", from(WireKind::TurnsInto).into_iter().chain(from(WireKind::Summons)).collect());
+            add(&mut parts, "requires", from(WireKind::Requires));
+            add(&mut parts, "builds", to(WireKind::Builds));
+            add(&mut parts, "gathers inside", to(WireKind::GathersAt));
+            add(&mut parts, "turns into", to(WireKind::TurnsInto).into_iter().chain(to(WireKind::Summons)).collect());
+            add(&mut parts, "improved by", from(WireKind::Improves));
+            add(&mut parts, "has an ability unlocked by", from(WireKind::Unlocks));
+            if let Some(u) = u {
+                if u.movement.contains(&Movement::Fly) {
+                    parts.push("starts as a flier".into());
+                }
+                if u.supply_provided > 0.0 {
+                    parts.push("starts giving supply".into());
+                }
+            }
+        }
+        Node::Building(id) => {
+            let b = f.building(id);
+            if let Some(b) = b.filter(|b| b.start_count > 0) {
+                parts.push(format!("{} start in play", b.start_count));
+            }
+            add(&mut parts, "built by", from(WireKind::Builds));
+            add(&mut parts, "upgraded from", from(WireKind::UpgradesInto));
+            add(&mut parts, "requires", from(WireKind::Requires));
+            add(&mut parts, "trains", to(WireKind::Trains));
+            add(&mut parts, "upgrades into", to(WireKind::UpgradesInto));
+            add(&mut parts, "required first for", to(WireKind::Requires));
+            if let Some(b) = b {
+                if !b.research.is_empty() {
+                    parts.push(format!("holds {}", list(b.research.iter().map(|r| Node::Research(r.id.clone())).collect())));
+                }
+                if !b.dropoff.is_empty() {
+                    parts.push("starts as a drop-off".into());
+                }
+                if b.supply_provided > 0.0 {
+                    parts.push("starts giving supply".into());
+                }
+                if b.on_node.is_some() {
+                    parts.push("starts on an energy node".into());
+                }
+            }
+        }
+        Node::Research(id) => {
+            let holder = f.buildings.iter().find(|b| b.research.iter().any(|r| r.id == *id));
+            if let Some(h) = holder {
+                parts.push(format!("in {}", h.name));
+            }
+            add(&mut parts, "requires", from(WireKind::Requires));
+            add(&mut parts, "improves", to(WireKind::Improves));
+            add(&mut parts, "unlocks an ability of", to(WireKind::Unlocks));
+        }
+    }
+    let mut s = parts.join("; ");
+    if let Some(c) = s.get(..1) {
+        s = format!("{}{}", c.to_uppercase(), &s[1..]);
+    }
+    format!("{s}.")
 }
 
 /// A template from a hand-written outline: each unit, building and research
@@ -455,14 +927,18 @@ pub fn sockets(f: &Faction) -> BTreeMap<(Kind, String), Socket> {
 }
 
 /// What a template's player can't change: the wires, how many of each start
-/// in play, and the sockets.
+/// in play, and the sockets (but not whether each is filled).
 pub type Fixed = (Vec<edit::Wire>, Vec<(String, u32)>, BTreeMap<(Kind, String), Socket>);
 
 /// What a template's player can't change, to compare before and after a
 /// change.
 pub fn fixed(f: &Faction) -> Fixed {
     let starts = f.units.iter().map(|u| (u.id.clone(), u.start_count)).chain(f.buildings.iter().map(|b| (b.id.clone(), b.start_count))).collect();
-    (edit::wires(f), starts, sockets(f))
+    let sockets = sockets(f).into_iter().map(|(k, mut s)| {
+        s.empty = false;
+        (k, s)
+    });
+    (edit::wires(f), starts, sockets.collect())
 }
 
 #[cfg(test)]
@@ -474,20 +950,30 @@ mod tests {
         (Levers::standard(), Rules::parse(RULES_TOML).unwrap())
     }
 
-    /// Every template is sound, every item in it a socket, nothing over its
-    /// maximum, and the files are what `tools templates` makes now.
+    fn filled(f: &Faction) -> Faction {
+        let mut g = f.clone();
+        for n in all_nodes(f) {
+            set_empty(&mut g, &n, false);
+        }
+        g
+    }
+
+    /// Every example and base is sound, every item in it a socket, nothing
+    /// over its maximum, and the files are what `tools templates` makes now.
     #[test]
     fn the_templates_are_sound_and_up_to_date() {
         let (levers, rules) = setup();
-        let names = names();
+        let names = example_names();
         assert_eq!(names, ["Brood War Terran", "Brood War Zerg", "Brood War Protoss", "Warcraft III Human"]);
-        for (i, text) in TEMPLATES.iter().enumerate() {
+        assert_eq!(base_names(), ["Add-ons", "One hall", "Three gates", "Tiered hall"]);
+        for (i, text) in EXAMPLES.iter().enumerate() {
             let f = Faction::parse(text).unwrap_or_else(|e| panic!("{}: {e}", names[i]));
             assert_eq!(f.faction.template.as_deref(), Some(names[i].as_str()));
             let problems: Vec<String> = crate::check::check_faction(&f, &rules).into_iter().filter(|p| p.kind != crate::check::Kind::CostRule).map(|p| p.to_string()).collect();
             assert!(problems.is_empty(), "{}: {problems:?}", names[i]);
             let items = f.units.len() + f.buildings.iter().map(|b| 1 + b.research.len()).sum::<usize>();
             assert_eq!(sockets(&f).len(), items, "{}: every item is a socket", names[i]);
+            assert!(empty_ids(&f).is_empty(), "an example is filled in");
             let rep = report(&levers, &f, &rules);
             assert_eq!(over(&f, &rep), Vec::new(), "{}", names[i]);
             // Nothing's changed since the files were made.
@@ -499,16 +985,30 @@ mod tests {
             };
             fit(&mut again, &levers, &rules);
             assert!(again.to_toml() == f.to_toml(), "{} is out of date: run `cargo run -p autorts-tools -- templates`", names[i]);
+            // Its base: the same shape, empty, and up to date.
+            let b = base(i).unwrap();
+            assert!(abstract_base(&f, SHAPES[i].0, SHAPES[i].1).to_toml() == b.to_toml(), "{} is out of date", SHAPES[i].0);
+            assert_eq!(empty_ids(&b).len(), items, "a base starts empty");
+            assert_eq!(edit::wires(&b).len(), edit::wires(&f).len());
+            let full = filled(&b);
+            let problems: Vec<String> = crate::check::check_faction(&full, &rules).into_iter().filter(|p| p.kind != crate::check::Kind::CostRule).map(|p| p.to_string()).collect();
+            assert!(problems.is_empty(), "{} filled: {problems:?}", SHAPES[i].0);
+            // Nothing in a base says what game it came from, but its own
+            // line about the shape.
+            let text = BASES[i].lines().filter(|l| !l.starts_with("template_about")).collect::<Vec<_>>().join("\n").to_lowercase();
+            for word in ["marine", "zergling", "zealot", "footman", "hatchery", "nexus", "brood war's", "warcraft iii's"] {
+                assert!(!text.contains(word), "{}: {word}", SHAPES[i].0);
+            }
         }
     }
 
-    /// A template made from a real team keeps every one of its wires and start
+    /// An example made from a real team keeps every one of its wires and start
     /// counts, and each socket allows what the real item is worth.
     #[test]
-    fn a_template_keeps_the_real_teams_wires() {
+    fn an_example_keeps_the_real_teams_wires() {
         let (levers, rules) = setup();
         for (real, i) in [(Faction::parse(TERRAN_TOML).unwrap(), 0), (brood_war_zerg(&Faction::parse(ZERG_TOML).unwrap()), 1)] {
-            let t = template(i).unwrap();
+            let t = example(i).unwrap();
             assert_eq!(edit::wires(&t), edit::wires(&real));
             let starts = |f: &Faction| f.units.iter().map(|u| u.start_count).chain(f.buildings.iter().map(|b| b.start_count)).collect::<Vec<_>>();
             assert_eq!(starts(&t), starts(&real));
@@ -519,28 +1019,54 @@ mod tests {
                 }
             }
         }
-        // Brood War's Zerg: the Hatchery becomes a Lair, then a Hive, and the
-        // Spire a Greater Spire; Drones don't build those.
-        let z = template(1).unwrap();
+        let z = example(1).unwrap();
         assert_eq!(z.building("hatchery").unwrap().upgrades, ["lair"]);
         assert_eq!(z.building("lair").unwrap().upgrades, ["hive"]);
         assert_eq!(z.building("spire").unwrap().upgrades, ["greater_spire"]);
         assert!(z.building("lair").unwrap().dropoff.len() == 2, "a Lair is still a Hatchery");
-        // Warcraft III's Humans: Town Hall, Keep, Castle; and the towers.
-        let h = template(3).unwrap();
+        let h = example(3).unwrap();
         assert_eq!(h.building("town_hall").unwrap().upgrades, ["keep"]);
         assert_eq!(h.building("scout_tower").unwrap().upgrades, ["guard_tower", "cannon_tower", "arcane_tower"]);
         assert_eq!(h.unit("peasant").unwrap().start_count, 5);
     }
 
-    /// What a socket was for is said from the real thing.
+    /// What a socket was for is said from the real thing in an example, and
+    /// from its shape in a base.
     #[test]
-    fn a_socket_says_what_it_was() {
-        let t = template(0).unwrap();
+    fn a_socket_says_what_it_was_or_what_shape_it_is() {
+        let t = example(0).unwrap();
         assert_eq!(t.unit("marine").unwrap().socket.as_ref().unwrap().about, "Brood War's Marine: walks, 40 HP; ranged 6 every 0.63s at range 4, hits ground and air.");
-        assert_eq!(
-            t.building("barracks").unwrap().socket.as_ref().unwrap().about,
-            "Brood War's Barracks: trains Marine, Firebat, Medic and Ghost; 1000 HP."
-        );
+        let h = base(3).unwrap();
+        let names: Vec<&str> = h.buildings.iter().map(|b| b.name.as_str()).collect();
+        assert!(names.contains(&"Hall") && names.contains(&"Hall II") && names.contains(&"Hall III"), "{names:?}");
+        assert!(["IIa", "IIb", "IIc"].iter().all(|s| names.iter().any(|n| n.ends_with(s))), "the tower's three upgrades: {names:?}");
+        assert_eq!(h.unit("worker").unwrap().socket.as_ref().unwrap().about.split(';').next(), Some("5 start in play"));
+    }
+
+    /// An empty socket isn't in the team, nor is anything in a filled one
+    /// that points at it; a socket can be filled once what it needs is, and
+    /// emptied once nothing filled needs it.
+    #[test]
+    fn empty_sockets_are_out_until_filled() {
+        use edit::Node;
+        let mut f = base(0).unwrap();
+        let (main, worker) = (Node::Building("hall".into()), Node::Unit("worker".into()));
+        assert!(needs(&f, &main).is_empty() && needs(&f, &worker).is_empty(), "what starts in play can be filled first");
+        let prod = f.buildings.iter().find(|b| b.name == "Production 1").map(|b| Node::Building(b.id.clone())).unwrap();
+        assert!(needs(&f, &prod).contains(&worker), "built by the worker");
+        set_empty(&mut f, &main, false);
+        set_empty(&mut f, &worker, false);
+        let p = playable(&f);
+        assert_eq!((p.units.len(), p.buildings.len()), (1, 1));
+        let w = p.unit("worker").unwrap();
+        assert!(w.abilities.iter().all(|a| !matches!(a, Ability::Gather { at: Some(_), .. })), "nothing to gather inside yet");
+        assert!(w.abilities.iter().any(|a| matches!(a, Ability::Build { buildings, .. } if buildings == &["hall".to_string()])));
+        assert!(needed_by(&f, &main).is_empty(), "the worker starts in play");
+        assert!(needs(&f, &prod).is_empty());
+        set_empty(&mut f, &prod, false);
+        assert_eq!(needed_by(&f, &worker), vec![prod.clone()], "Production 1 needs a worker to build it");
+        let (levers, rules) = setup();
+        assert_eq!(report(&levers, &p, &rules).items.len(), 2);
+        assert_eq!(playable(&f).buildings.len(), 2);
     }
 }

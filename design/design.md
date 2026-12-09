@@ -156,6 +156,8 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
 - Next after upgrades: the socket-filling mode, "with the sockets based on real RTS teams that we know of, including upgrades" (2026-12-07).
 - **What a socket fixes** (2026-12-08): Henry chose "All but kind and wires": a socket fixes whether it's a unit, building, research or upgrade, its wires, how many start in play, and its point maximum; the player sets everything else (stats, attacks, abilities, movement, size, cost, name), and it can't go over the maximum. Asked for with it: "Try to make the UI user-friendly and leave a spot for unit sprite previews and color choices (team color + individual unit skin colors)".
   - Research is a socket too (2026-12-08): "And a research tech counts as a rectangle."
+  - Empty by default (2026-12-08): "we can keep the prepopulated sockets as loadable examples but I want the default to be an empty slate. it's too much to have the whole large team prepopulated by default. just give them a name based on the shape of the sockets and have them as abstract bases."
+    - An empty socket (2026-12-08): Henry chose "Out until filled": an empty socket is an outline with its wires and maximum, and isn't in the team; filling it puts a plain item in; only filled sockets play, and a match needs what starts in play (the main building and the worker) filled.
 
 ## Open questions
 

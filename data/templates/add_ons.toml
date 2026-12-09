@@ -1,0 +1,1253 @@
+# A socket base, made by `cargo run -p autorts-tools -- templates` from the example brood_war_terran.
+# Don't edit it by hand: change that, and make it again.
+
+[faction]
+name = "Add-ons"
+template = "Add-ons"
+template_about = "Three production buildings, each with tech buildings of its own to open up its units, and a worker that stays to build. The shape of Brood War's Terran (an example in Open...)."
+
+[[unit]]
+id = "worker"
+name = "Worker"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+start_count = 4
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 71
+
+[unit.socket]
+max = 70.0
+about = "4 start in play; trained at Hall; builds Hall, Node building, Production 1, Production 2, Production 3, Supply 1, Tech 1, Tech 2, Tech 3, Tech 4, Tech 5, Tech 6, Tech 7, Tech 8 and Tech 9; gathers inside Node building; improved by Research 2."
+empty = true
+
+[[unit.attack]]
+type = "melee"
+damage = 5.0
+cooldown = 1.0
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "build"
+name = "Build"
+mode = "stays"
+buildings = [
+    "hall",
+    "supply_1",
+    "node_building",
+    "production_1",
+    "tech_1",
+    "tech_2",
+    "tech_3",
+    "production_2",
+    "tech_4",
+    "tech_5",
+    "production_3",
+    "tech_6",
+    "tech_7",
+    "tech_8",
+    "tech_9",
+]
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather matter"
+resource = "matter"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 3.15
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather matter"
+resource = "energy"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 1.55
+at = "node_building"
+
+[[unit]]
+id = "unit_1"
+name = "Unit 1"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 25.0
+about = "Trained at Production 1; improved by Research 1, Research 2 and Research 3."
+empty = true
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "unit_2"
+name = "Unit 2"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["tech_3"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 20.0
+about = "Trained at Production 1; requires Tech 3; improved by Research 1 and Research 2."
+empty = true
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "unit_3"
+name = "Unit 3"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["tech_3"]
+
+[unit.mana]
+start = 50.0
+max = 200.0
+regen = 0.75
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 15.0
+about = "Trained at Production 1; requires Tech 3; improved by Research 2 and Research 4."
+empty = true
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "unit_4"
+name = "Unit 4"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = [
+    "tech_3",
+    "tech_8",
+]
+
+[unit.mana]
+start = 50.0
+max = 200.0
+regen = 0.75
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 50.0
+about = "Trained at Production 1; requires Tech 3 and Tech 8; improved by Research 1, Research 16, Research 17 and Research 2; has an ability unlocked by Research 15."
+empty = true
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "lockdown"
+name = "Lockdown"
+mana_cost = 100.0
+range = 8.0
+duration = 40.0
+condition = "big"
+cooldown = 10.0
+research = "research_15"
+
+[[unit]]
+id = "unit_5"
+name = "Unit 5"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 50.0
+about = "Trained at Production 2; improved by Research 5, Research 7 and Research 8."
+empty = true
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "unit_6"
+name = "Unit 6"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["tech_4"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 115.0
+about = "Trained at Production 2; comes from Unit 6, changed; requires Tech 4; turns into Unit 6, changed; improved by Research 7 and Research 8."
+empty = true
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "transform"
+name = "Transform"
+into = ["unit_6_changed"]
+cooldown = 3.0
+
+[[unit]]
+id = "unit_6_changed"
+name = "Unit 6, changed"
+health = 50.0
+speed = 0.0
+movement = []
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+about = "Comes from Unit 6; turns into Unit 6; improved by Research 7 and Research 8."
+empty = true
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "transform"
+name = "Transform"
+into = ["unit_6"]
+cooldown = 3.0
+
+[[unit]]
+id = "unit_8"
+name = "Unit 8"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = ["tech_5"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 90.0
+about = "Trained at Production 2; requires Tech 5; improved by Research 6, Research 7 and Research 8."
+empty = true
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "unit_9"
+name = "Unit 9"
+health = 50.0
+speed = 3.0
+movement = ["fly"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+
+[unit.mana]
+start = 50.0
+max = 200.0
+regen = 0.75
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 135.0
+about = "Trained at Production 3; improved by Research 10, Research 11 and Research 9; starts as a flier."
+empty = true
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "unit_10"
+name = "Unit 10"
+health = 50.0
+speed = 3.0
+movement = ["fly"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = [
+    "tech_6",
+    "tech_7",
+]
+
+[unit.mana]
+start = 50.0
+max = 200.0
+regen = 0.75
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 78
+
+[unit.socket]
+max = 10.0
+about = "Trained at Production 3; requires Tech 6 and Tech 7; improved by Research 10 and Research 14; has an ability unlocked by Research 12 and Research 13; starts as a flier."
+empty = true
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "emp"
+name = "EMP"
+mana_cost = 100.0
+range = 8.0
+radius = 2.0
+cooldown = 10.0
+research = "research_12"
+
+[[unit.ability]]
+kind = "poison_cloud"
+name = "Poison Cloud"
+mana_cost = 75.0
+range = 9.0
+radius = 1.0
+damage = 250.0
+duration = 23.0
+can_kill = true
+cooldown = 5.0
+research = "research_13"
+
+[[unit]]
+id = "unit_11"
+name = "Unit 11"
+health = 50.0
+speed = 3.0
+movement = ["fly"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = [
+    "tech_6",
+    "tech_9",
+]
+
+[unit.mana]
+start = 50.0
+max = 200.0
+regen = 0.75
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 175.0
+about = "Trained at Production 3; requires Tech 6 and Tech 9; improved by Research 10, Research 18 and Research 9; starts as a flier."
+empty = true
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[unit]]
+id = "unit_12"
+name = "Unit 12"
+health = 50.0
+speed = 3.0
+movement = ["fly"]
+sight = 7.0
+size = 1
+supply = 1.0
+build_time = 15.0
+requires = [
+    "tech_6",
+    "tech_5",
+]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 50
+
+[unit.socket]
+max = 40.0
+about = "Trained at Production 3; requires Tech 5 and Tech 6; improved by Research 10 and Research 9; starts as a flier."
+empty = true
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "ground"
+
+[[building]]
+id = "hall"
+name = "Hall"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+supply_provided = 10.0
+dropoff = [
+    "matter",
+    "energy",
+]
+trains = ["worker"]
+start_count = 1
+
+[building.cost]
+matter = 339
+
+[building.socket]
+max = 25.0
+about = "1 start in play; built by Worker; trains Worker; required first for Production 1 and Tech 1; starts as a drop-off; starts giving supply."
+empty = true
+
+[[building]]
+id = "supply_1"
+name = "Supply 1"
+hp = 1000.0
+size = [
+    3,
+    2,
+]
+sight = 8.0
+supply_provided = 8.0
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 10.0
+about = "Built by Worker; starts giving supply."
+empty = true
+
+[[building]]
+id = "node_building"
+name = "Node building"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+on_node = "energy"
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Built by Worker; starts on an energy node."
+empty = true
+
+[[building]]
+id = "production_1"
+name = "Production 1"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+trains = [
+    "unit_1",
+    "unit_2",
+    "unit_3",
+    "unit_4",
+]
+requires = ["hall"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Built by Worker; requires Hall; trains Unit 1, Unit 2, Unit 3 and Unit 4; required first for Production 2 and Tech 3."
+empty = true
+
+[[building]]
+id = "tech_1"
+name = "Tech 1"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+requires = ["hall"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Built by Worker; requires Hall; required first for Tech 2; holds Research 1 and Research 2."
+empty = true
+
+[[building.research]]
+id = "research_1"
+name = "Research 1"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[building.research.cost_per_level]
+matter = 75
+energy = 75
+
+[[building.research.effects]]
+units = [
+    "unit_1",
+    "unit_4",
+]
+stat = "damage"
+add = 1.0
+
+[[building.research.effects]]
+units = ["unit_2"]
+stat = "damage"
+add = 2.0
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 1; improves Unit 1, Unit 2 and Unit 4."
+empty = true
+
+[[building.research]]
+id = "research_2"
+name = "Research 2"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[building.research.cost_per_level]
+matter = 75
+energy = 75
+
+[[building.research.effects]]
+units = [
+    "worker",
+    "unit_1",
+    "unit_2",
+    "unit_3",
+    "unit_4",
+]
+stat = "defense"
+add = 10.0
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 1; improves Unit 1, Unit 2, Unit 3, Unit 4 and Worker."
+empty = true
+
+[[building]]
+id = "tech_2"
+name = "Tech 2"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+requires = ["tech_1"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 80.0
+about = "Built by Worker; requires Tech 1."
+empty = true
+
+[[building]]
+id = "tech_3"
+name = "Tech 3"
+hp = 1000.0
+size = [
+    3,
+    2,
+]
+sight = 8.0
+requires = ["production_1"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Built by Worker; requires Production 1; required first for Unit 2, Unit 3 and Unit 4; holds Research 3 and Research 4."
+empty = true
+
+[[building.research]]
+id = "research_3"
+name = "Research 3"
+time = 63.0
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["unit_1"]
+stat = "range"
+add = 1.0
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 3; improves Unit 1."
+empty = true
+
+[[building.research]]
+id = "research_4"
+name = "Research 4"
+time = 104.58
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["unit_3"]
+stat = "max_mana"
+add = 50.0
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 3; improves Unit 3."
+empty = true
+
+[[building]]
+id = "production_2"
+name = "Production 2"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+trains = [
+    "unit_5",
+    "unit_6",
+    "unit_8",
+]
+requires = ["production_1"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Built by Worker; requires Production 1; trains Unit 5, Unit 6 and Unit 8; required first for Production 3, Tech 4 and Tech 5."
+empty = true
+
+[[building]]
+id = "tech_4"
+name = "Tech 4"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+requires = ["production_2"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Built by Worker; requires Production 2; required first for Unit 6; holds Research 5 and Research 6."
+empty = true
+
+[[building.research]]
+id = "research_5"
+name = "Research 5"
+time = 63.0
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[[building.research.effects]]
+units = ["unit_5"]
+stat = "speed"
+add = 2.38
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 4; improves Unit 5."
+empty = true
+
+[[building.research]]
+id = "research_6"
+name = "Research 6"
+time = 83.79
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[[building.research.effects]]
+units = ["unit_8"]
+stat = "range"
+add = 3.0
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 4; improves Unit 8."
+empty = true
+
+[[building]]
+id = "tech_5"
+name = "Tech 5"
+hp = 1000.0
+size = [
+    3,
+    2,
+]
+sight = 8.0
+requires = ["production_2"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Built by Worker; requires Production 2; required first for Unit 12 and Unit 8; holds Research 7, Research 8, Research 9 and Research 10."
+empty = true
+
+[[building.research]]
+id = "research_7"
+name = "Research 7"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[building.research.cost_per_level]
+matter = 75
+energy = 75
+
+[[building.research.effects]]
+units = ["unit_5"]
+stat = "damage"
+add = 2.0
+
+[[building.research.effects]]
+units = ["unit_6"]
+stat = "damage"
+add = 3.0
+
+[[building.research.effects]]
+units = ["unit_6_changed"]
+stat = "damage"
+add = 5.0
+
+[[building.research.effects]]
+units = ["unit_8"]
+stat = "damage"
+add = 1.0
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 5; improves Unit 5, Unit 6, Unit 6, changed and Unit 8."
+empty = true
+
+[[building.research]]
+id = "research_8"
+name = "Research 8"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[building.research.cost_per_level]
+matter = 75
+energy = 75
+
+[[building.research.effects]]
+units = [
+    "unit_5",
+    "unit_6",
+    "unit_6_changed",
+    "unit_8",
+]
+stat = "defense"
+add = 10.0
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 5; improves Unit 5, Unit 6, Unit 6, changed and Unit 8."
+empty = true
+
+[[building.research]]
+id = "research_9"
+name = "Research 9"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[building.research.cost_per_level]
+matter = 50
+energy = 50
+
+[[building.research.effects]]
+units = ["unit_9"]
+stat = "damage"
+add = 1.0
+
+[[building.research.effects]]
+units = ["unit_11"]
+stat = "damage"
+add = 3.0
+
+[[building.research.effects]]
+units = ["unit_12"]
+stat = "damage"
+add = 8.0
+
+[building.research.socket]
+max = 10.0
+about = "In Tech 5; improves Unit 11, Unit 12 and Unit 9."
+empty = true
+
+[[building.research]]
+id = "research_10"
+name = "Research 10"
+time = 167.58
+levels = 3
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[building.research.cost_per_level]
+matter = 75
+energy = 75
+
+[[building.research.effects]]
+units = [
+    "unit_9",
+    "unit_10",
+    "unit_11",
+    "unit_12",
+]
+stat = "defense"
+add = 10.0
+
+[building.research.socket]
+max = 15.0
+about = "In Tech 5; improves Unit 10, Unit 11, Unit 12 and Unit 9."
+empty = true
+
+[[building]]
+id = "production_3"
+name = "Production 3"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+trains = [
+    "unit_9",
+    "unit_10",
+    "unit_11",
+    "unit_12",
+]
+requires = ["production_2"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Built by Worker; requires Production 2; trains Unit 10, Unit 11, Unit 12 and Unit 9; required first for Tech 6 and Tech 7."
+empty = true
+
+[[building]]
+id = "tech_6"
+name = "Tech 6"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+requires = ["production_3"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Built by Worker; requires Production 3; required first for Unit 10, Unit 11 and Unit 12; holds Research 11."
+empty = true
+
+[[building.research]]
+id = "research_11"
+name = "Research 11"
+time = 104.58
+
+[building.research.cost]
+matter = 200
+energy = 200
+
+[[building.research.effects]]
+units = ["unit_9"]
+stat = "max_mana"
+add = 50.0
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 6; improves Unit 9."
+empty = true
+
+[[building]]
+id = "tech_7"
+name = "Tech 7"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+requires = ["production_3"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Built by Worker; requires Production 3; required first for Unit 10, Tech 8 and Tech 9; holds Research 12, Research 13 and Research 14."
+empty = true
+
+[[building.research]]
+id = "research_12"
+name = "Research 12"
+time = 75.6
+
+[building.research.cost]
+matter = 200
+energy = 200
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 7; unlocks an ability of Unit 10."
+empty = true
+
+[[building.research]]
+id = "research_13"
+name = "Research 13"
+time = 50.4
+
+[building.research.cost]
+matter = 200
+energy = 200
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 7; unlocks an ability of Unit 10."
+empty = true
+
+[[building.research]]
+id = "research_14"
+name = "Research 14"
+time = 104.58
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["unit_10"]
+stat = "max_mana"
+add = 50.0
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 7; improves Unit 10."
+empty = true
+
+[[building]]
+id = "tech_8"
+name = "Tech 8"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+requires = ["tech_7"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Built by Worker; requires Tech 7; required first for Unit 4; holds Research 15, Research 16 and Research 17."
+empty = true
+
+[[building.research]]
+id = "research_15"
+name = "Research 15"
+time = 63.0
+
+[building.research.cost]
+matter = 200
+energy = 200
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 8; unlocks an ability of Unit 4."
+empty = true
+
+[[building.research]]
+id = "research_16"
+name = "Research 16"
+time = 104.58
+
+[building.research.cost]
+matter = 100
+energy = 100
+
+[[building.research.effects]]
+units = ["unit_4"]
+stat = "sight"
+add = 2.0
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 8; improves Unit 4."
+empty = true
+
+[[building.research]]
+id = "research_17"
+name = "Research 17"
+time = 104.58
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["unit_4"]
+stat = "max_mana"
+add = 50.0
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 8; improves Unit 4."
+empty = true
+
+[[building]]
+id = "tech_9"
+name = "Tech 9"
+hp = 1000.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+requires = ["tech_7"]
+
+[building.cost]
+matter = 150
+
+[building.socket]
+max = 5.0
+about = "Built by Worker; requires Tech 7; required first for Unit 11; holds Research 18."
+empty = true
+
+[[building.research]]
+id = "research_18"
+name = "Research 18"
+time = 104.58
+
+[building.research.cost]
+matter = 150
+energy = 150
+
+[[building.research.effects]]
+units = ["unit_11"]
+stat = "max_mana"
+add = 50.0
+
+[building.research.socket]
+max = 5.0
+about = "In Tech 9; improves Unit 11."
+empty = true

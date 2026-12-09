@@ -49,16 +49,24 @@ The start screen's "Army building: design a faction" button opens the screen
 where you design a faction of your own. Its units and buildings are
 rectangles; click one to see all its numbers in the panel on the right.
 
-Sockets (the main way, from now on): Open... lists four templates taken from
-real games' teams: Brood War's Terran, Zerg and Protoss, and Warcraft III's
-Humans. A template's rectangles are sockets: what each is (unit, building or
-research), its wires, and how many start in play are fixed, and each has a
-most it can be worth in points (shown as "8/25", with a bar). You fill in
-everything else: stats, attacks, abilities, movement, size, cost, name. They
-start plain. Dragging a number stops at the socket's maximum; a lower cost
-leaves less room, a higher one more. Each socket's panel says what it was in
-the real game. With nothing selected, the panel shows how full every socket
-is. The screen opens on Brood War Terran until you've saved a faction.
+Sockets (the main way, from now on): until you've saved a faction, the
+screen opens on an empty base, a set of rectangles named only for their
+shape ("Hall", "Worker", "Production 1", "Unit 5", "Research 3"). Each
+rectangle is a socket: what it
+is (unit, building or research), its wires, and how many start in play are
+fixed, and each has a most it can be worth in points (shown as "8/25", with
+a bar). An empty socket isn't in the team. Click one marked + (green), then
+Fill in: a plain unit or building goes in, and you make it what you want:
+stats, attacks, abilities, movement, size, cost, name. Start with what
+starts in play, the hall and the worker; a socket whose wires need another
+filled first says which. Empty it to take it out again. Dragging a number
+stops at the socket's maximum; a lower cost leaves less room, a higher one
+more. With nothing selected, the panel shows how full every socket is.
+
+Open... lists the four bases (Add-ons, One hall, Three gates, Tiered hall),
+then each one's example, filled in from the real team whose shape it has:
+Brood War's Terran, Zerg and Protoss, and Warcraft III's Humans. An
+example's sockets each say what they were in the real game.
 
 Colors: the squares at the top right of the canvas pick the team color, and
 a unit's panel has its skin beside a preview. For now the preview is a

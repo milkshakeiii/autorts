@@ -212,12 +212,21 @@ fn check_data(dir: PathBuf) -> ExitCode {
     // The socket templates: sound, every item in a socket, and nothing worth
     // more than its socket allows.
     let levers = autorts_sim::points::Levers::standard();
-    let tdir = dir.join("templates");
-    let mut tfiles: Vec<PathBuf> = std::fs::read_dir(&tdir).map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect()).unwrap_or_default();
+    let mut tfiles: Vec<PathBuf> = Vec::new();
+    for sub in ["templates", "templates/examples"] {
+        tfiles.extend(std::fs::read_dir(dir.join(sub)).map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect::<Vec<_>>()).unwrap_or_default());
+    }
     tfiles.sort();
     for path in &tfiles {
-        let name = format!("templates/{}", path.file_name().unwrap().to_string_lossy());
-        match read(path).and_then(|t| Faction::parse(&t).map_err(|e| format!("{name}: {e}"))) {
+        let name = path.strip_prefix(&dir).unwrap_or(path).display().to_string();
+        // A base is checked with every socket filled.
+        match read(path).and_then(|t| Faction::parse(&t).map_err(|e| format!("{name}: {e}"))).map(|f| {
+            let mut full = f.clone();
+            for n in autorts_sim::templates::all_nodes(&f) {
+                autorts_sim::templates::set_empty(&mut full, &n, false);
+            }
+            full
+        }) {
             Ok(f) => {
                 summary.push(format!("template {} ({} units, {} buildings)", f.faction.name, f.units.len(), f.buildings.len()));
                 problems.extend(check_faction(&f, &rules).into_iter().filter(|p| p.kind != autorts_sim::check::Kind::CostRule).map(|p| format!("{name}: {p}")));
@@ -282,10 +291,20 @@ fn templates() -> ExitCode {
         }
     }
     let mut ok = true;
-    for (name, mut f, head) in made {
+    for (i, (name, mut f, head)) in made.into_iter().enumerate() {
         let raised = fit(&mut f, &levers, &rules);
         let problems: Vec<String> = check_faction(&f, &rules).into_iter().filter(|p| p.kind != autorts_sim::check::Kind::CostRule).map(|p| p.to_string()).collect();
-        let path = format!("data/templates/{name}.toml");
+        // The base in its shape, with every socket empty.
+        let (shape, about) = autorts_sim::templates::SHAPES[i];
+        let base = autorts_sim::templates::abstract_base(&f, shape, about);
+        let bpath = format!("data/templates/{}.toml", shape.to_lowercase().replace([' ', '-'], "_"));
+        let bhead = format!("# A socket base, made by `cargo run -p autorts-tools -- templates` from the example {name}.\n# Don't edit it by hand: change that, and make it again.\n\n");
+        if let Err(e) = std::fs::write(&bpath, format!("{bhead}{}", base.to_toml())) {
+            eprintln!("can't write {bpath}: {e}");
+            return ExitCode::FAILURE;
+        }
+        println!("{bpath}: the base \"{shape}\"");
+        let path = format!("data/templates/examples/{name}.toml");
         if let Err(e) = std::fs::write(&path, format!("{head}{}", f.to_toml())) {
             eprintln!("can't write {path}: {e}");
             return ExitCode::FAILURE;

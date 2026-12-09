@@ -53,6 +53,11 @@ pub struct Socket {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max: Option<f64>,
     pub about: String,
+    /// Not filled in yet, so not in the team: the item here is what filling it
+    /// starts from (Henry, 2026-12-08: "I want the default to be an empty
+    /// slate"; an empty socket is "Out until filled").
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub empty: bool,
 }
 
 /// A cost in the two resources.

@@ -48,6 +48,12 @@ const PANEL_W: i32 = W - PANEL_X;
 pub const RECT_W: i32 = 120;
 const HEAD_H: i32 = 16;
 const LINE_H: i32 = 10;
+
+/// A building's rectangle: its head, then a line per research, with a little
+/// room under the last so the outline doesn't touch it.
+fn building_h(research: usize) -> i32 {
+    if research == 0 { HEAD_H } else { HEAD_H + LINE_H * research as i32 + 2 }
+}
 /// The panel's rows.
 const ROW_H: i32 = 11;
 /// Where a row's value starts, from the panel's left.
@@ -130,8 +136,11 @@ pub enum Source {
     New,
     Builtin(usize),
     File(PathBuf),
-    /// A socket template, to fill in (Henry, 2026-12-08).
-    Template(usize),
+    /// A socket base, every socket empty, to fill in (Henry, 2026-12-08: "I
+    /// want the default to be an empty slate").
+    Base(usize),
+    /// A real team in a base's shape, every socket filled: an example.
+    Example(usize),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -221,8 +230,8 @@ impl Editor {
     /// The screen, with the faction last saved, or a new one.
     pub fn open_last(replays: &FsPath) -> Editor {
         let dir = factions_dir(replays);
-        // With nothing saved yet, the first socket template.
-        let first = templates::template(0).unwrap_or_else(edit::minimal_kit);
+        // With nothing saved yet, the first socket base, empty.
+        let first = templates::base(0).unwrap_or_else(edit::minimal_kit);
         let mut e = Editor::with(first, None, dir.clone(), replays.to_path_buf());
         if let Some((_, Source::File(p))) = e.saved().into_iter().next() {
             e.open(&Source::File(p));
@@ -278,7 +287,7 @@ impl Editor {
     }
 
     fn place_missing(&mut self) {
-        let heights: std::collections::BTreeMap<String, i32> = self.faction.buildings.iter().map(|b| (b.id.clone(), HEAD_H + LINE_H * b.research.len() as i32)).collect();
+        let heights: std::collections::BTreeMap<String, i32> = self.faction.buildings.iter().map(|b| (b.id.clone(), building_h(b.research.len()))).collect();
         edit::place_missing(&mut self.faction, RECT_W + 24, |n| match n {
             Node::Building(id) => heights.get(id).copied().unwrap_or(HEAD_H),
             _ => HEAD_H,
@@ -295,8 +304,10 @@ impl Editor {
             let more = if raised.len() > 1 { format!(" (AND {} MORE)", raised.len() - 1) } else { String::new() };
             self.say(format!("UP TO ITS MINIMUM: {first}{more}"));
         }
-        self.report = report(&self.levers, &self.faction, &self.rules);
-        self.problems = check_faction(&self.faction, &self.rules).into_iter().filter(|p| p.kind != ProblemKind::CostRule).map(|p| p.message).collect();
+        // (Points and problems are the team's: the filled sockets.)
+        let team = templates::playable(&self.faction);
+        self.report = report(&self.levers, &team, &self.rules);
+        self.problems = check_faction(&team, &self.rules).into_iter().filter(|p| p.kind != ProblemKind::CostRule).map(|p| p.message).collect();
         self.wires = edit::wires(&self.faction);
         self.dirty = true;
         // A selection that's gone is cleared.
@@ -320,6 +331,41 @@ impl Editor {
 
     fn socket(&self, n: &Node) -> Option<&autorts_sim::data::Socket> {
         templates::socket(&self.faction, n)
+    }
+
+    /// Whether a socket is empty (and so out of the team).
+    fn is_empty(&self, n: &Node) -> bool {
+        templates::is_empty(&self.faction, n)
+    }
+
+    /// Fills a socket, if what it needs is filled, or empties it, if nothing
+    /// filled needs it; or says why not.
+    fn set_filled(&mut self, n: &Node, fill: bool) {
+        let names = |e: &Editor, ns: &[Node]| ns.iter().map(|m| e.name(m)).collect::<Vec<_>>().join(", ");
+        if fill {
+            let needs = templates::needs(&self.faction, n);
+            if !needs.is_empty() {
+                self.say(format!("FILL IN {} FIRST", names(self, &needs)));
+                return;
+            }
+            templates::set_empty(&mut self.faction, n, false);
+            self.changed();
+            self.say(format!("{} FILLED IN: NOW MAKE IT WHAT YOU WANT, UP TO ITS MAXIMUM", self.name(n)));
+        } else {
+            let by = templates::needed_by(&self.faction, n);
+            if !by.is_empty() {
+                self.say(format!("{} NEEDS IT: EMPTY THAT FIRST", names(self, &by)));
+                return;
+            }
+            templates::set_empty(&mut self.faction, n, true);
+            self.changed();
+            self.say(format!("{} EMPTIED: IT'S OUT OF THE TEAM", self.name(n)));
+        }
+    }
+
+    /// The button that fills or empties the selected socket.
+    fn fill_rect(&self) -> Rect {
+        if self.sockets() && matches!(self.sel, Sel::Node(_)) { (W - 70, TOP_H + 4, 64, 12) } else { (0, 0, 0, 0) }
     }
 
     fn exists(&self, n: &Node) -> bool {
@@ -375,7 +421,8 @@ impl Editor {
     }
 
     fn open_list(&self) -> Vec<(String, Source)> {
-        let mut v: Vec<(String, Source)> = templates::names().into_iter().enumerate().map(|(i, n)| (format!("NEW: FILL IN {}", n.to_uppercase()), Source::Template(i))).collect();
+        let mut v: Vec<(String, Source)> = templates::base_names().into_iter().enumerate().map(|(i, n)| (format!("NEW: {} (EMPTY SOCKETS)", n.to_uppercase()), Source::Base(i))).collect();
+        v.extend(templates::example_names().into_iter().enumerate().map(|(i, n)| (format!("EXAMPLE: {} (FILLED IN)", n.to_uppercase()), Source::Example(i))));
         v.push(("NEW FREE-FORM: THE MINIMAL KIT (UNDER DEVELOPMENT)".to_string(), Source::New));
         v.push(("FREE-FORM: A COPY OF TERRAN".into(), Source::Builtin(0)));
         v.push(("FREE-FORM: A COPY OF ZERG".into(), Source::Builtin(1)));
@@ -389,7 +436,7 @@ impl Editor {
         }
         let (faction, file) = match src {
             Source::New => (edit::minimal_kit(), None),
-            Source::Template(i) => match templates::template(*i) {
+            Source::Base(i) | Source::Example(i) => match if matches!(src, Source::Base(_)) { templates::base(*i) } else { templates::example(*i) } {
                 Some(f) => (f, None),
                 None => {
                     self.say("THAT TEMPLATE IS BROKEN");
@@ -451,16 +498,37 @@ impl Editor {
 
     /// Saves, and sets up a match with the faction against bot v3.
     pub fn play(&mut self) {
-        let fatal = check_faction(&self.faction, &self.rules).iter().any(|p| matches!(p.kind, ProblemKind::Duplicate | ProblemKind::BrokenWire));
+        // The team: the filled sockets.
+        let team = templates::playable(&self.faction);
+        let fatal = check_faction(&team, &self.rules).iter().any(|p| matches!(p.kind, ProblemKind::Duplicate | ProblemKind::BrokenWire));
         if fatal {
             self.say("FIX THE BROKEN WIRES FIRST (SEE THE PROBLEMS)");
+            return;
+        }
+        if !team.units.iter().any(|u| u.start_count > 0) || !team.buildings.iter().any(|b| b.start_count > 0) {
+            // Name the empty sockets that start in play.
+            let start: Vec<String> = self
+                .faction
+                .buildings
+                .iter()
+                .filter(|b| b.start_count > 0)
+                .map(|b| (Node::Building(b.id.clone()), b.name.clone()))
+                .chain(self.faction.units.iter().filter(|u| u.start_count > 0).map(|u| (Node::Unit(u.id.clone()), u.name.clone())))
+                .filter(|(n, _)| self.is_empty(n))
+                .map(|(_, name)| name.to_uppercase())
+                .collect();
+            if start.is_empty() {
+                self.say("A TEAM NEEDS A BUILDING AND A UNIT THAT START IN PLAY");
+            } else {
+                self.say(format!("FILL IN WHAT STARTS IN PLAY FIRST: {}", start.join(" AND ")));
+            }
             return;
         }
         self.save();
         let seed = clock_seed();
         let me = 1 + Rng::new(seed).below(2) as u8;
         let mut setup = Play::setup(0, me, self.enemy, "v3", seed);
-        setup.custom[me as usize - 1] = Some(self.faction.to_toml());
+        setup.custom[me as usize - 1] = Some(team.to_toml());
         self.start = Some((setup, me));
     }
 
@@ -469,7 +537,7 @@ impl Editor {
     fn rect_of(&self, n: &Node) -> Option<Rect> {
         let id = edit::node_id(n);
         let h = match n {
-            Node::Building(b) => HEAD_H + LINE_H * self.faction.building(b)?.research.len() as i32,
+            Node::Building(b) => building_h(self.faction.building(b)?.research.len()),
             Node::Unit(_) => HEAD_H,
             Node::Research(rid) => {
                 let b = self.research_building(rid)?;
@@ -710,6 +778,10 @@ impl Editor {
         let Some((v, kind)) = self.value_of(n) else { return Vec::new() };
         let (r, b, u) = self.context_lists();
         let mut out = self.link_rows(n);
+        // An empty socket has only its wires to show.
+        if self.is_empty(n) {
+            return out;
+        }
         let upgraded_from = match n {
             Node::Building(id) => edit::upgraded_from(&self.faction, id).map(|p| {
                 let line = edit::upgrade_line(&self.faction, id);
@@ -798,6 +870,15 @@ impl Editor {
     fn head_lines(&self, n: &Node) -> Vec<(String, Index)> {
         let mut out = Vec::new();
         if let Some(s) = self.socket(n) {
+            if s.empty {
+                let needs = templates::needs(&self.faction, n);
+                let line = if needs.is_empty() {
+                    "EMPTY, SO NOT IN THE TEAM. FILL IT IN TO MAKE IT WHAT YOU WANT.".to_string()
+                } else {
+                    format!("EMPTY. FILL IN {} FIRST.", needs.iter().map(|m| self.name(m)).collect::<Vec<_>>().join(", "))
+                };
+                out.extend(wrap(&line, (PANEL_W - 12) / ADVANCE).into_iter().map(|l| (l, palette::BAR_BUILD)));
+            }
             out.extend(wrap(&s.about.to_uppercase(), (PANEL_W - 12) / ADVANCE).into_iter().map(|l| (l, palette::WHITE)));
             if s.max.is_none() {
                 out.push(("ITS POINTS COUNT IN WHAT IT COMES FROM.".into(), palette::TEXT_DIM));
@@ -810,7 +891,10 @@ impl Editor {
 
     /// The skin colors beside a unit's preview.
     fn skin_rects(&self) -> Vec<(usize, Rect)> {
-        let Sel::Node(Node::Unit(_)) = &self.sel else { return Vec::new() };
+        let Sel::Node(n @ Node::Unit(_)) = &self.sel else { return Vec::new() };
+        if self.is_empty(n) {
+            return Vec::new();
+        }
         let (x, y) = (PANEL_X + 6 + PREVIEW + 8 + 30, TOP_H + 6 + 12 + 34);
         (0..colors::SKINS.len()).map(|i| (i, (x + i as i32 * 14, y, 12, 12))).collect()
     }
@@ -818,6 +902,9 @@ impl Editor {
     /// The lines under an item's points: where they come from, and what breaks
     /// a rule.
     fn item_lines(&self, n: &Node) -> Vec<(String, Index)> {
+        if self.is_empty(n) {
+            return Vec::new();
+        }
         let Some(it) = self.item(n) else {
             return vec![("NO POINTS OF ITS OWN: A FORM OR A SUMMONED UNIT".into(), palette::TEXT_DIM)];
         };
@@ -1171,8 +1258,13 @@ impl Editor {
     }
 
     pub fn delete_selected(&mut self) {
-        if self.sockets() && self.sel != Sel::None {
-            self.say("IN A TEMPLATE EVERY RECTANGLE AND WIRE STAYS: CHANGE WHAT'S IN IT INSTEAD");
+        if self.sockets() {
+            // In a template, deleting empties the socket.
+            match self.sel.clone() {
+                Sel::Node(n) if !self.is_empty(&n) => self.set_filled(&n, false),
+                Sel::None => {}
+                _ => self.say("A TEMPLATE'S RECTANGLES AND WIRES STAY"),
+            }
             return;
         }
         match self.sel.clone() {
@@ -1356,6 +1448,12 @@ impl Editor {
             self.delete_selected();
             return;
         }
+        if inside(self.fill_rect(), p) {
+            let fill = self.is_empty(&n);
+            self.set_filled(&n, fill);
+            return;
+        }
+
         if let (Node::Unit(id), Some((i, _))) = (&n, self.skin_rects().into_iter().find(|(_, r)| inside(*r, p))) {
             let name = colors::SKINS[i].0;
             if let Some(u) = self.faction.units.iter_mut().find(|u| u.id == *id) {
@@ -1474,7 +1572,15 @@ impl Editor {
         for w in self.wires.iter().filter(|w| self.shown(w)) {
             let Some(pts) = self.wire_points(w) else { continue };
             let chosen = self.sel == Sel::Wire(w.clone()) || hover.as_ref() == Some(w);
-            let c = if chosen { palette::WHITE } else { Self::wire_color(w.kind) };
+            // (A wire to or from an empty socket is faint: it's not in the team.)
+            let faint = self.is_empty(&w.from) || self.is_empty(&w.to);
+            let c = if chosen {
+                palette::WHITE
+            } else if faint {
+                palette::ED_RESEARCH
+            } else {
+                Self::wire_color(w.kind)
+            };
             for s in pts.windows(2) {
                 line(fb, s[0], s[1], c);
                 if chosen {
@@ -1496,18 +1602,32 @@ impl Editor {
         }
         let item = self.item(n);
         let broken = item.is_some_and(Item::breaks_rules);
-        let head = if matches!(n, Node::Unit(_)) { palette::ED_UNIT } else { palette::ED_BUILDING };
-        fb.fill_rect(x, y, w, h, palette::ED_RESEARCH);
+        // An empty socket is a dark outline, with a + if it can be filled now.
+        let empty = self.is_empty(n);
+        let head = if empty {
+            palette::PANEL_DARK
+        } else if matches!(n, Node::Unit(_)) {
+            palette::ED_UNIT
+        } else {
+            palette::ED_BUILDING
+        };
+        fb.fill_rect(x, y, w, h, if empty { palette::PANEL_DARK } else { palette::ED_RESEARCH });
         fb.fill_rect(x, y, w, HEAD_H, head);
         let max = self.socket(n).and_then(|s| s.max);
+        // An empty socket that can be filled now shows "+/max": the + in green.
+        let fillable = empty && templates::needs(&self.faction, n).is_empty();
         let pts = match (item, max) {
             (Some(i), Some(m)) => format!("{:.0}/{m:.0}", i.points),
             (Some(i), None) => format!("{:.0}", i.points),
-            (None, _) => "-".to_string(),
+            (None, Some(m)) => format!("{}/{m:.0}", if fillable { "+" } else { "-" }),
+            (None, None) => (if fillable { "+" } else { "-" }).to_string(),
         };
         let pw = text_width(&pts);
-        text(fb, x + 4, y + 5, &clip(&self.name(n), (w - pw - 12) / ADVANCE), palette::WHITE);
-        text(fb, x + w - pw - 5, y + 5, &pts, if broken { palette::HP_LOW } else { palette::BAR_BUILD });
+        text(fb, x + 4, y + 5, &clip(&self.name(n), (w - pw - 12) / ADVANCE), if empty { palette::TEXT_DIM } else { palette::WHITE });
+        text(fb, x + w - pw - 5, y + 5, &pts, if broken { palette::HP_LOW } else if empty { palette::TEXT_DIM } else { palette::BAR_BUILD });
+        if fillable {
+            text(fb, x + w - pw - 5, y + 5, "+", palette::BAR_WORK);
+        }
         // How full its socket is.
         if let (Some(i), Some(m)) = (item, max) {
             socket_bar(fb, x + 1, y + HEAD_H - 3, w - 2, 2, i.points, m);
@@ -1529,8 +1649,15 @@ impl Editor {
                 if self.sel == Sel::Node(rn.clone()) {
                     fb.fill_rect(x + 1, ly, w - 2, LINE_H, palette::PANEL_LIGHT);
                 }
+                let rempty = self.is_empty(&rn);
+                let rfill = rempty && templates::needs(&self.faction, &rn).is_empty();
+                let mark = if rfill { "+" } else { "-" };
+                let rp = if rempty { r.socket.as_ref().and_then(|s| s.max).map_or(mark.into(), |m| format!("{mark}/{m:.0}")) } else { rp };
                 text(fb, x + 8, ly + 2, &clip(&r.name.to_uppercase(), (w - text_width(&rp) - 16) / ADVANCE), palette::TEXT_DIM);
                 text(fb, x + w - text_width(&rp) - 5, ly + 2, &rp, if rbroken { palette::HP_LOW } else { palette::TEXT_DIM });
+                if rfill {
+                    text(fb, x + w - text_width(&rp) - 5, ly + 2, "+", palette::BAR_WORK);
+                }
                 fb.fill_rect(x + w, ly + LINE_H / 2 - 1, 3, 3, palette::MATTER);
             }
         }
@@ -1579,7 +1706,7 @@ impl Editor {
             let shown = if editing_name { self.edit_text() } else { label };
             text(fb, x + 4, y + 4, &clip(&shown, (w - 8) / ADVANCE), palette::WHITE);
         }
-        let team = format!("TEAM COST {:.0}", self.report.team);
+        let team = format!("TEAM COST {:.0}", self.report.team.round() + 0.0);
         let tx = 340;
         text_scaled(fb, tx, 2, &team, palette::BAR_BUILD, 2);
         if !self.problems.is_empty() {
@@ -1711,7 +1838,7 @@ impl Editor {
         let mut y = TOP_H + 6;
         text(fb, x, y, &self.faction.faction.name.to_uppercase(), palette::WHITE);
         y += 12;
-        text_scaled(fb, x, y, &format!("TEAM COST {:.0}", self.report.team), palette::BAR_BUILD, 2);
+        text_scaled(fb, x, y, &format!("TEAM COST {:.0}", self.report.team.round() + 0.0), palette::BAR_BUILD, 2);
         y += 18;
         text(fb, x, y, &format!("= ITEMS {:.0} + IN PLAY AT START {:.0}", self.report.team_items, self.report.team_start), palette::WHITE);
         y += 12;
@@ -1758,8 +1885,10 @@ impl Editor {
         text(fb, x, y, &clip(&self.faction.faction.name.to_uppercase(), chars), palette::WHITE);
         y += 12;
         let template = self.faction.faction.template.clone().unwrap_or_default();
-        text(fb, x, y, &clip(&format!("SOCKETS FROM {}", template.to_uppercase()), chars), palette::TEXT_DIM);
-        y += 12;
+        if template != self.faction.faction.name {
+            text(fb, x, y, &clip(&format!("IN THE SHAPE OF {}", template.to_uppercase()), chars), palette::TEXT_DIM);
+            y += 12;
+        }
         if let Some(about) = &self.faction.faction.template_about {
             for l in wrap(&about.to_uppercase(), chars) {
                 text(fb, x, y, &l, palette::WHITE);
@@ -1768,38 +1897,57 @@ impl Editor {
             y += 4;
         }
         let all = templates::sockets(&self.faction);
-        let (mut used, mut room) = (0.0, 0.0);
-        let mut rows: Vec<(String, f64, f64)> = Vec::new();
+        let (mut used, mut room, mut filled) = (0.0, 0.0, 0);
+        // (name, points or None if empty, maximum, can be filled now)
+        let mut rows: Vec<(String, Option<f64>, f64, bool)> = Vec::new();
         for ((kind, id), s) in &all {
-            let (Some(max), Some(it)) = (s.max, self.report.item(*kind, id)) else { continue };
-            used += it.points;
+            let Some(max) = s.max else { continue };
             room += max;
-            rows.push((it.name.to_uppercase(), it.points, max));
+            let name = self.report.item(*kind, id).map(|i| i.name.clone()).unwrap_or_else(|| self.name(&node_of(*kind, id)));
+            let pts = (!s.empty).then(|| self.report.item(*kind, id).map_or(0.0, |i| i.points));
+            if let Some(p) = pts {
+                used += p;
+                filled += 1;
+            }
+            let fillable = s.empty && templates::needs(&self.faction, &node_of(*kind, id)).is_empty();
+            rows.push((name.to_uppercase(), pts, max, fillable));
         }
-        text_scaled(fb, x, y, &format!("{used:.0} OF {room:.0}"), palette::BAR_BUILD, 2);
+        text_scaled(fb, x, y, &format!("{filled} OF {}", all.len()), palette::BAR_BUILD, 2);
         y += 16;
-        text(fb, x, y, "POINTS FILLED IN, OF THE SOCKETS' MOST", palette::TEXT_DIM);
+        text(fb, x, y, "SOCKETS FILLED IN", palette::TEXT_DIM);
+        y += 10;
+        text(fb, x, y, &format!("{used:.0} POINTS IN THEM, OF {room:.0} ALLOWED"), palette::TEXT_DIM);
         y += 10;
         socket_bar(fb, x, y, PANEL_W - 14, 4, used, room);
         y += 8;
-        text(fb, x, y, &format!("TEAM COST {:.0}", self.report.team), palette::WHITE);
+        text(fb, x, y, &format!("TEAM COST {:.0}", self.report.team.round() + 0.0), palette::WHITE);
         y += 12;
-        for l in wrap("EACH RECTANGLE IS A SOCKET: ITS WIRES, AND HOW MANY START, STAY. CLICK ONE TO FILL IT IN, UP TO ITS MAXIMUM.", chars) {
+        let how = if filled == 0 {
+            "EACH RECTANGLE IS A SOCKET, EMPTY FOR NOW: ITS WIRES, AND HOW MANY START, STAY. FILL IN THOSE MARKED +, STARTING WITH WHAT STARTS IN PLAY: CLICK ONE, THEN FILL IN."
+        } else {
+            "EACH RECTANGLE IS A SOCKET: ITS WIRES, AND HOW MANY START, STAY. ONLY THE FILLED ONES ARE IN THE TEAM. THOSE MARKED + CAN BE FILLED IN NOW."
+        };
+        for l in wrap(how, chars) {
             text(fb, x, y, &l, palette::TEXT_DIM);
             y += 10;
         }
         y += 4;
-        // The biggest sockets first.
-        rows.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
-        for (name, pts, max) in rows {
+        // The filled ones, biggest first, then the empty ones that can be
+        // filled now, then the rest.
+        rows.sort_by(|a, b| b.1.is_some().cmp(&a.1.is_some()).then(b.3.cmp(&a.3)).then(b.2.total_cmp(&a.2)).then(a.0.cmp(&b.0)));
+        for (name, pts, max, fillable) in rows {
             if y > H - 20 {
                 text(fb, x, y, "...", palette::TEXT_DIM);
                 break;
             }
-            text(fb, x, y, &clip(&name, 22), palette::WHITE);
-            let s = format!("{pts:.0}/{max:.0}");
-            text(fb, PANEL_X + PANEL_W - 70 - text_width(&s), y, &s, palette::BAR_BUILD);
-            socket_bar(fb, PANEL_X + PANEL_W - 64, y + 2, 56, 3, pts, max);
+            text(fb, x, y, &clip(&name, 22), if pts.is_some() { palette::WHITE } else { palette::TEXT_DIM });
+            let s = pts.map_or(format!("{}/{max:.0}", if fillable { "+" } else { "-" }), |p| format!("{p:.0}/{max:.0}"));
+            let sx = PANEL_X + PANEL_W - 70 - text_width(&s);
+            text(fb, sx, y, &s, if pts.is_some() { palette::BAR_BUILD } else { palette::TEXT_DIM });
+            if fillable {
+                text(fb, sx, y, "+", palette::BAR_WORK);
+            }
+            socket_bar(fb, PANEL_X + PANEL_W - 64, y + 2, 56, 3, pts.unwrap_or(0.0), max);
             y += 10;
         }
         if !self.problems.is_empty() && y < H - 20 {
@@ -1815,18 +1963,33 @@ impl Editor {
             Node::Building(_) => "BUILDING".to_string(),
             Node::Research(rid) => format!("RESEARCH AT {}", self.research_building(rid).map_or(String::new(), |b| b.name.to_uppercase())),
         };
-        let kind = if self.socket(n).is_some() { format!("{kind}: A SOCKET") } else { kind };
+        let empty = self.is_empty(n);
+        let kind = match self.socket(n) {
+            Some(_) if empty => format!("{kind}: AN EMPTY SOCKET"),
+            Some(_) => format!("{kind}: A SOCKET"),
+            None => kind,
+        };
         text(fb, x, y, &kind, palette::TEXT_DIM);
         if !self.sockets() {
             self.button(fb, self.delete_rect(), "DELETE");
+        } else {
+            self.button(fb, self.fill_rect(), if empty { "FILL IN" } else { "EMPTY IT" });
         }
         y += 12;
         let px = if matches!(n, Node::Research(_)) {
             x
+        } else if empty {
+            fb.fill_rect(x, y, PREVIEW, PREVIEW, palette::PANEL_DARK);
+            fb.rect_outline(x, y, PREVIEW, PREVIEW, palette::ED_RESEARCH);
+            text(fb, x + (PREVIEW - text_width("EMPTY")) / 2, y + PREVIEW / 2 - 3, "EMPTY", palette::TEXT_DIM);
+            x + PREVIEW + 8
         } else {
             self.draw_preview(fb, n, x, y);
             x + PREVIEW + 8
         };
+        if empty && let Some(max) = self.socket(n).and_then(|s| s.max) {
+            text(fb, px, y + 4, &format!("UP TO {max:.0} POINTS"), palette::TEXT_DIM);
+        }
         if let Some(it) = self.item(n) {
             let broken = it.breaks_rules();
             let pts = format!("{:.0}", it.points);
@@ -1846,7 +2009,9 @@ impl Editor {
             }
         }
         // A unit's skin.
-        if let Node::Unit(id) = n {
+        if let Node::Unit(id) = n
+            && !empty
+        {
             let chosen = colors::skin_of(self.faction.unit(id).and_then(|u| u.skin.as_deref()));
             let set = self.faction.unit(id).is_some_and(|u| u.skin.is_some());
             text(fb, px, TOP_H + 6 + 12 + 36, "SKIN", palette::TEXT_DIM);
@@ -2071,6 +2236,15 @@ pub fn wrap(s: &str, chars: i32) -> Vec<String> {
 }
 
 /// A one-pixel line.
+/// A node from a points kind and an id.
+fn node_of(kind: Kind, id: &str) -> Node {
+    match kind {
+        Kind::Unit => Node::Unit(id.into()),
+        Kind::Building => Node::Building(id.into()),
+        Kind::Research => Node::Research(id.into()),
+    }
+}
+
 /// A socket's fill: points out of its maximum, green when it's full.
 fn socket_bar(fb: &mut Framebuffer, x: i32, y: i32, w: i32, h: i32, points: f64, max: f64) {
     fb.fill_rect(x, y, w, h, palette::BAR_BACK);
@@ -2293,7 +2467,7 @@ mod tests {
     fn panel_edits_cant_make_an_invalid_item() {
         let replays = temp_dir("fuzz");
         let mut rng = Rng::new(std::env::var("FUZZ_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(11));
-        for src in [Source::Builtin(0), Source::Builtin(1), Source::New, Source::Template(1), Source::Template(3)] {
+        for src in [Source::Builtin(0), Source::Builtin(1), Source::New, Source::Example(1), Source::Example(3)] {
             let mut e = Editor::open_last(&replays);
             e.open(&src);
             // With an upgrade in it, whose size and placement follow along
@@ -2356,11 +2530,12 @@ mod tests {
     #[test]
     fn a_templates_sockets_are_filled_in_within_their_maximums() {
         let replays = temp_dir("sockets");
-        // With nothing saved, the screen opens on the first template.
+        // The examples: real teams, filled in.
         let mut e = Editor::open_last(&replays);
+        let list = e.open_list();
+        assert!(list.iter().any(|(l, s)| l == "EXAMPLE: BROOD WAR TERRAN (FILLED IN)" && *s == Source::Example(0)), "{list:?}");
+        e.open(&Source::Example(0));
         assert!(e.sockets());
-        assert_eq!(e.faction.faction.name, "Brood War Terran");
-        assert!(e.open_list()[0].0.starts_with("NEW: FILL IN BROOD WAR TERRAN"));
         assert!(!e.top_buttons().iter().any(|b| b.0 == Top::AddUnit), "no new rectangles");
         let marine = Node::Unit("marine".into());
         let max = e.socket(&marine).unwrap().max.unwrap();
@@ -2389,8 +2564,10 @@ mod tests {
         let rows = e.rows();
         assert!(rows.iter().any(|r| r.label.starts_with("GATHER") && r.field == Field::Header { remove: None }), "the gathering at the refinery stays");
         assert!(rows.iter().any(|r| r.label == "IN PLAY AT START: 4"));
+        // Delete empties a socket, but not one something filled needs.
         e.key(Key::Delete);
-        assert!(e.faction.unit("scv").is_some());
+        assert!(!e.is_empty(&Node::Unit("scv".into())));
+        assert!(e.message.as_ref().unwrap().0.contains("EMPTY THAT FIRST"), "{:?}", e.message);
         let wires = e.wires.clone();
         let from = e.port(&Node::Unit("scv".into())).unwrap();
         let to = e.rect_of(&marine).map(center).unwrap();
@@ -2425,14 +2602,69 @@ mod tests {
     fn every_template_opens_clean() {
         let replays = temp_dir("templates");
         let mut e = Editor::open_last(&replays);
-        for i in 0..templates::TEMPLATES.len() {
-            e.open(&Source::Template(i));
-            assert!(e.sockets());
-            assert!(e.problems.is_empty(), "{}: {:?}", e.faction.faction.name, e.problems);
-            assert!(e.nodes().iter().all(|n| e.rect_of(n).is_some()));
-            assert!(templates::over(&e.faction, &e.report).is_empty());
-            e.dirty = false;
+        for i in 0..templates::EXAMPLES.len() {
+            for src in [Source::Example(i), Source::Base(i)] {
+                e.open(&src);
+                assert!(e.sockets());
+                if matches!(src, Source::Example(_)) {
+                    assert!(e.problems.is_empty(), "{}: {:?}", e.faction.faction.name, e.problems);
+                }
+                assert!(e.nodes().iter().all(|n| e.rect_of(n).is_some()));
+                assert!(templates::over(&e.faction, &e.report).is_empty());
+                e.dirty = false;
+            }
         }
+    }
+
+    /// Henry, 2026-12-08: "I want the default to be an empty slate ... have
+    /// them as abstract bases". The screen opens on a base with every socket
+    /// empty; an empty socket is out of the team until it's filled, and it can
+    /// be filled once what it needs is.
+    #[test]
+    fn a_base_starts_empty_and_is_filled_in_socket_by_socket() {
+        let replays = temp_dir("bases");
+        let mut e = Editor::open_last(&replays);
+        assert_eq!(e.faction.faction.name, "Add-ons");
+        assert!(e.open_list()[0].0 == "NEW: ADD-ONS (EMPTY SOCKETS)");
+        assert!(e.report.items.is_empty(), "nothing's in the team");
+        assert_eq!(e.report.team, 0.0);
+        // Play wants what starts in play first.
+        e.play();
+        assert!(e.start.is_none());
+        let fill = |e: &mut Editor, id: &str| {
+            e.select(id);
+            let at = center(e.fill_rect());
+            click(e, at);
+        };
+        // A production building can't be filled before the worker that
+        // builds it, nor the main building it requires.
+        let prod = e.faction.buildings.iter().find(|b| b.name == "Production 1").unwrap().id.clone();
+        fill(&mut e, &prod);
+        assert!(e.is_empty(&Node::Building(prod.clone())));
+        assert!(e.message.as_ref().unwrap().0.starts_with("FILL IN"), "{:?}", e.message);
+        assert!(e.rows().iter().all(|r| matches!(r.field, Field::Link { .. } | Field::Header { .. })), "an empty socket shows only its wires");
+        fill(&mut e, "hall");
+        fill(&mut e, "worker");
+        fill(&mut e, &prod);
+        assert!(!e.is_empty(&Node::Building(prod.clone())));
+        assert_eq!(e.report.items.len(), 3);
+        assert!(e.rows().iter().any(|r| matches!(&r.field, Field::Number { .. })), "a filled one has its fields");
+        // Emptied again, it's out; the worker can't be emptied while the
+        // production building it builds is filled.
+        fill(&mut e, "worker");
+        assert!(!e.is_empty(&Node::Unit("worker".into())));
+        fill(&mut e, &prod);
+        assert!(e.is_empty(&Node::Building(prod.clone())));
+        // With the start filled, it plays: only what's filled.
+        e.play();
+        let (setup, me) = e.start.clone().unwrap();
+        let team = autorts_sim::data::Faction::parse(setup.custom[me as usize - 1].as_ref().unwrap()).unwrap();
+        assert_eq!((team.units.len(), team.buildings.len()), (1, 1));
+        // Saved and opened again, what's filled stays filled.
+        let file = e.file.clone().unwrap();
+        let mut again = Editor::open_last(&replays);
+        again.open(&Source::File(file));
+        assert!(!again.is_empty(&Node::Unit("worker".into())) && again.is_empty(&Node::Building(prod)));
     }
 
     #[test]
@@ -2487,7 +2719,9 @@ mod tests {
     fn play_goes_to_a_match_and_comes_back_to_the_screen() {
         use crate::scene::Scene;
         let replays = temp_dir("play");
-        let mut scene = Scene::Editor(Box::new(Editor::open_last(&replays)));
+        let mut e = Editor::open_last(&replays);
+        e.open(&Source::Example(0));
+        let mut scene = Scene::Editor(Box::new(e));
         scene.editor_mut().unwrap().play();
         assert!(scene.step(), "on to the match");
         assert!(matches!(scene, Scene::Try(..)));

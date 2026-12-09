@@ -823,13 +823,35 @@ fn the_bot_upgrades_a_building_to_get_what_it_needs() {
     assert_eq!(back.entries[0].command, order);
 }
 
-/// Henry, 2026-12-08: socket mode. Every template, as it opens (plain
+/// Henry, 2026-12-08: socket mode. Every example, as it opens (plain
 /// contents in every socket), plays: the bot gathers, builds and fights with
-/// it.
+/// it. And a base with only what starts in play filled plays too, as far as
+/// it can.
 #[test]
 fn every_socket_template_plays_as_it_opens() {
-    for i in 0..autorts_sim::templates::TEMPLATES.len() {
-        let t = autorts_sim::templates::template(i).unwrap();
+    use autorts_sim::templates;
+    for i in 0..templates::BASES.len() {
+        let mut b = templates::base(i).unwrap();
+        for n in templates::all_nodes(&b.clone()) {
+            let starts = match &n {
+                autorts_sim::edit::Node::Unit(id) => b.unit(id).is_some_and(|u| u.start_count > 0),
+                autorts_sim::edit::Node::Building(id) => b.building(id).is_some_and(|x| x.start_count > 0),
+                _ => false,
+            };
+            if starts {
+                templates::set_empty(&mut b, &n, false);
+            }
+        }
+        let mut s = Setup::new([0, 1], ["v3", "idle"], 4, 1);
+        s.custom[0] = Some(templates::playable(&b).to_toml());
+        let (mut g, mut bots) = s.start().unwrap();
+        while g.world.tick < 60 * 24 {
+            crate::matches::step(&mut g, &mut bots);
+        }
+        assert!(g.player(1).matter_milli > 0, "{}: it gathers", b.faction.name);
+    }
+    for i in 0..templates::EXAMPLES.len() {
+        let t = templates::example(i).unwrap();
         let mut s = Setup::new([0, 1], ["v3", "idle"], 4, 7);
         s.custom[0] = Some(t.to_toml());
         let (mut g, mut bots) = s.start().unwrap();

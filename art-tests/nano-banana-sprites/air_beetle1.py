@@ -404,6 +404,14 @@ POKE_HAND = (1.0, -8.5, 10.0)  # the hand at the bottom of a poke, on the standi
 POKE_GRIP = 1.0  # px below the stick's top that the hand holds it at the bottom of a poke
 POKE_LEAN = 0.8  # px the chest leans forward at the bottom of a poke
 POKE_ELBOW = (-0.5, -1.0, 0.0)  # the way the elbow bends: out and a little back
+# Henry, of the poke drawn again (2026-12-09): "i'll pass all of them except east. east needs a fix
+# because the arm holding the stick didn't move". Claude's measure: at rest the arm sticks straight
+# out to the side, so facing east it points at the viewer and is 3 px long on the picture; its hand
+# going in toward the body and down moved it only 4.5 px, straight down, against 6 to 8 px in the
+# other facings. So facing east the hand reaches forward and down in front of the chest instead, as
+# far as the arm goes, and the chest leans in further (Claude's numbers).
+POKE_HAND_OF = {"east": (5.5, -9.0, 12.6)}
+POKE_LEAN_OF = {"east": 2.0}
 # Henry, of the poke drawn from the rig (2026-12-09): "try to make the wings consistent with the
 # flying animation and try to make the body bob a bit. it's unnaturally still right now." The rig's
 # wings beat 4 px at the tips (the air shot's SHOT_BEAT), where the flying loop's sweep down about
@@ -473,13 +481,15 @@ def poke3d(d: str, k: int | None) -> dict:
     t = POKE[k] if k is not None else 0.0
     if not t:
         return hover(RB.pose3d("rest"))
+    m = R.MIRROR.get(d, d)
+    hand_at = POKE_HAND_OF.get(m, POKE_HAND)
     sk = RB.skeleton()
-    j = RB.pose3d("rest", POKE_LEAN * t)
+    j = RB.pose3d("rest", POKE_LEAN_OF.get(m, POKE_LEAN) * t)
     sh, el0, hand0, top0 = (j[n][1:] for n in ("upper_right_shoulder", "upper_right_elbow", "upper_right_hand",
                                                 "stick_top"))
     length = top0[2] - j["stick_end"][3]
     du = sh[0] - sk["upper_right_shoulder"][1]  # the lean, carried to the arm
-    full = (POKE_HAND[0] + du, POKE_HAND[1], POKE_HAND[2])
+    full = (hand_at[0] + du, hand_at[1], hand_at[2])
     want = tuple(a + t * (b - a) for a, b in zip(hand0, full))
     l1, l2 = math.dist(sh, el0), math.dist(el0, hand0)
     elbow, hand = RB.ik(sh, want, l1, l2, POKE_ELBOW)

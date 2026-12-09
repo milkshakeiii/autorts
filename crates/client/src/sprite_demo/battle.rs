@@ -23,7 +23,12 @@
 //! it's lost half its health, it comes down and fights on the ground, and dies there; in the
 //! rounds between, it dies in the air. So two rounds show all it does.
 //!
-//! Tab's third battle, the pair (`autorts --sprites --pair`), has the Megabeast and the beetle
+//! The 1x1 beetle (`autorts --sprites --beetle1`) is a hero the same way. Henry: "Yes, export it".
+//! It mines with its scoop, its antennae and stick glow at the first sight of the red side, and
+//! it takes off and fights from the air with its slingshot and stick, coming down every other
+//! round as the 2x2 does. Its stone flies straight, like the 2x2's horn.
+//!
+//! Tab's last battle, the pair (`autorts --sprites --pair`), has the Megabeast and the beetle
 //! side by side, guarding, while frogs (the red scouts) come at them in three waves: off the
 //! plateau, then round it from the west. Henry: "can you get me a gif of a megabeast and a
 //! beetle fighting frogs side my side, and the beetles takes off a flies back a bit after ~10s
@@ -87,9 +92,14 @@ const ROSTER: [(&str, u8, i32, i32, Job); 10] = [
     ("dinosaur", RED, 14, 8, Job::Hunt),
 ];
 
-/// The battles Tab goes through: with the Megabeast for the blue side's hero, with the
-/// beetle, and the pair (`PAIR`).
-pub(super) const HEROES: [&str; 3] = ["megabeast", "beetle2", "pair"];
+/// Where the 1x1 beetle starts as the hero, in place of the Megabeast's tile: two tiles from its
+/// patch. It walks at its stride, a little under a tile a second, so from the Megabeast's tile it
+/// was still on its way when the red side came into sight, and never worked (Claude's choice).
+const BEETLE1_START: (i32, i32) = (30, 10);
+
+/// The battles Tab goes through: with the Megabeast for the blue side's hero, with the 2x2
+/// beetle, with the 1x1 beetle, and the pair (`PAIR`).
+pub(super) const HEROES: [&str; 4] = ["megabeast", "beetle2", "beetle1", "pair"];
 
 /// The pair: the Megabeast and the beetle side by side, guarding, four tiles apart, and
 /// waves of frogs, with the ticks each waits before it sets off. Four wait on the plateau's
@@ -157,9 +167,9 @@ struct Stats {
     /// Its attacks, the shortest first: it uses the first that reaches.
     weapons: &'static [Weapon],
     /// Whether it flares its special at the first enemy it sees: the Megabeast's crest, the
-    /// beetle's horn.
+    /// 2x2 beetle's horn, the 1x1's antennae and stick.
     cries: bool,
-    /// Whether it takes off after that, to fight from the air: the beetle.
+    /// Whether it takes off after that, to fight from the air: the beetles.
     flies: bool,
 }
 
@@ -183,6 +193,19 @@ fn stats(name: &str) -> Stats {
             weapons: &[
                 Weapon { act: Act::Melee, reach: 8.0, damage: 40, cooldown: 26, strike: 4 },
                 Weapon { act: Act::Ranged, reach: 170.0, damage: SHOT_DAMAGE, cooldown: 40, strike: ON_LANDING },
+            ],
+            cries: true,
+            flies: true,
+        },
+        // Its stick hit, which lands as the stick comes down (frame 4, Claude's read of its
+        // frames), then its slingshot, which lands with the stone; the same in the air. A
+        // little weaker than the 2x2 (Claude's numbers).
+        "beetle1" => Stats {
+            hp: 260,
+            sight: 230.0,
+            weapons: &[
+                Weapon { act: Act::Melee, reach: 6.0, damage: 30, cooldown: 24, strike: 4 },
+                Weapon { act: Act::Ranged, reach: 160.0, damage: SHOT_DAMAGE, cooldown: 36, strike: ON_LANDING },
             ],
             cries: true,
             flies: true,
@@ -263,7 +286,15 @@ impl SpriteDemo {
             PAIR.to_vec()
         } else {
             let from = |side| if side == RED { RED_WAITS } else { 0 };
-            ROSTER.iter().enumerate().map(|(n, &(name, side, x, y, job))| (if n == 0 { hero } else { name }, side, x, y, job, from(side))).collect()
+            ROSTER
+                .iter()
+                .enumerate()
+                .map(|(n, &(name, side, x, y, job))| match n {
+                    0 if hero == "beetle1" => (hero, side, BEETLE1_START.0, BEETLE1_START.1, job, from(side)),
+                    0 => (hero, side, x, y, job, from(side)),
+                    _ => (name, side, x, y, job, from(side)),
+                })
+                .collect()
         };
         let mut d = SpriteDemo::new(false);
         let map = Map::parse(BATTLE_MAP).expect("the battle's map");
@@ -755,7 +786,11 @@ mod tests {
             assert!(first.contains(&beetle(a)) || second.contains(&beetle(a)), "the beetle never showed its {a}");
         }
         assert!(!first.iter().chain(&second).any(|(n, _, _)| n == "megabeast"));
-        // Tab: the pair, then the Megabeast again.
+        // Tab: the 1x1 beetle, the pair, then the Megabeast again.
+        d.switch_hero();
+        let b = d.battle.as_ref().unwrap();
+        assert_eq!((b.hero, b.round), ("beetle1", 0));
+        assert_eq!(d.name_of(0), "beetle1");
         d.switch_hero();
         let b = d.battle.as_ref().unwrap();
         assert_eq!((b.hero, b.round), ("pair", 0));
@@ -764,6 +799,30 @@ mod tests {
         let b = d.battle.as_ref().unwrap();
         assert_eq!((b.hero, b.round), ("megabeast", 0));
         assert_eq!(d.name_of(0), "megabeast");
+    }
+
+    /// The same for the 1x1 beetle: its antennae and stick glow, it takes off, fights from the
+    /// air with its slingshot and stick and dies there in the first round; in the second it
+    /// comes down, hurt, and fights and dies on the ground.
+    #[test]
+    fn two_rounds_show_the_1x1_beetle_on_the_ground_and_in_the_air() {
+        let (first, ticks, landed, d) = round_of(SpriteDemo::battle_of("beetle1", 0));
+        assert!(ticks < 40 * TICKS_PER_SECOND, "a round took {} s", ticks / TICKS_PER_SECOND);
+        assert!(landed > 0, "no stone landed");
+        let (second, ticks2, _, _) = round_of(d);
+        assert!(ticks2 < 40 * TICKS_PER_SECOND, "the second round took {} s", ticks2 / TICKS_PER_SECOND);
+        let beetle = |a| ("beetle1".to_string(), BLUE, a);
+        for a in ["work", "special", "take-off", "fly", "air ranged", "air death"] {
+            assert!(first.contains(&beetle(a)), "in the first round the 1x1 never showed its {a}: {first:?}");
+        }
+        for a in ["special", "take-off", "fly", "air ranged", "landing", "ranged", "death"] {
+            assert!(second.contains(&beetle(a)), "in the second round the 1x1 never showed its {a}: {second:?}");
+        }
+        assert!(!first.contains(&beetle("death")) && !second.contains(&beetle("air death")));
+        for a in ["melee", "air melee", "walk"] {
+            assert!(first.contains(&beetle(a)) || second.contains(&beetle(a)), "the 1x1 never showed its {a}");
+        }
+        assert!(!first.iter().chain(&second).any(|(n, _, _)| n == "megabeast" || n == "beetle2"));
     }
 
     /// The pair: the Megabeast and the beetle side by side. The beetle fights on the ground,

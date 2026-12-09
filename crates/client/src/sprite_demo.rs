@@ -23,7 +23,8 @@
 //! stand, flying on to the nearest such ground first (`Wing`). Its horn flies straight,
 //! point-first. Henry: "yes and make it easy for me to switch between the megabeast and the
 //! beetle in the demo": in the battle, Tab swaps one for the other, then for the two side by
-//! side against frogs (`battle`).
+//! side against frogs (`battle`). The 1x1 beetle walks and flies the same way; its stone
+//! flies straight too.
 //!
 //! The scout and the Dinosaur jump cliffs (`jumps`); the Megabeast, which has no jump,
 //! takes the ramp. The sim doesn't know about jumps yet, so the demo plans a jumper's
@@ -70,7 +71,7 @@ const MAP: &str = "\
 ";
 
 /// Where each unit starts: (sprite name, how many, tile).
-const SPAWNS: [(&str, usize, i32, i32); 4] = [("scout", 6, 9, 6), ("dinosaur", 2, 14, 12), ("megabeast", 1, 28, 3), ("beetle2", 1, 31, 8)];
+const SPAWNS: [(&str, usize, i32, i32); 5] = [("scout", 6, 9, 6), ("dinosaur", 2, 14, 12), ("megabeast", 1, 28, 3), ("beetle2", 1, 31, 8), ("beetle1", 1, 33, 10)];
 
 /// The script for runs without a window (`--frames`, `--screenshot`): each kind goes
 /// to the next tile on its list, as one group, once it has stood still for half a
@@ -79,13 +80,14 @@ const SPAWNS: [(&str, usize, i32, i32); 4] = [("scout", 6, 9, 6), ("dinosaur", 2
 /// the Dinosaurs up the rock face, down off the north edge, up from the shadow and
 /// down the rock face, then up the east face and down the west. At each stop, a kind
 /// with an attack makes it first (the Megabeast's crystal shot). A flier then takes off, or
-/// lands, before the next leg, so the beetle flies a leg and walks the next: onto the
+/// lands, before the next leg, so a beetle flies a leg and walks the next: onto the
 /// plateau, across it, off it, and east over the low ground.
-const LEGS: [(&str, &[(i32, i32)]); 4] = [
+const LEGS: [(&str, &[(i32, i32)]); 5] = [
     ("scout", &[(16, 6), (25, 7), (16, 6), (8, 7)]),
     ("dinosaur", &[(14, 7), (14, 2), (14, 12), (26, 7), (17, 6), (7, 7), (14, 12)]),
     ("megabeast", &[(17, 6), (28, 12), (28, 3)]),
     ("beetle2", &[(17, 6), (14, 6), (24, 12), (30, 8)]),
+    ("beetle1", &[(19, 6), (14, 7), (25, 13), (33, 10)]),
 ];
 /// Ticks a group stands before its next leg.
 const LEG_PAUSE: u32 = 12;
@@ -1355,7 +1357,11 @@ impl SpriteDemo {
         }
         for shot in &self.shots {
             let ((x, y), _) = shot.place();
-            shadow(fb, x.round() as i32 - cam.x, y.round() as i32 - cam.y, 5, 2);
+            // A shot a few px across (the 1x1 beetle's stone) has a line as wide as itself, as its
+            // preview had it (stone_beetle1.py): an ellipse this size showed more than the stone.
+            let w = self.sprites.units[shot.sprite].shot.first().map_or(0, |f| f.w as i32);
+            let (rx, ry) = if w <= 4 { (w / 2, 0) } else { (5, 2) };
+            shadow(fb, x.round() as i32 - cam.x, y.round() as i32 - cam.y, rx, ry);
         }
         // The living and the matter patches, back to front; a patch's outcrop stands on its
         // tile's bottom edge.
@@ -1440,6 +1446,8 @@ impl SpriteDemo {
                 text(fb, x, y, "SPRITE DEMO: THE MEGABEAST AND THE 2X2 BEETLE SIDE BY SIDE; FROGS COME IN WAVES.", palette::WHITE);
             } else if b.hero == "beetle2" {
                 text(fb, x, y, "SPRITE DEMO: THE 2X2 BEETLE AND ITS SCOUTS MINE; THE RED SIDE COMES FOR THEM.", palette::WHITE);
+            } else if b.hero == "beetle1" {
+                text(fb, x, y, "SPRITE DEMO: THE 1X1 BEETLE AND ITS SCOUTS MINE; THE RED SIDE COMES FOR THEM.", palette::WHITE);
             } else {
                 text(fb, x, y, "SPRITE DEMO: THE MEGABEAST AND ITS SCOUTS MINE; THE RED SIDE COMES FOR THEM.", palette::WHITE);
             }
@@ -1453,7 +1461,12 @@ impl SpriteDemo {
                 text(fb, x, y + 38, "THE BEETLE'S HORN GLOWS AT THE FIRST SIGHT OF THEM; IT FLIES UP AND FIRES ITS HORN.", palette::TEXT_DIM);
                 text(fb, x, y + 50, "EVERY OTHER ROUND IT COMES DOWN, HURT, AND FIGHTS ON THE GROUND.  T: TAKE OFF OR LAND.", palette::TEXT_DIM);
                 text(fb, x, y + 62, "F, D, S: FIRE, JAB, GLOW.  WHEN EITHER SIDE IS GONE, EVERYONE COMES BACK.", palette::TEXT_DIM);
-                text(fb, x, y + 76, "TAB: SWITCH TO THE MEGABEAST AND THE BEETLE TOGETHER", palette::WHITE);
+                text(fb, x, y + 76, "TAB: SWITCH TO THE 1X1 BEETLE", palette::WHITE);
+            } else if b.hero == "beetle1" {
+                text(fb, x, y + 38, "ITS ANTENNAE AND STICK GLOW AT THE FIRST SIGHT OF THEM; IT FLIES UP AND SLINGS STONES.", palette::TEXT_DIM);
+                text(fb, x, y + 50, "EVERY OTHER ROUND IT COMES DOWN, HURT, AND FIGHTS ON THE GROUND.  T: TAKE OFF OR LAND.", palette::TEXT_DIM);
+                text(fb, x, y + 62, "F, D, S, G: SLING, HIT, GLOW, SCOOP.  WHEN EITHER SIDE IS GONE, EVERYONE COMES BACK.", palette::TEXT_DIM);
+                text(fb, x, y + 76, "TAB: SWITCH TO THE MEGABEAST AND THE 2X2 BEETLE TOGETHER", palette::WHITE);
             } else {
                 text(fb, x, y + 38, "THE MEGABEAST FLARES ITS CREST AT THE FIRST SIGHT OF THEM, LOBS CRYSTALS, AND GORES.", palette::TEXT_DIM);
                 text(fb, x, y + 50, "WHEN EITHER SIDE IS GONE, EVERYONE COMES BACK.  F, D, S, G: FIRE, GORE, FLARE, WORK.", palette::TEXT_DIM);
@@ -1469,7 +1482,8 @@ impl SpriteDemo {
         text(fb, x, y + 50, "THE MEGABEAST: F FIRES ITS CRYSTAL SHOT.  D GORES WITH ITS TUSKS (MELEE).", palette::TEXT_DIM);
         text(fb, x, y + 62, "S FLARES ITS CREST (ITS SPECIAL).  G WORKS (DIGS) UNTIL MOVED, OR G AGAIN.", palette::TEXT_DIM);
         text(fb, x, y + 74, "THE 2X2 BEETLE: T TAKES OFF OR LANDS.  F FIRES ITS HORN, D JABS, S GLOWS.", palette::TEXT_DIM);
-        self.draw_selected(fb, x, y + 92);
+        text(fb, x, y + 86, "THE 1X1 BEETLE: T TAKES OFF OR LANDS.  F SLINGS A STONE, D HITS, S GLOWS, G SCOOPS.", palette::TEXT_DIM);
+        self.draw_selected(fb, x, y + 104);
     }
 
     /// What's selected, as a line of text.
@@ -1496,6 +1510,7 @@ impl SpriteDemo {
 fn shown_name(sprite: &str) -> &str {
     match sprite {
         "beetle2" => "2x2 beetle",
+        "beetle1" => "1x1 beetle",
         other => other,
     }
 }
@@ -1762,7 +1777,7 @@ mod tests {
         for (e, w) in [(1, 7), (2, 6), (3, 5)] {
             assert_eq!(s.launch[e].dx, -s.launch[w].dx, "the west side mirrors the east");
         }
-        assert!(d.sprites.units.iter().filter(|u| u.name != "megabeast" && u.name != "beetle2").all(|u| u.shot.is_empty()));
+        assert!(d.sprites.units.iter().filter(|u| !["megabeast", "beetle2", "beetle1"].contains(&u.name.as_str())).all(|u| u.shot.is_empty()));
         d.selected = vec![mega];
         d.fire_selected();
         let facing = d.looks[i].facing;
@@ -2027,8 +2042,8 @@ mod tests {
     #[test]
     fn the_walks_scene_shows_every_facing_at_each_pace() {
         let mut d = SpriteDemo::walks();
-        assert_eq!(d.world.units.len(), 12);
-        let mut seen = vec![[false; 8]; 12];
+        assert_eq!(d.world.units.len(), 3 * d.sprites.units.len());
+        let mut seen = vec![[false; 8]; d.world.units.len()];
         for _ in 0..(13 * TICKS_PER_SECOND) {
             d.step();
             for (i, u) in d.world.units.iter().enumerate() {

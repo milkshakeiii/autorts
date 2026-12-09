@@ -22,6 +22,10 @@ hero (`autorts --sprites --beetle`): two rounds, as it fights from the air in on
 down in the other, as previews/sprite_battle_beetle.gif. Henry: "yes and make it easy for me to
 switch between the megabeast and the beetle in the demo".
 
+`python showcase_gif.py beetle1` does the same with the 1x1 beetle (`autorts --sprites
+--beetle1`), as previews/sprite_battle_beetle1.gif. Henry, of putting it in the demo: "Yes, export
+it".
+
 `python showcase_gif.py pair` records the pair (`autorts --sprites --pair`): the Megabeast
 and the beetle side by side against waves of frogs, the beetle taking off at 10 seconds,
 flying back a little, and landing at 20, as previews/sprite_battle_pair.gif. Henry: "can you
@@ -51,6 +55,7 @@ GAME = ROOT / "target" / "release" / "autorts.exe"
 OUT = HERE / "previews" / "megabeast_showcase.gif"
 BATTLE_OUT = HERE / "previews" / "sprite_battle.gif"
 BEETLE_OUT = HERE / "previews" / "sprite_battle_beetle.gif"
+BEETLE1_OUT = HERE / "previews" / "sprite_battle_beetle1.gif"
 PAIR_OUT = HERE / "previews" / "sprite_battle_pair.gif"
 BEETLE_SHOWCASE_OUT = HERE / "previews" / "beetle2_showcase.gif"
 BEETLE_SHOWCASE_TICKS = 1400  # more than the beetle's lap
@@ -71,6 +76,7 @@ def main(mode: str = "showcase") -> None:
         "showcase": (["--showcase"], OUT, TICKS, 1, 1, 0),
         "battle": (["--sprites"], BATTLE_OUT, BATTLE_TICKS, 2, 1, 0),
         "beetle": (["--sprites", "--beetle"], BEETLE_OUT, BEETLE_TICKS, 2, 2, 0),
+        "beetle1": (["--sprites", "--beetle1"], BEETLE1_OUT, BEETLE_TICKS, 2, 2, 0),
         "pair": (["--sprites", "--pair"], PAIR_OUT, PAIR_TICKS, 2, 1, PAIR_LEFT),
         "beetle_showcase": (["--showcase", "--beetle"], BEETLE_SHOWCASE_OUT, BEETLE_SHOWCASE_TICKS, 2, 1, 0)}[mode]
     with tempfile.TemporaryDirectory() as tmp:

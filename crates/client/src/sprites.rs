@@ -349,7 +349,7 @@ mod tests {
     fn test_units_load_with_every_facing() {
         let s = SpriteSet::test_units();
         let names: Vec<&str> = s.units.iter().map(|u| u.name.as_str()).collect();
-        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2"]);
+        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2", "beetle1"]);
         for u in &s.units {
             for (fi, facing) in FACINGS.iter().enumerate() {
                 // Each walk is a loop of several frames, and every frame has pixels.
@@ -375,22 +375,25 @@ mod tests {
         assert!(s.units[0].jump.iter().all(|j| !j.is_empty()));
         assert!(s.units[1].jump.iter().all(|j| !j.is_empty()));
         assert!(s.units[2].jump.iter().all(|j| j.is_empty()));
-        assert!(s.units[3].jump.iter().all(|j| j.is_empty()));
-        // Only the beetle flies: it beats its wings, lands, attacks and dies in the air, and
-        // its horn flies straight, in 16 turns.
+        assert!(s.units[3..].iter().all(|u| u.jump.iter().all(|j| j.is_empty())));
+        // Only the beetles fly: they beat their wings, land, attack and die in the air. The
+        // 2x2's horn flies straight, in 16 turns; the 1x1's stone flies straight too, one
+        // frame for every heading.
         assert!(s.units[..3].iter().all(|u| !u.flies()));
-        let b = &s.units[3];
-        assert!(b.flies());
-        for anims in [&b.fly, &b.land, &b.air_attack, &b.air_melee, &b.air_death] {
-            assert!(anims.iter().all(|a| a.len() >= 4));
+        for b in &s.units[3..] {
+            assert!(b.flies(), "{}", b.name);
+            for anims in [&b.fly, &b.land, &b.air_attack, &b.air_melee, &b.air_death] {
+                assert!(anims.iter().all(|a| a.len() >= 4), "{}", b.name);
+            }
+            assert!(b.straight.is_some() && !b.hit.is_empty(), "{}", b.name);
+            // Its projectile leaves from above the ground: higher in the air.
+            for fi in 0..8 {
+                assert!(b.launch[fi].lift > 0.0 && b.air_launch[fi].lift > b.launch[fi].lift, "{} {fi}", b.name);
+            }
         }
-        assert_eq!(b.shot.len(), 16);
-        assert!(b.straight.is_some() && !b.hit.is_empty());
+        assert_eq!(s.units[3].shot.len(), 16);
+        assert_eq!(s.units[4].shot.len(), 1);
         assert!(s.units[2].straight.is_none() && !s.units[2].shot.is_empty());
-        // Its projectile leaves from the front of it, above the ground: higher in the air.
-        for fi in 0..8 {
-            assert!(b.launch[fi].lift > 0.0 && b.air_launch[fi].lift > b.launch[fi].lift);
-        }
     }
 
     /// The west side is the east side mirrored: same sizes, and the ground point

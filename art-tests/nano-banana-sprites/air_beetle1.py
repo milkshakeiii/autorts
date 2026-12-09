@@ -33,10 +33,12 @@ Everything is on the flier's own 96 px canvas. The west side is the east side fl
 """
 from __future__ import annotations
 
+import functools
 import math
 import sys
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import land_beetle1 as L
@@ -392,7 +394,7 @@ def figure(im: Image.Image | None, d: str, k: int | None, scale: int = 3, box: t
 # slides down through its grip until the hand holds it POKE_GRIP below its top end, so its tip goes
 # below the feet. The stick's two joints move together, so it keeps its length. Two pokes in the 8
 # frames, POKE the share of the way down in each, the chest leaning forward POKE_LEAN at the bottom
-# (Claude's numbers). The wings beat as in the air shot (facing north-east only up, BEAT_OF). The arm
+# (Claude's numbers). The wings and the body's bob are the flying loop's (hover_motion). The arm
 # and stick keep the shot's sides: beside the body facing south, in front of it facing south-east
 # and east, and behind the wings and body facing north-east and north, where only the stick's tip
 # shows, below the body.
@@ -401,17 +403,75 @@ POKE_HAND = (1.0, -8.5, 10.0)  # the hand at the bottom of a poke, on the standi
 POKE_GRIP = 1.0  # px below the stick's top that the hand holds it at the bottom of a poke
 POKE_LEAN = 0.8  # px the chest leans forward at the bottom of a poke
 POKE_ELBOW = (-0.5, -1.0, 0.0)  # the way the elbow bends: out and a little back
+# Henry, of the poke drawn from the rig (2026-12-09): "try to make the wings consistent with the
+# flying animation and try to make the body bob a bit. it's unnaturally still right now." The rig's
+# wings beat 4 px at the tips (the air shot's SHOT_BEAT), where the flying loop's sweep down about
+# 25 px, twice in its 8 frames; and the loop's body rises 1 or 2 px and settles (facing east it
+# sinks 2), where the rig's held still. So each frame k of the poke follows the flying loop's frame k
+# (the one in use, PICK; its frame 0 is the flying picture), measured from its drawn frames: the
+# wing tips go where the loop's go, and the rest of the figure moves as the loop's body does. The
+# 3D poses keep the wings spread at rest.
+WING_TIP_FROM_BASE = 4  # px past its base, on its tip's side, that a wing's tip is looked for
+
+
+def _wing_px(a: np.ndarray) -> np.ndarray:
+    """The pale lilac wings' pixels of a picture (RGBA array)."""
+    r, g, b, al = (a[..., i].astype(int) for i in range(4))
+    return (al > 0) & (b > g + 25) & (r > g + 15) & (r > 120)
+
+
+@functools.lru_cache(None)
+def hover_motion(d: str) -> tuple:
+    """The flying loop's motion facing d (one of the five drawn), in each of its first FRAMES frames
+    from the flying picture: ((dx, dy), (left tip dx, dy), (right tip dx, dy)). The body's shift is
+    the one that best fits the flying picture's body (its pixels not wing, within 7 px across and 12
+    px up and down of the body pin) onto the frame; a wing's tip is its pixel farthest from the
+    wing's base, on the tip's side. Facing east the wings overlap, so the right one's tip is used
+    for both."""
+    base = np.asarray(L.fly_picture(d).convert("RGBA"))
+    pins = L.fly_pins(d)
+    body = (base[..., 3] > 0) & ~_wing_px(base)
+    ys, xs = np.nonzero(body)
+    near = (abs(xs - pins["body"][0]) <= 7) & (abs(ys - pins["body"][1]) <= 12)
+    ys, xs = ys[near], xs[near]
+    frames = [base] + [np.asarray(f) for f in frames_of("hover", d)[:FRAMES - 1]]
+
+    def shift(fr):
+        best = None
+        for dy in range(-4, 5):
+            for dx in range(-3, 4):
+                y2, x2 = ys + dy, xs + dx
+                diff = np.abs(fr[y2, x2, :3].astype(int) - base[ys, xs, :3].astype(int)).sum(1)
+                miss = np.where(fr[y2, x2, 3] > 0, diff, 300).mean()
+                if best is None or miss < best[0]:
+                    best = (miss, dx, dy)
+        return best[1], best[2]
+
+    def tip(fr, side, dx, dy):
+        bx, by = pins[f"wing_{side}_base"]
+        sgn = 1 if pins[f"wing_{side}_tip"][0] > bx else -1
+        wy, wx = np.nonzero(_wing_px(fr))
+        sel = (wx - bx - dx) * sgn > WING_TIP_FROM_BASE
+        wy, wx = wy[sel], wx[sel]
+        i = np.argmax((wx - bx - dx) ** 2 + (wy - by - dy) ** 2)
+        return int(wx[i]), int(wy[i])
+
+    out = []
+    for fr in frames:
+        dx, dy = shift(fr)
+        tips = [tip(fr, s, dx, dy) for s in ("left", "right")]
+        if d == "east":
+            tips = [tips[1], tips[1]]
+        out.append(((dx, dy), *tips))
+    return tuple(((dx, dy), *((x - x0, y - y0) for (x, y), (x0, y0) in zip(t, out[0][1:])))
+                 for (dx, dy), *t in out)
 
 
 def poke3d(d: str, k: int | None) -> dict:
     """The hover skeleton in frame k of the poke (None: at rest)."""
-    if k is None:
-        return hover(RB.pose3d("rest"))
-    m = R.MIRROR.get(d, d)
-    beat = BEAT_OF.get(m, SHOT_BEAT)[k]
-    t = POKE[k]
+    t = POKE[k] if k is not None else 0.0
     if not t:
-        return hover(RB.pose3d("rest"), beat)
+        return hover(RB.pose3d("rest"))
     sk = RB.skeleton()
     j = RB.pose3d("rest", POKE_LEAN * t)
     sh, el0, hand0, top0 = (j[n][1:] for n in ("upper_right_shoulder", "upper_right_elbow", "upper_right_hand",
@@ -428,17 +488,23 @@ def poke3d(d: str, k: int | None) -> dict:
     j["upper_right_hand"] = ("upper_right_elbow", *hand)
     j["stick_top"] = ("upper_right_hand", *top)
     j["stick_end"] = ("upper_right_hand", top[0], top[1], top[2] - length)
-    return hover(j, beat)
+    return hover(j)
 
 
 def poke2d(d: str, k: int | None) -> dict[str, tuple[float, float]]:
     """Each joint on the flying picture in frame k of the poke: its pin, moved as the hover skeleton
-    moves from rest, projected."""
+    moves from rest, projected, and as the flying loop's body moves in its frame k; the wing tips
+    where the loop's are."""
     rest = L.fly_pins(d)
     if k is None:
         return rest
     a, b = _proj(d, poke3d(d, None)), _proj(d, poke3d(d, k))
-    return {n: (rest[n][0] + b[n][0] - a[n][0], rest[n][1] + b[n][1] - a[n][1]) for n in rest}
+    (bx, by), *tips = hover_motion(d)[k]
+    out = {n: (rest[n][0] + b[n][0] - a[n][0] + bx, rest[n][1] + b[n][1] - a[n][1] + by) for n in rest}
+    for side, (tx, ty) in zip(("left", "right"), tips):
+        n = f"wing_{side}_tip"
+        out[n] = (rest[n][0] + tx, rest[n][1] + ty)
+    return out
 
 
 def tries_gif(d: str = "north", kind: str = "hover", scale: int = 4, plays: int = 3) -> Path:

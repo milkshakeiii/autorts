@@ -159,6 +159,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
   - Empty by default (2026-12-08): "we can keep the prepopulated sockets as loadable examples but I want the default to be an empty slate. it's too much to have the whole large team prepopulated by default. just give them a name based on the shape of the sockets and have them as abstract bases."
     - An empty socket (2026-12-08): Henry chose "Out until filled": an empty socket is an outline with its wires and maximum, and isn't in the team; filling it puts a plain item in; only filled sockets play, and a match needs what starts in play (the main building and the worker) filled.
   - Small bases to start with (2026-12-09): "the full faction-size sockets are a bit too intimidating at first. let's provide a couple small ones too to start with". Henry chose "Real teams' openings": the first stretch of a real team's tree, about 8 to 10 sockets each, keeping its wires and maximums, each with its filled-in example: Brood War's Terran up to the Academy, and Brood War's Zerg up to the Hydralisk Den.
+  - No team cost in socket mode (2026-12-09): "there's no need for TEAM COST X to display in the socket mode, rightt?" The sockets' maximums are the limit there; the team cost stays in free-form.
 
 ## Open questions
 

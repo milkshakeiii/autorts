@@ -938,7 +938,8 @@ impl Editor {
             Node::Building(id) => self.faction.building(id).map_or(0, |b| b.start_count),
             Node::Research(_) => 0,
         };
-        if start > 0 {
+        // Not in socket mode, which has no team cost (Henry, 2026-12-09).
+        if start > 0 && !self.sockets() {
             let adds = self.levers.start_per_resource * start as f64 * it.cost.total() as f64;
             add(format!("{start} IN PLAY AT START ADD {adds:.0} TO THE TEAM COST"), palette::WHITE);
         }
@@ -1709,12 +1710,20 @@ impl Editor {
             let shown = if editing_name { self.edit_text() } else { label };
             text(fb, x + 4, y + 4, &clip(&shown, (w - 8) / ADVANCE), palette::WHITE);
         }
-        let team = format!("TEAM COST {:.0}", self.report.team.round() + 0.0);
+        // The team cost is free-form's budget; in socket mode the sockets'
+        // maximums are the limit, so it isn't shown (Henry, 2026-12-09:
+        // "there's no need for TEAM COST X to display in the socket mode").
         let tx = 340;
-        text_scaled(fb, tx, 2, &team, palette::BAR_BUILD, 2);
+        let px = if self.sockets() {
+            tx
+        } else {
+            let team = format!("TEAM COST {:.0}", self.report.team.round() + 0.0);
+            text_scaled(fb, tx, 2, &team, palette::BAR_BUILD, 2);
+            tx + text_width(&team) * 2 + 12
+        };
         if !self.problems.is_empty() {
             let s = format!("{} PROBLEM{}", self.problems.len(), if self.problems.len() == 1 { "" } else { "S" });
-            text(fb, tx + text_width(&team) * 2 + 12, 6, &s, palette::HP_LOW);
+            text(fb, px, 6, &s, palette::HP_LOW);
         }
         let saved = if self.dirty { "NOT SAVED" } else { "SAVED" };
         text(fb, W - 196 - text_width(saved) - 8, 6, saved, palette::TEXT_DIM);
@@ -1922,9 +1931,7 @@ impl Editor {
         text(fb, x, y, &format!("{used:.0} POINTS IN THEM, OF {room:.0} ALLOWED"), palette::TEXT_DIM);
         y += 10;
         socket_bar(fb, x, y, PANEL_W - 14, 4, used, room);
-        y += 8;
-        text(fb, x, y, &format!("TEAM COST {:.0}", self.report.team.round() + 0.0), palette::WHITE);
-        y += 12;
+        y += 10;
         let how = if filled == 0 {
             "EACH RECTANGLE IS A SOCKET, EMPTY FOR NOW: ITS WIRES, AND HOW MANY START, STAY. FILL IN THOSE MARKED +, STARTING WITH WHAT STARTS IN PLAY: CLICK ONE, THEN FILL IN."
         } else {

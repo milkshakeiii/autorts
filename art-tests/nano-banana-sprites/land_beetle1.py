@@ -593,9 +593,9 @@ FRONT_SUBJECT = ("a small upright beetle soldier on two legs with four arms, a p
                  "wings on its back, a small head with two antennae, a wooden slingshot and a short wooden stick in its "
                  "upper hands")
 assert len(FRONT_SUBJECT) <= 300
-# Which of a facing's bridges the landing uses: bridge/, or a try by seed. Claude's pick facing
-# south, for Henry to judge.
-BRIDGE_DIR = {"south": "bridge_s1"}
+# Which of a facing's bridges the landing uses: bridge/, or a try by seed. Facing south Claude
+# picked try 1; Henry (2026-12-08): "They pass. Let's go with try 3".
+BRIDGE_DIR = {"south": "bridge_s3"}
 
 
 def bridge_from(d: str) -> int:
@@ -699,7 +699,7 @@ def tries_gif(d: str = "south", scale: int = 4) -> Path:
                 font=font)
         for i, (t, s) in enumerate(zip(tries, seqs)):
             cx = pad + i * (cw + pad)
-            pick = " (Claude's pick)" if BRIDGE_DIR.get(d) == t else ""
+            pick = " (Henry's pick)" if BRIDGE_DIR.get(d) == t else ""
             dr.text((cx + 2, top), f"try {t.rsplit('_s', 1)[-1]}{pick}", fill=(200, 200, 160), font=font)
             cell = Image.new("RGBA", (LAND, LAND), (150, 125, 90, 255))
             cell.alpha_composite(s[min(k, len(s) - 1)])

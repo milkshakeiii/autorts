@@ -28,6 +28,7 @@ hover, the legs hanging and the wings spread and beating, pinned to the flying p
     python air_beetle1.py shot_sheet           # previews/beetle1_air_shot.png: each drawn frame over the rig's
                                                # (poke_sheet: beetle1_air_poke.png)
     python air_beetle1.py redrawn DIR..        # previews/beetle1_air_shot_redraw.gif: each facing's first draw beside its latest
+    python air_beetle1.py beside KIND          # previews/beetle1_air_<kind>_beside_hover.gif: the flying loop over a kind
 
 Everything is on the flier's own 96 px canvas. The west side is the east side flipped.
 """
@@ -576,6 +577,35 @@ def redrawn(dirs: list[str], scale: int = 4, hold: int = 5, plays: int = 3) -> P
     return path
 
 
+def beside(kind: str = "poke", scale: int = 3, plays: int = 3) -> Path:
+    """The flying loop (upper row) over a kind (lower row) in the five drawn facings, in step, at
+    10 fps: to see that the kind's wings and bob are the loop's."""
+    font = ImageFont.truetype("arial.ttf", 16)
+    x0, y0, x1, y1 = BOX
+    cw, ch = (x1 - x0) * scale, (y1 - y0) * scale
+    rows = [("flying loop", [[L.fly_picture(d)] + frames_of("hover", d)[:FRAMES - 1] for d in DIRS5]),
+            (GIFS[kind][0], [frames_of(kind, d) for d in DIRS5])]
+    pad, top = 6, 30
+    frames = []
+    for t in range(FRAMES * plays):
+        f = Image.new("RGB", (len(DIRS5) * (cw + pad) + pad, top + 2 * (ch + 22 + pad)), (30, 30, 30))
+        dr = ImageDraw.Draw(f)
+        dr.text((pad, 6), f"1x1 beetle, the flying loop (upper row) and {GIFS[kind][0]} (lower row), in step. "
+                f"x{scale}, 10 fps.", fill=(240, 240, 240), font=font)
+        for r, (name, seqs) in enumerate(rows):
+            for i, (d, s) in enumerate(zip(DIRS5, seqs)):
+                cx, cy = pad + i * (cw + pad), top + r * (ch + 22 + pad)
+                dr.text((cx + 2, cy), d, fill=(200, 200, 160), font=font)
+                cell = Image.new("RGBA", (CANVAS, CANVAS), (150, 125, 90, 255))
+                cell.alpha_composite(s[t % len(s)])
+                f.paste(cell.crop(BOX).resize((cw, ch), Image.NEAREST).convert("RGB"), (cx, cy + 22))
+        frames.append(f)
+    path = HERE / "previews" / f"beetle1_air_{kind}_beside_hover.gif"
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=100, loop=0)
+    print(path, frames[0].size, len(frames), "frames")
+    return path
+
+
 RIG_BOX = (4, 22, 92, 74)
 
 
@@ -743,6 +773,8 @@ if __name__ == "__main__":
         act_sheet(cmd[:4])
     elif cmd == "redrawn":
         redrawn(sys.argv[2:])
+    elif cmd == "beside":
+        beside(*sys.argv[2:3])
     elif cmd == "rig":
         act = "poke" if sys.argv[2:3] == ["poke"] else "shot"
         dirs = tuple(a for a in sys.argv[2:] if a != "poke") or DIRS5

@@ -19,7 +19,8 @@ hover, the legs hanging and the wings spread and beating, pinned to the flying p
     python air_beetle1.py tries [DIR [KIND]]   # previews/beetle1_<kind>_<dir>_tries.gif: a kind's draws side by side
                                                # (default the flying loop)
     python air_beetle1.py gif KIND..           # previews/beetle1_<kind>.gif, all eight facings, the west side flipped
-    python air_beetle1.py rig                  # previews/beetle1_rig_air_shot.png and .gif: the air shot's stick figures
+    python air_beetle1.py rig [poke]           # previews/beetle1_rig_air_shot.png and .gif: the air shot's stick figures
+                                               # (or beetle1_rig_air_poke: the work, the stick poked down)
     python air_beetle1.py draw_shot DIR..      # PixelLab draws the air shot from its rig (3 generations a facing):
                                                # OUT/shot/<facing>/; then `gif shot` and `shot_sheet`
     python air_beetle1.py shot_sheet           # previews/beetle1_air_shot.png: each drawn frame over the rig's
@@ -365,9 +366,9 @@ def rig(d: str) -> list[dict]:
     return [{"name": n, "parent": p, "side": RB.side_of(n, s)} for n, (p, *_r) in shot3d(d, None).items()]
 
 
-def keypoints(d: str, k: int | None = None) -> list[dict]:
-    pts = shot2d(d, k)
-    g = RB.near(d, shot3d(d, k))
+def keypoints(d: str, k: int | None = None, act: str = "shot") -> list[dict]:
+    pts = (poke2d if act == "poke" else shot2d)(d, k)
+    g = RB.near(d, (poke3d if act == "poke" else shot3d)(d, k))
     s = sides(d)
     z = {"near": 2, "mid": 1, "far": 0}
     return [{"x": round(min(max(x / CANVAS, 0), 1), 4), "y": round(min(max(y / CANVAS, 0), 1), 4), "label": n,
@@ -375,8 +376,65 @@ def keypoints(d: str, k: int | None = None) -> list[dict]:
             for n, (x, y) in pts.items()]
 
 
-def figure(im: Image.Image | None, d: str, k: int | None, scale: int = 3, box: tuple | None = None) -> Image.Image:
-    return L.draw(im, d, keypoints(d, k), scale, box, rig(d), sides(d))
+def figure(im: Image.Image | None, d: str, k: int | None, scale: int = 3, box: tuple | None = None,
+           act: str = "shot") -> Image.Image:
+    return L.draw(im, d, keypoints(d, k, act), scale, box, rig(d), sides(d))
+
+
+# ---------------------------------------------------------------------------------------------
+# Its work in the air, rigged. Henry (2026-12-09), of the stick poked down from text: "no, these
+# sticks are weird extendosticks, maybe we need to rig it. also the occlusion is weird in places".
+# The stick arm (upper right) on the hover skeleton: the hand drops to POKE_HAND and the stick
+# slides down through its grip until the hand holds it POKE_GRIP below its top end, so its tip goes
+# below the feet. The stick's two joints move together, so it keeps its length. Two pokes in the 8
+# frames, POKE the share of the way down in each, the chest leaning forward POKE_LEAN at the bottom
+# (Claude's numbers). The wings beat as in the air shot (facing north-east only up, BEAT_OF). The arm
+# and stick keep the shot's sides: beside the body facing south, in front of it facing south-east
+# and east, and behind the wings and body facing north-east and north, where only the stick's tip
+# shows, below the body.
+POKE = [0.0, 0.5, 1.0, 0.2, 0.55, 1.0, 0.2, 0.0]
+POKE_HAND = (1.0, -8.5, 10.0)  # the hand at the bottom of a poke, on the standing skeleton (u, v, h)
+POKE_GRIP = 1.0  # px below the stick's top that the hand holds it at the bottom of a poke
+POKE_LEAN = 0.8  # px the chest leans forward at the bottom of a poke
+POKE_ELBOW = (-0.5, -1.0, 0.0)  # the way the elbow bends: out and a little back
+
+
+def poke3d(d: str, k: int | None) -> dict:
+    """The hover skeleton in frame k of the poke (None: at rest)."""
+    if k is None:
+        return hover(RB.pose3d("rest"))
+    m = R.MIRROR.get(d, d)
+    beat = BEAT_OF.get(m, SHOT_BEAT)[k]
+    t = POKE[k]
+    if not t:
+        return hover(RB.pose3d("rest"), beat)
+    sk = RB.skeleton()
+    j = RB.pose3d("rest", POKE_LEAN * t)
+    sh, el0, hand0, top0 = (j[n][1:] for n in ("upper_right_shoulder", "upper_right_elbow", "upper_right_hand",
+                                                "stick_top"))
+    length = top0[2] - j["stick_end"][3]
+    du = sh[0] - sk["upper_right_shoulder"][1]  # the lean, carried to the arm
+    full = (POKE_HAND[0] + du, POKE_HAND[1], POKE_HAND[2])
+    want = tuple(a + t * (b - a) for a, b in zip(hand0, full))
+    l1, l2 = math.dist(sh, el0), math.dist(el0, hand0)
+    elbow, hand = RB.ik(sh, want, l1, l2, POKE_ELBOW)
+    grip = (top0[2] - hand0[2]) * (1 - t) + POKE_GRIP * t
+    top = (hand[0], hand[1], hand[2] + grip)
+    j["upper_right_elbow"] = ("upper_right_shoulder", *elbow)
+    j["upper_right_hand"] = ("upper_right_elbow", *hand)
+    j["stick_top"] = ("upper_right_hand", *top)
+    j["stick_end"] = ("upper_right_hand", top[0], top[1], top[2] - length)
+    return hover(j, beat)
+
+
+def poke2d(d: str, k: int | None) -> dict[str, tuple[float, float]]:
+    """Each joint on the flying picture in frame k of the poke: its pin, moved as the hover skeleton
+    moves from rest, projected."""
+    rest = L.fly_pins(d)
+    if k is None:
+        return rest
+    a, b = _proj(d, poke3d(d, None)), _proj(d, poke3d(d, k))
+    return {n: (rest[n][0] + b[n][0] - a[n][0], rest[n][1] + b[n][1] - a[n][1]) for n in rest}
 
 
 def tries_gif(d: str = "north", kind: str = "hover", scale: int = 4, plays: int = 3) -> Path:
@@ -451,16 +509,24 @@ def redrawn(dirs: list[str], scale: int = 4, hold: int = 5, plays: int = 3) -> P
 RIG_BOX = (4, 22, 92, 74)
 
 
-def rig_sheet(scale: int = 4, dirs: tuple[str, ...] = DIRS5, name: str = "beetle1_rig_air_shot") -> Path:
-    """The air shot's stick figures, every frame over the flying picture (faint), the facings given."""
+RIG_TITLE = {"shot": ("the slingshot in the air", "rest, aim, aim, drawing, drawn, release, lowering, lowering"),
+             "poke": ("its work in the air, the stick poked down twice", "rest, down, bottom, up, down, bottom, up, "
+                      "rest")}
+
+
+def rig_sheet(scale: int = 4, dirs: tuple[str, ...] = DIRS5, name: str = "beetle1_rig_air_shot",
+              act: str = "shot") -> Path:
+    """An act's stick figures (the air shot, or the poke), every frame over the flying picture (faint),
+    the facings given."""
     font = ImageFont.truetype("arial.ttf", 20)
-    rows = [[figure(L.faint(L.fly_picture(d), 0.5), d, k, scale, RIG_BOX) for k in range(FRAMES)] for d in dirs]
+    rows = [[figure(L.faint(L.fly_picture(d), 0.5), d, k, scale, RIG_BOX, act) for k in range(FRAMES)] for d in dirs]
     w, h = rows[0][0].size
     top = 64
     out = Image.new("RGBA", (w * FRAMES, top + h * len(rows)), (30, 30, 30, 255))
     dr = ImageDraw.Draw(out)
-    dr.text((10, 8), "1x1 beetle, the slingshot in the air, the rig over the flying picture (try b): rest, aim, aim, "
-            f"drawing, drawn, release, lowering, lowering; the wings beating. x{scale}.", fill="white", font=font)
+    what, steps = RIG_TITLE[act]
+    dr.text((10, 8), f"1x1 beetle, {what}, the rig over the flying picture (try b): {steps}; the wings beating. "
+            f"x{scale}.", fill="white", font=font)
     dr.text((10, 34), L.LEGEND, fill="white", font=ImageFont.truetype("arial.ttf", 17))
     for i, row in enumerate(rows):
         for k, im in enumerate(row):
@@ -547,16 +613,16 @@ def shot_sheet(scale: int = 4) -> Path:
     return path
 
 
-def rig_gif(scale: int = 4, dirs: tuple[str, ...] = DIRS5, name: str = "beetle1_rig_air_shot") -> Path:
-    """The air shot's stick figures moving, the facings given, over the flying picture (faint), twice."""
+def rig_gif(scale: int = 4, dirs: tuple[str, ...] = DIRS5, name: str = "beetle1_rig_air_shot", act: str = "shot") -> Path:
+    """An act's stick figures moving, the facings given, over the flying picture (faint), twice."""
     font = ImageFont.truetype("arial.ttf", 16)
     frames = []
     for k in ([None] * 4 + list(range(FRAMES))) * 2:
-        cells = [figure(L.faint(L.fly_picture(d), 0.5), d, k, scale, RIG_BOX) for d in dirs]
+        cells = [figure(L.faint(L.fly_picture(d), 0.5), d, k, scale, RIG_BOX, act) for d in dirs]
         w, h = cells[0].size
         f = Image.new("RGBA", (w * len(cells), h + 50), (30, 30, 30, 255))
         dr = ImageDraw.Draw(f)
-        dr.text((8, 6), "1x1 beetle, the slingshot in the air, the rig over the flying picture (try b), "
+        dr.text((8, 6), f"1x1 beetle, {RIG_TITLE[act][0]}, the rig over the flying picture (try b), "
                 f"frame {0 if k is None else k + 1} of {FRAMES}. x{scale}.", fill="white", font=font)
         dr.text((8, 28), L.LEGEND, fill="white", font=ImageFont.truetype("arial.ttf", 13))
         for i, c in enumerate(cells):
@@ -592,9 +658,10 @@ if __name__ == "__main__":
     elif cmd == "redrawn":
         redrawn(sys.argv[2:])
     elif cmd == "rig":
-        dirs = tuple(sys.argv[2:]) or DIRS5
-        name = "beetle1_rig_air_shot" + ("" if dirs == DIRS5 else "_" + "_".join(dirs))
-        rig_sheet(dirs=dirs, name=name)
-        rig_gif(dirs=dirs, name=name)
+        act = "poke" if sys.argv[2:3] == ["poke"] else "shot"
+        dirs = tuple(a for a in sys.argv[2:] if a != "poke") or DIRS5
+        name = f"beetle1_rig_air_{act}" + ("" if dirs == DIRS5 else "_" + "_".join(dirs))
+        rig_sheet(dirs=dirs, name=name, act=act)
+        rig_gif(dirs=dirs, name=name, act=act)
     else:
         print(__doc__)

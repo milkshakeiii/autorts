@@ -20,6 +20,7 @@ hover, the legs hanging and the wings spread and beating, pinned to the flying p
     python air_beetle1.py draw_shot DIR..      # PixelLab draws the air shot from its rig (3 generations a facing):
                                                # OUT/shot/<facing>/; then `gif shot` and `shot_sheet`
     python air_beetle1.py shot_sheet           # previews/beetle1_air_shot.png: each drawn frame over the rig's
+    python air_beetle1.py redrawn DIR..        # previews/beetle1_air_shot_redraw.gif: each facing's first draw beside its latest
 
 Everything is on the flier's own 96 px canvas. The west side is the east side flipped.
 """
@@ -79,8 +80,10 @@ STEADY = {"north": ("hovers in place in the air at one steady height: its pale l
                          "up and down, while its raised wing cases hold still; its body stays level and does not "
                          "rise or sink at all; its two legs hang still; the slingshot and the stick stay in its "
                          "upper hands; it stays on the same spot; no other effects")}
-# Henry picked "try 3" (2026-12-08), and passed the hit and the death in the air.
-PICK: dict[tuple[str, str], str] = {("hover", "north"): "hover_s3"}  # (kind, facing): the draw's folder under OUT
+# Henry picked "try 3" (2026-12-08), and passed the hit and the death in the air; facing south-east,
+# "try 3 for the the flying loop".
+PICK: dict[tuple[str, str], str] = {("hover", "north"): "hover_s3",
+                                    ("hover", "south-east"): "hover_s3"}  # (kind, facing): the draw's folder under OUT
 RIGGED = {"shot"}  # drawn from a rig: every frame is the rig's, none of them the first frame
 GIFS = {"hover": ("flying loop", 0, 3), "air_melee": ("melee in the air, the stick", 0, 2),
         "air_death": ("death in the air, burning up", 8, 1),
@@ -345,6 +348,37 @@ def tries_gif(d: str = "north", scale: int = 4, plays: int = 3) -> Path:
     return path
 
 
+def redrawn(dirs: list[str], scale: int = 4, hold: int = 5, plays: int = 3) -> Path:
+    """Each facing's first air shot (shot/<facing>_v1) beside the one in use, from the flying picture
+    held `hold` frames, at 10 fps."""
+    font = ImageFont.truetype("arial.ttf", 16)
+    x0, y0, x1, y1 = RIG_BOX
+    cw, ch = (x1 - x0) * scale, (y1 - y0) * scale
+    cols = []
+    for d in dirs:
+        for tag, folder in (("first", f"{d}_v1"), ("again", d)):
+            ims = [Image.open(OUT / "shot" / folder / f"{k}.png").convert("RGBA") for k in range(FRAMES)]
+            cols.append((f"{d}, {tag}", [L.fly_picture(d)] * hold + ims * plays))
+    pad, top = 6, 30
+    frames = []
+    for t in range(max(len(s) for _n, s in cols)):
+        f = Image.new("RGB", (len(cols) * (cw + pad) + pad, top + ch + 22 + pad), (30, 30, 30))
+        dr = ImageDraw.Draw(f)
+        dr.text((pad, 6), f"1x1 beetle, the slingshot in the air: the first draw and the one from the changed rig. "
+                f"x{scale}, 10 fps.", fill=(240, 240, 240), font=font)
+        for i, (n, s) in enumerate(cols):
+            cx = pad + i * (cw + pad)
+            dr.text((cx + 2, top), n, fill=(200, 200, 160), font=font)
+            cell = Image.new("RGBA", (CANVAS, CANVAS), (150, 125, 90, 255))
+            cell.alpha_composite(s[min(t, len(s) - 1)])
+            f.paste(cell.crop(RIG_BOX).resize((cw, ch), Image.NEAREST).convert("RGB"), (cx, top + 22))
+        frames.append(f)
+    path = HERE / "previews" / "beetle1_air_shot_redraw.gif"
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=100, loop=0)
+    print(path, frames[0].size, len(frames), "frames")
+    return path
+
+
 RIG_BOX = (4, 22, 92, 74)
 
 
@@ -483,6 +517,8 @@ if __name__ == "__main__":
         draw_shot(sys.argv[2:] or DIRS5)
     elif cmd == "shot_sheet":
         shot_sheet()
+    elif cmd == "redrawn":
+        redrawn(sys.argv[2:])
     elif cmd == "rig":
         dirs = tuple(sys.argv[2:]) or DIRS5
         name = "beetle1_rig_air_shot" + ("" if dirs == DIRS5 else "_" + "_".join(dirs))

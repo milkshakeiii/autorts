@@ -331,13 +331,20 @@ impl Editor {
             let more = if raised.len() > 1 { format!(" (AND {} MORE)", raised.len() - 1) } else { String::new() };
             self.say(format!("UP TO ITS MINIMUM: {first}{more}"));
         }
-        // (Points and problems are the team's: the filled sockets.)
+        // Points are measured as if every socket were filled (an empty one's
+        // contents are what comes back when it's filled), so filling or
+        // emptying a socket never takes another past its maximum: a Worker's
+        // energy gathering counts before its Node building is filled (Henry,
+        // 2026-12-09: "how did my worker get over the maximum?"). Problems
+        // are the team's: the filled sockets.
         let team = templates::playable(&self.faction);
-        self.report = report(&self.levers, &team, &self.rules);
+        self.report = report(&self.levers, &self.faction, &self.rules);
         self.problems = check_faction(&team, &self.rules).into_iter().filter(|p| p.kind != ProblemKind::CostRule).map(|p| p.message).collect();
         // Nothing that fights much starts in play (Henry, 2026-12-09).
-        for (_, _, name, combat, most) in templates::fights_at_start(&self.report) {
-            self.problems.push(format!("{name} starts in play with {combat:.0} combat points; at most {most:.0} may"));
+        for (kind, id, name, combat, most) in templates::fights_at_start(&self.report) {
+            if !self.is_empty(&node_of(kind, &id)) {
+                self.problems.push(format!("{name} starts in play with {combat:.0} combat points; at most {most:.0} may"));
+            }
         }
         self.wires = edit::wires(&self.faction);
         self.dirty = true;
@@ -666,7 +673,17 @@ impl Editor {
         self.wires.iter().filter(|w| self.shown(w)).find(|w| self.wire_points(w).is_some_and(|pts| pts.windows(2).any(|s| near(s[0], s[1])))).cloned()
     }
 
+    /// The sockets past their maximum: (name, points, maximum).
+    #[cfg(test)]
+    fn sockets_over(&self) -> Vec<(String, f64, f64)> {
+        templates::over(&self.faction, &self.report).into_iter().map(|(_, _, n, p, m)| (n, p, m)).collect()
+    }
+
+        /// Its points, unless it's an empty socket.
     fn item(&self, n: &Node) -> Option<&Item> {
+        if self.is_empty(n) {
+            return None;
+        }
         self.report.item(node_kind(n), edit::node_id(n))
     }
 
@@ -2719,8 +2736,9 @@ mod tests {
         assert_eq!(e.faction.faction.name, "One gate");
         let list: Vec<String> = e.open_list().into_iter().map(|(l, _)| l).collect();
         assert_eq!(list[..3], ["NEW: ONE GATE (11 EMPTY SOCKETS)", "NEW: TWO TECHS (10 EMPTY SOCKETS)", "NEW: ADD-ONS (46 EMPTY SOCKETS)"]);
-        assert!(e.report.items.is_empty(), "nothing's in the team");
-        assert_eq!(e.report.team, 0.0);
+        let team = templates::playable(&e.faction);
+        assert!(team.units.is_empty() && team.buildings.is_empty(), "nothing's in the team");
+        assert!(templates::all_nodes(&e.faction).iter().all(|n| e.item(n).is_none()), "an empty socket shows no points");
         // Play wants what starts in play first.
         e.play();
         assert!(e.start.is_none());
@@ -2740,7 +2758,7 @@ mod tests {
         fill(&mut e, "worker");
         fill(&mut e, &prod);
         assert!(!e.is_empty(&Node::Building(prod.clone())));
-        assert_eq!(e.report.items.len(), 3);
+        assert_eq!(templates::all_nodes(&e.faction).iter().filter(|n| e.item(n).is_some()).count(), 3);
         assert!(e.rows().iter().any(|r| matches!(&r.field, Field::Number { .. })), "a filled one has its fields");
         // Emptied again, it's out; the worker can't be emptied while the
         // production building it builds is filled.
@@ -2807,6 +2825,43 @@ mod tests {
         e.left_up((at.0 + 50, at.1));
         assert!(e.faction.unit("marine").unwrap().start_count > 0);
         assert!(e.problems.iter().any(|p| p.starts_with("Marine starts in play")), "{:?}", e.problems);
+    }
+
+    /// Henry, 2026-12-09: "how did my worker get over the maximum? let's fix
+    /// that bug." His Worker was at its maximum while its Node building was
+    /// empty, so its energy gathering didn't count; filling the Node building
+    /// brought it back, over the maximum. Points are now measured as if every
+    /// socket were filled, so filling one never takes another over.
+    #[test]
+    fn filling_a_socket_never_takes_another_over_its_maximum() {
+        let replays = temp_dir("fill-over");
+        let mut e = Editor::open_last(&replays);
+        e.open(&Source::Base(0));
+        for id in ["hall", "worker"] {
+            e.select(id);
+            let at = center(e.fill_rect());
+            click(&mut e, at);
+        }
+        let worker = Node::Unit("worker".into());
+        e.select("worker");
+        let at = row_value(&e, "AMOUNT");
+        e.hover(Some(at));
+        e.left_down(at);
+        for step in 1..200 {
+            e.hover(Some((at.0 + step * 10, at.1)));
+        }
+        e.left_up((at.0 + 2000, at.1));
+        let max = e.socket(&worker).unwrap().max.unwrap();
+        let before = e.item(&worker).unwrap().socket_points();
+        assert!(before > max - 5.0 && before <= max + 0.01, "at its maximum: {before} of {max}");
+        for id in ["node_building", "supply_1", "production_1", "tech_1", "unit_1", "unit_2", "unit_3"] {
+            e.select(id);
+            let at = center(e.fill_rect());
+            click(&mut e, at);
+            let now = e.item(&worker).unwrap().socket_points();
+            assert!(now <= max + 0.01, "after filling {id}: {now} of {max}");
+        }
+        assert!(e.sockets_over().is_empty(), "{:?}", e.sockets_over());
     }
 
     /// A team saved before melee range was fixed (Henry, 2026-12-09) gets it
@@ -2957,4 +3012,3 @@ mod tests {
         }
     }
 }
-

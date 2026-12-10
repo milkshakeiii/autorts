@@ -821,6 +821,16 @@ impl Game {
         r
     }
 
+    /// What a player has to spend: their matter and energy less what's
+    /// promised to buildings their workers are on the way to start. It's what
+    /// the screen shows as their matter and energy (Henry, 2026-12-09: "we
+    /// should just display the total-promised as the matter value").
+    pub fn spendable(&self, owner: u8) -> (u64, u64) {
+        let p = self.player(owner);
+        let promised = self.promised(owner);
+        (p.matter().saturating_sub(promised.matter as u64), p.energy().saturating_sub(promised.energy as u64))
+    }
+
     /// Whether a player could order a building now, anywhere: its prerequisites,
     /// a worker to build it, and the money on top of what's promised. (For buttons.)
     pub fn check_build(&self, owner: u8, kind: usize) -> Result<Cost, Refusal> {
@@ -1690,6 +1700,22 @@ mod tests {
         }
         assert!(started && g.buildings.iter().any(|b| b.kind == depot && b.complete));
         assert_eq!(g.player(1).supply_cap2, cap + 16);
+    }
+
+    /// Henry, 2026-12-09: "we should just display the total-promised as the
+    /// matter value".
+    #[test]
+    fn whats_promised_to_a_building_on_the_way_isnt_spendable() {
+        let mut g = Game::demo();
+        rich(&mut g, 1);
+        g.step();
+        let (matter, energy) = (g.player(1).matter(), g.player(1).energy());
+        assert_eq!(g.spendable(1), (matter, energy));
+        let depot = g.building_kind_index(0, "supply_depot").unwrap();
+        let (x, y) = spot(&g, 1, depot);
+        g.order_build(1, depot, x, y).unwrap();
+        let cost = g.building_kinds[depot].cost;
+        assert_eq!(g.spendable(1), (matter - cost.matter as u64, energy - cost.energy as u64));
     }
 
     #[test]

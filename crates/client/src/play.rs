@@ -712,19 +712,13 @@ impl Play {
     /// The buttons for building: every building of the player's faction.
     fn build_buttons(&self) -> Vec<Button> {
         let fi = self.game.player(self.me).faction;
-        let promised = self.game.promised(self.me);
         (0..self.game.building_kinds.len())
             .filter(|&k| self.game.building_kinds[k].faction == fi)
             .map(|k| {
                 let bk = &self.game.building_kinds[k];
                 let check = self.game.check_build(self.me, k);
                 let blocked = check.err().map(|r| refusal_text(&r));
-                let tip = format!(
-                    "{}: {}{}",
-                    bk.name.to_uppercase(),
-                    cost_text(bk.cost),
-                    if promised.matter + promised.energy > 0 { format!(" ({} PROMISED)", cost_text(promised)) } else { String::new() }
-                );
+                let tip = format!("{}: {}", bk.name.to_uppercase(), cost_text(bk.cost));
                 Button { label: label(&bk.name), key: ' ', action: Action::Place(k), blocked, tip }
             })
             .collect()
@@ -1486,10 +1480,12 @@ impl Play {
             b.queue.iter().any(|j| matches!(j, Job::Train { kind, .. } if p.supply_used2 + g.units[*kind].supply2 > p.supply_cap2))
         });
         let secs = g.world.tick / 24;
+        // Less what's promised to buildings on the way (Henry, 2026-12-09).
+        let (matter, energy) = g.spendable(self.me);
         let line = format!(
             "MATTER {}   ENERGY {}   SUPPLY {}/{}{}   {}:{:02}",
-            p.matter(),
-            p.energy(),
+            matter,
+            energy,
             half(p.supply_used2),
             half(p.supply_cap2),
             if blocked { " BLOCKED" } else { "" },

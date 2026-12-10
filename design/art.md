@@ -78,6 +78,12 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - South faces the viewer and north away. They score 0.59 and 0.58 straight (*Claude's measure*), between the 2x2 beetle's straight ones (0.66 to 0.76) and its flier's off ones (0.44 to 0.53); a sword on one side and the headband's trailing tails pull a straight raptor off its own flip.
       - South and north hold the katana in the left hand; south-east, east and north-east in the right. With the west side mirrored, as the beetles' is, the hand swaps there anyway.
       - North draws the tail curling out to its right rather than toward the viewer.
+    - **Henry, of the eight facings: "They pass".**
+    - **Its walk** (`anim_raptor.py`). It walks on two legs, so it uses PixelLab's own walking template, as the scout and the 1x1 beetle do. The rig in [`rigging.md`](rigging.md) is kept for gaits the template gets wrong (*Claude's choice*).
+      - The standing pictures are the turn's five facings with the west side mirrored, so a west walk (the east one mirrored) starts from a standing picture that matches it.
+      - Imported as a PixelLab character (0.25 generations), then the template walk in five facings (5 generations): [`raptor_walk.gif`](../art-tests/nano-banana-sprites/previews/raptor_walk.gif).
+      - *Claude's measure:* the headband's team colour holds in every frame (51 to 76 px, against 62 to 78 standing), where the test Dinosaur's banner went dark. No frame touches the 64 px canvas's edge.
+      - *Claude's read* of the frames, for Henry to judge in motion: facing south-east the katana swings down level mid-stride and the tail straightens. Facing north the walk draws the tail down behind it, not curled to its right as it stands, so it may jump as it starts walking.
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

@@ -520,10 +520,12 @@ fn normalize_attack(a: &mut Map<String, Value>, flies: bool) {
         }
         a.insert("type".into(), s("special"));
     }
-    // The minimum range is under the range, and melee has none.
+    // The minimum range is under the range, and melee has none; melee
+    // reaches as far as all melee does (Henry, 2026-12-09).
     let range = get_num(a, "range").unwrap_or(1.0);
     if a.get("type").and_then(Value::as_str) == Some("melee") {
         a.insert("min_range".into(), f(0.0));
+        a.insert("range".into(), f(autorts_sim::data::MELEE_RANGE));
     } else if get_num(a, "min_range").unwrap_or(0.0) >= range {
         a.insert("min_range".into(), f((range - 0.25).max(0.0)));
     }
@@ -712,6 +714,8 @@ fn attack_rows(out: &mut Vec<Row>, v: &Value, p: &Path, indent: i32, flies: bool
             // A ground unit's melee hits ground; a flier's, fliers.
             ("targets", _) if t.get("type").and_then(Value::as_str) == Some("melee") => out.push(fixed(&path, &label(k), if flies { "air" } else { "ground" })),
             ("min_range", _) if t.get("type").and_then(Value::as_str) == Some("melee") => {}
+            // Melee reaches as far as all melee does (Henry, 2026-12-09).
+            ("range", _) if t.get("type").and_then(Value::as_str) == Some("melee") => out.push(row(indent, format!("RANGE: {} (MELEE)", autorts_sim::data::MELEE_RANGE), Field::Note)),
             ("area", Value::Table(area)) => {
                 out.push(row(indent, "AREA DAMAGE", Field::Header { remove: Some(path.clone()) }));
                 // Only splash and cones fall off from a full-damage radius.
@@ -926,6 +930,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Henry, 2026-12-09: "i don't think we want to allow people to change
+    /// the range of melee attacks". A melee attack's range is a line of text,
+    /// not a number, and an attack made melee reaches as far as melee does.
+    #[test]
+    fn a_melee_attacks_range_cant_be_changed() {
+        let f = Faction::parse(autorts_sim::data::ZERG_TOML).unwrap();
+        let v = with_defaults(Value::try_from(f.unit("zergling").unwrap()).unwrap(), ItemKind::Unit);
+        let rs = rows(&v, ItemKind::Unit, &cx());
+        assert!(rs.iter().any(|r| r.label == "RANGE: 0.5 (MELEE)" && r.field == Field::Note));
+        assert!(!rs.iter().any(|r| r.label == "RANGE" || r.label == "MIN RANGE"), "nothing to drag");
+        // A Marine's gun made melee reaches 0.5, not its 4.
+        let t = Faction::parse(TERRAN_TOML).unwrap();
+        let before = with_defaults(Value::try_from(t.unit("marine").unwrap()).unwrap(), ItemKind::Unit);
+        let mut v = before.clone();
+        v["attack"][0]["type"] = s("melee");
+        normalize(&before, &mut v, ItemKind::Unit);
+        let back: Unit = without_sentinels(v).try_into().unwrap();
+        assert_eq!(back.attacks[0].range, autorts_sim::data::MELEE_RANGE);
+        // A ranged attack's range is still a number.
+        let rs = rows(&before, ItemKind::Unit, &cx());
+        assert!(rs.iter().any(|r| r.label == "RANGE" && matches!(r.field, Field::Number { .. })));
     }
 
     #[test]

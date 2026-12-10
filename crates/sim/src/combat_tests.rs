@@ -1,7 +1,7 @@
 //! Checks of the combat rules and every ability, one at a time, on small flat fields.
 
 use crate::combat::{CastTarget, Target};
-use crate::data::AttackType;
+use crate::data::{AttackType, Stat};
 use crate::fights::{flat_game, game_on, place, run};
 use crate::game::{Game, Refusal};
 use crate::terrain::{Pos, TILE};
@@ -475,6 +475,20 @@ fn a_spell_out_of_range_walks_into_range_first() {
     assert!(g.fighter(ms[0]).unwrap().slow.is_none());
     steps(&mut g, 4 * T);
     assert!(g.fighter(ms[0]).unwrap().slow.is_some());
+}
+
+/// Henry, 2026-12-09: "i don't think we want to allow people to change the
+/// range of melee attacks": range research doesn't lengthen melee.
+#[test]
+fn range_research_doesnt_lengthen_melee() {
+    let mut g = flat_game(30, 12);
+    let z = one(&mut g, 2, "zergling", (5, 5));
+    let k = g.world.unit(z).unwrap().kind;
+    g.combat_kinds[k].research.push(("long_claws".into(), Stat::Range, 2.0));
+    let a = g.combat_kinds[k].attacks[0].clone();
+    let before = g.attack_range(2, k, &a);
+    research(&mut g, 2, "long_claws");
+    assert_eq!(g.attack_range(2, k, &a), before);
 }
 
 #[test]

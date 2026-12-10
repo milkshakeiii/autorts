@@ -415,7 +415,11 @@ fn check_attack(rep: &mut Report, what: &str, a: &Attack, flies: bool) {
             rep.add(Kind::Rule, format!("{what} hits an area but isn't special; area attacks are special"));
         }
     }
-    // Henry: a ground unit's melee can't hit fliers, and a flier's melee hits only fliers.
+    // Henry, 2026-12-09: melee reaches as far as all melee does.
+    if a.kind == AttackType::Melee && (a.range - crate::data::MELEE_RANGE).abs() > 1e-9 {
+        rep.add(Kind::Rule, format!("{what} is melee with range {}; melee reaches {}", a.range, crate::data::MELEE_RANGE));
+    }
+        // Henry: a ground unit's melee can't hit fliers, and a flier's melee hits only fliers.
     if a.kind == AttackType::Melee && !flies && a.targets != Targets::Ground {
         rep.add(Kind::Rule, format!("{what} is a ground unit's melee but can hit air; ground melee can't hit fliers"));
     }
@@ -706,6 +710,11 @@ mod tests {
         // A flier's melee that hits ground.
         let bad = plant(ZERG_TOML, "broodling", "movement = [\"walk\"]", "movement = [\"fly\"]");
         assert!(problems(&bad).iter().any(|p| p.kind == Kind::Rule && p.message.contains("flier's melee")));
+        // Melee that reaches further than melee does (Henry, 2026-12-09).
+        let zergling = ZERG_TOML.find("id = \"zergling\"").unwrap();
+        let at = zergling + ZERG_TOML[zergling..].find("range = 0.5").unwrap();
+        let bad = format!("{}range = 2{}", &ZERG_TOML[..at], &ZERG_TOML[at + "range = 0.5".len()..]);
+        assert!(problems(&bad).iter().any(|p| p.kind == Kind::Rule && p.message.contains("melee reaches 0.5")), "{:?}", problems(&bad));
     }
 
     #[test]

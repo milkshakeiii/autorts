@@ -456,7 +456,11 @@ impl Game {
         self.combat_kinds[kind].sight + tiles(self.bonus(owner, kind, Stat::Sight))
     }
 
+    /// Range research doesn't lengthen melee (Henry, 2026-12-09).
     pub fn attack_range(&self, owner: u8, kind: usize, a: &AttackRules) -> i64 {
+        if a.kind == AttackType::Melee {
+            return a.range;
+        }
         a.range + tiles(self.bonus(owner, kind, Stat::Range))
     }
 

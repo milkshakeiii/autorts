@@ -544,7 +544,8 @@ pub fn apply_research(u: &Unit, r: &crate::data::Research, levels: u32) -> Unit 
         let add = e.add * levels as f64;
         match e.stat {
             Stat::Damage => u.attacks.iter_mut().for_each(|a| a.damage += add),
-            Stat::Range => u.attacks.iter_mut().for_each(|a| a.range += add),
+            // Range research doesn't lengthen melee (Henry, 2026-12-09).
+            Stat::Range => u.attacks.iter_mut().filter(|a| a.kind != crate::data::AttackType::Melee).for_each(|a| a.range += add),
             Stat::Defense => {
                 let d = &mut u.defenses;
                 d.melee = (d.melee + add).min(90.0);

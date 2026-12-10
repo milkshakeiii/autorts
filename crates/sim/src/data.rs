@@ -114,6 +114,12 @@ pub enum Movement {
     Fly,
 }
 
+/// How far every melee attack reaches, edge to edge, in tiles: players can't
+/// change it (Henry, 2026-12-09: "i don't think we want to allow people to
+/// change the range of melee attacks"), and range research doesn't lengthen
+/// it.
+pub const MELEE_RANGE: f64 = 0.5;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AttackType {

@@ -103,6 +103,8 @@ Terran or Zerg, lets you add, remove and wire anything, as below.
   side ("trains Worker", "built by Worker"). Click a name there to go to it,
   or its X to cut that wire. Fields that don't apply aren't shown, and what
   depends on a field follows it, so nothing you set there can be invalid.
+  A melee attack's range is fixed: every melee attack reaches 0.5 tiles,
+  and range research doesn't lengthen it.
 - Delete (or Backspace) removes what's selected. Dragging empty space, the
   arrow keys or W A S D move the canvas; the mouse wheel scrolls the panel.
 - Each rectangle shows its points, and the team cost is along the top. Costs

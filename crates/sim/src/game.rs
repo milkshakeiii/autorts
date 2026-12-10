@@ -280,10 +280,6 @@ pub struct Game {
     pub heights: Vec<u8>,
     /// This tick's hits, which all land together at its end.
     pub(crate) pending_hits: Vec<(Target, crate::data::AttackType, i64, Vec<crate::combat::EffectRules>)>,
-    /// The rule before 2026-12-09, for replays recorded under it: training,
-    /// research, upgrades and morphs could spend what's promised to
-    /// buildings whose workers are on the way.
-    pub spends_promised: bool,
 }
 
 fn find_index<T>(v: &[T], f: impl Fn(&T) -> bool) -> Option<usize> {
@@ -459,7 +455,6 @@ impl Game {
             vision,
             heights,
             pending_hits: Vec::new(),
-            spends_promised: false,
         };
         for (pi, &fi) in player_factions.iter().enumerate() {
             let id = pi as u8 + 1;
@@ -831,9 +826,6 @@ impl Game {
     /// upgrades and new buildings all leave that alone (Henry, 2026-12-09),
     /// as the screen shows it spent.
     pub fn can_spend(&self, owner: u8, c: Cost) -> bool {
-        if self.spends_promised {
-            return self.player(owner).can_afford(c);
-        }
         let p = self.promised(owner);
         self.player(owner).can_afford(Cost { matter: c.matter + p.matter, energy: c.energy + p.energy })
     }
@@ -1750,9 +1742,6 @@ mod tests {
         let (x, y) = spot(&g, 1, depot);
         g.order_build(1, depot, x, y).unwrap();
         assert!(matches!(g.check_train(cc, scv), Err(Refusal::CantAfford)));
-        // A replay recorded under the old rule spends it.
-        g.spends_promised = true;
-        assert!(g.check_train(cc, scv).is_ok());
     }
 
     #[test]

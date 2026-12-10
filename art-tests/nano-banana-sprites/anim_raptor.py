@@ -10,6 +10,9 @@ gaits the template gets wrong.
                                              # reroll beside the first; text PixMiniMax from MOTION, FACES's words first
     python anim_raptor.py compare DIR rN..   # previews/raptor_walk_<DIR>.gif: that facing's walks side by side
                                              # ("first" for the first), each with how straight it faces
+    python anim_raptor.py draw KIND.. [DIR ..] [rN]  # PixMiniMax from TEXT (melee, death, ranged, special, work),
+                                             # each facing from its
+                                             # standing picture, 1 generation a facing; kinds side by side
     python anim_raptor.py fetch              # download the character's ZIP
     python anim_raptor.py gif KIND           # previews/raptor_<kind>.gif, all eight facings, the west side mirrored
     python anim_raptor.py team KIND          # the team colour's pixels in each facing's frames (does it flicker?)
@@ -53,12 +56,77 @@ SOUTH_MOTION = ("It walks on its two legs with even steps, legs alternating, its
 WALKS = {"": "template", "r2": "template, reroll", "r3": "template, reroll", "r4": "text", "r5": "text"}
 _DIR = threading.local()  # the facing being drawn, for FACES
 
+# Henry, of the walk with r4 facing south and the first south walk facing south-east: "They pass".
+# The attacks and the death are drawn by PixMiniMax from text, each facing from its standing picture, as the beetles'
+# were (design/rigging.md: "Not every animation needs a rig"). Facing north and south the text first says where it
+# faces (anim_beetle1.py's FACES), since text loses the head where the picture hides it. The texts are Claude's.
+ACT_FACES = {"north": "It is seen from behind: its back is toward the viewer and it faces away, up the picture; it "
+                      "never turns round. It ",
+             "south": "It faces the viewer, down the picture, and keeps facing the viewer. It "}
+STILL = "its feet stay planted; it stays on the same spot; no projectile, no other effects"
+TEXT = {
+    "melee": ("slashes with its katana: it raises the katana high over its shoulder, then swings it down hard in a "
+              "fast diagonal slash in front of it, the way it faces, then brings it back to the starting pose; the "
+              "blade keeps its length and shape all the way; " + STILL),
+    "death": ("dies: struck hard, it staggers back and drops the katana, its legs buckle and it falls over onto its "
+              "side, and lies still on the ground; it keeps its shape and colours; no blood, no glow, no lightning"),
+    # Claude's read of the first death: facing south-east, east and north-east it bled, a big red blob facing
+    # north-east, though the text said "no blood": what the text names may appear, "not" or no (design/rigging.md).
+    # So it's drawn again naming no wound and no blood (r2).
+    "death_r2": ("dies: it staggers back and lets the katana fall from its hand, its legs buckle and it falls over "
+                 "onto its side, and lies still on the ground; it keeps its shape and its colours"),
+    # Henry, of the ranged attack's laser eyes: "Colored by the secondary color choice, but note that the beam itself
+    # should not appear in the animation", then "Actually maybe taking the team color is the best because those are
+    # brighter colors". So the beam is a projectile sprite of its own, in the team colour (a projectile's mask marks
+    # the team band, design/sprite-format.md), and the text names no beam, laser or light: what the text names may
+    # appear, "not" or no (design/rigging.md). It aims its head and its head jolts as it fires.
+    "ranged": ("stares down its target: it lowers its head and pushes it forward, the way it faces, narrowing its "
+               "eyes, and holds it there, its head jolting back a little twice, then lifts its head back to the "
+               "starting pose; the katana stays held still in its hand; " + STILL),
+    # Claude's read of the first: facing south it drew a small flame by its chest, and in the other facings the head
+    # hardly moved. So r2 thrusts the head harder, and leaves out STILL's "no projectile, no other effects", since
+    # what the text names may appear.
+    "ranged_r2": ("glares at its target: it thrusts its head forward and down hard, the way it faces, its neck "
+                  "stretched out, holds it there a moment, then its head snaps back up in two quick jerks, and it "
+                  "lifts its head back to the starting pose; the katana stays held still in its hand; its feet stay "
+                  "planted; it stays on the same spot"),
+    # Claude's read of r2: the head thrusts 6 to 8 px facing south-east, east, north-east and north (Claude's
+    # measure; the first's 2 to 6) with no flame, but facing south it turned side on. So south is drawn again (r3),
+    # its glare aimed at the viewer and never turning.
+    "ranged_r3": ("glares at its target in front of it, toward the viewer, and never turns to either side: it ducks "
+                  "its head down and forward toward the viewer, holds it there a moment, then its head snaps back up "
+                  "in two quick jerks, and it lifts its head back to the starting pose; the katana stays held still "
+                  "in its hand; its feet stay planted; it stays on the same spot"),
+    # Henry, asked what its special is: "War cry".
+    "special": ("roars a war cry: it throws its head back with its jaws wide open and roars, the katana raised high "
+                "in its hand and its tail lifting, holds it a moment, then closes its mouth and comes back to the "
+                "starting pose; " + STILL),
+    # Claude's read of the first: facing north it turned its head round, an eye and the open mouth showing on its
+    # back. So north is drawn again (r2) saying where the head is and which way the jaws point, as the 2x2 beetle's
+    # ranged attack needed ("its head is at the top of the picture, far from the viewer").
+    "special_r2": ("roars a war cry: its head stays at the top of the picture, far from the viewer, and it throws its "
+                   "head back and up, its open jaws pointing up the picture and away from the viewer, and roars, the "
+                   "katana raised high in its hand and its tail lifting, holds it a moment, then closes its mouth and "
+                   "comes back to the starting pose; " + STILL),
+    # Claude's read of r2: facing north it still turned its head, an eye and the open mouth showing. Naming the jaws
+    # and the roar calls the face up, so north's r3 names only what shows from behind.
+    "special_r3": ("tips its head back and up, only the back of its head showing, raises the katana high in its "
+                   "hand and its tail lifts, holds it a moment, then comes back to the starting pose; " + STILL),
+    # Henry, asked how it works (building, gathering, repairing): "Chops with the katana".
+    "work": ("chops with its katana: it raises the katana and chops down hard at the ground just in front of its "
+             "feet, raises it again and chops a second time, two short hard chops, then returns to the starting "
+             "pose; the blade keeps its length and shape all the way; " + STILL),
+}
+
 
 def _body(unit: str, kind: str, mode: str, tag: str = "") -> dict:
-    if unit != UNIT or kind != "walk" or mode != "pixminimax":
+    if unit != UNIT or mode != "pixminimax":
         return _orig(unit, kind, mode, tag)
     d = getattr(_DIR, "d", "")
-    text = FACES[d] + SOUTH_MOTION if d in FACES else P.MOTION[UNIT]
+    if kind == "walk":
+        text = FACES[d] + SOUTH_MOTION if d in FACES else P.MOTION[UNIT]
+    else:
+        text = ACT_FACES.get(d, "") + TEXT.get(f"{kind}_{tag}", TEXT[kind])
     return {"mode": "pixminimax", "action_description": text, "frame_count": 8, "keep_first_frame": False}
 
 
@@ -67,12 +135,20 @@ _orig, P.anim_body = P.anim_body, _body
 # (Claude's measure, standing 0.62): r2 0.65, r4 0.63, r5 0.61, r3 0.55, the first 0.49. Claude's read of the frames:
 # r4 keeps its face, chest and katana toward the viewer in most of them; r2 turns a little in some, and r5 swings
 # its tail and katana from side to side.
-USE = {"walk": {"*": "", "south": "r4"}}
+# The death: r2 in every facing, which bleeds nowhere (Claude's measure: no red pixels, against 314 in the first's
+# north-east) and falls and lies still in all five (Claude's read).
+# The ranged attack: r2, and r3 facing south, which ducks its head 7 px toward the viewer and keeps facing it
+# (Claude's measure: 0.58 straight, standing 0.62). The special: the first, and r3 facing north, which shows only the
+# back of its head (Claude's read). These are Claude's picks, for Henry to judge.
+USE = {"walk": {"*": "", "south": "r4"}, "melee": {"*": ""}, "death": {"*": "r2"}, "ranged": {"*": "r2", "south": "r3"},
+       "special": {"*": "", "north": "r3"}, "work": {"*": ""}}
 # A facing that plays another facing's draw. Henry, after the south walk: "honestly I think that south can become
 # southeast. the southeast one is more like east". So the first south walk plays facing south-east (and, mirrored,
 # south-west), from south-east's standing picture.
 DRAWN_AS = {"walk": {"south-east": ("south", "")}}
-GIFS = {"walk": ("walk, PixelLab's walking template", 0, 3)}
+GIFS = {"walk": ("walk, PixelLab's walking template", 0, 3), "melee": ("melee, the katana", 0, 2),
+        "death": ("death", 10, 1), "ranged": ("ranged, the eyes (the beam is drawn apart)", 0, 2),
+        "special": ("special, a war cry", 0, 2), "work": ("work, chopping with the katana", 0, 2)}
 
 
 def stance() -> None:
@@ -172,6 +248,23 @@ def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5) -> Path
     return p
 
 
+def draw(kinds: list[str], directions: list[str] | None = None, tag: str = "") -> None:
+    """PixMiniMax draws each kind from TEXT in the given facings, each facing from its standing picture, one facing
+    a request; the kinds side by side, a thread each."""
+    from concurrent.futures import ThreadPoolExecutor
+    import_char()
+    def one(kind):
+        out = []
+        for d in directions or DIRS5:
+            _DIR.d = d
+            out.append(P.animate(UNIT, ROUTE, kind, "pixminimax", [d], tag=tag, start={d: STANCE / f"{d}.png"}))
+        return out
+    with ThreadPoolExecutor(len(kinds)) as ex:
+        for lines in ex.map(one, kinds):
+            print(*lines, sep="\n")
+    P.fetch(UNIT, ROUTE)
+
+
 def key(kind: str, tag: str) -> str:
     return ck.canon(f"{kind}_pixminimax" + (f"_{tag}" if tag else ""))
 
@@ -264,5 +357,7 @@ if __name__ == "__main__":
      "walk": lambda: walk([a for a in args if a in P.DIRS8] or None, next((a for a in args if REROLL.match(a)), ""),
                         "pixminimax" if "text" in args else "pixminimax-walking"),
      "compare": lambda: compare(args[0], args[1:]),
+     "draw": lambda: draw([a for a in args if a in TEXT], [a for a in args if a in P.DIRS8] or None,
+                        next((a for a in args if REROLL.match(a)), "")),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0]),
      "team": lambda: team(args[0])}.get(cmd, lambda: print(__doc__))()

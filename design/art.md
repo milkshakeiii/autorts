@@ -42,6 +42,17 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 - So the test Dinosaur's blunt tails (its walks and jumps facing east and north-east, and west and north-west mirrored) stay as they are. The set's dinosaurs will be drawn new.
 - **Let the art overflow the footprint.** A dinosaur's footprint, the size the game moves and spaces it by, stays its size. Its picture's canvas should fit the whole body, tail and nose included, even where that runs well past the footprint. The test Dinosaur's 96 px canvas cut its tail and nose off, and PixelLab then drew every walk and jump from the cut pictures ([`sprite-sheets.md`](sprite-sheets.md), "Still open").
 - Ask Henry about the set's theme, direction and palette first, as for any skin set.
+- **It's the next set** (2026-12-09). Henry: "I'm thinking 'Dinosaurs with modern weaponry' as the next set. It will be one of the only sets with a 4x4 unit." Its five units:
+  - **1x1:** "something ostrichy";
+  - **2x2:** "the raptor with a katana";
+  - **3x3:** "a triceratops";
+  - **3x3 flier:** "a big pterodactyloid";
+  - **4x4:** "the sauropod".
+- **Held and mounted weapons.** Henry: "I'm hoping the main problem with held items was holding 2 items and operating them both with 4 arms? Hopefully a two-legged 'dinosaur' with a katana should be more standard for PixelLab to deal with. And most of the rest can probably be mounted on the dinosaurs rather than held." *Claude's read,* from the 1x1 beetle: its one-handed stick hit passed from text at the first try, and its two-handed slingshot took a rig and several redraws. A thin blade may lose its outline at pixel size, as the stick did until drawn as thick as the arm holding it. A mount on the back may hide in some facings.
+- **What to check early** (*Claude's notes*):
+  - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
+  - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.
+  - **Four legs** (the triceratops, the sauropod): PixelLab has four-legged animal skeletons, which it lacked for six. If a gait changes between facings, [`rigging.md`](rigging.md) has the route.
 
 ## Skin sets (decided 2026-12-04)
 
@@ -49,6 +60,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 
 - **A skin set is a themed collection of unit sprites and buildings.** Players can mix sets.
 - **Unit sprites come in three sizes, 1×1, 2×2 and 3×3, each for ground and air.** The build plan's canvases for sizes 1–3 are 32, 48 and 64 px, with 96 px for the biggest units.
+  - **Changed** (2026-12-09). Henry: "I'm thinking sets should be 5 units each, and take slightly different shapes." The beetle set is three ground units and two flying forms; the dinosaur set is four ground units, up to a 4x4, and one flier (above). Still open: which unit a set without a size draws for it.
 - **Every ground sprite has:**
   - 8 facings, which are also its standing pose;
   - walk, and a jump for crossing a one-tile cliff, made in place while the game moves the unit (it replaced climbing, and swimming was dropped for boats; see the test below);

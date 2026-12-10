@@ -34,6 +34,8 @@ picks one, then PixelLab's eight-way turn for him to judge.
     python raptor.py cut_real           # each cut by mixels.py: as drawn, and CUT_WIDTHS px across
     python raptor.py sheet_real [N=NOTE..]  # previews/raptor_masters_real.png: the cuts beside the scout and the
                                             # 2x2 beetle
+    python raptor.py turn [ATTEMPT]     # PixelLab's eight-way turn from Henry's pick (PICK)
+    python raptor.py sheet_turn [ATTEMPT]  # previews/raptor_turn[_ATTEMPT].png: the eight facings, the pick last
 
 nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano
 Banana budget (gen.py).
@@ -352,9 +354,91 @@ def sheet_real(*notes: str) -> Path:
     return path
 
 
+# Henry (2026-12-09): "out of those I would go with #8", drawn 43x41 and kept so. Asked to turn it at that size:
+# "Yes, turn it".
+PICK = "real_se_8"
+# The 2x2 beetle's route (beetle2.py turn): the pick facing south-east on a square canvas, its feet 85% down, with
+# its body text and no pose. The beetle's 60 px pick turned on 80 px; this 43 px one on 64, room for its sword and
+# a longer side view.
+CANVAS = 64
+# The text as the pick is drawn: its tail curls round behind it, not reaching out stiff (Claude's choice, so the
+# text doesn't fight the picture).
+TURN_BODY = REAL_BODY.replace("its long stiff tail reaching down and out behind it",
+                              "its long tail curving down and round behind it")
+TURNS = HERE / "raw" / "pixellab" / "raptor"
+GROUND = (146, 124, 88, 255)
+
+
+def turn_dir(attempt: str = "") -> Path:
+    return TURNS / (f"rotate_{PICK}" + (f"_{attempt}" if attempt else ""))
+
+
+def turn(attempt: str = "") -> None:
+    """PixelLab's eight-way turn from the pick (work/raptor/PICK.png, as drawn), facing south-east."""
+    import pl
+    from run_pl import to_img
+    from side_masters import DIRS8
+    out = turn_dir(attempt)
+    im = Image.open(OUT / f"{PICK}.png").convert("RGBA")
+    im = im.crop(im.getbbox())
+    canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
+    canvas.paste(im, ((CANVAS - im.width) // 2, round(0.85 * CANVAS) - im.height))
+    out.mkdir(parents=True, exist_ok=True)
+    canvas.save(out / "first_frame.png")
+    body = {"first_frame": pl.b64(out / "first_frame.png"), "first_frame_direction": "south-east",
+            "description": TURN_BODY, "no_background": True}
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"raptor_turn_{PICK}{attempt}")
+    j = pl.wait(r["background_job_id"])
+    i0 = DIRS8.index("south-east")
+    for d, x in zip(DIRS8[i0:] + DIRS8[:i0], j["last_response"]["images"]):
+        to_img(x).save(out / f"{d}.png")
+    print("saved", out, "usage", r.get("usage"), j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def sheet_turn(attempt: str = "") -> None:
+    """The eight facings clockwise from south, as PixelLab labelled them, x5 on the ground, then the pick; south
+    and north with how straight they face (beetle2.py's symmetry). And a GIF stepping clockwise through them."""
+    from beetle2 import symmetry
+    from side_masters import DIRS8
+    S = 5
+    pics = [(d, Image.open(turn_dir(attempt) / f"{d}.png").convert("RGBA")) for d in DIRS8]
+    pics = [(d, im.crop(im.getbbox())) for d, im in pics]
+    im = Image.open(OUT / f"{PICK}.png").convert("RGBA")
+    pics.append(("the pick", im.crop(im.getbbox())))
+    cw = max(p.width for _, p in pics) * S + 30
+    ch = max(p.height for _, p in pics) * S + 50
+    out = Image.new("RGBA", (cw * 3, 70 + ch * 3), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small_font = ImageFont.truetype("arial.ttf", 18), ImageFont.truetype("arial.ttf", 16)
+    d.text((10, 8), f"2x2 raptor: PixelLab's turn from Henry's pick ({PICK}), x{S}.", fill="white", font=font)
+    d.text((10, 34), "Straight: outline vs its own flip (2x2 beetle: 0.76 S, 0.66 N).", fill="white", font=font)
+    for k, (name, p) in enumerate(pics):
+        x, y = (k % 3) * cw, 70 + (k // 3) * ch
+        d.rectangle((x + 4, y + 4, x + cw - 4, y + ch - 4), fill=GROUND)
+        label = f"{name}  {p.width}x{p.height}"
+        if name in ("south", "north"):
+            label += f"  straight {symmetry(turn_dir(attempt) / f'{name}.png'):.2f}"
+        d.text((x + 10, y + 8), label, fill="white", font=small_font)
+        out.alpha_composite(p.resize((p.width * S, p.height * S), Image.NEAREST),
+                            ((x + (cw - p.width * S) // 2), y + ch - 10 - p.height * S))
+    name = f"raptor_turn_{attempt}" if attempt else "raptor_turn"
+    out.save(HERE / "previews" / f"{name}.png")
+    frames = []
+    for dd in DIRS8:  # clockwise from south, each on its canvas as PixelLab returned it, x4
+        p = Image.open(turn_dir(attempt) / f"{dd}.png").convert("RGBA")
+        f = Image.new("RGBA", (p.width * 4, p.height * 4 + 28), GROUND)
+        f.alpha_composite(p.resize((p.width * 4, p.height * 4), Image.NEAREST), (0, 28))
+        ImageDraw.Draw(f).text((8, 6), f"2x2 raptor: {dd}", fill="white", font=small_font)
+        frames.append(f.convert("RGB"))
+    frames[0].save(HERE / "previews" / f"{name}.gif", save_all=True, append_images=frames[1:], duration=500, loop=0)
+    print(HERE / "previews" / f"{name}.png", out.size)
+
+
 if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
     {"draw": lambda: draw(int(args[0]) if args else 1, *args[1:3]), "small": small, "sheet": lambda: sheet(*args),
      "extract_rts": extract_rts, "sheet_rts": lambda: sheet_rts(*args), "cut_real": cut_real,
-     "sheet_real": lambda: sheet_real(*args)}.get(
+     "sheet_real": lambda: sheet_real(*args), "turn": lambda: turn(*args[:1]),
+     "sheet_turn": lambda: sheet_turn(*args[:1])}.get(
         cmd, lambda: print(__doc__))()

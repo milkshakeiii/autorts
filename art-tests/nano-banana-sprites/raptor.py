@@ -26,6 +26,10 @@ picks one, then PixelLab's eight-way turn for him to judge.
     python raptor.py small              # each extracted again by nb-pixel from its raw picture, SMALL px across
     python raptor.py sheet [N=NOTE..]   # previews/raptor_masters.png: masters as drawn, and SMALL px across beside
                                         # the scout and the 2x2 beetle
+    python raptor.py draw N POSE rts    # the RTS round: N masters with STYLE, at RTS_GRID
+    python raptor.py extract_rts        # each extracted again on its own pixel (RTS_PIXEL), not nb-pixel's guess
+    python raptor.py sheet_rts [N=NOTE..]  # previews/raptor_masters_rts.png: the RTS round as drawn, beside the
+                                           # scout and the 2x2 beetle
 
 nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano
 Banana budget (gen.py).
@@ -75,20 +79,39 @@ GRID = "32x32"
 # Megabeast, a 3x3, about 90. So each is extracted again, from its raw picture, 64 px across, a 2x2's footprint,
 # nose to tail tip (Claude's choice, for Henry to judge beside the beetle).
 SMALL = 64
+# Henry, of those: "let's redraw it and ask for a more RTS unit style, less cartoony, and might have to prompt
+# for fewer pixels, those were all too big". So the RTS round asks for a strategy game's unit, realistic and
+# serious, with small eyes (the first round's "bright yellow eyes" drew big cartoon ones), at nb-pixel's
+# "24x24" hint, which its own note says draws about 45 px. They're shown as drawn, at that size.
+STYLE = ("Drawn as a unit for a classic 1990s real-time strategy game, small on the battlefield: realistic, gritty and "
+         "serious, not cartoony and not cute. Realistic raptor proportions, a small narrow head with small eyes and no "
+         "expression, muted natural colours with dark shading. A small sprite with few pixels, so only its main "
+         "shapes read.")
+RTS_BODY = BODY.replace("Bright yellow eyes.", "Small yellow eyes.")
+RTS_GRID = "24x24"
+# nb-pixel's own guess at their grids was wrong for most (3.2 to 32 raw px a pixel; 275 to 28 px across). The
+# drawings sit on grids of 1024/N raw px. Each one's pixel, read by eye from its raw picture at full size and
+# checked against the comb of its edges (beetle1.py's drawn_grid, over 6 to 40 raw px) (Claude's read):
+RTS_PIXEL = {"rts_se_1": 10.24, "rts_se_2": 12.8, "rts_se_3": 16.0, "rts_se_4": 16.0, "rts_se_5": 32.0,
+             "rts_se_6": 10.24, "rts_se_7": 10.24, "rts_se_8": 20.48}
 
 
-def draw(n: int, pose: str = "se") -> None:
-    """nb-pixel draws n masters: work/raptor/<pose>_<i>.png, its raw picture in raw/raptor."""
+def draw(n: int, pose: str = "se", rnd: str = "") -> None:
+    """nb-pixel draws n masters: work/raptor/[<rnd>_]<pose>_<i>.png, its raw picture in raw/raptor.
+    With rnd "rts", in STYLE at RTS_GRID."""
     env = {**os.environ, "PATH": f"{shim()}{os.pathsep}{os.environ['PATH']}"}
     RAW.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
+    text = f"{RTS_BODY} {POSES[pose]} {STYLE} {VIEW}" if rnd == "rts" else f"{BODY} {POSES[pose]} {VIEW}"
+    grid = RTS_GRID if rnd == "rts" else GRID
+    pre = f"{rnd}_" if rnd else ""
     i = 0
     for _ in range(n):
         i += 1
-        while (OUT / f"{pose}_{i}.png").exists():
+        while (OUT / f"{pre}{pose}_{i}.png").exists():
             i += 1
-        stem = f"{pose}_{i}"
-        cmd = [sys.executable, str(NB_PIXEL), "generate", f"{BODY} {POSES[pose]} {VIEW}", "--grid-hint", GRID,
+        stem = f"{pre}{pose}_{i}"
+        cmd = [sys.executable, str(NB_PIXEL), "generate", text, "--grid-hint", grid,
                "--pad", "0", "--keep-raw", str(RAW / f"{stem}.jpg"), "-o", str(OUT / f"{stem}.png"), "--json"]
         r = subprocess.run(cmd, env=env, capture_output=True, text=True)
         print(stem, r.returncode, (r.stdout or "")[-300:], (r.stderr or "")[-300:])
@@ -177,7 +200,66 @@ def sheet(*notes: str) -> Path:
     return path
 
 
+def extract_rts() -> None:
+    """Each RTS master extracted again by nb-pixel from its raw picture on its own pixel (RTS_PIXEL), over
+    nb-pixel's first extract: work/raptor/rts_se_<i>.png."""
+    spec = importlib.util.spec_from_file_location("nb_pixel", NB_PIXEL)
+    nb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nb)
+    found = nb.detect_native_period
+    for stem, q in RTS_PIXEL.items():
+        nb.detect_native_period = lambda *a, q=q: (q, q, 1.0)
+        try:
+            info = nb.extract_file(RAW / f"{stem}.jpg", OUT / f"{stem}.png", mode="sprite", pad=0)
+        finally:
+            nb.detect_native_period = found
+        im = Image.open(OUT / f"{stem}.png")
+        print(stem, f"{q} raw px a pixel", im.crop(im.getbbox()).size, info["unique_colors"], "colours")
+
+
+def sheet_rts(*notes: str) -> Path:
+    """The RTS round as drawn, x4 on the ground, feet on one line, each on a 2x2 footprint (the box) and
+    beside the scout and the 2x2 beetle facing south-east, with its size and note (STEM=NOTE)."""
+    S = 4
+    note = dict((a.split("=", 1) + [""])[:2] for a in notes)
+    stems = [p.stem for p in sorted(OUT.glob("rts_se_[0-9]*.png"), key=lambda p: int(p.stem.split("_")[2]))]
+    def crop(p: Path) -> Image.Image:
+        im = Image.open(p).convert("RGBA")
+        return im.crop(im.getbbox())
+    pics = {s: crop(OUT / f"{s}.png") for s in stems}
+    sc, b2 = scout(), crop(BEETLE2)
+    cols = 4
+    cw = max(max(im.width for im in pics.values()), 64) * S + (sc.width + b2.width) * S + 60
+    ch = max(max(im.height for im in pics.values()), 64, b2.height) * S + 60
+    rows = -(-len(stems) // cols)
+    out = Image.new("RGBA", (cols * cw + 10, 74 + rows * ch), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small_font = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
+    d.text((10, 8), f"The 2x2 raptor, asked for an RTS unit's style with fewer pixels: nb-pixel masters as drawn, x{S}, "
+           "not resampled,", fill="white", font=font)
+    d.text((10, 36), "each on a 2x2 footprint (the box), beside the scout and the 2x2 beetle facing south-east.",
+           fill="white", font=font)
+    for k, s in enumerate(stems):
+        x, y = 10 + (k % cols) * cw, 74 + (k // cols) * ch
+        d.rectangle((x - 5, y, x + cw - 15, y + ch - 8), fill=(146, 124, 88, 255))
+        im = pics[s]
+        d.text((x, y + 4), f"{s}: {im.width}x{im.height}", fill="white", font=small_font)
+        d.text((x, y + 24), note.get(s, ""), fill=(255, 230, 0), font=small_font)
+        foot = y + ch - 16
+        d.rectangle((x, foot - 64 * S, x + 64 * S - 1, foot - 1), outline=(120, 100, 70), width=2)
+        out.alpha_composite(im.resize((im.width * S, im.height * S), Image.NEAREST), (x, foot - im.height * S))
+        bx = x + max(im.width, 64) * S + 16
+        for ref in (sc, b2):
+            out.alpha_composite(ref.resize((ref.width * S, ref.height * S), Image.NEAREST), (bx, foot - ref.height * S))
+            bx += ref.width * S + 12
+    path = HERE / "previews" / "raptor_masters_rts.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
 if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
-    {"draw": lambda: draw(int(args[0]) if args else 1, *args[1:2]), "small": small, "sheet": lambda: sheet(*args)}.get(
+    {"draw": lambda: draw(int(args[0]) if args else 1, *args[1:3]), "small": small, "sheet": lambda: sheet(*args),
+     "extract_rts": extract_rts, "sheet_rts": lambda: sheet_rts(*args)}.get(
         cmd, lambda: print(__doc__))()

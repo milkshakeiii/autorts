@@ -92,7 +92,9 @@ RTS_GRID = "24x24"
 # nb-pixel's own guess at their grids was wrong for most (3.2 to 32 raw px a pixel; 275 to 28 px across). The
 # drawings sit on grids of 1024/N raw px. Each one's pixel, read by eye from its raw picture at full size and
 # checked against the comb of its edges (beetle1.py's drawn_grid, over 6 to 40 raw px) (Claude's read):
-RTS_PIXEL = {"rts_se_1": 10.24, "rts_se_2": 12.8, "rts_se_3": 16.0, "rts_se_4": 16.0, "rts_se_5": 32.0,
+# Two of those reads were half the pixel (12.8 for rts_se_2, 16 for rts_se_3), which mixels.py's count of runs
+# between patch edges showed: neither has runs at the half. Corrected to 25.6 and 32.
+RTS_PIXEL = {"rts_se_1": 10.24, "rts_se_2": 25.6, "rts_se_3": 32.0, "rts_se_4": 16.0, "rts_se_5": 32.0,
              "rts_se_6": 10.24, "rts_se_7": 10.24, "rts_se_8": 20.48}
 
 

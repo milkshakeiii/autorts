@@ -528,6 +528,19 @@ pub fn upgrade_line<'a>(f: &'a Faction, building: &'a str) -> Vec<&'a str> {
     v
 }
 
+/// Every melee attack reaching as far as melee does (Henry, 2026-12-09), as a
+/// faction saved before that opens. Returns how many changed.
+pub fn fix_melee_ranges(f: &mut Faction) -> usize {
+    let attacks = f.units.iter_mut().flat_map(|u| u.attacks.iter_mut()).chain(f.buildings.iter_mut().flat_map(|b| b.attacks.iter_mut()));
+    let mut n = 0;
+    for a in attacks.filter(|a| a.kind == crate::data::AttackType::Melee && a.range != crate::data::MELEE_RANGE) {
+        a.range = crate::data::MELEE_RANGE;
+        a.min_range = 0.0;
+        n += 1;
+    }
+    n
+}
+
 /// Keeps upgrades sound: a building is upgraded from one building at most, not
 /// from itself or round in a circle, and has that building's size and
 /// placement.

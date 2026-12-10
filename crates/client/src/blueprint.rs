@@ -293,13 +293,22 @@ impl Editor {
             future: Vec::new(),
         };
         e.place_missing();
+        // A file saved before melee range was fixed gets it (Henry, 2026-12-09).
+        let melee = edit::fix_melee_ranges(&mut e.faction);
         // Costs under their minimums (Terran's and Zerg's, or a file saved
         // before costs snapped) rise as it opens.
         let raised = e.changed();
-        e.dirty = raised > 0;
+        e.dirty = raised > 0 || melee > 0;
         e.message = None;
+        let mut said = Vec::new();
         if raised > 0 {
-            e.say(if raised == 1 { "1 COST RAISED TO ITS MINIMUM".to_string() } else { format!("{raised} COSTS RAISED TO THEIR MINIMUMS") });
+            said.push(if raised == 1 { "1 COST RAISED TO ITS MINIMUM".to_string() } else { format!("{raised} COSTS RAISED TO THEIR MINIMUMS") });
+        }
+        if melee > 0 {
+            said.push(format!("MELEE RANGE SET TO {} ON {melee} ATTACK{}", autorts_sim::data::MELEE_RANGE, if melee == 1 { "" } else { "S" }));
+        }
+        if !said.is_empty() {
+            e.say(said.join(". "));
         }
         e
     }
@@ -2798,6 +2807,22 @@ mod tests {
         e.left_up((at.0 + 50, at.1));
         assert!(e.faction.unit("marine").unwrap().start_count > 0);
         assert!(e.problems.iter().any(|p| p.starts_with("Marine starts in play")), "{:?}", e.problems);
+    }
+
+    /// A team saved before melee range was fixed (Henry, 2026-12-09) gets it
+    /// as it opens, so it isn't left with a problem.
+    #[test]
+    fn a_saved_team_with_a_long_melee_gets_melee_range() {
+        let replays = temp_dir("melee-range");
+        let mut f = Faction::parse(ZERG_TOML).unwrap();
+        f.units.iter_mut().find(|u| u.id == "zergling").unwrap().attacks[0].range = 0.25;
+        let path = replays.parent().unwrap().join("long_melee.toml");
+        std::fs::write(&path, f.to_toml()).unwrap();
+        let mut e = Editor::open_last(&replays);
+        e.open(&Source::File(path));
+        assert_eq!(e.faction.unit("zergling").unwrap().attacks[0].range, autorts_sim::data::MELEE_RANGE);
+        assert!(e.problems.is_empty(), "{:?}", e.problems);
+        assert!(e.message.clone().unwrap().0.contains("MELEE RANGE SET TO 0.5 ON 1 ATTACK"));
     }
 
     /// Henry, 2026-12-09: "some sort of bug happens when I fill in the 70

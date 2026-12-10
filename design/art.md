@@ -49,6 +49,13 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
   - **3x3 flier:** "a big pterodactyloid";
   - **4x4:** "the sauropod".
 - **Held and mounted weapons.** Henry: "I'm hoping the main problem with held items was holding 2 items and operating them both with 4 arms? Hopefully a two-legged 'dinosaur' with a katana should be more standard for PixelLab to deal with. And most of the rest can probably be mounted on the dinosaurs rather than held." *Claude's read,* from the 1x1 beetle: its one-handed stick hit passed from text at the first try, and its two-handed slingshot took a rig and several redraws. A thin blade may lose its outline at pixel size, as the stick did until drawn as thick as the arm holding it. A mount on the back may hide in some facings.
+- **Henry's picks** (2026-12-09), of options Claude put to him:
+  - **The gear:** "Harness, no riders". Guns are strapped to a harness or saddle and fired by the dinosaur itself.
+  - **A player's colours:** "1 skin, 2 gear": main colour 1 is the hide, main colour 2 the harness and the weapons' casings, and the team colour a band, as on the beetles.
+  - **First to draw:** "2x2 raptor".
+  - **Ranged attacks**, his changes to Claude's mounted guns: "1x1 what if it just points its wings and makes a sort of machine gun motion with no visible gun? 2x2 laser eyes, a bright beam. 3x3 cannon yes, 4x4 dual rocket launchers on like a big harness, flier: laser eyes but they're pulses isntead of a beam".
+  - **The raptor:** "Half-upright" (torso tilted up, tail down and behind, arms free to swing the sword), "Scaly", "A headband" for the team colour, and "Light harness and scabbard". Claude's picks with them: an olive-green hide with a paler belly, a brown leather harness, a black scabbard, bright yellow eyes for the laser, and the blade drawn as thick as its forearm.
+  - **Its masters:** ten drawn with nb-pixel (`raptor.py`), six facing south-east and four asked to face the viewer (they still face mostly right). They came out about 90 px across or about 45, so each is shown again 64 px across, a 2x2's footprint nose to tail (*Claude's choice*), beside the 2x2 beetle (59 px). Two headbands are too dark for the team test. They wait for Henry's pick: [`raptor_masters.png`](../art-tests/nano-banana-sprites/previews/raptor_masters.png).
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

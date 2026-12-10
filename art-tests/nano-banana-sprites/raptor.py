@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""The 2x2 raptor: the dinosaur set's first unit (design/art.md, "A dinosaur skin set").
+
+Henry, 2026-12-09: "I'm thinking 'Dinosaurs with modern weaponry' as the next set", five units, the
+2x2 "the raptor with a katana". Asked, he picked "Harness, no riders" (guns strapped on and fired
+by the dinosaur itself), "1 skin, 2 gear" (main colour 1 its hide, main colour 2 its harness and
+weapons' casings), "2x2 raptor" first, and for its ranged attack "laser eyes, a bright beam". Of
+the raptor itself: "Half-upright" (torso tilted up, tail down and behind, arms free to swing the
+sword), "Scaly", "A headband" for the team colour, and "Light harness and scabbard".
+
+So, Claude's text for it:
+
+- exactly two legs and two arms, the katana in its near (right) hand, the left hand empty;
+- the katana's blade as thick as its forearm, since the 1x1 beetle's stick lost its outline when
+  drawn thinner (design/sprite-sheets.md);
+- a flat olive-green hide (Claude's pick, as drawn; a player recolours it), a paler belly;
+- a light brown leather harness, two straps crossing its chest, the katana's black scabbard on its
+  back;
+- the headband saturated pure blue, the one blue on it, so the team mask finds it (check.team_mask);
+- bright yellow eyes, where its laser will shine from.
+
+The route is the beetles' (design/sprite-sheets.md): masters drawn with Henry's nb-pixel, Henry
+picks one, then PixelLab's eight-way turn for him to judge.
+
+    python raptor.py draw N [POSE]      # nb-pixel draws N masters (POSE: se, front)
+    python raptor.py small              # each extracted again by nb-pixel from its raw picture, SMALL px across
+    python raptor.py sheet [N=NOTE..]   # previews/raptor_masters.png: masters as drawn, and SMALL px across beside
+                                        # the scout and the 2x2 beetle
+
+nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano
+Banana budget (gen.py).
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import importlib.util
+
+from PIL import Image, ImageDraw, ImageFont
+
+from beetle1 import BEETLE2, scout
+from side_masters import NB_PIXEL, shim
+
+HERE = Path(__file__).resolve().parent
+RAW = HERE / "raw" / "raptor"
+OUT = HERE / "work" / "raptor"
+
+BODY = ("a scaly raptor dinosaur warrior with a katana. It stands half-upright on two strong legs: its body tilted up "
+        "at about forty-five degrees, its head held high, its long stiff tail reaching down and out behind it. It has "
+        "exactly two legs, each with a big curved sickle claw, and exactly two arms, long enough to hold a sword in "
+        "front of it. Its hide is smooth flat olive-green with only a few scale marks, a little paler on its belly "
+        "and throat. Bright yellow eyes. It wears a light brown leather harness: two straps crossing on its chest, "
+        "and the katana's black scabbard slung on its back. Its katana has a long slightly curved steel blade drawn "
+        "as thick as its forearm, with a whole dark outline all round, and a short black wrapped hilt. Team-colour "
+        "part: a cloth headband tied round its head, its two short tails trailing behind, saturated pure blue; no "
+        "other blue anywhere.")
+POSES = {"se": ("Standing still and ready, facing toward the lower right, so its face, its chest, its right side and "
+                "its right arm are seen, and its left arm shows on the far side of its body. Its right hand holds the "
+                "katana, blade up and slanting forward; its left hand is open and empty. Both feet on the ground, a "
+                "little apart."),
+         "front": ("Standing still and ready, turned toward the viewer and a little to the right: its face, its chest "
+                   "and belly and both arms are toward the viewer, its tail behind it. The hand on the right of the "
+                   "picture holds the katana, blade up and slanting outward; the other hand is open and empty. Both "
+                   "feet on the ground, a little apart.")}
+VIEW = ("Seen from a high three-quarter overhead view, 1-pixel dark outline. One character, nothing else: no shadow, "
+        "no ground, no text.")
+# The 2x2 beetle's masters, drawn at this hint, came out near its 60 px across (beetle2.py); nb-pixel picks its
+# own grid, and the pictures are shown as drawn, not resampled.
+GRID = "32x32"
+# Ten drawn at that hint came out about 90 px across (on a grid of 10.2 raw px) or about 45 (20.5), and nb-pixel
+# misread two grids (30 and 224 px across). The 2x2 beetle stands 59 px across facing south-east, and the
+# Megabeast, a 3x3, about 90. So each is extracted again, from its raw picture, 64 px across, a 2x2's footprint,
+# nose to tail tip (Claude's choice, for Henry to judge beside the beetle).
+SMALL = 64
+
+
+def draw(n: int, pose: str = "se") -> None:
+    """nb-pixel draws n masters: work/raptor/<pose>_<i>.png, its raw picture in raw/raptor."""
+    env = {**os.environ, "PATH": f"{shim()}{os.pathsep}{os.environ['PATH']}"}
+    RAW.mkdir(parents=True, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    i = 0
+    for _ in range(n):
+        i += 1
+        while (OUT / f"{pose}_{i}.png").exists():
+            i += 1
+        stem = f"{pose}_{i}"
+        cmd = [sys.executable, str(NB_PIXEL), "generate", f"{BODY} {POSES[pose]} {VIEW}", "--grid-hint", GRID,
+               "--pad", "0", "--keep-raw", str(RAW / f"{stem}.jpg"), "-o", str(OUT / f"{stem}.png"), "--json"]
+        r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+        print(stem, r.returncode, (r.stdout or "")[-300:], (r.stderr or "")[-300:])
+
+
+def masters() -> list[str]:
+    """Every master's stem, pose by pose, in the order drawn."""
+    return [p.stem for pose in POSES for p in sorted(OUT.glob(f"{pose}_[0-9]*.png"), key=lambda p: int(p.stem.split("_")[1]))
+            if not p.stem.endswith("_small")]
+
+
+def small() -> None:
+    """Each master extracted again by nb-pixel from its raw picture at the grid that makes it SMALL px
+    across: work/raptor/<stem>_small.png (beetle2.py's small: nb-pixel's own extract with the grid given,
+    which still fits the grid lines and samples each cell; not a resample of the extract)."""
+    spec = importlib.util.spec_from_file_location("nb_pixel", NB_PIXEL)
+    nb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nb)
+    found = nb.detect_native_period
+    for stem in masters():
+        raw, out = RAW / f"{stem}.jpg", OUT / f"{stem}_small.png"
+        im = Image.open(OUT / f"{stem}.png")
+        period = 1024 / max(im.width, im.height)
+        for _ in range(6):
+            nb.detect_native_period = lambda *a, q=period: (q, q, 1.0)
+            try:
+                nb.extract_file(raw, out, mode="sprite", pad=0)
+            finally:
+                nb.detect_native_period = found
+            im = Image.open(out)
+            w = im.crop(im.getbbox()).width
+            if w == SMALL:
+                break
+            period *= w / SMALL
+        im = Image.open(out)
+        print(out.name, f"grid {period:.2f} raw px", im.crop(im.getbbox()).size)
+
+
+def sheet(*notes: str) -> Path:
+    """Each master as drawn, x2, with its size and note (STEM=NOTE); under it, at x3 on the ground, its
+    SMALL px extract (`small`) on a 2x2 footprint, beside the scout and the 2x2 beetle facing south-east."""
+    S, B = 3, 2
+    note = dict((a.split("=", 1) + [""])[:2] for a in notes)
+    stems = masters()
+    def crop(p: Path) -> Image.Image:
+        im = Image.open(p).convert("RGBA")
+        return im.crop(im.getbbox())
+    big = {s: crop(OUT / f"{s}.png") for s in stems}
+    sml = {s: crop(OUT / f"{s}_small.png") for s in stems}
+    sc, b2 = scout(), crop(BEETLE2)
+    cols = 5
+    cw = max(max(max(im.width * B for im in big.values()), 2 * 32 * S + (sc.width + b2.width) * S + 30) + 30, 420)
+    top_h = min(max(im.height for im in big.values()), 100) * B + 50
+    low_h = max(max(im.height for im in sml.values()), b2.height) * S + 30
+    ch = top_h + low_h + 20
+    rows = -(-len(stems) // cols)
+    out = Image.new("RGBA", (cols * cw + 10, 74 + rows * ch), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small_font = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
+    d.text((10, 8), f"The 2x2 raptor: nb-pixel masters as drawn, x{B} (above), and each extracted again {SMALL} px "
+           f"across from its raw picture, x{S} (below),", fill="white", font=font)
+    d.text((10, 36), "on a 2x2 footprint (the box), beside the scout and the 2x2 beetle facing south-east. Not "
+           "resampled.", fill="white", font=font)
+    for k, s in enumerate(stems):
+        x, y = 10 + (k % cols) * cw, 74 + (k // cols) * ch
+        d.text((x, y + 4), f"{s}: {big[s].width}x{big[s].height} as drawn, {sml[s].width}x{sml[s].height} below",
+               fill="white", font=small_font)
+        d.text((x, y + 24), note.get(s, ""), fill=(255, 230, 0), font=small_font)
+        im = big[s]
+        if im.height > 100:
+            im = sml[s]
+        out.alpha_composite(im.resize((im.width * B, im.height * B), Image.NEAREST), (x, y + top_h - im.height * B))
+        gy = y + top_h + 6
+        d.rectangle((x - 5, gy, x + cw - 25, gy + low_h), fill=(146, 124, 88, 255))
+        foot = gy + low_h - 8
+        d.rectangle((x, foot - 64 * S, x + 64 * S - 1, foot - 1), outline=(120, 100, 70), width=2)
+        im = sml[s]
+        out.alpha_composite(im.resize((im.width * S, im.height * S), Image.NEAREST), (x, foot - im.height * S))
+        bx = x + 64 * S + 16
+        for ref in (sc, b2):
+            out.alpha_composite(ref.resize((ref.width * S, ref.height * S), Image.NEAREST), (bx, foot - ref.height * S))
+            bx += ref.width * S + 12
+    path = HERE / "previews" / "raptor_masters.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+if __name__ == "__main__":
+    cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+    {"draw": lambda: draw(int(args[0]) if args else 1, *args[1:2]), "small": small, "sheet": lambda: sheet(*args)}.get(
+        cmd, lambda: print(__doc__))()

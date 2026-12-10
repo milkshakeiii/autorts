@@ -30,6 +30,10 @@ picks one, then PixelLab's eight-way turn for him to judge.
     python raptor.py extract_rts        # each extracted again on its own pixel (RTS_PIXEL), not nb-pixel's guess
     python raptor.py sheet_rts [N=NOTE..]  # previews/raptor_masters_rts.png: the RTS round as drawn, beside the
                                            # scout and the 2x2 beetle
+    python raptor.py draw N se real     # the beetles' round: N masters from REAL_BODY, the beetles' recipe
+    python raptor.py cut_real           # each cut by mixels.py: as drawn, and CUT_WIDTHS px across
+    python raptor.py sheet_real [N=NOTE..]  # previews/raptor_masters_real.png: the cuts beside the scout and the
+                                            # 2x2 beetle
 
 nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano
 Banana budget (gen.py).
@@ -96,6 +100,21 @@ RTS_GRID = "24x24"
 # between patch edges showed: neither has runs at the half. Corrected to 25.6 and 32.
 RTS_PIXEL = {"rts_se_1": 10.24, "rts_se_2": 25.6, "rts_se_3": 32.0, "rts_se_4": 16.0, "rts_se_5": 32.0,
              "rts_se_6": 10.24, "rts_se_7": 10.24, "rts_se_8": 20.48}
+# Henry, after the RTS round: "well we want to match the style of the beetles. what did we use for those? those
+# have 1-pixel dark outline, right?" The beetles' recipe was the first round's: nb-pixel's own prompt, the text
+# ending in VIEW (the outline), a 32x32 hint, then cut to the unit's size from the raw picture. Beetles have no
+# faces, and the first round's raptors had big eyes and grins (Claude's read: what read as cartoony). So the
+# beetles' round keeps that recipe and asks only for a serious animal's face. Its masters are cut by mixels.py,
+# the patch extractor, which reads each drawing's own pixel and keeps thin lines when cutting smaller (Henry:
+# "Yes, redraw it").
+REAL_BODY = BODY.replace(
+    "Bright yellow eyes.",
+    "Realistic raptor proportions: a long narrow head with small narrow yellow eyes; its mouth is closed and it "
+    "has no expression, a serious, realistic animal, not a cartoon character.")
+# Henry found the first round "all too big" at 64 px across. The 2x2 beetle is 59 across, a compact body; the
+# raptor's tail takes a third of its width. So each is cut 56 and 48 px across, nose to tail tip, for him to
+# judge the size too (Claude's numbers).
+CUT_WIDTHS = (56, 48)
 
 
 def draw(n: int, pose: str = "se", rnd: str = "") -> None:
@@ -104,7 +123,8 @@ def draw(n: int, pose: str = "se", rnd: str = "") -> None:
     env = {**os.environ, "PATH": f"{shim()}{os.pathsep}{os.environ['PATH']}"}
     RAW.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    text = f"{RTS_BODY} {POSES[pose]} {STYLE} {VIEW}" if rnd == "rts" else f"{BODY} {POSES[pose]} {VIEW}"
+    text = (f"{RTS_BODY} {POSES[pose]} {STYLE} {VIEW}" if rnd == "rts" else
+            f"{REAL_BODY} {POSES[pose]} {VIEW}" if rnd == "real" else f"{BODY} {POSES[pose]} {VIEW}")
     grid = RTS_GRID if rnd == "rts" else GRID
     pre = f"{rnd}_" if rnd else ""
     i = 0
@@ -260,8 +280,81 @@ def sheet_rts(*notes: str) -> Path:
     return path
 
 
+def real_stems() -> list[str]:
+    return [p.stem for p in sorted(OUT.glob("real_se_[0-9]*.png"), key=lambda p: int(p.stem.split("_")[2]))
+            if p.stem.count("_") == 2]
+
+
+def cut_real() -> None:
+    """Each of the beetles' round cut by mixels.py from its raw picture: on its own pixel
+    (work/raptor/real_se_<i>.png, over nb-pixel's), and CUT_WIDTHS px across (real_se_<i>_<w>.png). One drawn
+    no wider than a width is kept as drawn there: cutting it wider would make some pixels two."""
+    import mixels
+    for s in real_stems():
+        raw = RAW / f"{s}.jpg"
+        r = mixels.extract(raw)
+        r["sprite"].save(OUT / f"{s}.png")
+        line = [f"{s}: pixel {r['pixel']:.2f}, {r['sprite'].size[0]}x{r['sprite'].size[1]}"]
+        for w in CUT_WIDTHS:
+            c = r["sprite"] if r["sprite"].size[0] <= w else mixels.extract(raw, width=w)["sprite"]
+            c.save(OUT / f"{s}_{w}.png")
+            line.append(f"{c.size[0]}x{c.size[1]}")
+        print(", ".join(line))
+
+
+def sheet_real(*notes: str) -> Path:
+    """The beetles' round: each master as drawn (x2, or x1 past 100 px), then cut CUT_WIDTHS px across at x4 on
+    the ground, beside the scout and the 2x2 beetle at x4, with its note (STEM=NOTE)."""
+    S, B = 4, 2
+    note = dict((a.split("=", 1) + [""])[:2] for a in notes)
+    stems = real_stems()
+    def crop(p: Path) -> Image.Image:
+        im = Image.open(p).convert("RGBA")
+        return im.crop(im.getbbox())
+    sc, b2 = scout(), crop(BEETLE2)
+    cuts = {s: [crop(OUT / f"{s}_{w}.png") for w in CUT_WIDTHS] for s in stems}
+    drawn = {s: crop(OUT / f"{s}.png") for s in stems}
+    cw = (sum(max(im.width for im in [c[k] for c in cuts.values()]) for k in range(len(CUT_WIDTHS))) * S
+          + (sc.width + b2.width) * S + 40 * (len(CUT_WIDTHS) + 2))
+    dw = max((im.width * (B if im.width <= 100 else 1)) for im in drawn.values()) + 20
+    lh = max(max(max(c.height for c in cs) for cs in cuts.values()), b2.height) * S + 50
+    dh = max((im.height * (B if im.width <= 100 else 1)) for im in drawn.values()) + 50
+    rh = max(lh, dh) + 10
+    out = Image.new("RGBA", (dw + cw + 30, 80 + len(stems) * rh), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small_font = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
+    d.text((10, 8), "The 2x2 raptor in the beetles' recipe, a serious face asked for. Left: as drawn, cut on its own "
+           "pixel by the patch extractor (x2).", fill="white", font=font)
+    d.text((10, 36), f"Right, x{S}: cut {' and '.join(map(str, CUT_WIDTHS))} px across, nose to tail (or as drawn, if "
+           "smaller), beside the scout and the 2x2 beetle. Not resampled.", fill="white", font=font)
+    y = 74
+    for s in stems:
+        im = drawn[s]
+        k = B if im.width <= 100 else 1
+        d.text((10, y + 4), f"{s}: {im.width}x{im.height} as drawn", fill="white", font=small_font)
+        d.text((10, y + 24), note.get(s, ""), fill=(255, 230, 0), font=small_font)
+        out.alpha_composite(im.resize((im.width * k, im.height * k), Image.NEAREST), (10, y + rh - 10 - im.height * k))
+        x = dw + 20
+        d.rectangle((x - 5, y, out.width - 10, y + rh - 4), fill=(146, 124, 88, 255))
+        foot = y + rh - 12
+        for w, c in zip(CUT_WIDTHS, cuts[s]):
+            what = "as drawn" if c.size == drawn[s].size else f"{w} across"
+            d.text((x, y + 4), f"{what}: {c.width}x{c.height}", fill="white", font=small_font)
+            out.alpha_composite(c.resize((c.width * S, c.height * S), Image.NEAREST), (x, foot - c.height * S))
+            x += max(cc[CUT_WIDTHS.index(w)].width for cc in cuts.values()) * S + 40
+        for ref in (sc, b2):
+            out.alpha_composite(ref.resize((ref.width * S, ref.height * S), Image.NEAREST), (x, foot - ref.height * S))
+            x += ref.width * S + 20
+        y += rh
+    path = HERE / "previews" / "raptor_masters_real.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
 if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
     {"draw": lambda: draw(int(args[0]) if args else 1, *args[1:3]), "small": small, "sheet": lambda: sheet(*args),
-     "extract_rts": extract_rts, "sheet_rts": lambda: sheet_rts(*args)}.get(
+     "extract_rts": extract_rts, "sheet_rts": lambda: sheet_rts(*args), "cut_real": cut_real,
+     "sheet_real": lambda: sheet_real(*args)}.get(
         cmd, lambda: print(__doc__))()

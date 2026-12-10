@@ -6,7 +6,10 @@ gaits the template gets wrong.
 
     python anim_raptor.py stance             # the standing pictures: five facings as turned, the west side mirrored
     python anim_raptor.py import             # the standing pictures as a PixelLab character
-    python anim_raptor.py walk [DIR ...] [rN]  # PixelLab's walking template; default the 5 facings; rN a reroll
+    python anim_raptor.py walk [DIR ...] [rN] [text]  # PixelLab's walking template; default the 5 facings; rN a
+                                             # reroll beside the first; text PixMiniMax from MOTION, FACES's words first
+    python anim_raptor.py compare DIR rN..   # previews/raptor_walk_<DIR>.gif: that facing's walks side by side
+                                             # ("first" for the first), each with how straight it faces
     python anim_raptor.py fetch              # download the character's ZIP
     python anim_raptor.py gif KIND           # previews/raptor_<kind>.gif, all eight facings, the west side mirrored
     python anim_raptor.py team KIND          # the team colour's pixels in each facing's frames (does it flicker?)
@@ -15,6 +18,7 @@ from __future__ import annotations
 
 import re
 import sys
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -37,7 +41,37 @@ P.TEMPLATE[UNIT] = "mannequin"  # two legs, as the scout's and the 1x1 beetle's
 # run_pl.py looks up a walk text for every unit; the walking template doesn't use it, a walk from text would.
 P.MOTION[UNIT] = ("walking forward on its two legs with even steps, legs alternating, its body level, its head "
                   "steady and its tail held out behind it, the katana held still in its hand")
-USE = {"walk": {"*": ""}}
+# Henry, of the walk: "south is not walking into the camera, it isn't south. other than that they pass". On the
+# 1x1 beetle the template's rerolls kept turning it, and a walk from text that said how it faces held (anim_beetle1.py
+# WALKS: r7). So south is drawn again both ways: r2 and r3 the template, r4 and r5 from text with FACES's words.
+# The text leaves the tail out: facing south it should hide behind the body, and what the text names may appear.
+FACES = {"south": ("It faces the viewer straight on and walks straight toward the viewer, down the picture, and keeps "
+                   "facing the viewer: its face, chest and belly stay toward the viewer, its two legs step toward the "
+                   "viewer one after the other, and it never turns to either side. ")}
+SOUTH_MOTION = ("It walks on its two legs with even steps, legs alternating, its body level and its head steady, the "
+                "katana held still in its hand.")
+WALKS = {"": "template", "r2": "template, reroll", "r3": "template, reroll", "r4": "text", "r5": "text"}
+_DIR = threading.local()  # the facing being drawn, for FACES
+
+
+def _body(unit: str, kind: str, mode: str, tag: str = "") -> dict:
+    if unit != UNIT or kind != "walk" or mode != "pixminimax":
+        return _orig(unit, kind, mode, tag)
+    d = getattr(_DIR, "d", "")
+    text = FACES[d] + SOUTH_MOTION if d in FACES else P.MOTION[UNIT]
+    return {"mode": "pixminimax", "action_description": text, "frame_count": 8, "keep_first_frame": False}
+
+
+_orig, P.anim_body = P.anim_body, _body
+# Claude's pick of south's five walks (compare south ...), for Henry to judge: r4, from text. Straight on average
+# (Claude's measure, standing 0.62): r2 0.65, r4 0.63, r5 0.61, r3 0.55, the first 0.49. Claude's read of the frames:
+# r4 keeps its face, chest and katana toward the viewer in most of them; r2 turns a little in some, and r5 swings
+# its tail and katana from side to side.
+USE = {"walk": {"*": "", "south": "r4"}}
+# A facing that plays another facing's draw. Henry, after the south walk: "honestly I think that south can become
+# southeast. the southeast one is more like east". So the first south walk plays facing south-east (and, mirrored,
+# south-west), from south-east's standing picture.
+DRAWN_AS = {"walk": {"south-east": ("south", "")}}
 GIFS = {"walk": ("walk, PixelLab's walking template", 0, 3)}
 
 
@@ -70,12 +104,72 @@ def import_char(route: str = ROUTE) -> None:
     print("imported", r["character_id"], r.get("usage"), j.get("usage"))
 
 
-def walk(directions: list[str] | None = None, tag: str = "") -> None:
-    """PixelLab's walking template (run_pl.py's pixminimax-walking). A tag (rN) draws a reroll beside the first."""
+def walk(directions: list[str] | None = None, tag: str = "", mode: str = "pixminimax-walking") -> None:
+    """PixelLab's walking template (run_pl.py's pixminimax-walking); with mode pixminimax, PixMiniMax from text
+    (FACES's words, then the walk). A tag (rN) draws a reroll beside the first."""
     import_char()
     for d in directions or DIRS5:
-        print(P.animate(UNIT, ROUTE, "walk", "pixminimax-walking", [d], tag=tag))
+        _DIR.d = d
+        print(P.animate(UNIT, ROUTE, "walk", mode, [d], tag=tag))
     P.fetch(UNIT, ROUTE)
+
+
+def straight(a: np.ndarray) -> float:
+    """How well an outline matches its own left-right flip, at the best axis (beetle2.py's symmetry)."""
+    m = a[..., 3] > 128
+    xs = np.nonzero(m.any(0))[0]
+    m = m[:, xs.min():xs.max() + 1]
+    best = 0.0
+    for s in range(-3, 4):
+        f = np.roll(m[:, ::-1], s, axis=1)
+        best = max(best, (m & f).sum() / max((m | f).sum(), 1))
+    return float(best)
+
+
+def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5) -> Path:
+    """One facing's walks side by side, each from that facing's standing picture, each named with how straight
+    its frames face on average and how well its first and last frames sit on the standing picture (Claude's
+    measures). A tag FACING/TAG takes that facing's draw instead."""
+    c = ck.load_char(UNIT, ROUTE)
+    s = np.asarray(Image.open(STANCE / f"{facing}.png").convert("RGBA"))
+    reps = 4
+    cols = []
+    for spec in tags:
+        src, t = spec.split("/") if "/" in spec else (facing, spec)
+        t = "" if t == "first" else t
+        anim = c["anims"][(key("walk", t), src)]
+        ox, oy = ck._place_anim(s, anim)
+        held = np.zeros_like(anim[0])
+        held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
+        st = np.mean([straight(f) for f in anim])
+        fit = (overlap(held, anim[0]) + overlap(held, anim[-1])) / 2
+        what = f"{t or 'first'}: {WALKS[t]}" + (f", drawn {src}" if src != facing else "")
+        print(f"{what}, straight {st:.2f} on average (standing {straight(s):.2f}), on the standing picture {fit:.2f}")
+        cols.append((f"{what}, straight {st:.2f}", [held] * hold + anim * reps))
+    H = max(f[0].shape[0] for _, f in cols)
+    W = max(f[0].shape[1] for _, f in cols)
+    TOP, PAD = 22, 6
+    cw, ch = max(W * scale, 230), H * scale + TOP
+    big = ck.soldier.font(15)
+    out = []
+    for t in range(len(cols[0][1])):
+        im = Image.new("RGB", (len(cols) * (cw + PAD) + PAD, ch + 2 * PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        k = 0 if t < hold else (t - hold) % 8 + 1
+        dr.text((PAD, 4), f"2x2 raptor: walk facing {facing}, frame {k}. x{scale}, 10 fps", fill=(240, 240, 240),
+                font=big)
+        for i, (name, seq) in enumerate(cols):
+            x0, y0 = PAD + i * (cw + PAD), 26 + PAD
+            dr.text((x0 + 2, y0 + 2), name, fill=(200, 200, 160), font=big)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=ck.GROUND)
+            f = seq[t]
+            b = ck.up(f, scale)
+            im.paste(b, (x0 + (cw - f.shape[1] * scale) // 2, y0 + TOP + (H - f.shape[0]) * scale // 2), b)
+        out.append(im)
+    p = HERE / "previews" / f"raptor_walk_{facing}.gif"
+    ck.save_gif(out, p, 1000 // ck.FPS)
+    print(p, out[0].size, len(out), "frames")
+    return p
 
 
 def key(kind: str, tag: str) -> str:
@@ -88,19 +182,27 @@ def frames(kind: str) -> dict:
     c = ck.load_char(UNIT, ROUTE)
     out = {}
     for d in ck.DIRS:
-        src = d if (key(kind, USE[kind].get(d, USE[kind]["*"])), d) in c["anims"] else ck.MIRROR_OF.get(d)
-        tag = USE[kind].get(src, USE[kind]["*"]) if src else ""
-        if src is None or (key(kind, tag), src) not in c["anims"]:
+        base = ck.MIRROR_OF.get(d, d)  # the west side is always the east side mirrored, as its standing pictures are
+        src, tag = DRAWN_AS.get(kind, {}).get(base, (base, USE[kind].get(base, USE[kind]["*"])))
+        if (key(kind, tag), src) not in c["anims"]:
             continue
         anim = c["anims"][(key(kind, tag), src)]
-        s = np.asarray(Image.open(STANCE / f"{src}.png").convert("RGBA"))
+        s = np.asarray(Image.open(STANCE / f"{base}.png").convert("RGBA"))
         ox, oy = ck._place_anim(s, anim, ends_standing=kind != "death")
         held = np.zeros_like(anim[0])
         held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
-        if src != d:
+        if base != d:
             anim, held = [f[:, ::-1] for f in anim], held[:, ::-1]
-        out[d] = (held, anim, (d if src == d else f"{d} ({ck.SHORT[src]} flipped)") + (f" [{tag}]" if tag else ""))
+        name = d + (f" ({ck.SHORT[base]} flipped)" if base != d else "") + (f" [{ck.SHORT[src]}'s walk]" if src != base
+                                                                            else "") + (f" [{tag}]" if tag else "")
+        out[d] = (held, anim, name)
     return out
+
+
+def overlap(held: np.ndarray, f: np.ndarray) -> float:
+    """How much of the standing picture's outline a frame covers where it's placed (intersection over union)."""
+    a, b = held[..., 3] > 128, f[..., 3] > 128
+    return float((a & b).sum() / max((a | b).sum(), 1))
 
 
 def gif(kind: str, scale: int = 4, hold: int = 5) -> Path | None:
@@ -152,12 +254,15 @@ def team(kind: str) -> None:
         edge = [i + 1 for i, f in enumerate(anim) if f[..., 3].any() and (
             f[0, :, 3].any() or f[-1, :, 3].any() or f[:, 0, 3].any() or f[:, -1, 3].any())]
         print(f"{name:12s} canvas {anim[0].shape[1]}x{anim[0].shape[0]} standing {n0}, frames {ns}, "
-              f"touches the edge in {edge or 'none'}")
+              f"touches the edge in {edge or 'none'}; the standing picture against the first and last frames "
+              f"{overlap(held, anim[0]):.2f}, {overlap(held, anim[-1]):.2f}")
 
 
 if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
     {"stance": stance, "import": import_char,
-     "walk": lambda: walk([a for a in args if a in P.DIRS8] or None, next((a for a in args if REROLL.match(a)), "")),
+     "walk": lambda: walk([a for a in args if a in P.DIRS8] or None, next((a for a in args if REROLL.match(a)), ""),
+                        "pixminimax" if "text" in args else "pixminimax-walking"),
+     "compare": lambda: compare(args[0], args[1:]),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0]),
      "team": lambda: team(args[0])}.get(cmd, lambda: print(__doc__))()

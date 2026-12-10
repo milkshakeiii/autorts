@@ -280,6 +280,10 @@ pub struct Game {
     pub heights: Vec<u8>,
     /// This tick's hits, which all land together at its end.
     pub(crate) pending_hits: Vec<(Target, crate::data::AttackType, i64, Vec<crate::combat::EffectRules>)>,
+    /// The rule before 2026-12-09, for replays recorded under it: training,
+    /// research, upgrades and morphs could spend what's promised to
+    /// buildings whose workers are on the way.
+    pub spends_promised: bool,
 }
 
 fn find_index<T>(v: &[T], f: impl Fn(&T) -> bool) -> Option<usize> {
@@ -455,6 +459,7 @@ impl Game {
             vision,
             heights,
             pending_hits: Vec::new(),
+            spends_promised: false,
         };
         for (pi, &fi) in player_factions.iter().enumerate() {
             let id = pi as u8 + 1;
@@ -677,7 +682,7 @@ impl Game {
         }
         self.has_buildings(b.owner, &self.units[kind].requires)?;
         let cost = self.units[kind].cost;
-        if !self.player(b.owner).can_afford(cost) {
+        if !self.can_spend(b.owner, cost) {
             return Err(Refusal::CantAfford);
         }
         Ok(cost)
@@ -716,7 +721,7 @@ impl Game {
             matter: r.cost.matter + r.cost_per_level.matter * (level - 1),
             energy: r.cost.energy + r.cost_per_level.energy * (level - 1),
         };
-        if !self.player(owner).can_afford(cost) {
+        if !self.can_spend(owner, cost) {
             return Err(Refusal::CantAfford);
         }
         Ok((index, level, cost))
@@ -751,7 +756,7 @@ impl Game {
         }
         self.has_buildings(b.owner, &self.building_kinds[into].requires)?;
         let cost = self.building_kinds[into].cost;
-        if !self.player(b.owner).can_afford(cost) {
+        if !self.can_spend(b.owner, cost) {
             return Err(Refusal::CantAfford);
         }
         Ok(cost)
@@ -819,6 +824,18 @@ impl Game {
             }
         }
         r
+    }
+
+    /// Whether a player can spend this and still have what's promised to
+    /// buildings their workers are on the way to start: training, research,
+    /// upgrades and new buildings all leave that alone (Henry, 2026-12-09),
+    /// as the screen shows it spent.
+    pub fn can_spend(&self, owner: u8, c: Cost) -> bool {
+        if self.spends_promised {
+            return self.player(owner).can_afford(c);
+        }
+        let p = self.promised(owner);
+        self.player(owner).can_afford(Cost { matter: c.matter + p.matter, energy: c.energy + p.energy })
     }
 
     /// What a player has to spend: their matter and energy less what's
@@ -1716,6 +1733,26 @@ mod tests {
         g.order_build(1, depot, x, y).unwrap();
         let cost = g.building_kinds[depot].cost;
         assert_eq!(g.spendable(1), (matter - cost.matter as u64, energy - cost.energy as u64));
+    }
+
+    /// Asked whether training, research and upgrades should leave alone what's
+    /// promised to buildings on the way, Henry said "yes" (2026-12-09).
+    #[test]
+    fn training_leaves_whats_promised_alone() {
+        let mut g = Game::demo();
+        g.step();
+        let depot = g.building_kind_index(0, "supply_depot").unwrap();
+        let scv = g.unit_kind_index(0, "scv").unwrap();
+        let cc = g.buildings.iter().find(|b| b.owner == 1).unwrap().id;
+        // Enough for the depot and not an SCV besides.
+        let need = g.building_kinds[depot].cost.matter as u64 + g.units[scv].cost.matter as u64;
+        g.player_mut(1).matter_milli = (need - 1) * MILLI;
+        let (x, y) = spot(&g, 1, depot);
+        g.order_build(1, depot, x, y).unwrap();
+        assert!(matches!(g.check_train(cc, scv), Err(Refusal::CantAfford)));
+        // A replay recorded under the old rule spends it.
+        g.spends_promised = true;
+        assert!(g.check_train(cc, scv).is_ok());
     }
 
     #[test]

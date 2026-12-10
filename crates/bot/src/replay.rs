@@ -9,7 +9,7 @@
 //!
 //! ```text
 //! # Auto-RTS replay. ...
-//! replay 1
+//! replay 2
 //! build abc1234
 //! started 1765000000
 //! setup factions=zerg,terran bots=v0,tactics seed=8128 minutes=0
@@ -212,6 +212,9 @@ pub struct End {
     pub hash: u64,
 }
 
+/// The replay format this game writes.
+pub const VERSION: u32 = 2;
+
 /// A whole match: its setup, the people in it, and what they did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Replay {
@@ -222,6 +225,10 @@ pub struct Replay {
     pub end: Option<End>,
     /// Which version of the game recorded it.
     pub build: String,
+    /// The replay format: 1 before 2026-12-09, when training, research,
+    /// upgrades and morphs could still spend what's promised to buildings on
+    /// the way; 2 since.
+    pub version: u32,
     /// When it started, in seconds since 1970.
     pub started: u64,
 }
@@ -229,13 +236,13 @@ pub struct Replay {
 impl Replay {
     /// A replay of a match between bots: its setup alone.
     pub fn of_setup(setup: Setup) -> Replay {
-        Replay { setup, humans: Vec::new(), entries: Vec::new(), end: None, build: String::new(), started: 0 }
+        Replay { setup, humans: Vec::new(), entries: Vec::new(), end: None, build: String::new(), started: 0, version: VERSION }
     }
 
     /// The lines before the orders.
     fn head(&self) -> String {
         let mut s = String::from("# Auto-RTS replay. Watch it with: autorts --replay THIS_FILE (or drop this file on autorts.exe)\n");
-        s += "replay 1\n";
+        s += &format!("replay {}\n", self.version);
         s += &format!("build {}\n", if self.build.is_empty() { "unknown" } else { &self.build });
         s += &format!("started {}\n", self.started);
         s += &format!("setup {}\n", self.setup.to_line());
@@ -311,11 +318,10 @@ impl Replay {
         for (n, line) in lines.iter().enumerate() {
             let (first, rest) = line.split_once(' ').unwrap_or((line, ""));
             match first {
-                "replay" => {
-                    if rest.trim() != "1" {
-                        return Err(format!("replay version {rest} is newer than this game"));
-                    }
-                }
+                "replay" => match rest.trim().parse::<u32>() {
+                    Ok(v @ 1..=VERSION) => r.version = v,
+                    _ => return Err(format!("replay version {rest} is newer than this game")),
+                },
                 "build" => r.build = rest.trim().to_string(),
                 "started" => r.started = rest.trim().parse().unwrap_or(0),
                 "setup" | "faction" => {}
@@ -376,7 +382,9 @@ pub struct Runner {
 
 impl Runner {
     pub fn new(replay: Replay) -> Result<Runner, String> {
-        let (game, bots) = replay.setup.start()?;
+        let (mut game, bots) = replay.setup.start()?;
+        // Recorded under the rule before 2026-12-09.
+        game.spends_promised = replay.version < 2;
         Ok(Runner { game, bots, replay, next: 0 })
     }
 
@@ -427,7 +435,7 @@ impl Recorder {
     /// that file as it goes; if the file can't be made, it's kept in memory only.
     pub fn new(setup: Setup, humans: Vec<u8>, build: &str, path: Option<&Path>) -> Recorder {
         let started = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let replay = Replay { setup, humans, entries: Vec::new(), end: None, build: build.to_string(), started };
+        let replay = Replay { setup, humans, entries: Vec::new(), end: None, build: build.to_string(), started, version: VERSION };
         let mut file = path.and_then(|p| File::create(p).ok());
         if let Some(f) = file.as_mut() {
             let _ = f.write_all(replay.head().as_bytes());

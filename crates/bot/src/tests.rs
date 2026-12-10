@@ -286,12 +286,20 @@ fn replays_read_back_what_they_wrote() {
         Entry { tick: 31, player: 1, command: Command::Job { workers: vec![3, 8, 12], resource: Resource::Matter } },
         Entry { tick: 400, player: 1, command: Command::Scout { units: vec![17] } },
     ];
-    let r = Replay { setup: setup.clone(), humans: vec![1], entries: orders, end: Some(End { tick: 500, winner: None, hash: 0xfeed }), build: "abc1234".into(), started: 1_765_000_000 };
+    let r = Replay { setup: setup.clone(), humans: vec![1], entries: orders, end: Some(End { tick: 500, winner: None, hash: 0xfeed }), build: "abc1234".into(), started: 1_765_000_000, version: crate::replay::VERSION };
     let text = r.to_text();
     assert!(text.contains("\n5 1 build spawning_pool 12 -3\n"), "{text}");
     assert!(text.contains("\n31 1 job matter 3 8 12\n"), "{text}");
     assert!(text.ends_with("end 500 left hash 000000000000feed\n"), "{text}");
-    assert_eq!(Replay::parse(&text), Ok(r));
+    assert_eq!(Replay::parse(&text), Ok(r.clone()));
+    // Format 2 since spending left what's promised alone (2026-12-09); a
+    // format 1 replay plays by the rule it was recorded under.
+    assert!(text.contains("\nreplay 2\n"), "{text}");
+    let old = Replay::parse(&text.replace("\nreplay 2\n", "\nreplay 1\n")).unwrap();
+    assert_eq!(old.version, 1);
+    assert!(crate::replay::Runner::new(old).unwrap().game.spends_promised);
+    assert!(!crate::replay::Runner::new(r).unwrap().game.spends_promised);
+    assert!(Replay::parse(&text.replace("\nreplay 2\n", "\nreplay 3\n")).is_err(), "newer than this game");
     // A bot match's setup line alone.
     let bots = Replay::parse("factions=terran,zerg bots=v0,ref0 seed=3 minutes=40\n").unwrap();
     assert_eq!((bots.setup.seed, bots.humans.len(), bots.entries.len()), (3, 0, 0));

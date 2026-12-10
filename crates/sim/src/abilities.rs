@@ -210,7 +210,7 @@ impl Game {
             self.has_buildings(owner, &self.units[into].requires.clone())?;
             (self.units[into].cost, self.units[into].build_ticks)
         };
-        if !self.player(owner).can_afford(cost) {
+        if !self.can_spend(owner, cost) {
             return Err(Refusal::CantAfford);
         }
         let extra = self.units[into].supply2 as i64 - self.units[kind].supply2 as i64;

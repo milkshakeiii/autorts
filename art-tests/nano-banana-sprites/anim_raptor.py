@@ -18,6 +18,8 @@ gaits the template gets wrong.
     python anim_raptor.py gif KIND           # previews/raptor_<kind>.gif, all eight facings, the west side mirrored
     python anim_raptor.py team KIND          # the team colour's pixels in each facing's frames (does it flicker?)
     python anim_raptor.py lift [KIND]        # how high each frame's feet leave the ground; the game's in-air frames
+    python anim_raptor.py hand               # previews/raptor_hand.gif: facing south-east, each kind as drawn and
+                                             # with the hand outlined (outline)
 """
 from __future__ import annotations
 
@@ -28,6 +30,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
+from scipy import ndimage
 
 import check as ck
 import pl
@@ -169,7 +172,7 @@ _orig, P.anim_body = P.anim_body, _body
 # The jump: the first, and r3 facing south (compare jump south first r2 r3). Claude's read: r2 and r3 keep the whole
 # katana. r3 rises 13 px over four frames in the air (Claude's measure, lift), near the other facings' 13 to 17; r2
 # hops 12 px for three. Facing north the lowest pixel lifts 5 px, but that's the tail, which hangs below the feet
-# there; the feet clear the ground by about 8 (Claude's read). Claude's picks, for Henry to judge.
+# there; the feet clear the ground by about 8 (Claude's read). Claude's picks; Henry: "it passes".
 USE = {"walk": {"*": "", "south": "r4"}, "melee": {"*": ""}, "death": {"*": "r2"},
        "ranged": {"*": "r2", "south": "r3", "north-east": "r5"},
        "special": {"*": "", "north": "r3"}, "work": {"*": ""}, "jump": {"*": "", "south": "r3"}}
@@ -302,9 +305,52 @@ def key(kind: str, tag: str) -> str:
     return ck.canon(f"{kind}_pixminimax" + (f"_{tag}" if tag else ""))
 
 
-def frames(kind: str) -> dict:
+# Henry, of every animation (2026-12-10), the pixels by the katana's grip: "are they supposed to be a hand? can we
+# give them some dark outline marks so that they look like part of the sprite? they don't read as part of the sprite
+# to me right now, just weird pixels". They are its hand, facing south-east (and south-west, mirrored): a patch of
+# skin cut off from the body by the blade, drawn with no outline where it meets the background (Claude's read). He
+# offered the fix himself, so it's done by script, as the 1x1 beetle's antennae were (anim_beetle1.py fix_antennae;
+# design/rigging.md: no hand edits otherwise). Facing south-east, the facing that draws the hand bare, every pixel
+# of skin that meets the background, above the feet, gets a ring of the picture's own outline colour. Claude's
+# tries, by eye: outlining bare skin in every facing also thickened the toes where they meet the ground, in
+# animations Henry had passed; outlining only small patches of skin, or only skin near the blade, missed the hand
+# where it reaches out from the body or away from the blade. The other facings draw their hands outlined. The frames
+# as drawn are kept; frames() outlines them as it loads them.
+OUTLINED = {"south-east"}
+FEET = 6  # the bottom rows left as drawn, where the toes meet the ground
+
+
+def skin(f: np.ndarray) -> np.ndarray:
+    """The raptor's green skin: opaque, green over red and blue, lighter than its dark outline."""
+    a = f[..., :3].astype(int)
+    lum = a @ [0.299, 0.587, 0.114]
+    return (f[..., 3] > 128) & (a[..., 1] >= a[..., 0]) & (a[..., 1] > 1.3 * a[..., 2]) & (lum > 60)
+
+
+def outline(f: np.ndarray) -> np.ndarray:
+    """A dark outline round the skin where it meets the background, above the feet (OUTLINED above)."""
+    op = f[..., 3] > 128
+    if not op.any():
+        return f
+    pad = np.pad(op, 1)
+    edge = op & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])
+    bare = skin(f) & edge
+    bare[np.nonzero(op.any(1))[0].max() - FEET + 1:] = False
+    ring = ndimage.binary_dilation(bare, np.ones((3, 3), bool)) & ~op
+    if not ring.any():
+        return f
+    dark = edge & (f[..., :3].astype(int) @ [0.299, 0.587, 0.114] < 55)
+    cs, cnt = np.unique(f[dark][:, :3], axis=0, return_counts=True)  # the picture's commonest outline colour
+    out = f.copy()
+    out[ring, :3] = cs[cnt.argmax()]
+    out[ring, 3] = 255
+    return out
+
+
+def frames(kind: str, fix: bool = True) -> dict:
     """Each of the eight facings' frames, from the draw USE picks; the west side mirrored where it isn't drawn.
-    Each with its standing picture placed on the animation's canvas, and its name."""
+    Each with its standing picture placed on the animation's canvas, and its name. With fix, the hand outlined
+    (outline)."""
     c = ck.load_char(UNIT, ROUTE)
     out = {}
     for d in ck.DIRS:
@@ -314,6 +360,10 @@ def frames(kind: str) -> dict:
             continue
         anim = c["anims"][(key(kind, tag), src)]
         s = np.asarray(Image.open(STANCE / f"{base}.png").convert("RGBA"))
+        if fix and src in OUTLINED:  # the draw's own facing: the south-east walk is drawn facing south
+            anim = [outline(f) for f in anim]
+        if fix and base in OUTLINED:
+            s = outline(s)
         ox, oy = ck._place_anim(s, anim, ends_standing=kind != "death")
         held = np.zeros_like(anim[0])
         held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
@@ -384,6 +434,39 @@ def team(kind: str) -> None:
               f"{overlap(held, anim[0]):.2f}, {overlap(held, anim[-1]):.2f}")
 
 
+def hand(facing: str = "south-east", scale: int = 4, hold: int = 5) -> Path:
+    """Each kind facing south-east as drawn (top) and with the hand outlined (below), side by side."""
+    kinds = [k for k in GIFS if k in USE]
+    cols = []
+    for k in kinds:
+        a, b = frames(k, fix=False)[facing], frames(k)[facing]
+        cols.append((k, [a[0]] * hold + a[1] * 2, [b[0]] * hold + b[1] * 2))
+    H = max(c[1][0].shape[0] for c in cols)
+    W = max(c[1][0].shape[1] for c in cols)
+    TOP, PAD = 22, 6
+    cw, ch = W * scale, H * scale + TOP
+    big = ck.soldier.font(15)
+    out = []
+    for t in range(len(cols[0][1])):
+        im = Image.new("RGB", (len(cols) * (cw + PAD) + PAD, 2 * (ch + PAD) + PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        dr.text((PAD, 4), f"2x2 raptor facing {facing}: as drawn (top), the hand outlined (below). x{scale}, 10 fps",
+                fill=(240, 240, 240), font=big)
+        for i, (k, a, b) in enumerate(cols):
+            for r, seq in enumerate((a, b)):
+                x0, y0 = PAD + i * (cw + PAD), 26 + PAD + r * (ch + PAD)
+                dr.text((x0 + 2, y0 + 2), k + ("" if r == 0 else ", outlined"), fill=(200, 200, 160), font=big)
+                dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=ck.GROUND)
+                f = seq[min(t, len(seq) - 1)]
+                bb = ck.up(f, scale)
+                im.paste(bb, (x0 + (W - f.shape[1]) * scale // 2, y0 + TOP + (H - f.shape[0]) * scale // 2), bb)
+        out.append(im)
+    p = HERE / "previews" / "raptor_hand.gif"
+    ck.save_gif(out, p, 1000 // ck.FPS)
+    print(p, out[0].size, len(out), "frames")
+    return p
+
+
 def lift(kind: str = "jump") -> None:
     """Claude's measure: how far each frame's lowest pixel sits above the standing picture's, placed as the
     previews place it; and the frames the game counts as in the air, those lifted a quarter of the highest lift
@@ -410,4 +493,4 @@ if __name__ == "__main__":
      "draw": lambda: draw([a for a in args if a in TEXT], [a for a in args if a in P.DIRS8] or None,
                         next((a for a in args if REROLL.match(a)), "")),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0]),
-     "team": lambda: team(args[0]), "lift": lambda: lift(*args[:1])}.get(cmd, lambda: print(__doc__))()
+     "team": lambda: team(args[0]), "lift": lambda: lift(*args[:1]), "hand": lambda: hand(*args[:1])}.get(cmd, lambda: print(__doc__))()

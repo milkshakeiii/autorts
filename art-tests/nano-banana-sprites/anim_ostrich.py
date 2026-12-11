@@ -62,7 +62,17 @@ WALK_TEXT = {"r2": ("It walks on its two long legs with even strides, legs alter
                     "move; its tail is held out level behind it."),
              "r3": ("It walks on its two long legs with even strides, legs alternating, its body level, its neck "
                     "upright and its head steady, its tail held out level behind it.")}
-WALKS = {"": "template", "r2": "text, wings folded", "r3": "text"}
+# Henry, of those: "SE r2 and r3 the facing is better and the wings are good but it has a stutter step. East r3 the
+# wings still move a bit too much but it's acceptable. NE the wings still move like arms. north r2 I can pass." So
+# south-east and north-east are drawn again (r4, and r5 the same text again, as draws of one text differ). The text
+# asks for a steady rhythm, for the stutter, and says only its legs move and the rest stays still as one piece, for
+# the wings, which it doesn't name: naming them kept them in the motion facing north-east (Claude's read).
+WALK_TEXT["r4"] = WALK_TEXT["r5"] = (
+    "Only its legs move. It walks on its two long legs with even strides in a smooth, steady rhythm: the left leg "
+    "steps, then the right, each stride the same length and the same time, with no pause, hop or skipped step. Its "
+    "body, neck, head and tail stay still, all one piece, gliding level above its legs.")
+WALKS = {"": "template", "r2": "text, wings folded", "r3": "text", "r4": "text, only its legs move",
+         "r5": "text, only its legs move"}
 _DIR = threading.local()  # the facing being drawn
 # Claude's picks of the redraws (compare DIR first r2 r3), for Henry to judge in motion. Claude's read: the wings
 # stay folded in all eight. South-east r2, whose stepping leg reaches down and forward, toward the viewer; r3 steps
@@ -70,7 +80,12 @@ _DIR = threading.local()  # the facing being drawn
 # frames, r2 0.65); both stride with legs alternating. North-east r2: its legs alternate and stay tan, and its tail
 # stays level; r3's tail droops and a foot kicks out in frame 8. North r3: the straightest (0.76, standing 0.85) and
 # on the standing picture (0.90); r2 draws a dark notch in its head in frame 1.
-USE = {"walk": {"*": "", "south-east": "r2", "east": "r3", "north-east": "r2", "north": "r3"}}
+# Claude's picks of r4 and r5, for Henry to judge in motion. South-east r4: its legs close together at frames 4 and 8,
+# evenly spaced, and open to 17 and 15 px between (Claude's measure, the width of its bottom 10 rows); r2 opens to
+# 17 and 13, r5 closes only to 11 at frame 8, and r3 closes at frames 3 and 8, unevenly spaced. North-east r5: close
+# up, the front of its chest keeps a smooth outline in most frames, where r2 and r4 grow a bent arm there in frames 1
+# to 5 and 3 to 5 (Claude's read).
+USE = {"walk": {"*": "", "south-east": "r4", "east": "r3", "north-east": "r5", "north": "r2"}}
 DRAWN_AS: dict = {}
 GIFS = {"walk": ("walk: south the template, the rest from text", 0, 3)}
 

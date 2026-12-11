@@ -184,6 +184,12 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - East r3: it sits on the standing picture best (*Claude's measure*: 0.79 of the first and last frames, r2 0.65). Both stride with their legs alternating.
         - North-east r2: its legs alternate and stay tan, and its tail stays level. r3's tail droops and a foot kicks out in frame 8.
         - North r3: the straightest (0.76, standing 0.85) and the best on the standing picture (0.90). r2 draws a dark notch in its head in frame 1.
+    - **Henry: "SE r2 and r3 the facing is better and the wings are good but it has a stutter step. East r3 the wings still move a bit too much but it's acceptable. NE the wings still move like arms. north r2 I can pass."** So east plays r3 and north r2.
+    - South-east and north-east are drawn again (4 generations: r4, and r5 the same text again, as draws of one text differ). The text asks for a smooth, steady rhythm, each stride the same length and time, for the stutter. For the wings it says only the legs move, and the body, neck, head and tail stay still as one piece. It doesn't name the wings, since naming them kept them moving facing north-east (*Claude's read*).
+      - The four text walks side by side, r2 to r5: [`ostrich_walk_south-east.gif`](../art-tests/nano-banana-sprites/previews/ostrich_walk_south-east.gif), [`ostrich_walk_north-east.gif`](../art-tests/nano-banana-sprites/previews/ostrich_walk_north-east.gif).
+      - *Claude's picks*, for Henry to judge in motion, now playing in [`ostrich_walk.gif`](../art-tests/nano-banana-sprites/previews/ostrich_walk.gif):
+        - South-east r4: its legs close together at frames 4 and 8, evenly spaced, and open to 17 and 15 px between (*Claude's measure*, the width of its bottom 10 rows). r2 opens to 17 and 13, r5 closes only to 11 at frame 8, and r3 closes at frames 3 and 8, unevenly spaced. Whether that's the stutter Henry saw is a guess.
+        - North-east r5: close up, the front of its chest keeps a smooth outline in most frames. r2 and r4 grow a bent arm there, in frames 1 to 5 and 3 to 5 (*Claude's read*).
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

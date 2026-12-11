@@ -74,6 +74,7 @@ pub const ED_TEAM: Index = 68;
 pub const ED_SKIN: Index = 76;
 
 /// The palette's colors, as 0x00RRGGBB.
+#[derive(Clone)]
 pub struct Palette {
     colors: [u32; 256],
 }

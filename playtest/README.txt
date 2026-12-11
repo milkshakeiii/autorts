@@ -11,6 +11,9 @@ opponent's faction and the opponent, then Start. Which corner you start in is
 left to chance.
 
 You place buildings, queue units and research, and choose what workers gather.
+Units are drawn as the beetle of their size (small, medium or large; fliers
+in their flying forms), in their side's team color; buildings are still
+blocks.
 The bot runs your units: they defend, gather into an army, and attack when
 they reckon they'd win. In a fight they back away between shots from
 anything with less reach, shoot what their weapons hurt most, and step out
@@ -76,9 +79,8 @@ Hydralisk Den), then Brood War's Terran, Zerg and Protoss, and Warcraft
 III's Humans. An example's sockets each say what they were in the real game.
 
 Colors: the squares at the top right of the canvas pick the team color, and
-a unit's panel has its skin beside a preview. For now the preview is a
-stand-in until the sprites are drawn with them, and matches don't use them
-yet.
+a unit's panel has its two skins beside a preview: the beetle of its size,
+in those colors. In a match, your units are drawn so.
 
 Free-form (under development): "New free-form" in Open..., or a copy of
 Terran or Zerg, lets you add, remove and wire anything, as below.

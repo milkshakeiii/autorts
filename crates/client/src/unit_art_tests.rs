@@ -1,0 +1,261 @@
+use super::*;
+use autorts_sim::fights::{fight_game, flat_game, place};
+use autorts_sim::opening::{demo_openings, step as opening_step};
+
+/// The atlas's shades in a part, with how many pixels use each.
+fn part_counts(part: Part) -> Vec<(usize, u32, f32)> {
+    let set = SpriteSet::shared();
+    let counts = set.counts();
+    let r = set.regions.iter().find(|r| r.part == part).unwrap();
+    (0..r.shades.len()).map(|k| (r.first as usize + k, counts[r.first as usize + k], r.shades[k])).collect()
+}
+
+#[test]
+fn each_kind_is_the_beetle_of_its_size_in_its_sides_colours() {
+    let g = Game::demo();
+    let art = MatchArt::new(&g);
+    let set = SpriteSet::shared();
+    let name = |id: &str| {
+        let k = g.world.kind_index(id).unwrap();
+        (set.units[art.kinds[k].sprite].name.as_str(), art.kinds[k].air)
+    };
+    assert_eq!(name("scv"), ("beetle1", false));
+    assert_eq!(name("drone"), ("beetle1", false));
+    assert_eq!(name("siege_tank"), ("megabeast", false));
+    let muta = g.world.kind_index("mutalisk").unwrap();
+    assert!(art.kinds[muta].air && set.units[art.kinds[muta].sprite].flies());
+    // With no team colours chosen, player 1 is red and player 2 blue: their bands, their
+    // buildings and their marks on the minimap.
+    let c = colours();
+    let pal = art.palette();
+    let n = c.team.1.len();
+    for (side, team) in [colors::TEAM[0].1, colors::TEAM[1].1].into_iter().enumerate() {
+        for (k, shade) in c.band(team).into_iter().enumerate() {
+            assert_eq!(pal.rgb((c.band + side * n + k) as Index), shade);
+        }
+        assert_eq!(pal.rgb(BY_SIDE[side]), team);
+    }
+    // A unit's team band is its side's, exactly; nothing else is drawn in the colours a match
+    // sets by side.
+    let scv = g.world.kind_index("scv").unwrap();
+    for side in 0..2 {
+        let t = &art.tables[art.kinds[scv].table[side]];
+        for k in 0..n {
+            assert_eq!(t[c.team.0 + k] as usize, c.band + side * n + k);
+        }
+        for (i, e) in t.iter().enumerate().skip(FIRST_INDEX) {
+            assert!(!BY_SIDE.contains(e) && !(8..16).contains(e), "{i}");
+        }
+    }
+}
+
+/// Every skin's shades are drawn close to as they'd be with a palette of their own: on average
+/// within a few ΔE, as on the comparison Henry saw (art-tests/palette-nearest).
+#[test]
+fn skins_are_drawn_near_their_own_shades() {
+    let c = colours();
+    assert_eq!(c.skins.len(), 256 - c.first_skin);
+    assert!(c.skins.len() >= 60, "{}", c.skins.len());
+    for part in [Part::Main, Part::Second] {
+        let shades = part_counts(part);
+        let top = shades.iter().map(|s| s.2).fold(1.0, f32::max);
+        let choices = std::iter::once(None).chain(colors::SKINS.iter().map(|(_, m, _)| Some(*m)));
+        for skin in choices {
+            let (mut sum, mut total) = (0.0f32, 0.0f32);
+            let mut kept = BTreeSet::new();
+            for &(i, n, t) in &shades {
+                let want = skin.map_or(c.atlas[i], |s| colors::shade(s, t, top));
+                let got = c.color_of(c.nearest(want));
+                sum += d2(lab(want), lab(got)).sqrt() * n as f32;
+                total += n as f32;
+                kept.insert(got);
+            }
+            let mean = sum / total.max(1.0);
+            assert!(mean < 4.0, "{part:?} {skin:?}: off by {mean:.1} on average");
+            assert!(kept.len() * 5 >= shades.len() * 2, "{part:?} {skin:?} keeps {} of {} shades", kept.len(), shades.len());
+        }
+    }
+}
+
+#[test]
+fn chosen_team_colours_and_skins_are_worn() {
+    let mut g = Game::demo();
+    g.factions[0].faction.team_color = Some("teal".into());
+    g.factions[1].faction.team_color = Some("teal".into());
+    let scv = g.world.kind_index("scv").unwrap();
+    let id = g.world.kinds[scv].id.clone();
+    let def = g.factions[0].units.iter_mut().find(|u| u.id == id).unwrap();
+    def.skin = Some("jade".into());
+    let art = MatchArt::new(&g);
+    let pal = art.palette();
+    // The same colour on both sides: the second side's goes to blue.
+    assert_eq!(pal.rgb(palette::UNIT_1), colors::TEAM[2].1);
+    assert_eq!(pal.rgb(palette::UNIT_2), colors::TEAM[1].1);
+    // The SCV's shell is jade: its middle shade is jade's nearest.
+    let c = colours();
+    let t = &art.tables[art.kinds[scv].table[0]];
+    let (i, _, _) = part_counts(Part::Main).into_iter().find(|s| (s.2 - 1.0).abs() < 0.05).unwrap();
+    let jade = colors::SKINS[6].1;
+    assert!(d2(lab(pal.rgb(t[i])), lab(jade)).sqrt() < 4.0, "{:?}", pal.rgb(t[i]));
+    // The Drone, unchosen, is as drawn.
+    let drone = g.world.kind_index("drone").unwrap();
+    let t = &art.tables[art.kinds[drone].table[1]];
+    let off = d2(lab(pal.rgb(t[i])), lab(c.atlas[i])).sqrt();
+    assert!(off < 6.0, "{off} {:?} {:?}", pal.rgb(t[i]), c.atlas[i]);
+}
+
+/// Steps a game a tick, and its art with it.
+fn step(g: &mut Game, art: &mut MatchArt) {
+    g.step();
+    art.update(g);
+}
+
+#[test]
+fn a_walker_faces_where_it_goes_walks_and_stands_when_it_gets_there() {
+    let mut g = flat_game(30, 20);
+    let id = place(&mut g, 1, "zergling", 1, (5, 10))[0];
+    let mut art = MatchArt::new(&g);
+    g.order_move_units(&[id], Pos::tile_center(20, 10));
+    let mut phases = BTreeSet::new();
+    for _ in 0..30 {
+        step(&mut g, &mut art);
+        let l = &art.looks[&id];
+        phases.insert(l.phase as usize % 8);
+    }
+    let l = &art.looks[&id];
+    assert_eq!((l.facing, l.still), (2, 0), "east, walking");
+    assert!(phases.len() >= 4, "its walk plays: {phases:?}");
+    for _ in 0..10 * 24 {
+        step(&mut g, &mut art);
+    }
+    let l = &art.looks[&id];
+    assert!(l.still >= STAND_AFTER && l.phase == 0.0);
+    assert!(std::ptr::eq(art.frame(l), &art.set.units[art.kinds[l.kind].sprite].stand[2]));
+    // And back west.
+    g.order_move_units(&[id], Pos::tile_center(5, 10));
+    for _ in 0..30 {
+        step(&mut g, &mut art);
+    }
+    assert_eq!(art.looks[&id].facing, 6);
+}
+
+/// The sim lands each attack at its animation's strike or launch frame (Henry, 2026-12-10:
+/// "bound to the art"); as drawn, the attack shows that frame on that tick.
+#[test]
+fn attacks_show_their_strike_frame_as_they_land() {
+    for fight in [0, 1, 3] {
+        let mut g = fight_game(fight).unwrap();
+        let mut art = MatchArt::new(&g);
+        let mut checked = 0;
+        for _ in 0..40 * 24 {
+            // The attacks due this tick, before it's played.
+            let due: Vec<(u32, u64)> = g.fighters.iter().flat_map(|(id, f)| f.swings.iter().filter(|s| s.at == g.world.tick).map(move |s| (*id, s.started))).collect();
+            step(&mut g, &mut art);
+            for (id, started) in due {
+                let Some(l) = art.looks.get(&id) else { continue };
+                let a = l.act.unwrap_or_else(|| panic!("fight {fight}: unit {id} isn't attacking as its attack lands"));
+                assert_eq!(a.started, started);
+                assert_eq!(a.frame(art.clock()), a.at_frame as usize, "fight {fight}");
+                let s = &art.set.units[art.kinds[l.kind].sprite];
+                assert!(a.at_frame as usize >= 1 && (a.at_frame as usize) < attack_frames(s, art.kinds[l.kind].air, a.kind)[l.facing].len());
+                checked += 1;
+            }
+            if g.winner().is_some() {
+                break;
+            }
+        }
+        assert!(checked >= 10, "fight {fight}: only {checked} attacks seen landing");
+    }
+}
+
+/// Projectiles leave from where the thrower's art launches them, fly to their targets, and
+/// land in their impacts; the dead lie where they died.
+#[test]
+fn shots_fly_and_land_and_the_dead_lie_where_they_died() {
+    // Marines (the 1x1, throwing stones) against Zerglings; Siege Tanks (the Megabeast,
+    // lobbing crystals) against Hydralisks.
+    for fight in [0, 1] {
+        let mut g = fight_game(fight).unwrap();
+        let mut art = MatchArt::new(&g);
+        let (mut shots, mut hits, mut bodies) = (0, 0, 0);
+        let lost = |g: &Game| g.players.iter().map(|p| p.lost).sum::<u32>();
+        for _ in 0..40 * 24 {
+            let before: BTreeSet<(u32, u64, Target)> = art.shots.keys().copied().collect();
+            let lost_before = lost(&g);
+            let alive: BTreeMap<u32, Pos> = g.world.units.iter().map(|u| (u.id, u.pos)).collect();
+            step(&mut g, &mut art);
+            for (key, a) in art.shots.iter().filter(|(k, _)| !before.contains(k)) {
+                shots += 1;
+                // It leaves beside its thrower, above the ground.
+                let from = px(alive[&key.0]);
+                assert!((a.start.0 - from.0).hypot(a.start.1 - from.1) < 45.0 && a.lift > 0.0, "fight {fight}");
+                let (_, lift, _) = art.place(a, art.clock());
+                assert!((lift - a.lift).abs() < 1.0, "it starts at its launch height");
+            }
+            // Each that's landed plays its impact.
+            let landed = before.iter().filter(|k| !art.shots.contains_key(k)).count();
+            hits += landed;
+            if landed > 0 {
+                assert!(art.hits.iter().any(|h| h.started + 1 >= art.clock()), "fight {fight}");
+            }
+            // A body for each unit lost, where it was.
+            let died = (lost(&g) - lost_before) as usize;
+            bodies += died;
+            let new: Vec<&Body> = art.bodies.iter().filter(|b| b.died == art.clock()).collect();
+            assert_eq!(new.len(), died, "fight {fight}");
+            for b in new {
+                assert!(alive.values().any(|p| (px(*p).0 - b.pos.0).hypot(px(*p).1 - b.pos.1) < 8.0));
+            }
+            if g.winner().is_some() {
+                break;
+            }
+        }
+        assert!(shots >= 10 && hits >= 10, "fight {fight}: {shots} shots, {hits} landed");
+        assert!(bodies >= 3, "fight {fight}: {bodies} died");
+    }
+}
+
+/// Drones used up by their buildings go without dying: in the openings, no bodies.
+#[test]
+fn workers_used_up_by_their_buildings_leave_no_bodies() {
+    let mut g = Game::demo();
+    let mut openings = demo_openings();
+    let mut art = MatchArt::new(&g);
+    let mut gone = 0;
+    for _ in 0..4 * 60 * 24 {
+        let before = g.world.units.len();
+        opening_step(&mut g, &mut openings);
+        art.update(&g);
+        gone += before.saturating_sub(g.world.units.len());
+        assert!(art.bodies.is_empty());
+    }
+    assert!(gone >= 1, "a drone became a building");
+}
+
+/// A frame of a fight shows both sides' units in their team colours, and only what a player
+/// can see under fog.
+#[test]
+fn a_frame_shows_the_units_in_their_colours() {
+    let mut g = fight_game(0).unwrap();
+    let mut art = MatchArt::new(&g);
+    for _ in 0..3 * 24 {
+        step(&mut g, &mut art);
+    }
+    let mut cam = Camera { x: 0, y: 0 };
+    let (x, y) = autorts_sim::fights::fight_center();
+    cam.center_on(x, y, &g.world.map);
+    let c = colours();
+    let n = c.team.1.len();
+    let count = |fb: &Framebuffer, side: usize| fb.px.iter().filter(|&&i| (c.band + side * n..c.band + (side + 1) * n).contains(&(i as usize))).count();
+    let mut fb = Framebuffer::new();
+    crate::view::draw_match(&mut fb, &g, cam, None, &art, &[]);
+    assert!(count(&fb, 0) > 50 && count(&fb, 1) > 50, "{} {}", count(&fb, 0), count(&fb, 1));
+    // Clicking on a unit's drawn body picks it.
+    let u = g.world.units.iter().find(|u| u.owner == 1).unwrap();
+    let f = art.frame(&art.looks[&u.id]);
+    let (ux, uy) = px(u.pos);
+    let top = (uy - f.ay).round() as i32;
+    let hit = (0..f.h).flat_map(|yy| (0..f.w).map(move |xx| (xx, yy))).find(|&(xx, yy)| art.set.pixel(f, xx, yy) != 0 && (yy as i32) < f.h as i32 / 2).unwrap();
+    let (wx, wy) = ((ux - f.ax).round() as i32 + hit.0 as i32, top + hit.1 as i32);
+    assert!(art.unit_at(&g, wx, wy, 1).is_some());
+}

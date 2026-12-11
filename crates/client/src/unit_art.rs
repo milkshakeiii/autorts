@@ -1,0 +1,965 @@
+//! Units drawn as their sprites in a match.
+//!
+//! Henry, 2026-12-10, asked "Shall I go on to drawing the beetles in matches next?": "yes".
+//! A unit is drawn as the beetle of its size, the form the sim times its attacks by
+//! (`autorts_sim::art::form_name`) and the blueprint screen's preview shows: the 1x1 for size
+//! 1, the 2x2 for size 2 and the Megabeast for bigger, and a flier as the 1x1's or the 2x2's
+//! flying form. It wears its side's team colour and its own two skins, every shade drawn by
+//! nearest match to one fixed palette (Henry, 2026-12-10: "would doing closest-match to 256
+//! colors make sense?", and on the comparison, "no complaints from me"): the game's own
+//! colours, the art's kept ones, the two sides' team bands, and entries built for the skins
+//! (`Colours`).
+//!
+//! How a unit looks follows what the sim does. It faces the way it walks, or what it
+//! attacks; it walks by distance, a frame per side-on stride, as the sprite demo does; an
+//! attack plays from the tick the sim starts it, reaching its strike or launch frame on the
+//! tick the hit lands or the shot leaves, and plays faster when the sim plays it faster; it
+//! loops its work while it gathers or builds, facing what it works on; and where it died,
+//! its death plays and it lies a while. Fliers are always in the air (the sim never lands
+//! them), over everything on the ground, with their shadows under them. Projectiles fly from
+//! where the art launches them to where the sim aims them, and land in their impacts.
+//! Buildings are still blocks.
+//!
+//! *Claude's choices:* with no team colours chosen, the first side is red and the second
+//! blue, as the circles were; if both sides have the same one, the second side's is blue (red
+//! if the first side's is blue). Buildings, the minimap and the HUD take each side's team
+//! colour too. A walk cuts an attack short unless the sim still has its hit or shot to come.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
+
+use autorts_sim::combat::Target;
+use autorts_sim::data::{AttackType, Resource};
+use autorts_sim::game::{Game, GatherPhase, Task};
+use autorts_sim::map::TILE_PX;
+use autorts_sim::terrain::{Pos, SUB};
+use autorts_sim::world::TICKS_PER_SECOND;
+
+use crate::colors;
+use crate::palette::{self, Index, Palette};
+use crate::present::{FB_W, Framebuffer};
+use crate::sprites::{FIRST_INDEX, Frame, Part, SpriteSet, UnitSprites};
+use crate::view::{Camera, VIEW_H, VIEW_W};
+
+/// Ticks a unit must stand still before it's drawn standing, so a one-tick stall mid-walk
+/// doesn't flicker to the standing pose (as in the sprite demo).
+const STAND_AFTER: u32 = 3;
+/// How far, in degrees, the heading must stray from the facing before it changes, beyond the
+/// half-octant, so a unit heading along a boundary doesn't flicker (as in the sprite demo).
+const TURN_SLACK: f32 = 8.0;
+/// The art's animations play at 10 frames a second, unless sped up to fit.
+const ACT_FPS: u64 = 10;
+/// How long a body lies once its death has played.
+const BODY_LIES: u64 = 3 * TICKS_PER_SECOND as u64;
+/// How far below a selected unit's feet its ring reaches, in pixels (as in the sprite demo).
+const RING_BELOW: i32 = 3;
+
+/// The projectiles' manifests, for how high a lobbed one arcs and how fast it tumbles.
+const PROJECTILES: [(&str, &str); 3] = [
+    ("crystal", include_str!("../../../art/beetles/crystal.toml")),
+    ("horn", include_str!("../../../art/beetles/horn.toml")),
+    ("stone", include_str!("../../../art/beetles/stone.toml")),
+];
+
+/// A projectile's art: the unit sprite its frames are kept with, and for a lobbed one how
+/// high it rises over the straight line and how many ticks each turn of its tumble shows.
+struct Projectile {
+    name: String,
+    sprite: usize,
+    apex: f32,
+    ticks_per_turn: u64,
+}
+
+/// A colouring's skins (None for as drawn) and side.
+type Colouring = (Option<[u8; 3]>, Option<[u8; 3]>, usize);
+
+/// What a kind of unit is drawn as.
+#[derive(Clone, Debug)]
+struct KindArt {
+    sprite: usize,
+    /// Whether it flies: its flying form, always in the air.
+    air: bool,
+    /// Its colouring on each side (`MatchArt::tables`).
+    table: [usize; 2],
+    /// Its selection ring's half-width and half-height.
+    ring: (i32, i32),
+}
+
+/// An attack being played: from the tick the sim started it to its strike or launch frame on
+/// the tick the sim lands it, then on at the same pace (or faster, if the sim plays it faster
+/// to fit the unit's time between attacks).
+#[derive(Clone, Copy, Debug)]
+struct Act {
+    kind: AttackType,
+    started: u64,
+    at: u64,
+    at_frame: f32,
+    /// Frames a tick after the strike.
+    rate: f32,
+}
+
+impl Act {
+    /// Its frame at tick `t`.
+    fn frame(&self, t: u64) -> usize {
+        if t >= self.at {
+            (self.at_frame + (t - self.at) as f32 * self.rate) as usize
+        } else {
+            let span = (self.at - self.started).max(1) as f32;
+            (self.at_frame * t.saturating_sub(self.started) as f32 / span) as usize
+        }
+    }
+}
+
+/// How one unit looks.
+#[derive(Clone, Debug)]
+struct Look {
+    kind: usize,
+    owner: u8,
+    /// Where it was at the last update, in world pixels.
+    pos: (f32, f32),
+    facing: usize,
+    /// The facing it's turning toward, an octant a tick.
+    want: usize,
+    /// Walk frames advanced, by distance.
+    phase: f32,
+    /// Ticks it's stood still.
+    still: u32,
+    /// Its smoothed velocity, pixels a tick.
+    vel: (f32, f32),
+    act: Option<Act>,
+    /// Ticks into its work, while it works.
+    work: Option<u64>,
+    /// Ticks of its life, for its wing beats.
+    beat: u64,
+    /// When the newest attack it's been seen starting started.
+    swung: Option<u64>,
+    /// Whether it was on its way to build: a worker used up by its building goes without
+    /// dying.
+    builder: bool,
+}
+
+/// A unit that's died, where it died.
+#[derive(Clone, Debug)]
+struct Body {
+    kind: usize,
+    owner: u8,
+    pos: (f32, f32),
+    facing: usize,
+    died: u64,
+}
+
+/// A projectile in the air, as drawn.
+#[derive(Clone, Debug)]
+struct ShotArt {
+    projectile: usize,
+    table: usize,
+    /// Where it left, on the ground, and how high above that.
+    start: (f32, f32),
+    lift: f32,
+    /// Where it's aimed, on the ground: its target, as it moves.
+    aim: (f32, f32),
+    launched: u64,
+    arrives: u64,
+}
+
+/// A projectile's impact, playing where it landed.
+#[derive(Clone, Debug)]
+struct Hit {
+    projectile: usize,
+    table: usize,
+    at: (f32, f32),
+    started: u64,
+}
+
+/// The units of a match as drawn: how each looks, its colours, the dead, and the projectiles
+/// and their impacts.
+pub struct MatchArt {
+    set: &'static SpriteSet,
+    palette: Palette,
+    /// By world unit kind.
+    kinds: Vec<KindArt>,
+    /// Each colouring: atlas index to palette index.
+    tables: Vec<[Index; 256]>,
+    projectiles: Vec<Projectile>,
+    looks: BTreeMap<u32, Look>,
+    bodies: Vec<Body>,
+    shots: BTreeMap<(u32, u64, Target), ShotArt>,
+    hits: Vec<Hit>,
+    /// Units lost so far, by player.
+    lost: BTreeMap<u8, u32>,
+    /// The game's tick at the last update.
+    tick: u64,
+}
+
+fn px(p: Pos) -> (f32, f32) {
+    (p.x as f32 / SUB as f32, p.y as f32 / SUB as f32)
+}
+
+/// The facing nearest a heading, unless the heading is still close to the current one (as in
+/// the sprite demo): 0 is south, clockwise on screen.
+fn facing_toward(v: (f32, f32), current: usize) -> usize {
+    let a = v.0.atan2(v.1).to_degrees().rem_euclid(360.0);
+    let off = ((a - current as f32 * 45.0).rem_euclid(360.0) + 180.0).rem_euclid(360.0) - 180.0;
+    if off.abs() <= 22.5 + TURN_SLACK { current } else { (a / 45.0).round() as usize % 8 }
+}
+
+/// One octant from `from` toward `to`, the short way round.
+fn turn_one(from: usize, to: usize) -> usize {
+    match (to + 8 - from) % 8 {
+        0 => from,
+        1..=4 => (from + 1) % 8,
+        _ => (from + 7) % 8,
+    }
+}
+
+/// The facing from one point toward another, as the sim times attacks by it
+/// (`autorts_sim::art::facing`), the west side as the east side's twin.
+fn facing_to(from: Pos, to: Pos) -> usize {
+    let (dx, dy) = ((to.x - from.x) as i64, (to.y - from.y) as i64);
+    let drawn = autorts_sim::art::facing(dx, dy);
+    if dx < 0 && (1..=3).contains(&drawn) { 8 - drawn } else { drawn }
+}
+
+/// A facing's drawn twin: S, SE, E, NE or N, as the manifests list them.
+fn drawn(facing: usize) -> usize {
+    if facing > 4 { 8 - facing } else { facing }
+}
+
+/// The frame `t` ticks into an animation at the art's rate.
+fn act_frame(t: u64) -> usize {
+    (t * ACT_FPS / TICKS_PER_SECOND as u64) as usize
+}
+
+/// An attack's frames, by facing, on the ground or in the air.
+fn attack_frames(s: &UnitSprites, air: bool, kind: AttackType) -> &[Vec<Frame>; 8] {
+    match (kind, air) {
+        (AttackType::Ranged, false) => &s.attack,
+        (AttackType::Melee, false) => &s.melee,
+        (AttackType::Special, false) => &s.special,
+        (AttackType::Ranged, true) => &s.air_attack,
+        (AttackType::Melee, true) => &s.air_melee,
+        (AttackType::Special, true) => &s.air_special,
+    }
+}
+
+/// Where something that can be attacked is.
+fn spot(g: &Game, t: Target) -> Option<Pos> {
+    match t {
+        Target::Unit(id) => g.world.unit(id).map(|u| u.pos),
+        Target::Building(id) => g.building(id).map(|b| {
+            let k = &g.building_kinds[b.kind];
+            Pos::new((b.x * TILE_PX + k.w * TILE_PX / 2) * SUB, (b.y * TILE_PX + k.h * TILE_PX / 2) * SUB)
+        }),
+    }
+}
+
+/// The middle of a tile rectangle.
+fn middle((x, y, w, h): (i32, i32, i32, i32)) -> Pos {
+    Pos::new((x * TILE_PX + w * TILE_PX / 2) * SUB, (y * TILE_PX + h * TILE_PX / 2) * SUB)
+}
+
+// ---- Colours ----
+
+/// sRGB to CIE Lab (D65).
+fn lab(c: [u8; 3]) -> [f32; 3] {
+    let lin = |v: u8| {
+        let v = v as f32 / 255.0;
+        if v > 0.04045 { ((v + 0.055) / 1.055).powf(2.4) } else { v / 12.92 }
+    };
+    let (r, g, b) = (lin(c[0]), lin(c[1]), lin(c[2]));
+    let x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
+    let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    let z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+    let f = |t: f32| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
+    let (fx, fy, fz) = (f(x), f(y), f(z));
+    [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
+}
+
+fn d2(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
+}
+
+/// The colours every match draws units in, worked out once from the art: the palette's
+/// layout, the entries built for the skins, and what a shade can be matched to.
+struct Colours {
+    /// The atlas's colours, as drawn.
+    atlas: [[u8; 3]; 256],
+    /// Where the team bands start: the first side's, then the second's.
+    band: usize,
+    /// The team region: its first atlas index and its shades.
+    team: (usize, Vec<f32>),
+    /// Where the skins' entries start, and their colours.
+    first_skin: usize,
+    skins: Vec<[u8; 3]>,
+    /// Every palette entry a shade can be matched to, with its colour in Lab: the game's own
+    /// (but those a match colours by side), the art's kept colours, and the skins' entries.
+    choices: Vec<(Index, [f32; 3])>,
+}
+
+/// The game's own entries that a match sets to each side's team colour.
+const BY_SIDE: [Index; 6] = [palette::UNIT_1, palette::UNIT_2, palette::BUILDING_1, palette::BUILDING_2, palette::BUILDING_1_LIGHT, palette::BUILDING_2_LIGHT];
+
+fn colours() -> &'static Colours {
+    static C: OnceLock<Colours> = OnceLock::new();
+    C.get_or_init(|| Colours::new(SpriteSet::shared()))
+}
+
+impl Colours {
+    fn new(set: &SpriteSet) -> Colours {
+        let mut pal = Palette::debug();
+        set.set_palette(&mut pal);
+        let mut atlas = [[0u8; 3]; 256];
+        for (i, c) in atlas.iter_mut().enumerate() {
+            *c = pal.rgb(i as Index);
+        }
+        // The regions' entries come after the kept colours; the team bands go there, then the
+        // skins' entries fill the rest.
+        let band = set.regions.iter().map(|r| r.first as usize).min().unwrap_or(256);
+        let team = set.regions.iter().find(|r| r.part == Part::Team).map(|r| (r.first as usize, r.shades.clone())).unwrap_or((band, Vec::new()));
+        let first_skin = (band + 2 * team.1.len()).min(256);
+        let counts = set.counts();
+        // What the skins' entries are built from: each skin's shades (and as drawn) in each
+        // part, weighted by how much the atlas uses each, every skin and part weighing the same.
+        let mut cands: Vec<([u8; 3], f32)> = Vec::new();
+        let choices = std::iter::once(None).chain(colors::SKINS.iter().map(|(_, main, _)| Some(*main)));
+        for choice in choices {
+            for r in set.regions.iter().filter(|r| r.part != Part::Team) {
+                let top = r.shades.iter().copied().fold(1.0, f32::max);
+                let total: f32 = (0..r.shades.len()).map(|k| counts[r.first as usize + k] as f32).sum::<f32>().max(1.0);
+                for (k, &t) in r.shades.iter().enumerate() {
+                    let i = r.first as usize + k;
+                    let c = choice.map_or(atlas[i], |c| colors::shade(c, t, top));
+                    cands.push((c, counts[i] as f32 / total));
+                }
+            }
+        }
+        let skins = kmeans(&cands, 256 - first_skin);
+        let mut choices: Vec<(Index, [f32; 3])> = Vec::new();
+        for (i, c) in atlas.iter().enumerate().take(band) {
+            let varies = (palette::PLAYER_BAND as usize..palette::PLAYER_BAND as usize + 8).contains(&i) || BY_SIDE.contains(&(i as Index));
+            if !varies {
+                choices.push((i as Index, lab(*c)));
+            }
+        }
+        for (j, c) in skins.iter().enumerate() {
+            choices.push(((first_skin + j) as Index, lab(*c)));
+        }
+        Colours { atlas, band, team, first_skin, skins, choices }
+    }
+
+    /// The palette entry nearest a colour.
+    fn nearest(&self, c: [u8; 3]) -> Index {
+        let l = lab(c);
+        self.choices.iter().min_by(|a, b| d2(a.1, l).total_cmp(&d2(b.1, l))).map_or(0, |(i, _)| *i)
+    }
+
+    /// The colour of the entry a colour is matched to.
+    #[cfg(test)]
+    fn color_of(&self, i: Index) -> [u8; 3] {
+        let i = i as usize;
+        if i >= self.first_skin { self.skins[i - self.first_skin] } else { self.atlas[i] }
+    }
+
+    /// A team band's shades in a colour.
+    fn band(&self, c: [u8; 3]) -> Vec<[u8; 3]> {
+        let top = self.team.1.iter().copied().fold(1.0, f32::max);
+        self.team.1.iter().map(|&t| colors::shade(c, t, top)).collect()
+    }
+}
+
+/// Weighted k-means in Lab: `k` colours that the candidates' shades are near, weighted by how
+/// much each is used (as `art-tests/palette-nearest/nearest.py` built them for the comparison
+/// Henry saw). Seeded deterministically: the most used, then each time the candidate that
+/// weighs most for its distance from those chosen.
+fn kmeans(cands: &[([u8; 3], f32)], k: usize) -> Vec<[u8; 3]> {
+    if k == 0 || cands.is_empty() {
+        return Vec::new();
+    }
+    let labs: Vec<[f32; 3]> = cands.iter().map(|(c, _)| lab(*c)).collect();
+    let w: Vec<f32> = cands.iter().map(|c| c.1).collect();
+    let first = (0..cands.len()).max_by(|&a, &b| w[a].total_cmp(&w[b])).unwrap();
+    let mut centers = vec![labs[first]];
+    let nearest = |centers: &[[f32; 3]], l: [f32; 3]| (0..centers.len()).min_by(|&a, &b| d2(centers[a], l).total_cmp(&d2(centers[b], l))).unwrap();
+    while centers.len() < k {
+        let score = |i: usize| w[i].max(1e-6) * centers.iter().map(|&c| d2(c, labs[i])).fold(f32::MAX, f32::min);
+        let best = (0..cands.len()).max_by(|&a, &b| score(a).total_cmp(&score(b))).unwrap();
+        if score(best) <= 0.0 {
+            break;
+        }
+        centers.push(labs[best]);
+    }
+    let mut assign = vec![0; cands.len()];
+    for _ in 0..60 {
+        for (i, a) in assign.iter_mut().enumerate() {
+            *a = nearest(&centers, labs[i]);
+        }
+        for (c, center) in centers.iter_mut().enumerate() {
+            let (mut sum, mut total) = ([0.0f32; 3], 0.0f32);
+            for i in (0..cands.len()).filter(|&i| assign[i] == c) {
+                for (s, l) in sum.iter_mut().zip(labs[i]) {
+                    *s += l * w[i];
+                }
+                total += w[i];
+            }
+            if total > 0.0 {
+                *center = sum.map(|s| s / total);
+            }
+        }
+    }
+    // Back to RGB: each cluster's members' weighted mean, or the nearest candidate's for an
+    // empty one.
+    (0..centers.len())
+        .map(|c| {
+            let (mut sum, mut total) = ([0.0f32; 3], 0.0f32);
+            for i in (0..cands.len()).filter(|&i| assign[i] == c) {
+                for (s, v) in sum.iter_mut().zip(cands[i].0) {
+                    *s += v as f32 * w[i];
+                }
+                total += w[i];
+            }
+            if total > 0.0 {
+                sum.map(|s| (s / total).round().clamp(0.0, 255.0) as u8)
+            } else {
+                cands[nearest(&labs, centers[c])].0
+            }
+        })
+        .collect()
+}
+
+impl MatchArt {
+    /// The art for a match: each kind of unit's sprite and colourings, and how its units look
+    /// now.
+    pub fn new(g: &Game) -> MatchArt {
+        let set = SpriteSet::shared();
+        let c = colours();
+        // Each side's team colour.
+        let chosen = |id: u8| -> Option<[u8; 3]> {
+            let p = g.players.iter().find(|p| p.id == id)?;
+            let name = g.factions.get(p.faction)?.faction.team_color.as_deref()?;
+            colors::TEAM.iter().find(|(t, _)| *t == name).map(|(_, c)| *c)
+        };
+        let (red, blue) = (colors::TEAM[0].1, colors::TEAM[1].1);
+        let first = chosen(1).unwrap_or(red);
+        let mut second = chosen(2).unwrap_or(blue);
+        if second == first {
+            second = if first == blue { red } else { blue };
+        }
+        let teams = [first, second];
+        let mut pal = Palette::debug();
+        for i in FIRST_INDEX..256 {
+            pal.set(i as Index, c.atlas[i]);
+        }
+        for (side, team) in teams.iter().enumerate() {
+            for (k, shade) in c.band(*team).into_iter().enumerate() {
+                pal.set((c.band + side * c.team.1.len() + k) as Index, shade);
+            }
+            let dark = team.map(|v| (v as f32 * 0.64).round() as u8);
+            let light = team.map(|v| (v as f32 + (255.0 - v as f32) * 0.45).round() as u8);
+            pal.set(BY_SIDE[side], *team);
+            pal.set(BY_SIDE[2 + side], dark);
+            pal.set(BY_SIDE[4 + side], light);
+        }
+        for (j, s) in c.skins.iter().enumerate() {
+            pal.set((c.first_skin + j) as Index, *s);
+        }
+        // Each kind's sprite, and its colouring on each side, by its skins.
+        let mut tables: Vec<[Index; 256]> = Vec::new();
+        let mut made: BTreeMap<Colouring, usize> = BTreeMap::new();
+        let mut kinds = Vec::new();
+        for (k, wk) in g.world.kinds.iter().enumerate() {
+            let ck = &g.combat_kinds[k];
+            let def = g.units.get(k).and_then(|u| g.factions.get(u.faction)).and_then(|f| f.units.iter().find(|d| d.id == wk.id));
+            let skins = (colors::skin_rgb(def.and_then(|d| d.skin.as_deref())), colors::skin_rgb(def.and_then(|d| d.skin2.as_deref())));
+            let name = autorts_sim::art::form_name(ck.size, ck.flies).trim_end_matches("_air");
+            let sprite = set.units.iter().position(|s| s.name == name).unwrap_or(0);
+            let mut table = [0; 2];
+            for (side, slot) in table.iter_mut().enumerate() {
+                *slot = *made.entry((skins.0, skins.1, side)).or_insert_with(|| {
+                    tables.push(colouring(set, c, side, skins.0, skins.1));
+                    tables.len() - 1
+                });
+            }
+            let s = &set.units[sprite];
+            let w = s.stand.iter().map(|f| f.w as f32).sum::<f32>() / 8.0;
+            let rx = ((0.4 * w).round() as i32).max(wk.radius / SUB + 2);
+            kinds.push(KindArt { sprite, air: ck.flies, table, ring: (rx, rx / 2 + 1) });
+        }
+        let projectiles = projectiles(set);
+        let mut art = MatchArt {
+            set,
+            palette: pal,
+            kinds,
+            tables,
+            projectiles,
+            looks: BTreeMap::new(),
+            bodies: Vec::new(),
+            shots: BTreeMap::new(),
+            hits: Vec::new(),
+            lost: g.players.iter().map(|p| (p.id, p.lost)).collect(),
+            tick: g.world.tick,
+        };
+        for u in &g.world.units {
+            let swung = g.fighters.get(&u.id).and_then(|f| f.swings.iter().map(|s| s.started).max());
+            art.looks.insert(u.id, Look::new(u.kind, u.owner, px(u.pos), swung));
+        }
+        art
+    }
+
+    /// The palette a match is drawn in.
+    pub fn palette(&self) -> Palette {
+        self.palette.clone()
+    }
+
+    /// The tick what's shown was made in: the game's tick has moved on past it.
+    fn clock(&self) -> u64 {
+        self.tick.saturating_sub(1)
+    }
+
+    /// Catches up with the game: how each unit looks after the ticks since the last update.
+    pub fn update(&mut self, g: &Game) {
+        let now = g.world.tick;
+        if now <= self.tick {
+            return;
+        }
+        let n = (now - self.tick) as u32;
+        self.tick = now;
+        let clock = self.clock();
+        let set = self.set;
+        let mut alive = BTreeSet::new();
+        for u in &g.world.units {
+            alive.insert(u.id);
+            let ka = &self.kinds[u.kind];
+            let s = &set.units[ka.sprite];
+            let p = px(u.pos);
+            let fresh = !self.looks.contains_key(&u.id);
+            let l = self.looks.entry(u.id).or_insert_with(|| Look::new(u.kind, u.owner, p, None));
+            (l.kind, l.owner) = (u.kind, u.owner);
+            let d = (p.0 - l.pos.0, p.1 - l.pos.1);
+            l.pos = p;
+            l.beat = l.beat.wrapping_add(n as u64);
+            if u.hidden {
+                (l.act, l.work, l.still) = (None, None, STAND_AFTER);
+                continue;
+            }
+            let nf = n as f32;
+            l.vel = (0.5 * l.vel.0 + 0.5 * d.0 / nf, 0.5 * l.vel.1 + 0.5 * d.1 / nf);
+            let speed = (g.world.kinds[u.kind].speed as f32 / SUB as f32).max(0.01);
+            let moved = d.0.hypot(d.1);
+            // Being pushed while standing isn't walking.
+            let walking = !fresh && u.is_moving() && moved / nf > 0.25 * speed;
+            l.act = l.act.filter(|a| a.frame(clock) < attack_frames(s, ka.air, a.kind)[l.facing].len());
+            let task = g.tasks.get(&u.id);
+            l.builder = matches!(task, Some(Task::Build { .. }));
+            let fighter = g.fighters.get(&u.id);
+            let pending = fighter.is_some_and(|f| f.swings.iter().any(|sw| sw.at > clock));
+            if walking {
+                l.still = 0;
+                l.work = None;
+                // A walk cuts an attack short once its hit has landed or its shot left.
+                if !pending && l.act.is_some_and(|a| a.at < clock) {
+                    l.act = None;
+                }
+                if l.vel.0.hypot(l.vel.1) > 0.3 * speed {
+                    l.want = facing_toward(l.vel, l.want);
+                }
+            } else {
+                l.still = l.still.saturating_add(n);
+            }
+            for _ in 0..n.min(4) {
+                l.facing = turn_one(l.facing, l.want);
+            }
+            // An attack the sim has started since: it turns to its target and plays.
+            let newest = fighter.and_then(|f| f.swings.iter().filter(|sw| l.swung.is_none_or(|t| sw.started > t)).max_by_key(|sw| sw.started));
+            if let Some(sw) = newest {
+                l.swung = Some(sw.started);
+                let a = &g.combat_kinds[sw.kind].attacks[sw.attack];
+                if let Some(to) = spot(g, sw.target) {
+                    l.facing = facing_to(u.pos, to);
+                    l.want = l.facing;
+                }
+                let base = a.swing.as_ref().map_or(ACT_FPS, |s| s.fps as u64) as f32 / TICKS_PER_SECOND as f32;
+                let (at_frame, rate) = match &a.swing {
+                    Some(art) => {
+                        let (normal, actual) = (art.ticks_to(drawn(l.facing), 0), (sw.at - sw.started) as u32);
+                        let rate = if actual > 0 && actual < normal { base * normal as f32 / actual as f32 } else { base };
+                        (art.at[drawn(l.facing)] as f32, rate)
+                    }
+                    None => (0.0, base),
+                };
+                l.act = Some(Act { kind: a.kind, started: sw.started, at: sw.at, at_frame, rate });
+                l.work = None;
+            }
+            // Work, looped while it gathers or builds, facing what it works on.
+            let works_on = match task {
+                Some(Task::Gather { node: Some(nd), phase: GatherPhase::Working { .. } | GatherPhase::Harvesting, .. }) => g.nodes.get(*nd).map(|n| middle(n.rect)),
+                Some(Task::Constructing { building }) => spot(g, Target::Building(*building)),
+                _ => None,
+            };
+            match works_on.filter(|_| !walking && l.act.is_none()) {
+                Some(at) => {
+                    l.work = Some(l.work.map_or(0, |t| t + n as u64));
+                    if at != u.pos {
+                        l.want = facing_to(u.pos, at);
+                    }
+                }
+                None => l.work = None,
+            }
+            // A frame per side-on stride, as the sprite demo walks (Henry's pick there).
+            if l.still == 0 {
+                l.phase += moved / s.stride[2].max(0.1);
+            } else if l.still >= STAND_AFTER {
+                l.phase = 0.0;
+            }
+        }
+        // The units gone since: as many of each side's as it lost died where they were; the
+        // rest (workers used up by their buildings) just go.
+        let gone: Vec<u32> = self.looks.keys().filter(|id| !alive.contains(id)).copied().collect();
+        let mut gone: Vec<Look> = gone.iter().filter_map(|id| self.looks.remove(id)).collect();
+        gone.sort_by_key(|l| l.builder);
+        for p in &g.players {
+            let before = self.lost.insert(p.id, p.lost).unwrap_or(p.lost);
+            let mut died = p.lost.saturating_sub(before);
+            for l in gone.iter().filter(|l| l.owner == p.id) {
+                if died == 0 {
+                    break;
+                }
+                died -= 1;
+                self.bodies.push(Body { kind: l.kind, owner: l.owner, pos: l.pos, facing: l.facing, died: clock });
+            }
+        }
+        let kinds = &self.kinds;
+        self.bodies.retain(|b| {
+            let s = &set.units[kinds[b.kind].sprite];
+            let len = s.death[b.facing].len().max(s.air_death[b.facing].len()) as u64;
+            clock - b.died < len * TICKS_PER_SECOND as u64 / ACT_FPS + BODY_LIES
+        });
+        self.update_shots(g);
+    }
+
+    /// Projectiles: each new one leaves from where its thrower's art launches it (a thrower
+    /// that launches on its attack's first frame starts its attack now), and each gone lands
+    /// in its impact where it was aimed.
+    fn update_shots(&mut self, g: &Game) {
+        let clock = self.clock();
+        let mut now: BTreeMap<(u32, u64, Target), ShotArt> = BTreeMap::new();
+        for s in &g.shots {
+            let key = (s.unit, s.launched, s.target);
+            let shot = match self.shots.remove(&key) {
+                Some(mut a) => {
+                    a.aim = px(s.aim);
+                    a
+                }
+                None => {
+                    let Some(projectile) = self.projectiles.iter().position(|p| p.name == s.projectile) else { continue };
+                    let look = self.looks.get_mut(&s.unit);
+                    let (sprite, air, table) = match look.as_ref() {
+                        Some(l) => (self.kinds[l.kind].sprite, self.kinds[l.kind].air, self.kinds[l.kind].table[side(l.owner)]),
+                        None => (self.projectiles[projectile].sprite, false, 0),
+                    };
+                    let facing = facing_to(s.from, s.aim);
+                    if let Some(l) = look
+                        && l.act.is_none_or(|a| a.at < s.launched)
+                    {
+                        let base = ACT_FPS as f32 / TICKS_PER_SECOND as f32;
+                        (l.facing, l.want) = (facing, facing);
+                        l.act = Some(Act { kind: AttackType::Ranged, started: s.launched, at: s.launched, at_frame: 0.0, rate: base });
+                        l.work = None;
+                    }
+                    let su = &self.set.units[sprite];
+                    let la = if air { su.air_launch[facing] } else { su.launch[facing] };
+                    let from = px(s.from);
+                    ShotArt { projectile, table, start: (from.0 + la.dx, from.1 + la.dy), lift: la.lift, aim: px(s.aim), launched: s.launched, arrives: s.arrives }
+                }
+            };
+            now.insert(key, shot);
+        }
+        for (_, a) in std::mem::replace(&mut self.shots, now) {
+            self.hits.push(Hit { projectile: a.projectile, table: a.table, at: a.aim, started: a.arrives.min(clock) });
+        }
+        let (set, projectiles) = (self.set, &self.projectiles);
+        self.hits.retain(|h| {
+            let s = &set.units[projectiles[h.projectile].sprite];
+            hit_frame(s, clock.saturating_sub(h.started)) < s.hit.len()
+        });
+    }
+
+    /// The frame a unit shows now.
+    fn frame(&self, l: &Look) -> &Frame {
+        let ka = &self.kinds[l.kind];
+        let s = &self.set.units[ka.sprite];
+        let f = l.facing;
+        if let Some(a) = &l.act {
+            let frames = &attack_frames(s, ka.air, a.kind)[f];
+            if let Some(fr) = frames.get(a.frame(self.clock())) {
+                return fr;
+            }
+        }
+        if let Some(t) = l.work {
+            let w = if ka.air { &s.air_work[f] } else { &s.work[f] };
+            if !w.is_empty() {
+                return &w[act_frame(t) % w.len()];
+            }
+        }
+        if ka.air && !s.fly[f].is_empty() {
+            return &s.fly[f][act_frame(l.beat) % s.fly[f].len()];
+        }
+        if l.still >= STAND_AFTER || s.walk[f].is_empty() { &s.stand[f] } else { &s.walk[f][l.phase as usize % s.walk[f].len()] }
+    }
+
+    /// A body's frame: its death, the last frame held.
+    fn body_frame(&self, b: &Body) -> &Frame {
+        let ka = &self.kinds[b.kind];
+        let s = &self.set.units[ka.sprite];
+        let death = if ka.air && !s.air_death[b.facing].is_empty() { &s.air_death[b.facing] } else { &s.death[b.facing] };
+        match death.len() {
+            0 => &s.stand[b.facing],
+            n => &death[act_frame(self.clock().saturating_sub(b.died)).min(n - 1)],
+        }
+    }
+
+    /// The living unit drawn at a world pixel that a player can see, the frontmost if several.
+    pub fn unit_at(&self, g: &Game, wx: i32, wy: i32, player: u8) -> Option<u32> {
+        g.world
+            .units
+            .iter()
+            .filter(|u| !u.hidden && (u.owner == player || g.can_see(player, Target::Unit(u.id))))
+            .filter_map(|u| {
+                let l = self.looks.get(&u.id)?;
+                let f = self.frame(l);
+                let (x, y) = px(u.pos);
+                let (left, top) = ((x - f.ax).round() as i32, (y - f.ay).round() as i32);
+                let inside = (left..left + f.w as i32).contains(&wx) && (top..top + f.h as i32).contains(&wy);
+                (inside && self.set.pixel(f, (wx - left) as usize, (wy - top) as usize) != 0).then_some(((self.kinds[u.kind].air, u.pos.y, u.id), u.id))
+            })
+            .max()
+            .map(|(_, id)| id)
+    }
+
+    /// Draws the units, the dead, and the projectiles and their impacts, as a player sees them
+    /// (or everything, with `None`): rings under the selected, fliers' shadows, everything on
+    /// the ground back to front, the fliers over it, then the impacts and the projectiles.
+    pub fn draw(&self, fb: &mut Framebuffer, g: &Game, cam: Camera, player: Option<u8>, selected: &[u32]) {
+        let clock = self.clock();
+        let sees_unit = |u: &autorts_sim::world::Unit| !u.hidden && player.is_none_or(|p| u.owner == p || g.can_see(p, Target::Unit(u.id)));
+        let sees = |(x, y): (f32, f32)| player.is_none_or(|p| g.visible(p, (x / TILE_PX as f32) as i32, (y / TILE_PX as f32) as i32));
+        let shown: Vec<(&autorts_sim::world::Unit, &Look)> = g.world.units.iter().filter(|u| sees_unit(u)).filter_map(|u| Some((u, self.looks.get(&u.id)?))).collect();
+        for (u, _) in shown.iter().filter(|(u, _)| selected.contains(&u.id)) {
+            let (rx, ry) = self.kinds[u.kind].ring;
+            let (x, y) = (u.pos.x / SUB - cam.x, u.pos.y / SUB - cam.y);
+            ellipse(fb, x, y - ry + RING_BELOW, rx, ry);
+        }
+        for (u, _) in shown.iter().filter(|(u, _)| self.kinds[u.kind].air) {
+            let r = g.world.kinds[u.kind].radius / SUB;
+            shadow(fb, u.pos.x / SUB - cam.x, u.pos.y / SUB - cam.y, r, r / 3);
+        }
+        let shots: Vec<(&ShotArt, (f32, f32), f32, &Frame)> = self.shots.values().filter(|a| sees(a.aim) || sees(a.start)).map(|a| {
+            let (ground, lift, f) = self.place(a, clock);
+            (a, ground, lift, f)
+        }).collect();
+        for (_, (x, y), _, f) in &shots {
+            let (rx, ry) = if f.w <= 4 { (f.w as i32 / 2, 0) } else { (5, 2) };
+            shadow(fb, x.round() as i32 - cam.x, y.round() as i32 - cam.y, rx, ry);
+        }
+        // Back to front: the dead under the rest, the fliers over everything on the ground.
+        enum Drawn<'a> {
+            Unit(&'a autorts_sim::world::Unit, &'a Look),
+            Body(&'a Body),
+        }
+        let mut list: Vec<(i64, Drawn)> = shown.iter().map(|&(u, l)| ((self.kinds[u.kind].air as i64) << 40 | (u.pos.y as i64 + (1 << 30)), Drawn::Unit(u, l))).collect();
+        list.extend(self.bodies.iter().filter(|b| sees(b.pos)).map(|b| (i64::MIN, Drawn::Body(b))));
+        list.sort_by_key(|(d, _)| *d);
+        for (_, d) in &list {
+            let (pos, f, table, faint) = match d {
+                // An invisible unit, its owner's or detected, shows faintly.
+                Drawn::Unit(u, l) => (px(u.pos), self.frame(l), self.kinds[u.kind].table[side(u.owner)], g.invisible(u.id)),
+                Drawn::Body(b) => (b.pos, self.body_frame(b), self.kinds[b.kind].table[side(b.owner)], false),
+            };
+            let (left, top) = ((pos.0 - f.ax).round() as i32 - cam.x, (pos.1 - f.ay).round() as i32 - cam.y);
+            if faint {
+                self.blit_faint(fb, f, left, top, table);
+            } else {
+                self.blit(fb, f, left, top, table);
+            }
+        }
+        // A load of matter or energy over each worker carrying one home.
+        for (u, l) in &shown {
+            let Some(Task::Gather { node: Some(n), phase: GatherPhase::ToDropoff { .. }, .. }) = g.tasks.get(&u.id) else { continue };
+            let f = self.frame(l);
+            let (x, top) = (u.pos.x / SUB - cam.x, (u.pos.y as f32 / SUB as f32 - f.ay).round() as i32 - cam.y);
+            if top - 6 < 0 || top > VIEW_H {
+                continue;
+            }
+            let c = if g.nodes[*n].resource == Resource::Matter { palette::MATTER } else { palette::ENERGY };
+            fb.fill_rect(x - 3, top - 6, 6, 5, palette::UNIT_OUTLINE);
+            fb.fill_rect(x - 2, top - 5, 4, 3, c);
+        }
+        // Health, over the hurt and the selected, above their pictures standing (or flying).
+        for (u, l) in &shown {
+            let Some(f) = g.fighter(u.id) else { continue };
+            let max = g.max_hp(u.kind);
+            if f.hp >= max && !selected.contains(&u.id) {
+                continue;
+            }
+            let ka = &self.kinds[u.kind];
+            let s = &self.set.units[ka.sprite];
+            let top = if ka.air && !s.fly[l.facing].is_empty() { s.fly[l.facing][0].ay } else { s.stand[l.facing].ay };
+            let y = u.pos.y / SUB - top.round() as i32 - 5 - cam.y;
+            crate::view::health_bar(fb, u.pos.x / SUB - cam.x, y, 2 * ka.ring.0, f.hp, max);
+        }
+        for h in self.hits.iter().filter(|h| sees(h.at)) {
+            let s = &self.set.units[self.projectiles[h.projectile].sprite];
+            let Some(f) = s.hit.get(hit_frame(s, clock.saturating_sub(h.started))) else { continue };
+            self.blit(fb, f, (h.at.0 - f.ax).round() as i32 - cam.x, (h.at.1 - f.ay).round() as i32 - cam.y, h.table);
+        }
+        for (a, (x, y), lift, f) in &shots {
+            self.blit(fb, f, (x - f.ax).round() as i32 - cam.x, (y - lift - f.ay).round() as i32 - cam.y, a.table);
+        }
+    }
+
+    /// Where a projectile is: its shadow on the ground, how high above it, and its frame (a
+    /// straight one's turn for its heading on screen, a lobbed one's tumble, counted back
+    /// from upright as it lands, as the sprite demo turns it).
+    fn place(&self, a: &ShotArt, clock: u64) -> ((f32, f32), f32, &Frame) {
+        let p = &self.projectiles[a.projectile];
+        let s = &self.set.units[p.sprite];
+        let span = a.arrives.saturating_sub(a.launched).max(1);
+        let u = (clock.saturating_sub(a.launched) as f32 / span as f32).clamp(0.0, 1.0);
+        let ground = (a.start.0 + (a.aim.0 - a.start.0) * u, a.start.1 + (a.aim.1 - a.start.1) * u);
+        let n = s.shot.len().max(1);
+        let (lift, k) = match s.straight {
+            Some((_, _, h)) => {
+                let (dx, dy) = (a.aim.0 - a.start.0, (a.aim.1 - h) - (a.start.1 - a.lift));
+                let turn = dy.atan2(dx).to_degrees().rem_euclid(360.0);
+                (a.lift + (h - a.lift) * u, (turn / (360.0 / n as f32)).round() as usize % n)
+            }
+            None => {
+                let back = (a.arrives.saturating_sub(clock).saturating_sub(1) / p.ticks_per_turn.max(1)) as usize % n;
+                let k = (n - back) % n;
+                (a.lift * (1.0 - u) + 4.0 * p.apex * u * (1.0 - u), if a.aim.0 < a.start.0 { (n - k) % n } else { k })
+            }
+        };
+        (ground, lift, &s.shot[k.min(s.shot.len().saturating_sub(1))])
+    }
+
+    /// Draws a frame with its top-left corner at a screen point, in a colouring, clipped to the
+    /// map view.
+    fn blit(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, table: usize) {
+        self.blit_where(fb, f, left, top, table, |_, _| true);
+    }
+
+    /// Draws a frame as `blit` does, every other pixel: faintly.
+    fn blit_faint(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, table: usize) {
+        self.blit_where(fb, f, left, top, table, |x, y| (x + y) % 2 == 0);
+    }
+
+    fn blit_where(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, table: usize, keep: impl Fn(i32, i32) -> bool) {
+        if left >= VIEW_W || top >= VIEW_H || left + f.w as i32 <= 0 || top + f.h as i32 <= 0 {
+            return;
+        }
+        let t = &self.tables[table];
+        for r in 0..f.h {
+            let sy = top + r as i32;
+            if !(0..VIEW_H).contains(&sy) {
+                continue;
+            }
+            let row = sy as usize * FB_W;
+            for c in 0..f.w {
+                let sx = left + c as i32;
+                if !(0..VIEW_W).contains(&sx) {
+                    continue;
+                }
+                let i = self.set.pixel(f, c, r);
+                if i != 0 && keep(sx, sy) {
+                    fb.px[row + sx as usize] = t[i as usize];
+                }
+            }
+        }
+    }
+}
+
+impl Look {
+    fn new(kind: usize, owner: u8, pos: (f32, f32), swung: Option<u64>) -> Look {
+        Look { kind, owner, pos, facing: 0, want: 0, phase: 0.0, still: STAND_AFTER, vel: (0.0, 0.0), act: None, work: None, beat: 0, swung, builder: false }
+    }
+}
+
+/// A player's side: 0 for player 1, 1 for the other.
+fn side(owner: u8) -> usize {
+    usize::from(owner != 1)
+}
+
+/// The impact frame `t` ticks in: a straight shot's plays at its own rate, a lobbed one's at
+/// the art's (as in the sprite demo).
+fn hit_frame(s: &UnitSprites, t: u64) -> usize {
+    match s.straight {
+        Some((_, ticks, _)) => (t / ticks.max(1) as u64) as usize,
+        None => act_frame(t),
+    }
+}
+
+/// The projectiles, from their manifests, each with the sprite of the unit form that throws
+/// it (the forms' manifests say which).
+fn projectiles(set: &SpriteSet) -> Vec<Projectile> {
+    let forms = autorts_sim::art::read().unwrap_or_default();
+    PROJECTILES
+        .iter()
+        .filter_map(|(name, text)| {
+            let m: toml::Value = text.parse().ok()?;
+            let thrower = forms.iter().find(|f| f.ranged.as_ref().and_then(|s| s.projectile.as_ref()).is_some_and(|(p, _)| p == name))?;
+            let sprite = set.units.iter().position(|s| s.name == thrower.name.trim_end_matches("_air"))?;
+            let apex = m.get("apex").and_then(|v| v.as_integer()).unwrap_or(0) as f32;
+            let ticks_per_turn = m.get("shot").and_then(|s| s.get("ticks_per_frame")).and_then(|v| v.as_integer()).unwrap_or(1) as u64;
+            Some(Projectile { name: name.to_string(), sprite, apex, ticks_per_turn })
+        })
+        .collect()
+}
+
+/// A colouring: each atlas index to the palette entry it's drawn in, for a side and a unit's
+/// skins (None for as drawn). The team band goes to the side's band, exactly; the skins' shades
+/// to their nearest entries; the rest stay as they are.
+fn colouring(set: &SpriteSet, c: &Colours, side: usize, main: Option<[u8; 3]>, second: Option<[u8; 3]>) -> [Index; 256] {
+    let mut t: [Index; 256] = std::array::from_fn(|i| i as Index);
+    for r in &set.regions {
+        let top = r.shades.iter().copied().fold(1.0, f32::max);
+        for (k, &shade) in r.shades.iter().enumerate() {
+            let i = r.first as usize + k;
+            t[i] = match (r.part, if r.part == Part::Main { main } else { second }) {
+                (Part::Team, _) => (c.band + side * c.team.1.len() + k) as Index,
+                (_, Some(skin)) => c.nearest(colors::shade(skin, shade, top)),
+                (_, None) => c.nearest(c.atlas[i]),
+            };
+        }
+    }
+    t
+}
+
+/// A filled ellipse in the shadow colour, clipped to the map view.
+fn shadow(fb: &mut Framebuffer, cx: i32, cy: i32, rx: i32, ry: i32) {
+    for dy in -ry..=ry {
+        let y = cy + dy;
+        if !(0..VIEW_H).contains(&y) {
+            continue;
+        }
+        let half = (rx as f32 * (1.0 - (dy as f32 / (ry as f32 + 0.5)).powi(2)).max(0.0).sqrt()).round() as i32;
+        let (x0, x1) = ((cx - half).max(0), (cx + half).min(VIEW_W - 1));
+        if x0 <= x1 {
+            fb.fill_rect(x0, y, x1 - x0 + 1, 1, palette::SHADOW);
+        }
+    }
+}
+
+/// An ellipse's outline in the selection colour, clipped to the map view.
+fn ellipse(fb: &mut Framebuffer, cx: i32, cy: i32, rx: i32, ry: i32) {
+    let steps = 8 * rx.max(ry).max(1);
+    for k in 0..steps {
+        let t = k as f32 / steps as f32 * std::f32::consts::TAU;
+        let (x, y) = (cx + (rx as f32 * t.cos()).round() as i32, cy + (ry as f32 * t.sin()).round() as i32);
+        if (0..VIEW_H).contains(&y) && (0..VIEW_W).contains(&x) {
+            fb.set(x, y, palette::SELECT);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "unit_art_tests.rs"]
+mod tests;

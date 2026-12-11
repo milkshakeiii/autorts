@@ -20,7 +20,8 @@ use crate::play::{Key, Play, SPEEDS};
 use crate::present::Framebuffer;
 use crate::screens::{Choices, Menu, Next, Notes};
 use crate::sprite_demo::SpriteDemo;
-use crate::view::{Camera, draw_frame, draw_frame_fogged};
+use crate::unit_art::MatchArt;
+use crate::view::{Camera, draw_frame, draw_match};
 
 thread_local! {
     static FOG: std::cell::RefCell<Option<u8>> = const { std::cell::RefCell::new(None) };
@@ -37,9 +38,9 @@ pub enum Scene {
     /// just a map.
     Movement { world: Box<World>, groups: Vec<DemoGroup>, rng: Rng },
     /// Stage 3's demo: the two scripted openings building their economies.
-    Economy { game: Box<Game>, openings: Vec<Opening> },
+    Economy { game: Box<Game>, openings: Vec<Opening>, art: Box<MatchArt> },
     /// Stage 4's fights, one at a time (see `autorts_sim::fights`).
-    Fight { game: Box<Game>, number: usize },
+    Fight { game: Box<Game>, number: usize, art: Box<MatchArt> },
     /// The sprite test's units on a small map, to see their animations in play.
     Sprites(Box<SpriteDemo>),
     /// The start screen.
@@ -71,6 +72,8 @@ pub struct Flow {
 /// A replay being watched, with both sides in view unless fog is on.
 pub struct Watch {
     pub run: Runner,
+    /// Its units as drawn.
+    pub art: MatchArt,
     pub paused: bool,
     pub speed: usize,
     acc: u32,
@@ -80,7 +83,9 @@ pub struct Watch {
 
 impl Watch {
     pub fn new(replay: Replay, title: &str) -> Result<Watch, String> {
-        Ok(Watch { run: Runner::new(replay)?, paused: false, speed: 1, acc: 0, title: title.to_uppercase() })
+        let run = Runner::new(replay)?;
+        let art = MatchArt::new(&run.game);
+        Ok(Watch { run, art, paused: false, speed: 1, acc: 0, title: title.to_uppercase() })
     }
 
     fn step(&mut self) {
@@ -97,6 +102,7 @@ impl Watch {
             }
             self.run.step();
         }
+        self.art.update(&self.run.game);
     }
 
     fn key(&mut self, k: Key) -> bool {
@@ -348,13 +354,16 @@ impl Scene {
     }
 
     pub fn economy() -> Scene {
-        Scene::Economy { game: Box::new(Game::demo()), openings: demo_openings() }
+        let game = Game::demo();
+        let art = Box::new(MatchArt::new(&game));
+        Scene::Economy { game: Box::new(game), openings: demo_openings(), art }
     }
 
     /// One of the stage 4 fights, numbered from 1.
     pub fn fight(number: usize) -> Option<Scene> {
         let game = autorts_sim::fights::fight_game(number.checked_sub(1)?)?;
-        Some(Scene::Fight { game: Box::new(game), number })
+        let art = Box::new(MatchArt::new(&game));
+        Some(Scene::Fight { game: Box::new(game), number, art })
     }
 
     /// The sprite demo's sandbox: the units on one side, to move, jump and act. With
@@ -407,6 +416,9 @@ impl Scene {
         match self {
             Scene::Sprites(d) => d.palette(),
             Scene::Editor(e) => e.palette(),
+            Scene::Play(p, _) | Scene::Try(p, _) => p.art.palette(),
+            Scene::Watch(w) => w.art.palette(),
+            Scene::Economy { art, .. } | Scene::Fight { art, .. } => art.palette(),
             _ => Palette::debug(),
         }
     }
@@ -438,16 +450,12 @@ impl Scene {
             Scene::Menu(m) => m.draw(fb),
             Scene::Notes(n, _) => n.draw(fb),
             Scene::Quit => fb.fill_rect(0, 0, crate::present::FB_W as i32, crate::present::FB_H as i32, palette::BLACK),
-            _ => {
-                let Some(world) = self.world() else { return };
-                match (self.game(), FOG.with(|f| *f.borrow())) {
-                    (Some(g), Some(p)) => draw_frame_fogged(fb, g, cam, p),
-                    _ => draw_frame(fb, world, self.game(), cam),
-                }
-                if let Scene::Watch(w) = self {
-                    w.draw_bar(fb);
-                }
+            Scene::Economy { game, art, .. } | Scene::Fight { game, art, .. } => draw_match(fb, game, cam, FOG.with(|f| *f.borrow()), art, &[]),
+            Scene::Watch(w) => {
+                draw_match(fb, &w.run.game, cam, FOG.with(|f| *f.borrow()), &w.art, &[]);
+                w.draw_bar(fb);
             }
+            Scene::Movement { world, .. } => draw_frame(fb, world, None, cam),
         }
     }
 
@@ -485,9 +493,15 @@ impl Scene {
                 demo_wander(world, groups, rng);
                 world.step();
             }
-            Scene::Economy { game, openings } => autorts_sim::opening::step(game, openings),
+            Scene::Economy { game, openings, art } => {
+                autorts_sim::opening::step(game, openings);
+                art.update(game);
+            }
             Scene::Watch(w) => w.step(),
-            Scene::Fight { game, .. } => game.step(),
+            Scene::Fight { game, art, .. } => {
+                game.step();
+                art.update(game);
+            }
             Scene::Sprites(d) => d.step(),
             Scene::Play(p, _) | Scene::Try(p, _) => p.step(),
             Scene::Notes(n, _) => n.step(),

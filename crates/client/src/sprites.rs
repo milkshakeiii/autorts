@@ -401,6 +401,15 @@ impl SpriteSet {
         }
     }
 
+    /// How many of the atlas's pixels use each index: how common each shade is.
+    pub fn counts(&self) -> [u32; 256] {
+        let mut n = [0u32; 256];
+        for &i in &self.atlas {
+            n[i as usize] += 1;
+        }
+        n
+    }
+
     /// The atlas index at a frame's pixel; 0 is transparent.
     pub fn pixel(&self, f: &Frame, x: usize, y: usize) -> Index {
         self.atlas[(f.y + y) * self.atlas_w + f.x + x]

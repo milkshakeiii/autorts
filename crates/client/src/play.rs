@@ -35,7 +35,8 @@ use autorts_sim::terrain::SUB;
 use crate::font::{ADVANCE, text, text_width};
 use crate::palette::{self, Index};
 use crate::present::Framebuffer;
-use crate::view::{Camera, MINIMAP_X, MINIMAP_Y, PANEL_H, VIEW_H, VIEW_W, draw_frame_fogged, draw_panel, minimap_size};
+use crate::unit_art::MatchArt;
+use crate::view::{Camera, MINIMAP_X, MINIMAP_Y, PANEL_H, VIEW_H, VIEW_W, draw_match, draw_panel, minimap_size};
 
 /// Game speeds, as percentages of normal.
 pub const SPEEDS: [u32; 5] = [50, 100, 150, 200, 400];
@@ -193,6 +194,8 @@ pub fn bot_title(name: &str) -> String {
 
 pub struct Play {
     pub game: Game,
+    /// Its units as drawn.
+    pub art: MatchArt,
     /// The bots, by player: the tactical layer for the player's units, and a
     /// whole bot for the other side.
     bots: Vec<autorts_bot::Bot>,
@@ -441,8 +444,10 @@ impl Play {
     pub fn from_setup(setup: Setup, me: u8, replay: Option<&Path>) -> Result<Play, String> {
         let (game, bots) = setup.start()?;
         let recorder = Recorder::new(setup, vec![me], crate::BUILD, replay);
+        let art = MatchArt::new(&game);
         Ok(Play {
             game,
+            art,
             bots: bots.into(),
             recorder,
             result: None,
@@ -581,6 +586,7 @@ impl Play {
             self.acc -= 100;
             autorts_bot::matches::step(&mut self.game, &mut self.bots);
         }
+        self.art.update(&self.game);
         // A kind of enemy unit seen for the first time is announced; its numbers
         // are in the list from then on.
         let known = self.enemy_sheets().len();
@@ -985,6 +991,10 @@ impl Play {
                 return Selection::Buildings(vec![b.id]);
             }
         }
+        // The unit drawn there, or failing that one whose footprint is near.
+        if let Some(id) = self.art.unit_at(&self.game, wx, wy, self.me) {
+            return Selection::Units(vec![id]);
+        }
         let best = self
             .game
             .world
@@ -1344,7 +1354,11 @@ impl Play {
 
     pub fn draw(&self, fb: &mut Framebuffer, cam: Camera) {
         let g = &self.game;
-        draw_frame_fogged(fb, g, cam, self.me);
+        let selected: &[u32] = match &self.selection {
+            Selection::Units(ids) => ids,
+            _ => &[],
+        };
+        draw_match(fb, g, cam, Some(self.me), &self.art, selected);
         self.draw_marks(fb, cam);
         // The panel is the player's own: no word of the other side.
         fb.fill_rect(0, VIEW_H, VIEW_W, PANEL_H, palette::PANEL);
@@ -1398,21 +1412,8 @@ impl Play {
                     }
                 }
             }
-            Selection::Units(ids) => {
-                for &id in ids {
-                    let Some(u) = g.world.unit(id) else { continue };
-                    let r = g.world.kinds[u.kind].radius / SUB + 3;
-                    let (sx, sy) = (u.pos.x / SUB - cam.x, u.pos.y / SUB - cam.y);
-                    for i in 0..32 {
-                        let a = i as f64 * std::f64::consts::TAU / 32.0;
-                        let (x, y) = (sx + (r as f64 * a.cos()).round() as i32, sy + (r as f64 * a.sin()).round() as i32);
-                        if y < VIEW_H {
-                            fb.set(x, y, palette::SELECT);
-                        }
-                    }
-                }
-            }
-            Selection::None => {}
+            // The units' rings are drawn under them (`unit_art`).
+            Selection::Units(_) | Selection::None => {}
         }
         if let (Some(k), Some((lx, ly))) = (self.placing, self.pointer)
             && ly < VIEW_H
@@ -2030,7 +2031,15 @@ mod tests {
                 let (x, y) = p.play.game.start_tile(2).unwrap();
                 Pos::tile_center(x + 2, y + 1)
             };
-            let (id, at) = p.play.game.world.units.iter().find(|u| u.owner == 1 && !u.hidden && p.play.game.jobs.contains_key(&u.id)).map(|u| (u.id, u.pos)).unwrap();
+            // A worker at work that isn't behind another where it stands.
+            let (g, art) = (&p.play.game, &p.play.art);
+            let (id, at) = g
+                .world
+                .units
+                .iter()
+                .find(|u| u.owner == 1 && !u.hidden && g.jobs.contains_key(&u.id) && art.unit_at(g, u.pos.x / SUB, u.pos.y / SUB, 1).is_none_or(|o| o == u.id))
+                .map(|u| (u.id, u.pos))
+                .unwrap();
             p.click_world(at.x / SUB, at.y / SUB);
             assert_eq!(p.play.selection, Selection::Units(vec![id]));
             p.click_button(Action::Scout);

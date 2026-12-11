@@ -19,4 +19,5 @@ pub mod screens;
 pub mod screenshot;
 pub mod sprite_demo;
 pub mod sprites;
+pub mod unit_art;
 pub mod view;

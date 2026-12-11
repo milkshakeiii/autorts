@@ -7,6 +7,7 @@ for gaits the template gets wrong.
     python anim_ostrich.py import             # the standing pictures as a PixelLab character
     python anim_ostrich.py walk [DIR ...] [rN] [text]  # PixelLab's walking template; default the 5 facings; rN a
                                               # reroll beside the first; text PixMiniMax from MOTION
+    python anim_ostrich.py walks DIR.. rN..   # walks from text (FACES, WALK_TEXT[rN]), each tag in its own thread
     python anim_ostrich.py compare [KIND] DIR rN..  # previews/ostrich_<kind>_<DIR>.gif: that facing's draws side
                                               # by side, walks by default ("first" for the first)
     python anim_ostrich.py fetch              # download the character's ZIP
@@ -40,17 +41,46 @@ P.TEMPLATE[UNIT] = "mannequin"  # two legs, as the raptor's
 # run_pl.py looks up a walk text for every unit; the walking template doesn't use it, a walk from text would.
 P.MOTION[UNIT] = ("walking forward on its two long legs with even strides, legs alternating, its body level, its neck "
                   "upright and its head steady, its wings folded against its sides and its tail held out behind it")
-WALKS = {"": "template"}
+# Henry, of the template walk: "south is the only one that's okay. southeast is just walking east, not southeast,
+# and east and northeast moved the wings like arms". The template's figure has arms, and its wings took their swing
+# (Claude's read). So south-east, east, north-east and north are drawn again from text, 1 generation a facing, as
+# the raptor's south and the 1x1 beetle's east held only from text: FACES says which way it faces and walks, then
+# the walk. r2 says its wings stay folded; r3 leaves the wings out, since what the text names may appear
+# (design/rigging.md). The texts are Claude's.
+FACES = {"south-east": ("It faces toward the lower right, at a diagonal, and walks diagonally down and to the right "
+                        "across the picture, toward the viewer, and keeps facing that way: its face, chest and right "
+                        "side stay toward the viewer, and it never turns side on. "),
+         "east": ("It is seen side on, facing right, and walks to the right across the picture, and keeps facing "
+                  "right: it never turns toward the viewer or away. "),
+         "north-east": ("It faces toward the upper right, at a diagonal, away from the viewer, and walks diagonally up "
+                        "and to the right across the picture, and keeps facing that way: its back and right side stay "
+                        "toward the viewer, and it never turns side on. "),
+         "north": ("It is seen from behind: its back is toward the viewer and it walks away, straight up the picture, "
+                   "and keeps facing away; it never turns round or to either side. ")}
+WALK_TEXT = {"r2": ("It walks on its two long legs with even strides, legs alternating, its body level, its neck "
+                    "upright and its head steady; its two short wings stay folded flat against its sides and never "
+                    "move; its tail is held out level behind it."),
+             "r3": ("It walks on its two long legs with even strides, legs alternating, its body level, its neck "
+                    "upright and its head steady, its tail held out level behind it.")}
+WALKS = {"": "template", "r2": "text, wings folded", "r3": "text"}
 _DIR = threading.local()  # the facing being drawn
-USE = {"walk": {"*": ""}}
+# Claude's picks of the redraws (compare DIR first r2 r3), for Henry to judge in motion. Claude's read: the wings
+# stay folded in all eight. South-east r2, whose stepping leg reaches down and forward, toward the viewer; r3 steps
+# more in place. East r3, which sits on the standing picture best (Claude's measure: 0.79 of the first and last
+# frames, r2 0.65); both stride with legs alternating. North-east r2: its legs alternate and stay tan, and its tail
+# stays level; r3's tail droops and a foot kicks out in frame 8. North r3: the straightest (0.76, standing 0.85) and
+# on the standing picture (0.90); r2 draws a dark notch in its head in frame 1.
+USE = {"walk": {"*": "", "south-east": "r2", "east": "r3", "north-east": "r2", "north": "r3"}}
 DRAWN_AS: dict = {}
-GIFS = {"walk": ("walk, PixelLab's walking template", 0, 3)}
+GIFS = {"walk": ("walk: south the template, the rest from text", 0, 3)}
 
 
 def _body(unit: str, kind: str, mode: str, tag: str = "") -> dict:
     if unit != UNIT or mode != "pixminimax":
         return _orig(unit, kind, mode, tag)
-    return {"mode": "pixminimax", "action_description": P.MOTION[UNIT], "frame_count": 8, "keep_first_frame": False}
+    d = getattr(_DIR, "d", "")
+    text = FACES.get(d, "") + WALK_TEXT.get(tag, P.MOTION[UNIT])
+    return {"mode": "pixminimax", "action_description": text, "frame_count": 8, "keep_first_frame": False}
 
 
 _orig, P.anim_body = P.anim_body, _body
@@ -80,6 +110,22 @@ def walk(directions: list[str] | None = None, tag: str = "", mode: str = "pixmin
     for d in directions or DIRS5:
         _DIR.d = d
         print(P.animate(UNIT, ROUTE, "walk", mode, [d], tag=tag))
+    P.fetch(UNIT, ROUTE)
+
+
+def walks(directions: list[str], tags: list[str]) -> None:
+    """Walks from text (FACES, then WALK_TEXT[tag]) in the given facings, a thread for each tag, side by side."""
+    from concurrent.futures import ThreadPoolExecutor
+    import_char()
+    def one(tag):
+        out = []
+        for d in directions:
+            _DIR.d = d
+            out.append(P.animate(UNIT, ROUTE, "walk", "pixminimax", [d], tag=tag))
+        return out
+    with ThreadPoolExecutor(len(tags)) as ex:
+        for lines in ex.map(one, tags):
+            print(*lines, sep="\n")
     P.fetch(UNIT, ROUTE)
 
 
@@ -247,5 +293,6 @@ if __name__ == "__main__":
      "walk": lambda: walk([a for a in args if a in P.DIRS8] or None, next((a for a in args if REROLL.match(a)), ""),
                         "pixminimax" if "text" in args else "pixminimax-walking"),
      "compare": lambda: (compare(args[1], args[2:], kind=args[0]) if args[0] in GIFS else compare(args[0], args[1:])),
+     "walks": lambda: walks([a for a in args if a in P.DIRS8], [a for a in args if REROLL.match(a)]),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0]),
      "team": lambda: team(args[0])}.get(cmd, lambda: print(__doc__))()

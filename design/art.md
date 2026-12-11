@@ -175,6 +175,15 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - South-east: the legs alternate. Frames 4 and 8 leave a few loose dark pixels behind its back foot, like dust: 4 and 2 single pixels (*Claude's count*).
       - East: it leans forward into a run, and its near wing swings out in front of its chest like an arm with a brown hand at the end.
       - North-east: its far leg turns the harness's dark reddish-brown in frames 3 to 6, so it would take main colour 2 there.
+    - **Henry: "south is the only one that's okay. southeast is just walking east, not southeast, and east and northeast moved the wings like arms".** The template's walking figure has arms, and the wings took their swing (*Claude's read*).
+    - So south-east, east, north-east and north are drawn again from text (1 generation a facing), as the raptor's south and the 1x1 beetle's east held only from text. Each text first says which way it faces and walks, then the walk (`FACES`, `WALK_TEXT` in `anim_ostrich.py`). Two tries a facing (8 generations): r2 says its wings stay folded and never move; r3 leaves the wings out, since what a text names may appear.
+      - Each facing's three walks side by side: [`ostrich_walk_south-east.gif`](../art-tests/nano-banana-sprites/previews/ostrich_walk_south-east.gif), [`ostrich_walk_east.gif`](../art-tests/nano-banana-sprites/previews/ostrich_walk_east.gif), [`ostrich_walk_north-east.gif`](../art-tests/nano-banana-sprites/previews/ostrich_walk_north-east.gif), [`ostrich_walk_north.gif`](../art-tests/nano-banana-sprites/previews/ostrich_walk_north.gif).
+      - *Claude's read:* the wings stay folded in all eight redraws.
+      - *Claude's picks*, for Henry to judge in motion; [`ostrich_walk.gif`](../art-tests/nano-banana-sprites/previews/ostrich_walk.gif) now plays them:
+        - South-east r2: its stepping leg reaches down and forward, toward the viewer; r3 steps more in place.
+        - East r3: it sits on the standing picture best (*Claude's measure*: 0.79 of the first and last frames, r2 0.65). Both stride with their legs alternating.
+        - North-east r2: its legs alternate and stay tan, and its tail stays level. r3's tail droops and a foot kicks out in frame 8.
+        - North r3: the straightest (0.76, standing 0.85) and the best on the standing picture (0.90). r2 draws a dark notch in its head in frame 1.
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

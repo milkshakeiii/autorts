@@ -6,15 +6,19 @@ contrast, "laser eyes but they're pulses isntead of a beam"); of its colour, "ma
 color is the best because those are brighter colors"; and the beam "should not appear in the
 animation", so it is a projectile of its own (design/art.md, "A dinosaur skin set").
 
-Before anything is drawn for the game, Claude's mock-ups of how it could look and move, drawn here
-by script from the raptor's sheet, for Henry to pick from:
+A beam reaches whatever distance its target is at, so it isn't one fixed picture: it is a pixel line
+from the eye to the target, drawn by script here and by the game in play. Claude's mock-ups showed it
+held or shot out, thin or bold; Henry picked "held, bold" (CHOSEN).
 
-    python beam_raptor.py mock   # previews/raptor_beam_options.gif: the raptor facing south-east
-                                 # firing at a 1x1 beetle, the beam held or shot out, thin or bold
+    python beam_raptor.py mock      # previews/raptor_beam_options.gif: the raptor facing south-east
+                                    # firing at a 1x1 beetle, the beam held or shot out, thin or bold
+    python beam_raptor.py facings   # previews/raptor_beam_facings.gif: the raptor, read back from its
+                                    # sheets, firing the chosen beam at eight 1x1 beetles round it,
+                                    # each shot in another of the game's team colours
 
-The beam starts at the eye where the head holds still (EYE, *Claude's read*) and runs to the
-target's middle. Its colour is the headband's blue, as the team colour; its core is white, which
-recolouring keeps.
+What sheets.py writes (art/dinosaurs/beam.*): the beam's cross-sections, lit, flickering and fading,
+each a column laid across the line at each of its pixels; and its spark, a plus and a cross by turns,
+where it strikes. Its white core keeps its colour; its blues are the team band.
 """
 from __future__ import annotations
 
@@ -32,8 +36,9 @@ ART = HERE.parent.parent / "art"
 TICKS_PER_SECOND = 24
 
 # The beam's layers from its middle out, by look (Claude's choices): white at the core, then the
-# team colour, as drawn the headband's blue; bold adds a paler blue between them.
-WHITE, PALE, TEAM = (255, 255, 255), (150, 200, 255), (60, 120, 220)
+# team colour, as drawn the headband's blue; bold adds a paler blue between them, blue enough
+# (check.team_mask) to be the team band too.
+WHITE, PALE, TEAM = (255, 255, 255), (130, 185, 255), (60, 120, 220)
 LOOKS = {"thin": [WHITE, TEAM], "bold": [WHITE, PALE, TEAM]}
 # How it moves, in ticks (24 a second), *Claude's numbers*:
 # - held: the whole beam at once, from the eye to the target, for HOLD ticks, its white core
@@ -43,9 +48,19 @@ LOOKS = {"thin": [WHITE, TEAM], "bold": [WHITE, PALE, TEAM]}
 MOTIONS = {"held": "the whole beam at once, held, then fading",
            "shot": "shot out from the eye, held, then pulled in after it"}
 HOLD, FADE, SPEED = 7, 2, 40
+# Henry: "held, bold".
+CHOSEN = ("held", "bold")
+# How far above its target's ground point the beam strikes, in px (*Claude's number*): about the
+# middle of a 1x1 beetle, higher than the horn and the stone's 6, which fly lower.
+STRIKE_HEIGHT = 12
 # The launch frame by facing: the first where the head holds still, thrust out (*Claude's read*).
 LAUNCH = {"S": 2, "SE": 1, "E": 1, "NE": 1, "N": 1}
 FACINGS = ["S", "SE", "E", "NE", "N"]
+LONG = {"S": "south", "SE": "south-east", "E": "east", "NE": "north-east", "N": "north"}
+# Facing north-east and north the eye is behind the head, so the beam starts at the front of the
+# face under the headband (north-east) and at the top of the head (north): (y, x) in the drawn
+# launch frame's pixels (anim_raptor.drawn), *Claude's read*.
+HIDDEN = {"NE": (23, 48), "N": (18, 29)}
 
 
 def sheet(name: str, set_: str) -> tuple[np.ndarray, dict]:
@@ -75,6 +90,53 @@ def eye(f: np.ndarray) -> tuple[int, int] | None:
     return best
 
 
+def start(facing: str) -> tuple[int, int, int]:
+    """Facing a drawn facing (S, SE, E, NE, N): the launch frame and the pixel the beam starts at in
+    it, (frame, y, x), in the frame as drawn (anim_raptor.drawn); for export_demo.unit_art."""
+    import anim_raptor as A
+    k = LAUNCH[facing]
+    y, x = HIDDEN.get(facing) or eye(A.drawn("ranged", LONG[facing])[k])
+    return k, y, x
+
+
+def column(layers: list[tuple]) -> np.ndarray:
+    """A cross-section of the beam: its layers from the middle out, both ways, in a column as tall as
+    the bold beam's (transparent beyond a thinner one)."""
+    n = len(LOOKS["bold"])
+    out = np.zeros((2 * n - 1, 1, 4), np.uint8)
+    for k, c in enumerate(layers):
+        out[n - 1 - k, 0] = out[n - 1 + k, 0] = (*c, 255)
+    return out
+
+
+def flicker(layers: list[tuple], t: int) -> list[tuple]:
+    """The beam's layers on tick t: its white core pale every other tick."""
+    return layers if t % 2 == 0 else [PALE] + layers[1:]
+
+
+def cross_sections() -> list[np.ndarray]:
+    """The chosen beam's cross-sections: lit (even ticks), flickering (odd ticks), fading."""
+    layers = LOOKS[CHOSEN[1]]
+    return [column(flicker(layers, 0)), column(flicker(layers, 1)), column([PALE])]
+
+
+def spark(layers: list[tuple], t: int) -> np.ndarray:
+    """Where the beam strikes: a plus (even ticks) or a cross (odd), white at the middle, its arms as
+    long as the beam's layers, the strike spot at its middle pixel."""
+    n = len(layers)
+    out = np.zeros((2 * n + 1, 2 * n + 1, 4), np.uint8)
+    dirs = [(1, 0), (-1, 0), (0, 1), (0, -1)] if t % 2 == 0 else [(1, 1), (-1, 1), (1, -1), (-1, -1)]
+    for dx, dy in dirs:
+        for r in range(1, n + 1):
+            out[n + dy * r, n + dx * r] = (*layers[min(r, n - 1)], 255)
+    out[n, n] = (*WHITE, 255)
+    return out
+
+
+def sparks() -> list[np.ndarray]:
+    return [spark(LOOKS[CHOSEN[1]], t) for t in range(2)]
+
+
 def line(p0: tuple[int, int], p1: tuple[int, int]) -> list[tuple[int, int]]:
     """Bresenham's line from p0 to p1, (x, y)."""
     (x0, y0), (x1, y1) = p0, p1
@@ -94,44 +156,26 @@ def line(p0: tuple[int, int], p1: tuple[int, int]) -> list[tuple[int, int]]:
             y0 += sy
 
 
-def draw_beam(img: np.ndarray, core: list[tuple[int, int]], layers: list[tuple], steep: bool) -> None:
-    """A beam along core's pixels, its layers set out to either side across it (in y for a shallow
-    beam, in x for a steep one), outer layers first so the inner ones win."""
-    for k in range(len(layers) - 1, -1, -1):
-        for x, y in core:
-            for o in ((-k, k) if k else (0,)):
-                px, py = (x + o, y) if steep else (x, y + o)
-                if 0 <= py < img.shape[0] and 0 <= px < img.shape[1]:
-                    img[py, px] = (*layers[k], 255)
+def lay(img: np.ndarray, core: list[tuple[int, int]], col: np.ndarray, steep: bool, mid: int | None = None) -> None:
+    """A beam along core's pixels: at each, the cross-section col laid across the line by its middle
+    (or row mid), down the column for a shallow beam, along a row for a steep one."""
+    n = col.shape[0] // 2 if mid is None else mid
+    for x, y in core:
+        for i in range(col.shape[0]):
+            if col[i, 0, 3] < 128:
+                continue
+            px, py = (x + i - n, y) if steep else (x, y + i - n)
+            if 0 <= py < img.shape[0] and 0 <= px < img.shape[1]:
+                img[py, px] = col[i, 0]
 
 
-def flicker(layers: list[tuple], t: int) -> list[tuple]:
-    """The beam's layers on tick t: its white core pale every other tick."""
-    return layers if t % 2 == 0 else [PALE] + layers[1:]
-
-
-def draw_spark(img: np.ndarray, at: tuple[int, int], layers: list[tuple], t: int) -> None:
-    """A small flare where the beam strikes: a plus and a cross by turns, its arms as long as the
-    beam's layers, white at the middle."""
-    n = len(layers)
-    dirs = [(1, 0), (-1, 0), (0, 1), (0, -1)] if t % 2 == 0 else [(1, 1), (-1, 1), (1, -1), (-1, -1)]
-    for k in range(n, 0, -1):
-        for dx, dy in dirs:
-            for r in range(1, k + 1):
-                x, y = at[0] + dx * r, at[1] + dy * r
-                if 0 <= y < img.shape[0] and 0 <= x < img.shape[1]:
-                    img[y, x] = (*layers[min(r, n - 1)], 255)
-    img[at[1], at[0]] = (*WHITE, 255)
-
-
-def paste(img: np.ndarray, f: np.ndarray, at: tuple[int, int], point: tuple[int, int], flip: bool = False) -> None:
-    """A cell onto the scene, its point on at, its opaque pixels only."""
+def stamp(img: np.ndarray, f: np.ndarray, at: tuple[int, int], point: tuple[int, int], flip: bool = False) -> None:
+    """A picture onto the scene, its point on at, its opaque pixels only."""
     if flip:
         f = f[:, ::-1]
         point = (f.shape[1] - 1 - point[0], point[1])
     x0, y0 = at[0] - point[0], at[1] - point[1]
-    op = f[..., 3] > 128
-    ys, xs = np.nonzero(op)
+    ys, xs = np.nonzero(f[..., 3] > 128)
     ok = (ys + y0 >= 0) & (ys + y0 < img.shape[0]) & (xs + x0 >= 0) & (xs + x0 < img.shape[1])
     img[ys[ok] + y0, xs[ok] + x0] = f[ys[ok], xs[ok]]
 
@@ -148,12 +192,12 @@ def mock(k: int = 3) -> Path:
     W, H = 180, 100
     me, it = (38, 52), (132, 96)
     ey, ex = eye(ranged[LAUNCH["SE"]])
-    start = (me[0] - rm["point"][0] + ex, me[1] - rm["point"][1] + ey)
+    begin = (me[0] - rm["point"][0] + ex, me[1] - rm["point"][1] + ey)
     bys, bxs = np.nonzero(beetle[..., 3] > 128)
     bx0 = it[0] - (beetle.shape[1] - 1 - bm["point"][0])
     hit = (bx0 + beetle.shape[1] - 1 - int(round((bxs.min() + bxs.max()) / 2)), it[1] - bm["point"][1] + int(round((bys.min() + bys.max()) / 2)))
-    path = line(start, hit)
-    steep = abs(hit[1] - start[1]) > abs(hit[0] - start[0])
+    path = line(begin, hit)
+    steep = abs(hit[1] - begin[1]) > abs(hit[0] - begin[0])
     launch = int(np.ceil(LAUNCH["SE"] * TICKS_PER_SECOND / 10))
     attack_ticks = int(8 * TICKS_PER_SECOND / 10)
     ticks = attack_ticks + 14
@@ -172,35 +216,125 @@ def mock(k: int = 3) -> Path:
             for j, mo in enumerate(motions):
                 img = np.zeros((H, W, 4), np.uint8)
                 img[...] = (*ck.GROUND, 255)
-                paste(img, beetle, it, tuple(bm["point"]), flip=True)
+                stamp(img, beetle, it, tuple(bm["point"]), flip=True)
                 f = ranged[int(t * 10 / TICKS_PER_SECOND)] if t < attack_ticks else stand
-                paste(img, f, me, tuple(rm["point"]))
+                stamp(img, f, me, tuple(rm["point"]))
                 layers = LOOKS[lo]
                 s = t - launch
                 if mo == "held":
                     if 0 <= s < HOLD:
-                        draw_beam(img, path, flicker(layers, s), steep)
-                        draw_spark(img, hit, layers, s)
+                        lay(img, path, column(flicker(layers, s)), steep)
+                        stamp(img, spark(layers, s), hit, (len(layers), len(layers)))
                     elif HOLD <= s < HOLD + FADE:
-                        draw_beam(img, path, [PALE], steep)
+                        lay(img, path, column([PALE]), steep)
                 else:
                     n = len(path)
                     front = min(n, (s + 1) * SPEED)
                     arrive = -(-n // SPEED) - 1
                     back = max(0, (s - arrive - HOLD + 1) * SPEED)
                     if s >= 0 and back < n:
-                        draw_beam(img, path[back:front], flicker(layers, s), steep)
+                        lay(img, path[back:front], column(flicker(layers, s)), steep)
                         if s >= arrive:
-                            draw_spark(img, hit, layers, s)
+                            stamp(img, spark(layers, s), hit, (len(layers), len(layers)))
                 im = Image.fromarray(img, "RGBA").convert("RGB").resize((W * k, H * k), Image.NEAREST)
                 out.paste(im, (side + j * (W * k + pad), head + i * (H * k + pad)))
         frames.append(out)
     p = HERE / "previews" / "raptor_beam_options.gif"
     ck.save_gif(frames, p, 40)
-    print(p, frames[0].size, f"{ticks} ticks; eye {start}, hit {hit}, {len(path)} px")
+    print(p, frames[0].size, f"{ticks} ticks; eye {begin}, hit {hit}, {len(path)} px")
+    return p
+
+
+# The game's team colours (crates/client/src/colors.rs TEAM).
+TEAMS = [("red", (196, 40, 36)), ("blue", (40, 80, 220)), ("teal", (32, 156, 156)), ("purple", (128, 52, 176)),
+         ("orange", (236, 132, 24)), ("brown", (112, 72, 36)), ("white", (220, 224, 228)), ("yellow", (228, 212, 44))]
+# Round the raptor, clockwise from east: each target's direction, and the facing that looks at it.
+ROUND = [("east", (1, 0)), ("south-east", (1, 1)), ("south", (0, 1)), ("south-west", (-1, 1)),
+         ("west", (-1, 0)), ("north-west", (-1, -1)), ("north", (0, -1)), ("north-east", (1, -1))]
+BACK = {"east": "west", "south-east": "north-west", "south": "north", "south-west": "north-east", "west": "east",
+        "north-west": "south-east", "north": "south", "north-east": "south-west"}
+
+
+def facings(k: int = 2) -> Path:
+    """previews/raptor_beam_facings.gif: the raptor and the beam as sheets.load reads them back, the
+    raptor in the middle firing at eight 1x1 beetles round it, clockwise from east, each shot in the
+    next of the game's team colours (its headband too), recoloured as the game does (sheets.shade)."""
+    import sheets as sh
+    lum = np.array([0.299, 0.587, 0.114])
+    r, b = sh.load("raptor"), sh.load("beetle1")
+    by = {(fa, an, i): (f, ax, ay) for fa, an, i, f, ax, ay, _ in r["frames"]}
+    bb = {(fa, an, i): (f, ax, ay) for fa, an, i, f, ax, ay, _ in b["frames"]}
+    # Each cross-section is its cell's column through the point, the point its middle.
+    effects = sorted(r["effects"], key=lambda e: e[1])
+    shots = [(f[:, int(ax):int(ax) + 1], int(ay)) for a, _, f, ax, ay in effects if a == "shot"]
+    hits = [(f, (int(ax), int(ay))) for a, _, f, ax, ay in effects if a == "hit"]
+    bm = sh.manifest("beam")
+    hold, fade, height = bm["hold"], bm["fade"], bm["strike_height"]
+    # The team band's shading over each whole sheet, as the game takes it.
+    stats = {}
+    for name in ("raptor", "beam"):
+        s = np.asarray(Image.open(sh.ART / "dinosaurs" / f"{name}.png").convert("RGBA"))
+        # A projectile's team band is its blue (sprite-format.md): it has no mask sheet.
+        m = (np.asarray(Image.open(sh.ART / "dinosaurs" / f"{name}.mask.png")) == 1 if name == "raptor"
+             else ck.team_mask(s))
+        px = s[m & ck.opaque(s)][:, :3] @ lum
+        stats[name] = (float(px.mean()), float(px.max() / px.mean()))
+
+    def tint(f: np.ndarray, band: np.ndarray, c: tuple, which: str) -> np.ndarray:
+        g = f.copy()
+        sel = band & ck.opaque(f)
+        if sel.any():
+            mean, top = stats[which]
+            g[sel, :3] = sh.shade(c, (f[sel][:, :3] @ lum) / mean, top)
+        return g
+
+    W, H = 260, 210
+    me = (130, 112)
+    targets = [(name, (me[0] + int(round(dx * 100 / (2 ** 0.5 if dx and dy else 1))),
+                       me[1] + int(round(dy * 72 / (2 ** 0.5 if dx and dy else 1))))) for name, (dx, dy) in ROUND]
+    attack_ticks = int(8 * TICKS_PER_SECOND / 10)
+    per = attack_ticks + 6
+    frames = []
+    font = ImageFont.truetype("arial.ttf", 13)
+    for n, (facing, it) in enumerate(targets):
+        team = TEAMS[n]
+        k_, dx, dy, lift = r["launches"][("attack", facing)]
+        launch = int(np.ceil(k_ * TICKS_PER_SECOND / 10))
+        for t in range(per):
+            img = np.zeros((H, W, 4), np.uint8)
+            img[...] = (*ck.GROUND, 255)
+            # Back to front: whatever stands higher up is drawn first.
+            scene = [(at[1], "beetle", name, at) for name, at in targets] + [(me[1], "raptor", facing, me)]
+            for _, who, fa, at in sorted(scene, key=lambda s: s[0]):
+                if who == "beetle":
+                    f, ax, ay = bb[(BACK[fa], "stand", 0)]
+                    stamp(img, f, at, (int(ax), int(ay)))
+                else:
+                    an, i = ("attack", int(t * 10 / TICKS_PER_SECOND)) if t < attack_ticks else ("stand", 0)
+                    f, ax, ay = by[(fa, an, i)]
+                    stamp(img, tint(f, r["masks"][id(f)] == 1, team[1], "raptor"), at, (int(ax), int(ay)))
+            begin = (int(round(me[0] + dx)), int(round(me[1] + dy - lift)))
+            hit = (it[0], it[1] - height)
+            s = t - launch
+            path = line(begin, hit)
+            steep = abs(hit[1] - begin[1]) > abs(hit[0] - begin[0])
+            if 0 <= s < hold:
+                col, mid = shots[s % 2]
+                lay(img, path, tint(col, ck.team_mask(col), team[1], "beam"), steep, mid)
+                sp, pt = hits[s % 2]
+                stamp(img, tint(sp, ck.team_mask(sp), team[1], "beam"), hit, pt)
+            elif hold <= s < hold + fade:
+                col, mid = shots[2]
+                lay(img, path, tint(col, ck.team_mask(col), team[1], "beam"), steep, mid)
+            im = Image.fromarray(img, "RGBA").convert("RGB").resize((W * k, H * k), Image.NEAREST)
+            ImageDraw.Draw(im).text((6, 4), f"facing {facing}, {team[0]}", fill=(255, 255, 255), font=font)
+            frames.append(im)
+    p = HERE / "previews" / "raptor_beam_facings.gif"
+    ck.save_gif(frames, p, 40)
+    print(p, frames[0].size, len(frames), "ticks")
     return p
 
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    {"mock": mock}.get(cmd, lambda: print(__doc__))()
+    {"mock": mock, "facings": facings}.get(cmd, lambda: print(__doc__))()

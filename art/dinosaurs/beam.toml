@@ -1,0 +1,22 @@
+# The raptor's eye beam: its cross-sections, held then fading, and its spark (beam_raptor.py) (design/sprite-format.md).
+# Written by art-tests/nano-banana-sprites/sheets.py.
+name = "beam"
+set = "dinosaurs"
+kind = "projectile"
+sheet = "beam.png"
+cell = [7, 7]
+point = [3, 3]
+flight = "beam"
+hold = 7
+fade = 2
+strike_height = 12
+
+[shot]
+row = 0
+frames = 3
+turns = false
+
+[hit]
+row = 1
+frames = 2
+ticks_per_frame = 1

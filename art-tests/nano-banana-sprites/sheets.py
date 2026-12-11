@@ -44,9 +44,9 @@ MIRROR = {"north-west": "north-east", "west": "east", "south-west": "south-east"
 
 # The demo's units drawn from the beetle set's sheets: each one's ground form, its air form, and its
 # projectile; and its size, the set's slot (design/art.md: 1x1, 2x2 and 3x3, each for ground and air).
-# The dinosaur set's raptor (design/art.md, "A dinosaur skin set"): one form so far, its beam to come.
+# The dinosaur set's raptor (design/art.md, "A dinosaur skin set"): one form so far, and its eye beam.
 FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "beetle2_air", "horn"),
-         "beetle1": ("beetle1", "beetle1_air", "stone"), "raptor": ("raptor", None, None)}
+         "beetle1": ("beetle1", "beetle1_air", "stone"), "raptor": ("raptor", None, "beam")}
 SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2}
 # Each unit's skin set: its folder in art/.
 SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs"}
@@ -114,7 +114,7 @@ SOURCE = {
     ("raptor", "walk"): "PixelLab's walking template (south r4 from text; the first south walk plays south-east)",
     ("raptor", "jump"): "a jump in place, PixMiniMax from text (south r3)",
     ("raptor", "melee"): "the katana slash, PixMiniMax from text",
-    ("raptor", "ranged"): "the eyes' glare, PixMiniMax from text (r2; south r3, north-east r5); its beam to come",
+    ("raptor", "ranged"): "the eyes' glare, PixMiniMax from text (r2; south r3, north-east r5); the beam leaves the eye (beam_raptor.py)",
     ("raptor", "special"): "the war cry, PixMiniMax from text (north r3)",
     ("raptor", "work"): "the katana chop, PixMiniMax from text",
     ("raptor", "death"): "PixMiniMax from text (r2)",
@@ -125,6 +125,8 @@ PROJECTILE = {
     "horn": ("The 2x2 beetle's horn shot: the horn turned 16 ways, and its burst (horn_shot.py)", dict(flight="straight")),
     "stone": ("The 1x1 beetle's violet stone: the 9 px glowing core, and its burst (stone_beetle1.py)",
               dict(flight="straight")),
+    "beam": ("The raptor's eye beam: its cross-sections, held then fading, and its spark (beam_raptor.py)",
+             dict(flight="beam")),
 }
 # The mask sheets' regions, by palette index, and the colours they're shown in.
 REGIONS = {0: ("none", (0, 0, 0)), 1: ("team band", (40, 90, 255)), 2: ("main colour 1", (235, 225, 200)),
@@ -393,15 +395,21 @@ def write_projectile(out: Path, name: str, art: dict) -> None:
     if flight["flight"] == "straight":
         speed, ticks, height = art["straight"]
         lines += [f"speed = {fmt(speed)}", f"strike_height = {fmt(height)}"]
+    elif flight["flight"] == "beam":
+        import beam_raptor as BR
+        lines += [f"hold = {BR.HOLD}", f"fade = {BR.FADE}", f"strike_height = {BR.STRIKE_HEIGHT}"]
     else:
         lines += [f"ticks = {flight['ticks']}", f"apex = {fmt(flight['apex'])}", f"range = {fmt(flight['range'])}"]
     lines += ["", "[shot]", "row = 0", f"frames = {len(shot)}"]
     if flight["flight"] == "straight":
         lines.append("turns = true")
+    elif flight["flight"] == "beam":
+        lines.append("turns = false")
     else:
         lines += ["turns = false", f"ticks_per_frame = {flight['ticks_per_turn']}"]
     lines += ["", "[hit]", "row = 1", f"frames = {len(hit)}"]
-    lines.append(f"ticks_per_frame = {art['straight'][1]}" if flight["flight"] == "straight" else f"fps = {FPS}")
+    lines.append(f"ticks_per_frame = {art['straight'][1]}" if flight["flight"] == "straight"
+                 else "ticks_per_frame = 1" if flight["flight"] == "beam" else f"fps = {FPS}")
     (out / f"{name}.toml").write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8"))
     print(name, f"cell {W}x{H}, point ({PX}, {PY}),", len(shot), "flight frames,", len(hit), "impact frames")
 

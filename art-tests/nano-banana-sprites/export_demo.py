@@ -36,6 +36,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import beam_raptor
 import horn_shot
 import outcrop
 import projectile
@@ -140,7 +141,7 @@ UNITS = {
 # set's 2x2 raptor, each animation as Henry passed it (design/art.md, "A dinosaur skin set";
 # anim_raptor.py's USE), its hand outlined facing south-east. Its feet are its lowest pixels standing
 # in every facing, so no tail facing north.
-SHEET_ONLY = {"raptor": dict(size=2, tail_north=False, made="raptor")}
+SHEET_ONLY = {"raptor": dict(size=2, tail_north=False, made="raptor", shot="beam")}
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
@@ -523,6 +524,14 @@ def unit_art(unit: str, cfg: dict) -> dict:
                 # ground under the fork (stone_beetle1.shooter, as its previews fired it).
                 fx, fy, gx, gy = stone_launch(facing, air=False)
                 launches[("attack", facing)] = (stone_beetle1.RELEASE, gx - tx, gy - ty, gy - fy)
+            elif name == "attack" and cfg.get("shot") == "beam":
+                # The beam leaves the eye (facing north-east and north, the head) in the launch
+                # frame, its shadow on the ground under it (beam_raptor.start). A pixel is where
+                # its index is, as the sheets flip the west side about the point's pixel.
+                k, ey, ex = beam_raptor.start({v: s for s, v in beam_raptor.LONG.items()}[src])
+                if facing in MIRROR:
+                    ex = act[k].shape[1] - 1 - ex
+                launches[("attack", facing)] = (k, ex - tx, 0.0, ty - ey)
             elif name == "attack" and cfg.get("shot"):
                 # Where its projectile leaves from: the burst, from the ground point, at
                 # the attack's third frame.
@@ -565,6 +574,14 @@ def unit_art(unit: str, cfg: dict) -> dict:
         for i, f in enumerate(stone_beetle1.burst()):
             a = np.asarray(f)
             effects.append(("hit", i, a, a.shape[1] / 2, a.shape[0] / 2 + stone_beetle1.HIT))
+    elif cfg.get("shot") == "beam":
+        # The beam's cross-sections (lit, flickering, fading), each held by its middle pixel; its
+        # spark, by the spot it strikes, its middle pixel (beam_raptor.py). The game lays the beam
+        # out from them.
+        for i, a in enumerate(beam_raptor.cross_sections()):
+            effects.append(("shot", i, a, (a.shape[1] - 1) / 2, (a.shape[0] - 1) / 2))
+        for i, a in enumerate(beam_raptor.sparks()):
+            effects.append(("hit", i, a, (a.shape[1] - 1) / 2, (a.shape[0] - 1) / 2))
     elif cfg.get("shot"):
         # The projectile, tumbling, held by its middle; its impact, by where it lands.
         for i, f in enumerate(projectile.tumble(Image.open(projectile.OUT / f"{projectile.CHOSEN}.png"))):

@@ -6,7 +6,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 
 ## Where it lives
 
-- **One folder per skin set:** `art/<set>/`, so far [`art/beetles/`](../art/beetles/) and [`art/dinosaurs/`](../art/dinosaurs/) (the raptor so far; its beam to come).
+- **One folder per skin set:** `art/<set>/`, so far [`art/beetles/`](../art/beetles/) and [`art/dinosaurs/`](../art/dinosaurs/) (the raptor and its eye beam so far).
 - **Each unit form** has five files:
   - `<name>.png`, the sheet;
   - `<name>.mask.png`, its colour regions;
@@ -93,6 +93,11 @@ A TOML file, like the game's data in `data/`.
     - `ticks` in flight, its `apex`, and its `range` when fired at nothing;
     - `turns = false`: the shot frames are a tumble, a turn every `ticks_per_frame` ticks;
     - the hit plays at `fps`.
+  - **`flight = "beam"`** (the raptor's eye beam): no picture flies. The game draws a line from where it leaves to `strike_height` px above the target's spot, and at each pixel of the line lays a shot frame's column through the point across it: down a column for a shallow line, along a row for a steep one.
+    - `hold`: for that many ticks it shows shot frame 0 on even ticks and 1 on odd ticks (its white core flickers), and the hit, a frame a tick, by turns.
+    - `fade`: then, for that many ticks, it shows shot frame 2.
+    - `turns = false`; the hit plays a frame every `ticks_per_frame` ticks.
+    - It casts no shadow (*Claude's choice*): its `from` puts the shadow on the ground under where it leaves, which only sets where it starts.
 
 ## The animation index, version 1
 
@@ -145,7 +150,8 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 - **Projectiles:**
   - `crystal`, the Megabeast's, lobbed and tumbling;
   - `horn`, the 2x2's, straight, in 16 turns;
-  - `stone`, the 1x1's, straight, one frame.
+  - `stone`, the 1x1's, straight, one frame;
+  - `beam`, the raptor's, a beam: three cross-sections and a two-frame spark.
 - **Also missing:** the set's buildings.
 - **Cells** (*Claude's measure*), from 47×40 px (the 1x1 on the ground) to 159×155 (the 2x2 in the air, whose landing reaches from its flying height down to the ground). The eight sheets come to about 3 MB.
 

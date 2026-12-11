@@ -150,6 +150,12 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
     - **At 20x20:** one of six came out 41 across, one 46, and four about 80.
     - **Shown,** with the first round's two drawn at size (se_2, 38 across, and se_6, 40), beside the 1x1 beetle and the raptor: [`ostrich_masters_native.png`](../art-tests/nano-banana-sprites/previews/ostrich_masters_native.png).
     - **Claude's count and read:** all five have two legs and the scarf. g20_5's outline is whole and its strap thin; g16_1's strap is clear; g16_5 is the only one whose strap shows cartridges.
+  - **Henry's pick:** "g20_5", drawn 41x43 and kept so. Two legs, a folded wing, the scarf and a thin strap (*Claude's count*).
+  - **Its turn.** Henry, as it was being turned from south-east: "that's more east than southeast though jsyk". The south-east turn had already reached PixelLab (1 generation); it's kept apart and not used. It was turned again from east (1 generation, `ostrich.py turn`, on a 64 px canvas as the raptor's).
+    - **Neither eight-way turn came out as labelled** (*Claude's read*, by eye). From east: east, north-east twice, north, north-west, west and south-west twice, so no south or south-east. From south-east: each picture a step on from its label, with a straight south last.
+    - **The single-image turn** (2 generations) to south drew two spikes up either side; to south-east, a narrow picture.
+    - **So the drawn facings are picked from all three** (*Claude's pick*): south from the south-east turn, south-east as the east turn's south-west flipped, and east, north-east and north from the east turn. The others each facing could take are shown beneath: [`ostrich_facings.png`](../art-tests/nano-banana-sprites/previews/ostrich_facings.png), and the eight facings in turn, the west side flipped: [`ostrich_facings.gif`](../art-tests/nano-banana-sprites/previews/ostrich_facings.gif).
+    - **Claude's count and read:** two legs and the scarf in every facing. Facing south, the wings stand out from its sides. Facing north, no tail shows: by its place in the turn it's the back, but it could read as the front.
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

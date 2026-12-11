@@ -1,0 +1,70 @@
+# The raptor with a katana, the dinosaur set's 2x2 ground unit (design/sprite-format.md).
+# Written by art-tests/nano-banana-sprites/sheets.py from where each animation was drawn.
+name = "raptor"
+set = "dinosaurs"
+form = "ground"
+size = 2
+sheet = "raptor.png"
+mask = "raptor.mask.png"
+icon = "raptor.icon.png"
+icon_mask = "raptor.icon.mask.png"
+cell = [59, 55]
+point = [29, 49]
+facings = ["S", "SE", "E", "NE", "N"]
+mirror_west = true
+
+# anim_raptor.py's standing pictures, PixelLab's turn of Henry's pick (the hand outlined facing south-east)
+[stand]
+row = 0
+frames = 1
+play = "still"
+
+# PixelLab's walking template (south r4 from text; the first south walk plays south-east)
+[walk]
+row = 5
+frames = 8
+play = "distance"
+stride = { S = 2.24, SE = 2.24, E = 3.00, NE = 2.24, N = 2.24 }
+
+# a jump in place, PixMiniMax from text (south r3)
+[jump]
+row = 10
+frames = 8
+play = "once"
+fps = 10
+
+# the katana slash, PixMiniMax from text
+[melee]
+row = 15
+frames = 8
+play = "once"
+fps = 10
+strike = { S = 4, SE = 3, E = 4, NE = 3, N = 1 }
+
+# the eyes' glare, PixMiniMax from text (r2; south r3, north-east r5); its beam to come
+[ranged]
+row = 20
+frames = 8
+play = "once"
+fps = 10
+
+# the war cry, PixMiniMax from text (north r3)
+[special]
+row = 25
+frames = 8
+play = "once"
+fps = 10
+
+# the katana chop, PixMiniMax from text
+[work]
+row = 30
+frames = 8
+play = "loop"
+fps = 10
+
+# PixMiniMax from text (r2)
+[death]
+row = 35
+frames = 8
+play = "once"
+fps = 10

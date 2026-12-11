@@ -118,7 +118,15 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
           - **Thin ring:** a ring outside without the corners. The hand stays light, a little bigger than drawn.
           - **Inside:** the hand's own edge pixels turn outline, so it keeps its drawn size. *Claude's read*: it reads as thin dark claws, with few light pixels left.
           - **Henry: "Inside".** Every preview is remade with it.
-      - **Still to do:** the icon, the colour regions (team band, skin, gear) and the sheet; and the beam, a projectile sprite in the team colour.
+      - **Its sheet** (2026-12-10; Henry: "Yes, go on"): [`art/dinosaurs/raptor.png`](../art/dinosaurs/raptor.png) and its mask, icon and manifest, in the beetles' format ([`sprite-format.md`](sprite-format.md)). It is not in the game or the demo yet.
+        - **Written by** `sheets.py convert raptor` from the draws `anim_raptor.py` USE picks, through `export_demo.unit_art` as the beetles' are, with the hand outlined facing south-east. `sheets.py check raptor` reads back all 456 frames with the same pixels and colour regions, the ground point within half a pixel. The beetles' sheets convert unchanged.
+        - **Cell** 59x55, the ground point at (29, 49), the feet. Its feet are its lowest pixels standing in every facing, so no tail correction facing north.
+        - **Walk strides** (*Claude's measure*, `export_demo.measure_stride`): 2.24 px a frame facing south and south-east, 3.00 facing east.
+        - **Strike frame** by facing, where each facing's swish shows (*Claude's read*): frame 4 facing south and east, 3 facing south-east and north-east, 1 facing north, where the slash comes first.
+        - **The ranged attack** has no projectile or launch frame yet: they come with the beam.
+        - **The icon:** the south standing picture in a 48 px square, as the beetles'.
+        - **Colour regions** (*Claude's rules*, from Henry's "1 skin, 2 gear"): the headband is the team band, the green hide main colour 1, the leather harness main colour 2. The belly, katana, black scabbard, eyes and mouth keep their colours. [`dinosaurs_regions.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_regions.png) shows each standing picture and the icon beside its mask, and [`dinosaurs_recolour.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_recolour.png) shows them in six of the game's skin and team colour pairs. The whole sheet: [`sheet_raptor.png`](../art-tests/nano-banana-sprites/previews/sheet_raptor.png).
+      - **Still to do:** the beam, a projectile sprite in the team colour, and with it the ranged attack's launch frame and point.
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

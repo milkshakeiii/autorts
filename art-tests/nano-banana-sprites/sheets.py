@@ -8,13 +8,16 @@ ground are 2 different units ofc, and we can come up with a comprehensive index 
 animations are possible pretty easily (and add to it later if needed)", then, of Claude's
 proposal: "Yes, do it".
 
-    python sheets.py convert       # art/beetles/: the beetle set's five forms and three projectiles,
-                                   # from where they were drawn (export_demo.unit_art)
-    python sheets.py check         # the sheets read back as the demo had the frames: the same
+    python sheets.py convert [UNIT ..]  # art/<set>/: each unit's forms and projectile (default all:
+                                   # the beetle set's five forms and three projectiles, the dinosaur
+                                   # set's raptor), from where they were drawn (export_demo.unit_art)
+    python sheets.py check [UNIT ..]  # the sheets read back as the demo had the frames: the same
                                    # pixels, the ground point within a pixel
     python sheets.py preview NAME  # previews/sheet_<NAME>.png: a sheet x2 on a grid, each row named
-    python sheets.py regions       # previews/beetles_regions.png: every form's standing pictures and
-                                   # icon, beside their masks
+    python sheets.py regions [SET] # previews/<set>_regions.png (default beetles): every form's
+                                   # standing pictures and icon, beside their masks
+    python sheets.py recolour SET  # previews/<set>_recolour.png: the standing pictures in a few of
+                                   # the game's team colours and skins
 
 export_demo.py reads the sheets for the units in FORMS (load).
 """
@@ -33,7 +36,6 @@ from check import opaque, team_mask
 
 HERE = Path(__file__).resolve().parent
 ART = HERE.parents[1] / "art"
-SET = "beetles"
 FACINGS = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
 SHORT = dict(zip(FACINGS, ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]))
 LONG = {v: k for k, v in SHORT.items()}
@@ -42,14 +44,18 @@ MIRROR = {"north-west": "north-east", "west": "east", "south-west": "south-east"
 
 # The demo's units drawn from the beetle set's sheets: each one's ground form, its air form, and its
 # projectile; and its size, the set's slot (design/art.md: 1x1, 2x2 and 3x3, each for ground and air).
+# The dinosaur set's raptor (design/art.md, "A dinosaur skin set"): one form so far, its beam to come.
 FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "beetle2_air", "horn"),
-         "beetle1": ("beetle1", "beetle1_air", "stone")}
-SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1}
+         "beetle1": ("beetle1", "beetle1_air", "stone"), "raptor": ("raptor", None, None)}
+SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2}
+# Each unit's skin set: its folder in art/.
+SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs"}
 TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle2": "The 2x2 beetle, the beetle set's 2x2 ground unit",
          "beetle2_air": "The 2x2 beetle's flying form, the beetle set's 2x2 air unit",
          "beetle1": "The 1x1 beetle, the beetle set's 1x1 ground unit",
-         "beetle1_air": "The 1x1 beetle's flying form, the beetle set's 1x1 air unit"}
+         "beetle1_air": "The 1x1 beetle's flying form, the beetle set's 1x1 air unit",
+         "raptor": "The raptor with a katana, the dinosaur set's 2x2 ground unit"}
 
 # The animation index (design/sprite-format.md), in sheet order, with the demo's names for them.
 GROUND = [("stand", "stand"), ("walk", "walk"), ("jump", "jump"), ("melee", "melee"), ("ranged", "attack"),
@@ -63,6 +69,9 @@ FPS = 10  # every timed animation, as the previews and the demo play them
 # The frame a melee hit lands at: the demo battle's number for all three units (Claude's: the
 # 1x1's by Claude's read of where its stick comes down).
 STRIKE = 4
+# A unit whose hit lands at a different frame facing each way: the raptor's, where each facing's
+# swish shows (Claude's read); facing north its slash comes first.
+STRIKE_OF = {"raptor": {"S": 4, "SE": 3, "E": 4, "NE": 3, "N": 1}}
 
 # Where each animation came from, for the manifests.
 SOURCE = {
@@ -101,6 +110,14 @@ SOURCE = {
     ("beetle1_air", "special"): "the antennae and stick glowing in the air, PixMiniMax from text (air_beetle1.py)",
     ("beetle1_air", "work"): "the stick poked down twice, drawn from its rig (air_beetle1.py's poke)",
     ("beetle1_air", "death"): "burning up, PixMiniMax from text (air_beetle1.py)",
+    ("raptor", "stand"): "anim_raptor.py's standing pictures, PixelLab's turn of Henry's pick (the hand outlined facing south-east)",
+    ("raptor", "walk"): "PixelLab's walking template (south r4 from text; the first south walk plays south-east)",
+    ("raptor", "jump"): "a jump in place, PixMiniMax from text (south r3)",
+    ("raptor", "melee"): "the katana slash, PixMiniMax from text",
+    ("raptor", "ranged"): "the eyes' glare, PixMiniMax from text (r2; south r3, north-east r5); its beam to come",
+    ("raptor", "special"): "the war cry, PixMiniMax from text (north r3)",
+    ("raptor", "work"): "the katana chop, PixMiniMax from text",
+    ("raptor", "death"): "PixMiniMax from text (r2)",
 }
 PROJECTILE = {
     "crystal": ("The Megabeast's crystal shot: crystal 3 tumbling, landing in impact 1 (projectile.py)",
@@ -117,6 +134,8 @@ REGIONS = {0: ("none", (0, 0, 0)), 1: ("team band", (40, 90, 255)), 2: ("main co
 # shell and the stripe should both be the team color. if an image happens to have no or almost no
 # shelltop showing, just leave it".
 SPOTS = {"beetle1", "beetle1_air"}
+# The dinosaur set's forms, whose masks are found by raptor_regions: hide and harness.
+HIDE = {"raptor"}
 # An icon: a square cut from the form's first standing (or flying) picture facing south, at its
 # size. Henry picked "A: front, 1:1" of the styles in previews/beetles_icon_options.png.
 ICON = 48
@@ -168,6 +187,50 @@ def colour_regions(f: np.ndarray, spots: bool = False) -> np.ndarray:
     return out
 
 
+def raptor_regions(f: np.ndarray) -> np.ndarray:
+    """The dinosaur set's colour regions (REGIONS), by colour. Henry: "1 skin, 2 gear": main colour 1
+    is the hide, main colour 2 the harness and the weapons' casings, and the team colour a band, as on
+    the beetles (design/art.md). On the raptor (Claude's rules):
+    - 1, the team band: its headband, the saturated blue (check.team_mask) and the paler blue along
+      its edges, as the beetles' stripe;
+    - 2, main colour 1: the green hide, light to dark (yellow-green, not grey, not the near-black
+      outline);
+    - 3, main colour 2: the brown leather harness (orange-brown);
+    - the rest keeps its colour: the outlines, the pale belly, the katana, the black scabbard (dark
+      under any colour), the eyes and the open mouth."""
+    rgb = f[..., :3].astype(float) / 255
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+    d = np.maximum(mx - mn, 1e-6)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    op = opaque(f)
+    out = np.zeros(op.shape, np.uint8)
+    out[op & (h >= 52) & (h < 100) & (s >= 0.3) & (mx >= 0.2)] = 2
+    out[op & (h >= 15) & (h < 52) & (s >= 0.35) & (mx >= 0.25)] = 3
+    team = team_mask(f)
+    out[team] = 1
+    edge = ndimage.binary_dilation(team, structure=np.ones((3, 3))) & (out == 0) & (b == mx) & (s >= 0.15) & (mx >= 0.3)
+    out[edge] = 1
+    return out
+
+
+def regions_of(f: np.ndarray, name: str) -> np.ndarray:
+    """A form's colour regions, by its set's rules."""
+    return raptor_regions(f) if name in HIDE else colour_regions(f, name in SPOTS)
+
+
+def set_of(name: str) -> str:
+    """The skin set of a form or projectile, by its name."""
+    return next(SET_OF[u] for u, names in FORMS.items() if name in names)
+
+
+def cfg_of(unit: str) -> dict:
+    """A unit's export_demo.unit_art config: the demo's, or for one not in the demo yet, SHEET_ONLY's."""
+    import export_demo as E
+    return E.UNITS.get(unit) or E.SHEET_ONLY[unit]
+
+
 def icon(f: np.ndarray) -> np.ndarray:
     """An ICON-pixel square from a picture facing south: across its middle and, if it's taller
     than the square, its bottom (the face and front legs), with 2 px under the feet."""
@@ -203,9 +266,9 @@ def layout(items: list[tuple[np.ndarray, float, float]]) -> tuple[int, int, int,
 
 
 def paste(sheet: np.ndarray, mask: np.ndarray, r: int, c: int, cell: tuple[int, int, int, int],
-          f: np.ndarray, ax: float, ay: float, regions: bool = False, spots: bool = False) -> None:
-    """A frame into its cell, its anchor on the cell's point, its opaque pixels only; and its colour
-    regions into the mask (`colour_regions`), or for a projectile, only its team band."""
+          f: np.ndarray, ax: float, ay: float, name: str | None = None) -> None:
+    """A frame into its cell, its anchor on the cell's point, its opaque pixels only; and a form's
+    colour regions into the mask (`regions_of`), or for a projectile (no name), only its team band."""
     W, H, PX, PY = cell
     m = opaque(f)
     if not m.any():
@@ -214,7 +277,7 @@ def paste(sheet: np.ndarray, mask: np.ndarray, r: int, c: int, cell: tuple[int, 
     ty, tx = r * H + PY - rnd(ay) + ys, c * W + PX - rnd(ax) + xs
     sheet[ty, tx, :3] = f[ys, xs, :3]
     sheet[ty, tx, 3] = 255
-    mask[ty, tx] = colour_regions(f, spots)[ys, xs] if regions else np.where(team_mask(f)[ys, xs], 1, 0)
+    mask[ty, tx] = regions_of(f, name)[ys, xs] if name else np.where(team_mask(f)[ys, xs], 1, 0)
 
 
 def save_mask(mask: np.ndarray, p: Path) -> None:
@@ -253,16 +316,16 @@ def write_unit(out: Path, name: str, form: str, frames: list, index: list, art: 
         first[s] = k * len(DRAWN)
         for j, d in enumerate(DRAWN):
             for c, (_, f, ax, ay) in enumerate(anims[s][d]):
-                paste(sheet, mask, first[s] + j, c, cell, f, ax, ay, regions=True, spots=name in SPOTS)
+                paste(sheet, mask, first[s] + j, c, cell, f, ax, ay, name=name)
     Image.fromarray(sheet, "RGBA").save(out / f"{name}.png", optimize=True)
     save_mask(mask, out / f"{name}.mask.png")
     ic = icon(anims[order[0]]["south"][0][1])
     Image.fromarray(ic, "RGBA").save(out / f"{name}.icon.png", optimize=True)
-    save_mask(colour_regions(ic, name in SPOTS), out / f"{name}.icon.mask.png")
+    save_mask(regions_of(ic, name), out / f"{name}.icon.mask.png")
 
     lines = [f"# {TITLE[name]} (design/sprite-format.md).",
              "# Written by art-tests/nano-banana-sprites/sheets.py from where each animation was drawn.",
-             f'name = "{name}"', f'set = "{SET}"', f'form = "{form}"', f"size = {size}"]
+             f'name = "{name}"', f'set = "{set_of(name)}"', f'form = "{form}"', f"size = {size}"]
     if other:
         lines.append(f'{"air_form" if form == "ground" else "ground_form"} = "{other}"')
     lines += [f'sheet = "{name}.png"', f'mask = "{name}.mask.png"', f'icon = "{name}.icon.png"',
@@ -285,8 +348,10 @@ def write_unit(out: Path, name: str, form: str, frames: list, index: list, art: 
         if s == "jump" and art.get("air_fps"):
             lines.append(f"air_fps = {art['air_fps']:g}")
         if s == "melee":
-            lines.append(f"strike = {STRIKE}")
-        if s == "ranged":
+            strike = STRIKE_OF.get(name, STRIKE)
+            lines.append("strike = " + (str(strike) if isinstance(strike, int)
+                                        else "{ " + ", ".join(f"{SHORT[d]} = {strike[SHORT[d]]}" for d in DRAWN) + " }"))
+        if s == "ranged" and shot:
             key = "attack" if form == "ground" else "air_attack"
             launch = {d: art["launches"][(key, d)] for d in DRAWN}
             frames_at = {v[0] for v in launch.values()}
@@ -323,7 +388,7 @@ def write_projectile(out: Path, name: str, art: dict) -> None:
     title, flight = PROJECTILE[name]
     lines = [f"# {title} (design/sprite-format.md).",
              "# Written by art-tests/nano-banana-sprites/sheets.py.",
-             f'name = "{name}"', f'set = "{SET}"', 'kind = "projectile"', f'sheet = "{name}.png"',
+             f'name = "{name}"', f'set = "{set_of(name)}"', 'kind = "projectile"', f'sheet = "{name}.png"',
              f"cell = [{W}, {H}]", f"point = [{PX}, {PY}]", f'flight = "{flight["flight"]}"']
     if flight["flight"] == "straight":
         speed, ticks, height = art["straight"]
@@ -341,21 +406,24 @@ def write_projectile(out: Path, name: str, art: dict) -> None:
     print(name, f"cell {W}x{H}, point ({PX}, {PY}),", len(shot), "flight frames,", len(hit), "impact frames")
 
 
-def convert() -> None:
-    """The beetle set's sheets, from where each animation was drawn, as the demo had them."""
+def convert(units: list[str] | None = None) -> None:
+    """Each unit's sheets (default all in FORMS), from where each animation was drawn, as the demo had
+    them, into its set's folder."""
     import export_demo as E
-    out = ART / SET
-    out.mkdir(parents=True, exist_ok=True)
-    for unit, (ground, air, shot) in FORMS.items():
-        art = E.unit_art(unit, E.UNITS[unit])
+    for unit in units or FORMS:
+        ground, air, shot = FORMS[unit]
+        out = ART / SET_OF[unit]
+        out.mkdir(parents=True, exist_ok=True)
+        art = E.unit_art(unit, cfg_of(unit))
         write_unit(out, ground, "ground", art["frames"], GROUND, art, air, shot, SIZE[unit])
         if air:
             write_unit(out, air, "air", art["frames"], AIR, art, ground, shot, SIZE[unit])
-        write_projectile(out, shot, art)
+        if shot:
+            write_projectile(out, shot, art)
 
 
 def manifest(name: str) -> dict:
-    return tomllib.loads((ART / SET / f"{name}.toml").read_text(encoding="utf-8"))
+    return tomllib.loads((ART / set_of(name) / f"{name}.toml").read_text(encoding="utf-8"))
 
 
 def load(unit: str) -> dict:
@@ -363,6 +431,7 @@ def load(unit: str) -> dict:
     flipped; with masks, the colour regions of each frame by id, as its mask sheet marks them; and
     icons, each form's icon and its regions, by form."""
     ground, air, shot = FORMS[unit]
+    SET = SET_OF[unit]
     frames, masks, strides, launches, effects, icons = [], {}, {}, {}, [], {}
     apex = air_fps = 0.0
     for name, index in ((ground, GROUND), (air, AIR)):
@@ -400,6 +469,9 @@ def load(unit: str) -> dict:
                     dx, dy, lift = a["from"][SHORT[src]]
                     k = a["launch"][SHORT[src]] if isinstance(a["launch"], dict) else a["launch"]
                     launches[(demo, facing)] = (k, -dx if facing != src else dx, dy, lift)
+    if shot is None:
+        return dict(frames=frames, masks=masks, strides=strides, launches=launches, effects=effects, straight=None,
+                    apex=apex, air_fps=air_fps, icons=icons)
     m = manifest(shot)
     sheet = np.asarray(Image.open(ART / SET / m["sheet"]).convert("RGBA"))
     W, H = m["cell"]
@@ -421,11 +493,13 @@ def _box(f: np.ndarray) -> tuple[int, int, int, int] | None:
     return ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
 
 
-def regions() -> Path:
-    """previews/beetles_regions.png: each form's first standing (or flying) picture facing each drawn
-    way, x3, each beside its mask in REGIONS' colours; and its icon and the icon's mask."""
+def regions(SET: str = "beetles") -> Path:
+    """previews/<SET>_regions.png: each of a set's forms' first standing (or flying) picture facing each
+    drawn way, x3, each beside its mask in REGIONS' colours; and its icon and the icon's mask."""
     k, rows = 3, []
     for unit, (ground, air, _shot) in FORMS.items():
+        if SET_OF[unit] != SET:
+            continue
         for name in (ground, air):
             if name is None:
                 continue
@@ -470,21 +544,98 @@ def regions() -> Path:
             out.alpha_composite(im, (x, y))
             x += im.width + 4
         y += max(i.height for i in ims) + 6
-    p = HERE / "previews" / "beetles_regions.png"
+    p = HERE / "previews" / f"{SET}_regions.png"
     out.save(p, optimize=True)
     print(p, out.size)
     return p
 
 
-def check() -> None:
+# A few of the game's team colours and skins (the client's colors.rs TEAM and SKINS), for recolour: each
+# column's main colour 1, main colour 2 (None: as drawn) and team colour.
+TEAM_RGB = {"red": (196, 40, 36), "teal": (32, 156, 156), "orange": (236, 132, 24), "white": (220, 224, 228),
+            "yellow": (228, 212, 44)}
+SKIN_RGB = {"natural": (204, 160, 120), "pale": (236, 220, 200), "dark": (116, 80, 56), "chitin": (112, 64, 112),
+            "steel": (150, 160, 172), "gold": (216, 176, 72), "jade": (72, 168, 120), "crimson": (176, 52, 64)}
+SCHEMES = [("natural", None, "red"), ("dark", None, "teal"), ("jade", "gold", "orange"),
+           ("crimson", "steel", "white"), ("pale", "chitin", "yellow"), ("steel", "crimson", "red")]
+
+
+def shade(c: tuple, t: np.ndarray, top: float) -> np.ndarray:
+    """The client's colors::shade: a chosen colour shaded as each pixel was drawn, t its luminance
+    against its region's mean, top the region's lightest."""
+    c = np.array(c, float)[None, :]
+    t = t[:, None]
+    out = np.where(t <= 1, c * t, c + (255 - c) * np.minimum((t - 1) / max(top - 1, 1e-6), 1) * 0.7)
+    return np.clip(np.round(out), 0, 255).astype(np.uint8)
+
+
+def recolour(SET: str, k: int = 3) -> Path:
+    """previews/<SET>_recolour.png: each of a set's forms' standing (or flying) pictures facing each drawn
+    way, as drawn and in SCHEMES, each region shaded against its mean over the form's whole sheet, as the
+    game does."""
+    lum = np.array([0.299, 0.587, 0.114])
+    rows = []
+    for unit, (ground, air, _shot) in FORMS.items():
+        if SET_OF[unit] != SET:
+            continue
+        for name in (ground, air):
+            if name is None:
+                continue
+            m = manifest(name)
+            sheet = np.asarray(Image.open(ART / SET / m["sheet"]).convert("RGBA"))
+            mask = np.asarray(Image.open(ART / SET / m["mask"]))
+            stats = {}
+            for r in (1, 2, 3):
+                px = sheet[(mask == r) & opaque(sheet)][:, :3] @ lum
+                stats[r] = (float(px.mean()), float(px.max() / px.mean())) if len(px) else (1.0, 1.0)
+            W, H = m["cell"]
+            r0 = m["stand" if "stand" in m else "fly"]["row"]
+            for j, fac in enumerate(m["facings"]):
+                f = sheet[(r0 + j) * H:(r0 + j + 1) * H, :W]
+                km = mask[(r0 + j) * H:(r0 + j + 1) * H, :W]
+                pics = [f]
+                for main1, main2, team in SCHEMES:
+                    g = f.copy()
+                    for r, c in ((1, TEAM_RGB[team]), (2, SKIN_RGB[main1]), (3, SKIN_RGB.get(main2))):
+                        sel = (km == r) & opaque(f)
+                        if c is None or not sel.any():
+                            continue
+                        mean, top = stats[r]
+                        g[sel, :3] = shade(c, (f[sel][:, :3] @ lum) / mean, top)
+                    pics.append(g)
+                rows.append((f"{TITLE[name].split(',')[0]} {fac}", pics))
+    heads = ["as drawn"] + [f"{a}{f', {b} 2nd' if b else ''} / {t}" for a, b, t in SCHEMES]
+    font = ImageFont.truetype("arial.ttf", 15)
+    cw = max(p.shape[1] for _, ps in rows for p in ps) * k + 12
+    ch = max(p.shape[0] for _, ps in rows for p in ps) * k + 8
+    LW = 170
+    out = Image.new("RGBA", (LW + cw * len(heads), 60 + ch * len(rows)), (150, 125, 90, 255))
+    d = ImageDraw.Draw(out)
+    d.text((8, 6), "Recolouring: main colour 1 / team colour, with main colour 2 where named; the rest as drawn.",
+           fill=(255, 255, 255), font=font)
+    for i, h in enumerate(heads):
+        d.text((LW + i * cw + 4, 34), h, fill=(255, 240, 0), font=font)
+    for r, (title, pics) in enumerate(rows):
+        y = 60 + r * ch
+        d.text((8, y + ch // 2 - 8), title, fill=(255, 255, 255), font=font)
+        for i, p in enumerate(pics):
+            im = Image.fromarray(p, "RGBA").resize((p.shape[1] * k, p.shape[0] * k), Image.NEAREST)
+            out.alpha_composite(im, (LW + i * cw + 4, y + 4))
+    p = HERE / "previews" / f"{SET}_recolour.png"
+    out.save(p, optimize=True)
+    print(p, out.size)
+    return p
+
+
+def check(units: list[str] | None = None) -> None:
     """Each unit read back from its sheets against the frames it was written from: every frame's
     opaque pixels the same, and its colour regions; where they sit from the ground point, the most
     it moved; the strides, launches, projectile and impact frames; and each form's icon, a square
     of its first standing (or flying) picture facing south."""
     import export_demo as E
-    for unit in FORMS:
-        old, new = E.unit_art(unit, E.UNITS[unit]), load(unit)
-        spots = FORMS[unit][0] in SPOTS
+    for unit in units or FORMS:
+        old, new = E.unit_art(unit, cfg_of(unit)), load(unit)
+        rules = FORMS[unit][0]
 
         def by_key(art):
             return {(fa, an, i): (f, ax, ay) for fa, an, i, f, ax, ay, _ in art["frames"]}
@@ -501,7 +652,7 @@ def check() -> None:
             assert co.shape == cn.shape, (key, co.shape, cn.shape)
             mo, mn = opaque(co), opaque(cn)
             assert (mo == mn).all() and (co[mo][:, :3] == cn[mn][:, :3]).all(), key
-            assert (colour_regions(co, spots) == new["masks"][id(fn)][bn[0]:bn[1], bn[2]:bn[3]]).all(), key
+            assert (regions_of(co, rules) == new["masks"][id(fn)][bn[0]:bn[1], bn[2]:bn[3]]).all(), key
             d = max(abs((bo[2] - axo) - (bn[2] - axn)), abs((bo[0] - ayo) - (bn[0] - ayn)))
             side = "west side" if key[0] in MIRROR else "drawn side"
             moved[side] = max(moved.get(side, 0.0), d)
@@ -535,7 +686,7 @@ def check() -> None:
             want = icon(o[("south", "stand" if form == "ground" else "fly", 0)][0])
             mi, mw = opaque(ic), opaque(want)
             assert (mi == mw).all() and (ic[mi][:, :3] == want[mw][:, :3]).all(), (unit, form)
-            assert (km == colour_regions(want, spots)).all(), (unit, form)
+            assert (km == regions_of(want, rules)).all(), (unit, form)
         print(f"{unit}: {len(o)} frames and {len(eo)} effect frames, the same pixels and colour regions, and "
               f"{len(new['icons'])} icons; the ground "
               f"point moved at most {', '.join(f'{v:.2f} px ({k})' for k, v in sorted(moved.items()))}, the effects' "
@@ -548,7 +699,7 @@ def preview(name: str, scale: int = 2) -> Path:
     marked in each, each row named on the left."""
     import check as ck
     m = manifest(name)
-    sheet = Image.open(ART / SET / m["sheet"]).convert("RGBA")
+    sheet = Image.open(ART / set_of(name) / m["sheet"]).convert("RGBA")
     W, H = m["cell"]
     PX, PY = m["point"]
     fac = m.get("facings")
@@ -583,5 +734,6 @@ def preview(name: str, scale: int = 2) -> Path:
 
 if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
-    {"convert": convert, "check": check, "regions": regions,
+    {"convert": lambda: convert(args or None), "check": lambda: check(args or None),
+     "regions": lambda: regions(*args[:1]), "recolour": lambda: recolour(args[0]),
      "preview": lambda: [preview(a) for a in args]}.get(cmd, lambda: print(__doc__))()

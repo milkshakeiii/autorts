@@ -6,7 +6,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 
 ## Where it lives
 
-- **One folder per skin set:** `art/<set>/`, so far [`art/beetles/`](../art/beetles/).
+- **One folder per skin set:** `art/<set>/`, so far [`art/beetles/`](../art/beetles/) and [`art/dinosaurs/`](../art/dinosaurs/) (the raptor so far; its beam to come).
 - **Each unit form** has five files:
   - `<name>.png`, the sheet;
   - `<name>.mask.png`, its colour regions;
@@ -14,7 +14,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
   - `<name>.toml`, its manifest.
 - **A unit that flies is two forms,** each with its own sheet: `beetle1` on the ground and `beetle1_air` in the air. Each names the other (`air_form`, `ground_form`).
 - **Each projectile** has a sheet and a manifest: `stone.png` and `stone.toml`.
-- **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, `sheets.py preview NAME` draws a sheet on a grid with its rows named, and `sheets.py regions` draws every form's standing pictures and icon beside their masks ([`beetles_regions.png`](../art-tests/nano-banana-sprites/previews/beetles_regions.png)).
+- **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, `sheets.py preview NAME` draws a sheet on a grid with its rows named, and `sheets.py regions SET` draws a set's standing pictures and icons beside their masks ([`beetles_regions.png`](../art-tests/nano-banana-sprites/previews/beetles_regions.png), [`dinosaurs_regions.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_regions.png)). `sheets.py recolour SET` draws a set's standing pictures in a few of the game's team colours and skins, shaded as the game shades them ([`dinosaurs_recolour.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_recolour.png)).
 
 ## The sheet
 
@@ -48,6 +48,11 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
   - **main colour 1:** the bone shell, legs, horns and tusks, with the Megabeast's dark violet seams as their shading.
   - **main colour 2:** the violet crystals and the lilac wings. A speck of it (4 px or fewer) goes to main colour 1, since the shell's shading borrows the crystals' colours.
   - **kept:** outlines, the dark parts, the 1x1's tan belly and its tools.
+- **The dinosaurs' masks are found by colour** too (`sheets.raptor_regions`, *Claude's rules*), from Henry's "1 skin, 2 gear" ([`art.md`](art.md)):
+  - **team band:** the raptor's headband, the saturated blue and the paler blue along its edges, as the beetles' stripe.
+  - **main colour 1:** the green hide, light to dark.
+  - **main colour 2:** the brown leather harness.
+  - **kept:** outlines, the pale belly, the katana, the black scabbard (dark under any colour), the eyes and the open mouth.
   - Projectiles' masks mark the team band only.
 
 ## The manifest
@@ -71,7 +76,7 @@ A TOML file, like the game's data in `data/`.
   - `apex`: how far above the cliff's top its arc peaks, in px. Without it, a jump rises just to the top.
   - `air_fps`: how many of its air frames show a second, so a taller arc hangs in the air. Without it, they play at its `fps`.
   - The Megabeast's has `apex = 16` and `air_fps = 5`. Henry: "can you add more 'up' to the arc? aka make it a taller arc?"
-- **Melee** has `strike`: the frame its hit lands.
+- **Melee** has `strike`: the frame its hit lands, or a table by facing. The raptor's slash lands at frame 1 facing north and at 3 or 4 the other ways, where each facing's swish shows (*Claude's read*).
 - **Ranged** has:
   - `projectile`: a projectile's name in the set;
   - `launch`: the frame the projectile leaves at, or a table by facing (the 2x2's horn leaves at frame 0, 1 or 2 depending on facing);

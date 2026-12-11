@@ -358,6 +358,21 @@ def outline(f: np.ndarray, style: str | None = None) -> np.ndarray:
     return out
 
 
+def standing(facing: str, fix: bool = True, style: str | None = None) -> np.ndarray:
+    """A drawn facing's standing picture (S, SE, E, NE, N), the hand outlined where OUTLINED."""
+    s = np.asarray(Image.open(STANCE / f"{facing}.png").convert("RGBA"))
+    return outline(s, style) if fix and facing in OUTLINED else s
+
+
+def drawn(kind: str, facing: str, fix: bool = True, style: str | None = None) -> list[np.ndarray]:
+    """A drawn facing's frames of one kind, from the draw USE picks (or DRAWN_AS's), the hand outlined
+    where OUTLINED; for export_demo.unit_art and sheets.py."""
+    c = ck.load_char(UNIT, ROUTE)
+    src, tag = DRAWN_AS.get(kind, {}).get(facing, (facing, USE[kind].get(facing, USE[kind]["*"])))
+    anim = c["anims"][(key(kind, tag), src)]
+    return [outline(f, style) for f in anim] if fix and src in OUTLINED else list(anim)
+
+
 def frames(kind: str, fix: bool = True, style: str | None = None) -> dict:
     """Each of the eight facings' frames, from the draw USE picks; the west side mirrored where it isn't drawn.
     Each with its standing picture placed on the animation's canvas, and its name. With fix, the hand outlined

@@ -136,6 +136,11 @@ UNITS = {
     "beetle1": dict(speed=BEETLE1_SPEED, size=1, tail_north=False, made="beetle1", jump=None, fly_speed=60,
                     shot="stone"),
 }
+# Units with sheets (sheets.FORMS) that aren't in the demo yet: their unit_art config. The dinosaur
+# set's 2x2 raptor, each animation as Henry passed it (design/art.md, "A dinosaur skin set";
+# anim_raptor.py's USE), its hand outlined facing south-east. Its feet are its lowest pixels standing
+# in every facing, so no tail facing north.
+SHEET_ONLY = {"raptor": dict(size=2, tail_north=False, made="raptor")}
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
@@ -243,6 +248,17 @@ def beetle1_made(facing: str) -> tuple[np.ndarray, list[np.ndarray], None, dict]
     acts = {"attack": (rigged("shot"), True), "work": (rigged("scoop"), True), "melee": (drawn("melee"), False),
             "special": (drawn("special"), False), "death": (drawn("death"), False)}
     return stand, drawn("walk"), None, acts
+
+
+def raptor_made(facing: str) -> tuple[np.ndarray, list[np.ndarray], list[np.ndarray], dict]:
+    """The raptor facing one of the made facings: its standing picture, its walk, its jump and its acts,
+    each the draw anim_raptor.py's USE picks (facing south-east, the walk drawn facing south), the hand
+    outlined facing south-east; all drawn by PixelLab from the standing picture, and placed where that
+    picture fits them."""
+    import anim_raptor as ar
+    acts = {name: (ar.drawn(kind, facing), False) for name, kind in
+            (("attack", "ranged"), ("melee", "melee"), ("special", "special"), ("work", "work"), ("death", "death"))}
+    return ar.standing(facing), ar.drawn("walk", facing), ar.drawn("jump", facing), acts
 
 
 # The flying form's animations, by the names the demo knows them: the passed clips (anim_beetle2.py's
@@ -424,8 +440,9 @@ def unit_art(unit: str, cfg: dict) -> dict:
     on_stand: dict[str, bool] = {}  # facing -> whether its jump is drawn on the standing picture's canvas
     for facing in MADE:
         tail = cfg["tail_north"] and facing == "north"
-        if cfg.get("made") in ("beetle2", "beetle1"):
-            stand, walk, jump, acts = (beetle2_made if cfg["made"] == "beetle2" else beetle1_made)(facing)
+        if cfg.get("made") in ("beetle2", "beetle1", "raptor"):
+            stand, walk, jump, acts = {"beetle2": beetle2_made, "beetle1": beetle1_made,
+                                       "raptor": raptor_made}[cfg["made"]](facing)
             made[facing] = (stand, walk, jump, tail, acts)
             s = measure_stride(walk, facing) if facing not in ("north", "north-east") else None
             if s:

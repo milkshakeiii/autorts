@@ -36,6 +36,7 @@ mixels.py on their own pixel, Henry picks one, then PixelLab's eight-way turn fo
     python ostrich.py turn_from FACING [ATTEMPT]  # PixelLab's eight-way turn from one of Henry's facings
     python ostrich.py rotate1_from FACING TO   # PixelLab's single-image turn from one of Henry's facings to TO
     python ostrich.py sheet_ne                 # previews/ostrich_north_east.png: the north-east tries
+    python ostrich.py stance                   # the standing pictures: Henry's five facings, the west side flipped
     python ostrich.py sheet_facings            # previews/ostrich_facings.png and .gif: the drawn facings picked
                                                # from the turns (FACINGS), with the others each could take
     python ostrich.py sheet_turn [ATTEMPT]     # previews/ostrich_turn[_ATTEMPT].png and .gif: the eight facings,
@@ -321,7 +322,8 @@ FACINGS = {"south": ("rotate_g20_5_se", "south", False),
            "south-east": ("rotate_g20_5_se", "south-west", True),
            "east": ("rotate_g20_5_east", "north-east", False),
            "north": ("rotate_g20_5_east", "north-west", False)}
-# The others each facing could take, for Henry to swap in.
+# Henry, of the north-east tries: "2", the turn from his east's north (NE_TRIES[1]); set below NE_TRIES.
+# The others each facing could take, shown to Henry before he picked (now all picked: OTHERS is emptied below).
 OTHERS = {"south": [("rotate1_g20_5", "south", False)],
           "south-east": [("rotate_g20_5_se", "south-west", True), ("rotate1_g20_5", "south-east", False)],
           "north-east": [("rotate_g20_5_se", "east", False)],
@@ -336,6 +338,22 @@ NE_TRIES = [("rotate_from_south-east", "north-east", False), ("rotate_from_east"
             ("rotate1_from_east", "north-east", False)]
 WHERE.update({"rotate_from_south-east": "turn from your SE", "rotate_from_east": "turn from your E",
               "rotate1_from_east": "single turn from your E"})
+FACINGS["north-east"] = NE_TRIES[1]
+FACINGS = {d: FACINGS[d] for d in ("south", "south-east", "east", "north-east", "north")}
+OTHERS = {}
+STANCE = TURNS / "stance"
+
+
+def stance() -> None:
+    """The standing pictures (raw/pixellab/ostrich/stance/): Henry's five facings, and the west side the east
+    side flipped, as the raptor's (anim_raptor.py stance)."""
+    STANCE.mkdir(parents=True, exist_ok=True)
+    twin = {"south-west": "south-east", "west": "east", "north-west": "north-east"}
+    for d, src in FACINGS.items():
+        facing_pic(src).save(STANCE / f"{d}.png")
+    for d, src in twin.items():
+        facing_pic(FACINGS[src]).transpose(Image.FLIP_LEFT_RIGHT).save(STANCE / f"{d}.png")
+    print("saved", STANCE)
 
 
 def sheet_ne() -> Path:
@@ -433,8 +451,8 @@ def sheet_facings() -> Path:
     font, small_font = ImageFont.truetype("arial.ttf", 18), ImageFont.truetype("arial.ttf", 15)
     d.text((10, 8), f"1x1 ostrich: the drawn facings, picked from PixelLab's turns of Henry's pick ({PICK}), x{S}.",
            fill="white", font=font)
-    d.text((10, 34), "Top row: Claude's pick for each. Below: the others it could take. Flipped: a west-side picture "
-           "turned round.", fill="white", font=font)
+    d.text((10, 34), ("Henry's picks." if not OTHERS else "Top row: Claude's pick for each. Below: the others it "
+                      "could take.") + " Flipped: a west-side picture turned round.", fill="white", font=font)
     for i, dd in enumerate(cols):
         for j, (src, p) in enumerate(zip(cells[dd], crop[dd])):
             x, y = 6 + i * cw, 70 + j * ch + (20 if j else 0)
@@ -509,4 +527,5 @@ if __name__ == "__main__":
      "sheet": lambda: sheet(*args), "sheet_native": lambda: sheet_native(*args), "turn": lambda: turn(*args[:1]),
      "sheet_turn": lambda: sheet_turn(*args[:1]), "fetch_se": fetch_se,
      "rotate1": lambda: [rotate1(t) for t in args], "sheet_facings": sheet_facings,
-     "turn_from": lambda: turn_from(*args[:2]), "rotate1_from": lambda: rotate1_from(*args[:2]), "sheet_ne": sheet_ne}.get(cmd, lambda: print(__doc__))()
+     "turn_from": lambda: turn_from(*args[:2]), "rotate1_from": lambda: rotate1_from(*args[:2]), "sheet_ne": sheet_ne,
+     "stance": stance}.get(cmd, lambda: print(__doc__))()

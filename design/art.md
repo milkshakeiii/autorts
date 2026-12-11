@@ -166,6 +166,8 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - 1 (the south-east turn's north-east) and 2 (the east turn's north) are turned away from the viewer.
       - 3 and 4 are nearly side-on, close to his east.
       - 5, the single-image turn, came out paler than the rest.
+    - **Henry's pick:** "2". So its standing pictures (`ostrich.py stance`) are his five facings, the west side the east flipped: [`ostrich_facings.png`](../art-tests/nano-banana-sprites/previews/ostrich_facings.png), and in turn, [`ostrich_facings.gif`](../art-tests/nano-banana-sprites/previews/ostrich_facings.gif).
+    - **Its size** (*Claude's measure*): 42 to 46 px tall and 19 to 45 across, about the raptor's 41 to 42 tall, and taller than the 1x1 beetle's 30 to 33. The neck and tail take most of it.
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

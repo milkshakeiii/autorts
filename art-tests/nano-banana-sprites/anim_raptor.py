@@ -323,7 +323,7 @@ FEET = 6  # the bottom rows left as drawn, where the toes meet the ground
 # (previews/raptor_hand_sizes.gif): a thin ring, without the corners, or the hand's own edge pixels turned outline.
 STYLES = {"ring": "a ring outside, corners too", "thin": "a thin ring outside, no corners",
           "inside": "its own edge pixels outlined"}
-STYLE = "ring"
+STYLE = "inside"  # Henry: "Inside"
 
 
 def skin(f: np.ndarray) -> np.ndarray:

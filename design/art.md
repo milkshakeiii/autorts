@@ -204,6 +204,26 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - PixelLab's Pro Flash edit (`/edit-image-pro-flash`, 6 generations) with text c: it keeps the scarf, tail and outline, and draws a folded wing on its flank from the shoulder back toward the hip. The thin strip is partly still there. *Claude's pick* (9).
         - A single-image turn from his south-east (2 generations) came back nearly side on and paler, its wing a long band along its side.
       - **South-east, its feet closer together** (3 generations): [`ostrich_south_east_legs.png`](../art-tests/nano-banana-sprites/previews/ostrich_south_east_legs.png). All three stand on two straight legs with the feet side by side and keep the rest. *Claude's pick* (2): the legs closest together, as in his east.
+    - Henry, of those: "the SE looping is still messed up. what's the cause? do we have to rig it? NE retries went off the rails. we probably need to use the rotation api to do it. redrawing will really redraw something totally new".
+    - **Why south-east limps** (*Claude's read* of r4's legs close up, frame by frame):
+      - Frame 1 is the standing picture, its feet planted wide apart.
+      - It takes one long step out of that (frames 2 to 4), then one short step held for three frames (5 to 7, one leg straight under it).
+      - It is back in the wide stance in a single frame (8 to 1). So one leg steps long and the other short, timed 2, 2, 3 and 1 frames.
+      - r2 to r7 do the same. Nothing in the character's walk call ties the last frame to the first, and text hasn't.
+    - **A walk drawn back to its own standing picture** (`anim_ostrich.py loop`, 1 generation each): PixelLab's direct call (`/animate-pixminimax`) takes a last frame as well as a first, as the 2x2 beetle's wing-beat loop did. Given the standing picture as both, its 8th frame is the standing picture itself, so the loop closes by construction.
+      - South-east, 4 draws: [`ostrich_walk_south-east_loops.gif`](../art-tests/nano-banana-sprites/previews/ostrich_walk_south-east_loops.gif), beside r4. Two start from the standing picture in use, two from the feet-together try (2).
+      - *Claude's measure:* in all four the legs close every four frames, evenly. The step from frame 8 to frame 1 is no bigger than the others (stand s1: 49 to 81 between frames, 77 at the seam; r4 jumped 103 there against 34 to 59).
+      - *Claude's pick* is stand s1: it keeps the standing picture he passed, so nothing need be imported again, and it has the steadiest steps.
+      - North-east, 4 draws: [`ostrich_walk_north-east_loops.gif`](../art-tests/nano-banana-sprites/previews/ostrich_walk_north-east_loops.gif), beside r5. Two start from the standing picture in use. One starts from turn 1 below, and one from turn 4.
+      - *Claude's read:* from the picture in use, the chest strip moves less than in r5 but is still there. From turn 1, the flank wing stays put while the legs walk.
+      - A rig ([`rigging.md`](rigging.md)) stays the fallback, if the loops still limp or the wings still swing: 3 generations a facing, the rig shown first.
+    - **North-east turned, not redrawn** (19 generations): [`ostrich_north_east_turns.png`](../art-tests/nano-banana-sprites/previews/ostrich_north_east_turns.png). *Claude's read:*
+      - Single-image turns from his east came back nearly side on, as the first one did. From his north, the neck bent over and the scarf broke up.
+      - Asked for north from his east, the turns faced straight north with both wings spread. Asked the same from his south-east, they faced straight north.
+      - The eight-way turn from his north stayed facing north.
+      - Two more eight-way turns from his east, the call his north-east came from: their north-east draws the near wing as a broad folded wing on its flank, but nearly side on; their north faces further round, with a small wing.
+      - *Claude's measure*, width across: his east 45 px, his north-east 33, his north 19. The turns' north-east are 41 and 40 px, their north 23 and 26.
+      - So none is both on the diagonal and big-winged. *Claude's pick* (1) is the eight-way turn's north-east, for its wing, though it faces nearer east.
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

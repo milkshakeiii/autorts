@@ -40,6 +40,9 @@ mixels.py on their own pixel, Henry picks one, then PixelLab's eight-way turn fo
                                                # PixelLab's edit (NE_WINGS[TEXT]), a seed a generation
     python ostrich.py ne_wings_flash TEXT SEED # the same by PixelLab's Pro Flash edit, 6 generations
     python ostrich.py se_legs SEED..           # the south-east standing picture, its feet closer together (pixen)
+    python ostrich.py ne_rotate FACING [TO] SEED..  # PixelLab's single-image turn from Henry's FACING to
+                                               # north-east (or asked for TO), a seed each (2 generations each)
+    python ostrich.py sheet_ne_turns           # previews/ostrich_north_east_turns.png: the turns to north-east
     python ostrich.py sheet_ne_wings           # previews/ostrich_north_east_wings.png: those tries
     python ostrich.py sheet_se_legs            # previews/ostrich_south_east_legs.png: the south-east tries
     python ostrich.py stance                   # the standing pictures: Henry's five facings, the west side flipped
@@ -478,6 +481,70 @@ def se_legs(seeds: list[int]) -> None:
     print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
+# Henry, of those tries: "NE retries went off the rails. we probably need to use the rotation api to do it.
+# redrawing will really redraw something totally new". So north-east is turned again from pictures he passed whose
+# wings show whole (Claude's read): his east, its wing folded on its flank, and his north, its wings at its sides.
+# Each by PixelLab's single-image turn (/rotate, 2 generations), a seed each, and an eight-way turn from his north
+# (turn_from north, 3 generations), as his north-east came from the eight-way turn from his east.
+NE_ROT_DIR = TURNS / "ne_rotate"
+
+
+def ne_rotate(facing: str, seeds: list[int], to: str = "north-east") -> None:
+    """PixelLab's single-image turn from one of Henry's facings (FACINGS) to north-east, or asked for `to`, a seed
+    each: raw/pixellab/ostrich/ne_rotate/<facing>[_to_<to>]_s<seed>.png."""
+    from concurrent.futures import ThreadPoolExecutor
+    import pl
+    from run_pl import to_img
+    NE_ROT_DIR.mkdir(parents=True, exist_ok=True)
+    src = NE_ROT_DIR / f"from_{facing}.png"
+    facing_pic(FACINGS[facing]).save(src)
+
+    def one(seed: int) -> str:
+        body = {"from_image": pl.b64(src),
+                "image_size": {"width": CANVAS, "height": CANVAS}, "from_direction": facing,
+                "to_direction": to, "from_view": "high top-down", "to_view": "high top-down", "seed": seed}
+        name = facing + ("" if to == "north-east" else f"_to_{to}") + f"_s{seed}"
+        r = pl.post("/rotate", body, estimate=2, tag=f"ostrich_ne_rotate_{name}")
+        if r.get("background_job_id"):
+            r = pl.wait(r["background_job_id"])["last_response"]
+        im = to_img(r.get("image") or (r.get("images") or [None])[0])
+        im.save(NE_ROT_DIR / f"{name}.png")
+        return f"{name} {im.size}"
+    with ThreadPoolExecutor(3) as ex:
+        for line in ex.map(one, seeds):
+            print(line)
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+# Claude's read of the turns. The single turns from his east (seeds 1 to 3) came back nearly side on, as the first
+# did; from his north, the neck bent over and the scarf broke up. Asked for north from his east, they faced straight
+# north with both wings spread; from his south-east, straight north. The eight-way turn from his north stayed facing
+# north in its north-east, east and south-east. Two more eight-way turns from his east (b, c), the call his north-east
+# came from: their north-east draws the near wing as a broad folded wing on its flank, but nearly side on; their
+# north faces further round, with a small wing. Claude's measure, width across: his east 45 px, his north-east 33,
+# his north 19; the turns' north-east 41 and 40, their north 23 and 26. So none is both on the diagonal and big-winged.
+NE_TURN_TRIES = [(("rotate_from_east_b", "north-east", False), "E 8-way (b): its NE"),
+                 (("rotate_from_east_c", "north-east", False), "E 8-way (c): its NE"),
+                 (("rotate_from_east_b", "north", False), "E 8-way (b): its N"),
+                 (("rotate_from_east_c", "north", False), "E 8-way (c): its N")] + [
+    (("ne_rotate", f"east_s{s}", False), f"E single, seed {s}") for s in (1, 2, 3)] + [
+    (("ne_rotate", "north_s1", False), "N single, seed 1"),
+    (("ne_rotate", "east_to_north_s2", False), "E single, asked for N"),
+    (("rotate_from_north", "north-east", False), "N 8-way: its NE")]
+NE_TURN_PICK = 1
+
+
+def sheet_ne_turns() -> Path:
+    """previews/ostrich_north_east_turns.png: Henry's east, his north-east now and his north, then each turn to
+    north-east, x5."""
+    return sheet_tries([("your east", FACINGS["east"]), ("north-east now (your 2)", NE_TRIES[1]),
+                        ("your north", FACINGS["north"])], NE_TURN_TRIES, NE_TURN_PICK,
+                       "ostrich_north_east_turns.png",
+                       "1x1 ostrich: north-east standing, turned by PixelLab's rotation calls, x5.",
+                       "E/N: turned from your east/north; 8-way: the eight-way turn, single: the one-picture "
+                       "turn. Width across after each number.")
+
+
 # The tries shown to Henry, numbered (folder, picture, flipped), with how each was made, and Claude's picks.
 NE_WING_TRIES = [(("ne_wings", f"{t}s{s}", False), f"edit, text {t}, seed {s}") for t, s in
                  (("a", 1), ("a", 2), ("a", 3), ("b", 1), ("b", 2), ("c", 1), ("c", 2), ("c", 3))] + [
@@ -716,4 +783,6 @@ if __name__ == "__main__":
      "turn_from": lambda: turn_from(*args[:2]), "rotate1_from": lambda: rotate1_from(*args[:2]), "sheet_ne": sheet_ne,
      "stance": stance, "ne_wings": lambda: ne_wings(args[0], [int(a) for a in args[1:]]),
      "ne_wings_flash": lambda: ne_wings_flash(args[0], int(args[1]) if args[1:] else 0),
-     "sheet_ne_wings": sheet_ne_wings, "sheet_se_legs": sheet_se_legs, "se_legs": lambda: se_legs([int(a) for a in args])}.get(cmd, lambda: print(__doc__))()
+     "sheet_ne_wings": sheet_ne_wings, "sheet_ne_turns": sheet_ne_turns, "sheet_se_legs": sheet_se_legs, "se_legs": lambda: se_legs([int(a) for a in args]),
+     "ne_rotate": lambda: ne_rotate(args[0], [int(a) for a in args[1:] if a.isdigit()],
+                                    *[a for a in args[1:2] if not a.isdigit()])}.get(cmd, lambda: print(__doc__))()

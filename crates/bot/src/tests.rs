@@ -753,8 +753,10 @@ fn an_army_waiting_at_home_stands_still() {
         let t = bots[0].tactics.as_ref().unwrap();
         let mine: Vec<u32> = mine.into_iter().filter(|&id| g.world.unit(id).is_some() && !t.is_scout(id)).collect();
         assert!(t.mode == crate::tactics::Mode::Gather && mine.len() >= 6, "{:?} {}", t.mode, mine.len());
-        // Ten seconds, looked at every second: who keeps moving? (One shove
-        // from a scout setting off doesn't count.)
+        // Ten seconds, looked at every second: who keeps shifting about? (One
+        // shove from a scout setting off doesn't count, nor walking somewhere,
+        // a tile or more in a second: the army can be sent to meet a threat and
+        // back, as it is here since attacks land when the art says.)
         let at = |g: &autorts_sim::game::Game| -> Vec<Pos> { mine.iter().map(|&id| g.world.unit(id).unwrap().pos).collect() };
         let mut restless = vec![0; mine.len()];
         let mut was = at(&g);
@@ -762,7 +764,8 @@ fn an_army_waiting_at_home_stands_still() {
             run(&mut g, &mut bots, 1);
             let now = at(&g);
             for (i, (a, b)) in was.iter().zip(&now).enumerate() {
-                restless[i] += (a.dist(*b) > (TILE / 16) as i64) as u32;
+                let d = a.dist(*b);
+                restless[i] += (d > (TILE / 16) as i64 && d < TILE as i64) as u32;
             }
             was = now;
         }

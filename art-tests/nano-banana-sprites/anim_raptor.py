@@ -8,8 +8,9 @@ gaits the template gets wrong.
     python anim_raptor.py import             # the standing pictures as a PixelLab character
     python anim_raptor.py walk [DIR ...] [rN] [text]  # PixelLab's walking template; default the 5 facings; rN a
                                              # reroll beside the first; text PixMiniMax from MOTION, FACES's words first
-    python anim_raptor.py compare DIR rN..   # previews/raptor_walk_<DIR>.gif: that facing's walks side by side
-                                             # ("first" for the first), each with how straight it faces
+    python anim_raptor.py compare [KIND] DIR rN..  # previews/raptor_<kind>_<DIR>.gif: that facing's draws side by
+                                             # side, walks by default ("first" for the first), each with how
+                                             # straight it faces
     python anim_raptor.py draw KIND.. [DIR ..] [rN]  # PixMiniMax from TEXT (melee, death, ranged, special, work),
                                              # each facing from its
                                              # standing picture, 1 generation a facing; kinds side by side
@@ -97,6 +98,13 @@ TEXT = {
                   "its head down and forward toward the viewer, holds it there a moment, then its head snaps back up "
                   "in two quick jerks, and it lifts its head back to the starting pose; the katana stays held still "
                   "in its hand; its feet stay planted; it stays on the same spot"),
+    # Henry, of the ranged attack: "ranged NE needs a second look, he does an odd double-take". Claude's read of
+    # north-east's r2: the head thrusts out, snaps upright, thrusts out again and snaps upright again, r2's "two
+    # quick jerks". So r4 and r5 (the same text twice) thrust once, hold, and come back in one smooth motion.
+    "ranged_r4": ("glares at its target: it thrusts its head forward and down hard, the way it faces, its neck "
+                  "stretched out, and holds it there, steady, then lifts its head back to the starting pose in one "
+                  "smooth motion; the katana stays held still in its hand; its feet stay planted; it stays on the "
+                  "same spot"),
     # Henry, asked what its special is: "War cry".
     "special": ("roars a war cry: it throws its head back with its jaws wide open and roars, the katana raised high "
                 "in its hand and its tail lifting, holds it a moment, then closes its mouth and comes back to the "
@@ -117,6 +125,7 @@ TEXT = {
              "feet, raises it again and chops a second time, two short hard chops, then returns to the starting "
              "pose; the blade keeps its length and shape all the way; " + STILL),
 }
+TEXT["ranged_r5"] = TEXT["ranged_r4"]  # a reroll
 
 
 def _body(unit: str, kind: str, mode: str, tag: str = "") -> dict:
@@ -140,7 +149,12 @@ _orig, P.anim_body = P.anim_body, _body
 # The ranged attack: r2, and r3 facing south, which ducks its head 7 px toward the viewer and keeps facing it
 # (Claude's measure: 0.58 straight, standing 0.62). The special: the first, and r3 facing north, which shows only the
 # back of its head (Claude's read). These are Claude's picks, for Henry to judge.
-USE = {"walk": {"*": "", "south": "r4"}, "melee": {"*": ""}, "death": {"*": "r2"}, "ranged": {"*": "r2", "south": "r3"},
+# Henry, of these: "ranged NE needs a second look, he does an odd double-take. i'll pass the rest". Claude's read of
+# north-east's redraws (compare ranged north-east r2 r4 r5): r5 thrusts its head forward and down once, holds it,
+# and lifts it back in one motion onto the standing picture (Claude's measure: 0.79 on it); r4 hardly moves its head
+# and ends with its tail stretched out (0.62). Claude's pick, r5, for Henry to judge.
+USE = {"walk": {"*": "", "south": "r4"}, "melee": {"*": ""}, "death": {"*": "r2"},
+       "ranged": {"*": "r2", "south": "r3", "north-east": "r5"},
        "special": {"*": "", "north": "r3"}, "work": {"*": ""}}
 # A facing that plays another facing's draw. Henry, after the south walk: "honestly I think that south can become
 # southeast. the southeast one is more like east". So the first south walk plays facing south-east (and, mirrored,
@@ -202,10 +216,10 @@ def straight(a: np.ndarray) -> float:
     return float(best)
 
 
-def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5) -> Path:
-    """One facing's walks side by side, each from that facing's standing picture, each named with how straight
-    its frames face on average and how well its first and last frames sit on the standing picture (Claude's
-    measures). A tag FACING/TAG takes that facing's draw instead."""
+def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5, kind: str = "walk") -> Path:
+    """One facing's walks (or another kind's draws) side by side, each from that facing's standing picture, each
+    named with how straight its frames face on average and how well its first and last frames sit on the standing
+    picture (Claude's measures). A tag FACING/TAG takes that facing's draw instead."""
     c = ck.load_char(UNIT, ROUTE)
     s = np.asarray(Image.open(STANCE / f"{facing}.png").convert("RGBA"))
     reps = 4
@@ -213,13 +227,14 @@ def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5) -> Path
     for spec in tags:
         src, t = spec.split("/") if "/" in spec else (facing, spec)
         t = "" if t == "first" else t
-        anim = c["anims"][(key("walk", t), src)]
+        anim = c["anims"][(key(kind, t), src)]
         ox, oy = ck._place_anim(s, anim)
         held = np.zeros_like(anim[0])
         held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
         st = np.mean([straight(f) for f in anim])
         fit = (overlap(held, anim[0]) + overlap(held, anim[-1])) / 2
-        what = f"{t or 'first'}: {WALKS[t]}" + (f", drawn {src}" if src != facing else "")
+        what = (f"{t or 'first'}: {WALKS[t]}" if kind == "walk" else t or "first") + (
+            f", drawn {src}" if src != facing else "")
         print(f"{what}, straight {st:.2f} on average (standing {straight(s):.2f}), on the standing picture {fit:.2f}")
         cols.append((f"{what}, straight {st:.2f}", [held] * hold + anim * reps))
     H = max(f[0].shape[0] for _, f in cols)
@@ -232,7 +247,7 @@ def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5) -> Path
         im = Image.new("RGB", (len(cols) * (cw + PAD) + PAD, ch + 2 * PAD + 26), (30, 30, 30))
         dr = ImageDraw.Draw(im)
         k = 0 if t < hold else (t - hold) % 8 + 1
-        dr.text((PAD, 4), f"2x2 raptor: walk facing {facing}, frame {k}. x{scale}, 10 fps", fill=(240, 240, 240),
+        dr.text((PAD, 4), f"2x2 raptor: {kind} facing {facing}, frame {k}. x{scale}, 10 fps", fill=(240, 240, 240),
                 font=big)
         for i, (name, seq) in enumerate(cols):
             x0, y0 = PAD + i * (cw + PAD), 26 + PAD
@@ -242,7 +257,7 @@ def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5) -> Path
             b = ck.up(f, scale)
             im.paste(b, (x0 + (cw - f.shape[1] * scale) // 2, y0 + TOP + (H - f.shape[0]) * scale // 2), b)
         out.append(im)
-    p = HERE / "previews" / f"raptor_walk_{facing}.gif"
+    p = HERE / "previews" / f"raptor_{kind}_{facing}.gif"
     ck.save_gif(out, p, 1000 // ck.FPS)
     print(p, out[0].size, len(out), "frames")
     return p
@@ -356,7 +371,7 @@ if __name__ == "__main__":
     {"stance": stance, "import": import_char,
      "walk": lambda: walk([a for a in args if a in P.DIRS8] or None, next((a for a in args if REROLL.match(a)), ""),
                         "pixminimax" if "text" in args else "pixminimax-walking"),
-     "compare": lambda: compare(args[0], args[1:]),
+     "compare": lambda: (compare(args[1], args[2:], kind=args[0]) if args[0] in GIFS else compare(args[0], args[1:])),
      "draw": lambda: draw([a for a in args if a in TEXT], [a for a in args if a in P.DIRS8] or None,
                         next((a for a in args if REROLL.match(a)), "")),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0]),

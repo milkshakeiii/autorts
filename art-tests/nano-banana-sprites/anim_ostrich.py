@@ -71,8 +71,25 @@ WALK_TEXT["r4"] = WALK_TEXT["r5"] = (
     "Only its legs move. It walks on its two long legs with even strides in a smooth, steady rhythm: the left leg "
     "steps, then the right, each stride the same length and the same time, with no pause, hop or skipped step. Its "
     "body, neck, head and tail stay still, all one piece, gliding level above its legs.")
+# Henry, of SE r4 and NE r5: "SE still isn't looping properly and NE wings still look like arms. I think the NE
+# standing pose may be part of the problem, maybe get a NE standing pose with bigger wings". Claude's measure, the
+# change in its legs' outline (bottom 14 rows) from each frame to the next: south-east r4 jumps 140 from frame 8 back
+# to frame 1, against 52 to 87 between the others, and r2, r3 and r5 jump the same (122 to 148); east r3, passed,
+# jumps 180 there against 89 to 188. So south-east's draws end at another point of the stride than they start. r6
+# and r7 ask for one full stride cycle whose last frame leads back into the first (Claude's text).
+WALK_TEXT["r6"] = WALK_TEXT["r7"] = (
+    "Only its legs move. It walks on its two long legs through one full stride cycle that loops: the left leg steps, "
+    "then the right, each stride the same length and the same time, and the last frame leads straight back into the "
+    "first, so the walk repeats with no pause, hop or skipped step. Its body, neck, head and tail stay still, all one "
+    "piece, gliding level above its legs.")
+# Claude's measure of r6 and r7: they jump the same at the seam, 151 and 147 from frame 8 to frame 1 against 44 to
+# 116 between the others. In five of the six south-east draws frames 3 to 8 would close the loop (frame 8 to 3: 38 to
+# 67), but the legs open only in frames 5 to 7 there, so that run would hold one step, the same leg leading each time.
+# Every south-east draw starts on its standing picture, whose feet are planted wide (the first frame covers 0.85 of
+# it), and ends elsewhere (0.60); east r3 ends on its own (1.00). So a south-east standing picture with its feet closer
+# together is drawn for Henry to pick (ostrich.py se_legs), as is a north-east one with a bigger wing (ne_wings).
 WALKS = {"": "template", "r2": "text, wings folded", "r3": "text", "r4": "text, only its legs move",
-         "r5": "text, only its legs move"}
+         "r5": "text, only its legs move", "r6": "text, one cycle that loops", "r7": "text, one cycle that loops"}
 _DIR = threading.local()  # the facing being drawn
 # Claude's picks of the redraws (compare DIR first r2 r3), for Henry to judge in motion. Claude's read: the wings
 # stay folded in all eight. South-east r2, whose stepping leg reaches down and forward, toward the viewer; r3 steps

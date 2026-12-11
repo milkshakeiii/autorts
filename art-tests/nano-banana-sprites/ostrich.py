@@ -36,6 +36,12 @@ mixels.py on their own pixel, Henry picks one, then PixelLab's eight-way turn fo
     python ostrich.py turn_from FACING [ATTEMPT]  # PixelLab's eight-way turn from one of Henry's facings
     python ostrich.py rotate1_from FACING TO   # PixelLab's single-image turn from one of Henry's facings to TO
     python ostrich.py sheet_ne                 # previews/ostrich_north_east.png: the north-east tries
+    python ostrich.py ne_wings TEXT SEED..     # the north-east standing picture with a bigger near wing, by
+                                               # PixelLab's edit (NE_WINGS[TEXT]), a seed a generation
+    python ostrich.py ne_wings_flash TEXT SEED # the same by PixelLab's Pro Flash edit, 6 generations
+    python ostrich.py se_legs SEED..           # the south-east standing picture, its feet closer together (pixen)
+    python ostrich.py sheet_ne_wings           # previews/ostrich_north_east_wings.png: those tries
+    python ostrich.py sheet_se_legs            # previews/ostrich_south_east_legs.png: the south-east tries
     python ostrich.py stance                   # the standing pictures: Henry's five facings, the west side flipped
     python ostrich.py sheet_facings            # previews/ostrich_facings.png and .gif: the drawn facings picked
                                                # from the turns (FACINGS), with the others each could take
@@ -343,6 +349,35 @@ FACINGS = {d: FACINGS[d] for d in ("south", "south-east", "east", "north-east", 
 OTHERS = {}
 STANCE = TURNS / "stance"
 
+# Henry, of the north-east walks: "NE wings still look like arms. I think the NE standing pose may be part of the
+# problem, maybe get a NE standing pose with bigger wings". Claude's read: in the north-east standing picture the near
+# wing is a thin strip down the front of its chest, the shape of an arm. So /edit-image-pixen, which keeps a picture
+# and changes only what it's asked (1 generation), draws that wing bigger, in words read off the picture
+# (design/rigging.md: legs added to a picture need words for that facing). It takes at most 500 characters. Text a
+# lays the wing along its flank; text b says how a bird's folded wing lies, from the shoulder back and down. The
+# texts are Claude's.
+NE_WINGS = {
+    "a": ("Seen from behind its right side, it faces the upper right. Draw its near wing, the right one, much bigger: "
+          "a large folded wing of brown-tan feathers lying flat along its right flank, from its shoulder at the base "
+          "of its neck back to its hip, as long as its body and half as deep, its pale feather tips along the bottom "
+          "edge."),
+    "b": ("Seen from behind its right side, it faces the upper right. Its right wing is big and folded like a "
+          "bird's: it starts at its shoulder, at the base of its neck, and lies back along its side to its hip, "
+          "covering most of its right side, brown-tan on top, the long pale wing feathers pointing back toward its "
+          "tail."),
+    # Claude's read of those: text a drew both wings big, half spread and raised like an eagle's, in all three seeds,
+    # hiding or losing the tail in two; text b's seed 1 raised a wing behind its back and turned the tail into a
+    # fan of feathers, and its seed 2 folded a broad feathered wing on its right side and kept the tail, but shrank
+    # the scarf to a few pixels. Text c asks for the wing folded on its side, and nothing raised or spread.
+    "c": ("Seen from behind its right side, it faces the upper right. Its near wing, the right one, is folded flat "
+          "against its right side and drawn on its body: a bigger brown-tan feathered wing from the base of its neck "
+          "back to its hip, its long pale feathers pointing back toward its tail. Both wings stay folded down; "
+          "nothing is raised or spread out."),
+}
+NE_WINGS_KEEP = (" Nothing hangs down the front of its chest. Keep the rest as it is: its head, neck, blue scarf, "
+                 "harness, legs, tail and colours.")
+NE_WINGS_DIR = TURNS / "ne_wings"
+
 
 def stance() -> None:
     """The standing pictures (raw/pixellab/ostrich/stance/): Henry's five facings, and the west side the east
@@ -356,11 +391,160 @@ def stance() -> None:
     print("saved", STANCE)
 
 
-def sheet_ne() -> Path:
+def ne_wings(text: str, seeds: list[int]) -> None:
+    """The north-east standing picture Henry picked (NE_TRIES[1]) with a bigger near wing, by /edit-image-pixen
+    (NE_WINGS[text]), a seed a generation: raw/pixellab/ostrich/ne_wings/<text>s<seed>.png."""
+    from concurrent.futures import ThreadPoolExecutor
+    import pl
+    from run_pl import to_img
+    NE_WINGS_DIR.mkdir(parents=True, exist_ok=True)
+    src = NE_WINGS_DIR / "from.png"
+    facing_pic(NE_TRIES[1]).save(src)
+    desc = NE_WINGS[text] + NE_WINGS_KEEP
+    assert len(desc) <= 500, len(desc)
+
+    def one(seed: int) -> str:
+        body = {"image": pl.b64(src), "description": desc, "no_background": True, "seed": seed}
+        r = pl.post("/edit-image-pixen", body, estimate=1, tag=f"ostrich_ne_wings_{text}s{seed}")
+        lr = pl.wait(r["background_job_id"])["last_response"]
+        x = (lr.get("images") or [lr.get("image")])[0] if (lr.get("images") or lr.get("image")) else lr.get("image_url")
+        im = to_img(x)
+        im.save(NE_WINGS_DIR / f"{text}s{seed}.png")
+        return f"{text}s{seed} {im.size}"
+    with ThreadPoolExecutor(3) as ex:
+        for line in ex.map(one, seeds):
+            print(line)
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+# Claude's read of text c: seed 1 raised a wing behind its back, turned the tail into feathers and hung a long wing
+# to the ground at the front; seed 2 kept the thin strip down its chest and moved the scarf into a band round its
+# body; seed 3 half spread both wings. So pixen doesn't place the near wing from this angle. PixelLab's Pro Flash
+# edit (/edit-image-pro-flash, method text, 6 generations), which drew the 2x2 beetle's flying legs facing east and
+# north-east where pixen didn't, gets text c once.
+def ne_wings_flash(text: str, seed: int = 0) -> None:
+    """The north-east standing picture with a bigger near wing, by /edit-image-pro-flash (NE_WINGS[text]):
+    raw/pixellab/ostrich/ne_wings/<text>f<seed>.png."""
+    import pl
+    from run_pl import to_img
+    src = NE_WINGS_DIR / "from.png"
+    body = {"image": pl.b64(src), "method": "text", "description": NE_WINGS[text] + NE_WINGS_KEEP,
+            "no_background": True, "seed": seed}
+    r = pl.post("/edit-image-pro-flash", body, estimate=6, tag=f"ostrich_ne_wings_{text}f{seed}")
+    lr = pl.wait(r["background_job_id"])["last_response"]
+    x = (lr.get("images") or [lr.get("image")])[0] if (lr.get("images") or lr.get("image")) else lr.get("image_url")
+    im = to_img(x)
+    im.save(NE_WINGS_DIR / f"{text}f{seed}.png")
+    print(f"{text}f{seed}", im.size)
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+# Claude's read of the Pro Flash edit: it keeps the scarf, the tail and the outline, and draws a folded wing on its
+# flank from the shoulder back toward the hip, pale feather tips at the back; the thin strip at the front of its
+# chest is partly still there.
+
+# Henry's thought applies to south-east's loop too (Claude's read, anim_ostrich.py r6): its standing picture stands
+# with its feet planted wide, which isn't a pose of its stride, and every south-east walk starts on it (its first
+# frame covers 0.85 of it) and ends elsewhere (0.60), so each loop jumps back to it. East's, passed, ends on its
+# standing picture (1.00), whose legs are close together. So the south-east standing picture is drawn with its feet
+# closer, by pixen, for Henry to pick (the text is Claude's).
+SE_LEGS = ("It faces the lower right. It stands on its two long legs close together and straight under its hips, "
+           "both feet flat on the ground side by side, a little apart. Keep the rest as it is: its head, neck, blue "
+           "scarf, harness, wings, tail and colours.")
+SE_LEGS_DIR = TURNS / "se_legs"
+
+
+def se_legs(seeds: list[int]) -> None:
+    """The south-east standing picture with its feet closer together, by /edit-image-pixen, a seed a generation:
+    raw/pixellab/ostrich/se_legs/s<seed>.png."""
+    from concurrent.futures import ThreadPoolExecutor
+    import pl
+    from run_pl import to_img
+    SE_LEGS_DIR.mkdir(parents=True, exist_ok=True)
+    src = SE_LEGS_DIR / "from.png"
+    facing_pic(FACINGS["south-east"]).save(src)
+
+    def one(seed: int) -> str:
+        body = {"image": pl.b64(src), "description": SE_LEGS, "no_background": True, "seed": seed}
+        r = pl.post("/edit-image-pixen", body, estimate=1, tag=f"ostrich_se_legs_s{seed}")
+        lr = pl.wait(r["background_job_id"])["last_response"]
+        x = (lr.get("images") or [lr.get("image")])[0] if (lr.get("images") or lr.get("image")) else lr.get("image_url")
+        im = to_img(x)
+        im.save(SE_LEGS_DIR / f"s{seed}.png")
+        return f"s{seed} {im.size}"
+    with ThreadPoolExecutor(3) as ex:
+        for line in ex.map(one, seeds):
+            print(line)
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+# The tries shown to Henry, numbered (folder, picture, flipped), with how each was made, and Claude's picks.
+NE_WING_TRIES = [(("ne_wings", f"{t}s{s}", False), f"edit, text {t}, seed {s}") for t, s in
+                 (("a", 1), ("a", 2), ("a", 3), ("b", 1), ("b", 2), ("c", 1), ("c", 2), ("c", 3))] + [
+    (("ne_wings", "cf0", False), "Pro Flash edit, text c"),
+    (("rotate1_from_south-east", "north-east", False), "single turn from your SE")]
+NE_WING_PICK = 9
+SE_LEG_TRIES = [(("se_legs", f"s{s}", False), f"edit, seed {s}") for s in (1, 2, 3)]
+SE_LEG_PICK = 2
+
+
+def sheet_tries(refs: list, tries: list, pick: int, fname: str, title: str, sub: str) -> Path:
+    """A row of references (label, source), then the tries (source, how made) numbered, x5 on the ground, Claude's
+    pick marked."""
+    S, per_row = 5, 5
+    cells = [(name, "", facing_pic(src), False) for name, src in refs] + [
+        (f"{i}", how + (" (Claude's pick)" if i == pick else ""), facing_pic(src), i == pick)
+        for i, (src, how) in enumerate(tries, 1)]
+    cells = [(a, b, p.crop(p.getbbox()), k) for a, b, p, k in cells]
+    cw = max(max(p.width for *_, p, _k in cells) * S, 250) + 20
+    ch = max(p.height for *_, p, _k in cells) * S + 56
+    rows = 1 + -(-len(tries) // per_row)
+    out = Image.new("RGBA", (cw * per_row + 20, 76 + ch * rows + 20), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small_font = ImageFont.truetype("arial.ttf", 18), ImageFont.truetype("arial.ttf", 15)
+    d.text((10, 8), title, fill="white", font=font)
+    d.text((10, 34), sub, fill="white", font=font)
+    for n, (name, how, p, mine) in enumerate(cells):
+        k = n if n < len(refs) else per_row + n - len(refs)
+        x, y = 10 + (k % per_row) * cw, 70 + (k // per_row) * (ch + 10)
+        d.rectangle((x, y, x + cw - 8, y + ch - 6), fill=(120, 104, 76, 255) if n < len(refs) else GROUND,
+                    outline=(255, 230, 0) if mine else None, width=3)
+        d.text((x + 6, y + 4), f"{name}  {p.width}x{p.height}", fill="white", font=small_font)
+        d.text((x + 6, y + 22), how, fill=(255, 230, 0), font=small_font)
+        out.alpha_composite(p.resize((p.width * S, p.height * S), Image.NEAREST),
+                            (x + (cw - 8 - p.width * S) // 2, y + ch - 12 - p.height * S))
+    path = HERE / "previews" / fname
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+def sheet_ne_wings() -> Path:
+    """previews/ostrich_north_east_wings.png: Henry's east, the north-east picture now and his north, then each
+    bigger-wing try, x5."""
+    return sheet_tries([("your east", FACINGS["east"]), ("north-east now (your 2)", NE_TRIES[1]),
+                        ("your north", FACINGS["north"])], NE_WING_TRIES, NE_WING_PICK,
+                       "ostrich_north_east_wings.png",
+                       "1x1 ostrich: north-east standing, asked for a bigger near wing, x5.",
+                       "Top: your east, north-east now, your north. Below: the tries, numbered.")
+
+
+def sheet_se_legs() -> Path:
+    """previews/ostrich_south_east_legs.png: Henry's east and the south-east picture now, then each try with its
+    feet closer together, x5."""
+    return sheet_tries([("your east (walk passed)", FACINGS["east"]), ("south-east now", FACINGS["south-east"])],
+                       SE_LEG_TRIES, SE_LEG_PICK, "ostrich_south_east_legs.png",
+                       "1x1 ostrich: south-east standing, its feet closer together, x5.",
+                       "Top: your east and south-east now. Below: the tries, numbered.")
+
+
+def sheet_ne(tries: list | None = None, fname: str = "ostrich_north_east.png", title: str = "",
+             sub: str = "") -> Path:
     """previews/ostrich_north_east.png: each north-east try (NE_TRIES) between Henry's east and north, x5, as
-    the turn would show them."""
+    the turn would show them. Or other tries, each (label, source)."""
     S = 5
-    rows = [[("east", FACINGS["east"]), ("north-east?", t), ("north", FACINGS["north"])] for t in NE_TRIES]
+    tries = tries or [(f"{i + 1}: {WHERE[t[0]]}, its {t[1]}", t) for i, t in enumerate(NE_TRIES)]
+    rows = [[("east", FACINGS["east"]), ("north-east?", t), ("north", FACINGS["north"])] for _, t in tries]
     pics = [[facing_pic(s) for _, s in r] for r in rows]
     pics = [[p.crop(p.getbbox()) for p in r] for r in pics]
     cw = max(p.width for r in pics for p in r) * S + 30
@@ -368,18 +552,20 @@ def sheet_ne() -> Path:
     out = Image.new("RGBA", (cw * 3 + 20, 70 + ch * len(rows)), (60, 60, 70, 255))
     d = ImageDraw.Draw(out)
     font, small_font = ImageFont.truetype("arial.ttf", 18), ImageFont.truetype("arial.ttf", 15)
-    d.text((10, 8), f"1x1 ostrich: north-east tries, each between your east and north, x{S}.", fill="white", font=font)
-    d.text((10, 34), "The middle of each row is the try; its label is where it came from.", fill="white", font=font)
+    d.text((10, 8), title or f"1x1 ostrich: north-east tries, each between your east and north, x{S}.", fill="white",
+           font=font)
+    d.text((10, 34), sub or "The middle of each row is the try; its label is where it came from.", fill="white",
+           font=font)
     for i, (r, ps) in enumerate(zip(rows, pics)):
         for j, ((name, src), p) in enumerate(zip(r, ps)):
             x, y = 10 + j * cw, 66 + i * ch
             d.rectangle((x, y, x + cw - 8, y + ch - 6), fill=GROUND if j == 1 else (120, 104, 76, 255))
             d.text((x + 6, y + 4), f"{name}  {p.width}x{p.height}" if j == 1 else name, fill="white", font=small_font)
             if j == 1:
-                d.text((x + 6, y + 22), f"{i + 1}: {WHERE[src[0]]}, its {src[1]}", fill=(255, 230, 0), font=small_font)
+                d.text((x + 6, y + 22), tries[i][0], fill=(255, 230, 0), font=small_font)
             out.alpha_composite(p.resize((p.width * S, p.height * S), Image.NEAREST),
                                 (x + (cw - 8 - p.width * S) // 2, y + ch - 12 - p.height * S))
-    path = HERE / "previews" / "ostrich_north_east.png"
+    path = HERE / "previews" / fname
     out.save(path)
     print(path, out.size)
     return path
@@ -528,4 +714,6 @@ if __name__ == "__main__":
      "sheet_turn": lambda: sheet_turn(*args[:1]), "fetch_se": fetch_se,
      "rotate1": lambda: [rotate1(t) for t in args], "sheet_facings": sheet_facings,
      "turn_from": lambda: turn_from(*args[:2]), "rotate1_from": lambda: rotate1_from(*args[:2]), "sheet_ne": sheet_ne,
-     "stance": stance}.get(cmd, lambda: print(__doc__))()
+     "stance": stance, "ne_wings": lambda: ne_wings(args[0], [int(a) for a in args[1:]]),
+     "ne_wings_flash": lambda: ne_wings_flash(args[0], int(args[1]) if args[1:] else 0),
+     "sheet_ne_wings": sheet_ne_wings, "sheet_se_legs": sheet_se_legs, "se_legs": lambda: se_legs([int(a) for a in args])}.get(cmd, lambda: print(__doc__))()

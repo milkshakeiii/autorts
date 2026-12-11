@@ -10,8 +10,8 @@ for gaits the template gets wrong.
     python anim_ostrich.py walks DIR.. rN..   # walks from text (FACES, WALK_TEXT[rN]), each tag in its own thread
     python anim_ostrich.py compare [KIND] DIR rN..  # previews/ostrich_<kind>_<DIR>.gif: that facing's draws side
                                               # by side, walks by default ("first" for the first)
-    python anim_ostrich.py loop DIR START SEED..  # /animate-pixminimax from a standing picture (LOOP_START) back
-                                              # to itself, the walk text in between, a seed each (2 generations)
+    python anim_ostrich.py loop DIR START [TEXT] SEED..  # /animate-pixminimax from a standing picture
+                                              # (LOOP_START) back to itself, LOOP_TEXT[TEXT] in between, a seed each
     python anim_ostrich.py fetch              # download the character's ZIP
     python anim_ostrich.py gif KIND           # previews/ostrich_<kind>.gif, all eight facings, the west side flipped
     python anim_ostrich.py team KIND          # the team colour's pixels in each facing's frames (does it flicker?)
@@ -114,20 +114,35 @@ LOOP_START = {"stand": (lambda d: STANCE / f"{d}.png", "standing still on its tw
 # stand s1, on the picture Henry passed, the steadiest. North-east, from the picture in use (stand s1, s2) and from
 # two eight-way turns (turnb, turncn): Claude's read, the chest strip moves less than in r5 but is still there; from
 # turnb the flank wing stays put while the legs walk.
+# Henry, of the north-east loops: "turnb_S1 has good wings, but the step don't complete a full cycle. the others
+# don't have good wings." Claude's read of turnb s1: from its legs side by side, its far leg swings forward and back
+# again, while its near leg stays planted; so it's one leg's swing, not two steps. Text "two" asks for both steps in
+# turn, from one passing pose to the next, each named (Claude's text); and r4's text is drawn again with other seeds.
+LOOP_TEXT = {"": WALK_TEXT["r4"],
+             "two": ("Only its legs move. It walks through one full stride cycle of two steps: first its right leg "
+                     "swings forward and plants, then its left leg swings forward past it and plants, then its right "
+                     "leg swings forward again until both legs are side by side, as at the start. Each step is the "
+                     "same length and takes the same time. Its body, neck, head and tail stay still, all one piece, "
+                     "gliding level above its legs.")}
+# Claude's read of those from turn 1: two s3 and s3 make both steps (far leg forward, near leg through and past it,
+# then side by side); two s2 and s2 one and a half (the near leg only catches up); two s1 unclear. Claude's pick: two
+# s3, the steadier (legs' outline frame to frame 51 to 112, s3 66 to 141).
 LOOP_SUBJECT = ("a sandy tan feathered ostrich-like dinosaur with a long neck, a blue scarf and a dark leather "
                 "harness, on two long legs")
 
 
-def loop(d: str, start: str, seed: int) -> Path:
-    """The walk from LOOP_START[start]'s picture back to it, FACES[d] then WALK_TEXT["r4"], 8 frames."""
+def loop(d: str, start: str, seed: int, text: str = "") -> Path:
+    """The walk from LOOP_START[start]'s picture back to it, FACES[d] then LOOP_TEXT[text], 8 frames:
+    LOOPS/<start>[_<text>]_s<seed>/<d>/."""
     first, pose = LOOP_START[start]
     body = {"first_frame": pl.b64(first(d)), "last_frame": pl.b64(first(d)),
-            "description": FACES.get(d, "") + WALK_TEXT["r4"], "frame_count": 8, "no_background": True,
+            "description": FACES.get(d, "") + LOOP_TEXT[text], "frame_count": 8, "no_background": True,
             "direction": d, "view": "high top-down", "subject_description": LOOP_SUBJECT, "initial_pose": pose,
             "seed": seed}
-    r = pl.post("/animate-pixminimax", body, estimate=2, tag=f"ostrich_loop_{start}_s{seed}_{d}")
+    name = start + (f"_{text}" if text else "") + f"_s{seed}"
+    r = pl.post("/animate-pixminimax", body, estimate=2, tag=f"ostrich_loop_{name}_{d}")
     j = pl.wait(r["background_job_id"])
-    out = LOOPS / f"{start}_s{seed}" / d
+    out = LOOPS / name / d
     out.mkdir(parents=True, exist_ok=True)
     imgs = j["last_response"]["images"]
     for k, x in enumerate(imgs[1:]):  # images[0] is the first frame, unchanged
@@ -135,10 +150,10 @@ def loop(d: str, start: str, seed: int) -> Path:
     return out
 
 
-def loops(d: str, start: str, seeds: list[int]) -> None:
+def loops(d: str, start: str, seeds: list[int], text: str = "") -> None:
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(len(seeds)) as ex:
-        for out in ex.map(lambda s: loop(d, start, s), seeds):
+        for out in ex.map(lambda s: loop(d, start, s, text), seeds):
             print(out, len(list(out.glob("*.png"))), "frames")
     print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
@@ -163,6 +178,10 @@ _DIR = threading.local()  # the facing being drawn
 # up, the front of its chest keeps a smooth outline in most frames, where r2 and r4 grow a bent arm there in frames 1
 # to 5 and 3 to 5 (Claude's read).
 USE = {"walk": {"*": "", "south-east": "r4", "east": "r3", "north-east": "r5", "north": "r2"}}
+# Henry, of the south-east loops: "for SE stand_s1 and stand_s2 both look fine", then "actually I changed my mind
+# stand_s2 looks slightly more SE-like, let's use that one". So south-east walks stand s2, drawn back to its standing
+# picture ("loop:<name>", from LOOPS).
+USE["walk"]["south-east"] = "loop:stand_s2"
 DRAWN_AS: dict = {}
 GIFS = {"walk": ("walk: south the template, the rest from text", 0, 3)}
 
@@ -301,12 +320,20 @@ def standing(facing: str) -> np.ndarray:
     return np.asarray(Image.open(STANCE / f"{facing}.png").convert("RGBA"))
 
 
+def anim_of(c: dict, kind: str, src: str, tag: str) -> list[np.ndarray] | None:
+    """A draw's frames: the character's, or a loop's ("loop:<name>", from LOOPS)."""
+    if tag.startswith("loop:"):
+        return loop_frames(tag[5:], src) or None
+    a = c["anims"].get((key(kind, tag), src))
+    return None if a is None else list(a)
+
+
 def drawn(kind: str, facing: str) -> list[np.ndarray]:
     """A drawn facing's frames of one kind, from the draw USE picks (or DRAWN_AS's); for export_demo.unit_art and
     sheets.py."""
     c = ck.load_char(UNIT, ROUTE)
     src, tag = DRAWN_AS.get(kind, {}).get(facing, (facing, USE[kind].get(facing, USE[kind]["*"])))
-    return list(c["anims"][(key(kind, tag), src)])
+    return anim_of(c, kind, src, tag)
 
 
 def frames(kind: str) -> dict:
@@ -317,9 +344,9 @@ def frames(kind: str) -> dict:
     for d in ck.DIRS:
         base = ck.MIRROR_OF.get(d, d)
         src, tag = DRAWN_AS.get(kind, {}).get(base, (base, USE[kind].get(base, USE[kind]["*"])))
-        if (key(kind, tag), src) not in c["anims"]:
+        anim = anim_of(c, kind, src, tag)
+        if anim is None:
             continue
-        anim = c["anims"][(key(kind, tag), src)]
         s = standing(base)
         ox, oy = ck._place_anim(s, anim, ends_standing=kind != "death")
         held = np.zeros_like(anim[0])
@@ -393,4 +420,5 @@ if __name__ == "__main__":
      "compare": lambda: (compare(args[1], args[2:], kind=args[0]) if args[0] in GIFS else compare(args[0], args[1:])),
      "walks": lambda: walks([a for a in args if a in P.DIRS8], [a for a in args if REROLL.match(a)]),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0]),
-     "team": lambda: team(args[0]), "loop": lambda: loops(args[0], args[1], [int(a) for a in args[2:]])}.get(cmd, lambda: print(__doc__))()
+     "team": lambda: team(args[0]), "loop": lambda: loops(args[0], args[1], [int(a) for a in args[2:] if a.isdigit()],
+                                          next((a for a in args[2:] if a in LOOP_TEXT), ""))}.get(cmd, lambda: print(__doc__))()

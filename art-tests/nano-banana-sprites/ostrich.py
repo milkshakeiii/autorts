@@ -532,6 +532,9 @@ NE_TURN_TRIES = [(("rotate_from_east_b", "north-east", False), "E 8-way (b): its
     (("ne_rotate", "east_to_north_s2", False), "E single, asked for N"),
     (("rotate_from_north", "north-east", False), "N 8-way: its NE")]
 NE_TURN_PICK = 1
+# Henry, of those: "E 8-way(b) looks ok" (1). So his north-east is that turn's north-east.
+FACINGS["north-east"] = NE_TURN_TRIES[0][0]
+WHERE["rotate_from_east_b"] = "2nd turn from your E"
 
 
 def sheet_ne_turns() -> Path:

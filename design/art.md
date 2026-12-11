@@ -224,6 +224,15 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - Two more eight-way turns from his east, the call his north-east came from: their north-east draws the near wing as a broad folded wing on its flank, but nearly side on; their north faces further round, with a small wing.
       - *Claude's measure*, width across: his east 45 px, his north-east 33, his north 19. The turns' north-east are 41 and 40 px, their north 23 and 26.
       - So none is both on the diagonal and big-winged. *Claude's pick* (1) is the eight-way turn's north-east, for its wing, though it faces nearer east.
+    - Henry, of those: "turnb_S1 has good wings, but the step don't complete a full cycle. the others don't have good wings. E 8-way(b) looks ok", and "for SE stand_s1 and stand_s2 both look fine".
+      - **South-east passes.** Then Henry: "actually I changed my mind stand_s2 looks slightly more SE-like, let's use that one". So it walks stand s2, read from the loop's own frames (`USE`, `"loop:stand_s2"`).
+      - **North-east is now turn 1**, the eight-way turn's north-east (`FACINGS`); the standing pictures and the facings sheet are rebuilt from it.
+      - *Claude's read* of turnb s1: from its legs side by side, its far leg swings forward and back again while its near leg stays planted. That's one leg's swing, not two steps.
+      - So north-east is drawn again from turn 1: three draws whose text names both steps in turn (`LOOP_TEXT["two"]`, Claude's text), and two more with r4's text and other seeds.
+      - [`ostrich_walk_north-east_turnb.gif`](../art-tests/nano-banana-sprites/previews/ostrich_walk_north-east_turnb.gif), beside turnb s1. *Claude's read* of the legs, frame by frame:
+        - two s3 and s3 make both steps: the far leg steps forward, the near leg swings through and steps past it, then both come back side by side.
+        - two s2 and s2 make one and a half: the far leg steps forward and the near leg only catches up beside it. two s1 is unclear.
+      - *Claude's pick* is two s3, the steadier of the two full cycles (*Claude's measure*, the legs' outline from frame to frame: 51 to 112, against s3's 66 to 141).
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

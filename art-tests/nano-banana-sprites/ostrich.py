@@ -23,10 +23,13 @@ The route is the raptor's and the beetles' (design/sprite-sheets.md): masters dr
 nb-pixel in the beetles' recipe (the text ending in a 1-pixel dark outline, a 32x32 hint), cut by
 mixels.py on their own pixel, Henry picks one, then PixelLab's eight-way turn for him to judge.
 
-    python ostrich.py draw N        # nb-pixel draws N masters facing south-east
-    python ostrich.py cut           # each cut by mixels.py: as drawn, and CUT_WIDTHS px across
+    python ostrich.py draw N [GRID] # nb-pixel draws N masters facing south-east (GRID: its hint, default
+                                    # 32x32; another hint's round is named g<N>_<i>)
+    python ostrich.py cut [ROUND]   # each cut by mixels.py: as drawn, and (the first round) CUT_WIDTHS px across
     python ostrich.py sheet [N=NOTE..]  # previews/ostrich_masters.png: the cuts beside the 1x1 beetle and
                                         # the raptor
+    python ostrich.py sheet_native [N=NOTE..]  # previews/ostrich_masters_native.png: every master drawn at
+                                               # size (AT_SIZE), as drawn, beside the 1x1 beetle and the raptor
 
 nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano
 Banana budget (gen.py).
@@ -66,46 +69,58 @@ POSE = ("Standing still and alert, facing toward the lower right, so its face, i
 VIEW = ("Seen from a high three-quarter overhead view, 1-pixel dark outline. One character, nothing else: no shadow, "
         "no ground, no text.")
 GRID = "32x32"
-# The 1x1 beetle stands 33 px across facing south-east and the raptor, a 2x2, 43. So each is cut 36 and 30 px
+# Henry, of the first round's cuts: "please try to get me a couple more options that come to us at-size. the
+# resizing process doesn't work". nb-pixel's hint is only words in its text ("Crisp 32x32 16-bit pixel art"),
+# and Nano Banana draws at about twice the hint, or not (raptor.py). The first round's at-size ones came out on
+# a pixel of about 20 raw px, 38 to 40 across. So the next rounds ask at smaller hints, and a master counts as
+# drawn at size if it came out AT_SIZE px across (Claude's numbers: about the 1x1 beetle's 27, up to the
+# raptor's 43, standing facing south-east). At 16x16, five of six came out on a pixel of about 32 raw px,
+# 20 to 28 across; at 20x20, one of six on 20 raw px (41 across), one on 15.6 (46), four on about 10 (about 80). They're shown as drawn, never cut smaller.
+AT_SIZE = (28, 44)
+ROUNDS = {"se": "32x32", "g20": "20x20", "g16": "16x16"}
+# The 1x1 beetle stands 27 px across facing south-east (33 facing the viewer) and the raptor, a 2x2, 43. So each is cut 36 and 30 px
 # across, beak or tail tip to tail tip, for Henry to judge the size too (Claude's numbers); one drawn smaller is
 # kept as drawn.
 CUT_WIDTHS = (36, 30)
 
 
-def draw(n: int) -> None:
-    """nb-pixel draws n masters facing south-east: work/ostrich/se_<i>.png, its raw picture in raw/ostrich."""
+def draw(n: int, grid: str = GRID) -> None:
+    """nb-pixel draws n masters facing south-east at a grid hint: work/ostrich/<round>_<i>.png (ROUNDS), its
+    raw picture in raw/ostrich."""
     env = {**os.environ, "PATH": f"{shim()}{os.pathsep}{os.environ['PATH']}"}
     RAW.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
     text = f"{BODY} {POSE} {VIEW}"
+    pre = next(r for r, g in ROUNDS.items() if g == grid)
     i = 0
     for _ in range(n):
         i += 1
-        while (OUT / f"se_{i}.png").exists():
+        while (OUT / f"{pre}_{i}.png").exists():
             i += 1
-        stem = f"se_{i}"
-        cmd = [sys.executable, str(NB_PIXEL), "generate", text, "--grid-hint", GRID,
+        stem = f"{pre}_{i}"
+        cmd = [sys.executable, str(NB_PIXEL), "generate", text, "--grid-hint", grid,
                "--pad", "0", "--keep-raw", str(RAW / f"{stem}.jpg"), "-o", str(OUT / f"{stem}.png"), "--json"]
         r = subprocess.run(cmd, env=env, capture_output=True, text=True)
         print(stem, r.returncode, (r.stdout or "")[-300:], (r.stderr or "")[-300:])
 
 
-def stems() -> list[str]:
-    return [p.stem for p in sorted(OUT.glob("se_[0-9]*.png"), key=lambda p: int(p.stem.split("_")[1]))
+def stems(pre: str = "se") -> list[str]:
+    return [p.stem for p in sorted(OUT.glob(f"{pre}_[0-9]*.png"), key=lambda p: int(p.stem.split("_")[1]))
             if p.stem.count("_") == 1]
 
 
-def cut() -> None:
-    """Each master cut by mixels.py from its raw picture: on its own pixel (work/ostrich/se_<i>.png, over
-    nb-pixel's), and CUT_WIDTHS px across (se_<i>_<w>.png). One drawn no wider than a width is kept as drawn
-    there: cutting it wider would make some pixels two."""
+def cut(pre: str = "se") -> None:
+    """Each master of a round cut by mixels.py from its raw picture: on its own pixel
+    (work/ostrich/<round>_<i>.png, over nb-pixel's), and for the first round CUT_WIDTHS px across
+    (se_<i>_<w>.png). One drawn no wider than a width is kept as drawn there: cutting it wider would make
+    some pixels two."""
     import mixels
-    for s in stems():
+    for s in stems(pre):
         raw = RAW / f"{s}.jpg"
         r = mixels.extract(raw)
         r["sprite"].save(OUT / f"{s}.png")
         line = [f"{s}: pixel {r['pixel']:.2f}, {r['sprite'].size[0]}x{r['sprite'].size[1]}"]
-        for w in CUT_WIDTHS:
+        for w in (CUT_WIDTHS if pre == "se" else ()):
             c = r["sprite"] if r["sprite"].size[0] <= w else mixels.extract(raw, width=w)["sprite"]
             c.save(OUT / f"{s}_{w}.png")
             line.append(f"{c.size[0]}x{c.size[1]}")
@@ -163,7 +178,44 @@ def sheet(*notes: str) -> Path:
     return path
 
 
+def sheet_native(*notes: str) -> Path:
+    """Every master, of every round, that came out AT_SIZE px across, as drawn at x4 on the ground, beside the
+    1x1 beetle and the raptor at x4, with its note (STEM=NOTE)."""
+    S, per_row = 4, 4
+    note = dict((a.split("=", 1) + [""])[:2] for a in notes)
+
+    def crop(p: Path) -> Image.Image:
+        im = Image.open(p).convert("RGBA")
+        return im.crop(im.getbbox())
+    picks = [(s, crop(OUT / f"{s}.png")) for pre in ROUNDS for s in stems(pre)]
+    picks = [(s, im) for s, im in picks if AT_SIZE[0] <= im.width <= AT_SIZE[1]]
+    refs = [("1x1 beetle", crop(BEETLE1)), ("2x2 raptor", crop(RAPTOR))]
+    cells = picks + refs
+    cw = max(im.width for _, im in cells) * S + 30
+    ch = max(im.height for _, im in cells) * S + 64
+    rows = -(-len(cells) // per_row)
+    out = Image.new("RGBA", (per_row * cw + 20, 70 + rows * ch), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small_font = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
+    d.text((10, 8), f"The 1x1 ostrich, drawn at size: each master that came out {AT_SIZE[0]} to {AT_SIZE[1]} px "
+           f"across, as drawn, x{S}. Not resampled.", fill="white", font=font)
+    d.text((10, 36), "Last: the 1x1 beetle and the 2x2 raptor, standing facing south-east, for size.", fill="white",
+           font=font)
+    for n, (s, im) in enumerate(cells):
+        x, y = 10 + (n % per_row) * cw, 70 + (n // per_row) * ch
+        d.rectangle((x, y, x + cw - 10, y + ch - 6), fill=(146, 124, 88, 255))
+        hint = next((g for r, g in ROUNDS.items() if s.startswith(r + "_")), "")
+        d.text((x + 6, y + 4), f"{s}: {im.width}x{im.height}" + (f" (hint {hint})" if hint else ""), fill="white",
+               font=small_font)
+        d.text((x + 6, y + 24), note.get(s, ""), fill=(255, 230, 0), font=small_font)
+        out.alpha_composite(im.resize((im.width * S, im.height * S), Image.NEAREST), (x + 10, y + ch - 14 - im.height * S))
+    path = HERE / "previews" / "ostrich_masters_native.png"
+    out.save(path)
+    print(path, out.size, [s for s, _ in picks])
+    return path
+
+
 if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
-    {"draw": lambda: draw(int(args[0]) if args else 1), "cut": cut,
-     "sheet": lambda: sheet(*args)}.get(cmd, lambda: print(__doc__))()
+    {"draw": lambda: draw(int(args[0]) if args else 1, *args[1:2]), "cut": lambda: cut(*args[:1]),
+     "sheet": lambda: sheet(*args), "sheet_native": lambda: sheet_native(*args)}.get(cmd, lambda: print(__doc__))()

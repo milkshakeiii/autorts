@@ -103,7 +103,11 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - **Work, the chop:** the first draw, chopping in every facing. [`raptor_work.gif`](../art-tests/nano-banana-sprites/previews/raptor_work.gif)
         - **Death:** r2. The first bled facing south-east, east and north-east, though its text said "no blood"; r2 names no wound and bleeds nowhere. It falls onto its side and lies still. [`raptor_death.gif`](../art-tests/nano-banana-sprites/previews/raptor_death.gif)
         - What these taught about texts is in [`rigging.md`](rigging.md), "What the text names may appear".
-      - **Still to do:** the jump, the icon, the colour regions (team band, skin, gear) and the sheet; and the beam, a projectile sprite in the team colour.
+      - **Its jump** crosses a one-tile cliff, made in place while the game moves it. It's drawn from text, as the two-legged test units' jumps were, and both of those passed Henry's eye (`run_pl.py` JUMP): it crouches, springs up with its legs tucked and lands. 7 generations. [`raptor_jump.gif`](../art-tests/nano-banana-sprites/previews/raptor_jump.gif)
+        - *Claude's read* of the first draw: south-east, east and north-east hold. *Claude's measure* (`lift`): they rise 15, 13 and 10 px.
+        - Facing south it rose 17 px, but the katana shrank to a stub in the air. It was drawn twice more with the text keeping "the whole long blade showing". Both kept it. *Claude's pick* is r3: it rises 13 px over four frames in the air, where r2 hops 12 px for three. [`raptor_jump_south.gif`](../art-tests/nano-banana-sprites/previews/raptor_jump_south.gif)
+        - Facing north its lowest pixel lifts only 5 px. That's the tail, which hangs below the feet facing north, as the test Dinosaur's did. The feet clear the ground by about 8 px, a smaller jump than the other facings (*Claude's read*).
+      - **Still to do:** the icon, the colour regions (team band, skin, gear) and the sheet; and the beam, a projectile sprite in the team colour.
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

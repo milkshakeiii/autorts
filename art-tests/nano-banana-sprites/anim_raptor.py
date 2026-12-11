@@ -17,6 +17,7 @@ gaits the template gets wrong.
     python anim_raptor.py fetch              # download the character's ZIP
     python anim_raptor.py gif KIND           # previews/raptor_<kind>.gif, all eight facings, the west side mirrored
     python anim_raptor.py team KIND          # the team colour's pixels in each facing's frames (does it flicker?)
+    python anim_raptor.py lift [KIND]        # how high each frame's feet leave the ground; the game's in-air frames
 """
 from __future__ import annotations
 
@@ -120,12 +121,24 @@ TEXT = {
     # and the roar calls the face up, so north's r3 names only what shows from behind.
     "special_r3": ("tips its head back and up, only the back of its head showing, raises the katana high in its "
                    "hand and its tail lifts, holds it a moment, then comes back to the starting pose; " + STILL),
+    # The jump crosses a one-tile cliff, made in place while the game moves the unit (design/sprite-format.md).
+    # The two-legged test units, the scout and the Dinosaur, jumped from text like this, and both passed Henry's eye
+    # (run_pl.py JUMP; design/sprite-sheets.md, "Jumps across a one-tile cliff"). The text is Claude's.
+    "jump": ("jumps in place: crouches low on its two legs, springs up high with its legs tucked under it, then "
+             "lands and straightens up back to the starting pose; the katana stays held in its hand; the blade "
+             "keeps its length and shape all the way; it stays on the same spot"),
+    # Claude's read of the first: facing south the katana shrinks to a stub in the air (frames 4 to 6), and comes
+    # back on landing. So south is drawn again twice (r2, r3), the katana held upright in its hand the whole time.
+    "jump_r2": ("jumps in place: crouches low on its two legs, springs up high with its legs tucked under it, then "
+                "lands and straightens up back to the starting pose; all the way through it holds the katana upright "
+                "in its hand, the whole long blade showing, never shorter; it stays on the same spot"),
     # Henry, asked how it works (building, gathering, repairing): "Chops with the katana".
     "work": ("chops with its katana: it raises the katana and chops down hard at the ground just in front of its "
              "feet, raises it again and chops a second time, two short hard chops, then returns to the starting "
              "pose; the blade keeps its length and shape all the way; " + STILL),
 }
 TEXT["ranged_r5"] = TEXT["ranged_r4"]  # a reroll
+TEXT["jump_r3"] = TEXT["jump_r2"]  # a reroll
 
 
 def _body(unit: str, kind: str, mode: str, tag: str = "") -> dict:
@@ -153,16 +166,21 @@ _orig, P.anim_body = P.anim_body, _body
 # north-east's redraws (compare ranged north-east r2 r4 r5): r5 thrusts its head forward and down once, holds it,
 # and lifts it back in one motion onto the standing picture (Claude's measure: 0.79 on it); r4 hardly moves its head
 # and ends with its tail stretched out (0.62). Claude's pick, r5; Henry: "r5 passes".
+# The jump: the first, and r3 facing south (compare jump south first r2 r3). Claude's read: r2 and r3 keep the whole
+# katana. r3 rises 13 px over four frames in the air (Claude's measure, lift), near the other facings' 13 to 17; r2
+# hops 12 px for three. Facing north the lowest pixel lifts 5 px, but that's the tail, which hangs below the feet
+# there; the feet clear the ground by about 8 (Claude's read). Claude's picks, for Henry to judge.
 USE = {"walk": {"*": "", "south": "r4"}, "melee": {"*": ""}, "death": {"*": "r2"},
        "ranged": {"*": "r2", "south": "r3", "north-east": "r5"},
-       "special": {"*": "", "north": "r3"}, "work": {"*": ""}}
+       "special": {"*": "", "north": "r3"}, "work": {"*": ""}, "jump": {"*": "", "south": "r3"}}
 # A facing that plays another facing's draw. Henry, after the south walk: "honestly I think that south can become
 # southeast. the southeast one is more like east". So the first south walk plays facing south-east (and, mirrored,
 # south-west), from south-east's standing picture.
 DRAWN_AS = {"walk": {"south-east": ("south", "")}}
 GIFS = {"walk": ("walk, PixelLab's walking template", 0, 3), "melee": ("melee, the katana", 0, 2),
         "death": ("death", 10, 1), "ranged": ("ranged, the eyes (the beam is drawn apart)", 0, 2),
-        "special": ("special, a war cry", 0, 2), "work": ("work, chopping with the katana", 0, 2)}
+        "special": ("special, a war cry", 0, 2), "work": ("work, chopping with the katana", 0, 2),
+        "jump": ("jump, in place (the game moves it)", 0, 2)}
 
 
 def stance() -> None:
@@ -366,6 +384,23 @@ def team(kind: str) -> None:
               f"{overlap(held, anim[0]):.2f}, {overlap(held, anim[-1]):.2f}")
 
 
+def lift(kind: str = "jump") -> None:
+    """Claude's measure: how far each frame's lowest pixel sits above the standing picture's, placed as the
+    previews place it; and the frames the game counts as in the air, those lifted a quarter of the highest lift
+    and 2 px (check.py _crossing). Facing north a long tail may hang lower than the feet (design/sprite-sheets.md),
+    so the frames are to be read too."""
+    for d, (held, anim, name) in frames(kind).items():
+        if d in ck.MIRROR_OF:
+            continue
+        b0 = int(np.nonzero(held[..., 3] > 128)[0].max())
+        ls = [b0 - int(np.nonzero(f[..., 3] > 128)[0].max()) for f in anim]
+        thr = max(2, round(0.25 * max(ls)))
+        air = [i + 1 for i, h in enumerate(ls) if h >= thr]
+        tops = [int(np.nonzero((f[..., 3] > 128).any(1))[0].min()) for f in anim]
+        print(f"{name:12s} lift {ls}, in the air frames {air or 'none'} (at {thr} px or more); top row "
+              f"{min(tops)} of {anim[0].shape[0]}")
+
+
 if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
     {"stance": stance, "import": import_char,
@@ -375,4 +410,4 @@ if __name__ == "__main__":
      "draw": lambda: draw([a for a in args if a in TEXT], [a for a in args if a in P.DIRS8] or None,
                         next((a for a in args if REROLL.match(a)), "")),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0]),
-     "team": lambda: team(args[0])}.get(cmd, lambda: print(__doc__))()
+     "team": lambda: team(args[0]), "lift": lambda: lift(*args[:1])}.get(cmd, lambda: print(__doc__))()

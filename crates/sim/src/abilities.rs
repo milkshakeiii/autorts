@@ -5,7 +5,7 @@ use crate::combat::{AbilityRules, CastTarget, MILLI, Order, Target, UNTIL_ATTACK
 use crate::data::{LockdownCondition, Targets};
 use crate::game::{Game, Refusal};
 use crate::map::Tile;
-use crate::terrain::Pos;
+use crate::terrain::{Pos, SUB};
 
 /// How often a unit walking into range of a spell re-aims at a moving target, in ticks.
 const CHASE_EVERY: u64 = 12;
@@ -89,7 +89,7 @@ impl Game {
                 !ck.flies && self.world.map.tile(tx as usize, ty as usize) == Tile::Water
             }
             LockdownCondition::LowMana => self.fighters.get(&id).is_some_and(|f| f.mana < 50 * MILLI),
-            LockdownCondition::Big => ck.size >= 3,
+            LockdownCondition::Big => self.world.kinds[u.kind].radius >= crate::art::BIG_RADIUS * SUB,
         }
     }
 

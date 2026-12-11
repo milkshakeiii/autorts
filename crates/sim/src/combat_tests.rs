@@ -118,6 +118,9 @@ fn splash_falls_off_in_rings() {
     let mut g = flat_game(30, 12);
     let tank = one(&mut g, 1, "siege_tank_sieged", (4, 5));
     let k = g.world.kind_index("hydralisk").unwrap();
+    // The circle these numbers were worked out for (since 2026-12-11 a Hydralisk's is its
+    // sprite's, and wider): with it, the four stand apart.
+    g.world.kinds[k].radius = 11 * crate::terrain::SUB;
     let c = Pos::tile_center(14, 5);
     let px = crate::terrain::SUB;
     // Centres 0, 22, 50 and 60 px from the target: gaps of 0, 11, 39 and 49 px.
@@ -282,8 +285,13 @@ fn stim_costs_health_and_speeds_up_attacks_and_moves() {
 #[test]
 fn invisibility_hides_until_it_runs_out_or_the_unit_attacks() {
     // The Wraith's Cloak: 25 mana, 30 s. It holds 6 tiles from an idle Hydralisk,
-    // out of its own range, so it doesn't attack.
+    // out of its own range, so it doesn't attack. (With the circles these were worked out
+    // for: since 2026-12-11 a Wraith's is its sprite's, too wide to be both out of its range
+    // and in the Hydralisk's sight.)
     let mut g = flat_game(30, 12);
+    let wk = g.world.kind_index("wraith").unwrap();
+    let hk = g.world.kind_index("hydralisk").unwrap();
+    (g.world.kinds[wk].radius, g.world.kinds[hk].radius) = (16 * crate::terrain::SUB, 11 * crate::terrain::SUB);
     let w = one(&mut g, 1, "wraith", (6, 5));
     one(&mut g, 2, "hydralisk", (12, 5));
     g.order_hold(&[w]);

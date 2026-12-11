@@ -29,8 +29,9 @@ range_cap = 9.0
 melee_below = 1.0
 min_range_per_tile = 0.94
 special_damage = 0.88
-# Per size step above 1 (the lab: bigger is slightly worse).
-size_step = 0.98
+# Per 8 px of radius above 8 px, the old size steps' spacing (the lab found bigger slightly
+# worse at 0.98 a size step; a unit's radius comes from its sprite since 2026-12-11).
+radius_step = 0.98
 # Per tile of sight above 7 (the lab sees 1.03 in a fight; scouting is an estimate).
 sight_per_tile = 1.05
 # Per 1 HP/s of health regeneration (estimate).

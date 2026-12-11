@@ -607,7 +607,7 @@ mod tests {
         assert_eq!(face(&map, 2, 3), Some(Face::West));
         assert_eq!(face(&map, 6, 4), Some(Face::East));
         assert_eq!(face(&map, 2, 2), None, "a corner");
-        let layer = Layer::new(&map, autorts_sim::terrain::WALK, false);
+        let layer = Layer::new(&map, autorts_sim::terrain::WALK, 0);
         let hops = hops(&map, &layer);
         // East or west, a jump needs the face to go on a row further south (the corner
         // counts): both rows of each column, down and up.

@@ -236,8 +236,8 @@ fn main() {
     add("rifle hits ground only", m, &|u| u.attacks[0].targets = Targets::Ground);
     add("rifle hits air only", m, &|u| u.attacks[0].targets = Targets::Air);
     add("rifle flies", m, &|u| u.movement = vec![Movement::Fly]);
-    for s in [2u32, 3] {
-        add(&format!("rifle size {s}"), m, &|u| u.size = s);
+    for s in ["beetle2", "megabeast"] {
+        add(&format!("rifle sprite {s}"), m, &|u| u.sprite = s.into());
     }
     for s in [4.0, 10.0] {
         add(&format!("rifle sight {s}"), m, &|u| u.sight = s);
@@ -284,7 +284,7 @@ fn main() {
         u.defenses.ranged += 40.0;
         u.defenses.special += 40.0;
     });
-    add("claw size 2", l, &|u| u.size = 2);
+    add("claw sprite beetle2", l, &|u| u.sprite = "beetle2".into());
     add("rifle hp x2 dmg x2", m, &|u| {
         u.health *= 2.0;
         u.attacks[0].damage *= 2.0;
@@ -385,7 +385,7 @@ fn main() {
             if uni(0.0, 1.0) < 0.2 {
                 u.movement = vec![Movement::Fly];
             }
-            u.size = 1 + uni(0.0, 2.99) as u32;
+            u.sprite = ["beetle1", "beetle2", "megabeast"][uni(0.0, 2.99) as usize].into();
             u.sight = uni(5.0, 11.0).round();
             u.health_regen = if uni(0.0, 1.0) < 0.3 { uni(0.1, 2.0) } else { 0.0 };
             let a = &u.attacks[0];
@@ -404,7 +404,7 @@ fn main() {
                 u.defenses.ranged,
                 u.defenses.special,
                 u.movement.contains(&Movement::Fly) as u8,
-                u.size,
+                autorts_sim::art::form(&u.sprite, u.movement.contains(&Movement::Fly)).radius,
                 u.sight,
                 u.health_regen
             );

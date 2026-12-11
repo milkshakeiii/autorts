@@ -293,6 +293,20 @@ def fmt(v: float) -> str:
     return f"{v:.2f}".rstrip("0").rstrip(".") if v != int(v) else f"{int(v)}"
 
 
+def radius_of(anims: dict) -> int:
+    """A form's circle in the game: a third of its standing pictures' average width (its flying
+    loop's, in the air) over all eight facings, the east side counted again for the west (Henry,
+    2026-12-11: "about 2/3rds of the drawn body"). The game's client checks it against its atlas."""
+    pics = anims["stand"] if "stand" in anims else anims["fly"]
+    widths = []
+    for d in DRAWN:
+        for _, f, _, _ in pics[d]:
+            xs = np.nonzero(opaque(f).any(axis=0))[0]
+            w = int(xs.max() - xs.min() + 1) if len(xs) else 0
+            widths += [w] * (1 if d in ("south", "north") else 2)
+    return round(sum(widths) / len(widths) / 3)
+
+
 def write_unit(out: Path, name: str, form: str, frames: list, index: list, art: dict, other: str | None,
                shot: str, size: int) -> None:
     """One unit form's sheet, mask and manifest, from export_demo.unit_art's frames facing the
@@ -327,7 +341,10 @@ def write_unit(out: Path, name: str, form: str, frames: list, index: list, art: 
 
     lines = [f"# {TITLE[name]} (design/sprite-format.md).",
              "# Written by art-tests/nano-banana-sprites/sheets.py from where each animation was drawn.",
-             f'name = "{name}"', f'set = "{set_of(name)}"', f'form = "{form}"', f"size = {size}"]
+             f'name = "{name}"', f'set = "{set_of(name)}"', f'form = "{form}"', f"size = {size}",
+             "# Its circle in the game, in pixels: two thirds as wide as its standing (or flying)",
+             "# pictures on average (Henry, 2026-12-11, design/design.md).",
+             f"radius = {radius_of(anims)}"]
     if other:
         lines.append(f'{"air_form" if form == "ground" else "ground_form"} = "{other}"')
     lines += [f'sheet = "{name}.png"', f'mask = "{name}.mask.png"', f'icon = "{name}.icon.png"',

@@ -67,16 +67,11 @@ const PREVIEW: i32 = 52;
 /// The room for a unit's color rows' labels, beside the preview.
 const SKIN_LABEL_W: i32 = 46;
 
-/// The beetle whose icon stands in for a unit, by its size, until a unit chooses its sprites
-/// (Claude's choice): the 1x1 beetle for a small one, the 2x2 for a medium one, the Megabeast
-/// for a large one; a flier, the flying form of its size, the 2x2's for a large one, as the
-/// 3x3's flying form was skipped.
-fn icon_form(size: u32, flies: bool) -> (&'static str, bool) {
-    match (size, flies) {
-        (0 | 1, f) => ("beetle1", f),
-        (2, f) | (_, f @ true) => ("beetle2", f),
-        _ => ("megabeast", false),
-    }
+/// The sprite whose icon shows a unit: its own (`Unit::sprite`), on the ground or in the
+/// air as it moves.
+fn icon_form(sprite: &str, flies: bool) -> (&'static str, bool) {
+    let f = autorts_sim::art::form(sprite, flies);
+    (f.name.trim_end_matches("_air"), f.air)
 }
 /// Pixels of dragging per step of a number.
 const PX_PER_STEP: i32 = 3;
@@ -1893,7 +1888,7 @@ impl Editor {
     }
 
     /// The preview (Henry, 2026-12-08: "leave a spot for unit sprite previews"): a unit's
-    /// icon, the beetle of its size (`icon_form`), in the team color and its skins (`palette`);
+    /// icon, its sprite's (`icon_form`), in the team color and its skins (`palette`);
     /// a building, a stand-in in the team color.
     fn draw_preview(&self, fb: &mut Framebuffer, n: &Node, x: i32, y: i32) {
         fb.fill_rect(x, y, PREVIEW, PREVIEW, palette::PANEL_DARK);
@@ -1904,7 +1899,7 @@ impl Editor {
             Node::Unit(id) => {
                 let Some(u) = self.faction.unit(id) else { return };
                 let set = SpriteSet::shared();
-                let (name, air) = icon_form(u.size, u.movement.contains(&autorts_sim::data::Movement::Fly));
+                let (name, air) = icon_form(&u.sprite, u.movement.contains(&autorts_sim::data::Movement::Fly));
                 if let Some(f) = set.icon(name, air) {
                     set.draw(fb, f, x + (PREVIEW - f.w as i32) / 2, y + (PREVIEW - f.h as i32) / 2, H);
                     return;

@@ -58,7 +58,6 @@ pub fn spec(key: &str) -> Option<Spec> {
         "health_regen" => num(0.05, 0.0, 50.0, 2),
         "speed" => num(0.05, 0.0, 10.0, 2),
         "sight" => num(0.5, 1.0, 20.0, 1),
-        "size" => int(1.0, 1.0, 4.0),
         "supply" => num(0.5, 0.0, 20.0, 1),
         "supply_provided" => num(1.0, 0.0, 100.0, 0),
         "build_time" => num(0.5, 0.5, 600.0, 1),
@@ -334,7 +333,7 @@ pub enum ItemKind {
 }
 
 const UNIT_ORDER: &[&str] = &[
-    "name", "cost", "supply", "build_time", "health", "health_regen", "defenses", "speed", "movement", "sight", "size", "supply_provided", "start_count", "lifetime", "mana", "attack", "ability",
+    "name", "cost", "supply", "build_time", "health", "health_regen", "defenses", "speed", "movement", "sight", "sprite", "supply_provided", "start_count", "lifetime", "mana", "attack", "ability",
 ];
 const BUILDING_ORDER: &[&str] = &[
     "name", "cost", "hp", "health_regen", "size", "sight", "supply_provided", "dropoff", "on_node", "collection_speed", "placement", "detection", "production_slots", "start_count", "attack",
@@ -477,6 +476,12 @@ pub fn normalize(before: &Value, v: &mut Value, kind: ItemKind) {
     }
     // (After movement has settled.)
     let flies = kind == ItemKind::Unit && words(t, "movement").iter().any(|m| m == "fly");
+    // Its sprite moves as it does: the one it's drawn as, its flying twin for a flier, or
+    // failing that the 1x1 beetle's.
+    if kind == ItemKind::Unit {
+        let cur = t.get("sprite").and_then(Value::as_str).unwrap_or(autorts_sim::art::DEFAULT);
+        t.insert("sprite".into(), s(&autorts_sim::art::form(cur, flies).name));
+    }
     if let Some(Value::Array(attacks)) = t.get_mut("attack") {
         for a in attacks.iter_mut().filter_map(Value::as_table_mut) {
             normalize_attack(a, flies);
@@ -633,6 +638,15 @@ pub fn rows(v: &Value, kind: ItemKind, cx: &Context) -> Vec<Row> {
             ("cost" | "cost_per_level" | "defenses", Value::Table(_)) => {
                 out.push(row(0, if k == "defenses" { "DEFENSES (%)".to_string() } else { label(k) }, Field::Header { remove: None }));
                 plain_rows(&mut out, &t[k], &path, 1, &["matter", "energy", "melee", "ranged", "special"]);
+            }
+            // Its sprite, among those that move as it does; its circle comes with it (Henry,
+            // 2026-12-11).
+            ("sprite", Value::String(cur)) if kind == ItemKind::Unit => {
+                let now = autorts_sim::art::form(cur, flies);
+                let options: Vec<String> = autorts_sim::art::forms().iter().filter(|f| f.air == flies).map(|f| f.name.clone()).collect();
+                let current = options.iter().position(|o| *o == now.name).unwrap_or(0);
+                out.push(row(0, "SPRITE", Field::Choice { path: path.clone(), options, current }));
+                out.push(row(1, format!("RADIUS: {} PX (FROM THE SPRITE)", now.radius), Field::Note));
             }
             ("size", Value::Array(a)) => {
                 for (i, side) in ["WIDTH (TILES)", "HEIGHT (TILES)"].iter().enumerate() {
@@ -969,11 +983,11 @@ mod tests {
 
     #[test]
     fn numbers_keep_to_their_specs() {
-        let mut v = table(&[("lifetime", f(10.0)), ("size", Value::Integer(1))]);
+        let mut v = table(&[("lifetime", f(10.0)), ("start_count", Value::Integer(1))]);
         set_number(&mut v, &[key("lifetime")], spec("lifetime").unwrap(), -3.0);
         assert!(v.get("lifetime").is_none(), "optional, so 0 takes it out");
-        set_number(&mut v, &[key("size")], spec("size").unwrap(), 9.4);
-        assert_eq!(v["size"], Value::Integer(4));
+        set_number(&mut v, &[key("start_count")], spec("start_count").unwrap(), 29.4);
+        assert_eq!(v["start_count"], Value::Integer(20));
         assert_eq!(show_number(2.5, spec("speed").unwrap()), "2.5");
         assert_eq!(show_number(0.0, spec("lifetime").unwrap()), "NONE");
     }

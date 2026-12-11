@@ -27,7 +27,7 @@ defenses = { melee = 0, ranged = 0, special = 0 }
 speed = 3.0
 movement = ["walk"]
 sight = 7
-size = 1
+sprite = "beetle1"
 supply = 1
 cost = { matter = 60 }
 build_time = 12
@@ -475,7 +475,7 @@ defenses = {{ melee = 0, ranged = 0, special = 0 }}
 speed = 3.0
 movement = ["walk"]
 sight = 7
-size = 1
+sprite = "beetle1"
 supply = 1
 cost = {{ matter = 50 }}
 build_time = 15

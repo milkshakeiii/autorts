@@ -9,11 +9,15 @@
 //! flying as the projectile's art says. It isn't priced in points.
 //!
 //! The timing comes from the skin set's manifests (`art/beetles/*.toml`, laid out in
-//! `design/sprite-format.md`). A unit's sprite is the beetle of its size, ground or air,
-//! until units pick their own (the blueprint screen's preview picks the same way): the
-//! 1x1 for size 1, the 2x2 for size 2 and the Megabeast for size 3, and in the air the
-//! 1x1's or the 2x2's flying form (there's no 3x3 flier). Buildings have no art yet, so
-//! their attacks land at once, as before.
+//! `design/sprite-format.md`). Buildings have no art yet, so their attacks land at once,
+//! as before.
+//!
+//! **A unit's sprite sets its size too.** Henry, 2026-12-11: "move to radius-per-unit",
+//! decided by "The sprite", "about 2/3rds of the drawn body ... (The circle covers the bulk
+//! of the end, a few limbs poke out.)" So each unit names its sprite (`Unit::sprite`), and
+//! its circle is its form's `radius`: a third of its standing (or flying) pictures'
+//! average width, written into each manifest by the art's `sheets.py`. A flier is drawn as
+//! the form's flying twin, a walker as its ground twin.
 //!
 //! *Claude's choices:* a special attack, whose animation has no strike or launch frame
 //! and throws nothing, lands halfway through it; and an animation longer than the
@@ -60,10 +64,16 @@ pub struct Swing {
     pub projectile: Option<(String, Flight)>,
 }
 
-/// A unit form's attack animations.
+/// A unit form: its name, whether it flies, its twin in the other medium, its circle,
+/// and its attack animations.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Form {
     pub name: String,
+    pub air: bool,
+    /// Its flying form, for a ground form, or its ground form, for a flying one.
+    pub twin: Option<String>,
+    /// Its circle's radius, in pixels.
+    pub radius: u32,
     pub melee: Option<Swing>,
     pub ranged: Option<Swing>,
     pub special: Option<Swing>,
@@ -79,24 +89,33 @@ impl Form {
     }
 }
 
-/// The form a unit is drawn as: the beetle of its size, ground or air.
-pub fn form_name(size: u32, flies: bool) -> &'static str {
-    match (size, flies) {
-        (0 | 1, false) => "beetle1",
-        (2, false) => "beetle2",
-        (_, false) => "megabeast",
-        (0 | 1, true) => "beetle1_air",
-        (_, true) => "beetle2_air",
+/// The form a unit with this sprite is drawn as: the named form, or its twin if the
+/// named one is for the other medium. None if neither flies (or walks) as the unit does.
+pub fn find(sprite: &str, flies: bool) -> Option<&'static Form> {
+    let named = forms().iter().find(|f| f.name == sprite)?;
+    if named.air == flies {
+        return Some(named);
     }
+    let twin = named.twin.as_deref()?;
+    forms().iter().find(|f| f.name == twin && f.air == flies)
 }
 
-/// A unit's form, by its size and whether it flies.
-pub fn form(size: u32, flies: bool) -> &'static Form {
-    let name = form_name(size, flies);
-    forms().iter().find(|f| f.name == name).expect("every form's manifest is read")
+/// The form a unit with this sprite is drawn as, or failing that the 1x1 beetle's (the
+/// data check reports a sprite that doesn't fit).
+pub fn form(sprite: &str, flies: bool) -> &'static Form {
+    find(sprite, flies).unwrap_or_else(|| find(DEFAULT, flies).expect("the 1x1 beetle walks and flies"))
 }
 
-fn forms() -> &'static Vec<Form> {
+/// The radius, in pixels, from which a unit counts as big (Lockdown's "big" condition):
+/// three quarters of a tile, so the Megabeast and the 2x2's flying form (31) are, and the
+/// 2x2 (19) isn't. *Claude's choice* (2026-12-11), for what size 3 and up was.
+pub const BIG_RADIUS: i32 = 24;
+
+/// The sprite a new unit gets.
+pub const DEFAULT: &str = "beetle1";
+
+/// Every form a unit can be drawn as.
+pub fn forms() -> &'static [Form] {
     static FORMS: OnceLock<Vec<Form>> = OnceLock::new();
     FORMS.get_or_init(|| read().expect("the beetle manifests read"))
 }
@@ -115,7 +134,14 @@ pub fn read() -> Result<Vec<Form>, String> {
     let mut out = Vec::new();
     for name in ["beetle1", "beetle1_air", "beetle2", "beetle2_air", "megabeast"] {
         let m = manifest(name)?;
-        let mut form = Form { name: name.to_string(), ..Form::default() };
+        let air = match m.get("form").and_then(Value::as_str) {
+            Some("ground") => false,
+            Some("air") => true,
+            other => return Err(format!("{name}: form {other:?}")),
+        };
+        let twin = m.get(if air { "ground_form" } else { "air_form" }).and_then(Value::as_str).map(str::to_string);
+        let radius = num(&m, "radius").filter(|&r| r > 0).ok_or(format!("{name}: radius"))?;
+        let mut form = Form { name: name.to_string(), air, twin, radius, ..Form::default() };
         for (anim, slot) in [("melee", &mut form.melee), ("ranged", &mut form.ranged), ("special", &mut form.special)] {
             let Some(a) = m.get(anim) else { continue };
             let frames = num(a, "frames").ok_or(format!("{name} {anim}: frames"))?;
@@ -200,7 +226,7 @@ mod tests {
         let forms = read().unwrap();
         assert_eq!(forms.len(), 5);
         // The 1x1 strikes at frame 4 of 8 at 10 a second: 0.4 s, 10 ticks.
-        let b1 = form(1, false);
+        let b1 = form("beetle1", false);
         assert_eq!(b1.melee.as_ref().unwrap().ticks_to(0, 100), 10);
         // Its stone leaves at frame 5 and flies 20 px a tick.
         let r = b1.ranged.as_ref().unwrap();
@@ -209,18 +235,33 @@ mod tests {
         assert_eq!(Flight::Straight { px_per_tick: 20 }.ticks(192), 10);
         // The Megabeast's crystal leaves at frame 2 and is in the air 18 ticks, whatever the
         // distance.
-        let m = form(3, false).ranged.as_ref().unwrap();
+        let m = form("megabeast", false).ranged.as_ref().unwrap();
         assert_eq!(m.ticks_to(2, 100), 5);
         assert_eq!(m.projectile.as_ref().unwrap().1.ticks(32), 18);
         // The 2x2's horn leaves at a frame that depends on its facing.
-        let h = form(2, false).ranged.as_ref().unwrap();
+        let h = form("beetle2", false).ranged.as_ref().unwrap();
         assert_eq!((h.ticks_to(4, 100), h.ticks_to(3, 100)), (0, 5));
         // A special lands halfway.
         assert_eq!(b1.special.as_ref().unwrap().ticks_to(0, 100), 10);
         // An attack every 8 ticks plays the 20-tick swing faster: 10 * 8 / 20.
         assert_eq!(b1.melee.as_ref().unwrap().ticks_to(0, 8), 4);
-        // Sizes and fliers.
-        assert_eq!((form_name(3, true), form_name(2, true), form_name(1, true)), ("beetle2_air", "beetle2_air", "beetle1_air"));
+    }
+
+    /// A unit's sprite names its form, the flying twin for a flier and the ground twin for a
+    /// walker; each has its circle (Henry, 2026-12-11: "about 2/3rds of the drawn body").
+    #[test]
+    fn a_sprite_gives_its_form_and_circle() {
+        let radius = |s: &str, flies: bool| find(s, flies).map(|f| (f.name.as_str(), f.radius));
+        assert_eq!(radius("beetle1", false), Some(("beetle1", 9)));
+        assert_eq!(radius("beetle1", true), Some(("beetle1_air", 18)));
+        assert_eq!(radius("beetle1_air", false), Some(("beetle1", 9)));
+        assert_eq!(radius("beetle2", false), Some(("beetle2", 19)));
+        assert_eq!(radius("beetle2_air", true), Some(("beetle2_air", 31)));
+        assert_eq!(radius("megabeast", false), Some(("megabeast", 31)));
+        // The Megabeast doesn't fly, and an unknown sprite is none: drawn as the 1x1.
+        assert_eq!(radius("megabeast", true), None);
+        assert_eq!(radius("nothing", false), None);
+        assert_eq!(form("megabeast", true).name, "beetle1_air");
     }
 
     #[test]

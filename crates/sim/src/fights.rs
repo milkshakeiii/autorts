@@ -218,11 +218,14 @@ mod tests {
         // Fight 1 turned with attack timing from the art (2026-12-10): a Marine (the 1x1
         // beetle) throws its stone at frame 5 of its slingshot and it flies, about 0.65 s
         // from starting to landing, where a Zergling's strike lands in under 0.2 s. The
-        // Zerglings now win.
-        assert_eq!(o[0].winner(), Some(2), "1: {o:?}", o = o[0]);
+        // Zerglings won. With each unit's circle its sprite's (2026-12-11), wider for the
+        // Zergling (9 px from 8), fewer reach a Marine at once, and the Marines win again.
+        assert_eq!(o[0].winner(), Some(1), "1: {o:?}", o = o[0]);
         assert!(o[1].winner() == Some(1) && o[1].count(0) >= 2, "2: {:?}", o[1]);
         assert!(o[2].winner() == Some(2) && o[2].count(1) >= 6, "3: {:?}", o[2]);
-        assert!(o[3].winner() == Some(1) && (1..=3).contains(&o[3].count(0)), "4: {:?}", o[3]);
+        // Fight 4 turned with the circles too: the Valkyries' (31 px, from 16) are as wide as
+        // the Mutalisks' (18, from 8) are crowded, and the Mutalisks win.
+        assert!(o[3].winner() == Some(2), "4: {:?}", o[3]);
         // Fight 5's prediction was made under Brood War's rules, where a burrowed
         // Lurker stays hidden while it attacks. Under Henry's rule (2026-12-05),
         // attacking breaks invisibility, so the Marines see it and win.

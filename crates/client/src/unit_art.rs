@@ -1,10 +1,9 @@
 //! Units drawn as their sprites in a match.
 //!
 //! Henry, 2026-12-10, asked "Shall I go on to drawing the beetles in matches next?": "yes".
-//! A unit is drawn as the beetle of its size, the form the sim times its attacks by
-//! (`autorts_sim::art::form_name`) and the blueprint screen's preview shows: the 1x1 for size
-//! 1, the 2x2 for size 2 and the Megabeast for bigger, and a flier as the 1x1's or the 2x2's
-//! flying form. It wears its side's team colour and its own two skins, every shade drawn by
+//! A unit is drawn as its sprite (`Unit::sprite`), the form the sim times its attacks by and
+//! takes its circle from (`autorts_sim::art::form`), a flier as the form's flying twin. It
+//! wears its side's team colour and its own two skins, every shade drawn by
 //! nearest match to one fixed palette (Henry, 2026-12-10: "would doing closest-match to 256
 //! colors make sense?", and on the comparison, "no complaints from me"): the game's own
 //! colours, the art's kept ones, the two sides' team bands, and entries built for the skins
@@ -470,7 +469,7 @@ impl MatchArt {
             let ck = &g.combat_kinds[k];
             let def = g.units.get(k).and_then(|u| g.factions.get(u.faction)).and_then(|f| f.units.iter().find(|d| d.id == wk.id));
             let skins = (colors::skin_rgb(def.and_then(|d| d.skin.as_deref())), colors::skin_rgb(def.and_then(|d| d.skin2.as_deref())));
-            let name = autorts_sim::art::form_name(ck.size, ck.flies).trim_end_matches("_air");
+            let name = ck.form.trim_end_matches("_air");
             let sprite = set.units.iter().position(|s| s.name == name).unwrap_or(0);
             let mut table = [0; 2];
             for (side, slot) in table.iter_mut().enumerate() {

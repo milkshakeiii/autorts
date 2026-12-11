@@ -13,7 +13,7 @@ health = 50.0
 speed = 3.0
 movement = ["walk"]
 sight = 7.0
-size = 1
+sprite = "beetle1"
 supply = 1.0
 build_time = 15.0
 start_count = 4
@@ -85,7 +85,7 @@ health = 50.0
 speed = 3.0
 movement = ["walk"]
 sight = 7.0
-size = 1
+sprite = "beetle1"
 supply = 1.0
 build_time = 15.0
 
@@ -115,7 +115,7 @@ health = 50.0
 speed = 3.0
 movement = ["walk"]
 sight = 7.0
-size = 1
+sprite = "beetle1"
 supply = 1.0
 build_time = 15.0
 requires = ["academy"]
@@ -146,7 +146,7 @@ health = 50.0
 speed = 3.0
 movement = ["walk"]
 sight = 7.0
-size = 1
+sprite = "beetle1"
 supply = 1.0
 build_time = 15.0
 requires = ["academy"]
@@ -182,7 +182,7 @@ health = 50.0
 speed = 3.0
 movement = ["walk"]
 sight = 7.0
-size = 1
+sprite = "beetle1"
 supply = 1.0
 build_time = 15.0
 requires = [
@@ -231,7 +231,7 @@ health = 50.0
 speed = 3.0
 movement = ["walk"]
 sight = 7.0
-size = 1
+sprite = "beetle1"
 supply = 1.0
 build_time = 15.0
 
@@ -261,7 +261,7 @@ health = 50.0
 speed = 3.0
 movement = ["walk"]
 sight = 7.0
-size = 1
+sprite = "beetle1"
 supply = 1.0
 build_time = 15.0
 requires = ["machine_shop"]
@@ -275,7 +275,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 115.0
+max = 110.0
 about = "Brood War's Siege Tank: walks, 150 HP; ranged 30 every 1.55s at range 7, hits ground; Siege Mode."
 
 [[unit.attack]]
@@ -298,7 +298,7 @@ health = 50.0
 speed = 0.0
 movement = []
 sight = 7.0
-size = 1
+sprite = "beetle1"
 supply = 1.0
 build_time = 15.0
 
@@ -333,7 +333,7 @@ health = 50.0
 speed = 3.0
 movement = ["walk"]
 sight = 7.0
-size = 1
+sprite = "beetle1"
 supply = 1.0
 build_time = 15.0
 requires = ["armory"]
@@ -364,7 +364,7 @@ health = 50.0
 speed = 3.0
 movement = ["fly"]
 sight = 7.0
-size = 1
+sprite = "beetle1"
 supply = 1.0
 build_time = 15.0
 
@@ -382,7 +382,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 135.0
+max = 130.0
 about = "Brood War's Wraith: flies, 120 HP; ranged 8 every 1.26s at range 5, hits ground; ranged 20 every 0.92s at range 5, hits air; Cloak."
 
 [[unit.attack]]
@@ -399,7 +399,7 @@ health = 50.0
 speed = 3.0
 movement = ["fly"]
 sight = 7.0
-size = 1
+sprite = "beetle1"
 supply = 1.0
 build_time = 15.0
 requires = [
@@ -459,7 +459,7 @@ health = 50.0
 speed = 3.0
 movement = ["fly"]
 sight = 7.0
-size = 1
+sprite = "beetle1"
 supply = 1.0
 build_time = 15.0
 requires = [
@@ -481,7 +481,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 175.0
+max = 165.0
 about = "Brood War's Battlecruiser: flies, 500 HP; ranged 25 every 1.26s at range 6, hits ground and air; Yamato."
 
 [[unit.attack]]
@@ -498,7 +498,7 @@ health = 50.0
 speed = 3.0
 movement = ["fly"]
 sight = 7.0
-size = 1
+sprite = "beetle1"
 supply = 1.0
 build_time = 15.0
 requires = [

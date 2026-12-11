@@ -116,6 +116,19 @@ impl UnitSprites {
     pub fn flies(&self) -> bool {
         self.fly_speed > 0.0
     }
+
+    /// Its circle's radius in the game, in pixels: two thirds as wide as its standing
+    /// pictures on average over the eight facings, or its flying loop's in the air (Henry,
+    /// 2026-12-11: "about 2/3rds of the drawn body"). The manifests' `radius`, which the
+    /// sim uses, is worked out the same way. (A frame is as wide as what's drawn in it.)
+    pub fn radius(&self, air: bool) -> i32 {
+        let frames: Vec<&Frame> = if air { self.fly.iter().flatten().collect() } else { self.stand.iter().collect() };
+        if frames.is_empty() {
+            return 8;
+        }
+        let mean = frames.iter().map(|f| f.w as f64).sum::<f64>() / frames.len() as f64;
+        (mean / 3.0).round() as i32
+    }
 }
 
 /// The parts of a unit a player colors (design/sprite-format.md's mask regions): the team band,

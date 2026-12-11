@@ -12,16 +12,6 @@ use crate::terrain::{FAR, FLY, Layer, NEIGHBOURS, Pos, SUB, TILE, CLIMB, SWIM, W
 /// Ticks per simulated second.
 pub const TICKS_PER_SECOND: u32 = 24;
 
-/// A unit's body radius in world pixels, by size (1 small, 2 medium, 3 large).
-pub fn radius_px(size: u32) -> i32 {
-    match size {
-        0 | 1 => 8,
-        2 => 11,
-        3 => 16,
-        _ => 22,
-    }
-}
-
 /// What the movement code needs to know about a type of unit.
 #[derive(Clone, Debug)]
 pub struct UnitKind {
@@ -49,16 +39,24 @@ impl UnitKind {
         }
         // Tiles a second → sub-pixels a tick, rounded once here.
         let speed = (d.speed * (TILE as f64) / TICKS_PER_SECOND as f64).round() as i32;
-        UnitKind { id: d.id.clone(), name: d.name.clone(), radius: radius_px(d.size) * SUB, speed, mask, layer: 0 }
+        // Its circle is its sprite's (Henry, 2026-12-11: radius per unit, from "The sprite").
+        let radius = crate::art::form(&d.sprite, mask & FLY != 0).radius as i32 * SUB;
+        UnitKind { id: d.id.clone(), name: d.name.clone(), radius, speed, mask, layer: 0 }
     }
 
     pub fn flies(&self) -> bool {
         self.mask & FLY != 0
     }
 
+    /// How many tiles round the one it stands on must be open for it (`Layer`): none
+    /// for a circle less than a tile across, one for one up to two tiles across, and so on.
+    pub fn clearance(&self) -> i32 {
+        (self.radius + TILE / 2) / TILE
+    }
+
     /// Too big for one-tile gaps.
     pub fn wide(&self) -> bool {
-        self.radius >= 16 * SUB
+        self.clearance() > 0
     }
 }
 
@@ -111,7 +109,7 @@ struct Flow {
 }
 
 const MAX_FLOWS: usize = 64;
-/// Spatial grid cell size, in tiles.
+/// Spatial grid cell size, in tiles, at least.
 const CELL_TILES: i32 = 2;
 
 pub struct World {
@@ -126,6 +124,8 @@ pub struct World {
     next_group: u32,
     cells: Vec<Vec<u32>>,
     cells_w: i32,
+    /// The cells' size, in tiles.
+    cell_tiles: i32,
     /// Tiles taken by buildings.
     blocked: Vec<bool>,
 }
@@ -134,18 +134,21 @@ impl World {
     pub fn new(map: Map, mut kinds: Vec<UnitKind>) -> World {
         let mut layers: Vec<Layer> = Vec::new();
         for k in kinds.iter_mut() {
-            let (mask, wide) = (k.mask, k.wide() && !k.flies());
-            k.layer = match layers.iter().position(|l| l.mask == mask && l.wide == wide) {
+            let (mask, clear) = (k.mask, if k.flies() { 0 } else { k.clearance() });
+            k.layer = match layers.iter().position(|l| l.mask == mask && l.clear == clear) {
                 Some(i) => i,
                 None => {
-                    layers.push(Layer::new(&map, mask, wide));
+                    layers.push(Layer::new(&map, mask, clear));
                     layers.len() - 1
                 }
             };
         }
         let map_tiles = map.width() * map.height();
-        let cells_w = (map.width() as i32 + CELL_TILES - 1) / CELL_TILES;
-        let cells_h = (map.height() as i32 + CELL_TILES - 1) / CELL_TILES;
+        // Cells wide enough that two units touching are never more than a cell apart.
+        let biggest = kinds.iter().map(|k| k.radius).max().unwrap_or(0);
+        let cell_tiles = CELL_TILES.max((2 * biggest + TILE - 1) / TILE);
+        let cells_w = (map.width() as i32 + cell_tiles - 1) / cell_tiles;
+        let cells_h = (map.height() as i32 + cell_tiles - 1) / cell_tiles;
         World {
             map,
             layers,
@@ -157,6 +160,7 @@ impl World {
             next_group: 1,
             cells: vec![Vec::new(); (cells_w * cells_h) as usize],
             cells_w,
+            cell_tiles,
             blocked: vec![false; map_tiles],
         }
     }
@@ -245,7 +249,7 @@ impl World {
             }
         }
         for l in self.layers.iter_mut() {
-            *l = Layer::with_blocked(&self.map, l.mask, l.wide, Some(&self.blocked));
+            *l = Layer::with_blocked(&self.map, l.mask, l.clear, Some(&self.blocked));
         }
         for slot in self.flows.iter_mut() {
             let Some(f) = slot else { continue };
@@ -487,7 +491,7 @@ impl World {
         for c in self.cells.iter_mut() {
             c.clear();
         }
-        let cell_sub = CELL_TILES * TILE;
+        let cell_sub = self.cell_tiles * TILE;
         let cells_w = self.cells_w;
         let cells_h = self.cells.len() as i32 / cells_w;
         let cell_of = move |p: Pos| {

@@ -4,6 +4,9 @@ name = "beetle2_air"
 set = "beetles"
 form = "air"
 size = 2
+# Its circle in the game, in pixels: two thirds as wide as its standing (or flying)
+# pictures on average (Henry, 2026-12-11, design/design.md).
+radius = 31
 ground_form = "beetle2"
 sheet = "beetle2_air.png"
 mask = "beetle2_air.mask.png"

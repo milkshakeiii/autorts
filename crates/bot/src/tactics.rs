@@ -340,7 +340,7 @@ impl Tactics {
             .collect();
         // The walking path to the enemy, for the rally point.
         let mut path = Vec::new();
-        if let Some(walk) = g.world.layers.iter().find(|l| l.mask == autorts_sim::terrain::WALK && !l.wide) {
+        if let Some(walk) = g.world.layers.iter().find(|l| l.mask == autorts_sim::terrain::WALK && l.clear == 0) {
             let goal = walk.nearest_open(intel.enemy_home.tile().0, intel.enemy_home.tile().1 + 3);
             let start = walk.nearest_open(intel.home.tile().0, intel.home.tile().1 + 3);
             if let (Some(goal), Some(mut at)) = (goal, start) {
@@ -667,7 +667,9 @@ impl Tactics {
                         .iter()
                         .copied()
                         .filter(|&id| !self.scouts.contains_key(&id))
-                        .filter(|&id| g.fighter(id).is_some_and(|f| f.target.is_none() && f.order == Order::AttackMove(to)) && g.world.unit(id).is_some_and(|u| u.pos.dist(to) <= close))
+                        // (Sent to where it was a moment ago counts: the place moves a
+                        // little as the army's room does.)
+                        .filter(|&id| g.fighter(id).is_some_and(|f| f.target.is_none() && matches!(f.order, Order::AttackMove(p) if p.dist(to) <= T)) && g.world.unit(id).is_some_and(|u| u.pos.dist(to) <= close))
                         .collect();
                     if !there.is_empty() {
                         g.order_stop_units(&there);

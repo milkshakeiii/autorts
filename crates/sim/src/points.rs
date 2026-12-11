@@ -143,7 +143,7 @@ pub struct Levers {
     pub melee_below: f64,
     pub min_range_per_tile: f64,
     pub special_damage: f64,
-    pub size_step: f64,
+    pub radius_step: f64,
     pub sight_per_tile: f64,
     pub regen_per_hp_s: f64,
     pub immobile_speed: f64,
@@ -200,7 +200,7 @@ fn finite(x: f64) -> f64 {
 
 /// The lab value of a unit fighting with one attack, before what it can hit.
 #[allow(clippy::too_many_arguments)]
-pub fn attack_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, a: &Attack, flies: bool, size: u32, sight: f64, regen: f64) -> f64 {
+pub fn attack_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, a: &Attack, flies: bool, radius: f64, sight: f64, regen: f64) -> f64 {
     let melee = a.range < l.melee_below;
     let mut dps = a.damage / a.cooldown;
     for e in &a.effects {
@@ -258,7 +258,7 @@ pub fn attack_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, a: &At
             Effect::Poison { .. } => {}
         }
     }
-    v *= l.size_step.powf(size as f64 - 1.0);
+    v *= l.radius_step.powf((radius - 8.0) / 8.0);
     v *= l.sight_per_tile.powf(sight - 7.0);
     v *= l.regen_per_hp_s.powf(regen);
     finite(v)
@@ -266,10 +266,10 @@ pub fn attack_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, a: &At
 
 /// Ground and air apart: the best attack against each, weighted as the lab found.
 #[allow(clippy::too_many_arguments)]
-pub fn combat_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, attacks: &[Attack], flies: bool, size: u32, sight: f64, regen: f64) -> f64 {
+pub fn combat_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, attacks: &[Attack], flies: bool, radius: f64, sight: f64, regen: f64) -> f64 {
     let (mut ground, mut air) = (0.0f64, 0.0f64);
     for a in attacks {
-        let v = attack_value(l, hp, defenses, speed, a, flies, size, sight, regen);
+        let v = attack_value(l, hp, defenses, speed, a, flies, radius, sight, regen);
         use crate::data::Targets::*;
         if matches!(a.targets, Ground | Both) {
             ground = ground.max(v);
@@ -283,7 +283,9 @@ pub fn combat_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, attack
 
 /// A unit's combat value, in lab units (not yet scaled to points).
 pub fn unit_combat(l: &Levers, u: &Unit) -> f64 {
-    let mut v = combat_value(l, u.health, &u.defenses, u.speed, &u.attacks, u.movement.contains(&Movement::Fly), u.size, u.sight, u.health_regen);
+    let flies = u.movement.contains(&Movement::Fly);
+    let radius = crate::art::form(&u.sprite, flies).radius as f64;
+    let mut v = combat_value(l, u.health, &u.defenses, u.speed, &u.attacks, flies, radius, u.sight, u.health_regen);
     // Cliffs and water.
     let m = &u.movement;
     if m.contains(&Movement::Climb) {
@@ -1014,7 +1016,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
 fn building_parts(l: &Levers, rules: &Rules, b: &crate::data::Building, trains: bool) -> (f64, f64, f64) {
     let mut combat = 0.0;
     if !b.attacks.is_empty() {
-        combat = combat_value(l, b.hp, &rules.building_defenses, 0.0, &b.attacks, false, 1, b.sight, b.health_regen) * l.scale;
+        combat = combat_value(l, b.hp, &rules.building_defenses, 0.0, &b.attacks, false, 8.0, b.sight, b.health_regen) * l.scale;
     }
     let r = &l.roles;
     let mut roles = r.building_hp * b.hp + r.supply_per * b.supply_provided;
@@ -1180,19 +1182,20 @@ mod tests {
         let t = priced(TERRAN_TOML);
         let z = priced(ZERG_TOML);
         // The items' part was 367 and 315 in the first draft; gathering speed,
-        // spells' numbers and so on (2026-12-07) moved it a little, and what's
-        // in play at the start adds 60 to each.
-        assert!((t.team_items - 370.0).abs() < 1.0, "Terran {}", t.team_items);
-        assert!((z.team_items - 311.0).abs() < 1.0, "Zerg {}", z.team_items);
+        // spells' numbers and so on (2026-12-07) moved it a little, each unit's circle
+        // coming from its sprite (2026-12-11) a little more, and what's in play at the
+        // start adds 60 to each.
+        assert!((t.team_items - 356.0).abs() < 1.0, "Terran {}", t.team_items);
+        assert!((z.team_items - 307.0).abs() < 1.0, "Zerg {}", z.team_items);
         assert!((t.team_start - 60.0).abs() < 1e-9 && (z.team_start - 60.0).abs() < 1e-9);
         assert_eq!(t.team, t.team_items + t.team_start);
         let lurker = z.item(Kind::Unit, "lurker").unwrap();
         assert_eq!(lurker.depth, 4);
         assert_eq!(lurker.cost, Cost { matter: 185, energy: 65 });
         let tank = t.item(Kind::Unit, "siege_tank").unwrap();
-        assert!((tank.points - 112.0).abs() < 1.0, "{}", tank.points);
+        assert!((tank.points - 107.0).abs() < 1.0, "{}", tank.points);
         let plating = t.item(Kind::Research, "ship_plating").unwrap();
-        assert!((plating.raw - 244.0).abs() < 1.0, "{}", plating.raw);
+        assert!((plating.raw - 240.0).abs() < 1.0, "{}", plating.raw);
     }
 
     #[test]

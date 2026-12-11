@@ -305,8 +305,11 @@ pub fn check_faction(f: &Faction, rules: &Rules) -> Vec<Problem> {
         }
         rep.non_negative(&w("speed"), u.speed);
         rep.positive(&w("sight"), u.sight);
-        if !(1..=4).contains(&u.size) {
-            rep.add(Kind::OutOfRange, format!("{}: it must be from 1 to 4", w(&format!("size is {}", u.size))));
+        let flies = u.movement.contains(&crate::data::Movement::Fly);
+        if crate::art::find(&u.sprite, flies).is_none() {
+            let fits: Vec<&str> = crate::art::forms().iter().filter(|f| f.air == flies).map(|f| f.name.as_str()).collect();
+            let what = if flies { "a flier" } else { "a unit on the ground" };
+            rep.add(Kind::Rule, format!("{}: {what} can be drawn as {}", w(&format!("sprite is \"{}\"", u.sprite)), fits.join(", ")));
         }
         rep.non_negative(&w("supply"), u.supply);
         rep.non_negative(&w("supply provided"), u.supply_provided);

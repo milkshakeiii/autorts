@@ -45,7 +45,7 @@ use std::f32::consts::{SQRT_2, TAU};
 
 use autorts_sim::map::{Map, TILE_PX, Tile};
 use autorts_sim::terrain::{FLY, Pos, SUB, WALK};
-use autorts_sim::world::{TICKS_PER_SECOND, UnitKind, World, radius_px};
+use autorts_sim::world::{TICKS_PER_SECOND, UnitKind, World};
 
 use crate::colors;
 use crate::font::{text, text_shadowed, text_width};
@@ -516,6 +516,17 @@ fn turn_one(from: usize, to: usize) -> usize {
         0 => from,
         1..=4 => (from + 1) % 8,
         _ => (from + 7) % 8,
+    }
+}
+
+/// A test unit's circle, by its size: the game's before each unit's circle came from its
+/// sprite (2026-12-11), kept here because the demo's laps and battles were laid out for them.
+fn radius_px(size: u32) -> i32 {
+    match size {
+        0 | 1 => 8,
+        2 => 11,
+        3 => 16,
+        _ => 22,
     }
 }
 

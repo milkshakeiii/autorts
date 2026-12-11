@@ -4,6 +4,9 @@ name = "raptor"
 set = "dinosaurs"
 form = "ground"
 size = 2
+# Its circle in the game, in pixels: two thirds as wide as its standing (or flying)
+# pictures on average (Henry, 2026-12-11, design/design.md).
+radius = 12
 sheet = "raptor.png"
 mask = "raptor.mask.png"
 icon = "raptor.icon.png"

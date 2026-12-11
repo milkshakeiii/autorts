@@ -195,7 +195,8 @@ pub struct CombatKind {
     pub defenses: [i64; 3],
     /// Sub-pixels.
     pub sight: i64,
-    pub size: u32,
+    /// The form it's drawn as (`art::form`).
+    pub form: String,
     pub flies: bool,
     pub speed: f64,
     pub attacks: Vec<AttackRules>,
@@ -329,14 +330,14 @@ pub(crate) fn combat_rules(factions: &[Faction], rules: &Rules) -> (Vec<CombatKi
                 mana: u.mana.map(|m| (milli(m.start), milli(m.max), per_tick(m.regen))),
                 defenses: permille(&u.defenses),
                 sight: tiles(u.sight),
-                size: u.size,
+                form: crate::art::form(&u.sprite, u.movement.contains(&crate::data::Movement::Fly)).name.clone(),
                 flies: u.movement.contains(&crate::data::Movement::Fly),
                 speed: u.speed,
                 attacks: {
-                    // Each attack's animation, from the beetle of its size (Henry,
-                    // 2026-12-10: attack timing "bound to the art").
+                    // Each attack's animation, from its sprite (Henry, 2026-12-10: attack
+                    // timing "bound to the art").
                     let flies = u.movement.contains(&crate::data::Movement::Fly);
-                    let form = crate::art::form(u.size, flies);
+                    let form = crate::art::form(&u.sprite, flies);
                     u.attacks
                         .iter()
                         .map(|a| AttackRules { swing: form.swing(a.kind).cloned(), ..AttackRules::from_data(a) })

@@ -24,7 +24,7 @@ defenses = { melee = 0, ranged = 0, special = 20 }
 speed = 3.66
 movement = ["walk", "swim"]
 sight = 7
-size = 1
+sprite = "beetle1"
 supply = 1
 cost = { matter = 50, energy = 0 }
 build_time = 12.6
@@ -77,7 +77,7 @@ defenses = { melee = 0, ranged = 0, special = 20 }
 speed = 4.14
 movement = ["walk"]
 sight = 5
-size = 1
+sprite = "beetle1"
 supply = 0.5
 cost = { matter = 25, energy = 0 }
 build_time = 8.82
@@ -106,7 +106,7 @@ defenses = { melee = 0, ranged = 0, special = 10 }
 speed = 2.72
 movement = ["walk"]
 sight = 6
-size = 2
+sprite = "beetle2"
 supply = 1
 cost = { matter = 75, energy = 25 }
 build_time = 17.64
@@ -142,7 +142,7 @@ defenses = { melee = 10, ranged = 10, special = 20 }
 speed = 4.33
 movement = ["walk"]
 sight = 8
-size = 2
+sprite = "beetle2"
 supply = 2
 cost = { matter = 110, energy = 40 }
 build_time = 25.2
@@ -164,7 +164,7 @@ defenses = { melee = 10, ranged = 10, special = 20 }
 speed = 0
 movement = []
 sight = 8
-size = 2
+sprite = "beetle2"
 supply = 2
 cost = { matter = 0, energy = 0 }
 build_time = 1.26
@@ -199,7 +199,7 @@ defenses = { melee = 0, ranged = 0, special = 20 }
 speed = 4.96
 movement = ["fly"]
 sight = 7
-size = 1
+sprite = "beetle1_air"
 supply = 2
 cost = { matter = 100, energy = 100 }
 build_time = 25.2
@@ -229,7 +229,7 @@ defenses = { melee = 20, ranged = 20, special = 20 }
 speed = 1.86
 movement = ["fly"]
 sight = 11
-size = 3
+sprite = "beetle2_air"
 supply = 2
 cost = { matter = 110, energy = 40 }
 build_time = 25.2
@@ -252,7 +252,7 @@ defenses = { melee = 20, ranged = 20, special = 20 }
 speed = 3.72
 movement = ["fly"]
 sight = 10
-size = 3
+sprite = "beetle2_air"
 supply = 2
 cost = { matter = 150, energy = 50 }
 build_time = 25.2
@@ -276,7 +276,7 @@ defenses = { melee = 0, ranged = 0, special = 10 }
 speed = 4.96
 movement = ["fly"]
 sight = 10
-size = 2
+sprite = "beetle2_air"
 supply = 2
 cost = { matter = 150, energy = 50 }
 build_time = 31.5
@@ -315,7 +315,7 @@ defenses = { melee = 10, ranged = 10, special = 20 }
 speed = 2.98
 movement = ["walk"]
 sight = 10
-size = 2
+sprite = "beetle2"
 supply = 2
 cost = { matter = 150, energy = 50 }
 build_time = 31.5
@@ -348,7 +348,7 @@ defenses = { melee = 10, ranged = 10, special = 10 }
 speed = 3.81
 movement = ["walk"]
 sight = 7
-size = 3
+sprite = "megabeast"
 supply = 4
 cost = { matter = 300, energy = 100 }
 build_time = 37.8
@@ -372,7 +372,7 @@ defenses = { melee = 0, ranged = 0, special = 0 }
 speed = 0.62
 movement = ["fly"]
 sight = 9
-size = 3
+sprite = "beetle2_air"
 supply = 0
 supply_provided = 8
 cost = { matter = 100, energy = 0 }
@@ -394,7 +394,7 @@ defenses = { melee = 0, ranged = 0, special = 20 }
 speed = 4.46
 movement = ["walk"]
 sight = 5
-size = 1
+sprite = "beetle1"
 supply = 0
 cost = { matter = 0, energy = 0 }
 build_time = 0

@@ -139,7 +139,9 @@ mod tests {
             worst = worst.max(off);
         });
         assert!(worst <= SUB as i64, "the wraith strayed {} px from the straight line", worst as f64 / SUB as f64);
-        assert!(w.unit(ids[0]).unwrap().pos.dist(target) <= 16 * SUB as i64);
+        // It stops once its circle (its sprite's, 31 px) is over the target.
+        let r = w.kinds[w.unit(ids[0]).unwrap().kind].radius as i64;
+        assert!(w.unit(ids[0]).unwrap().pos.dist(target) <= r + 2 * SUB as i64);
     }
 
     #[test]

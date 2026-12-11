@@ -365,6 +365,9 @@ pub struct Snapshot {
     pub matter_workers: usize,
     /// Finished energy buildings with energy left.
     pub energy_buildings: usize,
+    /// The fewest of them at any tick in the minute before: fewer than now when one ran
+    /// dry and was replaced.
+    pub energy_buildings_least: usize,
     pub matter_gathered: u64,
     pub energy_gathered: u64,
     pub bases: usize,
@@ -392,8 +395,12 @@ pub fn run_openings(minutes: u32) -> (Game, Vec<Vec<Snapshot>>) {
     let mut openings = demo_openings();
     let mut shots = vec![Vec::new(), Vec::new()];
     let per_min = 60 * crate::world::TICKS_PER_SECOND as u64;
+    let mut least = vec![usize::MAX; openings.len()];
     for t in 1..=minutes as u64 * per_min {
         step(&mut g, &mut openings);
+        for (i, o) in openings.iter().enumerate() {
+            least[i] = least[i].min(o.energy_buildings(&g));
+        }
         if t % per_min == 0 {
             for (i, o) in openings.iter().enumerate() {
                 let pl = g.player(o.player);
@@ -404,6 +411,7 @@ pub fn run_openings(minutes: u32) -> (Game, Vec<Vec<Snapshot>>) {
                     workers: g.world.units.iter().filter(|u| u.owner == o.player && u.kind == wk).count(),
                     matter_workers: g.jobs.iter().filter(|(id, r)| **r == Resource::Matter && g.world.unit(**id).is_some_and(|u| u.owner == o.player)).count(),
                     energy_buildings: o.energy_buildings(&g),
+                    energy_buildings_least: std::mem::replace(&mut least[i], usize::MAX),
                     matter_gathered: pl.gathered_matter_milli / 1000,
                     energy_gathered: pl.gathered_energy_milli / 1000,
                     bases: o.halls(&g).len(),
@@ -435,8 +443,9 @@ mod tests {
                 let per_worker = (b.matter_gathered - a.matter_gathered) as f64 / ((a.matter_workers + b.matter_workers) as f64 / 2.0);
                 assert!((50.0..=80.0).contains(&per_worker), "{name}: {per_worker:.0} matter a worker in minute {m}");
                 // Energy per energy building with 3 workers, in minutes when the count
-                // of them didn't change (Brood War: 240 to 296 gas with 3 workers).
-                if a.energy_buildings == b.energy_buildings && a.energy_buildings > 0 {
+                // of them didn't change, not even for a while as one ran dry and was
+                // replaced (Brood War: 240 to 296 gas with 3 workers).
+                if a.energy_buildings == b.energy_buildings && b.energy_buildings_least == b.energy_buildings && a.energy_buildings > 0 {
                     let per_building = (b.energy_gathered - a.energy_gathered) as f64 / b.energy_buildings as f64;
                     assert!((240.0..=320.0).contains(&per_building), "{name}: {per_building:.0} energy a building in minute {m}");
                 }

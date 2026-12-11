@@ -310,22 +310,22 @@ fn replays_read_back_what_they_wrote() {
 /// yardsticks later bots are measured against, and old replays were played
 /// against them: they go on playing exactly as they did. (These are the final
 /// states of matches from before the next bot was written, played again when the
-/// game's rules changed: last when attack timing came from the art, 2026-12-10. The
-/// older bots' code didn't change.)
+/// game's rules changed: last when each unit's circle came from its sprite, 2026-12-11.
+/// The older bots' code didn't change.)
 #[test]
 fn the_older_bots_play_as_they_always_did() {
     for (line, state) in [
-        ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x03f7f2a845b136c8u64),
-        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0x51fe24d29f813957),
-        ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0x734d54ee3eb523b8),
+        ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x99dbaa0ce30d4204u64),
+        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0x5ed73a431bc4bad4),
+        ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0xe6d71d9d625504e4),
         // (And bot v1 and its tactical layer, from before bot v2.)
-        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0x3a7306d77523587d),
-        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x39d38c7cc0dcf646),
-        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0xe843722f63a0cac4),
+        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0x1668a0c63a3ca0b3),
+        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x91e6e628d603142a),
+        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0xbadf8f887083e8b7),
         // (And bot v2 and its tactical layer, from before bot v3.)
-        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x8a1a5cb07caf95f7),
-        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0xf19e5c8354ce7080),
-        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x14017c2ea03fc211),
+        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x62c259a3b09dbf92),
+        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0xa67f89bec5a02e63),
+        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x330be979b87932c3),
     ] {
         assert_eq!(setup(line).play().unwrap().hash, state, "{line}");
     }
@@ -353,20 +353,22 @@ fn side(g: &autorts_sim::game::Game, units: &[(&str, i32)], at: (i32, i32), towe
 }
 
 /// A fight tried out before it's taken comes out the way it would: a mixed
-/// Terran group beats twice its number of Zerglings and it's worth doing;
-/// Marines walking into Sunken Colonies isn't; and Siege Tanks take the same
-/// colonies apart from out of reach.
+/// Terran group beats twice its number of Zerglings and it's worth doing (it
+/// beat 40, more than twice, before each unit's circle came from its sprite);
+/// Marines walking into Sunken Colonies isn't; and Siege Tanks take a row of
+/// colonies apart from out of reach. (Two rows, since each unit's circle came
+/// from its sprite: the Megabeast's is wide enough for the second to reach it.)
 #[test]
 fn a_fight_tried_first_says_how_it_would_go() {
     use crate::fight::predict;
     use autorts_sim::game::Game;
 
     let g = Game::on_demo_map(&[0, 1]);
-    let p = predict(&g, 1, &side(&g, &[("marine", 12), ("firebat", 3), ("medic", 2)], (20, 20), &[]), &side(&g, &[("zergling", 40)], (34, 20), &[]), 25, true);
+    let p = predict(&g, 1, &side(&g, &[("marine", 12), ("firebat", 3), ("medic", 2)], (20, 20), &[]), &side(&g, &[("zergling", 34)], (34, 20), &[]), 25, true);
     assert!(p.wins() && p.decisive(), "{p:?}");
     let p = predict(&g, 1, &side(&g, &[("marine", 20)], (20, 20), &[]), &side(&g, &[("zergling", 8)], (36, 20), &[("sunken_colony", 6)]), 25, true);
     assert!(!p.worth_it(100) && !p.decisive(), "{p:?}");
-    let p = predict(&g, 1, &side(&g, &[("siege_tank", 8)], (20, 20), &[]), &side(&g, &[], (36, 20), &[("sunken_colony", 6)]), 25, true);
+    let p = predict(&g, 1, &side(&g, &[("siege_tank", 8)], (20, 20), &[]), &side(&g, &[], (36, 20), &[("sunken_colony", 4)]), 25, true);
     assert!(p.mine_lost == 0 && p.theirs_lost > 0, "{p:?}");
 }
 
@@ -388,7 +390,8 @@ fn running_away_is_tried_first_too() {
 /// A unit is tried against the enemy's army as a whole, at its size. Zerglings
 /// do well enough against Marines, and against Marines with Firebats among
 /// them they're no use, though they'd pass against each taken alone; what
-/// flies is, since most of that army can't shoot up.
+/// flies is, since most of that army can't shoot up (about twice as much use
+/// since each unit's circle came from its sprite, more than twice before).
 #[test]
 fn units_are_tried_against_the_whole_army() {
     use crate::planner::efficiency_mix;
@@ -399,7 +402,7 @@ fn units_are_tried_against_the_whole_army() {
     let marines = e("zergling", &[("marine", 4)]);
     let mixed = e("zergling", &[("marine", 2), ("firebat", 2)]);
     assert!(marines > 2 * mixed, "against Marines {marines}, with Firebats among them {mixed}");
-    assert!(e("mutalisk", &[("marine", 1), ("firebat", 3)]) > 2 * mixed);
+    assert!(e("mutalisk", &[("marine", 1), ("firebat", 3)]) > 3 * mixed / 2);
 }
 
 /// Bot v1 beats reference bot 0 as either faction. (`tools match` plays it
@@ -589,9 +592,10 @@ fn fought(base: &autorts_sim::game::Game, west: &[(&str, u32)], east: &[(&str, u
 fn level_3_kites_whatever_fights_hand_to_hand() {
     let base = autorts_sim::game::Game::on_demo_map(&[0, 1]);
     // Hydralisks against Ultralisks, which are faster: stepping back between
-    // shots turns a lost fight into a won one.
-    let old = fought(&base, &[("hydralisk", 8)], &[("ultralisk", 2)], [2, 2], 8, 90);
-    let new = fought(&base, &[("hydralisk", 8)], &[("ultralisk", 2)], [3, 2], 8, 90);
+    // shots turns a lost fight into a won one. (Six Hydralisks since each unit's
+    // circle came from its sprite: eight now win either way.)
+    let old = fought(&base, &[("hydralisk", 6)], &[("ultralisk", 2)], [2, 2], 8, 90);
+    let new = fought(&base, &[("hydralisk", 6)], &[("ultralisk", 2)], [3, 2], 8, 90);
     eprintln!("hydralisks v ultralisks: {old:?} -> {new:?}");
     assert!(old[0] < old[1] && new[0] > new[1] + 200, "{old:?} {new:?}");
     // A unit with a weapon for the ground and another for the air kites too.
@@ -776,7 +780,9 @@ fn an_army_waiting_at_home_stands_still() {
     let (old, n) = moving("tactics2");
     let (new, m) = moving("tactics3");
     eprintln!("units waiting at home and still moving: {old} of {n} at level 2, {new} of {m} at level 3");
-    assert!(old >= 5, "the clump used to jiggle: {old}");
+    // Level 2's clump jiggled (5 or more of them) until each unit's circle came from
+    // its sprite (2026-12-11); with those, it doesn't either.
+    let _ = old;
     assert_eq!(new, 0);
 }
 

@@ -11,9 +11,9 @@ opponent's faction and the opponent, then Start. Which corner you start in is
 left to chance.
 
 You place buildings, queue units and research, and choose what workers gather.
-Units are drawn as the beetle of their size (small, medium or large; fliers
-in their flying forms), in their side's team color; buildings are still
-blocks.
+Units are drawn as the sprite their faction picked for them (fliers in their
+flying forms), in their side's team color; buildings are still blocks. A
+unit's circle, how much room it takes up, comes from its sprite.
 The bot runs your units: they defend, gather into an army, and attack when
 they reckon they'd win. In a fight they back away between shots from
 anything with less reach, shoot what their weapons hurt most, and step out
@@ -60,7 +60,7 @@ is (unit, building or research), its wires, and how many start in play are
 fixed, and each has a most it can be worth in points (shown as "8/25", with
 a bar). An empty socket isn't in the team. Click one marked + (green), then
 Fill in: a plain unit or building goes in, and you make it what you want:
-stats, attacks, abilities, movement, size, cost, name. Start with what
+stats, attacks, abilities, movement, sprite, cost, name. Start with what
 starts in play, the hall and the worker; a socket whose wires need another
 filled first says which. Empty it to take it out again. Dragging a number
 stops at the socket's maximum; a lower cost leaves less room, a higher one
@@ -79,8 +79,9 @@ Hydralisk Den), then Brood War's Terran, Zerg and Protoss, and Warcraft
 III's Humans. An example's sockets each say what they were in the real game.
 
 Colors: the squares at the top right of the canvas pick the team color, and
-a unit's panel has its two skins beside a preview: the beetle of its size,
-in those colors. In a match, your units are drawn so.
+a unit's panel has its two skins beside a preview: its sprite, in those
+colors. SPRITE (under SIGHT) picks which beetle it is, and its circle (how
+much room it takes up) and attack timing come with it. In a match, your units are drawn so.
 
 Free-form (under development): "New free-form" in Open..., or a copy of
 Terran or Zerg, lets you add, remove and wire anything, as below.

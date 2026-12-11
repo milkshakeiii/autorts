@@ -129,11 +129,13 @@ pub fn heights(map: &Map) -> Vec<u8> {
 }
 
 /// Which tiles one class of unit can stand on, and which walls it can't cross: a
-/// movement mask, and whether the unit is too big for one-tile gaps.
+/// movement mask, and how many tiles round the one it's on must be open too.
 #[derive(Clone, Debug)]
 pub struct Layer {
     pub mask: u8,
-    pub wide: bool,
+    /// 0 for a unit that fits one-tile gaps; 1 for one that needs every tile around it
+    /// open (three-tile gaps), and so on.
+    pub clear: i32,
     pub w: i32,
     pub h: i32,
     open: Vec<bool>,
@@ -143,14 +145,14 @@ pub struct Layer {
 }
 
 impl Layer {
-    /// A unit is "wide" when it can't fit through a one-tile gap: it needs every
-    /// tile around the one it's on to be open too.
-    pub fn new(map: &Map, mask: u8, wide: bool) -> Layer {
-        Layer::with_blocked(map, mask, wide, None)
+    /// A unit with clearance `clear` needs every tile within that many of the one it's on
+    /// to be open too, and none of them behind a wall (`UnitKind::clearance`).
+    pub fn new(map: &Map, mask: u8, clear: i32) -> Layer {
+        Layer::with_blocked(map, mask, clear, None)
     }
 
     /// The same, with some tiles also blocked (by buildings) for everything but fliers.
-    pub fn with_blocked(map: &Map, mask: u8, wide: bool, blocked: Option<&[bool]>) -> Layer {
+    pub fn with_blocked(map: &Map, mask: u8, clear: i32, blocked: Option<&[bool]>) -> Layer {
         let (w, h) = (map.width() as i32, map.height() as i32);
         let flies = mask & FLY != 0;
         let heights = heights(map);
@@ -165,17 +167,18 @@ impl Layer {
                     && (flies || !blocked.is_some_and(|b| b[(y * w + x) as usize]))
             })
             .collect();
-        let open = if !wide || mask & FLY != 0 {
+        let clear = if mask & FLY != 0 { 0 } else { clear.max(0) };
+        let open = if clear == 0 {
             base
         } else {
             let at = |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h && base[(y * w + x) as usize];
             // Every tile around must be open, and none behind a wall.
             (0..h)
                 .flat_map(|y| (0..w).map(move |x| (x, y)))
-                .map(|(x, y)| (-1..=1).all(|dy| (-1..=1).all(|dx| at(x + dx, y + dy) && crossable(x, y, x + dx, y + dy))))
+                .map(|(x, y)| (-clear..=clear).all(|dy| (-clear..=clear).all(|dx| at(x + dx, y + dy) && crossable(x, y, x + dx, y + dy))))
                 .collect()
         };
-        Layer { mask, wide, w, h, open, heights, over_walls }
+        Layer { mask, clear, w, h, open, heights, over_walls }
     }
 
     /// Whether a unit can step straight between two neighbouring tiles without a
@@ -368,7 +371,7 @@ mod tests {
     }
 
     #[test]
-    fn wide_units_need_two_tile_gaps() {
+    fn wide_units_need_three_tile_gaps() {
         // A wall with a one-tile gap, and further down a two-tile gap.
         let text = "\
 .....
@@ -380,10 +383,11 @@ mod tests {
 .....
 ";
         let map = Map::parse(text).unwrap();
-        let narrow = Layer::new(&map, WALK, false);
-        let wide = Layer::new(&map, WALK, true);
+        let narrow = Layer::new(&map, WALK, 0);
+        let wide = Layer::new(&map, WALK, 1);
         assert!(narrow.open(2, 2));
         assert!(!wide.open(2, 2), "a wide unit can't stand in a one-tile gap");
+        assert!(!wide.open(2, 4) && !wide.open(3, 4), "nor in a two-tile gap");
         let f = flow_field(&wide, (2, 6));
         assert_eq!(field_at(&wide, &f, 2, 0), FAR, "nor pass through it");
         let f = flow_field(&narrow, (2, 6));
@@ -393,7 +397,7 @@ mod tests {
     #[test]
     fn the_demo_main_is_reachable_on_foot_only_up_the_ramp() {
         let map = Map::parse(DEMO_MAP).unwrap();
-        let walk = Layer::new(&map, WALK, false);
+        let walk = Layer::new(&map, WALK, 0);
         let f = flow_field(&walk, (12, 11));
         // From the lake's east shore, the path exists and goes through a ramp tile.
         let (mut x, mut y) = (57, 48);
@@ -419,8 +423,8 @@ mod tests {
 '''''''/..
 ";
         let map = Map::parse(text).unwrap();
-        let walk = Layer::new(&map, WALK, false);
-        let climb = Layer::new(&map, WALK | CLIMB, false);
+        let walk = Layer::new(&map, WALK, 0);
+        let climb = Layer::new(&map, WALK | CLIMB, 0);
         assert!(walk.open(3, 1) && walk.open(3, 2), "both sides are ground");
         assert!(!walk.crossable(3, 1, 3, 2) && climb.crossable(3, 1, 3, 2));
         assert!(!step_ok(&walk, 3, 1, 0, 1) && !step_ok(&walk, 3, 1, 1, 1));
@@ -432,14 +436,14 @@ mod tests {
         assert!(!walk.line_open(a, b) && climb.line_open(a, b));
         assert!(!walk.can_move(Pos::new(a.x, 2 * TILE - 1), Pos::new(a.x, 2 * TILE + 1)));
         // A wide unit keeps a tile away from the wall.
-        let wide = Layer::new(&map, WALK, true);
+        let wide = Layer::new(&map, WALK, 1);
         assert!(!wide.open(3, 1) && !wide.open(3, 2) && wide.open(3, 3));
     }
 
     #[test]
     fn the_demo_maps_north_facing_cliffs_are_walls() {
         let map = Map::parse(DEMO_MAP).unwrap();
-        let walk = Layer::new(&map, WALK, false);
+        let walk = Layer::new(&map, WALK, 0);
         // Player 2's plateau: its north edge is at row 71, and the row in front of
         // it, row 70, is low ground now.
         assert_eq!(map.tile(80, 70), Tile::Low);

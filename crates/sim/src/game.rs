@@ -1929,7 +1929,7 @@ defenses = { melee = 0, ranged = 0, special = 0 }
 speed = 3.0
 movement = ["walk"]
 sight = 7
-size = 1
+sprite = "beetle1"
 supply = 2
 cost = { matter = 100 }
 build_time = 20

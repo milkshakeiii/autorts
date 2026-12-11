@@ -11,7 +11,7 @@ fn part_counts(part: Part) -> Vec<(usize, u32, f32)> {
 }
 
 #[test]
-fn each_kind_is_the_beetle_of_its_size_in_its_sides_colours() {
+fn each_kind_is_drawn_as_its_sprite_in_its_sides_colours() {
     let g = Game::demo();
     let art = MatchArt::new(&g);
     let set = SpriteSet::shared();
@@ -258,4 +258,16 @@ fn a_frame_shows_the_units_in_their_colours() {
     let hit = (0..f.h).flat_map(|yy| (0..f.w).map(move |xx| (xx, yy))).find(|&(xx, yy)| art.set.pixel(f, xx, yy) != 0 && (yy as i32) < f.h as i32 / 2).unwrap();
     let (wx, wy) = ((ux - f.ax).round() as i32 + hit.0 as i32, top + hit.1 as i32);
     assert!(art.unit_at(&g, wx, wy, 1).is_some());
+}
+
+/// Each form's circle in the sim (its manifest's `radius`) is two thirds as wide as its
+/// pictures here (Henry, 2026-12-11: "about 2/3rds of the drawn body"), so a sheet redrawn
+/// without its manifest's radius redone shows here.
+#[test]
+fn each_forms_circle_is_two_thirds_as_wide_as_its_pictures() {
+    let set = SpriteSet::shared();
+    for f in autorts_sim::art::forms() {
+        let s = set.units.iter().find(|s| s.name == f.name.trim_end_matches("_air")).unwrap();
+        assert_eq!(s.radius(f.air), f.radius as i32, "{}: its manifest says {}, its pictures {}", f.name, f.radius, s.radius(f.air));
+    }
 }

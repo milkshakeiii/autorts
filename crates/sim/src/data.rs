@@ -455,8 +455,9 @@ pub struct Unit {
     /// Empty for units that can't move.
     pub movement: Vec<Movement>,
     pub sight: f64,
-    /// 1 small, 2 medium, 3 large.
-    pub size: u32,
+    /// The form it's drawn as (`art::forms`), which sets its circle and its attacks'
+    /// timing. A flier is drawn as the form's flying twin, a walker as its ground twin.
+    pub sprite: String,
     pub supply: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub supply_provided: f64,

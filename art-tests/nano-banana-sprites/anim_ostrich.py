@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""The 1x1 ostrich's animations. Its standing pictures are Henry's five facings from PixelLab's turns of his pick
+g20_5, the west side flipped (ostrich.py stance). It walks on two legs, so its walk is PixelLab's own walking
+template, as the raptor's, the scout's and the 1x1 beetle's are (anim_raptor.py); design/rigging.md keeps the rig
+for gaits the template gets wrong.
+
+    python anim_ostrich.py import             # the standing pictures as a PixelLab character
+    python anim_ostrich.py walk [DIR ...] [rN] [text]  # PixelLab's walking template; default the 5 facings; rN a
+                                              # reroll beside the first; text PixMiniMax from MOTION
+    python anim_ostrich.py compare [KIND] DIR rN..  # previews/ostrich_<kind>_<DIR>.gif: that facing's draws side
+                                              # by side, walks by default ("first" for the first)
+    python anim_ostrich.py fetch              # download the character's ZIP
+    python anim_ostrich.py gif KIND           # previews/ostrich_<kind>.gif, all eight facings, the west side flipped
+    python anim_ostrich.py team KIND          # the team colour's pixels in each facing's frames (does it flicker?)
+"""
+from __future__ import annotations
+
+import re
+import sys
+import threading
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+import check as ck
+import ostrich as O
+import pl
+import run_pl as P
+
+HERE = Path(__file__).resolve().parent
+UNIT, ROUTE = "ostrich", "char"
+NAME = "1x1 ostrich"
+REROLL = re.compile(r"r\d+$")
+STANCE = O.STANCE
+DIRS5 = P.DIRS5
+
+P.DESC[UNIT] = O.BODY
+P.TEMPLATE[UNIT] = "mannequin"  # two legs, as the raptor's
+# run_pl.py looks up a walk text for every unit; the walking template doesn't use it, a walk from text would.
+P.MOTION[UNIT] = ("walking forward on its two long legs with even strides, legs alternating, its body level, its neck "
+                  "upright and its head steady, its wings folded against its sides and its tail held out behind it")
+WALKS = {"": "template"}
+_DIR = threading.local()  # the facing being drawn
+USE = {"walk": {"*": ""}}
+DRAWN_AS: dict = {}
+GIFS = {"walk": ("walk, PixelLab's walking template", 0, 3)}
+
+
+def _body(unit: str, kind: str, mode: str, tag: str = "") -> dict:
+    if unit != UNIT or mode != "pixminimax":
+        return _orig(unit, kind, mode, tag)
+    return {"mode": "pixminimax", "action_description": P.MOTION[UNIT], "frame_count": 8, "keep_first_frame": False}
+
+
+_orig, P.anim_body = P.anim_body, _body
+
+
+def import_char(route: str = ROUTE) -> None:
+    """The standing pictures as a PixelLab character: every direction is supplied, so the import draws nothing."""
+    if UNIT in P.ids() and route in P.ids()[UNIT]:
+        print("already imported", P.ids()[UNIT][route]["character_id"])
+        return
+    body = {"description": O.BODY, "reference_image": pl.b64(STANCE / "south.png"),
+            "direction_images": {d: pl.b64(STANCE / f"{d}.png") for d in P.DIRS8 if d != "south"},
+            "view": "high top-down", "template_id": P.TEMPLATE[UNIT], "name": f"{NAME} (standing pictures)",
+            "no_background": True}
+    r = pl.post("/create-character-v3", body, estimate=1, tag="ostrich_import")
+    j = pl.wait(r["background_job_id"])
+    P.update_ids(lambda d: d.setdefault(UNIT, {}).__setitem__(route, {
+        "character_id": r["character_id"], "import_usage": r.get("usage"), "import_job_usage": j.get("usage"),
+        "view_px": O.CANVAS}))
+    print("imported", r["character_id"], r.get("usage"), j.get("usage"))
+
+
+def walk(directions: list[str] | None = None, tag: str = "", mode: str = "pixminimax-walking") -> None:
+    """PixelLab's walking template (run_pl.py's pixminimax-walking); with mode pixminimax, PixMiniMax from MOTION.
+    A tag (rN) draws a reroll beside the first."""
+    import_char()
+    for d in directions or DIRS5:
+        _DIR.d = d
+        print(P.animate(UNIT, ROUTE, "walk", mode, [d], tag=tag))
+    P.fetch(UNIT, ROUTE)
+
+
+def key(kind: str, tag: str) -> str:
+    return ck.canon(f"{kind}_pixminimax" + (f"_{tag}" if tag else ""))
+
+
+def straight(a: np.ndarray) -> float:
+    """How well an outline matches its own left-right flip, at the best axis (beetle2.py's symmetry)."""
+    m = a[..., 3] > 128
+    xs = np.nonzero(m.any(0))[0]
+    m = m[:, xs.min():xs.max() + 1]
+    best = 0.0
+    for s in range(-3, 4):
+        f = np.roll(m[:, ::-1], s, axis=1)
+        best = max(best, (m & f).sum() / max((m | f).sum(), 1))
+    return float(best)
+
+
+def overlap(held: np.ndarray, f: np.ndarray) -> float:
+    """How much of the standing picture's outline a frame covers where it's placed (intersection over union)."""
+    a, b = held[..., 3] > 128, f[..., 3] > 128
+    return float((a & b).sum() / max((a | b).sum(), 1))
+
+
+def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5, kind: str = "walk") -> Path:
+    """One facing's walks (or another kind's draws) side by side, each from that facing's standing picture, each
+    named with how straight its frames face on average and how well its first and last frames sit on the standing
+    picture (Claude's measures). A tag FACING/TAG takes that facing's draw instead."""
+    c = ck.load_char(UNIT, ROUTE)
+    s = np.asarray(Image.open(STANCE / f"{facing}.png").convert("RGBA"))
+    reps = 4
+    cols = []
+    for spec in tags:
+        src, t = spec.split("/") if "/" in spec else (facing, spec)
+        t = "" if t == "first" else t
+        anim = c["anims"][(key(kind, t), src)]
+        ox, oy = ck._place_anim(s, anim)
+        held = np.zeros_like(anim[0])
+        held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
+        st = np.mean([straight(f) for f in anim])
+        fit = (overlap(held, anim[0]) + overlap(held, anim[-1])) / 2
+        what = (f"{t or 'first'}: {WALKS.get(t, '')}" if kind == "walk" else t or "first") + (
+            f", drawn {src}" if src != facing else "")
+        print(f"{what}, straight {st:.2f} on average (standing {straight(s):.2f}), on the standing picture {fit:.2f}")
+        cols.append((f"{what}, straight {st:.2f}", [held] * hold + anim * reps))
+    H = max(f[0].shape[0] for _, f in cols)
+    W = max(f[0].shape[1] for _, f in cols)
+    TOP, PAD = 22, 6
+    cw, ch = max(W * scale, 230), H * scale + TOP
+    big = ck.soldier.font(15)
+    out = []
+    for t in range(len(cols[0][1])):
+        im = Image.new("RGB", (len(cols) * (cw + PAD) + PAD, ch + 2 * PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        k = 0 if t < hold else (t - hold) % 8 + 1
+        dr.text((PAD, 4), f"{NAME}: {kind} facing {facing}, frame {k}. x{scale}, 10 fps", fill=(240, 240, 240),
+                font=big)
+        for i, (name, seq) in enumerate(cols):
+            x0, y0 = PAD + i * (cw + PAD), 26 + PAD
+            dr.text((x0 + 2, y0 + 2), name, fill=(200, 200, 160), font=big)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=ck.GROUND)
+            f = seq[t]
+            b = ck.up(f, scale)
+            im.paste(b, (x0 + (cw - f.shape[1] * scale) // 2, y0 + TOP + (H - f.shape[0]) * scale // 2), b)
+        out.append(im)
+    p = HERE / "previews" / f"ostrich_{kind}_{facing}.gif"
+    ck.save_gif(out, p, 1000 // ck.FPS)
+    print(p, out[0].size, len(out), "frames")
+    return p
+
+
+def standing(facing: str) -> np.ndarray:
+    """A drawn facing's standing picture (S, SE, E, NE, N)."""
+    return np.asarray(Image.open(STANCE / f"{facing}.png").convert("RGBA"))
+
+
+def drawn(kind: str, facing: str) -> list[np.ndarray]:
+    """A drawn facing's frames of one kind, from the draw USE picks (or DRAWN_AS's); for export_demo.unit_art and
+    sheets.py."""
+    c = ck.load_char(UNIT, ROUTE)
+    src, tag = DRAWN_AS.get(kind, {}).get(facing, (facing, USE[kind].get(facing, USE[kind]["*"])))
+    return list(c["anims"][(key(kind, tag), src)])
+
+
+def frames(kind: str) -> dict:
+    """Each of the eight facings' frames, from the draw USE picks; the west side flipped from the east side, as its
+    standing pictures are. Each with its standing picture placed on the animation's canvas, and its name."""
+    c = ck.load_char(UNIT, ROUTE)
+    out = {}
+    for d in ck.DIRS:
+        base = ck.MIRROR_OF.get(d, d)
+        src, tag = DRAWN_AS.get(kind, {}).get(base, (base, USE[kind].get(base, USE[kind]["*"])))
+        if (key(kind, tag), src) not in c["anims"]:
+            continue
+        anim = c["anims"][(key(kind, tag), src)]
+        s = standing(base)
+        ox, oy = ck._place_anim(s, anim, ends_standing=kind != "death")
+        held = np.zeros_like(anim[0])
+        held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
+        if base != d:
+            anim, held = [f[:, ::-1] for f in anim], held[:, ::-1]
+        name = d + (f" ({ck.SHORT[base]} flipped)" if base != d else "") + (f" [{ck.SHORT[src]}'s walk]" if src != base
+                                                                            else "") + (f" [{tag}]" if tag else "")
+        out[d] = (held, anim, name)
+    return out
+
+
+def gif(kind: str, scale: int = 4, hold: int = 5) -> Path | None:
+    """One animation in all eight facings at 10 fps, each play starting from the standing picture held `hold`
+    frames; a death then holds its last frame."""
+    fr = frames(kind)
+    if not fr:
+        print("nothing drawn for", kind)
+        return None
+    title, last, reps = GIFS[kind]
+    seqs = {d: [held] * hold + anim * reps + [anim[-1]] * last for d, (held, anim, _) in fr.items()}
+    dirs = list(fr)
+    H = max(s[0].shape[0] for s in seqs.values())
+    W = max(s[0].shape[1] for s in seqs.values())
+    cols, TOP, PAD = 4, 22, 6
+    rows = (len(dirs) + cols - 1) // cols
+    cw, ch = W * scale, H * scale + TOP
+    big = ck.soldier.font(15)
+    per = len(fr[dirs[0]][1])
+    out = []
+    for t in range(len(seqs[dirs[0]])):
+        im = Image.new("RGB", (cols * (cw + PAD) + PAD, rows * (ch + PAD) + PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        k = 0 if t < hold else (t - hold) % per + 1 if t < hold + per * reps else per
+        dr.text((PAD, 4), f"{NAME}: {title}, frame {k}. x{scale}, 10 fps", fill=(240, 240, 240), font=big)
+        for i, dd in enumerate(dirs):
+            x0, y0 = PAD + (i % cols) * (cw + PAD), 26 + PAD + (i // cols) * (ch + PAD)
+            dr.text((x0 + 2, y0 + 2), fr[dd][2], fill=(200, 200, 160), font=big)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=ck.GROUND)
+            f = seqs[dd][t]
+            fh, fw = f.shape[:2]
+            b = ck.up(f, scale)
+            im.paste(b, (x0 + (W - fw) * scale // 2, y0 + TOP + (H - fh) * scale // 2), b)
+        out.append(im)
+    p = HERE / "previews" / f"ostrich_{kind}.gif"
+    ck.save_gif(out, p, 1000 // ck.FPS)
+    print(p, out[0].size, len(out), "frames")
+    return p
+
+
+def team(kind: str) -> None:
+    """Claude's measure: the team colour's pixels in each drawn facing, standing then frame by frame, and whether
+    any frame touches the canvas edge."""
+    for d, (held, anim, name) in frames(kind).items():
+        if d in ck.MIRROR_OF:
+            continue
+        n0 = int(ck.team_mask(held).sum())
+        ns = [int(ck.team_mask(f).sum()) for f in anim]
+        edge = [i + 1 for i, f in enumerate(anim) if f[..., 3].any() and (
+            f[0, :, 3].any() or f[-1, :, 3].any() or f[:, 0, 3].any() or f[:, -1, 3].any())]
+        print(f"{name:12s} canvas {anim[0].shape[1]}x{anim[0].shape[0]} standing {n0}, frames {ns}, "
+              f"touches the edge in {edge or 'none'}; the standing picture against the first and last frames "
+              f"{overlap(held, anim[0]):.2f}, {overlap(held, anim[-1]):.2f}")
+
+
+if __name__ == "__main__":
+    cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+    {"import": import_char,
+     "walk": lambda: walk([a for a in args if a in P.DIRS8] or None, next((a for a in args if REROLL.match(a)), ""),
+                        "pixminimax" if "text" in args else "pixminimax-walking"),
+     "compare": lambda: (compare(args[1], args[2:], kind=args[0]) if args[0] in GIFS else compare(args[0], args[1:])),
+     "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0]),
+     "team": lambda: team(args[0])}.get(cmd, lambda: print(__doc__))()

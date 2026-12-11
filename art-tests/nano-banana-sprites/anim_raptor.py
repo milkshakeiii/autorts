@@ -18,8 +18,8 @@ gaits the template gets wrong.
     python anim_raptor.py gif KIND           # previews/raptor_<kind>.gif, all eight facings, the west side mirrored
     python anim_raptor.py team KIND          # the team colour's pixels in each facing's frames (does it flicker?)
     python anim_raptor.py lift [KIND]        # how high each frame's feet leave the ground; the game's in-air frames
-    python anim_raptor.py hand               # previews/raptor_hand.gif: facing south-east, each kind as drawn and
-                                             # with the hand outlined (outline)
+    python anim_raptor.py hand [STYLE ..]    # previews/raptor_hand.gif: facing south-east, each kind as drawn and
+                                             # with the hand outlined (outline); with STYLES, raptor_hand_sizes.gif
 """
 from __future__ import annotations
 
@@ -318,6 +318,12 @@ def key(kind: str, tag: str) -> str:
 # as drawn are kept; frames() outlines them as it loads them.
 OUTLINED = {"south-east"}
 FEET = 6  # the bottom rows left as drawn, where the toes meet the ground
+# Henry, of the ring (STYLES' "ring"): "it's too big though". It fills in round the fingers and joins them into one
+# blob a pixel bigger all round. So two that keep the hand nearer its drawn size, for him to pick from
+# (previews/raptor_hand_sizes.gif): a thin ring, without the corners, or the hand's own edge pixels turned outline.
+STYLES = {"ring": "a ring outside, corners too", "thin": "a thin ring outside, no corners",
+          "inside": "its own edge pixels outlined"}
+STYLE = "ring"
 
 
 def skin(f: np.ndarray) -> np.ndarray:
@@ -327,8 +333,10 @@ def skin(f: np.ndarray) -> np.ndarray:
     return (f[..., 3] > 128) & (a[..., 1] >= a[..., 0]) & (a[..., 1] > 1.3 * a[..., 2]) & (lum > 60)
 
 
-def outline(f: np.ndarray) -> np.ndarray:
-    """A dark outline round the skin where it meets the background, above the feet (OUTLINED above)."""
+def outline(f: np.ndarray, style: str | None = None) -> np.ndarray:
+    """A dark outline round the skin where it meets the background, above the feet (OUTLINED above), in one of
+    STYLES."""
+    style = style or STYLE
     op = f[..., 3] > 128
     if not op.any():
         return f
@@ -336,7 +344,10 @@ def outline(f: np.ndarray) -> np.ndarray:
     edge = op & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])
     bare = skin(f) & edge
     bare[np.nonzero(op.any(1))[0].max() - FEET + 1:] = False
-    ring = ndimage.binary_dilation(bare, np.ones((3, 3), bool)) & ~op
+    if style == "inside":
+        ring = bare
+    else:
+        ring = ndimage.binary_dilation(bare, np.ones((3, 3), bool) if style == "ring" else None) & ~op
     if not ring.any():
         return f
     dark = edge & (f[..., :3].astype(int) @ [0.299, 0.587, 0.114] < 55)
@@ -347,7 +358,7 @@ def outline(f: np.ndarray) -> np.ndarray:
     return out
 
 
-def frames(kind: str, fix: bool = True) -> dict:
+def frames(kind: str, fix: bool = True, style: str | None = None) -> dict:
     """Each of the eight facings' frames, from the draw USE picks; the west side mirrored where it isn't drawn.
     Each with its standing picture placed on the animation's canvas, and its name. With fix, the hand outlined
     (outline)."""
@@ -361,9 +372,9 @@ def frames(kind: str, fix: bool = True) -> dict:
         anim = c["anims"][(key(kind, tag), src)]
         s = np.asarray(Image.open(STANCE / f"{base}.png").convert("RGBA"))
         if fix and src in OUTLINED:  # the draw's own facing: the south-east walk is drawn facing south
-            anim = [outline(f) for f in anim]
+            anim = [outline(f, style) for f in anim]
         if fix and base in OUTLINED:
-            s = outline(s)
+            s = outline(s, style)
         ox, oy = ck._place_anim(s, anim, ends_standing=kind != "death")
         held = np.zeros_like(anim[0])
         held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
@@ -434,34 +445,41 @@ def team(kind: str) -> None:
               f"{overlap(held, anim[0]):.2f}, {overlap(held, anim[-1]):.2f}")
 
 
-def hand(facing: str = "south-east", scale: int = 4, hold: int = 5) -> Path:
-    """Each kind facing south-east as drawn (top) and with the hand outlined (below), side by side."""
+def hand(styles: list[str] | None = None, facing: str = "south-east", scale: int = 4, hold: int = 5) -> Path:
+    """Each kind facing south-east as drawn (top row) and with the hand outlined in each of the given STYLES
+    (a row each), side by side. With no styles, as drawn and STYLE, to previews/raptor_hand.gif; with styles, to
+    previews/raptor_hand_sizes.gif."""
     kinds = [k for k in GIFS if k in USE]
+    rows = [None] + (styles or [STYLE])
     cols = []
     for k in kinds:
-        a, b = frames(k, fix=False)[facing], frames(k)[facing]
-        cols.append((k, [a[0]] * hold + a[1] * 2, [b[0]] * hold + b[1] * 2))
-    H = max(c[1][0].shape[0] for c in cols)
-    W = max(c[1][0].shape[1] for c in cols)
+        seqs = []
+        for st in rows:
+            held, anim, _ = frames(k, fix=st is not None, style=st)[facing]
+            seqs.append([held] * hold + anim * 2)
+        cols.append((k, seqs))
+    H = max(c[1][0][0].shape[0] for c in cols)
+    W = max(c[1][0][0].shape[1] for c in cols)
     TOP, PAD = 22, 6
     cw, ch = W * scale, H * scale + TOP
     big = ck.soldier.font(15)
     out = []
-    for t in range(len(cols[0][1])):
-        im = Image.new("RGB", (len(cols) * (cw + PAD) + PAD, 2 * (ch + PAD) + PAD + 26), (30, 30, 30))
+    what = ", ".join(["as drawn (top)"] + [STYLES[s] for s in rows[1:]])
+    for t in range(len(cols[0][1][0])):
+        im = Image.new("RGB", (len(cols) * (cw + PAD) + PAD, len(rows) * (ch + PAD) + PAD + 26), (30, 30, 30))
         dr = ImageDraw.Draw(im)
-        dr.text((PAD, 4), f"2x2 raptor facing {facing}: as drawn (top), the hand outlined (below). x{scale}, 10 fps",
+        dr.text((PAD, 4), f"2x2 raptor facing {facing}, the hand: {what}. x{scale}, 10 fps",
                 fill=(240, 240, 240), font=big)
-        for i, (k, a, b) in enumerate(cols):
-            for r, seq in enumerate((a, b)):
+        for i, (k, seqs) in enumerate(cols):
+            for r, seq in enumerate(seqs):
                 x0, y0 = PAD + i * (cw + PAD), 26 + PAD + r * (ch + PAD)
-                dr.text((x0 + 2, y0 + 2), k + ("" if r == 0 else ", outlined"), fill=(200, 200, 160), font=big)
+                dr.text((x0 + 2, y0 + 2), k + ("" if r == 0 else f", {rows[r]}"), fill=(200, 200, 160), font=big)
                 dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=ck.GROUND)
                 f = seq[min(t, len(seq) - 1)]
                 bb = ck.up(f, scale)
                 im.paste(bb, (x0 + (W - f.shape[1]) * scale // 2, y0 + TOP + (H - f.shape[0]) * scale // 2), bb)
         out.append(im)
-    p = HERE / "previews" / "raptor_hand.gif"
+    p = HERE / "previews" / ("raptor_hand_sizes.gif" if styles else "raptor_hand.gif")
     ck.save_gif(out, p, 1000 // ck.FPS)
     print(p, out[0].size, len(out), "frames")
     return p
@@ -493,4 +511,4 @@ if __name__ == "__main__":
      "draw": lambda: draw([a for a in args if a in TEXT], [a for a in args if a in P.DIRS8] or None,
                         next((a for a in args if REROLL.match(a)), "")),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0]),
-     "team": lambda: team(args[0]), "lift": lambda: lift(*args[:1]), "hand": lambda: hand(*args[:1])}.get(cmd, lambda: print(__doc__))()
+     "team": lambda: team(args[0]), "lift": lambda: lift(*args[:1]), "hand": lambda: hand(args or None)}.get(cmd, lambda: print(__doc__))()

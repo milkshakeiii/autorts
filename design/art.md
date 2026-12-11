@@ -114,6 +114,9 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
           - Outlining bare skin in every facing also thickened the toes where they meet the ground, in animations Henry had passed.
           - Only small patches of skin, or only skin near the blade, missed the hand where it reaches out from the body or away from the blade (the chop, the death after the katana falls).
         - Every preview is remade with it. Before and after, facing south-east: [`raptor_hand.gif`](../art-tests/nano-banana-sprites/previews/raptor_hand.gif).
+        - **Henry: "it's too big though".** The ring takes in the corners, so it fills in round the fingers and joins them into one blob a pixel bigger all round. Two that keep the hand nearer its drawn size, for him to pick from (`anim_raptor.py` STYLES): [`raptor_hand_sizes.gif`](../art-tests/nano-banana-sprites/previews/raptor_hand_sizes.gif).
+          - **Thin ring:** a ring outside without the corners. The hand stays light, a little bigger than drawn.
+          - **Inside:** the hand's own edge pixels turn outline, so it keeps its drawn size. *Claude's read*: it reads as thin dark claws, with few light pixels left.
       - **Still to do:** the icon, the colour regions (team band, skin, gear) and the sheet; and the beam, a projectile sprite in the team colour.
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.

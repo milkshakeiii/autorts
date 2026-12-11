@@ -33,6 +33,9 @@ mixels.py on their own pixel, Henry picks one, then PixelLab's eight-way turn fo
     python ostrich.py turn [ATTEMPT]           # PixelLab's eight-way turn from Henry's pick (PICK), from PICK_FACING
     python ostrich.py fetch_se                 # the south-east turn, stopped, fetched from its job and kept apart
     python ostrich.py rotate1 TO ..            # PixelLab's single-image turn from the pick to each facing TO
+    python ostrich.py turn_from FACING [ATTEMPT]  # PixelLab's eight-way turn from one of Henry's facings
+    python ostrich.py rotate1_from FACING TO   # PixelLab's single-image turn from one of Henry's facings to TO
+    python ostrich.py sheet_ne                 # previews/ostrich_north_east.png: the north-east tries
     python ostrich.py sheet_facings            # previews/ostrich_facings.png and .gif: the drawn facings picked
                                                # from the turns (FACINGS), with the others each could take
     python ostrich.py sheet_turn [ATTEMPT]     # previews/ostrich_turn[_ATTEMPT].png and .gif: the eight facings,
@@ -311,12 +314,100 @@ FACINGS = {"south": ("rotate_g20_5_se", "south", False),
            "east": ("rotate_g20_5_east", "east", False),
            "north-east": ("rotate_g20_5_east", "north-east", False),
            "north": ("rotate_g20_5_east", "north-west", False)}
+# Henry, marking that sheet: south "OK"; south-east, the south-east turn's south-west flipped "OK", the others
+# crossed out; east, the pick crossed out and the east turn's north-east marked "east"; north, the east turn's
+# north-west "OK"; north-east, both crossed out. So his facings, and north-east still to find (NE_TRIES).
+FACINGS = {"south": ("rotate_g20_5_se", "south", False),
+           "south-east": ("rotate_g20_5_se", "south-west", True),
+           "east": ("rotate_g20_5_east", "north-east", False),
+           "north": ("rotate_g20_5_east", "north-west", False)}
 # The others each facing could take, for Henry to swap in.
 OTHERS = {"south": [("rotate1_g20_5", "south", False)],
           "south-east": [("rotate_g20_5_se", "south-west", True), ("rotate1_g20_5", "south-east", False)],
           "north-east": [("rotate_g20_5_se", "east", False)],
           "north": [("rotate_g20_5_se", "north", False)]}
 WHERE = {"rotate_g20_5_se": "turn from SE", "rotate_g20_5_east": "turn from E", "rotate1_g20_5": "single turn"}
+
+
+# North-east, tried three ways (3 generations): eight-way turns from Henry's south-east and from his east, and a
+# single-image turn from his east. By eye (Claude's read), the pictures that face north-east, whatever their label:
+NE_TRIES = [("rotate_from_south-east", "north-east", False), ("rotate_from_east", "north", False),
+            ("rotate_from_east", "north-east", False), ("rotate_from_south-east", "east", False),
+            ("rotate1_from_east", "north-east", False)]
+WHERE.update({"rotate_from_south-east": "turn from your SE", "rotate_from_east": "turn from your E",
+              "rotate1_from_east": "single turn from your E"})
+
+
+def sheet_ne() -> Path:
+    """previews/ostrich_north_east.png: each north-east try (NE_TRIES) between Henry's east and north, x5, as
+    the turn would show them."""
+    S = 5
+    rows = [[("east", FACINGS["east"]), ("north-east?", t), ("north", FACINGS["north"])] for t in NE_TRIES]
+    pics = [[facing_pic(s) for _, s in r] for r in rows]
+    pics = [[p.crop(p.getbbox()) for p in r] for r in pics]
+    cw = max(p.width for r in pics for p in r) * S + 30
+    ch = max(p.height for r in pics for p in r) * S + 50
+    out = Image.new("RGBA", (cw * 3 + 20, 70 + ch * len(rows)), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small_font = ImageFont.truetype("arial.ttf", 18), ImageFont.truetype("arial.ttf", 15)
+    d.text((10, 8), f"1x1 ostrich: north-east tries, each between your east and north, x{S}.", fill="white", font=font)
+    d.text((10, 34), "The middle of each row is the try; its label is where it came from.", fill="white", font=font)
+    for i, (r, ps) in enumerate(zip(rows, pics)):
+        for j, ((name, src), p) in enumerate(zip(r, ps)):
+            x, y = 10 + j * cw, 66 + i * ch
+            d.rectangle((x, y, x + cw - 8, y + ch - 6), fill=GROUND if j == 1 else (120, 104, 76, 255))
+            d.text((x + 6, y + 4), f"{name}  {p.width}x{p.height}" if j == 1 else name, fill="white", font=small_font)
+            if j == 1:
+                d.text((x + 6, y + 22), f"{i + 1}: {WHERE[src[0]]}, its {src[1]}", fill=(255, 230, 0), font=small_font)
+            out.alpha_composite(p.resize((p.width * S, p.height * S), Image.NEAREST),
+                                (x + (cw - 8 - p.width * S) // 2, y + ch - 12 - p.height * S))
+    path = HERE / "previews" / "ostrich_north_east.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+def turn_from(facing: str, attempt: str = "") -> None:
+    """PixelLab's eight-way turn from one of Henry's facings (FACINGS), its picture as the first frame on its
+    64 px canvas: raw/pixellab/ostrich/rotate_from_<facing>[_<attempt>]/, labelled as PixelLab returned them."""
+    import pl
+    from run_pl import to_img
+    from side_masters import DIRS8
+    out = TURNS / (f"rotate_from_{facing}" + (f"_{attempt}" if attempt else ""))
+    out.mkdir(parents=True, exist_ok=True)
+    facing_pic(FACINGS[facing]).save(out / "first_frame.png")
+    body = {"first_frame": pl.b64(out / "first_frame.png"), "first_frame_direction": facing,
+            "description": BODY, "no_background": True}
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"ostrich_turn_from_{facing}{attempt}")
+    j = pl.wait(r["background_job_id"])
+    i0 = DIRS8.index(facing)
+    for d, x in zip(DIRS8[i0:] + DIRS8[:i0], j["last_response"]["images"]):
+        to_img(x).save(out / f"{d}.png")
+    print("saved", out, "usage", r.get("usage"), j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def rotate1_from(facing: str, to: str) -> None:
+    """PixelLab's single-image turn from one of Henry's facings (FACINGS) to another facing:
+    raw/pixellab/ostrich/rotate1_from_<facing>/<to>.png."""
+    import base64
+    import io
+    import pl
+    from run_pl import to_img
+    b = io.BytesIO()
+    facing_pic(FACINGS[facing]).save(b, "PNG")
+    body = {"from_image": {"type": "base64", "base64": base64.b64encode(b.getvalue()).decode(), "format": "png"},
+            "image_size": {"width": CANVAS, "height": CANVAS}, "from_direction": facing, "to_direction": to,
+            "from_view": "high top-down", "to_view": "high top-down"}
+    r = pl.post("/rotate", body, estimate=2, tag=f"ostrich_rotate1_from_{facing}_{to}")
+    if r.get("background_job_id"):
+        r = pl.wait(r["background_job_id"])["last_response"]
+    x = r.get("image") or (r.get("images") or [None])[0]
+    out = TURNS / f"rotate1_from_{facing}"
+    out.mkdir(parents=True, exist_ok=True)
+    to_img(x).save(out / f"{to}.png")
+    print("saved", out / f"{to}.png")
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
 def facing_pic(src: tuple[str, str, bool]) -> Image.Image:
@@ -417,4 +508,5 @@ if __name__ == "__main__":
     {"draw": lambda: draw(int(args[0]) if args else 1, *args[1:2]), "cut": lambda: cut(*args[:1]),
      "sheet": lambda: sheet(*args), "sheet_native": lambda: sheet_native(*args), "turn": lambda: turn(*args[:1]),
      "sheet_turn": lambda: sheet_turn(*args[:1]), "fetch_se": fetch_se,
-     "rotate1": lambda: [rotate1(t) for t in args], "sheet_facings": sheet_facings}.get(cmd, lambda: print(__doc__))()
+     "rotate1": lambda: [rotate1(t) for t in args], "sheet_facings": sheet_facings,
+     "turn_from": lambda: turn_from(*args[:2]), "rotate1_from": lambda: rotate1_from(*args[:2]), "sheet_ne": sheet_ne}.get(cmd, lambda: print(__doc__))()

@@ -156,6 +156,16 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
     - **The single-image turn** (2 generations) to south drew two spikes up either side; to south-east, a narrow picture.
     - **So the drawn facings are picked from all three** (*Claude's pick*): south from the south-east turn, south-east as the east turn's south-west flipped, and east, north-east and north from the east turn. The others each facing could take are shown beneath: [`ostrich_facings.png`](../art-tests/nano-banana-sprites/previews/ostrich_facings.png), and the eight facings in turn, the west side flipped: [`ostrich_facings.gif`](../art-tests/nano-banana-sprites/previews/ostrich_facings.gif).
     - **Claude's count and read:** two legs and the scarf in every facing. Facing south, the wings stand out from its sides. Facing north, no tail shows: by its place in the turn it's the back, but it could read as the front.
+    - **Henry, marking the sheet:**
+      - south: "OK".
+      - south-east: the south-east turn's south-west, flipped, "OK"; the others crossed out.
+      - east: the pick crossed out; the east turn's north-east marked "east".
+      - north: the east turn's north-west, "OK".
+      - north-east: both crossed out.
+    - **North-east, tried again** (3 generations): eight-way turns from his south-east and from his east, and a single-image turn from his east. Five pictures face north-east or near it, whatever their labels (*Claude's read*). Each is shown between his east and north: [`ostrich_north_east.png`](../art-tests/nano-banana-sprites/previews/ostrich_north_east.png).
+      - 1 (the south-east turn's north-east) and 2 (the east turn's north) are turned away from the viewer.
+      - 3 and 4 are nearly side-on, close to his east.
+      - 5, the single-image turn, came out paler than the rest.
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

@@ -152,7 +152,7 @@ _orig, P.anim_body = P.anim_body, _body
 # Henry, of these: "ranged NE needs a second look, he does an odd double-take. i'll pass the rest". Claude's read of
 # north-east's redraws (compare ranged north-east r2 r4 r5): r5 thrusts its head forward and down once, holds it,
 # and lifts it back in one motion onto the standing picture (Claude's measure: 0.79 on it); r4 hardly moves its head
-# and ends with its tail stretched out (0.62). Claude's pick, r5, for Henry to judge.
+# and ends with its tail stretched out (0.62). Claude's pick, r5; Henry: "r5 passes".
 USE = {"walk": {"*": "", "south": "r4"}, "melee": {"*": ""}, "death": {"*": "r2"},
        "ranged": {"*": "r2", "south": "r3", "north-east": "r5"},
        "special": {"*": "", "north": "r3"}, "work": {"*": ""}}

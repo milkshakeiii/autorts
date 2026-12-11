@@ -94,9 +94,15 @@ fn a_unit_with_two_attacks_uses_the_one_that_fits() {
     g.order_hold(&[ling, muta]);
     g.step();
     g.order_attack(&[gol], Target::Unit(muta));
-    steps(&mut g, 1);
-    // The air attack: 20 special, Mutalisks block 20%.
+    // The air attack: 20 special, Mutalisks block 20%. It lands once the Goliath's
+    // animation gets there (Henry, 2026-12-10: attack timing from the art).
     let k = g.world.unit(muta).unwrap().kind;
+    for _ in 0..T {
+        if hp(&g, muta) < g.max_hp(k) {
+            break;
+        }
+        steps(&mut g, 1);
+    }
     assert_eq!(g.max_hp(k) - hp(&g, muta), 16_000);
     g.order_attack(&[gol], Target::Unit(ling));
     steps(&mut g, T);
@@ -664,3 +670,101 @@ fn abilities_wait_out_their_cooldowns() {
     g.cast(f, "Stim", CastTarget::Myself).unwrap();
 }
 
+
+/// Henry, 2026-12-10: "the projectiles should deal damage when they hit", with the
+/// timing "bound to the art", melee too. A Hydralisk (the 2x2 beetle) throws its horn at
+/// its launch frame and the damage lands when the horn arrives; a Zergling's (the 1x1's)
+/// strike lands at its strike frame.
+#[test]
+fn attacks_land_when_their_art_says() {
+    let mut g = flat_game(24, 12);
+    let hyd = one(&mut g, 1, "hydralisk", (5, 5));
+    let ling = one(&mut g, 2, "zergling", (9, 5));
+    g.order_hold(&[ling]);
+    g.order_attack(&[hyd], Target::Unit(ling));
+    let k = g.world.unit(ling).unwrap().kind;
+    let (mut started, mut launched, mut landed) = (None, None, None);
+    for _ in 0..2 * T {
+        g.step();
+        let now = g.world.tick;
+        if started.is_none() && !g.fighter(hyd).unwrap().swings.is_empty() {
+            started = Some(now);
+        }
+        if launched.is_none() && !g.shots.is_empty() {
+            launched = Some(now);
+            assert_eq!(g.shots[0].projectile, "horn");
+        }
+        if hp(&g, ling) < g.max_hp(k) {
+            landed = Some(now);
+            break;
+        }
+    }
+    let (started, launched, landed) = (started.unwrap(), launched.unwrap(), landed.unwrap());
+    // Facing east, the horn leaves at frame 1: 2 ticks in (sped up to fit the
+    // Hydralisk's attacks).
+    let hk = g.world.unit(hyd).unwrap().kind;
+    let swing = g.combat_kinds[hk].attacks[0].swing.clone().unwrap();
+    let cooldown = g.combat_kinds[hk].attacks[0].cooldown;
+    assert_eq!(launched - started, swing.ticks_to(crate::art::facing(1, 0), cooldown) as u64);
+    // Then it flies 20 px a tick over about four tiles.
+    assert!((4..=8).contains(&(landed - launched)), "{} ticks in the air", landed - launched);
+
+    // A Zergling's strike lands at its frame 4 of 8, sped up to its quick attacks.
+    let mut g = flat_game(24, 12);
+    let ling = one(&mut g, 2, "zergling", (5, 5));
+    let marine = one(&mut g, 1, "marine", (6, 5));
+    g.order_hold(&[marine]);
+    g.order_attack(&[ling], Target::Unit(marine));
+    let mk = g.world.unit(marine).unwrap().kind;
+    let (mut started, mut landed) = (None, None);
+    for _ in 0..T {
+        g.step();
+        if started.is_none() && !g.fighter(ling).unwrap().swings.is_empty() {
+            started = Some(g.world.tick);
+        }
+        if hp(&g, marine) < g.max_hp(mk) {
+            landed = Some(g.world.tick);
+            break;
+        }
+    }
+    let lk = g.world.unit(ling).unwrap().kind;
+    let (swing, cooldown) = (g.combat_kinds[lk].attacks[0].swing.clone().unwrap(), g.combat_kinds[lk].attacks[0].cooldown);
+    assert_eq!(landed.unwrap() - started.unwrap(), swing.ticks_to(2, cooldown) as u64);
+}
+
+/// A shot in the air when its target dies is wasted; an attack whose target dies before
+/// its launch is called off, and the unit can attack again at once.
+#[test]
+fn a_shot_at_a_target_thats_gone_is_wasted() {
+    let mut g = flat_game(24, 12);
+    let hyd = one(&mut g, 1, "hydralisk", (5, 5));
+    let ling = one(&mut g, 2, "zergling", (11, 5));
+    g.order_hold(&[ling]);
+    g.order_attack(&[hyd], Target::Unit(ling));
+    for _ in 0..2 * T {
+        g.step();
+        if !g.shots.is_empty() {
+            break;
+        }
+    }
+    assert_eq!(g.shots.len(), 1, "a horn in the air");
+    // The Zergling goes before the horn lands.
+    g.fighters.get_mut(&ling).unwrap().hp = 0;
+    steps(&mut g, T);
+    assert!(g.shots.is_empty(), "it landed on nothing");
+    // A swing at something that's gone is called off, its cooldown given back.
+    let ling2 = one(&mut g, 2, "zergling", (9, 5));
+    g.order_hold(&[ling2]);
+    g.order_attack(&[hyd], Target::Unit(ling2));
+    for _ in 0..2 * T {
+        g.step();
+        if !g.fighter(hyd).unwrap().swings.is_empty() {
+            break;
+        }
+    }
+    assert!(!g.fighter(hyd).unwrap().swings.is_empty(), "a swing under way");
+    g.fighters.get_mut(&ling2).unwrap().hp = 0;
+    steps(&mut g, 4);
+    assert!(g.fighter(hyd).unwrap().swings.is_empty() && g.shots.is_empty(), "called off, nothing thrown");
+    assert_eq!(g.fighter(hyd).unwrap().cooldowns[0], 0, "free to attack again");
+}

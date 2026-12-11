@@ -918,6 +918,7 @@ fn duels() -> ExitCode {
         focus: std::env::var("NO_FOCUS").is_err(),
         kite: std::env::var("NO_KITE").is_err(),
         swap_sides: std::env::var("SWAP_SIDES").is_ok(),
+        level: std::env::var("LEVEL").ok().and_then(|l| l.parse().ok()).unwrap_or(0),
     };
     println!("{:<62} {:>24} {:>24} {:>24}", "average units left, west : east (west's wins)", "reflexes only", "tactics west", "tactics east");
     for (name, west, east) in fights {

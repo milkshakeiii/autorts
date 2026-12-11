@@ -1931,6 +1931,31 @@ impl Tactics {
         let retreating = matches!(self.mode, Mode::Retreat(_));
         // Health each enemy has left after the shots already promised this round.
         let mut left: Vec<i64> = intel.seen.iter().map(|s| s.hp).collect();
+        // From level 3: and after this side's attacks already under way, swings and
+        // shots in the air, since hits land when the art says (2026-12-10) and a unit
+        // that picks a target already doomed wastes its attack.
+        if self.level >= 3 {
+            let index: BTreeMap<u32, usize> = intel.seen.iter().enumerate().map(|(i, s)| (s.id, i)).collect();
+            let mut incoming = |target: Target, attack: AttackType, damage: i64| {
+                if let Target::Unit(id) = target
+                    && let Some(&i) = index.get(&id)
+                    && let Some(u) = g.world.unit(id)
+                {
+                    let def = g.unit_defenses(id, u.owner, u.kind)[type_index(attack)];
+                    left[i] -= damage * (1000 - def) / 1000;
+                }
+            };
+            for (id, f) in &g.fighters {
+                if g.world.unit(*id).is_some_and(|u| u.owner == me) {
+                    for sw in &f.swings {
+                        incoming(sw.target, g.combat_kinds[sw.kind].attacks[sw.attack].kind, sw.damage);
+                    }
+                }
+            }
+            for shot in g.shots.iter().filter(|s| s.owner == me) {
+                incoming(shot.target, shot.attack.kind, shot.damage);
+            }
+        }
         // How many melee attackers are already on each enemy.
         let mut crowd: Vec<u32> = vec![0; intel.seen.len()];
         let mine: Vec<Me> = g
@@ -2202,8 +2227,8 @@ impl Tactics {
             }
             if let Some((_, i, dmg)) = best {
                 // Only a shot that's about to be fired counts against the target's
-                // health. Hits land at once, so the next unit to choose knows whether
-                // this one will have finished it.
+                // health, so the next unit to choose knows whether this one will have
+                // finished it (with those under way, above, from level 3).
                 if f.cooldowns.iter().any(|c| *c as u64 <= MICRO_EVERY) {
                     left[i] -= dmg;
                 }

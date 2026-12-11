@@ -63,6 +63,10 @@ pub struct AttackRules {
     /// Shape, radius and full-damage radius (sub-pixels).
     pub area: Option<(AreaShape, i64, i64)>,
     pub effects: Vec<EffectRules>,
+    /// Its animation, from the unit's art: when its hit lands or its shot leaves, and
+    /// what it throws (`art`). None for buildings, which have no art yet: theirs land
+    /// at once.
+    pub swing: Option<crate::art::Swing>,
 }
 
 impl AttackRules {
@@ -76,6 +80,7 @@ impl AttackRules {
             targets: a.targets,
             area: a.area.map(|ar| (ar.shape, tiles(ar.radius), tiles(ar.full_radius.unwrap_or(ar.radius)))),
             effects: a.effects.iter().map(EffectRules::from_data).collect(),
+            swing: None,
         }
     }
 
@@ -327,7 +332,16 @@ pub(crate) fn combat_rules(factions: &[Faction], rules: &Rules) -> (Vec<CombatKi
                 size: u.size,
                 flies: u.movement.contains(&crate::data::Movement::Fly),
                 speed: u.speed,
-                attacks: u.attacks.iter().map(AttackRules::from_data).collect(),
+                attacks: {
+                    // Each attack's animation, from the beetle of its size (Henry,
+                    // 2026-12-10: attack timing "bound to the art").
+                    let flies = u.movement.contains(&crate::data::Movement::Fly);
+                    let form = crate::art::form(u.size, flies);
+                    u.attacks
+                        .iter()
+                        .map(|a| AttackRules { swing: form.swing(a.kind).cloned(), ..AttackRules::from_data(a) })
+                        .collect()
+                },
                 abilities,
                 lifetime: u.lifetime.map(ticks),
                 research: research.iter().filter(|r| r.0 == u.id).map(|r| (r.1.clone(), r.2, r.3)).collect(),
@@ -417,6 +431,44 @@ pub struct Fighter {
     /// When it last chose a target or fired, so a unit that can't get at its
     /// target picks another.
     pub busy_at: u64,
+    /// Attacks under way, until their hits land or their shots leave.
+    pub swings: Vec<Swing>,
+}
+
+/// An attack under way: its animation plays until its strike or launch frame.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Swing {
+    /// The unit's kind as it started, and which of its attacks.
+    pub kind: usize,
+    pub attack: usize,
+    pub target: Target,
+    /// The tick it started, and the tick its hit lands or its shot leaves.
+    pub started: u64,
+    pub at: u64,
+    pub damage: i64,
+    pub range: i64,
+}
+
+/// A projectile in the air: its damage lands when it arrives (Henry, 2026-12-10: "the
+/// projectiles should deal damage when they hit"). It follows its target, and is
+/// wasted if the target's gone by then.
+#[derive(Clone, Debug)]
+pub struct Shot {
+    pub owner: u8,
+    /// Who threw it, and the projectile's art.
+    pub unit: u32,
+    pub projectile: String,
+    pub flight: crate::art::Flight,
+    pub attack: AttackRules,
+    pub from: Pos,
+    pub from_r: i64,
+    pub target: Target,
+    /// Where its target is, or last was.
+    pub aim: Pos,
+    pub launched: u64,
+    pub arrives: u64,
+    pub damage: i64,
+    pub range: i64,
 }
 
 /// One player's view of the map.
@@ -535,6 +587,7 @@ impl Game {
             age: 0,
             healing: None,
             busy_at: 0,
+            swings: Vec::new(),
         }
     }
 
@@ -774,6 +827,8 @@ impl Game {
         for bi in 0..self.buildings.len() {
             self.step_building_attacks(bi, &grid);
         }
+        self.step_swings();
+        self.step_shots();
         for (t, kind, damage, effects) in std::mem::take(&mut self.pending_hits) {
             self.deal(t, kind, damage, &effects);
         }
@@ -1050,10 +1105,20 @@ impl Game {
             in_range = true;
             if self.fighters[&id].cooldowns[ai] == 0 {
                 let dmg = self.attack_damage(owner, kind, a);
-                self.fire(owner, pos, radius, a, *range, dmg, t);
                 let speed = self.attack_speed(id, owner, kind);
+                let cooldown = (a.cooldown as i64 * 100 / speed).max(1) as u32;
+                // Its animation plays to its strike or launch frame first.
+                let facing = crate::art::facing((s.pos.x - pos.x) as i64, (s.pos.y - pos.y) as i64);
+                let windup = a.swing.as_ref().map_or(0, |sw| sw.ticks_to(facing, cooldown));
+                let now = self.world.tick;
+                if windup == 0 {
+                    self.release(owner, id, kind, ai, t, dmg, *range, pos, radius);
+                } else {
+                    let swing = Swing { kind, attack: ai, target: t, started: now, at: now + windup as u64, damage: dmg, range: *range };
+                    self.fighters.get_mut(&id).unwrap().swings.push(swing);
+                }
                 let f = self.fighters.get_mut(&id).unwrap();
-                f.cooldowns[ai] = (a.cooldown as i64 * 100 / speed).max(1) as u32;
+                f.cooldowns[ai] = cooldown;
                 fired = true;
             }
         }
@@ -1198,7 +1263,7 @@ impl Game {
         let d = Game::gap(pos, radius, &s);
         for (ai, (a, range)) in attacks.iter().enumerate() {
             if a.hits(s.flies) && d <= *range && d >= a.min_range && self.buildings[bi].cooldowns[ai] == 0 {
-                self.fire(owner, pos, radius, a, *range, a.damage, t);
+                self.fire(owner, pos, radius, a, *range, a.damage, t, None);
                 self.buildings[bi].cooldowns[ai] = a.cooldown;
             }
         }
@@ -1207,10 +1272,89 @@ impl Game {
         }
     }
 
+    /// Attacks whose animations reach their strike or launch frame this tick. A melee
+    /// hit lands if its target is still within reach (half a tile's slack, as targets
+    /// shift); a shot leaves if its target is still there. A unit that's died, hidden,
+    /// been locked down or changed kind since starting doesn't finish.
+    fn step_swings(&mut self) {
+        let now = self.world.tick;
+        let ids: Vec<u32> = self.fighters.iter().filter(|(_, f)| f.swings.iter().any(|s| s.at <= now)).map(|(id, _)| *id).collect();
+        for id in ids {
+            let f = self.fighters.get_mut(&id).unwrap();
+            let (due, rest): (Vec<Swing>, Vec<Swing>) = std::mem::take(&mut f.swings).into_iter().partition(|s| s.at <= now);
+            f.swings = rest;
+            let (hp, locked, morph) = (f.hp, f.locked, f.morph.is_some());
+            let Some(u) = self.world.unit(id) else { continue };
+            let (owner, kind, pos, hidden) = (u.owner, u.kind, u.pos, u.hidden);
+            if hp <= 0 || locked > 0 || morph || hidden {
+                continue;
+            }
+            let radius = self.world.kinds[kind].radius as i64;
+            for sw in due {
+                if sw.kind != kind {
+                    continue;
+                }
+                // A target gone before the strike or launch: the attack's called off, and the
+                // unit can attack again at once (Claude's choice: otherwise units that
+                // picked the same target waste whole attacks on it).
+                let Some(spot) = self.spot(sw.target) else {
+                    if let Some(c) = self.fighters.get_mut(&id).and_then(|f| f.cooldowns.get_mut(sw.attack)) {
+                        *c = 0;
+                    }
+                    continue;
+                };
+                let a = &self.combat_kinds[kind].attacks[sw.attack];
+                if a.kind == AttackType::Melee && Game::gap(pos, radius, &spot) > sw.range + TILE as i64 / 2 {
+                    continue;
+                }
+                self.release(owner, id, kind, sw.attack, sw.target, sw.damage, sw.range, pos, radius);
+            }
+        }
+    }
+
+    /// An attack at its strike or launch frame: a projectile leaves, or the hit lands.
+    #[allow(clippy::too_many_arguments)]
+    fn release(&mut self, owner: u8, id: u32, kind: usize, ai: usize, t: Target, damage: i64, range: i64, from: Pos, from_r: i64) {
+        let a = self.combat_kinds[kind].attacks[ai].clone();
+        match a.swing.as_ref().and_then(|s| s.projectile.clone()) {
+            Some((projectile, flight)) => {
+                let Some(spot) = self.spot(t) else { return };
+                let px = from.dist(spot.pos) / crate::terrain::SUB as i64;
+                let now = self.world.tick;
+                self.shots.push(Shot { owner, unit: id, projectile, flight, attack: a, from, from_r, target: t, aim: spot.pos, launched: now, arrives: now + flight.ticks(px) as u64, damage, range });
+            }
+            None => self.fire(owner, from, from_r, &a, range, damage, t, None),
+        }
+    }
+
+    /// Projectiles: each follows its target, and on arriving deals its attack's damage
+    /// where the target is, or (for an area attack) where it last was.
+    fn step_shots(&mut self) {
+        let now = self.world.tick;
+        let mut shots = std::mem::take(&mut self.shots);
+        for s in &mut shots {
+            if let Some(spot) = self.spot(s.target) {
+                s.aim = spot.pos;
+            }
+        }
+        let (due, rest): (Vec<Shot>, Vec<Shot>) = shots.into_iter().partition(|s| s.arrives <= now);
+        self.shots = rest;
+        for s in due {
+            self.fire(s.owner, s.from, s.from_r, &s.attack, s.range, s.damage, s.target, Some(s.aim));
+        }
+    }
+
     /// Fires one attack: works out what it hits and deals the damage.
     #[allow(clippy::too_many_arguments)]
-    fn fire(&mut self, owner: u8, from: Pos, from_r: i64, a: &AttackRules, range: i64, damage: i64, t: Target) {
-        let Some(primary) = self.spot(t) else { return };
+    /// An area attack whose target is gone (a shot that arrives after its target died)
+    /// lands at `at`, where the target last was.
+    #[allow(clippy::too_many_arguments)]
+    fn fire(&mut self, owner: u8, from: Pos, from_r: i64, a: &AttackRules, range: i64, damage: i64, t: Target, at: Option<Pos>) {
+        let primary = match (self.spot(t), at) {
+            (Some(s), _) => s,
+            (None, Some(pos)) if a.area.is_some() => Spot { pos, radius: 0, rect: None, flies: false, owner },
+            _ => return,
+        };
         let mut hits: Vec<(Target, i64)> = vec![(t, MILLI)];
         if let Some((shape, r, full)) = a.area {
             let enemies = self.enemies_in(owner, a);

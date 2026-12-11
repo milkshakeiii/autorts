@@ -435,6 +435,32 @@ fn draw_fog(fb: &mut Framebuffer, game: &Game, cam: Camera, player: u8) {
     }
 }
 
+/// Projectiles in the air, as dots in their owner's color until the sprites are in
+/// matches: each from where it left toward its target, a lobbed one arcing.
+fn draw_shots(fb: &mut Framebuffer, game: &Game, cam: Camera, player: Option<u8>) {
+    let now = game.world.tick;
+    for s in &game.shots {
+        if player.is_some_and(|p| s.owner != p && !game.can_see(p, s.target)) {
+            continue;
+        }
+        let span = s.arrives.saturating_sub(s.launched).max(1) as f64;
+        let t = (now.saturating_sub(s.launched) as f64 / span).clamp(0.0, 1.0);
+        let x = s.from.x as f64 + (s.aim.x - s.from.x) as f64 * t;
+        let y = s.from.y as f64 + (s.aim.y - s.from.y) as f64 * t;
+        let lift = match s.flight {
+            autorts_sim::art::Flight::Lobbed { .. } => 4.0 * 24.0 * t * (1.0 - t),
+            autorts_sim::art::Flight::Straight { .. } => 6.0,
+        };
+        let (sx, sy) = ((x / SUB as f64) as i32 - cam.x, (y / SUB as f64 - lift) as i32 - cam.y);
+        if !(0..VIEW_W).contains(&sx) || !(0..VIEW_H).contains(&sy) {
+            continue;
+        }
+        let c = if s.owner == 1 { palette::UNIT_1 } else { palette::UNIT_2 };
+        fb.fill_rect(sx - 2, sy - 2, 5, 5, palette::UNIT_OUTLINE);
+        fb.fill_rect(sx - 1, sy - 1, 3, 3, c);
+    }
+}
+
 /// Health bars under hurt units and buildings, and a dotted ring around invisible
 /// units. With a player, only for what that player can see.
 pub fn draw_combat(fb: &mut Framebuffer, game: &Game, cam: Camera, player: Option<u8>) {
@@ -455,6 +481,7 @@ pub fn draw_combat(fb: &mut Framebuffer, game: &Game, cam: Camera, player: Optio
         };
         fb.fill_rect(x + 1, y + 1, fill, 1, c);
     };
+    draw_shots(fb, game, cam, player);
     for u in &game.world.units {
         if u.hidden || player.is_some_and(|p| u.owner != p && !game.can_see(p, Target::Unit(u.id))) {
             continue;

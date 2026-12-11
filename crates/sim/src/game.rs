@@ -280,6 +280,8 @@ pub struct Game {
     pub heights: Vec<u8>,
     /// This tick's hits, which all land together at its end.
     pub(crate) pending_hits: Vec<(Target, crate::data::AttackType, i64, Vec<crate::combat::EffectRules>)>,
+    /// Projectiles in the air.
+    pub shots: Vec<crate::combat::Shot>,
 }
 
 fn find_index<T>(v: &[T], f: impl Fn(&T) -> bool) -> Option<usize> {
@@ -455,6 +457,7 @@ impl Game {
             vision,
             heights,
             pending_hits: Vec::new(),
+            shots: Vec::new(),
         };
         for (pi, &fi) in player_factions.iter().enumerate() {
             let id = pi as u8 + 1;

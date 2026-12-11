@@ -215,7 +215,11 @@ mod tests {
     #[test]
     fn the_stage_4_fights_come_out_as_predicted() {
         let o: Vec<Outcome> = (0..FIGHTS.len()).map(fight).collect();
-        assert_eq!(o[0].winner(), Some(1), "1: {o:?}", o = o[0]);
+        // Fight 1 turned with attack timing from the art (2026-12-10): a Marine (the 1x1
+        // beetle) throws its stone at frame 5 of its slingshot and it flies, about 0.65 s
+        // from starting to landing, where a Zergling's strike lands in under 0.2 s. The
+        // Zerglings now win.
+        assert_eq!(o[0].winner(), Some(2), "1: {o:?}", o = o[0]);
         assert!(o[1].winner() == Some(1) && o[1].count(0) >= 2, "2: {:?}", o[1]);
         assert!(o[2].winner() == Some(2) && o[2].count(1) >= 6, "3: {:?}", o[2]);
         assert!(o[3].winner() == Some(1) && (1..=3).contains(&o[3].count(0)), "4: {:?}", o[3]);

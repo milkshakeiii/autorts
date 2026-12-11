@@ -21,11 +21,13 @@ pub struct Switches {
     pub kite: bool,
     /// Puts player 1 on the east, to tell an advantage by player from one by place.
     pub swap_sides: bool,
+    /// The tactical layer's level (bot v3's is 3); 0, the first, unless set.
+    pub level: u8,
 }
 
 impl Default for Switches {
     fn default() -> Switches {
-        Switches { pull_back: true, focus: true, kite: true, swap_sides: false }
+        Switches { pull_back: true, focus: true, kite: true, swap_sides: false, level: 0 }
     }
 }
 
@@ -77,6 +79,9 @@ pub fn duel_kinds(base: &Game, first: &[(usize, u32)], second: &[(usize, u32)], 
     let mut side = (tactics == 1 || tactics == 2).then(|| {
         let intel = Intel::new(&g, tactics);
         let mut t = Tactics::new(&g, &intel, trial);
+        if sw.level > 0 {
+            t.set_level(sw.level);
+        }
         t.pull_back = sw.pull_back;
         t.focus = sw.focus;
         t.kite = sw.kite;

@@ -1,6 +1,7 @@
 //! The Auto-RTS simulation. It has no graphics, so it can run headless for tests and bots.
 
 pub mod abilities;
+pub mod art;
 pub mod check;
 pub mod combat;
 #[cfg(test)]

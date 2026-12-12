@@ -40,9 +40,10 @@ LOOKS = {
 # Henry, of the first mock-ups (12 and 20 px a tick, a pellet a frame, all at the strike spot): "more pellets,
 # slightly wider spread, faster moving". So a pellet a tick, scattered, faster.
 # Henry, of the second (24 and 32 px a tick, a pellet a tick, scattered within 5 px): "24 px looks right, slightly
-# more bullets and slighly wider spread please". So 24 px a tick, a pellet and a half a tick, within 7 px.
+# more bullets and slighly wider spread please". So 24 px a tick, a pellet and a half a tick, within 7 px. Then,
+# while those were drawn: "actually 32 is better than 24. Let's do 32".
 # How fast they fly, in px a tick (24 a second).
-SPEEDS = {"24 px a tick": 24}
+SPEEDS = {"32 px a tick": 32}
 # The frames its wings jolt, pointed, in every facing (*Claude's read* of the wing shot as Henry passed it): RATE
 # pellets a tick through them (*Claude's number*: 18 a burst, where 12 was too few), the two wings by turns, the
 # first wing first, each from its wing's tip in the frame showing then.

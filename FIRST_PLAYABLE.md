@@ -630,7 +630,7 @@ What's true and not flattering:
 
 **Standing still (2026-12-07).** Henry, with a picture of his army in a knot beside a Hatchery: "I'd prefer if the units sat still while idle rather than making jiggly clumps". The army waiting at home was sent to the middle of its main building, which nothing can reach, and "near enough" was two tiles, less than the building's own half-width. So each unit pushed in, gave up, and was sent again a second later, for ever. From level 3 the place to stand is just outside the building, on the enemy's side; near enough is where the whole army has room to stand together; and a unit that gets that near stops. In a test of that setup, 9 of 9 waiting units kept moving with bot v2's tactics and none of 10 with bot v3's. Units still get nudged when others arrive or a scout sets off through them. Where the army stands matters to how it defends, so this was checked in the pairing nearest even, 24 Terran mirrors against bot v2 on the same seeds: before, 9 won, 5 lost, 10 stalled; after, 6 won, 4 lost, 14 stalled, which doesn't tell them apart. (A first version, which let the army stop anywhere within a wider ring round the building, came out 6 won, 10 lost, 8 stalled, and was dropped for this one.) An 8-match batch of every pairing afterwards had the Zerg mirror at 4 won and 4 lost, where it had been 5 or 6 of 8, so that was checked the same way: 24 Zerg mirrors on the same seeds came out 14 won, 7 lost, 3 stalled both before and after.
 
-The start screen offers bot v3 (the default), v2, v1, v0 and reference bot 0. The player's units are run by bot v3's tactical layer (`tactics3`), so a player's own army kites, mends and raids too. Next, by Henry's word: the socket-filling mode for army building.
+The start screen offers bot v3 (the default), v2, v1, v0 and reference bot 0. (Since 2026-12-12 bot v4 is offered too, first and chosen: below.) The player's units are run by bot v3's tactical layer (`tactics3`), so a player's own army kites, mends and raids too. Next, by Henry's word: the socket-filling mode for army building.
 
 ### Building upgrades (2026-12-07)
 
@@ -757,6 +757,25 @@ What's true and not flattering:
 
   Chance alone moves each by 5 to 7 points, so none is a gain and none is in the bot. The scouting result is the surprising one, given that knowing the truth is worth 5 points. Why it didn't help isn't known yet.
 - **Is it "like a pro"?** The numbers can't say. `tools league --replay ... --save FILE` writes a match the game plays back, for Henry to watch.
+
+- **In the game** (2026-12-12). Henry, asked whether to add it to the start screen before he playtests: "Yes, add v4".
+  - **Where a player meets it:** the start screen offers it first, and it's the one chosen until another is picked; a match from the army-building screen's Play is against it, and so is `--play`. `--watch` is still bot v3 against itself.
+  - **The player's own units** are still run by bot v3's tactical layer. What bot v4's adds is mostly word to its own building layer on whether its army is enough, and a player does the building; the two layers haven't been tried apart. (Claude's choice.)
+  - **It costs time, as bot v3 does.** Both bots' turns and the game's own step, tick by tick, in whole matches without graphics on Henry's desktop (a tick has 42 thousandths of a second at normal speed, so a longer one is a pause):
+
+    | Teams | Bots | Minutes | Ticks over 42 thousandths | Over 100 | Longest (thousandths) |
+    |---|---|---|---|---|---|
+    | Terran, Zerg | v3, v3 | 14.3 | 81 | 14 | 136 |
+    | Terran, Zerg | v3, v4 | 15.7 | 302 | 114 | 275 |
+    | Terran, Zerg | v3, v4 | 9.9 | 17 | 0 | 79 |
+    | Zerg, Terran | v3, v4 | 11.5 | 47 | 1 | 135 |
+    | Protoss, Humans (the examples) | v3, v3 | 10.0 | 3 | 0 | 56 |
+    | Protoss, Humans (the examples) | v3, v4 | 25.0, no winner | 422 | 136 | 170 |
+    | Covenant, Raiders | v3, v3 | 11.9 | 268 | 119 | 393 |
+    | Covenant, Raiders | v3, v4 | 7.8 | 137 | 29 | 169 |
+    | Covenant, Raiders | v4, v4 | 9.1 | 318 | 164 | 645 |
+
+    So the game pauses for a tenth of a second or more from never to ten times a minute, depending on the match, and for half a second at worst; bot v4 isn't plainly worse for it than bot v3. It's far more than when it was last measured, with bot v1 (ten ticks over a twentieth of a second in twelve minutes). Nearly all of it is in the bots' turns: the game's own step ran over 42 thousandths in 16 ticks of a match at most. Which of their thinking it is wasn't measured, and nothing was done about it.
 
 ### Breaking the points rules, and draft 5 (2026-12-12)
 

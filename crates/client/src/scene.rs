@@ -16,7 +16,7 @@ use autorts_sim::world::World;
 use crate::blueprint::Editor;
 use crate::font::{text, text_width};
 use crate::palette::{self, Palette};
-use crate::play::{Key, Play, SPEEDS};
+use crate::play::{Key, NEWEST_BOT, Play, SPEEDS};
 use crate::present::Framebuffer;
 use crate::screens::{Choices, Menu, Next, Notes};
 use crate::sprite_demo::SpriteDemo;
@@ -159,10 +159,10 @@ impl Scene {
         Scene::Menu(Box::new(Menu::new(&dir, Choices::default())))
     }
 
-    /// Straight into a match as Terran (0) or Zerg (1), against bot v3 with the
-    /// other faction, from a start left to chance.
+    /// Straight into a match as Terran (0) or Zerg (1), against the newest bot
+    /// with the other faction, from a start left to chance.
     pub fn play(faction: usize, dir: PathBuf) -> Scene {
-        let choices = Choices { faction: Some(faction), enemy_faction: Some(1 - faction), enemy_bot: "v3" };
+        let choices = Choices { faction: Some(faction), enemy_faction: Some(1 - faction), enemy_bot: NEWEST_BOT };
         let (setup, me) = choices.setup(crate::screens::clock_seed());
         Scene::start_match(setup, me, Flow { dir, choices })
     }

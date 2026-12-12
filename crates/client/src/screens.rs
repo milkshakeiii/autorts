@@ -12,7 +12,7 @@ use autorts_sim::rng::Rng;
 use crate::files::shown;
 use crate::font::{ADVANCE, text, text_scaled, text_width};
 use crate::palette::{self, Index};
-use crate::play::{Play, Result_, Summary, bot_title};
+use crate::play::{NEWEST_BOT, Play, Result_, Summary, bot_title};
 use crate::present::{FB_H, FB_W, Framebuffer};
 
 const W: i32 = FB_W as i32;
@@ -72,7 +72,7 @@ pub struct Choices {
 
 impl Default for Choices {
     fn default() -> Choices {
-        Choices { faction: Some(0), enemy_faction: None, enemy_bot: "v3" }
+        Choices { faction: Some(0), enemy_faction: None, enemy_bot: NEWEST_BOT }
     }
 }
 
@@ -119,10 +119,11 @@ impl Menu {
             out.push((MenuAction::Faction(*f), (BTN_X + i as i32 * 96, 160, 88, 20), name.to_string(), c.faction == *f));
             out.push((MenuAction::EnemyFaction(*f), (BTN_X + i as i32 * 96, 190, 88, 20), name.to_string(), c.enemy_faction == *f));
         }
-        for (i, bot) in ["v3", "v2", "v1", "v0", "ref0"].into_iter().enumerate() {
+        // The newest bot first.
+        for (i, bot) in [NEWEST_BOT, "v3", "v2", "v1", "v0", "ref0"].into_iter().enumerate() {
             let label = if bot == "ref0" { "REFERENCE BOT 0 (EASIEST)".to_string() } else { bot_title(bot) };
-            let w = if bot == "ref0" { 192 } else { 70 };
-            out.push((MenuAction::EnemyBot(bot), (BTN_X + i as i32 * 78, 220, w, 20), label, c.enemy_bot == bot));
+            let w = if bot == "ref0" { 192 } else { 56 };
+            out.push((MenuAction::EnemyBot(bot), (BTN_X + i as i32 * 62, 220, w, 20), label, c.enemy_bot == bot));
         }
         out.push((MenuAction::Start, (W / 2 - 150, 268, 140, 28), "START (ENTER)".into(), false));
         out.push((MenuAction::Quit, (W / 2 + 10, 268, 140, 28), "QUIT".into(), false));

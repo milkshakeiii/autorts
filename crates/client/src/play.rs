@@ -180,9 +180,16 @@ impl Summary {
 /// gets built and trained is the player's to decide.)
 pub const HUMAN_BOT: &str = "tactics3";
 
+/// The bot a player meets unless they choose another: the newest. (The
+/// player's own units stay with bot v3's tactical layer. What bot v4's adds
+/// is mostly word to its own building layer on whether its army is enough,
+/// and a player does the building; the two layers haven't been tried apart.)
+pub const NEWEST_BOT: &str = "v4";
+
 /// A bot's name as the player sees it.
 pub fn bot_title(name: &str) -> String {
     match name {
+        "v4" => "BOT V4".into(),
         "v3" => "BOT V3".into(),
         "v2" => "BOT V2".into(),
         "v1" => "BOT V1".into(),
@@ -1966,6 +1973,45 @@ mod tests {
         // The next match gets the next name.
         assert_eq!(autorts_bot::replay::next_name(&dir), "match-002");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The start screen offers the newest bot first, and it's the one chosen
+    /// until the player picks another. Every bot it offers exists, and the row
+    /// of them fits on the screen. (Henry, 2026-12-12, asked whether to add bot
+    /// v4 before he playtests: "Yes, add v4".)
+    #[test]
+    fn the_start_screen_offers_the_newest_bot_first() {
+        use crate::present::FB_W;
+        use crate::screens::{Choices, Menu, MenuAction};
+        let menu = Menu::new(std::path::Path::new("."), Choices::default());
+        let bots: Vec<_> = menu.buttons().into_iter().filter_map(|(a, r, label, chosen)| if let MenuAction::EnemyBot(b) = a { Some((b, r, label, chosen)) } else { None }).collect();
+        assert_eq!(bots.iter().map(|b| b.0).collect::<Vec<_>>(), [NEWEST_BOT, "v3", "v2", "v1", "v0", "ref0"]);
+        assert_eq!(bots.iter().filter(|b| b.3).map(|b| b.0).collect::<Vec<_>>(), [NEWEST_BOT], "the newest is chosen");
+        for (i, (bot, (x, _, w, _), label, _)) in bots.iter().enumerate() {
+            assert!(autorts_bot::BOTS.contains(bot), "no bot called {bot}");
+            assert!(crate::font::text_width(label) + 8 <= *w, "{label} doesn't fit its button");
+            assert!(x + w <= FB_W as i32 - 8, "{label} runs off the screen");
+            if let Some((_, (next, ..), ..)) = bots.get(i + 1) {
+                assert!(x + w < *next, "{label} overlaps the next");
+            }
+        }
+        // A match from the start screen as it opens is against it, with the
+        // player's own units run as ever. (So is one from the army-building
+        // screen's Play, or from `--play`.)
+        let (setup, me) = Choices::default().setup(7);
+        assert_eq!(setup.bots[2 - me as usize], NEWEST_BOT);
+        assert_eq!(setup.bots[me as usize - 1], HUMAN_BOT);
+        // And it plays: two minutes in, it has trained workers and built
+        // something.
+        let mut play = Play::from_setup(setup, me, None).expect("the bots exist");
+        let them = 3 - me;
+        let count = |p: &Play| (p.game.world.units.iter().filter(|u| u.owner == them).count(), p.game.buildings.iter().filter(|b| b.owner == them).count());
+        let (units, buildings) = count(&play);
+        for _ in 0..24 * 120 {
+            play.step();
+        }
+        let (units_now, buildings_now) = count(&play);
+        assert!(units_now > units && buildings_now > buildings, "{units} to {units_now} units, {buildings} to {buildings_now} buildings");
     }
 
     /// Which start the player gets is left to chance, and so is a faction chosen

@@ -12,9 +12,11 @@ for gaits the template gets wrong.
                                               # by side, walks by default ("first" for the first)
     python anim_ostrich.py loop DIR START [TEXT] SEED..  # /animate-pixminimax from a standing picture
                                               # (LOOP_START) back to itself, LOOP_TEXT[TEXT] in between, a seed each
-    python anim_ostrich.py act KIND.. [DIR ...] [rN]  # an attack, work, death or jump by /animate-pixminimax
-                                              # from each facing's standing picture (ACT_TEXT); default the 5
-    python anim_ostrich.py pairs KIND/DIR..   # previews/ostrich_act_redraws.gif: each one's first draw and r2
+    python anim_ostrich.py act KIND.. [DIR ...] [rN[sS] ..]  # an attack, work, death or jump by
+                                              # /animate-pixminimax from each facing's standing picture (ACT_TEXT);
+                                              # default the 5; rN the text, sS a seed (r3s1), each tag in its thread
+    python anim_ostrich.py pairs KIND/DIR.. [TAG ..]  # previews/ostrich_act_redraws.gif: each one's first draw
+                                              # and r2; given tags ("first" for the first), ostrich_<kind>_redraws.gif
     python anim_ostrich.py fetch              # download the character's ZIP
     python anim_ostrich.py gif KIND           # previews/ostrich_<kind>.gif, all eight facings, the west side flipped
     python anim_ostrich.py team KIND          # the team colour's pixels in each facing's frames (does it flicker?)
@@ -245,6 +247,47 @@ ACT_TEXT.update({
                      "on its two long legs, springs up high with its legs tucked under it, then lands and straightens "
                      "up back to the starting pose; " + FOLDED + "; it stays on the same spot"),
 })
+# Henry, of the six in all eight facings: "good news: they all pass except the north and south kick, which need to
+# kick straight but they kick sideways". So the kicks facing south and north are drawn again from three more texts
+# (r3 to r5), each with seeds 1 and 2 (r3s1 is r3's text, seed 1). The texts are Claude's. They name no side, since
+# r2's "not to either side" still kicked to one side facing north (design/rigging.md: "A "not" doesn't help"), and
+# say where the foot goes on the picture: facing south at the viewer, its toes and sole growing as they come closer;
+# facing north forward, hidden in front of its body (r3), snapped forward in front of its chest (r4), or kicked high
+# so the foot shows above its back (r5).
+ACT_TEXT.update({
+    "melee_r3_south": ("kicks at the viewer: it lifts one leg with the knee bent high in front of its belly, in the "
+                       "middle of the picture under its beak, then thrusts that foot straight out at the viewer, its "
+                       "long toes and the sole of its foot pointing at the viewer and showing bigger as they come "
+                       "closer, then pulls the leg back, sets the foot down where it stood and returns to the "
+                       "starting pose; its body leans back a little as it kicks; " + FOLDED + "; it stays on the "
+                       "same spot"),
+    "melee_r4_south": ("does a front kick toward the viewer, like a karate front kick seen from in front: it raises "
+                       "one knee up in front of its chest, then snaps that lower leg out toward the viewer, so its "
+                       "foot is the nearest thing to the viewer, low in the middle of the picture, below its beak and "
+                       "in front of its other foot; then it pulls the foot back, sets it down where it stood and "
+                       "returns to the starting pose; " + FOLDED + "; it stays on the same spot"),
+    "melee_r5_south": ("leans its body and its long neck back, away from the viewer, lifts one leg up high in front "
+                       "of its body and kicks that foot straight out at the viewer, the foot moving down the middle "
+                       "of the picture, its toes pointing at the viewer; then it lowers the leg, sets the foot down "
+                       "where it stood, straightens up and returns to the starting pose; " + FOLDED + "; it stays on "
+                       "the same spot"),
+    "melee_r3_north": ("kicks forward, away from the viewer: it rocks its body back toward the viewer and lifts one "
+                       "leg forward under its body, so that leg looks shorter on the picture and its foot goes up the "
+                       "picture, hidden in front of its body, then kicks it forward and pulls it back, sets the foot "
+                       "down where it stood and returns to the starting pose; the other leg stays planted; " + FOLDED +
+                       "; it stays on the same spot"),
+    "melee_r4_north": ("does a front kick away from the viewer, like a karate front kick seen from behind: it raises "
+                       "one knee forward in front of its body, its body leaning back toward the viewer and its long "
+                       "neck pulling back, then snaps that lower leg forward, away from the viewer, up the picture, "
+                       "in front of its chest, then pulls it back, sets the foot down where it stood and returns to "
+                       "the starting pose; " + FOLDED + "; it stays on the same spot"),
+    "melee_r5_north": ("kicks high, straight ahead and up the picture: it lifts one leg forward and kicks that foot "
+                       "up high in front of it, so the foot shows above its back, just below its neck, in the middle "
+                       "of the picture, its body leaning back toward the viewer; then it brings the leg back down, "
+                       "sets the foot down where it stood and returns to the starting pose; " + FOLDED + "; it stays "
+                       "on the same spot"),
+})
+ACT_TAG = re.compile(r"(r\d+)(?:s(\d+))?$")  # r3s1: the text r3, seed 1
 ACT_KINDS = ("melee", "ranged", "special", "work", "death", "jump")
 ACT_POSE = "standing still on its two long legs, its two short wings folded at its sides"
 ACT_CANVAS = 96
@@ -265,13 +308,17 @@ def act(kind: str, d: str, tag: str = "") -> Path:
     """One action facing d: ACT_FACES then ACT_TEXT (<kind>[_<tag>]_<d>, else <kind>[_<tag>]), 8 frames, ending on
     the standing picture unless it's a death. The frames go to ACTS/<kind>[_<tag>]/<d>/."""
     name = kind + (f"_{tag}" if tag else "")
-    text = ACT_TEXT.get(f"{name}_{d}") or ACT_TEXT.get(name) or ACT_TEXT[kind]
+    m = ACT_TAG.match(tag)
+    tname = kind + (f"_{m.group(1)}" if m else "")
+    text = ACT_TEXT.get(f"{tname}_{d}") or ACT_TEXT.get(tname) or ACT_TEXT[kind]
     first = act_start(d)
     body = {"first_frame": pl.b64(first), "description": ACT_FACES[d] + text, "frame_count": 8,
             "no_background": True, "direction": d, "view": "high top-down", "subject_description": LOOP_SUBJECT,
             "initial_pose": ACT_POSE}
     if kind != "death":
         body["last_frame"] = pl.b64(first)
+    if m and m.group(2):
+        body["seed"] = int(m.group(2))
     for attempt in range(60):  # wait out a full queue, as the 2x2 beetle's clips do
         try:
             r = pl.post("/animate-pixminimax", body, estimate=2, tag=f"ostrich_{name}_{d}")
@@ -289,11 +336,11 @@ def act(kind: str, d: str, tag: str = "") -> Path:
     return out
 
 
-def acts(kinds: list[str], directions: list[str] | None = None, tag: str = "") -> None:
+def acts(kinds: list[str], directions: list[str] | None = None, tags: list[str] | None = None) -> None:
     from concurrent.futures import ThreadPoolExecutor
-    jobs = [(k, d) for k in kinds for d in directions or DIRS5]
-    with ThreadPoolExecutor(min(5, len(jobs))) as ex:
-        for out in ex.map(lambda kd: act(kd[0], kd[1], tag), jobs):
+    jobs = [(k, d, t) for k in kinds for d in directions or DIRS5 for t in tags or [""]]
+    with ThreadPoolExecutor(min(6, len(jobs))) as ex:
+        for out in ex.map(lambda kdt: act(*kdt), jobs):
             print(out, len(list(out.glob("*.png"))), "frames")
     print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
@@ -333,6 +380,15 @@ USE.update({k: {"*": ""} for k in ACT_KINDS})
 # point to one side. Claude's picks: r2 for those three, the first for the kicks and the south wing shot, the
 # clearer kicks and the steadier aim.
 USE["ranged"]["north"] = USE["special"]["north"] = USE["jump"]["east"] = "r2"
+# Claude's read of the kicks drawn again facing south and north (pairs melee/south melee/north first r3s1 ..,
+# previews/ostrich_melee_redraws.gif). Facing south none kicks dead straight at the viewer: r4s2 keeps its body
+# square, lifts its knee and thrusts the foot down and out at a slant to the picture's right; r3s1 and r3s2 grow a
+# huge foot sole beside its body on the right; r4s1 twists its body and crosses its leg; r5s1 and r5s2 lean and kick
+# out to the right. Facing north r5s2 keeps its body square and the foot rises above its back, just right of its neck
+# (frames 4 and 5); r3s1 lifts the leg out of sight behind its body and stands on one leg, straight but slight; r3s2
+# the same with a dark foot; r4s1 and r4s2 twist the body; r5s1 kicks out to the left before and after the foot
+# shows above its back. Claude's picks, for Henry to judge in motion: r4s2 facing south, r5s2 facing north.
+USE["melee"]["south"], USE["melee"]["north"] = "r4s2", "r5s2"
 # Henry, of the walk in all eight facings (gif walk): "Walk passes".
 DRAWN_AS: dict = {}
 GIFS = {"walk": ("walk: south the template, east and north from text, the diagonals back to their standing pictures",
@@ -555,17 +611,21 @@ def gif(kind: str, scale: int = 4, hold: int = 5) -> Path | None:
     return p
 
 
-def pairs(items: list[tuple[str, str]], tags: tuple[str, ...] = ("", "r2"), scale: int = 3, hold: int = 5) -> Path:
-    """Each (kind, facing)'s draws side by side, a row each: previews/ostrich_act_redraws.gif."""
-    C, TOP, PAD = ACT_CANVAS * scale, 20, 6
+def pairs(items: list[tuple[str, str]], tags: tuple[str, ...] = ("", "r2"), scale: int = 3, hold: int = 5,
+          margin: int = 0) -> Path:
+    """Each (kind, facing)'s draws side by side, a row each: previews/ostrich_act_redraws.gif, or given other tags
+    ostrich_<kind>_redraws.gif. margin: px cut from each side of the canvas."""
+    C, TOP, PAD = (ACT_CANVAS - 2 * margin) * scale, 20, 6
     cells = []
     for k, d in items:
         for t in tags:
             anim = act_frames(k, t, d)
             held = np.asarray(Image.open(act_start(d)).convert("RGBA"))
+            if margin:
+                anim, held = [f[margin:-margin, margin:-margin] for f in anim], held[margin:-margin, margin:-margin]
             cells.append((f"{k} {d}: {t or 'first'}", [held] * hold + anim * 2 + [anim[-1]] * (10 if k == "death" else 0)))
     n = max(len(s) for _, s in cells)
-    cols = 2 * len(tags)
+    cols = 2 * len(tags) if len(tags) <= 2 else len(tags)
     rows = (len(cells) + cols - 1) // cols
     big = ck.soldier.font(15)
     out = []
@@ -580,7 +640,8 @@ def pairs(items: list[tuple[str, str]], tags: tuple[str, ...] = ("", "r2"), scal
             b = ck.up(seq[min(t, len(seq) - 1)], scale)
             im.paste(b, (x0, y0 + TOP), b)
         out.append(im)
-    p = HERE / "previews" / "ostrich_act_redraws.gif"
+    p = HERE / "previews" / ("ostrich_act_redraws.gif" if tags == ("", "r2") else
+                             f"ostrich_{'_'.join(sorted({k for k, _ in items}))}_redraws.gif")
     ck.save_gif(out, p, 1000 // ck.FPS)
     print(p, out[0].size, len(out), "frames")
     return p
@@ -609,8 +670,11 @@ if __name__ == "__main__":
      "compare": lambda: (compare(args[1], args[2:], kind=args[0]) if args[0] in GIFS else compare(args[0], args[1:])),
      "walks": lambda: walks([a for a in args if a in P.DIRS8], [a for a in args if REROLL.match(a)]),
      "act": lambda: acts([a for a in args if a in ACT_KINDS], [a for a in args if a in P.DIRS8] or None,
-                         next((a for a in args if REROLL.match(a)), "")),
-     "pairs": lambda: pairs([tuple(a.split("/")) for a in args]),
+                         [a for a in args if ACT_TAG.match(a)] or None),
+     "pairs": lambda: pairs([tuple(a.split("/")) for a in args if "/" in a],
+                            *([tuple("" if a == "first" else a for a in args if "/" not in a)]
+                              if any("/" not in a for a in args) else []),
+                            **({"margin": 12} if any("/" not in a for a in args) else {})),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0]),
      "team": lambda: team(args[0]), "loop": lambda: loops(args[0], args[1], [int(a) for a in args[2:] if a.isdigit()],
                                           next((a for a in args[2:] if a in LOOP_TEXT), ""))}.get(cmd, lambda: print(__doc__))()

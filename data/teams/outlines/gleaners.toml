@@ -1,0 +1,134 @@
+# Gleaners: Legion, with a worker that takes matter straight from the node,
+# twelve to a node. Made to break the points rules: draft 4 priced sharing a
+# node at a fifth more gathering points at most, and one base kept every
+# worker the team could make busy. Under draft 5 sharing counts in what the
+# worker costs and how long it takes to make.
+
+[faction]
+name = "Gleaners"
+
+[[unit]]
+id = "laborer"
+name = "Laborer"
+health = 45
+start_count = 4
+attack = [{ type = "melee", damage = 4, cooldown = 1, range = 0.5, targets = "ground" }]
+ability = [
+  { kind = "build", name = "Build", mode = "stays", buildings = ["citadel", "quarters", "well", "garrison", "forge", "chapel", "stable", "workshop", "watchtower"] },
+  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "multiples_ok", max_per_node = 12, deposit = "instant", rate = 1.15 },
+  { kind = "gather", name = "Gather energy", resource = "energy", sharing = "one_per_node", deposit = "carry_back", amount = 8, time = 2.6, at = "well" },
+]
+
+[[unit]]
+id = "swordsman"
+name = "Swordsman"
+health = 120
+defenses = { melee = 25, ranged = 25, special = 0 }
+speed = 3.2
+attack = [{ type = "melee", damage = 9, cooldown = 0.9, range = 0.5, targets = "ground" }]
+
+[[unit]]
+id = "archer"
+name = "Archer"
+health = 45
+attack = [{ type = "ranged", damage = 9, cooldown = 0.9, range = 5.5, targets = "both" }]
+
+[[unit]]
+id = "cleric"
+name = "Cleric"
+health = 60
+mana = { start = 50, max = 150, regen = 0.75 }
+sight = 8
+attack = []
+ability = [{ kind = "heal", name = "Mend", health_per_mana = 2, amount = 6, cooldown = 0.5, range = 1.5 }]
+
+[[unit]]
+id = "rider"
+name = "Rider"
+health = 380
+defenses = { melee = 25, ranged = 25, special = 10 }
+speed = 4.6
+sprite = "beetle2"
+supply = 2
+attack = [{ type = "melee", damage = 34, cooldown = 1.0, range = 0.5, targets = "ground" }]
+
+[[unit]]
+id = "ballista"
+name = "Ballista"
+health = 240
+speed = 2.2
+sight = 9
+sprite = "beetle2"
+supply = 2
+attack = [{ type = "ranged", damage = 100, cooldown = 2.4, range = 9, min_range = 2, targets = "ground" }]
+
+[[building]]
+id = "citadel"
+name = "Citadel"
+hp = 1500
+size = [4, 3]
+sight = 10
+supply_provided = 10
+dropoff = ["matter", "energy"]
+trains = ["laborer"]
+start_count = 1
+
+[[building]]
+id = "quarters"
+name = "Quarters"
+hp = 500
+supply_provided = 8
+
+[[building]]
+id = "well"
+name = "Well"
+hp = 600
+size = [2, 2]
+on_node = "energy"
+
+[[building]]
+id = "garrison"
+name = "Garrison"
+size = [4, 3]
+trains = ["swordsman", "archer"]
+
+[[building]]
+id = "forge"
+name = "Forge"
+hp = 800
+requires = ["garrison"]
+research = [
+  { id = "sharp_steel", name = "Sharp Steel", levels = 2, effects = [{ units = ["swordsman", "rider"], stat = "damage", add = 2 }, { units = ["archer"], stat = "damage", add = 1 }] },
+  { id = "plate", name = "Plate", levels = 2, effects = [{ units = ["swordsman", "rider", "archer"], stat = "defense", add = 8 }] },
+]
+
+[[building]]
+id = "chapel"
+name = "Chapel"
+hp = 700
+requires = ["garrison"]
+trains = ["cleric"]
+
+[[building]]
+id = "stable"
+name = "Stable"
+size = [4, 3]
+requires = ["forge"]
+trains = ["rider"]
+
+[[building]]
+id = "workshop"
+name = "Workshop"
+size = [4, 3]
+requires = ["forge"]
+trains = ["ballista"]
+
+[[building]]
+id = "watchtower"
+name = "Watchtower"
+hp = 300
+size = [2, 2]
+sight = 8
+requires = ["garrison"]
+detection = true
+attack = [{ type = "ranged", damage = 9, cooldown = 1.0, range = 6, targets = "both" }]

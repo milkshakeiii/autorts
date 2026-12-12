@@ -222,7 +222,8 @@ fn run(base: &Game, me: u8, mine: &Side, theirs: &Side, seconds: u32, skilled: b
             .sum();
         units + buildings
     };
-    let alive = |g: &Game, owner: u8| g.world.units.iter().any(|u| u.owner == owner && !g.combat_kinds[u.kind].attacks.is_empty()) || g.buildings.iter().any(|b| b.owner == owner);
+    // (A unit that only strikes in another form counts before it's switched.)
+    let alive = |g: &Game, owner: u8| g.world.units.iter().any(|u| u.owner == owner && crate::intel::fights(g, u.kind)) || g.buildings.iter().any(|b| b.owner == owner);
     let mut quiet = 0;
     let mut before = (left(&g, 0), left(&g, 1));
     for t in 0..seconds * TICKS_PER_SECOND {

@@ -14,7 +14,7 @@ attack = [{ type = "melee", damage = 4, cooldown = 1, range = 0.5, targets = "gr
 ability = [
   { kind = "build", name = "Build", mode = "stays", buildings = ["citadel", "quarters", "well", "garrison", "forge", "chapel", "stable", "workshop", "watchtower"] },
   { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "carry_back", amount = 8, time = 3 },
-  { kind = "gather", name = "Gather energy", resource = "energy", sharing = "one_per_node", deposit = "carry_back", amount = 8, time = 1.5, at = "well" },
+  { kind = "gather", name = "Gather energy", resource = "energy", sharing = "one_per_node", deposit = "carry_back", amount = 8, time = 2.6, at = "well" },
 ]
 
 [[unit]]

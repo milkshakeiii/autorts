@@ -24,7 +24,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 71
+matter = 72
 
 [unit.socket]
 max = 105.0
@@ -272,7 +272,7 @@ name = "U-238 Shells"
 time = 63.0
 
 [building.research.cost]
-matter = 150
+matter = 192
 energy = 150
 
 [[building.research.effects]]

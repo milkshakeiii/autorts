@@ -88,6 +88,11 @@ pub struct WeakenRef {
 pub struct GatherLevers {
     pub trip_tiles: f64,
     pub share_bonus: f64,
+    /// A gatherer's minimums (draft 5): the minimal kit's worker's cost,
+    /// build time and supply, x its gathering speed / that worker's.
+    pub worker_cost: f64,
+    pub worker_time: f64,
+    pub worker_supply: f64,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -125,6 +130,9 @@ pub struct Discounts {
     pub time_min_floor: f64,
     pub time_exponent: f64,
     pub depth_step: f64,
+    /// A research's minimum cost (draft 5): 1 resource per raw point it adds
+    /// to this many resources' worth of the unit it helps most.
+    pub research_army: f64,
 }
 
 /// The levers: `data/points.toml`.
@@ -163,6 +171,12 @@ pub struct Levers {
     /// Socket mode: the share of its raw points each copy in play at the
     /// start counts in its socket (Henry, 2026-12-09).
     pub start_share: f64,
+    /// The most a free-form team may have in play at the start (draft 5):
+    /// gatherers whose speeds, each / the minimal kit's worker's, add up to
+    /// `start_gatherers`; and of everything else, `start_rest` resources'
+    /// worth, each thing counted at its minimum cost.
+    pub start_gatherers: f64,
+    pub start_rest: f64,
     pub ability: AbilityPoints,
     pub roles: Roles,
     pub discounts: Discounts,
@@ -376,6 +390,39 @@ fn gather_rate(l: &Levers, a: &Ability, speed: f64) -> f64 {
     finite(base * share)
 }
 
+/// The reference a gathering ability is measured against: the minimal kit's
+/// worker's, for the same resource.
+fn gather_reference<'a>(l: &'a Levers, a: &Ability) -> Option<&'a Ability> {
+    match a {
+        Ability::Gather { resource: crate::data::Resource::Matter, .. } => Some(&l.reference.matter),
+        Ability::Gather { resource: crate::data::Resource::Energy, .. } => Some(&l.reference.energy),
+        _ => None,
+    }
+}
+
+/// How fast a unit gathers / how fast the minimal kit's worker does, for
+/// whichever resource it gathers fastest. 0 for a unit that doesn't gather.
+pub fn gather_ratio(l: &Levers, u: &Unit) -> f64 {
+    let mut ratio = 0.0f64;
+    for a in &u.abilities {
+        let Some(reference) = gather_reference(l, a) else { continue };
+        let r0 = gather_rate(l, reference, l.reference.worker_speed);
+        if r0 > 0.0 {
+            ratio = ratio.max(gather_rate(l, a, u.speed) / r0);
+        }
+    }
+    finite(ratio)
+}
+
+/// A gatherer's minimums (draft 5): the minimal kit's worker's cost, build
+/// time and supply, x how fast it gathers / how fast that worker does. The
+/// supply is in whole half-steps, rounded down, so a worker a little quicker
+/// than the kit's doesn't take half as much again.
+pub fn gatherer_floors(l: &Levers, u: &Unit) -> Floors {
+    let ratio = gather_ratio(l, u);
+    Floors { resources: finite(l.gather.worker_cost * ratio), time: finite(l.gather.worker_time * ratio), supply: finite((l.gather.worker_supply * ratio * 2.0 + 1e-9).floor() / 2.0), spread: false }
+}
+
 // ---- A faction's tech tree ----
 
 /// What the rules need to know about a faction's wires.
@@ -577,11 +624,8 @@ pub fn ability_part(l: &Levers, u: &Unit, a: &Ability, combat: f64) -> (f64, f64
     // Its numbers count: x its power / the reference's.
     let k = power_ratio(l, a, u.mana.as_ref(), u.health, window);
     match a {
-        Ability::Gather { resource, .. } => {
-            let reference = match resource {
-                crate::data::Resource::Matter => &l.reference.matter,
-                crate::data::Resource::Energy => &l.reference.energy,
-            };
+        Ability::Gather { .. } => {
+            let reference = gather_reference(l, a).expect("a gathering ability has a reference");
             let r0 = gather_rate(l, reference, l.reference.worker_speed);
             let r1 = gather_rate(l, a, u.speed);
             (l.roles.gather_per_resource * if r0 > 0.0 { r1 / r0 } else { 1.0 }, 0.0)
@@ -673,6 +717,14 @@ pub enum Flag {
     Abilities { have: u32, allowed: u32, depth: u32 },
     /// In play at the start, with more combat points than that allows.
     FightsAtStart { combat: f64, most: f64 },
+    /// A gatherer in play at the start, on a free-form team whose gatherers
+    /// start out gathering faster than is allowed (draft 5): their speeds,
+    /// each / the minimal kit's worker's, added up.
+    StartGathers { speed: f64, most: f64 },
+    /// In play at the start, on a free-form team that starts with more
+    /// besides its gatherers than is allowed (draft 5): each thing at its
+    /// minimum cost.
+    StartTooBig { worth: f64, most: f64 },
     /// A note: in play from the start.
     StartsInPlay,
     /// A note: research that unlocks a unit, priced with the unit.
@@ -698,6 +750,8 @@ impl std::fmt::Display for Flag {
             Flag::Hp { have, min } => write!(f, "HP {have:.0} < {min:.0}"),
             Flag::Abilities { have, allowed, depth } => write!(f, "{have} special abilities, {allowed} allowed at depth {depth}"),
             Flag::FightsAtStart { combat, most } => write!(f, "starts in play with combat {combat:.0} > {most:.0}"),
+            Flag::StartGathers { speed, most } => write!(f, "the team starts out gathering as fast as {speed:.1} plain workers > {most:.1}"),
+            Flag::StartTooBig { worth, most } => write!(f, "besides gatherers, the team starts with {worth:.0} resources' worth in play > {most:.0}"),
             Flag::StartsInPlay => write!(f, "starts in play"),
             Flag::UnlocksUnit => write!(f, "unlocks a unit (priced with the unit)"),
             Flag::ImprovesNothing => write!(f, "improves nothing priced yet"),
@@ -717,13 +771,38 @@ pub struct Discount {
     pub min_time: f64,
 }
 
+/// Minimums that don't come from an item's own points (draft 5): a
+/// gatherer's, from how fast it gathers, and a research's, from the army it
+/// improves. Each is used if it's more than the minimum from the points.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Floors {
+    /// Matter and energy together.
+    pub resources: f64,
+    pub supply: f64,
+    pub time: f64,
+    /// Whether what `resources` adds is spread over matter and energy in the
+    /// proportion of the minimums from the points (research), or is all
+    /// matter (a gatherer).
+    pub spread: bool,
+}
+
 /// `supply` is `None` for buildings and research, and for units that give
 /// supply (Claude's reading: a supply giver isn't held to a supply minimum).
 #[allow(clippy::too_many_arguments)]
-pub fn discounts(l: &Levers, raw: f64, ab_raw: f64, cost: Cost, supply: Option<f64>, time: f64, depth: u32, flags: &mut Vec<Flag>) -> Discount {
+pub fn discounts(l: &Levers, raw: f64, ab_raw: f64, cost: Cost, supply: Option<f64>, time: f64, depth: u32, floors: &Floors, flags: &mut Vec<Flag>) -> Discount {
     let d = &l.discounts;
-    let min_matter = (raw - ab_raw) * d.resource_per_point;
-    let min_energy = ab_raw * d.resource_per_point;
+    let mut min_matter = (raw - ab_raw) * d.resource_per_point;
+    let mut min_energy = ab_raw * d.resource_per_point;
+    let from_points = min_matter + min_energy;
+    if floors.resources > from_points {
+        if floors.spread && from_points > 0.0 {
+            let k = floors.resources / from_points;
+            min_matter *= k;
+            min_energy *= k;
+        } else {
+            min_matter += floors.resources - from_points;
+        }
+    }
     let total_min = min_matter + min_energy;
     let total = cost.total() as f64;
     // Costs are whole numbers: under the minimum means under it once rounded.
@@ -737,7 +816,7 @@ pub fn discounts(l: &Levers, raw: f64, ab_raw: f64, cost: Cost, supply: Option<f
     let mut d_sup = 1.0;
     let mut min_supply = None;
     if let Some(supply) = supply {
-        let s_min = d.supply_min_floor.max(raw * d.supply_min_per_point);
+        let s_min = d.supply_min_floor.max(raw * d.supply_min_per_point).max(floors.supply);
         min_supply = Some(s_min);
         if supply + 1e-9 < s_min {
             flags.push(Flag::Supply { have: supply, min: s_min });
@@ -745,7 +824,7 @@ pub fn discounts(l: &Levers, raw: f64, ab_raw: f64, cost: Cost, supply: Option<f
             d_sup = (s_min / supply).powf(d.supply_exponent);
         }
     }
-    let t_min = d.time_min_floor.max(raw * d.time_min_per_point);
+    let t_min = d.time_min_floor.max(raw * d.time_min_per_point).max(floors.time);
     let mut d_time = 1.0;
     if time + 1e-9 < t_min {
         flags.push(Flag::Time { have: time, min: t_min });
@@ -830,6 +909,11 @@ pub struct Report {
     /// What's in play at the start, by what it would cost to buy (Henry,
     /// 2026-12-07: "a cost added to the team points directly").
     pub team_start: f64,
+    /// How fast the gatherers in play at the start gather, in the minimal
+    /// kit's workers; and what else is in play at the start, in resources,
+    /// each thing at its minimum cost.
+    pub start_gathers: f64,
+    pub start_rest: f64,
 }
 
 impl Report {
@@ -861,7 +945,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
         let supply = if u.supply_provided > 0.0 { None } else { Some(u.supply) };
         let (cost, time) = tree.full_cost(&u.id);
         let mut flags = Vec::new();
-        let discount = discounts(l, raw, ab, cost, supply, time, depth, &mut flags);
+        let discount = discounts(l, raw, ab, cost, supply, time, depth, &gatherer_floors(l, u), &mut flags);
         let n_sp = special_abilities(u) as u32;
         if let Some(allowed) = l.abilities_allowed(depth)
             && n_sp > allowed
@@ -917,7 +1001,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
         let depth = tree.building_depth(&b.id);
         let time = b.hp * rules.building_seconds_per_hp;
         let mut flags = Vec::new();
-        let discount = discounts(l, raw, ab, b.cost, None, time, depth, &mut flags);
+        let discount = discounts(l, raw, ab, b.cost, None, time, depth, &Floors::default(), &mut flags);
         for fl in &mut flags {
             if let Flag::Time { min, .. } = *fl {
                 *fl = Flag::Hp { have: b.hp, min: min / rules.building_seconds_per_hp };
@@ -948,6 +1032,36 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
             levels: 1,
         });
     }
+    // What's in play at the start. A free-form team may start with no more
+    // than the levers allow (draft 5): its gatherers by how fast they gather,
+    // everything else by its minimum cost. What's over breaks the rule. (A
+    // template fixes how many of each start in play, so its teams aren't
+    // held to it.)
+    let starts: Vec<(u32, f64)> = items
+        .iter()
+        .map(|i| match i.kind {
+            Kind::Unit => f.unit(&i.id).map_or((0, 0.0), |u| (u.start_count, gather_ratio(l, u))),
+            Kind::Building => (f.building(&i.id).map_or(0, |b| b.start_count), 0.0),
+            Kind::Research => (0, 0.0),
+        })
+        .collect();
+    let start_gathers: f64 = starts.iter().map(|&(n, ratio)| n as f64 * ratio).sum();
+    let start_rest: f64 = items.iter().zip(&starts).filter(|(_, s)| s.1 == 0.0).map(|(i, s)| s.0 as f64 * (i.discount.min_matter + i.discount.min_energy)).sum();
+    let socketed = f.faction.template.is_some() || f.units.iter().any(|u| u.socket.is_some()) || f.buildings.iter().any(|b| b.socket.is_some() || b.research.iter().any(|r| r.socket.is_some()));
+    if !socketed {
+        for (i, &(n, ratio)) in starts.iter().enumerate() {
+            if n > 0 && ratio > 0.0 && start_gathers > l.start_gatherers + 1e-9 {
+                items[i].flags.push(Flag::StartGathers { speed: start_gathers, most: l.start_gatherers });
+            }
+            if n > 0 && ratio == 0.0 && start_rest.round() > l.start_rest {
+                items[i].flags.push(Flag::StartTooBig { worth: start_rest, most: l.start_rest });
+            }
+        }
+    }
+    // What each unit costs, or its minimum if that's more (a cost under its
+    // minimum isn't allowed, and rises to it).
+    let paid_for: BTreeMap<String, f64> =
+        items.iter().filter(|i| i.kind == Kind::Unit).map(|i| (i.id.clone(), (i.cost.total() as f64).max(i.discount.min_matter + i.discount.min_energy).max(1.0))).collect();
     for b in &f.buildings {
         for r in &b.research {
             let levels = r.levels.max(1);
@@ -955,6 +1069,8 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
             let mut ab = 0.0;
             let mut touched = Vec::new();
             let researched: BTreeSet<&str> = [r.id.as_str()].into();
+            // The most it adds to a unit for each resource the unit costs.
+            let mut most_per_resource = 0.0f64;
             for u in &f.units {
                 if tree.free(u) && !tree.form_of.iter().any(|(fid, _)| *fid == u.id) {
                     continue;
@@ -966,8 +1082,17 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
                     raw += d;
                     ab += (na - ba).max(0.0);
                     touched.push(u.id.clone());
+                    // (A form goes by the unit it's a form of.)
+                    let of = tree.form_of.iter().find(|(fid, _)| *fid == u.id).map_or(u.id.as_str(), |(_, of)| *of);
+                    let paid = paid_for.get(of).copied().unwrap_or(1.0);
+                    most_per_resource = most_per_resource.max(d / paid);
                 }
             }
+            // Its minimums (draft 5): it pays off on every one of the units
+            // it improves, so it costs at least what it adds to an army of
+            // them, and takes as long as that many points would.
+            let army = finite(l.discounts.research_army * most_per_resource * l.discounts.resource_per_point);
+            let floors = Floors { resources: army, supply: 0.0, time: army * l.discounts.time_min_per_point, spread: true };
             let tri = (levels - 1) * levels / 2;
             let cost = Cost {
                 matter: r.cost.matter.saturating_mul(levels).saturating_add(r.cost_per_level.matter.saturating_mul(tri)),
@@ -976,7 +1101,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
             let depth = tree.building_depth(&b.id) + 1;
             let time = r.time * levels as f64;
             let mut flags = Vec::new();
-            let discount = discounts(l, raw, ab, cost, None, time, depth, &mut flags);
+            let discount = discounts(l, raw, ab, cost, None, time, depth, &floors, &mut flags);
             if raw == 0.0 {
                 flags.push(if tree.comes_from.values().any(|(_, res)| *res == Some(r.id.as_str())) { Flag::UnlocksUnit } else { Flag::ImprovesNothing });
             }
@@ -1008,7 +1133,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
     let in_play: f64 = f.units.iter().map(|u| u.start_count as f64 * tree.full_cost(&u.id).0.total() as f64).sum::<f64>()
         + f.buildings.iter().map(|b| b.start_count as f64 * b.cost.total() as f64).sum::<f64>();
     let team_start = l.start_per_resource * in_play;
-    Report { items, team: team_items + team_start, team_items, team_start }
+    Report { items, team: team_items + team_start, team_items, team_start, start_gathers, start_rest }
 }
 
 /// A building's combat, roles and abilities, before discounts. `trains`:
@@ -1184,9 +1309,11 @@ mod tests {
         // The items' part was 367 and 315 in the first draft; gathering speed,
         // spells' numbers and so on (2026-12-07) moved it a little, each unit's circle
         // coming from its sprite (2026-12-11) a little more, and what's in play at the
-        // start adds 60 to each.
-        assert!((t.team_items - 356.0).abs() < 1.0, "Terran {}", t.team_items);
-        assert!((z.team_items - 307.0).abs() < 1.0, "Zerg {}", z.team_items);
+        // start adds 60 to each. Draft 5 (2026-12-12) measures a worker's trip over
+        // 5 tiles, and a research that costs less than its new minimum is no longer
+        // discounted for costing more than its points.
+        assert!((t.team_items - 357.4).abs() < 1.0, "Terran {}", t.team_items);
+        assert!((z.team_items - 316.0).abs() < 1.0, "Zerg {}", z.team_items);
         assert!((t.team_start - 60.0).abs() < 1e-9 && (z.team_start - 60.0).abs() < 1e-9);
         assert_eq!(t.team, t.team_items + t.team_start);
         let lurker = z.item(Kind::Unit, "lurker").unwrap();
@@ -1304,6 +1431,136 @@ mod tests {
         // The reference versions get exactly the points the lab measured.
         let medic = report(&l, &base, &rules).items.into_iter().find(|i| i.id == "medic").unwrap();
         assert!((medic.abilities - l.ability.heal).abs() < 1e-6, "{}", medic.abilities);
+    }
+
+    /// Draft 5: a gatherer costs, takes as long to make and takes as much
+    /// supply as its gathering is worth, by the minimal kit's worker. (Under
+    /// draft 4 a worker that gathered only matter cost 37 and took 3.7 s,
+    /// and its team beat teams with half as many points again.)
+    #[test]
+    fn a_gatherer_is_no_cheaper_than_the_kits_worker_for_its_speed() {
+        let l = Levers::standard();
+        let rules = Rules::parse(RULES_TOML).unwrap();
+        let cost_flags = |it: &Item| it.flags.iter().filter(|x| matches!(x, Flag::Matter { .. } | Flag::Energy { .. } | Flag::Supply { .. } | Flag::Time { .. })).count();
+        // The kit's own worker is exactly at its minimums.
+        let kit = crate::edit::minimal_kit();
+        let rep = report(&l, &kit, &rules);
+        let w = rep.item(Kind::Unit, "worker").unwrap();
+        assert_eq!(cost_flags(w), 0, "{:?}", w.flags);
+        assert!((w.discount.min_matter - 60.0).abs() < 1e-6 && (w.discount.min_time - 12.0).abs() < 1e-6 && w.discount.min_supply == Some(1.0), "{:?}", w.discount);
+        assert!((w.discount.mult - 1.0).abs() < 1e-9, "at its minimums it's not discounted: {:?}", w.discount);
+        // A cheaper, quicker, smaller one isn't allowed, and rises to them.
+        let mut cheap = kit.clone();
+        {
+            let u = cheap.units.iter_mut().find(|u| u.id == "worker").unwrap();
+            (u.cost.matter, u.build_time, u.supply) = (37, 3.7, 0.5);
+        }
+        assert_eq!(cost_flags(report(&l, &cheap, &rules).item(Kind::Unit, "worker").unwrap()), 3);
+        snap_costs(&l, &mut cheap, &rules);
+        let u = cheap.unit("worker").unwrap();
+        assert_eq!((u.cost.matter, u.build_time, u.supply), (60, 12.0, 1.0));
+        // One that carries twice as much a trip is worth two of them.
+        let mut fast = kit.clone();
+        for a in &mut fast.units.iter_mut().find(|u| u.id == "worker").unwrap().abilities {
+            if let Ability::Gather { amount: Some(am), .. } = a {
+                *am *= 2.0;
+            }
+        }
+        snap_costs(&l, &mut fast, &rules);
+        let u = fast.unit("worker").unwrap();
+        assert_eq!((u.cost.matter, u.build_time, u.supply), (120, 24.0, 2.0));
+        // One a tenth quicker costs a tenth more, and no more supply.
+        let mut quick = kit.clone();
+        for a in &mut quick.units.iter_mut().find(|u| u.id == "worker").unwrap().abilities {
+            if let Ability::Gather { amount: Some(am), .. } = a {
+                *am *= 1.1;
+            }
+        }
+        snap_costs(&l, &mut quick, &rules);
+        let u = quick.unit("worker").unwrap();
+        assert_eq!((u.cost.matter, u.supply), (66, 1.0));
+    }
+
+    /// Draft 5: a research pays off on every one of the units it improves,
+    /// so it costs at least what it adds to an army of them. (Under draft 4
+    /// one that doubled a 29-matter unit's damage cost 14 matter.)
+    #[test]
+    fn a_research_costs_what_it_adds_to_an_army() {
+        let l = Levers::standard();
+        let rules = Rules::parse(RULES_TOML).unwrap();
+        let mut f = crate::edit::minimal_kit();
+        let soldier = crate::edit::new_unit(&mut f);
+        let hall = f.buildings[0].id.clone();
+        let rid = crate::edit::new_research(&mut f, &hall).unwrap();
+        {
+            let damage = f.unit(&soldier).unwrap().attacks[0].damage;
+            let r = f.buildings.iter_mut().flat_map(|b| b.research.iter_mut()).find(|r| r.id == rid).unwrap();
+            r.effects = vec![crate::data::ResearchEffect { units: vec![soldier.clone()], stat: Stat::Damage, add: damage }];
+            (r.cost, r.time, r.levels) = (Cost { matter: 1, energy: 0 }, 3.0, 1);
+        }
+        snap_costs(&l, &mut f, &rules);
+        let rep = report(&l, &f, &rules);
+        let (unit, res) = (rep.item(Kind::Unit, &soldier).unwrap(), rep.item(Kind::Research, &rid).unwrap());
+        // What it adds to 2000 resources' worth of the unit, a resource a point.
+        let paid = unit.cost.total() as f64;
+        let want = l.discounts.research_army * res.raw / paid;
+        assert!(res.raw > 1.0 && want > 10.0 * res.raw, "{} {}", res.raw, want);
+        assert!((res.cost.total() as f64 - want).abs() <= 1.0, "{:?} {}", res.cost, want);
+        assert!((res.time - want * l.discounts.time_min_per_point).abs() <= 0.1, "{} {}", res.time, want);
+        assert!(!res.breaks_rules(), "{:?}", res.flags);
+        // At its minimum it isn't discounted for its cost.
+        assert!((res.discount.parts[0] - 1.0).abs() < 1e-9);
+        // A dearer unit's research is cheaper for the same gain: there are
+        // fewer of the unit in an army.
+        let mut dear = f.clone();
+        dear.units.iter_mut().find(|u| u.id == soldier).unwrap().cost.matter *= 2;
+        let again = report(&l, &dear, &rules);
+        let d = &again.item(Kind::Research, &rid).unwrap().discount;
+        assert!((d.min_matter + d.min_energy - want / 2.0).abs() <= 1.0, "{d:?}");
+    }
+
+    /// Draft 5: a free-form team starts with no more than the minimal kit
+    /// does. (One more worker at the start won 23 matches of 24.)
+    #[test]
+    fn a_free_form_team_starts_with_no_more_than_the_kit() {
+        let l = Levers::standard();
+        let rules = Rules::parse(RULES_TOML).unwrap();
+        let start_flags = |f: &Faction| -> Vec<String> { report(&l, f, &rules).items.iter().flat_map(|i| i.flags.clone()).filter(|x| matches!(x, Flag::StartGathers { .. } | Flag::StartTooBig { .. })).map(|x| x.to_string()).collect() };
+        let kit = crate::edit::minimal_kit();
+        let rep = report(&l, &kit, &rules);
+        assert!((rep.start_gathers - 4.0).abs() < 1e-9 && (rep.start_rest - 120.0).abs() < 1.0, "{} {}", rep.start_gathers, rep.start_rest);
+        assert!(start_flags(&kit).is_empty());
+        // A fifth worker.
+        let mut five = kit.clone();
+        five.units.iter_mut().find(|u| u.id == "worker").unwrap().start_count = 5;
+        let said = start_flags(&five);
+        assert!(said.len() == 1 && said[0].contains("5.0 plain workers"), "{said:?}");
+        // Two workers that each gather like two are four.
+        let mut two = kit.clone();
+        {
+            let u = two.units.iter_mut().find(|u| u.id == "worker").unwrap();
+            u.start_count = 2;
+            for a in &mut u.abilities {
+                if let Ability::Gather { amount: Some(am), .. } = a {
+                    *am *= 2.0;
+                }
+            }
+        }
+        assert!(start_flags(&two).is_empty());
+        two.units.iter_mut().find(|u| u.id == "worker").unwrap().start_count = 3;
+        assert_eq!(start_flags(&two).len(), 1);
+        // A second building in play, that gives supply.
+        let mut built = kit.clone();
+        let b = crate::edit::new_building(&mut built);
+        {
+            let x = built.buildings.iter_mut().find(|x| x.id == b).unwrap();
+            (x.start_count, x.supply_provided) = (1, 8.0);
+        }
+        assert!(start_flags(&built).iter().any(|s| s.contains("besides gatherers")), "{:?}", start_flags(&built));
+        // A template fixes its own start.
+        let mut socketed = five.clone();
+        socketed.faction.template = Some("One gate".into());
+        assert!(start_flags(&socketed).is_empty());
     }
 
     #[test]

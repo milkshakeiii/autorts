@@ -24,7 +24,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 71
+matter = 72
 
 [unit.socket]
 max = 105.0
@@ -634,7 +634,7 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 100
+matter = 104
 energy = 100
 
 [building.research.cost_per_level]
@@ -655,7 +655,7 @@ stat = "damage"
 add = 2.0
 
 [building.research.socket]
-max = 5.0
+max = 10.0
 about = "Brood War's Infantry Weapons (3 levels): +1 damage for Marine and Ghost; +2 damage for Firebat."
 
 [[building.research]]
@@ -684,7 +684,7 @@ stat = "defense"
 add = 10.0
 
 [building.research.socket]
-max = 5.0
+max = 10.0
 about = "Brood War's Infantry Armor (3 levels): +10% defense for SCV, Marine, Firebat, Medic and Ghost."
 
 [[building]]
@@ -729,7 +729,7 @@ name = "U-238 Shells"
 time = 63.0
 
 [building.research.cost]
-matter = 150
+matter = 192
 energy = 150
 
 [[building.research.effects]]
@@ -806,7 +806,7 @@ name = "Ion Thrusters"
 time = 63.0
 
 [building.research.cost]
-matter = 100
+matter = 470
 energy = 100
 
 [[building.research.effects]]
@@ -815,7 +815,7 @@ stat = "speed"
 add = 2.38
 
 [building.research.socket]
-max = 5.0
+max = 15.0
 about = "Brood War's Ion Thrusters: +2.38 speed for Vulture."
 
 [[building.research]]
@@ -824,7 +824,7 @@ name = "Charon Boosters"
 time = 83.79
 
 [building.research.cost]
-matter = 100
+matter = 537
 energy = 100
 
 [[building.research.effects]]
@@ -833,7 +833,7 @@ stat = "range"
 add = 3.0
 
 [building.research.socket]
-max = 5.0
+max = 30.0
 about = "Brood War's Charon Boosters: +3 range for Goliath."
 
 [[building]]
@@ -861,8 +861,8 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 100
-energy = 100
+matter = 299
+energy = 170
 
 [building.research.cost_per_level]
 matter = 75
@@ -889,7 +889,7 @@ stat = "damage"
 add = 1.0
 
 [building.research.socket]
-max = 5.0
+max = 10.0
 about = "Brood War's Vehicle Weapons (3 levels): +2 damage for Vulture; +3 damage for Siege Tank; +5 damage for Siege Tank (sieged); +1 damage for Goliath."
 
 [[building.research]]
@@ -917,7 +917,7 @@ stat = "defense"
 add = 10.0
 
 [building.research.socket]
-max = 5.0
+max = 20.0
 about = "Brood War's Vehicle Plating (3 levels): +10% defense for Vulture, Siege Tank, Siege Tank (sieged) and Goliath."
 
 [[building.research]]
@@ -927,8 +927,8 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 100
-energy = 100
+matter = 2353
+energy = 379
 
 [building.research.cost_per_level]
 matter = 50
@@ -950,7 +950,7 @@ stat = "damage"
 add = 8.0
 
 [building.research.socket]
-max = 10.0
+max = 15.0
 about = "Brood War's Ship Weapons (3 levels): +1 damage for Wraith; +3 damage for Battlecruiser; +8 damage for Valkyrie."
 
 [[building.research]]
@@ -978,7 +978,7 @@ stat = "defense"
 add = 10.0
 
 [building.research.socket]
-max = 15.0
+max = 30.0
 about = "Brood War's Ship Plating (3 levels): +10% defense for Wraith, Science Vessel, Battlecruiser and Valkyrie."
 
 [[building]]
@@ -1066,7 +1066,7 @@ time = 75.6
 
 [building.research.cost]
 matter = 200
-energy = 200
+energy = 400
 
 [building.research.socket]
 max = 5.0
@@ -1075,14 +1075,14 @@ about = "Brood War's EMP: unlocks Science Vessel's EMP."
 [[building.research]]
 id = "irradiate"
 name = "Irradiate"
-time = 50.4
+time = 153.3
 
 [building.research.cost]
-matter = 200
-energy = 200
+matter = 235
+energy = 1767
 
 [building.research.socket]
-max = 5.0
+max = 15.0
 about = "Brood War's Irradiate: unlocks Science Vessel's Irradiate."
 
 [[building.research]]
@@ -1127,8 +1127,8 @@ name = "Lockdown"
 time = 63.0
 
 [building.research.cost]
-matter = 200
-energy = 200
+matter = 276
+energy = 805
 
 [building.research.socket]
 max = 5.0
@@ -1140,7 +1140,7 @@ name = "Ocular Implants"
 time = 104.58
 
 [building.research.cost]
-matter = 100
+matter = 128
 energy = 100
 
 [[building.research.effects]]

@@ -26,7 +26,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use autorts_sim::combat::AbilityRules;
-use autorts_sim::data::{Resource, Targets};
+use autorts_sim::data::{Resource, Stat, Targets};
 use autorts_sim::game::Game;
 use autorts_sim::terrain::TILE;
 
@@ -66,6 +66,10 @@ struct Facts<'a> {
     faction: usize,
     /// Building kinds a side starts with.
     owned: BTreeSet<usize>,
+    /// Whether a unit that only fights in another form (one that has to dig
+    /// in or set up to strike) is one to make. (From bot v4. The earlier bots
+    /// never made one.)
+    forms: bool,
 }
 
 fn total(c: autorts_sim::data::Cost) -> u32 {
@@ -122,12 +126,27 @@ impl Facts<'_> {
         self.needs(&wants, have)
     }
 
-    fn candidate(&self, kind: usize) -> Option<Candidate> {
+    /// The kind a unit fights as: itself, or, with no attack of its own, the
+    /// strongest form it can switch to and back from.
+    fn arms(&self, kind: usize) -> Option<usize> {
         let g = self.g;
-        let (u, ck) = (&g.units[kind], &g.combat_kinds[kind]);
-        if !u.gather.is_empty() || ck.attacks.is_empty() {
+        if !g.combat_kinds[kind].attacks.is_empty() {
+            return Some(kind);
+        }
+        if !self.forms {
             return None;
         }
+        let power = |f: usize| crate::intel::attack_power(&g.combat_kinds[f].attacks, g.combat_kinds[f].health);
+        crate::tactics::forms(g, kind).into_iter().filter(|&f| !g.combat_kinds[f].attacks.is_empty()).max_by_key(|&f| (power(f), std::cmp::Reverse(f)))
+    }
+
+    fn candidate(&self, kind: usize) -> Option<Candidate> {
+        let g = self.g;
+        let u = &g.units[kind];
+        if !u.gather.is_empty() {
+            return None;
+        }
+        let ck = &g.combat_kinds[self.arms(kind)?];
         let producer = self.producer(kind)?;
         let tech = self.unit_tech(kind, producer, &self.owned);
         let tech_cost = self.cost_of(&tech);
@@ -149,19 +168,23 @@ impl Facts<'_> {
     }
 
     fn hits_ground(&self, kind: usize) -> bool {
-        self.g.combat_kinds[kind].attacks.iter().any(|a| a.targets != Targets::Air)
+        self.arms(kind).is_some_and(|f| self.g.combat_kinds[f].attacks.iter().any(|a| a.targets != Targets::Air))
     }
 }
 
 /// The plan for a faction, worked out from its data.
 pub fn plan(g: &Game, faction: usize, style: Style) -> Plan {
+    plan_with(g, faction, style, false)
+}
+
+fn plan_with(g: &Game, faction: usize, style: Style, forms: bool) -> Plan {
     let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
     // The worker gathers; the main building trains it.
     let gatherers: Vec<usize> = (0..g.units.len()).filter(|&k| g.units[k].faction == faction && !g.units[k].gather.is_empty()).collect();
     let Some(&worker) = gatherers.iter().max_by_key(|&&k| (g.units[k].start_count, std::cmp::Reverse(k))) else { return Plan::default() };
     let trains_worker = |b: usize| g.building_kinds[b].faction == faction && g.building_kinds[b].trains.contains(&worker);
     let Some(hall) = (0..g.building_kinds.len()).filter(|&b| trains_worker(b)).max_by_key(|&b| (owned.contains(&b), std::cmp::Reverse(b))) else { return Plan::default() };
-    let f = Facts { g, faction, owned };
+    let f = Facts { g, faction, owned, forms };
 
     // Supply: the building (other than the main one) or unit that gives the most
     // for its cost.
@@ -178,6 +201,13 @@ pub fn plan(g: &Game, faction: usize, style: Style) -> Plan {
     // The units worth making, best first. They have to be able to hit the ground.
     let all: Vec<Candidate> = f.units().filter_map(|k| f.candidate(k)).collect();
     let mut ground: Vec<Candidate> = all.iter().filter(|c| f.hits_ground(c.kind)).cloned().collect();
+    // (A unit that only fights in another form isn't one to open with, or to
+    // make before the enemy's army has been seen, unless there's nothing
+    // else: whether it's worth making is for the practice fights to say.)
+    let plain = |c: &Candidate| !g.combat_kinds[c.kind].attacks.is_empty();
+    if ground.iter().any(plain) {
+        ground.retain(plain);
+    }
     ground.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.kind.cmp(&b.kind)));
     // The one that takes the least to unlock: the opening's unit.
     let Some(core) = ground.iter().min_by(|a, b| a.tech_cost.cmp(&b.tech_cost).then(b.score.total_cmp(&a.score)).then(a.kind.cmp(&b.kind))).cloned() else {
@@ -212,6 +242,9 @@ pub fn plan(g: &Game, faction: usize, style: Style) -> Plan {
     if !chosen.iter().any(|c| c.hits_air) {
         // Something has to be able to shoot up.
         let mut up: Vec<&Candidate> = all.iter().filter(|c| c.hits_air).collect();
+        if up.iter().any(|c| plain(c)) {
+            up.retain(|c| plain(c));
+        }
         up.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.kind.cmp(&b.kind)));
         if let Some(c) = up.first() {
             chosen.push((*c).clone());
@@ -379,11 +412,13 @@ pub fn plan(g: &Game, faction: usize, style: Style) -> Plan {
     }
 }
 
-/// Bot v4's changes to a full plan. It has no timetable (its buildings are
+/// Bot v4's plan: a full one, changed. It has no timetable (its buildings are
 /// chosen as the match goes: see `build::v4`), so the steps go, and with them
 /// the two buildings that shoot it put up early whoever the enemy was. Every
 /// unit that casts and doesn't fight goes with the army, not just a healer.
-pub fn plan4(g: &Game, faction: usize, plan: &mut Plan) {
+/// And a unit that only fights in another form is one to make like any other.
+pub fn plan4(g: &Game, faction: usize) -> Plan {
+    let mut plan = plan_with(g, faction, Style::Full, true);
     plan.steps.clear();
     plan.max_workers = 70;
     for u in (0..g.units.len()).filter(|&u| g.units[u].faction == faction) {
@@ -395,11 +430,49 @@ pub fn plan4(g: &Game, faction: usize, plan: &mut Plan) {
             plan.support.push((u, 12));
         }
     }
+    plan
 }
 
 /// Whether a research improves a unit: one of its numbers, or an ability of its.
 pub fn improves(g: &Game, unit: usize, research: &str) -> bool {
     g.combat_kinds[unit].research.iter().any(|r| r.0 == research) || g.combat_kinds[unit].abilities.iter().any(|a| a.research.as_deref() == Some(research))
+}
+
+/// How much better one level of a research makes a unit, as a share of what
+/// it's worth (0.3: about a third better). Reckoned from what it adds to the
+/// unit's numbers, each weighed roughly as fights have shown them to count:
+/// damage and attack speed at a little over half their share, defense by the
+/// health it's as good as, speed and range by somewhat more than half. An
+/// ability it unlocks counts a fifth. A unit that fights in another form is
+/// taken in whichever form gains most.
+pub fn gain(g: &Game, unit: usize, research: &str) -> f64 {
+    let one = |kind: usize| -> f64 {
+        let ck = &g.combat_kinds[kind];
+        let mut k = 1.0f64;
+        for (id, stat, add) in &ck.research {
+            if id != research {
+                continue;
+            }
+            k *= match stat {
+                Stat::Damage => ck.attacks.iter().map(|a| (1.0 + add * 1000.0 / a.damage.max(1) as f64).powf(0.55)).fold(1.0, f64::max),
+                Stat::AttackSpeedPercent => (1.0 + add / 100.0).powf(0.55),
+                Stat::Defense => {
+                    let before = ck.defenses.iter().sum::<i64>() as f64 / 30.0;
+                    let after = (before + add).min(90.0);
+                    ((100.0 - before) / (100.0 - after)).powf(0.6)
+                }
+                Stat::Speed => (1.0 + add / ck.speed.max(0.5)).powf(0.6),
+                Stat::Range => ck.attacks.iter().filter(|a| a.range >= TILE as i64).map(|a| (1.0 + add * TILE as f64 / a.range as f64).powf(0.64)).fold(1.0, f64::max),
+                Stat::Sight => 1.05f64.powf(*add),
+                Stat::MaxMana => 1.05,
+            };
+        }
+        if ck.abilities.iter().any(|a| a.research.as_deref() == Some(research)) {
+            k *= 1.2;
+        }
+        k - 1.0
+    };
+    crate::tactics::forms(g, unit).into_iter().map(one).fold(one(unit), f64::max)
 }
 
 /// What a unit is worth in resources. A form a unit switches to for free is worth
@@ -523,6 +596,10 @@ pub struct Composer {
     /// trials; and whether it's supply this side is short of, not money.
     pub enemy_worth: u32,
     pub by_supply: bool,
+    /// Whether the enemy has anything that flies and fights to make. (Bot v4
+    /// sets it: against a side with nothing in the air, nothing's kept to
+    /// shoot up at it.)
+    pub air_threat: bool,
     /// Trials still to run before the army can be chosen. A trial takes long
     /// enough to notice (a twentieth of a second or so), so with `mixed` only
     /// one is run at a time, and `compose` says nothing till they're all done:
@@ -532,10 +609,16 @@ pub struct Composer {
 
 impl Composer {
     pub fn new(g: &Game, me: u8) -> Composer {
+        Composer::with(g, me, false)
+    }
+
+    /// `forms`: whether units that only fight in another form are among those
+    /// to choose from (bot v4's are).
+    pub fn with(g: &Game, me: u8, forms: bool) -> Composer {
         let faction = g.player(me).faction;
         let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
-        let f = Facts { g, faction, owned };
-        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), enemy_worth: 0, by_supply: false, pending: false }
+        let f = Facts { g, faction, owned, forms };
+        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), enemy_worth: 0, by_supply: false, air_threat: true, pending: false }
     }
 
     /// The army to make against what's been seen of the enemy's (`mix`: unit kinds
@@ -651,7 +734,7 @@ impl Composer {
         let mut army: Vec<(usize, u32)> = chosen.iter().map(|&(s, i)| (self.candidates[i].kind, ((s / sum * 20.0).round() as u32).max(1))).collect();
         // Something that can shoot up, in case: a sixth of the army, from what can
         // be made already.
-        if !chosen.iter().any(|c| self.candidates[c.1].hits_air) {
+        if self.air_threat && !chosen.iter().any(|c| self.candidates[c.1].hits_air) {
             let up = self.candidates.iter().filter(|c| c.hits_air && c.tech.iter().all(|b| finished.contains(b))).max_by(|a, b| a.score.total_cmp(&b.score).then(b.kind.cmp(&a.kind)));
             if let Some(c) = up {
                 let shares: u32 = army.iter().map(|a| a.1).sum();

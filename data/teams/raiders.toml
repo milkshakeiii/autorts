@@ -13,7 +13,7 @@ movement = ["walk"]
 sight = 7.0
 sprite = "beetle1"
 supply = 1.0
-build_time = 6.3
+build_time = 12.8
 start_count = 4
 
 [unit.defenses]
@@ -22,7 +22,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 63
+matter = 64
 
 [[unit.attack]]
 type = "melee"
@@ -152,7 +152,7 @@ targets = "both"
 [[unit]]
 id = "chief"
 name = "Chief"
-health = 304.0
+health = 300.0
 speed = 4.6
 movement = [
     "walk",
@@ -161,7 +161,7 @@ movement = [
 sight = 7.0
 sprite = "beetle2"
 supply = 3.0
-build_time = 29.1
+build_time = 28.9
 requires = ["lodge"]
 
 [unit.defenses]
@@ -170,7 +170,7 @@ ranged = 15.0
 special = 15.0
 
 [unit.cost]
-matter = 291
+matter = 289
 
 [[unit.attack]]
 type = "ranged"
@@ -258,7 +258,7 @@ name = "Fleet"
 time = 30.0
 
 [building.research.cost]
-matter = 20
+matter = 184
 
 [[building.research.effects]]
 units = [
@@ -275,7 +275,7 @@ name = "Far Shot"
 time = 30.0
 
 [building.research.cost]
-matter = 12
+matter = 247
 
 [[building.research.effects]]
 units = ["outrider"]

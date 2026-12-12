@@ -96,7 +96,7 @@ pub fn enemy_can_fight(g: &Game, intel: &Intel) -> bool {
     (0..g.units.len()).any(|u| {
         g.units[u].faction == faction
             && g.units[u].gather.is_empty()
-            && !g.combat_kinds[u].attacks.is_empty()
+            && crate::intel::fights(g, u)
             && g.units[u].requires.iter().all(|&r| seen(r))
             && (0..g.building_kinds.len()).any(|b| g.building_kinds[b].trains.contains(&u) && seen(b))
     })
@@ -125,6 +125,8 @@ pub struct Builder {
     /// don't wait; and it's a tried fight that says how many buildings that
     /// shoot are wanted.
     pub level: u8,
+    /// Something being tried out is switched on (bot v4x: see `Bot::new`).
+    pub alt: bool,
     /// What the army's being chosen against, while that's still being worked
     /// out: the enemy's kinds by worth, the size of its army, and whether it's
     /// supply this side is short of.
@@ -143,6 +145,144 @@ pub struct Builder {
 
 fn rect_px(r: (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
     (r.0 * TILE, r.1 * TILE, r.2 * TILE, r.3 * TILE)
+}
+
+/// What this side's big units need of where its buildings go. Buildings
+/// stand a tile apart, which lets small units between them and nothing
+/// bigger: to a unit two tiles across, a row of them is a wall. So a spot is
+/// refused if a building there would leave any place that makes big units
+/// turning them out where they can't walk to the enemy from.
+pub(crate) struct Ways {
+    /// For each kind of ground this side's big walking units go by (a layer
+    /// of the map): the layer, the tile of the open map nearest the enemy's
+    /// first building, and the middle tiles of this side's buildings that
+    /// make such units and, as things stand, turn them out where they can
+    /// walk there from.
+    layers: Vec<(usize, (i32, i32), Vec<(i32, i32)>)>,
+}
+
+/// A stretch of tiles a building would close to units of a layer.
+type Shut = Option<(i32, i32, i32, i32)>;
+
+impl Ways {
+    pub(crate) fn new(g: &Game, intel: &Intel, p: u8) -> Ways {
+        let faction = g.player(p).faction;
+        let mut ids: Vec<usize> = (0..g.units.len()).filter(|&u| g.units[u].faction == faction && g.world.kinds[u].mask != 0 && !g.world.kinds[u].flies() && g.world.kinds[u].wide()).map(|u| g.world.kinds[u].layer).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let mut layers = Vec::new();
+        for li in ids {
+            let layer = &g.world.layers[li];
+            let (ex, ey) = intel.enemy_home.tile();
+            // The open map: the biggest stretch of the layer that hangs
+            // together, and the tile of it nearest the enemy. (Not just any
+            // tile by the enemy's first building: the enemy builds round
+            // that, and a corner it's closed off is no way out.)
+            let mut seen = vec![false; (layer.w * layer.h) as usize];
+            let mut biggest: Option<(usize, Vec<bool>)> = None;
+            for y in 0..layer.h {
+                for x in 0..layer.w {
+                    if seen[(y * layer.w + x) as usize] || !layer.open(x, y) {
+                        continue;
+                    }
+                    let part = Ways::flood(layer, (x, y), None);
+                    let size = part.iter().filter(|&&r| r).count();
+                    for (s, &r) in seen.iter_mut().zip(&part) {
+                        *s |= r;
+                    }
+                    if biggest.as_ref().is_none_or(|b| size > b.0) {
+                        biggest = Some((size, part));
+                    }
+                }
+            }
+            let Some((_, reached)) = biggest else { continue };
+            let Some(goal) = (0..layer.w * layer.h).filter(|&i| reached[i as usize]).map(|i| (i % layer.w, i / layer.w)).min_by_key(|&(x, y)| ((x - ex) as i64).pow(2) + ((y - ey) as i64).pow(2)) else { continue };
+            let makers: Vec<(i32, i32)> = g
+                .buildings
+                .iter()
+                .filter(|b| b.owner == p && g.building_kinds[b.kind].trains.iter().any(|&u| g.world.kinds[u].layer == li))
+                .map(|b| g.building_center(b).tile())
+                .filter(|&c| Ways::exit(layer, c, None).is_some_and(|t| reached[(t.1 * layer.w + t.0) as usize]))
+                .collect();
+            layers.push((li, goal, makers));
+        }
+        Ways { layers }
+    }
+
+    /// Whether a building of this kind here would leave them all their way
+    /// out (and have one itself, if it makes big units).
+    pub(crate) fn keeps_open(&self, g: &Game, kind: usize, x: i32, y: i32) -> bool {
+        let k = &g.building_kinds[kind];
+        for (li, goal, makers) in &self.layers {
+            let layer = &g.world.layers[*li];
+            let makes = k.trains.iter().any(|&u| g.world.kinds[u].layer == *li);
+            if makers.is_empty() && !makes {
+                continue;
+            }
+            // (A unit of the layer needs every tile within its clearance open.)
+            let c = layer.clear;
+            let shut = Some((x - c, y - c, x + k.w + c, y + k.h + c));
+            let reached = Ways::flood(layer, *goal, shut);
+            let out = |centre: (i32, i32)| Ways::exit(layer, centre, shut).is_some_and(|t| reached[(t.1 * layer.w + t.0) as usize]);
+            if !makers.iter().all(|&m| out(m)) || (makes && !out((x + k.w / 2, y + k.h / 2))) {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn closed(layer: &autorts_sim::terrain::Layer, x: i32, y: i32, shut: Shut) -> bool {
+        !layer.open(x, y) || shut.is_some_and(|(x0, y0, x1, y1)| x >= x0 && x < x1 && y >= y0 && y < y1)
+    }
+
+    /// Every tile of a layer that can be walked to from one of them.
+    fn flood(layer: &autorts_sim::terrain::Layer, from: (i32, i32), shut: Shut) -> Vec<bool> {
+        let mut reached = vec![false; (layer.w * layer.h) as usize];
+        if Ways::closed(layer, from.0, from.1, shut) {
+            return reached;
+        }
+        let mut q = VecDeque::new();
+        reached[(from.1 * layer.w + from.0) as usize] = true;
+        q.push_back(from);
+        while let Some((x, y)) = q.pop_front() {
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (nx, ny) = (x + dx, y + dy);
+                if nx < 0 || ny < 0 || nx >= layer.w || ny >= layer.h || reached[(ny * layer.w + nx) as usize] || Ways::closed(layer, nx, ny, shut) || !layer.crossable(x, y, nx, ny) {
+                    continue;
+                }
+                reached[(ny * layer.w + nx) as usize] = true;
+                q.push_back((nx, ny));
+            }
+        }
+        reached
+    }
+
+    /// Where a unit of a layer made in a building appears: the open tile
+    /// nearest the building's middle (as `World::spawn` puts it).
+    fn exit(layer: &autorts_sim::terrain::Layer, from: (i32, i32), shut: Shut) -> Option<(i32, i32)> {
+        let from = (from.0.clamp(0, layer.w - 1), from.1.clamp(0, layer.h - 1));
+        if !Ways::closed(layer, from.0, from.1, shut) {
+            return Some(from);
+        }
+        let mut seen = vec![false; (layer.w * layer.h) as usize];
+        let mut q = VecDeque::new();
+        seen[(from.1 * layer.w + from.0) as usize] = true;
+        q.push_back(from);
+        while let Some((x, y)) = q.pop_front() {
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (nx, ny) = (x + dx, y + dy);
+                if nx < 0 || ny < 0 || nx >= layer.w || ny >= layer.h || seen[(ny * layer.w + nx) as usize] {
+                    continue;
+                }
+                if !Ways::closed(layer, nx, ny, shut) {
+                    return Some((nx, ny));
+                }
+                seen[(ny * layer.w + nx) as usize] = true;
+                q.push_back((nx, ny));
+            }
+        }
+        None
+    }
 }
 
 /// No buildings, cliffs, ramps or water in a one-tile ring around the footprint,
@@ -175,7 +315,7 @@ impl Builder {
             wanted[b.kind] = (wanted[b.kind].0 + 1, Site::Expansion);
         }
         let composer = plan.adapt.then(|| crate::planner::Composer::new(g, player));
-        Builder { player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, asked: None, towers_wanted: false, pressed: false, reserve: Cost::default(), v4: v4::V4::default() }
+        Builder { player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, alt: false, asked: None, towers_wanted: false, pressed: false, reserve: Cost::default(), v4: v4::V4::default() }
     }
 
     /// What it's about, in a line, for logs: what's on its list and what it's
@@ -197,6 +337,15 @@ impl Builder {
                 String::new()
             }
         )
+    }
+
+    /// Which bot's rules it plays by (see `level`). From level 4 the units to
+    /// choose an army from include those that only fight in another form.
+    pub fn set_level(&mut self, g: &Game, level: u8) {
+        self.level = level;
+        if level >= 4 && self.composer.is_some() {
+            self.composer = Some(crate::planner::Composer::with(g, self.player, true));
+        }
     }
 
     /// Whether the army's units are chosen by trying them against the enemy's
@@ -407,6 +556,7 @@ impl Builder {
                     centres.push(intel.home.tile());
                 }
                 let first = if site == Site::Defense { 0 } else { 3 };
+                let mut ways: Option<Ways> = None;
                 for (cx, cy) in centres {
                     for r in first..18i32 {
                         // Start each ring at a different corner, so buildings don't
@@ -425,7 +575,9 @@ impl Builder {
                                     _ => (-dx, -dy),
                                 };
                                 let (x, y) = (cx + dx - w / 2, cy + dy - h / 2);
-                                if best.is_none() && g.can_place(p, kind, x, y) && clear_around(g, x, y, w, h) && same_level(g, (cx, cy), (x, y)) {
+                                // (From level 4, not where it would shut in a place that makes
+                                // wide units: see `Ways`.)
+                                if best.is_none() && g.can_place(p, kind, x, y) && clear_around(g, x, y, w, h) && same_level(g, (cx, cy), (x, y)) && (self.level < 4 || ways.get_or_insert_with(|| Ways::new(g, intel, p)).keeps_open(g, kind, x, y)) {
                                     best = Some((x, y));
                                 }
                             }
@@ -794,6 +946,12 @@ impl Builder {
         built.extend(g.tasks.iter().filter(|(id, _)| g.world.unit(**id).is_some_and(|u| u.owner == p)).filter_map(|(_, t)| if let Task::Build { kind, .. } = t { Some(*kind) } else { None }));
         let Some(composer) = self.composer.as_mut() else { return };
         let finished: std::collections::BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p && b.complete).map(|b| b.kind).collect();
+        if self.level >= 4 {
+            // (Anything of the enemy's that flies and fights, whether or not
+            // it's been seen able to make it yet; and anything seen flying.)
+            let faction = g.player(intel.enemy).faction;
+            composer.air_threat = (0..g.units.len()).any(|u| g.units[u].faction == faction && g.world.kinds[u].flies() && crate::intel::fights(g, u)) || intel.roster().any(|r| g.world.kinds[r.kind].flies());
+        }
         // (Bot v1 goes by every enemy fighter it remembers, by what they cost:
         // steadier than what's been in sight lately. And while its practice
         // fights for one choice are still being run, a few each second, the
@@ -866,6 +1024,9 @@ impl Builder {
     /// Research: whatever improves the army most for its cost, in a building
     /// that isn't busy.
     fn research(&mut self, g: &mut Game) {
+        if self.level >= 4 && self.alt && crate::knob("V4_RESEARCH", 0) == 1 {
+            return self.research4(g);
+        }
         let p = self.player;
         let mut best: Option<(f64, u32, String)> = None;
         for b in g.buildings.iter().filter(|b| b.owner == p && b.complete && b.active.is_empty() && b.queue.is_empty()) {
@@ -887,6 +1048,42 @@ impl Builder {
         }
         if let Some((_, b, id)) = best {
             let _ = g.queue_research(b, &id);
+        }
+    }
+
+    /// Research, bought as an investment (level 4): one is worth having when
+    /// what it adds to the army there is, and to what two minutes of what's
+    /// coming in will make of the units it improves, is more than it costs.
+    /// The one that gains most for its cost is started if it can be paid
+    /// for; if it can't yet, its cost is kept back from the army.
+    fn research4(&mut self, g: &mut Game) {
+        const AHEAD: u64 = 120;
+        let p = self.player;
+        let total_share: f64 = self.plan.army.iter().map(|a| a.1 as f64).sum::<f64>().max(1.0);
+        let coming = (self.v4.income() * TICKS_PER_SECOND as u64 * AHEAD / 1000) as f64;
+        let mut best: Option<(f64, u32, String, Cost)> = None;
+        for b in g.buildings.iter().filter(|b| b.owner == p && b.complete && b.active.is_empty() && b.queue.is_empty()) {
+            let k = &g.building_kinds[b.kind];
+            if !k.trains.is_empty() && g.buildings.iter().filter(|o| o.owner == p && o.kind == b.kind && o.complete).count() < 2 {
+                continue;
+            }
+            for r in &k.research {
+                let Ok((_, _, cost)) = g.check_research(b.id, &r.id) else { continue };
+                let have: f64 = g.world.units.iter().filter(|u| u.owner == p && g.units[u.kind].gather.is_empty()).map(|u| crate::planner::worth(g, u.kind) as f64 * crate::planner::gain(g, u.kind, &r.id)).sum();
+                let will: f64 = self.plan.army.iter().map(|&(u, share)| coming * share as f64 / total_share * crate::planner::gain(g, u, &r.id)).sum();
+                let price = (cost.matter + cost.energy).max(1) as f64;
+                let value = (have + will) / price;
+                if value >= 1.0 && best.as_ref().is_none_or(|(v, ..)| value > *v) {
+                    best = Some((value, b.id, r.id.clone(), cost));
+                }
+            }
+        }
+        if let Some((_, b, id, cost)) = best {
+            if self.afford(g, cost) {
+                let _ = g.queue_research(b, &id);
+            } else {
+                self.reserve = Cost { matter: self.reserve.matter + cost.matter, energy: self.reserve.energy + cost.energy };
+            }
         }
     }
 

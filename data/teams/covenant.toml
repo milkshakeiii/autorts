@@ -13,7 +13,7 @@ movement = ["walk"]
 sight = 7.0
 sprite = "beetle1"
 supply = 1.0
-build_time = 7.5
+build_time = 12.0
 start_count = 4
 
 [unit.defenses]
@@ -22,7 +22,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 75
+matter = 61
 
 [[unit.attack]]
 type = "melee"
@@ -61,7 +61,7 @@ resource = "energy"
 sharing = "one_per_node"
 deposit = "carry_back"
 amount = 8.0
-time = 1.5
+time = 2.6
 at = "font"
 
 [[unit]]
@@ -347,7 +347,7 @@ time = 30.0
 
 [building.research.cost]
 matter = 1
-energy = 48
+energy = 272
 
 [[building.research.effects]]
 units = [

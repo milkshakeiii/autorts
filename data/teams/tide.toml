@@ -16,7 +16,7 @@ movement = [
 sight = 7.0
 sprite = "beetle1"
 supply = 1.0
-build_time = 7.4
+build_time = 12.5
 start_count = 4
 
 [unit.defenses]
@@ -25,7 +25,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 73
+matter = 62
 
 [[unit.attack]]
 type = "melee"
@@ -63,7 +63,7 @@ resource = "energy"
 sharing = "one_per_node"
 deposit = "carry_back"
 amount = 8.0
-time = 1.5
+time = 2.6
 at = "geyser"
 
 [[unit]]
@@ -283,7 +283,7 @@ time = 30.0
 levels = 2
 
 [building.research.cost]
-matter = 21
+matter = 187
 
 [[building.research.effects]]
 units = [

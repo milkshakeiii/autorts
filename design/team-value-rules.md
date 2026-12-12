@@ -1,8 +1,17 @@
-# Team value: rules (draft 4)
+# Team value: rules (draft 5)
 
 Claude's draft of the point rules Henry set out on 2026-12-06 (see [`design.md`](design.md)). Every unit, building and research gets a point cost. Its resource cost, supply, build time and tech depth bring that cost down, and a faction's team cost comes from its items' costs, the biggest first. Draft 3's cap, goldfish and counterability are parked (section 8).
 
-Nothing here is decided until Henry reviews it. Every number is a lever, and each one is a first estimate (Henry: "let's start with an estimate and go from there"). They live in one place, [`data/points.toml`](../data/points.toml). The game prices factions with them (`crates/sim/src/points.rs`), and `cargo run -p autorts-tools -- points` prints the tables. The results for Terran and Zerg are in [`points/draft4-tables.md`](points/draft4-tables.md).
+Nothing here is decided until Henry reviews it. Every number is a lever, and each one is a first estimate (Henry: "let's start with an estimate and go from there"). They live in one place, [`data/points.toml`](../data/points.toml). The game prices factions with them (`crates/sim/src/points.rs`), and `cargo run -p autorts-tools -- points` prints the tables. Draft 4's tables for Terran and Zerg are in [`points/draft4-tables.md`](points/draft4-tables.md).
+
+**Draft 5 (2026-12-12)** is draft 4 with four changes, all Claude's, made after teams designed to break draft 4 did (Henry, 2026-12-11: "3. Break the team design balance rules, and then of course 4. Fix the team design balance rules"; and "You may make balance judgement calls yourself, just note them here"). Section 9 has what broke and how it was measured. Each change is marked "draft 5" where it sits:
+
+1. **A gatherer has minimums of its own** (section 2): it costs, takes as long to make and takes as much supply as the minimal kit's worker, × how fast it gathers.
+2. **A research costs what it adds to an army** (section 5), not what it adds to one unit.
+3. **A free-form team starts with no more than the minimal kit does** (section 6).
+4. **A worker's trip is measured over 5 tiles**, not 3 (section 1), from what workers bring in during matches.
+
+What the four have in common: draft 4 priced the economy and the clock as if they were stats, by adding points. A stat's points make a unit dearer in proportion, so they pay for themselves. Faster gathering, a cheaper worker, research and a bigger start don't work like that: each makes everything the team has come sooner, and a few points can't pay for that.
 
 ## 1. A unit's raw points
 
@@ -83,7 +92,9 @@ How it was measured:
 | Building | 10 if the worker stays, 15 if it leaves, 5 if it's used up (2026-12-07) |
 | Supply given | 4 per supply |
 
-- **Gathering speed** is resources a second: for carrying back, the amount ÷ (the time + a trip there and back over 3 tiles at the worker's speed); for depositing instantly, the rate. Several to a node counts × (1 + 0.2 × (1 − 1 ÷ the most per node)), and no limit × 1.2.
+- **Gathering speed** is resources a second: for carrying back, the amount ÷ (the time + a trip there and back over 5 tiles at the worker's speed); for depositing instantly, the rate. Several to a node counts × (1 + 0.2 × (1 − 1 ÷ the most per node)), and no limit × 1.2.
+  - *Draft 5:* 5 tiles, from 3. In matches a worker that carries 8 after 3 seconds brought in about 1.0 a second (0.83 while its base was crowded), and one that deposits 1.4 a second on the spot about 1.1. Over 3 tiles the first counted as 1.6 a second, and the second as slower than it.
+  - The minimal kit's worker gathers 1.26 matter a second by this measure, and that's the speed every other worker's is divided by.
 
 ## 2. Discounts
 
@@ -97,6 +108,12 @@ How it was measured:
 | **Tech depth** | — | 1 ÷ (1 + 0.15 × depth) |
 
 - A cost below its minimum isn't allowed. The tables flag those cases in the data as it is now. On the army-building screen, costs snap up to their minimums (Henry, 2026-12-07); a paid transform's own cost rises by what its whole cost lacks.
+- **A gatherer's minimums** (draft 5; Claude's estimate). A unit that gathers costs at least what the minimal kit's worker does, **60 matter, 12 seconds and 1 supply, × its gathering speed ÷ that worker's**, for whichever resource it gathers fastest. These are used wherever they're more than the minimums from its points.
+  - The kit's own worker sits exactly on them, so it's the cheapest worker there can be for its speed.
+  - The supply is in whole half-steps, rounded down: a worker a tenth quicker costs a tenth more and takes a tenth longer, and still takes 1 supply.
+  - Sharing a node counts in the speed, so a worker that can share costs up to a fifth more.
+  - At its minimums a gatherer isn't discounted for them, like anything else.
+  - Why: a worker pays for itself. Under draft 4 a worker that gathered only matter and built four things came to 37 points, so it cost 37 matter and 3.7 seconds, against 70 and 7 for a worker with more to it. Its team's economy doubled in half the time, and beat teams with half as many points again (section 9).
 - **Tech depth** counts the buildings needed before the unit can be made that a faction doesn't start with, along the cheapest way, plus any research that unlocks it (Henry: "if the unit is unlocked with a research, yes, that should count as tech depth").
 
 **Worked example: the Marine.** Raw 50. It costs 50 matter, so the resource discount is 1. The supply minimum is 0.5, against its 1 supply: × 0.71. The time minimum is 5 s, against 15 s: × 0.76. It needs a Barracks, depth 1: × 0.87. **50 × 0.71 × 0.76 × 0.87 = 23 points.**
@@ -140,6 +157,10 @@ Buildings are priced the same way, with these roles (estimates):
 
 - **Raw points** are what it adds to the units it improves: for each unit, its raw points with the research (all levels) minus without, added up.
 - Its cost, research time and tech depth bring it down like a unit's. Its depth is its building's depth + 1.
+- **Its minimum cost** (draft 5; Claude's estimate) is **1 resource for each raw point it adds to 2,000 resources' worth of the unit it helps most**: 2,000 × what it adds to that unit ÷ what that unit costs. Its minimum time is the build-time minimum for that many points (0.1 s each). All its levels together are held to it. Where the minimum from its own points has an energy part, the two parts grow in the same proportion.
+  - So a research is worth buying once the army it improves is worth more than about 2,000, and not before. Brood War's first weapons level costs 200 for what's about 8% more: that breaks even at 2,500.
+  - A research that doubles the damage of a 29-matter unit costs 961 matter and takes 96 seconds. Under draft 4 it cost 14 and took 3.
+  - The points it adds to the team are still what it adds to one of each unit.
 - Research that unlocks a unit (Lurker Aspect) has no points of its own. It counts in that unit's depth.
 - Research that raises maximum mana counts through the spells it lets the unit cast more of (2026-12-07).
 
@@ -148,6 +169,13 @@ Buildings are priced the same way, with these roles (estimates):
 Henry's rule: sort every unit, building and research by points, biggest first. **The first counts in full, the next × 2/3, then × 4/9, and so on.** 2/3 is a lever.
 
 **What's in play at the start** adds to the team cost directly, not to its item's points (Henry, 2026-12-07: "it's not about the strength of that unit type, after all"): 0.1 points per resource it would cost to buy. The minimal kit's Base and four Workers add 64; Terran's and Zerg's starts add 60 each.
+
+**How much may start in play** (draft 5; Claude's estimate). A free-form team starts with no more than the minimal kit does:
+- **Gatherers:** their gathering speeds, each ÷ the kit worker's, add up to no more than **4.4**. The kit starts with four workers; the rest is room for a slightly quicker worker, and not for a fifth. Two workers that each gather like two are four.
+- **Everything else:** no more than **150 resources' worth**, each thing counted at its minimum cost. The kit's Base comes to 120; that leaves room for a sturdier main building, and not for a second building.
+- A template fixes how many of each start in play, so teams made from one aren't held to this.
+- Why a limit and not a price: one more worker at the start won 23 matches of 24, and nothing a team could give up for it was worth that (section 9). At a tenth of a point a resource, six more workers cost 36 points.
+- Brood War's Terran and Zerg, as they are in `data/`, are over the first limit: their workers gather energy about a third faster than the kit's (5.5 and 5.3 plain workers' worth). Zerg is over the second too, with its Overlord (176). They aren't templates' teams, so opened free-form they show it.
 
 ## 7. Terran and Zerg
 
@@ -159,6 +187,8 @@ Full tables: [`points/draft4-tables.md`](points/draft4-tables.md).
 | Zerg | 371 | 311 | 60 | Sunken Colony 176, Ultralisk 95, Spore Colony 71, Guardian 60, Lurker 43 |
 
 These are the factions as they are in `data/`, with costs under their minimums. Opened on the army-building screen, those costs rise to their minimums, and the numbers change again.
+
+*Draft 5:* the table above is draft 4's, as first priced. Now (with each unit's circle from its sprite, 2026-12-11, and draft 5) Terran is 417 (357 + 60) and Zerg 376 (316 + 60) as they are in `data/`, and 414 and 473 with every cost at its minimum. Their research is under its new minimum almost everywhere (Charon Boosters 200 against 629, Metabolic Boost 200 against 499), and research at its minimum isn't discounted for its cost any more, so it counts for more of a team: Zerg's Anabolic Synthesis is 43 points.
 
 **What the numbers show** (the first draft's; the estimates of 2026-12-07 changed little but the SCV, which now gathers energy faster than the reference worker and is worth 68, from 45):
 
@@ -176,10 +206,37 @@ Henry (2026-12-06): "we might be able to do away with the economy goldfish thing
 - Draft 3 had the cap, the goldfish (raw strength), the reference threats and counterability. That text is in this file's history, before the draft-4 commit.
 - If the goldfish comes back, raw strength could be counted in points before discounts (Henry: "before I guess, yeah").
 
+## 9. What broke draft 4 (2026-12-12)
+
+Nine teams were designed under draft 4 at 400 points (`data/teams/`), and then more were made to break it. Matches are bot v4 against itself on the demo map, 20 minutes at most, each pair of teams playing both starts. "Won 6 of 6" is against one other team.
+
+| Team | The idea | Points when tried | What it did | Draft 5 |
+|---|---|---|---|---|
+| **Reapers** | Legion without its tower, with a worker that carries three times as much. Gathering was 20 points for each multiple of the plain worker's speed. | 391 | Won 24 of 24 against Legion, Gleaners, Raiders and Tide. It gathered 2,358 a minute with 35 workers; Legion 1,286 with 36. | The worker costs, takes and counts for three. As it is now it carries twice as much and starts with two. |
+| **Gleaners** | Legion with a worker that takes matter straight from the node, twelve to a node. Sharing was a fifth more gathering points at most. | 400 | Won 16 of 24: Legion 6 of 6, Raiders 6 of 6, Tide 4 of 6; lost all 6 to Reapers. | Sharing counts in what the worker costs and how long it takes. |
+| **Footmen** | A worker, a Swordsman, an Archer and a tower. Its worker gathers only matter and builds four things, so it came to 37 points: 37 matter and 3.7 s, against 70 and 7 s for Legion's. | 252 | Beat Legion 6 of 6 and Raiders 6 of 6 with the same Swordsman Legion has. It had 31 workers after two minutes; Legion 15. | No worker is cheaper or quicker to make than the kit's. It wins about half its matches. |
+| **Zealots** | Footmen with ten researches on its two fighters, 7 to 28 matter each. A research cost its points once, like one unit. | 253 | Won 42 of 42 against Legion, Footmen, Raiders, Tide and Shades, in 4 to 5 minutes. | A research costs what it adds to an army: 333 to 961 matter each. |
+| **Settlers** | Legion without its tower, starting with ten workers. What starts in play cost a tenth of a point a resource: six more workers, 36 points. | 394 (with draft 5's worker) | Won 18 of 18 against Legion, Raiders and Zealots, in 5.6 minutes on average. | Not allowed. It's in `data/teams/broken/`, and a test checks that it stays caught. |
+| (Footmen with a fifth worker) | The same, one worker. | 267 (with draft 5's worker) | Won 23 of 24 against Legion, Footmen, Raiders and Tide; 6 of 6 against Footmen itself. | Not allowed. |
+
+What it showed:
+
+1. **Henry's open question about research is answered: it was exploitable**, and it was the strongest of the five.
+2. **The basic team cost was missing economy levers** (Henry, 2026-12-06: "start with the basic team cost and see if we think it's missing any fundamental balance levers"). All five went through the economy or the clock. None needed a mispriced fighter.
+3. **Points don't buy strength, they buy breadth.** Everything costs a resource a raw point at its minimum, so a 250-point team's units are as good for their cost as a 400-point team's. Footmen at 261 points wins about half its matches under draft 5 against teams at 390 to 400. What the other 140 points buy (fliers, things that hit fliers, detection, hiding) only counts against an enemy that makes use of the lack, and the bots mostly don't yet. The tower that is Footmen's and Legion's second-biggest item is never built by them.
+4. **Matches snowball**, so a small head start decides them: one worker in five at the start was worth 23 of 24. Anything that buys time has to be equal, or priced far above what points are worth.
+
+Still open after draft 5:
+
+- **Research still adds almost nothing to the team cost.** Zealots' ten researches come to 3 points between them, at the far end of the list. Whether a team with a lot of research is too strong late in a long match is in the league results (FIRST_PLAYABLE.md), and the cost lever (2,000) is the first thing to move.
+- **Production and room.** A main building's production slot is 20 points and a supply building costs about 5 matter a supply, so neither holds an economy back for long. Nothing here broke through them, but nothing priced them either.
+- **The cheapest team.** A team that leaves points unspent loses nothing by it. Whether the budget should be a floor as well as a ceiling, or breadth should be asked for some other way, is Henry's.
+- **The combat formula** is off by a factor of 1.37 either way on a typical design (section 1). A design out at the edge of that is an exploit of its own, and none was looked for here.
+
 ## Open
 
-- Whether something has to price timing and production, from the Zergling rush (section 7.1). The parked goldfish is one way.
-- Research and buildings pay their cost once but get the same resource discount as units, which may make them the cheapest place to put a team's strength (section 7.2). Henry (2026-12-06): "leave it and see whether it actually is exploitable."
+- Whether something has to price timing and production, from the Zergling rush (section 7.1). The parked goldfish is one way. *Draft 5 prices the three ways through that were found (section 9), each on its own; it doesn't measure a team's economy as a whole, as the goldfish would.*
+- Research and buildings pay their cost once but get the same resource discount as units, which may make them the cheapest place to put a team's strength (section 7.2). Henry (2026-12-06): "leave it and see whether it actually is exploitable." *It was, for research (section 9); draft 5 gives research a minimum of its own (section 5). Buildings are as they were.*
 - Size for buildings.
 - Shared cooldowns between attacks, if that becomes a feature (Henry's example of something that shouldn't be a straight product).
 - Every lever's value.

@@ -13,6 +13,9 @@ pub struct Known {
     pub kind: usize,
     pub x: i32,
     pub y: i32,
+    /// The tick it was first seen finished, or, seen going up, the tick it's
+    /// due to be.
+    pub ready_at: u64,
 }
 
 /// An enemy unit in sight right now.
@@ -50,6 +53,18 @@ pub struct Intel {
     pub known: BTreeMap<u32, Known>,
     /// The enemy has shown a unit that can turn invisible.
     pub seen_invisible: bool,
+    /// The enemy's been seen with everything it takes to make one: the
+    /// building that trains it and what it needs first. (Bot v4 goes by this
+    /// too: a detector takes longer to put up than the unit takes to arrive.)
+    pub hiders_possible: bool,
+    /// The cheapest such unit. (What's not been seen of the enemy's army is
+    /// taken to be these: a scout doesn't see them.)
+    pub hider: Option<usize>,
+    /// The earliest tick one could get here, if the enemy's kind of side has
+    /// any at all: had it begun on what it still needed the moment its base
+    /// was last looked at. (Something that sees them has to be up by then:
+    /// a base that hasn't been looked at lately may have anything in it.)
+    pub hider_due: Option<u64>,
     /// The enemy's army as far as it's known: the strength of every enemy fighter
     /// seen in the last few minutes and not seen to die.
     pub enemy_power: i64,
@@ -119,6 +134,12 @@ pub fn kind_power(g: &Game, kind: usize) -> i64 {
     0
 }
 
+/// Whether a kind of unit fights: it has an attack of its own, or a form it
+/// switches to and back has one (a Lurker, which only strikes dug in).
+pub fn fights(g: &Game, kind: usize) -> bool {
+    !g.combat_kinds[kind].attacks.is_empty() || crate::tactics::forms(g, kind).iter().any(|&f| !g.combat_kinds[f].attacks.is_empty())
+}
+
 /// Strength in tenths: a Marine is about 250.
 pub fn attack_power(attacks: &[autorts_sim::combat::AttackRules], health: i64) -> i64 {
     attacks
@@ -146,6 +167,9 @@ impl Intel {
             enemy_home: start(enemy),
             known: BTreeMap::new(),
             seen_invisible: false,
+            hiders_possible: false,
+            hider: None,
+            hider_due: None,
             enemy_power: 0,
             army_seen: BTreeMap::new(),
             roster: BTreeMap::new(),
@@ -227,7 +251,9 @@ impl Intel {
                 if !self.buildings_seen.contains(&b.kind) {
                     self.buildings_seen.push(b.kind);
                 }
-                if self.known.insert(b.id, Known { kind: b.kind, x: b.x, y: b.y }).is_none() {
+                let tick = g.world.tick;
+                let ready_at = if b.complete { self.known.get(&b.id).map_or(tick, |k| k.ready_at.min(tick)) } else { tick + b.build_ticks_left as u64 };
+                if self.known.insert(b.id, Known { kind: b.kind, x: b.x, y: b.y, ready_at }).is_none() {
                     self.searched.clear();
                 }
             }
@@ -248,6 +274,33 @@ impl Intel {
                 g.invisible(id) && !g.can_see(me, Target::Unit(id)) && g.world.unit(id).is_some_and(|u| g.visible(me, u.pos.tile().0, u.pos.tile().1))
             });
             self.seen_invisible = shown || vanished;
+        }
+        if !self.hiders_possible {
+            let faction = g.player(self.enemy).faction;
+            let seen = |b: usize| self.buildings_seen.contains(&b) || (g.building_kinds[b].faction == faction && g.building_kinds[b].start_count > 0);
+            let free = |k: usize| g.combat_kinds[k].abilities.iter().any(|a| matches!(a.rules, AbilityRules::Invisibility { .. }) && a.research.is_none());
+            let hides = |k: usize| free(k) || g.combat_kinds[k].abilities.iter().any(|a| a.research.is_none() && matches!(&a.rules, AbilityRules::Transform { into } if into.iter().any(|&i| free(i))));
+            self.hider = (0..g.units.len())
+                .filter(|&u| g.units[u].faction == faction && g.units[u].gather.is_empty() && fights(g, u) && hides(u))
+                // (Or with the unit itself: one seen striking is proof enough.)
+                .filter(|&u| self.kinds_seen.contains(&u) || (g.units[u].requires.iter().all(|&r| seen(r)) && (0..g.building_kinds.len()).any(|b| g.building_kinds[b].trains.contains(&u) && seen(b))))
+                .min_by_key(|&u| (g.units[u].cost.matter + g.units[u].cost.energy, u));
+            self.hiders_possible = self.hider.is_some();
+            // (What it's not been seen with takes as long as it takes to
+            // build, the unit as long as it takes to make, and the way here
+            // as long as it takes to walk.)
+            let from = self.scouted_at.unwrap_or(0);
+            let way = self.home.dist(self.enemy_home);
+            self.hider_due = (0..g.units.len())
+                .filter(|&u| g.units[u].faction == faction && g.units[u].gather.is_empty() && fights(g, u) && hides(u))
+                .filter_map(|u| {
+                    let made_in = (0..g.building_kinds.len()).filter(|&b| g.building_kinds[b].trains.contains(&u));
+                    let place = if made_in.clone().any(seen) { 0 } else { made_in.map(|b| g.building_kinds[b].build_ticks).min()? };
+                    let needs: u32 = g.units[u].requires.iter().filter(|&&r| !seen(r)).map(|&r| g.building_kinds[r].build_ticks).sum();
+                    let speed = (g.world.kinds[u].speed as i64).max(1);
+                    Some(from + (place + needs + g.units[u].build_ticks) as u64 + (way / speed) as u64)
+                })
+                .min();
         }
         let (hx, hy) = self.enemy_home.tile();
         if g.visible(self.me, hx, hy) {

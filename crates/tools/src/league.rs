@@ -145,7 +145,7 @@ pub fn play(setup: &Setup) -> Result<(Option<u8>, f64, [SideStats; 2]), String> 
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: tools league [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--games N] [--minutes N] [--seed N] [--mirrors] [--same] [--quiet]\n       tools league --replay TEAM_A TEAM_B BOT_A BOT_B START SEED [MINUTES] [--log]\n  a team is terran, zerg or a faction file; --dir takes every .toml in a folder (default data/teams)\n  --games is matches for each pairing (default 4); one bot compares the teams, two compare the bots\n  --same, with two bots: only matches where both play the same team"
+        "usage: tools league [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--games N] [--minutes N] [--seed N] [--mirrors] [--same] [--quiet]\n       tools league --replay TEAM_A TEAM_B BOT_A BOT_B START SEED [MINUTES] [--log] [--save FILE]\n  a team is terran, zerg or a faction file; --dir takes every .toml in a folder (default data/teams)\n  --games is matches for each pairing (default 4); one bot compares the teams, two compare the bots\n  --same, with two bots: only matches where both play the same team"
     );
     ExitCode::FAILURE
 }
@@ -159,6 +159,9 @@ pub fn league(args: &[String]) -> ExitCode {
     let mut quiet = false;
     let mut replay: Option<Vec<String>> = None;
     let mut log = false;
+    // With --replay: a file to write the match to, for the game to show
+    // (a match between bots is its setup, teams and all).
+    let mut save: Option<String> = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let mut value = || it.next().cloned().unwrap_or_default();
@@ -173,6 +176,7 @@ pub fn league(args: &[String]) -> ExitCode {
             "--same" => same = true,
             "--quiet" => quiet = true,
             "--log" => log = true,
+            "--save" => save = Some(value()),
             "--replay" => replay = Some((0..6).map(|_| value()).collect()),
             n if replay.is_some() && n.parse::<u32>().is_ok() => minutes = n.parse().unwrap_or(30),
             _ => return usage(),
@@ -185,6 +189,10 @@ pub fn league(args: &[String]) -> ExitCode {
             let start: u8 = r[4].parse().map_err(|_| "START is 1 or 2".to_string())?;
             let seed: u64 = r[5].parse().map_err(|_| "SEED is a number".to_string())?;
             let setup = setup_for(&teams, &bots, (0, 1, 0, 1, start, seed), minutes);
+            if let Some(file) = &save {
+                std::fs::write(file, autorts_bot::replay::Replay::of_setup(setup.clone()).to_text()).map_err(|e| format!("{file}: {e}"))?;
+                println!("saved {file}: watch it with autorts --replay {file}");
+            }
             crate::one_match(&setup, log)
         };
         return match run() {
@@ -368,7 +376,23 @@ fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, rea
         for r in results {
             all.add(r, 0);
         }
-        println!("  {} against {}: {} won, {} lost, {} stalled of {} ({:.0}%, a stall counting half)", bots[0], bots[1], all.w, all.l, all.s, all.n(), all.score());
+        // (How far chance alone could move that: two standard errors of the
+        // score, each match counting 1, a half or 0. Eight matches between
+        // two copies of one bot have come out 2-6.)
+        let n = all.n().max(1) as f64;
+        let mean = all.score() / 100.0;
+        let spread = ((all.w as f64 * (1.0 - mean).powi(2) + all.s as f64 * (0.5 - mean).powi(2) + all.l as f64 * mean.powi(2)) / n).sqrt();
+        println!(
+            "  {} against {}: {} won, {} lost, {} stalled of {} ({:.0}%, a stall counting half; chance alone moves that by {:.0} points either way)",
+            bots[0],
+            bots[1],
+            all.w,
+            all.l,
+            all.s,
+            all.n(),
+            all.score(),
+            200.0 * spread / n.sqrt()
+        );
         for start in 1..=2u8 {
             let mut t = Tally::default();
             for r in results.iter().filter(|r| r.first_start == start) {

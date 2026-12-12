@@ -61,6 +61,17 @@ start_per_resource = 0.1
 # unadjusted strength of the unit"). A tenth, as free-form charges the team
 # per resource.
 start_share = 0.1
+# The most a free-form team may have in play at the start (draft 5,
+# 2026-12-12). Its gatherers: their gathering speeds, each / the minimal kit's
+# worker's, add up to no more than this (the kit starts with four workers; the
+# rest is room for a slightly quicker worker, not for a fifth). In matches one
+# more worker at the start won 23 of 24, and a Legion that started with ten for
+# 36 points more won 18 of 18.
+start_gatherers = 4.4
+# And of everything else, this many resources' worth, each thing counted at
+# its minimum cost: a main building (the kit's Base comes to 120), sturdier if
+# wanted, and not a second building.
+start_rest = 150.0
 # Nothing that starts in play may have more than this many combat points
 # (Henry, 2026-12-09: "restrict anything with a significant attack from
 # starting in play"): about a real worker's (Brood War's SCV has 15, its
@@ -128,14 +139,25 @@ time_min_floor = 3.0
 time_exponent = 0.25
 # Points / (1 + this x depth).
 depth_step = 0.15
+# A research's minimum cost (draft 5, 2026-12-12): 1 resource per raw point it
+# adds to this many resources' worth of the unit it helps most. Its minimum
+# time is the build-time minimum for that many points.
+research_army = 2000.0
 
 # ---- Gathering speed (estimates, 2026-12-07) ----
 [gather]
 # A carry-back trip: there and back over this many tiles at the worker's speed.
-trip_tiles = 3.0
+# (5 from 3, 2026-12-12: in matches a worker carrying 8 after 3 s brings in
+# about 1.0 a second and one depositing 1.4 a second on the spot about 1.1.)
+trip_tiles = 5.0
 # Several workers to a node: x (1 + this x (1 - 1/most per node)); no limit
 # counts it all.
 share_bonus = 0.2
+# A gatherer's minimums (draft 5, 2026-12-12): the minimal kit's worker's cost,
+# build time and supply, x its gathering speed / that worker's.
+worker_cost = 60.0
+worker_time = 12.0
+worker_supply = 1.0
 
 # ---- Spells: their numbers count (estimates, 2026-12-07) ----
 # An ability's points are its points above x its power / the power of the

@@ -898,6 +898,10 @@ impl Game {
                 Some(Task::Build { .. }) | Some(Task::Constructing { .. }) | Some(Task::Resume { .. }) => continue,
                 Some(Task::Gather { resource: Resource::Energy, .. }) => 1,
                 Some(Task::Gather { phase: GatherPhase::ToDropoff { .. }, .. }) => 1,
+                // One that's been ordered off its work (sent to look at the
+                // enemy, to fight, out of the way) is the last to be taken:
+                // whoever sent it wants it where it's going.
+                None if self.jobs.contains_key(&u.id) => 2,
                 _ => 0,
             };
             let score = busy * 1_000_000_000 + u.pos.dist(site);

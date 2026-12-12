@@ -18,7 +18,7 @@ movement = [
 sight = 7.0
 sprite = "beetle1"
 supply = 1.0
-build_time = 15.0
+build_time = 16.0
 start_count = 4
 
 [unit.defenses]
@@ -27,10 +27,10 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 58
+matter = 80
 
 [unit.socket]
-max = 65.0
+max = 90.0
 about = "4 start in play; trained at Hall; builds Hall, Node building, Tech 1, Tech 2, Tech 3, Tech 4, Tech 5, Tech 6, Tech 7, Tech 8 and Tech 9; gathers inside Node building; improved by Research 8; has an ability unlocked by Research 1."
 empty = true
 
@@ -568,14 +568,14 @@ empty = true
 [[building.research]]
 id = "research_1"
 name = "Research 1"
-time = 50.4
+time = 51.3
 
 [building.research.cost]
 matter = 100
-energy = 100
+energy = 512
 
 [building.research.socket]
-max = 10.0
+max = 45.0
 about = "In Hall; unlocks an ability of Unit 1, Unit 2, Unit 9 and Worker."
 empty = true
 
@@ -714,8 +714,8 @@ name = "Research 4"
 time = 63.0
 
 [building.research.cost]
-matter = 100
-energy = 100
+matter = 483
+energy = 120
 
 [[building.research.effects]]
 units = ["unit_1"]
@@ -773,7 +773,7 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 100
+matter = 202
 energy = 100
 
 [building.research.cost_per_level]
@@ -794,7 +794,7 @@ stat = "damage"
 add = 3.0
 
 [building.research.socket]
-max = 5.0
+max = 15.0
 about = "In Tech 2; improves Unit 1, Unit 10 and Unit 8, changed."
 empty = true
 
@@ -856,7 +856,7 @@ stat = "defense"
 add = 10.0
 
 [building.research.socket]
-max = 10.0
+max = 35.0
 about = "In Tech 2; improves Unit 1, Unit 10, Unit 2, Unit 3, Unit 3, changed, Unit 8, changed, Unit 9 and Worker."
 empty = true
 
@@ -885,7 +885,7 @@ name = "Research 9"
 time = 63.0
 
 [building.research.cost]
-matter = 150
+matter = 284
 energy = 150
 
 [[building.research.effects]]
@@ -894,7 +894,7 @@ stat = "speed"
 add = 1.36
 
 [building.research.socket]
-max = 5.0
+max = 15.0
 about = "In Tech 3; improves Unit 2."
 empty = true
 
@@ -904,7 +904,7 @@ name = "Research 10"
 time = 63.0
 
 [building.research.cost]
-matter = 150
+matter = 192
 energy = 150
 
 [[building.research.effects]]
@@ -913,7 +913,7 @@ stat = "range"
 add = 1.0
 
 [building.research.socket]
-max = 5.0
+max = 10.0
 about = "In Tech 3; improves Unit 2."
 empty = true
 
@@ -959,8 +959,8 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 100
-energy = 100
+matter = 170
+energy = 170
 
 [building.research.cost_per_level]
 matter = 75
@@ -1010,7 +1010,7 @@ stat = "defense"
 add = 10.0
 
 [building.research.socket]
-max = 5.0
+max = 10.0
 about = "In Tech 4; improves Supply unit 1, Unit 5, Unit 6, Unit 7 and Unit 8."
 empty = true
 
@@ -1055,14 +1055,14 @@ empty = true
 [[building.research]]
 id = "research_14"
 name = "Research 14"
-time = 50.4
+time = 84.0
 
 [building.research.cost]
 matter = 100
-energy = 100
+energy = 840
 
 [building.research.socket]
-max = 5.0
+max = 15.0
 about = "In Tech 5; unlocks an ability of Unit 8."
 empty = true
 
@@ -1148,7 +1148,7 @@ name = "Research 17"
 time = 83.79
 
 [building.research.cost]
-matter = 200
+matter = 385
 energy = 200
 
 [[building.research.effects]]
@@ -1157,7 +1157,7 @@ stat = "speed"
 add = 1.9
 
 [building.research.socket]
-max = 15.0
+max = 60.0
 about = "In Tech 7; improves Unit 10."
 empty = true
 
@@ -1176,7 +1176,7 @@ stat = "defense"
 add = 20.0
 
 [building.research.socket]
-max = 5.0
+max = 25.0
 about = "In Tech 7; improves Unit 10."
 empty = true
 

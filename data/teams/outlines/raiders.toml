@@ -47,7 +47,7 @@ attack = [{ type = "ranged", damage = 16, cooldown = 1.2, range = 6, targets = "
 [[unit]]
 id = "chief"
 name = "Chief"
-health = 304
+health = 300
 defenses = { melee = 15, ranged = 15, special = 15 }
 speed = 4.6
 movement = ["walk", "climb"]

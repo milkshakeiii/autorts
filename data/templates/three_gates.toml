@@ -24,10 +24,10 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 76
+matter = 72
 
 [unit.socket]
-max = 105.0
+max = 100.0
 about = "4 start in play; trained at Hall; builds Hall, Node building, Production 1, Production 2, Production 3, Supply 1, Tech 1, Tech 10, Tech 2, Tech 3, Tech 4, Tech 5, Tech 6, Tech 7, Tech 8 and Tech 9; gathers inside Node building; improved by Research 2 and Research 3."
 empty = true
 
@@ -828,7 +828,7 @@ name = "Research 6"
 time = 104.0
 
 [building.research.cost]
-matter = 150
+matter = 370
 energy = 150
 
 [[building.research.effects]]
@@ -934,7 +934,7 @@ name = "Research 7"
 time = 84.0
 
 [building.research.cost]
-matter = 150
+matter = 403
 energy = 150
 
 [[building.research.effects]]
@@ -972,8 +972,8 @@ name = "Research 8"
 time = 126.0
 
 [building.research.cost]
-matter = 200
-energy = 200
+matter = 439
+energy = 1919
 
 [building.research.socket]
 max = 5.0
@@ -1024,8 +1024,8 @@ name = "Research 10"
 time = 167.0
 
 [building.research.cost]
-matter = 200
-energy = 200
+matter = 7870
+energy = 1062
 
 [[building.research.effects]]
 units = ["unit_7"]
@@ -1043,7 +1043,7 @@ name = "Research 11"
 time = 167.0
 
 [building.research.cost]
-matter = 200
+matter = 595
 energy = 200
 
 [[building.research.effects]]
@@ -1081,8 +1081,8 @@ name = "Research 12"
 time = 167.0
 
 [building.research.cost]
-matter = 150
-energy = 150
+matter = 395
+energy = 178
 
 [[building.research.effects]]
 units = ["unit_8"]
@@ -1138,7 +1138,7 @@ name = "Research 14"
 time = 167.0
 
 [building.research.cost]
-matter = 100
+matter = 189
 energy = 100
 
 [[building.research.effects]]
@@ -1157,7 +1157,7 @@ name = "Research 15"
 time = 167.0
 
 [building.research.cost]
-matter = 200
+matter = 458
 energy = 200
 
 [[building.research.effects]]
@@ -1176,7 +1176,7 @@ name = "Research 16"
 time = 104.0
 
 [building.research.cost]
-matter = 100
+matter = 295
 energy = 100
 
 [[building.research.effects]]
@@ -1192,11 +1192,11 @@ empty = true
 [[building.research]]
 id = "research_17"
 name = "Research 17"
-time = 84.0
+time = 93.6
 
 [building.research.cost]
-matter = 200
-energy = 200
+matter = 510
+energy = 2213
 
 [building.research.socket]
 max = 5.0

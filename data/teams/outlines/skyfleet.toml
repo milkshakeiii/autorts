@@ -42,7 +42,7 @@ attack = [{ type = "special", damage = 24, cooldown = 2.4, range = 4.5, targets 
 [[unit]]
 id = "frigate"
 name = "Frigate"
-health = 378
+health = 366
 defenses = { melee = 15, ranged = 15, special = 15 }
 speed = 2.2
 movement = ["fly"]

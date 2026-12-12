@@ -95,7 +95,7 @@ impl Bot {
         let faction = g.player(player).faction;
         let mut rng = Rng::new(seed ^ (player as u64) << 32 ^ 0xb07);
         let (builder, tactics, timed) = match name {
-            "v0" | "v1" | "v2" | "v3" | "v4" => {
+            "v0" | "v1" | "v2" | "v3" | "v4" | "v4x" => {
                 let level = match name {
                     "v0" => 0,
                     "v1" => 1,
@@ -103,16 +103,21 @@ impl Bot {
                     "v3" => 3,
                     _ => 4,
                 };
-                let mut plan = planner::plan(g, faction, planner::Style::Full);
-                if level >= 4 {
-                    planner::plan4(g, faction, &mut plan);
-                }
+                // (Bot v4x is bot v4 with whatever's being tried out switched
+                // on, `alt` in its two layers: for working on the bot. A change
+                // is tried against the bot without it, in the league.)
+                let alt = name == "v4x";
+                // (An experiment: bot v4 with one of its layers at another level.)
+                let (blevel, tlevel) = if level >= 4 { (knob("V4_BUILDER", 4) as u8, knob("V4_TACTICS", 4) as u8) } else { (level, level) };
+                let plan = if blevel >= 4 { planner::plan4(g, faction) } else { planner::plan(g, faction, planner::Style::Full) };
                 let mut tactics = Tactics::new(g, &intel, rng.next_u64());
                 tactics.scouting = true;
-                tactics.set_level(level);
+                tactics.set_level(tlevel);
+                tactics.alt = alt;
                 let mut builder = Builder::new(g, player, plan, rng.next_u64());
-                if level >= 1 {
-                    builder.level = level;
+                builder.alt = alt;
+                if blevel >= 1 {
+                    builder.set_level(g, blevel);
                     builder.set_mixed(true);
                 }
                 (Some(builder), Some(tactics), None)
@@ -174,7 +179,7 @@ impl Bot {
     /// A bot's level, by its name: 3 for bot v3 and its tactical layer.
     fn level_of(name: &str) -> u8 {
         match name {
-            "v4" => 4,
+            "v4" | "v4x" => 4,
             "v3" | "tactics3" => 3,
             _ => 0,
         }
@@ -227,4 +232,10 @@ impl Bot {
             }
         }
     }
+}
+
+/// A number to try out, from the environment: for working on the bot. (In a
+/// real match nothing's set, and it's the default.)
+pub(crate) fn knob(name: &str, default: u64) -> u64 {
+    std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
 }

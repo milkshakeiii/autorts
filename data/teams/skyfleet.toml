@@ -13,7 +13,7 @@ movement = ["fly"]
 sight = 7.0
 sprite = "beetle1_air"
 supply = 1.0
-build_time = 5.2
+build_time = 12.0
 start_count = 4
 
 [unit.defenses]
@@ -22,7 +22,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 51
+matter = 60
 
 [[unit.ability]]
 kind = "build"
@@ -115,13 +115,13 @@ radius = 1.0
 [[unit]]
 id = "frigate"
 name = "Frigate"
-health = 378.0
+health = 366.0
 speed = 2.2
 movement = ["fly"]
 sight = 9.0
 sprite = "beetle2_air"
 supply = 3.0
-build_time = 29.9
+build_time = 29.4
 
 [unit.defenses]
 melee = 15.0
@@ -129,7 +129,7 @@ ranged = 15.0
 special = 15.0
 
 [unit.cost]
-matter = 298
+matter = 294
 
 [[unit.attack]]
 type = "ranged"
@@ -206,10 +206,10 @@ matter = 16
 [[building.research]]
 id = "long_barrels"
 name = "Long Barrels"
-time = 30.0
+time = 30.7
 
 [building.research.cost]
-matter = 18
+matter = 307
 
 [[building.research.effects]]
 units = ["dart"]

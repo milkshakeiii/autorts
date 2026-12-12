@@ -13,7 +13,7 @@ movement = ["walk"]
 sight = 7.0
 sprite = "beetle1"
 supply = 1.0
-build_time = 5.1
+build_time = 12.1
 start_count = 4
 
 [unit.defenses]
@@ -22,7 +22,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 50
+matter = 60
 
 [[unit.attack]]
 type = "melee"
@@ -51,7 +51,7 @@ resource = "matter"
 sharing = "multiples_ok"
 max_per_node = 2
 deposit = "instant"
-rate = 1.4
+rate = 1.15
 
 [[unit.ability]]
 kind = "gather"
@@ -240,7 +240,7 @@ name = "Frenzy"
 time = 30.0
 
 [building.research.cost]
-matter = 2
+matter = 269
 
 [[building.research.effects]]
 units = ["biter"]
@@ -250,10 +250,10 @@ add = 25.0
 [[building.research]]
 id = "sprint"
 name = "Sprint"
-time = 30.0
+time = 44.5
 
 [building.research.cost]
-matter = 3
+matter = 445
 
 [[building.research.effects]]
 units = ["biter"]
@@ -280,7 +280,7 @@ name = "Long Spit"
 time = 30.0
 
 [building.research.cost]
-matter = 16
+matter = 247
 
 [[building.research.effects]]
 units = ["spitter"]

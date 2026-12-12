@@ -24,10 +24,10 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 76
+matter = 72
 
 [unit.socket]
-max = 105.0
+max = 100.0
 about = "Brood War's Probe: the worker. Warps buildings in and leaves at once; gathers matter and energy; 20 HP and 20 shields; 4 at the start."
 
 [[unit.attack]]
@@ -803,7 +803,7 @@ name = "Singularity Charge"
 time = 104.0
 
 [building.research.cost]
-matter = 150
+matter = 370
 energy = 150
 
 [[building.research.effects]]
@@ -904,7 +904,7 @@ name = "Leg Enhancements"
 time = 84.0
 
 [building.research.cost]
-matter = 150
+matter = 403
 energy = 150
 
 [[building.research.effects]]
@@ -940,8 +940,8 @@ name = "Psionic Storm"
 time = 126.0
 
 [building.research.cost]
-matter = 200
-energy = 200
+matter = 439
+energy = 1919
 
 [building.research.socket]
 max = 5.0
@@ -989,8 +989,8 @@ name = "Scarab Damage"
 time = 167.0
 
 [building.research.cost]
-matter = 200
-energy = 200
+matter = 7870
+energy = 1062
 
 [[building.research.effects]]
 units = ["reaver"]
@@ -1007,7 +1007,7 @@ name = "Gravitic Drive"
 time = 167.0
 
 [building.research.cost]
-matter = 200
+matter = 595
 energy = 200
 
 [[building.research.effects]]
@@ -1043,8 +1043,8 @@ name = "Gravitic Boosters"
 time = 167.0
 
 [building.research.cost]
-matter = 150
-energy = 150
+matter = 395
+energy = 178
 
 [[building.research.effects]]
 units = ["observer"]
@@ -1097,7 +1097,7 @@ name = "Apial Sensors"
 time = 167.0
 
 [building.research.cost]
-matter = 100
+matter = 189
 energy = 100
 
 [[building.research.effects]]
@@ -1115,7 +1115,7 @@ name = "Gravitic Thrusters"
 time = 167.0
 
 [building.research.cost]
-matter = 200
+matter = 458
 energy = 200
 
 [[building.research.effects]]
@@ -1133,7 +1133,7 @@ name = "Carrier Capacity"
 time = 104.0
 
 [building.research.cost]
-matter = 100
+matter = 295
 energy = 100
 
 [[building.research.effects]]
@@ -1148,11 +1148,11 @@ about = "Brood War's Carrier Capacity: 8 interceptors instead of 4 (here, more d
 [[building.research]]
 id = "disruption_web"
 name = "Disruption Web"
-time = 84.0
+time = 93.6
 
 [building.research.cost]
-matter = 200
-energy = 200
+matter = 510
+energy = 2213
 
 [building.research.socket]
 max = 5.0

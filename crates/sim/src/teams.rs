@@ -127,4 +127,25 @@ mod tests {
         }
         assert!(n > 0, "no team outlines found");
     }
+
+    /// The teams in `data/teams/broken/` were made to break the points rules,
+    /// and did. The rules as they are now don't allow them.
+    #[test]
+    fn the_teams_that_broke_the_rules_are_caught() {
+        let (levers, rules) = (Levers::standard(), Rules::parse(RULES_TOML).unwrap());
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/teams/broken");
+        let mut n = 0;
+        for e in std::fs::read_dir(&dir).expect("data/teams/broken").flatten() {
+            let path = e.path();
+            if path.extension().is_none_or(|x| x != "toml") {
+                continue;
+            }
+            n += 1;
+            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+            let (f, _) = from_outline(&std::fs::read_to_string(&path).unwrap(), &levers, &rules).unwrap_or_else(|e| panic!("{stem}: {e}"));
+            let rep = report(&levers, &f, &rules);
+            assert!(rep.items.iter().any(|i| i.breaks_rules()) || rep.team > BUDGET + 0.5, "{stem} is allowed again, at {:.0} points", rep.team);
+        }
+        assert!(n > 0, "no broken teams found");
+    }
 }

@@ -1,0 +1,67 @@
+# Footmen: Zealots without the research: a worker, two fighters and a tower.
+# Under draft 4 its worker, which gathers nothing but matter and builds four
+# things, cost 37 matter and took 3.7 s to make, against 70 and 7 s for
+# Legion's, and the team beat Legion and Raiders six times of six at 252
+# points. Under draft 5 no worker is cheaper or quicker to make than the
+# minimal kit's.
+
+[faction]
+name = "Footmen"
+
+[[unit]]
+id = "laborer"
+name = "Laborer"
+health = 45
+start_count = 4
+attack = [{ type = "melee", damage = 4, cooldown = 1, range = 0.5, targets = "ground" }]
+ability = [
+  { kind = "build", name = "Build", mode = "stays", buildings = ["citadel", "quarters", "garrison", "watchtower"] },
+  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "carry_back", amount = 8, time = 3 },
+]
+
+[[unit]]
+id = "swordsman"
+name = "Swordsman"
+health = 120
+defenses = { melee = 25, ranged = 25, special = 0 }
+speed = 3.2
+attack = [{ type = "melee", damage = 9, cooldown = 0.9, range = 0.5, targets = "ground" }]
+
+[[unit]]
+id = "archer"
+name = "Archer"
+health = 45
+attack = [{ type = "ranged", damage = 9, cooldown = 0.9, range = 5.5, targets = "both" }]
+
+[[building]]
+id = "citadel"
+name = "Citadel"
+hp = 1500
+size = [4, 3]
+sight = 10
+supply_provided = 10
+dropoff = ["matter", "energy"]
+trains = ["laborer"]
+start_count = 1
+
+[[building]]
+id = "quarters"
+name = "Quarters"
+hp = 500
+supply_provided = 8
+
+[[building]]
+id = "garrison"
+name = "Garrison"
+size = [4, 3]
+trains = ["swordsman", "archer"]
+
+[[building]]
+id = "watchtower"
+name = "Watchtower"
+hp = 300
+size = [2, 2]
+sight = 8
+requires = ["garrison"]
+detection = true
+attack = [{ type = "ranged", damage = 9, cooldown = 1.0, range = 6, targets = "both" }]

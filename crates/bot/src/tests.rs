@@ -310,24 +310,54 @@ fn replays_read_back_what_they_wrote() {
 /// yardsticks later bots are measured against, and old replays were played
 /// against them: they go on playing exactly as they did. (These are the final
 /// states of matches from before the next bot was written, played again when the
-/// game's rules changed: last when each unit's circle came from its sprite, 2026-12-11.
+/// game's rules changed: last when a worker that's been ordered off its work
+/// became the last to be picked to put up a building, 2026-12-12.
 /// The older bots' code didn't change.)
 #[test]
 fn the_older_bots_play_as_they_always_did() {
     for (line, state) in [
         ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x99dbaa0ce30d4204u64),
         ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0x5ed73a431bc4bad4),
-        ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0xe6d71d9d625504e4),
+        ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0x8692755f4d6167d5),
         // (And bot v1 and its tactical layer, from before bot v2.)
-        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0x1668a0c63a3ca0b3),
-        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x91e6e628d603142a),
-        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0xbadf8f887083e8b7),
+        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0xcbb4148fe765e259),
+        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x397b5af266b36ac1),
+        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0x501c83431b131b46),
         // (And bot v2 and its tactical layer, from before bot v3.)
-        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x62c259a3b09dbf92),
-        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0xa67f89bec5a02e63),
+        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x10d146939669ca60),
+        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0x63fd44ede91161d9),
         ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x330be979b87932c3),
+        // (And bot v3 and its tactical layer, from before bot v4.)
+        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0xc7355cfe0e7b041f),
+        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0x83b88210af934554),
+        ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0x7110bc66425cd54b),
+        ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0x15c15976f6559844),
     ] {
         assert_eq!(setup(line).play().unwrap().hash, state, "{line}");
+    }
+}
+
+/// (For bringing the table above up to date after a change to the game's rules:
+/// prints the final state of each of its matches.)
+#[test]
+#[ignore]
+fn scratch_older_bots_states() {
+    for line in [
+        "factions=terran,zerg bots=v0,ref0 seed=1 minutes=12",
+        "factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12",
+        "factions=zerg,terran bots=tactics,v0 seed=6 minutes=12",
+        "factions=terran,zerg bots=v1,v0 seed=11 minutes=12",
+        "factions=zerg,terran bots=v1,v1 seed=12 minutes=12",
+        "factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12",
+        "factions=zerg,terran bots=v2,v2 seed=22 minutes=12",
+        "factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12",
+        "factions=zerg,zerg bots=v2,rush seed=26 minutes=12",
+        "factions=terran,zerg bots=v3,v2 seed=31 minutes=12",
+        "factions=zerg,terran bots=v3,v3 seed=32 minutes=12",
+        "factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12",
+        "factions=zerg,zerg bots=v3,rush seed=36 minutes=12",
+    ] {
+        println!("        (\"{line}\", {:#018x}),", setup(line).play().unwrap().hash);
     }
 }
 
@@ -886,6 +916,41 @@ fn every_socket_template_plays_as_it_opens() {
 
 /// Not a check: prints how a bot's economy goes, for working on it.
 /// SCRATCH="team.toml bot other_bot seed seconds" cargo test --release -p autorts-bot scratch_economy -- --ignored --nocapture
+/// Even fights with a team's own units, bot v4's tactics against bot v3's.
+/// SCRATCH_DUEL="team.toml stalker:10,cutter:5 stalker:10,cutter:5"
+#[test]
+#[ignore]
+fn scratch_duel() {
+    let spec = std::env::var("SCRATCH_DUEL").unwrap_or_default();
+    let w: Vec<&str> = spec.split_whitespace().collect();
+    let [team, west, east] = w[..] else { panic!("SCRATCH_DUEL=\"team west east\"") };
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
+    let mut s = Setup::new([0, 0], ["v4", "v3"], 1, 60);
+    for i in 0..2 {
+        match team {
+            "terran" => s.factions[i] = 0,
+            "zerg" => s.factions[i] = 1,
+            path => s.custom[i] = Some(std::fs::read_to_string(format!("{root}{path}")).unwrap()),
+        }
+    }
+    let (base, _) = s.start().unwrap();
+    let kinds = |side: &str| -> Vec<(usize, u32)> { side.split(',').map(|u| { let (id, n) = u.split_once(':').unwrap(); (base.world.kind_index(id).unwrap_or_else(|| panic!("no unit kind {id}")), n.parse().unwrap()) }).collect() };
+    let levels: Vec<u8> = std::env::var("SCRATCH_LEVELS").unwrap_or("4,3".into()).split(',').map(|l| l.parse().unwrap()).collect();
+    for new_west in [true, false] {
+        let (mut hn, mut ho, mut wins, mut losses) = (0u32, 0u32, 0u32, 0u32);
+        for trial in 0..24 {
+            let lv = if new_west { [levels[0], levels[1]] } else { [levels[1], levels[0]] };
+            let r = crate::duel::duel_levels(&base, &kinds(west), &kinds(east), lv, trial, 90);
+            let (i, j) = if new_west { (0, 1) } else { (1, 0) };
+            hn += r.health[i];
+            ho += r.health[j];
+            wins += (r.winner == Some(i as u8 + 1)) as u32;
+            losses += (r.winner == Some(j as u8 + 1)) as u32;
+        }
+        println!("level {} on the {}: health left {:.0}% : {:.0}% ({} won, {} lost of 24)", levels[0], if new_west { "west" } else { "east" }, hn as f64 / 240.0, ho as f64 / 240.0, wins, losses);
+    }
+}
+
 #[test]
 #[ignore]
 fn scratch_economy() {
@@ -894,8 +959,10 @@ fn scratch_economy() {
     let [team, bot, other, seed, seconds] = w[..] else { panic!("SCRATCH=\"team bot other seed seconds\"") };
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
     let mut s = Setup::new([0, 0], [bot, other], seed.parse().unwrap(), 60);
+    // (Two teams with a comma between them: player 1's, then player 2's.)
+    let teams: Vec<&str> = team.split(',').collect();
     for i in 0..2 {
-        match team {
+        match teams[i.min(teams.len() - 1)] {
             "terran" => s.factions[i] = 0,
             "zerg" => s.factions[i] = 1,
             path => s.custom[i] = Some(std::fs::read_to_string(format!("{root}{path}")).unwrap()),
@@ -903,12 +970,114 @@ fn scratch_economy() {
     }
     let (mut g, mut bots) = s.start().unwrap();
     let seconds: u64 = seconds.parse().unwrap();
+    // What each side has lost: (as a scout, as a fighter near its own first
+    // building, as a fighter elsewhere, as a worker), in worth.
+    let mut alive: std::collections::BTreeMap<u32, (u8, usize, bool, autorts_sim::terrain::Pos)> = Default::default();
+    let mut losses = [[0u32; 4]; 2];
     for t in 0..(24 * seconds) {
         for b in bots.iter_mut() {
             b.act(&mut g);
         }
         g.step();
-        if t % (24 * 15) == 0 {
+        if std::env::var("SCRATCH_LOSSES").is_ok() {
+            let now: std::collections::BTreeMap<u32, (u8, usize, bool, autorts_sim::terrain::Pos)> =
+                g.world.units.iter().filter(|u| u.owner == 1 || u.owner == 2).map(|u| (u.id, (u.owner, u.kind, bots[u.owner as usize - 1].tactics.as_ref().is_some_and(|t| t.is_scout(u.id)), u.pos))).collect();
+            for (id, &(owner, kind, scout, pos)) in &alive {
+                if !now.contains_key(id) && !g.world.kinds[kind].id.is_empty() {
+                    let w = crate::planner::worth(&g, kind);
+                    let home = bots[owner as usize - 1].intel.home;
+                    let i = if scout {
+                        0
+                    } else if !g.units[kind].gather.is_empty() {
+                        3
+                    } else if pos.dist(home) < 30 * autorts_sim::terrain::TILE as i64 {
+                        1
+                    } else {
+                        2
+                    };
+                    losses[owner as usize - 1][i] += w;
+                }
+            }
+            alive = now;
+            if t % (24 * 30) == 0 {
+                for p in 0..2 {
+                    println!("{:>4}s p{} lost so far: as scouts {}, fighters at home {}, fighters away {}, workers {}", t / 24, p + 1, losses[p][0], losses[p][1], losses[p][2], losses[p][3]);
+                }
+            }
+        }
+        if std::env::var("SCRATCH_BUILDS").is_ok() && t % 48 == 0 {
+            // Workers on their way to put something up: where, how far, how long.
+            for (id, task) in g.tasks.iter() {
+                if let autorts_sim::game::Task::Build { kind, x, y, waited } = task
+                    && let Some(u) = g.world.unit(*id)
+                    && u.owner == 1
+                {
+                    println!("{:>4}s BUILD {} at ({x}, {y}) by worker at {:?} moving {} waited {}s bank {:?}", t / 24, g.building_kinds[*kind].id, u.pos.tile(), u.is_moving(), waited / 24, g.spendable(1));
+                }
+            }
+        }
+        let every: u64 = std::env::var("SCRATCH_EVERY").ok().and_then(|e| e.parse().ok()).unwrap_or(15);
+        let from: u64 = std::env::var("SCRATCH_FROM").ok().and_then(|e| e.parse().ok()).unwrap_or(0);
+        if t % (24 * every) == 0 && t >= 24 * from {
+            if every < 15 {
+                // The armies: what each is worth, where it is (tiles from its
+                // own first building), and what its side is doing.
+                for p in 1..=2u8 {
+                    let bot = &bots[p as usize - 1];
+                    let fighters: Vec<&autorts_sim::world::Unit> = g.world.units.iter().filter(|u| u.owner == p && g.units[u.kind].gather.is_empty() && !g.combat_kinds[u.kind].attacks.is_empty()).collect();
+                    let worth: u32 = fighters.iter().map(|u| crate::planner::worth(&g, u.kind)).sum();
+                    let n = fighters.len().max(1) as i64;
+                    let mid = autorts_sim::terrain::Pos::new((fighters.iter().map(|u| u.pos.x as i64).sum::<i64>() / n) as i32, (fighters.iter().map(|u| u.pos.y as i64).sum::<i64>() / n) as i32);
+                    let spread = fighters.iter().map(|u| u.pos.dist(mid)).max().unwrap_or(0) / autorts_sim::terrain::TILE as i64;
+                    let workers = g.world.units.iter().filter(|u| u.owner == p && !g.units[u.kind].gather.is_empty()).count();
+                    let state = bot.tactics.as_ref().map_or(String::new(), |t| format!("{:?}{}", t.mode, if t.hold_back { " held back" } else { "" }));
+                    print!("{:>4}s p{p} {:<4} army {worth:>5} ({:>2} units, {:>2}t from home, spread {spread:>2}t) workers {workers:>2} {state:<22}", t / 24, bot.name, fighters.len(), mid.dist(bot.intel.home) / autorts_sim::terrain::TILE as i64);
+                }
+                println!();
+                if std::env::var("SCRATCH_WHERE").is_ok() {
+                    // Where everything is, in tiles: each side's fighters and
+                    // its main buildings.
+                    for p in 1..=2u8 {
+                        // (And what each is doing: its part in the army, its
+                        // order, and ! if it has a target.)
+                        let tac = bots[p as usize - 1].tactics.as_ref();
+                        let doing = |id: u32| -> String {
+                            let Some(f) = g.fighter(id) else { return String::new() };
+                            let order = match &f.order {
+                                autorts_sim::combat::Order::Idle => "i".to_string(),
+                                autorts_sim::combat::Order::Move(to) => format!("m{:?}", to.tile()),
+                                autorts_sim::combat::Order::AttackMove(to) => format!("a{:?}", to.tile()),
+                                autorts_sim::combat::Order::Attack(_) => "k".to_string(),
+                                autorts_sim::combat::Order::Hold => "h".to_string(),
+                                autorts_sim::combat::Order::Cast { .. } => "c".to_string(),
+                            };
+                            format!("{}:{order}{}", tac.map_or('?', |t| t.part(id)), if f.target.is_some() { "!" } else { "" })
+                        };
+                        let detail = std::env::var("SCRATCH_WHERE").is_ok_and(|w| w == "2");
+                        let mut at: Vec<String> = g
+                            .world
+                            .units
+                            .iter()
+                            .filter(|u| u.owner == p && g.units[u.kind].gather.is_empty() && !g.combat_kinds[u.kind].attacks.is_empty())
+                            .map(|u| format!("{}{:?}{}", &g.world.kinds[u.kind].id[..2], u.pos.tile(), if detail { doing(u.id) } else { String::new() }))
+                            .collect();
+                        at.sort();
+                        // (Units that don't fight or gather, in capitals: what sees, heals and so on.)
+                        at.extend(g.world.units.iter().filter(|u| u.owner == p && g.units[u.kind].gather.is_empty() && g.combat_kinds[u.kind].attacks.is_empty()).map(|u| format!("{}{:?}", g.world.kinds[u.kind].id[..2].to_uppercase(), u.pos.tile())));
+                        let halls: Vec<String> = g.buildings.iter().filter(|b| b.owner == p && !g.building_kinds[b.kind].dropoff.is_empty()).map(|b| format!("({}, {}){}", b.x, b.y, if b.complete { "" } else { " going up" })).collect();
+                        let t = bots[p as usize - 1].tactics.as_ref();
+                        println!("      p{p} halls {} objective {:?} | {}", halls.join(" "), t.map(|t| t.objective.tile()), at.join(" "));
+                        if let Some(t) = t.filter(|t| t.level >= 4) {
+                            let bot = &bots[p as usize - 1];
+                            let mut roster: Vec<String> = bot.intel.roster().map(|r| format!("{}{:?}{}@{}", &g.world.kinds[r.kind].id[..2], r.pos.tile(), if r.placed { "" } else { "?" }, r.tick / 24)).collect();
+                            roster.sort();
+                            println!("      p{p} scouts {} | remembers {}", t.describe_scouts(&g), roster.join(" "));
+                            println!("      p{p} attack: {}", t.attack_notes);
+                        }
+                    }
+                }
+                continue;
+            }
             for p in 1..=2u8 {
                 let pl = g.player(p);
                 let mut units: std::collections::BTreeMap<String, usize> = Default::default();
@@ -922,8 +1091,18 @@ fn scratch_economy() {
                 }
                 let on_e = g.jobs.iter().filter(|(id, r)| **r == autorts_sim::data::Resource::Energy && g.world.unit(**id).is_some_and(|u| u.owner == p)).count();
                 let b = bots[p as usize - 1].builder.as_ref();
+                // What its scouts make of the enemy's army: what's known of it,
+                // what it could have made, what's been seen to die, and how
+                // many workers it's taken to have.
+                let bot = &bots[p as usize - 1];
+                let scouting = bot.tactics.as_ref().filter(|t| t.level >= 4).map_or(String::new(), |t| {
+                    let known: u64 = bot.intel.roster().map(|r| crate::planner::worth(&g, r.kind) as u64).sum();
+                    let army: u32 = g.world.units.iter().filter(|u| u.owner == p && g.units[u.kind].gather.is_empty() && !g.combat_kinds[u.kind].attacks.is_empty()).map(|u| crate::planner::worth(&g, u.kind)).sum();
+                    let scouts: Vec<String> = g.world.units.iter().filter(|u| u.owner == p && t.is_scout(u.id)).map(|u| format!("{} {}t from its home", g.world.kinds[u.kind].id, u.pos.dist(bot.intel.enemy_home) / autorts_sim::terrain::TILE as i64)).collect();
+                    format!(" | army {army} knows {known} by places {} by money {} (income {} spent {}, like mine {} spent {}{}) killed {} workers {} buildings {} scouts [{}] looked {:?} hider {:?} due {:?}", t.enemy_could_have(&bot.intel).0, t.enemy_could_have(&bot.intel).1, t.enemy_income, t.enemy_spent, t.enemy_income_like_mine, t.enemy_spent_like_mine, if t.enemy_unwatched { ", unwatched" } else { "" }, bot.intel.killed_worth, t.enemy_workers, bot.intel.known.len(), scouts.join(", "), t.looked_at.map(|l| l / 24), bot.intel.hider.map(|k| g.world.kinds[k].id.clone()), bot.intel.hider_due.map(|d| d / 24))
+                });
                 println!(
-                    "{:>4}s p{p} {:<4} bank {:>4}/{:<4} gathered {:>5}/{:<5} supply {}/{} onE {on_e} | {} | {} | {}",
+                    "{:>4}s p{p} {:<4} bank {:>4}/{:<4} gathered {:>5}/{:<5} supply {}/{} onE {on_e} | {} | {} | {}{scouting}",
                     t / 24,
                     bots[p as usize - 1].name,
                     pl.matter(),

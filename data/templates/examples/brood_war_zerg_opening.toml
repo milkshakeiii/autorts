@@ -18,7 +18,7 @@ movement = [
 sight = 7.0
 sprite = "beetle1"
 supply = 1.0
-build_time = 15.0
+build_time = 16.0
 start_count = 4
 
 [unit.defenses]
@@ -27,10 +27,10 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 58
+matter = 80
 
 [unit.socket]
-max = 65.0
+max = 90.0
 about = "Brood War's Drone: walks, 40 HP; melee 5 every 0.92s, hits ground; gathers matter and energy; Burrow; 4 at the start."
 
 [[unit.attack]]
@@ -229,8 +229,8 @@ name = "Metabolic Boost"
 time = 63.0
 
 [building.research.cost]
-matter = 100
-energy = 100
+matter = 483
+energy = 120
 
 [[building.research.effects]]
 units = ["zergling"]
@@ -265,7 +265,7 @@ name = "Grooved Spines"
 time = 63.0
 
 [building.research.cost]
-matter = 150
+matter = 192
 energy = 150
 
 [[building.research.effects]]
@@ -274,5 +274,5 @@ stat = "range"
 add = 1.0
 
 [building.research.socket]
-max = 5.0
+max = 10.0
 about = "Brood War's Grooved Spines: +1 range for Hydralisk."

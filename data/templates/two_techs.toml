@@ -18,7 +18,7 @@ movement = [
 sight = 7.0
 sprite = "beetle1"
 supply = 1.0
-build_time = 15.0
+build_time = 16.0
 start_count = 4
 
 [unit.defenses]
@@ -27,10 +27,10 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 58
+matter = 80
 
 [unit.socket]
-max = 65.0
+max = 90.0
 about = "4 start in play; trained at Hall; builds Hall, Node building, Tech 1 and Tech 2; gathers inside Node building."
 empty = true
 
@@ -236,8 +236,8 @@ name = "Research 1"
 time = 63.0
 
 [building.research.cost]
-matter = 100
-energy = 100
+matter = 483
+energy = 120
 
 [[building.research.effects]]
 units = ["unit_1"]
@@ -274,7 +274,7 @@ name = "Research 2"
 time = 63.0
 
 [building.research.cost]
-matter = 150
+matter = 192
 energy = 150
 
 [[building.research.effects]]
@@ -283,6 +283,6 @@ stat = "range"
 add = 1.0
 
 [building.research.socket]
-max = 5.0
+max = 10.0
 about = "In Tech 2; improves Unit 2."
 empty = true

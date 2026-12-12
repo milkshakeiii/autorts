@@ -14,7 +14,7 @@ start_count = 4
 attack = [{ type = "melee", damage = 4, cooldown = 1, range = 0.5, targets = "ground" }]
 ability = [
   { kind = "build", name = "Become", mode = "used_up", buildings = ["nest", "pool", "spit_pit", "deep_pit", "aerie", "thorn"] },
-  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "multiples_ok", max_per_node = 2, deposit = "instant", rate = 1.4 },
+  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "multiples_ok", max_per_node = 2, deposit = "instant", rate = 1.15 },
   { kind = "gather", name = "Gather energy", resource = "energy", sharing = "multiples_ok", max_per_node = 3, deposit = "instant", rate = 1.2 },
 ]
 

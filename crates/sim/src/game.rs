@@ -33,6 +33,16 @@ pub const QUEUE_WAITING: usize = 4;
 /// How close a unit must get to a node or building to use it, beyond its radius.
 /// More than a lone unit's arrival distance, so a unit that stops short still counts.
 const REACH: i64 = 16 * SUB as i64;
+/// How near a worker of radius `r` has to be to a node or a building to use it.
+/// A move order counts as arrived a radius (and a pixel) short of its target,
+/// and the target is itself a radius outside the rectangle, on both axes at a
+/// corner, so a worker can come to rest up to about 2.4 radii away. A small
+/// worker's reach covers that already; a wide or a flying one stopped short
+/// for good, and gathered and built nothing.
+fn reach(r: i64) -> i64 {
+    (r + REACH).max(5 * r / 2 + 2 * SUB as i64)
+}
+
 /// How far past reach a gathering worker can be pushed before it walks back.
 const PUSHED: i64 = 8 * SUB as i64;
 
@@ -1128,7 +1138,7 @@ impl Game {
         let rect = (b.x * TILE, b.y * TILE, k.w * TILE, k.h * TILE);
         let u = self.world.unit(id).unwrap();
         let r = self.world.kinds[u.kind].radius as i64;
-        if dist_to_rect(u.pos, rect) > r + REACH {
+        if dist_to_rect(u.pos, rect) > reach(r) {
             if !u.is_moving() || waited == 0 {
                 let p = approach_point(u.pos, rect, r);
                 self.world.order_move(&[id], p);
@@ -1147,7 +1157,7 @@ impl Game {
         let u = self.world.unit(id).unwrap();
         let owner = u.owner;
         let r = self.world.kinds[u.kind].radius as i64;
-        if dist_to_rect(u.pos, rect) > r + REACH {
+        if dist_to_rect(u.pos, rect) > reach(r) {
             if !u.is_moving() || waited == 0 {
                 let p = approach_point(u.pos, rect, r);
                 self.world.order_move(&[id], p);
@@ -1294,7 +1304,7 @@ impl Game {
         };
         match phase {
             GatherPhase::ToNode { waited } => {
-                if dist_to_rect(pos, rect) > r + REACH {
+                if dist_to_rect(pos, rect) > reach(r) {
                     if waited > 10 * TICKS_PER_SECOND {
                         // Can't get there: pick again.
                         self.nodes[node].assigned = self.nodes[node].assigned.saturating_sub(1);
@@ -1369,7 +1379,7 @@ impl Game {
                 let b = self.building(drop).unwrap();
                 let k = &self.building_kinds[b.kind];
                 let brect = (b.x * TILE, b.y * TILE, k.w * TILE, k.h * TILE);
-                if dist_to_rect(pos, brect) > r + REACH {
+                if dist_to_rect(pos, brect) > reach(r) {
                     if !self.world.unit(id).unwrap().is_moving() {
                         self.world.order_move(&[id], approach_point(pos, brect, r));
                     }
@@ -1397,7 +1407,7 @@ impl Game {
             }
             GatherPhase::Harvesting => {
                 // Pushed away from the node by other units: walk back first.
-                if dist_to_rect(pos, rect) > r + REACH + PUSHED {
+                if dist_to_rect(pos, rect) > reach(r) + PUSHED {
                     self.nodes[node].harvesters = self.nodes[node].harvesters.saturating_sub(1);
                     set(self, GatherPhase::ToNode { waited: 0 });
                     return;

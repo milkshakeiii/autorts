@@ -87,6 +87,101 @@ GIFS["hover_r2n"] = ("flying loop facing north, again", 3)
 PICK_BY: dict[tuple[str, str], str] = {("hover", "north"): "hover_r2n_s2"}  # (kind, facing): its own folder, over PICK
 # Henry: "r2n_s2 passes". So the flying loop passes in every facing.
 
+# Its actions, all in the air (fliers stay up). Henry, asked: melee "Beak stab", special "Crest flare", work "Wing
+# fanning"; its ranged is the set's pulsed laser eyes ("laser eyes but they're pulses isntead of a beam"), the
+# pulses drawn later by script, so the animation is the glare alone, as the raptor's was (anim_raptor.py ranged_r4);
+# its death burns up in the sky, as the beetle fliers' did (air_beetle1.py air_death), the flame's colour left to
+# PixelLab. Claude's texts; each keeps the flying loop's slow wingbeat, and all but the death end back on the
+# flying picture.
+BEATING = "its wings keep beating slowly"
+TEXT["melee"] = ("stabs with its beak: it draws its long neck back, then darts its head forward hard, the way it "
+                 "faces, stabbing with its huge pointed beak, then pulls its head back to where it started; "
+                 f"{BEATING}; its two legs hang still; it stays on the same spot in the air; no other effects")
+TEXT["ranged"] = ("glares at its target: it thrusts its head forward and down, the way it faces, its neck stretched "
+                  "out, and holds it there, steady, then lifts its head back to where it started in one smooth "
+                  f"motion; {BEATING}; its two legs hang still; it stays on the same spot in the air; no projectile, "
+                  "no other effects")
+TEXT["special"] = ("calls out with its crest aglow: it throws its head back and opens its beak wide, and its blue "
+                   "crest glows bright and pulses twice with soft light; then the glow fades, it closes its beak and "
+                   f"lowers its head back to where it started; {BEATING}; its two legs hang still; it stays on the "
+                   "same spot in the air; no other effects")
+TEXT["work"] = ("works on something on the ground below it: its neck bends and its head looks down at the ground "
+                "below, and it beats its broad leathery wings hard and fast straight downward, again and again, "
+                "fanning the ground below it, its body staying at the same height; then it lifts its head back to "
+                "where it started; its two legs hang still; it stays on the same spot in the air; no dust, no other "
+                "effects")
+TEXT["death"] = ("dies in the air: struck hard, it bursts into flame, its wings burn away, its body blackens and "
+                 "cracks, and it crumbles apart into ash and embers that scatter and fade, burning up in the sky "
+                 "until nothing is left; it does not fall to the ground")
+LOOPS.update(melee=True, ranged=True, special=True, work=True, death=False)
+GIFS.update(melee=("melee, the beak stab", 2), ranged=("ranged, the glare (its pulses drawn later)", 2),
+            special=("special, the crest flare", 2), work=("work, the wing fanning", 2),
+            death=("death, burning up in the sky", 2))
+# Claude's read and count of them: melee, ranged and death read in every facing but north; the beak stabs and the
+# head thrusts the way it faces, and it bursts into flame, blackens and crumbles to embers. Facing north the melee
+# turns its face to the viewer, and the special (36 to 69 px) and work (15 to 44) show the orange beak again, as the
+# hover's seed 2 did; the ranged's north shows a dark red beak at the head's left. The work drew dust or pebbles
+# below it in four facings, though its text said none. So facing north each but the death is drawn again, the
+# hover's fix in its text (hover_r2n): its head in line with its neck, the face out of sight beyond it.
+HIDDEN = ("its head stays straight in line with its neck, the back of its head and its blue crest toward the viewer, "
+          "its face out of sight beyond it")
+TEXT["melee_n"] = ("stabs with its beak, away from the viewer: it draws its long neck back, then darts its head forward "
+                   f"hard, up the picture, stabbing with its huge pointed beak, then pulls its head back to where it "
+                   f"started; {HIDDEN}; {BEATING}; its two legs hang still; it stays on the same spot in the air; no "
+                   "other effects")
+TEXT["ranged_n"] = ("glares at its target, away from the viewer: it thrusts its head forward, up the picture, its neck "
+                    "stretched out, and holds it there, steady, then lifts its head back to where it started in one "
+                    f"smooth motion; {HIDDEN}; {BEATING}; its two legs hang still; it stays on the same spot in the "
+                    "air; no projectile, no other effects")
+TEXT["special_n"] = ("calls out with its crest aglow: it lifts its head high, and its blue crest glows bright and "
+                     "pulses twice with soft light; then the glow fades and it lowers its head back to where it "
+                     f"started; {HIDDEN}; {BEATING}; its two legs hang still; it stays on the same spot in the air; no "
+                     "other effects")
+TEXT["work_n"] = ("works on something on the ground below it: its neck bends forward and its head looks down at the "
+                  "ground beyond it, and it beats its broad leathery wings hard and fast straight downward, again and "
+                  "again, fanning the ground below it, its body staying at the same height; then it lifts its head "
+                  f"back to where it started; {HIDDEN}; its two legs hang still; it stays on the same spot in the air; "
+                  "no dust, no other effects")
+for _k in ("melee", "ranged", "special", "work"):
+    LOOPS[f"{_k}_n"] = True
+    GIFS[f"{_k}_n"] = (GIFS[_k][0] + ", north again", 2)
+# Claude's read and count of them: the melee now stabs up the picture, the beak a long spike beyond the crest, no
+# face; the special lifts its head, the crest's glow over it, 0 to 25 orange px in four frames. The ranged turned
+# its head to the left, its orange beak showing (25 to 32 px), and the work looked down, its beak showing (8 to
+# 45). So the ranged again in tries by seed, and the work's head held raised (work_n2), as looking down at the
+# ground turns its beak to the viewer (*Claude's read*).
+TEXT["work_n2"] = ("works on something on the ground below it: it beats its broad leathery wings hard and fast "
+                   "straight downward, again and again, fanning the ground below it, its body staying at the same "
+                   f"height; its head stays raised and still; {HIDDEN}; its two legs hang still; it stays on the same "
+                   "spot in the air; no dust, no other effects")
+LOOPS["work_n2"] = True
+GIFS["work_n2"] = (GIFS["work"][0] + ", north again, its head raised", 2)
+# Claude's count and read of those: both work_n2 tries have no orange and no beak, the wings beating hard down;
+# *Claude's pick:* seed 2, its beat the bigger. Both ranged_n tries still turn the head left, the orange beak
+# showing (10 to 31 px). So the ranged's north again with the melee_n wording, which stabbed straight up the
+# picture: the neck stretched forward hard, up the picture, and held there.
+TEXT["ranged_n3"] = ("glares at its target, away from the viewer: it stretches its long neck forward hard, up the "
+                     "picture, its head pointing straight away from the viewer, and holds it there, steady, then pulls "
+                     f"its head back to where it started; {HIDDEN}; {BEATING}; its two legs hang still; it stays on "
+                     "the same spot in the air; no projectile, no other effects")
+LOOPS["ranged_n3"] = True
+GIFS["ranged_n3"] = (GIFS["ranged"][0] + ", north again, as the melee's", 2)
+# Claude's read and count: seed 1 turned its face to the viewer, the beak down the picture (58 to 76 orange px);
+# seed 2 points its head straight up the picture, but the tip of its beak beyond the crest is orange (8 to 41 px),
+# where its beak is grey. So once more, the beak's grey named.
+TEXT["ranged_n4"] = TEXT["ranged_n3"].replace("its head pointing straight away from the viewer",
+                                              "its head and its long grey beak, the same grey as its neck, pointing "
+                                              "straight away from the viewer")
+assert TEXT["ranged_n4"] != TEXT["ranged_n3"]
+LOOPS["ranged_n4"] = True
+GIFS["ranged_n4"] = (GIFS["ranged"][0] + ", north again, its beak grey", 2)
+# Claude's count and read: both tries point the head and its grey beak straight up the picture, no orange; *Claude's
+# pick:* seed 2, its thrust and return the clearer. So, for Henry to judge, each action as first drawn, and facing
+# north the tries above.
+PICK.update(melee="melee", ranged="ranged", special="special", work="work", death="death")
+PICK_BY.update({("melee", "north"): "melee_n", ("ranged", "north"): "ranged_n4_s2",
+                ("special", "north"): "special_n", ("work", "north"): "work_n2_s2"})
+
 
 def fly_picture(d: str) -> Image.Image:
     """The flying picture facing d, on CANVAS px, the west side the east mirrored."""

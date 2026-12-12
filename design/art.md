@@ -236,6 +236,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
     - Henry picked "turnb_s3". So north-east walks turnb s3 (`USE`, `"loop:turnb_s3"`), and north-west is it flipped.
       - All eight facings: [`ostrich_walk.gif`](../art-tests/nano-banana-sprites/previews/ostrich_walk.gif). South is the template; east and north come from text; the diagonals are drawn back to their standing pictures.
       - PixelLab's character for the ostrich still holds the old north-east picture. Animations drawn from the character facing north-east would need it imported again (*Claude's note*); the loops don't.
+    - Henry, of the walk in all eight facings: "Walk passes".
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

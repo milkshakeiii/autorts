@@ -1,0 +1,21 @@
+# The ostrich's glowing pellet: one 2 px frame for every heading, and its spark (pellet_ostrich.py) (design/sprite-format.md).
+# Written by art-tests/nano-banana-sprites/sheets.py.
+name = "pellet"
+set = "dinosaurs"
+kind = "projectile"
+sheet = "pellet.png"
+cell = [7, 16]
+point = [3, 15]
+flight = "straight"
+speed = 32
+strike_height = 12
+
+[shot]
+row = 0
+frames = 1
+turns = true
+
+[hit]
+row = 1
+frames = 2
+ticks_per_frame = 1

@@ -6,7 +6,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 
 ## Where it lives
 
-- **One folder per skin set:** `art/<set>/`, so far [`art/beetles/`](../art/beetles/) and [`art/dinosaurs/`](../art/dinosaurs/) (the raptor and its eye beam, and the ostrich, so far).
+- **One folder per skin set:** `art/<set>/`, so far [`art/beetles/`](../art/beetles/) and [`art/dinosaurs/`](../art/dinosaurs/) (the raptor and its eye beam, and the ostrich and its pellets, so far).
 - **Each unit form** has five files:
   - `<name>.png`, the sheet;
   - `<name>.mask.png`, its colour regions;
@@ -83,6 +83,11 @@ A TOML file, like the game's data in `data/`.
   - `projectile`: a projectile's name in the set;
   - `launch`: the frame the projectile leaves at, or a table by facing (the 2x2's horn leaves at frame 0, 1 or 2 depending on facing);
   - `from`: by facing, `[dx, dy, height]`, the projectile's shadow from the ground point and how high above its shadow it starts.
+  - **A burst** (the ostrich's pellets) also has:
+    - `until`: projectiles keep leaving to the end of this frame, from the start of the `launch` frame;
+    - `rate`: how many leave a tick (1.5: one, then two, by turns);
+    - `from_other`: a second place, as `from`, and they leave from `from` and `from_other` by turns, `from` first (its two wing tips);
+    - `spread`: each strikes up to this many px from the strike spot, scattered as the game likes.
 - **A projectile's manifest** has `kind = "projectile"`, `sheet`, `cell` and `point`.
   - **Row 0, `shot`:** its flight frames, each held by its middle.
   - **Row 1, `hit`:** its impact, held by the spot it strikes.
@@ -113,7 +118,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 | `walk` | distance | |
 | `jump` | once | Crossing a one-tile cliff, made in place while the game moves the unit. A unit with an air form jumps by taking off and landing instead (Henry: "we can use take-off then land for jumping"). |
 | `melee` | once | `strike` |
-| `ranged` | once | `projectile`, `launch`, `from` |
+| `ranged` | once | `projectile`, `launch`, `from`; for a burst `until`, `rate`, `from_other`, `spread` |
 | `special` | once | Also casting. |
 | `work` | loop | Building, gathering and repairing, one animation for all three as [`art.md`](art.md) has it, until a unit needs to show them apart (Claude's choice). |
 | `death` | once | The body then lies a while, as the game decides. |
@@ -153,7 +158,8 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
   - `crystal`, the Megabeast's, lobbed and tumbling;
   - `horn`, the 2x2's, straight, in 16 turns;
   - `stone`, the 1x1's, straight, one frame;
-  - `beam`, the raptor's, a beam: three cross-sections and a two-frame spark.
+  - `beam`, the raptor's, a beam: three cross-sections and a two-frame spark;
+  - `pellet`, the ostrich's, straight, one 2 px frame, fired in bursts.
 - **Also missing:** the set's buildings.
 - **Cells** (*Claude's measure*), from 47×40 px (the 1x1 on the ground) to 159×155 (the 2x2 in the air, whose landing reaches from its flying height down to the ground). The eight sheets come to about 3 MB.
 

@@ -282,6 +282,11 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - **Faster:** 24 and 32 px a tick (*Claude's numbers*), against the stone's 20.
     - **Henry, of those:** "24 px looks right, slightly more bullets and slighly wider spread please". So, at 24 px a tick, a pellet and a half a tick (18 a burst), scattered within 7 px (*Claude's numbers*); the four looks two across.
       - Then, while those were drawn: "actually 32 is better than 24. Let's do 32". So they fly at 32 px a tick.
+    - **Henry's pick of the looks:** "top  left", the 2 px pellet.
+    - **In its sheets** (`sheets.py convert ostrich`): [`art/dinosaurs/pellet.png`](../art/dinosaurs/pellet.png) and its manifest, `flight = "straight"`, 32 px a tick, striking 12 px up, its one frame for every heading and the spark a frame a tick. The ostrich's manifest names it, with the burst ([`sprite-format.md`](sprite-format.md)): from frame 1 to the end of frame 5, 1.5 a tick, the two wings by turns (`from`, `from_other`), within 7 px.
+      - **The game fires from each wing's furthest reach** over the burst (*Claude's choice*), where the mock-ups followed each tip frame by frame: as a wing jolts back, its pellets leave a little in front of it, never inside it. The tips move up to 9 px across the burst, facing north-east (*Claude's measure*).
+      - `sheets.py check` reads every sheet back the same, the pellet's places to the pixel.
+      - **In all eight facings,** read back from the sheets: [`ostrich_pellet_facings.gif`](../art-tests/nano-banana-sprites/previews/ostrich_pellet_facings.gif), the ostrich firing a burst at each of eight 1x1 beetles round it, each in the next of the game's team colours.
     - **Its kick lands** at frame 3, the first its leg is out straight, and at 2 facing north (*Claude's read*).
     - **Its stride facing south-east is given** (*Claude's measure*): the measure matched its long legs onto themselves 10 to 16 px up the picture in half the pairs of frames, for 6.83 px a frame. Its north-east walk, measured alone, moves 3.16, so south-east takes that.
 - **What to check early** (*Claude's notes*):

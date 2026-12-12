@@ -141,13 +141,13 @@ UNITS = {
 # set's 2x2 raptor, each animation as Henry passed it (design/art.md, "A dinosaur skin set";
 # anim_raptor.py's USE), its hand outlined facing south-east. Its feet are its lowest pixels standing
 # in every facing, so no tail facing north.
-# The 1x1 ostrich, each animation as Henry passed it (design/art.md; anim_ostrich.py's USE), with no projectile
-# yet. Its feet are its lowest pixels standing in every facing too. Facing south-east its stride is given
+# The 1x1 ostrich, each animation as Henry passed it (design/art.md; anim_ostrich.py's USE), and its wing shot's
+# pellets (pellet_ostrich.py). Its feet are its lowest pixels standing in every facing too. Facing south-east its stride is given
 # (Claude's measure): measure_stride matched its long legs onto themselves 10 to 16 px up the picture in half the
 # pairs of frames, for 6.83 px a frame, where the other half moved 2 to 3.6 px; its north-east walk, measured
 # alone, moves 3.16 (2.2 to 4.1 in every pair), so south-east takes that, and north-east south-east's, as ever.
 SHEET_ONLY = {"raptor": dict(size=2, tail_north=False, made="raptor", shot="beam"),
-              "ostrich": dict(size=1, tail_north=False, made="ostrich", shot=None, stride={"south-east": 3.16})}
+              "ostrich": dict(size=1, tail_north=False, made="ostrich", shot="pellet", stride={"south-east": 3.16})}
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
@@ -442,6 +442,10 @@ def unit_art(unit: str, cfg: dict) -> dict:
     - strides: facing -> px moved per walk frame;
     - launches: (anim, facing) -> the frame its projectile leaves at, the projectile's shadow
       from the ground point, and how high above it the projectile starts;
+    - others: for a burst from two places by turns (the ostrich's wings), (anim, facing) -> the other
+      place, (shadow dx, shadow dy, height) as the launch's;
+    - burst: for a burst, dict(until=its last frame, rate=projectiles a tick, spread=px about the
+      strike spot), or None;
     - effects: (anim, index, rgba, anchor x, anchor y), its projectile (shot) and impact (hit);
     - straight: (px a tick, ticks a hit frame, strike height) for a projectile that flies
       straight, or None;
@@ -451,6 +455,8 @@ def unit_art(unit: str, cfg: dict) -> dict:
     frames = []
     strides: dict[str, float] = {}
     launches: dict[tuple[str, str], tuple[int, float, float, float]] = {}
+    others: dict[tuple[str, str], tuple[float, float, float]] = {}
+    burst = None
     effects = []
     straight = None
     made = {}
@@ -549,6 +555,21 @@ def unit_art(unit: str, cfg: dict) -> dict:
                 if facing in MIRROR:
                     ex = act[k].shape[1] - 1 - ex
                 launches[("attack", facing)] = (k, ex - tx, 0.0, ty - ey)
+            elif name == "attack" and cfg.get("shot") == "pellet":
+                # The pellets leave its two wing tips by turns from the burst's first frame, each
+                # wing's furthest reach (pellet_ostrich.muzzles), their shadows on the ground under
+                # them: the first wing's is the launch, the other's goes beside it. Found on the
+                # drawn side, flipped for the west side as the beam's eye is.
+                import pellet_ostrich as PO
+                w = act[0].shape[1]
+                drawn_act = [f[:, ::-1] for f in act] if facing in MIRROR else act
+                at = (w - 1 - tx, ty) if facing in MIRROR else (tx, ty)
+                tips = PO.muzzles(drawn_act, at, {v: s for s, v in beam_raptor.LONG.items()}[src])
+                if facing in MIRROR:
+                    tips = [(w - 1 - x, y) for x, y in tips]
+                (x0, y0), (x1, y1) = tips
+                launches[("attack", facing)] = (PO.FIRE[0], x0 - tx, 0.0, ty - y0)
+                others[("attack", facing)] = (x1 - tx, 0.0, ty - y1)
             elif name == "attack" and cfg.get("shot"):
                 # Where its projectile leaves from: the burst, from the ground point, at
                 # the attack's third frame.
@@ -591,6 +612,17 @@ def unit_art(unit: str, cfg: dict) -> dict:
         for i, f in enumerate(stone_beetle1.burst()):
             a = np.asarray(f)
             effects.append(("hit", i, a, a.shape[1] / 2, a.shape[0] / 2 + stone_beetle1.HIT))
+    elif cfg.get("shot") == "pellet":
+        # The pellet, one frame for every heading, held by its middle; its spark, by the spot it
+        # strikes, pellet_ostrich.STRIKE_HEIGHT px above the ground, a frame a tick. The burst's
+        # numbers go into the ostrich's manifest.
+        import pellet_ostrich as PO
+        straight = (PO.SPEED, 1, PO.STRIKE_HEIGHT)
+        burst = dict(until=PO.FIRE[-1], rate=PO.RATE, spread=PO.SPREAD)
+        a = PO.shot()
+        effects.append(("shot", 0, a, a.shape[1] / 2, a.shape[0] / 2))
+        for i, a in enumerate(PO.sparks()):
+            effects.append(("hit", i, a, a.shape[1] / 2, a.shape[0] / 2 + PO.STRIKE_HEIGHT))
     elif cfg.get("shot") == "beam":
         # The beam's cross-sections (lit, flickering, fading), each held by its middle pixel; its
         # spark, by the spot it strikes, its middle pixel (beam_raptor.py). The game lays the beam
@@ -609,8 +641,8 @@ def unit_art(unit: str, cfg: dict) -> dict:
         for i, f in enumerate(hit):
             a = np.asarray(f)
             effects.append(("hit", i, a, a.shape[1] / 2, foot + 0.5))
-    return dict(frames=frames, strides=strides, launches=launches, effects=effects, straight=straight,
-                apex=float(cfg.get("apex", 0.0)), air_fps=float(cfg.get("air_fps", 0.0)))
+    return dict(frames=frames, strides=strides, launches=launches, others=others, burst=burst, effects=effects,
+                straight=straight, apex=float(cfg.get("apex", 0.0)), air_fps=float(cfg.get("air_fps", 0.0)))
 
 
 def main() -> None:

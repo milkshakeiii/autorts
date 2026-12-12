@@ -46,10 +46,10 @@ MIRROR = {"north-west": "north-east", "west": "east", "south-west": "south-east"
 # The demo's units drawn from the beetle set's sheets: each one's ground form, its air form, and its
 # projectile; and its size, the set's slot (design/art.md: 1x1, 2x2 and 3x3, each for ground and air).
 # The dinosaur set's raptor (design/art.md, "A dinosaur skin set"): one form so far, and its eye beam. Its
-# 1x1 ostrich: one form, and no projectile yet (its wing shot's bullets aren't drawn).
+# 1x1 ostrich: one form, and its wing shot's pellets.
 FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "beetle2_air", "horn"),
          "beetle1": ("beetle1", "beetle1_air", "stone"), "raptor": ("raptor", None, "beam"),
-         "ostrich": ("ostrich", None, None)}
+         "ostrich": ("ostrich", None, "pellet")}
 SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1}
 # Each unit's skin set: its folder in art/.
 SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs",
@@ -129,7 +129,7 @@ SOURCE = {
     ("ostrich", "walk"): "PixelLab's walking template facing south, from text facing east (r3) and north (r2), and drawn back to its standing picture facing south-east and north-east",
     ("ostrich", "jump"): "a jump in place, PixMiniMax from text (east r2)",
     ("ostrich", "melee"): "the kick, PixMiniMax from text (south r4s2, north r5s2)",
-    ("ostrich", "ranged"): "the wing shot, PixMiniMax from text (north r2); its bullets aren't drawn yet",
+    ("ostrich", "ranged"): "the wing shot, PixMiniMax from text (north r2); its pellets leave its two wing tips by turns (pellet_ostrich.py)",
     ("ostrich", "special"): "the screech, PixMiniMax from text (north r2)",
     ("ostrich", "work"): "pecking the ground, PixMiniMax from text",
     ("ostrich", "death"): "PixMiniMax from text",
@@ -142,6 +142,8 @@ PROJECTILE = {
               dict(flight="straight")),
     "beam": ("The raptor's eye beam: its cross-sections, held then fading, and its spark (beam_raptor.py)",
              dict(flight="beam")),
+    "pellet": ("The ostrich's glowing pellet: one 2 px frame for every heading, and its spark (pellet_ostrich.py)",
+               dict(flight="straight")),
 }
 # The mask sheets' regions, by palette index, and the colours they're shown in.
 REGIONS = {0: ("none", (0, 0, 0)), 1: ("team band", (40, 90, 255)), 2: ("main colour 1", (235, 225, 200)),
@@ -430,6 +432,18 @@ def write_unit(out: Path, name: str, form: str, frames: list, index: list, art: 
                 # starts where it did, and its shadow moves with the ground point.
                 parts.append(f"{SHORT[d]} = [{dx + ax - rnd(ax):.1f}, {dy:.1f}, {lift + rnd(ay) - ay:.1f}]")
             lines.append("from = { " + ", ".join(parts) + " }")
+            if art.get("burst"):
+                # A burst: projectiles leave from `from` and `from_other` by turns, `rate` a tick,
+                # from the launch frame to the end of frame `until`, each striking up to `spread` px
+                # from the spot (the ostrich's pellets).
+                b = art["burst"]
+                lines += [f"until = {b['until']}", f"rate = {b['rate']:g}", f"spread = {b['spread']:g}"]
+                parts = []
+                for d in DRAWN:
+                    dx, dy, lift = art["others"][(key, d)]
+                    ax, ay = anchors[d]
+                    parts.append(f"{SHORT[d]} = [{dx + ax - rnd(ax):.1f}, {dy:.1f}, {lift + rnd(ay) - ay:.1f}]")
+                lines.append("from_other = { " + ", ".join(parts) + " }")
     (out / f"{name}.toml").write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8"))
     print(name, f"cell {W}x{H}, point ({PX}, {PY}),", rows, "rows,", cols, "columns:", ", ".join(order))
 
@@ -502,6 +516,7 @@ def load(unit: str) -> dict:
     ground, air, shot = FORMS[unit]
     SET = SET_OF[unit]
     frames, masks, strides, launches, effects, icons = [], {}, {}, {}, [], {}
+    others, burst = {}, None
     apex = air_fps = 0.0
     for name, index in ((ground, GROUND), (air, AIR)):
         if name is None:
@@ -538,9 +553,13 @@ def load(unit: str) -> dict:
                     dx, dy, lift = a["from"][SHORT[src]]
                     k = a["launch"][SHORT[src]] if isinstance(a["launch"], dict) else a["launch"]
                     launches[(demo, facing)] = (k, -dx if facing != src else dx, dy, lift)
+                if "from_other" in a:
+                    dx, dy, lift = a["from_other"][SHORT[src]]
+                    others[(demo, facing)] = (-dx if facing != src else dx, dy, lift)
+                    burst = dict(until=a["until"], rate=a["rate"], spread=a["spread"])
     if shot is None:
-        return dict(frames=frames, masks=masks, strides=strides, launches=launches, effects=effects, straight=None,
-                    apex=apex, air_fps=air_fps, icons=icons)
+        return dict(frames=frames, masks=masks, strides=strides, launches=launches, others=others, burst=burst,
+                    effects=effects, straight=None, apex=apex, air_fps=air_fps, icons=icons)
     m = manifest(shot)
     sheet = np.asarray(Image.open(ART / SET / m["sheet"]).convert("RGBA"))
     W, H = m["cell"]
@@ -550,8 +569,8 @@ def load(unit: str) -> dict:
         for i in range(m[anim]["frames"]):
             effects.append((anim, i, sheet[r * H:(r + 1) * H, i * W:(i + 1) * W].copy(), float(PX), float(PY)))
     straight = (m["speed"], m["hit"]["ticks_per_frame"], m["strike_height"]) if m["flight"] == "straight" else None
-    return dict(frames=frames, masks=masks, strides=strides, launches=launches, effects=effects, straight=straight,
-                apex=apex, air_fps=air_fps, icons=icons)
+    return dict(frames=frames, masks=masks, strides=strides, launches=launches, others=others, burst=burst,
+                effects=effects, straight=straight, apex=apex, air_fps=air_fps, icons=icons)
 
 
 def _box(f: np.ndarray) -> tuple[int, int, int, int] | None:
@@ -735,6 +754,17 @@ def check(units: list[str] | None = None) -> None:
             (fo, axo, ayo), (fn, axn, ayn) = o[(facing, anim, 0)], n[(facing, anim, 0)]
             bo, bn = _box(fo), _box(fn)
             # Where the projectile starts, against the pixels; its shadow may move with the ground point.
+            d = max(abs((axo + dx - bo[2]) - (axn + dx2 - bn[2])),
+                    abs((ayo + dy - lift - bo[0]) - (ayn + dy2 - lift2 - bn[0])))
+            side = "west side" if facing in MIRROR else "drawn side"
+            launch[side] = max(launch.get(side, 0.0), d)
+        # A burst's other place, the same way, and its numbers.
+        assert old.get("burst") == new["burst"], (old.get("burst"), new["burst"])
+        assert set(old.get("others", {})) == set(new["others"]), unit
+        for (anim, facing), (dx, dy, lift) in old.get("others", {}).items():
+            dx2, dy2, lift2 = new["others"][(anim, facing)]
+            (fo, axo, ayo), (fn, axn, ayn) = o[(facing, anim, 0)], n[(facing, anim, 0)]
+            bo, bn = _box(fo), _box(fn)
             d = max(abs((axo + dx - bo[2]) - (axn + dx2 - bn[2])),
                     abs((ayo + dy - lift - bo[0]) - (ayn + dy2 - lift2 - bn[0])))
             side = "west side" if facing in MIRROR else "drawn side"

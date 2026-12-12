@@ -44,12 +44,19 @@ play = "once"
 fps = 10
 strike = { S = 3, SE = 3, E = 3, NE = 3, N = 2 }
 
-# the wing shot, PixMiniMax from text (north r2); its bullets aren't drawn yet
+# the wing shot, PixMiniMax from text (north r2); its pellets leave its two wing tips by turns (pellet_ostrich.py)
 [ranged]
 row = 20
 frames = 8
 play = "once"
 fps = 10
+projectile = "pellet"
+launch = 1
+from = { S = [20.0, 0.0, 22.5], SE = [20.0, 0.0, 24.0], E = [25.0, 0.0, 32.0], NE = [23.0, 0.0, 31.0], N = [-9.0, 0.0, 39.0] }
+until = 5
+rate = 1.5
+spread = 7
+from_other = { S = [-15.5, 0.0, 26.5], SE = [19.0, 0.0, 22.0], E = [24.0, 0.0, 25.0], NE = [26.0, 0.0, 25.0], N = [6.5, 0.0, 39.0] }
 
 # the screech, PixMiniMax from text (north r2)
 [special]

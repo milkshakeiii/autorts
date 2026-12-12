@@ -6,18 +6,18 @@ form = "air"
 size = 1
 # Its circle in the game, in pixels: two thirds as wide as its standing (or flying)
 # pictures on average (Henry, 2026-12-11, design/design.md).
-radius = 18
+radius = 17
 ground_form = "beetle1"
 sheet = "beetle1_air.png"
 mask = "beetle1_air.mask.png"
 icon = "beetle1_air.icon.png"
 icon_mask = "beetle1_air.icon.mask.png"
-cell = [79, 69]
-point = [39, 58]
+cell = [75, 69]
+point = [37, 58]
 facings = ["S", "SE", "E", "NE", "N"]
 mirror_west = true
 
-# the flying loop (air_beetle1.py; facing north and south-east try 3)
+# two wingbeats per loop (sprites/beetle1_wingbeats.png)
 [fly]
 row = 0
 frames = 8
@@ -31,7 +31,7 @@ frames = { S = 9, SE = 10, E = 10, NE = 10, N = 10 }
 play = "once"
 fps = 10
 
-# the stick hit in the air, PixMiniMax from text (air_beetle1.py)
+# the stick hit in the air (sprites/beetle1_wingbeats.png)
 [melee]
 row = 10
 frames = 8
@@ -39,7 +39,7 @@ play = "once"
 fps = 10
 strike = 4
 
-# the slingshot in the air, drawn from its rig (air_beetle1.py)
+# the slingshot in the air (sprites/beetle1_wingbeats.png)
 [ranged]
 row = 15
 frames = 8
@@ -47,16 +47,16 @@ play = "once"
 fps = 10
 projectile = "stone"
 launch = 5
-from = { S = [2.6, 5.9, 29.7], SE = [10.0, 6.8, 31.5], E = [13.9, -3.3, 28.1], NE = [9.6, 0.8, 36.4], N = [0.1, 1.7, 34.2] }
+from = { S = [2.6, 5.9, 30.7], SE = [10.0, 6.8, 32.5], E = [13.9, -3.3, 29.1], NE = [20.6, 0.8, 35.4], N = [0.1, 1.7, 35.2] }
 
-# the antennae and stick glowing in the air, PixMiniMax from text (air_beetle1.py)
+# the antennae and stick glowing in the air (sprites/beetle1_wingbeats.png)
 [special]
 row = 20
 frames = 8
 play = "once"
 fps = 10
 
-# the stick poked down twice, drawn from its rig (air_beetle1.py's poke)
+# the stick poked down twice (sprites/beetle1_wingbeats.png)
 [work]
 row = 25
 frames = 8

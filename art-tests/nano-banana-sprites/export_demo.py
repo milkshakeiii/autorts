@@ -20,8 +20,8 @@ the landing played backwards), and its attacks and death in the air, all held by
 point under it, where it would stand.
 
 The palette keeps the team band (check.py's team_mask: saturated blue) on entries of its own,
-a ramp of TEAM_N blues, followed by the same ramp in red, so the game can draw a second side
-by swapping one for the other (as recolour.py tested).
+a ramp of blues (each skin set's share, REGION_N and SHARES), followed by the same ramp in red, so
+the game can draw a second side by swapping one for the other (as recolour.py tested).
 
 The west side is the east side flipped, as the tests judged it. Facings, in order:
 S, SE, E, NE, N, NW, W, SW.
@@ -58,7 +58,16 @@ RED = (0xD0, 0x20, 0x20)
 # The colour regions a player's colours shade (sheets.REGIONS): each gets this many palette entries,
 # dark to light, for each of the two sides a demo shows (Claude's numbers: what the median cut keeps
 # of each region's shading). The rest of the sprites' colours share what's left.
-REGION_N = {1: ("team", TEAM_N), 2: ("main", 20), 3: ("second", 12)}
+# Each skin set has its own share of each region's entries (SHARES), cut from its own pixels and shaded against its own
+# mean, and its pixels are drawn in its own entries only (*Claude's choice*, 2026-12-12, when the dinosaurs came into
+# the atlas: one cut shared by both gave the dinosaurs 3 of the 20 main colour 1 entries, 1 of colour 2's and 1 of the
+# team band's, for a mean error of 10 to 34 Lab units on their hides, harness and bands). The beetles keep as many as
+# their shading needs (team band 8, main colour 1 16, colour 2 10: within 0.1 Lab units of what they had alone) and the
+# dinosaurs get 4, 12 and 6 (7.2, 4.9 and 3.2), which leaves 48 colours kept as drawn for every sprite, where there
+# were 80 (the beetles' outlines and the rest 2.9 off on average, where they were 1.6).
+REGION_N = {1: ("team", TEAM_N + 4), 2: ("main", 28), 3: ("second", 16)}
+SHARES = {"beetles": {1: TEAM_N, 2: 16, 3: 10}, "dinosaurs": {1: 4, 2: 12, 3: 6}}
+assert all(sum(s[r] for s in SHARES.values()) == n for r, (_, n) in REGION_N.items())
 SIDES = 2
 
 # The 1x1 beetle's walking speed: its side-on stride (measure_stride facing east, 1.71 px a frame)
@@ -149,6 +158,12 @@ UNITS = {
 SHEET_ONLY = {"raptor": dict(size=2, tail_north=False, made="raptor", shot="beam"),
               "ostrich": dict(size=1, tail_north=False, made="ostrich", shot="pellet", stride={"south-east": 3.16}),
               "pterosaur": dict(size=3, tail_north=False, made="pterosaur", shot="bolt")}
+# The dinosaur set's three in the game's atlas too, from their sheets (2026-12-12), for matches and the army builder; the
+# client's sprite demo keeps to the five above. Each walks its side-on stride at about 12 frames a second, as the
+# beetles do (the raptor 3 px a frame, the ostrich 4.12); the pterosaur, which never lands, has no walk and flies at the
+# beetles' 60 px a second (Claude's choices).
+UNITS.update(raptor=dict(SHEET_ONLY["raptor"], speed=36), ostrich=dict(SHEET_ONLY["ostrich"], speed=49),
+             pterosaur=dict(SHEET_ONLY["pterosaur"], speed=0, fly_speed=60))
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
@@ -414,11 +429,9 @@ def stone_launch(facing: str, air: bool) -> tuple[float, float, float, float]:
     return fx, fy, gx, gy
 
 
-def red_ramp(team: np.ndarray) -> np.ndarray:
-    """The team ramp in red, each entry keeping its shading: its luminance against the ramp's
-    mean scales the red, darker below the mean and toward white above it (recolour.py's ramp)."""
-    lum = team.astype(float) @ np.array([0.299, 0.587, 0.114])
-    t = lum / max(lum.mean(), 1e-6)
+def red_ramp(t: np.ndarray) -> np.ndarray:
+    """The team ramp in red, each entry keeping its shading t: the red scaled by it below the mean and
+    toward white above it (recolour.py's ramp, the client's colors::shade)."""
     c = np.array(RED, float)
     out = np.where(t[:, None] <= 1, c * t[:, None], c + (255 - c) * ((t[:, None] - 1) / max(t.max() - 1, 1e-6)) * 0.7)
     return np.clip(np.round(out), 0, 255).astype(np.int32)
@@ -727,9 +740,11 @@ def main() -> None:
     # facing is None
     frames = []
     strides: dict[tuple[str, str], float] = {}
-    # (unit, anim, facing) -> the frame its projectile leaves at, and where it leaves from: the
-    # projectile's shadow, from the ground point, and how high above it the projectile starts.
-    launches: dict[tuple[str, str, str], tuple[int, float, float, float]] = {}
+    # (unit, anim, facing) -> each place its projectiles leave from, in the order they leave them: the frame it
+    # leaves at, the projectile's shadow, from the ground point, and how high above it the projectile starts. One
+    # place; a burst's two, by turns (the ostrich's wing tips); or pairs', two at each launch frame (the pterosaur's
+    # eyes).
+    launches: dict[tuple[str, str, str], list[tuple[int, float, float, float]]] = {}
     straights: dict[str, tuple[float, int, float]] = {}
     arcs: dict[str, tuple[float, float]] = {}
     # The colour regions, as a skin set's mask sheet marks them, by frame; check.py's team_mask finds
@@ -751,7 +766,13 @@ def main() -> None:
         for facing, s in art["strides"].items():
             strides[(unit, facing)] = s
         for (anim, facing), v in art["launches"].items():
-            launches[(unit, anim, facing)] = v
+            volley = art.get("volleys", {}).get((anim, facing))
+            if volley:
+                launches[(unit, anim, facing)] = [(k, *p) for k, a, b in volley for p in (a, b)]
+            elif (anim, facing) in art.get("others", {}):
+                launches[(unit, anim, facing)] = [v, (v[0], *art["others"][(anim, facing)])]
+            else:
+                launches[(unit, anim, facing)] = [v]
         if art["straight"]:
             straights[unit] = art["straight"]
         arcs[unit] = (art.get("apex", 0.0), art.get("air_fps", 0.0))
@@ -777,24 +798,44 @@ def main() -> None:
         p = np.array(q.getpalette()[: 3 * n], dtype=np.int32).reshape(-1, 3)[: max(used, 1)]
         return np.concatenate([p, np.repeat(p[-1:], n - len(p), 0)]) if len(p) < n else p
 
-    def pixels(r: int) -> np.ndarray:
-        return np.concatenate([f[opaque(f) & (region_of[id(f)] == r)][:, :3] for (_, _, _, _, f, _, _, _) in frames])
+    def pixels(r: int, skins: str | None = None) -> np.ndarray:
+        """A region's pixels, in every frame or in one skin set's."""
+        return np.concatenate([f[opaque(f) & (region_of[id(f)] == r)][:, :3] for (u, _, _, _, f, _, _, _) in frames
+                               if skins is None or skin_set(u) == skins] or [np.zeros((0, 3), np.uint8)])
+
+    def skin_set(unit: str) -> str:
+        """A unit's skin set: the test units (and the matter patch) share the beetles' entries, as they did before."""
+        return sheets.SET_OF.get(unit, "beetles")
 
     lum = np.array([0.299, 0.587, 0.114])
     main = median_cut(pixels(0), n_main)
-    ramps, first, shades = {}, {}, {}
+    # Each region's ramp: each skin set's share, cut from its own pixels, each entry's luminance against the set's
+    # mean there (as sheets.py recolour shades it); then all of them dark to light by that. The game shades a colour
+    # toward white above the mean by how far each entry is toward the region's lightest (colors::shade): each set's
+    # own lightest, so a set's entries above its mean are stretched to the region's.
+    ramps, first, shades, owners = {}, {}, {}, {}
     at = FIRST_INDEX + n_main
     for r, (_, n) in REGION_N.items():
-        px = pixels(r)
-        p = median_cut(px, n)
-        p = p[np.argsort(p @ lum)]  # dark to light
-        ramps[r], first[r] = p, at
-        # Each entry's luminance against the region's mean, over all its pixels.
-        shades[r] = (p @ lum) / max(float((px @ lum).mean()), 1e-6)
+        parts, ts, who = [], [], []
+        for k, share in SHARES.items():
+            own = pixels(r, k)
+            p = median_cut(own, share[r]) if len(own) else np.zeros((share[r], 3), np.int32)
+            t = (p @ lum) / max(float((own @ lum).mean()), 1e-6) if len(own) else np.ones(share[r])
+            parts.append(p)
+            ts.append(t)
+            who += [k] * share[r]
+        top = max(float(tk.max()) for tk in ts)
+        for tk in ts:
+            if tk.max() > 1:
+                tk[tk > 1] = 1 + (tk[tk > 1] - 1) * (top - 1) / (tk.max() - 1)
+        t = np.concatenate(ts)
+        order = np.argsort(t, kind="stable")
+        ramps[r], first[r], shades[r] = np.concatenate(parts)[order], at, t[order]
+        owners[r] = np.array(who)[order]
         at += n
     side0 = np.concatenate([ramps[r] for r in REGION_N])
     # The second side as the demo first showed it: the team band in red, the rest as drawn.
-    side1 = np.concatenate([red_ramp(ramps[r]) if r == 1 else ramps[r] for r in REGION_N])
+    side1 = np.concatenate([red_ramp(shades[r]) if r == 1 else ramps[r] for r in REGION_N])
     pal = np.concatenate([main, side0, side1])
 
     def nearest(cols: np.ndarray, p: np.ndarray, first: int) -> np.ndarray:
@@ -802,7 +843,8 @@ def main() -> None:
         d = ((uniq[:, None, :] - p[None, :, :]) ** 2).sum(-1)
         return (first + d.argmin(1))[inv.ravel()].astype(np.uint8)
 
-    def to_index(f: np.ndarray) -> np.ndarray:
+    def to_index(f: np.ndarray, skins: str) -> np.ndarray:
+        """A frame's atlas indices: a region's pixels in its skin set's entries, the rest in the kept colours."""
         m, reg = opaque(f), region_of[id(f)]
         out = np.zeros(m.shape, np.uint8)
         rest = m & (reg == 0)
@@ -810,7 +852,9 @@ def main() -> None:
         for r in REGION_N:
             t = m & (reg == r)
             if t.any():
-                out[t] = nearest(f[t][:, :3].astype(np.int32), ramps[r], first[r])
+                mine = np.nonzero(owners[r] == skins)[0]
+                k = nearest(f[t][:, :3].astype(np.int32), ramps[r][mine], 0)
+                out[t] = (first[r] + mine[k]).astype(np.uint8)
         return out
 
     # Crop each frame to its pixels and pack the atlas in shelves.
@@ -822,7 +866,7 @@ def main() -> None:
         y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
         if anim == "icon":  # whole
             y0, x0, y1, x1 = 0, 0, f.shape[0], f.shape[1]
-        crops.append((unit, facing, anim, i, to_index(f)[y0:y1, x0:x1], ax - x0, ay - y0, extra))
+        crops.append((unit, facing, anim, i, to_index(f, skin_set(unit))[y0:y1, x0:x1], ax - x0, ay - y0, extra))
     W = 1024
     x = y = shelf = 0
     places = []
@@ -863,7 +907,8 @@ def main() -> None:
         "# launch NAME ANIM FACING FRAME DX DY LIFT",
         "#   (when and where the projectile leaves in its ranged attack, ANIM attack, or air_attack",
         "#    in the air: the attack's frame, the projectile's shadow from the ground point, and",
-        "#    how high above its shadow it starts)",
+        "#    how high above its shadow it starts. Several lines for one facing are the places its",
+        "#    projectiles leave from in turn: a burst's two, or pairs', two at each launch frame)",
         "# straight NAME PX_PER_TICK TICKS_PER_HIT_FRAME HIT_HEIGHT",
         "#   (its projectile flies straight, point-first, coming down to HIT_HEIGHT px over the",
         "#    spot: its shot frames are turns, clockwise from pointing east, and its hit plays a",
@@ -875,7 +920,8 @@ def main() -> None:
         "# region KIND FIRST N TWIN SHADE_1 .. SHADE_N",
         "#   (a colour region's palette entries, dark to light: KIND team (the team band), main (main",
         "#    colour 1) or second (main colour 2); FIRST on are the first side's, TWIN on the second",
-        "#    side's; each entry's luminance against the region's mean, which shades a chosen colour)",
+        "#    side's; each entry's luminance against its skin set's mean in the region, which shades a",
+        "#    chosen colour; each set's entries are its own, so a frame's pixels are in one set's only)",
         "# icon NAME FORM X Y W H",
         "#   (its ground or air form's icon, a square cut from its first standing or flying picture",
         "#    facing south)",
@@ -888,7 +934,8 @@ def main() -> None:
     for unit, cfg in UNITS.items():
         lines.append(f"unit {unit} {cfg['speed']} {cfg['size']}")
         for facing in FACINGS:
-            lines.append(f"stride {unit} {short[facing]} {strides[(unit, facing)]:.2f}")
+            if (unit, facing) in strides:  # none for a flier that never lands
+                lines.append(f"stride {unit} {short[facing]} {strides[(unit, facing)]:.2f}")
         if any(arcs.get(unit, (0, 0))):
             lines.append(f"arc {unit} {arcs[unit][0]:g} {arcs[unit][1]:g}")
         if cfg.get("fly_speed"):
@@ -896,8 +943,9 @@ def main() -> None:
         if unit in straights:
             speed, ticks, hit = straights[unit]
             lines.append(f"straight {unit} {speed:g} {ticks} {hit:g}")
-    for (unit, anim, facing), (k, dx, dy, lift) in launches.items():
-        lines.append(f"launch {unit} {anim} {short[facing]} {k} {dx:.1f} {dy:.1f} {lift:.1f}")
+    for (unit, anim, facing), spots in launches.items():
+        for k, dx, dy, lift in spots:
+            lines.append(f"launch {unit} {anim} {short[facing]} {k} {dx:.1f} {dy:.1f} {lift:.1f}")
     for c, (x, y) in zip(crops, places):
         unit, facing, anim, i, a, ax, ay, extra = c
         h, w = a.shape
@@ -912,7 +960,7 @@ def main() -> None:
     (OUT / "sprites.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"{len(crops)} frames, atlas {W}x{H}, {len(pal)} colours -> {OUT}")
     for unit in UNITS:
-        print(unit, {short[f]: round(strides[(unit, f)], 2) for f in FACINGS})
+        print(unit, {short[f]: round(strides[(unit, f)], 2) for f in FACINGS if (unit, f) in strides})
 
 
 if __name__ == "__main__":

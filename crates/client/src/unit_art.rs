@@ -16,8 +16,11 @@
 //! loops its work while it gathers or builds, facing what it works on; and where it died,
 //! its death plays and it lies a while. Fliers are always in the air (the sim never lands
 //! them), over everything on the ground, with their shadows under them. Projectiles fly from
-//! where the art launches them to where the sim aims them, and land in their impacts.
-//! Buildings are still blocks.
+//! where the art launches them to where the sim aims them, and land in their impacts: a
+//! burst's (the ostrich's pellets) from its two places by turns, each striking somewhere in
+//! its spread, and pairs' (the pterosaur's bolts) from both places at once. A beam (the
+//! raptor's) is laid from where it leaves to its target, held, then fading, as the sim keeps
+//! it. Buildings are still blocks.
 //!
 //! *Claude's choices:* with no team colours chosen, the first side is red and the second
 //! blue, as the circles were; if both sides have the same one, the second side's is blue (red
@@ -53,11 +56,15 @@ const BODY_LIES: u64 = 3 * TICKS_PER_SECOND as u64;
 /// How far below a selected unit's feet its ring reaches, in pixels (as in the sprite demo).
 const RING_BELOW: i32 = 3;
 
-/// The projectiles' manifests, for how high a lobbed one arcs and how fast it tumbles.
-const PROJECTILES: [(&str, &str); 3] = [
+/// The projectiles' manifests, for how high a lobbed one arcs and how fast it tumbles, and
+/// how long a beam shows.
+const PROJECTILES: [(&str, &str); 6] = [
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
     ("stone", include_str!("../../../art/beetles/stone.toml")),
+    ("beam", include_str!("../../../art/dinosaurs/beam.toml")),
+    ("pellet", include_str!("../../../art/dinosaurs/pellet.toml")),
+    ("bolt", include_str!("../../../art/dinosaurs/bolt.toml")),
 ];
 
 /// A projectile's art: the unit sprite its frames are kept with, and for a lobbed one how
@@ -67,6 +74,11 @@ struct Projectile {
     sprite: usize,
     apex: f32,
     ticks_per_turn: u64,
+    /// For a beam: the ticks it holds and fades, and how high over its target's spot it
+    /// strikes.
+    beam: Option<(u64, u64, f32)>,
+    /// How far from the spot a burst's projectiles strike, at most, in pixels.
+    spread: f32,
 }
 
 /// A colouring's skins (None for as drawn) and side.
@@ -155,10 +167,29 @@ struct ShotArt {
     /// Where it left, on the ground, and how high above that.
     start: (f32, f32),
     lift: f32,
-    /// Where it's aimed, on the ground: its target, as it moves.
+    /// Where it's aimed, on the ground: its target, as it moves, and for a burst's, somewhere
+    /// in its spread (`scatter`).
     aim: (f32, f32),
+    scatter: (f32, f32),
     launched: u64,
     arrives: u64,
+}
+
+/// A projectile's key: who threw it, when, at what, and which of its attack's it is.
+type ShotKey = (u32, u64, Target, u32);
+
+/// A beam (the raptor's eye beam), as drawn: a line from where it left to its target, held
+/// a while, then fading (design/sprite-format.md).
+#[derive(Clone, Debug)]
+struct BeamArt {
+    projectile: usize,
+    table: usize,
+    /// Where it left, on the ground, and how high above that.
+    start: (f32, f32),
+    lift: f32,
+    /// Its target's spot, as it moves.
+    aim: (f32, f32),
+    launched: u64,
 }
 
 /// A projectile's impact, playing where it landed.
@@ -182,8 +213,10 @@ pub struct MatchArt {
     projectiles: Vec<Projectile>,
     looks: BTreeMap<u32, Look>,
     bodies: Vec<Body>,
-    shots: BTreeMap<(u32, u64, Target), ShotArt>,
+    shots: BTreeMap<ShotKey, ShotArt>,
     hits: Vec<Hit>,
+    /// Beams showing, by who fired them, when, and at what.
+    beams: BTreeMap<(u32, u64, Target), BeamArt>,
     /// Units lost so far, by player.
     lost: BTreeMap<u8, u32>,
     /// The game's tick at the last update.
@@ -317,18 +350,22 @@ impl Colours {
         let team = set.regions.iter().find(|r| r.part == Part::Team).map(|r| (r.first as usize, r.shades.clone())).unwrap_or((band, Vec::new()));
         let first_skin = (band + 2 * team.1.len()).min(256);
         let counts = set.counts();
+        let sets = set.skin_sets();
         // What the skins' entries are built from: each skin's shades (and as drawn) in each
-        // part, weighted by how much the atlas uses each, every skin and part weighing the same.
+        // part, weighted by how much the atlas uses each, every skin, part and skin set weighing
+        // the same (the dinosaurs' few pictures as much as the beetles' many).
         let mut cands: Vec<([u8; 3], f32)> = Vec::new();
         let choices = std::iter::once(None).chain(colors::SKINS.iter().map(|(_, main, _)| Some(*main)));
         for choice in choices {
             for r in set.regions.iter().filter(|r| r.part != Part::Team) {
                 let top = r.shades.iter().copied().fold(1.0, f32::max);
-                let total: f32 = (0..r.shades.len()).map(|k| counts[r.first as usize + k] as f32).sum::<f32>().max(1.0);
-                for (k, &t) in r.shades.iter().enumerate() {
-                    let i = r.first as usize + k;
-                    let c = choice.map_or(atlas[i], |c| colors::shade(c, t, top));
-                    cands.push((c, counts[i] as f32 / total));
+                let entries = || (r.first as usize..r.first as usize + r.shades.len()).zip(&r.shades);
+                for k in 1..=sets.iter().copied().max().unwrap_or(0) {
+                    let total: f32 = entries().filter(|(i, _)| sets[*i] == k).map(|(i, _)| counts[i] as f32).sum::<f32>().max(1.0);
+                    for (i, &t) in entries().filter(|(i, _)| sets[*i] == k) {
+                        let c = choice.map_or(atlas[i], |c| colors::shade(c, t, top));
+                        cands.push((c, counts[i] as f32 / total));
+                    }
                 }
             }
         }
@@ -479,7 +516,8 @@ impl MatchArt {
                 });
             }
             let s = &set.units[sprite];
-            let w = s.stand.iter().map(|f| f.w as f32).sum::<f32>() / 8.0;
+            // As wide as its standing pictures, or its flying ones for a flier that never lands.
+            let w = if s.walks() { s.stand.iter().map(|f| f.w as f32).sum::<f32>() / 8.0 } else { s.fly.iter().filter_map(|f| f.first()).map(|f| f.w as f32).sum::<f32>() / 8.0 };
             let rx = ((0.4 * w).round() as i32).max(wk.radius / SUB + 2);
             kinds.push(KindArt { sprite, air: ck.flies, table, ring: (rx, rx / 2 + 1) });
         }
@@ -494,6 +532,7 @@ impl MatchArt {
             bodies: Vec::new(),
             shots: BTreeMap::new(),
             hits: Vec::new(),
+            beams: BTreeMap::new(),
             lost: g.players.iter().map(|p| (p.id, p.lost)).collect(),
             tick: g.world.tick,
         };
@@ -567,8 +606,9 @@ impl MatchArt {
             for _ in 0..n.min(4) {
                 l.facing = turn_one(l.facing, l.want);
             }
-            // An attack the sim has started since: it turns to its target and plays.
-            let newest = fighter.and_then(|f| f.swings.iter().filter(|sw| l.swung.is_none_or(|t| sw.started > t)).max_by_key(|sw| sw.started));
+            // An attack the sim has started since: it turns to its target and plays, reaching its
+            // launch frame as its first projectile leaves (a burst or pairs is a swing for each).
+            let newest = fighter.and_then(|f| f.swings.iter().filter(|sw| l.swung.is_none_or(|t| sw.started > t)).max_by_key(|sw| (sw.started, std::cmp::Reverse(sw.at))));
             if let Some(sw) = newest {
                 l.swung = Some(sw.started);
                 let a = &g.combat_kinds[sw.kind].attacks[sw.attack];
@@ -635,39 +675,56 @@ impl MatchArt {
         self.update_shots(g);
     }
 
-    /// Projectiles: each new one leaves from where its thrower's art launches it (a thrower
-    /// that launches on its attack's first frame starts its attack now), and each gone lands
-    /// in its impact where it was aimed.
+    /// Where a new projectile or beam leaves from: its thrower's colouring, and the place its
+    /// art launches its `shot`-th projectile from (a burst's two by turns, pairs' two at each
+    /// launch frame), on the ground and how high above it. A thrower that launches on its
+    /// attack's first frame starts its attack now.
+    fn launch(&mut self, unit: u32, shot: u32, projectile: usize, from: Pos, aim: Pos, launched: u64) -> (usize, (f32, f32), f32) {
+        let look = self.looks.get_mut(&unit);
+        let (sprite, air, table) = match look.as_ref() {
+            Some(l) => (self.kinds[l.kind].sprite, self.kinds[l.kind].air, self.kinds[l.kind].table[side(l.owner)]),
+            None => (self.projectiles[projectile].sprite, false, 0),
+        };
+        let facing = facing_to(from, aim);
+        if let Some(l) = look
+            && shot == 0
+            && l.act.is_none_or(|a| a.at < launched)
+        {
+            let base = ACT_FPS as f32 / TICKS_PER_SECOND as f32;
+            (l.facing, l.want) = (facing, facing);
+            l.act = Some(Act { kind: AttackType::Ranged, started: launched, at: launched, at_frame: 0.0, rate: base });
+            l.work = None;
+        }
+        let su = &self.set.units[sprite];
+        let places = if air { &su.air_places[facing] } else { &su.places[facing] };
+        let la = match places.len() {
+            0 => if air { su.air_launch[facing] } else { su.launch[facing] },
+            n => places[shot as usize % n],
+        };
+        let from = px(from);
+        (table, (from.0 + la.dx, from.1 + la.dy), la.lift)
+    }
+
+    /// Projectiles: each new one leaves from where its thrower's art launches it, and each
+    /// gone lands in its impact where it was aimed. Beams: each new one is laid from where its
+    /// thrower's art launches it to its target, and follows its target until it's faded.
     fn update_shots(&mut self, g: &Game) {
         let clock = self.clock();
-        let mut now: BTreeMap<(u32, u64, Target), ShotArt> = BTreeMap::new();
+        let mut now: BTreeMap<ShotKey, ShotArt> = BTreeMap::new();
         for s in &g.shots {
-            let key = (s.unit, s.launched, s.target);
+            let key = (s.unit, s.launched, s.target, s.shot);
             let shot = match self.shots.remove(&key) {
                 Some(mut a) => {
-                    a.aim = px(s.aim);
+                    let aim = px(s.aim);
+                    a.aim = (aim.0 + a.scatter.0, aim.1 + a.scatter.1);
                     a
                 }
                 None => {
                     let Some(projectile) = self.projectiles.iter().position(|p| p.name == s.projectile) else { continue };
-                    let look = self.looks.get_mut(&s.unit);
-                    let (sprite, air, table) = match look.as_ref() {
-                        Some(l) => (self.kinds[l.kind].sprite, self.kinds[l.kind].air, self.kinds[l.kind].table[side(l.owner)]),
-                        None => (self.projectiles[projectile].sprite, false, 0),
-                    };
-                    let facing = facing_to(s.from, s.aim);
-                    if let Some(l) = look
-                        && l.act.is_none_or(|a| a.at < s.launched)
-                    {
-                        let base = ACT_FPS as f32 / TICKS_PER_SECOND as f32;
-                        (l.facing, l.want) = (facing, facing);
-                        l.act = Some(Act { kind: AttackType::Ranged, started: s.launched, at: s.launched, at_frame: 0.0, rate: base });
-                        l.work = None;
-                    }
-                    let su = &self.set.units[sprite];
-                    let la = if air { su.air_launch[facing] } else { su.launch[facing] };
-                    let from = px(s.from);
-                    ShotArt { projectile, table, start: (from.0 + la.dx, from.1 + la.dy), lift: la.lift, aim: px(s.aim), launched: s.launched, arrives: s.arrives }
+                    let (table, start, lift) = self.launch(s.unit, s.shot, projectile, s.from, s.aim, s.launched);
+                    let scatter = scatter(s.unit, s.launched, s.shot, self.projectiles[projectile].spread);
+                    let aim = px(s.aim);
+                    ShotArt { projectile, table, start, lift, aim: (aim.0 + scatter.0, aim.1 + scatter.1), scatter, launched: s.launched, arrives: s.arrives }
                 }
             };
             now.insert(key, shot);
@@ -675,6 +732,23 @@ impl MatchArt {
         for (_, a) in std::mem::replace(&mut self.shots, now) {
             self.hits.push(Hit { projectile: a.projectile, table: a.table, at: a.aim, started: a.arrives.min(clock) });
         }
+        let mut beams = BTreeMap::new();
+        for b in &g.beams {
+            let key = (b.unit, b.launched, b.target);
+            let beam = match self.beams.remove(&key) {
+                Some(mut a) => {
+                    a.aim = px(b.aim);
+                    a
+                }
+                None => {
+                    let Some(projectile) = self.projectiles.iter().position(|p| p.name == b.projectile) else { continue };
+                    let (table, start, lift) = self.launch(b.unit, 0, projectile, b.from, b.aim, b.launched);
+                    BeamArt { projectile, table, start, lift, aim: px(b.aim), launched: b.launched }
+                }
+            };
+            beams.insert(key, beam);
+        }
+        self.beams = beams;
         let (set, projectiles) = (self.set, &self.projectiles);
         self.hits.retain(|h| {
             let s = &set.units[projectiles[h.projectile].sprite];
@@ -813,6 +887,48 @@ impl MatchArt {
         for (a, (x, y), lift, f) in &shots {
             self.blit(fb, f, (x - f.ax).round() as i32 - cam.x, (y - lift - f.ay).round() as i32 - cam.y, a.table);
         }
+        for b in self.beams.values().filter(|b| sees(b.aim) || sees(b.start)) {
+            self.draw_beam(fb, b, clock, cam);
+        }
+    }
+
+    /// Draws a beam (design/sprite-format.md): from where it left to its strike height over its
+    /// target's spot, a cross-section laid across each pixel of the line, down a column for a
+    /// shallow line and along a row for a steep one. While it holds, the lit and the flickering
+    /// cross-sections by turns, and its spark at the end, a frame a tick; then, while it fades,
+    /// the fading one. It casts no shadow.
+    fn draw_beam(&self, fb: &mut Framebuffer, b: &BeamArt, clock: u64, cam: Camera) {
+        let p = &self.projectiles[b.projectile];
+        let Some((hold, fade, height)) = p.beam else { return };
+        let s = &self.set.units[p.sprite];
+        let t = clock.saturating_sub(b.launched);
+        let (section, spark) = if t < hold {
+            (s.shot.get((t % 2) as usize), s.hit.get((t % 2) as usize))
+        } else if t < hold + fade {
+            (s.shot.get(2), None)
+        } else {
+            return;
+        };
+        let from = (b.start.0.round() as i32 - cam.x, (b.start.1 - b.lift).round() as i32 - cam.y);
+        let to = (b.aim.0.round() as i32 - cam.x, (b.aim.1 - height).round() as i32 - cam.y);
+        if let Some(f) = section {
+            // The cross-section: its column through its point, each pixel by how far from it.
+            let (col, mid) = (f.ax.round() as usize, f.ay.round() as i32);
+            let cells: Vec<(i32, Index)> = (0..f.h).filter(|_| col < f.w).map(|r| (r as i32 - mid, self.set.pixel(f, col, r))).filter(|c| c.1 != 0).collect();
+            let steep = (to.1 - from.1).abs() > (to.0 - from.0).abs();
+            let table = &self.tables[b.table];
+            for (x, y) in line(from, to) {
+                for &(off, i) in &cells {
+                    let (sx, sy) = if steep { (x + off, y) } else { (x, y + off) };
+                    if (0..VIEW_W).contains(&sx) && (0..VIEW_H).contains(&sy) {
+                        fb.px[sy as usize * FB_W + sx as usize] = table[i as usize];
+                    }
+                }
+            }
+        }
+        if let Some(f) = spark {
+            self.blit(fb, f, to.0 - f.ax.round() as i32, to.1 - f.ay.round() as i32, b.table);
+        }
     }
 
     /// Where a projectile is: its shadow on the ground, how high above it, and its frame (a
@@ -904,13 +1020,59 @@ fn projectiles(set: &SpriteSet) -> Vec<Projectile> {
         .iter()
         .filter_map(|(name, text)| {
             let m: toml::Value = text.parse().ok()?;
-            let thrower = forms.iter().find(|f| f.ranged.as_ref().and_then(|s| s.projectile.as_ref()).is_some_and(|(p, _)| p == name))?;
+            let int = |k: &str| m.get(k).and_then(|v| v.as_integer()).unwrap_or(0);
+            let ranged = forms.iter().filter_map(|f| Some((f, f.ranged.as_ref()?))).find(|(_, s)| s.projectile.as_ref().is_some_and(|(p, _)| p == name));
+            let (thrower, swing) = ranged?;
             let sprite = set.units.iter().position(|s| s.name == thrower.name.trim_end_matches("_air"))?;
-            let apex = m.get("apex").and_then(|v| v.as_integer()).unwrap_or(0) as f32;
+            let apex = int("apex") as f32;
             let ticks_per_turn = m.get("shot").and_then(|s| s.get("ticks_per_frame")).and_then(|v| v.as_integer()).unwrap_or(1) as u64;
-            Some(Projectile { name: name.to_string(), sprite, apex, ticks_per_turn })
+            let beam = (m.get("flight").and_then(|v| v.as_str()) == Some("beam")).then(|| (int("hold") as u64, int("fade") as u64, int("strike_height") as f32));
+            let spread = match swing.volley {
+                autorts_sim::art::Volley::Burst { spread, .. } => spread as f32,
+                _ => 0.0,
+            };
+            Some(Projectile { name: name.to_string(), sprite, apex, ticks_per_turn, beam, spread })
         })
         .collect()
+}
+
+/// Where in a burst's spread a projectile strikes, from the spot: anywhere on a disc `spread`
+/// px round it, evenly, as `pellet_ostrich.py`'s previews scatter its pellets; the same each
+/// time it's drawn (*Claude's choice*: from who threw it, when, and which it is).
+fn scatter(unit: u32, launched: u64, shot: u32, spread: f32) -> (f32, f32) {
+    if spread <= 0.0 {
+        return (0.0, 0.0);
+    }
+    // splitmix64.
+    let mut h = ((unit as u64) << 40 ^ launched << 8 ^ shot as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
+    h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    h ^= h >> 31;
+    let (u, v) = ((h & 0xFFFF_FFFF) as f32 / 4_294_967_296.0, (h >> 32) as f32 / 4_294_967_296.0);
+    let (r, a) = (spread * u.sqrt(), v * std::f32::consts::TAU);
+    (r * a.cos(), r * a.sin())
+}
+
+/// Bresenham's line from one pixel to another, both ends in (as `beam_raptor.py` lays its beam).
+fn line((mut x0, mut y0): (i32, i32), (x1, y1): (i32, i32)) -> Vec<(i32, i32)> {
+    let (dx, dy) = ((x1 - x0).abs(), -(y1 - y0).abs());
+    let (sx, sy) = (if x1 > x0 { 1 } else { -1 }, if y1 > y0 { 1 } else { -1 });
+    let (mut err, mut out) = (dx + dy, Vec::new());
+    loop {
+        out.push((x0, y0));
+        if (x0, y0) == (x1, y1) {
+            return out;
+        }
+        let e2 = 2 * err;
+        if e2 >= dy {
+            err += dy;
+            x0 += sx;
+        }
+        if e2 <= dx {
+            err += dx;
+            y0 += sy;
+        }
+    }
 }
 
 /// A colouring: each atlas index to the palette entry it's drawn in, for a side and a unit's

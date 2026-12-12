@@ -15,7 +15,8 @@
 # launch NAME ANIM FACING FRAME DX DY LIFT
 #   (when and where the projectile leaves in its ranged attack, ANIM attack, or air_attack
 #    in the air: the attack's frame, the projectile's shadow from the ground point, and
-#    how high above its shadow it starts)
+#    how high above its shadow it starts. Several lines for one facing are the places its
+#    projectiles leave from in turn: a burst's two, or pairs', two at each launch frame)
 # straight NAME PX_PER_TICK TICKS_PER_HIT_FRAME HIT_HEIGHT
 #   (its projectile flies straight, point-first, coming down to HIT_HEIGHT px over the
 #    spot: its shot frames are turns, clockwise from pointing east, and its hit plays a
@@ -27,15 +28,16 @@
 # region KIND FIRST N TWIN SHADE_1 .. SHADE_N
 #   (a colour region's palette entries, dark to light: KIND team (the team band), main (main
 #    colour 1) or second (main colour 2); FIRST on are the first side's, TWIN on the second
-#    side's; each entry's luminance against the region's mean, which shades a chosen colour)
+#    side's; each entry's luminance against its skin set's mean in the region, which shades a
+#    chosen colour; each set's entries are its own, so a frame's pixels are in one set's only)
 # icon NAME FORM X Y W H
 #   (its ground or air form's icon, a square cut from its first standing or flying picture
 #    facing south)
 # prop NAME X Y W H ANCHOR_X ANCHOR_Y
 #   (a thing on the map: the matter patch, anchored at its tile's bottom edge)
-region team 176 8 216 0.682 0.848 1.003 1.013 1.068 1.109 1.367 1.523
-region main 184 20 224 0.213 0.312 0.445 0.677 0.945 0.988 0.999 1.106 1.179 1.185 1.194 1.197 1.202 1.207 1.274 1.305 1.312 1.313 1.315 1.347
-region second 204 12 244 0.592 0.695 0.873 0.907 0.978 1.095 1.202 1.216 1.236 1.241 1.288 1.311
+region team 144 12 200 0.543 0.682 0.724 0.848 0.993 1.003 1.013 1.068 1.109 1.367 1.523 1.523
+region main 156 28 212 0.213 0.312 0.433 0.445 0.486 0.511 0.677 0.779 0.932 0.945 0.988 0.999 1.143 1.187 1.218 1.231 1.234 1.273 1.402 1.408 1.435 1.445 1.457 1.540 1.604 1.687 1.764 1.764
+region second 184 16 240 0.390 0.480 0.539 0.592 0.695 0.762 0.873 0.907 0.978 1.325 1.327 1.688 1.737 1.820 2.058 2.058
 unit scout 40 1
 stride scout S 1.41
 stride scout SE 3.00
@@ -86,6 +88,28 @@ stride beetle1 W 1.71
 stride beetle1 SW 1.62
 flier beetle1 60
 straight beetle1 20 1 6
+unit raptor 36 2
+stride raptor S 2.24
+stride raptor SE 2.24
+stride raptor E 3.00
+stride raptor NE 2.24
+stride raptor N 2.24
+stride raptor NW 2.24
+stride raptor W 3.00
+stride raptor SW 2.24
+unit ostrich 49 1
+stride ostrich S 2.51
+stride ostrich SE 3.16
+stride ostrich E 4.12
+stride ostrich NE 3.16
+stride ostrich N 2.51
+stride ostrich NW 3.16
+stride ostrich W 4.12
+stride ostrich SW 3.16
+straight ostrich 32 1 12
+unit pterosaur 0 3
+flier pterosaur 60
+straight pterosaur 32 1 12
 launch megabeast attack S 2 -0.5 0.0 69.0
 launch megabeast attack SE 2 10.4 0.0 81.0
 launch megabeast attack E 2 13.5 0.0 67.0
@@ -126,6 +150,62 @@ launch beetle1 air_attack N 5 0.1 1.7 35.2
 launch beetle1 air_attack NW 5 -20.6 0.8 35.4
 launch beetle1 air_attack W 5 -13.9 -3.3 29.1
 launch beetle1 air_attack SW 5 -10.0 6.8 32.5
+launch raptor attack S 2 5.0 0.0 30.0
+launch raptor attack SE 1 13.0 0.0 31.0
+launch raptor attack E 1 16.0 0.0 30.0
+launch raptor attack NE 1 14.0 0.0 29.0
+launch raptor attack N 1 -2.0 0.0 34.0
+launch raptor attack NW 1 -14.0 0.0 29.0
+launch raptor attack W 1 -16.0 0.0 30.0
+launch raptor attack SW 1 -13.0 0.0 31.0
+launch ostrich attack S 1 16.5 0.0 24.5
+launch ostrich attack S 1 4.5 0.0 23.5
+launch ostrich attack SE 1 20.0 0.0 24.0
+launch ostrich attack SE 1 19.0 0.0 22.0
+launch ostrich attack E 1 25.0 0.0 32.0
+launch ostrich attack E 1 24.0 0.0 25.0
+launch ostrich attack NE 1 23.0 0.0 31.0
+launch ostrich attack NE 1 26.0 0.0 25.0
+launch ostrich attack N 1 -9.0 0.0 39.0
+launch ostrich attack N 1 6.5 0.0 39.0
+launch ostrich attack NW 1 -23.0 0.0 31.0
+launch ostrich attack NW 1 -26.0 0.0 25.0
+launch ostrich attack W 1 -25.0 0.0 32.0
+launch ostrich attack W 1 -24.0 0.0 25.0
+launch ostrich attack SW 1 -20.0 0.0 24.0
+launch ostrich attack SW 1 -19.0 0.0 22.0
+launch pterosaur air_attack S 3 2.0 0.0 80.5
+launch pterosaur air_attack S 3 -4.0 0.0 80.5
+launch pterosaur air_attack S 5 2.2 0.0 84.9
+launch pterosaur air_attack S 5 -3.8 0.0 84.9
+launch pterosaur air_attack SE 3 14.5 0.0 87.8
+launch pterosaur air_attack SE 3 10.2 0.0 85.3
+launch pterosaur air_attack SE 5 12.6 0.0 91.2
+launch pterosaur air_attack SE 5 8.3 0.0 88.8
+launch pterosaur air_attack E 3 15.9 0.0 89.1
+launch pterosaur air_attack E 3 15.9 0.0 85.7
+launch pterosaur air_attack E 5 16.3 0.0 94.3
+launch pterosaur air_attack E 5 16.3 0.0 90.9
+launch pterosaur air_attack NE 3 4.6 0.0 98.7
+launch pterosaur air_attack NE 3 8.8 0.0 96.3
+launch pterosaur air_attack NE 5 3.8 0.0 98.9
+launch pterosaur air_attack NE 5 8.0 0.0 96.5
+launch pterosaur air_attack N 3 -2.9 0.0 101.7
+launch pterosaur air_attack N 3 3.1 0.0 101.7
+launch pterosaur air_attack N 5 -2.1 0.0 102.1
+launch pterosaur air_attack N 5 3.9 0.0 102.1
+launch pterosaur air_attack NW 3 -4.6 0.0 98.7
+launch pterosaur air_attack NW 3 -8.8 0.0 96.3
+launch pterosaur air_attack NW 5 -3.8 0.0 98.9
+launch pterosaur air_attack NW 5 -8.0 0.0 96.5
+launch pterosaur air_attack W 3 -15.9 0.0 89.1
+launch pterosaur air_attack W 3 -15.9 0.0 85.7
+launch pterosaur air_attack W 5 -16.3 0.0 94.3
+launch pterosaur air_attack W 5 -16.3 0.0 90.9
+launch pterosaur air_attack SW 3 -14.5 0.0 87.8
+launch pterosaur air_attack SW 3 -10.2 0.0 85.3
+launch pterosaur air_attack SW 5 -12.6 0.0 91.2
+launch pterosaur air_attack SW 5 -8.3 0.0 88.8
 frame scout S stand 0 0 0 28 27 13.0 26.0 0.0 0.0 -9.0 12.0
 frame scout S walk 0 29 0 28 31 12.7 26.8 -2.8 3.2 2.3 11.3
 frame scout S walk 1 58 0 28 31 12.7 27.8 -1.8 2.2 -5.7 10.3
@@ -2859,4 +2939,1329 @@ effect beetle1 hit 0 41 12556 5 5 3.0 9.0
 effect beetle1 hit 1 47 12556 7 7 4.0 10.0
 icon beetle1 ground 55 12556 48 48
 icon beetle1 air 104 12556 48 48
-prop patch 153 12556 28 30 14.0 31.0
+frame raptor S stand 0 153 12556 28 41 15.0 40.0 0.0 -1.0 -11.0 12.0
+frame raptor SE stand 0 182 12556 43 41 24.0 40.0 0.0 -1.0 -18.0 8.0
+frame raptor E stand 0 226 12556 41 42 24.0 41.0 0.0 0.0 -19.0 3.0
+frame raptor NE stand 0 268 12556 31 42 17.0 41.0 0.0 0.0 -15.0 9.0
+frame raptor N stand 0 300 12556 30 42 14.0 41.0 0.0 0.0 -12.0 14.0
+frame raptor NW stand 0 331 12556 31 42 13.0 41.0 0.0 0.0 -9.0 15.0
+frame raptor W stand 0 363 12556 41 42 16.0 41.0 0.0 0.0 -3.0 19.0
+frame raptor SW stand 0 405 12556 43 41 18.0 40.0 -1.0 0.0 -8.0 18.0
+frame raptor S walk 0 449 12556 28 40 17.0 39.0 0.0 0.0 -12.0 10.0
+frame raptor S walk 1 478 12556 29 40 18.0 40.0 -2.0 -1.0 -10.0 8.0
+frame raptor S walk 2 508 12556 26 40 16.0 41.0 -2.0 -3.0 -8.0 7.0
+frame raptor S walk 3 535 12556 19 40 10.0 41.0 -2.0 -3.0 -5.0 6.0
+frame raptor S walk 4 555 12556 21 41 11.0 39.0 0.0 1.0 -4.0 3.0
+frame raptor S walk 5 577 12556 23 42 11.0 38.0 3.0 3.0 -6.0 2.0
+frame raptor S walk 6 601 12556 24 42 11.0 39.0 2.0 2.0 -7.0 1.0
+frame raptor S walk 7 626 12556 21 42 10.0 40.0 1.0 0.0 -8.0 7.0
+frame raptor SE walk 0 648 12556 29 42 18.0 39.0 2.0 2.0 -4.0 4.0
+frame raptor SE walk 1 678 12556 28 42 18.0 40.0 1.0 1.0 -6.0 4.0
+frame raptor SE walk 2 707 12556 29 42 18.0 41.0 0.0 0.0 -8.0 9.0
+frame raptor SE walk 3 737 12556 33 40 17.0 40.0 -1.0 -1.0 -10.0 15.0
+frame raptor SE walk 4 771 12556 31 41 16.0 39.0 -2.0 1.0 -11.0 14.0
+frame raptor SE walk 5 803 12556 30 41 18.0 40.0 -2.0 0.0 -10.0 11.0
+frame raptor SE walk 6 834 12556 29 41 18.0 41.0 -2.0 -1.0 -8.0 9.0
+frame raptor SE walk 7 864 12556 30 41 18.0 40.0 0.0 -1.0 -5.0 6.0
+frame raptor E walk 0 895 12556 37 42 21.0 40.0 0.0 1.0 -20.0 5.0
+frame raptor E walk 1 933 12556 38 41 22.0 39.0 0.0 1.0 -20.0 12.0
+frame raptor E walk 2 972 12556 38 41 22.0 39.0 0.0 1.0 -21.0 10.0
+frame raptor E walk 3 0 12605 38 41 22.0 39.0 1.0 1.0 -22.0 6.0
+frame raptor E walk 4 39 12605 39 42 23.0 40.0 1.0 1.0 -23.0 6.0
+frame raptor E walk 5 79 12605 41 41 24.0 39.0 1.0 -3.0 -24.0 13.0
+frame raptor E walk 6 121 12605 40 41 23.0 39.0 1.0 -2.0 -23.0 11.0
+frame raptor E walk 7 162 12605 38 41 22.0 39.0 1.0 -2.0 -22.0 7.0
+frame raptor NE walk 0 201 12605 34 45 19.0 42.0 2.0 2.0 -16.0 1.0
+frame raptor NE walk 1 236 12605 35 44 20.0 42.0 1.0 0.0 -19.0 0.0
+frame raptor NE walk 2 272 12605 35 44 20.0 43.0 0.0 -1.0 -20.0 3.0
+frame raptor NE walk 3 308 12605 34 44 19.0 43.0 0.0 -3.0 -19.0 9.0
+frame raptor NE walk 4 343 12605 36 43 20.0 42.0 0.0 -1.0 -20.0 10.0
+frame raptor NE walk 5 380 12605 39 43 22.0 42.0 0.0 0.0 -13.0 7.0
+frame raptor NE walk 6 420 12605 39 45 22.0 43.0 1.0 1.0 -10.0 5.0
+frame raptor NE walk 7 460 12605 36 45 20.0 43.0 1.0 1.0 -7.0 3.0
+frame raptor N walk 0 497 12605 29 47 14.0 41.0 -3.0 5.0 4.0 14.0
+frame raptor N walk 1 527 12605 25 45 14.0 42.0 -1.0 2.0 -11.0 10.0
+frame raptor N walk 2 553 12605 21 44 11.0 42.0 1.0 1.0 -11.0 9.0
+frame raptor N walk 3 575 12605 23 46 11.0 42.0 3.0 -5.0 -11.0 -4.0
+frame raptor N walk 4 599 12605 26 47 13.0 41.0 5.0 -3.0 -13.0 -3.0
+frame raptor N walk 5 626 12605 24 44 11.0 41.0 2.0 -2.0 -11.0 11.0
+frame raptor N walk 6 651 12605 24 44 11.0 42.0 1.0 0.0 -9.0 12.0
+frame raptor N walk 7 676 12605 26 46 13.0 42.0 -5.0 3.0 4.0 12.0
+frame raptor NW walk 0 703 12605 34 45 14.0 42.0 2.0 2.0 -1.0 16.0
+frame raptor NW walk 1 738 12605 35 44 14.0 42.0 -1.0 1.0 0.0 19.0
+frame raptor NW walk 2 774 12605 35 44 14.0 43.0 -1.0 0.0 -3.0 20.0
+frame raptor NW walk 3 810 12605 34 44 14.0 43.0 -3.0 0.0 -9.0 19.0
+frame raptor NW walk 4 845 12605 36 43 15.0 42.0 -1.0 0.0 -10.0 20.0
+frame raptor NW walk 5 882 12605 39 43 16.0 42.0 0.0 0.0 -7.0 13.0
+frame raptor NW walk 6 922 12605 39 45 16.0 43.0 1.0 1.0 -5.0 10.0
+frame raptor NW walk 7 962 12605 36 45 15.0 43.0 1.0 1.0 -3.0 7.0
+frame raptor W walk 0 0 12653 37 42 15.0 40.0 1.0 0.0 -5.0 20.0
+frame raptor W walk 1 38 12653 38 41 15.0 39.0 1.0 0.0 -12.0 20.0
+frame raptor W walk 2 77 12653 38 41 15.0 39.0 1.0 0.0 -10.0 21.0
+frame raptor W walk 3 116 12653 38 41 15.0 39.0 1.0 1.0 -6.0 22.0
+frame raptor W walk 4 155 12653 39 42 15.0 40.0 -1.0 1.0 -6.0 23.0
+frame raptor W walk 5 195 12653 41 41 16.0 39.0 -3.0 1.0 -13.0 24.0
+frame raptor W walk 6 237 12653 40 41 16.0 39.0 -2.0 1.0 -11.0 23.0
+frame raptor W walk 7 278 12653 38 41 15.0 39.0 -2.0 1.0 -7.0 22.0
+frame raptor SW walk 0 317 12653 29 42 10.0 39.0 2.0 2.0 -4.0 4.0
+frame raptor SW walk 1 347 12653 28 42 9.0 40.0 1.0 1.0 -4.0 6.0
+frame raptor SW walk 2 376 12653 29 42 10.0 41.0 -2.0 0.0 -9.0 8.0
+frame raptor SW walk 3 406 12653 33 40 15.0 40.0 -1.0 -1.0 -15.0 10.0
+frame raptor SW walk 4 440 12653 31 41 14.0 39.0 1.0 -2.0 -14.0 11.0
+frame raptor SW walk 5 472 12653 30 41 11.0 40.0 0.0 -2.0 -11.0 10.0
+frame raptor SW walk 6 503 12653 29 41 10.0 41.0 -1.0 -2.0 -9.0 8.0
+frame raptor SW walk 7 533 12653 30 41 11.0 40.0 -1.0 0.0 -6.0 5.0
+frame raptor S jump 0 564 12653 29 37 15.0 36.0 0.0 -1.0 -11.0 12.0
+frame raptor S jump 1 594 12653 31 37 15.0 36.0 0.0 -1.0 -11.0 12.0
+frame raptor S jump 2 626 12653 29 35 15.0 34.0 0.0 -1.0 -11.0 12.0
+frame raptor S jump 3 656 12653 29 36 16.0 43.0 -8.0 -10.0 -7.0 6.0
+frame raptor S jump 4 686 12653 29 33 14.0 44.0 -12.0 -13.0 -7.0 6.0
+frame raptor S jump 5 716 12653 30 32 15.0 44.0 -13.0 -14.0 -7.0 7.0
+frame raptor S jump 6 747 12653 31 39 16.0 44.0 -6.0 -8.0 -10.0 9.0
+frame raptor S jump 7 779 12653 28 42 15.0 41.0 0.0 -1.0 -11.0 12.0
+frame raptor SE jump 0 808 12653 45 40 26.0 39.0 0.0 -1.0 -12.0 7.0
+frame raptor SE jump 1 854 12653 46 36 26.0 35.0 0.0 -1.0 -12.0 7.0
+frame raptor SE jump 2 901 12653 42 34 23.0 38.0 -5.0 -6.0 -12.0 2.0
+frame raptor SE jump 3 944 12653 43 30 24.0 41.0 -12.0 -13.0 -13.0 0.0
+frame raptor SE jump 4 0 12696 45 29 26.0 43.0 -15.0 -16.0 -13.0 2.0
+frame raptor SE jump 5 46 12696 45 32 26.0 43.0 -12.0 -13.0 -12.0 2.0
+frame raptor SE jump 6 92 12696 43 38 25.0 43.0 -6.0 -7.0 -11.0 4.0
+frame raptor SE jump 7 136 12696 44 42 26.0 43.0 -2.0 -4.0 -11.0 7.0
+frame raptor E jump 0 181 12696 43 38 25.0 37.0 0.0 0.0 -22.0 7.0
+frame raptor E jump 1 225 12696 46 35 26.0 34.0 0.0 -1.0 -23.0 9.0
+frame raptor E jump 2 272 12696 46 40 26.0 39.0 0.0 -1.0 -5.0 2.0
+frame raptor E jump 3 319 12696 46 36 26.0 43.0 -8.0 -13.0 -5.0 9.0
+frame raptor E jump 4 366 12696 47 33 28.0 44.0 -12.0 -14.0 -4.0 12.0
+frame raptor E jump 5 414 12696 43 40 25.0 44.0 -5.0 -7.0 -5.0 3.0
+frame raptor E jump 6 458 12696 44 43 26.0 42.0 0.0 0.0 -6.0 2.0
+frame raptor E jump 7 503 12696 44 42 27.0 41.0 0.0 0.0 -7.0 2.0
+frame raptor NE jump 0 548 12696 34 40 19.0 39.0 0.0 0.0 -18.0 9.0
+frame raptor NE jump 1 583 12696 38 37 21.0 36.0 0.0 0.0 -21.0 9.0
+frame raptor NE jump 2 622 12696 41 35 23.0 34.0 0.0 0.0 -23.0 9.0
+frame raptor NE jump 3 664 12696 37 38 19.0 38.0 -4.0 -1.0 -10.0 10.0
+frame raptor NE jump 4 702 12696 37 35 19.0 41.0 -10.0 -7.0 -7.0 11.0
+frame raptor NE jump 5 740 12696 39 33 21.0 42.0 -12.0 -10.0 -10.0 11.0
+frame raptor NE jump 6 780 12696 39 38 23.0 42.0 -5.0 -5.0 -11.0 9.0
+frame raptor NE jump 7 820 12696 36 42 22.0 41.0 0.0 0.0 -11.0 9.0
+frame raptor N jump 0 857 12696 32 42 14.0 41.0 0.0 0.0 -12.0 17.0
+frame raptor N jump 1 890 12696 33 38 13.0 37.0 0.0 0.0 -12.0 19.0
+frame raptor N jump 2 924 12696 34 38 13.0 37.0 0.0 0.0 -12.0 12.0
+frame raptor N jump 3 959 12696 32 37 16.0 40.0 -4.0 -5.0 -9.0 15.0
+frame raptor N jump 4 992 12696 27 38 17.0 42.0 -8.0 -5.0 -10.0 9.0
+frame raptor N jump 5 0 12740 26 40 17.0 42.0 -6.0 -3.0 -11.0 8.0
+frame raptor N jump 6 27 12740 29 42 17.0 41.0 0.0 0.0 -12.0 9.0
+frame raptor N jump 7 57 12740 30 42 14.0 41.0 0.0 0.0 -12.0 14.0
+frame raptor NW jump 0 88 12740 34 40 14.0 39.0 0.0 0.0 -9.0 18.0
+frame raptor NW jump 1 123 12740 38 37 16.0 36.0 0.0 0.0 -9.0 21.0
+frame raptor NW jump 2 162 12740 41 35 17.0 34.0 0.0 0.0 -9.0 23.0
+frame raptor NW jump 3 204 12740 37 38 17.0 38.0 -1.0 -4.0 -10.0 10.0
+frame raptor NW jump 4 242 12740 37 35 17.0 41.0 -7.0 -10.0 -11.0 7.0
+frame raptor NW jump 5 280 12740 39 33 17.0 42.0 -10.0 -12.0 -11.0 10.0
+frame raptor NW jump 6 320 12740 39 38 15.0 42.0 -5.0 -5.0 -9.0 11.0
+frame raptor NW jump 7 360 12740 36 42 13.0 41.0 0.0 0.0 -9.0 11.0
+frame raptor W jump 0 397 12740 43 38 17.0 37.0 -1.0 0.0 -7.0 22.0
+frame raptor W jump 1 441 12740 46 35 19.0 34.0 -1.0 0.0 -9.0 23.0
+frame raptor W jump 2 488 12740 46 40 19.0 39.0 -1.0 0.0 -2.0 5.0
+frame raptor W jump 3 535 12740 46 36 19.0 43.0 -13.0 -8.0 -9.0 5.0
+frame raptor W jump 4 582 12740 47 33 18.0 44.0 -14.0 -12.0 -12.0 4.0
+frame raptor W jump 5 630 12740 43 40 17.0 44.0 -8.0 -5.0 -3.0 5.0
+frame raptor W jump 6 674 12740 44 43 17.0 42.0 -1.0 0.0 -2.0 6.0
+frame raptor W jump 7 719 12740 44 42 16.0 41.0 -1.0 0.0 -2.0 7.0
+frame raptor SW jump 0 764 12740 45 40 18.0 39.0 -1.0 0.0 -7.0 12.0
+frame raptor SW jump 1 810 12740 46 36 19.0 35.0 -1.0 0.0 -7.0 12.0
+frame raptor SW jump 2 857 12740 42 34 18.0 38.0 -7.0 -5.0 -2.0 12.0
+frame raptor SW jump 3 900 12740 43 30 18.0 41.0 -14.0 -12.0 0.0 13.0
+frame raptor SW jump 4 944 12740 45 29 18.0 43.0 -17.0 -15.0 -2.0 13.0
+frame raptor SW jump 5 0 12784 45 32 18.0 43.0 -14.0 -12.0 -2.0 12.0
+frame raptor SW jump 6 46 12784 43 38 17.0 43.0 -7.0 -6.0 -4.0 11.0
+frame raptor SW jump 7 90 12784 44 42 17.0 43.0 -4.0 -2.0 -7.0 11.0
+frame raptor S melee 0 135 12784 28 46 15.0 45.0 0.0 -1.0 -11.0 12.0
+frame raptor S melee 1 164 12784 34 49 21.0 48.0 0.0 -1.0 -11.0 12.0
+frame raptor S melee 2 199 12784 36 50 23.0 49.0 0.0 -1.0 -11.0 12.0
+frame raptor S melee 3 236 12784 36 43 23.0 42.0 0.0 -1.0 -11.0 12.0
+frame raptor S melee 4 273 12784 43 44 17.0 39.0 0.0 4.0 -11.0 25.0
+frame raptor S melee 5 317 12784 45 39 18.0 38.0 0.0 0.0 -11.0 26.0
+frame raptor S melee 6 363 12784 46 40 20.0 39.0 0.0 -1.0 -11.0 12.0
+frame raptor S melee 7 410 12784 37 41 19.0 40.0 0.0 -1.0 -11.0 12.0
+frame raptor SE melee 0 448 12784 37 44 23.0 43.0 0.0 -1.0 -20.0 8.0
+frame raptor SE melee 1 486 12784 38 46 26.0 45.0 0.0 0.0 -21.0 8.0
+frame raptor SE melee 2 525 12784 39 46 27.0 45.0 0.0 0.0 -21.0 8.0
+frame raptor SE melee 3 565 12784 51 42 22.0 40.0 0.0 1.0 -10.0 28.0
+frame raptor SE melee 4 617 12784 52 39 23.0 38.0 0.0 -1.0 -10.0 8.0
+frame raptor SE melee 5 670 12784 47 40 23.0 39.0 0.0 -1.0 -11.0 8.0
+frame raptor SE melee 6 718 12784 43 41 24.0 40.0 0.0 -1.0 -18.0 8.0
+frame raptor SE melee 7 762 12784 43 41 24.0 40.0 0.0 -1.0 -18.0 8.0
+frame raptor E melee 0 806 12784 40 42 23.0 41.0 0.0 0.0 -21.0 3.0
+frame raptor E melee 1 847 12784 37 47 26.0 45.0 1.0 1.0 -24.0 3.0
+frame raptor E melee 2 885 12784 38 49 27.0 46.0 2.0 0.0 -15.0 3.0
+frame raptor E melee 3 924 12784 41 47 27.0 44.0 2.0 -3.0 -15.0 3.0
+frame raptor E melee 4 966 12784 47 42 24.0 38.0 3.0 3.0 -13.0 22.0
+frame raptor E melee 5 0 12835 48 42 28.0 41.0 0.0 0.0 -25.0 3.0
+frame raptor E melee 6 49 12835 40 42 23.0 41.0 0.0 0.0 -19.0 3.0
+frame raptor E melee 7 90 12835 41 42 24.0 41.0 0.0 0.0 -19.0 3.0
+frame raptor NE melee 0 132 12835 29 43 18.0 42.0 0.0 0.0 -16.0 9.0
+frame raptor NE melee 1 162 12835 32 42 22.0 41.0 0.0 0.0 -19.0 9.0
+frame raptor NE melee 2 195 12835 36 43 26.0 42.0 0.0 0.0 -22.0 9.0
+frame raptor NE melee 3 232 12835 48 42 26.0 41.0 0.0 0.0 -11.0 21.0
+frame raptor NE melee 4 281 12835 46 40 25.0 39.0 0.0 0.0 -11.0 20.0
+frame raptor NE melee 5 328 12835 44 41 24.0 40.0 0.0 0.0 -11.0 9.0
+frame raptor NE melee 6 373 12835 37 42 21.0 41.0 0.0 0.0 -21.0 9.0
+frame raptor NE melee 7 411 12835 31 42 17.0 41.0 0.0 0.0 -15.0 9.0
+frame raptor N melee 0 443 12835 31 42 13.0 41.0 0.0 0.0 -10.0 11.0
+frame raptor N melee 1 475 12835 35 40 9.0 39.0 0.0 0.0 -9.0 25.0
+frame raptor N melee 2 511 12835 37 40 12.0 39.0 0.0 0.0 -11.0 24.0
+frame raptor N melee 3 549 12835 40 40 13.0 39.0 0.0 0.0 -13.0 26.0
+frame raptor N melee 4 590 12835 35 41 13.0 40.0 0.0 0.0 -13.0 11.0
+frame raptor N melee 5 626 12835 22 42 12.0 41.0 0.0 0.0 -12.0 9.0
+frame raptor N melee 6 649 12835 24 42 12.0 41.0 0.0 0.0 -12.0 9.0
+frame raptor N melee 7 674 12835 27 42 12.0 41.0 0.0 0.0 -12.0 13.0
+frame raptor NW melee 0 702 12835 29 43 10.0 42.0 0.0 0.0 -9.0 16.0
+frame raptor NW melee 1 732 12835 32 42 9.0 41.0 0.0 0.0 -9.0 19.0
+frame raptor NW melee 2 765 12835 36 43 9.0 42.0 0.0 0.0 -9.0 22.0
+frame raptor NW melee 3 802 12835 48 42 21.0 41.0 0.0 0.0 -21.0 11.0
+frame raptor NW melee 4 851 12835 46 40 20.0 39.0 0.0 0.0 -20.0 11.0
+frame raptor NW melee 5 898 12835 44 41 19.0 40.0 0.0 0.0 -9.0 11.0
+frame raptor NW melee 6 943 12835 37 42 15.0 41.0 0.0 0.0 -9.0 21.0
+frame raptor NW melee 7 981 12835 31 42 13.0 41.0 0.0 0.0 -9.0 15.0
+frame raptor W melee 0 0 12879 40 42 16.0 41.0 0.0 0.0 -3.0 21.0
+frame raptor W melee 1 41 12879 37 47 10.0 45.0 0.0 1.0 -3.0 24.0
+frame raptor W melee 2 79 12879 38 49 10.0 46.0 -3.0 2.0 -3.0 15.0
+frame raptor W melee 3 118 12879 41 47 13.0 44.0 -3.0 2.0 -3.0 15.0
+frame raptor W melee 4 160 12879 47 42 22.0 38.0 3.0 3.0 -22.0 13.0
+frame raptor W melee 5 208 12879 48 42 19.0 41.0 0.0 0.0 -3.0 25.0
+frame raptor W melee 6 257 12879 40 42 16.0 41.0 0.0 0.0 -3.0 19.0
+frame raptor W melee 7 298 12879 41 42 16.0 41.0 0.0 0.0 -3.0 19.0
+frame raptor SW melee 0 340 12879 37 44 13.0 43.0 -1.0 0.0 -8.0 20.0
+frame raptor SW melee 1 378 12879 38 46 11.0 45.0 0.0 0.0 -8.0 21.0
+frame raptor SW melee 2 417 12879 39 46 11.0 45.0 0.0 0.0 -8.0 21.0
+frame raptor SW melee 3 457 12879 51 42 28.0 40.0 1.0 0.0 -28.0 10.0
+frame raptor SW melee 4 509 12879 52 39 28.0 38.0 -1.0 0.0 -8.0 10.0
+frame raptor SW melee 5 562 12879 47 40 23.0 39.0 -1.0 0.0 -8.0 11.0
+frame raptor SW melee 6 610 12879 43 41 18.0 40.0 -1.0 0.0 -8.0 18.0
+frame raptor SW melee 7 654 12879 43 41 18.0 40.0 -1.0 0.0 -8.0 18.0
+frame raptor S attack 0 698 12879 28 41 15.0 40.0 0.0 -1.0 -11.0 12.0
+frame raptor S attack 1 727 12879 32 38 15.0 37.0 0.0 -1.0 -11.0 12.0
+frame raptor S attack 2 760 12879 32 36 15.0 35.0 0.0 -1.0 -11.0 12.0
+frame raptor S attack 3 793 12879 32 36 15.0 35.0 0.0 -1.0 -11.0 12.0
+frame raptor S attack 4 826 12879 32 36 15.0 35.0 0.0 -1.0 -11.0 12.0
+frame raptor S attack 5 859 12879 32 36 15.0 35.0 0.0 -1.0 -11.0 12.0
+frame raptor S attack 6 892 12879 32 38 15.0 37.0 0.0 -1.0 -11.0 12.0
+frame raptor S attack 7 925 12879 28 41 15.0 40.0 0.0 -1.0 -11.0 12.0
+frame raptor SE attack 0 954 12879 50 40 27.0 39.0 0.0 -1.0 -10.0 8.0
+frame raptor SE attack 1 0 12929 50 38 27.0 37.0 0.0 -1.0 -10.0 8.0
+frame raptor SE attack 2 51 12929 50 37 27.0 36.0 0.0 -1.0 -10.0 8.0
+frame raptor SE attack 3 102 12929 50 37 27.0 36.0 0.0 -1.0 -10.0 8.0
+frame raptor SE attack 4 153 12929 50 37 27.0 36.0 0.0 -1.0 -10.0 8.0
+frame raptor SE attack 5 204 12929 48 38 26.0 37.0 0.0 -1.0 -26.0 8.0
+frame raptor SE attack 6 253 12929 41 42 22.0 41.0 0.0 -1.0 -19.0 8.0
+frame raptor SE attack 7 295 12929 43 41 24.0 40.0 0.0 -1.0 -18.0 8.0
+frame raptor E attack 0 339 12929 49 38 26.0 37.0 0.0 0.0 -20.0 7.0
+frame raptor E attack 1 389 12929 48 36 26.0 35.0 0.0 0.0 -5.0 3.0
+frame raptor E attack 2 438 12929 48 36 26.0 35.0 0.0 0.0 -5.0 3.0
+frame raptor E attack 3 487 12929 48 36 26.0 35.0 0.0 0.0 -5.0 3.0
+frame raptor E attack 4 536 12929 44 42 26.0 41.0 0.0 0.0 -21.0 3.0
+frame raptor E attack 5 581 12929 41 43 24.0 42.0 0.0 0.0 -19.0 3.0
+frame raptor E attack 6 623 12929 41 42 24.0 41.0 0.0 0.0 -19.0 3.0
+frame raptor E attack 7 665 12929 41 42 24.0 41.0 0.0 0.0 -19.0 3.0
+frame raptor NE attack 0 707 12929 37 37 20.0 36.0 0.0 0.0 -16.0 9.0
+frame raptor NE attack 1 745 12929 39 37 21.0 36.0 0.0 0.0 -19.0 9.0
+frame raptor NE attack 2 785 12929 40 37 22.0 36.0 0.0 0.0 -20.0 9.0
+frame raptor NE attack 3 826 12929 40 37 22.0 36.0 0.0 0.0 -20.0 9.0
+frame raptor NE attack 4 867 12929 35 40 20.0 39.0 0.0 0.0 -19.0 9.0
+frame raptor NE attack 5 903 12929 32 42 18.0 41.0 0.0 0.0 -17.0 9.0
+frame raptor NE attack 6 936 12929 31 42 17.0 41.0 0.0 0.0 -15.0 9.0
+frame raptor NE attack 7 968 12929 31 42 17.0 41.0 0.0 0.0 -15.0 9.0
+frame raptor N attack 0 0 12973 35 37 17.0 36.0 0.0 0.0 -12.0 15.0
+frame raptor N attack 1 36 12973 38 35 18.0 34.0 0.0 0.0 -12.0 9.0
+frame raptor N attack 2 75 12973 38 35 18.0 34.0 0.0 0.0 -12.0 9.0
+frame raptor N attack 3 114 12973 38 35 18.0 34.0 0.0 0.0 -12.0 9.0
+frame raptor N attack 4 153 12973 38 35 18.0 34.0 0.0 0.0 -12.0 9.0
+frame raptor N attack 5 192 12973 38 35 18.0 34.0 0.0 0.0 -12.0 9.0
+frame raptor N attack 6 231 12973 35 38 17.0 37.0 0.0 0.0 -12.0 16.0
+frame raptor N attack 7 267 12973 30 42 14.0 41.0 0.0 0.0 -12.0 14.0
+frame raptor NW attack 0 298 12973 37 37 16.0 36.0 0.0 0.0 -9.0 16.0
+frame raptor NW attack 1 336 12973 39 37 17.0 36.0 0.0 0.0 -9.0 19.0
+frame raptor NW attack 2 376 12973 40 37 17.0 36.0 0.0 0.0 -9.0 20.0
+frame raptor NW attack 3 417 12973 40 37 17.0 36.0 0.0 0.0 -9.0 20.0
+frame raptor NW attack 4 458 12973 35 40 14.0 39.0 0.0 0.0 -9.0 19.0
+frame raptor NW attack 5 494 12973 32 42 13.0 41.0 0.0 0.0 -9.0 17.0
+frame raptor NW attack 6 527 12973 31 42 13.0 41.0 0.0 0.0 -9.0 15.0
+frame raptor NW attack 7 559 12973 31 42 13.0 41.0 0.0 0.0 -9.0 15.0
+frame raptor W attack 0 591 12973 49 38 22.0 37.0 -1.0 0.0 -7.0 20.0
+frame raptor W attack 1 641 12973 48 36 21.0 35.0 -1.0 0.0 -3.0 5.0
+frame raptor W attack 2 690 12973 48 36 21.0 35.0 -1.0 0.0 -3.0 5.0
+frame raptor W attack 3 739 12973 48 36 21.0 35.0 -1.0 0.0 -3.0 5.0
+frame raptor W attack 4 788 12973 44 42 17.0 41.0 0.0 0.0 -3.0 21.0
+frame raptor W attack 5 833 12973 41 43 16.0 42.0 0.0 0.0 -3.0 19.0
+frame raptor W attack 6 875 12973 41 42 16.0 41.0 0.0 0.0 -3.0 19.0
+frame raptor W attack 7 917 12973 41 42 16.0 41.0 0.0 0.0 -3.0 19.0
+frame raptor SW attack 0 959 12973 50 40 22.0 39.0 -1.0 0.0 -8.0 10.0
+frame raptor SW attack 1 0 13017 50 38 22.0 37.0 -1.0 0.0 -8.0 10.0
+frame raptor SW attack 2 51 13017 50 37 22.0 36.0 -1.0 0.0 -8.0 10.0
+frame raptor SW attack 3 102 13017 50 37 22.0 36.0 -1.0 0.0 -8.0 10.0
+frame raptor SW attack 4 153 13017 50 37 22.0 36.0 -1.0 0.0 -8.0 10.0
+frame raptor SW attack 5 204 13017 48 38 21.0 37.0 -1.0 0.0 -8.0 26.0
+frame raptor SW attack 6 253 13017 41 42 18.0 41.0 -1.0 0.0 -8.0 19.0
+frame raptor SW attack 7 295 13017 43 41 18.0 40.0 -1.0 0.0 -8.0 18.0
+frame raptor S special 0 339 13017 35 45 17.0 44.0 0.0 -1.0 -11.0 13.0
+frame raptor S special 1 375 13017 34 45 17.0 44.0 0.0 -1.0 -12.0 12.0
+frame raptor S special 2 410 13017 32 45 15.0 44.0 0.0 -1.0 -12.0 12.0
+frame raptor S special 3 443 13017 32 45 15.0 44.0 0.0 -1.0 -12.0 12.0
+frame raptor S special 4 476 13017 32 45 15.0 44.0 0.0 -1.0 -12.0 12.0
+frame raptor S special 5 509 13017 32 45 15.0 44.0 0.0 -1.0 -12.0 12.0
+frame raptor S special 6 542 13017 32 41 17.0 40.0 0.0 -1.0 -11.0 12.0
+frame raptor S special 7 575 13017 28 41 15.0 40.0 0.0 -1.0 -11.0 12.0
+frame raptor SE special 0 604 13017 45 45 25.0 44.0 0.0 -1.0 -10.0 8.0
+frame raptor SE special 1 650 13017 42 45 24.0 44.0 0.0 -1.0 -11.0 8.0
+frame raptor SE special 2 693 13017 42 45 24.0 44.0 0.0 -1.0 -11.0 8.0
+frame raptor SE special 3 736 13017 42 45 24.0 44.0 0.0 -1.0 -11.0 8.0
+frame raptor SE special 4 779 13017 42 45 24.0 44.0 0.0 -1.0 -11.0 8.0
+frame raptor SE special 5 822 13017 42 45 24.0 44.0 0.0 -1.0 -11.0 8.0
+frame raptor SE special 6 865 13017 45 44 25.0 43.0 0.0 -1.0 -11.0 8.0
+frame raptor SE special 7 911 13017 43 41 24.0 40.0 0.0 -1.0 -18.0 8.0
+frame raptor E special 0 955 13017 46 44 25.0 43.0 0.0 0.0 -6.0 3.0
+frame raptor E special 1 0 13063 42 45 27.0 44.0 -1.0 0.0 -6.0 3.0
+frame raptor E special 2 43 13063 38 45 24.0 44.0 -1.0 0.0 -6.0 3.0
+frame raptor E special 3 82 13063 38 45 24.0 44.0 -1.0 0.0 -6.0 3.0
+frame raptor E special 4 121 13063 38 45 24.0 44.0 -1.0 0.0 -6.0 3.0
+frame raptor E special 5 160 13063 38 45 24.0 44.0 -1.0 0.0 -6.0 3.0
+frame raptor E special 6 199 13063 44 42 25.0 41.0 0.0 0.0 -6.0 3.0
+frame raptor E special 7 244 13063 41 42 24.0 41.0 0.0 0.0 -19.0 3.0
+frame raptor NE special 0 286 13063 39 43 21.0 42.0 0.0 0.0 -19.0 9.0
+frame raptor NE special 1 326 13063 43 43 24.0 42.0 0.0 0.0 -11.0 9.0
+frame raptor NE special 2 370 13063 43 43 24.0 42.0 0.0 0.0 -11.0 9.0
+frame raptor NE special 3 414 13063 43 43 24.0 42.0 0.0 0.0 -11.0 9.0
+frame raptor NE special 4 458 13063 43 43 24.0 42.0 0.0 0.0 -11.0 9.0
+frame raptor NE special 5 502 13063 43 43 24.0 42.0 0.0 0.0 -11.0 9.0
+frame raptor NE special 6 546 13063 42 43 24.0 42.0 0.0 0.0 -11.0 9.0
+frame raptor NE special 7 589 13063 40 42 24.0 41.0 0.0 0.0 -11.0 9.0
+frame raptor N special 0 630 13063 32 42 14.0 41.0 0.0 0.0 -12.0 16.0
+frame raptor N special 1 663 13063 32 44 13.0 43.0 0.0 0.0 -12.0 9.0
+frame raptor N special 2 696 13063 31 46 13.0 45.0 0.0 0.0 -12.0 9.0
+frame raptor N special 3 728 13063 24 46 13.0 45.0 0.0 0.0 -12.0 9.0
+frame raptor N special 4 753 13063 23 46 13.0 45.0 0.0 0.0 -12.0 9.0
+frame raptor N special 5 777 13063 23 46 13.0 45.0 0.0 0.0 -12.0 9.0
+frame raptor N special 6 801 13063 23 44 13.0 43.0 0.0 0.0 -12.0 9.0
+frame raptor N special 7 825 13063 30 42 14.0 41.0 0.0 0.0 -12.0 14.0
+frame raptor NW special 0 856 13063 39 43 17.0 42.0 0.0 0.0 -9.0 19.0
+frame raptor NW special 1 896 13063 43 43 18.0 42.0 0.0 0.0 -9.0 11.0
+frame raptor NW special 2 940 13063 43 43 18.0 42.0 0.0 0.0 -9.0 11.0
+frame raptor NW special 3 0 13110 43 43 18.0 42.0 0.0 0.0 -9.0 11.0
+frame raptor NW special 4 44 13110 43 43 18.0 42.0 0.0 0.0 -9.0 11.0
+frame raptor NW special 5 88 13110 43 43 18.0 42.0 0.0 0.0 -9.0 11.0
+frame raptor NW special 6 132 13110 42 43 17.0 42.0 0.0 0.0 -9.0 11.0
+frame raptor NW special 7 175 13110 40 42 15.0 41.0 0.0 0.0 -9.0 11.0
+frame raptor W special 0 216 13110 46 44 20.0 43.0 0.0 0.0 -3.0 6.0
+frame raptor W special 1 263 13110 42 45 14.0 44.0 0.0 0.0 -3.0 6.0
+frame raptor W special 2 306 13110 38 45 13.0 44.0 0.0 0.0 -3.0 6.0
+frame raptor W special 3 345 13110 38 45 13.0 44.0 0.0 0.0 -3.0 6.0
+frame raptor W special 4 384 13110 38 45 13.0 44.0 0.0 0.0 -3.0 6.0
+frame raptor W special 5 423 13110 38 45 13.0 44.0 0.0 0.0 -3.0 6.0
+frame raptor W special 6 462 13110 44 42 18.0 41.0 0.0 0.0 -3.0 6.0
+frame raptor W special 7 507 13110 41 42 16.0 41.0 0.0 0.0 -3.0 19.0
+frame raptor SW special 0 549 13110 45 45 19.0 44.0 -1.0 0.0 -8.0 10.0
+frame raptor SW special 1 595 13110 42 45 17.0 44.0 -1.0 0.0 -8.0 11.0
+frame raptor SW special 2 638 13110 42 45 17.0 44.0 -1.0 0.0 -8.0 11.0
+frame raptor SW special 3 681 13110 42 45 17.0 44.0 -1.0 0.0 -8.0 11.0
+frame raptor SW special 4 724 13110 42 45 17.0 44.0 -1.0 0.0 -8.0 11.0
+frame raptor SW special 5 767 13110 42 45 17.0 44.0 -1.0 0.0 -8.0 11.0
+frame raptor SW special 6 810 13110 45 44 19.0 43.0 -1.0 0.0 -8.0 11.0
+frame raptor SW special 7 856 13110 43 41 18.0 40.0 -1.0 0.0 -8.0 18.0
+frame raptor S work 0 900 13110 31 42 15.0 39.0 0.0 2.0 -11.0 15.0
+frame raptor S work 1 932 13110 32 40 15.0 39.0 0.0 -1.0 -11.0 16.0
+frame raptor S work 2 965 13110 28 41 15.0 40.0 0.0 -1.0 -11.0 12.0
+frame raptor S work 3 994 13110 28 45 15.0 44.0 0.0 -1.0 -12.0 12.0
+frame raptor S work 4 0 13156 31 42 15.0 39.0 0.0 2.0 -11.0 15.0
+frame raptor S work 5 32 13156 32 40 15.0 39.0 0.0 -1.0 -11.0 16.0
+frame raptor S work 6 65 13156 32 40 15.0 39.0 0.0 -1.0 -11.0 12.0
+frame raptor S work 7 98 13156 28 41 15.0 40.0 0.0 -1.0 -11.0 12.0
+frame raptor SE work 0 127 13156 37 45 23.0 44.0 0.0 -1.0 -21.0 8.0
+frame raptor SE work 1 165 13156 48 42 26.0 40.0 0.0 1.0 -10.0 21.0
+frame raptor SE work 2 214 13156 49 41 26.0 40.0 0.0 -1.0 -11.0 8.0
+frame raptor SE work 3 264 13156 37 45 23.0 44.0 0.0 -1.0 -21.0 8.0
+frame raptor SE work 4 302 13156 48 42 26.0 40.0 0.0 1.0 -10.0 21.0
+frame raptor SE work 5 351 13156 48 42 26.0 40.0 0.0 1.0 -10.0 21.0
+frame raptor SE work 6 400 13156 50 41 27.0 40.0 0.0 -1.0 -11.0 8.0
+frame raptor SE work 7 451 13156 43 41 24.0 40.0 0.0 -1.0 -18.0 8.0
+frame raptor E work 0 495 13156 39 44 25.0 43.0 0.0 0.0 -21.0 3.0
+frame raptor E work 1 535 13156 42 45 27.0 44.0 0.0 0.0 -24.0 3.0
+frame raptor E work 2 578 13156 50 43 27.0 42.0 0.0 -3.0 -6.0 22.0
+frame raptor E work 3 629 13156 50 40 27.0 39.0 0.0 0.0 -6.0 22.0
+frame raptor E work 4 680 13156 46 41 23.0 40.0 0.0 0.0 -22.0 3.0
+frame raptor E work 5 727 13156 41 42 23.0 41.0 0.0 0.0 -20.0 3.0
+frame raptor E work 6 769 13156 41 42 24.0 41.0 0.0 0.0 -19.0 3.0
+frame raptor E work 7 811 13156 41 42 24.0 41.0 0.0 0.0 -19.0 3.0
+frame raptor NE work 0 853 13156 31 43 19.0 42.0 0.0 0.0 -18.0 9.0
+frame raptor NE work 1 885 13156 37 42 20.0 41.0 0.0 0.0 -19.0 16.0
+frame raptor NE work 2 923 13156 38 41 21.0 40.0 0.0 0.0 -21.0 15.0
+frame raptor NE work 3 962 13156 37 42 22.0 41.0 0.0 0.0 -22.0 9.0
+frame raptor NE work 4 0 13202 34 42 18.0 41.0 0.0 0.0 -18.0 9.0
+frame raptor NE work 5 35 13202 31 42 17.0 41.0 0.0 0.0 -13.0 9.0
+frame raptor NE work 6 67 13202 31 42 17.0 41.0 0.0 0.0 -15.0 9.0
+frame raptor NE work 7 99 13202 31 42 17.0 41.0 0.0 0.0 -15.0 9.0
+frame raptor N work 0 131 13202 32 40 15.0 39.0 0.0 0.0 -12.0 16.0
+frame raptor N work 1 164 13202 32 40 15.0 39.0 0.0 0.0 -12.0 16.0
+frame raptor N work 2 197 13202 30 42 13.0 41.0 0.0 0.0 -12.0 16.0
+frame raptor N work 3 228 13202 30 43 12.0 42.0 0.0 0.0 -12.0 17.0
+frame raptor N work 4 259 13202 33 40 15.0 39.0 0.0 0.0 -12.0 17.0
+frame raptor N work 5 293 13202 32 40 15.0 39.0 0.0 0.0 -12.0 16.0
+frame raptor N work 6 326 13202 30 42 14.0 41.0 0.0 0.0 -12.0 14.0
+frame raptor N work 7 357 13202 30 42 14.0 41.0 0.0 0.0 -12.0 14.0
+frame raptor NW work 0 388 13202 31 43 11.0 42.0 0.0 0.0 -9.0 18.0
+frame raptor NW work 1 420 13202 37 42 16.0 41.0 0.0 0.0 -16.0 19.0
+frame raptor NW work 2 458 13202 38 41 16.0 40.0 0.0 0.0 -15.0 21.0
+frame raptor NW work 3 497 13202 37 42 14.0 41.0 0.0 0.0 -9.0 22.0
+frame raptor NW work 4 535 13202 34 42 15.0 41.0 0.0 0.0 -9.0 18.0
+frame raptor NW work 5 570 13202 31 42 13.0 41.0 0.0 0.0 -9.0 13.0
+frame raptor NW work 6 602 13202 31 42 13.0 41.0 0.0 0.0 -9.0 15.0
+frame raptor NW work 7 634 13202 31 42 13.0 41.0 0.0 0.0 -9.0 15.0
+frame raptor W work 0 666 13202 39 44 13.0 43.0 0.0 0.0 -3.0 21.0
+frame raptor W work 1 706 13202 42 45 14.0 44.0 0.0 0.0 -3.0 24.0
+frame raptor W work 2 749 13202 50 43 22.0 42.0 -3.0 0.0 -22.0 6.0
+frame raptor W work 3 800 13202 50 40 22.0 39.0 -1.0 0.0 -22.0 6.0
+frame raptor W work 4 851 13202 46 41 22.0 40.0 0.0 0.0 -3.0 22.0
+frame raptor W work 5 898 13202 41 42 17.0 41.0 0.0 0.0 -3.0 20.0
+frame raptor W work 6 940 13202 41 42 16.0 41.0 0.0 0.0 -3.0 19.0
+frame raptor W work 7 982 13202 41 42 16.0 41.0 0.0 0.0 -3.0 19.0
+frame raptor SW work 0 0 13248 37 45 13.0 44.0 -1.0 0.0 -8.0 21.0
+frame raptor SW work 1 38 13248 48 42 21.0 40.0 1.0 0.0 -21.0 10.0
+frame raptor SW work 2 87 13248 49 41 22.0 40.0 -1.0 0.0 -8.0 11.0
+frame raptor SW work 3 137 13248 37 45 13.0 44.0 -1.0 0.0 -8.0 21.0
+frame raptor SW work 4 175 13248 48 42 21.0 40.0 1.0 0.0 -21.0 10.0
+frame raptor SW work 5 224 13248 48 42 21.0 40.0 1.0 0.0 -21.0 10.0
+frame raptor SW work 6 273 13248 50 41 22.0 40.0 -1.0 0.0 -8.0 11.0
+frame raptor SW work 7 324 13248 43 41 18.0 40.0 -1.0 0.0 -8.0 18.0
+frame raptor S death 0 368 13248 29 41 16.0 40.0 0.0 -1.0 -11.0 12.0
+frame raptor S death 1 398 13248 32 41 18.0 40.0 0.0 -1.0 -11.0 12.0
+frame raptor S death 2 431 13248 34 42 20.0 41.0 0.0 -3.0 -11.0 10.0
+frame raptor S death 3 466 13248 36 41 23.0 43.0 -3.0 -7.0 -12.0 10.0
+frame raptor S death 4 503 13248 43 34 22.0 42.0 -9.0 -9.0 -19.0 15.0
+frame raptor S death 5 547 13248 48 25 23.0 35.0 -11.0 -11.0 -21.0 14.0
+frame raptor S death 6 596 13248 48 26 23.0 34.0 -9.0 -9.0 -22.0 15.0
+frame raptor S death 7 645 13248 48 28 23.0 33.0 -6.0 -6.0 -19.0 15.0
+frame raptor SE death 0 694 13248 45 42 25.0 41.0 0.0 -1.0 -11.0 8.0
+frame raptor SE death 1 740 13248 47 44 26.0 43.0 0.0 -2.0 -11.0 8.0
+frame raptor SE death 2 788 13248 45 44 27.0 43.0 0.0 0.0 -11.0 9.0
+frame raptor SE death 3 834 13248 39 44 24.0 43.0 -1.0 0.0 -9.0 14.0
+frame raptor SE death 4 874 13248 41 34 22.0 38.0 -7.0 -5.0 -19.0 15.0
+frame raptor SE death 5 916 13248 45 21 25.0 22.0 -2.0 -3.0 -13.0 4.0
+frame raptor SE death 6 962 13248 45 20 25.0 21.0 -2.0 -2.0 -23.0 12.0
+frame raptor SE death 7 0 13294 44 22 23.0 21.0 -2.0 0.0 -13.0 14.0
+frame raptor E death 0 45 13294 44 43 25.0 42.0 0.0 0.0 -23.0 3.0
+frame raptor E death 1 90 13294 48 44 27.0 43.0 -3.0 0.0 -27.0 3.0
+frame raptor E death 2 139 13294 51 41 27.0 44.0 -6.0 -4.0 -27.0 8.0
+frame raptor E death 3 191 13294 46 43 21.0 43.0 -1.0 -6.0 -21.0 12.0
+frame raptor E death 4 238 13294 49 42 24.0 40.0 1.0 1.0 -9.0 -2.0
+frame raptor E death 5 288 13294 52 30 28.0 30.0 -2.0 -1.0 -14.0 6.0
+frame raptor E death 6 341 13294 53 25 29.0 24.0 -1.0 0.0 -14.0 9.0
+frame raptor E death 7 395 13294 52 26 28.0 24.0 -1.0 1.0 -16.0 11.0
+frame raptor NE death 0 448 13294 37 42 17.0 41.0 0.0 0.0 -16.0 11.0
+frame raptor NE death 1 486 13294 43 42 20.0 41.0 0.0 0.0 -20.0 11.0
+frame raptor NE death 2 530 13294 47 42 23.0 41.0 -1.0 0.0 -23.0 6.0
+frame raptor NE death 3 578 13294 48 38 24.0 37.0 -5.0 0.0 -17.0 10.0
+frame raptor NE death 4 627 13294 49 29 22.0 28.0 -1.0 0.0 -19.0 17.0
+frame raptor NE death 5 677 13294 44 21 23.0 20.0 0.0 0.0 -23.0 12.0
+frame raptor NE death 6 722 13294 45 19 23.0 17.0 1.0 0.0 -22.0 14.0
+frame raptor NE death 7 768 13294 47 19 23.0 17.0 1.0 0.0 -22.0 20.0
+frame raptor N death 0 816 13294 33 43 15.0 42.0 0.0 0.0 -12.0 17.0
+frame raptor N death 1 850 13294 36 42 16.0 41.0 0.0 0.0 -12.0 19.0
+frame raptor N death 2 887 13294 34 41 17.0 41.0 -1.0 -1.0 -11.0 10.0
+frame raptor N death 3 922 13294 29 28 17.0 31.0 -4.0 -4.0 -10.0 11.0
+frame raptor N death 4 952 13294 31 22 17.0 27.0 -6.0 -8.0 -10.0 13.0
+frame raptor N death 5 984 13294 32 22 17.0 26.0 -5.0 -6.0 -9.0 14.0
+frame raptor N death 6 0 13339 34 22 17.0 24.0 -3.0 -3.0 -8.0 14.0
+frame raptor N death 7 35 13339 36 22 17.0 24.0 -3.0 -3.0 -8.0 14.0
+frame raptor NW death 0 72 13339 37 42 19.0 41.0 0.0 0.0 -11.0 16.0
+frame raptor NW death 1 110 13339 43 42 22.0 41.0 0.0 0.0 -11.0 20.0
+frame raptor NW death 2 154 13339 47 42 23.0 41.0 0.0 -1.0 -6.0 23.0
+frame raptor NW death 3 202 13339 48 38 23.0 37.0 0.0 -3.0 -10.0 17.0
+frame raptor NW death 4 251 13339 49 29 26.0 28.0 0.0 -1.0 -17.0 19.0
+frame raptor NW death 5 301 13339 44 21 20.0 20.0 0.0 0.0 -12.0 23.0
+frame raptor NW death 6 346 13339 45 19 21.0 17.0 -1.0 1.0 -14.0 22.0
+frame raptor NW death 7 392 13339 47 19 23.0 17.0 0.0 1.0 -20.0 22.0
+frame raptor W death 0 440 13339 44 43 18.0 42.0 0.0 0.0 -3.0 23.0
+frame raptor W death 1 485 13339 48 44 20.0 43.0 0.0 -2.0 -3.0 27.0
+frame raptor W death 2 534 13339 51 41 23.0 44.0 -4.0 -6.0 -8.0 27.0
+frame raptor W death 3 586 13339 46 43 24.0 43.0 -6.0 -1.0 -12.0 21.0
+frame raptor W death 4 633 13339 49 42 24.0 40.0 1.0 1.0 2.0 9.0
+frame raptor W death 5 683 13339 52 30 23.0 30.0 -1.0 -2.0 -6.0 14.0
+frame raptor W death 6 736 13339 53 25 23.0 24.0 0.0 -1.0 -9.0 14.0
+frame raptor W death 7 790 13339 52 26 23.0 24.0 1.0 -1.0 -11.0 16.0
+frame raptor SW death 0 843 13339 45 42 19.0 41.0 -1.0 0.0 -8.0 11.0
+frame raptor SW death 1 889 13339 47 44 20.0 43.0 -2.0 0.0 -8.0 11.0
+frame raptor SW death 2 937 13339 45 44 17.0 43.0 -3.0 0.0 -9.0 11.0
+frame raptor SW death 3 983 13339 39 44 14.0 43.0 -1.0 0.0 -14.0 9.0
+frame raptor SW death 4 0 13384 41 34 18.0 38.0 -5.0 -7.0 -15.0 19.0
+frame raptor SW death 5 42 13384 45 21 19.0 22.0 -3.0 -2.0 -4.0 13.0
+frame raptor SW death 6 88 13384 45 20 19.0 21.0 -3.0 -2.0 -12.0 23.0
+frame raptor SW death 7 134 13384 44 22 20.0 21.0 0.0 -1.0 -14.0 13.0
+effect raptor shot 0 179 13384 1 5 0.0 2.0
+effect raptor shot 1 181 13384 1 5 0.0 2.0
+effect raptor shot 2 183 13384 1 1 0.0 0.0
+effect raptor hit 0 185 13384 7 7 3.0 3.0
+effect raptor hit 1 193 13384 7 7 3.0 3.0
+icon raptor ground 201 13384 48 48
+frame ostrich S stand 0 250 13384 29 42 15.0 41.0 -1.0 0.0 -11.0 8.0
+frame ostrich SE stand 0 280 13384 33 42 20.0 41.0 0.0 -1.0 -8.0 8.0
+frame ostrich E stand 0 314 13384 45 46 28.0 45.0 0.0 0.0 -5.0 4.0
+frame ostrich NE stand 0 360 13384 41 46 27.0 45.0 -1.0 0.0 -7.0 5.0
+frame ostrich N stand 0 402 13384 19 44 10.0 43.0 0.0 0.0 -10.0 8.0
+frame ostrich NW stand 0 422 13384 41 46 13.0 45.0 0.0 0.0 -5.0 7.0
+frame ostrich W stand 0 464 13384 45 46 16.0 45.0 0.0 0.0 -4.0 5.0
+frame ostrich SW stand 0 510 13384 33 42 12.0 41.0 -1.0 0.0 -8.0 8.0
+frame ostrich S walk 0 544 13384 29 43 14.0 43.0 -1.0 -1.0 -3.0 3.0
+frame ostrich S walk 1 574 13384 29 43 14.0 41.0 1.0 1.0 -3.0 3.0
+frame ostrich S walk 2 604 13384 30 44 15.0 42.0 1.0 1.0 -5.0 3.0
+frame ostrich S walk 3 635 13384 29 45 14.0 43.0 1.0 -4.0 -6.0 6.0
+frame ostrich S walk 4 665 13384 28 44 13.0 43.0 0.0 -3.0 -8.0 10.0
+frame ostrich S walk 5 694 13384 28 43 13.0 42.0 -1.0 0.0 -9.0 10.0
+frame ostrich S walk 6 723 13384 29 42 13.0 41.0 -3.0 0.0 -9.0 7.0
+frame ostrich S walk 7 753 13384 29 43 13.0 42.0 0.0 0.0 -6.0 5.0
+frame ostrich SE walk 0 783 13384 34 42 21.0 41.0 -1.0 0.0 -6.0 6.0
+frame ostrich SE walk 1 818 13384 35 42 22.0 42.0 -1.0 -1.0 -2.0 3.0
+frame ostrich SE walk 2 854 13384 34 43 21.0 41.0 -2.0 1.0 -4.0 10.0
+frame ostrich SE walk 3 889 13384 33 43 20.0 40.0 -2.0 2.0 -6.0 8.0
+frame ostrich SE walk 4 923 13384 34 44 21.0 41.0 -3.0 2.0 -4.0 5.0
+frame ostrich SE walk 5 958 13384 35 44 22.0 42.0 1.0 1.0 -2.0 3.0
+frame ostrich SE walk 6 0 13433 34 43 21.0 41.0 1.0 1.0 -5.0 11.0
+frame ostrich SE walk 7 35 13433 33 42 20.0 40.0 1.0 0.0 -8.0 8.0
+frame ostrich E walk 0 69 13433 44 45 28.0 43.0 1.0 -2.0 -12.0 12.0
+frame ostrich E walk 1 114 13433 45 45 29.0 43.0 1.0 -1.0 -15.0 9.0
+frame ostrich E walk 2 160 13433 46 45 30.0 44.0 0.0 -1.0 -11.0 4.0
+frame ostrich E walk 3 207 13433 45 45 29.0 44.0 0.0 0.0 -7.0 0.0
+frame ostrich E walk 4 253 13433 44 44 28.0 43.0 -1.0 0.0 -12.0 13.0
+frame ostrich E walk 5 298 13433 45 45 29.0 43.0 -1.0 1.0 -15.0 11.0
+frame ostrich E walk 6 344 13433 46 46 30.0 44.0 -3.0 1.0 -11.0 6.0
+frame ostrich E walk 7 391 13433 45 46 29.0 44.0 1.0 1.0 -6.0 3.0
+frame ostrich NE walk 0 437 13433 40 46 26.0 43.0 2.0 2.0 -4.0 4.0
+frame ostrich NE walk 1 478 13433 39 47 25.0 43.0 3.0 -5.0 -7.0 -1.0
+frame ostrich NE walk 2 518 13433 40 49 26.0 44.0 4.0 -3.0 -7.0 7.0
+frame ostrich NE walk 3 559 13433 41 46 27.0 45.0 0.0 -2.0 -4.0 3.0
+frame ostrich NE walk 4 601 13433 41 44 27.0 44.0 -1.0 -1.0 -6.0 7.0
+frame ostrich NE walk 5 643 13433 41 44 27.0 43.0 0.0 -2.0 -9.0 13.0
+frame ostrich NE walk 6 685 13433 41 46 27.0 43.0 2.0 0.0 -11.0 9.0
+frame ostrich NE walk 7 727 13433 41 46 27.0 44.0 0.0 1.0 -7.0 5.0
+frame ostrich N walk 0 769 13433 20 47 9.0 46.0 -4.0 0.0 -9.0 7.0
+frame ostrich N walk 1 790 13433 19 47 7.0 45.0 -5.0 1.0 -7.0 7.0
+frame ostrich N walk 2 810 13433 19 47 7.0 44.0 2.0 2.0 -6.0 6.0
+frame ostrich N walk 3 830 13433 19 46 8.0 44.0 -2.0 1.0 -6.0 6.0
+frame ostrich N walk 4 850 13433 19 44 8.0 45.0 -2.0 -2.0 -8.0 10.0
+frame ostrich N walk 5 870 13433 20 46 10.0 45.0 0.0 -4.0 -7.0 9.0
+frame ostrich N walk 6 891 13433 19 47 11.0 45.0 1.0 1.0 -7.0 7.0
+frame ostrich N walk 7 911 13433 18 47 10.0 44.0 2.0 2.0 -7.0 6.0
+frame ostrich NW walk 0 930 13433 40 46 13.0 43.0 2.0 2.0 -4.0 4.0
+frame ostrich NW walk 1 971 13433 39 47 13.0 43.0 -5.0 3.0 1.0 7.0
+frame ostrich NW walk 2 0 13483 40 49 13.0 44.0 -3.0 4.0 -7.0 7.0
+frame ostrich NW walk 3 41 13483 41 46 13.0 45.0 -2.0 0.0 -3.0 4.0
+frame ostrich NW walk 4 83 13483 41 44 13.0 44.0 -1.0 -1.0 -7.0 6.0
+frame ostrich NW walk 5 125 13483 41 44 13.0 43.0 -2.0 0.0 -13.0 9.0
+frame ostrich NW walk 6 167 13483 41 46 13.0 43.0 0.0 2.0 -9.0 11.0
+frame ostrich NW walk 7 209 13483 41 46 13.0 44.0 1.0 1.0 -5.0 7.0
+frame ostrich W walk 0 251 13483 44 45 15.0 43.0 -2.0 1.0 -12.0 12.0
+frame ostrich W walk 1 296 13483 45 45 15.0 43.0 -1.0 1.0 -9.0 15.0
+frame ostrich W walk 2 342 13483 46 45 15.0 44.0 -1.0 0.0 -4.0 11.0
+frame ostrich W walk 3 389 13483 45 45 15.0 44.0 -1.0 0.0 0.0 7.0
+frame ostrich W walk 4 435 13483 44 44 15.0 43.0 0.0 -1.0 -13.0 12.0
+frame ostrich W walk 5 480 13483 45 45 15.0 43.0 1.0 -1.0 -11.0 15.0
+frame ostrich W walk 6 526 13483 46 46 15.0 44.0 1.0 0.0 -6.0 11.0
+frame ostrich W walk 7 573 13483 45 46 15.0 44.0 1.0 1.0 -3.0 6.0
+frame ostrich SW walk 0 619 13483 34 42 12.0 41.0 0.0 -1.0 -6.0 6.0
+frame ostrich SW walk 1 654 13483 35 42 12.0 42.0 -1.0 -1.0 -3.0 2.0
+frame ostrich SW walk 2 690 13483 34 43 12.0 41.0 1.0 -2.0 -10.0 4.0
+frame ostrich SW walk 3 725 13483 33 43 12.0 40.0 2.0 -2.0 -8.0 6.0
+frame ostrich SW walk 4 759 13483 34 44 12.0 41.0 2.0 1.0 -5.0 4.0
+frame ostrich SW walk 5 794 13483 35 44 12.0 42.0 1.0 1.0 -3.0 2.0
+frame ostrich SW walk 6 830 13483 34 43 12.0 41.0 -2.0 1.0 -11.0 5.0
+frame ostrich SW walk 7 865 13483 33 42 12.0 40.0 0.0 1.0 -8.0 8.0
+frame ostrich S jump 0 899 13483 29 39 15.0 38.0 -1.0 0.0 -11.0 8.0
+frame ostrich S jump 1 929 13483 29 36 15.0 35.0 -1.0 0.0 -11.0 8.0
+frame ostrich S jump 2 959 13483 29 41 15.0 40.0 -1.0 0.0 -11.0 9.0
+frame ostrich S jump 3 989 13483 29 37 15.0 44.0 -8.0 -8.0 -5.0 3.0
+frame ostrich S jump 4 0 13533 29 35 15.0 47.0 -13.0 -13.0 -6.0 4.0
+frame ostrich S jump 5 30 13533 29 35 15.0 47.0 -13.0 -13.0 -6.0 4.0
+frame ostrich S jump 6 60 13533 29 37 15.0 45.0 -9.0 -9.0 -6.0 3.0
+frame ostrich S jump 7 90 13533 29 42 15.0 41.0 -1.0 0.0 -11.0 8.0
+frame ostrich SE jump 0 120 13533 34 40 20.0 39.0 0.0 -1.0 -9.0 8.0
+frame ostrich SE jump 1 155 13533 35 38 21.0 37.0 0.0 -1.0 -9.0 8.0
+frame ostrich SE jump 2 191 13533 36 38 22.0 37.0 0.0 -1.0 -9.0 8.0
+frame ostrich SE jump 3 228 13533 36 45 24.0 45.0 -1.0 -3.0 -7.0 6.0
+frame ostrich SE jump 4 265 13533 36 41 24.0 47.0 -7.0 -10.0 -5.0 8.0
+frame ostrich SE jump 5 302 13533 35 40 23.0 47.0 -8.0 -10.0 -4.0 9.0
+frame ostrich SE jump 6 338 13533 33 41 21.0 45.0 -5.0 -7.0 -4.0 9.0
+frame ostrich SE jump 7 372 13533 33 42 20.0 41.0 0.0 -1.0 -8.0 8.0
+frame ostrich E jump 0 406 13533 47 43 28.0 42.0 0.0 0.0 -7.0 4.0
+frame ostrich E jump 1 454 13533 46 41 26.0 40.0 0.0 0.0 -8.0 4.0
+frame ostrich E jump 2 501 13533 48 48 29.0 47.0 0.0 0.0 -4.0 3.0
+frame ostrich E jump 3 550 13533 46 42 30.0 49.0 -8.0 -10.0 -4.0 3.0
+frame ostrich E jump 4 597 13533 45 39 29.0 49.0 -11.0 -12.0 -4.0 4.0
+frame ostrich E jump 5 643 13533 45 39 29.0 48.0 -10.0 -11.0 -3.0 5.0
+frame ostrich E jump 6 689 13533 45 42 29.0 46.0 -6.0 -5.0 -3.0 5.0
+frame ostrich E jump 7 735 13533 45 46 28.0 45.0 0.0 0.0 -5.0 4.0
+frame ostrich NE jump 0 781 13533 42 42 25.0 41.0 -1.0 0.0 -8.0 5.0
+frame ostrich NE jump 1 824 13533 42 39 24.0 38.0 0.0 0.0 -9.0 5.0
+frame ostrich NE jump 2 867 13533 46 40 27.0 39.0 0.0 0.0 -7.0 5.0
+frame ostrich NE jump 3 914 13533 45 45 26.0 46.0 -4.0 -2.0 -4.0 3.0
+frame ostrich NE jump 4 960 13533 45 42 26.0 48.0 -11.0 -7.0 -3.0 5.0
+frame ostrich NE jump 5 0 13582 46 40 28.0 47.0 -10.0 -8.0 -6.0 7.0
+frame ostrich NE jump 6 47 13582 40 46 26.0 45.0 -1.0 0.0 -8.0 5.0
+frame ostrich NE jump 7 88 13582 41 46 27.0 45.0 -1.0 0.0 -7.0 5.0
+frame ostrich N jump 0 130 13582 22 37 11.0 36.0 0.0 0.0 -9.0 9.0
+frame ostrich N jump 1 153 13582 23 33 11.0 32.0 0.0 0.0 -9.0 9.0
+frame ostrich N jump 2 177 13582 20 35 10.0 34.0 0.0 0.0 -9.0 9.0
+frame ostrich N jump 3 198 13582 20 36 10.0 39.0 -4.0 -4.0 -8.0 7.0
+frame ostrich N jump 4 219 13582 22 33 11.0 42.0 -10.0 -10.0 -6.0 5.0
+frame ostrich N jump 5 242 13582 24 34 12.0 44.0 -11.0 -11.0 -6.0 5.0
+frame ostrich N jump 6 267 13582 22 40 11.0 45.0 -6.0 -6.0 -8.0 7.0
+frame ostrich N jump 7 290 13582 19 44 9.0 43.0 0.0 0.0 -9.0 9.0
+frame ostrich NW jump 0 310 13582 42 42 16.0 41.0 0.0 0.0 -5.0 8.0
+frame ostrich NW jump 1 353 13582 42 39 17.0 38.0 0.0 0.0 -5.0 9.0
+frame ostrich NW jump 2 396 13582 46 40 18.0 39.0 0.0 0.0 -5.0 7.0
+frame ostrich NW jump 3 443 13582 45 45 18.0 46.0 -4.0 -2.0 -3.0 4.0
+frame ostrich NW jump 4 489 13582 45 42 18.0 48.0 -7.0 -11.0 -5.0 3.0
+frame ostrich NW jump 5 535 13582 46 40 17.0 47.0 -8.0 -10.0 -7.0 6.0
+frame ostrich NW jump 6 582 13582 40 46 13.0 45.0 0.0 0.0 -5.0 8.0
+frame ostrich NW jump 7 623 13582 41 46 13.0 45.0 0.0 0.0 -5.0 7.0
+frame ostrich W jump 0 665 13582 47 43 18.0 42.0 0.0 0.0 -4.0 7.0
+frame ostrich W jump 1 713 13582 46 41 19.0 40.0 -3.0 0.0 -4.0 8.0
+frame ostrich W jump 2 760 13582 48 48 18.0 47.0 -3.0 0.0 -3.0 4.0
+frame ostrich W jump 3 809 13582 46 42 15.0 49.0 -10.0 -8.0 -3.0 4.0
+frame ostrich W jump 4 856 13582 45 39 15.0 49.0 -14.0 -11.0 -4.0 4.0
+frame ostrich W jump 5 902 13582 45 39 15.0 48.0 -13.0 -10.0 -5.0 3.0
+frame ostrich W jump 6 948 13582 45 42 15.0 46.0 -5.0 -5.0 -5.0 3.0
+frame ostrich W jump 7 0 13631 45 46 16.0 45.0 0.0 0.0 -4.0 5.0
+frame ostrich SW jump 0 46 13631 34 40 13.0 39.0 -1.0 0.0 -8.0 9.0
+frame ostrich SW jump 1 81 13631 35 38 13.0 37.0 -1.0 0.0 -8.0 9.0
+frame ostrich SW jump 2 117 13631 36 38 13.0 37.0 -1.0 0.0 -8.0 9.0
+frame ostrich SW jump 3 154 13631 36 45 11.0 45.0 -3.0 -1.0 -6.0 7.0
+frame ostrich SW jump 4 191 13631 36 41 11.0 47.0 -10.0 -7.0 -8.0 5.0
+frame ostrich SW jump 5 228 13631 35 40 11.0 47.0 -12.0 -8.0 -9.0 4.0
+frame ostrich SW jump 6 264 13631 33 41 11.0 45.0 -8.0 -5.0 -9.0 4.0
+frame ostrich SW jump 7 298 13631 33 42 12.0 41.0 -1.0 0.0 -8.0 8.0
+frame ostrich S melee 0 332 13631 29 42 17.0 42.0 -1.0 -4.0 -11.0 5.0
+frame ostrich S melee 1 362 13631 30 44 19.0 44.0 -1.0 -10.0 -11.0 -6.0
+frame ostrich S melee 2 393 13631 30 45 20.0 45.0 -1.0 -1.0 -11.0 -6.0
+frame ostrich S melee 3 424 13631 36 43 19.0 41.0 -1.0 1.0 -11.0 16.0
+frame ostrich S melee 4 461 13631 34 43 19.0 43.0 -1.0 -1.0 -11.0 14.0
+frame ostrich S melee 5 496 13631 29 42 16.0 41.0 -1.0 0.0 -11.0 9.0
+frame ostrich S melee 6 526 13631 29 41 14.0 40.0 -1.0 0.0 -11.0 9.0
+frame ostrich S melee 7 556 13631 29 42 15.0 41.0 -1.0 0.0 -11.0 8.0
+frame ostrich SE melee 0 586 13631 33 43 22.0 42.0 0.0 -4.0 -8.0 6.0
+frame ostrich SE melee 1 620 13631 35 44 27.0 43.0 0.0 0.0 -9.0 -3.0
+frame ostrich SE melee 2 656 13631 41 46 31.0 45.0 0.0 0.0 -9.0 -3.0
+frame ostrich SE melee 3 698 13631 56 46 31.0 45.0 0.0 0.0 -8.0 -3.0
+frame ostrich SE melee 4 755 13631 54 46 31.0 45.0 0.0 0.0 -8.0 -3.0
+frame ostrich SE melee 5 810 13631 47 46 29.0 45.0 0.0 0.0 -8.0 17.0
+frame ostrich SE melee 6 858 13631 35 44 25.0 43.0 0.0 -1.0 -8.0 9.0
+frame ostrich SE melee 7 894 13631 33 42 20.0 41.0 0.0 -1.0 -8.0 8.0
+frame ostrich E melee 0 928 13631 46 46 30.0 46.0 -1.0 -2.0 -3.0 4.0
+frame ostrich E melee 1 975 13631 47 45 32.0 47.0 -3.0 -3.0 -4.0 8.0
+frame ostrich E melee 2 0 13678 49 45 32.0 47.0 -3.0 -3.0 -3.0 4.0
+frame ostrich E melee 3 50 13678 61 45 32.0 47.0 -3.0 -3.0 -3.0 4.0
+frame ostrich E melee 4 112 13678 56 45 32.0 47.0 -3.0 -3.0 -3.0 22.0
+frame ostrich E melee 5 169 13678 50 45 32.0 47.0 -3.0 -3.0 -3.0 17.0
+frame ostrich E melee 6 220 13678 46 46 30.0 46.0 -3.0 -1.0 -3.0 9.0
+frame ostrich E melee 7 267 13678 45 46 28.0 45.0 0.0 0.0 -5.0 4.0
+frame ostrich NE melee 0 313 13678 41 45 28.0 45.0 -2.0 -1.0 -7.0 4.0
+frame ostrich NE melee 1 355 13678 40 45 30.0 46.0 -2.0 -2.0 -8.0 7.0
+frame ostrich NE melee 2 396 13678 46 46 32.0 47.0 -2.0 -2.0 -8.0 -2.0
+frame ostrich NE melee 3 443 13678 59 46 33.0 47.0 -2.0 -2.0 -9.0 -2.0
+frame ostrich NE melee 4 503 13678 54 46 31.0 47.0 -2.0 -2.0 -9.0 -2.0
+frame ostrich NE melee 5 558 13678 50 46 32.0 47.0 -2.0 -2.0 -8.0 -2.0
+frame ostrich NE melee 6 609 13678 41 45 30.0 46.0 -2.0 -4.0 -8.0 10.0
+frame ostrich NE melee 7 651 13678 41 46 27.0 45.0 -1.0 0.0 -7.0 5.0
+frame ostrich N melee 0 693 13678 19 45 11.0 44.0 0.0 -9.0 -10.0 -5.0
+frame ostrich N melee 1 713 13678 19 44 13.0 43.0 0.0 0.0 -10.0 -5.0
+frame ostrich N melee 2 733 13678 19 43 14.0 42.0 0.0 0.0 -10.0 -5.0
+frame ostrich N melee 3 753 13678 19 43 14.0 42.0 0.0 0.0 -10.0 -2.0
+frame ostrich N melee 4 773 13678 19 44 13.0 43.0 0.0 0.0 -10.0 -5.0
+frame ostrich N melee 5 793 13678 19 45 11.0 44.0 0.0 -9.0 -10.0 -5.0
+frame ostrich N melee 6 813 13678 19 44 10.0 43.0 0.0 0.0 -10.0 8.0
+frame ostrich N melee 7 833 13678 19 44 10.0 43.0 0.0 0.0 -10.0 8.0
+frame ostrich NW melee 0 853 13678 41 45 12.0 45.0 -1.0 -2.0 -4.0 7.0
+frame ostrich NW melee 1 895 13678 40 45 9.0 46.0 -7.0 -2.0 -7.0 8.0
+frame ostrich NW melee 2 936 13678 46 46 13.0 47.0 -2.0 -2.0 2.0 8.0
+frame ostrich NW melee 3 0 13725 59 46 25.0 47.0 -2.0 -2.0 2.0 9.0
+frame ostrich NW melee 4 60 13725 54 46 22.0 47.0 -2.0 -2.0 2.0 9.0
+frame ostrich NW melee 5 115 13725 50 46 17.0 47.0 -2.0 -2.0 2.0 8.0
+frame ostrich NW melee 6 166 13725 41 45 10.0 46.0 -4.0 -2.0 -10.0 8.0
+frame ostrich NW melee 7 208 13725 41 46 13.0 45.0 0.0 0.0 -5.0 7.0
+frame ostrich W melee 0 250 13725 46 46 15.0 46.0 -3.0 -1.0 -4.0 3.0
+frame ostrich W melee 1 297 13725 47 45 14.0 47.0 -3.0 -3.0 -8.0 4.0
+frame ostrich W melee 2 345 13725 49 45 16.0 47.0 -3.0 -3.0 -4.0 3.0
+frame ostrich W melee 3 395 13725 61 45 28.0 47.0 -3.0 -3.0 -4.0 3.0
+frame ostrich W melee 4 457 13725 56 45 23.0 47.0 -3.0 -3.0 -22.0 3.0
+frame ostrich W melee 5 514 13725 50 45 17.0 47.0 -3.0 -3.0 -17.0 3.0
+frame ostrich W melee 6 565 13725 46 46 15.0 46.0 -1.0 -3.0 -9.0 3.0
+frame ostrich W melee 7 612 13725 45 46 16.0 45.0 0.0 0.0 -4.0 5.0
+frame ostrich SW melee 0 658 13725 33 43 10.0 42.0 -4.0 0.0 -6.0 8.0
+frame ostrich SW melee 1 692 13725 35 44 7.0 43.0 0.0 0.0 3.0 9.0
+frame ostrich SW melee 2 728 13725 41 46 9.0 45.0 0.0 0.0 3.0 9.0
+frame ostrich SW melee 3 770 13725 56 46 24.0 45.0 0.0 0.0 3.0 8.0
+frame ostrich SW melee 4 827 13725 54 46 22.0 45.0 0.0 0.0 3.0 8.0
+frame ostrich SW melee 5 882 13725 47 46 17.0 45.0 -4.0 0.0 -17.0 8.0
+frame ostrich SW melee 6 930 13725 35 44 9.0 43.0 -1.0 0.0 -9.0 8.0
+frame ostrich SW melee 7 966 13725 33 42 12.0 41.0 -1.0 0.0 -8.0 8.0
+frame ostrich S attack 0 0 13772 30 43 11.0 42.0 -1.0 0.0 -11.0 8.0
+frame ostrich S attack 1 31 13772 31 42 11.0 41.0 -1.0 0.0 -11.0 8.0
+frame ostrich S attack 2 63 13772 32 42 11.0 41.0 0.0 0.0 -11.0 8.0
+frame ostrich S attack 3 96 13772 30 43 11.0 42.0 -1.0 0.0 -11.0 8.0
+frame ostrich S attack 4 127 13772 29 43 13.0 42.0 -1.0 0.0 -11.0 8.0
+frame ostrich S attack 5 157 13772 30 43 16.0 42.0 -1.0 0.0 -11.0 8.0
+frame ostrich S attack 6 188 13772 30 43 14.0 42.0 -1.0 0.0 -11.0 8.0
+frame ostrich S attack 7 219 13772 29 42 15.0 41.0 -1.0 0.0 -11.0 8.0
+frame ostrich SE attack 0 249 13772 40 43 22.0 42.0 0.0 -1.0 -8.0 8.0
+frame ostrich SE attack 1 290 13772 46 43 25.0 42.0 0.0 -1.0 -9.0 8.0
+frame ostrich SE attack 2 337 13772 45 44 28.0 43.0 0.0 0.0 -9.0 8.0
+frame ostrich SE attack 3 383 13772 46 44 28.0 43.0 0.0 0.0 -9.0 8.0
+frame ostrich SE attack 4 430 13772 46 44 30.0 43.0 0.0 0.0 -9.0 8.0
+frame ostrich SE attack 5 477 13772 46 44 27.0 43.0 0.0 -1.0 -9.0 8.0
+frame ostrich SE attack 6 524 13772 40 43 23.0 42.0 0.0 -1.0 -8.0 8.0
+frame ostrich SE attack 7 565 13772 33 42 20.0 41.0 0.0 -1.0 -8.0 8.0
+frame ostrich E attack 0 599 13772 52 47 32.0 46.0 0.0 0.0 -7.0 4.0
+frame ostrich E attack 1 652 13772 57 48 34.0 47.0 0.0 0.0 -7.0 4.0
+frame ostrich E attack 2 710 13772 52 48 34.0 47.0 -1.0 0.0 -8.0 4.0
+frame ostrich E attack 3 763 13772 61 48 35.0 47.0 0.0 0.0 -7.0 4.0
+frame ostrich E attack 4 825 13772 52 48 34.0 47.0 -1.0 0.0 -8.0 4.0
+frame ostrich E attack 5 878 13772 56 48 34.0 47.0 0.0 0.0 -7.0 4.0
+frame ostrich E attack 6 935 13772 52 47 32.0 46.0 0.0 0.0 -7.0 4.0
+frame ostrich E attack 7 0 13821 45 46 28.0 45.0 0.0 0.0 -6.0 4.0
+frame ostrich NE attack 0 46 13821 51 46 25.0 45.0 0.0 0.0 -7.0 5.0
+frame ostrich NE attack 1 98 13821 51 46 24.0 45.0 0.0 0.0 -6.0 5.0
+frame ostrich NE attack 2 150 13821 52 46 28.0 45.0 0.0 0.0 -7.0 5.0
+frame ostrich NE attack 3 203 13821 52 46 32.0 45.0 -2.0 0.0 -7.0 5.0
+frame ostrich NE attack 4 256 13821 51 46 33.0 45.0 -2.0 0.0 -8.0 5.0
+frame ostrich NE attack 5 308 13821 51 46 29.0 45.0 -1.0 0.0 -7.0 5.0
+frame ostrich NE attack 6 360 13821 51 46 25.0 45.0 0.0 0.0 -7.0 5.0
+frame ostrich NE attack 7 412 13821 42 46 28.0 45.0 0.0 0.0 -7.0 5.0
+frame ostrich N attack 0 455 13821 29 44 15.0 43.0 0.0 0.0 -10.0 8.0
+frame ostrich N attack 1 485 13821 26 44 14.0 43.0 0.0 0.0 -10.0 8.0
+frame ostrich N attack 2 512 13821 26 44 14.0 43.0 0.0 0.0 -10.0 8.0
+frame ostrich N attack 3 539 13821 26 44 13.0 43.0 0.0 0.0 -10.0 8.0
+frame ostrich N attack 4 566 13821 26 44 14.0 43.0 0.0 0.0 -10.0 8.0
+frame ostrich N attack 5 593 13821 26 44 14.0 43.0 0.0 0.0 -10.0 8.0
+frame ostrich N attack 6 620 13821 26 44 13.0 43.0 0.0 0.0 -10.0 8.0
+frame ostrich N attack 7 647 13821 26 44 14.0 43.0 0.0 0.0 -10.0 8.0
+frame ostrich NW attack 0 674 13821 51 46 25.0 45.0 0.0 0.0 -5.0 7.0
+frame ostrich NW attack 1 726 13821 51 46 26.0 45.0 -13.0 0.0 -5.0 6.0
+frame ostrich NW attack 2 778 13821 52 46 23.0 45.0 0.0 0.0 -5.0 7.0
+frame ostrich NW attack 3 831 13821 52 46 19.0 45.0 0.0 -1.0 -5.0 7.0
+frame ostrich NW attack 4 884 13821 51 46 17.0 45.0 0.0 -2.0 -5.0 8.0
+frame ostrich NW attack 5 936 13821 51 46 21.0 45.0 0.0 0.0 -5.0 7.0
+frame ostrich NW attack 6 0 13868 51 46 25.0 45.0 0.0 0.0 -5.0 7.0
+frame ostrich NW attack 7 52 13868 42 46 13.0 45.0 0.0 0.0 -5.0 7.0
+frame ostrich W attack 0 95 13868 52 47 19.0 46.0 0.0 0.0 -4.0 7.0
+frame ostrich W attack 1 148 13868 57 48 22.0 47.0 0.0 0.0 -4.0 7.0
+frame ostrich W attack 2 206 13868 52 48 17.0 47.0 0.0 -1.0 -4.0 8.0
+frame ostrich W attack 3 259 13868 61 48 25.0 47.0 0.0 0.0 -4.0 7.0
+frame ostrich W attack 4 321 13868 52 48 17.0 47.0 0.0 -1.0 -4.0 8.0
+frame ostrich W attack 5 374 13868 56 48 21.0 47.0 0.0 0.0 -4.0 7.0
+frame ostrich W attack 6 431 13868 52 47 19.0 46.0 0.0 0.0 -4.0 7.0
+frame ostrich W attack 7 484 13868 45 46 16.0 45.0 0.0 0.0 -4.0 6.0
+frame ostrich SW attack 0 530 13868 40 43 17.0 42.0 -1.0 0.0 -8.0 8.0
+frame ostrich SW attack 1 571 13868 46 43 20.0 42.0 -1.0 0.0 -8.0 9.0
+frame ostrich SW attack 2 618 13868 45 44 16.0 43.0 -1.0 0.0 -8.0 9.0
+frame ostrich SW attack 3 664 13868 46 44 17.0 43.0 -1.0 0.0 -8.0 9.0
+frame ostrich SW attack 4 711 13868 46 44 15.0 43.0 0.0 0.0 -8.0 9.0
+frame ostrich SW attack 5 758 13868 46 44 18.0 43.0 -1.0 0.0 -8.0 9.0
+frame ostrich SW attack 6 805 13868 40 43 16.0 42.0 -1.0 0.0 -8.0 8.0
+frame ostrich SW attack 7 846 13868 33 42 12.0 41.0 -1.0 0.0 -8.0 8.0
+frame ostrich S special 0 880 13868 31 42 15.0 41.0 -1.0 0.0 -11.0 8.0
+frame ostrich S special 1 912 13868 27 45 12.0 44.0 -1.0 0.0 -11.0 9.0
+frame ostrich S special 2 940 13868 27 45 12.0 44.0 -1.0 0.0 -11.0 9.0
+frame ostrich S special 3 968 13868 27 45 12.0 44.0 -1.0 0.0 -11.0 9.0
+frame ostrich S special 4 996 13868 27 45 12.0 44.0 -1.0 0.0 -11.0 9.0
+frame ostrich S special 5 0 13917 27 45 12.0 44.0 -1.0 0.0 -11.0 9.0
+frame ostrich S special 6 28 13917 29 44 14.0 43.0 -1.0 0.0 -11.0 9.0
+frame ostrich S special 7 58 13917 29 42 15.0 41.0 -1.0 0.0 -11.0 8.0
+frame ostrich SE special 0 88 13917 35 43 19.0 42.0 0.0 -1.0 -8.0 8.0
+frame ostrich SE special 1 124 13917 32 45 15.0 44.0 0.0 -1.0 -8.0 8.0
+frame ostrich SE special 2 157 13917 32 45 15.0 44.0 0.0 -1.0 -8.0 8.0
+frame ostrich SE special 3 190 13917 32 45 15.0 44.0 0.0 -1.0 -8.0 8.0
+frame ostrich SE special 4 223 13917 32 45 15.0 44.0 0.0 -1.0 -8.0 8.0
+frame ostrich SE special 5 256 13917 33 44 15.0 43.0 0.0 -1.0 -8.0 8.0
+frame ostrich SE special 6 290 13917 35 43 19.0 42.0 0.0 -1.0 -8.0 8.0
+frame ostrich SE special 7 326 13917 33 42 20.0 41.0 0.0 -1.0 -8.0 8.0
+frame ostrich E special 0 360 13917 51 48 29.0 47.0 0.0 0.0 -5.0 4.0
+frame ostrich E special 1 412 13917 46 49 25.0 48.0 0.0 -3.0 -5.0 4.0
+frame ostrich E special 2 459 13917 46 49 25.0 48.0 0.0 -3.0 -5.0 4.0
+frame ostrich E special 3 506 13917 46 49 25.0 48.0 0.0 -3.0 -5.0 4.0
+frame ostrich E special 4 553 13917 46 49 25.0 48.0 0.0 -3.0 -5.0 4.0
+frame ostrich E special 5 600 13917 46 49 25.0 48.0 0.0 -3.0 -5.0 4.0
+frame ostrich E special 6 647 13917 48 48 26.0 47.0 0.0 0.0 -5.0 4.0
+frame ostrich E special 7 696 13917 45 46 28.0 45.0 0.0 0.0 -5.0 4.0
+frame ostrich NE special 0 742 13917 41 46 27.0 45.0 -1.0 0.0 -7.0 5.0
+frame ostrich NE special 1 784 13917 46 47 26.0 46.0 0.0 0.0 -6.0 5.0
+frame ostrich NE special 2 831 13917 42 48 22.0 47.0 0.0 0.0 -6.0 5.0
+frame ostrich NE special 3 874 13917 40 48 20.0 47.0 0.0 0.0 -6.0 5.0
+frame ostrich NE special 4 915 13917 40 48 20.0 47.0 0.0 0.0 -6.0 5.0
+frame ostrich NE special 5 956 13917 42 48 22.0 47.0 0.0 0.0 -6.0 5.0
+frame ostrich NE special 6 0 13967 43 46 24.0 45.0 0.0 0.0 -6.0 5.0
+frame ostrich NE special 7 44 13967 41 46 27.0 45.0 -1.0 0.0 -7.0 5.0
+frame ostrich N special 0 86 13967 24 44 13.0 43.0 0.0 0.0 -10.0 8.0
+frame ostrich N special 1 111 13967 30 43 16.0 42.0 0.0 0.0 -10.0 8.0
+frame ostrich N special 2 142 13967 39 41 21.0 40.0 0.0 0.0 -10.0 8.0
+frame ostrich N special 3 182 13967 40 39 21.0 38.0 0.0 0.0 -10.0 8.0
+frame ostrich N special 4 223 13967 38 40 20.0 39.0 0.0 0.0 -10.0 8.0
+frame ostrich N special 5 262 13967 36 41 19.0 40.0 0.0 0.0 -10.0 8.0
+frame ostrich N special 6 299 13967 26 43 14.0 42.0 0.0 0.0 -10.0 8.0
+frame ostrich N special 7 326 13967 19 44 10.0 43.0 0.0 0.0 -10.0 8.0
+frame ostrich NW special 0 346 13967 41 46 13.0 45.0 0.0 0.0 -5.0 7.0
+frame ostrich NW special 1 388 13967 46 47 19.0 46.0 0.0 0.0 -5.0 6.0
+frame ostrich NW special 2 435 13967 42 48 19.0 47.0 0.0 0.0 -5.0 6.0
+frame ostrich NW special 3 478 13967 40 48 19.0 47.0 0.0 0.0 -5.0 6.0
+frame ostrich NW special 4 519 13967 40 48 19.0 47.0 0.0 0.0 -5.0 6.0
+frame ostrich NW special 5 560 13967 42 48 19.0 47.0 0.0 0.0 -5.0 6.0
+frame ostrich NW special 6 603 13967 43 46 18.0 45.0 0.0 0.0 -5.0 6.0
+frame ostrich NW special 7 647 13967 41 46 13.0 45.0 0.0 0.0 -5.0 7.0
+frame ostrich W special 0 689 13967 51 48 21.0 47.0 0.0 0.0 -4.0 5.0
+frame ostrich W special 1 741 13967 46 49 20.0 48.0 -3.0 0.0 -4.0 5.0
+frame ostrich W special 2 788 13967 46 49 20.0 48.0 -3.0 0.0 -4.0 5.0
+frame ostrich W special 3 835 13967 46 49 20.0 48.0 -3.0 0.0 -4.0 5.0
+frame ostrich W special 4 882 13967 46 49 20.0 48.0 -3.0 0.0 -4.0 5.0
+frame ostrich W special 5 929 13967 46 49 20.0 48.0 -3.0 0.0 -4.0 5.0
+frame ostrich W special 6 976 13967 48 48 21.0 47.0 -3.0 0.0 -4.0 5.0
+frame ostrich W special 7 0 14017 45 46 16.0 45.0 0.0 0.0 -4.0 5.0
+frame ostrich SW special 0 46 14017 35 43 15.0 42.0 -1.0 0.0 -8.0 8.0
+frame ostrich SW special 1 82 14017 32 45 16.0 44.0 -1.0 0.0 -8.0 8.0
+frame ostrich SW special 2 115 14017 32 45 16.0 44.0 -1.0 0.0 -8.0 8.0
+frame ostrich SW special 3 148 14017 32 45 16.0 44.0 -1.0 0.0 -8.0 8.0
+frame ostrich SW special 4 181 14017 32 45 16.0 44.0 -1.0 0.0 -8.0 8.0
+frame ostrich SW special 5 214 14017 33 44 17.0 43.0 -1.0 0.0 -8.0 8.0
+frame ostrich SW special 6 248 14017 35 43 15.0 42.0 -1.0 0.0 -8.0 8.0
+frame ostrich SW special 7 284 14017 33 42 12.0 41.0 -1.0 0.0 -8.0 8.0
+frame ostrich S work 0 318 14017 28 35 14.0 34.0 -1.0 0.0 -11.0 8.0
+frame ostrich S work 1 347 14017 28 31 14.0 30.0 -1.0 0.0 -11.0 8.0
+frame ostrich S work 2 376 14017 28 36 14.0 32.0 -1.0 3.0 -11.0 8.0
+frame ostrich S work 3 405 14017 28 35 14.0 32.0 -1.0 2.0 -11.0 8.0
+frame ostrich S work 4 434 14017 28 31 14.0 30.0 -1.0 0.0 -11.0 8.0
+frame ostrich S work 5 463 14017 29 35 15.0 34.0 -1.0 0.0 -11.0 8.0
+frame ostrich S work 6 493 14017 29 42 15.0 41.0 -1.0 0.0 -11.0 8.0
+frame ostrich S work 7 523 14017 29 42 15.0 41.0 -1.0 0.0 -11.0 8.0
+frame ostrich SE work 0 553 14017 33 42 20.0 41.0 0.0 -1.0 -8.0 8.0
+frame ostrich SE work 1 587 14017 42 36 22.0 35.0 0.0 -1.0 -8.0 8.0
+frame ostrich SE work 2 630 14017 43 36 23.0 35.0 0.0 -1.0 -8.0 18.0
+frame ostrich SE work 3 674 14017 39 39 21.0 36.0 0.0 2.0 -8.0 17.0
+frame ostrich SE work 4 714 14017 39 38 21.0 36.0 0.0 1.0 -8.0 17.0
+frame ostrich SE work 5 754 14017 43 36 23.0 35.0 0.0 -1.0 -8.0 18.0
+frame ostrich SE work 6 798 14017 42 36 22.0 35.0 0.0 -1.0 -8.0 8.0
+frame ostrich SE work 7 841 14017 33 42 20.0 41.0 0.0 -1.0 -8.0 8.0
+frame ostrich E work 0 875 14017 48 45 29.0 44.0 0.0 0.0 -5.0 4.0
+frame ostrich E work 1 924 14017 56 37 32.0 36.0 0.0 0.0 -6.0 4.0
+frame ostrich E work 2 0 14064 53 31 30.0 30.0 0.0 0.0 -6.0 22.0
+frame ostrich E work 3 54 14064 53 30 31.0 29.0 0.0 0.0 -6.0 21.0
+frame ostrich E work 4 108 14064 54 30 32.0 29.0 0.0 0.0 -5.0 4.0
+frame ostrich E work 5 163 14064 56 31 33.0 30.0 0.0 0.0 -5.0 4.0
+frame ostrich E work 6 220 14064 55 41 32.0 40.0 0.0 0.0 -5.0 4.0
+frame ostrich E work 7 276 14064 45 46 28.0 45.0 0.0 0.0 -5.0 4.0
+frame ostrich NE work 0 322 14064 43 46 27.0 45.0 -1.0 0.0 -7.0 5.0
+frame ostrich NE work 1 366 14064 48 41 28.0 40.0 -1.0 0.0 -7.0 5.0
+frame ostrich NE work 2 415 14064 51 32 29.0 31.0 -2.0 0.0 -6.0 5.0
+frame ostrich NE work 3 467 14064 49 28 28.0 27.0 -1.0 0.0 -6.0 19.0
+frame ostrich NE work 4 517 14064 49 29 28.0 28.0 -2.0 0.0 -6.0 5.0
+frame ostrich NE work 5 567 14064 51 32 29.0 31.0 -2.0 0.0 -6.0 5.0
+frame ostrich NE work 6 619 14064 49 41 29.0 40.0 -2.0 0.0 -7.0 5.0
+frame ostrich NE work 7 669 14064 41 46 27.0 45.0 -1.0 0.0 -7.0 5.0
+frame ostrich N work 0 711 14064 20 41 10.0 40.0 0.0 0.0 -10.0 8.0
+frame ostrich N work 1 732 14064 24 31 11.0 30.0 0.0 0.0 -10.0 8.0
+frame ostrich N work 2 757 14064 24 31 11.0 30.0 0.0 0.0 -10.0 11.0
+frame ostrich N work 3 782 14064 23 31 11.0 30.0 0.0 0.0 -10.0 8.0
+frame ostrich N work 4 806 14064 22 31 11.0 30.0 0.0 0.0 -10.0 8.0
+frame ostrich N work 5 829 14064 22 30 11.0 29.0 0.0 0.0 -10.0 8.0
+frame ostrich N work 6 852 14064 21 38 11.0 37.0 0.0 0.0 -10.0 8.0
+frame ostrich N work 7 874 14064 19 44 10.0 43.0 0.0 0.0 -10.0 8.0
+frame ostrich NW work 0 894 14064 43 46 15.0 45.0 0.0 0.0 -5.0 7.0
+frame ostrich NW work 1 938 14064 48 41 19.0 40.0 0.0 0.0 -5.0 7.0
+frame ostrich NW work 2 0 14111 51 32 21.0 31.0 0.0 -1.0 -5.0 6.0
+frame ostrich NW work 3 52 14111 49 28 20.0 27.0 0.0 0.0 -19.0 6.0
+frame ostrich NW work 4 102 14111 49 29 20.0 28.0 0.0 -1.0 -5.0 6.0
+frame ostrich NW work 5 152 14111 51 32 21.0 31.0 0.0 -1.0 -5.0 6.0
+frame ostrich NW work 6 204 14111 49 41 19.0 40.0 0.0 -1.0 -5.0 7.0
+frame ostrich NW work 7 254 14111 41 46 13.0 45.0 0.0 0.0 -5.0 7.0
+frame ostrich W work 0 296 14111 48 45 18.0 44.0 0.0 0.0 -4.0 5.0
+frame ostrich W work 1 345 14111 56 37 23.0 36.0 0.0 0.0 -4.0 6.0
+frame ostrich W work 2 402 14111 53 31 22.0 30.0 0.0 0.0 -22.0 6.0
+frame ostrich W work 3 456 14111 53 30 21.0 29.0 0.0 0.0 -21.0 6.0
+frame ostrich W work 4 510 14111 54 30 21.0 29.0 0.0 0.0 -4.0 5.0
+frame ostrich W work 5 565 14111 56 31 22.0 30.0 0.0 0.0 -4.0 5.0
+frame ostrich W work 6 622 14111 55 41 22.0 40.0 0.0 0.0 -4.0 5.0
+frame ostrich W work 7 678 14111 45 46 16.0 45.0 0.0 0.0 -4.0 5.0
+frame ostrich SW work 0 724 14111 33 42 12.0 41.0 -1.0 0.0 -8.0 8.0
+frame ostrich SW work 1 758 14111 42 36 19.0 35.0 -1.0 0.0 -8.0 8.0
+frame ostrich SW work 2 801 14111 43 36 19.0 35.0 -1.0 0.0 -18.0 8.0
+frame ostrich SW work 3 845 14111 39 39 17.0 36.0 2.0 0.0 -17.0 8.0
+frame ostrich SW work 4 885 14111 39 38 17.0 36.0 1.0 0.0 -17.0 8.0
+frame ostrich SW work 5 925 14111 43 36 19.0 35.0 -1.0 0.0 -18.0 8.0
+frame ostrich SW work 6 969 14111 42 36 19.0 35.0 -1.0 0.0 -8.0 8.0
+frame ostrich SW work 7 0 14158 33 42 12.0 41.0 -1.0 0.0 -8.0 8.0
+frame ostrich S death 0 34 14158 29 42 15.0 41.0 -1.0 0.0 -10.0 9.0
+frame ostrich S death 1 64 14158 29 41 18.0 41.0 -1.0 -2.0 -10.0 7.0
+frame ostrich S death 2 94 14158 30 42 19.0 42.0 -1.0 -4.0 -10.0 8.0
+frame ostrich S death 3 125 14158 30 39 14.0 40.0 -2.0 -4.0 -13.0 4.0
+frame ostrich S death 4 156 14158 40 26 19.0 26.0 -1.0 -1.0 -11.0 17.0
+frame ostrich S death 5 197 14158 46 26 19.0 25.0 -1.0 0.0 -8.0 26.0
+frame ostrich S death 6 244 14158 45 22 18.0 21.0 0.0 -1.0 -6.0 26.0
+frame ostrich S death 7 290 14158 45 23 18.0 22.0 0.0 -1.0 -6.0 26.0
+frame ostrich SE death 0 336 14158 33 42 20.0 41.0 0.0 -1.0 -8.0 8.0
+frame ostrich SE death 1 370 14158 34 42 22.0 41.0 0.0 -1.0 -9.0 8.0
+frame ostrich SE death 2 405 14158 34 43 23.0 43.0 -1.0 -5.0 -7.0 7.0
+frame ostrich SE death 3 440 14158 32 39 21.0 41.0 -5.0 -3.0 -8.0 10.0
+frame ostrich SE death 4 473 14158 38 30 23.0 30.0 -1.0 -1.0 -13.0 7.0
+frame ostrich SE death 5 512 14158 44 22 28.0 21.0 -1.0 0.0 -7.0 13.0
+frame ostrich SE death 6 557 14158 50 17 29.0 15.0 0.0 1.0 -19.0 20.0
+frame ostrich SE death 7 608 14158 50 17 29.0 15.0 0.0 1.0 -19.0 20.0
+frame ostrich E death 0 659 14158 39 46 25.0 45.0 0.0 0.0 -5.0 4.0
+frame ostrich E death 1 699 14158 32 46 20.0 45.0 0.0 0.0 -5.0 8.0
+frame ostrich E death 2 732 14158 34 43 21.0 44.0 -2.0 -2.0 -8.0 10.0
+frame ostrich E death 3 767 14158 40 36 22.0 38.0 -4.0 -3.0 -7.0 15.0
+frame ostrich E death 4 808 14158 55 21 32.0 20.0 -3.0 0.0 -6.0 14.0
+frame ostrich E death 5 864 14158 55 18 32.0 17.0 -1.0 0.0 -16.0 15.0
+frame ostrich E death 6 920 14158 56 17 32.0 16.0 0.0 0.0 -14.0 21.0
+frame ostrich E death 7 0 14205 55 17 32.0 16.0 0.0 0.0 -14.0 22.0
+frame ostrich NE death 0 56 14205 41 46 27.0 45.0 -1.0 0.0 -7.0 5.0
+frame ostrich NE death 1 98 14205 41 44 26.0 43.0 0.0 0.0 -7.0 5.0
+frame ostrich NE death 2 140 14205 43 45 28.0 44.0 -1.0 0.0 -5.0 5.0
+frame ostrich NE death 3 184 14205 43 42 30.0 45.0 -8.0 -4.0 -4.0 10.0
+frame ostrich NE death 4 228 14205 43 37 29.0 40.0 -8.0 -4.0 -3.0 13.0
+frame ostrich NE death 5 272 14205 47 25 29.0 24.0 0.0 0.0 -21.0 16.0
+frame ostrich NE death 6 320 14205 56 20 32.0 16.0 1.0 3.0 -31.0 16.0
+frame ostrich NE death 7 377 14205 56 20 32.0 16.0 3.0 3.0 -32.0 16.0
+frame ostrich N death 0 434 14205 20 44 11.0 43.0 0.0 0.0 -10.0 8.0
+frame ostrich N death 1 455 14205 23 43 13.0 42.0 0.0 0.0 -10.0 8.0
+frame ostrich N death 2 479 14205 25 42 14.0 42.0 -1.0 -1.0 -11.0 8.0
+frame ostrich N death 3 505 14205 29 38 15.0 37.0 -1.0 0.0 -13.0 6.0
+frame ostrich N death 4 535 14205 33 29 16.0 30.0 -3.0 -2.0 -16.0 3.0
+frame ostrich N death 5 569 14205 40 23 19.0 21.0 1.0 0.0 -19.0 3.0
+frame ostrich N death 6 610 14205 43 22 20.0 16.0 5.0 5.0 -19.0 0.0
+frame ostrich N death 7 654 14205 42 21 20.0 15.0 5.0 5.0 -19.0 0.0
+frame ostrich NW death 0 697 14205 41 46 13.0 45.0 0.0 0.0 -5.0 7.0
+frame ostrich NW death 1 739 14205 41 44 14.0 43.0 0.0 0.0 -5.0 7.0
+frame ostrich NW death 2 781 14205 43 45 14.0 44.0 0.0 0.0 -5.0 5.0
+frame ostrich NW death 3 825 14205 43 42 12.0 45.0 -4.0 -7.0 -10.0 4.0
+frame ostrich NW death 4 869 14205 43 37 13.0 40.0 -4.0 -6.0 -13.0 3.0
+frame ostrich NW death 5 913 14205 47 25 17.0 24.0 0.0 0.0 -16.0 21.0
+frame ostrich NW death 6 961 14205 56 20 23.0 16.0 3.0 1.0 -16.0 31.0
+frame ostrich NW death 7 0 14252 56 20 23.0 16.0 3.0 3.0 -16.0 32.0
+frame ostrich W death 0 57 14252 39 46 13.0 45.0 0.0 0.0 -4.0 5.0
+frame ostrich W death 1 97 14252 32 46 11.0 45.0 0.0 0.0 -8.0 5.0
+frame ostrich W death 2 130 14252 34 43 12.0 44.0 -4.0 -2.0 -10.0 8.0
+frame ostrich W death 3 165 14252 40 36 17.0 38.0 -3.0 -4.0 -15.0 7.0
+frame ostrich W death 4 206 14252 55 21 22.0 20.0 0.0 -3.0 -14.0 6.0
+frame ostrich W death 5 262 14252 55 18 22.0 17.0 0.0 -1.0 -15.0 16.0
+frame ostrich W death 6 318 14252 56 17 23.0 16.0 0.0 0.0 -21.0 14.0
+frame ostrich W death 7 375 14252 55 17 22.0 16.0 0.0 0.0 -22.0 14.0
+frame ostrich SW death 0 431 14252 33 42 12.0 41.0 -1.0 0.0 -8.0 8.0
+frame ostrich SW death 1 465 14252 34 42 11.0 41.0 -1.0 0.0 -8.0 9.0
+frame ostrich SW death 2 500 14252 34 43 10.0 43.0 -5.0 -1.0 -7.0 7.0
+frame ostrich SW death 3 535 14252 32 39 10.0 41.0 -3.0 -3.0 -10.0 8.0
+frame ostrich SW death 4 568 14252 38 30 14.0 30.0 -1.0 -1.0 -7.0 13.0
+frame ostrich SW death 5 607 14252 44 22 15.0 21.0 0.0 -1.0 -13.0 7.0
+frame ostrich SW death 6 652 14252 50 17 20.0 15.0 1.0 0.0 -20.0 19.0
+frame ostrich SW death 7 703 14252 50 17 20.0 15.0 1.0 0.0 -20.0 19.0
+effect ostrich shot 0 754 14252 2 2 1.0 1.0
+effect ostrich hit 0 757 14252 5 5 3.0 15.0
+effect ostrich hit 1 763 14252 5 5 3.0 15.0
+icon ostrich ground 769 14252 48 48
+frame pterosaur S fly 0 818 14252 98 72 49.0 95.0 -24.0 -24.0 -7.0 6.0
+frame pterosaur S fly 1 917 14252 92 71 46.0 94.0 -24.0 -24.0 -10.0 9.0
+frame pterosaur S fly 2 0 14325 107 72 53.0 97.0 -26.0 -26.0 -11.0 10.0
+frame pterosaur S fly 3 108 14325 106 71 53.0 99.0 -29.0 -29.0 -53.0 52.0
+frame pterosaur S fly 4 215 14325 66 87 33.0 102.0 -16.0 -16.0 -33.0 32.0
+frame pterosaur S fly 5 282 14325 67 82 33.0 102.0 -21.0 -21.0 -33.0 33.0
+frame pterosaur S fly 6 350 14325 91 72 45.0 99.0 -28.0 -28.0 -45.0 45.0
+frame pterosaur S fly 7 442 14325 110 72 55.0 97.0 -26.0 -26.0 -7.0 5.0
+frame pterosaur SE fly 0 553 14325 81 73 44.0 96.0 -24.0 -26.0 -8.0 4.0
+frame pterosaur SE fly 1 635 14325 75 71 42.0 96.0 -26.0 -30.0 -10.0 2.0
+frame pterosaur SE fly 2 711 14325 96 70 51.0 97.0 -28.0 -38.0 -12.0 2.0
+frame pterosaur SE fly 3 808 14325 94 71 49.0 100.0 -30.0 -35.0 -49.0 1.0
+frame pterosaur SE fly 4 903 14325 67 85 32.0 102.0 -18.0 -28.0 -32.0 34.0
+frame pterosaur SE fly 5 0 14413 57 83 27.0 103.0 -21.0 -29.0 -27.0 29.0
+frame pterosaur SE fly 6 58 14413 74 73 37.0 101.0 -29.0 -31.0 -37.0 4.0
+frame pterosaur SE fly 7 133 14413 92 74 48.0 99.0 -26.0 -28.0 -8.0 4.0
+frame pterosaur E fly 0 226 14413 37 73 13.0 97.0 -25.0 -26.0 -11.0 -2.0
+frame pterosaur E fly 1 264 14413 55 92 29.0 115.0 -24.0 -24.0 -11.0 -2.0
+frame pterosaur E fly 2 320 14413 63 89 35.0 112.0 -24.0 -24.0 -12.0 -3.0
+frame pterosaur E fly 3 384 14413 66 73 36.0 97.0 -25.0 -35.0 -14.0 -5.0
+frame pterosaur E fly 4 451 14413 63 70 31.0 95.0 -26.0 -46.0 -15.0 -7.0
+frame pterosaur E fly 5 515 14413 53 87 21.0 97.0 -11.0 -31.0 -21.0 -6.0
+frame pterosaur E fly 6 569 14413 43 86 14.0 98.0 -20.0 -13.0 2.0 13.0
+frame pterosaur E fly 7 613 14413 41 73 12.0 98.0 -26.0 -34.0 -9.0 20.0
+frame pterosaur NE fly 0 655 14413 78 73 37.0 96.0 -25.0 -24.0 -7.0 6.0
+frame pterosaur NE fly 1 734 14413 77 72 36.0 96.0 -26.0 -25.0 -6.0 7.0
+frame pterosaur NE fly 2 812 14413 99 72 48.0 97.0 -27.0 -26.0 -7.0 6.0
+frame pterosaur NE fly 3 912 14413 102 71 52.0 98.0 -28.0 -29.0 -34.0 49.0
+frame pterosaur NE fly 4 0 14506 80 83 43.0 100.0 -27.0 -18.0 -43.0 36.0
+frame pterosaur NE fly 5 81 14506 65 81 33.0 100.0 -27.0 -20.0 -32.0 28.0
+frame pterosaur NE fly 6 147 14506 85 72 44.0 99.0 -28.0 -32.0 -11.0 40.0
+frame pterosaur NE fly 7 233 14506 99 73 49.0 98.0 -26.0 -26.0 -9.0 5.0
+frame pterosaur N fly 0 333 14506 98 72 49.0 95.0 -24.0 -24.0 -7.0 6.0
+frame pterosaur N fly 1 432 14506 92 72 46.0 94.0 -23.0 -23.0 -9.0 8.0
+frame pterosaur N fly 2 525 14506 104 70 52.0 94.0 -25.0 -25.0 -11.0 10.0
+frame pterosaur N fly 3 630 14506 111 71 56.0 97.0 -27.0 -27.0 -11.0 10.0
+frame pterosaur N fly 4 742 14506 93 75 46.0 99.0 -25.0 -25.0 -46.0 46.0
+frame pterosaur N fly 5 836 14506 68 81 34.0 101.0 -21.0 -21.0 -34.0 33.0
+frame pterosaur N fly 6 905 14506 86 72 43.0 99.0 -28.0 -28.0 -43.0 42.0
+frame pterosaur N fly 7 0 14590 109 72 54.0 97.0 -26.0 -26.0 -6.0 5.0
+frame pterosaur NW fly 0 110 14590 78 73 40.0 96.0 -24.0 -24.0 -6.0 7.0
+frame pterosaur NW fly 1 189 14590 77 72 40.0 96.0 -25.0 -26.0 -7.0 6.0
+frame pterosaur NW fly 2 267 14590 99 72 50.0 97.0 -26.0 -26.0 -6.0 7.0
+frame pterosaur NW fly 3 367 14590 102 71 49.0 98.0 -29.0 -28.0 -49.0 34.0
+frame pterosaur NW fly 4 470 14590 80 83 36.0 100.0 -18.0 -27.0 -36.0 43.0
+frame pterosaur NW fly 5 551 14590 65 81 31.0 100.0 -20.0 -27.0 -28.0 32.0
+frame pterosaur NW fly 6 617 14590 85 72 40.0 99.0 -32.0 -28.0 -40.0 11.0
+frame pterosaur NW fly 7 703 14590 99 73 49.0 98.0 -28.0 -26.0 -5.0 9.0
+frame pterosaur W fly 0 803 14590 37 73 23.0 97.0 -28.0 -25.0 2.0 11.0
+frame pterosaur W fly 1 841 14590 55 92 25.0 115.0 -24.0 -24.0 2.0 11.0
+frame pterosaur W fly 2 897 14590 63 89 27.0 112.0 -25.0 -24.0 3.0 12.0
+frame pterosaur W fly 3 0 14683 66 73 29.0 97.0 -35.0 -25.0 5.0 14.0
+frame pterosaur W fly 4 67 14683 63 70 31.0 95.0 -48.0 -26.0 7.0 15.0
+frame pterosaur W fly 5 131 14683 53 87 31.0 97.0 -32.0 -11.0 6.0 21.0
+frame pterosaur W fly 6 185 14683 43 86 28.0 98.0 -13.0 -13.0 -13.0 -2.0
+frame pterosaur W fly 7 229 14683 41 73 28.0 98.0 -34.0 -26.0 -20.0 9.0
+frame pterosaur SW fly 0 271 14683 81 73 36.0 96.0 -26.0 -24.0 -4.0 8.0
+frame pterosaur SW fly 1 353 14683 75 71 32.0 96.0 -37.0 -26.0 -2.0 10.0
+frame pterosaur SW fly 2 429 14683 96 70 44.0 97.0 -39.0 -28.0 -2.0 12.0
+frame pterosaur SW fly 3 526 14683 94 71 44.0 100.0 -41.0 -30.0 -1.0 49.0
+frame pterosaur SW fly 4 621 14683 67 85 34.0 102.0 -28.0 -18.0 -34.0 32.0
+frame pterosaur SW fly 5 689 14683 57 83 29.0 103.0 -29.0 -21.0 -29.0 27.0
+frame pterosaur SW fly 6 747 14683 74 73 36.0 101.0 -31.0 -29.0 -4.0 37.0
+frame pterosaur SW fly 7 822 14683 92 74 43.0 99.0 -28.0 -26.0 -4.0 8.0
+frame pterosaur S air_melee 0 915 14683 98 72 49.0 95.0 -24.0 -24.0 -7.0 6.0
+frame pterosaur S air_melee 1 0 14771 95 76 47.0 101.0 -26.0 -26.0 -7.0 6.0
+frame pterosaur S air_melee 2 96 14771 115 79 57.0 106.0 -28.0 -28.0 -8.0 7.0
+frame pterosaur S air_melee 3 212 14771 92 52 46.0 71.0 -20.0 -20.0 -46.0 45.0
+frame pterosaur S air_melee 4 305 14771 65 64 32.0 74.0 -12.0 -11.0 -32.0 32.0
+frame pterosaur S air_melee 5 371 14771 76 66 38.0 89.0 -24.0 -24.0 -38.0 37.0
+frame pterosaur S air_melee 6 448 14771 99 68 49.0 95.0 -28.0 -28.0 -49.0 49.0
+frame pterosaur S air_melee 7 548 14771 112 73 55.0 98.0 -26.0 -26.0 -7.0 6.0
+frame pterosaur SE air_melee 0 661 14771 81 73 44.0 96.0 -24.0 -26.0 -8.0 4.0
+frame pterosaur SE air_melee 1 743 14771 77 77 44.0 101.0 -25.0 -27.0 -9.0 4.0
+frame pterosaur SE air_melee 2 821 14771 106 79 58.0 105.0 -27.0 -30.0 -10.0 4.0
+frame pterosaur SE air_melee 3 928 14771 88 55 42.0 77.0 -23.0 -29.0 -42.0 10.0
+frame pterosaur SE air_melee 4 0 14851 66 69 27.0 82.0 -14.0 -26.0 -27.0 -18.0
+frame pterosaur SE air_melee 5 67 14851 65 75 29.0 95.0 -21.0 -31.0 -29.0 6.0
+frame pterosaur SE air_melee 6 133 14851 83 72 41.0 99.0 -28.0 -30.0 -41.0 7.0
+frame pterosaur SE air_melee 7 217 14851 95 75 50.0 100.0 -26.0 -28.0 -8.0 6.0
+frame pterosaur E air_melee 0 313 14851 43 73 18.0 96.0 -24.0 -26.0 -15.0 -2.0
+frame pterosaur E air_melee 1 357 14851 53 97 34.0 119.0 -36.0 -23.0 -12.0 -2.0
+frame pterosaur E air_melee 2 411 14851 52 92 40.0 115.0 -40.0 -24.0 -13.0 -3.0
+frame pterosaur E air_melee 3 464 14851 85 60 31.0 82.0 -23.0 -23.0 -2.0 5.0
+frame pterosaur E air_melee 4 550 14851 81 61 27.0 85.0 -25.0 -28.0 -27.0 6.0
+frame pterosaur E air_melee 5 632 14851 60 89 16.0 93.0 -5.0 -29.0 -15.0 -7.0
+frame pterosaur E air_melee 6 693 14851 42 88 9.0 97.0 -13.0 -10.0 -4.0 12.0
+frame pterosaur E air_melee 7 736 14851 43 73 10.0 97.0 -25.0 -30.0 -9.0 21.0
+frame pterosaur NE air_melee 0 780 14851 78 73 37.0 96.0 -25.0 -24.0 -7.0 6.0
+frame pterosaur NE air_melee 1 859 14851 82 69 41.0 93.0 -27.0 -25.0 -7.0 6.0
+frame pterosaur NE air_melee 2 0 14949 110 69 57.0 94.0 -28.0 -26.0 -7.0 6.0
+frame pterosaur NE air_melee 3 111 14949 96 77 48.0 98.0 -29.0 -22.0 -3.0 47.0
+frame pterosaur NE air_melee 4 208 14949 76 88 36.0 101.0 -22.0 -14.0 -36.0 37.0
+frame pterosaur NE air_melee 5 285 14949 68 83 35.0 101.0 -27.0 -19.0 -35.0 32.0
+frame pterosaur NE air_melee 6 354 14949 94 73 49.0 99.0 -28.0 -27.0 -6.0 44.0
+frame pterosaur NE air_melee 7 449 14949 104 74 52.0 98.0 -27.0 -25.0 -7.0 7.0
+frame pterosaur N air_melee 0 554 14949 98 72 49.0 95.0 -24.0 -24.0 -7.0 6.0
+frame pterosaur N air_melee 1 653 14949 97 69 48.0 90.0 -22.0 -22.0 -7.0 6.0
+frame pterosaur N air_melee 2 751 14949 113 72 56.0 95.0 -24.0 -24.0 -7.0 6.0
+frame pterosaur N air_melee 3 865 14949 109 92 54.0 120.0 -29.0 -29.0 -54.0 54.0
+frame pterosaur N air_melee 4 0 15042 91 99 45.0 121.0 -23.0 -23.0 -45.0 45.0
+frame pterosaur N air_melee 5 92 15042 69 90 34.0 110.0 -21.0 -23.0 -34.0 34.0
+frame pterosaur N air_melee 6 162 15042 93 76 46.0 103.0 -28.0 -28.0 -46.0 46.0
+frame pterosaur N air_melee 7 256 15042 113 72 56.0 97.0 -26.0 -26.0 -7.0 6.0
+frame pterosaur NW air_melee 0 370 15042 78 73 40.0 96.0 -24.0 -24.0 -6.0 7.0
+frame pterosaur NW air_melee 1 449 15042 82 69 40.0 93.0 -25.0 -27.0 -6.0 7.0
+frame pterosaur NW air_melee 2 532 15042 110 69 52.0 94.0 -26.0 -28.0 -6.0 7.0
+frame pterosaur NW air_melee 3 643 15042 96 77 47.0 98.0 -22.0 -29.0 -47.0 3.0
+frame pterosaur NW air_melee 4 740 15042 76 88 39.0 101.0 -14.0 -22.0 -37.0 36.0
+frame pterosaur NW air_melee 5 817 15042 68 83 32.0 101.0 -19.0 -27.0 -32.0 35.0
+frame pterosaur NW air_melee 6 886 15042 94 73 44.0 99.0 -27.0 -27.0 -44.0 6.0
+frame pterosaur NW air_melee 7 0 15142 104 74 51.0 98.0 -25.0 -26.0 -7.0 7.0
+frame pterosaur W air_melee 0 105 15142 43 73 24.0 96.0 -27.0 -24.0 2.0 15.0
+frame pterosaur W air_melee 1 149 15142 53 97 18.0 119.0 -23.0 -36.0 2.0 12.0
+frame pterosaur W air_melee 2 203 15142 52 92 11.0 115.0 -24.0 -37.0 3.0 13.0
+frame pterosaur W air_melee 3 256 15142 85 60 53.0 82.0 -24.0 -23.0 -5.0 2.0
+frame pterosaur W air_melee 4 342 15142 81 61 53.0 85.0 -28.0 -25.0 -6.0 27.0
+frame pterosaur W air_melee 5 424 15142 60 89 43.0 93.0 -31.0 -5.0 7.0 15.0
+frame pterosaur W air_melee 6 485 15142 42 88 32.0 97.0 -10.0 -13.0 -12.0 4.0
+frame pterosaur W air_melee 7 528 15142 43 73 32.0 97.0 -30.0 -25.0 -21.0 9.0
+frame pterosaur SW air_melee 0 572 15142 81 73 36.0 96.0 -26.0 -24.0 -4.0 8.0
+frame pterosaur SW air_melee 1 654 15142 77 77 32.0 101.0 -27.0 -25.0 -4.0 9.0
+frame pterosaur SW air_melee 2 732 15142 106 79 47.0 105.0 -30.0 -27.0 -4.0 10.0
+frame pterosaur SW air_melee 3 839 15142 88 55 45.0 77.0 -29.0 -23.0 -10.0 42.0
+frame pterosaur SW air_melee 4 928 15142 66 69 38.0 82.0 -26.0 -14.0 18.0 27.0
+frame pterosaur SW air_melee 5 0 15240 65 75 35.0 95.0 -31.0 -21.0 -6.0 29.0
+frame pterosaur SW air_melee 6 66 15240 83 72 41.0 99.0 -30.0 -28.0 -7.0 41.0
+frame pterosaur SW air_melee 7 150 15240 95 75 44.0 100.0 -28.0 -26.0 -6.0 8.0
+frame pterosaur S air_attack 0 246 15240 98 72 49.0 95.0 -24.0 -24.0 -7.0 6.0
+frame pterosaur S air_attack 1 345 15240 95 78 47.0 103.0 -26.0 -26.0 -8.0 7.0
+frame pterosaur S air_attack 2 441 15240 113 57 56.0 82.0 -26.0 -26.0 -7.0 6.0
+frame pterosaur S air_attack 3 555 15240 88 67 44.0 89.0 -23.0 -23.0 -44.0 43.0
+frame pterosaur S air_attack 4 644 15240 64 74 32.0 87.0 -15.0 -14.0 -32.0 31.0
+frame pterosaur S air_attack 5 709 15240 76 68 38.0 93.0 -26.0 -26.0 -38.0 37.0
+frame pterosaur S air_attack 6 786 15240 99 67 49.0 94.0 -28.0 -28.0 -49.0 49.0
+frame pterosaur S air_attack 7 886 15240 110 73 54.0 98.0 -26.0 -26.0 -7.0 6.0
+frame pterosaur SE air_attack 0 0 15319 81 73 44.0 96.0 -24.0 -26.0 -8.0 4.0
+frame pterosaur SE air_attack 1 82 15319 77 78 44.0 102.0 -25.0 -26.0 -10.0 3.0
+frame pterosaur SE air_attack 2 160 15319 105 63 54.0 87.0 -25.0 -27.0 -6.0 8.0
+frame pterosaur SE air_attack 3 266 15319 88 71 43.0 93.0 -23.0 -31.0 -43.0 7.0
+frame pterosaur SE air_attack 4 355 15319 63 78 28.0 92.0 -15.0 -27.0 -28.0 34.0
+frame pterosaur SE air_attack 5 419 15319 64 75 29.0 96.0 -22.0 -32.0 -29.0 7.0
+frame pterosaur SE air_attack 6 484 15319 85 73 42.0 99.0 -27.0 -30.0 -42.0 6.0
+frame pterosaur SE air_attack 7 570 15319 94 75 50.0 100.0 -26.0 -28.0 -8.0 6.0
+frame pterosaur E air_attack 0 665 15319 43 74 19.0 96.0 -23.0 -25.0 -14.0 -2.0
+frame pterosaur E air_attack 1 709 15319 50 97 33.0 119.0 -37.0 -23.0 -12.0 -1.0
+frame pterosaur E air_attack 2 760 15319 74 89 35.0 112.0 -26.0 -24.0 -8.0 2.0
+frame pterosaur E air_attack 3 835 15319 71 69 35.0 92.0 -24.0 -24.0 -7.0 0.0
+frame pterosaur E air_attack 4 907 15319 72 68 29.0 93.0 -26.0 -39.0 -29.0 3.0
+frame pterosaur E air_attack 5 0 15417 56 92 18.0 97.0 -6.0 -31.0 -18.0 -9.0
+frame pterosaur E air_attack 6 57 15417 43 88 9.0 96.0 -11.0 -9.0 -5.0 12.0
+frame pterosaur E air_attack 7 101 15417 43 73 11.0 97.0 -25.0 -30.0 -9.0 20.0
+frame pterosaur NE air_attack 0 145 15417 78 73 37.0 96.0 -25.0 -24.0 -7.0 6.0
+frame pterosaur NE air_attack 1 224 15417 81 72 40.0 96.0 -27.0 -25.0 -7.0 6.0
+frame pterosaur NE air_attack 2 306 15417 110 75 54.0 101.0 -27.0 -28.0 -5.0 9.0
+frame pterosaur NE air_attack 3 417 15417 98 82 51.0 103.0 -29.0 -22.0 -5.0 46.0
+frame pterosaur NE air_attack 4 516 15417 75 92 37.0 105.0 -23.0 -14.0 -37.0 37.0
+frame pterosaur NE air_attack 5 592 15417 68 85 36.0 103.0 -27.0 -19.0 -36.0 31.0
+frame pterosaur NE air_attack 6 661 15417 95 74 49.0 101.0 -29.0 -28.0 -5.0 45.0
+frame pterosaur NE air_attack 7 757 15417 104 74 52.0 99.0 -27.0 -26.0 -7.0 7.0
+frame pterosaur N air_attack 0 862 15417 98 72 49.0 95.0 -24.0 -24.0 -7.0 6.0
+frame pterosaur N air_attack 1 0 15510 97 71 48.0 92.0 -22.0 -22.0 -7.0 6.0
+frame pterosaur N air_attack 2 98 15510 113 85 56.0 110.0 -26.0 -26.0 -8.0 7.0
+frame pterosaur N air_attack 3 212 15510 110 82 55.0 109.0 -28.0 -28.0 -55.0 54.0
+frame pterosaur N air_attack 4 323 15510 90 93 44.0 114.0 -22.0 -22.0 -44.0 45.0
+frame pterosaur N air_attack 5 414 15510 69 92 33.0 110.0 -19.0 -22.0 -33.0 35.0
+frame pterosaur N air_attack 6 484 15510 89 77 44.0 105.0 -29.0 -29.0 -44.0 44.0
+frame pterosaur N air_attack 7 574 15510 114 72 56.0 97.0 -26.0 -26.0 -7.0 6.0
+frame pterosaur NW air_attack 0 689 15510 78 73 40.0 96.0 -24.0 -25.0 -6.0 7.0
+frame pterosaur NW air_attack 1 768 15510 81 72 40.0 96.0 -25.0 -27.0 -6.0 7.0
+frame pterosaur NW air_attack 2 850 15510 110 75 55.0 101.0 -28.0 -27.0 -9.0 5.0
+frame pterosaur NW air_attack 3 0 15604 98 82 46.0 103.0 -22.0 -29.0 -46.0 5.0
+frame pterosaur NW air_attack 4 99 15604 75 92 37.0 105.0 -14.0 -23.0 -37.0 37.0
+frame pterosaur NW air_attack 5 175 15604 68 85 31.0 103.0 -19.0 -27.0 -31.0 36.0
+frame pterosaur NW air_attack 6 244 15604 95 74 45.0 101.0 -28.0 -28.0 -45.0 5.0
+frame pterosaur NW air_attack 7 340 15604 104 74 51.0 99.0 -26.0 -27.0 -7.0 7.0
+frame pterosaur W air_attack 0 445 15604 43 74 23.0 96.0 -26.0 -23.0 2.0 14.0
+frame pterosaur W air_attack 1 489 15604 50 97 16.0 119.0 -23.0 -35.0 1.0 12.0
+frame pterosaur W air_attack 2 540 15604 74 89 38.0 112.0 -24.0 -25.0 -2.0 8.0
+frame pterosaur W air_attack 3 615 15604 71 69 35.0 92.0 -25.0 -24.0 0.0 7.0
+frame pterosaur W air_attack 4 687 15604 72 68 42.0 93.0 -44.0 -26.0 -3.0 29.0
+frame pterosaur W air_attack 5 760 15604 56 92 37.0 97.0 -33.0 -6.0 9.0 18.0
+frame pterosaur W air_attack 6 817 15604 43 88 33.0 96.0 -9.0 -11.0 -12.0 5.0
+frame pterosaur W air_attack 7 861 15604 43 73 31.0 97.0 -30.0 -25.0 -20.0 9.0
+frame pterosaur SW air_attack 0 905 15604 81 73 36.0 96.0 -26.0 -24.0 -4.0 8.0
+frame pterosaur SW air_attack 1 0 15702 77 78 32.0 102.0 -27.0 -25.0 -3.0 10.0
+frame pterosaur SW air_attack 2 78 15702 105 63 50.0 87.0 -27.0 -25.0 -8.0 6.0
+frame pterosaur SW air_attack 3 184 15702 88 71 44.0 93.0 -31.0 -23.0 -7.0 43.0
+frame pterosaur SW air_attack 4 273 15702 63 78 34.0 92.0 -27.0 -15.0 -34.0 28.0
+frame pterosaur SW air_attack 5 337 15702 64 75 34.0 96.0 -32.0 -22.0 -7.0 29.0
+frame pterosaur SW air_attack 6 402 15702 85 73 42.0 99.0 -30.0 -27.0 -6.0 42.0
+frame pterosaur SW air_attack 7 488 15702 94 75 43.0 100.0 -28.0 -26.0 -6.0 8.0
+frame pterosaur S air_special 0 583 15702 98 72 49.0 95.0 -24.0 -24.0 -7.0 6.0
+frame pterosaur S air_special 1 682 15702 95 66 47.0 86.0 -21.0 -21.0 -7.0 7.0
+frame pterosaur S air_special 2 778 15702 115 80 57.0 110.0 -31.0 -31.0 -8.0 7.0
+frame pterosaur S air_special 3 894 15702 100 87 50.0 119.0 -33.0 -33.0 -50.0 49.0
+frame pterosaur S air_special 4 0 15790 65 106 32.0 125.0 -20.0 -20.0 -32.0 32.0
+frame pterosaur S air_special 5 66 15790 76 93 38.0 121.0 -29.0 -30.0 -38.0 37.0
+frame pterosaur S air_special 6 143 15790 98 76 49.0 105.0 -30.0 -30.0 -49.0 48.0
+frame pterosaur S air_special 7 242 15790 112 73 55.0 97.0 -25.0 -25.0 -8.0 7.0
+frame pterosaur SE air_special 0 355 15790 81 73 44.0 96.0 -24.0 -26.0 -8.0 5.0
+frame pterosaur SE air_special 1 437 15790 79 76 42.0 96.0 -21.0 -24.0 -7.0 8.0
+frame pterosaur SE air_special 2 517 15790 105 83 58.0 112.0 -30.0 -31.0 -11.0 5.0
+frame pterosaur SE air_special 3 623 15790 91 90 50.0 119.0 -30.0 -35.0 -50.0 39.0
+frame pterosaur SE air_special 4 715 15790 68 105 35.0 124.0 -20.0 -31.0 -35.0 32.0
+frame pterosaur SE air_special 5 784 15790 63 99 31.0 122.0 -24.0 -36.0 -31.0 31.0
+frame pterosaur SE air_special 6 848 15790 82 78 42.0 106.0 -29.0 -31.0 -42.0 6.0
+frame pterosaur SE air_special 7 0 15897 95 75 51.0 99.0 -25.0 -28.0 -9.0 7.0
+frame pterosaur E air_special 0 96 15897 43 74 18.0 96.0 -23.0 -24.0 -14.0 -1.0
+frame pterosaur E air_special 1 140 15897 59 97 30.0 117.0 -33.0 -21.0 -7.0 2.0
+frame pterosaur E air_special 2 200 15897 49 91 41.0 116.0 -45.0 -26.0 -12.0 -3.0
+frame pterosaur E air_special 3 250 15897 46 79 40.0 104.0 -47.0 -26.0 -11.0 -4.0
+frame pterosaur E air_special 4 297 15897 45 77 35.0 103.0 -37.0 -27.0 -35.0 -2.0
+frame pterosaur E air_special 5 343 15897 32 97 22.0 107.0 -11.0 -30.0 -22.0 -12.0
+frame pterosaur E air_special 6 376 15897 33 91 10.0 101.0 -19.0 -11.0 -5.0 8.0
+frame pterosaur E air_special 7 410 15897 43 74 11.0 97.0 -24.0 -29.0 -7.0 19.0
+frame pterosaur NE air_special 0 454 15897 78 73 37.0 96.0 -26.0 -24.0 -7.0 6.0
+frame pterosaur NE air_special 1 533 15897 80 71 36.0 95.0 -26.0 -25.0 -5.0 8.0
+frame pterosaur NE air_special 2 614 15897 109 73 57.0 100.0 -30.0 -28.0 -8.0 5.0
+frame pterosaur NE air_special 3 724 15897 95 78 53.0 102.0 -32.0 -25.0 -8.0 41.0
+frame pterosaur NE air_special 4 820 15897 77 89 44.0 104.0 -26.0 -16.0 -44.0 32.0
+frame pterosaur NE air_special 5 898 15897 64 83 37.0 104.0 -28.0 -22.0 -37.0 26.0
+frame pterosaur NE air_special 6 0 15995 94 72 50.0 100.0 -30.0 -29.0 -7.0 43.0
+frame pterosaur NE air_special 7 95 15995 102 73 50.0 98.0 -27.0 -26.0 -7.0 7.0
+frame pterosaur N air_special 0 198 15995 98 72 49.0 95.0 -24.0 -24.0 -7.0 6.0
+frame pterosaur N air_special 1 297 15995 99 70 49.0 92.0 -23.0 -23.0 -7.0 6.0
+frame pterosaur N air_special 2 397 15995 113 90 56.0 115.0 -26.0 -26.0 -8.0 8.0
+frame pterosaur N air_special 3 511 15995 107 94 53.0 122.0 -29.0 -29.0 -53.0 53.0
+frame pterosaur N air_special 4 619 15995 90 102 45.0 124.0 -23.0 -23.0 -45.0 44.0
+frame pterosaur N air_special 5 710 15995 69 105 34.0 127.0 -23.0 -25.0 -34.0 34.0
+frame pterosaur N air_special 6 780 15995 93 84 46.0 111.0 -28.0 -28.0 -46.0 46.0
+frame pterosaur N air_special 7 874 15995 113 74 56.0 99.0 -26.0 -26.0 -7.0 6.0
+frame pterosaur NW air_special 0 0 16101 78 73 40.0 96.0 -24.0 -25.0 -6.0 7.0
+frame pterosaur NW air_special 1 79 16101 80 71 43.0 95.0 -25.0 -25.0 -8.0 5.0
+frame pterosaur NW air_special 2 160 16101 109 73 51.0 100.0 -28.0 -30.0 -5.0 8.0
+frame pterosaur NW air_special 3 270 16101 95 78 41.0 102.0 -25.0 -32.0 -41.0 8.0
+frame pterosaur NW air_special 4 366 16101 77 89 32.0 104.0 -16.0 -26.0 -32.0 44.0
+frame pterosaur NW air_special 5 444 16101 64 83 26.0 104.0 -22.0 -28.0 -26.0 37.0
+frame pterosaur NW air_special 6 509 16101 94 72 43.0 100.0 -29.0 -30.0 -43.0 7.0
+frame pterosaur NW air_special 7 604 16101 102 73 51.0 98.0 -26.0 -27.0 -7.0 7.0
+frame pterosaur W air_special 0 707 16101 43 74 24.0 96.0 -25.0 -23.0 1.0 14.0
+frame pterosaur W air_special 1 751 16101 59 97 28.0 117.0 -21.0 -33.0 -2.0 7.0
+frame pterosaur W air_special 2 811 16101 49 91 7.0 116.0 -26.0 -44.0 3.0 12.0
+frame pterosaur W air_special 3 861 16101 46 79 5.0 104.0 -26.0 -44.0 4.0 11.0
+frame pterosaur W air_special 4 908 16101 45 77 9.0 103.0 -27.0 -31.0 2.0 35.0
+frame pterosaur W air_special 5 954 16101 32 97 9.0 107.0 -30.0 -11.0 12.0 22.0
+frame pterosaur W air_special 6 987 16101 33 91 22.0 101.0 -11.0 -18.0 -8.0 5.0
+frame pterosaur W air_special 7 0 16199 43 74 31.0 97.0 -29.0 -24.0 -19.0 7.0
+frame pterosaur SW air_special 0 44 16199 81 73 36.0 96.0 -26.0 -24.0 -5.0 8.0
+frame pterosaur SW air_special 1 126 16199 79 76 36.0 96.0 -24.0 -21.0 -8.0 7.0
+frame pterosaur SW air_special 2 206 16199 105 83 46.0 112.0 -32.0 -30.0 -5.0 11.0
+frame pterosaur SW air_special 3 312 16199 91 90 40.0 119.0 -36.0 -30.0 -39.0 50.0
+frame pterosaur SW air_special 4 404 16199 68 105 32.0 124.0 -31.0 -20.0 -32.0 35.0
+frame pterosaur SW air_special 5 473 16199 63 99 31.0 122.0 -36.0 -24.0 -31.0 31.0
+frame pterosaur SW air_special 6 537 16199 82 78 39.0 106.0 -31.0 -29.0 -6.0 42.0
+frame pterosaur SW air_special 7 620 16199 95 75 43.0 99.0 -28.0 -25.0 -7.0 9.0
+frame pterosaur S air_work 0 716 16199 94 73 46.0 95.0 -24.0 -23.0 -7.0 6.0
+frame pterosaur S air_work 1 811 16199 69 82 34.0 102.0 -22.0 -21.0 -8.0 7.0
+frame pterosaur S air_work 2 881 16199 103 70 52.0 96.0 -27.0 -27.0 -8.0 7.0
+frame pterosaur S air_work 3 0 16305 47 80 23.0 102.0 -23.0 -23.0 -10.0 9.0
+frame pterosaur S air_work 4 48 16305 51 77 25.0 105.0 -29.0 -30.0 -12.0 11.0
+frame pterosaur S air_work 5 100 16305 62 75 30.0 104.0 -30.0 -30.0 -7.0 7.0
+frame pterosaur S air_work 6 163 16305 84 74 42.0 100.0 -27.0 -27.0 -7.0 7.0
+frame pterosaur S air_work 7 248 16305 102 73 51.0 97.0 -25.0 -25.0 -7.0 7.0
+frame pterosaur SE air_work 0 351 16305 77 74 43.0 96.0 -23.0 -26.0 -8.0 4.0
+frame pterosaur SE air_work 1 429 16305 58 85 35.0 105.0 -21.0 -23.0 -9.0 5.0
+frame pterosaur SE air_work 2 488 16305 87 73 47.0 98.0 -26.0 -29.0 -47.0 6.0
+frame pterosaur SE air_work 3 576 16305 45 75 22.0 104.0 -30.0 -33.0 -16.0 15.0
+frame pterosaur SE air_work 4 622 16305 51 74 26.0 106.0 -33.0 -34.0 -20.0 15.0
+frame pterosaur SE air_work 5 674 16305 64 77 33.0 106.0 -30.0 -33.0 -8.0 6.0
+frame pterosaur SE air_work 6 739 16305 81 77 45.0 102.0 -26.0 -29.0 -8.0 6.0
+frame pterosaur SE air_work 7 821 16305 86 75 47.0 98.0 -24.0 -27.0 -8.0 6.0
+frame pterosaur E air_work 0 908 16305 38 73 14.0 96.0 -24.0 -25.0 -8.0 -2.0
+frame pterosaur E air_work 1 947 16305 45 84 21.0 105.0 -22.0 -22.0 -11.0 -2.0
+frame pterosaur E air_work 2 0 16391 35 93 11.0 100.0 -10.0 -8.0 -2.0 6.0
+frame pterosaur E air_work 3 36 16391 35 74 11.0 105.0 -34.0 -32.0 -8.0 17.0
+frame pterosaur E air_work 4 72 16391 35 75 11.0 108.0 -35.0 -34.0 -8.0 14.0
+frame pterosaur E air_work 5 108 16391 35 79 11.0 107.0 -32.0 -29.0 -8.0 6.0
+frame pterosaur E air_work 6 144 16391 35 88 11.0 103.0 -16.0 -33.0 -9.0 -3.0
+frame pterosaur E air_work 7 180 16391 37 81 13.0 100.0 -20.0 -30.0 -13.0 -2.0
+frame pterosaur NE air_work 0 218 16391 78 74 37.0 96.0 -25.0 -23.0 -7.0 6.0
+frame pterosaur NE air_work 1 297 16391 55 78 26.0 98.0 -23.0 -21.0 -7.0 6.0
+frame pterosaur NE air_work 2 353 16391 87 71 40.0 97.0 -28.0 -27.0 -7.0 46.0
+frame pterosaur NE air_work 3 441 16391 41 77 15.0 103.0 -28.0 -27.0 -7.0 15.0
+frame pterosaur NE air_work 4 483 16391 42 79 15.0 107.0 -29.0 -29.0 -7.0 16.0
+frame pterosaur NE air_work 5 526 16391 61 76 27.0 106.0 -32.0 -31.0 -26.0 29.0
+frame pterosaur NE air_work 6 588 16391 77 76 37.0 102.0 -28.0 -27.0 -7.0 6.0
+frame pterosaur NE air_work 7 666 16391 84 74 40.0 98.0 -26.0 -25.0 -7.0 6.0
+frame pterosaur N air_work 0 751 16391 97 72 48.0 95.0 -24.0 -24.0 -7.0 6.0
+frame pterosaur N air_work 1 849 16391 67 79 33.0 99.0 -22.0 -21.0 -7.0 6.0
+frame pterosaur N air_work 2 0 16485 108 70 54.0 96.0 -27.0 -27.0 -7.0 6.0
+frame pterosaur N air_work 3 109 16485 45 82 22.0 102.0 -21.0 -21.0 -10.0 9.0
+frame pterosaur N air_work 4 155 16485 47 80 24.0 105.0 -26.0 -26.0 -12.0 12.0
+frame pterosaur N air_work 5 203 16485 62 75 30.0 104.0 -30.0 -30.0 -27.0 28.0
+frame pterosaur N air_work 6 266 16485 89 75 44.0 101.0 -27.0 -27.0 -7.0 6.0
+frame pterosaur N air_work 7 356 16485 106 73 53.0 97.0 -25.0 -25.0 -7.0 6.0
+frame pterosaur NW air_work 0 463 16485 78 74 40.0 96.0 -23.0 -23.0 -6.0 7.0
+frame pterosaur NW air_work 1 542 16485 55 78 28.0 98.0 -21.0 -22.0 -6.0 7.0
+frame pterosaur NW air_work 2 598 16485 87 71 46.0 97.0 -27.0 -27.0 -46.0 7.0
+frame pterosaur NW air_work 3 686 16485 41 77 25.0 103.0 -28.0 -27.0 -15.0 7.0
+frame pterosaur NW air_work 4 728 16485 42 79 26.0 107.0 -30.0 -29.0 -16.0 7.0
+frame pterosaur NW air_work 5 771 16485 61 76 33.0 106.0 -31.0 -32.0 -29.0 26.0
+frame pterosaur NW air_work 6 833 16485 77 76 39.0 102.0 -27.0 -28.0 -6.0 7.0
+frame pterosaur NW air_work 7 911 16485 84 74 43.0 98.0 -25.0 -26.0 -6.0 7.0
+frame pterosaur W air_work 0 0 16568 38 73 23.0 96.0 -27.0 -24.0 2.0 8.0
+frame pterosaur W air_work 1 39 16568 45 84 23.0 105.0 -23.0 -22.0 2.0 11.0
+frame pterosaur W air_work 2 85 16568 35 93 23.0 100.0 -9.0 -8.0 -6.0 2.0
+frame pterosaur W air_work 3 121 16568 35 74 23.0 105.0 -32.0 -34.0 -17.0 8.0
+frame pterosaur W air_work 4 157 16568 35 75 23.0 108.0 -34.0 -35.0 -14.0 8.0
+frame pterosaur W air_work 5 193 16568 35 79 23.0 107.0 -29.0 -31.0 -6.0 8.0
+frame pterosaur W air_work 6 229 16568 35 88 23.0 103.0 -41.0 -16.0 3.0 9.0
+frame pterosaur W air_work 7 265 16568 37 81 23.0 100.0 -44.0 -20.0 2.0 13.0
+frame pterosaur SW air_work 0 303 16568 77 74 33.0 96.0 -26.0 -23.0 -4.0 8.0
+frame pterosaur SW air_work 1 381 16568 58 85 22.0 105.0 -23.0 -21.0 -5.0 9.0
+frame pterosaur SW air_work 2 440 16568 87 73 39.0 98.0 -29.0 -26.0 -6.0 47.0
+frame pterosaur SW air_work 3 528 16568 45 75 22.0 104.0 -33.0 -30.0 -15.0 16.0
+frame pterosaur SW air_work 4 574 16568 51 74 24.0 106.0 -34.0 -33.0 -15.0 20.0
+frame pterosaur SW air_work 5 626 16568 64 77 30.0 106.0 -33.0 -30.0 -6.0 8.0
+frame pterosaur SW air_work 6 691 16568 81 77 35.0 102.0 -29.0 -26.0 -6.0 8.0
+frame pterosaur SW air_work 7 773 16568 86 75 38.0 98.0 -27.0 -24.0 -6.0 8.0
+frame pterosaur S air_death 0 860 16568 98 72 49.0 95.0 -24.0 -24.0 -7.0 6.0
+frame pterosaur S air_death 1 0 16662 93 75 46.0 98.0 -24.0 -24.0 -7.0 6.0
+frame pterosaur S air_death 2 94 16662 90 72 44.0 95.0 -24.0 -24.0 -7.0 6.0
+frame pterosaur S air_death 3 185 16662 90 73 44.0 97.0 -26.0 -25.0 -7.0 6.0
+frame pterosaur S air_death 4 276 16662 89 71 44.0 97.0 -27.0 -28.0 -7.0 6.0
+frame pterosaur S air_death 5 366 16662 88 68 43.0 97.0 -30.0 -30.0 -5.0 5.0
+frame pterosaur S air_death 6 455 16662 82 69 42.0 99.0 -31.0 -31.0 -6.0 4.0
+frame pterosaur S air_death 7 538 16662 1 1 58.0 127.0 0 0 0 0
+frame pterosaur SE air_death 0 540 16662 81 73 44.0 96.0 -24.0 -26.0 -8.0 4.0
+frame pterosaur SE air_death 1 622 16662 81 73 44.0 96.0 -24.0 -25.0 -8.0 4.0
+frame pterosaur SE air_death 2 704 16662 97 73 51.0 97.0 -25.0 -27.0 -8.0 4.0
+frame pterosaur SE air_death 3 802 16662 98 74 53.0 98.0 -25.0 -27.0 -9.0 3.0
+frame pterosaur SE air_death 4 901 16662 97 74 53.0 99.0 -26.0 -28.0 -10.0 3.0
+frame pterosaur SE air_death 5 0 16738 85 72 46.0 98.0 -27.0 -32.0 -10.0 1.0
+frame pterosaur SE air_death 6 86 16738 83 71 45.0 99.0 -29.0 -31.0 -8.0 0.0
+frame pterosaur SE air_death 7 170 16738 58 29 46.0 79.0 -51.0 -57.0 -46.0 -46.0
+frame pterosaur E air_death 0 229 16738 74 77 49.0 101.0 -25.0 -26.0 -8.0 -2.0
+frame pterosaur E air_death 1 304 16738 84 73 42.0 97.0 -25.0 -36.0 -42.0 41.0
+frame pterosaur E air_death 2 389 16738 86 73 40.0 97.0 -25.0 -26.0 -40.0 45.0
+frame pterosaur E air_death 3 476 16738 57 73 35.0 97.0 -25.0 -42.0 -8.0 -2.0
+frame pterosaur E air_death 4 534 16738 57 72 35.0 97.0 -26.0 -28.0 -8.0 -2.0
+frame pterosaur E air_death 5 592 16738 54 72 35.0 98.0 -27.0 -37.0 -8.0 -2.0
+frame pterosaur E air_death 6 647 16738 55 72 36.0 97.0 -26.0 -38.0 -7.0 -5.0
+frame pterosaur E air_death 7 703 16738 41 51 32.0 97.0 -47.0 -75.0 -7.0 -7.0
+frame pterosaur NE air_death 0 745 16738 78 73 37.0 96.0 -25.0 -24.0 -7.0 6.0
+frame pterosaur NE air_death 1 824 16738 78 74 37.0 97.0 -26.0 -24.0 -8.0 7.0
+frame pterosaur NE air_death 2 903 16738 84 74 40.0 97.0 -25.0 -24.0 -8.0 7.0
+frame pterosaur NE air_death 3 0 16816 83 73 40.0 97.0 -27.0 -25.0 -7.0 6.0
+frame pterosaur NE air_death 4 84 16816 82 74 39.0 98.0 -27.0 -25.0 -7.0 6.0
+frame pterosaur NE air_death 5 167 16816 80 73 38.0 99.0 -31.0 -27.0 -7.0 6.0
+frame pterosaur NE air_death 6 248 16816 76 72 35.0 99.0 -32.0 -28.0 -5.0 5.0
+frame pterosaur NE air_death 7 325 16816 49 55 23.0 83.0 -42.0 -29.0 2.0 3.0
+frame pterosaur N air_death 0 375 16816 104 72 52.0 97.0 -26.0 -26.0 -11.0 9.0
+frame pterosaur N air_death 1 480 16816 96 84 48.0 99.0 -16.0 -16.0 -48.0 47.0
+frame pterosaur N air_death 2 577 16816 96 86 48.0 100.0 -15.0 -15.0 -48.0 47.0
+frame pterosaur N air_death 3 674 16816 96 86 48.0 103.0 -18.0 -19.0 -48.0 47.0
+frame pterosaur N air_death 4 771 16816 88 82 44.0 106.0 -25.0 -25.0 -44.0 43.0
+frame pterosaur N air_death 5 860 16816 85 77 42.0 104.0 -28.0 -28.0 -42.0 42.0
+frame pterosaur N air_death 6 0 16903 84 69 42.0 99.0 -31.0 -32.0 -42.0 41.0
+frame pterosaur N air_death 7 85 16903 1 1 58.0 127.0 0 0 0 0
+frame pterosaur NW air_death 0 87 16903 78 73 40.0 96.0 -24.0 -24.0 -6.0 7.0
+frame pterosaur NW air_death 1 166 16903 78 74 40.0 97.0 -24.0 -24.0 -7.0 8.0
+frame pterosaur NW air_death 2 245 16903 84 74 43.0 97.0 -24.0 -24.0 -7.0 8.0
+frame pterosaur NW air_death 3 330 16903 83 73 42.0 97.0 -25.0 -26.0 -6.0 7.0
+frame pterosaur NW air_death 4 414 16903 82 74 42.0 98.0 -25.0 -26.0 -6.0 7.0
+frame pterosaur NW air_death 5 497 16903 80 73 41.0 99.0 -27.0 -28.0 -6.0 7.0
+frame pterosaur NW air_death 6 578 16903 76 72 40.0 99.0 -28.0 -32.0 -5.0 5.0
+frame pterosaur NW air_death 7 655 16903 49 55 25.0 83.0 -29.0 -42.0 -3.0 -2.0
+frame pterosaur W air_death 0 705 16903 74 77 24.0 101.0 -28.0 -25.0 2.0 8.0
+frame pterosaur W air_death 1 780 16903 84 73 41.0 97.0 -36.0 -25.0 -41.0 42.0
+frame pterosaur W air_death 2 865 16903 86 73 45.0 97.0 -28.0 -25.0 -45.0 40.0
+frame pterosaur W air_death 3 952 16903 57 73 21.0 97.0 -43.0 -25.0 2.0 8.0
+frame pterosaur W air_death 4 0 16981 57 72 21.0 97.0 -44.0 -26.0 2.0 8.0
+frame pterosaur W air_death 5 58 16981 54 72 18.0 98.0 -50.0 -27.0 2.0 8.0
+frame pterosaur W air_death 6 113 16981 55 72 18.0 97.0 -38.0 -26.0 5.0 7.0
+frame pterosaur W air_death 7 169 16981 41 51 8.0 97.0 -75.0 -47.0 7.0 7.0
+frame pterosaur SW air_death 0 211 16981 81 73 36.0 96.0 -26.0 -24.0 -4.0 8.0
+frame pterosaur SW air_death 1 293 16981 81 73 36.0 96.0 -25.0 -24.0 -4.0 8.0
+frame pterosaur SW air_death 2 375 16981 97 73 45.0 97.0 -27.0 -25.0 -4.0 8.0
+frame pterosaur SW air_death 3 473 16981 98 74 44.0 98.0 -27.0 -25.0 -3.0 9.0
+frame pterosaur SW air_death 4 572 16981 97 74 43.0 99.0 -28.0 -26.0 -3.0 10.0
+frame pterosaur SW air_death 5 670 16981 85 72 38.0 98.0 -32.0 -27.0 -1.0 10.0
+frame pterosaur SW air_death 6 756 16981 83 71 37.0 99.0 -31.0 -29.0 0.0 8.0
+frame pterosaur SW air_death 7 840 16981 58 29 11.0 79.0 -57.0 -51.0 46.0 46.0
+effect pterosaur shot 0 899 16981 9 3 5.0 2.0
+effect pterosaur shot 1 909 16981 7 5 4.0 3.0
+effect pterosaur shot 2 917 16981 7 7 4.0 4.0
+effect pterosaur shot 3 925 16981 5 7 3.0 4.0
+effect pterosaur shot 4 931 16981 3 9 2.0 5.0
+effect pterosaur shot 5 935 16981 5 7 3.0 4.0
+effect pterosaur shot 6 941 16981 7 7 4.0 4.0
+effect pterosaur shot 7 949 16981 7 5 4.0 3.0
+effect pterosaur shot 8 957 16981 9 3 5.0 2.0
+effect pterosaur shot 9 967 16981 7 5 4.0 3.0
+effect pterosaur shot 10 975 16981 7 7 4.0 4.0
+effect pterosaur shot 11 983 16981 5 7 3.0 4.0
+effect pterosaur shot 12 989 16981 3 9 2.0 5.0
+effect pterosaur shot 13 993 16981 5 7 3.0 4.0
+effect pterosaur shot 14 999 16981 7 7 4.0 4.0
+effect pterosaur shot 15 1007 16981 7 5 4.0 3.0
+effect pterosaur hit 0 1015 16981 5 5 3.0 15.0
+effect pterosaur hit 1 0 17056 5 5 3.0 15.0
+icon pterosaur air 6 17056 48 48
+prop patch 55 17056 28 30 14.0 31.0

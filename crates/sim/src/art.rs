@@ -8,9 +8,21 @@
 //! a shot leaves at its launch frame and does its damage when its projectile arrives,
 //! flying as the projectile's art says. It isn't priced in points.
 //!
-//! The timing comes from the skin set's manifests (`art/beetles/*.toml`, laid out in
-//! `design/sprite-format.md`). Buildings have no art yet, so their attacks land at once,
-//! as before.
+//! The timing comes from the skin sets' manifests (`art/beetles/*.toml` and
+//! `art/dinosaurs/*.toml`, laid out in `design/sprite-format.md`). Buildings have no art
+//! yet, so their attacks land at once, as before.
+//!
+//! **Beams, bursts and pairs** (the dinosaurs': the raptor's eye beam, the ostrich's wing
+//! bursts, the pterosaur's paired eye bolts). *Claude's choices* (2026-12-12):
+//! - a beam does its damage as it leaves, as fast as anything can fly (Henry's "laser
+//!   beams"); the sim keeps it a while after (`combat::Beam`) only so it can be drawn;
+//! - a burst or pairs split the attack's damage evenly across their projectiles, each
+//!   doing its share when it arrives, so the attack does in all what its numbers say. A
+//!   burst throws `rate` a tick from the start of its launch frame to the end of frame
+//!   `until`, as the animation plays (fewer when it plays faster to fit); pairs throw two at
+//!   once at each launch frame. Its effects (poison, slow, weaken) come with the first
+//!   projectile only, so a burst doesn't stack them for every pellet; and a projectile called
+//!   off because its target is gone calls off the rest of its attack too.
 //!
 //! **A unit's sprite sets its size too.** Henry, 2026-12-11: "move to radius-per-unit",
 //! decided by "The sprite", "about 2/3rds of the drawn body ... (The circle covers the bulk
@@ -30,15 +42,23 @@ use toml::Value;
 use crate::data::AttackType;
 use crate::world::TICKS_PER_SECOND;
 
-const MANIFESTS: [(&str, &str); 8] = [
+/// Every manifest: the unit forms, in the order the army builder offers them, then the
+/// projectiles.
+const MANIFESTS: [(&str, &str); 14] = [
     ("beetle1", include_str!("../../../art/beetles/beetle1.toml")),
     ("beetle1_air", include_str!("../../../art/beetles/beetle1_air.toml")),
     ("beetle2", include_str!("../../../art/beetles/beetle2.toml")),
     ("beetle2_air", include_str!("../../../art/beetles/beetle2_air.toml")),
     ("megabeast", include_str!("../../../art/beetles/megabeast.toml")),
+    ("ostrich", include_str!("../../../art/dinosaurs/ostrich.toml")),
+    ("raptor", include_str!("../../../art/dinosaurs/raptor.toml")),
+    ("pterosaur_air", include_str!("../../../art/dinosaurs/pterosaur_air.toml")),
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
     ("stone", include_str!("../../../art/beetles/stone.toml")),
+    ("beam", include_str!("../../../art/dinosaurs/beam.toml")),
+    ("pellet", include_str!("../../../art/dinosaurs/pellet.toml")),
+    ("bolt", include_str!("../../../art/dinosaurs/bolt.toml")),
 ];
 
 /// The facings a manifest draws, in its order; the west side is the east side flipped.
@@ -49,12 +69,30 @@ const DRAWN: [&str; 5] = ["S", "SE", "E", "NE", "N"];
 pub enum Flight {
     /// Arcing, in the air this many ticks whatever the distance (the Megabeast's crystal).
     Lobbed { ticks: u32 },
-    /// Straight at the target, this many pixels a tick (the 2x2's horn, the 1x1's stone).
+    /// Straight at the target, this many pixels a tick (the 2x2's horn, the 1x1's stone, the
+    /// ostrich's pellets, the pterosaur's bolts).
     Straight { px_per_tick: u32 },
+    /// A beam (the raptor's eye beam): it reaches its target as it leaves. It shows for
+    /// `hold` ticks, then fades for `fade`.
+    Beam { hold: u32, fade: u32 },
 }
 
-/// One attack animation: how long it is, and the frame its hit lands or its shot leaves
-/// at, by drawn facing.
+/// How many projectiles an attack throws, and when.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Volley {
+    /// One, at its launch frame (or none, for a hit).
+    #[default]
+    One,
+    /// A burst (the ostrich's pellets): from the start of the launch frame to the end of
+    /// frame `until`, `rate_milli` thousandths of a projectile a tick (1500: one, then two,
+    /// by turns), each striking up to `spread` px from the spot as drawn.
+    Burst { until: u32, rate_milli: u32, spread: u32 },
+    /// Pairs (the pterosaur's eyes): two at once at each of these frames.
+    Pairs { frames: Vec<u32> },
+}
+
+/// One attack animation: how long it is, and the frame its hit lands or its (first) shot
+/// leaves at, by drawn facing.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Swing {
     pub frames: u32,
@@ -62,6 +100,8 @@ pub struct Swing {
     pub at: [u32; 5],
     /// The projectile it throws, by name, and how it flies.
     pub projectile: Option<(String, Flight)>,
+    /// How many it throws, and when.
+    pub volley: Volley,
 }
 
 /// A unit form: its name, whether it flies, its twin in the other medium, its circle,
@@ -117,7 +157,7 @@ pub const DEFAULT: &str = "beetle1";
 /// Every form a unit can be drawn as.
 pub fn forms() -> &'static [Form] {
     static FORMS: OnceLock<Vec<Form>> = OnceLock::new();
-    FORMS.get_or_init(|| read().expect("the beetle manifests read"))
+    FORMS.get_or_init(|| read().expect("the skin sets' manifests read"))
 }
 
 fn manifest(name: &str) -> Result<Value, String> {
@@ -132,7 +172,11 @@ fn num(v: &Value, key: &str) -> Option<u32> {
 /// The forms' attack animations, from their manifests.
 pub fn read() -> Result<Vec<Form>, String> {
     let mut out = Vec::new();
-    for name in ["beetle1", "beetle1_air", "beetle2", "beetle2_air", "megabeast"] {
+    for (name, text) in MANIFESTS {
+        // The projectiles are read with the forms that throw them.
+        if text.parse::<Value>().map_err(|e| format!("{name}: {e}"))?.get("kind").and_then(Value::as_str) == Some("projectile") {
+            continue;
+        }
         let m = manifest(name)?;
         let air = match m.get("form").and_then(Value::as_str) {
             Some("ground") => false,
@@ -146,8 +190,10 @@ pub fn read() -> Result<Vec<Form>, String> {
             let Some(a) = m.get(anim) else { continue };
             let frames = num(a, "frames").ok_or(format!("{name} {anim}: frames"))?;
             let fps = num(a, "fps").ok_or(format!("{name} {anim}: fps"))?;
-            // The strike frame, the launch frame (one, or one per facing), or halfway.
+            // The strike frame, the launch frame (one, one per facing, or a list for pairs), or
+            // halfway.
             let key = if anim == "melee" { "strike" } else { "launch" };
+            let mut volley = Volley::One;
             let at = match a.get(key) {
                 Some(Value::Integer(n)) => [*n as u32; 5],
                 Some(Value::Table(t)) => {
@@ -157,22 +203,34 @@ pub fn read() -> Result<Vec<Form>, String> {
                     }
                     at
                 }
+                Some(Value::Array(list)) if key == "launch" => {
+                    let frames: Vec<u32> = list.iter().map(|v| v.as_integer().map(|n| n as u32)).collect::<Option<_>>().ok_or(format!("{name} {anim}: {key}"))?;
+                    let first = *frames.first().ok_or(format!("{name} {anim}: no {key} frames"))?;
+                    volley = Volley::Pairs { frames };
+                    [first; 5]
+                }
                 _ if anim == "special" => [frames / 2; 5],
                 _ => return Err(format!("{name} {anim}: {key}")),
             };
+            if let Some(until) = num(a, "until") {
+                let rate = a.get("rate").and_then(|v| v.as_float().or(v.as_integer().map(|n| n as f64))).filter(|&r| r > 0.0).ok_or(format!("{name} {anim}: rate"))?;
+                let spread = a.get("spread").and_then(|v| v.as_float().or(v.as_integer().map(|n| n as f64))).unwrap_or(0.0);
+                volley = Volley::Burst { until, rate_milli: (rate * 1000.0).round() as u32, spread: spread.round() as u32 };
+            }
             let projectile = match a.get("projectile").and_then(Value::as_str) {
                 Some(p) => {
                     let pm = manifest(p)?;
                     let flight = match pm.get("flight").and_then(Value::as_str) {
                         Some("lobbed") => Flight::Lobbed { ticks: num(&pm, "ticks").ok_or(format!("{p}: ticks"))? },
                         Some("straight") => Flight::Straight { px_per_tick: num(&pm, "speed").ok_or(format!("{p}: speed"))? },
+                        Some("beam") => Flight::Beam { hold: num(&pm, "hold").ok_or(format!("{p}: hold"))?, fade: num(&pm, "fade").unwrap_or(0) },
                         other => return Err(format!("{p}: flight {other:?}")),
                     };
                     Some((p.to_string(), flight))
                 }
                 None => None,
             };
-            *slot = Some(Swing { frames, fps, at, projectile });
+            *slot = Some(Swing { frames, fps, at, projectile, volley });
         }
         out.push(form);
     }
@@ -200,19 +258,50 @@ impl Swing {
     /// unit that attacks every `cooldown` ticks: an animation longer than that plays faster
     /// to fit.
     pub fn ticks_to(&self, facing: usize, cooldown: u32) -> u32 {
+        self.tick_of(self.at[facing], cooldown)
+    }
+
+    /// Ticks from the start of the animation to the start of a frame, played as `ticks_to`
+    /// plays it.
+    fn tick_of(&self, frame: u32, cooldown: u32) -> u32 {
         let tps = TICKS_PER_SECOND;
-        let at = (self.at[facing] * tps * 2 + self.fps) / (2 * self.fps);
+        let at = (frame * tps * 2 + self.fps) / (2 * self.fps);
         let whole = (self.frames * tps).div_ceil(self.fps);
         if cooldown > 0 && cooldown < whole { at * cooldown / whole } else { at }
+    }
+
+    /// Ticks from the start of the animation to each of its hits or shots, in order: one at
+    /// its strike or launch frame; a burst's, `rate` a tick from the start of its launch frame
+    /// to the end of frame `until`; or two at once at each frame of pairs.
+    pub fn releases(&self, facing: usize, cooldown: u32) -> Vec<u32> {
+        match &self.volley {
+            Volley::One => vec![self.ticks_to(facing, cooldown)],
+            Volley::Pairs { frames } => frames.iter().flat_map(|&f| [self.tick_of(f, cooldown); 2]).collect(),
+            Volley::Burst { until, rate_milli, .. } => {
+                let start = self.ticks_to(facing, cooldown);
+                let end = self.tick_of(until + 1, cooldown).max(start + 1);
+                let mut out = Vec::new();
+                for (i, t) in (start..end).enumerate() {
+                    // By the end of each tick, as many as the rate makes it, whole.
+                    let (before, by) = (i as u64 * *rate_milli as u64 / 1000, (i as u64 + 1) * *rate_milli as u64 / 1000);
+                    out.extend(std::iter::repeat_n(t, (by - before) as usize));
+                }
+                if out.is_empty() {
+                    out.push(start);
+                }
+                out
+            }
+        }
     }
 }
 
 impl Flight {
-    /// Ticks in the air over a distance in pixels.
+    /// Ticks in the air over a distance in pixels: none for a beam.
     pub fn ticks(&self, px: i64) -> u32 {
         match *self {
             Flight::Lobbed { ticks } => ticks,
             Flight::Straight { px_per_tick } => (px.max(0) as u64).div_ceil(px_per_tick.max(1) as u64).max(1) as u32,
+            Flight::Beam { .. } => 0,
         }
     }
 }
@@ -224,7 +313,8 @@ mod tests {
     #[test]
     fn the_beetles_say_when_their_attacks_land() {
         let forms = read().unwrap();
-        assert_eq!(forms.len(), 5);
+        let names: Vec<&str> = forms.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["beetle1", "beetle1_air", "beetle2", "beetle2_air", "megabeast", "ostrich", "raptor", "pterosaur_air"]);
         // The 1x1 strikes at frame 4 of 8 at 10 a second: 0.4 s, 10 ticks.
         let b1 = form("beetle1", false);
         assert_eq!(b1.melee.as_ref().unwrap().ticks_to(0, 100), 10);
@@ -245,6 +335,41 @@ mod tests {
         assert_eq!(b1.special.as_ref().unwrap().ticks_to(0, 100), 10);
         // An attack every 8 ticks plays the 20-tick swing faster: 10 * 8 / 20.
         assert_eq!(b1.melee.as_ref().unwrap().ticks_to(0, 8), 4);
+        // Each throws one at a time.
+        assert_eq!(r.releases(0, 100), [12]);
+        assert_eq!(h.releases(4, 100), [0]);
+    }
+
+    /// The dinosaurs' beam, burst and pairs.
+    #[test]
+    fn the_dinosaurs_beam_burst_and_pair() {
+        // The raptor's eye beam leaves at frame 2 facing south and 1 the other ways, and
+        // reaches its target as it leaves; it shows 7 ticks and fades for 2.
+        let beam = form("raptor", false).ranged.as_ref().unwrap();
+        assert_eq!(beam.projectile, Some(("beam".into(), Flight::Beam { hold: 7, fade: 2 })));
+        assert_eq!((beam.releases(0, 100), beam.releases(2, 100)), (vec![5], vec![2]));
+        assert_eq!(Flight::Beam { hold: 7, fade: 2 }.ticks(300), 0);
+        // Its katana lands at frame 4 facing south.
+        assert_eq!(form("raptor", false).melee.as_ref().unwrap().ticks_to(0, 100), 10);
+        // The ostrich's pellets leave from the start of frame 1 (tick 2) to the end of frame
+        // 5 (tick 14), one, then two, by turns: 18, at 32 px a tick.
+        let burst = form("ostrich", false).ranged.as_ref().unwrap();
+        assert_eq!(burst.volley, Volley::Burst { until: 5, rate_milli: 1500, spread: 7 });
+        assert_eq!(burst.projectile, Some(("pellet".into(), Flight::Straight { px_per_tick: 32 })));
+        let r = burst.releases(0, 100);
+        assert_eq!(r.len(), 18);
+        assert_eq!(&r[..6], [2, 3, 3, 4, 5, 5]);
+        assert_eq!(*r.last().unwrap(), 13);
+        // Played twice as fast, it lasts half as long, at the same rate: 6 ticks, 9 pellets.
+        let fast = burst.releases(0, 10);
+        assert_eq!((fast[0], fast.len(), *fast.last().unwrap()), (1, 9, 6));
+        // The pterosaur never lands: it's a flier alone. Its bolts leave both eyes at once at
+        // frames 3 and 5.
+        assert_eq!(find("pterosaur_air", false), None);
+        let pairs = form("pterosaur_air", true).ranged.as_ref().unwrap();
+        assert_eq!(pairs.volley, Volley::Pairs { frames: vec![3, 5] });
+        assert_eq!(pairs.releases(0, 100), [7, 7, 12, 12]);
+        assert_eq!(pairs.projectile, Some(("bolt".into(), Flight::Straight { px_per_tick: 32 })));
     }
 
     /// A unit's sprite names its form, the flying twin for a flier and the ground twin for a
@@ -258,6 +383,13 @@ mod tests {
         assert_eq!(radius("beetle2", false), Some(("beetle2", 19)));
         assert_eq!(radius("beetle2_air", true), Some(("beetle2_air", 31)));
         assert_eq!(radius("megabeast", false), Some(("megabeast", 31)));
+        assert_eq!(radius("ostrich", false), Some(("ostrich", 12)));
+        assert_eq!(radius("raptor", false), Some(("raptor", 12)));
+        assert_eq!(radius("pterosaur_air", true), Some(("pterosaur_air", 26)));
+        // A walker can't be the pterosaur, nor a flier the ostrich: drawn as the 1x1.
+        assert_eq!(radius("pterosaur_air", false), None);
+        assert_eq!(radius("ostrich", true), None);
+        assert_eq!(form("pterosaur_air", false).name, "beetle1");
         // The Megabeast doesn't fly, and an unknown sprite is none: drawn as the 1x1.
         assert_eq!(radius("megabeast", true), None);
         assert_eq!(radius("nothing", false), None);

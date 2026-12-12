@@ -90,7 +90,8 @@ A TOML file, like the game's data in `data/`.
     - `rate`: how many leave a tick (1.5: one, then two, by turns);
     - `from_other`: a second place, as `from`, and they leave from `from` and `from_other` by turns, `from` first (its two wing tips);
     - `spread`: each strikes up to this many px from the strike spot, scattered as the game likes.
-  - **Pairs** (the pterosaur's eyes): `launch` is a list of frames, `[3, 5]`, and a pair leaves at each, one from `from` and one from `from_other` at once. Each of those has, by facing, a list of `[dx, dy, height]`, the n-th for the n-th launch frame, since the head moves between them. The sim reads only the beetle set's manifests so far, so it doesn't read a list yet.
+  - **Pairs** (the pterosaur's eyes): `launch` is a list of frames, `[3, 5]`, and a pair leaves at each, one from `from` and one from `from_other` at once. Each of those has, by facing, a list of `[dx, dy, height]`, the n-th for the n-th launch frame, since the head moves between them.
+  - **In the game** (since 2026-12-12, the sim's `art.rs`, *Claude's choices*): a burst or the pairs share the attack's damage evenly between their projectiles. A burst throws `rate` a tick from the start of its `launch` frame to the end of frame `until`, fewer when the attack plays faster than its animation; the pairs throw two at once at each launch frame. The attack's effects come with its first projectile only, and when the target is gone before the rest leave, the rest are called off.
 - **A projectile's manifest** has `kind = "projectile"`, `sheet`, `cell` and `point`.
   - **Row 0, `shot`:** its flight frames, each held by its middle.
   - **Row 1, `hit`:** its impact, held by the spot it strikes.
@@ -108,6 +109,7 @@ A TOML file, like the game's data in `data/`.
     - `fade`: then, for that many ticks, it shows shot frame 2.
     - `turns = false`; the hit plays a frame every `ticks_per_frame` ticks.
     - It casts no shadow (*Claude's choice*): its `from` puts the shadow on the ground under where it leaves, which only sets where it starts.
+    - In the game it does its damage as it leaves (*Claude's choice*, 2026-12-12); the sim keeps it `hold` + `fade` ticks after, following its target, only to be drawn.
 
 ## The animation index, version 1
 
@@ -173,7 +175,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
   - one indexed atlas of every frame, cropped, and every icon, whole;
   - the shared palette (below);
   - an index of where each frame and icon is and the point it stands on.
-- **For now that's `export_demo.py`:** it reads the beetle set's units from their sheets (`sheets.load`) and the test units (the scout and the Dinosaur) from where they were drawn. It writes the movement demo's `atlas.png` and `sprites.txt`.
+- **For now that's `export_demo.py`:** it reads the beetle and dinosaur sets' units from their sheets (`sheets.load`) and the test units (the scout and the Dinosaur) from where they were drawn. It writes the movement demo's `atlas.png` and `sprites.txt`, which the game's matches draw from too.
 - **The demo doesn't read these from the manifests yet:**
   - `fps`: it plays everything at 10 frames a second;
   - `strike`: `battle.rs` has its own;
@@ -189,11 +191,13 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 ## The palette and a player's colours (2026-12-09)
 
 - **The shared 256 colours:** the game's own below 96 (the screens, the map, the blueprint screen's colours), the sprites' 160 from 96 up. The sprites began at 56 until the blueprint screen showed icons; the screen's own colours at 60 to 91 were inside them.
-- **Each coloured region has its own ramp,** dark to light: the team band 8 colours, main colour 1 20, main colour 2 12 (*Claude's numbers*), each from its region's pixels. They come twice, once for each side, which makes 80. The other 80 colours are shared by everything else, kept as drawn.
-- **Each ramp colour has a shade:** its brightness against its region's mean, as drawn. A colour a player picks is shaded by it (the client's `colors::shade`, recolour.py's ramp): times the shade below the mean, and toward white above it, up to 0.7 of the way at the region's lightest. A skin not picked leaves the region's colours as drawn. `sprites.txt` gives each region's entries and shades (`region`), and each icon's place (`icon`).
-- **Two sides fit,** enough for the demo and a match of two (*Claude's note*). Each further side would need 40 more colours, which would come out of the 80 kept as drawn.
+- **Each coloured region has its own ramp,** dark to light: the team band 12 colours, main colour 1 28, main colour 2 16 (*Claude's numbers*). They come twice, once for each side, which makes 112. The other 48 colours are shared by everything else, kept as drawn.
+- **Each skin set has its own share of each ramp** (since 2026-12-12, *Claude's choice*, when the dinosaurs came into the atlas): the beetles (and the test units) the team band 8, main colour 1 16 and main colour 2 10, the dinosaurs 4, 12 and 6, each cut from the set's own pixels, and a set's pixels are drawn in its own entries only. One cut shared by both left the dinosaurs 1 to 3 entries of each, 10 to 34 Lab units off on their hides, harness and bands; split, the beetles are within 0.1 of what they had alone and the dinosaurs 3 to 7 off. The cost is the colours kept as drawn: 48, where there were 80. Before, the ramps were 8, 20 and 12, all the beetles'.
+- **Each ramp colour has a shade:** its brightness against its skin set's mean in the region, as drawn. A colour a player picks is shaded by it (the client's `colors::shade`, recolour.py's ramp): times the shade below the mean, and toward white above it, up to 0.7 of the way at the region's lightest. A skin not picked leaves the region's colours as drawn. `sprites.txt` gives each region's entries and shades (`region`), and each icon's place (`icon`).
+- **Two sides fit,** enough for the demo and a match of two (*Claude's note*). Each further side would need 56 more colours, which would come out of the 48 kept as drawn.
 - **In the demo** (`autorts --sprites`, `--sandbox`), the blue side's team band is the game's blue and the red side's the game's red. C and X cycle the blue side's main colours 1 and 2 through the eight skins and back to as drawn. The selection panel shows an icon for each kind selected, with how many, and under them the blue side's colours: [`beetles_colours_demo.png`](../art-tests/nano-banana-sprites/previews/beetles_colours_demo.png).
 - **On the blueprint screen,** a unit's preview is its icon in the team colour and its two skins: the icon of the sprite it picks (since 2026-12-11; before, the beetle of its size). Beside the preview are a COLOR 1 row and a COLOR 2 row of skins. Clicking the picked one again goes back to as drawn. They're saved as the unit's `skin` and `skin2`: [`blueprint_colours.png`](../art-tests/nano-banana-sprites/previews/blueprint_colours.png).
 - **Every form in seven colourings,** drawn by the client: [`beetles_colours_in_game.png`](../art-tests/nano-banana-sprites/previews/beetles_colours_in_game.png).
 - **Henry passed the colours and icons:** "They pass".
-- **Matches draw units as their beetles** (2026-12-10), each in its side's team colour and its own skins, every shade by nearest match to one fixed palette: the game's 96, the art's 80 kept colours, the two sides' team bands (exact), and 64 built for the skins (the client's `unit_art.rs`).
+- **Matches draw units as their beetles** (2026-12-10), each in its side's team colour and its own skins, every shade by nearest match to one fixed palette: the game's 96, the art's kept colours, the two sides' team bands (exact), and the rest built for the skins (the client's `unit_art.rs`; 80, 16 and 64 then, 48, 24 and 88 since the dinosaurs, with each skin set weighing the same in the skins' colours).
+- **Matches draw the dinosaurs too** (2026-12-12): a unit whose `sprite` is `raptor`, `ostrich` or `pterosaur_air` is drawn as it, with the raptor's beams, the ostrich's bursts and the pterosaur's bolt pairs. `autorts --dinosaurs` shows a fight of them.

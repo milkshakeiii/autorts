@@ -366,6 +366,14 @@ impl Scene {
         Some(Scene::Fight { game: Box::new(game), number, art })
     }
 
+    /// Stage 4's first fight drawn as the dinosaurs: ostriches against raptors and pterosaurs
+    /// (`fights::dinosaur_game`), to watch their bursts, beams and bolt pairs.
+    pub fn dinosaurs() -> Scene {
+        let game = autorts_sim::fights::dinosaur_game();
+        let art = Box::new(MatchArt::new(&game));
+        Scene::Fight { game: Box::new(game), number: 0, art }
+    }
+
     /// The sprite demo's sandbox: the units on one side, to move, jump and act. With
     /// `scripted`, they follow a script, for runs without a window.
     pub fn sprites(scripted: bool) -> Scene {

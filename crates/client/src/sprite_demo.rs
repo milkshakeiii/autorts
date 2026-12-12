@@ -533,7 +533,9 @@ fn radius_px(size: u32) -> i32 {
 impl SpriteDemo {
     /// The demo. With `scripted`, the units follow `LEGS`, for runs without a window.
     pub fn new(scripted: bool) -> SpriteDemo {
-        let sprites = SpriteSet::test_units();
+        // Its own units: the dinosaur set's in the atlas are for matches (`unit_art`).
+        let mut sprites = SpriteSet::test_units();
+        sprites.units.retain(|s| ["scout", "dinosaur", "megabeast", "beetle2", "beetle1"].contains(&s.name.as_str()));
         let kind = |s: &UnitSprites, air: bool| UnitKind {
             id: if air { format!("{}_air", s.name) } else { s.name.clone() },
             name: shown_name(&s.name).to_string(),

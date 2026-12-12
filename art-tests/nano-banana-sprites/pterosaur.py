@@ -37,6 +37,10 @@ PixelLab's eight-way turn for him to judge.
     python pterosaur.py sheet_fronts [N=NOTE..]  # previews/pterosaur_fronts.png: the fronts at size, as drawn
     python pterosaur.py back_of N           # Nano Banana draws N backs from Henry's front (FRONT), then cut
     python pterosaur.py sheet_backs [N=NOTE..]   # previews/pterosaur_backs.png: the backs beside the front
+    python pterosaur.py turn_pair [ATTEMPT]      # PixelLab's eight-way turn given Henry's front as south and back
+                                                 # as north (PAIR)
+    python pterosaur.py sheet_pair ATTEMPT..     # previews/pterosaur_pair.png, a row per try, and
+                                                 # pterosaur_pair_<ATTEMPT>.gif stepping round
 
 nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano Banana budget
 (gen.py).
@@ -352,6 +356,97 @@ BACK_NOTES = {"b5_1": "the front again; brown wings", "b5_2": "the front again, 
               "b5_5": "the front again, darker", "b5_6": "from behind: beak hidden"}
 
 
+# Henry, of the backs: "Yes, b5_6". So PixelLab's turn is given his front as south and that back as north, and
+# invents only the six facings between (beetle1.py turn_pair, its flying form), each centred on PAIR_CANVAS px:
+# the pair is 98 px across, and the 1x1 beetle's flying pair, 74 px across, turned on 96.
+PAIR = {"south": FRONT, "north": "b5_6"}
+PAIR_CANVAS = 128
+PAIR_VIEW = "Seen from above at a three-quarter angle, as a unit in a 2D strategy game is drawn."
+
+
+def pair_dir(attempt: str = "") -> Path:
+    return TURNS / (f"pair_{FRONT}" + (f"_{attempt}" if attempt else ""))
+
+
+def turn_pair(attempt: str = "") -> None:
+    """PixelLab's eight-way turn given PAIR's front as south (first_frame) and back as north (direction_images),
+    each as drawn, centred on PAIR_CANVAS px: raw/pixellab/pterosaur/pair_<FRONT>[_<attempt>]/."""
+    import pl
+    from run_pl import to_img
+    from side_masters import DIRS8
+    out = pair_dir(attempt)
+    out.mkdir(parents=True, exist_ok=True)
+    given = {}
+    for d, stem in PAIR.items():
+        im = Image.open(OUT / f"{stem}.png").convert("RGBA")
+        im = im.crop(im.getbbox())
+        canvas = Image.new("RGBA", (PAIR_CANVAS, PAIR_CANVAS), (0, 0, 0, 0))
+        canvas.paste(im, ((PAIR_CANVAS - im.width) // 2, (PAIR_CANVAS - im.height) // 2))
+        canvas.save(out / f"given_{d}.png")
+        given[d] = canvas
+    body = {"first_frame": pl.b64(out / "given_south.png"), "first_frame_direction": "south",
+            "direction_images": {"north": pl.b64(out / "given_north.png")},
+            "description": f"{FRONT_BODY} {GLIDE} {ONE_CREST} {PAIR_VIEW}",
+            "view": "high top-down", "no_background": True}  # view: required with direction_images
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"pterosaur_pair{attempt}")
+    j = pl.wait(r["background_job_id"])
+    for d, x in zip(DIRS8, j["last_response"]["images"]):
+        im = to_img(x)
+        im.save(out / f"{d}.png")
+        if d in given:
+            same = im.size == given[d].size and list(im.getdata()) == list(given[d].getdata())
+            print(d, "returned unchanged" if same else "came back changed")
+    print("saved", out, "usage", r.get("usage"), j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def sheet_pair(*attempts: str) -> Path:
+    """A row per try of turn_pair: its eight facings clockwise from south, x2 on the ground, each centred in its
+    cell, with how straight south and north face. And a GIF per try stepping clockwise through them."""
+    from beetle2 import symmetry
+    from side_masters import DIRS8
+    S = 2
+    attempts = attempts or ("",)
+    tries = {a: [(d, Image.open(pair_dir(a) / f"{d}.png").convert("RGBA")) for d in DIRS8] for a in attempts}
+    crops = {a: [(d, im.crop(im.getbbox())) for d, im in row] for a, row in tries.items()}
+    cw = max(p.width for row in crops.values() for _, p in row) * S + 20
+    ch = max(p.height for row in crops.values() for _, p in row) * S + 40
+    out = Image.new("RGBA", (cw * 8 + 20, 70 + ch * len(attempts)), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small_font = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
+    d.text((10, 8), f"3x3 pterosaur: PixelLab's turn given Henry's front ({PAIR['south']}) as south and back "
+           f"({PAIR['north']}) as north, a row per try, clockwise from south, x{S}.", fill="white", font=font)
+    d.text((10, 36), "South and north are the pair as given; PixelLab drew the six between.", fill="white", font=font)
+    for r, a in enumerate(attempts):
+        for k, (name, p) in enumerate(crops[a]):
+            x, y = 10 + k * cw, 70 + r * ch
+            d.rectangle((x, y, x + cw - 6, y + ch - 6), fill=GROUND)
+            label = f"{a or 'a'}: {name}"
+            if name in ("south", "north"):
+                label += f" {symmetry(pair_dir(a) / f'{name}.png'):.2f}"
+            d.text((x + 6, y + 4), label, fill="white", font=small_font)
+            out.alpha_composite(p.resize((p.width * S, p.height * S), Image.NEAREST),
+                                (x + (cw - 6 - p.width * S) // 2, y + 26 + (ch - 32 - p.height * S) // 2))
+        frames = []
+        for name, p in tries[a]:
+            f = Image.new("RGBA", (p.width * 3, p.height * 3 + 28), GROUND)
+            f.alpha_composite(p.resize((p.width * 3, p.height * 3), Image.NEAREST), (0, 28))
+            ImageDraw.Draw(f).text((8, 6), f"3x3 pterosaur, try {a or 'a'}: {name}", fill="white", font=small_font)
+            frames.append(f.convert("RGB"))
+        g = HERE / "previews" / f"pterosaur_pair_{a or 'a'}.gif"
+        frames[0].save(g, save_all=True, append_images=frames[1:], duration=500, loop=0)
+    path = HERE / "previews" / "pterosaur_pair.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+# Claude's read of the pair's turn, tries a and b (2026-12-11): both draw it as an upright hoverer turning in place,
+# as the front stands. East and west are side-on, its wings edge-on behind it, 37 to 41 px wide to the front's 98
+# (*Claude's measure*). North-east and north-west show its face and chest, as south-east does, not its back. The two
+# tries are nearly the same.
+
+
 # Claude's count and read of the first round's nine at size (2026-12-11): each has two wings and two legs trailing
 # behind, a tail stub between them. The team mask finds one patch on each, its crest (24 to 45 px). The hide came
 # out a cool, blue-tinted grey on four (se_4, g48_2, g48_3, and partly g48_6); the harness dark, not brown, on two
@@ -463,6 +558,10 @@ if __name__ == "__main__":
         sheet(*(args or [f"{s}={t}" for s, t in NOTES.items()]))
     elif cmd in ("front", "front_of"):
         {"front": front, "front_of": front_of}[cmd](int(args[0]))
+    elif cmd == "turn_pair":
+        turn_pair(*args[:1])
+    elif cmd == "sheet_pair":
+        sheet_pair(*args)
     elif cmd == "back_of":
         back_of(int(args[0]))
     elif cmd == "sheet_backs":

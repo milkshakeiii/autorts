@@ -494,6 +494,74 @@ fn a_fight_tried_first_says_how_it_would_go() {
     assert!(p.mine_lost == 0 && p.theirs_lost > 0, "{p:?}");
 }
 
+/// A fight asked about ahead of time comes out as one tried on the spot does,
+/// with helper threads to try it on or without; and a whole match between bots
+/// that ask ahead is the same match either way. (So what's played in the
+/// window, where there are helper threads, plays back the same in a replay and
+/// in the league, where there are none.)
+#[test]
+fn helper_threads_change_nothing_but_the_waiting() {
+    use crate::fight::{Trial, ask, predict, try_fights_at, use_helpers, waits};
+    use autorts_sim::game::Game;
+
+    let g = Game::on_demo_map(&[0, 1]);
+    let (mine, theirs) = (side(&g, &[("marine", 12), ("firebat", 3), ("medic", 2)], (20, 20), &[]), side(&g, &[("zergling", 34)], (34, 20), &[]));
+    try_fights_at(4);
+    let on_the_spot = predict(&g, 1, &mine, &theirs, 25, true);
+    assert_eq!(ask(Trial::new(&g, 1, &mine, &theirs, 25, true, false)).take(), on_the_spot);
+    let line = "factions=terran,zerg bots=v4,v4 seed=41 minutes=6";
+    let alone = setup(line).play().unwrap();
+
+    use_helpers(2);
+    let (before, ..) = waits();
+    try_fights_at(4);
+    assert_eq!(ask(Trial::new(&g, 1, &mine, &theirs, 25, true, false)).take(), on_the_spot);
+    assert_eq!(setup(line).play().unwrap(), alone);
+    let (after, ..) = waits();
+    assert!(after > before + 20, "only {} fights went to the helper threads", after - before);
+}
+
+/// The trials for choosing an army, asked about ahead of time, choose the same
+/// army as when each is run on the spot: it only takes one more asking to get
+/// there, since each answer is used the asking after.
+#[test]
+fn an_army_chosen_ahead_of_time_is_the_same_army() {
+    use crate::planner::Composer;
+    use autorts_sim::game::Game;
+    use std::collections::BTreeSet;
+
+    let g = Game::on_demo_map(&[0, 1]);
+    let all: BTreeSet<usize> = (0..g.building_kinds.len()).collect();
+    let mix = [(kind(&g, "zergling"), 3000), (kind(&g, "hydralisk"), 2000)];
+    let choose = |mixed: bool, ahead: bool| {
+        let mut composer = Composer::new(&g, 1);
+        composer.mixed = mixed;
+        composer.asks_ahead = ahead;
+        composer.enemy_worth = 2000;
+        for askings in 1..400 {
+            if let Some(chosen) = composer.compose(&g, &mix, &all, &all) {
+                return (chosen, askings);
+            }
+            assert!(composer.pending);
+        }
+        panic!("the army was never chosen");
+    };
+    let (on_the_spot, askings) = choose(true, false);
+    let (ahead, askings_ahead) = choose(true, true);
+    assert_eq!(ahead, on_the_spot);
+    assert!(askings > 5, "{askings}");
+    assert_eq!(askings_ahead, askings + 1);
+
+    // A player's automated buildings choose kind by kind only, as bot v0
+    // does. On the spot that's every trial at the first asking; ahead of
+    // time it's four an asking, and the same army at the end.
+    let (on_the_spot, askings) = choose(false, false);
+    let (ahead, askings_ahead) = choose(false, true);
+    assert_eq!(ahead, on_the_spot);
+    assert_eq!(askings, 1);
+    assert!(askings_ahead > 3, "{askings_ahead}");
+}
+
 /// Running away is tried out too, and costs what gets caught: a good deal with
 /// Zerglings after the Marines, next to nothing from buildings, which can't follow.
 #[test]

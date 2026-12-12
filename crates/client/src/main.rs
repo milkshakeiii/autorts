@@ -230,6 +230,11 @@ fn main() -> ExitCode {
             Err(e) => fail(&format!("can't save {}: {e}", path.display())),
         };
     }
+    // In the window, the fights the bots ask about ahead of time are tried on
+    // helper threads while the match goes on, so a long one doesn't hold a tick
+    // up. (What the bots do is the same with them or without: a frame saved
+    // above, a replay and the league all play a match out the same.)
+    autorts_bot::fight::use_helpers(autorts_bot::fight::helpers_for_this_machine());
     match App::run(scene) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail(&format!("{e}")),

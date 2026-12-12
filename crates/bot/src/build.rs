@@ -356,6 +356,14 @@ impl Builder {
         }
     }
 
+    /// Whether those trials are asked about ahead of time (bot v4's are: see
+    /// `Composer::asks_ahead`).
+    pub fn set_asks_ahead(&mut self, on: bool) {
+        if let Some(c) = self.composer.as_mut() {
+            c.asks_ahead = on;
+        }
+    }
+
     /// This player's finished main buildings: the ones that train its worker.
     pub fn halls(&self, g: &Game) -> Vec<u32> {
         let wk = self.plan.worker;

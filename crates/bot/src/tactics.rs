@@ -36,7 +36,7 @@ use autorts_sim::rng::Rng;
 use autorts_sim::terrain::{Pos, TILE, flow_field, downhill};
 use autorts_sim::world::TICKS_PER_SECOND;
 
-use crate::fight::{Prediction, Side, SimBuilding, SimUnit, escape, predict};
+use crate::fight::{Answer, Prediction, Side, SimBuilding, SimUnit, Trial, escape, predict};
 use crate::intel::{Intel, Seen};
 use crate::planner::worth;
 
@@ -161,6 +161,67 @@ struct Raid {
     home: bool,
     /// It left because there were no workers left to shoot.
     dry: bool,
+}
+
+/// The fights a side asks about ahead of time (`Tactics::asks_ahead`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Q {
+    /// Would the army hold its base? (`Tactics::safety`)
+    Safety,
+    /// Is the raid in over its head?
+    Raid,
+    /// Meet what's coming, or stand at home? And what running from it would cost.
+    Defend,
+    DefendRun,
+    /// Would an attack go well: against the enemy's army at its base, and with
+    /// its workers called out as well?
+    Attack,
+    AttackWorkers,
+    /// Not attacking: would the army lose out in front? And at home, too?
+    Outmatched,
+    AtHome,
+    /// With no army at all: has the enemy one that would take the base?
+    NoArmy,
+    /// Is the fight the attack is in worth carrying on? And what running would cost.
+    CarryOn,
+    CarryOnRun,
+    /// On the way to attack: is it still worth going?
+    OnTheWay,
+}
+
+/// The two sides of a fight to try: this side's, then the enemy's.
+type Sides = (Side, Side);
+
+/// What an attack would be tried with (`Tactics::attack_plan`).
+struct AttackPlan {
+    /// The base to go for.
+    centre: Pos,
+    /// The army as it would stand there, against the enemy's army as it's
+    /// reckoned and what shoots at the base. `None` with nothing known there
+    /// to fight.
+    first: Option<Sides>,
+    /// The same with the enemy's workers called out: tried when they would
+    /// be, if the first comes out well (or there's no first).
+    with_workers: Option<Sides>,
+}
+
+/// A question that didn't need a fight tried to answer (or couldn't have
+/// one), or whose fight has been asked about.
+#[derive(Clone, Copy, Debug)]
+enum Asked {
+    /// Nothing known to try it against.
+    Nothing,
+    Known(bool),
+    Fight,
+}
+
+/// What was asked a second ago about attacking, for the decision now.
+struct AttackAsked {
+    /// The base to go for, and whether the two fights were asked about
+    /// (`AttackPlan`). `None`: no base to go for.
+    plan: Option<(Pos, bool, bool)>,
+    outmatched: Asked,
+    at_home: Asked,
 }
 
 pub struct Tactics {
@@ -326,6 +387,26 @@ pub struct Tactics {
     pub kite: bool,
     /// Whether choosing targets is on (a switch, for tests).
     pub focus: bool,
+    /// Whether fights are asked about a second before their answers are
+    /// wanted (bot v4's layer does), so they can be tried meanwhile on helper
+    /// threads (`fight::use_helpers`) and a long one doesn't hold a tick up.
+    /// (Henry, 2026-12-12, of the pauses: "If we can fix it with some kind of
+    /// amortization or strictly time boxed thinking thread that [would] be
+    /// good.") The army's big decisions are then made on a fight tried from
+    /// where things stood a second before. What's asked and what's answered
+    /// are the same with helper threads or without, so a match plays out the
+    /// same in the window, in a replay and in the league.
+    pub asks_ahead: bool,
+    /// The fights asked about and not yet answered for.
+    asked: BTreeMap<Q, Answer>,
+    /// What went with the questions: for standing against what's coming,
+    /// whether the army had fallen back and whether running was asked about
+    /// too; for attacking, see `AttackAsked`; for a fight the attack is in,
+    /// whether running was asked about; on the way, the base it's going for.
+    defend_asked: Option<(bool, bool)>,
+    attack_asked: Option<AttackAsked>,
+    carry_asked: Option<bool>,
+    way_asked: Option<Pos>,
 }
 
 /// The strength of some units together.
@@ -498,6 +579,30 @@ impl Tactics {
             pull_back: true,
             kite: true,
             focus: true,
+            asks_ahead: false,
+            asked: BTreeMap::new(),
+            defend_asked: None,
+            attack_asked: None,
+            carry_asked: None,
+            way_asked: None,
+        }
+    }
+
+    /// Asks for a fight to be tried (`asks_ahead`), for its answer a second on.
+    fn ask(&mut self, q: Q, g: &Game, sides: &Sides, seconds: u32, flee: bool) {
+        self.asked.insert(q, crate::fight::ask(Trial::new(g, self.me, &sides.0, &sides.1, seconds, true, flee)));
+    }
+
+    /// The answer to a fight that was asked about, if it was: waited for, if
+    /// it's still being tried.
+    fn answer(&mut self, q: Q) -> Option<Prediction> {
+        self.asked.remove(&q).map(Answer::take)
+    }
+
+    /// Fights asked about whose answers aren't wanted any more.
+    fn forget(&mut self, qs: &[Q]) {
+        for q in qs {
+            self.asked.remove(q);
         }
     }
 
@@ -631,9 +736,15 @@ impl Tactics {
             self.mending.retain(|id| g.world.unit(*id).is_some());
         }
         let fighters = self.fighters(g);
-        if self.level >= 4 && self.sim && self.advises && tick >= self.next_safety {
-            self.next_safety = tick + 4 * TICKS_PER_SECOND as u64;
-            self.safety(g, intel);
+        if self.level >= 4 && self.sim && self.advises {
+            // (Asked a second ago, with `asks_ahead`.)
+            if let Some(p) = self.answer(Q::Safety) {
+                self.exposed = !p.worth_it(HOLD);
+            }
+            if tick >= self.next_safety {
+                self.next_safety = tick + 4 * TICKS_PER_SECOND as u64;
+                self.safety(g, intel);
+            }
         }
         let rally = if self.sim && self.hold_back { self.home_stand(g, intel) } else { self.rally(g, intel) };
         self.army.retain(|id| fighters.contains(id));
@@ -1084,6 +1195,19 @@ impl Tactics {
     /// base, and how the fight came out; `None` for the fight means nothing's
     /// known of the enemy's army to try it against.
     fn try_attack(&mut self, g: &Game, intel: &Intel, ids: &[u32], from: Pos, looked: bool, on_the_way: bool) -> Option<(Pos, Option<Prediction>)> {
+        let plan = self.attack_plan(g, intel, ids, from, looked, on_the_way)?;
+        let mut p = plan.first.map(|(mine, theirs)| predict(g, self.me, &mine, &theirs, 30, true));
+        if let Some((mine, theirs)) = plan.with_workers
+            && p.is_none_or(|p| p.decisive())
+        {
+            p = Some(predict(g, self.me, &mine, &theirs, 30, true));
+        }
+        Some((plan.centre, p))
+    }
+
+    /// What `try_attack` tries: the base, and the sides of its fights. `None`
+    /// with no base of the enemy's known to go for.
+    fn attack_plan(&self, g: &Game, intel: &Intel, ids: &[u32], from: Pos, looked: bool, on_the_way: bool) -> Option<AttackPlan> {
         // (From level 2 every unit still counts for the first while on the way:
         // the army's closing up.)
         let closing = self.level >= 2 && g.world.tick < self.went_at + 25 * TICKS_PER_SECOND as u64;
@@ -1105,15 +1229,15 @@ impl Tactics {
         let stand = if d > 14 * T { Pos::new(centre.x + ((from.x - centre.x) as i64 * 14 * T / d) as i32, centre.y + ((from.y - centre.y) as i64 * 14 * T / d) as i32) } else { from };
         let (dx, dy) = (stand.x - from.x, stand.y - from.y);
         let here = Side { units: mine.units.iter().map(|u| SimUnit { pos: Pos::new(u.pos.x + dx, u.pos.y + dy), ..*u }).collect(), buildings: Vec::new() };
+        let nothing = AttackPlan { centre, first: None, with_workers: None };
         if here.units.is_empty() {
-            return Some((centre, None));
+            return Some(nothing);
         }
         let army = self.enemy_force(g, intel, looked);
         if self.level < 2 {
-            let Some(units) = army else { return Some((centre, None)) };
+            let Some(units) = army else { return Some(nothing) };
             let theirs = Side { units: Tactics::placed(&units, centre), buildings: towers };
-            let (here, theirs) = Tactics::scaled(here, theirs);
-            return Some((centre, Some(predict(g, self.me, &here, &theirs, 30, true))));
+            return Some(AttackPlan { first: Some(Tactics::scaled(here, theirs)), ..nothing });
         }
         // From level 2 the enemy's workers count too, when its army alone
         // wouldn't hold: they'd be called out to fight. And with no army
@@ -1122,23 +1246,21 @@ impl Tactics {
         let mut units = match army {
             Some(units) => units,
             None if looked && (!workers.is_empty() || !towers.is_empty()) => Vec::new(),
-            None => return Some((centre, None)),
+            None => return Some(nothing),
         };
-        let mut p = None;
+        let mut plan = nothing;
         if !units.is_empty() || !towers.is_empty() {
             let theirs = Side { units: Tactics::placed(&units, centre), buildings: towers.clone() };
-            let (mine, theirs) = Tactics::scaled(here.clone(), theirs);
-            p = Some(predict(g, self.me, &mine, &theirs, 30, true));
+            plan.first = Some(Tactics::scaled(here.clone(), theirs));
         }
         // (Only while it has next to no army: later they'd sooner run.)
         let (_, estimate) = self.enemy_worth(g, intel, looked);
-        if p.is_none_or(|p| p.decisive()) && !workers.is_empty() && !on_the_way && estimate < 300 {
+        if !workers.is_empty() && !on_the_way && estimate < 300 {
             units.extend(workers);
             let theirs = Side { units: Tactics::placed(&units, centre), buildings: towers };
-            let (mine, theirs) = Tactics::scaled(here, theirs);
-            p = Some(predict(g, self.me, &mine, &theirs, 30, true));
+            plan.with_workers = Some(Tactics::scaled(here, theirs));
         }
-        Some((centre, p))
+        Some(plan)
     }
 
     /// The enemy's whole army as it's reckoned: every fighter remembered (kind
@@ -1207,23 +1329,44 @@ impl Tactics {
     /// (as it's reckoned) coming at it in the open, with no buildings in it.
     /// `None` if there's nothing known to try it against.
     fn outmatched(&self, g: &Game, intel: &Intel, ids: &[u32], from: Pos, looked: bool) -> Option<bool> {
+        Some(match self.outmatched_plan(g, intel, ids, from, looked)? {
+            Ok(out) => out,
+            Err((mine, theirs)) => self.outmatched_by(predict(g, self.me, &mine, &theirs, 20, true)),
+        })
+    }
+
+    /// The fight `outmatched` tries (twenty seconds of it), or the answer
+    /// where none is needed.
+    fn outmatched_plan(&self, g: &Game, intel: &Intel, ids: &[u32], from: Pos, looked: bool) -> Option<Result<bool, Sides>> {
         let mine = Side { units: self.side_of(g, intel, ids, from, 15 * T).units, buildings: Vec::new() };
         let units = self.enemy_force(g, intel, looked)?;
         if mine.units.is_empty() {
-            return Some(true);
+            return Some(Ok(true));
         }
         let d = from.dist(intel.enemy_home).max(1);
         let at = Pos::new(from.x + ((intel.enemy_home.x - from.x) as i64 * 12 * T / d) as i32, from.y + ((intel.enemy_home.y - from.y) as i64 * 12 * T / d) as i32);
-        let (mine, theirs) = Tactics::scaled(mine, Side { units: Tactics::placed(&units, at), buildings: Vec::new() });
-        let p = predict(g, self.me, &mine, &theirs, 20, true);
-        Some(!p.worth_it(if self.hold_back { 120 } else { 90 }))
+        Some(Err(Tactics::scaled(mine, Side { units: Tactics::placed(&units, at), buildings: Vec::new() })))
+    }
+
+    /// How that fight has to come out for the army to count as outmatched.
+    fn outmatched_by(&self, p: Prediction) -> bool {
+        !p.worth_it(if self.hold_back { 120 } else { 90 })
     }
 
     /// Whether the enemy's whole army (as it's reckoned), coming at the base
     /// where the army holds back, would win there too: against the army and
     /// the buildings that shoot there.
     fn beaten_at_home(&self, g: &Game, intel: &Intel, ids: &[u32], looked: bool) -> bool {
-        let Some(units) = self.enemy_force(g, intel, looked) else { return false };
+        match self.at_home_plan(g, intel, ids, looked) {
+            Ok(beaten) => beaten,
+            Err((mine, theirs)) => !predict(g, self.me, &mine, &theirs, 25, true).worth_it(130),
+        }
+    }
+
+    /// The fight `beaten_at_home` tries (twenty-five seconds of it; beaten is
+    /// when it isn't worth it at 130), or the answer where none is needed.
+    fn at_home_plan(&self, g: &Game, intel: &Intel, ids: &[u32], looked: bool) -> Result<bool, Sides> {
+        let Some(units) = self.enemy_force(g, intel, looked) else { return Ok(false) };
         let stand = self.home_stand(g, intel);
         // The army, as if gathered at the stand.
         let mine: Vec<(usize, i64)> = ids.iter().filter_map(|&id| Some((g.world.unit(id)?.kind, g.fighter(id)?.hp))).collect();
@@ -1232,10 +1375,9 @@ impl Tactics {
         let at = Pos::new(stand.x + ((intel.enemy_home.x - stand.x) as i64 * 13 * T / d) as i32, stand.y + ((intel.enemy_home.y - stand.y) as i64 * 13 * T / d) as i32);
         let buildings: Vec<SimBuilding> = buildings;
         if mine.is_empty() && buildings.is_empty() {
-            return true;
+            return Ok(true);
         }
-        let (mine, theirs) = Tactics::scaled(Side { units: Tactics::placed(&mine, stand), buildings }, Side { units: Tactics::placed(&units, at), buildings: Vec::new() });
-        !predict(g, self.me, &mine, &theirs, 25, true).worth_it(130)
+        Err(Tactics::scaled(Side { units: Tactics::placed(&mine, stand), buildings }, Side { units: Tactics::placed(&units, at), buildings: Vec::new() }))
     }
 
     /// From level 4, for the build layer: is this side's army enough? The
@@ -1300,8 +1442,13 @@ impl Tactics {
         }
         let d = stand.dist(intel.enemy_home).max(1);
         let at = Pos::new(stand.x + ((intel.enemy_home.x - stand.x) as i64 * 13 * T / d) as i32, stand.y + ((intel.enemy_home.y - stand.y) as i64 * 13 * T / d) as i32);
-        let (mine, theirs) = Tactics::scaled(Side { units: Tactics::placed(&mine, stand), buildings }, Side { units: Tactics::placed(&units, at), buildings: Vec::new() });
-        self.exposed = !predict(g, me, &mine, &theirs, 25, true).worth_it(HOLD);
+        let sides = Tactics::scaled(Side { units: Tactics::placed(&mine, stand), buildings }, Side { units: Tactics::placed(&units, at), buildings: Vec::new() });
+        if self.asks_ahead {
+            // (`decide` has the answer a second on.)
+            self.ask(Q::Safety, g, &sides, 25, false);
+        } else {
+            self.exposed = !predict(g, me, &sides.0, &sides.1, 25, true).worth_it(HOLD);
+        }
     }
 
     /// Whether a fight that's going badly is still better stayed in than run
@@ -1320,6 +1467,92 @@ impl Tactics {
         let (_, estimate) = self.enemy_worth(g, intel, false);
         self.retry = Some((all_power * 5 / 4, estimate));
         self.retry_at = g.world.tick;
+    }
+
+    /// Whether to go and attack, on how the attack tried came out (`tried`,
+    /// as `try_attack` gives it); and if not, whether the army is safe out in
+    /// front (`outmatched`) and at home (`beaten_at_home`), which are only
+    /// asked when they're wanted.
+    #[allow(clippy::too_many_arguments)]
+    fn attack_decision(
+        &mut self,
+        g: &Game,
+        intel: &Intel,
+        fighters: &[u32],
+        looked: bool,
+        maxed: bool,
+        all_power: i64,
+        tried: Option<(Pos, Option<Prediction>)>,
+        outmatched: impl FnOnce(&mut Tactics) -> Option<bool>,
+        beaten_at_home: impl FnOnce(&mut Tactics) -> bool,
+    ) {
+        let tick = g.world.tick;
+        let me = self.me;
+        let sec = TICKS_PER_SECOND as u64;
+        let pl = g.player(me);
+        // With nothing known of the enemy's army, as bot v0 does: wait
+        // for a big army, or a look that finds the enemy's small.
+        let enough = (self.bar / 2).max(intel.enemy_power * 14 / 10);
+        let big = if looked { all_power >= enough } else { all_power >= self.bar };
+        let (_, estimate) = self.enemy_worth(g, intel, looked);
+        // (From level 2, or a minute and a half has gone by: a side that
+        // can't grow any more would otherwise wait for ever.)
+        let again = self.retry.is_none_or(|(power, then)| all_power >= power || (estimate as u64) * 10 <= then as u64 * 7) || (self.level >= 2 && tick > self.retry_at + 90 * sec);
+        let go = match tried {
+            None | Some((_, None)) => {
+                if self.sends_scouts() && !looked && all_power >= enough && self.scouts.is_empty() {
+                    self.next_scout = self.next_scout.min(tick);
+                }
+                big && again
+            }
+            Some((_, Some(p))) => {
+                self.last_tried = Some(p);
+                // It would go well on what's known: a look would settle it.
+                if !looked && self.sends_scouts() && self.scouts.is_empty() && all_power >= enough {
+                    self.next_scout = self.next_scout.min(tick);
+                }
+                // With nothing more coming (no fighter made this last
+                // minute), there's nothing to wait for: a good trade will do.
+                let stagnant = tick > self.last_made + 60 * sec;
+                // From level 2: with more bases than the enemy's seen to
+                // have (after a look), time is on this side, and so is
+                // wearing each other down. A trade that's a little the
+                // better, and takes a bigger share of their army than
+                // of this one, will do.
+                let halls = |owner_is_me: bool| -> usize {
+                    if owner_is_me {
+                        g.buildings.iter().filter(|b| b.owner == me && b.complete && !g.building_kinds[b.kind].dropoff.is_empty()).count()
+                    } else {
+                        intel.known.values().filter(|k| !g.building_kinds[k.kind].dropoff.is_empty()).count()
+                    }
+                };
+                let richer = self.level >= 2 && looked && halls(true) > halls(false).max(1);
+                let wearing = richer && p.worth_it(110) && p.theirs_lost as u64 * p.mine as u64 >= p.mine_lost as u64 * p.theirs as u64;
+                (p.decisive() || (stagnant && p.worth_it(120)) || wearing) && again
+            }
+        };
+        // At full supply there's nothing to wait for, as long as the fight
+        // isn't a plain waste, or there's money enough to make the army again.
+        let full = maxed && (tried.is_none_or(|t| t.1.is_none_or(|p| p.worth_it(100))) || pl.matter() >= 3000);
+        if !(go || full) {
+            // Not going: then is the army safe out in front, or should it
+            // wait at home, with what shoots there?
+            if let Some(out) = outmatched(self) {
+                self.hold_back = out;
+                self.towers_wanted = out && beaten_at_home(self);
+            }
+        }
+        if go || full {
+            self.hold_back = false;
+            self.towers_wanted = false;
+            self.committed = full && !go;
+            self.target = tried.map(|t| t.0);
+            self.retry = None;
+            self.went_at = tick;
+            self.mode = Mode::Attack;
+            self.army = fighters.iter().copied().filter(|id| !self.stuck.contains(id)).collect();
+            self.next_think = tick + 3 * sec;
+        }
     }
 
     /// Once a second, with fights tried out: whether to attack, and where; whether
@@ -1377,6 +1610,15 @@ impl Tactics {
         }
         self.health = now;
         let shelled = tick < self.shelled_until;
+        // (With `asks_ahead`: what was asked in one mode is no use in another.)
+        if self.mode != Mode::Gather {
+            self.forget_gathering();
+        }
+        if self.mode != Mode::Attack {
+            self.carry_asked = None;
+            self.way_asked = None;
+            self.forget(&[Q::CarryOn, Q::CarryOnRun, Q::OnTheWay]);
+        }
         match self.mode {
             Mode::Gather => {
                 // Attacked at home, or with the enemy's army coming up to this one:
@@ -1402,6 +1644,7 @@ impl Tactics {
                 let home = |s: &Tactics, at: Pos| g.buildings.iter().filter(|b| b.owner == me && b.complete && !g.building_kinds[b.kind].dropoff.is_empty()).map(|b| g.building_center(b)).min_by_key(|c| c.dist(at)).filter(|_| s.sim);
                 if let Some(None) = hidden {
                     self.defend_at = home(self, from);
+                    self.forget_gathering();
                     return;
                 }
                 let far = hidden.is_some();
@@ -1411,6 +1654,11 @@ impl Tactics {
                 let leash = |at: &Pos| intel.threat.is_some() || at.dist(rally) < 12 * T || g.buildings.iter().any(|b| b.owner == me && g.building_center(b).dist(*at) < 12 * T);
                 let coming = coming.or(hidden.flatten()).filter(leash);
                 if let Some(at) = coming {
+                    if self.asks_ahead {
+                        let stand = home(self, at);
+                        self.defend_ahead(g, intel, fighters, at, far, stand);
+                        return;
+                    }
                     if tick >= self.next_defend {
                         self.next_defend = tick + 2 * sec;
                         let mine = self.side_of(g, intel, fighters, at, 18 * T);
@@ -1429,6 +1677,10 @@ impl Tactics {
                     return;
                 }
                 self.defend_at = None;
+                if self.asks_ahead {
+                    self.gather_ahead(g, intel, fighters, from, looked, maxed, all_power);
+                    return;
+                }
                 if self.level >= 2 && fighters.is_empty() && tick >= self.next_think {
                     // With no army at all, the build layer still wants to know
                     // whether the enemy has one.
@@ -1441,76 +1693,16 @@ impl Tactics {
                 self.next_think = tick + 5 * sec;
                 // (Every fighter counts, wherever it stands: they close up on the way.)
                 let tried = self.try_attack(g, intel, fighters, from, looked, false);
-                // With nothing known of the enemy's army, as bot v0 does: wait
-                // for a big army, or a look that finds the enemy's small.
-                let enough = (self.bar / 2).max(intel.enemy_power * 14 / 10);
-                let big = if looked { all_power >= enough } else { all_power >= self.bar };
-                let (_, estimate) = self.enemy_worth(g, intel, looked);
-                // (From level 2, or a minute and a half has gone by: a side that
-                // can't grow any more would otherwise wait for ever.)
-                let again = self.retry.is_none_or(|(power, then)| all_power >= power || (estimate as u64) * 10 <= then as u64 * 7) || (self.level >= 2 && tick > self.retry_at + 90 * sec);
-                let go = match tried {
-                    None | Some((_, None)) => {
-                        if self.sends_scouts() && !looked && all_power >= enough && self.scouts.is_empty() {
-                            self.next_scout = self.next_scout.min(tick);
-                        }
-                        big && again
-                    }
-                    Some((_, Some(p))) => {
-                        self.last_tried = Some(p);
-                        // It would go well on what's known: a look would settle it.
-                        if !looked && self.sends_scouts() && self.scouts.is_empty() && all_power >= enough {
-                            self.next_scout = self.next_scout.min(tick);
-                        }
-                        // With nothing more coming (no fighter made this last
-                        // minute), there's nothing to wait for: a good trade will do.
-                        let stagnant = tick > self.last_made + 60 * sec;
-                        // From level 2: with more bases than the enemy's seen to
-                        // have (after a look), time is on this side, and so is
-                        // wearing each other down. A trade that's a little the
-                        // better, and takes a bigger share of their army than
-                        // of this one, will do.
-                        let halls = |owner_is_me: bool| -> usize {
-                            if owner_is_me {
-                                g.buildings.iter().filter(|b| b.owner == me && b.complete && !g.building_kinds[b.kind].dropoff.is_empty()).count()
-                            } else {
-                                intel.known.values().filter(|k| !g.building_kinds[k.kind].dropoff.is_empty()).count()
-                            }
-                        };
-                        let richer = self.level >= 2 && looked && halls(true) > halls(false).max(1);
-                        let wearing = richer && p.worth_it(110) && p.theirs_lost as u64 * p.mine as u64 >= p.mine_lost as u64 * p.theirs as u64;
-                        (p.decisive() || (stagnant && p.worth_it(120)) || wearing) && again
-                    }
-                };
-                // At full supply there's nothing to wait for, as long as the fight
-                // isn't a plain waste, or there's money enough to make the army again.
-                let full = maxed && (tried.is_none_or(|t| t.1.is_none_or(|p| p.worth_it(100))) || pl.matter() >= 3000);
-                if !(go || full) {
-                    // Not going: then is the army safe out in front, or should it
-                    // wait at home, with what shoots there?
-                    if let Some(out) = self.outmatched(g, intel, fighters, from, looked) {
-                        self.hold_back = out;
-                        self.towers_wanted = out && self.beaten_at_home(g, intel, fighters, looked);
-                    }
-                }
-                if go || full {
-                    self.hold_back = false;
-                    self.towers_wanted = false;
-                    self.committed = full && !go;
-                    self.target = tried.map(|t| t.0);
-                    self.retry = None;
-                    self.went_at = tick;
-                    self.mode = Mode::Attack;
-                    self.army = fighters.iter().copied().filter(|id| !self.stuck.contains(id)).collect();
-                    self.next_think = tick + 3 * sec;
-                }
+                self.attack_decision(g, intel, fighters, looked, maxed, all_power, tried, |s| s.outmatched(g, intel, fighters, from, looked), |s| s.beaten_at_home(g, intel, fighters, looked));
             }
             Mode::Attack => {
                 let Some(at) = anchor else {
                     self.mode = Mode::Gather;
                     return;
                 };
-                if tick >= self.next_think {
+                if self.asks_ahead {
+                    self.attack_ahead(g, intel, army, at, looked, all_power);
+                } else if tick >= self.next_think {
                     let theirs = self.enemy_near(g, intel, at, 14 * T);
                     if !theirs.is_empty() {
                         // In touch with the enemy: is this fight worth carrying on?
@@ -1562,12 +1754,230 @@ impl Tactics {
         }
     }
 
+    // ---- The same decisions with the fights asked about ahead of time ----
+    //
+    // With `asks_ahead` a fight isn't tried on the tick its answer is wanted.
+    // It's asked about on one second's thinking and answered on the next:
+    // set up from where things stand when it's asked, tried meanwhile (on a
+    // helper thread if there are any), and acted on a second later, by which
+    // time things have moved on a little. Everything a decision could want
+    // is asked about together, so it's still one second late and not three;
+    // some of those fights turn out not to be wanted. What the answers are
+    // made of, and what's done with them, is as in `think`.
+
+    /// What was asked about while gathered, and isn't wanted now.
+    fn forget_gathering(&mut self) {
+        self.defend_asked = None;
+        self.attack_asked = None;
+        self.forget(&[Q::Defend, Q::DefendRun, Q::Attack, Q::AttackWorkers, Q::Outmatched, Q::AtHome, Q::NoArmy]);
+    }
+
+    /// Whether a fight that's going badly is still better stayed in than run
+    /// from, on what running was tried to cost (`better_to_stay`).
+    fn stay(fight: &Prediction, run: Option<Prediction>) -> bool {
+        run.is_some_and(|run| fight.mine_lost as i64 - fight.theirs_lost as i64 <= run.mine_lost as i64)
+    }
+
+    /// Something's coming, at `at`: meet it, or make the stand at home
+    /// (`stand`)? Asked about every two seconds; the answer to the last
+    /// asking is acted on here.
+    fn defend_ahead(&mut self, g: &Game, intel: &Intel, fighters: &[u32], at: Pos, far: bool, stand: Option<Pos>) {
+        let tick = g.world.tick;
+        self.attack_asked = None;
+        self.forget(&[Q::Attack, Q::AttackWorkers, Q::Outmatched, Q::AtHome, Q::NoArmy]);
+        if let Some((fallen_back, ran)) = self.defend_asked.take() {
+            let p = self.answer(Q::Defend).unwrap_or_default();
+            let run = self.answer(Q::DefendRun).filter(|_| ran);
+            self.last_tried = Some(p);
+            self.defend_at = intel.threat.is_none().then_some(at);
+            // (Having fallen back, it takes a clearly better fight to come out again.)
+            if !p.worth_it(if fallen_back { 110 } else { 80 }) && (fallen_back || !Tactics::stay(&p, run)) {
+                self.defend_at = stand;
+            }
+        }
+        if tick >= self.next_defend {
+            self.next_defend = tick + 2 * TICKS_PER_SECOND as u64;
+            let mine = self.side_of(g, intel, fighters, at, 18 * T);
+            let theirs = if far { self.enemy_about(g, intel, at, 14 * T, 14 * T, 40) } else { self.enemy_near(g, intel, at, 14 * T) };
+            if !theirs.is_empty() && !mine.units.is_empty() {
+                let fallen_back = self.defend_at.is_some_and(|d| d.dist(at) > 4 * T);
+                // (Running is only weighed by an army that hasn't fallen back.)
+                let ran = !fallen_back && !theirs.units.is_empty();
+                let sides = (mine, theirs);
+                self.ask(Q::Defend, g, &sides, 20, false);
+                if ran {
+                    self.ask(Q::DefendRun, g, &sides, 12, true);
+                }
+                self.defend_asked = Some((fallen_back, ran));
+            } else {
+                self.defend_at = intel.threat.is_none().then_some(at);
+            }
+        }
+    }
+
+    /// Gathered, with nothing coming: whether to go and attack. Asked about
+    /// every five seconds, and decided a second on.
+    #[allow(clippy::too_many_arguments)]
+    fn gather_ahead(&mut self, g: &Game, intel: &Intel, fighters: &[u32], from: Pos, looked: bool, maxed: bool, all_power: i64) {
+        let tick = g.world.tick;
+        let sec = TICKS_PER_SECOND as u64;
+        self.defend_asked = None;
+        self.forget(&[Q::Defend, Q::DefendRun]);
+        if fighters.is_empty() {
+            // With no army at all, the build layer still wants to know
+            // whether the enemy has one.
+            self.attack_asked = None;
+            self.forget(&[Q::Attack, Q::AttackWorkers, Q::Outmatched, Q::AtHome]);
+            if let Some(p) = self.answer(Q::NoArmy) {
+                self.towers_wanted = !p.worth_it(130);
+            }
+            if tick >= self.next_think {
+                self.next_think = tick + 5 * sec;
+                match self.at_home_plan(g, intel, fighters, looked) {
+                    Ok(beaten) => self.towers_wanted = beaten,
+                    Err(sides) => self.ask(Q::NoArmy, g, &sides, 25, false),
+                }
+            }
+            return;
+        }
+        self.forget(&[Q::NoArmy]);
+        if let Some(asked) = self.attack_asked.take() {
+            // The answers to what was asked a second ago, put together as
+            // `try_attack` has them: the fight with the workers called out
+            // counts if the first came out well, or there wasn't one.
+            let tried = asked.plan.map(|(centre, first, with_workers)| {
+                let mut p = self.answer(Q::Attack).filter(|_| first);
+                let called_out = self.answer(Q::AttackWorkers).filter(|_| with_workers);
+                if called_out.is_some() && p.is_none_or(|p| p.decisive()) {
+                    p = called_out;
+                }
+                (centre, p)
+            });
+            let (out, home) = (asked.outmatched, asked.at_home);
+            self.attack_decision(
+                g,
+                intel,
+                fighters,
+                looked,
+                maxed,
+                all_power,
+                tried,
+                |s| match out {
+                    Asked::Nothing => None,
+                    Asked::Known(out) => Some(out),
+                    Asked::Fight => s.answer(Q::Outmatched).map(|p| s.outmatched_by(p)),
+                },
+                |s| match home {
+                    Asked::Nothing => false,
+                    Asked::Known(beaten) => beaten,
+                    Asked::Fight => s.answer(Q::AtHome).is_some_and(|p| !p.worth_it(130)),
+                },
+            );
+            self.forget(&[Q::Attack, Q::AttackWorkers, Q::Outmatched, Q::AtHome]);
+            return;
+        }
+        if tick < self.next_think {
+            return;
+        }
+        self.next_think = tick + 5 * sec;
+        // (Every fighter counts, wherever it stands: they close up on the way.)
+        let plan = self.attack_plan(g, intel, fighters, from, looked, false);
+        if let Some(plan) = &plan {
+            if let Some(sides) = &plan.first {
+                self.ask(Q::Attack, g, sides, 30, false);
+            }
+            if let Some(sides) = &plan.with_workers {
+                self.ask(Q::AttackWorkers, g, sides, 30, false);
+            }
+        }
+        // Not going, the army may be better off at home, and the base may
+        // want more that shoots: asked about now too, in case.
+        let outmatched = match self.outmatched_plan(g, intel, fighters, from, looked) {
+            None => Asked::Nothing,
+            Some(Ok(out)) => Asked::Known(out),
+            Some(Err(sides)) => {
+                self.ask(Q::Outmatched, g, &sides, 20, false);
+                Asked::Fight
+            }
+        };
+        let at_home = match self.at_home_plan(g, intel, fighters, looked) {
+            Ok(beaten) => Asked::Known(beaten),
+            Err(sides) => {
+                self.ask(Q::AtHome, g, &sides, 25, false);
+                Asked::Fight
+            }
+        };
+        self.attack_asked = Some(AttackAsked { plan: plan.map(|p| (p.centre, p.first.is_some(), p.with_workers.is_some())), outmatched, at_home });
+    }
+
+    /// Out attacking, the army at `at`: carry on with the fight it's in, or
+    /// with the way there? Asked about every two seconds in touch with the
+    /// enemy and every five on the way; the answer to the last asking is
+    /// acted on here.
+    fn attack_ahead(&mut self, g: &Game, intel: &Intel, army: &[u32], at: Pos, looked: bool, all_power: i64) {
+        let tick = g.world.tick;
+        let sec = TICKS_PER_SECOND as u64;
+        if let Some(ran) = self.carry_asked.take() {
+            // In touch with the enemy: is this fight worth carrying on?
+            let p = self.answer(Q::CarryOn).unwrap_or_default();
+            let run = self.answer(Q::CarryOnRun).filter(|_| ran);
+            self.last_tried = Some(p);
+            // (An army sent at full supply takes more turning back.)
+            if !p.worth_it(if self.committed { 50 } else { 80 }) && !Tactics::stay(&p, run) {
+                self.mode = Mode::Retreat(tick + 25 * sec);
+                self.next_think = tick + 8 * sec;
+                self.call_off(g, intel, all_power);
+                return;
+            }
+        }
+        if let Some(to) = self.way_asked.take()
+            && let Some(p) = self.answer(Q::OnTheWay)
+        {
+            // On the way: is it still worth going?
+            self.last_tried = Some(p);
+            if p.wins() || p.worth_it(100) || self.committed {
+                self.target = Some(to);
+            } else {
+                self.mode = Mode::Gather;
+                self.call_off(g, intel, all_power);
+                return;
+            }
+        }
+        if tick < self.next_think {
+            return;
+        }
+        let theirs = self.enemy_near(g, intel, at, 14 * T);
+        if !theirs.is_empty() {
+            self.next_think = tick + 2 * sec;
+            let mine = self.side_of(g, intel, army, at, 14 * T);
+            let ran = !theirs.units.is_empty();
+            let sides = (mine, theirs);
+            self.ask(Q::CarryOn, g, &sides, 20, false);
+            if ran {
+                self.ask(Q::CarryOnRun, g, &sides, 12, true);
+            }
+            self.carry_asked = Some(ran);
+        } else {
+            self.next_think = tick + 5 * sec;
+            match self.attack_plan(g, intel, army, at, looked, true) {
+                Some(AttackPlan { centre, first: Some(sides), .. }) => {
+                    self.ask(Q::OnTheWay, g, &sides, 30, false);
+                    self.way_asked = Some(centre);
+                }
+                Some(plan) => self.target = Some(plan.centre),
+                None => self.target = None,
+            }
+        }
+    }
+
     /// The raid, once a second, from level 3. See `Raid`.
     fn run_raid(&mut self, g: &mut Game, intel: &Intel, tick: u64) {
         let sec = TICKS_PER_SECOND as u64;
         let me = self.me;
         let gathers: Vec<bool> = g.units.iter().map(|u| !u.gather.is_empty()).collect();
         let is_worker = |k: usize| gathers[k];
+        // (With `asks_ahead`: what was asked about the raid a second ago.)
+        let asked = self.asked.remove(&Q::Raid);
         if let Some(mut r) = self.raid.take() {
             r.units.retain(|id| g.world.unit(*id).is_some());
             let ids: Vec<u32> = r.units.iter().copied().collect();
@@ -1588,15 +1998,17 @@ impl Tactics {
             }
             // (An attack on home doesn't call it back: the enemy's army being
             // away from its workers is the opening, and the raid's small.)
-            let mut back = false;
             // Something here that would cost more than it's worth: leave.
+            // (Ten seconds of it would cost two fifths of the raid.)
+            let costly = |p: Prediction| p.mine_lost as u64 * 10 > p.mine as u64 * 4;
+            let mut back = asked.is_some_and(|a| costly(a.take()));
             let theirs = self.enemy_near(g, intel, at, 9 * T);
             if !theirs.is_empty() {
                 let mine = Side { units: ids.iter().filter_map(|&id| Some((g.world.unit(id)?, g.fighter(id)?))).map(|(u, f)| SimUnit { kind: u.kind, pos: u.pos, hp: f.hp }).collect(), buildings: Vec::new() };
-                let p = predict(g, me, &mine, &theirs, 10, true);
-                // (Ten seconds of it would cost two fifths of the raid.)
-                if p.mine_lost as u64 * 10 > p.mine as u64 * 4 {
-                    back = true;
+                if !self.asks_ahead {
+                    back = costly(predict(g, me, &mine, &theirs, 10, true));
+                } else if !back {
+                    self.ask(Q::Raid, g, &(mine, theirs), 10, false);
                 }
             }
             let (hp, max): (i64, i64) = ids.iter().filter_map(|&id| Some((g.fighter(id)?.hp, g.max_hp(g.world.unit(id)?.kind)))).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));

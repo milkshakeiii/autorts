@@ -9,8 +9,12 @@
 //! What goes in is only what the side knows: its own units as they stand, the
 //! enemy units it can see or remembers, and the enemy buildings that shoot. The
 //! field is flat and open, so cliffs and chokes aren't in it.
+//!
+//! A fight to try is a `Trial`: once set up it owns everything it needs, so it
+//! can be run on another thread (`ask`, `use_helpers`) while the match goes on,
+//! and comes out the same wherever it's run.
 
-use autorts_sim::fights::field_like;
+use autorts_sim::fights::FieldLike;
 use autorts_sim::game::Game;
 use autorts_sim::terrain::{Pos, TILE};
 use autorts_sim::world::TICKS_PER_SECOND;
@@ -125,127 +129,298 @@ const FIELD_H: i32 = 48;
 /// are run by the tactical layer's small decisions (targets, stepping back,
 /// kiting, abilities), as they would be in the match; without, by their reflexes.
 pub fn predict(base: &Game, me: u8, mine: &Side, theirs: &Side, seconds: u32, skilled: bool) -> Prediction {
-    run(base, me, mine, theirs, seconds, skilled, false)
+    Trial::new(base, me, mine, theirs, seconds, skilled, false).map_or_else(Prediction::default, Trial::run)
 }
 
 /// Tries running away instead: `mine` make straight off, away from `theirs`,
 /// who give chase (their buildings stay where they are, of course). What comes
 /// back is as for a fight; what matters in it is how much of `mine` was caught.
 pub fn escape(base: &Game, me: u8, mine: &Side, theirs: &Side, seconds: u32) -> Prediction {
-    run(base, me, mine, theirs, seconds, true, true)
+    Trial::new(base, me, mine, theirs, seconds, true, true).map_or_else(Prediction::default, Trial::run)
 }
 
-fn run(base: &Game, me: u8, mine: &Side, theirs: &Side, seconds: u32, skilled: bool, flee: bool) -> Prediction {
-    let (Some(a), Some(b)) = (mine.units_middle(), theirs.middle(base)) else { return Prediction::default() };
-    let a = if flee { a } else { mine.middle(base).unwrap_or(a) };
-    let mut g = field_like(base, FIELD_W as usize, FIELD_H as usize);
-    let enemy = 3 - me;
-    // The field's middle is halfway between the two sides; for running away,
-    // nearer the enemy's, to leave room to run.
-    let mut mid = Pos::new(((a.x as i64 + b.x as i64) / 2) as i32, ((a.y as i64 + b.y as i64) / 2) as i32);
-    let d = a.dist(b).max(1);
-    let away = |from: Pos, by: i64| Pos::new(from.x + ((a.x - b.x) as i64 * by / d) as i32, from.y + ((a.y - b.y) as i64 * by / d) as i32);
-    if flee {
-        mid = away(mid, 12 * TILE as i64);
-    }
-    let centre = Pos::new(FIELD_W * TILE / 2, FIELD_H * TILE / 2);
-    let place = |p: Pos| Pos::new((p.x - mid.x + centre.x).clamp(2 * TILE, (FIELD_W - 2) * TILE), (p.y - mid.y + centre.y).clamp(2 * TILE, (FIELD_H - 2) * TILE));
-    let mut brought = [0u64, 0u64];
-    let mut ids: [Vec<u32>; 2] = [Vec::new(), Vec::new()];
-    let mut towers: [Vec<u32>; 2] = [Vec::new(), Vec::new()];
-    for (i, (side, owner)) in [(mine, me), (theirs, enemy)].into_iter().enumerate() {
-        for b in side.buildings.iter().filter(|_| !(flee && owner == me)) {
-            let k = &base.building_kinds[b.kind];
-            let at = place(Pos::new(b.x * TILE, b.y * TILE));
-            let (x, y) = ((at.x / TILE).clamp(1, FIELD_W - k.w - 1), (at.y / TILE).clamp(1, FIELD_H - k.h - 1));
-            towers[i].push(g.add_building(b.kind, owner, x, y, true));
-            brought[i] += (k.cost.matter + k.cost.energy) as u64;
-        }
-        for u in &side.units {
-            let id = g.spawn_unit(owner, u.kind, place(u.pos));
-            let max = g.max_hp(u.kind).max(1);
-            if let Some(f) = g.fighters.get_mut(&id) {
-                f.hp = u.hp.clamp(1, max);
-            }
-            brought[i] += worth(base, u.kind) as u64 * u.hp.clamp(1, max) as u64 / max as u64;
-            ids[i].push(id);
-        }
-    }
-    // Where each side goes.
-    let (fa, fb) = (place(a), place(b));
-    let goal = |own_towers: bool, own: Pos, other: Pos| if own_towers { own } else { other };
-    let mut goals = [goal(!mine.buildings.is_empty(), fa, fb), goal(!theirs.buildings.is_empty(), fb, fa)];
-    if flee {
-        // Straight away from the enemy, as far as the field goes; the enemy after.
-        let to = place(away(a, 60 * TILE as i64));
-        goals = [to, to];
-        g.order_move_units(&ids[0], to);
-    } else {
-        g.order_attack_move(&ids[0], goals[0]);
-    }
-    g.order_attack_move(&ids[1], goals[1]);
-    let mut minds: Vec<(Intel, Tactics, Pos)> = Vec::new();
-    if skilled {
-        for (i, owner) in [me, enemy].into_iter().enumerate() {
-            if flee && owner == me {
-                continue;
-            }
-            let intel = Intel::new(&g, owner);
-            let mut t = Tactics::new(&g, &intel, 1);
-            // Whether to fight is what's being asked, so no second-guessing inside.
-            t.sim = false;
-            t.level = TRIED_AT.with(|l| l.get());
-            minds.push((intel, t, goals[i]));
-        }
+/// A fight still to be tried. Everything it needs is its own (what its
+/// practice field is made from, the two sides, and what the match says they're
+/// worth), so it can be run on another thread, and it comes out the same
+/// wherever it's run. (The field is only made, and the sides put on it, when
+/// it's run: with big armies that takes thousandths of a second.)
+pub struct Trial {
+    field: FieldLike,
+    me: u8,
+    mine: Side,
+    theirs: Side,
+    /// The middle of each side, as the match has it.
+    middles: (Pos, Pos),
+    /// What each side's units are worth, unit by unit, and each of its
+    /// buildings' width, height and cost: as the match has them.
+    worths: [Vec<u32>; 2],
+    plots: [Vec<(i32, i32, u64)>; 2],
+    seconds: u32,
+    skilled: bool,
+    flee: bool,
+    /// The level its small decisions are made at (`try_fights_at`).
+    level: u8,
+}
+
+// (A trial has to be able to go to another thread.)
+const _: fn() = || {
+    fn sendable<T: Send>() {}
+    sendable::<Trial>();
+};
+
+impl Trial {
+    /// A fight to try (see `predict`), or with `flee` a running away (see
+    /// `escape`). `None` if a side has nothing in it: there's no fight to try.
+    pub fn new(base: &Game, me: u8, mine: &Side, theirs: &Side, seconds: u32, skilled: bool, flee: bool) -> Option<Trial> {
+        let (Some(a), Some(b)) = (mine.units_middle(), theirs.middle(base)) else { return None };
+        let a = if flee { a } else { mine.middle(base).unwrap_or(a) };
+        let worths = [mine, theirs].map(|side| side.units.iter().map(|u| worth(base, u.kind)).collect());
+        let plots = [mine, theirs].map(|side| {
+            let plot = |b: &SimBuilding| {
+                let k = &base.building_kinds[b.kind];
+                (k.w, k.h, (k.cost.matter + k.cost.energy) as u64)
+            };
+            side.buildings.iter().map(plot).collect()
+        });
+        let level = TRIED_AT.with(|l| l.get());
+        Some(Trial { field: FieldLike::of(base), me, mine: mine.clone(), theirs: theirs.clone(), middles: (a, b), worths, plots, seconds, skilled, flee, level })
     }
 
-    let left = |g: &Game, i: usize| -> u64 {
-        let owner = if i == 0 { me } else { enemy };
-        let units: u64 = g
-            .world
-            .units
-            .iter()
-            .filter(|u| u.owner == owner)
-            .map(|u| {
-                let max = g.max_hp(u.kind).max(1) as u64;
-                worth(g, u.kind) as u64 * g.fighter(u.id).map_or(0, |f| f.hp.max(0)) as u64 / max
-            })
-            .sum();
-        let buildings: u64 = g
-            .buildings
-            .iter()
-            .filter(|b| b.owner == owner)
-            .map(|b| {
-                let k = &g.building_kinds[b.kind];
-                (k.cost.matter + k.cost.energy) as u64 * b.hp.max(0) as u64 / k.hp.max(1) as u64
-            })
-            .sum();
-        units + buildings
-    };
-    // (A unit that only strikes in another form counts before it's switched.)
-    let alive = |g: &Game, owner: u8| g.world.units.iter().any(|u| u.owner == owner && crate::intel::fights(g, u.kind)) || g.buildings.iter().any(|b| b.owner == owner);
-    let mut quiet = 0;
-    let mut before = (left(&g, 0), left(&g, 1));
-    for t in 0..seconds * TICKS_PER_SECOND {
-        for (intel, tactics, objective) in minds.iter_mut() {
-            tactics.skirmish(&mut g, intel, *objective);
+    /// Sets it up on its practice field, and runs it to the end.
+    pub fn run(self) -> Prediction {
+        let Trial { field, me, mine, theirs, middles: (a, b), worths, plots, seconds, skilled, flee, level } = self;
+        let mut g = field.make(FIELD_W as usize, FIELD_H as usize);
+        let enemy = 3 - me;
+        // The field's middle is halfway between the two sides; for running away,
+        // nearer the enemy's, to leave room to run.
+        let mut mid = Pos::new(((a.x as i64 + b.x as i64) / 2) as i32, ((a.y as i64 + b.y as i64) / 2) as i32);
+        let d = a.dist(b).max(1);
+        let away = |from: Pos, by: i64| Pos::new(from.x + ((a.x - b.x) as i64 * by / d) as i32, from.y + ((a.y - b.y) as i64 * by / d) as i32);
+        if flee {
+            mid = away(mid, 12 * TILE as i64);
         }
-        g.step();
-        if !alive(&g, me) || !alive(&g, enemy) {
-            break;
+        let centre = Pos::new(FIELD_W * TILE / 2, FIELD_H * TILE / 2);
+        let place = |p: Pos| Pos::new((p.x - mid.x + centre.x).clamp(2 * TILE, (FIELD_W - 2) * TILE), (p.y - mid.y + centre.y).clamp(2 * TILE, (FIELD_H - 2) * TILE));
+        let mut brought = [0u64, 0u64];
+        let mut ids: [Vec<u32>; 2] = [Vec::new(), Vec::new()];
+        let mut towers: [Vec<u32>; 2] = [Vec::new(), Vec::new()];
+        for (i, (side, owner)) in [(&mine, me), (&theirs, enemy)].into_iter().enumerate() {
+            for (b, &(w, h, cost)) in side.buildings.iter().zip(&plots[i]).filter(|_| !(flee && owner == me)) {
+                let at = place(Pos::new(b.x * TILE, b.y * TILE));
+                let (x, y) = ((at.x / TILE).clamp(1, FIELD_W - w - 1), (at.y / TILE).clamp(1, FIELD_H - h - 1));
+                towers[i].push(g.add_building(b.kind, owner, x, y, true));
+                brought[i] += cost;
+            }
+            for (u, &value) in side.units.iter().zip(&worths[i]) {
+                let id = g.spawn_unit(owner, u.kind, place(u.pos));
+                let max = g.max_hp(u.kind).max(1);
+                if let Some(f) = g.fighters.get_mut(&id) {
+                    f.hp = u.hp.clamp(1, max);
+                }
+                brought[i] += value as u64 * u.hp.clamp(1, max) as u64 / max as u64;
+                ids[i].push(id);
+            }
         }
-        // Nothing has been hurt for five seconds after the start: it's over, or
-        // the sides can't reach each other.
-        if t % TICKS_PER_SECOND == 0 {
-            let now = (left(&g, 0), left(&g, 1));
-            quiet = if now == before { quiet + 1 } else { 0 };
-            before = now;
-            if quiet >= 5 && t > 8 * TICKS_PER_SECOND {
+        // Where each side goes.
+        let (fa, fb) = (place(a), place(b));
+        let goal = |own_towers: bool, own: Pos, other: Pos| if own_towers { own } else { other };
+        let mut goals = [goal(!mine.buildings.is_empty(), fa, fb), goal(!theirs.buildings.is_empty(), fb, fa)];
+        if flee {
+            // Straight away from the enemy, as far as the field goes; the enemy after.
+            let to = place(away(a, 60 * TILE as i64));
+            goals = [to, to];
+            g.order_move_units(&ids[0], to);
+        } else {
+            g.order_attack_move(&ids[0], goals[0]);
+        }
+        g.order_attack_move(&ids[1], goals[1]);
+        // Each side's small decisions (with `skilled`), and where it's going.
+        let mut minds: Vec<(Intel, Tactics, Pos)> = Vec::new();
+        if skilled {
+            for (i, owner) in [me, enemy].into_iter().enumerate() {
+                if flee && owner == me {
+                    continue;
+                }
+                let intel = Intel::new(&g, owner);
+                let mut t = Tactics::new(&g, &intel, 1);
+                // Whether to fight is what's being asked, so no second-guessing inside.
+                t.sim = false;
+                t.level = level;
+                minds.push((intel, t, goals[i]));
+            }
+        }
+
+        let _ = towers;
+        let ticks = seconds * TICKS_PER_SECOND;
+        let left = |g: &Game, i: usize| -> u64 {
+            let owner = if i == 0 { me } else { enemy };
+            let units: u64 = g
+                .world
+                .units
+                .iter()
+                .filter(|u| u.owner == owner)
+                .map(|u| {
+                    let max = g.max_hp(u.kind).max(1) as u64;
+                    worth(g, u.kind) as u64 * g.fighter(u.id).map_or(0, |f| f.hp.max(0)) as u64 / max
+                })
+                .sum();
+            let buildings: u64 = g
+                .buildings
+                .iter()
+                .filter(|b| b.owner == owner)
+                .map(|b| {
+                    let k = &g.building_kinds[b.kind];
+                    (k.cost.matter + k.cost.energy) as u64 * b.hp.max(0) as u64 / k.hp.max(1) as u64
+                })
+                .sum();
+            units + buildings
+        };
+        // (A unit that only strikes in another form counts before it's switched.)
+        let alive = |g: &Game, owner: u8| g.world.units.iter().any(|u| u.owner == owner && crate::intel::fights(g, u.kind)) || g.buildings.iter().any(|b| b.owner == owner);
+        let mut quiet = 0;
+        let mut before = (left(&g, 0), left(&g, 1));
+        for t in 0..ticks {
+            for (intel, tactics, objective) in minds.iter_mut() {
+                tactics.skirmish(&mut g, intel, *objective);
+            }
+            g.step();
+            if !alive(&g, me) || !alive(&g, enemy) {
                 break;
+            }
+            // Nothing has been hurt for five seconds after the start: it's over, or
+            // the sides can't reach each other.
+            if t % TICKS_PER_SECOND == 0 {
+                let now = (left(&g, 0), left(&g, 1));
+                quiet = if now == before { quiet + 1 } else { 0 };
+                before = now;
+                if quiet >= 5 && t > 8 * TICKS_PER_SECOND {
+                    break;
+                }
+            }
+        }
+        let lost = |i: usize| brought[i].saturating_sub(left(&g, i)) as u32;
+        Prediction { mine: brought[0] as u32, mine_lost: lost(0), theirs: brought[1] as u32, theirs_lost: lost(1) }
+    }
+}
+
+// ---- Fights tried ahead of time ----
+
+/// The answer to something that was asked about ahead of time (`ask`,
+/// `ask_for`): there already, or on its way from a helper thread.
+pub struct Answer<T = Prediction>(Coming<T>);
+
+enum Coming<T> {
+    Here(T),
+    From(std::sync::mpsc::Receiver<T>),
+}
+
+impl<T> Answer<T> {
+    /// The answer, waiting for it if it's still being worked out. (So the
+    /// tick an answer is taken on is all that decides what a bot does with
+    /// it, never how long the working out took.)
+    pub fn take(self) -> T {
+        match self.0 {
+            Coming::Here(answer) => answer,
+            Coming::From(from) => {
+                if let Ok(answer) = from.try_recv() {
+                    return answer;
+                }
+                // (Counted, for keeping an eye on how often the game's held up.)
+                let since = std::time::Instant::now();
+                let answer = from.recv().expect("something asked of a helper thread never came back");
+                WAITED.fetch_add(1, Relaxed);
+                WAITED_NANOS.fetch_add(since.elapsed().as_nanos() as u64, Relaxed);
+                answer
             }
         }
     }
-    let _ = towers;
-    let lost = |i: usize| brought[i].saturating_sub(left(&g, i)) as u32;
-    Prediction { mine: brought[0] as u32, mine_lost: lost(0), theirs: brought[1] as u32, theirs_lost: lost(1) }
+}
+
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+static ASKED: AtomicU64 = AtomicU64::new(0);
+static WAITED: AtomicU64 = AtomicU64::new(0);
+static WAITED_NANOS: AtomicU64 = AtomicU64::new(0);
+
+/// For keeping an eye on the helper threads: how many things have been asked
+/// about ahead of time since the program started, how many of the answers the
+/// asker had to wait for (none, without helper threads: those are worked out
+/// when they're asked about), and how long those waits came to.
+pub fn waits() -> (u64, u64, std::time::Duration) {
+    (ASKED.load(Relaxed), WAITED.load(Relaxed), std::time::Duration::from_nanos(WAITED_NANOS.load(Relaxed)))
+}
+
+type Job = Box<dyn FnOnce() + Send>;
+
+/// Where what's asked about ahead of time is sent, once there are helper
+/// threads to work on it.
+static HELPERS: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<Job>>> = std::sync::OnceLock::new();
+
+/// Starts helper threads, for good: from now on a fight asked about ahead of
+/// time (`ask`) is tried on one of them while the match goes on, and the
+/// thread that asked only waits if it comes for the answer before it's ready.
+/// The game's window does this, so a long fight to try doesn't hold a tick
+/// up. Nothing a bot does changes with it: a trial comes out the same wherever
+/// it's run, and its answer is taken on the same tick either way.
+pub fn use_helpers(threads: usize) {
+    if threads == 0 || HELPERS.get().is_some() {
+        return;
+    }
+    let (to, from) = std::sync::mpsc::channel::<Job>();
+    let from = std::sync::Arc::new(std::sync::Mutex::new(from));
+    let mut started = 0;
+    for i in 0..threads {
+        let from = from.clone();
+        let spawned = std::thread::Builder::new().name(format!("fights-{i}")).spawn(move || {
+            loop {
+                // (The lock is let go of before the job is run.)
+                let job = from.lock().unwrap().recv();
+                match job {
+                    Ok(job) => job(),
+                    Err(_) => break,
+                }
+            }
+        });
+        if spawned.is_ok() {
+            started += 1;
+        }
+    }
+    // (With no thread to be had, fights go on being tried on the spot.)
+    if started > 0 {
+        let _ = HELPERS.set(std::sync::Mutex::new(to));
+    }
+}
+
+/// How many helper threads suit this machine: its cores but two (the game's
+/// own thread, and one to spare), at least one and at most four.
+pub fn helpers_for_this_machine() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(2)).clamp(1, 4)
+}
+
+/// Asks for a fight to be tried, for an answer to be taken later: on a helper
+/// thread if there are any (`use_helpers`), otherwise here and now. `None` is
+/// no fight at all (see `Trial::new`), and its answer is that nothing was
+/// brought or lost, as `predict` has it.
+pub fn ask(trial: Option<Trial>) -> Answer {
+    match trial {
+        Some(trial) => ask_for(move || trial.run()),
+        None => Answer(Coming::Here(Prediction::default())),
+    }
+}
+
+/// The same for any piece of work that's its own (it borrows nothing): on a
+/// helper thread if there are any, otherwise here and now.
+pub fn ask_for<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Answer<T> {
+    ASKED.fetch_add(1, Relaxed);
+    let Some(helpers) = HELPERS.get() else { return Answer(Coming::Here(work())) };
+    let (to, from) = std::sync::mpsc::channel();
+    let job: Job = Box::new(move || {
+        let _ = to.send(work());
+    });
+    // (With nobody listening after all, the job comes back, to be done here.)
+    let sent = helpers.lock().unwrap().send(job);
+    if let Err(unsent) = sent {
+        (unsent.0)();
+    }
+    Answer(Coming::From(from))
 }

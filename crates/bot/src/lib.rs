@@ -118,11 +118,17 @@ impl Bot {
                 tactics.scouting = true;
                 tactics.set_level(level);
                 tactics.alt = alt;
+                // (Bot v4 asks about its fights ahead of time, so the game's
+                // window can have them tried on helper threads: see
+                // `Tactics::asks_ahead`. The older bots try theirs on the
+                // spot, as they always did.)
+                tactics.asks_ahead = level >= 4;
                 let mut builder = Builder::new(g, player, plan, rng.next_u64());
                 builder.alt = alt;
                 if level >= 1 {
                     builder.set_level(g, level);
                     builder.set_mixed(true);
+                    builder.set_asks_ahead(level >= 4);
                 }
                 (Some(builder), Some(tactics), None)
             }
@@ -152,6 +158,8 @@ impl Bot {
                 tactics.advises = false;
                 // (From bot v4's, a player's side scouts as a bot's does.)
                 tactics.scouting = name == "tactics4";
+                // (And asks about its fights ahead of time, as bot v4 does.)
+                tactics.asks_ahead = name == "tactics4";
                 (None, Some(tactics), None)
             }
             "idle" => (None, None, None),
@@ -164,7 +172,14 @@ impl Bot {
     /// back.
     pub fn automate(&mut self, g: &Game, buildings: &[u32], on: bool) {
         let me = self.player;
-        let a = self.automation.get_or_insert_with(|| automate::Automation::new(g, me));
+        // (A side whose tactical layer asks about its fights ahead of time
+        // has the trials for choosing its army asked about so too.)
+        let ahead = self.tactics.as_ref().is_some_and(|t| t.asks_ahead);
+        let a = self.automation.get_or_insert_with(|| {
+            let mut a = automate::Automation::new(g, me);
+            a.set_asks_ahead(ahead);
+            a
+        });
         for &b in buildings {
             if on && g.building(b).is_some_and(|bd| bd.owner == me) && automate::can_automate(g, b) {
                 a.buildings.insert(b);

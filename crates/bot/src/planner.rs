@@ -31,7 +31,8 @@ use autorts_sim::game::Game;
 use autorts_sim::terrain::TILE;
 
 use crate::build::{At, Count, Plan, Site, Step};
-use crate::duel::{Switches, duel_kinds};
+use crate::duel::{Duel, Switches};
+use crate::fight::{Answer, Prediction, Trial, ask_for};
 use crate::intel::kind_power;
 
 /// What kind of plan to make.
@@ -458,6 +459,12 @@ pub fn worth(g: &Game, kind: usize) -> u32 {
 /// Found by trying it: two practice fights on open ground, with the tactical
 /// layer running this player's side.
 pub fn efficiency(base: &Game, me: u8, mine: usize, theirs: usize) -> u32 {
+    efficiency_work(base, me, mine, theirs)()
+}
+
+/// That, set up and still to be worked out: on any thread, since it has its
+/// two practice fights to itself.
+fn efficiency_work(base: &Game, me: u8, mine: usize, theirs: usize) -> impl FnOnce() -> u32 + Send + 'static {
     let (cm, ce) = (worth(base, mine), worth(base, theirs));
     let budget = cm.max(ce).max(600);
     let (mut nm, mut ne) = ((budget / cm).clamp(1, 36), (budget / ce).clamp(1, 36));
@@ -465,14 +472,17 @@ pub fn efficiency(base: &Game, me: u8, mine: usize, theirs: usize) -> u32 {
     let spent = (nm * cm).min(ne * ce);
     nm = (spent / cm).max(1).min(nm);
     ne = (spent / ce).max(1).min(ne);
-    let mut sum = 0;
-    for trial in 0..2 {
-        let (first, second) = if me == 1 { ([(mine, nm)], [(theirs, ne)]) } else { ([(theirs, ne)], [(mine, nm)]) };
-        let r = duel_kinds(base, &first, &second, me, trial, Switches::default());
-        let (kept, theirs_left) = if me == 1 { (r.health[0], r.health[1]) } else { (r.health[1], r.health[0]) };
-        sum += (1000 - theirs_left.min(1000)) * (500 + kept.min(1000) / 2) / 1000;
+    let (first, second) = if me == 1 { ([(mine, nm)], [(theirs, ne)]) } else { ([(theirs, ne)], [(mine, nm)]) };
+    let duels = [0, 1].map(|trial| Duel::new(base, &first, &second, me, trial, Switches::default()));
+    move || {
+        let mut sum = 0;
+        for duel in duels {
+            let r = duel.run();
+            let (kept, theirs_left) = if me == 1 { (r.health[0], r.health[1]) } else { (r.health[1], r.health[0]) };
+            sum += (1000 - theirs_left.min(1000)) * (500 + kept.min(1000) / 2) / 1000;
+        }
+        sum / 2
     }
-    sum / 2
 }
 
 /// How well one kind of unit does against a whole mixed army, on the same
@@ -487,7 +497,13 @@ pub fn efficiency(base: &Game, me: u8, mine: usize, theirs: usize) -> u32 {
 /// trial costs. This side gets the same money's worth, or with `by_supply`
 /// (for when it's supply that's short, not money) the same supply's worth.
 pub fn efficiency_mix(base: &Game, me: u8, mine: usize, mix: &[(usize, i64)], budget: u32, by_supply: bool) -> u32 {
-    use crate::fight::{Side, SimUnit, predict};
+    mix_trial(base, me, mine, mix, budget, by_supply).map_or(0, |trial| mix_score(trial.run()))
+}
+
+/// The fight `efficiency_mix` tries. `None` with nothing to try it against,
+/// which scores nothing.
+fn mix_trial(base: &Game, me: u8, mine: usize, mix: &[(usize, i64)], budget: u32, by_supply: bool) -> Option<Trial> {
+    use crate::fight::{Side, SimUnit};
     use autorts_sim::terrain::{Pos, TILE};
     let cm = worth(base, mine).max(1);
     let weight: i64 = mix.iter().map(|m| m.1).sum::<i64>().max(1);
@@ -500,7 +516,7 @@ pub fn efficiency_mix(base: &Game, me: u8, mine: usize, mix: &[(usize, i64)], bu
         .filter(|t| t.1 > 0)
         .collect();
     if theirs.is_empty() {
-        let Some(&(k, _)) = mix.first() else { return 0 };
+        let &(k, _) = mix.first()?;
         theirs.push((k, 1));
     }
     let spent: u32 = theirs.iter().map(|&(k, n)| n * worth(base, k)).sum();
@@ -517,7 +533,11 @@ pub fn efficiency_mix(base: &Game, me: u8, mine: usize, mix: &[(usize, i64)], bu
         }
         side
     };
-    let p = predict(base, me, &rows(&[(mine, nm)], 20), &rows(&theirs, 36), 30, true);
+    Trial::new(base, me, &rows(&[(mine, nm)], 20), &rows(&theirs, 36), 30, true, false)
+}
+
+/// And how it scores, by how that fight came out.
+fn mix_score(p: Prediction) -> u32 {
     let killed = p.theirs_lost as u64 * 1000 / (p.theirs as u64).max(1);
     let kept = 1000 - (p.mine_lost as u64 * 1000 / (p.mine as u64).max(1)).min(1000);
     (killed.min(1000) * (500 + kept / 2) / 1000) as u32
@@ -568,6 +588,16 @@ pub struct Composer {
     /// one is run at a time, and `compose` says nothing till they're all done:
     /// ask again in a moment.
     pub pending: bool,
+    /// Whether a trial is asked about on one call and its answer used on the
+    /// next (bot v4's are), so it can be run meanwhile on a helper thread
+    /// (`fight::use_helpers`) and doesn't hold a tick up. With `mixed`, one is
+    /// still asked about at a time, so the army's chosen one call later than
+    /// it would be. Without (a player's automated buildings), four are asked
+    /// about a call, where on the spot they're all tried at the first.
+    pub asks_ahead: bool,
+    /// The trials asked about and not yet answered for.
+    asked: BTreeMap<(usize, usize), Answer<u32>>,
+    asked_mix: BTreeMap<MixTrial, Answer<u32>>,
 }
 
 impl Composer {
@@ -581,7 +611,7 @@ impl Composer {
         let faction = g.player(me).faction;
         let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
         let f = Facts { g, faction, owned, forms };
-        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), enemy_worth: 0, by_supply: false, air_threat: true, pending: false }
+        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), asks_ahead: false, asked: BTreeMap::new(), asked_mix: BTreeMap::new(), enemy_worth: 0, by_supply: false, air_threat: true, pending: false }
     }
 
     /// The army to make against what's been seen of the enemy's (`mix`: unit kinds
@@ -603,21 +633,43 @@ impl Composer {
         let mut ready: Option<(f64, usize)> = None;
         self.ranked.clear();
         // Kind by kind first.
-        let mut work = if self.mixed { 1 } else { usize::MAX };
+        // (Asked about ahead of time, a trial still has to be set up on the
+        // spot, which takes a few thousandths of a second: four at a time.)
+        let mut work = if self.mixed {
+            1
+        } else if self.asks_ahead {
+            4
+        } else {
+            usize::MAX
+        };
         self.pending = false;
         let mut effs: Vec<f64> = Vec::new();
         for c in &self.candidates {
             let mut eff = 0.0;
             for &(theirs, w) in &main {
                 let me = self.me;
-                if !self.tried.contains_key(&(c.kind, theirs)) {
-                    if work == 0 {
+                let key = (c.kind, theirs);
+                if !self.tried.contains_key(&key) {
+                    if self.asks_ahead {
+                        // Asked about on an earlier call: here's the answer.
+                        // Otherwise it's asked about now, if nothing else was.
+                        let Some(answer) = self.asked.remove(&key) else {
+                            if work > 0 {
+                                work -= 1;
+                                self.asked.insert(key, ask_for(efficiency_work(g, me, c.kind, theirs)));
+                            }
+                            self.pending = true;
+                            continue;
+                        };
+                        self.tried.insert(key, answer.take());
+                    } else if work == 0 {
                         self.pending = true;
                         continue;
+                    } else {
+                        work -= 1;
                     }
-                    work -= 1;
                 }
-                let e = *self.tried.entry((c.kind, theirs)).or_insert_with(|| efficiency(g, me, c.kind, theirs));
+                let e = *self.tried.entry(key).or_insert_with(|| efficiency(g, me, c.kind, theirs));
                 eff += e as f64 / 1000.0 * w as f64 / weight as f64;
             }
             effs.push(eff);
@@ -649,14 +701,30 @@ impl Composer {
                     if self.tried_mix.len() > 600 {
                         self.tried_mix.clear();
                     }
+                    // (Trials asked about for an army the enemy no longer has.)
+                    if self.asked_mix.len() > 40 {
+                        self.asked_mix.clear();
+                    }
                     let me = self.me;
                     let key = (c.kind, mix.clone(), budget, by_supply);
                     if !self.tried_mix.contains_key(&key) {
-                        if work == 0 {
+                        if self.asks_ahead {
+                            let Some(answer) = self.asked_mix.remove(&key) else {
+                                if work > 0 {
+                                    work -= 1;
+                                    let trial = mix_trial(g, me, c.kind, &mix, budget, by_supply);
+                                    self.asked_mix.insert(key, ask_for(move || trial.map_or(0, |trial| mix_score(trial.run()))));
+                                }
+                                self.pending = true;
+                                continue;
+                            };
+                            self.tried_mix.insert(key.clone(), answer.take());
+                        } else if work == 0 {
                             self.pending = true;
                             continue;
+                        } else {
+                            work -= 1;
                         }
-                        work -= 1;
                     }
                     let e = *self.tried_mix.entry(key).or_insert_with(|| efficiency_mix(g, me, c.kind, &mix, budget, by_supply));
                     effs[i] = e as f64 / 1000.0;

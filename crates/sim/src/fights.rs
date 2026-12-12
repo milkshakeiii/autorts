@@ -35,19 +35,31 @@ pub fn game_on(text: &str) -> Game {
 /// A flat field with the same factions, rules and players as another game, so
 /// its unit kinds have the same numbers. For trying a fight out.
 pub fn field_like(g: &Game, w: usize, h: usize) -> Game {
-    let row = ".".repeat(w);
-    let player_factions: Vec<usize> = g.players.iter().map(|p| p.faction).collect();
-    let mut field = Game::new(
-        Map::parse(&vec![row; h].join("\n")).unwrap(),
-        MapResources { matter_per_patch: 0, energy_per_node: 0 },
-        g.rules.clone(),
-        g.factions.clone(),
-        &player_factions,
-    );
-    for p in field.players.iter_mut() {
-        p.supply_cap2 = 400;
+    FieldLike::of(g).make(w, h)
+}
+
+/// What such a field is made from: the other game's factions, rules and
+/// players. Taken from that game in one place, and made into the field in
+/// another: on another thread, say.
+pub struct FieldLike {
+    rules: Rules,
+    factions: Vec<Faction>,
+    players: Vec<usize>,
+}
+
+impl FieldLike {
+    pub fn of(g: &Game) -> FieldLike {
+        FieldLike { rules: g.rules.clone(), factions: g.factions.clone(), players: g.players.iter().map(|p| p.faction).collect() }
     }
-    field
+
+    pub fn make(self, w: usize, h: usize) -> Game {
+        let row = ".".repeat(w);
+        let mut field = Game::new(Map::parse(&vec![row; h].join("\n")).unwrap(), MapResources { matter_per_patch: 0, energy_per_node: 0 }, self.rules, self.factions, &self.players);
+        for p in field.players.iter_mut() {
+            p.supply_cap2 = 400;
+        }
+        field
+    }
 }
 
 /// Puts `count` units of a kind, by its number, in a square block centred on a tile.

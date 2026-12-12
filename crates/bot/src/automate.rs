@@ -43,6 +43,14 @@ impl Automation {
         Automation { player, buildings: BTreeSet::new(), plan: plan(g, faction, Style::Full), composer: Composer::new(g, player) }
     }
 
+    /// Whether the trials for choosing the army are asked about ahead of time
+    /// (see `Composer::asks_ahead`): four each half second, and the army chosen
+    /// when they're all answered. Till then it goes on making what it was
+    /// making.
+    pub fn set_asks_ahead(&mut self, on: bool) {
+        self.composer.asks_ahead = on;
+    }
+
     /// The army it makes now: unit kinds and their shares.
     pub fn army(&self) -> &[(usize, u32)] {
         &self.plan.army
@@ -124,7 +132,9 @@ impl Automation {
             return;
         }
         // The army, chosen again every ten seconds to suit what's been seen.
-        if (tick / 12).is_multiple_of(20) {
+        // (Or half a second on, when the last try was waiting on trials asked
+        // about ahead of time.)
+        if (tick / 12).is_multiple_of(20) || self.composer.pending {
             let have: BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p).map(|b| b.kind).collect();
             let finished: BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p && b.complete).map(|b| b.kind).collect();
             // Only what the player's buildings can make already: building more is

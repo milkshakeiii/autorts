@@ -71,6 +71,12 @@ WINGS = {"S": [((9, -31, 36, -18), (1, 0)), ((-35, -35, -4, -20), (-1, -1))],
 # The game fires every pellet from each wing's furthest reach over FIRE (*Claude's choice*): as the wing jolts
 # back, its pellets leave a little in front of it, never inside it. The tips move up to 9 px across the burst
 # (facing north-east, *Claude's measure*), which the mock-ups followed frame by frame.
+# Henry, of those in all eight facings: "the launch points are off in the south-facing. they should be at the front
+# tip of the wing" ("front tip*"), and he circled them on frames 1 and 3: the right wing's tip, and the other wing's
+# tip on its chest, below the scarf, where that wing points at the viewer (WINGS took the raised shoulder at its
+# left side for it). So facing south the pellets leave from his marks, the two frames' averaged, in px from the
+# ground point, the right wing first.
+MARKED = {"S": [(16.5, -23.5), (4.5, -22.5)]}
 # How far above its target's spot a pellet strikes, in px: the beam's, about a 1x1 beetle's middle.
 STRIKE_HEIGHT = B.STRIKE_HEIGHT
 
@@ -120,8 +126,12 @@ def launches(s: np.ndarray, m: dict, facing: str) -> list[tuple[float, int, floa
 
 
 def muzzles(act: list[np.ndarray], anchor: tuple[float, float], facing: str) -> list[tuple[float, float]]:
-    """Where the game fires the pellets from: each wing's furthest reach over FIRE, in the wing shot's frames act,
-    whose ground point is anchor, the first wing first; facing S, SE, E, NE or N."""
+    """Where the game fires the pellets from: each wing's furthest reach over FIRE (in MARKED's facings, Henry's
+    marks), in the wing shot's frames act, whose ground point is anchor, the first wing first; facing S, SE, E, NE
+    or N."""
+    if facing in MARKED:
+        ax, ay = int(round(anchor[0])), int(round(anchor[1]))
+        return [(ax + dx, ay + dy) for dx, dy in MARKED[facing]]
     out = []
     for box, way in WINGS[facing]:
         tips = [p for k in FIRE if (p := tip(act[k], anchor, box, way))]

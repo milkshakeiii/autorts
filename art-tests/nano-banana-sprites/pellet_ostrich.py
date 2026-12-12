@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""The 1x1 ostrich's wing shot: the glowing pellets its two wing tips fire by turns, a burst each attack.
+
+Henry's picks, of Claude's options (2026-12-11; design/art.md): "Glowing pellets", "Team colour", "Both wing tips,
+alternating". So the pellets are set pixel by pixel here, as the 1x1 beetle's stone is (stone_beetle1.py), in the
+raptor's beam's white core and team blues (beam_raptor.py), so the game recolours their blues as the team band.
+
+    python pellet_ostrich.py mock     # previews/ostrich_pellet_options.gif: each look at two speeds, the ostrich
+                                      # facing south-east firing a burst at a 1x1 beetle, a tick a frame
+
+The pellets leave its wing tips, one each frame its wings jolt pointed (FIRE), the two wings by turns, and fly
+straight to STRIKE_HEIGHT px above the target's spot, where each flashes a small spark.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+import beam_raptor as B
+import check as ck
+
+HERE = Path(__file__).resolve().parent
+WHITE, PALE, TEAM = B.WHITE, B.PALE, B.TEAM
+TICKS_PER_SECOND = B.TICKS_PER_SECOND
+
+# Claude's candidates, from the middle out a white core and the team blues: 2 px, a 3 px plus, a 3 px square
+# glowing from its middle, and a 4 px round one with a 2 px core. None is see-through but the plus's and the round
+# one's corners.
+_ = None
+LOOKS = {
+    "2 px": [[WHITE, PALE], [PALE, TEAM]],
+    "3 px plus": [[_, TEAM, _], [TEAM, WHITE, TEAM], [_, TEAM, _]],
+    "3 px glow": [[TEAM, PALE, TEAM], [PALE, WHITE, PALE], [TEAM, PALE, TEAM]],
+    "4 px round": [[_, TEAM, TEAM, _], [TEAM, WHITE, WHITE, TEAM], [TEAM, WHITE, WHITE, TEAM], [_, TEAM, TEAM, _]],
+}
+# How fast they fly, in px a tick (24 a second), *Claude's numbers*: the 1x1 beetle's stone's 20, and slower.
+SPEEDS = {"12 px a tick": 12, "20 px a tick, the stone's": 20}
+# The frames its wings jolt, pointed, in every facing (*Claude's read* of the wing shot as Henry passed it): one
+# pellet each, the two wings by turns, the first wing first.
+FIRE = (1, 2, 3, 4, 5)
+# Each wing's end in the sheet's cells (art/dinosaurs/ostrich.png), by facing, *Claude's read* of the wing shot:
+# a box (x0, y0, x1, y1) holding it in every frame of FIRE, and the way it points on the picture; the tip is the
+# box's opaque pixel furthest that way. Facing south one wing points to the picture's right and the other is raised
+# at its left side; facing north both are raised beside its neck.
+WINGS = {"S": [((44, 18, 71, 31), (1, 0)), ((0, 14, 31, 29), (-1, -1))],
+         "SE": [((42, 18, 71, 27), (1, 0)), ((42, 28, 71, 33), (1, 0))],
+         "E": [((48, 12, 71, 21), (1, 0)), ((48, 21, 71, 29), (1, 0))],
+         "NE": [((42, 13, 71, 22), (1, 0)), ((46, 22, 71, 28), (1, 0))],
+         "N": [((0, 4, 30, 25), (0, -1)), ((40, 4, 71, 25), (0, -1))]}
+# How far above its target's spot a pellet strikes, in px: the beam's, about a 1x1 beetle's middle.
+STRIKE_HEIGHT = B.STRIKE_HEIGHT
+
+
+def pellet(look: str) -> np.ndarray:
+    rows = LOOKS[look]
+    out = np.zeros((len(rows), len(rows[0]), 4), np.uint8)
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c is not None:
+                out[y, x] = (*c, 255)
+    return out
+
+
+def tip(f: np.ndarray, box: tuple[int, int, int, int], way: tuple[int, int]) -> tuple[float, float] | None:
+    """The wing's tip in a cell: the box's opaque pixel furthest along way (the middle of a tie)."""
+    x0, y0, x1, y1 = box
+    ys, xs = np.nonzero(f[y0:y1, x0:x1, 3] > 128)
+    if not len(xs):
+        return None
+    xs, ys = xs + x0, ys + y0
+    along = xs * way[0] + ys * way[1]
+    far = along == along.max()
+    return float(xs[far].mean()), float(ys[far].mean())
+
+
+def launches(s: np.ndarray, m: dict, facing: str) -> list[tuple[int, int, float, float]]:
+    """Each pellet of a burst: (frame, wing, x, y), its tip in that frame's cell."""
+    fi = B.FACINGS.index(facing)
+    out = []
+    for n, k in enumerate(FIRE):
+        f = B.cell(s, m, m["ranged"]["row"] + fi, k)
+        w = n % 2
+        p = tip(f, *WINGS[facing][w])
+        if p:
+            out.append((k, w, *p))
+    return out
+
+
+def mock(k: int = 3) -> Path:
+    """previews/ostrich_pellet_options.gif: a grid, looks down and speeds across, each the ostrich facing south-east
+    firing one burst at a 1x1 beetle and standing a moment, a tick a frame."""
+    os_, om = B.sheet("ostrich", "dinosaurs")
+    bs, bm = B.sheet("beetle1", "beetles")
+    fi = B.FACINGS.index("SE")
+    stand = B.cell(os_, om, om["stand"]["row"] + fi, 0)
+    ranged = [B.cell(os_, om, om["ranged"]["row"] + fi, c) for c in range(om["ranged"]["frames"])]
+    beetle = B.cell(bs, bm, bm["stand"]["row"] + B.FACINGS.index("NE"), 0)  # facing north-west, flipped
+    W, H = 160, 92
+    me, it = (34, 50), (128, 88)
+    bys, bxs = np.nonzero(beetle[..., 3] > 128)
+    bx0 = it[0] - (beetle.shape[1] - 1 - bm["point"][0])
+    hit = np.array([bx0 + beetle.shape[1] - 1 - (bxs.min() + bxs.max()) / 2, it[1] - STRIKE_HEIGHT], float)
+    shots = []
+    for frame, _w, x, y in launches(os_, om, "SE"):
+        at = -(-frame * TICKS_PER_SECOND // 10)
+        shots.append((at, np.array([me[0] - om["point"][0] + x, me[1] - om["point"][1] + y], float)))
+    attack_ticks = int(len(ranged) * TICKS_PER_SECOND / 10)
+    ticks = attack_ticks + 12
+    font = ImageFont.truetype("arial.ttf", 15)
+    looks, speeds = list(LOOKS), list(SPEEDS)
+    pad, head, side = 6, 30, 96
+    frames = []
+    for t in range(ticks):
+        out = Image.new("RGB", (side + len(speeds) * (W * k + pad), head + len(looks) * (H * k + pad)), (30, 30, 30))
+        d = ImageDraw.Draw(out)
+        for j, sp in enumerate(speeds):
+            d.text((side + j * (W * k + pad) + 4, 6), sp, fill=(255, 240, 0), font=font)
+        for i, lo in enumerate(looks):
+            d.text((6, head + i * (H * k + pad) + H * k // 2 - 8), lo, fill=(255, 240, 0), font=font)
+            pel = pellet(lo)
+            mid = ((pel.shape[1] - 1) // 2, (pel.shape[0] - 1) // 2)
+            for j, sp in enumerate(speeds):
+                img = np.zeros((H, W, 4), np.uint8)
+                img[...] = (*ck.GROUND, 255)
+                B.stamp(img, beetle, it, tuple(bm["point"]), flip=True)
+                f = ranged[int(t * 10 / TICKS_PER_SECOND)] if t < attack_ticks else stand
+                B.stamp(img, f, me, tuple(om["point"]))
+                for at, p0 in shots:
+                    s = t - at
+                    if s < 0:
+                        continue
+                    dist = float(np.hypot(*(hit - p0)))
+                    gone = s * SPEEDS[sp]
+                    if gone < dist:
+                        p = p0 + (hit - p0) * gone / dist
+                        B.stamp(img, pel, (int(round(p[0])), int(round(p[1]))), mid)
+                    elif s - int(np.ceil(dist / SPEEDS[sp])) < 2:
+                        sk = B.spark([WHITE, TEAM], s - int(np.ceil(dist / SPEEDS[sp])))
+                        B.stamp(img, sk, (int(round(hit[0])), int(round(hit[1]))), (2, 2))
+                im = Image.fromarray(img, "RGBA").convert("RGB").resize((W * k, H * k), Image.NEAREST)
+                out.paste(im, (side + j * (W * k + pad), head + i * (H * k + pad)))
+        frames.append(out)
+    p = HERE / "previews" / "ostrich_pellet_options.gif"
+    ck.save_gif(frames, p, 1000 // TICKS_PER_SECOND)
+    print(p, frames[0].size, f"{ticks} ticks; tips", [(at, tuple(np.round(p0, 1))) for at, p0 in shots],
+          "hit", tuple(hit))
+    return p
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    {"mock": mock}.get(cmd, lambda: print(__doc__))()

@@ -110,8 +110,12 @@ def gens_used(b: dict | None = None) -> float:
 
 
 def allowed() -> float:
-    """Generations allowed: the plan's 300, or half of what the account had, if less."""
-    return min(CAP_GENS, (_start() / USD_PER_GEN + _sub_start()) / 2)
+    """Generations allowed: CAP_GENS, or the subscription's monthly generations and half the credits the account
+    had, if less. It was half of both together until 1380 used (2026-12-12), where that half was reached; Henry, of the
+    cap: "the cap was something you came up with, I'm not too worried about pixelLab budget as long as we're making
+    progress and being somewhat smart about it". So the plan's generations count in full, and half the paid credits
+    stay untouched."""
+    return min(CAP_GENS, _start() / USD_PER_GEN / 2 + _sub_start())
 
 
 def guard(estimate_gens: float) -> None:

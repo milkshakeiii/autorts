@@ -934,11 +934,11 @@ about = "Warcraft III's Gryphon Aviary (needs a Keep and a Lumber Mill): trains 
 [[building.research]]
 id = "storm_hammers"
 name = "Storm Hammers"
-time = 79.2
+time = 79.4
 requires = ["castle"]
 
 [building.research.cost]
-matter = 1628
+matter = 1630
 energy = 490
 
 [[building.research.effects]]

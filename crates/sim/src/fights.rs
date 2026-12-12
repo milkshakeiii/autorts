@@ -223,9 +223,9 @@ mod tests {
         assert_eq!(o[0].winner(), Some(1), "1: {o:?}", o = o[0]);
         assert!(o[1].winner() == Some(1) && o[1].count(0) >= 2, "2: {:?}", o[1]);
         assert!(o[2].winner() == Some(2) && o[2].count(1) >= 6, "3: {:?}", o[2]);
-        // Fight 4 turned with the circles too: the Valkyries' (31 px, from 16) are as wide as
-        // the Mutalisks' (18, from 8) are crowded, and the Mutalisks win.
-        assert!(o[3].winner() == Some(2), "4: {:?}", o[3]);
+        // The new 1x1 wingbeats reduced the Mutalisks' radius from 18 px to 17 px.
+        // The Valkyries win again, within the original prediction of 1 to 3 survivors.
+        assert!(o[3].winner() == Some(1) && (1..=3).contains(&o[3].count(0)), "4: {:?}", o[3]);
         // Fight 5's prediction was made under Brood War's rules, where a burrowed
         // Lurker stays hidden while it attacks. Under Henry's rule (2026-12-05),
         // attacking breaks invisibility, so the Marines see it and win.

@@ -173,7 +173,7 @@ movement = ["fly"]
 sight = 7.0
 sprite = "beetle1_air"
 supply = 2.0
-build_time = 18.4
+build_time = 18.5
 requires = ["aerie"]
 
 [unit.defenses]

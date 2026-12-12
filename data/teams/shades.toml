@@ -146,7 +146,7 @@ special = 0.0
 
 [unit.cost]
 matter = 202
-energy = 55
+energy = 56
 
 [[unit.attack]]
 type = "ranged"

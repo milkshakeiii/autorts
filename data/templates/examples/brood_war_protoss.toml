@@ -1007,7 +1007,7 @@ name = "Gravitic Drive"
 time = 167.0
 
 [building.research.cost]
-matter = 595
+matter = 596
 energy = 200
 
 [[building.research.effects]]
@@ -1043,7 +1043,7 @@ name = "Gravitic Boosters"
 time = 167.0
 
 [building.research.cost]
-matter = 395
+matter = 396
 energy = 178
 
 [[building.research.effects]]
@@ -1097,7 +1097,7 @@ name = "Apial Sensors"
 time = 167.0
 
 [building.research.cost]
-matter = 189
+matter = 190
 energy = 100
 
 [[building.research.effects]]
@@ -1115,7 +1115,7 @@ name = "Gravitic Thrusters"
 time = 167.0
 
 [building.research.cost]
-matter = 458
+matter = 459
 energy = 200
 
 [[building.research.effects]]

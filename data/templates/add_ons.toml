@@ -958,7 +958,7 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 2353
+matter = 2355
 energy = 379
 
 [building.research.cost_per_level]

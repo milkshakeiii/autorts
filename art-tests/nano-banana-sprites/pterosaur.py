@@ -447,6 +447,14 @@ def sheet_pair(*attempts: str) -> Path:
 # tries are nearly the same.
 
 
+# Henry, as that read reached him: "well actually it will need to hover since all flying units do in this RTS". So
+# it turning upright, as it hovers, is right, east and west side-on with it. Asked what was wrong with try a: north-
+# east and north-west show its face, not its back (*Claude's read*). Henry: "Keep try a". So its flying pictures
+# are try a's: south, south-east, east, north-east and north, the west side the east mirrored in the game.
+USE = "a"
+STANCE = HERE / "raw" / "pixellab" / "pterosaur" / f"pair_{FRONT}_{USE}"
+
+
 # Claude's count and read of the first round's nine at size (2026-12-11): each has two wings and two legs trailing
 # behind, a tail stub between them. The team mask finds one patch on each, its crest (24 to 45 px). The hide came
 # out a cool, blue-tinted grey on four (se_4, g48_2, g48_3, and partly g48_6); the harness dark, not brown, on two

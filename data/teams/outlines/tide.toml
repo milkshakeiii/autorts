@@ -1,0 +1,110 @@
+# Tide: water is no wall. Its workers swim, so the lake's matter is its
+# own; Crabs and Frogmen cross water and climb cliffs, and the Leviathan
+# wades wherever it likes. It mends fast and trades slowly.
+
+[faction]
+name = "Tide"
+
+[[unit]]
+id = "diver"
+name = "Diver"
+health = 45
+speed = 3.2
+movement = ["walk", "swim"]
+start_count = 4
+attack = [{ type = "melee", damage = 4, cooldown = 1, range = 0.5, targets = "ground" }]
+ability = [
+  { kind = "build", name = "Build", mode = "stays", buildings = ["grotto", "shell", "geyser", "shoal", "reef", "spout"] },
+  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "carry_back", amount = 8, time = 3 },
+  { kind = "gather", name = "Gather energy", resource = "energy", sharing = "one_per_node", deposit = "carry_back", amount = 8, time = 1.5, at = "geyser" },
+]
+
+[[unit]]
+id = "crab"
+name = "Crab"
+health = 170
+health_regen = 2.0
+defenses = { melee = 30, ranged = 30, special = 0 }
+speed = 3.2
+movement = ["walk", "swim"]
+attack = [{ type = "melee", damage = 14, cooldown = 1.0, range = 0.5, targets = "ground" }]
+
+[[unit]]
+id = "frogman"
+name = "Frogman"
+health = 60
+health_regen = 1.0
+speed = 3.4
+movement = ["walk", "climb", "swim"]
+attack = [{ type = "ranged", damage = 8, cooldown = 1.0, range = 4.5, targets = "both", effects = [{ kind = "poison", damage = 12, duration = 6 }] }]
+
+[[unit]]
+id = "leviathan"
+name = "Leviathan"
+health = 545
+health_regen = 2.0
+defenses = { melee = 20, ranged = 20, special = 20 }
+speed = 2.6
+movement = ["walk", "swim"]
+sight = 8
+sprite = "megabeast"
+requires = ["reef"]
+attack = [{ type = "special", damage = 22, cooldown = 1.6, range = 1.5, targets = "ground", area = { shape = "cone", radius = 1.5 } }]
+
+[[unit]]
+id = "gull"
+name = "Gull"
+health = 70
+speed = 4.6
+movement = ["fly"]
+sight = 9
+sprite = "beetle1_air"
+requires = ["reef"]
+attack = [{ type = "ranged", damage = 9, cooldown = 1.0, range = 4, targets = "air" }]
+
+[[building]]
+id = "grotto"
+name = "Grotto"
+hp = 1500
+health_regen = 1.0
+size = [4, 3]
+sight = 10
+supply_provided = 10
+dropoff = ["matter", "energy"]
+trains = ["diver"]
+start_count = 1
+
+[[building]]
+id = "shell"
+name = "Shell"
+hp = 500
+supply_provided = 8
+
+[[building]]
+id = "geyser"
+name = "Geyser"
+hp = 600
+size = [2, 2]
+on_node = "energy"
+
+[[building]]
+id = "shoal"
+name = "Shoal"
+size = [4, 3]
+trains = ["crab", "frogman", "leviathan", "gull"]
+
+[[building]]
+id = "reef"
+name = "Reef"
+hp = 900
+requires = ["shoal"]
+research = [{ id = "hard_shell", name = "Hard Shell", levels = 2, effects = [{ units = ["crab", "leviathan"], stat = "defense", add = 8 }] }]
+
+[[building]]
+id = "spout"
+name = "Spout"
+hp = 250
+size = [2, 2]
+requires = ["shoal"]
+detection = true
+attack = [{ type = "ranged", damage = 7, cooldown = 1.0, range = 5.5, targets = "both" }]

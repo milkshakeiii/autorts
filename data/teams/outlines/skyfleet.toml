@@ -1,0 +1,98 @@
+# Skyfleet: nothing touches the ground. Tenders fly to work and leave what
+# they build to finish alone; Darts are fast and shoot anything, Bombers
+# flatten what's under them, and the Frigate is the big ship. Its one fear
+# is an enemy with plenty that shoots up.
+
+[faction]
+name = "Skyfleet"
+
+[[unit]]
+id = "tender"
+name = "Tender"
+health = 40
+movement = ["fly"]
+sprite = "beetle1_air"
+start_count = 4
+attack = []
+ability = [
+  { kind = "build", name = "Raise", mode = "leaves", buildings = ["dock", "beacon", "hangar", "arsenal", "shipyard", "flak"] },
+  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "carry_back", amount = 8, time = 3 },
+  { kind = "gather", name = "Gather energy", resource = "energy", sharing = "multiples_ok", max_per_node = 2, deposit = "instant", rate = 1.0 },
+]
+
+[[unit]]
+id = "dart"
+name = "Dart"
+health = 75
+speed = 5.0
+movement = ["fly"]
+sprite = "beetle1_air"
+attack = [{ type = "ranged", damage = 7, cooldown = 0.85, range = 4, targets = "both" }]
+
+[[unit]]
+id = "bomber"
+name = "Bomber"
+health = 130
+speed = 2.6
+movement = ["fly"]
+sprite = "beetle2_air"
+requires = ["arsenal"]
+attack = [{ type = "special", damage = 24, cooldown = 2.4, range = 4.5, targets = "ground", area = { shape = "splash", radius = 1.0 } }]
+
+[[unit]]
+id = "frigate"
+name = "Frigate"
+health = 378
+defenses = { melee = 15, ranged = 15, special = 15 }
+speed = 2.2
+movement = ["fly"]
+sight = 9
+sprite = "beetle2_air"
+attack = [{ type = "ranged", damage = 16, cooldown = 1.2, range = 5.5, targets = "both" }]
+
+[[building]]
+id = "dock"
+name = "Dock"
+hp = 1500
+size = [4, 3]
+sight = 10
+supply_provided = 10
+dropoff = ["matter", "energy"]
+trains = ["tender"]
+start_count = 1
+
+[[building]]
+id = "beacon"
+name = "Beacon"
+hp = 400
+size = [2, 2]
+supply_provided = 8
+
+[[building]]
+id = "hangar"
+name = "Hangar"
+size = [4, 3]
+trains = ["dart", "bomber"]
+
+[[building]]
+id = "arsenal"
+name = "Arsenal"
+hp = 800
+requires = ["hangar"]
+research = [{ id = "long_barrels", name = "Long Barrels", effects = [{ units = ["dart"], stat = "range", add = 1 }] }]
+
+[[building]]
+id = "shipyard"
+name = "Shipyard"
+hp = 1200
+size = [4, 3]
+requires = ["arsenal"]
+trains = ["frigate"]
+
+[[building]]
+id = "flak"
+name = "Flak"
+hp = 250
+size = [2, 2]
+requires = ["hangar"]
+attack = [{ type = "ranged", damage = 7, cooldown = 1.0, range = 5.5, targets = "both" }]

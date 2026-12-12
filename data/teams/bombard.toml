@@ -1,0 +1,337 @@
+# A designed team, made by `cargo run -p autorts-tools -- teams` from data/teams/outlines/bombard.toml.
+# Don't edit it by hand: change that, and make it again.
+
+[faction]
+name = "Bombard"
+
+[[unit]]
+id = "sapper"
+name = "Sapper"
+health = 45.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+sprite = "beetle1"
+supply = 1.0
+build_time = 7.1
+start_count = 4
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 70
+
+[[unit.attack]]
+type = "melee"
+damage = 4.0
+cooldown = 1.0
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "build"
+name = "Build"
+mode = "stays"
+buildings = [
+    "keep",
+    "depot",
+    "pump",
+    "yard",
+    "foundry",
+    "bastion",
+]
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather matter"
+resource = "matter"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 3.0
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather energy"
+resource = "energy"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 1.5
+at = "pump"
+
+[[unit]]
+id = "pikeman"
+name = "Pikeman"
+health = 110.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+sprite = "beetle1"
+supply = 0.5
+build_time = 3.0
+
+[unit.defenses]
+melee = 30.0
+ranged = 20.0
+special = 0.0
+
+[unit.cost]
+matter = 23
+
+[[unit.attack]]
+type = "melee"
+damage = 8.0
+cooldown = 1.0
+range = 0.5
+targets = "ground"
+
+[[unit]]
+id = "flak_cart"
+name = "Flak Cart"
+health = 70.0
+speed = 3.2
+movement = ["walk"]
+sight = 7.0
+sprite = "beetle1"
+supply = 0.5
+build_time = 3.7
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 36
+
+[[unit.attack]]
+type = "ranged"
+damage = 16.0
+cooldown = 0.8
+range = 7.0
+targets = "air"
+
+[[unit]]
+id = "mortar"
+name = "Mortar"
+health = 110.0
+speed = 2.2
+movement = ["walk"]
+sight = 7.0
+sprite = "beetle2"
+supply = 1.5
+build_time = 14.1
+requires = ["foundry"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 141
+
+[[unit.attack]]
+type = "special"
+damage = 42.0
+cooldown = 2.6
+range = 9.0
+min_range = 3.0
+targets = "ground"
+
+[unit.attack.area]
+shape = "splash"
+radius = 1.4
+full_radius = 0.4
+
+[[unit]]
+id = "culverin"
+name = "Culverin"
+health = 260.0
+speed = 2.2
+movement = ["walk"]
+sight = 9.0
+sprite = "megabeast"
+supply = 3.0
+build_time = 27.8
+requires = ["foundry"]
+
+[unit.defenses]
+melee = 10.0
+ranged = 10.0
+special = 10.0
+
+[unit.cost]
+matter = 278
+
+[[unit.attack]]
+type = "ranged"
+damage = 14.0
+cooldown = 1.6
+range = 5.0
+targets = "ground"
+
+[[unit.ability]]
+kind = "transform"
+name = "Dig in"
+into = ["culverin_dug_in"]
+cooldown = 3.0
+
+[[unit]]
+id = "culverin_dug_in"
+name = "Culverin (dug in)"
+health = 260.0
+speed = 0.0
+movement = []
+sight = 9.0
+sprite = "megabeast"
+supply = 0.0
+build_time = 1.5
+
+[unit.defenses]
+melee = 10.0
+ranged = 10.0
+special = 10.0
+
+[unit.cost]
+
+[[unit.attack]]
+type = "special"
+damage = 85.0
+cooldown = 2.8
+range = 11.0
+min_range = 2.0
+targets = "ground"
+
+[unit.attack.area]
+shape = "splash"
+radius = 1.0
+full_radius = 0.3
+
+[[unit.ability]]
+kind = "transform"
+name = "Limber up"
+into = ["culverin"]
+cooldown = 3.0
+
+[[building]]
+id = "keep"
+name = "Keep"
+hp = 1500.0
+size = [
+    4,
+    3,
+]
+sight = 10.0
+supply_provided = 10.0
+dropoff = [
+    "matter",
+    "energy",
+]
+trains = ["sapper"]
+start_count = 1
+
+[building.cost]
+matter = 120
+
+[[building]]
+id = "depot"
+name = "Depot"
+hp = 500.0
+size = [
+    3,
+    3,
+]
+sight = 8.0
+supply_provided = 8.0
+
+[building.cost]
+matter = 42
+
+[[building]]
+id = "pump"
+name = "Pump"
+hp = 600.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+on_node = "energy"
+
+[building.cost]
+matter = 27
+
+[[building]]
+id = "yard"
+name = "Yard"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+trains = [
+    "pikeman",
+    "flak_cart",
+    "mortar",
+    "culverin",
+]
+
+[building.cost]
+matter = 40
+
+[[building]]
+id = "foundry"
+name = "Foundry"
+hp = 900.0
+size = [
+    3,
+    3,
+]
+sight = 8.0
+requires = ["yard"]
+
+[building.cost]
+matter = 18
+
+[[building.research]]
+id = "rifling"
+name = "Rifling"
+time = 30.0
+
+[building.research.cost]
+matter = 1
+
+[[building.research.effects]]
+units = [
+    "mortar",
+    "culverin_dug_in",
+]
+stat = "range"
+add = 1.0
+
+[[building]]
+id = "bastion"
+name = "Bastion"
+hp = 500.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+requires = ["yard"]
+
+[building.cost]
+matter = 142
+
+[[building.attack]]
+type = "ranged"
+damage = 12.0
+cooldown = 1.2
+range = 6.0
+targets = "ground"

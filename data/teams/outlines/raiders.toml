@@ -1,0 +1,97 @@
+# Raiders: speed. Outriders shoot and back away, Wolves run things down,
+# Javelins reach the air, and the whole army climbs cliffs, so it comes from
+# where it isn't expected. Nothing in it wants a stand-up fight.
+
+[faction]
+name = "Raiders"
+
+[[unit]]
+id = "drover"
+name = "Drover"
+health = 40
+speed = 3.4
+start_count = 4
+attack = [{ type = "melee", damage = 4, cooldown = 1, range = 0.5, targets = "ground" }]
+ability = [
+  { kind = "build", name = "Pitch", mode = "leaves", buildings = ["camp", "tents", "corral", "lodge", "totem"] },
+  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "carry_back", amount = 8, time = 3 },
+  { kind = "gather", name = "Gather energy", resource = "energy", sharing = "multiples_ok", max_per_node = 3, deposit = "instant", rate = 1.2 },
+]
+
+[[unit]]
+id = "outrider"
+name = "Outrider"
+health = 90
+speed = 5.0
+movement = ["walk", "climb"]
+sight = 8
+attack = [{ type = "ranged", damage = 10, cooldown = 1.0, range = 5, targets = "ground" }]
+
+[[unit]]
+id = "wolf"
+name = "Wolf"
+health = 100
+speed = 5.6
+movement = ["walk", "climb"]
+attack = [{ type = "melee", damage = 12, cooldown = 0.8, range = 0.5, targets = "ground" }]
+
+[[unit]]
+id = "javelin"
+name = "Javelin"
+health = 70
+speed = 4.4
+movement = ["walk", "climb"]
+requires = ["lodge"]
+attack = [{ type = "ranged", damage = 16, cooldown = 1.2, range = 6, targets = "both" }]
+
+[[unit]]
+id = "chief"
+name = "Chief"
+health = 304
+defenses = { melee = 15, ranged = 15, special = 15 }
+speed = 4.6
+movement = ["walk", "climb"]
+sprite = "beetle2"
+requires = ["lodge"]
+attack = [{ type = "ranged", damage = 26, cooldown = 1.1, range = 5.5, targets = "ground", effects = [{ kind = "slow", move_percent = 30, attack_percent = 0, duration = 3 }] }]
+
+[[building]]
+id = "camp"
+name = "Camp"
+hp = 1300
+size = [4, 3]
+sight = 10
+supply_provided = 10
+dropoff = ["matter", "energy"]
+trains = ["drover"]
+start_count = 1
+
+[[building]]
+id = "tents"
+name = "Tents"
+hp = 400
+supply_provided = 8
+
+[[building]]
+id = "corral"
+name = "Corral"
+size = [4, 3]
+trains = ["outrider", "wolf", "javelin", "chief"]
+
+[[building]]
+id = "lodge"
+name = "Lodge"
+hp = 800
+requires = ["corral"]
+research = [
+  { id = "fleet", name = "Fleet", effects = [{ units = ["outrider", "wolf", "javelin"], stat = "speed", add = 0.6 }] },
+  { id = "far_shot", name = "Far Shot", effects = [{ units = ["outrider"], stat = "range", add = 1 }] },
+]
+
+[[building]]
+id = "totem"
+name = "Totem"
+hp = 300
+size = [2, 2]
+requires = ["corral"]
+detection = true

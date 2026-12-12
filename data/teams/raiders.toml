@@ -1,0 +1,299 @@
+# A designed team, made by `cargo run -p autorts-tools -- teams` from data/teams/outlines/raiders.toml.
+# Don't edit it by hand: change that, and make it again.
+
+[faction]
+name = "Raiders"
+
+[[unit]]
+id = "drover"
+name = "Drover"
+health = 40.0
+speed = 3.4
+movement = ["walk"]
+sight = 7.0
+sprite = "beetle1"
+supply = 1.0
+build_time = 6.3
+start_count = 4
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 63
+
+[[unit.attack]]
+type = "melee"
+damage = 4.0
+cooldown = 1.0
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "build"
+name = "Pitch"
+mode = "leaves"
+buildings = [
+    "camp",
+    "tents",
+    "corral",
+    "lodge",
+    "totem",
+]
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather matter"
+resource = "matter"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 3.0
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather energy"
+resource = "energy"
+sharing = "multiples_ok"
+max_per_node = 3
+deposit = "instant"
+rate = 1.2
+
+[[unit]]
+id = "outrider"
+name = "Outrider"
+health = 90.0
+speed = 5.0
+movement = [
+    "walk",
+    "climb",
+]
+sight = 8.0
+sprite = "beetle1"
+supply = 1.0
+build_time = 9.5
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 95
+
+[[unit.attack]]
+type = "ranged"
+damage = 10.0
+cooldown = 1.0
+range = 5.0
+targets = "ground"
+
+[[unit]]
+id = "wolf"
+name = "Wolf"
+health = 100.0
+speed = 5.6
+movement = [
+    "walk",
+    "climb",
+]
+sight = 7.0
+sprite = "beetle1"
+supply = 0.5
+build_time = 5.0
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 49
+
+[[unit.attack]]
+type = "melee"
+damage = 12.0
+cooldown = 0.8
+range = 0.5
+targets = "ground"
+
+[[unit]]
+id = "javelin"
+name = "Javelin"
+health = 70.0
+speed = 4.4
+movement = [
+    "walk",
+    "climb",
+]
+sight = 7.0
+sprite = "beetle1"
+supply = 1.5
+build_time = 13.3
+requires = ["lodge"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 132
+
+[[unit.attack]]
+type = "ranged"
+damage = 16.0
+cooldown = 1.2
+range = 6.0
+targets = "both"
+
+[[unit]]
+id = "chief"
+name = "Chief"
+health = 304.0
+speed = 4.6
+movement = [
+    "walk",
+    "climb",
+]
+sight = 7.0
+sprite = "beetle2"
+supply = 3.0
+build_time = 29.1
+requires = ["lodge"]
+
+[unit.defenses]
+melee = 15.0
+ranged = 15.0
+special = 15.0
+
+[unit.cost]
+matter = 291
+
+[[unit.attack]]
+type = "ranged"
+damage = 26.0
+cooldown = 1.1
+range = 5.5
+targets = "ground"
+
+[[unit.attack.effects]]
+kind = "slow"
+move_percent = 30.0
+attack_percent = 0.0
+duration = 3.0
+
+[[building]]
+id = "camp"
+name = "Camp"
+hp = 1300.0
+size = [
+    4,
+    3,
+]
+sight = 10.0
+supply_provided = 10.0
+dropoff = [
+    "matter",
+    "energy",
+]
+trains = ["drover"]
+start_count = 1
+
+[building.cost]
+matter = 116
+
+[[building]]
+id = "tents"
+name = "Tents"
+hp = 400.0
+size = [
+    3,
+    3,
+]
+sight = 8.0
+supply_provided = 8.0
+
+[building.cost]
+matter = 40
+
+[[building]]
+id = "corral"
+name = "Corral"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+trains = [
+    "outrider",
+    "wolf",
+    "javelin",
+    "chief",
+]
+
+[building.cost]
+matter = 40
+
+[[building]]
+id = "lodge"
+name = "Lodge"
+hp = 800.0
+size = [
+    3,
+    3,
+]
+sight = 8.0
+requires = ["corral"]
+
+[building.cost]
+matter = 16
+
+[[building.research]]
+id = "fleet"
+name = "Fleet"
+time = 30.0
+
+[building.research.cost]
+matter = 20
+
+[[building.research.effects]]
+units = [
+    "outrider",
+    "wolf",
+    "javelin",
+]
+stat = "speed"
+add = 0.6
+
+[[building.research]]
+id = "far_shot"
+name = "Far Shot"
+time = 30.0
+
+[building.research.cost]
+matter = 12
+
+[[building.research.effects]]
+units = ["outrider"]
+stat = "range"
+add = 1.0
+
+[[building]]
+id = "totem"
+name = "Totem"
+hp = 300.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+detection = true
+requires = ["corral"]
+
+[building.cost]
+matter = 6
+energy = 25

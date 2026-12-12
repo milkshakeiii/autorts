@@ -1,0 +1,417 @@
+//! `tools league`: bots and teams played against each other, many matches at
+//! once, without graphics.
+//!
+//! A team is `terran`, `zerg`, or a faction file (one made on the army-building
+//! screen, or one of `data/teams/`). Two ways to run it:
+//!
+//! - **One bot** (`--bots v4`): the teams are what's compared. Every pair of
+//!   teams plays, the same bot running both, from both starts. This is the
+//!   balance run: teams priced the same should win about as often.
+//! - **Two bots** (`--bots v4,v3`): the bots are what's compared. The first
+//!   plays each team against the second playing each team (mirrors too), from
+//!   both starts.
+//!
+//! Each match also gives each side's economy (what it gathered a minute, what
+//! it left unspent on average, how long its production waited on supply), so a
+//! bot that plays a team badly shows up even when it wins.
+
+use std::path::Path;
+use std::process::ExitCode;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
+
+use autorts_bot::matches::{Setup, step};
+use autorts_bot::planner::worth;
+use autorts_sim::world::TICKS_PER_SECOND;
+
+/// A team: its name, and its faction file (`None` for the two built in).
+#[derive(Clone)]
+pub struct Team {
+    pub name: String,
+    /// What it was asked for as: `terran`, `zerg` or the file's path.
+    pub spec: String,
+    pub builtin: usize,
+    pub text: Option<String>,
+}
+
+pub fn load_team(spec: &str) -> Result<Team, String> {
+    match spec {
+        "terran" => Ok(Team { name: "terran".into(), spec: spec.into(), builtin: 0, text: None }),
+        "zerg" => Ok(Team { name: "zerg".into(), spec: spec.into(), builtin: 1, text: None }),
+        path => {
+            let text = std::fs::read_to_string(path).map_err(|e| format!("can't read {path}: {e}"))?;
+            autorts_sim::data::Faction::parse(&text).map_err(|e| format!("{path}: {e}"))?;
+            let name = Path::new(path).file_stem().map_or(path.to_string(), |s| s.to_string_lossy().into_owned());
+            Ok(Team { name, spec: spec.into(), builtin: 0, text: Some(text) })
+        }
+    }
+}
+
+/// Every faction file in a folder, by name.
+pub fn teams_in(dir: &Path) -> Vec<String> {
+    let mut out: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .collect();
+    out.sort();
+    out
+}
+
+/// One side of a finished match.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SideStats {
+    /// Matter and energy gathered a minute, over the match.
+    pub gathered_per_min: f64,
+    /// Matter and energy unspent, averaged over the match.
+    pub bank: f64,
+    /// Seconds a finished production slot waited on supply.
+    pub blocked_s: f64,
+    pub workers_peak: u32,
+    /// The most its army was worth at once, in resources.
+    pub army_peak: u32,
+    pub lost: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct Played {
+    /// The first side's team and bot, the second's, and which start the first had.
+    pub teams: [usize; 2],
+    pub bots: [usize; 2],
+    pub first_start: u8,
+    pub seed: u64,
+    /// 0 the first side, 1 the second, `None` stalled.
+    pub winner: Option<usize>,
+    pub minutes: f64,
+    pub sides: [SideStats; 2],
+    pub real_s: f64,
+}
+
+pub fn setup_for(teams: &[Team], bots: &[String], m: (usize, usize, usize, usize, u8, u64), minutes: u32) -> Setup {
+    let (ta, tb, ba, bb, start, seed) = m;
+    // Player 1 is whoever has start 1.
+    let (t1, t2, b1, b2) = if start == 1 { (ta, tb, ba, bb) } else { (tb, ta, bb, ba) };
+    Setup { factions: [teams[t1].builtin, teams[t2].builtin], bots: [bots[b1].clone(), bots[b2].clone()], seed, max_minutes: minutes, custom: [teams[t1].text.clone(), teams[t2].text.clone()] }
+}
+
+/// Plays one match, sampling each side's economy every five seconds.
+pub fn play(setup: &Setup) -> Result<(Option<u8>, f64, [SideStats; 2]), String> {
+    let (mut g, mut bots) = setup.start()?;
+    let limit = setup.max_minutes as u64 * 60 * TICKS_PER_SECOND as u64;
+    let mut winner = None;
+    let mut stats = [SideStats::default(); 2];
+    let mut samples = 0u32;
+    while g.world.tick < limit {
+        step(&mut g, &mut bots);
+        let tick = g.world.tick;
+        if tick.is_multiple_of(5 * TICKS_PER_SECOND as u64) {
+            samples += 1;
+            for (i, s) in stats.iter_mut().enumerate() {
+                let p = &g.players[i];
+                s.bank += (p.matter() + p.energy()) as f64;
+                let (mut workers, mut army) = (0u32, 0u32);
+                for u in g.world.units.iter().filter(|u| u.owner == p.id) {
+                    if !g.units[u.kind].gather.is_empty() {
+                        workers += 1;
+                    } else if !g.combat_kinds[u.kind].attacks.is_empty() || !g.combat_kinds[u.kind].abilities.is_empty() {
+                        army += worth(&g, u.kind);
+                    }
+                }
+                s.workers_peak = s.workers_peak.max(workers);
+                s.army_peak = s.army_peak.max(army);
+            }
+        }
+        if tick.is_multiple_of(TICKS_PER_SECOND as u64) {
+            winner = g.winner();
+            if winner.is_some() {
+                break;
+            }
+        }
+    }
+    let minutes = g.world.tick as f64 / (60.0 * TICKS_PER_SECOND as f64);
+    for (i, s) in stats.iter_mut().enumerate() {
+        let p = &g.players[i];
+        s.gathered_per_min = (p.gathered_matter_milli + p.gathered_energy_milli) as f64 / 1000.0 / minutes.max(0.1);
+        s.bank /= samples.max(1) as f64;
+        s.blocked_s = p.supply_blocked_ticks as f64 / TICKS_PER_SECOND as f64;
+        s.lost = p.lost;
+    }
+    Ok((winner, minutes, stats))
+}
+
+fn usage() -> ExitCode {
+    eprintln!(
+        "usage: tools league [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--games N] [--minutes N] [--seed N] [--mirrors] [--quiet]\n       tools league --replay TEAM_A TEAM_B BOT_A BOT_B START SEED [MINUTES] [--log]\n  a team is terran, zerg or a faction file; --dir takes every .toml in a folder (default data/teams)\n  --games is matches for each pairing (default 4); one bot compares the teams, two compare the bots"
+    );
+    ExitCode::FAILURE
+}
+
+pub fn league(args: &[String]) -> ExitCode {
+    let mut specs: Vec<String> = Vec::new();
+    let mut bots: Vec<String> = vec!["v3".into()];
+    let (mut games, mut minutes, mut seed) = (4usize, 30u32, 1u64);
+    let mut mirrors = false;
+    let mut quiet = false;
+    let mut replay: Option<Vec<String>> = None;
+    let mut log = false;
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        let mut value = || it.next().cloned().unwrap_or_default();
+        match arg.as_str() {
+            "--teams" => specs.extend(value().split(',').filter(|s| !s.is_empty()).map(str::to_string)),
+            "--dir" => specs.extend(teams_in(Path::new(&value()))),
+            "--bots" => bots = value().split(',').map(str::to_string).collect(),
+            "--games" => games = value().parse().unwrap_or(4),
+            "--minutes" => minutes = value().parse().unwrap_or(30),
+            "--seed" => seed = value().parse().unwrap_or(1),
+            "--mirrors" => mirrors = true,
+            "--quiet" => quiet = true,
+            "--log" => log = true,
+            "--replay" => replay = Some((0..6).map(|_| value()).collect()),
+            n if replay.is_some() && n.parse::<u32>().is_ok() => minutes = n.parse().unwrap_or(30),
+            _ => return usage(),
+        }
+    }
+    if let Some(r) = replay {
+        let run = || -> Result<(), String> {
+            let teams = vec![load_team(&r[0])?, load_team(&r[1])?];
+            let bots = vec![r[2].clone(), r[3].clone()];
+            let start: u8 = r[4].parse().map_err(|_| "START is 1 or 2".to_string())?;
+            let seed: u64 = r[5].parse().map_err(|_| "SEED is a number".to_string())?;
+            let setup = setup_for(&teams, &bots, (0, 1, 0, 1, start, seed), minutes);
+            crate::one_match(&setup, log)
+        };
+        return match run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("league: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if specs.is_empty() {
+        specs = teams_in(Path::new("data/teams"));
+        specs.extend(["terran".to_string(), "zerg".to_string()]);
+    }
+    if bots.is_empty() || bots.len() > 2 {
+        return usage();
+    }
+    let teams: Vec<Team> = match specs.iter().map(|s| load_team(s)).collect() {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("league: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let n = teams.len();
+    // The matches: (first team, second team, first bot, second bot, first's start, seed).
+    let mut list: Vec<(usize, usize, usize, usize, u8, u64)> = Vec::new();
+    let two = bots.len() == 2;
+    for a in 0..n {
+        for b in 0..n {
+            // One bot: each pair of teams once (the starts swap sides); mirrors
+            // only when asked for. Two bots: every team against every team.
+            if !two && (a > b || (a == b && !mirrors)) {
+                continue;
+            }
+            for k in 0..games {
+                let start = if k % 2 == 0 { 1 } else { 2 };
+                list.push((a, b, 0, if two { 1 } else { 0 }, start, seed + (list.len() as u64)));
+            }
+        }
+    }
+    let started = Instant::now();
+    let next = AtomicUsize::new(0);
+    let done = AtomicUsize::new(0);
+    let results: Mutex<Vec<Played>> = Mutex::new(Vec::new());
+    let failed: Mutex<Option<String>> = Mutex::new(None);
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(&m) = list.get(i) else { break };
+                    let setup = setup_for(&teams, &bots, m, minutes);
+                    let t0 = Instant::now();
+                    match play(&setup) {
+                        Ok((winner, mins, sides)) => {
+                            let (ta, tb, ba, bb, start, seed) = m;
+                            // Sides as (first, second), whichever start each had.
+                            let first = if start == 1 { 0 } else { 1 };
+                            let winner = winner.map(|w| if (w as usize - 1) == first { 0 } else { 1 });
+                            let sides = [sides[first], sides[1 - first]];
+                            results.lock().unwrap().push(Played { teams: [ta, tb], bots: [ba, bb], first_start: start, seed, winner, minutes: mins, sides, real_s: t0.elapsed().as_secs_f64() });
+                        }
+                        Err(e) => *failed.lock().unwrap() = Some(e),
+                    }
+                    let d = done.fetch_add(1, Ordering::Relaxed) + 1;
+                    if !quiet && d.is_multiple_of(threads.max(8)) {
+                        eprintln!("  {d} of {} played, {:.0} s", list.len(), started.elapsed().as_secs_f64());
+                    }
+                }
+            });
+        }
+    });
+    if let Some(e) = failed.into_inner().unwrap() {
+        eprintln!("league: {e}");
+        return ExitCode::FAILURE;
+    }
+    let mut results = results.into_inner().unwrap();
+    results.sort_by_key(|r| r.seed);
+    report(&teams, &bots, &results, minutes, started.elapsed().as_secs_f64());
+    ExitCode::SUCCESS
+}
+
+/// Won, lost, stalled.
+#[derive(Clone, Copy, Default)]
+struct Tally {
+    w: u32,
+    l: u32,
+    s: u32,
+    minutes: f64,
+}
+
+impl Tally {
+    fn n(&self) -> u32 {
+        self.w + self.l + self.s
+    }
+    /// Wins, with a stall as half of one, in percent.
+    fn score(&self) -> f64 {
+        100.0 * (self.w as f64 + self.s as f64 / 2.0) / self.n().max(1) as f64
+    }
+    fn add(&mut self, r: &Played, side: usize) {
+        match r.winner {
+            Some(w) if w == side => self.w += 1,
+            Some(_) => self.l += 1,
+            None => self.s += 1,
+        }
+        self.minutes += r.minutes;
+    }
+}
+
+fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, real: f64) {
+    let n = teams.len();
+    let two = bots.len() == 2;
+    let width = teams.iter().map(|t| t.name.len()).max().unwrap_or(6).max(6);
+    println!("{} matches, {minutes} min limit, {real:.0} s real", results.len());
+    if two {
+        println!("{} (rows, its team) against {} (columns, its team): won-lost-stalled", bots[0], bots[1]);
+    } else {
+        println!("{} on both sides; row team against column team: won-lost-stalled", bots[0]);
+    }
+    // The grid.
+    let mut grid = vec![vec![Tally::default(); n]; n];
+    for r in results {
+        grid[r.teams[0]][r.teams[1]].add(r, 0);
+        if !two && r.teams[0] != r.teams[1] {
+            grid[r.teams[1]][r.teams[0]].add(r, 1);
+        }
+    }
+    print!("  {:<width$}", "");
+    for t in teams {
+        print!(" {:>9.9}", t.name);
+    }
+    println!("    score  stalled  minutes");
+    for a in 0..n {
+        print!("  {:<width$}", teams[a].name);
+        let mut row = Tally::default();
+        for b in 0..n {
+            let t = grid[a][b];
+            if t.n() == 0 {
+                print!(" {:>9}", "-");
+            } else {
+                print!(" {:>9}", format!("{}-{}-{}", t.w, t.l, t.s));
+                row.w += t.w;
+                row.l += t.l;
+                row.s += t.s;
+                row.minutes += t.minutes;
+            }
+        }
+        println!("   {:>5.0}%  {:>6.0}%  {:>7.1}", row.score(), 100.0 * row.s as f64 / row.n().max(1) as f64, row.minutes / row.n().max(1) as f64);
+    }
+    if two {
+        // The second bot's teams, down the columns.
+        print!("  {:<width$}", format!("{} score", bots[1]));
+        for b in 0..n {
+            let mut col = Tally::default();
+            for row in grid.iter() {
+                let t = row[b];
+                col.w += t.l;
+                col.l += t.w;
+                col.s += t.s;
+            }
+            print!(" {:>8.0}%", col.score());
+        }
+        println!();
+        let mut all = Tally::default();
+        for r in results {
+            all.add(r, 0);
+        }
+        println!("  {} against {}: {} won, {} lost, {} stalled of {} ({:.0}%, a stall counting half)", bots[0], bots[1], all.w, all.l, all.s, all.n(), all.score());
+        for start in 1..=2u8 {
+            let mut t = Tally::default();
+            for r in results.iter().filter(|r| r.first_start == start) {
+                t.add(r, 0);
+            }
+            println!("    from start {start}: {}-{}-{}", t.w, t.l, t.s);
+        }
+    }
+    // How each bot ran each team's economy.
+    println!("economy, by bot and team: gathered a minute, unspent on average, seconds blocked on supply, most workers, biggest army (worth), units lost");
+    for (bi, bot) in bots.iter().enumerate() {
+        for (ti, team) in teams.iter().enumerate() {
+            let mut sum = SideStats::default();
+            let mut k = 0u32;
+            for r in results {
+                for side in 0..2 {
+                    if r.teams[side] == ti && r.bots[side] == bi {
+                        let s = &r.sides[side];
+                        sum.gathered_per_min += s.gathered_per_min;
+                        sum.bank += s.bank;
+                        sum.blocked_s += s.blocked_s;
+                        sum.workers_peak += s.workers_peak;
+                        sum.army_peak += s.army_peak;
+                        sum.lost += s.lost;
+                        k += 1;
+                    }
+                }
+            }
+            if k == 0 {
+                continue;
+            }
+            let k = k as f64;
+            println!(
+                "  {bot:<4} {:<width$}  {:>6.0}/min  {:>6.0} unspent  {:>5.0} s blocked  {:>3.0} workers  {:>6.0} army  {:>4.0} lost",
+                team.name,
+                sum.gathered_per_min / k,
+                sum.bank / k,
+                sum.blocked_s / k,
+                sum.workers_peak as f64 / k,
+                sum.army_peak as f64 / k,
+                sum.lost as f64 / k
+            );
+        }
+    }
+    // What to look at: stalls and the first bot's losses, each as a command
+    // that plays it again.
+    let again = |r: &Played| {
+        let spec = |t: &Team| t.spec.clone();
+        format!("--replay {} {} {} {} {} {} {minutes}", spec(&teams[r.teams[0]]), spec(&teams[r.teams[1]]), bots[r.bots[0]], bots[r.bots[1]], r.first_start, r.seed)
+    };
+    let stalled: Vec<&Played> = results.iter().filter(|r| r.winner.is_none()).collect();
+    for r in stalled.iter().take(40) {
+        println!("  stalled: {}", again(r));
+    }
+    if two {
+        for r in results.iter().filter(|r| r.winner == Some(1)).take(40) {
+            println!("  lost: {} ({:.1} min)", again(r), r.minutes);
+        }
+    }
+    let slow = results.iter().map(|r| r.real_s).fold(0.0, f64::max);
+    println!("  slowest match: {slow:.0} s real");
+}

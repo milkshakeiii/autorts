@@ -13,6 +13,9 @@
 //!   team cost, as markdown tables (default: Terran and Zerg). With `--lab`, the
 //!   combat formula against what the pricing lab measured.
 
+mod league;
+mod teams;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -37,6 +40,8 @@ fn main() -> ExitCode {
         Some("openings") => openings(args.get(1).and_then(|a| a.parse().ok()).unwrap_or(9)),
         Some("fights") => fights(),
         Some("match") => matches(&args[1..]),
+        Some("league") => league::league(&args[1..]),
+        Some("teams") => teams::teams(&args[1..]),
         Some("duel") => duels(),
         Some("duel-levels") => duel_levels(&args[1..]),
         Some("plans") => plans(),
@@ -52,7 +57,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("usage: tools check-data [DIR] | templates | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | points [FILE...] [--lab] | fights | bench-fight [PER SIDE] | duel | duel-levels [NEW OLD] | plans | replay FILE... | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
+            eprintln!("usage: tools check-data [DIR] | templates | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | points [FILE...] [--lab] | fights | bench-fight [PER SIDE] | duel | duel-levels [NEW OLD] | plans | replay FILE... | teams [NAME...] [--check] | league [--teams A,B,...] [--bots BOT[,BOT]] [--games N] | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
             ExitCode::FAILURE
         }
     }

@@ -1,0 +1,290 @@
+# A designed team, made by `cargo run -p autorts-tools -- teams` from data/teams/outlines/titans.toml.
+# Don't edit it by hand: change that, and make it again.
+
+[faction]
+name = "Titans"
+
+[[unit]]
+id = "serf"
+name = "Serf"
+health = 50.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+sprite = "beetle1"
+supply = 1.0
+build_time = 7.1
+start_count = 4
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 71
+
+[[unit.attack]]
+type = "melee"
+damage = 4.0
+cooldown = 1.0
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "build"
+name = "Build"
+mode = "stays"
+buildings = [
+    "hold",
+    "longhouse",
+    "tap",
+    "pit",
+    "quarry",
+    "eyrie",
+]
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather matter"
+resource = "matter"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 3.0
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather energy"
+resource = "energy"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 1.5
+at = "tap"
+
+[[unit]]
+id = "thrall"
+name = "Thrall"
+health = 60.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+sprite = "beetle1"
+supply = 0.5
+build_time = 4.7
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 46
+
+[[unit.attack]]
+type = "ranged"
+damage = 6.0
+cooldown = 1.0
+range = 4.0
+targets = "both"
+
+[[unit]]
+id = "colossus"
+name = "Colossus"
+health = 560.0
+health_regen = 1.0
+speed = 2.8
+movement = ["walk"]
+sight = 8.0
+sprite = "megabeast"
+supply = 2.0
+build_time = 18.5
+requires = ["quarry"]
+
+[unit.defenses]
+melee = 25.0
+ranged = 25.0
+special = 15.0
+
+[unit.cost]
+matter = 185
+
+[[unit.attack]]
+type = "melee"
+damage = 45.0
+cooldown = 1.3
+range = 0.5
+targets = "ground"
+
+[[unit]]
+id = "thrower"
+name = "Thrower"
+health = 270.0
+speed = 2.4
+movement = ["walk"]
+sight = 9.0
+sprite = "megabeast"
+supply = 2.5
+build_time = 20.5
+requires = ["quarry"]
+
+[unit.defenses]
+melee = 10.0
+ranged = 10.0
+special = 10.0
+
+[unit.cost]
+matter = 205
+
+[[unit.attack]]
+type = "special"
+damage = 34.0
+cooldown = 2.5
+range = 7.0
+min_range = 1.5
+targets = "ground"
+
+[unit.attack.area]
+shape = "splash"
+radius = 1.2
+full_radius = 0.4
+
+[[unit]]
+id = "roc"
+name = "Roc"
+health = 275.0
+speed = 3.0
+movement = ["fly"]
+sight = 9.0
+sprite = "beetle2_air"
+supply = 3.0
+build_time = 25.3
+requires = ["eyrie"]
+
+[unit.defenses]
+melee = 10.0
+ranged = 10.0
+special = 10.0
+
+[unit.cost]
+matter = 252
+
+[[unit.attack]]
+type = "ranged"
+damage = 19.0
+cooldown = 1.3
+range = 4.0
+targets = "both"
+
+[[building]]
+id = "hold"
+name = "Hold"
+hp = 1800.0
+size = [
+    4,
+    3,
+]
+sight = 10.0
+supply_provided = 10.0
+dropoff = [
+    "matter",
+    "energy",
+]
+trains = ["serf"]
+start_count = 1
+
+[building.cost]
+matter = 126
+
+[[building]]
+id = "longhouse"
+name = "Longhouse"
+hp = 600.0
+size = [
+    3,
+    3,
+]
+sight = 8.0
+supply_provided = 10.0
+
+[building.cost]
+matter = 52
+
+[[building]]
+id = "tap"
+name = "Tap"
+hp = 600.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+on_node = "energy"
+
+[building.cost]
+matter = 27
+
+[[building]]
+id = "pit"
+name = "Pit"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+trains = [
+    "thrall",
+    "colossus",
+    "thrower",
+    "roc",
+]
+
+[building.cost]
+matter = 40
+
+[[building]]
+id = "quarry"
+name = "Quarry"
+hp = 1000.0
+size = [
+    3,
+    3,
+]
+sight = 8.0
+requires = ["pit"]
+
+[building.cost]
+matter = 20
+
+[[building.research]]
+id = "thick_hide"
+name = "Thick Hide"
+time = 30.0
+
+[building.research.cost]
+matter = 37
+
+[[building.research.effects]]
+units = [
+    "colossus",
+    "thrower",
+    "roc",
+]
+stat = "defense"
+add = 8.0
+
+[[building]]
+id = "eyrie"
+name = "Eyrie"
+hp = 900.0
+size = [
+    3,
+    3,
+]
+sight = 8.0
+requires = ["quarry"]
+
+[building.cost]
+matter = 18

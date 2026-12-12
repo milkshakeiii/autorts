@@ -1,0 +1,353 @@
+# A designed team, made by `cargo run -p autorts-tools -- teams` from data/teams/outlines/shades.toml.
+# Don't edit it by hand: change that, and make it again.
+
+[faction]
+name = "Shades"
+
+[[unit]]
+id = "thrall"
+name = "Thrall"
+health = 40.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+sprite = "beetle1"
+supply = 1.0
+build_time = 7.5
+start_count = 4
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 75
+
+[[unit.attack]]
+type = "melee"
+damage = 4.0
+cooldown = 1.0
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "build"
+name = "Build"
+mode = "leaves"
+buildings = [
+    "den",
+    "hollow",
+    "vent",
+    "veil",
+    "crypt",
+    "eye",
+]
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather matter"
+resource = "matter"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 3.0
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather energy"
+resource = "energy"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 1.5
+at = "vent"
+
+[[unit]]
+id = "cutter"
+name = "Cutter"
+health = 65.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+sprite = "beetle1"
+supply = 1.0
+build_time = 5.6
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 55
+
+[[unit.attack]]
+type = "ranged"
+damage = 7.0
+cooldown = 0.9
+range = 4.0
+targets = "both"
+
+[[unit]]
+id = "stalker"
+name = "Stalker"
+health = 180.0
+speed = 4.0
+movement = ["walk"]
+sight = 7.0
+sprite = "beetle1"
+supply = 1.5
+build_time = 12.3
+requires = ["crypt"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 94
+energy = 29
+
+[[unit.attack]]
+type = "melee"
+damage = 42.0
+cooldown = 1.0
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "invisibility"
+name = "Shroud"
+cooldown = 8.0
+
+[[unit]]
+id = "wisp"
+name = "Wisp"
+health = 127.0
+speed = 4.4
+movement = ["fly"]
+sight = 7.0
+sprite = "beetle1_air"
+supply = 3.0
+build_time = 25.8
+requires = ["crypt"]
+
+[unit.mana]
+start = 50.0
+max = 150.0
+regen = 0.75
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 202
+energy = 55
+
+[[unit.attack]]
+type = "ranged"
+damage = 14.0
+cooldown = 1.0
+range = 4.5
+targets = "both"
+
+[[unit.ability]]
+kind = "invisibility"
+name = "Fade"
+mana_cost = 25.0
+duration = 25.0
+cooldown = 10.0
+
+[[unit]]
+id = "lurk"
+name = "Lurk"
+health = 160.0
+speed = 3.6
+movement = ["walk"]
+sight = 7.0
+sprite = "beetle2"
+supply = 2.5
+build_time = 20.1
+requires = ["crypt"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 156
+energy = 44
+
+[[unit.ability]]
+kind = "transform"
+name = "Dig in"
+into = ["lurk_dug_in"]
+cooldown = 3.0
+
+[[unit]]
+id = "lurk_dug_in"
+name = "Lurk (dug in)"
+health = 160.0
+speed = 0.0
+movement = []
+sight = 7.0
+sprite = "beetle2"
+supply = 0.0
+build_time = 1.5
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+
+[[unit.attack]]
+type = "special"
+damage = 30.0
+cooldown = 1.3
+range = 6.5
+targets = "ground"
+
+[unit.attack.area]
+shape = "line"
+radius = 0.5
+
+[[unit.ability]]
+kind = "transform"
+name = "Rise"
+into = ["lurk"]
+cooldown = 3.0
+
+[[unit.ability]]
+kind = "invisibility"
+name = "Buried"
+cooldown = 3.0
+
+[[unit]]
+id = "seer"
+name = "Seer"
+health = 80.0
+speed = 3.4
+movement = ["fly"]
+sight = 10.0
+sprite = "beetle1_air"
+supply = 0.5
+build_time = 3.0
+requires = ["crypt"]
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 1
+energy = 25
+
+[[unit.ability]]
+kind = "detection"
+name = "Sight"
+
+[[building]]
+id = "den"
+name = "Den"
+hp = 1400.0
+size = [
+    4,
+    3,
+]
+sight = 10.0
+supply_provided = 10.0
+dropoff = [
+    "matter",
+    "energy",
+]
+trains = ["thrall"]
+start_count = 1
+
+[building.cost]
+matter = 118
+
+[[building]]
+id = "hollow"
+name = "Hollow"
+hp = 450.0
+size = [
+    3,
+    3,
+]
+sight = 8.0
+supply_provided = 8.0
+
+[building.cost]
+matter = 41
+
+[[building]]
+id = "vent"
+name = "Vent"
+hp = 600.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+on_node = "energy"
+
+[building.cost]
+matter = 27
+
+[[building]]
+id = "veil"
+name = "Veil"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+trains = [
+    "cutter",
+    "stalker",
+    "wisp",
+    "lurk",
+    "seer",
+]
+
+[building.cost]
+matter = 40
+
+[[building]]
+id = "crypt"
+name = "Crypt"
+hp = 800.0
+size = [
+    3,
+    3,
+]
+sight = 8.0
+requires = ["veil"]
+
+[building.cost]
+matter = 16
+
+[[building]]
+id = "eye"
+name = "Eye"
+hp = 300.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+detection = true
+requires = ["veil"]
+
+[building.cost]
+matter = 6
+energy = 25

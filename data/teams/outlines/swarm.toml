@@ -1,0 +1,119 @@
+# Swarm: numbers. Everything hatches at the Nest, three at a time; the Grub
+# is used up by what it builds; supply floats overhead. Cheap fast Biters
+# first, Spitters behind them, a Hulk to soak and Gliders for the air.
+
+[faction]
+name = "Swarm"
+
+[[unit]]
+id = "grub"
+name = "Grub"
+health = 35
+speed = 3.2
+start_count = 4
+attack = [{ type = "melee", damage = 4, cooldown = 1, range = 0.5, targets = "ground" }]
+ability = [
+  { kind = "build", name = "Become", mode = "used_up", buildings = ["nest", "pool", "spit_pit", "deep_pit", "aerie", "thorn"] },
+  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "multiples_ok", max_per_node = 2, deposit = "instant", rate = 1.4 },
+  { kind = "gather", name = "Gather energy", resource = "energy", sharing = "multiples_ok", max_per_node = 3, deposit = "instant", rate = 1.2 },
+]
+
+[[unit]]
+id = "bloat"
+name = "Bloat"
+health = 150
+speed = 0.8
+movement = ["fly"]
+sight = 9
+sprite = "beetle2_air"
+supply = 0
+supply_provided = 8
+attack = []
+
+[[unit]]
+id = "biter"
+name = "Biter"
+health = 40
+speed = 4.6
+sight = 6
+requires = ["pool"]
+attack = [{ type = "melee", damage = 5, cooldown = 0.55, range = 0.5, targets = "ground" }]
+
+[[unit]]
+id = "spitter"
+name = "Spitter"
+health = 110
+speed = 3.2
+requires = ["spit_pit"]
+attack = [{ type = "ranged", damage = 16, cooldown = 0.9, range = 5, targets = "both" }]
+
+[[unit]]
+id = "hulk"
+name = "Hulk"
+health = 860
+health_regen = 1.5
+defenses = { melee = 25, ranged = 25, special = 10 }
+speed = 3.0
+sprite = "megabeast"
+requires = ["deep_pit"]
+attack = [{ type = "melee", damage = 39, cooldown = 1.0, range = 0.5, targets = "ground" }]
+
+[[unit]]
+id = "glider"
+name = "Glider"
+health = 140
+speed = 5.2
+movement = ["fly"]
+sprite = "beetle1_air"
+requires = ["aerie"]
+attack = [{ type = "ranged", damage = 11, cooldown = 0.9, range = 3.5, targets = "both" }]
+
+[[building]]
+id = "nest"
+name = "Nest"
+hp = 1250
+health_regen = 0.4
+size = [4, 3]
+sight = 10
+supply_provided = 2
+dropoff = ["matter", "energy"]
+trains = ["grub", "bloat", "biter", "spitter", "hulk", "glider"]
+production_slots = 3
+start_count = 1
+
+[[building]]
+id = "pool"
+name = "Pool"
+hp = 700
+requires = ["nest"]
+research = [
+  { id = "frenzy", name = "Frenzy", effects = [{ units = ["biter"], stat = "attack_speed_percent", add = 25 }] },
+  { id = "sprint", name = "Sprint", effects = [{ units = ["biter"], stat = "speed", add = 1.2 }] },
+]
+
+[[building]]
+id = "spit_pit"
+name = "Spit Pit"
+hp = 800
+requires = ["pool"]
+research = [{ id = "long_spit", name = "Long Spit", effects = [{ units = ["spitter"], stat = "range", add = 1 }] }]
+
+[[building]]
+id = "deep_pit"
+name = "Deep Pit"
+hp = 900
+requires = ["spit_pit"]
+
+[[building]]
+id = "aerie"
+name = "Aerie"
+hp = 700
+requires = ["spit_pit"]
+
+[[building]]
+id = "thorn"
+name = "Thorn"
+hp = 350
+size = [2, 2]
+requires = ["pool"]
+attack = [{ type = "ranged", damage = 16, cooldown = 1.4, range = 6, targets = "ground" }]

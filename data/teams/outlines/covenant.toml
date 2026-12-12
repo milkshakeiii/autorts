@@ -1,0 +1,125 @@
+# Covenant: spells. A plain front line of Wardens and Acolytes, and behind
+# it the casters: the Hexer slows and poisons whole crowds, the Sage heals
+# and shields, the Warlock burns one target at a time. All of it runs on
+# energy.
+
+[faction]
+name = "Covenant"
+
+[[unit]]
+id = "novice"
+name = "Novice"
+health = 40
+start_count = 4
+attack = [{ type = "melee", damage = 4, cooldown = 1, range = 0.5, targets = "ground" }]
+ability = [
+  { kind = "build", name = "Build", mode = "leaves", buildings = ["temple", "cells", "font", "cloister", "library", "sanctum", "ward"] },
+  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "carry_back", amount = 8, time = 3 },
+  { kind = "gather", name = "Gather energy", resource = "energy", sharing = "one_per_node", deposit = "carry_back", amount = 8, time = 1.5, at = "font" },
+]
+
+[[unit]]
+id = "warden"
+name = "Warden"
+health = 150
+defenses = { melee = 30, ranged = 20, special = 30 }
+speed = 3.0
+attack = [{ type = "melee", damage = 9, cooldown = 1.0, range = 0.5, targets = "ground" }]
+
+[[unit]]
+id = "acolyte"
+name = "Acolyte"
+health = 45
+attack = [{ type = "ranged", damage = 8, cooldown = 0.8, range = 5, targets = "both" }]
+
+[[unit]]
+id = "sage"
+name = "Sage"
+health = 70
+mana = { start = 60, max = 200, regen = 0.9 }
+sight = 8
+requires = ["library"]
+attack = []
+ability = [
+  { kind = "heal", name = "Mend", health_per_mana = 2, amount = 6, cooldown = 0.5, range = 2 },
+  { kind = "defensive_matrix", name = "Aegis", mana_cost = 80, range = 8, absorbs = 300, duration = 30, cooldown = 6 },
+]
+
+[[unit]]
+id = "hexer"
+name = "Hexer"
+health = 70
+mana = { start = 75, max = 200, regen = 0.9 }
+sight = 9
+requires = ["library"]
+attack = []
+ability = [
+  { kind = "slow_cloud", name = "Mire", mana_cost = 75, range = 8, radius = 2.5, move_percent = 50, attack_percent = 40, duration = 15, cooldown = 6 },
+  { kind = "poison_cloud", name = "Blight", mana_cost = 125, range = 8, radius = 2.5, damage = 300, duration = 20, can_kill = false, cooldown = 10 },
+]
+
+[[unit]]
+id = "warlock"
+name = "Warlock"
+health = 255
+mana = { start = 75, max = 200, regen = 0.9 }
+sight = 9
+sprite = "beetle2"
+requires = ["sanctum"]
+attack = [{ type = "special", damage = 24, cooldown = 1.2, range = 6.5, targets = "both" }]
+ability = [
+  { kind = "spell_attack", name = "Smite", mana_cost = 90, range = 9, damage = 220, attack_type = "special", cooldown = 8 },
+  { kind = "lockdown", name = "Bind", mana_cost = 100, range = 7, duration = 20, condition = "big", cooldown = 10 },
+]
+
+[[building]]
+id = "temple"
+name = "Temple"
+hp = 1500
+size = [4, 3]
+sight = 10
+supply_provided = 10
+dropoff = ["matter", "energy"]
+trains = ["novice"]
+start_count = 1
+
+[[building]]
+id = "cells"
+name = "Cells"
+hp = 450
+supply_provided = 8
+
+[[building]]
+id = "font"
+name = "Font"
+hp = 600
+size = [2, 2]
+on_node = "energy"
+
+[[building]]
+id = "cloister"
+name = "Cloister"
+size = [4, 3]
+trains = ["warden", "acolyte", "sage", "hexer", "warlock"]
+
+[[building]]
+id = "library"
+name = "Library"
+hp = 800
+requires = ["cloister"]
+research = [{ id = "deep_wells", name = "Deep Wells", effects = [{ units = ["sage", "hexer", "warlock"], stat = "max_mana", add = 50 }] }]
+
+[[building]]
+id = "sanctum"
+name = "Sanctum"
+hp = 900
+requires = ["library"]
+
+[[building]]
+id = "ward"
+name = "Ward"
+hp = 350
+size = [2, 2]
+requires = ["cloister"]
+detection = true
+attack = [{ type = "special", damage = 7, cooldown = 1.2, range = 6, targets = "both" }]

@@ -278,11 +278,9 @@ def ostrich_made(facing: str) -> tuple[np.ndarray, list[np.ndarray], list[np.nda
     return ao.standing(facing), ao.drawn("walk", facing), ao.drawn("jump", facing), acts
 
 
-# The flying form's animations, by the names the demo knows them: the passed clips (anim_beetle2.py's
-# f6 draws; its special in the air, Henry: "2x2 special: passes") and the landing (land_beetle2.py's
-# drawn frames, the bridge's in the end).
-FLY_ANIMS = {"fly": "hover", "air_attack": "air_ranged", "air_melee": "air_melee", "air_special": "air_special",
-             "air_death": "air_death"}
+# The 2x2's retouched f6 clips share a four-frame wingbeat. Each animation has
+# one row per drawn facing in MADE order, on the original landing canvas.
+WINGBEATS = ("fly", "air_melee", "air_attack", "air_special")
 
 
 def flier(facing: str) -> tuple[dict[str, list[np.ndarray]], tuple[float, float]]:
@@ -292,7 +290,14 @@ def flier(facing: str) -> tuple[dict[str, list[np.ndarray]], tuple[float, float]
     import anim_beetle2 as ab
     import land_beetle2 as L
     src = MIRROR.get(facing, facing)
-    anims = {name: ab._frames(ab.CLIPS / f"{clip}_{ab.F6}" / src) for name, clip in FLY_ANIMS.items()}
+    with Image.open(HERE / "sprites" / "beetle2_wingbeats.png") as sheet:
+        assert sheet.size == (8 * L.LAND, len(WINGBEATS) * len(MADE) * L.LAND)
+        anims = {}
+        for row, name in enumerate(WINGBEATS):
+            y = (row * len(MADE) + MADE.index(src)) * L.LAND
+            strip = np.asarray(sheet.crop((0, y, sheet.width, y + L.LAND)))
+            anims[name] = np.hsplit(strip, 8)
+    anims["air_death"] = ab._frames(ab.CLIPS / f"air_death_{ab.F6}" / src)
     anims["land"] = [np.asarray(im) for im in L.drawn(src)]
     stand = np.asarray(Image.open(ab.STANCE / f"{src}.png").convert("RGBA"))
     gx, gy = L.ground_at(src)

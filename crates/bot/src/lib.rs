@@ -12,7 +12,11 @@
 //!   it's taken.
 //!
 //! The bots, by name:
-//! - `v3`: the newest. Bot v2 with more care for each unit in a fight: it
+//! - `v4`: the newest. Bot v3 with an economy that goes by its faction's own
+//!   numbers and what's in the bank, not by a timetable that suits Brood
+//!   War's prices (see `build::v4`), so it plays a team made on the
+//!   army-building screen as well as it plays Terran.
+//! - `v3`: bot v2 with more care for each unit in a fight: it
 //!   backs away between shots from anything with less reach, shoots what its
 //!   weapons hurt most, takes badly hurt units that mend fast out of the
 //!   fight until they've mended, and sends a few fast units at the enemy's
@@ -63,7 +67,7 @@ use build::Builder;
 use intel::Intel;
 use tactics::Tactics;
 
-pub const BOTS: [&str; 11] = ["v3", "v2", "v1", "v0", "ref0", "rush", "tactics3", "tactics2", "tactics1", "tactics", "idle"];
+pub const BOTS: [&str; 12] = ["v4", "v3", "v2", "v1", "v0", "ref0", "rush", "tactics3", "tactics2", "tactics1", "tactics", "idle"];
 
 /// Reference bot 0's attack: at a set time, and every so often after, every
 /// fighting unit that's standing about is sent at the enemy.
@@ -91,14 +95,18 @@ impl Bot {
         let faction = g.player(player).faction;
         let mut rng = Rng::new(seed ^ (player as u64) << 32 ^ 0xb07);
         let (builder, tactics, timed) = match name {
-            "v0" | "v1" | "v2" | "v3" => {
+            "v0" | "v1" | "v2" | "v3" | "v4" => {
                 let level = match name {
                     "v0" => 0,
                     "v1" => 1,
                     "v2" => 2,
-                    _ => 3,
+                    "v3" => 3,
+                    _ => 4,
                 };
-                let plan = planner::plan(g, faction, planner::Style::Full);
+                let mut plan = planner::plan(g, faction, planner::Style::Full);
+                if level >= 4 {
+                    planner::plan4(g, faction, &mut plan);
+                }
                 let mut tactics = Tactics::new(g, &intel, rng.next_u64());
                 tactics.scouting = true;
                 tactics.set_level(level);
@@ -166,6 +174,7 @@ impl Bot {
     /// A bot's level, by its name: 3 for bot v3 and its tactical layer.
     fn level_of(name: &str) -> u8 {
         match name {
+            "v4" => 4,
             "v3" | "tactics3" => 3,
             _ => 0,
         }
@@ -179,6 +188,17 @@ impl Bot {
         }
         if let Some(b) = self.builder.as_mut() {
             b.towers_wanted = self.tactics.as_ref().is_some_and(|t| t.towers_wanted);
+            // (From level 4 the two layers settle between them how big an
+            // army is wanted: see `Tactics::safety`.)
+            if b.level >= 4
+                && let Some(t) = self.tactics.as_mut()
+            {
+                b.set_safety(t.exposed, t.incoming, t.reckoned);
+                if tick.is_multiple_of(TICKS_PER_SECOND as u64) {
+                    t.potential = b.potential(g, 20 * TICKS_PER_SECOND);
+                    t.growth = b.income_per_second();
+                }
+            }
             b.act(g, &self.intel);
         }
         if let Some(a) = self.automation.as_mut() {

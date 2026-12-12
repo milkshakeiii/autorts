@@ -145,7 +145,7 @@ pub fn play(setup: &Setup) -> Result<(Option<u8>, f64, [SideStats; 2]), String> 
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: tools league [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--games N] [--minutes N] [--seed N] [--mirrors] [--quiet]\n       tools league --replay TEAM_A TEAM_B BOT_A BOT_B START SEED [MINUTES] [--log]\n  a team is terran, zerg or a faction file; --dir takes every .toml in a folder (default data/teams)\n  --games is matches for each pairing (default 4); one bot compares the teams, two compare the bots"
+        "usage: tools league [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--games N] [--minutes N] [--seed N] [--mirrors] [--same] [--quiet]\n       tools league --replay TEAM_A TEAM_B BOT_A BOT_B START SEED [MINUTES] [--log]\n  a team is terran, zerg or a faction file; --dir takes every .toml in a folder (default data/teams)\n  --games is matches for each pairing (default 4); one bot compares the teams, two compare the bots\n  --same, with two bots: only matches where both play the same team"
     );
     ExitCode::FAILURE
 }
@@ -155,6 +155,7 @@ pub fn league(args: &[String]) -> ExitCode {
     let mut bots: Vec<String> = vec!["v3".into()];
     let (mut games, mut minutes, mut seed) = (4usize, 30u32, 1u64);
     let mut mirrors = false;
+    let mut same = false;
     let mut quiet = false;
     let mut replay: Option<Vec<String>> = None;
     let mut log = false;
@@ -169,6 +170,7 @@ pub fn league(args: &[String]) -> ExitCode {
             "--minutes" => minutes = value().parse().unwrap_or(30),
             "--seed" => seed = value().parse().unwrap_or(1),
             "--mirrors" => mirrors = true,
+            "--same" => same = true,
             "--quiet" => quiet = true,
             "--log" => log = true,
             "--replay" => replay = Some((0..6).map(|_| value()).collect()),
@@ -215,7 +217,7 @@ pub fn league(args: &[String]) -> ExitCode {
         for b in 0..n {
             // One bot: each pair of teams once (the starts swap sides); mirrors
             // only when asked for. Two bots: every team against every team.
-            if !two && (a > b || (a == b && !mirrors)) {
+            if (!two && (a > b || (a == b && !mirrors))) || (two && same && a != b) {
                 continue;
             }
             for k in 0..games {
@@ -263,7 +265,7 @@ pub fn league(args: &[String]) -> ExitCode {
     }
     let mut results = results.into_inner().unwrap();
     results.sort_by_key(|r| r.seed);
-    report(&teams, &bots, &results, minutes, started.elapsed().as_secs_f64());
+    report(&teams, &bots, &results, minutes, started.elapsed().as_secs_f64(), two && same);
     ExitCode::SUCCESS
 }
 
@@ -294,7 +296,7 @@ impl Tally {
     }
 }
 
-fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, real: f64) {
+fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, real: f64, same: bool) {
     let n = teams.len();
     let two = bots.len() == 2;
     let width = teams.iter().map(|t| t.name.len()).max().unwrap_or(6).max(6);
@@ -312,12 +314,24 @@ fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, rea
             grid[r.teams[1]][r.teams[0]].add(r, 1);
         }
     }
-    print!("  {:<width$}", "");
-    for t in teams {
-        print!(" {:>9.9}", t.name);
+    if same {
+        // Both bots with the same team each time: one line a team.
+        println!("  {:<width$}  won-lost-stalled    score  minutes", "");
+        for a in 0..n {
+            let t = grid[a][a];
+            println!("  {:<width$}  {:>16}   {:>5.0}%  {:>7.1}", teams[a].name, format!("{}-{}-{}", t.w, t.l, t.s), t.score(), t.minutes / t.n().max(1) as f64);
+        }
+    } else {
+        print!("  {:<width$}", "");
+        for t in teams {
+            print!(" {:>9.9}", t.name);
+        }
+        println!("    score  stalled  minutes");
     }
-    println!("    score  stalled  minutes");
     for a in 0..n {
+        if same {
+            break;
+        }
         print!("  {:<width$}", teams[a].name);
         let mut row = Tally::default();
         for b in 0..n {
@@ -334,7 +348,7 @@ fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, rea
         }
         println!("   {:>5.0}%  {:>6.0}%  {:>7.1}", row.score(), 100.0 * row.s as f64 / row.n().max(1) as f64, row.minutes / row.n().max(1) as f64);
     }
-    if two {
+    if two && !same {
         // The second bot's teams, down the columns.
         print!("  {:<width$}", format!("{} score", bots[1]));
         for b in 0..n {
@@ -348,6 +362,8 @@ fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, rea
             print!(" {:>8.0}%", col.score());
         }
         println!();
+    }
+    if two {
         let mut all = Tally::default();
         for r in results {
             all.add(r, 0);

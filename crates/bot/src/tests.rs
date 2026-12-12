@@ -883,3 +883,60 @@ fn every_socket_template_plays_as_it_opens() {
         assert!(g.winner() == Some(1) || mine(false) >= 6, "{}: an army", t.faction.name);
     }
 }
+
+/// Not a check: prints how a bot's economy goes, for working on it.
+/// SCRATCH="team.toml bot other_bot seed seconds" cargo test --release -p autorts-bot scratch_economy -- --ignored --nocapture
+#[test]
+#[ignore]
+fn scratch_economy() {
+    let spec = std::env::var("SCRATCH").unwrap_or_default();
+    let w: Vec<&str> = spec.split_whitespace().collect();
+    let [team, bot, other, seed, seconds] = w[..] else { panic!("SCRATCH=\"team bot other seed seconds\"") };
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
+    let mut s = Setup::new([0, 0], [bot, other], seed.parse().unwrap(), 60);
+    for i in 0..2 {
+        match team {
+            "terran" => s.factions[i] = 0,
+            "zerg" => s.factions[i] = 1,
+            path => s.custom[i] = Some(std::fs::read_to_string(format!("{root}{path}")).unwrap()),
+        }
+    }
+    let (mut g, mut bots) = s.start().unwrap();
+    let seconds: u64 = seconds.parse().unwrap();
+    for t in 0..(24 * seconds) {
+        for b in bots.iter_mut() {
+            b.act(&mut g);
+        }
+        g.step();
+        if t % (24 * 15) == 0 {
+            for p in 1..=2u8 {
+                let pl = g.player(p);
+                let mut units: std::collections::BTreeMap<String, usize> = Default::default();
+                for u in g.world.units.iter().filter(|u| u.owner == p) {
+                    *units.entry(g.world.kinds[u.kind].id.clone()).or_default() += 1;
+                }
+                let mut bs: std::collections::BTreeMap<String, (usize, usize)> = Default::default();
+                for b in g.buildings.iter().filter(|b| b.owner == p) {
+                    let e = bs.entry(g.building_kinds[b.kind].id.clone()).or_default();
+                    if b.complete { e.0 += 1 } else { e.1 += 1 }
+                }
+                let on_e = g.jobs.iter().filter(|(id, r)| **r == autorts_sim::data::Resource::Energy && g.world.unit(**id).is_some_and(|u| u.owner == p)).count();
+                let b = bots[p as usize - 1].builder.as_ref();
+                println!(
+                    "{:>4}s p{p} {:<4} bank {:>4}/{:<4} gathered {:>5}/{:<5} supply {}/{} onE {on_e} | {} | {} | {}",
+                    t / 24,
+                    bots[p as usize - 1].name,
+                    pl.matter(),
+                    pl.energy(),
+                    pl.gathered_matter_milli / 1000,
+                    pl.gathered_energy_milli / 1000,
+                    pl.supply_used2 / 2,
+                    pl.supply_cap2 / 2,
+                    units.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", "),
+                    bs.iter().map(|(k, (a, b))| if *b > 0 { format!("{k} {a}+{b}") } else { format!("{k} {a}") }).collect::<Vec<_>>().join(", "),
+                    b.map_or(String::new(), |b| b.describe_state(&g)),
+                );
+            }
+        }
+    }
+}

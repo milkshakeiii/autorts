@@ -43,6 +43,10 @@ use crate::planner::worth;
 const T: i64 = TILE as i64;
 /// How often the small decisions are made, in ticks.
 const MICRO_EVERY: u64 = 6;
+/// From level 4, how well a fight at home has to come out for the army to
+/// count as enough: the enemy has to lose at least this much for every 100
+/// this side does.
+const HOLD: u32 = 100;
 /// Grid cell for finding nearby enemies, in tiles.
 const CELL: i32 = 4;
 
@@ -255,6 +259,28 @@ pub struct Tactics {
     /// And whether it would lose even there: then more buildings that shoot
     /// are wanted (the build layer's told).
     pub towers_wanted: bool,
+    /// From level 4, what the build layer says it could add to the army in
+    /// the next twenty seconds (unit kinds), and how much matter it has
+    /// coming in a second: what an enemy out of sight may be adding to its
+    /// own army.
+    pub potential: Vec<usize>,
+    pub growth: u32,
+    /// From level 4, for the build layer: whether the enemy's whole army, as
+    /// it's reckoned, would come off the better against this side's at home.
+    /// While that army's still at its own end of the map, what could be added
+    /// in time counts too; once it's on its way (`incoming`), only what's
+    /// there.
+    pub exposed: bool,
+    pub incoming: bool,
+    /// What the enemy's army was reckoned to be worth, the last time that
+    /// was asked.
+    pub reckoned: u32,
+    next_safety: u64,
+    /// From level 4: what the enemy could have made in fighters so far, in
+    /// resources' worth, and how many workers it's taken to have (see
+    /// `tally`).
+    enemy_made: u64,
+    enemy_workers: usize,
     /// Whether stepping back when hurt is on (a switch, for tests).
     pub pull_back: bool,
     /// Whether backing away between shots is on (a switch, for tests).
@@ -408,6 +434,14 @@ impl Tactics {
             last_made: 0,
             hold_back: false,
             towers_wanted: false,
+            potential: Vec::new(),
+            growth: 0,
+            exposed: false,
+            incoming: false,
+            reckoned: 0,
+            next_safety: 0,
+            enemy_made: 0,
+            enemy_workers: 0,
             pull_back: true,
             kite: true,
             focus: true,
@@ -544,6 +578,10 @@ impl Tactics {
             self.mending.retain(|id| g.world.unit(*id).is_some());
         }
         let fighters = self.fighters(g);
+        if self.level >= 4 && self.sim && tick >= self.next_safety {
+            self.next_safety = tick + 4 * TICKS_PER_SECOND as u64;
+            self.safety(g, intel);
+        }
         let rally = if self.sim && self.hold_back { self.home_stand(g, intel) } else { self.rally(g, intel) };
         self.army.retain(|id| fighters.contains(id));
         self.pulled.retain(|id, until| *until > tick && g.world.unit(*id).is_some());
@@ -840,8 +878,36 @@ impl Tactics {
         let mirror = self.made_worth.saturating_sub(intel.killed_worth);
         // (From level 2 a look is trusted whoever made it: a human player's
         // scouts see as well as a bot's.)
-        let est = if looked && self.sends_scouts() { known } else { known.max((known + mirror) / 2) };
+        let mut est = if looked && self.sends_scouts() { known } else { known.max((known + mirror) / 2) };
+        // (From level 4: scouts only ever see part of an army, so it's taken
+        // to be halfway between what's known of it and what it could have
+        // made, less what's been seen to die, if that's more. See `tally`.)
+        if self.level >= 4 {
+            est = est.max((known + self.enemy_made.saturating_sub(intel.killed_worth)) / 2);
+        }
         (known as u32, est as u32)
+    }
+
+    /// From level 4, every few seconds: adds up what the enemy could have
+    /// made in fighters (`enemy_made`). The places it's been seen to have for
+    /// making them are taken to be working flat out, as far as its economy
+    /// could pay for it: that's reckoned from this side's own, by how many
+    /// workers the enemy's been seen with.
+    fn tally(&mut self, g: &Game, intel: &Intel, looked: bool, seconds: u64) {
+        let sec = TICKS_PER_SECOND as u64;
+        let seen = intel.enemy_workers().count();
+        // (A look at its base is believed; without one, the most seen stands.)
+        self.enemy_workers = if looked { seen } else { self.enemy_workers.max(seen) };
+        let mine = g.world.units.iter().filter(|u| u.owner == self.me && self.kinds[u.kind].worker).count().max(1) as u64;
+        let income = if self.looked_at.is_some() { self.growth as u64 * self.enemy_workers as u64 / mine } else { self.growth as u64 };
+        // (Thousandths of matter a tick.)
+        let mut places = 0u64;
+        for k in intel.known.values() {
+            let bk = &g.building_kinds[k.kind];
+            let best = bk.trains.iter().filter(|&&u| g.units[u].gather.is_empty() && !g.combat_kinds[u].attacks.is_empty()).map(|&u| worth(g, u) as u64 * 1000 / g.units[u].build_ticks.max(1) as u64).max().unwrap_or(0);
+            places += best * bk.slots as u64;
+        }
+        self.enemy_made += (places * sec / 1000).min(income) * seconds;
     }
 
     /// Tries attacking an enemy base with these units: the nearest (the others
@@ -915,10 +981,24 @@ impl Tactics {
     /// worth. `None` if nothing's known of it.
     fn enemy_force(&self, g: &Game, intel: &Intel, looked: bool) -> Option<Vec<(usize, i64)>> {
         let mut units: Vec<(usize, i64)> = intel.roster().map(|r| (r.kind, r.hp)).collect();
-        if units.is_empty() {
-            return None;
-        }
         let (known, estimate) = self.enemy_worth(g, intel, looked);
+        if units.is_empty() {
+            // (From level 4, with none of its army seen but places to make
+            // one: the cheapest fighter those places make, as many as it's
+            // reckoned to have.)
+            let faction = g.player(intel.enemy).faction;
+            let seen = |b: usize| intel.buildings_seen.contains(&b) || (g.building_kinds[b].faction == faction && g.building_kinds[b].start_count > 0);
+            let k = (0..g.units.len())
+                .filter(|&u| g.units[u].faction == faction && g.units[u].gather.is_empty() && !g.combat_kinds[u].attacks.is_empty())
+                .filter(|&u| g.units[u].requires.iter().all(|&r| seen(r)) && (0..g.building_kinds.len()).any(|b| g.building_kinds[b].trains.contains(&u) && seen(b)))
+                .min_by_key(|&u| (worth(g, u), u))
+                .filter(|_| self.level >= 4 && estimate > 0)?;
+            let n = (estimate as u64 / (worth(g, k) as u64).max(1)).min(200);
+            if n == 0 {
+                return None;
+            }
+            return Some((0..n).map(|_| (k, g.max_hp(k))).collect());
+        }
         if estimate > known {
             let mut by_kind: BTreeMap<usize, u64> = BTreeMap::new();
             for &(k, _) in &units {
@@ -986,6 +1066,55 @@ impl Tactics {
         }
         let (mine, theirs) = Tactics::scaled(Side { units: Tactics::placed(&mine, stand), buildings }, Side { units: Tactics::placed(&units, at), buildings: Vec::new() });
         !predict(g, self.me, &mine, &theirs, 25, true).worth_it(130)
+    }
+
+    /// From level 4, for the build layer: is this side's army enough? The
+    /// enemy's whole army, as it's reckoned, is tried against it at home: at
+    /// the base nearest the enemy, with what shoots there. This side has to
+    /// come off at least as well as the enemy (`HOLD`), or it's `exposed`,
+    /// and the build layer puts the army before everything else.
+    ///
+    /// What the build layer could add in the time an attack takes to arrive
+    /// counts as there, as long as the enemy's army is still at its own end
+    /// of the map: so a side with money coming in and places to spend it
+    /// needn't keep its whole army standing about. Once a good part of the
+    /// enemy's is seen on this side of the map, only what's there counts.
+    fn safety(&mut self, g: &Game, intel: &Intel) {
+        let tick = g.world.tick;
+        let sec = TICKS_PER_SECOND as u64;
+        let me = self.me;
+        let looked = self.looked_at.is_some_and(|t| tick < t + 40 * sec);
+        self.tally(g, intel, looked, 4);
+        let stand = self.home_stand(g, intel);
+        let reach = stand.dist(intel.enemy_home) * 11 / 20;
+        let (mut all, mut close) = (0u64, 0u64);
+        for r in intel.roster() {
+            let w = worth(g, r.kind) as u64;
+            all += w;
+            if r.placed && r.tick + 10 * sec >= tick && (r.pos.dist(stand) < reach || g.buildings.iter().any(|b| b.owner == me && g.building_center(b).dist(r.pos) < 16 * T)) {
+                close += w;
+            }
+        }
+        self.incoming = close > 0 && close * 4 >= all;
+        self.reckoned = self.enemy_worth(g, intel, looked).1;
+        let Some(units) = self.enemy_force(g, intel, looked) else {
+            self.exposed = false;
+            return;
+        };
+        let mut mine: Vec<(usize, i64)> = g.world.units.iter().filter(|u| u.owner == me && self.kinds[u.kind].fighter).filter_map(|u| Some((u.kind, g.fighter(u.id)?.hp))).collect();
+        if !self.incoming {
+            mine.extend(self.potential.iter().map(|&k| (k, g.max_hp(k))));
+        }
+        let buildings: Vec<SimBuilding> =
+            g.buildings.iter().filter(|b| b.owner == me && b.complete && intel.building_power[b.kind] > 0 && g.building_center(b).dist(stand) < 12 * T).map(|b| SimBuilding { kind: b.kind, x: b.x, y: b.y }).collect();
+        if mine.is_empty() && buildings.is_empty() {
+            self.exposed = true;
+            return;
+        }
+        let d = stand.dist(intel.enemy_home).max(1);
+        let at = Pos::new(stand.x + ((intel.enemy_home.x - stand.x) as i64 * 13 * T / d) as i32, stand.y + ((intel.enemy_home.y - stand.y) as i64 * 13 * T / d) as i32);
+        let (mine, theirs) = Tactics::scaled(Side { units: Tactics::placed(&mine, stand), buildings }, Side { units: Tactics::placed(&units, at), buildings: Vec::new() });
+        self.exposed = !predict(g, me, &mine, &theirs, 25, true).worth_it(HOLD);
     }
 
     /// Whether a fight that's going badly is still better stayed in than run

@@ -379,6 +379,24 @@ pub fn plan(g: &Game, faction: usize, style: Style) -> Plan {
     }
 }
 
+/// Bot v4's changes to a full plan. It has no timetable (its buildings are
+/// chosen as the match goes: see `build::v4`), so the steps go, and with them
+/// the two buildings that shoot it put up early whoever the enemy was. Every
+/// unit that casts and doesn't fight goes with the army, not just a healer.
+pub fn plan4(g: &Game, faction: usize, plan: &mut Plan) {
+    plan.steps.clear();
+    plan.max_workers = 70;
+    for u in (0..g.units.len()).filter(|&u| g.units[u].faction == faction) {
+        let ck = &g.combat_kinds[u];
+        let caster = g.units[u].gather.is_empty() && ck.attacks.is_empty() && ck.abilities.iter().any(|a| a.rules.mana() > 0);
+        let trained = (0..g.building_kinds.len()).any(|b| g.building_kinds[b].trains.contains(&u));
+        if caster && trained && !plan.support.iter().any(|s| s.0 == u) {
+            // One for every twelve supply of army.
+            plan.support.push((u, 12));
+        }
+    }
+}
+
 /// Whether a research improves a unit: one of its numbers, or an ability of its.
 pub fn improves(g: &Game, unit: usize, research: &str) -> bool {
     g.combat_kinds[unit].research.iter().any(|r| r.0 == research) || g.combat_kinds[unit].abilities.iter().any(|a| a.research.as_deref() == Some(research))

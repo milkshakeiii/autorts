@@ -15,6 +15,8 @@ use autorts_sim::world::TICKS_PER_SECOND;
 
 use crate::intel::Intel;
 
+mod v4;
+
 /// When a step of a build order is due.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum At {
@@ -132,6 +134,11 @@ pub struct Builder {
     pub towers_wanted: bool,
     /// Whether it's hard pressed just now (see `act`).
     pressed: bool,
+    /// Money kept back this round for things that come first and can't be
+    /// paid for yet (bot v4: see `v4`). Nothing, for the bots before it.
+    reserve: Cost,
+    /// What bot v4's economy keeps between rounds.
+    v4: v4::V4,
 }
 
 fn rect_px(r: (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
@@ -168,7 +175,28 @@ impl Builder {
             wanted[b.kind] = (wanted[b.kind].0 + 1, Site::Expansion);
         }
         let composer = plan.adapt.then(|| crate::planner::Composer::new(g, player));
-        Builder { player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, asked: None, towers_wanted: false, pressed: false }
+        Builder { player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, asked: None, towers_wanted: false, pressed: false, reserve: Cost::default(), v4: v4::V4::default() }
+    }
+
+    /// What it's about, in a line, for logs: what's on its list and what it's
+    /// keeping money back for.
+    pub fn describe_state(&self, g: &Game) -> String {
+        let list: Vec<&str> = self.todo.iter().map(|t| g.building_kinds[t.0].id.as_str()).collect();
+        let army: Vec<String> = self.plan.army.iter().map(|(k, s)| format!("{} {s}", g.world.kinds[*k].id)).collect();
+        format!(
+            "list [{}] aside {}/{} army [{}]{}{}",
+            list.join(", "),
+            self.reserve.matter,
+            self.reserve.energy,
+            army.join(", "),
+            if self.pressed { if self.level >= 4 { " emergency" } else { " pressed" } } else { "" },
+            if self.level >= 4 {
+                let really: u32 = g.world.units.iter().filter(|u| u.owner != self.player && g.units[u.kind].gather.is_empty() && !g.combat_kinds[u.kind].attacks.is_empty()).map(|u| crate::planner::worth(g, u.kind)).sum();
+                format!(" enemy {} (really {really}){}{} could add {}", self.v4.reckoned, if self.v4.exposed { " exposed" } else { "" }, if self.v4.incoming { " incoming" } else { "" }, self.potential(g, 20 * TICKS_PER_SECOND).len())
+            } else {
+                String::new()
+            }
+        )
     }
 
     /// Whether the army's units are chosen by trying them against the enemy's
@@ -191,7 +219,7 @@ impl Builder {
 
     fn afford(&self, g: &Game, c: Cost) -> bool {
         let r = g.promised(self.player);
-        g.player(self.player).can_afford(Cost { matter: c.matter + r.matter, energy: c.energy + r.energy })
+        g.player(self.player).can_afford(Cost { matter: c.matter + r.matter + self.reserve.matter, energy: c.energy + r.energy + self.reserve.energy })
     }
 
     fn live_energy(&self, g: &Game, b: &autorts_sim::game::Building) -> bool {
@@ -414,6 +442,9 @@ impl Builder {
 
     /// One round of decisions. Call it every tick; it acts twice a second.
     pub fn act(&mut self, g: &mut Game, intel: &Intel) {
+        if self.level >= 4 {
+            return self.act4(g, intel);
+        }
         if !(g.world.tick + self.player as u64 * 5).is_multiple_of(12) {
             return;
         }

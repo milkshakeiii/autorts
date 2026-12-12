@@ -77,6 +77,7 @@ WINGS = {"S": [((9, -31, 36, -18), (1, 0)), ((-35, -35, -4, -20), (-1, -1))],
 # left side for it). So facing south the pellets leave from his marks, the two frames' averaged, in px from the
 # ground point, the right wing first.
 MARKED = {"S": [(16.5, -23.5), (4.5, -22.5)]}
+# Henry, of the burst in all eight facings from those: "They pass".
 # How far above its target's spot a pellet strikes, in px: the beam's, about a 1x1 beetle's middle.
 STRIKE_HEIGHT = B.STRIKE_HEIGHT
 

@@ -288,6 +288,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - `sheets.py check` reads every sheet back the same, the pellet's places to the pixel.
       - **In all eight facings,** read back from the sheets: [`ostrich_pellet_facings.gif`](../art-tests/nano-banana-sprites/previews/ostrich_pellet_facings.gif), the ostrich firing a burst at each of eight 1x1 beetles round it, each in the next of the game's team colours.
       - **Henry:** "the launch points are off in the south-facing. they should be at the front tip of the wing" ("front tip*"). He circled them on frames 1 and 3: the right wing's tip, and the other wing's tip on its chest below the scarf, where that wing points at the viewer. The wing boxes had taken the raised shoulder at its left side for that wing. So facing south the pellets leave from his marks (`pellet_ostrich.MARKED`).
+      - **Henry, of those:** "They pass". So the ostrich's pellets pass in all eight facings, and the ostrich is done but for the game, which doesn't draw bursts yet.
     - **Its kick lands** at frame 3, the first its leg is out straight, and at 2 facing north (*Claude's read*).
     - **Its stride facing south-east is given** (*Claude's measure*): the measure matched its long legs onto themselves 10 to 16 px up the picture in half the pairs of frames, for 6.83 px a frame. Its north-east walk, measured alone, moves 3.16, so south-east takes that.
 - **What to check early** (*Claude's notes*):

@@ -12,6 +12,9 @@ for gaits the template gets wrong.
                                               # by side, walks by default ("first" for the first)
     python anim_ostrich.py loop DIR START [TEXT] SEED..  # /animate-pixminimax from a standing picture
                                               # (LOOP_START) back to itself, LOOP_TEXT[TEXT] in between, a seed each
+    python anim_ostrich.py act KIND.. [DIR ...] [rN]  # an attack, work, death or jump by /animate-pixminimax
+                                              # from each facing's standing picture (ACT_TEXT); default the 5
+    python anim_ostrich.py pairs KIND/DIR..   # previews/ostrich_act_redraws.gif: each one's first draw and r2
     python anim_ostrich.py fetch              # download the character's ZIP
     python anim_ostrich.py gif KIND           # previews/ostrich_<kind>.gif, all eight facings, the west side flipped
     python anim_ostrich.py team KIND          # the team colour's pixels in each facing's frames (does it flicker?)
@@ -21,6 +24,7 @@ from __future__ import annotations
 import re
 import sys
 import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -163,6 +167,142 @@ def loop_frames(name: str, d: str) -> list[np.ndarray]:
     return [np.asarray(Image.open(p).convert("RGBA")) for p in sorted(out.glob("*.png"), key=lambda p: int(p.stem))]
 
 
+# Henry's picks for the rest, of Claude's options: melee "Kick", special "Screech", work "Pecks the ground"; the
+# ranged attack was his from the start, "points its wings and makes a sort of machine gun motion with no visible
+# gun". Asked whether to keep its size (42 to 46 px tall, about the raptor's): "i have a new solution for this. units
+# just have radius", each unit's circle now coming from its sprite (sheets.py radius_of). So it keeps its size.
+# They are drawn as the walk's loops were, by /animate-pixminimax from each facing's standing picture, with no
+# character, so north-east needs no new import (Claude's choice). An action that comes back to the starting pose
+# is given the standing picture as its last frame too, so it ends on it; the death isn't. The standing picture
+# sits in the middle of a 96 px canvas, so a kick or a jump has room (the 2x2 beetle's start_frame). The texts are
+# Claude's, with what the raptor's taught (design/rigging.md, "What the text names may appear"): the ranged attack
+# names no gun, shot or flash, the death no wound, and facing north the screech names only what shows from behind.
+ACTS = O.TURNS / "acts"  # <kind>[_<tag>]/<facing>/<k>.png, the frames after the first
+ACT_FACES = {"south": "It faces the viewer, down the picture, and keeps facing the viewer; it never turns to either "
+                      "side. It ",
+             "south-east": "It faces toward the lower right, at a diagonal, toward the viewer, and keeps facing that "
+                           "way: its face, chest and right side stay toward the viewer, and it never turns side on. It ",
+             "east": "It is seen side on, facing right, and keeps facing right; it never turns toward the viewer or "
+                     "away. It ",
+             "north-east": "It faces toward the upper right, at a diagonal, away from the viewer, and keeps facing that "
+                           "way: its back and right side stay toward the viewer, and it never turns side on. It ",
+             "north": "It is seen from behind: its back is toward the viewer and it faces away, up the picture; it "
+                      "never turns round. It "}
+FOLDED = "its two short wings stay folded at its sides"
+PLANTED = "its feet stay planted; it stays on the same spot"
+ACT_TEXT = {
+    "melee": ("kicks: it shifts its weight onto one leg, lifts the other leg with the knee bent high, then kicks it "
+              "out hard and straight ahead, the way it faces, its long toes leading, then sets that foot back down "
+              "and returns to the starting pose; its body leans back a little as it kicks; " + FOLDED + "; it stays "
+              "on the same spot"),
+    "ranged": ("aims both wings at its target: it lifts its two short wings and points them stiffly forward, the way "
+               "it faces, side by side, and holds them there while they jerk back in many small, fast jolts, its "
+               "whole body shuddering with each jolt and leaning back against it, then it lowers its wings, folds "
+               "them back at its sides and returns to the starting pose; " + PLANTED),
+    "special": ("screeches: it stretches its long neck up high, opens its beak wide and screeches, its wings lifting "
+                "a little from its sides and its tail rising, holds it a moment, then closes its beak and comes back "
+                "to the starting pose; " + PLANTED),
+    "special_north": ("stretches its long neck straight up high, only the back of its head showing, its wings lifting "
+                      "a little from its sides and its tail rising, holds it a moment, then comes back to the "
+                      "starting pose; " + PLANTED),
+    "work": ("pecks at the ground: it bends its long neck down and pecks the ground just in front of its feet with "
+             "its beak, lifts its head a little, pecks a second time, then raises its neck back up to the starting "
+             "pose; " + FOLDED + "; " + PLANTED),
+    "death": ("dies: it staggers, its long legs buckle and it falls over onto its side, its neck and tail dropping "
+              "to the ground, and lies still on the ground; it keeps its shape and its colours"),
+    "jump": ("jumps in place: it crouches low on its two long legs, springs up high with its legs tucked under it, "
+             "then lands and straightens up back to the starting pose; " + FOLDED + "; it stays on the same spot"),
+}
+# Claude's read of the first draws: the kick, the wing shot, the screech, the pecking, the death and the jump hold
+# facing south-east, east and north-east, but for the jump facing east, which turns toward the viewer in the air.
+# Facing south and north it kicks out to one side, and facing south it leaves dark specks behind the foot (frame 4)
+# and a dark blob on it (6). Facing south it points its wings to one side; facing north it spreads them wide as if
+# to fly. Facing north its screech hardly moves. So those are drawn again (r2), each text saying where the leg,
+# the wings, the neck or the head goes on the picture, as the 2x2 beetle's horn jab needed.
+ACT_TEXT.update({
+    "melee_r2_south": ("kicks straight ahead toward the viewer, down the picture, not to either side: it lifts one "
+                       "leg with the knee bent high in front of its chest, then kicks that foot straight out toward "
+                       "the viewer and down, then sets it back down and returns to the starting pose; " + FOLDED +
+                       "; it stays on the same spot"),
+    "melee_r2_north": ("kicks straight ahead, away from the viewer, up the picture, not to either side: it lifts one "
+                       "leg with the knee bent high under its body, then kicks that foot straight out up the picture, "
+                       "past its body, then sets it back down and returns to the starting pose; " + FOLDED +
+                       "; it stays on the same spot"),
+    "ranged_r2_south": ("aims both wings at its target in front of it, toward the viewer: it lifts its two short "
+                        "wings and points them stiffly straight ahead toward the viewer, down the picture, one on "
+                        "each side of its chest, and holds them there while they jerk back in many small, fast "
+                        "jolts, its whole body shuddering with each jolt, then it lowers its wings, folds them back "
+                        "at its sides and returns to the starting pose; " + PLANTED),
+    "ranged_r2_north": ("aims both wings at its target ahead of it, up the picture: it lifts its two short wings and "
+                        "points them stiffly straight ahead, away from the viewer, up the picture, one on each side "
+                        "of its neck, close to its body, not spread out to the sides, and holds them there while "
+                        "they jerk back in many small, fast jolts, its whole body shuddering with each jolt, then it "
+                        "lowers its wings, folds them back at its sides and returns to the starting pose; " + PLANTED),
+    "special_r2_north": ("stretches its long neck straight up high and tips its head back, only the back of its head "
+                         "showing, lifts both wings out from its sides and raises its tail high, holds it a moment, "
+                         "then comes back to the starting pose; " + PLANTED),
+    "jump_r2_east": ("jumps in place, seen side on the whole time, its head and beak pointing right: it crouches low "
+                     "on its two long legs, springs up high with its legs tucked under it, then lands and straightens "
+                     "up back to the starting pose; " + FOLDED + "; it stays on the same spot"),
+})
+ACT_KINDS = ("melee", "ranged", "special", "work", "death", "jump")
+ACT_POSE = "standing still on its two long legs, its two short wings folded at its sides"
+ACT_CANVAS = 96
+
+
+def act_start(d: str) -> Path:
+    """The standing picture in the middle of an ACT_CANVAS canvas."""
+    out = ACTS / "start" / f"{d}.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    s = Image.open(STANCE / f"{d}.png").convert("RGBA")
+    c = Image.new("RGBA", (ACT_CANVAS, ACT_CANVAS), (0, 0, 0, 0))
+    c.paste(s, ((ACT_CANVAS - s.width) // 2, (ACT_CANVAS - s.height) // 2))
+    c.save(out)
+    return out
+
+
+def act(kind: str, d: str, tag: str = "") -> Path:
+    """One action facing d: ACT_FACES then ACT_TEXT (<kind>[_<tag>]_<d>, else <kind>[_<tag>]), 8 frames, ending on
+    the standing picture unless it's a death. The frames go to ACTS/<kind>[_<tag>]/<d>/."""
+    name = kind + (f"_{tag}" if tag else "")
+    text = ACT_TEXT.get(f"{name}_{d}") or ACT_TEXT.get(name) or ACT_TEXT[kind]
+    first = act_start(d)
+    body = {"first_frame": pl.b64(first), "description": ACT_FACES[d] + text, "frame_count": 8,
+            "no_background": True, "direction": d, "view": "high top-down", "subject_description": LOOP_SUBJECT,
+            "initial_pose": ACT_POSE}
+    if kind != "death":
+        body["last_frame"] = pl.b64(first)
+    for attempt in range(60):  # wait out a full queue, as the 2x2 beetle's clips do
+        try:
+            r = pl.post("/animate-pixminimax", body, estimate=2, tag=f"ostrich_{name}_{d}")
+            break
+        except RuntimeError as e:
+            if "HTTP 429" not in str(e) or attempt == 59:
+                raise
+            time.sleep(30)
+    j = pl.wait(r["background_job_id"])
+    out = ACTS / name / d
+    out.mkdir(parents=True, exist_ok=True)
+    imgs = j["last_response"]["images"]
+    for k, x in enumerate(imgs[1:]):  # images[0] is the first frame, unchanged
+        P.to_img(x).save(out / f"{k}.png")
+    return out
+
+
+def acts(kinds: list[str], directions: list[str] | None = None, tag: str = "") -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    jobs = [(k, d) for k in kinds for d in directions or DIRS5]
+    with ThreadPoolExecutor(min(5, len(jobs))) as ex:
+        for out in ex.map(lambda kd: act(kd[0], kd[1], tag), jobs):
+            print(out, len(list(out.glob("*.png"))), "frames")
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def act_frames(kind: str, tag: str, d: str) -> list[np.ndarray]:
+    out = ACTS / (kind + (f"_{tag}" if tag else "")) / d
+    return [np.asarray(Image.open(p).convert("RGBA")) for p in sorted(out.glob("*.png"), key=lambda p: int(p.stem))]
+
+
 WALKS = {"": "template", "r2": "text, wings folded", "r3": "text", "r4": "text, only its legs move",
          "r5": "text, only its legs move", "r6": "text, one cycle that loops", "r7": "text, one cycle that loops"}
 _DIR = threading.local()  # the facing being drawn
@@ -184,10 +324,22 @@ USE = {"walk": {"*": "", "south-east": "r4", "east": "r3", "north-east": "r5", "
 USE["walk"]["south-east"] = "loop:stand_s2"
 # Henry, of the north-east walks from turn 1: "turnb_s3". So north-east walks turnb s3, drawn back to turn 1.
 USE["walk"]["north-east"] = "loop:turnb_s3"
+USE.update({k: {"*": ""} for k in ACT_KINDS})
+# Claude's read of the redraws (pairs, previews/ostrich_act_redraws.gif): facing north the wing shot now raises its
+# wings beside its neck, up the picture, not spread wide; the screech spreads its wings and tips its head back; and
+# facing east the jump stays side on, rising 11 px (Claude's measure, its lowest pixel; the first 9, turning). Facing
+# south the kick now lifts its knee in front of its chest and stamps down with a dark brown foot, and facing north it
+# raises its leg straight up beside its body (frame 3) before kicking to the side; facing south the wings still
+# point to one side. Claude's picks: r2 for those three, the first for the kicks and the south wing shot, the
+# clearer kicks and the steadier aim.
+USE["ranged"]["north"] = USE["special"]["north"] = USE["jump"]["east"] = "r2"
 # Henry, of the walk in all eight facings (gif walk): "Walk passes".
 DRAWN_AS: dict = {}
 GIFS = {"walk": ("walk: south the template, east and north from text, the diagonals back to their standing pictures",
-                 0, 3)}
+                 0, 3),
+        "melee": ("melee, a kick", 0, 2), "ranged": ("ranged, the wings (the shots are drawn apart)", 0, 2),
+        "special": ("special, a screech", 0, 2), "work": ("work, pecking the ground", 0, 2), "death": ("death", 10, 1),
+        "jump": ("jump, in place (the game moves it)", 0, 2)}
 
 
 def _body(unit: str, kind: str, mode: str, tag: str = "") -> dict:
@@ -282,8 +434,8 @@ def compare(facing: str, tags: list[str], scale: int = 5, hold: int = 5, kind: s
         else:
             src, t = spec.split("/") if "/" in spec else (facing, spec)
             t = "" if t == "first" else t
-            anim = c["anims"][(key(kind, t), src)]
-        ox, oy = ck._place_anim(s, anim)
+            anim = anim_of(c, kind, src, t)
+        ox, oy = ck._place_anim(s, anim, ends_standing=kind != "death")
         held = np.zeros_like(anim[0])
         held[oy:oy + s.shape[0], ox:ox + s.shape[1]] = s
         st = np.mean([straight(f) for f in anim])
@@ -328,6 +480,8 @@ def anim_of(c: dict, kind: str, src: str, tag: str) -> list[np.ndarray] | None:
     """A draw's frames: the character's, or a loop's ("loop:<name>", from LOOPS)."""
     if tag.startswith("loop:"):
         return loop_frames(tag[5:], src) or None
+    if kind in ACT_KINDS:
+        return act_frames(kind, tag, src) or None
     a = c["anims"].get((key(kind, tag), src))
     return None if a is None else list(a)
 
@@ -401,6 +555,37 @@ def gif(kind: str, scale: int = 4, hold: int = 5) -> Path | None:
     return p
 
 
+def pairs(items: list[tuple[str, str]], tags: tuple[str, ...] = ("", "r2"), scale: int = 3, hold: int = 5) -> Path:
+    """Each (kind, facing)'s draws side by side, a row each: previews/ostrich_act_redraws.gif."""
+    C, TOP, PAD = ACT_CANVAS * scale, 20, 6
+    cells = []
+    for k, d in items:
+        for t in tags:
+            anim = act_frames(k, t, d)
+            held = np.asarray(Image.open(act_start(d)).convert("RGBA"))
+            cells.append((f"{k} {d}: {t or 'first'}", [held] * hold + anim * 2 + [anim[-1]] * (10 if k == "death" else 0)))
+    n = max(len(s) for _, s in cells)
+    cols = 2 * len(tags)
+    rows = (len(cells) + cols - 1) // cols
+    big = ck.soldier.font(15)
+    out = []
+    for t in range(n):
+        im = Image.new("RGB", (cols * (C + PAD) + PAD, rows * (C + TOP + PAD) + PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        dr.text((PAD, 4), f"{NAME}: first draws and redraws. x{scale}, 10 fps", fill=(240, 240, 240), font=big)
+        for i, (name, seq) in enumerate(cells):
+            x0, y0 = PAD + (i % cols) * (C + PAD), 26 + PAD + (i // cols) * (C + TOP + PAD)
+            dr.text((x0 + 2, y0 + 2), name, fill=(200, 200, 160), font=big)
+            dr.rectangle([x0, y0 + TOP, x0 + C - 1, y0 + TOP + C - 1], fill=ck.GROUND)
+            b = ck.up(seq[min(t, len(seq) - 1)], scale)
+            im.paste(b, (x0, y0 + TOP), b)
+        out.append(im)
+    p = HERE / "previews" / "ostrich_act_redraws.gif"
+    ck.save_gif(out, p, 1000 // ck.FPS)
+    print(p, out[0].size, len(out), "frames")
+    return p
+
+
 def team(kind: str) -> None:
     """Claude's measure: the team colour's pixels in each drawn facing, standing then frame by frame, and whether
     any frame touches the canvas edge."""
@@ -423,6 +608,9 @@ if __name__ == "__main__":
                         "pixminimax" if "text" in args else "pixminimax-walking"),
      "compare": lambda: (compare(args[1], args[2:], kind=args[0]) if args[0] in GIFS else compare(args[0], args[1:])),
      "walks": lambda: walks([a for a in args if a in P.DIRS8], [a for a in args if REROLL.match(a)]),
+     "act": lambda: acts([a for a in args if a in ACT_KINDS], [a for a in args if a in P.DIRS8] or None,
+                         next((a for a in args if REROLL.match(a)), "")),
+     "pairs": lambda: pairs([tuple(a.split("/")) for a in args]),
      "fetch": lambda: P.fetch(UNIT, ROUTE), "gif": lambda: gif(args[0]),
      "team": lambda: team(args[0]), "loop": lambda: loops(args[0], args[1], [int(a) for a in args[2:] if a.isdigit()],
                                           next((a for a in args[2:] if a in LOOP_TEXT), ""))}.get(cmd, lambda: print(__doc__))()

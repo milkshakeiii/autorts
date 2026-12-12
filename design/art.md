@@ -237,6 +237,29 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - All eight facings: [`ostrich_walk.gif`](../art-tests/nano-banana-sprites/previews/ostrich_walk.gif). South is the template; east and north come from text; the diagonals are drawn back to their standing pictures.
       - PixelLab's character for the ostrich still holds the old north-east picture. Animations drawn from the character facing north-east would need it imported again (*Claude's note*); the loops don't.
     - Henry, of the walk in all eight facings: "Walk passes".
+  - **Its attacks, work, death and jump** (`anim_ostrich.py act`). Henry's picks, of Claude's options: melee "Kick", special "Screech", work "Pecks the ground". The ranged attack was his from the start: it points its wings and makes a machine-gun motion, with no gun showing.
+    - **Its size stays.** Asked whether to keep it, 42 to 46 px tall like the raptor, before drawing on it: "i have a new solution for this. units just have radius". Each unit's circle in the game now comes from its sprite (`sheets.py` `radius_of`, a third of its standing pictures' average width). By *Claude's numbers* the ostrich's would be 12 px, the raptor's 12 and the 1x1 beetle's 9.
+    - **Drawn as the walk's loops were** (*Claude's choice*): `/animate-pixminimax` from each facing's standing picture, 1 generation a facing, with no character. So north-east needs no new import.
+      - An action that comes back to the starting pose is given the standing picture as its last frame too, so it ends on it. The death isn't.
+      - The standing picture sits in the middle of a 96 px canvas, so a kick or a jump has room, as the 2x2 beetle's clips did.
+    - **The texts are Claude's** (`ACT_TEXT`), each first saying which way it faces (`ACT_FACES`), with what the raptor's taught ([`rigging.md`](rigging.md), "What the text names may appear"):
+      - the ranged attack names no gun, shot or flash: it aims its wings forward and they jerk back in small fast jolts;
+      - the death names no wound;
+      - facing north, the screech names only what shows from behind (the raptor's war cry turned its head round there).
+    - **Drawn,** 36 generations: 30 for the six in five facings, then 6 redraws (r2) where *Claude's read* saw them miss. In every one the last frame is the standing picture itself, but the death's. *Claude's read*, and Claude's picks, for Henry to judge:
+      - **Melee, the kick:** [`ostrich_melee.gif`](../art-tests/nano-banana-sprites/previews/ostrich_melee.gif). It raises its knee and kicks straight out, facing south-east, east and north-east.
+        - Facing south and north it kicks out to one side. Facing south it leaves dark specks behind the foot (frame 4) and a dark blob on it (6).
+        - Their redraws, the text saying where the foot goes on the picture: facing south it lifts its knee in front of its chest and stamps down with a dark brown foot; facing north its leg sticks straight up beside its body (frame 3), then kicks to the side. So the first draws stay, the clearer kicks.
+      - **Ranged, the wings:** [`ostrich_ranged.gif`](../art-tests/nano-banana-sprites/previews/ostrich_ranged.gif). It points both wings forward, side by side like barrels, and holds them there; no gun shows.
+        - Facing south it points them to one side, in the redraw too; the first holds steadier.
+        - Facing north the first spread them wide as if to fly. The redraw (r2) raises them beside its neck, up the picture.
+      - **Special, the screech:** [`ostrich_special.gif`](../art-tests/nano-banana-sprites/previews/ostrich_special.gif). It stretches its neck up with its beak open and its tail raised. Facing east and north-east a wing hangs down as a dark brown flap.
+        - Facing north the first hardly moved. The redraw (r2) spreads its wings and tips its head back, only the back of its head showing.
+      - **Work, pecking:** [`ostrich_work.gif`](../art-tests/nano-banana-sprites/previews/ostrich_work.gif). It bends its neck down and pecks the ground in every facing.
+      - **Death:** [`ostrich_death.gif`](../art-tests/nano-banana-sprites/previews/ostrich_death.gif). It staggers, falls onto its side and lies still in every facing, with no blood. Facing north it lands turned side on, its head showing.
+      - **Jump:** [`ostrich_jump.gif`](../art-tests/nano-banana-sprites/previews/ostrich_jump.gif). It crouches, springs up with its legs tucked and lands. *Claude's measure* (its lowest pixel): it rises 13 px facing south, 8 facing south-east and north-east, and 11 facing north.
+        - Facing east the first turned toward the viewer in the air (rising 9). The redraw (r2) stays side on, rising 11.
+      - The redraws beside the first draws: [`ostrich_act_redraws.gif`](../art-tests/nano-banana-sprites/previews/ostrich_act_redraws.gif).
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

@@ -280,6 +280,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - **A pellet a tick** while its wings jolt pointed, 12 a burst where there were 5, the wings still by turns, each from its wing's tip in the frame showing then.
       - **Scattered** within 5 px of the strike spot (*Claude's number*: about half a 1x1 beetle's circle, so most still strike its body), where all struck the one spot. The mock-up's scatter is fixed; the game would scatter them itself.
       - **Faster:** 24 and 32 px a tick (*Claude's numbers*), against the stone's 20.
+    - **Henry, of those:** "24 px looks right, slightly more bullets and slighly wider spread please". So, at 24 px a tick, a pellet and a half a tick (18 a burst), scattered within 7 px (*Claude's numbers*); the four looks two across.
     - **Its kick lands** at frame 3, the first its leg is out straight, and at 2 facing north (*Claude's read*).
     - **Its stride facing south-east is given** (*Claude's measure*): the measure matched its long legs onto themselves 10 to 16 px up the picture in half the pairs of frames, for 6.83 px a frame. Its north-east walk, measured alone, moves 3.16, so south-east takes that.
 - **What to check early** (*Claude's notes*):

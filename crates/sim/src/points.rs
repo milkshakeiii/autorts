@@ -10,6 +10,10 @@
 //! didn't hold (section 9 of the rules): a gatherer's own minimums
 //! (`gatherer_floors`), a research's minimum cost (the research loop in
 //! `report`), and how much a free-form team may start with (the start flags).
+//! And three things in the formula itself, each from a team made to break it:
+//! toughness against each kind of attack on its own (`toughness`), a unit's
+//! research priced together (`report`), and range counted as far as an attack
+//! can reach (`attack_value`).
 
 use std::collections::{BTreeMap, BTreeSet};
 

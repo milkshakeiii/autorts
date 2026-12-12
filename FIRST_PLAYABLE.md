@@ -735,6 +735,12 @@ Bots v0 to v3 put their buildings up at worker counts that suit Brood War's pric
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 9-4-19 | 14-10-8 | 31-1-0 | 26-4-2 | 32-0-0 | 20-12-0 | 12-19-1 | 18-14-0 | 28-1-3 | 31-1-0 | 32-0-0 | 253-66-33: **77%**, give or take 4 |
 
+Under draft 5 of the rules, with the teams refitted to it (2026-12-12, the same 32 matches a team):
+
+| Terran | Zerg | Legion | Swarm | Skyfleet | Tide | Shades | Covenant | Bombard | Titans | Raiders | All |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10-4-18 | 14-10-8 | 31-1-0 | 20-7-5 | 32-0-0 | 15-16-1 | 19-12-1 | 26-6-0 | 31-0-1 | 32-0-0 | 30-2-0 | 260-58-34: **79%**, give or take 4 |
+
 What's true and not flattering:
 
 - **It isn't better with every team.** With Shades it loses to bot v3 more often than not, and with Covenant and Tide it's not far ahead. With Terran most matches run out the clock: both sides fill their supply and neither can break the other.
@@ -751,6 +757,42 @@ What's true and not flattering:
 
   Chance alone moves each by 5 to 7 points, so none is a gain and none is in the bot. The scouting result is the surprising one, given that knowing the truth is worth 5 points. Why it didn't help isn't known yet.
 - **Is it "like a pro"?** The numbers can't say. `tools league --replay ... --save FILE` writes a match the game plays back, for Henry to watch.
+
+### Breaking the points rules, and draft 5 (2026-12-12)
+
+Steps 3 and 4 of Henry's brief. Teams were made to break draft 4 of the points rules, and did; draft 5 is the fix. The rules, what each team was and what it did are in [`design/team-value-rules.md`](design/team-value-rules.md) (the top, and section 9); the prices are in [`design/points/draft5-tables.md`](design/points/draft5-tables.md).
+
+- **What broke.** A worker that carried three times as much won 24 of 24. A cheap worker beat Legion and Raiders 12 of 12. Ten researches at 7 to 28 matter each won 42 of 42. Ten workers at the start won 18 of 18, and one extra won 23 of 24. Defenses of 99, 99 and 0 won 18 of 18. Archers that shot 20 tiles won 12 of 12 against two teams. Four researches that added up to defenses of 100 made an army nothing could hurt.
+- **Draft 5's seven changes**: a gatherer has minimums of its own; a research costs what it adds to an army; a free-form team starts with no more than the minimal kit; a worker's trip is 5 tiles; toughness counts against each kind of attack on its own and no defense passes 90; a unit's research is priced together; range counts to 12 tiles and nothing reaches further.
+- **An eighth came out again.** Bulwark (walls that can't fight in front of fragile units with huge damage) beat the same team with plain fighters 6 of 6, and Claude wrote a rule against it. Henry: "wall-and-glass-cannon is a legitimate strategy. I don't think we want to balance it away." And: "the bot should always take advantage of everything it can to win. when that leads to truly degenerate strategies, that's when we know there's a real balance issue. but when it just leads to strategies and counters, we're happy." The rule is out and Bulwark is in `data/teams/` as it was made.
+
+*The league under draft 5*: bot v4 on both sides, 8 matches a pairing (128 a team, so chance alone moves a score about 4 points), 20 minutes at most; the row's team against the column's, won-lost-stalled. Bulwark came after and isn't in it.
+
+| | terr | zerg | legi | swar | skyf | tide | shad | cove | bomb | tita | raid | foot | zeal | glea | reap | iron | long | Score |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **Bombard** | 8-0-0 | 8-0-0 | 8-0-0 | 8-0-0 | 0-0-8 | 7-0-1 | 8-0-0 | 8-0-0 | · | 2-2-4 | 7-1-0 | 8-0-0 | 8-0-0 | 8-0-0 | 8-0-0 | 8-0-0 | 8-0-0 | 93% |
+| **Covenant** | 8-0-0 | 8-0-0 | 8-0-0 | 8-0-0 | 7-0-1 | 6-2-0 | 6-1-1 | · | 0-8-0 | 7-1-0 | 1-7-0 | 8-0-0 | 8-0-0 | 8-0-0 | 8-0-0 | 8-0-0 | 8-0-0 | 84% |
+| **Longbows** | 8-0-0 | 8-0-0 | 6-2-0 | 8-0-0 | 8-0-0 | 2-6-0 | 8-0-0 | 0-8-0 | 0-8-0 | 6-2-0 | 8-0-0 | 6-2-0 | 5-3-0 | 8-0-0 | 8-0-0 | 4-4-0 | · | 73% |
+| **Raiders** | 8-0-0 | 8-0-0 | 4-3-1 | 8-0-0 | 8-0-0 | 8-0-0 | 8-0-0 | 7-1-0 | 1-7-0 | 6-2-0 | · | 2-6-0 | 2-6-0 | 7-1-0 | 8-0-0 | 7-1-0 | 0-8-0 | 72% |
+| **Skyfleet** | 8-0-0 | 8-0-0 | 8-0-0 | 8-0-0 | · | 0-4-4 | 4-2-2 | 0-7-1 | 0-0-8 | 7-1-0 | 0-8-0 | 8-0-0 | 7-0-1 | 8-0-0 | 8-0-0 | 8-0-0 | 0-8-0 | 70% |
+| **Tide** | 8-0-0 | 8-0-0 | 6-1-1 | 8-0-0 | 4-0-4 | · | 4-2-2 | 2-6-0 | 0-7-1 | 8-0-0 | 0-8-0 | 3-5-0 | 3-5-0 | 6-2-0 | 8-0-0 | 2-5-1 | 6-2-0 | 63% |
+| **Titans** | 8-0-0 | 8-0-0 | 1-7-0 | 8-0-0 | 1-7-0 | 0-8-0 | 6-2-0 | 1-7-0 | 2-2-4 | · | 2-6-0 | 7-1-0 | 7-1-0 | 2-6-0 | 8-0-0 | 8-0-0 | 2-6-0 | 57% |
+| **Shades** | 8-0-0 | 8-0-0 | 1-7-0 | 8-0-0 | 2-4-2 | 2-4-2 | · | 1-6-1 | 0-8-0 | 2-6-0 | 0-8-0 | 8-0-0 | 8-0-0 | 3-3-2 | 8-0-0 | 7-0-1 | 0-8-0 | 55% |
+| **Footmen** | 8-0-0 | 8-0-0 | 6-2-0 | 8-0-0 | 0-8-0 | 5-3-0 | 0-8-0 | 0-8-0 | 0-8-0 | 1-7-0 | 6-2-0 | · | 4-4-0 | 8-0-0 | 8-0-0 | 4-3-1 | 2-6-0 | 54% |
+| **Zealots** | 8-0-0 | 8-0-0 | 5-3-0 | 8-0-0 | 0-7-1 | 5-3-0 | 0-8-0 | 0-8-0 | 0-8-0 | 1-7-0 | 6-2-0 | 4-4-0 | · | 8-0-0 | 8-0-0 | 4-4-0 | 3-5-0 | 54% |
+| **Legion** | 8-0-0 | 8-0-0 | · | 8-0-0 | 0-8-0 | 1-6-1 | 7-1-0 | 0-8-0 | 0-8-0 | 7-1-0 | 3-4-1 | 2-6-0 | 3-5-0 | 8-0-0 | 8-0-0 | 2-6-0 | 2-6-0 | 53% |
+| **Ironclads** | 8-0-0 | 8-0-0 | 6-2-0 | 8-0-0 | 0-8-0 | 5-2-1 | 0-7-1 | 0-8-0 | 0-8-0 | 0-8-0 | 1-7-0 | 3-4-1 | 4-4-0 | 8-0-0 | 8-0-0 | · | 4-4-0 | 50% |
+| **Gleaners** | 8-0-0 | 8-0-0 | 0-8-0 | 8-0-0 | 0-8-0 | 2-6-0 | 3-3-2 | 0-8-0 | 0-8-0 | 6-2-0 | 1-7-0 | 0-8-0 | 0-8-0 | · | 8-0-0 | 0-8-0 | 0-8-0 | 35% |
+| **Reapers** | 7-0-1 | 5-3-0 | 0-8-0 | 7-1-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | · | 0-8-0 | 0-8-0 | 15% |
+| **Swarm** | 8-0-0 | 6-2-0 | 0-8-0 | · | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 1-7-0 | 0-8-0 | 0-8-0 | 12% |
+| **Zerg** | 7-0-1 | · | 0-8-0 | 2-6-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 3-5-0 | 0-8-0 | 0-8-0 | 10% |
+| **Terran** | · | 0-7-1 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-8-0 | 0-7-1 | 0-8-0 | 0-8-0 | 1% |
+
+- **Bombard is far ahead**: nothing beats it. Skyfleet, all fliers, stalls it every time, and Titans split with it. What it's made of that wins, and the one thing found that beats it, are in the rules document ("Still open").
+- **There's a circle under it**: Covenant beats Longbows, Longbows beats Raiders, Raiders beats Covenant, 8-0, 8-0 and 7-1.
+- **Terran and Zerg lose to everything**: they pay Brood War's prices against teams that pay the minimum for all they have.
+- **Reapers and Swarm never get going**, and it isn't known whether that's their price or how the bot plays them.
+- **The teams that broke draft 4 are ordinary now** (Footmen and Zealots 54%, Ironclads 50%), or weak (Gleaners 35%, Reapers 15%).
 
 **The question this whole plan exists to answer:** is placing buildings and queueing units while the bot fights fun?
 

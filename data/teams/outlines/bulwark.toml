@@ -2,7 +2,14 @@
 # has 1,500 health and all but no attack; the Glass has 10 health and deals
 # 120 damage a second. The combat formula multiplies health and damage, each
 # to a power under 1, so a unit with next to none of one is cheap however
-# much it has of the other; an army of both has all of both.
+# much it has of the other; an army of both has all of both. At 289 points it
+# beat Footmen 6 times of 6.
+#
+# It stays as it is. Henry (2026-12-12): "wall-and-glass-cannon is a
+# legitimate strategy. I don't think we want to balance it away. What we
+# would hope instead is that more legitimate strategies and counters emerge
+# that compete with it." Bombard's shells are one: it beat this 4 times of 6
+# and lost none.
 
 [faction]
 name = "Bulwark"

@@ -137,6 +137,58 @@ fn a_players_side_scouts_as_a_bots_does() {
     assert_eq!(working, workers);
 }
 
+/// The player's word comes before the layer's: a worker the layer sent to
+/// scout, given a job by the player, goes back to work and stays there, and
+/// the layer leaves the player's workers alone for a while before it sends
+/// another.
+#[test]
+fn a_scouting_worker_given_a_job_goes_back_to_work() {
+    use autorts_sim::game::Task;
+    use autorts_sim::data::Resource;
+
+    let (mut g, mut bots) = setup("factions=terran,zerg bots=tactics4,idle seed=3").start().unwrap();
+    let mut scout = None;
+    for _ in 0..70 * 24 {
+        crate::matches::step(&mut g, &mut bots);
+        let tactics = bots[0].tactics.as_ref().unwrap();
+        if let Some(u) = g.world.units.iter().find(|u| tactics.is_scout(u.id)) {
+            scout = Some(u.id);
+            break;
+        }
+    }
+    let scout = scout.expect("a worker goes to scout in the first minute");
+    // Well on its way.
+    for _ in 0..10 * 24 {
+        crate::matches::step(&mut g, &mut bots);
+    }
+    assert!(bots[0].tactics.as_ref().unwrap().is_scout(scout));
+    assert!(!g.tasks.contains_key(&scout), "it's off its work");
+    let order = crate::replay::Command::Job { workers: vec![scout], resource: Resource::Matter };
+    assert_eq!(order.apply(&mut g, &mut bots, 1), Ok(()));
+    let (mut gathering, mut others) = (0, 0);
+    for t in 0..80 * 24 {
+        crate::matches::step(&mut g, &mut bots);
+        let tactics = bots[0].tactics.as_ref().unwrap();
+        assert!(t < 24 || !tactics.is_scout(scout), "the layer has let it go, {} s after the order", t / 24);
+        assert!(t < 24 || g.tasks.contains_key(&scout), "and it keeps its work, {} s after the order", t / 24);
+        if t >= 40 * 24 && matches!(g.tasks.get(&scout), Some(Task::Gather { .. })) {
+            gathering += 1;
+        }
+        if t >= 24 {
+            others = others.max(tactics.scout_count());
+        }
+    }
+    assert!(gathering > 30 * 24, "it's gathering again: {gathering} ticks of the last {}", 40 * 24);
+    assert_eq!(others, 0, "nobody else is sent for a minute and a half");
+    // But the layer scouts on: another goes in the end.
+    let mut again = false;
+    for _ in 0..60 * 24 {
+        crate::matches::step(&mut g, &mut bots);
+        again |= bots[0].tactics.as_ref().unwrap().scout_count() > 0;
+    }
+    assert!(again, "another scout goes out later");
+}
+
 /// A unit made a scout by hand goes to the enemy's base, runs its lap, and comes
 /// home; a worker goes back to work. The look counts for the tactical layer.
 #[test]

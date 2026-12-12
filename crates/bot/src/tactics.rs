@@ -136,6 +136,9 @@ struct Eyes {
 
 /// The side of a square of the map as scouts keep it, in tiles.
 const LOOK: i32 = 6;
+/// After a scouting worker is given work again by an order, how long before
+/// another worker is sent to scout, in seconds.
+const RECALLED: u64 = 90;
 
 /// A raid, from level 3: a few fast units sent at the enemy's workers while
 /// the enemy's army is away from them. They go straight there, or round by a
@@ -221,6 +224,9 @@ pub struct Tactics {
     seen_at: BTreeMap<(i32, i32), u64>,
     blocked: BTreeMap<(i32, i32), u64>,
     next_scout: u64,
+    /// No worker is sent to scout before this: a scouting worker was given
+    /// work again by an order (see `watch`).
+    workers_wait: u64,
     rng: Rng,
     /// Whether fights are tried out before they're taken, and while they go on
     /// (see `fight`). Off for bot v0, which goes by adding up strengths.
@@ -447,6 +453,7 @@ impl Tactics {
             looked_at: None,
             returning: BTreeSet::new(),
             next_scout: (140 + rng.below(30)) * TICKS_PER_SECOND as u64,
+            workers_wait: 0,
             rng,
             sim: false,
             target: None,
@@ -1854,7 +1861,7 @@ impl Tactics {
             } else if self.scouts.len() < wanted || relieve.is_some() {
                 if fighters.len() >= 6 {
                     fastest
-                } else if self.scouts.is_empty() {
+                } else if self.scouts.is_empty() && tick >= self.workers_wait {
                     g.world
                         .units
                         .iter()
@@ -1893,6 +1900,17 @@ impl Tactics {
                 self.next_scout = self.next_scout.max(tick + (10 + self.rng.below(10)) * sec);
                 continue;
             };
+            // Given work again by an order (a job from the player, a building
+            // to put up): the order stands. It's a scout no longer, and no
+            // other worker is sent for a minute and a half. (Left as a scout,
+            // its next move order would have taken it off that work again.)
+            if g.tasks.contains_key(&id) {
+                self.scouts.remove(&id);
+                self.eyes.remove(&id);
+                self.own_scouts.remove(&id);
+                self.workers_wait = tick + RECALLED * sec;
+                continue;
+            }
             let mut e = self.eyes.remove(&id).unwrap_or(Eyes { target: None, since: tick, shy_until: 0, hp: g.max_hp(kind) });
             let hp = g.fighter(id).map_or(0, |f| f.hp);
             // Badly hurt, one this side sent itself goes back, and another

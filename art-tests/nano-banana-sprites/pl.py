@@ -44,8 +44,9 @@ API = "https://api.pixellab.ai/v2"
 # long as we're making progress and being somewhat smart about it". It stays as a guard against
 # a runaway loop, 200 above what was used then. Raised once more on the 2x2 beetle's flying legs,
 # at 644 used, to 200 above that again, and on the 1x1 beetle's work and special, at 838 used, again;
-# and on the raptor's walk, at 1033 used, again; and by 60 on the 1x1 ostrich's actions, at 1163 used.
-CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5 + 15 + 3 + 6 + 15 + 5 + 5 + 196 + 159 + 194 + 195 + 60
+# and on the raptor's walk, at 1033 used, again; and by 60 on the 1x1 ostrich's actions, at 1163 used;
+# and by 70 on the 3x3 pterosaur's rigged actions, at 1284 used.
+CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5 + 15 + 3 + 6 + 15 + 5 + 5 + 196 + 159 + 194 + 195 + 60 + 70
 USD_PER_GEN = 0.008
 
 

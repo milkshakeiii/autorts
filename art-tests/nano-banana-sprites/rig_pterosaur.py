@@ -13,6 +13,8 @@ facing. The work is its own big flap, its wings posed in 3D about the shoulders 
     python rig_pterosaur.py sheet ACT           # previews/pterosaur_rig_<act>.png: every frame, five facings
     python rig_pterosaur.py gif                 # previews/pterosaur_rig.gif: every action's rig moving
     python rig_pterosaur.py draw ACT [DIR ..]   # the skeleton call: raw/pixellab/pterosaur/rig/<act>/<facing>/
+    python rig_pterosaur.py drawn ACT           # previews/pterosaur_rig_<act>_drawn.gif and _drawn.png
+    python rig_pterosaur.py check ACT           # Claude's measure of the drawn frames against the rig
 """
 from __future__ import annotations
 
@@ -628,6 +630,116 @@ def draw(act: str, directions: list[str]) -> None:
     print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
+def drawn(act: str, d: str) -> list[Image.Image]:
+    """An act's FRAMES drawn frames facing d (frame k is the rig's frame k), the west side the east mirrored."""
+    fs = [Image.open(OUT / act / MIRROR.get(d, d) / f"{k}.png").convert("RGBA") for k in range(FRAMES)]
+    return [f.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for f in fs] if d in MIRROR else fs
+
+
+def hover(d: str) -> list[Image.Image]:
+    """The flying loop in use facing d: the flying picture, then its frames 1 to 7."""
+    folder = A.PICK_BY.get(("hover", MIRROR.get(d, d)), A.PICK["hover"])
+    return [A.fly_picture(d)] + A.frames_of(folder, d)[:FRAMES - 1]
+
+
+def drawn_gif(act: str, scale: int = 2, plays: int = 2) -> Path:
+    """previews/pterosaur_rig_<act>_drawn.gif: in all eight facings, the flying loop once and then the act as drawn
+    from the rig, twice over, at 10 fps, so the beat can be seen carrying on through it."""
+    seqs = {d: [("hover", f) for f in hover(d)] + [(act, f) for f in drawn(act, d)] for d in DIRS8}
+    boxes = [f.getbbox() for s in seqs.values() for _, f in s if f.getbbox()]
+    x0, y0 = min(b[0] for b in boxes) - 4, min(b[1] for b in boxes) - 4
+    x1, y1 = max(b[2] for b in boxes) + 4, max(b[3] for b in boxes) + 4
+    cw, ch = (x1 - x0) * scale, (y1 - y0) * scale
+    font = ImageFont.truetype("arial.ttf", 16)
+    cols, top, pad = 4, 30, 6
+    frames = []
+    for t in range(2 * FRAMES * plays):
+        f = Image.new("RGB", (cols * (cw + pad) + pad, top + 2 * (ch + 22 + pad)), (30, 30, 30))
+        dr = ImageDraw.Draw(f)
+        what = seqs["south"][t % (2 * FRAMES)][0]
+        dr.text((pad, 6), f"3x3 pterosaur, the flying loop, then the {act} drawn from the rig. x{scale}, 10 fps; the "
+                f"west side flipped from the east. Now: {'the flying loop' if what == 'hover' else 'the ' + act}.",
+                fill=(240, 240, 240), font=font)
+        for i, d in enumerate(DIRS8):
+            cx, cy = pad + (i % cols) * (cw + pad), top + (i // cols) * (ch + 22 + pad)
+            dr.text((cx + 2, cy), d, fill=(200, 200, 160), font=font)
+            cell = Image.new("RGBA", (CANVAS, CANVAS), A.GROUND)
+            cell.alpha_composite(seqs[d][t % (2 * FRAMES)][1])
+            f.paste(cell.crop((x0, y0, x1, y1)).resize((cw, ch), Image.NEAREST).convert("RGB"), (cx, cy + 22))
+        frames.append(f)
+    path = HERE / "previews" / f"pterosaur_rig_{act}_drawn.gif"
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=100, loop=0)
+    print(path, frames[0].size, len(frames), "frames")
+    return path
+
+
+def drawn_sheet(act: str, scale: int = 2) -> Path:
+    """previews/pterosaur_rig_<act>_drawn.png: each drawn facing's frames (each upper row) over the rig's same frame
+    (each lower row)."""
+    font = ImageFont.truetype("arial.ttf", 20)
+    x0, y0, x1, y1 = BOX
+    w, h = (x1 - x0) * scale, (y1 - y0) * scale
+    top = 40
+    out = Image.new("RGBA", (w * FRAMES, top + 2 * h * len(DIRS5)), (30, 30, 30, 255))
+    dr = ImageDraw.Draw(out)
+    dr.text((10, 10), f"3x3 pterosaur, {TITLE[act]}: as drawn (each upper row) over the rig's frame (each lower row), "
+            f"frames 0 to 7. x{scale}.", fill="white", font=font)
+    for r, d in enumerate(DIRS5):
+        for k, im in enumerate(drawn(act, d)):
+            cell = Image.new("RGBA", (CANVAS, CANVAS), A.GROUND)
+            cell.alpha_composite(im)
+            out.alpha_composite(cell.crop(BOX).resize((w, h), Image.NEAREST), (k * w, top + 2 * r * h))
+            out.alpha_composite(figure(act, d, k, scale), (k * w, top + (2 * r + 1) * h))
+        dr.text((8, top + 2 * r * h + 4), d, fill="yellow", font=font)
+    path = HERE / "previews" / f"pterosaur_rig_{act}_drawn.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+def orange(im: Image.Image) -> int:
+    """How many orange px a frame has (hue 15 to 50, saturated and bright: the orange beak), as air_pterosaur.py
+    north_tries counts them."""
+    import colorsys
+    a = np.asarray(im).reshape(-1, 4)
+    a = a[a[:, 3] > 128][:, :3] / 255
+    if not len(a):
+        return 0
+    hsv = np.array([colorsys.rgb_to_hsv(*c) for c in a])
+    return int(((hsv[:, 0] * 360 > 15) & (hsv[:, 0] * 360 < 50) & (hsv[:, 1] > 0.5) & (hsv[:, 2] > 0.5)).sum())
+
+
+def check(act: str) -> None:
+    """*Claude's measure* of the drawn frames against the rig, facing by facing and frame by frame: how far the
+    harness (the body) and the crest (the head) moved from the flying picture, drawn / rig (px, across and down);
+    the wings' lowest and highest pixel; and the orange px."""
+    def straps(f):
+        r, g, b, al = (f[..., i].astype(int) for i in range(4))
+        m = (al > 0) & (r > 40) & (r > 2 * g + 15) & (r > 2 * b + 15)
+        ys, xs = np.nonzero(m)
+        return (xs.mean(), ys.mean()) if len(xs) > 20 else None
+
+    def crest(f):
+        m = ck.team_mask(f) & ck.opaque(f)
+        return tuple(np.argwhere(m).mean(0)[::-1]) if m.sum() > 5 else None
+
+    for d in DIRS5:
+        base = np.asarray(A.fly_picture(d))
+        s0, c0 = straps(base), crest(base)
+        print(d)
+        for k, im in enumerate(drawn(act, d)):
+            f = np.asarray(im)
+            rig_ = frame2d(act, d, k)
+            s, c = straps(f), crest(f)
+            rb = (rig_["body"][0] - PINS[d]["body"][0], rig_["body"][1] - PINS[d]["body"][1])
+            rc = (rig_["crest"][0] - PINS[d]["crest"][0], rig_["crest"][1] - PINS[d]["crest"][1])
+            wy = np.nonzero(_wing_px(f))[0]
+            body = f"{s[0] - s0[0]:+.0f},{s[1] - s0[1]:+.0f}" if s else "hidden"
+            head = f"{c[0] - c0[0]:+.0f},{c[1] - c0[1]:+.0f}" if c else "hidden"
+            print(f"  {k} body {body} / {rb[0]:+.0f},{rb[1]:+.0f}  crest {head} / {rc[0]:+.0f},{rc[1]:+.0f}  "
+                  f"wings y {wy.min() if len(wy) else '-'}..{wy.max() if len(wy) else '-'}  orange {orange(im)}")
+
+
 if __name__ == "__main__":
     cmd, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
     if cmd == "motion":
@@ -642,5 +754,13 @@ if __name__ == "__main__":
         gif()
     elif cmd == "draw":
         draw(args[0], [a for a in args[1:] if a in DIRS8] or DIRS5)
+    elif cmd == "drawn":
+        for a in args or ACTS:
+            drawn_gif(a)
+            drawn_sheet(a)
+    elif cmd == "check":
+        for a in args or ACTS:
+            print(a)
+            check(a)
     else:
         print(__doc__)

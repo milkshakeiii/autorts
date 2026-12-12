@@ -29,6 +29,9 @@ PixelLab's eight-way turn for him to judge.
     python pterosaur.py cut [ROUND]         # each cut by mixels.py on its own pixel, as drawn
     python pterosaur.py sheet [N=NOTE..]    # previews/pterosaur_masters.png: every master that came out AT_SIZE
                                             # px across, as drawn, beside the set's and the beetles' units
+    python pterosaur.py turn [ATTEMPT]      # PixelLab's eight-way turn from Henry's pick (PICK), facing PICK_FACING
+    python pterosaur.py sheet_turn [ATTEMPT]  # previews/pterosaur_turn[_ATTEMPT].png and .gif: the eight facings,
+                                              # the pick last
 
 nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano Banana budget
 (gen.py).
@@ -172,6 +175,96 @@ NOTES = {"se_1": "warm grey; plate on its back", "se_4": "cool grey; strap loops
          "g48_6": "cream beak; partly blue-grey"}
 
 
+# Henry (2026-12-11), of the nine: "48_3, but we'll need to keep an eye on whether it is too top-down or not".
+# Then, as its turn came back (rotate_g48_3, 4 generations, kept apart and not used): "i changed my mind let's go
+# with 48_4". It was drawn 96x97 at the 48x48 hint and is kept so.
+PICK = "g48_4"
+# Its body runs from its feet to its beak tip 36 degrees below level on the picture (*Claude's measure*; g48_3's
+# 39), so it glides south-east in the game's view, where a south-east step runs about 36 degrees below level.
+PICK_FACING = "south-east"
+# Its wings span 134 px tip to tip (*Claude's measure*, its longest chord; g48_3's 122), and facing south or
+# north they'd spread level across the picture. The 2x2 beetle's flier, 99 px across, turned on 128 px. So the
+# pick turns on 160, centred, as a flier is (beetle1.py's flying turn).
+CANVAS = 160
+TURNS = HERE / "raw" / "pixellab" / "pterosaur"
+# The turn's text: its body text and how it flies, with no heading, so each facing keeps its wings spread.
+FLYING = "Flying, gliding with both wings spread wide to either side of its body, its legs trailing behind it."
+# The first turn from g48_4 grew blue at both ends in seven facings, two to four patches each (*Claude's count*,
+# the team mask): blue feet at the legs' end, the crest split in two. g48_3's had one in every facing. So attempt
+# "b" on says there's one crest, and where, and that the rest of it isn't blue (rigging.md: name what's wanted).
+ONE_CREST = ("It has exactly one crest: a single short rounded crest on the back of its head, nowhere else. Its "
+             "legs, feet, tail and wing claws are grey, with no blue on them.")
+
+
+def turn_dir(attempt: str = "") -> Path:
+    return TURNS / (f"rotate_{PICK}" + (f"_{attempt}" if attempt else ""))
+
+
+def turn(attempt: str = "") -> None:
+    """PixelLab's eight-way turn from the pick (work/pterosaur/PICK.png, as drawn), facing PICK_FACING, centred on a
+    CANVAS px canvas: raw/pixellab/pterosaur/rotate_<PICK>[_<attempt>]/."""
+    import pl
+    from run_pl import to_img
+    from side_masters import DIRS8
+    out = turn_dir(attempt)
+    im = Image.open(OUT / f"{PICK}.png").convert("RGBA")
+    im = im.crop(im.getbbox())
+    canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
+    canvas.paste(im, ((CANVAS - im.width) // 2, (CANVAS - im.height) // 2))
+    out.mkdir(parents=True, exist_ok=True)
+    canvas.save(out / "first_frame.png")
+    body = {"first_frame": pl.b64(out / "first_frame.png"), "first_frame_direction": PICK_FACING,
+            "description": f"{BODY} {FLYING}" + (f" {ONE_CREST}" if attempt >= "b" else ""), "no_background": True}
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"pterosaur_turn_{PICK}{attempt}")
+    j = pl.wait(r["background_job_id"])
+    i0 = DIRS8.index(PICK_FACING)
+    for d, x in zip(DIRS8[i0:] + DIRS8[:i0], j["last_response"]["images"]):
+        to_img(x).save(out / f"{d}.png")
+    print("saved", out, "usage", r.get("usage"), j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def sheet_turn(attempt: str = "") -> None:
+    """The eight facings clockwise from south, as PixelLab labelled them, x3 on the ground, then the pick; south
+    and north with how straight they face (beetle2.py's symmetry). And a GIF stepping clockwise through them."""
+    from beetle2 import symmetry
+    from side_masters import DIRS8
+    S = 3
+    pics = [(d, Image.open(turn_dir(attempt) / f"{d}.png").convert("RGBA")) for d in DIRS8]
+    pics = [(d, im.crop(im.getbbox())) for d, im in pics]
+    im = Image.open(OUT / f"{PICK}.png").convert("RGBA")
+    pics.append(("the pick", im.crop(im.getbbox())))
+    cw = max(p.width for _, p in pics) * S + 30
+    ch = max(p.height for _, p in pics) * S + 50
+    out = Image.new("RGBA", (cw * 3, 70 + ch * 3), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small_font = ImageFont.truetype("arial.ttf", 18), ImageFont.truetype("arial.ttf", 16)
+    d.text((10, 8), f"3x3 pterosaur: PixelLab's turn from Henry's pick ({PICK}, as {PICK_FACING}), x{S}.",
+           fill="white", font=font)
+    d.text((10, 34), "Straight: outline vs its own flip (the 2x2 beetle's flier, passed: 0.99-1.00).", fill="white",
+           font=font)
+    for k, (name, p) in enumerate(pics):
+        x, y = (k % 3) * cw, 70 + (k // 3) * ch
+        d.rectangle((x + 4, y + 4, x + cw - 4, y + ch - 4), fill=GROUND)
+        label = f"{name}  {p.width}x{p.height}"
+        if name in ("south", "north"):
+            label += f"  straight {symmetry(turn_dir(attempt) / f'{name}.png'):.2f}"
+        d.text((x + 10, y + 8), label, fill="white", font=small_font)
+        out.alpha_composite(p.resize((p.width * S, p.height * S), Image.NEAREST),
+                            ((x + (cw - p.width * S) // 2), y + 30 + (ch - 40 - p.height * S) // 2))
+    name = f"pterosaur_turn_{attempt}" if attempt else "pterosaur_turn"
+    out.save(HERE / "previews" / f"{name}.png")
+    frames = []
+    for dd in DIRS8:  # clockwise from south, each on its canvas as PixelLab returned it, x3
+        p = Image.open(turn_dir(attempt) / f"{dd}.png").convert("RGBA")
+        f = Image.new("RGBA", (p.width * 3, p.height * 3 + 28), GROUND)
+        f.alpha_composite(p.resize((p.width * 3, p.height * 3), Image.NEAREST), (0, 28))
+        ImageDraw.Draw(f).text((8, 6), f"3x3 pterosaur: {dd}", fill="white", font=small_font)
+        frames.append(f.convert("RGB"))
+    frames[0].save(HERE / "previews" / f"{name}.gif", save_all=True, append_images=frames[1:], duration=500, loop=0)
+    print(HERE / "previews" / f"{name}.png", out.size)
+
+
 if __name__ == "__main__":
     cmd, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
     if cmd == "draw":
@@ -180,5 +273,7 @@ if __name__ == "__main__":
         cut(*args)
     elif cmd == "sheet":
         sheet(*(args or [f"{s}={t}" for s, t in NOTES.items()]))
+    elif cmd in ("turn", "sheet_turn"):
+        {"turn": turn, "sheet_turn": sheet_turn}[cmd](*args[:1])
     else:
         print(__doc__)

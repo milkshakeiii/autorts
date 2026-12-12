@@ -35,6 +35,8 @@ PixelLab's eight-way turn for him to judge.
     python pterosaur.py front N             # nb-pixel draws N fronts from text (FRONT_TEXT), at the 48x48 hint
     python pterosaur.py front_of N          # Nano Banana draws N fronts from g48_4 (FRONT_OF), then cut
     python pterosaur.py sheet_fronts [N=NOTE..]  # previews/pterosaur_fronts.png: the fronts at size, as drawn
+    python pterosaur.py back_of N           # Nano Banana draws N backs from Henry's front (FRONT), then cut
+    python pterosaur.py sheet_backs [N=NOTE..]   # previews/pterosaur_backs.png: the backs beside the front
 
 nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano Banana budget
 (gen.py).
@@ -278,6 +280,78 @@ FRONT_NOTES = {"f48_1": "straight 0.93; crest not team blue", "f48_2": "head tur
                "fo_6": "straight 1.00; steep V"}
 
 
+# Henry, of the fronts: "f48_5". So the back is drawn from it as image 1, in place and at its size, as the beetles'
+# backs and fronts were from each other (beetle1.py FLY_TEXT).
+FRONT = "f48_5"
+BACK_OF = ("Crisp 16-bit pixel art game sprite: image 1 is a giant grey pterosaur seen from the front, flying toward "
+           "the viewer. Draw the exact same creature, at the same size and in the same place, with the same wings, "
+           "body, colours and pixel style as image 1, now seen from behind, flying straight away from the viewer. "
+           f"{GLIDE} Its back faces the viewer: the back of its head and its blue crest at the top, its long beak "
+           "pointing away from the viewer, the two brown straps crossing on its back between the wings, its two legs "
+           "trailing behind its body toward the viewer, below it. Seen from behind and from above at a three-quarter "
+           "angle, as a unit in a 2D strategy game is drawn, 1-pixel dark outline. One character, nothing else: no "
+           "shadow, no ground, no text.")
+
+
+def back_of(n: int) -> None:
+    """Nano Banana draws n backs from Henry's front's raw picture (BACK_OF): raw/pterosaur/b5_<i>.png, cut by mixels
+    to work/pterosaur/b5_<i>.png."""
+    import gen
+    import mixels
+    for _ in range(n):
+        i = 1
+        while list(RAW.glob(f"b5_{i}.*")):
+            i += 1
+        meta = gen.generate(BACK_OF, RAW / f"b5_{i}.png", inputs=[RAW / f"{FRONT}.jpg"], tag=f"pterosaur_b5_{i}")
+        m = mixels.extract(Path(meta["out"]))
+        m["sprite"].save(OUT / f"b5_{i}.png")
+        print(f"b5_{i}: pixel {m['pixel']:.2f}, {m['sprite'].size[0]}x{m['sprite'].size[1]}", flush=True)
+
+
+def sheet_backs(*notes: str) -> Path:
+    """Henry's front, then every back, as drawn at x3 on the ground, each with how straight it faces."""
+    from beetle2 import symmetry
+    S, per_row = 3, 4
+    note = dict((a.split("=", 1) + [""])[:2] for a in notes)
+
+    def crop(p: Path) -> Image.Image:
+        im = Image.open(p).convert("RGBA")
+        return im.crop(im.getbbox())
+    cells = [(f"{FRONT}, Henry's front", OUT / f"{FRONT}.png")] + [(s, OUT / f"{s}.png") for s in stems("b5")]
+    cells = [(s, p, crop(p)) for s, p in cells]
+    cw = max(im.width for _, _, im in cells) * S + 30
+    ch = max(im.height for _, _, im in cells) * S + 64
+    rows = -(-len(cells) // per_row)
+    out = Image.new("RGBA", (max(per_row * cw + 20, 1080), 70 + rows * ch), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small_font = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
+    d.text((10, 8), f"The 3x3 pterosaur from behind, redrawn by Nano Banana from Henry's front ({FRONT}), as drawn, x{S}.",
+           fill="white", font=font)
+    d.text((10, 36), "Straight: outline vs its own flip (the 2x2 beetle's flier passed at 0.99-1.00).", fill="white",
+           font=font)
+    for n, (s, p, im) in enumerate(cells):
+        x, y = 10 + (n % per_row) * cw, 70 + (n // per_row) * ch
+        d.rectangle((x, y, x + cw - 10, y + ch - 6), fill=GROUND)
+        d.text((x + 6, y + 4), f"{s}: {im.width}x{im.height}, straight {symmetry(p):.2f}", fill="white",
+               font=small_font)
+        d.text((x + 6, y + 24), note.get(s, ""), fill=(255, 230, 0), font=small_font)
+        out.alpha_composite(im.resize((im.width * S, im.height * S), Image.NEAREST),
+                            (x + (cw - 10 - im.width * S) // 2, y + 44 + (ch - 50 - im.height * S) // 2))
+    path = HERE / "previews" / "pterosaur_backs.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+# Claude's read of the six backs (2026-12-11): b5_1 to b5_5 keep the front's outline to the pixel (each as straight
+# as it, 0.91), its beak still pointing down beside the neck, and only darken the chest and neck, so they read as the
+# front. b5_6 hides the beak: the back of its head and its crest at the top, the straps crossing on its back, its
+# legs trailing below, straight 1.00. b5_1's wings came out brown.
+BACK_NOTES = {"b5_1": "the front again; brown wings", "b5_2": "the front again, darker",
+              "b5_3": "the front again, darker", "b5_4": "the front again, darker",
+              "b5_5": "the front again, darker", "b5_6": "from behind: beak hidden"}
+
+
 # Claude's count and read of the first round's nine at size (2026-12-11): each has two wings and two legs trailing
 # behind, a tail stub between them. The team mask finds one patch on each, its crest (24 to 45 px). The hide came
 # out a cool, blue-tinted grey on four (se_4, g48_2, g48_3, and partly g48_6); the harness dark, not brown, on two
@@ -389,6 +463,10 @@ if __name__ == "__main__":
         sheet(*(args or [f"{s}={t}" for s, t in NOTES.items()]))
     elif cmd in ("front", "front_of"):
         {"front": front, "front_of": front_of}[cmd](int(args[0]))
+    elif cmd == "back_of":
+        back_of(int(args[0]))
+    elif cmd == "sheet_backs":
+        sheet_backs(*(args or [f"{s}={t}" for s, t in BACK_NOTES.items()]))
     elif cmd == "sheet_fronts":
         sheet_fronts(*(args or [f"{s}={t}" for s, t in FRONT_NOTES.items()]))
     elif cmd in ("turn", "sheet_turn"):

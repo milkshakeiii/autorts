@@ -323,6 +323,11 @@ SEQ = {"hover": [None] * 8,
 # the arm 60 degrees below level and the hand reaching in under the body, and both tips on their middle.
 WORK_WINGS = [(0, 0, 0), (30, 0, -3), (-50, 0, 2), "meet", "meet", (-55, -70, 0), (-20, -50, 0), (-5, -20, 0)]
 WORK_BOB = [(0, 0), (2, 2), (-3, 0), (-8, -5), (-10, -9), (-8, -9), (-4, -6), (-1, -2)]  # body's, head's dy (px)
+# Henry, of the east work drawn again: "still goes backwards begind the legs when I want it to go forwards". The rig
+# had the meeting tips 4 px behind the feet facing east (*Claude's measure*), so the stroke facing east now sweeps
+# forward as it comes down: the tips move this far forward (px), the wrists half as far, and the tips meet ahead of
+# the legs, under the chest. The other facings passed and stay as they were.
+WORK_FWD = {"east": [0, 0, 10, 20, 20, 14, 6, 2]}
 # The flying loop's frame nearest each frame in its beat, shown faint behind the rig.
 BG_AT = {"work": [0, 1, 3, 4, 4, 6, 7, 0]}
 
@@ -423,6 +428,8 @@ def work2d(d: str, k: int) -> dict[str, tuple[float, float]]:
         out[n] = (float(p[n][0]), float(p[n][1] + dy))
     P, rest = _P(d), wing_rest(d)
     w, t = work_wing(d, k)
+    fwd = WORK_FWD.get(d, [0] * FRAMES)[k]
+    w, t = w + np.array([fwd / 2, 0.0, 0.0]), t + np.array([fwd, 0.0, 0.0])
     for s, M in (("left", np.eye(3)), ("right", FLIP)):
         sx, sy = out[f"wing_{s}_shoulder"]
         for j, v in (("wrist", w), ("tip", t)):
@@ -617,10 +624,11 @@ ACT_TEXT_OF = {
                           "little twice, as if from a recoil, then it pulls back to where it started; no projectile; "
                           f"{A.HIDDEN}; " + HOVERING),
     ("work", "east"): ("beats its wings once, hugely, while hovering, seen from the side: it raises its broad leathery "
-                       "wings high, sweeps them down hard in front of its legs until they meet beneath its body, "
-                       "holds them together there a moment, then opens them and lifts them back up, the wingtips "
-                       "trailing; its legs hang behind its wings; its body rises with the downstroke; its head and "
-                       "neck stay steady; it stays on the same spot in the air; no dust, no other effects"),
+                       "wings high, then sweeps them forward and down hard, toward the way it faces, until their tips "
+                       "meet below its chest, ahead of its legs, holds them together there a moment, then opens them "
+                       "and lifts them back up, the wingtips trailing; the wings stay forward of its legs, never "
+                       "behind them; its body rises with the downstroke; its head and neck stay steady; it stays on "
+                       "the same spot in the air; no dust, no other effects"),
     ("special", "north"): ("calls out with its crest aglow while hovering: it dips its head, then lifts it high, far up "
                            "the picture, its body rearing up, and its blue crest glows bright and pulses twice with "
                            "soft light; then the glow fades and it lowers its head back to where it started; "

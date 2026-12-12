@@ -291,6 +291,20 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - **Henry, of those:** "They pass". So the ostrich's pellets pass in all eight facings, and the ostrich is done but for the game, which doesn't draw bursts yet.
     - **Its kick lands** at frame 3, the first its leg is out straight, and at 2 facing north (*Claude's read*).
     - **Its stride facing south-east is given** (*Claude's measure*): the measure matched its long legs onto themselves 10 to 16 px up the picture in half the pairs of frames, for 6.83 px a frame. Its north-east walk, measured alone, moves 3.16, so south-east takes that.
+- **The 3x3 pterosaur** (2026-12-11; Henry: "Pterodactyloid flier", next after the ostrich). His picks, of Claude's options:
+  - **Body:** "Quetzalcoatlus", the giant azhdarchid: a long stiff neck, a huge spear beak, a small crest and long narrow wings.
+  - **Team colour:** "Painted crest", the head crest painted in the team colour.
+  - **Gear:** "Chest harness", leather straps round its chest between the wings, with a buckle plate.
+  - **Hide as drawn:** "Ash grey", a grey back, a paler belly and darker wing skin.
+  - **Claude's text with them** ([`pterosaur.py`](../art-tests/nano-banana-sprites/pterosaur.py)):
+    - exactly two wings, spread and gliding toward the lower right, and two thin legs trailing behind;
+    - the beak closed, small eyes and no expression, as for the raptor and the ostrich; the eyes bright yellow for the laser pulses, as the raptor's;
+    - the hide a warm grey, not blue-grey, so the team mask finds only the crest;
+    - the harness dark reddish-brown leather with a brass buckle, so its colour regions part from the grey;
+    - the crest saturated blue, the one blue on it.
+  - **Drawn at size** (Henry, of the ostrich's: "the resizing process doesn't work"): only masters that came out 64 to 150 px across are shown, as drawn. The 2x2 beetle flies 75 to 112 px across and the Megabeast stands 78 to 96, and the dinosaurs are slimmer than the beetles at each size (*Claude's numbers*).
+  - **Its masters:** twelve drawn with nb-pixel in the beetles' recipe, six at the 32x32 hint and six at 48x48, cut by the patch extractor on their own pixel. Nine came out 89 to 104 px across, about the Megabeast's 95, and three 43 to 59 (all at 32x32), smaller than the 2x2 beetle flying, so not shown. All glide diagonally toward the lower right, wings in an X. Shown as drawn, beside the raptor, the Megabeast and the 2x2 beetle flying: [`pterosaur_masters.png`](../art-tests/nano-banana-sprites/previews/pterosaur_masters.png).
+  - **Claude's count and read:** each has two wings and two legs trailing behind, a tail stub between them. The team mask finds one patch on each, its crest (24 to 45 px). The hide came out a cool, blue-tinted grey on four (se_4, g48_2, g48_3, and partly g48_6). The harness came out dark rather than brown on two (g48_1, g48_3), so their main colour 2 would hardly part from the hide.
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

@@ -190,10 +190,17 @@ pub struct Tactics {
     kinds: Vec<KindInfo>,
     /// Units backing away between shots.
     kiting: BTreeSet<u32>,
-    /// Whether to send a unit to look at the enemy's base now and then. Off for a
-    /// human player's side, whose workers aren't the bot's to send away. (From
-    /// level 2 that side still sends fighters: see `sends_scouts`.)
+    /// Whether to send a unit to look at the enemy's base now and then, a
+    /// worker to begin with. On for a bot's side, and for a human player's
+    /// from `tactics4` (Henry, 2026-12-12: "the player should always get the
+    /// best unit micro, including scouting and harassing and so forth"). Off
+    /// for a player's side before that, whose workers weren't the bot's to
+    /// send away. (From level 2 that side still sent fighters: see
+    /// `sends_scouts`.)
     pub scouting: bool,
+    /// Whether there's a build layer to tell how big an army is wanted (see
+    /// `safety`). A human player's side has none: the player builds.
+    pub advises: bool,
     /// Which bot's tactical layer this is: 0, 1 or 2. (`sim` is on from 1.)
     pub level: u8,
     /// Something being tried out is switched on (bot v4x: see `Bot::new`).
@@ -429,6 +436,7 @@ impl Tactics {
             kinds,
             kiting: BTreeSet::new(),
             scouting: false,
+            advises: true,
             level: 0,
             alt: false,
             scouts: BTreeMap::new(),
@@ -616,7 +624,7 @@ impl Tactics {
             self.mending.retain(|id| g.world.unit(*id).is_some());
         }
         let fighters = self.fighters(g);
-        if self.level >= 4 && self.sim && tick >= self.next_safety {
+        if self.level >= 4 && self.sim && self.advises && tick >= self.next_safety {
             self.next_safety = tick + 4 * TICKS_PER_SECOND as u64;
             self.safety(g, intel);
         }
@@ -1743,9 +1751,9 @@ impl Tactics {
     }
 
     /// Whether this side sends scouts out itself. A bot does; from level 2 a
-    /// human player's side does too, but only fighters, never workers (Henry,
-    /// 2026-12-07: "why didn't my AI do any scouting (other than the units I
-    /// told to scout)?").
+    /// human player's side does too (Henry, 2026-12-07: "why didn't my AI do
+    /// any scouting (other than the units I told to scout)?"): only fighters,
+    /// never workers, with `scouting` off, and as a bot does with it on.
     fn sends_scouts(&self) -> bool {
         self.scouting || self.level >= 2
     }
@@ -1840,7 +1848,8 @@ impl Tactics {
             let relieve = self.scouts.keys().copied().find(|&id| fighters.len() >= 6 && g.world.unit(id).is_some_and(|u| self.kinds[u.kind].worker));
             let wanted = if fighters.len() >= 15 { 2 } else { 1 };
             let pick = if !self.scouting {
-                // A human player's side: a fighter, as long as one stays.
+                // A human player's side before `tactics4`: a fighter, as
+                // long as one stays.
                 if self.scouts.len() < wanted && fighters.len() >= 2 { fastest } else { None }
             } else if self.scouts.len() < wanted || relieve.is_some() {
                 if fighters.len() >= 6 {
@@ -1888,7 +1897,7 @@ impl Tactics {
             let hp = g.fighter(id).map_or(0, |f| f.hp);
             // Badly hurt, one this side sent itself goes back, and another
             // takes over. (One the player sent stays out: it's theirs to spend.)
-            if (self.scouting || self.own_scouts.contains(&id)) && hp * 10 < g.max_hp(kind) * 4 {
+            if self.own_scouts.contains(&id) && hp * 10 < g.max_hp(kind) * 4 {
                 self.scouts.remove(&id);
                 self.own_scouts.remove(&id);
                 self.next_scout = self.next_scout.max(tick + 5 * sec);

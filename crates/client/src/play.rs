@@ -176,14 +176,13 @@ impl Summary {
     }
 }
 
-/// The bot that runs the player's units: bot v3's tactical layer alone. (What
-/// gets built and trained is the player's to decide.)
-pub const HUMAN_BOT: &str = "tactics3";
+/// The bot that runs the player's units: the newest bot's tactical layer
+/// alone, scouting and raids included (Henry, 2026-12-12: "the player should
+/// always get the best unit micro, including scouting and harassing and so
+/// forth"). What gets built and trained is the player's to decide.
+pub const HUMAN_BOT: &str = "tactics4";
 
-/// The bot a player meets unless they choose another: the newest. (The
-/// player's own units stay with bot v3's tactical layer. What bot v4's adds
-/// is mostly word to its own building layer on whether its army is enough,
-/// and a player does the building; the two layers haven't been tried apart.)
+/// The bot a player meets unless they choose another: the newest.
 pub const NEWEST_BOT: &str = "v4";
 
 /// A bot's name as the player sees it.

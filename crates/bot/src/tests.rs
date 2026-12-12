@@ -97,6 +97,46 @@ fn invisibility_is_noticed_when_it_is_seen() {
     assert!(intel.seen_invisible, "a Wraith can cloak whenever it likes");
 }
 
+/// A player's units are run as the newest bot's are, scouting included
+/// (Henry, 2026-12-12: "the player should always get the best unit micro,
+/// including scouting and harassing and so forth"): with no fighters yet, one
+/// of the player's workers goes to look at the enemy in the first minute,
+/// finds the enemy's base, and no second one follows it. Before that
+/// (`tactics3`), a player's workers were never sent.
+#[test]
+fn a_players_side_scouts_as_a_bots_does() {
+    let run = |bot: &str| {
+        let (mut g, mut bots) = setup(&format!("factions=terran,zerg bots={bot},idle seed=3")).start().unwrap();
+        let workers = g.world.units.iter().filter(|u| u.owner == 1 && g.jobs.contains_key(&u.id)).count();
+        let (mut most, mut first, mut found) = (0, None, None);
+        for t in 0..150 * 24u64 {
+            crate::matches::step(&mut g, &mut bots);
+            let tactics = bots[0].tactics.as_ref().unwrap();
+            most = most.max(tactics.scout_count());
+            if first.is_none() && tactics.scout_count() > 0 {
+                let scout = g.world.units.iter().find(|u| tactics.is_scout(u.id)).unwrap();
+                assert_eq!(scout.owner, 1);
+                first = Some((t / 24, !g.units[scout.kind].gather.is_empty()));
+            }
+            if found.is_none() && !bots[0].intel.known.is_empty() {
+                found = Some(t / 24);
+            }
+        }
+        // Nobody it didn't send has stopped working.
+        let working = g.world.units.iter().filter(|u| u.owner == 1 && matches!(g.tasks.get(&u.id), Some(autorts_sim::game::Task::Gather { .. }))).count();
+        (workers, working, most, first, found)
+    };
+    let (workers, working, most, first, found) = run("tactics4");
+    let (at, is_worker) = first.expect("a scout goes out");
+    assert!(is_worker && (40..=60).contains(&at), "a worker, in the first minute: {first:?}");
+    assert_eq!(most, 1, "one at a time");
+    assert_eq!(working, workers - 1, "the rest work on");
+    assert!(found.is_some_and(|s| s < 150), "it finds the enemy's base: {found:?}");
+    let (workers, working, most, first, found) = run("tactics3");
+    assert_eq!((most, first, found), (0, None, None), "bot v3's layer leaves a player's workers alone");
+    assert_eq!(working, workers);
+}
+
 /// A unit made a scout by hand goes to the enemy's base, runs its lap, and comes
 /// home; a worker goes back to work. The look counts for the tactical layer.
 #[test]

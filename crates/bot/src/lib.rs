@@ -41,9 +41,13 @@
 //! - `rush`: a handful of workers, the buildings for the opening unit, nothing
 //!   but that unit, sent at the enemy every ten seconds from two minutes in.
 //!   A yardstick for meeting a rush. No tactical layer.
-//! - `tactics3`: bot v3's tactical layer alone, for a human player's units.
-//! - `tactics2`, `tactics1`, `tactics`: bot v2's, v1's and v0's, which ran the
-//!   player's units in earlier playtests (their replays still play).
+//! - `tactics4`: bot v4's tactical layer alone, for a human player's units:
+//!   everything bot v4's own units do, scouting included. (Henry, 2026-12-12:
+//!   "the player should always get the best unit micro, including scouting
+//!   and harassing and so forth".)
+//! - `tactics3`, `tactics2`, `tactics1`, `tactics`: bot v3's, v2's, v1's and
+//!   v0's, which ran the player's units in earlier playtests (their replays
+//!   still play). They never sent a player's worker to scout.
 //! - `idle`: nothing.
 
 pub mod automate;
@@ -67,7 +71,7 @@ use build::Builder;
 use intel::Intel;
 use tactics::Tactics;
 
-pub const BOTS: [&str; 12] = ["v4", "v3", "v2", "v1", "v0", "ref0", "rush", "tactics3", "tactics2", "tactics1", "tactics", "idle"];
+pub const BOTS: [&str; 13] = ["v4", "v3", "v2", "v1", "v0", "ref0", "rush", "tactics4", "tactics3", "tactics2", "tactics1", "tactics", "idle"];
 
 /// Reference bot 0's attack: at a set time, and every so often after, every
 /// fighting unit that's standing about is sent at the enemy.
@@ -135,14 +139,19 @@ impl Bot {
                 let at = (115 + rng.below(11)) * TICKS_PER_SECOND as u64;
                 (Some(Builder::new(g, player, plan, rng.next_u64())), None, Some(Timed { next: at, every: 10 * TICKS_PER_SECOND as u64 }))
             }
-            "tactics" | "tactics1" | "tactics2" | "tactics3" => {
+            "tactics" | "tactics1" | "tactics2" | "tactics3" | "tactics4" => {
                 let mut tactics = Tactics::new(g, &intel, rng.next_u64());
                 tactics.set_level(match name {
                     "tactics" => 0,
                     "tactics1" => 1,
                     "tactics2" => 2,
-                    _ => 3,
+                    "tactics3" => 3,
+                    _ => 4,
                 });
+                // There's no build layer here to tell anything.
+                tactics.advises = false;
+                // (From bot v4's, a player's side scouts as a bot's does.)
+                tactics.scouting = name == "tactics4";
                 (None, Some(tactics), None)
             }
             "idle" => (None, None, None),
@@ -179,7 +188,7 @@ impl Bot {
     /// A bot's level, by its name: 3 for bot v3 and its tactical layer.
     fn level_of(name: &str) -> u8 {
         match name {
-            "v4" | "v4x" => 4,
+            "v4" | "v4x" | "tactics4" => 4,
             "v3" | "tactics3" => 3,
             _ => 0,
         }

@@ -337,6 +337,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - **Henry's pick:** "Seed 2". So its flying loop is the second text's seed 2 in every facing (`air_pterosaur.py PICK`).
       - **Henry:** "we just need to fix the orange beak in the north". So facing north it is drawn again (`hover_r2n`), the body motion kept but its head held in line with its neck, the back of its head and its crest toward the viewer, its face out of sight beyond it, as the 1x1 beetle's north loop hid its tools. Three tries by seed (3 generations): [`pterosaur_hover_north_tries.gif`](../art-tests/nano-banana-sprites/previews/pterosaur_hover_north_tries.gif), beside seed 2's north.
       - *Claude's count and read:* no orange in any frame, and no beak shows. Each sways its crest 2 to 3 px to the side and lifts it 4 to 6 with the beat; seed 2's try moves as Henry's seed 2 did to within a pixel (*Claude's measure*). *Claude's pick:* that one, now facing north in [`pterosaur_hover.gif`](../art-tests/nano-banana-sprites/previews/pterosaur_hover.gif), seed 2 in the other facings.
+      - **Henry:** "r2n_s2 passes". So the flying loop passes in every facing.
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

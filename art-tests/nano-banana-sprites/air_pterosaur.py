@@ -85,6 +85,7 @@ GIFS["hover_r2n"] = ("flying loop facing north, again", 3)
 # to 6 with the beat, as seed 2 did; seed 2's try moves as Henry's seed 2 did to within a pixel (*Claude's
 # measure*). *Claude's pick:* hover_r2n_s2.
 PICK_BY: dict[tuple[str, str], str] = {("hover", "north"): "hover_r2n_s2"}  # (kind, facing): its own folder, over PICK
+# Henry: "r2n_s2 passes". So the flying loop passes in every facing.
 
 
 def fly_picture(d: str) -> Image.Image:

@@ -6,13 +6,14 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 
 ## Where it lives
 
-- **One folder per skin set:** `art/<set>/`, so far [`art/beetles/`](../art/beetles/) and [`art/dinosaurs/`](../art/dinosaurs/) (the raptor and its eye beam, and the ostrich and its pellets, so far).
+- **One folder per skin set:** `art/<set>/`, so far [`art/beetles/`](../art/beetles/) and [`art/dinosaurs/`](../art/dinosaurs/) (the raptor and its eye beam, the ostrich and its pellets, and the pterosaur and its laser bolts, so far).
 - **Each unit form** has five files:
   - `<name>.png`, the sheet;
   - `<name>.mask.png`, its colour regions;
   - `<name>.icon.png` and `<name>.icon.mask.png`, its icon and the icon's colour regions;
   - `<name>.toml`, its manifest.
 - **A unit that flies is two forms,** each with its own sheet: `beetle1` on the ground and `beetle1_air` in the air. Each names the other (`air_form`, `ground_form`).
+  - **A flier that never lands** is an air form alone: the dinosaurs' pterosaur is `pterosaur_air`, with no `ground_form` and no `land`. Its ground point is 24 px below its hanging feet, straight under its body (*Claude's number*), since no landing sets it.
 - **Each projectile** has a sheet and a manifest: `stone.png` and `stone.toml`.
 - **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, `sheets.py preview NAME` draws a sheet on a grid with its rows named, and `sheets.py regions SET` draws a set's standing pictures and icons beside their masks ([`beetles_regions.png`](../art-tests/nano-banana-sprites/previews/beetles_regions.png), [`dinosaurs_regions.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_regions.png)). `sheets.py recolour SET` draws a set's standing pictures in a few of the game's team colours and skins, shaded as the game shades them ([`dinosaurs_recolour.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_recolour.png)).
 
@@ -54,6 +55,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
   - **main colour 2:** the brown leather harness.
   - **kept:** outlines, the pale belly, the katana, the black scabbard (dark under any colour), the eyes and the open mouth.
   - **The ostrich's** (`sheets.ostrich_regions`, *Claude's rules*): its scarf is the team band; the tan hide and its browner wings main colour 1; the dark reddish-brown bandolier strap main colour 2; kept, the outlines, the cream throat and belly, the bandolier's orange cartridges and the eye.
+  - **The pterosaur's** (`sheets.pterosaur_regions`, *Claude's rules*): its painted crest is the team band; its skin, the ash-grey hide and the dark grey wings, main colour 1; the dark red chest harness main colour 2; kept, the near-black outlines and the wings' darkest edges, and its death's flames.
   - Projectiles' masks mark the team band only.
 
 ## The manifest
@@ -88,6 +90,7 @@ A TOML file, like the game's data in `data/`.
     - `rate`: how many leave a tick (1.5: one, then two, by turns);
     - `from_other`: a second place, as `from`, and they leave from `from` and `from_other` by turns, `from` first (its two wing tips);
     - `spread`: each strikes up to this many px from the strike spot, scattered as the game likes.
+  - **Pairs** (the pterosaur's eyes): `launch` is a list of frames, `[3, 5]`, and a pair leaves at each, one from `from` and one from `from_other` at once. Each of those has, by facing, a list of `[dx, dy, height]`, the n-th for the n-th launch frame, since the head moves between them. The sim reads only the beetle set's manifests so far, so it doesn't read a list yet.
 - **A projectile's manifest** has `kind = "projectile"`, `sheet`, `cell` and `point`.
   - **Row 0, `shot`:** its flight frames, each held by its middle.
   - **Row 1, `hit`:** its impact, held by the spot it strikes.
@@ -159,7 +162,8 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
   - `horn`, the 2x2's, straight, in 16 turns;
   - `stone`, the 1x1's, straight, one frame;
   - `beam`, the raptor's, a beam: three cross-sections and a two-frame spark;
-  - `pellet`, the ostrich's, straight, one 2 px frame, fired in bursts.
+  - `pellet`, the ostrich's, straight, one 2 px frame, fired in bursts;
+  - `bolt`, the pterosaur's, straight, an 8 px glowing bolt in 16 turns, fired in pairs.
 - **Also missing:** the set's buildings.
 - **Cells** (*Claude's measure*), from 47×40 px (the 1x1 on the ground) to 159×155 (the 2x2 in the air, whose landing reaches from its flying height down to the ground). The eight sheets come to about 3 MB.
 

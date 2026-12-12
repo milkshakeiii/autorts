@@ -147,7 +147,8 @@ UNITS = {
 # pairs of frames, for 6.83 px a frame, where the other half moved 2 to 3.6 px; its north-east walk, measured
 # alone, moves 3.16 (2.2 to 4.1 in every pair), so south-east takes that, and north-east south-east's, as ever.
 SHEET_ONLY = {"raptor": dict(size=2, tail_north=False, made="raptor", shot="beam"),
-              "ostrich": dict(size=1, tail_north=False, made="ostrich", shot="pellet", stride={"south-east": 3.16})}
+              "ostrich": dict(size=1, tail_north=False, made="ostrich", shot="pellet", stride={"south-east": 3.16}),
+              "pterosaur": dict(size=3, tail_north=False, made="pterosaur", shot="bolt")}
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
@@ -333,6 +334,65 @@ def flier1(facing: str) -> tuple[dict[str, list[np.ndarray]], tuple[float, float
     return anims, ground
 
 
+# The 3x3 pterosaur's, an air form only: its flying loop (air_pterosaur.py; Henry: "Seed 2", and facing north
+# "r2n_s2 passes"), its four actions drawn from its rig (rig_pterosaur.py; Henry: "that will work for now", then of
+# the east work, "It passes") and its death from text (air_pterosaur.py).
+FLY_ANIMS3 = {"air_melee": "melee", "air_attack": "ranged", "air_special": "special", "air_work": "work"}
+# How high it flies: the spot on the ground under it is this many px below its feet as they hang in its flying
+# picture, straight under its body (*Claude's number*, as the beetle fliers' grow with their size: the 1x1's flying
+# loop hangs 5 to 7 px above its spot, the 2x2's 15 to 19 as it glides). It never lands, so no landing sets it.
+PTERO_CLEAR = 24
+
+
+def flier3(facing: str) -> tuple[dict[str, list[np.ndarray]], tuple[float, float]]:
+    """The pterosaur facing any facing, every frame on its 160 px flying canvas, and the ground point under it
+    there. The west side is the east side flipped."""
+    import air_pterosaur as A
+    import rig_pterosaur as R
+    src = MIRROR.get(facing, facing)
+    anims = {"fly": [np.asarray(im) for im in R.hover(src)]}
+    for name, act in FLY_ANIMS3.items():
+        anims[name] = [np.asarray(im) for im in R.drawn(act, src)]
+    anims["air_death"] = [np.asarray(im) for im in A.frames_of("death", src)]
+    p = R.PINS[src]
+    ground = (float(p["body"][0]), float(max(p["leg_left_foot"][1], p["leg_right_foot"][1]) + PTERO_CLEAR))
+    if facing in MIRROR:
+        anims = {name: [flip(f) for f in fr] for name, fr in anims.items()}
+        ground = (A.CANVAS - 1 - ground[0], ground[1])
+    return anims, ground
+
+
+def pterosaur_art() -> dict:
+    """The pterosaur in unit_art's shape: its air form in all eight facings, the west side flipped; its bolts, a pair
+    leaving its two eyes at once on each jolt of its glare (pulse_pterosaur.py), their shadows on the ground under
+    them, the first pair as the launch and the other place and every pair in volleys; the bolt turned
+    pulse_pterosaur.HEADINGS ways, held by its middle, and its spark, by the spot it strikes."""
+    import air_pterosaur as A
+    import pulse_pterosaur as PP
+    frames, launches, others, volleys, effects = [], {}, {}, {}, []
+    for facing in FACINGS:
+        src = MIRROR.get(facing, facing)
+        anims, (gx, gy) = flier3(facing)
+        for name, fr in anims.items():
+            for i, f in enumerate(fr):
+                frames.append((facing, name, i, f, gx, gy, False))
+        pairs = []
+        for k in PP.FIRE:
+            eyes = [(float(x), float(y)) for x, y in PP.eyes(src, k)]
+            if facing in MIRROR:
+                eyes = [(A.CANVAS - 1 - x, y) for x, y in eyes]
+            pairs.append((k, *((x - gx, 0.0, gy - y) for x, y in eyes)))
+        volleys[("air_attack", facing)] = pairs
+        launches[("air_attack", facing)] = (pairs[0][0], *pairs[0][1])
+        others[("air_attack", facing)] = pairs[0][2]
+    for i, a in enumerate(PP.shots()):
+        effects.append(("shot", i, a, a.shape[1] / 2, a.shape[0] / 2))
+    for i, a in enumerate(PP.sparks()):
+        effects.append(("hit", i, a, a.shape[1] / 2, a.shape[0] / 2 + PP.STRIKE_HEIGHT))
+    return dict(frames=frames, strides={}, launches=launches, others=others, volleys=volleys, burst=None,
+                effects=effects, straight=(PP.SPEED, 1, PP.STRIKE_HEIGHT), apex=0.0, air_fps=0.0)
+
+
 def stone_launch(facing: str, air: bool) -> tuple[float, float, float, float]:
     """Where the 1x1's stone leaves from (stone_beetle1.shooter): the fork in the release frame and
     the ground under it, on the shot's canvas. The west side is flipped as flip() flips its frames,
@@ -456,7 +516,11 @@ def unit_art(unit: str, cfg: dict) -> dict:
       straight, or None;
     - apex: how far above a cliff's top its jumps arc, in px (0 to rise just to the top);
     - air_fps: how many of its jump's air frames show a second (0 for the usual).
+    - volleys: for pairs leaving two places at once on several frames (the pterosaur's eyes), (anim, facing) ->
+      [(frame, (shadow dx, shadow dy, height), (the other's)), ...], or none.
     sheets.py writes the skin sets' sheets from it; main reads those instead, where they exist."""
+    if cfg.get("made") == "pterosaur":
+        return pterosaur_art()
     frames = []
     strides: dict[str, float] = {}
     launches: dict[tuple[str, str], tuple[int, float, float, float]] = {}

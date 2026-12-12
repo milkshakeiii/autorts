@@ -46,21 +46,23 @@ MIRROR = {"north-west": "north-east", "west": "east", "south-west": "south-east"
 # The demo's units drawn from the beetle set's sheets: each one's ground form, its air form, and its
 # projectile; and its size, the set's slot (design/art.md: 1x1, 2x2 and 3x3, each for ground and air).
 # The dinosaur set's raptor (design/art.md, "A dinosaur skin set"): one form so far, and its eye beam. Its
-# 1x1 ostrich: one form, and its wing shot's pellets.
+# 1x1 ostrich: one form, and its wing shot's pellets. Its 3x3 pterosaur: a flier with no ground form, and its
+# laser bolts.
 FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "beetle2_air", "horn"),
          "beetle1": ("beetle1", "beetle1_air", "stone"), "raptor": ("raptor", None, "beam"),
-         "ostrich": ("ostrich", None, "pellet")}
-SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1}
+         "ostrich": ("ostrich", None, "pellet"), "pterosaur": (None, "pterosaur_air", "bolt")}
+SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3}
 # Each unit's skin set: its folder in art/.
 SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs",
-          "ostrich": "dinosaurs"}
+          "ostrich": "dinosaurs", "pterosaur": "dinosaurs"}
 TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle2": "The 2x2 beetle, the beetle set's 2x2 ground unit",
          "beetle2_air": "The 2x2 beetle's flying form, the beetle set's 2x2 air unit",
          "beetle1": "The 1x1 beetle, the beetle set's 1x1 ground unit",
          "beetle1_air": "The 1x1 beetle's flying form, the beetle set's 1x1 air unit",
          "raptor": "The raptor with a katana, the dinosaur set's 2x2 ground unit",
-         "ostrich": "The ostrich, the dinosaur set's 1x1 ground unit"}
+         "ostrich": "The ostrich, the dinosaur set's 1x1 ground unit",
+         "pterosaur_air": "The pterosaur, the dinosaur set's 3x3 air unit, with no ground form"}
 
 # The animation index (design/sprite-format.md), in sheet order, with the demo's names for them.
 GROUND = [("stand", "stand"), ("walk", "walk"), ("jump", "jump"), ("melee", "melee"), ("ranged", "attack"),
@@ -77,8 +79,10 @@ STRIKE = 4
 # A unit whose hit lands at a different frame facing each way: the raptor's, where each facing's
 # swish shows (Claude's read); facing north its slash comes first. The ostrich's, the first frame its kicking leg
 # is out straight (Claude's read); facing north the foot shows above its back a frame sooner.
+# The pterosaur's beak stab, at frame 3, where the rig's stab is all the way out in every facing (rig_pterosaur.py
+# SEQ; *Claude's read* of the drawn frames: its crest is furthest forward there).
 STRIKE_OF = {"raptor": {"S": 4, "SE": 3, "E": 4, "NE": 3, "N": 1},
-             "ostrich": {"S": 3, "SE": 3, "E": 3, "NE": 3, "N": 2}}
+             "ostrich": {"S": 3, "SE": 3, "E": 3, "NE": 3, "N": 2}, "pterosaur_air": 3}
 
 # Where each animation came from, for the manifests.
 SOURCE = {
@@ -133,6 +137,12 @@ SOURCE = {
     ("ostrich", "special"): "the screech, PixMiniMax from text (north r2)",
     ("ostrich", "work"): "pecking the ground, PixMiniMax from text",
     ("ostrich", "death"): "PixMiniMax from text",
+    ("pterosaur_air", "fly"): "one slow wingbeat, PixMiniMax from text (air_pterosaur.py: seed 2, north r2n seed 2)",
+    ("pterosaur_air", "melee"): "the beak stab, drawn from its rig (rig_pterosaur.py)",
+    ("pterosaur_air", "ranged"): "the glare, drawn from its rig (rig_pterosaur.py; north seed 4); its bolts leave both eyes at once on each jolt (pulse_pterosaur.py)",
+    ("pterosaur_air", "special"): "the crest flare, drawn from its rig (rig_pterosaur.py; south-east seed 2)",
+    ("pterosaur_air", "work"): "one big flap, the wings meeting below it, drawn from its rig (rig_pterosaur.py)",
+    ("pterosaur_air", "death"): "burning up, PixMiniMax from text (air_pterosaur.py)",
 }
 PROJECTILE = {
     "crystal": ("The Megabeast's crystal shot: crystal 3 tumbling, landing in impact 1 (projectile.py)",
@@ -144,6 +154,8 @@ PROJECTILE = {
              dict(flight="beam")),
     "pellet": ("The ostrich's glowing pellet: one 2 px frame for every heading, and its spark (pellet_ostrich.py)",
                dict(flight="straight")),
+    "bolt": ("The pterosaur's laser bolt: the 8 px glow turned 16 ways, and its spark (pulse_pterosaur.py)",
+             dict(flight="straight")),
 }
 # The mask sheets' regions, by palette index, and the colours they're shown in.
 REGIONS = {0: ("none", (0, 0, 0)), 1: ("team band", (40, 90, 255)), 2: ("main colour 1", (235, 225, 200)),
@@ -153,9 +165,9 @@ REGIONS = {0: ("none", (0, 0, 0)), 1: ("team band", (40, 90, 255)), 2: ("main co
 # shell and the stripe should both be the team color. if an image happens to have no or almost no
 # shelltop showing, just leave it".
 SPOTS = {"beetle1", "beetle1_air"}
-# The dinosaur set's forms, whose masks are found by raptor_regions (the ostrich's by ostrich_regions): hide and
-# harness.
-HIDE = {"raptor", "ostrich"}
+# The dinosaur set's forms, whose masks are found by raptor_regions (the ostrich's by ostrich_regions, the
+# pterosaur's by pterosaur_regions): hide and harness.
+HIDE = {"raptor", "ostrich", "pterosaur_air"}
 # An icon: a square cut from the form's first standing (or flying) picture facing south, at its
 # size. Henry picked "A: front, 1:1" of the styles in previews/beetles_icon_options.png.
 ICON = 48
@@ -261,10 +273,37 @@ def ostrich_regions(f: np.ndarray) -> np.ndarray:
     return out
 
 
+def pterosaur_regions(f: np.ndarray) -> np.ndarray:
+    """The 3x3 pterosaur's colour regions (REGIONS), by colour, by the dinosaur set's "1 skin, 2 gear" as the
+    raptor's (raptor_regions). Claude's rules, from its flying pictures' colours:
+    - 1, the team band: its painted crest, the saturated blue (check.team_mask) and the paler blue along its edges;
+    - 2, main colour 1: its skin, the warm ash-grey hide (hue about 30, saturation under 0.25) and the dark cool grey
+      of its wings, light to dark (saturation under 0.3, value 0.18 and up);
+    - 3, main colour 2: the dark red chest harness (hue under 15 or 340 and up, saturated, value 0.15 to 0.5, so its
+      death's bright flames stay as they are);
+    - the rest keeps its colour: the near-black navy outlines and the wings' darkest edges (value under 0.18), and
+      its death's flames and embers."""
+    rgb = f[..., :3].astype(float) / 255
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+    d = np.maximum(mx - mn, 1e-6)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    op = opaque(f)
+    out = np.zeros(op.shape, np.uint8)
+    out[op & (s < 0.3) & (mx >= 0.18)] = 2
+    out[op & ((h < 15) | (h >= 340)) & (s >= 0.5) & (mx >= 0.15) & (mx <= 0.5)] = 3
+    team = team_mask(f)
+    out[team] = 1
+    edge = ndimage.binary_dilation(team, structure=np.ones((3, 3))) & (out != 1) & (b == mx) & (s >= 0.15) & (mx >= 0.3)
+    out[edge] = 1
+    return out
+
+
 def regions_of(f: np.ndarray, name: str) -> np.ndarray:
     """A form's colour regions, by its set's rules."""
     if name in HIDE:
-        return ostrich_regions(f) if name == "ostrich" else raptor_regions(f)
+        return {"ostrich": ostrich_regions, "pterosaur_air": pterosaur_regions}.get(name, raptor_regions)(f)
     return colour_regions(f, name in SPOTS)
 
 
@@ -416,7 +455,23 @@ def write_unit(out: Path, name: str, form: str, frames: list, index: list, art: 
             strike = STRIKE_OF.get(name, STRIKE)
             lines.append("strike = " + (str(strike) if isinstance(strike, int)
                                         else "{ " + ", ".join(f"{SHORT[d]} = {strike[SHORT[d]]}" for d in DRAWN) + " }"))
-        if s == "ranged" and shot:
+        if s == "ranged" and shot and art.get("volleys"):
+            # Pairs leaving two places at once on several frames (the pterosaur's eyes).
+            key = "attack" if form == "ground" else "air_attack"
+            vol = {d: art["volleys"][(key, d)] for d in DRAWN}
+            at = [k for k, _, _ in vol[DRAWN[0]]]
+            assert all([k for k, _, _ in vol[d]] == at for d in DRAWN), name
+            lines += [f'projectile = "{shot}"', "launch = [" + ", ".join(str(k) for k in at) + "]",
+                      "# A pair leaves at each launch frame, one from `from` and one from `from_other` at once,",
+                      "# the n-th of each for the n-th launch frame."]
+            for field, j in (("from", 1), ("from_other", 2)):
+                parts = []
+                for d in DRAWN:
+                    ax, ay = anchors[d]
+                    one = [f"[{v[j][0] + ax - rnd(ax):.1f}, {v[j][1]:.1f}, {v[j][2] + rnd(ay) - ay:.1f}]" for v in vol[d]]
+                    parts.append(f"{SHORT[d]} = [" + ", ".join(one) + "]")
+                lines.append(f"{field} = {{ " + ", ".join(parts) + " }")
+        elif s == "ranged" and shot:
             key = "attack" if form == "ground" else "air_attack"
             launch = {d: art["launches"][(key, d)] for d in DRAWN}
             frames_at = {v[0] for v in launch.values()}
@@ -498,7 +553,8 @@ def convert(units: list[str] | None = None) -> None:
         out = ART / SET_OF[unit]
         out.mkdir(parents=True, exist_ok=True)
         art = E.unit_art(unit, cfg_of(unit))
-        write_unit(out, ground, "ground", art["frames"], GROUND, art, air, shot, SIZE[unit])
+        if ground:
+            write_unit(out, ground, "ground", art["frames"], GROUND, art, air, shot, SIZE[unit])
         if air:
             write_unit(out, air, "air", art["frames"], AIR, art, ground, shot, SIZE[unit])
         if shot:
@@ -516,7 +572,7 @@ def load(unit: str) -> dict:
     ground, air, shot = FORMS[unit]
     SET = SET_OF[unit]
     frames, masks, strides, launches, effects, icons = [], {}, {}, {}, [], {}
-    others, burst = {}, None
+    others, burst, volleys = {}, None, {}
     apex = air_fps = 0.0
     for name, index in ((ground, GROUND), (air, AIR)):
         if name is None:
@@ -549,6 +605,17 @@ def load(unit: str) -> dict:
                     strides[facing] = float(a["stride"][SHORT[src]])
                 if s == "jump":
                     apex, air_fps = float(a.get("apex", 0.0)), float(a.get("air_fps", 0.0))
+                if "from" in a and isinstance(a["launch"], list):
+                    # Pairs at each launch frame (the pterosaur's eyes): the first pair as the launch and
+                    # the other place.
+                    sign = -1 if facing != src else 1
+                    vs = [(k, *((sign * v[0], v[1], v[2]) for v in (a["from"][SHORT[src]][n],
+                                                                     a["from_other"][SHORT[src]][n])))
+                          for n, k in enumerate(a["launch"])]
+                    volleys[(demo, facing)] = vs
+                    launches[(demo, facing)] = (vs[0][0], *vs[0][1])
+                    others[(demo, facing)] = vs[0][2]
+                    continue
                 if "from" in a:
                     dx, dy, lift = a["from"][SHORT[src]]
                     k = a["launch"][SHORT[src]] if isinstance(a["launch"], dict) else a["launch"]
@@ -559,7 +626,7 @@ def load(unit: str) -> dict:
                     burst = dict(until=a["until"], rate=a["rate"], spread=a["spread"])
     if shot is None:
         return dict(frames=frames, masks=masks, strides=strides, launches=launches, others=others, burst=burst,
-                    effects=effects, straight=None, apex=apex, air_fps=air_fps, icons=icons)
+                    volleys=volleys, effects=effects, straight=None, apex=apex, air_fps=air_fps, icons=icons)
     m = manifest(shot)
     sheet = np.asarray(Image.open(ART / SET / m["sheet"]).convert("RGBA"))
     W, H = m["cell"]
@@ -570,7 +637,7 @@ def load(unit: str) -> dict:
             effects.append((anim, i, sheet[r * H:(r + 1) * H, i * W:(i + 1) * W].copy(), float(PX), float(PY)))
     straight = (m["speed"], m["hit"]["ticks_per_frame"], m["strike_height"]) if m["flight"] == "straight" else None
     return dict(frames=frames, masks=masks, strides=strides, launches=launches, others=others, burst=burst,
-                effects=effects, straight=straight, apex=apex, air_fps=air_fps, icons=icons)
+                volleys=volleys, effects=effects, straight=straight, apex=apex, air_fps=air_fps, icons=icons)
 
 
 def _box(f: np.ndarray) -> tuple[int, int, int, int] | None:
@@ -723,7 +790,7 @@ def check(units: list[str] | None = None) -> None:
     import export_demo as E
     for unit in units or FORMS:
         old, new = E.unit_art(unit, cfg_of(unit)), load(unit)
-        rules = FORMS[unit][0]
+        rules = FORMS[unit][0] or FORMS[unit][1]
 
         def by_key(art):
             return {(fa, an, i): (f, ax, ay) for fa, an, i, f, ax, ay, _ in art["frames"]}
@@ -744,7 +811,8 @@ def check(units: list[str] | None = None) -> None:
             d = max(abs((bo[2] - axo) - (bn[2] - axn)), abs((bo[0] - ayo) - (bn[0] - ayn)))
             side = "west side" if key[0] in MIRROR else "drawn side"
             moved[side] = max(moved.get(side, 0.0), d)
-        stride = max(abs(old["strides"][f] - new["strides"][f]) for f in FACINGS)
+        stride = max((abs(old["strides"][f] - new["strides"][f]) for f in FACINGS if f in old["strides"]),
+                     default=0.0)
         assert (old["apex"], old["air_fps"]) == (new["apex"], new["air_fps"]), unit
         # Where each projectile leaves from, against the attack's first frame's pixels.
         launch = {}
@@ -769,6 +837,19 @@ def check(units: list[str] | None = None) -> None:
                     abs((ayo + dy - lift - bo[0]) - (ayn + dy2 - lift2 - bn[0])))
             side = "west side" if facing in MIRROR else "drawn side"
             launch[side] = max(launch.get(side, 0.0), d)
+        # Every pair of a volley, the same way.
+        assert set(old.get("volleys", {})) == set(new["volleys"]), unit
+        for (anim, facing), vs in old.get("volleys", {}).items():
+            ws = new["volleys"][(anim, facing)]
+            assert [v[0] for v in vs] == [w[0] for w in ws], (anim, facing)
+            (fo, axo, ayo), (fn, axn, ayn) = o[(facing, anim, 0)], n[(facing, anim, 0)]
+            bo, bn = _box(fo), _box(fn)
+            for v, w in zip(vs, ws):
+                for (dx, dy, lift), (dx2, dy2, lift2) in zip(v[1:], w[1:]):
+                    d = max(abs((axo + dx - bo[2]) - (axn + dx2 - bn[2])),
+                            abs((ayo + dy - lift - bo[0]) - (ayn + dy2 - lift2 - bn[0])))
+                    side = "west side" if facing in MIRROR else "drawn side"
+                    launch[side] = max(launch.get(side, 0.0), d)
         eo = {(a, i): (f, ax, ay) for a, i, f, ax, ay in old["effects"]}
         en = {(a, i): (f, ax, ay) for a, i, f, ax, ay in new["effects"]}
         assert eo.keys() == en.keys(), unit

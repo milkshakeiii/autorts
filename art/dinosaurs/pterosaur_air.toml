@@ -1,0 +1,66 @@
+# The pterosaur, the dinosaur set's 3x3 air unit, with no ground form (design/sprite-format.md).
+# Written by art-tests/nano-banana-sprites/sheets.py from where each animation was drawn.
+name = "pterosaur_air"
+set = "dinosaurs"
+form = "air"
+size = 3
+# Its circle in the game, in pixels: two thirds as wide as its standing (or flying)
+# pictures on average (Henry, 2026-12-11, design/design.md).
+radius = 26
+sheet = "pterosaur_air.png"
+mask = "pterosaur_air.mask.png"
+icon = "pterosaur_air.icon.png"
+icon_mask = "pterosaur_air.icon.mask.png"
+cell = [117, 128]
+point = [58, 127]
+facings = ["S", "SE", "E", "NE", "N"]
+mirror_west = true
+
+# one slow wingbeat, PixMiniMax from text (air_pterosaur.py: seed 2, north r2n seed 2)
+[fly]
+row = 0
+frames = 8
+play = "loop"
+fps = 10
+
+# the beak stab, drawn from its rig (rig_pterosaur.py)
+[melee]
+row = 5
+frames = 8
+play = "once"
+fps = 10
+strike = 3
+
+# the glare, drawn from its rig (rig_pterosaur.py; north seed 4); its bolts leave both eyes at once on each jolt (pulse_pterosaur.py)
+[ranged]
+row = 10
+frames = 8
+play = "once"
+fps = 10
+projectile = "bolt"
+launch = [3, 5]
+# A pair leaves at each launch frame, one from `from` and one from `from_other` at once,
+# the n-th of each for the n-th launch frame.
+from = { S = [[2.0, 0.0, 80.5], [2.2, 0.0, 84.9]], SE = [[14.5, 0.0, 87.8], [12.6, 0.0, 91.2]], E = [[15.9, 0.0, 89.1], [16.3, 0.0, 94.3]], NE = [[4.6, 0.0, 98.7], [3.8, 0.0, 98.9]], N = [[-2.9, 0.0, 101.7], [-2.1, 0.0, 102.1]] }
+from_other = { S = [[-4.0, 0.0, 80.5], [-3.8, 0.0, 84.9]], SE = [[10.2, 0.0, 85.3], [8.3, 0.0, 88.8]], E = [[15.9, 0.0, 85.7], [16.3, 0.0, 90.9]], NE = [[8.8, 0.0, 96.3], [8.0, 0.0, 96.5]], N = [[3.1, 0.0, 101.7], [3.9, 0.0, 102.1]] }
+
+# the crest flare, drawn from its rig (rig_pterosaur.py; south-east seed 2)
+[special]
+row = 15
+frames = 8
+play = "once"
+fps = 10
+
+# one big flap, the wings meeting below it, drawn from its rig (rig_pterosaur.py)
+[work]
+row = 20
+frames = 8
+play = "loop"
+fps = 10
+
+# burning up, PixMiniMax from text (air_pterosaur.py)
+[death]
+row = 25
+frames = 8
+play = "once"
+fps = 10

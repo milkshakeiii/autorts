@@ -1,0 +1,21 @@
+# The pterosaur's laser bolt: the 8 px glow turned 16 ways, and its spark (pulse_pterosaur.py) (design/sprite-format.md).
+# Written by art-tests/nano-banana-sprites/sheets.py.
+name = "bolt"
+set = "dinosaurs"
+kind = "projectile"
+sheet = "bolt.png"
+cell = [11, 19]
+point = [5, 15]
+flight = "straight"
+speed = 32
+strike_height = 12
+
+[shot]
+row = 0
+frames = 16
+turns = true
+
+[hit]
+row = 1
+frames = 2
+ticks_per_frame = 1

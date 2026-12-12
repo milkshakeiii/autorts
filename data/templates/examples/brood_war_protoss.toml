@@ -746,7 +746,7 @@ time = 167.0
 levels = 3
 
 [building.research.cost]
-matter = 323
+matter = 325
 energy = 201
 
 [building.research.cost_per_level]
@@ -1007,7 +1007,7 @@ name = "Gravitic Drive"
 time = 167.0
 
 [building.research.cost]
-matter = 1201
+matter = 1205
 energy = 276
 
 [[building.research.effects]]
@@ -1097,7 +1097,7 @@ name = "Apial Sensors"
 time = 167.0
 
 [building.research.cost]
-matter = 323
+matter = 324
 energy = 100
 
 [[building.research.effects]]
@@ -1115,7 +1115,7 @@ name = "Gravitic Thrusters"
 time = 167.0
 
 [building.research.cost]
-matter = 1208
+matter = 1212
 energy = 323
 
 [[building.research.effects]]
@@ -1133,7 +1133,7 @@ name = "Carrier Capacity"
 time = 104.0
 
 [building.research.cost]
-matter = 431
+matter = 433
 energy = 100
 
 [[building.research.effects]]

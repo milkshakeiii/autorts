@@ -967,11 +967,11 @@ empty = true
 [[building.research]]
 id = "research_12"
 name = "Research 12"
-time = 92.3
+time = 92.5
 requires = ["hall_iii"]
 
 [building.research.cost]
-matter = 2180
+matter = 2186
 energy = 569
 
 [[building.research.effects]]

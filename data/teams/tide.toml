@@ -185,7 +185,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 33
+matter = 34
 
 [[unit.attack]]
 type = "ranged"

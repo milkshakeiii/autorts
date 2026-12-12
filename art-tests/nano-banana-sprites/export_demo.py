@@ -279,9 +279,21 @@ def ostrich_made(facing: str) -> tuple[np.ndarray, list[np.ndarray], list[np.nda
     return ao.standing(facing), ao.drawn("walk", facing), ao.drawn("jump", facing), acts
 
 
-# The 2x2's retouched f6 clips share a four-frame wingbeat. Each animation has
-# one row per drawn facing in MADE order, on the original landing canvas.
+# Both beetles share a four-frame wingbeat across their airborne actions.
+# The 1x1 has an extra action for work.
 WINGBEATS = ("fly", "air_melee", "air_attack", "air_special")
+
+
+def wingbeats(unit: str, src: str, size: int, actions: tuple[str, ...]) -> dict[str, list[np.ndarray]]:
+    """Each action has one row per drawn facing in MADE order on the original landing canvas."""
+    with Image.open(HERE / "sprites" / f"{unit}_wingbeats.png") as sheet:
+        assert sheet.size == (8 * size, len(actions) * len(MADE) * size)
+        anims = {}
+        for row, name in enumerate(actions):
+            y = (row * len(MADE) + MADE.index(src)) * size
+            strip = np.asarray(sheet.crop((0, y, sheet.width, y + size)))
+            anims[name] = np.hsplit(strip, 8)
+        return anims
 
 
 def flier(facing: str) -> tuple[dict[str, list[np.ndarray]], tuple[float, float]]:
@@ -291,13 +303,7 @@ def flier(facing: str) -> tuple[dict[str, list[np.ndarray]], tuple[float, float]
     import anim_beetle2 as ab
     import land_beetle2 as L
     src = MIRROR.get(facing, facing)
-    with Image.open(HERE / "sprites" / "beetle2_wingbeats.png") as sheet:
-        assert sheet.size == (8 * L.LAND, len(WINGBEATS) * len(MADE) * L.LAND)
-        anims = {}
-        for row, name in enumerate(WINGBEATS):
-            y = (row * len(MADE) + MADE.index(src)) * L.LAND
-            strip = np.asarray(sheet.crop((0, y, sheet.width, y + L.LAND)))
-            anims[name] = np.hsplit(strip, 8)
+    anims = wingbeats("beetle2", src, L.LAND, WINGBEATS)
     anims["air_death"] = ab._frames(ab.CLIPS / f"air_death_{ab.F6}" / src)
     anims["land"] = [np.asarray(im) for im in L.drawn(src)]
     stand = np.asarray(Image.open(ab.STANCE / f"{src}.png").convert("RGBA"))
@@ -309,21 +315,14 @@ def flier(facing: str) -> tuple[dict[str, list[np.ndarray]], tuple[float, float]
     return anims, ground
 
 
-# The 1x1's, from air_beetle1.py's draws (the flying loop facing north and south-east the tries
-# Henry picked; the slingshot drawn from its rig; its special in the air, Henry: "1x1 special:
-# passes"; its work in the air, the stick poked down, drawn from its rig, Henry: "i'll pass all of
-# them except east", then of east, "It passes") and land_beetle1.py's landing.
-FLY_ANIMS1 = {"fly": "hover", "air_attack": "shot", "air_melee": "air_melee", "air_special": "air_special",
-              "air_work": "poke", "air_death": "air_death"}
-
-
 def flier1(facing: str) -> tuple[dict[str, list[np.ndarray]], tuple[float, float]]:
     """The 1x1's flying form facing any facing, as flier() has the 2x2's."""
     import air_beetle1 as A
     import anim_beetle1 as ab
     import land_beetle1 as L
     src = MIRROR.get(facing, facing)
-    anims = {name: [np.asarray(im) for im in A.frames_of(kind, src)] for name, kind in FLY_ANIMS1.items()}
+    anims = wingbeats("beetle1", src, L.LAND, WINGBEATS + ("air_work",))
+    anims["air_death"] = [np.asarray(im) for im in A.frames_of("air_death", src)]
     anims["land"] = [np.asarray(im) for im in L.drawn(src)]
     stand = np.asarray(Image.open(ab.STANCE / f"{src}.png").convert("RGBA"))
     gx, gy = L.ground_at(src)
@@ -401,6 +400,14 @@ def stone_launch(facing: str, air: bool) -> tuple[float, float, float, float]:
     import rig_beetle1 as RB
     src = MIRROR.get(facing, facing)
     _, _, fx, fy, gx, gy = stone_beetle1.shooter(src, air)
+    if air:
+        # The new ranged loop is one pixel higher at release. The redrawn
+        # northeast hand also moves the stone 11 px right and 2 px down.
+        fy -= 1
+        if src == "north-east":
+            fx += 11
+            gx += 11
+            fy += 2
     if facing in MIRROR:
         w = A.CANVAS if air else RB.CANVAS
         fx, gx = w - 1 - fx, w - 1 - gx

@@ -253,7 +253,7 @@ mod tests {
     fn a_sprite_gives_its_form_and_circle() {
         let radius = |s: &str, flies: bool| find(s, flies).map(|f| (f.name.as_str(), f.radius));
         assert_eq!(radius("beetle1", false), Some(("beetle1", 9)));
-        assert_eq!(radius("beetle1", true), Some(("beetle1_air", 18)));
+        assert_eq!(radius("beetle1", true), Some(("beetle1_air", 17)));
         assert_eq!(radius("beetle1_air", false), Some(("beetle1", 9)));
         assert_eq!(radius("beetle2", false), Some(("beetle2", 19)));
         assert_eq!(radius("beetle2_air", true), Some(("beetle2_air", 31)));

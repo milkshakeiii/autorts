@@ -73,7 +73,7 @@ movement = ["walk"]
 sight = 7.0
 sprite = "beetle1"
 supply = 0.5
-build_time = 3.4
+build_time = 3.5
 
 [unit.defenses]
 melee = 30.0
@@ -385,7 +385,7 @@ detection = true
 requires = ["cloister"]
 
 [building.cost]
-matter = 108
+matter = 111
 energy = 25
 
 [[building.attack]]

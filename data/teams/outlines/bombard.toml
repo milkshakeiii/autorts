@@ -63,7 +63,7 @@ sprite = "megabeast"
 supply = 0
 cost = { matter = 0 }
 build_time = 1.5
-attack = [{ type = "special", damage = 85, cooldown = 2.8, range = 11, min_range = 2, targets = "ground", area = { shape = "splash", radius = 1.0, full_radius = 0.3 } }]
+attack = [{ type = "special", damage = 65, cooldown = 2.8, range = 11, min_range = 2, targets = "ground", area = { shape = "splash", radius = 1.0, full_radius = 0.3 } }]
 ability = [{ kind = "transform", name = "Limber up", cooldown = 3, into = ["culverin"] }]
 
 [[building]]

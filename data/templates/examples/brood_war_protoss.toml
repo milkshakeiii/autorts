@@ -613,8 +613,8 @@ time = 167.0
 levels = 3
 
 [building.research.cost]
-matter = 100
-energy = 100
+matter = 176
+energy = 143
 
 [building.research.cost_per_level]
 matter = 50
@@ -673,8 +673,8 @@ time = 167.0
 levels = 3
 
 [building.research.cost]
-matter = 200
-energy = 200
+matter = 592
+energy = 592
 
 [building.research.cost_per_level]
 matter = 100
@@ -746,8 +746,8 @@ time = 167.0
 levels = 3
 
 [building.research.cost]
-matter = 100
-energy = 100
+matter = 323
+energy = 201
 
 [building.research.cost_per_level]
 matter = 75
@@ -774,8 +774,8 @@ time = 167.0
 levels = 3
 
 [building.research.cost]
-matter = 150
-energy = 150
+matter = 290
+energy = 290
 
 [building.research.cost_per_level]
 matter = 75
@@ -803,8 +803,8 @@ name = "Singularity Charge"
 time = 104.0
 
 [building.research.cost]
-matter = 370
-energy = 150
+matter = 940
+energy = 247
 
 [[building.research.effects]]
 units = ["dragoon"]
@@ -904,8 +904,8 @@ name = "Leg Enhancements"
 time = 84.0
 
 [building.research.cost]
-matter = 403
-energy = 150
+matter = 1189
+energy = 290
 
 [[building.research.effects]]
 units = ["zealot"]
@@ -940,8 +940,8 @@ name = "Psionic Storm"
 time = 126.0
 
 [building.research.cost]
-matter = 439
-energy = 1919
+matter = 686
+energy = 3674
 
 [building.research.socket]
 max = 5.0
@@ -986,11 +986,11 @@ about = "Brood War's Robotics Support Bay: unlocks Reavers; Scarab Damage, Gravi
 [[building.research]]
 id = "scarab_damage"
 name = "Scarab Damage"
-time = 167.0
+time = 239.8
 
 [building.research.cost]
-matter = 7870
-energy = 1062
+matter = 17189
+energy = 1635
 
 [[building.research.effects]]
 units = ["reaver"]
@@ -1007,8 +1007,8 @@ name = "Gravitic Drive"
 time = 167.0
 
 [building.research.cost]
-matter = 595
-energy = 200
+matter = 1201
+energy = 276
 
 [[building.research.effects]]
 units = ["shuttle"]
@@ -1043,8 +1043,8 @@ name = "Gravitic Boosters"
 time = 167.0
 
 [building.research.cost]
-matter = 395
-energy = 178
+matter = 836
+energy = 247
 
 [[building.research.effects]]
 units = ["observer"]
@@ -1061,7 +1061,7 @@ name = "Sensor Array"
 time = 167.0
 
 [building.research.cost]
-matter = 150
+matter = 171
 energy = 150
 
 [[building.research.effects]]
@@ -1097,7 +1097,7 @@ name = "Apial Sensors"
 time = 167.0
 
 [building.research.cost]
-matter = 189
+matter = 323
 energy = 100
 
 [[building.research.effects]]
@@ -1115,8 +1115,8 @@ name = "Gravitic Thrusters"
 time = 167.0
 
 [building.research.cost]
-matter = 458
-energy = 200
+matter = 1208
+energy = 323
 
 [[building.research.effects]]
 units = ["scout"]
@@ -1133,7 +1133,7 @@ name = "Carrier Capacity"
 time = 104.0
 
 [building.research.cost]
-matter = 295
+matter = 431
 energy = 100
 
 [[building.research.effects]]
@@ -1148,11 +1148,11 @@ about = "Brood War's Carrier Capacity: 8 interceptors instead of 4 (here, more d
 [[building.research]]
 id = "disruption_web"
 name = "Disruption Web"
-time = 93.6
+time = 125.8
 
 [building.research.cost]
-matter = 510
-energy = 2213
+matter = 686
+energy = 3920
 
 [building.research.socket]
 max = 5.0

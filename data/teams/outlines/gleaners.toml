@@ -131,4 +131,4 @@ size = [2, 2]
 sight = 8
 requires = ["garrison"]
 detection = true
-attack = [{ type = "ranged", damage = 9, cooldown = 1.0, range = 6, targets = "both" }]
+attack = [{ type = "ranged", damage = 8, cooldown = 1.0, range = 6, targets = "both" }]

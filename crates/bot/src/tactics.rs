@@ -51,9 +51,6 @@ const HOLD: u32 = 100;
 /// asking whether this side's is enough to hold its base (`Tactics::safety`).
 const AHEAD: u64 = 30;
 
-/// From level 4: how much a square where the enemy's fighters were last seen
-/// is worth a scout's seeing, next to 10 for one of the enemy's buildings.
-const ARMY_WORTH_SEEING: i64 = 40;
 /// Grid cell for finding nearby enemies, in tiles.
 const CELL: i32 = 4;
 
@@ -260,15 +257,8 @@ pub struct Tactics {
     /// that can't come (boxed in at home, say) doesn't hold the army for good.
     closing_since: Option<u64>,
     no_closing_until: u64,
-    /// From level 4: fighters sent after an army that's out attacking, on
-    /// their way to it. They're of the army once they reach it.
-    joining: BTreeSet<u32>,
     /// How the attack stands, in words, for working on it.
     pub attack_notes: String,
-    /// From level 4: the health of the army's units a second ago, and when
-    /// one of them was last hurt.
-    army_hp: BTreeMap<u32, i64>,
-    hit_at: u64,
     /// When this side last made a fighter.
     last_made: u64,
     /// Whether the army waits at its bases, with what shoots there, and not out
@@ -378,13 +368,6 @@ impl<'a> Near<'a> {
 }
 
 impl Tactics {
-    /// (An experiment: one of level 4's ways switched off, by its bit:
-    /// `V4_TOFF` for both bots, `V4_TOFFX` for bot v4x in its place.)
-    fn off(&self, bit: u64) -> bool {
-        let all = crate::knob("V4_TOFF", 0);
-        (if self.alt { crate::knob("V4_TOFFX", all) } else { all }) & bit != 0
-    }
-
     pub fn new(g: &Game, intel: &Intel, seed: u64) -> Tactics {
         let mut rng = Rng::new(seed ^ 0x7ac7);
         let kinds = (0..g.units.len())
@@ -475,10 +458,7 @@ impl Tactics {
             next_defend: 0,
             closing_since: None,
             no_closing_until: 0,
-            joining: BTreeSet::new(),
             attack_notes: String::new(),
-            army_hp: BTreeMap::new(),
-            hit_at: 0,
             last_made: 0,
             hold_back: false,
             towers_wanted: false,
@@ -649,20 +629,10 @@ impl Tactics {
         // The army and the reserve.
         if self.mode != Mode::Attack {
             self.army = fighters.iter().copied().collect();
-            self.joining.clear();
         }
-        self.joining.retain(|id| fighters.contains(id));
         let army: Vec<u32> = self.army.iter().copied().collect();
-        let reserve: Vec<u32> = fighters.iter().copied().filter(|id| !self.army.contains(id) && !self.joining.contains(id)).collect();
+        let reserve: Vec<u32> = fighters.iter().copied().filter(|id| !self.army.contains(id)).collect();
         let anchor = self.anchor(g, &army);
-        // (Whether it's being hurt: one of its units has lost health, or gone.)
-        if self.level >= 4 {
-            let now: BTreeMap<u32, i64> = army.iter().filter_map(|&id| Some((id, g.fighter(id)?.hp))).collect();
-            if self.army_hp.iter().any(|(id, &hp)| self.army.contains(id) && now.get(id).is_none_or(|&h| h < hp)) {
-                self.hit_at = tick;
-            }
-            self.army_hp = now;
-        }
 
         // Enemy strength around the army: units in sight, and buildings that shoot.
         let local_enemy = |at: Pos| -> i64 {
@@ -814,9 +784,7 @@ impl Tactics {
                 let mut spread: Vec<i64> = army.iter().filter_map(|&id| g.world.unit(id)).filter(|u| self.kinds[u.kind].mobile).map(|u| u.pos.dist(at)).collect();
                 spread.sort();
                 let wide = spread.get(spread.len() * 4 / 5).copied().unwrap_or(0);
-                // (From level 4, not while it's being hurt either: what's
-                // shooting at it may well be out of sight.)
-                let quiet = !intel.seen.iter().any(|s| s.pos.dist(at) < 12 * T) && (self.level < 4 || self.off(32) || tick >= self.hit_at + 4 * TICKS_PER_SECOND as u64);
+                let quiet = !intel.seen.iter().any(|s| s.pos.dist(at) < 12 * T);
                 let limit = 6 * T + (army.len() as i64).min(80) * T / 8;
                 let gathered = at.dist(target) < 10 * T;
                 let mut close_up = quiet && wide > limit && !gathered;
@@ -834,9 +802,8 @@ impl Tactics {
                 }
                 self.objective = if close_up { at } else { target };
                 self.attack_notes = format!(
-                    "army {} joining {} reserve {} target {:?} anchor {:?} wide {}t limit {}t quiet {} gathered {} closing {} threat {:?} committed {}",
+                    "army {} reserve {} target {:?} anchor {:?} wide {}t limit {}t quiet {} gathered {} closing {} threat {:?} committed {}",
                     army.len(),
-                    self.joining.len(),
                     reserve.len(),
                     target.tile(),
                     at.tile(),
@@ -857,32 +824,7 @@ impl Tactics {
                     let rp = power(g, intel, &reserve);
                     let ap = power(g, intel, &army);
                     if rp > 0 && (rp * 4 >= ap || rp >= self.bar / 2) {
-                        if self.level >= 4 && !self.off(16) {
-                            self.joining.extend(reserve.iter().copied());
-                        } else {
-                            self.army.extend(reserve.iter().copied());
-                        }
-                    }
-                }
-                // (From level 4, those sent after the army go to where it is,
-                // and count as part of it only when they get there: until
-                // then they'd only pull its middle back toward home.)
-                if self.level >= 4 && !self.joining.is_empty() {
-                    let arrived: Vec<u32> = self.joining.iter().copied().filter(|&id| g.world.unit(id).is_some_and(|u| u.pos.dist(at) < 10 * T)).collect();
-                    for id in arrived {
-                        self.joining.remove(&id);
-                        self.army.insert(id);
-                    }
-                    let (tx, ty) = at.tile();
-                    let to = Pos::tile_center(tx, ty);
-                    let go: Vec<u32> = self
-                        .joining
-                        .iter()
-                        .copied()
-                        .filter(|&id| g.fighter(id).is_some_and(|f| f.target.is_none() && !matches!(f.order, Order::AttackMove(p) if p.dist(to) < 5 * T)) && g.world.unit(id).is_some_and(|u| self.kinds[u.kind].mobile))
-                        .collect();
-                    if !go.is_empty() {
-                        g.order_attack_move(&go, to);
+                        self.army.extend(reserve.iter().copied());
                     }
                 }
             }
@@ -988,25 +930,7 @@ impl Tactics {
         let mirror = self.made_worth.saturating_sub(intel.killed_worth);
         // (From level 2 a look is trusted whoever made it: a human player's
         // scouts see as well as a bot's.)
-        let mut est = if looked && self.sends_scouts() { known } else { known.max((known + mirror) / 2) };
-        // (From level 4, without a look just now: scouts only ever see part
-        // of an army, so it's taken to be halfway between what's known of it
-        // and the most it could be, if that's more. See `tally`. Whether the
-        // army's enough to hold its own base is always reckoned this way: see
-        // `safety`.)
-        // (Nor is a look a count of an army that hides.)
-        if self.level >= 4 && !self.off(1) && (!looked || intel.hider.is_some()) {
-            let (by_places, by_money) = self.enemy_could_have(intel);
-            est = est.max((known + by_places.min(by_money)) / 2);
-        }
-        if self.level >= 4 && self.alt && crate::knob("V4_CAL", 0) == 1 {
-            let (by_places, by_money) = self.enemy_could_have(intel);
-            est = known + by_places.min(by_money).saturating_sub(known) / 4;
-        }
-        // (An experiment: told the truth.)
-        if self.level >= 4 && self.alt && crate::knob("V4_ORACLE", 0) == 1 {
-            est = g.world.units.iter().filter(|u| u.owner != self.me && self.kinds[u.kind].fighter).map(|u| worth(g, u.kind) as u64 * g.fighter(u.id).map_or(0, |f| f.hp.clamp(0, g.max_hp(u.kind))) as u64 / g.max_hp(u.kind).max(1) as u64).sum();
-        }
+        let est = if looked && self.sends_scouts() { known } else { known.max((known + mirror) / 2) };
         (known as u32, est as u32)
     }
 
@@ -1132,7 +1056,7 @@ impl Tactics {
     /// From level 4: the most the enemy's army could be worth, both ways of
     /// `tally` allowing, less what's been seen to die.
     pub(crate) fn enemy_could_have(&self, intel: &Intel) -> (u64, u64) {
-        let left = if crate::knob("V4_MIRROR", 1) == 1 { self.enemy_income.saturating_sub(self.enemy_spent).max(self.enemy_income_like_mine.saturating_sub(self.enemy_spent_like_mine)) } else { self.enemy_income.saturating_sub(self.enemy_spent) };
+        let left = self.enemy_income.saturating_sub(self.enemy_spent).max(self.enemy_income_like_mine.saturating_sub(self.enemy_spent_like_mine));
         (self.enemy_made.saturating_sub(intel.killed_worth), left.saturating_sub(intel.killed_worth))
     }
 
@@ -1165,18 +1089,9 @@ impl Tactics {
         let d = centre.dist(from).max(1);
         let stand = if d > 14 * T { Pos::new(centre.x + ((from.x - centre.x) as i64 * 14 * T / d) as i32, centre.y + ((from.y - centre.y) as i64 * 14 * T / d) as i32) } else { from };
         let (dx, dy) = (stand.x - from.x, stand.y - from.y);
-        let mut here = Side { units: mine.units.iter().map(|u| SimUnit { pos: Pos::new(u.pos.x + dx, u.pos.y + dy), ..*u }).collect(), buildings: Vec::new() };
+        let here = Side { units: mine.units.iter().map(|u| SimUnit { pos: Pos::new(u.pos.x + dx, u.pos.y + dy), ..*u }).collect(), buildings: Vec::new() };
         if here.units.is_empty() {
             return Some((centre, None));
-        }
-        // (From level 4: the unit that detects goes with the army against an
-        // enemy that hides (see `support`), so it's in the trial too.)
-        if self.level >= 4
-            && !self.off(64)
-            && (intel.seen_invisible || intel.hider.is_some())
-            && let Some(d) = g.world.units.iter().find(|u| u.owner == self.me && self.kinds[u.kind].detects && self.kinds[u.kind].mobile && !self.kinds[u.kind].fighter && !self.kinds[u.kind].worker)
-        {
-            here.units.push(SimUnit { kind: d.kind, pos: stand, hp: g.fighter(d.id).map_or(g.max_hp(d.kind), |f| f.hp) });
         }
         let army = self.enemy_force(g, intel, looked);
         if self.level < 2 {
@@ -1239,17 +1154,7 @@ impl Tactics {
             }
             return Some((0..n).map(|_| (k, g.max_hp(k))).collect());
         }
-        if estimate > known
-            && self.level >= 4
-            && !self.off(128)
-            && let Some(k) = intel.hider
-        {
-            // (From level 4, with the enemy able to make a unit that hides:
-            // what's not been seen is taken to be those. They're what a scout
-            // doesn't see.)
-            let n = ((estimate - known) as u64 + worth(g, k) as u64 / 2) / (worth(g, k) as u64).max(1);
-            units.extend((0..n.min(200)).map(|_| (k, g.max_hp(k))));
-        } else if estimate > known {
+        if estimate > known {
             let mut by_kind: BTreeMap<usize, u64> = BTreeMap::new();
             for &(k, _) in &units {
                 *by_kind.entry(k).or_default() += worth(g, k) as u64;
@@ -1348,17 +1253,14 @@ impl Tactics {
         self.incoming = close > 0 && close * 4 >= all;
         // (Holding its own base is no place for the benefit of the doubt: a
         // look at the enemy's base isn't a look at its army.)
-        let (known, told) = self.enemy_worth(g, intel, false);
+        let (known, _) = self.enemy_worth(g, intel, false);
         // What's known of it, and part of what there could be besides: a
         // quarter with scouts on it (half of what's known, by worth, seen in
         // the last three quarters of a minute), and half without.
         let fresh: u64 = intel.roster().filter(|r| r.tick + 45 * sec >= tick).map(|r| worth(g, r.kind) as u64).sum();
         let (by_places, by_money) = self.enemy_could_have(intel);
         let unseen = by_places.min(by_money).saturating_sub(known as u64);
-        let mut estimate = known + (unseen / if (fresh * 2 >= known as u64 && known > 0) || (self.alt && crate::knob("V4_CAL", 0) == 1) { 4 } else { 2 }) as u32;
-        if self.alt && crate::knob("V4_ORACLE", 0) == 1 {
-            estimate = told;
-        }
+        let mut estimate = known + (unseen / if fresh * 2 >= known as u64 && known > 0 { 4 } else { 2 }) as u32;
         // (And an army that isn't here yet goes on growing: it's taken as it
         // could be half a minute on. This side's is counted with what it
         // could add, but adds nothing while the economy comes first, and it
@@ -1367,12 +1269,6 @@ impl Tactics {
             estimate += (self.enemy_rate * AHEAD) as u32;
         }
         self.reckoned = estimate;
-        if std::env::var("V4_CALIB").is_ok() && (tick / sec) % 20 < 4 {
-            let truth: u64 = g.world.units.iter().filter(|u| u.owner != me && self.kinds[u.kind].fighter).map(|u| worth(g, u.kind) as u64).sum();
-            let mine: u64 = g.world.units.iter().filter(|u| u.owner == me && self.kinds[u.kind].fighter).map(|u| worth(g, u.kind) as u64).sum();
-            let (_, attack) = self.enemy_worth(g, intel, looked);
-            eprintln!("CAL {} {} {} {} {} {} {} {} {} {} {} {} {}", me, tick / sec, known, estimate, by_places, by_money, fresh, truth, mine, attack, self.enemy_rate, looked as u8, intel.hider.is_some() as u8);
-        }
         let Some(units) = self.enemy_force_worth(g, intel, known, estimate) else {
             self.exposed = false;
             return;
@@ -1901,15 +1797,6 @@ impl Tactics {
                 }
             }
         }
-        // (From level 4, the enemy's army above all: wherever its fighters
-        // were last seen. How big it is, what's in it and whether it's still
-        // there are what most needs knowing.)
-        if self.level >= 4 && !self.off(8) {
-            for r in intel.roster().filter(|r| r.placed) {
-                let v = worth.entry(cell(r.pos)).or_default();
-                *v = (*v).max(ARMY_WORTH_SEEING);
-            }
-        }
         // Not what this side's buildings see anyway.
         worth.retain(|&c, _| !g.buildings.iter().any(|b| b.owner == me && g.building_center(b).dist(Tactics::look_at(g, c)) < 8 * T));
         worth
@@ -1940,17 +1827,6 @@ impl Tactics {
         // nobody who's hurt.)
         let fit = |id: u32, kind: usize| g.fighter(id).is_none_or(|f| f.hp * 10 >= g.max_hp(kind) * 7);
         let mine: i64 = g.world.units.iter().filter(|u| u.owner == me && self.kinds[u.kind].fighter).map(|u| intel.unit_power(g, u.id)).sum();
-        // (From level 4, under such an attack the fighters this side sent out
-        // to scout go back to the army: it's known where the enemy's is, and
-        // they're wanted in the fight.)
-        if self.level >= 4 && !self.off(256) && intel.threat.is_some_and(|t| t.1 * 2 >= mine) {
-            let back: Vec<u32> = self.scouts.keys().copied().filter(|id| self.own_scouts.contains(id) && g.world.unit(*id).is_some_and(|u| self.kinds[u.kind].fighter)).collect();
-            for id in back {
-                self.scouts.remove(&id);
-                self.eyes.remove(&id);
-                self.own_scouts.remove(&id);
-            }
-        }
         if self.sends_scouts() && tick >= self.next_scout && intel.threat.is_none_or(|t| t.1 * 2 < mine) {
             let fighters: Vec<(u32, i64)> = g
                 .world
@@ -1962,9 +1838,7 @@ impl Tactics {
             let fastest = fighters.iter().max_by_key(|f| (f.1, std::cmp::Reverse(f.0))).map(|f| f.0);
             // A worker that's been scouting goes back to work when a fighter can.
             let relieve = self.scouts.keys().copied().find(|&id| fighters.len() >= 6 && g.world.unit(id).is_some_and(|u| self.kinds[u.kind].worker));
-            // (From level 4, two from early on: one ends up watching the
-            // enemy's army, and the other goes round its bases.)
-            let wanted = if fighters.len() >= if self.level >= 4 && !self.off(4) { 8 } else { 15 } { 2 } else { 1 };
+            let wanted = if fighters.len() >= 15 { 2 } else { 1 };
             let pick = if !self.scouting {
                 // A human player's side: a fighter, as long as one stays.
                 if self.scouts.len() < wanted && fighters.len() >= 2 { fastest } else { None }
@@ -2030,18 +1904,10 @@ impl Tactics {
             // clear of.
             let speed = g.world.kinds[kind].speed;
             let hits = |a: &autorts_sim::combat::AttackRules| if flies { a.targets != Targets::Ground } else { a.targets != Targets::Air };
-            // (From level 4 a scout is bolder: what it's there for is to see,
-            // and it can't from further off than it sees. Workers are kept
-            // only just out of reach of: they're most of what there is to
-            // count, and they don't come after it.)
-            let bold = self.level >= 4 && !self.off(2);
             let reach = |k: usize| -> Option<i64> {
                 let r = g.combat_kinds[k].attacks.iter().filter(|a| hits(a)).map(|a| a.range).max()?;
-                if bold && !g.units[k].gather.is_empty() {
-                    return Some(r + T);
-                }
                 let faster = g.world.kinds[k].speed as i64 * 20 > speed as i64 * 19;
-                Some(if bold { r + 3 * T / 2 + if faster { 2 * T } else { 0 } } else { r + 3 * T + if faster { 4 * T } else { 0 } })
+                Some(r + 3 * T + if faster { 4 * T } else { 0 })
             };
             let mut dangers: Vec<(Pos, i64)> = Vec::new();
             for s in &intel.seen {
@@ -2083,11 +1949,8 @@ impl Tactics {
                     e.shy_until = tick + 2 * sec;
                     e.since = tick;
                 }
-                // (The enemy's army is always gone back to: it's kept clear
-                // of anyway while it's known to be there.)
                 if let Some(c) = e.target.take() {
-                    let army = worth_seeing.get(&c).is_some_and(|&v| v >= ARMY_WORTH_SEEING);
-                    self.blocked.insert(c, tick + if army { 5 } else { 45 } * sec);
+                    self.blocked.insert(c, tick + 45 * sec);
                 }
                 self.eyes.insert(id, e);
                 continue;
@@ -2177,15 +2040,13 @@ impl Tactics {
         self.scouts.len()
     }
 
-    /// What a fighter is to the army, for working on it: a (in the army), j
-    /// (on its way to join), s (a scout), x (given up as stuck), r (the rest).
+    /// What a fighter is to the army, for working on it: a (in the army), s
+    /// (a scout), x (given up as stuck), r (the rest).
     pub fn part(&self, id: u32) -> char {
         if self.scouts.contains_key(&id) {
             's'
         } else if self.stuck.contains(&id) {
             'x'
-        } else if self.joining.contains(&id) {
-            'j'
         } else if self.army.contains(&id) {
             'a'
         } else {
@@ -2291,10 +2152,7 @@ impl Tactics {
         let (tx, ty) = spot.tile();
         let spot = Pos::tile_center(tx, ty);
         let mut followers: Vec<u32> = g.world.units.iter().filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].support && self.kinds[u.kind].mobile && !self.scouts.contains_key(&u.id)).map(|u| u.id).collect();
-        // (From level 4 it's with the army all the time, and as soon as the
-        // enemy's seen able to make a unit that hides: where the army stands
-        // is where they'll come.)
-        if (intel.seen_invisible && self.mode == Mode::Attack) || (self.level >= 4 && !self.off(64) && (intel.seen_invisible || intel.hider.is_some())) {
+        if intel.seen_invisible && self.mode == Mode::Attack {
             let has = followers.iter().any(|&id| self.kinds[g.world.unit(id).unwrap().kind].detects);
             if !has
                 && let Some(d) = g

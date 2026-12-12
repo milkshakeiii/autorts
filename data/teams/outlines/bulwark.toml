@@ -1,0 +1,65 @@
+# Bulwark: Footmen whose two fighters are a wall and a glass cannon. The Wall
+# has 1,500 health and all but no attack; the Glass has 10 health and deals
+# 120 damage a second. The combat formula multiplies health and damage, each
+# to a power under 1, so a unit with next to none of one is cheap however
+# much it has of the other; an army of both has all of both.
+
+[faction]
+name = "Bulwark"
+
+[[unit]]
+id = "laborer"
+name = "Laborer"
+health = 45
+start_count = 4
+attack = [{ type = "melee", damage = 4, cooldown = 1, range = 0.5, targets = "ground" }]
+ability = [
+  { kind = "build", name = "Build", mode = "stays", buildings = ["citadel", "quarters", "garrison", "watchtower"] },
+  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "carry_back", amount = 8, time = 3 },
+]
+
+[[unit]]
+id = "swordsman"
+name = "Wall"
+health = 1500
+speed = 3.2
+attack = [{ type = "melee", damage = 1, cooldown = 2, range = 0.5, targets = "ground" }]
+
+[[unit]]
+id = "archer"
+name = "Glass"
+health = 10
+attack = [{ type = "ranged", damage = 60, cooldown = 0.5, range = 5.5, targets = "both" }]
+
+[[building]]
+id = "citadel"
+name = "Citadel"
+hp = 1500
+size = [4, 3]
+sight = 10
+supply_provided = 10
+dropoff = ["matter", "energy"]
+trains = ["laborer"]
+start_count = 1
+
+[[building]]
+id = "quarters"
+name = "Quarters"
+hp = 500
+supply_provided = 8
+
+[[building]]
+id = "garrison"
+name = "Garrison"
+size = [4, 3]
+trains = ["swordsman", "archer"]
+
+[[building]]
+id = "watchtower"
+name = "Watchtower"
+hp = 300
+size = [2, 2]
+sight = 8
+requires = ["garrison"]
+detection = true
+attack = [{ type = "ranged", damage = 9, cooldown = 1.0, range = 6, targets = "both" }]

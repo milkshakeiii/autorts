@@ -87,6 +87,15 @@ pub enum Resource {
     Energy,
 }
 
+/// The most a defense can be, in percent, research included: nothing is ever
+/// out of an attack's reach altogether (points draft 5).
+pub const MOST_DEFENSE: f64 = 90.0;
+
+/// The furthest an attack can reach, in tiles, research included (points
+/// draft 5): as far as the longest in Brood War's data, and as far as the
+/// points rules count range.
+pub const MOST_RANGE: f64 = 12.0;
+
 /// Percentages of each attack type's damage that are blocked.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]

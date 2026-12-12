@@ -4,14 +4,17 @@ Claude's draft of the point rules Henry set out on 2026-12-06 (see [`design.md`]
 
 Nothing here is decided until Henry reviews it. Every number is a lever, and each one is a first estimate (Henry: "let's start with an estimate and go from there"). They live in one place, [`data/points.toml`](../data/points.toml). The game prices factions with them (`crates/sim/src/points.rs`), and `cargo run -p autorts-tools -- points` prints the tables. Draft 4's tables for Terran and Zerg are in [`points/draft4-tables.md`](points/draft4-tables.md).
 
-**Draft 5 (2026-12-12)** is draft 4 with four changes, all Claude's, made after teams designed to break draft 4 did (Henry, 2026-12-11: "3. Break the team design balance rules, and then of course 4. Fix the team design balance rules"; and "You may make balance judgement calls yourself, just note them here"). Section 9 has what broke and how it was measured. Each change is marked "draft 5" where it sits:
+**Draft 5 (2026-12-12)** is draft 4 with seven changes, all Claude's, made after teams designed to break draft 4 did (Henry, 2026-12-11: "3. Break the team design balance rules, and then of course 4. Fix the team design balance rules"; and "You may make balance judgement calls yourself, just note them here"). Section 9 has what broke and how it was measured. Each change is marked "draft 5" where it sits:
 
 1. **A gatherer has minimums of its own** (section 2): it costs, takes as long to make and takes as much supply as the minimal kit's worker, × how fast it gathers.
 2. **A research costs what it adds to an army** (section 5), not what it adds to one unit.
 3. **A free-form team starts with no more than the minimal kit does** (section 6).
 4. **A worker's trip is measured over 5 tiles**, not 3 (section 1), from what workers bring in during matches.
+5. **Toughness counts against each kind of attack on its own**, and no defense passes 90, research included (section 1).
+6. **A unit's research is priced together**, not one at a time (section 5).
+7. **Range counts all the way to 12 tiles**, and no attack reaches further (section 1).
 
-What the four have in common: draft 4 priced the economy and the clock as if they were stats, by adding points. A stat's points make a unit dearer in proportion, so they pay for themselves. Faster gathering, a cheaper worker, research and a bigger start don't work like that: each makes everything the team has come sooner, and a few points can't pay for that.
+What the first four have in common: draft 4 priced the economy and the clock as if they were stats, by adding points. A stat's points make a unit dearer in proportion, so they pay for themselves. Faster gathering, a cheaper worker, research and a bigger start don't work like that: each makes everything the team has come sooner, and a few points can't pay for that. The next two are about things that multiply: draft 4 added up what multiplies, and averaged what an enemy meets one at a time. The last is a number the formula stopped counting.
 
 ## 1. A unit's raw points
 
@@ -32,11 +35,18 @@ How it was measured:
 | Part | Melee (range under 1) | Ranged |
 |---|---|---|
 | c | −9.41 | −7.51 |
-| h: effective HP (HP ÷ (1 − average defense)) | 0.77 | 0.48 |
+| h: effective HP (HP × toughness, below) | 0.77 | 0.48 |
 | d: damage per second (poison included) | 0.57 | 0.52 |
 | v: speed in tiles per second (a building counts as 1.5) | 0.87 | 0.55 |
-| r: range in tiles, up to 9 | — | 0.64 |
+| r: range in tiles, up to 12 | — | 0.64 |
 
+- **Toughness** (draft 5; Claude's estimate) is 1 ÷ (1 − defense), averaged over the three kinds of attack. Defenses of 30, 30 and 30 make a unit 1.43 times as tough, and so did draft 4, which took 1 ÷ (1 − the average defense): the two are the same when the three are alike. Defenses of 90, 90 and 0 count 7 times now, and counted 2.5.
+  - Why: an army mostly deals one kind of damage, and can't change it during a match. A Swordsman with defenses of 99, 99 and 0 counted as 3 times as tough and cost twice as much; it took a hundredth of the damage from everything but a special attack, and its team won 18 of 18 against three of the four teams it met (section 9).
+  - **No defense is more than 90**, on the screen or after research (in the game too: research used to take defenses to 100, and a unit past harm). So nothing is ever out of an attack's reach altogether.
+  - It leans against lopsided defenses: against an army of evenly mixed damage, 90, 90 and 0 is worth 2.5 and costs 7. A softer count is a lever to add if that turns out to price the three kinds of attack out of mattering.
+- **Range** (draft 5; Claude's estimate) counts up to 12 tiles, and **no attack reaches further than 12**, on the screen or after research. Twelve is the longest in Brood War's data here (the sieged Siege Tank's).
+  - It counted up to 9, where the lab saw range level off, and the screen allowed 20. So reach past 9 was free: an Archer that shot 20 tiles cost what one that shot 9 did, and its team beat Legion and Raiders 12 times of 12 (section 9). In the lab's arena nothing can stay out of reach for long. On a map, whatever outranges the towers and the other side's guns shoots for nothing.
+  - Past 9 it's priced by the same power as below 9, which is a guess: the lab didn't measure it.
 - Ranged units come out close to √(HP × DPS), as Lanchester's square law predicts. Melee units come out closer to HP × DPS.
 - **scale** is set so a Marine's combat is 50 points.
 
@@ -159,8 +169,12 @@ Buildings are priced the same way, with these roles (estimates):
 - Its cost, research time and tech depth bring it down like a unit's. Its depth is its building's depth + 1.
 - **Its minimum cost** (draft 5; Claude's estimate) is **1 resource for each raw point it adds to 2,000 resources' worth of the unit it helps most**: 2,000 × what it adds to that unit ÷ what that unit costs. Its minimum time is the build-time minimum for that many points (0.1 s each). All its levels together are held to it. Where the minimum from its own points has an energy part, the two parts grow in the same proportion.
   - So a research is worth buying once the army it improves is worth more than about 2,000, and not before. Brood War's first weapons level costs 200 for what's about 8% more: that breaks even at 2,500.
-  - A research that doubles the damage of a 29-matter unit costs 961 matter and takes 96 seconds. Under draft 4 it cost 14 and took 3.
+  - A research that doubles a melee unit's damage, and is the only research on it, costs 961 matter and takes 96 seconds. Under draft 4, on a 29-matter unit, it cost 14 and took 3.
   - The points it adds to the team are still what it adds to one of each unit.
+- **A unit's research is priced together** (draft 5; Claude's estimate). What all of a unit's research adds to it together is shared among the researches in proportion to what each adds alone, and none counts for less than it adds alone. That's each one's raw points, and so its minimum cost.
+  - Why: research on one unit multiplies. A research that doubles its damage and one that doubles its toughness make it four times the unit, and each alone only twice. Two that raise the same defense do more than multiply: 30 and then 30 more is 2.5 times as tough, where each alone is 1.43.
+  - Four researches that each added 25 to every defense cost 629 matter apiece, priced one at a time, and between them made an army nothing could hurt. Priced together (and stopping at 90) they're 2,007 apiece.
+  - A research that's the only one on its unit is priced as before.
 - Research that unlocks a unit (Lurker Aspect) has no points of its own. It counts in that unit's depth.
 - Research that raises maximum mana counts through the spells it lets the unit cast more of (2026-12-07).
 
@@ -188,7 +202,7 @@ Full tables: [`points/draft4-tables.md`](points/draft4-tables.md).
 
 These are the factions as they are in `data/`, with costs under their minimums. Opened on the army-building screen, those costs rise to their minimums, and the numbers change again.
 
-*Draft 5:* the table above is draft 4's, as first priced. Now (with each unit's circle from its sprite, 2026-12-11, and draft 5) Terran is 417 (357 + 60) and Zerg 376 (316 + 60) as they are in `data/`, and 414 and 473 with every cost at its minimum. Their research is under its new minimum almost everywhere (Charon Boosters 200 against 629, Metabolic Boost 200 against 499), and research at its minimum isn't discounted for its cost any more, so it counts for more of a team: Zerg's Anabolic Synthesis is 43 points.
+*Draft 5:* the table above is draft 4's, as first priced. Now (with each unit's circle from its sprite, 2026-12-11, and draft 5) Terran is 451 (391 + 60) and Zerg 431 (371 + 60) as they are in `data/`, and 434 and 528 with every cost at its minimum. What moved them: the sieged Siege Tank's 12 tiles of range count now (107 points to 162); Zerg's carapace and the Ultralisk's plating and speed are priced together (the Ultralisk reaches defenses of 80); and their research is under its new minimum almost everywhere (Charon Boosters 200 against 757, Metabolic Boost 200 against 828), and research at its minimum isn't discounted for its cost any more. Brood War sells a unit's own speed or range for about a quarter of what draft 5 asks, and its three-level weapons and armor for more than draft 5 asks.
 
 **What the numbers show** (the first draft's; the estimates of 2026-12-07 changed little but the SCV, which now gathers energy faster than the reference worker and is worth 68, from 45):
 
@@ -218,11 +232,14 @@ Nine teams were designed under draft 4 at 400 points (`data/teams/`), and then m
 | **Zealots** | Footmen with ten researches on its two fighters, 7 to 28 matter each. A research cost its points once, like one unit. | 253 | Won 42 of 42 against Legion, Footmen, Raiders, Tide and Shades, in 4 to 5 minutes. | A research costs what it adds to an army: 333 to 961 matter each. |
 | **Settlers** | Legion without its tower, starting with ten workers. What starts in play cost a tenth of a point a resource: six more workers, 36 points. | 394 (with draft 5's worker) | Won 18 of 18 against Legion, Raiders and Zealots, in 5.6 minutes on average. | Not allowed. It's in `data/teams/broken/`, and a test checks that it stays caught. |
 | (Footmen with a fifth worker) | The same, one worker. | 267 (with draft 5's worker) | Won 23 of 24 against Legion, Footmen, Raiders and Tide; 6 of 6 against Footmen itself. | Not allowed. |
+| **Phalanx** | Footmen whose Swordsman has defenses of 99 against melee and ranged attacks and none against special ones. Health counted by the average of the three: three times as tough, for twice the cost. | 264 (with draft 5's worker) | Won 18 of 18 against Legion, Raiders and Covenant. Lost to Bombard (none of 6, 2 stalled), whose shells are special. | Toughness counts each kind of attack on its own, and no defense passes 90. At 90, 90 and 0 the Swordsman costs four times the plain one, and the team won 2 of 30. |
+| **Longbows** | Footmen whose Archer shoots 20 tiles. The formula counted range up to 9. | 281 (with draft 5's worker) | Won 12 of 12 against Legion and Raiders, and lost to Covenant and Bombard (none of 12, 1 stalled). | Range counts up to 12 tiles and no attack reaches further. At 12 the Archer costs 107 matter, against 45 at five and a half. |
+| **Ironclads** | Footmen, and four researches that each add 25 to every defense: 629 matter apiece, priced one at a time, and defenses of 100 between them. | 263 (with draft 5's worker) | In the game a unit with all four took no damage from anything. Bot v4 doesn't wait for all four, so with it the team won only 10 of 24. | A unit's research is priced together (2,007 apiece), and stops at 90. |
 
 What it showed:
 
-1. **Henry's open question about research is answered: it was exploitable**, and it was the strongest of the five.
-2. **The basic team cost was missing economy levers** (Henry, 2026-12-06: "start with the basic team cost and see if we think it's missing any fundamental balance levers"). All five went through the economy or the clock. None needed a mispriced fighter.
+1. **Henry's open question about research is answered: it was exploitable**, and it was the strongest of the first five.
+2. **The basic team cost was missing economy levers** (Henry, 2026-12-06: "start with the basic team cost and see if we think it's missing any fundamental balance levers"). The first five all went through the economy or the clock, and none needed a mispriced fighter. Two more came from defenses: adding up what multiplies, and averaging what an enemy meets one kind at a time. One came from a number the formula stopped counting.
 3. **Points don't buy strength, they buy breadth.** Everything costs a resource a raw point at its minimum, so a 250-point team's units are as good for their cost as a 400-point team's. Footmen at 261 points wins about half its matches under draft 5 against teams at 390 to 400. What the other 140 points buy (fliers, things that hit fliers, detection, hiding) only counts against an enemy that makes use of the lack, and the bots mostly don't yet. The tower that is Footmen's and Legion's second-biggest item is never built by them.
 4. **Matches snowball**, so a small head start decides them: one worker in five at the start was worth 23 of 24. Anything that buys time has to be equal, or priced far above what points are worth.
 

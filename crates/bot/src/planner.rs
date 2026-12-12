@@ -26,7 +26,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use autorts_sim::combat::AbilityRules;
-use autorts_sim::data::{Resource, Stat, Targets};
+use autorts_sim::data::{Resource, Targets};
 use autorts_sim::game::Game;
 use autorts_sim::terrain::TILE;
 
@@ -436,43 +436,6 @@ pub fn plan4(g: &Game, faction: usize) -> Plan {
 /// Whether a research improves a unit: one of its numbers, or an ability of its.
 pub fn improves(g: &Game, unit: usize, research: &str) -> bool {
     g.combat_kinds[unit].research.iter().any(|r| r.0 == research) || g.combat_kinds[unit].abilities.iter().any(|a| a.research.as_deref() == Some(research))
-}
-
-/// How much better one level of a research makes a unit, as a share of what
-/// it's worth (0.3: about a third better). Reckoned from what it adds to the
-/// unit's numbers, each weighed roughly as fights have shown them to count:
-/// damage and attack speed at a little over half their share, defense by the
-/// health it's as good as, speed and range by somewhat more than half. An
-/// ability it unlocks counts a fifth. A unit that fights in another form is
-/// taken in whichever form gains most.
-pub fn gain(g: &Game, unit: usize, research: &str) -> f64 {
-    let one = |kind: usize| -> f64 {
-        let ck = &g.combat_kinds[kind];
-        let mut k = 1.0f64;
-        for (id, stat, add) in &ck.research {
-            if id != research {
-                continue;
-            }
-            k *= match stat {
-                Stat::Damage => ck.attacks.iter().map(|a| (1.0 + add * 1000.0 / a.damage.max(1) as f64).powf(0.55)).fold(1.0, f64::max),
-                Stat::AttackSpeedPercent => (1.0 + add / 100.0).powf(0.55),
-                Stat::Defense => {
-                    let before = ck.defenses.iter().sum::<i64>() as f64 / 30.0;
-                    let after = (before + add).min(90.0);
-                    ((100.0 - before) / (100.0 - after)).powf(0.6)
-                }
-                Stat::Speed => (1.0 + add / ck.speed.max(0.5)).powf(0.6),
-                Stat::Range => ck.attacks.iter().filter(|a| a.range >= TILE as i64).map(|a| (1.0 + add * TILE as f64 / a.range as f64).powf(0.64)).fold(1.0, f64::max),
-                Stat::Sight => 1.05f64.powf(*add),
-                Stat::MaxMana => 1.05,
-            };
-        }
-        if ck.abilities.iter().any(|a| a.research.as_deref() == Some(research)) {
-            k *= 1.2;
-        }
-        k - 1.0
-    };
-    crate::tactics::forms(g, unit).into_iter().map(one).fold(one(unit), f64::max)
 }
 
 /// What a unit is worth in resources. A form a unit switches to for free is worth

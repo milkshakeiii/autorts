@@ -72,7 +72,7 @@ pub struct V4 {
 
 impl V4 {
     /// Matter coming in, in thousandths a tick, over the last twenty seconds.
-    pub(super) fn income(&self) -> u64 {
+    fn income(&self) -> u64 {
         match (self.gathered.front(), self.gathered.back()) {
             (Some(&(t0, g0)), Some(&(t1, g1))) if t1 > t0 => (g1 - g0) / (t1 - t0),
             _ => 0,

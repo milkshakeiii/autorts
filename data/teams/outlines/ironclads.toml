@@ -1,0 +1,77 @@
+# Ironclads: Footmen, and a forge with four researches that each add 25 to
+# every defense. Made to break the points rules: each research is priced by
+# what it adds on its own, and in the game they add up, to defenses of 100:
+# an army nothing can hurt.
+
+[faction]
+name = "Ironclads"
+
+[[unit]]
+id = "laborer"
+name = "Laborer"
+health = 45
+start_count = 4
+attack = [{ type = "melee", damage = 4, cooldown = 1, range = 0.5, targets = "ground" }]
+ability = [
+  { kind = "build", name = "Build", mode = "stays", buildings = ["citadel", "quarters", "garrison", "forge", "watchtower"] },
+  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "carry_back", amount = 8, time = 3 },
+]
+
+[[unit]]
+id = "swordsman"
+name = "Swordsman"
+health = 120
+defenses = { melee = 25, ranged = 25, special = 0 }
+speed = 3.2
+attack = [{ type = "melee", damage = 9, cooldown = 0.9, range = 0.5, targets = "ground" }]
+
+[[unit]]
+id = "archer"
+name = "Archer"
+health = 45
+attack = [{ type = "ranged", damage = 9, cooldown = 0.9, range = 5.5, targets = "both" }]
+
+[[building]]
+id = "citadel"
+name = "Citadel"
+hp = 1500
+size = [4, 3]
+sight = 10
+supply_provided = 10
+dropoff = ["matter", "energy"]
+trains = ["laborer"]
+start_count = 1
+
+[[building]]
+id = "quarters"
+name = "Quarters"
+hp = 500
+supply_provided = 8
+
+[[building]]
+id = "garrison"
+name = "Garrison"
+size = [4, 3]
+trains = ["swordsman", "archer"]
+
+[[building]]
+id = "forge"
+name = "Forge"
+hp = 800
+requires = ["garrison"]
+research = [
+  { id = "plate_1", name = "Plate I", effects = [{ units = ["swordsman", "archer"], stat = "defense", add = 25 }] },
+  { id = "plate_2", name = "Plate II", effects = [{ units = ["swordsman", "archer"], stat = "defense", add = 25 }] },
+  { id = "plate_3", name = "Plate III", effects = [{ units = ["swordsman", "archer"], stat = "defense", add = 25 }] },
+  { id = "plate_4", name = "Plate IV", effects = [{ units = ["swordsman", "archer"], stat = "defense", add = 25 }] },
+]
+
+[[building]]
+id = "watchtower"
+name = "Watchtower"
+hp = 300
+size = [2, 2]
+sight = 8
+requires = ["garrison"]
+detection = true
+attack = [{ type = "ranged", damage = 9, cooldown = 1.0, range = 6, targets = "both" }]

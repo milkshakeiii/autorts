@@ -299,8 +299,8 @@ pub fn check_faction(f: &Faction, rules: &Rules) -> Vec<Problem> {
         rep.positive(&w("health"), u.health);
         rep.non_negative(&w("health regen"), u.health_regen);
         for (k, v) in [("melee", u.defenses.melee), ("ranged", u.defenses.ranged), ("special", u.defenses.special)] {
-            if v.is_nan() || !(0.0..100.0).contains(&v) {
-                rep.add(Kind::OutOfRange, format!("{}: it must be at least 0% and under 100%", w(&format!("{k} defense is {v}%"))));
+            if v.is_nan() || !(0.0..=crate::data::MOST_DEFENSE).contains(&v) {
+                rep.add(Kind::OutOfRange, format!("{}: it must be at least 0% and at most {}%", w(&format!("{k} defense is {v}%")), crate::data::MOST_DEFENSE));
             }
         }
         rep.non_negative(&w("speed"), u.speed);
@@ -400,6 +400,9 @@ fn check_attack(rep: &mut Report, what: &str, a: &Attack, flies: bool) {
     rep.positive(&format!("{what}'s damage"), a.damage);
     rep.positive(&format!("{what}'s cooldown"), a.cooldown);
     rep.positive(&format!("{what}'s range"), a.range);
+    if a.range > crate::data::MOST_RANGE {
+        rep.add(Kind::OutOfRange, format!("{what}'s range is {}; no attack reaches further than {}", a.range, crate::data::MOST_RANGE));
+    }
     rep.non_negative(&format!("{what}'s minimum range"), a.min_range);
     if a.min_range >= a.range {
         rep.add(Kind::OutOfRange, format!("{what}'s minimum range {} isn't less than its range {}", a.min_range, a.range));
@@ -586,8 +589,8 @@ pub fn check_rules(r: &Rules) -> Vec<Problem> {
     rep.positive("rules: max supply", r.max_supply);
     rep.positive("rules: building seconds per HP", r.building_seconds_per_hp);
     for (k, v) in [("melee", r.building_defenses.melee), ("ranged", r.building_defenses.ranged), ("special", r.building_defenses.special)] {
-        if v.is_nan() || !(0.0..100.0).contains(&v) {
-            rep.add(Kind::OutOfRange, format!("rules: building {k} defense is {v}%; it must be at least 0% and under 100%"));
+        if v.is_nan() || !(0.0..=crate::data::MOST_DEFENSE).contains(&v) {
+            rep.add(Kind::OutOfRange, format!("rules: building {k} defense is {v}%; it must be at least 0% and at most {}%", crate::data::MOST_DEFENSE));
         }
     }
     let c = &r.cost_rule;

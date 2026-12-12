@@ -685,6 +685,73 @@ Henry asked for it on 2026-12-07 ("you get a pre-determined set of rectangles, w
   - **What changed in play** (Henry: balance "doesn't make any sense" to keep yet): stage 4's fight 1 goes back to the Marines (fewer Zerglings reach each one), and fight 4 to the Mutalisks. Bot v3's army standing at home was jiggling again, as the place it stands moved a little with the army's room; it now stops units sent to where that place was a moment ago. The older bots' replays of record were played again. Bot v3 against bot v2, 32 games: 12 ran their 40 minutes without a winner (5 before), Terran mirrors among them, with armies of Megabeasts (Siege Tanks and Goliaths, now 62 px across) standing off.
 - **Not done:** the templates' rectangles spread wider than the canvas (it pans); the free-form screen is unchanged and still offered.
 
+### The match server (2026-12-11)
+
+Henry: "Let's get you access to some CPU compute on Hetzner, I want rapider iteration on RTS bot and unit AI design". It's a rented server with 32 dedicated cores (a Hetzner CCX53 in Helsinki, about €0.86 an hour), which Henry chose over a 16-core one.
+
+- **Using it:** [`scripts/remote.sh`](scripts/remote.sh) copies this folder's tracked files there as they are (uncommitted changes too) and builds the tools; `run`, `bg`, `get` and `wait` run `tools` there. There are no GitHub credentials on it.
+- **Henry's rule:** "Turn it off between iterations though whenever you come back to me for input going forward." A stopped server still bills, so it's deleted (`hcloud server delete autorts-sim`) and made again when the work goes on: `hcloud server create --name autorts-sim --type ccx53 --location hel1 --image ubuntu-24.04 --ssh-key KEY --label project=autorts`, then `apt-get install build-essential pkg-config git rsync tmux` and rustup with the toolchain this machine has. That takes about three minutes.
+- **How fast:** 64 matches of bot v3 against bot v2 took 3 min 21 s there and 3 min 10 s on Henry's desktop, with the same result match for match. So it's a second desktop, not a faster one: what it buys is batches of a thousand matches running while the desktop does something else.
+
+### The league, and teams made to the points rules (2026-12-11)
+
+Henry's brief: "1. Design general unit and enemy-play AI that works with various teams, not just terran and zerg, not even mostly terran and zerg, I don't even know if terran and zerg matter. The goal of this game is to have human-designed teams with a wide variety of units. The AI should be powerful regardless of what units and buildings it's controlling. It should look like a pro playing StarCraft. With everything that entails. 2. Design new teams according to the team points balance rules. Inevitably, I believe this will lead to: 3. Break the team design balance rules, and then of course 4. Fix the team design balance rules. 5. (You can also picture this as a loop that now goes back to making the AI better since balance is no longer broken)". And: "You may make balance judgement calls yourself, just note them here." Everything in this section and the next two is Claude's, for Henry's review.
+
+- **The league** (`tools league`, [`crates/tools/src/league.rs`](crates/tools/src/league.rs)): every team against every team from both starts, with one bot on both sides or two bots against each other (`--bots A,B`; with `--same`, the same team on both sides, which is how two bots are compared). It prints won-lost-stalled for each pairing, each team's score with a stall counting half, how each team's economy went (gathered a minute, unspent, seconds blocked on supply, most workers, biggest army, units lost), and how far chance alone moves the total. Each stalled or lost match is listed as the command that plays it again, and `--save FILE` writes that match as a replay the game shows.
+- **How many matches it takes.** The same bot with the same team on both sides, 16 matches a team, came out at 53%, give or take 7. Four to eight matches a pairing can't tell a difference of ten points. The bot comparisons below are at 16 to 32 matches a team and say what chance alone does.
+- **Teams** (`tools teams`, [`crates/sim/src/teams.rs`](crates/sim/src/teams.rs)): a team is written as an outline ([`data/teams/outlines/`](data/teams/outlines/)), its units and buildings with their numbers and no costs. The tool sets every cost, supply and time to its minimum under the points rules and writes the faction ([`data/teams/`](data/teams/)). A test checks that each is within budget, breaks no rule and is up to date with its outline.
+- **The budget is 400 points** (Claude's choice). Terran and Zerg, as they are in `data/`, were 430 and 371 when draft 4 was first priced.
+- **Nine teams**, each made around one idea, so that between them they ask the bot for most of what the game has:
+
+| Team | The idea |
+|---|---|
+| Legion | A plain, rounded team to measure the others against: swords, bows, riders, a healer, a siege engine, a tower. |
+| Swarm | Numbers. Everything hatches at the Nest, three at a time; the worker is used up by what it builds; supply is a flying unit. |
+| Skyfleet | Nothing touches the ground, workers included. |
+| Tide | Its workers swim and its army crosses water and climbs cliffs. It mends fast. |
+| Shades | Unseen: units that walk in hidden, cloak in the air, or dig in. |
+| Covenant | Spells: slow and poison clouds, heals and shields, a spell that burns one target. All on energy. |
+| Bombard | Reach: mortars that can't hit anything close, and a gun that digs in and outranges everything. |
+| Titans | Few and huge. |
+| Raiders | Speed: units that shoot and back away, and the whole army climbs cliffs. |
+
+- **The first league, with bot v3** (220 matches, 30 minutes at most): Raiders 96%, Tide 81%, Bombard 78%, Covenant 70%, Legion 59%, Shades 50%, Titans 44%, Zerg 38%, Terran 22%, Swarm 8%, Skyfleet 5%. What it measured was mostly the bot. Skyfleet's workers gathered nothing: a wide or flying worker stopped short of its node for good, a bug in the sim, now fixed (reach grows with the unit's radius). Swarm sat blocked on supply for 328 seconds a match, since bot v3 buys supply at worker counts that suit Brood War. Bombard never had more than 16 workers. So the teams couldn't be compared until a bot could play them.
+
+### Bot v4: any team (2026-12-11 and 12)
+
+Bots v0 to v3 put their buildings up at worker counts that suit Brood War's prices, with fixed numbers of workers to a patch. Bot v4 (level 4; [`crates/bot/src/build/v4.rs`](crates/bot/src/build/v4.rs), and level 4 in [`tactics.rs`](crates/bot/src/tactics.rs)) has no number in it about a faction. It goes by the faction's own data and by what's in the bank. Bot v3 is frozen as the yardstick.
+
+- **Workers** never stop, up to as many as the nodes in reach keep busy: for a worker that takes it straight from the node, as many as the node allows; for one that carries loads back, as many as fit in a round trip.
+- **Supply** is bought ahead of need from whatever gives the most for its cost (a building, a unit, or main buildings if there's nothing else).
+- **How big an army** is the tactical layer's to say. It tries the enemy's whole army, as far as that's known, against this side's at home, counting what each could add in the time an attack takes to arrive. While that fight would be lost the army comes first; while it would be won, the economy does: workers, the buildings on the list, research, and the army gets what's left. A side that's behind in workers or bases as well keeps its workers going and matches the enemy's bases, since nothing but army from a smaller economy only loses more slowly.
+- **The enemy's army** is taken to be what's been seen of it and part of what there could be besides, going by the places it's been seen to have for making fighters and by what its workers could have gathered: a quarter of that with scouts on it, half without.
+- **The next building** goes on the list by what's short: something to make the army with, timed to be ready as the first base's workers run out of room, or at once if money's left over; energy once something that can be made costs it; a new main building when the workers have run out of room, or when making workers is what's holding the economy back; another place to make the army when more is coming in than the ones there are can spend; a building that opens up more of the army as soon as it costs no more than 12 seconds of what's coming in.
+- **Found along the way, and fixed:** a detector is built when the enemy's seen to hide; nothing is made against fliers for a team that has none; buildings are placed so as not to wall in the side's own wide units; workers come off energy when it piles up; a unit that's another unit's form (dug in, sieged) is counted and made.
+- **In the sim:** a worker ordered off its work is the last choice of builder (the bot's own pick used to be overruled by whichever worker was nearest).
+
+*Against bot v3, the same team on both sides* (32 matches a team, 20 minutes at most, the teams as they were under draft 4 of the points rules; won-lost-stalled):
+
+| Terran | Zerg | Legion | Swarm | Skyfleet | Tide | Shades | Covenant | Bombard | Titans | Raiders | All |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 9-4-19 | 14-10-8 | 31-1-0 | 26-4-2 | 32-0-0 | 20-12-0 | 12-19-1 | 18-14-0 | 28-1-3 | 31-1-0 | 32-0-0 | 253-66-33: **77%**, give or take 4 |
+
+What's true and not flattering:
+
+- **It isn't better with every team.** With Shades it loses to bot v3 more often than not, and with Covenant and Tide it's not far ahead. With Terran most matches run out the clock: both sides fill their supply and neither can break the other.
+- **What it knows of the enemy is the weak point.** Told the enemy army's true size in place of its own estimate, it scores 82% (Zerg 31-0-1 where it's 14-10-8). A different estimate (a quarter of the unseen always) scored 74%, and 47% head to head, so it was dropped. Its scouts see 50% to 80% of an army. Better scouting is the next thing to work on.
+- **More cleverness on top didn't help.** Five additions were tried one at a time (2026-12-12), bot v4 with the addition against bot v4 without, the same team on both sides, 16 matches a team over the eleven teams (24 over fourteen for the last):
+
+  | Tried | Won-lost-stalled | Score |
+  |---|---|---|
+  | Scouting: bolder scouts, a second one from eight fighters, scouts that keep watch on the enemy's army and go back to their own when it's attacked | 71-82-23 | 47% |
+  | Keeping the army together: reinforcements count as army once they reach it, and it doesn't stop to close up while it's being hit | 76-79-21 | 49% |
+  | Units that hide: a detector with the army from the first sign of one, and what hasn't been seen taken to be the hiding unit | 76-76-24 | 50% |
+  | A higher guess at the enemy's army before attacking, without a fresh look at it | 65-81-30 | 45% |
+  | Research bought by what it adds to the army for its cost, against the same money in units | 153-156-27 | 50% |
+
+  Chance alone moves each by 5 to 7 points, so none is a gain and none is in the bot. The scouting result is the surprising one, given that knowing the truth is worth 5 points. Why it didn't help isn't known yet.
+- **Is it "like a pro"?** The numbers can't say. `tools league --replay ... --save FILE` writes a match the game plays back, for Henry to watch.
+
 **The question this whole plan exists to answer:** is placing buildings and queueing units while the bot fights fun?
 
 ## Still open (from the design)

@@ -79,7 +79,7 @@ movement = [
 sight = 7.0
 sprite = "beetle1"
 supply = 1.0
-build_time = 5.7
+build_time = 5.8
 
 [unit.defenses]
 melee = 30.0
@@ -87,7 +87,7 @@ ranged = 30.0
 special = 0.0
 
 [unit.cost]
-matter = 56
+matter = 58
 
 [[unit.attack]]
 type = "melee"
@@ -283,7 +283,7 @@ time = 30.0
 levels = 2
 
 [building.research.cost]
-matter = 187
+matter = 201
 
 [[building.research.effects]]
 units = [
@@ -296,7 +296,7 @@ add = 8.0
 [[building]]
 id = "spout"
 name = "Spout"
-hp = 271.0
+hp = 285.0
 size = [
     2,
     2,
@@ -306,7 +306,7 @@ detection = true
 requires = ["shoal"]
 
 [building.cost]
-matter = 110
+matter = 117
 energy = 25
 
 [[building.attack]]

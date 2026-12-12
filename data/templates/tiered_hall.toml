@@ -604,11 +604,11 @@ empty = true
 [[building.research]]
 id = "research_2"
 name = "Research 2"
-time = 40.0
+time = 46.3
 
 [building.research.cost]
-matter = 431
-energy = 149
+matter = 723
+energy = 209
 
 [[building.research.effects]]
 units = ["unit_2"]
@@ -720,8 +720,8 @@ time = 60.0
 levels = 3
 
 [building.research.cost]
-matter = 100
-energy = 50
+matter = 201
+energy = 115
 
 [building.research.cost_per_level]
 matter = 75
@@ -903,10 +903,10 @@ empty = true
 [[building.research]]
 id = "research_10"
 name = "Research 10"
-time = 53.7
+time = 57.1
 
 [building.research.cost]
-matter = 835
+matter = 886
 energy = 170
 
 [[building.research.effects]]
@@ -925,7 +925,7 @@ name = "Research 11"
 time = 40.0
 
 [building.research.cost]
-matter = 301
+matter = 322
 energy = 100
 
 [[building.research.effects]]
@@ -967,12 +967,12 @@ empty = true
 [[building.research]]
 id = "research_12"
 name = "Research 12"
-time = 79.2
+time = 92.3
 requires = ["hall_iii"]
 
 [building.research.cost]
-matter = 1628
-energy = 490
+matter = 2180
+energy = 569
 
 [[building.research.effects]]
 units = ["unit_10"]

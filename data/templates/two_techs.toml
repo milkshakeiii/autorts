@@ -236,7 +236,7 @@ name = "Research 1"
 time = 63.0
 
 [building.research.cost]
-matter = 483
+matter = 723
 energy = 120
 
 [[building.research.effects]]
@@ -245,7 +245,7 @@ stat = "speed"
 add = 2.07
 
 [building.research.socket]
-max = 5.0
+max = 10.0
 about = "In Tech 1; improves Unit 1."
 empty = true
 
@@ -274,7 +274,7 @@ name = "Research 2"
 time = 63.0
 
 [building.research.cost]
-matter = 192
+matter = 277
 energy = 150
 
 [[building.research.effects]]
@@ -283,6 +283,6 @@ stat = "range"
 add = 1.0
 
 [building.research.socket]
-max = 10.0
+max = 15.0
 about = "In Tech 2; improves Unit 2."
 empty = true

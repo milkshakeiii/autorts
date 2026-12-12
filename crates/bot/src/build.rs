@@ -1024,9 +1024,6 @@ impl Builder {
     /// Research: whatever improves the army most for its cost, in a building
     /// that isn't busy.
     fn research(&mut self, g: &mut Game) {
-        if self.level >= 4 && self.alt && crate::knob("V4_RESEARCH", 0) == 1 {
-            return self.research4(g);
-        }
         let p = self.player;
         let mut best: Option<(f64, u32, String)> = None;
         for b in g.buildings.iter().filter(|b| b.owner == p && b.complete && b.active.is_empty() && b.queue.is_empty()) {
@@ -1048,42 +1045,6 @@ impl Builder {
         }
         if let Some((_, b, id)) = best {
             let _ = g.queue_research(b, &id);
-        }
-    }
-
-    /// Research, bought as an investment (level 4): one is worth having when
-    /// what it adds to the army there is, and to what two minutes of what's
-    /// coming in will make of the units it improves, is more than it costs.
-    /// The one that gains most for its cost is started if it can be paid
-    /// for; if it can't yet, its cost is kept back from the army.
-    fn research4(&mut self, g: &mut Game) {
-        const AHEAD: u64 = 120;
-        let p = self.player;
-        let total_share: f64 = self.plan.army.iter().map(|a| a.1 as f64).sum::<f64>().max(1.0);
-        let coming = (self.v4.income() * TICKS_PER_SECOND as u64 * AHEAD / 1000) as f64;
-        let mut best: Option<(f64, u32, String, Cost)> = None;
-        for b in g.buildings.iter().filter(|b| b.owner == p && b.complete && b.active.is_empty() && b.queue.is_empty()) {
-            let k = &g.building_kinds[b.kind];
-            if !k.trains.is_empty() && g.buildings.iter().filter(|o| o.owner == p && o.kind == b.kind && o.complete).count() < 2 {
-                continue;
-            }
-            for r in &k.research {
-                let Ok((_, _, cost)) = g.check_research(b.id, &r.id) else { continue };
-                let have: f64 = g.world.units.iter().filter(|u| u.owner == p && g.units[u.kind].gather.is_empty()).map(|u| crate::planner::worth(g, u.kind) as f64 * crate::planner::gain(g, u.kind, &r.id)).sum();
-                let will: f64 = self.plan.army.iter().map(|&(u, share)| coming * share as f64 / total_share * crate::planner::gain(g, u, &r.id)).sum();
-                let price = (cost.matter + cost.energy).max(1) as f64;
-                let value = (have + will) / price;
-                if value >= 1.0 && best.as_ref().is_none_or(|(v, ..)| value > *v) {
-                    best = Some((value, b.id, r.id.clone(), cost));
-                }
-            }
-        }
-        if let Some((_, b, id, cost)) = best {
-            if self.afford(g, cost) {
-                let _ = g.queue_research(b, &id);
-            } else {
-                self.reserve = Cost { matter: self.reserve.matter + cost.matter, energy: self.reserve.energy + cost.energy };
-            }
         }
     }
 

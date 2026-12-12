@@ -514,7 +514,8 @@ impl Game {
         if a.kind == AttackType::Melee {
             return a.range;
         }
-        a.range + tiles(self.bonus(owner, kind, Stat::Range))
+        // (Research takes it no further than the furthest an attack can reach.)
+        (a.range + tiles(self.bonus(owner, kind, Stat::Range))).min(tiles(crate::data::MOST_RANGE).max(a.range))
     }
 
     pub fn attack_damage(&self, owner: u8, kind: usize, a: &AttackRules) -> i64 {
@@ -553,12 +554,14 @@ impl Game {
         pct.max(0) as u32
     }
 
-    /// Defenses in tenths of a percent, after research and weakening.
+    /// Defenses in tenths of a percent, after research and weakening. Research
+    /// takes them no higher than the most a defense can be.
     pub fn unit_defenses(&self, id: u32, owner: u8, kind: usize) -> [i64; 3] {
         let add = (self.bonus(owner, kind, Stat::Defense) * 10.0).round() as i64;
         let (stacks, per, _, _) = self.fighters[&id].weaken;
         let d = self.combat_kinds[kind].defenses;
-        d.map(|v| (v + add - per * stacks as i64).clamp(0, 1000))
+        let most = (crate::data::MOST_DEFENSE * 10.0).round() as i64;
+        d.map(|v| ((v + add).min(most) - per * stacks as i64).clamp(0, most))
     }
 
     pub fn max_hp(&self, kind: usize) -> i64 {

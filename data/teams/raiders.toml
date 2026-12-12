@@ -275,7 +275,7 @@ name = "Far Shot"
 time = 30.0
 
 [building.research.cost]
-matter = 247
+matter = 258
 
 [[building.research.effects]]
 units = ["outrider"]

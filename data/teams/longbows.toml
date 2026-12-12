@@ -1,0 +1,178 @@
+# A designed team, made by `cargo run -p autorts-tools -- teams` from data/teams/outlines/longbows.toml.
+# Don't edit it by hand: change that, and make it again.
+
+[faction]
+name = "Longbows"
+
+[[unit]]
+id = "laborer"
+name = "Laborer"
+health = 45.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+sprite = "beetle1"
+supply = 1.0
+build_time = 12.0
+start_count = 4
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 60
+
+[[unit.attack]]
+type = "melee"
+damage = 4.0
+cooldown = 1.0
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "build"
+name = "Build"
+mode = "stays"
+buildings = [
+    "citadel",
+    "quarters",
+    "garrison",
+    "watchtower",
+]
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather matter"
+resource = "matter"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8.0
+time = 3.0
+
+[[unit]]
+id = "swordsman"
+name = "Swordsman"
+health = 120.0
+speed = 3.2
+movement = ["walk"]
+sight = 7.0
+sprite = "beetle1"
+supply = 0.5
+build_time = 3.0
+
+[unit.defenses]
+melee = 25.0
+ranged = 25.0
+special = 0.0
+
+[unit.cost]
+matter = 29
+
+[[unit.attack]]
+type = "melee"
+damage = 9.0
+cooldown = 0.9
+range = 0.5
+targets = "ground"
+
+[[unit]]
+id = "archer"
+name = "Archer"
+health = 45.0
+speed = 3.0
+movement = ["walk"]
+sight = 7.0
+sprite = "beetle1"
+supply = 1.5
+build_time = 10.7
+
+[unit.defenses]
+melee = 0.0
+ranged = 0.0
+special = 0.0
+
+[unit.cost]
+matter = 106
+
+[[unit.attack]]
+type = "ranged"
+damage = 9.0
+cooldown = 0.9
+range = 12.0
+targets = "both"
+
+[[building]]
+id = "citadel"
+name = "Citadel"
+hp = 1500.0
+size = [
+    4,
+    3,
+]
+sight = 10.0
+supply_provided = 10.0
+dropoff = [
+    "matter",
+    "energy",
+]
+trains = ["laborer"]
+start_count = 1
+
+[building.cost]
+matter = 120
+
+[[building]]
+id = "quarters"
+name = "Quarters"
+hp = 500.0
+size = [
+    3,
+    3,
+]
+sight = 8.0
+supply_provided = 8.0
+
+[building.cost]
+matter = 42
+
+[[building]]
+id = "garrison"
+name = "Garrison"
+hp = 1000.0
+size = [
+    4,
+    3,
+]
+sight = 8.0
+trains = [
+    "swordsman",
+    "archer",
+]
+
+[building.cost]
+matter = 40
+
+[[building]]
+id = "watchtower"
+name = "Watchtower"
+hp = 370.0
+size = [
+    2,
+    2,
+]
+sight = 8.0
+detection = true
+requires = ["garrison"]
+
+[building.cost]
+matter = 160
+energy = 25
+
+[[building.attack]]
+type = "ranged"
+damage = 9.0
+cooldown = 1.0
+range = 6.0
+targets = "both"

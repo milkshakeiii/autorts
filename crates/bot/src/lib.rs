@@ -105,19 +105,19 @@ impl Bot {
                 };
                 // (Bot v4x is bot v4 with whatever's being tried out switched
                 // on, `alt` in its two layers: for working on the bot. A change
-                // is tried against the bot without it, in the league.)
+                // is tried against the bot without it, in the league, and
+                // kept only if it wins there. With nothing being tried, the
+                // two are the same.)
                 let alt = name == "v4x";
-                // (An experiment: bot v4 with one of its layers at another level.)
-                let (blevel, tlevel) = if level >= 4 { (knob("V4_BUILDER", 4) as u8, knob("V4_TACTICS", 4) as u8) } else { (level, level) };
-                let plan = if blevel >= 4 { planner::plan4(g, faction) } else { planner::plan(g, faction, planner::Style::Full) };
+                let plan = if level >= 4 { planner::plan4(g, faction) } else { planner::plan(g, faction, planner::Style::Full) };
                 let mut tactics = Tactics::new(g, &intel, rng.next_u64());
                 tactics.scouting = true;
-                tactics.set_level(tlevel);
+                tactics.set_level(level);
                 tactics.alt = alt;
                 let mut builder = Builder::new(g, player, plan, rng.next_u64());
                 builder.alt = alt;
-                if blevel >= 1 {
-                    builder.set_level(g, blevel);
+                if level >= 1 {
+                    builder.set_level(g, level);
                     builder.set_mixed(true);
                 }
                 (Some(builder), Some(tactics), None)
@@ -232,10 +232,4 @@ impl Bot {
             }
         }
     }
-}
-
-/// A number to try out, from the environment: for working on the bot. (In a
-/// real match nothing's set, and it's the default.)
-pub(crate) fn knob(name: &str, default: u64) -> u64 {
-    std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
 }

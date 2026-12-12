@@ -160,7 +160,7 @@ movement = ["walk"]
 sight = 7.0
 sprite = "beetle2"
 supply = 2.0
-build_time = 19.4
+build_time = 19.5
 
 [unit.defenses]
 melee = 25.0
@@ -168,7 +168,7 @@ ranged = 25.0
 special = 10.0
 
 [unit.cost]
-matter = 194
+matter = 195
 
 [[unit.attack]]
 type = "melee"
@@ -290,7 +290,7 @@ time = 30.0
 levels = 2
 
 [building.research.cost]
-matter = 232
+matter = 255
 
 [[building.research.effects]]
 units = [
@@ -312,7 +312,7 @@ time = 30.0
 levels = 2
 
 [building.research.cost]
-matter = 187
+matter = 206
 
 [[building.research.effects]]
 units = [
@@ -371,7 +371,7 @@ matter = 40
 [[building]]
 id = "watchtower"
 name = "Watchtower"
-hp = 350.0
+hp = 339.0
 size = [
     2,
     2,
@@ -381,12 +381,12 @@ detection = true
 requires = ["garrison"]
 
 [building.cost]
-matter = 150
+matter = 144
 energy = 25
 
 [[building.attack]]
 type = "ranged"
-damage = 9.0
+damage = 8.0
 cooldown = 1.0
 range = 6.0
 targets = "both"

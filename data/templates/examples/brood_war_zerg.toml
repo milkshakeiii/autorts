@@ -554,14 +554,14 @@ about = "Brood War's Hatchery: trains Drone, Zergling, Hydralisk, Mutalisk, Quee
 [[building.research]]
 id = "burrow"
 name = "Burrow"
-time = 51.3
+time = 77.0
 
 [building.research.cost]
 matter = 100
-energy = 512
+energy = 769
 
 [building.research.socket]
-max = 45.0
+max = 60.0
 about = "Brood War's Burrow: unlocks Drone's Burrow, Zergling's Burrow, Hydralisk's Burrow, Defiler's Burrow."
 
 [[building.research]]
@@ -693,7 +693,7 @@ name = "Metabolic Boost"
 time = 63.0
 
 [building.research.cost]
-matter = 483
+matter = 723
 energy = 120
 
 [[building.research.effects]]
@@ -702,7 +702,7 @@ stat = "speed"
 add = 2.07
 
 [building.research.socket]
-max = 5.0
+max = 10.0
 about = "Brood War's Metabolic Boost: +2.07 speed for Zergling."
 
 [[building.research]]
@@ -712,7 +712,7 @@ time = 63.0
 requires = ["hive"]
 
 [building.research.cost]
-matter = 200
+matter = 297
 energy = 200
 
 [[building.research.effects]]
@@ -749,7 +749,7 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 202
+matter = 350
 energy = 100
 
 [building.research.cost_per_level]
@@ -770,7 +770,7 @@ stat = "damage"
 add = 3.0
 
 [building.research.socket]
-max = 15.0
+max = 40.0
 about = "Brood War's Melee Attacks (3 levels): +1 damage for Zergling and Broodling; +3 damage for Ultralisk."
 
 [[building.research]]
@@ -798,7 +798,7 @@ stat = "damage"
 add = 2.0
 
 [building.research.socket]
-max = 5.0
+max = 10.0
 about = "Brood War's Missile Attacks (3 levels): +1 damage for Hydralisk; +2 damage for Lurker (burrowed)."
 
 [[building.research]]
@@ -830,7 +830,7 @@ stat = "defense"
 add = 10.0
 
 [building.research.socket]
-max = 35.0
+max = 110.0
 about = "Brood War's Carapace (3 levels): +10% defense for Drone, Zergling, Hydralisk, Lurker, Lurker (burrowed), Defiler, Ultralisk and Broodling."
 
 [[building]]
@@ -857,7 +857,7 @@ name = "Muscular Augments"
 time = 63.0
 
 [building.research.cost]
-matter = 284
+matter = 410
 energy = 150
 
 [[building.research.effects]]
@@ -866,7 +866,7 @@ stat = "speed"
 add = 1.36
 
 [building.research.socket]
-max = 15.0
+max = 25.0
 about = "Brood War's Muscular Augments: +1.36 speed for Hydralisk."
 
 [[building.research]]
@@ -875,7 +875,7 @@ name = "Grooved Spines"
 time = 63.0
 
 [building.research.cost]
-matter = 192
+matter = 277
 energy = 150
 
 [[building.research.effects]]
@@ -884,7 +884,7 @@ stat = "range"
 add = 1.0
 
 [building.research.socket]
-max = 10.0
+max = 15.0
 about = "Brood War's Grooved Spines: +1 range for Hydralisk."
 
 [[building.research]]
@@ -927,8 +927,8 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 170
-energy = 170
+matter = 237
+energy = 237
 
 [building.research.cost_per_level]
 matter = 75
@@ -1019,11 +1019,11 @@ about = "Brood War's Queen's Nest: unlocks what requires it; 850 HP."
 [[building.research]]
 id = "spawn_broodling"
 name = "Spawn Broodling"
-time = 84.0
+time = 92.8
 
 [building.research.cost]
 matter = 100
-energy = 840
+energy = 928
 
 [building.research.socket]
 max = 15.0
@@ -1107,7 +1107,7 @@ name = "Anabolic Synthesis"
 time = 83.79
 
 [building.research.cost]
-matter = 385
+matter = 611
 energy = 200
 
 [[building.research.effects]]
@@ -1116,7 +1116,7 @@ stat = "speed"
 add = 1.9
 
 [building.research.socket]
-max = 60.0
+max = 120.0
 about = "Brood War's Anabolic Synthesis: +1.9 speed for Ultralisk."
 
 [[building.research]]
@@ -1125,7 +1125,7 @@ name = "Chitinous Plating"
 time = 83.79
 
 [building.research.cost]
-matter = 150
+matter = 225
 energy = 150
 
 [[building.research.effects]]
@@ -1134,7 +1134,7 @@ stat = "defense"
 add = 20.0
 
 [building.research.socket]
-max = 25.0
+max = 55.0
 about = "Brood War's Chitinous Plating: +20% defense for Ultralisk."
 
 [[building]]
@@ -1152,7 +1152,7 @@ requires = ["spawning_pool"]
 matter = 150
 
 [building.socket]
-max = 180.0
+max = 185.0
 about = "Brood War's Sunken Colony: ranged 40 every 1.34s at range 7, hits ground; 300 HP."
 
 [[building]]
@@ -1170,5 +1170,5 @@ requires = ["evolution_chamber"]
 matter = 150
 
 [building.socket]
-max = 75.0
+max = 80.0
 about = "Brood War's Spore Colony: ranged 15 every 0.63s at range 7, hits air; detects; 400 HP."

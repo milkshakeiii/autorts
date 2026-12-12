@@ -505,6 +505,39 @@ fn range_research_doesnt_lengthen_melee() {
     assert_eq!(g.attack_range(2, k, &a), before);
 }
 
+/// Points draft 5: research takes a defense no higher than the most a defense
+/// can be, so nothing is ever out of an attack's reach altogether. (Four
+/// researches of 25 each made a unit nothing could hurt.)
+#[test]
+fn research_takes_defenses_no_higher_than_the_most() {
+    let mut g = flat_game(30, 12);
+    let z = one(&mut g, 2, "zergling", (5, 5));
+    let k = g.world.unit(z).unwrap().kind;
+    for id in ["plate_1", "plate_2", "plate_3", "plate_4"] {
+        g.combat_kinds[k].research.push((id.into(), Stat::Defense, 25.0));
+        research(&mut g, 2, id);
+    }
+    let most = (crate::data::MOST_DEFENSE * 10.0).round() as i64;
+    assert_eq!(g.unit_defenses(z, 2, k), [most; 3]);
+    // So a hit still takes a tenth of what it would.
+    let before = hp(&g, z);
+    g.deal(Target::Unit(z), AttackType::Ranged, 10_000, &[]);
+    assert_eq!(before - hp(&g, z), 10_000 * (1000 - most) / 1000);
+}
+
+/// Points draft 5: research takes an attack no further than the furthest an
+/// attack can reach.
+#[test]
+fn research_takes_range_no_further_than_the_most() {
+    let mut g = flat_game(30, 12);
+    let m = one(&mut g, 1, "marine", (5, 5));
+    let k = g.world.unit(m).unwrap().kind;
+    let a = g.combat_kinds[k].attacks[0].clone();
+    g.combat_kinds[k].research.push(("far_sight".into(), Stat::Range, 50.0));
+    research(&mut g, 1, "far_sight");
+    assert_eq!(g.attack_range(1, k, &a), (crate::data::MOST_RANGE * TILE as f64) as i64);
+}
+
 #[test]
 fn research_raises_damage_range_and_speed() {
     let mut g = flat_game(30, 12);

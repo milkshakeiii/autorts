@@ -173,10 +173,10 @@ matter = 16
 [[building.research]]
 id = "keen_edge"
 name = "Keen Edge"
-time = 96.1
+time = 186.4
 
 [building.research.cost]
-matter = 961
+matter = 1864
 
 [[building.research.effects]]
 units = ["swordsman"]
@@ -186,10 +186,10 @@ add = 9.0
 [[building.research]]
 id = "heavy_plate"
 name = "Heavy Plate"
-time = 46.9
+time = 95.6
 
 [building.research.cost]
-matter = 469
+matter = 956
 
 [[building.research.effects]]
 units = ["swordsman"]
@@ -199,10 +199,10 @@ add = 20.0
 [[building.research]]
 id = "quick_march"
 name = "Quick March"
-time = 53.2
+time = 103.1
 
 [building.research.cost]
-matter = 531
+matter = 1030
 
 [[building.research.effects]]
 units = ["swordsman"]
@@ -212,10 +212,10 @@ add = 1.0
 [[building.research]]
 id = "broadheads"
 name = "Broadheads"
-time = 85.8
+time = 102.0
 
 [building.research.cost]
-matter = 858
+matter = 1020
 
 [[building.research.effects]]
 units = ["archer"]
@@ -225,10 +225,10 @@ add = 9.0
 [[building.research]]
 id = "long_bows"
 name = "Long Bows"
-time = 33.4
+time = 39.7
 
 [building.research.cost]
-matter = 333
+matter = 396
 
 [[building.research.effects]]
 units = ["archer"]
@@ -252,10 +252,10 @@ matter = 16
 [[building.research]]
 id = "razor_edge"
 name = "Razor Edge"
-time = 96.1
+time = 186.4
 
 [building.research.cost]
-matter = 961
+matter = 1864
 
 [[building.research.effects]]
 units = ["swordsman"]
@@ -265,10 +265,10 @@ add = 9.0
 [[building.research]]
 id = "tower_shields"
 name = "Tower Shields"
-time = 46.9
+time = 95.6
 
 [building.research.cost]
-matter = 469
+matter = 956
 
 [[building.research.effects]]
 units = ["swordsman"]
@@ -278,10 +278,10 @@ add = 20.0
 [[building.research]]
 id = "forced_march"
 name = "Forced March"
-time = 53.2
+time = 103.1
 
 [building.research.cost]
-matter = 531
+matter = 1030
 
 [[building.research.effects]]
 units = ["swordsman"]
@@ -291,10 +291,10 @@ add = 1.0
 [[building.research]]
 id = "bodkins"
 name = "Bodkins"
-time = 85.8
+time = 102.0
 
 [building.research.cost]
-matter = 858
+matter = 1020
 
 [[building.research.effects]]
 units = ["archer"]
@@ -304,10 +304,10 @@ add = 9.0
 [[building.research]]
 id = "quick_draw"
 name = "Quick Draw"
-time = 37.9
+time = 45.0
 
 [building.research.cost]
-matter = 378
+matter = 450
 
 [[building.research.effects]]
 units = ["archer"]
@@ -317,7 +317,7 @@ add = 40.0
 [[building]]
 id = "watchtower"
 name = "Watchtower"
-hp = 350.0
+hp = 370.0
 size = [
     2,
     2,
@@ -327,7 +327,7 @@ detection = true
 requires = ["garrison"]
 
 [building.cost]
-matter = 150
+matter = 160
 energy = 25
 
 [[building.attack]]

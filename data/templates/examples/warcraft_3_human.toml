@@ -586,11 +586,11 @@ about = "Warcraft III's Defend: the Footman turns away arrows (here, armor)."
 [[building.research]]
 id = "long_rifles"
 name = "Long Rifles"
-time = 40.0
+time = 46.3
 
 [building.research.cost]
-matter = 431
-energy = 149
+matter = 723
+energy = 209
 
 [[building.research.effects]]
 units = ["rifleman"]
@@ -697,8 +697,8 @@ time = 60.0
 levels = 3
 
 [building.research.cost]
-matter = 100
-energy = 50
+matter = 201
+energy = 115
 
 [building.research.cost_per_level]
 matter = 75
@@ -873,10 +873,10 @@ about = "Warcraft III's Workshop (needs a Keep and a Blacksmith): builds Flying 
 [[building.research]]
 id = "fragmentation_shards"
 name = "Fragmentation Shards"
-time = 53.7
+time = 57.1
 
 [building.research.cost]
-matter = 835
+matter = 886
 energy = 170
 
 [[building.research.effects]]
@@ -894,7 +894,7 @@ name = "Flying Machine Bombs"
 time = 40.0
 
 [building.research.cost]
-matter = 301
+matter = 322
 energy = 100
 
 [[building.research.effects]]
@@ -934,12 +934,12 @@ about = "Warcraft III's Gryphon Aviary (needs a Keep and a Lumber Mill): trains 
 [[building.research]]
 id = "storm_hammers"
 name = "Storm Hammers"
-time = 79.2
+time = 92.3
 requires = ["castle"]
 
 [building.research.cost]
-matter = 1628
-energy = 490
+matter = 2180
+energy = 569
 
 [[building.research.effects]]
 units = ["gryphon_rider"]

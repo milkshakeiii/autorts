@@ -99,7 +99,7 @@ movement = ["walk"]
 sight = 8.0
 sprite = "megabeast"
 supply = 2.0
-build_time = 18.5
+build_time = 18.6
 requires = ["quarry"]
 
 [unit.defenses]
@@ -264,7 +264,7 @@ name = "Thick Hide"
 time = 30.0
 
 [building.research.cost]
-matter = 172
+matter = 174
 
 [[building.research.effects]]
 units = [

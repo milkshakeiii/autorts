@@ -1,10 +1,15 @@
-//! Point costs: the team value rules, draft 4 (Claude's draft of Henry's
+//! Point costs: the team value rules, draft 5 (Claude's draft of Henry's
 //! 2026-12-06 rules, in `design/team-value-rules.md`).
 //!
 //! Every unit, building and research gets raw points from what it does. Its
 //! resource cost, supply, build time and tech depth bring them down, and a
 //! faction's team cost counts its items' points biggest first, each next one at
 //! 2/3 of the weight before. Every number is a lever, in `data/points.toml`.
+//!
+//! Draft 5 adds what the economy and the clock ask for, which points alone
+//! didn't hold (section 9 of the rules): a gatherer's own minimums
+//! (`gatherer_floors`), a research's minimum cost (the research loop in
+//! `report`), and how much a free-form team may start with (the start flags).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -212,6 +217,15 @@ fn finite(x: f64) -> f64 {
 
 // ---- Combat ----
 
+/// How many times tougher its defenses make a unit: 1 / (1 - defense), averaged
+/// over the three kinds of attack (draft 5). Until then it was 1 / (1 - the
+/// average defense), which is the same when the three are alike, and counts
+/// a unit that nothing but a special attack can hurt as three times as tough.
+pub fn toughness(d: &Defenses) -> f64 {
+    let one = |v: f64| 1.0 / (1.0 - v.clamp(0.0, crate::data::MOST_DEFENSE) / 100.0);
+    (one(d.melee) + one(d.ranged) + one(d.special)) / 3.0
+}
+
 /// The lab value of a unit fighting with one attack, before what it can hit.
 #[allow(clippy::too_many_arguments)]
 pub fn attack_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, a: &Attack, flies: bool, radius: f64, sight: f64, regen: f64) -> f64 {
@@ -222,8 +236,7 @@ pub fn attack_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, a: &At
             dps += damage / a.cooldown.max(*duration);
         }
     }
-    let mean_def = (defenses.melee + defenses.ranged + defenses.special) / 300.0;
-    let ehp = hp / (1.0 - mean_def);
+    let ehp = hp * toughness(defenses);
     let spd = if speed > 0.0 { speed } else { l.immobile_speed };
     let k = if melee { l.melee } else { l.ranged };
     let mut v = k.c + k.hp * ehp.ln() + k.dps * dps.ln() + k.spd * spd.ln();
@@ -594,12 +607,12 @@ pub fn apply_research(u: &Unit, r: &crate::data::Research, levels: u32) -> Unit 
         match e.stat {
             Stat::Damage => u.attacks.iter_mut().for_each(|a| a.damage += add),
             // Range research doesn't lengthen melee (Henry, 2026-12-09).
-            Stat::Range => u.attacks.iter_mut().filter(|a| a.kind != crate::data::AttackType::Melee).for_each(|a| a.range += add),
+            Stat::Range => u.attacks.iter_mut().filter(|a| a.kind != crate::data::AttackType::Melee).for_each(|a| a.range = (a.range + add).min(crate::data::MOST_RANGE.max(a.range))),
             Stat::Defense => {
                 let d = &mut u.defenses;
-                d.melee = (d.melee + add).min(90.0);
-                d.ranged = (d.ranged + add).min(90.0);
-                d.special = (d.special + add).min(90.0);
+                d.melee = (d.melee + add).min(crate::data::MOST_DEFENSE);
+                d.ranged = (d.ranged + add).min(crate::data::MOST_DEFENSE);
+                d.special = (d.special + add).min(crate::data::MOST_DEFENSE);
             }
             Stat::Speed => u.speed += add,
             Stat::Sight => u.sight += add,
@@ -1062,6 +1075,25 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
     // minimum isn't allowed, and rises to it).
     let paid_for: BTreeMap<String, f64> =
         items.iter().filter(|i| i.kind == Kind::Unit).map(|i| (i.id.clone(), (i.cost.total() as f64).max(i.discount.min_matter + i.discount.min_energy).max(1.0))).collect();
+    // How much more all of a unit's research adds together than each adds on
+    // its own (draft 5): research on one unit compounds, and two that raise
+    // the same defense more than compound. Each one's share of what they add
+    // together is in proportion to what it adds alone, and never less than
+    // that.
+    let every: Vec<(&crate::data::Research, u32)> = f.buildings.iter().flat_map(|b| b.research.iter()).map(|r| (r, r.levels.max(1))).collect();
+    let every_id: BTreeSet<&str> = every.iter().map(|(r, _)| r.id.as_str()).collect();
+    let mut together: BTreeMap<&str, f64> = BTreeMap::new();
+    for u in &f.units {
+        let (bc, ba, br) = unit_raw(l, &tree, &u.id, &none, &[]);
+        let (ac, aa, ar) = unit_raw(l, &tree, &u.id, &every_id, &every);
+        let all = (ac + aa + ar) - (bc + ba + br);
+        let mut alone = 0.0;
+        for (r, levels) in &every {
+            let (nc, na, nr) = unit_raw(l, &tree, &u.id, &[r.id.as_str()].into(), &[(*r, *levels)]);
+            alone += ((nc + na + nr) - (bc + ba + br)).max(0.0);
+        }
+        together.insert(u.id.as_str(), if alone > 0.01 { finite(all / alone).max(1.0) } else { 1.0 });
+    }
     for b in &f.buildings {
         for r in &b.research {
             let levels = r.levels.max(1);
@@ -1077,10 +1109,11 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
                 }
                 let (bc, ba, br) = unit_raw(l, &tree, &u.id, &none, &[]);
                 let (nc, na, nr) = unit_raw(l, &tree, &u.id, &researched, &[(r, levels)]);
-                let d = (nc + na + nr) - (bc + ba + br);
+                let share = together.get(u.id.as_str()).copied().unwrap_or(1.0);
+                let d = ((nc + na + nr) - (bc + ba + br)) * share;
                 if d > 0.01 {
                     raw += d;
-                    ab += (na - ba).max(0.0);
+                    ab += (na - ba).max(0.0) * share;
                     touched.push(u.id.clone());
                     // (A form goes by the unit it's a form of.)
                     let of = tree.form_of.iter().find(|(fid, _)| *fid == u.id).map_or(u.id.as_str(), |(_, of)| *of);
@@ -1311,18 +1344,26 @@ mod tests {
         // coming from its sprite (2026-12-11) a little more, and what's in play at the
         // start adds 60 to each. Draft 5 (2026-12-12) measures a worker's trip over
         // 5 tiles, and a research that costs less than its new minimum is no longer
-        // discounted for costing more than its points.
-        assert!((t.team_items - 357.4).abs() < 1.0, "Terran {}", t.team_items);
-        assert!((z.team_items - 316.0).abs() < 1.0, "Zerg {}", z.team_items);
+        // discounted for costing more than its points. It also counts toughness
+        // against each kind of attack on its own, and prices a unit's research
+        // together: Zerg's carapace and the Ultralisk's plating reach defenses of
+        // 80 between them, which is most of Zerg's 55 more. And it counts range
+        // past 9 tiles: the sieged Siege Tank's 12 is most of Terran's 33 more.
+        assert!((t.team_items - 390.7).abs() < 1.0, "Terran {}", t.team_items);
+        assert!((z.team_items - 370.5).abs() < 1.0, "Zerg {}", z.team_items);
         assert!((t.team_start - 60.0).abs() < 1e-9 && (z.team_start - 60.0).abs() < 1e-9);
         assert_eq!(t.team, t.team_items + t.team_start);
         let lurker = z.item(Kind::Unit, "lurker").unwrap();
         assert_eq!(lurker.depth, 4);
         assert_eq!(lurker.cost, Cost { matter: 185, energy: 65 });
         let tank = t.item(Kind::Unit, "siege_tank").unwrap();
-        assert!((tank.points - 107.0).abs() < 1.0, "{}", tank.points);
+        // (162 with its sieged form's 12 tiles of range counted, draft 5; 107
+        // counted as 9.)
+        assert!((tank.points - 162.1).abs() < 1.0, "{}", tank.points);
         let plating = t.item(Kind::Research, "ship_plating").unwrap();
-        assert!((plating.raw - 240.0).abs() < 1.0, "{}", plating.raw);
+        // (265 with the plating's and the Battlecruiser's other research counted
+        // together, draft 5; 240 on its own.)
+        assert!((plating.raw - 265.0).abs() < 1.0, "{}", plating.raw);
     }
 
     #[test]
@@ -1374,7 +1415,7 @@ mod tests {
         assert_eq!(rep.item(Kind::Unit, "marine").unwrap().starting, 0.0);
         let cc = rep.item(Kind::Building, "command_center").unwrap();
         assert!((cc.starting - l.start_share * cc.raw).abs() < 1e-6);
-        // The real SCV may start in play, at 15 combat points.
+        // The real SCV may start in play, at 16 combat points.
         assert!(scv.combat.round() <= l.start_combat_most, "{}", scv.combat);
         assert!(!scv.flags.iter().any(|f| matches!(f, Flag::FightsAtStart { .. })));
         // A price that's sky-high shrinks its own points, not its starting copies'.
@@ -1517,6 +1558,83 @@ mod tests {
         let again = report(&l, &dear, &rules);
         let d = &again.item(Kind::Research, &rid).unwrap().discount;
         assert!((d.min_matter + d.min_energy - want / 2.0).abs() <= 1.0, "{d:?}");
+    }
+
+    /// Draft 5: toughness counts against each kind of attack on its own. (By
+    /// the average of its defenses, a unit that melee and ranged attacks
+    /// couldn't hurt counted as three times as tough, and won 18 matches of
+    /// 18 against teams with little that's special.)
+    #[test]
+    fn lopsided_defenses_count_for_more_than_their_average() {
+        let even = Defenses { melee: 30.0, ranged: 30.0, special: 30.0 };
+        assert!((toughness(&even) - 1.0 / 0.7).abs() < 1e-9);
+        // The same average, all in two of the three.
+        let lopsided = Defenses { melee: 45.0, ranged: 45.0, special: 0.0 };
+        assert!(toughness(&lopsided) > toughness(&even));
+        // At the most a defense can be, two of three count seven times, where
+        // their average says two and a half.
+        let most = crate::data::MOST_DEFENSE;
+        let wall = Defenses { melee: most, ranged: most, special: 0.0 };
+        assert!((toughness(&wall) - 7.0).abs() < 1e-9, "{}", toughness(&wall));
+        // And nothing counts as out of reach: past the most, it's the most.
+        assert_eq!(toughness(&Defenses { melee: 100.0, ranged: 100.0, special: 100.0 }), toughness(&Defenses { melee: most, ranged: most, special: most }));
+    }
+
+    /// Draft 5: range counts all the way to the furthest an attack can reach.
+    /// (It stopped at 9 tiles, so reach past 9 was free, and a team of
+    /// 20-tile archers beat Legion and Raiders 12 times of 12.)
+    #[test]
+    fn range_counts_as_far_as_an_attack_can_reach() {
+        let l = Levers::standard();
+        let shot = |range: f64| Attack { range, ..Faction::parse(TERRAN_TOML).unwrap().unit("marine").unwrap().attacks[0].clone() };
+        let none = Defenses { melee: 0.0, ranged: 0.0, special: 0.0 };
+        let value = |range: f64| attack_value(&l, 40.0, &none, 3.0, &shot(range), false, 8.0, 7.0, 0.0);
+        let most = crate::data::MOST_RANGE;
+        assert!(value(most) > value(10.0) && value(10.0) > value(9.0));
+        assert_eq!(l.range_cap, most);
+        // And research takes it no further.
+        let f = Faction::parse(TERRAN_TOML).unwrap();
+        let marine = f.unit("marine").unwrap().clone();
+        let far = crate::data::Research { effects: vec![crate::data::ResearchEffect { units: vec!["marine".into()], stat: Stat::Range, add: 50.0 }], ..f.buildings.iter().flat_map(|b| b.research.iter()).next().unwrap().clone() };
+        assert_eq!(apply_research(&marine, &far, 1).attacks[0].range, most);
+    }
+
+    /// Draft 5: a unit's research is priced together. (Four researches that
+    /// each added 25 to every defense cost 629 matter apiece, priced one at
+    /// a time, and between them made an army nothing could hurt.)
+    #[test]
+    fn research_on_one_unit_is_priced_together() {
+        let l = Levers::standard();
+        let rules = Rules::parse(RULES_TOML).unwrap();
+        let mut f = crate::edit::minimal_kit();
+        let soldier = crate::edit::new_unit(&mut f);
+        let hall = f.buildings[0].id.clone();
+        let plate = |f: &mut Faction| {
+            let rid = crate::edit::new_research(f, &hall).unwrap();
+            let r = f.buildings.iter_mut().flat_map(|b| b.research.iter_mut()).find(|r| r.id == rid).unwrap();
+            r.effects = vec![crate::data::ResearchEffect { units: vec![soldier.clone()], stat: Stat::Defense, add: 30.0 }];
+            (r.cost, r.time, r.levels) = (Cost { matter: 1, energy: 0 }, 3.0, 1);
+            rid
+        };
+        let first = plate(&mut f);
+        let alone = report(&l, &f, &rules).item(Kind::Research, &first).unwrap().raw;
+        let second = plate(&mut f);
+        let third = plate(&mut f);
+        let rep = report(&l, &f, &rules);
+        let each: Vec<f64> = [&first, &second, &third].iter().map(|id| rep.item(Kind::Research, id).unwrap().raw).collect();
+        // Alike, so they share alike; and each is worth more beside the others
+        // than alone, since defenses of 90 are far more than three times 30.
+        assert!((each[0] - each[1]).abs() < 1e-6 && (each[1] - each[2]).abs() < 1e-6, "{each:?}");
+        assert!(each[0] > 2.0 * alone, "{} {alone}", each[0]);
+        // Between them they're what all three add to the unit.
+        let (bc, ba, br) = unit_raw(&l, &Tree::new(&f), &soldier, &BTreeSet::new(), &[]);
+        let all: Vec<(&crate::data::Research, u32)> = f.buildings.iter().flat_map(|b| b.research.iter()).map(|r| (r, 1)).collect();
+        let (ac, aa, ar) = unit_raw(&l, &Tree::new(&f), &soldier, &all.iter().map(|(r, _)| r.id.as_str()).collect(), &all);
+        let together = (ac + aa + ar) - (bc + ba + br);
+        assert!((each.iter().sum::<f64>() - together).abs() < 1e-6, "{each:?} {together}");
+        // Research that doesn't compound is priced as it was: one on its own
+        // is its own share.
+        assert!(alone > 0.0);
     }
 
     /// Draft 5: a free-form team starts with no more than the minimal kit

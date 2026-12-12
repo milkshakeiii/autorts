@@ -6,7 +6,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 
 ## Where it lives
 
-- **One folder per skin set:** `art/<set>/`, so far [`art/beetles/`](../art/beetles/) and [`art/dinosaurs/`](../art/dinosaurs/) (the raptor and its eye beam so far).
+- **One folder per skin set:** `art/<set>/`, so far [`art/beetles/`](../art/beetles/) and [`art/dinosaurs/`](../art/dinosaurs/) (the raptor and its eye beam, and the ostrich, so far).
 - **Each unit form** has five files:
   - `<name>.png`, the sheet;
   - `<name>.mask.png`, its colour regions;
@@ -53,6 +53,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
   - **main colour 1:** the green hide, light to dark.
   - **main colour 2:** the brown leather harness.
   - **kept:** outlines, the pale belly, the katana, the black scabbard (dark under any colour), the eyes and the open mouth.
+  - **The ostrich's** (`sheets.ostrich_regions`, *Claude's rules*): its scarf is the team band; the tan hide and its browner wings main colour 1; the dark reddish-brown bandolier strap main colour 2; kept, the outlines, the cream throat and belly, the bandolier's orange cartridges and the eye.
   - Projectiles' masks mark the team band only.
 
 ## The manifest
@@ -77,7 +78,7 @@ A TOML file, like the game's data in `data/`.
   - `apex`: how far above the cliff's top its arc peaks, in px. Without it, a jump rises just to the top.
   - `air_fps`: how many of its air frames show a second, so a taller arc hangs in the air. Without it, they play at its `fps`.
   - The Megabeast's has `apex = 16` and `air_fps = 5`. Henry: "can you add more 'up' to the arc? aka make it a taller arc?"
-- **Melee** has `strike`: the frame its hit lands, or a table by facing. The raptor's slash lands at frame 1 facing north and at 3 or 4 the other ways, where each facing's swish shows (*Claude's read*).
+- **Melee** has `strike`: the frame its hit lands, or a table by facing. The raptor's slash lands at frame 1 facing north and at 3 or 4 the other ways, where each facing's swish shows (*Claude's read*). The ostrich's kick lands at frame 3, the first its leg is out straight, and at 2 facing north, where its foot shows above its back (*Claude's read*).
 - **Ranged** has:
   - `projectile`: a projectile's name in the set;
   - `launch`: the frame the projectile leaves at, or a table by facing (the 2x2's horn leaves at frame 0, 1 or 2 depending on facing);

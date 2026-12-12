@@ -10,7 +10,8 @@ proposal: "Yes, do it".
 
     python sheets.py convert [UNIT ..]  # art/<set>/: each unit's forms and projectile (default all:
                                    # the beetle set's five forms and three projectiles, the dinosaur
-                                   # set's raptor), from where they were drawn (export_demo.unit_art)
+                                   # set's raptor and ostrich), from where they were drawn
+                                   # (export_demo.unit_art)
     python sheets.py check [UNIT ..]  # the sheets read back as the demo had the frames: the same
                                    # pixels, the ground point within a pixel
     python sheets.py preview NAME  # previews/sheet_<NAME>.png: a sheet x2 on a grid, each row named
@@ -44,18 +45,22 @@ MIRROR = {"north-west": "north-east", "west": "east", "south-west": "south-east"
 
 # The demo's units drawn from the beetle set's sheets: each one's ground form, its air form, and its
 # projectile; and its size, the set's slot (design/art.md: 1x1, 2x2 and 3x3, each for ground and air).
-# The dinosaur set's raptor (design/art.md, "A dinosaur skin set"): one form so far, and its eye beam.
+# The dinosaur set's raptor (design/art.md, "A dinosaur skin set"): one form so far, and its eye beam. Its
+# 1x1 ostrich: one form, and no projectile yet (its wing shot's bullets aren't drawn).
 FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "beetle2_air", "horn"),
-         "beetle1": ("beetle1", "beetle1_air", "stone"), "raptor": ("raptor", None, "beam")}
-SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2}
+         "beetle1": ("beetle1", "beetle1_air", "stone"), "raptor": ("raptor", None, "beam"),
+         "ostrich": ("ostrich", None, None)}
+SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1}
 # Each unit's skin set: its folder in art/.
-SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs"}
+SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs",
+          "ostrich": "dinosaurs"}
 TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle2": "The 2x2 beetle, the beetle set's 2x2 ground unit",
          "beetle2_air": "The 2x2 beetle's flying form, the beetle set's 2x2 air unit",
          "beetle1": "The 1x1 beetle, the beetle set's 1x1 ground unit",
          "beetle1_air": "The 1x1 beetle's flying form, the beetle set's 1x1 air unit",
-         "raptor": "The raptor with a katana, the dinosaur set's 2x2 ground unit"}
+         "raptor": "The raptor with a katana, the dinosaur set's 2x2 ground unit",
+         "ostrich": "The ostrich, the dinosaur set's 1x1 ground unit"}
 
 # The animation index (design/sprite-format.md), in sheet order, with the demo's names for them.
 GROUND = [("stand", "stand"), ("walk", "walk"), ("jump", "jump"), ("melee", "melee"), ("ranged", "attack"),
@@ -70,8 +75,10 @@ FPS = 10  # every timed animation, as the previews and the demo play them
 # 1x1's by Claude's read of where its stick comes down).
 STRIKE = 4
 # A unit whose hit lands at a different frame facing each way: the raptor's, where each facing's
-# swish shows (Claude's read); facing north its slash comes first.
-STRIKE_OF = {"raptor": {"S": 4, "SE": 3, "E": 4, "NE": 3, "N": 1}}
+# swish shows (Claude's read); facing north its slash comes first. The ostrich's, the first frame its kicking leg
+# is out straight (Claude's read); facing north the foot shows above its back a frame sooner.
+STRIKE_OF = {"raptor": {"S": 4, "SE": 3, "E": 4, "NE": 3, "N": 1},
+             "ostrich": {"S": 3, "SE": 3, "E": 3, "NE": 3, "N": 2}}
 
 # Where each animation came from, for the manifests.
 SOURCE = {
@@ -118,6 +125,14 @@ SOURCE = {
     ("raptor", "special"): "the war cry, PixMiniMax from text (north r3)",
     ("raptor", "work"): "the katana chop, PixMiniMax from text",
     ("raptor", "death"): "PixMiniMax from text (r2)",
+    ("ostrich", "stand"): "anim_ostrich.py's standing pictures, PixelLab's turns of Henry's pick g20_5 (north-east from the turn from his east)",
+    ("ostrich", "walk"): "PixelLab's walking template facing south, from text facing east (r3) and north (r2), and drawn back to its standing picture facing south-east and north-east",
+    ("ostrich", "jump"): "a jump in place, PixMiniMax from text (east r2)",
+    ("ostrich", "melee"): "the kick, PixMiniMax from text (south r4s2, north r5s2)",
+    ("ostrich", "ranged"): "the wing shot, PixMiniMax from text (north r2); its bullets aren't drawn yet",
+    ("ostrich", "special"): "the screech, PixMiniMax from text (north r2)",
+    ("ostrich", "work"): "pecking the ground, PixMiniMax from text",
+    ("ostrich", "death"): "PixMiniMax from text",
 }
 PROJECTILE = {
     "crystal": ("The Megabeast's crystal shot: crystal 3 tumbling, landing in impact 1 (projectile.py)",
@@ -136,8 +151,9 @@ REGIONS = {0: ("none", (0, 0, 0)), 1: ("team band", (40, 90, 255)), 2: ("main co
 # shell and the stripe should both be the team color. if an image happens to have no or almost no
 # shelltop showing, just leave it".
 SPOTS = {"beetle1", "beetle1_air"}
-# The dinosaur set's forms, whose masks are found by raptor_regions: hide and harness.
-HIDE = {"raptor"}
+# The dinosaur set's forms, whose masks are found by raptor_regions (the ostrich's by ostrich_regions): hide and
+# harness.
+HIDE = {"raptor", "ostrich"}
 # An icon: a square cut from the form's first standing (or flying) picture facing south, at its
 # size. Henry picked "A: front, 1:1" of the styles in previews/beetles_icon_options.png.
 ICON = 48
@@ -217,9 +233,37 @@ def raptor_regions(f: np.ndarray) -> np.ndarray:
     return out
 
 
+def ostrich_regions(f: np.ndarray) -> np.ndarray:
+    """The 1x1 ostrich's colour regions (REGIONS), by colour, by the dinosaur set's "1 skin, 2 gear" as the
+    raptor's (raptor_regions). Claude's rules, from its standing pictures' colours:
+    - 1, the team band: its scarf, the saturated blue (check.team_mask) and the paler blue along its edges;
+    - 2, main colour 1: the tan hide and its browner wings, light to dark (orange-yellow, hue 22 to 50,
+      saturation 0.33 to 0.72, not dark);
+    - 3, main colour 2: the dark reddish-brown bandolier strap (hue under 22, saturated, dark);
+    - the rest keeps its colour: the outlines, the cream throat and belly (pale, little colour), the bandolier's
+      orange cartridges (more saturated than the hide) and the eye."""
+    rgb = f[..., :3].astype(float) / 255
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+    d = np.maximum(mx - mn, 1e-6)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    op = opaque(f)
+    out = np.zeros(op.shape, np.uint8)
+    out[op & (h >= 22) & (h < 50) & (s >= 0.33) & (s < 0.72) & (mx >= 0.4)] = 2
+    out[op & ((h < 22) | (h >= 345)) & (s >= 0.6) & (mx >= 0.2) & (mx <= 0.6)] = 3
+    team = team_mask(f)
+    out[team] = 1
+    edge = ndimage.binary_dilation(team, structure=np.ones((3, 3))) & (out == 0) & (b == mx) & (s >= 0.15) & (mx >= 0.3)
+    out[edge] = 1
+    return out
+
+
 def regions_of(f: np.ndarray, name: str) -> np.ndarray:
     """A form's colour regions, by its set's rules."""
-    return raptor_regions(f) if name in HIDE else colour_regions(f, name in SPOTS)
+    if name in HIDE:
+        return ostrich_regions(f) if name == "ostrich" else raptor_regions(f)
+    return colour_regions(f, name in SPOTS)
 
 
 def set_of(name: str) -> str:

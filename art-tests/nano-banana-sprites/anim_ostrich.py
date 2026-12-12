@@ -389,6 +389,7 @@ USE["ranged"]["north"] = USE["special"]["north"] = USE["jump"]["east"] = "r2"
 # the same with a dark foot; r4s1 and r4s2 twist the body; r5s1 kicks out to the left before and after the foot
 # shows above its back. Claude's picks, for Henry to judge in motion: r4s2 facing south, r5s2 facing north.
 USE["melee"]["south"], USE["melee"]["north"] = "r4s2", "r5s2"
+# Henry, of those picks: "My picks pass" (the kick in all eight facings, gif melee). So all six actions pass.
 # Henry, of the walk in all eight facings (gif walk): "Walk passes".
 DRAWN_AS: dict = {}
 GIFS = {"walk": ("walk: south the template, east and north from text, the diagonals back to their standing pictures",

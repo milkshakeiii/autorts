@@ -141,7 +141,13 @@ UNITS = {
 # set's 2x2 raptor, each animation as Henry passed it (design/art.md, "A dinosaur skin set";
 # anim_raptor.py's USE), its hand outlined facing south-east. Its feet are its lowest pixels standing
 # in every facing, so no tail facing north.
-SHEET_ONLY = {"raptor": dict(size=2, tail_north=False, made="raptor", shot="beam")}
+# The 1x1 ostrich, each animation as Henry passed it (design/art.md; anim_ostrich.py's USE), with no projectile
+# yet. Its feet are its lowest pixels standing in every facing too. Facing south-east its stride is given
+# (Claude's measure): measure_stride matched its long legs onto themselves 10 to 16 px up the picture in half the
+# pairs of frames, for 6.83 px a frame, where the other half moved 2 to 3.6 px; its north-east walk, measured
+# alone, moves 3.16 (2.2 to 4.1 in every pair), so south-east takes that, and north-east south-east's, as ever.
+SHEET_ONLY = {"raptor": dict(size=2, tail_north=False, made="raptor", shot="beam"),
+              "ostrich": dict(size=1, tail_north=False, made="ostrich", shot=None, stride={"south-east": 3.16})}
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
@@ -260,6 +266,16 @@ def raptor_made(facing: str) -> tuple[np.ndarray, list[np.ndarray], list[np.ndar
     acts = {name: (ar.drawn(kind, facing), False) for name, kind in
             (("attack", "ranged"), ("melee", "melee"), ("special", "special"), ("work", "work"), ("death", "death"))}
     return ar.standing(facing), ar.drawn("walk", facing), ar.drawn("jump", facing), acts
+
+
+def ostrich_made(facing: str) -> tuple[np.ndarray, list[np.ndarray], list[np.ndarray], dict]:
+    """The 1x1 ostrich facing one of the made facings, as raptor_made has the raptor: each animation the draw
+    anim_ostrich.py's USE picks, all drawn by PixelLab from the standing picture (facing south-east and north-east
+    the walk drawn back to it), and placed where that picture fits them."""
+    import anim_ostrich as ao
+    acts = {name: (ao.drawn(kind, facing), False) for name, kind in
+            (("attack", "ranged"), ("melee", "melee"), ("special", "special"), ("work", "work"), ("death", "death"))}
+    return ao.standing(facing), ao.drawn("walk", facing), ao.drawn("jump", facing), acts
 
 
 # The flying form's animations, by the names the demo knows them: the passed clips (anim_beetle2.py's
@@ -441,11 +457,12 @@ def unit_art(unit: str, cfg: dict) -> dict:
     on_stand: dict[str, bool] = {}  # facing -> whether its jump is drawn on the standing picture's canvas
     for facing in MADE:
         tail = cfg["tail_north"] and facing == "north"
-        if cfg.get("made") in ("beetle2", "beetle1", "raptor"):
+        if cfg.get("made") in ("beetle2", "beetle1", "raptor", "ostrich"):
             stand, walk, jump, acts = {"beetle2": beetle2_made, "beetle1": beetle1_made,
-                                       "raptor": raptor_made}[cfg["made"]](facing)
+                                       "raptor": raptor_made, "ostrich": ostrich_made}[cfg["made"]](facing)
             made[facing] = (stand, walk, jump, tail, acts)
-            s = measure_stride(walk, facing) if facing not in ("north", "north-east") else None
+            s = cfg.get("stride", {}).get(facing) or (
+                measure_stride(walk, facing) if facing not in ("north", "north-east") else None)
             if s:
                 strides[facing] = s
             elif facing not in ("north", "north-east"):

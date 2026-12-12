@@ -373,6 +373,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - Drawn twice (6 generations; the guard is now held by half of what the account started with, 1386, at 1380 used). *Claude's pick:* seed 1, which holds the wings forward a frame longer, as the rig does; in both, the wingtips meet ahead of the legs in frames 3 and 4, the feet showing behind them. The draw before is kept as `east_v2`.
         - Before and after: [`pterosaur_rig_work_east.gif`](../art-tests/nano-banana-sprites/previews/pterosaur_rig_work_east.gif), and [`pterosaur_rig_work_drawn.gif`](../art-tests/nano-banana-sprites/previews/pterosaur_rig_work_drawn.gif) rebuilt.
         - *Claude's measure:* the crest lands within 3 px of the rig's; the harness reads 4 to 5 px higher than the rig's at the top of the flap, partly covered by the wings. No orange.
+      - **Henry:** "It passes". So all four actions pass in every facing.
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

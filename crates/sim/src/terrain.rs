@@ -9,8 +9,7 @@
 //! Positions are fixed-point: [`SUB`] sub-pixels per world pixel, so every step of
 //! the simulation is whole-number arithmetic and repeats exactly.
 
-use std::cmp::Reverse;
-use std::collections::{BinaryHeap, VecDeque};
+use std::collections::VecDeque;
 
 use crate::map::{Map, TILE_PX, Tile};
 
@@ -142,6 +141,11 @@ pub struct Layer {
     heights: Vec<u8>,
     /// Climbers and fliers go over walls.
     over_walls: bool,
+    /// For each open tile, which of the eight steps from it are allowed
+    /// (`step_ok`): a bit each, in the order of `NEIGHBOURS`. It's what making a
+    /// flow field spends its time asking, so it's worked out once, the first
+    /// time a flow field is wanted on this layer.
+    steps: std::sync::OnceLock<Vec<u8>>,
 }
 
 impl Layer {
@@ -178,7 +182,28 @@ impl Layer {
                 .map(|(x, y)| (-clear..=clear).all(|dy| (-clear..=clear).all(|dx| at(x + dx, y + dy) && crossable(x, y, x + dx, y + dy))))
                 .collect()
         };
-        Layer { mask, clear, w, h, open, heights, over_walls }
+        Layer { mask, clear, w, h, open, heights, over_walls, steps: std::sync::OnceLock::new() }
+    }
+
+    fn steps(&self) -> &[u8] {
+        self.steps.get_or_init(|| {
+            let mut steps = vec![0u8; (self.w * self.h) as usize];
+            for y in 0..self.h {
+                for x in 0..self.w {
+                    if !self.open(x, y) {
+                        continue;
+                    }
+                    let mut allowed = 0u8;
+                    for (k, &(dx, dy, _)) in NEIGHBOURS.iter().enumerate() {
+                        if step_ok(self, x, y, dx, dy) {
+                            allowed |= 1 << k;
+                        }
+                    }
+                    steps[self.idx(x, y)] = allowed;
+                }
+            }
+            steps
+        })
     }
 
     /// Whether a unit can step straight between two neighbouring tiles without a
@@ -292,31 +317,58 @@ pub fn step_ok(layer: &Layer, x: i32, y: i32, dx: i32, dy: i32) -> bool {
 }
 
 /// A flow field: for every tile, the cost of the cheapest path to the goal.
+///
+/// (Worked out from the goal outward, nearest tiles first. A step costs 10 or
+/// 14, so the tiles still to be gone out from are never more than 14 apart in
+/// cost: they're kept in a ring of fifteen lists, one for each cost, and no
+/// sorting is needed. With each tile's allowed steps looked up and not worked
+/// out again, a field takes a few times less to make than it did with a
+/// sorted queue. The costs come out the same: the cheapest path's cost is
+/// what it is, whatever order the tiles are gone through in.)
 pub fn flow_field(layer: &Layer, goal: (i32, i32)) -> Vec<u32> {
     let mut dist = vec![FAR; (layer.w * layer.h) as usize];
     if !layer.open(goal.0, goal.1) {
         return dist;
     }
-    let mut heap = BinaryHeap::new();
-    dist[layer.idx(goal.0, goal.1)] = 0;
-    heap.push(Reverse((0u32, goal.1, goal.0)));
-    while let Some(Reverse((d, y, x))) = heap.pop() {
-        if d > dist[layer.idx(x, y)] {
-            continue;
-        }
-        for &(dx, dy, c) in &NEIGHBOURS {
-            // Paths are searched from the goal outward; a step is allowed both ways.
-            if !step_ok(layer, x, y, dx, dy) {
-                continue;
+    const RING: usize = 15;
+    let steps = layer.steps();
+    let to: [i32; 8] = NEIGHBOURS.map(|(dx, dy, _)| dy * layer.w + dx);
+    let mut ring: [Vec<u32>; RING] = Default::default();
+    let start = layer.idx(goal.0, goal.1);
+    dist[start] = 0;
+    ring[0].push(start as u32);
+    let mut waiting = 1usize;
+    let mut d = 0u32;
+    while waiting > 0 {
+        let slot = d as usize % RING;
+        if !ring[slot].is_empty() {
+            // (Nothing's added to this list while it's gone through: a step
+            // on from here costs 10 or 14, never a multiple of 15.)
+            let mut tiles = std::mem::take(&mut ring[slot]);
+            waiting -= tiles.len();
+            for &tile in &tiles {
+                // (Reached more cheaply since it was listed: done already.)
+                if dist[tile as usize] != d {
+                    continue;
+                }
+                let allowed = steps[tile as usize];
+                for (k, &(_, _, c)) in NEIGHBOURS.iter().enumerate() {
+                    if allowed & (1 << k) == 0 {
+                        continue;
+                    }
+                    let next = (tile as i32 + to[k]) as usize;
+                    let nd = d + c;
+                    if nd < dist[next] {
+                        dist[next] = nd;
+                        ring[nd as usize % RING].push(next as u32);
+                        waiting += 1;
+                    }
+                }
             }
-            let (nx, ny) = (x + dx, y + dy);
-            let nd = d + c;
-            let i = layer.idx(nx, ny);
-            if nd < dist[i] {
-                dist[i] = nd;
-                heap.push(Reverse((nd, ny, nx)));
-            }
+            tiles.clear();
+            ring[slot] = tiles;
         }
+        d += 1;
     }
     dist
 }
@@ -349,6 +401,77 @@ pub fn field_at(layer: &Layer, field: &[u32], tx: i32, ty: i32) -> u32 {
 mod tests {
     use super::*;
     use crate::map::DEMO_MAP;
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+
+    /// The flow field as it was made until 2026-12-12, with a sorted queue: to
+    /// check the quicker way against.
+    fn flow_field_with_a_sorted_queue(layer: &Layer, goal: (i32, i32)) -> Vec<u32> {
+        let mut dist = vec![FAR; (layer.w * layer.h) as usize];
+        if !layer.open(goal.0, goal.1) {
+            return dist;
+        }
+        let mut heap = BinaryHeap::new();
+        dist[layer.idx(goal.0, goal.1)] = 0;
+        heap.push(Reverse((0u32, goal.1, goal.0)));
+        while let Some(Reverse((d, y, x))) = heap.pop() {
+            if d > dist[layer.idx(x, y)] {
+                continue;
+            }
+            for &(dx, dy, c) in &NEIGHBOURS {
+                if !step_ok(layer, x, y, dx, dy) {
+                    continue;
+                }
+                let (nx, ny) = (x + dx, y + dy);
+                let nd = d + c;
+                let i = layer.idx(nx, ny);
+                if nd < dist[i] {
+                    dist[i] = nd;
+                    heap.push(Reverse((nd, ny, nx)));
+                }
+            }
+        }
+        dist
+    }
+
+    /// The quicker way of making a flow field gives the field the old way
+    /// gave, tile for tile: on the demo map, for walkers, climbers, swimmers,
+    /// fliers and wide units, with and without buildings in the way, to goals
+    /// all over the map (open or not).
+    #[test]
+    fn a_flow_field_comes_out_as_it_always_did() {
+        let map = Map::parse(DEMO_MAP).unwrap();
+        let (w, h) = (map.width() as i32, map.height() as i32);
+        // Some buildings' worth of blocked tiles, scattered.
+        let mut blocked = vec![false; (w * h) as usize];
+        let mut seed = 12345u64;
+        let mut next = |n: i32| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 33) % n as u64) as i32
+        };
+        for _ in 0..60 {
+            let (x, y, bw, bh) = (next(w - 4), next(h - 4), 2 + next(3), 2 + next(3));
+            for ty in y..(y + bh).min(h) {
+                for tx in x..(x + bw).min(w) {
+                    blocked[(ty * w + tx) as usize] = true;
+                }
+            }
+        }
+        let mut fields = 0;
+        for mask in [WALK, WALK | SWIM, WALK | CLIMB, FLY] {
+            for clear in [0, 1, 2] {
+                for blocked in [None, Some(blocked.as_slice())] {
+                    let layer = Layer::with_blocked(&map, mask, clear, blocked);
+                    for _ in 0..25 {
+                        let goal = (next(w), next(h));
+                        assert_eq!(flow_field(&layer, goal), flow_field_with_a_sorted_queue(&layer, goal), "mask {mask} clear {clear} goal {goal:?}");
+                        fields += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(fields, 600);
+    }
 
     #[test]
     fn isqrt_matches_the_integer_square_root() {

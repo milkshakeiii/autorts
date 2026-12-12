@@ -182,8 +182,11 @@ USE = {"walk": {"*": "", "south-east": "r4", "east": "r3", "north-east": "r5", "
 # stand_s2 looks slightly more SE-like, let's use that one". So south-east walks stand s2, drawn back to its standing
 # picture ("loop:<name>", from LOOPS).
 USE["walk"]["south-east"] = "loop:stand_s2"
+# Henry, of the north-east walks from turn 1: "turnb_s3". So north-east walks turnb s3, drawn back to turn 1.
+USE["walk"]["north-east"] = "loop:turnb_s3"
 DRAWN_AS: dict = {}
-GIFS = {"walk": ("walk: south the template, the rest from text", 0, 3)}
+GIFS = {"walk": ("walk: south the template, east and north from text, the diagonals back to their standing pictures",
+                 0, 3)}
 
 
 def _body(unit: str, kind: str, mode: str, tag: str = "") -> dict:

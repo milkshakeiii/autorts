@@ -8,8 +8,9 @@ raptor's beam's white core and team blues (beam_raptor.py), so the game recolour
     python pellet_ostrich.py mock     # previews/ostrich_pellet_options.gif: each look at two speeds, the ostrich
                                       # facing south-east firing a burst at a 1x1 beetle, a tick a frame
 
-The pellets leave its wing tips, one each frame its wings jolt pointed (FIRE), the two wings by turns, and fly
-straight to STRIKE_HEIGHT px above the target's spot, where each flashes a small spark.
+The pellets leave its wing tips, one a tick while its wings jolt pointed (FIRE), the two wings by turns, and fly
+straight to STRIKE_HEIGHT px above the target's spot, scattered within SPREAD px of it, where each flashes a small
+spark.
 """
 from __future__ import annotations
 
@@ -36,11 +37,18 @@ LOOKS = {
     "3 px glow": [[TEAM, PALE, TEAM], [PALE, WHITE, PALE], [TEAM, PALE, TEAM]],
     "4 px round": [[_, TEAM, TEAM, _], [TEAM, WHITE, WHITE, TEAM], [TEAM, WHITE, WHITE, TEAM], [_, TEAM, TEAM, _]],
 }
-# How fast they fly, in px a tick (24 a second), *Claude's numbers*: the 1x1 beetle's stone's 20, and slower.
-SPEEDS = {"12 px a tick": 12, "20 px a tick, the stone's": 20}
-# The frames its wings jolt, pointed, in every facing (*Claude's read* of the wing shot as Henry passed it): one
-# pellet each, the two wings by turns, the first wing first.
+# Henry, of the first mock-ups (12 and 20 px a tick, a pellet a frame, all at the strike spot): "more pellets,
+# slightly wider spread, faster moving". So a pellet a tick, scattered, faster.
+# How fast they fly, in px a tick (24 a second), *Claude's numbers*: faster than the 1x1 beetle's stone's 20.
+SPEEDS = {"24 px a tick": 24, "32 px a tick": 32}
+# The frames its wings jolt, pointed, in every facing (*Claude's read* of the wing shot as Henry passed it): a
+# pellet each tick of them, 12 a burst, the two wings by turns, the first wing first, each from its wing's tip in
+# the frame showing then.
 FIRE = (1, 2, 3, 4, 5)
+# How far from the strike spot a pellet may strike, in px (*Claude's number*): about half a 1x1 beetle's circle,
+# so most still strike its body. Here a fixed scatter (SCATTER_SEED); the game would scatter them itself.
+SPREAD = 5
+SCATTER_SEED = 3
 # Each wing's end in the sheet's cells (art/dinosaurs/ostrich.png), by facing, *Claude's read* of the wing shot:
 # a box (x0, y0, x1, y1) holding it in every frame of FIRE, and the way it points on the picture; the tip is the
 # box's opaque pixel furthest that way. Facing south one wing points to the picture's right and the other is raised
@@ -77,16 +85,28 @@ def tip(f: np.ndarray, box: tuple[int, int, int, int], way: tuple[int, int]) -> 
 
 
 def launches(s: np.ndarray, m: dict, facing: str) -> list[tuple[int, int, float, float]]:
-    """Each pellet of a burst: (frame, wing, x, y), its tip in that frame's cell."""
+    """Each pellet of a burst: (tick, wing, x, y), its wing's tip in the cell showing at that tick."""
     fi = B.FACINGS.index(facing)
+    first = -(-FIRE[0] * TICKS_PER_SECOND // 10)
     out = []
-    for n, k in enumerate(FIRE):
+    t = first
+    while int(t * 10 / TICKS_PER_SECOND) <= FIRE[-1]:
+        k = int(t * 10 / TICKS_PER_SECOND)
         f = B.cell(s, m, m["ranged"]["row"] + fi, k)
-        w = n % 2
+        w = (t - first) % 2
         p = tip(f, *WINGS[facing][w])
         if p:
-            out.append((k, w, *p))
+            out.append((t, w, *p))
+        t += 1
     return out
+
+
+def scatter(n: int) -> np.ndarray:
+    """n points spread evenly over a disc SPREAD px across, in a fixed shuffled order."""
+    rng = np.random.default_rng(SCATTER_SEED)
+    r = SPREAD * np.sqrt(rng.random(n))
+    a = rng.random(n) * 2 * np.pi
+    return np.stack([r * np.cos(a), r * np.sin(a)], 1)
 
 
 def mock(k: int = 3) -> Path:
@@ -104,9 +124,9 @@ def mock(k: int = 3) -> Path:
     bx0 = it[0] - (beetle.shape[1] - 1 - bm["point"][0])
     hit = np.array([bx0 + beetle.shape[1] - 1 - (bxs.min() + bxs.max()) / 2, it[1] - STRIKE_HEIGHT], float)
     shots = []
-    for frame, _w, x, y in launches(os_, om, "SE"):
-        at = -(-frame * TICKS_PER_SECOND // 10)
-        shots.append((at, np.array([me[0] - om["point"][0] + x, me[1] - om["point"][1] + y], float)))
+    burst = launches(os_, om, "SE")
+    for (at, _w, x, y), off in zip(burst, scatter(len(burst))):
+        shots.append((at, np.array([me[0] - om["point"][0] + x, me[1] - om["point"][1] + y], float), hit + off))
     attack_ticks = int(len(ranged) * TICKS_PER_SECOND / 10)
     ticks = attack_ticks + 12
     font = ImageFont.truetype("arial.ttf", 15)
@@ -128,25 +148,25 @@ def mock(k: int = 3) -> Path:
                 B.stamp(img, beetle, it, tuple(bm["point"]), flip=True)
                 f = ranged[int(t * 10 / TICKS_PER_SECOND)] if t < attack_ticks else stand
                 B.stamp(img, f, me, tuple(om["point"]))
-                for at, p0 in shots:
+                for at, p0, p1 in shots:
                     s = t - at
                     if s < 0:
                         continue
-                    dist = float(np.hypot(*(hit - p0)))
+                    dist = float(np.hypot(*(p1 - p0)))
                     gone = s * SPEEDS[sp]
                     if gone < dist:
-                        p = p0 + (hit - p0) * gone / dist
+                        p = p0 + (p1 - p0) * gone / dist
                         B.stamp(img, pel, (int(round(p[0])), int(round(p[1]))), mid)
                     elif s - int(np.ceil(dist / SPEEDS[sp])) < 2:
                         sk = B.spark([WHITE, TEAM], s - int(np.ceil(dist / SPEEDS[sp])))
-                        B.stamp(img, sk, (int(round(hit[0])), int(round(hit[1]))), (2, 2))
+                        B.stamp(img, sk, (int(round(p1[0])), int(round(p1[1]))), (2, 2))
                 im = Image.fromarray(img, "RGBA").convert("RGB").resize((W * k, H * k), Image.NEAREST)
                 out.paste(im, (side + j * (W * k + pad), head + i * (H * k + pad)))
         frames.append(out)
     p = HERE / "previews" / "ostrich_pellet_options.gif"
     ck.save_gif(frames, p, 1000 // TICKS_PER_SECOND)
-    print(p, frames[0].size, f"{ticks} ticks; tips", [(at, tuple(np.round(p0, 1))) for at, p0 in shots],
-          "hit", tuple(hit))
+    print(p, frames[0].size, f"{ticks} ticks, {len(shots)} pellets; tips",
+          [(at, tuple(float(v) for v in np.round(p0, 1))) for at, p0, _ in shots], "hit", tuple(float(v) for v in hit))
     return p
 
 

@@ -276,6 +276,10 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - **Two speeds** (*Claude's numbers*): 12 px a tick, and the stone's 20 (24 ticks a second).
       - **A pellet each frame its wings jolt pointed,** frames 1 to 5 in every facing (*Claude's read*), the two wings by turns, so five a burst. Each leaves its wing's tip in that frame, found as the furthest pixel of a box round the wing's end (`WINGS`, *Claude's read*). Facing south one wing points to the picture's right and the other is raised at its left side; facing north both are raised beside its neck.
       - **Each strikes** 12 px above its target's spot, the beam's height, with the beam's small spark (a plus, then a cross).
+    - **Henry, of those:** "more pellets, slightly wider spread, faster moving". So the same mock-up, redrawn:
+      - **A pellet a tick** while its wings jolt pointed, 12 a burst where there were 5, the wings still by turns, each from its wing's tip in the frame showing then.
+      - **Scattered** within 5 px of the strike spot (*Claude's number*: about half a 1x1 beetle's circle, so most still strike its body), where all struck the one spot. The mock-up's scatter is fixed; the game would scatter them itself.
+      - **Faster:** 24 and 32 px a tick (*Claude's numbers*), against the stone's 20.
     - **Its kick lands** at frame 3, the first its leg is out straight, and at 2 facing north (*Claude's read*).
     - **Its stride facing south-east is given** (*Claude's measure*): the measure matched its long legs onto themselves 10 to 16 px up the picture in half the pairs of frames, for 6.83 px a frame. Its north-east walk, measured alone, moves 3.16, so south-east takes that.
 - **What to check early** (*Claude's notes*):

@@ -8,7 +8,8 @@ since all flying units do in this RTS". Its flying loop, also its idle, is drawn
 1 generation a facing, the text saying where it faces facing north and south.
 
     python air_pterosaur.py draw KIND.. [DIR ..]  # PixMiniMax from TEXT: OUT/<kind>/<facing>/<k>.png
-    python air_pterosaur.py gif KIND              # previews/pterosaur_<kind>.gif: all eight facings at 10 fps
+    python air_pterosaur.py tries KIND SEED.. [DIR ..]  # KIND again, a try for each seed: OUT/<kind>_s<seed>/
+    python air_pterosaur.py gif FOLDER            # previews/pterosaur_<folder>.gif: all eight facings at 10 fps
 """
 from __future__ import annotations
 
@@ -45,8 +46,27 @@ TEXT = {"hover": ("hovers in place in the air: its broad leathery wings make one
                   "and then back up to where they started, while its body rises a little on the downstroke and "
                   "sinks back once; its long neck and head stay steady and keep facing the same way; its two legs "
                   "hang still; it stays on the same spot; no other effects")}
-LOOPS = {"hover": True}  # does it end back on the flying picture?
-GIFS = {"hover": ("flying loop", 3)}  # title, plays
+# Henry, of it: "i think it would be better if there was some gentle body motion rather than being perfectly
+# stiff. also, the east movement looks circular, not like flapping wings up and down." *Claude's read* of east:
+# the wings swing up behind its head, out back, down, then forward across its chest, a circle round its shoulders.
+# So the second text gives the body its own gentle motion with the beat, and facing east, side-on, says the wings
+# rise straight up above its back and fall straight down below its belly (rigging.md: name what's wanted).
+BODY_MOTION = ("its whole body moves gently with the beat: its long neck bends and lifts a little, its body tips "
+               "forward and back slightly, and its two legs swing a little")
+TEXT["hover_r2"] = ("hovers in place in the air: its broad leathery wings make one slow, powerful beat, sweeping down "
+                    f"and then back up to where they started; {BODY_MOTION}; its head keeps facing the same way; it "
+                    "stays on the same spot; no other effects")
+SIDE_ON = ("hovers in place in the air, seen from the side: its broad leathery wings make one slow, powerful beat, "
+           "flapping straight up and down at its shoulders, rising high above its back, then sweeping straight down "
+           "until they hang below its belly, then rising again to where they started, beside its body the whole "
+           f"time; {BODY_MOTION}; its head keeps facing the same way; it stays on the same spot; no other effects")
+TEXT_BY = {("hover_r2", "east"): SIDE_ON}  # (kind, facing): a facing's own text
+LOOPS = {"hover": True, "hover_r2": True}  # does it end back on the flying picture?
+GIFS = {"hover": ("flying loop", 3), "hover_r2": ("flying loop, second text", 3)}  # title, plays
+# Claude's read and measure of the two tries (seeds 1 and 2): the head sways 3 to 8 px to the side with the beat,
+# and facing east the neck bends forward and down; facing east the wings rise straight up above its back, then
+# sweep down to hang below its belly. Facing north a beak pokes out at the head's left in frames 2 to 5, dark
+# red-brown in seed 1, orange in seed 2. *Claude's pick:* seed 1.
 
 
 def fly_picture(d: str) -> Image.Image:
@@ -95,7 +115,18 @@ def draw(kinds: list[str], directions: list[str] | None = None) -> None:
     import pl
     jobs = [(k, d) for k in kinds for d in directions or DIRS5]
     with ThreadPoolExecutor(min(5, len(jobs))) as ex:
-        list(ex.map(lambda kd: _draw(kd[0], kd[1], TEXT[kd[0]], kd[0]), jobs))
+        list(ex.map(lambda kd: _draw(kd[0], kd[1], TEXT_BY.get(kd, TEXT[kd[0]]), kd[0]), jobs))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def tries(kind: str, seeds: list[int], directions: list[str] | None = None) -> None:
+    """A kind from TEXT in each facing, a try for each seed, at once: OUT/<kind>_s<seed>/<facing>/."""
+    from concurrent.futures import ThreadPoolExecutor
+    import pl
+    jobs = [(d, s) for s in seeds for d in directions or DIRS5]
+    with ThreadPoolExecutor(min(5, len(jobs))) as ex:
+        list(ex.map(lambda ds: _draw(kind, ds[0], TEXT_BY.get((kind, ds[0]), TEXT[kind]), f"{kind}_s{ds[1]}",
+                                     ds[1]), jobs))
     print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
@@ -107,8 +138,11 @@ def frames_of(kind: str, d: str) -> list[Image.Image]:
 
 
 def gif(kind: str, scale: int = 2) -> Path:
-    """A kind in all eight facings, 4x2, at 10 fps, cut to the box every frame fits in."""
-    title, plays = GIFS[kind]
+    """A kind (or a try's folder, <kind>_s<seed>) in all eight facings, 4x2, at 10 fps, cut to the box every frame
+    fits in."""
+    base, _, seed = kind.partition("_s")
+    title, plays = GIFS[base]
+    title += f", seed {seed}" if seed else ""
     seqs = {d: frames_of(kind, d) * plays for d in DIRS8}
     boxes = [f.getbbox() for s in seqs.values() for f in s if f.getbbox()]
     x0, y0 = min(b[0] for b in boxes) - 4, min(b[1] for b in boxes) - 4
@@ -156,6 +190,9 @@ if __name__ == "__main__":
     if cmd == "draw":
         kinds = [a for a in args if a in TEXT]
         draw(kinds, [a for a in args if a in DIRS8] or None)
+    elif cmd == "tries":
+        ds = [a for a in args[1:] if a in DIRS8]
+        tries(args[0], [int(a) for a in args[1:] if a.isdigit()], ds or None)
     elif cmd == "gif":
         gif(args[0])
     elif cmd == "motion":

@@ -69,6 +69,22 @@ GIFS = {"hover": ("flying loop", 3), "hover_r2": ("flying loop, second text", 3)
 # red-brown in seed 1, orange in seed 2. *Claude's pick:* seed 1.
 # Henry: "Seed 2". So its flying loop is the second text's seed 2 in every facing.
 PICK = {"hover": "hover_r2_s2"}  # kind: the draw's folder under OUT
+# Then: "we just need to fix the orange beak in the north". So facing north it is drawn again (hover_r2n), in tries by
+# seed, the second text's body motion kept but its head held in line with its neck, the back of its head toward the
+# viewer and its face out of sight beyond it, as the 1x1 beetle's north loop hid its tools (air_beetle1.py STEADY,
+# which passed).
+TEXT["hover_r2n"] = ("hovers in place in the air: its broad leathery wings make one slow, powerful beat, sweeping down "
+                     "and then back up to where they started; its whole body moves gently with the beat: its long neck "
+                     "bends and lifts a little, its body tips forward and back slightly, and its two legs swing a "
+                     "little; its head stays straight in line with its neck, the back of its head and its blue crest "
+                     "toward the viewer, its face out of sight beyond it; it stays on the same spot; no other effects")
+LOOPS["hover_r2n"] = True
+GIFS["hover_r2n"] = ("flying loop facing north, again", 3)
+# Claude's count and read of the three tries (seeds 1 to 3): no orange in any frame, and no beak shows; the head
+# is the back of its head and its crest in every frame. Each sways its crest 2 to 3 px to the side and lifts it 4
+# to 6 with the beat, as seed 2 did; seed 2's try moves as Henry's seed 2 did to within a pixel (*Claude's
+# measure*). *Claude's pick:* hover_r2n_s2.
+PICK_BY: dict[tuple[str, str], str] = {("hover", "north"): "hover_r2n_s2"}  # (kind, facing): its own folder, over PICK
 
 
 def fly_picture(d: str) -> Image.Image:
@@ -172,6 +188,74 @@ def gif(kind: str, scale: int = 2) -> Path:
     return path
 
 
+def north_tries(folders: list[str], scale: int = 3) -> Path:
+    """previews/pterosaur_hover_north_tries.gif: facing north, each folder's loop side by side at 10 fps, x3, with
+    how many orange px each frame has (hue 15 to 50, saturated and bright: the orange beak)."""
+    import colorsys
+    seqs = {f: frames_of(f, "north") for f in folders}
+    boxes = [im.getbbox() for s in seqs.values() for im in s if im.getbbox()]
+    x0, y0 = min(b[0] for b in boxes) - 4, min(b[1] for b in boxes) - 4
+    x1, y1 = max(b[2] for b in boxes) + 4, max(b[3] for b in boxes) + 4
+    cw, ch = (x1 - x0) * scale, (y1 - y0) * scale
+    font = ImageFont.truetype("arial.ttf", 16)
+
+    def orange(im: Image.Image) -> int:
+        a = np.asarray(im).reshape(-1, 4)
+        a = a[a[:, 3] > 128][:, :3] / 255
+        hsv = np.array([colorsys.rgb_to_hsv(*c) for c in a])
+        return int(((hsv[:, 0] * 360 > 15) & (hsv[:, 0] * 360 < 50) & (hsv[:, 1] > 0.5) & (hsv[:, 2] > 0.5)).sum())
+    for f, s in seqs.items():
+        print(f, "orange px a frame", [orange(im) for im in s])
+    frames = []
+    for t in range(8 * 3):
+        out = Image.new("RGB", (len(folders) * (cw + 6) + 6, ch + 56), (30, 30, 30))
+        dr = ImageDraw.Draw(out)
+        dr.text((6, 6), f"3x3 pterosaur, flying loop facing north: Henry's seed 2, then the tries. x{scale}, 10 fps.",
+                fill=(240, 240, 240), font=font)
+        for i, (f, s) in enumerate(seqs.items()):
+            cx = 6 + i * (cw + 6)
+            dr.text((cx + 2, 28), f, fill=(200, 200, 160), font=font)
+            cell = Image.new("RGBA", (CANVAS, CANVAS), GROUND)
+            cell.alpha_composite(s[t % len(s)])
+            out.paste(cell.crop((x0, y0, x1, y1)).resize((cw, ch), Image.NEAREST).convert("RGB"), (cx, 50))
+        frames.append(out)
+    path = HERE / "previews" / "pterosaur_hover_north_tries.gif"
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=100, loop=0)
+    print(path, frames[0].size)
+    return path
+
+
+def gif_pick(kind: str, scale: int = 2) -> Path:
+    """previews/pterosaur_<kind>.gif: a kind as picked (PICK, and PICK_BY facing by facing) in all eight facings."""
+    folders = {d: PICK_BY.get((kind, MIRROR.get(d, d)), PICK[kind]) for d in DIRS8}
+    title, plays = GIFS[kind]
+    seqs = {d: frames_of(folders[d], d) * plays for d in DIRS8}
+    boxes = [f.getbbox() for s in seqs.values() for f in s if f.getbbox()]
+    x0, y0 = min(b[0] for b in boxes) - 4, min(b[1] for b in boxes) - 4
+    x1, y1 = max(b[2] for b in boxes) + 4, max(b[3] for b in boxes) + 4
+    cw, ch = (x1 - x0) * scale, (y1 - y0) * scale
+    font = ImageFont.truetype("arial.ttf", 16)
+    cols, top, pad = 4, 30, 6
+    frames = []
+    for t in range(max(len(s) for s in seqs.values())):
+        f = Image.new("RGB", (cols * (cw + pad) + pad, top + 2 * (ch + 22 + pad)), (30, 30, 30))
+        dr = ImageDraw.Draw(f)
+        dr.text((pad, 6), f"3x3 pterosaur, {title} as picked. x{scale}, 10 fps; the west side flipped from the east.",
+                fill=(240, 240, 240), font=font)
+        for i, d in enumerate(DIRS8):
+            cx, cy = pad + (i % cols) * (cw + pad), top + (i // cols) * (ch + 22 + pad)
+            dr.text((cx + 2, cy), f"{d} ({folders[d]})", fill=(200, 200, 160), font=font)
+            cell = Image.new("RGBA", (CANVAS, CANVAS), GROUND)
+            s = seqs[d]
+            cell.alpha_composite(s[t % len(s)])
+            f.paste(cell.crop((x0, y0, x1, y1)).resize((cw, ch), Image.NEAREST).convert("RGB"), (cx, cy + 22))
+        frames.append(f)
+    path = HERE / "previews" / f"pterosaur_{kind}.gif"
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=100, loop=0)
+    print(path, frames[0].size, len(frames), "frames")
+    return path
+
+
 def motion(kind: str = "hover") -> None:
     """*Claude's measure* of a loop, facing by facing: how far its outline's top, bottom and middle move, frame by
     frame, from the flying picture's."""
@@ -197,6 +281,10 @@ if __name__ == "__main__":
         tries(args[0], [int(a) for a in args[1:] if a.isdigit()], ds or None)
     elif cmd == "gif":
         gif(args[0])
+    elif cmd == "gif_pick":
+        gif_pick(args[0])
+    elif cmd == "north_tries":
+        north_tries(args)
     elif cmd == "motion":
         motion(*args)
     else:

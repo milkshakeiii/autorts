@@ -59,8 +59,8 @@ speed = 3.2
 movement = ["walk"]
 sight = 7.0
 sprite = "beetle1"
-supply = 1.5
-build_time = 11.3
+supply = 1.0
+build_time = 8.3
 
 [unit.defenses]
 melee = 90.0
@@ -68,7 +68,7 @@ ranged = 90.0
 special = 0.0
 
 [unit.cost]
-matter = 112
+matter = 82
 
 [[unit.attack]]
 type = "melee"
@@ -157,7 +157,7 @@ matter = 40
 [[building]]
 id = "watchtower"
 name = "Watchtower"
-hp = 370.0
+hp = 359.0
 size = [
     2,
     2,
@@ -167,7 +167,7 @@ detection = true
 requires = ["garrison"]
 
 [building.cost]
-matter = 160
+matter = 154
 energy = 25
 
 [[building.attack]]

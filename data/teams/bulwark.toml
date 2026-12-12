@@ -157,7 +157,7 @@ matter = 40
 [[building]]
 id = "watchtower"
 name = "Watchtower"
-hp = 370.0
+hp = 359.0
 size = [
     2,
     2,
@@ -167,7 +167,7 @@ detection = true
 requires = ["garrison"]
 
 [building.cost]
-matter = 160
+matter = 154
 energy = 25
 
 [[building.attack]]

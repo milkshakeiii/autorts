@@ -146,7 +146,7 @@ movement = ["walk"]
 sight = 7.0
 sprite = "megabeast"
 supply = 3.0
-build_time = 28.1
+build_time = 28.0
 requires = ["deep_pit"]
 
 [unit.defenses]
@@ -155,7 +155,7 @@ ranged = 25.0
 special = 10.0
 
 [unit.cost]
-matter = 280
+matter = 279
 
 [[unit.attack]]
 type = "melee"
@@ -327,7 +327,7 @@ sight = 8.0
 requires = ["pool"]
 
 [building.cost]
-matter = 130
+matter = 128
 
 [[building.attack]]
 type = "ranged"

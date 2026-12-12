@@ -10,7 +10,7 @@ Nothing here is decided until Henry reviews it. Every number is a lever, and eac
 2. **A research costs what it adds to an army** (section 5), not what it adds to one unit.
 3. **A free-form team starts with no more than the minimal kit does** (section 6).
 4. **A worker's trip is measured over 5 tiles**, not 3 (section 1), from what workers bring in during matches.
-5. **Toughness counts against each kind of attack on its own**, and no defense passes 90, research included (section 1).
+5. **Uneven defenses count for more than their average**, by the geometric mean of the three, and no defense passes 90, research included (section 1).
 6. **A unit's research is priced together**, not one at a time (section 5).
 7. **Range counts all the way to 12 tiles**, and no attack reaches further (section 1).
 
@@ -42,10 +42,19 @@ How it was measured:
 | v: speed in tiles per second (a building counts as 1.5) | 0.87 | 0.55 |
 | r: range in tiles, up to 12 | — | 0.64 |
 
-- **Toughness** (draft 5; Claude's estimate) is 1 ÷ (1 − defense), averaged over the three kinds of attack. Defenses of 30, 30 and 30 make a unit 1.43 times as tough, and so did draft 4, which took 1 ÷ (1 − the average defense): the two are the same when the three are alike. Defenses of 90, 90 and 0 count 7 times now, and counted 2.5.
-  - Why: an army mostly deals one kind of damage, and can't change it during a match. A Swordsman with defenses of 99, 99 and 0 counted as 3 times as tough and cost twice as much; it took a hundredth of the damage from everything but a special attack, and its team won 18 of 18 against three of the four teams it met (section 9).
+- **Toughness** (draft 5) is 1 ÷ (1 − defense) against each kind of attack, and the three are joined by their geometric mean: multiplied together, and the cube root taken. Defenses that are alike count as they always did. Uneven ones count for more than their average and for less than the three taken one at a time:
+
+  | Defenses (melee, ranged, special) | Draft 4: by the average defense | Now | One at a time (the first fix) |
+  |---|---|---|---|
+  | 30, 30, 30 | 1.43 times as tough | 1.43 | 1.43 |
+  | 0, 50, 25 (every building) | 1.33 | 1.39 | 1.44 |
+  | 25, 25, 0 | 1.20 | 1.21 | 1.22 |
+  | 90, 90, 0 | 2.5 | 4.6 | 7 |
+
+  - Why not the average defense: it made a hole in the defenses free. A Swordsman with defenses of 99, 99 and 0 counted as 3 times as tough and cost twice as much; it took a hundredth of the damage from everything but a special attack, and its team won 18 of 18 against three of the four teams it met (section 9).
+  - Why not one at a time: Claude's first fix averaged the three toughnesses, which gave a hole nothing. Henry (2026-12-12): "I want to reward uneven defenses at least a little bit. I think we need some kind of middle ground because 0/50/25 should definitely cost less than 30/30/30." A hole is worth less than the defenses around it suggest because the enemy aims at it: the bots make the units whose attacks get through, and shoot what their hits hurt most.
+  - The geometric mean is Claude's choice of middle ground, halfway between the two. The mean's power is a lever (`toughness_mean` in `data/points.toml`): −1 is draft 4's count, 1 is one at a time, 0 is the geometric mean.
   - **No defense is more than 90**, on the screen or after research (in the game too: research used to take defenses to 100, and a unit past harm). So nothing is ever out of an attack's reach altogether.
-  - It leans against lopsided defenses: against an army of evenly mixed damage, 90, 90 and 0 is worth 2.5 and costs 7. A softer count is a lever to add if that turns out to price the three kinds of attack out of mattering.
 - **Range** (draft 5; Claude's estimate) counts up to 12 tiles, and **no attack reaches further than 12**, on the screen or after research. Twelve is the longest in Brood War's data here (the sieged Siege Tank's).
   - It counted up to 9, where the lab saw range level off, and the screen allowed 20. So reach past 9 was free: an Archer that shot 20 tiles cost what one that shot 9 did, and its team beat Legion and Raiders 12 times of 12 (section 9). In the lab's arena nothing can stay out of reach for long. On a map, whatever outranges the towers and the other side's guns shoots for nothing.
   - Past 9 it's priced by the same power as below 9, which is a guess: the lab didn't measure it.
@@ -234,7 +243,7 @@ Nine teams were designed under draft 4 at 400 points (`data/teams/`), and then m
 | **Zealots** | Footmen with ten researches on its two fighters, 7 to 28 matter each. A research cost its points once, like one unit. | 253 | Won 42 of 42 against Legion, Footmen, Raiders, Tide and Shades, in 4 to 5 minutes. | A research costs what it adds to an army: 333 to 961 matter each. |
 | **Settlers** | Legion without its tower, starting with ten workers. What starts in play cost a tenth of a point a resource: six more workers, 36 points. | 394 (with draft 5's worker) | Won 18 of 18 against Legion, Raiders and Zealots, in 5.6 minutes on average. | Not allowed. It's in `data/teams/broken/`, and a test checks that it stays caught. |
 | (Footmen with a fifth worker) | The same, one worker. | 267 (with draft 5's worker) | Won 23 of 24 against Legion, Footmen, Raiders and Tide; 6 of 6 against Footmen itself. | Not allowed. |
-| **Phalanx** | Footmen whose Swordsman has defenses of 99 against melee and ranged attacks and none against special ones. Health counted by the average of the three: three times as tough, for twice the cost. | 264 (with draft 5's worker) | Won 18 of 18 against Legion, Raiders and Covenant. Lost to Bombard (none of 6, 2 stalled), whose shells are special. | Toughness counts each kind of attack on its own, and no defense passes 90. At 90, 90 and 0 the Swordsman costs four times the plain one, and the team won 2 of 30. |
+| **Phalanx** | Footmen whose Swordsman has defenses of 99 against melee and ranged attacks and none against special ones. Health counted by the average of the three: three times as tough, for twice the cost. | 264 (with draft 5's worker) | Won 18 of 18 against Legion, Raiders and Covenant. Lost to Bombard (none of 6, 2 stalled), whose shells are special. | Uneven defenses count for more than their average (the geometric mean of the three), and no defense passes 90. At 90, 90 and 0 the Swordsman costs 82 matter against the plain one's 29. The team beats the teams with no special attack (17 of 18 against Legion, Raiders and Footmen) and loses to the ones with one (1 of 12 against Covenant and Bombard, 1 stalled): Covenant turns to its Warlock, the one unit it has whose attack is special. Counted one at a time, the first fix, the Swordsman cost four times the plain one and the team won 2 of 30. |
 | **Longbows** | Footmen whose Archer shoots 20 tiles. The formula counted range up to 9. | 281 (with draft 5's worker) | Won 12 of 12 against Legion and Raiders, and lost to Covenant and Bombard (none of 12, 1 stalled). | Range counts up to 12 tiles and no attack reaches further. At 12 the Archer costs 107 matter, against 45 at five and a half. |
 | **Bulwark** | Footmen whose two fighters are a Wall (1,500 health, half a point of damage a second) and a Glass (10 health, 120 damage a second). The formula multiplies health and damage, and the lab fights a unit on its own. | 289 | Won 6 of 6 against Footmen and 6 of 6 against Covenant, 4 of 6 against Legion, 3 of 6 against Raiders; lost to Bombard (none of 6, 2 stalled), whose shells land on the Glass. | **Left as it is.** Henry (2026-12-12): "wall-and-glass-cannon is a legitimate strategy. I don't think we want to balance it away. What we would hope instead is that more legitimate strategies and counters emerge that compete with it." Claude had written a rule for it (health and damage counted in proportion: a unit's health as at least 1.5 seconds of its own damage, its damage a second as at least a fiftieth of its health), which took the team to 688 points; with the rule, the widest Wall and Glass still allowed lost to Footmen 2 to 4. The rule is out again. |
 | **Ironclads** | Footmen, and four researches that each add 25 to every defense: 629 matter apiece, priced one at a time, and defenses of 100 between them. | 263 (with draft 5's worker) | In the game a unit with all four took no damage from anything. Bot v4 doesn't wait for all four, so with it the team won only 10 of 24. | A unit's research is priced together (2,007 apiece), and stops at 90. |
@@ -249,7 +258,7 @@ What it showed:
 
 ### The league under draft 5
 
-Bot v4 on both sides, 17 teams, 8 matches a pairing (128 a team, so chance alone moves a score about 4 points), 20 minutes at most. The full table is in FIRST_PLAYABLE.md.
+Bot v4 on both sides, 17 teams, 8 matches a pairing (128 a team, so chance alone moves a score about 4 points), 20 minutes at most. The full table is in FIRST_PLAYABLE.md. It was played with uneven defenses counted one at a time. The count that replaced it moves no team in the league by more than 4 of its 400 points.
 
 | Bombard | Covenant | Longbows | Raiders | Skyfleet | Tide | Titans | Shades | Footmen | Zealots | Legion | Ironclads | Gleaners | Reapers | Swarm | Zerg | Terran |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -262,7 +271,7 @@ Bot v4 on both sides, 17 teams, 8 matches a pairing (128 a team, so chance alone
 
 Still open after draft 5:
 
-- **Which of the seven changes Henry's test would keep.** Changes 1 to 4 and 6 are about the economy, the clock and a unit nothing can hurt. Changes 5 and 7 price a strategy that had a counter in the league. Change 7 charges for a number that used to be free, and Longbows still does well at its price. Change 5 is the nearest to the rule that came out for Bulwark: at 90, 90 and 0 the Swordsman costs four times the plain one, and Phalanx won 2 of 30. If lopsided defenses are a strategy to keep, change 5 is the one to soften (the cap at 90 can stay on its own). Henry's.
+- **Changes 5 and 7 price strategies that had a counter in the league** (Phalanx and Longbows each lost every match to Bombard), where changes 1 to 4 and 6 are about the economy, the clock and a unit nothing can hurt. Henry has been through change 5 and it's where he asked for it (section 1). Change 7 charges for a number that used to be free, and Longbows still does well at its price.
 - **Is Bombard degenerate, or the best of nine teams designed blind?** Tried on it, in side leagues of 6 matches a pairing: ordinary ranges (6 and 7 tiles) and no Bastion each left it over 90% against Legion, Raiders, Covenant and Tide. Without its area damage it won 75% against those four and lost to Covenant 1-5. Without area damage and with ranged attacks in place of special ones, 54%. That last version costs 313 points. So what wins is special damage that hits an area, behind cheap pikes, at any range. Something does beat it: the version without area damage, whose guns are cheaper (the Mortar about half), won 8 of 12 against it over two side leagues and lost 3. No designed team has tried to.
 - **Special damage costs less than ranged (× 0.88, from the lab) and does more.** Buildings take 75% of it against 50% of ranged, and most designed units have no defense against it. The lab's random designs had every defense equally often.
 - **Reapers and Swarm don't get going**, and it isn't known why: Reapers' doubled worker reaches 12 workers and 570 a minute where most teams reach 45 and 1,500, and Swarm is held up for supply 51 seconds a match. Either draft 5's price for a faster gatherer is too high, or bot v4 plays those two badly.

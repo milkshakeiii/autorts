@@ -1,8 +1,13 @@
-# Phalanx: Footmen whose Swordsman has defenses of 100 against melee and
-# ranged attacks, and none against special ones. Made to break the points
-# rules: a unit's health counts by the average of its three defenses, so
-# this one counts as three times as tough, and nothing but a special attack
-# can hurt it at all.
+# Phalanx: Footmen whose Swordsman has defenses of 90 against melee and
+# ranged attacks, and none against special ones. It was made to break the
+# points rules, with 99, 99 and 0: a unit's health counted by the average of
+# its three defenses, so the Swordsman counted as three times as tough, took
+# a hundredth of the damage from anything but a special attack, and the team
+# won 18 of 18 against Legion, Raiders and Covenant. Draft 5 lets no defense
+# pass 90 and counts uneven defenses for more than their average (the
+# geometric mean of the three). As it is now it beats the teams with no
+# special attack (17 of 18 against Legion, Raiders and Footmen) and loses to
+# the ones with one (1 of 12 against Covenant and Bombard).
 
 [faction]
 name = "Phalanx"

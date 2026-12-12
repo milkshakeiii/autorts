@@ -168,7 +168,7 @@ ranged = 25.0
 special = 10.0
 
 [unit.cost]
-matter = 195
+matter = 194
 
 [[unit.attack]]
 type = "melee"
@@ -312,7 +312,7 @@ time = 30.0
 levels = 2
 
 [building.research.cost]
-matter = 206
+matter = 201
 
 [[building.research.effects]]
 units = [
@@ -371,7 +371,7 @@ matter = 40
 [[building]]
 id = "watchtower"
 name = "Watchtower"
-hp = 339.0
+hp = 359.0
 size = [
     2,
     2,
@@ -381,12 +381,12 @@ detection = true
 requires = ["garrison"]
 
 [building.cost]
-matter = 144
+matter = 154
 energy = 25
 
 [[building.attack]]
 type = "ranged"
-damage = 8.0
+damage = 9.0
 cooldown = 1.0
 range = 6.0
 targets = "both"

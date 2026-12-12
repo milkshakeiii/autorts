@@ -8,25 +8,25 @@ Each team's cost against the 400-point budget, with every cost at its minimum. "
 
 | Team | Team cost | Items | Start | Units | Biggest |
 |---|---|---|---|---|---|
-| terran (minimums) | 434 | 362 | 73 | 13 | Battlecruiser 165, Siege Tank 129, Wraith 120, Missile Turret 80, SCV 75, Goliath 69 |
-| zerg (minimums) | 528 | 453 | 74 | 13 | Sunken Colony 289, Anabolic Synthesis 97, Carapace 91, Ultralisk 90, Drone 63, Spore Colony 63 |
-| bombard | 395 | 359 | 36 | 6 | Culverin 203, Mortar 105, Bastion 99, Keep 76, Sapper 57, Flak Cart 32 |
-| bulwark | 289 | 253 | 36 | 3 | Watchtower 142, Glass 84, Citadel 76, Laborer 37, Wall 28, Quarters 23 |
-| covenant | 393 | 357 | 36 | 6 | Warlock 181, Sage 107, Hexer 102, Ward 99, Temple 76, Novice 61 |
-| footmen | 269 | 233 | 36 | 3 | Watchtower 142, Citadel 76, Archer 45, Laborer 37, Swordsman 26, Quarters 23 |
-| gleaners | 396 | 358 | 38 | 6 | Ballista 164, Rider 133, Watchtower 130, Citadel 76, Laborer 58, Archer 45 |
-| ironclads | 283 | 247 | 36 | 3 | Watchtower 142, Citadel 76, Archer 45, Plate I 43, Plate II 43, Plate III 43 |
-| legion | 394 | 358 | 36 | 6 | Ballista 164, Rider 133, Watchtower 130, Citadel 76, Laborer 57, Archer 45 |
-| longbows | 284 | 248 | 36 | 3 | Watchtower 142, Archer 77, Citadel 76, Laborer 37, Swordsman 26, Quarters 23 |
-| phalanx | 293 | 257 | 36 | 3 | Watchtower 142, Swordsman 85, Citadel 76, Archer 45, Laborer 37, Quarters 23 |
+| terran (minimums) | 434 | 361 | 73 | 13 | Battlecruiser 165, Siege Tank 129, Wraith 120, Missile Turret 78, SCV 74, Goliath 69 |
+| zerg (minimums) | 517 | 442 | 74 | 13 | Sunken Colony 278, Anabolic Synthesis 97, Carapace 91, Ultralisk 90, Drone 63, Spore Colony 61 |
+| bombard | 394 | 358 | 36 | 6 | Culverin 203, Mortar 105, Bastion 97, Keep 76, Sapper 57, Flak Cart 32 |
+| bulwark | 285 | 249 | 36 | 3 | Watchtower 138, Glass 84, Citadel 76, Laborer 37, Wall 28, Quarters 23 |
+| covenant | 393 | 356 | 36 | 6 | Warlock 181, Sage 107, Hexer 102, Ward 97, Temple 76, Novice 61 |
+| footmen | 265 | 229 | 36 | 3 | Watchtower 138, Citadel 76, Archer 45, Laborer 37, Swordsman 25, Quarters 23 |
+| gleaners | 400 | 362 | 38 | 6 | Ballista 164, Watchtower 138, Rider 132, Citadel 76, Laborer 58, Archer 45 |
+| ironclads | 279 | 243 | 36 | 3 | Watchtower 138, Citadel 76, Archer 45, Plate I 43, Plate II 43, Plate III 43 |
+| legion | 398 | 362 | 36 | 6 | Ballista 164, Watchtower 138, Rider 132, Citadel 76, Laborer 57, Archer 45 |
+| longbows | 280 | 244 | 36 | 3 | Watchtower 138, Archer 77, Citadel 76, Laborer 37, Swordsman 25, Quarters 23 |
+| phalanx | 279 | 243 | 36 | 3 | Watchtower 138, Citadel 76, Swordsman 64, Archer 45, Laborer 37, Quarters 23 |
 | raiders | 399 | 362 | 37 | 5 | Chief 218, Javelin 96, Outrider 80, Camp 75, Drover 63, Wolf 43 |
-| reapers | 365 | 329 | 36 | 6 | Ballista 164, Rider 133, Laborer 77, Citadel 76, Archer 45, Cleric 36 |
+| reapers | 365 | 329 | 36 | 6 | Ballista 164, Rider 132, Laborer 77, Citadel 76, Archer 45, Cleric 36 |
 | shades | 393 | 356 | 36 | 7 | Wisp 183, Lurk 138, Stalker 85, Den 76, Thrall 61, Cutter 35 |
-| skyfleet | 399 | 363 | 36 | 4 | Frigate 200, Bomber 108, Dart 91, Flak 82, Dock 76, Tender 51 |
-| swarm | 400 | 364 | 36 | 6 | Hulk 186, Glider 122, Thorn 93, Spitter 92, Nest 82, Grub 51 |
-| tide | 391 | 354 | 37 | 5 | Leviathan 204, Spout 110, Grotto 77, Frogman 71, Diver 59, Crab 38 |
+| skyfleet | 398 | 362 | 36 | 4 | Frigate 200, Bomber 108, Dart 91, Flak 80, Dock 76, Tender 51 |
+| swarm | 398 | 362 | 36 | 6 | Hulk 186, Glider 122, Spitter 92, Thorn 91, Nest 82, Grub 51 |
+| tide | 389 | 352 | 37 | 5 | Leviathan 204, Spout 107, Grotto 77, Frogman 71, Diver 59, Crab 37 |
 | titans | 396 | 359 | 37 | 5 | Roc 159, Thrower 142, Colossus 137, Hold 77, Serf 57, Thrall 40 |
-| zealots | 273 | 237 | 36 | 3 | Watchtower 142, Citadel 76, Archer 45, Laborer 37, Swordsman 26, Quarters 23 |
+| zealots | 269 | 233 | 36 | 3 | Watchtower 138, Citadel 76, Archer 45, Laborer 37, Swordsman 25, Quarters 23 |
 
 How to read a row of the tables below:
 - **Raw points** are a single unit's points before discounts: combat, then abilities, then roles. For research, the points it adds to the units it improves, with all of a unit's research counted together.
@@ -36,11 +36,11 @@ How to read a row of the tables below:
 - **Notes** list where the data is under a minimum or over a limit. The rules wouldn't allow those as they are.
 
 
-## Terran: team cost 451
+## Terran: team cost 450
 
-Items 391, plus 60 for what's in play at the start.
+Items 390, plus 60 for what's in play at the start.
 
-The sum of all 45 items' points is 1137; the top five count 165, 162, 126, 87, 79 at 1, 2/3, 4/9, 8/27 and 16/81.
+The sum of all 45 items' points is 1134; the top five count 165, 162, 126, 87, 78 at 1, 2/3, 4/9, 8/27 and 16/81.
 
 | | Raw points (combat + abilities + roles) | Depth | Fair cost (matter+energy) | Actual cost | Discounts (resources × supply × time × depth) | Points | Notes |
 |---|---|---|---|---|---|---|---|
@@ -48,9 +48,9 @@ The sum of all 45 items' points is 1137; the top five count 165, 162, 126, 87, 7
 | siege tank | 250 (250 + 0 + 0) | 3 | 250+0 | 185+65 | 1.00 × 1.00 × 0.94 × 0.69 | 162 | matter 185 < 250; supply 2 < 2.50 |
 | wraith | 228 (178 + 50 + 0) | 3 | 178+50 | 185+65 | 0.91 × 1.00 × 0.88 × 0.69 | 126 | supply 2 < 2.28 |
 | goliath | 159 (159 + 0 + 0) | 3 | 159+0 | 110+40 | 1.00 × 0.89 × 0.89 × 0.69 | 87 | matter 110 < 159 |
-| missile turret | 102 (73 + 25 + 4) | 2 | 77+25 | 75+0 | 1.00 × 1.00 × 1.00 × 0.77 | 79 | matter 75 < 77; energy 0 < 25; HP 200 < 205 |
+| missile turret | 101 (72 + 25 + 4) | 2 | 76+25 | 75+0 | 1.00 × 1.00 × 1.00 × 0.77 | 78 | matter 75 < 76; energy 0 < 25; HP 200 < 202 |
 | scv | 75 (16 + 0 + 59) | 0 | 82+0 | 50+0 | 1.00 × 1.00 × 1.00 × 1.00 | 75 | matter 50 < 82; time 12.6s < 16.5s; the team starts out gathering as fast as 5.5 plain workers > 4.4 |
-| ghost | 117 (90 + 27 + 0) | 6 | 90+27 | 75+25 | 1.00 × 1.00 × 0.78 × 0.53 | 48 | matter 75 < 90; energy 25 < 27; supply 1 < 1.17 |
+| ghost | 117 (89 + 27 + 0) | 6 | 89+27 | 75+25 | 1.00 × 1.00 × 0.78 × 0.53 | 48 | matter 75 < 89; energy 25 < 27; supply 1 < 1.17 |
 | vulture | 100 (100 + 0 + 0) | 2 | 100+0 | 75+0 | 1.00 × 0.71 × 0.85 × 0.77 | 46 | matter 75 < 100 |
 | valkyrie | 188 (188 + 0 + 0) | 5 | 188+0 | 280+95 | 0.50 × 0.79 × 0.88 × 0.57 | 37 |  |
 | charon boosters | 60 (improves goliath) | 4 | 757+0 | 100+100 | 1.00 × 1.00 × 0.97 × 0.62 | 37 | matter 100 < 757 |
@@ -58,17 +58,17 @@ The sum of all 45 items' points is 1137; the top five count 165, 162, 126, 87, 7
 | vehicle plating x3 | 172 (improves vulture, siege tank, siege tank sieged, goliath) | 4 | 518+0 | 525+525 | 0.49 × 1.00 × 0.57 × 0.62 | 30 |  |
 | marine | 50 (50 + 0 + 0) | 1 | 50+0 | 50+0 | 1.00 × 0.71 × 0.76 × 0.87 | 23 |  |
 | command center | 120 (0 + 0 + 120) | 0 | 120+0 | 400+0 | 0.30 × 1.00 × 0.63 × 1.00 | 23 | starts in play |
-| firebat | 57 (47 + 10 + 0) | 2 | 47+10 | 35+40 | 0.76 × 0.75 × 0.78 × 0.77 | 19 | matter 35 < 47 |
+| firebat | 57 (47 + 10 + 0) | 2 | 47+10 | 35+40 | 0.75 × 0.75 × 0.78 × 0.77 | 19 | matter 35 < 47 |
 | ion thrusters | 30 (improves vulture) | 4 | 598+0 | 100+100 | 1.00 × 1.00 × 0.99 × 0.62 | 18 | matter 100 < 598 |
 | ship weapons x3 | 175 (improves wraith, battlecruiser, valkyrie) | 4 | 255+10 | 450+450 | 0.29 × 1.00 × 0.48 × 0.62 | 15 |  |
 | irradiate | 43 (improves science vessel) | 5 | 0+265 | 200+200 | 0.66 × 1.00 × 0.85 × 0.57 | 14 | energy 200 < 265 |
 | medic | 50 (0 + 50 + 0) | 2 | 0+50 | 55+20 | 0.67 × 0.71 × 0.72 × 0.77 | 13 | energy 20 < 50 |
-| infantry armor x3 | 59 (improves scv, marine, firebat, ghost) | 2 | 467+48 | 525+525 | 0.49 × 1.00 × 0.57 × 0.77 | 13 |  |
-| infantry weapons x3 | 42 (improves marine, firebat, ghost) | 2 | 512+50 | 525+525 | 0.53 × 1.00 × 0.58 × 0.77 | 10 |  |
+| infantry armor x3 | 57 (improves scv, marine, firebat, ghost) | 2 | 457+47 | 525+525 | 0.48 × 1.00 × 0.56 × 0.77 | 12 |  |
+| infantry weapons x3 | 42 (improves marine, firebat, ghost) | 2 | 511+50 | 525+525 | 0.53 × 1.00 × 0.58 × 0.77 | 10 |  |
 | supply depot | 42 (0 + 0 + 42) | 1 | 42+0 | 100+0 | 0.42 × 1.00 × 0.64 × 0.87 | 10 |  |
 | vehicle weapons x3 | 90 (improves vulture, siege tank, siege tank sieged, goliath) | 4 | 348+0 | 525+525 | 0.33 × 1.00 × 0.51 × 0.62 | 10 |  |
-| u238 shells | 9 (improves marine) | 3 | 371+0 | 150+150 | 1.00 × 1.00 × 0.88 × 0.69 | 6 | matter 150 < 371 |
-| lockdown | 17 (improves ghost) | 6 | 0+296 | 200+200 | 0.74 × 1.00 × 0.83 × 0.53 | 6 | energy 200 < 296 |
+| u238 shells | 9 (improves marine) | 3 | 370+0 | 150+150 | 1.00 × 1.00 × 0.88 × 0.69 | 6 | matter 150 < 370 |
+| lockdown | 17 (improves ghost) | 6 | -0+296 | 200+200 | 0.74 × 1.00 × 0.83 × 0.53 | 6 | energy 200 < 296 |
 | science vessel | 85 (0 + 85 + 0) | 5 | 0+85 | 160+165 | 0.26 × 0.65 × 0.64 × 0.57 | 5 |  |
 | barracks | 40 (0 + 0 + 40) | 1 | 40+0 | 150+0 | 0.27 × 1.00 × 0.53 × 0.87 | 5 |  |
 | ocular implants | 13 (improves ghost) | 6 | 181+45 | 100+100 | 1.00 × 1.00 × 0.68 × 0.53 | 5 | matter 100 < 181 |
@@ -90,27 +90,27 @@ The sum of all 45 items' points is 1137; the top five count 165, 162, 126, 87, 7
 | apollo reactor | 0 (improves nothing priced) | 5 | 0+0 | 200+200 | 0.00 × 1.00 × 0.41 × 0.57 | 0 | improves nothing priced yet |
 | moebius reactor | 0 (improves nothing priced) | 6 | 0+0 | 150+150 | 0.00 × 1.00 × 0.41 × 0.53 | 0 | improves nothing priced yet |
 
-## Zerg: team cost 431
+## Zerg: team cost 426
 
-Items 371, plus 60 for what's in play at the start.
+Items 366, plus 60 for what's in play at the start.
 
-The sum of all 43 items' points is 1136; the top five count 183, 115, 107, 90, 76 at 1, 2/3, 4/9, 8/27 and 16/81.
+The sum of all 43 items' points is 1129; the top five count 180, 115, 106, 90, 73 at 1, 2/3, 4/9, 8/27 and 16/81.
 
 | | Raw points (combat + abilities + roles) | Depth | Fair cost (matter+energy) | Actual cost | Discounts (resources × supply × time × depth) | Points | Notes |
 |---|---|---|---|---|---|---|---|
-| sunken colony | 238 (232 + 0 + 6) | 2 | 238+0 | 125+0 | 1.00 × 1.00 × 1.00 × 0.77 | 183 | matter 125 < 238; HP 300 < 476 |
+| sunken colony | 233 (227 + 0 + 6) | 2 | 233+0 | 125+0 | 1.00 × 1.00 × 1.00 × 0.77 | 180 | matter 125 < 233; HP 300 < 467 |
 | anabolic synthesis | 219 (improves ultralisk) | 6 | 1094+0 | 200+200 | 1.00 × 1.00 × 1.00 × 0.53 | 115 | matter 200 < 1094; time 83.8s < 109.4s |
-| carapace x3 | 298 (improves drone, zergling, hydralisk, lurker, lurker burrowed, ultralisk) | 2 | 906+45 | 675+675 | 0.70 × 1.00 × 0.66 × 0.77 | 107 | matter 675 < 906 |
+| carapace x3 | 297 (improves drone, zergling, hydralisk, lurker, lurker burrowed, ultralisk) | 2 | 906+45 | 675+675 | 0.70 × 1.00 × 0.66 × 0.77 | 106 | matter 675 < 906 |
 | ultralisk | 284 (284 + 0 + 0) | 5 | 284+0 | 300+100 | 0.71 × 0.84 × 0.93 × 0.57 | 90 |  |
-| spore colony | 118 (85 + 25 + 8) | 2 | 93+25 | 125+0 | 0.95 × 1.00 × 0.88 × 0.77 | 76 | energy 0 < 25 |
+| spore colony | 117 (84 + 25 + 8) | 2 | 92+25 | 125+0 | 0.93 × 1.00 × 0.87 × 0.77 | 73 | energy 0 < 25 |
 | drone | 63 (10 + 0 + 53) | 0 | 80+0 | 50+0 | 1.00 × 1.00 × 1.00 × 1.00 | 63 | matter 50 < 80; time 12.6s < 16.0s; the team starts out gathering as fast as 5.3 plain workers > 4.4 |
 | guardian | 218 (218 + 0 + 0) | 6 | 218+0 | 210+140 | 0.62 × 1.00 × 0.81 × 0.53 | 58 | matter 210 < 218; supply 2 < 2.18 |
-| burrow | 65 (improves drone, zergling, hydralisk, defiler) | 1 | 0+1151 | 100+100 | 1.00 × 1.00 × 1.00 × 0.87 | 57 | energy 100 < 1151; time 50.4s < 115.1s |
+| burrow | 65 (improves drone, zergling, hydralisk, defiler) | 1 | 0+1145 | 100+100 | 1.00 × 1.00 × 1.00 × 0.87 | 57 | energy 100 < 1145; time 50.4s < 114.5s |
 | chitinous plating | 111 (improves ultralisk) | 6 | 554+0 | 150+150 | 1.00 × 1.00 × 0.90 × 0.53 | 53 | matter 150 < 554 |
 | lurker | 157 (122 + 35 + 0) | 4 | 122+35 | 185+65 | 0.63 × 0.89 × 0.78 × 0.62 | 43 |  |
-| hydralisk | 85 (85 + 0 + 0) | 2 | 85+0 | 75+25 | 0.85 × 0.92 × 0.83 × 0.77 | 43 | matter 75 < 85 |
-| melee attacks x3 | 130 (improves zergling, ultralisk) | 2 | 610+0 | 450+450 | 0.68 × 1.00 × 0.59 × 0.77 | 40 | matter 450 < 610 |
-| mutalisk | 127 (127 + 0 + 0) | 3 | 127+0 | 100+100 | 0.64 × 0.80 × 0.84 × 0.69 | 38 | matter 100 < 127 |
+| hydralisk | 85 (85 + 0 + 0) | 2 | 85+0 | 75+25 | 0.85 × 0.92 × 0.83 × 0.77 | 42 | matter 75 < 85 |
+| melee attacks x3 | 129 (improves zergling, ultralisk) | 2 | 610+0 | 450+450 | 0.68 × 1.00 × 0.59 × 0.77 | 40 | matter 450 < 610 |
+| mutalisk | 127 (127 + 0 + 0) | 3 | 127+0 | 100+100 | 0.64 × 0.80 × 0.84 × 0.69 | 37 | matter 100 < 127 |
 | hatchery | 119 (0 + 0 + 119) | 0 | 119+0 | 300+0 | 0.40 × 1.00 × 0.66 × 1.00 | 31 | starts in play; besides gatherers, the team starts with 176 resources' worth in play > 150 |
 | overlord | 57 (0 + 25 + 32) | 0 | 32+25 | 100+0 | 0.57 × 1.00 × 0.69 × 1.00 | 22 | energy 0 < 25; besides gatherers, the team starts with 176 resources' worth in play > 150 |
 | muscular augments | 30 (improves hydralisk) | 3 | 606+0 | 150+150 | 1.00 × 1.00 × 0.99 × 0.69 | 21 | matter 150 < 606 |
@@ -120,11 +120,11 @@ The sum of all 43 items' points is 1136; the top five count 183, 115, 107, 90, 7
 | devourer | 119 (119 + 0 + 0) | 6 | 119+0 | 250+150 | 0.30 × 0.77 × 0.70 × 0.53 | 10 |  |
 | extractor | 30 (0 + 0 + 30) | 1 | 30+0 | 50+0 | 0.61 × 1.00 × 0.53 × 0.87 | 9 |  |
 | missile attacks x3 | 61 (improves hydralisk, lurker, lurker burrowed) | 2 | 269+47 | 450+450 | 0.35 × 1.00 × 0.50 × 0.77 | 8 |  |
-| metabolic boost | 10 (improves zergling) | 2 | 828+0 | 100+100 | 1.00 × 1.00 × 1.00 × 0.77 | 8 | matter 100 < 828; time 63.0s < 82.8s |
+| metabolic boost | 10 (improves zergling) | 2 | 822+0 | 100+100 | 1.00 × 1.00 × 1.00 × 0.77 | 8 | matter 100 < 822; time 63.0s < 82.2s |
 | zergling | 15 (15 + 0 + 0) | 1 | 15+0 | 25+0 | 0.60 × 1.00 × 0.76 × 0.87 | 6 |  |
 | queen | 60 (0 + 60 + 0) | 3 | 0+60 | 150+50 | 0.30 × 0.55 × 0.66 × 0.69 | 4 | energy 50 < 60 |
-| flyer attacks x3 | 72 (improves mutalisk, guardian, devourer) | 4 | 222+0 | 525+525 | 0.21 × 1.00 × 0.46 × 0.62 | 4 |  |
-| adrenal glands | 4 (improves zergling) | 2 | 345+0 | 200+200 | 0.86 × 1.00 × 0.86 × 0.77 | 2 | matter 200 < 345 |
+| flyer attacks x3 | 72 (improves mutalisk, guardian, devourer) | 4 | 221+0 | 525+525 | 0.21 × 1.00 × 0.46 × 0.62 | 4 |  |
+| adrenal glands | 4 (improves zergling) | 2 | 342+0 | 200+200 | 0.86 × 1.00 × 0.86 × 0.77 | 2 | matter 200 < 342 |
 | defiler | 50 (0 + 50 + 0) | 5 | 0+50 | 150+50 | 0.25 × 0.50 × 0.63 × 0.57 | 2 |  |
 | hive | 50 (0 + 0 + 50) | 4 | 50+0 | 200+150 | 0.14 × 1.00 × 0.45 × 0.62 | 2 |  |
 | lair | 36 (0 + 0 + 36) | 2 | 36+0 | 150+100 | 0.15 × 1.00 × 0.45 × 0.77 | 2 |  |

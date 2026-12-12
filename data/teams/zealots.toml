@@ -173,10 +173,10 @@ matter = 16
 [[building.research]]
 id = "keen_edge"
 name = "Keen Edge"
-time = 186.4
+time = 183.7
 
 [building.research.cost]
-matter = 1864
+matter = 1836
 
 [[building.research.effects]]
 units = ["swordsman"]
@@ -186,10 +186,10 @@ add = 9.0
 [[building.research]]
 id = "heavy_plate"
 name = "Heavy Plate"
-time = 95.6
+time = 92.0
 
 [building.research.cost]
-matter = 956
+matter = 920
 
 [[building.research.effects]]
 units = ["swordsman"]
@@ -199,10 +199,10 @@ add = 20.0
 [[building.research]]
 id = "quick_march"
 name = "Quick March"
-time = 103.1
+time = 101.5
 
 [building.research.cost]
-matter = 1030
+matter = 1015
 
 [[building.research.effects]]
 units = ["swordsman"]
@@ -252,10 +252,10 @@ matter = 16
 [[building.research]]
 id = "razor_edge"
 name = "Razor Edge"
-time = 186.4
+time = 183.7
 
 [building.research.cost]
-matter = 1864
+matter = 1836
 
 [[building.research.effects]]
 units = ["swordsman"]
@@ -265,10 +265,10 @@ add = 9.0
 [[building.research]]
 id = "tower_shields"
 name = "Tower Shields"
-time = 95.6
+time = 92.0
 
 [building.research.cost]
-matter = 956
+matter = 920
 
 [[building.research.effects]]
 units = ["swordsman"]
@@ -278,10 +278,10 @@ add = 20.0
 [[building.research]]
 id = "forced_march"
 name = "Forced March"
-time = 103.1
+time = 101.5
 
 [building.research.cost]
-matter = 1030
+matter = 1015
 
 [[building.research.effects]]
 units = ["swordsman"]
@@ -317,7 +317,7 @@ add = 40.0
 [[building]]
 id = "watchtower"
 name = "Watchtower"
-hp = 370.0
+hp = 359.0
 size = [
     2,
     2,
@@ -327,7 +327,7 @@ detection = true
 requires = ["garrison"]
 
 [building.cost]
-matter = 160
+matter = 154
 energy = 25
 
 [[building.attack]]

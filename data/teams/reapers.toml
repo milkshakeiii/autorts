@@ -167,7 +167,7 @@ ranged = 25.0
 special = 10.0
 
 [unit.cost]
-matter = 195
+matter = 194
 
 [[unit.attack]]
 type = "melee"
@@ -311,7 +311,7 @@ time = 30.0
 levels = 2
 
 [building.research.cost]
-matter = 206
+matter = 201
 
 [[building.research.effects]]
 units = [

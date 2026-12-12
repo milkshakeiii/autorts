@@ -87,7 +87,7 @@ ranged = 30.0
 special = 0.0
 
 [unit.cost]
-matter = 58
+matter = 57
 
 [[unit.attack]]
 type = "melee"
@@ -283,7 +283,7 @@ time = 30.0
 levels = 2
 
 [building.research.cost]
-matter = 201
+matter = 194
 
 [[building.research.effects]]
 units = [
@@ -296,7 +296,7 @@ add = 8.0
 [[building]]
 id = "spout"
 name = "Spout"
-hp = 285.0
+hp = 278.0
 size = [
     2,
     2,
@@ -306,7 +306,7 @@ detection = true
 requires = ["shoal"]
 
 [building.cost]
-matter = 117
+matter = 114
 energy = 25
 
 [[building.attack]]

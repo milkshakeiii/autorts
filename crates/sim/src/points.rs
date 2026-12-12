@@ -11,7 +11,7 @@
 //! (`gatherer_floors`), a research's minimum cost (the research loop in
 //! `report`), and how much a free-form team may start with (the start flags).
 //! And three things in the formula itself, each from a team made to break it:
-//! toughness against each kind of attack on its own (`toughness`), a unit's
+//! uneven defenses counted for more than their average (`toughness`), a unit's
 //! research priced together (`report`), and range counted as far as an attack
 //! can reach (`attack_value`).
 
@@ -157,6 +157,7 @@ pub struct Levers {
     pub splash_per_tile: f64,
     pub shape: Shapes,
     pub range_cap: f64,
+    pub toughness_mean: f64,
     pub melee_below: f64,
     pub min_range_per_tile: f64,
     pub special_damage: f64,
@@ -221,13 +222,19 @@ fn finite(x: f64) -> f64 {
 
 // ---- Combat ----
 
-/// How many times tougher its defenses make a unit: 1 / (1 - defense), averaged
-/// over the three kinds of attack (draft 5). Until then it was 1 / (1 - the
-/// average defense), which is the same when the three are alike, and counts
-/// a unit that nothing but a special attack can hurt as three times as tough.
-pub fn toughness(d: &Defenses) -> f64 {
+/// How many times tougher its defenses make a unit. Against each kind of
+/// attack it's 1 / (1 - defense), and the three are joined by a power mean
+/// (`toughness_mean` in the levers; draft 5). At -1 that's draft 4's count, 1 /
+/// (1 - the average defense), where a hole in the defenses cost nothing: a
+/// unit that nothing but a special attack could hurt counted as three times as
+/// tough. At 1 it's the plain average of the three, where a hole earns
+/// nothing. It stands at 0, the geometric mean, between the two. However the
+/// three are joined, defenses that are alike count the same.
+pub fn toughness(l: &Levers, d: &Defenses) -> f64 {
     let one = |v: f64| 1.0 / (1.0 - v.clamp(0.0, crate::data::MOST_DEFENSE) / 100.0);
-    (one(d.melee) + one(d.ranged) + one(d.special)) / 3.0
+    let each = [one(d.melee), one(d.ranged), one(d.special)];
+    let p = l.toughness_mean;
+    if p.abs() < 1e-6 { (each[0] * each[1] * each[2]).cbrt() } else { (each.iter().map(|x| x.powf(p)).sum::<f64>() / 3.0).powf(1.0 / p) }
 }
 
 /// The lab value of a unit fighting with one attack, before what it can hit.
@@ -240,7 +247,7 @@ pub fn attack_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, a: &At
             dps += damage / a.cooldown.max(*duration);
         }
     }
-    let ehp = hp * toughness(defenses);
+    let ehp = hp * toughness(l, defenses);
     let spd = if speed > 0.0 { speed } else { l.immobile_speed };
     let k = if melee { l.melee } else { l.ranged };
     let mut v = k.c + k.hp * ehp.ln() + k.dps * dps.ln() + k.spd * spd.ln();
@@ -1348,13 +1355,14 @@ mod tests {
         // coming from its sprite (2026-12-11) a little more, and what's in play at the
         // start adds 60 to each. Draft 5 (2026-12-12) measures a worker's trip over
         // 5 tiles, and a research that costs less than its new minimum is no longer
-        // discounted for costing more than its points. It also counts toughness
-        // against each kind of attack on its own, and prices a unit's research
-        // together: Zerg's carapace and the Ultralisk's plating reach defenses of
-        // 80 between them, which is most of Zerg's 55 more. And it counts range
-        // past 9 tiles: the sieged Siege Tank's 12 is most of Terran's 33 more.
+        // discounted for costing more than its points. It also counts uneven
+        // defenses for more than their average (the geometric mean of the three),
+        // and prices a unit's research together: Zerg's carapace and the
+        // Ultralisk's plating reach defenses of 80 between them, which is most
+        // of Zerg's 51 more. And it counts range past 9 tiles: the sieged Siege
+        // Tank's 12 is most of Terran's 33 more.
         assert!((t.team_items - 390.7).abs() < 1.0, "Terran {}", t.team_items);
-        assert!((z.team_items - 370.5).abs() < 1.0, "Zerg {}", z.team_items);
+        assert!((z.team_items - 366.4).abs() < 1.0, "Zerg {}", z.team_items);
         assert!((t.team_start - 60.0).abs() < 1e-9 && (z.team_start - 60.0).abs() < 1e-9);
         assert_eq!(t.team, t.team_items + t.team_start);
         let lurker = z.item(Kind::Unit, "lurker").unwrap();
@@ -1564,24 +1572,40 @@ mod tests {
         assert!((d.min_matter + d.min_energy - want / 2.0).abs() <= 1.0, "{d:?}");
     }
 
-    /// Draft 5: toughness counts against each kind of attack on its own. (By
-    /// the average of its defenses, a unit that melee and ranged attacks
-    /// couldn't hurt counted as three times as tough, and won 18 matches of
-    /// 18 against teams with little that's special.)
+    /// Draft 5: toughness is the geometric mean of what the three defenses
+    /// are each worth. (By the average of its defenses, draft 4's count, a
+    /// unit that melee and ranged attacks couldn't hurt counted as three
+    /// times as tough, and won 18 matches of 18 against teams with little
+    /// that's special. By the plain average of the three, the first fix, a
+    /// hole in the defenses earned nothing. Henry, 2026-12-12: "I want to
+    /// reward uneven defenses at least a little bit. I think we need some
+    /// kind of middle ground because 0/50/25 should definitely cost less
+    /// than 30/30/30".)
     #[test]
-    fn lopsided_defenses_count_for_more_than_their_average() {
-        let even = Defenses { melee: 30.0, ranged: 30.0, special: 30.0 };
-        assert!((toughness(&even) - 1.0 / 0.7).abs() < 1e-9);
-        // The same average, all in two of the three.
-        let lopsided = Defenses { melee: 45.0, ranged: 45.0, special: 0.0 };
-        assert!(toughness(&lopsided) > toughness(&even));
-        // At the most a defense can be, two of three count seven times, where
-        // their average says two and a half.
+    fn uneven_defenses_count_between_their_average_and_one_at_a_time() {
+        let l = Levers::standard();
+        let t = |m: f64, r: f64, s: f64| toughness(&l, &Defenses { melee: m, ranged: r, special: s });
+        // Alike, they count as they always did.
+        assert!((t(30.0, 30.0, 30.0) - 1.0 / 0.7).abs() < 1e-9);
+        // Henry's case: a building's defenses cost less than 30 all round.
+        assert!(t(0.0, 50.0, 25.0) < t(30.0, 30.0, 30.0) * 0.98);
+        // Uneven defenses count for more than their average (draft 4's
+        // count), and for less than the three taken one at a time.
+        let by_average = |m: f64, r: f64, s: f64| 1.0 / (1.0 - (m + r + s) / 300.0);
+        let one = |v: f64| 1.0 / (1.0 - v / 100.0);
+        let one_at_a_time = |m: f64, r: f64, s: f64| (one(m) + one(r) + one(s)) / 3.0;
+        for (m, r, s) in [(0.0, 50.0, 25.0), (45.0, 45.0, 0.0), (90.0, 90.0, 0.0), (90.0, 0.0, 0.0)] {
+            assert!(t(m, r, s) > by_average(m, r, s) && t(m, r, s) < one_at_a_time(m, r, s), "{m} {r} {s}");
+        }
+        // At the most a defense can be, two of three count 4.6 times: 2.5 by
+        // their average, 7 one at a time.
         let most = crate::data::MOST_DEFENSE;
-        let wall = Defenses { melee: most, ranged: most, special: 0.0 };
-        assert!((toughness(&wall) - 7.0).abs() < 1e-9, "{}", toughness(&wall));
+        assert!((t(most, most, 0.0) - 100f64.cbrt()).abs() < 1e-9);
+        // The lever's two ends are the two counts it lies between.
+        let at = |p: f64| toughness(&Levers { toughness_mean: p, ..l.clone() }, &Defenses { melee: most, ranged: most, special: 0.0 });
+        assert!((at(-1.0) - 2.5).abs() < 1e-9 && (at(1.0) - 7.0).abs() < 1e-9);
         // And nothing counts as out of reach: past the most, it's the most.
-        assert_eq!(toughness(&Defenses { melee: 100.0, ranged: 100.0, special: 100.0 }), toughness(&Defenses { melee: most, ranged: most, special: most }));
+        assert_eq!(t(100.0, 100.0, 100.0), t(most, most, most));
     }
 
     /// Draft 5: range counts all the way to the furthest an attack can reach.

@@ -1195,7 +1195,7 @@ requires = ["tech_1"]
 matter = 150
 
 [building.socket]
-max = 185.0
+max = 180.0
 about = "Built by Worker; requires Tech 1."
 empty = true
 
@@ -1214,6 +1214,6 @@ requires = ["tech_2"]
 matter = 150
 
 [building.socket]
-max = 80.0
+max = 75.0
 about = "Built by Worker; requires Tech 2."
 empty = true

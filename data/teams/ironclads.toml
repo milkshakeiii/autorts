@@ -172,10 +172,10 @@ matter = 16
 [[building.research]]
 id = "plate_1"
 name = "Plate I"
-time = 200.7
+time = 202.4
 
 [building.research.cost]
-matter = 2007
+matter = 2024
 
 [[building.research.effects]]
 units = [
@@ -188,10 +188,10 @@ add = 25.0
 [[building.research]]
 id = "plate_2"
 name = "Plate II"
-time = 200.7
+time = 202.4
 
 [building.research.cost]
-matter = 2007
+matter = 2024
 
 [[building.research.effects]]
 units = [
@@ -204,10 +204,10 @@ add = 25.0
 [[building.research]]
 id = "plate_3"
 name = "Plate III"
-time = 200.7
+time = 202.4
 
 [building.research.cost]
-matter = 2007
+matter = 2024
 
 [[building.research.effects]]
 units = [
@@ -220,10 +220,10 @@ add = 25.0
 [[building.research]]
 id = "plate_4"
 name = "Plate IV"
-time = 200.7
+time = 202.4
 
 [building.research.cost]
-matter = 2007
+matter = 2024
 
 [[building.research.effects]]
 units = [
@@ -236,7 +236,7 @@ add = 25.0
 [[building]]
 id = "watchtower"
 name = "Watchtower"
-hp = 370.0
+hp = 359.0
 size = [
     2,
     2,
@@ -246,7 +246,7 @@ detection = true
 requires = ["garrison"]
 
 [building.cost]
-matter = 160
+matter = 154
 energy = 25
 
 [[building.attack]]

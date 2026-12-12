@@ -1152,7 +1152,7 @@ requires = ["spawning_pool"]
 matter = 150
 
 [building.socket]
-max = 185.0
+max = 180.0
 about = "Brood War's Sunken Colony: ranged 40 every 1.34s at range 7, hits ground; 300 HP."
 
 [[building]]
@@ -1170,5 +1170,5 @@ requires = ["evolution_chamber"]
 matter = 150
 
 [building.socket]
-max = 80.0
+max = 75.0
 about = "Brood War's Spore Colony: ranged 15 every 0.63s at range 7, hits air; detects; 400 HP."

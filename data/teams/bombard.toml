@@ -327,7 +327,7 @@ sight = 8.0
 requires = ["yard"]
 
 [building.cost]
-matter = 147
+matter = 144
 
 [[building.attack]]
 type = "ranged"

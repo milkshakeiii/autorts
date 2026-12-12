@@ -67,6 +67,8 @@ GIFS = {"hover": ("flying loop", 3), "hover_r2": ("flying loop, second text", 3)
 # and facing east the neck bends forward and down; facing east the wings rise straight up above its back, then
 # sweep down to hang below its belly. Facing north a beak pokes out at the head's left in frames 2 to 5, dark
 # red-brown in seed 1, orange in seed 2. *Claude's pick:* seed 1.
+# Henry: "Seed 2". So its flying loop is the second text's seed 2 in every facing.
+PICK = {"hover": "hover_r2_s2"}  # kind: the draw's folder under OUT
 
 
 def fly_picture(d: str) -> Image.Image:

@@ -112,8 +112,16 @@ def pins(d: str) -> dict[str, tuple[float, float]]:
     return {n: (float(x), float(y)) for n, (x, y) in PINS[d].items()}
 
 
-def side(d: str, n: str) -> str:
-    s = NEAR_SIDE[MIRROR.get(d, d)]
+# An action's own sides facing a way. Henry, of the work facing east: "in east work the wings go behind the legs
+# whereas i'd like them to go in front of the legs". So there both wings are drawn over the legs, the near one over
+# the far one, and told nearer than the legs (DEPTH_BY).
+SIDE_BY = {("work", "east"): {"wing_left": "mid", "wing_right": "near", "leg_left": "far", "leg_right": "far"}}
+DEPTH_BY = {("work", "east"): {"wing_right": 15, "wing_left": 8, "leg_left": -8, "leg_right": -8}}
+
+
+def side(d: str, n: str, act: str | None = None) -> str:
+    s = dict(NEAR_SIDE[MIRROR.get(d, d)])
+    s.update(SIDE_BY.get((act, MIRROR.get(d, d)), {}))
     if d in MIRROR:
         s = {_swap(k): v for k, v in s.items()}
     for part, v in s.items():
@@ -146,6 +154,21 @@ def project(d: str, v: tuple[float, float, float]) -> tuple[float, float, float]
 
 
 # The flying loop in use (air_pterosaur.py PICK and PICK_BY: seed 2, north its own try), measured frame by frame.
+# Facing east its wings are read by eye instead (*Claude's read*, the loop's frames enlarged on a grid): the measure
+# took only the dark grey of the membrane, and facing east the loop also draws the wings' warm grey side (83, 76, 70),
+# so it missed both wings rising in frames 1 to 3, sweeping back in 3 and 4, and hanging long in 5 and 6, and the rig
+# made them stiff rods (Henry: "the wings in east melee got messed up"). Each tip, frame by frame, the near (right)
+# wing's the dark one in front of the body in frames 1 to 3, the far (left) one's behind the neck; from frame 4 the
+# far wing hides behind the near one, its tip just beside it.
+EAST_TIPS = [{"wing_right_tip": (72, 110), "wing_left_tip": (75, 58)},
+             {"wing_right_tip": (54, 41), "wing_left_tip": (67, 26)},
+             {"wing_right_tip": (49, 47), "wing_left_tip": (62, 29)},
+             {"wing_right_tip": (47, 68), "wing_left_tip": (71, 45)},
+             {"wing_right_tip": (52, 101), "wing_left_tip": (55, 97)},
+             {"wing_right_tip": (62, 130), "wing_left_tip": (66, 124)},
+             {"wing_right_tip": (89, 128), "wing_left_tip": (86, 122)},
+             {"wing_right_tip": (112, 93), "wing_left_tip": (103, 107)}]
+EAST_WRIST = 0.45  # facing east a wing's wrist sits this far from its shoulder to its tip, as on the flying picture
 def _wing_px(a: np.ndarray) -> np.ndarray:
     """The wings' pixels: the dark cool grey of the membrane (about 52, 53, 55), not the outline, not the warm
     grey of the body."""
@@ -198,7 +221,7 @@ def hover_motion(d: str) -> tuple:
             out[f"wing_{s}_tip"] = (wx[sel][i], wy[sel][i])
         return out
 
-    c0, t0, s0 = crest(base), tips(base, 0, 0), straps(base)
+    c0, t0, s0 = crest(base), (EAST_TIPS[0] if d == "east" else tips(base, 0, 0)), straps(base)
     seen = [straps(f) for f in fr]
     shifts = [(s[1] - s0[1], s[2] - s0[2]) if s[0] >= s0[0] / 2 else None for s in seen]
     for k, s in enumerate(shifts):
@@ -206,9 +229,9 @@ def hover_motion(d: str) -> tuple:
             a, b = shifts[k - 1] or (0.0, 0.0), shifts[(k + 1) % len(shifts)] or (0.0, 0.0)
             shifts[k] = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
     out = []
-    for f, (dx, dy) in zip(fr, shifts):
+    for k, (f, (dx, dy)) in enumerate(zip(fr, shifts)):
         c = crest(f)
-        t = tips(f, dx, dy)
+        t = EAST_TIPS[k] if d == "east" else tips(f, dx, dy)
         out.append({"body": (float(dx), float(dy)), "head": (c[0] - c0[0], c[1] - c0[1]),
                     **{n: (float(t[n][0] - t0[n][0]), float(t[n][1] - t0[n][1])) for n in t}})
     return tuple(out)
@@ -238,6 +261,9 @@ def motion(d: str, k: int) -> dict[str, tuple[float, float]]:
         sh2 = (sh[0] + b[0], sh[1] + b[1])
         t = m[f"wing_{s}_tip"]
         tp2 = (tp[0] + t[0], tp[1] + t[1])
+        if MIRROR.get(d, d) == "east":
+            out[f"wing_{s}_wrist"] = tuple(a + EAST_WRIST * (c - a) - w for a, c, w in zip(sh2, tp2, wr))
+            continue
         a0, a1 = math.atan2(tp[1] - sh[1], tp[0] - sh[0]), math.atan2(tp2[1] - sh2[1], tp2[0] - sh2[0])
         r = min(math.dist(sh2, tp2) / max(math.dist(sh, tp), 1e-6), 1.0)
         vx, vy = (wr[0] - sh[0]) * r, (wr[1] - sh[1]) * r
@@ -279,7 +305,9 @@ POSE_NORTH = {
     "special": {"dip": ((6, 0, -6), 0, (2, 0, -1)), "flare": ((-4, 0, 18), 0, (-3, 0, 4)),
                 "flare2": ((-4, 0, 21), 0, (-3, 0, 5))},
 }
-SEQ = {"melee": [None, ("cock", .6), ("cock", 1), ("stab", 1), ("stab", 1), ("stab", .55), ("stab", .2), None],
+POSE["hover"] = POSE_NORTH["hover"] = {}
+SEQ = {"hover": [None] * 8,
+       "melee": [None, ("cock", .6), ("cock", 1), ("stab", 1), ("stab", 1), ("stab", .55), ("stab", .2), None],
        "ranged": [None, ("draw", 1), ("aim", 1), ("kick", 1), ("aim", 1), ("kick", 1), ("aim", .4), None],
        "special": [None, ("dip", 1), ("flare", 1), ("flare2", 1), ("flare", 1), ("flare2", 1), ("flare", .45),
                    None]}
@@ -442,20 +470,21 @@ def joints3d(act: str, d: str, k: int) -> dict[str, np.ndarray]:
     return {n: np.add(SK3D[n], mv[n]) for n in NAMES}
 
 
-def rig(d: str) -> list[dict]:
-    return [{"name": n, "parent": par, "side": side(d, n)} for n, par in JOINTS]
+def rig(d: str, act: str | None = None) -> list[dict]:
+    return [{"name": n, "parent": par, "side": side(d, n, act)} for n, par in JOINTS]
 
 
 def keypoints(act: str, d: str, k: int) -> list[dict]:
     """The skeleton call's keypoints for frame k: draw order by side, depth from the rough 3D body."""
     pts, j3 = frame2d(act, d, k), joints3d(act, d, k)
     z = {"near": 2, "mid": 1, "far": 0}
+    shift = DEPTH_BY.get((act, MIRROR.get(d, d)), {})
     out = []
     for n in NAMES:
-        g = project(d, tuple(j3[n]))[2]
+        g = project(d, tuple(j3[n]))[2] + next((v for p, v in shift.items() if n.startswith(p)), 0)
         x, y = pts[n]
         out.append({"x": round(min(max(x / CANVAS, 0), 1), 4), "y": round(min(max(y / CANVAS, 0), 1), 4),
-                    "label": n, "z_index": z[side(d, n)], "depth": round(min(max(128 + 3.0 * g, 0), 255), 1)})
+                    "label": n, "z_index": z[side(d, n, act)], "depth": round(min(max(128 + 3.0 * g, 0), 255), 1)})
     return out
 
 
@@ -488,15 +517,15 @@ def figure(act: str, d: str, k: int, scale: int = 2) -> Image.Image:
         if n == "crest":
             return (60, 220, 230)
         if n.startswith(("wing_", "leg_")):
-            return SIDE_COLOUR[side(d, n)]
+            return SIDE_COLOUR[side(d, n, act)]
         return (255, 220, 0) if dot else (230, 40, 40)
 
     for zz in (0, 1, 2):
         for n, par in JOINTS:
-            if par and z[side(d, n)] == zz:
+            if par and z[side(d, n, act)] == zz:
                 dr.line([at[par], at[n]], fill=colour(n, False), width=max(2, scale))
         for n in NAMES:
-            if z[side(d, n)] == zz:
+            if z[side(d, n, act)] == zz:
                 x, y = at[n]
                 r = 2 + scale
                 dr.ellipse((x - r, y - r, x + r, y + r), fill=colour(n, True), outline=(0, 0, 0))
@@ -583,11 +612,15 @@ ACT_TEXT_OF = {
     ("melee", "north"): ("lunges and stabs forward, away from the viewer, while hovering: it cocks its long neck back, "
                          "then flings its head far forward, up the picture, its whole body following, holds it there "
                          f"a moment, then pulls back to where it started; {A.HIDDEN}; " + HOVERING),
-    ("ranged", "north"): ("glares at its target, away from the viewer, while hovering: it draws its head back, then "
-                          "stretches its long neck far forward, up the picture, its head and its long grey beak, the "
-                          "same grey as its neck, pointing straight away from the viewer, and its head jolts back a "
-                          "little twice, as if from a recoil, then it pulls its head back to where it started; no "
-                          f"projectile; {A.HIDDEN}; " + HOVERING),
+    ("ranged", "north"): ("glares forward, away from the viewer, while hovering: it draws its head back, then flings "
+                          "its head far forward, up the picture, its whole body following, and its head jolts back a "
+                          "little twice, as if from a recoil, then it pulls back to where it started; no projectile; "
+                          f"{A.HIDDEN}; " + HOVERING),
+    ("work", "east"): ("beats its wings once, hugely, while hovering, seen from the side: it raises its broad leathery "
+                       "wings high, sweeps them down hard in front of its legs until they meet beneath its body, "
+                       "holds them together there a moment, then opens them and lifts them back up, the wingtips "
+                       "trailing; its legs hang behind its wings; its body rises with the downstroke; its head and "
+                       "neck stay steady; it stays on the same spot in the air; no dust, no other effects"),
     ("special", "north"): ("calls out with its crest aglow while hovering: it dips its head, then lifts it high, far up "
                            "the picture, its body rearing up, and its blue crest glows bright and pulses twice with "
                            "soft light; then the glow fades and it lowers its head back to where it started; "
@@ -600,29 +633,48 @@ ACT_TEXT_OF = {
 }
 
 
-def draw(act: str, directions: list[str]) -> None:
-    """PixelLab's skeleton call draws an act's FRAMES frames facing each direction from the flying picture, the
-    pinned rest pose and the rig's poses: OUT/<act>/<facing>/<k>.png (a draw before is kept as <facing>_v1, ...).
-    8 frames cost 3 generations (rigging.md)."""
+# The picture each draw starts from: the flying picture, or facing east for the melee, ranged and special the flying
+# loop's frame 2, where both wings are spread wide, so the wings have their breadth to move (the flying picture's are
+# folded edge-on, and from it the wings came out as stiff rods).
+REF_AT = {("melee", "east"): 2, ("ranged", "east"): 2, ("special", "east"): 2}
+
+
+def ref_file(d: str, k: int) -> Path:
+    """The flying loop's frame k facing d (a drawn facing) as a file to start from."""
+    if not k:
+        return A.fly_file(d)
+    p = OUT / "start" / f"{d}_loop{k}.png"
+    if not p.exists():
+        p.parent.mkdir(parents=True, exist_ok=True)
+        hover(d)[k].save(p)
+    return p
+
+
+def draw(act: str, directions: list[str], seed: int = 1) -> None:
+    """PixelLab's skeleton call draws an act's FRAMES frames facing each direction from the picture REF_AT names
+    (and its pose), and the rig's poses: OUT/<act>/<facing>/<k>.png, or <facing>_s<seed> for a seed but 1 (a draw
+    before in the same folder is kept as <folder>_v1, ...). 8 frames cost 3 generations (rigging.md)."""
     import json
     import pl
     from land_beetle1 import _post
     from run_pl import to_img
     for d in directions:
+        k0 = REF_AT.get((act, d), 0)
         body = {"description": A.SUBJECT, "action": A.FACES.get(d, "") + ACT_TEXT_OF.get((act, d), ACT_TEXT[act]),
-                "direction": d, "view": "high top-down", "first_frame": pl.b64(A.fly_file(d)),
-                "first_frame_keypoints": keypoints(act, d, 0), "rig": rig(d),
-                "keypoints": [keypoints(act, d, k) for k in range(FRAMES)], "template_id": "mannequin",
-                "seed": 1, "no_background": True}
-        out = OUT / act / d
+                "direction": d, "view": "high top-down", "first_frame": pl.b64(ref_file(d, k0)),
+                "first_frame_keypoints": keypoints("hover", d, k0) if k0 else keypoints(act, d, 0),
+                "rig": rig(d, act), "keypoints": [keypoints(act, d, k) for k in range(FRAMES)],
+                "template_id": "mannequin", "seed": seed, "no_background": True}
+        name = d if seed == 1 else f"{d}_s{seed}"
+        out = OUT / act / name
         if (out / "0.png").exists():
             n = 1
-            while (OUT / act / f"{d}_v{n}").exists():
+            while (OUT / act / f"{name}_v{n}").exists():
                 n += 1
-            out.rename(OUT / act / f"{d}_v{n}")
+            out.rename(OUT / act / f"{name}_v{n}")
         out.mkdir(parents=True, exist_ok=True)
         (out / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"}, indent=1))
-        r = _post("/animate-with-skeleton-v3", body, 3, f"pterosaur_rig_{act}_{d}")
+        r = _post("/animate-with-skeleton-v3", body, 3, f"pterosaur_rig_{act}_{name}")
         j = pl.wait(r["background_job_id"])
         for i, x in enumerate(j["last_response"]["images"]):
             to_img(x).save(out / f"{i}.png")
@@ -630,9 +682,24 @@ def draw(act: str, directions: list[str]) -> None:
     print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
-def drawn(act: str, d: str) -> list[Image.Image]:
-    """An act's FRAMES drawn frames facing d (frame k is the rig's frame k), the west side the east mirrored."""
-    fs = [Image.open(OUT / act / MIRROR.get(d, d) / f"{k}.png").convert("RGBA") for k in range(FRAMES)]
+# Which draw is in use, act by act and facing by facing, where it is not OUT/<act>/<facing>. Henry, of the first
+# draws: "the wings in east melee got messed up. same problem for east ranged. in north ranged the beak goes upward,
+# I don't think that's wanted. same wings problem for east special. there are some stray pixels below the beak near
+# the neck in SE special. in east work the wings go behind the legs whereas i'd like them to go in front of the legs.
+# all others not mentioned pass". So the east melee, ranged, special and work are drawn again in their own folders
+# (the first draws kept as east_v1), the special facing south-east by seed 2, which has no stray pixels, and the
+# ranged facing north by a text like the passed north melee's (the head flung forward, the body following), whose
+# seed 4 shows no beak above the crest; the other tries at it (north, north_s2, s3, s5) still show one (*Claude's
+# read*).
+RIG_PICK: dict[tuple[str, str], str] = {("special", "south-east"): "south-east_s2", ("ranged", "north"): "north_s4"}
+
+
+def drawn(act: str, d: str, folder: str | None = None) -> list[Image.Image]:
+    """An act's FRAMES drawn frames facing d (frame k is the rig's frame k), the west side the east mirrored: the
+    folder given, else the one in use."""
+    base = MIRROR.get(d, d)
+    folder = folder or RIG_PICK.get((act, base), base)
+    fs = [Image.open(OUT / act / folder / f"{k}.png").convert("RGBA") for k in range(FRAMES)]
     return [f.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for f in fs] if d in MIRROR else fs
 
 
@@ -668,6 +735,39 @@ def drawn_gif(act: str, scale: int = 2, plays: int = 2) -> Path:
             f.paste(cell.crop((x0, y0, x1, y1)).resize((cw, ch), Image.NEAREST).convert("RGB"), (cx, cy + 22))
         frames.append(f)
     path = HERE / "previews" / f"pterosaur_rig_{act}_drawn.gif"
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=100, loop=0)
+    print(path, frames[0].size, len(frames), "frames")
+    return path
+
+
+def compare_gif(rows: list[tuple[str, str, str, str]], name: str, scale: int = 2, plays: int = 2) -> Path:
+    """previews/<name>.gif: for each (act, facing, before, after) a row, the draw before and the draw after (the
+    folders under OUT/<act>), each after the flying loop, at 10 fps."""
+    seqs = [[[("hover", f) for f in hover(d)] + [(a, f) for f in drawn(a, d, fo)] for fo in (b, n)]
+            for a, d, b, n in rows]
+    boxes = [f.getbbox() for r in seqs for s in r for _, f in s if f.getbbox()]
+    x0, y0 = min(b[0] for b in boxes) - 4, min(b[1] for b in boxes) - 4
+    x1, y1 = max(b[2] for b in boxes) + 4, max(b[3] for b in boxes) + 4
+    cw, ch = (x1 - x0) * scale, (y1 - y0) * scale
+    font = ImageFont.truetype("arial.ttf", 16)
+    top, pad, lab = 50, 6, 22
+    frames = []
+    for t in range(2 * FRAMES * plays):
+        f = Image.new("RGB", (2 * (cw + pad) + pad, top + len(rows) * (ch + lab + pad)), (30, 30, 30))
+        dr = ImageDraw.Draw(f)
+        now = "the flying loop" if t % (2 * FRAMES) < FRAMES else "the action"
+        dr.text((pad, 6), "3x3 pterosaur: before (left), redrawn (right)", fill=(240, 240, 240), font=font)
+        dr.text((pad, 26), f"x{scale}, 10 fps. Now: {now}.", fill=(240, 240, 240), font=font)
+        for i, ((a, d, b, n), pair) in enumerate(zip(rows, seqs)):
+            y = top + i * (ch + lab + pad)
+            for j, (fo, s) in enumerate(zip((b, n), pair)):
+                x = pad + j * (cw + pad)
+                dr.text((x + 2, y), f"{a} {d} ({fo})", fill=(200, 200, 160), font=font)
+                cell = Image.new("RGBA", (CANVAS, CANVAS), A.GROUND)
+                cell.alpha_composite(s[t % (2 * FRAMES)][1])
+                f.paste(cell.crop((x0, y0, x1, y1)).resize((cw, ch), Image.NEAREST).convert("RGB"), (x, y + lab))
+        frames.append(f)
+    path = HERE / "previews" / f"{name}.gif"
     frames[0].save(path, save_all=True, append_images=frames[1:], duration=100, loop=0)
     print(path, frames[0].size, len(frames), "frames")
     return path
@@ -753,7 +853,8 @@ if __name__ == "__main__":
     elif cmd == "gif":
         gif()
     elif cmd == "draw":
-        draw(args[0], [a for a in args[1:] if a in DIRS8] or DIRS5)
+        seeds = [int(a[5:]) for a in args[1:] if a.startswith("seed=")]
+        draw(args[0], [a for a in args[1:] if a in DIRS8] or DIRS5, *seeds)
     elif cmd == "drawn":
         for a in args or ACTS:
             drawn_gif(a)

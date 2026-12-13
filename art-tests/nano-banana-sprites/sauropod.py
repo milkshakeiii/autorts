@@ -138,8 +138,9 @@ GEAR_ONE = ("It wears a sturdy dark reddish-brown leather harness: broad straps 
 SAGE = BODY.replace(HIDE, GREEN_HIDES["s48"])
 assert HIDE in BODY and GEAR in BODY
 # The same gears asked of s48_1 itself as image 1, as the pterosaur's fronts were drawn from its master
-# (pterosaur.py FRONT_OF), so its body stays: Henry, of the texture round, "i wouldn't use image-to-image", so
-# only one of each, labelled, beside the text-only rounds.
+# (pterosaur.py FRONT_OF), so its body stays. One of each at first, labelled, since Henry had said of the texture
+# round "i wouldn't use image-to-image"; he meant it as a guess at that round's trouble: "I'm not against
+# imagine-to-image when it works".
 EDIT_OF = ("Crisp 16-bit pixel art game sprite on a flat magenta background: image 1 is a sage-green Brachiosaurus "
            "standing toward the lower right, seen from above. Draw the exact same dinosaur, at the same size and in "
            "the same place, with the same body, legs, neck, head, tail, blue neck band, colours, pixel size and 1-pixel "

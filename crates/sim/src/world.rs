@@ -498,6 +498,13 @@ impl World {
     /// made second always came last, and the side made first won about two even
     /// melee fights in three.) The draw comes from the tick alone, so a match still
     /// plays out the same way every time.
+    ///
+    /// A unit's neighbours are taken in the order they were made as well, and not
+    /// by where they stand. (Taken cell by cell they came north-west first, so a
+    /// unit was pushed clear of its south-eastern neighbours last, and a fight
+    /// came out differently turned half way round: of 200 between two blocks of
+    /// twelve Zerglings, one the other's image, the western block won 150 and the
+    /// eastern 45. Now every one of them is a draw.)
     fn separate(&mut self) {
         for c in self.cells.iter_mut() {
             c.clear();
@@ -520,25 +527,27 @@ impl World {
         let mut arrivals = Vec::new();
         // Pairs of different players' units near each other, kept for after.
         let mut across: Vec<(u32, u32)> = Vec::new();
+        // The units made after this one that are near it, in the order made.
+        let mut near: Vec<u32> = Vec::new();
         for i in 0..self.units.len() {
             if self.units[i].hidden {
                 continue;
             }
             let (cx, cy) = cell_of(self.units[i].pos);
+            near.clear();
             for ny in (cy - 1).max(0)..=(cy + 1).min(cells_h - 1) {
                 for nx in (cx - 1).max(0)..=(cx + 1).min(self.cells_w - 1) {
                     let cell = (ny * self.cells_w + nx) as usize;
-                    for k in 0..self.cells[cell].len() {
-                        let j = self.cells[cell][k] as usize;
-                        if j <= i {
-                            continue;
-                        }
-                        if self.units[i].owner == self.units[j].owner {
-                            self.push_apart(i, j, &mut arrivals);
-                        } else {
-                            across.push((i as u32, j as u32));
-                        }
-                    }
+                    near.extend(self.cells[cell].iter().filter(|&&j| j as usize > i));
+                }
+            }
+            near.sort_unstable();
+            for &j in &near {
+                let j = j as usize;
+                if self.units[i].owner == self.units[j].owner {
+                    self.push_apart(i, j, &mut arrivals);
+                } else {
+                    across.push((i as u32, j as u32));
                 }
             }
         }

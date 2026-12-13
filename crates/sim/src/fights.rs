@@ -273,7 +273,28 @@ mod tests {
         assert!(o[2].winner() == Some(2) && o[2].count(1) >= 6, "3: {:?}", o[2]);
         // The new 1x1 wingbeats reduced the Mutalisks' radius from 18 px to 17 px.
         // The Valkyries win again, within the original prediction of 1 to 3 survivors.
-        assert!(o[3].winner() == Some(1) && (1..=3).contains(&o[3].count(0)), "4: {:?}", o[3]);
+        // It's a near thing, and which side has it turns on where the Mutalisks
+        // start, to the tile. So it's had from the 49 places within three tiles of
+        // theirs: the Valkyries win 30 of them, with 1.5 left on average. (As
+        // placed, the Valkyries won with 2 left until a unit's neighbours were
+        // pushed apart in the order made, 2026-12-13, and the Mutalisks win with 2
+        // since; from the 49 places it was 28 before and 30 after.)
+        let (mut won, mut left) = (0, 0);
+        for dx in -3..=3 {
+            for dy in -3..=3 {
+                let mut g = flat_game(64, 40);
+                let (west, east) = ((20, 20), (32 + dx, 20 + dy));
+                let m = place(&mut g, 2, "mutalisk", 9, east);
+                let v = place(&mut g, 1, "valkyrie", 3, west);
+                charge(&mut g, &v, &m, west, east);
+                let out = run(&mut g, 120);
+                if out.winner() == Some(1) {
+                    won += 1;
+                    left += out.count(0);
+                }
+            }
+        }
+        assert!((25..=40).contains(&won) && (won..=won * 3).contains(&left), "4: the Valkyries won from {won} places of 49, with {left} left in all; as placed, {:?}", o[3]);
         // Fight 5's prediction was made under Brood War's rules, where a burrowed
         // Lurker stays hidden while it attacks. Under Henry's rule (2026-12-05),
         // attacking breaks invisibility, so the Marines see it and win.
@@ -317,6 +338,51 @@ mod tests {
             let won = even_fights(a_side, 300);
             println!("{a_side} Zerglings a side: the side made first won {} and the other {}", won[0], won[1]);
             assert!((won[0] - won[1]).abs() <= 100, "{a_side} Zerglings a side: the side made first won {} and the other {}", won[0], won[1]);
+        }
+    }
+    /// A fight mustn't depend on which way it faces. Two blocks of twelve, one the
+    /// other turned half way round, charge each other along four lines. Such a
+    /// fight is its own image turned half way round, so it has to end with as
+    /// many left on one side as on the other, and with both blocks made in the
+    /// same order it does: with nobody. It didn't. A unit was pushed apart from
+    /// its neighbours cell by cell, the north-western ones first, and of 200
+    /// such fights between Zerglings the western block won 150 and the eastern
+    /// 45; between Marines 70 and 130. (Twelve a side so that both sides look
+    /// about them on the same ticks. Kinds whose attacks are timed alike
+    /// whichever way they face: a 2x2 beetle's shot leaves sooner facing north
+    /// than facing south, which is its drawing's doing and still tells.)
+    #[test]
+    fn a_fight_turned_half_way_round_comes_out_the_same() {
+        let like = flat_game(2, 2);
+        for kind in ["marine", "zergling", "firebat", "goliath"] {
+            let k = like.world.kind_index(kind).unwrap();
+            let step = 2 * like.world.kinds[k].radius + 2 * SUB;
+            for (line, dir) in [("west against east", (1, 0)), ("north against south", (0, 1)), ("north-west against south-east", (1, 1)), ("south-west against north-east", (1, -1))] {
+                for trial in 0..4 {
+                    let mut rng = crate::rng::Rng::new(trial * 977 + 5);
+                    // The middle of the fight, and how far from it each block starts.
+                    let mid = (30 + rng.below(5) as i32, 30 + rng.below(5) as i32);
+                    let far = 7 + rng.below(4) as i32;
+                    let far = if dir.0 != 0 && dir.1 != 0 { far * 5 / 7 } else { far };
+                    let low = (mid.0 - dir.0 * far, mid.1 - dir.1 * far);
+                    let high = (mid.0 + dir.0 * far, mid.1 + dir.1 * far);
+                    for low_first in [true, false] {
+                        let mut g = FieldLike::of(&like).make(64, 64);
+                        // Four by three about a tile's middle: as it is, or turned half way round.
+                        let block = |g: &mut Game, owner: u8, at: (i32, i32), turn: i32| -> Vec<u32> {
+                            let c = Pos::tile_center(at.0, at.1);
+                            (0..12).map(|i| g.spawn_unit(owner, k, Pos::new(c.x + turn * (i % 4 * 2 - 3) * step / 2, c.y + turn * (i / 4 * 2 - 2) * step / 2))).collect()
+                        };
+                        let (first, second) = if low_first { ((low, 1), (high, -1)) } else { ((high, -1), (low, 1)) };
+                        let a = block(&mut g, 1, first.0, first.1);
+                        let b = block(&mut g, 2, second.0, second.1);
+                        charge(&mut g, &a, &b, first.0, second.0);
+                        let out = run(&mut g, 90);
+                        assert_eq!(out.count(0), out.count(1), "{kind}, {line}, place {trial}, the {} block made first: {} left against {}", if low_first { "first-named" } else { "second-named" }, out.count(0), out.count(1));
+                        assert!(out.seconds < 90, "{kind}, {line}: they fought");
+                    }
+                }
+            }
         }
     }
 }

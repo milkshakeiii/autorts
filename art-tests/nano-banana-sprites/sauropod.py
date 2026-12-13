@@ -32,6 +32,9 @@ up to TURN_MAX px (design/art.md, "What to check early"), so the sheet marks whi
     python sauropod.py cut [ROUND]         # each cut by mixels.py on its own pixel, as drawn
     python sauropod.py turn [ATTEMPT]      # PixelLab's eight-way turn from Henry's pick (PICK), facing PICK_FACING
     python sauropod.py sheet_turn [ATTEMPT]  # previews/sauropod_turn[_ATTEMPT].png and .gif: the eight facings
+    python sauropod.py rotate1 [TO] [ATTEMPT]  # PixelLab's single-image turn of the pick to one facing (south)
+    python sauropod.py front_of N          # Nano Banana draws N souths from the pick (FRONT_OF), then cut
+    python sauropod.py sheet_souths        # previews/sauropod_souths.png: every south, with how straight it is
     python sauropod.py sheet [N=NOTE..]    # previews/sauropod_masters.png: every master that came out AT_SIZE px
                                            # across, as drawn, beside the set's and the beetles' units
 
@@ -385,6 +388,91 @@ def sheet_turn(attempt: str = "") -> None:
     print(HERE / "previews" / f"{name}.png", out.size)
 
 
+# Henry, of the turn: "i think south is angled too far west, that's the only problem I saw. IDK how rocket launchers
+# work so tube grids on the back didn't bother me." So south alone is redrawn, two ways (Claude's choice, for Henry
+# to pick, as the Dinosaur's crooked facings were fixed, design/sprite-sheets.md "Facings"): PixelLab's single-image
+# turn from es_1 as it stands on the turn's canvas to south (rotate1), and Nano Banana given es_1 as image 1 and
+# asked to turn it toward the viewer (front_of), cut by mixels.py.
+FRONT_OF = ("Crisp 16-bit pixel art game sprite on a flat magenta background: image 1 is a sage-green Brachiosaurus "
+            "standing toward the lower right, seen from above. Draw the exact same dinosaur, at the same size, with the "
+            "same body, legs, neck, head, tail, blue neck band, harness, rocket pods, colours, pixel size and 1-pixel "
+            "dark outline as image 1, now turned to face straight toward the viewer: its face and chest toward the "
+            "viewer, its long neck rising straight up in the middle of the picture, its two front legs side by side "
+            "and its body behind them, one rocket pod hanging on each side of its body, left and right, their tubes "
+            "toward the viewer, its tail behind it. Symmetrical, facing exactly south. One character, nothing else: no "
+            "shadow, no ground, no text.")
+
+
+def rotate1(to: str = "south", attempt: str = "") -> None:
+    """PixelLab's single-image turn from the pick as it stands on the turn's canvas, from PICK_FACING to one facing
+    (ostrich.py rotate1): raw/pixellab/sauropod/rotate1_<PICK>/<to>[_<attempt>].png."""
+    import base64
+    import pl
+    from run_pl import to_img
+    src = turn_dir() / "first_frame.png"
+    body = {"from_image": {"type": "base64", "base64": base64.b64encode(src.read_bytes()).decode(), "format": "png"},
+            "image_size": {"width": CANVAS, "height": CANVAS}, "from_direction": PICK_FACING, "to_direction": to,
+            "from_view": "high top-down", "to_view": "high top-down"}
+    r = pl.post("/rotate", body, estimate=2, tag=f"sauropod_rotate1_{PICK}_{to}{attempt}")
+    if r.get("background_job_id"):
+        r = pl.wait(r["background_job_id"])["last_response"]
+    x = r.get("image") or (r.get("images") or [None])[0]
+    out = TURNS / f"rotate1_{PICK}"
+    out.mkdir(parents=True, exist_ok=True)
+    to_img(x).save(out / f"{to}{'_' + attempt if attempt else ''}.png")
+    print("saved", out, f"PixelLab used so far: ~{pl.gens_used():.0f} of {pl.allowed():.0f}")
+
+
+def front_of(n: int) -> None:
+    """Nano Banana draws n souths from the pick's raw picture (FRONT_OF): raw/sauropod/so_<i>.png, cut by
+    cut_one to work/sauropod/so_<i>.png."""
+    import gen
+    OUT.mkdir(parents=True, exist_ok=True)
+    for _ in range(n):
+        i = 1
+        while list(RAW.glob(f"so_{i}.*")):
+            i += 1
+        meta = gen.generate(FRONT_OF, RAW / f"so_{i}.png", inputs=[next(RAW.glob(f"{PICK}.*"))],
+                            tag=f"sauropod_so_{i}")
+        cut_one(f"so_{i}", Path(meta["out"]))
+
+
+def sheet_souths() -> Path:
+    """previews/sauropod_souths.png: every south (the turn's, rotate1's and front_of's), x3 on the ground, with how
+    straight each is (beetle2.py's symmetry: its outline against its own flip), beside the turn's south-east."""
+    from beetle2 import symmetry
+    S = 3
+    paths = [("the turn's south", turn_dir() / "south.png")]
+    paths += [(f"PixelLab rotate: {p.stem}", p) for p in sorted((TURNS / f"rotate1_{PICK}").glob("south*.png"))]
+    paths += [(f"Nano Banana: {p.stem}", p) for p in sorted(OUT.glob("so_[0-9]*.png"))
+              if p.stem.count("_") == 1]
+    pics = []
+    for name, p in paths:
+        im = Image.open(p).convert("RGBA")
+        pics.append((f"{name}  straight {symmetry(p):.2f}", im.crop(im.getbbox())))
+    se = Image.open(turn_dir() / "south-east.png").convert("RGBA")
+    pics.append(("the turn's south-east", se.crop(se.getbbox())))
+    per_row = 4
+    cw = max(p.width for _, p in pics) * S + 30
+    ch = max(p.height for _, p in pics) * S + 50
+    rows = -(-len(pics) // per_row)
+    out = Image.new("RGBA", (max(cw * per_row, 900), 70 + ch * rows), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small_font = ImageFont.truetype("arial.ttf", 18), ImageFont.truetype("arial.ttf", 15)
+    d.text((10, 8), f"4x4 sauropod: souths redrawn from {PICK}, x{S}.", fill="white", font=font)
+    d.text((10, 34), "Straight: outline vs its own flip, 1 is perfect (2x2 beetle 0.76).", fill="white", font=font)
+    for k, (name, p) in enumerate(pics):
+        x, y = (k % per_row) * cw, 70 + (k // per_row) * ch
+        d.rectangle((x + 4, y + 4, x + cw - 4, y + ch - 4), fill=GROUND)
+        d.text((x + 10, y + 8), name, fill="white", font=small_font)
+        out.alpha_composite(p.resize((p.width * S, p.height * S), Image.NEAREST),
+                            ((x + (cw - p.width * S) // 2), y + ch - 10 - p.height * S))
+    path = HERE / "previews" / "sauropod_souths.png"
+    out.save(path)
+    print(path, out.size, [n for n, _ in pics])
+    return path
+
+
 if __name__ == "__main__":
     cmd, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
     if cmd == "draw":
@@ -395,6 +483,12 @@ if __name__ == "__main__":
         turn(*args)
     elif cmd == "sheet_turn":
         sheet_turn(*args)
+    elif cmd == "rotate1":
+        rotate1(*args)
+    elif cmd == "front_of":
+        front_of(int(args[0]))
+    elif cmd == "sheet_souths":
+        sheet_souths()
     elif cmd == "cut":
         cut(*args)
     elif cmd == "sheet":

@@ -869,6 +869,54 @@ Steps 3 and 4 of Henry's brief. Teams were made to break draft 4 of the points r
 - **Reapers and Swarm never get going**, and it isn't known whether that's their price or how the bot plays them.
 - **The teams that broke draft 4 are ordinary now** (Footmen and Zealots 54%, Ironclads 50%), or weak (Gleaners 35%, Reapers 15%).
 
+### Maps: six more, and a match says which map it's on (2026-12-12 and 13)
+
+Step 3 of Henry's plan, taken before the fifth socket team: "We design two new maps. We've been doing everything on one map which is another missing angle." His rules for a map are in [`design/design.md`](design/design.md) (two ways into a main at most; more exposed to climbers and fliers; water stays, swim-only units needn't be worth having). Claude drew six candidates for the two places, three for open ground and three for broken ground, and Henry kept all six: "I think we should keep them all until we discover strong evidence against one. remember we'll have a map veto feature eventually." Each map's picture and measurements, and everything below at more length, are in [`maps/README.md`](maps/README.md).
+
+- **A match says which map it's on.** A setup has a map: one of the game's, by name (the demo map goes unsaid in a setup line, so old lines and replays read as they did), or a map of the match's own, which its replay carries. `--map` takes a name or a map file, in the league, the `ticktime` example and the game (`autorts --play terran --map mesa`; alone it shows the map by itself).
+- **The start screen has a MAP row**: RANDOM, which is how it opens, and the seven by name. A match's summary line and its notes file say the map.
+- **A tool that draws, checks and measures maps**: [`maps/mapkit.py`](maps/mapkit.py), the demo map's script made general. [`maps/make_maps.py`](maps/make_maps.py) is the six.
+- **Bot v4 takes the base nearest on foot**, as its workers will walk it, and leaves out a spot they can't walk to. It took the nearest as the crow flies, which on Mesa is the base behind the main's cliff, 82 tiles round on foot, before the natural at 32. The older bots measure as they did. On the demo map nothing changes (16 matches ended in the same state as before). Against bot v4 as it was, same teams, 80 matches a map: 42 won and 28 lost on Mesa, 44 and 28 on Fords (as first drawn), 40 and 35 on Two fronts, 32 and 37 on The canyon, the rest stalled. Chance alone is worth about 11 points on one map; the four together come to 55%.
+- **A league says how even its map was**: every report has the wins of whoever sat at each start, and `--bots v4,v4 --same` plays each team against itself, where nothing differs but the start. That report has each team's wins by start too.
+- **Tests**: a match on another map plays, saves and replays the same; every map of the game's can be named in a setup line and started; every map file under `maps/` reads and starts a match in which both sides' workers find their matter; the start screen offers every map, and a map chosen there is the map played; a bot takes the base nearest on foot.
+
+**What the six showed that the demo map never did:**
+
+1. **A ramp through a north-facing cliff is two columns wider for a big unit than its twin through a south-facing one**, since a north-facing cliff has no blocked row. On the five new maps that are turned half way round, every ramp is on an east or west face.
+2. **"Nearest" was measured as the crow flies**: by bot v4 choosing its next base (now on foot, above), by bot v4 choosing its next energy node, and by a worker choosing where to carry to, which is the game's rule. The last two are as they were; the maps are drawn so neither bites.
+3. **The two starts weren't even, and no cause found is a map's.** A team against itself should win as often from one start as from the other, and didn't. Ten causes came out, one at a time, each had by itself in a small test:
+   - *Three in the game's rules* (changes written, on the branch `claude/even-starts`, not in the game). A unit came out of its building on the east side whatever it was headed for, so one start gathered 3% more from its first worker on (762 matter against 738 after 90 seconds, on all seven maps). Units that overlap were pushed apart in the order they were made, so the side made first, which in a match is player 1, won an even melee (Zerglings, two a side: 352 fights to 142). And a unit's neighbours were pushed apart cell by cell, north-west first, so a fight turned half way round wasn't the same fight (twelve Zerglings a side: 150 to the west, 45 to the east).
+   - *One in how an attack is timed from its sprite* (not changed; a question for Henry). The 2 × 2 beetle, as drawn, lets fly up to 5 ticks sooner facing one way than another, and the game times the attack by it. An even fight between units drawn on it goes to one side of the field by one to three units in twelve (twelve Hydralisks a side: 76 to the east, none to the west).
+   - *Five in bot v4* (mended, in the game). Its tried fights gave player 1 the first move (an even one went player 1's way 160 times in 160). Its two players were told different things of the same matchup. It laid an army out by the compass, so it tried a different fight from each end of the map, and one bot was told it could hold its base where the other was told it couldn't. It measured its way to the enemy by the compass, so on Causeways one army gathered at its front door and the other at its back. And it measured its side of the map from the east side of its main building, so on Causeways the bot in the west took both pocket bases and the bot in the east neither: Zerg against itself there went to the east 106 times to 15, and 94 to 95 once mended.
+   - *One plain fault in the game* (mended, in the game). When a team met itself, player 2's units couldn't switch form: the form was looked up by its name across every team in the match, which finds player 1's copy of it. Player 2's Culverins never dug in, and the siege team against itself went to player 1 in 47 of 53 matches. Mended, 192 such matches came to 49 for player 1 and 51 for player 2. It has only bitten in leagues: the game's own screens never start a socket team against a copy of itself.
+
+**How even the two starts are.** Each of ten teams against itself eight times, bot v4 on both sides: 80 matches a map, 25 minutes each. A cell is the wins of start 1's side, of start 2's side, and the matches neither won. Chance alone is worth about 9 wins either way on one map and about 22 over all seven.
+
+| | As the game stood | Mended: the game now | And the three rules changed | And every facing timed alike |
+|---|---|---|---|---|
+| The demo map | 27, 44, 9 | 31, 43, 6 | 37, 33, 10 | 37, 34, 9 |
+| Back door | 43, 35, 2 | 41, 34, 5 | 36, 38, 6 | 38, 34, 8 |
+| Two fronts | 57, 17, 6 | 48, 24, 8 | 37, 33, 10 | 36, 34, 10 |
+| Mesa | 34, 39, 7 | 25, 41, 14 | 30, 37, 13 | 27, 40, 13 |
+| Fords | 35, 40, 5 | 29, 41, 10 | 24, 41, 15 | 24, 42, 14 |
+| The canyon | 25, 45, 10 | 37, 32, 11 | 46, 26, 8 | 43, 27, 10 |
+| Causeways | 34, 41, 5 | 29, 46, 5 | 36, 35, 9 | 35, 36, 9 |
+| The six turned maps | 198, 244, 38 | 192, 237, 51 | 209, 210, 61 | 204, 213, 63 |
+| All seven | 255, 261, 44 | 240, 261, 59 | 246, 243, 71 | 240, 247, 73 |
+
+As the game stood, a team's better start took 63% of the matches it decided (Covenant won 11 from start 1 and 45 from start 2, Terran 40 and 8), where chance alone gives 56%. With the six faults mended it's 56%, and what's left is in the rules, most of it the 3% more one start gathers: start 2's side leads over the six turned maps by 237 to 192 and start 1's on Two fronts by 48 to 24. With the three rule changes the starts are level: 246 against 243. Two maps still lean in that column, The canyon to start 1's side (46 against 26) and Fords to start 2's (24 against 41). Each was played again on three copies of itself (the starts' numbers swapped, flipped north to south, mirrored west to east), and neither lean came back as a lean to a player or to a half of the drawing. On Fords the southern start won on all four, 56% together, which isn't traced; it goes with the compass and not the drawing. Nothing found is evidence against a map.
+
+**The three rule changes are written and none is in the game.** They're on the branch `claude/even-starts`, and they're the game's rules, so Henry's to decide:
+
+- **The way out**: a worker comes out beside its building on the side nearest the resource it's sent to, and anything else on the side nearest the middle of the map (`Game::way_out`). Both starts then gather exactly 762 on every map.
+- **The pushing between players**: each player's own units are pushed apart first, exactly as now, and units of different players after, in the order made or the other way round as drawn from the tick (`World::separate`). The Zergling fights then come out 234 to 256 and 299 to 298; a single player's crowd moves just as it did, and the stage 4 fights still come out as their test says. Drawing the whole order afresh each tick was tried first and dropped: as even, but it loosened a side's own clump, and 9 Mutalisks beat 3 Valkyries from 64 of 98 nearby places where they had from 39.
+- **The pushing among neighbours**: a unit's neighbours are pushed apart in the order they were made, wherever they stand, where it was cell by cell. Marines, Zerglings, Firebats and Goliaths then draw exactly along all four lines across a field.
+- With any of them, every match plays out differently in its details. On the branch the older bots' pinned matches are played again, and the tried fight in `a_fight_tried_first_says_how_it_would_go` is against 32 Zerglings where it was 34 (against 34 the group still wins, at half its own worth).
+
+**And one question on the art**: whether an attack is timed the same whichever way its unit faces. Henry's rule (2026-12-10) ties attack timing to the sprite, and nothing is changed. Claude would give each sprite one timing, its east facing's, and have the picture keep up.
+
+**Team by team, on the game as it is** (every pair of the ten teams twice on each map, 630 matches; [`maps/README.md`](maps/README.md) has the table). No map breaks the bot: on every new map the teams gather more a minute than on the demo map. The siege team is first on every map, open ground included (Bombard 81% to 94%; Covenant second over the seven at 73%). Raiders, whose army climbs, do worst where water does the walling (44% on Fords and Causeways, 61% to 83% elsewhere). Skyfleet, which only flies, scores much the same everywhere (50% to 64%). Terran and Zerg are last on every map. A cell is 18 matches, so these are leanings, not findings. And the biggest map adds no pause: on Mesa as on the demo map, no tick of a match at normal speed is over 42 ms.
+
 **The question this whole plan exists to answer:** is placing buildings and queueing units while the bot fights fun?
 
 ## Still open (from the design)

@@ -29,7 +29,9 @@ HERE = Path(__file__).resolve().parent
 STANCE = HERE / "raw" / "pixellab" / "sauropod" / "stance"
 OUT = HERE / "raw" / "pixellab" / "sauropod" / "rig"
 CANVAS = 128
-FRAMES = 8
+# Henry, of the walk drawn from the rig in 8 frames: "I think it would look better with slightly bigger steps and a
+# 16 frame walk. might help with the illusion of big size". The 8-frame draw is kept in raw/pixellab/sauropod/rig/f8.
+FRAMES = 16
 DIRS5 = ["south", "south-east", "east", "north-east", "north"]
 DIRS8 = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
 MIRROR = {"west": "east", "north-west": "north-east", "south-west": "south-east"}
@@ -52,7 +54,8 @@ NAMES = [n for n, _ in JOINTS]
 # right are the sauropod's own: facing south its left is the picture's right. A joint the picture hides is pinned
 # inside the outline, behind what covers it (HIDDEN; rigging.md: hidden, not buried): facing east and north-east the
 # far pod, facing south-east the far hind leg, behind the near pod, facing north the front legs, behind the rump,
-# facing south the root of the tail, behind the body.
+# facing south the root of the tail, behind the body. Facing north the front feet are tucked 1 to 2 px further in
+# for the longer 16-frame steps, which took them out below the rump in a frame or two (Claude's measure).
 PINS = {
     "east": {"head": (108, 12), "neck_mid": (96, 32), "neck_base": (87, 59), "chest": (84, 72), "body": (62, 72),
              "back": (64, 47), "pelvis": (43, 69),
@@ -92,8 +95,8 @@ PINS = {
               "pod_left": (38, 69), "pod_right": (90, 69),
               "hind_left_hip": (48, 92), "hind_left_knee": (47, 99), "hind_left_foot": (47, 107),
               "hind_right_hip": (76, 84), "hind_right_knee": (76, 97), "hind_right_foot": (77, 107),
-              "front_left_hip": (57, 74), "front_left_knee": (56, 82), "front_left_foot": (56, 89),
-              "front_right_hip": (68, 72), "front_right_knee": (67, 79), "front_right_foot": (67, 84)},
+              "front_left_hip": (57, 74), "front_left_knee": (56, 82), "front_left_foot": (56, 87),
+              "front_right_hip": (67, 72), "front_right_knee": (66, 79), "front_right_foot": (65, 84)},
 }
 assert all(set(p) == set(NAMES) for p in PINS.values())
 HIDDEN = {"east": {"pod_left"}, "south-east": {"hind_left"}, "north-east": {"pod_left"},
@@ -171,8 +174,10 @@ def project(d: str, v: tuple[float, float, float]) -> tuple[float, float, float]
 # along the body (rigging.md: "Forward-back motion doesn't").
 ORDER = {"hind_left": 0.0, "front_left": 0.25, "hind_right": 0.5, "front_right": 0.75}
 SWING = 0.25
-REACH = 6.0  # px a foot stands ahead of its hip as it touches down, and behind it as it lifts
-LIFT = 4.0
+# The steps a third longer for Henry's "slightly bigger steps" (Claude's numbers): REACH 6 to 8, so each foot swings
+# 16 px, and LIFT 4 to 4.5, so the longer swing still clears the ground.
+REACH = 8.0  # px a foot stands ahead of its hip as it touches down, and behind it as it lifts
+LIFT = 4.5
 KNEE_BEND = 2.0
 BOB = 1.0
 SWAY = 1.2
@@ -183,7 +188,7 @@ TAIL_SWAY = {"tail_base": 0.5, "tail_mid": -0.6, "tail_end": -1.2, "tail_tip": -
 
 
 def phase(k: int) -> float:
-    return (k + 0.5) / FRAMES
+    return (k + 0.5) / FRAMES  # mid-frame: with 16 frames each foot shows lifted in four
 
 
 def foot(leg: str, ph: float) -> tuple[float, float]:
@@ -377,32 +382,44 @@ DESC = ("a giant sage-green Brachiosaurus with a long neck held high, a small he
         "hangs still, a curling tail, and four thick pillar legs that do all the walking")
 
 
+# PixelLab's skeleton call takes at most 15 poses after the first frame's (its answer to 16: "16 frames is out of
+# range. Send 1 to 15 skeletons"). So the 16 frames are drawn in two calls of 8: the first from the standing picture,
+# the second from the first call's last drawn frame and its pose, as the 2x2 beetle's landing was bridged from a drawn
+# frame. The rig's cycle closes the loop, frame 16 stepping on into frame 1.
+CHUNK = 8
+
+
 def animate(directions: list[str], seed: int = 1) -> None:
-    """PixelLab's skeleton call draws FRAMES walk frames per facing from its standing picture, the pins and the rig's
-    poses: raw/pixellab/sauropod/rig/<facing>/walk_<k>.png."""
+    """PixelLab's skeleton call draws FRAMES walk frames per facing, CHUNK at a time, from its standing picture (then
+    from the last frame drawn), the pins and the rig's poses: raw/pixellab/sauropod/rig/<facing>/walk_<k>.png."""
     import pl
     from run_pl import to_img
     for d in directions:
-        body = {"description": DESC, "action": "walk slowly and heavily", "direction": d, "view": "high top-down",
-                "first_frame": pl.b64(STANCE / f"{d}.png"), "first_frame_keypoints": keypoints(d, None),
-                "rig": rig(d), "keypoints": [keypoints(d, k) for k in range(FRAMES)],
-                "template_id": "mannequin", "seed": seed, "no_background": True}
         (OUT / d).mkdir(parents=True, exist_ok=True)
-        (OUT / d / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"},
-                                                         indent=1))
-        r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"sauropod_walk_{d}")
-        j = pl.wait(r["background_job_id"])
-        for i, x in enumerate(j["last_response"]["images"]):
-            to_img(x).save(OUT / d / f"walk_{i}.png")
-        print("animated", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+        for start in range(0, FRAMES, CHUNK):
+            ks = list(range(start, min(start + CHUNK, FRAMES)))
+            if all((OUT / d / f"walk_{k}.png").exists() for k in ks):
+                continue
+            first = STANCE / f"{d}.png" if start == 0 else OUT / d / f"walk_{start - 1}.png"
+            body = {"description": DESC, "action": "walk slowly and heavily", "direction": d, "view": "high top-down",
+                    "first_frame": pl.b64(first), "first_frame_keypoints": keypoints(d, None if start == 0 else start - 1),
+                    "rig": rig(d), "keypoints": [keypoints(d, k) for k in ks],
+                    "template_id": "mannequin", "seed": seed, "no_background": True}
+            (OUT / d / f"request_{start}.json").write_text(json.dumps({k: v for k, v in body.items()
+                                                                      if k != "first_frame"}, indent=1))
+            r = pl.post("/animate-with-skeleton-v3", body, estimate=3 * len(ks) // 8, tag=f"sauropod_walk_{d}_{start}")
+            j = pl.wait(r["background_job_id"])
+            imgs = j["last_response"]["images"]
+            for k, x in zip(ks, imgs):
+                to_img(x).save(OUT / d / f"walk_{k}.png")
+            print("animated", d, f"frames {ks[0] + 1} to {ks[-1] + 1}:", len(imgs), "back, usage", j.get("usage"))
         print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
-
 def drawn(d: str, folder: str = "") -> list[Image.Image]:
-    """The walk's frames as drawn facing d (the west side flipped from the east side's)."""
+    """The walk's frames as drawn facing d (the west side flipped from the east side's); folder f8 the 8-frame draw."""
     src = MIRROR.get(d, d)
-    base = OUT / (folder or "") / src if folder else OUT / src
-    fr = [Image.open(base / f"walk_{k}.png").convert("RGBA") for k in range(FRAMES)]
+    base = OUT / folder / src if folder else OUT / src
+    fr = [Image.open(p).convert("RGBA") for p in sorted(base.glob("walk_*.png"), key=lambda p: int(p.stem[5:]))]
     return [f.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for f in fr] if d in MIRROR else fr
 
 
@@ -439,11 +456,11 @@ def drawn_gif(scale: int = 2, hold: int = 5, plays: int = 3) -> Path:
 
 
 def strip(dirs: list[str] | None = None, scale: int = 2) -> Path:
-    """previews/sauropod_rig_walk_frames.png: each drawn facing's standing picture and its 8 frames in a row, the
+    """previews/sauropod_rig_walk_frames.png: each drawn facing's standing picture and its frames in a row, the
     rig's figure under each (Claude's check of the drawn frames against the rig)."""
     dirs = dirs or [d for d in DIRS5 if (OUT / d / "walk_0.png").exists()]
     w = CANVAS * scale
-    out = Image.new("RGBA", (9 * w, 2 * w * len(dirs)), (30, 30, 30, 255))
+    out = Image.new("RGBA", ((FRAMES + 1) * w, 2 * w * len(dirs)), (30, 30, 30, 255))
     for r, d in enumerate(dirs):
         fr = [picture(d)] + drawn(d)
         for i, f in enumerate(fr):

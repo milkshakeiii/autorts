@@ -33,9 +33,10 @@ use autorts_sim::combat::{AbilityRules, CastTarget, Order, Target};
 use autorts_sim::data::{AttackType, Resource, Targets};
 use autorts_sim::game::{Game, Task};
 use autorts_sim::rng::Rng;
-use autorts_sim::terrain::{Pos, TILE, flow_field, downhill};
+use autorts_sim::terrain::{NEIGHBOURS, Pos, TILE, downhill, flow_field, step_ok};
 use autorts_sim::world::TICKS_PER_SECOND;
 
+use crate::build::{far_way, tile_facing};
 use crate::fight::{Answer, Prediction, Side, SimBuilding, SimUnit, Trial, escape, predict};
 use crate::intel::{Intel, Seen};
 use crate::planner::worth;
@@ -251,6 +252,10 @@ pub struct Tactics {
     clouds: Vec<(Pos, i64, u64)>,
     /// The walking path from home to the enemy's start, in tiles.
     path: Vec<(i32, i32)>,
+    /// From level 4: that path measured the same from either end of the map,
+    /// and the enemy's to this side's home as its own bot would measure it
+    /// (`walk_between`).
+    paths4: (Path, Path),
     kinds: Vec<KindInfo>,
     /// Units backing away between shots.
     kiting: BTreeSet<u32>,
@@ -413,6 +418,46 @@ pub struct Tactics {
     way_asked: Option<Pos>,
 }
 
+/// A walking path, tile by tile.
+type Path = Vec<(i32, i32)>;
+
+/// The walking path from one home to the other as bot v4 measures it: the same
+/// from either end of the map, turned round.
+///
+/// The older way (in `Tactics::new`) starts three tiles south of each home,
+/// and where two ways on are as long as each other it takes the one that comes
+/// first by the compass: east before south before west before north. So the
+/// two players' paths weren't each other's image, and on Causeways, where each
+/// main's two ways out are exactly as long, one player's army gathered at its
+/// front door and the other's at its back. Here south and east are whichever
+/// way the far home lies.
+pub(crate) fn walk_between(g: &Game, from: Pos, to: Pos) -> Path {
+    let Some(walk) = g.world.layers.iter().find(|l| l.mask == autorts_sim::terrain::WALK && l.clear == 0) else { return Vec::new() };
+    let (sx, sy) = far_way(from, to);
+    let (from, to) = (tile_facing(from, (sx, sy)), tile_facing(to, (sx, sy)));
+    let (Some(goal), Some(mut at)) = (walk.nearest_open(to.0, to.1 + 3 * sy), walk.nearest_open(from.0, from.1 + 3 * sy)) else { return Vec::new() };
+    let field = flow_field(walk, goal);
+    let cost = |(x, y): (i32, i32)| field[(y * walk.w + x) as usize];
+    let mut path = vec![at];
+    while path.len() <= 4000 {
+        let mut best: Option<(u32, (i32, i32))> = None;
+        for &(dx, dy, _) in &NEIGHBOURS {
+            let (dx, dy) = (dx * sx, dy * sy);
+            if !step_ok(walk, at.0, at.1, dx, dy) {
+                continue;
+            }
+            let next = (at.0 + dx, at.1 + dy);
+            if cost(next) < cost(at) && best.is_none_or(|(d, _)| cost(next) < d) {
+                best = Some((cost(next), next));
+            }
+        }
+        let Some((_, next)) = best else { break };
+        at = next;
+        path.push(at);
+    }
+    path
+}
+
 /// The strength of some units together.
 fn power(g: &Game, intel: &Intel, ids: &[u32]) -> i64 {
     ids.iter().map(|&id| intel.unit_power(g, id)).sum()
@@ -524,6 +569,7 @@ impl Tactics {
             last_busy: BTreeMap::new(),
             clouds: Vec::new(),
             path,
+            paths4: (walk_between(g, intel.home, intel.enemy_home), walk_between(g, intel.enemy_home, intel.home)),
             kinds,
             kiting: BTreeSet::new(),
             scouting: false,
@@ -614,12 +660,19 @@ impl Tactics {
     /// Where the army gathers: a little way along the path to the enemy, farther
     /// with every base taken.
     fn rally(&self, g: &Game, intel: &Intel) -> Pos {
-        if self.path.is_empty() {
+        let path = if self.measures_alike() { &self.paths4.0 } else { &self.path };
+        if path.is_empty() {
             return intel.home;
         }
         let bases = g.buildings.iter().filter(|b| b.owner == self.me && b.complete && !g.building_kinds[b.kind].dropoff.is_empty()).count().max(1);
-        let i = (16 + 8 * (bases - 1)).min(self.path.len() / 3).min(self.path.len() - 1);
-        Pos::tile_center(self.path[i].0, self.path[i].1)
+        let i = (16 + 8 * (bases - 1)).min(path.len() / 3).min(path.len() - 1);
+        Pos::tile_center(path[i].0, path[i].1)
+    }
+
+    /// Whether the path to the enemy is measured the same from either end of
+    /// the map (`walk_between`): from level 4.
+    fn measures_alike(&self) -> bool {
+        self.level >= 4
     }
 
     /// Where the army waits when it's holding back: at the base nearest the
@@ -2450,7 +2503,11 @@ impl Tactics {
                 // Nothing's gone stale: watch the enemy's base from the way in,
                 // as near as is safe. What's made there is seen as it comes
                 // out, and so is an army setting off.
-                let post = self.path.iter().rev().skip(5).map(|&(x, y)| Pos::tile_center(x, y)).find(|p| !dangers.iter().any(|(d, r)| d.dist(*p) < *r + 2 * T)).unwrap_or(intel.home);
+                // (From level 4 that's the enemy's own way out, as its bot
+                // measures it: where a main has two ways out as long as each
+                // other, it needn't be the way this side goes in.)
+                let way: Vec<(i32, i32)> = if self.measures_alike() { self.paths4.1.iter().skip(5).copied().collect() } else { self.path.iter().rev().skip(5).copied().collect() };
+                let post = way.into_iter().map(|(x, y)| Pos::tile_center(x, y)).find(|p| !dangers.iter().any(|(d, r)| d.dist(*p) < *r + 2 * T)).unwrap_or(intel.home);
                 if pos.dist(post) > 2 * T {
                     g.order_move_units(&[id], post);
                     e.since = tick;

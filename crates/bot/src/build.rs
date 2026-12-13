@@ -150,6 +150,68 @@ pub struct Builder {
 /// enemy's home.
 type Walks = std::sync::Arc<(Vec<u32>, Vec<u32>)>;
 
+/// Which way the far end of the map lies from a home: a step east or west, and
+/// a step south or north.
+pub(crate) fn far_way(home: Pos, other: Pos) -> (i32, i32) {
+    (if other.x < home.x { -1 } else { 1 }, if other.y < home.y { -1 } else { 1 })
+}
+
+/// The tile a place is in, as a side looking that way sees it. (The middle of
+/// a main building four tiles wide is on the line between two tiles: it counts
+/// as the one nearer the far end, so that the two players' are each other's
+/// image.)
+pub(crate) fn tile_facing(p: Pos, (sx, sy): (i32, i32)) -> (i32, i32) {
+    ((p.x - if sx < 0 { 1 } else { 0 }).div_euclid(TILE), (p.y - if sy < 0 { 1 } else { 0 }).div_euclid(TILE))
+}
+
+/// How far every tile is on foot from a home, measured from the open tile
+/// beside its main building on the side the other home lies. (It was measured
+/// from the open tile nearest the building's middle, looking east first: the
+/// tile east of the building at both ends of the map, which is the side
+/// facing the enemy for one player and the side away from it for the other.
+/// So a base spot as far from one home as the other was five tiles nearer for
+/// the player in the west, who counted it as on its own side of the map where
+/// the player in the east didn't: on Causeways the western bot took both far
+/// corner bases and the eastern bot neither, and on Two fronts the western bot
+/// alone counted the middle base as its own. Zerg against itself on Causeways
+/// went to the player in the east 106 times to 15, over the map and three
+/// copies of it with the starts swapped, flipped north to south and mirrored
+/// west to east; measured this way, 94 times to 95. Those were with the rule
+/// changes of the branch `claude/even-starts`; without them, 1 to 30 on the
+/// map itself became 13 to 19.)
+pub(crate) fn walks_from(layer: &autorts_sim::terrain::Layer, home: Pos, other: Pos) -> Option<Vec<u32>> {
+    let (sx, sy) = far_way(home, other);
+    let (tx, ty) = tile_facing(home, (sx, sy));
+    if layer.open(tx, ty) {
+        return Some(flow_field(layer, (tx, ty)));
+    }
+    // The nearest open tile, ring by ring, looking toward the far end first.
+    let mut seen = std::collections::BTreeSet::from([(tx, ty)]);
+    let mut q = VecDeque::from([(tx, ty)]);
+    while let Some((x, y)) = q.pop_front() {
+        for (dx, dy) in [(sx, 0), (-sx, 0), (0, sy), (0, -sy)] {
+            let (nx, ny) = (x + dx, y + dy);
+            if nx < 0 || ny < 0 || nx >= layer.w || ny >= layer.h || !seen.insert((nx, ny)) {
+                continue;
+            }
+            if layer.open(nx, ny) {
+                return Some(flow_field(layer, (nx, ny)));
+            }
+            q.push_back((nx, ny));
+        }
+    }
+    None
+}
+
+/// How far a base spot is on foot by one of those measures: to its middle,
+/// which is on the line between its two middle tiles (a spot is four tiles
+/// wide), so half way between the two. (It was to the eastern one of the two,
+/// a tile nearer the player in the east.)
+pub(crate) fn spot_walk(layer: &autorts_sim::terrain::Layer, field: &[u32], (x, y): (i32, i32)) -> u32 {
+    let (a, b) = (field_at(layer, field, x + 1, y + 1), field_at(layer, field, x + 2, y + 1));
+    if a == FAR || b == FAR { a.min(b) } else { (a + b) / 2 }
+}
+
 fn rect_px(r: (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
     (r.0 * TILE, r.1 * TILE, r.2 * TILE, r.3 * TILE)
 }
@@ -536,10 +598,20 @@ impl Builder {
             return Some(walks.clone());
         }
         let layer = &g.world.layers[g.world.kinds[self.plan.worker].layer];
-        let from = |place: Pos| layer.nearest_open(place.tile().0, place.tile().1).map(|goal| flow_field(layer, goal));
-        let walks: Walks = std::sync::Arc::new((from(intel.home)?, from(intel.enemy_home)?));
+        let walks: Walks = if self.measures_alike() {
+            std::sync::Arc::new((walks_from(layer, intel.home, intel.enemy_home)?, walks_from(layer, intel.enemy_home, intel.home)?))
+        } else {
+            let from = |place: Pos| layer.nearest_open(place.tile().0, place.tile().1).map(|goal| flow_field(layer, goal));
+            std::sync::Arc::new((from(intel.home)?, from(intel.enemy_home)?))
+        };
         self.walks = Some((g.world.tick, walks.clone()));
         Some(walks)
+    }
+
+    /// Whether this bot measures its walks the same way round from either end
+    /// of the map (`walks_from`, `spot_walk`): from level 4.
+    fn measures_alike(&self) -> bool {
+        self.level >= 4
     }
 
     /// Where to put a building.
@@ -562,7 +634,8 @@ impl Builder {
                 // flies and may be the farthest of all to get to.)
                 let walks = if self.level >= 4 { self.walked(g, intel) } else { None };
                 let layer = &g.world.layers[g.world.kinds[self.plan.worker].layer];
-                let on_foot = |field: &[u32], x: i32, y: i32| field_at(layer, field, x + 2, y + 1);
+                let alike = self.measures_alike();
+                let on_foot = |field: &[u32], x: i32, y: i32| if alike { spot_walk(layer, field, (x, y)) } else { field_at(layer, field, x + 2, y + 1) };
                 let mut spots: Vec<(i32, i32)> = g.base_spots().into_iter().chain(g.start_tile(p)).collect();
                 spots.retain(|&(x, y)| {
                     let c = Pos::tile_center(x + 2, y + 1);

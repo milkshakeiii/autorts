@@ -649,6 +649,71 @@ fn each_players_bot_is_told_the_same_of_a_fight() {
     }
 }
 
+/// Each player's bot measures its way to the other the same, turned round: on
+/// every map of the game's, player 2's path is player 1's with the map turned
+/// half way (or mirrored, on Two fronts), tile for tile. Bot v4 gathers its
+/// army a little way along that path and posts its scout on the enemy's.
+///
+/// As it was measured, the path started three tiles south of each home, and
+/// where two ways on were as long as each other it took the one that came
+/// first by the compass. On six maps that put the two players' paths a few
+/// tiles out. On Causeways, where each main's two ways out are exactly as
+/// long, it put them on different causeways: player 1's army gathered at its
+/// front door, by its natural, and player 2's at its back. (With the rule
+/// changes of the branch `claude/even-starts`, Terran against itself there
+/// went to player 1's side 18 times to 4 measured that way, and 10 times to 9
+/// measured this way.)
+#[test]
+fn each_players_bot_measures_the_same_path() {
+    use crate::intel::Intel;
+    use crate::tactics::walk_between;
+    use autorts_sim::data::{Faction, TERRAN_TOML, ZERG_TOML};
+    use autorts_sim::game::{Game, MAPS};
+    for (map, text, resources) in MAPS {
+        let g = Game::on_map_with(text, resources, vec![Faction::parse(TERRAN_TOML).unwrap(), Faction::parse(ZERG_TOML).unwrap()], &[0, 1]).unwrap();
+        let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
+        let homes = [1u8, 2].map(|p| Intel::new(&g, p).home);
+        let turned = homes[0].y != homes[1].y;
+        let image = |(x, y): (i32, i32)| (w - 1 - x, if turned { h - 1 - y } else { y });
+        let (there, back) = (walk_between(&g, homes[0], homes[1]), walk_between(&g, homes[1], homes[0]));
+        assert!(there.len() > 60, "{map}: a path of {} tiles", there.len());
+        assert_eq!(there, back.iter().map(|&t| image(t)).collect::<Vec<_>>(), "{map}");
+    }
+}
+
+/// The two players' bots count the same base spots as on their own side of the
+/// map, each other's image: how far a spot is on foot from each home comes out
+/// the same for player 1 at a spot as for player 2 at its image, on every map.
+/// (See `walks_from` for how it went when it didn't: on Causeways the bot in
+/// the west took both far corner bases and the bot in the east neither.)
+#[test]
+fn each_players_bot_counts_the_same_bases_as_its_own() {
+    use crate::build::{spot_walk, walks_from};
+    use crate::intel::Intel;
+    use autorts_sim::data::{Faction, TERRAN_TOML, ZERG_TOML};
+    use autorts_sim::game::{Game, MAPS};
+    use autorts_sim::terrain::FAR;
+    for (map, text, resources) in MAPS {
+        let g = Game::on_map_with(text, resources, vec![Faction::parse(TERRAN_TOML).unwrap(), Faction::parse(ZERG_TOML).unwrap()], &[0, 1]).unwrap();
+        let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
+        let homes = [1u8, 2].map(|p| Intel::new(&g, p).home);
+        let turned = homes[0].y != homes[1].y;
+        let layer = &g.world.layers[g.world.kinds[kind(&g, "drone")].layer];
+        let fields = [walks_from(layer, homes[0], homes[1]).unwrap(), walks_from(layer, homes[1], homes[0]).unwrap()];
+        // How far a spot is for a player: from its own home, and from the other's.
+        let far = |p: usize, spot: (i32, i32)| (spot_walk(layer, &fields[p], spot), spot_walk(layer, &fields[1 - p], spot));
+        let spots = g.base_spots();
+        assert!(spots.len() >= 6, "{map}: {} base spots", spots.len());
+        for &(x, y) in &spots {
+            let image = (w - x - 4, if turned { h - y - 3 } else { y });
+            assert!(spots.contains(&image), "{map}: the spot at {:?} has no image at {image:?}", (x, y));
+            let (mine, theirs) = far(0, (x, y));
+            assert!(mine != FAR && theirs != FAR, "{map}: the spot at {:?} can't be walked to", (x, y));
+            assert_eq!((mine, theirs), far(1, image), "{map}: the spot at {:?} for player 1, and at {image:?} for player 2", (x, y));
+        }
+    }
+}
+
 /// A fight asked about ahead of time comes out as one tried on the spot does,
 /// with helper threads to try it on or without; and a whole match between bots
 /// that ask ahead is the same match either way. (So what's played in the

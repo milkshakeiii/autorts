@@ -1242,6 +1242,14 @@ impl Game {
     /// map. (They all came out on the east side once, whichever side their work
     /// was: a main building with its matter to the west gathered a twentieth
     /// less in its first minute than one with it to the east.)
+    ///
+    /// Of two patches as near the building, it's headed for the one nearer the
+    /// middle of the map, and of two tiles as near where it's headed, it takes
+    /// the one nearer the middle. So on a map whose two sides are each other's
+    /// image, turned half way round or mirrored, a unit of one side comes out
+    /// where its twin on the other side does. (The first of the two as the map
+    /// lists them was the northern one for both sides: on a map turned half way
+    /// round, one side's first workers started a tile off their twins' place.)
     fn way_out(&self, bi: usize, kind: usize, gather: Option<Resource>) -> Pos {
         let b = &self.buildings[bi];
         let k = &self.building_kinds[b.kind];
@@ -1255,7 +1263,7 @@ impl Game {
                     .iter()
                     .filter(|n| n.resource == r && n.remaining_milli > 0)
                     .map(|n| Pos::new(n.rect.0 * TILE + n.rect.2 * TILE / 2, n.rect.1 * TILE + n.rect.3 * TILE / 2))
-                    .min_by_key(|c| c.dist(center))
+                    .min_by_key(|c| (c.dist(center), c.dist(middle)))
             })
             .unwrap_or(middle);
         let mut best: Option<((i64, i64), Pos)> = None;

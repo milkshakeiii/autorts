@@ -407,27 +407,29 @@ fn replays_read_back_what_they_wrote() {
 /// out of its building on the side it's headed for (`Game::way_out`), when
 /// different players' units began to be pushed apart after each player's own,
 /// and on 2026-12-13 when a unit's neighbours began to be pushed apart in the
-/// order made (both `World::separate`). The older bots' code didn't change:
-/// with the first two taken out again, the states before them still came out.)
+/// order made (both `World::separate`), and when a worker with two patches as
+/// near began to head for the one nearer the middle of the map (`way_out`
+/// again). The older bots' code didn't change: with the first two taken out
+/// again, the states before them still came out.)
 #[test]
 fn the_older_bots_play_as_they_always_did() {
     for (line, state) in [
-        ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x794791b0547401c4u64),
-        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xe3710798ee9d9007),
-        ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0x8358e78d62f07f9b),
+        ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x16398dc5ccd904feu64),
+        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xbd078bb446328eb1),
+        ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0xfb4eec1b23cdc021),
         // (And bot v1 and its tactical layer, from before bot v2.)
-        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0x5798daad068efc99),
-        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0xc6a9f6d5223ee0b9),
-        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0x75417f58e2118457),
+        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0x84d93f66255b892e),
+        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0xfc156189bf1677b5),
+        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0x5f0c544d3aac3eb4),
         // (And bot v2 and its tactical layer, from before bot v3.)
-        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x56e73f2ed41c7d4b),
-        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0x6d67405224f74306),
-        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x818ac0843382199a),
+        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x2e1f415b448c342f),
+        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0xbd969f9cb4d0db5f),
+        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x95d2fe77867e7213),
         // (And bot v3 and its tactical layer, from before bot v4.)
-        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0x207cd5480c3d386d),
-        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0x15cdfd7ffb19632c),
-        ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0x5ea88f74590dd734),
-        ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0xc3d0e35e4b24787a),
+        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0x7a758bfa664b83e9),
+        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0x603bf1b323647a1c),
+        ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0xa269ce8794c33768),
+        ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0xa7890cadf4c0948b),
     ] {
         assert_eq!(setup(line).play().unwrap().hash, state, "{line}");
     }
@@ -1165,6 +1167,78 @@ fn both_starts_gather_alike_on_every_map() {
         }
     }
     assert!(uneven.is_empty(), "what the two starts gathered: {uneven:?}");
+}
+
+/// On every map of the game's, a unit of one side comes out of its main
+/// building where its twin on the other side does: at the other's tile turned
+/// half way round, or mirrored on the mirrored map. The workers a side starts
+/// with, every worker made in the first minute and a half, and an Overlord.
+/// (Where two patches are as near a main building, a worker was headed for
+/// the first as the map lists them, the northern one for both sides: on the
+/// six maps that are turned half way round, start 1's first workers started a
+/// tile off the image of start 2's. Now it's the one nearer the middle of the
+/// map: `Game::way_out`.)
+#[test]
+fn each_starts_units_come_out_where_the_others_do() {
+    use crate::matches::MapChoice;
+    use autorts_sim::data::Resource;
+    use autorts_sim::game::MAPS;
+    use autorts_sim::terrain::{Pos, TILE};
+    let mut off = Vec::new();
+    for (name, ..) in MAPS {
+        let mut s = Setup::new([1, 1], ["idle", "idle"], 1, 5);
+        s.map = MapChoice::Named(name.to_string());
+        let (mut g, mut bots) = s.start().unwrap();
+        let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
+        let halls = [1u8, 2].map(|p| g.buildings.iter().find(|b| b.owner == p).map(|b| (b.id, b.x, b.y)).unwrap());
+        // Whether the map is mirrored west to east or turned half way round,
+        // read from where its two main buildings are.
+        let mirrored = halls[0].2 == halls[1].2;
+        let twin = |(x, y): (i32, i32)| if mirrored { (w - 1 - x, y) } else { (w - 1 - x, h - 1 - y) };
+        let (drone, overlord) = (g.world.kind_index("drone").unwrap(), g.world.kind_index("overlord").unwrap());
+        // The Overlord a side starts with is sent eight tiles toward the middle
+        // first, out of the way of the one to come. (A unit that comes out
+        // exactly on top of another is split from it along a direction drawn
+        // from the two units' numbers, which isn't its twin's.)
+        let middle = Pos::new(w * TILE / 2, h * TILE / 2);
+        let firsts: Vec<(u32, Pos)> = g.world.units.iter().filter(|u| u.kind == overlord).map(|u| (u.id, u.pos)).collect();
+        for (id, at) in firsts {
+            let far = at.dist(middle).max(1);
+            let step = |a: i32, b: i32| a + ((b - a) as i64 * 8 * TILE as i64 / far) as i32;
+            g.world.order_move(&[id], Pos::new(step(at.x, middle.x), step(at.y, middle.y)));
+        }
+        // Each side's units as they appear: when, what, and on which tile
+        // (player 2's as its twin).
+        let mut out: [Vec<(u64, usize, (i32, i32))>; 2] = [Vec::new(), Vec::new()];
+        let mut seen = std::collections::BTreeSet::new();
+        let mut asked = [false; 2];
+        loop {
+            let tick = g.world.tick;
+            for u in g.world.units.iter().filter(|u| seen.insert(u.id)) {
+                let at = u.pos.tile();
+                out[u.owner as usize - 1].push((tick, u.kind, if u.owner == 2 { twin(at) } else { at }));
+            }
+            if tick >= 90 * 24 {
+                break;
+            }
+            for p in [1u8, 2] {
+                let hall = halls[p as usize - 1].0;
+                if tick >= 30 * 24 && !asked[p as usize - 1] {
+                    asked[p as usize - 1] = g.queue_train(hall, overlord, None).is_ok();
+                } else {
+                    let _ = g.queue_train(hall, drone, Some(Resource::Matter));
+                }
+            }
+            crate::matches::step(&mut g, &mut bots);
+        }
+        let made = |k: usize| out[0].iter().filter(|u| u.0 > 0 && u.1 == k).count();
+        assert!(made(drone) >= 4 && made(overlord) == 1, "{name}: {} workers and {} Overlords made", made(drone), made(overlord));
+        if out[0] != out[1] {
+            let first = out[0].iter().zip(&out[1]).find(|(a, b)| a != b);
+            off.push(format!("{name}: {} units and {}, the first unlike {first:?}", out[0].len(), out[1].len()));
+        }
+    }
+    assert!(off.is_empty(), "where the two starts' units came out (tick, kind, tile): {off:?}");
 }
 
 /// A map of the tests' own with a base that's near as the crow flies and a long

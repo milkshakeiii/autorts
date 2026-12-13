@@ -10,7 +10,7 @@ use autorts_sim::data::{Cost, Resource};
 use autorts_sim::game::{Game, Job, Refusal, Task, dist_to_rect};
 use autorts_sim::map::Tile;
 use autorts_sim::rng::Rng;
-use autorts_sim::terrain::{Pos, TILE};
+use autorts_sim::terrain::{FAR, Pos, TILE, field_at, flow_field};
 use autorts_sim::world::TICKS_PER_SECOND;
 
 use crate::intel::Intel;
@@ -141,7 +141,14 @@ pub struct Builder {
     reserve: Cost,
     /// What bot v4's economy keeps between rounds.
     v4: v4::V4,
+    /// How far every tile is on foot for this side's workers, from home and from
+    /// the enemy's home, and the tick that was worked out on (see `walked`).
+    walks: Option<(u64, Walks)>,
 }
+
+/// Two flow fields: every tile's distance on foot from home, and from the
+/// enemy's home.
+type Walks = std::sync::Arc<(Vec<u32>, Vec<u32>)>;
 
 fn rect_px(r: (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
     (r.0 * TILE, r.1 * TILE, r.2 * TILE, r.3 * TILE)
@@ -315,7 +322,7 @@ impl Builder {
             wanted[b.kind] = (wanted[b.kind].0 + 1, Site::Expansion);
         }
         let composer = plan.adapt.then(|| crate::planner::Composer::new(g, player));
-        Builder { player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, alt: false, asked: None, towers_wanted: false, pressed: false, reserve: Cost::default(), v4: v4::V4::default() }
+        Builder { player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, alt: false, asked: None, towers_wanted: false, pressed: false, reserve: Cost::default(), v4: v4::V4::default(), walks: None }
     }
 
     /// What it's about, in a line, for logs: what's on its list and what it's
@@ -515,6 +522,23 @@ impl Builder {
         g.count_units(self.player, self.plan.worker)
     }
 
+    /// How far every tile is on foot for this side's workers, from home and from
+    /// the enemy's home: a place across a cliff or a river is near as the crow
+    /// flies and may be a long way round. Worked out again every ten seconds,
+    /// since buildings going up and coming down change the ways through.
+    fn walked(&mut self, g: &Game, intel: &Intel) -> Option<Walks> {
+        if let Some((at, walks)) = &self.walks
+            && g.world.tick < at + 10 * TICKS_PER_SECOND as u64
+        {
+            return Some(walks.clone());
+        }
+        let layer = &g.world.layers[g.world.kinds[self.plan.worker].layer];
+        let from = |place: Pos| layer.nearest_open(place.tile().0, place.tile().1).map(|goal| flow_field(layer, goal));
+        let walks: Walks = std::sync::Arc::new((from(intel.home)?, from(intel.enemy_home)?));
+        self.walks = Some((g.world.tick, walks.clone()));
+        Some(walks)
+    }
+
     /// Where to put a building.
     pub fn site(&mut self, g: &Game, intel: &Intel, kind: usize, site: Site) -> Option<(i32, i32)> {
         let p = self.player;
@@ -529,12 +553,23 @@ impl Builder {
                 let enemy_near = |c: Pos| {
                     intel.known.values().any(|kn| Pos::tile_center(kn.x, kn.y).dist(c) < 12 * TILE as i64) || intel.seen.iter().any(|s| s.pos.dist(c) < 8 * TILE as i64)
                 };
+                // (From level 4, nearest and this side of the map are measured on
+                // foot, as its workers will walk it, and a spot they can't walk to
+                // is left out: a base right behind a cliff is near as the crow
+                // flies and may be the farthest of all to get to.)
+                let walks = if self.level >= 4 { self.walked(g, intel) } else { None };
+                let layer = &g.world.layers[g.world.kinds[self.plan.worker].layer];
+                let on_foot = |field: &[u32], x: i32, y: i32| field_at(layer, field, x + 2, y + 1);
                 let mut spots: Vec<(i32, i32)> = g.base_spots().into_iter().chain(g.start_tile(p)).collect();
                 spots.retain(|&(x, y)| {
                     let c = Pos::tile_center(x + 2, y + 1);
-                    !taken(x, y) && g.can_place(p, kind, x, y) && !enemy_near(c) && c.dist(intel.home) <= c.dist(intel.enemy_home)
+                    let this_side = match &walks {
+                        Some(w) => on_foot(&w.0, x, y) != FAR && on_foot(&w.0, x, y) <= on_foot(&w.1, x, y),
+                        None => c.dist(intel.home) <= c.dist(intel.enemy_home),
+                    };
+                    !taken(x, y) && g.can_place(p, kind, x, y) && !enemy_near(c) && this_side
                 });
-                spots.sort_by_key(|&(x, y)| Pos::tile_center(x + 2, y + 1).dist(intel.home));
+                spots.sort_by_key(|&(x, y)| (walks.as_ref().map_or(0, |w| on_foot(&w.0, x, y)), Pos::tile_center(x + 2, y + 1).dist(intel.home)));
                 spots.first().copied()
             }
             Site::Energy => g

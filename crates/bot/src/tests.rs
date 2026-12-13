@@ -830,6 +830,79 @@ fn every_built_in_map_can_be_named() {
     assert!(MAPS.len() >= 7, "the demo map and the six of 2026-12-12");
 }
 
+/// A map of the tests' own with a base that's near as the crow flies and a long
+/// walk round: each start is on a plateau whose one ramp faces the middle of
+/// the map; a base spot lies right below the plateau's cliff (14 tiles from
+/// the start in a straight line, about 40 on foot), and another beyond the
+/// ramp (21 tiles either way).
+fn cliff_map() -> String {
+    let (w, h) = (72usize, 44usize);
+    let mut g = vec![vec!['.'; w]; h];
+    let mut put = |x: usize, y: usize, c: char, twin: char| {
+        g[y][x] = c;
+        g[h - 1 - y][w - 1 - x] = twin;
+    };
+    // The plateau, its rim of cliff, and the ramp through its east face.
+    for y in 0..17 {
+        for x in 0..25 {
+            let rim = x == 24 || y == 16;
+            put(x, y, if rim { '#' } else { '\'' }, if rim { '#' } else { '\'' });
+        }
+    }
+    for y in 5..10 {
+        for x in 23..27 {
+            put(x, y, '/', '/');
+        }
+    }
+    for y in 6..9 {
+        for x in 8..12 {
+            put(x, y, '1', '2');
+        }
+    }
+    for y in 3..11 {
+        put(3, y, 'M', 'M');
+    }
+    for (x, y) in [(14, 2), (15, 2), (14, 3), (15, 3)] {
+        put(x, y, 'E', 'E');
+    }
+    // The base below the cliff, and the base beyond the ramp, with matter each.
+    for (bx, by, my) in [(8, 20, 24), (30, 6, 3)] {
+        for y in by..by + 3 {
+            for x in bx..bx + 4 {
+                put(x, y, 'B', 'B');
+            }
+        }
+        for x in bx - 1..bx + 5 {
+            put(x, my, 'M', 'M');
+        }
+    }
+    g.into_iter().map(|row| row.into_iter().collect::<String>()).collect::<Vec<_>>().join("\n")
+}
+
+/// The base a bot takes next is the nearest on foot, as its workers will walk
+/// it, and not the nearest as the crow flies: on a map where a base lies right
+/// below the main's cliff, both sides take the one beyond the ramp first.
+/// (Bot v4 measured straight until 2026-12-12, which the demo map never
+/// punished: there the two orders are the same. The older bots still do.)
+#[test]
+fn a_bot_takes_the_base_nearest_on_foot() {
+    use crate::matches::MapChoice;
+    use autorts_sim::game::{Game, MAPS};
+    // (Against a side that does nothing, so no scout of the enemy's is standing
+    // by a spot when the choice is made: a bot won't build beside one.)
+    for (player, bots, spot) in [(1u8, ["v4", "idle"], (30, 6)), (2, ["idle", "v4"], (72 - 30 - 4, 44 - 6 - 3))] {
+        let mut s = Setup::new([0, 1], bots, 2, 10);
+        s.map = MapChoice::Own { text: cliff_map(), resources: MAPS[0].2.to_string() };
+        let (mut g, mut bots) = s.start().unwrap();
+        let start = g.start_tile(player).unwrap();
+        let second_hall = |g: &Game| g.buildings.iter().find(|b| b.owner == player && g.building_kinds[b.kind].dropoff.len() == 2 && (b.x, b.y) != start).map(|b| (b.x, b.y));
+        while g.world.tick < 10 * 60 * 24 && g.winner().is_none() && second_hall(&g).is_none() {
+            crate::matches::step(&mut g, &mut bots);
+        }
+        assert_eq!(second_hall(&g), Some(spot), "player {player}'s second base");
+    }
+}
+
 /// A human player's side (the AI that runs the player's units, `tactics2`)
 /// sends a fighter to scout by itself, never a worker, and trusts what its
 /// scouts see: with the enemy beaten down, it finishes the job rather than

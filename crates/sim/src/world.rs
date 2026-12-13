@@ -2,11 +2,12 @@
 //!
 //! Stage 2 covers movement: move orders, paths around terrain by movement type,
 //! group arrival, and pushing apart so units don't stack. Everything is whole-number
-//! arithmetic on sub-pixel positions, stepped in a fixed order, so the same orders
-//! always give the same positions.
+//! arithmetic on sub-pixel positions, stepped in an order that depends on nothing
+//! but the units and the tick, so the same orders always give the same positions.
 
 use crate::data::{Faction, Movement, Unit as UnitDef};
 use crate::map::Map;
+use crate::rng::Rng;
 use crate::terrain::{FAR, FLY, Layer, NEIGHBOURS, Pos, SUB, TILE, CLIMB, SWIM, WALK, downhill, field_at, flow_field};
 
 /// Ticks per simulated second.
@@ -111,6 +112,9 @@ struct Flow {
 const MAX_FLOWS: usize = 64;
 /// Spatial grid cell size, in tiles, at least.
 const CELL_TILES: i32 = 2;
+/// Mixed with the tick to draw which way round different players' units are
+/// pushed apart.
+const PUSH_ORDER_SEED: u64 = 0x7075_7368;
 
 pub struct World {
     pub map: Map,
@@ -487,6 +491,13 @@ impl World {
     /// Pushes overlapping units apart. Ground units only push ground units, and
     /// fliers only fliers. A moving unit that bumps a groupmate who has already
     /// arrived, near the target, arrives too.
+    ///
+    /// One player's own units are pushed apart first, in the order they were made,
+    /// and units of different players after, in that order or the other way round
+    /// as drawn each tick. (All in one pass, the pairs within whichever side was
+    /// made second always came last, and the side made first won about two even
+    /// melee fights in three.) The draw comes from the tick alone, so a match still
+    /// plays out the same way every time.
     fn separate(&mut self) {
         for c in self.cells.iter_mut() {
             c.clear();
@@ -507,6 +518,8 @@ impl World {
             self.cells[(cy * self.cells_w + cx) as usize].push(i as u32);
         }
         let mut arrivals = Vec::new();
+        // Pairs of different players' units near each other, kept for after.
+        let mut across: Vec<(u32, u32)> = Vec::new();
         for i in 0..self.units.len() {
             if self.units[i].hidden {
                 continue;
@@ -517,12 +530,23 @@ impl World {
                     let cell = (ny * self.cells_w + nx) as usize;
                     for k in 0..self.cells[cell].len() {
                         let j = self.cells[cell][k] as usize;
-                        if j > i {
+                        if j <= i {
+                            continue;
+                        }
+                        if self.units[i].owner == self.units[j].owner {
                             self.push_apart(i, j, &mut arrivals);
+                        } else {
+                            across.push((i as u32, j as u32));
                         }
                     }
                 }
             }
+        }
+        if Rng::new(self.tick ^ PUSH_ORDER_SEED).below(2) == 1 {
+            across.reverse();
+        }
+        for (i, j) in across {
+            self.push_apart(i as usize, j as usize, &mut arrivals);
         }
         for i in arrivals {
             if self.units[i].order.is_some() {

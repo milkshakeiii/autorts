@@ -402,30 +402,31 @@ fn replays_read_back_what_they_wrote() {
 /// yardsticks later bots are measured against, and old replays were played
 /// against them: they go on playing exactly as they did. (These are the final
 /// states of matches from before the next bot was written, played again when the
-/// game's rules changed, most recently when a unit began to come out of its
-/// building on the side it's headed for (`Game::way_out`) on 2026-12-12, the
-/// day the 1x1 flier's new wingbeats brought its radius from 18 px to 17 px.
-/// The older bots' code didn't change: with that rule taken out again, the
-/// states before it still came out.)
+/// game's rules changed, most recently on 2026-12-12, the day the 1x1 flier's new
+/// wingbeats brought its radius from 18 px to 17 px: when a unit began to come
+/// out of its building on the side it's headed for (`Game::way_out`), and when
+/// different players' units began to be pushed apart after each player's own
+/// (`World::separate`). The older bots' code didn't change: with both taken out
+/// again, the states before them still came out.)
 #[test]
 fn the_older_bots_play_as_they_always_did() {
     for (line, state) in [
-        ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x6a642f1019d7728fu64),
-        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xeb13fb881b9b7efd),
+        ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x4ceb03193de2f5bfu64),
+        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xe3f2b64da55ea072),
         ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0x7910e84f8dfa26b4),
         // (And bot v1 and its tactical layer, from before bot v2.)
-        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0xd9509a499b5015ba),
-        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0xa62b1ef3b3a009ec),
-        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0x0d088f87ca8c9701),
+        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0x39b40787a20cfbee),
+        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0xf76cb2860611d98e),
+        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0x237490b5f5845d41),
         // (And bot v2 and its tactical layer, from before bot v3.)
-        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x18395053318788e1),
-        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0x8586ff279f895b6e),
-        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x071d9f80ca46d7e3),
+        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x19a1f08c8ee97886),
+        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0x90545f946ee72baa),
+        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x3654eb8768b80101),
         // (And bot v3 and its tactical layer, from before bot v4.)
-        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0xec5e4b1120c72c09),
-        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0x3c81764794bfd92e),
-        ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0xef54d7115a6b74c5),
-        ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0xf6361d9bb9ac838d),
+        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0x27422c7b222f4d41),
+        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0x53e10ca9387b20f0),
+        ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0xaa58ad53e15995e7),
+        ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0x80d11fe462b55bee),
     ] {
         assert_eq!(setup(line).play().unwrap().hash, state, "{line}");
     }
@@ -477,8 +478,10 @@ fn side(g: &autorts_sim::game::Game, units: &[(&str, i32)], at: (i32, i32), towe
 }
 
 /// A fight tried out before it's taken comes out the way it would: a mixed
-/// Terran group beats twice its number of Zerglings and it's worth doing (it
-/// beat 40, more than twice, before each unit's circle came from its sprite);
+/// Terran group beats nearly twice its number of Zerglings and it's worth doing
+/// (it beat 40, more than twice, before each unit's circle came from its sprite,
+/// and 34, twice, while the side made first won the shoving: `World::separate`;
+/// it still beats 34, at half its own worth);
 /// Marines walking into Sunken Colonies isn't; and Siege Tanks take a row of
 /// colonies apart from out of reach. (Two rows, since each unit's circle came
 /// from its sprite: the Megabeast's is wide enough for the second to reach it.)
@@ -488,8 +491,10 @@ fn a_fight_tried_first_says_how_it_would_go() {
     use autorts_sim::game::Game;
 
     let g = Game::on_demo_map(&[0, 1]);
-    let p = predict(&g, 1, &side(&g, &[("marine", 12), ("firebat", 3), ("medic", 2)], (20, 20), &[]), &side(&g, &[("zergling", 34)], (34, 20), &[]), 25, true);
+    let p = predict(&g, 1, &side(&g, &[("marine", 12), ("firebat", 3), ("medic", 2)], (20, 20), &[]), &side(&g, &[("zergling", 32)], (34, 20), &[]), 25, true);
     assert!(p.wins() && p.decisive(), "{p:?}");
+    let p = predict(&g, 1, &side(&g, &[("marine", 12), ("firebat", 3), ("medic", 2)], (20, 20), &[]), &side(&g, &[("zergling", 34)], (34, 20), &[]), 25, true);
+    assert!(p.wins() && p.worth_it(150), "{p:?}");
     let p = predict(&g, 1, &side(&g, &[("marine", 20)], (20, 20), &[]), &side(&g, &[("zergling", 8)], (36, 20), &[("sunken_colony", 6)]), 25, true);
     assert!(!p.worth_it(100) && !p.decisive(), "{p:?}");
     let p = predict(&g, 1, &side(&g, &[("siege_tank", 8)], (20, 20), &[]), &side(&g, &[], (36, 20), &[("sunken_colony", 4)]), 25, true);

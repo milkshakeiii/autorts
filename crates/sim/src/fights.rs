@@ -280,4 +280,43 @@ mod tests {
         assert!(o[4].winner() == Some(1), "5: {:?}", o[4]);
         assert!(o[5].winner() == Some(1) && o[5].left[0].iter().find(|(k, _)| k == "marine").map_or(0, |c| c.1) >= 5, "6: {:?}", o[5]);
     }
+
+    /// Who won fights between two equal groups of Zerglings charging each other on
+    /// an open field: the side whose units were made first (player 1's, always),
+    /// and the other. Each fight is had twice, with player 1 on the west and then
+    /// on the east, so nothing but being made first tells the two sides apart.
+    fn even_fights(a_side: u32, fights: u64) -> [i32; 2] {
+        let like = flat_game(2, 2);
+        let zergling = like.world.kind_index("zergling").unwrap();
+        let mut won = [0; 2];
+        for trial in 0..fights {
+            let mut rng = crate::rng::Rng::new(trial * 977 + 5);
+            let west = (14 + rng.below(4) as i32, 16 + rng.below(9) as i32);
+            let east = (33 + rng.below(4) as i32, 16 + rng.below(9) as i32);
+            for (first_at, second_at) in [(west, east), (east, west)] {
+                let mut g = FieldLike::of(&like).make(64, 40);
+                let a = place_kind(&mut g, 1, zergling, a_side, first_at);
+                let b = place_kind(&mut g, 2, zergling, a_side, second_at);
+                charge(&mut g, &a, &b, first_at, second_at);
+                if let Some(winner) = run(&mut g, 90).winner() {
+                    won[winner as usize - 1] += 1;
+                }
+            }
+        }
+        won
+    }
+
+    /// Being made first mustn't win a fight. It did: units that overlap were pushed
+    /// apart in one pass in the order they were made, and the side made first won
+    /// 352 of these fights to 142 at two a side and 389 to 208 at sixteen. (With
+    /// different players' units pushed apart after each player's own: 234 to 256,
+    /// and 299 to 298. Chance alone is worth about 35 either way.)
+    #[test]
+    fn an_even_fight_doesnt_go_to_the_side_made_first() {
+        for a_side in [2, 16] {
+            let won = even_fights(a_side, 300);
+            println!("{a_side} Zerglings a side: the side made first won {} and the other {}", won[0], won[1]);
+            assert!((won[0] - won[1]).abs() <= 100, "{a_side} Zerglings a side: the side made first won {} and the other {}", won[0], won[1]);
+        }
+    }
 }

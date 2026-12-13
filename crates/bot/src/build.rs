@@ -176,9 +176,10 @@ pub(crate) fn tile_facing(p: Pos, (sx, sy): (i32, i32)) -> (i32, i32) {
 /// alone counted the middle base as its own. Zerg against itself on Causeways
 /// went to the player in the east 106 times to 15, over the map and three
 /// copies of it with the starts swapped, flipped north to south and mirrored
-/// west to east; measured this way, 94 times to 95. Those were with the rule
-/// changes of the branch `claude/even-starts`; without them, 1 to 30 on the
-/// map itself became 13 to 19.)
+/// west to east; measured this way, 94 times to 95. Those were with the three
+/// rule changes of 2026-12-13 (where a unit comes out of its building, and how
+/// units are pushed apart), tried before they went in; without them, 1 to 30
+/// on the map itself became 13 to 19.)
 pub(crate) fn walks_from(layer: &autorts_sim::terrain::Layer, home: Pos, other: Pos) -> Option<Vec<u32>> {
     let (sx, sy) = far_way(home, other);
     let (tx, ty) = tile_facing(home, (sx, sy));

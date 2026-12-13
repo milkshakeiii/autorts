@@ -670,10 +670,10 @@ fn each_players_bot_is_told_the_same_of_a_fight() {
 /// first by the compass. On six maps that put the two players' paths a few
 /// tiles out. On Causeways, where each main's two ways out are exactly as
 /// long, it put them on different causeways: player 1's army gathered at its
-/// front door, by its natural, and player 2's at its back. (With the rule
-/// changes of the branch `claude/even-starts`, Terran against itself there
-/// went to player 1's side 18 times to 4 measured that way, and 10 times to 9
-/// measured this way.)
+/// front door, by its natural, and player 2's at its back. (With the three
+/// rule changes of 2026-12-13, tried before they went in, Terran against
+/// itself there went to player 1's side 18 times to 4 measured that way, and
+/// 10 times to 9 measured this way.)
 #[test]
 fn each_players_bot_measures_the_same_path() {
     use crate::intel::Intel;

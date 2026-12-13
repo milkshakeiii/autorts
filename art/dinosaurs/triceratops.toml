@@ -1,0 +1,68 @@
+# The triceratops, the dinosaur set's 3x3 ground unit.
+# Authored directly as a sheet and mask. The ranged animation shares the pterosaur's bolt.
+name = "triceratops"
+set = "dinosaurs"
+form = "ground"
+size = 3
+radius = 29
+sheet = "triceratops.png"
+mask = "triceratops.mask.png"
+icon = "triceratops.icon.png"
+icon_mask = "triceratops.icon.mask.png"
+cell = [135, 113]
+point = [67, 84]
+facings = ["S", "SE", "E", "NE", "N"]
+mirror_west = true
+
+[stand]
+row = 0
+frames = 1
+play = "still"
+
+[walk]
+row = 5
+frames = 8
+play = "distance"
+stride = { S = 1.00, SE = 2.24, E = 3.00, NE = 2.24, N = 1.00 }
+
+[jump]
+row = 10
+frames = 8
+play = "once"
+fps = 10
+apex = 16
+air_fps = 5
+
+[melee]
+row = 15
+frames = 8
+play = "once"
+fps = 10
+strike = 4
+
+[ranged]
+row = 20
+frames = 8
+play = "once"
+fps = 10
+projectile = "bolt"
+launch = 2
+from = { S = [0.0, 0.0, 38.0], SE = [17.0, 0.0, 50.0], E = [17.0, 0.0, 53.0], NE = [8.0, 0.0, 58.0], N = [0.0, 0.0, 61.0] }
+
+[special]
+row = 25
+frames = 8
+play = "once"
+fps = 10
+
+[work]
+row = 30
+frames = 8
+play = "loop"
+fps = 10
+
+[death]
+row = 35
+frames = 8
+play = "once"
+fps = 10

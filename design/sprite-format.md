@@ -6,7 +6,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 
 ## Where it lives
 
-- **One folder per skin set:** `art/<set>/`, so far [`art/beetles/`](../art/beetles/) and [`art/dinosaurs/`](../art/dinosaurs/) (the raptor and its eye beam, the ostrich and its pellets, and the pterosaur and its laser bolts, so far).
+- **One folder per skin set:** `art/<set>/`, so far [`art/beetles/`](../art/beetles/) and [`art/dinosaurs/`](../art/dinosaurs/) (the raptor, ostrich, pterosaur and triceratops).
 - **Each unit form** has five files:
   - `<name>.png`, the sheet;
   - `<name>.mask.png`, its colour regions;
@@ -16,6 +16,8 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
   - **A flier that never lands** is an air form alone: the dinosaurs' pterosaur is `pterosaur_air`, with no `ground_form` and no `land`. Its ground point is 24 px below its hanging feet, straight under its body (*Claude's number*), since no landing sets it.
 - **Each projectile** has a sheet and a manifest: `stone.png` and `stone.toml`.
 - **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, `sheets.py preview NAME` draws a sheet on a grid with its rows named, and `sheets.py regions SET` draws a set's standing pictures and icons beside their masks ([`beetles_regions.png`](../art-tests/nano-banana-sprites/previews/beetles_regions.png), [`dinosaurs_regions.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_regions.png)). `sheets.py recolour SET` draws a set's standing pictures in a few of the game's team colours and skins, shaded as the game shades them ([`dinosaurs_recolour.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_recolour.png)).
+
+- The [triceratops](../art/dinosaurs/triceratops.toml) is the dinosaurs' 3×3 ground form. Its sheet and mask are the source art. Both `sheets.py convert triceratops` and `sheets.py check triceratops` validate them in place. Run `export_demo.py` to repack the client atlas after edits.
 
 ## The sheet
 
@@ -56,6 +58,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
   - **kept:** outlines, the pale belly, the katana, the black scabbard (dark under any colour), the eyes and the open mouth.
   - **The ostrich's** (`sheets.ostrich_regions`, *Claude's rules*): its scarf is the team band; the tan hide and its browner wings main colour 1; the dark reddish-brown bandolier strap main colour 2; kept, the outlines, the cream throat and belly, the bandolier's orange cartridges and the eye.
   - **The pterosaur's** (`sheets.pterosaur_regions`, *Claude's rules*): its painted crest is the team band; its skin, the ash-grey hide and the dark grey wings, main colour 1; the dark red chest harness main colour 2; kept, the near-black outlines and the wings' darkest edges, and its death's flames.
+  - The triceratops has the team band on its frill, main colour 1 on its hide and main colour 2 on its leather harness.
   - Projectiles' masks mark the team band only.
 
 ## The manifest
@@ -200,4 +203,4 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 - **Every form in seven colourings,** drawn by the client: [`beetles_colours_in_game.png`](../art-tests/nano-banana-sprites/previews/beetles_colours_in_game.png).
 - **Henry passed the colours and icons:** "They pass".
 - **Matches draw units as their beetles** (2026-12-10), each in its side's team colour and its own skins, every shade by nearest match to one fixed palette: the game's 96, the art's kept colours, the two sides' team bands (exact), and the rest built for the skins (the client's `unit_art.rs`; 80, 16 and 64 then, 48, 24 and 88 since the dinosaurs, with each skin set weighing the same in the skins' colours).
-- **Matches draw the dinosaurs too** (2026-12-12): a unit whose `sprite` is `raptor`, `ostrich` or `pterosaur_air` is drawn as it, with the raptor's beams, the ostrich's bursts and the pterosaur's bolt pairs. `autorts --dinosaurs` shows a fight of them.
+- **Matches draw the dinosaurs too** (2026-12-12): the army builder offers `raptor`, `ostrich` and `triceratops` on the ground and `pterosaur_air` in the air. The triceratops uses a single bolt. `autorts --dinosaurs` shows the raptor's beams, the ostrich's bursts and the pterosaur's bolt pairs.

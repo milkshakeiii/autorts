@@ -105,7 +105,10 @@ struct KindArt {
 
 /// An attack being played: from the tick the sim started it to its strike or launch frame on
 /// the tick the sim lands it, then on at the same pace (or faster, if the sim plays it faster
-/// to fit the unit's time between attacks).
+/// to fit the unit's time between attacks). The sim times an attack the same whichever way
+/// its unit faces, by its east facing (`art::TIMED`; Henry, 2026-12-13), so a facing drawn
+/// to land sooner than the east one plays up to its own frame more slowly, and one drawn to
+/// land later plays up to it faster.
 #[derive(Clone, Copy, Debug)]
 struct Act {
     kind: AttackType,
@@ -640,7 +643,7 @@ impl MatchArt {
                 let base = a.swing.as_ref().map_or(ACT_FPS, |s| s.fps as u64) as f32 / TICKS_PER_SECOND as f32;
                 let (at_frame, rate) = match &a.swing {
                     Some(art) => {
-                        let (normal, actual) = (art.ticks_to(drawn(l.facing), 0), (sw.at - sw.started) as u32);
+                        let (normal, actual) = (art.ticks_to(0), (sw.at - sw.started) as u32);
                         let rate = if actual > 0 && actual < normal { base * normal as f32 / actual as f32 } else { base };
                         (art.at[drawn(l.facing)] as f32, rate)
                     }

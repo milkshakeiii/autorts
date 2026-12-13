@@ -781,12 +781,12 @@ fn attacks_land_when_their_art_says() {
         }
     }
     let (started, launched, landed) = (started.unwrap(), launched.unwrap(), landed.unwrap());
-    // Facing east, the horn leaves at frame 1: 2 ticks in (sped up to fit the
-    // Hydralisk's attacks).
+    // The horn leaves at frame 1, as it's drawn facing east: 2 ticks in (sped up to
+    // fit the Hydralisk's attacks).
     let hk = g.world.unit(hyd).unwrap().kind;
     let swing = g.combat_kinds[hk].attacks[0].swing.clone().unwrap();
     let cooldown = g.combat_kinds[hk].attacks[0].cooldown;
-    assert_eq!(launched - started, swing.ticks_to(crate::art::facing(1, 0), cooldown) as u64);
+    assert_eq!(launched - started, swing.ticks_to(cooldown) as u64);
     // Then it flies 20 px a tick over about four tiles.
     assert!((4..=8).contains(&(landed - launched)), "{} ticks in the air", landed - launched);
 
@@ -810,7 +810,62 @@ fn attacks_land_when_their_art_says() {
     }
     let lk = g.world.unit(ling).unwrap().kind;
     let (swing, cooldown) = (g.combat_kinds[lk].attacks[0].swing.clone().unwrap(), g.combat_kinds[lk].attacks[0].cooldown);
-    assert_eq!(landed.unwrap() - started.unwrap(), swing.ticks_to(2, cooldown) as u64);
+    assert_eq!(landed.unwrap() - started.unwrap(), swing.ticks_to(cooldown) as u64);
+}
+
+/// Henry, 2026-12-13: "the shot timing shouldn't depend on facing". The 2x2 beetle is drawn
+/// letting its horn fly at frame 0 facing north, 1 facing east and 2 facing north-east, and
+/// the raptor's katana lands at frame 1 facing north and 4 facing east. In the game a
+/// Hydralisk's horn leaves, and a raptor's slash lands, as many ticks after it starts
+/// whichever of the eight ways it faces: as many as its east facing is drawn to take.
+#[test]
+fn an_attack_is_timed_alike_whichever_way_it_faces() {
+    let field = vec![".".repeat(24); 24].join("\n");
+    let ways = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
+    // The horn: ticks from the start of the attack to the shot leaving.
+    let mut horn = Vec::new();
+    for (dx, dy) in ways {
+        let mut g = flat_game(24, 24);
+        let hyd = one(&mut g, 1, "hydralisk", (12, 12));
+        let ling = one(&mut g, 2, "zergling", (12 + 3 * dx, 12 + 3 * dy));
+        g.order_hold(&[hyd]);
+        g.order_hold(&[ling]);
+        g.order_attack(&[hyd], Target::Unit(ling));
+        let mut started = None;
+        for _ in 0..2 * T {
+            g.step();
+            started = started.or(g.fighter(hyd).unwrap().swings.first().map(|s| s.started));
+            if let Some(shot) = g.shots.first() {
+                horn.push(shot.launched - started.expect("it began its attack before the horn left"));
+                break;
+            }
+        }
+    }
+    let hk = flat_game(2, 2).world.kind_index("hydralisk").unwrap();
+    let a = &flat_game(2, 2).combat_kinds[hk].attacks[0];
+    assert_eq!(horn, [a.swing.as_ref().unwrap().ticks_to(a.cooldown) as u64; 8], "the horn, facing each way");
+    assert!(horn[0] > 0, "it's drawn leaving after the first frame, facing east");
+    // The katana, on a Zergling drawn as the raptor: ticks from the start to the hit landing.
+    let mut slash = Vec::new();
+    for (dx, dy) in ways {
+        let mut g = crate::fights::game_drawn_as(&field, &[("zergling", "raptor")]);
+        let ling = one(&mut g, 2, "zergling", (12, 12));
+        let marine = one(&mut g, 1, "marine", (12 + dx, 12 + dy));
+        let mk = g.world.unit(marine).unwrap().kind;
+        g.order_hold(&[marine]);
+        g.order_attack(&[ling], Target::Unit(marine));
+        let mut started = None;
+        for _ in 0..2 * T {
+            g.step();
+            started = started.or(g.fighter(ling).unwrap().swings.first().map(|s| s.started));
+            if hp(&g, marine) < g.max_hp(mk) {
+                slash.push(g.world.tick - started.expect("it began its attack before the hit landed"));
+                break;
+            }
+        }
+    }
+    assert_eq!(slash.len(), 8);
+    assert!(slash.iter().all(|&t| t == slash[0] && t > 0), "the katana, facing each way: {slash:?}");
 }
 
 /// A shot in the air when its target dies is wasted; an attack whose target dies before
@@ -876,7 +931,7 @@ fn bursts_and_pairs_split_their_damage_and_beams_land_as_they_leave() {
     }
     let mk = g.world.unit(ostrich).unwrap().kind;
     let a = &g.combat_kinds[mk].attacks[0];
-    let releases = a.swing.as_ref().unwrap().releases(crate::art::facing(1, 0), a.cooldown);
+    let releases = a.swing.as_ref().unwrap().releases(a.cooldown);
     assert!(releases.len() >= 6, "a burst: {releases:?}");
     assert_eq!(shots.len(), releases.len());
     assert!(shots.keys().copied().eq(0..releases.len() as u32), "each shot of the burst once: {shots:?}");

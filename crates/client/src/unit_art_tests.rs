@@ -306,6 +306,46 @@ fn the_triceratops_launches_one_bolt_from_its_own_frame() {
     panic!("no triceratops bolt");
 }
 
+/// An attack is timed the same whichever way its unit faces (Henry, 2026-12-13: "It's okay
+/// to lose a little faithfulness to the animation, the shot timing shouldn't depend on
+/// facing"), and the picture keeps up. A Hydralisk is the 2x2 beetle, drawn letting its horn
+/// fly at frame 0 facing north, 1 facing east and 2 facing north-east. Facing each of the
+/// eight ways its horn leaves as many ticks after its attack starts, and on that tick it
+/// shows that facing's own launch frame.
+#[test]
+fn an_attack_shows_its_own_facings_launch_frame_whenever_the_game_lets_fly() {
+    let mut seen = Vec::new();
+    for (dx, dy) in [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)] {
+        let mut g = flat_game(32, 32);
+        let id = place(&mut g, 1, "hydralisk", 1, (16, 16))[0];
+        let foe = place(&mut g, 2, "zergling", 1, (16 + 3 * dx, 16 + 3 * dy))[0];
+        g.order_hold(&[id]);
+        g.order_hold(&[foe]);
+        g.order_attack(&[id], Target::Unit(foe));
+        let swing = g.combat_kinds[g.world.unit(id).unwrap().kind].attacks[0].swing.clone().unwrap();
+        let mut art = MatchArt::new(&g);
+        for _ in 0..48 {
+            step(&mut g, &mut art);
+            let Some((_, shot)) = art.shots.iter().find(|(key, _)| key.0 == id) else { continue };
+            let look = &art.looks[&id];
+            let sprite = &art.set.units[art.kinds[look.kind].sprite];
+            assert_eq!(sprite.name, "beetle2");
+            let frame = swing.at[drawn(look.facing)] as usize;
+            assert!(std::ptr::eq(art.frame(look), &sprite.attack[look.facing][frame]), "facing {}: not its launch frame {frame}", look.facing);
+            seen.push((look.facing, frame, shot.launched - look.act.unwrap().started));
+            break;
+        }
+    }
+    // All eight facings, launch frames 0, 1 and 2 among them, and one count of ticks.
+    let mut facings: Vec<usize> = seen.iter().map(|s| s.0).collect();
+    facings.sort_unstable();
+    assert_eq!(facings, [0, 1, 2, 3, 4, 5, 6, 7], "{seen:?}");
+    for frame in 0..3 {
+        assert!(seen.iter().any(|s| s.1 == frame), "no facing launches at frame {frame}: {seen:?}");
+    }
+    assert!(seen.iter().all(|s| s.2 == seen[0].2 && s.2 > 0), "ticks from the start to the horn leaving: {seen:?}");
+}
+
 /// The dinosaurs in a match (`fights::dinosaur_game`): each kind is drawn as its dinosaur; the
 /// ostrich's pellets leave its two wing tips by turns and strike within its spread; the
 /// pterosaur's bolts leave its two eyes at once, high up; the raptor's beams are laid while

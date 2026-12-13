@@ -8,6 +8,13 @@
 //! a shot leaves at its launch frame and does its damage when its projectile arrives,
 //! flying as the projectile's art says. It isn't priced in points.
 //!
+//! Henry, 2026-12-13, shown that a sprite drawn to let fly sooner facing one way than
+//! another sent an even fight to one side of the field: "It's okay to lose a little
+//! faithfulness to the animation, the shot timing shouldn't depend on facing." So an attack
+//! is timed the same whichever way its unit faces: by its sprite's east facing, the side-on
+//! one (*Claude's choice*, `TIMED`), melee too. The picture keeps up: the game's client
+//! shows each facing's own strike or launch frame on the tick the game lands it.
+//!
 //! The timing comes from the skin sets' manifests (`art/beetles/*.toml` and
 //! `art/dinosaurs/*.toml`, laid out in `design/sprite-format.md`). Buildings have no art
 //! yet, so their attacks land at once, as before.
@@ -65,6 +72,10 @@ const MANIFESTS: [(&str, &str); 15] = [
 /// The facings a manifest draws, in its order; the west side is the east side flipped.
 const DRAWN: [&str; 5] = ["S", "SE", "E", "NE", "N"];
 
+/// The drawn facing every attack is timed by, whichever way its unit faces: east, the
+/// side-on one, as a walk's pace is the side-on stride's (*Claude's choice*, 2026-12-13).
+pub const TIMED: usize = 2;
+
 /// How a projectile flies.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Flight {
@@ -93,7 +104,9 @@ pub enum Volley {
 }
 
 /// One attack animation: how long it is, and the frame its hit lands or its (first) shot
-/// leaves at, by drawn facing.
+/// leaves at as drawn, by drawn facing. The game times it by one facing's frame (`TIMED`)
+/// whichever way the unit faces; the others are for the picture, which shows its own
+/// facing's frame as the attack lands.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Swing {
     pub frames: u32,
@@ -255,11 +268,11 @@ pub fn facing(dx: i64, dy: i64) -> usize {
 }
 
 impl Swing {
-    /// Ticks from the start of the animation to its strike or launch, facing that way, for a
-    /// unit that attacks every `cooldown` ticks: an animation longer than that plays faster
-    /// to fit.
-    pub fn ticks_to(&self, facing: usize, cooldown: u32) -> u32 {
-        self.tick_of(self.at[facing], cooldown)
+    /// Ticks from the start of the animation to its strike or launch, whichever way the unit
+    /// faces (as its `TIMED` facing is drawn), for a unit that attacks every `cooldown`
+    /// ticks: an animation longer than that plays faster to fit.
+    pub fn ticks_to(&self, cooldown: u32) -> u32 {
+        self.tick_of(self.at[TIMED], cooldown)
     }
 
     /// Ticks from the start of the animation to the start of a frame, played as `ticks_to`
@@ -274,12 +287,12 @@ impl Swing {
     /// Ticks from the start of the animation to each of its hits or shots, in order: one at
     /// its strike or launch frame; a burst's, `rate` a tick from the start of its launch frame
     /// to the end of frame `until`; or two at once at each frame of pairs.
-    pub fn releases(&self, facing: usize, cooldown: u32) -> Vec<u32> {
+    pub fn releases(&self, cooldown: u32) -> Vec<u32> {
         match &self.volley {
-            Volley::One => vec![self.ticks_to(facing, cooldown)],
+            Volley::One => vec![self.ticks_to(cooldown)],
             Volley::Pairs { frames } => frames.iter().flat_map(|&f| [self.tick_of(f, cooldown); 2]).collect(),
             Volley::Burst { until, rate_milli, .. } => {
-                let start = self.ticks_to(facing, cooldown);
+                let start = self.ticks_to(cooldown);
                 let end = self.tick_of(until + 1, cooldown).max(start + 1);
                 let mut out = Vec::new();
                 for (i, t) in (start..end).enumerate() {
@@ -318,64 +331,75 @@ mod tests {
         assert_eq!(names, ["beetle1", "beetle1_air", "beetle2", "beetle2_air", "megabeast", "ostrich", "raptor", "pterosaur_air", "triceratops"]);
         // The 1x1 strikes at frame 4 of 8 at 10 a second: 0.4 s, 10 ticks.
         let b1 = form("beetle1", false);
-        assert_eq!(b1.melee.as_ref().unwrap().ticks_to(0, 100), 10);
+        assert_eq!(b1.melee.as_ref().unwrap().ticks_to(100), 10);
         // Its stone leaves at frame 5 and flies 20 px a tick.
         let r = b1.ranged.as_ref().unwrap();
-        assert_eq!(r.ticks_to(0, 100), 12);
+        assert_eq!(r.ticks_to(100), 12);
         assert_eq!(r.projectile, Some(("stone".into(), Flight::Straight { px_per_tick: 20 })));
         assert_eq!(Flight::Straight { px_per_tick: 20 }.ticks(192), 10);
         // The Megabeast's crystal leaves at frame 2 and is in the air 18 ticks, whatever the
         // distance.
         let m = form("megabeast", false).ranged.as_ref().unwrap();
-        assert_eq!(m.ticks_to(2, 100), 5);
+        assert_eq!(m.ticks_to(100), 5);
         assert_eq!(m.projectile.as_ref().unwrap().1.ticks(32), 18);
-        // The 2x2's horn leaves at a frame that depends on its facing.
+        // The 2x2's horn is drawn leaving at frame 0 facing north and 2 facing north-east.
+        // The game lets it fly as its east facing has it, at frame 1, 2 ticks in, whichever
+        // way it faces (Henry, 2026-12-13: "the shot timing shouldn't depend on facing").
         let h = form("beetle2", false).ranged.as_ref().unwrap();
-        assert_eq!((h.ticks_to(4, 100), h.ticks_to(3, 100)), (0, 5));
+        assert_eq!((h.at, h.ticks_to(100)), ([1, 1, 1, 2, 0], 2));
+        // In the air it's drawn at frame 3 facing south and 1 most ways: timed at east's 2.
+        let ha = form("beetle2", true).ranged.as_ref().unwrap();
+        assert_eq!((ha.at, ha.ticks_to(100)), ([3, 1, 2, 1, 1], 5));
         // A special lands halfway.
-        assert_eq!(b1.special.as_ref().unwrap().ticks_to(0, 100), 10);
+        assert_eq!(b1.special.as_ref().unwrap().ticks_to(100), 10);
         // An attack every 8 ticks plays the 20-tick swing faster: 10 * 8 / 20.
-        assert_eq!(b1.melee.as_ref().unwrap().ticks_to(0, 8), 4);
+        assert_eq!(b1.melee.as_ref().unwrap().ticks_to(8), 4);
         // Each throws one at a time.
-        assert_eq!(r.releases(0, 100), [12]);
-        assert_eq!(h.releases(4, 100), [0]);
+        assert_eq!(r.releases(100), [12]);
+        assert_eq!(h.releases(100), [2]);
     }
 
     /// The dinosaurs' beam, burst and pairs.
     #[test]
     fn the_dinosaurs_beam_burst_and_pair() {
-        // The raptor's eye beam leaves at frame 2 facing south and 1 the other ways, and
-        // reaches its target as it leaves; it shows 7 ticks and fades for 2.
+        // The raptor's eye beam is drawn leaving at frame 2 facing south and 1 the other ways:
+        // it leaves at frame 1, 2 ticks in, whichever way the raptor faces. It reaches its
+        // target as it leaves; it shows 7 ticks and fades for 2.
         let beam = form("raptor", false).ranged.as_ref().unwrap();
         assert_eq!(beam.projectile, Some(("beam".into(), Flight::Beam { hold: 7, fade: 2 })));
-        assert_eq!((beam.releases(0, 100), beam.releases(2, 100)), (vec![5], vec![2]));
+        assert_eq!((beam.at, beam.releases(100)), ([2, 1, 1, 1, 1], vec![2]));
         assert_eq!(Flight::Beam { hold: 7, fade: 2 }.ticks(300), 0);
-        // Its katana lands at frame 4 facing south.
-        assert_eq!(form("raptor", false).melee.as_ref().unwrap().ticks_to(0, 100), 10);
+        // Its katana is drawn landing at frame 4 facing east or south, 3 on the diagonals
+        // and 1 facing north: it lands at frame 4, 10 ticks in, every way.
+        let slash = form("raptor", false).melee.as_ref().unwrap();
+        assert_eq!((slash.at, slash.ticks_to(100)), ([4, 3, 4, 3, 1], 10));
+        // The ostrich's kick, drawn at frame 2 facing north, lands at its frame 3.
+        let kick = form("ostrich", false).melee.as_ref().unwrap();
+        assert_eq!((kick.at, kick.ticks_to(100)), ([3, 3, 3, 3, 2], 7));
         // The ostrich's pellets leave from the start of frame 1 (tick 2) to the end of frame
         // 5 (tick 14), one, then two, by turns: 18, at 32 px a tick.
         let burst = form("ostrich", false).ranged.as_ref().unwrap();
         assert_eq!(burst.volley, Volley::Burst { until: 5, rate_milli: 1500, spread: 7 });
         assert_eq!(burst.projectile, Some(("pellet".into(), Flight::Straight { px_per_tick: 32 })));
-        let r = burst.releases(0, 100);
+        let r = burst.releases(100);
         assert_eq!(r.len(), 18);
         assert_eq!(&r[..6], [2, 3, 3, 4, 5, 5]);
         assert_eq!(*r.last().unwrap(), 13);
         // Played twice as fast, it lasts half as long, at the same rate: 6 ticks, 9 pellets.
-        let fast = burst.releases(0, 10);
+        let fast = burst.releases(10);
         assert_eq!((fast[0], fast.len(), *fast.last().unwrap()), (1, 9, 6));
         // The triceratops shares the bolt art, with a single release on frame 2.
         let trike = form("triceratops", false);
-        assert_eq!(trike.melee.as_ref().unwrap().ticks_to(0, 100), 10);
+        assert_eq!(trike.melee.as_ref().unwrap().ticks_to(100), 10);
         let shot = trike.ranged.as_ref().unwrap();
-        assert_eq!(shot.releases(0, 100), [5]);
+        assert_eq!(shot.releases(100), [5]);
         assert_eq!(shot.projectile, Some(("bolt".into(), Flight::Straight { px_per_tick: 32 })));
         // The pterosaur never lands: it's a flier alone. Its bolts leave both eyes at once at
         // frames 3 and 5.
         assert_eq!(find("pterosaur_air", false), None);
         let pairs = form("pterosaur_air", true).ranged.as_ref().unwrap();
         assert_eq!(pairs.volley, Volley::Pairs { frames: vec![3, 5] });
-        assert_eq!(pairs.releases(0, 100), [7, 7, 12, 12]);
+        assert_eq!(pairs.releases(100), [7, 7, 12, 12]);
         assert_eq!(pairs.projectile, Some(("bolt".into(), Flight::Straight { px_per_tick: 32 })));
     }
 

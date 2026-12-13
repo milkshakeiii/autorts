@@ -407,10 +407,11 @@ fn replays_read_back_what_they_wrote() {
 /// out of its building on the side it's headed for (`Game::way_out`), when
 /// different players' units began to be pushed apart after each player's own,
 /// and on 2026-12-13 when a unit's neighbours began to be pushed apart in the
-/// order made (both `World::separate`), and when a worker with two patches as
+/// order made (both `World::separate`), when a worker with two patches as
 /// near began to head for the one nearer the middle of the map (`way_out`
-/// again). The older bots' code didn't change: with the first two taken out
-/// again, the states before them still came out.)
+/// again), and when an attack began to be timed the same whichever way its
+/// unit faces (`art::TIMED`). The older bots' code didn't change: with the
+/// first two taken out again, the states before them still came out.)
 #[test]
 fn the_older_bots_play_as_they_always_did() {
     for (line, state) in [
@@ -418,16 +419,16 @@ fn the_older_bots_play_as_they_always_did() {
         ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xbd078bb446328eb1),
         ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0xfb4eec1b23cdc021),
         // (And bot v1 and its tactical layer, from before bot v2.)
-        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0x84d93f66255b892e),
-        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0xfc156189bf1677b5),
+        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0x6ad55690413c2abb),
+        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x8e71143af85bfbae),
         ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0x5f0c544d3aac3eb4),
         // (And bot v2 and its tactical layer, from before bot v3.)
-        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x2e1f415b448c342f),
+        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x47268c2e11e12a28),
         ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0xbd969f9cb4d0db5f),
         ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x95d2fe77867e7213),
         // (And bot v3 and its tactical layer, from before bot v4.)
-        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0x7a758bfa664b83e9),
-        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0x603bf1b323647a1c),
+        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0x9ea63e6012427524),
+        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0xbed3ec7d483cddf7),
         ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0xa269ce8794c33768),
         ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0xa7890cadf4c0948b),
     ] {
@@ -1082,10 +1083,10 @@ fn a_unit_comes_out_on_the_side_its_headed_for() {
     // outer side: player 1's to the west of it, player 2's to the east.
     let (w, h) = (64usize, 40usize);
     let mut rows = vec![vec!['.'; w]; h];
-    for y in 18..21 {
+    for row in &mut rows[18..21] {
         for x in 14..18 {
-            rows[y][x] = '1';
-            rows[y][w - 1 - x] = '2';
+            row[x] = '1';
+            row[w - 1 - x] = '2';
         }
     }
     for row in rows.iter_mut().take(23).skip(15) {
@@ -1209,7 +1210,8 @@ fn each_starts_units_come_out_where_the_others_do() {
         }
         // Each side's units as they appear: when, what, and on which tile
         // (player 2's as its twin).
-        let mut out: [Vec<(u64, usize, (i32, i32))>; 2] = [Vec::new(), Vec::new()];
+        type Came = (u64, usize, (i32, i32));
+        let mut out: [Vec<Came>; 2] = [Vec::new(), Vec::new()];
         let mut seen = std::collections::BTreeSet::new();
         let mut asked = [false; 2];
         loop {

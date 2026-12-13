@@ -83,6 +83,7 @@ A TOML file, like the game's data in `data/`.
   - `apex`: how far above the cliff's top its arc peaks, in px. Without it, a jump rises just to the top.
   - `air_fps`: how many of its air frames show a second, so a taller arc hangs in the air. Without it, they play at its `fps`.
   - The Megabeast's has `apex = 16` and `air_fps = 5`. Henry: "can you add more 'up' to the arc? aka make it a taller arc?"
+- **In the game an attack is timed by its east facing**, whichever way the unit faces (Henry, 2026-12-13: "It's okay to lose a little faithfulness to the animation, the shot timing shouldn't depend on facing"; east, the side-on one, is *Claude's choice*, the sim's `art::TIMED`). A `strike` or `launch` table's other facings are for the picture: the game shows each facing's own frame on the tick the attack lands, playing up to it slower or faster than drawn. The most it's off is the raptor's slash facing north, drawn landing at frame 1 and landing with the east facing's frame 4, a third of a second later.
 - **Melee** has `strike`: the frame its hit lands, or a table by facing. The raptor's slash lands at frame 1 facing north and at 3 or 4 the other ways, where each facing's swish shows (*Claude's read*). The ostrich's kick lands at frame 3, the first its leg is out straight, and at 2 facing north, where its foot shows above its back (*Claude's read*).
 - **Ranged** has:
   - `projectile`: a projectile's name in the set;

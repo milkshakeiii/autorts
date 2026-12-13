@@ -1143,9 +1143,8 @@ impl Game {
                 let cooldown = (a.cooldown as i64 * 100 / speed).max(1) as u32;
                 // Its animation plays to its strike or launch frame first: to each of its
                 // projectiles' launches for a burst or pairs, each with an even share of the
-                // damage.
-                let facing = crate::art::facing((s.pos.x - pos.x) as i64, (s.pos.y - pos.y) as i64);
-                let releases = a.swing.as_ref().map_or_else(|| vec![0], |sw| sw.releases(facing, cooldown));
+                // damage. The same whichever way it faces (`art::TIMED`).
+                let releases = a.swing.as_ref().map_or_else(|| vec![0], |sw| sw.releases(cooldown));
                 let now = self.world.tick;
                 let n = releases.len() as i64;
                 for (k, windup) in releases.into_iter().enumerate() {

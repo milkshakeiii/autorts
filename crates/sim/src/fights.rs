@@ -348,13 +348,20 @@ mod tests {
     /// its neighbours cell by cell, the north-western ones first, and of 200
     /// such fights between Zerglings the western block won 150 and the eastern
     /// 45; between Marines 70 and 130. (Twelve a side so that both sides look
-    /// about them on the same ticks. Kinds whose attacks are timed alike
-    /// whichever way they face: a 2x2 beetle's shot leaves sooner facing north
-    /// than facing south, which is its drawing's doing and still tells.)
+    /// about them on the same ticks.)
+    ///
+    /// The last four kinds are drawn as the 2x2 beetle, whose shot is drawn
+    /// leaving sooner facing north than facing south. While the game timed an
+    /// attack by the facing as drawn, that told: of 100 such fights along each
+    /// line, Hydralisks went to the eastern block 76 times and never to the
+    /// western, and Vultures to the western block every time. An attack is timed
+    /// the same whichever way its unit faces now (`art::TIMED`; Henry,
+    /// 2026-12-13: "the shot timing shouldn't depend on facing"), and they draw
+    /// like the rest.
     #[test]
     fn a_fight_turned_half_way_round_comes_out_the_same() {
         let like = flat_game(2, 2);
-        for kind in ["marine", "zergling", "firebat", "goliath"] {
+        for kind in ["marine", "zergling", "firebat", "goliath", "hydralisk", "vulture", "wraith", "battlecruiser"] {
             let k = like.world.kind_index(kind).unwrap();
             let step = 2 * like.world.kinds[k].radius + 2 * SUB;
             for (line, dir) in [("west against east", (1, 0)), ("north against south", (0, 1)), ("north-west against south-east", (1, 1)), ("south-west against north-east", (1, -1))] {
@@ -377,9 +384,10 @@ mod tests {
                         let a = block(&mut g, 1, first.0, first.1);
                         let b = block(&mut g, 2, second.0, second.1);
                         charge(&mut g, &a, &b, first.0, second.0);
-                        let out = run(&mut g, 90);
+                        // (Twelve Battlecruisers a side take up to 110 seconds over it.)
+                        let out = run(&mut g, 150);
                         assert_eq!(out.count(0), out.count(1), "{kind}, {line}, place {trial}, the {} block made first: {} left against {}", if low_first { "first-named" } else { "second-named" }, out.count(0), out.count(1));
-                        assert!(out.seconds < 90, "{kind}, {line}: they fought");
+                        assert!(out.seconds < 150, "{kind}, {line}: they fought");
                     }
                 }
             }

@@ -172,6 +172,14 @@ impl Trial {
     /// A fight to try (see `predict`), or with `flee` a running away (see
     /// `escape`). `None` if a side has nothing in it: there's no fight to try.
     pub fn new(base: &Game, me: u8, mine: &Side, theirs: &Side, seconds: u32, skilled: bool, flee: bool) -> Option<Trial> {
+        let level = TRIED_AT.with(|l| l.get());
+        let turned;
+        let (mine, theirs) = if level >= 4 {
+            turned = Trial::the_same_way_round(base, mine, theirs);
+            (&turned.0, &turned.1)
+        } else {
+            (mine, theirs)
+        };
         let (Some(a), Some(b)) = (mine.units_middle(), theirs.middle(base)) else { return None };
         let a = if flee { a } else { mine.middle(base).unwrap_or(a) };
         let worths = [mine, theirs].map(|side| side.units.iter().map(|u| worth(base, u.kind)).collect());
@@ -182,8 +190,41 @@ impl Trial {
             };
             side.buildings.iter().map(plot).collect()
         });
-        let level = TRIED_AT.with(|l| l.get());
         Some(Trial { field: FieldLike::of(base), me, mine: mine.clone(), theirs: theirs.clone(), middles: (a, b), worths, plots, seconds, skilled, flee, level })
+    }
+
+    /// The two sides with the map turned over, east to west or north to south
+    /// or both, so that the enemy is to the south and east: from bot v4's, a
+    /// fight is tried the same way round whichever end of the map asks.
+    ///
+    /// The two players of a match look at each other from opposite ends, and a
+    /// fight turned round isn't the same fight: it doesn't come out quite the
+    /// same (a 2x2 beetle's shot leaves sooner facing some ways than others,
+    /// for one), and an army was laid out for it in rows that went the same way
+    /// by the compass, the first units listed at the back of player 1's army
+    /// and the front of player 2's (`Tactics::placed`). So the same question,
+    /// could I hold my base against an army like my own, was a different fight
+    /// for each: of thirteen armies tried on the demo map, one player was told
+    /// it could and the other that it couldn't for nine. Twelve Zerglings:
+    /// player 1 couldn't, player 2 could. Twelve Hydralisks: the other way
+    /// about. A bot told it can't hold makes army before workers, so one side
+    /// of a match between equals fell behind, and which side went by the team.
+    fn the_same_way_round(base: &Game, mine: &Side, theirs: &Side) -> (Side, Side) {
+        let (Some(a), Some(b)) = (mine.units_middle(), theirs.middle(base)) else { return (mine.clone(), theirs.clone()) };
+        let (over_x, over_y) = (b.x < a.x, b.y < a.y);
+        let (w, h) = (base.world.map.width() as i32, base.world.map.height() as i32);
+        let turn = |side: &Side| Side {
+            units: side.units.iter().map(|u| SimUnit { pos: Pos::new(if over_x { w * TILE - u.pos.x } else { u.pos.x }, if over_y { h * TILE - u.pos.y } else { u.pos.y }), ..*u }).collect(),
+            buildings: side
+                .buildings
+                .iter()
+                .map(|s| {
+                    let k = &base.building_kinds[s.kind];
+                    SimBuilding { kind: s.kind, x: if over_x { w - s.x - k.w } else { s.x }, y: if over_y { h - s.y - k.h } else { s.y } }
+                })
+                .collect(),
+        };
+        (turn(mine), turn(theirs))
     }
 
     /// Sets it up on its practice field, and runs it to the end.

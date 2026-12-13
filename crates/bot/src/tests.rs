@@ -566,6 +566,89 @@ fn each_players_bot_is_told_the_same_of_a_matchup() {
     }
 }
 
+/// Each player's bot is told the same of the same fight, whichever end of the
+/// map it asks from. Bot v4 asks whether its army could hold its base by trying
+/// the fight, and the two players look at each other from opposite ends: the
+/// same question was a different fight for each. The rows an army's laid out
+/// in went the same way by the compass (the first units listed at the back of
+/// player 1's army and the front of player 2's), and a fight turned round
+/// doesn't come out quite the same anyway. Of thirteen armies set against
+/// themselves on the demo map, one player was told it could hold and the other
+/// that it couldn't for nine. Now each is tried the same way round.
+///
+/// Here: armies against themselves at each player's base, with towers and
+/// without, on a map turned half way round and on one mirrored west to east;
+/// and fights from wherever, asked about by player 1 and, turned round, by
+/// player 2.
+#[test]
+fn each_players_bot_is_told_the_same_of_a_fight() {
+    use crate::fight::{Side, SimBuilding, SimUnit, escape, predict, try_fights_at};
+    use crate::tactics::Tactics;
+    use autorts_sim::data::{Faction, TERRAN_TOML, ZERG_TOML};
+    use autorts_sim::game::{Game, MAPS};
+    use autorts_sim::rng::Rng;
+    use autorts_sim::terrain::{Pos, TILE};
+
+    try_fights_at(4);
+    let zerg: [&[(&str, usize)]; 7] = [&[("zergling", 12)], &[("zergling", 24)], &[("hydralisk", 12)], &[("zergling", 12), ("hydralisk", 8)], &[("mutalisk", 10)], &[("mutalisk", 8), ("zergling", 12)], &[("ultralisk", 3), ("zergling", 12)]];
+    let terran: [&[(&str, usize)]; 6] = [&[("marine", 16)], &[("marine", 12), ("firebat", 4)], &[("vulture", 8)], &[("marine", 10), ("siege_tank", 3)], &[("goliath", 6)], &[("wraith", 6)]];
+    for (faction, armies, tower) in [(1usize, &zerg[..], "sunken_colony"), (0, &terran[..], "missile_turret")] {
+        for map in ["demo", "two-fronts"] {
+            let (_, text, resources) = MAPS.iter().find(|m| m.0 == map).unwrap();
+            let g = Game::on_map_with(text, resources, vec![Faction::parse(TERRAN_TOML).unwrap(), Faction::parse(ZERG_TOML).unwrap()], &[faction, faction]).unwrap();
+            let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
+            // Each player's first building, and its middle.
+            let halls = [1u8, 2].map(|p| g.buildings.iter().find(|b| b.owner == p).map(|b| (b.x, b.y, g.building_kinds[b.kind].w, g.building_kinds[b.kind].h, g.building_center(b))).unwrap());
+            // Turned half way round, or mirrored west to east: what's east of one
+            // start is west of the other, and what's south is north or south.
+            let turned = halls[0].1 != halls[1].1;
+            assert_eq!((halls[1].0, halls[1].1), (w - halls[0].0 - halls[0].2, if turned { h - halls[0].1 - halls[0].3 } else { halls[0].1 }), "{map}");
+            let k = (0..g.building_kinds.len()).find(|&k| g.building_kinds[k].id == tower).unwrap();
+            let (kw, kh) = (g.building_kinds[k].w, g.building_kinds[k].h);
+            for army in armies {
+                let units: Vec<(usize, i64)> = army.iter().flat_map(|&(id, n)| std::iter::repeat_n((kind(&g, id), g.max_hp(kind(&g, id))), n)).collect();
+                for towers in [false, true] {
+                    let told = [1u8, 2].map(|me| {
+                        let home = |p: u8| halls[p as usize - 1].4;
+                        let (stand, enemy_home) = (home(me), home(3 - me));
+                        let d = stand.dist(enemy_home).max(1) as i64;
+                        let at = Pos::new(stand.x + ((enemy_home.x - stand.x) as i64 * 13 * TILE as i64 / d) as i32, stand.y + ((enemy_home.y - stand.y) as i64 * 13 * TILE as i64 / d) as i32);
+                        // Two towers by player 1's start, and their images by player 2's.
+                        let buildings = [(6, 1), (-4, 4)]
+                            .into_iter()
+                            .filter(|_| towers)
+                            .map(|(ox, oy): (i32, i32)| {
+                                let (x, y) = (halls[0].0 + ox, halls[0].1 + oy);
+                                SimBuilding { kind: k, x: if me == 1 { x } else { w - x - kw }, y: if me == 1 || !turned { y } else { h - y - kh } }
+                            })
+                            .collect();
+                        predict(&g, me, &Side { units: Tactics::placed(&units, stand, Some(at)), buildings }, &Side { units: Tactics::placed(&units, at, Some(stand)), buildings: Vec::new() }, 25, true)
+                    });
+                    assert_eq!(told[0], told[1], "{map}, {army:?}, towers {towers}");
+                }
+            }
+            // Fights from wherever: two groups scattered about, and the same
+            // turned round (or mirrored) for player 2 to ask about.
+            for (n, army) in armies.iter().enumerate() {
+                let mut rng = Rng::new(n as u64 * 131 + 7);
+                let middle = Pos::new(w * TILE / 2 + rng.below(9) as i32 * TILE - 4 * TILE, h * TILE / 2 + rng.below(9) as i32 * TILE - 4 * TILE);
+                let away = (rng.below(13) as i32 - 6, rng.below(13) as i32 - 6);
+                let mut scatter = |centre: Pos| -> Vec<SimUnit> {
+                    army.iter().flat_map(|&(id, n)| std::iter::repeat_n(kind(&g, id), n)).map(|kind| SimUnit { kind, pos: Pos::new(centre.x + rng.below(5 * TILE as u64) as i32, centre.y + rng.below(4 * TILE as u64) as i32), hp: g.max_hp(kind) }).collect()
+                };
+                let mine = scatter(middle);
+                let theirs = scatter(Pos::new(middle.x + away.0 * TILE, middle.y + away.1 * TILE));
+                let image = |units: &[SimUnit]| -> Vec<SimUnit> { units.iter().map(|u| SimUnit { pos: Pos::new(w * TILE - u.pos.x, if turned { h * TILE - u.pos.y } else { u.pos.y }), ..*u }).collect() };
+                let side = |units: Vec<SimUnit>| Side { units, buildings: Vec::new() };
+                let told = [predict(&g, 1, &side(mine.clone()), &side(theirs.clone()), 20, true), predict(&g, 2, &side(image(&mine)), &side(image(&theirs)), 20, true)];
+                assert_eq!(told[0], told[1], "{map}, {army:?}, from wherever");
+                let ran = [escape(&g, 1, &side(mine.clone()), &side(theirs.clone()), 10), escape(&g, 2, &side(image(&mine)), &side(image(&theirs)), 10)];
+                assert_eq!(ran[0], ran[1], "{map}, {army:?}, running away");
+            }
+        }
+    }
+}
+
 /// A fight asked about ahead of time comes out as one tried on the spot does,
 /// with helper threads to try it on or without; and a whole match between bots
 /// that ask ahead is the same match either way. (So what's played in the

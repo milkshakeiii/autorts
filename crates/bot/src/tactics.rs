@@ -1227,7 +1227,7 @@ impl Tactics {
         if all {
             // (Gathered up, for the trial.)
             let units: Vec<(usize, i64)> = mine.units.iter().map(|u| (u.kind, u.hp)).collect();
-            mine.units = Tactics::placed(&units, from);
+            mine.units = Tactics::placed(&units, from, self.facing(centre));
         }
         // The army as it stands, moved to fourteen tiles short of the base.
         let d = centre.dist(from).max(1);
@@ -1241,7 +1241,7 @@ impl Tactics {
         let army = self.enemy_force(g, intel, looked);
         if self.level < 2 {
             let Some(units) = army else { return Some(nothing) };
-            let theirs = Side { units: Tactics::placed(&units, centre), buildings: towers };
+            let theirs = Side { units: Tactics::placed(&units, centre, self.facing(from)), buildings: towers };
             return Some(AttackPlan { first: Some(Tactics::scaled(here, theirs)), ..nothing });
         }
         // From level 2 the enemy's workers count too, when its army alone
@@ -1255,14 +1255,14 @@ impl Tactics {
         };
         let mut plan = nothing;
         if !units.is_empty() || !towers.is_empty() {
-            let theirs = Side { units: Tactics::placed(&units, centre), buildings: towers.clone() };
+            let theirs = Side { units: Tactics::placed(&units, centre, self.facing(from)), buildings: towers.clone() };
             plan.first = Some(Tactics::scaled(here.clone(), theirs));
         }
         // (Only while it has next to no army: later they'd sooner run.)
         let (_, estimate) = self.enemy_worth(g, intel, looked);
         if !workers.is_empty() && !on_the_way && estimate < 300 {
             units.extend(workers);
-            let theirs = Side { units: Tactics::placed(&units, centre), buildings: towers };
+            let theirs = Side { units: Tactics::placed(&units, centre, self.facing(from)), buildings: towers };
             plan.with_workers = Some(Tactics::scaled(here, theirs));
         }
         Some(plan)
@@ -1311,9 +1311,19 @@ impl Tactics {
         Some(units)
     }
 
-    /// Units gathered in rows around a place.
-    fn placed(units: &[(usize, i64)], around: Pos) -> Vec<SimUnit> {
-        units.iter().enumerate().map(|(i, &(kind, hp))| SimUnit { kind, pos: Pos::new(around.x + (i as i32 % 10 - 5) * TILE * 2 / 3, around.y + (i as i32 / 10 - 3) * TILE * 2 / 3), hp }).collect()
+    /// Units gathered in rows around a place. With `toward` (bot v4's), the
+    /// rows are laid out as seen from the place looking that way, so two sides
+    /// set facing each other are each other's image; without, the same way
+    /// round by the compass wherever the other side is.
+    pub(crate) fn placed(units: &[(usize, i64)], around: Pos, toward: Option<Pos>) -> Vec<SimUnit> {
+        let (sx, sy) = toward.map_or((1, 1), |t| (if t.x < around.x { -1 } else { 1 }, if t.y < around.y { -1 } else { 1 }));
+        units.iter().enumerate().map(|(i, &(kind, hp))| SimUnit { kind, pos: Pos::new(around.x + sx * (i as i32 % 10 - 5) * TILE * 2 / 3, around.y + sy * (i as i32 / 10 - 3) * TILE * 2 / 3), hp }).collect()
+    }
+
+    /// Where a side laid out for a tried fight looks: at the other side, from
+    /// level 4 (see `placed`).
+    fn facing(&self, other: Pos) -> Option<Pos> {
+        (self.level >= 4).then_some(other)
     }
 
     /// A big fight is tried at a smaller scale, the same on both sides.
@@ -1350,7 +1360,7 @@ impl Tactics {
         }
         let d = from.dist(intel.enemy_home).max(1);
         let at = Pos::new(from.x + ((intel.enemy_home.x - from.x) as i64 * 12 * T / d) as i32, from.y + ((intel.enemy_home.y - from.y) as i64 * 12 * T / d) as i32);
-        Some(Err(Tactics::scaled(mine, Side { units: Tactics::placed(&units, at), buildings: Vec::new() })))
+        Some(Err(Tactics::scaled(mine, Side { units: Tactics::placed(&units, at, self.facing(from)), buildings: Vec::new() })))
     }
 
     /// How that fight has to come out for the army to count as outmatched.
@@ -1382,7 +1392,7 @@ impl Tactics {
         if mine.is_empty() && buildings.is_empty() {
             return Ok(true);
         }
-        Err(Tactics::scaled(Side { units: Tactics::placed(&mine, stand), buildings }, Side { units: Tactics::placed(&units, at), buildings: Vec::new() }))
+        Err(Tactics::scaled(Side { units: Tactics::placed(&mine, stand, self.facing(at)), buildings }, Side { units: Tactics::placed(&units, at, self.facing(stand)), buildings: Vec::new() }))
     }
 
     /// From level 4, for the build layer: is this side's army enough? The
@@ -1447,7 +1457,7 @@ impl Tactics {
         }
         let d = stand.dist(intel.enemy_home).max(1);
         let at = Pos::new(stand.x + ((intel.enemy_home.x - stand.x) as i64 * 13 * T / d) as i32, stand.y + ((intel.enemy_home.y - stand.y) as i64 * 13 * T / d) as i32);
-        let sides = Tactics::scaled(Side { units: Tactics::placed(&mine, stand), buildings }, Side { units: Tactics::placed(&units, at), buildings: Vec::new() });
+        let sides = Tactics::scaled(Side { units: Tactics::placed(&mine, stand, self.facing(at)), buildings }, Side { units: Tactics::placed(&units, at, self.facing(stand)), buildings: Vec::new() });
         if self.asks_ahead {
             // (`decide` has the answer a second on.)
             self.ask(Q::Safety, g, &sides, 25, false);

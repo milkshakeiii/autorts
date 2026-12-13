@@ -1,5 +1,5 @@
 use super::*;
-use autorts_sim::fights::{fight_game, flat_game, place};
+use autorts_sim::fights::{DINOSAURS, fight_game, flat_game, game_drawn_as, place};
 use autorts_sim::opening::{demo_openings, step as opening_step};
 
 /// The atlas's shades in a part, with how many pixels use each.
@@ -320,7 +320,7 @@ fn the_dinosaurs_fight_with_bursts_pairs_and_beams() {
                 let mut fb = Framebuffer::new();
                 let cam = Camera { x: (b.start.0 as i32 - VIEW_W / 2).max(0), y: (b.start.1 as i32 - VIEW_H / 2).max(0) };
                 art.draw_beam(&mut fb, b, art.clock(), cam);
-                let len = (b.aim.0 - b.start.0).abs().max((b.aim.1 - 12.0 - (b.start.1 - b.lift)).abs());
+                let len = (b.aim.0 - b.start.0).abs().max((b.aim.1 - 12.0 - b.rise - (b.start.1 - b.lift)).abs());
                 let n = fb.px.iter().filter(|&&i| i != 0).count();
                 assert!(n as f32 >= 3.0 * len, "{n} pixels for a beam {len} long");
                 lit += 1;
@@ -346,4 +346,74 @@ fn the_dinosaurs_fight_with_bursts_pairs_and_beams() {
     }
     assert!(beams.len() >= 4 && lit >= 4, "{} beams, {lit} seen lit", beams.len());
     assert_eq!(bodies.keys().copied().collect::<Vec<_>>(), ["ostrich", "pterosaur", "raptor"], "{bodies:?}");
+}
+
+/// The sim aims everything at a flier at its spot on the ground, under its shadow; as drawn,
+/// it's struck on its body. Ostriches' pellets at a pterosaur and at the 1x1 beetle flying
+/// come down to the middle of the flier's picture as it lands, and their sparks play there; a
+/// raptor's beam at the pterosaur ends there. At a raptor on the ground, the pellets still
+/// come down to their strike height over its spot.
+#[test]
+fn shots_at_a_flier_strike_its_body_not_its_shadow() {
+    let mut g = game_drawn_as(&vec![".".repeat(30); 24].join("\n"), &DINOSAURS);
+    let ptero = place(&mut g, 2, "guardian", 1, (11, 5))[0];
+    let beetle = place(&mut g, 2, "mutalisk", 1, (11, 12))[0];
+    let raptor = place(&mut g, 2, "zergling", 1, (11, 19))[0];
+    g.order_hold(&[ptero, beetle, raptor]);
+    for (target, kind, y) in [(ptero, "marine", 5), (ptero, "hydralisk", 8), (beetle, "marine", 12), (raptor, "marine", 19)] {
+        let ids = place(&mut g, 1, kind, 1, (7, y));
+        g.order_attack(&ids, Target::Unit(target));
+    }
+    let mut art = MatchArt::new(&g);
+    let set = SpriteSet::shared();
+    let flier = |id: u32| set.units[art.kinds[art.looks[&id].kind].sprite].name.clone();
+    assert_eq!((flier(ptero).as_str(), flier(beetle).as_str(), flier(raptor).as_str()), ("pterosaur", "beetle1", "raptor"));
+    // How high over its spot a flier's picture's middle is now, and how tall its picture is.
+    let body = |art: &MatchArt, id: u32| {
+        let f = art.frame(&art.looks[&id]);
+        (f.ay - f.h as f32 / 2.0, f.h as f32)
+    };
+    // Each shot as last seen: how high it comes down, its strike height, how much higher than
+    // that, where it's aimed, and its target's body then (None on the ground).
+    let mut last: BTreeMap<ShotKey, (f32, f32, f32, (f32, f32), Option<(f32, f32)>)> = BTreeMap::new();
+    let mut landed: BTreeMap<u32, usize> = BTreeMap::new();
+    let mut beams = 0;
+    for _ in 0..8 * 24 {
+        step(&mut g, &mut art);
+        for (key, (lift, strike, rise, aim, on)) in std::mem::take(&mut last) {
+            if art.shots.contains_key(&key) {
+                continue;
+            }
+            let Target::Unit(id) = key.2 else { panic!("{key:?}") };
+            *landed.entry(id).or_insert(0) += 1;
+            match on {
+                Some((mid, h)) => {
+                    assert!((lift - mid).abs() <= h / 4.0, "a pellet at {id} came down {lift:.1} px up; its body's middle is {mid:.1} up, {h} tall");
+                    assert!(lift >= strike + 10.0, "{lift}");
+                }
+                None => assert_eq!((lift, rise), (strike, 0.0), "at {id} on the ground"),
+            }
+            // Its spark plays where it came down.
+            let hit = art.hits.iter().find(|h| h.at == aim).expect("its impact");
+            assert_eq!(hit.rise, rise);
+            assert!((strike + hit.rise - lift).abs() < 1e-3);
+        }
+        for (key, a) in &art.shots {
+            // One at a unit that's died lands where it was.
+            let Target::Unit(id) = key.2 else { continue };
+            let Some(l) = art.looks.get(&id) else { continue };
+            let on = art.kinds[l.kind].air.then(|| body(&art, id));
+            last.insert(*key, (art.place(a, a.arrives).1, art.strike_height(a.projectile), a.rise, a.aim, on));
+        }
+        let held = |(k, b): &(&(u32, u64, Target), &BeamArt)| k.2 == Target::Unit(ptero) && art.looks.contains_key(&ptero) && art.clock() < b.launched + 7;
+        for (_, b) in art.beams.iter().filter(held) {
+            let ((mid, h), strike) = (body(&art, ptero), art.strike_height(b.projectile));
+            assert!((strike + b.rise - mid).abs() <= h / 4.0, "a beam ends {:.1} px up; the pterosaur's middle is {mid:.1} up", strike + b.rise);
+            beams += 1;
+        }
+    }
+    for id in [ptero, beetle, raptor] {
+        assert!(landed.get(&id).copied().unwrap_or(0) >= 5, "{landed:?} at {id}");
+    }
+    assert!(beams >= 7, "{beams} ticks of beams seen");
 }

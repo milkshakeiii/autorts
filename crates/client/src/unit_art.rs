@@ -20,12 +20,16 @@
 //! burst's (the ostrich's pellets) from its two places by turns, each striking somewhere in
 //! its spread, and pairs' (the pterosaur's bolts) from both places at once. A beam (the
 //! raptor's) is laid from where it leaves to its target, held, then fading, as the sim keeps
-//! it. Buildings are still blocks.
+//! it. At a flier, a projectile comes down to its body, its impact plays there, and a beam
+//! ends there, though the sim aims them all at its spot on the ground, under its shadow.
+//! Buildings are still blocks.
 //!
 //! *Claude's choices:* with no team colours chosen, the first side is red and the second
 //! blue, as the circles were; if both sides have the same one, the second side's is blue (red
 //! if the first side's is blue). Buildings, the minimap and the HUD take each side's team
 //! colour too. A walk cuts an attack short unless the sim still has its hit or shot to come.
+//! A flier is struck at the middle of its flying picture as it faces, its wing beat averaged
+//! (`KindArt::body`): a shot's spark plays there, and a beam ends there (2026-12-12).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -94,6 +98,9 @@ struct KindArt {
     table: [usize; 2],
     /// Its selection ring's half-width and half-height.
     ring: (i32, i32),
+    /// For a flier, by facing, how high over its ground spot the middle of its flying picture
+    /// is, its wing beat averaged: where shots at it strike. 0 on the ground.
+    body: [f32; 8],
 }
 
 /// An attack being played: from the tick the sim started it to its strike or launch frame on
@@ -171,6 +178,8 @@ struct ShotArt {
     /// in its spread (`scatter`).
     aim: (f32, f32),
     scatter: (f32, f32),
+    /// How much higher than over the ground it strikes: at a flier, its body (`MatchArt::rise`).
+    rise: f32,
     launched: u64,
     arrives: u64,
 }
@@ -189,15 +198,19 @@ struct BeamArt {
     lift: f32,
     /// Its target's spot, as it moves.
     aim: (f32, f32),
+    /// How much higher than over the ground it ends: at a flier, its body (`MatchArt::rise`).
+    rise: f32,
     launched: u64,
 }
 
-/// A projectile's impact, playing where it landed.
+/// A projectile's impact, playing where it landed: its spot on the ground, and how much
+/// higher than there it plays (at a flier, its body).
 #[derive(Clone, Debug)]
 struct Hit {
     projectile: usize,
     table: usize,
     at: (f32, f32),
+    rise: f32,
     started: u64,
 }
 
@@ -519,7 +532,15 @@ impl MatchArt {
             // As wide as its standing pictures, or its flying ones for a flier that never lands.
             let w = if s.walks() { s.stand.iter().map(|f| f.w as f32).sum::<f32>() / 8.0 } else { s.fly.iter().filter_map(|f| f.first()).map(|f| f.w as f32).sum::<f32>() / 8.0 };
             let rx = ((0.4 * w).round() as i32).max(wk.radius / SUB + 2);
-            kinds.push(KindArt { sprite, air: ck.flies, table, ring: (rx, rx / 2 + 1) });
+            // *Claude's choice*: a flier is struck at the middle of its flying picture (the frames
+            // are cut to their pixels, so the middle of the frame), as it faces, its wing beat
+            // averaged. Over its shadow: the pterosaur about 61 px, the 2x2 beetle 38 to 54, the
+            // 1x1 about 25.
+            let body = std::array::from_fn(|f| match &s.fly[f] {
+                fly if ck.flies && !fly.is_empty() => fly.iter().map(|fr| fr.ay - fr.h as f32 / 2.0).sum::<f32>() / fly.len() as f32,
+                _ => 0.0,
+            });
+            kinds.push(KindArt { sprite, air: ck.flies, table, ring: (rx, rx / 2 + 1), body });
         }
         let projectiles = projectiles(set);
         let mut art = MatchArt {
@@ -705,9 +726,26 @@ impl MatchArt {
         (table, (from.0 + la.dx, from.1 + la.dy), la.lift)
     }
 
+    /// How high over its spot a projectile strikes, as its art has it: a straight one's
+    /// `strike_height`, a beam's, 0 for a lobbed one.
+    fn strike_height(&self, projectile: usize) -> f32 {
+        let p = &self.projectiles[projectile];
+        p.beam.map(|b| b.2).or_else(|| self.set.units[p.sprite].straight.map(|s| s.2)).unwrap_or(0.0)
+    }
+
+    /// How much higher than over the ground a projectile strikes its target: at a flier, as
+    /// it faces now, enough that the strike lands on its body (`KindArt::body`); 0 at
+    /// anything on the ground. None for a unit that's gone, struck where it was.
+    fn rise(&self, target: Target, projectile: usize) -> Option<f32> {
+        let Target::Unit(id) = target else { return Some(0.0) };
+        let l = self.looks.get(&id)?;
+        Some((self.kinds[l.kind].body[l.facing] - self.strike_height(projectile)).max(0.0))
+    }
+
     /// Projectiles: each new one leaves from where its thrower's art launches it, and each
     /// gone lands in its impact where it was aimed. Beams: each new one is laid from where its
-    /// thrower's art launches it to its target, and follows its target until it's faded.
+    /// thrower's art launches it to its target, and follows its target until it's faded. At a
+    /// flier, they follow its body too.
     fn update_shots(&mut self, g: &Game) {
         let clock = self.clock();
         let mut now: BTreeMap<ShotKey, ShotArt> = BTreeMap::new();
@@ -717,6 +755,7 @@ impl MatchArt {
                 Some(mut a) => {
                     let aim = px(s.aim);
                     a.aim = (aim.0 + a.scatter.0, aim.1 + a.scatter.1);
+                    a.rise = self.rise(s.target, a.projectile).unwrap_or(a.rise);
                     a
                 }
                 None => {
@@ -724,13 +763,14 @@ impl MatchArt {
                     let (table, start, lift) = self.launch(s.unit, s.shot, projectile, s.from, s.aim, s.launched);
                     let scatter = scatter(s.unit, s.launched, s.shot, self.projectiles[projectile].spread);
                     let aim = px(s.aim);
-                    ShotArt { projectile, table, start, lift, aim: (aim.0 + scatter.0, aim.1 + scatter.1), scatter, launched: s.launched, arrives: s.arrives }
+                    let rise = self.rise(s.target, projectile).unwrap_or(0.0);
+                    ShotArt { projectile, table, start, lift, aim: (aim.0 + scatter.0, aim.1 + scatter.1), scatter, rise, launched: s.launched, arrives: s.arrives }
                 }
             };
             now.insert(key, shot);
         }
         for (_, a) in std::mem::replace(&mut self.shots, now) {
-            self.hits.push(Hit { projectile: a.projectile, table: a.table, at: a.aim, started: a.arrives.min(clock) });
+            self.hits.push(Hit { projectile: a.projectile, table: a.table, at: a.aim, rise: a.rise, started: a.arrives.min(clock) });
         }
         let mut beams = BTreeMap::new();
         for b in &g.beams {
@@ -738,12 +778,14 @@ impl MatchArt {
             let beam = match self.beams.remove(&key) {
                 Some(mut a) => {
                     a.aim = px(b.aim);
+                    a.rise = self.rise(b.target, a.projectile).unwrap_or(a.rise);
                     a
                 }
                 None => {
                     let Some(projectile) = self.projectiles.iter().position(|p| p.name == b.projectile) else { continue };
                     let (table, start, lift) = self.launch(b.unit, 0, projectile, b.from, b.aim, b.launched);
-                    BeamArt { projectile, table, start, lift, aim: px(b.aim), launched: b.launched }
+                    let rise = self.rise(b.target, projectile).unwrap_or(0.0);
+                    BeamArt { projectile, table, start, lift, aim: px(b.aim), rise, launched: b.launched }
                 }
             };
             beams.insert(key, beam);
@@ -882,7 +924,7 @@ impl MatchArt {
         for h in self.hits.iter().filter(|h| sees(h.at)) {
             let s = &self.set.units[self.projectiles[h.projectile].sprite];
             let Some(f) = s.hit.get(hit_frame(s, clock.saturating_sub(h.started))) else { continue };
-            self.blit(fb, f, (h.at.0 - f.ax).round() as i32 - cam.x, (h.at.1 - f.ay).round() as i32 - cam.y, h.table);
+            self.blit(fb, f, (h.at.0 - f.ax).round() as i32 - cam.x, (h.at.1 - h.rise - f.ay).round() as i32 - cam.y, h.table);
         }
         for (a, (x, y), lift, f) in &shots {
             self.blit(fb, f, (x - f.ax).round() as i32 - cam.x, (y - lift - f.ay).round() as i32 - cam.y, a.table);
@@ -893,10 +935,10 @@ impl MatchArt {
     }
 
     /// Draws a beam (design/sprite-format.md): from where it left to its strike height over its
-    /// target's spot, a cross-section laid across each pixel of the line, down a column for a
-    /// shallow line and along a row for a steep one. While it holds, the lit and the flickering
-    /// cross-sections by turns, and its spark at the end, a frame a tick; then, while it fades,
-    /// the fading one. It casts no shadow.
+    /// target's spot (at a flier, its body), a cross-section laid across each pixel of the
+    /// line, down a column for a shallow line and along a row for a steep one. While it holds,
+    /// the lit and the flickering cross-sections by turns, and its spark at the end, a frame a
+    /// tick; then, while it fades, the fading one. It casts no shadow.
     fn draw_beam(&self, fb: &mut Framebuffer, b: &BeamArt, clock: u64, cam: Camera) {
         let p = &self.projectiles[b.projectile];
         let Some((hold, fade, height)) = p.beam else { return };
@@ -910,7 +952,7 @@ impl MatchArt {
             return;
         };
         let from = (b.start.0.round() as i32 - cam.x, (b.start.1 - b.lift).round() as i32 - cam.y);
-        let to = (b.aim.0.round() as i32 - cam.x, (b.aim.1 - height).round() as i32 - cam.y);
+        let to = (b.aim.0.round() as i32 - cam.x, (b.aim.1 - height - b.rise).round() as i32 - cam.y);
         if let Some(f) = section {
             // The cross-section: its column through its point, each pixel by how far from it.
             let (col, mid) = (f.ax.round() as usize, f.ay.round() as i32);
@@ -933,7 +975,8 @@ impl MatchArt {
 
     /// Where a projectile is: its shadow on the ground, how high above it, and its frame (a
     /// straight one's turn for its heading on screen, a lobbed one's tumble, counted back
-    /// from upright as it lands, as the sprite demo turns it).
+    /// from upright as it lands, as the sprite demo turns it). It comes down to its strike
+    /// height over where it's aimed, `rise` higher at a flier.
     fn place(&self, a: &ShotArt, clock: u64) -> ((f32, f32), f32, &Frame) {
         let p = &self.projectiles[a.projectile];
         let s = &self.set.units[p.sprite];
@@ -943,14 +986,15 @@ impl MatchArt {
         let n = s.shot.len().max(1);
         let (lift, k) = match s.straight {
             Some((_, _, h)) => {
-                let (dx, dy) = (a.aim.0 - a.start.0, (a.aim.1 - h) - (a.start.1 - a.lift));
+                let top = h + a.rise;
+                let (dx, dy) = (a.aim.0 - a.start.0, (a.aim.1 - top) - (a.start.1 - a.lift));
                 let turn = dy.atan2(dx).to_degrees().rem_euclid(360.0);
-                (a.lift + (h - a.lift) * u, (turn / (360.0 / n as f32)).round() as usize % n)
+                (a.lift + (top - a.lift) * u, (turn / (360.0 / n as f32)).round() as usize % n)
             }
             None => {
                 let back = (a.arrives.saturating_sub(clock).saturating_sub(1) / p.ticks_per_turn.max(1)) as usize % n;
                 let k = (n - back) % n;
-                (a.lift * (1.0 - u) + 4.0 * p.apex * u * (1.0 - u), if a.aim.0 < a.start.0 { (n - k) % n } else { k })
+                (a.lift * (1.0 - u) + a.rise * u + 4.0 * p.apex * u * (1.0 - u), if a.aim.0 < a.start.0 { (n - k) % n } else { k })
             }
         };
         (ground, lift, &s.shot[k.min(s.shot.len().saturating_sub(1))])

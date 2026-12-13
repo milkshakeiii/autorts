@@ -47,14 +47,17 @@ MIRROR = {"north-west": "north-east", "west": "east", "south-west": "south-east"
 # projectile; and its size, the set's slot (design/art.md: 1x1, 2x2 and 3x3, each for ground and air).
 # The dinosaur set's raptor (design/art.md, "A dinosaur skin set"): one form so far, and its eye beam. Its
 # 1x1 ostrich: one form, and its wing shot's pellets. Its 3x3 pterosaur: a flier with no ground form, and its
-# laser bolts.
+# laser bolts. The 3x3 triceratops shares the bolt and launches one at a time.
 FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "beetle2_air", "horn"),
          "beetle1": ("beetle1", "beetle1_air", "stone"), "raptor": ("raptor", None, "beam"),
-         "ostrich": ("ostrich", None, "pellet"), "pterosaur": (None, "pterosaur_air", "bolt")}
-SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3}
+         "ostrich": ("ostrich", None, "pellet"), "pterosaur": (None, "pterosaur_air", "bolt"),
+         "triceratops": ("triceratops", None, "bolt")}
+SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3, "triceratops": 3}
+# These sheets and masks are themselves the source art. Never overwrite them from clips.
+SOURCE_SHEETS = {"triceratops"}
 # Each unit's skin set: its folder in art/.
 SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs",
-          "ostrich": "dinosaurs", "pterosaur": "dinosaurs"}
+          "ostrich": "dinosaurs", "pterosaur": "dinosaurs", "triceratops": "dinosaurs"}
 TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle2": "The 2x2 beetle, the beetle set's 2x2 ground unit",
          "beetle2_air": "The 2x2 beetle's flying form, the beetle set's 2x2 air unit",
@@ -62,6 +65,7 @@ TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle1_air": "The 1x1 beetle's flying form, the beetle set's 1x1 air unit",
          "raptor": "The raptor with a katana, the dinosaur set's 2x2 ground unit",
          "ostrich": "The ostrich, the dinosaur set's 1x1 ground unit",
+         "triceratops": "The triceratops, the dinosaur set's 3x3 ground unit",
          "pterosaur_air": "The pterosaur, the dinosaur set's 3x3 air unit, with no ground form"}
 
 # The animation index (design/sprite-format.md), in sheet order, with the demo's names for them.
@@ -549,6 +553,9 @@ def convert(units: list[str] | None = None) -> None:
     them, into its set's folder."""
     import export_demo as E
     for unit in units or FORMS:
+        if unit in SOURCE_SHEETS:
+            check_source(unit)
+            continue
         ground, air, shot = FORMS[unit]
         out = ART / SET_OF[unit]
         out.mkdir(parents=True, exist_ok=True)
@@ -782,6 +789,31 @@ def recolour(SET: str, k: int = 3) -> Path:
     return p
 
 
+def check_source(unit: str) -> None:
+    """A ground form authored as a sheet has no separate input clips to compare against."""
+    m, art = manifest(unit), load(unit)
+    w, h = m["cell"]
+    assert w == 2 * m["point"][0] + 1 and m["size"] == SIZE[unit], unit
+    assert m["ranged"]["projectile"] == FORMS[unit][2], unit
+    stand = {}
+    for facing, anim, i, f, ax, ay, _ in art["frames"]:
+        mask = art["masks"][id(f)]
+        assert f.shape == (h, w, 4) and mask.shape == (h, w), (unit, facing, anim, i)
+        assert np.isin(f[:, :, 3], (0, 255)).all() and opaque(f).any(), (unit, facing, anim, i)
+        assert mask.max() < len(REGIONS) and not mask[~opaque(f)].any(), (unit, facing, anim, i)
+        if anim == "stand":
+            stand[facing] = [(i, f, ax, ay)]
+    assert radius_of({"stand": stand}) == m["radius"], unit
+    south = stand["south"][0][1]
+    ic, km = art["icons"]["ground"]
+    assert np.array_equal(ic, icon(south)), unit
+    # Crop the mask using the same silhouette and origin as the picture.
+    marked = south.copy()
+    marked[:, :, 0] = art["masks"][id(south)]
+    assert np.array_equal(km, icon(marked)[:, :, 0]), unit
+    print(unit, len(art["frames"]), "frames checked from the source sheet")
+
+
 def check(units: list[str] | None = None) -> None:
     """Each unit read back from its sheets against the frames it was written from: every frame's
     opaque pixels the same, and its colour regions; where they sit from the ground point, the most
@@ -789,6 +821,9 @@ def check(units: list[str] | None = None) -> None:
     of its first standing (or flying) picture facing south."""
     import export_demo as E
     for unit in units or FORMS:
+        if unit in SOURCE_SHEETS:
+            check_source(unit)
+            continue
         old, new = E.unit_art(unit, cfg_of(unit)), load(unit)
         rules = FORMS[unit][0] or FORMS[unit][1]
 

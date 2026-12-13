@@ -35,9 +35,9 @@
 #    facing south)
 # prop NAME X Y W H ANCHOR_X ANCHOR_Y
 #   (a thing on the map: the matter patch, anchored at its tile's bottom edge)
-region team 144 12 200 0.543 0.682 0.724 0.848 0.993 1.003 1.013 1.068 1.109 1.367 1.523 1.523
-region main 156 28 212 0.213 0.312 0.433 0.445 0.486 0.511 0.677 0.779 0.932 0.945 0.988 0.999 1.143 1.187 1.218 1.231 1.234 1.273 1.402 1.408 1.435 1.445 1.457 1.540 1.604 1.687 1.764 1.764
-region second 184 16 240 0.390 0.480 0.539 0.592 0.695 0.762 0.873 0.907 0.978 1.325 1.327 1.688 1.737 1.820 2.058 2.058
+region team 144 12 200 0.682 0.768 0.793 0.848 1.003 1.013 1.068 1.103 1.109 1.367 1.523 1.523
+region main 156 28 212 0.213 0.312 0.445 0.462 0.524 0.677 0.682 0.826 0.929 0.934 0.945 0.970 0.988 0.999 1.099 1.176 1.186 1.270 1.282 1.303 1.307 1.327 1.336 1.344 1.455 1.518 1.575 1.575
+region second 184 16 240 0.455 0.592 0.622 0.648 0.695 0.844 0.873 0.907 0.978 1.251 1.310 1.656 1.702 1.781 2.008 2.008
 unit scout 40 1
 stride scout S 1.41
 stride scout SE 3.00
@@ -110,6 +110,17 @@ straight ostrich 32 1 12
 unit pterosaur 0 3
 flier pterosaur 60
 straight pterosaur 32 1 12
+unit triceratops 36 3
+stride triceratops S 1.00
+stride triceratops SE 2.24
+stride triceratops E 3.00
+stride triceratops NE 2.24
+stride triceratops N 1.00
+stride triceratops NW 2.24
+stride triceratops W 3.00
+stride triceratops SW 2.24
+arc triceratops 16 5
+straight triceratops 32 1 12
 launch megabeast attack S 2 -0.5 0.0 69.0
 launch megabeast attack SE 2 10.4 0.0 81.0
 launch megabeast attack E 2 13.5 0.0 67.0
@@ -206,6 +217,14 @@ launch pterosaur air_attack SW 3 -14.5 0.0 87.8
 launch pterosaur air_attack SW 3 -10.2 0.0 85.3
 launch pterosaur air_attack SW 5 -12.6 0.0 91.2
 launch pterosaur air_attack SW 5 -8.3 0.0 88.8
+launch triceratops attack S 2 0.0 0.0 38.0
+launch triceratops attack SE 2 17.0 0.0 50.0
+launch triceratops attack E 2 17.0 0.0 53.0
+launch triceratops attack NE 2 8.0 0.0 58.0
+launch triceratops attack N 2 0.0 0.0 61.0
+launch triceratops attack NW 2 -8.0 0.0 58.0
+launch triceratops attack W 2 -17.0 0.0 53.0
+launch triceratops attack SW 2 -17.0 0.0 50.0
 frame scout S stand 0 0 0 28 27 13.0 26.0 0.0 0.0 -9.0 12.0
 frame scout S walk 0 29 0 28 31 12.7 26.8 -2.8 3.2 2.3 11.3
 frame scout S walk 1 58 0 28 31 12.7 27.8 -1.8 2.2 -5.7 10.3
@@ -4264,4 +4283,479 @@ effect pterosaur shot 15 1007 16981 7 5 4.0 3.0
 effect pterosaur hit 0 1015 16981 5 5 3.0 15.0
 effect pterosaur hit 1 0 17056 5 5 3.0 15.0
 icon pterosaur air 6 17056 48 48
-prop patch 55 17056 28 30 14.0 31.0
+frame triceratops S stand 0 55 17056 45 85 22.0 70.0 13.0 14.0 -20.0 20.0
+frame triceratops SE stand 0 101 17056 86 70 41.0 58.0 11.0 11.0 0.0 40.0
+frame triceratops E stand 0 188 17056 109 69 57.0 60.0 6.0 8.0 -21.0 23.0
+frame triceratops NE stand 0 298 17056 105 77 58.0 64.0 12.0 11.0 -41.0 20.0
+frame triceratops N stand 0 404 17056 45 84 22.0 66.0 16.0 17.0 -20.0 20.0
+frame triceratops NW stand 0 450 17056 105 77 46.0 64.0 11.0 12.0 -20.0 41.0
+frame triceratops W stand 0 556 17056 109 69 51.0 60.0 8.0 6.0 -23.0 21.0
+frame triceratops SW stand 0 666 17056 86 70 44.0 58.0 11.0 11.0 -40.0 0.0
+frame triceratops S walk 0 753 17056 46 84 23.0 70.0 12.0 13.0 -21.0 20.0
+frame triceratops S walk 1 800 17056 45 85 22.0 69.0 14.0 15.0 -22.0 20.0
+frame triceratops S walk 2 846 17056 45 86 23.0 70.0 14.0 15.0 -21.0 20.0
+frame triceratops S walk 3 892 17056 45 85 23.0 71.0 12.0 13.0 -21.0 21.0
+frame triceratops S walk 4 938 17056 46 84 23.0 70.0 12.0 13.0 -21.0 21.0
+frame triceratops S walk 5 0 17143 45 85 22.0 69.0 14.0 15.0 -20.0 22.0
+frame triceratops S walk 6 46 17143 45 86 21.0 70.0 14.0 15.0 -20.0 21.0
+frame triceratops S walk 7 92 17143 45 85 21.0 71.0 12.0 13.0 -21.0 21.0
+frame triceratops SE walk 0 138 17143 86 65 41.0 59.0 5.0 5.0 -18.0 40.0
+frame triceratops SE walk 1 225 17143 86 67 41.0 57.0 7.0 9.0 -18.0 40.0
+frame triceratops SE walk 2 312 17143 86 72 41.0 58.0 11.0 13.0 2.0 40.0
+frame triceratops SE walk 3 399 17143 86 72 41.0 59.0 11.0 12.0 2.0 40.0
+frame triceratops SE walk 4 486 17143 86 70 41.0 58.0 11.0 11.0 0.0 40.0
+frame triceratops SE walk 5 573 17143 86 68 41.0 57.0 10.0 10.0 -2.0 40.0
+frame triceratops SE walk 6 660 17143 86 70 41.0 60.0 9.0 9.0 -3.0 40.0
+frame triceratops SE walk 7 747 17143 86 70 41.0 62.0 7.0 7.0 -17.0 40.0
+frame triceratops E walk 0 834 17143 109 67 57.0 60.0 6.0 2.0 -20.0 23.0
+frame triceratops E walk 1 0 17230 109 66 57.0 59.0 6.0 4.0 -19.0 23.0
+frame triceratops E walk 2 110 17230 109 69 57.0 60.0 6.0 8.0 -21.0 24.0
+frame triceratops E walk 3 220 17230 109 70 57.0 61.0 6.0 8.0 -24.0 21.0
+frame triceratops E walk 4 330 17230 109 69 57.0 60.0 6.0 8.0 -27.0 18.0
+frame triceratops E walk 5 440 17230 109 68 57.0 59.0 4.0 8.0 -27.0 15.0
+frame triceratops E walk 6 550 17230 109 69 57.0 60.0 7.0 8.0 -20.0 28.0
+frame triceratops E walk 7 660 17230 109 68 57.0 61.0 5.0 6.0 -17.0 26.0
+frame triceratops NE walk 0 770 17230 105 75 58.0 64.0 10.0 10.0 -45.0 5.0
+frame triceratops NE walk 1 876 17230 105 75 58.0 63.0 11.0 11.0 -50.0 3.0
+frame triceratops NE walk 2 0 17306 105 77 58.0 64.0 12.0 11.0 -45.0 1.0
+frame triceratops NE walk 3 106 17306 105 79 58.0 65.0 13.0 0.0 -45.0 -1.0
+frame triceratops NE walk 4 212 17306 105 79 58.0 64.0 14.0 1.0 -41.0 -2.0
+frame triceratops NE walk 5 318 17306 105 77 58.0 63.0 13.0 2.0 -41.0 18.0
+frame triceratops NE walk 6 424 17306 105 72 58.0 64.0 7.0 3.0 -50.0 18.0
+frame triceratops NE walk 7 530 17306 105 73 58.0 65.0 7.0 7.0 -48.0 17.0
+frame triceratops N walk 0 636 17306 45 85 22.0 67.0 14.0 17.0 -20.0 20.0
+frame triceratops N walk 1 682 17306 46 84 23.0 65.0 18.0 17.0 -21.0 20.0
+frame triceratops N walk 2 729 17306 47 83 23.0 65.0 17.0 14.0 -4.0 20.0
+frame triceratops N walk 3 777 17306 47 84 23.0 67.0 16.0 12.0 -5.0 20.0
+frame triceratops N walk 4 825 17306 45 85 21.0 67.0 17.0 14.0 -20.0 20.0
+frame triceratops N walk 5 871 17306 46 84 22.0 65.0 17.0 18.0 -20.0 21.0
+frame triceratops N walk 6 918 17306 47 83 23.0 65.0 12.0 17.0 -20.0 4.0
+frame triceratops N walk 7 966 17306 47 84 23.0 67.0 11.0 16.0 -20.0 5.0
+frame triceratops NW walk 0 0 17392 105 75 46.0 64.0 10.0 10.0 -5.0 45.0
+frame triceratops NW walk 1 106 17392 105 75 46.0 63.0 10.0 11.0 -3.0 50.0
+frame triceratops NW walk 2 212 17392 105 77 46.0 64.0 11.0 12.0 -1.0 45.0
+frame triceratops NW walk 3 318 17392 105 79 46.0 65.0 0.0 13.0 1.0 45.0
+frame triceratops NW walk 4 424 17392 105 79 46.0 64.0 1.0 14.0 2.0 41.0
+frame triceratops NW walk 5 530 17392 105 77 46.0 63.0 2.0 13.0 -18.0 41.0
+frame triceratops NW walk 6 636 17392 105 72 46.0 64.0 3.0 7.0 -18.0 50.0
+frame triceratops NW walk 7 742 17392 105 73 46.0 65.0 6.0 7.0 -17.0 48.0
+frame triceratops W walk 0 848 17392 109 67 51.0 60.0 2.0 6.0 -23.0 20.0
+frame triceratops W walk 1 0 17472 109 66 51.0 59.0 4.0 6.0 -23.0 19.0
+frame triceratops W walk 2 110 17472 109 69 51.0 60.0 8.0 6.0 -24.0 21.0
+frame triceratops W walk 3 220 17472 109 70 51.0 61.0 8.0 6.0 -21.0 24.0
+frame triceratops W walk 4 330 17472 109 69 51.0 60.0 8.0 6.0 -18.0 27.0
+frame triceratops W walk 5 440 17472 109 68 51.0 59.0 8.0 4.0 -15.0 27.0
+frame triceratops W walk 6 550 17472 109 69 51.0 60.0 8.0 7.0 -28.0 20.0
+frame triceratops W walk 7 660 17472 109 68 51.0 61.0 6.0 5.0 -26.0 17.0
+frame triceratops SW walk 0 770 17472 86 65 44.0 59.0 5.0 5.0 -40.0 18.0
+frame triceratops SW walk 1 857 17472 86 67 44.0 57.0 9.0 8.0 -40.0 18.0
+frame triceratops SW walk 2 0 17543 86 72 44.0 58.0 13.0 12.0 -40.0 -2.0
+frame triceratops SW walk 3 87 17543 86 72 44.0 59.0 12.0 12.0 -40.0 -2.0
+frame triceratops SW walk 4 174 17543 86 70 44.0 58.0 11.0 11.0 -40.0 0.0
+frame triceratops SW walk 5 261 17543 86 68 44.0 57.0 10.0 10.0 -40.0 2.0
+frame triceratops SW walk 6 348 17543 86 70 44.0 60.0 9.0 9.0 -40.0 3.0
+frame triceratops SW walk 7 435 17543 86 70 44.0 62.0 6.0 7.0 -40.0 17.0
+frame triceratops S jump 0 522 17543 45 86 22.0 69.0 15.0 16.0 -20.0 20.0
+frame triceratops S jump 1 568 17543 45 87 22.0 66.0 19.0 20.0 -20.0 20.0
+frame triceratops S jump 2 614 17543 45 82 22.0 70.0 10.0 11.0 -21.0 21.0
+frame triceratops S jump 3 660 17543 47 82 23.0 72.0 8.0 9.0 -21.0 21.0
+frame triceratops S jump 4 708 17543 47 85 23.0 71.0 12.0 13.0 -20.0 20.0
+frame triceratops S jump 5 756 17543 45 87 22.0 70.0 15.0 16.0 -20.0 20.0
+frame triceratops S jump 6 802 17543 45 87 22.0 66.0 19.0 20.0 -20.0 20.0
+frame triceratops S jump 7 848 17543 45 85 22.0 69.0 14.0 15.0 -20.0 20.0
+frame triceratops SE jump 0 894 17543 86 69 41.0 57.0 11.0 11.0 0.0 40.0
+frame triceratops SE jump 1 0 17631 86 69 41.0 55.0 11.0 13.0 0.0 39.0
+frame triceratops SE jump 2 87 17631 86 68 41.0 58.0 9.0 9.0 -22.0 40.0
+frame triceratops SE jump 3 174 17631 86 63 41.0 60.0 2.0 2.0 -20.0 42.0
+frame triceratops SE jump 4 261 17631 86 64 41.0 59.0 3.0 4.0 -4.0 40.0
+frame triceratops SE jump 5 348 17631 86 70 41.0 58.0 9.0 11.0 2.0 39.0
+frame triceratops SE jump 6 435 17631 86 71 41.0 57.0 11.0 13.0 0.0 40.0
+frame triceratops SE jump 7 522 17631 86 69 41.0 57.0 11.0 11.0 0.0 40.0
+frame triceratops E jump 0 609 17631 109 68 57.0 59.0 6.0 8.0 -21.0 22.0
+frame triceratops E jump 1 719 17631 109 65 57.0 56.0 6.0 8.0 -21.0 48.0
+frame triceratops E jump 2 829 17631 109 69 57.0 60.0 8.0 5.0 -25.0 20.0
+frame triceratops E jump 3 0 17703 110 64 57.0 62.0 1.0 0.0 -21.0 16.0
+frame triceratops E jump 4 111 17703 109 63 57.0 61.0 -2.0 1.0 -17.0 47.0
+frame triceratops E jump 5 221 17703 109 68 57.0 60.0 2.0 7.0 -22.0 47.0
+frame triceratops E jump 6 331 17703 108 65 57.0 56.0 6.0 8.0 -21.0 48.0
+frame triceratops E jump 7 440 17703 109 68 57.0 59.0 6.0 8.0 -21.0 22.0
+frame triceratops NE jump 0 550 17703 105 76 58.0 63.0 12.0 11.0 -41.0 20.0
+frame triceratops NE jump 1 656 17703 105 73 58.0 60.0 12.0 11.0 -45.0 20.0
+frame triceratops NE jump 2 762 17703 105 80 58.0 64.0 15.0 14.0 -27.0 -1.0
+frame triceratops NE jump 3 868 17703 105 74 58.0 66.0 7.0 6.0 -56.0 3.0
+frame triceratops NE jump 4 0 17784 105 69 58.0 65.0 3.0 2.0 -58.0 20.0
+frame triceratops NE jump 5 106 17784 105 74 58.0 64.0 9.0 8.0 -45.0 24.0
+frame triceratops NE jump 6 212 17784 105 73 58.0 60.0 12.0 11.0 -44.0 20.0
+frame triceratops NE jump 7 318 17784 105 76 58.0 63.0 12.0 11.0 -45.0 20.0
+frame triceratops N jump 0 424 17784 45 83 22.0 64.0 18.0 17.0 -20.0 20.0
+frame triceratops N jump 1 470 17784 45 83 22.0 61.0 21.0 18.0 -19.0 19.0
+frame triceratops N jump 2 516 17784 45 86 22.0 68.0 14.0 17.0 -20.0 20.0
+frame triceratops N jump 3 562 17784 47 86 23.0 70.0 7.0 15.0 -20.0 20.0
+frame triceratops N jump 4 610 17784 51 84 25.0 67.0 6.0 16.0 -1.0 8.0
+frame triceratops N jump 5 662 17784 47 83 23.0 65.0 17.0 13.0 -20.0 20.0
+frame triceratops N jump 6 710 17784 45 83 22.0 61.0 21.0 15.0 -19.0 19.0
+frame triceratops N jump 7 756 17784 45 84 22.0 65.0 17.0 18.0 -20.0 20.0
+frame triceratops NW jump 0 802 17784 105 76 46.0 63.0 11.0 12.0 -20.0 41.0
+frame triceratops NW jump 1 908 17784 105 73 46.0 60.0 11.0 12.0 -20.0 45.0
+frame triceratops NW jump 2 0 17871 105 80 46.0 64.0 2.0 15.0 1.0 27.0
+frame triceratops NW jump 3 106 17871 105 74 46.0 66.0 6.0 7.0 -3.0 56.0
+frame triceratops NW jump 4 212 17871 105 69 46.0 65.0 2.0 3.0 -20.0 58.0
+frame triceratops NW jump 5 318 17871 105 74 46.0 64.0 -1.0 9.0 -24.0 45.0
+frame triceratops NW jump 6 424 17871 105 73 46.0 60.0 11.0 12.0 -20.0 44.0
+frame triceratops NW jump 7 530 17871 105 76 46.0 63.0 11.0 12.0 -20.0 45.0
+frame triceratops W jump 0 636 17871 109 68 51.0 59.0 8.0 6.0 -22.0 21.0
+frame triceratops W jump 1 746 17871 109 65 51.0 56.0 8.0 6.0 -48.0 21.0
+frame triceratops W jump 2 856 17871 109 69 51.0 60.0 5.0 8.0 -20.0 25.0
+frame triceratops W jump 3 0 17952 110 64 52.0 62.0 0.0 1.0 -16.0 21.0
+frame triceratops W jump 4 111 17952 109 63 51.0 61.0 1.0 -2.0 -47.0 17.0
+frame triceratops W jump 5 221 17952 109 68 51.0 60.0 7.0 2.0 -47.0 22.0
+frame triceratops W jump 6 331 17952 108 65 50.0 56.0 8.0 6.0 -48.0 21.0
+frame triceratops W jump 7 440 17952 109 68 51.0 59.0 8.0 6.0 -22.0 21.0
+frame triceratops SW jump 0 550 17952 86 69 44.0 57.0 11.0 11.0 -40.0 0.0
+frame triceratops SW jump 1 637 17952 86 69 44.0 55.0 13.0 11.0 -39.0 0.0
+frame triceratops SW jump 2 724 17952 86 68 44.0 58.0 9.0 9.0 -40.0 22.0
+frame triceratops SW jump 3 811 17952 86 63 44.0 60.0 2.0 2.0 -42.0 20.0
+frame triceratops SW jump 4 898 17952 86 64 44.0 59.0 4.0 3.0 -40.0 4.0
+frame triceratops SW jump 5 0 18022 86 70 44.0 58.0 11.0 10.0 -39.0 -2.0
+frame triceratops SW jump 6 87 18022 86 71 44.0 57.0 13.0 11.0 -40.0 0.0
+frame triceratops SW jump 7 174 18022 86 69 44.0 57.0 11.0 11.0 -40.0 0.0
+frame triceratops S melee 0 261 18022 45 85 22.0 70.0 13.0 14.0 -20.0 20.0
+frame triceratops S melee 1 307 18022 45 85 22.0 70.0 13.0 14.0 -20.0 20.0
+frame triceratops S melee 2 353 18022 45 86 22.0 69.0 15.0 16.0 -20.0 20.0
+frame triceratops S melee 3 399 18022 45 89 22.0 68.0 19.0 20.0 -19.0 20.0
+frame triceratops S melee 4 445 18022 45 89 22.0 66.0 21.0 22.0 -20.0 20.0
+frame triceratops S melee 5 491 18022 45 85 22.0 69.0 14.0 15.0 -20.0 20.0
+frame triceratops S melee 6 537 18022 45 84 22.0 68.0 14.0 15.0 -21.0 21.0
+frame triceratops S melee 7 583 18022 45 85 22.0 70.0 13.0 14.0 -20.0 20.0
+frame triceratops SE melee 0 629 18022 86 70 41.0 58.0 11.0 11.0 0.0 40.0
+frame triceratops SE melee 1 716 18022 85 70 42.0 58.0 10.0 11.0 0.0 36.0
+frame triceratops SE melee 2 802 18022 85 73 44.0 58.0 8.0 14.0 0.0 34.0
+frame triceratops SE melee 3 888 18022 87 77 41.0 60.0 6.0 16.0 3.0 39.0
+frame triceratops SE melee 4 0 18112 91 70 37.0 56.0 13.0 13.0 4.0 50.0
+frame triceratops SE melee 5 92 18112 89 72 38.0 58.0 13.0 13.0 4.0 29.0
+frame triceratops SE melee 6 182 18112 87 68 40.0 57.0 10.0 10.0 1.0 43.0
+frame triceratops SE melee 7 270 18112 86 70 41.0 58.0 11.0 11.0 0.0 40.0
+frame triceratops E melee 0 357 18112 109 69 57.0 60.0 6.0 8.0 -21.0 22.0
+frame triceratops E melee 1 467 18112 107 68 59.0 59.0 6.0 8.0 -21.0 43.0
+frame triceratops E melee 2 575 18112 106 65 61.0 57.0 6.0 7.0 -22.0 41.0
+frame triceratops E melee 3 682 18112 109 65 57.0 58.0 6.0 5.0 -22.0 49.0
+frame triceratops E melee 4 792 18112 116 68 52.0 59.0 6.0 8.0 -21.0 24.0
+frame triceratops E melee 5 909 18112 114 70 53.0 61.0 6.0 8.0 -21.0 24.0
+frame triceratops E melee 6 0 18185 110 66 56.0 59.0 6.0 6.0 -22.0 24.0
+frame triceratops E melee 7 111 18185 109 69 57.0 60.0 6.0 8.0 -21.0 23.0
+frame triceratops NE melee 0 221 18185 105 77 58.0 64.0 12.0 11.0 -45.0 20.0
+frame triceratops NE melee 1 327 18185 104 75 59.0 62.0 12.0 11.0 -46.0 20.0
+frame triceratops NE melee 2 432 18185 105 73 61.0 60.0 12.0 12.0 -48.0 1.0
+frame triceratops NE melee 3 538 18185 106 75 58.0 62.0 12.0 11.0 -35.0 1.0
+frame triceratops NE melee 4 645 18185 110 77 54.0 64.0 12.0 -1.0 -46.0 1.0
+frame triceratops NE melee 5 756 18185 107 79 55.0 66.0 12.0 -1.0 -49.0 2.0
+frame triceratops NE melee 6 864 18185 106 76 57.0 63.0 12.0 11.0 -47.0 1.0
+frame triceratops NE melee 7 0 18265 105 77 58.0 64.0 12.0 11.0 -41.0 20.0
+frame triceratops N melee 0 106 18265 45 84 22.0 66.0 14.0 17.0 -20.0 20.0
+frame triceratops N melee 1 152 18265 45 83 22.0 63.0 19.0 18.0 -20.0 20.0
+frame triceratops N melee 2 198 18265 47 83 23.0 60.0 22.0 17.0 -7.0 1.0
+frame triceratops N melee 3 246 18265 45 83 22.0 63.0 19.0 10.0 -20.0 20.0
+frame triceratops N melee 4 292 18265 45 90 22.0 74.0 10.0 15.0 -20.0 20.0
+frame triceratops N melee 5 338 18265 45 90 22.0 75.0 9.0 14.0 -20.0 20.0
+frame triceratops N melee 6 384 18265 45 86 22.0 68.0 12.0 17.0 -20.0 20.0
+frame triceratops N melee 7 430 18265 45 84 22.0 66.0 16.0 17.0 -20.0 20.0
+frame triceratops NW melee 0 476 18265 105 77 46.0 64.0 11.0 12.0 -20.0 45.0
+frame triceratops NW melee 1 582 18265 104 75 44.0 62.0 11.0 12.0 -20.0 46.0
+frame triceratops NW melee 2 687 18265 105 73 43.0 60.0 11.0 12.0 -1.0 48.0
+frame triceratops NW melee 3 793 18265 106 75 47.0 62.0 11.0 12.0 -1.0 35.0
+frame triceratops NW melee 4 900 18265 110 77 55.0 64.0 -1.0 12.0 -1.0 46.0
+frame triceratops NW melee 5 0 18356 107 79 51.0 66.0 -1.0 12.0 -2.0 49.0
+frame triceratops NW melee 6 108 18356 106 76 48.0 63.0 -1.0 12.0 -1.0 47.0
+frame triceratops NW melee 7 215 18356 105 77 46.0 64.0 11.0 12.0 -20.0 41.0
+frame triceratops W melee 0 321 18356 109 69 51.0 60.0 8.0 6.0 -22.0 21.0
+frame triceratops W melee 1 431 18356 107 68 47.0 59.0 8.0 6.0 -43.0 21.0
+frame triceratops W melee 2 539 18356 106 65 44.0 57.0 7.0 6.0 -41.0 22.0
+frame triceratops W melee 3 646 18356 109 65 51.0 58.0 5.0 6.0 -49.0 22.0
+frame triceratops W melee 4 756 18356 116 68 63.0 59.0 8.0 6.0 -24.0 21.0
+frame triceratops W melee 5 873 18356 114 70 60.0 61.0 8.0 6.0 -24.0 21.0
+frame triceratops W melee 6 0 18436 110 66 53.0 59.0 6.0 6.0 -24.0 22.0
+frame triceratops W melee 7 111 18436 109 69 51.0 60.0 8.0 6.0 -23.0 21.0
+frame triceratops SW melee 0 221 18436 86 70 44.0 58.0 11.0 11.0 -40.0 0.0
+frame triceratops SW melee 1 308 18436 85 70 42.0 58.0 11.0 11.0 -36.0 0.0
+frame triceratops SW melee 2 394 18436 85 73 40.0 58.0 14.0 9.0 -34.0 0.0
+frame triceratops SW melee 3 480 18436 87 77 45.0 60.0 16.0 7.0 -39.0 -3.0
+frame triceratops SW melee 4 568 18436 91 70 53.0 56.0 13.0 13.0 -50.0 -4.0
+frame triceratops SW melee 5 660 18436 89 72 50.0 58.0 13.0 13.0 -29.0 -4.0
+frame triceratops SW melee 6 750 18436 87 68 46.0 57.0 10.0 10.0 -43.0 -1.0
+frame triceratops SW melee 7 838 18436 86 70 44.0 58.0 11.0 11.0 -40.0 0.0
+frame triceratops S attack 0 925 18436 45 86 22.0 68.0 16.0 17.0 -20.0 20.0
+frame triceratops S attack 1 971 18436 45 87 22.0 67.0 18.0 19.0 -20.0 20.0
+frame triceratops S attack 2 0 18524 45 85 22.0 71.0 12.0 13.0 -20.0 20.0
+frame triceratops S attack 3 46 18524 45 83 22.0 71.0 10.0 11.0 -20.0 20.0
+frame triceratops S attack 4 92 18524 45 83 22.0 69.0 12.0 13.0 -20.0 20.0
+frame triceratops S attack 5 138 18524 45 85 22.0 69.0 14.0 15.0 -20.0 20.0
+frame triceratops S attack 6 184 18524 45 86 22.0 69.0 15.0 16.0 -20.0 20.0
+frame triceratops S attack 7 230 18524 45 85 22.0 70.0 13.0 14.0 -20.0 20.0
+frame triceratops SE attack 0 276 18524 86 69 40.0 57.0 11.0 11.0 0.0 40.0
+frame triceratops SE attack 1 363 18524 87 68 40.0 56.0 11.0 11.0 0.0 42.0
+frame triceratops SE attack 2 451 18524 87 71 42.0 59.0 11.0 11.0 0.0 39.0
+frame triceratops SE attack 3 539 18524 87 70 44.0 58.0 10.0 11.0 -1.0 37.0
+frame triceratops SE attack 4 627 18524 85 69 42.0 57.0 11.0 11.0 0.0 39.0
+frame triceratops SE attack 5 713 18524 85 69 41.0 57.0 11.0 11.0 0.0 39.0
+frame triceratops SE attack 6 799 18524 86 70 40.0 58.0 11.0 11.0 0.0 41.0
+frame triceratops SE attack 7 886 18524 86 70 41.0 58.0 11.0 11.0 0.0 40.0
+frame triceratops E attack 0 0 18611 109 68 56.0 59.0 6.0 8.0 -21.0 22.0
+frame triceratops E attack 1 110 18611 110 67 56.0 58.0 6.0 8.0 -21.0 50.0
+frame triceratops E attack 2 221 18611 111 73 59.0 64.0 6.0 8.0 -22.0 23.0
+frame triceratops E attack 3 333 18611 111 68 61.0 59.0 6.0 8.0 -21.0 22.0
+frame triceratops E attack 4 445 18611 108 67 59.0 58.0 6.0 8.0 -21.0 22.0
+frame triceratops E attack 5 554 18611 108 68 57.0 59.0 6.0 8.0 -21.0 22.0
+frame triceratops E attack 6 663 18611 109 69 56.0 60.0 6.0 8.0 -21.0 22.0
+frame triceratops E attack 7 773 18611 109 69 57.0 60.0 6.0 8.0 -21.0 23.0
+frame triceratops NE attack 0 883 18611 105 76 57.0 63.0 12.0 11.0 -40.0 20.0
+frame triceratops NE attack 1 0 18688 106 75 57.0 62.0 12.0 11.0 -40.0 20.0
+frame triceratops NE attack 2 107 18688 106 86 59.0 73.0 12.0 11.0 -53.0 22.0
+frame triceratops NE attack 3 214 18688 106 78 61.0 65.0 12.0 12.0 -58.0 21.0
+frame triceratops NE attack 4 321 18688 104 74 59.0 61.0 12.0 11.0 -55.0 20.0
+frame triceratops NE attack 5 426 18688 104 76 58.0 63.0 12.0 11.0 -41.0 20.0
+frame triceratops NE attack 6 531 18688 105 77 57.0 64.0 12.0 11.0 -40.0 20.0
+frame triceratops NE attack 7 637 18688 105 77 58.0 64.0 12.0 11.0 -41.0 20.0
+frame triceratops N attack 0 743 18688 45 83 22.0 65.0 17.0 16.0 -20.0 20.0
+frame triceratops N attack 1 789 18688 45 83 22.0 64.0 18.0 14.0 -20.0 20.0
+frame triceratops N attack 2 835 18688 45 99 22.0 80.0 15.0 18.0 -20.0 20.0
+frame triceratops N attack 3 881 18688 45 90 22.0 69.0 10.0 20.0 -20.0 20.0
+frame triceratops N attack 4 927 18688 45 84 22.0 63.0 15.0 20.0 -20.0 20.0
+frame triceratops N attack 5 973 18688 45 83 22.0 64.0 18.0 15.0 -20.0 20.0
+frame triceratops N attack 6 0 18788 45 83 22.0 66.0 16.0 15.0 -20.0 20.0
+frame triceratops N attack 7 46 18788 45 84 22.0 66.0 16.0 17.0 -20.0 20.0
+frame triceratops NW attack 0 92 18788 105 76 47.0 63.0 1.0 12.0 -20.0 40.0
+frame triceratops NW attack 1 198 18788 106 75 48.0 62.0 1.0 12.0 -20.0 40.0
+frame triceratops NW attack 2 305 18788 106 86 46.0 73.0 1.0 12.0 -22.0 53.0
+frame triceratops NW attack 3 412 18788 106 78 44.0 65.0 11.0 12.0 -21.0 58.0
+frame triceratops NW attack 4 519 18788 104 74 44.0 61.0 11.0 12.0 -20.0 55.0
+frame triceratops NW attack 5 624 18788 104 76 45.0 63.0 11.0 12.0 -20.0 41.0
+frame triceratops NW attack 6 729 18788 105 77 47.0 64.0 1.0 12.0 -20.0 40.0
+frame triceratops NW attack 7 835 18788 105 77 46.0 64.0 11.0 12.0 -20.0 41.0
+frame triceratops W attack 0 0 18875 109 68 52.0 59.0 8.0 6.0 -22.0 21.0
+frame triceratops W attack 1 110 18875 110 67 53.0 58.0 8.0 6.0 -50.0 21.0
+frame triceratops W attack 2 221 18875 111 73 51.0 64.0 8.0 6.0 -23.0 22.0
+frame triceratops W attack 3 333 18875 111 68 49.0 59.0 8.0 6.0 -22.0 21.0
+frame triceratops W attack 4 445 18875 108 67 48.0 58.0 8.0 6.0 -22.0 21.0
+frame triceratops W attack 5 554 18875 108 68 50.0 59.0 8.0 6.0 -22.0 21.0
+frame triceratops W attack 6 663 18875 109 69 52.0 60.0 8.0 6.0 -22.0 21.0
+frame triceratops W attack 7 773 18875 109 69 51.0 60.0 8.0 6.0 -23.0 21.0
+frame triceratops SW attack 0 883 18875 86 69 45.0 57.0 11.0 11.0 -40.0 0.0
+frame triceratops SW attack 1 0 18949 87 68 46.0 56.0 11.0 11.0 -42.0 0.0
+frame triceratops SW attack 2 88 18949 87 71 44.0 59.0 11.0 11.0 -39.0 0.0
+frame triceratops SW attack 3 176 18949 87 70 42.0 58.0 11.0 11.0 -37.0 1.0
+frame triceratops SW attack 4 264 18949 85 69 42.0 57.0 11.0 11.0 -39.0 0.0
+frame triceratops SW attack 5 350 18949 85 69 43.0 57.0 11.0 11.0 -39.0 0.0
+frame triceratops SW attack 6 436 18949 86 70 45.0 58.0 11.0 11.0 -41.0 0.0
+frame triceratops SW attack 7 523 18949 86 70 44.0 58.0 11.0 11.0 -40.0 0.0
+frame triceratops S special 0 610 18949 45 87 22.0 69.0 16.0 17.0 -20.0 20.0
+frame triceratops S special 1 656 18949 45 86 22.0 69.0 15.0 16.0 -20.0 20.0
+frame triceratops S special 2 702 18949 49 83 24.0 72.0 9.0 10.0 -21.0 21.0
+frame triceratops S special 3 752 18949 53 84 26.0 75.0 7.0 8.0 -22.0 22.0
+frame triceratops S special 4 806 18949 53 85 26.0 74.0 9.0 10.0 -22.0 22.0
+frame triceratops S special 5 860 18949 49 89 24.0 66.0 21.0 22.0 -20.0 20.0
+frame triceratops S special 6 910 18949 47 87 23.0 68.0 17.0 18.0 -20.0 20.0
+frame triceratops S special 7 958 18949 45 85 22.0 70.0 13.0 14.0 -20.0 20.0
+frame triceratops SE special 0 0 19039 86 69 41.0 57.0 11.0 11.0 0.0 39.0
+frame triceratops SE special 1 87 19039 87 68 42.0 56.0 11.0 11.0 -1.0 39.0
+frame triceratops SE special 2 175 19039 88 69 42.0 60.0 8.0 8.0 -20.0 42.0
+frame triceratops SE special 3 264 19039 91 67 43.0 62.0 2.0 4.0 -22.0 44.0
+frame triceratops SE special 4 356 19039 91 68 42.0 62.0 4.0 5.0 -22.0 45.0
+frame triceratops SE special 5 448 19039 89 72 40.0 57.0 11.0 14.0 1.0 43.0
+frame triceratops SE special 6 538 19039 87 69 40.0 57.0 11.0 11.0 0.0 42.0
+frame triceratops SE special 7 626 19039 86 70 41.0 58.0 11.0 11.0 0.0 40.0
+frame triceratops E special 0 713 19039 109 68 57.0 59.0 6.0 8.0 -21.0 47.0
+frame triceratops E special 1 823 19039 109 67 58.0 58.0 6.0 8.0 -21.0 45.0
+frame triceratops E special 2 0 19112 112 68 59.0 61.0 6.0 5.0 -22.0 19.0
+frame triceratops E special 3 113 19112 115 70 60.0 63.0 6.0 0.0 -22.0 22.0
+frame triceratops E special 4 229 19112 115 70 59.0 63.0 6.0 1.0 -22.0 22.0
+frame triceratops E special 5 345 19112 112 66 56.0 57.0 6.0 8.0 -21.0 52.0
+frame triceratops E special 6 458 19112 110 68 56.0 59.0 6.0 8.0 -21.0 22.0
+frame triceratops E special 7 569 19112 109 69 57.0 60.0 6.0 8.0 -21.0 23.0
+frame triceratops NE special 0 679 19112 105 76 58.0 63.0 12.0 11.0 -41.0 20.0
+frame triceratops NE special 1 785 19112 106 75 59.0 62.0 12.0 11.0 -42.0 20.0
+frame triceratops NE special 2 892 19112 107 77 59.0 64.0 12.0 11.0 -46.0 1.0
+frame triceratops NE special 3 0 19190 108 79 60.0 66.0 12.0 11.0 -52.0 1.0
+frame triceratops NE special 4 109 19190 108 79 59.0 66.0 12.0 11.0 -53.0 1.0
+frame triceratops NE special 5 218 19190 108 74 57.0 61.0 12.0 1.0 -40.0 21.0
+frame triceratops NE special 6 327 19190 106 76 57.0 63.0 12.0 11.0 -40.0 20.0
+frame triceratops NE special 7 434 19190 105 77 58.0 64.0 12.0 11.0 -41.0 20.0
+frame triceratops N special 0 540 19190 45 83 22.0 64.0 18.0 17.0 -20.0 20.0
+frame triceratops N special 1 586 19190 45 83 22.0 62.0 20.0 16.0 -20.0 20.0
+frame triceratops N special 2 632 19190 49 87 24.0 69.0 14.0 17.0 -20.0 20.0
+frame triceratops N special 3 682 19190 53 89 26.0 72.0 9.0 16.0 -20.0 20.0
+frame triceratops N special 4 736 19190 53 89 26.0 73.0 9.0 15.0 -20.0 20.0
+frame triceratops N special 5 790 19190 49 84 24.0 64.0 19.0 14.0 -20.0 20.0
+frame triceratops N special 6 840 19190 47 84 23.0 66.0 17.0 13.0 -20.0 20.0
+frame triceratops N special 7 888 19190 45 84 22.0 66.0 16.0 17.0 -20.0 20.0
+frame triceratops NW special 0 0 19280 105 76 46.0 63.0 11.0 12.0 -20.0 41.0
+frame triceratops NW special 1 106 19280 106 75 46.0 62.0 11.0 12.0 -20.0 42.0
+frame triceratops NW special 2 213 19280 107 77 47.0 64.0 11.0 12.0 -1.0 46.0
+frame triceratops NW special 3 321 19280 108 79 47.0 66.0 11.0 12.0 -1.0 52.0
+frame triceratops NW special 4 430 19280 108 79 48.0 66.0 11.0 12.0 -1.0 53.0
+frame triceratops NW special 5 539 19280 108 74 50.0 61.0 1.0 12.0 -21.0 40.0
+frame triceratops NW special 6 648 19280 106 76 48.0 63.0 1.0 12.0 -20.0 40.0
+frame triceratops NW special 7 755 19280 105 77 46.0 64.0 11.0 12.0 -20.0 41.0
+frame triceratops W special 0 861 19280 109 68 51.0 59.0 8.0 6.0 -47.0 21.0
+frame triceratops W special 1 0 19360 109 67 50.0 58.0 8.0 6.0 -45.0 21.0
+frame triceratops W special 2 110 19360 112 68 52.0 61.0 5.0 6.0 -19.0 22.0
+frame triceratops W special 3 223 19360 115 70 54.0 63.0 0.0 6.0 -22.0 22.0
+frame triceratops W special 4 339 19360 115 70 55.0 63.0 1.0 6.0 -22.0 22.0
+frame triceratops W special 5 455 19360 112 66 55.0 57.0 8.0 6.0 -52.0 21.0
+frame triceratops W special 6 568 19360 110 68 53.0 59.0 8.0 6.0 -22.0 21.0
+frame triceratops W special 7 679 19360 109 69 51.0 60.0 8.0 6.0 -23.0 21.0
+frame triceratops SW special 0 789 19360 86 69 44.0 57.0 11.0 11.0 -39.0 0.0
+frame triceratops SW special 1 876 19360 87 68 44.0 56.0 11.0 11.0 -39.0 1.0
+frame triceratops SW special 2 0 19431 88 69 45.0 60.0 8.0 8.0 -42.0 20.0
+frame triceratops SW special 3 89 19431 91 67 47.0 62.0 4.0 3.0 -44.0 22.0
+frame triceratops SW special 4 181 19431 91 68 48.0 62.0 5.0 5.0 -45.0 22.0
+frame triceratops SW special 5 273 19431 89 72 48.0 57.0 14.0 11.0 -43.0 -1.0
+frame triceratops SW special 6 363 19431 87 69 46.0 57.0 11.0 11.0 -42.0 0.0
+frame triceratops SW special 7 451 19431 86 70 44.0 58.0 11.0 11.0 -40.0 0.0
+frame triceratops S work 0 538 19431 45 85 22.0 70.0 13.0 14.0 -21.0 20.0
+frame triceratops S work 1 584 19431 45 87 22.0 68.0 17.0 18.0 -20.0 20.0
+frame triceratops S work 2 630 19431 45 89 22.0 66.0 21.0 22.0 -20.0 20.0
+frame triceratops S work 3 676 19431 45 91 22.0 65.0 24.0 25.0 -20.0 11.0
+frame triceratops S work 4 722 19431 45 89 22.0 65.0 22.0 23.0 -20.0 19.0
+frame triceratops S work 5 768 19431 45 87 22.0 68.0 17.0 18.0 -20.0 20.0
+frame triceratops S work 6 814 19431 45 85 22.0 70.0 13.0 14.0 -20.0 20.0
+frame triceratops S work 7 860 19431 45 84 22.0 71.0 11.0 12.0 -21.0 20.0
+frame triceratops SE work 0 906 19431 85 67 41.0 58.0 8.0 8.0 -20.0 38.0
+frame triceratops SE work 1 0 19523 86 69 40.0 57.0 7.0 11.0 1.0 40.0
+frame triceratops SE work 2 87 19523 87 70 40.0 54.0 10.0 15.0 3.0 41.0
+frame triceratops SE work 3 175 19523 88 74 40.0 55.0 12.0 18.0 4.0 41.0
+frame triceratops SE work 4 264 19523 87 72 40.0 55.0 12.0 16.0 2.0 40.0
+frame triceratops SE work 5 352 19523 85 70 42.0 55.0 11.0 14.0 1.0 35.0
+frame triceratops SE work 6 438 19523 85 68 42.0 57.0 10.0 10.0 -1.0 37.0
+frame triceratops SE work 7 524 19523 85 68 42.0 58.0 9.0 9.0 -19.0 37.0
+frame triceratops E work 0 610 19523 108 67 57.0 60.0 6.0 6.0 -22.0 46.0
+frame triceratops E work 1 719 19523 108 66 56.0 59.0 6.0 4.0 -22.0 48.0
+frame triceratops E work 2 828 19523 110 64 55.0 57.0 6.0 6.0 -21.0 51.0
+frame triceratops E work 3 0 19598 111 65 55.0 56.0 6.0 8.0 -21.0 54.0
+frame triceratops E work 4 112 19598 109 65 56.0 56.0 6.0 8.0 -21.0 50.0
+frame triceratops E work 5 222 19598 107 66 58.0 57.0 6.0 8.0 -21.0 44.0
+frame triceratops E work 6 330 19598 106 68 58.0 59.0 6.0 8.0 -21.0 44.0
+frame triceratops E work 7 437 19598 107 68 58.0 60.0 6.0 7.0 -22.0 42.0
+frame triceratops NE work 0 545 19598 104 77 58.0 64.0 12.0 11.0 -45.0 1.0
+frame triceratops NE work 1 650 19598 105 76 57.0 63.0 12.0 11.0 -40.0 1.0
+frame triceratops NE work 2 756 19598 107 75 57.0 62.0 12.0 11.0 -40.0 1.0
+frame triceratops NE work 3 864 19598 108 74 57.0 61.0 12.0 11.0 -40.0 2.0
+frame triceratops NE work 4 0 19676 107 73 57.0 60.0 12.0 11.0 -44.0 2.0
+frame triceratops NE work 5 108 19676 104 74 59.0 61.0 12.0 11.0 -49.0 20.0
+frame triceratops NE work 6 213 19676 104 76 59.0 63.0 12.0 11.0 -49.0 20.0
+frame triceratops NE work 7 318 19676 104 77 59.0 64.0 12.0 11.0 -46.0 18.0
+frame triceratops N work 0 423 19676 45 83 22.0 65.0 14.0 17.0 -20.0 20.0
+frame triceratops N work 1 469 19676 45 83 22.0 65.0 17.0 16.0 -20.0 20.0
+frame triceratops N work 2 515 19676 45 83 22.0 63.0 19.0 15.0 -20.0 20.0
+frame triceratops N work 3 561 19676 45 83 22.0 62.0 20.0 15.0 -20.0 20.0
+frame triceratops N work 4 607 19676 45 83 22.0 62.0 20.0 17.0 -20.0 20.0
+frame triceratops N work 5 653 19676 45 83 22.0 61.0 21.0 18.0 -19.0 19.0
+frame triceratops N work 6 699 19676 45 83 22.0 63.0 16.0 19.0 -20.0 20.0
+frame triceratops N work 7 745 19676 45 83 22.0 64.0 13.0 18.0 -20.0 20.0
+frame triceratops NW work 0 791 19676 104 77 45.0 64.0 11.0 12.0 -1.0 45.0
+frame triceratops NW work 1 896 19676 105 76 47.0 63.0 11.0 12.0 -1.0 40.0
+frame triceratops NW work 2 0 19760 107 75 49.0 62.0 0.0 12.0 -1.0 40.0
+frame triceratops NW work 3 108 19760 108 74 50.0 61.0 1.0 12.0 -2.0 40.0
+frame triceratops NW work 4 217 19760 107 73 49.0 60.0 1.0 12.0 -2.0 44.0
+frame triceratops NW work 5 325 19760 104 74 44.0 61.0 11.0 12.0 -20.0 49.0
+frame triceratops NW work 6 430 19760 104 76 44.0 63.0 11.0 12.0 -20.0 49.0
+frame triceratops NW work 7 535 19760 104 77 44.0 64.0 11.0 12.0 -18.0 46.0
+frame triceratops W work 0 640 19760 108 67 50.0 60.0 6.0 6.0 -46.0 22.0
+frame triceratops W work 1 749 19760 108 66 51.0 59.0 4.0 6.0 -48.0 22.0
+frame triceratops W work 2 858 19760 110 64 54.0 57.0 6.0 6.0 -51.0 21.0
+frame triceratops W work 3 0 19838 111 65 55.0 56.0 8.0 6.0 -54.0 21.0
+frame triceratops W work 4 112 19838 109 65 52.0 56.0 8.0 6.0 -50.0 21.0
+frame triceratops W work 5 222 19838 107 66 48.0 57.0 8.0 6.0 -44.0 21.0
+frame triceratops W work 6 330 19838 106 68 47.0 59.0 8.0 6.0 -44.0 21.0
+frame triceratops W work 7 437 19838 107 68 48.0 60.0 7.0 6.0 -42.0 22.0
+frame triceratops SW work 0 545 19838 85 67 43.0 58.0 8.0 8.0 -38.0 20.0
+frame triceratops SW work 1 631 19838 86 69 45.0 57.0 11.0 7.0 -40.0 -1.0
+frame triceratops SW work 2 718 19838 87 70 46.0 54.0 15.0 10.0 -41.0 -3.0
+frame triceratops SW work 3 806 19838 88 74 47.0 55.0 18.0 12.0 -41.0 -4.0
+frame triceratops SW work 4 895 19838 87 72 46.0 55.0 16.0 12.0 -40.0 -2.0
+frame triceratops SW work 5 0 19913 85 70 42.0 55.0 14.0 11.0 -35.0 -1.0
+frame triceratops SW work 6 86 19913 85 68 42.0 57.0 10.0 10.0 -37.0 1.0
+frame triceratops SW work 7 172 19913 85 68 42.0 58.0 9.0 9.0 -37.0 19.0
+frame triceratops S death 0 258 19913 45 85 22.0 70.0 13.0 14.0 -20.0 20.0
+frame triceratops S death 1 304 19913 45 84 22.0 70.0 12.0 13.0 -20.0 20.0
+frame triceratops S death 2 350 19913 46 85 23.0 69.0 14.0 15.0 -21.0 21.0
+frame triceratops S death 3 397 19913 54 85 27.0 66.0 18.0 16.0 -27.0 26.0
+frame triceratops S death 4 452 19913 61 81 30.0 60.0 20.0 18.0 -30.0 30.0
+frame triceratops S death 5 514 19913 64 77 32.0 56.0 20.0 17.0 -32.0 31.0
+frame triceratops S death 6 579 19913 64 79 32.0 58.0 20.0 17.0 -32.0 31.0
+frame triceratops S death 7 644 19913 64 78 32.0 57.0 20.0 17.0 -32.0 31.0
+frame triceratops SE death 0 709 19913 86 70 42.0 58.0 11.0 11.0 0.0 39.0
+frame triceratops SE death 1 796 19913 86 73 43.0 61.0 10.0 11.0 -1.0 28.0
+frame triceratops SE death 2 883 19913 86 70 43.0 58.0 9.0 11.0 0.0 38.0
+frame triceratops SE death 3 0 19999 85 70 41.0 56.0 11.0 13.0 -1.0 37.0
+frame triceratops SE death 4 86 19999 84 75 40.0 58.0 8.0 16.0 3.0 38.0
+frame triceratops SE death 5 171 19999 84 72 39.0 57.0 5.0 14.0 6.0 38.0
+frame triceratops SE death 6 256 19999 84 68 39.0 53.0 6.0 14.0 5.0 38.0
+frame triceratops SE death 7 341 19999 84 69 39.0 55.0 3.0 13.0 6.0 37.0
+frame triceratops E death 0 426 19999 109 69 58.0 60.0 6.0 8.0 -21.0 22.0
+frame triceratops E death 1 536 19999 110 71 60.0 62.0 6.0 8.0 -21.0 22.0
+frame triceratops E death 2 647 19999 110 68 60.0 59.0 6.0 8.0 -20.0 23.0
+frame triceratops E death 3 758 19999 108 65 58.0 55.0 6.0 9.0 -19.0 46.0
+frame triceratops E death 4 867 19999 107 62 56.0 51.0 4.0 10.0 -19.0 46.0
+frame triceratops E death 5 0 20075 107 62 56.0 51.0 -1.0 10.0 13.0 47.0
+frame triceratops E death 6 108 20075 107 60 56.0 50.0 2.0 9.0 -17.0 48.0
+frame triceratops E death 7 216 20075 107 61 56.0 51.0 -1.0 9.0 11.0 47.0
+frame triceratops NE death 0 324 20075 105 77 59.0 64.0 12.0 11.0 -42.0 20.0
+frame triceratops NE death 1 430 20075 104 78 60.0 65.0 12.0 11.0 -52.0 21.0
+frame triceratops NE death 2 535 20075 105 75 60.0 62.0 12.0 11.0 -51.0 21.0
+frame triceratops NE death 3 641 20075 106 72 60.0 58.0 13.0 12.0 -39.0 21.0
+frame triceratops NE death 4 748 20075 106 66 59.0 52.0 13.0 5.0 -44.0 23.0
+frame triceratops NE death 5 855 20075 107 61 60.0 46.0 14.0 10.0 -50.0 40.0
+frame triceratops NE death 6 0 20154 108 63 61.0 48.0 14.0 8.0 -52.0 39.0
+frame triceratops NE death 7 109 20154 109 61 62.0 46.0 14.0 10.0 -55.0 40.0
+frame triceratops N death 0 219 20154 45 84 22.0 66.0 16.0 17.0 -20.0 20.0
+frame triceratops N death 1 265 20154 45 85 22.0 67.0 17.0 16.0 -20.0 20.0
+frame triceratops N death 2 311 20154 45 83 22.0 65.0 17.0 15.0 -19.0 19.0
+frame triceratops N death 3 357 20154 45 81 22.0 63.0 17.0 16.0 -20.0 20.0
+frame triceratops N death 4 403 20154 52 77 25.0 59.0 14.0 17.0 -25.0 26.0
+frame triceratops N death 5 456 20154 59 71 29.0 52.0 10.0 18.0 -29.0 29.0
+frame triceratops N death 6 516 20154 60 71 29.0 53.0 9.0 17.0 -29.0 30.0
+frame triceratops N death 7 577 20154 60 70 29.0 52.0 9.0 17.0 -29.0 30.0
+frame triceratops NW death 0 638 20154 105 77 45.0 64.0 11.0 12.0 -20.0 42.0
+frame triceratops NW death 1 744 20154 104 78 43.0 65.0 11.0 12.0 -21.0 52.0
+frame triceratops NW death 2 849 20154 105 75 44.0 62.0 11.0 12.0 -21.0 51.0
+frame triceratops NW death 3 0 20240 106 72 45.0 58.0 2.0 13.0 -21.0 39.0
+frame triceratops NW death 4 107 20240 106 66 46.0 52.0 5.0 13.0 -23.0 44.0
+frame triceratops NW death 5 214 20240 107 61 46.0 46.0 10.0 14.0 -40.0 50.0
+frame triceratops NW death 6 322 20240 108 63 46.0 48.0 8.0 14.0 -39.0 52.0
+frame triceratops NW death 7 431 20240 109 61 46.0 46.0 10.0 14.0 -40.0 55.0
+frame triceratops W death 0 541 20240 109 69 50.0 60.0 8.0 6.0 -22.0 21.0
+frame triceratops W death 1 651 20240 110 71 49.0 62.0 8.0 6.0 -22.0 21.0
+frame triceratops W death 2 762 20240 110 68 49.0 59.0 8.0 6.0 -23.0 20.0
+frame triceratops W death 3 873 20240 108 65 49.0 55.0 9.0 6.0 -46.0 19.0
+frame triceratops W death 4 0 20313 107 62 50.0 51.0 10.0 4.0 -46.0 19.0
+frame triceratops W death 5 108 20313 107 62 50.0 51.0 10.0 -1.0 -47.0 -13.0
+frame triceratops W death 6 216 20313 107 60 50.0 50.0 9.0 2.0 -48.0 17.0
+frame triceratops W death 7 324 20313 107 61 50.0 51.0 9.0 -1.0 -47.0 -11.0
+frame triceratops SW death 0 432 20313 86 70 43.0 58.0 11.0 11.0 -39.0 0.0
+frame triceratops SW death 1 519 20313 86 73 42.0 61.0 11.0 11.0 -28.0 1.0
+frame triceratops SW death 2 606 20313 86 70 42.0 58.0 11.0 10.0 -38.0 0.0
+frame triceratops SW death 3 693 20313 85 70 43.0 56.0 13.0 12.0 -37.0 1.0
+frame triceratops SW death 4 779 20313 84 75 43.0 58.0 16.0 8.0 -38.0 -3.0
+frame triceratops SW death 5 864 20313 84 72 44.0 57.0 14.0 5.0 -38.0 -6.0
+frame triceratops SW death 6 0 20389 84 68 44.0 53.0 14.0 8.0 -38.0 -5.0
+frame triceratops SW death 7 85 20389 84 69 44.0 55.0 13.0 4.0 -37.0 -6.0
+effect triceratops shot 0 170 20389 9 3 5.0 2.0
+effect triceratops shot 1 180 20389 7 5 4.0 3.0
+effect triceratops shot 2 188 20389 7 7 4.0 4.0
+effect triceratops shot 3 196 20389 5 7 3.0 4.0
+effect triceratops shot 4 202 20389 3 9 2.0 5.0
+effect triceratops shot 5 206 20389 5 7 3.0 4.0
+effect triceratops shot 6 212 20389 7 7 4.0 4.0
+effect triceratops shot 7 220 20389 7 5 4.0 3.0
+effect triceratops shot 8 228 20389 9 3 5.0 2.0
+effect triceratops shot 9 238 20389 7 5 4.0 3.0
+effect triceratops shot 10 246 20389 7 7 4.0 4.0
+effect triceratops shot 11 254 20389 5 7 3.0 4.0
+effect triceratops shot 12 260 20389 3 9 2.0 5.0
+effect triceratops shot 13 264 20389 5 7 3.0 4.0
+effect triceratops shot 14 270 20389 7 7 4.0 4.0
+effect triceratops shot 15 278 20389 7 5 4.0 3.0
+effect triceratops hit 0 286 20389 5 5 3.0 15.0
+effect triceratops hit 1 292 20389 5 5 3.0 15.0
+icon triceratops ground 298 20389 48 48
+prop patch 347 20389 28 30 14.0 31.0

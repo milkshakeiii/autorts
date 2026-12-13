@@ -279,6 +279,33 @@ fn each_forms_circle_is_two_thirds_as_wide_as_its_pictures() {
     }
 }
 
+/// The triceratops and pterosaur share a bolt picture. Its launch still comes from
+/// the individual unit's animation, even when the other form is first in the atlas.
+#[test]
+fn the_triceratops_launches_one_bolt_from_its_own_frame() {
+    let map = vec![".".repeat(32); 24].join("\n");
+    let mut g = autorts_sim::fights::game_drawn_as(&map, &[("marine", "triceratops")]);
+    let id = place(&mut g, 1, "marine", 1, (10, 12))[0];
+    place(&mut g, 2, "zergling", 1, (13, 12));
+    g.order_attack_move(&[id], Pos::tile_center(13, 12));
+    let mut art = MatchArt::new(&g);
+    for _ in 0..50 {
+        step(&mut g, &mut art);
+        let mut shots = art.shots.iter().filter(|(key, _)| key.0 == id);
+        if let Some((_, shot)) = shots.next() {
+            assert!(shots.next().is_none());
+            assert_eq!(art.projectiles[shot.projectile].name, "bolt");
+            let look = &art.looks[&id];
+            let sprite = &art.set.units[art.kinds[look.kind].sprite];
+            assert_eq!(sprite.name, "triceratops");
+            assert_eq!(shot.lift, sprite.launch[look.facing].lift);
+            assert!(std::ptr::eq(art.frame(look), &sprite.attack[look.facing][2]));
+            return;
+        }
+    }
+    panic!("no triceratops bolt");
+}
+
 /// The dinosaurs in a match (`fights::dinosaur_game`): each kind is drawn as its dinosaur; the
 /// ostrich's pellets leave its two wing tips by turns and strike within its spread; the
 /// pterosaur's bolts leave its two eyes at once, high up; the raptor's beams are laid while

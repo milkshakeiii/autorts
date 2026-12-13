@@ -1,7 +1,7 @@
 //! Unit sprites: one indexed atlas, and where each frame is in it.
 //!
 //! For now the only set is the sprite test's units (the scout and the Dinosaur, the
-//! beetle set's Megabeast, 2x2 and 1x1, and the dinosaur set's raptor, ostrich and
+//! beetle set's Megabeast, 2x2 and 1x1, and the dinosaur set's raptor, ostrich, triceratops and
 //! pterosaur, a flier that never lands), exported by
 //! `art-tests/nano-banana-sprites/export_demo.py` into `assets/test-sprites`. See
 //! `design/sprite-sheets.md` for what the anchors and strides are and how they were
@@ -562,7 +562,7 @@ mod tests {
     fn test_units_load_with_every_facing() {
         let s = SpriteSet::test_units();
         let names: Vec<&str> = s.units.iter().map(|u| u.name.as_str()).collect();
-        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur"]);
+        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops"]);
         for u in s.units.iter().filter(|u| u.walks()) {
             for (fi, facing) in FACINGS.iter().enumerate() {
                 // Each walk is a loop of several frames, and every frame has pixels.
@@ -621,9 +621,9 @@ mod tests {
         assert_eq!(s.units[3].shot.len(), 16);
         assert_eq!(s.units[4].shot.len(), 1);
         assert!(s.units[2].straight.is_none() && !s.units[2].shot.is_empty());
-        // The dinosaurs: the raptor and the ostrich walk and jump; the pterosaur only flies.
-        let (raptor, ostrich, ptero) = (&s.units[5], &s.units[6], &s.units[7]);
-        for d in [raptor, ostrich] {
+        // The three ground dinosaurs walk and jump. The pterosaur only flies.
+        let (raptor, ostrich, ptero, trike) = (&s.units[5], &s.units[6], &s.units[7], &s.units[8]);
+        for d in [raptor, ostrich, trike] {
             assert!(d.walks() && !d.flies() && d.jump.iter().all(|j| !j.is_empty()), "{}", d.name);
             for anims in [&d.attack, &d.melee, &d.special, &d.work, &d.death] {
                 assert!(anims.iter().all(|a| a.len() == 8), "{}", d.name);
@@ -641,7 +641,11 @@ mod tests {
         // eyes at once, at each of two frames, a turn of 16 each.
         assert_eq!((ostrich.shot.len(), ostrich.straight), (1, Some((32.0, 1, 12.0))));
         assert_eq!(ptero.shot.len(), 16);
+        assert_eq!((trike.shot.len(), trike.straight), (16, Some((32.0, 1, 12.0))));
+        assert_eq!(trike.launch[2].dx, -trike.launch[6].dx);
         for fi in 0..8 {
+            assert_eq!(trike.places[fi].len(), 1);
+            assert_eq!(trike.places[fi][0].frame, 2);
             assert_eq!(raptor.places[fi].len(), 1);
             assert_eq!(ostrich.places[fi].len(), 2);
             assert!(ostrich.places[fi].iter().all(|l| l.frame == 1 && l.lift > 15.0));

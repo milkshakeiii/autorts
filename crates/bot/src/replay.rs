@@ -163,7 +163,9 @@ impl Command {
         let words: Vec<&str> = s.split_whitespace().collect();
         let num = |i: usize| -> Result<i64, String> { words.get(i).ok_or_else(|| format!("{s}: too short"))?.parse::<i64>().map_err(|_| format!("{s}: {} isn't a number", words[i])) };
         let ids = |from: usize| -> Result<Vec<u32>, String> { words[from..].iter().map(|w| w.parse::<u32>().map_err(|_| format!("{s}: {w} isn't a number"))).collect() };
-        let unit = |id: &str| g.world.kind_index(id).ok_or_else(|| format!("no unit called {id}"));
+        // (The player's own kind of that id: when both players have a copy of
+        // the same team, the id alone finds the first copy's.)
+        let unit = |id: &str| g.unit_kind_index(faction, id).ok_or_else(|| format!("no unit called {id}"));
         match words.first().copied() {
             Some("build") => {
                 let id = words.get(1).ok_or_else(|| format!("{s}: too short"))?;

@@ -393,6 +393,46 @@ fn transformations_take_time_cost_and_prerequisites() {
     assert_eq!(g.world.kinds[g.world.unit(m).unwrap().kind].id, "devourer");
 }
 
+/// A unit switches form whichever copy of its team it belongs to. When a team
+/// meets itself each player has a copy of it, and the form a unit was told to
+/// take was looked up by its id alone: the first copy's, which no unit of the
+/// second copy turns into. Player 2's units never switched.
+#[test]
+fn a_unit_of_either_copy_of_a_team_switches_form() {
+    use crate::data::{Faction, RULES_TOML, Rules, TERRAN_TOML};
+    use crate::game::MapResources;
+    use crate::map::Map;
+    let terran = Faction::parse(TERRAN_TOML).unwrap();
+    let field = vec![".".repeat(30); 12].join("\n");
+    let mut g = Game::new(Map::parse(&field).unwrap(), MapResources { matter_per_patch: 0, energy_per_node: 0 }, Rules::parse(RULES_TOML).unwrap(), vec![terran.clone(), terran], &[0, 1]);
+    let tanks = [1u8, 2].map(|player| {
+        let kind = g.unit_kind_index(g.player(player).faction, "siege_tank").unwrap();
+        g.spawn_unit(player, kind, Pos::tile_center(10 * player as i32, 5))
+    });
+    assert_ne!(g.world.unit(tanks[0]).unwrap().kind, g.world.unit(tanks[1]).unwrap().kind, "each player's tank is its own copy's");
+    for t in tanks {
+        g.transform(t, "siege_tank_sieged").unwrap();
+    }
+    steps(&mut g, 31);
+    for (t, player) in tanks.into_iter().zip([1u8, 2]) {
+        let kind = g.world.unit(t).unwrap().kind;
+        assert_eq!(g.world.kinds[kind].id, "siege_tank_sieged", "player {player}'s");
+        assert_eq!(g.units[kind].faction, g.player(player).faction, "player {player}'s, and of its own copy");
+    }
+    // And back.
+    steps(&mut g, 3 * T);
+    for t in tanks {
+        g.transform(t, "siege_tank").unwrap();
+    }
+    steps(&mut g, 31);
+    for t in tanks {
+        assert_eq!(g.world.kinds[g.world.unit(t).unwrap().kind].id, "siege_tank");
+    }
+    // A form that isn't one of the unit's own is still refused.
+    assert_eq!(g.transform(tanks[1], "marine"), Err(Refusal::NoSuchAbility));
+    assert_eq!(g.transform(tanks[1], "no such thing"), Err(Refusal::NoSuchAbility));
+}
+
 #[test]
 fn spawn_broodling_takes_a_share_of_max_health_and_its_broodlings_time_out() {
     let mut g = flat_game(30, 12);

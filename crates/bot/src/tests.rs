@@ -1713,3 +1713,49 @@ fn scratch_economy() {
         }
     }
 }
+
+/// When a team meets itself each player has a copy of it, with its own kinds.
+/// A unit is told to switch form, and an order to train is read back from a
+/// replay, by a kind's id: for player 2 that has to be its own copy's kind.
+/// It was the first copy's. Player 2's units never switched form (the siege
+/// team's Culverins never dug in, and of 53 of its matches against itself with
+/// a winner, on three maps with the three rule changes in, player 1 won 47),
+/// and both bots were told so by the fights they tried: a Culverin scored 183
+/// in a thousand against Pikemen for player 1's bot and 22 for player 2's.
+#[test]
+fn each_players_copy_of_a_team_is_its_own() {
+    use crate::planner::efficiency_even;
+    use crate::replay::{Command, Entry, Replay};
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
+    let team = std::fs::read_to_string(format!("{root}data/teams/bombard.toml")).unwrap();
+    let mut s = Setup::new([0, 0], ["v4", "v4"], 1, 0);
+    s.custom = [Some(team.clone()), Some(team)];
+    let (mut g, _) = s.start().unwrap();
+    let of = |g: &autorts_sim::game::Game, p: u8, id: &str| g.unit_kind_index(g.player(p).faction, id).unwrap();
+    assert_ne!(of(&g, 1, "culverin"), of(&g, 2, "culverin"));
+    // Both bots are told the same of the unit that switches form.
+    crate::fight::try_fights_at(4);
+    for theirs in ["pikeman", "mortar", "culverin"] {
+        let told = [1u8, 2].map(|me| efficiency_even(&g, me, of(&g, me, "culverin"), of(&g, 3 - me, theirs)));
+        assert_eq!(told[0], told[1], "culverin against {theirs}");
+    }
+    // In a match, either player's digs in.
+    let homes = [1u8, 2].map(|p| g.buildings.iter().find(|b| b.owner == p).map(|b| g.building_center(b)).unwrap());
+    let guns = [1u8, 2].map(|p| g.spawn_unit(p, of(&g, p, "culverin"), autorts_sim::terrain::Pos::new(homes[p as usize - 1].x, homes[p as usize - 1].y + 5 * autorts_sim::terrain::TILE)));
+    for id in guns {
+        g.transform(id, "culverin_dug_in").unwrap();
+    }
+    for _ in 0..(4 * 24) {
+        g.step();
+    }
+    for (id, p) in guns.into_iter().zip([1u8, 2]) {
+        assert_eq!(g.world.unit(id).unwrap().kind, of(&g, p, "culverin_dug_in"), "player {p}'s");
+    }
+    // And an order to train, read back from a replay, is for the player's own kind.
+    let mut r = Replay::of_setup(s.clone());
+    r.humans = vec![2];
+    let yard = g.buildings.iter().find(|b| b.owner == 2).unwrap().id;
+    let order = Command::Train { building: yard, unit: of(&g, 2, "sapper"), job: None };
+    r.entries.push(Entry { tick: 24, player: 2, command: order.clone() });
+    assert_eq!(Replay::parse(&r.to_text()).unwrap().entries[0].command, order);
+}

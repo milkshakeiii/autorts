@@ -171,14 +171,22 @@ impl Game {
         }
     }
 
-    /// Turns a unit into another of its forms, by the form's id.
+    /// Turns a unit into another of its forms, by the form's id: the form of
+    /// that id among the unit's own. (Two players can each have a copy of the
+    /// same team, and the id alone finds the first copy's form, which no unit of
+    /// the second copy turns into. So when a team with such a unit met itself,
+    /// player 2's never switched: of the siege team's matches against itself
+    /// that had a winner, player 1 won 47 and player 2 six.)
     pub fn transform(&mut self, unit: u32, into: &str) -> Result<(), Refusal> {
         let u = self.world.unit(unit).ok_or(Refusal::NotYours)?;
-        let into_kind = self.world.kind_index(into).ok_or(Refusal::NoSuchAbility)?;
-        let ai = self.combat_kinds[u.kind]
+        let (ai, into_kind) = self.combat_kinds[u.kind]
             .abilities
             .iter()
-            .position(|a| matches!(&a.rules, AbilityRules::Transform { into } if into.contains(&into_kind)))
+            .enumerate()
+            .find_map(|(ai, a)| match &a.rules {
+                AbilityRules::Transform { into: forms } => forms.iter().copied().find(|&k| self.world.kinds[k].id == into).map(|k| (ai, k)),
+                _ => None,
+            })
             .ok_or(Refusal::NoSuchAbility)?;
         self.check_ability(unit, ai)?;
         self.start_morph(unit, ai, into_kind)?;

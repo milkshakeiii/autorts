@@ -66,16 +66,29 @@ POSE = ("Standing still, facing toward the lower right, so its face, its chest, 
 VIEW = ("Seen from a high three-quarter overhead view, 1-pixel dark outline. One character, nothing else: no shadow, "
         "no ground, no text.")
 GRID = "48x48"
-ROUNDS = {"g48": "48x48", "g64": "64x64", "g32": "32x32"}
+ROUNDS = {"g48": "48x48", "g64": "64x64", "g32": "32x32", "t96": "96x96", "t80": "80x80"}
+# Henry, of the first round: "can we make it a little bigger? g48_1 has weird resizing artifacts or something in
+# the demo btw. Also, it looks a little too simple? i think it should get a tiny more texture to match the
+# raptor?" So the texture rounds (t...) add TEXTURE to the body text, and ask at bigger hints: nb-pixel's hint is
+# only words in its text, and the first round came out on a pixel of 10 raw px whatever the hint (about 90 px
+# across), but g48_1 on 5 (188 px) with twice the detail. The raptor's texture is partly its cut: drawn about
+# 90 px across and cut to 43 by mixels.py, which packs its shading close.
+TEXTURE = ("Its skin is rough and wrinkled like an elephant's, with fine scale marks and darker mottled patches, "
+           "drawn with detailed shading.")
 # How big a 4x4 stands (Claude's numbers): its footprint is 128 px; the Megabeast, the beetles' 3x3, stands 78 to
 # 96 px across, and the pterosaur, the set's 3x3 flier, flies in cells of 117 by 128. A master counts as drawn at
-# size if the bigger of its width and height came out AT_SIZE px, and only those are shown.
-AT_SIZE = (80, 176)
+# size if the bigger of its width and height came out AT_SIZE px, and only those are shown (up to 220 since
+# g48_1 came out 195 high on a pixel of 5).
+AT_SIZE = (80, 220)
 # The biggest picture PixelLab's single-image turn takes (design/art.md, "What to check early").
 TURN_MAX = 128
-# Masters mixels.py read on the wrong pixel, cut on the one read by eye instead (Claude's read): g48_1 came out
-# 188x195 on a pixel of 5.0 raw px, half the 9.9 to 10.1 of every other master, and on 10 its pixels are whole.
-PIXEL = {"g48_1": 10.0}
+# Masters mixels.py read on the wrong pixel, cut on the one read by eye instead (Claude's read). None now:
+# g48_1, cut on 10 at first, is drawn on 5, as mixels.py read it; on 10 it came out with the artifacts Henry saw.
+PIXEL: dict[str, float] = {}
+# A master drawn bigger than the turn takes is also cut by mixels.py (as the raptor was) to CUT px on its bigger
+# side, shown beside it for Henry (Claude's number: a little bigger than the first round's 84 to 96, and inside
+# TURN_MAX).
+CUT = 120
 # The other units, standing (or flying) facing south-east, for size: (name, unit, set, row key).
 REFS = [("3x3 Megabeast", "megabeast", "beetles", "stand"), ("2x2 raptor", "raptor", "dinosaurs", "stand"),
         ("3x3 pterosaur flying", "pterosaur_air", "dinosaurs", "fly")]
@@ -89,8 +102,8 @@ def draw(n: int, grid: str = GRID) -> None:
     env = {**os.environ, "PATH": f"{shim()}{os.pathsep}{os.environ['PATH']}"}
     RAW.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    text = f"{BODY} {POSE} {VIEW}"
     pre = next(r for r, g in ROUNDS.items() if g == grid)
+    text = f"{BODY} {TEXTURE} {POSE} {VIEW}" if pre.startswith("t") else f"{BODY} {POSE} {VIEW}"
     i = 0
     for _ in range(n):
         i += 1
@@ -101,9 +114,7 @@ def draw(n: int, grid: str = GRID) -> None:
                "--pad", "0", "--keep-raw", str(RAW / f"{stem}.jpg"), "-o", str(OUT / f"{stem}.png"), "--json"]
         r = subprocess.run(cmd, env=env, capture_output=True, text=True)
         if r.returncode == 0:
-            m = mixels.extract(RAW / f"{stem}.jpg")
-            m["sprite"].save(OUT / f"{stem}.png")
-            print(f"{stem}: pixel {m['pixel']:.2f}, {m['sprite'].size[0]}x{m['sprite'].size[1]}", flush=True)
+            cut_one(stem)
         else:
             print(stem, r.returncode, (r.stdout or "")[-300:], (r.stderr or "")[-300:], flush=True)
 
@@ -113,15 +124,26 @@ def stems(pre: str) -> list[str]:
             if p.stem.count("_") == 1]
 
 
-def cut(pre: str = "") -> None:
-    """Each master (of a round, or of every round) cut by mixels.py from its raw picture on its own pixel:
-    work/sauropod/<round>_<i>.png."""
+def cut_one(s: str) -> None:
+    """One master cut by mixels.py from its raw picture on its own pixel: work/sauropod/<s>.png; if it's bigger
+    than TURN_MAX, also cut to CUT px on its bigger side: work/sauropod/<s>_c<CUT>.png."""
     import mixels
+    r = mixels.extract(RAW / f"{s}.jpg", pixel=PIXEL.get(s))
+    r["sprite"].save(OUT / f"{s}.png")
+    w, h = r["sprite"].size
+    line = f"{s}: pixel {r['pixel']:.2f}, {w}x{h}"
+    if max(w, h) > TURN_MAX:
+        c = mixels.extract(RAW / f"{s}.jpg", width=round(CUT * w / max(w, h)))["sprite"]
+        c.save(OUT / f"{s}_c{CUT}.png")
+        line += f"; cut to {c.size[0]}x{c.size[1]}"
+    print(line, flush=True)
+
+
+def cut(pre: str = "") -> None:
+    """Each master (of a round, or of every round) cut by cut_one."""
     for p in ([pre] if pre else list(ROUNDS)):
         for s in stems(p):
-            r = mixels.extract(RAW / f"{s}.jpg", pixel=PIXEL.get(s))
-            r["sprite"].save(OUT / f"{s}.png")
-            print(f"{s}: pixel {r['pixel']:.2f}, {r['sprite'].size[0]}x{r['sprite'].size[1]}", flush=True)
+            cut_one(s)
 
 
 def ref(unit: str, set_: str, key: str) -> Image.Image:
@@ -135,17 +157,26 @@ def ref(unit: str, set_: str, key: str) -> Image.Image:
 def sheet(*notes: str) -> Path:
     """Every master, of every round, whose bigger side came out AT_SIZE px, as drawn at x2 on the ground, each
     marked if it fits PixelLab's turn (TURN_MAX), beside the beetles' Megabeast, the set's raptor and its
-    pterosaur flying, at x2, with its note (STEM=NOTE)."""
+    pterosaur flying, at x2, with its note (STEM=NOTE). only=A,B shows only the masters whose names start with
+    one of those; out=NAME writes previews/NAME.png."""
     S, per_row = 2, 4
     note = dict((a.split("=", 1) + [""])[:2] for a in notes)
+    only = [o for o in note.pop("only", "").split(",") if o]
+    name = note.pop("out", "sauropod_masters")
 
     def crop(p: Path) -> Image.Image:
         im = Image.open(p).convert("RGBA")
         return im.crop(im.getbbox())
     every = [(s, crop(OUT / f"{s}.png")) for pre in ROUNDS for s in stems(pre)]
-    picks = [(s, im) for s, im in every if AT_SIZE[0] <= max(im.size) <= AT_SIZE[1]]
+    picks = [(s, im) for s, im in every if AT_SIZE[0] <= max(im.size) <= AT_SIZE[1]
+             and (not only or any(s == o or s.startswith(o + "_") for o in only))]
+    shown = []
+    for s, im in picks:
+        shown.append((s, im))
+        if (OUT / f"{s}_c{CUT}.png").exists():
+            shown.append((f"{s}_c{CUT}", crop(OUT / f"{s}_c{CUT}.png")))
     refs = [(name, ref(*r)) for name, *r in REFS]
-    cells = picks + refs
+    cells = shown + refs
     cw = max(im.width for _, im in cells) * S + 30
     ch = max(im.height for _, im in cells) * S + 64
     rows = -(-len(cells) // per_row)
@@ -161,13 +192,14 @@ def sheet(*notes: str) -> Path:
         d.rectangle((x, y, x + cw - 10, y + ch - 6), fill=GROUND)
         hint = next((g for r, g in ROUNDS.items() if s.startswith(r + "_")), "")
         fits = max(im.size) <= TURN_MAX
-        label = f"{s}: {im.width}x{im.height}" + (f" (hint {hint})" if hint else "")
+        label = f"{s}: {im.width}x{im.height}" + (" (cut by mixels)" if s.endswith(f"_c{CUT}") else
+                                                  f" (hint {hint})" if hint else "")
         d.text((x + 6, y + 4), label, fill=((120, 255, 120) if fits and hint else "white"), font=small_font)
         d.text((x + 6, y + 24), note.get(s, "") or ("" if fits or not hint else f"over {TURN_MAX} px"),
                fill=(255, 230, 0), font=small_font)
         out.alpha_composite(im.resize((im.width * S, im.height * S), Image.NEAREST),
                             (x + 10, y + ch - 14 - im.height * S))
-    path = HERE / "previews" / "sauropod_masters.png"
+    path = HERE / "previews" / f"{name}.png"
     out.save(path)
     print(path, out.size, [(s, im.size) for s, im in picks], "not shown:",
           [(s, im.size) for s, im in every if (s, im) not in picks])

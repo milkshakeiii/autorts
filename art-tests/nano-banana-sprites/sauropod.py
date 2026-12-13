@@ -26,6 +26,8 @@ up to TURN_MAX px (design/art.md, "What to check early"), so the sheet marks whi
 
     python sauropod.py draw N [ROUND]      # nb-pixel draws N masters standing toward the lower right, in ROUND's
                                            # text at its hint (ROUNDS; default g48)
+    python sauropod.py edit N ROUND        # Nano Banana draws N of s48_1 with a new gear (EDITS: ev two splayed
+                                           # pods, eb one big launcher), s48_1 as image 1
     python sauropod.py cut [ROUND]         # each cut by mixels.py on its own pixel, as drawn
     python sauropod.py sheet [N=NOTE..]    # previews/sauropod_masters.png: every master that came out AT_SIZE px
                                            # across, as drawn, beside the set's and the beetles' units
@@ -110,11 +112,47 @@ REFS = [("3x3 Megabeast", "megabeast", "beetles", "stand"), ("2x2 raptor", "rapt
         ("3x3 pterosaur flying", "pterosaur_air", "dinosaurs", "fly")]
 GROUND = (146, 124, 88, 255)
 
+# Henry, of the green round: "i like s48_1's body. the launchers and harness need work. they turned into tiny
+# launchers and a saddle bag. the launchers should be larger and one should point slightly right while the other
+# points slightly left. it will be ideal if the missiles from the left launcher can go behind its neck when we
+# animate them. otherwise we could just go for one big launcher if it makes things work better". So two gears in
+# place of GEAR (Claude's text): the pods big and splayed in a V, the one on its left side angled to its left, so
+# its rockets leave past the far side of its neck; or one big launcher. Each says what it isn't (no bags), since
+# s48_1's gear came out a saddle bag.
+GEAR = ("It wears a big dark reddish-brown leather harness: broad straps around its chest and belly holding a saddle "
+        "frame over its shoulders, which carries two box-shaped rocket launcher pods side by side on its back, their "
+        "casings the same dark reddish-brown as the harness, each with a grid of round black rocket tubes pointing "
+        "forward and up. ")
+GEAR_SPLAY = ("It wears a sturdy dark reddish-brown leather harness: broad straps around its chest and belly holding a "
+              "flat saddle frame over its shoulders, with no bags or packs. The frame carries two LARGE box-shaped "
+              "rocket launcher pods, one on each side of its back, each as big as its whole head and neck base, their "
+              "casings the same dark reddish-brown as the harness, each with a big grid of round black rocket tubes on "
+              "its front face. The two pods splay apart in a V: the pod on its right side points forward and a little "
+              "to its right, the pod on its left side points forward and a little to its left, past the far side of "
+              "its neck, both tilted up. ")
+GEAR_ONE = ("It wears a sturdy dark reddish-brown leather harness: broad straps around its chest and belly holding a "
+            "flat saddle frame over its shoulders, with no bags or packs. The frame carries one LARGE box-shaped rocket "
+            "launcher, as wide as its back and as tall as its neck is thick, its casing the same dark reddish-brown as "
+            "the harness, with a big grid of round black rocket tubes, three rows of four, on its front face, pointing "
+            "forward and up past its neck. ")
+SAGE = BODY.replace(HIDE, GREEN_HIDES["s48"])
+assert HIDE in BODY and GEAR in BODY
+# The same gears asked of s48_1 itself as image 1, as the pterosaur's fronts were drawn from its master
+# (pterosaur.py FRONT_OF), so its body stays: Henry, of the texture round, "i wouldn't use image-to-image", so
+# only one of each, labelled, beside the text-only rounds.
+EDIT_OF = ("Crisp 16-bit pixel art game sprite on a flat magenta background: image 1 is a sage-green Brachiosaurus "
+           "standing toward the lower right, seen from above. Draw the exact same dinosaur, at the same size and in "
+           "the same place, with the same body, legs, neck, head, tail, blue neck band, colours, pixel size and 1-pixel "
+           "dark outline as image 1. Change only its gear: remove the saddle bag and the two small grey boxes. {gear}"
+           "One character, nothing else: no shadow, no ground, no text.")
+EDITS = {"ev": GEAR_SPLAY, "eb": GEAR_ONE}
 assert HIDE in BODY
 # Each round: (nb-pixel's hint, the body text).
 ROUNDS = {"g48": ("48x48", BODY), "g64": ("64x64", BODY), "g32": ("32x32", BODY),
           "t96": ("96x96", f"{BODY} {TEXTURE}"), "t80": ("80x80", f"{BODY} {TEXTURE}"),
-          **{r: ("48x48", BODY.replace(HIDE, h)) for r, h in GREEN_HIDES.items()}}
+          **{r: ("48x48", BODY.replace(HIDE, h)) for r, h in GREEN_HIDES.items()},
+          "v48": ("48x48", SAGE.replace(GEAR, GEAR_SPLAY)), "b48": ("48x48", SAGE.replace(GEAR, GEAR_ONE)),
+          **{r: ("from s48_1", None) for r in EDITS}}
 
 
 def draw(n: int, pre: str = "g48") -> None:
@@ -141,21 +179,36 @@ def draw(n: int, pre: str = "g48") -> None:
             print(stem, r.returncode, (r.stdout or "")[-300:], (r.stderr or "")[-300:], flush=True)
 
 
+def edit_of(n: int, pre: str) -> None:
+    """Nano Banana draws n of s48_1 with a new gear (EDITS[pre], in EDIT_OF), s48_1's raw picture as image 1:
+    raw/sauropod/<pre>_<i>.png, then each cut by cut_one."""
+    import gen
+    OUT.mkdir(parents=True, exist_ok=True)
+    for _ in range(n):
+        i = 1
+        while list(RAW.glob(f"{pre}_{i}.*")) or (OUT / f"{pre}_{i}.png").exists():
+            i += 1
+        meta = gen.generate(EDIT_OF.format(gear=EDITS[pre]), RAW / f"{pre}_{i}.png", inputs=[RAW / "s48_1.jpg"],
+                            tag=f"sauropod_{pre}_{i}")
+        cut_one(f"{pre}_{i}", Path(meta["out"]))
+
+
 def stems(pre: str) -> list[str]:
     return [p.stem for p in sorted(OUT.glob(f"{pre}_[0-9]*.png"), key=lambda p: int(p.stem.split("_")[1]))
             if p.stem.count("_") == 1]
 
 
-def cut_one(s: str) -> None:
+def cut_one(s: str, raw: Path | None = None) -> None:
     """One master cut by mixels.py from its raw picture on its own pixel: work/sauropod/<s>.png; if it's bigger
     than TURN_MAX, also cut to CUT px on its bigger side: work/sauropod/<s>_c<CUT>.png."""
     import mixels
-    r = mixels.extract(RAW / f"{s}.jpg", pixel=PIXEL.get(s))
+    raw = raw or next(RAW.glob(f"{s}.*"))
+    r = mixels.extract(raw, pixel=PIXEL.get(s))
     r["sprite"].save(OUT / f"{s}.png")
     w, h = r["sprite"].size
     line = f"{s}: pixel {r['pixel']:.2f}, {w}x{h}"
     if max(w, h) > TURN_MAX:
-        c = mixels.extract(RAW / f"{s}.jpg", width=round(CUT * w / max(w, h)))["sprite"]
+        c = mixels.extract(raw, width=round(CUT * w / max(w, h)))["sprite"]
         c.save(OUT / f"{s}_c{CUT}.png")
         line += f"; cut to {c.size[0]}x{c.size[1]}"
     print(line, flush=True)
@@ -232,6 +285,8 @@ if __name__ == "__main__":
     cmd, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
     if cmd == "draw":
         draw(int(args[0]), *args[1:])
+    elif cmd == "edit":
+        edit_of(int(args[0]), args[1])
     elif cmd == "cut":
         cut(*args)
     elif cmd == "sheet":

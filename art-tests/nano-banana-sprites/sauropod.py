@@ -70,9 +70,12 @@ ROUNDS = {"g48": "48x48", "g64": "64x64", "g32": "32x32"}
 # How big a 4x4 stands (Claude's numbers): its footprint is 128 px; the Megabeast, the beetles' 3x3, stands 78 to
 # 96 px across, and the pterosaur, the set's 3x3 flier, flies in cells of 117 by 128. A master counts as drawn at
 # size if the bigger of its width and height came out AT_SIZE px, and only those are shown.
-AT_SIZE = (88, 176)
+AT_SIZE = (80, 176)
 # The biggest picture PixelLab's single-image turn takes (design/art.md, "What to check early").
 TURN_MAX = 128
+# Masters mixels.py read on the wrong pixel, cut on the one read by eye instead (Claude's read): g48_1 came out
+# 188x195 on a pixel of 5.0 raw px, half the 9.9 to 10.1 of every other master, and on 10 its pixels are whole.
+PIXEL = {"g48_1": 10.0}
 # The other units, standing (or flying) facing south-east, for size: (name, unit, set, row key).
 REFS = [("3x3 Megabeast", "megabeast", "beetles", "stand"), ("2x2 raptor", "raptor", "dinosaurs", "stand"),
         ("3x3 pterosaur flying", "pterosaur_air", "dinosaurs", "fly")]
@@ -116,7 +119,7 @@ def cut(pre: str = "") -> None:
     import mixels
     for p in ([pre] if pre else list(ROUNDS)):
         for s in stems(p):
-            r = mixels.extract(RAW / f"{s}.jpg")
+            r = mixels.extract(RAW / f"{s}.jpg", pixel=PIXEL.get(s))
             r["sprite"].save(OUT / f"{s}.png")
             print(f"{s}: pixel {r['pixel']:.2f}, {r['sprite'].size[0]}x{r['sprite'].size[1]}", flush=True)
 
@@ -146,14 +149,13 @@ def sheet(*notes: str) -> Path:
     cw = max(im.width for _, im in cells) * S + 30
     ch = max(im.height for _, im in cells) * S + 64
     rows = -(-len(cells) // per_row)
-    out = Image.new("RGBA", (max(per_row * cw + 20, 1080), 70 + rows * ch), (60, 60, 70, 255))
+    out = Image.new("RGBA", (max(per_row * cw + 20, 1200), 70 + rows * ch), (60, 60, 70, 255))
     d = ImageDraw.Draw(out)
     font, small_font = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
     d.text((10, 8), f"The 4x4 sauropod, drawn at size: each master whose bigger side came out {AT_SIZE[0]} to "
-           f"{AT_SIZE[1]} px, as drawn, x{S}. Not resampled. Green: fits PixelLab's {TURN_MAX} px turn.",
-           fill="white", font=font)
-    d.text((10, 36), "Last, for size: the 3x3 Megabeast and the 2x2 raptor standing, and the 3x3 pterosaur flying, "
-           "facing south-east.", fill="white", font=font)
+           f"{AT_SIZE[1]} px, as drawn, x{S}. Not resampled.", fill="white", font=font)
+    d.text((10, 36), f"Green: fits PixelLab's {TURN_MAX} px turn. Last, for size: the 3x3 Megabeast and the 2x2 "
+           "raptor standing, and the 3x3 pterosaur flying, facing south-east.", fill="white", font=font)
     for n, (s, im) in enumerate(cells):
         x, y = 10 + (n % per_row) * cw, 70 + (n // per_row) * ch
         d.rectangle((x, y, x + cw - 10, y + ch - 6), fill=GROUND)

@@ -30,6 +30,8 @@ up to TURN_MAX px (design/art.md, "What to check early"), so the sheet marks whi
                                            # pods, eb one big launcher, es pods on its sides, er the same with
                                            # v48_3 as image 2), s48_1 as image 1
     python sauropod.py cut [ROUND]         # each cut by mixels.py on its own pixel, as drawn
+    python sauropod.py turn [ATTEMPT]      # PixelLab's eight-way turn from Henry's pick (PICK), facing PICK_FACING
+    python sauropod.py sheet_turn [ATTEMPT]  # previews/sauropod_turn[_ATTEMPT].png and .gif: the eight facings
     python sauropod.py sheet [N=NOTE..]    # previews/sauropod_masters.png: every master that came out AT_SIZE px
                                            # across, as drawn, beside the set's and the beetles' units
 
@@ -298,12 +300,101 @@ def sheet(*notes: str) -> Path:
     return path
 
 
+# Henry, of es_1 and es_2: "es_1". It faces south-east (Claude's read): its chest, the near pod's tubes and the pale
+# front of its neck face the lower right, its head in profile a little more to the east. The turn is the raptor's
+# (raptor.py turn): PixelLab's eight-way turn from the pick as drawn, on a square canvas its feet 85% down. Its
+# 102x108 fits TURN_MAX; its text is short, the pick as drawn (Claude's text).
+PICK = "es_1"
+PICK_FACING = "south-east"
+CANVAS = TURN_MAX
+TURN_TEXT = ("A Brachiosaurus, a giant long-necked sauropod dinosaur, standing: its long neck raised high, a small "
+             "head, front legs longer than its hind legs, four thick pillar legs, a curling tail. Dull sage-green skin, "
+             "darker on its back, a pale belly and throat; a blue band round the base of its neck. A dark "
+             "reddish-brown leather harness of straps over its shoulders and round its chest, holding one big "
+             "box-shaped rocket launcher pod on each side of its body, hanging low behind its front legs, the tubes "
+             "on each pod's front face pointing forward. Pixel art, 1-pixel dark outline.")
+TURNS = HERE / "raw" / "pixellab" / "sauropod"
+
+
+def turn_dir(attempt: str = "") -> Path:
+    return TURNS / (f"rotate_{PICK}" + (f"_{attempt}" if attempt else ""))
+
+
+def turn(attempt: str = "") -> None:
+    """PixelLab's eight-way turn from the pick (work/sauropod/PICK.png, as drawn), facing PICK_FACING:
+    raw/pixellab/sauropod/rotate_<PICK>[_<attempt>]/<facing>.png."""
+    import pl
+    from run_pl import to_img
+    from side_masters import DIRS8
+    out = turn_dir(attempt)
+    im = Image.open(OUT / f"{PICK}.png").convert("RGBA")
+    im = im.crop(im.getbbox())
+    canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
+    canvas.paste(im, ((CANVAS - im.width) // 2, max(0, round(0.85 * CANVAS) - im.height)))
+    out.mkdir(parents=True, exist_ok=True)
+    canvas.save(out / "first_frame.png")
+    body = {"first_frame": pl.b64(out / "first_frame.png"), "first_frame_direction": PICK_FACING,
+            "description": TURN_TEXT, "no_background": True}
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"sauropod_turn_{PICK}{attempt}")
+    j = pl.wait(r["background_job_id"])
+    i0 = DIRS8.index(PICK_FACING)
+    for d, x in zip(DIRS8[i0:] + DIRS8[:i0], j["last_response"]["images"]):
+        to_img(x).save(out / f"{d}.png")
+    print("saved", out, "usage", r.get("usage"), j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def sheet_turn(attempt: str = "") -> None:
+    """previews/sauropod_turn[_<attempt>].png: the eight facings clockwise from south, as PixelLab labelled them,
+    x3 on the ground, then the pick; south and north with how straight they face (beetle2.py's symmetry). And a
+    GIF stepping clockwise through them."""
+    from beetle2 import symmetry
+    from side_masters import DIRS8
+    S = 3
+    pics = [(d, Image.open(turn_dir(attempt) / f"{d}.png").convert("RGBA")) for d in DIRS8]
+    pics = [(d, im.crop(im.getbbox())) for d, im in pics]
+    im = Image.open(OUT / f"{PICK}.png").convert("RGBA")
+    pics.append((f"the pick, {PICK}", im.crop(im.getbbox())))
+    cw = max(p.width for _, p in pics) * S + 30
+    ch = max(p.height for _, p in pics) * S + 50
+    out = Image.new("RGBA", (cw * 3, 70 + ch * 3), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small_font = ImageFont.truetype("arial.ttf", 18), ImageFont.truetype("arial.ttf", 16)
+    d.text((10, 8), f"4x4 sauropod: PixelLab's turn from Henry's pick ({PICK}, facing {PICK_FACING}), x{S}.",
+           fill="white", font=font)
+    d.text((10, 34), "Straight: outline vs its own flip (2x2 beetle: 0.76 S, 0.66 N).", fill="white", font=font)
+    for k, (name, p) in enumerate(pics):
+        x, y = (k % 3) * cw, 70 + (k // 3) * ch
+        d.rectangle((x + 4, y + 4, x + cw - 4, y + ch - 4), fill=GROUND)
+        label = f"{name}  {p.width}x{p.height}"
+        if name in ("south", "north"):
+            label += f"  straight {symmetry(turn_dir(attempt) / f'{name}.png'):.2f}"
+        d.text((x + 10, y + 8), label, fill="white", font=small_font)
+        out.alpha_composite(p.resize((p.width * S, p.height * S), Image.NEAREST),
+                            ((x + (cw - p.width * S) // 2), y + ch - 10 - p.height * S))
+    name = f"sauropod_turn_{attempt}" if attempt else "sauropod_turn"
+    out.save(HERE / "previews" / f"{name}.png")
+    frames = []
+    for dd in DIRS8:  # clockwise from south, each on its canvas as PixelLab returned it, x3
+        p = Image.open(turn_dir(attempt) / f"{dd}.png").convert("RGBA")
+        f = Image.new("RGBA", (p.width * 3, p.height * 3 + 28), GROUND)
+        f.alpha_composite(p.resize((p.width * 3, p.height * 3), Image.NEAREST), (0, 28))
+        ImageDraw.Draw(f).text((8, 6), f"4x4 sauropod: {dd}", fill="white", font=small_font)
+        frames.append(f.convert("RGB"))
+    frames[0].save(HERE / "previews" / f"{name}.gif", save_all=True, append_images=frames[1:], duration=500, loop=0)
+    print(HERE / "previews" / f"{name}.png", out.size)
+
+
 if __name__ == "__main__":
     cmd, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
     if cmd == "draw":
         draw(int(args[0]), *args[1:])
     elif cmd == "edit":
         edit_of(int(args[0]), args[1])
+    elif cmd == "turn":
+        turn(*args)
+    elif cmd == "sheet_turn":
+        sheet_turn(*args)
     elif cmd == "cut":
         cut(*args)
     elif cmd == "sheet":

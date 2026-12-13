@@ -1,7 +1,8 @@
 //! Unit sprites: one indexed atlas, and where each frame is in it.
 //!
-//! For now the only set is the sprite test's units (the scout and the Dinosaur, and
-//! the beetle set's Megabeast, 2x2 and 1x1), exported by
+//! For now the only set is the sprite test's units (the scout and the Dinosaur, the
+//! beetle set's Megabeast, 2x2 and 1x1, and the dinosaur set's raptor, ostrich and
+//! pterosaur, a flier that never lands), exported by
 //! `art-tests/nano-banana-sprites/export_demo.py` into `assets/test-sprites`. See
 //! `design/sprite-sheets.md` for what the anchors and strides are and how they were
 //! measured, and `design/sprite-format.md` for the colour regions a player colours
@@ -95,6 +96,12 @@ pub struct UnitSprites {
     /// and in the air.
     pub launch: [Launch; 8],
     pub air_launch: [Launch; 8],
+    /// Every place its ranged attack's projectiles leave from, per facing, on the ground and
+    /// in the air, the n-th projectile from the n-th, round and round: `launch` alone, a
+    /// burst's two by turns (the ostrich's wing tips), or pairs', two at each launch frame
+    /// (the pterosaur's eyes).
+    pub places: [Vec<Launch>; 8],
+    pub air_places: [Vec<Launch>; 8],
     /// A projectile that flies straight, point-first: px a tick, ticks a hit frame, and how
     /// high over the spot it strikes. None for one that's lobbed, tumbling.
     pub straight: Option<(f32, u32, f32)>,
@@ -115,6 +122,18 @@ pub struct UnitSprites {
 impl UnitSprites {
     pub fn flies(&self) -> bool {
         self.fly_speed > 0.0
+    }
+
+    /// Every picture it's drawn in, on the ground and in the air, and its projectile's.
+    pub fn frames(&self) -> impl Iterator<Item = &Frame> + '_ {
+        let anims = [&self.walk, &self.jump, &self.attack, &self.melee, &self.special, &self.work, &self.death];
+        let air = [&self.fly, &self.land, &self.air_attack, &self.air_melee, &self.air_special, &self.air_work, &self.air_death];
+        self.stand.iter().chain(anims.into_iter().chain(air).flat_map(|a| a.iter().flatten())).chain(self.shot.iter().chain(&self.hit))
+    }
+
+    /// Whether it has a ground form: false for a flier that never lands (the pterosaur).
+    pub fn walks(&self) -> bool {
+        self.stand.iter().any(|f| f.w > 0) || self.walk.iter().any(|w| !w.is_empty())
     }
 
     /// Its circle's radius in the game, in pixels: two thirds as wide as its standing
@@ -277,11 +296,18 @@ impl SpriteSet {
                 "launch" if p.len() == 8 => {
                     let u = find(&mut units, p[1])?;
                     let l = Launch { frame: num(4)? as usize, dx: num(5)?, dy: num(6)?, lift: num(7)? };
-                    match p[2] {
-                        "attack" => units[u].launch[facing_index(p[3])?] = l,
-                        "air_attack" => units[u].air_launch[facing_index(p[3])?] = l,
+                    let fi = facing_index(p[3])?;
+                    let us = &mut units[u];
+                    let (first, all) = match p[2] {
+                        "attack" => (&mut us.launch[fi], &mut us.places[fi]),
+                        "air_attack" => (&mut us.air_launch[fi], &mut us.air_places[fi]),
                         other => return Err(bad(&format!("no projectile leaves in {other}"))),
+                    };
+                    // The first line is where its first projectile leaves; each is a place.
+                    if all.is_empty() {
+                        *first = l;
                     }
+                    all.push(l);
                 }
                 "straight" if p.len() == 5 => {
                     let u = find(&mut units, p[1])?;
@@ -364,6 +390,13 @@ impl SpriteSet {
         }
         for u in &units {
             for (fi, facing) in FACINGS.iter().enumerate() {
+                // A flier that never lands (the pterosaur) is its flying form alone.
+                if !u.walks() {
+                    if !u.flies() || u.fly[fi].is_empty() {
+                        return Err(format!("{} has no ground form, and no wing beats facing {facing}", u.name));
+                    }
+                    continue;
+                }
                 if u.walk[fi].is_empty() || u.stand[fi].w == 0 || u.stride[fi] <= 0.0 {
                     return Err(format!("{} has no stand, walk or stride facing {facing}", u.name));
                 }
@@ -423,6 +456,59 @@ impl SpriteSet {
         n
     }
 
+    /// Each atlas index's skin set, for a region's entries a sprite is drawn in (0 for the rest):
+    /// sprites that share any of the regions' entries are one set, numbered from 1 in the order of
+    /// the entries. The exporter gives each skin set its own share of each region (the beetles and
+    /// the test units one, the dinosaurs another), cut from and shaded against its own pixels.
+    pub fn skin_sets(&self) -> [u8; 256] {
+        let region = |i: usize| self.regions.iter().any(|r| (r.first as usize..r.first as usize + r.shades.len()).contains(&i));
+        let used: Vec<[bool; 256]> = self
+            .units
+            .iter()
+            .map(|u| {
+                let mut m = [false; 256];
+                for f in u.frames() {
+                    for y in 0..f.h {
+                        let row = (f.y + y) * self.atlas_w + f.x;
+                        for &i in &self.atlas[row..row + f.w] {
+                            m[i as usize] = true;
+                        }
+                    }
+                }
+                m
+            })
+            .collect();
+        // Join the sprites that share an entry.
+        let mut root: Vec<usize> = (0..used.len()).collect();
+        fn find(root: &[usize], mut a: usize) -> usize {
+            while root[a] != a {
+                a = root[a];
+            }
+            a
+        }
+        for i in (0..256).filter(|&i| region(i)) {
+            let mut users = (0..used.len()).filter(|&u| used[u][i]);
+            if let Some(first) = users.next() {
+                for u in users {
+                    let (a, b) = (find(&root, first), find(&root, u));
+                    root[b] = a;
+                }
+            }
+        }
+        let (mut sets, mut out) = (Vec::new(), [0u8; 256]);
+        for i in (0..256).filter(|&i| region(i)) {
+            if let Some(u) = (0..used.len()).find(|&u| used[u][i]) {
+                let r = find(&root, u);
+                let k = sets.iter().position(|&s| s == r).unwrap_or_else(|| {
+                    sets.push(r);
+                    sets.len() - 1
+                });
+                out[i] = k as u8 + 1;
+            }
+        }
+        out
+    }
+
     /// The atlas index at a frame's pixel; 0 is transparent.
     pub fn pixel(&self, f: &Frame, x: usize, y: usize) -> Index {
         self.atlas[(f.y + y) * self.atlas_w + f.x + x]
@@ -476,8 +562,8 @@ mod tests {
     fn test_units_load_with_every_facing() {
         let s = SpriteSet::test_units();
         let names: Vec<&str> = s.units.iter().map(|u| u.name.as_str()).collect();
-        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2", "beetle1"]);
-        for u in &s.units {
+        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur"]);
+        for u in s.units.iter().filter(|u| u.walks()) {
             for (fi, facing) in FACINGS.iter().enumerate() {
                 // Each walk is a loop of several frames, and every frame has pixels.
                 assert!(u.walk[fi].len() >= 4, "{} {facing}", u.name);
@@ -512,16 +598,16 @@ mod tests {
             }
         }
         assert!(s.icon("megabeast", true).is_none() && s.icon("scout", false).is_none());
-        // Every unit dies.
-        assert!(s.units.iter().all(|u| u.death.iter().all(|d| !d.is_empty())));
+        // Every unit dies, on the ground or, for a flier that never lands, in the air.
+        assert!(s.units.iter().all(|u| (if u.walks() { &u.death } else { &u.air_death }).iter().all(|d| !d.is_empty())));
         // The scout, the Dinosaur and the Megabeast jump; the beetles fly over cliffs instead.
         assert!(s.units[..3].iter().all(|u| u.jump.iter().all(|j| !j.is_empty())));
-        assert!(s.units[3..].iter().all(|u| u.jump.iter().all(|j| j.is_empty())));
+        assert!(s.units[3..5].iter().all(|u| u.jump.iter().all(|j| j.is_empty())));
         // Only the beetles fly: they beat their wings, land, attack, glow and die in the air. The
         // 2x2's horn flies straight, in 16 turns; the 1x1's stone flies straight too, one
         // frame for every heading.
         assert!(s.units[..3].iter().all(|u| !u.flies()));
-        for b in &s.units[3..] {
+        for b in &s.units[3..5] {
             assert!(b.flies(), "{}", b.name);
             for anims in [&b.fly, &b.land, &b.air_attack, &b.air_melee, &b.air_special, &b.air_death] {
                 assert!(anims.iter().all(|a| a.len() >= 4), "{}", b.name);
@@ -535,6 +621,37 @@ mod tests {
         assert_eq!(s.units[3].shot.len(), 16);
         assert_eq!(s.units[4].shot.len(), 1);
         assert!(s.units[2].straight.is_none() && !s.units[2].shot.is_empty());
+        // The dinosaurs: the raptor and the ostrich walk and jump; the pterosaur only flies.
+        let (raptor, ostrich, ptero) = (&s.units[5], &s.units[6], &s.units[7]);
+        for d in [raptor, ostrich] {
+            assert!(d.walks() && !d.flies() && d.jump.iter().all(|j| !j.is_empty()), "{}", d.name);
+            for anims in [&d.attack, &d.melee, &d.special, &d.work, &d.death] {
+                assert!(anims.iter().all(|a| a.len() == 8), "{}", d.name);
+            }
+            assert!(s.icon(&d.name, false).is_some_and(|f| (f.w, f.h) == (48, 48)) && s.icon(&d.name, true).is_none());
+        }
+        assert!(!ptero.walks() && ptero.flies() && ptero.land.iter().all(|l| l.is_empty()));
+        for anims in [&ptero.fly, &ptero.air_attack, &ptero.air_melee, &ptero.air_special, &ptero.air_work, &ptero.air_death] {
+            assert!(anims.iter().all(|a| a.len() == 8));
+        }
+        assert!(s.icon("pterosaur", true).is_some_and(|f| (f.w, f.h) == (48, 48)) && s.icon("pterosaur", false).is_none());
+        // The raptor's beam is three cross-sections and a two-frame spark; it flies no picture.
+        assert_eq!((raptor.shot.len(), raptor.hit.len(), raptor.straight), (3, 2, None));
+        // The ostrich's pellets leave its two wing tips by turns; the pterosaur's bolts its two
+        // eyes at once, at each of two frames, a turn of 16 each.
+        assert_eq!((ostrich.shot.len(), ostrich.straight), (1, Some((32.0, 1, 12.0))));
+        assert_eq!(ptero.shot.len(), 16);
+        for fi in 0..8 {
+            assert_eq!(raptor.places[fi].len(), 1);
+            assert_eq!(ostrich.places[fi].len(), 2);
+            assert!(ostrich.places[fi].iter().all(|l| l.frame == 1 && l.lift > 15.0));
+            let frames: Vec<usize> = ptero.air_places[fi].iter().map(|l| l.frame).collect();
+            assert_eq!(frames, [3, 3, 5, 5]);
+            assert!(ptero.air_places[fi].iter().all(|l| l.lift > 70.0));
+            assert_eq!(ptero.air_launch[fi], ptero.air_places[fi][0]);
+        }
+        // The west side's places mirror the east's.
+        assert_eq!(ostrich.places[2][1].dx, -ostrich.places[6][1].dx);
     }
 
     /// The west side is the east side mirrored: same sizes, and the ground point

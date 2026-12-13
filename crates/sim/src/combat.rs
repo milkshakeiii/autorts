@@ -436,12 +436,16 @@ pub struct Fighter {
     pub swings: Vec<Swing>,
 }
 
-/// An attack under way: its animation plays until its strike or launch frame.
+/// An attack under way: its animation plays until its strike or launch frame. A burst or
+/// pairs (`art::Volley`) is a swing for each of its projectiles, each with its share of the
+/// damage.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Swing {
     /// The unit's kind as it started, and which of its attacks.
     pub kind: usize,
     pub attack: usize,
+    /// Which of the attack's projectiles it throws, from 0.
+    pub shot: u32,
     pub target: Target,
     /// The tick it started, and the tick its hit lands or its shot leaves.
     pub started: u64,
@@ -456,8 +460,10 @@ pub struct Swing {
 #[derive(Clone, Debug)]
 pub struct Shot {
     pub owner: u8,
-    /// Who threw it, and the projectile's art.
+    /// Who threw it, which of its attack's projectiles it is (from 0: a burst's or a pair's
+    /// leave from two places by turns), and the projectile's art.
     pub unit: u32,
+    pub shot: u32,
     pub projectile: String,
     pub flight: crate::art::Flight,
     pub attack: AttackRules,
@@ -470,6 +476,23 @@ pub struct Shot {
     pub arrives: u64,
     pub damage: i64,
     pub range: i64,
+}
+
+/// A beam (the raptor's eye beam), kept while it shows so that it can be drawn: its damage
+/// was done as it left (`art`). It follows its target while the target's there.
+#[derive(Clone, Debug)]
+pub struct Beam {
+    pub owner: u8,
+    /// Who fired it, and the projectile's art.
+    pub unit: u32,
+    pub projectile: String,
+    pub target: Target,
+    pub from: Pos,
+    /// Where its target is, or last was.
+    pub aim: Pos,
+    pub launched: u64,
+    /// The tick it's gone, faded.
+    pub until: u64,
 }
 
 /// One player's view of the map.
@@ -1111,15 +1134,21 @@ impl Game {
                 let dmg = self.attack_damage(owner, kind, a);
                 let speed = self.attack_speed(id, owner, kind);
                 let cooldown = (a.cooldown as i64 * 100 / speed).max(1) as u32;
-                // Its animation plays to its strike or launch frame first.
+                // Its animation plays to its strike or launch frame first: to each of its
+                // projectiles' launches for a burst or pairs, each with an even share of the
+                // damage.
                 let facing = crate::art::facing((s.pos.x - pos.x) as i64, (s.pos.y - pos.y) as i64);
-                let windup = a.swing.as_ref().map_or(0, |sw| sw.ticks_to(facing, cooldown));
+                let releases = a.swing.as_ref().map_or_else(|| vec![0], |sw| sw.releases(facing, cooldown));
                 let now = self.world.tick;
-                if windup == 0 {
-                    self.release(owner, id, kind, ai, t, dmg, *range, pos, radius);
-                } else {
-                    let swing = Swing { kind, attack: ai, target: t, started: now, at: now + windup as u64, damage: dmg, range: *range };
-                    self.fighters.get_mut(&id).unwrap().swings.push(swing);
+                let n = releases.len() as i64;
+                for (k, windup) in releases.into_iter().enumerate() {
+                    let share = dmg * (k as i64 + 1) / n - dmg * k as i64 / n;
+                    if windup == 0 {
+                        self.release(owner, id, kind, ai, k as u32, t, share, *range, pos, radius);
+                    } else {
+                        let swing = Swing { kind, attack: ai, shot: k as u32, target: t, started: now, at: now + windup as u64, damage: share, range: *range };
+                        self.fighters.get_mut(&id).unwrap().swings.push(swing);
+                    }
                 }
                 let f = self.fighters.get_mut(&id).unwrap();
                 f.cooldowns[ai] = cooldown;
@@ -1294,16 +1323,22 @@ impl Game {
                 continue;
             }
             let radius = self.world.kinds[kind].radius as i64;
+            let mut off: Vec<(usize, u64)> = Vec::new();
             for sw in due {
-                if sw.kind != kind {
+                if sw.kind != kind || off.contains(&(sw.attack, sw.started)) {
                     continue;
                 }
                 // A target gone before the strike or launch: the attack's called off, and the
                 // unit can attack again at once (Claude's choice: otherwise units that
-                // picked the same target waste whole attacks on it).
+                // picked the same target waste whole attacks on it). The rest of a burst or
+                // pairs goes with it, so the unit doesn't start again for each.
                 let Some(spot) = self.spot(sw.target) else {
-                    if let Some(c) = self.fighters.get_mut(&id).and_then(|f| f.cooldowns.get_mut(sw.attack)) {
-                        *c = 0;
+                    off.push((sw.attack, sw.started));
+                    if let Some(f) = self.fighters.get_mut(&id) {
+                        f.swings.retain(|o| (o.attack, o.started) != (sw.attack, sw.started));
+                        if let Some(c) = f.cooldowns.get_mut(sw.attack) {
+                            *c = 0;
+                        }
                     }
                     continue;
                 };
@@ -1311,30 +1346,50 @@ impl Game {
                 if a.kind == AttackType::Melee && Game::gap(pos, radius, &spot) > sw.range + TILE as i64 / 2 {
                     continue;
                 }
-                self.release(owner, id, kind, sw.attack, sw.target, sw.damage, sw.range, pos, radius);
+                self.release(owner, id, kind, sw.attack, sw.shot, sw.target, sw.damage, sw.range, pos, radius);
             }
         }
     }
 
-    /// An attack at its strike or launch frame: a projectile leaves, or the hit lands.
+    /// An attack at its strike or launch frame: a projectile leaves (the attack's `shot`-th,
+    /// for a burst or pairs), or the hit lands. A beam does its damage as it leaves.
     #[allow(clippy::too_many_arguments)]
-    fn release(&mut self, owner: u8, id: u32, kind: usize, ai: usize, t: Target, damage: i64, range: i64, from: Pos, from_r: i64) {
-        let a = self.combat_kinds[kind].attacks[ai].clone();
+    fn release(&mut self, owner: u8, id: u32, kind: usize, ai: usize, shot: u32, t: Target, damage: i64, range: i64, from: Pos, from_r: i64) {
+        let mut a = self.combat_kinds[kind].attacks[ai].clone();
+        // Its effects come with its first projectile only (`art`).
+        if shot > 0 {
+            a.effects.clear();
+        }
         match a.swing.as_ref().and_then(|s| s.projectile.clone()) {
+            Some((projectile, crate::art::Flight::Beam { hold, fade })) => {
+                let Some(spot) = self.spot(t) else { return };
+                let now = self.world.tick;
+                self.beams.push(Beam { owner, unit: id, projectile, target: t, from, aim: spot.pos, launched: now, until: now + (hold + fade) as u64 });
+                self.fire(owner, from, from_r, &a, range, damage, t, None);
+            }
             Some((projectile, flight)) => {
                 let Some(spot) = self.spot(t) else { return };
                 let px = from.dist(spot.pos) / crate::terrain::SUB as i64;
                 let now = self.world.tick;
-                self.shots.push(Shot { owner, unit: id, projectile, flight, attack: a, from, from_r, target: t, aim: spot.pos, launched: now, arrives: now + flight.ticks(px) as u64, damage, range });
+                self.shots.push(Shot { owner, unit: id, shot, projectile, flight, attack: a, from, from_r, target: t, aim: spot.pos, launched: now, arrives: now + flight.ticks(px) as u64, damage, range });
             }
             None => self.fire(owner, from, from_r, &a, range, damage, t, None),
         }
     }
 
     /// Projectiles: each follows its target, and on arriving deals its attack's damage
-    /// where the target is, or (for an area attack) where it last was.
+    /// where the target is, or (for an area attack) where it last was. Beams follow their
+    /// targets too, until they've faded.
     fn step_shots(&mut self) {
         let now = self.world.tick;
+        let mut beams = std::mem::take(&mut self.beams);
+        beams.retain(|b| b.until > now);
+        for b in &mut beams {
+            if let Some(spot) = self.spot(b.target) {
+                b.aim = spot.pos;
+            }
+        }
+        self.beams = beams;
         let mut shots = std::mem::take(&mut self.shots);
         for s in &mut shots {
             if let Some(spot) = self.spot(s.target) {

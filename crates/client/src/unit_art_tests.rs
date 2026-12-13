@@ -50,29 +50,36 @@ fn each_kind_is_drawn_as_its_sprite_in_its_sides_colours() {
 }
 
 /// Every skin's shades are drawn close to as they'd be with a palette of their own: on average
-/// within a few ΔE, as on the comparison Henry saw (art-tests/palette-nearest).
+/// within a few ΔE, as on the comparison Henry saw (art-tests/palette-nearest), in each skin set
+/// (the beetles' and the dinosaurs', each with entries of its own).
 #[test]
 fn skins_are_drawn_near_their_own_shades() {
     let c = colours();
     assert_eq!(c.skins.len(), 256 - c.first_skin);
     assert!(c.skins.len() >= 60, "{}", c.skins.len());
+    let sets = SpriteSet::shared().skin_sets();
+    assert_eq!(sets.iter().copied().max(), Some(2), "the beetles' and the dinosaurs'");
     for part in [Part::Main, Part::Second] {
-        let shades = part_counts(part);
-        let top = shades.iter().map(|s| s.2).fold(1.0, f32::max);
-        let choices = std::iter::once(None).chain(colors::SKINS.iter().map(|(_, m, _)| Some(*m)));
-        for skin in choices {
-            let (mut sum, mut total) = (0.0f32, 0.0f32);
-            let mut kept = BTreeSet::new();
-            for &(i, n, t) in &shades {
-                let want = skin.map_or(c.atlas[i], |s| colors::shade(s, t, top));
-                let got = c.color_of(c.nearest(want));
-                sum += d2(lab(want), lab(got)).sqrt() * n as f32;
-                total += n as f32;
-                kept.insert(got);
+        let all = part_counts(part);
+        let top = all.iter().map(|s| s.2).fold(1.0, f32::max);
+        for k in 1..=2 {
+            let shades: Vec<_> = all.iter().filter(|s| sets[s.0] == k).collect();
+            assert!(shades.len() >= 5, "{part:?} set {k}: {}", shades.len());
+            let choices = std::iter::once(None).chain(colors::SKINS.iter().map(|(_, m, _)| Some(*m)));
+            for skin in choices {
+                let (mut sum, mut total) = (0.0f32, 0.0f32);
+                let mut kept = BTreeSet::new();
+                for &&(i, n, t) in &shades {
+                    let want = skin.map_or(c.atlas[i], |s| colors::shade(s, t, top));
+                    let got = c.color_of(c.nearest(want));
+                    sum += d2(lab(want), lab(got)).sqrt() * n as f32;
+                    total += n as f32;
+                    kept.insert(got);
+                }
+                let mean = sum / total.max(1.0);
+                assert!(mean < 4.0, "{part:?} set {k} {skin:?}: off by {mean:.1} on average");
+                assert!(kept.len() * 5 >= shades.len() * 2, "{part:?} set {k} {skin:?} keeps {} of {} shades", kept.len(), shades.len());
             }
-            let mean = sum / total.max(1.0);
-            assert!(mean < 4.0, "{part:?} {skin:?}: off by {mean:.1} on average");
-            assert!(kept.len() * 5 >= shades.len() * 2, "{part:?} {skin:?} keeps {} of {} shades", kept.len(), shades.len());
         }
     }
 }
@@ -180,7 +187,7 @@ fn shots_fly_and_land_and_the_dead_lie_where_they_died() {
         let (mut shots, mut hits, mut bodies) = (0, 0, 0);
         let lost = |g: &Game| g.players.iter().map(|p| p.lost).sum::<u32>();
         for _ in 0..40 * 24 {
-            let before: BTreeSet<(u32, u64, Target)> = art.shots.keys().copied().collect();
+            let before: BTreeSet<ShotKey> = art.shots.keys().copied().collect();
             let lost_before = lost(&g);
             let alive: BTreeMap<u32, Pos> = g.world.units.iter().map(|u| (u.id, u.pos)).collect();
             step(&mut g, &mut art);
@@ -270,4 +277,73 @@ fn each_forms_circle_is_two_thirds_as_wide_as_its_pictures() {
         let s = set.units.iter().find(|s| s.name == f.name.trim_end_matches("_air")).unwrap();
         assert_eq!(s.radius(f.air), f.radius as i32, "{}: its manifest says {}, its pictures {}", f.name, f.radius, s.radius(f.air));
     }
+}
+
+/// The dinosaurs in a match (`fights::dinosaur_game`): each kind is drawn as its dinosaur; the
+/// ostrich's pellets leave its two wing tips by turns and strike within its spread; the
+/// pterosaur's bolts leave its two eyes at once, high up; the raptor's beams are laid while
+/// the sim keeps them; and the dead of every kind lie where they died.
+#[test]
+fn the_dinosaurs_fight_with_bursts_pairs_and_beams() {
+    let mut g = autorts_sim::fights::dinosaur_game();
+    let mut art = MatchArt::new(&g);
+    let set = SpriteSet::shared();
+    for (id, sprite, air) in [("marine", "ostrich", false), ("zergling", "raptor", false), ("hydralisk", "raptor", false), ("guardian", "pterosaur", true)] {
+        let k = g.world.kind_index(id).unwrap();
+        assert_eq!((set.units[art.kinds[k].sprite].name.as_str(), art.kinds[k].air), (sprite, air), "{id}");
+    }
+    // The pellets' places by thrower and shot's parity; the bolts' by thrower and launch.
+    let mut wings: BTreeMap<(u32, u32), BTreeSet<(i32, i32)>> = BTreeMap::new();
+    let mut eyes: BTreeMap<(u32, u64), Vec<((f32, f32), f32)>> = BTreeMap::new();
+    let (mut pellets, mut beams, mut lit, mut bodies) = (0, BTreeSet::new(), 0, BTreeMap::new());
+    for _ in 0..40 * 24 {
+        let before: BTreeSet<ShotKey> = art.shots.keys().copied().collect();
+        let alive: BTreeMap<u32, Pos> = g.world.units.iter().map(|u| (u.id, u.pos)).collect();
+        step(&mut g, &mut art);
+        for (key, a) in art.shots.iter().filter(|(k, _)| !before.contains(k)) {
+            let from = px(alive[&key.0]);
+            match art.projectiles[a.projectile].name.as_str() {
+                "pellet" => {
+                    pellets += 1;
+                    assert!(a.scatter.0.hypot(a.scatter.1) <= 7.0 + 1e-3, "within its spread");
+                    assert!((a.start.0 - from.0).abs() < 30.0 && a.lift > 15.0, "from a wing tip");
+                    wings.entry((key.0, key.3 % 2)).or_default().insert(((a.start.0 - from.0).round() as i32, a.lift.round() as i32));
+                }
+                "bolt" => eyes.entry((key.0, key.1)).or_default().push(((a.start.0 - from.0, a.start.1 - from.1), a.lift)),
+                other => panic!("{other} thrown"),
+            }
+        }
+        // A beam, while it's held, is laid along its line, its spark at the end.
+        for (key, b) in &art.beams {
+            beams.insert(*key);
+            if art.clock() == b.launched + 1 {
+                let mut fb = Framebuffer::new();
+                let cam = Camera { x: (b.start.0 as i32 - VIEW_W / 2).max(0), y: (b.start.1 as i32 - VIEW_H / 2).max(0) };
+                art.draw_beam(&mut fb, b, art.clock(), cam);
+                let len = (b.aim.0 - b.start.0).abs().max((b.aim.1 - 12.0 - (b.start.1 - b.lift)).abs());
+                let n = fb.px.iter().filter(|&&i| i != 0).count();
+                assert!(n as f32 >= 3.0 * len, "{n} pixels for a beam {len} long");
+                lit += 1;
+            }
+        }
+        for b in art.bodies.iter().filter(|b| b.died == art.clock()) {
+            *bodies.entry(set.units[art.kinds[b.kind].sprite].name.as_str()).or_insert(0) += 1;
+        }
+        if g.winner().is_some() {
+            break;
+        }
+    }
+    assert!(pellets >= 30, "{pellets} pellets");
+    // Each ostrich's even pellets leave one wing tip, its odd ones the other.
+    let ostrich = wings.keys().map(|k| k.0).find(|u| wings.contains_key(&(*u, 0)) && wings.contains_key(&(*u, 1))).expect("an ostrich's burst");
+    assert!(wings[&(ostrich, 0)].is_disjoint(&wings[&(ostrich, 1)]), "{wings:?}");
+    // The bolts: two at once, from two eyes, high up.
+    assert!(eyes.len() >= 4, "{} pairs", eyes.len());
+    for pair in eyes.values() {
+        assert_eq!(pair.len(), 2);
+        assert!(pair.iter().all(|(_, lift)| *lift > 70.0));
+        assert!((pair[0].0.0 - pair[1].0.0).abs() + (pair[0].1 - pair[1].1).abs() > 2.0, "two eyes: {pair:?}");
+    }
+    assert!(beams.len() >= 4 && lit >= 4, "{} beams, {lit} seen lit", beams.len());
+    assert_eq!(bodies.keys().copied().collect::<Vec<_>>(), ["ostrich", "pterosaur", "raptor"], "{bodies:?}");
 }

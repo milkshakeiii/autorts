@@ -17,7 +17,24 @@ pub fn flat_game(w: usize, h: usize) -> Game {
 
 /// A game on a map given as text, with no resources.
 pub fn game_on(text: &str) -> Game {
-    let factions = vec![Faction::parse(TERRAN_TOML).unwrap(), Faction::parse(ZERG_TOML).unwrap()];
+    game_drawn_as(text, &[])
+}
+
+/// A game on a map given as text, with no resources, with some unit kinds drawn as other
+/// sprites: (unit id, sprite). A sprite brings its circle and its attacks' timing with it.
+pub fn game_drawn_as(text: &str, sprites: &[(&str, &str)]) -> Game {
+    let factions: Vec<Faction> = [TERRAN_TOML, ZERG_TOML]
+        .iter()
+        .map(|t| {
+            let mut f = Faction::parse(t).unwrap();
+            for u in &mut f.units {
+                if let Some((_, s)) = sprites.iter().find(|(id, _)| *id == u.id) {
+                    u.sprite = s.to_string();
+                }
+            }
+            f
+        })
+        .collect();
     let mut g = Game::new(
         Map::parse(text).unwrap(),
         MapResources { matter_per_patch: 0, energy_per_node: 0 },
@@ -196,6 +213,25 @@ pub fn fight_game(n: usize) -> Option<Game> {
         _ => return None,
     }
     Some(g)
+}
+
+/// Which units `dinosaur_game` draws as which dinosaur: the Marines as ostriches (their wing
+/// bursts), the Zerglings as raptors (their katanas), the Hydralisks as raptors too (their eye
+/// beams) and the Guardians as pterosaurs (their paired eye bolts).
+pub const DINOSAURS: [(&str, &str); 4] = [("marine", "ostrich"), ("zergling", "raptor"), ("hydralisk", "raptor"), ("guardian", "pterosaur_air")];
+
+/// The dinosaurs in a fight, to see their art in a match (2026-12-12): 16 Marines against 4
+/// Zerglings, 3 Hydralisks and 2 Guardians, drawn as `DINOSAURS` has them, attack-moving
+/// at each other. Every kind dies in it: the Marines win in about 13 seconds, 5 of them left.
+pub fn dinosaur_game() -> Game {
+    let mut g = game_drawn_as(&vec![".".repeat(64); 40].join("\n"), &DINOSAURS);
+    let (west, east) = ((20, 20), (32, 20));
+    let m = place(&mut g, 1, "marine", 16, west);
+    let mut z = place(&mut g, 2, "zergling", 4, (east.0, east.1 - 3));
+    z.extend(place(&mut g, 2, "hydralisk", 3, east));
+    z.extend(place(&mut g, 2, "guardian", 2, (east.0 + 3, east.1 + 3)));
+    charge(&mut g, &m, &z, west, east);
+    g
 }
 
 /// A unit's distance from a point, in tiles (for tests).

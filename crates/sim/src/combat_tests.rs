@@ -809,3 +809,84 @@ fn a_shot_at_a_target_thats_gone_is_wasted() {
     assert!(g.fighter(hyd).unwrap().swings.is_empty() && g.shots.is_empty(), "called off, nothing thrown");
     assert_eq!(g.fighter(hyd).unwrap().cooldowns[0], 0, "free to attack again");
 }
+
+/// The dinosaurs' attacks (`art`): an ostrich's burst throws its pellets from two places by
+/// turns, splitting its damage between them; a raptor's eye beam does its damage as it leaves
+/// and shows a while after; a pterosaur's bolts leave two at once, at each of two frames.
+#[test]
+fn bursts_and_pairs_split_their_damage_and_beams_land_as_they_leave() {
+    let field = vec![".".repeat(24); 12].join("\n");
+    let dinosaurs = crate::fights::DINOSAURS;
+    // An ostrich (a Marine) at a Zergling holding still.
+    let mut g = crate::fights::game_drawn_as(&field, &dinosaurs);
+    let ostrich = one(&mut g, 1, "marine", (5, 5));
+    let ling = one(&mut g, 2, "zergling", (9, 5));
+    g.order_hold(&[ling]);
+    g.order_attack(&[ostrich], Target::Unit(ling));
+    let mut shots: std::collections::BTreeMap<u32, (u64, i64)> = std::collections::BTreeMap::new();
+    let mut started = None;
+    for _ in 0..2 * T {
+        g.step();
+        let f = g.fighter(ostrich).unwrap();
+        started = started.or(f.swings.iter().map(|s| s.started).min());
+        for s in g.shots.iter().filter(|s| s.unit == ostrich && Some(s.launched) < started.map(|t| t + 20)) {
+            assert_eq!(s.projectile, "pellet");
+            shots.entry(s.shot).or_insert((s.launched, s.damage));
+        }
+    }
+    let mk = g.world.unit(ostrich).unwrap().kind;
+    let a = &g.combat_kinds[mk].attacks[0];
+    let releases = a.swing.as_ref().unwrap().releases(crate::art::facing(1, 0), a.cooldown);
+    assert!(releases.len() >= 6, "a burst: {releases:?}");
+    assert_eq!(shots.len(), releases.len());
+    assert!(shots.keys().copied().eq(0..releases.len() as u32), "each shot of the burst once: {shots:?}");
+    assert_eq!(shots.values().map(|s| s.1).sum::<i64>(), a.damage, "the attack's damage, shared");
+    let launched: Vec<u64> = shots.values().map(|s| s.0 - started.unwrap()).collect();
+    assert_eq!(launched, releases.iter().map(|&t| t as u64).collect::<Vec<_>>());
+
+    // A raptor (a Hydralisk) at a Zergling: the damage lands on the tick the beam leaves.
+    let mut g = crate::fights::game_drawn_as(&field, &dinosaurs);
+    let raptor = one(&mut g, 1, "hydralisk", (5, 5));
+    let ling = one(&mut g, 2, "zergling", (9, 5));
+    let lk = g.world.unit(ling).unwrap().kind;
+    g.order_hold(&[ling]);
+    g.order_attack(&[raptor], Target::Unit(ling));
+    let mut fired = None;
+    for _ in 0..2 * T {
+        g.step();
+        assert!(g.shots.is_empty(), "nothing flies");
+        if fired.is_none() && !g.beams.is_empty() {
+            fired = Some(g.world.tick);
+            assert!(hp(&g, ling) < g.max_hp(lk), "its damage is done");
+            assert_eq!((g.beams[0].unit, g.beams[0].projectile.as_str()), (raptor, "beam"));
+        }
+        if fired.is_some_and(|t| g.world.tick == t + 8) {
+            assert_eq!(g.beams.len(), 1, "it shows 7 ticks and fades for 2");
+        }
+        if fired.is_some_and(|t| g.world.tick == t + 9) {
+            assert!(g.beams.iter().all(|b| b.launched > fired.unwrap()), "then it's gone");
+        }
+    }
+    assert!(fired.is_some());
+
+    // A pterosaur (a Guardian) at a Zergling: two bolts at once, then two more.
+    let mut g = crate::fights::game_drawn_as(&field, &dinosaurs);
+    let ptero = one(&mut g, 1, "guardian", (5, 5));
+    let ling = one(&mut g, 2, "zergling", (9, 5));
+    g.order_hold(&[ling]);
+    g.order_attack(&[ptero], Target::Unit(ling));
+    let mut seen: Vec<(u64, u32)> = Vec::new();
+    for _ in 0..3 * T {
+        g.step();
+        for s in g.shots.iter().filter(|s| s.unit == ptero) {
+            assert_eq!(s.projectile, "bolt");
+            if !seen.contains(&(s.launched, s.shot)) {
+                seen.push((s.launched, s.shot));
+            }
+        }
+    }
+    assert!(seen.len() >= 4, "{seen:?}");
+    assert_eq!(seen[0].0, seen[1].0, "a pair at once");
+    assert!(seen[2].0 > seen[1].0 && seen[2].0 == seen[3].0, "then another: {seen:?}");
+    assert_eq!(seen[..4].iter().map(|s| s.1).collect::<Vec<_>>(), [0, 1, 2, 3]);
+}

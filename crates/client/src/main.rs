@@ -12,6 +12,8 @@
 //!   picks which match.
 //! - `--economy`: stage 3's economy demo (two scripted openings) instead.
 //! - `--fight N`: show stage 4's fight N (1 to 6) instead.
+//! - `--dinosaurs`: a fight drawn as the dinosaurs instead: ostriches against raptors and
+//!   pterosaurs.
 //! - `--fog`: show the game as player 1 sees it, under fog of war.
 //! - `--sprites`: show the sprite demo instead: the sprite test's units on two sides,
 //!   the Megabeast and its scouts mining while red scouts and Dinosaurs come for them,
@@ -69,6 +71,7 @@ fn main() -> ExitCode {
     let mut sprites = false;
     let mut sandbox = false;
     let mut fight: Option<usize> = None;
+    let mut dinosaurs = false;
     let mut watch = false;
     let mut economy = false;
     let mut replay: Option<String> = None;
@@ -94,6 +97,7 @@ fn main() -> ExitCode {
             "--beetle" => beetle = true,
             "--beetle1" => beetle1 = true,
             "--pair" => two = true,
+            "--dinosaurs" => dinosaurs = true,
             "--fight" => match value().parse() {
                 Ok(n) => fight = Some(n),
                 Err(_) => return fail("--fight needs a number from 1 to 6"),
@@ -133,7 +137,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.
@@ -174,6 +178,7 @@ fn main() -> ExitCode {
         None if showcase => Scene::showcase(beetle),
         None if sandbox => Scene::sprites(frames.is_some() || shot.is_some()),
         None if sprites => Scene::battle(if two { "pair" } else if beetle1 { "beetle1" } else if beetle { "beetle2" } else { "megabeast" }),
+        None if dinosaurs => Scene::dinosaurs(),
         None if fight.is_some() => match Scene::fight(fight.unwrap()) {
             Some(s) => s,
             None => return fail("--fight needs a number from 1 to 6"),

@@ -31,7 +31,11 @@
 //!   and firing.
 //! - `--walks`: show the sprite demo's walks scene: each unit walking every facing,
 //!   at each of the paces it compares, a band of the map per unit.
-//! - `--map PATH`: show a map file instead of the built-in demo map (with no units).
+//! - `--map MAP`: show a map by itself, with no units: one of the game's own by name
+//!   (`mesa`; the start screen lists them), or a map file. With `--play`, `--watch` or
+//!   `--replay SETUP`: play or watch that match on it. A map file's resources file is
+//!   beside it, the same name ending `.toml`: that's how to try a map out before it's
+//!   one of the game's own.
 //! - `--screenshot PATH`: save one frame as a PNG instead of opening a window.
 //!   With it: `--size WxH` (default 1920x1080) and `--camera X,Y` (world pixels;
 //!   default: player 1's start), and `--ticks N` to run the demo N ticks first.
@@ -145,9 +149,21 @@ fn main() -> ExitCode {
             other => return fail(&format!("unknown option {other}")),
         }
     }
-    let mut scene = match &map_path {
+    // A map to try: with a match to play or watch, the match is on it. Alone, the
+    // map is shown by itself.
+    let plays = watch || replay.is_some() || faction.is_some();
+    let try_map = match map_path.as_ref().filter(|_| plays).map(|p| autorts_bot::matches::MapChoice::from_arg(&p.to_string_lossy())) {
+        None => None,
+        Some(Ok(map)) => {
+            autorts_client::play::try_map(map.clone());
+            Some(map)
+        }
+        Some(Err(e)) => return fail(&e),
+    };
+    let mut scene = match map_path.as_ref().filter(|_| !plays) {
         Some(p) => {
-            let text = match std::fs::read_to_string(p) {
+            let built_in = autorts_sim::game::MAPS.iter().find(|m| p.to_str() == Some(m.0)).map(|m| m.1.to_string());
+            let text = match built_in.map_or_else(|| std::fs::read_to_string(p), Ok) {
                 Ok(t) => t,
                 Err(e) => return fail(&format!("can't read {}: {e}", p.display())),
             };
@@ -194,6 +210,13 @@ fn main() -> ExitCode {
                 }
                 None => (Ok(Replay::of_setup(Setup::new([0, 1], ["v3", "v3"], seed, 60))), format!("BOT V3 AGAINST BOT V3, SEED {seed}")),
             };
+            // (A replay that names no map of its own is watched on the map to try.)
+            let loaded = loaded.map(|mut r| {
+                if let Some(map) = try_map.clone().filter(|_| r.setup.map == Default::default()) {
+                    r.setup.map = map;
+                }
+                r
+            });
             match loaded.and_then(|r| Scene::watch(r, &title)) {
                 Ok(s) => s,
                 Err(e) => return fail(&e),

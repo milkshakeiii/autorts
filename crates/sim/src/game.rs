@@ -25,6 +25,20 @@ pub struct MapResources {
 
 pub const DEMO_RESOURCES: &str = include_str!("../../../maps/demo.toml");
 
+/// The maps built into the program, by name: each one's map file and its
+/// resources file. A match is on the first unless it says otherwise.
+/// (The six after the demo map were drawn on 2026-12-12, three for open ground
+/// and three for broken ground, and all kept: see `maps/README.md`.)
+pub const MAPS: &[(&str, &str, &str)] = &[
+    ("demo", crate::map::DEMO_MAP, DEMO_RESOURCES),
+    ("back-door", include_str!("../../../maps/back-door.txt"), include_str!("../../../maps/back-door.toml")),
+    ("two-fronts", include_str!("../../../maps/two-fronts.txt"), include_str!("../../../maps/two-fronts.toml")),
+    ("mesa", include_str!("../../../maps/mesa.txt"), include_str!("../../../maps/mesa.toml")),
+    ("fords", include_str!("../../../maps/fords.txt"), include_str!("../../../maps/fords.toml")),
+    ("canyon", include_str!("../../../maps/canyon.txt"), include_str!("../../../maps/canyon.toml")),
+    ("causeways", include_str!("../../../maps/causeways.txt"), include_str!("../../../maps/causeways.toml")),
+];
+
 const MILLI: u64 = 1000;
 /// Most items a building's queue holds, as in Brood War.
 /// Orders a building can hold waiting, beside the ones under way. With one slot
@@ -509,15 +523,23 @@ impl Game {
     /// A match on the demo map between any factions: each player's is an index
     /// into `factions`.
     pub fn on_demo_map_with(factions: Vec<Faction>, player_factions: &[usize]) -> Game {
-        use crate::data::RULES_TOML;
         use crate::map::DEMO_MAP;
-        Game::new(
-            Map::parse(DEMO_MAP).unwrap(),
-            toml::from_str(DEMO_RESOURCES).unwrap(),
-            Rules::parse(RULES_TOML).unwrap(),
-            factions,
-            player_factions,
-        )
+        Game::on_map_with(DEMO_MAP, DEMO_RESOURCES, factions, player_factions).expect("the demo map")
+    }
+
+    /// A match on any map between any factions: the map as its file's text, and
+    /// its resources file's (`maps/README.md`). The map needs a start spot for
+    /// each player.
+    pub fn on_map_with(map: &str, resources: &str, factions: Vec<Faction>, player_factions: &[usize]) -> Result<Game, String> {
+        use crate::data::RULES_TOML;
+        let map = Map::parse(map).map_err(|e| format!("the map: {e}"))?;
+        let resources: MapResources = toml::from_str(resources).map_err(|e| format!("the map's resources: {e}"))?;
+        for player in 1..=player_factions.len() as u8 {
+            if map.count(Tile::Start(player)) == 0 {
+                return Err(format!("the map has no start for player {player}"));
+            }
+        }
+        Ok(Game::new(map, resources, Rules::parse(RULES_TOML).unwrap(), factions, player_factions))
     }
 
     pub fn player(&self, id: u8) -> &Player {

@@ -689,6 +689,147 @@ fn a_faction_of_ones_own_plays_and_replays() {
     assert_eq!(back.setup.to_line(), s.to_line());
 }
 
+/// A small map of the tests' own: open low ground, a start at each end with
+/// eight matter patches and an energy node, and a base spot with six patches
+/// for each side.
+fn small_map() -> String {
+    let (w, h) = (56usize, 32usize);
+    let mut g = vec![vec!['.'; w]; h];
+    let mut put = |x: usize, y: usize, c: char, twin: char| {
+        g[y][x] = c;
+        g[h - 1 - y][w - 1 - x] = twin;
+    };
+    for y in 14..17 {
+        for x in 8..12 {
+            put(x, y, '1', '2');
+        }
+    }
+    for y in 11..19 {
+        put(3, y, 'M', 'M');
+    }
+    for (x, y) in [(8, 8), (9, 8), (8, 9), (9, 9)] {
+        put(x, y, 'E', 'E');
+    }
+    for y in 4..7 {
+        for x in 20..24 {
+            put(x, y, 'B', 'B');
+        }
+    }
+    for x in 19..25 {
+        put(x, 2, 'M', 'M');
+    }
+    g.into_iter().map(|row| row.into_iter().collect::<String>()).collect::<Vec<_>>().join("\n")
+}
+
+/// A match says which map it's on: one of the game's own by name (the demo
+/// map, unless it says), or a map of its own, which its replay carries.
+#[test]
+fn a_match_can_be_played_on_another_map() {
+    use crate::matches::MapChoice;
+    use autorts_sim::game::MAPS;
+    // The demo map goes unsaid in a setup line, as it did when it was the only
+    // one, and a line that names no map means it.
+    let demo = Setup::new([0, 1], ["v2", "ref0"], 3, 6);
+    assert_eq!(demo.to_line(), "factions=terran,zerg bots=v2,ref0 seed=3 minutes=6");
+    assert_eq!(Setup::from_line(&format!("{} map=demo", demo.to_line())).unwrap(), demo);
+    assert!(Setup::from_line("map=nowhere").is_err());
+    let on_demo = demo.play().unwrap();
+    // Given as a map of the match's own, the demo map makes the same match.
+    let mut own = demo.clone();
+    own.map = MapChoice::Own { text: MAPS[0].1.to_string(), resources: MAPS[0].2.to_string() };
+    assert_eq!(own.to_line(), format!("{} map=custom", demo.to_line()));
+    assert_eq!(own.play().unwrap(), on_demo);
+    // Another map makes another match, and both sides find its matter.
+    let mut small = demo.clone();
+    small.map = MapChoice::Own { text: small_map(), resources: MAPS[0].2.to_string() };
+    let (mut g, mut bots) = small.start().unwrap();
+    assert_eq!((g.world.map.width(), g.world.map.height()), (56, 32));
+    while g.world.tick < 3 * 60 * 24 && g.winner().is_none() {
+        crate::matches::step(&mut g, &mut bots);
+    }
+    for player in [1, 2] {
+        let gathered = g.player(player).gathered_matter_milli / 1000;
+        assert!(gathered > 500, "player {player} gathered only {gathered} matter in three minutes");
+    }
+    let on_small = small.play().unwrap();
+    assert_ne!(on_small.hash, on_demo.hash);
+    // Its replay carries the map, and plays out the same.
+    let back = crate::replay::Replay::parse(&crate::replay::Replay::of_setup(small.clone()).to_text()).unwrap();
+    assert_eq!(back.setup.to_line(), small.to_line());
+    let rows = |m: &MapChoice| match m {
+        MapChoice::Own { text, .. } => text.lines().map(str::to_string).collect::<Vec<_>>(),
+        MapChoice::Named(_) => Vec::new(),
+    };
+    assert_eq!(rows(&back.setup.map), rows(&small.map));
+    assert_eq!(back.play_through().unwrap(), on_small);
+    // A setup line alone can't carry a map of its own, and a map with a start
+    // missing can't be played on.
+    assert!(Setup::from_line(&small.to_line()).unwrap().start().is_err());
+    let mut no_second_start = demo.clone();
+    no_second_start.map = MapChoice::Own { text: small_map().replace('2', "."), resources: MAPS[0].2.to_string() };
+    assert!(no_second_start.start().is_err());
+}
+
+/// Every map file in the repository's `maps` folder (the game's own maps, and
+/// whatever's being drafted beside them) can be played on: it reads, it has
+/// both starts and places to expand to, and both sides' workers find their
+/// matter.
+#[test]
+fn every_map_in_the_maps_folder_can_be_played() {
+    use crate::matches::MapChoice;
+    fn map_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                map_files(&p, out);
+            } else if p.extension().is_some_and(|e| e == "txt") && p.with_extension("toml").exists() {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    map_files(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../maps"), &mut files);
+    files.sort();
+    assert!(!files.is_empty(), "no maps found");
+    for file in files {
+        let name = file.display().to_string();
+        let mut s = Setup::new([0, 1], ["v4", "v4"], 1, 4);
+        s.map = MapChoice::from_file(&name).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let (mut g, mut bots) = s.start().unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(g.base_spots().len() >= 2, "{name}: fewer than two places to expand to");
+        while g.world.tick < 2 * 60 * 24 && g.winner().is_none() {
+            crate::matches::step(&mut g, &mut bots);
+        }
+        for player in [1, 2] {
+            let gathered = g.player(player).gathered_matter_milli / 1000;
+            assert!(gathered > 300, "{name}: player {player} gathered only {gathered} matter in two minutes");
+        }
+    }
+}
+
+/// Every map built into the program can be named: in a setup line, which reads
+/// back as the same match, and to start a match on. The first is the one a
+/// match is on when it names none.
+#[test]
+fn every_built_in_map_can_be_named() {
+    use crate::matches::MapChoice;
+    use autorts_sim::game::MAPS;
+    let mut names = std::collections::BTreeSet::new();
+    for (i, (name, ..)) in MAPS.iter().enumerate() {
+        assert!(names.insert(*name), "{name} is listed twice");
+        assert!(!name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') && *name != "custom", "{name}: a name goes in a setup line");
+        let mut s = Setup::new([0, 1], ["v4", "v4"], 3, 1);
+        s.map = MapChoice::Named(name.to_string());
+        let line = s.to_line();
+        assert_eq!(line.contains(" map="), i > 0, "{line}");
+        assert_eq!(Setup::from_line(&line).unwrap().map, s.map, "{line}");
+        assert_eq!(MapChoice::from_arg(name).unwrap(), s.map);
+        let (g, _) = s.start().unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(g.start_tile(1).is_some() && g.start_tile(2).is_some(), "{name}");
+    }
+    assert!(MAPS.len() >= 7, "the demo map and the six of 2026-12-12");
+}
+
 /// A human player's side (the AI that runs the player's units, `tactics2`)
 /// sends a fighter to scout by itself, never a worker, and trusts what its
 /// scouts see: with the enemy beaten down, it finishes the job rather than

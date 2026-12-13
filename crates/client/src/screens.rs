@@ -7,12 +7,13 @@
 use std::path::{Path, PathBuf};
 
 use autorts_bot::matches::Setup;
+use autorts_sim::game::MAPS;
 use autorts_sim::rng::Rng;
 
 use crate::files::shown;
 use crate::font::{ADVANCE, text, text_scaled, text_width};
 use crate::palette::{self, Index};
-use crate::play::{NEWEST_BOT, Play, Result_, Summary, bot_title};
+use crate::play::{NEWEST_BOT, Play, Result_, Summary, bot_title, map_title};
 use crate::present::{FB_H, FB_W, Framebuffer};
 
 const W: i32 = FB_W as i32;
@@ -56,6 +57,8 @@ pub enum MenuAction {
     Faction(Option<usize>),
     EnemyFaction(Option<usize>),
     EnemyBot(&'static str),
+    /// The map: one of the game's, by name, or one of them at random.
+    Map(Option<&'static str>),
     Start,
     /// The army-building screen.
     Factions,
@@ -68,11 +71,13 @@ pub struct Choices {
     pub faction: Option<usize>,
     pub enemy_faction: Option<usize>,
     pub enemy_bot: &'static str,
+    /// One of the game's maps (`autorts_sim::game::MAPS`), or any of them.
+    pub map: Option<&'static str>,
 }
 
 impl Default for Choices {
     fn default() -> Choices {
-        Choices { faction: Some(0), enemy_faction: None, enemy_bot: NEWEST_BOT }
+        Choices { faction: Some(0), enemy_faction: None, enemy_bot: NEWEST_BOT, map: None }
     }
 }
 
@@ -85,7 +90,8 @@ impl Choices {
         let faction = pick(self.faction);
         let enemy = pick(self.enemy_faction);
         let me = 1 + rng.below(2) as u8;
-        (Play::setup(faction, me, enemy, self.enemy_bot, seed), me)
+        let map = self.map.unwrap_or_else(|| MAPS[rng.below(MAPS.len() as u64) as usize].0);
+        (Play::on_map(Play::setup(faction, me, enemy, self.enemy_bot, seed), map), me)
     }
 }
 
@@ -125,9 +131,18 @@ impl Menu {
             let w = if bot == "ref0" { 192 } else { 56 };
             out.push((MenuAction::EnemyBot(bot), (BTN_X + i as i32 * 62, 220, w, 20), label, c.enemy_bot == bot));
         }
-        out.push((MenuAction::Start, (W / 2 - 150, 268, 140, 28), "START (ENTER)".into(), false));
-        out.push((MenuAction::Quit, (W / 2 + 10, 268, 140, 28), "QUIT".into(), false));
-        out.push((MenuAction::Factions, (W / 2 - 150, 300, 300, 22), "ARMY BUILDING: DESIGN A FACTION".into(), false));
+        // The maps: any of them, then each by name, every button as wide as its
+        // name needs.
+        let mut x = BTN_X;
+        for map in std::iter::once(None).chain(MAPS.iter().map(|m| Some(m.0))) {
+            let label = map.map_or("RANDOM".to_string(), map_title);
+            let w = text_width(&label) + 10;
+            out.push((MenuAction::Map(map), (x, 250, w, 20), label, c.map == map));
+            x += w + 5;
+        }
+        out.push((MenuAction::Start, (W / 2 - 150, 298, 140, 28), "START (ENTER)".into(), false));
+        out.push((MenuAction::Quit, (W / 2 + 10, 298, 140, 28), "QUIT".into(), false));
+        out.push((MenuAction::Factions, (W / 2 - 150, 330, 300, 22), "ARMY BUILDING: DESIGN A FACTION".into(), false));
         out
     }
 
@@ -136,6 +151,7 @@ impl Menu {
             MenuAction::Faction(f) => self.choices.faction = *f,
             MenuAction::EnemyFaction(f) => self.choices.enemy_faction = *f,
             MenuAction::EnemyBot(b) => self.choices.enemy_bot = b,
+            MenuAction::Map(m) => self.choices.map = *m,
             MenuAction::Start => self.start = Some(self.choices.setup(clock_seed())),
             MenuAction::Factions => self.factions = true,
             MenuAction::Quit => self.quit = true,
@@ -164,6 +180,7 @@ impl Menu {
         text(fb, ROW_X, 167, "YOU PLAY", palette::WHITE);
         text(fb, ROW_X, 197, "AGAINST", palette::WHITE);
         text(fb, ROW_X, 227, "OPPONENT", palette::WHITE);
+        text(fb, ROW_X, 257, "MAP", palette::WHITE);
         for (_, r, label, chosen) in self.buttons() {
             let hover = self.pointer.is_some_and(|p| inside(r, p));
             button(fb, r, &label, chosen, hover);
@@ -171,7 +188,7 @@ impl Menu {
         let lines = [
             "YOU PLACE BUILDINGS, QUEUE UNITS AND RESEARCH, AND CHOOSE WHAT WORKERS GATHER.",
             "THE BOT RUNS YOUR UNITS AS IT RUNS ITS OWN: THEY SCOUT, RAID, DEFEND, AND ATTACK WHEN THEY RECKON THEY'D WIN.",
-            "A WORKER GOES TO SCOUT AT FIRST, THEN A FIGHTER. ANY UNIT'S SCOUT BUTTON SENDS ANOTHER. YOUR START CORNER IS LEFT TO CHANCE.",
+            "A WORKER GOES TO SCOUT AT FIRST, THEN A FIGHTER. ANY UNIT'S SCOUT BUTTON SENDS ANOTHER. YOUR START IS LEFT TO CHANCE.",
             "",
             "ARROW KEYS OR THE SCREEN'S EDGES SCROLL. CLICK THE MINIMAP TO JUMP. EVERY BUTTON HAS A LETTER KEY.",
             "SPACE PAUSES. - AND + CHANGE SPEED. TAB SHOWS THE ENEMY UNITS YOU'VE SEEN. F11 SWITCHES FULLSCREEN.",
@@ -180,9 +197,9 @@ impl Menu {
             "EVERY MATCH IS SAVED AS A REPLAY, WITH YOUR NOTES ON IT, IN:",
         ];
         for (i, l) in lines.iter().enumerate() {
-            centered(fb, 340 + 12 * i as i32, l, palette::TEXT_DIM);
+            centered(fb, 368 + 12 * i as i32, l, palette::TEXT_DIM);
         }
-        centered(fb, 340 + 12 * lines.len() as i32, &shown(&self.dir), palette::BAR_BUILD);
+        centered(fb, 368 + 12 * lines.len() as i32, &shown(&self.dir), palette::BAR_BUILD);
     }
 }
 
@@ -249,6 +266,7 @@ impl Notes {
             out += &format!("Match: {n} (replay: {n}.replay)\n");
         }
         out += &format!("Played: {} from start {}, against {} ({})\n", s.faction, s.start, s.enemy_bot.to_lowercase(), s.enemy_faction);
+        out += &format!("Map: {}\n", s.map);
         out += &format!("Result: {result} at {}:{:02}\n", secs / 60, secs % 60);
         out += &format!("Fun, 1 to 5: {}\n", self.fun.map_or("not given".to_string(), |f| f.to_string()));
         out += &format!("Build: {}\n\n", s.build);

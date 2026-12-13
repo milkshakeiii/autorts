@@ -593,7 +593,7 @@ fn matches(args: &[String]) -> ExitCode {
             let c = i % configs.len();
             let (fa, fb, start) = configs[c];
             let (factions, bots) = if start == 1 { ([fa, fb], [a.clone(), b.clone()]) } else { ([fb, fa], [b.clone(), a.clone()]) };
-            (c, Setup { factions, bots, seed: seed + i as u64, max_minutes: minutes, custom: [None, None] })
+            (c, Setup { factions, bots, seed: seed + i as u64, max_minutes: minutes, custom: [None, None], map: Default::default() })
         })
         .collect();
     let started = Instant::now();

@@ -24,6 +24,11 @@
 //! Orders are written while the match is played, so a match that's cut short
 //! still leaves its replay. The last line is there only if the match ended
 //! properly: won, lost, or left.
+//!
+//! After the setup line come a player's own faction, if the setup says
+//! `custom` (`faction 1 ...`, its file a line at a time), and the match's own
+//! map, if it says `map=custom` (`map ...`, its file a row at a time, then
+//! `mapres ...`, its resources file).
 
 use std::fs::File;
 use std::io::Write;
@@ -33,7 +38,7 @@ use autorts_sim::data::Resource;
 use autorts_sim::game::{Game, Refusal, Task};
 
 use crate::Bot;
-use crate::matches::{Outcome, Setup, outcome, step};
+use crate::matches::{MapChoice, Outcome, Setup, outcome, step};
 
 /// An order a person gave.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -247,6 +252,15 @@ impl Replay {
                 }
             }
         }
+        // The match's own map: its file a row at a time, then its resources file.
+        if let MapChoice::Own { text, resources } = &self.setup.map {
+            for row in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                s += &format!("map {row}\n");
+            }
+            for line in resources.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+                s += &format!("mapres {line}\n");
+            }
+        }
         for h in &self.humans {
             s += &format!("human {h}\n");
         }
@@ -306,6 +320,20 @@ impl Replay {
         if setup.custom.iter().any(|c| c.as_deref() == Some("")) {
             return Err("a player's own faction is missing from the replay".into());
         }
+        if let MapChoice::Own { text, resources } = &mut setup.map {
+            for line in &lines {
+                if let Some(row) = line.strip_prefix("map ") {
+                    text.push_str(row.trim());
+                    text.push('\n');
+                } else if let Some(rest) = line.strip_prefix("mapres ") {
+                    resources.push_str(rest.trim());
+                    resources.push('\n');
+                }
+            }
+            if text.is_empty() {
+                return Err("the match's own map is missing from the replay".into());
+            }
+        }
         let mut r = Replay::of_setup(setup);
         let g = r.game()?;
         for (n, line) in lines.iter().enumerate() {
@@ -318,7 +346,7 @@ impl Replay {
                 }
                 "build" => r.build = rest.trim().to_string(),
                 "started" => r.started = rest.trim().parse().unwrap_or(0),
-                "setup" | "faction" => {}
+                "setup" | "faction" | "map" | "mapres" => {}
                 "human" => r.humans.push(rest.trim().parse().map_err(|_| format!("line {}: bad player", n + 1))?),
                 "end" => {
                     let w: Vec<&str> = rest.split_whitespace().collect();

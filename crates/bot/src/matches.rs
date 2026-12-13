@@ -1,10 +1,11 @@
 //! Playing a whole match between two bots, without graphics.
 //!
-//! A match is fixed by its setup: the factions, the bots and a seed. Playing the
-//! same setup again gives the same match, so a setup is also a replay.
+//! A match is fixed by its setup: the factions, the bots, a seed and the map.
+//! Playing the same setup again gives the same match, so a setup is also a
+//! replay.
 
 use autorts_sim::data::{Faction, TERRAN_TOML, ZERG_TOML};
-use autorts_sim::game::Game;
+use autorts_sim::game::{Game, MAPS};
 use autorts_sim::world::TICKS_PER_SECOND;
 
 use crate::Bot;
@@ -22,6 +23,51 @@ pub struct Setup {
     /// A player's own faction, as a faction file, in place of `factions`: one
     /// made on the army-building screen.
     pub custom: [Option<String>; 2],
+    /// The map it's played on.
+    pub map: MapChoice,
+}
+
+/// The map a match is played on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MapChoice {
+    /// One built into the program (`autorts_sim::game::MAPS`), by its name.
+    Named(String),
+    /// A map of the match's own: a map file's text, and its resources file's.
+    /// A setup line says only `map=custom`; a replay saves the two on lines of
+    /// their own, as it does a player's own faction.
+    Own { text: String, resources: String },
+}
+
+impl Default for MapChoice {
+    /// The demo map, which every match was played on until there were others.
+    fn default() -> MapChoice {
+        MapChoice::Named(MAPS[0].0.to_string())
+    }
+}
+
+impl MapChoice {
+    /// A map from a file, with the resources file beside it (the same name
+    /// ending in `.toml`): for trying a map out before it's built in.
+    pub fn from_file(path: &str) -> Result<MapChoice, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("can't read {path}: {e}"))?;
+        let beside = std::path::Path::new(path).with_extension("toml");
+        let resources = std::fs::read_to_string(&beside).map_err(|e| format!("can't read {}: {e}", beside.display()))?;
+        Ok(MapChoice::Own { text, resources })
+    }
+
+    /// A map by what a command line says: a built-in map's name, or else a
+    /// map file's path.
+    pub fn from_arg(arg: &str) -> Result<MapChoice, String> {
+        if MAPS.iter().any(|m| m.0 == arg) { Ok(MapChoice::Named(arg.to_string())) } else { MapChoice::from_file(arg) }
+    }
+
+    /// What a setup line calls it.
+    pub fn name(&self) -> &str {
+        match self {
+            MapChoice::Named(name) => name,
+            MapChoice::Own { .. } => "custom",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,12 +95,17 @@ impl Setup {
     /// Their own factions aren't in it: a replay saves them on lines of their own.
     pub fn to_line(&self) -> String {
         let name = |i: usize| if self.custom[i].is_some() { "custom" } else { FACTIONS[self.factions[i]] };
-        format!("factions={},{} bots={},{} seed={} minutes={}", name(0), name(1), self.bots[0], self.bots[1], self.seed, self.max_minutes)
+        let mut line = format!("factions={},{} bots={},{} seed={} minutes={}", name(0), name(1), self.bots[0], self.bots[1], self.seed, self.max_minutes);
+        // (The first built-in map goes unsaid, as it did when it was the only one.)
+        if self.map != MapChoice::default() {
+            line += &format!(" map={}", self.map.name());
+        }
+        line
     }
 
     /// A match between the built-in factions (0 Terran, 1 Zerg).
     pub fn new(factions: [usize; 2], bots: [&str; 2], seed: u64, max_minutes: u32) -> Setup {
-        Setup { factions, bots: bots.map(str::to_string), seed, max_minutes, custom: [None, None] }
+        Setup { factions, bots: bots.map(str::to_string), seed, max_minutes, custom: [None, None], map: MapChoice::default() }
     }
 
     pub fn from_line(line: &str) -> Result<Setup, String> {
@@ -76,6 +127,10 @@ impl Setup {
                 }
                 "seed" => s.seed = value.parse().map_err(|_| format!("seed {value} isn't a number"))?,
                 "minutes" => s.max_minutes = value.parse().map_err(|_| format!("minutes {value} isn't a number"))?,
+                // A map of the match's own is filled in by the replay's map lines.
+                "map" if value == "custom" => s.map = MapChoice::Own { text: String::new(), resources: String::new() },
+                "map" if MAPS.iter().any(|m| m.0 == value) => s.map = MapChoice::Named(value.to_string()),
+                "map" => return Err(format!("no map called {value}")),
                 other => return Err(format!("unknown key {other}")),
             }
         }
@@ -105,7 +160,14 @@ impl Setup {
     /// The match, set up and ready to step: the game and its two bots.
     pub fn start(&self) -> Result<(Game, [Bot; 2]), String> {
         let (list, players) = self.factions()?;
-        let g = Game::on_demo_map_with(list, &players);
+        let g = match &self.map {
+            MapChoice::Named(name) => {
+                let (_, text, resources) = MAPS.iter().find(|m| m.0 == name).ok_or_else(|| format!("no map called {name}"))?;
+                Game::on_map_with(text, resources, list, &players)?
+            }
+            MapChoice::Own { text, .. } if text.is_empty() => return Err("the match's own map is missing".into()),
+            MapChoice::Own { text, resources } => Game::on_map_with(text, resources, list, &players)?,
+        };
         let a = Bot::new(&self.bots[0], &g, 1, self.seed)?;
         let b = Bot::new(&self.bots[1], &g, 2, self.seed)?;
         Ok((g, [a, b]))

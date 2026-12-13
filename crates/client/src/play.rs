@@ -157,6 +157,9 @@ pub struct Summary {
     pub enemy_bot: String,
     /// The player's start: 1 top left, 2 bottom right.
     pub start: u8,
+    /// The map, by its name in a setup line: one of the game's, or `custom`
+    /// for a map of the match's own.
+    pub map: String,
     pub result: Result_,
     pub ticks: u64,
     pub build: String,
@@ -172,7 +175,7 @@ impl Summary {
             Result_::Lost => format!("YOU LOST AS {} AGAINST {} ({}) IN {time}", self.faction, self.enemy_bot, self.enemy_faction),
             Result_::Left => format!("YOU LEFT AT {time}, AS {} AGAINST {} ({})", self.faction, self.enemy_bot, self.enemy_faction),
         };
-        what.to_uppercase()
+        format!("{what} ON {}", map_title(&self.map)).to_uppercase()
     }
 }
 
@@ -184,6 +187,23 @@ pub const HUMAN_BOT: &str = "tactics4";
 
 /// The bot a player meets unless they choose another: the newest.
 pub const NEWEST_BOT: &str = "v4";
+
+/// A map to try: every match started in this run of the program is played on
+/// it (`autorts --map FILE` with `--play`, `--watch` or the start screen),
+/// whatever map the start screen says. For a map that isn't one of the game's
+/// own (`autorts_sim::game::MAPS`), which the start screen offers.
+static TRY_MAP: std::sync::OnceLock<autorts_bot::matches::MapChoice> = std::sync::OnceLock::new();
+
+/// Sets the map to try, once, before any match is started.
+pub fn try_map(map: autorts_bot::matches::MapChoice) {
+    let _ = TRY_MAP.set(map);
+}
+
+/// A map's name as the player sees it: BACK DOOR for `back-door`, and for a
+/// map that isn't one of the game's own, A MAP OF ITS OWN.
+pub fn map_title(name: &str) -> String {
+    if autorts_sim::game::MAPS.iter().any(|m| m.0 == name) { name.replace('-', " ").to_uppercase() } else { "A MAP OF ITS OWN".into() }
+}
 
 /// A bot's name as the player sees it.
 pub fn bot_title(name: &str) -> String {
@@ -480,8 +500,18 @@ impl Play {
         })
     }
 
+    /// The same match on one of the game's maps, by name. (But a map to try,
+    /// `try_map`, is tried whatever's chosen.)
+    pub fn on_map(mut setup: Setup, name: &str) -> Setup {
+        if TRY_MAP.get().is_none() {
+            setup.map = autorts_bot::matches::MapChoice::Named(name.to_string());
+        }
+        setup
+    }
+
     /// The setup for a match: the player's faction and start, the enemy's faction
-    /// and bot, and a seed.
+    /// and bot, and a seed. It's on the demo map, unless the program was started
+    /// with a map to try (`try_map`).
     pub fn setup(faction: usize, me: u8, enemy_faction: usize, enemy_bot: &str, seed: u64) -> Setup {
         let mut factions = [faction, enemy_faction];
         let mut bots = [HUMAN_BOT.to_string(), enemy_bot.to_string()];
@@ -489,7 +519,7 @@ impl Play {
             factions.swap(0, 1);
             bots.swap(0, 1);
         }
-        Setup { factions, bots, seed, max_minutes: 0, custom: [None, None] }
+        Setup { factions, bots, seed, max_minutes: 0, custom: [None, None], map: TRY_MAP.get().cloned().unwrap_or_default() }
     }
 
     /// The same match every time, for tests: the player is player 1 with `faction`
@@ -509,6 +539,7 @@ impl Play {
             enemy_faction: name(theirs),
             enemy_bot: bot_title(&s.bots[theirs]),
             start: self.me,
+            map: s.map.name().to_string(),
             result: self.result.unwrap_or(Result_::Left),
             ticks: self.game.world.tick,
             build: self.recorder.replay.build.clone(),
@@ -1911,12 +1942,14 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let mut scene = Scene::menu(dir.clone());
         let click = |scene: &mut Scene, r: (i32, i32, i32, i32)| assert!(scene.screen_click((r.0 + r.2 / 2, r.1 + r.3 / 2)));
-        // Zerg, against reference bot 0.
+        // Zerg, against reference bot 0, on the map called fords.
         let Scene::Menu(m) = &scene else { panic!() };
         let find = |m: &crate::screens::Menu, a: MenuAction| m.buttons().into_iter().find(|b| b.0 == a).unwrap().1;
         let (zerg, ref0, start) = (find(m, MenuAction::Faction(Some(1))), find(m, MenuAction::EnemyBot("ref0")), find(m, MenuAction::Start));
+        let fords = find(m, MenuAction::Map(Some("fords")));
         click(&mut scene, zerg);
         click(&mut scene, ref0);
+        click(&mut scene, fords);
         click(&mut scene, start);
         assert!(scene.step(), "on to the match");
         let Scene::Play(play, _) = &mut scene else { panic!("not playing") };
@@ -1924,6 +1957,7 @@ mod tests {
         assert_eq!(play.game.player(me).faction, 1);
         assert_eq!(play.recorder.replay.setup.bots[2 - me as usize], "ref0");
         assert_eq!(play.recorder.replay.setup.bots[me as usize - 1], HUMAN_BOT);
+        assert_eq!(play.recorder.replay.setup.map.name(), "fords");
         // Some orders: a Drone, and two workers to energy.
         let (hatch, _) = play.game.buildings.iter().find(|b| b.owner == me).map(|b| (b.id, b.kind)).unwrap();
         play.selection = Selection::Buildings(vec![hatch]);
@@ -1957,7 +1991,7 @@ mod tests {
         click(&mut scene, again);
         assert!(scene.step(), "back to the start screen");
         let Scene::Menu(m) = &scene else { panic!("not the start screen") };
-        assert_eq!(m.choices, Choices { faction: Some(1), enemy_faction: None, enemy_bot: "ref0" }, "the choices are kept");
+        assert_eq!(m.choices, Choices { faction: Some(1), enemy_faction: None, enemy_bot: "ref0", map: Some("fords") }, "the choices are kept");
 
         // The files.
         let notes = std::fs::read_to_string(dir.join("match-001.notes.txt")).unwrap();
@@ -2013,12 +2047,59 @@ mod tests {
         assert!(units_now > units && buildings_now > buildings, "{units} to {units_now} units, {buildings} to {buildings_now} buildings");
     }
 
+    /// The start screen offers every map of the game's by name, and any of them
+    /// at random, which is how it opens (Henry, 2026-12-12, of the six drawn
+    /// that day: "I think we should keep them all until we discover strong
+    /// evidence against one"). The row fits on the screen, and no button lies
+    /// on another. A map chosen is the map the match is on, and the match's
+    /// summary and its notes say which.
+    #[test]
+    fn the_start_screen_offers_every_map() {
+        use crate::present::FB_W;
+        use crate::screens::{Choices, Menu, MenuAction, Notes};
+        use autorts_bot::matches::MapChoice;
+        use autorts_sim::game::MAPS;
+        let mut menu = Menu::new(std::path::Path::new("."), Choices::default());
+        let maps: Vec<_> = menu.buttons().into_iter().filter_map(|(a, r, label, chosen)| if let MenuAction::Map(m) = a { Some((m, r, label, chosen)) } else { None }).collect();
+        assert_eq!(maps.iter().map(|m| m.0).collect::<Vec<_>>(), std::iter::once(None).chain(MAPS.iter().map(|m| Some(m.0))).collect::<Vec<_>>());
+        assert_eq!(maps.iter().filter(|m| m.3).map(|m| m.0).collect::<Vec<_>>(), [None], "left to chance as it opens");
+        assert_eq!(maps.iter().map(|m| m.2.as_str()).collect::<Vec<_>>(), ["RANDOM", "DEMO", "BACK DOOR", "TWO FRONTS", "MESA", "FORDS", "CANYON", "CAUSEWAYS"]);
+        for (_, (x, _, w, _), label, _) in &maps {
+            assert!(crate::font::text_width(label) + 8 <= *w, "{label} doesn't fit its button");
+            assert!(x + w <= FB_W as i32 - 8, "{label} runs off the screen");
+        }
+        let all = menu.buttons();
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                let (r, q) = (a.1, b.1);
+                assert!(r.0 + r.2 <= q.0 || q.0 + q.2 <= r.0 || r.1 + r.3 <= q.1 || q.1 + q.3 <= r.1, "{} lies on {}", a.2, b.2);
+            }
+        }
+        // Left to chance, every map comes up. Chosen, it's the one.
+        let mut seen = std::collections::BTreeSet::new();
+        for seed in 0..200 {
+            seen.insert(Choices::default().setup(seed).0.map.name().to_string());
+        }
+        assert_eq!(seen.len(), MAPS.len(), "{seen:?}");
+        menu.act(&MenuAction::Map(Some("mesa")));
+        assert_eq!(menu.buttons().into_iter().filter(|b| b.3 && matches!(b.0, MenuAction::Map(_))).map(|b| b.2).collect::<Vec<_>>(), ["MESA"]);
+        for seed in 0..10 {
+            assert_eq!(menu.choices.setup(seed).0.map, MapChoice::Named("mesa".into()));
+        }
+        // And the match says where it was played.
+        let (setup, me) = menu.choices.setup(3);
+        let play = Play::from_setup(setup, me, None).expect("the bots exist");
+        assert!(play.summary().line().ends_with(" ON MESA"), "{}", play.summary().line());
+        let notes = Notes::new(play.summary(), std::path::Path::new("."));
+        assert!(notes.file_text().contains("\nMap: mesa\n"), "{}", notes.file_text());
+    }
+
     /// Which start the player gets is left to chance, and so is a faction chosen
     /// as random; a faction chosen isn't.
     #[test]
     fn starts_are_left_to_chance() {
         use crate::screens::Choices;
-        let fixed = Choices { faction: Some(0), enemy_faction: Some(1), enemy_bot: "v0" };
+        let fixed = Choices { faction: Some(0), enemy_faction: Some(1), enemy_bot: "v0", map: Some("demo") };
         let mut starts = [0; 2];
         for seed in 0..40 {
             let (setup, me) = fixed.setup(seed);
@@ -2028,7 +2109,7 @@ mod tests {
             assert_eq!(setup.bots[me as usize - 1], HUMAN_BOT);
         }
         assert!(starts[0] >= 10 && starts[1] >= 10, "{starts:?}");
-        let random = Choices { faction: None, enemy_faction: None, enemy_bot: "v0" };
+        let random = Choices { faction: None, enemy_faction: None, enemy_bot: "v0", map: Some("demo") };
         let mut kinds = std::collections::BTreeSet::new();
         for seed in 0..40 {
             let (setup, _) = random.setup(seed);

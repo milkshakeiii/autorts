@@ -10,6 +10,12 @@
 //! - **Two bots** (`--bots v4,v3`): the bots are what's compared. The first
 //!   plays each team against the second playing each team (mirrors too), from
 //!   both starts.
+//! - **A bot against itself** (`--bots v4,v4 --same`): the map is what's
+//!   compared. Each team plays itself, the one bot running both sides, so
+//!   nothing differs but the start.
+//!
+//! Every report ends its table with the wins of whoever sat at each start
+//! ("by start"), which is how even the map was.
 //!
 //! Each match also gives each side's economy (what it gathered a minute, what
 //! it left unspent on average, how long its production waited on supply), so a
@@ -21,7 +27,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use autorts_bot::matches::{Setup, step};
+use autorts_bot::matches::{MapChoice, Setup, step};
 use autorts_bot::planner::worth;
 use autorts_sim::world::TICKS_PER_SECOND;
 
@@ -91,11 +97,18 @@ pub struct Played {
     pub real_s: f64,
 }
 
-pub fn setup_for(teams: &[Team], bots: &[String], m: (usize, usize, usize, usize, u8, u64), minutes: u32) -> Setup {
+pub fn setup_for(teams: &[Team], bots: &[String], m: (usize, usize, usize, usize, u8, u64), minutes: u32, map: &MapChoice) -> Setup {
     let (ta, tb, ba, bb, start, seed) = m;
     // Player 1 is whoever has start 1.
     let (t1, t2, b1, b2) = if start == 1 { (ta, tb, ba, bb) } else { (tb, ta, bb, ba) };
-    Setup { factions: [teams[t1].builtin, teams[t2].builtin], bots: [bots[b1].clone(), bots[b2].clone()], seed, max_minutes: minutes, custom: [teams[t1].text.clone(), teams[t2].text.clone()] }
+    Setup {
+        factions: [teams[t1].builtin, teams[t2].builtin],
+        bots: [bots[b1].clone(), bots[b2].clone()],
+        seed,
+        max_minutes: minutes,
+        custom: [teams[t1].text.clone(), teams[t2].text.clone()],
+        map: map.clone(),
+    }
 }
 
 /// Plays one match, sampling each side's economy every five seconds.
@@ -145,7 +158,7 @@ pub fn play(setup: &Setup) -> Result<(Option<u8>, f64, [SideStats; 2]), String> 
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: tools league [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--games N] [--minutes N] [--seed N] [--mirrors] [--same] [--quiet]\n       tools league --replay TEAM_A TEAM_B BOT_A BOT_B START SEED [MINUTES] [--log] [--save FILE]\n  a team is terran, zerg or a faction file; --dir takes every .toml in a folder (default data/teams)\n  --games is matches for each pairing (default 4); one bot compares the teams, two compare the bots\n  --same, with two bots: only matches where both play the same team"
+        "usage: tools league [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--games N] [--minutes N] [--seed N] [--map MAP] [--mirrors] [--same] [--quiet]\n       tools league --replay TEAM_A TEAM_B BOT_A BOT_B START SEED [MINUTES] [--map MAP] [--log] [--save FILE]\n  a team is terran, zerg or a faction file; --dir takes every .toml in a folder (default data/teams)\n  a map is a built-in map's name or a map file (its resources file beside it, ending .toml); default the demo map\n  --games is matches for each pairing (default 4); one bot compares the teams, two compare the bots\n  --same, with two bots: only matches where both play the same team"
     );
     ExitCode::FAILURE
 }
@@ -162,6 +175,8 @@ pub fn league(args: &[String]) -> ExitCode {
     // With --replay: a file to write the match to, for the game to show
     // (a match between bots is its setup, teams and all).
     let mut save: Option<String> = None;
+    // The map every match is on, as the command line gave it.
+    let mut map_arg: Option<String> = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let mut value = || it.next().cloned().unwrap_or_default();
@@ -177,18 +192,27 @@ pub fn league(args: &[String]) -> ExitCode {
             "--quiet" => quiet = true,
             "--log" => log = true,
             "--save" => save = Some(value()),
+            "--map" => map_arg = Some(value()),
             "--replay" => replay = Some((0..6).map(|_| value()).collect()),
             n if replay.is_some() && n.parse::<u32>().is_ok() => minutes = n.parse().unwrap_or(30),
             _ => return usage(),
         }
     }
+    let map = match map_arg.as_deref().map(MapChoice::from_arg) {
+        None => MapChoice::default(),
+        Some(Ok(map)) => map,
+        Some(Err(e)) => {
+            eprintln!("league: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
     if let Some(r) = replay {
         let run = || -> Result<(), String> {
             let teams = vec![load_team(&r[0])?, load_team(&r[1])?];
             let bots = vec![r[2].clone(), r[3].clone()];
             let start: u8 = r[4].parse().map_err(|_| "START is 1 or 2".to_string())?;
             let seed: u64 = r[5].parse().map_err(|_| "SEED is a number".to_string())?;
-            let setup = setup_for(&teams, &bots, (0, 1, 0, 1, start, seed), minutes);
+            let setup = setup_for(&teams, &bots, (0, 1, 0, 1, start, seed), minutes, &map);
             if let Some(file) = &save {
                 std::fs::write(file, autorts_bot::replay::Replay::of_setup(setup.clone()).to_text()).map_err(|e| format!("{file}: {e}"))?;
                 println!("saved {file}: watch it with autorts --replay {file}");
@@ -246,7 +270,7 @@ pub fn league(args: &[String]) -> ExitCode {
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(&m) = list.get(i) else { break };
-                    let setup = setup_for(&teams, &bots, m, minutes);
+                    let setup = setup_for(&teams, &bots, m, minutes, &map);
                     let t0 = Instant::now();
                     match play(&setup) {
                         Ok((winner, mins, sides)) => {
@@ -273,7 +297,7 @@ pub fn league(args: &[String]) -> ExitCode {
     }
     let mut results = results.into_inner().unwrap();
     results.sort_by_key(|r| r.seed);
-    report(&teams, &bots, &results, minutes, started.elapsed().as_secs_f64(), two && same);
+    report(&teams, &bots, &results, minutes, started.elapsed().as_secs_f64(), two && same, map_arg.as_deref());
     ExitCode::SUCCESS
 }
 
@@ -304,11 +328,12 @@ impl Tally {
     }
 }
 
-fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, real: f64, same: bool) {
+fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, real: f64, same: bool, map: Option<&str>) {
     let n = teams.len();
     let two = bots.len() == 2;
     let width = teams.iter().map(|t| t.name.len()).max().unwrap_or(6).max(6);
-    println!("{} matches, {minutes} min limit, {real:.0} s real", results.len());
+    let on = map.map_or(String::new(), |m| format!(" on the map {m},"));
+    println!("{} matches{on} {minutes} min limit, {real:.0} s real", results.len());
     if two {
         println!("{} (rows, its team) against {} (columns, its team): won-lost-stalled", bots[0], bots[1]);
     } else {
@@ -401,6 +426,10 @@ fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, rea
             println!("    from start {start}: {}-{}-{}", t.w, t.l, t.s);
         }
     }
+    // How even the map is: the wins of whoever sat at each start. (A pair of
+    // teams plays from both starts, so one team's strength doesn't lean it.)
+    let won_from = |start: u8| results.iter().filter(|r| r.winner.is_some_and(|w| (if w == 0 { r.first_start } else { 3 - r.first_start }) == start)).count();
+    println!("  by start: start 1's side won {}, start 2's side {}, {} stalled", won_from(1), won_from(2), results.iter().filter(|r| r.winner.is_none()).count());
     // How each bot ran each team's economy.
     println!("economy, by bot and team: gathered a minute, unspent on average, seconds blocked on supply, most workers, biggest army (worth), units lost");
     for (bi, bot) in bots.iter().enumerate() {
@@ -441,7 +470,8 @@ fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, rea
     // that plays it again.
     let again = |r: &Played| {
         let spec = |t: &Team| t.spec.clone();
-        format!("--replay {} {} {} {} {} {} {minutes}", spec(&teams[r.teams[0]]), spec(&teams[r.teams[1]]), bots[r.bots[0]], bots[r.bots[1]], r.first_start, r.seed)
+        let on = map.map_or(String::new(), |m| format!(" --map {m}"));
+        format!("--replay {} {} {} {} {} {} {minutes}{on}", spec(&teams[r.teams[0]]), spec(&teams[r.teams[1]]), bots[r.bots[0]], bots[r.bots[1]], r.first_start, r.seed)
     };
     let stalled: Vec<&Played> = results.iter().filter(|r| r.winner.is_none()).collect();
     for r in stalled.iter().take(40) {

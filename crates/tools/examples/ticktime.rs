@@ -1,8 +1,9 @@
 //! How long the game's thread is held each tick of a match: both bots' turns
 //! and the game's own step, as the window runs them.
 //!
-//!     ticktime "<setup line>" [--team1 FILE] [--team2 FILE] [--helpers N] [--speed X] [--list MS]
+//!     ticktime "<setup line>" [--team1 FILE] [--team2 FILE] [--map MAP] [--helpers N] [--speed X] [--list MS]
 //!
+//! `--map MAP` plays it on another map: a built-in map's name, or a map file.
 //! `--helpers N` tries the fights that are asked about ahead of time on N
 //! helper threads, as the window does. `--speed X` paces the match as the
 //! window would at X times normal speed (24 ticks a second at 1), so helper
@@ -18,12 +19,14 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut line = None;
     let (mut teams, mut helpers, mut speed, mut list) = ([None, None], 0usize, 0.0f64, f64::MAX);
+    let mut map = None;
     let mut i = 0;
     while i < args.len() {
         let value = || args.get(i + 1).unwrap_or_else(|| panic!("{} needs a value", args[i])).clone();
         match args[i].as_str() {
             "--team1" => teams[0] = Some(value()),
             "--team2" => teams[1] = Some(value()),
+            "--map" => map = Some(value()),
             "--helpers" => helpers = value().parse().expect("--helpers N"),
             "--speed" => speed = value().parse().expect("--speed X"),
             "--list" => list = value().parse().expect("--list MS"),
@@ -40,6 +43,9 @@ fn main() {
         if let Some(path) = t {
             setup.custom[i] = Some(std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}")));
         }
+    }
+    if let Some(map) = &map {
+        setup.map = autorts_bot::matches::MapChoice::from_arg(map).unwrap_or_else(|e| panic!("{e}"));
     }
     if helpers > 0 {
         autorts_bot::fight::use_helpers(helpers);

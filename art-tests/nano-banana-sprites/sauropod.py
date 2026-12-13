@@ -24,8 +24,8 @@ text ending in a 1-pixel dark outline), shown as drawn, never cut smaller (Henry
 process doesn't work"). Henry picks one, then PixelLab's eight-way turn for him to judge. That turn takes pictures
 up to TURN_MAX px (design/art.md, "What to check early"), so the sheet marks which masters fit it.
 
-    python sauropod.py draw N [GRID]       # nb-pixel draws N masters standing toward the lower right (GRID: its
-                                           # hint, default 48x48; each hint's round is named by ROUNDS)
+    python sauropod.py draw N [ROUND]      # nb-pixel draws N masters standing toward the lower right, in ROUND's
+                                           # text at its hint (ROUNDS; default g48)
     python sauropod.py cut [ROUND]         # each cut by mixels.py on its own pixel, as drawn
     python sauropod.py sheet [N=NOTE..]    # previews/sauropod_masters.png: every master that came out AT_SIZE px
                                            # across, as drawn, beside the set's and the beetles' units
@@ -66,7 +66,6 @@ POSE = ("Standing still, facing toward the lower right, so its face, its chest, 
 VIEW = ("Seen from a high three-quarter overhead view, 1-pixel dark outline. One character, nothing else: no shadow, "
         "no ground, no text.")
 GRID = "48x48"
-ROUNDS = {"g48": "48x48", "g64": "64x64", "g32": "32x32", "t96": "96x96", "t80": "80x80"}
 # Henry, of the first round: "can we make it a little bigger? g48_1 has weird resizing artifacts or something in
 # the demo btw. Also, it looks a little too simple? i think it should get a tiny more texture to match the
 # raptor?" So the texture rounds (t...) add TEXTURE to the body text, and ask at bigger hints: nb-pixel's hint is
@@ -75,6 +74,23 @@ ROUNDS = {"g48": "48x48", "g64": "64x64", "g32": "32x32", "t96": "96x96", "t80":
 # 90 px across and cut to 43 by mixels.py, which packs its shading close.
 TEXTURE = ("Its skin is rough and wrinkled like an elephant's, with fine scale marks and darker mottled patches, "
            "drawn with detailed shading.")
+# Henry, of the texture round: "these all look super garbled. something has gone wrong with the pipeline. i
+# wouldn't use image-to-image if that's what you're doing ... it only needed very slightly more texture. a
+# generation with one more shade of green on it would probably have done the trick. maybe ask for a slightly
+# different color." Every call was text only (raw/calls.jsonl), the first round's pipeline; the texture text drew
+# on a pixel of 5 raw px, mottled in the raw pictures themselves (Claude's read). So the green rounds go back to
+# the first round's text at its 48x48 hint, which drew on 10, with the hide asked in four tones of a slightly
+# different green, one more than the first round's back, side and belly (Claude's two greens, for Henry to pick).
+HIDE = ("Its skin is a dull mossy grey-green, not saturated: darker along its back, paler on its belly and "
+        "throat.")
+GREEN_HIDES = {
+    "s48": ("Its skin is a dull sage green, not saturated, shaded in four tones of green: darkest along its back, "
+            "its main sage green on its sides and legs, a lighter green lower down, and pale grey-green on its belly "
+            "and throat."),
+    "m48": ("Its skin is a dull moss green, a little warmer and yellower than sage, not saturated, shaded in four "
+            "tones of green: darkest along its back, its main moss green on its sides and legs, a lighter green "
+            "lower down, and pale yellow-green on its belly and throat."),
+}
 # How big a 4x4 stands (Claude's numbers): its footprint is 128 px; the Megabeast, the beetles' 3x3, stands 78 to
 # 96 px across, and the pterosaur, the set's 3x3 flier, flies in cells of 117 by 128. A master counts as drawn at
 # size if the bigger of its width and height came out AT_SIZE px, and only those are shown (up to 220 since
@@ -94,16 +110,22 @@ REFS = [("3x3 Megabeast", "megabeast", "beetles", "stand"), ("2x2 raptor", "rapt
         ("3x3 pterosaur flying", "pterosaur_air", "dinosaurs", "fly")]
 GROUND = (146, 124, 88, 255)
 
+assert HIDE in BODY
+# Each round: (nb-pixel's hint, the body text).
+ROUNDS = {"g48": ("48x48", BODY), "g64": ("64x64", BODY), "g32": ("32x32", BODY),
+          "t96": ("96x96", f"{BODY} {TEXTURE}"), "t80": ("80x80", f"{BODY} {TEXTURE}"),
+          **{r: ("48x48", BODY.replace(HIDE, h)) for r, h in GREEN_HIDES.items()}}
 
-def draw(n: int, grid: str = GRID) -> None:
-    """nb-pixel draws n masters at a grid hint: work/sauropod/<round>_<i>.png (ROUNDS), its raw picture in
-    raw/sauropod, then each cut by mixels.py on its own pixel."""
+
+def draw(n: int, pre: str = "g48") -> None:
+    """nb-pixel draws n masters in a round's text at its hint: work/sauropod/<round>_<i>.png (ROUNDS), its raw
+    picture in raw/sauropod, then each cut by cut_one."""
     import mixels
     env = {**os.environ, "PATH": f"{shim()}{os.pathsep}{os.environ['PATH']}"}
     RAW.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    pre = next(r for r, g in ROUNDS.items() if g == grid)
-    text = f"{BODY} {TEXTURE} {POSE} {VIEW}" if pre.startswith("t") else f"{BODY} {POSE} {VIEW}"
+    grid, body = ROUNDS[pre]
+    text = f"{body} {POSE} {VIEW}"
     i = 0
     for _ in range(n):
         i += 1
@@ -180,7 +202,7 @@ def sheet(*notes: str) -> Path:
     cw = max(im.width for _, im in cells) * S + 30
     ch = max(im.height for _, im in cells) * S + 64
     rows = -(-len(cells) // per_row)
-    out = Image.new("RGBA", (max(per_row * cw + 20, 1200), 70 + rows * ch), (60, 60, 70, 255))
+    out = Image.new("RGBA", (max(per_row * cw + 20, 1320), 70 + rows * ch), (60, 60, 70, 255))
     d = ImageDraw.Draw(out)
     font, small_font = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
     d.text((10, 8), f"The 4x4 sauropod, drawn at size: each master whose bigger side came out {AT_SIZE[0]} to "
@@ -190,7 +212,7 @@ def sheet(*notes: str) -> Path:
     for n, (s, im) in enumerate(cells):
         x, y = 10 + (n % per_row) * cw, 70 + (n // per_row) * ch
         d.rectangle((x, y, x + cw - 10, y + ch - 6), fill=GROUND)
-        hint = next((g for r, g in ROUNDS.items() if s.startswith(r + "_")), "")
+        hint = next((g for r, (g, _) in ROUNDS.items() if s.startswith(r + "_")), "")
         fits = max(im.size) <= TURN_MAX
         label = f"{s}: {im.width}x{im.height}" + (" (cut by mixels)" if s.endswith(f"_c{CUT}") else
                                                   f" (hint {hint})" if hint else "")

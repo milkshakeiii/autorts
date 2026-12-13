@@ -347,11 +347,14 @@ impl Builder {
     }
 
     /// Which bot's rules it plays by (see `level`). From level 4 the units to
-    /// choose an army from include those that only fight in another form.
+    /// choose an army from include those that only fight in another form, and
+    /// the practice fights it chooses by come out alike whichever player asks.
     pub fn set_level(&mut self, g: &Game, level: u8) {
         self.level = level;
         if level >= 4 && self.composer.is_some() {
-            self.composer = Some(crate::planner::Composer::with(g, self.player, true));
+            let mut composer = crate::planner::Composer::with(g, self.player, true);
+            composer.even = true;
+            self.composer = Some(composer);
         }
     }
 

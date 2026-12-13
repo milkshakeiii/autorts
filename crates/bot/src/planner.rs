@@ -459,12 +459,18 @@ pub fn worth(g: &Game, kind: usize) -> u32 {
 /// Found by trying it: two practice fights on open ground, with the tactical
 /// layer running this player's side.
 pub fn efficiency(base: &Game, me: u8, mine: usize, theirs: usize) -> u32 {
-    efficiency_work(base, me, mine, theirs)()
+    efficiency_work(base, me, mine, theirs, false)()
+}
+
+/// The same, from practice fights that come out alike whichever player asks
+/// (`Duel::run`): bot v4's.
+pub fn efficiency_even(base: &Game, me: u8, mine: usize, theirs: usize) -> u32 {
+    efficiency_work(base, me, mine, theirs, true)()
 }
 
 /// That, set up and still to be worked out: on any thread, since it has its
 /// two practice fights to itself.
-fn efficiency_work(base: &Game, me: u8, mine: usize, theirs: usize) -> impl FnOnce() -> u32 + Send + 'static {
+fn efficiency_work(base: &Game, me: u8, mine: usize, theirs: usize, even: bool) -> impl FnOnce() -> u32 + Send + 'static {
     let (cm, ce) = (worth(base, mine), worth(base, theirs));
     let budget = cm.max(ce).max(600);
     let (mut nm, mut ne) = ((budget / cm).clamp(1, 36), (budget / ce).clamp(1, 36));
@@ -473,7 +479,7 @@ fn efficiency_work(base: &Game, me: u8, mine: usize, theirs: usize) -> impl FnOn
     nm = (spent / cm).max(1).min(nm);
     ne = (spent / ce).max(1).min(ne);
     let (first, second) = if me == 1 { ([(mine, nm)], [(theirs, ne)]) } else { ([(theirs, ne)], [(mine, nm)]) };
-    let duels = [0, 1].map(|trial| Duel::new(base, &first, &second, me, trial, Switches::default()));
+    let duels = [0, 1].map(|trial| Duel::new(base, &first, &second, me, trial, Switches { even, ..Switches::default() }));
     move || {
         let mut sum = 0;
         for duel in duels {
@@ -579,6 +585,10 @@ pub struct Composer {
     /// trials; and whether it's supply this side is short of, not money.
     pub enemy_worth: u32,
     pub by_supply: bool,
+    /// Whether the kind-by-kind practice fights are ones that come out alike
+    /// whichever player asks (`efficiency_even`). Bot v4's are, so that the two
+    /// bots of a match between equals are told the same.
+    pub even: bool,
     /// Whether the enemy has anything that flies and fights to make. (Bot v4
     /// sets it: against a side with nothing in the air, nothing's kept to
     /// shoot up at it.)
@@ -611,7 +621,7 @@ impl Composer {
         let faction = g.player(me).faction;
         let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
         let f = Facts { g, faction, owned, forms };
-        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), asks_ahead: false, asked: BTreeMap::new(), asked_mix: BTreeMap::new(), enemy_worth: 0, by_supply: false, air_threat: true, pending: false }
+        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), asks_ahead: false, asked: BTreeMap::new(), asked_mix: BTreeMap::new(), enemy_worth: 0, by_supply: false, even: false, air_threat: true, pending: false }
     }
 
     /// The army to make against what's been seen of the enemy's (`mix`: unit kinds
@@ -656,7 +666,7 @@ impl Composer {
                         let Some(answer) = self.asked.remove(&key) else {
                             if work > 0 {
                                 work -= 1;
-                                self.asked.insert(key, ask_for(efficiency_work(g, me, c.kind, theirs)));
+                                self.asked.insert(key, ask_for(efficiency_work(g, me, c.kind, theirs, self.even)));
                             }
                             self.pending = true;
                             continue;
@@ -669,7 +679,8 @@ impl Composer {
                         work -= 1;
                     }
                 }
-                let e = *self.tried.entry(key).or_insert_with(|| efficiency(g, me, c.kind, theirs));
+                let even = self.even;
+                let e = *self.tried.entry(key).or_insert_with(|| efficiency_work(g, me, c.kind, theirs, even)());
                 eff += e as f64 / 1000.0 * w as f64 / weight as f64;
             }
             effs.push(eff);

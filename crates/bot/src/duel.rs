@@ -23,11 +23,14 @@ pub struct Switches {
     pub swap_sides: bool,
     /// The tactical layer's level (bot v3's is 3); 0, the first, unless set.
     pub level: u8,
+    /// Neither player gets a better deal than the other would (bot v4's are:
+    /// see `Duel::run`).
+    pub even: bool,
 }
 
 impl Default for Switches {
     fn default() -> Switches {
-        Switches { pull_back: true, focus: true, kite: true, swap_sides: false, level: 0 }
+        Switches { pull_back: true, focus: true, kite: true, swap_sides: false, level: 0, even: false }
     }
 }
 
@@ -81,19 +84,41 @@ impl Duel {
     }
 
     /// Fights it to the end.
+    ///
+    /// As these were fought, the two players of a match weren't told the same of
+    /// the same matchup. Player 1's units were always on the west and made
+    /// first, and the tactical layer made its small decisions on its player's
+    /// own ticks: player 2's at the start, when nobody on the field could see
+    /// yet, and six ticks on; player 1's three ticks in. Firebats against
+    /// Firebats scored 315 in 1000 for player 1's bot and 576 for player 2's,
+    /// Siege Tanks against Firebats 488 and 868. An `even` duel is the same
+    /// fight whichever player asks: whoever runs the tactical layer is on the
+    /// west and made first in an even-numbered trial, on the east and made
+    /// second in an odd one, the field sees before it starts, and the small
+    /// decisions are on the same ticks for either.
     pub fn run(self) -> DuelResult {
         let Duel { field, first, second, tactics, trial, sw } = self;
         let mut rng = Rng::new(trial * 977 + 5);
         let mut g = field.make(64, 40);
         let (wp, ep) = ((14 + rng.below(4) as i32, 16 + rng.below(9) as i32), (33 + rng.below(4) as i32, 16 + rng.below(9) as i32));
-        let (wp, ep) = if sw.swap_sides { (ep, wp) } else { (wp, ep) };
+        let even = sw.even && (tactics == 1 || tactics == 2);
+        let swap = if even { (tactics == 1) != trial.is_multiple_of(2) } else { sw.swap_sides };
+        let (wp, ep) = if swap { (ep, wp) } else { (wp, ep) };
         let mut ids = [Vec::new(), Vec::new()];
-        for (i, (side, at)) in [(&first, wp), (&second, ep)].into_iter().enumerate() {
+        let mut sides = [(0, &first, wp), (1, &second, ep)];
+        if even && swap {
+            // (The side on the west is made first.)
+            sides.reverse();
+        }
+        for (i, side, at) in sides {
             for (j, (kind, n)) in side.iter().enumerate() {
                 // Support and big units behind the front line.
                 let back = if (i == 0) == (wp.0 < ep.0) { -(j as i32) * 3 } else { j as i32 * 3 };
                 ids[i].extend(place_kind(&mut g, i as u8 + 1, *kind, *n, (at.0 + back, at.1)));
             }
+        }
+        if even {
+            g.see_now();
         }
         let health = |g: &Game, p: u8| -> i64 { g.world.units.iter().filter(|u| u.owner == p).map(|u| g.fighter(u.id).map_or(0, |f| f.hp.max(0))).sum() };
         let start = [health(&g, 1).max(1), health(&g, 2).max(1)];
@@ -109,6 +134,9 @@ impl Duel {
             t.pull_back = sw.pull_back;
             t.focus = sw.focus;
             t.kite = sw.kite;
+            if even {
+                t.skirmish_phase = Some(0);
+            }
             (intel, t, if tactics == 1 { et } else { wt })
         });
         let mut t = 0;

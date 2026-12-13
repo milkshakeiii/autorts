@@ -542,6 +542,30 @@ fn an_even_fight_tried_goes_neither_players_way() {
     assert!((ahead[0] - ahead[1]).abs() <= 24, "player 1's side came out ahead {} times and player 2's {}", ahead[0], ahead[1]);
 }
 
+/// Each player's bot is told the same of the same matchup. Bot v4 chooses its
+/// army from practice fights between one kind and another, and as those were
+/// fought the two bots of a match between equals weren't: player 1's units were
+/// always on the west and made first, and the tactical layer made its small
+/// decisions on its player's own ticks, player 2's first before anyone on the
+/// field could see. Firebats against Firebats scored 315 in 1000 for player 1's
+/// bot and 576 for player 2's; Siege Tanks against Firebats 488 and 868;
+/// Marines against Marines 481 and 582; Zerglings against Zerglings 616 and
+/// 545. (The older bots' are fought as they always were.)
+#[test]
+fn each_players_bot_is_told_the_same_of_a_matchup() {
+    use crate::planner::efficiency_even;
+    use autorts_sim::game::Game;
+    for (factions, kinds) in [([0, 0], ["marine", "firebat", "vulture", "siege_tank"]), ([1, 1], ["zergling", "hydralisk", "mutalisk", "lurker"])] {
+        let g = Game::on_demo_map(&factions);
+        for mine in kinds {
+            for theirs in kinds {
+                let told = [1, 2].map(|me| efficiency_even(&g, me, kind(&g, mine), kind(&g, theirs)));
+                assert_eq!(told[0], told[1], "{mine} against {theirs}");
+            }
+        }
+    }
+}
+
 /// A fight asked about ahead of time comes out as one tried on the spot does,
 /// with helper threads to try it on or without; and a whole match between bots
 /// that ask ahead is the same match either way. (So what's played in the

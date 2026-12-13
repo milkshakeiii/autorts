@@ -97,7 +97,7 @@ A TOML file, like the game's data in `data/`.
   - **Row 1, `hit`:** its impact, held by the spot it strikes.
   - **`flight = "straight"`:**
     - `speed`, in px a tick;
-    - `strike_height`, how far above the spot it comes down to;
+    - `strike_height`, how far above the spot it comes down to. At a flier the game lifts the strike, so the hit's spark plays at the middle of the flier's flying picture, not over its shadow (*Claude's choice*, 2026-12-12; a beam ends there too);
     - `turns = true`: the shot frames are headings, clockwise from pointing east. One frame serves every heading.
     - The hit plays a frame every `ticks_per_frame` ticks.
   - **`flight = "lobbed"`:**

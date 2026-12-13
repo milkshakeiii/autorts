@@ -388,6 +388,18 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
   - **Read back from the sheets,** firing at eight 1x1 beetles round it, each in the next team colour: [`pterosaur_pulse_facings.gif`](../art-tests/nano-banana-sprites/previews/pterosaur_pulse_facings.gif). The whole sheet on a grid: [`sheet_pterosaur_air.png`](../art-tests/nano-banana-sprites/previews/sheet_pterosaur_air.png).
   - **Not in the game yet:** the sim reads only the beetle set's manifests, and the game draws no bursts or pairs yet.
   - **Henry**, of its colours and its bolts in every facing: "They pass". So the pterosaur's sheet is whole.
+- **The 4x4 sauropod** (2026-12-12; Henry: "let's begin work on the 4x4 dinosaur", on its own branch and PR "to avoid any overlapping work"). His picks, of Claude's options:
+  - **Body:** "Brachiosaurus": its neck raised high like a giraffe's, front legs longer than its hind legs, a short tail. *Claude's reason for offering it first:* PixelLab's turn takes pictures up to 128 px, a 4x4's footprint, and of the sauropods it fits a square picture best.
+  - **Team colour:** "Neck band", a broad band painted round the base of its neck.
+  - **Rockets** (his "4x4 dual rocket launchers on like a big harness"): "Twin pods on its back", two box launchers side by side on a saddle frame over its shoulders, tubes angled forward and up.
+  - **Hide as drawn:** "Mossy grey-green", a dull grey-green back and a paler belly.
+  - **Claude's text with them** ([`sauropod.py`](../art-tests/nano-banana-sprites/sauropod.py)):
+    - exactly four thick pillar-like legs, its back sloping down from its shoulders to its hips;
+    - a small head, mouth closed, small eyes and no expression, as for the other dinosaurs;
+    - the hide dull, not saturated, so the team mask finds only the band;
+    - the harness and the launchers' casings the set's dark reddish-brown (main colour 2 is the harness and the weapons' casings), the tubes' mouths black;
+    - the band saturated blue, the one blue on it.
+  - **Drawn at size,** as the ostrich and the pterosaur were: masters whose bigger side came out 88 to 176 px are shown as drawn, each marked if it fits PixelLab's 128 px turn (*Claude's numbers*: the Megabeast, the beetles' 3x3, stands 95 px across, and the pterosaur flies in cells of 117 by 128).
 - **What to check early** (*Claude's notes*):
   - **The 4x4's canvas.** A 4x4's footprint is 128 px, and the sauropod's neck and tail run well past it. PixelLab's single-image turn takes canvases up to 128 px, and the Megabeast's animations already came out up to 180 by 132.
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.

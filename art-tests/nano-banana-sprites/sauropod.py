@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""The 4x4 sauropod: the dinosaur set's biggest unit (design/art.md, "A dinosaur skin set").
+
+Henry, 2026-12-09, of the set's five units: the 4x4 "the sauropod"; of the set, "Harness, no riders" and "1 skin,
+2 gear" (main colour 1 its hide, main colour 2 its harness and weapons' casings, the team colour a band); of its
+ranged attack, "4x4 dual rocket launchers on like a big harness". Asked how it should look (2026-12-12), he picked,
+of Claude's options: "Brachiosaurus" (its neck raised high like a giraffe's, front legs longer than its hind legs,
+a short tail, so it fits a square picture best), a "Neck band" for the team colour, "Twin pods on its back" (two
+box launchers side by side on a saddle frame over its shoulders, tubes angled forward and up) and a "Mossy
+grey-green" hide as drawn.
+
+So, Claude's text for it:
+
+- exactly four legs, thick and pillar-like, the front ones longer, its back sloping down to its hips;
+- the head small, mouth closed, small eyes and no expression, as the raptor's, the ostrich's and the pterosaur's
+  picks were asked for;
+- the hide a dull grey-green, not saturated, so the team mask finds only the band (check.team_mask);
+- the harness and the launchers' casings dark reddish-brown, the set's gear colour, so their colour regions part
+  from the hide (sheets.py finds them by colour), the tubes' mouths black;
+- the band saturated pure blue, the one blue on it.
+
+The route is the ostrich's and the pterosaur's: masters drawn with Henry's nb-pixel in the beetles' recipe (the
+text ending in a 1-pixel dark outline), shown as drawn, never cut smaller (Henry, of the ostrich's: "the resizing
+process doesn't work"). Henry picks one, then PixelLab's eight-way turn for him to judge. That turn takes pictures
+up to TURN_MAX px (design/art.md, "What to check early"), so the sheet marks which masters fit it.
+
+    python sauropod.py draw N [GRID]       # nb-pixel draws N masters standing toward the lower right (GRID: its
+                                           # hint, default 48x48; each hint's round is named by ROUNDS)
+    python sauropod.py cut [ROUND]         # each cut by mixels.py on its own pixel, as drawn
+    python sauropod.py sheet [N=NOTE..]    # previews/sauropod_masters.png: every master that came out AT_SIZE px
+                                           # across, as drawn, beside the set's and the beetles' units
+
+nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano Banana budget
+(gen.py).
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+from side_masters import NB_PIXEL, shim
+
+HERE = Path(__file__).resolve().parent
+RAW = HERE / "raw" / "sauropod"
+OUT = HERE / "work" / "sauropod"
+
+BODY = ("a Brachiosaurus, a giant long-necked sauropod dinosaur. Its very long thick neck rises steeply upward, "
+        "like a giraffe's, to a small head with a low rounded bony crest over its nostrils. Its front legs are "
+        "longer than its hind legs, so its back slopes down from its high shoulders to its hips. Four thick "
+        "pillar-like legs with round elephant-like feet, and a short thick tapering tail. Realistic dinosaur "
+        "proportions: small eyes; its mouth is closed and it has no expression, a serious, realistic animal, not a "
+        "cartoon character. It has exactly four legs. Its skin is a dull mossy grey-green, not saturated: darker "
+        "along its back, paler on its belly and throat. It wears a big dark reddish-brown leather harness: broad "
+        "straps around its chest and belly holding a saddle frame over its shoulders, which carries two box-shaped "
+        "rocket launcher pods side by side on its back, their casings the same dark reddish-brown as the harness, "
+        "each with a grid of round black rocket tubes pointing forward and up. Team-colour part: a broad band "
+        "painted saturated pure blue around the base of its neck; no other blue anywhere.")
+POSE = ("Standing still, facing toward the lower right, so its face, its chest, its right side and its right legs "
+        "are seen, its long neck raised high, its short tail out behind it to the upper left. All four feet on the "
+        "ground.")
+# The beetles', the raptor's, the ostrich's and the pterosaur's recipe (ostrich.py VIEW).
+VIEW = ("Seen from a high three-quarter overhead view, 1-pixel dark outline. One character, nothing else: no shadow, "
+        "no ground, no text.")
+GRID = "48x48"
+ROUNDS = {"g48": "48x48", "g64": "64x64", "g32": "32x32"}
+# How big a 4x4 stands (Claude's numbers): its footprint is 128 px; the Megabeast, the beetles' 3x3, stands 78 to
+# 96 px across, and the pterosaur, the set's 3x3 flier, flies in cells of 117 by 128. A master counts as drawn at
+# size if the bigger of its width and height came out AT_SIZE px, and only those are shown.
+AT_SIZE = (88, 176)
+# The biggest picture PixelLab's single-image turn takes (design/art.md, "What to check early").
+TURN_MAX = 128
+# The other units, standing (or flying) facing south-east, for size: (name, unit, set, row key).
+REFS = [("3x3 Megabeast", "megabeast", "beetles", "stand"), ("2x2 raptor", "raptor", "dinosaurs", "stand"),
+        ("3x3 pterosaur flying", "pterosaur_air", "dinosaurs", "fly")]
+GROUND = (146, 124, 88, 255)
+
+
+def draw(n: int, grid: str = GRID) -> None:
+    """nb-pixel draws n masters at a grid hint: work/sauropod/<round>_<i>.png (ROUNDS), its raw picture in
+    raw/sauropod, then each cut by mixels.py on its own pixel."""
+    import mixels
+    env = {**os.environ, "PATH": f"{shim()}{os.pathsep}{os.environ['PATH']}"}
+    RAW.mkdir(parents=True, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    text = f"{BODY} {POSE} {VIEW}"
+    pre = next(r for r, g in ROUNDS.items() if g == grid)
+    i = 0
+    for _ in range(n):
+        i += 1
+        while (OUT / f"{pre}_{i}.png").exists():
+            i += 1
+        stem = f"{pre}_{i}"
+        cmd = [sys.executable, str(NB_PIXEL), "generate", text, "--grid-hint", grid,
+               "--pad", "0", "--keep-raw", str(RAW / f"{stem}.jpg"), "-o", str(OUT / f"{stem}.png"), "--json"]
+        r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+        if r.returncode == 0:
+            m = mixels.extract(RAW / f"{stem}.jpg")
+            m["sprite"].save(OUT / f"{stem}.png")
+            print(f"{stem}: pixel {m['pixel']:.2f}, {m['sprite'].size[0]}x{m['sprite'].size[1]}", flush=True)
+        else:
+            print(stem, r.returncode, (r.stdout or "")[-300:], (r.stderr or "")[-300:], flush=True)
+
+
+def stems(pre: str) -> list[str]:
+    return [p.stem for p in sorted(OUT.glob(f"{pre}_[0-9]*.png"), key=lambda p: int(p.stem.split("_")[1]))
+            if p.stem.count("_") == 1]
+
+
+def cut(pre: str = "") -> None:
+    """Each master (of a round, or of every round) cut by mixels.py from its raw picture on its own pixel:
+    work/sauropod/<round>_<i>.png."""
+    import mixels
+    for p in ([pre] if pre else list(ROUNDS)):
+        for s in stems(p):
+            r = mixels.extract(RAW / f"{s}.jpg")
+            r["sprite"].save(OUT / f"{s}.png")
+            print(f"{s}: pixel {r['pixel']:.2f}, {r['sprite'].size[0]}x{r['sprite'].size[1]}", flush=True)
+
+
+def ref(unit: str, set_: str, key: str) -> Image.Image:
+    import beam_raptor as B
+    s, m = B.sheet(unit, set_)
+    f = B.cell(s, m, m[key]["row"] + B.FACINGS.index("SE"), 0)
+    im = Image.fromarray(f)
+    return im.crop(im.getbbox())
+
+
+def sheet(*notes: str) -> Path:
+    """Every master, of every round, whose bigger side came out AT_SIZE px, as drawn at x2 on the ground, each
+    marked if it fits PixelLab's turn (TURN_MAX), beside the beetles' Megabeast, the set's raptor and its
+    pterosaur flying, at x2, with its note (STEM=NOTE)."""
+    S, per_row = 2, 4
+    note = dict((a.split("=", 1) + [""])[:2] for a in notes)
+
+    def crop(p: Path) -> Image.Image:
+        im = Image.open(p).convert("RGBA")
+        return im.crop(im.getbbox())
+    every = [(s, crop(OUT / f"{s}.png")) for pre in ROUNDS for s in stems(pre)]
+    picks = [(s, im) for s, im in every if AT_SIZE[0] <= max(im.size) <= AT_SIZE[1]]
+    refs = [(name, ref(*r)) for name, *r in REFS]
+    cells = picks + refs
+    cw = max(im.width for _, im in cells) * S + 30
+    ch = max(im.height for _, im in cells) * S + 64
+    rows = -(-len(cells) // per_row)
+    out = Image.new("RGBA", (max(per_row * cw + 20, 1080), 70 + rows * ch), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small_font = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
+    d.text((10, 8), f"The 4x4 sauropod, drawn at size: each master whose bigger side came out {AT_SIZE[0]} to "
+           f"{AT_SIZE[1]} px, as drawn, x{S}. Not resampled. Green: fits PixelLab's {TURN_MAX} px turn.",
+           fill="white", font=font)
+    d.text((10, 36), "Last, for size: the 3x3 Megabeast and the 2x2 raptor standing, and the 3x3 pterosaur flying, "
+           "facing south-east.", fill="white", font=font)
+    for n, (s, im) in enumerate(cells):
+        x, y = 10 + (n % per_row) * cw, 70 + (n // per_row) * ch
+        d.rectangle((x, y, x + cw - 10, y + ch - 6), fill=GROUND)
+        hint = next((g for r, g in ROUNDS.items() if s.startswith(r + "_")), "")
+        fits = max(im.size) <= TURN_MAX
+        label = f"{s}: {im.width}x{im.height}" + (f" (hint {hint})" if hint else "")
+        d.text((x + 6, y + 4), label, fill=((120, 255, 120) if fits and hint else "white"), font=small_font)
+        d.text((x + 6, y + 24), note.get(s, "") or ("" if fits or not hint else f"over {TURN_MAX} px"),
+               fill=(255, 230, 0), font=small_font)
+        out.alpha_composite(im.resize((im.width * S, im.height * S), Image.NEAREST),
+                            (x + 10, y + ch - 14 - im.height * S))
+    path = HERE / "previews" / "sauropod_masters.png"
+    out.save(path)
+    print(path, out.size, [(s, im.size) for s, im in picks], "not shown:",
+          [(s, im.size) for s, im in every if (s, im) not in picks])
+    return path
+
+
+if __name__ == "__main__":
+    cmd, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
+    if cmd == "draw":
+        draw(int(args[0]), *args[1:])
+    elif cmd == "cut":
+        cut(*args)
+    elif cmd == "sheet":
+        sheet(*args)
+    else:
+        print(__doc__)

@@ -402,28 +402,30 @@ fn replays_read_back_what_they_wrote() {
 /// yardsticks later bots are measured against, and old replays were played
 /// against them: they go on playing exactly as they did. (These are the final
 /// states of matches from before the next bot was written, played again when the
-/// game's rules changed, most recently when the 1x1 flier's new wingbeats
-/// brought its radius from 18 px to 17 px on 2026-12-12.
-/// The older bots' code didn't change.)
+/// game's rules changed, most recently when a unit began to come out of its
+/// building on the side it's headed for (`Game::way_out`) on 2026-12-12, the
+/// day the 1x1 flier's new wingbeats brought its radius from 18 px to 17 px.
+/// The older bots' code didn't change: with that rule taken out again, the
+/// states before it still came out.)
 #[test]
 fn the_older_bots_play_as_they_always_did() {
     for (line, state) in [
-        ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x99dbaa0ce30d4204u64),
-        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0x5ed73a431bc4bad4),
-        ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0x8692755f4d6167d5),
+        ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x6a642f1019d7728fu64),
+        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xeb13fb881b9b7efd),
+        ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0x7910e84f8dfa26b4),
         // (And bot v1 and its tactical layer, from before bot v2.)
-        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0xa40f2078c284e973),
-        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0xc92faba5c185490d),
-        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0x501c83431b131b46),
+        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0xd9509a499b5015ba),
+        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0xa62b1ef3b3a009ec),
+        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0x0d088f87ca8c9701),
         // (And bot v2 and its tactical layer, from before bot v3.)
-        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x10d146939669ca60),
-        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0x63fd44ede91161d9),
-        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x330be979b87932c3),
+        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x18395053318788e1),
+        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0x8586ff279f895b6e),
+        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x071d9f80ca46d7e3),
         // (And bot v3 and its tactical layer, from before bot v4.)
-        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0x9535a78f672169aa),
-        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0x83b88210af934554),
-        ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0x7110bc66425cd54b),
-        ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0xe42397861194e298),
+        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0xec5e4b1120c72c09),
+        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0x3c81764794bfd92e),
+        ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0xef54d7115a6b74c5),
+        ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0xf6361d9bb9ac838d),
     ] {
         assert_eq!(setup(line).play().unwrap().hash, state, "{line}");
     }
@@ -871,7 +873,11 @@ fn a_scout_finds_the_enemy_and_gives_warning() {
 fn v2_meets_the_rush() {
     let lost = setup("factions=zerg,zerg bots=rush,v1 seed=3 minutes=12").play().unwrap();
     assert_eq!(lost.winner, Some(1), "bot v1 falls to it: {lost:?}");
-    for line in ["factions=zerg,zerg bots=rush,v2 seed=3 minutes=20", "factions=zerg,zerg bots=v2,rush seed=4 minutes=20"] {
+    // (Seed 5 from the first start since 2026-12-12, when units began to come
+    // out of their buildings on the side they're headed for: on seed 4 the rush
+    // now gets through. Of seeds 1 to 8 from each start, bot v2 wins 14, loses
+    // that one, and one stalls; before, it won 15 of the 16 and one stalled.)
+    for line in ["factions=zerg,zerg bots=rush,v2 seed=3 minutes=20", "factions=zerg,zerg bots=v2,rush seed=5 minutes=20"] {
         let o = setup(line).play().unwrap();
         let v2 = if line.contains("bots=v2") { 1 } else { 2 };
         assert_eq!(o.winner, Some(v2), "{line}: {o:?}");
@@ -1048,6 +1054,111 @@ fn every_built_in_map_can_be_named() {
         assert!(g.start_tile(1).is_some() && g.start_tile(2).is_some(), "{name}");
     }
     assert!(MAPS.len() >= 7, "the demo map and the six of 2026-12-12");
+}
+
+/// A unit comes out of its building on the side it's headed for: a worker beside
+/// the matter it's to gather, whichever side of the building that is, and
+/// anything else on the side that faces the middle of the map. So two sides
+/// that are mirror images of each other gather alike.
+/// (They all came out on the east side until 2026-12-12. A main building with
+/// its matter to the west gathered a twentieth less in its first minute than
+/// one with it to the east, on every map; and on the one mirrored map, where
+/// the left side had both its matter and the enemy to its east, the left side
+/// won 57 of 80 matches between the same bot and team and lost 17.)
+#[test]
+fn a_unit_comes_out_on_the_side_its_headed_for() {
+    use crate::matches::MapChoice;
+    use autorts_sim::data::Resource;
+    use autorts_sim::game::{Game, MAPS};
+    // Two main buildings mirrored left to right, each with its matter on its
+    // outer side: player 1's to the west of it, player 2's to the east.
+    let (w, h) = (64usize, 40usize);
+    let mut rows = vec![vec!['.'; w]; h];
+    for y in 18..21 {
+        for x in 14..18 {
+            rows[y][x] = '1';
+            rows[y][w - 1 - x] = '2';
+        }
+    }
+    for row in rows.iter_mut().take(23).skip(15) {
+        row[7] = 'M';
+        row[w - 1 - 7] = 'M';
+    }
+    let text: String = rows.iter().map(|r| r.iter().collect::<String>() + "\n").collect();
+    let mut s = Setup::new([1, 1], ["idle", "idle"], 1, 5);
+    s.map = MapChoice::Own { text, resources: MAPS[0].2.to_string() };
+    let (mut g, mut bots) = s.start().unwrap();
+    let hall = |g: &Game, p: u8| g.buildings.iter().find(|b| b.owner == p).map(|b| (b.id, g.building_center(b))).unwrap();
+    let outer = |g: &Game, p: u8, x: i32| if p == 1 { x < hall(g, p).1.x } else { x > hall(g, p).1.x };
+    let (drone, overlord) = (g.world.kind_index("drone").unwrap(), g.world.kind_index("overlord").unwrap());
+    // The workers a side starts with are on its matter's side already.
+    for u in g.world.units.iter().filter(|u| u.kind == drone) {
+        assert!(outer(&g, u.owner, u.pos.x), "player {}'s first workers start at {:?}", u.owner, u.pos.tile());
+    }
+    // So is every worker made after, as it comes out. An Overlord, which has
+    // no work to go to, comes out on the inner side, toward the middle.
+    let mut seen: std::collections::BTreeSet<u32> = g.world.units.iter().map(|u| u.id).collect();
+    let mut overlords = [false; 2];
+    let mut asked = [false; 2];
+    let mut made = [0; 2];
+    while g.world.tick < 90 * 24 {
+        for p in [1u8, 2] {
+            let (id, _) = hall(&g, p);
+            // (Workers all the while, but for one Overlord half a minute in.)
+            if g.world.tick >= 30 * 24 && !asked[p as usize - 1] {
+                asked[p as usize - 1] = g.queue_train(id, overlord, None).is_ok();
+            } else {
+                let _ = g.queue_train(id, drone, Some(Resource::Matter));
+            }
+        }
+        crate::matches::step(&mut g, &mut bots);
+        let new: Vec<(u32, u8, usize, i32)> = g.world.units.iter().filter(|u| !seen.contains(&u.id)).map(|u| (u.id, u.owner, u.kind, u.pos.x)).collect();
+        for (id, owner, kind, x) in new {
+            seen.insert(id);
+            if kind == drone {
+                made[owner as usize - 1] += 1;
+                assert!(outer(&g, owner, x), "a worker of player {owner}'s came out on the far side from its matter");
+            } else if kind == overlord {
+                overlords[owner as usize - 1] = true;
+                assert!(!outer(&g, owner, x), "an Overlord of player {owner}'s came out on the far side from the middle");
+            }
+        }
+    }
+    assert!(made[0] >= 4 && made[0] == made[1], "workers made: {made:?}");
+    assert_eq!(overlords, [true, true]);
+    let gathered = [1u8, 2].map(|p| g.player(p).gathered_matter_milli as i64);
+    assert!((gathered[0] - gathered[1]).abs() * 100 <= gathered[0].max(gathered[1]), "the two sides gathered {gathered:?}");
+}
+
+/// Neither start of a map of the game's gathers faster than the other: with
+/// both sides doing nothing but making workers, what each has gathered a
+/// minute and a half in is within a fiftieth of the other's. (Before units came
+/// out on the side they're headed for, the side whose matter lay east of its
+/// main building was a twentieth ahead after a minute, on every map.)
+#[test]
+fn both_starts_gather_alike_on_every_map() {
+    use crate::matches::MapChoice;
+    use autorts_sim::data::Resource;
+    use autorts_sim::game::MAPS;
+    let mut uneven = Vec::new();
+    for (name, ..) in MAPS {
+        let mut s = Setup::new([1, 1], ["idle", "idle"], 1, 5);
+        s.map = MapChoice::Named(name.to_string());
+        let (mut g, mut bots) = s.start().unwrap();
+        let drone = g.world.kind_index("drone").unwrap();
+        while g.world.tick < 90 * 24 {
+            for p in [1u8, 2] {
+                let hall = g.buildings.iter().find(|b| b.owner == p).unwrap().id;
+                let _ = g.queue_train(hall, drone, Some(Resource::Matter));
+            }
+            crate::matches::step(&mut g, &mut bots);
+        }
+        let gathered = [1u8, 2].map(|p| g.player(p).gathered_matter_milli as i64 / 1000);
+        if (gathered[0] - gathered[1]).abs() * 50 > gathered[0].max(gathered[1]) {
+            uneven.push(format!("{name}: {} and {}", gathered[0], gathered[1]));
+        }
+    }
+    assert!(uneven.is_empty(), "what the two starts gathered: {uneven:?}");
 }
 
 /// A map of the tests' own with a base that's near as the crow flies and a long

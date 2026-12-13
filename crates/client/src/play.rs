@@ -1833,7 +1833,9 @@ mod tests {
         let mut refinery = false;
         for _ in 0..240 {
             p.wait(1);
-            let m = p.play.game.player(1).matter();
+            // (What the screen shows: the matter not yet promised to a building
+            // a worker is on its way to start.)
+            let m = p.play.game.spendable(1).0;
             if !depot && m >= 100 && queued >= 4 {
                 p.right_click();
                 p.click_button(Action::Place(p.kind("supply_depot")));

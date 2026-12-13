@@ -575,11 +575,13 @@ impl Game {
             }
         }
         let center = main.and_then(|b| self.building(b)).map(|b| self.building_center(b)).unwrap_or(Pos::tile_center(sx, sy));
+        let main_index = main.and_then(|b| self.building_index(b));
         for k in 0..self.units.len() {
             if self.units[k].faction != fi {
                 continue;
             }
             for _ in 0..self.units[k].start_count {
+                let center = main_index.map_or(center, |bi| self.way_out(bi, k, (!self.units[k].gather.is_empty()).then_some(Resource::Matter)));
                 let id_u = self.world.spawn(k, id, center);
                 self.player_mut(id).supply_used2 += self.units[k].supply2;
                 if !self.units[k].gather.is_empty() {
@@ -1056,7 +1058,7 @@ impl Game {
             for job in finished {
                 match job {
                     Job::Train { kind: uk, gather } => {
-                        let center = self.building_center(&self.buildings[bi]);
+                        let center = self.way_out(bi, uk, gather);
                         let uid = self.world.spawn(uk, owner, center);
                         if let Some(r) = gather {
                             self.jobs.insert(uid, r);
@@ -1232,6 +1234,44 @@ impl Game {
                 self.tasks.insert(id, Task::Idle);
             }
         }
+    }
+
+    /// Where a unit made in a building comes out: the open tile beside the
+    /// building that's nearest where it's headed. A worker with a job is headed
+    /// for the nearest of that resource; anything else, for the middle of the
+    /// map. (They all came out on the east side once, whichever side their work
+    /// was: a main building with its matter to the west gathered a twentieth
+    /// less in its first minute than one with it to the east.)
+    fn way_out(&self, bi: usize, kind: usize, gather: Option<Resource>) -> Pos {
+        let b = &self.buildings[bi];
+        let k = &self.building_kinds[b.kind];
+        let center = self.building_center(b);
+        let layer = &self.world.layers[self.world.kinds[kind].layer];
+        let map = &self.world.map;
+        let middle = Pos::new(map.width() as i32 * TILE / 2, map.height() as i32 * TILE / 2);
+        let toward = gather
+            .and_then(|r| {
+                self.nodes
+                    .iter()
+                    .filter(|n| n.resource == r && n.remaining_milli > 0)
+                    .map(|n| Pos::new(n.rect.0 * TILE + n.rect.2 * TILE / 2, n.rect.1 * TILE + n.rect.3 * TILE / 2))
+                    .min_by_key(|c| c.dist(center))
+            })
+            .unwrap_or(middle);
+        let mut best: Option<((i64, i64), Pos)> = None;
+        for ty in b.y - 1..=b.y + k.h {
+            for tx in b.x - 1..=b.x + k.w {
+                let beside = tx < b.x || tx >= b.x + k.w || ty < b.y || ty >= b.y + k.h;
+                if beside && layer.open(tx, ty) {
+                    let p = Pos::tile_center(tx, ty);
+                    let d = (p.dist(toward), p.dist(middle));
+                    if best.is_none_or(|(bd, _)| d < bd) {
+                        best = Some((d, p));
+                    }
+                }
+            }
+        }
+        best.map_or(center, |(_, p)| p)
     }
 
     /// The best node (index) for a worker to gather a resource from, if any.

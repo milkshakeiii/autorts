@@ -10,6 +10,8 @@ are better than the rest though"; of the plods from text: "no", then "Actually, 
     python rig_sauropod.py gait            # previews/sauropod_rig_gait.gif: the gait over each picture, 8 facings
     python rig_sauropod.py check           # Claude's measures of the rig: hidden joints, how far each part moves
     python rig_sauropod.py animate DIR..   # PixelLab's skeleton call: 8 walk frames a facing (3 generations each)
+    python rig_sauropod.py drawn           # previews/sauropod_rig_walk.gif: the drawn walk, eight facings
+    python rig_sauropod.py strip [DIR ..]  # previews/sauropod_rig_walk_frames.png: the drawn frames over the rig
 
 The standing pictures are raw/pixellab/sauropod/stance (anim_sauropod.py stance), 128 px square; the west side is the
 east side mirrored.
@@ -396,7 +398,66 @@ def animate(directions: list[str], seed: int = 1) -> None:
         print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
 
 
+def drawn(d: str, folder: str = "") -> list[Image.Image]:
+    """The walk's frames as drawn facing d (the west side flipped from the east side's)."""
+    src = MIRROR.get(d, d)
+    base = OUT / (folder or "") / src if folder else OUT / src
+    fr = [Image.open(base / f"walk_{k}.png").convert("RGBA") for k in range(FRAMES)]
+    return [f.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for f in fr] if d in MIRROR else fr
+
+
+def drawn_gif(scale: int = 2, hold: int = 5, plays: int = 3) -> Path:
+    """previews/sauropod_rig_walk.gif: the walk drawn from the rig in all eight facings, each from its standing
+    picture held `hold` frames, then `plays` loops; beside it, smaller, the rig's figure for the same frame."""
+    import check as ck
+    font = ImageFont.truetype("arial.ttf", 15)
+    dirs = [d for d in DIRS8 if (OUT / MIRROR.get(d, d) / "walk_0.png").exists()]
+    w = CANVAS * scale
+    seq = [None] * hold + list(range(FRAMES)) * plays
+    out = []
+    for k in seq:
+        sheet = Image.new("RGB", (4 * (w + 6) + 6, 2 * (w + 26) + 34), (30, 30, 30))
+        dr = ImageDraw.Draw(sheet)
+        dr.text((6, 6), f"4x4 sauropod: the walk drawn from the rig, {'standing' if k is None else f'frame {k + 1}'}"
+                        f". x{scale}, 10 fps", fill=(240, 240, 240), font=font)
+        for i, d in enumerate(dirs):
+            x0, y0 = 6 + (i % 4) * (w + 6), 34 + (i // 4) * (w + 26)
+            dr.text((x0 + 2, y0 + 2), d + (" (flipped)" if d in MIRROR else ""), fill=(200, 200, 160), font=font)
+            cell = Image.new("RGBA", (CANVAS, CANVAS), ck.GROUND)
+            if k is None:
+                im = picture(MIRROR.get(d, d))
+                im = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if d in MIRROR else im
+            else:
+                im = drawn(d)[k]
+            cell.alpha_composite(im)
+            sheet.paste(cell.resize((w, w), Image.NEAREST).convert("RGB"), (x0, y0 + 20))
+        out.append(sheet)
+    p = HERE / "previews" / "sauropod_rig_walk.gif"
+    ck.save_gif(out, p, 1000 // ck.FPS)
+    print(p, out[0].size, len(out))
+    return p
+
+
+def strip(dirs: list[str] | None = None, scale: int = 2) -> Path:
+    """previews/sauropod_rig_walk_frames.png: each drawn facing's standing picture and its 8 frames in a row, the
+    rig's figure under each (Claude's check of the drawn frames against the rig)."""
+    dirs = dirs or [d for d in DIRS5 if (OUT / d / "walk_0.png").exists()]
+    w = CANVAS * scale
+    out = Image.new("RGBA", (9 * w, 2 * w * len(dirs)), (30, 30, 30, 255))
+    for r, d in enumerate(dirs):
+        fr = [picture(d)] + drawn(d)
+        for i, f in enumerate(fr):
+            cell = Image.new("RGBA", (CANVAS, CANVAS), (150, 125, 90, 255))
+            cell.alpha_composite(f)
+            out.alpha_composite(cell.resize((w, w), Image.NEAREST), (i * w, 2 * r * w))
+            out.alpha_composite(figure(d, None if i == 0 else i - 1, scale, faint=0.4), (i * w, (2 * r + 1) * w))
+    p = HERE / "previews" / "sauropod_rig_walk_frames.png"
+    out.save(p)
+    print(p, out.size)
+    return p
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     {"rest": rest_sheet, "gait": gait_gif, "check": check,
-     "animate": lambda: animate(sys.argv[2:] or DIRS5)}.get(cmd, lambda: print(__doc__))()
+     "animate": lambda: animate(sys.argv[2:] or DIRS5), "drawn": drawn_gif, "strip": lambda: strip(sys.argv[2:] or None)}.get(cmd, lambda: print(__doc__))()

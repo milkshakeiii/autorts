@@ -42,7 +42,7 @@ use crate::planner::worth;
 
 const T: i64 = TILE as i64;
 /// How often the small decisions are made, in ticks.
-const MICRO_EVERY: u64 = 6;
+pub(crate) const MICRO_EVERY: u64 = 6;
 /// From level 4, how well a fight at home has to come out for the army to
 /// count as enough: the enemy has to lose at least this much for every 100
 /// this side does.
@@ -292,6 +292,10 @@ pub struct Tactics {
     /// Whether fights are tried out before they're taken, and while they go on
     /// (see `fight`). Off for bot v0, which goes by adding up strengths.
     pub sim: bool,
+    /// Which ticks `skirmish` makes its small decisions on, when they aren't its
+    /// player's own: bot v4's tried fights put both their sides on the same ones
+    /// (see `fight::Trial::run`).
+    pub skirmish_phase: Option<u64>,
     /// Where the attack is headed: the middle of a group of enemy buildings.
     target: Option<Pos>,
     /// When to think about fights again.
@@ -537,6 +541,7 @@ impl Tactics {
             workers_wait: 0,
             rng,
             sim: false,
+            skirmish_phase: None,
             target: None,
             next_think: 0,
             committed: false,
@@ -714,7 +719,7 @@ impl Tactics {
     /// `objective`, with only the small decisions made.
     pub fn skirmish(&mut self, g: &mut Game, intel: &mut Intel, objective: Pos) {
         let tick = g.world.tick;
-        if !(tick + self.me as u64 * 3).is_multiple_of(MICRO_EVERY) {
+        if !(tick + self.skirmish_phase.unwrap_or(self.me as u64 * 3)).is_multiple_of(MICRO_EVERY) {
             return;
         }
         self.mode = Mode::Attack;

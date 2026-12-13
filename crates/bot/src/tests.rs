@@ -494,6 +494,54 @@ fn a_fight_tried_first_says_how_it_would_go() {
     assert!(p.mine_lost == 0 && p.theirs_lost > 0, "{p:?}");
 }
 
+/// An even fight that bot v4 tries out goes neither player's way. It did: each
+/// side of a tried fight made its small decisions on its player's own ticks of
+/// a clock that started at nought, on a field nobody could see until its first
+/// step, so player 1's side always had its eyes open first. Six Siege Tanks a
+/// side from six tiles apart, in 40 places, each place tried with player 1 on
+/// the west and on the east, and asked about by each player: player 1's side
+/// came out ahead 160 times in 160. (Now 72 times each, with 16 level.)
+#[test]
+fn an_even_fight_tried_goes_neither_players_way() {
+    use crate::fight::{Side, SimUnit, predict, try_fights_at};
+    use autorts_sim::game::Game;
+    use autorts_sim::rng::Rng;
+    use autorts_sim::terrain::{Pos, TILE};
+
+    let g = Game::on_demo_map(&[0, 1]);
+    try_fights_at(4);
+    let tank = kind(&g, "siege_tank");
+    // Six tanks in a block, and the same block mirrored for the other side.
+    let block = |at: (i32, i32), mirrored: bool| {
+        let mut s = Side::default();
+        for i in 0..6 {
+            let dx = (i % 4) * TILE * 3 / 4;
+            s.units.push(SimUnit { kind: tank, pos: Pos::new(at.0 * TILE + if mirrored { -dx } else { dx }, at.1 * TILE + (i / 4) * TILE * 3 / 4), hp: g.max_hp(tank) });
+        }
+        s
+    };
+    let mut ahead = [0i32; 2];
+    for place in 0..40u64 {
+        let mut rng = Rng::new(place * 977 + 5);
+        let west = (20 + rng.below(3) as i32, 18 + rng.below(5) as i32);
+        let east = (west.0 + 6 + rng.below(3) as i32, 18 + rng.below(5) as i32);
+        let (w, e) = (block(west, true), block(east, false));
+        for (first, second) in [(&w, &e), (&e, &w)] {
+            for asker in [1u8, 2] {
+                let p = if asker == 1 { predict(&g, 1, first, second, 30, true) } else { predict(&g, 2, second, first, 30, true) };
+                let (lost_1, lost_2) = if asker == 1 { (p.mine_lost, p.theirs_lost) } else { (p.theirs_lost, p.mine_lost) };
+                if lost_1 < lost_2 {
+                    ahead[0] += 1;
+                } else if lost_2 < lost_1 {
+                    ahead[1] += 1;
+                }
+            }
+        }
+    }
+    println!("player 1's side came out ahead {} times, player 2's {}", ahead[0], ahead[1]);
+    assert!((ahead[0] - ahead[1]).abs() <= 24, "player 1's side came out ahead {} times and player 2's {}", ahead[0], ahead[1]);
+}
+
 /// A fight asked about ahead of time comes out as one tried on the spot does,
 /// with helper threads to try it on or without; and a whole match between bots
 /// that ask ahead is the same match either way. (So what's played in the

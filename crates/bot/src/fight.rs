@@ -21,7 +21,7 @@ use autorts_sim::world::TICKS_PER_SECOND;
 
 use crate::intel::Intel;
 use crate::planner::worth;
-use crate::tactics::Tactics;
+use crate::tactics::{MICRO_EVERY, Tactics};
 
 /// A unit in a fight to be tried.
 #[derive(Clone, Copy, Debug)]
@@ -234,6 +234,20 @@ impl Trial {
             g.order_attack_move(&ids[0], goals[0]);
         }
         g.order_attack_move(&ids[1], goals[1]);
+        // From bot v4's, neither side of a tried fight gets a head start. As it
+        // was, the field's clock started at nought, each side made its small
+        // decisions on its player's own ticks, and nobody on the field could see
+        // until its first step. So player 2's side decided blind at the start and
+        // next six ticks on, player 1's decided three ticks in, and an even fight
+        // went player 1's way whichever bot asked: six Siege Tanks a side from six
+        // tiles apart, 80 times in 80. Both bots of a match were told so, and the
+        // one made sure of itself and the other shy: Terran against itself went to
+        // player 1 27 times in 27. Now the field sees before it starts, both sides
+        // decide on the same ticks, and they take turns at going first.
+        let level_field = level >= 4;
+        if level_field {
+            g.see_now();
+        }
         // Each side's small decisions (with `skilled`), and where it's going.
         let mut minds: Vec<(Intel, Tactics, Pos)> = Vec::new();
         if skilled {
@@ -246,6 +260,9 @@ impl Trial {
                 // Whether to fight is what's being asked, so no second-guessing inside.
                 t.sim = false;
                 t.level = level;
+                if level_field {
+                    t.skirmish_phase = Some(0);
+                }
                 minds.push((intel, t, goals[i]));
             }
         }
@@ -280,7 +297,12 @@ impl Trial {
         let mut quiet = 0;
         let mut before = (left(&g, 0), left(&g, 1));
         for t in 0..ticks {
-            for (intel, tactics, objective) in minds.iter_mut() {
+            // (On a level field the two sides take turns at deciding first: the
+            // one that decides second has seen the other's orders.)
+            let last_first = level_field && (t as u64 / MICRO_EVERY) % 2 == 1;
+            let n = minds.len();
+            for i in 0..n {
+                let (intel, tactics, objective) = &mut minds[if last_first { n - 1 - i } else { i }];
                 tactics.skirmish(&mut g, intel, *objective);
             }
             g.step();

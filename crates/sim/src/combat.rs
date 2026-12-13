@@ -763,6 +763,13 @@ impl Game {
         tx >= 0 && ty >= 0 && tx < w && ty < self.world.map.height() as i32 && self.vision[player as usize - 1].explored[(ty * w + tx) as usize]
     }
 
+    /// Works out what each player can see, now. A game does this for itself as it
+    /// steps; this is for a field that's just been set up, so that whoever looks at
+    /// it before its first step isn't looking at nothing.
+    pub fn see_now(&mut self) {
+        self.update_vision();
+    }
+
     fn update_vision(&mut self) {
         let (w, h) = (self.world.map.width() as i32, self.world.map.height() as i32);
         let mut eyes: Vec<(u8, Pos, i64, u8)> = Vec::new();

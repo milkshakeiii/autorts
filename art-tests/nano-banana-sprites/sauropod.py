@@ -27,7 +27,8 @@ up to TURN_MAX px (design/art.md, "What to check early"), so the sheet marks whi
     python sauropod.py draw N [ROUND]      # nb-pixel draws N masters standing toward the lower right, in ROUND's
                                            # text at its hint (ROUNDS; default g48)
     python sauropod.py edit N ROUND        # Nano Banana draws N of s48_1 with a new gear (EDITS: ev two splayed
-                                           # pods, eb one big launcher), s48_1 as image 1
+                                           # pods, eb one big launcher, es pods on its sides, er the same with
+                                           # v48_3 as image 2), s48_1 as image 1
     python sauropod.py cut [ROUND]         # each cut by mixels.py on its own pixel, as drawn
     python sauropod.py sheet [N=NOTE..]    # previews/sauropod_masters.png: every master that came out AT_SIZE px
                                            # across, as drawn, beside the set's and the beetles' units
@@ -144,9 +145,22 @@ assert HIDE in BODY and GEAR in BODY
 EDIT_OF = ("Crisp 16-bit pixel art game sprite on a flat magenta background: image 1 is a sage-green Brachiosaurus "
            "standing toward the lower right, seen from above. Draw the exact same dinosaur, at the same size and in "
            "the same place, with the same body, legs, neck, head, tail, blue neck band, colours, pixel size and 1-pixel "
-           "dark outline as image 1. Change only its gear: remove the saddle bag and the two small grey boxes. {gear}"
+           "dark outline as image 1. Change only its gear: remove the saddle bag and the two small grey boxes. {gear}{ref}"
            "One character, nothing else: no shadow, no ground, no text.")
-EDITS = {"ev": GEAR_SPLAY, "eb": GEAR_ONE}
+# Henry, of the gear round, of v48_1 to v48_3's pods hanging on its sides: "this style of launcher will be best I
+# think. not only does it avoid the behind-the-neck problem, it also contrasts more with the triceratops. can we do
+# that on the body I liked". So s48_1 edited again with GEAR_SIDES (Claude's text, from what v48's came out as), by
+# text alone (es) or with v48_3 as image 2 to show the launchers (er).
+GEAR_SIDES = ("It wears a sturdy dark reddish-brown leather harness: broad straps around its chest and over its "
+              "shoulders, with no bags, packs or saddle on its back. Hanging from the harness low on each side of its "
+              "body, just behind its front legs, is one LARGE box-shaped rocket launcher pod, like panniers: one on its "
+              "right side and one on its left side. Each pod is as long as its chest is deep, its casing the same dark "
+              "reddish-brown as the harness, with a grid of round black rocket tubes on its front face, pointing "
+              "straight forward. ")
+EDIT_REF = ("Image 2 shows the kind of rocket launchers wanted: copy only its launchers' shape and where they hang, "
+            "not its dinosaur. ")
+# Each edit: (its gear, the pictures after s48_1).
+EDITS = {"ev": (GEAR_SPLAY, []), "eb": (GEAR_ONE, []), "es": (GEAR_SIDES, []), "er": (GEAR_SIDES, ["v48_3"])}
 assert HIDE in BODY
 # Each round: (nb-pixel's hint, the body text).
 ROUNDS = {"g48": ("48x48", BODY), "g64": ("64x64", BODY), "g32": ("32x32", BODY),
@@ -181,15 +195,17 @@ def draw(n: int, pre: str = "g48") -> None:
 
 
 def edit_of(n: int, pre: str) -> None:
-    """Nano Banana draws n of s48_1 with a new gear (EDITS[pre], in EDIT_OF), s48_1's raw picture as image 1:
-    raw/sauropod/<pre>_<i>.png, then each cut by cut_one."""
+    """Nano Banana draws n of s48_1 with a new gear (EDITS[pre], in EDIT_OF), s48_1's raw picture as image 1 and
+    any of EDITS' pictures after it: raw/sauropod/<pre>_<i>.png, then each cut by cut_one."""
     import gen
     OUT.mkdir(parents=True, exist_ok=True)
     for _ in range(n):
         i = 1
         while list(RAW.glob(f"{pre}_{i}.*")) or (OUT / f"{pre}_{i}.png").exists():
             i += 1
-        meta = gen.generate(EDIT_OF.format(gear=EDITS[pre]), RAW / f"{pre}_{i}.png", inputs=[RAW / "s48_1.jpg"],
+        gear, refs = EDITS[pre]
+        meta = gen.generate(EDIT_OF.format(gear=gear, ref=EDIT_REF if refs else ""), RAW / f"{pre}_{i}.png",
+                            inputs=[RAW / "s48_1.jpg", *(next(RAW.glob(f"{r}.*")) for r in refs)],
                             tag=f"sauropod_{pre}_{i}")
         cut_one(f"{pre}_{i}", Path(meta["out"]))
 

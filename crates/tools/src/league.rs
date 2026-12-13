@@ -15,7 +15,10 @@
 //!   nothing differs but the start.
 //!
 //! Every report ends its table with the wins of whoever sat at each start
-//! ("by start"), which is how even the map was.
+//! ("by start"), which is how even the map was. With `--same` each team's line
+//! says the same of its own matches, since the total can hide them: one
+//! team's matches can all go to start 1's side and another's to start 2's,
+//! and the two add up to a level map (2026-12-13).
 //!
 //! Each match also gives each side's economy (what it gathered a minute, what
 //! it left unspent on average, how long its production waited on supply), so a
@@ -347,12 +350,19 @@ fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, rea
             grid[r.teams[1]][r.teams[0]].add(r, 1);
         }
     }
+    // The wins of whoever sat at a start: in every match, or in one team's
+    // matches against itself.
+    let won_from = |start: u8, team: Option<usize>| {
+        let sat = |r: &Played, w: usize| if w == 0 { r.first_start } else { 3 - r.first_start };
+        results.iter().filter(|r| team.is_none_or(|t| r.teams == [t, t]) && r.winner.is_some_and(|w| sat(r, w) == start)).count()
+    };
     if same {
         // Both bots with the same team each time: one line a team.
-        println!("  {:<width$}  won-lost-stalled    score  minutes", "");
+        println!("  {:<width$}  won-lost-stalled    score  minutes  start 1's side-start 2's", "");
         for a in 0..n {
             let t = grid[a][a];
-            println!("  {:<width$}  {:>16}   {:>5.0}%  {:>7.1}", teams[a].name, format!("{}-{}-{}", t.w, t.l, t.s), t.score(), t.minutes / t.n().max(1) as f64);
+            let by_start = format!("{}-{}", won_from(1, Some(a)), won_from(2, Some(a)));
+            println!("  {:<width$}  {:>16}   {:>5.0}%  {:>7.1}  {:>24}", teams[a].name, format!("{}-{}-{}", t.w, t.l, t.s), t.score(), t.minutes / t.n().max(1) as f64, by_start);
         }
     } else {
         print!("  {:<width$}", "");
@@ -428,8 +438,7 @@ fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, rea
     }
     // How even the map is: the wins of whoever sat at each start. (A pair of
     // teams plays from both starts, so one team's strength doesn't lean it.)
-    let won_from = |start: u8| results.iter().filter(|r| r.winner.is_some_and(|w| (if w == 0 { r.first_start } else { 3 - r.first_start }) == start)).count();
-    println!("  by start: start 1's side won {}, start 2's side {}, {} stalled", won_from(1), won_from(2), results.iter().filter(|r| r.winner.is_none()).count());
+    println!("  by start: start 1's side won {}, start 2's side {}, {} stalled", won_from(1, None), won_from(2, None), results.iter().filter(|r| r.winner.is_none()).count());
     // How each bot ran each team's economy.
     println!("economy, by bot and team: gathered a minute, unspent on average, seconds blocked on supply, most workers, biggest army (worth), units lost");
     for (bi, bot) in bots.iter().enumerate() {

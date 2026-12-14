@@ -1891,7 +1891,15 @@ mod tests {
         p.click_world(u.x / SUB, u.y / SUB);
         assert!(matches!(&p.play.selection, Selection::Units(v) if !v.is_empty()));
         p.click_button(Action::Job(Resource::Energy));
-        p.wait(20);
+        // (Within forty seconds. Twenty was enough for a first load until the
+        // enemy's scout came by on another path, 2026-12-13: now the worker is
+        // called off for ten seconds to see to it, as any worker near it is.)
+        for _ in 0..8 {
+            p.wait(5);
+            if p.play.game.player(1).gathered_energy_milli > 0 {
+                break;
+            }
+        }
         assert!(p.play.game.player(1).gathered_energy_milli > 0, "energy is coming in");
 
         // A Marine from the Barracks, by key, at double speed.

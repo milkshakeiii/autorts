@@ -137,6 +137,101 @@ struct Eyes {
 
 /// The side of a square of the map as scouts keep it, in tiles.
 const LOOK: i32 = 6;
+
+/// The scouts' squares: the map cut into squares `LOOK` tiles a side.
+///
+/// Below level 4 they're counted from the map's north-west corner. On a map
+/// that isn't a whole number of squares across, its two ends then fall in the
+/// squares differently: Two fronts is 128 tiles wide, and its west base lay in
+/// four columns of squares where its east base lay in five. The scout with more
+/// squares to look at saw more, and its side, knowing of more, held back from
+/// making workers for longer (see `Tactics::watch`).
+///
+/// From level 4 they're laid out from the middle of the map, a line between two
+/// squares running through it each way. So a map that's its own image, mirrored
+/// or turned half way round, has the same squares at both ends; and what's done
+/// with a square (where its middle is, whether that's in sight, which squares
+/// are about a point) is done the same way round from either end.
+#[derive(Clone, Copy)]
+pub(crate) struct Squares {
+    /// The map's size, in sub-pixels.
+    size: (i32, i32),
+    /// How far north and west of the map's corner the squares' corner lies.
+    shift: (i32, i32),
+    centred: bool,
+}
+
+impl Squares {
+    pub(crate) fn of(g: &Game, centred: bool) -> Squares {
+        let size = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
+        let q = LOOK * TILE;
+        let shift = if centred { ((q - size.0 / 2 % q) % q, (q - size.1 / 2 % q) % q) } else { (0, 0) };
+        Squares { size, shift, centred }
+    }
+
+    /// How many squares there are, across and down.
+    pub(crate) fn count(&self) -> (i32, i32) {
+        let q = LOOK * TILE;
+        ((self.size.0 - 1 + self.shift.0) / q + 1, (self.size.1 - 1 + self.shift.1) / q + 1)
+    }
+
+    /// The square a point is in.
+    pub(crate) fn of_point(&self, p: Pos) -> (i32, i32) {
+        let q = LOOK * TILE;
+        ((p.x.clamp(0, self.size.0 - 1) + self.shift.0) / q, (p.y.clamp(0, self.size.1 - 1) + self.shift.1) / q)
+    }
+
+    /// The squares a point is in: more than one, from level 4, for a point
+    /// on the line between them.
+    pub(crate) fn at(&self, p: Pos) -> Vec<(i32, i32)> {
+        if !self.centred {
+            return vec![(p.tile().0 / LOOK, p.tile().1 / LOOK)];
+        }
+        let (a, b) = (self.of_point(Pos::new(p.x - 1, p.y - 1)), self.of_point(p));
+        (a.1..=b.1).flat_map(|y| (a.0..=b.0).map(move |x| (x, y))).collect()
+    }
+
+    /// The middle of a square: from level 4, of as much of it as is on the map.
+    pub(crate) fn middle(&self, c: (i32, i32)) -> Pos {
+        if !self.centred {
+            let (w, h) = (self.size.0 / TILE, self.size.1 / TILE);
+            return Pos::tile_center((c.0 * LOOK + LOOK / 2).min(w - 1), (c.1 * LOOK + LOOK / 2).min(h - 1));
+        }
+        let q = LOOK * TILE;
+        let mid = |c: i32, shift: i32, size: i32| ((c * q - shift).max(0) + ((c + 1) * q - shift).min(size)) / 2;
+        Pos::new(mid(c.0, self.shift.0, self.size.0), mid(c.1, self.shift.1, self.size.1))
+    }
+
+    /// The tiles at a square's middle: the tile it's in, or, from level 4, the
+    /// tiles it lies between, four of them where the whole square is on the map.
+    pub(crate) fn middle_tiles(&self, c: (i32, i32)) -> Vec<(i32, i32)> {
+        let m = self.middle(c);
+        let (x1, y1) = m.tile();
+        if !self.centred {
+            return vec![(x1, y1)];
+        }
+        let (x0, y0) = Pos::new(m.x - 1, m.y - 1).tile();
+        (y0..=y1).flat_map(|y| (x0..=x1).map(move |x| (x, y))).collect()
+    }
+
+    /// Whether a square's middle is in a player's sight: every tile at it.
+    pub(crate) fn in_sight(&self, g: &Game, player: u8, c: (i32, i32)) -> bool {
+        self.middle_tiles(c).into_iter().all(|(x, y)| g.visible(player, x, y))
+    }
+
+    /// The squares within so many tiles of a point, north, south, east or west.
+    pub(crate) fn about(&self, at: Pos, tiles: i32) -> Vec<(i32, i32)> {
+        let (lo, hi) = if self.centred {
+            let r = tiles * TILE;
+            (self.of_point(Pos::new(at.x - r, at.y - r)), self.of_point(Pos::new((at.x + r).min(self.size.0) - 1, (at.y + r).min(self.size.1) - 1)))
+        } else {
+            let (w, h) = (self.size.0 / TILE, self.size.1 / TILE);
+            let (cx, cy) = at.tile();
+            (((cx - tiles).max(0) / LOOK, (cy - tiles).max(0) / LOOK), ((cx + tiles).min(w - 1) / LOOK, (cy + tiles).min(h - 1) / LOOK))
+        };
+        (lo.1..=hi.1).flat_map(|y| (lo.0..=hi.0).map(move |x| (x, y))).collect()
+    }
+}
 /// After a scouting worker is given work again by an order, how long before
 /// another worker is sent to scout, in seconds.
 const RECALLED: u64 = 90;
@@ -2255,10 +2350,10 @@ impl Tactics {
         }
     }
 
-    /// The middle of one of the scouts' squares.
-    fn look_at(g: &Game, c: (i32, i32)) -> Pos {
-        let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
-        Pos::tile_center((c.0 * LOOK + LOOK / 2).min(w - 1), (c.1 * LOOK + LOOK / 2).min(h - 1))
+    /// The scouts' squares on this map: laid out from its middle from level 4
+    /// (see `Squares`).
+    fn squares(&self, g: &Game) -> Squares {
+        Squares::of(g, self.level >= 4)
     }
 
     /// How much each square is worth seeing: around the enemy's first building
@@ -2266,34 +2361,34 @@ impl Tactics {
     /// bases go that aren't this side's.
     fn worth_seeing(&self, g: &Game, intel: &Intel) -> BTreeMap<(i32, i32), i64> {
         let me = self.me;
+        let squares = self.squares(g);
         let mut worth: BTreeMap<(i32, i32), i64> = BTreeMap::new();
-        let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
-        let cell = |p: Pos| (p.tile().0 / LOOK, p.tile().1 / LOOK);
-        let around = |worth: &mut BTreeMap<(i32, i32), i64>, at: Pos, tiles: i32, value: i64| {
-            let (cx, cy) = at.tile();
-            for y in ((cy - tiles).max(0) / LOOK)..=((cy + tiles).min(h - 1) / LOOK) {
-                for x in ((cx - tiles).max(0) / LOOK)..=((cx + tiles).min(w - 1) / LOOK) {
-                    let v = worth.entry((x, y)).or_default();
-                    *v = (*v).max(value);
-                }
+        let raise = |worth: &mut BTreeMap<(i32, i32), i64>, cells: Vec<(i32, i32)>, value: i64| {
+            for c in cells {
+                let v = worth.entry(c).or_default();
+                *v = (*v).max(value);
             }
         };
-        around(&mut worth, intel.enemy_home, 10, 10);
+        raise(&mut worth, squares.about(intel.enemy_home, 10), 10);
         for k in intel.known.values() {
-            around(&mut worth, Pos::tile_center(k.x, k.y), 7, 10);
+            // (About its middle: below level 4, about its north-west tile.)
+            let bk = &g.building_kinds[k.kind];
+            let at = if squares.centred { Pos::new(k.x * TILE + bk.w * TILE / 2, k.y * TILE + bk.h * TILE / 2) } else { Pos::tile_center(k.x, k.y) };
+            raise(&mut worth, squares.about(at, 7), 10);
         }
         // (Nobody takes a second base in the first three minutes.)
         if g.world.tick >= 180 * TICKS_PER_SECOND as u64 {
             for (x, y) in g.base_spots().into_iter().chain(g.start_tile(me)) {
-                let c = Pos::tile_center(x + 2, y + 1);
+                // (The middle of the main building that would go there: below
+                // level 4, the middle of the tile east of that.)
+                let c = if squares.centred { Pos::new((x + 2) * TILE, y * TILE + TILE * 3 / 2) } else { Pos::tile_center(x + 2, y + 1) };
                 if !g.buildings.iter().any(|b| b.owner == me && g.building_center(b).dist(c) < 10 * T) {
-                    let v = worth.entry(cell(c)).or_default();
-                    *v = (*v).max(6);
+                    raise(&mut worth, squares.at(c), 6);
                 }
             }
         }
         // Not what this side's buildings see anyway.
-        worth.retain(|&c, _| !g.buildings.iter().any(|b| b.owner == me && g.building_center(b).dist(Tactics::look_at(g, c)) < 8 * T));
+        worth.retain(|&c, _| !g.buildings.iter().any(|b| b.owner == me && g.building_center(b).dist(squares.middle(c)) < 8 * T));
         worth
     }
 
@@ -2303,10 +2398,11 @@ impl Tactics {
         let sec = TICKS_PER_SECOND as u64;
         // What's in sight now.
         let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
-        for cy in 0..(h + LOOK - 1) / LOOK {
-            for cx in 0..(w + LOOK - 1) / LOOK {
-                let (x, y) = Tactics::look_at(g, (cx, cy)).tile();
-                if g.visible(me, x, y) {
+        let squares = self.squares(g);
+        let (across, down) = squares.count();
+        for cy in 0..down {
+            for cx in 0..across {
+                if squares.in_sight(g, me, (cx, cy)) {
                     self.seen_at.insert((cx, cy), tick);
                 }
             }
@@ -2468,9 +2564,17 @@ impl Tactics {
             }
             // Seen, or as near as it can get: on to the next.
             if let Some(c) = e.target {
-                let at = Tactics::look_at(g, c);
+                let at = squares.middle(c);
                 let stuck = !moving && tick > e.since + sec;
                 if self.seen_at.get(&c) == Some(&tick) || pos.dist(at) < 2 * T {
+                    // (Right by it and it still isn't in sight: it's up a
+                    // cliff from where the scout stands. From level 4 that
+                    // counts as looked at. Before, it was the square longest
+                    // unseen still, the scout was sent to it again at once,
+                    // and stood under the cliff for the rest of the match.)
+                    if squares.centred {
+                        self.seen_at.insert(c, tick);
+                    }
                     e.target = None;
                 } else if stuck {
                     self.blocked.insert(c, tick + 45 * sec);
@@ -2482,21 +2586,43 @@ impl Tactics {
                 // tile of walking against a second and a half unseen. Not one
                 // another scout is after, or that's been given up on, or that
                 // something known could hit it in.
+                // (Of two squares as good, it was the one further east, or of two
+                // in a column the one further south, whichever end of the map
+                // the scout was at. From level 4 they're told apart to a finer
+                // grain, so fewer are as good as each other; and of two that
+                // are, it's the one nearer the enemy's first building, then
+                // the one nearer the middle of the map.)
                 let taken: Vec<(i32, i32)> = self.eyes.values().filter_map(|o| o.target).collect();
+                let middle = Pos::new(w * TILE / 2, h * TILE / 2);
                 let best = worth_seeing
                     .iter()
                     .filter(|(c, _)| !taken.contains(c) && !self.blocked.contains_key(c))
                     .map(|(&c, &value)| {
-                        let at = Tactics::look_at(g, c);
+                        let at = squares.middle(c);
                         let age = self.seen_at.get(&c).map_or(240, |&t| ((tick - t) / sec).min(240)) as i64;
-                        (age * value / 10 - at.dist(pos) * 3 / (2 * T), c, at)
+                        (age * value / 10 - at.dist(pos) * 3 / (2 * T), c, at, age * value * 2 * T - at.dist(pos) * 30)
                     })
-                    .filter(|(score, _, at)| *score > 25 && !dangers.iter().any(|(d, r)| d.dist(*at) < *r))
-                    .max_by_key(|&(score, c, _)| (score, c));
-                if let Some((_, c, at)) = best {
+                    .filter(|(score, _, at, _)| *score > 25 && !dangers.iter().any(|(d, r)| d.dist(*at) < *r))
+                    .max_by_key(|&(score, c, at, fine)| if squares.centred { (fine, -at.dist(intel.enemy_home), -at.dist(middle), c) } else { (score, 0, 0, c) });
+                if let Some((_, c, at, _)) = best {
                     e.target = Some(c);
                     e.since = tick;
-                    g.order_move_units(&[id], at);
+                    // (From level 4 it's sent to the nearest of the tiles at
+                    // the square's middle that it can stand on. Sent to the
+                    // middle itself, a point where four tiles meet, it was
+                    // sent to the south-east one of them at either end of the
+                    // map; and where that one is a cliff, the game sends a
+                    // unit to the open tile nearest it, looking east first:
+                    // up onto the high ground at one base, and out of the
+                    // other to the foot of its cliff.)
+                    let to = if squares.centred {
+                        let layer = &g.world.layers[g.world.kinds[kind].layer];
+                        let open = squares.middle_tiles(c).into_iter().filter(|&(x, y)| layer.open(x, y)).map(|(x, y)| Pos::tile_center(x, y));
+                        open.min_by_key(|p| (p.dist(pos), p.dist(intel.enemy_home), p.dist(middle))).unwrap_or(at)
+                    } else {
+                        at
+                    };
+                    g.order_move_units(&[id], to);
                 }
             }
             if e.target.is_none() && !moving {
@@ -2573,7 +2699,7 @@ impl Tactics {
             .filter_map(|id| {
                 let u = g.world.unit(*id)?;
                 let e = self.eyes.get(id);
-                Some(format!("{}{:?} to {:?}{}", &g.world.kinds[u.kind].id[..2], u.pos.tile(), e.and_then(|e| e.target).map(|c| Tactics::look_at(g, c).tile()), if e.is_some_and(|e| g.world.tick < e.shy_until) { " shy" } else { "" }))
+                Some(format!("{}{:?} to {:?}{}", &g.world.kinds[u.kind].id[..2], u.pos.tile(), e.and_then(|e| e.target).map(|c| self.squares(g).middle(c).tile()), if e.is_some_and(|e| g.world.tick < e.shy_until) { " shy" } else { "" }))
             })
             .collect::<Vec<_>>()
             .join(", ")

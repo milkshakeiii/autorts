@@ -1952,3 +1952,121 @@ fn each_players_copy_of_a_team_is_its_own() {
     r.entries.push(Entry { tick: 24, player: 2, command: order.clone() });
     assert_eq!(Replay::parse(&r.to_text()).unwrap().entries[0].command, order);
 }
+
+/// The squares bot v4's scouts keep the map in are the same from both ends of
+/// every map of the game's: each square has a twin, mirrored on the mirrored map
+/// and turned half way round on the others, whose middle is the twin of its
+/// middle, the tiles at its middle (which a scout is sent to, and which have
+/// to be in sight for the square to count as seen) are the twins of the tiles
+/// at its twin's, and the squares about one start's main building are the
+/// twins of those about the other's.
+///
+/// Counted from the map's north-west corner, as they are below level 4, they
+/// weren't, on a map that isn't a whole number of squares across. Two fronts is
+/// 128 tiles wide and a square is 6: its west base lay in four columns of
+/// squares and its east base in five. So the west side's scout had a quarter
+/// more to look at, and saw more: 130 seconds in, Longbows against Longbows, it
+/// knew of 6.4 of the enemy's workers and 3.4 of its buildings where the east
+/// side's knew of 5.7 and 3.0. Knowing of more, the west side was told for
+/// longer that it couldn't hold its base, and held back from making workers:
+/// by 200 seconds its main building had stood idle 43 seconds to the east's
+/// 38, and it had made 0.4 fewer workers. Of 128 such matches the east side
+/// won 84. With the squares laid out from the middle (and a scout sent to a
+/// tile it can stand on: see `Tactics::watch`), the same 128 openings come to
+/// 6.4 workers known and 6.3 and 39 seconds idle and 40, and of the same 128
+/// matches the east side won 65. (maps/README.md, "Found while drawing them",
+/// 3k.)
+#[test]
+fn the_scouts_squares_are_the_same_from_both_ends_of_every_map() {
+    use crate::matches::MapChoice;
+    use crate::tactics::Squares;
+    use autorts_sim::game::MAPS;
+    use autorts_sim::terrain::{Pos, TILE};
+    for (name, ..) in MAPS {
+        let mut s = Setup::new([1, 1], ["idle", "idle"], 1, 5);
+        s.map = MapChoice::Named(name.to_string());
+        let (g, _) = s.start().unwrap();
+        let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
+        let homes = [1u8, 2].map(|p| g.building_center(g.buildings.iter().find(|b| b.owner == p).unwrap()));
+        // Whether the map is mirrored west to east or turned half way round,
+        // read from where its two main buildings are.
+        let mirrored = homes[0].y == homes[1].y;
+        let squares = Squares::of(&g, true);
+        let (across, down) = squares.count();
+        let twin = |c: (i32, i32)| (across - 1 - c.0, if mirrored { c.1 } else { down - 1 - c.1 });
+        let twin_of = |p: Pos| Pos::new(w - p.x, if mirrored { p.y } else { h - p.y });
+        assert_eq!(twin_of(homes[0]), homes[1], "{name}: the two starts");
+        for cy in 0..down {
+            for cx in 0..across {
+                assert_eq!(squares.middle(twin((cx, cy))), twin_of(squares.middle((cx, cy))), "{name}: the middle of square {cx}, {cy} and its twin's");
+                assert_eq!(squares.at(squares.middle((cx, cy))), vec![(cx, cy)], "{name}: the square that square {cx}, {cy}'s middle is in");
+                // The tiles at its middle: the ones that have to be in sight for
+                // it to count as seen, and that a scout is sent to.
+                let mut theirs = squares.middle_tiles(twin((cx, cy)));
+                let mut twins: Vec<(i32, i32)> = squares.middle_tiles((cx, cy)).into_iter().map(|(x, y)| (w / TILE - 1 - x, if mirrored { y } else { h / TILE - 1 - y })).collect();
+                theirs.sort();
+                twins.sort();
+                assert_eq!(twins, theirs, "{name}: the tiles at the middle of square {cx}, {cy} and of its twin");
+            }
+        }
+        let twins = |cells: Vec<(i32, i32)>| {
+            let mut t: Vec<(i32, i32)> = cells.into_iter().map(twin).collect();
+            t.sort();
+            t
+        };
+        for tiles in [7, 10] {
+            let mut theirs = squares.about(homes[1], tiles);
+            theirs.sort();
+            assert_eq!(twins(squares.about(homes[0], tiles)), theirs, "{name}: the squares within {tiles} tiles of each start");
+        }
+        let mut theirs = squares.at(homes[1]);
+        theirs.sort();
+        assert_eq!(twins(squares.at(homes[0])), theirs, "{name}: the squares each start is in");
+        // As they were counted: four columns of squares about one start of Two
+        // fronts and five about the other.
+        if *name == "two-fronts" {
+            let old = Squares::of(&g, false);
+            assert_eq!([old.about(homes[0], 10).len(), old.about(homes[1], 10).len()], [16, 20]);
+        }
+    }
+}
+
+/// A scout doesn't stand under a cliff it can't see up.
+///
+/// A square counts as seen when its middle is in sight, and low ground can't
+/// see up onto high ground. A scout that had walked right up to a square's
+/// middle without seeing it gave that square up, and was sent to it again at
+/// once, the square being the longest unseen still: it stood at the foot of
+/// the cliff for the rest of the match, or until it was chased off. As bot v4
+/// stood on 2026-12-12, Terran's scout on the demo map (seed 4, against Zerg)
+/// stood for the last 18 of its first 180 seconds beside a square two minutes
+/// from either base; and with the squares laid out from the middle of the map,
+/// whose middles lie where four tiles meet, and so on a cliff's line much more
+/// often, Terran's on Mesa (seed 2, against Terran) stood for 90 of them, and a
+/// scout in every tenth match stood for 15. One side's scout then saw half of
+/// what the other's did. From level 4, a square the scout has got right up to
+/// counts as looked at.
+#[test]
+fn a_scout_doesnt_stand_under_a_cliff_it_cant_see_up() {
+    use crate::matches::MapChoice;
+    use autorts_sim::world::TICKS_PER_SECOND;
+    let sec = TICKS_PER_SECOND as u64;
+    for (map, factions, seed) in [("demo", [0, 1], 4), ("mesa", [0, 0], 2), ("two-fronts", [0, 1], 5)] {
+        let mut s = Setup::new(factions, ["v4", "v4"], seed, 5);
+        s.map = MapChoice::Named(map.into());
+        let (mut g, mut bots) = s.start().unwrap();
+        // Each side's scouts as last described (the tile each is on and the
+        // square it's after), and for how many seconds running.
+        let mut stood: [(String, u64); 2] = Default::default();
+        while g.world.tick < 180 * sec {
+            if g.world.tick.is_multiple_of(sec) {
+                for (i, bot) in bots.iter().enumerate() {
+                    let now = bot.tactics.as_ref().map(|t| t.describe_scouts(&g)).unwrap_or_default();
+                    stood[i] = if now.contains("to Some") && now == stood[i].0 { (now, stood[i].1 + 1) } else { (now, 0) };
+                    assert!(stood[i].1 < 8, "{map}, seed {seed}: player {}'s scout has stood for {} seconds at {} s: {}", i + 1, stood[i].1, g.world.tick / sec, stood[i].0);
+                }
+            }
+            crate::matches::step(&mut g, &mut bots);
+        }
+    }
+}

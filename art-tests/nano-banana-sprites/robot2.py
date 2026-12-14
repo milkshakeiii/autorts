@@ -212,15 +212,48 @@ TURN_TEXT = ("A chunky industrial robot, a two-legged construction mech: a boxy 
 TURNS = HERE / "raw" / "pixellab" / "robot2"
 
 
+# Henry's pick of the wheeled forms, "wh_3", drawn 85x57: a low dragster, its nose toward the lower right, its big
+# treaded rear wheels behind and its small front wheels at the nose under the robot's head (Claude's read: it faces
+# south-east, its length running about 25 degrees below the level, near the 30 a south-east facing runs at a 35
+# degree view). Turned as the walking form was, with a short text of it as drawn (Claude's text).
+TURN_TEXTS = {"wh": ("A small yellow drag-racing buggy that is a folded robot: a low, long boxy yellow body with one "
+                     "broad blue stripe across it, the robot's small boxy head with a dark visor at the front of it, "
+                     "two big black treaded tyres at the back and two much smaller smooth black wheels at the narrow "
+                     "nose, dark steel-grey frame and pistons underneath. Pixel art, 1-pixel dark outline.")}
+
+
+# Its turn (Claude's read): each facing faces its name, the nose toward it; south is straight at 0.98, north at 0.75.
+# The west side in use is the east side mirrored, as standing (stance_wh, "whs").
+STANCE_WH = TURNS / "stance_wh"
+
+
+def stance_wh() -> None:
+    """The wheeled form's eight standing pictures in use: raw/pixellab/robot2/stance_wh/<facing>.png, the turn's east
+    side and its mirror."""
+    from side_masters import DIRS8
+    STANCE_WH.mkdir(parents=True, exist_ok=True)
+    for d in DIRS8:
+        if d not in MIRROR:
+            Image.open(TURNS / "rotate_wh_3" / f"{d}.png").convert("RGBA").save(STANCE_WH / f"{d}.png")
+    for d, src in MIRROR.items():
+        Image.open(STANCE_WH / f"{src}.png").transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(STANCE_WH / f"{d}.png")
+    print("saved", STANCE_WH)
+
+
 def turn_src(attempt: str = "") -> tuple[str, str]:
     """The picture a turn starts from and the facing it's given: the first turn the pick as south-east, "s" the
     pick as south, "so" the front view SOUTH as south."""
-    return {"": (PICK, "south-east"), "s": (PICK, "south"), "so": (SOUTH, "south"), "stance": (SOUTH, "south")}[attempt]
+    return {"": (PICK, "south-east"), "s": (PICK, "south"), "so": (SOUTH, "south"), "stance": (SOUTH, "south"),
+            "wh": ("wh_3", "south-east"), "whs": ("wh_3", "south-east")}[attempt]
 
 
 def turn_dir(attempt: str = "") -> Path:
     if attempt == "stance":
         return STANCE
+    if attempt == "wh":
+        return TURNS / "rotate_wh_3"
+    if attempt == "whs":
+        return STANCE_WH
     return TURNS / (f"rotate_{SOUTH}" if attempt == "so" else f"rotate_{PICK}" + (f"_{attempt}" if attempt else ""))
 
 
@@ -277,7 +310,7 @@ def turn(attempt: str = "") -> None:
     out.mkdir(parents=True, exist_ok=True)
     canvas.save(out / "first_frame.png")
     body = {"first_frame": pl.b64(out / "first_frame.png"), "first_frame_direction": facing,
-            "description": TURN_TEXT, "no_background": True}
+            "description": TURN_TEXTS.get(attempt, TURN_TEXT), "no_background": True}
     r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"robot2_turn_{src}{attempt}")
     j = pl.wait(r["background_job_id"])
     i0 = DIRS8.index(facing)
@@ -306,7 +339,10 @@ def sheet_turn(attempt: str = "") -> None:
     font, small_font = ImageFont.truetype("arial.ttf", 18), ImageFont.truetype("arial.ttf", 16)
     d.text((10, 8), (f"2x2 robot, walking: the standing pictures in use, x{S}: N and NE edited, the west mirrored."
                      if attempt == "stance" else
-                     f"2x2 robot, walking: PixelLab's turn from {src}, given as facing {facing}, x{S}."),
+                     f"2x2 robot, wheeled: PixelLab's turn from wh_3 in use, x{S}, the west side the east mirrored."
+                     if attempt == "whs" else
+                     f"2x2 robot, {'wheeled' if attempt in ('wh', 'whs') else 'walking'}: PixelLab's turn from {src}, "
+                     f"given as facing {facing}, x{S}."),
            fill="white", font=font)
     d.text((10, 34), "Straight: outline vs its own flip (2x2 beetle: 0.76 S, 0.66 N).", fill="white", font=font)
     for k, (name, p) in enumerate(pics):
@@ -641,6 +677,40 @@ FORMS = {
 FORM_INPUT = RAW / "stance_se_x10.png"
 
 
+# Henry, of the first round: "wh_3 works. fl_4 the problems are: too much tread on the front right tire, the back left
+# tire is in an unnatural spot, and its shoulders don't connect to anything, so I can see how it could transform
+# naturally from standing into that shape", then, correcting it, "i can't* see how it could transform". So the flying form is drawn again with how it folds spelled out (Claude's
+# text): its arms reach forward from its shoulders, each holding its small smooth forearm tyre flat as a front rotor,
+# and its legs swing back from its hips, each holding its big leg tyre flat as a rear rotor, the four level at the
+# corners of a square. Two ways: fl_4 itself edited, the standing picture as image 2 for its parts (fe), and drawn
+# afresh from the standing picture (fr).
+FOLD = ("Its two arms reach forward and out from its shoulders, each ending in its small smooth forearm tyre, which "
+        "now lies flat as a front rotor: the two front rotors are small, smooth dark grey rubber with no tread. Its two "
+        "legs swing back and out from its hips, each ending in its big treaded leg tyre, which now lies flat as a rear "
+        "rotor. The four rotors sit level with each other at the four corners of a square round its body, the two big "
+        "ones at the back corners and the two small ones at the front corners, each joined to the body by its arm or "
+        "leg. Its boxy yellow cab body keeps the blue stripe across it and its small head with the dark visor. "
+        "Hovering in the air, nothing below it. One machine, nothing else: no shadow, no ground, no text.")
+FORMS["fr"] = FORM_HEAD + "its flying form: a quadcopter drone flying toward the lower right. " + FOLD
+FORMS["fe"] = ("Crisp 16-bit pixel art game sprite on a flat magenta background: image 1 is a yellow robot flying as a "
+               "quadcopter, its tyres lying flat as rotors; image 2 is the same robot standing. Redraw image 1, flying "
+               "toward the lower right, with the same body, colours, pixel size and 1-pixel dark outline, put together "
+               "so that it could fold from image 2. " + FOLD)
+FORM_INPUTS = {"fe": [next(RAW.glob("fl_4.*"), RAW / "fl_4.png"), FORM_INPUT]}
+# Of those (Claude's read): the fe edits kept fl_4's shoulders unjoined and bunched its legs below; fr_1 holds its
+# tyres in its hands, tilted, not lying flat; fr_2 shows three tyres, a big one under its body; fr_3 lays four tyres
+# flat on a frame of its legs while its arms hang free. So one more text (fx) asks for the drone's X outright: four
+# level limbs straight out to the corners, a flat tyre at the end of each, nothing hanging below.
+FOLD_X = ("Seen from above it makes a big X, like the four arms of a drone: its two arms stretch straight out from its "
+          "shoulders to the two front corners, toward the lower right, and its two legs stretch straight out from its "
+          "hips to the two back corners, toward the upper left, all four limbs level. At the end of each limb its tyre "
+          "lies flat, horizontal like a dinner plate, as a spinning rotor: the small smooth forearm tyres at the ends "
+          "of its arms, in front, and the big treaded leg tyres at the ends of its legs, behind. Nothing hangs below "
+          "its body. Its boxy yellow cab body, with the blue stripe across it and its small head with the dark visor, "
+          "sits in the middle of the X. Hovering in the air. One machine, nothing else: no shadow, no ground, no text.")
+FORMS["fx"] = FORM_HEAD + "its flying form: a quadcopter drone flying toward the lower right. " + FOLD_X
+
+
 def form_of(kind: str, n: int) -> None:
     """Nano Banana draws n of a form (FORMS) from the south-east standing picture: raw/robot2/<kind>_<i>.png, cut by
     cut_one to work/robot2/<kind>_<i>.png."""
@@ -656,7 +726,8 @@ def form_of(kind: str, n: int) -> None:
         i = 1
         while list(RAW.glob(f"{kind}_{i}.*")):
             i += 1
-        gen.generate(FORMS[kind], RAW / f"{kind}_{i}.png", inputs=[FORM_INPUT], tag=f"robot2_{kind}_{i}")
+        gen.generate(FORMS[kind], RAW / f"{kind}_{i}.png", inputs=FORM_INPUTS.get(kind, [FORM_INPUT]),
+                     tag=f"robot2_{kind}_{i}")
         cut_one(f"{kind}_{i}")
 
 
@@ -727,6 +798,8 @@ if __name__ == "__main__":
         snap(*args)
     elif cmd == "flash_sizes":
         flash_sizes(int(args[0]) if args else 0)
+    elif cmd == "stance_wh":
+        stance_wh()
     elif cmd == "stance":
         stance()
     elif cmd == "sheet_fix":

@@ -46,8 +46,8 @@ API = "https://api.pixellab.ai/v2"
 # at 644 used, to 200 above that again, and on the 1x1 beetle's work and special, at 838 used, again;
 # and on the raptor's walk, at 1033 used, again; and by 60 on the 1x1 ostrich's actions, at 1163 used;
 # and by 70 on the 3x3 pterosaur's rigged actions, at 1284 used, and by 60 on their redraws, at 1341;
-# and by 80 on the 4x4 sauropod's walk and actions, at 1390 used.
-CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5 + 15 + 3 + 6 + 15 + 5 + 5 + 196 + 159 + 194 + 195 + 60 + 70 + 60 + 80
+# and by 80 on the 4x4 sauropod's walk and actions, at 1390 used; and by 100 on the robots set, at 1487 used.
+CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5 + 15 + 3 + 6 + 15 + 5 + 5 + 196 + 159 + 194 + 195 + 60 + 70 + 60 + 80 + 100
 USD_PER_GEN = 0.008
 
 

@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """The 2x2 robot's walk-to-buggy transform, from one 3D rig, so every facing moves the same way.
 
+Dropped. Henry: "i'm thinking we'll want a procedural pixel-effect transformation from any unit into any other unit,
+which will look like a special effect of course not an animation. since this animated transformation isn't working,
+let's stick to ground-to-flying being our only type of special transformation (since it covers jumping too). that will
+mean we don't need walk-to-buggy". Kept as a record, and as a pattern for rigging a move between two pictures.
+
 Henry, of the first walk-to-buggy (PixMiniMax, facing south-east): "alright fine we'll call it poetic license. based
 on the generation though it looks like it won't consistently choose that movement to transform, so I guess we'll have
 to rig it, otherwise it will choose a different transformation for each direction."

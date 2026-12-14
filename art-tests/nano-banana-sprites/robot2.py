@@ -32,6 +32,9 @@ of the ostrich's: "the resizing process doesn't work"). Henry picks one.
     python robot2.py turn [ATTEMPT]    # PixelLab's eight-way turn from Henry's pick (PICK), facing PICK_FACING
     python robot2.py sheet_turn [ATTEMPT]  # previews/robot2_turn[_ATTEMPT].png and .gif: the eight facings
     python robot2.py front_of N        # Nano Banana draws N front views from the pick (FRONT_OF), then cut
+    python robot2.py fix SEED DIR..    # so_2's turn facing DIR, its tyres moved by /edit-image-pixen (FIX_TEXT)
+    python robot2.py sheet_fix         # previews/robot2_fix.png: the facings as turned and every edit of them
+    python robot2.py stance            # the eight standing pictures in use (FIX_USE, MIRROR); sheet_turn stance shows them
     python robot2.py sheet_souths      # previews/robot2_souths.png: the pick and its front views
 
 nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano Banana budget
@@ -208,10 +211,12 @@ TURNS = HERE / "raw" / "pixellab" / "robot2"
 def turn_src(attempt: str = "") -> tuple[str, str]:
     """The picture a turn starts from and the facing it's given: the first turn the pick as south-east, "s" the
     pick as south, "so" the front view SOUTH as south."""
-    return {"": (PICK, "south-east"), "s": (PICK, "south"), "so": (SOUTH, "south")}[attempt]
+    return {"": (PICK, "south-east"), "s": (PICK, "south"), "so": (SOUTH, "south"), "stance": (SOUTH, "south")}[attempt]
 
 
 def turn_dir(attempt: str = "") -> Path:
+    if attempt == "stance":
+        return STANCE
     return TURNS / (f"rotate_{SOUTH}" if attempt == "so" else f"rotate_{PICK}" + (f"_{attempt}" if attempt else ""))
 
 
@@ -295,7 +300,9 @@ def sheet_turn(attempt: str = "") -> None:
     out = Image.new("RGBA", (cw * 3, 70 + ch * 3), (60, 60, 70, 255))
     d = ImageDraw.Draw(out)
     font, small_font = ImageFont.truetype("arial.ttf", 18), ImageFont.truetype("arial.ttf", 16)
-    d.text((10, 8), f"2x2 robot, walking: PixelLab's turn from {src}, given as facing {facing}, x{S}.",
+    d.text((10, 8), (f"2x2 robot, walking: the standing pictures in use, x{S}: N and NE edited, the west mirrored."
+                     if attempt == "stance" else
+                     f"2x2 robot, walking: PixelLab's turn from {src}, given as facing {facing}, x{S}."),
            fill="white", font=font)
     d.text((10, 34), "Straight: outline vs its own flip (2x2 beetle: 0.76 S, 0.66 N).", fill="white", font=font)
     for k, (name, p) in enumerate(pics):
@@ -320,6 +327,97 @@ def sheet_turn(attempt: str = "") -> None:
     print(HERE / "previews" / f"{name}.png", out.size)
 
 
+# Henry, of so_2's turn: "better, but the placement of the wheels on NE and N isn't consistent and the left arm of NW
+# got kind of squashed in." Claude's read: facing south each forearm's tyre stands on the outer side of the forearm,
+# seen edge-on, as each lower leg's does; facing north the forearm tyres turned to show their grey hubs to the
+# viewer, and facing north-east the right forearm's sits between the arm and the body. So /edit-image-pixen, which
+# keeps the picture and changes only what it's asked (it gave the 2x2 beetle's flier its legs, anim_beetle2.py),
+# moves them, one generation a facing and seed. The west side is the east side mirrored, as for the beetles and the
+# sauropod (MIRROR), so north-west becomes north-east flipped.
+FIX_TEXT = {
+    "north": ("seen from behind: move the black tyre on each forearm so it stands upright on the outer side of the "
+              "forearm, seen edge-on as a narrow black tread with no grey hub showing, exactly like the tyres on the "
+              "outer side of its lower legs; its hands hang empty below. Change nothing else."),
+    "north-east": ("seen from behind and from its right side: move the black tyre that sits between its right arm and "
+                   "its body, on the right of the picture, to the outer side of its right forearm, standing upright "
+                   "with its grey hub facing out to the right, like the tyre on the outer side of its right lower leg. "
+                   "Change nothing else."),
+}
+# Of the first two north-east edits, each moved that tyre and dropped others (seed 0 both forearms' tyres, seed 7 the
+# left forearm's and the right leg's; Claude's read). So the second text (seeds 2x) names all four tyres to keep.
+FIX_TEXT2 = ("It has exactly four black tyres and keeps all four: one on the outer side of each lower leg and one on the "
+             "outer side of each forearm. Move only the tyre between its right arm and its body, on the right of the "
+             "picture, onto the outer side of its right forearm, its grey hub facing out to the right. Keep the tyre "
+             "on its left forearm, the tyre on its left lower leg and the tyre with the grey hub on its right lower "
+             "leg exactly as they are. Change nothing else.")
+FIXES = TURNS / "fix"
+MIRROR = {"south-west": "south-east", "west": "east", "north-west": "north-east"}
+
+
+def fix(d: str, seed: int = 0) -> None:
+    """One facing of so_2's turn edited by FIX_TEXT (1 generation): raw/pixellab/robot2/fix/<d>_s<seed>.png. Facing
+    north-east, seeds from 20 take FIX_TEXT2."""
+    import pl
+    from run_pl import to_img
+    FIXES.mkdir(parents=True, exist_ok=True)
+    text = FIX_TEXT2 if d == "north-east" and seed >= 20 else FIX_TEXT[d]
+    body = {"image": pl.b64(turn_dir("so") / f"{d}.png"), "description": text, "no_background": True}
+    if seed:
+        body["seed"] = seed
+    r = pl.post("/edit-image-pixen", body, estimate=1, tag=f"robot2_fix_{d}_s{seed}")
+    j = pl.wait(r["background_job_id"])
+    lr = j["last_response"]
+    im = to_img((lr.get("images") or [lr.get("image")])[0])
+    im.save(FIXES / f"{d}_s{seed}.png")
+    print("fixed", d, seed, im.size, "usage", j.get("usage"), flush=True)
+
+
+# The edits in use (Claude's picks, from previews/robot2_fix.png): facing north seed 0, both forearms' tyres on their
+# outer sides at the height they stand facing south; facing north-east seed 21 of FIX_TEXT2, its right forearm's tyre
+# on the outer side, hub out, as facing south-east, and the other three kept (seeds 22 and 23 dropped the left
+# forearm's). South, south-east and east stay as turned; the west side is the east side mirrored.
+FIX_USE = {"north": "north_s0", "north-east": "north-east_s21"}
+STANCE = TURNS / "stance"
+
+
+def stance() -> None:
+    """The eight standing pictures in use: raw/pixellab/robot2/stance/<facing>.png."""
+    from side_masters import DIRS8
+    STANCE.mkdir(parents=True, exist_ok=True)
+    for d in DIRS8:
+        if d in MIRROR:
+            continue
+        src = FIXES / f"{FIX_USE[d]}.png" if d in FIX_USE else turn_dir("so") / f"{d}.png"
+        Image.open(src).convert("RGBA").save(STANCE / f"{d}.png")
+    for d, src in MIRROR.items():
+        Image.open(STANCE / f"{src}.png").transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(STANCE / f"{d}.png")
+    print("saved", STANCE)
+
+
+def sheet_fix() -> Path:
+    """previews/robot2_fix.png: facing south (for its tyres), then each fixed facing as turned and every edit of it,
+    x4 on the ground."""
+    S = 4
+    rows = [[("south, as turned", turn_dir("so") / "south.png")]]
+    for d in FIX_TEXT:
+        rows.append([(f"{d}, as turned", turn_dir("so") / f"{d}.png")] +
+                    [(p.stem, p) for p in sorted(FIXES.glob(f"{d}_s*.png"))])
+    cw, ch = 96 * S // 1 + 10, 96 * S + 30
+    out = Image.new("RGBA", (cw * max(len(r) for r in rows), ch * len(rows)), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font = ImageFont.truetype("arial.ttf", 16)
+    for y, row in enumerate(rows):
+        for x, (s, p) in enumerate(row):
+            im = Image.open(p).convert("RGBA")
+            d.rectangle((x * cw + 4, y * ch + 4, x * cw + cw - 4, y * ch + ch - 4), fill=GROUND)
+            out.alpha_composite(im.resize((im.width * S, im.height * S), Image.NEAREST), (x * cw + 5, y * ch + 26))
+            d.text((x * cw + 10, y * ch + 6), s, fill="white", font=font)
+    path = HERE / "previews" / "robot2_fix.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
 if __name__ == "__main__":
     cmd, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
     if cmd == "draw":
@@ -332,6 +430,13 @@ if __name__ == "__main__":
         turn(*args)
     elif cmd == "sheet_turn":
         sheet_turn(*args)
+    elif cmd == "fix":
+        for dd in args[1:]:
+            fix(dd, int(args[0]))
+    elif cmd == "stance":
+        stance()
+    elif cmd == "sheet_fix":
+        sheet_fix()
     elif cmd == "front_of":
         front_of(int(args[0]))
     elif cmd == "sheet_souths":

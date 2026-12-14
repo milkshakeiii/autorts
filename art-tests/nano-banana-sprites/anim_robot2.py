@@ -148,6 +148,17 @@ TEXT_T = {
                  "forearms and lower legs turn to lie flat at the ends of its limbs and spin like rotors, a ring of "
                  "blue light shining in each rim; last it hovers in the air; it stays on the same spot"),
 }
+TEXT_T["to_buggy_r2"] = TEXT_T["to_buggy_r3"] = (
+    "transforms into a drag-racing buggy, one step after another, its arms kept low the whole time and never raised: "
+    "first it crouches and leans forward; then its legs fold back under its body and the big tyres on its lower legs "
+    "swing round to become the two big back wheels, growing a little bigger in each frame; its arms fold forward and "
+    "down by its sides, the small tyres on its forearms becoming the two small front wheels; its body tips forward and "
+    "lowers until it lies long and low between the wheels; last it settles onto its four wheels as a buggy; it stays "
+    "on the same spot")
+# Henry, of the first try: "the transforms look pretty good. only problem is when the walk-to-car throws its hand up,
+# the wheels suddenly become huge". In its frames 4 to 8 it raises both arms, a tyre held overhead in each, drawn at the
+# buggy's back-wheel size (Claude's read). So r2 and r3 (one text twice) keep its arms low and grow the back wheels a
+# little each frame, since the buggy draws them about a third bigger than the walking form does.
 TPOSE = "standing on its two legs, its arms at its sides"
 
 
@@ -236,7 +247,238 @@ def tgif(scale: int = 3, hold: int = 6) -> Path:
     return p
 
 
-TUSE: dict[str, dict[str, str]] = {}
+# Claude's read of r2 and r3 facing south-east: both keep the arms low and grow the back wheels over four or five
+# frames. The other facings are drawn with that text as r2.
+TUSE: dict[str, dict[str, str]] = {"to_buggy": {"*": "r2"}}
+
+# The attacks, work and death of each form, as Henry asked for them (2026-12-13), each answer of Claude's options or
+# his own words:
+# - melee: "let's have the buggy punch with the head like it's one of those cartoon boxing fists on a spring. punch
+#   and swipe work for the other two" (the walking form punches with a tyre fist; the flier swipes with a rotor);
+# - ranged: "i think the blue lines and the tires together can all glow for a moment and then a blue bolt just first
+#   from the center". The bolt is a projectile sprite of its own, so the texts name no bolt: what the text names may
+#   appear (design/rigging.md);
+# - special: "Siren" (a siren light pops up and flashes). Its colour is Claude's pick: amber, a work vehicle's beacon;
+# - work: "Welding" (a small torch at a hand welds at the ground; the buggy and the flier reach down with an arm).
+# The deaths are Claude's texts; the flier's burns up in the sky, Henry's rule for fliers (design/art.md).
+# Each is a PixMiniMax clip from the standing picture on ACANVAS, its outline in the middle, so a reach has room;
+# attacks and work end back on the standing picture. Facing north and south the text first says where it faces, as
+# the raptor's did (anim_raptor.py ACT_FACES).
+ACANVAS = 144
+FORM_STANCE = {"walking": R.STANCE, "buggy": R.STANCE_WH, "flier": R.STANCE_FL}
+FORM_SUBJECT = {"walking": BODY + ", standing on two legs and two arms, a small smooth tyre on each forearm and a big "
+                                  "treaded tyre on each lower leg",
+                "buggy": SUBJECT["drive"], "flier": SUBJECT["hover"]}
+FORM_POSE = {"walking": TPOSE, "buggy": POSE["drive"], "flier": POSE["hover"]}
+ACT_FACES = {"north": "It is seen from behind: its back is toward the viewer and it faces away, up the picture; it "
+                      "never turns round. It ",
+             "south": "It faces the viewer, down the picture, and keeps facing the viewer. It "}
+STAY = {"walking": "its feet stay planted; it stays on the same spot",
+        "buggy": "its wheels stay on the ground; it stays on the same spot",
+        "flier": "it stays on the same spot in the air"}
+GLOW = ("the broad blue stripe across its chest and its four tyres all light up and glow bright blue together for a "
+        "moment, then the glow fades back to the starting colours as it jolts back a little")
+SIREN = ("a small amber siren light pops up out of the top of its {where}, flashes and spins a few times, then sinks "
+         "back down out of sight")
+ATEXT = {
+    ("walking", "melee"): "punches: it draws back one arm and throws a hard straight punch forward, the way it faces, "
+                          "the tyre on its forearm leading like a fist, then pulls its arm back to the starting pose",
+    ("buggy", "melee"): "punches with its head: its small boxy head shoots straight forward, the way it faces, on a "
+                        "long coiled spring like a cartoon boxing glove, hits, then springs back into place",
+    ("flier", "melee"): "swipes with a rotor: it swings one arm across in front of it in a fast sweep, the spinning "
+                        "tyre at its end leading, then swings it back to the starting pose",
+    ("walking", "ranged"): GLOW, ("buggy", "ranged"): GLOW, ("flier", "ranged"): GLOW,
+    ("walking", "special"): SIREN.format(where="head"), ("buggy", "special"): SIREN.format(where="body"),
+    ("flier", "special"): SIREN.format(where="body"),
+    ("walking", "work"): "welds: it kneels and holds a small welding torch in one hand to the ground in front of it, "
+                         "a bright white spark flickering at the torch's tip, then stands back up to the starting pose",
+    ("buggy", "work"): "welds: a small arm unfolds from its side holding a welding torch to the ground beside it, a "
+                       "bright white spark flickering at the torch's tip, then folds back away",
+    ("flier", "work"): "welds: it reaches one arm down and holds a small welding torch to the ground below it, a "
+                       "bright white spark flickering at the torch's tip, then lifts its arm back to the starting pose",
+    ("walking", "death"): "breaks down: it shudders, smoke puffing from its joints, its arms go limp and it topples "
+                          "over onto its side and lies still on the ground, broken",
+    ("buggy", "death"): "breaks down: it shudders, smoke puffing from it, a front wheel comes off and its body slumps "
+                        "down onto the ground, broken and still",
+    ("flier", "death"): "dies in the air: struck hard, its rotors stop and their blue light goes out, it bursts into "
+                        "flame, blackens and breaks apart into smoke and embers that scatter and fade, burning up in "
+                        "the sky until nothing is left; it does not fall to the ground",
+}
+AKINDS = ("melee", "ranged", "special", "work", "death")
+# Claude's read of the first round facing south-east: the buggy's head shoots out on a spring, every siren pops up and
+# flashes, every form welds with sparks, and the deaths topple, shed a wheel or burn up as asked. But the walking
+# form's ranged attack glows its whole body cyan, not only the stripe and the tyres. So r2 and r3 (one text twice)
+# name what keeps its colour.
+ATEXT[("walking", "ranged_r2")] = ATEXT[("walking", "ranged_r3")] = (
+    "charges up: only the broad blue stripe across its chest and its four black tyres light up and glow bright blue "
+    "together for a moment, while its yellow body panels, arms, legs and head keep their own yellow colour all the "
+    "way; then the glow fades back to the starting colours as it jolts back a little")
+
+
+def act_canvas(form: str, d: str) -> Path:
+    """The standing picture on the attacks' canvas, its outline in the middle: clips/start/<form>_<d>.png."""
+    im = Image.open(FORM_STANCE[form] / f"{d}.png").convert("RGBA")
+    im = im.crop(im.getbbox())
+    out = Image.new("RGBA", (ACANVAS, ACANVAS), (0, 0, 0, 0))
+    out.paste(im, ((ACANVAS - im.width) // 2, (ACANVAS - im.height) // 2))
+    p = CLIPS / "start" / f"{form}_{d}.png"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    out.save(p)
+    return p
+
+
+def act(form: str, kind: str, d: str, tag: str = "") -> Path:
+    """One attack, work or death, 8 frames, from the standing picture (and back to it, but for a death):
+    clips/<form>_<kind>[_tag]/<d>/<k>.png."""
+    text = ATEXT.get((form, f"{kind}_{tag}_{d}")) or ATEXT.get((form, f"{kind}_{tag}")) or ATEXT[(form, kind)]
+    text = ACT_FACES.get(d, "") + text + ("" if kind == "death" else "; " + STAY[form])
+    first = act_canvas(form, d)
+    body = {"first_frame": pl.b64(first), "description": text, "frame_count": 8, "no_background": True,
+            "direction": d, "view": "high top-down", "subject_description": FORM_SUBJECT[form],
+            "initial_pose": FORM_POSE[form]}
+    if kind != "death":
+        body["last_frame"] = pl.b64(first)
+    for attempt in range(60):
+        try:
+            r = pl.post("/animate-pixminimax", body, estimate=2, tag=f"robot2_{form}_{kind}{tag}_{d}")
+            break
+        except RuntimeError as e:
+            if "HTTP 429" not in str(e) or attempt == 59:
+                raise
+            time.sleep(30)
+    j = pl.wait(r["background_job_id"])
+    out = CLIPS / (f"{form}_{kind}" + (f"_{tag}" if tag else "")) / d
+    out.mkdir(parents=True, exist_ok=True)
+    imgs = j["last_response"]["images"]
+    for k, x in enumerate(imgs[1:]):
+        P.to_img(x).save(out / f"{k}.png")
+    print(form, kind, tag, d, len(imgs) - 1, "frames, usage", j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+    return out
+
+
+# Claude's read of the walking form's ranged r2 and r3 facing south-east: r3 keeps the body yellow and glows the stripe
+# and all four tyres; r2 glows the stripe and the forearm tyre. So r3 there, and the other facings drawn with that
+# text as r2.
+AUSE: dict[tuple[str, str], dict[str, str]] = {("walking", "ranged"): {"*": "r2", "south-east": "r3"}}
+# Claude's read of the other facings: the ranged attack glows the whole of the walking form's back facing north (its
+# stripe is out of sight there), the whole buggy facing south and the whole flier facing north. So each is drawn twice
+# more naming what glows and what keeps its colour: walking north r4 and r5, buggy south and flier north r2 and r3.
+_FADE = "; then the glow fades back to the starting colours as it jolts back a little"
+ATEXT[("walking", "ranged_r4_north")] = ATEXT[("walking", "ranged_r5_north")] = (
+    "charges up: only its four black tyres light up and glow bright blue together for a moment, while its yellow back "
+    "panels, arms, legs and head keep their own yellow colour all the way" + _FADE)
+ATEXT[("buggy", "ranged_r2_south")] = ATEXT[("buggy", "ranged_r3_south")] = (
+    "charges up: only the blue stripe along its body and its four black tyres light up and glow bright blue together "
+    "for a moment, while its yellow body panels and its head keep their own yellow colour all the way" + _FADE)
+ATEXT[("flier", "ranged_r2_north")] = ATEXT[("flier", "ranged_r3_north")] = (
+    "charges up: only the four flat tyre rotors at the ends of its limbs light up and glow bright blue together for a "
+    "moment, while its yellow body, arms and legs keep their own yellow colour all the way" + _FADE)
+# Claude's picks of those: walking north r4, which glows the tyres and keeps the back yellow (r5 drew a blue stripe on
+# its back); buggy south r2, which glows the stripe and the tyres (r3 flickers off in the middle); flier north r2,
+# which glows the rotors (r3 spreads big blue ripples round them).
+AUSE[("walking", "ranged")]["north"] = "r4"
+AUSE[("buggy", "ranged")] = {"*": "", "south": "r2"}
+AUSE[("flier", "ranged")] = {"*": "", "north": "r2"}
+
+
+# The ranged glow is drawn cyan, which the team mask doesn't take, as the flier's rotor rings were (robot2.py
+# glow_team), so it wouldn't change with the player's team. team_glow sets it, by script, to a ramp of the team blue,
+# light for light and dark for dark, which the mask takes. Claude's read: so set, it reads less as light. Henry picks
+# (glow_gif).
+GLOW_LO, GLOW_HI = np.array([30, 95, 220]), np.array([120, 185, 255])
+
+
+def team_glow(a: np.ndarray) -> np.ndarray:
+    """A frame with its cyan glow set to the team blue's ramp, by lightness."""
+    a = a.copy()
+    rgb = a[..., :3].astype(int)
+    r, g, b_ = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    glow = (a[..., 3] > 128) & (b_ >= 150) & (g >= 120) & (b_ - r >= 50) & (g - r >= 30) & ~ck.team_mask(a)
+    light = ((rgb.sum(-1) / 3 - 90) / 150).clip(0, 1)[..., None]
+    a[..., :3][glow] = (GLOW_LO + (GLOW_HI - GLOW_LO) * light).astype(np.uint8)[glow]
+    return a
+
+
+def glow_gif(d: str = "south-east", scale: int = 3, hold: int = 5) -> Path:
+    """previews/robot2_ranged_glow.gif: each form's ranged attack facing d, as drawn (cyan) above and with the glow
+    set to the team blue (team_glow) below."""
+    cols = []
+    for form in FORM_STANCE:
+        tag = AUSE.get((form, "ranged"), {}).get(d, AUSE.get((form, "ranged"), {}).get("*", ""))
+        fr = _frames(CLIPS / (f"{form}_ranged" + (f"_{tag}" if tag else "")) / d)
+        st = np.asarray(Image.open(act_canvas(form, d)).convert("RGBA"))
+        cols.append((form, [st] * hold + fr + [st] * hold))
+    big = ck.soldier.font(15)
+    cw, TOP, PAD = ACANVAS * scale, 22, 6
+    out = []
+    for t in range(len(cols[0][1])):
+        im = Image.new("RGB", (3 * (cw + PAD) + PAD, 2 * (cw + TOP + PAD) + PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        dr.text((PAD, 4), f"2x2 robot, ranged facing {d}: as drawn (top), glow set to the team blue (bottom). x{scale}",
+                fill=(240, 240, 240), font=big)
+        for i, (form, seq) in enumerate(cols):
+            for j, f in enumerate((seq[t], team_glow(seq[t]))):
+                x0, y0 = PAD + i * (cw + PAD), 26 + PAD + j * (cw + TOP + PAD)
+                dr.text((x0 + 2, y0 + 2), f"{form}, {'as drawn' if j == 0 else 'team blue'}", fill=(200, 200, 160),
+                        font=big)
+                dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + TOP + cw - 1], fill=ck.GROUND)
+                b2 = ck.up(f, scale)
+                im.paste(b2, (x0, y0 + TOP), b2)
+        out.append(im)
+    p = HERE / "previews" / "robot2_ranged_glow.gif"
+    ck.save_gif(out, p, 1000 // ck.FPS)
+    print(p, out[0].size, len(out), "frames")
+    return p
+
+
+def agif(form: str, scale: int = 2, hold: int = 4) -> Path | None:
+    """previews/robot2_<form>_acts.gif: in each facing drawn (the west side mirrored), the standing picture, then
+    each kind in turn with the standing picture held between, the work twice, the death last and held."""
+    cols = []
+    for d in ck.DIRS:
+        base = ck.MIRROR_OF.get(d, d)
+        st = np.asarray(Image.open(act_canvas(form, base)).convert("RGBA"))
+        seq, names = [st] * hold, ["standing"] * hold
+        for kind in AKINDS:
+            tag = AUSE.get((form, kind), {}).get(base, AUSE.get((form, kind), {}).get("*", ""))
+            fr = _frames(CLIPS / (f"{form}_{kind}" + (f"_{tag}" if tag else "")) / base)
+            if not fr:
+                continue
+            reps = 2 if kind == "work" else 1
+            seq += fr * reps + ([fr[-1]] * 8 if kind == "death" else [st] * hold)
+            names += [kind] * (len(fr) * reps) + (["death"] * 8 if kind == "death" else ["standing"] * hold)
+        if len(seq) == hold:
+            continue
+        if base != d:
+            seq = [f[:, ::-1] for f in seq]
+        cols.append((d + (f" ({ck.SHORT[base]} flipped)" if base != d else ""), seq, names))
+    if not cols:
+        print("nothing drawn for", form)
+        return None
+    n = min(len(s) for _, s, _ in cols)
+    per = 4
+    rows = -(-len(cols) // per)
+    cw, TOP, PAD = ACANVAS * scale, 22, 6
+    ch = cw + TOP
+    big = ck.soldier.font(15)
+    out = []
+    for t in range(n):
+        im = Image.new("RGB", (min(per, len(cols)) * (cw + PAD) + PAD, rows * (ch + PAD) + PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        dr.text((PAD, 4), f"2x2 robot, {form}: {cols[0][2][t]}. PixMiniMax from text, x{scale}, 10 fps",
+                fill=(240, 240, 240), font=big)
+        for i, (name, seq, _) in enumerate(cols):
+            x0, y0 = PAD + (i % per) * (cw + PAD), 26 + PAD + (i // per) * (ch + PAD)
+            dr.text((x0 + 2, y0 + 2), name, fill=(200, 200, 160), font=big)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=ck.GROUND)
+            b_ = ck.up(seq[t], scale)
+            im.paste(b_, (x0, y0 + TOP), b_)
+        out.append(im)
+    p = HERE / "previews" / f"robot2_{form}_acts.gif"
+    ck.save_gif(out, p, 1000 // ck.FPS)
+    print(p, out[0].size, len(out), "frames")
+    return p
 
 
 def _frames(folder: Path) -> list[np.ndarray]:
@@ -332,5 +574,15 @@ if __name__ == "__main__":
             transform(args[0], d, tag)
     elif cmd == "tgif":
         tgif()
+    elif cmd == "act":  # act FORM KIND.. [DIR ..] [rN]
+        kinds = [a for a in args[1:] if a in AKINDS] or list(AKINDS)
+        for kind in kinds:
+            for d in dirs or ["south-east"]:
+                act(args[0], kind, d, tag)
+    elif cmd == "glow_gif":
+        glow_gif()
+    elif cmd == "agif":
+        for f in args or list(FORM_STANCE):
+            agif(f)
     else:
         raise SystemExit(__doc__)

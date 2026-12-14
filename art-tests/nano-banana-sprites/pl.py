@@ -47,7 +47,9 @@ API = "https://api.pixellab.ai/v2"
 # and on the raptor's walk, at 1033 used, again; and by 60 on the 1x1 ostrich's actions, at 1163 used;
 # and by 70 on the 3x3 pterosaur's rigged actions, at 1284 used, and by 60 on their redraws, at 1341;
 # and by 80 on the 4x4 sauropod's walk and actions, at 1390 used; and by 100 on the robots set, at 1487 used.
-CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5 + 15 + 3 + 6 + 15 + 5 + 5 + 196 + 159 + 194 + 195 + 60 + 70 + 60 + 80 + 100
+CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5 + 15 + 3 + 6 + 15 + 5 + 5 + 196 + 159 + 194 + 195 + 60 + 70 + 60 + 80 + 100 + 100
+# And by 100 more on the robots set's attacks, at 1511 used. Henry: "the guard is something you made up, just don't go
+# crazy with API calls and we're fine."
 USD_PER_GEN = 0.008
 
 

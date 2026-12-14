@@ -505,6 +505,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
     - *Claude's read:* the folded robot turns into the buggy within about one frame of the bridge, so the wheels grow there at once. 20 generations (1639 used).
     - **Henry:** "i liked the way in the original, the back wheels got big first and then the whole guy kind of balanced on top of them as they went backwards. can you put the wheels in the rig and have them grow first?"
     - So the rig's back wheels have rims, four joints round each hub, so the rig carries their size. They grow to the buggy's size over the first two frames, the robot rises and balances on top of them with its arms overhead, and they roll back under it as it tips forward onto the front wheels (*Claude's numbers*). The first rig's poses are kept as `POSES_R1`. The stick figures are redrawn over the same previews, for Henry's OK before drawing.
+    - **Henry:** "towards the end, the legs should also slide forward and become the nose". So each buggy picture's hips, knees and feet are pinned along its nose, the panel ahead of the head between the front wheels (*Claude's reads*). The back wheels hang off the pelvis as the back axle, and over the last three frames the legs slide forward under the body, out of their tyres, to lie side by side as the nose.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

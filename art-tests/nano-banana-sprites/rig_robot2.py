@@ -42,8 +42,8 @@ SRC = 96  # the standing pictures' canvas, where the pins are read
 C = A.TCANVAS
 
 # Joints read off each picture by eye, on its 96 px canvas at 7x on a grid (Claude's reads). left and right are the
-# robot's own. The buggy's legs are folded out of sight, so only its wheels (the leg tyres), body, head and arms are
-# pinned; its hips, knees and feet move with their leg's wheel.
+# robot's own. Henry: "towards the end, the legs should also slide forward and become the nose", so the buggy's hips,
+# knees and feet are pinned along its nose, the panel ahead of the head between the front wheels.
 PIN_WALK = {
     "south": {"head": (48, 17), "neck": (48, 23), "chest": (48, 31), "pelvis": (48, 49),
               "right_shoulder": (26, 26.7), "right_elbow": (24.6, 38.9), "right_hand": (22.4, 54.6),
@@ -84,25 +84,30 @@ PIN_WH = {
               "left_arm_wheel": (64, 73.4), "chest": (48.3, 34.9), "head": (48.3, 49.1), "neck": (48.3, 42),
               "pelvis": (48.3, 26.3), "right_shoulder": (32.6, 47), "left_shoulder": (64.7, 47),
               "right_elbow": (35.4, 62), "left_elbow": (61.1, 62), "right_hand": (37.6, 70.6),
-              "left_hand": (59, 70.6)},
+              "left_hand": (59, 70.6),
+             "right_hip": (42.5, 53), "right_knee": (42.5, 62), "right_foot": (42.5, 71), "left_hip": (54, 53), "left_knee": (54, 62), "left_foot": (54, 71)},
     "south-east": {"right_leg_wheel": (13.4, 53.4), "left_leg_wheel": (53.4, 27.7), "right_arm_wheel": (60.6, 74.9),
                    "left_arm_wheel": (83.4, 63.4), "chest": (42, 37.7), "head": (56.3, 47.7), "neck": (50, 43),
                    "pelvis": (30.6, 49), "right_shoulder": (33.7, 54.6), "left_shoulder": (62, 33.4),
-                   "right_elbow": (47, 64), "left_elbow": (70, 50), "right_hand": (58, 71), "left_hand": (80, 61)},
+                   "right_elbow": (47, 64), "left_elbow": (70, 50), "right_hand": (58, 71), "left_hand": (80, 61),
+                  "right_hip": (59.4, 57), "right_knee": (66.4, 63), "right_foot": (73.4, 68), "left_hip": (62.6, 53), "left_knee": (69.6, 59), "left_foot": (76.6, 64)},
     "east": {"right_leg_wheel": (25.7, 62), "left_leg_wheel": (28.6, 34.9), "right_arm_wheel": (82.1, 62),
              "left_arm_wheel": (82.1, 42), "chest": (41.4, 37.7), "head": (60.7, 40.6), "neck": (52, 42),
              "pelvis": (32.9, 46.3), "right_shoulder": (45, 57.7), "right_elbow": (62, 61), "right_hand": (76, 60),
-             "left_shoulder": (52.9, 33.4), "left_elbow": (65, 40), "left_hand": (78, 44)},
+             "left_shoulder": (52.9, 33.4), "left_elbow": (65, 40), "left_hand": (78, 44),
+            "right_hip": (64, 49), "right_knee": (75, 49), "right_foot": (86, 48.5), "left_hip": (64, 44.5), "left_knee": (75, 44.5), "left_foot": (85, 44)},
     "north-east": {"right_leg_wheel": (42.7, 67.7), "left_leg_wheel": (17.7, 44.9), "right_arm_wheel": (83.4, 46.3),
                    "left_arm_wheel": (63.4, 30.6), "chest": (40.6, 42), "head": (57.7, 35.6), "neck": (50, 38),
                    "pelvis": (29.1, 49.1), "right_shoulder": (53.4, 53.4), "right_elbow": (63.4, 52),
                    "right_hand": (72, 49.9), "left_shoulder": (50.6, 33.4), "left_elbow": (57.7, 32),
-                   "left_hand": (64.9, 33.4)},
+                   "left_hand": (64.9, 33.4),
+                  "right_hip": (61.5, 41), "right_knee": (69.5, 39.5), "right_foot": (77.5, 38), "left_hip": (60.5, 37), "left_knee": (68.5, 35.5), "left_foot": (76.5, 34)},
     "north": {"right_leg_wheel": (67.4, 61.7), "left_leg_wheel": (18.9, 61.7), "right_arm_wheel": (58.9, 16),
               "left_arm_wheel": (26, 16), "chest": (43.1, 47.4), "head": (43.1, 36), "neck": (43.1, 42),
               "pelvis": (43.1, 60.3), "right_shoulder": (60.3, 38.9), "left_shoulder": (26, 38.9),
               "right_elbow": (57.1, 28.9), "left_elbow": (28.9, 28.9), "right_hand": (54.6, 20.3),
-              "left_hand": (31.7, 20.3)},
+              "left_hand": (31.7, 20.3),
+             "right_hip": (47, 29), "right_knee": (47, 21), "right_foot": (47, 14), "left_hip": (39, 29), "left_knee": (39, 21), "left_foot": (39, 14)},
 }
 
 # The joints, parents first: name -> parent.
@@ -111,6 +116,10 @@ for s in SIDES:
     PARENT.update({f"{s}_shoulder": "chest", f"{s}_elbow": f"{s}_shoulder", f"{s}_hand": f"{s}_elbow",
                    f"{s}_arm_wheel": f"{s}_elbow", f"{s}_hip": "pelvis", f"{s}_knee": f"{s}_hip",
                    f"{s}_foot": f"{s}_knee", f"{s}_leg_wheel": f"{s}_knee"})
+# The legs leave their tyres behind as they slide forward into the nose, so each back wheel hangs off the pelvis, as
+# the buggy's back axle.
+for s in SIDES:
+    PARENT[f"{s}_leg_wheel"] = "pelvis"
 
 # Henry, of the first rigged draw: "i liked the way in the original, the back wheels got big first and then the whole
 # guy kind of balanced on top of them as they went backwards. can you put the wheels in the rig and have them grow
@@ -153,7 +162,8 @@ POSES_R1 = [  # the first rig's, which Henry passed and was drawn (raw/.../rig/<
 # The second (Claude's numbers, after Henry's note): frame 0 stands; 1 crouches as the back wheels start to grow; 2 the
 # wheels are full size under its hips and it rises onto them, its legs folding to their hubs, its arms going up; 3 it
 # balances on top of them, arms overhead; 4 and 5 the wheels roll back under it as it tips forward, its arms swinging
-# forward and down; 6 its arms reach the front wheels; 7 is the buggy.
+# forward and down; 5 to 7 its legs slide forward under it, out of their tyres, to lie side by side as the nose; 6 its
+# arms reach the front wheels; 7 is the buggy.
 POSES = [
     POSES_R1[0],
     [(1, 34), (6, 56), (7, 67), (9, 75),
@@ -168,22 +178,27 @@ POSES = [
      (-5, 20, 59), (0, 26, 74), (5, 24, 87), (2, 30, 85), (-9, 11, 32), (-13, 17, 24), (-16, 20, 16),
      (-16, 23.5, 15.5)],
     [(-15, 28), (-8, 42), (-3, 44), (3, 42),
-     (-5, 18, 37), (9, 20, 40), (21, 18, 30), (23, 22, 26), (-16, 10, 27), (-19, 17, 22), (-22, 20, 16),
+     (-5, 18, 37), (9, 20, 40), (21, 18, 30), (23, 22, 26), (-8, 8, 22), (0, 10, 19), (8, 10, 15),
      (-22, 23.5, 15.5)],
     [(-19, 23), (-12, 36), (-3, 32), (5, 30),
-     (-4, 16, 26), (11, 15, 19), (25, 14, 11), (29, 16, 10), (-20, 10, 21), (-20, 18, 21), (-24, 20, 16),
+     (-4, 16, 26), (11, 15, 19), (25, 14, 11), (29, 16, 10), (5, 6, 18), (15, 6, 16), (25, 6, 14),
      (-24, 23.5, 15.5)],
     [(-20, 22), (-12, 34), (-2, 30), (6, 28),
-     (-4, 16, 24), (12, 15, 18), (26, 14, 10), (30, 16, 9), (-20, 10, 20), (-20, 18, 20), (-24, 20, 16),
+     (-4, 16, 24), (12, 15, 18), (26, 14, 10), (30, 16, 9), (10, 5, 16), (20, 5, 15), (30, 5, 13),
      (-24, 23.5, 15.5)],
 ]
 # The back wheels' radius, frame by frame: the walking picture's leg tyre to the buggy's back wheel (Claude's
 # numbers, sized by eye to the tyres in the east pictures).
 RIM_R = [8.5, 12.0, 15.5, 15.5, 15.5, 15.5, 15.5, 15.5]
 # How far each part's offset from the rig has gone from the walking picture's (0) to the buggy's (1), frame by frame:
-# each part with its own motion, so it stays on its picture until it moves. The legs (and their wheels) go first.
+# each part with its own motion, so it stays on its picture until it moves. The back wheels go first, the legs last.
 BLEND = {"body": [0, .1, .2, .35, .5, .75, .95, 1], "arm": [0, .05, .15, .3, .45, .75, .95, 1],
-         "leg": [0, .3, .6, .75, .85, .95, 1, 1]}
+         "wheel": [0, .3, .6, .75, .85, .95, 1, 1], "leg": [0, .1, .2, .3, .4, .7, .9, 1]}
+
+
+def blend_key(n: str) -> str:
+    g = group(n)
+    return "body" if g == "body" else "wheel" if "leg_wheel" in n else g.split("_")[1]
 
 
 def skeleton(k: int) -> dict[str, tuple[str | None, float, float, float]]:
@@ -307,8 +322,7 @@ def frame2d(d: str, k: int, offs: tuple[dict, dict] | None = None) -> dict[str, 
     off0, off7 = offs or ends(d)
     out = {}
     for n, (x, y, z) in R.project(d, skeleton(k), camera(d)).items():
-        g = group(n)
-        w = BLEND["body" if g == "body" else g.split("_")[1]][k]
+        w = BLEND[blend_key(n)][k]
         out[n] = (x + off0[n][0] + (off7[n][0] - off0[n][0]) * w, y + off0[n][1] + (off7[n][1] - off0[n][1]) * w, z)
     return out
 

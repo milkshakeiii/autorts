@@ -44,20 +44,21 @@ DRAWN = FACINGS[:5]  # the sheets' rows; the west side is the east side flipped
 MIRROR = {"north-west": "north-east", "west": "east", "south-west": "south-east"}
 
 # The demo's units drawn from the beetle set's sheets: each one's ground form, its air form, and its
-# projectile; and its size, the set's slot (design/art.md: 1x1, 2x2 and 3x3, each for ground and air).
+# projectile and its size in the set (1x1 to 4x4).
 # The dinosaur set's raptor (design/art.md, "A dinosaur skin set"): one form so far, and its eye beam. Its
 # 1x1 ostrich: one form, and its wing shot's pellets. Its 3x3 pterosaur: a flier with no ground form, and its
-# laser bolts. The 3x3 triceratops shares the bolt and launches one at a time.
+# laser bolts. The 3x3 triceratops and 4x4 sauropod share that bolt.
 FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "beetle2_air", "horn"),
          "beetle1": ("beetle1", "beetle1_air", "stone"), "raptor": ("raptor", None, "beam"),
          "ostrich": ("ostrich", None, "pellet"), "pterosaur": (None, "pterosaur_air", "bolt"),
-         "triceratops": ("triceratops", None, "bolt")}
-SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3, "triceratops": 3}
+         "triceratops": ("triceratops", None, "bolt"), "sauropod": ("sauropod", None, "bolt")}
+SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3,
+        "triceratops": 3, "sauropod": 4}
 # These sheets and masks are themselves the source art. Never overwrite them from clips.
-SOURCE_SHEETS = {"triceratops"}
+SOURCE_SHEETS = {"triceratops", "sauropod"}
 # Each unit's skin set: its folder in art/.
 SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs",
-          "ostrich": "dinosaurs", "pterosaur": "dinosaurs", "triceratops": "dinosaurs"}
+          "ostrich": "dinosaurs", "pterosaur": "dinosaurs", "triceratops": "dinosaurs", "sauropod": "dinosaurs"}
 TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle2": "The 2x2 beetle, the beetle set's 2x2 ground unit",
          "beetle2_air": "The 2x2 beetle's flying form, the beetle set's 2x2 air unit",
@@ -66,6 +67,7 @@ TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "raptor": "The raptor with a katana, the dinosaur set's 2x2 ground unit",
          "ostrich": "The ostrich, the dinosaur set's 1x1 ground unit",
          "triceratops": "The triceratops, the dinosaur set's 3x3 ground unit",
+         "sauropod": "The sauropod, the dinosaur set's 4x4 ground unit",
          "pterosaur_air": "The pterosaur, the dinosaur set's 3x3 air unit, with no ground form"}
 
 # The animation index (design/sprite-format.md), in sheet order, with the demo's names for them.
@@ -613,15 +615,15 @@ def load(unit: str) -> dict:
                 if s == "jump":
                     apex, air_fps = float(a.get("apex", 0.0)), float(a.get("air_fps", 0.0))
                 if "from" in a and isinstance(a["launch"], list):
-                    # Pairs at each launch frame (the pterosaur's eyes): the first pair as the launch and
-                    # the other place.
+                    # One place per flash for the sauropod, two at once for the pterosaur.
                     sign = -1 if facing != src else 1
-                    vs = [(k, *((sign * v[0], v[1], v[2]) for v in (a["from"][SHORT[src]][n],
-                                                                     a["from_other"][SHORT[src]][n])))
+                    origins = [a[field][SHORT[src]] for field in ("from", "from_other") if field in a]
+                    vs = [(k, *((sign * points[n][0], *points[n][1:]) for points in origins))
                           for n, k in enumerate(a["launch"])]
                     volleys[(demo, facing)] = vs
                     launches[(demo, facing)] = (vs[0][0], *vs[0][1])
-                    others[(demo, facing)] = vs[0][2]
+                    if "from_other" in a:
+                        others[(demo, facing)] = vs[0][2]
                     continue
                 if "from" in a:
                     dx, dy, lift = a["from"][SHORT[src]]

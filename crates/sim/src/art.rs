@@ -23,11 +23,12 @@
 //! bursts, the pterosaur's paired eye bolts). *Claude's choices* (2026-12-12):
 //! - a beam does its damage as it leaves, as fast as anything can fly (Henry's "laser
 //!   beams"); the sim keeps it a while after (`combat::Beam`) only so it can be drawn;
-//! - a burst or pairs split the attack's damage evenly across their projectiles, each
+//! - attacks with several projectiles split the damage evenly across them, each
 //!   doing its share when it arrives, so the attack does in all what its numbers say. A
 //!   burst throws `rate` a tick from the start of its launch frame to the end of frame
 //!   `until`, as the animation plays (fewer when it plays faster to fit); pairs throw two at
-//!   once at each launch frame. Its effects (poison, slow, weaken) come with the first
+//!   once at each launch frame. A sequence (the sauropod) throws one per listed frame.
+//!   Its effects (poison, slow, weaken) come with the first
 //!   projectile only, so a burst doesn't stack them for every pellet; and a projectile called
 //!   off because its target is gone calls off the rest of its attack too.
 //!
@@ -51,7 +52,7 @@ use crate::world::TICKS_PER_SECOND;
 
 /// Every manifest: the unit forms, in the order the army builder offers them, then the
 /// projectiles.
-const MANIFESTS: [(&str, &str); 15] = [
+const MANIFESTS: [(&str, &str); 16] = [
     ("beetle1", include_str!("../../../art/beetles/beetle1.toml")),
     ("beetle1_air", include_str!("../../../art/beetles/beetle1_air.toml")),
     ("beetle2", include_str!("../../../art/beetles/beetle2.toml")),
@@ -61,6 +62,7 @@ const MANIFESTS: [(&str, &str); 15] = [
     ("raptor", include_str!("../../../art/dinosaurs/raptor.toml")),
     ("pterosaur_air", include_str!("../../../art/dinosaurs/pterosaur_air.toml")),
     ("triceratops", include_str!("../../../art/dinosaurs/triceratops.toml")),
+    ("sauropod", include_str!("../../../art/dinosaurs/sauropod.toml")),
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
     ("stone", include_str!("../../../art/beetles/stone.toml")),
@@ -99,6 +101,8 @@ pub enum Volley {
     /// frame `until`, `rate_milli` thousandths of a projectile a tick (1500: one, then two,
     /// by turns), each striking up to `spread` px from the spot as drawn.
     Burst { until: u32, rate_milli: u32, spread: u32 },
+    /// One at each listed frame, as the sauropod's two sides flash in turn.
+    Sequence { frames: Vec<u32> },
     /// Pairs (the pterosaur's eyes): two at once at each of these frames.
     Pairs { frames: Vec<u32> },
 }
@@ -204,7 +208,7 @@ pub fn read() -> Result<Vec<Form>, String> {
             let Some(a) = m.get(anim) else { continue };
             let frames = num(a, "frames").ok_or(format!("{name} {anim}: frames"))?;
             let fps = num(a, "fps").ok_or(format!("{name} {anim}: fps"))?;
-            // The strike frame, the launch frame (one, one per facing, or a list for pairs), or
+            // The strike frame, the launch frame (one, one per facing, or a list), or
             // halfway.
             let key = if anim == "melee" { "strike" } else { "launch" };
             let mut volley = Volley::One;
@@ -220,7 +224,7 @@ pub fn read() -> Result<Vec<Form>, String> {
                 Some(Value::Array(list)) if key == "launch" => {
                     let frames: Vec<u32> = list.iter().map(|v| v.as_integer().map(|n| n as u32)).collect::<Option<_>>().ok_or(format!("{name} {anim}: {key}"))?;
                     let first = *frames.first().ok_or(format!("{name} {anim}: no {key} frames"))?;
-                    volley = Volley::Pairs { frames };
+                    volley = if a.get("from_other").is_some() { Volley::Pairs { frames } } else { Volley::Sequence { frames } };
                     [first; 5]
                 }
                 _ if anim == "special" => [frames / 2; 5],
@@ -286,10 +290,11 @@ impl Swing {
 
     /// Ticks from the start of the animation to each of its hits or shots, in order: one at
     /// its strike or launch frame; a burst's, `rate` a tick from the start of its launch frame
-    /// to the end of frame `until`; or two at once at each frame of pairs.
+    /// to the end of frame `until`, or one or two at each listed frame.
     pub fn releases(&self, cooldown: u32) -> Vec<u32> {
         match &self.volley {
             Volley::One => vec![self.ticks_to(cooldown)],
+            Volley::Sequence { frames } => frames.iter().map(|&f| self.tick_of(f, cooldown)).collect(),
             Volley::Pairs { frames } => frames.iter().flat_map(|&f| [self.tick_of(f, cooldown); 2]).collect(),
             Volley::Burst { until, rate_milli, .. } => {
                 let start = self.ticks_to(cooldown);
@@ -328,7 +333,7 @@ mod tests {
     fn the_beetles_say_when_their_attacks_land() {
         let forms = read().unwrap();
         let names: Vec<&str> = forms.iter().map(|f| f.name.as_str()).collect();
-        assert_eq!(names, ["beetle1", "beetle1_air", "beetle2", "beetle2_air", "megabeast", "ostrich", "raptor", "pterosaur_air", "triceratops"]);
+        assert_eq!(names, ["beetle1", "beetle1_air", "beetle2", "beetle2_air", "megabeast", "ostrich", "raptor", "pterosaur_air", "triceratops", "sauropod"]);
         // The 1x1 strikes at frame 4 of 8 at 10 a second: 0.4 s, 10 ticks.
         let b1 = form("beetle1", false);
         assert_eq!(b1.melee.as_ref().unwrap().ticks_to(100), 10);
@@ -394,6 +399,13 @@ mod tests {
         let shot = trike.ranged.as_ref().unwrap();
         assert_eq!(shot.releases(100), [5]);
         assert_eq!(shot.projectile, Some(("bolt".into(), Flight::Straight { px_per_tick: 32 })));
+        // One bolt at each flash, even at a shorter cooldown. The stomp lands on frame 6.
+        let sauropod = form("sauropod", false);
+        assert_eq!(sauropod.melee.as_ref().unwrap().ticks_to(100), 14);
+        let shots = sauropod.ranged.as_ref().unwrap();
+        assert_eq!(shots.projectile, shot.projectile);
+        assert_eq!(shots.releases(100), [5, 10]);
+        assert_eq!(shots.releases(8), [2, 4]);
         // The pterosaur never lands: it's a flier alone. Its bolts leave both eyes at once at
         // frames 3 and 5.
         assert_eq!(find("pterosaur_air", false), None);
@@ -419,6 +431,8 @@ mod tests {
         assert_eq!(radius("pterosaur_air", true), Some(("pterosaur_air", 26)));
         assert_eq!(radius("triceratops", false), Some(("triceratops", 29)));
         assert_eq!(radius("triceratops", true), None);
+        assert_eq!(radius("sauropod", false), Some(("sauropod", 33)));
+        assert_eq!(radius("sauropod", true), None);
         // A walker can't be the pterosaur, nor a flier the ostrich: drawn as the 1x1.
         assert_eq!(radius("pterosaur_air", false), None);
         assert_eq!(radius("ostrich", true), None);

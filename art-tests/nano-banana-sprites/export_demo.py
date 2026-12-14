@@ -160,11 +160,11 @@ SHEET_ONLY = {"raptor": dict(size=2, tail_north=False, made="raptor", shot="beam
               "pterosaur": dict(size=3, tail_north=False, made="pterosaur", shot="bolt")}
 # The dinosaur set in the game's atlas too, from its sheets, for matches and the army builder. The
 # client's sprite demo keeps to the five above. Each walks its side-on stride at about 12 frames a second, as the
-# beetles do (the raptor and triceratops 3 px a frame, the ostrich 4.12). The pterosaur flies at the
+# beetles do (the raptor and triceratops 3 px a frame, the ostrich 4.12, the sauropod 3.30). The pterosaur flies at the
 # beetles' 60 px a second (Claude's choices).
 UNITS.update(raptor=dict(SHEET_ONLY["raptor"], speed=36), ostrich=dict(SHEET_ONLY["ostrich"], speed=49),
              pterosaur=dict(SHEET_ONLY["pterosaur"], speed=0, fly_speed=60),
-             triceratops=dict(size=3, speed=36))
+             triceratops=dict(size=3, speed=36), sauropod=dict(size=4, speed=40))
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
@@ -743,8 +743,7 @@ def main() -> None:
     strides: dict[tuple[str, str], float] = {}
     # (unit, anim, facing) -> each place its projectiles leave from, in the order they leave them: the frame it
     # leaves at, the projectile's shadow, from the ground point, and how high above it the projectile starts. One
-    # place; a burst's two, by turns (the ostrich's wing tips); or pairs', two at each launch frame (the pterosaur's
-    # eyes).
+    # place, two by turns for a burst, or one or two at each listed launch frame.
     launches: dict[tuple[str, str, str], list[tuple[int, float, float, float]]] = {}
     straights: dict[str, tuple[float, int, float]] = {}
     arcs: dict[str, tuple[float, float]] = {}
@@ -769,7 +768,7 @@ def main() -> None:
         for (anim, facing), v in art["launches"].items():
             volley = art.get("volleys", {}).get((anim, facing))
             if volley:
-                launches[(unit, anim, facing)] = [(k, *p) for k, a, b in volley for p in (a, b)]
+                launches[(unit, anim, facing)] = [(k, *p) for k, *places in volley for p in places]
             elif (anim, facing) in art.get("others", {}):
                 launches[(unit, anim, facing)] = [v, (v[0], *art["others"][(anim, facing)])]
             else:

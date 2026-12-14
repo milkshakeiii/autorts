@@ -306,6 +306,35 @@ fn the_triceratops_launches_one_bolt_from_its_own_frame() {
     panic!("no triceratops bolt");
 }
 
+/// The sauropod shares the bolt but each side flashes on its own frame.
+#[test]
+fn the_sauropod_launches_one_bolt_at_each_flash() {
+    let map = vec![".".repeat(32); 24].join("\n");
+    let mut g = game_drawn_as(&map, &[("marine", "sauropod")]);
+    let id = place(&mut g, 1, "marine", 1, (10, 12))[0];
+    place(&mut g, 2, "zergling", 1, (13, 12));
+    g.order_attack_move(&[id], Pos::tile_center(13, 12));
+    let mut art = MatchArt::new(&g);
+    let mut next = 0;
+    for _ in 0..50 {
+        step(&mut g, &mut art);
+        if let Some((_, shot)) = art.shots.iter().find(|(key, _)| key.0 == id && key.3 == next) {
+            let look = &art.looks[&id];
+            let sprite = &art.set.units[art.kinds[look.kind].sprite];
+            let place = &sprite.places[look.facing][next as usize];
+            assert_eq!(sprite.name, "sauropod");
+            assert_eq!(art.projectiles[shot.projectile].name, "bolt");
+            assert_eq!(shot.lift, place.lift);
+            assert!(std::ptr::eq(art.frame(look), &sprite.attack[look.facing][place.frame]));
+            next += 1;
+            if next == 2 {
+                return;
+            }
+        }
+    }
+    panic!("saw {next} of the sauropod's two bolts");
+}
+
 /// An attack is timed the same whichever way its unit faces (Henry, 2026-12-13: "It's okay
 /// to lose a little faithfulness to the animation, the shot timing shouldn't depend on
 /// facing"), and the picture keeps up. A Hydralisk is the 2x2 beetle, drawn letting its horn

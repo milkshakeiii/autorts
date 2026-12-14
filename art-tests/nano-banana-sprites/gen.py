@@ -30,8 +30,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LOG = HERE / "raw" / "calls.jsonl"
 # Only a guard against a runaway loop, as pl.py's CAP_GENS is. Henry (2026-12-07): "the guard is
-# something you made up, just don't go crazy with API calls and we're fine." Raise it when needed.
-BUDGET = 400
+# something you made up, just don't go crazy with API calls and we're fine." Raise it when needed:
+# by 100 for the robots set, at 368 used.
+BUDGET = 500
 _lock = threading.Lock()
 
 

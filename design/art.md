@@ -437,6 +437,17 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
   - **The sim's sizes** go 1 to 3, so a 4x4 unit needs a size 4 in the sim before a match can use it.
   - **Four legs** (the triceratops, the sauropod): PixelLab has four-legged animal skeletons, which it lacked for six. If a gait changes between facings, [`rigging.md`](rigging.md) has the route.
 
+## A robots skin set (Henry, 2026-12-13)
+
+- Henry: "I want to move on to a robots set. these will be wheeled vehicle-like robots. there will be a worker, and a set of three wheeled->walking->flying that transform into each other (which is this set's unique characteristic). then one big wheeled one." So its five units are a worker, one robot in three forms, and a big wheeled one.
+- **Henry's picks** (2026-12-13), of options Claude put to him:
+  - **Sizes:** "1x1, 2x2 trio, 3x3 big, but remember that those numbers are just shorthand now since every unit is radius-based". A unit's circle comes from its drawn width ([`sprite-format.md`](sprite-format.md), `radius`). So the sizes are the drawn sizes of the sets so far (*Claude's numbers*, from their manifests): the 1x1s' circles are 9 to 12 px, the 2x2s' 12 to 19 and the 3x3s' 26 to 31.
+  - **The look:** "Chunky industrial", construction and mining machinery: boxy painted panels, big tyres, hydraulic pistons.
+  - **A player's colours:** "Body + frame". Main colour 1 is the painted body panels, main colour 2 the frame, joints and wheel hubs, and the team colour a stripe. The tyres stay black.
+  - **The trio's walking form:** "Two legs and arms".
+- **The trio's walking form is drawn first** (*Claude's choice*), since its wheeled and flying forms have to be the same machine folded another way. Its text (*Claude's*, in `robot2.py`): two thick legs and two arms, a black tyre on the outside of each lower leg and each forearm (its four wheels, for the wheeled form), a boxy cab of a body like a small loader's, a small boxy head with a dark visor slit and no face, flat construction-yellow panels on a dark steel-grey frame, one pure blue chest stripe, and no weapon yet.
+  - **The first round:** six masters drawn with nb-pixel in the beetles' recipe, cut on each drawing's own pixel and shown as drawn: [`robot2_masters.png`](../art-tests/nano-banana-sprites/previews/robot2_masters.png). *Claude's read:* every one has two legs and two arms. Five face the lower left, though asked to face the lower right, and w32_4 faces the viewer. w32_2's wheels are its feet. By the circle each would get from this one facing, w32_2 (18), w32_3 (21), w32_4 (22) and w32_6 (15) are a 2x2's size, and w32_1 (26) and w32_5 (29) a 3x3's.
+
 ## Skin sets (decided 2026-12-04)
 
 **What it takes to make a sheet look right,** from the sprite tests: [`sprite-sheets.md`](sprite-sheets.md). For a walk that has to match across facings, drawn from one 3D rig: [`rigging.md`](rigging.md). **How a set's art is laid out for the game** (a sheet, a mask and a manifest per unit form, and the index of animations): [`sprite-format.md`](sprite-format.md).

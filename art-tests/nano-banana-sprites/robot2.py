@@ -460,13 +460,87 @@ def flash_sizes(seed: int = 0) -> None:
 # one a few pixels. Seed 0, snapped, is in use facing north-east.
 SMALL_USE["north-east"] = "north-east_sizes_s0_snap"
 
+# Henry: "size passes. one last issue. the pictures don't agree as to whether the little wheel has texture (treads?)
+# on it or not". Claude's read: facing south, south-east and east the forearm tyres are smooth dark grey in two flat
+# shades, as the turn drew them; the edits facing north and north-east gave them the leg tyres' speckled tread. So
+# those two are edited once more by pixen (SMOOTH_TEXT) to the smooth look, the turn's and most facings'.
+SMOOTH_TEXT = {
+    "north": ("seen from behind: make the two small tyres on its forearms smooth, plain dark grey rubber in two flat "
+              "shades with no tread pattern and no speckles. Keep the tread pattern on the two big tyres on its lower "
+              "legs exactly as it is, and keep every tyre's size and place. Change nothing else."),
+    "north-east": ("seen from behind and from its right side: make the two small tyres on its forearms smooth, plain "
+                   "dark grey rubber in two flat shades with no tread pattern and no speckles: the far one on its left "
+                   "forearm, on the left of the picture, and the rim round the grey hub of the near one on its right "
+                   "forearm. Keep the tread pattern on the two big tyres on its lower legs exactly as it is, and keep "
+                   "every tyre's size and place. Change nothing else."),
+}
+
+
+# Facing north seed 0 smoothed both, in two flat shades as facing south (Claude's pick). Facing north-east both seeds
+# also repainted its shoulders and a hub. So north-east's are smoothed by a script effect instead (flatten): facing
+# south a forearm's tyre is drawn in three colours, a dark outline, a dark grey fill and a lighter grey band (TYRE);
+# facing north-east its forearm tyres hold seven speckled greys. Inside each forearm tyre (TYRE_BOXES, Claude's read
+# off a map of its dark pixels), each neutral grey becomes the fill or the band by how light it is, then each takes
+# the shade most of its tyre neighbours have, twice, which clears the speckles. The outline and the near tyre's
+# blue-grey hub are not neutral greys and stay.
+# Pixen repaints every colour as Pro Flash does (Claude's count: each pixen edit holds 23 to 57 colours, none of the
+# turn's 84). So the pictures in use facing north and north-east are snapped to the turn's colours last (snap).
+TYRE = {"fill": (36, 39, 41), "band": (81, 81, 79)}
+TYRE_BOXES = {"north-east": [(18, 39, 26, 50), (69, 45, 81, 58)]}
+
+
+def flatten(d: str = "north-east") -> None:
+    """The picture in use facing d with its forearm tyres' tread speckles flattened (TYRE, TYRE_BOXES):
+    raw/pixellab/robot2/fix/<d>_flat.png."""
+    import numpy as np
+    a = np.asarray(Image.open(FIXES / f"{SMALL_USE[d]}.png").convert("RGBA")).copy()
+    rgb = a[..., :3].astype(int)
+    lum = rgb.mean(-1)
+    grey = (a[..., 3] > 128) & (rgb.max(-1) - rgb.min(-1) <= 12) & (lum > 28) & (lum < 100)
+    box = np.zeros(grey.shape, bool)
+    for x0, y0, x1, y1 in TYRE_BOXES[d]:
+        box[y0:y1, x0:x1] = True
+    t = grey & box
+    band = t & (lum >= 60)
+    for _ in range(2):
+        nb = np.zeros(band.shape, int)
+        nt = np.zeros(band.shape, int)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                nb += np.roll(np.roll(band, dy, 0), dx, 1)
+                nt += np.roll(np.roll(t, dy, 0), dx, 1)
+        band = t & (2 * nb > nt)
+    a[..., :3][t & ~band] = TYRE["fill"]
+    a[..., :3][band] = TYRE["band"]
+    Image.fromarray(a).save(FIXES / f"{d}_flat.png")
+    print("flattened", d, int(t.sum()), "tyre pixels,", int(band.sum()), "of them the band")
+
+
+SMOOTH_USE = {"north": "north_smooth_s0_snap", "north-east": "north-east_flat_snap"}
+
+
+def smooth(d: str, seed: int = 0) -> None:
+    """The picture in use facing d with its forearm tyres made smooth by pixen (SMOOTH_TEXT, 1 generation):
+    raw/pixellab/robot2/fix/<d>_smooth_s<seed>.png."""
+    import pl
+    from run_pl import to_img
+    body = {"image": pl.b64(FIXES / f"{SMALL_USE[d]}.png"), "description": SMOOTH_TEXT[d], "no_background": True}
+    if seed:
+        body["seed"] = seed
+    r = pl.post("/edit-image-pixen", body, estimate=1, tag=f"robot2_smooth_{d}_s{seed}")
+    j = pl.wait(r["background_job_id"])
+    lr = j["last_response"]
+    im = to_img((lr.get("images") or [lr.get("image")])[0])
+    im.save(FIXES / f"{d}_smooth_s{seed}.png")
+    print("smooth", d, seed, im.size, "usage", j.get("usage"), flush=True)
+
 
 def snap(stem: str = "north-east_flash_s0") -> None:
-    """raw/pixellab/robot2/fix/<stem>_snap.png: a Pro Flash picture with each opaque pixel set to the nearest colour
-    (RGB) of the turn's south, south-east, east and north pictures and north-east_small_s0."""
+    """raw/pixellab/robot2/fix/<stem>_snap.png: an edited picture with each opaque pixel set to the nearest colour
+    (RGB) of so_2's turn as PixelLab drew it, its five drawn facings (84 colours). (At first the palette also took
+    two pixen edits, before it was seen that pixen repaints every colour too.)"""
     import numpy as np
-    srcs = [turn_dir("so") / f"{d}.png" for d in ("south", "south-east", "east")] + \
-           [FIXES / "north_small_s0.png", FIXES / "north-east_small_s0.png"]
+    srcs = [turn_dir("so") / f"{d}.png" for d in ("south", "south-east", "east", "north-east", "north")]
     pal = np.unique(np.concatenate([(lambda a: a[a[..., 3] > 128][:, :3])(np.asarray(Image.open(s).convert("RGBA")))
                                     for s in srcs]), axis=0).astype(int)
     a = np.asarray(Image.open(FIXES / f"{stem}.png").convert("RGBA")).copy()
@@ -504,7 +578,7 @@ def stance() -> None:
     for d in DIRS8:
         if d in MIRROR:
             continue
-        use = {**FIX_USE, **SMALL_USE}
+        use = {**FIX_USE, **SMALL_USE, **SMOOTH_USE}
         src = FIXES / f"{use[d]}.png" if d in use else turn_dir("so") / f"{d}.png"
         Image.open(src).convert("RGBA").save(STANCE / f"{d}.png")
     for d, src in MIRROR.items():
@@ -556,6 +630,11 @@ if __name__ == "__main__":
             fix_small(dd, int(args[0]))
     elif cmd == "flash_right":
         flash_right(int(args[0]) if args else 0)
+    elif cmd == "smooth":
+        for dd in args[1:]:
+            smooth(dd, int(args[0]))
+    elif cmd == "flatten":
+        flatten(*args)
     elif cmd == "snap":
         snap(*args)
     elif cmd == "flash_sizes":

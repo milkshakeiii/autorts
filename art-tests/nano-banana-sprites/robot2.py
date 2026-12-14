@@ -429,21 +429,53 @@ def flash_right(seed: int = 0) -> None:
 SMALL_USE["north-east"] = "north-east_flash_s0_snap"
 
 
-def snap() -> None:
-    """raw/pixellab/robot2/fix/north-east_flash_s0_snap.png: Pro Flash's picture with each opaque pixel set to the
-    nearest colour (RGB) of the turn's south, south-east, east and north pictures and north-east_small_s0."""
+# Henry, of that: "on NE, I think the far tire is a little big and the near tire is a little small." The near one,
+# on its right forearm, came out about 10 px across, the far one, on its left forearm, about 12 tall, against about
+# 15 for a leg's (Claude's measure). So Pro Flash is asked again, from the snapped picture, for the far one a little
+# smaller and the near one a little bigger, so the near one looks the bigger (SIZES_TEXT), then snapped as before.
+SIZES_TEXT = ("seen from behind and from its right side: make the far black tyre on its left forearm, on the left of the "
+              "picture, a little smaller, and make the near black tyre with the grey hub on its right forearm, on the "
+              "right of the picture, a little bigger, so the near forearm tyre looks bigger than the far one, both "
+              "still smaller than the two big tyres on its lower legs. Keep the leg tyres exactly as they are. Change "
+              "nothing else.")
+
+
+def flash_sizes(seed: int = 0) -> None:
+    """The snapped north-east picture's forearm tyres resized by /edit-image-pro-flash with SIZES_TEXT, then snapped:
+    raw/pixellab/robot2/fix/north-east_sizes_s<seed>[_snap].png."""
+    import pl
+    from run_pl import to_img
+    before = pl.gens_used()
+    body = {"image": pl.b64(FIXES / "north-east_flash_s0_snap.png"), "method": "text", "description": SIZES_TEXT,
+            "no_background": True, "seed": seed}
+    r = pl.post("/edit-image-pro-flash", body, estimate=6, tag=f"robot2_sizes_s{seed}")
+    lr = pl.wait(r["background_job_id"])["last_response"]
+    x = (lr.get("images") or [lr.get("image")])[0] if (lr.get("images") or lr.get("image")) else lr.get("image_url")
+    to_img(x).save(FIXES / f"north-east_sizes_s{seed}.png")
+    snap(f"north-east_sizes_s{seed}")
+    print("sizes", seed, f"cost ~{pl.gens_used() - before:.2f} generations", flush=True)
+
+
+# Seed 0: the far tyre about 8 px tall, the near one about 12 across (Claude's read and measure); seed 3 left the far
+# one a few pixels. Seed 0, snapped, is in use facing north-east.
+SMALL_USE["north-east"] = "north-east_sizes_s0_snap"
+
+
+def snap(stem: str = "north-east_flash_s0") -> None:
+    """raw/pixellab/robot2/fix/<stem>_snap.png: a Pro Flash picture with each opaque pixel set to the nearest colour
+    (RGB) of the turn's south, south-east, east and north pictures and north-east_small_s0."""
     import numpy as np
     srcs = [turn_dir("so") / f"{d}.png" for d in ("south", "south-east", "east")] + \
            [FIXES / "north_small_s0.png", FIXES / "north-east_small_s0.png"]
     pal = np.unique(np.concatenate([(lambda a: a[a[..., 3] > 128][:, :3])(np.asarray(Image.open(s).convert("RGBA")))
                                     for s in srcs]), axis=0).astype(int)
-    a = np.asarray(Image.open(FIXES / "north-east_flash_s0.png").convert("RGBA")).copy()
+    a = np.asarray(Image.open(FIXES / f"{stem}.png").convert("RGBA")).copy()
     m = a[..., 3] > 128
     px = a[m][:, :3].astype(int)
     near = pal[((px[:, None, :] - pal[None, :, :]) ** 2).sum(-1).argmin(1)]
     a[..., :3][m] = near
     a[..., 3] = np.where(m, 255, 0)
-    Image.fromarray(a).save(FIXES / "north-east_flash_s0_snap.png")
+    Image.fromarray(a).save(FIXES / f"{stem}_snap.png")
     print("snapped to", len(pal), "colours; now", len(np.unique(near, axis=0)))
 
 
@@ -525,7 +557,9 @@ if __name__ == "__main__":
     elif cmd == "flash_right":
         flash_right(int(args[0]) if args else 0)
     elif cmd == "snap":
-        snap()
+        snap(*args)
+    elif cmd == "flash_sizes":
+        flash_sizes(int(args[0]) if args else 0)
     elif cmd == "stance":
         stance()
     elif cmd == "sheet_fix":

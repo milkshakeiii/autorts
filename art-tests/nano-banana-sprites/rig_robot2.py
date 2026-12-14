@@ -16,6 +16,9 @@ part's own motion. The pictures sit on anim_robot2.py's transform canvas, both e
     python rig_robot2.py fit       # each facing's camera, fitted to the walking picture's pins: raw/.../rig/fit.json
     python rig_robot2.py sheet     # previews/robot2_rig_to_buggy.png: the stick figures, still, five facings
     python rig_robot2.py gif       # previews/robot2_rig_to_buggy.gif: moving, eight facings, over both pictures
+    python rig_robot2.py draw DIR..   # PixelLab draws the 8 frames per facing from the rig (3 generations each)
+    python rig_robot2.py bridge DIR.. # PixMiniMax settles it onto the buggy picture (1 each)
+    python rig_robot2.py drawn_gif    # previews/robot2_to_buggy_rig.gif: the drawn transform, eight facings
 """
 from __future__ import annotations
 
@@ -391,6 +394,125 @@ def gif(scale: int = 2, hold: int = 4) -> Path:
     return p
 
 
+# Henry, of the rig: "Yes, draw it". Drawn as the beetle's landing was: PixelLab's skeleton call from the walking
+# picture, then a bridge, PixMiniMax from a drawn frame to the buggy picture itself, since the skeleton call is given
+# only the first frame and may not reach the last (design/rigging.md). The texts are Claude's.
+DESC = ("a chunky industrial yellow robot with boxy yellow body panels on a dark grey frame, one broad blue stripe "
+        "across its chest, a small boxy head with a dark visor, a small smooth black tyre on each forearm and a big "
+        "treaded black tyre on each lower leg")
+ACTION = ("transforms into a drag-racing buggy: it crouches, folds its legs back and sits down onto the big tyres on "
+          "its lower legs as they become its two big back wheels, raises both arms high overhead, then swings them "
+          "down and forward until the small tyres on its forearms stand on the ground as its two small front wheels, "
+          "and its body tips forward and settles low between the wheels")
+BRIDGE_FROM, BRIDGE_FRAMES = 5, 4
+# Claude's read of the first draw: in every facing the rig's frames crouch, raise the arms overhead and fold forward
+# onto the forearm tyres alike. But the bridge from frame 5 dropped the rig's last two frames, and its "no dust, no
+# other effects" drew flames and smoke facing south, sparks facing north and dust facing south-east and north-east:
+# what the text names may appear (design/rigging.md). So the bridge is drawn again from the rig's last frame, its texts
+# naming no effects (the first kept as raw/.../rig/<facing>/bridge_r1).
+BRIDGE_FROM = 7
+BRIDGE_POSE = ("folding down into a buggy, sitting on its two big back wheels, its arms reaching forward to the two "
+               "small front wheels")
+BRIDGE_TEXT = ("settles into a drag-racing buggy: its arms fold in along its sides down to the two small front wheels, "
+               "and its body lowers between the two big back wheels until it sits long and low as a buggy; nothing "
+               "else moves")
+
+
+def draw_rig(directions: list[str]) -> None:
+    """PixelLab's skeleton animation draws the 8 frames per facing from the walking picture: OUT/<facing>/<k>.png."""
+    import pl
+    from run_pl import to_img
+    for d in directions:
+        offs = ends(d)
+        first = OUT / d / "first_frame.png"
+        first.parent.mkdir(parents=True, exist_ok=True)
+        picture(d, "walk").save(first)
+        body = {"description": DESC, "action": ACTION, "direction": d, "view": "high top-down",
+                "first_frame": pl.b64(first), "first_frame_keypoints": keypoints(d, 0, offs), "rig": rig(d),
+                "keypoints": [keypoints(d, k, offs) for k in range(FRAMES)], "template_id": "mannequin", "seed": 1,
+                "no_background": True}
+        (OUT / d / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"},
+                                                         indent=1))
+        r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"robot2_to_buggy_rig_{d}")
+        j = pl.wait(r["background_job_id"])
+        for i, x in enumerate(j["last_response"]["images"]):
+            to_img(x).save(OUT / d / f"{i}.png")
+        print("drew", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+        print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def draw_bridge(directions: list[str]) -> None:
+    """/animate-pixminimax from the drawn frame BRIDGE_FROM to the buggy picture: OUT/<facing>/bridge/<k>.png,
+    every image it returns (0 is the first frame)."""
+    import time
+    import pl
+    from run_pl import to_img
+    for d in directions:
+        out = OUT / d / "bridge"
+        out.mkdir(parents=True, exist_ok=True)
+        last = out / "last_frame.png"
+        picture(d, "wh").save(last)
+        body = {"first_frame": pl.b64(OUT / d / f"{BRIDGE_FROM}.png"), "last_frame": pl.b64(last),
+                "description": BRIDGE_TEXT, "frame_count": BRIDGE_FRAMES, "no_background": True, "direction": d,
+                "view": "high top-down", "subject_description": DESC, "initial_pose": BRIDGE_POSE}
+        for attempt in range(60):
+            try:
+                r = pl.post("/animate-pixminimax", body, estimate=1, tag=f"robot2_to_buggy_bridge_{d}")
+                break
+            except RuntimeError as e:
+                if "HTTP 429" not in str(e) or attempt == 59:
+                    raise
+                time.sleep(30)
+        j = pl.wait(r["background_job_id"])
+        imgs = j["last_response"]["images"]
+        for k, x in enumerate(imgs):
+            to_img(x).save(out / f"{k}.png")
+        print("bridge", d, len(imgs), "images, usage", j.get("usage"))
+        print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def drawn(d: str) -> list[Image.Image]:
+    """The transform's frames facing d: the rig's drawn frames up to BRIDGE_FROM, then the bridge's, once drawn; the
+    west side flipped."""
+    src = R.MIRROR.get(d, d)
+    ims = [Image.open(OUT / src / f"{k}.png").convert("RGBA") for k in range(FRAMES) if (OUT / src / f"{k}.png").exists()]
+    bridge = sorted((OUT / src / "bridge").glob("[0-9]*.png"), key=lambda p_: int(p_.stem))
+    if bridge:
+        ims = ims[:BRIDGE_FROM + 1] + [Image.open(p_).convert("RGBA") for p_ in bridge[1:]]
+    return [im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for im in ims] if d in R.MIRROR else ims
+
+
+def drawn_gif(scale: int = 3, hold: int = 6) -> Path:
+    """previews/robot2_to_buggy_rig.gif: the drawn transform in eight facings, 4x2, at 10 fps: the walking picture
+    held, the frames, the buggy picture held."""
+    import check as ck
+    font = ImageFont.truetype("arial.ttf", 16)
+    cells = {}
+    for d in R.DIRS8:
+        fr = drawn(d)
+        if not fr:
+            continue
+        cells[d] = [picture(d, "walk")] * hold + fr + [picture(d, "wh")] * hold
+    n = min(len(s) for s in cells.values())
+    w = C * scale
+    out = []
+    for t in range(n):
+        im = Image.new("RGB", (4 * (w + 6) + 6, 2 * (w + 28) + 32), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        dr.text((6, 6), f"2x2 robot, walking to buggy, drawn from the rig. x{scale}, 10 fps", fill="white", font=font)
+        for i, d in enumerate(cells):
+            x0, y0 = 6 + (i % 4) * (w + 6), 32 + (i // 4) * (w + 28)
+            dr.text((x0 + 2, y0 + 2), d, fill=(200, 200, 160), font=font)
+            dr.rectangle([x0, y0 + 22, x0 + w - 1, y0 + 22 + w - 1], fill=ck.GROUND)
+            f = cells[d][t].resize((w, w), Image.NEAREST)
+            im.paste(f, (x0, y0 + 22), f)
+        out.append(im)
+    p = HERE / "previews" / "robot2_to_buggy_rig.gif"
+    ck.save_gif(out, p, 1000 // ck.FPS)
+    print(p, out[0].size, len(out), "frames")
+    return p
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "fit":
@@ -399,5 +521,11 @@ if __name__ == "__main__":
         sheet()
     elif cmd == "gif":
         gif()
+    elif cmd == "draw":
+        draw_rig(sys.argv[2:] or list(DIRS5))
+    elif cmd == "bridge":
+        draw_bridge(sys.argv[2:] or list(DIRS5))
+    elif cmd == "drawn_gif":
+        drawn_gif()
     else:
         raise SystemExit(__doc__)

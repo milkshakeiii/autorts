@@ -499,6 +499,10 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
     - Each end is pinned to its picture: the walking picture's joints and the buggy's, read off by eye on a grid. The buggy's folded legs are out of sight, so only its wheels, body and arms are pinned there.
     - Each facing's camera is fitted to the walking picture's pins, within 3 to 6 px.
     - The stick figures: [`robot2_rig_to_buggy.gif`](../art-tests/nano-banana-sprites/previews/robot2_rig_to_buggy.gif) and, still, [`robot2_rig_to_buggy.png`](../art-tests/nano-banana-sprites/previews/robot2_rig_to_buggy.png). For Henry's OK before drawing.
+    - **Henry:** "Yes, draw it". PixelLab's skeleton call drew each facing from the walking picture, then a bridge (PixMiniMax, from a drawn frame to the buggy picture) settled it onto the buggy: [`robot2_to_buggy_rig.gif`](../art-tests/nano-banana-sprites/previews/robot2_to_buggy_rig.gif).
+    - *Claude's read:* in every facing the rig's frames crouch, raise the arms overhead and fold forward onto the forearm tyres alike.
+    - The first bridges started from frame 5, dropping the rig's last two. Their text's "no dust, no other effects" drew flames and smoke facing south, sparks facing north and dust facing south-east and north-east: what the text names may appear. Drawn again from the rig's last frame, naming no effects: none appear.
+    - *Claude's read:* the folded robot turns into the buggy within about one frame of the bridge, so the wheels grow there at once. 20 generations (1639 used).
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

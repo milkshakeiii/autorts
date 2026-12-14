@@ -1,6 +1,6 @@
 # Both sides alike
 
-Rules for anyone changing the game or a bot, so that neither start and neither player's number is favoured, and the checks that say when one is. Henry asked for them on 2026-12-13, after a long stretch of tracing why a team won more from one end of a map than the other: "Can we help future us not create more such discrepancies in the future?" The fourteen causes found are in [`maps/README.md`](../maps/README.md), "Found while drawing them", 3a to 3n. Every one of them was one of the four kinds of mistake below.
+Rules for anyone changing the game or a bot, so that neither start and neither player's number is favoured, and the checks that say when one is. Henry asked for them on 2026-12-13, after a long stretch of tracing why a team won more from one end of a map than the other: "Can we help future us not create more such discrepancies in the future?" The fourteen causes found are in [`maps/README.md`](../maps/README.md), "Found while drawing them", 3a to 3n, and what the checks found after that in 3o to 3r. Every one of them was one of the four kinds of mistake below.
 
 Read this before writing anything that picks a place, a unit or an order of doing things. Henry's decisions are in [`design.md`](design.md); the rest of this page is Claude's.
 
@@ -24,13 +24,20 @@ A small steady edge is enough to matter. Two equal bots that each play as the ot
 
 Never `(y, x)`, an index or "whichever comes first" ahead of those. As the very last key they settle only what's still tied after all of them (two tiles at the exact middle of the map), and a comment should say so.
 
-What's there to use, in the game: `Layer::open_near(at, toward)` for the open tile nearest a place (ties go toward the units in `toward`, then the map's middle); `terrain::downhill_toward` for the next step of a route; `Game::ways_out` for where a unit leaves a building. In a bot: `tactics::footing`, `intel.frame.key(place)` as the last key of any sort.
+What's there to use, in the game: `Layer::open_near(at, toward)` for the open tile nearest a place (ties go toward the units in `toward`, then the map's middle), and `Layer::open_near_of(at, toward, home)` where the place may be on the line through the middle of the map; `terrain::downhill_toward` for the next step of a route; `Game::ways_out` for where a unit leaves a building. In a bot: `tactics::footing`, `intel.frame.key(place)` as the last key of any sort.
+
+Three that are easy to write without seeing them (3r):
+
+- **A grid looked through for what's near.** Whatever comes out of a grid of squares, a map of tiles or a hash comes out in the grid's order, and "the best, and of several as good the first" then goes by the compass. Put what's found in an order of its own before choosing from it: the order the things were made in (`Near::within`), which is the same for both sides.
+- **"Which of these two is farther north?"** asked of two middles is a tie when they're level, and it's a tie for one side only when they're a sub-pixel apart and each has been rounded. Compare them as sums (`Trial::the_same_way_round`), and say what settles an exact tie.
+- **`<` on one side of a block and `<=` on the other.** "Inside the building" written `x >= left && x < right` has the west wall inside and the east wall outside. A place exactly on an edge is either in on every side or out on every side (`tactics::in_or_on`).
 
 **2. A grid or a rounding hung from the north-west corner.** Squares counted from tile (0, 0) on a map that isn't a whole number of squares across. A mean of places divided with `/`, which rounds toward the north-west. "The middle tile" of a building an even number of tiles wide, which is its eastern one. The tile a point is in, when the point is exactly on the line between two tiles.
 
 *The rule: measure from true middles, lay grids out from the middle of the map, and round the way the side reads the map.*
 
-- A building's middle is a point (`x * TILE + w * TILE / 2`), not a tile.
+- A building's middle is a point (`x * TILE + w * TILE / 2`), not a tile, and so is a patch's. Distances to a building are measured to that point. "Is it in view", "is it near" and the like are asked of all its tiles or of its middle, never of its north-west tile, which is its near corner from one end of the map and its far one from the other.
+- The tile of a point that may be exactly on a tile line (a building's middle, a mean of places) is `Intel::tile_of(p)` in a bot, never `p.tile()`, which rounds down. Where the question is whether a unit can stand at the point, it can if either tile is open (`tactics::footing`).
 - A grid starts at the map's middle, a line through it each way (`intel`'s scouting squares).
 - A bot rounds with its `Frame` (`crate::frame`): each side reads the map its own way round, the side whose home is west-most as drawn and the other as its image. `Frame::tile(p)` for the tile of a point, `Frame::mean(places)` for a middle, `frame::ring(...)` for the tiles round a point in the side's own order, `Frame::signs()` for "south of home as this side reads it".
 - In the game nothing stands exactly on the line between two tiles: a step or a push that would land on one stops a sub-pixel short (`terrain::short_of_lines`). A place given to the game exactly on a line counts as in both tiles (`Layer::open_near`).
@@ -48,16 +55,23 @@ What's there to use, in the game: `Layer::open_near(at, toward)` for the open ti
 Anything new that returns a place, a unit or an order gets a test of this shape: **ask it for both sides, on every map, and check that each side's answer is the other's image.** The ones there are show how:
 
 - in the game (`crates/sim/src/game.rs`, with the helper `maps_with_twins`): `a_unit_sent_where_it_cant_stand_goes_where_its_twin_would`, `a_unit_takes_the_way_its_twin_would`, `a_sides_first_units_start_and_stay_as_their_twins`; and in `fights.rs`, `a_fight_turned_half_way_round_comes_out_the_same` and `an_even_fight_doesnt_go_to_the_side_made_first`;
-- in the bots (`crates/bot/src/tests.rs`): `each_players_bot_measures_the_same_path`, `each_players_bot_is_told_the_same_of_a_fight`, `the_scouts_squares_are_the_same_from_both_ends_of_every_map`, `an_order_at_a_building_ends_on_the_same_side_from_both_ends`, and the others there named "each", "both" or "same".
+- in the bots (`crates/bot/src/tests.rs`, with the helper `begun`, which gives a match just started, its two bots and what turns a place into its twin): `each_players_bot_measures_the_same_path`, `each_players_bot_is_told_the_same_of_a_fight`, `the_scouts_squares_are_the_same_from_both_ends_of_every_map`, `an_order_at_a_building_ends_on_the_same_side_from_both_ends`, `the_enemies_near_a_place_come_in_the_same_order_from_both_ends`, `each_sides_bot_reckons_the_others_income_the_same`, `a_building_shuts_big_units_in_alike_from_both_ends`, and the others there named "each", "both", "same" or "alike".
+
+Ask it at the awkward places: exactly on a tile line, exactly level with the other side, at a building an even number of tiles across, on the line through the middle of the map. Every cause in 3r was at one of those and nowhere else.
 
 Check that the test can fail: put the compass back for a moment and see it go red. (The route test was checked that way: with the old tie-break back it fails on Two fronts.)
 
 ## The three checks that are kept
 
-**A match beside its image** (`bot::mirror::beside_its_image`). The same match is played twice, once on the map and once on the map with its two starts' numbers exchanged, and stopped at the first tick a unit isn't where its twin is. It needs no idea of what might be wrong, and it names the tick and the unit.
+**A match beside its image** (`bot::mirror::beside_its_image`). The same match is played twice, once on the map and once on the map with its two starts' numbers exchanged, and stopped at the first tick one isn't the other's image. It needs no idea of what might be wrong, and it names the tick and what differed.
+
+- **What's compared** is everything the game keeps: where each unit and building is and its health, and inside each its orders, target, cooldowns, timers, job and queue; the patches, the shots in the air, what each player has gathered, lost and researched, and what each sees. It's looked at twice a tick, after the game's step and again after the bots' orders, and the message says which ("in what the bots ordered").
+- **The bots say what they went by** (`bot::trace`), and that's compared too: what a bot knows of the enemy, what its builder means to do, what its army is doing and why, each fight it tries and the answer. So a difference shows at the decision, in the bot's words, where a unit in a different place shows seconds or minutes after. Nothing is worked out unless something's listening.
+- **A new decision in a bot says what it went by**: `crate::trace::say(|| format!("player {me} ..."))`, with any place given as the side reads it (`intel.frame.as_read(p, w, h)`), never as drawn.
 
 - In the tests: `a_match_and_its_image_are_the_same_for_two_minutes` plays every team in `data/teams`, Terran and Zerg, bot v4 against itself, on Two fronts and Causeways. `a_bot_that_goes_by_the_compass_is_caught_by_its_image` shows it failing, with bot v3.
 - By hand: `tools mirror [--teams FILE,...] [--bots v4] [--map two-fronts,causeways] [--seconds 300] [--seeds 3]`. With nothing given it plays every team on both maps for two minutes. `--against` plays the first team given against the second, where otherwise each plays itself.
+- **Whole matches, after a change to how a bot or the game decides anything**: `tools mirror --seconds 1200 --seeds 3`, 114 matches of 20 minutes, about 20 minutes on 32 cores. All 114 are their images' to the end (2026-12-14). The test asks for two minutes to keep the tests quick, and nothing found in 3r showed before two and a half.
 
 **A match with the players' numbers exchanged** (`bot::mirror::with_players_exchanged`). Each side keeps its start, team, bot, luck and thinking ticks, and has the other's number. Until the two sides' units meet, about 75 seconds in, the two matches must be the same.
 
@@ -69,7 +83,7 @@ Check that the test can fail: put the compass back for a moment and see it go re
 ## When a league leans
 
 1. **Which line leans?** "By start" is a place: kinds 1, 2 and 4. "By player" is kind 3. Look at the teams' own lines: one team's lean can hide under another's the other way.
-2. **Don't reason about it. Play it beside its image.** `tools mirror --teams data/teams/THAT.toml --map THE-MAP --seconds 600 --seeds 3`. The first difference is the cause of everything after it, so mend the earliest and play again. Guessing from a league's figures is slow: five guesses at the siege team's lean were each tried with a league of its own, and none was it (3j). A match beside its image found 3l at its first run, and everything in 3p and 3q.
+2. **Don't reason about it. Play it beside its image.** `tools mirror --teams data/teams/THAT.toml --map THE-MAP --seconds 1200 --seeds 3`. The first difference is the cause of everything after it, so mend the earliest and play again. If what's named is a unit's order and not why, add a `trace::say` where the order's decided and play it again. Guessing from a league's figures is slow: five guesses at the siege team's lean were each tried with a league of its own, and none was it (3j). A match beside its image found 3l at its first run, and everything in 3p, 3q and 3r.
 3. **For a player's lean**, `tools mirror --exchanged` covers the opening. Past it, play the one team's league in both forms and look for what a side is told or does sooner: `tools league --replay ... --log`.
 4. **A lean is the map's only when the same lean shows with the starts' numbers exchanged and the match beside its image is the same.** None of the fourteen causes was a map's.
 5. **Is it chance?** Chance is worth the root of the matches decided, either way, in the difference between two sides' wins. Play more before tracing a lean under twice that.
@@ -77,7 +91,8 @@ Check that the test can fail: put the compass back for a moment and see it go re
 ## What the checks don't cover
 
 - **Five of the seven maps aren't exactly their own image.** A north-facing cliff has no blocked row and its twin, a south-facing one, has (Henry, 2026-12-05; `maps/README.md`, "Found while drawing them", 1). So on the demo map, Back door, Mesa, Fords and the canyon a match and its image part when a unit first walks by such a cliff, and that's the map as designed. The exact checks play Two fronts (mirrored) and Causeways (turned), which between them have both kinds of image. Single decisions and openings are checked on all seven.
-- **Two minutes, not a whole match.** Over three seeds, every team is the same as its image for 147 seconds or more on those two maps, and 51 of the 114 matches for five minutes. What parts the rest hasn't been traced: a flier choosing between two targets as near as each other is one; `Ways::exit` in the builder, which looks east first, may be another. `tools mirror --seconds 300` lists where each stops.
+- **The kept test is two minutes, not a whole match.** Whole matches are their images' (above), and that's checked by hand, not on every change.
+- **Mostly each team against itself.** A match between two different teams has an image too (`tools mirror --against`). Five pairs were played through, 30 matches of 20 minutes, and all were their images'; the other pairs haven't been.
 - **The exchanged check stops when the sides meet**, since a fight has both players' units in it and the unit made first is then a different side's.
 - **The bots below v4 aren't alike** and are left as they were, so that old results can be played again: they place buildings and round by the compass. A bot reads the map its own way round from level 4 up (`Intel::alike`), so a new bot gets it without asking.
 - **What a person does** isn't checked: a person's own orders go through the game's rules (alike) and the newest bot's tactics (alike), but which player a person is isn't exchanged anywhere.

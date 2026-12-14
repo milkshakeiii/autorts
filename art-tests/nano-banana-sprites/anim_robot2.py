@@ -13,6 +13,8 @@ is the east side mirrored, as the standing pictures are.
     python anim_robot2.py fetch              # download the character's ZIP
     python anim_robot2.py clip KIND [DIR ...] [rN]  # a PixMiniMax loop (drive, hover); default the 5 facings
     python anim_robot2.py gif KIND           # previews/robot2_<kind>.gif, all eight facings
+    python anim_robot2.py transform KIND [DIR ...] [rN]  # to_buggy or to_flier, from the walking form; default SE
+    python anim_robot2.py tgif               # previews/robot2_transform.gif: there and back, each drawn facing
 """
 from __future__ import annotations
 
@@ -117,6 +119,126 @@ def clip(kind: str, d: str, tag: str = "") -> Path:
     return out
 
 
+# Henry, of the walk, drive and hover: "All pass". The transforms are the set's own feature (Henry: "a set of three
+# wheeled->walking->flying that transform into each other (which is this set's unique characteristic)"). Each is a move
+# between two passed pictures, so it's drawn as the 2x2 beetle's landing was finished (design/rigging.md, "A move
+# between two pictures"): /animate-pixminimax with both ends pinned, the walking picture first and the other form's
+# last, 12 frames and the steps in order, as the beetle's second take-off had. Each plays backwards for the way back;
+# the flier's, backwards, is its landing (design/sprite-format.md: the take-off is the landing played backwards). A
+# first try facing south-east (Claude's choice), before the rig: the robot's parts change shape, not only place.
+# Claude's measure, facing south-east: the flier draws its tyres at the walking form's size, but the buggy's big back
+# tyres are drawn about a third bigger than the walking form's leg tyres, so they grow on the way.
+# One canvas holds both ends: TCANVAS px, the ground GROUND px down; the buggy stands where the walking form stands, and
+# the flier hovers HOVER px up (Claude's number, the pterosaur's 24 px from feet to ground, design/sprite-format.md),
+# each by its outline's middle.
+TCANVAS, GROUND, HOVER = 128, 118, 24
+TRANSFORMS = {"to_buggy": "drive", "to_flier": "hover"}
+TSUBJECT = BODY + ("; it transforms: folded, it is a buggy with two big back wheels and two small front ones; flying, a "
+                   "quadcopter with its limbs out in an X and a flat tyre rotor at the end of each")
+assert len(TSUBJECT) <= 300, len(TSUBJECT)
+TEXT_T = {
+    "to_buggy": ("transforms into a drag-racing buggy, one step after another: first it crouches and leans forward; "
+                 "then its legs fold back and up under its body, the big tyres on its lower legs swinging round to "
+                 "become the two big back wheels; its arms fold forward and down, the small tyres on its forearms "
+                 "becoming the two small front wheels; its body tips forward and lowers until it lies long and low "
+                 "between the wheels; last it settles onto its four wheels as a buggy; it stays on the same spot"),
+    "to_flier": ("transforms into a flying quadcopter and takes off, one step after another: first, still standing, it "
+                 "spreads its arms out to the sides; then it lifts off the ground and rises, its legs swinging out "
+                 "and back and its arms reaching forward until its four limbs stretch out in an X; the tyres on its "
+                 "forearms and lower legs turn to lie flat at the ends of its limbs and spin like rotors, a ring of "
+                 "blue light shining in each rim; last it hovers in the air; it stays on the same spot"),
+}
+TPOSE = "standing on its two legs, its arms at its sides"
+
+
+def placed(src: Path, bottom: int) -> Image.Image:
+    """A standing picture on the transforms' canvas, its outline's middle in the middle, its lowest pixel at bottom."""
+    im = Image.open(src).convert("RGBA")
+    im = im.crop(im.getbbox())
+    out = Image.new("RGBA", (TCANVAS, TCANVAS), (0, 0, 0, 0))
+    out.paste(im, (TCANVAS // 2 - im.width // 2, bottom - im.height + 1))
+    return out
+
+
+def ends(kind: str, d: str) -> tuple[Path, Path]:
+    """The walking picture and the other form's, each on the transforms' canvas: clips/ends/<kind>_<d>_{0,1}.png."""
+    folder = CLIPS / "ends"
+    folder.mkdir(parents=True, exist_ok=True)
+    first, last = folder / f"{kind}_{d}_0.png", folder / f"{kind}_{d}_1.png"
+    placed(R.STANCE / f"{d}.png", GROUND).save(first)
+    placed(STANCES[TRANSFORMS[kind]] / f"{d}.png", GROUND - (HOVER if kind == "to_flier" else 0)).save(last)
+    return first, last
+
+
+def transform(kind: str, d: str, tag: str = "") -> Path:
+    """One transform, 12 frames, both ends pinned: clips/<kind>[_tag]/<d>/<k>.png."""
+    text = TEXT_T.get(f"{kind}_{tag}_{d}") or TEXT_T.get(f"{kind}_{tag}") or TEXT_T[kind]
+    first, last = ends(kind, d)
+    body = {"first_frame": pl.b64(first), "last_frame": pl.b64(last), "description": text, "frame_count": 12,
+            "no_background": True, "direction": d, "view": "high top-down", "subject_description": TSUBJECT,
+            "initial_pose": TPOSE}
+    for attempt in range(60):
+        try:
+            r = pl.post("/animate-pixminimax", body, estimate=2, tag=f"robot2_{kind}{tag}_{d}")
+            break
+        except RuntimeError as e:
+            if "HTTP 429" not in str(e) or attempt == 59:
+                raise
+            time.sleep(30)
+    j = pl.wait(r["background_job_id"])
+    out = CLIPS / (kind + (f"_{tag}" if tag else "")) / d
+    out.mkdir(parents=True, exist_ok=True)
+    imgs = j["last_response"]["images"]
+    for k, x in enumerate(imgs[1:]):
+        P.to_img(x).save(out / f"{k}.png")
+    print(kind, tag, d, len(imgs) - 1, "frames, usage", r.get("usage"), j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+    return out
+
+
+def tgif(scale: int = 3, hold: int = 6) -> Path:
+    """previews/robot2_transform.gif: each drawn transform, each facing drawn, as walking picture held, the transform,
+    the other form's picture held, the transform backwards, the walking picture held. The west side mirrored."""
+    cols = []
+    for kind in TRANSFORMS:
+        for d in ck.DIRS:
+            base = ck.MIRROR_OF.get(d, d)
+            tag = TUSE.get(kind, {}).get(base, TUSE.get(kind, {}).get("*", ""))
+            clip_ = _frames(CLIPS / (kind + (f"_{tag}" if tag else "")) / base)
+            if not clip_:
+                continue
+            a, z = (np.asarray(Image.open(p).convert("RGBA")) for p in ends(kind, base))
+            seq = [a] * hold + clip_ + [z] * hold + clip_[::-1] + [a] * hold
+            if base != d:
+                seq = [f[:, ::-1] for f in seq]
+            cols.append((f"{d}: {kind.replace('_', ' ')}" + (f" ({ck.SHORT[base]} flipped)" if base != d else ""), seq))
+    n = min(len(s) for _, s in cols)
+    per = 4
+    rows = -(-len(cols) // per)
+    cw, ch, TOP, PAD = TCANVAS * scale, TCANVAS * scale + 22, 22, 6
+    big = ck.soldier.font(15)
+    out = []
+    for t in range(n):
+        im = Image.new("RGB", (min(per, len(cols)) * (cw + PAD) + PAD, rows * (ch + PAD) + PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        dr.text((PAD, 4), f"2x2 robot, transforms: PixMiniMax, both ends pinned. x{scale}, 10 fps",
+                fill=(240, 240, 240), font=big)
+        for i, (name, seq) in enumerate(cols):
+            x0, y0 = PAD + (i % per) * (cw + PAD), 26 + PAD + (i // per) * (ch + PAD)
+            dr.text((x0 + 2, y0 + 2), name, fill=(200, 200, 160), font=big)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + ch - 1], fill=ck.GROUND)
+            b_ = ck.up(seq[t], scale)
+            im.paste(b_, (x0, y0 + TOP), b_)
+        out.append(im)
+    p = HERE / "previews" / "robot2_transform.gif"
+    ck.save_gif(out, p, 1000 // ck.FPS)
+    print(p, out[0].size, len(out), "frames")
+    return p
+
+
+TUSE: dict[str, dict[str, str]] = {}
+
+
 def _frames(folder: Path) -> list[np.ndarray]:
     return [np.asarray(Image.open(folder / f"{k}.png").convert("RGBA")) for k in range(40)
             if (folder / f"{k}.png").exists()]
@@ -205,5 +327,10 @@ if __name__ == "__main__":
             clip(args[0], d, tag)
     elif cmd == "gif":
         gif(args[0])
+    elif cmd == "transform":
+        for d in dirs or ["south-east"]:
+            transform(args[0], d, tag)
+    elif cmd == "tgif":
+        tgif()
     else:
         raise SystemExit(__doc__)

@@ -31,6 +31,9 @@ of the ostrich's: "the resizing process doesn't work"). Henry picks one.
                                        # the 2x2 beetle and the 1x1 ostrich, with how wide its circle would be
     python robot2.py turn [ATTEMPT]    # PixelLab's eight-way turn from Henry's pick (PICK), facing PICK_FACING
     python robot2.py sheet_turn [ATTEMPT]  # previews/robot2_turn[_ATTEMPT].png and .gif: the eight facings
+    python robot2.py form_of KIND N    # Nano Banana draws N of a form (FORMS: wh wheeled, fl flying) from the
+                                       # south-east standing picture, then cut
+    python robot2.py sheet_forms [S=NOTE..]  # previews/robot2_forms.png: the walking form and every form drawn
     python robot2.py front_of N        # Nano Banana draws N front views from the pick (FRONT_OF), then cut
     python robot2.py fix SEED DIR..    # so_2's turn facing DIR, its tyres moved by /edit-image-pixen (FIX_TEXT)
     python robot2.py sheet_fix         # previews/robot2_fix.png: the facings as turned and every edit of them
@@ -610,6 +613,91 @@ def sheet_fix() -> Path:
     return path
 
 
+# Henry, of the standing pictures: "They pass". Asked how its other two forms should look, of Claude's options: the
+# wheeled form "folds into a buggy, but the front two wheel should stay small than the back ones, so it's kind of a
+# drag racing buggy", and the flying form "Tyres become rotors" (its four tyres tilt flat and spin as ducted fans,
+# like a quadcopter). So each form is drawn by Nano Banana from the passed south-east picture, given as image 1 at
+# x10 on magenta (FORM_INPUT), so it's the same machine folded another way, in Claude's text (FORMS); then cut by
+# mixels.py on its own pixel, shown as drawn for Henry's pick.
+FORM_HEAD = ("Crisp 16-bit pixel art game sprite on a flat magenta background: image 1 is a chunky yellow two-legged "
+             "construction robot standing toward the lower right, seen from above. Draw the exact same robot, at the "
+             "same scale, with the same colours, pixel size and 1-pixel dark outline, transformed into ")
+FORMS = {
+    "wh": FORM_HEAD + ("its wheeled form: a small drag-racing buggy facing toward the lower right. Its legs fold back "
+                       "under its body, so its two big treaded leg tyres become the rear wheels, big, at the back. Its "
+                       "arms fold forward and down, so its two small smooth forearm tyres become the front wheels, much "
+                       "smaller than the rear ones, set close in at the front like a dragster's. Its boxy yellow cab "
+                       "body, with the blue stripe across it, lies low and long between the wheels, its head tucked "
+                       "down into the cab, the dark steel-grey frame, joints and pistons showing underneath. No driver. "
+                       "One vehicle, nothing else: no shadow, no ground, no text."),
+    "fl": FORM_HEAD + ("its flying form: a quadcopter drone flying toward the lower right. Its four tyres swing out on "
+                       "short dark steel-grey arms from the corners of its body and tilt flat, each tyre now lying "
+                       "horizontal as a round ducted fan with a spinning rotor inside its rim: the two big treaded leg "
+                       "tyres at the back corners, the two small smooth forearm tyres at the front corners. Its arms "
+                       "and legs fold up tight against its boxy yellow cab body, which keeps the blue stripe across it "
+                       "and its small head with the dark visor. Hovering in the air, nothing below it. One machine, "
+                       "nothing else: no shadow, no ground, no text."),
+}
+FORM_INPUT = RAW / "stance_se_x10.png"
+
+
+def form_of(kind: str, n: int) -> None:
+    """Nano Banana draws n of a form (FORMS) from the south-east standing picture: raw/robot2/<kind>_<i>.png, cut by
+    cut_one to work/robot2/<kind>_<i>.png."""
+    import gen
+    RAW.mkdir(parents=True, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    if not FORM_INPUT.exists():
+        im = Image.open(STANCE / "south-east.png").convert("RGBA")
+        bg = Image.new("RGBA", im.size, (255, 0, 255, 255))
+        bg.alpha_composite(im)
+        bg.convert("RGB").resize((im.width * 10, im.height * 10), Image.NEAREST).save(FORM_INPUT)
+    for _ in range(n):
+        i = 1
+        while list(RAW.glob(f"{kind}_{i}.*")):
+            i += 1
+        gen.generate(FORMS[kind], RAW / f"{kind}_{i}.png", inputs=[FORM_INPUT], tag=f"robot2_{kind}_{i}")
+        cut_one(f"{kind}_{i}")
+
+
+def sheet_forms(*notes: str) -> Path:
+    """previews/robot2_forms.png: the walking form standing south-east, then every wheeled and flying form drawn, as
+    drawn, x2 on the ground, each with the circle it would get from this facing. S=NOTE adds a note."""
+    S = 2
+    note = dict((a.split("=", 1) + [""])[:2] for a in notes)
+    walk = Image.open(STANCE / "south-east.png").convert("RGBA")
+    rows = [[("walking, south-east", walk.crop(walk.getbbox()))]]
+    for kind in FORMS:
+        row = []
+        for p in sorted(OUT.glob(f"{kind}_[0-9]*.png"), key=lambda q: int(q.stem.split("_")[1])):
+            im = Image.open(p).convert("RGBA")
+            row.append((p.stem, im.crop(im.getbbox())))
+        rows.append(row)
+    cells = [c for r in rows for c in r]
+    cw = max(im.width for _, im in cells) * S + 30
+    ch = max(im.height for _, im in cells) * S + 64
+    per = max(len(r) for r in rows)
+    out = Image.new("RGBA", (max(per * cw + 20, 900), 70 + len(rows) * ch), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
+    d.text((10, 8), "The 2x2 robot's three forms: walking (passed), then Nano Banana's wheeled (wh) and flying (fl)",
+           fill="white", font=font)
+    d.text((10, 36), f"forms drawn from it, as drawn, x{S}. r = the circle it would get from this facing.", fill="white",
+           font=font)
+    for y, row in enumerate(rows):
+        for x, (s, im) in enumerate(row):
+            X, Y = 10 + x * cw, 70 + y * ch
+            d.rectangle((X, Y, X + cw - 10, Y + ch - 6), fill=GROUND)
+            d.text((X + 6, Y + 4), f"{s}: {im.width}x{im.height}, r {circle(im)}", fill="white", font=small)
+            d.text((X + 6, Y + 24), note.get(s, ""), fill=(255, 230, 0), font=small)
+            out.alpha_composite(im.resize((im.width * S, im.height * S), Image.NEAREST),
+                                (X + 10, Y + ch - 14 - im.height * S))
+    path = HERE / "previews" / "robot2_forms.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
 if __name__ == "__main__":
     cmd, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
     if cmd == "draw":
@@ -643,6 +731,10 @@ if __name__ == "__main__":
         stance()
     elif cmd == "sheet_fix":
         sheet_fix()
+    elif cmd == "form_of":
+        form_of(args[0], int(args[1]))
+    elif cmd == "sheet_forms":
+        sheet_forms(*args)
     elif cmd == "front_of":
         front_of(int(args[0]))
     elif cmd == "sheet_souths":

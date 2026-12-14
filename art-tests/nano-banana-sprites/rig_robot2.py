@@ -469,10 +469,16 @@ def gif(scale: int = 2, hold: int = 4) -> Path:
 DESC = ("a chunky industrial yellow robot with boxy yellow body panels on a dark grey frame, one broad blue stripe "
         "across its chest, a small boxy head with a dark visor, a small smooth black tyre on each forearm and a big "
         "treaded black tyre on each lower leg")
-ACTION = ("transforms into a drag-racing buggy: it crouches, folds its legs back and sits down onto the big tyres on "
-          "its lower legs as they become its two big back wheels, raises both arms high overhead, then swings them "
-          "down and forward until the small tyres on its forearms stand on the ground as its two small front wheels, "
-          "and its body tips forward and settles low between the wheels")
+ACTION_R1 = ("transforms into a drag-racing buggy: it crouches, folds its legs back and sits down onto the big tyres "
+             "on its lower legs as they become its two big back wheels, raises both arms high overhead, then swings "
+             "them down and forward until the small tyres on its forearms stand on the ground as its two small front "
+             "wheels, and its body tips forward and settles low between the wheels")
+# For the second rig (Henry: "Yes, draw it"); the first draw is kept in raw/.../rig/r1.
+ACTION = ("transforms into a drag-racing buggy: the big tyres on its lower legs grow bigger first, and it rises and "
+          "balances on top of them with both arms raised high overhead; then the two big wheels roll back under it as "
+          "its body tips forward, its arms swing down and forward until the small tyres on its forearms stand on the "
+          "ground as its two small front wheels, and its legs slide forward under its body to lie side by side as "
+          "the buggy's long nose")
 BRIDGE_FROM, BRIDGE_FRAMES = 5, 4
 # Claude's read of the first draw: in every facing the rig's frames crouch, raise the arms overhead and fold forward
 # onto the forearm tyres alike. But the bridge from frame 5 dropped the rig's last two frames, and its "no dust, no
@@ -480,11 +486,10 @@ BRIDGE_FROM, BRIDGE_FRAMES = 5, 4
 # what the text names may appear (design/rigging.md). So the bridge is drawn again from the rig's last frame, its texts
 # naming no effects (the first kept as raw/.../rig/<facing>/bridge_r1).
 BRIDGE_FROM = 7
-BRIDGE_POSE = ("folding down into a buggy, sitting on its two big back wheels, its arms reaching forward to the two "
-               "small front wheels")
-BRIDGE_TEXT = ("settles into a drag-racing buggy: its arms fold in along its sides down to the two small front wheels, "
-               "and its body lowers between the two big back wheels until it sits long and low as a buggy; nothing "
-               "else moves")
+BRIDGE_POSE = ("folded into a buggy on its two big back wheels and two small front wheels, its legs lying forward "
+               "under its body as the nose")
+BRIDGE_TEXT = ("settles into a drag-racing buggy: its body lowers between the two big back wheels and its legs, lying "
+               "forward between the two small front wheels, close up into the buggy's long nose; nothing else moves")
 
 
 def draw_rig(directions: list[str]) -> None:

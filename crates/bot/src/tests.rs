@@ -2031,6 +2031,155 @@ fn the_scouts_squares_are_the_same_from_both_ends_of_every_map() {
     }
 }
 
+/// An order at a building ends on the same side of it from both ends of a map.
+///
+/// Nothing can stand in the middle of a building, which is where bot v4 aims
+/// every attack on one, and where its scout is sent when a square's middle
+/// lies inside one. The game sends a unit ordered onto such a tile to the
+/// nearest tile it can stand on, and it looks east first: so the unit ended on
+/// the building's east side from either end. On Two fronts the matter patches
+/// lie east of the west main building and west of the east one. An army come
+/// to the west base stood in among its workers, and an army come to the east
+/// base stood behind the building, seven tiles from them. From level 4 the
+/// bot picks the tile itself (`footing`): the nearest, and of several as near
+/// the one nearest its own home, which is the same choice from both ends.
+/// (maps/README.md, "Found while drawing them", 3l.)
+#[test]
+fn an_order_at_a_building_ends_on_the_same_side_from_both_ends() {
+    use crate::matches::MapChoice;
+    use crate::tactics::footing;
+    use autorts_sim::game::MAPS;
+    use autorts_sim::terrain::{Pos, TILE};
+    for (name, ..) in MAPS {
+        let mut s = Setup::new([1, 1], ["idle", "idle"], 1, 5);
+        s.map = MapChoice::Named(name.to_string());
+        let (g, _) = s.start().unwrap();
+        let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
+        let halls = [1u8, 2].map(|p| g.buildings.iter().find(|b| b.owner == p).unwrap());
+        let homes = halls.map(|b| g.building_center(b));
+        let mirrored = homes[0].y == homes[1].y;
+        let twin_of = |p: Pos| Pos::new(w - p.x, if mirrored { p.y } else { h - p.y });
+        let layer = g.world.kinds[g.world.units[0].kind].layer;
+        let open = |p: Pos| g.world.layers[layer].open_at(p);
+        // Every tile of start 2's main building, ordered to from start 1, and
+        // its twin in start 1's, ordered to from start 2.
+        let k = &g.building_kinds[halls[1].kind];
+        for y in halls[1].y..halls[1].y + k.h {
+            for x in halls[1].x..halls[1].x + k.w {
+                let at = Pos::tile_center(x, y);
+                let (from_1, from_2) = (footing(&g, layer, at, homes[0]), footing(&g, layer, twin_of(at), homes[1]));
+                assert!(!open(at) && open(from_1) && open(from_2), "{name}: tile {x}, {y} of a main building, and where an order to it ends");
+                assert_eq!(twin_of(from_1), from_2, "{name}: an order to tile {x}, {y} of start 2's main building and one to its twin");
+            }
+        }
+        // The buildings' middles, where an attack is aimed.
+        assert_eq!(twin_of(footing(&g, layer, homes[1], homes[0])), footing(&g, layer, homes[0], homes[1]), "{name}: an order to each main building's middle");
+        // A place a unit can stand is left as it is.
+        let beside = Pos::new(homes[0].x, homes[0].y + 3 * TILE);
+        assert!(open(beside), "{name}");
+        assert_eq!(footing(&g, layer, beside, homes[1]), beside, "{name}");
+        // The game's own answer, on Two fronts: east of the building at both
+        // bases, which is toward the patches at one and away from them at the other.
+        if *name == "two-fronts" {
+            let own = halls.map(|b| g.world.layers[layer].nearest_open(b.x + k.w / 2, b.y + k.h / 2).unwrap());
+            assert_eq!([own[0].0, own[1].0], [halls[0].x + k.w, halls[1].x + k.w]);
+        }
+    }
+}
+
+/// A pair of units gathers on the same one of them from both ends of a map.
+///
+/// An army measures from the unit of its own nearest its middle (`anchor`),
+/// and closes up on it when it's strung out. Two units are as near their
+/// middle as each other, and the middle was rounded down, so the nearer was
+/// always the one to the west or the north: the one in front for an army
+/// that's come from the east, and the one behind for one from the west.
+/// From level 4 it's the one nearer home.
+#[test]
+fn a_pair_of_units_gathers_on_the_same_one_from_both_ends() {
+    use crate::matches::MapChoice;
+    use autorts_sim::terrain::{Pos, TILE};
+    let mut s = Setup::new([0, 0], ["v4", "v4"], 1, 5);
+    s.map = MapChoice::Named("two-fronts".to_string());
+    let (mut g, bots) = s.start().unwrap();
+    let w = g.world.map.width() as i32 * TILE;
+    let kind = g.world.units[0].kind;
+    // Two of player 1's units out in the middle of the map, and two of player
+    // 2's where their images are.
+    let pair = [Pos::new(40 * TILE + 100, 47 * TILE + 3), Pos::new(52 * TILE + 5, 51 * TILE + 70)];
+    let ours = pair.map(|p| g.world.spawn(kind, 1, p));
+    let theirs = pair.map(|p| g.world.spawn(kind, 2, Pos::new(w - p.x, p.y)));
+    for (i, p) in pair.iter().enumerate() {
+        assert_eq!(g.world.unit(ours[i]).unwrap().pos, *p);
+        assert_eq!(g.world.unit(theirs[i]).unwrap().pos, Pos::new(w - p.x, p.y));
+    }
+    let [west, east] = [0, 1].map(|i| bots[i].tactics.as_ref().unwrap());
+    // The one nearer home: the western of player 1's pair and the eastern of player 2's.
+    assert_eq!(west.anchor(&g, &ours), Some(pair[0]));
+    assert_eq!(east.anchor(&g, &theirs), Some(Pos::new(w - pair[0].x, pair[0].y)));
+    // Whichever way round they're listed.
+    assert_eq!(west.anchor(&g, &[ours[1], ours[0]]), Some(pair[0]));
+    assert_eq!(east.anchor(&g, &[theirs[1], theirs[0]]), Some(Pos::new(w - pair[0].x, pair[0].y)));
+}
+
+/// Which of two bots v4 thinks first is drawn from the match's seed.
+///
+/// A match's two bots think on different ticks, and it was always player 2's
+/// that thought first: three ticks sooner for what it knows and what its
+/// army does, five for what it builds. Skyfleet against itself on Two fronts,
+/// 128 matches on the map as drawn and 128 with the starts' numbers the other
+/// way round: player 2 won 157 of the 254 decided. With each bot on the
+/// other's ticks player 1 won 146 of 255, and with both on the same ticks
+/// 131 of 256. (maps/README.md, "Found while drawing them", 3n.)
+#[test]
+fn two_bots_v4_draw_which_of_them_thinks_first() {
+    use crate::matches::MapChoice;
+    let start = |bots: [&str; 2], seed: u64| {
+        let mut s = Setup::new([0, 0], bots, seed, 5);
+        s.map = MapChoice::Named("two-fronts".to_string());
+        s.start().unwrap()
+    };
+    // Each has its own player's ticks or the other's, never the same ones,
+    // and it's the other's in about half of all matches.
+    let mut others = 0;
+    for seed in 1..=32 {
+        let (_, bots) = start(["v4", "v4"], seed);
+        let turns = [bots[0].turn(), bots[1].turn()];
+        assert!(turns == [1, 2] || turns == [2, 1], "seed {seed}: {turns:?}");
+        others += (turns == [2, 1]) as u32;
+        // A person's side against bot v4 is drawn the same way.
+        let (_, bots) = start(["tactics4", "v4"], seed);
+        assert_eq!([bots[0].turn(), bots[1].turn()], turns, "seed {seed}");
+    }
+    assert!((8..=24).contains(&others), "{others} of 32");
+    // Against an older bot each keeps its own.
+    for seed in 1..=8 {
+        for bots in [["v4", "v3"], ["v3", "v4"], ["v3", "v3"], ["tactics4", "v2"]] {
+            let (_, b) = start(bots, seed);
+            assert_eq!([b[0].turn(), b[1].turn()], [1, 2], "{bots:?}, seed {seed}");
+        }
+    }
+    // The one with player 2's ticks has its main building at work first, by
+    // five ticks, whichever player that is.
+    let mut sooner = [0, 0];
+    for seed in 1..=8 {
+        let (mut g, mut bots) = start(["v4", "v4"], seed);
+        let mut began = [None; 2];
+        while began.contains(&None) && g.world.tick < 48 {
+            crate::matches::step(&mut g, &mut bots);
+            for p in 0..2 {
+                if began[p].is_none() && g.buildings.iter().any(|b| b.owner == p as u8 + 1 && (!b.active.is_empty() || !b.queue.is_empty())) {
+                    began[p] = Some(g.world.tick);
+                }
+            }
+        }
+        let first = if bots[0].turn() == 2 { 0 } else { 1 };
+        assert_eq!(began[first].unwrap() + 5, began[1 - first].unwrap(), "seed {seed}");
+        sooner[first] += 1;
+    }
+    assert!(sooner[0] > 0 && sooner[1] > 0, "{sooner:?}");
+}
+
 /// A scout doesn't stand under a cliff it can't see up.
 ///
 /// A square counts as seen when its middle is in sight, and low ground can't

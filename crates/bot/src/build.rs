@@ -108,6 +108,9 @@ type Asked = (Vec<(usize, i64)>, u32, bool);
 
 pub struct Builder {
     pub player: u8,
+    /// Which of the two players' ticks it thinks on: its own, unless the match
+    /// drew the other's (see `Bot::think_on`).
+    pub turn: u8,
     pub plan: Plan,
     next_step: usize,
     /// Buildings to put up, in order.
@@ -385,7 +388,7 @@ impl Builder {
             wanted[b.kind] = (wanted[b.kind].0 + 1, Site::Expansion);
         }
         let composer = plan.adapt.then(|| crate::planner::Composer::new(g, player));
-        Builder { player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, alt: false, asked: None, towers_wanted: false, pressed: false, reserve: Cost::default(), v4: v4::V4::default(), walks: None }
+        Builder { player, turn: player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, alt: false, asked: None, towers_wanted: false, pressed: false, reserve: Cost::default(), v4: v4::V4::default(), walks: None }
     }
 
     /// What it's about, in a line, for logs: what's on its list and what it's
@@ -717,7 +720,7 @@ impl Builder {
         if self.level >= 4 {
             return self.act4(g, intel);
         }
-        if !(g.world.tick + self.player as u64 * 5).is_multiple_of(12) {
+        if !(g.world.tick + self.turn as u64 * 5).is_multiple_of(12) {
             return;
         }
         let p = self.player;

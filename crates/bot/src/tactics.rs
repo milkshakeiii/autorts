@@ -320,8 +320,83 @@ struct AttackAsked {
     at_home: Asked,
 }
 
+/// Where a unit that's ordered to `to` is sent: `to` itself where it can stand
+/// there, and otherwise the middle of the nearest tile it can stand on. Of
+/// several as near, it's the one nearest this side's home, and then the one
+/// nearest the middle of the map.
+///
+/// The game does as much with an order onto a tile that's blocked, but it looks
+/// east of the tile first. An order to the middle of a building, which is where
+/// every attack on one is aimed, then ends on the building's east side from
+/// both ends of a map: at one base that's in among the workers and their
+/// patches, and at the other it's behind the building, away from them.
+pub(crate) fn footing(g: &Game, layer: usize, to: Pos, home: Pos) -> Pos {
+    let l = &g.world.layers[layer];
+    if l.open_at(to) {
+        return to;
+    }
+    let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
+    let middle = Pos::new(w * TILE / 2, h * TILE / 2);
+    let (tx, ty) = to.tile();
+    // A wider look each time. A tile outside the box is more than `r` tiles
+    // from `to`, so the nearest inside that's within `r` is the nearest of all.
+    let mut r = 3;
+    while r < 2 * w.max(h) {
+        let near = (ty - r..=ty + r)
+            .flat_map(|y| (tx - r..=tx + r).map(move |x| (x, y)))
+            .filter(|&(x, y)| l.open(x, y))
+            .map(|(x, y)| (Pos::tile_center(x, y), x, y))
+            .filter(|(p, _, _)| p.dist(to) <= r as i64 * T)
+            .min_by_key(|&(p, x, y)| (p.dist(to), p.dist(home), p.dist(middle), y, x));
+        if let Some((p, _, _)) = near {
+            return p;
+        }
+        r *= 2;
+    }
+    to
+}
+
+/// Orders units to move to a place, or to attack their way there. From level 4
+/// each is sent to its `footing`.
+fn order_to(g: &mut Game, by: (u8, Pos), ids: &[u32], to: Pos, attack: bool) {
+    let mut groups: Vec<(Pos, Vec<u32>)> = Vec::new();
+    if by.0 >= 4 {
+        let mut feet: Vec<(usize, Pos)> = Vec::new();
+        for &id in ids {
+            let at = match g.world.unit(id).map(|u| &g.world.kinds[u.kind]) {
+                Some(k) if !k.flies() => match feet.iter().find(|f| f.0 == k.layer) {
+                    Some(f) => f.1,
+                    None => {
+                        feet.push((k.layer, footing(g, k.layer, to, by.1)));
+                        feet[feet.len() - 1].1
+                    }
+                },
+                _ => to,
+            };
+            match groups.iter_mut().find(|(p, _)| *p == at) {
+                Some((_, v)) => v.push(id),
+                None => groups.push((at, vec![id])),
+            }
+        }
+    } else {
+        groups.push((to, ids.to_vec()));
+    }
+    for (at, ids) in groups {
+        if attack {
+            g.order_attack_move(&ids, at);
+        } else {
+            g.order_move_units(&ids, at);
+        }
+    }
+}
+
 pub struct Tactics {
     pub me: u8,
+    /// Which of the two players' ticks it thinks on: its own, unless the match
+    /// drew the other's (see `Bot::think_on`).
+    pub turn: u8,
+    /// This side's start.
+    home: Pos,
     pub mode: Mode,
     /// The strength the army needs before it attacks.
     pub bar: i64,
@@ -650,6 +725,8 @@ impl Tactics {
         let bar = 5500 + rng.below(1500) as i64;
         Tactics {
             me: intel.me,
+            turn: intel.me,
+            home: intel.home,
             mode: Mode::Gather,
             bar,
             army: BTreeSet::new(),
@@ -816,12 +893,22 @@ impl Tactics {
     }
 
     /// The army's unit nearest its middle, to measure from.
-    fn anchor(&self, g: &Game, ids: &[u32]) -> Option<Pos> {
+    ///
+    /// From level 4 the middle isn't rounded, and of two units as near it the one
+    /// nearer home is taken. A pair's middle is as near one of them as the other,
+    /// and rounded down it was nearer the one to the west, or the north: the one
+    /// in front from one end of a map and the one behind from the other.
+    pub(crate) fn anchor(&self, g: &Game, ids: &[u32]) -> Option<Pos> {
         let ps: Vec<Pos> = ids.iter().filter_map(|&id| g.world.unit(id)).map(|u| u.pos).collect();
         if ps.is_empty() {
             return None;
         }
         let n = ps.len() as i64;
+        if self.level >= 4 {
+            let (sx, sy) = (ps.iter().map(|p| p.x as i128).sum::<i128>(), ps.iter().map(|p| p.y as i128).sum::<i128>());
+            let off = |p: &Pos| (p.x as i128 * n as i128 - sx).pow(2) + (p.y as i128 * n as i128 - sy).pow(2);
+            return ps.iter().copied().min_by_key(|p| (off(p), p.dist2(self.home)));
+        }
         let c = Pos::new((ps.iter().map(|p| p.x as i64).sum::<i64>() / n) as i32, (ps.iter().map(|p| p.y as i64).sum::<i64>() / n) as i32);
         ps.into_iter().min_by_key(|p| p.dist2(c))
     }
@@ -837,8 +924,11 @@ impl Tactics {
                 if !self.kinds[u.kind].mobile || f.morph.is_some() || self.pulled.contains_key(&id) || self.scouts.contains_key(&id) || self.mending.contains(&id) {
                     return false;
                 }
+                // (Where it's been sent already: its footing, from level 4.)
+                let k = &g.world.kinds[u.kind];
+                let sent = if self.level >= 4 && !k.flies() { footing(g, k.layer, to, self.home) } else { to };
                 match &f.order {
-                    Order::AttackMove(p) if *p == to => false,
+                    Order::AttackMove(p) if *p == sent => false,
                     Order::Cast { .. } => false,
                     Order::Attack(_) => false,
                     _ => f.target.is_none() && u.pos.dist(to) > close,
@@ -846,14 +936,14 @@ impl Tactics {
             })
             .collect();
         if !go.is_empty() {
-            g.order_attack_move(&go, to);
+            order_to(g, (self.level, self.home), &go, to, true);
         }
     }
 
     /// One tick. Call it every tick, after `intel.update` has run this second.
     pub fn act(&mut self, g: &mut Game, intel: &mut Intel) {
         let tick = g.world.tick;
-        let phase = self.me as u64 * 3;
+        let phase = self.turn as u64 * 3;
         if (tick + phase).is_multiple_of(TICKS_PER_SECOND as u64) {
             self.decide(g, intel);
         }
@@ -867,7 +957,7 @@ impl Tactics {
     /// `objective`, with only the small decisions made.
     pub fn skirmish(&mut self, g: &mut Game, intel: &mut Intel, objective: Pos) {
         let tick = g.world.tick;
-        if !(tick + self.skirmish_phase.unwrap_or(self.me as u64 * 3)).is_multiple_of(MICRO_EVERY) {
+        if !(tick + self.skirmish_phase.unwrap_or(self.turn as u64 * 3)).is_multiple_of(MICRO_EVERY) {
             return;
         }
         self.mode = Mode::Attack;
@@ -1045,7 +1135,7 @@ impl Tactics {
                     });
                     let recall: Vec<u32> = strayed.into_iter().filter(|&id| !matches!(g.fighter(id).map(|f| &f.order), Some(Order::Move(p)) if *p == to)).collect();
                     if !recall.is_empty() {
-                        g.order_move_units(&recall, to);
+                        order_to(g, (self.level, self.home), &recall, to, false);
                     }
                     self.send(g, &rest, to, close);
                 } else {
@@ -1115,7 +1205,7 @@ impl Tactics {
                     .filter(|&id| g.world.unit(id).is_some_and(|u| self.kinds[u.kind].mobile && u.pos.dist(rally) > 4 * T) && !matches!(g.fighter(id).map(|f| &f.order), Some(Order::Move(p)) if *p == rally))
                     .collect();
                 if !go.is_empty() {
-                    g.order_move_units(&go, rally);
+                    order_to(g, (self.level, self.home), &go, rally, false);
                 }
             }
         }
@@ -2180,7 +2270,7 @@ impl Tactics {
                 && at.dist(via) < 5 * T
             {
                 r.via = None;
-                g.order_move_units(&ids, r.target);
+                order_to(g, (self.level, self.home), &ids, r.target, false);
             }
             if at.dist(r.target) < 7 * T && r.arrived.is_none() {
                 r.arrived = Some(tick);
@@ -2198,12 +2288,12 @@ impl Tactics {
                 let to = r.via.unwrap_or(r.target);
                 let idle: Vec<u32> = ids.iter().copied().filter(|&id| g.fighter(id).is_some_and(|f| matches!(f.order, Order::Idle) && f.target.is_none())).collect();
                 if !idle.is_empty() {
-                    g.order_move_units(&idle, to);
+                    order_to(g, (self.level, self.home), &idle, to, false);
                 }
             }
             if back {
                 r.home = true;
-                g.order_move_units(&ids, intel.home);
+                order_to(g, (self.level, self.home), &ids, intel.home, false);
             }
             self.raid = Some(r);
             return;
@@ -2313,7 +2403,7 @@ impl Tactics {
         for id in &ids {
             self.army.remove(id);
         }
-        g.order_move_units(&ids, via.unwrap_or(target));
+        order_to(g, (self.level, self.home), &ids, via.unwrap_or(target), false);
         self.raid = Some(Raid { units: ids.into_iter().collect(), target, via, arrived: None, workers_seen: tick, home: false, dry: false });
     }
 
@@ -2322,7 +2412,7 @@ impl Tactics {
     /// it gets hurt. Any unit that can move will do.
     pub fn make_scout(&mut self, g: &mut Game, intel: &Intel, id: u32) -> Result<(), &'static str> {
         self.can_scout(g, id)?;
-        g.order_move_units(&[id], intel.enemy_home);
+        order_to(g, (self.level, self.home), &[id], intel.enemy_home, false);
         self.scouts.insert(id, (0, g.world.tick));
         self.eyes.remove(&id);
         self.returning.remove(&id);
@@ -2454,7 +2544,7 @@ impl Tactics {
                 if let Some(old) = relieve {
                     self.scouts.remove(&old);
                     self.eyes.remove(&old);
-                    g.order_move_units(&[old], intel.home);
+                    order_to(g, (self.level, self.home), &[old], intel.home, false);
                     self.returning.insert(old);
                 }
                 if self.make_scout(g, intel, id).is_ok() {
@@ -2495,7 +2585,7 @@ impl Tactics {
                 self.scouts.remove(&id);
                 self.own_scouts.remove(&id);
                 self.next_scout = self.next_scout.max(tick + 5 * sec);
-                g.order_move_units(&[id], intel.home);
+                order_to(g, (self.level, self.home), &[id], intel.home, false);
                 if !self.kinds[kind].fighter {
                     self.returning.insert(id);
                 }
@@ -2548,7 +2638,7 @@ impl Tactics {
                     (pos.y + ((pos.y - from.y) as i64 * 5 * T / d) as i32 + ((intel.home.y - pos.y) as i64 * 4 * T / dh) as i32).clamp(TILE, h * TILE - TILE),
                 );
                 if tick >= e.shy_until || hurt {
-                    g.order_move_units(&[id], to);
+                    order_to(g, (self.level, self.home), &[id], to, false);
                     e.shy_until = tick + 2 * sec;
                     e.since = tick;
                 }
@@ -2622,7 +2712,7 @@ impl Tactics {
                     } else {
                         at
                     };
-                    g.order_move_units(&[id], to);
+                    order_to(g, (self.level, self.home), &[id], to, false);
                 }
             }
             if e.target.is_none() && !moving {
@@ -2635,7 +2725,7 @@ impl Tactics {
                 let way: Vec<(i32, i32)> = if self.measures_alike() { self.paths4.1.iter().skip(5).copied().collect() } else { self.path.iter().rev().skip(5).copied().collect() };
                 let post = way.into_iter().map(|(x, y)| Pos::tile_center(x, y)).find(|p| !dangers.iter().any(|(d, r)| d.dist(*p) < *r + 2 * T)).unwrap_or(intel.home);
                 if pos.dist(post) > 2 * T {
-                    g.order_move_units(&[id], post);
+                    order_to(g, (self.level, self.home), &[id], post, false);
                     e.since = tick;
                 }
             }
@@ -2754,7 +2844,7 @@ impl Tactics {
                     self.looked_at = Some(tick);
                 }
                 let (dx, dy) = lap[leg as usize];
-                g.order_move_units(&[id], Pos::tile_center(hx + dx, hy + dy));
+                order_to(g, (self.level, self.home), &[id], Pos::tile_center(hx + dx, hy + dy), false);
                 self.scouts.insert(id, (leg + 1, tick));
             } else if arrived || hurt || stuck {
                 if arrived {
@@ -2764,7 +2854,7 @@ impl Tactics {
                 self.next_scout = again;
                 // Fighters go back to the army by themselves; the rest go home.
                 if !self.kinds[kind].fighter {
-                    g.order_move_units(&[id], intel.home);
+                    order_to(g, (self.level, self.home), &[id], intel.home, false);
                     self.returning.insert(id);
                 }
             }
@@ -2810,7 +2900,7 @@ impl Tactics {
             })
             .collect();
         if !go.is_empty() {
-            g.order_attack_move(&go, spot);
+            order_to(g, (self.level, self.home), &go, spot, true);
         }
     }
 
@@ -2859,13 +2949,13 @@ impl Tactics {
             near.sort();
             let ids: Vec<u32> = near.iter().map(|n| n.1).filter(|id| !self.fighting_workers.contains(id)).take(count).collect();
             if !ids.is_empty() {
-                g.order_attack_move(&ids, at);
+                order_to(g, (self.level, self.home), &ids, at, true);
                 self.fighting_workers.extend(ids);
             }
         } else if let Some(safe) = elsewhere {
             let ids: Vec<u32> = near.iter().map(|n| n.1).filter(|id| !self.fleeing_workers.contains(id) && !self.fighting_workers.contains(id)).collect();
             if !ids.is_empty() {
-                g.order_move_units(&ids, safe);
+                order_to(g, (self.level, self.home), &ids, safe, false);
                 // Invisible, if they can be.
                 for &id in &ids {
                     self.hide(g, id);
@@ -2876,7 +2966,7 @@ impl Tactics {
         // Fighting workers that have finished their target go for the next.
         let idle: Vec<u32> = self.fighting_workers.iter().copied().filter(|&id| g.fighter(id).is_some_and(|f| f.order == Order::Idle && f.target.is_none())).collect();
         if !idle.is_empty() {
-            g.order_attack_move(&idle, at);
+            order_to(g, (self.level, self.home), &idle, at, true);
         }
         self.fighting_workers.retain(|id| g.world.unit(*id).is_some());
         self.fleeing_workers.retain(|id| g.world.unit(*id).is_some());
@@ -2996,20 +3086,20 @@ impl Tactics {
                 }
                 self.pulled.remove(&m.id);
                 self.pull_rest.insert(m.id, tick + 4 * TICKS_PER_SECOND as u64);
-                g.order_attack_move(&[m.id], self.goal(m.id));
+                order_to(g, (self.level, self.home), &[m.id], self.goal(m.id), true);
             }
             // Mending (from level 3): a hurt unit that heals fast by itself stays
             // out of reach until it's most of the way back.
             if self.mending.contains(&m.id) {
                 if m.hp * 100 >= max_hp * MEND_UNTIL {
                     self.mending.remove(&m.id);
-                    g.order_attack_move(&[m.id], self.goal(m.id));
+                    order_to(g, (self.level, self.home), &[m.id], self.goal(m.id), true);
                 } else {
                     let foes = near.within(m.pos, 8 * T);
                     if let Some(foe) = foes.iter().map(|&i| intel.seen[i].pos).min_by_key(|p| p.dist(m.pos)) {
                         let d = foe.dist(m.pos).max(1);
                         let away = Pos::new(m.pos.x + ((m.pos.x - foe.x) as i64 * 5 * T / d) as i32, m.pos.y + ((m.pos.y - foe.y) as i64 * 5 * T / d) as i32);
-                        g.order_move_units(&[m.id], away);
+                        order_to(g, (self.level, self.home), &[m.id], away, false);
                     } else if !matches!(f.order, Order::Idle) {
                         g.order_stop_units(&[m.id]);
                     }
@@ -3050,7 +3140,7 @@ impl Tactics {
                     let foe = close.iter().map(|&i| intel.seen[i].pos).min_by_key(|p| p.dist(m.pos)).unwrap();
                     let d = foe.dist(m.pos).max(1);
                     let away = Pos::new(m.pos.x + ((m.pos.x - foe.x) as i64 * 5 * T / d) as i32, m.pos.y + ((m.pos.y - foe.y) as i64 * 5 * T / d) as i32);
-                    g.order_move_units(&[m.id], away);
+                    order_to(g, (self.level, self.home), &[m.id], away, false);
                     continue;
                 }
             }
@@ -3073,7 +3163,7 @@ impl Tactics {
                     let foe = close.iter().map(|&i| intel.seen[i].pos).min_by_key(|p| p.dist(m.pos)).unwrap();
                     let d = foe.dist(m.pos).max(1);
                     let away = Pos::new(m.pos.x + ((m.pos.x - foe.x) as i64 * 4 * T / d) as i32, m.pos.y + ((m.pos.y - foe.y) as i64 * 4 * T / d) as i32);
-                    g.order_move_units(&[m.id], away);
+                    order_to(g, (self.level, self.home), &[m.id], away, false);
                     self.hide(g, m.id);
                     self.pulled.insert(m.id, tick + 2 * TICKS_PER_SECOND as u64);
                     continue;
@@ -3113,7 +3203,7 @@ impl Tactics {
                 {
                     let d = s.pos.dist(m.pos).max(1);
                     let away = Pos::new(m.pos.x + ((m.pos.x - s.pos.x) as i64 * 3 * T / d) as i32, m.pos.y + ((m.pos.y - s.pos.y) as i64 * 3 * T / d) as i32);
-                    g.order_move_units(&[m.id], away);
+                    order_to(g, (self.level, self.home), &[m.id], away, false);
                     self.kiting.insert(m.id);
                     continue;
                 }
@@ -3121,7 +3211,7 @@ impl Tactics {
 
             if !self.focus || g.combat_kinds[m.kind].attacks.is_empty() {
                 if was_kiting {
-                    g.order_attack_move(&[m.id], self.goal(m.id));
+                    order_to(g, (self.level, self.home), &[m.id], self.goal(m.id), true);
                 }
                 continue;
             }
@@ -3213,7 +3303,7 @@ impl Tactics {
                     g.order_attack(&[m.id], t);
                 }
             } else if (was_kiting || matches!(f.order, Order::Idle)) && f.target.is_none() && (self.army.contains(&m.id) || self.mode == Mode::Gather || raider.is_some()) && info.mobile && !info.worker {
-                g.order_attack_move(&[m.id], self.goal(m.id));
+                order_to(g, (self.level, self.home), &[m.id], self.goal(m.id), true);
             }
         }
     }

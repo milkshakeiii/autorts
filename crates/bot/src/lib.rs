@@ -82,6 +82,8 @@ struct Timed {
 
 pub struct Bot {
     pub player: u8,
+    /// Which of the two players' ticks it thinks on: see `think_on`.
+    turn: u8,
     pub name: String,
     pub intel: Intel,
     builder: Option<Builder>,
@@ -165,7 +167,40 @@ impl Bot {
             "idle" => (None, None, None),
             other => return Err(format!("no bot called {other}; the bots are {}", BOTS.join(", "))),
         };
-        Ok(Bot { player, name: name.to_string(), intel, builder, tactics, timed, automation: None })
+        Ok(Bot { player, turn: player, name: name.to_string(), intel, builder, tactics, timed, automation: None })
+    }
+
+    /// Has this bot think on a player's ticks: 1 or 2. A match's two bots
+    /// think on different ticks, so that a tick hasn't the thinking of both to
+    /// wait for: what each knows is brought up to date and its army's
+    /// decisions made three ticks apart, and what to build is decided five
+    /// apart, the bot with player 2's ticks first. Left to itself a bot has
+    /// its own player's.
+    ///
+    /// It matters who has which. The first has its first worker begun a fifth
+    /// of a second sooner, and stays that much ahead. And a bot looks every
+    /// four seconds at whether it could hold its base: where the answer
+    /// changes between one bot's look and the other's, three ticks on, the
+    /// one that looked too soon acts on it four seconds late. So a match
+    /// between two bots v4 draws it (`Setup::start`).
+    pub fn think_on(&mut self, turn: u8) {
+        self.turn = turn;
+        if let Some(b) = self.builder.as_mut() {
+            b.turn = turn;
+        }
+        if let Some(t) = self.tactics.as_mut() {
+            t.turn = turn;
+        }
+    }
+
+    /// The player whose ticks it thinks on.
+    pub fn turn(&self) -> u8 {
+        self.turn
+    }
+
+    /// Its level: 4 for bot v4 and its tactical layer by itself.
+    pub fn level(&self) -> u8 {
+        Bot::level_of(&self.name)
     }
 
     /// Hands buildings over to the bot to choose what they make, or takes them
@@ -212,7 +247,7 @@ impl Bot {
     pub fn act(&mut self, g: &mut Game) {
         fight::try_fights_at(Bot::level_of(&self.name));
         let tick = g.world.tick;
-        if (tick + self.player as u64 * 3).is_multiple_of(TICKS_PER_SECOND as u64) && (self.builder.is_some() || self.tactics.is_some()) {
+        if (tick + self.turn as u64 * 3).is_multiple_of(TICKS_PER_SECOND as u64) && (self.builder.is_some() || self.tactics.is_some()) {
             self.intel.update(g);
         }
         if let Some(b) = self.builder.as_mut() {

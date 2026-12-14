@@ -6,6 +6,7 @@
 
 use autorts_sim::data::{Faction, TERRAN_TOML, ZERG_TOML};
 use autorts_sim::game::{Game, MAPS};
+use autorts_sim::rng::Rng;
 use autorts_sim::world::TICKS_PER_SECOND;
 
 use crate::Bot;
@@ -168,8 +169,20 @@ impl Setup {
             MapChoice::Own { text, .. } if text.is_empty() => return Err("the match's own map is missing".into()),
             MapChoice::Own { text, resources } => Game::on_map_with(text, resources, list, &players)?,
         };
-        let a = Bot::new(&self.bots[0], &g, 1, self.seed)?;
-        let b = Bot::new(&self.bots[1], &g, 2, self.seed)?;
+        let mut a = Bot::new(&self.bots[0], &g, 1, self.seed)?;
+        let mut b = Bot::new(&self.bots[1], &g, 2, self.seed)?;
+        // (Which of two bots v4 thinks first is drawn from the seed: in half
+        // of all matches each has the other player's ticks. With player 2's
+        // bot always first, a team of fliers against itself on Two fronts won
+        // 157 matches of 254 as player 2, whichever start that was, and 125
+        // of 256 with both bots on the same ticks. See `Bot::think_on`, and
+        // maps/README.md, "Found while drawing them", 3n. A person's side is
+        // such a bot too, in its army's decisions. Against an older bot each
+        // keeps its own player's ticks.)
+        if a.level() >= 4 && b.level() >= 4 && Rng::new(self.seed ^ 0x7157).below(2) == 1 {
+            a.think_on(2);
+            b.think_on(1);
+        }
         Ok((g, [a, b]))
     }
 

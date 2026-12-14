@@ -948,7 +948,7 @@ impl Builder {
     /// One round of decisions, bot v4's way. Call it every tick; it acts twice
     /// a second.
     pub(super) fn act4(&mut self, g: &mut Game, intel: &Intel) {
-        if !(g.world.tick + self.player as u64 * 5).is_multiple_of(12) {
+        if !(g.world.tick + self.turn as u64 * 5).is_multiple_of(12) {
             return;
         }
         let p = self.player;

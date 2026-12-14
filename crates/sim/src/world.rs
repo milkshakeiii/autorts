@@ -99,6 +99,14 @@ impl Unit {
     pub fn target(&self) -> Option<Pos> {
         self.order.as_ref().map(|o| o.target)
     }
+
+    /// What's kept of its walk besides its place and where it's been ordered:
+    /// the place it's making for next, how long it's been stuck, and how near
+    /// its order's end it must come. For checks that two matches went the
+    /// same way (`bot::mirror`), which nothing else needs these for.
+    pub fn walk(&self) -> (Option<Pos>, u32, Option<i64>) {
+        (self.waypoint, self.stuck, self.order.as_ref().map(|o| o.arrive))
+    }
 }
 
 struct Flow {

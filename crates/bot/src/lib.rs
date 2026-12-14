@@ -61,6 +61,7 @@ pub mod mirror;
 pub mod planner;
 pub mod replay;
 pub mod tactics;
+pub mod trace;
 #[cfg(test)]
 mod tests;
 
@@ -252,6 +253,7 @@ impl Bot {
         let tick = g.world.tick;
         if (tick + self.turn as u64 * 3).is_multiple_of(TICKS_PER_SECOND as u64) && (self.builder.is_some() || self.tactics.is_some()) {
             self.intel.update(g);
+            trace::say(|| format!("player {} knows: {}", self.player, self.intel.says()));
         }
         if let Some(b) = self.builder.as_mut() {
             b.towers_wanted = self.tactics.as_ref().is_some_and(|t| t.towers_wanted);
@@ -266,6 +268,7 @@ impl Bot {
                     t.growth = b.income_per_second();
                 }
             }
+            trace::say(|| format!("player {}'s builder: {}", b.player, b.says(g)));
             b.act(g, &self.intel);
         }
         if let Some(a) = self.automation.as_mut() {

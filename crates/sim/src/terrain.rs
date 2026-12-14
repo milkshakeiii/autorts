@@ -288,10 +288,18 @@ impl Layer {
     /// a map mirrored west to east. maps/README.md, "Found while drawing
     /// them", 3l.)
     pub fn open_near(&self, at: Pos, toward: &[Pos]) -> Option<(i32, i32)> {
+        self.open_near_of(at, toward, None)
+    }
+
+    /// As `open_near`, for a place that may be on the line through the middle
+    /// of the map, where two tiles as good as each other are each other's
+    /// twins and nothing about the map tells them apart: of those, the one
+    /// nearer `home`, which is one side's own place.
+    pub fn open_near_of(&self, at: Pos, toward: &[Pos], home: Option<Pos>) -> Option<(i32, i32)> {
         let at = Pos::new(at.x.clamp(0, self.w * TILE - 1), at.y.clamp(0, self.h * TILE - 1));
         let (tx, ty) = at.tile();
         let middle = Pos::new(self.w * TILE / 2, self.h * TILE / 2);
-        let key = |&(p, x, y): &(Pos, i32, i32)| (p.dist2(at), toward.iter().map(|t| p.dist2(*t) as i128).sum::<i128>(), p.dist2(middle), y, x);
+        let key = |&(p, x, y): &(Pos, i32, i32)| (p.dist2(at), toward.iter().map(|t| p.dist2(*t) as i128).sum::<i128>(), p.dist2(middle), home.map_or(0, |h| p.dist2(h)), y, x);
         // A place exactly on the line between two tiles (the middle of a
         // building an even number of tiles wide) is in both: of those that
         // are open, the one chosen as below.

@@ -332,12 +332,19 @@ struct AttackAsked {
 /// patches, and at the other it's behind the building, away from them.
 pub(crate) fn footing(g: &Game, layer: usize, to: Pos, home: Pos) -> Pos {
     let l = &g.world.layers[layer];
-    if l.open_at(to) {
+    let (tx, ty) = to.tile();
+    // A place exactly on the line between two tiles is in both, as the game
+    // has it (`Layer::open_near`): a unit can stand there if it can stand on
+    // either. (Its tile alone is the eastern or southern of the two, and the
+    // twin of that isn't its twin's tile: an army sent to such a place went
+    // to it from one end of Causeways and to the nearest tile's middle from
+    // the other.)
+    let (on_x, on_y) = (to.x % TILE == 0, to.y % TILE == 0);
+    if (ty - on_y as i32..=ty).any(|y| (tx - on_x as i32..=tx).any(|x| l.open(x, y))) {
         return to;
     }
     let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
     let middle = Pos::new(w * TILE / 2, h * TILE / 2);
-    let (tx, ty) = to.tile();
     // A wider look each time. A tile outside the box is more than `r` tiles
     // from `to`, so the nearest inside that's within `r` is the nearest of all.
     let mut r = 3;
@@ -354,6 +361,35 @@ pub(crate) fn footing(g: &Game, layer: usize, to: Pos, home: Pos) -> Pos {
         r *= 2;
     }
     to
+}
+
+/// Where units with no attack stand: the middle of the tile two tiles behind
+/// the army, on the side away from where it's headed (the army's own tile,
+/// once it's within three tiles of there).
+///
+/// Two tiles straight back from the middle of a main building four tiles wide
+/// is exactly on the line between two tiles. Its tile was taken rounding
+/// down, so the healers stood a tile farther back at one end of a map than at
+/// the other. From level 4 it's the tile as this side reads the map
+/// (`Intel::tile_of`).
+pub(crate) fn behind(intel: &Intel, with_army: Pos, headed: Pos) -> Pos {
+    let d = with_army.dist(headed).max(1);
+    let back = if d > 3 * T { 2 * T } else { 0 };
+    let spot = Pos::new(with_army.x - ((headed.x - with_army.x) as i64 * back / d) as i32, with_army.y - ((headed.y - with_army.y) as i64 * back / d) as i32);
+    let (tx, ty) = intel.tile_of(spot);
+    Pos::tile_center(tx, ty)
+}
+
+/// Whether a place is inside a block of tiles (`(x, y, w, h)`, a building's).
+/// From level 4 (`alike`) a place exactly on its edge is inside it, whichever
+/// edge. Before, its west and north edges were and its east and south ones
+/// weren't: the middle of a group of towers can be on one, and then an army
+/// told to wait there stood out in front of the building from one end of a
+/// map, and on its wall from the other.
+pub(crate) fn in_or_on(to: Pos, (x, y, w, h): (i32, i32, i32, i32), alike: bool) -> bool {
+    let past = if alike { 1 } else { 0 };
+    let (x0, y0) = (x * TILE, y * TILE);
+    to.x >= x0 && to.y >= y0 && to.x < x0 + w * TILE + past && to.y < y0 + h * TILE + past
 }
 
 /// The middle of some places, to a sub-pixel: `None` of none. From level 4
@@ -653,15 +689,18 @@ struct Me {
 }
 
 /// Enemy units in sight, in a grid for finding the ones near a point.
-struct Near<'a> {
+pub(crate) struct Near<'a> {
     seen: &'a [Seen],
     cells: Vec<Vec<u32>>,
     w: i32,
     h: i32,
+    /// Whether what's found is given in the order the enemies are listed
+    /// (`Intel::alike`): see `within`.
+    alike: bool,
 }
 
 impl<'a> Near<'a> {
-    fn new(g: &Game, seen: &'a [Seen]) -> Near<'a> {
+    pub(crate) fn new(g: &Game, seen: &'a [Seen], alike: bool) -> Near<'a> {
         let w = (g.world.map.width() as i32 + CELL - 1) / CELL;
         let h = (g.world.map.height() as i32 + CELL - 1) / CELL;
         let mut cells = vec![Vec::new(); (w * h) as usize];
@@ -669,11 +708,20 @@ impl<'a> Near<'a> {
             let (cx, cy) = ((s.pos.x / (CELL * TILE)).clamp(0, w - 1), (s.pos.y / (CELL * TILE)).clamp(0, h - 1));
             cells[(cy * w + cx) as usize].push(i as u32);
         }
-        Near { seen, cells, w, h }
+        Near { seen, cells, w, h, alike }
     }
 
     /// The indices of enemies within `r` of a point (centre to centre).
-    fn within(&self, p: Pos, r: i64) -> Vec<usize> {
+    ///
+    /// From level 4 they come in the order the enemies are listed, which is
+    /// the order they were made in. Before, they came as the grid is looked
+    /// through, from its north-west square: and whoever takes "the best of
+    /// these" takes the first of two as good, so of two enemies of a kind
+    /// with the same health a unit shot the north-western one, at both ends
+    /// of a map. (Most of what parted a match from its image after two and a
+    /// half minutes was this: maps/README.md, "Found while drawing them",
+    /// 3r.)
+    pub(crate) fn within(&self, p: Pos, r: i64) -> Vec<usize> {
         let c = CELL * TILE;
         let (x0, y0) = (((p.x as i64 - r) / c as i64).clamp(0, self.w as i64 - 1) as i32, ((p.y as i64 - r) / c as i64).clamp(0, self.h as i64 - 1) as i32);
         let (x1, y1) = (((p.x as i64 + r) / c as i64).clamp(0, self.w as i64 - 1) as i32, ((p.y as i64 + r) / c as i64).clamp(0, self.h as i64 - 1) as i32);
@@ -686,6 +734,9 @@ impl<'a> Near<'a> {
                     }
                 }
             }
+        }
+        if self.alike {
+            out.sort_unstable();
         }
         out
     }
@@ -833,10 +884,59 @@ impl Tactics {
         self.asked.insert(q, crate::fight::ask(Trial::new(g, self.me, &sides.0, &sides.1, seconds, true, flee)));
     }
 
+    /// What it's going by this second, for `trace`: places as this side
+    /// reads the map.
+    fn says(&self, g: &Game, intel: &Intel) -> String {
+        let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
+        let read = |p: Pos| intel.frame.as_read(p, w, h);
+        format!(
+            "player {}'s army: {:?}, the enemy's reckoned {:?}, needs {}, units {:?}, headed {:?} for {:?}, raid {:?} next {}, mending {:?}, stepped back {:?}, workers fighting {:?} fleeing {:?}, scouts {:?} {:?} {:?}, committed {}, last tried {:?}, made {} worth {}, retry {:?} {}, went {}, stuck {:?}, shelled {}, next {} {} {}, closing {:?} {}, holds back {}, towers {}, could add {:?} at {}, exposed {} incoming {} reckoned {}",
+            self.me,
+            self.mode,
+            (self.enemy_workers, self.enemy_income, self.enemy_income_like_mine, self.enemy_made, self.enemy_rate, self.enemy_built, self.enemy_spent, self.enemy_unwatched),
+            self.bar,
+            self.army,
+            read(self.objective),
+            self.target.map(read),
+            self.raid.as_ref().map(|r| (&r.units, read(r.target), r.via.map(read), r.arrived, r.workers_seen, r.home)),
+            self.next_raid,
+            self.mending,
+            self.pulled,
+            self.fighting_workers,
+            self.fleeing_workers,
+            self.scouts,
+            self.own_scouts,
+            (self.looked_at, &self.returning, self.next_scout),
+            self.committed,
+            self.last_tried,
+            self.made.len(),
+            self.made_worth,
+            self.retry,
+            self.retry_at,
+            self.went_at,
+            self.stuck,
+            self.shelled_until,
+            self.next_think,
+            self.next_defend,
+            self.next_safety,
+            self.closing_since,
+            self.no_closing_until,
+            self.hold_back,
+            self.towers_wanted,
+            self.potential,
+            self.growth,
+            self.exposed,
+            self.incoming,
+            self.reckoned
+        )
+    }
+
     /// The answer to a fight that was asked about, if it was: waited for, if
     /// it's still being tried.
     fn answer(&mut self, q: Q) -> Option<Prediction> {
-        self.asked.remove(&q).map(Answer::take)
+        let p = self.asked.remove(&q).map(Answer::take);
+        crate::trace::say(|| format!("player {} asked {q:?} and was told {p:?}", self.me));
+        p
     }
 
     /// Fights asked about whose answers aren't wanted any more.
@@ -990,6 +1090,7 @@ impl Tactics {
     fn decide(&mut self, g: &mut Game, intel: &mut Intel) {
         let tick = g.world.tick;
         let me = self.me;
+        crate::trace::say(|| self.says(g, intel));
         if self.level >= 3 {
             self.run_raid(g, intel, tick);
             self.mending.retain(|id| g.world.unit(*id).is_some());
@@ -1086,8 +1187,11 @@ impl Tactics {
         }
 
         // Orders for the army.
+        // (The tile a place is in, here and below: from level 4, as this
+        // side reads the map when the place is exactly on the line between
+        // two tiles, `Intel::tile_of`.)
         let threat_at = intel.threat.map(|(p, _)| {
-            let (tx, ty) = p.tile();
+            let (tx, ty) = intel.tile_of(p);
             Pos::tile_center(tx, ty)
         });
         match self.mode {
@@ -1103,18 +1207,14 @@ impl Tactics {
                     let area: i64 = fighters.iter().filter_map(|&id| g.world.unit(id)).map(|u| (g.world.kinds[u.kind].radius as i64).pow(2)).sum();
                     // (About the room the army takes up, standing together.)
                     let room = area.isqrt() * 13 / 10;
-                    let inside = g.buildings.iter().filter(|b| b.owner == me).find(|b| {
-                        let k = &g.building_kinds[b.kind];
-                        let (x0, y0) = (b.x * TILE, b.y * TILE);
-                        to.x >= x0 && to.y >= y0 && to.x < x0 + k.w * TILE && to.y < y0 + k.h * TILE
-                    });
+                    let inside = g.buildings.iter().filter(|b| b.owner == me).find(|b| in_or_on(to, (b.x, b.y, g.building_kinds[b.kind].w, g.building_kinds[b.kind].h), intel.alike));
                     if let Some(b) = inside {
                         let k = &g.building_kinds[b.kind];
                         let c = g.building_center(b);
                         let out = k.w.max(k.h) as i64 * T / 2 + T / 2 + room / 2;
                         let d = c.dist(intel.enemy_home).max(1);
                         let stand = Pos::new(c.x + ((intel.enemy_home.x - c.x) as i64 * out / d) as i32, c.y + ((intel.enemy_home.y - c.y) as i64 * out / d) as i32);
-                        let (tx, ty) = stand.tile();
+                        let (tx, ty) = intel.tile_of(stand);
                         if !g.world.is_blocked(tx, ty) {
                             self.objective = stand;
                         }
@@ -1186,6 +1286,10 @@ impl Tactics {
                     close_up &= tick >= self.no_closing_until;
                 }
                 self.objective = if close_up { at } else { target };
+                crate::trace::say(|| {
+                    let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
+                    format!("player {me} attacks: target {:?}, from {:?}, strung out {wide} of {limit}, quiet {quiet}, gathered {gathered}, closing up {close_up}", intel.frame.as_read(target, w, h), intel.frame.as_read(at, w, h))
+                });
                 self.attack_notes = format!(
                     "army {} reserve {} target {:?} anchor {:?} wide {}t limit {}t quiet {} gathered {} closing {} threat {:?} committed {}",
                     army.len(),
@@ -1333,7 +1437,7 @@ impl Tactics {
     /// its base hasn't been looked at for as long as a place to make an army
     /// takes to put up, the places it was seen with are no limit: it's
     /// taken to have as many as its money can keep busy.
-    fn tally(&mut self, g: &Game, intel: &Intel, looked: bool, seconds: u64) {
+    pub(crate) fn tally(&mut self, g: &Game, intel: &Intel, looked: bool, seconds: u64) {
         let sec = TICKS_PER_SECOND as u64;
         let faction = g.player(intel.enemy).faction;
         let seen = intel.enemy_workers().count();
@@ -1352,7 +1456,14 @@ impl Tactics {
         // (its first, until one's been seen): by how its workers gather, and
         // how many nodes of matter those bases have. (Energy comes in beside
         // matter as it does for this side.)
-        let mut bases: Vec<Pos> = intel.known.values().filter(|k| k.ready_at <= g.world.tick && !g.building_kinds[k.kind].dropoff.is_empty()).map(|k| Pos::tile_center(k.x + g.building_kinds[k.kind].w / 2, k.y + g.building_kinds[k.kind].h / 2)).collect();
+        // (From level 4 a building's or a patch's middle is its true middle.
+        // Before, it was the middle of its middle tile, which for one an
+        // even number of tiles across is its eastern or southern one: so a
+        // patch just ten tiles from a base was counted from one end of a map
+        // and not from the other, and the two bots reckoned each other's
+        // incomes, and so each other's armies, differently.)
+        let middle = |x: i32, y: i32, w: i32, h: i32| if intel.alike { Pos::new(x * TILE + w * TILE / 2, y * TILE + h * TILE / 2) } else { Pos::tile_center(x + w / 2, y + h / 2) };
+        let mut bases: Vec<Pos> = intel.known.values().filter(|k| k.ready_at <= g.world.tick && !g.building_kinds[k.kind].dropoff.is_empty()).map(|k| middle(k.x, k.y, g.building_kinds[k.kind].w, g.building_kinds[k.kind].h)).collect();
         if bases.is_empty() {
             bases.push(intel.enemy_home);
         }
@@ -1362,11 +1473,15 @@ impl Tactics {
             .filter(|n| n.resource == Resource::Matter)
             .filter(|n| {
                 let (x, y, w, h) = n.rect;
-                let c = Pos::tile_center(x + w / 2, y + h / 2);
+                let c = middle(x, y, w, h);
                 bases.iter().any(|b| b.dist(c) < 10 * T)
             })
             .count() as u64;
         let matter = (0..g.units.len()).filter(|&u| g.units[u].faction == faction).map(|u| Tactics::brings_in(g, u, self.enemy_workers as u64, nodes)).max().unwrap_or(0);
+        crate::trace::say(|| {
+            let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
+            format!("player {} reckons the enemy's {} workers bring in {matter} from {nodes} patches at bases {:?}", self.me, self.enemy_workers, bases.iter().map(|b| intel.frame.as_read(*b, w, h)).collect::<Vec<_>>())
+        });
         let pl = g.player(self.me);
         let income = matter * (pl.gathered_matter_milli + pl.gathered_energy_milli).max(1) / pl.gathered_matter_milli.max(1);
         self.enemy_income_milli += income * seconds;
@@ -1478,7 +1593,7 @@ impl Tactics {
         if all {
             // (Gathered up, for the trial.)
             let units: Vec<(usize, i64)> = mine.units.iter().map(|u| (u.kind, u.hp)).collect();
-            mine.units = Tactics::placed(&units, from, self.facing(centre));
+            mine.units = Tactics::placed(&units, from, self.facing(centre), Tactics::ties(intel));
         }
         // The army as it stands, moved to fourteen tiles short of the base.
         let d = centre.dist(from).max(1);
@@ -1492,7 +1607,7 @@ impl Tactics {
         let army = self.enemy_force(g, intel, looked);
         if self.level < 2 {
             let Some(units) = army else { return Some(nothing) };
-            let theirs = Side { units: Tactics::placed(&units, centre, self.facing(from)), buildings: towers };
+            let theirs = Side { units: Tactics::placed(&units, centre, self.facing(from), Tactics::ties(intel)), buildings: towers };
             return Some(AttackPlan { first: Some(Tactics::scaled(here, theirs)), ..nothing });
         }
         // From level 2 the enemy's workers count too, when its army alone
@@ -1506,14 +1621,14 @@ impl Tactics {
         };
         let mut plan = nothing;
         if !units.is_empty() || !towers.is_empty() {
-            let theirs = Side { units: Tactics::placed(&units, centre, self.facing(from)), buildings: towers.clone() };
+            let theirs = Side { units: Tactics::placed(&units, centre, self.facing(from), Tactics::ties(intel)), buildings: towers.clone() };
             plan.first = Some(Tactics::scaled(here.clone(), theirs));
         }
         // (Only while it has next to no army: later they'd sooner run.)
         let (_, estimate) = self.enemy_worth(g, intel, looked);
         if !workers.is_empty() && !on_the_way && estimate < 300 {
             units.extend(workers);
-            let theirs = Side { units: Tactics::placed(&units, centre, self.facing(from)), buildings: towers };
+            let theirs = Side { units: Tactics::placed(&units, centre, self.facing(from), Tactics::ties(intel)), buildings: towers };
             plan.with_workers = Some(Tactics::scaled(here, theirs));
         }
         Some(plan)
@@ -1565,10 +1680,23 @@ impl Tactics {
     /// Units gathered in rows around a place. With `toward` (bot v4's), the
     /// rows are laid out as seen from the place looking that way, so two sides
     /// set facing each other are each other's image; without, the same way
-    /// round by the compass wherever the other side is.
-    pub(crate) fn placed(units: &[(usize, i64)], around: Pos, toward: Option<Pos>) -> Vec<SimUnit> {
-        let (sx, sy) = toward.map_or((1, 1), |t| (if t.x < around.x { -1 } else { 1 }, if t.y < around.y { -1 } else { 1 }));
+    /// round by the compass wherever the other side is. Looking exactly along
+    /// a row or a column, they're laid out as `ties` has it: the way this side
+    /// reads the map (`Frame::signs`).
+    pub(crate) fn placed(units: &[(usize, i64)], around: Pos, toward: Option<Pos>, ties: (i32, i32)) -> Vec<SimUnit> {
+        let way = |to: i32, from: i32, tie: i32| match to.cmp(&from) {
+            std::cmp::Ordering::Less => -1,
+            std::cmp::Ordering::Greater => 1,
+            std::cmp::Ordering::Equal => tie,
+        };
+        let (sx, sy) = toward.map_or((1, 1), |t| (way(t.x, around.x, ties.0), way(t.y, around.y, ties.1)));
         units.iter().enumerate().map(|(i, &(kind, hp))| SimUnit { kind, pos: Pos::new(around.x + sx * (i as i32 % 10 - 5) * TILE * 2 / 3, around.y + sy * (i as i32 / 10 - 3) * TILE * 2 / 3), hp }).collect()
+    }
+
+    /// Which way a tie goes where nothing else says: as this side reads the
+    /// map, from level 4 (`Frame::signs`), and east and south before.
+    fn ties(intel: &Intel) -> (i32, i32) {
+        if intel.alike { intel.frame.signs() } else { (1, 1) }
     }
 
     /// Where a side laid out for a tried fight looks: at the other side, from
@@ -1611,7 +1739,7 @@ impl Tactics {
         }
         let d = from.dist(intel.enemy_home).max(1);
         let at = Pos::new(from.x + ((intel.enemy_home.x - from.x) as i64 * 12 * T / d) as i32, from.y + ((intel.enemy_home.y - from.y) as i64 * 12 * T / d) as i32);
-        Some(Err(Tactics::scaled(mine, Side { units: Tactics::placed(&units, at, self.facing(from)), buildings: Vec::new() })))
+        Some(Err(Tactics::scaled(mine, Side { units: Tactics::placed(&units, at, self.facing(from), Tactics::ties(intel)), buildings: Vec::new() })))
     }
 
     /// How that fight has to come out for the army to count as outmatched.
@@ -1643,7 +1771,7 @@ impl Tactics {
         if mine.is_empty() && buildings.is_empty() {
             return Ok(true);
         }
-        Err(Tactics::scaled(Side { units: Tactics::placed(&mine, stand, self.facing(at)), buildings }, Side { units: Tactics::placed(&units, at, self.facing(stand)), buildings: Vec::new() }))
+        Err(Tactics::scaled(Side { units: Tactics::placed(&mine, stand, self.facing(at), Tactics::ties(intel)), buildings }, Side { units: Tactics::placed(&units, at, self.facing(stand), Tactics::ties(intel)), buildings: Vec::new() }))
     }
 
     /// From level 4, for the build layer: is this side's army enough? The
@@ -1708,7 +1836,7 @@ impl Tactics {
         }
         let d = stand.dist(intel.enemy_home).max(1);
         let at = Pos::new(stand.x + ((intel.enemy_home.x - stand.x) as i64 * 13 * T / d) as i32, stand.y + ((intel.enemy_home.y - stand.y) as i64 * 13 * T / d) as i32);
-        let sides = Tactics::scaled(Side { units: Tactics::placed(&mine, stand, self.facing(at)), buildings }, Side { units: Tactics::placed(&units, at, self.facing(stand)), buildings: Vec::new() });
+        let sides = Tactics::scaled(Side { units: Tactics::placed(&mine, stand, self.facing(at), Tactics::ties(intel)), buildings }, Side { units: Tactics::placed(&units, at, self.facing(stand), Tactics::ties(intel)), buildings: Vec::new() });
         if self.asks_ahead {
             // (`decide` has the answer a second on.)
             self.ask(Q::Safety, g, &sides, 25, false);
@@ -2884,12 +3012,12 @@ impl Tactics {
     fn support(&mut self, g: &mut Game, intel: &Intel, anchor: Pos, rally: Pos) {
         let me = self.me;
         let with_army = if self.mode == Mode::Gather { intel.threat.map_or(rally, |t| t.0) } else { anchor };
-        // Stand a little behind the army, on the side away from where it's headed.
-        let d = with_army.dist(self.objective).max(1);
-        let back = if d > 3 * T { 2 * T } else { 0 };
-        let spot = Pos::new(with_army.x - ((self.objective.x - with_army.x) as i64 * back / d) as i32, with_army.y - ((self.objective.y - with_army.y) as i64 * back / d) as i32);
-        let (tx, ty) = spot.tile();
-        let spot = Pos::tile_center(tx, ty);
+        let spot = behind(intel, with_army, self.objective);
+        crate::trace::say(|| {
+            let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
+            let read = |p: Pos| intel.frame.as_read(p, w, h);
+            format!("player {me}'s support: with {:?}, headed {:?}, to stand at {:?}", read(with_army), read(self.objective), read(spot))
+        });
         let mut followers: Vec<u32> = g.world.units.iter().filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].support && self.kinds[u.kind].mobile && !self.scouts.contains_key(&u.id)).map(|u| u.id).collect();
         if intel.seen_invisible && self.mode == Mode::Attack {
             let has = followers.iter().any(|&id| self.kinds[g.world.unit(id).unwrap().kind].detects);
@@ -3004,7 +3132,7 @@ impl Tactics {
     pub fn micro(&mut self, g: &mut Game, intel: &Intel) {
         let tick = g.world.tick;
         let me = self.me;
-        let near = Near::new(g, &intel.seen);
+        let near = Near::new(g, &intel.seen, intel.alike);
         let retreating = matches!(self.mode, Mode::Retreat(_));
         // Health each enemy has left after the shots already promised this round.
         let mut left: Vec<i64> = intel.seen.iter().map(|s| s.hp).collect();

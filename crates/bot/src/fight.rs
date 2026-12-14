@@ -182,6 +182,12 @@ impl Trial {
         };
         let (Some(a), Some(b)) = (mine.units_middle(), theirs.middle(base)) else { return None };
         let a = if flee { a } else { mine.middle(base).unwrap_or(a) };
+        // (What's tried, turned the way it's tried: the same for both sides
+        // of a match and its image.)
+        crate::trace::say(|| {
+            let side = |s: &Side| format!("{:?} and {:?}", s.units.iter().map(|u| (u.kind, u.pos.x, u.pos.y, u.hp)).collect::<Vec<_>>(), s.buildings.iter().map(|b| (b.kind, b.x, b.y)).collect::<Vec<_>>());
+            format!("player {me} tries, for {seconds} s{}{}, from {a:?} and {b:?}: {} against {}", if skilled { ", skilled" } else { "" }, if flee { ", fleeing" } else { "" }, side(mine), side(theirs))
+        });
         let worths = [mine, theirs].map(|side| side.units.iter().map(|u| worth(base, u.kind)).collect());
         let plots = [mine, theirs].map(|side| {
             let plot = |b: &SimBuilding| {
@@ -209,10 +215,33 @@ impl Trial {
     /// player 1 couldn't, player 2 could. Twelve Hydralisks: the other way
     /// about. A bot told it can't hold makes army before workers, so one side
     /// of a match between equals fell behind, and which side went by the team.
+    ///
+    /// Which side of the other each is on is worked out from the two middles
+    /// as they are, not as whole numbers. (Rounded, two middles a sub-pixel
+    /// apart north to south came out level from one end of a map and not from
+    /// the other, so one side's fight was turned over and its twin's wasn't:
+    /// the same question got two answers, ten minutes into a match on
+    /// Causeways. maps/README.md, "Found while drawing them", 3r.) And when
+    /// they are level, it's the side of the map this side is on that says.
     fn the_same_way_round(base: &Game, mine: &Side, theirs: &Side) -> (Side, Side) {
-        let (Some(a), Some(b)) = (mine.units_middle(), theirs.middle(base)) else { return (mine.clone(), theirs.clone()) };
-        let (over_x, over_y) = (b.x < a.x, b.y < a.y);
+        if mine.units.is_empty() || theirs.is_empty() {
+            return (mine.clone(), theirs.clone());
+        }
         let (w, h) = (base.world.map.width() as i32, base.world.map.height() as i32);
+        // Each middle as a sum and a count.
+        let sum = |pts: &[Pos]| (pts.iter().map(|p| p.x as i64).sum::<i64>(), pts.iter().map(|p| p.y as i64).sum::<i64>(), pts.len() as i64);
+        let a = sum(&mine.units.iter().map(|u| u.pos).collect::<Vec<_>>());
+        let b = sum(&if theirs.buildings.is_empty() {
+            theirs.units.iter().map(|u| u.pos).collect::<Vec<_>>()
+        } else {
+            theirs.buildings.iter().map(|s| Pos::new(s.x * TILE + base.building_kinds[s.kind].w * TILE / 2, s.y * TILE + base.building_kinds[s.kind].h * TILE / 2)).collect()
+        });
+        let over = |mine: i64, theirs: i64, across: i32| match (theirs * a.2).cmp(&(mine * b.2)) {
+            std::cmp::Ordering::Less => true,
+            std::cmp::Ordering::Greater => false,
+            std::cmp::Ordering::Equal => mine * 2 > a.2 * (across * TILE) as i64,
+        };
+        let (over_x, over_y) = (over(a.0, b.0, w), over(a.1, b.1, h));
         let turn = |side: &Side| Side {
             units: side.units.iter().map(|u| SimUnit { pos: Pos::new(if over_x { w * TILE - u.pos.x } else { u.pos.x }, if over_y { h * TILE - u.pos.y } else { u.pos.y }), ..*u }).collect(),
             buildings: side

@@ -639,7 +639,7 @@ fn each_players_bot_is_told_the_same_of_a_fight() {
                                 SimBuilding { kind: k, x: if me == 1 { x } else { w - x - kw }, y: if me == 1 || !turned { y } else { h - y - kh } }
                             })
                             .collect();
-                        predict(&g, me, &Side { units: Tactics::placed(&units, stand, Some(at)), buildings }, &Side { units: Tactics::placed(&units, at, Some(stand)), buildings: Vec::new() }, 25, true)
+                        predict(&g, me, &Side { units: Tactics::placed(&units, stand, Some(at), (1, 1)), buildings }, &Side { units: Tactics::placed(&units, at, Some(stand), (1, 1)), buildings: Vec::new() }, 25, true)
                     });
                     assert_eq!(told[0], told[1], "{map}, {army:?}, towers {towers}");
                 }
@@ -661,6 +661,31 @@ fn each_players_bot_is_told_the_same_of_a_fight() {
                 assert_eq!(told[0], told[1], "{map}, {army:?}, from wherever");
                 let ran = [escape(&g, 1, &side(mine.clone()), &side(theirs.clone()), 10), escape(&g, 2, &side(image(&mine)), &side(image(&theirs)), 10)];
                 assert_eq!(ran[0], ran[1], "{map}, {army:?}, running away");
+                // And two groups level with each other, west to east or north
+                // to south: to within a sub-pixel, and exactly. (Which is north
+                // of the other went by their middles as whole numbers, and of
+                // two a sub-pixel apart that said "level" from one end of a map
+                // and "north" from the other: maps/README.md, 3r.)
+                for across in [false, true] {
+                    for exactly in [false, true] {
+                        let along = |p: Pos| if across { p.x } else { p.y } as i64;
+                        let (count, sum) = (mine.len() as i64, |units: &[SimUnit]| units.iter().map(|u| along(u.pos)).sum::<i64>());
+                        let apart = sum(&mine) - sum(&theirs) - 1;
+                        let (by, left) = (apart.div_euclid(count), apart.rem_euclid(count));
+                        let level: Vec<SimUnit> = theirs
+                            .iter()
+                            .enumerate()
+                            .map(|(i, u)| {
+                                let by = (by + if exactly && i == 0 { left + 1 } else { 0 }) as i32;
+                                SimUnit { pos: if across { Pos::new(u.pos.x + by, u.pos.y) } else { Pos::new(u.pos.x, u.pos.y + by) }, ..*u }
+                            })
+                            .collect();
+                        let gap = sum(&mine) - sum(&level);
+                        assert!(if exactly { gap == 0 } else { gap > 0 && gap <= count }, "{gap} between {count}");
+                        let told = [predict(&g, 1, &side(mine.clone()), &side(level.clone()), 20, true), predict(&g, 2, &side(image(&mine)), &side(image(&level)), 20, true)];
+                        assert_eq!(told[0], told[1], "{map}, {army:?}, level with each other (across {across}, exactly {exactly})");
+                    }
+                }
             }
         }
     }
@@ -2133,6 +2158,398 @@ fn a_pair_of_units_gathers_on_the_same_one_from_both_ends() {
     assert_eq!(east.anchor(&g, &[theirs[1], theirs[0]]), Some(Pos::new(w - pair[0].x, pair[0].y)));
 }
 
+/// A v4 match just begun on a map, its two bots, and what turns a place into
+/// its twin on the other side.
+fn begun(map: &str, team: Option<&(String, usize, Option<String>)>) -> (autorts_sim::game::Game, [crate::Bot; 2], impl Fn(autorts_sim::terrain::Pos) -> autorts_sim::terrain::Pos) {
+    use autorts_sim::terrain::{Pos, TILE};
+    let s = match team {
+        Some(t) => itself(t, ["v4", "v4"], map, 1),
+        None => {
+            let mut s = Setup::new([0, 0], ["v4", "v4"], 1, 5);
+            s.map = crate::matches::MapChoice::Named(map.to_string());
+            s
+        }
+    };
+    let (g, bots) = s.start().unwrap();
+    let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
+    let homes = [1u8, 2].map(|p| g.building_center(g.buildings.iter().find(|b| b.owner == p).unwrap()));
+    let mirrored = homes[0].y == homes[1].y;
+    (g, bots, move |p: Pos| Pos::new(w - p.x, if mirrored { p.y } else { h - p.y }))
+}
+
+/// An order to a place exactly on the line between two tiles ends alike from
+/// both ends of a map.
+///
+/// Bot v4 sends a unit to the place itself where it can stand there, and to
+/// the nearest tile's middle where it can't (`footing`). The tile of a place
+/// on a line was taken rounding down, the eastern or southern of the two: so
+/// a place on a building's west wall was in the building, and its twin on
+/// the other building's east wall was on open ground. An army sent to such a
+/// place went to it from one end of Causeways and to a tile's middle beside
+/// it from the other, 148 seconds into a match (maps/README.md, "Found while
+/// drawing them", 3r). Now a place on a line is in both tiles, as the game
+/// has it.
+#[test]
+fn an_order_onto_the_line_between_two_tiles_ends_alike_from_both_ends() {
+    use crate::tactics::footing;
+    use autorts_sim::game::MAPS;
+    use autorts_sim::terrain::{Pos, TILE};
+    for (name, ..) in MAPS {
+        let (g, _, twin_of) = begun(name, None);
+        let halls = [1u8, 2].map(|p| g.buildings.iter().find(|b| b.owner == p).unwrap());
+        let homes = halls.map(|b| g.building_center(b));
+        let layer = g.world.kinds[g.world.units[0].kind].layer;
+        let k = &g.building_kinds[halls[1].kind];
+        // Every corner of the tiles in and round start 2's main building, and
+        // the middle of every side of them.
+        for y in halls[1].y - 1..=halls[1].y + k.h + 1 {
+            for x in halls[1].x - 1..=halls[1].x + k.w + 1 {
+                for at in [Pos::new(x * TILE, y * TILE), Pos::new(x * TILE, y * TILE + TILE / 2), Pos::new(x * TILE + TILE / 2, y * TILE)] {
+                    let (from_1, from_2) = (footing(&g, layer, at, homes[0]), footing(&g, layer, twin_of(at), homes[1]));
+                    assert_eq!(twin_of(from_1), from_2, "{name}: an order to {at:?} by start 2's main building, and one to its twin");
+                }
+            }
+        }
+        // A place on the building's wall, with open ground beside it, is left
+        // as it is: on its west wall and on its east.
+        for x in [halls[1].x, halls[1].x + k.w] {
+            let at = Pos::new(x * TILE, halls[1].y * TILE + TILE / 2);
+            assert_eq!(footing(&g, layer, at, homes[0]), at, "{name}: a place on start 2's main building's wall");
+        }
+    }
+}
+
+/// The enemies near a place are gone through in the same order from both
+/// ends of a map.
+///
+/// A unit choosing what to shoot takes the best of the enemies near it, and
+/// of two as good, the first it comes to: two of a kind with the same health,
+/// say. It came to them as a grid is looked through from its north-west
+/// square, so it shot the north-western of the two from either end of a map:
+/// the one in front from one end and the one behind from the other. That was
+/// most of what parted a match from its image after two and a half minutes.
+/// From level 4 it comes to them in the order they were made in, which is the
+/// same order for both sides. (maps/README.md, "Found while drawing them",
+/// 3r.)
+#[test]
+fn the_enemies_near_a_place_come_in_the_same_order_from_both_ends() {
+    use crate::tactics::Near;
+    use autorts_sim::terrain::{Pos, TILE};
+    for map in ["two-fronts", "causeways"] {
+        let (mut g, mut bots, twin_of) = begun(map, None);
+        let homes = [1u8, 2].map(|p| g.building_center(g.buildings.iter().find(|b| b.owner == p).unwrap()));
+        let kind = g.world.units[0].kind;
+        // Four of each side's units round the other's home, each the twin of
+        // one of the other four, made in the same order.
+        let round = [(-5, 4), (5, 4), (0, 6), (-2, 5)].map(|(dx, dy)| Pos::new(homes[0].x + dx * TILE + 90, homes[0].y + dy * TILE + 31));
+        let ids = [round.map(|p| g.spawn_unit(2, kind, p)), round.map(|p| g.spawn_unit(1, kind, twin_of(p)))];
+        for (theirs, ours) in ids[0].iter().zip(&ids[1]) {
+            assert_eq!(twin_of(g.world.unit(*theirs).unwrap().pos), g.world.unit(*ours).unwrap().pos, "{map}: the two sides' units are each other's twins");
+        }
+        g.see_now();
+        let mut order = |alike: bool| -> [Vec<usize>; 2] {
+            [0, 1].map(|i| {
+                bots[i].intel.look(&g);
+                let seen = &bots[i].intel.seen;
+                let near = Near::new(&g, seen, alike);
+                let found = near.within(if i == 0 { homes[0] } else { twin_of(homes[0]) }, 12 * TILE as i64);
+                found.iter().map(|&j| ids[i].iter().position(|&id| id == seen[j].id).unwrap()).collect()
+            })
+        };
+        let now = order(true);
+        assert_eq!(now[0].len(), 4, "{map}");
+        assert_eq!(now[0], now[1], "{map}: the order each side comes to the other's units in");
+        // As the bots before v4 come to them, by the compass: not the same.
+        let before = order(false);
+        assert_ne!(before[0], before[1], "{map}: by the compass, the two sides' orders differ");
+    }
+}
+
+/// Each side's bot reckons the other's income the same.
+///
+/// A bot reckons what the enemy has coming in from the patches of matter
+/// within ten tiles of its bases (`Tactics::tally`), and from that how big
+/// an army it could have: which decides whether this side thinks itself safe
+/// (`safety`). The middles it measured between were the middles of middle
+/// tiles, which for a building or a patch an even number of tiles across is
+/// the eastern or southern one. So a patch just ten tiles from a base counted
+/// from one end of a map and not from the other, and the two bots of a match
+/// reckoned each other's armies differently: by a twelfth, 165 seconds into
+/// Zerg against itself on Two fronts. (maps/README.md, "Found while drawing
+/// them", 3r.)
+#[test]
+fn each_sides_bot_reckons_the_others_income_the_same() {
+    use autorts_sim::game::MAPS;
+    use autorts_sim::terrain::{Pos, TILE};
+    // Every team, since it goes by how many tiles across a team's main
+    // building is: the other side seen with its main building alone, and for
+    // Terran with a second base at each spot on the map in turn (and its
+    // twin) as well.
+    let teams = every_team();
+    for (team, (name, ..)) in teams.iter().flat_map(|t| MAPS.iter().map(move |m| (t, m))) {
+        let spots = if team.0 == "terran" { begun(name, None).0.base_spots() } else { Vec::new() };
+        for spot in std::iter::once(None).chain(spots.into_iter().map(Some)) {
+            let (g, mut bots, twin_of) = begun(name, Some(team));
+            for (i, bot) in bots.iter_mut().enumerate() {
+                let hall = g.buildings.iter().find(|b| b.owner == 2 - i as u8).unwrap();
+                let k = &g.building_kinds[hall.kind];
+                bot.intel.known.insert(hall.id, crate::intel::Known { kind: hall.kind, x: hall.x, y: hall.y, ready_at: 0 });
+                if let Some((x, y)) = spot {
+                    let (x, y) = if i == 0 {
+                        (x, y)
+                    } else {
+                        let (a, b) = (twin_of(Pos::tile_center(x, y)).tile(), twin_of(Pos::tile_center(x + k.w - 1, y + k.h - 1)).tile());
+                        (a.0.min(b.0), a.1.min(b.1))
+                    };
+                    assert!(twin_of(Pos::new(x * TILE, y * TILE)).x % TILE == 0, "{name}");
+                    bot.intel.known.insert(u32::MAX, crate::intel::Known { kind: hall.kind, x, y, ready_at: 0 });
+                }
+                // (More workers than the patches have room for: it's then
+                // that how many patches are counted tells.)
+                let t = bot.tactics.as_mut().unwrap();
+                t.looked_at = Some(0);
+                t.enemy_workers = 40;
+                t.tally(&g, &bot.intel, false, 4);
+            }
+            let reckoned = [0, 1].map(|i| {
+                let t = bots[i].tactics.as_ref().unwrap();
+                (t.enemy_workers, t.enemy_income, t.enemy_rate, t.enemy_made)
+            });
+            assert_eq!(reckoned[0], reckoned[1], "{} on {name}, with a second base at {spot:?}: what each side reckons of the other's workers, income and army", team.0);
+            assert!(reckoned[0].1 > 0, "{} on {name}", team.0);
+        }
+    }
+}
+
+/// A building would shut big units in, or wouldn't, alike from both ends of
+/// a map.
+///
+/// Bot v4 doesn't put a building where it would leave a place that makes big
+/// units turning them out with no way to the enemy (`Ways`). Where they come
+/// out it worked out as the game once did, the first open tile from the
+/// building's middle looking east, then west, south and north: so a spot east
+/// of such a place was refused at one end of a map and its twin, west of the
+/// twin place, was allowed. Four teams with big units put a building up two
+/// tiles off its twin's place on Causeways, four minutes and more in
+/// (maps/README.md, "Found while drawing them", 3r). Now it's the open tile
+/// nearest the building's middle, and of several as near the one nearest the
+/// middle of the map, as the game has it.
+#[test]
+fn a_building_shuts_big_units_in_alike_from_both_ends() {
+    use crate::build::Ways;
+    use autorts_sim::terrain::{Pos, TILE};
+    let (mut tried, mut refused) = (0, 0);
+    for team in every_team() {
+        for map in ["two-fronts", "causeways"] {
+            let (mut g, bots, twin_of) = begun(map, Some(&team));
+            // What each side has that makes big units that walk, if anything.
+            let maker = |g: &autorts_sim::game::Game, p: u8| {
+                let f = g.player(p).faction;
+                (0..g.building_kinds.len()).find(|&b| g.building_kinds[b].faction == f && g.building_kinds[b].start_count == 0 && g.building_kinds[b].trains.iter().any(|&u| g.world.kinds[u].wide() && !g.world.kinds[u].flies() && g.world.kinds[u].mask != 0))
+            };
+            let (Some(m1), Some(m2)) = (maker(&g, 1), maker(&g, 2)) else { continue };
+            let (w, h) = (g.building_kinds[m1].w, g.building_kinds[m1].h);
+            // A block of tiles' twin: the block whose far corner is the twin of its first.
+            let twin_tiles = |x: i32, y: i32| {
+                let (a, b) = (twin_of(Pos::tile_center(x, y)).tile(), twin_of(Pos::tile_center(x + w - 1, y + h - 1)).tile());
+                (a.0.min(b.0), a.1.min(b.1))
+            };
+            // One of them by each side's home, each where the other's twin is.
+            let hall = g.buildings.iter().find(|b| b.owner == 1).unwrap();
+            let (hx, hy) = (hall.x, hall.y);
+            let site = (-9..=9).flat_map(|dy| (-9..=9).map(move |dx| (hx + dx, hy + dy))).find(|&(x, y)| {
+                let (tx, ty) = twin_tiles(x, y);
+                g.can_place(1, m1, x, y) && g.can_place(2, m2, tx, ty)
+            });
+            let Some((x, y)) = site else { panic!("{} on {map}: nowhere to put a {}", team.0, g.building_kinds[m1].id) };
+            let (tx, ty) = twin_tiles(x, y);
+            g.add_building(m1, 1, x, y, true);
+            g.add_building(m2, 2, tx, ty, true);
+            let ways = [Ways::new(&g, &bots[0].intel, 1), Ways::new(&g, &bots[1].intel, 2)];
+            let big = g.building_kinds[m1].trains.iter().copied().find(|&u| g.world.kinds[u].wide() && !g.world.kinds[u].flies()).unwrap();
+            let layer = &g.world.layers[g.world.kinds[big].layer];
+            let middles = [Pos::new(x * TILE + w * TILE / 2, y * TILE + h * TILE / 2), Pos::new(tx * TILE + w * TILE / 2, ty * TILE + h * TILE / 2)];
+            assert_eq!(twin_of(middles[0]), middles[1]);
+            // Another one anywhere near it.
+            for dy in -7..=7 {
+                for dx in -7..=7 {
+                    let (nx, ny) = twin_tiles(x + dx, y + dy);
+                    let (here, there) = (ways[0].keeps_open(&g, m1, x + dx, y + dy), ways[1].keeps_open(&g, m2, nx, ny));
+                    assert_eq!(here, there, "{} on {map}: a {} at {}, {} and one at its twin's place", team.0, g.building_kinds[m1].id, x + dx, y + dy);
+                    tried += 1;
+                    refused += !here as u32;
+                    // And where the first one's units would then come out.
+                    let c = layer.clear;
+                    let shut = |x: i32, y: i32| Some((x - c, y - c, x + w + c, y + h + c));
+                    let out = [Ways::exit(layer, &bots[0].intel.frame, middles[0], shut(x + dx, y + dy)), Ways::exit(layer, &bots[1].intel.frame, middles[1], shut(nx, ny))];
+                    assert_eq!(out[0].map(|t| twin_of(Pos::tile_center(t.0, t.1)).tile()), out[1], "{} on {map}: where a {}'s units come out with another at {}, {}, and its twin's", team.0, g.building_kinds[m1].id, x + dx, y + dy);
+                }
+            }
+        }
+    }
+    assert!(tried > 0 && refused > 0 && refused < tried, "{refused} of {tried} refused: the check has to say both");
+}
+
+/// The quick way of asking whether tiles can be walked to from a place says
+/// what going over the whole map says.
+///
+/// Bot v4 asks it of every tile it tries a building on (`Ways::keeps_open`).
+/// With the whole map gone over each time, a turn that tried eighty tiles
+/// took ten thousandths of a second; `Ways::joined` walks from each tile
+/// toward the place instead. Here both are asked of the same tiles, with
+/// blocks of every size shut anywhere on every map, on each kind of ground.
+#[test]
+fn the_quick_way_out_says_what_the_whole_map_says() {
+    use crate::build::Ways;
+    use autorts_sim::game::MAPS;
+    use autorts_sim::rng::Rng;
+    let (mut yes, mut no) = (0, 0);
+    for (name, ..) in MAPS {
+        let (g, ..) = begun(name, None);
+        let mut rng = Rng::new(7);
+        for layer in &g.world.layers {
+            let open: Vec<(i32, i32)> = (0..layer.w * layer.h).map(|i| (i % layer.w, i / layer.w)).filter(|&(x, y)| layer.open(x, y)).collect();
+            if open.is_empty() {
+                continue;
+            }
+            let mut pick = |n: usize| open[rng.below(n as u64) as usize];
+            for round in 0..60 {
+                let goal = pick(open.len());
+                // A block shut somewhere: small ones by the goal or by the
+                // tiles asked about, big ones across the map, and none.
+                let by = pick(open.len());
+                let (w, h) = if round % 3 == 0 { (40, 3) } else if round % 3 == 1 { (3, 40) } else { (6, 5) };
+                let shut = (round % 7 != 0).then_some((by.0 - w / 2, by.1 - h / 2, by.0 - w / 2 + w, by.1 - h / 2 + h));
+                let whole = Ways::flood(layer, goal, shut);
+                let from: Vec<(i32, i32)> = (0..6).map(|i| if i < 2 { (by.0 + i * 4 - 2, (by.1 + h).min(layer.h - 1)) } else { pick(open.len()) }).filter(|&(x, y)| x >= 0 && x < layer.w && !Ways::closed(layer, x, y, shut)).collect();
+                for &t in &from {
+                    assert_eq!(Ways::joined(layer, goal, &[t], shut), whole[(t.1 * layer.w + t.0) as usize], "{name}: from {t:?} to {goal:?} with {shut:?} shut");
+                }
+                // And of several at once: all of them, or not.
+                let all = from.iter().all(|t| whole[(t.1 * layer.w + t.0) as usize]);
+                assert_eq!(Ways::joined(layer, goal, &from, shut), all, "{name}: from {from:?} to {goal:?} with {shut:?} shut");
+                yes += all as u32;
+                no += !all as u32;
+            }
+        }
+    }
+    assert!(yes > 100 && no > 30, "{yes} joined and {no} not: both have to come up");
+}
+
+/// Healers stand behind the army alike from both ends of a map, and a place
+/// on a building's wall is inside it whichever wall.
+///
+/// Two more that parted matches from their images four minutes in
+/// (maps/README.md, "Found while drawing them", 3r): the tile two tiles
+/// behind an army waiting at a main building's middle (`behind`), which is a
+/// place exactly on the line between two tiles; and whether the middle of a
+/// group of towers, where an army holding back waits, is inside a building
+/// when it's exactly on the building's edge (`in_or_on`).
+#[test]
+fn healers_stand_behind_the_army_alike_from_both_ends() {
+    use crate::tactics::{behind, in_or_on};
+    use autorts_sim::game::MAPS;
+    use autorts_sim::terrain::{Pos, TILE};
+    for (name, ..) in MAPS {
+        let (g, bots, twin_of) = begun(name, None);
+        let home = g.building_center(g.buildings.iter().find(|b| b.owner == 1).unwrap());
+        // The army at start 1's main building's middle and at places round
+        // it, on lines between tiles and off them, headed every which way.
+        for with in [home, Pos::new(home.x + 3 * TILE, home.y + TILE / 2), Pos::new(home.x + 70, home.y - 3 * TILE)] {
+            for (dx, dy) in [(5, 0), (-5, 0), (0, 5), (0, -5), (4, 3), (-3, 4), (2, 1)] {
+                let headed = Pos::new(with.x + dx * TILE, with.y + dy * TILE);
+                let (a, b) = (behind(&bots[0].intel, with, headed), behind(&bots[1].intel, twin_of(with), twin_of(headed)));
+                assert_eq!(twin_of(a), b, "{name}: behind an army at {with:?} headed {headed:?}, and behind its twin");
+            }
+        }
+    }
+    let block = (10, 20, 4, 3);
+    for on in [Pos::new(10 * TILE, 21 * TILE), Pos::new(14 * TILE, 21 * TILE), Pos::new(12 * TILE, 20 * TILE), Pos::new(12 * TILE, 23 * TILE), Pos::new(14 * TILE, 23 * TILE)] {
+        assert!(in_or_on(on, block, true), "{on:?} is on the block's edge");
+    }
+    assert!(in_or_on(Pos::new(12 * TILE, 21 * TILE), block, true) && !in_or_on(Pos::new(14 * TILE + 1, 21 * TILE), block, true) && !in_or_on(Pos::new(12 * TILE, 20 * TILE - 1), block, true));
+    // (As the bots before v4 have it: the west wall is, the east wall isn't.)
+    assert!(in_or_on(Pos::new(10 * TILE, 21 * TILE), block, false) && !in_or_on(Pos::new(14 * TILE, 21 * TILE), block, false));
+}
+
+/// An army imagined for a fight is laid out alike from both ends of a map,
+/// when the enemy's exactly level with it too.
+///
+/// Its rows are laid out as seen looking at the other side (`placed`). Looking
+/// exactly east or west there's no north or south in that, and it was south
+/// for both sides: on a map turned half way round one side's first rows were
+/// then on its left and the other's on its right. Now it's as each side reads
+/// the map.
+#[test]
+fn an_imagined_army_is_laid_out_alike_from_both_ends() {
+    use crate::tactics::Tactics;
+    use autorts_sim::game::MAPS;
+    use autorts_sim::terrain::{Pos, TILE};
+    for (name, ..) in MAPS {
+        let (g, bots, twin_of) = begun(name, None);
+        let kind = g.world.units[0].kind;
+        let units: Vec<(usize, i64)> = (0..23).map(|i| (kind, 1000 + i)).collect();
+        let around = g.building_center(g.buildings.iter().find(|b| b.owner == 1).unwrap());
+        for (dx, dy) in [(9, 0), (-9, 0), (0, 9), (0, -9), (7, 5), (-7, -5), (0, 0)] {
+            let toward = Pos::new(around.x + dx * TILE, around.y + dy * TILE);
+            let ties = [0, 1].map(|i| bots[i].intel.frame.signs());
+            let (a, b) = (Tactics::placed(&units, around, Some(toward), ties[0]), Tactics::placed(&units, twin_of(around), Some(twin_of(toward)), ties[1]));
+            for (u, v) in a.iter().zip(&b) {
+                assert_eq!((twin_of(u.pos), u.hp), (v.pos, v.hp), "{name}: an army looking {dx}, {dy} tiles off, and its twin");
+            }
+        }
+    }
+}
+
+/// Walking up to where an enemy building stood, both sides' bots see that
+/// it's gone from as far off.
+///
+/// A bot remembers the enemy buildings it's seen, and forgets one when where
+/// it stood is in view and it isn't there. It looked at the building's
+/// north-west tile: its near corner from the west and its far corner from the
+/// east. So of two bots whose armies came up to a razed building from their
+/// own sides, one still had it down as standing and the other didn't, and
+/// they chose their next targets differently: the first thing to part most of
+/// the matches that parted from their images after seven minutes
+/// (maps/README.md, "Found while drawing them", 3r). From level 4 any tile of
+/// where it stood will do.
+#[test]
+fn both_sides_see_a_building_is_gone_from_as_far_off() {
+    use autorts_sim::terrain::{Pos, TILE};
+    for map in ["two-fronts", "causeways"] {
+        let (mut both, mut neither) = (0, 0);
+        for off in 1..=16 {
+            let (mut g, mut bots, twin_of) = begun(map, None);
+            let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
+            let hall = g.buildings.iter().find(|b| b.owner == 1).unwrap().kind;
+            let (kw, kh) = (g.building_kinds[hall].w, g.building_kinds[hall].h);
+            // Where a building of player 2's stood, and its twin where one
+            // of player 1's did; and a unit of each side `off` tiles from it,
+            // on its own side of it.
+            let (x, y) = (w / 2 - 24, h / 2 - 1);
+            let stood = [(x, y), {
+                let (a, b) = (twin_of(Pos::tile_center(x, y)).tile(), twin_of(Pos::tile_center(x + kw - 1, y + kh - 1)).tile());
+                (a.0.min(b.0), a.1.min(b.1))
+            }];
+            let from = Pos::new((x - off) * TILE + TILE / 2, y * TILE + TILE / 2);
+            let kind = g.world.units[0].kind;
+            g.spawn_unit(1, kind, from);
+            g.spawn_unit(2, kind, twin_of(from));
+            g.see_now();
+            let forgot = [0, 1].map(|i| {
+                let (x, y) = stood[i];
+                bots[i].intel.known.insert(u32::MAX, crate::intel::Known { kind: hall, x, y, ready_at: 0 });
+                bots[i].intel.update(&g);
+                !bots[i].intel.known.contains_key(&u32::MAX)
+            });
+            assert_eq!(forgot[0], forgot[1], "{map}: from {off} tiles off, whether each side's bot sees the building's gone");
+            both += forgot[0] as u32;
+            neither += !forgot[0] as u32;
+        }
+        assert!(both > 0 && neither > 0, "{map}: seen to be gone from {both} of the distances, and not from {neither}");
+    }
+}
+
 /// Which of two bots v4 thinks first is drawn from the match's seed.
 ///
 /// A match's two bots think on different ticks, and it was always player 2's
@@ -2281,16 +2698,19 @@ fn each<T: Send>(setups: &[(String, Setup)], play: impl Fn(&Setup) -> T + Sync) 
 /// Causeways, which is turned half way round: the two maps whose ground is
 /// exactly its own image.
 ///
-/// Two minutes is the opening and the first of the scouting. Over three
-/// seeds every team goes 147 seconds or more, and 51 of the 114 matches go
-/// five minutes. What stops the rest hasn't been traced, and `tools
-/// mirror` says where each stops.
+/// Two minutes is the opening and the first of the scouting, and it's what
+/// there's time for here. Over three seeds all 114 matches are their images'
+/// for a whole 20 minutes (2026-12-14), and `tools mirror --seconds 1200
+/// --seeds 3` plays them through: worth doing after a change to anything a
+/// bot or the game decides, since nothing found the last time showed before
+/// two and a half minutes (maps/README.md, "Found while drawing them", 3r).
 ///
 /// **If this fails, something new goes by the compass, by the order tiles or
 /// units are looked through, or by a grid or a rounding hung from one
-/// corner.** The message names the tick and the unit. design/even-sides.md
-/// has the rules and what to use in place of each; `tools mirror --teams
-/// TEAM --map MAP --seconds N` plays one match again.
+/// corner.** The message names the tick and what differed: a unit, an order,
+/// or what a bot said it went by (`crate::trace`). design/even-sides.md has
+/// the rules and what to use in place of each; `tools mirror --teams TEAM
+/// --map MAP --seconds N` plays one match again.
 #[test]
 fn a_match_and_its_image_are_the_same_for_two_minutes() {
     use crate::mirror::beside_its_image;

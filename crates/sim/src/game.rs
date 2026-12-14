@@ -1282,8 +1282,21 @@ impl Game {
     /// where its twin on the other side does. (The first of the two as the map
     /// lists them was the northern one for both sides: on a map turned half way
     /// round, one side's first workers started a tile off their twins' place.)
+    ///
+    /// A unit that needs room round it can't stand beside a building at all.
+    /// It comes out on the tile it can stand on that's nearest the building's
+    /// middle: of several as near, the one nearer the middle of the map, and
+    /// then the one nearer its player's start. (That last was the
+    /// north-western one. A Hatchery on the line down the middle of Two
+    /// fronts put its Hydralisks out west of that line for both sides: toward
+    /// one side's home and away from the other's.)
     fn way_out(&self, bi: usize, kind: usize, gather: Option<Resource>) -> Pos {
-        self.ways_out(bi, kind, gather).first().copied().unwrap_or_else(|| self.building_center(&self.buildings[bi]))
+        self.ways_out(bi, kind, gather).first().copied().unwrap_or_else(|| {
+            let b = &self.buildings[bi];
+            let center = self.building_center(b);
+            let layer = &self.world.layers[self.world.kinds[kind].layer];
+            layer.open_near_of(center, &[], Some(self.start_middle(b.owner))).map_or(center, |(x, y)| Pos::tile_center(x, y))
+        })
     }
 
     /// The open tiles beside a building, the best to come out on first: see
@@ -2170,6 +2183,41 @@ time = 10
                 (*name, g, twin)
             })
             .collect()
+    }
+
+    /// A unit made in a building on the line through the middle of a map comes
+    /// out on its own side's side of it, whichever side's it is.
+    ///
+    /// A unit that needs room round it can't stand beside a building, so it
+    /// comes out on the nearest tile it can stand on, and of two as near and as
+    /// near the middle of the map it took the north-western. A building on the
+    /// middle line has two such tiles, each the other's twin. A Hatchery on the
+    /// base in the middle of Two fronts put its Hydralisks out west of the line
+    /// for both sides, 13 minutes into a match (maps/README.md, "Found while
+    /// drawing them", 3r).
+    #[test]
+    fn a_unit_made_on_the_middle_line_comes_out_on_its_own_sides_side() {
+        let (mut needing_room, mut on_the_line) = (0, 0);
+        for ((name, mut g1, twin), (_, mut g2, _)) in maps_with_twins_of(crate::data::ZERG_TOML).into_iter().zip(maps_with_twins_of(crate::data::ZERG_TOML)) {
+            let (w, h) = (g1.world.map.width() as i32, g1.world.map.height() as i32);
+            let hall = g1.buildings.iter().find(|b| b.owner == 1).unwrap().kind;
+            let (kw, kh) = (g1.building_kinds[hall].w, g1.building_kinds[hall].h);
+            let mirrored = twin(Pos::new(0, 0)).y == 0;
+            // One side's on the map's middle column, and the other's where
+            // its twin is: the same tiles, on a map that's mirrored.
+            let x = w / 2 - kw / 2;
+            let twin_y = |y: i32| if mirrored { y } else { h - y - kh };
+            let Some(y) = (0..h).find(|&y| g1.can_place(1, hall, x, y) && g2.can_place(2, hall, x, twin_y(y))) else { continue };
+            let (b1, b2) = (g1.add_building(hall, 1, x, y, true), g2.add_building(hall, 2, x, twin_y(y), true));
+            let (b1, b2) = (g1.building_index(b1).unwrap(), g2.building_index(b2).unwrap());
+            for kind in (0..g1.world.kinds.len()).filter(|&k| g1.world.kinds[k].mask != 0) {
+                let (out_1, out_2) = (g1.way_out(b1, kind, None), g2.way_out(b2, kind, None));
+                assert_eq!(twin(out_1), out_2, "{name}: where a {} comes out of a building on the middle line, and its twin", g1.world.kinds[kind].id);
+                needing_room += g1.ways_out(b1, kind, None).is_empty() as u32;
+                on_the_line += (twin(out_1).tile() != out_1.tile() && twin(out_1).y == out_1.y) as u32;
+            }
+        }
+        assert!(needing_room > 0 && on_the_line > 0, "no unit that needs room came out of a building on a middle line");
     }
 
     /// A unit sent to a place it can't stand goes where its twin on the other

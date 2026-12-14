@@ -210,6 +210,23 @@ impl Intel {
         mix
     }
 
+    /// What it knows, without the places, for `trace`.
+    pub fn says(&self) -> String {
+        format!(
+            "enemy power {}, threat {:?}, buildings {:?}, fighters remembered {:?}, lately {:?}, workers {:?}, kinds seen {:?} and {:?}, hiders {:?}, killed {}",
+            self.enemy_power,
+            self.threat.map(|t| t.1),
+            self.known.iter().map(|(id, k)| (*id, k.kind, k.ready_at)).collect::<Vec<_>>(),
+            self.roster.values().map(|r| (r.id, r.kind, r.hp, r.tick, r.placed)).collect::<Vec<_>>(),
+            self.army_seen,
+            self.workers,
+            self.kinds_seen,
+            self.buildings_seen,
+            (self.seen_invisible, self.hiders_possible, self.hider, self.hider_due),
+            self.killed_worth
+        )
+    }
+
     /// The enemy's fighters as remembered: every one seen and not seen to die,
     /// nor lost track of for three minutes.
     pub fn roster(&self) -> impl Iterator<Item = &Remembered> {
@@ -267,9 +284,18 @@ impl Intel {
                 }
             }
         }
-        // Forget buildings that are seen to be gone.
-        let me = self.me;
-        self.known.retain(|id, k| g.building(*id).is_some() || !g.visible(me, k.x, k.y));
+        // Forget buildings that are seen to be gone: any tile of where one
+        // stood in view, and no building. (It went by the building's
+        // north-west tile, which is its near corner from one end of a map and
+        // its far corner from the other: of two bots walking up to where a
+        // building had been, one forgot it sooner. maps/README.md, "Found
+        // while drawing them", 3r.)
+        let (me, alike) = (self.me, self.alike);
+        self.known.retain(|id, k| {
+            let kind = &g.building_kinds[k.kind];
+            let in_view = if alike { (k.y..k.y + kind.h).any(|y| (k.x..k.x + kind.w).any(|x| g.visible(me, x, y))) } else { g.visible(me, k.x, k.y) };
+            g.building(*id).is_some() || !in_view
+        });
         if !self.seen_invisible {
             // Seeing a unit that can hide whenever it likes is warning enough. One
             // that needs research first only counts once it's been seen to vanish:

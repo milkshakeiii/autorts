@@ -147,6 +147,9 @@ pub struct Builder {
     /// How far every tile is on foot for this side's workers, from home and from
     /// the enemy's home, and the tick that was worked out on (see `walked`).
     walks: Option<(u64, Walks)>,
+    /// Big units' ways out, and the tick and the count of buildings they
+    /// were worked out at (see `ways`).
+    ways: Option<((u64, usize), std::sync::Arc<Ways>)>,
 }
 
 /// Two flow fields: every tile's distance on foot from home, and from the
@@ -228,10 +231,12 @@ fn rect_px(r: (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
 pub(crate) struct Ways {
     /// For each kind of ground this side's big walking units go by (a layer
     /// of the map): the layer, the tile of the open map nearest the enemy's
-    /// first building, and the middle tiles of this side's buildings that
-    /// make such units and, as things stand, turn them out where they can
-    /// walk there from.
-    layers: Vec<(usize, (i32, i32), Vec<(i32, i32)>)>,
+    /// first building, and the middles of this side's buildings that make
+    /// such units and, as things stand, turn them out where they can walk
+    /// there from.
+    layers: Vec<(usize, (i32, i32), Vec<Pos>)>,
+    /// This side's way round of reading the map, for the last of a tie.
+    frame: crate::frame::Frame,
 }
 
 /// A stretch of tiles a building would close to units of a layer.
@@ -263,23 +268,26 @@ impl Ways {
                     for (s, &r) in seen.iter_mut().zip(&part) {
                         *s |= r;
                     }
-                    if biggest.as_ref().is_none_or(|b| size > b.0) {
+                    // (Of two stretches as big, the one this side reads
+                    // first: not the first come to from the north-west.)
+                    let first = |part: &[bool]| (0..layer.w * layer.h).filter(|&i| part[i as usize]).map(|i| intel.frame.key(Pos::tile_center(i % layer.w, i / layer.w))).min();
+                    if biggest.as_ref().is_none_or(|b| size > b.0 || (size == b.0 && first(&part) < first(&b.1))) {
                         biggest = Some((size, part));
                     }
                 }
             }
             let Some((_, reached)) = biggest else { continue };
             let Some(goal) = (0..layer.w * layer.h).filter(|&i| reached[i as usize]).map(|i| (i % layer.w, i / layer.w)).min_by_key(|&(x, y)| (((x - ex) as i64).pow(2) + ((y - ey) as i64).pow(2), intel.frame.key(Pos::tile_center(x, y)))) else { continue };
-            let makers: Vec<(i32, i32)> = g
+            let makers: Vec<Pos> = g
                 .buildings
                 .iter()
                 .filter(|b| b.owner == p && g.building_kinds[b.kind].trains.iter().any(|&u| g.world.kinds[u].layer == li))
-                .map(|b| intel.frame.tile(g.building_center(b)))
-                .filter(|&c| Ways::exit(layer, c, None).is_some_and(|t| reached[(t.1 * layer.w + t.0) as usize]))
+                .map(|b| g.building_center(b))
+                .filter(|&c| Ways::exit(layer, &intel.frame, c, None).is_some_and(|t| reached[(t.1 * layer.w + t.0) as usize]))
                 .collect();
             layers.push((li, goal, makers));
         }
-        Ways { layers }
+        Ways { layers, frame: intel.frame }
     }
 
     /// Whether a building of this kind here would leave them all their way
@@ -295,21 +303,94 @@ impl Ways {
             // (A unit of the layer needs every tile within its clearance open.)
             let c = layer.clear;
             let shut = Some((x - c, y - c, x + k.w + c, y + k.h + c));
-            let reached = Ways::flood(layer, *goal, shut);
-            let out = |centre: (i32, i32)| Ways::exit(layer, centre, shut).is_some_and(|t| reached[(t.1 * layer.w + t.0) as usize]);
-            if !makers.iter().all(|&m| out(m)) || (makes && !out((x + k.w / 2, y + k.h / 2))) {
+            let own = makes.then(|| Pos::new(x * TILE + k.w * TILE / 2, y * TILE + k.h * TILE / 2));
+            let mut outs = Vec::with_capacity(makers.len() + 1);
+            for m in makers.iter().copied().chain(own) {
+                let Some(out) = Ways::exit(layer, &self.frame, m, shut) else { return false };
+                outs.push(out);
+            }
+            if !Ways::joined(layer, *goal, &outs, shut) {
                 return false;
             }
         }
         true
     }
 
-    fn closed(layer: &autorts_sim::terrain::Layer, x: i32, y: i32, shut: Shut) -> bool {
+    pub(crate) fn closed(layer: &autorts_sim::terrain::Layer, x: i32, y: i32, shut: Shut) -> bool {
         !layer.open(x, y) || shut.is_some_and(|(x0, y0, x1, y1)| x >= x0 && x < x1 && y >= y0 && y < y1)
     }
 
+    /// Whether every one of some tiles of a layer can be walked to from
+    /// `goal`: what `flood` from the goal says of each of them, for less
+    /// work.
+    ///
+    /// `flood` goes over the whole map, and this is asked of every tile a
+    /// building is tried on: a third of those are refused, and a turn that
+    /// tried eighty had spent ten thousandths of a second on it. So each tile
+    /// is walked from toward the goal, the nearest tile to the goal first,
+    /// until it meets the goal or a tile already known to join it: a strip
+    /// of the map where the flood covers all of it. A tile that's shut in
+    /// runs out of tiles to try, which is soon when the place it's shut in
+    /// is small. (A step can be walked both ways or neither,
+    /// `Layer::crossable`, so walking toward the goal finds what walking
+    /// from it would.)
+    pub(crate) fn joined(layer: &autorts_sim::terrain::Layer, goal: (i32, i32), from: &[(i32, i32)], shut: Shut) -> bool {
+        use std::cmp::Reverse;
+        use std::collections::BinaryHeap;
+        if from.is_empty() {
+            return true;
+        }
+        if Ways::closed(layer, goal.0, goal.1, shut) {
+            return false;
+        }
+        let at = |(x, y): (i32, i32)| (y * layer.w + x) as usize;
+        // 0: not looked at. 1: joins the goal. Otherwise: looked at in the
+        // walk with that number.
+        let mut mark = vec![0u32; (layer.w * layer.h) as usize];
+        mark[at(goal)] = 1;
+        let mut tried: Vec<usize> = Vec::new();
+        for (n, &start) in from.iter().enumerate() {
+            if start.0 < 0 || start.1 < 0 || start.0 >= layer.w || start.1 >= layer.h || Ways::closed(layer, start.0, start.1, shut) {
+                return false;
+            }
+            if mark[at(start)] == 1 {
+                continue;
+            }
+            let walk = n as u32 + 2;
+            let to_goal = |(x, y): (i32, i32)| ((x - goal.0) as i64).pow(2) + ((y - goal.1) as i64).pow(2);
+            let mut open = BinaryHeap::from([Reverse((to_goal(start), start.1, start.0))]);
+            tried.clear();
+            tried.push(at(start));
+            mark[at(start)] = walk;
+            let mut met = false;
+            'walk: while let Some(Reverse((_, y, x))) = open.pop() {
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let (nx, ny) = (x + dx, y + dy);
+                    if nx < 0 || ny < 0 || nx >= layer.w || ny >= layer.h || mark[at((nx, ny))] == walk || Ways::closed(layer, nx, ny, shut) || !layer.crossable(x, y, nx, ny) {
+                        continue;
+                    }
+                    if mark[at((nx, ny))] == 1 {
+                        met = true;
+                        break 'walk;
+                    }
+                    mark[at((nx, ny))] = walk;
+                    tried.push(at((nx, ny)));
+                    open.push(Reverse((to_goal((nx, ny)), ny, nx)));
+                }
+            }
+            if !met {
+                return false;
+            }
+            // Everything this walk went over joins the goal too.
+            for &i in &tried {
+                mark[i] = 1;
+            }
+        }
+        true
+    }
+
     /// Every tile of a layer that can be walked to from one of them.
-    fn flood(layer: &autorts_sim::terrain::Layer, from: (i32, i32), shut: Shut) -> Vec<bool> {
+    pub(crate) fn flood(layer: &autorts_sim::terrain::Layer, from: (i32, i32), shut: Shut) -> Vec<bool> {
         let mut reached = vec![false; (layer.w * layer.h) as usize];
         if Ways::closed(layer, from.0, from.1, shut) {
             return reached;
@@ -331,30 +412,40 @@ impl Ways {
     }
 
     /// Where a unit of a layer made in a building appears: the open tile
-    /// nearest the building's middle (as `World::spawn` puts it).
-    fn exit(layer: &autorts_sim::terrain::Layer, from: (i32, i32), shut: Shut) -> Option<(i32, i32)> {
-        let from = (from.0.clamp(0, layer.w - 1), from.1.clamp(0, layer.h - 1));
-        if !Ways::closed(layer, from.0, from.1, shut) {
-            return Some(from);
-        }
-        let mut seen = vec![false; (layer.w * layer.h) as usize];
-        let mut q = VecDeque::new();
-        seen[(from.1 * layer.w + from.0) as usize] = true;
-        q.push_back(from);
-        while let Some((x, y)) = q.pop_front() {
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let (nx, ny) = (x + dx, y + dy);
-                if nx < 0 || ny < 0 || nx >= layer.w || ny >= layer.h || seen[(ny * layer.w + nx) as usize] {
-                    continue;
-                }
-                if !Ways::closed(layer, nx, ny, shut) {
-                    return Some((nx, ny));
-                }
-                seen[(ny * layer.w + nx) as usize] = true;
-                q.push_back((nx, ny));
+    /// whose middle is nearest the building's middle, and of several as
+    /// near, the one nearest the middle of the map (as `World::spawn` puts
+    /// it, with `Layer::open_near`).
+    ///
+    /// It went out from the building's middle tile east first, then west,
+    /// south and north, as the game once did: so a building was let stand
+    /// where it shut the east side of a place that makes big units from one
+    /// end of a map, and its twin wasn't from the other. (Four teams with big
+    /// units put a building up two tiles off its twin's place on Causeways,
+    /// four minutes and more in: maps/README.md, "Found while drawing them",
+    /// 3r.)
+    pub(crate) fn exit(layer: &autorts_sim::terrain::Layer, frame: &crate::frame::Frame, from: Pos, shut: Shut) -> Option<(i32, i32)> {
+        let middle = Pos::new(layer.w * TILE / 2, layer.h * TILE / 2);
+        let (tx, ty) = from.tile();
+        // A wider box each time: a tile outside it is more than `r` tiles
+        // from the place, so the nearest inside it within `r` is the nearest
+        // of all.
+        let mut r = 2;
+        loop {
+            let reach = (r as i64 * TILE as i64).pow(2);
+            let best = (ty - r..=ty + r)
+                .flat_map(|y| (tx - r..=tx + r).map(move |x| (x, y)))
+                .filter(|&(x, y)| !Ways::closed(layer, x, y, shut))
+                .map(|(x, y)| (Pos::tile_center(x, y), x, y))
+                .filter(|(p, _, _)| p.dist2(from) <= reach)
+                .min_by_key(|&(p, _, _)| (p.dist2(from), p.dist2(middle), frame.key(p)));
+            if let Some((_, x, y)) = best {
+                return Some((x, y));
             }
+            if r > layer.w.max(layer.h) {
+                return None;
+            }
+            r *= 2;
         }
-        None
     }
 }
 
@@ -388,7 +479,30 @@ impl Builder {
             wanted[b.kind] = (wanted[b.kind].0 + 1, Site::Expansion);
         }
         let composer = plan.adapt.then(|| crate::planner::Composer::new(g, player));
-        Builder { player, turn: player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, alt: false, asked: None, towers_wanted: false, pressed: false, reserve: Cost::default(), v4: v4::V4::default(), walks: None }
+        Builder { player, turn: player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, alt: false, asked: None, towers_wanted: false, pressed: false, reserve: Cost::default(), v4: v4::V4::default(), walks: None, ways: None }
+    }
+
+    /// What it's going by this tick, without the places, for `trace`.
+    pub fn says(&self, g: &Game) -> String {
+        if !(g.world.tick + self.turn as u64 * 5).is_multiple_of(12) {
+            return String::new();
+        }
+        format!(
+            "army {:?}, support {:?}, more of {:?}, to build {:?}, called for {:?}, step {}, pressed {}, towers {}, glut {}, kept back {:?}, v4 {:?}, asked {:?}, composer {:?}",
+            self.plan.army,
+            self.plan.support,
+            self.plan.scale,
+            self.todo,
+            self.wanted.iter().enumerate().filter(|w| w.1.0 > 0).collect::<Vec<_>>(),
+            self.next_step,
+            self.pressed,
+            self.towers_wanted,
+            self.energy_glut,
+            self.reserve,
+            self.v4,
+            self.asked,
+            self.composer.as_ref().map(|c| (&c.ranked, c.pending, c.enemy_worth, c.by_supply, c.air_threat))
+        )
     }
 
     /// What it's about, in a line, for logs: what's on its list and what it's
@@ -612,6 +726,23 @@ impl Builder {
         Some(walks)
     }
 
+    /// Big units' ways out as things stand (`Ways`), worked out once for
+    /// every place a turn asks about: again when the tick or the count of
+    /// buildings has changed. (A turn late in a match looks for a place for
+    /// ten buildings, and worked the same thing out for each: half a
+    /// thousandth of a second a time, five in a turn.)
+    fn ways(&mut self, g: &Game, intel: &Intel) -> std::sync::Arc<Ways> {
+        let now = (g.world.tick, g.buildings.len());
+        if let Some((at, ways)) = &self.ways
+            && *at == now
+        {
+            return ways.clone();
+        }
+        let ways = std::sync::Arc::new(Ways::new(g, intel, self.player));
+        self.ways = Some((now, ways.clone()));
+        ways
+    }
+
     /// Whether this bot measures its walks the same way round from either end
     /// of the map (`walks_from`, `spot_walk`): from level 4.
     fn measures_alike(&self) -> bool {
@@ -690,7 +821,7 @@ impl Builder {
                     centres.push(intel.home);
                 }
                 let first = if site == Site::Defense { 0 } else { 3 };
-                let mut ways: Option<Ways> = None;
+                let mut ways: Option<std::sync::Arc<Ways>> = None;
                 for c in centres {
                     let level_at = intel.frame.tile(c);
                     for r in first..18i32 {
@@ -698,7 +829,7 @@ impl Builder {
                         // don't all line up on one side.
                         let turn = self.rng.below(4) as i32;
                         for (x, y) in crate::frame::ring(&intel.frame, c, w, h, r, turn) {
-                            if g.can_place(p, kind, x, y) && clear_around(g, x, y, w, h) && same_level(g, level_at, (x, y)) && ways.get_or_insert_with(|| Ways::new(g, intel, p)).keeps_open(g, kind, x, y) {
+                            if g.can_place(p, kind, x, y) && clear_around(g, x, y, w, h) && same_level(g, level_at, (x, y)) && ways.get_or_insert_with(|| self.ways(g, intel)).keeps_open(g, kind, x, y) {
                                 return Some((x, y));
                             }
                         }
@@ -725,7 +856,7 @@ impl Builder {
                     centres.push(intel.home.tile());
                 }
                 let first = if site == Site::Defense { 0 } else { 3 };
-                let mut ways: Option<Ways> = None;
+                let mut ways: Option<std::sync::Arc<Ways>> = None;
                 for (cx, cy) in centres {
                     for r in first..18i32 {
                         // Start each ring at a different corner, so buildings don't
@@ -746,7 +877,7 @@ impl Builder {
                                 let (x, y) = (cx + dx - w / 2, cy + dy - h / 2);
                                 // (From level 4, not where it would shut in a place that makes
                                 // wide units: see `Ways`.)
-                                if best.is_none() && g.can_place(p, kind, x, y) && clear_around(g, x, y, w, h) && same_level(g, (cx, cy), (x, y)) && (self.level < 4 || ways.get_or_insert_with(|| Ways::new(g, intel, p)).keeps_open(g, kind, x, y)) {
+                                if best.is_none() && g.can_place(p, kind, x, y) && clear_around(g, x, y, w, h) && same_level(g, (cx, cy), (x, y)) && (self.level < 4 || ways.get_or_insert_with(|| self.ways(g, intel)).keeps_open(g, kind, x, y)) {
                                     best = Some((x, y));
                                 }
                             }

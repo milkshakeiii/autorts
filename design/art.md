@@ -511,6 +511,8 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
     - So walking to buggy (and buggy to walking) will be the pixel effect, made in the client, not drawn. The rig and its two draws stay in the repo as a record.
     - Ground to flying is the one drawn transformation; backwards it's the landing, and a jump is the two together.
     - **Walking to flier** (PixMiniMax, both ends pinned, drawn in the first transforms): [`robot2_to_flier.gif`](../art-tests/nano-banana-sprites/previews/robot2_to_flier.gif). *Claude's read:* each facing does a different move. Facing south it spreads its arms and pops into the X; south-east it lies down and rises; east it tumbles; north it flashes the chest stripe on its back for a frame.
+    - **Henry:** "south-east and south look good, but east and north-east need to agree with them". In those two it spreads both arms out to its sides, crouches down low, then springs up and snaps all four limbs out into the X at once, tyres flat as rotors, and hovers (*Claude's read*). East and north-east were drawn again, twice each, with those steps spelled out (8 generations, 1667 used).
+    - *Claude's picks:* east r2 spreads its arms, crouches a little and pops into the X; north-east r2 spreads, crouches and springs into it. Both crouch less deeply than south and south-east. [`robot2_to_flier_use.gif`](../art-tests/nano-banana-sprites/previews/robot2_to_flier_use.gif).
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

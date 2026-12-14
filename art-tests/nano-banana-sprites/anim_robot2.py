@@ -159,6 +159,16 @@ TEXT_T["to_buggy_r2"] = TEXT_T["to_buggy_r3"] = (
 # the wheels suddenly become huge". In its frames 4 to 8 it raises both arms, a tyre held overhead in each, drawn at the
 # buggy's back-wheel size (Claude's read). So r2 and r3 (one text twice) keep its arms low and grow the back wheels a
 # little each frame, since the buggy draws them about a third bigger than the walking form does.
+# Henry, of walking to flier: "south-east and south look good, but east and north-east need to agree with them". In
+# those two it spreads both arms out to its sides, crouches down low, then springs up and snaps all four limbs out into
+# the X at once, the tyres flat as rotors, and hovers; east tumbled and north-east spread its limbs slowly (Claude's
+# read). So east and north-east are drawn again, twice each (r2 and r3, one text), with those steps spelled out.
+TEXT_T["to_flier_r2"] = TEXT_T["to_flier_r3"] = (
+    "transforms into a flying quadcopter and takes off, one step after another, facing the same way all through: "
+    "first, still standing, it spreads both arms straight out to its sides; then it crouches down low, its arms still "
+    "spread; then it springs up off the ground and at once its four limbs swing out into an X, arms forward and legs "
+    "back, the tyres on its forearms and lower legs turning to lie flat at the ends of its limbs as rotors with a ring "
+    "of blue light in each rim; last it hovers in the air; it stays on the same spot")
 TPOSE = "standing on its two legs, its arms at its sides"
 
 
@@ -249,23 +259,29 @@ def tgif(scale: int = 3, hold: int = 6) -> Path:
 
 # Claude's read of r2 and r3 facing south-east: both keep the arms low and grow the back wheels over four or five
 # frames. The other facings are drawn with that text as r2.
-TUSE: dict[str, dict[str, str]] = {"to_buggy": {"*": "r2"}}
+TUSE: dict[str, dict[str, str]] = {"to_buggy": {"*": "r2"},
+                                   # Claude's picks of the redraws: east r2 spreads its arms, crouches a little and
+                                   # pops into the X; north-east r2 spreads, crouches and springs into it. Both crouch
+                                   # less deeply than south and south-east.
+                                   "to_flier": {"*": "", "east": "r2", "north-east": "r2"}}
 
 
 def tgif1(kind: str, tag: str = "", scale: int = 4, hold: int = 6) -> Path:
-    """previews/robot2_<kind>[_tag].gif: one transform, one draw, in each facing it's drawn in, there and back.
-    Henry: "just one animation at a time please"."""
+    """previews/robot2_<kind>[_tag].gif: one transform, one draw, in each facing it's drawn in, there and back; with
+    tag "use", each facing's pick in TUSE. Henry: "just one animation at a time please"."""
     cols = []
     for d in ck.DIRS:
         base = ck.MIRROR_OF.get(d, d)
-        clip_ = _frames(CLIPS / (kind + (f"_{tag}" if tag else "")) / base)
+        t_ = TUSE.get(kind, {}).get(base, TUSE.get(kind, {}).get("*", "")) if tag == "use" else tag
+        clip_ = _frames(CLIPS / (kind + (f"_{t_}" if t_ else "")) / base)
         if not clip_:
             continue
         a, z = (np.asarray(Image.open(p_).convert("RGBA")) for p_ in ends(kind, base))
         seq = [a] * hold + clip_ + [z] * hold + clip_[::-1] + [a] * hold
         if base != d:
             seq = [f[:, ::-1] for f in seq]
-        cols.append((d + (f" ({ck.SHORT[base]} flipped)" if base != d else ""), seq))
+        cols.append((d + (f" ({ck.SHORT[base]} flipped)" if base != d else "") + (f", {t_ or 'first'}" if tag == "use"
+                                                                                     else ""), seq))
     per = min(4, len(cols))
     rows = -(-len(cols) // per)
     cw, TOP, PAD = TCANVAS * scale, 22, 6
@@ -274,7 +290,8 @@ def tgif1(kind: str, tag: str = "", scale: int = 4, hold: int = 6) -> Path:
     for t in range(min(len(s) for _, s in cols)):
         im = Image.new("RGB", (per * (cw + PAD) + PAD, rows * (cw + TOP + PAD) + PAD + 26), (30, 30, 30))
         dr = ImageDraw.Draw(im)
-        dr.text((PAD, 4), f"2x2 robot, {kind.replace('_', ' ')} ({tag or 'first draw'}) and back. x{scale}, 10 fps",
+        what = "each facing's pick" if tag == "use" else tag or "first draw"
+        dr.text((PAD, 4), f"2x2 robot, {kind.replace('_', ' ')} ({what}) and back. x{scale}, 10 fps",
                 fill=(240, 240, 240), font=big)
         for i, (name, seq) in enumerate(cols):
             x0, y0 = PAD + (i % per) * (cw + PAD), 26 + PAD + (i // per) * (cw + TOP + PAD)
@@ -611,8 +628,8 @@ if __name__ == "__main__":
             transform(args[0], d, tag)
     elif cmd == "tgif":
         tgif()
-    elif cmd == "tgif1":  # tgif1 KIND [rN]
-        tgif1(args[0], tag)
+    elif cmd == "tgif1":  # tgif1 KIND [rN | use]
+        tgif1(args[0], "use" if "use" in args else tag)
     elif cmd == "act":  # act FORM KIND.. [DIR ..] [rN]
         kinds = [a for a in args[1:] if a in AKINDS] or list(AKINDS)
         for kind in kinds:

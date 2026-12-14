@@ -34,6 +34,7 @@ of the ostrich's: "the resizing process doesn't work"). Henry picks one.
     python robot2.py front_of N        # Nano Banana draws N front views from the pick (FRONT_OF), then cut
     python robot2.py fix SEED DIR..    # so_2's turn facing DIR, its tyres moved by /edit-image-pixen (FIX_TEXT)
     python robot2.py sheet_fix         # previews/robot2_fix.png: the facings as turned and every edit of them
+    python robot2.py fix_small SEED DIR..  # the edit in use facing DIR, its forearm tyres made smaller (SMALL_TEXT)
     python robot2.py stance            # the eight standing pictures in use (FIX_USE, MIRROR); sheet_turn stance shows them
     python robot2.py sheet_souths      # previews/robot2_souths.png: the pick and its front views
 
@@ -378,6 +379,90 @@ def fix(d: str, seed: int = 0) -> None:
 # forearm's). South, south-east and east stay as turned; the west side is the east side mirrored.
 FIX_USE = {"north": "north_s0", "north-east": "north-east_s21"}
 STANCE = TURNS / "stance"
+# Henry, of those: "They pass", then "well actually there is still one small inconsistency. on S/SE/E/W/SW the top
+# wheels are small than the bottom wheels, but onn NE, N, NW, they're the same size". Facing south a forearm's tyre
+# stands about 13 px tall against about 20 for a leg's (Claude's measure). So the edits in use facing north and
+# north-east are edited again, their forearm tyres made about two-thirds the size of the leg tyres (SMALL_TEXT), and
+# put in use in their place (SMALL_USE) once picked.
+SMALL_TEXT = {
+    "north": ("seen from behind: make the two black tyres on its forearms smaller, about two-thirds the size of the "
+              "big tyres on its lower legs, each still standing upright on the outer side of its forearm, seen "
+              "edge-on. Keep the two big tyres on its lower legs exactly as they are. Change nothing else."),
+    "north-east": ("seen from behind and from its right side: make the two black tyres on its forearms smaller, "
+                   "about two-thirds the size of the big tyres on its lower legs: the one on its left forearm, on the "
+                   "left of the picture, and the one with the grey hub on the outer side of its right forearm. Keep "
+                   "the two big tyres on its lower legs exactly as they are. Change nothing else."),
+}
+# Facing north seed 0 made both as small as facing south (Claude's pick). Facing north-east seed 0 made only the left
+# forearm's smaller and seed 5 dropped both. So north-east seed 0 is edited once more for its right forearm's alone
+# (SMALL_RIGHT, seeds 1x).
+SMALL_RIGHT = ("seen from behind and from its right side: make the black tyre with the grey hub on the outer side of its "
+               "right forearm, on the right of the picture at the height of its waist, much smaller: about two-thirds "
+               "the size of the tyre on its right lower leg below it. Keep the other three tyres exactly as they are. "
+               "Change nothing else.")
+SMALL_USE: dict[str, str] = {"north": "north_small_s0"}
+# Pixen left that tyre its size in seeds 11 and 12, and seed 13 added a panel on its back. So /edit-image-pro-flash, its
+# stronger edit (about 6 generations a call), is asked the same (flash_right).
+
+
+def flash_right(seed: int = 0) -> None:
+    """North-east seed 0's right forearm tyre made smaller by /edit-image-pro-flash with SMALL_RIGHT:
+    raw/pixellab/robot2/fix/north-east_flash_s<seed>.png."""
+    import pl
+    from run_pl import to_img
+    before = pl.gens_used()
+    body = {"image": pl.b64(FIXES / "north-east_small_s0.png"), "method": "text", "description": SMALL_RIGHT,
+            "no_background": True, "seed": seed}
+    r = pl.post("/edit-image-pro-flash", body, estimate=6, tag=f"robot2_flash_right_s{seed}")
+    lr = pl.wait(r["background_job_id"])["last_response"]
+    x = (lr.get("images") or [lr.get("image")])[0] if (lr.get("images") or lr.get("image")) else lr.get("image_url")
+    im = to_img(x)
+    im.save(FIXES / f"north-east_flash_s{seed}.png")
+    print("flash", seed, im.size, f"cost ~{pl.gens_used() - before:.2f} generations", flush=True)
+
+
+# Pro Flash's seed 0 made it about the size of the right forearm's tyre facing south-east, and kept the other three
+# (Claude's read). In use facing north-east.
+# Pro Flash also redrew its colours: 42, none of them the 23 of the picture it was given (Claude's count). So its
+# pixels are snapped to the nearest colour of the turn's other standing pictures and that picture (snap, a script
+# effect), so its colours are the turn's, as the shared palette and the colour regions expect.
+SMALL_USE["north-east"] = "north-east_flash_s0_snap"
+
+
+def snap() -> None:
+    """raw/pixellab/robot2/fix/north-east_flash_s0_snap.png: Pro Flash's picture with each opaque pixel set to the
+    nearest colour (RGB) of the turn's south, south-east, east and north pictures and north-east_small_s0."""
+    import numpy as np
+    srcs = [turn_dir("so") / f"{d}.png" for d in ("south", "south-east", "east")] + \
+           [FIXES / "north_small_s0.png", FIXES / "north-east_small_s0.png"]
+    pal = np.unique(np.concatenate([(lambda a: a[a[..., 3] > 128][:, :3])(np.asarray(Image.open(s).convert("RGBA")))
+                                    for s in srcs]), axis=0).astype(int)
+    a = np.asarray(Image.open(FIXES / "north-east_flash_s0.png").convert("RGBA")).copy()
+    m = a[..., 3] > 128
+    px = a[m][:, :3].astype(int)
+    near = pal[((px[:, None, :] - pal[None, :, :]) ** 2).sum(-1).argmin(1)]
+    a[..., :3][m] = near
+    a[..., 3] = np.where(m, 255, 0)
+    Image.fromarray(a).save(FIXES / "north-east_flash_s0_snap.png")
+    print("snapped to", len(pal), "colours; now", len(np.unique(near, axis=0)))
+
+
+def fix_small(d: str, seed: int = 0) -> None:
+    """The edit in use facing d (FIX_USE) with its forearm tyres made smaller by SMALL_TEXT (1 generation):
+    raw/pixellab/robot2/fix/<d>_small_s<seed>.png."""
+    import pl
+    from run_pl import to_img
+    src, text = ((FIXES / "north-east_small_s0.png", SMALL_RIGHT) if d == "north-east" and seed >= 10 else
+                 (FIXES / f"{FIX_USE[d]}.png", SMALL_TEXT[d]))
+    body = {"image": pl.b64(src), "description": text, "no_background": True}
+    if seed:
+        body["seed"] = seed
+    r = pl.post("/edit-image-pixen", body, estimate=1, tag=f"robot2_small_{d}_s{seed}")
+    j = pl.wait(r["background_job_id"])
+    lr = j["last_response"]
+    im = to_img((lr.get("images") or [lr.get("image")])[0])
+    im.save(FIXES / f"{d}_small_s{seed}.png")
+    print("smaller", d, seed, im.size, "usage", j.get("usage"), flush=True)
 
 
 def stance() -> None:
@@ -387,7 +472,8 @@ def stance() -> None:
     for d in DIRS8:
         if d in MIRROR:
             continue
-        src = FIXES / f"{FIX_USE[d]}.png" if d in FIX_USE else turn_dir("so") / f"{d}.png"
+        use = {**FIX_USE, **SMALL_USE}
+        src = FIXES / f"{use[d]}.png" if d in use else turn_dir("so") / f"{d}.png"
         Image.open(src).convert("RGBA").save(STANCE / f"{d}.png")
     for d, src in MIRROR.items():
         Image.open(STANCE / f"{src}.png").transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(STANCE / f"{d}.png")
@@ -433,6 +519,13 @@ if __name__ == "__main__":
     elif cmd == "fix":
         for dd in args[1:]:
             fix(dd, int(args[0]))
+    elif cmd == "fix_small":
+        for dd in args[1:]:
+            fix_small(dd, int(args[0]))
+    elif cmd == "flash_right":
+        flash_right(int(args[0]) if args else 0)
+    elif cmd == "snap":
+        snap()
     elif cmd == "stance":
         stance()
     elif cmd == "sheet_fix":

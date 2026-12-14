@@ -29,6 +29,10 @@ of the ostrich's: "the resizing process doesn't work"). Henry picks one.
     python robot2.py cut [ROUND]       # each cut again by mixels.py on its own pixel (PIXEL corrects a misread)
     python robot2.py sheet [S=NOTE..]  # previews/robot2_masters.png: every master as drawn, beside the 2x2 raptor,
                                        # the 2x2 beetle and the 1x1 ostrich, with how wide its circle would be
+    python robot2.py turn [ATTEMPT]    # PixelLab's eight-way turn from Henry's pick (PICK), facing PICK_FACING
+    python robot2.py sheet_turn [ATTEMPT]  # previews/robot2_turn[_ATTEMPT].png and .gif: the eight facings
+    python robot2.py front_of N        # Nano Banana draws N front views from the pick (FRONT_OF), then cut
+    python robot2.py sheet_souths      # previews/robot2_souths.png: the pick and its front views
 
 nb-pixel goes through side_masters.py's shim, which counts each call against this test's Nano Banana budget
 (gen.py).
@@ -165,6 +169,157 @@ def sheet(*notes: str) -> Path:
     return path
 
 
+# Henry, of the first round: "w32_3", drawn 62x68 and kept so. The turn is the raptor's (raptor.py turn): the pick
+# as drawn on a square canvas, its feet 85% down, with a short text of the pick as drawn (Claude's text). 96 px
+# leaves room round its 62x68 (Claude's choice; the raptor's 43 px turned on 64).
+# It was turned first as facing south-east (Claude's read). Henry, of that turn: "they look good consistency-wise
+# but they aren't facing the directions they say they're facing". Read again (Claude's read), the pick faces
+# mostly toward the viewer: both arms and both legs show side by side, its visor near the middle of its head. And
+# the turn's facings sat about 45 degrees round from their names: its "east" faces south-east, its "north-east"
+# east, its "south" south-west, and its "north-west" repeats its north. That first turn is kept in
+# rotate_w32_3; the pick is turned again as facing south (attempt "s").
+# That turn sat as far round the other way (Claude's read): its "south-west" faces the viewer, its "north-east"
+# shows its back, and its "north" repeats it. So the pick sits between the two, and PixelLab can't tell which way
+# it faces. A plain front view first, then: Nano Banana given the pick as image 1 and asked for the same robot
+# facing straight toward the viewer (FRONT_OF), as the sauropod's south was redrawn (sauropod.py front_of), and
+# the straightest of those turned as facing south (attempt "so"; SOUTH).
+PICK = "w32_3"
+PICK_FACING = "south"
+FRONT_OF = ("Crisp 16-bit pixel art game sprite on a flat magenta background: image 1 is a chunky yellow two-legged "
+            "construction robot standing, seen from above. Draw the exact same robot, at the same size, with the same "
+            "boxy cab body, blue chest stripe, small boxy head with its dark visor slit, arms, blocky hands, legs, black "
+            "tyres on the outside of each lower leg and each forearm, dark steel-grey joints and pistons, colours, pixel "
+            "size and 1-pixel dark outline as image 1, now turned to face straight toward the viewer: its chest, its "
+            "blue stripe and its visor toward the viewer, the stripe level across its chest, the visor in the middle of "
+            "its head, its two arms one on each side of its body, left and right, its two legs side by side, each "
+            "tyre on the outer side of its limb. Symmetrical, facing exactly south, seen from a high three-quarter "
+            "overhead view. One character, nothing else: no shadow, no ground, no text.")
+# Of three drawn, so_1 and so_3 came out as the pick again, still turned; so_2 faces straight toward the viewer, a
+# little taller and flatter than the pick (Claude's read). So so_2 (Claude's pick, shown to Henry with its turn).
+SOUTH = "so_2"
+CANVAS = 96
+TURN_TEXT = ("A chunky industrial robot, a two-legged construction mech: a boxy cab of a body with flat construction-"
+             "yellow panels and one broad blue stripe across its chest, a small boxy head with a dark visor slit and no "
+             "face, two thick legs and two strong arms with blocky hands, a black tyre on the outside of each lower leg "
+             "and each forearm, dark steel-grey joints and pistons. Pixel art, 1-pixel dark outline.")
+TURNS = HERE / "raw" / "pixellab" / "robot2"
+
+
+def turn_src(attempt: str = "") -> tuple[str, str]:
+    """The picture a turn starts from and the facing it's given: the first turn the pick as south-east, "s" the
+    pick as south, "so" the front view SOUTH as south."""
+    return {"": (PICK, "south-east"), "s": (PICK, "south"), "so": (SOUTH, "south")}[attempt]
+
+
+def turn_dir(attempt: str = "") -> Path:
+    return TURNS / (f"rotate_{SOUTH}" if attempt == "so" else f"rotate_{PICK}" + (f"_{attempt}" if attempt else ""))
+
+
+def front_of(n: int) -> None:
+    """Nano Banana draws n souths from the pick's raw picture (FRONT_OF): raw/robot2/so_<i>.png, cut by cut_one to
+    work/robot2/so_<i>.png."""
+    import gen
+    OUT.mkdir(parents=True, exist_ok=True)
+    for _ in range(n):
+        i = 1
+        while list(RAW.glob(f"so_{i}.*")):
+            i += 1
+        gen.generate(FRONT_OF, RAW / f"so_{i}.png", inputs=[next(RAW.glob(f"{PICK}.*"))], tag=f"robot2_so_{i}")
+        cut_one(f"so_{i}")
+
+
+def sheet_souths() -> Path:
+    """previews/robot2_souths.png: the pick and every front view drawn from it, as drawn, x3 on the ground."""
+    S = 3
+    pics = [(PICK, OUT / f"{PICK}.png")] + [(p.stem, p) for p in sorted(OUT.glob("so_[0-9]*.png"))]
+    pics = [(s, Image.open(p).convert("RGBA")) for s, p in pics]
+    pics = [(s, im.crop(im.getbbox())) for s, im in pics]
+    cw = max(im.width for _, im in pics) * S + 30
+    ch = max(im.height for _, im in pics) * S + 50
+    out = Image.new("RGBA", (cw * len(pics), 50 + ch), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font = ImageFont.truetype("arial.ttf", 18)
+    d.text((10, 14), f"2x2 robot: Henry's pick {PICK}, then Nano Banana's front views of it, as drawn, x{S}.",
+           fill="white", font=font)
+    for k, (s, im) in enumerate(pics):
+        x = k * cw
+        d.rectangle((x + 4, 50, x + cw - 4, 50 + ch - 4), fill=GROUND)
+        d.text((x + 10, 56), f"{s}  {im.width}x{im.height}", fill="white", font=font)
+        out.alpha_composite(im.resize((im.width * S, im.height * S), Image.NEAREST),
+                            (x + (cw - im.width * S) // 2, 50 + ch - 10 - im.height * S))
+    path = HERE / "previews" / "robot2_souths.png"
+    out.save(path)
+    print(path, out.size)
+    return path
+
+
+def turn(attempt: str = "") -> None:
+    """PixelLab's eight-way turn from the pick (work/robot2/PICK.png, as drawn), facing PICK_FACING:
+    raw/pixellab/robot2/rotate_<PICK>[_<attempt>]/<facing>.png."""
+    import pl
+    from run_pl import to_img
+    from side_masters import DIRS8
+    out = turn_dir(attempt)
+    src, facing = turn_src(attempt)
+    im = Image.open(OUT / f"{src}.png").convert("RGBA")
+    im = im.crop(im.getbbox())
+    canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
+    canvas.paste(im, ((CANVAS - im.width) // 2, max(0, round(0.85 * CANVAS) - im.height)))
+    out.mkdir(parents=True, exist_ok=True)
+    canvas.save(out / "first_frame.png")
+    body = {"first_frame": pl.b64(out / "first_frame.png"), "first_frame_direction": facing,
+            "description": TURN_TEXT, "no_background": True}
+    r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"robot2_turn_{src}{attempt}")
+    j = pl.wait(r["background_job_id"])
+    i0 = DIRS8.index(facing)
+    for d, x in zip(DIRS8[i0:] + DIRS8[:i0], j["last_response"]["images"]):
+        to_img(x).save(out / f"{d}.png")
+    print("saved", out, "usage", r.get("usage"), j.get("usage"))
+    print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def sheet_turn(attempt: str = "") -> None:
+    """previews/robot2_turn[_<attempt>].png: the eight facings clockwise from south, as PixelLab labelled them, x3 on
+    the ground, then the pick; south and north with how straight they face (beetle2.py's symmetry). And a GIF
+    stepping clockwise through them."""
+    from beetle2 import symmetry
+    from side_masters import DIRS8
+    S = 3
+    pics = [(d, Image.open(turn_dir(attempt) / f"{d}.png").convert("RGBA")) for d in DIRS8]
+    pics = [(d, im.crop(im.getbbox())) for d, im in pics]
+    src, facing = turn_src(attempt)
+    im = Image.open(OUT / f"{src}.png").convert("RGBA")
+    pics.append((f"turned from {src}", im.crop(im.getbbox())))
+    cw = max(p.width for _, p in pics) * S + 30
+    ch = max(p.height for _, p in pics) * S + 50
+    out = Image.new("RGBA", (cw * 3, 70 + ch * 3), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small_font = ImageFont.truetype("arial.ttf", 18), ImageFont.truetype("arial.ttf", 16)
+    d.text((10, 8), f"2x2 robot, walking: PixelLab's turn from {src}, given as facing {facing}, x{S}.",
+           fill="white", font=font)
+    d.text((10, 34), "Straight: outline vs its own flip (2x2 beetle: 0.76 S, 0.66 N).", fill="white", font=font)
+    for k, (name, p) in enumerate(pics):
+        x, y = (k % 3) * cw, 70 + (k // 3) * ch
+        d.rectangle((x + 4, y + 4, x + cw - 4, y + ch - 4), fill=GROUND)
+        label = f"{name}  {p.width}x{p.height}"
+        if name in ("south", "north"):
+            label += f"  straight {symmetry(turn_dir(attempt) / f'{name}.png'):.2f}"
+        d.text((x + 10, y + 8), label, fill="white", font=small_font)
+        out.alpha_composite(p.resize((p.width * S, p.height * S), Image.NEAREST),
+                            ((x + (cw - p.width * S) // 2), y + ch - 10 - p.height * S))
+    name = f"robot2_turn_{attempt}" if attempt else "robot2_turn"
+    out.save(HERE / "previews" / f"{name}.png")
+    frames = []
+    for dd in DIRS8:  # clockwise from south, each on its canvas as PixelLab returned it, x3
+        p = Image.open(turn_dir(attempt) / f"{dd}.png").convert("RGBA")
+        f = Image.new("RGBA", (p.width * 3, p.height * 3 + 28), GROUND)
+        f.alpha_composite(p.resize((p.width * 3, p.height * 3), Image.NEAREST), (0, 28))
+        ImageDraw.Draw(f).text((8, 6), f"2x2 robot: {dd}", fill="white", font=small_font)
+        frames.append(f.convert("RGB"))
+    frames[0].save(HERE / "previews" / f"{name}.gif", save_all=True, append_images=frames[1:], duration=500, loop=0)
+    print(HERE / "previews" / f"{name}.png", out.size)
+
+
 if __name__ == "__main__":
     cmd, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
     if cmd == "draw":
@@ -173,5 +328,13 @@ if __name__ == "__main__":
         cut(*args)
     elif cmd == "sheet":
         sheet(*args)
+    elif cmd == "turn":
+        turn(*args)
+    elif cmd == "sheet_turn":
+        sheet_turn(*args)
+    elif cmd == "front_of":
+        front_of(int(args[0]))
+    elif cmd == "sheet_souths":
+        sheet_souths()
     else:
         print(__doc__)

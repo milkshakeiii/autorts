@@ -81,7 +81,7 @@ VIEW = ("Seen from a high three-quarter overhead view, 1-pixel dark outline. One
 ROUNDS = {"w32": ("32x32", f"{WALKER} {POSE} {STYLE} {VIEW}")}
 # Masters mixels.py read on the wrong pixel, cut on the one read by eye instead (Claude's read).
 # fg_3, fs_1 and fs_2 were read on a pixel of 4 (232 px across); their drawings sit on 10.1 like the rest.
-PIXEL: dict[str, float] = {"fg_3": 10.1, "fs_1": 10.1, "fs_2": 10.1}
+PIXEL: dict[str, float] = {"fg_3": 10.1, "fs_1": 10.1, "fs_2": 10.1, "fls_1": 10.1, "fls_2": 10.1, "fls_3": 10.1}
 # The other units, standing facing south-east, for size: (label, unit, set, row key).
 REFS = [("2x2 raptor", "raptor", "dinosaurs", "stand"), ("2x2 beetle", "beetle2", "beetles", "stand"),
         ("1x1 ostrich", "ostrich", "dinosaurs", "stand")]
@@ -217,7 +217,12 @@ TURNS = HERE / "raw" / "pixellab" / "robot2"
 # treaded rear wheels behind and its small front wheels at the nose under the robot's head (Claude's read: it faces
 # south-east, its length running about 25 degrees below the level, near the 30 a south-east facing runs at a 35
 # degree view). Turned as the walking form was, with a short text of it as drawn (Claude's text).
-TURN_TEXTS = {"wh": ("A small yellow drag-racing buggy that is a folded robot: a low, long boxy yellow body with one "
+TURN_TEXTS = {"fls": None, "fl": ("A yellow robot flying as a quadcopter drone: a boxy yellow cab body with one broad blue stripe "
+                     "across its chest and a small boxy head with a dark visor in the middle, its two arms stretched "
+                     "out to the front corners and its two legs to the back corners in an X, a black tyre lying flat "
+                     "at the end of each limb as a rotor, the two front tyres small and smooth, the two back tyres big "
+                     "and treaded, each rotor ringed with glowing blue light. Pixel art, 1-pixel dark outline."),
+              "wh": ("A small yellow drag-racing buggy that is a folded robot: a low, long boxy yellow body with one "
                      "broad blue stripe across it, the robot's small boxy head with a dark visor at the front of it, "
                      "two big black treaded tyres at the back and two much smaller smooth black wheels at the narrow "
                      "nose, dark steel-grey frame and pistons underneath. Pixel art, 1-pixel dark outline.")}
@@ -268,6 +273,9 @@ def north_of(n: int) -> None:
 # turn's north at 0.75; whn_3 runs long (74 px tall, against south's 56) and whn_2 wide. So whn_1 (Claude's pick, 64x67),
 # its colours snapped to the turn's, on the turn's canvas, its wheels on the line and its middle where north's are.
 NORTH_USE = "whn_1"
+# Henry, of it: "wasn't whn_2 closer for the north car? it seems like the shape of the nose fits better there. in fact
+# the one you picked halluciates a stripe on the nose." So whn_2.
+NORTH_USE = "whn_2"
 
 
 def place_wh() -> Path:
@@ -312,7 +320,8 @@ def turn_src(attempt: str = "") -> tuple[str, str]:
     """The picture a turn starts from and the facing it's given: the first turn the pick as south-east, "s" the
     pick as south, "so" the front view SOUTH as south."""
     return {"": (PICK, "south-east"), "s": (PICK, "south"), "so": (SOUTH, "south"), "stance": (SOUTH, "south"),
-            "wh": ("wh_3", "south-east"), "whs": ("wh_3", "south-east")}[attempt]
+            "wh": ("wh_3", "south-east"), "whs": ("wh_3", "south-east"), "fl": ("fs_1_team", "south-east"),
+            "fls": (FL_SOUTH, "south"), "fly": (FL_SOUTH, "south")}[attempt]
 
 
 def turn_dir(attempt: str = "") -> Path:
@@ -322,6 +331,12 @@ def turn_dir(attempt: str = "") -> Path:
         return TURNS / "rotate_wh_3"
     if attempt == "whs":
         return STANCE_WH
+    if attempt == "fl":
+        return TURNS / "rotate_fs_1_team"
+    if attempt == "fls":
+        return TURNS / f"rotate_{FL_SOUTH}"
+    if attempt == "fly":
+        return STANCE_FL
     return TURNS / (f"rotate_{SOUTH}" if attempt == "so" else f"rotate_{PICK}" + (f"_{attempt}" if attempt else ""))
 
 
@@ -378,7 +393,8 @@ def turn(attempt: str = "") -> None:
     out.mkdir(parents=True, exist_ok=True)
     canvas.save(out / "first_frame.png")
     body = {"first_frame": pl.b64(out / "first_frame.png"), "first_frame_direction": facing,
-            "description": TURN_TEXTS.get(attempt, TURN_TEXT), "no_background": True}
+            "description": TURN_TEXTS.get(attempt) or TURN_TEXTS["fl"] if attempt in ("fl", "fls") else
+            TURN_TEXTS.get(attempt, TURN_TEXT), "no_background": True}
     r = pl.post("/generate-8-rotations-v3", body, estimate=3, tag=f"robot2_turn_{src}{attempt}")
     j = pl.wait(r["background_job_id"])
     i0 = DIRS8.index(facing)
@@ -409,7 +425,9 @@ def sheet_turn(attempt: str = "") -> None:
                      if attempt == "stance" else
                      f"2x2 robot, wheeled: wh_3's turn in use, x{S}: north redrawn, the west side the east mirrored."
                      if attempt == "whs" else
-                     f"2x2 robot, {'wheeled' if attempt in ('wh', 'whs') else 'walking'}: PixelLab's turn from {src}, "
+                     f"2x2 robot, flying: the turn from {src} in use, x{S}, the west side the east mirrored."
+                     if attempt == "fly" else
+                     f"2x2 robot, {'wheeled' if attempt in ('wh', 'whs') else 'flying' if attempt in ('fl', 'fls', 'fly') else 'walking'}: PixelLab's turn from {src}, "
                      f"given as facing {facing}, x{S}."),
            fill="white", font=font)
     d.text((10, 34), "Straight: outline vs its own flip (2x2 beetle: 0.76 S, 0.66 N).", fill="white", font=font)
@@ -717,6 +735,73 @@ def sheet_fix() -> Path:
     return path
 
 
+# Henry, of fs_1 with its glow so set: "fs_1_team looks ok". It's turned as the other two forms were, from south-east
+# (turn "fl"), with a short text of it as drawn (TURN_TEXTS, Claude's text).
+
+# Its turn came out with south and north crooked (Claude's measure: 0.43 and 0.44 straight, against the walking form's
+# 1.00 and 0.99). The walking form's facings came right once turned from a straight front view, so the flier gets one
+# too: Nano Banana given fs_1_team as image 1 and asked for it facing straight toward the viewer (FL_FRONT, fls_<i>),
+# the straightest turned as facing south (turn "fls"; FL_SOUTH).
+FL_FRONT = ("Crisp 16-bit pixel art game sprite on a flat magenta background: image 1 is a yellow robot flying as a "
+            "quadcopter toward the lower right, seen from above. Draw the exact same robot, at the same size, with the "
+            "same body, limbs, tyres, glowing blue rotor rings, colours, pixel size and 1-pixel dark outline, now turned "
+            "to face straight toward the viewer: its chest, its blue stripe and its visor toward the viewer, its two "
+            "arms stretched out forward to the two small smooth front rotors at the lower left and lower right of the "
+            "picture, its two legs stretched back to the two big treaded rear rotors at the upper left and upper right, "
+            "all four tyres lying flat. Symmetrical left to right, facing exactly south, seen from a high three-quarter "
+            "overhead view, hovering. One machine, nothing else: no shadow, no ground, no text.")
+FL_SOUTH = "fls_1"
+# All three came back as fs_1 again (Claude's count: 350 to 450 of its pixels changed). So a second text (flf) gives the
+# walking form's straight south as image 1, to set the facing, and fs_1 as image 2 for the flying shape.
+# Of three (Claude's measure and read), flf_1, flf_2 and flf_3 all face straight toward the viewer at 1.00, its legs
+# up to the big treaded rotors behind, its arms down to the small smooth ones in front, their glow cyan again. flf_1
+# (Claude's pick), its glow set to the team blue (glow_team), is turned as south.
+FL_SOUTH = "flf_1_team"
+FL_FRONT2 = ("Crisp 16-bit pixel art game sprite on a flat magenta background: image 1 is a yellow robot standing, facing "
+             "straight toward the viewer; image 2 is the same robot in its flying form, seen from another side: its "
+             "arms and legs stretched out in an X, a tyre lying flat at the end of each limb as a rotor ringed with "
+             "glowing blue light. Draw the robot in its flying form from image 2, at the size of image 1, with the same "
+             "colours, pixel size and 1-pixel dark outline, facing straight toward the viewer as in image 1: its "
+             "chest, its blue stripe and its visor toward the viewer, its two arms stretched forward and out to the two "
+             "small smooth front rotors at the lower left and lower right of the picture, its two legs stretched back "
+             "and out to the two big treaded rear rotors at the upper left and upper right, all four tyres lying flat. "
+             "Symmetrical left to right, facing exactly south, hovering. One machine, nothing else: no shadow, no "
+             "ground, no text.")
+
+
+# Its turn (Claude's measure and read): south 1.00 and north 0.98 straight; in each facing the small smooth rotors are
+# at the front and the big treaded ones behind. The west side in use is the east side mirrored (stance_fl, "fly").
+STANCE_FL = TURNS / "stance_fl"
+
+
+def stance_fl() -> None:
+    """The flying form's eight pictures in use: raw/pixellab/robot2/stance_fl/<facing>.png, the turn's east side and
+    its mirror."""
+    from side_masters import DIRS8
+    STANCE_FL.mkdir(parents=True, exist_ok=True)
+    for d in DIRS8:
+        if d not in MIRROR:
+            Image.open(turn_dir("fls") / f"{d}.png").convert("RGBA").save(STANCE_FL / f"{d}.png")
+    for d, src in MIRROR.items():
+        Image.open(STANCE_FL / f"{src}.png").transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(STANCE_FL / f"{d}.png")
+    print("saved", STANCE_FL)
+
+
+def fl_front_of(n: int, pre: str = "fls") -> None:
+    """Nano Banana draws n front views of the flier: FL_FRONT from fs_1 (fls_<i>), or FL_FRONT2 from the walking
+    south and fs_1 (flf_<i>); raw/robot2/<pre>_<i>.png, cut by cut_one."""
+    import gen
+    src = next(RAW.glob("fs_1.*"))
+    text, ins = ((FL_FRONT2, [x10(STANCE / "south.png", RAW / "walk_south_x10.png"), src]) if pre == "flf" else
+                 (FL_FRONT, [src]))
+    for _ in range(n):
+        i = 1
+        while list(RAW.glob(f"{pre}_{i}.*")):
+            i += 1
+        gen.generate(text, RAW / f"{pre}_{i}.png", inputs=ins, tag=f"robot2_{pre}_{i}")
+        cut_one(f"{pre}_{i}")
+
+
 # Henry, of the standing pictures: "They pass". Asked how its other two forms should look, of Claude's options: the
 # wheeled form "folds into a buggy, but the front two wheel should stay small than the back ones, so it's kind of a
 # drag racing buggy", and the flying form "Tyres become rotors" (its four tyres tilt flat and spin as ducted fans,
@@ -948,6 +1033,10 @@ if __name__ == "__main__":
         flash_sizes(int(args[0]) if args else 0)
     elif cmd == "north_of":
         north_of(int(args[0]))
+    elif cmd == "fl_front_of":
+        fl_front_of(int(args[0]), *args[1:])
+    elif cmd == "stance_fl":
+        stance_fl()
     elif cmd == "place_wh":
         place_wh()
     elif cmd == "stance_wh":

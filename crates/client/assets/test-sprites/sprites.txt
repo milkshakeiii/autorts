@@ -35,9 +35,9 @@
 #    facing south)
 # prop NAME X Y W H ANCHOR_X ANCHOR_Y
 #   (a thing on the map: the matter patch, anchored at its tile's bottom edge)
-region team 144 12 200 0.682 0.782 0.802 0.831 0.848 1.003 1.013 1.068 1.109 1.367 1.523 1.523
-region main 156 28 212 0.213 0.312 0.445 0.465 0.549 0.610 0.677 0.767 0.852 0.945 0.965 0.988 0.999 1.118 1.158 1.203 1.206 1.212 1.219 1.220 1.225 1.231 1.260 1.264 1.305 1.348 1.386 1.386
-region second 184 16 240 0.592 0.603 0.626 0.695 0.775 0.781 0.873 0.907 0.978 1.054 1.134 1.283 1.303 1.337 1.434 1.434
+region team 144 12 200 0.682 0.784 0.804 0.833 0.848 1.003 1.013 1.068 1.109 1.367 1.523 1.523
+region main 156 28 212 0.213 0.312 0.445 0.465 0.549 0.610 0.677 0.765 0.852 0.945 0.966 0.988 0.999 1.119 1.158 1.204 1.207 1.213 1.220 1.220 1.226 1.232 1.261 1.265 1.306 1.348 1.387 1.387
+region second 184 16 240 0.592 0.603 0.626 0.695 0.775 0.781 0.873 0.907 0.978 1.054 1.134 1.283 1.303 1.337 1.435 1.435
 unit scout 40 1
 stride scout S 1.41
 stride scout SE 3.00
@@ -5240,239 +5240,239 @@ frame sauropod SE work 10 0 25681 124 70 50.0 70.0 -1.0 -1.0 -1.0 30.0
 frame sauropod SE work 11 125 25681 117 72 50.0 67.0 -1.0 4.0 0.0 66.0
 frame sauropod SE work 12 243 25681 118 69 50.0 69.0 -1.0 -1.0 -4.0 66.0
 frame sauropod SE work 13 362 25681 122 71 51.0 71.0 -1.0 -1.0 -1.0 30.0
-frame sauropod SE work 14 485 25681 124 73 52.0 73.0 -2.0 -1.0 -1.0 30.0
-frame sauropod SE work 15 610 25681 122 77 52.0 77.0 -2.0 -1.0 -1.0 30.0
+frame sauropod SE work 14 485 25681 124 73 52.0 73.0 -1.0 -1.0 -1.0 30.0
+frame sauropod SE work 15 610 25681 122 77 52.0 77.0 -1.0 -1.0 -1.0 30.0
 frame sauropod SE work 16 733 25681 114 92 52.0 92.0 -1.0 -1.0 -28.0 30.0
 frame sauropod SE work 17 848 25681 107 102 51.0 102.0 -1.0 -1.0 -29.0 30.0
 frame sauropod E work 0 0 25784 123 103 62.0 105.0 -5.0 -3.0 -27.0 30.0
 frame sauropod E work 1 124 25784 134 93 62.0 95.0 -5.0 -3.0 -27.0 30.0
 frame sauropod E work 2 259 25784 144 81 62.0 83.0 -5.0 -3.0 -26.0 30.0
-frame sauropod E work 3 404 25784 143 65 62.0 67.0 -5.0 -3.0 -26.0 27.0
-frame sauropod E work 4 548 25784 143 63 61.0 65.0 -5.0 -3.0 -26.0 25.0
+frame sauropod E work 3 404 25784 143 68 62.0 70.0 -5.0 -3.0 -26.0 27.0
+frame sauropod E work 4 548 25784 143 64 61.0 66.0 -5.0 -3.0 -26.0 25.0
 frame sauropod E work 5 692 25784 136 62 60.0 64.0 -5.0 -3.0 -26.0 25.0
 frame sauropod E work 6 829 25784 129 62 59.0 64.0 -5.0 -3.0 -26.0 68.0
 frame sauropod E work 7 0 25888 129 63 59.0 65.0 -5.0 -3.0 -26.0 69.0
 frame sauropod E work 8 130 25888 134 62 61.0 64.0 -5.0 -3.0 -26.0 25.0
 frame sauropod E work 9 265 25888 143 61 62.0 63.0 -5.0 -3.0 -26.0 25.0
-frame sauropod E work 10 409 25888 139 58 61.0 60.0 -5.0 -3.0 -26.0 25.0
+frame sauropod E work 10 409 25888 139 59 61.0 61.0 -5.0 -3.0 -26.0 25.0
 frame sauropod E work 11 549 25888 130 55 60.0 57.0 -5.0 -3.0 -26.0 68.0
-frame sauropod E work 12 680 25888 133 56 61.0 58.0 -5.0 -3.0 -26.0 25.0
-frame sauropod E work 13 814 25888 140 58 62.0 60.0 -5.0 -3.0 -26.0 25.0
-frame sauropod E work 14 0 25952 144 63 63.0 65.0 -5.0 -3.0 -26.0 25.0
+frame sauropod E work 12 680 25888 133 57 61.0 59.0 -5.0 -3.0 -26.0 25.0
+frame sauropod E work 13 814 25888 140 61 62.0 63.0 -5.0 -3.0 -26.0 25.0
+frame sauropod E work 14 0 25952 144 66 63.0 68.0 -5.0 -3.0 -26.0 27.0
 frame sauropod E work 15 145 25952 144 77 63.0 79.0 -5.0 -3.0 -26.0 29.0
 frame sauropod E work 16 290 25952 137 91 63.0 93.0 -5.0 -3.0 -27.0 30.0
 frame sauropod E work 17 428 25952 126 100 62.0 102.0 -5.0 -3.0 -27.0 30.0
-frame sauropod NE work 0 555 25952 108 107 61.0 104.0 2.0 0.0 -29.0 30.0
-frame sauropod NE work 1 664 25952 117 100 61.0 97.0 2.0 0.0 -29.0 30.0
-frame sauropod NE work 2 782 25952 125 91 61.0 88.0 2.0 0.0 -29.0 30.0
-frame sauropod NE work 3 0 26060 125 79 61.0 76.0 2.0 0.0 -29.0 29.0
-frame sauropod NE work 4 126 26060 126 75 60.0 72.0 2.0 -8.0 -28.0 28.0
-frame sauropod NE work 5 253 26060 124 68 60.0 65.0 2.0 -8.0 -27.0 26.0
-frame sauropod NE work 6 378 26060 121 63 59.0 60.0 2.0 -8.0 -26.0 0.0
-frame sauropod NE work 7 500 26060 122 63 59.0 60.0 2.0 -8.0 -26.0 0.0
-frame sauropod NE work 8 623 26060 125 64 60.0 61.0 2.0 -8.0 -26.0 0.0
-frame sauropod NE work 9 749 26060 131 70 61.0 67.0 2.0 -8.0 -27.0 26.0
-frame sauropod NE work 10 881 26060 129 67 60.0 64.0 2.0 -8.0 -27.0 26.0
-frame sauropod NE work 11 0 26140 123 63 60.0 60.0 2.0 -8.0 -26.0 0.0
-frame sauropod NE work 12 124 26140 123 64 60.0 61.0 2.0 -8.0 -26.0 0.0
-frame sauropod NE work 13 248 26140 126 70 61.0 67.0 2.0 -8.0 -27.0 26.0
-frame sauropod NE work 14 375 26140 126 78 62.0 75.0 2.0 1.0 -29.0 29.0
-frame sauropod NE work 15 502 26140 125 89 62.0 86.0 2.0 1.0 -29.0 30.0
-frame sauropod NE work 16 628 26140 120 99 62.0 96.0 2.0 0.0 -29.0 30.0
-frame sauropod NE work 17 749 26140 111 105 61.0 102.0 2.0 0.0 -29.0 30.0
-frame sauropod N work 0 861 26140 65 94 32.0 94.0 -1.0 -1.0 -20.0 18.0
-frame sauropod N work 1 927 26140 65 90 32.0 90.0 -1.0 -1.0 -20.0 18.0
-frame sauropod N work 2 0 26246 72 86 32.0 86.0 -1.0 -1.0 -20.0 18.0
-frame sauropod N work 3 73 26246 79 84 32.0 84.0 -1.0 -1.0 -20.0 18.0
-frame sauropod N work 4 153 26246 80 80 32.0 80.0 -1.0 -1.0 -20.0 18.0
-frame sauropod N work 5 234 26246 84 74 32.0 74.0 -1.0 -1.0 -20.0 18.0
-frame sauropod N work 6 319 26246 88 70 32.0 70.0 -1.0 -1.0 -20.0 18.0
-frame sauropod N work 7 408 26246 87 70 32.0 70.0 -1.0 -1.0 -20.0 18.0
-frame sauropod N work 8 496 26246 83 71 32.0 71.0 -1.0 -1.0 -20.0 18.0
-frame sauropod N work 9 580 26246 77 75 32.0 75.0 -1.0 -1.0 -20.0 18.0
-frame sauropod N work 10 658 26246 79 74 32.0 74.0 -1.0 -1.0 -20.0 18.0
-frame sauropod N work 11 738 26246 85 69 32.0 69.0 -1.0 -1.0 -22.0 18.0
-frame sauropod N work 12 824 26246 85 71 32.0 71.0 -1.0 -1.0 -22.0 18.0
-frame sauropod N work 13 910 26246 82 75 32.0 75.0 -1.0 -1.0 -21.0 18.0
-frame sauropod N work 14 0 26333 79 81 32.0 81.0 -1.0 -1.0 -20.0 18.0
-frame sauropod N work 15 80 26333 74 85 32.0 85.0 -1.0 -1.0 -21.0 18.0
-frame sauropod N work 16 155 26333 65 88 32.0 88.0 -1.0 -1.0 -20.0 18.0
-frame sauropod N work 17 221 26333 65 93 32.0 93.0 -1.0 -1.0 -20.0 18.0
-frame sauropod NW work 0 287 26333 108 107 46.0 104.0 -8.0 2.0 -30.0 29.0
-frame sauropod NW work 1 396 26333 117 100 55.0 97.0 -8.0 2.0 -30.0 29.0
-frame sauropod NW work 2 514 26333 125 91 63.0 88.0 -8.0 2.0 -30.0 29.0
-frame sauropod NW work 3 640 26333 125 79 63.0 76.0 -8.0 2.0 -29.0 29.0
-frame sauropod NW work 4 766 26333 126 75 65.0 72.0 -8.0 2.0 -28.0 28.0
-frame sauropod NW work 5 893 26333 124 68 63.0 65.0 -8.0 2.0 -26.0 27.0
-frame sauropod NW work 6 0 26441 121 63 61.0 60.0 -8.0 2.0 0.0 26.0
-frame sauropod NW work 7 122 26441 122 63 62.0 60.0 -8.0 2.0 0.0 26.0
-frame sauropod NW work 8 245 26441 125 64 64.0 61.0 -8.0 2.0 0.0 26.0
-frame sauropod NW work 9 371 26441 131 70 69.0 67.0 -8.0 2.0 -26.0 27.0
-frame sauropod NW work 10 503 26441 129 67 68.0 64.0 -8.0 2.0 -26.0 27.0
-frame sauropod NW work 11 633 26441 123 63 62.0 60.0 -8.0 2.0 0.0 26.0
-frame sauropod NW work 12 757 26441 123 64 62.0 61.0 -8.0 2.0 0.0 26.0
-frame sauropod NW work 13 881 26441 126 70 64.0 67.0 -8.0 2.0 -26.0 27.0
-frame sauropod NW work 14 0 26512 126 78 63.0 75.0 0.0 2.0 -29.0 29.0
-frame sauropod NW work 15 127 26512 125 89 62.0 86.0 0.0 2.0 -30.0 29.0
-frame sauropod NW work 16 253 26512 120 99 57.0 96.0 -8.0 2.0 -30.0 29.0
-frame sauropod NW work 17 374 26512 111 105 49.0 102.0 -8.0 2.0 -30.0 29.0
-frame sauropod W work 0 486 26512 123 103 60.0 105.0 -3.0 -5.0 -30.0 27.0
-frame sauropod W work 1 610 26512 134 93 71.0 95.0 -3.0 -5.0 -30.0 27.0
-frame sauropod W work 2 745 26512 144 81 81.0 83.0 -3.0 -5.0 -30.0 26.0
-frame sauropod W work 3 0 26618 143 65 80.0 67.0 -3.0 -5.0 -27.0 26.0
-frame sauropod W work 4 144 26618 143 63 81.0 65.0 -3.0 -5.0 -25.0 26.0
-frame sauropod W work 5 288 26618 136 62 75.0 64.0 -3.0 -5.0 -25.0 26.0
-frame sauropod W work 6 425 26618 129 62 69.0 64.0 -3.0 -5.0 -68.0 26.0
-frame sauropod W work 7 555 26618 129 63 69.0 65.0 -3.0 -5.0 -69.0 26.0
-frame sauropod W work 8 685 26618 134 62 72.0 64.0 -3.0 -5.0 -25.0 26.0
-frame sauropod W work 9 820 26618 143 61 80.0 63.0 -3.0 -5.0 -25.0 26.0
-frame sauropod W work 10 0 26684 139 58 77.0 60.0 -3.0 -5.0 -25.0 26.0
-frame sauropod W work 11 140 26684 130 55 69.0 57.0 -3.0 -5.0 -68.0 26.0
-frame sauropod W work 12 271 26684 133 56 71.0 58.0 -3.0 -5.0 -25.0 26.0
-frame sauropod W work 13 405 26684 140 58 77.0 60.0 -3.0 -5.0 -25.0 26.0
-frame sauropod W work 14 546 26684 144 63 80.0 65.0 -3.0 -5.0 -25.0 26.0
-frame sauropod W work 15 691 26684 144 77 80.0 79.0 -3.0 -5.0 -29.0 26.0
-frame sauropod W work 16 836 26684 137 91 73.0 93.0 -3.0 -5.0 -30.0 27.0
-frame sauropod W work 17 0 26776 126 100 63.0 102.0 -3.0 -5.0 -30.0 27.0
-frame sauropod SW work 0 127 26776 104 105 52.0 105.0 -1.0 -1.0 -30.0 29.0
-frame sauropod SW work 1 232 26776 112 94 60.0 94.0 -1.0 -1.0 -30.0 28.0
-frame sauropod SW work 2 345 26776 121 81 69.0 81.0 -1.0 -1.0 -30.0 26.0
-frame sauropod SW work 3 467 26776 122 73 70.0 73.0 -1.0 -1.0 -30.0 1.0
-frame sauropod SW work 4 590 26776 124 72 73.0 72.0 -1.0 -1.0 -30.0 1.0
-frame sauropod SW work 5 715 26776 119 69 68.0 69.0 -1.0 -1.0 -62.0 4.0
-frame sauropod SW work 6 835 26776 114 74 64.0 68.0 5.0 -1.0 -64.0 0.0
-frame sauropod SW work 7 0 26882 115 73 65.0 68.0 4.0 -1.0 -65.0 0.0
-frame sauropod SW work 8 116 26882 120 70 69.0 70.0 -1.0 -1.0 -69.0 4.0
-frame sauropod SW work 9 237 26882 127 71 75.0 71.0 -1.0 -1.0 -30.0 1.0
-frame sauropod SW work 10 365 26882 124 70 73.0 70.0 -1.0 -1.0 -30.0 1.0
-frame sauropod SW work 11 490 26882 117 72 66.0 67.0 4.0 -1.0 -66.0 0.0
-frame sauropod SW work 12 608 26882 118 69 67.0 69.0 -1.0 -1.0 -66.0 4.0
-frame sauropod SW work 13 727 26882 122 71 70.0 71.0 -1.0 -1.0 -30.0 1.0
-frame sauropod SW work 14 850 26882 124 73 71.0 73.0 -1.0 -1.0 -30.0 1.0
-frame sauropod SW work 15 0 26956 122 77 69.0 77.0 -1.0 -1.0 -30.0 1.0
-frame sauropod SW work 16 123 26956 114 92 61.0 92.0 -1.0 -1.0 -30.0 28.0
-frame sauropod SW work 17 238 26956 107 102 55.0 102.0 -1.0 -1.0 -30.0 29.0
-frame sauropod S death 0 346 26956 64 108 32.0 108.0 -1.0 -1.0 -19.0 19.0
-frame sauropod S death 1 411 26956 64 111 32.0 111.0 -1.0 -1.0 -19.0 19.0
-frame sauropod S death 2 476 26956 64 111 32.0 111.0 -1.0 -1.0 -19.0 19.0
-frame sauropod S death 3 541 26956 64 108 33.0 106.0 1.0 1.0 -20.0 20.0
-frame sauropod S death 4 606 26956 64 103 34.0 99.0 2.0 3.0 -23.0 22.0
-frame sauropod S death 5 671 26956 64 95 35.0 89.0 2.0 5.0 -35.0 28.0
-frame sauropod S death 6 736 26956 68 79 40.0 72.0 1.0 6.0 -36.0 27.0
-frame sauropod S death 7 805 26956 82 69 54.0 62.0 1.0 6.0 -24.0 24.0
-frame sauropod S death 8 888 26956 87 65 59.0 58.0 1.0 6.0 -35.0 26.0
-frame sauropod S death 9 0 27068 87 62 59.0 55.0 1.0 6.0 -35.0 26.0
-frame sauropod S death 10 88 27068 84 63 56.0 55.0 7.0 6.0 -56.0 25.0
-frame sauropod S death 11 173 27068 85 62 57.0 55.0 4.0 6.0 -57.0 26.0
-frame sauropod S death 12 259 27068 84 63 56.0 55.0 7.0 6.0 -56.0 25.0
-frame sauropod SE death 0 344 27068 102 108 51.0 108.0 -1.0 -1.0 -29.0 30.0
-frame sauropod SE death 1 447 27068 99 111 53.0 111.0 -1.0 -1.0 -29.0 30.0
-frame sauropod SE death 2 547 27068 98 113 54.0 113.0 -2.0 -1.0 -29.0 30.0
-frame sauropod SE death 3 646 27068 100 108 53.0 108.0 -3.0 -1.0 -30.0 31.0
-frame sauropod SE death 4 747 27068 103 101 52.0 99.0 -1.0 1.0 -32.0 32.0
-frame sauropod SE death 5 851 27068 112 87 52.0 83.0 -1.0 3.0 -22.0 33.0
-frame sauropod SE death 6 0 27182 122 71 51.0 65.0 5.0 3.0 -21.0 33.0
-frame sauropod SE death 7 123 27182 126 61 51.0 57.0 2.0 3.0 -17.0 33.0
-frame sauropod SE death 8 250 27182 129 60 50.0 56.0 3.0 3.0 -18.0 33.0
-frame sauropod SE death 9 380 27182 127 59 50.0 54.0 4.0 3.0 -18.0 76.0
-frame sauropod SE death 10 508 27182 126 64 50.0 54.0 4.0 9.0 -8.0 75.0
-frame sauropod SE death 11 635 27182 126 59 50.0 54.0 4.0 4.0 -18.0 75.0
-frame sauropod SE death 12 762 27182 126 64 50.0 54.0 4.0 9.0 -8.0 75.0
-frame sauropod E death 0 889 27182 120 106 62.0 108.0 -5.0 -3.0 -27.0 31.0
-frame sauropod E death 1 0 27289 115 108 65.0 110.0 -5.0 -3.0 -27.0 30.0
-frame sauropod E death 2 116 27289 114 109 66.0 112.0 -5.0 -4.0 -27.0 30.0
-frame sauropod E death 3 231 27289 117 104 65.0 107.0 -4.0 -4.0 -29.0 31.0
-frame sauropod E death 4 349 27289 121 97 64.0 98.0 -3.0 -2.0 -30.0 33.0
-frame sauropod E death 5 471 27289 131 84 63.0 83.0 -3.0 0.0 -52.0 33.0
-frame sauropod E death 6 603 27289 143 73 61.0 67.0 2.0 5.0 -34.0 36.0
-frame sauropod E death 7 747 27289 146 57 61.0 54.0 -1.0 2.0 -34.0 36.0
-frame sauropod E death 8 0 27399 147 49 60.0 45.0 0.0 3.0 -32.0 36.0
-frame sauropod E death 9 148 27399 147 48 60.0 43.0 1.0 4.0 -31.0 36.0
-frame sauropod E death 10 296 27399 147 48 60.0 43.0 1.0 4.0 -31.0 85.0
-frame sauropod E death 11 444 27399 147 48 60.0 43.0 1.0 4.0 -31.0 82.0
-frame sauropod E death 12 592 27399 147 48 60.0 43.0 1.0 4.0 -51.0 85.0
-frame sauropod NE death 0 740 27399 106 109 61.0 106.0 2.0 0.0 -28.0 30.0
-frame sauropod NE death 1 847 27399 101 110 63.0 107.0 2.0 1.0 -29.0 30.0
-frame sauropod NE death 2 0 27510 99 111 64.0 108.0 2.0 1.0 -29.0 30.0
-frame sauropod NE death 3 100 27510 103 109 63.0 104.0 4.0 1.0 -30.0 31.0
-frame sauropod NE death 4 204 27510 107 101 62.0 96.0 4.0 -6.0 -56.0 33.0
-frame sauropod NE death 5 312 27510 115 90 62.0 84.0 5.0 0.0 -59.0 35.0
-frame sauropod NE death 6 428 27510 126 78 61.0 72.0 5.0 4.0 -55.0 38.0
-frame sauropod NE death 7 555 27510 129 70 61.0 64.0 5.0 1.0 -46.0 36.0
-frame sauropod NE death 8 685 27510 132 60 60.0 54.0 5.0 2.0 -52.0 34.0
-frame sauropod NE death 9 818 27510 137 52 60.0 46.0 5.0 3.0 -57.0 33.0
-frame sauropod NE death 10 0 27622 142 53 60.0 46.0 6.0 3.0 -58.0 31.0
-frame sauropod NE death 11 143 27622 141 54 60.0 46.0 7.0 3.0 -58.0 29.0
-frame sauropod NE death 12 285 27622 142 55 60.0 46.0 8.0 3.0 -58.0 25.0
-frame sauropod N death 0 428 27622 65 96 32.0 96.0 -2.0 -1.0 -22.0 18.0
-frame sauropod N death 1 494 27622 65 95 32.0 95.0 -1.0 -1.0 -20.0 18.0
-frame sauropod N death 2 560 27622 65 95 32.0 95.0 -1.0 -1.0 -21.0 18.0
-frame sauropod N death 3 626 27622 65 92 33.0 90.0 1.0 1.0 -24.0 19.0
-frame sauropod N death 4 692 27622 65 88 34.0 85.0 2.0 2.0 -26.0 21.0
-frame sauropod N death 5 758 27622 65 82 35.0 78.0 3.0 2.0 -27.0 22.0
-frame sauropod N death 6 824 27622 65 80 36.0 73.0 6.0 6.0 -25.0 23.0
-frame sauropod N death 7 890 27622 77 74 48.0 70.0 3.0 3.0 -25.0 23.0
-frame sauropod N death 8 0 27719 85 65 56.0 61.0 3.0 3.0 -25.0 23.0
-frame sauropod N death 9 86 27719 88 59 59.0 54.0 4.0 4.0 -27.0 23.0
-frame sauropod N death 10 175 27719 89 57 60.0 52.0 4.0 4.0 -27.0 23.0
-frame sauropod N death 11 265 27719 89 57 60.0 52.0 4.0 4.0 -28.0 23.0
-frame sauropod N death 12 355 27719 89 57 60.0 52.0 4.0 4.0 -28.0 23.0
-frame sauropod NW death 0 445 27719 106 109 44.0 106.0 -8.0 2.0 -30.0 28.0
-frame sauropod NW death 1 552 27719 101 110 37.0 107.0 0.0 2.0 -30.0 29.0
-frame sauropod NW death 2 654 27719 99 111 34.0 108.0 1.0 2.0 -30.0 29.0
-frame sauropod NW death 3 754 27719 103 109 39.0 104.0 -10.0 4.0 -31.0 30.0
-frame sauropod NW death 4 858 27719 107 101 44.0 96.0 -6.0 4.0 -33.0 56.0
-frame sauropod NW death 5 0 27831 115 90 52.0 84.0 0.0 5.0 -35.0 59.0
-frame sauropod NW death 6 116 27831 126 78 64.0 72.0 4.0 5.0 -38.0 55.0
-frame sauropod NW death 7 243 27831 129 70 67.0 64.0 1.0 5.0 -36.0 46.0
-frame sauropod NW death 8 373 27831 132 60 71.0 54.0 2.0 5.0 -34.0 52.0
-frame sauropod NW death 9 506 27831 137 52 76.0 46.0 3.0 5.0 -33.0 57.0
-frame sauropod NW death 10 644 27831 142 53 81.0 46.0 3.0 6.0 -31.0 58.0
-frame sauropod NW death 11 787 27831 141 54 80.0 46.0 3.0 7.0 -29.0 58.0
-frame sauropod NW death 12 0 27922 142 55 81.0 46.0 3.0 8.0 -25.0 58.0
-frame sauropod W death 0 143 27922 120 106 57.0 108.0 -3.0 -5.0 -31.0 27.0
-frame sauropod W death 1 264 27922 115 108 49.0 110.0 -3.0 -5.0 -30.0 27.0
-frame sauropod W death 2 380 27922 114 109 47.0 112.0 -4.0 -5.0 -30.0 27.0
-frame sauropod W death 3 495 27922 117 104 51.0 107.0 -4.0 -4.0 -31.0 29.0
-frame sauropod W death 4 613 27922 121 97 56.0 98.0 -2.0 -3.0 -33.0 30.0
-frame sauropod W death 5 735 27922 131 84 67.0 83.0 0.0 -3.0 -33.0 52.0
-frame sauropod W death 6 867 27922 143 73 81.0 67.0 5.0 2.0 -36.0 34.0
-frame sauropod W death 7 0 28032 146 57 84.0 54.0 2.0 -1.0 -36.0 34.0
-frame sauropod W death 8 147 28032 147 49 86.0 45.0 3.0 0.0 -36.0 32.0
-frame sauropod W death 9 295 28032 147 48 86.0 43.0 4.0 1.0 -36.0 31.0
-frame sauropod W death 10 443 28032 147 48 86.0 43.0 4.0 2.0 -85.0 31.0
-frame sauropod W death 11 591 28032 147 48 86.0 43.0 4.0 2.0 -82.0 31.0
-frame sauropod W death 12 739 28032 147 48 86.0 43.0 4.0 2.0 -85.0 51.0
-frame sauropod SW death 0 887 28032 102 108 50.0 108.0 -1.0 -1.0 -30.0 29.0
-frame sauropod SW death 1 0 28141 99 111 45.0 111.0 -1.0 -1.0 -30.0 29.0
-frame sauropod SW death 2 100 28141 98 113 43.0 113.0 -1.0 -1.0 -30.0 29.0
-frame sauropod SW death 3 199 28141 100 108 46.0 108.0 -1.0 -2.0 -31.0 30.0
-frame sauropod SW death 4 300 28141 103 101 50.0 99.0 1.0 0.0 -32.0 32.0
-frame sauropod SW death 5 404 28141 112 87 59.0 83.0 3.0 -1.0 -33.0 22.0
-frame sauropod SW death 6 517 28141 122 71 70.0 65.0 3.0 5.0 -33.0 21.0
-frame sauropod SW death 7 640 28141 126 61 74.0 57.0 3.0 2.0 -33.0 17.0
-frame sauropod SW death 8 767 28141 129 60 78.0 56.0 3.0 3.0 -33.0 18.0
-frame sauropod SW death 9 897 28141 127 59 76.0 54.0 3.0 4.0 -76.0 18.0
-frame sauropod SW death 10 0 28255 126 64 75.0 54.0 9.0 4.0 -75.0 8.0
-frame sauropod SW death 11 127 28255 126 59 75.0 54.0 4.0 4.0 -75.0 18.0
-frame sauropod SW death 12 254 28255 126 64 75.0 54.0 9.0 4.0 -75.0 8.0
-effect sauropod shot 0 381 28255 9 3 5.0 2.0
-effect sauropod shot 1 391 28255 7 5 4.0 3.0
-effect sauropod shot 2 399 28255 7 7 4.0 4.0
-effect sauropod shot 3 407 28255 5 7 3.0 4.0
-effect sauropod shot 4 413 28255 3 9 2.0 5.0
-effect sauropod shot 5 417 28255 5 7 3.0 4.0
-effect sauropod shot 6 423 28255 7 7 4.0 4.0
-effect sauropod shot 7 431 28255 7 5 4.0 3.0
-effect sauropod shot 8 439 28255 9 3 5.0 2.0
-effect sauropod shot 9 449 28255 7 5 4.0 3.0
-effect sauropod shot 10 457 28255 7 7 4.0 4.0
-effect sauropod shot 11 465 28255 5 7 3.0 4.0
-effect sauropod shot 12 471 28255 3 9 2.0 5.0
-effect sauropod shot 13 475 28255 5 7 3.0 4.0
-effect sauropod shot 14 481 28255 7 7 4.0 4.0
-effect sauropod shot 15 489 28255 7 5 4.0 3.0
-effect sauropod hit 0 497 28255 5 5 3.0 15.0
-effect sauropod hit 1 503 28255 5 5 3.0 15.0
-icon sauropod ground 509 28255 48 48
-prop patch 558 28255 28 30 14.0 31.0
+frame sauropod NE work 0 555 25952 108 107 61.0 104.0 2.0 -8.0 -29.0 30.0
+frame sauropod NE work 1 664 25952 117 100 61.0 97.0 2.0 -8.0 -29.0 30.0
+frame sauropod NE work 2 782 25952 125 91 61.0 88.0 2.0 -8.0 -29.0 30.0
+frame sauropod NE work 3 0 26060 125 80 61.0 77.0 2.0 -8.0 -29.0 29.0
+frame sauropod NE work 4 126 26060 126 76 60.0 73.0 2.0 -8.0 -28.0 28.0
+frame sauropod NE work 5 253 26060 124 69 60.0 66.0 2.0 -8.0 -27.0 26.0
+frame sauropod NE work 6 378 26060 121 64 59.0 61.0 2.0 -8.0 -26.0 0.0
+frame sauropod NE work 7 500 26060 122 64 59.0 61.0 2.0 -8.0 -26.0 0.0
+frame sauropod NE work 8 623 26060 125 66 60.0 63.0 2.0 -8.0 -27.0 26.0
+frame sauropod NE work 9 749 26060 131 71 61.0 68.0 2.0 -8.0 -27.0 26.0
+frame sauropod NE work 10 881 26060 129 68 60.0 65.0 2.0 -8.0 -27.0 26.0
+frame sauropod NE work 11 0 26141 123 64 60.0 61.0 2.0 -8.0 -26.0 0.0
+frame sauropod NE work 12 124 26141 123 66 60.0 63.0 2.0 -8.0 -27.0 26.0
+frame sauropod NE work 13 248 26141 126 71 61.0 68.0 2.0 -8.0 -27.0 26.0
+frame sauropod NE work 14 375 26141 126 78 62.0 75.0 2.0 0.0 -29.0 29.0
+frame sauropod NE work 15 502 26141 125 89 62.0 86.0 2.0 0.0 -29.0 30.0
+frame sauropod NE work 16 628 26141 120 99 62.0 96.0 2.0 0.0 -29.0 30.0
+frame sauropod NE work 17 749 26141 111 105 61.0 102.0 2.0 -8.0 -29.0 30.0
+frame sauropod N work 0 861 26141 65 95 32.0 95.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N work 1 927 26141 65 90 32.0 90.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N work 2 0 26247 65 80 32.0 80.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N work 3 66 26247 65 69 32.0 69.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N work 4 132 26247 65 64 32.0 64.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N work 5 198 26247 65 60 32.0 60.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N work 6 264 26247 65 59 32.0 59.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N work 7 330 26247 65 59 32.0 59.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N work 8 396 26247 65 59 32.0 59.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N work 9 462 26247 65 61 32.0 61.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N work 10 528 26247 65 60 32.0 60.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N work 11 594 26247 65 58 32.0 58.0 -1.0 -1.0 -21.0 18.0
+frame sauropod N work 12 660 26247 65 59 32.0 59.0 -1.0 -1.0 -21.0 18.0
+frame sauropod N work 13 726 26247 65 60 32.0 60.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N work 14 792 26247 65 66 32.0 66.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N work 15 858 26247 65 76 32.0 76.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N work 16 924 26247 65 87 32.0 87.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N work 17 0 26335 65 94 32.0 94.0 -1.0 -1.0 -20.0 18.0
+frame sauropod NW work 0 66 26335 108 107 46.0 104.0 -8.0 2.0 -30.0 29.0
+frame sauropod NW work 1 175 26335 117 100 55.0 97.0 -8.0 2.0 -30.0 29.0
+frame sauropod NW work 2 293 26335 125 91 63.0 88.0 -8.0 2.0 -30.0 29.0
+frame sauropod NW work 3 419 26335 125 80 63.0 77.0 -8.0 2.0 -29.0 29.0
+frame sauropod NW work 4 545 26335 126 76 65.0 73.0 -8.0 2.0 -28.0 28.0
+frame sauropod NW work 5 672 26335 124 69 63.0 66.0 -8.0 2.0 -26.0 27.0
+frame sauropod NW work 6 797 26335 121 64 61.0 61.0 -8.0 2.0 0.0 26.0
+frame sauropod NW work 7 0 26443 122 64 62.0 61.0 -8.0 2.0 0.0 26.0
+frame sauropod NW work 8 123 26443 125 66 64.0 63.0 -8.0 2.0 -26.0 27.0
+frame sauropod NW work 9 249 26443 131 71 69.0 68.0 -8.0 2.0 -26.0 27.0
+frame sauropod NW work 10 381 26443 129 68 68.0 65.0 -8.0 2.0 -26.0 27.0
+frame sauropod NW work 11 511 26443 123 64 62.0 61.0 -8.0 2.0 0.0 26.0
+frame sauropod NW work 12 635 26443 123 66 62.0 63.0 -8.0 2.0 -26.0 27.0
+frame sauropod NW work 13 759 26443 126 71 64.0 68.0 -8.0 2.0 -26.0 27.0
+frame sauropod NW work 14 886 26443 126 78 63.0 75.0 -8.0 2.0 -29.0 29.0
+frame sauropod NW work 15 0 26522 125 89 62.0 86.0 -8.0 2.0 -30.0 29.0
+frame sauropod NW work 16 126 26522 120 99 57.0 96.0 -8.0 2.0 -30.0 29.0
+frame sauropod NW work 17 247 26522 111 105 49.0 102.0 -8.0 2.0 -30.0 29.0
+frame sauropod W work 0 359 26522 123 103 60.0 105.0 -3.0 -5.0 -30.0 27.0
+frame sauropod W work 1 483 26522 134 93 71.0 95.0 -3.0 -5.0 -30.0 27.0
+frame sauropod W work 2 618 26522 144 81 81.0 83.0 -3.0 -5.0 -30.0 26.0
+frame sauropod W work 3 763 26522 143 68 80.0 70.0 -3.0 -5.0 -27.0 26.0
+frame sauropod W work 4 0 26628 143 64 81.0 66.0 -3.0 -5.0 -25.0 26.0
+frame sauropod W work 5 144 26628 136 62 75.0 64.0 -3.0 -5.0 -25.0 26.0
+frame sauropod W work 6 281 26628 129 62 69.0 64.0 -3.0 -5.0 -68.0 26.0
+frame sauropod W work 7 411 26628 129 63 69.0 65.0 -3.0 -5.0 -69.0 26.0
+frame sauropod W work 8 541 26628 134 62 72.0 64.0 -3.0 -5.0 -25.0 26.0
+frame sauropod W work 9 676 26628 143 61 80.0 63.0 -3.0 -5.0 -25.0 26.0
+frame sauropod W work 10 820 26628 139 59 77.0 61.0 -3.0 -5.0 -25.0 26.0
+frame sauropod W work 11 0 26693 130 55 69.0 57.0 -3.0 -5.0 -68.0 26.0
+frame sauropod W work 12 131 26693 133 57 71.0 59.0 -3.0 -5.0 -25.0 26.0
+frame sauropod W work 13 265 26693 140 61 77.0 63.0 -3.0 -5.0 -25.0 26.0
+frame sauropod W work 14 406 26693 144 66 80.0 68.0 -3.0 -5.0 -27.0 26.0
+frame sauropod W work 15 551 26693 144 77 80.0 79.0 -3.0 -5.0 -29.0 26.0
+frame sauropod W work 16 696 26693 137 91 73.0 93.0 -3.0 -5.0 -30.0 27.0
+frame sauropod W work 17 834 26693 126 100 63.0 102.0 -3.0 -5.0 -30.0 27.0
+frame sauropod SW work 0 0 26794 104 105 52.0 105.0 -1.0 -1.0 -30.0 29.0
+frame sauropod SW work 1 105 26794 112 94 60.0 94.0 -1.0 -1.0 -30.0 28.0
+frame sauropod SW work 2 218 26794 121 81 69.0 81.0 -1.0 -1.0 -30.0 26.0
+frame sauropod SW work 3 340 26794 122 73 70.0 73.0 -1.0 -1.0 -30.0 1.0
+frame sauropod SW work 4 463 26794 124 72 73.0 72.0 -1.0 -1.0 -30.0 1.0
+frame sauropod SW work 5 588 26794 119 69 68.0 69.0 -1.0 -1.0 -62.0 4.0
+frame sauropod SW work 6 708 26794 114 74 64.0 68.0 5.0 -1.0 -64.0 0.0
+frame sauropod SW work 7 823 26794 115 73 65.0 68.0 4.0 -1.0 -65.0 0.0
+frame sauropod SW work 8 0 26900 120 70 69.0 70.0 -1.0 -1.0 -69.0 4.0
+frame sauropod SW work 9 121 26900 127 71 75.0 71.0 -1.0 -1.0 -30.0 1.0
+frame sauropod SW work 10 249 26900 124 70 73.0 70.0 -1.0 -1.0 -30.0 1.0
+frame sauropod SW work 11 374 26900 117 72 66.0 67.0 4.0 -1.0 -66.0 0.0
+frame sauropod SW work 12 492 26900 118 69 67.0 69.0 -1.0 -1.0 -66.0 4.0
+frame sauropod SW work 13 611 26900 122 71 70.0 71.0 -1.0 -1.0 -30.0 1.0
+frame sauropod SW work 14 734 26900 124 73 71.0 73.0 -1.0 -1.0 -30.0 1.0
+frame sauropod SW work 15 859 26900 122 77 69.0 77.0 -1.0 -1.0 -30.0 1.0
+frame sauropod SW work 16 0 26978 114 92 61.0 92.0 -1.0 -1.0 -30.0 28.0
+frame sauropod SW work 17 115 26978 107 102 55.0 102.0 -1.0 -1.0 -30.0 29.0
+frame sauropod S death 0 223 26978 64 108 32.0 108.0 -1.0 -1.0 -19.0 19.0
+frame sauropod S death 1 288 26978 64 111 32.0 111.0 -1.0 -1.0 -19.0 19.0
+frame sauropod S death 2 353 26978 64 111 32.0 111.0 -1.0 -1.0 -19.0 19.0
+frame sauropod S death 3 418 26978 64 108 33.0 106.0 1.0 1.0 -20.0 20.0
+frame sauropod S death 4 483 26978 64 103 34.0 99.0 2.0 3.0 -23.0 22.0
+frame sauropod S death 5 548 26978 64 95 35.0 89.0 2.0 5.0 -35.0 28.0
+frame sauropod S death 6 613 26978 68 79 40.0 72.0 1.0 6.0 -36.0 27.0
+frame sauropod S death 7 682 26978 82 69 54.0 62.0 1.0 6.0 -24.0 24.0
+frame sauropod S death 8 765 26978 87 65 59.0 58.0 1.0 6.0 -35.0 26.0
+frame sauropod S death 9 853 26978 87 62 59.0 55.0 1.0 6.0 -35.0 26.0
+frame sauropod S death 10 0 27090 84 63 56.0 55.0 7.0 6.0 -56.0 25.0
+frame sauropod S death 11 85 27090 85 62 57.0 55.0 4.0 6.0 -57.0 26.0
+frame sauropod S death 12 171 27090 84 63 56.0 55.0 7.0 6.0 -56.0 25.0
+frame sauropod SE death 0 256 27090 102 108 51.0 108.0 -1.0 -1.0 -29.0 30.0
+frame sauropod SE death 1 359 27090 99 111 53.0 111.0 -1.0 -1.0 -29.0 30.0
+frame sauropod SE death 2 459 27090 98 113 54.0 113.0 -2.0 -1.0 -29.0 30.0
+frame sauropod SE death 3 558 27090 100 108 53.0 108.0 -3.0 -1.0 -30.0 31.0
+frame sauropod SE death 4 659 27090 103 101 52.0 99.0 -1.0 1.0 -32.0 32.0
+frame sauropod SE death 5 763 27090 112 87 52.0 83.0 -1.0 3.0 -22.0 33.0
+frame sauropod SE death 6 876 27090 122 71 51.0 65.0 5.0 3.0 -21.0 33.0
+frame sauropod SE death 7 0 27204 126 61 51.0 57.0 2.0 3.0 -17.0 33.0
+frame sauropod SE death 8 127 27204 129 60 50.0 56.0 3.0 3.0 -18.0 33.0
+frame sauropod SE death 9 257 27204 127 59 50.0 54.0 4.0 3.0 -18.0 76.0
+frame sauropod SE death 10 385 27204 126 64 50.0 54.0 4.0 9.0 -8.0 75.0
+frame sauropod SE death 11 512 27204 126 59 50.0 54.0 4.0 4.0 -18.0 75.0
+frame sauropod SE death 12 639 27204 126 64 50.0 54.0 4.0 9.0 -8.0 75.0
+frame sauropod E death 0 766 27204 120 106 62.0 108.0 -5.0 -3.0 -27.0 31.0
+frame sauropod E death 1 887 27204 115 108 65.0 110.0 -5.0 -3.0 -27.0 30.0
+frame sauropod E death 2 0 27313 114 109 66.0 112.0 -5.0 -4.0 -27.0 30.0
+frame sauropod E death 3 115 27313 117 104 65.0 107.0 -4.0 -4.0 -29.0 31.0
+frame sauropod E death 4 233 27313 121 97 64.0 98.0 -3.0 -2.0 -30.0 33.0
+frame sauropod E death 5 355 27313 131 84 63.0 83.0 -3.0 0.0 -52.0 33.0
+frame sauropod E death 6 487 27313 143 73 61.0 67.0 2.0 5.0 -34.0 36.0
+frame sauropod E death 7 631 27313 146 57 61.0 54.0 -1.0 2.0 -34.0 36.0
+frame sauropod E death 8 778 27313 147 49 60.0 45.0 0.0 3.0 -32.0 36.0
+frame sauropod E death 9 0 27423 147 48 60.0 43.0 1.0 4.0 -31.0 36.0
+frame sauropod E death 10 148 27423 147 48 60.0 43.0 1.0 4.0 -31.0 85.0
+frame sauropod E death 11 296 27423 147 48 60.0 43.0 1.0 4.0 -31.0 82.0
+frame sauropod E death 12 444 27423 147 48 60.0 43.0 1.0 4.0 -51.0 85.0
+frame sauropod NE death 0 592 27423 106 109 61.0 106.0 2.0 0.0 -28.0 30.0
+frame sauropod NE death 1 699 27423 101 110 63.0 107.0 2.0 1.0 -29.0 30.0
+frame sauropod NE death 2 801 27423 99 111 64.0 108.0 2.0 1.0 -29.0 30.0
+frame sauropod NE death 3 901 27423 103 109 63.0 104.0 4.0 1.0 -30.0 31.0
+frame sauropod NE death 4 0 27535 107 101 62.0 96.0 4.0 -6.0 -56.0 33.0
+frame sauropod NE death 5 108 27535 115 90 62.0 84.0 5.0 0.0 -59.0 35.0
+frame sauropod NE death 6 224 27535 126 78 61.0 72.0 5.0 4.0 -55.0 38.0
+frame sauropod NE death 7 351 27535 129 70 61.0 64.0 5.0 1.0 -46.0 36.0
+frame sauropod NE death 8 481 27535 132 60 60.0 54.0 5.0 2.0 -52.0 34.0
+frame sauropod NE death 9 614 27535 137 52 60.0 46.0 5.0 3.0 -57.0 33.0
+frame sauropod NE death 10 752 27535 142 53 60.0 46.0 6.0 3.0 -58.0 31.0
+frame sauropod NE death 11 0 27637 141 54 60.0 46.0 7.0 3.0 -58.0 29.0
+frame sauropod NE death 12 142 27637 142 55 60.0 46.0 8.0 3.0 -58.0 25.0
+frame sauropod N death 0 285 27637 65 96 32.0 96.0 -2.0 -1.0 -22.0 18.0
+frame sauropod N death 1 351 27637 65 95 32.0 95.0 -1.0 -1.0 -20.0 18.0
+frame sauropod N death 2 417 27637 65 95 32.0 95.0 -1.0 -1.0 -21.0 18.0
+frame sauropod N death 3 483 27637 65 92 33.0 90.0 1.0 1.0 -24.0 19.0
+frame sauropod N death 4 549 27637 65 88 34.0 85.0 2.0 2.0 -26.0 21.0
+frame sauropod N death 5 615 27637 65 82 35.0 78.0 3.0 2.0 -27.0 22.0
+frame sauropod N death 6 681 27637 65 80 36.0 73.0 6.0 6.0 -25.0 23.0
+frame sauropod N death 7 747 27637 77 74 48.0 70.0 3.0 3.0 -25.0 23.0
+frame sauropod N death 8 825 27637 85 65 56.0 61.0 3.0 3.0 -25.0 23.0
+frame sauropod N death 9 911 27637 88 59 59.0 54.0 4.0 4.0 -27.0 23.0
+frame sauropod N death 10 0 27734 89 57 60.0 52.0 4.0 4.0 -27.0 23.0
+frame sauropod N death 11 90 27734 89 57 60.0 52.0 4.0 4.0 -28.0 23.0
+frame sauropod N death 12 180 27734 89 57 60.0 52.0 4.0 4.0 -28.0 23.0
+frame sauropod NW death 0 270 27734 106 109 44.0 106.0 -8.0 2.0 -30.0 28.0
+frame sauropod NW death 1 377 27734 101 110 37.0 107.0 0.0 2.0 -30.0 29.0
+frame sauropod NW death 2 479 27734 99 111 34.0 108.0 1.0 2.0 -30.0 29.0
+frame sauropod NW death 3 579 27734 103 109 39.0 104.0 -10.0 4.0 -31.0 30.0
+frame sauropod NW death 4 683 27734 107 101 44.0 96.0 -6.0 4.0 -33.0 56.0
+frame sauropod NW death 5 791 27734 115 90 52.0 84.0 0.0 5.0 -35.0 59.0
+frame sauropod NW death 6 0 27846 126 78 64.0 72.0 4.0 5.0 -38.0 55.0
+frame sauropod NW death 7 127 27846 129 70 67.0 64.0 1.0 5.0 -36.0 46.0
+frame sauropod NW death 8 257 27846 132 60 71.0 54.0 2.0 5.0 -34.0 52.0
+frame sauropod NW death 9 390 27846 137 52 76.0 46.0 3.0 5.0 -33.0 57.0
+frame sauropod NW death 10 528 27846 142 53 81.0 46.0 3.0 6.0 -31.0 58.0
+frame sauropod NW death 11 671 27846 141 54 80.0 46.0 3.0 7.0 -29.0 58.0
+frame sauropod NW death 12 813 27846 142 55 81.0 46.0 3.0 8.0 -25.0 58.0
+frame sauropod W death 0 0 27925 120 106 57.0 108.0 -3.0 -5.0 -31.0 27.0
+frame sauropod W death 1 121 27925 115 108 49.0 110.0 -3.0 -5.0 -30.0 27.0
+frame sauropod W death 2 237 27925 114 109 47.0 112.0 -4.0 -5.0 -30.0 27.0
+frame sauropod W death 3 352 27925 117 104 51.0 107.0 -4.0 -4.0 -31.0 29.0
+frame sauropod W death 4 470 27925 121 97 56.0 98.0 -2.0 -3.0 -33.0 30.0
+frame sauropod W death 5 592 27925 131 84 67.0 83.0 0.0 -3.0 -33.0 52.0
+frame sauropod W death 6 724 27925 143 73 81.0 67.0 5.0 2.0 -36.0 34.0
+frame sauropod W death 7 868 27925 146 57 84.0 54.0 2.0 -1.0 -36.0 34.0
+frame sauropod W death 8 0 28035 147 49 86.0 45.0 3.0 0.0 -36.0 32.0
+frame sauropod W death 9 148 28035 147 48 86.0 43.0 4.0 1.0 -36.0 31.0
+frame sauropod W death 10 296 28035 147 48 86.0 43.0 4.0 2.0 -85.0 31.0
+frame sauropod W death 11 444 28035 147 48 86.0 43.0 4.0 2.0 -82.0 31.0
+frame sauropod W death 12 592 28035 147 48 86.0 43.0 4.0 2.0 -85.0 51.0
+frame sauropod SW death 0 740 28035 102 108 50.0 108.0 -1.0 -1.0 -30.0 29.0
+frame sauropod SW death 1 843 28035 99 111 45.0 111.0 -1.0 -1.0 -30.0 29.0
+frame sauropod SW death 2 0 28147 98 113 43.0 113.0 -1.0 -1.0 -30.0 29.0
+frame sauropod SW death 3 99 28147 100 108 46.0 108.0 -1.0 -2.0 -31.0 30.0
+frame sauropod SW death 4 200 28147 103 101 50.0 99.0 1.0 0.0 -32.0 32.0
+frame sauropod SW death 5 304 28147 112 87 59.0 83.0 3.0 -1.0 -33.0 22.0
+frame sauropod SW death 6 417 28147 122 71 70.0 65.0 3.0 5.0 -33.0 21.0
+frame sauropod SW death 7 540 28147 126 61 74.0 57.0 3.0 2.0 -33.0 17.0
+frame sauropod SW death 8 667 28147 129 60 78.0 56.0 3.0 3.0 -33.0 18.0
+frame sauropod SW death 9 797 28147 127 59 76.0 54.0 3.0 4.0 -76.0 18.0
+frame sauropod SW death 10 0 28261 126 64 75.0 54.0 9.0 4.0 -75.0 8.0
+frame sauropod SW death 11 127 28261 126 59 75.0 54.0 4.0 4.0 -75.0 18.0
+frame sauropod SW death 12 254 28261 126 64 75.0 54.0 9.0 4.0 -75.0 8.0
+effect sauropod shot 0 381 28261 9 3 5.0 2.0
+effect sauropod shot 1 391 28261 7 5 4.0 3.0
+effect sauropod shot 2 399 28261 7 7 4.0 4.0
+effect sauropod shot 3 407 28261 5 7 3.0 4.0
+effect sauropod shot 4 413 28261 3 9 2.0 5.0
+effect sauropod shot 5 417 28261 5 7 3.0 4.0
+effect sauropod shot 6 423 28261 7 7 4.0 4.0
+effect sauropod shot 7 431 28261 7 5 4.0 3.0
+effect sauropod shot 8 439 28261 9 3 5.0 2.0
+effect sauropod shot 9 449 28261 7 5 4.0 3.0
+effect sauropod shot 10 457 28261 7 7 4.0 4.0
+effect sauropod shot 11 465 28261 5 7 3.0 4.0
+effect sauropod shot 12 471 28261 3 9 2.0 5.0
+effect sauropod shot 13 475 28261 5 7 3.0 4.0
+effect sauropod shot 14 481 28261 7 7 4.0 4.0
+effect sauropod shot 15 489 28261 7 5 4.0 3.0
+effect sauropod hit 0 497 28261 5 5 3.0 15.0
+effect sauropod hit 1 503 28261 5 5 3.0 15.0
+icon sauropod ground 509 28261 48 48
+prop patch 558 28261 28 30 14.0 31.0

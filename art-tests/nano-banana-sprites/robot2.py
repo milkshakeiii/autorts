@@ -80,7 +80,8 @@ VIEW = ("Seen from a high three-quarter overhead view, 1-pixel dark outline. One
 # across, and the raptor's about 45 or 90 (raptor.py GRID).
 ROUNDS = {"w32": ("32x32", f"{WALKER} {POSE} {STYLE} {VIEW}")}
 # Masters mixels.py read on the wrong pixel, cut on the one read by eye instead (Claude's read).
-PIXEL: dict[str, float] = {}
+# fg_3, fs_1 and fs_2 were read on a pixel of 4 (232 px across); their drawings sit on 10.1 like the rest.
+PIXEL: dict[str, float] = {"fg_3": 10.1, "fs_1": 10.1, "fs_2": 10.1}
 # The other units, standing facing south-east, for size: (label, unit, set, row key).
 REFS = [("2x2 raptor", "raptor", "dinosaurs", "stand"), ("2x2 beetle", "beetle2", "beetles", "stand"),
         ("1x1 ostrich", "ostrich", "dinosaurs", "stand")]
@@ -227,14 +228,81 @@ TURN_TEXTS = {"wh": ("A small yellow drag-racing buggy that is a folded robot: a
 STANCE_WH = TURNS / "stance_wh"
 
 
+# Henry, of it: "Turn mostly worked, just north is probably not north enough." So north is drawn again by Nano Banana
+# (NORTH_OF), given the turn's straight south as image 1 and its north as image 2 for its back, each at x10 on
+# magenta, as the walking form's front view was (front_of); then cut by mixels.py, its colours snapped to the turn's
+# (snap_wh), and put on the turn's canvas with its wheels where north's stand (place_wh).
+NORTH_OF = ("Crisp 16-bit pixel art game sprite on a flat magenta background: image 1 is a small yellow drag-racing "
+            "buggy seen from the front, from above; image 2 is the same buggy seen from behind, turned a little to one "
+            "side. Draw the exact same buggy, at the same size, with the same colours, pixel size and 1-pixel dark "
+            "outline, seen from straight behind, facing exactly away from the viewer: its back end toward the viewer, "
+            "its two big treaded rear wheels at the bottom left and bottom right, the same size as each other, its "
+            "narrow nose with the two small front wheels pointing straight up the picture, the blue stripe running "
+            "straight up its middle. Symmetrical left to right, facing exactly north, seen from a high three-quarter "
+            "overhead view. One vehicle, nothing else: no shadow, no ground, no text.")
+
+
+def x10(src: Path, out: Path) -> Path:
+    """A 96 px picture at x10 on magenta, for Nano Banana."""
+    im = Image.open(src).convert("RGBA")
+    bg = Image.new("RGBA", im.size, (255, 0, 255, 255))
+    bg.alpha_composite(im)
+    bg.convert("RGB").resize((im.width * 10, im.height * 10), Image.NEAREST).save(out)
+    return out
+
+
+def north_of(n: int) -> None:
+    """Nano Banana draws n norths of the buggy (NORTH_OF): raw/robot2/whn_<i>.png, cut by cut_one."""
+    import gen
+    ins = [x10(TURNS / "rotate_wh_3" / "south.png", RAW / "wh_south_x10.png"),
+           x10(TURNS / "rotate_wh_3" / "north.png", RAW / "wh_north_x10.png")]
+    for _ in range(n):
+        i = 1
+        while list(RAW.glob(f"whn_{i}.*")):
+            i += 1
+        gen.generate(NORTH_OF, RAW / f"whn_{i}.png", inputs=ins, tag=f"robot2_whn_{i}")
+        cut_one(f"whn_{i}")
+
+
+# Of three (Claude's measure and read), whn_1, whn_2 and whn_3 face straight away at 1.00, 0.98 and 1.00, against the
+# turn's north at 0.75; whn_3 runs long (74 px tall, against south's 56) and whn_2 wide. So whn_1 (Claude's pick, 64x67),
+# its colours snapped to the turn's, on the turn's canvas, its wheels on the line and its middle where north's are.
+NORTH_USE = "whn_1"
+
+
+def place_wh() -> Path:
+    """work/robot2/<NORTH_USE>_placed.png: the redrawn north snapped to the colours of the buggy's turn and placed on
+    its 96 px canvas, its bottom and its middle where the turn's north has them."""
+    import numpy as np
+    pal = np.unique(np.concatenate([(lambda a: a[a[..., 3] > 128][:, :3])(
+        np.asarray(Image.open(TURNS / "rotate_wh_3" / f"{d}.png").convert("RGBA")))
+        for d in ("south", "south-east", "east", "north-east", "north")]), axis=0).astype(int)
+    im = Image.open(OUT / f"{NORTH_USE}.png").convert("RGBA")
+    im = im.crop(im.getbbox())
+    a = np.asarray(im).copy()
+    m = a[..., 3] > 128
+    px = a[m][:, :3].astype(int)
+    a[..., :3][m] = pal[((px[:, None, :] - pal[None, :, :]) ** 2).sum(-1).argmin(1)]
+    a[..., 3] = np.where(m, 255, 0)
+    old = Image.open(TURNS / "rotate_wh_3" / "north.png").convert("RGBA")
+    x0, y0, x1, y1 = old.getbbox()
+    canvas = Image.new("RGBA", old.size, (0, 0, 0, 0))
+    canvas.paste(Image.fromarray(a), (round((x0 + x1) / 2 - im.width / 2), y1 - im.height))
+    path = OUT / f"{NORTH_USE}_placed.png"
+    canvas.save(path)
+    print(path, "snapped to", len(pal), "colours")
+    return path
+
+
 def stance_wh() -> None:
     """The wheeled form's eight standing pictures in use: raw/pixellab/robot2/stance_wh/<facing>.png, the turn's east
-    side and its mirror."""
+    side and its mirror, north redrawn (place_wh)."""
     from side_masters import DIRS8
     STANCE_WH.mkdir(parents=True, exist_ok=True)
     for d in DIRS8:
         if d not in MIRROR:
-            Image.open(TURNS / "rotate_wh_3" / f"{d}.png").convert("RGBA").save(STANCE_WH / f"{d}.png")
+            src = OUT / f"{NORTH_USE}_placed.png" if d == "north" else TURNS / "rotate_wh_3" / f"{d}.png"
+            Image.open(src).convert("RGBA").save(STANCE_WH / f"{d}.png")
     for d, src in MIRROR.items():
         Image.open(STANCE_WH / f"{src}.png").transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(STANCE_WH / f"{d}.png")
     print("saved", STANCE_WH)
@@ -339,7 +407,7 @@ def sheet_turn(attempt: str = "") -> None:
     font, small_font = ImageFont.truetype("arial.ttf", 18), ImageFont.truetype("arial.ttf", 16)
     d.text((10, 8), (f"2x2 robot, walking: the standing pictures in use, x{S}: N and NE edited, the west mirrored."
                      if attempt == "stance" else
-                     f"2x2 robot, wheeled: PixelLab's turn from wh_3 in use, x{S}, the west side the east mirrored."
+                     f"2x2 robot, wheeled: wh_3's turn in use, x{S}: north redrawn, the west side the east mirrored."
                      if attempt == "whs" else
                      f"2x2 robot, {'wheeled' if attempt in ('wh', 'whs') else 'walking'}: PixelLab's turn from {src}, "
                      f"given as facing {facing}, x{S}."),
@@ -709,6 +777,52 @@ FOLD_X = ("Seen from above it makes a big X, like the four arms of a drone: its 
           "its body. Its boxy yellow cab body, with the blue stripe across it and its small head with the dark visor, "
           "sits in the middle of the X. Hovering in the air. One machine, nothing else: no shadow, no ground, no text.")
 FORMS["fx"] = FORM_HEAD + "its flying form: a quadcopter drone flying toward the lower right. " + FOLD_X
+# Henry, of those: "As for fx 1 it's just the consistency of the tires again. And maybe we should make the tires glow?
+# Otherwise I can't quite picture how they're producing lift". Asked the glow's colour, of Claude's options: "Team
+# colour" (a ring of the stripe's blue in each rotor's rim, so it changes with the player's team colour). So fx_1 is
+# edited by Nano Banana with the standing picture as image 2 for its tyres (fg, Claude's text): the front rotors its
+# small smooth forearm tyres, the back ones its big treaded leg tyres, all four flat and glowing the stripe's pure blue.
+FORMS["fg"] = ("Crisp 16-bit pixel art game sprite on a flat magenta background: image 1 is a yellow robot flying as a "
+               "quadcopter, its four limbs stretched out in an X with a tyre lying flat at the end of each; image 2 is "
+               "the same robot standing, with its two small smooth tyres on its forearms and its two big treaded tyres "
+               "on its lower legs. Redraw image 1 exactly, at the same size, with the same body, limbs, colours, pixel "
+               "size and 1-pixel dark outline, flying toward the lower right, changing only its four tyres so they "
+               "match image 2: the two front rotors, at the ends of its arms, are its small smooth tyres, smooth dark "
+               "grey rubber with no tread, about two-thirds the size of the back ones; the two back rotors, at the "
+               "ends of its legs, are its big treaded tyres, all four lying flat and level. Each rotor glows: a ring "
+               "of bright saturated pure blue light, the same blue as the stripe across its chest, shining from inside "
+               "its rim. No spin marks and no other glow colours. One machine, nothing else: no shadow, no ground, no "
+               "text.")
+FORM_INPUTS["fg"] = [next(RAW.glob("fx_1.*"), RAW / "fx_1.png"), FORM_INPUT]
+# Of four (Claude's read): fg_1, fg_2 and fg_4 smooth the front rotors and tread the back ones, each ringed in a bright
+# cyan-blue, lighter than the stripe; fg_3 came out on a finer grid (232x165). But in each the front rotor at the
+# bottom of the picture, at the end of its right arm, stays as big as the back ones. So fg_1 is edited once more for
+# that tyre alone (fs).
+FORMS["fs"] = ("Crisp 16-bit pixel art game sprite on a flat magenta background: image 1 is a yellow robot flying as a "
+               "quadcopter, four glowing tyres lying flat at the ends of its four limbs. Redraw image 1 exactly, at the "
+               "same size, with the same body, limbs, colours, pixel size and 1-pixel dark outline, changing only the "
+               "tyre at the bottom of the picture, held at the end of its right arm: make it smaller, the same size as "
+               "the small tyre at the end of its other arm on the right of the picture, smooth with no tread, lying "
+               "flat with the same glowing blue ring. Keep the other three tyres exactly as they are. One machine, "
+               "nothing else: no shadow, no ground, no text.")
+FORM_INPUTS["fs"] = [next(RAW.glob("fg_1.*"), RAW / "fg_1.png")]
+# All three made that tyre smaller, fs_1 and fs_2 about the size of the other front one (Claude's read). Their glow is
+# one cyan, (37, 231, 246), which the team mask doesn't take (check.team_mask: its green is too near its blue), so it
+# wouldn't change with the player's team colour as Henry asked. So it's set to GLOW (glow_team, a script effect): the
+# stripe's blue brightened, light enough to read as light and blue enough for the team mask.
+GLOW = (72, 152, 255)
+
+
+def glow_team(stem: str) -> None:
+    """work/robot2/<stem>_team.png: a glowing flier with its cyan glow set to GLOW, so the team mask takes it."""
+    import numpy as np
+    from check import team_mask
+    a = np.asarray(Image.open(OUT / f"{stem}.png").convert("RGBA")).copy()
+    rgb = a[..., :3].astype(int)
+    cyan = (a[..., 3] > 128) & (rgb[..., 1] > 180) & (rgb[..., 2] > 180) & (rgb[..., 0] < 120)
+    a[..., :3][cyan] = GLOW
+    Image.fromarray(a).save(OUT / f"{stem}_team.png")
+    print(stem, int(cyan.sum()), "glow pixels; in the team mask now:", int((team_mask(a) & cyan).sum()))
 
 
 def form_of(kind: str, n: int) -> None:
@@ -729,6 +843,40 @@ def form_of(kind: str, n: int) -> None:
         gen.generate(FORMS[kind], RAW / f"{kind}_{i}.png", inputs=FORM_INPUTS.get(kind, [FORM_INPUT]),
                      tag=f"robot2_{kind}_{i}")
         cut_one(f"{kind}_{i}")
+
+
+def sheet_flier() -> Path:
+    """previews/robot2_flier.png: the walking form standing south-east, fx_1, then its edits towards Henry's notes:
+    fg_1 (its tyres matched to the standing picture's and glowing), fs (the front rotor at the bottom made smaller) and
+    fs with the glow set to the team colour, as drawn, x3, each labelled."""
+    S = 3
+    walk = Image.open(STANCE / "south-east.png").convert("RGBA")
+    cells = [("walking, south-east", "", walk.crop(walk.getbbox()))]
+    notes = {"fx_1": "Henry: tyres not consistent; glow?", "fg_1": "tyres matched, cyan glow",
+             "fs_1": "bottom front rotor smaller", "fs_1_team": "glow set to the team blue (Claude's pick)",
+             "fs_2_team": "glow set to the team blue", "fs_3_team": "glow set to the team blue"}
+    for s, n in notes.items():
+        im = Image.open(OUT / f"{s}.png").convert("RGBA")
+        cells.append((s, n, im.crop(im.getbbox())))
+    cw = max(im.width for *_, im in cells) * S + 30
+    ch = max(im.height for *_, im in cells) * S + 64
+    per = 4
+    rows = -(-len(cells) // per)
+    out = Image.new("RGBA", (per * cw + 20, 50 + rows * ch), (60, 60, 70, 255))
+    d = ImageDraw.Draw(out)
+    font, small = ImageFont.truetype("arial.ttf", 20), ImageFont.truetype("arial.ttf", 16)
+    d.text((10, 12), f"The 2x2 robot's flying form: fx_1 and its edits, as drawn, x{S}.", fill="white", font=font)
+    for k, (s, n, im) in enumerate(cells):
+        X, Y = 10 + (k % per) * cw, 50 + (k // per) * ch
+        d.rectangle((X, Y, X + cw - 10, Y + ch - 6), fill=GROUND)
+        d.text((X + 6, Y + 4), f"{s}: {im.width}x{im.height}", fill="white", font=small)
+        d.text((X + 6, Y + 24), n, fill=(255, 230, 0), font=small)
+        out.alpha_composite(im.resize((im.width * S, im.height * S), Image.NEAREST),
+                            (X + (cw - 10 - im.width * S) // 2, Y + ch - 14 - im.height * S))
+    path = HERE / "previews" / "robot2_flier.png"
+    out.save(path)
+    print(path, out.size)
+    return path
 
 
 def sheet_forms(*notes: str) -> Path:
@@ -798,6 +946,10 @@ if __name__ == "__main__":
         snap(*args)
     elif cmd == "flash_sizes":
         flash_sizes(int(args[0]) if args else 0)
+    elif cmd == "north_of":
+        north_of(int(args[0]))
+    elif cmd == "place_wh":
+        place_wh()
     elif cmd == "stance_wh":
         stance_wh()
     elif cmd == "stance":
@@ -806,6 +958,11 @@ if __name__ == "__main__":
         sheet_fix()
     elif cmd == "form_of":
         form_of(args[0], int(args[1]))
+    elif cmd == "glow_team":
+        for s in args:
+            glow_team(s)
+    elif cmd == "sheet_flier":
+        sheet_flier()
     elif cmd == "sheet_forms":
         sheet_forms(*args)
     elif cmd == "front_of":

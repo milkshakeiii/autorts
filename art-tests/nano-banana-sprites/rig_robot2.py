@@ -112,6 +112,14 @@ for s in SIDES:
                    f"{s}_arm_wheel": f"{s}_elbow", f"{s}_hip": "pelvis", f"{s}_knee": f"{s}_hip",
                    f"{s}_foot": f"{s}_knee", f"{s}_leg_wheel": f"{s}_knee"})
 
+# Henry, of the first rigged draw: "i liked the way in the original, the back wheels got big first and then the whole
+# guy kind of balanced on top of them as they went backwards. can you put the wheels in the rig and have them grow
+# first?" So each back wheel (the leg tyre) gets a rim: four joints round its hub, top, front, bottom and back, in the
+# wheel's own upright plane, RIM px out, so the rig carries the wheel's size. The front wheels stay single joints.
+RIM = ("top", "front", "bottom", "back")
+for s in SIDES:
+    PARENT.update({f"{s}_leg_wheel_{r}": f"{s}_leg_wheel" for r in RIM})
+
 # The poses, frame by frame, in px: u forward, v to the robot's left, h up; the left side's (the right's is its
 # mirror). Claude's numbers: standing measured off the south and east pictures, the buggy shaped to its pictures,
 # between them the first draw's moves. Frame 0 stands, 1 crouches, 2 swings its arms up as its legs fold, 3 sits on
@@ -119,8 +127,7 @@ for s in SIDES:
 # the front wheels, 7 is the buggy.
 BODY_KEYS = ("pelvis", "chest", "neck", "head")
 LIMB_KEYS = ("shoulder", "elbow", "hand", "arm_wheel", "hip", "knee", "foot", "leg_wheel")
-POSES = [
-    # pelvis, chest, neck, head; shoulder, elbow, hand, arm_wheel, hip, knee, foot, leg_wheel
+POSES_R1 = [  # the first rig's, which Henry passed and was drawn (raw/.../rig/<facing>)
     [(1, 40), (3, 62), (2, 74), (3, 82),
      (-2, 22, 68), (-3, 23.5, 52), (2, 25.5, 33), (-8, 32, 42), (0, 11, 40), (1, 11, 22), (4, 11, 2), (-6, 22, 11)],
     [(2, 33), (7, 55), (8, 66), (10, 74),
@@ -143,10 +150,40 @@ POSES = [
      (-4, 16, 24), (12, 15, 18), (26, 14, 10), (30, 16, 9), (-20, 10, 20), (-18, 18, 20), (-26, 20, 14),
      (-24, 23.5, 16)],
 ]
+# The second (Claude's numbers, after Henry's note): frame 0 stands; 1 crouches as the back wheels start to grow; 2 the
+# wheels are full size under its hips and it rises onto them, its legs folding to their hubs, its arms going up; 3 it
+# balances on top of them, arms overhead; 4 and 5 the wheels roll back under it as it tips forward, its arms swinging
+# forward and down; 6 its arms reach the front wheels; 7 is the buggy.
+POSES = [
+    POSES_R1[0],
+    [(1, 34), (6, 56), (7, 67), (9, 75),
+     (3, 22, 62), (4, 24, 47), (8, 25, 31), (-2, 31, 39), (1, 11, 34), (6, 12, 20), (3, 12, 3), (-5, 22.5, 12)],
+    [(-2, 36), (1, 58), (1, 69), (2, 77),
+     (-1, 22, 64), (-1, 30, 74), (1, 32, 86), (-4, 36, 80), (-2, 11, 35), (-4, 17, 24), (-4, 20, 16),
+     (-3, 23.5, 15.5)],
+    [(-4, 36), (-2, 58), (-2, 69), (-1, 77),
+     (-4, 21, 65), (-4, 26, 81), (-2, 24, 95), (-6, 30, 93), (-4, 11, 35), (-7, 17, 24), (-9, 20, 16),
+     (-9, 23.5, 15.5)],
+    [(-8, 33), (-3, 53), (-1, 63), (1, 71),
+     (-5, 20, 59), (0, 26, 74), (5, 24, 87), (2, 30, 85), (-9, 11, 32), (-13, 17, 24), (-16, 20, 16),
+     (-16, 23.5, 15.5)],
+    [(-15, 28), (-8, 42), (-3, 44), (3, 42),
+     (-5, 18, 37), (9, 20, 40), (21, 18, 30), (23, 22, 26), (-16, 10, 27), (-19, 17, 22), (-22, 20, 16),
+     (-22, 23.5, 15.5)],
+    [(-19, 23), (-12, 36), (-3, 32), (5, 30),
+     (-4, 16, 26), (11, 15, 19), (25, 14, 11), (29, 16, 10), (-20, 10, 21), (-20, 18, 21), (-24, 20, 16),
+     (-24, 23.5, 15.5)],
+    [(-20, 22), (-12, 34), (-2, 30), (6, 28),
+     (-4, 16, 24), (12, 15, 18), (26, 14, 10), (30, 16, 9), (-20, 10, 20), (-20, 18, 20), (-24, 20, 16),
+     (-24, 23.5, 15.5)],
+]
+# The back wheels' radius, frame by frame: the walking picture's leg tyre to the buggy's back wheel (Claude's
+# numbers, sized by eye to the tyres in the east pictures).
+RIM_R = [8.5, 12.0, 15.5, 15.5, 15.5, 15.5, 15.5, 15.5]
 # How far each part's offset from the rig has gone from the walking picture's (0) to the buggy's (1), frame by frame:
-# each part with its own motion, so it stays on its picture until it moves.
-BLEND = {"body": [0, .1, .2, .45, .6, .8, .95, 1], "arm": [0, .05, .15, .3, .45, .75, .95, 1],
-         "leg": [0, .15, .35, .8, .9, .95, 1, 1]}
+# each part with its own motion, so it stays on its picture until it moves. The legs (and their wheels) go first.
+BLEND = {"body": [0, .1, .2, .35, .5, .75, .95, 1], "arm": [0, .05, .15, .3, .45, .75, .95, 1],
+         "leg": [0, .3, .6, .75, .85, .95, 1, 1]}
 
 
 def skeleton(k: int) -> dict[str, tuple[str | None, float, float, float]]:
@@ -159,6 +196,10 @@ def skeleton(k: int) -> dict[str, tuple[str | None, float, float, float]]:
         for s, sg in (("left", 1.0), ("right", -1.0)):
             n = f"{s}_{key}"
             out[n] = (PARENT[n], float(u), sg * v, float(h))
+            if key == "leg_wheel":
+                r = RIM_R[k]
+                for rim, (du, dh) in zip(RIM, ((0, r), (r, 0), (0, -r), (-r, 0))):
+                    out[f"{n}_{rim}"] = (n, float(u + du), sg * v, float(h + dh))
     return out
 
 
@@ -243,6 +284,10 @@ def _pinned(proj: dict, pn: dict) -> dict[str, tuple[float, float]]:
         if n in pn:
             out[n] = pn[n]
             continue
+        hub = n.rsplit("_", 1)[0]
+        if n.rsplit("_", 1)[-1] in RIM and hub in pn:  # a rim joint goes with its wheel's hub
+            out[n] = (p[0] + pn[hub][0] - proj[hub][0], p[1] + pn[hub][1] - proj[hub][1])
+            continue
         off = mean_off([m for m in proj if group(m) == group(n)]) or body
         out[n] = (p[0] + off[0], p[1] + off[1])
     return out
@@ -312,10 +357,20 @@ def draw(im: Image.Image | None, d: str, kps: list[dict], scale: int = 3) -> Ima
                 (x0, y0, _), (x1, y1, _) = at[p], at[n]
                 c = (230, 40, 40) if group(n) == "body" else col[side(d, n)]
                 dr.line([(x0, y0), (x1, y1)], fill=c, width=3)
+        for s in SIDES:
+            hub = f"{s}_leg_wheel"
+            if at[hub][2] == z:
+                # The rim's circle as the camera sees it: through its four points round the hub.
+                (tx, ty, _), (fx, fy, _), (cx, cy, _) = at[f"{hub}_top"], at[f"{hub}_front"], at[hub]
+                loop = [(cx + (fx - cx) * math.cos(t) + (tx - cx) * math.sin(t),
+                         cy + (fy - cy) * math.cos(t) + (ty - cy) * math.sin(t))
+                        for t in (i * math.pi / 12 for i in range(24))]
+                dr.line(loop + loop[:1], fill=(20, 20, 20), width=4)
+                dr.line(loop + loop[:1], fill=col[side(d, hub)], width=2)
         for n, (x, y, zz) in at.items():
             if zz != z:
                 continue
-            if n.endswith("wheel"):
+            if n.endswith("arm_wheel"):
                 r = 3 * scale
                 dr.ellipse((x - r, y - r, x + r, y + r), outline=(0, 0, 0), width=3)
                 dr.ellipse((x - r + 3, y - r + 3, x + r - 3, y + r - 3), outline=col[side(d, n)], width=2)
@@ -326,7 +381,7 @@ def draw(im: Image.Image | None, d: str, kps: list[dict], scale: int = 3) -> Ima
 
 
 LEGEND = ("Red/yellow: body and head. Blue: the near arm and leg. Green: the far. White: beside the body. "
-          "Rings: the tyres, which become the wheels.")
+          "The back wheels' rims are drawn round their hubs; the front tyres are rings.")
 
 
 def faint(im: Image.Image, a: float) -> Image.Image:

@@ -356,6 +356,17 @@ pub(crate) fn footing(g: &Game, layer: usize, to: Pos, home: Pos) -> Pos {
     to
 }
 
+/// The middle of some places, to a sub-pixel: `None` of none. From level 4
+/// it's rounded as this side reads the map (`Frame::mean`), so that the middle
+/// of one side's places is the twin of the middle of their twins. Before, it
+/// was rounded down: west and north, whichever side took it. (A scout that
+/// shied from two buildings at once went a sub-pixel differently from its
+/// twin at the other end of Two fronts, 115 seconds into ten teams' matches:
+/// the second thing `mirror::beside_its_image` found.)
+fn middle_of(level: u8, intel: &Intel, places: impl Iterator<Item = Pos>) -> Option<Pos> {
+    if level >= 4 { intel.frame.mean(places) } else { crate::frame::Frame::as_drawn().mean(places) }
+}
+
 /// Orders units to move to a place, or to attack their way there. From level 4
 /// each is sent to its `footing`.
 fn order_to(g: &mut Game, by: (u8, Pos), ids: &[u32], to: Pos, attack: bool) {
@@ -706,8 +717,14 @@ impl Tactics {
         // The walking path to the enemy, for the rally point.
         let mut path = Vec::new();
         if let Some(walk) = g.world.layers.iter().find(|l| l.mask == autorts_sim::terrain::WALK && l.clear == 0) {
-            let goal = walk.nearest_open(intel.enemy_home.tile().0, intel.enemy_home.tile().1 + 3);
-            let start = walk.nearest_open(intel.home.tile().0, intel.home.tile().1 + 3);
+            // (Three tiles below each side's first building, as that side
+            // reads the map where the bot plays alike from both starts.)
+            let below = |home: Pos| {
+                let (x, y) = intel.tile_of(home);
+                (x, y + 3 * if intel.alike { intel.frame.signs().1 } else { 1 })
+            };
+            let (goal, start) = (below(intel.enemy_home), below(intel.home));
+            let (goal, start) = (walk.nearest_open(goal.0, goal.1), walk.nearest_open(start.0, start.1));
             if let (Some(goal), Some(mut at)) = (goal, start) {
                 let field = flow_field(walk, goal);
                 path.push(at);
@@ -858,8 +875,7 @@ impl Tactics {
         if towers.is_empty() {
             return hall;
         }
-        let n = towers.len() as i64;
-        Pos::new((towers.iter().map(|p| p.x as i64).sum::<i64>() / n) as i32, (towers.iter().map(|p| p.y as i64).sum::<i64>() / n) as i32)
+        middle_of(self.level, intel, towers.iter().copied()).unwrap_or(hall)
     }
 
     fn fighters(&self, g: &Game) -> Vec<u32> {
@@ -1266,10 +1282,7 @@ impl Tactics {
     /// group's middle): the middle, and the buildings in it that shoot.
     fn enemy_bases(&self, g: &Game, intel: &Intel) -> Vec<(Pos, Vec<SimBuilding>)> {
         let mut groups: Vec<(Vec<Pos>, Vec<SimBuilding>)> = Vec::new();
-        let middle = |ps: &[Pos]| {
-            let n = ps.len() as i64;
-            Pos::new((ps.iter().map(|p| p.x as i64).sum::<i64>() / n) as i32, (ps.iter().map(|p| p.y as i64).sum::<i64>() / n) as i32)
-        };
+        let middle = |ps: &[Pos]| middle_of(self.level, intel, ps.iter().copied()).unwrap_or_default();
         for k in intel.known.values() {
             let bk = &g.building_kinds[k.kind];
             let c = Pos::new(k.x * TILE + bk.w * TILE / 2, k.y * TILE + bk.h * TILE / 2);
@@ -1881,16 +1894,14 @@ impl Tactics {
                 let from = anchor.unwrap_or(rally);
                 let coming = intel.threat.map(|t| t.0).or_else(|| {
                     let near: Vec<Pos> = intel.seen.iter().filter(|s| intel.power[s.kind] > 0 && g.units[s.kind].gather.is_empty() && s.pos.dist(from) < 14 * T).map(|s| s.pos).collect();
-                    let n = near.len() as i64;
-                    (n >= 3).then(|| Pos::new((near.iter().map(|p| p.x as i64).sum::<i64>() / n) as i32, (near.iter().map(|p| p.y as i64).sum::<i64>() / n) as i32))
+                    if near.len() >= 3 { middle_of(self.level, intel, near.iter().copied()) } else { None }
                 });
                 // Shelled from out of sight: what's doing it is most likely what
                 // was last seen nearby. With nothing remembered there, the army
                 // gets out from under it.
                 let hidden = if shelled && coming.is_none() {
                     let about = self.enemy_about(g, intel, from, 14 * T, 22 * T, 40);
-                    let n = about.units.len() as i64;
-                    Some((n > 0).then(|| Pos::new((about.units.iter().map(|u| u.pos.x as i64).sum::<i64>() / n) as i32, (about.units.iter().map(|u| u.pos.y as i64).sum::<i64>() / n) as i32)))
+                    Some(middle_of(self.level, intel, about.units.iter().map(|u| u.pos)))
                 } else {
                     None
                 };
@@ -2380,9 +2391,8 @@ impl Tactics {
         let target = if nodes.is_empty() {
             hall
         } else {
-            let n = nodes.len() as i64;
-            let (nx, ny) = (nodes.iter().map(|p| p.x as i64).sum::<i64>() / n, nodes.iter().map(|p| p.y as i64).sum::<i64>() / n);
-            Pos::new(((hall.x as i64 + nx) / 2) as i32, ((hall.y as i64 + ny) / 2) as i32)
+            let patches = middle_of(self.level, intel, nodes.iter().copied()).unwrap_or(hall);
+            middle_of(self.level, intel, [hall, patches].into_iter()).unwrap_or(hall)
         };
         // Fliers go round by a corner, whichever is further from the enemy's
         // army; so does anything whose straight way there passes the enemy's
@@ -2497,7 +2507,7 @@ impl Tactics {
                 }
             }
         }
-        let (ex, ey) = intel.enemy_home.tile();
+        let (ex, ey) = intel.tile_of(intel.enemy_home);
         if g.visible(me, ex, ey) {
             self.looked_at = Some(tick);
         }
@@ -2629,8 +2639,7 @@ impl Tactics {
             if !close.is_empty() || hurt {
                 // Away from it (and toward home, so it isn't driven into a
                 // corner), and the square it was after is left for a while.
-                let n = close.len().max(1) as i64;
-                let from = if close.is_empty() { intel.enemy_home } else { Pos::new((close.iter().map(|c| c.0.x as i64).sum::<i64>() / n) as i32, (close.iter().map(|c| c.0.y as i64).sum::<i64>() / n) as i32) };
+                let from = middle_of(self.level, intel, close.iter().map(|c| c.0)).unwrap_or(intel.enemy_home);
                 let d = pos.dist(from).max(1);
                 let dh = pos.dist(intel.home).max(1);
                 let to = Pos::new(
@@ -2821,8 +2830,11 @@ impl Tactics {
         }
         // Once a scout is there it runs a lap around the enemy's first building,
         // since it can't see far: only then has it had a proper look.
-        let lap = [(5, 0), (0, 5), (-5, 0), (0, -5)];
-        let (hx, hy) = intel.enemy_home.tile();
+        // (From level 4 the lap goes round as this side reads the map: the
+        // image of the other side's lap, begun on the twin of where that begins.)
+        let (sx, sy) = if intel.alike { intel.frame.signs() } else { (1, 1) };
+        let lap = [(5 * sx, 0), (0, 5 * sy), (-5 * sx, 0), (0, -5 * sy)];
+        let (hx, hy) = intel.tile_of(intel.enemy_home);
         for (id, (leg, since)) in self.scouts.clone() {
             let again = tick + (80 + self.rng.below(40)) * TICKS_PER_SECOND as u64;
             let Some((pos, kind, moving)) = g.world.unit(id).map(|u| (u.pos, u.kind, u.is_moving())) else {

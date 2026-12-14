@@ -306,6 +306,19 @@ mod tests {
     /// an open field: the side whose units were made first (player 1's, always),
     /// and the other. Each fight is had twice, with player 1 on the west and then
     /// on the east, so nothing but being made first tells the two sides apart.
+    ///
+    /// Each fight begins at a tick of its own. Which way round different
+    /// players' units are pushed apart is drawn from the tick (`World::
+    /// separate`), and a fight that's exactly its own image stays so until
+    /// that draw tells the sides apart. Begun at the same tick, every fight
+    /// here had the same run of draws as the two sides met, and they all leaned
+    /// the way that run happened to: 3,000 fights at sixteen a side went 1,637
+    /// to 1,359 to the side made first with the draw as it is, and 1,413 to
+    /// 1,565 with it taken from other bits of the same number. From ticks of
+    /// their own, 1,510 to 1,472. (It showed on 2026-12-13, when nothing was
+    /// let stand exactly on the line between two tiles any more,
+    /// `terrain::short_of_lines`: until then a fight stopped being its own
+    /// image sooner, at the first unit to come to rest on a line.)
     fn even_fights(a_side: u32, fights: u64) -> [i32; 2] {
         let like = flat_game(2, 2);
         let zergling = like.world.kind_index("zergling").unwrap();
@@ -318,6 +331,7 @@ mod tests {
                 let mut g = FieldLike::of(&like).make(64, 40);
                 let a = place_kind(&mut g, 1, zergling, a_side, first_at);
                 let b = place_kind(&mut g, 2, zergling, a_side, second_at);
+                g.world.tick = rng.below(100_000);
                 charge(&mut g, &a, &b, first_at, second_at);
                 if let Some(winner) = run(&mut g, 90).winner() {
                     won[winner as usize - 1] += 1;
@@ -331,7 +345,8 @@ mod tests {
     /// apart in one pass in the order they were made, and the side made first won
     /// 352 of these fights to 142 at two a side and 389 to 208 at sixteen. (With
     /// different players' units pushed apart after each player's own: 234 to 256,
-    /// and 299 to 298. Chance alone is worth about 35 either way.)
+    /// and 299 to 298. Chance alone is worth about 35 either way. Each begun at a
+    /// tick of its own, as they are since 2026-12-13: see `even_fights`.)
     #[test]
     fn an_even_fight_doesnt_go_to_the_side_made_first() {
         for a_side in [2, 16] {

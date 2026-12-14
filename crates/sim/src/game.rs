@@ -308,6 +308,9 @@ pub struct Game {
     pub shots: Vec<crate::combat::Shot>,
     /// Beams showing, for drawing: their damage is done.
     pub beams: Vec<crate::combat::Beam>,
+    /// The middle of each player's start (`start_middle`), found once: it's
+    /// asked for whenever a worker picks a patch.
+    start_middles: Vec<Pos>,
 }
 
 fn find_index<T>(v: &[T], f: impl Fn(&T) -> bool) -> Option<usize> {
@@ -465,6 +468,12 @@ impl Game {
         let tiles = world.map.width() * world.map.height();
         let vision = (0..player_factions.len()).map(|_| Vision { seen: vec![0; tiles], explored: vec![false; tiles], epoch: 1 }).collect();
         let heights = heights(&world.map);
+        let start_middles = (1..=player_factions.len() as u8)
+            .map(|p| {
+                let (x, y) = tile_rects(&world.map, |t| t == Tile::Start(p)).first().map_or((0, 0), |r| (r.0, r.1));
+                Pos::new(x * TILE + 2 * TILE, y * TILE + 3 * TILE / 2)
+            })
+            .collect();
         let mut game = Game {
             world,
             rules,
@@ -485,6 +494,7 @@ impl Game {
             pending_hits: Vec::new(),
             shots: Vec::new(),
             beams: Vec::new(),
+            start_middles,
         };
         for (pi, &fi) in player_factions.iter().enumerate() {
             let id = pi as u8 + 1;
@@ -555,6 +565,13 @@ impl Game {
         tile_rects(&self.world.map, |t| t == Tile::Start(player)).first().map(|r| (r.0, r.1))
     }
 
+    /// The middle of where a player's first building stands (or stood): what
+    /// tells one side's twin of a place from the other's, where nothing about
+    /// the map does.
+    pub fn start_middle(&self, player: u8) -> Pos {
+        self.start_middles.get(player as usize - 1).copied().unwrap_or(Pos::new(2 * TILE, 3 * TILE / 2))
+    }
+
     /// The map's expansion spots (top-left tiles of the base rectangles).
     pub fn base_spots(&self) -> Vec<(i32, i32)> {
         tile_rects(&self.world.map, |t| t == Tile::Base).into_iter().map(|r| (r.0, r.1)).collect()
@@ -576,12 +593,25 @@ impl Game {
         }
         let center = main.and_then(|b| self.building(b)).map(|b| self.building_center(b)).unwrap_or(Pos::tile_center(sx, sy));
         let main_index = main.and_then(|b| self.building_index(b));
+        // Each of a side's first units starts on a tile of its own beside the
+        // main building: the best way out for the first, the next best for
+        // the next (`ways_out`). (They all started on the one best tile, and
+        // units exactly on top of each other are split along a direction set
+        // by their numbers: the same way up by the compass for both sides.
+        // On a map turned half way round that paired one side's first four
+        // workers with its patches differently from the other's, and its
+        // loads came in a little sooner.)
+        let mut taken: Vec<Pos> = Vec::new();
         for k in 0..self.units.len() {
             if self.units[k].faction != fi {
                 continue;
             }
             for _ in 0..self.units[k].start_count {
-                let center = main_index.map_or(center, |bi| self.way_out(bi, k, (!self.units[k].gather.is_empty()).then_some(Resource::Matter)));
+                let center = main_index.map_or(center, |bi| {
+                    let ways = self.ways_out(bi, k, (!self.units[k].gather.is_empty()).then_some(Resource::Matter));
+                    ways.iter().copied().find(|p| !taken.contains(p)).or(ways.first().copied()).unwrap_or(center)
+                });
+                taken.push(center);
                 let id_u = self.world.spawn(k, id, center);
                 self.player_mut(id).supply_used2 += self.units[k].supply2;
                 if !self.units[k].gather.is_empty() {
@@ -901,8 +931,10 @@ impl Game {
         Ok(cost)
     }
 
-    /// Sends a worker to put up a building: the nearest worker that can build it,
-    /// preferring one gathering matter. The cost is paid when it starts.
+    /// Sends a worker to put up a building: the worker that can build it nearest
+    /// the middle of where it'll stand, preferring one gathering matter. The cost
+    /// is paid when it starts. (It was the one nearest the building's north-west
+    /// tile: of two workers as far from a building, the one to its north-west.)
     pub fn order_build(&mut self, owner: u8, kind: usize, x: i32, y: i32) -> Result<u32, Refusal> {
         if self.building_kinds[kind].faction != self.player(owner).faction {
             return Err(Refusal::NotYours);
@@ -911,7 +943,7 @@ impl Game {
         if !self.can_place(owner, kind, x, y) {
             return Err(Refusal::BadSpot);
         }
-        let site = Pos::tile_center(x, y);
+        let site = Pos::new(x * TILE + self.building_kinds[kind].w * TILE / 2, y * TILE + self.building_kinds[kind].h * TILE / 2);
         let mut best: Option<(i64, u32)> = None;
         for u in &self.world.units {
             if u.owner != owner || u.hidden {
@@ -1251,38 +1283,56 @@ impl Game {
     /// lists them was the northern one for both sides: on a map turned half way
     /// round, one side's first workers started a tile off their twins' place.)
     fn way_out(&self, bi: usize, kind: usize, gather: Option<Resource>) -> Pos {
+        self.ways_out(bi, kind, gather).first().copied().unwrap_or_else(|| self.building_center(&self.buildings[bi]))
+    }
+
+    /// The open tiles beside a building, the best to come out on first: see
+    /// `way_out`.
+    fn ways_out(&self, bi: usize, kind: usize, gather: Option<Resource>) -> Vec<Pos> {
         let b = &self.buildings[bi];
         let k = &self.building_kinds[b.kind];
         let center = self.building_center(b);
         let layer = &self.world.layers[self.world.kinds[kind].layer];
         let map = &self.world.map;
         let middle = Pos::new(map.width() as i32 * TILE / 2, map.height() as i32 * TILE / 2);
+        let home = self.start_middle(b.owner);
         let toward = gather
             .and_then(|r| {
                 self.nodes
                     .iter()
                     .filter(|n| n.resource == r && n.remaining_milli > 0)
                     .map(|n| Pos::new(n.rect.0 * TILE + n.rect.2 * TILE / 2, n.rect.1 * TILE + n.rect.3 * TILE / 2))
-                    .min_by_key(|c| (c.dist(center), c.dist(middle)))
+                    .min_by_key(|c| (c.dist(center), c.dist(middle), c.dist(home)))
             })
             .unwrap_or(middle);
-        let mut best: Option<((i64, i64), Pos)> = None;
+        // (Of two tiles as near where it's headed and as near the middle of
+        // the map, the one nearer its player's start: a building on the line
+        // through the middle of a map turned half way round has two such
+        // tiles, each the twin of the other.)
+        let mut ways: Vec<((i64, i64, i64), Pos)> = Vec::new();
         for ty in b.y - 1..=b.y + k.h {
             for tx in b.x - 1..=b.x + k.w {
                 let beside = tx < b.x || tx >= b.x + k.w || ty < b.y || ty >= b.y + k.h;
                 if beside && layer.open(tx, ty) {
                     let p = Pos::tile_center(tx, ty);
-                    let d = (p.dist(toward), p.dist(middle));
-                    if best.is_none_or(|(bd, _)| d < bd) {
-                        best = Some((d, p));
-                    }
+                    ways.push(((p.dist(toward), p.dist(middle), p.dist(home)), p));
                 }
             }
         }
-        best.map_or(center, |(_, p)| p)
+        ways.sort_by_key(|w| w.0);
+        ways.into_iter().map(|w| w.1).collect()
     }
 
     /// The best node (index) for a worker to gather a resource from, if any.
+    ///
+    /// Of two as good, it takes the one with fewer workers on it, and then the
+    /// one nearer the middle of the map. (It took the first of them as the map
+    /// lists them, the northern one for both sides. A worker standing level
+    /// with its main building's middle is as near the patch above as the one
+    /// below, so on a map turned half way round the two sides' first workers
+    /// paired off with their patches differently: Drones making Drones
+    /// gathered 684 matter from one start in 90 seconds and 763 from the
+    /// other.)
     fn pick_node(&self, id: u32, spec: &GatherSpec) -> Option<usize> {
         let u = self.world.unit(id)?;
         let owner = u.owner;
@@ -1294,7 +1344,13 @@ impl Game {
             .map(|b| self.building_center(b))
             .collect();
         let cap = if spec.sharing == Sharing::OnePerNode { 2 } else { spec.max_per_node };
-        let mut best: Option<(u32, i64, usize)> = None;
+        let map = &self.world.map;
+        let middle = Pos::new(map.width() as i32 * TILE / 2, map.height() as i32 * TILE / 2);
+        let home = self.start_middle(owner);
+        // (Full or not, how far, how many are at it, how far from the map's
+        // middle, how far from the owner's start.)
+        type Key = (u32, i64, u32, i64, i64);
+        let mut best: Option<(Key, usize)> = None;
         for (ni, n) in self.nodes.iter().enumerate() {
             if n.resource != spec.resource || n.remaining_milli == 0 {
                 continue;
@@ -1319,12 +1375,12 @@ impl Game {
             } else {
                 u.pos.dist(c)
             };
-            let full = (n.assigned >= cap) as u32;
-            if best.is_none_or(|(bf, bd, _)| (full, d) < (bf, bd)) {
-                best = Some((full, d, ni));
+            let key = ((n.assigned >= cap) as u32, d, n.assigned, c.dist2(middle), c.dist2(home));
+            if best.is_none_or(|(b, _)| key < b) {
+                best = Some((key, ni));
             }
         }
-        best.map(|(_, _, ni)| ni)
+        best.map(|(_, ni)| ni)
     }
 
     fn step_gather(&mut self, id: u32, resource: Resource, node: Option<usize>, phase: GatherPhase) {
@@ -2090,5 +2146,190 @@ time = 10
         assert_eq!(g.check_upgrade(b, keep), Err(Refusal::CantUpgradeThat));
         // A Knight needs a Base, and the Keep is one.
         assert_eq!(g.has_buildings(1, &[base]), Ok(()));
+    }
+
+    /// Each of the game's maps, Terran against Terran with nobody playing, and
+    /// what turns a place into its twin on the other side: Two fronts is
+    /// mirrored west to east, and the rest are turned half way round.
+    fn maps_with_twins() -> Vec<Twinned> {
+        maps_with_twins_of(crate::data::TERRAN_TOML)
+    }
+
+    /// A map's name, a game on it, and what turns a place into its twin.
+    type Twinned = (&'static str, Game, Box<dyn Fn(Pos) -> Pos>);
+
+    /// The same, with both sides a team of one's choosing.
+    fn maps_with_twins_of(team: &str) -> Vec<Twinned> {
+        MAPS.iter()
+            .map(|(name, text, resources)| {
+                let g = Game::on_map_with(text, resources, vec![Faction::parse(team).unwrap()], &[0, 0]).unwrap();
+                let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
+                let homes = [1u8, 2].map(|p| g.building_center(g.buildings.iter().find(|b| b.owner == p).unwrap()));
+                let mirrored = homes[0].y == homes[1].y;
+                let twin: Box<dyn Fn(Pos) -> Pos> = Box::new(move |p| Pos::new(w - p.x, if mirrored { p.y } else { h - p.y }));
+                (*name, g, twin)
+            })
+            .collect()
+    }
+
+    /// A unit sent to a place it can't stand goes where its twin on the other
+    /// side would, and to the side of the place its own group is on.
+    ///
+    /// It went to the first open tile found looking east, then west, south and
+    /// north. The middle of a main building is in the eastern of its two middle
+    /// columns, so everything sent at one ended against its east wall: on Two
+    /// fronts that's among the workers at the west base and behind the building
+    /// at the east one (maps/README.md, "Found while drawing them", 3l).
+    #[test]
+    fn a_unit_sent_where_it_cant_stand_goes_where_its_twin_would() {
+        for (name, g, twin) in maps_with_twins() {
+            let layer = &g.world.layers[g.world.kinds[g.world.units[0].kind].layer];
+            let tile_twin = |t: (i32, i32)| twin(Pos::tile_center(t.0, t.1)).tile();
+            let hall = g.buildings.iter().find(|b| b.owner == 1).unwrap();
+            let k = &g.building_kinds[hall.kind];
+            let mid = g.building_center(hall);
+            // Places in start 1's main building: its middle, and each tile's.
+            let mut places = vec![mid];
+            places.extend((hall.y..hall.y + k.h).flat_map(|y| (hall.x..hall.x + k.w).map(move |x| Pos::tile_center(x, y))));
+            // Sent from eight sides, from nowhere in particular, and as a pair.
+            let around: Vec<Pos> = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)].iter().map(|&(dx, dy)| Pos::new(mid.x + dx * 7 * TILE + 300, mid.y + dy * 6 * TILE - 170)).collect();
+            let mut groups: Vec<Vec<Pos>> = around.iter().map(|p| vec![*p]).collect();
+            groups.push(Vec::new());
+            groups.push(vec![around[0], around[4]]);
+            for at in &places {
+                assert!(!layer.open_at(*at), "{name}: {at:?} is in a building");
+                for from in &groups {
+                    let here = layer.open_near(*at, from).unwrap();
+                    let there = layer.open_near(twin(*at), &from.iter().map(|p| twin(*p)).collect::<Vec<_>>()).unwrap();
+                    assert!(layer.open(here.0, here.1) && layer.open(there.0, there.1), "{name}: {at:?} from {from:?}");
+                    assert_eq!(tile_twin(here), there, "{name}: sent to {at:?} from {from:?}, and the twins of both");
+                }
+            }
+            // Sent at the building's middle from the west, it's a tile on the
+            // building's west half; from the east, one on its east half.
+            let west = layer.open_near(mid, &[around[3]]).unwrap();
+            let east = layer.open_near(mid, &[around[4]]).unwrap();
+            assert!(Pos::tile_center(west.0, west.1).x < mid.x && Pos::tile_center(east.0, east.1).x > mid.x, "{name}: {west:?} and {east:?} about {mid:?}");
+            // A place a unit can stand is where it goes.
+            let beside = layer.open_near(mid, &[]).unwrap();
+            assert_eq!(layer.open_near(Pos::tile_center(beside.0, beside.1), &around), Some(beside), "{name}");
+        }
+    }
+
+    /// Of two ways as long as each other, a unit takes the one its twin on the
+    /// other side would: the way that keeps nearer where it's going, then the
+    /// one it's nearer already. It was the first by the compass, east before
+    /// south before west before north, which is one way round for one side and
+    /// the other way round for its twin.
+    ///
+    /// Tried on the maps whose ground is exactly its own image: Two fronts,
+    /// mirrored, and Causeways, turned half way round. (On the other turned
+    /// maps a cliff that faces north has no row of rock and its twin, facing
+    /// south, has one, so a way round one isn't a way round the other:
+    /// maps/README.md, "Found while drawing them", 1.)
+    #[test]
+    fn a_unit_takes_the_way_its_twin_would() {
+        use crate::terrain::{downhill_toward, flow_field};
+        let mut tried = Vec::new();
+        for (name, g, twin) in maps_with_twins() {
+            let layer = &g.world.layers[g.world.kinds[g.world.units[0].kind].layer];
+            let tile_twin = |t: (i32, i32)| twin(Pos::tile_center(t.0, t.1)).tile();
+            let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
+            let own_image = (0..h).all(|y| {
+                (0..w).all(|x| {
+                    let t = tile_twin((x, y));
+                    layer.open(x, y) == layer.open(t.0, t.1)
+                })
+            });
+            if !own_image {
+                continue;
+            }
+            tried.push(name);
+            // Places spread over the map that a unit can stand on.
+            let spread = |every: (i32, i32), off: (i32, i32)| -> Vec<(i32, i32)> {
+                (0..h).filter(|y| y % every.1 == off.1).flat_map(|y| (0..w).filter(move |x| x % every.0 == off.0).map(move |x| (x, y))).filter(|&(x, y)| layer.open(x, y)).collect()
+            };
+            let (goals, starts) = (spread((31, 23), (7, 5)), spread((9, 7), (4, 3)));
+            assert!(goals.len() >= 6 && starts.len() >= 60, "{name}: {} goals, {} starts", goals.len(), starts.len());
+            let mut forks = 0;
+            for &goal in &goals {
+                let (field, field_twin) = (flow_field(layer, goal), flow_field(layer, tile_twin(goal)));
+                let to = Pos::tile_center(goal.0, goal.1);
+                for &start in &starts {
+                    // (A unit a little off the middle of its tile.)
+                    let from = Pos::new(start.0 * TILE + TILE / 2 + 700, start.1 * TILE + TILE / 2 - 450);
+                    let (mut at, mut at_twin) = (start, tile_twin(start));
+                    for _ in 0..600 {
+                        let next = downhill_toward(layer, &field, at.0, at.1, &[to, from]);
+                        let next_twin = downhill_toward(layer, &field_twin, at_twin.0, at_twin.1, &[twin(to), twin(from)]);
+                        assert_eq!(next.map(tile_twin), next_twin, "{name}: from {start:?} to {goal:?}, at {at:?}");
+                        let Some(next) = next else { break };
+                        // (How many ways on were as short: a fork.)
+                        let least = field[(next.1 * w + next.0) as usize];
+                        let ways = crate::terrain::NEIGHBOURS.iter().filter(|&&(dx, dy, _)| crate::terrain::step_ok(layer, at.0, at.1, dx, dy) && field[((at.1 + dy) * w + at.0 + dx) as usize] == least).count();
+                        forks += (ways > 1) as u32;
+                        (at, at_twin) = (next, next_twin.unwrap());
+                    }
+                }
+            }
+            assert!(forks > 0, "{name}: no walk came to a fork, so nothing was tried");
+        }
+        assert_eq!(tried, ["two-fronts", "causeways"], "the maps whose ground is its own image");
+    }
+
+    /// The worker sent to put up a building is the one nearest the middle of
+    /// where it'll stand, not the one nearest its north-west tile.
+    #[test]
+    fn the_worker_nearest_a_buildings_middle_puts_it_up() {
+        let mut g = Game::demo();
+        rich(&mut g, 1);
+        let depot = g.building_kind_index(0, "command_center").unwrap();
+        let scv = g.world.units.iter().find(|u| u.owner == 1).unwrap().kind;
+        let (bw, bh) = (g.building_kinds[depot].w, g.building_kinds[depot].h);
+        assert_eq!((bw, bh), (4, 3));
+        // An open spot out in the map, well away from both mains.
+        let (x, y) = (20..70).flat_map(|y| (20..70).map(move |x| (x, y))).find(|&(x, y)| (y - 3..y + bh + 3).all(|ty| (x - 6..x + bw + 6).all(|tx| g.world.layers[g.world.kinds[scv].layer].open(tx, ty))) && g.can_place(1, depot, x, y)).expect("an open spot");
+        // One worker three tiles west of the building's north-west tile, and
+        // one a tile and a half east of its east wall, level with its middle.
+        let near_corner = g.world.spawn(scv, 1, Pos::new((x - 3) * TILE + TILE / 2, y * TILE + TILE / 2));
+        let near_middle = g.world.spawn(scv, 1, Pos::new((x + bw + 1) * TILE + TILE / 2, y * TILE + bh * TILE / 2));
+        let corner = Pos::tile_center(x, y);
+        let middle = Pos::new(x * TILE + bw * TILE / 2, y * TILE + bh * TILE / 2);
+        let at = |id: u32| g.world.unit(id).unwrap().pos;
+        assert!(at(near_corner).dist(corner) < at(near_middle).dist(corner) && at(near_middle).dist(middle) < at(near_corner).dist(middle));
+        assert_eq!(g.order_build(1, depot, x, y), Ok(near_middle));
+    }
+
+    /// A side's first units each start on a tile of their own, the two sides'
+    /// as each other's twins, and with nobody playing they stay twins: every
+    /// worker is where its twin is, tick for tick, and both sides have
+    /// gathered the same.
+    ///
+    /// The four first workers all started on one tile and were split apart
+    /// along a direction set by their numbers, the same way up by the compass
+    /// for both sides. On a map turned half way round that isn't the same thing
+    /// at both starts, and start 2's side was one load of 8 ahead at 20, 30, 60
+    /// and 100 seconds on the demo map and on Mesa (maps/README.md, "Found
+    /// while drawing them", 3, "Known").
+    #[test]
+    fn a_sides_first_units_start_and_stay_as_their_twins() {
+        use crate::data::{TERRAN_TOML, ZERG_TOML};
+        let both = maps_with_twins_of(TERRAN_TOML).into_iter().map(|m| ("Terran", m)).chain(maps_with_twins_of(ZERG_TOML).into_iter().map(|m| ("Zerg", m)));
+        for (team, (map, mut g, twin)) in both {
+            let name = format!("{team} on {map}");
+            let places = |g: &Game, p: u8| -> Vec<Pos> { g.world.units.iter().filter(|u| u.owner == p).map(|u| u.pos).collect() };
+            let ours = places(&g, 1);
+            assert!(ours.len() >= 4, "{name}");
+            for (i, a) in ours.iter().enumerate() {
+                assert!(ours[..i].iter().all(|b| b != a), "{name}: two of a side's first units start at {a:?}");
+            }
+            for tick in 0..100 * TICKS_PER_SECOND {
+                let (ours, theirs) = (places(&g, 1), places(&g, 2));
+                assert_eq!(ours.iter().map(|p| twin(*p)).collect::<Vec<_>>(), theirs, "{name}: the two sides' units at tick {tick}");
+                assert_eq!(g.player(1).matter_milli, g.player(2).matter_milli, "{name}: matter at tick {tick}");
+                g.step();
+            }
+            assert!(g.player(1).matter_milli > 200 * MILLI, "{name}: something was gathered");
+        }
     }
 }

@@ -41,6 +41,7 @@ fn main() -> ExitCode {
         Some("fights") => fights(),
         Some("match") => matches(&args[1..]),
         Some("league") => league::league(&args[1..]),
+        Some("mirror") => league::mirror(&args[1..]),
         Some("teams") => teams::teams(&args[1..]),
         Some("duel") => duels(),
         Some("duel-levels") => duel_levels(&args[1..]),
@@ -57,7 +58,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("usage: tools check-data [DIR] | templates | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | points [FILE...] [--lab] | fights | bench-fight [PER SIDE] | duel | duel-levels [NEW OLD] | plans | replay FILE... | teams [NAME...] [--check] | league [--teams A,B,...] [--bots BOT[,BOT]] [--games N] | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
+            eprintln!("usage: tools check-data [DIR] | templates | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | points [FILE...] [--lab] | fights | bench-fight [PER SIDE] | duel | duel-levels [NEW OLD] | plans | replay FILE... | teams [NAME...] [--check] | league [--teams A,B,...] [--bots BOT[,BOT]] [--games N] | mirror [--teams A,B,...] [--map MAP[,MAP]] [--seconds N] [--exchanged] | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
             ExitCode::FAILURE
         }
     }

@@ -246,7 +246,7 @@ impl Ways {
         let mut layers = Vec::new();
         for li in ids {
             let layer = &g.world.layers[li];
-            let (ex, ey) = intel.enemy_home.tile();
+            let (ex, ey) = intel.frame.tile(intel.enemy_home);
             // The open map: the biggest stretch of the layer that hangs
             // together, and the tile of it nearest the enemy. (Not just any
             // tile by the enemy's first building: the enemy builds round
@@ -269,12 +269,12 @@ impl Ways {
                 }
             }
             let Some((_, reached)) = biggest else { continue };
-            let Some(goal) = (0..layer.w * layer.h).filter(|&i| reached[i as usize]).map(|i| (i % layer.w, i / layer.w)).min_by_key(|&(x, y)| ((x - ex) as i64).pow(2) + ((y - ey) as i64).pow(2)) else { continue };
+            let Some(goal) = (0..layer.w * layer.h).filter(|&i| reached[i as usize]).map(|i| (i % layer.w, i / layer.w)).min_by_key(|&(x, y)| (((x - ex) as i64).pow(2) + ((y - ey) as i64).pow(2), intel.frame.key(Pos::tile_center(x, y)))) else { continue };
             let makers: Vec<(i32, i32)> = g
                 .buildings
                 .iter()
                 .filter(|b| b.owner == p && g.building_kinds[b.kind].trains.iter().any(|&u| g.world.kinds[u].layer == li))
-                .map(|b| g.building_center(b).tile())
+                .map(|b| intel.frame.tile(g.building_center(b)))
                 .filter(|&c| Ways::exit(layer, c, None).is_some_and(|t| reached[(t.1 * layer.w + t.0) as usize]))
                 .collect();
             layers.push((li, goal, makers));
@@ -641,15 +641,22 @@ impl Builder {
                 let alike = self.measures_alike();
                 let on_foot = |field: &[u32], x: i32, y: i32| if alike { spot_walk(layer, field, (x, y)) } else { field_at(layer, field, x + 2, y + 1) };
                 let mut spots: Vec<(i32, i32)> = g.base_spots().into_iter().chain(g.start_tile(p)).collect();
+                // (A spot's middle: from level 4 its very middle, which is
+                // on the line between two tiles. Before, the middle of the
+                // tile east of that, half a tile nearer one side's home than
+                // its twin is to the other's.)
+                let middle = |x: i32, y: i32| if alike { Pos::new(x * TILE + 2 * TILE, y * TILE + 3 * TILE / 2) } else { Pos::tile_center(x + 2, y + 1) };
                 spots.retain(|&(x, y)| {
-                    let c = Pos::tile_center(x + 2, y + 1);
+                    let c = middle(x, y);
                     let this_side = match &walks {
                         Some(w) => on_foot(&w.0, x, y) != FAR && on_foot(&w.0, x, y) <= on_foot(&w.1, x, y),
                         None => c.dist(intel.home) <= c.dist(intel.enemy_home),
                     };
                     !taken(x, y) && g.can_place(p, kind, x, y) && !enemy_near(c) && this_side
                 });
-                spots.sort_by_key(|&(x, y)| (walks.as_ref().map_or(0, |w| on_foot(&w.0, x, y)), Pos::tile_center(x + 2, y + 1).dist(intel.home)));
+                // (Of two spots as near, from level 4 the first as this side
+                // reads the map, `Frame`; before, the first as the map lists them.)
+                spots.sort_by_key(|&(x, y)| (walks.as_ref().map_or(0, |w| on_foot(&w.0, x, y)), middle(x, y).dist(intel.home), if alike { intel.frame.key(middle(x, y)) } else { (0, 0) }));
                 spots.first().copied()
             }
             Site::Energy => g
@@ -658,8 +665,47 @@ impl Builder {
                 .filter(|n| n.resource == Resource::Energy && n.remaining_milli > 0 && g.can_place(p, kind, n.rect.0, n.rect.1))
                 .map(|n| (halls.iter().map(|hp| dist_to_rect(*hp, rect_px(n.rect))).min().unwrap_or(i64::MAX), n))
                 .filter(|(d, _)| *d < 24 * TILE as i64)
-                .min_by_key(|(d, n)| (*d, n.rect.0, n.rect.1))
+                // (Of two as near, from level 4 the first as this side reads
+                // the map; before, the western, then the northern.)
+                .min_by_key(|(d, n)| {
+                    let middle = Pos::new(n.rect.0 * TILE + n.rect.2 * TILE / 2, n.rect.1 * TILE + n.rect.3 * TILE / 2);
+                    (*d, if self.measures_alike() { intel.frame.key(middle) } else { (n.rect.0 as i64, n.rect.1 as i64) })
+                })
                 .map(|(_, n)| (n.rect.0, n.rect.1)),
+            // From level 4: rings round the very middle of a main building
+            // (or the point in front of the base), gone through as this side
+            // reads the map, so that the two sides' buildings go up as each
+            // other's image (`frame::ring`).
+            Site::Main | Site::Defense if self.measures_alike() => {
+                let mut centres: Vec<Pos> = Vec::new();
+                if site == Site::Defense
+                    && let Some(front) = halls.iter().min_by_key(|c| c.dist(intel.enemy_home))
+                {
+                    let d = front.dist(intel.enemy_home).max(1);
+                    let step = 5 * TILE as i64;
+                    centres.push(Pos::new(front.x + ((intel.enemy_home.x - front.x) as i64 * step / d) as i32, front.y + ((intel.enemy_home.y - front.y) as i64 * step / d) as i32));
+                }
+                centres.extend(halls.iter().copied());
+                if centres.is_empty() {
+                    centres.push(intel.home);
+                }
+                let first = if site == Site::Defense { 0 } else { 3 };
+                let mut ways: Option<Ways> = None;
+                for c in centres {
+                    let level_at = intel.frame.tile(c);
+                    for r in first..18i32 {
+                        // Each ring from a different corner, so buildings
+                        // don't all line up on one side.
+                        let turn = self.rng.below(4) as i32;
+                        for (x, y) in crate::frame::ring(&intel.frame, c, w, h, r, turn) {
+                            if g.can_place(p, kind, x, y) && clear_around(g, x, y, w, h) && same_level(g, level_at, (x, y)) && ways.get_or_insert_with(|| Ways::new(g, intel, p)).keeps_open(g, kind, x, y) {
+                                return Some((x, y));
+                            }
+                        }
+                    }
+                }
+                None
+            }
             Site::Main | Site::Defense => {
                 // Spiral outward from a centre: the oldest main building, or, for
                 // defenses, a point in front of the base nearest the enemy.

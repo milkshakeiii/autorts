@@ -410,27 +410,33 @@ fn replays_read_back_what_they_wrote() {
 /// order made (both `World::separate`), when a worker with two patches as
 /// near began to head for the one nearer the middle of the map (`way_out`
 /// again), and when an attack began to be timed the same whichever way its
-/// unit faces (`art::TIMED`). The older bots' code didn't change: with the
-/// first two taken out again, the states before them still came out.)
+/// unit faces (`art::TIMED`); and again that day when the game's own ties
+/// stopped going by the compass (design/even-sides.md: where a unit sent to a
+/// blocked place goes, which of two ways as long it takes, which worker
+/// builds, where a side's first units start, which of two patches a worker
+/// takes, and nothing standing exactly on the line between two tiles). The
+/// older bots' code didn't change: with the first two taken out again, the
+/// states before them still came out, and the last time the bots as they
+/// were before it, on the game as it is after, came to these same states.)
 #[test]
 fn the_older_bots_play_as_they_always_did() {
     for (line, state) in [
-        ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x16398dc5ccd904feu64),
-        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xbd078bb446328eb1),
-        ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0xfb4eec1b23cdc021),
+        ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x0fcc0fb37257799au64),
+        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xf4f0ea64fa151456),
+        ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0x7c667dbd9bd6cbb3),
         // (And bot v1 and its tactical layer, from before bot v2.)
-        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0x6ad55690413c2abb),
-        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x8e71143af85bfbae),
-        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0x5f0c544d3aac3eb4),
+        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0xf2727be6a7099a77),
+        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x0ee9b18751baf6e1),
+        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0xa27bc99f42ede3c8),
         // (And bot v2 and its tactical layer, from before bot v3.)
-        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x47268c2e11e12a28),
-        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0xbd969f9cb4d0db5f),
-        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x95d2fe77867e7213),
+        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x9813ead0513982c3),
+        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0x02a2f6b4a07d6f66),
+        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x7112d88a554f1c8d),
         // (And bot v3 and its tactical layer, from before bot v4.)
-        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0x9ea63e6012427524),
-        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0xbed3ec7d483cddf7),
-        ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0xa269ce8794c33768),
-        ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0xa7890cadf4c0948b),
+        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0x30431142f874b865),
+        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0xc48ef88c11101936),
+        ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0xc6ad026c2c5f03f3),
+        ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0x889e9e3d9e9891b3),
     ] {
         assert_eq!(setup(line).play().unwrap().hash, state, "{line}");
     }
@@ -880,13 +886,15 @@ fn a_scout_finds_the_enemy_and_gives_warning() {
 /// first army building jumps the queue.
 #[test]
 fn v2_meets_the_rush() {
-    let lost = setup("factions=zerg,zerg bots=rush,v1 seed=3 minutes=12").play().unwrap();
+    // (Seed 4 since 2026-12-13, when the game's own ties stopped going by the
+    // compass: of seeds 1 to 8 the rush now beats bot v1 once from the first
+    // start, on this seed, and five times from the second. Before, seed 3.)
+    let lost = setup("factions=zerg,zerg bots=rush,v1 seed=4 minutes=12").play().unwrap();
     assert_eq!(lost.winner, Some(1), "bot v1 falls to it: {lost:?}");
     // (Seed 5 from the first start since 2026-12-12, when units began to come
-    // out of their buildings on the side they're headed for: on seed 4 the rush
-    // now gets through. Of seeds 1 to 8 from each start, bot v2 wins 14, loses
-    // that one, and one stalls; before, it won 15 of the 16 and one stalled.)
-    for line in ["factions=zerg,zerg bots=rush,v2 seed=3 minutes=20", "factions=zerg,zerg bots=v2,rush seed=5 minutes=20"] {
+    // out of their buildings on the side they're headed for. Of seeds 1 to 8
+    // from each start, bot v2 now wins 15 and loses seed 1 from the first.)
+    for line in ["factions=zerg,zerg bots=rush,v2 seed=4 minutes=20", "factions=zerg,zerg bots=v2,rush seed=5 minutes=20"] {
         let o = setup(line).play().unwrap();
         let v2 = if line.contains("bots=v2") { 1 } else { 2 };
         assert_eq!(o.winner, Some(v2), "{line}: {o:?}");
@@ -2078,11 +2086,14 @@ fn an_order_at_a_building_ends_on_the_same_side_from_both_ends() {
         let beside = Pos::new(homes[0].x, homes[0].y + 3 * TILE);
         assert!(open(beside), "{name}");
         assert_eq!(footing(&g, layer, beside, homes[1]), beside, "{name}");
-        // The game's own answer, on Two fronts: east of the building at both
-        // bases, which is toward the patches at one and away from them at the other.
+        // The game's own answer for a unit sent from nowhere in particular, on
+        // Two fronts: beside the building, in the one of its two middle columns
+        // that's nearer the middle of the map, at both bases. (It was against
+        // the building's east wall at both until 2026-12-13, which is toward
+        // the patches at one and away from them at the other.)
         if *name == "two-fronts" {
-            let own = halls.map(|b| g.world.layers[layer].nearest_open(b.x + k.w / 2, b.y + k.h / 2).unwrap());
-            assert_eq!([own[0].0, own[1].0], [halls[0].x + k.w, halls[1].x + k.w]);
+            let own = homes.map(|c| g.world.layers[layer].open_near(c, &[]).unwrap());
+            assert_eq!([own[0].0, own[1].0], [halls[0].x + k.w / 2, halls[1].x + k.w / 2 - 1]);
         }
     }
 }
@@ -2218,4 +2229,123 @@ fn a_scout_doesnt_stand_under_a_cliff_it_cant_see_up() {
             crate::matches::step(&mut g, &mut bots);
         }
     }
+}
+
+// ---- Both sides alike (design/even-sides.md) ----
+
+/// Every team there is to play: the two built in, and each file of
+/// `data/teams`, by name.
+fn every_team() -> Vec<(String, usize, Option<String>)> {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/teams");
+    let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect();
+    files.sort();
+    let mut teams = vec![("terran".to_string(), 0, None), ("zerg".to_string(), 1, None)];
+    teams.extend(files.iter().map(|f| (f.file_stem().unwrap().to_string_lossy().into_owned(), 0, Some(std::fs::read_to_string(f).unwrap()))));
+    teams
+}
+
+/// A match of a team against itself on a map.
+fn itself(team: &(String, usize, Option<String>), bots: [&str; 2], map: &str, seed: u64) -> Setup {
+    let mut s = Setup::new([team.1, team.1], bots, seed, 30);
+    s.custom = [team.2.clone(), team.2.clone()];
+    s.map = crate::matches::MapChoice::Named(map.to_string());
+    s
+}
+
+/// What each of many matches came to, the matches played side by side.
+fn each<T: Send>(setups: &[(String, Setup)], play: impl Fn(&Setup) -> T + Sync) -> Vec<(String, T)> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let out = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..std::thread::available_parallelism().map_or(4, |n| n.get()) {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some((name, setup)) = setups.get(i) else { break };
+                    let found = play(setup);
+                    out.lock().unwrap().push((i, name.clone(), found));
+                }
+            });
+        }
+    });
+    let mut out = out.into_inner().unwrap();
+    out.sort_by_key(|o| o.0);
+    out.into_iter().map(|o| (o.1, o.2)).collect()
+}
+
+/// Bot v4 plays every team from one start as the image of how it plays it
+/// from the other, and the game treats the two alike: a match and its image
+/// (each player at the other start) are the same match seen in a mirror for
+/// their first two minutes, every unit of one where its twin in the other
+/// is, tick for tick. On Two fronts, which is mirrored west to east, and on
+/// Causeways, which is turned half way round: the two maps whose ground is
+/// exactly its own image.
+///
+/// Two minutes is the opening and the first of the scouting. Over three
+/// seeds every team goes 147 seconds or more, and 51 of the 114 matches go
+/// five minutes. What stops the rest hasn't been traced, and `tools
+/// mirror` says where each stops.
+///
+/// **If this fails, something new goes by the compass, by the order tiles or
+/// units are looked through, or by a grid or a rounding hung from one
+/// corner.** The message names the tick and the unit. design/even-sides.md
+/// has the rules and what to use in place of each; `tools mirror --teams
+/// TEAM --map MAP --seconds N` plays one match again.
+#[test]
+fn a_match_and_its_image_are_the_same_for_two_minutes() {
+    use crate::mirror::beside_its_image;
+    let mut setups = Vec::new();
+    for map in ["two-fronts", "causeways"] {
+        for team in every_team() {
+            setups.push((format!("{} on {map}", team.0), itself(&team, ["v4", "v4"], map, 1)));
+        }
+    }
+    assert!(setups.len() >= 24);
+    let unlike: Vec<String> = each(&setups, |s| beside_its_image(s, 120).unwrap()).into_iter().filter_map(|(name, found)| found.map(|d| format!("{name}: {d}"))).collect();
+    assert!(unlike.is_empty(), "a match and its image differed:\n{}", unlike.join("\n"));
+}
+
+/// The check above can fail: bot v3, which goes round its buildings by the
+/// compass and rounds west and north as the older bots always did, isn't the
+/// image of itself for a minute.
+#[test]
+fn a_bot_that_goes_by_the_compass_is_caught_by_its_image() {
+    use crate::mirror::beside_its_image;
+    let teams = every_team();
+    let found = beside_its_image(&itself(&teams[0], ["v3", "v3"], "two-fronts", 1), 120).unwrap().expect("bot v3 isn't its own image");
+    assert!(found.seconds() < 60.0 && !found.what.is_empty(), "{found}");
+    // (And a map's image is the map with the two starts' numbers exchanged.)
+    let swapped = crate::matches::MapChoice::Named("two-fronts".into()).swapped().unwrap();
+    let (a, b) = (itself(&teams[0], ["idle", "idle"], "two-fronts", 1).game().unwrap(), Setup { map: swapped, ..itself(&teams[0], ["idle", "idle"], "two-fronts", 1) }.game().unwrap());
+    assert_eq!((a.start_tile(1), a.start_tile(2)), (b.start_tile(2), b.start_tile(1)));
+    assert_eq!(a.world.map.image(), (true, false));
+    assert_eq!(itself(&teams[0], ["idle", "idle"], "causeways", 1).game().unwrap().world.map.image(), (true, true));
+}
+
+/// A side plays the same whichever player's number it has: a match, and the
+/// match with the two sides' numbers exchanged (each side at its own start,
+/// with its own team, bot and luck), are the same for their first minute,
+/// which is until the two sides' units meet. On a map mirrored, two turned
+/// half way round, and one of those with ground that isn't quite its own image.
+///
+/// What's drawn for a player by its number is handed to the side by this
+/// check: the bot's run of random numbers, and whose ticks it thinks on. So
+/// **if this fails, something else goes by the player's number**: see
+/// design/even-sides.md, and `tools mirror --exchanged`.
+#[test]
+fn a_side_plays_the_same_with_either_players_number() {
+    use crate::mirror::with_players_exchanged;
+    let mut setups = Vec::new();
+    for map in ["two-fronts", "causeways", "demo", "mesa"] {
+        for team in every_team() {
+            setups.push((format!("{} on {map}", team.0), itself(&team, ["v4", "v4"], map, 1)));
+        }
+    }
+    let unlike: Vec<String> = each(&setups, |s| with_players_exchanged(s, 60).unwrap()).into_iter().filter_map(|(name, found)| found.map(|d| format!("{name}: {d}"))).collect();
+    assert!(unlike.is_empty(), "a side played differently with the other player's number:\n{}", unlike.join("\n"));
+    // Two teams against each other, too.
+    let teams = every_team();
+    let mut s = itself(&teams[0], ["v4", "v4"], "two-fronts", 7);
+    s.factions[1] = teams[1].1;
+    assert_eq!(with_players_exchanged(&s, 60).unwrap(), None);
 }

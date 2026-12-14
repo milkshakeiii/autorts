@@ -9,7 +9,6 @@
 //! Positions are fixed-point: [`SUB`] sub-pixels per world pixel, so every step of
 //! the simulation is whole-number arithmetic and repeats exactly.
 
-use std::collections::VecDeque;
 
 use crate::map::{Map, TILE_PX, Tile};
 
@@ -49,6 +48,23 @@ impl Pos {
     pub fn dist(self, o: Pos) -> i64 {
         isqrt(self.dist2(o) as u64) as i64
     }
+}
+
+/// Where something moving from `from` to `to` comes to rest: `to`, or, where
+/// `to` is exactly on the line between two tiles, a sub-pixel short of the
+/// line.
+///
+/// A place's tile is its sub-pixels divided by a tile's and rounded down, so
+/// a place exactly on a line is in the tile to the east or the south of it.
+/// On a map whose two sides are each other's image, its twin is exactly on a
+/// line too, and in the tile that isn't the twin of that: one of the two
+/// stands on the far side of the line it came to and the other on the near
+/// side, and they take different ways from there. A sub-pixel is a 256th of
+/// a pixel. Nothing stands exactly on a line, so both stay on the side they
+/// came from.
+pub fn short_of_lines(from: Pos, to: Pos) -> Pos {
+    let short = |f: i32, t: i32| if t.rem_euclid(TILE) == 0 { t - (t - f).signum() } else { t };
+    Pos::new(short(from.x, to.x), short(from.y, to.y))
 }
 
 /// The whole-number square root, rounded down. Starts from the floating-point root
@@ -251,31 +267,63 @@ impl Layer {
         (ty * self.w + tx) as usize
     }
 
-    /// The open tile nearest to (tx, ty), searching outward ring by ring.
+    /// The open tile nearest to the middle of (tx, ty): see `open_near`.
     pub fn nearest_open(&self, tx: i32, ty: i32) -> Option<(i32, i32)> {
-        let tx = tx.clamp(0, self.w - 1);
-        let ty = ty.clamp(0, self.h - 1);
-        if self.open(tx, ty) {
+        self.open_near(Pos::tile_center(tx.clamp(0, self.w - 1), ty.clamp(0, self.h - 1)), &[])
+    }
+
+    /// The open tile nearest a place: the one the place is in, where that's
+    /// open, and otherwise the one whose middle is nearest the place. Of
+    /// several as near, it's the one nearest `toward` (the units being sent
+    /// there, as a rule: the tile that's least far for them all together), and
+    /// then the one nearest the middle of the map.
+    ///
+    /// Nothing here goes by the compass, so on a map whose two sides are each
+    /// other's image, a unit of one side is sent where its twin on the other
+    /// side is. (The search used to go out from the place's tile east first,
+    /// then west, south and north, and the middle of a building an even number
+    /// of tiles wide is in the eastern of its two middle columns. So whatever
+    /// was sent at a main building went to its east wall, wherever it had come
+    /// from: among one side's workers and behind the other side's building, on
+    /// a map mirrored west to east. maps/README.md, "Found while drawing
+    /// them", 3l.)
+    pub fn open_near(&self, at: Pos, toward: &[Pos]) -> Option<(i32, i32)> {
+        let at = Pos::new(at.x.clamp(0, self.w * TILE - 1), at.y.clamp(0, self.h * TILE - 1));
+        let (tx, ty) = at.tile();
+        let middle = Pos::new(self.w * TILE / 2, self.h * TILE / 2);
+        let key = |&(p, x, y): &(Pos, i32, i32)| (p.dist2(at), toward.iter().map(|t| p.dist2(*t) as i128).sum::<i128>(), p.dist2(middle), y, x);
+        // A place exactly on the line between two tiles (the middle of a
+        // building an even number of tiles wide) is in both: of those that
+        // are open, the one chosen as below.
+        let (on_x, on_y) = (at.x % TILE == 0, at.y % TILE == 0);
+        if on_x || on_y {
+            let touching = (ty - on_y as i32..=ty).flat_map(|y| (tx - on_x as i32..=tx).map(move |x| (x, y))).filter(|&(x, y)| self.open(x, y)).map(|(x, y)| (Pos::tile_center(x, y), x, y)).min_by_key(key);
+            if let Some((_, x, y)) = touching {
+                return Some((x, y));
+            }
+        } else if self.open(tx, ty) {
             return Some((tx, ty));
         }
-        let mut seen = vec![false; self.open.len()];
-        let mut q = VecDeque::new();
-        seen[self.idx(tx, ty)] = true;
-        q.push_back((tx, ty));
-        while let Some((x, y)) = q.pop_front() {
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let (nx, ny) = (x + dx, y + dy);
-                if nx < 0 || ny < 0 || nx >= self.w || ny >= self.h || seen[self.idx(nx, ny)] {
-                    continue;
-                }
-                if self.open(nx, ny) {
-                    return Some((nx, ny));
-                }
-                seen[self.idx(nx, ny)] = true;
-                q.push_back((nx, ny));
+        // A wider box each time. A tile outside the box is more than `r` tiles
+        // from the place, so the nearest inside it that's within `r` is the
+        // nearest of all.
+        let mut r = 2;
+        loop {
+            let reach = (r as i64 * TILE as i64).pow(2);
+            let best = (ty - r..=ty + r)
+                .flat_map(|y| (tx - r..=tx + r).map(move |x| (x, y)))
+                .filter(|&(x, y)| self.open(x, y))
+                .map(|(x, y)| (Pos::tile_center(x, y), x, y))
+                .filter(|(p, _, _)| p.dist2(at) <= reach)
+                .min_by_key(key);
+            if let Some((_, x, y)) = best {
+                return Some((x, y));
             }
+            if r > self.w.max(self.h) {
+                return None;
+            }
+            r *= 2;
         }
-        None
     }
 
     /// Whether a straight walk from `a` to `b` stays on open tiles and crosses no
@@ -286,7 +334,9 @@ impl Layer {
         let n = (len / step).max(1);
         let mut last = a.tile();
         for i in 0..=n {
-            let p = Pos::new(a.x + ((b.x - a.x) as i64 * i / n) as i32, a.y + ((b.y - a.y) as i64 * i / n) as i32);
+            // (A point exactly on the line between two tiles counts as on
+            // the side the walk comes from: `short_of_lines`.)
+            let p = short_of_lines(a, Pos::new(a.x + ((b.x - a.x) as i64 * i / n) as i32, a.y + ((b.y - a.y) as i64 * i / n) as i32));
             if !self.open_at(p) {
                 return false;
             }
@@ -373,17 +423,38 @@ pub fn flow_field(layer: &Layer, goal: (i32, i32)) -> Vec<u32> {
     dist
 }
 
-/// The next tile downhill in a flow field from (x, y), if any.
+/// The next tile downhill in a flow field from (x, y), if any: see
+/// `downhill_toward`.
 pub fn downhill(layer: &Layer, field: &[u32], x: i32, y: i32) -> Option<(i32, i32)> {
+    downhill_toward(layer, field, x, y, &[])
+}
+
+/// The next tile downhill in a flow field from (x, y), if any: the neighbour
+/// with the least still to go. Of several with as little, it's the one whose
+/// middle is nearest the first of `toward`, then the second, and then the
+/// middle of the map. A unit on its way gives where it's going and where it is,
+/// so of two ways round as long as each other it takes the one that keeps
+/// nearer its target, and then the one it's nearer already.
+///
+/// (It used to be the first of them in the order of `NEIGHBOURS`: east, south,
+/// west, north. On a map whose two sides are each other's image that's one way
+/// round for one side and the other way for its twin.)
+pub fn downhill_toward(layer: &Layer, field: &[u32], x: i32, y: i32, toward: &[Pos]) -> Option<(i32, i32)> {
     let here = field[layer.idx(x, y)];
+    let middle = Pos::new(layer.w * TILE / 2, layer.h * TILE / 2);
+    let key = |t: (i32, i32)| {
+        let c = Pos::tile_center(t.0, t.1);
+        (toward.first().map_or(0, |p| c.dist2(*p)), toward.get(1).map_or(0, |p| c.dist2(*p)), c.dist2(middle))
+    };
     let mut best: Option<(u32, (i32, i32))> = None;
     for &(dx, dy, _) in &NEIGHBOURS {
         if !step_ok(layer, x, y, dx, dy) {
             continue;
         }
-        let d = field[layer.idx(x + dx, y + dy)];
-        if d < here && best.is_none_or(|(bd, _)| d < bd) {
-            best = Some((d, (x + dx, y + dy)));
+        let t = (x + dx, y + dy);
+        let d = field[layer.idx(t.0, t.1)];
+        if d < here && best.is_none_or(|(bd, bt)| d < bd || (d == bd && key(t) < key(bt))) {
+            best = Some((d, t));
         }
     }
     best.map(|(_, t)| t)

@@ -158,17 +158,22 @@ impl Setup {
         Ok((list, players))
     }
 
-    /// The match, set up and ready to step: the game and its two bots.
-    pub fn start(&self) -> Result<(Game, [Bot; 2]), String> {
+    /// The game the match is played in, before anything has moved.
+    pub fn game(&self) -> Result<Game, String> {
         let (list, players) = self.factions()?;
-        let g = match &self.map {
+        match &self.map {
             MapChoice::Named(name) => {
                 let (_, text, resources) = MAPS.iter().find(|m| m.0 == name).ok_or_else(|| format!("no map called {name}"))?;
-                Game::on_map_with(text, resources, list, &players)?
+                Game::on_map_with(text, resources, list, &players)
             }
-            MapChoice::Own { text, .. } if text.is_empty() => return Err("the match's own map is missing".into()),
-            MapChoice::Own { text, resources } => Game::on_map_with(text, resources, list, &players)?,
-        };
+            MapChoice::Own { text, .. } if text.is_empty() => Err("the match's own map is missing".into()),
+            MapChoice::Own { text, resources } => Game::on_map_with(text, resources, list, &players),
+        }
+    }
+
+    /// The match, set up and ready to step: the game and its two bots.
+    pub fn start(&self) -> Result<(Game, [Bot; 2]), String> {
+        let g = self.game()?;
         let mut a = Bot::new(&self.bots[0], &g, 1, self.seed)?;
         let mut b = Bot::new(&self.bots[1], &g, 2, self.seed)?;
         // (Which of two bots v4 thinks first is drawn from the seed: in half

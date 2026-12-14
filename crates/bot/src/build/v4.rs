@@ -616,18 +616,12 @@ impl Builder {
     fn site_by(&self, g: &Game, intel: &Intel, kind: usize, centre: Pos) -> Option<(i32, i32)> {
         let p = self.player;
         let (w, h) = (g.building_kinds[kind].w, g.building_kinds[kind].h);
-        let (cx, cy) = centre.tile();
+        let level_at = intel.frame.tile(centre);
         let mut ways: Option<Ways> = None;
         for r in 3..14i32 {
-            for dy in -r..=r {
-                for dx in -r..=r {
-                    if dx.abs() != r && dy.abs() != r {
-                        continue;
-                    }
-                    let (x, y) = (cx + dx - w / 2, cy + dy - h / 2);
-                    if g.can_place(p, kind, x, y) && clear_around(g, x, y, w, h) && same_level(g, (cx, cy), (x, y)) && ways.get_or_insert_with(|| Ways::new(g, intel, p)).keeps_open(g, kind, x, y) {
-                        return Some((x, y));
-                    }
+            for (x, y) in crate::frame::ring(&intel.frame, centre, w, h, r, 0) {
+                if g.can_place(p, kind, x, y) && clear_around(g, x, y, w, h) && same_level(g, level_at, (x, y)) && ways.get_or_insert_with(|| Ways::new(g, intel, p)).keeps_open(g, kind, x, y) {
+                    return Some((x, y));
                 }
             }
         }

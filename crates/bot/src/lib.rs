@@ -54,8 +54,10 @@ pub mod automate;
 pub mod build;
 pub mod duel;
 pub mod fight;
+pub mod frame;
 pub mod intel;
 pub mod matches;
+pub mod mirror;
 pub mod planner;
 pub mod replay;
 pub mod tactics;
@@ -97,7 +99,8 @@ impl Bot {
     /// A bot by name, for a player of a match that's just been set up.
     pub fn new(name: &str, g: &Game, player: u8, seed: u64) -> Result<Bot, String> {
         fight::try_fights_at(Bot::level_of(name));
-        let intel = Intel::new(g, player);
+        let mut intel = Intel::new(g, player);
+        intel.alike = Bot::level_of(name) >= 4;
         let faction = g.player(player).faction;
         let mut rng = Rng::new(seed ^ (player as u64) << 32 ^ 0xb07);
         let (builder, tactics, timed) = match name {

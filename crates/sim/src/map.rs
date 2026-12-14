@@ -147,6 +147,31 @@ impl Map {
     pub fn count(&self, tile: Tile) -> usize {
         self.tiles.iter().filter(|&&t| t == tile).count()
     }
+
+    /// How the map is its own image, one player's side the other's: whether a
+    /// place's twin is across the map west to east, and whether north to
+    /// south. Mirrored west to east is `(true, false)`, and turned half way
+    /// round is both. It's whichever of the three leaves the fewest tiles
+    /// unlike their twins (on a map turned half way round a few always are:
+    /// a cliff that faces north has no row of rock, and its twin has).
+    pub fn image(&self) -> (bool, bool) {
+        let unlike = |west_east: bool, north_south: bool| {
+            let mut n = 0usize;
+            for y in 0..self.height {
+                for x in 0..self.width {
+                    let twin = self.tile(if west_east { self.width - 1 - x } else { x }, if north_south { self.height - 1 - y } else { y });
+                    let twin = match twin {
+                        Tile::Start(1) => Tile::Start(2),
+                        Tile::Start(_) => Tile::Start(1),
+                        t => t,
+                    };
+                    n += (self.tile(x, y) != twin) as usize;
+                }
+            }
+            n
+        };
+        [(true, false), (true, true), (false, true)].into_iter().min_by_key(|&(a, b)| unlike(a, b)).unwrap()
+    }
 }
 
 /// The demo map, `maps/demo.txt`, built into the program.

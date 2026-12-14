@@ -15,10 +15,23 @@
 //!   nothing differs but the start.
 //!
 //! Every report ends its table with the wins of whoever sat at each start
-//! ("by start"), which is how even the map was. With `--same` each team's line
-//! says the same of its own matches, since the total can hide them: one
-//! team's matches can all go to start 1's side and another's to start 2's,
-//! and the two add up to a level map (2026-12-13).
+//! ("by start"), which is how even the map was, and of whoever was each
+//! player ("by player"), which is how even the game and the bots were to the
+//! two players' numbers. With `--same` each team's line says the same of its
+//! own matches, since the total can hide them: one team's matches can all go
+//! to start 1's side and another's to start 2's, and the two add up to a
+//! level map (2026-12-13).
+//!
+//! The two can be told apart because half of every pairing's matches are
+//! played on the map with its two starts' numbers exchanged (`MapChoice::
+//! swapped`): the third and fourth of every four. On the map as drawn player
+//! 1 always sits at start 1, so a side that wins more there has the better
+//! start or the better number, and nothing says which. (Bot v4's matches on
+//! Two fronts leaned east, and it took a day's tracing to find that part of
+//! it went with the player: maps/README.md, "Found while drawing them", 3n.)
+//! A lean past what chance allows is marked `LEANS` (twice the root of the
+//! matches decided for the league's totals, three times for one team's own
+//! line): design/even-sides.md says what to do about one.
 //!
 //! Each match also gives each side's economy (what it gathered a minute, what
 //! it left unspent on average, how long its production waited on supply), so a
@@ -88,10 +101,14 @@ pub struct SideStats {
 
 #[derive(Clone, Debug)]
 pub struct Played {
-    /// The first side's team and bot, the second's, and which start the first had.
+    /// The first side's team and bot, the second's, and which player the
+    /// first was: player 1 sits at start 1 on the map as drawn, and at start 2
+    /// where the match was on the map with its starts' numbers exchanged
+    /// (`swapped`).
     pub teams: [usize; 2],
     pub bots: [usize; 2],
     pub first_start: u8,
+    pub swapped: bool,
     pub seed: u64,
     /// 0 the first side, 1 the second, `None` stalled.
     pub winner: Option<usize>,
@@ -161,9 +178,26 @@ pub fn play(setup: &Setup) -> Result<(Option<u8>, f64, [SideStats; 2]), String> 
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: tools league [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--games N] [--minutes N] [--seed N] [--map MAP] [--mirrors] [--same] [--quiet]\n       tools league --replay TEAM_A TEAM_B BOT_A BOT_B START SEED [MINUTES] [--map MAP] [--log] [--save FILE]\n  a team is terran, zerg or a faction file; --dir takes every .toml in a folder (default data/teams)\n  a map is a built-in map's name or a map file (its resources file beside it, ending .toml); default the demo map\n  --games is matches for each pairing (default 4); one bot compares the teams, two compare the bots\n  --same, with two bots: only matches where both play the same team"
+        "usage: tools league [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--games N] [--minutes N] [--seed N] [--map MAP] [--mirrors] [--same] [--quiet]\n       tools league --replay TEAM_A TEAM_B BOT_A BOT_B START SEED [MINUTES] [--map MAP] [--swapped] [--log] [--save FILE]\n  a team is terran, zerg or a faction file; --dir takes every .toml in a folder (default data/teams)\n  a map is a built-in map's name or a map file (its resources file beside it, ending .toml); default the demo map\n  --games is matches for each pairing (default 4); one bot compares the teams, two compare the bots\n  --same, with two bots: only matches where both play the same team"
     );
     ExitCode::FAILURE
+}
+
+/// Whether a difference between two counts is past what chance allows: more
+/// than `roots` times the root of their sum. Twice is what chance alone gives
+/// one time in twenty or so, and is asked of a league's two totals. Three
+/// times is one in four hundred, and is asked of a team's own line, since a
+/// league has two such figures for every team (at twice, a league of
+/// seventeen teams marked two of them by chance alone).
+fn leans(a: usize, b: usize, roots: f64) -> bool {
+    let d = a.abs_diff(b) as f64;
+    d > roots * ((a + b) as f64).sqrt()
+}
+
+/// "the difference N, where chance alone is worth M either way", and the mark
+/// where it's past twice that.
+fn chance(a: usize, b: usize) -> String {
+    format!("the difference {}, where chance alone is worth {:.0} either way{}", a.abs_diff(b), ((a + b) as f64).sqrt(), if leans(a, b, 2.0) { "  <-- LEANS" } else { "" })
 }
 
 pub fn league(args: &[String]) -> ExitCode {
@@ -174,6 +208,8 @@ pub fn league(args: &[String]) -> ExitCode {
     let mut same = false;
     let mut quiet = false;
     let mut replay: Option<Vec<String>> = None;
+    // With --replay: on the map with its starts' numbers exchanged.
+    let mut swapped = false;
     let mut log = false;
     // With --replay: a file to write the match to, for the game to show
     // (a match between bots is its setup, teams and all).
@@ -194,6 +230,7 @@ pub fn league(args: &[String]) -> ExitCode {
             "--same" => same = true,
             "--quiet" => quiet = true,
             "--log" => log = true,
+            "--swapped" => swapped = true,
             "--save" => save = Some(value()),
             "--map" => map_arg = Some(value()),
             "--replay" => replay = Some((0..6).map(|_| value()).collect()),
@@ -209,13 +246,21 @@ pub fn league(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let swapped_map = match map.swapped() {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("league: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
     if let Some(r) = replay {
+        let map = if swapped { &swapped_map } else { &map };
         let run = || -> Result<(), String> {
             let teams = vec![load_team(&r[0])?, load_team(&r[1])?];
             let bots = vec![r[2].clone(), r[3].clone()];
             let start: u8 = r[4].parse().map_err(|_| "START is 1 or 2".to_string())?;
             let seed: u64 = r[5].parse().map_err(|_| "SEED is a number".to_string())?;
-            let setup = setup_for(&teams, &bots, (0, 1, 0, 1, start, seed), minutes, &map);
+            let setup = setup_for(&teams, &bots, (0, 1, 0, 1, start, seed), minutes, map);
             if let Some(file) = &save {
                 std::fs::write(file, autorts_bot::replay::Replay::of_setup(setup.clone()).to_text()).map_err(|e| format!("{file}: {e}"))?;
                 println!("saved {file}: watch it with autorts --replay {file}");
@@ -245,8 +290,13 @@ pub fn league(args: &[String]) -> ExitCode {
         }
     };
     let n = teams.len();
-    // The matches: (first team, second team, first bot, second bot, first's start, seed).
-    let mut list: Vec<(usize, usize, usize, usize, u8, u64)> = Vec::new();
+    // The matches: (first team, second team, first bot, second bot, which
+    // player the first is, seed), and whether it's on the map with its starts'
+    // numbers exchanged. Of every four of a pairing the first side is player
+    // 1, 2, 1, 2 and the map as drawn, as drawn, exchanged, exchanged: so
+    // each side has each start as each player.
+    type Match = (usize, usize, usize, usize, u8, u64);
+    let mut list: Vec<(Match, bool)> = Vec::new();
     let two = bots.len() == 2;
     for a in 0..n {
         for b in 0..n {
@@ -257,7 +307,7 @@ pub fn league(args: &[String]) -> ExitCode {
             }
             for k in 0..games {
                 let start = if k % 2 == 0 { 1 } else { 2 };
-                list.push((a, b, 0, if two { 1 } else { 0 }, start, seed + (list.len() as u64)));
+                list.push(((a, b, 0, if two { 1 } else { 0 }, start, seed + (list.len() as u64)), k % 4 >= 2));
             }
         }
     }
@@ -272,8 +322,8 @@ pub fn league(args: &[String]) -> ExitCode {
             scope.spawn(|| {
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(&m) = list.get(i) else { break };
-                    let setup = setup_for(&teams, &bots, m, minutes, &map);
+                    let Some(&(m, swapped)) = list.get(i) else { break };
+                    let setup = setup_for(&teams, &bots, m, minutes, if swapped { &swapped_map } else { &map });
                     let t0 = Instant::now();
                     match play(&setup) {
                         Ok((winner, mins, sides)) => {
@@ -282,7 +332,7 @@ pub fn league(args: &[String]) -> ExitCode {
                             let first = if start == 1 { 0 } else { 1 };
                             let winner = winner.map(|w| if (w as usize - 1) == first { 0 } else { 1 });
                             let sides = [sides[first], sides[1 - first]];
-                            results.lock().unwrap().push(Played { teams: [ta, tb], bots: [ba, bb], first_start: start, seed, winner, minutes: mins, sides, real_s: t0.elapsed().as_secs_f64() });
+                            results.lock().unwrap().push(Played { teams: [ta, tb], bots: [ba, bb], first_start: start, swapped, seed, winner, minutes: mins, sides, real_s: t0.elapsed().as_secs_f64() });
                         }
                         Err(e) => *failed.lock().unwrap() = Some(e),
                     }
@@ -302,6 +352,110 @@ pub fn league(args: &[String]) -> ExitCode {
     results.sort_by_key(|r| r.seed);
     report(&teams, &bots, &results, minutes, started.elapsed().as_secs_f64(), two && same, map_arg.as_deref());
     ExitCode::SUCCESS
+}
+
+/// `tools mirror`: matches played beside their images, to find where the game
+/// or a bot treats one side of a map unlike the other
+/// (`autorts_bot::mirror`). Each team plays itself, or the two teams given
+/// play each other; what's printed is the first tick a match and its image
+/// differed and what differed there, or that they never did.
+pub fn mirror(args: &[String]) -> ExitCode {
+    use autorts_bot::mirror::{beside_its_image, with_players_exchanged};
+    let mut specs: Vec<String> = Vec::new();
+    let mut bots: Vec<String> = vec!["v4".into()];
+    let (mut seconds, mut seed, mut seeds) = (120u32, 1u64, 1u64);
+    let mut exchanged = false;
+    let mut against = false;
+    let mut maps: Vec<String> = Vec::new();
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        let mut value = || it.next().cloned().unwrap_or_default();
+        match arg.as_str() {
+            "--teams" => specs.extend(value().split(',').filter(|s| !s.is_empty()).map(str::to_string)),
+            "--dir" => specs.extend(teams_in(Path::new(&value()))),
+            "--bots" => bots = value().split(',').map(str::to_string).collect(),
+            "--seconds" => seconds = value().parse().unwrap_or(120),
+            "--seed" => seed = value().parse().unwrap_or(1),
+            "--seeds" => seeds = value().parse().unwrap_or(1),
+            "--map" => maps.extend(value().split(',').map(str::to_string)),
+            "--exchanged" => exchanged = true,
+            "--against" => against = true,
+            _ => {
+                eprintln!(
+                    "usage: tools mirror [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--map MAP[,MAP]] [--seconds N] [--seed N] [--seeds N] [--against] [--exchanged]\n  each team plays itself beside the match's image (each player at the other start), and the first tick the two differ is printed\n  --against: the first team plays the second\n  --exchanged: beside the match with the two sides' player numbers exchanged instead\n  default: every team of data/teams and the two built in, bot v4, Two fronts and Causeways (the maps that are exactly their own image), 120 seconds, one seed"
+                );
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    if specs.is_empty() {
+        specs = teams_in(Path::new("data/teams"));
+        specs.extend(["terran".to_string(), "zerg".to_string()]);
+    }
+    if maps.is_empty() {
+        maps = vec!["two-fronts".into(), "causeways".into()];
+    }
+    if bots.len() == 1 {
+        bots.push(bots[0].clone());
+    }
+    let run = || -> Result<bool, String> {
+        let teams: Vec<Team> = specs.iter().map(|s| load_team(s)).collect::<Result<_, _>>()?;
+        let pairs: Vec<(usize, usize)> = if against { vec![(0, 1.min(teams.len() - 1))] } else { (0..teams.len()).map(|t| (t, t)).collect() };
+        let mut list = Vec::new();
+        for map in &maps {
+            for &(a, b) in &pairs {
+                for k in 0..seeds {
+                    list.push((map.clone(), a, b, seed + k));
+                }
+            }
+        }
+        let next = AtomicUsize::new(0);
+        let out: Mutex<Vec<(usize, String, bool)>> = Mutex::new(Vec::new());
+        let failed: Mutex<Option<String>> = Mutex::new(None);
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        std::thread::scope(|scope| {
+            for _ in 0..threads {
+                scope.spawn(|| {
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        let Some((map, a, b, seed)) = list.get(i) else { break };
+                        let play = || -> Result<(String, bool), String> {
+                            let setup = setup_for(&teams, &bots, (*a, *b, 0, 1, 1, *seed), 30, &MapChoice::from_arg(map)?);
+                            let found = if exchanged { with_players_exchanged(&setup, seconds)? } else { beside_its_image(&setup, seconds)? };
+                            let who = if a == b { teams[*a].name.clone() } else { format!("{} against {}", teams[*a].name, teams[*b].name) };
+                            Ok(match found {
+                                None => (format!("{map}, {who}, seed {seed}: the same for {seconds} s"), true),
+                                Some(d) => (format!("{map}, {who}, seed {seed}: differ {d}"), false),
+                            })
+                        };
+                        match play() {
+                            Ok((line, same)) => out.lock().unwrap().push((i, line, same)),
+                            Err(e) => *failed.lock().unwrap() = Some(e),
+                        }
+                    }
+                });
+            }
+        });
+        if let Some(e) = failed.into_inner().unwrap() {
+            return Err(e);
+        }
+        let mut out = out.into_inner().unwrap();
+        out.sort();
+        for (_, line, _) in &out {
+            println!("{line}");
+        }
+        let same = out.iter().filter(|o| o.2).count();
+        println!("{same} of {} matches were the same as {} for {seconds} s", out.len(), if exchanged { "with the players' numbers exchanged" } else { "their images" });
+        Ok(same == out.len())
+    };
+    match run() {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(e) => {
+            eprintln!("mirror: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// Won, lost, stalled.
@@ -350,19 +504,22 @@ fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, rea
             grid[r.teams[1]][r.teams[0]].add(r, 1);
         }
     }
-    // The wins of whoever sat at a start: in every match, or in one team's
-    // matches against itself.
+    // The wins of whoever was a player, and of whoever sat at a start (as
+    // the map's drawn): in every match, or in one team's matches against itself.
+    let was = |r: &Played, w: usize| if w == 0 { r.first_start } else { 3 - r.first_start };
+    let won_as = |player: u8, team: Option<usize>| results.iter().filter(|r| team.is_none_or(|t| r.teams == [t, t]) && r.winner.is_some_and(|w| was(r, w) == player)).count();
     let won_from = |start: u8, team: Option<usize>| {
-        let sat = |r: &Played, w: usize| if w == 0 { r.first_start } else { 3 - r.first_start };
+        let sat = |r: &Played, w: usize| if r.swapped { 3 - was(r, w) } else { was(r, w) };
         results.iter().filter(|r| team.is_none_or(|t| r.teams == [t, t]) && r.winner.is_some_and(|w| sat(r, w) == start)).count()
     };
     if same {
         // Both bots with the same team each time: one line a team.
-        println!("  {:<width$}  won-lost-stalled    score  minutes  start 1's side-start 2's", "");
+        println!("  {:<width$}  won-lost-stalled    score  minutes  start 1's side-start 2's  player 1-player 2", "");
         for a in 0..n {
             let t = grid[a][a];
-            let by_start = format!("{}-{}", won_from(1, Some(a)), won_from(2, Some(a)));
-            println!("  {:<width$}  {:>16}   {:>5.0}%  {:>7.1}  {:>24}", teams[a].name, format!("{}-{}-{}", t.w, t.l, t.s), t.score(), t.minutes / t.n().max(1) as f64, by_start);
+            let (s, p) = ((won_from(1, Some(a)), won_from(2, Some(a))), (won_as(1, Some(a)), won_as(2, Some(a))));
+            let mark = |x: (usize, usize)| format!("{}-{}{}", x.0, x.1, if leans(x.0, x.1, 3.0) { " LEANS" } else { "" });
+            println!("  {:<width$}  {:>16}   {:>5.0}%  {:>7.1}  {:>24}  {:>17}", teams[a].name, format!("{}-{}-{}", t.w, t.l, t.s), t.score(), t.minutes / t.n().max(1) as f64, mark(s), mark(p));
         }
     } else {
         print!("  {:<width$}", "");
@@ -438,7 +595,15 @@ fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, rea
     }
     // How even the map is: the wins of whoever sat at each start. (A pair of
     // teams plays from both starts, so one team's strength doesn't lean it.)
-    println!("  by start: start 1's side won {}, start 2's side {}, {} stalled", won_from(1, None), won_from(2, None), results.iter().filter(|r| r.winner.is_none()).count());
+    // And how even the game and the bots are to the two players' numbers.
+    // (Half of each pairing's matches are on the map with its starts' numbers
+    // exchanged, so the two aren't the same count.)
+    let (s, p) = ((won_from(1, None), won_from(2, None)), (won_as(1, None), won_as(2, None)));
+    println!("  by start: start 1's side won {}, start 2's side {}, {} stalled; {}", s.0, s.1, results.iter().filter(|r| r.winner.is_none()).count(), chance(s.0, s.1));
+    println!("  by player: player 1 won {}, player 2 {}; {}", p.0, p.1, chance(p.0, p.1));
+    if results.iter().all(|r| !r.swapped) || results.iter().all(|r| r.swapped) {
+        println!("    (every match had the same player at each start, so these two are one count: play four or more of each pairing)");
+    }
     // How each bot ran each team's economy.
     println!("economy, by bot and team: gathered a minute, unspent on average, seconds blocked on supply, most workers, biggest army (worth), units lost");
     for (bi, bot) in bots.iter().enumerate() {
@@ -480,7 +645,7 @@ fn report(teams: &[Team], bots: &[String], results: &[Played], minutes: u32, rea
     let again = |r: &Played| {
         let spec = |t: &Team| t.spec.clone();
         let on = map.map_or(String::new(), |m| format!(" --map {m}"));
-        format!("--replay {} {} {} {} {} {} {minutes}{on}", spec(&teams[r.teams[0]]), spec(&teams[r.teams[1]]), bots[r.bots[0]], bots[r.bots[1]], r.first_start, r.seed)
+        format!("--replay {} {} {} {} {} {} {minutes}{on}{}", spec(&teams[r.teams[0]]), spec(&teams[r.teams[1]]), bots[r.bots[0]], bots[r.bots[1]], r.first_start, r.seed, if r.swapped { " --swapped" } else { "" })
     };
     let stalled: Vec<&Played> = results.iter().filter(|r| r.winner.is_none()).collect();
     for r in stalled.iter().take(40) {

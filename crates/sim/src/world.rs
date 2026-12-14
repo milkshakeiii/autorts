@@ -8,7 +8,7 @@
 use crate::data::{Faction, Movement, Unit as UnitDef};
 use crate::map::Map;
 use crate::rng::Rng;
-use crate::terrain::{FAR, FLY, Layer, NEIGHBOURS, Pos, SUB, TILE, CLIMB, SWIM, WALK, downhill, field_at, flow_field};
+use crate::terrain::{FAR, FLY, Layer, NEIGHBOURS, Pos, SUB, TILE, CLIMB, SWIM, WALK, downhill_toward, field_at, flow_field, short_of_lines};
 
 /// Ticks per simulated second.
 pub const TICKS_PER_SECOND: u32 = 24;
@@ -182,12 +182,11 @@ impl World {
     /// Puts a unit on the map, moved to the nearest tile it can stand on.
     pub fn spawn(&mut self, kind: usize, owner: u8, pos: Pos) -> u32 {
         let layer = &self.layers[self.kinds[kind].layer];
-        let pos = if layer.open_at(pos) {
-            pos
-        } else {
-            let (tx, ty) = pos.tile();
-            layer.nearest_open(tx, ty).map(|(x, y)| Pos::tile_center(x, y)).unwrap_or(pos)
-        };
+        // (Nothing stands exactly on the line between two tiles: a unit put
+        // on one starts a sub-pixel toward the middle of the map.)
+        let middle = Pos::new(self.map.width() as i32 * TILE / 2, self.map.height() as i32 * TILE / 2);
+        let pos = short_of_lines(middle, pos);
+        let pos = if layer.open_at(pos) { pos } else { layer.open_near(pos, &[]).map(|(x, y)| Pos::tile_center(x, y)).unwrap_or(pos) };
         let id = self.next_id;
         self.next_id += 1;
         self.units.push(Unit {
@@ -214,11 +213,11 @@ impl World {
         self.units[i].kind = kind;
         let layer = &self.layers[self.kinds[kind].layer];
         let pos = self.units[i].pos;
-        if self.kinds[kind].mask != 0 && !layer.open_at(pos) {
-            let (tx, ty) = pos.tile();
-            if let Some((x, y)) = layer.nearest_open(tx, ty) {
-                self.units[i].pos = Pos::tile_center(x, y);
-            }
+        if self.kinds[kind].mask != 0
+            && !layer.open_at(pos)
+            && let Some((x, y)) = layer.open_near(pos, &[])
+        {
+            self.units[i].pos = Pos::tile_center(x, y);
         }
     }
 
@@ -269,11 +268,11 @@ impl World {
         }
         for u in self.units.iter_mut() {
             let layer = &self.layers[self.kinds[u.kind].layer];
-            if !u.hidden && !layer.open_at(u.pos) {
-                let (tx, ty) = u.pos.tile();
-                if let Some((nx, ny)) = layer.nearest_open(tx, ty) {
-                    u.pos = Pos::tile_center(nx, ny);
-                }
+            if !u.hidden
+                && !layer.open_at(u.pos)
+                && let Some((nx, ny)) = layer.open_near(u.pos, &[])
+            {
+                u.pos = Pos::tile_center(nx, ny);
             }
             u.waypoint = None;
         }
@@ -329,7 +328,9 @@ impl World {
         self.units[i].stuck = 0;
     }
 
-    /// Orders units to move to a point, as one group.
+    /// Orders units to move to a point, as one group. Units that can't stand
+    /// there make for the open tile nearest the point, and of several as near,
+    /// the one that's least far for the group (`Layer::open_near`).
     pub fn order_move(&mut self, ids: &[u32], target: Pos) {
         let group = self.next_group;
         self.next_group += 1;
@@ -342,6 +343,9 @@ impl World {
         let r_avg = idx.iter().map(|&i| self.kinds[self.units[i].kind].radius as i64).sum::<i64>() / n;
         let side = crate::terrain::isqrt(n as u64) as i64 + if (crate::terrain::isqrt(n as u64) as i64).pow(2) < n { 1 } else { 0 };
         let arrive = ((2 * r_avg + 2 * SUB as i64) * side / 2).max(8 * SUB as i64);
+        let from: Vec<Pos> = idx.iter().map(|&i| self.units[i].pos).collect();
+        // (The tile to make for, layer by layer: worked out once for the group.)
+        let mut goals: Vec<Option<Option<(i32, i32)>>> = vec![None; self.layers.len()];
         for i in idx {
             self.release(i);
             let kind = &self.kinds[self.units[i].kind];
@@ -350,9 +354,10 @@ impl World {
                 self.units[i].order = Some(Order { target, flow: None, group, arrive });
                 continue;
             }
-            let (tx, ty) = target.tile();
-            let Some(goal) = self.layers[layer_i].nearest_open(tx, ty) else { continue };
-            let t = if goal == (tx, ty) { target } else { Pos::tile_center(goal.0, goal.1) };
+            let Some(goal) = *goals[layer_i].get_or_insert_with(|| self.layers[layer_i].open_near(target, &from)) else { continue };
+            // (The place itself, where it's in the tile made for or on its edge.)
+            let within = |v: i32, tile: i32| v >= tile * TILE && v <= (tile + 1) * TILE;
+            let t = if within(target.x, goal.0) && within(target.y, goal.1) { target } else { Pos::tile_center(goal.0, goal.1) };
             let fi = self.flow_for(layer_i, goal);
             let (ux, uy) = self.units[i].pos.tile();
             let reachable = field_at(&self.layers[layer_i], &self.flows[fi].as_ref().unwrap().dist, ux, uy) != FAR;
@@ -416,7 +421,7 @@ impl World {
         let (mut x, mut y) = tile;
         let mut reached_goal = tile == flow.goal;
         for _ in 0..10 {
-            let Some((nx, ny)) = downhill(layer, &flow.dist, x, y) else { break };
+            let Some((nx, ny)) = downhill_toward(layer, &flow.dist, x, y, &[target, u.pos]) else { break };
             (x, y) = (nx, ny);
             let c = Pos::tile_center(x, y);
             if best.is_none() || layer.line_open(u.pos, c) {
@@ -471,7 +476,7 @@ impl World {
             let (mx, my) = if len <= speed { (vx, vy) } else { (vx * speed / len, vy * speed / len) };
             let layer = &self.layers[layer_i];
             let tries = [Pos::new(pos.x + mx as i32, pos.y + my as i32), Pos::new(pos.x + mx as i32, pos.y), Pos::new(pos.x, pos.y + my as i32)];
-            let new = tries.into_iter().find(|&p| layer.can_move(pos, p)).unwrap_or(pos);
+            let new = tries.into_iter().map(|p| short_of_lines(pos, p)).find(|&p| layer.can_move(pos, p)).unwrap_or(pos);
             self.units[i].pos = new;
             // Stuck: barely closer after a tick of trying.
             let progress = d - new.dist(target);
@@ -580,9 +585,21 @@ impl World {
         let (mut dx, mut dy) = ((pj.x - pi.x) as i64, (pj.y - pi.y) as i64);
         let mut d = crate::terrain::isqrt(d2 as u64) as i64;
         if d == 0 {
-            // Exactly on top of each other: split along a direction fixed by their ids.
-            let (ex, ey, _) = NEIGHBOURS[((self.units[i].id * 31 + self.units[j].id * 17) % 8) as usize];
-            (dx, dy, d) = (ex as i64 * 100, ey as i64 * 100, if ex != 0 && ey != 0 { 141 } else { 100 });
+            // Exactly on top of each other: split along the line out from the
+            // middle of the map, the one made later going outward. (It was
+            // along a compass direction drawn from their numbers: the same
+            // way up for a pair on one side of a map and for its twins on
+            // the other, which on a map that's its own image isn't the same
+            // thing.) In the very middle, where there's no way out, it's by
+            // their numbers still.
+            let middle = Pos::new(self.map.width() as i32 * TILE / 2, self.map.height() as i32 * TILE / 2);
+            let out = if self.units[i].id < self.units[j].id { 1 } else { -1 };
+            (dx, dy) = ((pi.x - middle.x) as i64 * out, (pi.y - middle.y) as i64 * out);
+            d = crate::terrain::isqrt((dx * dx + dy * dy) as u64) as i64;
+            if d == 0 {
+                let (ex, ey, _) = NEIGHBOURS[((self.units[i].id * 31 + self.units[j].id * 17) % 8) as usize];
+                (dx, dy, d) = (ex as i64 * 100, ey as i64 * 100, if ex != 0 && ey != 0 { 141 } else { 100 });
+            }
         }
         let overlap = reach - d.min(reach);
         let (mi, mj) = (self.units[i].order.is_some(), self.units[j].order.is_some());
@@ -594,8 +611,8 @@ impl World {
         };
         let push_i = overlap * share_i / 4;
         let push_j = overlap * share_j / 4;
-        let ni = Pos::new(pi.x - (dx * push_i / d) as i32, pi.y - (dy * push_i / d) as i32);
-        let nj = Pos::new(pj.x + (dx * push_j / d) as i32, pj.y + (dy * push_j / d) as i32);
+        let ni = short_of_lines(pi, Pos::new(pi.x - (dx * push_i / d) as i32, pi.y - (dy * push_i / d) as i32));
+        let nj = short_of_lines(pj, Pos::new(pj.x + (dx * push_j / d) as i32, pj.y + (dy * push_j / d) as i32));
         if self.layers[li].can_move(pi, ni) {
             self.units[i].pos = ni;
         }

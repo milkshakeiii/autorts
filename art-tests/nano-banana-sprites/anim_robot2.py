@@ -251,6 +251,43 @@ def tgif(scale: int = 3, hold: int = 6) -> Path:
 # frames. The other facings are drawn with that text as r2.
 TUSE: dict[str, dict[str, str]] = {"to_buggy": {"*": "r2"}}
 
+
+def tgif1(kind: str, tag: str = "", scale: int = 4, hold: int = 6) -> Path:
+    """previews/robot2_<kind>[_tag].gif: one transform, one draw, in each facing it's drawn in, there and back.
+    Henry: "just one animation at a time please"."""
+    cols = []
+    for d in ck.DIRS:
+        base = ck.MIRROR_OF.get(d, d)
+        clip_ = _frames(CLIPS / (kind + (f"_{tag}" if tag else "")) / base)
+        if not clip_:
+            continue
+        a, z = (np.asarray(Image.open(p_).convert("RGBA")) for p_ in ends(kind, base))
+        seq = [a] * hold + clip_ + [z] * hold + clip_[::-1] + [a] * hold
+        if base != d:
+            seq = [f[:, ::-1] for f in seq]
+        cols.append((d + (f" ({ck.SHORT[base]} flipped)" if base != d else ""), seq))
+    per = min(4, len(cols))
+    rows = -(-len(cols) // per)
+    cw, TOP, PAD = TCANVAS * scale, 22, 6
+    big = ck.soldier.font(15)
+    out = []
+    for t in range(min(len(s) for _, s in cols)):
+        im = Image.new("RGB", (per * (cw + PAD) + PAD, rows * (cw + TOP + PAD) + PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        dr.text((PAD, 4), f"2x2 robot, {kind.replace('_', ' ')} ({tag or 'first draw'}) and back. x{scale}, 10 fps",
+                fill=(240, 240, 240), font=big)
+        for i, (name, seq) in enumerate(cols):
+            x0, y0 = PAD + (i % per) * (cw + PAD), 26 + PAD + (i // per) * (cw + TOP + PAD)
+            dr.text((x0 + 2, y0 + 2), name, fill=(200, 200, 160), font=big)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + TOP + cw - 1], fill=ck.GROUND)
+            b_ = ck.up(seq[t], scale)
+            im.paste(b_, (x0, y0 + TOP), b_)
+        out.append(im)
+    p_ = HERE / "previews" / f"robot2_{kind}{f'_{tag}' if tag else ''}.gif"
+    ck.save_gif(out, p_, 1000 // ck.FPS)
+    print(p_, out[0].size, len(out), "frames")
+    return p_
+
 # The attacks, work and death of each form, as Henry asked for them (2026-12-13), each answer of Claude's options or
 # his own words:
 # - melee: "let's have the buggy punch with the head like it's one of those cartoon boxing fists on a spring. punch
@@ -574,6 +611,8 @@ if __name__ == "__main__":
             transform(args[0], d, tag)
     elif cmd == "tgif":
         tgif()
+    elif cmd == "tgif1":  # tgif1 KIND [rN]
+        tgif1(args[0], tag)
     elif cmd == "act":  # act FORM KIND.. [DIR ..] [rN]
         kinds = [a for a in args[1:] if a in AKINDS] or list(AKINDS)
         for kind in kinds:

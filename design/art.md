@@ -491,6 +491,14 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
     - *Claude's read:* the ranged attack first glowed the whole walking form facing south-east and north, the whole buggy facing south and the whole flier facing north. Each was drawn again naming what glows and what keeps its colour, and the try that glows only the stripe and tyres is in use. Also: facing north, the walking form turns side on to weld; facing east its ranged glow is faint.
     - **The glow's colour, Henry's to pick.** It's drawn cyan, which the team-colour mask doesn't take, as the rotor rings' was. A script can set it to the team blue, light to dark ([`robot2_ranged_glow.gif`](../art-tests/nano-banana-sprites/previews/robot2_ranged_glow.gif)), and then it changes with the team. *Claude's read:* in the team blue it reads less as light.
     - 103 generations (1614 used); the PixelLab guard raised by 100.
+  - **Henry:** "there's a lot here let's take them one at a time", then "just one animation at a time please". Of walking to buggy: "these ones are too inconsistent, the original was better if you just shrink the wheels". Shown the first try again: "alright fine we'll call it poetic license. based on the generation though it looks like it won't consistently choose that movement to transform, so I guess we'll have to rig it, otherwise it will choose a different transformation for each direction."
+  - **Walking to buggy, rigged** ([`rig_robot2.py`](../art-tests/nano-banana-sprites/rig_robot2.py)), as the 2x2 beetle's landing was (design/rigging.md, "A move between two pictures"). The first try's moves, posed once in 3D (*Claude's reading of its frames, Claude's numbers*):
+    - It crouches, folds its legs back and sits down onto its leg tyres as they become the big back wheels.
+    - It raises both arms overhead, then swings them down and forward until the forearm tyres stand as the small front wheels.
+    - Its body tips forward and settles low between the wheels: the chest becomes the back deck, the head sits in front of it.
+    - Each end is pinned to its picture: the walking picture's joints and the buggy's, read off by eye on a grid. The buggy's folded legs are out of sight, so only its wheels, body and arms are pinned there.
+    - Each facing's camera is fitted to the walking picture's pins, within 3 to 6 px.
+    - The stick figures: [`robot2_rig_to_buggy.gif`](../art-tests/nano-banana-sprites/previews/robot2_rig_to_buggy.gif) and, still, [`robot2_rig_to_buggy.png`](../art-tests/nano-banana-sprites/previews/robot2_rig_to_buggy.png). For Henry's OK before drawing.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

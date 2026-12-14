@@ -158,13 +158,11 @@ UNITS = {
 SHEET_ONLY = {"raptor": dict(size=2, tail_north=False, made="raptor", shot="beam"),
               "ostrich": dict(size=1, tail_north=False, made="ostrich", shot="pellet", stride={"south-east": 3.16}),
               "pterosaur": dict(size=3, tail_north=False, made="pterosaur", shot="bolt")}
-# The dinosaur set in the game's atlas too, from its sheets, for matches and the army builder. The
-# client's sprite demo keeps to the five above. Each walks its side-on stride at about 12 frames a second, as the
-# beetles do (the raptor and triceratops 3 px a frame, the ostrich 4.12, the sauropod 3.30). The pterosaur flies at the
-# beetles' 60 px a second (Claude's choices).
+# The walks scene plays each ground dinosaur at about 12 frames a second side on.
+# The sauropod's 16 poses cover 26.4 px at 1.65 px per frame. Matches use the unit's own speed.
 UNITS.update(raptor=dict(SHEET_ONLY["raptor"], speed=36), ostrich=dict(SHEET_ONLY["ostrich"], speed=49),
              pterosaur=dict(SHEET_ONLY["pterosaur"], speed=0, fly_speed=60),
-             triceratops=dict(size=3, speed=36), sauropod=dict(size=4, speed=40))
+             triceratops=dict(size=3, speed=36), sauropod=dict(size=4, speed=20))
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one

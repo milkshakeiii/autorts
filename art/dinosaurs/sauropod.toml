@@ -21,9 +21,9 @@ play = "still"
 
 [walk]
 row = 5
-frames = 8
+frames = 16
 play = "distance"
-stride = { S = 1.70, SE = 2.82, E = 3.30, NE = 2.82, N = 1.70 }
+stride = { S = 0.85, SE = 1.41, E = 1.65, NE = 1.41, N = 0.85 }
 
 [jump]
 row = 10

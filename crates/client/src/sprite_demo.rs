@@ -533,9 +533,13 @@ fn radius_px(size: u32) -> i32 {
 impl SpriteDemo {
     /// The demo. With `scripted`, the units follow `LEGS`, for runs without a window.
     pub fn new(scripted: bool) -> SpriteDemo {
-        // Its own units: the dinosaur set's in the atlas are for matches (`unit_art`).
+        // Keep the scripted scenes' original cast and kind indices.
         let mut sprites = SpriteSet::test_units();
         sprites.units.retain(|s| ["scout", "dinosaur", "megabeast", "beetle2", "beetle1"].contains(&s.name.as_str()));
+        Self::with_sprites(scripted, sprites)
+    }
+
+    fn with_sprites(scripted: bool, sprites: SpriteSet) -> SpriteDemo {
         let kind = |s: &UnitSprites, air: bool| UnitKind {
             id: if air { format!("{}_air", s.name) } else { s.name.clone() },
             name: shown_name(&s.name).to_string(),
@@ -629,11 +633,12 @@ impl SpriteDemo {
 
     /// The walks scene (`--walks`): each unit walking its eight facings in turn, once
     /// for each `Pace`, to compare them. Henry: "I didn't get to see the different
-    /// directions of the other two unit's walks." On open ground, a band per unit one
-    /// view high: the scouts at the top, then the Dinosaurs, the Megabeasts and the beetles;
-    /// in each band a column per pace.
+    /// directions of the other two unit's walks." Each ground sprite gets a band with a
+    /// column per pace, including the dinosaur set below the original five units.
     pub fn walks() -> SpriteDemo {
-        let mut d = SpriteDemo::new(false);
+        let mut sprites = SpriteSet::test_units();
+        sprites.units.retain(UnitSprites::walks);
+        let mut d = Self::with_sprites(false, sprites);
         let rows = d.sprites.units.len() as i32 * WALKS_BAND + 1;
         let map: String = (0..rows).map(|_| ".".repeat(30) + "\n").collect();
         let mut world = World::new(Map::parse(&map).expect("the walks scene's map"), d.world.kinds.clone());
@@ -1477,7 +1482,7 @@ impl SpriteDemo {
         let y = MINIMAP_Y;
         if !self.labels.is_empty() {
             text(fb, x, y, "WALKS: EACH UNIT WALKS AN OCTAGON, ONE SIDE PER FACING, CLOCKWISE FROM EAST.", palette::WHITE);
-            text(fb, x, y + 14, "SCOUTS AT THE TOP. SCROLL DOWN FOR THE DINOSAURS, THE MEGABEASTS AND THE BEETLES.", palette::TEXT_DIM);
+            text(fb, x, y + 14, "SCROLL DOWN PAST THE BEETLES FOR THE GROUND DINOSAURS. SAUROPODS ARE LAST.", palette::TEXT_DIM);
             text(fb, x, y + 26, "LEFT: A FRAME PER STRIDE MEASURED IN EACH FACING, AS THE DEMO FIRST PLAYED.", palette::TEXT_DIM);
             text(fb, x, y + 38, "MIDDLE: ONE PACE FROM THE SIDE-ON STRIDE, AS IT PLAYS NOW. RIGHT: FROM THE AVERAGE.", palette::TEXT_DIM);
             text(fb, x, y + 50, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
@@ -2214,6 +2219,8 @@ mod tests {
     fn the_walks_scene_shows_every_facing_at_each_pace() {
         let mut d = SpriteDemo::walks();
         assert_eq!(d.world.units.len(), 3 * d.sprites.units.len());
+        let sauropod = d.ids_of("sauropod")[1];
+        let mut poses = Vec::new();
         let mut seen = vec![[false; 8]; d.world.units.len()];
         for _ in 0..(13 * TICKS_PER_SECOND) {
             d.step();
@@ -2221,6 +2228,15 @@ mod tests {
                 let l = &d.looks[i];
                 assert!(l.still < STAND_AFTER && l.air.is_none());
                 seen[i][l.facing] = true;
+                // In the middle column the sauropod plays a full 16-pose cycle
+                // before the first turn, at about 12 frames per second.
+                if u.id == sauropod && l.facing == 2 && poses.len() < 17 {
+                    let walk = &d.sprite(i).walk[2];
+                    let pose = walk.iter().position(|f| std::ptr::eq(f, d.frame(i))).unwrap();
+                    if poses.last() != Some(&pose) {
+                        poses.push(pose);
+                    }
+                }
                 let (x, y) = px(u.pos);
                 let (m, band) = (i % 3, (i / 3) as f32 * (WALKS_BAND * TILE_PX) as f32);
                 assert!(x > 320.0 * m as f32 + 40.0 && x < 320.0 * (m + 1) as f32 - 40.0, "unit {i} at {x}");
@@ -2228,6 +2244,7 @@ mod tests {
             }
         }
         assert!(seen.iter().all(|f| f.iter().all(|&s| s)), "{seen:?}");
+        assert_eq!(poses, (0..16).chain([0]).collect::<Vec<_>>());
         let mega = &d.looks[6..9];
         assert_eq!(mega[0].stride, d.sprites.units[2].stride);
         assert!(mega[1].stride.iter().all(|&s| s == d.sprites.units[2].stride[2]));

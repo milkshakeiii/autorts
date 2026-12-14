@@ -644,7 +644,7 @@ mod tests {
         assert_eq!((trike.shot.len(), trike.straight), (16, Some((32.0, 1, 12.0))));
         assert_eq!(trike.launch[2].dx, -trike.launch[6].dx);
         for fi in 0..8 {
-            assert_eq!((sauropod.walk[fi].len(), sauropod.jump[fi].len()), (8, 8));
+            assert_eq!((sauropod.walk[fi].len(), sauropod.jump[fi].len()), (16, 8));
             assert_eq!(sauropod.places[fi].iter().map(|l| l.frame).collect::<Vec<_>>(), [2, 4]);
             assert_eq!(trike.places[fi].len(), 1);
             assert_eq!(trike.places[fi][0].frame, 2);

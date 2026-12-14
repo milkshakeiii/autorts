@@ -127,7 +127,8 @@ fn a_walker_faces_where_it_goes_walks_and_stands_when_it_gets_there() {
     for _ in 0..30 {
         step(&mut g, &mut art);
         let l = &art.looks[&id];
-        phases.insert(l.phase as usize % 8);
+        let walk = &art.set.units[art.kinds[l.kind].sprite].walk[l.facing];
+        phases.insert(l.phase as usize % walk.len());
     }
     let l = &art.looks[&id];
     assert_eq!((l.facing, l.still), (2, 0), "east, walking");
@@ -144,6 +145,30 @@ fn a_walker_faces_where_it_goes_walks_and_stands_when_it_gets_there() {
         step(&mut g, &mut art);
     }
     assert_eq!(art.looks[&id].facing, 6);
+}
+
+/// The sauropod's 16 poses still cover 26.4 px. Halving movement speed doubles
+/// the time to walk that distance without changing which pose is drawn there.
+#[test]
+fn the_sauropod_walks_all_sixteen_poses_by_distance() {
+    let map = vec![".".repeat(32); 24].join("\n");
+    for ticks_per_pixel in [1, 2] {
+        let mut g = game_drawn_as(&map, &[("marine", "sauropod")]);
+        let kind = g.world.kind_index("marine").unwrap();
+        g.world.kinds[kind].speed = SUB / ticks_per_pixel;
+        let id = place(&mut g, 1, "marine", 1, (5, 12))[0];
+        let mut art = MatchArt::new(&g);
+        g.order_move_units(&[id], Pos::tile_center(20, 12));
+        for distance in 1..=28 {
+            for _ in 0..ticks_per_pixel {
+                step(&mut g, &mut art);
+            }
+            let look = &art.looks[&id];
+            let sprite = &art.set.units[art.kinds[look.kind].sprite];
+            let pose = (distance as f32 / 1.65) as usize % 16;
+            assert!(std::ptr::eq(art.frame(look), &sprite.walk[look.facing][pose]), "at {distance} px");
+        }
+    }
 }
 
 /// The sim lands each attack at its animation's strike or launch frame (Henry, 2026-12-10:

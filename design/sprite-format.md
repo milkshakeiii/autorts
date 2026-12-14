@@ -79,6 +79,8 @@ A TOML file, like the game's data in `data/`.
   - `play`: `still` (one frame), `distance` (the walk, a frame per stride moved), `loop` or `once`;
   - `fps`, for `loop` and `once`: 10 for every animation so far, as the previews and the demo play them.
 - **The walk** has `stride`: by facing, the px moved per frame. The game advances a walk by distance moved, so units of any speed keep their feet planted ([`art.md`](art.md)).
+  - Matches use the east stride in every direction. The sauropod has 16 poses at 1.65 px each, so one cycle covers 26.4 px. The unit's speed determines how long that takes.
+  - `autorts --walks` shows each ground sprite. In the middle column the sauropod walks at 20 px per second, taking 1.32 seconds per cycle. The triceratops walks at 36 px per second, taking about 0.67 seconds.
   - Facing north and north-east the body hides the feet, so those take south's and south-east's measures (`export_demo.measure_stride`).
 - **The jump** may have:
   - `apex`: how far above the cliff's top its arc peaks, in px. Without it, a jump rises just to the top.

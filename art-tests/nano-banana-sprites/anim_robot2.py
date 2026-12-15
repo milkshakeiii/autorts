@@ -260,10 +260,10 @@ def tgif(scale: int = 3, hold: int = 6) -> Path:
 # Claude's read of r2 and r3 facing south-east: both keep the arms low and grow the back wheels over four or five
 # frames. The other facings are drawn with that text as r2.
 TUSE: dict[str, dict[str, str]] = {"to_buggy": {"*": "r2"},
-                                   # Claude's picks of the redraws: east r2 spreads its arms, crouches a little and
-                                   # pops into the X; north-east r2 spreads, crouches and springs into it. Both crouch
-                                   # less deeply than south and south-east.
-                                   "to_flier": {"*": "", "east": "r2", "north-east": "r2"}}
+                                   # Claude's picks of the redraws were east r2 and north-east r2. Henry: "Nope. One
+                                   # is missing tires and one has the limbs go to the wrong side. Maybe try
+                                   # rigging?" So east and north-east are drawn from rig_robot2_flier.py's rig.
+                                   "to_flier": {"*": "", "east": "rig", "north-east": "rig"}}
 
 
 def tgif1(kind: str, tag: str = "", scale: int = 4, hold: int = 6) -> Path:

@@ -525,6 +525,12 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - its legs go way up behind and the tyres move to the ends of its limbs;
       - it reaches the flier.
     - The rig, beside south and south-east as drawn: [`robot2_rig_to_flier.gif`](../art-tests/nano-banana-sprites/previews/robot2_rig_to_flier.gif). The stills are in [`robot2_rig_to_flier.png`](../art-tests/nano-banana-sprites/previews/robot2_rig_to_flier.png).
+    - **Henry:** "Yes, draw it". East and north-east are drawn as walking to buggy's rig was: PixelLab's skeleton call from the walking picture, then a 4-frame PixMiniMax bridge from the rig's last drawn frame to the flier picture. Only the bridge's text names the blue rims. 8 generations (1675 used). The drawn frames are kept as a clip in clips/to_flier_rig, and `TUSE` picks them for east and north-east.
+    - *Claude's read:*
+      - Both follow the rig. They spread their arms, lift off with their legs trailing, then dive forward with their legs swinging up behind.
+      - Facing east, the small arm tyres are gone for the rig's last three frames. They come back when the bridge snaps into the flier in one frame, as south's first draw also does.
+      - Facing north-east, the body loses its panels and looks lumpy in the rig's last four frames.
+    - South and south-east's first draws next to the rig's east and north-east: [`robot2_to_flier_use.gif`](../art-tests/nano-banana-sprites/previews/robot2_to_flier_use.gif).
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

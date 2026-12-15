@@ -17,7 +17,8 @@ all through. The flier's pose is fitted to the flier pictures' pins, facing sout
     python rig_robot2_flier.py gif     # previews/robot2_rig_to_flier.gif: south and south-east drawn, the rig beside
     python rig_robot2_flier.py draw DIR..    # PixelLab draws the 8 frames per facing from the rig (3 generations each)
     python rig_robot2_flier.py bridge DIR..  # PixMiniMax settles it onto the flier picture (1 each)
-    python rig_robot2_flier.py drawn_gif     # previews/robot2_to_flier_rig.gif: the drawn transform
+    python rig_robot2_flier.py clip DIR..    # the drawn transform as a clip, clips/to_flier_rig/<facing>
+    python anim_robot2.py tgif1 to_flier use # each facing's pick, these where TUSE picks "rig"
 """
 from __future__ import annotations
 
@@ -413,6 +414,100 @@ def gif(scale: int = 3, hold: int = 6) -> Path:
     return p
 
 
+
+# Henry, of the rig: "Yes, draw it". Drawn as walking to buggy's rig was (rig_robot2.py): PixelLab's skeleton call from
+# the walking picture, then a bridge, PixMiniMax from the rig's last drawn frame to the flier picture itself, since the
+# skeleton call is given only the first frame and may not reach the last (design/rigging.md). The texts are Claude's;
+# what a text names may appear, so the action names no glow, and only the bridge, which ends on the flier picture,
+# names its blue rims.
+DESC = W.DESC
+ACTION = ("transforms into a flying quadcopter and takes off: it spreads its arms out to its sides, dips a little, then "
+          "leaps up off the ground and dives forward into the air, its legs swinging way up behind it and its arms "
+          "reaching forward and down, until its four limbs stretch out in an X with a tyre at the end of each")
+BRIDGE_FROM, BRIDGE_FRAMES = 7, 4
+BRIDGE_POSE = "flying in the air as a quadcopter, its four limbs stretched out in an X"
+BRIDGE_TEXT = ("settles into hovering as a quadcopter: its four limbs stay stretched out in an X and the tyres at their "
+               "ends lie flat as rotors with a ring of blue light in each rim; nothing else moves")
+CLIP = A.CLIPS / "to_flier_rig"  # the drawn transform as anim_robot2.py's clips: <facing>/<k>.png, the start left out
+
+
+def draw_rig(directions: list[str]) -> None:
+    """PixelLab's skeleton animation draws the 8 frames per facing from the walking picture: OUT/<facing>/<k>.png."""
+    import pl
+    from run_pl import to_img
+    ks = keys()
+    for d in directions:
+        offs = ends(d, ks)
+        first = OUT / d / "first_frame.png"
+        first.parent.mkdir(parents=True, exist_ok=True)
+        picture(d, "walk").save(first)
+        body = {"description": DESC, "action": ACTION, "direction": d, "view": "high top-down",
+                "first_frame": pl.b64(first), "first_frame_keypoints": keypoints(d, 0, ks, offs), "rig": rig(d),
+                "keypoints": [keypoints(d, k, ks, offs) for k in range(FRAMES)], "template_id": "mannequin",
+                "seed": 1, "no_background": True}
+        (OUT / d / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"},
+                                                         indent=1))
+        r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"robot2_to_flier_rig_{d}")
+        j = pl.wait(r["background_job_id"])
+        for i, x in enumerate(j["last_response"]["images"]):
+            to_img(x).save(OUT / d / f"{i}.png")
+        print("drew", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+        print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+
+
+def draw_bridge(directions: list[str]) -> None:
+    """/animate-pixminimax from the drawn frame BRIDGE_FROM to the flier picture: OUT/<facing>/bridge/<k>.png, every
+    image it returns (0 is the first frame); then the whole transform as a clip, CLIP/<facing>/<k>.png."""
+    import time
+    import pl
+    from run_pl import to_img
+    for d in directions:
+        out = OUT / d / "bridge"
+        out.mkdir(parents=True, exist_ok=True)
+        last = out / "last_frame.png"
+        picture(d, "fl").save(last)
+        body = {"first_frame": pl.b64(OUT / d / f"{BRIDGE_FROM}.png"), "last_frame": pl.b64(last),
+                "description": BRIDGE_TEXT, "frame_count": BRIDGE_FRAMES, "no_background": True, "direction": d,
+                "view": "high top-down", "subject_description": A.TSUBJECT, "initial_pose": BRIDGE_POSE}
+        for attempt in range(60):
+            try:
+                r = pl.post("/animate-pixminimax", body, estimate=1, tag=f"robot2_to_flier_bridge_{d}")
+                break
+            except RuntimeError as e:
+                if "HTTP 429" not in str(e) or attempt == 59:
+                    raise
+                time.sleep(30)
+        j = pl.wait(r["background_job_id"])
+        imgs = j["last_response"]["images"]
+        for k, x in enumerate(imgs):
+            to_img(x).save(out / f"{k}.png")
+        print("bridge", d, len(imgs), "images, usage", j.get("usage"))
+        print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+        to_clip(d)
+
+
+def drawn(d: str) -> list[Image.Image]:
+    """The transform's frames facing d, the walking picture's redraw first: the rig's drawn frames up to BRIDGE_FROM,
+    then the bridge's."""
+    ims = [Image.open(OUT / d / f"{k}.png").convert("RGBA") for k in range(FRAMES) if (OUT / d / f"{k}.png").exists()]
+    bridge = sorted((OUT / d / "bridge").glob("[0-9]*.png"), key=lambda p_: int(p_.stem))
+    if bridge:
+        ims = ims[:BRIDGE_FROM + 1] + [Image.open(p_).convert("RGBA") for p_ in bridge[1:]]
+    return ims
+
+
+def to_clip(d: str) -> Path:
+    """The drawn transform as anim_robot2.py's clips are kept, the start left out: CLIP/<facing>/<k>.png."""
+    out = CLIP / d
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("*.png"):
+        old.unlink()
+    for k, im in enumerate(drawn(d)[1:]):
+        im.save(out / f"{k}.png")
+    print("clip", out, len(list(out.glob("*.png"))), "frames")
+    return out
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "fit":
@@ -421,5 +516,12 @@ if __name__ == "__main__":
         sheet()
     elif cmd == "gif":
         gif()
+    elif cmd == "draw":
+        draw_rig(sys.argv[2:] or ["east", "north-east"])
+    elif cmd == "bridge":
+        draw_bridge(sys.argv[2:] or ["east", "north-east"])
+    elif cmd == "clip":
+        for d_ in sys.argv[2:] or ["east", "north-east"]:
+            to_clip(d_)
     else:
         raise SystemExit(__doc__)

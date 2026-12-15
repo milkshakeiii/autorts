@@ -539,6 +539,48 @@ def agif(form: str, scale: int = 2, hold: int = 4) -> Path | None:
     return p
 
 
+def agif1(form: str, kind: str, scale: int = 3, hold: int = 6) -> Path | None:
+    """previews/robot2_<form>_<kind>.gif: one attack, work or death in each facing drawn (the west side mirrored), the
+    standing picture held before and after it (a death's last frame held). Henry: "just one animation at a time
+    please"."""
+    cols = []
+    for d in ck.DIRS:
+        base = ck.MIRROR_OF.get(d, d)
+        tag = AUSE.get((form, kind), {}).get(base, AUSE.get((form, kind), {}).get("*", ""))
+        fr = _frames(CLIPS / (f"{form}_{kind}" + (f"_{tag}" if tag else "")) / base)
+        if not fr:
+            continue
+        st = np.asarray(Image.open(act_canvas(form, base)).convert("RGBA"))
+        seq = [st] * hold + fr + ([fr[-1]] * hold * 2 if kind == "death" else [st] * hold)
+        if base != d:
+            seq = [f_[:, ::-1] for f_ in seq]
+        cols.append((d + (f" ({ck.SHORT[base]} flipped)" if base != d else ""), seq))
+    if not cols:
+        print("nothing drawn for", form, kind)
+        return None
+    per = min(4, len(cols))
+    rows = -(-len(cols) // per)
+    cw, TOP, PAD = ACANVAS * scale, 22, 6
+    big = ck.soldier.font(15)
+    out = []
+    for t in range(min(len(s_) for _, s_ in cols)):
+        im = Image.new("RGB", (per * (cw + PAD) + PAD, rows * (cw + TOP + PAD) + PAD + 26), (30, 30, 30))
+        dr = ImageDraw.Draw(im)
+        dr.text((PAD, 4), f"2x2 robot, {form} form, {kind}: PixMiniMax from text. x{scale}, 10 fps",
+                fill=(240, 240, 240), font=big)
+        for i, (name, seq) in enumerate(cols):
+            x0, y0 = PAD + (i % per) * (cw + PAD), 26 + PAD + (i // per) * (cw + TOP + PAD)
+            dr.text((x0 + 2, y0 + 2), name, fill=(200, 200, 160), font=big)
+            dr.rectangle([x0, y0 + TOP, x0 + cw - 1, y0 + TOP + cw - 1], fill=ck.GROUND)
+            b_ = ck.up(seq[t], scale)
+            im.paste(b_, (x0, y0 + TOP), b_)
+        out.append(im)
+    p = HERE / "previews" / f"robot2_{form}_{kind}.gif"
+    ck.save_gif(out, p, 1000 // ck.FPS)
+    print(p, out[0].size, len(out), "frames")
+    return p
+
+
 def _frames(folder: Path) -> list[np.ndarray]:
     return [np.asarray(Image.open(folder / f"{k}.png").convert("RGBA")) for k in range(40)
             if (folder / f"{k}.png").exists()]
@@ -644,5 +686,7 @@ if __name__ == "__main__":
     elif cmd == "agif":
         for f in args or list(FORM_STANCE):
             agif(f)
+    elif cmd == "agif1":  # agif1 FORM KIND
+        agif1(args[0], args[1])
     else:
         raise SystemExit(__doc__)

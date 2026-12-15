@@ -534,6 +534,13 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
     - **Henry:** "they were blurry but I had another session fix them. it made a west and a east separately, it looks like. the west has a missing tire problem, but we can just flip the east."
       - That session's frames are in clips/to_flier_fixed. In each of east and north-east, frames 1-7 are redrawn sharp with all their tyres, and the bridge's frames follow (*Claude's read*).
       - `TUSE` picks those frames for east and north-east, and west and north-west flip them, as every clip here does: [`robot2_to_flier_use.gif`](../art-tests/nano-banana-sprites/previews/robot2_to_flier_use.gif).
+    - **Henry:** "It passes". Walking to flier passes in all eight facings.
+  - **The attacks, work and deaths, one at a time** (Henry: "just one animation at a time please"). Each is shown alone in its eight facings, from the draws above, in `previews/robot2_<form>_<kind>.gif` (`anim_robot2.py agif1`).
+    - **The walking form's melee:** [`robot2_walking_melee.gif`](../art-tests/nano-banana-sprites/previews/robot2_walking_melee.gif). *Claude's read:*
+      - Facing east, it throws a clear punch forward, tyre first.
+      - Facing south and south-east, it twists side on and its arms swing out more than they punch.
+      - Facing north-east, it turns round for two frames, showing its chest stripe, before it punches.
+      - Facing north, the chest stripe shows down its side as it twists.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

@@ -585,6 +585,10 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - Facing north, seen from behind, the torch is hidden under it; a white spark shows between its feet.
       - **Henry:** "looks good except for the puddle it makes on the ground in the south facing one". South is drawn twice more (r3, r4, seeds 1 and 2) with a text keeping one tiny spark at the torch's tip and the ground plain; the draw he saw is kept as r2 (6 generations, 1716 used).
       - *Claude's read:* r3's spark stays a small white flare at the torch's tip for two frames, like the other facings', though it leaves a 2-3 px dot on the ground as it stands. r4 hardly sparks, only orange specks. *Claude's pick:* r3, now in the GIF.
+      - **Henry:** "It passes".
+    - **The walking form's death** (it shudders, smoke puffing from its joints, and topples over; the last frame held): [`robot2_walking_death.gif`](../art-tests/nano-banana-sprites/previews/robot2_walking_death.gif). *Claude's read:*
+      - Facing south, south-east, east and north-east, smoke puffs from its shoulders, then it topples over sideways or forward and lies broken on the ground.
+      - Facing north, a blue stripe shows across the bottom of its back from the fourth frame, and it collapses straight down, its arms and legs splayed flat, rather than toppling.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

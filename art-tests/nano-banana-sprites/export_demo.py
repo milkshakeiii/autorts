@@ -156,7 +156,7 @@ SHEET_ONLY = {"raptor": dict(size=2, tail_north=False, made="raptor", shot="beam
 UNITS.update(raptor=dict(SHEET_ONLY["raptor"], speed=36), ostrich=dict(SHEET_ONLY["ostrich"], speed=49),
              pterosaur=dict(SHEET_ONLY["pterosaur"], speed=0, fly_speed=60),
              triceratops=dict(size=3, speed=36), sauropod=dict(size=4, speed=20),
-             toad=dict(size=1, speed=24), axolotl=dict(size=1, speed=24))
+             toad=dict(size=1, speed=24), axolotl=dict(size=1, speed=24), bullfrog=dict(size=2, speed=48))
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one

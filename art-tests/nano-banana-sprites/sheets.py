@@ -52,15 +52,15 @@ FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "be
          "beetle1": ("beetle1", "beetle1_air", "stone"), "raptor": ("raptor", None, "beam"),
          "ostrich": ("ostrich", None, "pellet"), "pterosaur": (None, "pterosaur_air", "bolt"),
          "triceratops": ("triceratops", None, "bolt"), "sauropod": ("sauropod", None, "bolt"),
-         "toad": ("toad", None, None), "axolotl": ("axolotl", None, None)}
+         "toad": ("toad", None, None), "axolotl": ("axolotl", None, None), "bullfrog": ("bullfrog", None, None)}
 SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3,
-        "triceratops": 3, "sauropod": 4, "toad": 1, "axolotl": 1}
+        "triceratops": 3, "sauropod": 4, "toad": 1, "axolotl": 1, "bullfrog": 2}
 # These sheets and masks are themselves the source art. Never overwrite them from clips.
-SOURCE_SHEETS = {"triceratops", "sauropod", "toad", "axolotl"}
+SOURCE_SHEETS = {"triceratops", "sauropod", "toad", "axolotl", "bullfrog"}
 # Each unit's skin set: its folder in art/.
 SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs",
           "ostrich": "dinosaurs", "pterosaur": "dinosaurs", "triceratops": "dinosaurs", "sauropod": "dinosaurs",
-          "toad": "amphibians", "axolotl": "amphibians"}
+          "toad": "amphibians", "axolotl": "amphibians", "bullfrog": "amphibians"}
 TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle2": "The 2x2 beetle, the beetle set's 2x2 ground unit",
          "beetle2_air": "The 2x2 beetle's flying form, the beetle set's 2x2 air unit",
@@ -72,6 +72,7 @@ TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "sauropod": "The sauropod, the dinosaur set's 4x4 ground unit",
          "toad": "The hammer toad, a 1x1 amphibian",
          "axolotl": "The staff axolotl, a 1x1 amphibian",
+         "bullfrog": "The axe bullfrog, a 2x2 amphibian",
          "pterosaur_air": "The pterosaur, the dinosaur set's 3x3 air unit, with no ground form"}
 
 # The animation index (design/sprite-format.md), in sheet order, with the demo's names for them.

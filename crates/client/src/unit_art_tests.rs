@@ -484,3 +484,82 @@ fn shots_at_a_flier_strike_its_body_not_its_shadow() {
     }
     assert!(beams >= 7, "{beams} ticks of beams seen");
 }
+
+/// A unit turning into another kind whirls into it (`transform`), as far through as the sim
+/// is, glowing in its side's team colour: a Siege Tank drawn as the Dinosaur sieging, drawn as
+/// the Megabeast, on each side.
+#[test]
+fn a_transforming_unit_whirls_in_its_sides_team_colour() {
+    let row = ".".repeat(30);
+    let mut g = game_drawn_as(&vec![row; 12].join("\n"), &[("siege_tank", "dinosaur"), ("siege_tank_sieged", "megabeast")]);
+    let tanks = [place(&mut g, 1, "siege_tank", 1, (10, 6))[0], place(&mut g, 2, "siege_tank", 1, (18, 6))[0]];
+    let mut art = MatchArt::new(&g);
+    // Each side's glow is its team colour and two tints of it toward white.
+    let pal = art.palette();
+    for (side, team) in [colors::TEAM[0].1, colors::TEAM[1].1].into_iter().enumerate() {
+        let gl = transform::glow(side);
+        assert_eq!(pal.rgb(gl[0]), team);
+        assert!(pal.rgb(gl[1]).iter().zip(team).all(|(&t, c)| t >= c) && pal.rgb(gl[2]).iter().zip(pal.rgb(gl[1])).all(|(&t, c)| t >= c));
+        assert_eq!(gl[3], palette::WHITE);
+    }
+    for t in tanks {
+        g.cast(t, "Siege Mode", autorts_sim::combat::CastTarget::Myself).unwrap();
+    }
+    let sieged = g.world.kind_index("siege_tank_sieged").unwrap();
+    let total = g.morph_ticks(g.world.unit(tanks[0]).unwrap().kind, sieged);
+    assert!(total > 20 && total < transform::WHIRL, "{total}");
+    let mut cam = Camera { x: 0, y: 0 };
+    cam.center_on(14 * TILE_PX, 6 * TILE_PX, &g.world.map);
+    let count = |art: &MatchArt, g: &Game, side: usize| {
+        let mut fb = Framebuffer::new();
+        crate::view::draw_match(&mut fb, g, cam, None, art, &[]);
+        fb.px.iter().filter(|&&i| transform::glow(side)[..3].contains(&i)).count()
+    };
+    let mut done = Vec::new();
+    for tick in 1..total {
+        step(&mut g, &mut art);
+        let m = art.looks[&tanks[0]].morph.as_ref().unwrap();
+        assert!(matches!(&m.how, Change::Whirl(p) if !p.is_empty()));
+        assert_eq!((m.into, m.total), (sieged, total));
+        done.push(m.done);
+        if tick == total / 2 {
+            assert!(count(&art, &g, 0) > 100 && count(&art, &g, 1) > 100, "{} {}", count(&art, &g, 0), count(&art, &g, 1));
+        }
+    }
+    assert_eq!(done, (1..total).collect::<Vec<_>>(), "a tick at a time");
+    step(&mut g, &mut art);
+    let l = &art.looks[&tanks[0]];
+    assert!(l.morph.is_none() && l.kind == sieged);
+    assert_eq!(count(&art, &g, 0) + count(&art, &g, 1), 0);
+}
+
+/// A unit turning between its own ground and flying forms takes off, or lands, as drawn: the
+/// 2x2 beetle's landing, played backwards to take off.
+#[test]
+fn turning_between_ground_and_flying_forms_takes_off_and_lands_as_drawn() {
+    let g = flat_game(20, 12);
+    let mut art = MatchArt::new(&g);
+    let set = art.set;
+    let beetle = set.units.iter().position(|s| s.name == "beetle2").unwrap();
+    let dino = set.units.iter().position(|s| s.name == "dinosaur").unwrap();
+    let n = art.kinds.len();
+    for (sprite, air) in [(beetle, false), (beetle, true), (dino, false)] {
+        art.kinds.push(KindArt { sprite, air, table: [0, 0], ring: (8, 5), body: [0.0; 8] });
+    }
+    let (ground, flier, other) = (n, n + 1, n + 2);
+    let how = |a, b| change(set, &art.kinds, &art.tables, a, b, 1, 0);
+    assert!(matches!(how(ground, flier), Change::Flight { up: true }));
+    assert!(matches!(how(flier, ground), Change::Flight { up: false }));
+    assert!(matches!(how(ground, other), Change::Whirl(p) if !p.is_empty()));
+    let land = &set.units[beetle].land[1];
+    let at = |kind, up, done| {
+        let mut l = Look::new(kind, 1, (100.0, 100.0), None);
+        l.facing = 1;
+        l.morph = Some(Morph { into: if up { flier } else { ground }, facing: 1, done, total: 30, how: Change::Flight { up } });
+        art.frame(&l) as *const Frame
+    };
+    assert_eq!(at(ground, true, 0), &land[land.len() - 1] as *const Frame, "it takes off from the ground");
+    assert_eq!(at(ground, true, 29), &land[0] as *const Frame);
+    assert_eq!(at(flier, false, 0), &land[0] as *const Frame, "it lands from the air");
+    assert_eq!(at(flier, false, 29), &land[land.len() - 1] as *const Frame);
+}

@@ -204,6 +204,13 @@ impl Game {
         turns(a, b) && turns(b, a)
     }
 
+    /// How many ticks turning one kind into another takes: between two forms that turn
+    /// back and forth, the quicker form's build time; otherwise the new form's. (The
+    /// client draws a transformation by how far through it a unit is.)
+    pub fn morph_ticks(&self, kind: usize, into: usize) -> u32 {
+        if self.two_way(kind, into) { self.units[into].build_ticks.min(self.units[kind].build_ticks) } else { self.units[into].build_ticks }
+    }
+
     /// Starts a transformation. Switching between two forms that turn back and forth
     /// is free and takes the quicker form's time.
     /// Otherwise it costs the new form's cost, takes its build time, and needs its
@@ -211,12 +218,12 @@ impl Game {
     fn start_morph(&mut self, unit: u32, _ai: usize, into: usize) -> Result<(), Refusal> {
         let u = self.world.unit(unit).unwrap();
         let (owner, kind) = (u.owner, u.kind);
-        let two_way = self.two_way(kind, into);
-        let (cost, ticks) = if two_way {
-            (crate::data::Cost::default(), self.units[into].build_ticks.min(self.units[kind].build_ticks))
+        let ticks = self.morph_ticks(kind, into);
+        let cost = if self.two_way(kind, into) {
+            crate::data::Cost::default()
         } else {
             self.has_buildings(owner, &self.units[into].requires.clone())?;
-            (self.units[into].cost, self.units[into].build_ticks)
+            self.units[into].cost
         };
         if !self.can_spend(owner, cost) {
             return Err(Refusal::CantAfford);

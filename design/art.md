@@ -474,7 +474,23 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
   - **Facings to check in production:** the Dinosaur's north and south were turned about 45 degrees, and its walks and jumps inherited that. PixelLab's 8-direction turn kept drawing north turned; its single-image turn from a straight south fixed it.
   - **Walk animations play at the unit's speed** (2026-12-05): "So I guess we need to slow down the speed of the animations themselves when people build units with different speeds." The game advances a walk by distance moved, one frame per stride measured for each facing. A 96 px unit's stride is about 10.5 px a frame facing east but 4.5 facing south, so one fixed frame rate can't keep its feet planted in every direction. For the test Dinosaur Henry picked 4 px a tick at the mock's 20 ticks a second, 80 px a second, as looking best.
   - **A sprite's ground point is its feet.** Facing north the Dinosaur's tail hangs 17 to 21 px below its feet, so placing it by its lowest pixel started its jump up the cliff face.
-- *Claude's proposal, not confirmed:* the game draws flier shadows, the cloak shimmer, the resource a worker carries, spell effects (heal, slow, poison) and a transform flash, so no set needs art for them.
+- *Claude's proposal, not confirmed:* the game draws flier shadows, the cloak shimmer, the resource a worker carries, spell effects (heal, slow, poison) and a transform flash, so no set needs art for them. (The transformation is now the game's whirl, below.)
+
+## Transformations: the whirl (decided 2026-12-14)
+
+- **Henry, on the robots:** "i'm thinking we'll want a procedural pixel-effect transformation from any unit into any other unit, which will look like a special effect of course not an animation. since this animated transformation isn't working, let's stick to ground-to-flying being our only type of special transformation (since it covers jumping too)."
+  - So a unit turning between its own ground and flying forms takes off or lands as drawn (its landing, played backwards to take off).
+  - Every other change of unit is a pixel effect the game draws from the two pictures' own pixels and the team colour, so it works for any pair of units in any facing.
+- **Three looks, of Claude's**, each on the robot walking into its buggy and back, facing south-east ([`transform_fx.py`](../art-tests/nano-banana-sprites/transform_fx.py) `candidates`):
+  - [whirl](../art-tests/nano-banana-sprites/previews/robot2_fx_whirl.gif): each pixel lifts off, turns once round the unit glowing, and settles into its place in the new picture;
+  - [sweep](../art-tests/nano-banana-sprites/previews/robot2_fx_sweep.gif): a glowing line moves down the unit, the new picture above it, the old below;
+  - [glow](../art-tests/nano-banana-sprites/previews/robot2_fx_glow.gif): the old picture goes over to a shimmering glow, which takes the new one's shape and becomes it.
+- **Henry's pick:** "i'll take whirl for now, but it should use the team's color instead of always being blue". The client draws it (`crates/client/src/transform.rs`), each side's whirl in its team colour and two tints of it toward white: [`robot2_fx_whirl_client.gif`](../art-tests/nano-banana-sprites/previews/robot2_fx_whirl_client.gif), player 1's robot in red and player 2's in blue (`transform_fx.py client`; the robots aren't in the client's atlas yet, so the client's example `transform_demo` feeds it their pictures, taking their saturated blue stripe for the team band).
+- **How it's drawn** (*Claude's choices*):
+  - The pixels are paired by rank, top to bottom and left to right in each picture's own box, so tops go to tops. Where one picture has more pixels, some of the other's split or merge on the way.
+  - Each pixel turns round the unit's upright line through its ground point, the far side of the circle a little higher up, as the ground is seen.
+  - The whirl takes 1.5 s, and each pixel leaves up to 0.45 s after the first. It follows the sim: as far through as the sim's transformation is.
+  - A shorter transformation plays it faster. A longer one (a one-way change takes the new form's build time) lifts off and settles at the whirl's own pace and keeps whirling in between, in whole turns, so each pixel still settles in its place.
 
 ## Can Nano Banana make the sprites? Research summary (2026-12-04)
 

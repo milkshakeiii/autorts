@@ -436,6 +436,14 @@ ATEXT[("flier", "ranged_r2_north")] = ATEXT[("flier", "ranged_r3_north")] = (
 # its back); buggy south r2, which glows the stripe and the tyres (r3 flickers off in the middle); flier north r2,
 # which glows the rotors (r3 spreads big blue ripples round them).
 AUSE[("walking", "ranged")]["north"] = "r4"
+# Henry, of the walking form's ranged: "the back of the robot in the NE one doesn't make sense. we can just make it
+# work like the N one". Facing north-east, the chest stripe showed on its back. So north-east is drawn twice more with
+# north's text, which glows only the tyres and keeps the back yellow (r4 and r5).
+ATEXT[("walking", "ranged_r4_north-east")] = ATEXT[("walking", "ranged_r5_north-east")] = \
+    ATEXT[("walking", "ranged_r4_north")]
+# Claude's pick: r5, whose tyres glow and whose body keeps its yellow, though the glow flickers off for a frame; r4
+# glows brighter but flashes its tyres dark navy every few frames and rims the body in cyan.
+AUSE[("walking", "ranged")]["north-east"] = "r5"
 AUSE[("buggy", "ranged")] = {"*": "", "south": "r2"}
 AUSE[("flier", "ranged")] = {"*": "", "north": "r2"}
 

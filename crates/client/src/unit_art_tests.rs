@@ -98,10 +98,14 @@ fn chosen_team_colours_and_skins_are_worn() {
     // The same colour on both sides: the second side's goes to blue.
     assert_eq!(pal.rgb(palette::UNIT_1), colors::TEAM[2].1);
     assert_eq!(pal.rgb(palette::UNIT_2), colors::TEAM[1].1);
-    // The SCV's shell is jade: its middle shade is jade's nearest.
+    // The SCV's shell is jade: its middle shade is jade's nearest. (A shade its own picture is
+    // drawn in: each skin set has entries of its own, and with the sauropod and the amphibians
+    // both in the atlas the first shade near the middle is one of the dinosaurs'.)
     let c = colours();
     let t = &art.tables[art.kinds[scv].table[0]];
-    let (i, _, _) = part_counts(Part::Main).into_iter().find(|s| (s.2 - 1.0).abs() < 0.05).unwrap();
+    let sprites = SpriteSet::shared();
+    let worn: BTreeSet<usize> = sprites.units[art.kinds[scv].sprite].frames().flat_map(|f| (0..f.h).flat_map(move |y| (0..f.w).map(move |x| sprites.pixel(f, x, y) as usize))).collect();
+    let (i, _, _) = part_counts(Part::Main).into_iter().find(|s| worn.contains(&s.0) && (s.2 - 1.0).abs() < 0.05).unwrap();
     let jade = colors::SKINS[6].1;
     assert!(d2(lab(pal.rgb(t[i])), lab(jade)).sqrt() < 4.0, "{:?}", pal.rgb(t[i]));
     // The Drone, unchosen, is as drawn.
@@ -127,7 +131,8 @@ fn a_walker_faces_where_it_goes_walks_and_stands_when_it_gets_there() {
     for _ in 0..30 {
         step(&mut g, &mut art);
         let l = &art.looks[&id];
-        phases.insert(l.phase as usize % 8);
+        let walk = &art.set.units[art.kinds[l.kind].sprite].walk[l.facing];
+        phases.insert(l.phase as usize % walk.len());
     }
     let l = &art.looks[&id];
     assert_eq!((l.facing, l.still), (2, 0), "east, walking");
@@ -144,6 +149,30 @@ fn a_walker_faces_where_it_goes_walks_and_stands_when_it_gets_there() {
         step(&mut g, &mut art);
     }
     assert_eq!(art.looks[&id].facing, 6);
+}
+
+/// The sauropod's 16 poses still cover 26.4 px. Halving movement speed doubles
+/// the time to walk that distance without changing which pose is drawn there.
+#[test]
+fn the_sauropod_walks_all_sixteen_poses_by_distance() {
+    let map = vec![".".repeat(32); 24].join("\n");
+    for ticks_per_pixel in [1, 2] {
+        let mut g = game_drawn_as(&map, &[("marine", "sauropod")]);
+        let kind = g.world.kind_index("marine").unwrap();
+        g.world.kinds[kind].speed = SUB / ticks_per_pixel;
+        let id = place(&mut g, 1, "marine", 1, (5, 12))[0];
+        let mut art = MatchArt::new(&g);
+        g.order_move_units(&[id], Pos::tile_center(20, 12));
+        for distance in 1..=28 {
+            for _ in 0..ticks_per_pixel {
+                step(&mut g, &mut art);
+            }
+            let look = &art.looks[&id];
+            let sprite = &art.set.units[art.kinds[look.kind].sprite];
+            let pose = (distance as f32 / 1.65) as usize % 16;
+            assert!(std::ptr::eq(art.frame(look), &sprite.walk[look.facing][pose]), "at {distance} px");
+        }
+    }
 }
 
 /// The sim lands each attack at its animation's strike or launch frame (Henry, 2026-12-10:
@@ -331,6 +360,35 @@ fn the_triceratops_launches_one_bolt_from_its_own_frame() {
         }
     }
     panic!("no triceratops bolt");
+}
+
+/// The sauropod shares the bolt but each side flashes on its own frame.
+#[test]
+fn the_sauropod_launches_one_bolt_at_each_flash() {
+    let map = vec![".".repeat(32); 24].join("\n");
+    let mut g = game_drawn_as(&map, &[("marine", "sauropod")]);
+    let id = place(&mut g, 1, "marine", 1, (10, 12))[0];
+    place(&mut g, 2, "zergling", 1, (13, 12));
+    g.order_attack_move(&[id], Pos::tile_center(13, 12));
+    let mut art = MatchArt::new(&g);
+    let mut next = 0;
+    for _ in 0..50 {
+        step(&mut g, &mut art);
+        if let Some((_, shot)) = art.shots.iter().find(|(key, _)| key.0 == id && key.3 == next) {
+            let look = &art.looks[&id];
+            let sprite = &art.set.units[art.kinds[look.kind].sprite];
+            let place = &sprite.places[look.facing][next as usize];
+            assert_eq!(sprite.name, "sauropod");
+            assert_eq!(art.projectiles[shot.projectile].name, "bolt");
+            assert_eq!(shot.lift, place.lift);
+            assert!(std::ptr::eq(art.frame(look), &sprite.attack[look.facing][place.frame]));
+            next += 1;
+            if next == 2 {
+                return;
+            }
+        }
+    }
+    panic!("saw {next} of the sauropod's two bolts");
 }
 
 /// An attack is timed the same whichever way its unit faces (Henry, 2026-12-13: "It's okay

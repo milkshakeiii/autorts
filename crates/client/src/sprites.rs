@@ -1,7 +1,7 @@
 //! Unit sprites: one indexed atlas, and where each frame is in it.
 //!
-//! The atlas contains the scout and Dinosaur test units, beetles, dinosaurs and
-//! amphibians. It is exported by
+//! The atlas contains the scout and Dinosaur test units, beetles, dinosaurs (the sauropod
+//! among them) and amphibians. It is exported by
 //! `art-tests/nano-banana-sprites/export_demo.py` into `assets/test-sprites`. See
 //! `design/sprite-sheets.md` for what the anchors and strides are and how they were
 //! measured, and `design/sprite-format.md` for the colour regions a player colours
@@ -97,8 +97,7 @@ pub struct UnitSprites {
     pub air_launch: [Launch; 8],
     /// Every place its ranged attack's projectiles leave from, per facing, on the ground and
     /// in the air, the n-th projectile from the n-th, round and round: `launch` alone, a
-    /// burst's two by turns (the ostrich's wing tips), or pairs', two at each launch frame
-    /// (the pterosaur's eyes).
+    /// burst's two by turns, or one or two places for each listed launch frame.
     pub places: [Vec<Launch>; 8],
     pub air_places: [Vec<Launch>; 8],
     /// A projectile that flies straight, point-first: px a tick, ticks a hit frame, and how
@@ -561,7 +560,7 @@ mod tests {
     fn test_units_load_with_every_facing() {
         let s = SpriteSet::test_units();
         let names: Vec<&str> = s.units.iter().map(|u| u.name.as_str()).collect();
-        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops", "toad", "axolotl"]);
+        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops", "sauropod", "toad", "axolotl"]);
         for u in s.units.iter().filter(|u| u.walks()) {
             for (fi, facing) in FACINGS.iter().enumerate() {
                 // Each walk is a loop of several frames, and every frame has pixels.
@@ -627,12 +626,13 @@ mod tests {
                 assert!(anims.iter().all(|a| a.len() == 8), "{}", u.name);
             }
         }
-        // The three ground dinosaurs walk and jump. The pterosaur only flies.
-        let (raptor, ostrich, ptero, trike) = (&s.units[5], &s.units[6], &s.units[7], &s.units[8]);
-        for d in [raptor, ostrich, trike] {
+        // The ground dinosaurs walk and jump. The pterosaur only flies.
+        let (raptor, ostrich, ptero, trike, sauropod) = (&s.units[5], &s.units[6], &s.units[7], &s.units[8], &s.units[9]);
+        for d in [raptor, ostrich, trike, sauropod] {
             assert!(d.walks() && !d.flies() && d.jump.iter().all(|j| !j.is_empty()), "{}", d.name);
-            for anims in [&d.attack, &d.melee, &d.special, &d.work, &d.death] {
-                assert!(anims.iter().all(|a| a.len() == 8), "{}", d.name);
+            let lengths = if d.name == "sauropod" { [8, 10, 10, 18, 13] } else { [8; 5] };
+            for (anims, n) in [&d.attack, &d.melee, &d.special, &d.work, &d.death].into_iter().zip(lengths) {
+                assert!(anims.iter().all(|a| a.len() == n), "{}", d.name);
             }
             assert!(s.icon(&d.name, false).is_some_and(|f| (f.w, f.h) == (48, 48)) && s.icon(&d.name, true).is_none());
         }
@@ -650,6 +650,8 @@ mod tests {
         assert_eq!((trike.shot.len(), trike.straight), (16, Some((32.0, 1, 12.0))));
         assert_eq!(trike.launch[2].dx, -trike.launch[6].dx);
         for fi in 0..8 {
+            assert_eq!((sauropod.walk[fi].len(), sauropod.jump[fi].len()), (16, 8));
+            assert_eq!(sauropod.places[fi].iter().map(|l| l.frame).collect::<Vec<_>>(), [2, 4]);
             assert_eq!(trike.places[fi].len(), 1);
             assert_eq!(trike.places[fi][0].frame, 2);
             assert_eq!(raptor.places[fi].len(), 1);
@@ -662,6 +664,11 @@ mod tests {
         }
         // The west side's places mirror the east's.
         assert_eq!(ostrich.places[2][1].dx, -ostrich.places[6][1].dx);
+        for fi in 1..=3 {
+            for (east, west) in sauropod.places[fi].iter().zip(&sauropod.places[8 - fi]) {
+                assert_eq!((east.dx, east.lift), (-west.dx, west.lift));
+            }
+        }
     }
 
     /// The west side is the east side mirrored: same sizes, and the ground point

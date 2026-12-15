@@ -6,7 +6,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 
 ## Where it lives
 
-- **Each skin set has its own folder** under `art/`. The current sets are [beetles](../art/beetles/), [dinosaurs](../art/dinosaurs/) and [amphibians](../art/amphibians/).
+- **Each skin set has its own folder** under `art/`. The current sets are [beetles](../art/beetles/), [dinosaurs](../art/dinosaurs/) (the raptor, ostrich, pterosaur, triceratops and sauropod) and [amphibians](../art/amphibians/).
 - **Each unit form** has five files:
   - `<name>.png`, the sheet;
   - `<name>.mask.png`, its colour regions;
@@ -17,7 +17,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 - **Each projectile** has a sheet and a manifest: `stone.png` and `stone.toml`.
 - **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, `sheets.py preview NAME` draws a sheet on a grid with its rows named, and `sheets.py regions SET` draws a set's standing pictures and icons beside their masks ([`beetles_regions.png`](../art-tests/nano-banana-sprites/previews/beetles_regions.png), [`dinosaurs_regions.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_regions.png)). `sheets.py recolour SET` draws a set's standing pictures in a few of the game's team colours and skins, shaded as the game shades them ([`dinosaurs_recolour.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_recolour.png)).
 
-- The [triceratops](../art/dinosaurs/triceratops.toml) is the dinosaurs' 3×3 ground form. Its sheet and mask are the source art. Both `sheets.py convert triceratops` and `sheets.py check triceratops` validate them in place. Run `export_demo.py` to repack the client atlas after edits.
+- The dinosaurs' [triceratops](../art/dinosaurs/triceratops.toml) (3×3) and [sauropod](../art/dinosaurs/sauropod.toml) (4×4) use their sheets and masks as the source art. Both `sheets.py convert` and `sheets.py check` validate these in place. Run `export_demo.py` to repack the client atlas after edits.
 - The [hammer toad](../art/amphibians/toad.toml) and [staff axolotl](../art/amphibians/axolotl.toml) are 1x1 ground forms with an 8 px radius. Their sheets and masks are also source art. Run `sheets.py check toad axolotl` to validate them. Every opaque pixel belongs to the team colour (scarf), main colour 1 (body) or main colour 2 (equipment and details).
 
 ## The sheet
@@ -60,6 +60,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
   - **The ostrich's** (`sheets.ostrich_regions`, *Claude's rules*): its scarf is the team band; the tan hide and its browner wings main colour 1; the dark reddish-brown bandolier strap main colour 2; kept, the outlines, the cream throat and belly, the bandolier's orange cartridges and the eye.
   - **The pterosaur's** (`sheets.pterosaur_regions`, *Claude's rules*): its painted crest is the team band; its skin, the ash-grey hide and the dark grey wings, main colour 1; the dark red chest harness main colour 2; kept, the near-black outlines and the wings' darkest edges, and its death's flames.
   - The triceratops has the team band on its frill, main colour 1 on its hide and main colour 2 on its leather harness.
+  - The sauropod has the team band around its neck, main colour 1 on its hide and main colour 2 on its harness and packs. The pale underside and flashes keep their colours.
   - Projectiles' masks mark the team band only.
 
 ## The manifest
@@ -69,7 +70,7 @@ A TOML file, like the game's data in `data/`.
 - **At the top:**
   - `name`, `set`;
   - `form` (`ground` or `air`);
-  - `size`, the set's slot: 1, 2 or 3 for 1×1, 2×2 and 3×3;
+  - `size` identifies the slot in the set, from 1 for 1×1 through 4 for 4×4.
   - `radius`, the form's circle in the game in pixels: a third of its standing pictures' average width over the eight facings, or its flying loop's for an air form (Henry, 2026-12-11: "about 2/3rds of the drawn body"). `sheets.py` writes it; the game's client checks it against the atlas. A unit picks its form by name (`sprite` in the faction), and its circle and attack timing come with it;
   - `air_form` or `ground_form`;
   - `sheet`, `mask`, `icon`, `icon_mask`, `cell`, `point`, `facings`, `mirror_west`.
@@ -79,6 +80,8 @@ A TOML file, like the game's data in `data/`.
   - `play`: `still` (one frame), `distance` (the walk, a frame per stride moved), `loop` or `once`;
   - `fps`, for `loop` and `once`: 10 for every animation so far, as the previews and the demo play them.
 - **The walk** has `stride`: by facing, the px moved per frame. The game advances a walk by distance moved, so units of any speed keep their feet planted ([`art.md`](art.md)).
+  - Matches use the east stride in every direction. The sauropod has 16 poses at 1.65 px each, so one cycle covers 26.4 px. The unit's speed determines how long that takes.
+  - `autorts --walks` shows each ground sprite. In the middle column the sauropod walks at 20 px per second, taking 1.32 seconds per cycle. The triceratops walks at 36 px per second, taking about 0.67 seconds.
   - Facing north and north-east the body hides the feet, so those take south's and south-east's measures (`export_demo.measure_stride`).
 - **The jump** may have:
   - `apex`: how far above the cliff's top its arc peaks, in px. Without it, a jump rises just to the top.
@@ -94,7 +97,8 @@ A TOML file, like the game's data in `data/`.
     - `rate`: how many leave a tick (1.5: one, then two, by turns);
     - `from_other`: a second place, as `from`, and they leave from `from` and `from_other` by turns, `from` first (its two wing tips);
     - `spread`: each strikes up to this many px from the strike spot, scattered as the game likes.
-  - **Pairs** (the pterosaur's eyes): `launch` is a list of frames, `[3, 5]`, and a pair leaves at each, one from `from` and one from `from_other` at once. Each of those has, by facing, a list of `[dx, dy, height]`, the n-th for the n-th launch frame, since the head moves between them.
+  - **A sequence** uses a list of `launch` frames. For each facing, `from` lists one `[dx, dy, height]` per frame. The sauropod shares the dinosaur bolt and sends one from each side in turn on frames 2 and 4. The two share the attack's damage.
+  - **Pairs** also supply `from_other` with one more position per frame. The pterosaur's `launch = [3, 5]` sends a bolt from each eye at once on both frames.
   - **In the game** (since 2026-12-12, the sim's `art.rs`, *Claude's choices*): a burst or the pairs share the attack's damage evenly between their projectiles. A burst throws `rate` a tick from the start of its `launch` frame to the end of frame `until`, fewer when the attack plays faster than its animation; the pairs throw two at once at each launch frame. The attack's effects come with its first projectile only, and when the target is gone before the rest leave, the rest are called off.
 - **A projectile's manifest** has `kind = "projectile"`, `sheet`, `cell` and `point`.
   - **Row 0, `shot`:** its flight frames, each held by its middle.

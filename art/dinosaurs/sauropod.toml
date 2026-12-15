@@ -1,0 +1,66 @@
+# The sauropod, the dinosaur set's 4x4 ground unit.
+# The sheet and mask are the source art. The two side packs share the dinosaur bolt.
+name = "sauropod"
+set = "dinosaurs"
+form = "ground"
+size = 4
+radius = 33
+sheet = "sauropod.png"
+mask = "sauropod.mask.png"
+icon = "sauropod.icon.png"
+icon_mask = "sauropod.icon.mask.png"
+cell = [179, 144]
+point = [89, 133]
+facings = ["S", "SE", "E", "NE", "N"]
+mirror_west = true
+
+[stand]
+row = 0
+frames = 1
+play = "still"
+
+[walk]
+row = 5
+frames = 16
+play = "distance"
+stride = { S = 0.85, SE = 1.41, E = 1.65, NE = 1.41, N = 0.85 }
+
+[jump]
+row = 10
+frames = 8
+play = "once"
+fps = 10
+
+[melee]
+row = 15
+frames = 10
+play = "once"
+fps = 10
+strike = 6
+
+[ranged]
+row = 20
+frames = 8
+play = "once"
+fps = 10
+projectile = "bolt"
+launch = [2, 4]
+from = { S = [[-26.0, 0.0, 31.0], [25.0, 0.0, 32.0]], SE = [[-3.0, 0.0, 31.0], [30.0, 0.0, 44.0]], E = [[15.0, 0.0, 29.0], [22.0, 0.0, 41.0]], NE = [[26.0, 0.0, 30.0], [19.0, 0.0, 40.0]], N = [[22.0, 0.0, 49.0], [-22.0, 0.0, 48.0]] }
+
+[special]
+row = 25
+frames = 10
+play = "once"
+fps = 10
+
+[work]
+row = 30
+frames = 18
+play = "loop"
+fps = 10
+
+[death]
+row = 35
+frames = 13
+play = "once"
+fps = 10

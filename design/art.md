@@ -551,6 +551,11 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - **Henry:** "the back of the robot in the NE one doesn't make sense. we can just make it work like the N one". North-east is drawn twice more with north's text: only the tyres glow, and the back keeps its yellow (2 generations, 1677 used).
       - *Claude's pick:* r5. Its tyres glow and its body stays yellow, though the glow flickers off for a frame. r4 glows brighter but flashes its tyres dark navy every few frames and outlines the body in cyan.
       - **Henry:** "well now there's just no flash the momentary blink in the north one actually worked for me". Facing north, r4's second frame blinks the back panel: its top half turns flat cyan, and a cyan rim lights round it for one frame. So north-east's r5 gets the same blink on the same frame, added by script with north's colours (`back_flash`, clip `r5_flash`).
+      - **Henry:** "It passes".
+    - **The walking form's special** (a siren pops up on its head and flashes): [`robot2_walking_special.gif`](../art-tests/nano-banana-sprites/previews/robot2_walking_special.gif). *Claude's read:*
+      - Facing south, south-east and east, the siren pops up and flashes amber and red.
+      - Facing north-east, the chest stripe shows on its back for most of it, as the ranged's first draw did, and the siren gives off flash lines and sparks.
+      - Facing north, the siren is small and faint, a dark red dot in two frames.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

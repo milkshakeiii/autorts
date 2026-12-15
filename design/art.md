@@ -513,6 +513,18 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
     - **Walking to flier** (PixMiniMax, both ends pinned, drawn in the first transforms): [`robot2_to_flier.gif`](../art-tests/nano-banana-sprites/previews/robot2_to_flier.gif). *Claude's read:* each facing does a different move. Facing south it spreads its arms and pops into the X; south-east it lies down and rises; east it tumbles; north it flashes the chest stripe on its back for a frame.
     - **Henry:** "south-east and south look good, but east and north-east need to agree with them". In those two it spreads both arms out to its sides, crouches down low, then springs up and snaps all four limbs out into the X at once, tyres flat as rotors, and hovers (*Claude's read*). East and north-east were drawn again, twice each, with those steps spelled out (8 generations, 1667 used).
     - *Claude's picks:* east r2 spreads its arms, crouches a little and pops into the X; north-east r2 spreads, crouches and springs into it. Both crouch less deeply than south and south-east. [`robot2_to_flier_use.gif`](../art-tests/nano-banana-sprites/previews/robot2_to_flier_use.gif).
+    - **Henry:** "Nope. One is missing tires and one has the limbs go to the wrong side. Maybe try rigging? The good ones look like a small jump/dive forward while the legs swing way up back."
+    - So walking to flier is rigged in 3D: [`rig_robot2_flier.py`](../art-tests/nano-banana-sprites/rig_robot2_flier.py), as in [`rigging.md`](rigging.md) under "A move between two pictures". The walking picture's pins and cameras come from the walk-to-buggy rig.
+      - The robot is posed by joint angles, so each arm and leg is a chain of fixed lengths and keeps its size throughout.
+      - The flier's pose is fitted to the flier pictures' pins, facing south, south-east, east and north-east (*Claude's reads*). The hips and knees are hidden behind the body, so they aren't pinned. The fit's worst joint is 18 px off: the four pictures aren't quite one 3D pose. Facing north-east, the flier's left arm is drawn at the lower left, not forward, so that end's pin pulls it there.
+    - *Claude's measure* of south and south-east's first draws: the outline rises steadily, with no deep crouch, and its middle hardly moves sideways. So the body tips forward about its chest and doesn't lunge. The rig's 8 frames (*Claude's numbers*):
+      - it spreads its arms;
+      - it dips a little;
+      - it leaves the ground, tipping forward, legs trailing;
+      - it dives forward a little above the hover, legs swinging up behind;
+      - its legs go way up behind and the tyres move to the ends of its limbs;
+      - it reaches the flier.
+    - The rig, beside south and south-east as drawn: [`robot2_rig_to_flier.gif`](../art-tests/nano-banana-sprites/previews/robot2_rig_to_flier.gif). The stills are in [`robot2_rig_to_flier.png`](../art-tests/nano-banana-sprites/previews/robot2_rig_to_flier.png).
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

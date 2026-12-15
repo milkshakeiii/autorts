@@ -51,18 +51,18 @@ fn each_kind_is_drawn_as_its_sprite_in_its_sides_colours() {
 
 /// Every skin's shades are drawn close to as they'd be with a palette of their own: on average
 /// within a few ΔE, as on the comparison Henry saw (art-tests/palette-nearest), in each skin set
-/// (the beetles' and the dinosaurs', each with entries of its own).
+/// (beetles, dinosaurs and amphibians each have their own entries).
 #[test]
 fn skins_are_drawn_near_their_own_shades() {
     let c = colours();
     assert_eq!(c.skins.len(), 256 - c.first_skin);
     assert!(c.skins.len() >= 60, "{}", c.skins.len());
     let sets = SpriteSet::shared().skin_sets();
-    assert_eq!(sets.iter().copied().max(), Some(2), "the beetles' and the dinosaurs'");
+    assert_eq!(sets.iter().copied().max(), Some(3), "beetles, dinosaurs and amphibians");
     for part in [Part::Main, Part::Second] {
         let all = part_counts(part);
         let top = all.iter().map(|s| s.2).fold(1.0, f32::max);
-        for k in 1..=2 {
+        for k in 1..=3 {
             let shades: Vec<_> = all.iter().filter(|s| sets[s.0] == k).collect();
             assert!(shades.len() >= 5, "{part:?} set {k}: {}", shades.len());
             let choices = std::iter::once(None).chain(colors::SKINS.iter().map(|(_, m, _)| Some(*m)));
@@ -276,6 +276,33 @@ fn each_forms_circle_is_two_thirds_as_wide_as_its_pictures() {
     for f in autorts_sim::art::forms() {
         let s = set.units.iter().find(|s| s.name == f.name.trim_end_matches("_air")).unwrap();
         assert_eq!(s.radius(f.air), f.radius as i32, "{}: its manifest says {}, its pictures {}", f.name, f.radius, s.radius(f.air));
+    }
+}
+
+#[test]
+fn amphibians_show_their_ranged_release_without_a_projectile() {
+    let map = vec![".".repeat(32); 24].join("\n");
+    for name in ["toad", "axolotl"] {
+        let mut g = autorts_sim::fights::game_drawn_as(&map, &[("marine", name)]);
+        let id = place(&mut g, 1, "marine", 1, (10, 12))[0];
+        place(&mut g, 2, "zergling", 1, (13, 12));
+        g.order_attack_move(&[id], Pos::tile_center(13, 12));
+        let mut art = MatchArt::new(&g);
+        let mut released = false;
+        for _ in 0..50 {
+            let due = g.fighters.get(&id).is_some_and(|f| f.swings.iter().any(|s| s.at == g.world.tick));
+            step(&mut g, &mut art);
+            assert!(art.shots.keys().all(|key| key.0 != id), "{name}");
+            if due {
+                let look = &art.looks[&id];
+                let sprite = &art.set.units[art.kinds[look.kind].sprite];
+                assert_eq!(sprite.name, name);
+                assert!(std::ptr::eq(art.frame(look), &sprite.attack[look.facing][4]), "{name}");
+                released = true;
+                break;
+            }
+        }
+        assert!(released, "no ranged release for {name}");
     }
 }
 

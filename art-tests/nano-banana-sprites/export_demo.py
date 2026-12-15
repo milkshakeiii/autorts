@@ -5,13 +5,13 @@ animations string together acceptably as well."
 
 Reads PixelLab's frames from raw/ (not committed) and writes, for the client:
 - crates/client/assets/test-sprites/atlas.png: every frame, as an indexed PNG whose
-  palette entries 56 to 255 are the sprites' colours, mapped into the game's palette.
+  palette entries 96 to 255 are the sprites' colours, mapped into the game's palette.
   Index 0 is transparent.
 - crates/client/assets/test-sprites/sprites.txt: where each frame is in the atlas, the
   point it stands on (its feet, see design/sprite-sheets.md), where its feet are (for
   the cliff jumps' takeoff and landing), and each walk's stride.
 
-The skin sets' units (the beetle set's: sheets.FORMS) come from their sheets in art/
+The skin sets' units (sheets.FORMS) come from their sheets in art/
 (design/sprite-format.md, sheets.load); the test units from where they were drawn (unit_art),
 which is also where sheets.py convert writes the sheets from.
 
@@ -52,22 +52,15 @@ MIRROR = {"north-west": "north-east", "west": "east", "south-west": "south-east"
 # The screen direction each facing walks in, to find the planted foot's backward shift.
 DIRV = {"east": (1, 0), "south": (0, 1), "north": (0, -1), "south-east": (1, 1), "north-east": (1, -1)}
 
-# The team band's ramp, and the red it's swapped for on the second side (recolour.py's red).
-TEAM_N = 8
+# The second side uses recolour.py's red for its team band.
 RED = (0xD0, 0x20, 0x20)
-# The colour regions a player's colours shade (sheets.REGIONS): each gets this many palette entries,
-# dark to light, for each of the two sides a demo shows (Claude's numbers: what the median cut keeps
-# of each region's shading). The rest of the sprites' colours share what's left.
-# Each skin set has its own share of each region's entries (SHARES), cut from its own pixels and shaded against its own
-# mean, and its pixels are drawn in its own entries only (*Claude's choice*, 2026-12-12, when the dinosaurs came into
-# the atlas: one cut shared by both gave the dinosaurs 3 of the 20 main colour 1 entries, 1 of colour 2's and 1 of the
-# team band's, for a mean error of 10 to 34 Lab units on their hides, harness and bands). The beetles keep as many as
-# their shading needs (team band 8, main colour 1 16, colour 2 10: within 0.1 Lab units of what they had alone) and the
-# dinosaurs get 4, 12 and 6 (7.2, 4.9 and 3.2), which leaves 48 colours kept as drawn for every sprite, where there
-# were 80 (the beetles' outlines and the rest 2.9 off on average, where they were 1.6).
-REGION_N = {1: ("team", TEAM_N + 4), 2: ("main", 28), 3: ("second", 16)}
-SHARES = {"beetles": {1: TEAM_N, 2: 16, 3: 10}, "dinosaurs": {1: 4, 2: 12, 3: 6}}
-assert all(sum(s[r] for s in SHARES.values()) == n for r, (_, n) in REGION_N.items())
+# Cut each set from its own pixels so large units cannot crowd out smaller ones.
+# Each side gets 64 entries for team, main and second colours. The remaining 32
+# are shared by both sides for unmarked pixels. The amphibians use 17 shades.
+SHARES = {"beetles": {1: 7, 2: 12, 3: 8}, "dinosaurs": {1: 4, 2: 10, 3: 6},
+          "amphibians": {1: 3, 2: 8, 3: 6}}
+REGION_N = {r: (name, sum(s[r] for s in SHARES.values()))
+            for r, name in [(1, "team"), (2, "main"), (3, "second")]}
 SIDES = 2
 
 # The 1x1 beetle's walking speed: its side-on stride (measure_stride facing east, 1.71 px a frame)
@@ -164,7 +157,8 @@ SHEET_ONLY = {"raptor": dict(size=2, tail_north=False, made="raptor", shot="beam
 # beetles' 60 px a second (Claude's choices).
 UNITS.update(raptor=dict(SHEET_ONLY["raptor"], speed=36), ostrich=dict(SHEET_ONLY["ostrich"], speed=49),
              pterosaur=dict(SHEET_ONLY["pterosaur"], speed=0, fly_speed=60),
-             triceratops=dict(size=3, speed=36))
+             triceratops=dict(size=3, speed=36),
+             toad=dict(size=1, speed=24), axolotl=dict(size=1, speed=24))
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one

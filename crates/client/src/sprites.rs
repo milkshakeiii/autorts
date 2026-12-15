@@ -1,8 +1,7 @@
 //! Unit sprites: one indexed atlas, and where each frame is in it.
 //!
-//! For now the only set is the sprite test's units (the scout and the Dinosaur, the
-//! beetle set's Megabeast, 2x2 and 1x1, and the dinosaur set's raptor, ostrich, triceratops and
-//! pterosaur, a flier that never lands), exported by
+//! The atlas contains the scout and Dinosaur test units, beetles, dinosaurs and
+//! amphibians. It is exported by
 //! `art-tests/nano-banana-sprites/export_demo.py` into `assets/test-sprites`. See
 //! `design/sprite-sheets.md` for what the anchors and strides are and how they were
 //! measured, and `design/sprite-format.md` for the colour regions a player colours
@@ -459,7 +458,7 @@ impl SpriteSet {
     /// Each atlas index's skin set, for a region's entries a sprite is drawn in (0 for the rest):
     /// sprites that share any of the regions' entries are one set, numbered from 1 in the order of
     /// the entries. The exporter gives each skin set its own share of each region (the beetles and
-    /// the test units one, the dinosaurs another), cut from and shaded against its own pixels.
+    /// the test units share one, dinosaurs and amphibians each have their own).
     pub fn skin_sets(&self) -> [u8; 256] {
         let region = |i: usize| self.regions.iter().any(|r| (r.first as usize..r.first as usize + r.shades.len()).contains(&i));
         let used: Vec<[bool; 256]> = self
@@ -562,7 +561,7 @@ mod tests {
     fn test_units_load_with_every_facing() {
         let s = SpriteSet::test_units();
         let names: Vec<&str> = s.units.iter().map(|u| u.name.as_str()).collect();
-        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops"]);
+        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops", "toad", "axolotl"]);
         for u in s.units.iter().filter(|u| u.walks()) {
             for (fi, facing) in FACINGS.iter().enumerate() {
                 // Each walk is a loop of several frames, and every frame has pixels.
@@ -588,13 +587,13 @@ mod tests {
             assert!(r.shades.windows(2).all(|w| w[0] <= w[1]) && r.shades[0] < 1.0 && *r.shades.last().unwrap() > 1.0, "{:?}", r.part);
         }
         assert!(s.prop("patch").is_some_and(|f| f.w > 0 && f.w <= 32 && f.h <= 32));
-        // Each beetle form has its icon, 48 px square, with pixels in each part.
-        for (unit, air) in [("megabeast", false), ("beetle2", false), ("beetle2", true), ("beetle1", false), ("beetle1", true)] {
+        // Check the beetle and amphibian icons and the colour regions they use.
+        for (unit, air) in [("megabeast", false), ("beetle2", false), ("beetle2", true), ("beetle1", false), ("beetle1", true), ("toad", false), ("axolotl", false)] {
             let f = s.icon(unit, air).unwrap_or_else(|| panic!("{unit} {air}"));
             assert_eq!((f.w, f.h), (48, 48));
             for r in &s.regions {
                 let n = (0..f.h).flat_map(|y| (0..f.w).map(move |x| (x, y))).filter(|&(x, y)| (r.first..r.first + r.shades.len() as Index).contains(&s.pixel(f, x, y))).count();
-                assert!(n > 0 || (r.part == Part::Second && !air && unit != "megabeast"), "{unit} {air} {:?}", r.part);
+                assert!(n > 0 || (r.part == Part::Second && !air && matches!(unit, "beetle1" | "beetle2")), "{unit} {air} {:?}", r.part);
             }
         }
         assert!(s.icon("megabeast", true).is_none() && s.icon("scout", false).is_none());
@@ -621,6 +620,13 @@ mod tests {
         assert_eq!(s.units[3].shot.len(), 16);
         assert_eq!(s.units[4].shot.len(), 1);
         assert!(s.units[2].straight.is_none() && !s.units[2].shot.is_empty());
+        for u in s.units.iter().filter(|u| matches!(u.name.as_str(), "toad" | "axolotl")) {
+            assert_eq!(u.size, 1);
+            assert!(u.walks() && !u.flies() && u.shot.is_empty() && u.hit.is_empty());
+            for anims in [&u.walk, &u.jump, &u.attack, &u.melee, &u.special, &u.work, &u.death] {
+                assert!(anims.iter().all(|a| a.len() == 8), "{}", u.name);
+            }
+        }
         // The three ground dinosaurs walk and jump. The pterosaur only flies.
         let (raptor, ostrich, ptero, trike) = (&s.units[5], &s.units[6], &s.units[7], &s.units[8]);
         for d in [raptor, ostrich, trike] {

@@ -583,6 +583,8 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - Facing south-east and east, the torch at its right hand reaches down with a white spark at its tip.
         - Facing north-east, the torch hand sticks out to the right, its forearm tyre showing, with a small spark in one frame.
         - Facing north, seen from behind, the torch is hidden under it; a white spark shows between its feet.
+      - **Henry:** "looks good except for the puddle it makes on the ground in the south facing one". South is drawn twice more (r3, r4, seeds 1 and 2) with a text keeping one tiny spark at the torch's tip and the ground plain; the draw he saw is kept as r2 (6 generations, 1716 used).
+      - *Claude's read:* r3's spark stays a small white flare at the torch's tip for two frames, like the other facings', though it leaves a 2-3 px dot on the ground as it stands. r4 hardly sparks, only orange specks. *Claude's pick:* r3, now in the GIF.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

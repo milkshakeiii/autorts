@@ -543,6 +543,10 @@ AUSE[("walking", "special")]["east"] = "r4"
 # Henry, of the walking form's welding drawn from text: "it's just a crouch, maybe rig it?" So it's rigged and drawn by
 # rig_robot2_work.py (Henry: "Yes, draw it"), its clips in clips/walking_work_rig.
 AUSE[("walking", "work")] = {"*": "rig"}
+# Henry: "looks good except for the puddle it makes on the ground in the south facing one". South drawn twice more
+# (rig_robot2_work.py r3, r4). Claude's read: r3's spark stays a small white flare at the torch's tip for two frames,
+# though a 2-3 px dot is left on the ground as it stands; r4 hardly sparks. Claude's pick: r3.
+AUSE[("walking", "work")]["south"] = "rig_r3"
 
 
 # The ranged glow is drawn cyan, which the team mask doesn't take, as the flier's rotor rings were (robot2.py

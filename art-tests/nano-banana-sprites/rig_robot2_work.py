@@ -241,10 +241,21 @@ CLIP = F.A.CLIPS / "walking_work_rig"  # anim_robot2.py's clips: <facing>/<k>.pn
 # under the feet. So those two are drawn again with the picture and the rig raised LIFT px; the first draws are kept in
 # OUT/r1.
 LIFT = {"south": 16, "south-east": 16}
+# Henry: "looks good except for the puddle it makes on the ground in the south facing one". Facing south the spark
+# spreads into a wide pool of white light on the ground. So south is drawn twice more (r3 and r4, seeds 1 and 2) with a
+# text keeping the spark small at the torch's tip; the draw he saw is kept as r2.
+ACTION_TAG = {
+    "r3": ("welds: it squats down low, its feet planted, leaning forward, and holds a small welding torch in its right "
+           "hand down to the ground in front of it, one tiny bright white spark flickering only at the torch's tip, the "
+           "ground around it staying dark and plain, as it moves the torch along a seam, its left hand resting on its "
+           "knee; then it stands back up"),
+}
+ACTION_TAG["r4"] = ACTION_TAG["r3"]
+SEED_TAG = {"r3": 1, "r4": 2}
 
 
-def draw_rig(directions: list[str]) -> None:
-    """PixelLab's skeleton animation draws the 8 frames per facing from the standing picture: OUT/<facing>/<k>.png,
+def draw_rig(directions: list[str], tag: str = "") -> None:
+    """PixelLab's skeleton animation draws the 8 frames per facing from the standing picture: OUT/[tag/]<facing>/<k>.png,
     then the clip."""
     import json
     import pl
@@ -252,7 +263,7 @@ def draw_rig(directions: list[str]) -> None:
     ks = keys()
     for d in directions:
         offs = offsets(d, ks)
-        first = OUT / d / "first_frame.png"
+        first = OUT / tag / d / "first_frame.png"
         first.parent.mkdir(parents=True, exist_ok=True)
         lift = LIFT.get(d, 0)
         im = Image.new("RGBA", (C, C), (0, 0, 0, 0))
@@ -262,22 +273,22 @@ def draw_rig(directions: list[str]) -> None:
         def kp(k):
             return [dict(q, y=round(q["y"] - lift / C, 4)) for q in keypoints(d, k, ks, offs)]
 
-        body = {"description": DESC, "action": ACTION, "direction": d, "view": "high top-down",
+        body = {"description": DESC, "action": ACTION_TAG.get(tag, ACTION), "direction": d, "view": "high top-down",
                 "first_frame": pl.b64(first), "first_frame_keypoints": kp(0), "rig": F.rig(d),
                 "keypoints": [kp(k) for k in range(FRAMES)], "template_id": "mannequin",
-                "seed": 1, "no_background": True}
-        (OUT / d / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"},
+                "seed": SEED_TAG.get(tag, 1), "no_background": True}
+        (OUT / tag / d / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"},
                                                          indent=1))
         r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"robot2_walking_work_rig_{d}")
         j = pl.wait(r["background_job_id"])
         for i, x in enumerate(j["last_response"]["images"]):
-            to_img(x).save(OUT / d / f"{i}.png")
+            to_img(x).save(OUT / tag / d / f"{i}.png")
         print("drew", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
         print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
-        to_clip(d)
+        to_clip(d, tag)
 
 
-def to_clip(d: str) -> Path:
+def to_clip(d: str, tag: str = "") -> Path:
     """The drawn frames moved from the transforms' canvas onto the attacks' canvas, where anim_robot2.act_canvas puts
     the standing picture (its outline in the middle), the start left out: CLIP/<facing>/<k>.png."""
     st = Image.open(F.A.R.STANCE / f"{d}.png").convert("RGBA")
@@ -286,12 +297,12 @@ def to_clip(d: str) -> Path:
     A_ = F.A.ACANVAS
     dx = (A_ - w) // 2 - (C // 2 - w // 2)
     dy = (A_ - h) // 2 - (F.A.GROUND - h + 1) + LIFT.get(d, 0)
-    out = CLIP / d
+    out = F.A.CLIPS / (CLIP.name + (f"_{tag}" if tag else "")) / d
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob("*.png"):
         old.unlink()
     for k in range(1, FRAMES):
-        im = Image.open(OUT / d / f"{k}.png").convert("RGBA")
+        im = Image.open(OUT / tag / d / f"{k}.png").convert("RGBA")
         cv = Image.new("RGBA", (A_, A_), (0, 0, 0, 0))
         cv.paste(im, (dx, dy), im)
         cv.save(out / f"{k - 1}.png")
@@ -306,7 +317,8 @@ if __name__ == "__main__":
     elif cmd == "gif":
         gif()
     elif cmd == "draw":
-        draw_rig(sys.argv[2:] or list(DIRS5))
+        tags = [a for a in sys.argv[2:] if a in ACTION_TAG]
+        draw_rig([a for a in sys.argv[2:] if a not in tags] or list(DIRS5), *tags[:1])
     elif cmd == "clip":
         for d_ in sys.argv[2:] or list(DIRS5):
             to_clip(d_)

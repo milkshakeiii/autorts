@@ -570,6 +570,11 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - Facing south-east, the same, but a cyan wash lights its body for two frames.
       - Facing north-east, it turns sideways to weld, its chest stripe in view, and turns back only at the end.
       - Facing north, it turns sideways too, never facing away, and white and cyan patches show on its body for two frames.
+      - **Henry:** "it's just a crouch, maybe rig it?" So the crouch is rigged ([`rig_robot2_work.py`](../art-tests/nano-banana-sprites/rig_robot2_work.py)) on the walking-to-flier rig's robot: each limb a chain of fixed lengths, posed by its joints' angles, and both ends the standing picture, its pins. *Claude's numbers:*
+        - It bends its knees and squats deep, leaning 40° forward, its feet planted (each knee solved so its foot stays put).
+        - Its right hand, holding the torch, reaches low in front of its right foot. Its arms are short for its height, so the hand stays about 13 px off the ground and the torch reaches down from it. Its left hand rests on its left knee.
+        - The torch hand weaves along the seam for four frames. The marks were searched so it moves 6 px or more a frame in all five drawn facings, since a straight seam runs away from the viewer in one facing or another (the 1x1's scoop: a working hand must move 5 px or more a frame). Then it stands back up.
+        - [`robot2_rig_work.gif`](../art-tests/nano-banana-sprites/previews/robot2_rig_work.gif) shows it moving over the standing picture in the five drawn facings (west will be east's drawings mirrored); [`robot2_rig_work.png`](../art-tests/nano-banana-sprites/previews/robot2_rig_work.png) shows it still.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

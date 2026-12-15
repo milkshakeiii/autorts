@@ -540,6 +540,9 @@ AUSE[("walking", "special")]["east"] = "r3"
 # has a yellow plate on each thigh as wide as the shin, hip to knee; its fists glow blue with the tyres, as south-east's
 # do. So r4.
 AUSE[("walking", "special")]["east"] = "r4"
+# Henry, of the walking form's welding drawn from text: "it's just a crouch, maybe rig it?" So it's rigged and drawn by
+# rig_robot2_work.py (Henry: "Yes, draw it"), its clips in clips/walking_work_rig.
+AUSE[("walking", "work")] = {"*": "rig"}
 
 
 # The ranged glow is drawn cyan, which the team mask doesn't take, as the flier's rotor rings were (robot2.py
@@ -668,7 +671,8 @@ def agif1(form: str, kind: str, scale: int = 3, hold: int = 6) -> Path | None:
     for t in range(min(len(s_) for _, s_ in cols)):
         im = Image.new("RGB", (per * (cw + PAD) + PAD, rows * (cw + TOP + PAD) + PAD + 26), (30, 30, 30))
         dr = ImageDraw.Draw(im)
-        dr.text((PAD, 4), f"2x2 robot, {form} form, {kind}: PixMiniMax from text. x{scale}, 10 fps",
+        how = "drawn from a 3D rig" if "rig" in AUSE.get((form, kind), {}).values() else "PixMiniMax from text"
+        dr.text((PAD, 4), f"2x2 robot, {form} form, {kind}: {how}. x{scale}, 10 fps",
                 fill=(240, 240, 240), font=big)
         for i, (name, seq) in enumerate(cols):
             x0, y0 = PAD + (i % per) * (cw + PAD), 26 + PAD + (i // per) * (cw + TOP + PAD)

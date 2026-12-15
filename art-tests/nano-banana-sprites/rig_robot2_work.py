@@ -13,6 +13,9 @@ are the standing picture, so every frame's joints are offset from the rig by the
 
     python rig_robot2_work.py sheet   # previews/robot2_rig_work.png: the stick figures, still, five facings
     python rig_robot2_work.py gif     # previews/robot2_rig_work.gif: moving, five facings, over the standing picture
+    python rig_robot2_work.py draw DIR..   # PixelLab draws the 8 frames per facing from the rig (3 generations each)
+    python rig_robot2_work.py clip DIR..   # the drawn work as anim_robot2.py's clips: clips/walking_work_rig/<facing>
+    python anim_robot2.py agif1 walking work   # each facing's pick, these where AUSE picks "rig"
 """
 from __future__ import annotations
 
@@ -225,12 +228,88 @@ def gif(scale: int = 2, hold: int = 4) -> Path:
     return p
 
 
+# Henry, of the rig: "Yes, draw it". Drawn as the walking-to-flier rig was: PixelLab's skeleton call from the standing
+# picture on the transforms' canvas. It ends on the standing pose, so it needs no bridge. The texts are Claude's; what a
+# text names may appear, so the action names the torch and its spark, which the rig has no joints for.
+DESC = W.DESC
+ACTION = ("welds: it squats down low, its feet planted, leaning forward, and holds a small welding torch in its right "
+          "hand down to the ground in front of it, a bright white spark flickering at the torch's tip as it moves the "
+          "torch along a seam, its left hand resting on its knee; then it stands back up")
+CLIP = F.A.CLIPS / "walking_work_rig"  # anim_robot2.py's clips: <facing>/<k>.png on the attacks' canvas, start left out
+# Claude's read of the first draw: facing south and south-east the torch hand reaches toward the viewer and off the
+# bottom of the canvas (the frames touch row 127 while crouched), the torch and its spark cut off; the canvas has 10 px
+# under the feet. So those two are drawn again with the picture and the rig raised LIFT px; the first draws are kept in
+# OUT/r1.
+LIFT = {"south": 16, "south-east": 16}
+
+
+def draw_rig(directions: list[str]) -> None:
+    """PixelLab's skeleton animation draws the 8 frames per facing from the standing picture: OUT/<facing>/<k>.png,
+    then the clip."""
+    import json
+    import pl
+    from run_pl import to_img
+    ks = keys()
+    for d in directions:
+        offs = offsets(d, ks)
+        first = OUT / d / "first_frame.png"
+        first.parent.mkdir(parents=True, exist_ok=True)
+        lift = LIFT.get(d, 0)
+        im = Image.new("RGBA", (C, C), (0, 0, 0, 0))
+        im.paste(picture(d), (0, -lift))
+        im.save(first)
+
+        def kp(k):
+            return [dict(q, y=round(q["y"] - lift / C, 4)) for q in keypoints(d, k, ks, offs)]
+
+        body = {"description": DESC, "action": ACTION, "direction": d, "view": "high top-down",
+                "first_frame": pl.b64(first), "first_frame_keypoints": kp(0), "rig": F.rig(d),
+                "keypoints": [kp(k) for k in range(FRAMES)], "template_id": "mannequin",
+                "seed": 1, "no_background": True}
+        (OUT / d / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"},
+                                                         indent=1))
+        r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"robot2_walking_work_rig_{d}")
+        j = pl.wait(r["background_job_id"])
+        for i, x in enumerate(j["last_response"]["images"]):
+            to_img(x).save(OUT / d / f"{i}.png")
+        print("drew", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+        print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+        to_clip(d)
+
+
+def to_clip(d: str) -> Path:
+    """The drawn frames moved from the transforms' canvas onto the attacks' canvas, where anim_robot2.act_canvas puts
+    the standing picture (its outline in the middle), the start left out: CLIP/<facing>/<k>.png."""
+    st = Image.open(F.A.R.STANCE / f"{d}.png").convert("RGBA")
+    x0, y0, x1, y1 = st.getbbox()
+    w, h = x1 - x0, y1 - y0
+    A_ = F.A.ACANVAS
+    dx = (A_ - w) // 2 - (C // 2 - w // 2)
+    dy = (A_ - h) // 2 - (F.A.GROUND - h + 1) + LIFT.get(d, 0)
+    out = CLIP / d
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("*.png"):
+        old.unlink()
+    for k in range(1, FRAMES):
+        im = Image.open(OUT / d / f"{k}.png").convert("RGBA")
+        cv = Image.new("RGBA", (A_, A_), (0, 0, 0, 0))
+        cv.paste(im, (dx, dy), im)
+        cv.save(out / f"{k - 1}.png")
+    print("clip", out, FRAMES - 1, "frames, moved", dx, dy)
+    return out
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "sheet":
         sheet()
     elif cmd == "gif":
         gif()
+    elif cmd == "draw":
+        draw_rig(sys.argv[2:] or list(DIRS5))
+    elif cmd == "clip":
+        for d_ in sys.argv[2:] or list(DIRS5):
+            to_clip(d_)
     elif cmd == "keys":
         for k, p_ in enumerate(keys()):
             sk = pose(p_)

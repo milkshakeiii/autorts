@@ -50,6 +50,8 @@ API = "https://api.pixellab.ai/v2"
 CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5 + 15 + 3 + 6 + 15 + 5 + 5 + 196 + 159 + 194 + 195 + 60 + 70 + 60 + 80 + 100 + 100
 # And by 100 more on the robots set's attacks, at 1511 used. Henry: "the guard is something you made up, just don't go
 # crazy with API calls and we're fine."
+# And by 100 more on the robots' rigged work, at 1692 used.
+CAP_GENS += 100
 USD_PER_GEN = 0.008
 
 

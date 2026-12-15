@@ -565,7 +565,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - *Claude's read:* both keep the thigh armour. r3 glows only the head and forearm tyres; r4 glows its whole fists, and its thigh plates are thinner (2 generations, 1692 used). *Claude's pick:* r3, now in the GIF.
       - **Henry:** "now the gloves don't move with the arm". In r3 the big yellow glove stays hanging at the hip and only a thin arm with its tyre goes out; what Claude read as thigh armour was that glove. r4 moves the gloves with the arms and has a yellow plate on each thigh as wide as the shin, from hip to knee; its fists glow blue with the tyres, as south-east's do. So east is r4, now in the GIF.
       - **Henry:** "It passes".
-    - **The walking form's work** (welding: it kneels and holds a torch to the ground, sparks at its tip; played twice): [`robot2_walking_work.gif`](../art-tests/nano-banana-sprites/previews/robot2_walking_work.gif). *Claude's read:*
+    - **The walking form's work** (welding: it kneels and holds a torch to the ground, sparks at its tip): [`robot2_walking_work.gif`](../art-tests/nano-banana-sprites/previews/robot2_walking_work.gif). *Claude's read:*
       - Facing south and east, it kneels, welds with white sparks, and stands back up.
       - Facing south-east, the same, but a cyan wash lights its body for two frames.
       - Facing north-east, it turns sideways to weld, its chest stripe in view, and turns back only at the end.
@@ -575,6 +575,14 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - Its right hand, holding the torch, reaches low in front of its right foot. Its arms are short for its height, so the hand stays about 13 px off the ground and the torch reaches down from it. Its left hand rests on its left knee.
         - The torch hand weaves along the seam for four frames. The marks were searched so it moves 6 px or more a frame in all five drawn facings, since a straight seam runs away from the viewer in one facing or another (the 1x1's scoop: a working hand must move 5 px or more a frame). Then it stands back up.
         - [`robot2_rig_work.gif`](../art-tests/nano-banana-sprites/previews/robot2_rig_work.gif) shows it moving over the standing picture in the five drawn facings (west will be east's drawings mirrored); [`robot2_rig_work.png`](../art-tests/nano-banana-sprites/previews/robot2_rig_work.png) shows it still.
+      - **Henry:** "Yes, draw it". Drawn by PixelLab's skeleton call from the standing picture, five facings, 3 generations each; it ends on the standing pose, so it needs no bridge. The action text names the torch and its spark, which the rig has no joints for.
+      - *Claude's read* of the first draw: facing south and south-east, the torch hand reaches toward the viewer and off the bottom of the canvas, so the torch and spark are cut off (only 10 px under the feet). Those two are drawn again with the picture and rig raised 16 px (`LIFT`), the first draws kept as r1 (21 generations in all, 1710 used; the guard raised by 100 at 1692).
+      - *Claude's read* of the draw in use, [`robot2_walking_work.gif`](../art-tests/nano-banana-sprites/previews/robot2_walking_work.gif):
+        - Every facing squats and stands back up the same way, and its last frame lines up exactly with the standing picture.
+        - Facing south, its head sinks in front of its chest as it leans toward the viewer, and the torch lights a spreading pool of white sparks on the ground.
+        - Facing south-east and east, the torch at its right hand reaches down with a white spark at its tip.
+        - Facing north-east, the torch hand sticks out to the right, its forearm tyre showing, with a small spark in one frame.
+        - Facing north, seen from behind, the torch is hidden under it; a white spark shows between its feet.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

@@ -589,6 +589,10 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
     - **The walking form's death** (it shudders, smoke puffing from its joints, and topples over; the last frame held): [`robot2_walking_death.gif`](../art-tests/nano-banana-sprites/previews/robot2_walking_death.gif). *Claude's read:*
       - Facing south, south-east, east and north-east, smoke puffs from its shoulders, then it topples over sideways or forward and lies broken on the ground.
       - Facing north, a blue stripe shows across the bottom of its back from the fourth frame, and it collapses straight down, its arms and legs splayed flat, rather than toppling.
+      - **Henry:** "it passes except for the extra blue on the bottom of the body in north". North is drawn again:
+        - r2 and r3 name what keeps its yellow, as the ranged's north text did; r4 and r5 fall forward, face down, away from the viewer. *Claude's read:* all four still slump straight down, blue showing where its front would be.
+        - r6 and r7 topple over sideways, as the other facings do. *Claude's read:* r6's back stays yellow, the only blue on its upturned side, where the chest stripe wraps round (as in the east picture); r7 turns round as it falls and shows its chest (6 generations, 1725 used).
+        - *Claude's pick:* r6, now in the GIF.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

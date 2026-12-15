@@ -547,6 +547,28 @@ AUSE[("walking", "work")] = {"*": "rig"}
 # (rig_robot2_work.py r3, r4). Claude's read: r3's spark stays a small white flare at the torch's tip for two frames,
 # though a 2-3 px dot is left on the ground as it stands; r4 hardly sparks. Claude's pick: r3.
 AUSE[("walking", "work")]["south"] = "rig_r3"
+# Henry, of the walking form's death: "it passes except for the extra blue on the bottom of the body in north". So north
+# is drawn twice more with a text naming what keeps its yellow, as the ranged's north text did (r2, r3).
+ATEXT[("walking", "death_r2_north")] = ATEXT[("walking", "death_r3_north")] = (
+    "breaks down: it shudders, smoke puffing from its joints, its arms go limp and it topples over onto its side and "
+    "lies still on the ground, broken; its yellow back panels, arms, legs and head keep their own yellow colour all "
+    "the way")
+# Claude's read: both still slump straight down and show blue at the bottom of the body, as if its chest stripe
+# showed. So twice more falling forward, face down, away from the viewer, so only its plain back shows (r4, r5).
+ATEXT[("walking", "death_r4_north")] = ATEXT[("walking", "death_r5_north")] = (
+    "breaks down: it shudders, smoke puffing from its joints, its arms go limp and it falls forward onto its front, "
+    "face down, away from the viewer, up the picture, and lies still on the ground, broken, only its plain yellow back "
+    "showing")
+# Claude's read: both slump straight down again, the blue showing where its front would be. So twice more toppling
+# over sideways, as the other facings do (r6, r7).
+ATEXT[("walking", "death_r6_north")] = ATEXT[("walking", "death_r7_north")] = (
+    "breaks down: it shudders, smoke puffing from its joints, its arms go limp and it tips over sideways to the left of "
+    "the picture, landing on its side and lying across the picture, still and broken; its yellow back keeps its own "
+    "yellow colour all the way")
+# Claude's read: r6 topples over sideways as the other facings do, its back yellow, the only blue on its upturned side,
+# where the chest stripe wraps round (as in the east picture); r7 turns round as it falls and shows its chest. Claude's
+# pick: r6.
+AUSE[("walking", "death")] = {"*": "", "north": "r6"}
 
 
 # The ranged glow is drawn cyan, which the team mask doesn't take, as the flier's rotor rings were (robot2.py

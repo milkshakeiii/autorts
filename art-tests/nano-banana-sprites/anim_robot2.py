@@ -392,7 +392,8 @@ def act(form: str, kind: str, d: str, tag: str = "") -> Path:
     text = ACT_FACES.get(d, "") + text + ("" if kind == "death" else "; " + STAY[form])
     first = act_canvas(form, d)
     body = {"first_frame": pl.b64(first), "description": text, "frame_count": 8, "no_background": True,
-            "direction": d, "view": "high top-down", "subject_description": FORM_SUBJECT[form],
+            "direction": d, "view": "high top-down",
+            "subject_description": ASUBJECT.get((form, f"{kind}_{tag}_{d}")) or FORM_SUBJECT[form],
             "initial_pose": FORM_POSE[form]}
     if kind != "death":
         body["last_frame"] = pl.b64(first)
@@ -569,6 +570,20 @@ ATEXT[("walking", "death_r6_north")] = ATEXT[("walking", "death_r7_north")] = (
 # where the chest stripe wraps round (as in the east picture); r7 turns round as it falls and shows its chest. Claude's
 # pick: r6.
 AUSE[("walking", "death")] = {"*": "", "north": "r6"}
+# Henry, of r6: "hm, it got worse, now two sides turn blue". Claude's read: as it lands its box shows blue on its left
+# side and its underside. Claude's guess why: the subject text sent with every draw names "a broad blue stripe on its
+# chest", and falling seen from behind shows the chest. So north is drawn with a subject that leaves the stripe out,
+# the rest of it the same: twice with the first death text (r8, r9), twice with r6's sideways tip (r10, r11).
+NO_STRIPE = FORM_SUBJECT["walking"].replace(", a broad blue stripe on its chest", "")
+assert NO_STRIPE != FORM_SUBJECT["walking"]
+ASUBJECT = {("walking", f"death_{t}_north"): NO_STRIPE for t in ("r8", "r9", "r10", "r11")}
+ATEXT[("walking", "death_r10_north")] = ATEXT[("walking", "death_r11_north")] = (
+    "breaks down: it shudders, smoke puffing from its joints, its arms go limp and it tips over sideways to the left of "
+    "the picture, landing on its side and lying across the picture, still and broken")
+# Claude's read: all four keep the body yellow, the only bluish pixels the dark frame and the pale tyre hubs it already
+# has. r8 and r9 sink straight down, arms splayed; r10 tips over sideways onto its side as the other facings do; r11
+# crumples into a heap. Claude's pick: r10.
+AUSE[("walking", "death")]["north"] = "r10"
 
 
 # The ranged glow is drawn cyan, which the team mask doesn't take, as the flier's rotor rings were (robot2.py

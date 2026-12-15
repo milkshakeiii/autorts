@@ -592,7 +592,10 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - **Henry:** "it passes except for the extra blue on the bottom of the body in north". North is drawn again:
         - r2 and r3 name what keeps its yellow, as the ranged's north text did; r4 and r5 fall forward, face down, away from the viewer. *Claude's read:* all four still slump straight down, blue showing where its front would be.
         - r6 and r7 topple over sideways, as the other facings do. *Claude's read:* r6's back stays yellow, the only blue on its upturned side, where the chest stripe wraps round (as in the east picture); r7 turns round as it falls and shows its chest (6 generations, 1725 used).
-        - *Claude's pick:* r6, now in the GIF.
+        - *Claude's pick:* r6.
+      - **Henry**, of r6: "hm, it got worse, now two sides turn blue". *Claude's read:* as it lands, its box shows blue on its left side and its underside. *Claude's guess why:* the subject text sent with every draw names "a broad blue stripe on its chest", and a fall seen from behind shows the chest. So north is drawn four more times with that subject minus the stripe (`ASUBJECT`): r8 and r9 with the first death text, r10 and r11 with r6's sideways tip, without its colour clause (4 generations, 1729 used).
+        - *Claude's read:* all four keep the body yellow; the only bluish pixels are the dark frame and the pale tyre hubs it already has. r8 and r9 sink straight down, arms splayed; r10 tips over sideways onto its side, as the other facings do; r11 crumples into a heap.
+        - *Claude's pick:* r10, now in the GIF.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

@@ -22,7 +22,10 @@
 //! raptor's) is laid from where it leaves to its target, held, then fading, as the sim keeps
 //! it. At a flier, a projectile comes down to its body, its impact plays there, and a beam
 //! ends there, though the sim aims them all at its spot on the ground, under its shadow.
-//! Buildings are still blocks.
+//! A unit turning into another kind is drawn as the pixel-effect whirl (`transform`), glowing
+//! in its side's team colour, as far through as the sim is; but one turning between its own
+//! ground and flying forms takes off or lands as drawn (Henry, 2026-12-14). Buildings are
+//! still blocks.
 //!
 //! *Claude's choices:* with no team colours chosen, the first side is red and the second
 //! blue, as the circles were; if both sides have the same one, the second side's is blue (red
@@ -45,6 +48,7 @@ use crate::colors;
 use crate::palette::{self, Index, Palette};
 use crate::present::{FB_W, Framebuffer};
 use crate::sprites::{FIRST_INDEX, Frame, Part, SpriteSet, UnitSprites};
+use crate::transform::{self, Pixel};
 use crate::view::{Camera, VIEW_H, VIEW_W};
 
 /// Ticks a unit must stand still before it's drawn standing, so a one-tick stall mid-walk
@@ -157,6 +161,32 @@ struct Look {
     /// Whether it was on its way to build: a worker used up by its building goes without
     /// dying.
     builder: bool,
+    /// The transformation it's going through, if any.
+    morph: Option<Morph>,
+}
+
+/// A unit turning into another kind, as drawn: as far through as the sim is.
+#[derive(Clone, Debug)]
+struct Morph {
+    /// The kind it's turning into, and the facing it was worked out for.
+    into: usize,
+    facing: usize,
+    /// Ticks done, of how many.
+    done: u32,
+    total: u32,
+    how: Change,
+}
+
+/// How a transformation is drawn.
+#[derive(Clone, Debug)]
+enum Change {
+    /// A unit turning between its own ground and flying forms: its landing as drawn, played
+    /// backwards (`up`) for its take-off (design/art.md: ground to flying is the one drawn
+    /// transformation).
+    Flight { up: bool },
+    /// Any other: the pixel-effect whirl, the old form's picture's pixels paired with the new
+    /// form's, each in its colours (`transform`).
+    Whirl(Vec<(Pixel, Pixel)>),
 }
 
 /// A unit that's died, where it died.
@@ -510,6 +540,7 @@ impl MatchArt {
             pal.set(BY_SIDE[side], *team);
             pal.set(BY_SIDE[2 + side], dark);
             pal.set(BY_SIDE[4 + side], light);
+            transform::set_glow(&mut pal, side, *team);
         }
         for (j, s) in c.skins.iter().enumerate() {
             pal.set((c.first_skin + j) as Index, *s);
@@ -667,6 +698,16 @@ impl MatchArt {
                 }
                 None => l.work = None,
             }
+            // A transformation: how far through, and how it's drawn, worked out again if it
+            // turns.
+            l.morph = fighter.and_then(|f| f.morph).map(|(into, left)| {
+                let total = g.morph_ticks(u.kind, into).max(1);
+                let done = total.saturating_sub(left);
+                match l.morph.take() {
+                    Some(m) if m.into == into && m.facing == l.facing => Morph { done, total, ..m },
+                    _ => Morph { into, facing: l.facing, done, total, how: change(set, &self.kinds, &self.tables, u.kind, into, l.facing, side(u.owner)) },
+                }
+            });
             // A frame per side-on stride, as the sprite demo walks (Henry's pick there).
             if l.still == 0 {
                 l.phase += moved / s.stride[2].max(0.1);
@@ -801,11 +842,17 @@ impl MatchArt {
         });
     }
 
-    /// The frame a unit shows now.
+    /// The frame a unit shows now: while it whirls into another kind, its old form's (where
+    /// it can be clicked).
     fn frame(&self, l: &Look) -> &Frame {
         let ka = &self.kinds[l.kind];
         let s = &self.set.units[ka.sprite];
         let f = l.facing;
+        if let Some(Morph { how: Change::Flight { up }, facing, done, total, .. }) = &l.morph {
+            let land = &s.land[*facing];
+            let k = ((*done as f32 / *total as f32 * land.len() as f32) as usize).min(land.len() - 1);
+            return &land[if *up { land.len() - 1 - k } else { k }];
+        }
         if let Some(a) = &l.act {
             let frames = &attack_frames(s, ka.air, a.kind)[f];
             if let Some(fr) = frames.get(a.frame(self.clock())) {
@@ -887,6 +934,15 @@ impl MatchArt {
         list.extend(self.bodies.iter().filter(|b| sees(b.pos)).map(|b| (i64::MIN, Drawn::Body(b))));
         list.sort_by_key(|(d, _)| *d);
         for (_, d) in &list {
+            if let Drawn::Unit(u, Look { morph: Some(m @ Morph { how: Change::Whirl(pairs), .. }), .. }) = d
+                && !pairs.is_empty()
+            {
+                let p = px(u.pos);
+                let at = |f: &Frame| ((p.0 - f.ax).round() as i32 - cam.x, (p.1 - f.ay).round() as i32 - cam.y);
+                let (from, into) = (rest(self.set, &self.kinds, u.kind, m.facing), rest(self.set, &self.kinds, m.into, m.facing));
+                transform::draw(fb, pairs, at(from), at(into), p.0 - cam.x as f32, m.done, m.total, &transform::glow(side(u.owner)));
+                continue;
+            }
             let (pos, f, table, faint) = match d {
                 // An invisible unit, its owner's or detected, shows faintly.
                 Drawn::Unit(u, l) => (px(u.pos), self.frame(l), self.kinds[u.kind].table[side(u.owner)], g.invisible(u.id)),
@@ -1041,13 +1097,41 @@ impl MatchArt {
 
 impl Look {
     fn new(kind: usize, owner: u8, pos: (f32, f32), swung: Option<u64>) -> Look {
-        Look { kind, owner, pos, facing: 0, want: 0, phase: 0.0, still: STAND_AFTER, vel: (0.0, 0.0), act: None, work: None, beat: 0, swung, builder: false }
+        Look { kind, owner, pos, facing: 0, want: 0, phase: 0.0, still: STAND_AFTER, vel: (0.0, 0.0), act: None, work: None, beat: 0, swung, builder: false, morph: None }
     }
 }
 
 /// A player's side: 0 for player 1, 1 for the other.
 fn side(owner: u8) -> usize {
     usize::from(owner != 1)
+}
+
+/// A kind's picture at rest, facing one way: its flier's first wing beat, or its standing.
+fn rest<'a>(set: &'a SpriteSet, kinds: &[KindArt], kind: usize, facing: usize) -> &'a Frame {
+    let ka = &kinds[kind];
+    let s = &set.units[ka.sprite];
+    if ka.air && !s.fly[facing].is_empty() { &s.fly[facing][0] } else { &s.stand[facing] }
+}
+
+/// How a unit of one kind turning into another is drawn, facing one way, on a side: between
+/// its own ground and flying forms, its take-off or landing as drawn, if it has one; otherwise
+/// the whirl from one form's picture at rest to the other's.
+fn change(set: &SpriteSet, kinds: &[KindArt], tables: &[[Index; 256]], from: usize, into: usize, facing: usize, side: usize) -> Change {
+    let (a, b) = (&kinds[from], &kinds[into]);
+    if a.sprite == b.sprite && a.air != b.air && !set.units[a.sprite].land[facing].is_empty() {
+        return Change::Flight { up: b.air };
+    }
+    let pixels = |kind: usize| {
+        let (f, t) = (rest(set, kinds, kind, facing), &tables[kinds[kind].table[side]]);
+        (0..f.h)
+            .flat_map(|y| (0..f.w).map(move |x| (x, y)))
+            .filter_map(|(x, y)| match set.pixel(f, x, y) {
+                0 => None,
+                i => Some(Pixel { x: x as i32, y: y as i32, i: t[i as usize] }),
+            })
+            .collect::<Vec<_>>()
+    };
+    Change::Whirl(transform::pair(&pixels(from), &pixels(into)))
 }
 
 /// The impact frame `t` ticks in: a straight shot's plays at its own rate, a lobbed one's at

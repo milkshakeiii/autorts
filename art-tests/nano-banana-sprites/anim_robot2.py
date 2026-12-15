@@ -263,7 +263,11 @@ TUSE: dict[str, dict[str, str]] = {"to_buggy": {"*": "r2"},
                                    # Claude's picks of the redraws were east r2 and north-east r2. Henry: "Nope. One
                                    # is missing tires and one has the limbs go to the wrong side. Maybe try
                                    # rigging?" So east and north-east are drawn from rig_robot2_flier.py's rig.
-                                   "to_flier": {"*": "", "east": "rig", "north-east": "rig"}}
+                                   # Henry, of those: "they were blurry but I had another session fix them. it made a
+                                   # west and a east separately, it looks like. the west has a missing tire problem,
+                                   # but we can just flip the east." So east and north-east use that session's
+                                   # frames, clips/to_flier_fixed, and the west side flips them as every clip here does.
+                                   "to_flier": {"*": "", "east": "fixed", "north-east": "fixed"}}
 
 
 def tgif1(kind: str, tag: str = "", scale: int = 4, hold: int = 6) -> Path:

@@ -531,6 +531,9 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - Facing east, the small arm tyres are gone for the rig's last three frames. They come back when the bridge snaps into the flier in one frame, as south's first draw also does.
       - Facing north-east, the body loses its panels and looks lumpy in the rig's last four frames.
     - South and south-east's first draws next to the rig's east and north-east: [`robot2_to_flier_use.gif`](../art-tests/nano-banana-sprites/previews/robot2_to_flier_use.gif).
+    - **Henry:** "they were blurry but I had another session fix them. it made a west and a east separately, it looks like. the west has a missing tire problem, but we can just flip the east."
+      - That session's frames are in clips/to_flier_fixed. In each of east and north-east, frames 1-7 are redrawn sharp with all their tyres, and the bridge's frames follow (*Claude's read*).
+      - `TUSE` picks those frames for east and north-east, and west and north-west flip them, as every clip here does: [`robot2_to_flier_use.gif`](../art-tests/nano-banana-sprites/previews/robot2_to_flier_use.gif).
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

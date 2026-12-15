@@ -541,6 +541,13 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - Facing south and south-east, it twists side on and its arms swing out more than they punch.
       - Facing north-east, it turns round for two frames, showing its chest stripe, before it punches.
       - Facing north, the chest stripe shows down its side as it twists.
+      - **Henry:** "It passes".
+    - **The walking form's ranged** (each facing's pick above, the glow as drawn, cyan): [`robot2_walking_ranged.gif`](../art-tests/nano-banana-sprites/previews/robot2_walking_ranged.gif). *Claude's read:*
+      - Facing south-east, the stripe and all four tyres glow.
+      - Facing south, the stripe and the forearm tyres glow, but not the leg tyres.
+      - Facing east, the stripe and the forearm tyre glow, and the leg tyre doesn't.
+      - Facing north-east, the blue chest stripe shows on its back for the first and last frames, though the standing picture has none there.
+      - Facing north, its whole back panel flashes cyan for one frame before the tyres glow.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

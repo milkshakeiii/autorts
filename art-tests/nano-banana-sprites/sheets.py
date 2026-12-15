@@ -51,13 +51,16 @@ MIRROR = {"north-west": "north-east", "west": "east", "south-west": "south-east"
 FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "beetle2_air", "horn"),
          "beetle1": ("beetle1", "beetle1_air", "stone"), "raptor": ("raptor", None, "beam"),
          "ostrich": ("ostrich", None, "pellet"), "pterosaur": (None, "pterosaur_air", "bolt"),
-         "triceratops": ("triceratops", None, "bolt")}
-SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3, "triceratops": 3}
+         "triceratops": ("triceratops", None, "bolt"),
+         "toad": ("toad", None, None), "axolotl": ("axolotl", None, None)}
+SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3, "triceratops": 3,
+        "toad": 1, "axolotl": 1}
 # These sheets and masks are themselves the source art. Never overwrite them from clips.
-SOURCE_SHEETS = {"triceratops"}
+SOURCE_SHEETS = {"triceratops", "toad", "axolotl"}
 # Each unit's skin set: its folder in art/.
 SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs",
-          "ostrich": "dinosaurs", "pterosaur": "dinosaurs", "triceratops": "dinosaurs"}
+          "ostrich": "dinosaurs", "pterosaur": "dinosaurs", "triceratops": "dinosaurs",
+          "toad": "amphibians", "axolotl": "amphibians"}
 TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle2": "The 2x2 beetle, the beetle set's 2x2 ground unit",
          "beetle2_air": "The 2x2 beetle's flying form, the beetle set's 2x2 air unit",
@@ -66,6 +69,8 @@ TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "raptor": "The raptor with a katana, the dinosaur set's 2x2 ground unit",
          "ostrich": "The ostrich, the dinosaur set's 1x1 ground unit",
          "triceratops": "The triceratops, the dinosaur set's 3x3 ground unit",
+         "toad": "The hammer toad, a 1x1 amphibian",
+         "axolotl": "The staff axolotl, a 1x1 amphibian",
          "pterosaur_air": "The pterosaur, the dinosaur set's 3x3 air unit, with no ground form"}
 
 # The animation index (design/sprite-format.md), in sheet order, with the demo's names for them.
@@ -794,7 +799,7 @@ def check_source(unit: str) -> None:
     m, art = manifest(unit), load(unit)
     w, h = m["cell"]
     assert w == 2 * m["point"][0] + 1 and m["size"] == SIZE[unit], unit
-    assert m["ranged"]["projectile"] == FORMS[unit][2], unit
+    assert m["ranged"].get("projectile") == FORMS[unit][2], unit
     stand = {}
     for facing, anim, i, f, ax, ay, _ in art["frames"]:
         mask = art["masks"][id(f)]

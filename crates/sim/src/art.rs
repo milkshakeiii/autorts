@@ -51,7 +51,7 @@ use crate::world::TICKS_PER_SECOND;
 
 /// Every manifest: the unit forms, in the order the army builder offers them, then the
 /// projectiles.
-const MANIFESTS: [(&str, &str); 15] = [
+const MANIFESTS: [(&str, &str); 17] = [
     ("beetle1", include_str!("../../../art/beetles/beetle1.toml")),
     ("beetle1_air", include_str!("../../../art/beetles/beetle1_air.toml")),
     ("beetle2", include_str!("../../../art/beetles/beetle2.toml")),
@@ -61,6 +61,8 @@ const MANIFESTS: [(&str, &str); 15] = [
     ("raptor", include_str!("../../../art/dinosaurs/raptor.toml")),
     ("pterosaur_air", include_str!("../../../art/dinosaurs/pterosaur_air.toml")),
     ("triceratops", include_str!("../../../art/dinosaurs/triceratops.toml")),
+    ("toad", include_str!("../../../art/amphibians/toad.toml")),
+    ("axolotl", include_str!("../../../art/amphibians/axolotl.toml")),
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
     ("stone", include_str!("../../../art/beetles/stone.toml")),
@@ -328,7 +330,7 @@ mod tests {
     fn the_beetles_say_when_their_attacks_land() {
         let forms = read().unwrap();
         let names: Vec<&str> = forms.iter().map(|f| f.name.as_str()).collect();
-        assert_eq!(names, ["beetle1", "beetle1_air", "beetle2", "beetle2_air", "megabeast", "ostrich", "raptor", "pterosaur_air", "triceratops"]);
+        assert_eq!(names, ["beetle1", "beetle1_air", "beetle2", "beetle2_air", "megabeast", "ostrich", "raptor", "pterosaur_air", "triceratops", "toad", "axolotl"]);
         // The 1x1 strikes at frame 4 of 8 at 10 a second: 0.4 s, 10 ticks.
         let b1 = form("beetle1", false);
         assert_eq!(b1.melee.as_ref().unwrap().ticks_to(100), 10);
@@ -394,6 +396,13 @@ mod tests {
         let shot = trike.ranged.as_ref().unwrap();
         assert_eq!(shot.releases(100), [5]);
         assert_eq!(shot.projectile, Some(("bolt".into(), Flight::Straight { px_per_tick: 32 })));
+        for name in ["toad", "axolotl"] {
+            let unit = form(name, false);
+            assert_eq!(unit.melee.as_ref().unwrap().ticks_to(100), 10);
+            let ranged = unit.ranged.as_ref().unwrap();
+            assert_eq!(ranged.releases(100), [10]);
+            assert_eq!(ranged.projectile, None);
+        }
         // The pterosaur never lands: it's a flier alone. Its bolts leave both eyes at once at
         // frames 3 and 5.
         assert_eq!(find("pterosaur_air", false), None);
@@ -419,6 +428,10 @@ mod tests {
         assert_eq!(radius("pterosaur_air", true), Some(("pterosaur_air", 26)));
         assert_eq!(radius("triceratops", false), Some(("triceratops", 29)));
         assert_eq!(radius("triceratops", true), None);
+        for name in ["toad", "axolotl"] {
+            assert_eq!(radius(name, false), Some((name, 8)));
+            assert_eq!(radius(name, true), None);
+        }
         // A walker can't be the pterosaur, nor a flier the ostrich: drawn as the 1x1.
         assert_eq!(radius("pterosaur_air", false), None);
         assert_eq!(radius("ostrich", true), None);

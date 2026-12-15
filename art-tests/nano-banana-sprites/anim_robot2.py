@@ -444,6 +444,37 @@ ATEXT[("walking", "ranged_r4_north-east")] = ATEXT[("walking", "ranged_r5_north-
 # Claude's pick: r5, whose tyres glow and whose body keeps its yellow, though the glow flickers off for a frame; r4
 # glows brighter but flashes its tyres dark navy every few frames and rims the body in cyan.
 AUSE[("walking", "ranged")]["north-east"] = "r5"
+# Henry, of r5: "well now there's just no flash the momentary blink in the north one actually worked for me". Facing
+# north, r4's second frame flashes the back panel: its top half turns flat cyan and a cyan rim lights round it, one
+# frame. So north-east's r5 gets the same blink by script (back_flash), on the same frame: r5_flash.
+FLASH_FILL, FLASH_RIM = np.array([8, 201, 253]), np.array([25, 186, 231])  # north r4's, sampled (Claude's measure)
+
+
+def back_flash(src: Path, out: Path, k: int = 1) -> Path:
+    """A clip with north's one-frame back-panel blink added at frame k: the biggest yellow patch, the box of the back,
+    filled flat cyan over its top half, and a cyan rim drawn one pixel outside its dark outline, as north's r4 draws
+    it. The other frames are copied."""
+    from scipy import ndimage as nd
+    out.mkdir(parents=True, exist_ok=True)
+    for p_ in sorted(src.glob("*.png")):
+        a = np.asarray(Image.open(p_).convert("RGBA")).copy()
+        if int(p_.stem) == k:
+            rgb = a[..., :3].astype(int)
+            yellow = (a[..., 3] > 128) & (rgb[..., 0] >= 150) & (rgb[..., 1] >= 90) & (rgb[..., 2] < 110) & \
+                (rgb[..., 0] - rgb[..., 2] >= 80)
+            lab, n = nd.label(yellow)
+            box = nd.binary_fill_holes(lab == 1 + int(np.argmax(nd.sum(yellow, lab, range(1, n + 1)))))
+            ys = np.nonzero(box)[0]
+            top = box & (np.arange(a.shape[0])[:, None] < ys.min() + (ys.max() - ys.min() + 1) * 0.5)
+            rim = nd.binary_dilation(box, iterations=2) & ~nd.binary_dilation(box, iterations=1)
+            a[..., :3][top] = FLASH_FILL
+            a[..., :3][rim] = FLASH_RIM
+            a[..., 3][rim] = 255
+        Image.fromarray(a).save(out / p_.name)
+    return out
+
+
+AUSE[("walking", "ranged")]["north-east"] = "r5_flash"
 AUSE[("buggy", "ranged")] = {"*": "", "south": "r2"}
 AUSE[("flier", "ranged")] = {"*": "", "north": "r2"}
 

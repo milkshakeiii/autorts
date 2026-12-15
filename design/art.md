@@ -563,6 +563,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - *Claude's picks:* south r6; south-east and east r2; north-east r4, whose glow comes on the same frames as south-east's and north's; north r4. The GIF above shows them. Facing south-east and east, the fists glow white with the tyres, and south-east shows a thin pale line under its stripe.
       - **Henry:** "pass except for east. in east, the legs lose a big piece of their armor (top half)". Standing, the hanging forearm hides the thigh; once the arm lifts, r2 draws the thigh as a bare dark strut. So east is drawn twice more with a text naming each thigh's thick yellow armour plate (r3, r4).
       - *Claude's read:* both keep the thigh armour. r3 glows only the head and forearm tyres; r4 glows its whole fists, and its thigh plates are thinner (2 generations, 1692 used). *Claude's pick:* r3, now in the GIF.
+      - **Henry:** "now the gloves don't move with the arm". In r3 the big yellow glove stays hanging at the hip and only a thin arm with its tyre goes out; what Claude read as thigh armour was that glove. r4 moves the gloves with the arms and has a yellow plate on each thigh as wide as the shin, from hip to knee; its fists glow blue with the tyres, as south-east's do. So east is r4, now in the GIF.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

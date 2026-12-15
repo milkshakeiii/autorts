@@ -535,6 +535,11 @@ ATEXT[("walking", "special_r3_east")] = ATEXT[("walking", "special_r4_east")] = 
 # Claude's read: both keep the thigh armour; r3 glows only the head and forearm tyres, r4 its whole fists, and its thigh
 # plates are thinner. Claude's pick: r3.
 AUSE[("walking", "special")]["east"] = "r3"
+# Henry, of r3: "now the gloves don't move with the arm". In r3 the big yellow glove stays hanging at the hip and only a
+# thin arm with its tyre goes out; what Claude read as thigh armour was that glove. r4 moves the gloves with the arms and
+# has a yellow plate on each thigh as wide as the shin, hip to knee; its fists glow blue with the tyres, as south-east's
+# do. So r4.
+AUSE[("walking", "special")]["east"] = "r4"
 
 
 # The ranged glow is drawn cyan, which the team mask doesn't take, as the flier's rotor rings were (robot2.py

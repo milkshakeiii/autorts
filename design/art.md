@@ -561,6 +561,8 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - South is drawn again (r3) naming what keeps its colour, and north-east and north twice (r3, r4) with a text naming only a plain yellow back. *Claude's read:* north-east r3 and r4 and north r4 keep the back yellow and glow the head and forearm tyres; north r3 washes the back pale cream. South r3 glows only the eye slit.
       - South three more times: r4 lights the whole head, but pale yellow-white ("like a lamp" in its text); r5 glows the head blue but the leg tyres too, which its text named; r6 names only the head and forearm tyres and says nothing else changes colour, and it does that, for two frames (10 generations in all, 1689 used).
       - *Claude's picks:* south r6; south-east and east r2; north-east r4, whose glow comes on the same frames as south-east's and north's; north r4. The GIF above shows them. Facing south-east and east, the fists glow white with the tyres, and south-east shows a thin pale line under its stripe.
+      - **Henry:** "pass except for east. in east, the legs lose a big piece of their armor (top half)". Standing, the hanging forearm hides the thigh; once the arm lifts, r2 draws the thigh as a bare dark strut. So east is drawn twice more with a text naming each thigh's thick yellow armour plate (r3, r4).
+      - *Claude's read:* both keep the thigh armour. r3 glows only the head and forearm tyres; r4 glows its whole fists, and its thigh plates are thinner (2 generations, 1692 used). *Claude's pick:* r3, now in the GIF.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

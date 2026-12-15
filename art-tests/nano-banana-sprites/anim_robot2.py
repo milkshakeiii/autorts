@@ -524,6 +524,17 @@ ATEXT[("walking", "special_r6_south")] = (
 # picks: south r6; south-east and east r2; north-east r4, which glows over the same frames as south-east and north; north
 # r4.
 AUSE[("walking", "special")] = {"*": "r2", "south": "r6", "north-east": "r4", "north": "r4"}
+# Henry: "pass except for east. in east, the legs lose a big piece of their armor (top half)". Standing, the hanging
+# forearm hides the thigh; with the arm lifted, r2 draws it as a bare dark strut. So east is drawn twice more with a text
+# naming the thighs' armour (r3, r4).
+ATEXT[("walking", "special_r3_east")] = ATEXT[("walking", "special_r4_east")] = (
+    "lights up: it lifts both arms straight out to its sides, pointing outward, and holds them there while only two "
+    "things glow bright blue together for a moment: its whole small head, and the two small tyres on its forearms. "
+    "Nothing else on it changes colour or shape: its legs stay as they are, each thigh covered in a thick yellow armour "
+    "plate as big as the one on its shin, from its hip down to its knee" + _ARMS_DOWN)
+# Claude's read: both keep the thigh armour; r3 glows only the head and forearm tyres, r4 its whole fists, and its thigh
+# plates are thinner. Claude's pick: r3.
+AUSE[("walking", "special")]["east"] = "r3"
 
 
 # The ranged glow is drawn cyan, which the team mask doesn't take, as the flier's rotor rings were (robot2.py

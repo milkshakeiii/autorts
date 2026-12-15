@@ -477,6 +477,53 @@ def back_flash(src: Path, out: Path, k: int = 1) -> Path:
 AUSE[("walking", "ranged")]["north-east"] = "r5_flash"
 AUSE[("buggy", "ranged")] = {"*": "", "south": "r2"}
 AUSE[("flier", "ranged")] = {"*": "", "north": "r2"}
+# Henry, of the walking form's siren: "no, I want to rethink that one, it's too boring. also blue stripes are randomly
+# appearing places. let's have it point its arms outward and its head and the top tires glow together". The top tyres
+# are the small ones on its forearms. The glow's bright blue is Claude's pick, the ranged attack's. The text names no
+# stripe and says no new stripes appear, as the ranged's north text did: r2.
+ATEXT[("walking", "special_r2")] = (
+    "lights up: it lifts both arms straight out to its sides, pointing outward, and holds them there while its head "
+    "and the two small tyres on its forearms light up and glow bright blue together for a moment; its yellow body "
+    "panels, arms and legs keep their own yellow colour all the way and no new stripes or marks appear on it; then the "
+    "glow fades back to the starting colours and it lowers its arms back to the starting pose")
+# Claude's read of r2: facing south-east and east, the arms go out and the head and forearm tyres glow white-blue
+# together. Facing south, the whole body washes pale cyan for two frames and the leg tyres glow too; facing north-east
+# and north, a blue stripe shows across its back again. So south is drawn again naming what keeps its colour (r3), and
+# north-east and north twice with a text naming only a plain yellow back, as the ranged's north text did (r3, r4).
+_ARMS_OUT = ("lights up: it lifts both arms straight out to its sides, pointing outward, and holds them there while only "
+             "its small head and the two small tyres on its forearms glow bright blue for a moment; ")
+_ARMS_DOWN = "; then the glow fades and it lowers its arms back to the starting pose"
+ATEXT[("walking", "special_r3_south")] = (
+    _ARMS_OUT + "its yellow body panels, the blue stripe on its chest, its legs and the big tyres on its legs keep "
+    "their own colours all the way" + _ARMS_DOWN)
+ATEXT[("walking", "special_r3_north")] = ATEXT[("walking", "special_r4_north")] = \
+    ATEXT[("walking", "special_r3_north-east")] = ATEXT[("walking", "special_r4_north-east")] = (
+    _ARMS_OUT + "its plain yellow back panel, arms and legs keep their own yellow colour all the way" + _ARMS_DOWN)
+# Claude's read of those: north-east r3 and r4 and north r4 keep the back plain yellow and glow the head and forearm
+# tyres; north r3 washes the back pale cream. Facing south, r3 keeps the colours but glows only the eye slit, not the
+# whole head as the other facings do. So south once more, naming the whole head (r4).
+ATEXT[("walking", "special_r4_south")] = (
+    "lights up: it lifts both arms straight out to its sides, pointing outward, and holds them there while its whole "
+    "small head lights up all over like a lamp and the two small tyres on its forearms glow bright blue with it for a "
+    "moment; its yellow body panels, the blue stripe on its chest, its legs and the big tyres on its legs keep their "
+    "own colours all the way" + _ARMS_DOWN)
+# Claude's read of south r4: the whole head lights, but pale yellow-white, like a lamp, not blue. So once more with the
+# head glowing bright blue all over (r5).
+ATEXT[("walking", "special_r5_south")] = (
+    "lights up: it lifts both arms straight out to its sides, pointing outward, and holds them there while its whole "
+    "small head and the two small tyres on its forearms light up and glow bright blue all over together for a moment; "
+    "its yellow body panels, the blue stripe on its chest, its legs and the big tyres on its legs keep their own "
+    "colours all the way" + _ARMS_DOWN)
+# Claude's read of south r5: the whole head glows blue with the forearm tyres, but the big leg tyres glow too; naming
+# them seems to wake them. So once more naming only what glows (r6).
+ATEXT[("walking", "special_r6_south")] = (
+    "lights up: it lifts both arms straight out to its sides, pointing outward, and holds them there while only two "
+    "things glow bright blue together for a moment: its whole small head, and the two small tyres on its forearms. "
+    "Nothing else on it changes colour" + _ARMS_DOWN)
+# Claude's read of r6: the whole head and the forearm tyres glow blue for two frames and nothing else changes. Claude's
+# picks: south r6; south-east and east r2; north-east r4, which glows over the same frames as south-east and north; north
+# r4.
+AUSE[("walking", "special")] = {"*": "r2", "south": "r6", "north-east": "r4", "north": "r4"}
 
 
 # The ranged glow is drawn cyan, which the team mask doesn't take, as the flier's rotor rings were (robot2.py

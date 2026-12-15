@@ -484,7 +484,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
   - **The attacks, work and deaths.** Asked for each, of Claude's options or in his own words:
     - melee: "let's have the buggy punch with the head like it's one of those cartoon boxing fists on a spring. punch and swipe work for the other two" (the walking form punches with a tyre fist, the flier swipes with a rotor);
     - ranged: "i think the blue lines and the tires together can all glow for a moment and then a blue bolt just first from the center". The bolt will be a projectile sprite of its own;
-    - special: "Siren", a siren light that pops up and flashes. Its amber is *Claude's pick*, a work vehicle's beacon;
+    - special: "Siren", a siren light that pops up and flashes. Its amber is *Claude's pick*, a work vehicle's beacon. For the walking form Henry later replaced it with arms out and a glowing head and tyres (below);
     - work: "Welding".
     - The deaths are Claude's texts: the walking form topples over smoking, the buggy sheds a wheel and slumps, and the flier burns up in the sky (Henry's rule for fliers).
     - Each is PixMiniMax from text, from the standing picture on a 144 px canvas and back to it (a death doesn't come back), 8 frames, in five facings, the west side mirrored: [`robot2_walking_acts.gif`](../art-tests/nano-banana-sprites/previews/robot2_walking_acts.gif), [`robot2_buggy_acts.gif`](../art-tests/nano-banana-sprites/previews/robot2_buggy_acts.gif), [`robot2_flier_acts.gif`](../art-tests/nano-banana-sprites/previews/robot2_flier_acts.gif).
@@ -552,10 +552,15 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - *Claude's pick:* r5. Its tyres glow and its body stays yellow, though the glow flickers off for a frame. r4 glows brighter but flashes its tyres dark navy every few frames and outlines the body in cyan.
       - **Henry:** "well now there's just no flash the momentary blink in the north one actually worked for me". Facing north, r4's second frame blinks the back panel: its top half turns flat cyan, and a cyan rim lights round it for one frame. So north-east's r5 gets the same blink on the same frame, added by script with north's colours (`back_flash`, clip `r5_flash`).
       - **Henry:** "It passes".
-    - **The walking form's special** (a siren pops up on its head and flashes): [`robot2_walking_special.gif`](../art-tests/nano-banana-sprites/previews/robot2_walking_special.gif). *Claude's read:*
+    - **The walking form's special** (first a siren on its head; now arms out, the head and forearm tyres glowing blue): [`robot2_walking_special.gif`](../art-tests/nano-banana-sprites/previews/robot2_walking_special.gif). *Claude's read:*
       - Facing south, south-east and east, the siren pops up and flashes amber and red.
       - Facing north-east, the chest stripe shows on its back for most of it, as the ranged's first draw did, and the siren gives off flash lines and sparks.
       - Facing north, the siren is small and faint, a dark red dot in two frames.
+      - **Henry:** "no, I want to rethink that one, it's too boring. also blue stripes are randomly appearing places. let's have it point its arms outward and its head and the top tires glow together". The top tyres are the small ones on its forearms. The glow's bright blue is *Claude's pick*, the ranged attack's.
+      - r2, in five facings, names no stripe and says no new stripes appear. *Claude's read:* facing south-east and east, the arms go out and the head and forearm tyres glow white-blue together. Facing south, the whole body washes pale cyan for two frames and the leg tyres glow too. Facing north-east and north, a blue stripe shows across its back again.
+      - South is drawn again (r3) naming what keeps its colour, and north-east and north twice (r3, r4) with a text naming only a plain yellow back. *Claude's read:* north-east r3 and r4 and north r4 keep the back yellow and glow the head and forearm tyres; north r3 washes the back pale cream. South r3 glows only the eye slit.
+      - South three more times: r4 lights the whole head, but pale yellow-white ("like a lamp" in its text); r5 glows the head blue but the leg tyres too, which its text named; r6 names only the head and forearm tyres and says nothing else changes colour, and it does that, for two frames (10 generations in all, 1689 used).
+      - *Claude's picks:* south r6; south-east and east r2; north-east r4, whose glow comes on the same frames as south-east's and north's; north r4. The GIF above shows them. Facing south-east and east, the fists glow white with the tyres, and south-east shows a thin pale line under its stripe.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

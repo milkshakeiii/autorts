@@ -595,7 +595,10 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - *Claude's pick:* r6.
       - **Henry**, of r6: "hm, it got worse, now two sides turn blue". *Claude's read:* as it lands, its box shows blue on its left side and its underside. *Claude's guess why:* the subject text sent with every draw names "a broad blue stripe on its chest", and a fall seen from behind shows the chest. So north is drawn four more times with that subject minus the stripe (`ASUBJECT`): r8 and r9 with the first death text, r10 and r11 with r6's sideways tip, without its colour clause (4 generations, 1729 used).
         - *Claude's read:* all four keep the body yellow; the only bluish pixels are the dark frame and the pale tyre hubs it already has. r8 and r9 sink straight down, arms splayed; r10 tips over sideways onto its side, as the other facings do; r11 crumples into a heap.
-        - *Claude's pick:* r10, now in the GIF.
+        - *Claude's pick:* r10.
+      - **Henry**, marking two spots on its last frame: "one tiny strip and one patch of blue paint missing at the marked spots", then "actually that strip should extend from the back to the front of the side, based on S SE and E". Asked whether to paint it in by script or redraw: "Paint by script".
+        - *Claude's read:* facing north-east, the blue square sits on the fallen body's darker side face, by the shoulder. That face's top edge meets the back and its bottom edge the chest, so the square should run from the top edge down to the bottom edge, as the stripe crosses the lying body facing south, south-east and east. Facing north, the patch goes where he marked it, under the back's lower edge.
+        - `anim_robot2.py paint_death` paints both, by script, on the two frames where the body lies (frames 7 and 8), in the stripe's own two blues: light for lit yellow, dark for shaded. Facing north-east, each column of the square runs up through the side face to its top edge and down to the outline. Facing north, the patch moves with the body, which shifts 4 px between the two frames. Outlines stay as they are. Now in the GIF.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

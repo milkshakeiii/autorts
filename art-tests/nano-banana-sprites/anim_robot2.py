@@ -584,6 +584,76 @@ ATEXT[("walking", "death_r10_north")] = ATEXT[("walking", "death_r11_north")] = 
 # has. r8 and r9 sink straight down, arms splayed; r10 tips over sideways onto its side as the other facings do; r11
 # crumples into a heap. Claude's pick: r10.
 AUSE[("walking", "death")]["north"] = "r10"
+# Henry, marking two spots on its last frame: "one tiny strip and one patch of blue paint missing at the marked spots",
+# then "actually that strip should extend from the back to the front of the side, based on S SE and E", and, asked
+# whether to paint it in by script or redraw: "Paint by script". Claude's read: facing north-east the blue square sits
+# on the fallen body's darker side face, by the shoulder; the face's top edge meets the back and its bottom edge the
+# chest, so the square runs from that top edge down to the bottom edge, as the stripe crosses the lying body facing
+# south, south-east and east. Facing north the patch goes where he marked it, under the back's lower edge.
+# paint_death() paints both, in the stripe's own two blues, light for lit yellow and dark for shaded, on the frames
+# where the body lies (the clips walking_death_paint and walking_death_r10paint).
+STRIPE_LIGHT, STRIPE_DARK = (43, 116, 212), (22, 84, 170)
+PAINT_DEATH = {"north-east": ("", "paint", (6, 7)), "north": ("r10", "r10paint", (6, 7))}
+# x0, x1, y0, y1 of Henry's patch facing north; frame 7 is frame 6 moved 4 px right, so the patch moves with it.
+PAINT_NORTH = {6: (51, 55, 93, 96), 7: (55, 59, 93, 96)}
+
+
+def _shade(p: np.ndarray) -> str:
+    """'#' outline or grey, 'B' blue, 'L' lit yellow, 'D' shaded yellow, '.' clear."""
+    r, g, b, al = (int(v) for v in p)
+    lum = 0.3 * r + 0.59 * g + 0.11 * b
+    if al == 0:
+        return "."
+    if b > r + 40 and b > g + 10 and lum > 60:
+        return "B"
+    if lum < 55 or (abs(r - g) < 30 and abs(g - b) < 40):
+        return "#"
+    if r > b + 60:
+        return "L" if lum >= 150 else "D"
+    return "#"
+
+
+def paint_death() -> None:
+    """Paints the stripe where Henry marked it missing on the walking form's death (PAINT_DEATH): facing north-east,
+    each column of the blue square is run up through the shaded side face to its top edge and down to the outline
+    below; facing north, PAINT_NORTH is filled. Outlines stay as they are."""
+    for d, (src, dst, frames) in PAINT_DEATH.items():
+        sdir = CLIPS / ("walking_death" + (f"_{src}" if src else "")) / d
+        ddir = CLIPS / f"walking_death_{dst}" / d
+        ddir.mkdir(parents=True, exist_ok=True)
+        for k in range(8):
+            a = np.array(Image.open(sdir / f"{k}.png").convert("RGBA"))
+            if k in frames:
+                cells = set()
+                if d == "north":
+                    x0, x1, y0, y1 = PAINT_NORTH[k]
+                    cells = {(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)}
+                else:
+                    sq = [(x, y) for y in range(80, 96) for x in range(95, 108) if _shade(a[y, x]) == "B"]
+                    for x in sorted({x for x, _ in sq}):
+                        ys = [y for xx, y in sq if xx == x]
+                        if len(ys) < 3:
+                            continue
+                        y = min(ys) - 1
+                        while _shade(a[y, x]) == "D" and min(ys) - y <= 4:
+                            cells.add((x, y))
+                            y -= 1
+                        y = max(ys) + 1
+                        while _shade(a[y, x]) in "LD" and y - max(ys) <= 4:
+                            cells.add((x, y))
+                            y += 1
+                n = 0
+                for x, y in sorted(cells):
+                    s = _shade(a[y, x])
+                    if s in "LD":
+                        a[y, x, :3] = STRIPE_LIGHT if s == "L" else STRIPE_DARK
+                        n += 1
+                print(d, k, "painted", n, "px")
+            Image.fromarray(a).save(ddir / f"{k}.png")
+
+
+AUSE[("walking", "death")]["north-east"] = "paint"
+AUSE[("walking", "death")]["north"] = "r10paint"
 
 
 # The ranged glow is drawn cyan, which the team mask doesn't take, as the flier's rotor rings were (robot2.py
@@ -828,6 +898,8 @@ if __name__ == "__main__":
         for kind in kinds:
             for d in dirs or ["south-east"]:
                 act(args[0], kind, d, tag)
+    elif cmd == "paint_death":
+        paint_death()
     elif cmd == "glow_gif":
         glow_gif()
     elif cmd == "agif":

@@ -599,6 +599,13 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - **Henry**, marking two spots on its last frame: "one tiny strip and one patch of blue paint missing at the marked spots", then "actually that strip should extend from the back to the front of the side, based on S SE and E". Asked whether to paint it in by script or redraw: "Paint by script".
         - *Claude's read:* facing north-east, the blue square sits on the fallen body's darker side face, by the shoulder. That face's top edge meets the back and its bottom edge the chest, so the square should run from the top edge down to the bottom edge, as the stripe crosses the lying body facing south, south-east and east. Facing north, the patch goes where he marked it, under the back's lower edge.
         - `anim_robot2.py paint_death` paints both, by script, on the two frames where the body lies (frames 7 and 8), in the stripe's own two blues: light for lit yellow, dark for shaded. Facing north-east, each column of the square runs up through the side face to its top edge and down to the outline. Facing north, the patch moves with the body, which shifts 4 px between the two frames. Outlines stay as they are. Now in the GIF.
+      - **Henry:** "It passes".
+    - **The buggy's melee** (its head shoots forward on a long coiled spring, hits and springs back into place): [`robot2_buggy_melee.gif`](../art-tests/nano-banana-sprites/previews/robot2_buggy_melee.gif). *Claude's read:*
+      - Facing south-east, the head shoots out along its nose and springs back, as asked.
+      - Facing east, it shoots forward but angled up at about 30°, the head flattening as it hits.
+      - Facing south, it shoots off down and to the right at about 45° instead of straight ahead.
+      - Facing north-east, it shoots down and to the right, toward south-east, instead of up and to the right, the way the nose points.
+      - Facing north, the spring runs both ways in frames 4 to 6: the head shoots forward and a second ball shoots out the back.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

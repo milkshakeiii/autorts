@@ -52,15 +52,16 @@ FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "be
          "beetle1": ("beetle1", "beetle1_air", "stone"), "raptor": ("raptor", None, "beam"),
          "ostrich": ("ostrich", None, "pellet"), "pterosaur": (None, "pterosaur_air", "bolt"),
          "triceratops": ("triceratops", None, "bolt"), "sauropod": ("sauropod", None, "bolt"),
-         "toad": ("toad", None, None), "axolotl": ("axolotl", None, None), "bullfrog": ("bullfrog", None, None)}
+         "toad": ("toad", None, None), "axolotl": ("axolotl", None, None), "bullfrog": ("bullfrog", None, None),
+         "treefrog": (None, "treefrog_air", None)}
 SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3,
-        "triceratops": 3, "sauropod": 4, "toad": 1, "axolotl": 1, "bullfrog": 2}
+        "triceratops": 3, "sauropod": 4, "toad": 1, "axolotl": 1, "bullfrog": 2, "treefrog": 1}
 # These sheets and masks are themselves the source art. Never overwrite them from clips.
-SOURCE_SHEETS = {"triceratops", "sauropod", "toad", "axolotl", "bullfrog"}
+SOURCE_SHEETS = {"triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog"}
 # Each unit's skin set: its folder in art/.
 SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs",
           "ostrich": "dinosaurs", "pterosaur": "dinosaurs", "triceratops": "dinosaurs", "sauropod": "dinosaurs",
-          "toad": "amphibians", "axolotl": "amphibians", "bullfrog": "amphibians"}
+          "toad": "amphibians", "axolotl": "amphibians", "bullfrog": "amphibians", "treefrog": "amphibians"}
 TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle2": "The 2x2 beetle, the beetle set's 2x2 ground unit",
          "beetle2_air": "The 2x2 beetle's flying form, the beetle set's 2x2 air unit",
@@ -73,6 +74,7 @@ TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "toad": "The hammer toad, a 1x1 amphibian",
          "axolotl": "The staff axolotl, a 1x1 amphibian",
          "bullfrog": "The axe bullfrog, a 2x2 amphibian",
+         "treefrog_air": "The flying tree frog, a 1x1 amphibian",
          "pterosaur_air": "The pterosaur, the dinosaur set's 3x3 air unit, with no ground form"}
 
 # The animation index (design/sprite-format.md), in sheet order, with the demo's names for them.
@@ -579,6 +581,12 @@ def manifest(name: str) -> dict:
     return tomllib.loads((ART / set_of(name) / f"{name}.toml").read_text(encoding="utf-8"))
 
 
+def frame_count(action: dict, facing: str) -> int:
+    """Counts may be uniform or specified per drawn direction."""
+    counts = action["frames"]
+    return counts[SHORT[facing]] if isinstance(counts, dict) else counts
+
+
 def load(unit: str) -> dict:
     """A unit from its sheets, in export_demo.unit_art's shape, all eight facings, the west side
     flipped; with masks, the colour regions of each frame by id, as its mask sheet marks them; and
@@ -606,7 +614,7 @@ def load(unit: str) -> dict:
             for facing in FACINGS:
                 src = MIRROR.get(facing, facing) if m["mirror_west"] else facing
                 r = a["row"] + drawn.index(src)
-                count = a["frames"][SHORT[src]] if isinstance(a["frames"], dict) else a["frames"]
+                count = frame_count(a, src)
                 for i in range(count):
                     f = sheet[r * H:(r + 1) * H, i * W:(i + 1) * W]
                     k = team[r * H:(r + 1) * H, i * W:(i + 1) * W]
@@ -797,22 +805,28 @@ def recolour(SET: str, k: int = 3) -> Path:
 
 
 def check_source(unit: str) -> None:
-    """A ground form authored as a sheet has no separate input clips to compare against."""
-    m, art = manifest(unit), load(unit)
+    """Check a ground or flying unit authored directly as a single sheet."""
+    ground, air, shot = FORMS[unit]
+    m, art = manifest(ground or air), load(unit)
+    form, pose = ("ground", "stand") if ground else ("air", "fly")
+    assert m["form"] == form, unit
     w, h = m["cell"]
     assert w == 2 * m["point"][0] + 1 and m["size"] == SIZE[unit], unit
-    assert m["ranged"].get("projectile") == FORMS[unit][2], unit
-    stand = {}
+    assert m["ranged"].get("projectile") == shot, unit
+    pictures = {d: [] for d in DRAWN}
     for facing, anim, i, f, ax, ay, _ in art["frames"]:
         mask = art["masks"][id(f)]
         assert f.shape == (h, w, 4) and mask.shape == (h, w), (unit, facing, anim, i)
-        assert np.isin(f[:, :, 3], (0, 255)).all() and opaque(f).any(), (unit, facing, anim, i)
+        # A flier can vanish completely on the last frame of its death.
+        src = MIRROR.get(facing, facing) if m["mirror_west"] else facing
+        last = anim == "air_death" and i == frame_count(m["death"], src) - 1
+        assert np.isin(f[:, :, 3], (0, 255)).all() and (last or opaque(f).any()), (unit, facing, anim, i)
         assert mask.max() < len(REGIONS) and not mask[~opaque(f)].any(), (unit, facing, anim, i)
-        if anim == "stand":
-            stand[facing] = [(i, f, ax, ay)]
-    assert radius_of({"stand": stand}) == m["radius"], unit
-    south = stand["south"][0][1]
-    ic, km = art["icons"]["ground"]
+        if anim == pose and facing in pictures:
+            pictures[facing].append((i, f, ax, ay))
+    assert radius_of({pose: pictures}) == m["radius"], unit
+    south = pictures["south"][0][1]
+    ic, km = art["icons"][form]
     assert np.array_equal(ic, icon(south)), unit
     # Crop the mask using the same silhouette and origin as the picture.
     marked = south.copy()

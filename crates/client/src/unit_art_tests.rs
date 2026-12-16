@@ -311,9 +311,11 @@ fn each_forms_circle_is_two_thirds_as_wide_as_its_pictures() {
 #[test]
 fn amphibians_show_their_ranged_release_without_a_projectile() {
     let map = vec![".".repeat(32); 24].join("\n");
-    for name in ["toad", "axolotl", "bullfrog"] {
-        let mut g = autorts_sim::fights::game_drawn_as(&map, &[("marine", name)]);
-        let id = place(&mut g, 1, "marine", 1, (10, 12))[0];
+    for name in ["toad", "axolotl", "bullfrog", "treefrog_air"] {
+        let air = name.ends_with("_air");
+        let kind = if air { "guardian" } else { "marine" };
+        let mut g = autorts_sim::fights::game_drawn_as(&map, &[(kind, name)]);
+        let id = place(&mut g, 1, kind, 1, (10, 12))[0];
         place(&mut g, 2, "zergling", 1, (13, 12));
         g.order_attack_move(&[id], Pos::tile_center(13, 12));
         let mut art = MatchArt::new(&g);
@@ -325,8 +327,9 @@ fn amphibians_show_their_ranged_release_without_a_projectile() {
             if due {
                 let look = &art.looks[&id];
                 let sprite = &art.set.units[art.kinds[look.kind].sprite];
-                assert_eq!(sprite.name, name);
-                assert!(std::ptr::eq(art.frame(look), &sprite.attack[look.facing][4]), "{name}");
+                assert_eq!(sprite.name, name.trim_end_matches("_air"));
+                let attack = if air { &sprite.air_attack } else { &sprite.attack };
+                assert!(std::ptr::eq(art.frame(look), &attack[look.facing][4]), "{name}");
                 released = true;
                 break;
             }

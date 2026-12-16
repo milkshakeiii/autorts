@@ -1,0 +1,52 @@
+# Flying tree frog, a 1x1 air unit in the amphibian set.
+name = "treefrog_air"
+set = "amphibians"
+form = "air"
+size = 1
+radius = 14
+sheet = "treefrog_air.png"
+mask = "treefrog_air.mask.png"
+icon = "treefrog_air.icon.png"
+icon_mask = "treefrog_air.icon.mask.png"
+cell = [101, 74]
+point = [50, 73]
+facings = ["S", "SE", "E", "NE", "N"]
+mirror_west = true
+
+[fly]
+row = 0
+frames = 8
+play = "loop"
+fps = 10
+
+[melee]
+row = 5
+frames = 8
+play = "once"
+fps = 10
+strike = 4
+
+[ranged]
+row = 10
+frames = 8
+play = "once"
+fps = 10
+launch = 4
+
+[special]
+row = 15
+frames = 8
+play = "once"
+fps = 10
+
+[work]
+row = 20
+frames = 8
+play = "loop"
+fps = 10
+
+[death]
+row = 25
+frames = 8
+play = "once"
+fps = 10

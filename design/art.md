@@ -624,6 +624,9 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - **Henry:** "hm, i think north and south need to agree with the others in terms of the flashing pattern". So both are drawn twice more with a text naming the stripe and all four tyres, the big back ones and the small front ones, one steady glow without flickering, and its going out near the end: south r4 and r5, north r2 and r3 (4 generations, 1751 used).
         - *Claude's read:* south r4 and north r2 glow all four tyres steadily from the first frame to the seventh and go out in the last, as the others do. South r5 and north r3 never go out, and north r3 flickers dark blue in its second frame.
         - *Claude's picks:* south r4 and north r2, now in the GIF. Two differences from the others remain: their glow holds seven frames, where the others' holds five or six; and facing south the stripe keeps its own blue, where facing south-east it lights pale cyan.
+      - **Henry:** "now north and south just need to move forward/back a bit like the others". *Claude's measure:* facing south-east, east and north-east the whole buggy slides forward, nose first, and back, as one piece: facing east 0, 1, 3, 5, 7, 5, 3 and 0 px a frame, facing south-east and north-east up to 6.
+        - So north's and south's frames are moved whole by script the same way, toward the nose: up the picture facing north, down it facing south (`anim_robot2.py slide_ranged`). No pixels are changed.
+        - *Claude's numbers:* east's steps times 0.75, so 0, 1, 2, 4, 5, 4, 2 and 0 px. Facing north or south the buggy is about three quarters as long on the picture as facing east (56 and 66 px high, against 78 wide). Now in the GIF.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

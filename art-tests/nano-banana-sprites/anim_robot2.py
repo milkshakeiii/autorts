@@ -493,6 +493,31 @@ for _t, _d in (("r4", "south"), ("r5", "south"), ("r2", "north"), ("r3", "north"
 # Claude's picks: south r4 and north r2, whose four tyres glow steadily from the first frame to the seventh and go out
 # in the last; r5 and r3 never go out, and r3 flickers dark blue in its second frame.
 AUSE[("buggy", "ranged")].update({"south": "r4", "north": "r2"})
+# Henry, of those: "now north and south just need to move forward/back a bit like the others". Facing south-east, east
+# and north-east the whole buggy slides forward, nose first, and back, as one piece (Claude's measure: east 0, 1, 3, 5,
+# 7, 5, 3, 0 px a frame; south-east and north-east up to 6). So north's and south's frames are moved whole by script
+# the same way, toward the nose (up the picture facing north, down it facing south), east's steps times 0.75, since
+# the buggy drawn facing north or south is about three quarters as long on the picture as facing east (south 56 px
+# and north 66 high, east 78 wide). No pixels are changed: r4_slide and r2_slide.
+SLIDE = [round(0.75 * s) for s in (0, 1, 3, 5, 7, 5, 3, 0)]
+
+
+def slide_ranged() -> None:
+    """clips/buggy_ranged_r4_slide/south and _r2_slide/north: the picked frames moved whole toward the nose by SLIDE."""
+    for d, tag, sign in (("south", "r4", 1), ("north", "r2", -1)):
+        src = CLIPS / f"buggy_ranged_{tag}" / d
+        out = CLIPS / f"buggy_ranged_{tag}_slide" / d
+        out.mkdir(parents=True, exist_ok=True)
+        for k, p_ in enumerate(sorted(src.glob("*.png"), key=lambda q: int(q.stem))):
+            a = np.asarray(Image.open(p_).convert("RGBA"))
+            dy = sign * SLIDE[k]
+            rows = a[:-dy] if dy < 0 else a[a.shape[0] - dy:]  # the rows np.roll wraps round
+            assert not (rows[..., 3] > 0).any(), (d, k, "would wrap")
+            Image.fromarray(np.roll(a, dy, axis=0)).save(out / p_.name)
+        print(d, tag, "moved", [sign * s for s in SLIDE])
+
+
+AUSE[("buggy", "ranged")].update({"south": "r4_slide", "north": "r2_slide"})
 # Henry, of the walking form's siren: "no, I want to rethink that one, it's too boring. also blue stripes are randomly
 # appearing places. let's have it point its arms outward and its head and the top tires glow together". The top tyres
 # are the small ones on its forearms. The glow's bright blue is Claude's pick, the ranged attack's. The text names no
@@ -919,6 +944,8 @@ if __name__ == "__main__":
                 act(args[0], kind, d, tag)
     elif cmd == "paint_death":
         paint_death()
+    elif cmd == "slide_ranged":
+        slide_ranged()
     elif cmd == "glow_gif":
         glow_gif()
     elif cmd == "agif":

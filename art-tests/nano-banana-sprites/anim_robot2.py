@@ -619,6 +619,58 @@ for _t in ("r3", "r4"):
 # Claude's read: south r4 and north r3 burst their sparks from the nose; south r3 and north r4 tilt the buggy round as it
 # goes. But none of the four goes forward: each slides sideways to the right, 10 to 16 px, and back.
 AUSE[("buggy", "work")] = {"*": "r2", "south": "r4", "north": "r3"}
+# Henry, of those: "Yeah, use a script. If we get that, I think this will work." Facing south-east, east and north-east
+# the whole buggy bumps forward and back, its sparks flashing at the furthest point (Claude's measure, the tyres'
+# shift: south-east up to 9 px at the third frame, north-east 14 at the fourth, east 6 at the second and then 4 behind
+# where it started). Facing south and north the sparks flash at the fourth frame. So the script finds how far each of
+# their frames slid from the standing picture (the shift that best lines up its dark pixels, the tyres and outlines,
+# with the standing picture's), moves the frame back by that, and then forward by BUMP, toward the nose: down the
+# picture facing south, up it facing north. BUMP is south-east's steps times 0.75, as SLIDE was east's, peaking at the
+# fourth frame. No pixels are changed: r4_bump and r3_bump.
+BUMP = [1, 3, 5, 7, 5, 3, 1, 0]
+
+
+def _dark(a: np.ndarray) -> np.ndarray:
+    return ((a[..., 3] > 0) & (a[..., :3].astype(int).sum(-1) < 200)).astype(np.float32)
+
+
+def _body_shift(a: np.ndarray, st: np.ndarray, r: int = 20) -> tuple[int, int]:
+    """How far frame a's buggy sits from the standing picture st's: the shift of st's dark pixels that most overlaps
+    a's."""
+    m, s = _dark(a), _dark(st)
+    best = max(((np.roll(np.roll(s, dy, 0), dx, 1) * m).sum(), dx, dy)
+               for dy in range(-r, r + 1) for dx in range(-r, r + 1))
+    return best[1], best[2]
+
+
+def _move(a: np.ndarray, ox: int, oy: int) -> np.ndarray:
+    """Frame a moved whole by (ox, oy) on its canvas; nothing may fall off it."""
+    h, w = a.shape[:2]
+    out = np.zeros_like(a)
+    to_ = np.s_[max(oy, 0):h + min(oy, 0), max(ox, 0):w + min(ox, 0)]
+    out[to_] = a[max(-oy, 0):h + min(-oy, 0), max(-ox, 0):w + min(-ox, 0)]
+    assert (out[..., 3] > 0).sum() == (a[..., 3] > 0).sum(), (ox, oy, "would cut")
+    return out
+
+
+def bump_work() -> None:
+    """clips/buggy_work_r4_bump/south and _r3_bump/north: the picked frames' sideways slide taken out, then moved whole
+    toward the nose by BUMP."""
+    for d, tag, sign in (("south", "r4", 1), ("north", "r3", -1)):
+        st = np.asarray(Image.open(act_canvas("buggy", d)).convert("RGBA"))
+        src = CLIPS / f"buggy_work_{tag}" / d
+        out = CLIPS / f"buggy_work_{tag}_bump" / d
+        out.mkdir(parents=True, exist_ok=True)
+        slid = []
+        for k, p_ in enumerate(sorted(src.glob("*.png"), key=lambda q: int(q.stem))):
+            a = np.asarray(Image.open(p_).convert("RGBA"))
+            dx, dy = _body_shift(a, st)
+            slid.append((dx, dy))
+            Image.fromarray(_move(a, -dx, -dy + sign * BUMP[k])).save(out / p_.name)
+        print(d, tag, "slid", slid, "moved forward", [sign * b for b in BUMP])
+
+
+AUSE[("buggy", "work")].update({"south": "r4_bump", "north": "r3_bump"})
 # Henry, of the walking form's siren: "no, I want to rethink that one, it's too boring. also blue stripes are randomly
 # appearing places. let's have it point its arms outward and its head and the top tires glow together". The top tyres
 # are the small ones on its forearms. The glow's bright blue is Claude's pick, the ranged attack's. The text names no
@@ -1047,6 +1099,8 @@ if __name__ == "__main__":
         paint_death()
     elif cmd == "slide_ranged":
         slide_ranged()
+    elif cmd == "bump_work":
+        bump_work()
     elif cmd == "paint_siren":
         for d in SIREN_SHIFT:
             paint_siren(d)

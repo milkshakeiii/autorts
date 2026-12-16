@@ -627,6 +627,12 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - **Henry:** "now north and south just need to move forward/back a bit like the others". *Claude's measure:* facing south-east, east and north-east the whole buggy slides forward, nose first, and back, as one piece: facing east 0, 1, 3, 5, 7, 5, 3 and 0 px a frame, facing south-east and north-east up to 6.
         - So north's and south's frames are moved whole by script the same way, toward the nose: up the picture facing north, down it facing south (`anim_robot2.py slide_ranged`). No pixels are changed.
         - *Claude's numbers:* east's steps times 0.75, so 0, 1, 2, 4, 5, 4, 2 and 0 px. Facing north or south the buggy is about three quarters as long on the picture as facing east (56 and 66 px high, against 78 wide). Now in the GIF.
+      - **Henry:** "It passes".
+    - **The buggy's special** (the siren: a small amber light pops up out of its body, flashes and spins, then sinks back; the first draw, as the walking form's siren was before Henry rethought it): [`robot2_buggy_special.gif`](../art-tests/nano-banana-sprites/previews/robot2_buggy_special.gif). *Claude's read:*
+      - Facing south-east, east and north-east, a red dome pops up behind the head, flashes amber and yellow for a few frames, and sinks back. It is red when not lit, where the text says amber.
+      - Facing south, the dome pops up at the back. In frames 3 and 4 all four tyres turn brown and the body washes bright yellow.
+      - Facing north, the light comes up at the cockpit and bursts into a big orange fireball in frame 3, like an explosion. Then it spins with sparks for the rest.
+      - Facing south, south-east and east, the last frame leaves a small red patch where the dome sank (11 to 23 px), so it pops off as the standing picture comes back.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

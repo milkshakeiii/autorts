@@ -606,6 +606,11 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - Facing south, it shoots off down and to the right at about 45° instead of straight ahead.
       - Facing north-east, it shoots down and to the right, toward south-east, instead of up and to the right, the way the nose points.
       - Facing north, the spring runs both ways in frames 4 to 6: the head shoots forward and a second ball shoots out the back.
+      - **Henry:** "it's have it be on a pole rather than a spring and let's have it be faster and fix the hallucinations. might need to rig."
+      - **The rig** ([`rig_robot2_buggy_melee.py`](../art-tests/nano-banana-sprites/rig_robot2_buggy_melee.py)): the buggy is the walk-to-buggy rig's last frame, pinned to the five buggy pictures. It stays still, and only its head moves, on a pole from where it sits. *Claude's numbers:* three quarters of the way out in one frame, all the way the next (where it hits), a little back as it holds, then back in two frames and sitting for the last two.
+        - On the picture the head moves along the buggy's own line, from the middle of its back axle to the middle of its front one, to 16 px past the front axle. The rig's camera, fitted to the walking pictures, puts the diagonal facings' forward about 16° off that line.
+        - Facing south the drawing is raised 14 px so the head stays on the canvas.
+        - [`robot2_rig_buggy_melee.gif`](../art-tests/nano-banana-sprites/previews/robot2_rig_buggy_melee.gif) and [`.png`](../art-tests/nano-banana-sprites/previews/robot2_rig_buggy_melee.png): the stick figures over the buggy picture, the pole and head in orange.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

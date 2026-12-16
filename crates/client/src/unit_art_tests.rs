@@ -311,7 +311,7 @@ fn each_forms_circle_is_two_thirds_as_wide_as_its_pictures() {
 #[test]
 fn amphibians_show_their_ranged_release_without_a_projectile() {
     let map = vec![".".repeat(32); 24].join("\n");
-    for name in ["toad", "axolotl"] {
+    for name in ["toad", "axolotl", "bullfrog"] {
         let mut g = autorts_sim::fights::game_drawn_as(&map, &[("marine", name)]);
         let id = place(&mut g, 1, "marine", 1, (10, 12))[0];
         place(&mut g, 2, "zergling", 1, (13, 12));

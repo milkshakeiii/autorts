@@ -18,7 +18,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 - **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, `sheets.py preview NAME` draws a sheet on a grid with its rows named, and `sheets.py regions SET` draws a set's standing pictures and icons beside their masks ([`beetles_regions.png`](../art-tests/nano-banana-sprites/previews/beetles_regions.png), [`dinosaurs_regions.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_regions.png)). `sheets.py recolour SET` draws a set's standing pictures in a few of the game's team colours and skins, shaded as the game shades them ([`dinosaurs_recolour.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_recolour.png)).
 
 - The dinosaurs' [triceratops](../art/dinosaurs/triceratops.toml) (3×3) and [sauropod](../art/dinosaurs/sauropod.toml) (4×4) use their sheets and masks as the source art. Both `sheets.py convert` and `sheets.py check` validate these in place. Run `export_demo.py` to repack the client atlas after edits.
-- The [hammer toad](../art/amphibians/toad.toml) and [staff axolotl](../art/amphibians/axolotl.toml) are 1x1 ground forms with an 8 px radius. Their sheets and masks are also source art. Run `sheets.py check toad axolotl` to validate them. Every opaque pixel belongs to the team colour (scarf), main colour 1 (body) or main colour 2 (equipment and details).
+- The [hammer toad](../art/amphibians/toad.toml) and [staff axolotl](../art/amphibians/axolotl.toml) are 1x1 ground forms with an 8 px radius. The [axe bullfrog](../art/amphibians/bullfrog.toml) is a 2x2 ground form with a 16 px radius. Their sheets and masks are also source art. Run `sheets.py check toad axolotl bullfrog` to validate them. Every opaque pixel belongs to the team colour (scarf), main colour 1 (body) or main colour 2 (equipment and details).
 
 ## The sheet
 
@@ -89,7 +89,7 @@ A TOML file, like the game's data in `data/`.
   - The Megabeast's has `apex = 16` and `air_fps = 5`. Henry: "can you add more 'up' to the arc? aka make it a taller arc?"
 - **In the game an attack is timed by its east facing**, whichever way the unit faces (Henry, 2026-12-13: "It's okay to lose a little faithfulness to the animation, the shot timing shouldn't depend on facing"; east, the side-on one, is *Claude's choice*, the sim's `art::TIMED`). A `strike` or `launch` table's other facings are for the picture: the game shows each facing's own frame on the tick the attack lands, playing up to it slower or faster than drawn. The most it's off is the raptor's slash facing north, drawn landing at frame 1 and landing with the east facing's frame 4, a third of a second later.
 - **Melee** has `strike`: the frame its hit lands, or a table by facing. The raptor's slash lands at frame 1 facing north and at 3 or 4 the other ways, where each facing's swish shows (*Claude's read*). The ostrich's kick lands at frame 3, the first its leg is out straight, and at 2 facing north, where its foot shows above its back (*Claude's read*).
-- **Ranged** uses `launch` for the release frame, or a table by facing. The toad and axolotl deal damage directly on frame 4 (the fifth frame). Attacks with a visible projectile have two more fields.
+- **Ranged** uses `launch` for the release frame, or a table by facing. The toad, axolotl and bullfrog deal damage directly on frame 4 (the fifth frame). Attacks with a visible projectile have two more fields.
   - `projectile`, the name of the projectile in the set.
   - `from`, a table of `[dx, dy, height]` by facing. The first two values locate the projectile's shadow relative to the ground point. The last gives its starting height.
   - **A burst** (the ostrich's pellets) also has:
@@ -209,4 +209,4 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 - **Henry passed the colours and icons:** "They pass".
 - **Matches use one fixed palette.** The client reserves 96 colours for the game, keeps 32 for unmarked sprite pixels and uses 28 for the two team colours. It builds the remaining 100 colours from both skin regions, giving each skin set equal weight (`unit_art.rs`).
 - **Matches draw the dinosaurs too** (2026-12-12): the army builder offers `raptor`, `ostrich` and `triceratops` on the ground and `pterosaur_air` in the air. The triceratops uses a single bolt. `autorts --dinosaurs` shows the raptor's beams, the ostrich's bursts and the pterosaur's bolt pairs.
-- The army builder also offers `toad` and `axolotl` for ground units.
+- The army builder also offers `toad`, `axolotl` and `bullfrog` for ground units.

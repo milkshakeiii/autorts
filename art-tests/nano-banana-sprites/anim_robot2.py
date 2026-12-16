@@ -478,6 +478,21 @@ def back_flash(src: Path, out: Path, k: int = 1) -> Path:
 AUSE[("walking", "ranged")]["north-east"] = "r5_flash"
 AUSE[("buggy", "ranged")] = {"*": "", "south": "r2"}
 AUSE[("flier", "ranged")] = {"*": "", "north": "r2"}
+# Henry, of the buggy's ranged: "hm, i think north and south need to agree with the others in terms of the flashing
+# pattern". Facing south-east, east and north-east, the stripe and all four tyres glow together, steady, for five or six
+# frames and then go out; facing south only the back tyres glowed, flickering, and facing north the glow flickered and
+# never went out. So both are drawn twice more naming all four tyres, a steady glow and its end: south r4 and r5,
+# north r2 and r3.
+_STEADY = ("charges up: its blue stripe and all four of its black tyres, the two big back tyres and the two small front "
+           "wheels, light up bright blue together and hold one steady glow for most of the animation, without "
+           "flickering or dimming, while its yellow body panels and its head keep their own yellow colour all the way; "
+           "then near the end the glow goes out, all four tyres together, and they are black again as at the start, as "
+           "it jolts back a little")
+for _t, _d in (("r4", "south"), ("r5", "south"), ("r2", "north"), ("r3", "north")):
+    ATEXT[("buggy", f"ranged_{_t}_{_d}")] = _STEADY
+# Claude's picks: south r4 and north r2, whose four tyres glow steadily from the first frame to the seventh and go out
+# in the last; r5 and r3 never go out, and r3 flickers dark blue in its second frame.
+AUSE[("buggy", "ranged")].update({"south": "r4", "north": "r2"})
 # Henry, of the walking form's siren: "no, I want to rethink that one, it's too boring. also blue stripes are randomly
 # appearing places. let's have it point its arms outward and its head and the top tires glow together". The top tyres
 # are the small ones on its forearms. The glow's bright blue is Claude's pick, the ranged attack's. The text names no

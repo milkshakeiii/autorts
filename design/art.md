@@ -621,6 +621,9 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - Facing south-east, east and north-east, all four tyres and the stripe glow cyan together for five or six frames, then go back to black and blue; the top of the roll cage lights cyan too.
       - Facing south, the stripe and the body's rim light blue, then cyan, then the big back tyres glow for three frames, flicking between cyan and a darker blue. The small front wheels never glow.
       - Facing north, all four tyres and the stripe glow from the second frame to the last, flicking to a darker blue in frames 4 and 6. It never fades: the last frame still glows, so it snaps back to black tyres when the standing picture comes back.
+      - **Henry:** "hm, i think north and south need to agree with the others in terms of the flashing pattern". So both are drawn twice more with a text naming the stripe and all four tyres, the big back ones and the small front ones, one steady glow without flickering, and its going out near the end: south r4 and r5, north r2 and r3 (4 generations, 1751 used).
+        - *Claude's read:* south r4 and north r2 glow all four tyres steadily from the first frame to the seventh and go out in the last, as the others do. South r5 and north r3 never go out, and north r3 flickers dark blue in its second frame.
+        - *Claude's picks:* south r4 and north r2, now in the GIF. Two differences from the others remain: their glow holds seven frames, where the others' holds five or six; and facing south the stripe keeps its own blue, where facing south-east it lights pale cyan.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

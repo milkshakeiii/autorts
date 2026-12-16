@@ -702,6 +702,11 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - Facing south both front wheels come off and fall out to the sides, little stubs left where they were.
         - Facing south-east both front wheels come off, one rolling away ahead; facing east and north-east one rolls away ahead of the nose.
         - Facing north the buggy turns about a sixth of the way round toward the viewer's left as it slumps, a front wheel flying off to the upper right, and a ring of smoke is left in the air.
+      - **Henry:** "It passes".
+    - **The flier's melee** (Henry's swipe: it swings one arm across in front of it in a fast sweep, the spinning tyre at its end leading, then back; the first draw, from text): [`robot2_flier_melee.gif`](../art-tests/nano-banana-sprites/previews/robot2_flier_melee.gif). *Claude's read:*
+        - Facing east and north-east one arm sweeps across in front with a blue swipe trail behind its rotor for two or three frames, the body holding still.
+        - Facing south its near right arm folds in across the body and swings back out to the right, with no trail; for two frames the arm is muddled into the body.
+        - Facing south-east and north the whole flier turns round as it swings, south-east's to face the viewer and drawn smaller, north's to face down the picture for a frame, and then turns back.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

@@ -578,6 +578,11 @@ def paint_siren(d: str) -> Path:
 
 
 AUSE[("buggy", "special")] = {"*": "", "north": "paint", "south": "paint"}
+# Henry, of the buggy's welding drawn from text: "unfortunately I think we need it to reach in front of the buggy in
+# order to make sense", then of a rig with the arm out of its nose: "i actually liked the idea of the arm folding out
+# of the side of the car". So it's rigged with the arm out of its side, reaching round the front wheel to the ground in
+# front of it, and drawn by rig_robot2_buggy_work.py (Henry: "Yes, draw it"), its clips in clips/buggy_work_rig.
+AUSE[("buggy", "work")] = {"*": "rig"}
 # Henry, of the walking form's siren: "no, I want to rethink that one, it's too boring. also blue stripes are randomly
 # appearing places. let's have it point its arms outward and its head and the top tires glow together". The top tyres
 # are the small ones on its forearms. The glow's bright blue is Claude's pick, the ranged attack's. The text names no

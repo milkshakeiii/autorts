@@ -22,6 +22,9 @@ wheels.
 
     python rig_robot2_buggy_work.py sheet   # previews/robot2_rig_buggy_work.png: the stick figures, still
     python rig_robot2_buggy_work.py gif     # previews/robot2_rig_buggy_work.gif: moving, over the buggy picture
+    python rig_robot2_buggy_work.py draw DIR..   # PixelLab draws the 8 frames per facing from the rig (3 generations each)
+    python rig_robot2_buggy_work.py clip DIR..   # the drawn weld as anim_robot2.py's clips: clips/buggy_work_rig
+    python anim_robot2.py agif1 buggy work        # each facing's pick, these where AUSE picks "rig"
 """
 from __future__ import annotations
 
@@ -262,11 +265,84 @@ def gif(scale: int = 2, hold: int = 4) -> Path:
     return p
 
 
+# Henry, of the rig: "Yes, draw it". Drawn as the head-punch was: PixelLab's skeleton call from the buggy picture on
+# the transforms' canvas; it ends on the buggy, so it needs no bridge. The texts are Claude's; what a text names may
+# appear, so the action names the arm, the torch and its spark, which the rig shows only as three joints. It says "its
+# side", not which: the rig puts it on the right.
+DESC = A.SUBJECT["drive"]
+ACTION = ("welds: a small jointed metal arm swings out from its side, reaches forward around its front wheel and holds "
+          "a welding torch to the ground in front of it, a bright white spark flickering at the torch's tip, then "
+          "folds back into its side; the buggy itself stays still, all four wheels on the ground")
+CLIP = A.CLIPS / "buggy_work_rig"  # anim_robot2.py's clips: <facing>/<k>.png on the attacks' canvas, start left out
+SEED_TAG: dict[str, int] = {}
+
+
+def draw_rig(directions: list[str], tag: str = "") -> None:
+    """PixelLab's skeleton animation draws the 8 frames per facing from the buggy picture: OUT/[tag/]<facing>/<k>.png,
+    then the clip."""
+    import json
+    import pl
+    from run_pl import to_img
+    for d in directions:
+        off = offsets(d)
+        first = OUT / tag / d / "first_frame.png"
+        first.parent.mkdir(parents=True, exist_ok=True)
+        picture(d).save(first)
+        body = {"description": DESC, "action": ACTION, "direction": d, "view": "high top-down",
+                "first_frame": pl.b64(first), "first_frame_keypoints": keypoints(d, 0, off), "rig": rig(d),
+                "keypoints": [keypoints(d, k, off) for k in range(FRAMES)], "template_id": "mannequin",
+                "seed": SEED_TAG.get(tag, 1), "no_background": True}
+        (OUT / tag / d / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"},
+                                                         indent=1))
+        for attempt in range(3):
+            try:
+                r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"robot2_buggy_work_rig_{d}")
+                j = pl.wait(r["background_job_id"])
+                break
+            except RuntimeError as e:  # PixelLab's "Generation failed" 500s have passed on a retry
+                if attempt == 2:
+                    raise
+                print("retrying", d, str(e)[:200])
+        for i, x in enumerate(j["last_response"]["images"]):
+            to_img(x).save(OUT / tag / d / f"{i}.png")
+        print("drew", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+        print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+        to_clip(d, tag)
+
+
+def to_clip(d: str, tag: str = "") -> Path:
+    """The drawn frames moved from the transforms' canvas onto the attacks' canvas, where anim_robot2.act_canvas puts
+    the buggy picture (its outline in the middle), SHIFT undone, the start left out: CLIP/<facing>/<k>.png."""
+    st = Image.open(A.R.STANCE_WH / f"{d}.png").convert("RGBA")
+    x0, y0, x1, y1 = st.getbbox()
+    w, h = x1 - x0, y1 - y0
+    sx, sy = SHIFT.get(d, (0, 0))
+    dx = (A.ACANVAS - w) // 2 - (C // 2 - w // 2) + sx
+    dy = (A.ACANVAS - h) // 2 - (A.GROUND - h + 1) + sy
+    out = A.CLIPS / (CLIP.name + (f"_{tag}" if tag else "")) / d
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("*.png"):
+        old.unlink()
+    for k in range(1, FRAMES):
+        im = Image.open(OUT / tag / d / f"{k}.png").convert("RGBA")
+        cv = Image.new("RGBA", (A.ACANVAS, A.ACANVAS), (0, 0, 0, 0))
+        cv.paste(im, (dx, dy), im)
+        cv.save(out / f"{k - 1}.png")
+    print("clip", out, FRAMES - 1, "frames, moved", dx, dy)
+    return out
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "sheet":
         sheet()
     elif cmd == "gif":
         gif()
+    elif cmd == "draw":
+        tags = [a for a in sys.argv[2:] if a in SEED_TAG]
+        draw_rig([a for a in sys.argv[2:] if a not in tags] or list(DIRS5), *tags[:1])
+    elif cmd == "clip":
+        for d_ in sys.argv[2:] or list(DIRS5):
+            to_clip(d_)
     else:
         raise SystemExit(__doc__)

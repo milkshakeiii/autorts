@@ -661,6 +661,14 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - The right side is *Claude's choice*: the side toward the viewer facing south-east, east and north-east, which the west facings mirror. Facing north it's on the viewer's right, facing south on the viewer's left.
         - The arm is placed by the picture's own axes, from its pins: forward from its back axle's middle to its front one's, sideways from its right front wheel to its left, and up as the camera projects height.
         - [`robot2_rig_buggy_work.gif`](../art-tests/nano-banana-sprites/previews/robot2_rig_buggy_work.gif) and [`.png`](../art-tests/nano-banana-sprites/previews/robot2_rig_buggy_work.png): the stick figures over the buggy picture, the arm in orange and the torch's tip white.
+      - **Henry:** "Yes, draw it". Drawn as the head-punch was: PixelLab's skeleton call from the buggy picture, the action naming a small jointed arm swinging out from its side and round its front wheel, a welding torch and its white spark (15 generations, 1771 used). Now in [`robot2_buggy_work.gif`](../art-tests/nano-banana-sprites/previews/robot2_buggy_work.gif). *Claude's read:*
+        - Every facing reaches the arm forward and welds on the ground ahead of the buggy, then folds it back, ending on the standing picture.
+        - Facing south, the arm comes out of the buggy's right side (the viewer's left) and reaches down ahead of it. Its spark is a pale glowing splash on the ground for three frames, like the puddle Henry turned down on the walking form's south. A small grey blob stays on the ground for one frame after the arm folds.
+        - Facing south-east, a long jointed arm runs forward under the nose to the ground ahead, with a white spark for two frames and a few brown flecks as it pulls back.
+        - Facing east, the arm reaches straight ahead from under the nose, along the ground, with a spark at its tip for four frames.
+        - Facing north-east, the arm reaches ahead to the right of the nose, sparking for three frames.
+        - Facing north, the arm swings up out of the right side over the front wheel and reaches across in front of the nose, the spark above it. A thin dark red cable loops behind the arm for four frames.
+        - Facing south-east, east and north-east, the arm seems to come from under the body by the front wheel more than out of the side.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

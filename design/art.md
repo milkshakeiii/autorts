@@ -637,6 +637,10 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - North is drawn five more times (5 generations, 1755 used). r2 and r3 name that spot by the head; r4 to r6 name it without the head (the middle of the stripe across its back, just above the rear grille), and the red dome flashing amber that the other facings drew.
         - *Claude's read:* all five still light the head itself. r2 and r3 glow it with fiery washes; r4 spins red blades from it; r5 shoots orange streaks from it; r6 turns it into a red beacon with sweeping red beams. [`robot2_buggy_special_north_tries.png`](../art-tests/nano-banana-sprites/previews/robot2_buggy_special_north_tries.png).
         - So more text is unlikely to move it. Asked Henry which way to fix it: south's dome put on north's standing picture by script, or a keyframe drawn with the dome up and animated to and from.
+      - **Henry:** "Paint by script". So north is its standing picture, held, with a dome from another facing put on it frame by frame (`anim_robot2.py paint_siren`). A round dome looks the same from every side under this camera.
+        - *Claude's choice:* north-east's dome rather than south's, which was offered. South's two flash frames wash the body yellow round the dome, and its last frame leaves a red patch. North-east's leaves the body as it is and is gone by the last frame.
+        - The dome is what differs from north-east's standing picture round it, less north-east's own stripe blue. It's moved so its socket's bottom edge sits on the bottom of the blue band below the head (*Claude's measure:* north-east's dome x 62 to 71, socket bottom row 58; north's band x 58 to 84, rows 74 to 77, centred on x 71, as the head is). Seen from behind, the dome rises in front of the head's lower half.
+        - It pops up, goes red, orange, yellow, orange and red on the same frames as north-east's, and is gone in the last frame. Now in the GIF.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

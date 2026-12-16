@@ -652,6 +652,11 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - Facing east, only a short arm shows, under the body between the wheels, and its spark is small.
       - Facing north-east, the arm reaches out to the lower right; the spark is a white ball, then a big starburst, then orange sparks that scatter.
       - Facing north, the arm reaches out to the right, the buggy's right side. The body's left side bulges out a little at the shoulder while the arm is out.
+      - **Henry:** "unfortunately I think we need it to reach in front of the buggy in order to make sense". Drawn from text, the head-punch went off in the wrong direction in three facings, so this is rigged as the punch was.
+      - **The rig** ([`rig_robot2_buggy_work.py`](../art-tests/nano-banana-sprites/rig_robot2_buggy_work.py)): the buggy is the walk-to-buggy rig's last frame, pinned to the five buggy pictures, and stays still. A small arm of three joints (root, elbow, torch) folds out of its nose, between the front wheels. *Claude's numbers:* half out in one frame; then its elbow is up and forward and the torch's tip on the ground 24 px (3D) ahead of the front axle, for four frames, jiggling a little as it welds; then half back, then folded.
+        - On the picture the arm moves along the buggy's own line, back axle to front, as far as the picture's own scale says: its axles' distance apart over the rig's. *Claude's measure:* the rig's camera, fitted to the walking pictures, foreshortens forward to 0.5 px a 3D px facing north and north-east, where the buggy pictures' axles say 0.85, and so put the torch among the front wheels.
+        - Facing south, south-east, east and north-east the picture and the rig are drawn further up or left, so the torch's tip stays at least 12 px inside the canvas.
+        - [`robot2_rig_buggy_work.gif`](../art-tests/nano-banana-sprites/previews/robot2_rig_buggy_work.gif) and [`.png`](../art-tests/nano-banana-sprites/previews/robot2_rig_buggy_work.png): the stick figures over the buggy picture, the arm in orange and the torch's tip white.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

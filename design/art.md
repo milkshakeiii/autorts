@@ -674,6 +674,13 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - The path is put on the picture by the picture's own axes, from its front axle's middle. *Claude's measure:* the head's pin is 2 to 5 px from where those axes put it at rest, and 13 px low facing north, which put the head among the front wheels there. So the head starts at its pin and the gap closes as it goes out, gone by the ground.
         - Facing south, south-east and east the picture and the rig are drawn further up or left, so the head and its spark stay inside the canvas.
         - [`robot2_rig_buggy_weld.gif`](../art-tests/nano-banana-sprites/previews/robot2_rig_buggy_weld.gif) and [`.png`](../art-tests/nano-banana-sprites/previews/robot2_rig_buggy_weld.png): the stick figures over the buggy picture, the pole and head in orange.
+      - **Henry:** "Yes, draw it". Drawn as the head-punch was, the action naming the head going out on a thin straight metal pole, dipping to the ground in front and welding there with a bright white spark (15 generations, 1786 used). Now in [`robot2_buggy_work.gif`](../art-tests/nano-banana-sprites/previews/robot2_buggy_work.gif); the side-arm draw stays in clips/buggy_work_rig, unused. *Claude's read:*
+        - Every facing sends the head out on its pole, welds in front of the nose with a white spark, and brings it home, ending on the standing picture. The pole is drawn as a dark slot or rod in the body's middle, not a part stuck on.
+        - Facing south, the head runs down the middle to the ground ahead and sparks for two frames, a small puff of grey sparks as it pulls back. Its first frame hardly moves.
+        - Facing south-east, the head goes out on a dark pole under the nose to the ground, a big white spark and then sparks scattering, a few orange flecks as it comes back.
+        - Facing east, the head goes out ahead of the nose a little below its top, sparking for two frames about level with the front wheel's hub.
+        - Facing north-east, the head first rises above the body, then goes out along the top to past the nose, with a small dusty spark for one frame.
+        - Facing north, the head goes out past the front wheels, a white spark above it for one frame.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

@@ -654,6 +654,10 @@ def paint_death() -> None:
 
 AUSE[("walking", "death")]["north-east"] = "paint"
 AUSE[("walking", "death")]["north"] = "r10paint"
+# Henry, of the buggy's head-punch drawn from text: "it's have it be on a pole rather than a spring and let's have it be
+# faster and fix the hallucinations. might need to rig." So it's rigged and drawn by rig_robot2_buggy_melee.py (Henry:
+# "Yes, draw it"), its clips in clips/buggy_melee_rig; south-east's with a frame left out (_cut).
+AUSE[("buggy", "melee")] = {"*": "rig", "south-east": "rig_cut"}
 
 
 # The ranged glow is drawn cyan, which the team mask doesn't take, as the flier's rotor rings were (robot2.py

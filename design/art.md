@@ -611,6 +611,11 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - On the picture the head moves along the buggy's own line, from the middle of its back axle to the middle of its front one, to 16 px past the front axle. The rig's camera, fitted to the walking pictures, puts the diagonal facings' forward about 16° off that line.
         - Facing south the drawing is raised 14 px so the head stays on the canvas.
         - [`robot2_rig_buggy_melee.gif`](../art-tests/nano-banana-sprites/previews/robot2_rig_buggy_melee.gif) and [`.png`](../art-tests/nano-banana-sprites/previews/robot2_rig_buggy_melee.png): the stick figures over the buggy picture, the pole and head in orange.
+      - **Henry:** "Yes, draw it". Drawn as the welding was: PixelLab's skeleton call from the buggy picture, the action naming "a thin straight metal pole" (15 generations, plus 3 for a south-east redraw; 1747 used).
+        - *Claude's read:* every facing punches straight along its nose on a thin dark pole, out past the front wheels, then back. Facing north there is no second ball. Facing north-east, a few stray brown pixels sit where the head was while it's out.
+        - Facing south-east the head vanishes for a frame as it pulls back (frame 5), leaving only the pole's socket. Redrawn with another seed (r2), its head fades to a ghost at the same frame.
+        - So south-east uses the first draw with that frame left out and its last frame held (`rig_robot2_buggy_melee.py cut`), so it keeps seven frames like the others; its head pulls back in one frame instead of two. No pixels are changed.
+        - Now in [`robot2_buggy_melee.gif`](../art-tests/nano-banana-sprites/previews/robot2_buggy_melee.gif).
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

@@ -14,6 +14,10 @@ pictures, has the diagonal facings' forward some 16 degrees off the buggy pictur
 
     python rig_robot2_buggy_melee.py sheet   # previews/robot2_rig_buggy_melee.png: the stick figures, still
     python rig_robot2_buggy_melee.py gif     # previews/robot2_rig_buggy_melee.gif: moving, over the buggy picture
+    python rig_robot2_buggy_melee.py draw DIR..   # PixelLab draws the 8 frames per facing from the rig (3 generations each)
+    python rig_robot2_buggy_melee.py clip DIR..   # the drawn punch as anim_robot2.py's clips: clips/buggy_melee_rig
+    python rig_robot2_buggy_melee.py cut          # south-east with a frame left out: clips/buggy_melee_rig_cut
+    python anim_robot2.py agif1 buggy melee        # each facing's pick, these where AUSE picks "rig"
 """
 from __future__ import annotations
 
@@ -33,8 +37,12 @@ DIRS5 = W.DIRS5
 FRAMES = 8
 C = W.C
 POLE = ("pole_1", "pole_2")
-PARENT = dict(W.PARENT)
-PARENT.update({"pole_1": "neck", "pole_2": "pole_1", "head": "pole_2"})
+PARENT = {}  # rig_robot2's, the head hung on the pole, parents listed first (PixelLab's rule)
+for n_, p_ in W.PARENT.items():
+    if n_ == "head":
+        PARENT.update({"pole_1": "neck", "pole_2": "pole_1", "head": "pole_2"})
+    else:
+        PARENT[n_] = p_
 # How far out the head is, frame by frame, of its full reach (Claude's numbers): three quarters out in one frame, all
 # the way the next, where it hits, a little back as it holds, then half and an eighth, sitting for the last two.
 FRAC = [0, .75, 1, .95, .5, .12, 0, 0]
@@ -227,11 +235,98 @@ def gif(scale: int = 2, hold: int = 4) -> Path:
     return p
 
 
+# Henry, of the rig: "Yes, draw it". Drawn as the welding was: PixelLab's skeleton call from the buggy picture on the
+# transforms' canvas; it ends on the buggy, so it needs no bridge. The texts are Claude's; what a text names may
+# appear, so the action names the pole, which the rig shows only as two joints.
+DESC = A.SUBJECT["drive"]
+ACTION = ("punches with its head: its small round head shoots straight forward, the way the buggy faces, on a thin "
+          "straight metal pole, hits, then pulls straight back into its place; the buggy itself stays still, all four "
+          "wheels on the ground")
+CLIP = A.CLIPS / "buggy_melee_rig"  # anim_robot2.py's clips: <facing>/<k>.png on the attacks' canvas, start left out
+# Claude's read of the first draw: every facing punches straight along its nose on a thin dark pole and back, but facing
+# south-east the head vanishes for a frame as it pulls back (frame 5), only the pole's socket left. So south-east is
+# drawn again with another seed (r2, OUT/r2, clips/buggy_melee_rig_r2).
+SEED_TAG = {"r2": 2}
+# Claude's read of r2: its head fades to a ghost at the same frame; the model loses the head half way back over the
+# nose. So south-east uses the first draw with that frame left out and its last frame held, so it keeps seven frames
+# like the others: the head pulls back in one frame instead of two. CUT lists the clip's frames, by the first draw's.
+CUT = {"south-east": (0, 1, 2, 4, 5, 6, 6)}
+
+
+def cut_clip(d: str) -> Path:
+    """The clip facing d with CUT's frames: clips/buggy_melee_rig_cut/<facing>/<k>.png."""
+    src, out = CLIP / d, A.CLIPS / f"{CLIP.name}_cut" / d
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("*.png"):
+        old.unlink()
+    for k, f in enumerate(CUT[d]):
+        Image.open(src / f"{f}.png").save(out / f"{k}.png")
+    print("cut", out, CUT[d])
+    return out
+
+
+def draw_rig(directions: list[str], tag: str = "") -> None:
+    """PixelLab's skeleton animation draws the 8 frames per facing from the buggy picture: OUT/[tag/]<facing>/<k>.png,
+    then the clip."""
+    import json
+    import pl
+    from run_pl import to_img
+    for d in directions:
+        off = offsets(d)
+        first = OUT / tag / d / "first_frame.png"
+        first.parent.mkdir(parents=True, exist_ok=True)
+        picture(d).save(first)
+        body = {"description": DESC, "action": ACTION, "direction": d, "view": "high top-down",
+                "first_frame": pl.b64(first), "first_frame_keypoints": keypoints(d, 0, off), "rig": rig(d),
+                "keypoints": [keypoints(d, k, off) for k in range(FRAMES)], "template_id": "mannequin",
+                "seed": SEED_TAG.get(tag, 1),
+                "no_background": True}
+        (OUT / tag / d / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"},
+                                                         indent=1))
+        r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"robot2_buggy_melee_rig_{d}")
+        j = pl.wait(r["background_job_id"])
+        for i, x in enumerate(j["last_response"]["images"]):
+            to_img(x).save(OUT / tag / d / f"{i}.png")
+        print("drew", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+        print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
+        to_clip(d, tag)
+
+
+def to_clip(d: str, tag: str = "") -> Path:
+    """The drawn frames moved from the transforms' canvas onto the attacks' canvas, where anim_robot2.act_canvas puts
+    the buggy picture (its outline in the middle), the start left out: CLIP/<facing>/<k>.png."""
+    st = Image.open(A.R.STANCE_WH / f"{d}.png").convert("RGBA")
+    x0, y0, x1, y1 = st.getbbox()
+    w, h = x1 - x0, y1 - y0
+    dx = (A.ACANVAS - w) // 2 - (C // 2 - w // 2)
+    dy = (A.ACANVAS - h) // 2 - (A.GROUND - h + 1) + LIFT.get(d, 0)
+    out = A.CLIPS / (CLIP.name + (f"_{tag}" if tag else "")) / d
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("*.png"):
+        old.unlink()
+    for k in range(1, FRAMES):
+        im = Image.open(OUT / tag / d / f"{k}.png").convert("RGBA")
+        cv = Image.new("RGBA", (A.ACANVAS, A.ACANVAS), (0, 0, 0, 0))
+        cv.paste(im, (dx, dy), im)
+        cv.save(out / f"{k - 1}.png")
+    print("clip", out, FRAMES - 1, "frames, moved", dx, dy)
+    return out
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "sheet":
         sheet()
     elif cmd == "gif":
         gif()
+    elif cmd == "draw":
+        tags = [a for a in sys.argv[2:] if a in SEED_TAG]
+        draw_rig([a for a in sys.argv[2:] if a not in tags] or list(DIRS5), *tags[:1])
+    elif cmd == "clip":
+        for d_ in sys.argv[2:] or list(DIRS5):
+            to_clip(d_)
+    elif cmd == "cut":
+        for d_ in CUT:
+            cut_clip(d_)
     else:
         raise SystemExit(__doc__)

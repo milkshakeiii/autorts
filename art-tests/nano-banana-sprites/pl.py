@@ -52,6 +52,8 @@ CAP_GENS = 300 + 100 + 20 + 5 + 5 + 5 + 5 + 15 + 3 + 6 + 15 + 5 + 5 + 196 + 159 
 # crazy with API calls and we're fine."
 # And by 100 more on the robots' rigged work, at 1692 used.
 CAP_GENS += 100
+# And by 100 more on the robots' buggy and flier actions, at 1795 used.
+CAP_GENS += 100
 USD_PER_GEN = 0.008
 
 

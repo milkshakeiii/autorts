@@ -690,6 +690,10 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - Facing south-east the head welds on the ground in front of the nose with a white spark for two frames.
         - Facing east the head rises on a short stalk before going over; its spark is faint, and in one frame, as it lifts away, the head and pole smear into an orange-grey blur.
         - Facing north-east it sparks for two frames, the second dusty.
+      - **Henry:** "this isn't working. how about we just have the car bump forward and produce sparks." Drawn from text (r2, 5 generations): a short bump forward, stopping with a jolt, sparks bursting from its front and scattering, then rolling back. Where the sparks come from (the nose, against the ground) and their colours (white and orange) are Claude's choice. It isn't told it stays on the same spot. PixelLab's runaway guard was raised by 100, at 1795 used. *Claude's read:*
+        - Facing south-east, east and north-east it bumps forward 5 to 11 px and the sparks burst from its nose and scatter. Facing east it then recoils a few px behind where it started.
+        - Facing south it moved back up the picture and sideways; facing north the sparks burst from its back end and its body jerked sideways. So both were drawn twice more (r3, r4, 4 generations, 1804 used), the text naming which way is forward on the picture and which end is the nose.
+        - South r4 and north r3 burst their sparks from the nose; south r3 and north r4 tilt the buggy round. But none of the four goes forward: each slides sideways to the right, 10 to 16 px, and back. South r4 and north r3 are in [`robot2_buggy_work.gif`](../art-tests/nano-banana-sprites/previews/robot2_buggy_work.gif).
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

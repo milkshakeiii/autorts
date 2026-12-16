@@ -331,6 +331,8 @@ FORM_POSE = {"walking": TPOSE, "buggy": POSE["drive"], "flier": POSE["hover"]}
 ACT_FACES = {"north": "It is seen from behind: its back is toward the viewer and it faces away, up the picture; it "
                       "never turns round. It ",
              "south": "It faces the viewer, down the picture, and keeps facing the viewer. It "}
+# Where an action moves, its own words in place of STAY.
+ASTAY: dict[tuple[str, str], str] = {("buggy", "work_r2"): "its wheels stay on the ground; it ends back where it started"}
 STAY = {"walking": "its feet stay planted; it stays on the same spot",
         "buggy": "its wheels stay on the ground; it stays on the same spot",
         "flier": "it stays on the same spot in the air"}
@@ -389,7 +391,8 @@ def act(form: str, kind: str, d: str, tag: str = "") -> Path:
     """One attack, work or death, 8 frames, from the standing picture (and back to it, but for a death):
     clips/<form>_<kind>[_tag]/<d>/<k>.png."""
     text = ATEXT.get((form, f"{kind}_{tag}_{d}")) or ATEXT.get((form, f"{kind}_{tag}")) or ATEXT[(form, kind)]
-    text = ACT_FACES.get(d, "") + text + ("" if kind == "death" else "; " + STAY[form])
+    text = ACT_FACES.get(d, "") + text + ("" if kind == "death" else "; " + ASTAY.get((form, f"{kind}_{tag}"),
+                                                                                       STAY[form]))
     first = act_canvas(form, d)
     body = {"first_frame": pl.b64(first), "description": text, "frame_count": 8, "no_background": True,
             "direction": d, "view": "high top-down",
@@ -592,6 +595,30 @@ AUSE[("buggy", "work")] = {"*": "head"}
 # crane's arm while it welds (Henry: "worth a shot but I'm worried it will look the same as the first one with the
 # ghost pole"), their clips in clips/buggy_work_head_over.
 AUSE[("buggy", "work")].update({d: "head_over" for d in ("south-east", "east", "north-east")})
+# Henry, of that: "this isn't working. how about we just have the car bump forward and produce sparks." So r2 is drawn
+# from text: a short bump forward and sparks. Where the sparks come from (its nose, against the ground) and their
+# colours (welding's white and orange) are Claude's choice. It must move, so it isn't told it stays on the same spot.
+ATEXT[("buggy", "work_r2")] = (
+    "works: it bumps forward a short way, a quick little nudge the way it faces, and stops with a jolt; a shower of "
+    "bright white and orange sparks bursts out from its front where its nose meets the ground and scatters, then it "
+    "rolls back to where it started")
+# Claude's read of r2: facing south-east, east and north-east it bumps forward 5 to 11 px and the sparks burst from
+# its nose. Facing south it moves back up the picture and sideways instead; facing north the sparks burst from its back
+# end and its body jerks sideways. So those two are drawn twice more, r3 and r4, naming which end is its front.
+_BUMP = ("works: it bumps forward a short way, {way}, a quick little nudge, and stops with a jolt, without turning or "
+         "sliding sideways; a shower of bright white and orange sparks bursts out from its front end, {front}, where "
+         "its nose meets the ground, and scatters, then it rolls straight back to where it started")
+for _t in ("r3", "r4"):
+    ATEXT[("buggy", f"work_{_t}_south")] = _BUMP.format(
+        way="toward the viewer, straight down the picture", front="the end nearest the viewer at the bottom of the "
+        "picture, between its two small front wheels")
+    ATEXT[("buggy", f"work_{_t}_north")] = _BUMP.format(
+        way="away from the viewer, straight up the picture", front="the far end at the top of the picture, between "
+        "its two small front wheels, not the big back wheels nearest the viewer")
+    ASTAY[("buggy", f"work_{_t}")] = ASTAY[("buggy", "work_r2")]
+# Claude's read: south r4 and north r3 burst their sparks from the nose; south r3 and north r4 tilt the buggy round as it
+# goes. But none of the four goes forward: each slides sideways to the right, 10 to 16 px, and back.
+AUSE[("buggy", "work")] = {"*": "r2", "south": "r4", "north": "r3"}
 # Henry, of the walking form's siren: "no, I want to rethink that one, it's too boring. also blue stripes are randomly
 # appearing places. let's have it point its arms outward and its head and the top tires glow together". The top tyres
 # are the small ones on its forearms. The glow's bright blue is Claude's pick, the ranged attack's. The text names no

@@ -587,6 +587,11 @@ AUSE[("buggy", "work")] = {"*": "rig"}
 # options, "Weld with its head". So it's the head-punch's rig with the head dipping to the ground in front, drawn by
 # rig_robot2_buggy_weld.py (Henry: "Yes, draw it"), its clips in clips/buggy_work_head.
 AUSE[("buggy", "work")] = {"*": "head"}
+# Henry, of that: "south and north look good.  the other ones have the head phasing through the body". So south-east,
+# east and north-east are drawn again from the "over" rig, the head going up and over the nose, the pole bent like a
+# crane's arm while it welds (Henry: "worth a shot but I'm worried it will look the same as the first one with the
+# ghost pole"), their clips in clips/buggy_work_head_over.
+AUSE[("buggy", "work")].update({d: "head_over" for d in ("south-east", "east", "north-east")})
 # Henry, of the walking form's siren: "no, I want to rethink that one, it's too boring. also blue stripes are randomly
 # appearing places. let's have it point its arms outward and its head and the top tires glow together". The top tyres
 # are the small ones on its forearms. The glow's bright blue is Claude's pick, the ranged attack's. The text names no

@@ -684,6 +684,12 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - **Henry:** "south and north look good.  the other ones have the head phasing through the body". *Claude's read:* facing south-east, east and north-east the head went out at the nose's own height, so it passed through the nose; a straight pole from the neck to the ground in front would too.
         - **The "over" rig** for those three: *Claude's numbers:* the head rises straight up, goes forward high over the front axle, comes down onto the ground in front of the nose for three frames, then goes back up over the nose and home. It stays 38 or more high (3D) until it's past the front wheels, the nose's top being about 16. While the head is on the ground the pole bends over the nose like a crane's arm: up from the neck, over the front axle, then down to the head. The action text says so. South and north keep their drawn frames.
         - [`robot2_rig_buggy_weld_over.gif`](../art-tests/nano-banana-sprites/previews/robot2_rig_buggy_weld_over.gif) and [`.png`](../art-tests/nano-banana-sprites/previews/robot2_rig_buggy_weld_over.png).
+      - **Henry:** "worth a shot but I'm worried it will look the same as the first one with the ghost pole". Drawn (9 generations, 1795 used) and now in [`robot2_buggy_work.gif`](../art-tests/nano-banana-sprites/previews/robot2_buggy_work.gif), south and north as before. *Claude's read:*
+        - The head no longer goes through the body in any of the three: it rises, goes over the nose and comes down in front, then back over it.
+        - But the pole is drawn as Henry feared: a thin grey rod with a knuckle at each bend, like the side arm's, where the head's own frames drew it as a dark slot in the body. It does come out of the head's place in the body.
+        - Facing south-east the head welds on the ground in front of the nose with a white spark for two frames.
+        - Facing east the head rises on a short stalk before going over; its spark is faint, and in one frame, as it lifts away, the head and pole smear into an orange-grey blur.
+        - Facing north-east it sparks for two frames, the second dusty.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

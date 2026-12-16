@@ -675,6 +675,11 @@ AUSE[("buggy", "work")].update({"south": "r4_bump", "north": "r3_bump"})
 # move, the right arm sweeping its rotor round the front, and drawn by rig_robot2_flier_melee.py (Henry: "Yes, draw
 # it"), its clips in clips/flier_melee_rig.
 AUSE[("flier", "melee")] = {"*": "rig"}
+# Henry, of that: "north and northeast can get a blue streak to match the others please". Both drawn twice more from
+# the same rig, the text giving the streak more words (rig_robot2_flier_melee.py STREAK). Claude's read: r2 draws a
+# bold blue arc behind the rotor in both, north-east's for two frames, north's from under the rotor round to above the
+# body for four; r3's are smaller and fainter. So r2.
+AUSE[("flier", "melee")].update({"north-east": "rig_r2", "north": "rig_r2"})
 # Henry, of the walking form's siren: "no, I want to rethink that one, it's too boring. also blue stripes are randomly
 # appearing places. let's have it point its arms outward and its head and the top tires glow together". The top tyres
 # are the small ones on its forearms. The glow's bright blue is Claude's pick, the ranged attack's. The text names no

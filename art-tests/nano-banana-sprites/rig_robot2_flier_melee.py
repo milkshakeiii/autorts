@@ -16,8 +16,8 @@ arm keeps its length on the picture; at rest they keep their own pins.
 
     python rig_robot2_flier_melee.py sheet   # previews/robot2_rig_flier_melee.png: the stick figures, still
     python rig_robot2_flier_melee.py gif     # previews/robot2_rig_flier_melee.gif: moving, over the flier picture
-    python rig_robot2_flier_melee.py draw DIR..   # PixelLab draws the 8 frames per facing from the rig (3 generations each)
-    python rig_robot2_flier_melee.py clip DIR..   # the drawn swipe as anim_robot2.py's clips: clips/flier_melee_rig
+    python rig_robot2_flier_melee.py draw DIR.. [rN]   # PixelLab draws the 8 frames per facing (3 generations each)
+    python rig_robot2_flier_melee.py clip DIR.. [rN]   # the drawn swipe as clips: clips/flier_melee_rig[_rN]
     python anim_robot2.py agif1 flier melee        # each facing's pick, these where AUSE picks "rig"
 """
 from __future__ import annotations
@@ -207,33 +207,44 @@ def gif(scale: int = 2, hold: int = 4) -> Path:
 # picture on the transforms' canvas; it ends on the flier, so it needs no bridge. The texts are Claude's; what a text
 # names may appear, so the action names the blue streak east's first draw had.
 DESC = A.SUBJECT["hover"]
-ACTION = ("swipes with a rotor: it draws its right arm back, then sweeps it round in front of it in a fast level arc and "
-          "across to its other side, the spinning tyre at its end leading, a streak of blue light trailing behind it, "
-          "then brings the arm back down to where it hangs; its body, its legs and its other arm stay still, hovering "
-          "on the same spot in the air")
+ACTION = ("swipes with a rotor: it draws its right arm back, then sweeps it round in front of it in a fast level arc "
+          "and across to its other side, the spinning tyre at its end leading, a streak of blue light trailing behind "
+          "it, then brings the arm back down to where it hangs; its body, its legs and its other arm stay still, "
+          "hovering on the same spot in the air")
 CLIP = A.CLIPS / "flier_melee_rig"  # anim_robot2.py's clips: <facing>/<k>.png on the attacks' canvas, start left out
+# Henry, of the drawn swipe: "north and northeast can get a blue streak to match the others please". Facing north the
+# sweep round the front went behind the body with no streak; facing north-east it crossed behind the body with none.
+# So those two are drawn twice more from the same rig, r2 and r3 (other seeds), the text giving the streak more words:
+# where it trails, its shape and its colour, and, seen from behind, that it shows round the body.
+STREAK = ("swipes with a rotor: it draws its right arm back, then sweeps it round in front of it in a fast level arc "
+          "and across to its other side, the spinning tyre at its end leading; a bright streak of blue light, the same"
+          " blue as the rings in its rotors, trails behind the tyre all the way round, a curved arc of blue light that"
+          " shows round the edges of its body even where the arm passes behind it; then it brings the arm back down to"
+          " where it hangs; its body, its legs and its other arm stay still, hovering on the same spot in the air")
+TAGS = {"": (1, ACTION), "r2": (2, STREAK), "r3": (3, STREAK)}  # seed, action
 
 
-def draw_rig(directions: list[str]) -> None:
-    """PixelLab's skeleton animation draws the 8 frames per facing from the flier picture: OUT/<facing>/<k>.png, then
-    the clip."""
+def draw_rig(directions: list[str], tag: str = "") -> None:
+    """PixelLab's skeleton animation draws the 8 frames per facing from the flier picture: OUT/[tag/]<facing>/<k>.png,
+    then the clip."""
     import json
     import pl
     from run_pl import to_img
+    seed, action = TAGS[tag]
     for d in directions:
         off = offsets(d)
-        first = OUT / d / "first_frame.png"
+        first = OUT / tag / d / "first_frame.png"
         first.parent.mkdir(parents=True, exist_ok=True)
         picture(d).save(first)
-        body = {"description": DESC, "action": ACTION, "direction": d, "view": "high top-down",
+        body = {"description": DESC, "action": action, "direction": d, "view": "high top-down",
                 "first_frame": pl.b64(first), "first_frame_keypoints": keypoints(d, 0, off), "rig": rig(d),
                 "keypoints": [keypoints(d, k, off) for k in range(FRAMES)], "template_id": "mannequin",
-                "seed": 1, "no_background": True}
-        (OUT / d / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"},
-                                                         indent=1))
+                "seed": seed, "no_background": True}
+        (OUT / tag / d / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"},
+                                                               indent=1))
         for attempt in range(3):
             try:
-                r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"robot2_flier_melee_rig_{d}")
+                r = pl.post("/animate-with-skeleton-v3", body, estimate=3, tag=f"robot2_flier_melee_rig{tag}_{d}")
                 j = pl.wait(r["background_job_id"])
                 break
             except RuntimeError as e:  # PixelLab's "Generation failed" 500s have passed on a retry
@@ -241,13 +252,13 @@ def draw_rig(directions: list[str]) -> None:
                     raise
                 print("retrying", d, str(e)[:200])
         for i, x in enumerate(j["last_response"]["images"]):
-            to_img(x).save(OUT / d / f"{i}.png")
-        print("drew", d, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
+            to_img(x).save(OUT / tag / d / f"{i}.png")
+        print("drew", d, tag, len(j["last_response"]["images"]), "frames, usage", j.get("usage"))
         print(f"PixelLab used so far: ~{pl.gens_used():.0f} generations of {pl.allowed():.0f} allowed")
-        to_clip(d)
+        to_clip(d, tag)
 
 
-def to_clip(d: str) -> Path:
+def to_clip(d: str, tag: str = "") -> Path:
     """The drawn frames moved from the transforms' canvas onto the attacks' canvas, where anim_robot2.act_canvas puts
     the flier picture (its outline in the middle), SHIFT undone, the start left out: CLIP/<facing>/<k>.png."""
     st = Image.open(A.R.STANCE_FL / f"{d}.png").convert("RGBA")
@@ -256,12 +267,12 @@ def to_clip(d: str) -> Path:
     sx, sy = SHIFT.get(d, (0, 0))
     dx = (A.ACANVAS - w) // 2 - (C // 2 - w // 2) + sx
     dy = (A.ACANVAS - h) // 2 - (A.GROUND - A.HOVER - h + 1) + sy
-    out = CLIP / d
+    out = A.CLIPS / (CLIP.name + (f"_{tag}" if tag else "")) / d
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob("*.png"):
         old.unlink()
     for k in range(1, FRAMES):
-        im = Image.open(OUT / d / f"{k}.png").convert("RGBA")
+        im = Image.open(OUT / tag / d / f"{k}.png").convert("RGBA")
         cv = Image.new("RGBA", (A.ACANVAS, A.ACANVAS), (0, 0, 0, 0))
         cv.paste(im, (dx, dy), im)
         cv.save(out / f"{k - 1}.png")
@@ -271,14 +282,16 @@ def to_clip(d: str) -> Path:
 
 if __name__ == "__main__":
     cmd = sys.argv[1]
+    tag_ = next((a for a in sys.argv[2:] if a in TAGS), "")
+    dirs_ = [a for a in sys.argv[2:] if a not in TAGS] or list(DIRS5)
     if cmd == "sheet":
         sheet()
     elif cmd == "gif":
         gif()
     elif cmd == "draw":
-        draw_rig(sys.argv[2:] or list(DIRS5))
+        draw_rig(dirs_, tag_)
     elif cmd == "clip":
-        for d_ in sys.argv[2:] or list(DIRS5):
-            to_clip(d_)
+        for d_ in dirs_:
+            to_clip(d_, tag_)
     else:
         raise SystemExit(__doc__)

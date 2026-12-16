@@ -719,6 +719,8 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - Facing east it draws back, sweeps forward under the body with faint blue streaks, and up across to the far arm; a blue streak is still behind it in the last frame before the standing picture.
         - Facing north-east it swings back and forward round the front, then goes behind the body for a frame as it crosses to the far side; no blue streak.
         - Facing north it swings back toward the viewer and out to the right, then the sweep round the front is hidden behind the body, and the arm is back where it hangs from the fourth frame; no blue streak.
+      - **Henry:** "north and northeast can get a blue streak to match the others please". Both drawn twice more from the same rig (r2 and r3, other seeds, 12 generations, 1831 used), the text giving the streak more words: the same blue as its rotors' rings, trailing the tyre all the way round in a curved arc, showing round the edges of the body even where the arm passes behind it.
+        - *Claude's read:* r2 draws a bold blue arc behind the rotor in both, north-east's for two frames, north's from under the rotor round to above the body for four; r3's are smaller and fainter. So r2, now in [`robot2_flier_melee.gif`](../art-tests/nano-banana-sprites/previews/robot2_flier_melee.gif). North-east's r2 leaves a faint trace of blue by the arm in its last frame, as east's does.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

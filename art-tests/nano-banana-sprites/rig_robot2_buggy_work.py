@@ -3,17 +3,22 @@
 
 Henry, of the welding drawn from text (anim_robot2.py, clips/buggy_work), where a small arm unfolds from the buggy's
 side to the ground beside it: "unfortunately I think we need it to reach in front of the buggy in order to make sense".
+Of a first rig, its arm folding out of the nose: "i actually liked the idea of the arm folding out of the side of the
+car".
 
 So the weld is posed once (Claude's numbers), as the head-punch was (rig_robot2_buggy_melee.py): the buggy is
 rig_robot2.py's, its last frame, pinned to the buggy pictures, and stays still. A small arm of three joints (weld_root,
-weld_elbow, weld_torch) folds out of its nose, between the front wheels: the elbow rises forward and the torch's tip
-comes down onto the ground AHEAD px (3D) beyond the front axle, holds there while it welds, and folds back. On the
-picture the arm moves along the buggy's own line, from the middle of its back axle to the middle of its front one,
-since the rig's camera has the diagonal facings' forward some 16 degrees off the pictures' line, and as far along it
-as the picture's own scale says (its axles' distance apart over the rig's, 54 px): the camera, fitted to the walking
-pictures, foreshortens forward to 0.5 px a 3D px facing north and north-east, where the buggy picture's axles say 0.85
-(Claude's measure), and so put the torch among the front wheels. Heights go straight up the picture, as the camera
-projects them.
+weld_elbow, weld_torch) lies folded along its right side, behind the front wheel; it swings out sideways, reaches
+forward round the front wheel, and the torch's tip comes down onto the ground in front of the nose, holds there while
+it welds, and folds back the same way. The right side is Claude's choice: the side toward the viewer facing
+south-east, east and north-east (the west side mirrors them).
+
+The arm is placed on the picture by the picture's own axes, from its pins: forward from the middle of its back axle to
+the middle of its front one (54 px apart in the rig), sideways from its right front wheel to its left (32 px apart),
+and up as the camera projects height. The rig's camera, fitted to the walking pictures, has the diagonal facings'
+forward some 16 degrees off the buggy pictures' line, and foreshortens forward to 0.5 px a 3D px facing north and
+north-east, where the pictures' axles say 0.85 (Claude's measure); a first try by it put the torch among the front
+wheels.
 
     python rig_robot2_buggy_work.py sheet   # previews/robot2_rig_buggy_work.png: the stick figures, still
     python rig_robot2_buggy_work.py gif     # previews/robot2_rig_buggy_work.gif: moving, over the buggy picture
@@ -37,18 +42,20 @@ FRAMES = 8
 C = W.C
 ARM = ("weld_root", "weld_elbow", "weld_torch")
 PARENT = dict(W.PARENT)
-PARENT.update({"weld_root": "neck", "weld_elbow": "weld_root", "weld_torch": "weld_elbow"})
-# The arm in 3D, (u forward, h up), on the buggy's middle line (Claude's numbers). The buggy's front axle is at u 30,
-# h 9 (rig_robot2.skeleton(7)), its feet, lying forward, at u 30, h 13, which is its nose.
-AXLE = (30.0, 9.0)
-BACK_U = -24.0  # the back axle's u
-AHEAD = 24.0  # how far beyond the front axle the torch's tip touches the ground
-ROOT = (33.0, 13.0)
-FOLDED = {"weld_elbow": (27.0, 15.0), "weld_torch": (31.0, 12.0)}  # tucked into the nose
-OUT_POSE = {"weld_elbow": (44.0, 26.0), "weld_torch": (AXLE[0] + AHEAD, 0.0)}
-# How far out the arm is, frame by frame (Claude's numbers): half out, on the ground for four frames, a little jiggle
-# of the torch as it welds, half back, folded.
-FRAC = [0, .5, 1, 1, 1, 1, .5, 0]
+PARENT.update({"weld_root": "right_shoulder", "weld_elbow": "weld_root", "weld_torch": "weld_elbow"})
+# The rig's buggy (rig_robot2.skeleton(7)): the front axle at u 30, h 9, its wheels at v +16 (left) and -16 (right);
+# the back axle at u -24, h 15.5; its nose, where its feet lie, at u 30 to 34.
+FRONT = (30.0, 9.0)
+BACK = (-24.0, 15.5)
+WHEEL_V = 16.0
+# The arm in 3D, (u forward, v left, h up), frame by frame (Claude's numbers): folded along the right side behind the
+# front wheel; swung out sideways; reaching round the wheel, the elbow up and out, the torch's tip on the ground in
+# front of the nose, a little right of its middle, for four frames, jiggling as it welds; swung back out; folded.
+ROOT = (16.0, -13.0, 15.0)
+FOLDED = {"weld_elbow": (10.0, -13.0, 17.0), "weld_torch": (19.0, -13.0, 13.0)}
+SWUNG = {"weld_elbow": (20.0, -25.0, 20.0), "weld_torch": (30.0, -28.0, 13.0)}
+OUT_POSE = {"weld_elbow": (36.0, -26.0, 22.0), "weld_torch": (54.0, -8.0, 0.0)}
+POSE_AT = [FOLDED, SWUNG, OUT_POSE, OUT_POSE, OUT_POSE, OUT_POSE, SWUNG, FOLDED]
 JIGGLE = [0, 0, 0, 1.5, -1.0, 1.0, 0, 0]  # 3D px forward and back at the tip while it welds
 # The torch reaches past the transforms' canvas facing south and south-east (off the bottom) and comes within 7 px of
 # its right edge facing east, so there the picture and the rig are drawn SHIFT px (x, y) further left and up, as the
@@ -56,30 +63,30 @@ JIGGLE = [0, 0, 0, 1.5, -1.0, 1.0, 0, 0]  # 3D px forward and back at the tip wh
 SHIFT = {"south": (0, 18), "south-east": (8, 14), "east": (10, 0), "north-east": (6, 0)}
 
 
-def arm3d(k: int) -> dict[str, tuple[float, float]]:
-    """The arm's joints at frame k, (u, h)."""
-    f = FRAC[k]
+def arm3d(k: int) -> dict[str, tuple[float, float, float]]:
+    """The arm's joints at frame k, (u, v, h)."""
     out = {"weld_root": ROOT}
-    for n in ("weld_elbow", "weld_torch"):
-        (u0, h0), (u1, h1) = FOLDED[n], OUT_POSE[n]
-        out[n] = (u0 + (u1 - u0) * f + (JIGGLE[k] if n == "weld_torch" else 0), h0 + (h1 - h0) * f)
+    for n, (u, v, h) in POSE_AT[k].items():
+        out[n] = (u + (JIGGLE[k] if n == "weld_torch" else 0), v, h)
     return out
 
 
 def skeleton(k: int) -> dict[str, tuple[str | None, float, float, float]]:
     """The buggy in 3D at frame k, with the arm: name -> (parent, u, v, h)."""
     sk = {n: (PARENT[n], *v[1:]) for n, v in W.skeleton(FRAMES - 1).items()}
-    for n, (u, h) in arm3d(k).items():
-        sk[n] = (PARENT[n], u, 0.0, h)
+    for n, (u, v, h) in arm3d(k).items():
+        sk[n] = (PARENT[n], u, v, h)
     return {n: sk[n] for n in PARENT}
 
 
 def group(n: str) -> str:
-    return "body" if n in W.BODY_KEYS or n in ARM else W.group(n)
+    return "body" if n in W.BODY_KEYS else W.group("right_arm") if n in ARM else W.group(n)
 
 
 def side(d: str, n: str) -> str:
-    return "mid" if group(n) == "body" else W.side(d, n)
+    """The arm's side is the right arm's: near facing south-east, east and north-east, beside the body facing north
+    and south."""
+    return "mid" if group(n) == "body" else W.side(d, "right_arm" if n in ARM else n)
 
 
 def offsets(d: str) -> dict[str, tuple[float, float]]:
@@ -89,29 +96,31 @@ def offsets(d: str) -> dict[str, tuple[float, float]]:
     return {n: (pinned[n][0] - proj[n][0], pinned[n][1] - proj[n][1]) for n in proj}
 
 
-def axes(d: str) -> tuple[tuple[float, float], tuple[float, float], float, float]:
-    """On the picture: the front axle's middle, the buggy's line (back axle to front, a unit vector), px per 3D px
-    forward (the picture's: its axles' distance apart over the rig's), and px per 3D px up (the camera's)."""
+def axes(d: str) -> tuple[tuple[float, float], tuple[float, float], tuple[float, float], float]:
+    """On the picture: the front axle's middle; a 3D px forward, a 3D px to the left, both as the picture's pins say;
+    and px per 3D px up, as the camera projects it."""
     pn = W.pins(d, "wh")
     mid = lambda a, b: ((pn[a][0] + pn[b][0]) / 2, (pn[a][1] + pn[b][1]) / 2)
     back, front = mid("left_leg_wheel", "right_leg_wheel"), mid("left_arm_wheel", "right_arm_wheel")
-    n = math.dist(back, front)
-    cam = W.camera(d)
-    p = R.project(d, {"o": (None, 0.0, 0.0, 0.0), "h": (None, 0.0, 0.0, 1.0)}, cam)
-    per_u = n / (AXLE[0] - BACK_U)
+    p = R.project(d, {"o": (None, 0.0, 0.0, 0.0), "h": (None, 0.0, 0.0, 1.0)}, W.camera(d))
     per_h = p["o"][1] - p["h"][1]
-    return front, ((front[0] - back[0]) / n, (front[1] - back[1]) / n), per_u, per_h
+    du = FRONT[0] - BACK[0]
+    # back to front on the picture, less the drop from the back hubs' height to the front's
+    fwd = ((front[0] - back[0]) / du, (front[1] - back[1] - (BACK[1] - FRONT[1]) * per_h) / du)
+    (lx, ly), (rx, ry) = pn["left_arm_wheel"], pn["right_arm_wheel"]
+    left = ((lx - rx) / (2 * WHEEL_V), (ly - ry) / (2 * WHEEL_V))
+    return front, fwd, left, per_h
 
 
 def frame2d(d: str, k: int, off: dict | None = None) -> dict[str, tuple[float, float]]:
-    """Each joint on the picture at frame k: the buggy's where it's pinned, the arm from the front axle's middle along
-    the buggy's line and straight up the picture for height."""
+    """Each joint on the picture at frame k: the buggy's where it's pinned, the arm by the picture's axes from the
+    front axle's middle."""
     off = off or offsets(d)
     pts = {n: (x + off[n][0], y + off[n][1]) for n, (x, y, _) in R.project(d, skeleton(k), W.camera(d)).items()}
-    (ax, ay), (ux, uy), per_u, per_h = axes(d)
-    for n, (u, h) in arm3d(k).items():
-        a, b = (u - AXLE[0]) * per_u, (h - AXLE[1]) * per_h
-        pts[n] = (ax + ux * a, ay + uy * a - b)
+    (ax, ay), (fx, fy), (lx, ly), per_h = axes(d)
+    for n, (u, v, h) in arm3d(k).items():
+        du, dh = u - FRONT[0], h - FRONT[1]
+        pts[n] = (ax + fx * du + lx * v, ay + fy * du + ly * v - dh * per_h)
     sx, sy = SHIFT.get(d, (0, 0))
     return {n: (x - sx, y - sy) for n, (x, y) in pts.items()}
 
@@ -133,8 +142,8 @@ def keypoints(d: str, k: int, off: dict | None = None) -> list[dict]:
 
 
 def draw(im: Image.Image | None, d: str, kps: list[dict], scale: int = 3) -> Image.Image:
-    """The stick figure, as rig_robot2.draw: body red with yellow joints (the bone from the neck to the arm's root in
-    the nose too), the welding arm orange with the torch's tip white; near limbs blue, far green, beside the body white; the back wheels' rims round their hubs, the front tyres
+    """The stick figure, as rig_robot2.draw: body red with yellow joints (the bone from the right shoulder to the arm's
+    root too), the welding arm orange with the torch's tip white; near limbs blue, far green, beside the body white; the back wheels' rims round their hubs, the front tyres
     ringed."""
     bg = Image.new("RGBA", (C * scale, C * scale), (150, 125, 90, 255))
     if im is not None:
@@ -187,11 +196,14 @@ def report(d: str) -> str:
     off = offsets(d)
     at = [frame2d(d, k, off) for k in range(FRAMES)]
     tip = [tuple(round(v) for v in f["weld_torch"]) for f in at]
-    (ax, ay), u, per_u, per_h = axes(d)
+    (ax, ay), f, lft, per_h = axes(d)
     sx, sy = SHIFT.get(d, (0, 0))
     bb = picture(d).getbbox()
-    return (f"{d}: torch tip {tip}, picture {bb}, front axle middle ({ax - sx:.0f}, {ay - sy:.0f}), line "
-            f"({u[0]:.2f}, {u[1]:.2f}), px per 3D px forward {per_u:.2f}, up {per_h:.2f}")
+    xs = [x for fr in at for n, (x, y) in fr.items() if n in ARM]
+    ys = [y for fr in at for n, (x, y) in fr.items() if n in ARM]
+    return (f"{d}: torch tip {tip}, arm within x {min(xs):.0f}-{max(xs):.0f} y {min(ys):.0f}-{max(ys):.0f}, picture "
+            f"{bb}, front axle middle ({ax - sx:.0f}, {ay - sy:.0f}), forward ({f[0]:.2f}, {f[1]:.2f}), left "
+            f"({lft[0]:.2f}, {lft[1]:.2f}), up {per_h:.2f}")
 
 
 def sheet(scale: int = 2) -> Path:
@@ -237,8 +249,8 @@ def gif(scale: int = 2, hold: int = 4) -> Path:
     for t in range(len(cells["south"])):
         im = Image.new("RGB", (len(DIRS5) * w, h + 22 + 26), (30, 30, 30))
         dr = ImageDraw.Draw(im)
-        dr.text((6, 4), "2x2 robot, buggy form, work: an arm (orange) folds out of its nose and welds on the ground in "
-                "front of it, the rig over the buggy picture, 10 fps", fill="white", font=font)
+        dr.text((6, 4), "2x2 robot, buggy form, work: an arm (orange) folds out of its right side and welds on the "
+                "ground in front of it, the rig over the buggy picture, 10 fps", fill="white", font=font)
         for i, d in enumerate(DIRS5):
             x0, y0 = i * w, 26
             dr.text((x0 + 4, y0 + 2), d, fill=(200, 200, 160), font=font)

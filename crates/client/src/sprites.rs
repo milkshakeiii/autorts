@@ -129,7 +129,7 @@ impl UnitSprites {
         self.stand.iter().chain(anims.into_iter().chain(air).flat_map(|a| a.iter().flatten())).chain(self.shot.iter().chain(&self.hit))
     }
 
-    /// Whether it has a ground form: false for a flier that never lands (the pterosaur).
+    /// A flier that never lands has no ground form.
     pub fn walks(&self) -> bool {
         self.stand.iter().any(|f| f.w > 0) || self.walk.iter().any(|w| !w.is_empty())
     }
@@ -388,7 +388,7 @@ impl SpriteSet {
         }
         for u in &units {
             for (fi, facing) in FACINGS.iter().enumerate() {
-                // A flier that never lands (the pterosaur) is its flying form alone.
+                // A flier that never lands needs only its flying form.
                 if !u.walks() {
                     if !u.flies() || u.fly[fi].is_empty() {
                         return Err(format!("{} has no ground form, and no wing beats facing {facing}", u.name));
@@ -560,7 +560,7 @@ mod tests {
     fn test_units_load_with_every_facing() {
         let s = SpriteSet::test_units();
         let names: Vec<&str> = s.units.iter().map(|u| u.name.as_str()).collect();
-        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops", "sauropod", "toad", "axolotl", "bullfrog"]);
+        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog"]);
         for u in s.units.iter().filter(|u| u.walks()) {
             for (fi, facing) in FACINGS.iter().enumerate() {
                 // Each walk is a loop of several frames, and every frame has pixels.
@@ -587,7 +587,10 @@ mod tests {
         }
         assert!(s.prop("patch").is_some_and(|f| f.w > 0 && f.w <= 32 && f.h <= 32));
         // Check the beetle and amphibian icons and the colour regions they use.
-        for (unit, air) in [("megabeast", false), ("beetle2", false), ("beetle2", true), ("beetle1", false), ("beetle1", true), ("toad", false), ("axolotl", false), ("bullfrog", false)] {
+        for (unit, air) in [
+            ("megabeast", false), ("beetle2", false), ("beetle2", true), ("beetle1", false), ("beetle1", true),
+            ("toad", false), ("axolotl", false), ("bullfrog", false), ("treefrog", true),
+        ] {
             let f = s.icon(unit, air).unwrap_or_else(|| panic!("{unit} {air}"));
             assert_eq!((f.w, f.h), (48, 48));
             for r in &s.regions {
@@ -601,7 +604,7 @@ mod tests {
         // The scout, the Dinosaur and the Megabeast jump; the beetles fly over cliffs instead.
         assert!(s.units[..3].iter().all(|u| u.jump.iter().all(|j| !j.is_empty())));
         assert!(s.units[3..5].iter().all(|u| u.jump.iter().all(|j| j.is_empty())));
-        // Only the beetles fly: they beat their wings, land, attack, glow and die in the air. The
+        // Both beetles beat their wings, land, attack, glow and die in the air. The
         // 2x2's horn flies straight, in 16 turns; the 1x1's stone flies straight too, one
         // frame for every heading.
         assert!(s.units[..3].iter().all(|u| !u.flies()));
@@ -637,11 +640,21 @@ mod tests {
             }
             assert!(s.icon(&d.name, false).is_some_and(|f| (f.w, f.h) == (48, 48)) && s.icon(&d.name, true).is_none());
         }
-        assert!(!ptero.walks() && ptero.flies() && ptero.land.iter().all(|l| l.is_empty()));
-        for anims in [&ptero.fly, &ptero.air_attack, &ptero.air_melee, &ptero.air_special, &ptero.air_work, &ptero.air_death] {
-            assert!(anims.iter().all(|a| a.len() == 8));
+        let frog = s.units.iter().find(|u| u.name == "treefrog").unwrap();
+        for u in [ptero, frog] {
+            assert!(!u.walks() && u.flies() && u.land.iter().all(|l| l.is_empty()));
+            for anims in [&u.fly, &u.air_attack, &u.air_melee, &u.air_special, &u.air_work, &u.air_death] {
+                assert!(anims.iter().all(|a| a.len() == 8), "{}", u.name);
+            }
+            assert!(s.icon(&u.name, true).is_some_and(|f| (f.w, f.h) == (48, 48)) && s.icon(&u.name, false).is_none());
         }
-        assert!(s.icon("pterosaur", true).is_some_and(|f| (f.w, f.h) == (48, 48)) && s.icon("pterosaur", false).is_none());
+        assert_eq!(frog.size, 1);
+        assert!(frog.shot.is_empty() && frog.hit.is_empty());
+        // The game holds the last death frame. All the sparks must have disappeared by then.
+        for death in &frog.air_death {
+            let last = death.last().unwrap();
+            assert!((0..last.h).all(|y| (0..last.w).all(|x| s.pixel(last, x, y) == 0)));
+        }
         // The raptor's beam is three cross-sections and a two-frame spark; it flies no picture.
         assert_eq!((raptor.shot.len(), raptor.hit.len(), raptor.straight), (3, 2, None));
         // The ostrich's pellets leave its two wing tips by turns; the pterosaur's bolts its two

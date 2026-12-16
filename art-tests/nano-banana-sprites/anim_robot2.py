@@ -671,6 +671,10 @@ def bump_work() -> None:
 
 
 AUSE[("buggy", "work")].update({"south": "r4_bump", "north": "r3_bump"})
+# Henry, of the flier's melee drawn from text: "we'll need to rig it. E/W looks about right". So it's rigged on east's
+# move, the right arm sweeping its rotor round the front, and drawn by rig_robot2_flier_melee.py (Henry: "Yes, draw
+# it"), its clips in clips/flier_melee_rig.
+AUSE[("flier", "melee")] = {"*": "rig"}
 # Henry, of the walking form's siren: "no, I want to rethink that one, it's too boring. also blue stripes are randomly
 # appearing places. let's have it point its arms outward and its head and the top tires glow together". The top tyres
 # are the small ones on its forearms. The glow's bright blue is Claude's pick, the ranged attack's. The text names no

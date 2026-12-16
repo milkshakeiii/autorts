@@ -712,6 +712,13 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - Each picture pins the rest pose. Facing north there were no pins, so *Claude's reads* off its picture: seen from behind, the robot's right is on the viewer's right; its legs end in the big treaded tyres at the top corners, its arms hang from the pads at the body's sides to the smaller rotors at the bottom corners. While the arm swings its joints keep the shoulder's offset from the rig, so the arm keeps its length on the picture.
         - Facing south and north the picture and the rig are drawn 8 px further in, so the rotor stays inside the canvas as it winds back.
         - [`robot2_rig_flier_melee.gif`](../art-tests/nano-banana-sprites/previews/robot2_rig_flier_melee.gif) and [`.png`](../art-tests/nano-banana-sprites/previews/robot2_rig_flier_melee.png): the stick figures over the flier picture, the swinging arm blue facing south-east, east and north-east, where it's the near arm, and white facing south and north.
+      - **Henry:** "Yes, draw it". Drawn as the buggy's head-punch was, the action naming the right arm drawn back and swept round in front in a fast level arc and across, its rotor leading, a streak of blue light trailing it (15 generations, 1819 used). Now in [`robot2_flier_melee.gif`](../art-tests/nano-banana-sprites/previews/robot2_flier_melee.gif). *Claude's read:*
+        - In every facing only the one arm moves; the body, the legs and the other arm hold still, and nothing turns round.
+        - Facing south the arm swings out to the viewer's left and back, then sweeps down in front of the body and across, a blue streak behind its rotor for two frames; for one frame, crossing the body, it's blurred.
+        - Facing south-east it swings back out to the left, sweeps down round the front and across to the right, with a blue streak in four frames.
+        - Facing east it draws back, sweeps forward under the body with faint blue streaks, and up across to the far arm; a blue streak is still behind it in the last frame before the standing picture.
+        - Facing north-east it swings back and forward round the front, then goes behind the body for a frame as it crosses to the far side; no blue streak.
+        - Facing north it swings back toward the viewer and out to the right, then the sweep round the front is hidden behind the body, and the arm is back where it hangs from the fourth frame; no blue streak.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

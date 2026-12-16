@@ -518,6 +518,19 @@ def slide_ranged() -> None:
 
 
 AUSE[("buggy", "ranged")].update({"south": "r4_slide", "north": "r2_slide"})
+# Henry, of the buggy's special: "fine xcept north where the position of the siren is different from the others".
+# Facing south, south-east, east and north-east the dome pops up from the top of the rear box, on the blue stripe just
+# behind the head; facing north it came up on the head itself. Seen from behind, that spot is below the head, on the
+# stripe above the grille, nearest the viewer. So north is drawn twice more naming it: r2 and r3.
+ATEXT[("buggy", "special_r2_north")] = ATEXT[("buggy", "special_r3_north")] = (
+    "a small amber siren light pops up out of the top of the boxy rear of its body, on the blue stripe just behind its "
+    "head, the part nearest the viewer, flashes and spins a few times, then sinks back down out of sight")
+# Claude's read: both still light the head itself, with fiery glows. Claude's guess why: the text names the head. So
+# three more (r4 to r6) name the spot without it, and the red dome flashing amber that the other facings drew.
+ATEXT[("buggy", "special_r4_north")] = ATEXT[("buggy", "special_r5_north")] = ATEXT[("buggy", "special_r6_north")] = (
+    "a small siren light, a red dome that flashes amber, pops up out of the middle of the blue stripe across its back, "
+    "just above the rear grille, the part nearest the viewer, flashes and spins a few times, then sinks back down out "
+    "of sight")
 # Henry, of the walking form's siren: "no, I want to rethink that one, it's too boring. also blue stripes are randomly
 # appearing places. let's have it point its arms outward and its head and the top tires glow together". The top tyres
 # are the small ones on its forearms. The glow's bright blue is Claude's pick, the ranged attack's. The text names no

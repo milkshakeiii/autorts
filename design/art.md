@@ -633,6 +633,10 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - Facing south, the dome pops up at the back. In frames 3 and 4 all four tyres turn brown and the body washes bright yellow.
       - Facing north, the light comes up at the cockpit and bursts into a big orange fireball in frame 3, like an explosion. Then it spins with sparks for the rest.
       - Facing south, south-east and east, the last frame leaves a small red patch where the dome sank (11 to 23 px), so it pops off as the standing picture comes back.
+      - **Henry:** "fine xcept north where the position of the siren is different from the others". *Claude's read:* in the other facings the dome pops up from the top of the rear box, on the blue stripe just behind the head. Seen from behind, that spot is below the round head, on the stripe above the grille. Facing north it came up on the head itself.
+        - North is drawn five more times (5 generations, 1755 used). r2 and r3 name that spot by the head; r4 to r6 name it without the head (the middle of the stripe across its back, just above the rear grille), and the red dome flashing amber that the other facings drew.
+        - *Claude's read:* all five still light the head itself. r2 and r3 glow it with fiery washes; r4 spins red blades from it; r5 shoots orange streaks from it; r6 turns it into a red beacon with sweeping red beams. [`robot2_buggy_special_north_tries.png`](../art-tests/nano-banana-sprites/previews/robot2_buggy_special_north_tries.png).
+        - So more text is unlikely to move it. Asked Henry which way to fix it: south's dome put on north's standing picture by script, or a keyframe drawn with the dome up and animated to and from.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

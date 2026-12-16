@@ -696,6 +696,12 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - South r4 and north r3 burst their sparks from the nose; south r3 and north r4 tilt the buggy round. But none of the four goes forward: each slides sideways to the right, 10 to 16 px, and back. South r4 and north r3 are in [`robot2_buggy_work.gif`](../art-tests/nano-banana-sprites/previews/robot2_buggy_work.gif).
       - **Henry:** "Yeah, use a script. If we get that, I think this will work." *Claude's measure* (the shift that best lines each frame's tyres and outlines up with the standing picture's): south-east bumps forward up to 9 px at the third frame, north-east 14 at the fourth, east 6 at the second and then 4 behind where it started, each with its sparks flashing at the furthest point. South's and north's sparks flash at the fourth frame.
         - So `anim_robot2.py bump_work` takes out each of south's and north's frames' slide by that measure (south up to 15 px right, north 14), then moves the frame whole toward the nose by *Claude's numbers*, 1, 3, 5, 7, 5, 3, 1, 0 px: south-east's steps times 0.75, as the ranged's slide was east's, peaking with the sparks. No pixels are changed. Measured after: south goes straight down 7 px and back, north straight up 7 and back, nothing sideways.
+      - **Henry:** "It passes".
+    - **The buggy's death** (it breaks down: shudders, smoke puffing from it, a front wheel comes off and its body slumps down onto the ground; the first draw, from text): [`robot2_buggy_death.gif`](../art-tests/nano-banana-sprites/previews/robot2_buggy_death.gif). *Claude's read:*
+        - Every facing shudders, puffs white or grey smoke, loses its front wheels and slumps nose down, the wheels lying loose on the ground at the end.
+        - Facing south both front wheels come off and fall out to the sides, little stubs left where they were.
+        - Facing south-east both front wheels come off, one rolling away ahead; facing east and north-east one rolls away ahead of the nose.
+        - Facing north the buggy turns about a sixth of the way round toward the viewer's left as it slumps, a front wheel flying off to the upper right, and a ring of smoke is left in the air.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

@@ -644,6 +644,14 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - **Henry:** "the south facing one shines visible light on the rest of the buggy whereas none of the others have that featrure. we should eitehr remove the lighting from south or add it to all the others". Asked which: "Remove from south".
         - So south is painted the same way: its standing picture, held, with north-east's dome moved onto south's own dome (*Claude's measure*, the dome's red when fully up: south's x 68 to 75, rows 41 to 51; north-east's x 61 to 70, rows 45 to 56; moved 6 right and 5 up). Its body and tyres keep their colours, and the red patch in its last frame is gone.
         - The same measure put north's dome 1.5 px left of the head's middle, so it moves 1 px further right. Now in the GIF.
+      - **Henry:** "It passes".
+    - **The buggy's work** (welding: a small arm unfolds from its side holding a torch to the ground beside it, a white spark at its tip, then folds away; the first draw): [`robot2_buggy_work.gif`](../art-tests/nano-banana-sprites/previews/robot2_buggy_work.gif). *Claude's read:*
+      - Every facing unfolds a thin jointed arm, welds with a white spark at the ground, folds the arm back and ends on the standing picture.
+      - Facing south, the arm reaches out to the right of the picture, the buggy's left side, and the spark flares for four frames.
+      - Facing south-east, the arm drops under the body by the near front wheel, sparking at the ground for three frames.
+      - Facing east, only a short arm shows, under the body between the wheels, and its spark is small.
+      - Facing north-east, the arm reaches out to the lower right; the spark is a white ball, then a big starburst, then orange sparks that scatter.
+      - Facing north, the arm reaches out to the right, the buggy's right side. The body's left side bulges out a little at the shoulder while the arm is out.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

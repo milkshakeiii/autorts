@@ -15,10 +15,15 @@ The head's pin is not quite where those axes put it at rest (Claude's measure: 2
 north, which put the head among the front wheels there), so the head starts at its pin and the gap closes as it goes
 out, gone by the ground. The pole's two joints are spread evenly between the neck and the head, as the punch's.
 
-    python rig_robot2_buggy_weld.py sheet   # previews/robot2_rig_buggy_weld.png: the stick figures, still
-    python rig_robot2_buggy_weld.py gif     # previews/robot2_rig_buggy_weld.gif: moving, over the buggy picture
-    python rig_robot2_buggy_weld.py draw DIR..   # PixelLab draws the 8 frames per facing from the rig (3 generations each)
-    python rig_robot2_buggy_weld.py clip DIR..   # the drawn weld as anim_robot2.py's clips: clips/buggy_work_head
+Henry, of the drawn weld: "south and north look good. the other ones have the head phasing through the body". Facing
+south-east, east and north-east the head went out at the nose's height, through it. So those three have another path,
+"over" (Claude's numbers): the head rises straight up, goes forward high over the nose, and comes down onto the ground
+in front of it, the pole bent over the nose like a crane's arm while it welds; then back up over the nose and home.
+
+    python rig_robot2_buggy_weld.py sheet [over]   # previews/robot2_rig_buggy_weld[_over].png: the stick figures, still
+    python rig_robot2_buggy_weld.py gif [over]     # previews/robot2_rig_buggy_weld[_over].gif: moving, over the picture
+    python rig_robot2_buggy_weld.py draw DIR.. [over]   # PixelLab draws the 8 frames per facing (3 generations each)
+    python rig_robot2_buggy_weld.py clip DIR.. [over]   # the drawn weld as clips: clips/buggy_work_head[_over]
     python anim_robot2.py agif1 buggy work        # each facing's pick, these where AUSE picks "head"
 """
 from __future__ import annotations
@@ -51,17 +56,29 @@ PATH = [HEAD0, (20.0, 28.0), (34.0, 17.0), (42.0, 5.0), (43.5, 5.0), (42.0, 5.0)
 # (Claude's numbers, from report(): unmoved, the head comes within 7 px of the bottom facing south, 13 facing
 # south-east, 19 of the right edge facing east); the clips move them back.
 SHIFT = {"south": (0, 14), "south-east": (6, 10), "east": (8, 0)}
+# "over": the head straight up; forward, high over the front axle; down on the ground in front of the nose for three
+# frames, nudging as it welds; back up over the nose; home. The nose's top is about h 16 at the front axle, the front
+# wheels reach u 37, so the head stays at h 38 or more until it's past them.
+OVER_PATH = [HEAD0, (8.0, 42.0), (32.0, 40.0), (44.0, 6.0), (45.5, 5.0), (44.0, 6.0), (24.0, 42.0), HEAD0]
+# While it's on the ground the pole's joints bend it over the nose (u, h): up from the neck, over the front axle, then
+# down to the head; elsewhere they're spread evenly between the neck and the head.
+OVER_BEND = {k: ((16.0, 40.0), (OVER_PATH[k][0] - 6.0, 34.0)) for k in (3, 4, 5)}
+PATHS = {"": PATH, "over": OVER_PATH}
+BENDS: dict[str, dict[int, tuple]] = {"": {}, "over": OVER_BEND}
+OVER_DIRS = ("south-east", "east", "north-east")
 
 
-def skeleton(k: int) -> dict[str, tuple[str | None, float, float, float]]:
-    """The buggy in 3D at frame k: the head on PATH, the pole's joints between the neck and it."""
+def skeleton(k: int, tag: str = "") -> dict[str, tuple[str | None, float, float, float]]:
+    """The buggy in 3D at frame k: the head on its path, the pole's joints between the neck and it, or bent."""
     sk = {n: (PARENT[n], *v[1:]) for n, v in W.skeleton(FRAMES - 1).items()}
-    u, h = PATH[k]
+    u, h = PATHS[tag][k]
     sk["head"] = (PARENT["head"], u, 0.0, h)
     _, nu, nv, nh = sk["neck"]
+    bend = BENDS[tag].get(k)
     for i, n in enumerate(POLE, 1):
         t = i / 3
-        sk[n] = (PARENT[n], nu + (u - nu) * t, nv, nh + (h - nh) * t)
+        sk[n] = (PARENT[n], *((bend[i - 1][0], nv, bend[i - 1][1]) if bend else
+                              (nu + (u - nu) * t, nv, nh + (h - nh) * t)))
     return {n: sk[n] for n in PARENT}
 
 
@@ -71,21 +88,22 @@ def offsets(d: str) -> dict[str, tuple[float, float]]:
     return {n: (pinned[n][0] - proj[n][0], pinned[n][1] - proj[n][1]) for n in proj}
 
 
-def frame2d(d: str, k: int, off: dict | None = None) -> dict[str, tuple[float, float]]:
+def frame2d(d: str, k: int, off: dict | None = None, tag: str = "") -> dict[str, tuple[float, float]]:
     """Each joint on the picture at frame k: the buggy's where it's pinned, the head from its pin by the picture's
-    axes, the pole's joints spread evenly between the neck and the head."""
+    axes, the pole's joints spread evenly between the neck and the head, or bent by the same axes."""
     off = off or offsets(d)
-    pts = {n: (x + off[n][0], y + off[n][1]) for n, (x, y, _) in R.project(d, skeleton(k), W.camera(d)).items()}
+    pts = {n: (x + off[n][0], y + off[n][1]) for n, (x, y, _) in R.project(d, skeleton(k, tag), W.camera(d)).items()}
     (ax, ay), (fx, fy), _, per_h = WK.axes(d)
     at = lambda u, h: (ax + fx * (u - WK.FRONT[0]), ay + fy * (u - WK.FRONT[0]) - (h - WK.FRONT[1]) * per_h)
     pin, rest = W.pins(d, "wh")["head"], at(*HEAD0)
-    u, h = PATH[k]
-    w = 1 - min(max((u - HEAD0[0]) / (PATH[3][0] - HEAD0[0]), 0), 1)  # the pin's gap, closing as the head goes out
-    x, y = at(u, h)
-    pts["head"] = (x + (pin[0] - rest[0]) * w, y + (pin[1] - rest[1]) * w)
+    path = PATHS[tag]
+    gap = lambda u: 1 - min(max((u - HEAD0[0]) / (path[3][0] - HEAD0[0]), 0), 1)  # the pin's, closing going out
+    on = lambda u, h: (at(u, h)[0] + (pin[0] - rest[0]) * gap(u), at(u, h)[1] + (pin[1] - rest[1]) * gap(u))
+    pts["head"] = on(*path[k])
     (nx, ny), (hx, hy) = pts["neck"], pts["head"]
+    bend = BENDS[tag].get(k)
     for i, n in enumerate(POLE, 1):
-        pts[n] = (nx + (hx - nx) * i / 3, ny + (hy - ny) * i / 3)
+        pts[n] = on(*bend[i - 1]) if bend else (nx + (hx - nx) * i / 3, ny + (hy - ny) * i / 3)
     sx, sy = SHIFT.get(d, (0, 0))
     return {n: (x - sx, y - sy) for n, (x, y) in pts.items()}
 
@@ -94,12 +112,12 @@ def rig(d: str) -> list[dict]:
     return M.rig(d)
 
 
-def keypoints(d: str, k: int, off: dict | None = None) -> list[dict]:
-    pts = frame2d(d, k, off)
+def keypoints(d: str, k: int, off: dict | None = None, tag: str = "") -> list[dict]:
+    pts = frame2d(d, k, off, tag)
     z_of = {"near": 2, "mid": 1, "far": 0}
     a = math.radians(R.ANGLE[d] + W.camera(d)["turn"])
     fy, ly = math.sin(a), math.cos(a)
-    sk = skeleton(k)
+    sk = skeleton(k, tag)
     return [{"x": round(min(max(x / C, 0), 1), 4), "y": round(min(max(y / C, 0), 1), 4), "label": n,
              "z_index": z_of[M.side(d, n)],
              "depth": round(min(max(128 - 2.0 * (sk[n][1] * fy + sk[n][2] * ly), 0), 255), 1)}
@@ -114,23 +132,24 @@ def picture(d: str) -> Image.Image:
     return im
 
 
-def report(d: str) -> str:
+def report(d: str, tag: str = "") -> str:
     off = offsets(d)
-    at = [frame2d(d, k, off) for k in range(FRAMES)]
+    at = [frame2d(d, k, off, tag) for k in range(FRAMES)]
     head = [tuple(round(v) for v in f["head"]) for f in at]
     return f"{d}: head {head}, picture {picture(d).getbbox()}"
 
 
-def sheet(scale: int = 2) -> Path:
+def sheet(tag: str = "", scale: int = 2) -> Path:
     """The stick figures, still: frames 1 and 8 over the buggy picture, 2 to 7 over it faint."""
     font = ImageFont.truetype("arial.ttf", 20)
+    dirs = OVER_DIRS if tag == "over" else DIRS5
     rows = []
-    for d in DIRS5:
+    for d in dirs:
         off = offsets(d)
         faint = W.faint(picture(d), 0.35)
-        rows.append([M.draw(picture(d) if k in (0, FRAMES - 1) else faint, d, keypoints(d, k, off), scale)
+        rows.append([M.draw(picture(d) if k in (0, FRAMES - 1) else faint, d, keypoints(d, k, off, tag), scale)
                      for k in range(FRAMES)])
-        print(report(d))
+        print(report(d, tag))
     w, h = rows[0][0].size
     top = 64
     out = Image.new("RGBA", (w * FRAMES, top + h * len(rows)), (30, 30, 30, 255))
@@ -141,37 +160,39 @@ def sheet(scale: int = 2) -> Path:
     for i, row in enumerate(rows):
         for k, im in enumerate(row):
             out.alpha_composite(im, (k * w, top + i * h))
-        dr.text((8, top + i * h + 4), DIRS5[i], fill="yellow", font=font)
-    p = HERE / "previews" / "robot2_rig_buggy_weld.png"
+        dr.text((8, top + i * h + 4), dirs[i], fill="yellow", font=font)
+    p = HERE / "previews" / f"robot2_rig_buggy_weld{'_' + tag if tag else ''}.png"
     out.save(p)
     print(p, out.size)
     return p
 
 
-def gif(scale: int = 2, hold: int = 4) -> Path:
-    """The stick figures moving in the five drawn facings over the buggy picture, faint, at 10 fps as the attacks play;
+def gif(tag: str = "", scale: int = 2, hold: int = 4) -> Path:
+    """The stick figures moving in the drawn facings over the buggy picture, faint, at 10 fps as the attacks play;
     the west side will be the east side's drawings mirrored, so it isn't shown."""
     import check as ck
     font = ImageFont.truetype("arial.ttf", 16)
+    dirs = OVER_DIRS if tag == "over" else DIRS5
     cells = {}
-    for d in DIRS5:
+    for d in dirs:
         off = offsets(d)
         faint = W.faint(picture(d), 0.5)
-        fr = [M.draw(faint, d, keypoints(d, k, off), scale) for k in range(FRAMES)]
+        fr = [M.draw(faint, d, keypoints(d, k, off, tag), scale) for k in range(FRAMES)]
         cells[d] = [fr[0]] * hold + fr[1:] + [fr[-1]] * hold
     w, h = next(iter(cells.values()))[0].size
     out = []
-    for t in range(len(cells["south"])):
-        im = Image.new("RGB", (len(DIRS5) * w, h + 22 + 26), (30, 30, 30))
+    for t in range(len(cells[dirs[0]])):
+        im = Image.new("RGB", (max(len(dirs), 4) * w, h + 22 + 26), (30, 30, 30))
         dr = ImageDraw.Draw(im)
-        dr.text((6, 4), "2x2 robot, buggy form, work: its head goes out on its pole (orange) and welds on the ground in "
-                "front of it, the rig over the buggy picture, 10 fps", fill="white", font=font)
-        for i, d in enumerate(DIRS5):
+        dr.text((6, 4), "2x2 robot, buggy form, work: its head goes " + ("up on its pole (orange), over its nose and "
+                "down" if tag == "over" else "out on its pole (orange)") + " to weld on the ground in front of it, the "
+                "rig over the buggy picture, 10 fps", fill="white", font=font)
+        for i, d in enumerate(dirs):
             x0, y0 = i * w, 26
             dr.text((x0 + 4, y0 + 2), d, fill=(200, 200, 160), font=font)
             im.paste(cells[d][t].convert("RGB"), (x0, y0 + 22))
         out.append(im)
-    p = HERE / "previews" / "robot2_rig_buggy_weld.gif"
+    p = HERE / "previews" / f"robot2_rig_buggy_weld{'_' + tag if tag else ''}.gif"
     ck.save_gif(out, p, 100)
     print(p, out[0].size, len(out), "frames")
     return p
@@ -185,8 +206,15 @@ ACTION = ("welds with its head: its small round head goes out forward, the way t
           "metal pole, dips down to the ground in front of it and welds there, a bright white spark flickering where "
           "it touches the ground, then pulls back up into its place; the buggy itself stays still, all four wheels on "
           "the ground")
+# Henry, of that: "the other ones have the head phasing through the body". The "over" text says the head goes up and
+# over the nose, the pole bending over it.
+ACTIONS = {"": ACTION, "over": (
+    "welds with its head: its small round head rises straight up on a thin metal pole, reaches forward high over the "
+    "front of the buggy and comes down onto the ground in front of it, the pole bent over the nose like a crane's "
+    "arm, and welds there, a bright white spark flickering where it touches the ground, then lifts back up over the "
+    "nose and settles into its place; the buggy itself stays still, all four wheels on the ground")}
 CLIP = A.CLIPS / "buggy_work_head"  # anim_robot2.py's clips: <facing>/<k>.png on the attacks' canvas, start left out
-SEED_TAG: dict[str, int] = {}
+SEED_TAG: dict[str, int] = {"over": 1}
 
 
 def draw_rig(directions: list[str], tag: str = "") -> None:
@@ -200,9 +228,9 @@ def draw_rig(directions: list[str], tag: str = "") -> None:
         first = OUT / tag / d / "first_frame.png"
         first.parent.mkdir(parents=True, exist_ok=True)
         picture(d).save(first)
-        body = {"description": DESC, "action": ACTION, "direction": d, "view": "high top-down",
-                "first_frame": pl.b64(first), "first_frame_keypoints": keypoints(d, 0, off), "rig": rig(d),
-                "keypoints": [keypoints(d, k, off) for k in range(FRAMES)], "template_id": "mannequin",
+        body = {"description": DESC, "action": ACTIONS[tag], "direction": d, "view": "high top-down",
+                "first_frame": pl.b64(first), "first_frame_keypoints": keypoints(d, 0, off, tag), "rig": rig(d),
+                "keypoints": [keypoints(d, k, off, tag) for k in range(FRAMES)], "template_id": "mannequin",
                 "seed": SEED_TAG.get(tag, 1), "no_background": True}
         (OUT / tag / d / "request.json").write_text(json.dumps({k: v for k, v in body.items() if k != "first_frame"},
                                                          indent=1))
@@ -246,15 +274,17 @@ def to_clip(d: str, tag: str = "") -> Path:
 
 if __name__ == "__main__":
     cmd = sys.argv[1]
+    tags = [a for a in sys.argv[2:] if a in SEED_TAG]
+    dirs_ = [a for a in sys.argv[2:] if a not in tags]
+    tag_ = (tags or [""])[0]
     if cmd == "sheet":
-        sheet()
+        sheet(tag_)
     elif cmd == "gif":
-        gif()
+        gif(tag_)
     elif cmd == "draw":
-        tags = [a for a in sys.argv[2:] if a in SEED_TAG]
-        draw_rig([a for a in sys.argv[2:] if a not in tags] or list(DIRS5), *tags[:1])
+        draw_rig(dirs_ or list(OVER_DIRS if tag_ else DIRS5), tag_)
     elif cmd == "clip":
-        for d_ in sys.argv[2:] or list(DIRS5):
-            to_clip(d_)
+        for d_ in dirs_ or list(OVER_DIRS if tag_ else DIRS5):
+            to_clip(d_, tag_)
     else:
         raise SystemExit(__doc__)

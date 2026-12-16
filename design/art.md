@@ -681,6 +681,9 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - Facing east, the head goes out ahead of the nose a little below its top, sparking for two frames about level with the front wheel's hub.
         - Facing north-east, the head first rises above the body, then goes out along the top to past the nose, with a small dusty spark for one frame.
         - Facing north, the head goes out past the front wheels, a white spark above it for one frame.
+      - **Henry:** "south and north look good.  the other ones have the head phasing through the body". *Claude's read:* facing south-east, east and north-east the head went out at the nose's own height, so it passed through the nose; a straight pole from the neck to the ground in front would too.
+        - **The "over" rig** for those three: *Claude's numbers:* the head rises straight up, goes forward high over the front axle, comes down onto the ground in front of the nose for three frames, then goes back up over the nose and home. It stays 38 or more high (3D) until it's past the front wheels, the nose's top being about 16. While the head is on the ground the pole bends over the nose like a crane's arm: up from the neck, over the front axle, then down to the head. The action text says so. South and north keep their drawn frames.
+        - [`robot2_rig_buggy_weld_over.gif`](../art-tests/nano-banana-sprites/previews/robot2_rig_buggy_weld_over.gif) and [`.png`](../art-tests/nano-banana-sprites/previews/robot2_rig_buggy_weld_over.png).
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

@@ -641,6 +641,9 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - *Claude's choice:* north-east's dome rather than south's, which was offered. South's two flash frames wash the body yellow round the dome, and its last frame leaves a red patch. North-east's leaves the body as it is and is gone by the last frame.
         - The dome is what differs from north-east's standing picture round it, less north-east's own stripe blue. It's moved so its socket's bottom edge sits on the bottom of the blue band below the head (*Claude's measure:* north-east's dome x 62 to 71, socket bottom row 58; north's band x 58 to 84, rows 74 to 77, centred on x 71, as the head is). Seen from behind, the dome rises in front of the head's lower half.
         - It pops up, goes red, orange, yellow, orange and red on the same frames as north-east's, and is gone in the last frame. Now in the GIF.
+      - **Henry:** "the south facing one shines visible light on the rest of the buggy whereas none of the others have that featrure. we should eitehr remove the lighting from south or add it to all the others". Asked which: "Remove from south".
+        - So south is painted the same way: its standing picture, held, with north-east's dome moved onto south's own dome (*Claude's measure*, the dome's red when fully up: south's x 68 to 75, rows 41 to 51; north-east's x 61 to 70, rows 45 to 56; moved 6 right and 5 up). Its body and tyres keep their colours, and the red patch in its last frame is gone.
+        - The same measure put north's dome 1.5 px left of the head's middle, so it moves 1 px further right. Now in the GIF.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

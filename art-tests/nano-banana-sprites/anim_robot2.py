@@ -539,22 +539,27 @@ ATEXT[("buggy", "special_r4_north")] = ATEXT[("buggy", "special_r5_north")] = AT
 # sits on the bottom of the blue band below the head (Claude's measure: north-east's dome x 62 to 71, socket bottom
 # row 58; north's band x 58 to 84, rows 74 to 77, centred on x 71, as the head is).
 SIREN_BOX = (60, 40, 76, 62)  # north-east's dome, x0, y0, x1, y1
-SIREN_SHIFT = (4, 19)
+# Henry, of it: "the south facing one shines visible light on the rest of the buggy whereas none of the others have that
+# featrure. we should eitehr remove the lighting from south or add it to all the others"; asked which: "Remove from
+# south". So south is painted the same way, the dome moved onto south's own dome (Claude's measure, the dome's red when
+# fully up: south's x 68 to 75, rows 41 to 51; north-east's x 61 to 70, rows 45 to 56). The same measure put north's
+# 1.5 px left of the head's middle, so it moves 1 px further right.
+SIREN_SHIFT = {"north": (5, 19), "south": (6, -5)}
 
 
-def paint_siren() -> Path:
-    """clips/buggy_special_paint/north: north's standing picture with north-east's dome, frames 0 to 6 (it is gone in
-    7). The dome is what differs from north-east's standing picture inside SIREN_BOX, its biggest piece, holes and
-    notches closed, less any of north-east's stripe blue."""
+def paint_siren(d: str) -> Path:
+    """clips/buggy_special_paint/<d>: d's standing picture with north-east's dome, frames 0 to 6 (it is gone in 7).
+    The dome is what differs from north-east's standing picture inside SIREN_BOX, its biggest piece, holes and notches
+    closed, less any of north-east's stripe blue."""
     from scipy import ndimage as nd
     ne = np.asarray(Image.open(act_canvas("buggy", "north-east")).convert("RGBA")).astype(int)
-    north = np.asarray(Image.open(act_canvas("buggy", "north")).convert("RGBA"))
-    out = CLIPS / "buggy_special_paint" / "north"
+    base = np.asarray(Image.open(act_canvas("buggy", d)).convert("RGBA"))
+    out = CLIPS / "buggy_special_paint" / d
     out.mkdir(parents=True, exist_ok=True)
     x0, y0, x1, y1 = SIREN_BOX
-    dx, dy = SIREN_SHIFT
+    dx, dy = SIREN_SHIFT[d]
     for k in range(8):
-        a = north.copy()
+        a = base.copy()
         if k < 7:
             f = np.asarray(Image.open(CLIPS / "buggy_special" / "north-east" / f"{k}.png").convert("RGBA"))
             diff = (np.abs(f[..., :3].astype(int) - ne[..., :3]).sum(-1) > 60) | ((f[..., 3] > 128) != (ne[..., 3] > 128))
@@ -567,12 +572,12 @@ def paint_siren() -> Path:
             m &= ~((fi[..., 2] > fi[..., 0] + 40) & (fi.sum(-1) > 240))  # north-east's own stripe blue stays
             ys, xs = np.nonzero(m)
             a[ys + dy, xs + dx] = f[ys, xs]
-            print(k, int(m.sum()), "px")
+            print(d, k, int(m.sum()), "px")
         Image.fromarray(a).save(out / f"{k}.png")
     return out
 
 
-AUSE[("buggy", "special")] = {"*": "", "north": "paint"}
+AUSE[("buggy", "special")] = {"*": "", "north": "paint", "south": "paint"}
 # Henry, of the walking form's siren: "no, I want to rethink that one, it's too boring. also blue stripes are randomly
 # appearing places. let's have it point its arms outward and its head and the top tires glow together". The top tyres
 # are the small ones on its forearms. The glow's bright blue is Claude's pick, the ranged attack's. The text names no
@@ -1002,7 +1007,8 @@ if __name__ == "__main__":
     elif cmd == "slide_ranged":
         slide_ranged()
     elif cmd == "paint_siren":
-        paint_siren()
+        for d in SIREN_SHIFT:
+            paint_siren(d)
     elif cmd == "glow_gif":
         glow_gif()
     elif cmd == "agif":

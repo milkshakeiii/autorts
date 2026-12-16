@@ -616,6 +616,11 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - Facing south-east the head vanishes for a frame as it pulls back (frame 5), leaving only the pole's socket. Redrawn with another seed (r2), its head fades to a ghost at the same frame.
         - So south-east uses the first draw with that frame left out and its last frame held (`rig_robot2_buggy_melee.py cut`), so it keeps seven frames like the others; its head pulls back in one frame instead of two. No pixels are changed.
         - Now in [`robot2_buggy_melee.gif`](../art-tests/nano-banana-sprites/previews/robot2_buggy_melee.gif).
+      - **Henry:** "It passes".
+    - **The buggy's ranged** (each facing's pick above, the glow as drawn, cyan): [`robot2_buggy_ranged.gif`](../art-tests/nano-banana-sprites/previews/robot2_buggy_ranged.gif). *Claude's read:*
+      - Facing south-east, east and north-east, all four tyres and the stripe glow cyan together for five or six frames, then go back to black and blue; the top of the roll cage lights cyan too.
+      - Facing south, the stripe and the body's rim light blue, then cyan, then the big back tyres glow for three frames, flicking between cyan and a darker blue. The small front wheels never glow.
+      - Facing north, all four tyres and the stripe glow from the second frame to the last, flicking to a darker blue in frames 4 and 6. It never fades: the last frame still glows, so it snaps back to black tyres when the standing picture comes back.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

@@ -743,6 +743,11 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - Facing south-east it bursts yellow with sparks twice, and leaves a small brown stub on the head in the last frame. Facing north it leaves a small yellow dome there.
       - Facing south, orange streaks like flames spread over its shoulders and down its body in four frames, and the last frame still has the red dome and a streak, so they pop off as the standing picture comes back.
       - Facing north-east, a blue stripe shows across the body in every frame, though its standing picture has none there, as in the ranged's first draw.
+      - **Henry:** "E and N pass. NE got a hallucinated stripe and S and SE got little fan blades and little sparks that we don't want". *Claude's guess why:* the text's "spins" draws the blades and "flashes" the sparks, and the subject sent with every draw names the chest stripe, as in the ranged. Each drawn twice more (r2, r3; 6 generations, 1849 used):
+        - North-east with the same text and the subject leaving the stripe out, as the ranged's was.
+        - South and south-east with a text that says only that a small round dome on top of its head blinks on and off, glowing amber and then dark red, naming neither spinning nor flashing. The head is where every facing drew it.
+        - *Claude's picks:* south r3, whose dome pops up and blinks amber and dark red, then sinks, with no blades or sparks; r2's dome pops in and out, never lit. South-east r3, the same, though its amber is dimmer than the others'; r2 throws yellow spark lines all round. North-east r2: no stripe, its dome blinking red and amber and gone by the last frame; r3's is still up in the last frame.
+        - Now in [`robot2_flier_special.gif`](../art-tests/nano-banana-sprites/previews/robot2_flier_special.gif).
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

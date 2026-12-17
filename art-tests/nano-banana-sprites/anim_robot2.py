@@ -845,6 +845,25 @@ def rise_ranged() -> None:
 
 
 AUSE[("flier", "ranged")].update({"south": "r4_rise", "north-east": "r8_rise"})
+# Henry, of the flier's special (the siren, first drawn from text): "E and N pass. NE got a hallucinated stripe and S
+# and SE got little fan blades and little sparks that we don't want". Claude's guess why: the text's "spins" draws
+# the blades and "flashes" the sparks, and the subject sent with every draw names the chest stripe, as in the ranged.
+# So north-east is drawn twice more with the same text and the subject leaving the stripe out, as the ranged's r8 was;
+# south and south-east twice more with a text that says only that the dome blinks, a plain light, naming neither
+# spinning nor flashing, nor what shouldn't appear (naming a stripe put one there). The light is on the head, where
+# every facing drew it (r2, r3).
+_SIREN_BLINK = ("a small amber siren light pops up out of the top of its head, a little round dome that blinks on and "
+                "off a few times, glowing amber and then dark red, then sinks back down out of sight")
+for _t in ("r2", "r3"):
+    ASUBJECT[("flier", f"special_{_t}_north-east")] = FL_NO_STRIPE
+    for _d in ("south", "south-east"):
+        ATEXT[("flier", f"special_{_t}_{_d}")] = _SIREN_BLINK
+AUSE[("flier", "special")] = {"*": ""}
+# Claude's picks: south r3, whose dome pops up and blinks amber and dark red, then sinks, with no blades or sparks (r2's
+# dome pops in and out, never lit, and the arms shift in one frame); south-east r3, the same, though its amber is
+# dimmer (r2 throws yellow spark lines all round); north-east r2, no stripe, its dome blinking red and amber and gone
+# by the last frame (r3's is still up in the last frame).
+AUSE[("flier", "special")].update({"south": "r3", "south-east": "r3", "north-east": "r2"})
 ATEXT[("walking", "death_r10_north")] = ATEXT[("walking", "death_r11_north")] = (
     "breaks down: it shudders, smoke puffing from its joints, its arms go limp and it tips over sideways to the left of "
     "the picture, landing on its side and lying across the picture, still and broken")

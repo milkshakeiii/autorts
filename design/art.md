@@ -750,6 +750,13 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - Now in [`robot2_flier_special.gif`](../art-tests/nano-banana-sprites/previews/robot2_flier_special.gif).
       - **Henry:** "unify the up-and-down movement and then it should be good". *Claude's measure*, the body's shift from the standing picture: facing south-east it rises 0, 1, 2, 2, 2, 1, 1 and 0 px and comes back down, facing north up to 1 px, and facing south, east and north-east it doesn't move.
         - *Claude's choice:* every facing rises as south-east does, as the ranged's do, since Henry asked for movement there. So each facing's frames are moved whole up by what makes its body rise as south-east's does (`anim_robot2.py rise_special`); south-east isn't moved. No pixels are changed. Measured after: every facing's body rises 0, 1, 2, 2, 2, 1, 1 and 0 px. Now in [`robot2_flier_special.gif`](../art-tests/nano-banana-sprites/previews/robot2_flier_special.gif).
+      - **Henry:** "It passes".
+    - **The flier's work** (welding: it reaches one arm down and holds a small torch to the ground below it, a white spark flickering at the tip, then lifts the arm back; the first draw, from text): [`robot2_flier_work.gif`](../art-tests/nano-banana-sprites/previews/robot2_flier_work.gif), played twice. *Claude's read:*
+      - Facing south and south-east, one arm bends down with a small blue torch in its hand, a white spark bursts at the tip for two frames and scatters, and the arm comes back; the body holds still.
+      - Facing east, the body tips over onto its side as the near arm stretches far down to the torch, and comes back upright in the last frame.
+      - Facing north-east, the reaching arm and its rotor turn cyan in four frames, as if lit.
+      - Facing north, it turns round to face the viewer for five frames, its face and the blue chest stripe showing, welds, and turns back.
+      - In every facing the spark is in the air under the arm, not at the ground: the flier hovers 24 px up, higher than its arm reaches.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

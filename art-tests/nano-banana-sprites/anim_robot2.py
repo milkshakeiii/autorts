@@ -864,6 +864,35 @@ AUSE[("flier", "special")] = {"*": ""}
 # dimmer (r2 throws yellow spark lines all round); north-east r2, no stripe, its dome blinking red and amber and gone
 # by the last frame (r3's is still up in the last frame).
 AUSE[("flier", "special")].update({"south": "r3", "south-east": "r3", "north-east": "r2"})
+# Henry, of those: "unify the up-and-down movement and then it should be good". Claude's measure, the body's shift
+# from the standing picture in each frame: facing south-east (r3) it rises 0, 1, 2, 2, 2, 1, 1 and 0 px and comes
+# back down; facing north 0, 0, 1, 1, 1, 1, 0, 0; facing south, east and north-east it doesn't move. Claude's choice:
+# every facing rises as south-east does, as the ranged's do (Henry asked for movement there). So each facing's frames
+# are moved whole by script up by what makes its body's rise south-east's (SPECIAL_RISE): south-east isn't moved. No
+# pixels are changed: <tag>_rise.
+SPECIAL_RISE = [0, 1, 2, 2, 2, 1, 1, 0]
+_SPECIAL_SRC = {d: AUSE[("flier", "special")].get(d, AUSE[("flier", "special")]["*"])
+                for d in ("south", "south-east", "east", "north-east", "north")}
+
+
+def rise_special() -> None:
+    """clips/flier_special[_tag]_rise/<d>: each facing's picked frames moved whole up so that its body rises by
+    SPECIAL_RISE, measured against the standing picture."""
+    for d, tag in _SPECIAL_SRC.items():
+        src = CLIPS / ("flier_special" + (f"_{tag}" if tag else "")) / d
+        out = CLIPS / ("flier_special" + (f"_{tag}" if tag else "") + "_rise") / d
+        out.mkdir(parents=True, exist_ok=True)
+        st = np.asarray(Image.open(act_canvas("flier", d)).convert("RGBA"))
+        moved = []
+        for k, p_ in enumerate(sorted(src.glob("*.png"), key=lambda q: int(q.stem))):
+            a = np.asarray(Image.open(p_).convert("RGBA"))
+            oy = -SPECIAL_RISE[k] - _body_shift(a, st, 8)[1]
+            moved.append(oy)
+            Image.fromarray(_move(a, 0, oy)).save(out / p_.name)
+        print(d, tag or "-", "moved", moved)
+
+
+AUSE[("flier", "special")] = {d: (f"{t_}_rise" if t_ else "rise") for d, t_ in _SPECIAL_SRC.items()}
 ATEXT[("walking", "death_r10_north")] = ATEXT[("walking", "death_r11_north")] = (
     "breaks down: it shudders, smoke puffing from its joints, its arms go limp and it tips over sideways to the left of "
     "the picture, landing on its side and lying across the picture, still and broken")
@@ -1197,6 +1226,8 @@ if __name__ == "__main__":
         bump_work()
     elif cmd == "rise_ranged":
         rise_ranged()
+    elif cmd == "rise_special":
+        rise_special()
     elif cmd == "paint_siren":
         for d in SIREN_SHIFT:
             paint_siren(d)

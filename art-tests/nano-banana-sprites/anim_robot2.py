@@ -825,6 +825,26 @@ for _t in ("r8", "r9"):
 # Claude's pick: r8, whose rotors glow cyan, steady, from the first frame to the seventh, its body plain yellow with no
 # band, then go out in the last; r9's glow swells into big rings and shrinks back twice.
 AUSE[("flier", "ranged")]["north-east"] = "r8"
+# Henry, of those: "S and NE just need a tiny bit of movement and it should be good. you can probably just do that with
+# a straightforward scipted edit". Claude's measure: facing south-east the whole flier rises 1, 2, 3, 3, 2, 2, 1 and 0
+# px over the clip's frames and comes back down, facing north 1, 1, 2, 2, 2, 1, 1, 0, and facing east it shifts 1 px
+# and moves its limbs a little; facing south and north-east it doesn't move at all. So south's and north-east's frames
+# are moved whole by script, up by south-east's steps (RISE). No pixels are changed: r4_rise and r8_rise.
+RISE = [1, 2, 3, 3, 2, 2, 1, 0]
+
+
+def rise_ranged() -> None:
+    """clips/flier_ranged_r4_rise/south and _r8_rise/north-east: the picked frames moved whole up by RISE."""
+    for d, tag in (("south", "r4"), ("north-east", "r8")):
+        src = CLIPS / f"flier_ranged_{tag}" / d
+        out = CLIPS / f"flier_ranged_{tag}_rise" / d
+        out.mkdir(parents=True, exist_ok=True)
+        for k, p_ in enumerate(sorted(src.glob("*.png"), key=lambda q: int(q.stem))):
+            Image.fromarray(_move(np.asarray(Image.open(p_).convert("RGBA")), 0, -RISE[k])).save(out / p_.name)
+        print(d, tag, "risen", RISE)
+
+
+AUSE[("flier", "ranged")].update({"south": "r4_rise", "north-east": "r8_rise"})
 ATEXT[("walking", "death_r10_north")] = ATEXT[("walking", "death_r11_north")] = (
     "breaks down: it shudders, smoke puffing from its joints, its arms go limp and it tips over sideways to the left of "
     "the picture, landing on its side and lying across the picture, still and broken")
@@ -1156,6 +1176,8 @@ if __name__ == "__main__":
         slide_ranged()
     elif cmd == "bump_work":
         bump_work()
+    elif cmd == "rise_ranged":
+        rise_ranged()
     elif cmd == "paint_siren":
         for d in SIREN_SHIFT:
             paint_siren(d)

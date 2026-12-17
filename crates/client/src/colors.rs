@@ -24,6 +24,25 @@ pub const TEAM: [(&str, [u8; 3]); 8] = [
     ("yellow", [228, 212, 44]),
 ];
 
+/// A team's light has six fixed shades, independent of the ordinary band and both skins.
+/// The same values color the mask previews, the atlas and both sides in a match.
+pub(crate) const GLOW_LEN: usize = 6;
+
+/// Look up a chosen team's glow. With no matching team, previews keep the original light.
+pub(crate) fn team_glow(team: [u8; 3]) -> Option<[[u8; 3]; GLOW_LEN]> {
+    use std::collections::BTreeMap;
+    use std::sync::LazyLock;
+
+    static RAMPS: LazyLock<BTreeMap<String, [u32; GLOW_LEN]>> = LazyLock::new(|| {
+        toml::from_str(include_str!("../../../art/team-glow.toml")).expect("valid team glow colors")
+    });
+    let &(name, _) = TEAM.iter().find(|(_, rgb)| *rgb == team)?;
+    Some(RAMPS.get(name)?.map(|rgb| {
+        let [_, r, g, b] = rgb.to_be_bytes();
+        [r, g, b]
+    }))
+}
+
 /// Unit skins: a main color and its shade.
 pub const SKINS: [(&str, [u8; 3], [u8; 3]); 8] = [
     ("natural", [204, 160, 120], [150, 108, 76]),
@@ -76,6 +95,15 @@ pub fn skin_rgb(name: Option<&str>) -> Option<[u8; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blue_light_reaches_cyan_without_changing_the_team_band() {
+        let blue = TEAM[team_of(Some("blue"))].1;
+        let glow = team_glow(blue).unwrap();
+        assert_eq!(glow[3], [0x22, 0xfc, 0xfc]);
+        assert_eq!(glow[5], [0xe0, 0xff, 0xfe]);
+        assert_eq!(shade(blue, 1.0, 1.7), blue);
+    }
 
     #[test]
     fn a_color_is_shaded_as_the_sprite_was_drawn() {

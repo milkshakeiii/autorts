@@ -1,0 +1,58 @@
+# 2x2 robot, buggy form.
+name = "robot2_buggy"
+set = "robots"
+form = "ground"
+size = 2
+radius = 26
+sheet = "robot2_buggy.png"
+mask = "robot2_buggy.mask.png"
+icon = "robot2_buggy.icon.png"
+icon_mask = "robot2_buggy.icon.mask.png"
+fit_icon = true
+cell = [143, 133]
+point = [71, 104]
+facings = ["S", "SE", "E", "NE", "N"]
+mirror_west = true
+
+[stand]
+row = 0
+frames = 1
+play = "still"
+
+[walk]
+row = 5
+frames = 8
+play = "distance"
+stride = { S = 6.00, SE = 6.00, E = 6.00, NE = 6.00, N = 6.00 }
+
+[melee]
+row = 10
+frames = 7
+play = "once"
+fps = 10
+strike = 1
+
+[ranged]
+row = 15
+frames = 8
+play = "once"
+fps = 10
+launch = 3
+
+[special]
+row = 20
+frames = 8
+play = "once"
+fps = 10
+
+[work]
+row = 25
+frames = 8
+play = "loop"
+fps = 10
+
+[death]
+row = 30
+frames = 8
+play = "once"
+fps = 10

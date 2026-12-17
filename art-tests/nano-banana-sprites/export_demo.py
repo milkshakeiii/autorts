@@ -55,10 +55,9 @@ DIRV = {"east": (1, 0), "south": (0, 1), "north": (0, -1), "south-east": (1, 1),
 # The second side uses recolour.py's red for its team band.
 RED = (0xD0, 0x20, 0x20)
 # Cut each set from its own pixels so large units cannot crowd out smaller ones.
-# Each side gets 64 entries for team, main and second colours. The remaining 32
-# are shared by both sides for unmarked pixels. The amphibians use 17 shades.
-SHARES = {"beetles": {1: 7, 2: 12, 3: 8}, "dinosaurs": {1: 4, 2: 10, 3: 6},
-          "amphibians": {1: 3, 2: 8, 3: 6}}
+# Per side, 62 ordinary shades and six team lights leave 24 unmarked colours.
+SHARES = {"beetles": {1: 4, 2: 8, 3: 6}, "dinosaurs": {1: 3, 2: 6, 3: 5},
+          "amphibians": {1: 3, 2: 6, 3: 6}, "robots": {1: 4, 2: 6, 3: 5}}
 REGION_N = {r: (name, sum(s[r] for s in SHARES.values()))
             for r, name in [(1, "team"), (2, "main"), (3, "second")]}
 SIDES = 2
@@ -157,7 +156,8 @@ UNITS.update(raptor=dict(SHEET_ONLY["raptor"], speed=36), ostrich=dict(SHEET_ONL
              pterosaur=dict(SHEET_ONLY["pterosaur"], speed=0, fly_speed=60),
              triceratops=dict(size=3, speed=36), sauropod=dict(size=4, speed=20),
              toad=dict(size=1, speed=24), axolotl=dict(size=1, speed=24), bullfrog=dict(size=2, speed=48),
-             treefrog=dict(size=1, speed=0, fly_speed=60), salamander=dict(size=2, speed=48))
+             treefrog=dict(size=1, speed=0, fly_speed=60), salamander=dict(size=2, speed=48),
+             robot2=dict(size=2, speed=84, fly_speed=60), robot2_buggy=dict(size=2, speed=72))
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
@@ -779,14 +779,22 @@ def main() -> None:
     # colours shade (the client's colors::shade, from each entry's luminance against its region's
     # mean); and the rest for everything else, kept as drawn.
     n_col = 256 - FIRST_INDEX
-    n_side = sum(n for _, n in REGION_N.values())
-    n_main = n_col - SIDES * n_side
     region_of = {id(f): marked[id(f)] if id(f) in marked else team_mask(f).astype(np.uint8)
                  for (_, _, _, _, f, _, _, _) in frames}
+    # Only reserve light entries for an atlas that uses them. No skin set owns these shades.
+    highest = max(int(mask.max()) for mask in region_of.values())
+    if highest >= len(sheets.REGIONS):
+        raise ValueError(f"unknown mask index {highest}")
+    glow_n = len(sheets.GLOW["blue"]) if highest >= sheets.GLOW_FIRST else 0
+    n_side = sum(n for _, n in REGION_N.values()) + glow_n
+    n_main = n_col - SIDES * n_side
+    if n_main < 1:
+        raise ValueError("sprite colour regions leave no palette entries for unmarked pixels")
 
     def median_cut(px: np.ndarray, n: int) -> np.ndarray:
         sample = Image.fromarray(px.reshape(-1, 1, 3).astype(np.uint8), "RGB")
-        q = sample.quantize(colors=n, method=Image.Quantize.MEDIANCUT)
+        # Refine the cut around actual pixels. Nearby dark entries otherwise crowd out midtones.
+        q = sample.quantize(colors=n, method=Image.Quantize.MEDIANCUT, kmeans=1)
         used = len(q.getcolors(n) or [])
         p = np.array(q.getpalette()[: 3 * n], dtype=np.int32).reshape(-1, 3)[: max(used, 1)]
         return np.concatenate([p, np.repeat(p[-1:], n - len(p), 0)]) if len(p) < n else p
@@ -801,7 +809,13 @@ def main() -> None:
         return sheets.SET_OF.get(unit, "beetles")
 
     lum = np.array([0.299, 0.587, 0.114])
-    main = median_cut(pixels(0), n_main)
+    # The permanent colours include millions of outline and tyre pixels but only brief sparks,
+    # flames and sirens. Sample each RGB in proportion to the square root of its frequency.
+    fixed = pixels(0).astype(np.uint32)
+    rgb, counts = np.unique((fixed[:, 0] << 16) | (fixed[:, 1] << 8) | fixed[:, 2], return_counts=True)
+    colours = np.stack((rgb >> 16, rgb >> 8, rgb), axis=1).astype(np.uint8)
+    main = median_cut(np.repeat(colours, np.ceil(np.sqrt(counts)).astype(int), axis=0), n_main)
+    del fixed
     # Each region's ramp: each skin set's share, cut from its own pixels, each entry's luminance against the set's
     # mean there (as sheets.py recolour shades it); then all of them dark to light by that. The game shades a colour
     # toward white above the mean by how far each entry is toward the region's lightest (colors::shade): each set's
@@ -829,6 +843,11 @@ def main() -> None:
     side0 = np.concatenate([ramps[r] for r in REGION_N])
     # The second side as the demo first showed it: the team band in red, the rest as drawn.
     side1 = np.concatenate([red_ramp(shades[r]) if r == 1 else ramps[r] for r in REGION_N])
+    glow_first = at
+    # Keep explicit light levels out of both median cut and the ordinary team shading.
+    if glow_n:
+        side0 = np.concatenate([side0, sheets.GLOW["blue"]])
+        side1 = np.concatenate([side1, sheets.GLOW["red"]])
     pal = np.concatenate([main, side0, side1])
 
     def nearest(cols: np.ndarray, p: np.ndarray, first: int) -> np.ndarray:
@@ -848,6 +867,9 @@ def main() -> None:
                 mine = np.nonzero(owners[r] == skins)[0]
                 k = nearest(f[t][:, :3].astype(np.int32), ramps[r][mine], 0)
                 out[t] = (first[r] + mine[k]).astype(np.uint8)
+        if glow_n:
+            lit = m & (reg >= sheets.GLOW_FIRST)
+            out[lit] = glow_first + (reg[lit] - sheets.GLOW_FIRST)
         return out
 
     # Crop each frame to its pixels and pack the atlas in shelves.
@@ -923,6 +945,9 @@ def main() -> None:
     ]
     for r, (kind, n) in REGION_N.items():
         lines.append(f"region {kind} {first[r]} {n} {first[r] + n_side} " + " ".join(f"{t:.3f}" for t in shades[r]))
+    if glow_n:
+        lines.append("# glow FIRST TWIN (six light levels per side, shared by all skin sets)")
+        lines.append(f"glow {glow_first} {glow_first + n_side}")
     short = dict(zip(FACINGS, ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]))
     for unit, cfg in UNITS.items():
         lines.append(f"unit {unit} {cfg['speed']} {cfg['size']}")

@@ -51,18 +51,18 @@ fn each_kind_is_drawn_as_its_sprite_in_its_sides_colours() {
 
 /// Every skin's shades are drawn close to as they'd be with a palette of their own: on average
 /// within a few ΔE, as on the comparison Henry saw (art-tests/palette-nearest), in each skin set
-/// (beetles, dinosaurs and amphibians each have their own entries).
+/// (beetles, dinosaurs, amphibians and robots each have their own entries).
 #[test]
 fn skins_are_drawn_near_their_own_shades() {
     let c = colours();
     assert_eq!(c.skins.len(), 256 - c.first_skin);
     assert!(c.skins.len() >= 60, "{}", c.skins.len());
     let sets = SpriteSet::shared().skin_sets();
-    assert_eq!(sets.iter().copied().max(), Some(3), "beetles, dinosaurs and amphibians");
+    assert_eq!(sets.iter().copied().max(), Some(4), "beetles, dinosaurs, amphibians and robots");
     for part in [Part::Main, Part::Second] {
         let all = part_counts(part);
         let top = all.iter().map(|s| s.2).fold(1.0, f32::max);
-        for k in 1..=3 {
+        for k in 1..=4 {
             let shades: Vec<_> = all.iter().filter(|s| sets[s.0] == k).collect();
             assert!(shades.len() >= 5, "{part:?} set {k}: {}", shades.len());
             let choices = std::iter::once(None).chain(colors::SKINS.iter().map(|(_, m, _)| Some(*m)));
@@ -81,6 +81,57 @@ fn skins_are_drawn_near_their_own_shades() {
                 assert!(kept.len() * 5 >= shades.len() * 2, "{part:?} set {k} {skin:?} keeps {} of {} shades", kept.len(), shades.len());
             }
         }
+    }
+}
+
+/// A one-row atlas with a stripe, two skin colours and all six light levels.
+#[test]
+fn team_glow_is_exact_in_matches_and_previews() {
+    use crate::sprites::Paint;
+    let mut png = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut png, 9, 1);
+        enc.set_color(png::ColorType::Indexed);
+        enc.set_palette(vec![0; 256 * 3]);
+        let mut writer = enc.write_header().unwrap();
+        writer.write_image_data(&[238, 239, 240, 241, 242, 243, 244, 245, 246]).unwrap();
+    }
+    let text = "region team 238 1 247 1.0
+                region main 239 1 248 1.0
+                region second 240 1 249 1.0
+                glow 241 250
+                prop flash 0 0 9 1 0 0";
+    let set = SpriteSet::parse(text, &png).unwrap();
+    let c = Colours::new(&set);
+    assert_eq!(c.first_skin, 252);
+    let mut fb = Framebuffer::new();
+    let mut preview = Palette::debug();
+    let mut game = Palette::debug();
+    let mut ramps = BTreeSet::new();
+    for &(name, team) in &colors::TEAM {
+        let glow = colors::team_glow(team).unwrap();
+        assert!(ramps.insert(glow), "{name}");
+        for side in 0..2 {
+            let paint = Paint { team: Some(team), main: Some([50; 3]), second: Some([200; 3]) };
+            set.set_paint(&mut preview, side, &paint);
+            set.draw_side(&mut fb, set.prop("flash").unwrap(), 0, 0, 1, side);
+            c.paint_team(&mut game, side, team);
+            let table = colouring(&set, &c, side, paint.main, paint.second);
+            assert_eq!(preview.rgb(fb.px[0]), team);
+            assert_eq!(game.rgb(table[238]), team);
+            assert_eq!(preview.rgb(fb.px[1]), [50; 3]);
+            assert_eq!(preview.rgb(fb.px[2]), [200; 3]);
+            for (k, shade) in glow.into_iter().enumerate() {
+                assert_eq!(preview.rgb(fb.px[3 + k]), shade);
+                assert_eq!(game.rgb(table[241 + k]), shade);
+                assert_eq!(table[241 + k] as usize, 240 + side * colors::GLOW_LEN + k);
+            }
+        }
+    }
+    set.set_paint(&mut preview, 1, &Paint::default());
+    assert_eq!(preview.rgb(255), [0; 3]);
+    for invalid in ["glow 95 250", "glow 241 251", "glow 241 245", "glow 239 250", "glow 241 250\nglow 241 250"] {
+        assert!(SpriteSet::parse(&text.replace("glow 241 250", invalid), &png).is_err(), "{invalid}");
     }
 }
 
@@ -309,9 +360,10 @@ fn each_forms_circle_is_two_thirds_as_wide_as_its_pictures() {
 }
 
 #[test]
-fn amphibians_show_their_ranged_release_without_a_projectile() {
+fn amphibians_and_robots_show_their_ranged_release_without_a_projectile() {
     let map = vec![".".repeat(32); 24].join("\n");
-    for name in ["toad", "axolotl", "bullfrog", "treefrog_air", "salamander"] {
+    for name in ["toad", "axolotl", "bullfrog", "treefrog_air", "salamander", "robot2", "robot2_air", "robot2_buggy"] {
+        let release = if name.starts_with("robot2") { 3 } else { 4 };
         let air = name.ends_with("_air");
         let kind = if air { "guardian" } else { "marine" };
         let mut g = autorts_sim::fights::game_drawn_as(&map, &[(kind, name)]);
@@ -329,7 +381,7 @@ fn amphibians_show_their_ranged_release_without_a_projectile() {
                 let sprite = &art.set.units[art.kinds[look.kind].sprite];
                 assert_eq!(sprite.name, name.trim_end_matches("_air"));
                 let attack = if air { &sprite.air_attack } else { &sprite.attack };
-                assert!(std::ptr::eq(art.frame(look), &attack[look.facing][4]), "{name}");
+                assert!(std::ptr::eq(art.frame(look), &attack[look.facing][release]), "{name}");
                 released = true;
                 break;
             }

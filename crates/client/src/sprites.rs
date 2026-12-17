@@ -1,7 +1,7 @@
 //! Unit sprites: one indexed atlas, and where each frame is in it.
 //!
 //! The atlas contains the scout and Dinosaur test units, beetles, dinosaurs (the sauropod
-//! among them) and amphibians. It is exported by
+//! among them), amphibians and robots. It is exported by
 //! `art-tests/nano-banana-sprites/export_demo.py` into `assets/test-sprites`. See
 //! `design/sprite-sheets.md` for what the anchors and strides are and how they were
 //! measured, and `design/sprite-format.md` for the colour regions a player colours
@@ -193,6 +193,8 @@ pub struct SpriteSet {
     pub props: Vec<(String, Frame)>,
     /// The parts a player colors.
     pub regions: Vec<Region>,
+    /// Optional start of each side's six team light colors. Shared across skin sets.
+    pub(crate) glow: Option<[Index; 2]>,
     /// Each unit form's icon, by unit name and whether it's the flying form: a square cut from
     /// its first standing (or flying) picture facing south.
     pub icons: Vec<(String, bool, Frame)>,
@@ -243,6 +245,7 @@ impl SpriteSet {
         let mut units: Vec<UnitSprites> = Vec::new();
         let mut props = Vec::new();
         let mut regions: Vec<Region> = Vec::new();
+        let mut glow = None;
         let mut icons = Vec::new();
         let find = |units: &mut Vec<UnitSprites>, name: &str| units.iter().position(|u| u.name == name).ok_or_else(|| format!("unit {name} isn't declared"));
         for (n, line) in text.lines().enumerate() {
@@ -255,6 +258,13 @@ impl SpriteSet {
             let num = |i: usize| -> Result<f32, String> { p.get(i).and_then(|s| s.parse().ok()).ok_or_else(|| bad("expected a number")) };
             match p[0] {
                 "unit" if p.len() == 4 => units.push(UnitSprites { name: p[1].into(), speed: num(2)?, size: num(3)? as u32, ..Default::default() }),
+                "glow" if p.len() == 3 => {
+                    let index = |s: &str| s.parse::<Index>().map_err(|_| bad("invalid glow index"));
+                    let starts = [index(p[1])?, index(p[2])?];
+                    if glow.replace(starts).is_some() {
+                        return Err(bad("duplicate glow palette"));
+                    }
+                }
                 "region" if p.len() >= 5 => {
                     let part = match p[1] {
                         "team" => Part::Team,
@@ -409,7 +419,25 @@ impl SpriteSet {
                 twin_of[(r.first + k) as usize] = r.twin + k;
             }
         }
-        Ok(SpriteSet { units, props, regions, icons, twin_of, atlas_w, atlas, colors })
+        if let Some([first, twin]) = glow {
+            let mut used = [false; 256];
+            for r in &regions {
+                for at in [r.first, r.twin] {
+                    used[at as usize..at as usize + r.shades.len()].fill(true);
+                }
+            }
+            for at in [first as usize, twin as usize] {
+                let end = at + colors::GLOW_LEN;
+                if at < FIRST_INDEX || end > 256 || used[at..end].contains(&true) {
+                    return Err("invalid or overlapping glow palette".into());
+                }
+                used[at..end].fill(true);
+            }
+            for k in 0..colors::GLOW_LEN {
+                twin_of[first as usize + k] = twin + k as Index;
+            }
+        }
+        Ok(SpriteSet { units, props, regions, glow, icons, twin_of, atlas_w, atlas, colors })
     }
 
     /// A unit form's icon.
@@ -441,6 +469,13 @@ impl SpriteSet {
                     None => self.colors[r.first as usize + k],
                 };
                 pal.set(at + k as Index, c);
+            }
+        }
+        if let Some(starts) = self.glow {
+            let ramp = paint.team.and_then(colors::team_glow);
+            for k in 0..colors::GLOW_LEN {
+                let c = ramp.map_or(self.colors[starts[0] as usize + k], |rgb| rgb[k]);
+                pal.set(starts[side] + k as Index, c);
             }
         }
     }
@@ -557,10 +592,44 @@ mod tests {
     use super::*;
 
     #[test]
+    fn robot_forms_keep_their_approved_loops_and_glow() {
+        let s = SpriteSet::shared();
+        let walker = s.units.iter().find(|u| u.name == "robot2").unwrap();
+        let buggy = s.units.iter().find(|u| u.name == "robot2_buggy").unwrap();
+        assert!(walker.walks() && walker.flies() && buggy.walks() && !buggy.flies());
+        let [first, _] = s.glow.unwrap();
+        let lights = first..first + colors::GLOW_LEN as Index;
+        let lit = |f: &Frame| (0..f.h).any(|y| (0..f.w).any(|x| lights.contains(&s.pixel(f, x, y))));
+        for (d, land) in [12, 12, 11, 11, 12, 11, 11, 12].into_iter().enumerate() {
+            assert_eq!(walker.land[d].len(), land);
+            assert_eq!(walker.melee[d].len(), 8);
+            assert_eq!(walker.work[d].len(), 7);
+            assert_eq!(walker.air_melee[d].len(), 7);
+            assert_eq!(buggy.melee[d].len(), 7);
+            for anim in [&walker.walk, &walker.fly, &walker.special, &walker.death,
+                         &walker.air_special, &walker.air_work, &walker.air_death,
+                         &buggy.walk, &buggy.special, &buggy.work, &buggy.death] {
+                assert_eq!(anim[d].len(), 8);
+            }
+            for attack in [&walker.attack, &walker.air_attack, &buggy.attack] {
+                assert_eq!(attack[d].len(), 8);
+                assert!(lit(&attack[d][3]));
+                assert!(!lit(&attack[d][7]));
+            }
+            assert!(!lit(&walker.fly[d][0]));
+            let last = &walker.air_death[d][7];
+            assert!((0..last.h).all(|y| (0..last.w).all(|x| s.pixel(last, x, y) == 0)));
+        }
+    }
+
+    #[test]
     fn test_units_load_with_every_facing() {
         let s = SpriteSet::test_units();
         let names: Vec<&str> = s.units.iter().map(|u| u.name.as_str()).collect();
-        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander"]);
+        assert_eq!(names, [
+            "scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops",
+            "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander", "robot2", "robot2_buggy",
+        ]);
         for u in s.units.iter().filter(|u| u.walks()) {
             for (fi, facing) in FACINGS.iter().enumerate() {
                 // Each walk is a loop of several frames, and every frame has pixels.
@@ -586,10 +655,11 @@ mod tests {
             assert!(r.shades.windows(2).all(|w| w[0] <= w[1]) && r.shades[0] < 1.0 && *r.shades.last().unwrap() > 1.0, "{:?}", r.part);
         }
         assert!(s.prop("patch").is_some_and(|f| f.w > 0 && f.w <= 32 && f.h <= 32));
-        // Check the beetle and amphibian icons and the colour regions they use.
+        // Check the beetle, amphibian and robot icons and the colour regions they use.
         for (unit, air) in [
             ("megabeast", false), ("beetle2", false), ("beetle2", true), ("beetle1", false), ("beetle1", true),
             ("toad", false), ("axolotl", false), ("bullfrog", false), ("treefrog", true), ("salamander", false),
+            ("robot2", false), ("robot2", true), ("robot2_buggy", false),
         ] {
             let f = s.icon(unit, air).unwrap_or_else(|| panic!("{unit} {air}"));
             assert_eq!((f.w, f.h), (48, 48));

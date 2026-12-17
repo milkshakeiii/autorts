@@ -736,6 +736,13 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - Now in [`robot2_flier_ranged.gif`](../art-tests/nano-banana-sprites/previews/robot2_flier_ranged.gif). *Claude's read:* every facing glows once, steady, and goes out at the end. How long differs: south-east three frames, east five, south six, north and north-east seven, from the first frame.
       - **Henry:** "S and NE just need a tiny bit of movement and it should be good. you can probably just do that with a straightforward scipted edit". *Claude's measure:* facing south-east the whole flier rises 1, 2, 3, 3, 2, 2, 1 and 0 px over the clip's frames and comes back down, facing north up to 2 px, and facing east it shifts 1 px and moves its limbs a little; facing south and north-east it didn't move at all.
         - So south's and north-east's frames are moved whole by script, up by south-east's steps (`anim_robot2.py rise_ranged`). No pixels are changed. Measured after: both rise exactly as south-east does. Now in [`robot2_flier_ranged.gif`](../art-tests/nano-banana-sprites/previews/robot2_flier_ranged.gif).
+      - **Henry:** "It passes".
+    - **The flier's special** (the siren: a small amber light pops up out of the top of its body, flashes and spins, then sinks back; the first draw, from text, as the buggy's was): [`robot2_flier_special.gif`](../art-tests/nano-banana-sprites/previews/robot2_flier_special.gif). *Claude's read:*
+      - In every facing the light comes up on top of the head, not the body, and flashes red and yellow. It's there from the first frame, so it pops up in one frame.
+      - Facing east it flashes yellow and red and is gone in the last frame, back to the standing picture.
+      - Facing south-east it bursts yellow with sparks twice, and leaves a small brown stub on the head in the last frame. Facing north it leaves a small yellow dome there.
+      - Facing south, orange streaks like flames spread over its shoulders and down its body in four frames, and the last frame still has the red dome and a streak, so they pop off as the standing picture comes back.
+      - Facing north-east, a blue stripe shows across the body in every frame, though its standing picture has none there, as in the ranged's first draw.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

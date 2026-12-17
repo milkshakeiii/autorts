@@ -729,6 +729,11 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
       - Facing south, the rotors and the stripe blink: on, off, on, off, on, then out. The other facings glow once.
       - Facing north-east, a blue stripe shows across the body from the first frame to the sixth, though the standing picture has none there; it glows with the rotors for three frames and then vanishes, as the walking form's ranged did facing north-east.
       - *Claude's measure:* the body barely moves, 1 or 2 px, so the jolt back hardly shows.
+      - **Henry:** "SE and E agree. NE has an extra stripe appear, and N and S have a different pattern". So south, north and north-east are drawn again with a text naming one steady glow from the start, without flickering or blinking, and its going out near the end (`anim_robot2.py`, 12 generations, 1843 used).
+        - South, twice (r4, r5), naming the stripe and the four rotors. *Claude's pick:* r4, which glows the stripe and rotors steadily from the second frame to the seventh and goes out in the last, as south-east does; r5 never goes out.
+        - North and north-east, twice (r4, r5), naming only the rotors and that no stripe appears: all four painted a blue band across the back. Naming a stripe, even one that doesn't appear, put one there. Twice more (r6, r7) with north's old words, which name none: north r6 glows the rotors cyan, steady, its back plain yellow (*Claude's pick*); r7 glows a darker blue. Facing north-east both still painted the band.
+        - The subject text sent with every draw names the chest stripe, as the walking form's death's did. So north-east twice more (r8, r9) with the subject leaving it out. *Claude's pick:* r8, whose rotors glow cyan, steady, its body plain yellow; r9's glow swells into big rings and shrinks back twice.
+        - Now in [`robot2_flier_ranged.gif`](../art-tests/nano-banana-sprites/previews/robot2_flier_ranged.gif). *Claude's read:* every facing glows once, steady, and goes out at the end. How long differs: south-east three frames, east five, south six, north and north-east seven, from the first frame.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

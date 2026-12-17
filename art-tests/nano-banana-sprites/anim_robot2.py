@@ -481,6 +481,41 @@ def back_flash(src: Path, out: Path, k: int = 1) -> Path:
 AUSE[("walking", "ranged")]["north-east"] = "r5_flash"
 AUSE[("buggy", "ranged")] = {"*": "", "south": "r2"}
 AUSE[("flier", "ranged")] = {"*": "", "north": "r2"}
+# Henry, of the flier's ranged: "SE and E agree. NE has an extra stripe appear, and N and S have a different pattern".
+# Facing south-east and east the rotors and stripe glow once, steady, from the first frame, then go out; facing south
+# they blinked three times; facing north they lit late, from the third frame; facing north-east a blue stripe showed on
+# the body, which its standing picture has none of. So the three are drawn twice more (r4 and r5) naming one steady
+# glow from the start and its end; north and north-east name only the rotors, and that no stripe appears.
+_FL_END = ("hold one steady glow from the start for most of the animation, without flickering, blinking or dimming, "
+           "while its yellow body, arms and legs keep their own yellow colour all the way{none}; then near the end "
+           "the glow goes out, all together, and the rotors are black again as at the start, as it jolts back a little")
+_FL_STEADY = {
+    "south": "charges up: the broad blue stripe across its chest and the four flat tyre rotors at the ends of its "
+             "limbs light up bright blue together and " + _FL_END.format(none=""),
+    "north": "charges up: only the four flat tyre rotors at the ends of its limbs light up bright blue together and "
+             + _FL_END.format(none=", and no stripe or other marking appears on its body")}
+_FL_STEADY["north-east"] = _FL_STEADY["north"]
+for _t in ("r4", "r5"):
+    for _d, _x in _FL_STEADY.items():
+        ATEXT[("flier", f"ranged_{_t}_{_d}")] = _x
+# Claude's read: south r4 glows the stripe and rotors steadily from the second frame to the seventh and goes out in the
+# last, as south-east does; r5 never goes out. All four tries facing north and north-east drew a blue stripe across
+# the back: naming a stripe, even one that doesn't appear, puts one there. North r2's text, which names no stripe,
+# kept the back yellow. So north and north-east are drawn twice more (r6 and r7) with its words and a steady glow from
+# the start, and no stripe named.
+_FL_ROTORS = ("charges up: only the four flat tyre rotors at the ends of its limbs light up bright blue together, from "
+              "the very first frame, and hold one steady glow for most of the animation, without flickering, blinking "
+              "or dimming, while its yellow body, arms and legs keep their own plain yellow colour all the way; then "
+              "near the end the glow goes out, all four together, and they are black again as at the start, as it "
+              "jolts back a little")
+for _t in ("r6", "r7"):
+    for _d in ("north", "north-east"):
+        ATEXT[("flier", f"ranged_{_t}_{_d}")] = _FL_ROTORS
+AUSE[("flier", "ranged")]["south"] = "r4"
+# Claude's read of r6 and r7: facing north, r6 glows the rotors cyan, steady, from the first frame to the seventh and
+# goes out in the last, its back plain yellow; r7 glows a darker blue and never quite matches. Facing north-east both
+# still painted a blue band across the body; r7 also never goes out.
+AUSE[("flier", "ranged")]["north"] = "r6"
 # Henry, of the buggy's ranged: "hm, i think north and south need to agree with the others in terms of the flashing
 # pattern". Facing south-east, east and north-east, the stripe and all four tyres glow together, steady, for five or six
 # frames and then go out; facing south only the back tyres glowed, flickering, and facing north the glow flickered and
@@ -779,6 +814,17 @@ AUSE[("walking", "death")] = {"*": "", "north": "r6"}
 NO_STRIPE = FORM_SUBJECT["walking"].replace(", a broad blue stripe on its chest", "")
 assert NO_STRIPE != FORM_SUBJECT["walking"]
 ASUBJECT = {("walking", f"death_{t}_north"): NO_STRIPE for t in ("r8", "r9", "r10", "r11")}
+# The flier's ranged facing north-east, after six tries that all painted a blue band across its body (see above): the
+# subject text sent with every draw names the chest stripe, as the walking form's death's did. So north-east is drawn
+# with the flier's subject leaving the stripe out, and r6's text (r8, r9).
+FL_NO_STRIPE = FORM_SUBJECT["flier"].replace(", a broad blue stripe on its chest", "")
+assert FL_NO_STRIPE != FORM_SUBJECT["flier"]
+for _t in ("r8", "r9"):
+    ASUBJECT[("flier", f"ranged_{_t}_north-east")] = FL_NO_STRIPE
+    ATEXT[("flier", f"ranged_{_t}_north-east")] = _FL_ROTORS
+# Claude's pick: r8, whose rotors glow cyan, steady, from the first frame to the seventh, its body plain yellow with no
+# band, then go out in the last; r9's glow swells into big rings and shrinks back twice.
+AUSE[("flier", "ranged")]["north-east"] = "r8"
 ATEXT[("walking", "death_r10_north")] = ATEXT[("walking", "death_r11_north")] = (
     "breaks down: it shudders, smoke puffing from its joints, its arms go limp and it tips over sideways to the left of "
     "the picture, landing on its side and lying across the picture, still and broken")

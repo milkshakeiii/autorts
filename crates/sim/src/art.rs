@@ -52,7 +52,7 @@ use crate::world::TICKS_PER_SECOND;
 
 /// Every manifest: the unit forms, in the order the army builder offers them, then the
 /// projectiles.
-const MANIFESTS: [(&str, &str); 20] = [
+const MANIFESTS: [(&str, &str); 21] = [
     ("beetle1", include_str!("../../../art/beetles/beetle1.toml")),
     ("beetle1_air", include_str!("../../../art/beetles/beetle1_air.toml")),
     ("beetle2", include_str!("../../../art/beetles/beetle2.toml")),
@@ -67,6 +67,7 @@ const MANIFESTS: [(&str, &str); 20] = [
     ("axolotl", include_str!("../../../art/amphibians/axolotl.toml")),
     ("bullfrog", include_str!("../../../art/amphibians/bullfrog.toml")),
     ("treefrog_air", include_str!("../../../art/amphibians/treefrog_air.toml")),
+    ("salamander", include_str!("../../../art/amphibians/salamander.toml")),
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
     ("stone", include_str!("../../../art/beetles/stone.toml")),
@@ -337,7 +338,7 @@ mod tests {
     fn the_beetles_say_when_their_attacks_land() {
         let forms = read().unwrap();
         let names: Vec<&str> = forms.iter().map(|f| f.name.as_str()).collect();
-        assert_eq!(names, ["beetle1", "beetle1_air", "beetle2", "beetle2_air", "megabeast", "ostrich", "raptor", "pterosaur_air", "triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog_air"]);
+        assert_eq!(names, ["beetle1", "beetle1_air", "beetle2", "beetle2_air", "megabeast", "ostrich", "raptor", "pterosaur_air", "triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog_air", "salamander"]);
         // The 1x1 strikes at frame 4 of 8 at 10 a second: 0.4 s, 10 ticks.
         let b1 = form("beetle1", false);
         assert_eq!(b1.melee.as_ref().unwrap().ticks_to(100), 10);
@@ -410,7 +411,7 @@ mod tests {
         assert_eq!(shots.projectile, shot.projectile);
         assert_eq!(shots.releases(100), [5, 10]);
         assert_eq!(shots.releases(8), [2, 4]);
-        for name in ["toad", "axolotl", "bullfrog", "treefrog_air"] {
+        for name in ["toad", "axolotl", "bullfrog", "treefrog_air", "salamander"] {
             let unit = form(name, name.ends_with("_air"));
             assert_eq!(unit.melee.as_ref().unwrap().ticks_to(100), 10);
             let ranged = unit.ranged.as_ref().unwrap();
@@ -446,7 +447,7 @@ mod tests {
         assert_eq!(radius("triceratops", true), None);
         assert_eq!(radius("sauropod", false), Some(("sauropod", 33)));
         assert_eq!(radius("sauropod", true), None);
-        for (name, px) in [("toad", 8), ("axolotl", 8), ("bullfrog", 16)] {
+        for (name, px) in [("toad", 8), ("axolotl", 8), ("bullfrog", 16), ("salamander", 19)] {
             assert_eq!(radius(name, false), Some((name, px)));
             assert_eq!(radius(name, true), None);
         }

@@ -560,7 +560,7 @@ mod tests {
     fn test_units_load_with_every_facing() {
         let s = SpriteSet::test_units();
         let names: Vec<&str> = s.units.iter().map(|u| u.name.as_str()).collect();
-        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog"]);
+        assert_eq!(names, ["scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander"]);
         for u in s.units.iter().filter(|u| u.walks()) {
             for (fi, facing) in FACINGS.iter().enumerate() {
                 // Each walk is a loop of several frames, and every frame has pixels.
@@ -589,7 +589,7 @@ mod tests {
         // Check the beetle and amphibian icons and the colour regions they use.
         for (unit, air) in [
             ("megabeast", false), ("beetle2", false), ("beetle2", true), ("beetle1", false), ("beetle1", true),
-            ("toad", false), ("axolotl", false), ("bullfrog", false), ("treefrog", true),
+            ("toad", false), ("axolotl", false), ("bullfrog", false), ("treefrog", true), ("salamander", false),
         ] {
             let f = s.icon(unit, air).unwrap_or_else(|| panic!("{unit} {air}"));
             assert_eq!((f.w, f.h), (48, 48));
@@ -622,7 +622,7 @@ mod tests {
         assert_eq!(s.units[3].shot.len(), 16);
         assert_eq!(s.units[4].shot.len(), 1);
         assert!(s.units[2].straight.is_none() && !s.units[2].shot.is_empty());
-        for (name, size) in [("toad", 1), ("axolotl", 1), ("bullfrog", 2)] {
+        for (name, size) in [("toad", 1), ("axolotl", 1), ("bullfrog", 2), ("salamander", 2)] {
             let u = s.units.iter().find(|u| u.name == name).unwrap();
             assert_eq!(u.size, size, "{name}");
             assert!(u.walks() && !u.flies() && u.shot.is_empty() && u.hit.is_empty());

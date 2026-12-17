@@ -721,6 +721,14 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
         - Facing north it swings back toward the viewer and out to the right, then the sweep round the front is hidden behind the body, and the arm is back where it hangs from the fourth frame; no blue streak.
       - **Henry:** "north and northeast can get a blue streak to match the others please". Both drawn twice more from the same rig (r2 and r3, other seeds, 12 generations, 1831 used), the text giving the streak more words: the same blue as its rotors' rings, trailing the tyre all the way round in a curved arc, showing round the edges of the body even where the arm passes behind it.
         - *Claude's read:* r2 draws a bold blue arc behind the rotor in both, north-east's for two frames, north's from under the rotor round to above the body for four; r3's are smaller and fainter. So r2, now in [`robot2_flier_melee.gif`](../art-tests/nano-banana-sprites/previews/robot2_flier_melee.gif). North-east's r2 leaves a faint trace of blue by the arm in its last frame, as east's does.
+      - **Henry:** "It passes".
+    - **The flier's ranged** (each facing's pick above, the glow as drawn, cyan): [`robot2_flier_ranged.gif`](../art-tests/nano-banana-sprites/previews/robot2_flier_ranged.gif). *Claude's read:*
+      - Facing south-east, the four rotors and the chest stripe glow cyan together for three frames, then go out.
+      - Facing east, the rotors and the edge of the stripe glow for five frames.
+      - Facing north, only the rotors glow, for three frames from the third; the back stays yellow.
+      - Facing south, the rotors and the stripe blink: on, off, on, off, on, then out. The other facings glow once.
+      - Facing north-east, a blue stripe shows across the body from the first frame to the sixth, though the standing picture has none there; it glows with the rotors for three frames and then vanishes, as the walking form's ranged did facing north-east.
+      - *Claude's measure:* the body barely moves, 1 or 2 px, so the jolt back hardly shows.
     - The eight standing pictures in use are updated in [`robot2_turn_stance.png`](../art-tests/nano-banana-sprites/previews/robot2_turn_stance.png) and its GIF.
 
 ## Skin sets (decided 2026-12-04)

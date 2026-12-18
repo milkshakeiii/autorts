@@ -71,6 +71,20 @@ struct Order {
     arrive: i64,
 }
 
+/// How a unit stands among its own side's units when those that overlap are pushed
+/// apart (`World::separate`). The game sets it each tick, for workers that gather
+/// standing at a node, each at a place of its own there (`Game::spots`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Footing {
+    /// Pushed and pushing, as everything else.
+    #[default]
+    Solid,
+    /// Walking to its place at a node.
+    Bound,
+    /// Standing at a node, gathering.
+    Placed,
+}
+
 #[derive(Clone, Debug)]
 pub struct Unit {
     pub id: u32,
@@ -89,6 +103,7 @@ pub struct Unit {
     pub hidden: bool,
     /// Its speed, as a percentage of its kind's (stim, slow and research change it).
     pub speed_percent: u32,
+    pub footing: Footing,
 }
 
 impl Unit {
@@ -209,6 +224,7 @@ impl World {
             arrived_group: None,
             hidden: false,
             speed_percent: 100,
+            footing: Footing::Solid,
         });
         id
     }
@@ -580,6 +596,14 @@ impl World {
     fn push_apart(&mut self, i: usize, j: usize, arrivals: &mut Vec<usize>) {
         let (ki, kj) = (&self.kinds[self.units[i].kind], &self.kinds[self.units[j].kind]);
         if ki.flies() != kj.flies() {
+            return;
+        }
+        // A worker walking to its place at a node goes through its own side's workers
+        // standing at theirs: no two places overlap, so nothing it could be pushed
+        // off by is where it's going, and a row of them can't shut it out.
+        if self.units[i].owner == self.units[j].owner
+            && matches!((self.units[i].footing, self.units[j].footing), (Footing::Bound, Footing::Placed) | (Footing::Placed, Footing::Bound))
+        {
             return;
         }
         let (ri, rj) = (ki.radius as i64, kj.radius as i64);

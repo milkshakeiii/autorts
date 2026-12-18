@@ -547,11 +547,17 @@ impl Builder {
             if !self.requirements_met(g, kind) || !self.can_be_built(g, kind) {
                 continue;
             }
-            // The first base with none in reach, built or on its way.
+            // The first base with none in reach, built or on its way. (One on
+            // its way is measured from the middle of where it'll stand, as one
+            // that's built is. It was from its north-west tile, which is a
+            // tile nearer the bases north-west of it than its twin's is to
+            // its own: `design/even-sides.md`.)
             let reach = g.building_combat[kind].sight;
+            let (w, h) = (g.building_kinds[kind].w, g.building_kinds[kind].h);
+            let middle = |x: i32, y: i32| Pos::new(x * TILE + w * TILE / 2, y * TILE + h * TILE / 2);
             let covered = |c: Pos| {
                 g.buildings.iter().any(|b| b.owner == p && b.kind == kind && g.building_center(b).dist(c) < reach)
-                    || g.tasks.iter().any(|(id, t)| matches!(t, Task::Build { kind: k, x, y, .. } if *k == kind && Pos::tile_center(*x, *y).dist(c) < reach) && g.world.unit(*id).is_some_and(|u| u.owner == p))
+                    || g.tasks.iter().any(|(id, t)| matches!(t, Task::Build { kind: k, x, y, .. } if *k == kind && middle(*x, *y).dist(c) < reach) && g.world.unit(*id).is_some_and(|u| u.owner == p))
             };
             let Some(c) = self.hall_centres(g).into_iter().find(|&c| !covered(c)) else { continue };
             let cost = g.building_kinds[kind].cost;

@@ -162,6 +162,9 @@ pub struct Layer {
     /// flow field spends its time asking, so it's worked out once, the first
     /// time a flow field is wanted on this layer.
     steps: std::sync::OnceLock<Vec<u8>>,
+    /// For each open tile, the stretch of ground it's part of (`ground`), from 1:
+    /// worked out the first time it's asked.
+    grounds: std::sync::OnceLock<Vec<u32>>,
 }
 
 impl Layer {
@@ -198,7 +201,43 @@ impl Layer {
                 .map(|(x, y)| (-clear..=clear).all(|dy| (-clear..=clear).all(|dx| at(x + dx, y + dy) && crossable(x, y, x + dx, y + dy))))
                 .collect()
         };
-        Layer { mask, clear, w, h, open, heights, over_walls, steps: std::sync::OnceLock::new() }
+        Layer { mask, clear, w, h, open, heights, over_walls, steps: std::sync::OnceLock::new(), grounds: std::sync::OnceLock::new() }
+    }
+
+    /// Which stretch of ground a tile is part of, if it's open: two tiles have the same
+    /// one where a unit of this layer can walk from either to the other. The numbers
+    /// mean nothing but that.
+    pub fn ground(&self, tx: i32, ty: i32) -> Option<u32> {
+        if !self.open(tx, ty) {
+            return None;
+        }
+        let grounds = self.grounds.get_or_init(|| {
+            let steps = self.steps();
+            let mut grounds = vec![0u32; (self.w * self.h) as usize];
+            let mut next = 0;
+            let mut todo = Vec::new();
+            for start in 0..grounds.len() {
+                if grounds[start] != 0 || !self.open[start] {
+                    continue;
+                }
+                next += 1;
+                grounds[start] = next;
+                todo.push(start);
+                while let Some(tile) = todo.pop() {
+                    for (k, &(dx, dy, _)) in NEIGHBOURS.iter().enumerate() {
+                        if steps[tile] & (1 << k) != 0 {
+                            let to = (tile as i32 + dy * self.w + dx) as usize;
+                            if grounds[to] == 0 {
+                                grounds[to] = next;
+                                todo.push(to);
+                            }
+                        }
+                    }
+                }
+            }
+            grounds
+        });
+        Some(grounds[self.idx(tx, ty)])
     }
 
     fn steps(&self) -> &[u8] {

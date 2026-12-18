@@ -226,6 +226,7 @@ fn inside_a_unit(g: &Game, u: &Unit, v: &View) -> String {
         t => t.clone(),
     });
     let _ = writeln!(s, "its task and job: {:?}, {:?}", task, g.jobs.get(&u.id));
+    let _ = writeln!(s, "its place to stand at its patch: {:?}", g.spots.get(&u.id).map(|&(n, p)| (v.nodes[n], v.pos(p))));
     s
 }
 

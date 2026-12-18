@@ -414,29 +414,31 @@ fn replays_read_back_what_they_wrote() {
 /// stopped going by the compass (design/even-sides.md: where a unit sent to a
 /// blocked place goes, which of two ways as long it takes, which worker
 /// builds, where a side's first units start, which of two patches a worker
-/// takes, and nothing standing exactly on the line between two tiles). The
+/// takes, and nothing standing exactly on the line between two tiles); and on
+/// 2026-12-18, when workers that gather standing at their patches (Drones)
+/// began to take places of their own there (`Game::standing_spot`). The
 /// older bots' code didn't change: with the first two taken out again, the
 /// states before them still came out, and the last time the bots as they
 /// were before it, on the game as it is after, came to these same states.)
 #[test]
 fn the_older_bots_play_as_they_always_did() {
     for (line, state) in [
-        ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x0fcc0fb37257799au64),
-        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xf4f0ea64fa151456),
-        ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0x7c667dbd9bd6cbb3),
+        ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x2abb58dd63384cddu64),
+        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xdb0e49ceafe6d4a9),
+        ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0xee66117ab32e2a9a),
         // (And bot v1 and its tactical layer, from before bot v2.)
-        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0xf2727be6a7099a77),
-        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x0ee9b18751baf6e1),
-        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0xa27bc99f42ede3c8),
+        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0xe93c2ce037339aca),
+        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x598860d6bed37644),
+        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0xa4115707c2a03c75),
         // (And bot v2 and its tactical layer, from before bot v3.)
-        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x9813ead0513982c3),
-        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0x02a2f6b4a07d6f66),
-        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x7112d88a554f1c8d),
+        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0xdcce72df34dcf401),
+        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0x8a4a062d000a2313),
+        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x20399f4f5c71818b),
         // (And bot v3 and its tactical layer, from before bot v4.)
-        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0x30431142f874b865),
-        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0xc48ef88c11101936),
-        ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0xc6ad026c2c5f03f3),
-        ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0x889e9e3d9e9891b3),
+        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0xc055dbb6ffeb5d3a),
+        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0x55806517c1ffcd35),
+        ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0x04204378f8822093),
+        ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0xb1727d2ba749cf56),
     ] {
         assert_eq!(setup(line).play().unwrap().hash, state, "{line}");
     }
@@ -911,14 +913,16 @@ fn a_scout_finds_the_enemy_and_gives_warning() {
 /// first army building jumps the queue.
 #[test]
 fn v2_meets_the_rush() {
-    // (Seed 4 since 2026-12-13, when the game's own ties stopped going by the
-    // compass: of seeds 1 to 8 the rush now beats bot v1 once from the first
-    // start, on this seed, and five times from the second. Before, seed 3.)
-    let lost = setup("factions=zerg,zerg bots=rush,v1 seed=4 minutes=12").play().unwrap();
+    // (Seed 3 since 2026-12-18, when Drones began to take places of their own
+    // at their patches and both sides' matter came in faster: of seeds 1 to 8
+    // the rush now beats bot v1 four times from the first start, on 3, 5, 6
+    // and 8, and once from the second. Seed 4 from 2026-12-13, when the game's
+    // own ties stopped going by the compass, and seed 3 before that.)
+    let lost = setup("factions=zerg,zerg bots=rush,v1 seed=3 minutes=12").play().unwrap();
     assert_eq!(lost.winner, Some(1), "bot v1 falls to it: {lost:?}");
     // (Seed 5 from the first start since 2026-12-12, when units began to come
     // out of their buildings on the side they're headed for. Of seeds 1 to 8
-    // from each start, bot v2 now wins 15 and loses seed 1 from the first.)
+    // from each start, bot v2 now wins all 16: since 2026-12-18, as above.)
     for line in ["factions=zerg,zerg bots=rush,v2 seed=4 minutes=20", "factions=zerg,zerg bots=v2,rush seed=5 minutes=20"] {
         let o = setup(line).play().unwrap();
         let v2 = if line.contains("bots=v2") { 1 } else { 2 };

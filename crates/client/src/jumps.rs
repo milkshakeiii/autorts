@@ -527,6 +527,17 @@ mod tests {
     }
 
     #[test]
+    fn the_salamander_jumps_on_the_same_frames_in_every_direction() {
+        let s = SpriteSet::test_units();
+        let salamander = s.units.iter().find(|u| u.name == "salamander").unwrap();
+        // Facing north, the tail hangs below the feet and counts toward the measured lift.
+        for (i, jump) in salamander.jump.iter().enumerate() {
+            let t = Timing::new(jump);
+            assert_eq!((t.a0, t.a1), (3, 5), "facing {i}");
+        }
+    }
+
+    #[test]
     fn paths_end_where_the_rules_put_them() {
         let s = SpriteSet::test_units();
         let dino = &s.units[1];

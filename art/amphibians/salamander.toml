@@ -1,0 +1,63 @@
+# Fire salamander, a 2x2 ground unit in the amphibian set.
+name = "salamander"
+set = "amphibians"
+form = "ground"
+size = 2
+radius = 19
+sheet = "salamander.png"
+mask = "salamander.mask.png"
+icon = "salamander.icon.png"
+icon_mask = "salamander.icon.mask.png"
+cell = [131, 93]
+point = [65, 74]
+facings = ["S", "SE", "E", "NE", "N"]
+mirror_west = true
+
+[stand]
+row = 0
+frames = 1
+play = "still"
+
+[walk]
+row = 5
+frames = 8
+play = "distance"
+stride = { S = 1.45, SE = 2.08, E = 2.50, NE = 2.11, N = 1.52 }
+
+[jump]
+row = 10
+frames = 8
+play = "once"
+fps = 10
+
+[melee]
+row = 15
+frames = 8
+play = "once"
+fps = 10
+strike = 4
+
+[ranged]
+row = 20
+frames = 8
+play = "once"
+fps = 10
+launch = 4
+
+[special]
+row = 25
+frames = 8
+play = "once"
+fps = 10
+
+[work]
+row = 30
+frames = 8
+play = "loop"
+fps = 10
+
+[death]
+row = 35
+frames = 8
+play = "once"
+fps = 10

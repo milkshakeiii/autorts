@@ -492,6 +492,20 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
   - The whirl takes 1.5 s, and each pixel leaves up to 0.45 s after the first. It follows the sim: as far through as the sim's transformation is.
   - A shorter transformation plays it faster. A longer one (a one-way change takes the new form's build time) lifts off and settles at the whirl's own pace and keeps whirling in between, in whole turns, so each pixel still settles in its place.
 
+## Terrain (Henry, 2026-12-15)
+
+- **The brief:** "I'd like it to look like pixel art like the sprites, but ideally a bit beautiful/artistic, not just blocky generic tileset stuff. SC: BW and Dune2000 are basically what I'm going for. we can have a scifi moonlike tileset and a prehistoric earth one for starters. there should be decorations and no obvious blocky tiling." Drawn with Nano Banana 3, which he suggested.
+- **It matches the units' pixels and palette.** Of the first round, painted and shrunk to the screen: "very pretty but I think we have to match the palette and resolution of the units. looks a little bit like crayon drawings ontop of monet currently".
+- **The look passed:** of round 3, drawn on Nano Banana 3's own pixel grid at a pixel to the game's, with the units in its key: "yes the 2s 3s and 4s look pretty close to me" ([`moon_round3.png`](../art-tests/terrain/previews/moon_round3.png), [`prehistoric_round3.png`](../art-tests/terrain/previews/prehistoric_round3.png)). *Claude's read* of the 1s, which he left out: their ground is grainier, dithered more.
+- **What's hard:** "it will be a challenge to make the terrain look continuous with no hard lines between tiles".
+- **Rules, not quilting** (2026-12-17). Edges, cliff faces, stairs, shores, rims and shadows are drawn by rule, with shadows from one sun angle; only textures come from Nano Banana's paintings. He asked for it: "perhaps we should build things in a more algorithmic pattern with tiles we understand ... ideally we could do shadows algorithmically based on a sun angle". Then: "rules look WAY better ... this is a relief".
+- **Stairs** (2026-12-17):
+  - East-west: both steps and slope shading, no grass, and a better south side where they cut into the cliff.
+  - One look whichever way they run: otherwise "distractingly different".
+  - No dark lines on stairs going down away from the camera: "it might be the dark lines make it look like low-south high-north instead of what it should be".
+- **Props by Nano Banana** (2026-12-17). "basically every prop that lands on a southfacing cliff breaks the illusion, and also we shouldn't have both drawn-in craters and placed-prop craters"; then "take off all the props and tell nanobanana to place props that fit in well with the environment", small enough for units to walk over. Of the first try: "the props look way better".
+- How the maps are drawn now: [`terrain.md`](terrain.md). Each round, and what's next: [`../art-tests/terrain/PLAN.md`](../art-tests/terrain/PLAN.md).
+
 ## Can Nano Banana make the sprites? Research summary (2026-12-04)
 
 A subagent researched this; the hands-on test is [`../art-tests/nano-banana-sprites/PLAN.md`](../art-tests/nano-banana-sprites/PLAN.md). Its findings, as reported:

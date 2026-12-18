@@ -11,6 +11,8 @@ sheet = "pterosaur_air.png"
 mask = "pterosaur_air.mask.png"
 icon = "pterosaur_air.icon.png"
 icon_mask = "pterosaur_air.icon.mask.png"
+# The head, px right of the ground point and up from it facing south: its icon is centred on it.
+icon_head = [0, 85]
 cell = [117, 128]
 point = [58, 127]
 facings = ["S", "SE", "E", "NE", "N"]

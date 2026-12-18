@@ -108,7 +108,8 @@ A TOML file, like the game's data in `data/`.
   - `size` identifies the slot in the set, from 1 for 1×1 through 4 for 4×4.
   - `radius`, the form's circle in the game in pixels: a third of its standing pictures' average width over the eight facings, or its flying loop's for an air form (Henry, 2026-12-11: "about 2/3rds of the drawn body"). `sheets.py` writes it; the game's client checks it against the atlas. A unit picks its form by name (`sprite` in the faction), and its circle and attack timing come with it;
   - `air_form` or `ground_form`;
-  - `sheet`, `mask`, `icon`, `icon_mask`, `cell`, `point`, `facings`, `mirror_west`.
+  - `sheet`, `mask`, `icon`, `icon_mask`, `cell`, `point`, `facings`, `mirror_west`;
+  - optionally `icon_head = [dx, up]`: where its head is facing south, in px right of the ground point and up from it, for a form whose icon would miss it (below). `fit_icon = true` is the other way to cut an icon (the robots').
 - **Then a table for each animation,** named from the index below. Each has:
   - `row`;
   - `frames`: a count, or a table by facing where they differ (the 1x1's landing has 9 frames facing south and 10 in the rest);
@@ -190,6 +191,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 **Set-wide:**
 - a projectile and its impact for each ranged or special attack that throws something;
 - an icon for each form, by default a 48 px square cut at full size from its first standing (or flying) picture facing south, across its middle, or for one taller than the square, its face and front legs. Henry picked this, "A: front, 1:1", of three styles ([`beetles_icon_options.png`](../art-tests/nano-banana-sprites/previews/beetles_icon_options.png)). It has a mask of its own, by the same rules.
+  - A form whose head is at the top, out of that square, gives its head as `icon_head`, and the square is centred on it instead, reaching no more than 2 px above the picture's top. Henry, 2026-12-18, of the unit screen's sprite picker: "can we just get each thumbnail to include some kind of "head" - the sauropod's thumbnail only shows its legs", then "Add head points". The sauropod's and the pterosaur's have one; the rest show their faces as they are. Whoever adds a sprite looks at its icon, and gives it a head point if it needs one, shown marked on its picture. `sheets.py convert` cuts a converted form's icon (its head point is in `sheets.py`'s `ICON_HEAD`), and `sheets.py icon NAME` cuts a source sheet's again (its head point is in its manifest).
 
 **Later, if needed:** a boat form (swimmers become boats on water: [`art.md`](art.md)), an idle fidget, and building sheets.
 

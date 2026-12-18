@@ -371,8 +371,7 @@ fn picker(fb: &mut Framebuffer, set: &SpriteSet, u: &autorts_sim::data::Unit, se
     fb.rect_outline(x0 - 1, y0 - 1, w + 2, h + 2, palette::BLACK);
     fb.rect_outline(x0, y0, w, h, palette::PANEL_LIGHT);
     fb.fill_rect(x0 + 1, y0 + 1, w - 2, 13, palette::PANEL_DARK);
-    let title = format!("CHOOSE A SPRITE: GROUND FORMS, AS THE {} WALKS", u.name.to_uppercase());
-    text(fb, x0 + 6, y0 + 4, &title, palette::WHITE);
+    text(fb, x0 + 6, y0 + 4, "CHOOSE A SPRITE: GROUND FORMS", palette::WHITE);
     text(fb, x0 + w - 12, y0 + 4, "X", palette::WHITE);
     let mut list: Vec<&autorts_sim::art::Form> = autorts_sim::art::forms().iter().filter(|f| !f.air).collect();
     list.sort_by_key(|f| set_name(sets, &f.name));

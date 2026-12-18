@@ -1889,14 +1889,7 @@ impl Editor {
         text(fb, x, y, &self.faction.faction.name.to_uppercase(), palette::WHITE);
         y += 12;
         text_scaled(fb, x, y, &format!("TEAM COST {:.0}", self.report.team.round() + 0.0), palette::BAR_BUILD, 2);
-        y += 18;
-        text(fb, x, y, &format!("= ITEMS {:.0} + IN PLAY AT START {:.0}", self.report.team_items, self.report.team_start), palette::WHITE);
-        y += 12;
-        for l in wrap("EVERY ITEM'S POINTS, BIGGEST FIRST. EACH COUNTS 2/3 OF THE ONE BEFORE.", (PANEL_W - 12) / ADVANCE) {
-            text(fb, x, y, &l, palette::TEXT_DIM);
-            y += 10;
-        }
-        y += 2;
+        y += 20;
         let ranked = self.report.ranked(&self.levers);
         let show = if self.problems.is_empty() { 22 } else { 12 };
         for (it, weight) in ranked.iter().take(show) {
@@ -1926,8 +1919,8 @@ impl Editor {
         }
     }
 
-    /// With nothing selected, a template's faction: what the template is, and
-    /// how full each socket is.
+    /// With nothing selected, a template's faction: its name, and how full each socket is. No
+    /// sentences (Henry, 2026-12-18, of the template's description: "Cut it too").
     fn draw_socket_overview(&self, fb: &mut Framebuffer) {
         let x = PANEL_X + 6;
         let mut y = TOP_H + 6;
@@ -1938,13 +1931,6 @@ impl Editor {
         if template != self.faction.faction.name {
             text(fb, x, y, &clip(&format!("IN THE SHAPE OF {}", template.to_uppercase()), chars), palette::TEXT_DIM);
             y += 12;
-        }
-        if let Some(about) = &self.faction.faction.template_about {
-            for l in wrap(&about.to_uppercase(), chars) {
-                text(fb, x, y, &l, palette::WHITE);
-                y += 10;
-            }
-            y += 4;
         }
         let all = templates::sockets(&self.faction);
         let (mut used, mut room, mut filled) = (0.0, 0.0, 0);
@@ -1964,22 +1950,12 @@ impl Editor {
         }
         text_scaled(fb, x, y, &format!("{filled} OF {}", all.len()), palette::BAR_BUILD, 2);
         y += 16;
-        text(fb, x, y, "SOCKETS FILLED IN", palette::TEXT_DIM);
+        text(fb, x, y, "SOCKETS", palette::TEXT_DIM);
         y += 10;
-        text(fb, x, y, &format!("{used:.0} POINTS IN THEM, OF {room:.0} ALLOWED"), palette::TEXT_DIM);
+        text(fb, x, y, &format!("{used:.0} OF {room:.0} POINTS"), palette::TEXT_DIM);
         y += 10;
         socket_bar(fb, x, y, PANEL_W - 14, 4, used, room);
-        y += 10;
-        let how = if filled == 0 {
-            "EACH RECTANGLE IS A SOCKET, EMPTY FOR NOW: ITS WIRES, AND HOW MANY START, STAY. FILL IN THOSE MARKED +, STARTING WITH WHAT STARTS IN PLAY: CLICK ONE, THEN FILL IN."
-        } else {
-            "EACH RECTANGLE IS A SOCKET: ITS WIRES, AND HOW MANY START, STAY. ONLY THE FILLED ONES ARE IN THE TEAM. THOSE MARKED + CAN BE FILLED IN NOW."
-        };
-        for l in wrap(how, chars) {
-            text(fb, x, y, &l, palette::TEXT_DIM);
-            y += 10;
-        }
-        y += 4;
+        y += 14;
         // The filled ones, biggest first, then the empty ones that can be
         // filled now, then the rest.
         rows.sort_by(|a, b| b.1.is_some().cmp(&a.1.is_some()).then(b.3.cmp(&a.3)).then(b.2.total_cmp(&a.2)).then(a.0.cmp(&b.0)));
@@ -1999,7 +1975,7 @@ impl Editor {
             y += 10;
         }
         if !self.problems.is_empty() && y < H - 20 {
-            text(fb, x, y + 4, &format!("{} PROBLEMS: SEE THE RED", self.problems.len()), palette::HP_LOW);
+            text(fb, x, y + 4, &format!("{} PROBLEMS", self.problems.len()), palette::HP_LOW);
         }
     }
 

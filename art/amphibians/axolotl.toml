@@ -42,7 +42,9 @@ row = 20
 frames = 8
 play = "once"
 fps = 10
+projectile = "orb"
 launch = 4
+from = { S = [11, 21, 26], SE = [27, 14, 20], E = [33, 0, 12], NE = [25, -11, 15], N = [-9, -18, 14] }
 
 [special]
 row = 25

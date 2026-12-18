@@ -1,0 +1,22 @@
+name = "flame"
+set = "amphibians"
+kind = "projectile"
+sheet = "flame.png"
+mask = "flame.mask.png"
+cell = [43, 62]
+point = [21, 40]
+flight = "straight"
+speed = 15
+strike_height = 19
+
+[shot]
+row = 0
+# A strip of eight flame colours, from the edge to the hot core.
+frames = 1
+turns = false
+stream_frames = 2
+
+[hit]
+row = 1
+frames = 8
+ticks_per_frame = 1

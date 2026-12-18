@@ -1,0 +1,20 @@
+name = "orb"
+set = "amphibians"
+kind = "projectile"
+sheet = "orb.png"
+mask = "orb.mask.png"
+cell = [35, 54]
+point = [17, 36]
+flight = "straight"
+speed = 18
+strike_height = 19
+
+[shot]
+row = 0
+frames = 16
+turns = true
+
+[hit]
+row = 1
+frames = 7
+ticks_per_frame = 1

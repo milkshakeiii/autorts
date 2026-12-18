@@ -45,6 +45,7 @@ use autorts_sim::terrain::{Pos, SUB};
 use autorts_sim::world::TICKS_PER_SECOND;
 
 use crate::colors;
+use crate::flame::Flame;
 use crate::palette::{self, Index, Palette};
 use crate::present::{FB_W, Framebuffer};
 use crate::sprites::{FIRST_INDEX, Frame, Part, SpriteSet, UnitSprites};
@@ -66,13 +67,19 @@ const RING_BELOW: i32 = 3;
 
 /// The projectiles' manifests, for how high a lobbed one arcs and how fast it tumbles, and
 /// how long a beam shows.
-const PROJECTILES: [(&str, &str); 6] = [
+const PROJECTILES: [(&str, &str); 12] = [
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
     ("stone", include_str!("../../../art/beetles/stone.toml")),
     ("beam", include_str!("../../../art/dinosaurs/beam.toml")),
     ("pellet", include_str!("../../../art/dinosaurs/pellet.toml")),
     ("bolt", include_str!("../../../art/dinosaurs/bolt.toml")),
+    ("spit", include_str!("../../../art/amphibians/spit.toml")),
+    ("orb", include_str!("../../../art/amphibians/orb.toml")),
+    ("croak", include_str!("../../../art/amphibians/croak.toml")),
+    ("chime", include_str!("../../../art/amphibians/chime.toml")),
+    ("flame", include_str!("../../../art/amphibians/flame.toml")),
+    ("pulse", include_str!("../../../art/robots/pulse.toml")),
 ];
 
 /// A projectile's art: the unit sprite its frames are kept with, and for a lobbed one how
@@ -203,6 +210,7 @@ struct Body {
 #[derive(Clone, Debug)]
 struct ShotArt {
     projectile: usize,
+    flame: Option<Flame>,
     table: usize,
     /// Where it left, on the ground, and how high above that.
     start: (f32, f32),
@@ -241,6 +249,7 @@ struct BeamArt {
 #[derive(Clone, Debug)]
 struct Hit {
     projectile: usize,
+    flame: Option<Flame>,
     table: usize,
     at: (f32, f32),
     rise: f32,
@@ -824,13 +833,20 @@ impl MatchArt {
                     let scatter = scatter(s.unit, s.launched, s.shot, self.projectiles[projectile].spread);
                     let aim = px(s.aim);
                     let rise = self.rise(s.target, projectile).unwrap_or(0.0);
-                    ShotArt { projectile, table, start, lift, aim: (aim.0 + scatter.0, aim.1 + scatter.1), scatter, rise, launched: s.launched, arrives: s.arrives }
+                    let unit = &self.set.units[self.projectiles[projectile].sprite];
+                    let rate = self.looks.get(&s.unit).and_then(|l| l.act)
+                        .map_or(ACT_FPS as f32 / TICKS_PER_SECOND as f32, |a| a.rate);
+                    let flame = Flame::launch(self.set, unit, (start.0, start.1 - lift),
+                        (s.arrives - s.launched) as u32, rate, |i| self.tables[table][i as usize]);
+                    ShotArt { projectile, flame, table, start, lift, aim: (aim.0 + scatter.0, aim.1 + scatter.1),
+                        scatter, rise, launched: s.launched, arrives: s.arrives }
                 }
             };
             now.insert(key, shot);
         }
         for (_, a) in std::mem::replace(&mut self.shots, now) {
-            self.hits.push(Hit { projectile: a.projectile, table: a.table, at: a.aim, rise: a.rise, started: a.arrives.min(clock) });
+            self.hits.push(Hit { projectile: a.projectile, flame: a.flame, table: a.table,
+                at: a.aim, rise: a.rise, started: a.arrives.min(clock) });
         }
         let mut beams = BTreeMap::new();
         for b in &g.beams {
@@ -998,10 +1014,20 @@ impl MatchArt {
         }
         for h in self.hits.iter().filter(|h| sees(h.at)) {
             let s = &self.set.units[self.projectiles[h.projectile].sprite];
-            let Some(f) = s.hit.get(hit_frame(s, clock.saturating_sub(h.started))) else { continue };
+            let elapsed = clock.saturating_sub(h.started);
+            if let Some(flame) = h.flame {
+                let y = h.at.1 - self.strike_height(h.projectile) - h.rise;
+                flame.tail(fb, cam, (h.at.0, y), elapsed as u32);
+            }
+            let Some(f) = s.hit.get(hit_frame(s, elapsed)) else { continue };
             self.blit(fb, f, (h.at.0 - f.ax).round() as i32 - cam.x, (h.at.1 - h.rise - f.ay).round() as i32 - cam.y, h.table);
         }
         for (a, (x, y), lift, f) in &shots {
+            if let Some(flame) = a.flame {
+                let y = a.aim.1 - self.strike_height(a.projectile) - a.rise;
+                flame.draw(fb, cam, (a.aim.0, y), clock.saturating_sub(a.launched) as u32);
+                continue;
+            }
             self.blit(fb, f, (x - f.ax).round() as i32 - cam.x, (y - lift - f.ay).round() as i32 - cam.y, a.table);
         }
         for b in self.beams.values().filter(|b| sees(b.aim) || sees(b.start)) {

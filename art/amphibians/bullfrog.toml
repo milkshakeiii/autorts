@@ -42,7 +42,9 @@ row = 20
 frames = 8
 play = "once"
 fps = 10
+projectile = "croak"
 launch = 4
+from = { S = [0, 17, 33], SE = [16, 11, 31], E = [31, 0, 28], NE = [24, -12, 29], N = [0, -17, 34] }
 
 [special]
 row = 25

@@ -103,6 +103,8 @@ pub struct UnitSprites {
     /// A projectile that flies straight, point-first: px a tick, ticks a hit frame, and how
     /// high over the spot it strikes. None for one that's lobbed, tumbling.
     pub straight: Option<(f32, u32, f32)>,
+    /// How many attack frames feed a continuous flame, starting at launch. Zero for ordinary shots.
+    pub stream_frames: u32,
     /// A flier's speed in the air, world pixels a second; 0 for a unit that doesn't fly.
     pub fly_speed: f32,
     /// A flier's flying form, held by the ground point under it: its wing beats, looped; its
@@ -321,6 +323,10 @@ impl SpriteSet {
                     let u = find(&mut units, p[1])?;
                     units[u].straight = Some((num(2)?, num(3)? as u32, num(4)?));
                 }
+                "stream" if p.len() == 3 => {
+                    let u = find(&mut units, p[1])?;
+                    units[u].stream_frames = num(2)? as u32;
+                }
                 "flier" if p.len() == 3 => {
                     let u = find(&mut units, p[1])?;
                     units[u].fly_speed = num(2)?;
@@ -397,6 +403,9 @@ impl SpriteSet {
             }
         }
         for u in &units {
+            if u.stream_frames > 0 && (u.straight.is_none() || u.shot.len() != 1 || u.shot[0].w != 8 || u.shot[0].h != 1) {
+                return Err(format!("{} needs a straight shot with an eight-colour flame strip", u.name));
+            }
             for (fi, facing) in FACINGS.iter().enumerate() {
                 // A flier that never lands needs only its flying form.
                 if !u.walks() {
@@ -600,6 +609,15 @@ mod tests {
         let [first, _] = s.glow.unwrap();
         let lights = first..first + colors::GLOW_LEN as Index;
         let lit = |f: &Frame| (0..f.h).any(|y| (0..f.w).any(|x| lights.contains(&s.pixel(f, x, y))));
+        for u in [walker, buggy] {
+            assert_eq!((u.shot.len(), u.hit.len()), (32, 6));
+            assert!(u.shot.iter().chain(&u.hit).all(|f| {
+                (0..f.h).all(|y| (0..f.w).all(|x| {
+                    let i = s.pixel(f, x, y);
+                    i == 0 || lights.contains(&i)
+                }))
+            }));
+        }
         for (d, land) in [12, 12, 11, 11, 12, 11, 11, 12].into_iter().enumerate() {
             assert_eq!(walker.land[d].len(), land);
             assert_eq!(walker.melee[d].len(), 8);
@@ -695,7 +713,7 @@ mod tests {
         for (name, size) in [("toad", 1), ("axolotl", 1), ("bullfrog", 2), ("salamander", 2)] {
             let u = s.units.iter().find(|u| u.name == name).unwrap();
             assert_eq!(u.size, size, "{name}");
-            assert!(u.walks() && !u.flies() && u.shot.is_empty() && u.hit.is_empty());
+            assert!(u.walks() && !u.flies() && !u.shot.is_empty() && !u.hit.is_empty());
             for anims in [&u.walk, &u.jump, &u.attack, &u.melee, &u.special, &u.work, &u.death] {
                 assert!(anims.iter().all(|a| a.len() == 8), "{}", u.name);
             }
@@ -719,7 +737,7 @@ mod tests {
             assert!(s.icon(&u.name, true).is_some_and(|f| (f.w, f.h) == (48, 48)) && s.icon(&u.name, false).is_none());
         }
         assert_eq!(frog.size, 1);
-        assert!(frog.shot.is_empty() && frog.hit.is_empty());
+        assert_eq!((frog.shot.len(), frog.hit.len()), (16, 6));
         // The game holds the last death frame. All the sparks must have disappeared by then.
         for death in &frog.air_death {
             let last = death.last().unwrap();

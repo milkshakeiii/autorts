@@ -52,9 +52,9 @@ FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "be
          "beetle1": ("beetle1", "beetle1_air", "stone"), "raptor": ("raptor", None, "beam"),
          "ostrich": ("ostrich", None, "pellet"), "pterosaur": (None, "pterosaur_air", "bolt"),
          "triceratops": ("triceratops", None, "bolt"), "sauropod": ("sauropod", None, "bolt"),
-         "toad": ("toad", None, None), "axolotl": ("axolotl", None, None), "bullfrog": ("bullfrog", None, None),
-         "treefrog": (None, "treefrog_air", None), "salamander": ("salamander", None, None),
-         "robot2": ("robot2", "robot2_air", None), "robot2_buggy": ("robot2_buggy", None, None)}
+         "toad": ("toad", None, "spit"), "axolotl": ("axolotl", None, "orb"), "bullfrog": ("bullfrog", None, "croak"),
+         "treefrog": (None, "treefrog_air", "chime"), "salamander": ("salamander", None, "flame"),
+         "robot2": ("robot2", "robot2_air", "pulse"), "robot2_buggy": ("robot2_buggy", None, "pulse")}
 SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3,
         "triceratops": 3, "sauropod": 4, "toad": 1, "axolotl": 1, "bullfrog": 2, "treefrog": 1, "salamander": 2,
         "robot2": 2, "robot2_buggy": 2}
@@ -678,13 +678,23 @@ def load(unit: str) -> dict:
     sheet = np.asarray(Image.open(ART / SET / m["sheet"]).convert("RGBA"))
     W, H = m["cell"]
     PX, PY = m["point"]
+    mask = np.asarray(Image.open(ART / SET / m["mask"])) if "mask" in m else None
+    if mask is not None:
+        assert mask.shape == sheet.shape[:2] and mask.max() < len(REGIONS), shot
+        assert not mask[~opaque(sheet)].any(), shot
     for anim in ("shot", "hit"):
         r = m[anim]["row"]
         for i in range(m[anim]["frames"]):
-            effects.append((anim, i, sheet[r * H:(r + 1) * H, i * W:(i + 1) * W].copy(), float(PX), float(PY)))
+            cell = np.s_[r * H:(r + 1) * H, i * W:(i + 1) * W]
+            f = sheet[cell].copy()
+            assert f.shape == (H, W, 4) and opaque(f).any(), (shot, anim, i)
+            if mask is not None:
+                masks[id(f)] = mask[cell].copy()
+            effects.append((anim, i, f, float(PX), float(PY)))
     straight = (m["speed"], m["hit"]["ticks_per_frame"], m["strike_height"]) if m["flight"] == "straight" else None
     return dict(frames=frames, masks=masks, strides=strides, launches=launches, others=others, burst=burst,
-                volleys=volleys, effects=effects, straight=straight, apex=apex, air_fps=air_fps, icons=icons)
+                volleys=volleys, effects=effects, straight=straight, stream_frames=m["shot"].get("stream_frames", 0),
+                apex=apex, air_fps=air_fps, icons=icons)
 
 
 def _box(f: np.ndarray) -> tuple[int, int, int, int] | None:
@@ -849,6 +859,17 @@ def check_form(unit: str, form: str, pose: str, twin: str | None, shot: str | No
     w, h = m["cell"]
     assert w == 2 * m["point"][0] + 1 and m["size"] == SIZE[unit.removesuffix("_air")], unit
     assert m["ranged"].get("projectile") == shot, unit
+    if shot:
+        anim = "air_attack" if form == "air" else "attack"
+        for facing in FACINGS:
+            launch, _, _, lift = art["launches"][anim, facing]
+            assert 0 <= launch < m["ranged"]["frames"] and lift >= 0, (unit, facing)
+            assert 0 <= art["stream_frames"] <= m["ranged"]["frames"] - launch, (unit, facing)
+        if art["stream_frames"]:
+            strip = [f for kind, _, f, _, _ in art["effects"] if kind == "shot"]
+            assert art["straight"] and len(strip) == 1, unit
+            ys, xs = np.nonzero(opaque(strip[0]))
+            assert len(xs) == 8 and np.ptp(xs) == 7 and np.ptp(ys) == 0, unit
     pictures = {d: [] for d in DRAWN}
     actions = {key for _, key in (AIR if form == "air" else GROUND)}
     for facing, anim, i, f, ax, ay, _ in art["frames"]:

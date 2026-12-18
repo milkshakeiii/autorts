@@ -1,0 +1,60 @@
+# 2x2 robot, flier form.
+name = "robot2_air"
+set = "robots"
+form = "air"
+size = 2
+radius = 25
+ground_form = "robot2"
+sheet = "robot2_air.png"
+mask = "robot2_air.mask.png"
+icon = "robot2_air.icon.png"
+icon_mask = "robot2_air.icon.mask.png"
+fit_icon = true
+cell = [135, 116]
+point = [67, 106]
+facings = ["S", "SE", "E", "NE", "N"]
+mirror_west = true
+
+[fly]
+row = 0
+frames = 8
+play = "loop"
+fps = 10
+
+[land]
+row = 5
+frames = { S = 12, SE = 12, E = 11, NE = 11, N = 12 }
+play = "once"
+fps = 10
+
+[melee]
+row = 10
+frames = 7
+play = "once"
+fps = 10
+strike = { S = 3, SE = 3, E = 3, NE = 3, N = 2 }
+
+[ranged]
+row = 15
+frames = 8
+play = "once"
+fps = 10
+launch = 3
+
+[special]
+row = 20
+frames = 8
+play = "once"
+fps = 10
+
+[work]
+row = 25
+frames = 8
+play = "loop"
+fps = 10
+
+[death]
+row = 30
+frames = 8
+play = "once"
+fps = 10

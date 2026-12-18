@@ -366,6 +366,8 @@ struct Colours {
     band: usize,
     /// The team region: its first atlas index and its shades.
     team: (usize, Vec<f32>),
+    /// Optional light ramps in the match palette, one per side, independent of the skins.
+    glow: Option<[usize; 2]>,
     /// Where the skins' entries start, and their colours.
     first_skin: usize,
     skins: Vec<[u8; 3]>,
@@ -390,11 +392,14 @@ impl Colours {
         for (i, c) in atlas.iter_mut().enumerate() {
             *c = pal.rgb(i as Index);
         }
-        // The regions' entries come after the kept colours; the team bands go there, then the
-        // skins' entries fill the rest.
-        let band = set.regions.iter().map(|r| r.first as usize).min().unwrap_or(256);
+        // After the kept colours come both team bands, then both light ramps if present.
+        // Only the remaining slots are available to the skin colour matcher.
+        let band = set.regions.iter().map(|r| r.first as usize)
+            .chain(set.glow.into_iter().flatten().map(usize::from)).min().unwrap_or(256);
         let team = set.regions.iter().find(|r| r.part == Part::Team).map(|r| (r.first as usize, r.shades.clone())).unwrap_or((band, Vec::new()));
-        let first_skin = (band + 2 * team.1.len()).min(256);
+        let after_bands = band + 2 * team.1.len();
+        let glow = set.glow.map(|_| [after_bands, after_bands + colors::GLOW_LEN]);
+        let first_skin = glow.map_or(after_bands, |[_, second]| second + colors::GLOW_LEN).min(256);
         let counts = set.counts();
         let sets = set.skin_sets();
         // What the skins' entries are built from: each skin's shades (and as drawn) in each
@@ -426,7 +431,7 @@ impl Colours {
         for (j, c) in skins.iter().enumerate() {
             choices.push(((first_skin + j) as Index, lab(*c)));
         }
-        Colours { atlas, band, team, first_skin, skins, choices }
+        Colours { atlas, band, team, glow, first_skin, skins, choices }
     }
 
     /// The palette entry nearest a colour.
@@ -440,6 +445,19 @@ impl Colours {
     fn color_of(&self, i: Index) -> [u8; 3] {
         let i = i as usize;
         if i >= self.first_skin { self.skins[i - self.first_skin] } else { self.atlas[i] }
+    }
+
+    /// The exact team colours live outside the nearest-colour lookup used for skins.
+    fn paint_team(&self, pal: &mut Palette, side: usize, team: [u8; 3]) {
+        for (k, shade) in self.band(team).into_iter().enumerate() {
+            pal.set((self.band + side * self.team.1.len() + k) as Index, shade);
+        }
+        if let Some(starts) = self.glow {
+            let ramp = colors::team_glow(team).expect("match team has a light ramp");
+            for (k, rgb) in ramp.into_iter().enumerate() {
+                pal.set((starts[side] + k) as Index, rgb);
+            }
+        }
     }
 
     /// A team band's shades in a colour.
@@ -532,9 +550,7 @@ impl MatchArt {
             pal.set(i as Index, c.atlas[i]);
         }
         for (side, team) in teams.iter().enumerate() {
-            for (k, shade) in c.band(*team).into_iter().enumerate() {
-                pal.set((c.band + side * c.team.1.len() + k) as Index, shade);
-            }
+            c.paint_team(&mut pal, side, *team);
             let dark = team.map(|v| (v as f32 * 0.64).round() as u8);
             let light = team.map(|v| (v as f32 + (255.0 - v as f32) * 0.45).round() as u8);
             pal.set(BY_SIDE[side], *team);
@@ -1220,6 +1236,11 @@ fn colouring(set: &SpriteSet, c: &Colours, side: usize, main: Option<[u8; 3]>, s
                 (_, Some(skin)) => c.nearest(colors::shade(skin, shade, top)),
                 (_, None) => c.nearest(c.atlas[i]),
             };
+        }
+    }
+    if let (Some([first, _]), Some(starts)) = (set.glow, c.glow) {
+        for k in 0..colors::GLOW_LEN {
+            t[first as usize + k] = (starts[side] + k) as Index;
         }
     }
     t

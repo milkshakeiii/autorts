@@ -6,7 +6,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 
 ## Where it lives
 
-- **Each skin set has its own folder** under `art/`. The current sets are [beetles](../art/beetles/), [dinosaurs](../art/dinosaurs/) (the raptor, ostrich, pterosaur, triceratops and sauropod) and [amphibians](../art/amphibians/).
+- **Each skin set has its own folder** under `art/`. The current sets are [beetles](../art/beetles/), [dinosaurs](../art/dinosaurs/) (the raptor, ostrich, pterosaur, triceratops and sauropod), [amphibians](../art/amphibians/) and [robots](../art/robots/).
 - **Each unit form** has five files:
   - `<name>.png`, the sheet;
   - `<name>.mask.png`, its colour regions;
@@ -20,6 +20,26 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 - The dinosaurs' [triceratops](../art/dinosaurs/triceratops.toml) (3×3) and [sauropod](../art/dinosaurs/sauropod.toml) (4×4) use their sheets and masks as the source art. Both `sheets.py convert` and `sheets.py check` validate these in place. Run `export_demo.py` to repack the client atlas after edits.
 - The [hammer toad](../art/amphibians/toad.toml) and [staff axolotl](../art/amphibians/axolotl.toml) are 1x1 ground forms with an 8 px radius. The two 2x2 ground forms are the [axe bullfrog](../art/amphibians/bullfrog.toml) with a 16 px radius and the [fire salamander](../art/amphibians/salamander.toml) with a 19 px radius. The [flying tree frog](../art/amphibians/treefrog_air.toml) is a 1x1 air form with a 14 px radius.
 - The amphibian sheets and masks are source art. Run `sheets.py check toad axolotl bullfrog treefrog salamander` to validate them. Every opaque pixel belongs to the team colour (scarf or collar), main colour 1 (body) or main colour 2 (equipment, wings, magic or the salamander’s spots and flames).
+
+## The 2x2 robots
+
+The [walker](../art/robots/robot2.toml) and [flier](../art/robots/robot2_air.toml) name each other as twins.
+The [buggy](../art/robots/robot2_buggy.toml) is a separate ground sprite.
+A change of unit kind uses the game's team-coloured whirl. The walker's own takeoff plays the landing backwards.
+There are 11 landing frames facing E, NE and their mirrors, and 12 in every other direction.
+The hover sits 24 px above the ground point. The buggy has no separate jump clip.
+
+The walker advances by the measured stride of each facing. The buggy advances one drive pose per 6 px.
+The walker's welding loop, buggy punch and flier swipe have seven frames each.
+All three ranged animations release on frame 3, counting from zero, with no separate projectile.
+The flier reaches down with its front discs to work. Its death ends on a fully transparent frame.
+
+The first skin colours the body panels and the second colours the frame, joints and hubs.
+Tyres retain their dark rubber. The team colour controls the stripes, rotor rings and light.
+With `fit_icon = true`, the full south-facing silhouette and its mask fit inside a 48 px square with a 1 px margin.
+
+The sheets and masks are source art. Run `python sheets.py check robot2 robot2_buggy` to check all three forms.
+After changes, run `python export_demo.py` from `art-tests/nano-banana-sprites` with the local source art available.
 
 ## The sheet
 
@@ -45,6 +65,16 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 | 1 | the team band |
 | 2 | main colour 1 |
 | 3 | main colour 2 |
+| 4–9 | team glow, from the dim edge (4) to the brightest highlight (9) |
+
+Use 1 for a painted stripe or an unlit rotor ring. For a flash, use 4–9 on the pixels that light up.
+The team choice supplies all six shades from [team-glow.toml](../art/team-glow.toml).
+Blue lights up cyan. Neither skin changes the light. Mask index 0 leaves effects independent of team and skin choices.
+
+When a sheet uses the glow, the exporter adds `glow FIRST TWIN` to `sprites.txt`.
+These are the starts of the two six-colour ramps shared by all sets, one per side.
+The mask index minus 4 selects the shade directly, independent of the brightness of nearby pixels.
+An atlas without glow pixels can use those 12 slots for unmarked colours instead.
 
 - **The regions are shown** blue, bone and violet, so the mask can be looked at.
 - **A player's colours go on them** (2026-12-09). Henry: "let's try the two colors first. and don't forget the team color stripe of course (3rd color)". The team band takes the team colour, and main colours 1 and 2 take two skins the player picks for each unit. Each is shaded as it was drawn (below), and a skin not picked leaves its region as drawn. The rest keeps its colours.
@@ -151,7 +181,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 
 **Set-wide:**
 - a projectile and its impact for each ranged or special attack that throws something;
-- an icon for each form: a 48 px square cut at full size from its first standing (or flying) picture facing south, across its middle, or for one taller than the square, its face and front legs. Henry picked this, "A: front, 1:1", of three styles ([`beetles_icon_options.png`](../art-tests/nano-banana-sprites/previews/beetles_icon_options.png)). It has a mask of its own, by the same rules.
+- an icon for each form, by default a 48 px square cut at full size from its first standing (or flying) picture facing south, across its middle, or for one taller than the square, its face and front legs. Henry picked this, "A: front, 1:1", of three styles ([`beetles_icon_options.png`](../art-tests/nano-banana-sprites/previews/beetles_icon_options.png)). It has a mask of its own, by the same rules.
 
 **Later, if needed:** a boat form (swimmers become boats on water: [`art.md`](art.md)), an idle fidget, and building sheets.
 
@@ -184,7 +214,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
   - one indexed atlas of every frame, cropped, and every icon, whole;
   - the shared palette (below);
   - an index of where each frame and icon is and the point it stands on.
-- **For now that's `export_demo.py`:** it reads the beetle and dinosaur sets' units from their sheets (`sheets.load`) and the test units (the scout and the Dinosaur) from where they were drawn. It writes the movement demo's `atlas.png` and `sprites.txt`, which the game's matches draw from too.
+- **For now that's `export_demo.py`:** it reads all four skin sets from their sheets (`sheets.load`) and the test units (the scout and the Dinosaur) from where they were drawn. It writes the movement demo's `atlas.png` and `sprites.txt`, which the game's matches draw from too.
 - **The demo doesn't read these from the manifests yet:**
   - `fps`: it plays everything at 10 frames a second;
   - `strike`: `battle.rs` has its own;
@@ -200,14 +230,28 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 ## The palette and a player's colours (2026-12-09)
 
 - **The shared 256 colours:** the game's own below 96 (the screens, the map, the blueprint screen's colours), the sprites' 160 from 96 up. The sprites began at 56 until the blueprint screen showed icons; the screen's own colours at 60 to 91 were inside them.
-- **Each side has 64 palette entries** for recolouring, with 14 for the team colour, 30 for main colour 1 and 20 for main colour 2. Both sides share the 32 entries for unmarked pixels.
-- **Each skin set has its own share of each ramp.** The exporter samples each set separately, so a large sprite cannot crowd out the shades of a smaller one. In team, main 1 and main 2 order, beetles and test units share 7, 12 and 8 entries. Dinosaurs use 4, 10 and 6. Amphibians use 3, 8 and 6. The tree frog's two lightest scarf shades share one entry during its death.
+- Each side uses 68 entries for recolouring. The team band gets 14, body and equipment get 26 and 22,
+  and the glow gets six. The two sides share 24 colours for unmarked pixels.
+  The exporter samples these colours in proportion to the square root of each colour's frequency.
+  This keeps brief bright effects visible alongside common dark outlines and tyres.
+- Each set has separate entries for the team band and two skins.
+  The exporter refines each median cut against the source pixels to keep useful midtones.
+
+  | Set | Team | Main 1 | Main 2 |
+  |---|---:|---:|---:|
+  | Beetles and test units | 4 | 8 | 6 |
+  | Dinosaurs | 3 | 6 | 5 |
+  | Amphibians | 3 | 6 | 6 |
+  | Robots | 4 | 6 | 5 |
+
 - **Each ramp colour has a shade:** its brightness against its skin set's mean in the region, as drawn. A colour a player picks is shaded by it (the client's `colors::shade`, recolour.py's ramp): times the shade below the mean, and toward white above it, up to 0.7 of the way at the region's lightest. A skin not picked leaves the region's colours as drawn. `sprites.txt` gives each region's entries and shades (`region`), and each icon's place (`icon`).
-- **Two sides fit,** enough for the demo and a match of two (*Claude's note*). Each further side would need 56 more colours, which would come out of the 48 kept as drawn.
+
 - **In the demo** (`autorts --sprites`, `--sandbox`), the blue side's team band is the game's blue and the red side's the game's red. C and X cycle the blue side's main colours 1 and 2 through the eight skins and back to as drawn. The selection panel shows an icon for each kind selected, with how many, and under them the blue side's colours: [`beetles_colours_demo.png`](../art-tests/nano-banana-sprites/previews/beetles_colours_demo.png).
 - **On the blueprint screen,** a unit's preview is its icon in the team colour and its two skins: the icon of the sprite it picks (since 2026-12-11; before, the beetle of its size). Beside the preview are a COLOR 1 row and a COLOR 2 row of skins. Clicking the picked one again goes back to as drawn. They're saved as the unit's `skin` and `skin2`: [`blueprint_colours.png`](../art-tests/nano-banana-sprites/previews/blueprint_colours.png).
 - **Every form in seven colourings,** drawn by the client: [`beetles_colours_in_game.png`](../art-tests/nano-banana-sprites/previews/beetles_colours_in_game.png).
 - **Henry passed the colours and icons:** "They pass".
-- **Matches use one fixed palette.** The client reserves 96 colours for the game, keeps 32 for unmarked sprite pixels and uses 28 for the two team colours. It builds the remaining 100 colours from both skin regions, giving each skin set equal weight (`unit_art.rs`).
+- Matches use the same 256 slots. The game reserves 96 and the unmarked pixels keep 24.
+  Both sides together use 28 for the team bands and 12 for glow. The remaining 96 colours
+  are built from the two skin regions, giving each set equal weight (`unit_art.rs`).
 - **Matches draw the dinosaurs too** (2026-12-12): the army builder offers `raptor`, `ostrich` and `triceratops` on the ground and `pterosaur_air` in the air. The triceratops uses a single bolt. `autorts --dinosaurs` shows the raptor's beams, the ostrich's bursts and the pterosaur's bolt pairs.
 - The army builder also offers `toad`, `axolotl`, `bullfrog` and `salamander` for ground units and `treefrog_air` for flying units.

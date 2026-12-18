@@ -53,16 +53,19 @@ FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "be
          "ostrich": ("ostrich", None, "pellet"), "pterosaur": (None, "pterosaur_air", "bolt"),
          "triceratops": ("triceratops", None, "bolt"), "sauropod": ("sauropod", None, "bolt"),
          "toad": ("toad", None, None), "axolotl": ("axolotl", None, None), "bullfrog": ("bullfrog", None, None),
-         "treefrog": (None, "treefrog_air", None), "salamander": ("salamander", None, None)}
+         "treefrog": (None, "treefrog_air", None), "salamander": ("salamander", None, None),
+         "robot2": ("robot2", "robot2_air", None), "robot2_buggy": ("robot2_buggy", None, None)}
 SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3,
-        "triceratops": 3, "sauropod": 4, "toad": 1, "axolotl": 1, "bullfrog": 2, "treefrog": 1, "salamander": 2}
+        "triceratops": 3, "sauropod": 4, "toad": 1, "axolotl": 1, "bullfrog": 2, "treefrog": 1, "salamander": 2,
+        "robot2": 2, "robot2_buggy": 2}
 # These sheets and masks are themselves the source art. Never overwrite them from clips.
-SOURCE_SHEETS = {"triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander"}
+SOURCE_SHEETS = {"triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander",
+                 "robot2", "robot2_buggy"}
 # Each unit's skin set: its folder in art/.
 SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs",
           "ostrich": "dinosaurs", "pterosaur": "dinosaurs", "triceratops": "dinosaurs", "sauropod": "dinosaurs",
           "toad": "amphibians", "axolotl": "amphibians", "bullfrog": "amphibians", "treefrog": "amphibians",
-          "salamander": "amphibians"}
+          "salamander": "amphibians", "robot2": "robots", "robot2_buggy": "robots"}
 TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle2": "The 2x2 beetle, the beetle set's 2x2 ground unit",
          "beetle2_air": "The 2x2 beetle's flying form, the beetle set's 2x2 air unit",
@@ -77,6 +80,9 @@ TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "bullfrog": "The axe bullfrog, a 2x2 amphibian",
          "treefrog_air": "The flying tree frog, a 1x1 amphibian",
          "salamander": "The fire salamander, a 2x2 amphibian",
+         "robot2": "The 2x2 walking robot",
+         "robot2_air": "The 2x2 flying robot",
+         "robot2_buggy": "The 2x2 robot buggy",
          "pterosaur_air": "The pterosaur, the dinosaur set's 3x3 air unit, with no ground form"}
 
 # The animation index (design/sprite-format.md), in sheet order, with the demo's names for them.
@@ -172,9 +178,17 @@ PROJECTILE = {
     "bolt": ("The pterosaur's laser bolt: the 8 px glow turned 16 ways, and its spark (pulse_pterosaur.py)",
              dict(flight="straight")),
 }
+# Unlike ordinary regions these indices specify a brightness directly. All sets share the same light.
+GLOW_FIRST = 4
+GLOW = {team: np.array([list(v.to_bytes(3, "big")) for v in ramp], dtype=np.uint8)
+        for team, ramp in tomllib.loads((ART / "team-glow.toml").read_text(encoding="utf-8")).items()}
+assert all(len(ramp) == 6 for ramp in GLOW.values())
+
 # The mask sheets' regions, by palette index, and the colours they're shown in.
 REGIONS = {0: ("none", (0, 0, 0)), 1: ("team band", (40, 90, 255)), 2: ("main colour 1", (235, 225, 200)),
            3: ("main colour 2", (150, 70, 200))}
+for step, rgb in enumerate(GLOW["blue"]):
+    REGIONS[GLOW_FIRST + step] = (f"team glow {step}", tuple(map(int, rgb)))
 # The 1x1's forms: their violet spots are part of the team band, with the stripe, and their tan
 # belly keeps its colour. Henry, of the 1x1 showing no team colour from the front: "the spots on its
 # shell and the stripe should both be the team color. if an image happens to have no or almost no
@@ -333,11 +347,20 @@ def cfg_of(unit: str) -> dict:
     return E.UNITS.get(unit) or E.SHEET_ONLY[unit]
 
 
-def icon(f: np.ndarray) -> np.ndarray:
+def icon(f: np.ndarray, *, fit: bool = False) -> np.ndarray:
     """An ICON-pixel square from a picture facing south: across its middle and, if it's taller
     than the square, its bottom (the face and front legs), with 2 px under the feet."""
     ys, xs = np.nonzero(opaque(f))
     y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    if fit:
+        # Preserve the whole silhouette for wide mechanical units, with a 1 px margin.
+        src = Image.fromarray(f[y0:y1, x0:x1])
+        scale = min(1.0, (ICON - 2) / max(src.size))
+        w, h = round(src.width * scale), round(src.height * scale)
+        out = np.zeros((ICON, ICON, 4), np.uint8)
+        x, y = (ICON - w) // 2, (ICON - h) // 2
+        out[y:y + h, x:x + w] = np.asarray(src.resize((w, h), Image.Resampling.NEAREST))
+        return out
     cy = y1 - ICON / 2 - 2 if y1 - y0 > ICON - 4 else (y0 + y1) / 2
     top, left = int(round(cy - ICON / 2)), int(round((x0 + x1) / 2 - ICON / 2))
     out = np.zeros((ICON, ICON, 4), np.uint8)
@@ -781,6 +804,8 @@ def recolour(SET: str, k: int = 3) -> Path:
                             continue
                         mean, top = stats[r]
                         g[sel, :3] = shade(c, (f[sel][:, :3] @ lum) / mean, top)
+                    lit = (km >= GLOW_FIRST) & opaque(f)
+                    g[lit, :3] = GLOW[team][km[lit] - GLOW_FIRST]
                     pics.append(g)
                 rows.append((f"{TITLE[name].split(',')[0]} {fac}", pics))
     heads = ["as drawn"] + [f"{a}{f', {b} 2nd' if b else ''} / {t}" for a, b, t in SCHEMES]
@@ -807,16 +832,28 @@ def recolour(SET: str, k: int = 3) -> Path:
 
 
 def check_source(unit: str) -> None:
-    """Check a ground or flying unit authored directly as a single sheet."""
+    """Check each form individually. Linked ground and air sheets can have different cells."""
     ground, air, shot = FORMS[unit]
-    m, art = manifest(ground or air), load(unit)
-    form, pose = ("ground", "stand") if ground else ("air", "fly")
-    assert m["form"] == form, unit
+    art = load(unit)
+    if ground:
+        check_form(ground, "ground", "stand", air, shot, art)
+    if air:
+        check_form(air, "air", "fly", ground, shot, art)
+    print(unit, len(art["frames"]), "frames checked from the source sheets")
+
+
+def check_form(unit: str, form: str, pose: str, twin: str | None, shot: str | None, art: dict) -> None:
+    m = manifest(unit)
+    assert m["form"] == form and m["name"] == unit, unit
+    assert m.get("ground_form" if form == "air" else "air_form") == twin, unit
     w, h = m["cell"]
-    assert w == 2 * m["point"][0] + 1 and m["size"] == SIZE[unit], unit
+    assert w == 2 * m["point"][0] + 1 and m["size"] == SIZE[unit.removesuffix("_air")], unit
     assert m["ranged"].get("projectile") == shot, unit
     pictures = {d: [] for d in DRAWN}
+    actions = {key for _, key in (AIR if form == "air" else GROUND)}
     for facing, anim, i, f, ax, ay, _ in art["frames"]:
+        if anim not in actions:
+            continue
         mask = art["masks"][id(f)]
         assert f.shape == (h, w, 4) and mask.shape == (h, w), (unit, facing, anim, i)
         # A flier can vanish completely on the last frame of its death.
@@ -829,12 +866,12 @@ def check_source(unit: str) -> None:
     assert radius_of({pose: pictures}) == m["radius"], unit
     south = pictures["south"][0][1]
     ic, km = art["icons"][form]
-    assert np.array_equal(ic, icon(south)), unit
+    fit = m.get("fit_icon", False)
+    assert np.array_equal(ic, icon(south, fit=fit)), unit
     # Crop the mask using the same silhouette and origin as the picture.
     marked = south.copy()
     marked[:, :, 0] = art["masks"][id(south)]
-    assert np.array_equal(km, icon(marked)[:, :, 0]), unit
-    print(unit, len(art["frames"]), "frames checked from the source sheet")
+    assert np.array_equal(km, icon(marked, fit=fit)[:, :, 0]), unit
 
 
 def check(units: list[str] | None = None) -> None:

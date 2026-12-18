@@ -9,6 +9,8 @@ sheet = "sauropod.png"
 mask = "sauropod.mask.png"
 icon = "sauropod.icon.png"
 icon_mask = "sauropod.icon.mask.png"
+# The head, px right of the ground point and up from it facing south: its icon is centred on it.
+icon_head = [0, 102]
 cell = [179, 144]
 point = [89, 133]
 facings = ["S", "SE", "E", "NE", "N"]

@@ -19,6 +19,8 @@ proposal: "Yes, do it".
                                    # standing pictures and icon, beside their masks
     python sheets.py recolour SET  # previews/<set>_recolour.png: the standing pictures in a few of
                                    # the game's team colours and skins
+    python sheets.py icon NAME ..  # a source sheet's form's icon and its mask, cut again from its
+                                   # sheets by its manifest (fit_icon, icon_head); convert cuts the rest
 
 export_demo.py reads the sheets for the units in FORMS (load).
 """
@@ -200,6 +202,10 @@ HIDE = {"raptor", "ostrich", "pterosaur_air"}
 # An icon: a square cut from the form's first standing (or flying) picture facing south, at its
 # size. Henry picked "A: front, 1:1" of the styles in previews/beetles_icon_options.png.
 ICON = 48
+# A converted form's head, for its icon (icon_head in its manifest): px right of its ground point and up
+# from it, facing south. Only where the usual square misses the head (Henry, 2026-12-18: the sauropod's
+# icon "only shows its legs"; "Add head points"). A source sheet's is in its manifest.
+ICON_HEAD = {"pterosaur_air": (0, 85)}
 # The most pixels a speck of main colour 2 has (colour_regions; Claude's number).
 SPECK = 4
 
@@ -347,9 +353,20 @@ def cfg_of(unit: str) -> dict:
     return E.UNITS.get(unit) or E.SHEET_ONLY[unit]
 
 
-def icon(f: np.ndarray, *, fit: bool = False) -> np.ndarray:
+def head_at(m: dict, ax: float, ay: float) -> tuple[float, float] | None:
+    """Where a form's head is in its picture whose ground point is (ax, ay), by its manifest's
+    icon_head, or None."""
+    if "icon_head" not in m:
+        return None
+    dx, up = m["icon_head"]
+    return ax + dx, ay - up
+
+
+def icon(f: np.ndarray, *, fit: bool = False, head: tuple[float, float] | None = None) -> np.ndarray:
     """An ICON-pixel square from a picture facing south: across its middle and, if it's taller
-    than the square, its bottom (the face and front legs), with 2 px under the feet."""
+    than the square, its bottom (the face and front legs), with 2 px under the feet. With a head
+    (a point of the picture), the square is centred on it instead, but reaches no more than 2 px
+    above the picture's top."""
     ys, xs = np.nonzero(opaque(f))
     y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
     if fit:
@@ -361,8 +378,11 @@ def icon(f: np.ndarray, *, fit: bool = False) -> np.ndarray:
         x, y = (ICON - w) // 2, (ICON - h) // 2
         out[y:y + h, x:x + w] = np.asarray(src.resize((w, h), Image.Resampling.NEAREST))
         return out
-    cy = y1 - ICON / 2 - 2 if y1 - y0 > ICON - 4 else (y0 + y1) / 2
-    top, left = int(round(cy - ICON / 2)), int(round((x0 + x1) / 2 - ICON / 2))
+    if head is not None:
+        top, left = max(int(round(head[1] - ICON / 2)), y0 - 2), int(round(head[0] - ICON / 2))
+    else:
+        cy = y1 - ICON / 2 - 2 if y1 - y0 > ICON - 4 else (y0 + y1) / 2
+        top, left = int(round(cy - ICON / 2)), int(round((x0 + x1) / 2 - ICON / 2))
     out = np.zeros((ICON, ICON, 4), np.uint8)
     sy0, sx0 = max(top, 0), max(left, 0)
     sy1, sx1 = min(top + ICON, f.shape[0]), min(left + ICON, f.shape[1])
@@ -458,7 +478,9 @@ def write_unit(out: Path, name: str, form: str, frames: list, index: list, art: 
                 paste(sheet, mask, first[s] + j, c, cell, f, ax, ay, name=name)
     Image.fromarray(sheet, "RGBA").save(out / f"{name}.png", optimize=True)
     save_mask(mask, out / f"{name}.mask.png")
-    ic = icon(anims[order[0]]["south"][0][1])
+    _, f0, ax0, ay0 = anims[order[0]]["south"][0]
+    head = {"icon_head": list(ICON_HEAD[name])} if name in ICON_HEAD else {}
+    ic = icon(f0, head=head_at(head, ax0, ay0))
     Image.fromarray(ic, "RGBA").save(out / f"{name}.icon.png", optimize=True)
     save_mask(regions_of(ic, name), out / f"{name}.icon.mask.png")
 
@@ -471,7 +493,11 @@ def write_unit(out: Path, name: str, form: str, frames: list, index: list, art: 
     if other:
         lines.append(f'{"air_form" if form == "ground" else "ground_form"} = "{other}"')
     lines += [f'sheet = "{name}.png"', f'mask = "{name}.mask.png"', f'icon = "{name}.icon.png"',
-              f'icon_mask = "{name}.icon.mask.png"', f"cell = [{W}, {H}]", f"point = [{PX}, {PY}]",
+              f'icon_mask = "{name}.icon.mask.png"']
+    if head:
+        lines += ["# The head, px right of the ground point and up from it facing south: its icon is centred on it.",
+                  "icon_head = [" + ", ".join(str(v) for v in head["icon_head"]) + "]"]
+    lines += [f"cell = [{W}, {H}]", f"point = [{PX}, {PY}]",
               "facings = [" + ", ".join(f'"{SHORT[d]}"' for d in DRAWN) + "]", "mirror_west = true"]
     for s in order:
         anchors = {d: anims[s][d][0][2:] for d in DRAWN}
@@ -885,14 +911,32 @@ def check_form(unit: str, form: str, pose: str, twin: str | None, shot: str | No
         if anim == pose and facing in pictures:
             pictures[facing].append((i, f, ax, ay))
     assert radius_of({pose: pictures}) == m["radius"], unit
-    south = pictures["south"][0][1]
+    _, south, ax, ay = pictures["south"][0]
     ic, km = art["icons"][form]
-    fit = m.get("fit_icon", False)
-    assert np.array_equal(ic, icon(south, fit=fit)), unit
+    fit, head = m.get("fit_icon", False), head_at(m, ax, ay)
+    assert np.array_equal(ic, icon(south, fit=fit, head=head)), unit
     # Crop the mask using the same silhouette and origin as the picture.
     marked = south.copy()
     marked[:, :, 0] = art["masks"][id(south)]
-    assert np.array_equal(km, icon(marked, fit=fit)[:, :, 0]), unit
+    assert np.array_equal(km, icon(marked, fit=fit, head=head)[:, :, 0]), unit
+
+
+def recut(names: list[str]) -> None:
+    """Each named form's icon and its mask, cut again from its sheets by its manifest (fit_icon,
+    icon_head), as check_form checks them: for a source sheet, which convert doesn't write."""
+    for name in names:
+        unit = next(u for u, forms in FORMS.items() if name in forms[:2])
+        assert unit in SOURCE_SHEETS, f"{name}: convert cuts its icon"
+        m, art = manifest(name), load(unit)
+        pose = "fly" if m["form"] == "air" else "stand"
+        f, ax, ay = next((f, ax, ay) for facing, anim, i, f, ax, ay, _ in art["frames"]
+                         if (facing, anim, i) == ("south", pose, 0))
+        fit, head = m.get("fit_icon", False), head_at(m, ax, ay)
+        marked = f.copy()
+        marked[:, :, 0] = art["masks"][id(f)]
+        Image.fromarray(icon(f, fit=fit, head=head), "RGBA").save(ART / SET_OF[unit] / m["icon"], optimize=True)
+        save_mask(icon(marked, fit=fit, head=head)[:, :, 0], ART / SET_OF[unit] / m["icon_mask"])
+        print(name, "icon cut", "round its head" if head else "as usual")
 
 
 def check(units: list[str] | None = None) -> None:
@@ -979,7 +1023,11 @@ def check(units: list[str] | None = None) -> None:
             emoved = max(emoved, abs((bo[2] - axo) - (bn[2] - axn)), abs((bo[0] - ayo) - (bn[0] - ayn)))
         assert old["straight"] == new["straight"] or old["straight"] is None, (old["straight"], new["straight"])
         for form, (ic, km) in new["icons"].items():
-            want = icon(o[("south", "stand" if form == "ground" else "fly", 0)][0])
+            name = FORMS[unit][0 if form == "ground" else 1]
+            m = manifest(name)
+            assert m.get("icon_head") == (list(ICON_HEAD[name]) if name in ICON_HEAD else None), name
+            f0, ax0, ay0 = o[("south", "stand" if form == "ground" else "fly", 0)]
+            want = icon(f0, head=head_at(m, ax0, ay0))
             mi, mw = opaque(ic), opaque(want)
             assert (mi == mw).all() and (ic[mi][:, :3] == want[mw][:, :3]).all(), (unit, form)
             assert (km == regions_of(want, rules)).all(), (unit, form)
@@ -1032,4 +1080,4 @@ if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
     {"convert": lambda: convert(args or None), "check": lambda: check(args or None),
      "regions": lambda: regions(*args[:1]), "recolour": lambda: recolour(args[0]),
-     "preview": lambda: [preview(a) for a in args]}.get(cmd, lambda: print(__doc__))()
+     "preview": lambda: [preview(a) for a in args], "icon": lambda: recut(args)}.get(cmd, lambda: print(__doc__))()

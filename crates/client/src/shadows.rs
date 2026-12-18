@@ -187,15 +187,28 @@ struct Mask {
     z: Vec<u8>,
 }
 
+// How far behind the standing baseline the lower contour can still touch the ground,
+// as a fraction of the unit radius.
+const FOOT_REACH: f32 = 0.66;
+
 impl Mask {
     fn cast(set: &SpriteSet, p: &Pose) -> Self {
         let center = |f: &Frame| f.ay - f.h as f32 * 0.5;
         let flight = &p.sprite.fly[p.facing];
         let mid = flight.iter().map(center).sum::<f32>() / flight.len().max(1) as f32;
-        Self::of(set, p.frame, &p.sprite.stand[p.facing], p.sprite.radius(false) as f32, p.motion, mid)
+        let radius = p.sprite.radius(false) as f32;
+        let stand = &p.sprite.stand[p.facing];
+        let bottom = |f: &Frame| f.h as f32 - f.ay;
+        // Some units fall backwards in the picture. If even the resting body is
+        // beyond foot contact, follow its lower edge throughout that fall. A brief
+        // lift in an animation that lands back on its feet still gets an air gap.
+        let falls_back = p.motion == Motion::Ground && p.ticks_left.is_some()
+            && p.sprite.death[p.facing].last().is_some_and(|last| bottom(stand) - bottom(last) > FOOT_REACH * radius);
+        let contact = if falls_back { p.frame } else { stand };
+        Self::of(set, p.frame, contact, radius, p.motion, mid)
     }
 
-    /// The cast of a frame: `stand` is the picture that says where its feet are, `radius`
+    /// The cast of a frame: `stand` supplies the ground contact line, `radius`
     /// its circle's, and `mid` how high its flying loop's pictures sit on average.
     fn of(set: &SpriteSet, f: &Frame, stand: &Frame, radius: f32, motion: Motion, mid: f32) -> Self {
         let base = stand.h as f32 - stand.ay - 1.0;
@@ -232,7 +245,7 @@ impl Mask {
                 let depth = (d[i] as f32 / 3.0 * 0.70).min(0.39 * radius);
                 let mut low = (center_z - depth).max(0.0);
                 if d[i + stride] == 0 {
-                    low = low.min(((h - 0.66 * radius) * 2.0).max(0.0));
+                    low = low.min(((h - FOOT_REACH * radius) * 2.0).max(0.0));
                 }
                 let high = (center_z + depth).max(1.35);
                 let air = (0.72 * hover - 0.28 * y).max(0.0);
@@ -506,6 +519,31 @@ mod tests {
         // Flight crosses a cliff smoothly, even though the ground changes abruptly.
         for x in 1..128 {
             assert!((g.height(x, 4, true) - g.height(x - 1, 4, true)).abs() <= 1);
+        }
+    }
+
+    #[test]
+    fn the_fallen_small_beetle_touches_its_shadow_in_every_facing() {
+        let set = SpriteSet::shared();
+        let sprite = set.units.iter().find(|u| u.name == "beetle1").unwrap();
+        let map = Map::parse(&vec![".".repeat(6); 6].join("\n")).unwrap();
+        let shadows = Shadows::default();
+        let mut fb = Framebuffer::new();
+        for (facing, death) in sprite.death.iter().enumerate() {
+            let frame = death.last().unwrap();
+            let pose = Pose {
+                sprite, facing, frame, at: (96.0, 96.0), motion: Motion::Ground,
+                jump_height: None, ticks_left: Some(24),
+            };
+            fb.px.fill(palette::LOW);
+            shadows.draw(&mut fb, set, &map, Camera { x: 0, y: 0 }, std::iter::once(pose));
+            let left = (96.0 - frame.ax).round() as usize;
+            let below = (96.0 - frame.ay).round() as usize + frame.h;
+            // At least one opaque pixel on the bottom edge has shade directly beneath it.
+            let touches = (0..frame.w).any(|x| {
+                set.pixel(frame, x, frame.h - 1) != 0 && fb.get(left + x, below) == SHADE[palette::LOW as usize]
+            });
+            assert!(touches, "gap under the beetle facing {}", crate::sprites::FACINGS[facing]);
         }
     }
 

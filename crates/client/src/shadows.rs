@@ -150,7 +150,7 @@ impl Shadows {
             let ground = self.ground.get_or_init(|| Ground::new(map, self.on_art));
             // Its circle as a unit's: two thirds as wide as its picture.
             let mask = masks.entry((f.x, f.y, Motion::Ground)).or_insert_with(|| {
-                Mask::of(set, f, f, (f.w as f32 / 3.0).round(), Motion::Ground, 0.0, &[])
+                Mask::of(set, f, (f.w as f32 / 3.0).round(), None)
             });
             let left = (x as f32 - f.ax).round() as i32;
             ground.project(fb, cam, mask, (left, y + mask.top), ground.height(x, y - 1, false), |_, _| true);
@@ -198,7 +198,7 @@ const FOOT_REACH: f32 = 0.66;
 /// Only give a piece its own contact line if it persists in both closing poses.
 fn loose_contacts(
     set: &SpriteSet, f: &Frame, death: &[Frame], d: &[u16], base: f32, radius: f32,
-) -> Vec<(f32, f32)> {
+) -> Vec<Option<(f32, f32)>> {
     let mut contacts = Vec::new();
     let [.., a, b] = death else { return contacts };
     let Some(frames_left) = death.iter().rev().take(4).position(|g| g == f) else { return contacts };
@@ -248,9 +248,9 @@ fn loose_contacts(
             // Settle over two frames, then stay down through the hold and dissolve.
             let r = (x1 - x0 + 1) as f32 / 3.0;
             let line = (floor + r * frames_left.saturating_sub(1) as f32).min(base);
-            contacts.resize(d.len(), (base, radius));
+            contacts.resize(d.len(), None);
             for &i in &part {
-                contacts[i] = (line, r);
+                contacts[i] = Some((line, r));
             }
         }
     }
@@ -259,32 +259,38 @@ fn loose_contacts(
 
 impl Mask {
     fn cast(set: &SpriteSet, p: &Pose) -> Self {
-        let center = |f: &Frame| f.ay - f.h as f32 * 0.5;
-        let flight = &p.sprite.fly[p.facing];
-        let mid = flight.iter().map(center).sum::<f32>() / flight.len().max(1) as f32;
-        let radius = p.sprite.radius(false) as f32;
-        let stand = &p.sprite.stand[p.facing];
-        let bottom = |f: &Frame| f.h as f32 - f.ay;
-        let death: &[Frame] = if p.motion == Motion::Ground && p.ticks_left.is_some() {
-            &p.sprite.death[p.facing]
-        } else {
-            &[]
+        Self::of(set, &p.sprite.stand[p.facing], p.sprite.radius(false) as f32, Some(p))
+    }
+
+    /// A unit pose or, for a static object, just its standing picture and radius.
+    fn of(set: &SpriteSet, stand: &Frame, radius: f32, pose: Option<&Pose>) -> Self {
+        let f = pose.map_or(stand, |p| p.frame);
+        let motion = pose.map_or(Motion::Ground, |p| p.motion);
+        let death: &[Frame] = match pose {
+            Some(p) if motion == Motion::Ground && p.ticks_left.is_some() => &p.sprite.death[p.facing],
+            _ => &[],
         };
         // A body resting half a radius behind its standing line may barely
         // touch down, even within foot reach. Follow its lower edge through
         // the fall, but keep brief lifts that return to the standing line.
+        let bottom = |f: &Frame| f.h as f32 - f.ay;
         let falls_back = death.last().is_some_and(|last| bottom(stand) - bottom(last) >= 0.5 * radius);
-        let contact = if falls_back { p.frame } else { stand };
-        Self::of(set, p.frame, contact, radius, p.motion, mid, death)
-    }
+        let base = bottom(if falls_back { f } else { stand }) - 1.0;
 
-    /// The cast of a frame: `stand` supplies the ground contact line, `radius`
-    /// its circle's, and `mid` how high its flying loop's pictures sit on average.
-    fn of(
-        set: &SpriteSet, f: &Frame, stand: &Frame, radius: f32, motion: Motion, mid: f32, death: &[Frame],
-    ) -> Self {
-        let base = stand.h as f32 - stand.ay - 1.0;
+        // In the buggy's rear diagonals the near tyre sets the feet band.
+        // Measure from the rear end of the band, since sparks can extend its front.
+        let near_tyre = match pose {
+            Some(p) if motion == Motion::Ground && p.sprite.name == "robot2_buggy" => match p.facing {
+                3 => Some(f.ax + f.feet.x0 + 0.5 * radius),
+                5 => Some(f.ax + f.feet.x1 - 0.5 * radius),
+                _ => None,
+            },
+            _ => None,
+        };
+
         let center = |f: &Frame| f.ay - f.h as f32 * 0.5;
+        let flight: &[Frame] = pose.map_or(&[][..], |p| &p.sprite.fly[p.facing]);
+        let mid = flight.iter().map(center).sum::<f32>() / flight.len().max(1) as f32;
         // Don't let the wings changing the crop swing the whole shadow with them.
         let airborne = match motion {
             Motion::Ground => 0.0,
@@ -311,9 +317,19 @@ impl Mask {
                 if d[i] == 0 {
                     continue;
                 }
+                // Detached wheels keep their own contact as they bounce and settle.
+                let (base, radius) = if let Some(&Some(contact)) = contacts.get(i) {
+                    contact
+                } else if let Some(tyre) = near_tyre {
+                    // Beyond the tread, the ground recedes along the axle and chassis.
+                    let outside = (col as f32 - tyre).abs() - 0.25 * radius;
+                    let setback = (outside * 2.0 / 3.0).clamp(0.0, 0.5 * radius);
+                    (base - setback, radius)
+                } else {
+                    (base, radius)
+                };
                 // Give thick parts of the body depth. Let the bottom contour meet
                 // the ground near the feet, even when a leg is further back.
-                let (base, radius) = contacts.get(i).copied().unwrap_or((base, radius));
                 let h = (base - y).max(0.0);
                 let center_z = (h - 0.35 * radius).max(0.0);
                 let depth = (d[i] as f32 / 3.0 * 0.70).min(0.39 * radius);
@@ -597,12 +613,12 @@ mod tests {
     }
 
     // Draw with the frame's top left at (0, 0) so we can check contact in sprite coordinates.
-    fn death_shadow(sprite: &UnitSprites, facing: usize, frame: &Frame) -> Framebuffer {
+    fn ground_shadow(sprite: &UnitSprites, facing: usize, frame: &Frame) -> Framebuffer {
         let map = Map::parse(&vec![".".repeat(6); 6].join("\n")).unwrap();
         let mut fb = Framebuffer::new();
         let pose = Pose {
             sprite, facing, frame, at: (frame.ax, frame.ay), motion: Motion::Ground,
-            jump_height: None, ticks_left: Some(24),
+            jump_height: None, ticks_left: sprite.death[facing].contains(frame).then_some(24),
         };
         fb.px.fill(palette::LOW);
         Shadows::default().draw(&mut fb, SpriteSet::shared(), &map, Camera { x: 0, y: 0 }, std::iter::once(pose));
@@ -613,7 +629,7 @@ mod tests {
     fn backward_falls_keep_contact_but_a_temporary_lift_is_preserved() {
         let set = SpriteSet::shared();
         let touches = |sprite: &UnitSprites, facing: usize, frame: &Frame| {
-            let fb = death_shadow(sprite, facing, frame);
+            let fb = ground_shadow(sprite, facing, frame);
             (0..frame.w).any(|x| {
                 set.pixel(frame, x, frame.h - 1) != 0 && fb.get(x, frame.h) == SHADE[palette::LOW as usize]
             })
@@ -631,12 +647,30 @@ mod tests {
     }
 
     #[test]
+    fn the_buggys_attached_rear_tyre_stays_grounded_on_both_diagonals() {
+        let set = SpriteSet::shared();
+        let buggy = set.units.iter().find(|u| u.name == "robot2_buggy").unwrap();
+        for facing in [3, 5] {
+            let frames = std::iter::once(&buggy.stand[facing]).chain(&buggy.walk[facing]).chain(&buggy.death[facing]);
+            for frame in frames {
+                let fb = ground_shadow(buggy, facing, frame);
+                // Check the flat tread on the far side, away from the near tyre.
+                for offset in 8..15 {
+                    let x = if facing == 3 { offset } else { frame.w - 1 - offset };
+                    let y = (0..frame.h).rev().find(|&y| set.pixel(frame, x, y) != 0).unwrap();
+                    assert_eq!(fb.get(x, y + 1), SHADE[palette::LOW as usize], "rear tyre facing {facing}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_buggys_far_wheel_lands_separately_from_the_chassis() {
         let set = SpriteSet::shared();
         let buggy = set.units.iter().find(|u| u.name == "robot2_buggy").unwrap();
         for (facing, death) in buggy.death.iter().enumerate().skip(1) {
             for frame in death.iter().rev().take(2) {
-                let fb = death_shadow(buggy, facing, frame);
+                let fb = ground_shadow(buggy, facing, frame);
                 // The loose wheel is at the outer edge, mirrored for the west facings.
                 let x = if facing <= 4 { frame.w - 8 } else { 7 };
                 let y = (0..frame.h).rev().find(|&y| set.pixel(frame, x, y) != 0).unwrap();

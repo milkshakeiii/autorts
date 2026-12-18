@@ -1,0 +1,20 @@
+name = "spit"
+set = "amphibians"
+kind = "projectile"
+sheet = "spit.png"
+mask = "spit.mask.png"
+cell = [33, 51]
+point = [16, 34]
+flight = "straight"
+speed = 13
+strike_height = 18
+
+[shot]
+row = 0
+frames = 16
+turns = true
+
+[hit]
+row = 1
+frames = 4
+ticks_per_frame = 2

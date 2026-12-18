@@ -42,7 +42,9 @@ row = 20
 frames = 8
 play = "once"
 fps = 10
+projectile = "flame"
 launch = 4
+from = { S = [-1, 16, 31], SE = [16, 12, 37.5], E = [20, 0, 32.5], NE = [22, -13, 25], N = [0, -22, 35] }
 
 [special]
 row = 25

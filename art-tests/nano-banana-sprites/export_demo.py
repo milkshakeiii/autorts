@@ -733,12 +733,14 @@ def main() -> None:
     # (unit, facing, anim, index, rgba, anchor x, anchor y, extra) per frame; an effect's
     # facing is None
     frames = []
+    masked_effects = []
     strides: dict[tuple[str, str], float] = {}
     # (unit, anim, facing) -> each place its projectiles leave from, in the order they leave them: the frame it
     # leaves at, the projectile's shadow, from the ground point, and how high above it the projectile starts. One
     # place, two by turns for a burst, or one or two at each listed launch frame.
     launches: dict[tuple[str, str, str], list[tuple[int, float, float, float]]] = {}
     straights: dict[str, tuple[float, int, float]] = {}
+    streams: dict[str, int] = {}
     arcs: dict[str, tuple[float, float]] = {}
     # The colour regions, as a skin set's mask sheet marks them, by frame; check.py's team_mask finds
     # a test unit's team band by its hue.
@@ -750,7 +752,8 @@ def main() -> None:
         for facing, anim, i, f, ax, ay, tail in art["frames"]:
             frames.append((unit, facing, anim, i, f, ax, ay, feet_info(f, tail, ax, ay)))
         for anim, i, f, ax, ay in art["effects"]:
-            frames.append((unit, None, anim, i, f, ax, ay, ""))
+            target = masked_effects if id(f) in art.get("masks", {}) else frames
+            target.append((unit, None, anim, i, f, ax, ay, ""))
         marked.update(art.get("masks", {}))
         # Each form's icon, kept whole: a square for the selection panel and the blueprint screen.
         for form, (ic, km) in art.get("icons", {}).items():
@@ -768,6 +771,8 @@ def main() -> None:
                 launches[(unit, anim, facing)] = [v]
         if art["straight"]:
             straights[unit] = art["straight"]
+            if art.get("stream_frames"):
+                streams[unit] = art["stream_frames"]
         arcs[unit] = (art.get("apex", 0.0), art.get("air_fps", 0.0))
 
     # The matter patch, standing on the middle of its tile's bottom edge.
@@ -780,7 +785,7 @@ def main() -> None:
     # mean); and the rest for everything else, kept as drawn.
     n_col = 256 - FIRST_INDEX
     region_of = {id(f): marked[id(f)] if id(f) in marked else team_mask(f).astype(np.uint8)
-                 for (_, _, _, _, f, _, _, _) in frames}
+                 for (_, _, _, _, f, _, _, _) in frames + masked_effects}
     # Only reserve light entries for an atlas that uses them. No skin set owns these shades.
     highest = max(int(mask.max()) for mask in region_of.values())
     if highest >= len(sheets.REGIONS):
@@ -872,6 +877,9 @@ def main() -> None:
             out[lit] = glow_first + (reg[lit] - sheets.GLOW_FIRST)
         return out
 
+    # Masked projectiles use the existing palette. Append them last to preserve earlier atlas coordinates.
+    frames.extend(masked_effects)
+
     # Crop each frame to its pixels and pack the atlas in shelves.
     crops = []
     for (unit, facing, anim, i, f, ax, ay, extra) in frames:
@@ -925,6 +933,7 @@ def main() -> None:
         "#    how high above its shadow it starts. Several lines for one facing are the places its",
         "#    projectiles leave from in turn: a burst's two, or pairs', two at each launch frame)",
         "# straight NAME PX_PER_TICK TICKS_PER_HIT_FRAME HIT_HEIGHT",
+        "# stream NAME ATTACK_FRAMES_FROM_LAUNCH",
         "#   (its projectile flies straight, point-first, coming down to HIT_HEIGHT px over the",
         "#    spot: its shot frames are turns, clockwise from pointing east, and its hit plays a",
         "#    frame every TICKS_PER_HIT_FRAME ticks; without this line it's lobbed and tumbles)",
@@ -961,6 +970,8 @@ def main() -> None:
         if unit in straights:
             speed, ticks, hit = straights[unit]
             lines.append(f"straight {unit} {speed:g} {ticks} {hit:g}")
+            if unit in streams:
+                lines.append(f"stream {unit} {streams[unit]}")
     for (unit, anim, facing), spots in launches.items():
         for k, dx, dy, lift in spots:
             lines.append(f"launch {unit} {anim} {short[facing]} {k} {dx:.1f} {dy:.1f} {lift:.1f}")

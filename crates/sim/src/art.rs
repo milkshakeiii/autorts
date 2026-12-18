@@ -52,7 +52,7 @@ use crate::world::TICKS_PER_SECOND;
 
 /// Every manifest: the unit forms, in the order the army builder offers them, then the
 /// projectiles.
-const MANIFESTS: [(&str, &str); 24] = [
+const MANIFESTS: [(&str, &str); 30] = [
     ("beetle1", include_str!("../../../art/beetles/beetle1.toml")),
     ("beetle1_air", include_str!("../../../art/beetles/beetle1_air.toml")),
     ("beetle2", include_str!("../../../art/beetles/beetle2.toml")),
@@ -77,6 +77,12 @@ const MANIFESTS: [(&str, &str); 24] = [
     ("beam", include_str!("../../../art/dinosaurs/beam.toml")),
     ("pellet", include_str!("../../../art/dinosaurs/pellet.toml")),
     ("bolt", include_str!("../../../art/dinosaurs/bolt.toml")),
+    ("spit", include_str!("../../../art/amphibians/spit.toml")),
+    ("orb", include_str!("../../../art/amphibians/orb.toml")),
+    ("croak", include_str!("../../../art/amphibians/croak.toml")),
+    ("chime", include_str!("../../../art/amphibians/chime.toml")),
+    ("flame", include_str!("../../../art/amphibians/flame.toml")),
+    ("pulse", include_str!("../../../art/robots/pulse.toml")),
 ];
 
 /// The facings a manifest draws, in its order; the west side is the east side flipped.
@@ -383,7 +389,7 @@ mod tests {
             assert_eq!(f.melee.as_ref().unwrap().ticks_to(100), ticks);
             let ranged = f.ranged.as_ref().unwrap();
             assert_eq!(ranged.releases(100), [7]);
-            assert_eq!(ranged.projectile, None);
+            assert_eq!(ranged.projectile, Some(("pulse".into(), Flight::Straight { px_per_tick: 24 })));
         }
     }
 
@@ -429,12 +435,15 @@ mod tests {
         assert_eq!(shots.projectile, shot.projectile);
         assert_eq!(shots.releases(100), [5, 10]);
         assert_eq!(shots.releases(8), [2, 4]);
-        for name in ["toad", "axolotl", "bullfrog", "treefrog_air", "salamander"] {
+        for (name, shot, speed) in [
+            ("toad", "spit", 13), ("axolotl", "orb", 18), ("bullfrog", "croak", 17),
+            ("treefrog_air", "chime", 19), ("salamander", "flame", 15),
+        ] {
             let unit = form(name, name.ends_with("_air"));
             assert_eq!(unit.melee.as_ref().unwrap().ticks_to(100), 10);
             let ranged = unit.ranged.as_ref().unwrap();
             assert_eq!(ranged.releases(100), [10]);
-            assert_eq!(ranged.projectile, None);
+            assert_eq!(ranged.projectile, Some((shot.into(), Flight::Straight { px_per_tick: speed })));
         }
         // The pterosaur never lands: it's a flier alone. Its bolts leave both eyes at once at
         // frames 3 and 5.

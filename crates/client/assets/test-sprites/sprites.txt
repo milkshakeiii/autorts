@@ -18,6 +18,7 @@
 #    how high above its shadow it starts. Several lines for one facing are the places its
 #    projectiles leave from in turn: a burst's two, or pairs', two at each launch frame)
 # straight NAME PX_PER_TICK TICKS_PER_HIT_FRAME HIT_HEIGHT
+# stream NAME ATTACK_FRAMES_FROM_LAUNCH
 #   (its projectile flies straight, point-first, coming down to HIT_HEIGHT px over the
 #    spot: its shot frames are turns, clockwise from pointing east, and its hit plays a
 #    frame every TICKS_PER_HIT_FRAME ticks; without this line it's lobbed and tumbles)
@@ -142,6 +143,7 @@ stride toad N 1.00
 stride toad NW 1.12
 stride toad W 2.00
 stride toad SW 1.12
+straight toad 13 2 18
 unit axolotl 24 1
 stride axolotl S 1.00
 stride axolotl SE 1.12
@@ -151,6 +153,7 @@ stride axolotl N 1.00
 stride axolotl NW 1.12
 stride axolotl W 2.00
 stride axolotl SW 1.12
+straight axolotl 18 1 19
 unit bullfrog 48 2
 stride bullfrog S 1.50
 stride bullfrog SE 2.24
@@ -160,8 +163,10 @@ stride bullfrog N 1.50
 stride bullfrog NW 2.24
 stride bullfrog W 4.00
 stride bullfrog SW 2.24
+straight bullfrog 17 1 19
 unit treefrog 0 1
 flier treefrog 60
+straight treefrog 19 1 19
 unit salamander 48 2
 stride salamander S 1.45
 stride salamander SE 2.08
@@ -171,6 +176,8 @@ stride salamander N 1.52
 stride salamander NW 2.11
 stride salamander W 2.50
 stride salamander SW 2.08
+straight salamander 15 1 19
+stream salamander 2
 unit robot2 84 2
 stride robot2 S 1.50
 stride robot2 SE 3.00
@@ -181,6 +188,7 @@ stride robot2 NW 3.38
 stride robot2 W 7.00
 stride robot2 SW 3.00
 flier robot2 60
+straight robot2 24 1 19
 unit robot2_buggy 72 2
 stride robot2_buggy S 6.00
 stride robot2_buggy SE 6.00
@@ -190,6 +198,7 @@ stride robot2_buggy N 6.00
 stride robot2_buggy NW 6.00
 stride robot2_buggy W 6.00
 stride robot2_buggy SW 6.00
+straight robot2_buggy 24 1 19
 launch megabeast attack S 2 -0.5 0.0 69.0
 launch megabeast attack SE 2 10.4 0.0 81.0
 launch megabeast attack E 2 13.5 0.0 67.0
@@ -310,6 +319,70 @@ launch sauropod attack W 2 -15.0 0.0 29.0
 launch sauropod attack W 4 -22.0 0.0 41.0
 launch sauropod attack SW 2 3.0 0.0 31.0
 launch sauropod attack SW 4 -30.0 0.0 44.0
+launch toad attack S 4 0.0 9.0 17.0
+launch toad attack SE 4 14.0 7.0 17.0
+launch toad attack E 4 18.0 0.0 14.0
+launch toad attack NE 4 14.0 -7.0 13.0
+launch toad attack N 4 0.0 -10.0 16.0
+launch toad attack NW 4 -14.0 -7.0 13.0
+launch toad attack W 4 -18.0 0.0 14.0
+launch toad attack SW 4 -14.0 7.0 17.0
+launch axolotl attack S 4 11.0 21.0 26.0
+launch axolotl attack SE 4 27.0 14.0 20.0
+launch axolotl attack E 4 33.0 0.0 12.0
+launch axolotl attack NE 4 25.0 -11.0 15.0
+launch axolotl attack N 4 -9.0 -18.0 14.0
+launch axolotl attack NW 4 -25.0 -11.0 15.0
+launch axolotl attack W 4 -33.0 0.0 12.0
+launch axolotl attack SW 4 -27.0 14.0 20.0
+launch bullfrog attack S 4 0.0 17.0 33.0
+launch bullfrog attack SE 4 16.0 11.0 31.0
+launch bullfrog attack E 4 31.0 0.0 28.0
+launch bullfrog attack NE 4 24.0 -12.0 29.0
+launch bullfrog attack N 4 0.0 -17.0 34.0
+launch bullfrog attack NW 4 -24.0 -12.0 29.0
+launch bullfrog attack W 4 -31.0 0.0 28.0
+launch bullfrog attack SW 4 -16.0 11.0 31.0
+launch treefrog air_attack S 4 0.0 11.0 39.0
+launch treefrog air_attack SE 4 15.0 9.0 39.0
+launch treefrog air_attack E 4 22.0 0.0 36.0
+launch treefrog air_attack NE 4 16.0 -10.0 41.0
+launch treefrog air_attack N 4 0.0 -13.0 42.0
+launch treefrog air_attack NW 4 -16.0 -10.0 41.0
+launch treefrog air_attack W 4 -22.0 0.0 36.0
+launch treefrog air_attack SW 4 -15.0 9.0 39.0
+launch salamander attack S 4 -1.0 16.0 31.0
+launch salamander attack SE 4 16.0 12.0 37.5
+launch salamander attack E 4 20.0 0.0 32.5
+launch salamander attack NE 4 22.0 -13.0 25.0
+launch salamander attack N 4 0.0 -22.0 35.0
+launch salamander attack NW 4 -22.0 -13.0 25.0
+launch salamander attack W 4 -20.0 0.0 32.5
+launch salamander attack SW 4 -16.0 12.0 37.5
+launch robot2 attack S 3 0.0 17.0 59.0
+launch robot2 attack SE 3 13.0 13.0 55.0
+launch robot2 attack E 3 29.0 0.0 49.0
+launch robot2 attack NE 3 26.0 -21.0 50.0
+launch robot2 attack N 3 0.0 -25.0 67.0
+launch robot2 attack NW 3 -26.0 -21.0 50.0
+launch robot2 attack W 3 -29.0 0.0 49.0
+launch robot2 attack SW 3 -13.0 13.0 55.0
+launch robot2 air_attack S 3 0.0 18.0 58.0
+launch robot2 air_attack SE 3 19.0 14.0 60.0
+launch robot2 air_attack E 3 33.0 0.0 57.0
+launch robot2 air_attack NE 3 14.0 -15.0 67.0
+launch robot2 air_attack N 3 0.0 -20.0 63.0
+launch robot2 air_attack NW 3 -14.0 -15.0 67.0
+launch robot2 air_attack W 3 -33.0 0.0 57.0
+launch robot2 air_attack SW 3 -19.0 14.0 60.0
+launch robot2_buggy attack S 3 0.0 39.0 32.0
+launch robot2_buggy attack SE 3 40.0 29.0 31.0
+launch robot2_buggy attack E 3 54.0 0.0 25.0
+launch robot2_buggy attack NE 3 45.0 -29.0 23.0
+launch robot2_buggy attack N 3 0.0 -41.0 38.0
+launch robot2_buggy attack NW 3 -45.0 -29.0 23.0
+launch robot2_buggy attack W 3 -54.0 0.0 25.0
+launch robot2_buggy attack SW 3 -40.0 29.0 31.0
 frame scout S stand 0 0 0 28 27 13.0 26.0 0.0 0.0 -9.0 12.0
 frame scout S walk 0 29 0 28 31 12.7 26.8 -2.8 3.2 2.3 11.3
 frame scout S walk 1 58 0 28 31 12.7 27.8 -1.8 2.2 -5.7 10.3
@@ -8987,3 +9060,175 @@ frame robot2_buggy SW death 6 794 40186 103 73 60.0 62.0 -3.0 10.0 3.0 19.0
 frame robot2_buggy SW death 7 898 40186 104 75 60.0 64.0 -3.0 10.0 3.0 19.0
 icon robot2_buggy ground 0 40263 48 48
 prop patch 49 40263 28 30 14.0 31.0
+effect toad shot 0 78 40263 14 7 8.0 3.0
+effect toad shot 1 93 40263 13 9 7.0 4.0
+effect toad shot 2 107 40263 11 11 6.0 6.0
+effect toad shot 3 119 40263 9 13 4.0 7.0
+effect toad shot 4 129 40263 7 14 3.0 8.0
+effect toad shot 5 137 40263 9 13 4.0 7.0
+effect toad shot 6 147 40263 11 11 4.0 6.0
+effect toad shot 7 159 40263 13 9 5.0 4.0
+effect toad shot 8 173 40263 14 7 5.0 3.0
+effect toad shot 9 188 40263 13 9 5.0 4.0
+effect toad shot 10 202 40263 11 11 4.0 4.0
+effect toad shot 11 214 40263 9 13 4.0 5.0
+effect toad shot 12 224 40263 7 14 3.0 5.0
+effect toad shot 13 232 40263 9 13 4.0 5.0
+effect toad shot 14 242 40263 11 11 6.0 4.0
+effect toad shot 15 254 40263 13 9 7.0 4.0
+effect toad hit 0 268 40263 11 11 5.0 23.0
+effect toad hit 1 280 40263 17 14 9.0 25.0
+effect toad hit 2 298 40263 22 20 12.0 28.0
+effect toad hit 3 321 40263 26 22 14.0 26.0
+effect axolotl shot 0 348 40263 14 11 8.0 5.0
+effect axolotl shot 1 363 40263 14 12 8.0 6.0
+effect axolotl shot 2 378 40263 12 13 6.0 7.0
+effect axolotl shot 3 391 40263 11 14 5.0 8.0
+effect axolotl shot 4 403 40263 11 14 5.0 8.0
+effect axolotl shot 5 415 40263 12 14 5.0 8.0
+effect axolotl shot 6 428 40263 13 12 5.0 6.0
+effect axolotl shot 7 442 40263 14 11 5.0 5.0
+effect axolotl shot 8 457 40263 14 11 5.0 5.0
+effect axolotl shot 9 472 40263 14 12 5.0 5.0
+effect axolotl shot 10 487 40263 12 13 5.0 5.0
+effect axolotl shot 11 500 40263 11 14 5.0 5.0
+effect axolotl shot 12 512 40263 11 14 5.0 5.0
+effect axolotl shot 13 524 40263 12 14 6.0 5.0
+effect axolotl shot 14 537 40263 13 12 7.0 5.0
+effect axolotl shot 15 551 40263 14 11 8.0 5.0
+effect axolotl hit 0 566 40263 11 11 5.0 24.0
+effect axolotl hit 1 578 40263 19 19 9.0 28.0
+effect axolotl hit 2 598 40263 25 25 12.0 31.0
+effect axolotl hit 3 624 40263 23 24 11.0 30.0
+effect axolotl hit 4 648 40263 24 25 12.0 30.0
+effect axolotl hit 5 673 40263 24 26 12.0 31.0
+effect axolotl hit 6 698 40263 26 23 13.0 27.0
+effect bullfrog shot 0 725 40263 20 23 8.0 11.0
+effect bullfrog shot 1 746 40263 22 21 8.0 7.0
+effect bullfrog shot 2 769 40263 22 22 7.0 7.0
+effect bullfrog shot 3 792 40263 21 22 7.0 8.0
+effect bullfrog shot 4 814 40263 23 20 11.0 8.0
+effect bullfrog shot 5 838 40263 21 22 13.0 8.0
+effect bullfrog shot 6 860 40263 22 22 14.0 7.0
+effect bullfrog shot 7 883 40263 22 21 13.0 7.0
+effect bullfrog shot 8 906 40263 20 23 11.0 11.0
+effect bullfrog shot 9 927 40263 22 21 13.0 13.0
+effect bullfrog shot 10 950 40263 22 22 14.0 14.0
+effect bullfrog shot 11 973 40263 21 22 13.0 13.0
+effect bullfrog shot 12 995 40263 23 20 11.0 11.0
+effect bullfrog shot 13 0 40312 21 22 7.0 13.0
+effect bullfrog shot 14 22 40312 22 22 7.0 14.0
+effect bullfrog shot 15 45 40312 22 21 8.0 13.0
+effect bullfrog hit 0 68 40312 11 11 5.0 24.0
+effect bullfrog hit 1 80 40312 19 19 9.0 28.0
+effect bullfrog hit 2 100 40312 25 23 12.0 30.0
+effect bullfrog hit 3 126 40312 31 29 15.0 33.0
+effect bullfrog hit 4 158 40312 29 29 14.0 33.0
+effect bullfrog hit 5 188 40312 25 27 15.0 31.0
+effect treefrog shot 0 214 40312 12 15 6.0 7.0
+effect treefrog shot 1 227 40312 13 15 6.0 6.0
+effect treefrog shot 2 241 40312 14 15 6.0 7.0
+effect treefrog shot 3 256 40312 15 14 6.0 7.0
+effect treefrog shot 4 272 40312 15 12 7.0 6.0
+effect treefrog shot 5 288 40312 15 13 8.0 6.0
+effect treefrog shot 6 304 40312 15 14 7.0 6.0
+effect treefrog shot 7 320 40312 14 15 6.0 6.0
+effect treefrog shot 8 335 40312 12 15 5.0 7.0
+effect treefrog shot 9 348 40312 13 15 6.0 8.0
+effect treefrog shot 10 362 40312 14 15 7.0 7.0
+effect treefrog shot 11 377 40312 15 14 8.0 6.0
+effect treefrog shot 12 393 40312 15 12 7.0 5.0
+effect treefrog shot 13 409 40312 15 13 6.0 6.0
+effect treefrog shot 14 425 40312 15 14 7.0 7.0
+effect treefrog shot 15 441 40312 14 15 7.0 8.0
+effect treefrog hit 0 456 40312 9 9 4.0 23.0
+effect treefrog hit 1 466 40312 12 13 6.0 25.0
+effect treefrog hit 2 479 40312 16 16 7.0 27.0
+effect treefrog hit 3 496 40312 20 19 10.0 28.0
+effect treefrog hit 4 517 40312 22 21 10.0 29.0
+effect treefrog hit 5 540 40312 19 20 7.0 29.0
+effect salamander shot 0 560 40312 8 1 0.0 0.0
+effect salamander hit 0 569 40312 12 11 5.0 25.0
+effect salamander hit 1 582 40312 19 17 9.0 29.0
+effect salamander hit 2 602 40312 25 23 12.0 33.0
+effect salamander hit 3 628 40312 31 26 15.0 35.0
+effect salamander hit 4 660 40312 33 27 16.0 38.0
+effect salamander hit 5 694 40312 33 26 16.0 38.0
+effect salamander hit 6 728 40312 33 26 16.0 38.0
+effect salamander hit 7 762 40312 30 17 17.0 38.0
+effect robot2 shot 0 793 40312 24 11 15.0 5.0
+effect robot2 shot 1 818 40312 24 12 15.0 6.0
+effect robot2 shot 2 843 40312 23 13 14.0 7.0
+effect robot2 shot 3 867 40312 20 16 12.0 9.0
+effect robot2 shot 4 888 40312 19 19 11.0 11.0
+effect robot2 shot 5 908 40312 15 20 8.0 12.0
+effect robot2 shot 6 924 40312 13 23 7.0 14.0
+effect robot2 shot 7 938 40312 12 24 6.0 15.0
+effect robot2 shot 8 951 40312 11 24 5.0 15.0
+effect robot2 shot 9 963 40312 12 24 5.0 15.0
+effect robot2 shot 10 976 40312 13 23 5.0 14.0
+effect robot2 shot 11 990 40312 16 20 6.0 12.0
+effect robot2 shot 12 0 40342 19 19 7.0 11.0
+effect robot2 shot 13 20 40342 20 15 7.0 8.0
+effect robot2 shot 14 41 40342 23 13 8.0 7.0
+effect robot2 shot 15 65 40342 24 12 8.0 6.0
+effect robot2 shot 16 90 40342 24 11 8.0 5.0
+effect robot2 shot 17 115 40342 24 12 8.0 5.0
+effect robot2 shot 18 140 40342 23 13 8.0 5.0
+effect robot2 shot 19 164 40342 20 16 7.0 6.0
+effect robot2 shot 20 185 40342 19 19 7.0 7.0
+effect robot2 shot 21 205 40342 15 20 6.0 7.0
+effect robot2 shot 22 221 40342 13 23 5.0 8.0
+effect robot2 shot 23 235 40342 12 24 5.0 8.0
+effect robot2 shot 24 248 40342 11 24 5.0 8.0
+effect robot2 shot 25 260 40342 12 24 6.0 8.0
+effect robot2 shot 26 273 40342 13 23 7.0 8.0
+effect robot2 shot 27 287 40342 16 20 9.0 7.0
+effect robot2 shot 28 304 40342 19 19 11.0 7.0
+effect robot2 shot 29 324 40342 20 15 12.0 6.0
+effect robot2 shot 30 345 40342 23 13 14.0 5.0
+effect robot2 shot 31 369 40342 24 12 15.0 5.0
+effect robot2 hit 0 394 40342 10 10 4.0 23.0
+effect robot2 hit 1 405 40342 17 16 7.0 26.0
+effect robot2 hit 2 423 40342 24 23 10.0 29.0
+effect robot2 hit 3 448 40342 28 26 12.0 30.0
+effect robot2 hit 4 477 40342 30 25 13.0 29.0
+effect robot2 hit 5 508 40342 19 25 12.0 32.0
+effect robot2_buggy shot 0 528 40342 24 11 15.0 5.0
+effect robot2_buggy shot 1 553 40342 24 12 15.0 6.0
+effect robot2_buggy shot 2 578 40342 23 13 14.0 7.0
+effect robot2_buggy shot 3 602 40342 20 16 12.0 9.0
+effect robot2_buggy shot 4 623 40342 19 19 11.0 11.0
+effect robot2_buggy shot 5 643 40342 15 20 8.0 12.0
+effect robot2_buggy shot 6 659 40342 13 23 7.0 14.0
+effect robot2_buggy shot 7 673 40342 12 24 6.0 15.0
+effect robot2_buggy shot 8 686 40342 11 24 5.0 15.0
+effect robot2_buggy shot 9 698 40342 12 24 5.0 15.0
+effect robot2_buggy shot 10 711 40342 13 23 5.0 14.0
+effect robot2_buggy shot 11 725 40342 16 20 6.0 12.0
+effect robot2_buggy shot 12 742 40342 19 19 7.0 11.0
+effect robot2_buggy shot 13 762 40342 20 15 7.0 8.0
+effect robot2_buggy shot 14 783 40342 23 13 8.0 7.0
+effect robot2_buggy shot 15 807 40342 24 12 8.0 6.0
+effect robot2_buggy shot 16 832 40342 24 11 8.0 5.0
+effect robot2_buggy shot 17 857 40342 24 12 8.0 5.0
+effect robot2_buggy shot 18 882 40342 23 13 8.0 5.0
+effect robot2_buggy shot 19 906 40342 20 16 7.0 6.0
+effect robot2_buggy shot 20 927 40342 19 19 7.0 7.0
+effect robot2_buggy shot 21 947 40342 15 20 6.0 7.0
+effect robot2_buggy shot 22 963 40342 13 23 5.0 8.0
+effect robot2_buggy shot 23 977 40342 12 24 5.0 8.0
+effect robot2_buggy shot 24 990 40342 11 24 5.0 8.0
+effect robot2_buggy shot 25 1002 40342 12 24 6.0 8.0
+effect robot2_buggy shot 26 0 40369 13 23 7.0 8.0
+effect robot2_buggy shot 27 14 40369 16 20 9.0 7.0
+effect robot2_buggy shot 28 31 40369 19 19 11.0 7.0
+effect robot2_buggy shot 29 51 40369 20 15 12.0 6.0
+effect robot2_buggy shot 30 72 40369 23 13 14.0 5.0
+effect robot2_buggy shot 31 96 40369 24 12 15.0 5.0
+effect robot2_buggy hit 0 121 40369 10 10 4.0 23.0
+effect robot2_buggy hit 1 132 40369 17 16 7.0 26.0
+effect robot2_buggy hit 2 150 40369 24 23 10.0 29.0
+effect robot2_buggy hit 3 175 40369 28 26 12.0 30.0
+effect robot2_buggy hit 4 204 40369 30 25 13.0 29.0
+effect robot2_buggy hit 5 235 40369 19 25 12.0 32.0

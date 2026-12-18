@@ -19,7 +19,8 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 
 - The dinosaurs' [triceratops](../art/dinosaurs/triceratops.toml) (3×3) and [sauropod](../art/dinosaurs/sauropod.toml) (4×4) use their sheets and masks as the source art. Both `sheets.py convert` and `sheets.py check` validate these in place. Run `export_demo.py` to repack the client atlas after edits.
 - The [hammer toad](../art/amphibians/toad.toml) and [staff axolotl](../art/amphibians/axolotl.toml) are 1x1 ground forms with an 8 px radius. The two 2x2 ground forms are the [axe bullfrog](../art/amphibians/bullfrog.toml) with a 16 px radius and the [fire salamander](../art/amphibians/salamander.toml) with a 19 px radius. The [flying tree frog](../art/amphibians/treefrog_air.toml) is a 1x1 air form with a 14 px radius.
-- The amphibian sheets and masks are source art. Run `sheets.py check toad axolotl bullfrog treefrog salamander` to validate them. Every opaque pixel belongs to the team colour (scarf or collar), main colour 1 (body) or main colour 2 (equipment, wings, magic or the salamander’s spots and flames).
+- The amphibian sheets and masks are source art. Run `sheets.py check toad axolotl bullfrog treefrog salamander` to validate them. Every opaque unit pixel belongs to the team colour (scarf or collar), main colour 1 (body) or main colour 2 (equipment, wings, magic or the salamander’s spots and flames).
+- All five amphibians launch on frame 4, counting from zero. The toad spits, the axolotl casts an orb, and the bullfrog and flying tree frog send out distinct sonic rings. The salamander breathes a stream of fire over frames 4 and 5.
 
 ## The 2x2 robots
 
@@ -31,7 +32,8 @@ The hover sits 24 px above the ground point. The buggy has no separate jump clip
 
 The walker advances by the measured stride of each facing. The buggy advances one drive pose per 6 px.
 The walker's welding loop, buggy punch and flier swipe have seven frames each.
-All three ranged animations release on frame 3, counting from zero, with no separate projectile.
+All three forms fire the same energy bolt on frame 3, counting from zero.
+Each form has its own launch point per facing. The bolt and impact use the team glow colours.
 The flier reaches down with its front discs to work. Its death ends on a fully transparent frame.
 
 The first skin colours the body panels and the second colours the frame, joints and hubs.
@@ -92,7 +94,9 @@ An atlas without glow pixels can use those 12 slots for unmarked colours instead
   - **The pterosaur's** (`sheets.pterosaur_regions`, *Claude's rules*): its painted crest is the team band; its skin, the ash-grey hide and the dark grey wings, main colour 1; the dark red chest harness main colour 2; kept, the near-black outlines and the wings' darkest edges, and its death's flames.
   - The triceratops has the team band on its frill, main colour 1 on its hide and main colour 2 on its leather harness.
   - The sauropod has the team band around its neck, main colour 1 on its hide and main colour 2 on its harness and packs. The pale underside and flashes keep their colours.
-  - Projectiles' masks mark the team band only.
+  - A projectile can supply a `mask` for its shot and impact rows. It uses the same colour indices as a unit,
+    including team glow levels 4–9. Index 0 keeps the source colour. The exporter fits masked effects to the
+    existing palette and appends them after the other frames.
 
 ## The manifest
 
@@ -120,7 +124,7 @@ A TOML file, like the game's data in `data/`.
   - The Megabeast's has `apex = 16` and `air_fps = 5`. Henry: "can you add more 'up' to the arc? aka make it a taller arc?"
 - **In the game an attack is timed by its east facing**, whichever way the unit faces (Henry, 2026-12-13: "It's okay to lose a little faithfulness to the animation, the shot timing shouldn't depend on facing"; east, the side-on one, is *Claude's choice*, the sim's `art::TIMED`). A `strike` or `launch` table's other facings are for the picture: the game shows each facing's own frame on the tick the attack lands, playing up to it slower or faster than drawn. The most it's off is the raptor's slash facing north, drawn landing at frame 1 and landing with the east facing's frame 4, a third of a second later.
 - **Melee** has `strike`: the frame its hit lands, or a table by facing. The raptor's slash lands at frame 1 facing north and at 3 or 4 the other ways, where each facing's swish shows (*Claude's read*). The ostrich's kick lands at frame 3, the first its leg is out straight, and at 2 facing north, where its foot shows above its back (*Claude's read*).
-- **Ranged** uses `launch` for the release frame, or a table by facing. All five amphibians deal damage directly on frame 4 (the fifth frame). Attacks with a visible projectile have two more fields.
+- **Ranged** uses `launch` for the release frame, or a table by facing. A travelling shot deals damage on arrival. Attacks with a visible projectile have two more fields.
   - `projectile`, the name of the projectile in the set.
   - `from`, a table of `[dx, dy, height]` by facing. The first two values locate the projectile's shadow relative to the ground point. The last gives its starting height.
   - **A burst** (the ostrich's pellets) also has:
@@ -139,6 +143,10 @@ A TOML file, like the game's data in `data/`.
     - `strike_height`, how far above the spot it comes down to. At a flier the game lifts the strike, so the hit's spark plays at the middle of the flier's flying picture, not over its shadow (*Claude's choice*, 2026-12-12; a beam ends there too);
     - `turns = true`: the shot frames are headings, clockwise from pointing east. One frame serves every heading.
     - The hit plays a frame every `ticks_per_frame` ticks.
+    - For fire breath, `stream_frames` in `[shot]` counts the attack frames that feed the flame, starting at launch.
+      Its single shot cell contains a horizontal strip of eight colours from the outer edge to the hot core.
+      The client draws the stream from the mouth to the moving front. The tail follows after the mouth closes
+      and can overlap the impact. The whole stream counts as one shot.
   - **`flight = "lobbed"`:**
     - `ticks` in flight, its `apex`, and its `range` when fired at nothing;
     - `turns = false`: the shot frames are a tumble, a turn every `ticks_per_frame` ticks;

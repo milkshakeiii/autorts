@@ -1,0 +1,20 @@
+name = "pulse"
+set = "robots"
+kind = "projectile"
+sheet = "pulse.png"
+mask = "pulse.mask.png"
+cell = [39, 58]
+point = [19, 38]
+flight = "straight"
+speed = 24
+strike_height = 19
+
+[shot]
+row = 0
+frames = 32
+turns = true
+
+[hit]
+row = 1
+frames = 6
+ticks_per_frame = 1

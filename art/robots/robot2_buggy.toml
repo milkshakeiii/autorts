@@ -37,7 +37,9 @@ row = 15
 frames = 8
 play = "once"
 fps = 10
+projectile = "pulse"
 launch = 3
+from = { S = [0, 39, 32], SE = [40, 29, 31], E = [54, 0, 25], NE = [45, -29, 23], N = [0, -41, 38] }
 
 [special]
 row = 20

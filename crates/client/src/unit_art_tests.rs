@@ -360,7 +360,7 @@ fn each_forms_circle_is_two_thirds_as_wide_as_its_pictures() {
 }
 
 #[test]
-fn amphibians_and_robots_show_their_ranged_release_without_a_projectile() {
+fn amphibians_and_robots_launch_at_the_drawn_frame_and_land_once() {
     let map = vec![".".repeat(32); 24].join("\n");
     for name in ["toad", "axolotl", "bullfrog", "treefrog_air", "salamander", "robot2", "robot2_air", "robot2_buggy"] {
         let release = if name.starts_with("robot2") { 3 } else { 4 };
@@ -375,13 +375,28 @@ fn amphibians_and_robots_show_their_ranged_release_without_a_projectile() {
         for _ in 0..50 {
             let due = g.fighters.get(&id).is_some_and(|f| f.swings.iter().any(|s| s.at == g.world.tick));
             step(&mut g, &mut art);
-            assert!(art.shots.keys().all(|key| key.0 != id), "{name}");
-            if due {
+            let mut launched = art.shots.iter().filter(|(key, _)| key.0 == id);
+            if !due {
+                assert!(launched.next().is_none(), "early shot for {name}");
+            } else {
+                let (_, shot) = launched.next().unwrap_or_else(|| panic!("no projectile for {name}"));
+                assert!(launched.next().is_none(), "multiple shots for {name}");
+                let projectile = shot.projectile;
+                let travel = shot.arrives - shot.launched;
+                assert!(travel > 0);
+                assert_eq!(shot.flame.is_some(), name == "salamander");
                 let look = &art.looks[&id];
                 let sprite = &art.set.units[art.kinds[look.kind].sprite];
                 assert_eq!(sprite.name, name.trim_end_matches("_air"));
                 let attack = if air { &sprite.air_attack } else { &sprite.attack };
                 assert!(std::ptr::eq(art.frame(look), &attack[look.facing][release]), "{name}");
+                let place = if air { sprite.air_launch[look.facing] } else { sprite.launch[look.facing] };
+                assert_eq!((place.frame, place.lift), (release, shot.lift), "{name}");
+                for tick in 1..=travel {
+                    step(&mut g, &mut art);
+                    let count = art.hits.iter().filter(|h| h.projectile == projectile).count();
+                    assert_eq!(count, usize::from(tick == travel), "{name} tick {tick}");
+                }
                 released = true;
                 break;
             }

@@ -48,6 +48,7 @@ use autorts_sim::terrain::{FLY, Pos, SUB, WALK};
 use autorts_sim::world::{TICKS_PER_SECOND, UnitKind, World};
 
 use crate::colors;
+use crate::flame::Flame;
 use crate::font::{text, text_shadowed, text_width};
 use crate::jumps::{self, Face, Hop, JumpPath, Timing};
 use crate::palette::{self, Palette};
@@ -357,6 +358,11 @@ struct Shot {
 }
 
 impl Shot {
+    fn flame(&self, set: &SpriteSet) -> Option<Flame> {
+        Flame::launch(set, &set.units[self.sprite], (self.from.0, self.from.1 - self.lift),
+            self.ticks, ACT_FPS as f32 / TICKS_PER_SECOND as f32, |i| i)
+    }
+
     /// Where it is now: its shadow on the ground, and how high above it.
     fn place(&self) -> ((f32, f32), f32) {
         let u = self.t as f32 / self.ticks as f32;
@@ -394,6 +400,7 @@ impl Shot {
 #[derive(Clone, Copy, Debug)]
 struct Hit {
     sprite: usize,
+    flame: Option<Flame>,
     at: (f32, f32),
     t: u32,
 }
@@ -1184,7 +1191,7 @@ impl SpriteDemo {
         for shot in &mut self.shots {
             shot.t += 1;
             if shot.t >= shot.ticks {
-                self.hits.push(Hit { sprite: shot.sprite, at: shot.to, t: 0 });
+                self.hits.push(Hit { sprite: shot.sprite, flame: shot.flame(&self.sprites), at: shot.to, t: 0 });
                 landed.push(*shot);
             }
         }
@@ -1461,11 +1468,18 @@ impl SpriteDemo {
         }
         for h in &self.hits {
             let s = &self.sprites.units[h.sprite];
+            if let (Some(flame), Some((_, _, height))) = (h.flame, s.straight) {
+                flame.tail(fb, cam, (h.at.0, h.at.1 - height), h.t);
+            }
             let f = &s.hit[hit_frame(s, h.t).min(s.hit.len() - 1)];
             self.sprites.draw(fb, f, (h.at.0 - f.ax).round() as i32 - cam.x, (h.at.1 - f.ay).round() as i32 - cam.y, VIEW_H);
         }
         for shot in &self.shots {
             let s = &self.sprites.units[shot.sprite];
+            if let (Some(flame), Some(height)) = (shot.flame(&self.sprites), shot.strike) {
+                flame.draw(fb, cam, (shot.to.0, shot.to.1 - height), shot.t);
+                continue;
+            }
             let ((x, y), lift) = shot.place();
             let f = &s.shot[shot.frame(s.shot.len())];
             self.sprites.draw(fb, f, (x - f.ax).round() as i32 - cam.x, (y - lift - f.ay).round() as i32 - cam.y, VIEW_H);

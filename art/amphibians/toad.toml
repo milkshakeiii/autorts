@@ -42,7 +42,9 @@ row = 20
 frames = 8
 play = "once"
 fps = 10
+projectile = "spit"
 launch = 4
+from = { S = [0, 9, 17], SE = [14, 7, 17], E = [18, 0, 14], NE = [14, -7, 13], N = [0, -10, 16] }
 
 [special]
 row = 25

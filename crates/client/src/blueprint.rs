@@ -1772,11 +1772,6 @@ impl Editor {
         let saved = if self.dirty { "NOT SAVED" } else { "SAVED" };
         text(fb, W - 196 - text_width(saved) - 8, 6, saved, palette::TEXT_DIM);
         text(fb, TEAM_X - text_width("TEAM COLOR") - 6, TOP_H + 4, "TEAM COLOR", palette::TEXT_DIM);
-        if self.sockets() {
-            text(fb, 6, TOP_H + 4, "CLICK A RECTANGLE TO FILL IN ITS SOCKET. DRAG A NUMBER, OR CLICK TO TYPE IT.", palette::TEXT_DIM);
-        } else {
-            text(fb, 168, TOP_H + 4, "DRAG FROM A DOT TO WIRE. DRAG A NUMBER, OR CLICK TO TYPE IT.", palette::TEXT_DIM);
-        }
     }
 
     fn edit_text(&self) -> String {
@@ -1793,13 +1788,11 @@ impl Editor {
         } else if let Some(w) = hover.filter(|_| self.drag == Drag::None).and_then(|p| self.wire_at(p)) {
             (self.wire_text(&w), palette::WHITE)
         } else if let Drag::Wire { from } = &self.drag {
-            (format!("WIRE FROM {}: LET GO ON ANOTHER RECTANGLE", self.name(from)), palette::WHITE)
+            (format!("WIRE FROM {}", self.name(from)), palette::WHITE)
         } else {
-            let s = if self.sockets() {
-                "EACH RECTANGLE IS A SOCKET: FILL IT IN UP TO ITS MAXIMUM POINTS. CTRL+Z UNDOES, CTRL+S SAVES."
-            } else {
-                "CLICK A RECTANGLE TO SEE ITS FIELDS. DELETE REMOVES WHAT'S SELECTED. CTRL+Z UNDOES, CTRL+S SAVES."
-            };
+            // Keys and what they do, no sentences (Henry, 2026-12-18: "this should just say "CTRL+Z:
+            // UNDO, CTRL+S: SAVE"").
+            let s = if self.sockets() { "CTRL+Z: UNDO, CTRL+S: SAVE" } else { "DELETE: REMOVE, CTRL+Z: UNDO, CTRL+S: SAVE" };
             (s.into(), palette::TEXT_DIM)
         };
         text(fb, 6, STATUS_Y + 3, &clip(&s, (PANEL_X - 12) / ADVANCE), c);

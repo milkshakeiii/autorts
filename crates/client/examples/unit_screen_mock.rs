@@ -1,18 +1,22 @@
 //! A mock-up of the unit screen (design/design.md, "a screen to focus on one unit"), drawn
 //! with the game's own pieces for Henry to judge: a picture, not the screen itself.
 //!
-//! `cargo run -p autorts-client --release --example unit_screen_mock -- FACTION UNIT OUT.png [TICKS]`
+//! `cargo run -p autorts-client --release --example unit_screen_mock -- FACTION UNIT OUT.png [TICKS [HOVER]]`
 //!
 //! FACTION is a faction file, UNIT the id of one of its units. The left column is the unit's
-//! looks and, greyed, what the team screen sets; the middle is the test yard, a real match
-//! drawn as the game draws one (the unit, three enemies on hold, its side's main building
-//! and patches, an enemy building), run TICKS ticks (default 60) with the unit attacking the
-//! nearest enemy; under it the unit's bar; the right column is its stats, the rows the army-
-//! building screen shows for it. The about line is the faction file's socket's; the points
-//! lines and the team screen's lines are typed in, as the army-building screen showed them for
-//! the Hydralisk in design/mockups/unit-screen-zerg.toml (Brood War's Zerg with its Hydralisk
-//! drawn as the raptor, in jade and steel, the team orange), which made
-//! design/mockups/unit-screen.png at 56 ticks. The yard's enemies are Brood War's Terran.
+//! looks (the sprite it's drawn as, and its colours) and, greyed, what the team screen sets; the
+//! middle is the test yard, a real match drawn as the game draws one (the unit, three enemies on
+//! hold, its side's main building and patches, an enemy building), run TICKS ticks (default 60)
+//! with the unit attacking the nearest enemy; under it the unit's bar; the right column is its
+//! stats, the rows the army-building screen shows for it. With HOVER, a sprite's name, the
+//! sprite picker is open over the yard with the pointer on that sprite. The picker lists every
+//! form the sprites' manifests give, so a new sprite shows up in it with no list to keep (Henry,
+//! 2026-12-18: the sprites will keep coming). The about line is the faction file's socket's;
+//! the points lines and the team screen's lines are typed in, as the army-building screen
+//! showed them for the Hydralisk in design/mockups/unit-screen-zerg.toml (Brood War's Zerg with
+//! its Hydralisk drawn as the raptor, in jade and steel, the team orange), which made
+//! design/mockups/unit-screen.png at 56 ticks, and unit-screen-picker.png at 56 ticks hovering
+//! on the triceratops. The yard's enemies are Brood War's Terran.
 
 use std::path::Path;
 
@@ -22,7 +26,7 @@ use autorts_client::font::{ADVANCE, text, text_scaled, text_width};
 use autorts_client::palette::{self, Index, Palette};
 use autorts_client::present::{FB_H, FB_W, Framebuffer, present};
 use autorts_client::screenshot::write_png;
-use autorts_client::sprites::{Paint, SpriteSet};
+use autorts_client::sprites::{Frame, Paint, SpriteSet};
 use autorts_client::unit_art::MatchArt;
 use autorts_client::view::{Camera, VIEW_H, draw_match};
 use autorts_sim::combat::Target;
@@ -48,15 +52,18 @@ const ROW_H: i32 = 11;
 const VALUE_X: i32 = 150;
 const VALUE_W: i32 = RIGHT_W - VALUE_X - 8;
 const SWATCH: i32 = 12;
-const CELL: i32 = 49;
-
-/// The skin sets' ground forms, by set, as the sprite grid groups them.
-const SETS: [(&str, &[&str]); 4] = [
-    ("BEETLES", &["beetle1", "beetle2", "megabeast"]),
-    ("DINOSAURS", &["ostrich", "raptor", "triceratops", "sauropod"]),
-    ("AMPHIBIANS", &["toad", "axolotl", "bullfrog", "salamander"]),
-    ("ROBOTS", &["robot2", "robot2_buggy"]),
-];
+/// The sprite picker, over the yard but its buttons.
+const PK_X: i32 = MID_X + 10;
+const PK_Y: i32 = TOP_H + 26;
+const PK_W: i32 = MID_W - 20;
+const PK_H: i32 = BAR_Y - 8 - PK_Y;
+/// The picker's grid: six across, four down showing, then it scrolls.
+const COLS: i32 = 6;
+const SHOWN_ROWS: i32 = 4;
+const CELL_W: i32 = 74;
+const CELL_H: i32 = 52;
+const PITCH_X: i32 = 76;
+const PITCH_Y: i32 = 66;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -68,6 +75,8 @@ fn main() {
     let faction = Faction::parse(&text_).expect("a faction");
     let unit = faction.units.iter().find(|u| u.id == args[1]).expect("the unit").clone();
     let ticks: u32 = args.get(3).map_or(60, |t| t.parse().expect("TICKS"));
+    let hover = args.get(4).map(String::as_str);
+    let sets = sets();
 
     // The chrome, in the game's colours and the unit's.
     let mut fb = Framebuffer::new();
@@ -81,7 +90,10 @@ fn main() {
     set.set_paint(&mut pal, 0, &Paint { team, main, second });
     fb.fill_rect(0, 0, W, H, palette::PANEL);
     top_bar(&mut fb, &faction, &unit);
-    left_column(&mut fb, set, &faction, &unit);
+    left_column(&mut fb, set, &faction, &unit, &sets, hover.is_some());
+    if let Some(h) = hover {
+        picker(&mut fb, set, &unit, &sets, h);
+    }
     right_column(&mut fb, &faction, &unit);
     // The yard: a match, drawn as the game draws one, pasted into the middle.
     let (game, art, cam, ours, enemies) = yard(&faction, &unit, ticks);
@@ -98,11 +110,20 @@ fn main() {
         }
     }
     let yrgb = to_rgb(&yfb, &art.palette());
+    // With the picker open, the yard shows dimmed round it.
+    let under_picker = |x: i32, y: i32| (PK_X - 1..=PK_X + PK_W).contains(&x) && (PK_Y - 1..=PK_Y + PK_H).contains(&y);
     for y in 0..YARD_H {
         for x in 0..MID_W {
             let s = (y * W + x) as usize * 3;
-            let d = ((y + TOP_H) * W + x + MID_X) as usize * 3;
-            rgb[d..d + 3].copy_from_slice(&yrgb[s..s + 3]);
+            let (dx, dy) = (x + MID_X, y + TOP_H);
+            if hover.is_some() && under_picker(dx, dy) {
+                continue;
+            }
+            let d = (dy * W + dx) as usize * 3;
+            for k in 0..3 {
+                let c = yrgb[s + k] as u32;
+                rgb[d + k] = if hover.is_some() { (c * 45 / 100) as u8 } else { c as u8 };
+            }
         }
     }
     // The yard's own buttons, over its top left, and its frame.
@@ -131,6 +152,46 @@ fn to_rgb(fb: &Framebuffer, pal: &Palette) -> Vec<u8> {
     let mut out = vec![0u32; FB_W * FB_H];
     present(fb, pal, &mut out, FB_W, FB_H);
     out.iter().flat_map(|&c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]).collect()
+}
+
+/// Each form's set: the folder its manifest is in (art/SET/NAME.toml), read as the screen
+/// would, so a new set or sprite needs no list.
+fn sets() -> Vec<(String, String)> {
+    let art = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../art");
+    let mut out = Vec::new();
+    for dir in std::fs::read_dir(&art).expect("the art folder").flatten() {
+        let set = dir.file_name().to_string_lossy().to_uppercase();
+        for file in std::fs::read_dir(dir.path()).into_iter().flatten().flatten() {
+            let p = file.path();
+            if let Some(stem) = p.file_stem().filter(|_| p.extension().is_some_and(|e| e == "toml")) {
+                out.push((stem.to_string_lossy().into_owned(), set.clone()));
+            }
+        }
+    }
+    out
+}
+
+fn set_name<'a>(sets: &'a [(String, String)], form: &str) -> &'a str {
+    sets.iter().find(|(n, _)| n == form).map_or("", |(_, s)| s.as_str())
+}
+
+/// Draws a frame at `scale` times its size, its top left at a point, keeping to a box.
+fn blit(fb: &mut Framebuffer, set: &SpriteSet, f: &Frame, (x, y): (i32, i32), scale: i32, clip: (i32, i32, i32, i32)) {
+    let (cx, cy, cw, ch) = clip;
+    for r in 0..f.h {
+        for c in 0..f.w {
+            let i = set.pixel(f, c, r);
+            let (px, py) = (x + c as i32 * scale, y + r as i32 * scale);
+            if i != 0 && px >= cx && py >= cy && px + scale <= cx + cw && py + scale <= cy + ch {
+                fb.fill_rect(px, py, scale, scale, i);
+            }
+        }
+    }
+}
+
+/// A form's size, by the game's one size rule (Lockdown's "big").
+fn bigness(form: &autorts_sim::art::Form) -> &'static str {
+    if form.radius as i32 >= autorts_sim::art::BIG_RADIUS { "BIG" } else { "NOT BIG" }
 }
 
 fn dotted_circle(fb: &mut Framebuffer, cx: i32, cy: i32, r: i32, c: Index) {
@@ -216,35 +277,42 @@ fn swatches(fb: &mut Framebuffer, x: i32, y: i32, chosen: Option<usize>, team: b
     }
 }
 
-fn left_column(fb: &mut Framebuffer, set: &SpriteSet, f: &Faction, u: &autorts_sim::data::Unit) {
+fn left_column(
+    fb: &mut Framebuffer, set: &SpriteSet, f: &Faction, u: &autorts_sim::data::Unit, sets: &[(String, String)],
+    open: bool,
+) {
     let x = 4;
     let mut y = TOP_H + 4;
     header(fb, 0, y, LEFT_W, "LOOKS");
     y += 14;
-    text(fb, x + 2, y, "SPRITE: WALKS, SO GROUND FORMS", palette::TEXT_DIM);
-    y += 11;
-    for (name, forms) in SETS {
-        text(fb, x + 2, y, name, palette::TEXT_DIM);
-        y += 9;
-        for (i, form) in forms.iter().enumerate() {
-            let cx = x + i as i32 * (CELL + 1);
-            let on = *form == u.sprite;
-            fb.fill_rect(cx, y, CELL, CELL, palette::PANEL_DARK);
-            if let Some(fr) = set.icon(form, false) {
-                let (fw, fh) = (fr.w as i32, fr.h as i32);
-                set.draw(fb, fr, cx + (CELL - fw) / 2, y + (CELL - fh) / 2, y + CELL);
-            }
-            fb.rect_outline(cx, y, CELL, CELL, if on { palette::WHITE } else { palette::PANEL_LIGHT });
-            if on {
-                fb.rect_outline(cx + 1, y + 1, CELL - 2, CELL - 2, palette::WHITE);
-            }
-        }
-        y += CELL + 3;
-    }
+    // The sprite it's drawn as, at twice its size, in its colours, and what that sprite brings.
     let form = autorts_sim::art::form(&u.sprite, false);
-    let big = if form.radius as i32 >= autorts_sim::art::BIG_RADIUS { "BIG" } else { "NOT BIG" };
-    text(fb, x + 2, y, &format!("{}: RADIUS {} PX, {big}", u.sprite.to_uppercase(), form.radius), palette::MATTER);
-    y += 14;
+    let side = 100;
+    fb.fill_rect(x, y, side, side, palette::PANEL_DARK);
+    fb.rect_outline(x, y, side, side, palette::PANEL_LIGHT);
+    if let Some(fr) = set.icon(&form.name, false) {
+        let s = if fr.w.max(fr.h) as i32 * 2 <= side - 4 { 2 } else { 1 };
+        let (fw, fh) = (fr.w as i32 * s, fr.h as i32 * s);
+        blit(fb, set, fr, (x + (side - fw) / 2, y + (side - fh) / 2), s, (x + 1, y + 1, side - 2, side - 2));
+    }
+    let tx = x + side + 6;
+    let twin = form.twin.as_deref().map(str::to_uppercase);
+    let facts = [
+        (form.name.to_uppercase(), palette::WHITE),
+        (set_name(sets, &form.name).to_string(), palette::TEXT_DIM),
+        (String::new(), palette::TEXT_DIM),
+        (format!("RADIUS {} PX", form.radius), palette::MATTER),
+        (bigness(form).to_string(), palette::MATTER),
+        (if twin.is_some() { "FLYING FORM:" } else { "NO FLYING FORM" }.to_string(), palette::TEXT_DIM),
+        (twin.unwrap_or_default(), palette::TEXT_DIM),
+    ];
+    for (i, (l, c)) in facts.iter().enumerate() {
+        text(fb, tx, y + 4 + i as i32 * 11, l, *c);
+    }
+    y += side + 4;
+    let label = if open { "CHANGE SPRITE  (OPEN)" } else { "CHANGE SPRITE..." };
+    button(fb, x, y, LEFT_W - 8, label, if open { palette::BAR_WORK } else { palette::TEXT_DIM });
+    y += 22;
     let chosen = |name: Option<&str>| name.and_then(|n| colors::SKINS.iter().position(|s| s.0 == n));
     let team = f.faction.team_color.as_deref().and_then(|n| colors::TEAM.iter().position(|t| t.0 == n));
     // The colour rows named for what they colour on the raptor (design/art.md: hide, then harness).
@@ -260,6 +328,7 @@ fn left_column(fb: &mut Framebuffer, set: &SpriteSet, f: &Faction, u: &autorts_s
     }
     text(fb, x + 2, y, "TEAM COLOR IS THE WHOLE TEAM'S.", palette::TEXT_DIM);
     y += 13;
+    y += 4;
     header(fb, 0, y, LEFT_W, "SET ON THE TEAM SCREEN");
     y += 14;
     let wires = [
@@ -281,6 +350,78 @@ fn left_column(fb: &mut Framebuffer, set: &SpriteSet, f: &Faction, u: &autorts_s
         text(fb, x + 2, y, l, palette::TEXT_DIM);
         text(fb, x + 74, y, v, palette::TEXT_DIM);
         y += 10;
+    }
+}
+
+fn field(fb: &mut Framebuffer, x: i32, y: i32, w: i32, label: &str, value: &str) -> i32 {
+    text(fb, x, y + 3, label, palette::TEXT_DIM);
+    let bx = x + text_width(label) + 4;
+    fb.fill_rect(bx, y, w, 13, palette::PANEL_DARK);
+    fb.rect_outline(bx, y, w, 13, palette::TEXT_DIM);
+    text(fb, bx + 4, y + 3, value, palette::WHITE);
+    bx + w + 10
+}
+
+/// The sprite picker, open over the yard: every form that moves as the unit does, from the
+/// sprites' manifests, by set; search and two filters narrow it, and it scrolls. The pointer is
+/// on `hover`, whose facts show at its foot beside the current sprite's.
+fn picker(fb: &mut Framebuffer, set: &SpriteSet, u: &autorts_sim::data::Unit, sets: &[(String, String)], hover: &str) {
+    let (x0, y0, w, h) = (PK_X, PK_Y, PK_W, PK_H);
+    fb.fill_rect(x0, y0, w, h, palette::PANEL);
+    fb.rect_outline(x0 - 1, y0 - 1, w + 2, h + 2, palette::BLACK);
+    fb.rect_outline(x0, y0, w, h, palette::PANEL_LIGHT);
+    fb.fill_rect(x0 + 1, y0 + 1, w - 2, 13, palette::PANEL_DARK);
+    let title = format!("CHOOSE A SPRITE: GROUND FORMS, AS THE {} WALKS", u.name.to_uppercase());
+    text(fb, x0 + 6, y0 + 4, &title, palette::WHITE);
+    text(fb, x0 + w - 12, y0 + 4, "X", palette::WHITE);
+    let mut list: Vec<&autorts_sim::art::Form> = autorts_sim::art::forms().iter().filter(|f| !f.air).collect();
+    list.sort_by_key(|f| set_name(sets, &f.name));
+    let cy = y0 + 20;
+    let mut fx = field(fb, x0 + 6, cy, 120, "SEARCH", "_");
+    fx = field(fb, fx, cy, 78, "SET", "ALL      V");
+    field(fb, fx, cy, 78, "SIZE", "ANY      V");
+    let count = format!("{} SPRITES", list.len());
+    text(fb, x0 + w - 8 - text_width(&count), cy + 3, &count, palette::TEXT_DIM);
+    let cur = autorts_sim::art::form(&u.sprite, false);
+    let (gx, gy) = (x0 + 6, y0 + 42);
+    for (i, form) in list.iter().enumerate() {
+        let (c, r) = (i as i32 % COLS, i as i32 / COLS);
+        if r >= SHOWN_ROWS {
+            break;
+        }
+        let (cx, cy) = (gx + c * PITCH_X, gy + r * PITCH_Y);
+        fb.fill_rect(cx, cy, CELL_W, CELL_H, palette::PANEL_DARK);
+        if let Some(fr) = set.icon(&form.name, false) {
+            let at = (cx + (CELL_W - fr.w as i32) / 2, cy + (CELL_H - fr.h as i32) / 2);
+            blit(fb, set, fr, at, 1, (cx, cy, CELL_W, CELL_H));
+        }
+        let (on, pointed) = (form.name == cur.name, form.name == hover);
+        let edge = if on { palette::WHITE } else if pointed { palette::BAR_BUILD } else { palette::PANEL_LIGHT };
+        fb.rect_outline(cx, cy, CELL_W, CELL_H, edge);
+        if on || pointed {
+            fb.rect_outline(cx + 1, cy + 1, CELL_W - 2, CELL_H - 2, edge);
+        }
+        let name: String = form.name.to_uppercase().chars().take((CELL_W / ADVANCE) as usize).collect();
+        let c = if on || pointed { palette::WHITE } else { palette::TEXT_DIM };
+        text(fb, cx + (CELL_W - text_width(&name)) / 2, cy + CELL_H + 3, &name, c);
+    }
+    // The scroll bar: all of it shows while there are 24 or fewer.
+    let (sx, sh) = (x0 + w - 10, SHOWN_ROWS * PITCH_Y - 14);
+    fb.fill_rect(sx, gy, 5, sh, palette::BAR_BACK);
+    let shown = (COLS * SHOWN_ROWS) as f64 / list.len().max(1) as f64;
+    fb.fill_rect(sx, gy, 5, (sh as f64 * shown.min(1.0)) as i32, palette::PANEL_LIGHT);
+    // Its foot: the pointed-at sprite, against the one it's drawn as now.
+    let fy = y0 + h - 44;
+    fb.fill_rect(x0 + 1, fy, w - 2, 1, palette::PANEL_DARK);
+    if let Some(p) = list.iter().find(|f| f.name == hover) {
+        let name = p.name.to_uppercase();
+        text(fb, x0 + 8, fy + 7, &name, palette::WHITE);
+        text(fb, x0 + 8 + text_width(&name) + 12, fy + 7, set_name(sets, &p.name), palette::TEXT_DIM);
+        let twin = p.twin.as_deref().map_or("NO FLYING FORM".into(), |t| format!("FLYING FORM {}", t.to_uppercase()));
+        let (r, now) = (p.radius, cur.radius);
+        let line = format!("RADIUS {r} PX (NOW {now}), {} (NOW {}), {twin}", bigness(p), bigness(cur));
+        text(fb, x0 + 8, fy + 18, &line, palette::MATTER);
+        text(fb, x0 + 8, fy + 29, "CLICK TO USE IT: THE YARD STARTS AGAIN WITH IT.", palette::TEXT_DIM);
     }
 }
 

@@ -2234,7 +2234,9 @@ impl Editor {
                 let s = if editing(path) { self.edit_text() } else { value.to_uppercase() };
                 box_(fb, &s, palette::WHITE, editing(path));
             }
-            Field::Choice { options, current, .. } => box_(fb, &fields::option_label(&options[*current], &names), palette::MATTER, false),
+            Field::Choice { path, options, current } => {
+                box_(fb, &fields::choice_label(path, options, *current, &names), palette::MATTER, false)
+            }
             Field::Toggle { on, .. } | Field::Member { on, .. } => box_(fb, if *on { "YES" } else { "NO" }, if *on { palette::BAR_WORK } else { palette::TEXT_DIM }, false),
             _ => {}
         }

@@ -57,13 +57,13 @@ const PK_X: i32 = MID_X + 10;
 const PK_Y: i32 = TOP_H + 26;
 const PK_W: i32 = MID_W - 20;
 const PK_H: i32 = BAR_Y - 8 - PK_Y;
-/// The picker's grid: six across, four down showing, then it scrolls.
+/// The picker's grid: six across, five down showing, then it scrolls.
 const COLS: i32 = 6;
-const SHOWN_ROWS: i32 = 4;
+const SHOWN_ROWS: i32 = 5;
 const CELL_W: i32 = 74;
 const CELL_H: i32 = 52;
 const PITCH_X: i32 = 76;
-const PITCH_Y: i32 = 66;
+const PITCH_Y: i32 = 56;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -296,15 +296,14 @@ fn left_column(
         blit(fb, set, fr, (x + (side - fw) / 2, y + (side - fh) / 2), s, (x + 1, y + 1, side - 2, side - 2));
     }
     let tx = x + side + 6;
-    let twin = form.twin.as_deref().map(str::to_uppercase);
+    // No name: what it portrays is the player's to decide (Henry, 2026-12-18).
     let facts = [
-        (form.name.to_uppercase(), palette::WHITE),
-        (set_name(sets, &form.name).to_string(), palette::TEXT_DIM),
+        (format!("{} SET", set_name(sets, &form.name)), palette::TEXT_DIM),
         (String::new(), palette::TEXT_DIM),
         (format!("RADIUS {} PX", form.radius), palette::MATTER),
         (bigness(form).to_string(), palette::MATTER),
-        (if twin.is_some() { "FLYING FORM:" } else { "NO FLYING FORM" }.to_string(), palette::TEXT_DIM),
-        (twin.unwrap_or_default(), palette::TEXT_DIM),
+        ("FLYING FORM:".to_string(), palette::TEXT_DIM),
+        (if form.twin.is_some() { "YES" } else { "NONE" }.to_string(), palette::TEXT_DIM),
     ];
     for (i, (l, c)) in facts.iter().enumerate() {
         text(fb, tx, y + 4 + i as i32 * 11, l, *c);
@@ -363,8 +362,8 @@ fn field(fb: &mut Framebuffer, x: i32, y: i32, w: i32, label: &str, value: &str)
 }
 
 /// The sprite picker, open over the yard: every form that moves as the unit does, from the
-/// sprites' manifests, by set; search and two filters narrow it, and it scrolls. The pointer is
-/// on `hover`, whose facts show at its foot beside the current sprite's.
+/// sprites' manifests, by set, without names; two filters narrow it, and it scrolls. The pointer
+/// is on `hover`, whose facts show at its foot beside the current sprite's.
 fn picker(fb: &mut Framebuffer, set: &SpriteSet, u: &autorts_sim::data::Unit, sets: &[(String, String)], hover: &str) {
     let (x0, y0, w, h) = (PK_X, PK_Y, PK_W, PK_H);
     fb.fill_rect(x0, y0, w, h, palette::PANEL);
@@ -376,8 +375,7 @@ fn picker(fb: &mut Framebuffer, set: &SpriteSet, u: &autorts_sim::data::Unit, se
     let mut list: Vec<&autorts_sim::art::Form> = autorts_sim::art::forms().iter().filter(|f| !f.air).collect();
     list.sort_by_key(|f| set_name(sets, &f.name));
     let cy = y0 + 20;
-    let mut fx = field(fb, x0 + 6, cy, 120, "SEARCH", "_");
-    fx = field(fb, fx, cy, 78, "SET", "ALL      V");
+    let fx = field(fb, x0 + 6, cy, 78, "SET", "ALL      V");
     field(fb, fx, cy, 78, "SIZE", "ANY      V");
     let count = format!("{} SPRITES", list.len());
     text(fb, x0 + w - 8 - text_width(&count), cy + 3, &count, palette::TEXT_DIM);
@@ -400,11 +398,8 @@ fn picker(fb: &mut Framebuffer, set: &SpriteSet, u: &autorts_sim::data::Unit, se
         if on || pointed {
             fb.rect_outline(cx + 1, cy + 1, CELL_W - 2, CELL_H - 2, edge);
         }
-        let name: String = form.name.to_uppercase().chars().take((CELL_W / ADVANCE) as usize).collect();
-        let c = if on || pointed { palette::WHITE } else { palette::TEXT_DIM };
-        text(fb, cx + (CELL_W - text_width(&name)) / 2, cy + CELL_H + 3, &name, c);
     }
-    // The scroll bar: all of it shows while there are 24 or fewer.
+    // The scroll bar: all of it shows while there are 30 or fewer.
     let (sx, sh) = (x0 + w - 10, SHOWN_ROWS * PITCH_Y - 14);
     fb.fill_rect(sx, gy, 5, sh, palette::BAR_BACK);
     let shown = (COLS * SHOWN_ROWS) as f64 / list.len().max(1) as f64;
@@ -413,13 +408,11 @@ fn picker(fb: &mut Framebuffer, set: &SpriteSet, u: &autorts_sim::data::Unit, se
     let fy = y0 + h - 44;
     fb.fill_rect(x0 + 1, fy, w - 2, 1, palette::PANEL_DARK);
     if let Some(p) = list.iter().find(|f| f.name == hover) {
-        let name = p.name.to_uppercase();
-        text(fb, x0 + 8, fy + 7, &name, palette::WHITE);
-        text(fb, x0 + 8 + text_width(&name) + 12, fy + 7, set_name(sets, &p.name), palette::TEXT_DIM);
-        let twin = p.twin.as_deref().map_or("NO FLYING FORM".into(), |t| format!("FLYING FORM {}", t.to_uppercase()));
         let (r, now) = (p.radius, cur.radius);
-        let line = format!("RADIUS {r} PX (NOW {now}), {} (NOW {}), {twin}", bigness(p), bigness(cur));
-        text(fb, x0 + 8, fy + 18, &line, palette::MATTER);
+        let line = format!("RADIUS {r} PX (NOW {now}), {} (NOW {})", bigness(p), bigness(cur));
+        text(fb, x0 + 8, fy + 7, &line, palette::MATTER);
+        let twin = if p.twin.is_some() { "A FLYING FORM" } else { "NO FLYING FORM" };
+        text(fb, x0 + 8, fy + 18, &format!("{} SET, {twin}", set_name(sets, &p.name)), palette::TEXT_DIM);
         text(fb, x0 + 8, fy + 29, "CLICK TO USE IT: THE YARD STARTS AGAIN WITH IT.", palette::TEXT_DIM);
     }
 }
@@ -503,8 +496,8 @@ fn draw_row(fb: &mut Framebuffer, row: &Row, y: i32, names: &[(String, String)])
             text(fb, bx + bw - 11, by + 2, "<>", palette::TEXT_DIM);
         }
         Field::Text { value, .. } => box_(&value.to_uppercase(), palette::WHITE),
-        Field::Choice { options, current, .. } => {
-            box_(&fields::option_label(&options[*current], names), palette::MATTER)
+        Field::Choice { path, options, current } => {
+            box_(&fields::choice_label(path, options, *current, names), palette::MATTER)
         }
         Field::Toggle { on, .. } | Field::Member { on, .. } => {
             box_(if *on { "YES" } else { "NO" }, if *on { palette::BAR_WORK } else { palette::TEXT_DIM })

@@ -885,6 +885,16 @@ pub fn option_label(o: &str, names: &[(String, String)]) -> String {
     names.iter().find(|(id, _)| id == o).map_or_else(|| o.replace('_', " ").to_uppercase(), |(_, n)| n.to_uppercase())
 }
 
+/// A choice as shown: its option's label, but a sprite by its place among those it can be
+/// ("5 OF 13"), its picture showing in the preview. Henry, 2026-12-18: "people should decide for
+/// themselves what the sprite portrays, and something like "beetle2" is not very helpful".
+pub fn choice_label(path: &Path, options: &[String], current: usize, names: &[(String, String)]) -> String {
+    if matches!(path.as_slice(), [Seg::Key(k)] if k == "sprite") {
+        return format!("{} OF {}", current + 1, options.len());
+    }
+    option_label(&options[current], names)
+}
+
 /// A number as shown.
 pub fn show_number(x: f64, spec: Spec) -> String {
     if spec.optional && x == 0.0 {

@@ -3,8 +3,11 @@
 //! Every pixel on screen is an index into this palette. Indices 8 to 15 are reserved
 //! for player color, and 96 to 255 are the unit sprites' colors (see `sprites`); the
 //! game's own colors are below 96.
-//! Until the art exists, the terrain uses flat debug colors that
-//! match `maps/demo.png`.
+//! A map without art of its own is drawn in flat debug colors that match `maps/demo.png`.
+//!
+//! A map's art has its own colors beside these 256, which the units fill (`map_art`). A
+//! pixel showing the map's art holds `GROUND`, or `GROUND_SHADE` where a unit's shadow
+//! falls on it, and the framebuffer's second plane says which of the art's colors it is.
 
 /// A palette index.
 pub type Index = u8;
@@ -15,6 +18,13 @@ pub const PANEL: Index = 2;
 pub const PANEL_LIGHT: Index = 3;
 pub const PANEL_DARK: Index = 4;
 pub const CURSOR_OUTLINE: Index = 5;
+/// The map's art shows here: the framebuffer's `ground` plane has which of its colors.
+pub const GROUND: Index = 6;
+/// The map's art in a unit's shadow.
+pub const GROUND_SHADE: Index = 7;
+/// Added to a pixel's value in the framebuffer's second plane: that color of the map's
+/// art as a player remembers it, under fog.
+pub const GROUND_FOG: u8 = 128;
 
 /// The first of the 8 indices reserved for player color.
 pub const PLAYER_BAND: Index = 8;
@@ -77,6 +87,9 @@ pub const ED_SKIN: Index = 76;
 #[derive(Clone)]
 pub struct Palette {
     colors: [u32; 256],
+    /// The map art's own colors, and each as it is in a unit's shadow.
+    ground: [u32; 256],
+    ground_shade: [u32; 256],
 }
 
 const fn rgb(r: u8, g: u8, b: u8) -> u32 {
@@ -162,7 +175,36 @@ impl Palette {
             set(ED_SKIN + 2 * i as Index, rgb(main[0], main[1], main[2]));
             set(ED_SKIN + 2 * i as Index + 1, rgb(shade[0], shade[1], shade[2]));
         }
-        Palette { colors }
+        Palette { colors, ground: [0; 256], ground_shade: [0; 256] }
+    }
+
+    /// Sets the map art's colors (`GROUND_FOG` of them at most), and what a shadow
+    /// multiplies each by. Each has its remembered color too, `GROUND_FOG` further on:
+    /// half as bright and a third of the way to grey.
+    pub fn set_ground(&mut self, colors: &[[u8; 3]], shade: [f32; 3]) {
+        let fogged = |c: [u8; 3]| {
+            let grey = 0.3 * c[0] as f32 + 0.59 * c[1] as f32 + 0.11 * c[2] as f32;
+            let f: [u8; 3] = std::array::from_fn(|k| (0.5 * (0.65 * c[k] as f32 + 0.35 * grey)).round() as u8);
+            rgb(f[0], f[1], f[2])
+        };
+        for (i, c) in colors.iter().enumerate().take(GROUND_FOG as usize) {
+            let dim: [u8; 3] = std::array::from_fn(|k| (c[k] as f32 * shade[k]).round() as u8);
+            self.ground[i] = rgb(c[0], c[1], c[2]);
+            self.ground_shade[i] = rgb(dim[0], dim[1], dim[2]);
+            self.ground[i + GROUND_FOG as usize] = fogged(*c);
+            self.ground_shade[i + GROUND_FOG as usize] = fogged(dim);
+        }
+    }
+
+    /// The color a pixel shows, as 0x00RRGGBB: its index's, or for the map's art, the
+    /// color the ground plane names.
+    #[inline]
+    pub fn shown(&self, i: Index, ground: u8) -> u32 {
+        match i {
+            GROUND => self.ground[ground as usize],
+            GROUND_SHADE => self.ground_shade[ground as usize],
+            _ => self.colors[i as usize],
+        }
     }
 
     /// Sets an index's color.

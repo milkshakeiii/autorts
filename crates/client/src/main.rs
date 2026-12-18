@@ -36,6 +36,9 @@
 //!   `--replay SETUP`: play or watch that match on it. A map file's resources file is
 //!   beside it, the same name ending `.toml`: that's how to try a map out before it's
 //!   one of the game's own.
+//! - `--terrain LOOK`: how the maps are drawn: `own` (each map in its own tileset, the
+//!   default), `moon` or `prehistoric` (every map in that one), or `plain` (flat tiles
+//!   in debug colours, as the maps were before their art).
 //! - `--screenshot PATH`: save one frame as a PNG instead of opening a window.
 //!   With it: `--size WxH` (default 1920x1080) and `--camera X,Y` (world pixels;
 //!   default: player 1's start), and `--ticks N` to run the demo N ticks first.
@@ -94,6 +97,10 @@ fn main() -> ExitCode {
         let mut value = || args.next().unwrap_or_default();
         match a.as_str() {
             "--map" => map_path = Some(value().into()),
+            "--terrain" => match autorts_client::map_art::Look::from_name(&value()) {
+                Some(l) => autorts_client::map_art::set_look(l),
+                None => return fail("--terrain needs own, moon, prehistoric or plain"),
+            },
             "--factions" => factions = Some(value()),
             "--select" => select = Some(value()),
             "--movement" => movement = true,
@@ -141,7 +148,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.

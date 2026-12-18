@@ -15,13 +15,14 @@ use autorts_sim::world::World;
 
 use crate::blueprint::Editor;
 use crate::font::{text, text_width};
+use crate::map_art::MapArt;
 use crate::palette::{self, Palette};
 use crate::play::{Key, NEWEST_BOT, Play, SPEEDS};
 use crate::present::Framebuffer;
 use crate::screens::{Choices, Menu, Next, Notes};
 use crate::sprite_demo::SpriteDemo;
 use crate::unit_art::MatchArt;
-use crate::view::{Camera, draw_frame, draw_match};
+use crate::view::{Camera, draw_frame_on, draw_match};
 
 thread_local! {
     static FOG: std::cell::RefCell<Option<u8>> = const { std::cell::RefCell::new(None) };
@@ -35,8 +36,8 @@ pub fn set_fog(player: Option<u8>) {
 
 pub enum Scene {
     /// Stage 2's demo: groups of both factions wandering the map. With no groups,
-    /// just a map.
-    Movement { world: Box<World>, groups: Vec<DemoGroup>, rng: Rng },
+    /// just a map, drawn as its art if it has any.
+    Movement { world: Box<World>, groups: Vec<DemoGroup>, rng: Rng, art: Option<std::sync::Arc<MapArt>> },
     /// Stage 3's demo: the two scripted openings building their economies.
     Economy { game: Box<Game>, openings: Vec<Opening>, art: Box<MatchArt> },
     /// Stage 4's fights, one at a time (see `autorts_sim::fights`).
@@ -146,12 +147,13 @@ impl Watch {
 impl Scene {
     pub fn movement() -> Scene {
         let (world, groups) = movement_demo();
-        Scene::Movement { world: Box::new(world), groups, rng: Rng::new(7) }
+        Scene::Movement { world: Box::new(world), groups, rng: Rng::new(7), art: None }
     }
 
     /// A map with nothing on it.
     pub fn map_only(world: World) -> Scene {
-        Scene::Movement { world: Box::new(world), groups: Vec::new(), rng: Rng::new(7) }
+        let art = MapArt::of(&world.map);
+        Scene::Movement { world: Box::new(world), groups: Vec::new(), rng: Rng::new(7), art }
     }
 
     /// The start screen, saving matches in `dir`.
@@ -427,6 +429,13 @@ impl Scene {
             Scene::Play(p, _) | Scene::Try(p, _) => p.art.palette(),
             Scene::Watch(w) => w.art.palette(),
             Scene::Economy { art, .. } | Scene::Fight { art, .. } => art.palette(),
+            // A map by itself, on its art: the art's colours, and the sprites' for its patches.
+            Scene::Movement { art: Some(a), .. } => {
+                let mut pal = Palette::debug();
+                crate::sprites::SpriteSet::shared().set_palette(&mut pal);
+                a.set_palette(&mut pal);
+                pal
+            }
             _ => Palette::debug(),
         }
     }
@@ -463,7 +472,7 @@ impl Scene {
                 draw_match(fb, &w.run.game, cam, FOG.with(|f| *f.borrow()), &w.art, &[]);
                 w.draw_bar(fb);
             }
-            Scene::Movement { world, .. } => draw_frame(fb, world, None, cam),
+            Scene::Movement { world, art, .. } => draw_frame_on(fb, world, None, cam, art.as_deref()),
         }
     }
 
@@ -497,7 +506,7 @@ impl Scene {
     /// match, match to notes, and so on), so the window can move its camera.
     pub fn step(&mut self) -> bool {
         match self {
-            Scene::Movement { world, groups, rng } => {
+            Scene::Movement { world, groups, rng, .. } => {
                 demo_wander(world, groups, rng);
                 world.step();
             }

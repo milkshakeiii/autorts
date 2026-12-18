@@ -13,11 +13,15 @@ pub const FB_H: usize = 540;
 /// The indexed framebuffer: FB_W × FB_H palette indices, row by row.
 pub struct Framebuffer {
     pub px: Vec<Index>,
+    /// Under a pixel that shows the map's art (`palette::GROUND` or `GROUND_SHADE`): which
+    /// of the art's own colors it is (`map_art`). Whatever is drawn over the map leaves
+    /// this as it was.
+    pub ground: Vec<u8>,
 }
 
 impl Framebuffer {
     pub fn new() -> Framebuffer {
-        Framebuffer { px: vec![0; FB_W * FB_H] }
+        Framebuffer { px: vec![0; FB_W * FB_H], ground: vec![0; FB_W * FB_H] }
     }
 
     pub fn set(&mut self, x: i32, y: i32, c: Index) {
@@ -28,6 +32,14 @@ impl Framebuffer {
 
     pub fn get(&self, x: usize, y: usize) -> Index {
         self.px[y * FB_W + x]
+    }
+
+    /// Shows one of the map art's colors at a pixel.
+    pub fn set_ground(&mut self, x: i32, y: i32, color: u8) {
+        if x >= 0 && y >= 0 && (x as usize) < FB_W && (y as usize) < FB_H {
+            self.px[y as usize * FB_W + x as usize] = crate::palette::GROUND;
+            self.ground[y as usize * FB_W + x as usize] = color;
+        }
     }
 
     /// Fills a rectangle, clipped to the framebuffer.
@@ -104,9 +116,10 @@ pub fn present(fb: &Framebuffer, pal: &Palette, out: &mut [u32], win_w: usize, w
         let src_y = ((wy as i64 - p.off_y) as usize) / n;
         if src_y != last_src_y {
             let src = &fb.px[src_y * FB_W..(src_y + 1) * FB_W];
+            let ground = &fb.ground[src_y * FB_W..(src_y + 1) * FB_W];
             for (i, px) in row.iter_mut().enumerate() {
                 let src_x = ((x_start + i) as i64 - p.off_x) as usize / n;
-                *px = pal.color(src[src_x]);
+                *px = pal.shown(src[src_x], ground[src_x]);
             }
             last_src_y = src_y;
         }

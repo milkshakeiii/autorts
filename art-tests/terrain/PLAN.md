@@ -209,3 +209,15 @@ Henry: "basically every prop that lands on a southfacing cliff breaks the illusi
 - **One owner per spot.** Each spot belongs to the window whose middle is nearest, and a prop is kept only from that window. Before this, where windows overlap there were twice as many props, in bands every 960 px.
 - **Outputs.** `bakes/rules/THEME_MAP_nb_w1024.png`, copied to `previews/THEME_rules_MAP.png`. `previews/props_nb_with_units.png` stands the game's units among the props.
 - **Not props:** the moon's low-ground texture has a few pale smears with hard edges (fords, about 1150–1540 x 2620–3000). They are in the bare bake too, the same kind of blot `unblot` cleared from the ice.
+
+### The other four maps, and into the game (2026-12-17)
+
+Henry: "we should get the full terrain art working in the gmae".
+
+- **Demo, mesa, back-door and two-fronts**, both themes, by steps 3 to 5 as they stood: 152 calls (16 a theme for demo, 20 for each of the others), none failed. Props kept per map (moon/prehistoric): demo 361/274, mesa 626/486, back-door 530/389, two-fronts 555/391. Previews: `previews/{moon,pre}_rules_{demo,mesa,back-door,two-fronts}.png`.
+- **A stair drawn the wrong way.** Back-door's north-west ramp has plateau to its north and west and its low ground to the east; `ramp_ways` counted raised tiles on each side, cliffs included, found north and west alike and took north, the first it looked at. So the stair ran south, into its own plateau: [`back-door_ramp_before_after.png`](previews/back-door_ramp_before_after.png).
+  - The rule now: a stair runs down from the side with plateau top beside it to the side with low ground beside it, as units walk it. A ramp that could run two ways stops the build.
+  - Of the 34 ramps on the eight layouts, two changed: that one, and the shapes map's ramp at tile 80,42 (it ran south from two cliff tiles; it runs west now, down from the plateau it joins). Both layouts were built again; their prop windows were kept, so no new calls.
+- **`export.py`** writes each finished bake as the game reads it: an indexed PNG in the map's own 64 colours, the same file as its preview.
+- **In the game:** [`design/terrain.md`](../../design/terrain.md#in-the-game-2026-12-17). `previews/in_game_*.png` are the game's window.
+- *Claude's read* of the game's window: units stand right at cliff edges, on stairs both ways and in front of south faces; the flat water and the blocks for energy nodes and buildings are what stand out now.

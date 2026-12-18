@@ -36,7 +36,7 @@
 //! (`KindArt::body`): a shot's spark plays there, and a beam ends there (2026-12-12).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use autorts_sim::combat::Target;
 use autorts_sim::data::{AttackType, Resource};
@@ -47,6 +47,7 @@ use autorts_sim::world::TICKS_PER_SECOND;
 
 use crate::{colors, shadows};
 use crate::flame::Flame;
+use crate::map_art::MapArt;
 use crate::palette::{self, Index, Palette};
 use crate::present::{FB_W, Framebuffer};
 use crate::sprites::{FIRST_INDEX, Frame, Part, SpriteSet, UnitSprites, body_fade};
@@ -264,6 +265,10 @@ pub struct MatchArt {
     set: &'static SpriteSet,
     shadows: shadows::Shadows,
     palette: Palette,
+    /// The map's art, if it has any (`map_art`): the look chosen when the match began.
+    ground: Option<Arc<MapArt>>,
+    /// The colourings a matter patch is drawn in over the map's art: as drawn, and run dry.
+    patch: [usize; 2],
     /// By world unit kind.
     kinds: Vec<KindArt>,
     /// Each colouring: atlas index to palette index.
@@ -435,7 +440,9 @@ impl Colours {
         let skins = kmeans(&cands, 256 - first_skin);
         let mut choices: Vec<(Index, [f32; 3])> = Vec::new();
         for (i, c) in atlas.iter().enumerate().take(band) {
-            let varies = (palette::PLAYER_BAND as usize..palette::PLAYER_BAND as usize + 8).contains(&i) || BY_SIDE.contains(&(i as Index));
+            let varies = (palette::PLAYER_BAND as usize..palette::PLAYER_BAND as usize + 8).contains(&i)
+                || BY_SIDE.contains(&(i as Index))
+                || [palette::GROUND, palette::GROUND_SHADE].contains(&(i as Index));
             if !varies {
                 choices.push((i as Index, lab(*c)));
             }
@@ -606,10 +613,28 @@ impl MatchArt {
         }
         let projectiles = projectiles(set);
         shadows::set_palette(&mut pal);
+        let ground = MapArt::of(&g.world.map).filter(|a| a.fits(&g.world.map));
+        if let Some(a) = &ground {
+            a.set_palette(&mut pal);
+        }
+        // A matter patch as drawn, and one run dry: every shade greyed and dimmed.
+        let drawn = *made.entry((None, None, 0)).or_insert_with(|| {
+            tables.push(colouring(set, c, 0, None, None));
+            tables.len() - 1
+        });
+        let dry = std::array::from_fn(|i| {
+            let [r, g, b] = c.atlas[i];
+            let grey = 0.3 * r as f32 + 0.59 * g as f32 + 0.11 * b as f32;
+            if i < FIRST_INDEX { i as Index } else { c.nearest([r, g, b].map(|v| (0.62 * (0.25 * v as f32 + 0.75 * grey)).round() as u8)) }
+        });
+        tables.push(dry);
+        let patch = [drawn, tables.len() - 1];
         let mut art = MatchArt {
             set,
-            shadows: shadows::Shadows::default(),
+            shadows: shadows::Shadows::on(ground.is_some()),
             palette: pal,
+            ground,
+            patch,
             kinds,
             tables,
             projectiles,
@@ -631,6 +656,26 @@ impl MatchArt {
     /// The palette a match is drawn in.
     pub fn palette(&self) -> Palette {
         self.palette.clone()
+    }
+
+    /// The map's art, if the match is drawn on any.
+    pub fn ground(&self) -> Option<&MapArt> {
+        self.ground.as_deref()
+    }
+
+    /// Over the map's art, the matter patches: each an outcrop standing on its tile's bottom
+    /// edge, a dry one greyed. (Without art they're the map's flat tiles.)
+    pub fn draw_patches(&self, fb: &mut Framebuffer, g: &Game, cam: Camera) {
+        let (Some(_), Some(f)) = (&self.ground, self.set.prop("patch")) else { return };
+        for n in g.nodes.iter().filter(|n| n.resource == Resource::Matter) {
+            let (x, y, w, h) = n.rect;
+            for ty in y..y + h {
+                for tx in x..x + w {
+                    let (left, top) = crate::view::patch_at(f, tx, ty);
+                    self.blit(fb, f, left - cam.x, top - cam.y, self.patch[(n.remaining_milli == 0) as usize]);
+                }
+            }
+        }
     }
 
     /// The tick what's shown was made in: the game's tick has moved on past it.
@@ -988,7 +1033,7 @@ impl MatchArt {
         }).collect();
         for (_, (x, y), _, f) in &shots {
             let (rx, ry) = if f.w <= 4 { (f.w as i32 / 2, 0) } else { (5, 2) };
-            shadow(fb, x.round() as i32 - cam.x, y.round() as i32 - cam.y, rx, ry);
+            shadow(fb, x.round() as i32 - cam.x, y.round() as i32 - cam.y, rx, ry, self.ground.is_some());
         }
         // Back to front: the dead under the rest, the fliers over everything on the ground.
         enum Drawn<'a> {
@@ -1312,8 +1357,9 @@ fn colouring(set: &SpriteSet, c: &Colours, side: usize, main: Option<[u8; 3]>, s
     t
 }
 
-/// A filled ellipse in the shadow colour, clipped to the map view.
-fn shadow(fb: &mut Framebuffer, cx: i32, cy: i32, rx: i32, ry: i32) {
+/// A filled ellipse in the shadow colour, clipped to the map view. Over the map's art
+/// (`on_art`), the ground under it in shade, as the units' shadows are.
+fn shadow(fb: &mut Framebuffer, cx: i32, cy: i32, rx: i32, ry: i32, on_art: bool) {
     for dy in -ry..=ry {
         let y = cy + dy;
         if !(0..VIEW_H).contains(&y) {
@@ -1321,7 +1367,9 @@ fn shadow(fb: &mut Framebuffer, cx: i32, cy: i32, rx: i32, ry: i32) {
         }
         let half = (rx as f32 * (1.0 - (dy as f32 / (ry as f32 + 0.5)).powi(2)).max(0.0).sqrt()).round() as i32;
         let (x0, x1) = ((cx - half).max(0), (cx + half).min(VIEW_W - 1));
-        if x0 <= x1 {
+        if x0 <= x1 && on_art {
+            shadows::shade(&mut fb.px[y as usize * FB_W + x0 as usize..=y as usize * FB_W + x1 as usize]);
+        } else if x0 <= x1 {
             fb.fill_rect(x0, y, x1 - x0 + 1, 1, palette::SHADOW);
         }
     }

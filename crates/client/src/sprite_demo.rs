@@ -1377,7 +1377,7 @@ impl SpriteDemo {
 
     /// Draws the whole frame.
     pub fn draw(&self, fb: &mut Framebuffer, cam: Camera) {
-        draw_frame_with(fb, &self.world, None, cam, |fb| {
+        draw_frame_with(fb, &self.world, None, cam, None, |fb| {
             let map = &self.world.map;
             draw_cliffs(fb, map, cam);
             // The battle's matter patches stand on low ground: the outcrop is drawn over it.

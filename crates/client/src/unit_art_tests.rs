@@ -857,3 +857,138 @@ fn turning_between_ground_and_flying_forms_takes_off_and_lands_as_drawn() {
     assert_eq!(at(flier, false, 0), &land[0] as *const Frame, "it lands from the air");
     assert_eq!(at(flier, false, 29), &land[land.len() - 1] as *const Frame);
 }
+
+fn map_text(name: &str) -> &'static str {
+    autorts_sim::game::MAPS.iter().find(|m| m.0 == name).unwrap().1
+}
+
+/// A match on one of the game's maps is drawn on the map's art, in the look chosen as it
+/// starts: the art's own pixels under everything, a unit's shadow the ground in shade, and
+/// each matter patch an outcrop on its tile, greyed once it's dry.
+#[test]
+fn a_match_is_drawn_on_its_maps_art() {
+    use crate::map_art::{Look, Theme, set_look};
+    set_look(Look::All(Theme::Moon));
+    let mut g = game_drawn_as(map_text("canyon"), &[("marine", "raptor")]);
+    // On the first player's plateau, clear of its edge.
+    let id = place(&mut g, 1, "marine", 1, (20, 6))[0];
+    let art = MatchArt::new(&g);
+    let ground = art.ground().expect("the canyon has art");
+    assert_eq!((ground.map, ground.theme), ("canyon", Theme::Moon));
+    let cam = Camera { x: 512, y: 0 };
+    let mut fb = Framebuffer::new();
+    crate::view::draw_match(&mut fb, &g, cam, None, &art, &[]);
+    // The view's corners are the art's own pixels.
+    for (sx, sy) in [(0usize, 0usize), (FB_W - 1, 0), (0, VIEW_H as usize - 1), (FB_W - 1, VIEW_H as usize - 1)] {
+        assert_eq!(fb.get(sx, sy), palette::GROUND);
+        assert_eq!(fb.ground[sy * FB_W + sx], ground.at(cam.x as usize + sx, cam.y as usize + sy));
+    }
+    // The unit's shadow: ground in shade, down and to the right of its feet, the art's colour
+    // still under it.
+    let (x, y) = art.looks[&id].pos;
+    let (ux, uy) = (x as usize - cam.x as usize, y as usize - cam.y as usize);
+    let shaded: Vec<usize> = (0..VIEW_H as usize * FB_W).filter(|&i| fb.px[i] == palette::GROUND_SHADE).collect();
+    // (The start's workers, and a base spot's outline, are shade elsewhere in the view.)
+    let near = |i: &&usize| (*i % FB_W).abs_diff(ux + 16) < 60 && (*i / FB_W).abs_diff(uy) < 60;
+    assert!(shaded.iter().filter(near).count() > 40, "{}", shaded.iter().filter(near).count());
+    assert!(shaded.iter().filter(near).any(|&i| i % FB_W > ux + 8 && i / FB_W >= uy - 4));
+    assert!(shaded.iter().all(|&i| fb.ground[i] == ground.at(cam.x as usize + i % FB_W, cam.y as usize + i / FB_W)));
+    // The palette shows the art's colours, and a shadow as the moon's shade of them.
+    let pal = art.palette();
+    let c = ground.colors()[fb.ground[0] as usize];
+    assert_eq!(pal.shown(palette::GROUND, fb.ground[0]), (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32);
+    assert!(pal.shown(palette::GROUND_SHADE, fb.ground[0]) != pal.shown(palette::GROUND, fb.ground[0]));
+    // A matter patch (the canyon's first, at tile 6, 16) is its sprite, not a flat tile; dry,
+    // as this game's are, it's greyed.
+    let patch = g.nodes.iter().position(|n| n.resource == Resource::Matter).unwrap();
+    let (tx, ty, ..) = g.nodes[patch].rect;
+    let cam = Camera { x: (tx * TILE_PX - 400).max(0), y: (ty * TILE_PX - 200).max(0) };
+    let shot = |g: &Game| {
+        let mut fb = Framebuffer::new();
+        crate::view::draw_match(&mut fb, g, cam, None, &art, &[]);
+        let (sx, sy) = ((tx * TILE_PX - cam.x) as usize, (ty * TILE_PX - cam.y) as usize);
+        (0..32).flat_map(|r| fb.px[(sy + r) * FB_W + sx..(sy + r) * FB_W + sx + 32].to_vec()).collect::<Vec<Index>>()
+    };
+    let dry = shot(&g);
+    g.nodes[patch].remaining_milli = 1000;
+    let full = shot(&g);
+    assert!(full.iter().filter(|&&p| p as usize >= FIRST_INDEX).count() > 300, "the patch's sprite");
+    assert!(!full.contains(&palette::MATTER) && !dry.contains(&palette::DRY));
+    assert!(dry != full);
+    assert_eq!(dry.iter().filter(|&&p| p == palette::GROUND).count(), full.iter().filter(|&&p| p == palette::GROUND).count());
+    // Under a player's fog, ground it has seen and can't see now is the art in its
+    // remembered colours, and ground it never saw is black.
+    let cam = Camera { x: 512, y: 0 };
+    let far = place(&mut g, 1, "marine", 1, (40, 4))[0];
+    g.see_now();
+    g.world.units.retain(|u| u.id != far);
+    g.see_now();
+    let mut fb = Framebuffer::new();
+    crate::view::draw_match(&mut fb, &g, cam, Some(1), &art, &[]);
+    let (mut clear, mut remembered, mut never) = (0, 0, 0);
+    for ty in 0..13 {
+        for tx in 16..46 {
+            let (sx, sy) = ((tx * TILE_PX - cam.x + 5) as usize, (ty * TILE_PX - cam.y + 5) as usize);
+            let (p, c) = (fb.get(sx, sy), fb.ground[sy * FB_W + sx]);
+            let own = ground.at(cam.x as usize + sx, cam.y as usize + sy);
+            if g.visible(1, tx, ty) {
+                clear += 1;
+                assert!(p != palette::GROUND || c == own);
+            } else if g.explored(1, tx, ty) {
+                remembered += 1;
+                assert_eq!((p, c), (palette::GROUND, own + palette::GROUND_FOG), "tile {tx}, {ty}");
+                let (lit, dark) = (pal.shown(p, own), pal.shown(p, c));
+                assert!((0..3).all(|k| (dark >> (8 * k)) & 255 <= (lit >> (8 * k)) & 255) && dark != lit);
+            } else {
+                never += 1;
+                assert_eq!(p, palette::BLACK);
+            }
+        }
+    }
+    assert!(clear > 20 && remembered > 20 && never > 20, "{clear} {remembered} {never}");
+    // In the plain look the same match is on flat tiles.
+    set_look(Look::Plain);
+    let plain = MatchArt::new(&g);
+    assert!(plain.ground().is_none());
+    let mut fb = Framebuffer::new();
+    crate::view::draw_match(&mut fb, &g, Camera { x: 512, y: 0 }, None, &plain, &[]);
+    assert!(!fb.px.contains(&palette::GROUND) && !fb.px.contains(&palette::GROUND_SHADE));
+    assert!(fb.px.contains(&palette::HIGH));
+    set_look(Look::Own);
+}
+
+/// For looking at: units round the canyon's cliffs and stairs on its art, saved to the
+/// folder named by `AUTORTS_PICTURES`.
+#[test]
+#[ignore]
+fn pictures_of_units_on_the_art() {
+    use crate::map_art::{Look, Theme, set_look};
+    let Ok(dir) = std::env::var("AUTORTS_PICTURES") else { return };
+    for theme in Theme::ALL {
+        set_look(Look::All(theme));
+        let mut g = game_drawn_as(map_text("canyon"), &[("marine", "raptor"), ("zergling", "beetle1"), ("guardian", "pterosaur_air"), ("hydralisk", "toad")]);
+        // Along the first plateau's east and south edges, on its stairs, below its south face, and
+        // on the low ground beside the lower plateau's diagonal.
+        for (i, t) in [(27, 8), (29, 10), (26, 16), (29, 16), (31, 16), (33, 17), (20, 24), (24, 24), (20, 28), (26, 28), (12, 27)].into_iter().enumerate() {
+            place(&mut g, 1 + (i % 2) as u8, ["marine", "zergling", "hydralisk"][i % 3], 2, t);
+        }
+        place(&mut g, 2, "guardian", 1, (31, 11));
+        place(&mut g, 2, "guardian", 1, (22, 26));
+        // (This game's nodes start empty: fill them, all but one patch in view.)
+        for n in &mut g.nodes {
+            n.remaining_milli = if n.rect.0 == 40 { 0 } else { 1_000_000 };
+        }
+        let art = MatchArt::new(&g);
+        let pal = art.palette();
+        for (n, cam) in [Camera { x: 500, y: 150 }, Camera { x: 250, y: 560 }].into_iter().enumerate() {
+            let mut fb = Framebuffer::new();
+            crate::view::draw_match(&mut fb, &g, cam, None, &art, &[]);
+            let (w, h) = (2 * FB_W, 2 * crate::present::FB_H);
+            let mut out = vec![0u32; w * h];
+            crate::present::present(&fb, &pal, &mut out, w, h);
+            let rgb: Vec<u8> = out.iter().flat_map(|&c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]).collect();
+            crate::screenshot::write_png(std::path::Path::new(&format!("{dir}/units_{}_{n}.png", theme.name())), w as u32, h as u32, &rgb).unwrap();
+        }
+    }
+    set_look(Look::Own);
+}

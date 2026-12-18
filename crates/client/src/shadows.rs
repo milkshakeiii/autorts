@@ -2,6 +2,10 @@
 //! The light matches art-tests/terrain/rules/algo.py (35 degrees, elevation 50 degrees).
 //! One pixel of height casts (cos(35), sin(35)) / tan(50) across the ground. On screen
 //! there's one more pixel down from the raised point to the ground beneath it.
+//!
+//! Over a map's art (`map_art`) a shadow turns the ground's own color to its shade, and a
+//! cliff tile is a wall only where the art draws one: where lower ground lies south of it.
+//! Round the rest of a plateau the cliff tiles are drawn as its top.
 
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
@@ -45,6 +49,7 @@ const SHADE: [Index; 256] = {
         table[SHADES[i].0 as usize] = SHADES[i].1;
         i += 1;
     }
+    table[palette::GROUND as usize] = palette::GROUND_SHADE;
     table[palette::PEBBLE_HIGH as usize] = table[palette::LOW as usize];
     table[palette::BASE as usize] = palette::SHADE;
     table[palette::BASE_EDGE as usize] = palette::SHADE_PEBBLE;
@@ -71,14 +76,28 @@ pub(crate) struct Pose<'a> {
     pub ticks_left: Option<u64>,
 }
 
+/// Puts a run of pixels in shade: the ground under a shadow that isn't a unit's cast.
+pub(crate) fn shade(px: &mut [Index]) {
+    for p in px {
+        *p = SHADE[*p as usize];
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Shadows {
+    /// Whether the map is drawn as its art.
+    on_art: bool,
     ground: OnceCell<Ground>,
     // A frame has its own atlas rectangle. Paint and player don't change its silhouette.
     masks: RefCell<HashMap<(usize, usize, Motion), Mask>>,
 }
 
 impl Shadows {
+    /// Shadows for a map drawn as its art (`on_art`), or as flat tiles.
+    pub fn on(on_art: bool) -> Self {
+        Self { on_art, ..Self::default() }
+    }
+
     pub fn draw<'a>(
         &self, fb: &mut Framebuffer, set: &SpriteSet, map: &Map, cam: Camera, poses: impl Iterator<Item = Pose<'a>>,
     ) {
@@ -95,7 +114,7 @@ impl Shadows {
             if x + reach < cam.x || x - reach >= cam.x + VIEW_W || y + reach < cam.y || y - reach >= cam.y + VIEW_H {
                 continue;
             }
-            let ground = self.ground.get_or_init(|| Ground::new(map));
+            let ground = self.ground.get_or_init(|| Ground::new(map, self.on_art));
             let mask = masks.entry((f.x, f.y, pose.motion)).or_insert_with(|| Mask::cast(set, &pose));
             let height = pose.jump_height.unwrap_or_else(|| ground.height(x, y, pose.motion == Motion::Flying));
             let left = (pose.at.0 - f.ax).round() as i32;
@@ -250,13 +269,17 @@ struct Ground {
 }
 
 impl Ground {
-    fn new(map: &Map) -> Self {
+    fn new(map: &Map, on_art: bool) -> Self {
         let (w, h) = (map.width() as i32, map.height() as i32);
         let heights = terrain::heights(map);
         let mut tiles = Vec::with_capacity(heights.len());
         for y in 0..h {
             for x in 0..w {
+                // The art's rule (art-tests/terrain/rules): the cliff tiles are part of their
+                // plateau, and show a face only where lower ground lies straight below.
+                let top = on_art && (y + 1 >= h || map.tile(x as usize, y as usize + 1) == Tile::Cliff || heights[((y + 1) * w + x) as usize] > 0);
                 tiles.push(match map.tile(x as usize, y as usize) {
+                    Tile::Cliff if top => Surface::Flat(RISE),
                     Tile::Cliff => Surface::Cliff,
                     Tile::Ramp => Self::ramp(map, x, y),
                     _ => Surface::Flat(heights[(y * w + x) as usize] as i32 * RISE / 2),
@@ -411,7 +434,7 @@ mod tests {
     #[test]
     fn slopes_run_all_the_way_between_the_floors_in_either_direction() {
         for map in ["'///.", ".///'", "'\n/\n/\n/\n.", ".\n/\n/\n/\n'"] {
-            let g = Ground::new(&Map::parse(map).unwrap());
+            let g = Ground::new(&Map::parse(map).unwrap(), false);
             let along = |i| if g.h == 1 { g.height(i, 0, false) } else { g.height(0, i, false) };
             let mut levels: Vec<i32> = (0..5 * TILE_PX).map(along).collect();
             if levels[0] == 0 {
@@ -434,7 +457,7 @@ mod tests {
 
     #[test]
     fn cliff_skips_the_wall_and_catches_only_high_enough_rays() {
-        let g = Ground::new(&Map::parse("'#..\n'#..\n'#..").unwrap());
+        let g = Ground::new(&Map::parse("'#..\n'#..\n'#..").unwrap(), false);
         let mut fb = Framebuffer::new();
         fb.px.fill(palette::LOW);
         let cam = Camera { x: 0, y: 0 };

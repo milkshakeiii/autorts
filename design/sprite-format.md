@@ -238,6 +238,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 ## The palette and a player's colours (2026-12-09)
 
 - **The shared 256 colours:** the game's own below 96 (the screens, the map, the blueprint screen's colours), the sprites' 160 from 96 up. The sprites began at 56 until the blueprint screen showed icons; the screen's own colours at 60 to 91 were inside them.
+- **The maps' art is outside the 256** (2026-12-17, *Claude's*): a map's picture keeps 64 colours of its own, shown through entries 6 and 7 of the game's own (the ground, and the ground in a unit's shadow) and a second plane of the frame buffer: [`terrain.md`](terrain.md#in-the-game-2026-12-17).
 - Each side uses 68 entries for recolouring. The team band gets 14, body and equipment get 26 and 22,
   and the glow gets six. The two sides share 24 colours for unmarked pixels.
   The exporter samples these colours in proportion to the square root of each colour's frequency.

@@ -14,13 +14,16 @@ You place buildings, queue units and research, and choose what workers gather.
 Units are drawn as the sprite their faction picked for them (fliers in their
 flying forms), in their side's team color; buildings are still blocks. A
 unit's circle, how much room it takes up, comes from its sprite.
+The maps are drawn on a moon or a prehistoric earth, each map with its own;
+the start screen's TERRAIN row puts every map on one, or back on plain tiles.
+Matter patches are crystal outcrops. Energy nodes are still green blocks.
 The bot runs your units: they defend, gather into an army, and attack when
 they reckon they'd win. In a fight they back away between shots from
 anything with less reach, shoot what their weapons hurt most, and step out
 badly hurt if they mend fast; a few fast ones go for the enemy's workers
 when the enemy's army is away from them. Any unit's Scout button sends it out to look at the
 enemy and stay out watching, keeping clear of what could catch it. Of the
-opponents, bot v3 is the newest and reference bot 0 the easiest.
+opponents, bot v4 is the newest and reference bot 0 the easiest.
 
 Keys: the arrow keys, W A S D, or the screen's edges scroll; click the minimap
 to jump. Every button has a letter key. Space pauses, - and + change speed, Tab

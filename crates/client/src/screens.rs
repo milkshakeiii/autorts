@@ -12,6 +12,7 @@ use autorts_sim::rng::Rng;
 
 use crate::files::shown;
 use crate::font::{ADVANCE, text, text_scaled, text_width};
+use crate::map_art::{self, Look};
 use crate::palette::{self, Index};
 use crate::play::{NEWEST_BOT, Play, Result_, Summary, bot_title, map_title};
 use crate::present::{FB_H, FB_W, Framebuffer};
@@ -59,6 +60,9 @@ pub enum MenuAction {
     EnemyBot(&'static str),
     /// The map: one of the game's, by name, or one of them at random.
     Map(Option<&'static str>),
+    /// How the maps are drawn (`map_art::Look`): each in its own tileset, all in one, or
+    /// as flat tiles.
+    Terrain(Look),
     Start,
     /// The army-building screen.
     Factions,
@@ -140,9 +144,20 @@ impl Menu {
             out.push((MenuAction::Map(map), (x, 250, w, 20), label, c.map == map));
             x += w + 5;
         }
-        out.push((MenuAction::Start, (W / 2 - 150, 298, 140, 28), "START (ENTER)".into(), false));
-        out.push((MenuAction::Quit, (W / 2 + 10, 298, 140, 28), "QUIT".into(), false));
-        out.push((MenuAction::Factions, (W / 2 - 150, 330, 300, 22), "ARMY BUILDING: DESIGN A FACTION".into(), false));
+        let mut x = BTN_X;
+        for look in Look::ALL {
+            let label = match look {
+                Look::Own => "EACH MAP'S OWN".to_string(),
+                Look::All(t) => t.name().to_uppercase(),
+                Look::Plain => "PLAIN TILES".to_string(),
+            };
+            let w = text_width(&label) + 10;
+            out.push((MenuAction::Terrain(look), (x, 280, w, 20), label, map_art::look() == look));
+            x += w + 5;
+        }
+        out.push((MenuAction::Start, (W / 2 - 150, 328, 140, 28), "START (ENTER)".into(), false));
+        out.push((MenuAction::Quit, (W / 2 + 10, 328, 140, 28), "QUIT".into(), false));
+        out.push((MenuAction::Factions, (W / 2 - 150, 360, 300, 22), "ARMY BUILDING: DESIGN A FACTION".into(), false));
         out
     }
 
@@ -152,6 +167,7 @@ impl Menu {
             MenuAction::EnemyFaction(f) => self.choices.enemy_faction = *f,
             MenuAction::EnemyBot(b) => self.choices.enemy_bot = b,
             MenuAction::Map(m) => self.choices.map = *m,
+            MenuAction::Terrain(l) => map_art::set_look(*l),
             MenuAction::Start => self.start = Some(self.choices.setup(clock_seed())),
             MenuAction::Factions => self.factions = true,
             MenuAction::Quit => self.quit = true,
@@ -181,6 +197,7 @@ impl Menu {
         text(fb, ROW_X, 197, "AGAINST", palette::WHITE);
         text(fb, ROW_X, 227, "OPPONENT", palette::WHITE);
         text(fb, ROW_X, 257, "MAP", palette::WHITE);
+        text(fb, ROW_X, 287, "TERRAIN", palette::WHITE);
         for (_, r, label, chosen) in self.buttons() {
             let hover = self.pointer.is_some_and(|p| inside(r, p));
             button(fb, r, &label, chosen, hover);
@@ -197,9 +214,9 @@ impl Menu {
             "EVERY MATCH IS SAVED AS A REPLAY, WITH YOUR NOTES ON IT, IN:",
         ];
         for (i, l) in lines.iter().enumerate() {
-            centered(fb, 368 + 12 * i as i32, l, palette::TEXT_DIM);
+            centered(fb, 398 + 12 * i as i32, l, palette::TEXT_DIM);
         }
-        centered(fb, 368 + 12 * lines.len() as i32, &shown(&self.dir), palette::BAR_BUILD);
+        centered(fb, 398 + 12 * lines.len() as i32, &shown(&self.dir), palette::BAR_BUILD);
     }
 }
 

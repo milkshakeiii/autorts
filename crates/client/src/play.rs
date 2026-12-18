@@ -1399,7 +1399,7 @@ impl Play {
         self.draw_marks(fb, cam);
         // The panel is the player's own: no word of the other side.
         fb.fill_rect(0, VIEW_H, VIEW_W, PANEL_H, palette::PANEL);
-        draw_panel(fb, &g.world.map, cam);
+        draw_panel(fb, &g.world.map, cam, self.art.ground());
         self.draw_minimap(fb);
         self.draw_bar(fb);
         self.draw_info(fb);
@@ -2096,6 +2096,15 @@ mod tests {
         for seed in 0..10 {
             assert_eq!(menu.choices.setup(seed).0.map, MapChoice::Named("mesa".into()));
         }
+        // The terrain row chooses how the maps are drawn: each in its own tileset as it opens.
+        use crate::map_art::{Look, Theme, look};
+        let terrain = |menu: &Menu| menu.buttons().into_iter().filter_map(|(a, _, label, chosen)| if let MenuAction::Terrain(l) = a { Some((l, label, chosen)) } else { None }).collect::<Vec<_>>();
+        assert_eq!(terrain(&menu).iter().map(|t| t.1.as_str()).collect::<Vec<_>>(), ["EACH MAP'S OWN", "MOON", "PREHISTORIC", "PLAIN TILES"]);
+        assert_eq!(terrain(&menu).iter().filter(|t| t.2).map(|t| t.0).collect::<Vec<_>>(), [Look::Own]);
+        menu.act(&MenuAction::Terrain(Look::All(Theme::Moon)));
+        assert_eq!(look(), Look::All(Theme::Moon));
+        assert_eq!(terrain(&menu).iter().filter(|t| t.2).map(|t| t.1.as_str()).collect::<Vec<_>>(), ["MOON"]);
+        menu.act(&MenuAction::Terrain(Look::Own));
         // And the match says where it was played.
         let (setup, me) = menu.choices.setup(3);
         let play = Play::from_setup(setup, me, None).expect("the bots exist");

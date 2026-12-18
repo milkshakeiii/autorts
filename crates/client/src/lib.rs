@@ -12,6 +12,7 @@ pub mod files;
 mod flame;
 pub mod font;
 pub mod jumps;
+pub mod map_art;
 pub mod palette;
 pub mod play;
 pub mod present;

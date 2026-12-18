@@ -2,11 +2,11 @@
 
 Henry's brief and his first decisions are in [`art.md`](art.md#terrain-henry-2026-12-15). Every round, what he said of it, and Claude's measures are in [`../art-tests/terrain/PLAN.md`](../art-tests/terrain/PLAN.md). This page is the method as it stands (2026-12-17).
 
-**Built so far:** four layouts, each in both themes (moon and prehistoric). Three are game maps: canyon, fords and causeways. The fourth, shapes, is the builder's test map of cliff, stair and water shapes. Results: [`previews/{moon,pre}_rules_*.png`](../art-tests/terrain/previews/).
+**Built so far:** eight layouts, each in both themes (moon and prehistoric). Seven are the game's maps: back-door, canyon, causeways, demo, fords, mesa and two-fronts. The eighth, shapes, is the builder's test map of cliff, stair and water shapes. Results: [`previews/{moon,pre}_rules_*.png`](../art-tests/terrain/previews/). The game draws its maps with them ([below](#in-the-game-2026-12-17)).
 
 **Not yet:**
-- the game's other maps: back-door, demo, mesa and two-fronts;
-- wiring the maps into the client.
+- energy nodes and buildings drawn to match: the game still shows them as blocks;
+- water that moves.
 
 ## The idea
 
@@ -28,7 +28,9 @@ All in `art-tests/terrain`. The Nano Banana calls go through [`../art-tests/nano
 | 4. Build | `python rules/build.py THEME MAP --props=none` | `bakes/rules/THEME_MAP_bare.png`, the map without props, cut to 48 colours, and `THEME_MAP_ground.png`, where a prop may stand | none |
 | 5. Props | `python rules/nbprops.py THEME MAP --win=1024` | `bakes/rules/THEME_MAP_nb_w1024.png`, the finished map | 13 to 20 calls a map |
 
-**Cost:** steps 1 and 2 are once per theme. Step 5 is about 1,680 image tokens a call at 2K. All four layouts in both themes took 130 calls.
+| 6. Export | `python export.py` | `crates/client/assets/terrain/MAP_THEME.png`, the finished map as the game reads it, and its preview | none |
+
+**Cost:** steps 1 and 2 are once per theme. Step 5 is about 1,680 image tokens a call at 2K. The first four layouts in both themes took 130 calls, the game's other four maps 152 more.
 
 ## The rules (`rules/build.py`)
 
@@ -40,6 +42,9 @@ All in `art-tests/terrain`. The Nano Banana calls go through [`../art-tests/nano
 - **Rim stones** line every edge of every plateau top, except where a stair comes up. One outline runs round it all, and along the top of every wall.
 - **Stairs.** They look like one kind whichever way they run. Henry: stairs that differed by direction looked "distractingly different".
   - Steps are 11 px apart, square to the way the stair runs.
+  - **Which way a stair runs** (`ramp_ways`): down from the side with plateau top beside it to the side with low ground beside it, the way units walk it. Cliff tiles count as neither. A ramp that could run two ways stops the build: nothing is picked by compass.
+    - Until 2026-12-17 it ran away from the side with the most raised ground, cliff tiles counted, and a tie went to the first side looked at. Back-door's north-west ramp has plateau to its north and west and its low ground to the east; it was drawn running south. It and one ramp of the shapes map are the only two that changed.
+    - The game's unit shadows find each ramp tile's slope their own way (`shadows.rs`); on every ramp tile of the seven maps the two agree.
   - Each stair is shaded as a slope lit by the sun: lighter going down toward it, darker going away. The top and foot steps are level ground.
   - No craters, pebbles or grass on stairs. Each step is mostly one colour of its own.
   - **Going down east or west:**
@@ -80,9 +85,34 @@ The outputs are kept in `raw/props/`. Running a map again reuses them, so the si
 
 [`previews/props_nb_with_units.png`](../art-tests/terrain/previews/props_nb_with_units.png) stands the game's units among the props, for size.
 
+## In the game (2026-12-17)
+
+Henry: "we should get the full terrain art working in the gmae". How it is wired is *Claude's*, for him to change.
+
+- **The pictures.** `export.py` writes each finished bake as an 8-bit indexed PNG, a pixel to a world pixel, its palette the map's own 64 colours. No pixel is changed. It is the same file as the map's preview, so git keeps one copy. All 14 are built into the program (`crates/client/src/map_art.rs`), 2.7 to 5.8 MB each and 56 MB together: the program grew from 14 MB to 70 MB.
+- **Colours.** The shared 256 are full: the game's own 96 and the sprites' 160. So a map's 64 colours are kept beside them, not among them. A screen pixel that shows the map holds one palette entry, `GROUND`, and a second plane of the frame buffer says which of the picture's colours it is (`present.rs`, `palette.rs`).
+  - **This goes past "one shared 256-color palette"** ([`design.md`](design.md)): a screen can now show the 256, the map's 64, and those 64 in shade. Fitting the map inside the 256 would take about 64 entries from the units. Henry to say.
+- **Shadows.** A unit's shadow on the map is the map's own colour times the tileset's shadow tint, the tint the picture's cliffs cast (`GROUND_SHADE`): moon ×(0.54, 0.57, 0.70), prehistoric ×(0.64, 0.66, 0.78).
+  - The nearest of the map's 64 colours was measured first: on plateau tops it was off by ΔE 7 to 9, so the dimmed colour itself is shown.
+  - Heights follow the tiles: a plateau top is 36 px up (`FH`), and a cliff tile counts as plateau top unless low ground lies straight south of it, which is where the picture draws a face.
+  - A shadow that falls inside a cliff's painted shadow darkens it twice.
+- **Which tileset.** Each map has its own (*Claude's picks*): demo, mesa, fords and canyon prehistoric; back-door, two-fronts and causeways moon. The start screen's TERRAIN row, or `--terrain own|moon|prehistoric|plain`, puts every map in one tileset, or back on the flat tiles.
+- **Over the picture:**
+  - a matter patch is the sprites' crystal outcrop (`patch`), one on each matter tile, greyed once it has run dry;
+  - energy nodes and buildings are still blocks;
+  - a base spot or a start has a dotted outline in the ground's shade.
+- **Fog.** Ground a player has seen and can't see now is the map's colour half as bright and a third of the way to grey (`GROUND_FOG`), where the flat tiles blacked every other pixel. Anything else there (a remembered building, a patch) is still blacked every other pixel, and ground never seen is black. It is still cut along the tiles' lines.
+- **The minimap** shows each tile in the picture's colour nearest the tile's mean. Matter and energy keep their bright colours.
+- **How it looks** (the window at 1920×1080):
+  - [`in_game_canyon.png`](../art-tests/terrain/previews/in_game_canyon.png): units at a cliff's edge, on stairs and in the air, with matter patches, one run dry;
+  - [`in_game_canyon_moon.png`](../art-tests/terrain/previews/in_game_canyon_moon.png): units above and below a south face;
+  - [`in_game_demo_moon.png`](../art-tests/terrain/previews/in_game_demo_moon.png), [`in_game_mesa.png`](../art-tests/terrain/previews/in_game_mesa.png): matches;
+  - [`in_game_fog.png`](../art-tests/terrain/previews/in_game_fog.png): a player's fog.
+- **Tests:** `map_art.rs` (every map has both pictures, each its map's size in 64 colours; the view is the picture's pixels), `a_match_is_drawn_on_its_maps_art` in `unit_art_tests.rs`, and the start screen's row in `play.rs`.
+
 ## What's in git
 
-- **Committed:** the scripts, the test maps, the old decoration sprites (`decor/`), and the previews, stored as indexed PNGs with no pixel changed.
+- **Committed:** the scripts, the test maps, the old decoration sprites (`decor/`), and the previews, stored as indexed PNGs with no pixel changed. The game's copies in `crates/client/assets/terrain/` are the same files.
 - **Local only** (`art-tests/terrain/.gitignore`), the way the sprites keep their `raw/`:
   - `raw/`: the paintings, their read-backs and Nano Banana's prop windows;
   - `sources/`: the keys;
@@ -94,5 +124,9 @@ The outputs are kept in `raw/props/`. Running a map again reuses them, so the si
 - **The moon's low-ground texture** has a few pale smears with hard edges, the same kind of blot `unblot` clears from its ice.
 - **Shadows on the moon's ice** come out nearly black.
 - **Rim stones** barely show against the moon's dark plateau tops after the colour cut.
-- **The other four game maps** need steps 3 to 5: about 152 calls for both themes.
-- **The client** doesn't use these maps yet.
+- **In the game** ([above](#in-the-game-2026-12-17)), for Henry to say:
+  - whether a map's 64 colours may sit beside the shared 256;
+  - each map's own tileset;
+  - the program's size: 70 MB with all 14 pictures built in. Each map in its own tileset only would be about 43 MB.
+- **Units walk by tiles**, and the pictures smooth a plateau's outline and slide east-west stairs down by up to 36 px at the foot. In the pictures so far units stand right on both; a unit's shadow steps up or down at the tile's line, not at the drawn rim.
+- **A run-dry matter patch** comes out near black: the sprites' colours have no mid greys for it.

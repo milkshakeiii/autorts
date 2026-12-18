@@ -47,13 +47,13 @@ use autorts_sim::map::{Map, TILE_PX, Tile};
 use autorts_sim::terrain::{FLY, Pos, SUB, WALK};
 use autorts_sim::world::{TICKS_PER_SECOND, UnitKind, World};
 
-use crate::colors;
+use crate::{colors, shadows};
 use crate::flame::Flame;
 use crate::font::{text, text_shadowed, text_width};
 use crate::jumps::{self, Face, Hop, JumpPath, Timing};
 use crate::palette::{self, Palette};
 use crate::present::{FB_H, Framebuffer};
-use crate::sprites::{Frame, Paint, SpriteSet, UnitSprites};
+use crate::sprites::{Frame, Paint, SpriteSet, UnitSprites, body_fade};
 use crate::view::{Camera, MINIMAP_X, MINIMAP_Y, VIEW_H, VIEW_W, draw_frame_with, minimap_size};
 
 mod battle;
@@ -467,6 +467,7 @@ fn to_pos(p: (f32, f32)) -> Pos {
 pub struct SpriteDemo {
     pub world: World,
     sprites: SpriteSet,
+    shadows: shadows::Shadows,
     /// Each sim kind's sprite: a sprite's own kind walks, and a flier has a second kind for
     /// the air, which the sim moves as a flier.
     skin: Vec<usize>,
@@ -587,7 +588,12 @@ impl SpriteDemo {
         let trips = vec![None; world.units.len()];
         let legs = vec![(0, 0, false, false); LEGS.len()];
         let circuits = vec![None; world.units.len()];
-        SpriteDemo { world, sprites, skin, air_kind, timings, hops, looks, trips, selected: Vec::new(), scripted, legs, flash: None, skins: [None; 2], circuits, labels: Vec::new(), showcase: None, star: ("megabeast", &SHOWCASE), shots: Vec::new(), hits: Vec::new(), fighters: Vec::new(), battle: None }
+        SpriteDemo {
+            world, sprites, shadows: shadows::Shadows::default(), skin, air_kind, timings, hops, looks, trips,
+            selected: Vec::new(), scripted, legs, flash: None, skins: [None; 2], circuits, labels: Vec::new(),
+            showcase: None, star: ("megabeast", &SHOWCASE), shots: Vec::new(), hits: Vec::new(),
+            fighters: Vec::new(), battle: None,
+        }
     }
 
     /// The showcase (`--showcase`): the Megabeast's lap of `SHOWCASE`, the other units
@@ -941,6 +947,7 @@ impl SpriteDemo {
     pub fn palette(&self) -> Palette {
         let mut pal = Palette::debug();
         self.sprites.set_palette(&mut pal);
+        shadows::set_palette(&mut pal);
         let skin = |s: Option<usize>| s.map(|i| colors::SKINS[i].1);
         self.sprites.set_paint(&mut pal, 0, &Paint { team: Some(colors::TEAM[1].1), main: skin(self.skins[0]), second: skin(self.skins[1]) });
         self.sprites.set_paint(&mut pal, 1, &Paint { team: Some(colors::TEAM[0].1), ..Paint::default() });
@@ -1392,21 +1399,45 @@ impl SpriteDemo {
         self.draw_help(fb);
     }
 
+    fn shadow_pose(&self, i: usize) -> shadows::Pose<'_> {
+        let l = &self.looks[i];
+        let u = &self.world.units[i];
+        let motion = match l.wing {
+            Wing::Ground => shadows::Motion::Ground,
+            Wing::Rising(_) | Wing::Falling(_) => shadows::Motion::Landing,
+            _ => shadows::Motion::Flying,
+        };
+        // A jumper's position already includes its arc. Use its elevation along that
+        // arc instead of looking up the tile underneath its raised feet.
+        let jump_height = match &self.trips[i] {
+            Some(Trip { phase: Phase::Jump(path, k), .. }) => {
+                let timing = self.timings[self.skin[u.kind]][path.facing].as_ref().unwrap();
+                let t = timing.air_share(k.saturating_sub(1) as f32 / TICKS_PER_SECOND as f32);
+                let end = if path.up { 1.0 } else { -1.0 };
+                let z = jumps::arc(end, path.apex / path.height.1.abs(), t);
+                let h = if path.up { z } else { 1.0 + z };
+                Some((shadows::RISE as f32 * h).round() as i32)
+            }
+            _ => None,
+        };
+        shadows::Pose {
+            sprite: self.sprite(i), facing: l.facing, frame: self.frame(i), at: px(u.pos), motion, jump_height,
+            ticks_left: l.dead.map(|age| (BODY_LIES - age) as u64),
+        }
+    }
+
     fn draw_units(&self, fb: &mut Framebuffer, cam: Camera) {
         let units = &self.world.units;
         // Bodies lie under the living, and are gone after a while.
         let shown = |i: usize| self.looks[i].dead.is_none_or(|t| t < BODY_LIES);
         let mut order: Vec<usize> = (0..units.len()).filter(|&i| shown(i)).collect();
         order.sort_by_key(|&i| (self.looks[i].dead.is_none(), units[i].pos.y, units[i].id));
+        let poses = order.iter().map(|&i| self.shadow_pose(i));
+        self.shadows.draw(fb, &self.sprites, &self.world.map, cam, poses);
         for &i in &order {
             if self.selected.contains(&units[i].id) {
                 let (rx, ry) = ring(self.sprite(i), self.world.kinds[units[i].kind].radius / SUB);
                 ellipse(fb, units[i].pos.x / SUB - cam.x, units[i].pos.y / SUB - ry + RING_BELOW - cam.y, rx, ry);
-            }
-            // A flier's shadow, on the ground under it.
-            if self.looks[i].wing.off() && self.looks[i].dead.is_none() {
-                let r = self.world.kinds[units[i].kind].radius / SUB;
-                shadow(fb, units[i].pos.x / SUB - cam.x, units[i].pos.y / SUB - cam.y, r, r / 3);
             }
         }
         for shot in &self.shots {
@@ -1439,7 +1470,13 @@ impl SpriteDemo {
             match (d, patch) {
                 (Drawn::Unit(i), _) => {
                     let (l, t, _, _) = self.frame_rect(i);
-                    self.sprites.draw_side(fb, self.frame(i), l - cam.x, t - cam.y, VIEW_H, (units[i].owner == RED) as usize);
+                    let at = (l - cam.x, t - cam.y);
+                    let side = (units[i].owner == RED) as usize;
+                    if let Some(age) = self.looks[i].dead && let Some(keep) = body_fade((BODY_LIES - age) as u64) {
+                        self.sprites.draw_side_where(fb, self.frame(i), at, VIEW_H, side, keep);
+                    } else {
+                        self.sprites.draw_side(fb, self.frame(i), at.0, at.1, VIEW_H, side);
+                    }
                 }
                 (Drawn::Patch(tx, ty), Some(f)) => {
                     let (x, y) = (tx * TILE_PX + TILE_PX / 2, (ty + 1) * TILE_PX);
@@ -1763,6 +1800,27 @@ fn draw_pebbles(fb: &mut Framebuffer, map: &Map, cam: Camera) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn demo_body_fades_before_its_usual_cutoff() {
+        let mut d = SpriteDemo::new(false);
+        let id = d.ids_of("megabeast")[0];
+        let i = d.world.units.iter().position(|u| u.id == id).unwrap();
+        for l in &mut d.looks {
+            l.dead = Some(BODY_LIES);
+        }
+        let mut pixels = |remaining| {
+            d.looks[i].dead = Some(BODY_LIES - remaining);
+            let (x, y, _, _) = d.frame_rect(i);
+            let mut fb = Framebuffer::new();
+            d.draw_units(&mut fb, Camera { x, y });
+            fb.px.iter().filter(|&&p| p != 0).count()
+        };
+        let full = pixels(TICKS_PER_SECOND / 2);
+        let half = pixels(TICKS_PER_SECOND / 4);
+        assert!(half > 0 && half < full);
+        assert_eq!(pixels(0), 0);
+    }
 
     #[test]
     fn facing_follows_the_heading_and_holds_near_a_boundary() {

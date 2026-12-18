@@ -302,6 +302,51 @@ fn shots_fly_and_land_and_the_dead_lie_where_they_died() {
     }
 }
 
+#[test]
+fn body_fades_in_place_over_the_last_half_second() {
+    let map = vec![".".repeat(30); 20].join("\n");
+    let mut g = game_drawn_as(&map, &[("marine", "bullfrog")]);
+    place(&mut g, 1, "marine", 1, (6, 7));
+    let mut art = MatchArt::new(&g);
+    g.world.units.clear();
+    g.players.iter_mut().find(|p| p.id == 1).unwrap().lost += 1;
+    g.world.tick += 1;
+    art.update(&g);
+    let b = &art.bodies[0];
+    let set = art.set;
+    let death = &set.units[art.kinds[b.kind].sprite].death[b.facing];
+    let last = death.last().unwrap();
+    let end = death.len() as u64 * TICKS_PER_SECOND as u64 / ACT_FPS + BODY_LIES;
+    let left = (b.pos.0 - last.ax).round() as i32;
+    let top = (b.pos.1 - last.ay).round() as i32;
+    let mut draw = |remaining: u64, pan: i32| {
+        g.world.tick = 1 + end - remaining;
+        art.update(&g);
+        let mut fb = Framebuffer::new();
+        art.draw(&mut fb, &g, Camera { x: left + pan, y: top }, None, &[]);
+        fb
+    };
+    let full = draw(TICKS_PER_SECOND as u64 / 2, 0);
+    let half = draw(TICKS_PER_SECOND as u64 / 4, 0);
+    let clipped = draw(TICKS_PER_SECOND as u64 / 4, 1);
+    let mut pixels = 0;
+    for y in 0..last.h {
+        for x in 0..last.w {
+            let i = full.get(x, y);
+            assert_eq!(i != 0, set.pixel(last, x, y) != 0);
+            pixels += usize::from(i != 0);
+            assert_eq!(half.get(x, y), if (x + y) % 2 == 0 { i } else { 0 });
+            if x > 0 {
+                assert_eq!(clipped.get(x - 1, y), half.get(x, y));
+            }
+        }
+    }
+    assert!(pixels > 0);
+    assert!(draw(1, 0).px.iter().any(|&i| i != 0));
+    assert!(draw(0, 0).px.iter().all(|&i| i == 0));
+    assert!(art.bodies.is_empty());
+}
+
 /// Drones used up by their buildings go without dying: in the openings, no bodies.
 #[test]
 fn workers_used_up_by_their_buildings_leave_no_bodies() {
@@ -317,6 +362,100 @@ fn workers_used_up_by_their_buildings_leave_no_bodies() {
         assert!(art.bodies.is_empty());
     }
     assert!(gone >= 1, "a drone became a building");
+}
+
+#[test]
+fn shadows_follow_visibility_in_life_and_death() {
+    let map = vec![".".repeat(32); 16].join("\n");
+    for (kind, sprite) in [("marine", "sauropod"), ("guardian", "pterosaur_air")] {
+        let mut g = game_drawn_as(&map, &[(kind, sprite)]);
+        let id = place(&mut g, 2, kind, 1, (6, 6))[0];
+        let mut art = MatchArt::new(&g);
+        let draw = |g: &Game, art: &MatchArt, player| {
+            let mut fb = Framebuffer::new();
+            fb.px.fill(palette::LOW);
+            art.draw(&mut fb, g, Camera { x: 0, y: 0 }, player, &[]);
+            fb
+        };
+        let shown = draw(&g, &art, Some(2));
+        let f = art.frame(&art.looks[&id]);
+        let (x, y) = art.looks[&id].pos;
+        let right = (x - f.ax).round() as usize + f.w;
+        let bottom = (y - f.ay).round() as usize + f.h;
+        assert!(shown.px.iter().enumerate().any(|(i, &p)| {
+            p != palette::LOW && (i % FB_W >= right || i / FB_W >= bottom)
+        }), "{sprite}");
+        assert!(draw(&g, &art, Some(1)).px.iter().all(|&p| p == palette::LOW));
+        g.world.units[0].hidden = true;
+        assert!(draw(&g, &art, None).px.iter().all(|&p| p == palette::LOW));
+        g.world.units[0].hidden = false;
+        g.world.units.clear();
+        g.players.iter_mut().find(|p| p.id == 2).unwrap().lost += 1;
+        g.world.tick += 1;
+        art.update(&g);
+        let dead = draw(&g, &art, None);
+        let body = &art.bodies[0];
+        let f = art.body_frame(body);
+        let mut expected = Framebuffer::new();
+        expected.px.fill(palette::LOW);
+        let table = art.kinds[body.kind].table[side(body.owner)];
+        art.blit(&mut expected, f, (x - f.ax).round() as i32, (y - f.ay).round() as i32, table);
+        assert!(dead.px != expected.px, "the first death pose casts a shadow for {sprite}");
+        assert!(draw(&g, &art, Some(1)).px.iter().all(|&p| p == palette::LOW));
+    }
+}
+
+#[test]
+fn death_shadows_follow_the_raptor_and_disappear_with_the_sprite() {
+    let map = vec![".".repeat(32); 16].join("\n");
+    // The pterosaur ends clear facing south and with a few visible pixels facing east.
+    for (sprite, facing) in [
+        ("raptor", 2), ("treefrog_air", 2), ("pterosaur_air", 0), ("pterosaur_air", 2), ("robot2_air", 2),
+    ] {
+        let kind = if sprite == "raptor" { "marine" } else { "guardian" };
+        let mut g = game_drawn_as(&map, &[(kind, sprite)]);
+        let id = place(&mut g, 1, kind, 1, (8, 6))[0];
+        let mut art = MatchArt::new(&g);
+        art.looks.get_mut(&id).unwrap().facing = facing;
+        g.world.units.clear();
+        g.players.iter_mut().find(|p| p.id == 1).unwrap().lost += 1;
+        g.world.tick += 1;
+        art.update(&g);
+        let b = &art.bodies[0];
+        let (x, y) = b.pos;
+        let end = b.remove_at;
+        let set = art.set;
+        let k = &art.kinds[b.kind];
+        let s = &set.units[k.sprite];
+        let last = (if k.air { &s.air_death[facing] } else { &s.death[facing] }).last().unwrap();
+        let mut draw = |tick| {
+            g.world.tick = tick + 1;
+            art.update(&g);
+            let mut fb = Framebuffer::new();
+            fb.px.fill(palette::LOW);
+            art.draw(&mut fb, &g, Camera { x: 0, y: 0 }, None, &[]);
+            fb
+        };
+        let first = draw(0);
+        let full = draw(end - TICKS_PER_SECOND as u64 / 2);
+        assert!(first.px.iter().any(|&i| i != palette::LOW));
+        let half = draw(end - TICKS_PER_SECOND as u64 / 4);
+        assert!(draw(end).px.iter().all(|&i| i == palette::LOW));
+        if set.outline(last).is_empty() {
+            assert!(full.px.iter().all(|&p| p == palette::LOW), "{sprite} leaves no shadow in midair");
+            continue;
+        }
+        let left = (x - last.ax).round() as usize;
+        let top = (y - last.ay).round() as usize;
+        // The strip below the sprite has only shadow. It changes with the pose.
+        let strip = (top + last.h) * FB_W;
+        assert!(full.px[strip..].iter().any(|&i| i != palette::LOW));
+        assert!(full.px[strip..] != first.px[strip..]);
+        for (i, &p) in full.px.iter().enumerate() {
+            let keep = (i % FB_W + i / FB_W) % 2 == (left + top) % 2;
+            assert_eq!(half.px[i], if keep { p } else { palette::LOW });
+        }
+    }
 }
 
 /// A frame of a fight shows both sides' units in their team colours, and only what a player

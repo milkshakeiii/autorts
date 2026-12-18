@@ -658,6 +658,13 @@ impl MatchArt {
         self.palette.clone()
     }
 
+    /// The colours a kind of unit is drawn in on its owner's side: each of the sprites'
+    /// indexes to the match palette's. (They're the same for any sprite, so a unit's can show
+    /// another sprite as the unit would look in it.)
+    pub fn table_of(&self, kind: usize, owner: u8) -> &[Index; 256] {
+        &self.tables[self.kinds[kind].table[side(owner)]]
+    }
+
     /// The map's art, if the match is drawn on any.
     pub fn ground(&self) -> Option<&MapArt> {
         self.ground.as_deref()

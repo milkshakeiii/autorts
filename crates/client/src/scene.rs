@@ -530,7 +530,9 @@ impl Scene {
             Scene::Sprites(d) => d.step(),
             Scene::Play(p, _) | Scene::Try(p, _) => p.step(),
             Scene::Notes(n, _) => n.step(),
-            Scene::Menu(_) | Scene::Editor(_) | Scene::Quit => {}
+            // (Its unit screen's yard, if that's open.)
+            Scene::Editor(e) => e.step(),
+            Scene::Menu(_) | Scene::Quit => {}
         }
         // Moving on.
         let next = match self {

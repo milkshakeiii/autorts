@@ -141,6 +141,8 @@ pub struct Swing {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Form {
     pub name: String,
+    /// The skin set it's drawn in (its manifest's `set`: the folder it's in).
+    pub set: String,
     pub air: bool,
     /// Its flying form, for a ground form, or its ground form, for a flying one.
     pub twin: Option<String>,
@@ -217,7 +219,8 @@ pub fn read() -> Result<Vec<Form>, String> {
         };
         let twin = m.get(if air { "ground_form" } else { "air_form" }).and_then(Value::as_str).map(str::to_string);
         let radius = num(&m, "radius").filter(|&r| r > 0).ok_or(format!("{name}: radius"))?;
-        let mut form = Form { name: name.to_string(), air, twin, radius, ..Form::default() };
+        let set = m.get("set").and_then(Value::as_str).ok_or(format!("{name}: set"))?.to_string();
+        let mut form = Form { name: name.to_string(), set, air, twin, radius, ..Form::default() };
         for (anim, slot) in [("melee", &mut form.melee), ("ranged", &mut form.ranged), ("special", &mut form.special)] {
             let Some(a) = m.get(anim) else { continue };
             let frames = num(a, "frames").ok_or(format!("{name} {anim}: frames"))?;

@@ -264,7 +264,15 @@ pub struct Play {
     last_click: Option<(Selection, u64)>,
     /// Where the window should move the camera to (world pixels), once.
     pub look_at: Option<(i32, i32)>,
+    /// A unit screen's test yard (`Play::yard`), not a match: it never ends, nothing in it is
+    /// announced, both sides show, and its screen shows its messages.
+    yard: bool,
+    /// What a yard does before each tick of its game (its enemies' minds).
+    pub hook: Option<Hook>,
 }
+
+/// What a yard does before each tick of its game.
+pub type Hook = Box<dyn FnMut(&mut Game)>;
 
 fn refusal_text(r: &Refusal) -> String {
     match r {
@@ -470,11 +478,24 @@ impl Play {
     pub fn from_setup(setup: Setup, me: u8, replay: Option<&Path>) -> Result<Play, String> {
         let (game, bots) = setup.start()?;
         let recorder = Recorder::new(setup, vec![me], crate::BUILD, replay);
+        Ok(Play::with_game(game, bots.into(), recorder, me))
+    }
+
+    /// A unit screen's test yard: a game set up by hand, with its bots, played as `me`. It
+    /// isn't recorded anywhere.
+    pub fn yard(game: Game, bots: Vec<autorts_bot::Bot>, me: u8) -> Play {
+        let recorder = Recorder::new(Setup::new([0, 1], ["idle", "idle"], 0, 0), vec![me], crate::BUILD, None);
+        let mut p = Play::with_game(game, bots, recorder, me);
+        p.yard = true;
+        p
+    }
+
+    fn with_game(game: Game, bots: Vec<autorts_bot::Bot>, recorder: Recorder, me: u8) -> Play {
         let art = MatchArt::new(&game);
-        Ok(Play {
+        Play {
             game,
             art,
-            bots: bots.into(),
+            bots,
             recorder,
             result: None,
             done: false,
@@ -497,7 +518,9 @@ impl Play {
             last_group: None,
             last_click: None,
             look_at: None,
-        })
+            yard: false,
+            hook: None,
+        }
     }
 
     /// The same match on one of the game's maps, by name. (But a map to try,
@@ -621,13 +644,16 @@ impl Play {
         self.acc += SPEEDS[self.speed];
         while self.acc >= 100 {
             self.acc -= 100;
+            if let Some(h) = &mut self.hook {
+                h(&mut self.game);
+            }
             autorts_bot::matches::step(&mut self.game, &mut self.bots);
         }
         self.art.update(&self.game);
         // A kind of enemy unit seen for the first time is announced; its numbers
         // are in the list from then on.
         let known = self.enemy_sheets().len();
-        if self.enemy_open {
+        if self.yard || self.enemy_open {
             self.enemy_read = known;
         } else if known > self.enemy_read && self.message.is_none() {
             let newest = self.enemy_sheets().first().map(|s| s[0].split(':').next().unwrap_or("").to_string()).unwrap_or_default();
@@ -652,8 +678,21 @@ impl Play {
             }
             Selection::None => {}
         }
-        if let Some(w) = self.game.winner() {
+        if let Some(w) = self.game.winner().filter(|_| !self.yard) {
             self.end(if w == self.me { Result_::Won } else { Result_::Lost });
+        }
+    }
+
+    /// The message showing, if one is.
+    pub fn message(&self) -> Option<&str> {
+        self.message.as_ref().map(|(m, _)| m.as_str())
+    }
+
+    /// A button of the card pressed: what it does, or why it can't.
+    pub fn press(&mut self, b: &Button) {
+        match &b.blocked {
+            Some(why) => self.say(why.clone()),
+            None => self.act(&b.action.clone()),
         }
     }
 
@@ -1302,10 +1341,7 @@ impl Play {
             let card = self.card();
             for (i, b) in card.iter().enumerate() {
                 if inside(button_rect(i), (lx, ly)) {
-                    match &b.blocked {
-                        Some(why) => self.say(why.clone()),
-                        None => self.act(&b.action.clone()),
-                    }
+                    self.press(b);
                     return true;
                 }
             }
@@ -1378,10 +1414,7 @@ impl Play {
                 let c = c.to_ascii_uppercase();
                 let card = self.card();
                 let Some(b) = card.iter().find(|b| b.key == c) else { return false };
-                match &b.blocked {
-                    Some(why) => self.say(why.clone()),
-                    None => self.act(&b.action.clone()),
-                }
+                self.press(b);
             }
         }
         true
@@ -1395,7 +1428,8 @@ impl Play {
             Selection::Units(ids) => ids,
             _ => &[],
         };
-        draw_match(fb, g, cam, Some(self.me), &self.art, selected);
+        // (A yard shows both sides.)
+        draw_match(fb, g, cam, Some(self.me).filter(|_| !self.yard), &self.art, selected);
         self.draw_marks(fb, cam);
         // The panel is the player's own: no word of the other side.
         fb.fill_rect(0, VIEW_H, VIEW_W, PANEL_H, palette::PANEL);
@@ -1420,7 +1454,7 @@ impl Play {
             let go = "CLICK HERE OR PRESS ENTER TO LEAVE NOTES";
             text(fb, x + (w - text_width(go)) / 2, y + h - 16, go, palette::BAR_BUILD);
         }
-        if let Some((m, _)) = &self.message {
+        if let Some((m, _)) = self.message.as_ref().filter(|_| !self.yard) {
             let w = text_width(m) + 8;
             let (x, y) = ((VIEW_W - w) / 2, VIEW_H - 24);
             fb.fill_rect(x, y, w, 13, palette::PANEL_DARK);

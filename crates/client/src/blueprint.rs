@@ -14,6 +14,8 @@
 //!   a minimum HP instead. Too many special abilities for the depth can't snap,
 //!   and is marked red.
 //! - PLAY starts a match with the faction; when it ends, the screen comes back.
+//! - A unit's own stats and looks are on its own screen, OPEN UNIT (`unit_screen`; Henry,
+//!   2026-12-18); SHOW ALL STATS shows its stats here too.
 
 use std::path::{Path as FsPath, PathBuf};
 
@@ -34,6 +36,8 @@ use crate::play::{Key, NEWEST_BOT, Play};
 use crate::present::{FB_H, FB_W, Framebuffer};
 use crate::screens::clock_seed;
 use crate::sprites::{Paint, SpriteSet};
+
+mod unit_screen;
 
 const W: i32 = FB_W as i32;
 const H: i32 = FB_H as i32;
@@ -64,8 +68,6 @@ const VALUE_W: i32 = PANEL_W - VALUE_X - 8;
 const TEAM_X: i32 = PANEL_X - 8 * 14 - 4;
 /// The preview of a unit or building at the top of the panel.
 const PREVIEW: i32 = 52;
-/// The room for a unit's color rows' labels, beside the preview.
-const SKIN_LABEL_W: i32 = 46;
 
 /// The sprite whose icon shows a unit: its own (`Unit::sprite`), on the ground or in the
 /// air as it moves.
@@ -217,6 +219,12 @@ pub struct Editor {
     /// For undo and redo: the faction before each change, and after each undo.
     history: Vec<Faction>,
     future: Vec<Faction>,
+    /// Whether a unit's stats show here as well as on its own screen (Henry, 2026-12-18: "keep
+    /// an option to splay out all those unit stats on the right in the army building screen,
+    /// but hide it behind a "show all stats" checkbox").
+    pub all_stats: bool,
+    /// A unit's own screen, while it's open.
+    unit: Option<Box<unit_screen::UnitScreen>>,
 }
 
 /// The folder factions are saved in: `factions`, beside the replays folder.
@@ -286,6 +294,8 @@ impl Editor {
             gesture: None,
             history: Vec::new(),
             future: Vec::new(),
+            all_stats: false,
+            unit: None,
         };
         e.place_missing();
         // A file saved before melee range was fixed gets it (Henry, 2026-12-09).
@@ -494,7 +504,10 @@ impl Editor {
             },
         };
         let name = faction.faction.name.clone();
+        // SHOW ALL STATS stays as it was.
+        let all_stats = self.all_stats;
         *self = Editor::with(faction, file, self.dir.clone(), self.replays.clone());
+        self.all_stats = all_stats;
         let raised = self.message.take().map(|(m, _)| format!(". {m}")).unwrap_or_default();
         self.say(format!("OPENED {name}{raised}"));
     }
@@ -870,6 +883,16 @@ impl Editor {
                 }
             }
         }
+        // A unit's own stats are on its screen (Henry, 2026-12-18): here only its name, with
+        // SHOW ALL STATS everything. Its screen shows its wires on the left, and its sprite.
+        if matches!(n, Node::Unit(_)) {
+            if self.unit.is_some() {
+                out.clear();
+                rows.retain(|r| r.label != "SPRITE" && !r.label.starts_with("RADIUS:"));
+            } else if !self.all_stats {
+                rows.retain(|r| r.label == "NAME" || r.label.starts_with("IN PLAY AT START"));
+            }
+        }
         out.extend(rows);
         out
     }
@@ -916,6 +939,7 @@ impl Editor {
     /// The panel's fixed top, above the rows.
     fn panel_head_h(&self) -> i32 {
         match &self.sel {
+            Sel::Node(n) if self.unit.is_some() => unit_screen::HEAD_H + 10 * self.item_lines(n).len() as i32,
             Sel::Node(n) => 12 + Self::top_block_h(n) + 10 * self.head_lines(n).len() as i32 + 6,
             _ => 0,
         }
@@ -946,20 +970,43 @@ impl Editor {
         out
     }
 
-    /// The skin colors beside a unit's preview: main color 1's row (`part` 0), then main
-    /// color 2's (1), each skin's place in `colors::SKINS` and its rectangle.
-    fn skin_rects(&self) -> Vec<(usize, usize, Rect)> {
-        let Sel::Node(n @ Node::Unit(_)) = &self.sel else { return Vec::new() };
-        if self.is_empty(n) {
-            return Vec::new();
+    /// Whether the panel shows a unit that's filled in: one with a screen of its own.
+    fn unit_shown(&self) -> Option<&str> {
+        match &self.sel {
+            Sel::Node(n @ Node::Unit(id)) if !self.is_empty(n) => Some(id),
+            _ => None,
         }
-        let (x, y) = (PANEL_X + 6 + PREVIEW + 8 + SKIN_LABEL_W, TOP_H + 6 + 12 + 30);
-        (0..2).flat_map(|part| (0..colors::SKINS.len()).map(move |i| (part, i, (x + i as i32 * 14, y + part as i32 * 14, 12, 12)))).collect()
+    }
+
+    /// OPEN UNIT, beside a unit's preview, where its colors were (they're on its screen now).
+    fn open_rect(&self) -> Rect {
+        if self.unit_shown().is_none() { (0, 0, 0, 0) } else { (PANEL_X + 6 + PREVIEW + 8, TOP_H + 6 + 12 + 32, 70, 14) }
+    }
+
+    /// SHOW ALL STATS: its box and its label.
+    fn stats_rect(&self) -> Rect {
+        if self.unit_shown().is_none() { (0, 0, 0, 0) } else { (PANEL_X + 6 + PREVIEW + 8 + 78, TOP_H + 6 + 12 + 34, 12 + 4 + text_width("SHOW ALL STATS"), 10) }
+    }
+
+    /// A unit's color: main color 1 (`part` 0) or 2 (1), a skin by its place in
+    /// `colors::SKINS`; the chosen one again goes back to as drawn.
+    fn set_skin(&mut self, id: &str, part: usize, i: usize) {
+        let name = colors::SKINS[i].0;
+        let Some(u) = self.faction.units.iter_mut().find(|u| u.id == id) else { return };
+        let slot = if part == 0 { &mut u.skin } else { &mut u.skin2 };
+        *slot = if slot.as_deref() == Some(name) { None } else { Some(name.to_string()) };
+        let now = slot.as_deref().map_or("AS DRAWN".to_string(), |s| s.to_uppercase());
+        self.dirty = true;
+        self.say(format!("COLOR {}: {now}", part + 1));
     }
 
     /// The palette: the debug colors, and the sprites' own, the preview's in the team color and
     /// the selected unit's skins (a color not chosen, as drawn).
     pub fn palette(&self) -> Palette {
+        // The unit screen's: its yard's.
+        if let Some(p) = self.unit_palette() {
+            return p;
+        }
         let mut pal = Palette::debug();
         let set = SpriteSet::shared();
         set.set_palette(&mut pal);
@@ -1122,6 +1169,9 @@ impl Editor {
                 self.message = None;
             }
         }
+        if self.unit.is_some() {
+            self.unit_hover(p);
+        }
         let Some(p) = p else { return };
         match self.drag.clone() {
             Drag::Move { node, grab } => {
@@ -1152,12 +1202,20 @@ impl Editor {
 
     /// Arrow keys (or W A S D) move the canvas.
     pub fn pan_by(&mut self, dx: i32, dy: i32) {
+        // (On the unit screen they move the yard.)
+        if self.unit.is_some() {
+            self.unit_pan(dx, dy);
+            return;
+        }
         self.pan.0 += dx;
         self.pan.1 += dy;
     }
 
     /// The mouse wheel: the panel scrolls, or the canvas moves.
     pub fn wheel(&mut self, lines: f64) {
+        if self.unit.is_some() && self.unit_wheel(lines) {
+            return;
+        }
         let over_panel = self.pointer.is_some_and(|p| p.0 >= PANEL_X);
         let px = (lines * 3.0 * ROW_H as f64).round() as i32;
         if over_panel {
@@ -1268,6 +1326,9 @@ impl Editor {
             }
             return true;
         }
+        if self.unit.is_some() && !self.ctrl && self.popup == Popup::None {
+            return self.unit_key(k);
+        }
         match k {
             Key::Cancel => {
                 if self.popup != Popup::None {
@@ -1279,7 +1340,7 @@ impl Editor {
                 }
                 true
             }
-            Key::Delete => {
+            Key::Delete if self.unit.is_none() => {
                 self.delete_selected();
                 true
             }
@@ -1369,6 +1430,10 @@ impl Editor {
                 return;
             }
         }
+        if self.unit.is_some() {
+            self.unit_left_down(p);
+            return;
+        }
         if let Some((t, ..)) = self.top_buttons().into_iter().find(|b| inside(b.1, p)) {
             self.top(&t);
             return;
@@ -1440,10 +1505,17 @@ impl Editor {
             }
             _ => {}
         }
+        if self.unit.is_some() {
+            self.unit_left_up(p);
+        }
     }
 
     pub fn right_down(&mut self, p: (i32, i32)) {
         self.begin();
+        if self.unit.is_some() {
+            self.unit_right_down(p);
+            return;
+        }
         if self.sockets() {
             if p.0 < PANEL_X && p.1 >= CANVAS_Y && self.node_at(p).is_some() {
                 self.say(Refused::Fixed.text());
@@ -1490,26 +1562,28 @@ impl Editor {
             }
             return;
         };
-        if inside(self.delete_rect(), p) {
-            self.delete_selected();
-            return;
-        }
-        if inside(self.fill_rect(), p) {
-            let fill = self.is_empty(&n);
-            self.set_filled(&n, fill);
-            return;
-        }
-
-        if let (Node::Unit(id), Some((part, i, _))) = (&n, self.skin_rects().into_iter().find(|(.., r)| inside(*r, p))) {
-            let name = colors::SKINS[i].0;
-            let Some(u) = self.faction.units.iter_mut().find(|u| u.id == *id) else { return };
-            let slot = if part == 0 { &mut u.skin } else { &mut u.skin2 };
-            // The chosen one again: back to as drawn.
-            *slot = if slot.as_deref() == Some(name) { None } else { Some(name.to_string()) };
-            let now = slot.as_deref().map_or("AS DRAWN".to_string(), |s| s.to_uppercase());
-            self.dirty = true;
-            self.say(format!("COLOR {}: {now}", part + 1));
-            return;
+        // (The unit screen's stats have no buttons above their rows.)
+        if self.unit.is_none() {
+            if inside(self.delete_rect(), p) {
+                self.delete_selected();
+                return;
+            }
+            if inside(self.fill_rect(), p) {
+                let fill = self.is_empty(&n);
+                self.set_filled(&n, fill);
+                return;
+            }
+            if let Some(id) = self.unit_shown().map(str::to_string) {
+                if inside(self.open_rect(), p) {
+                    self.open_unit(&id);
+                    return;
+                }
+                if inside(self.stats_rect(), p) {
+                    self.all_stats = !self.all_stats;
+                    self.scroll = 0;
+                    return;
+                }
+            }
         }
         if p.1 < self.rows_top() {
             return;
@@ -1585,6 +1659,10 @@ impl Editor {
     // ---- Drawing ----
 
     pub fn draw(&self, fb: &mut Framebuffer) {
+        if self.unit.is_some() {
+            self.unit_draw(fb);
+            return;
+        }
         fb.fill_rect(0, 0, W, H, palette::ED_CANVAS);
         self.draw_wires(fb);
         for n in self.nodes() {
@@ -2026,29 +2104,28 @@ impl Editor {
                 }
             }
         }
-        // A unit's skins: main color 1, then 2. None chosen is as drawn.
-        if let Node::Unit(id) = n
-            && !empty
-        {
-            let u = self.faction.unit(id);
-            let chosen = [u.and_then(|u| u.skin.as_deref()), u.and_then(|u| u.skin2.as_deref())];
-            for part in 0..2 {
-                text(fb, px, TOP_H + 6 + 12 + 32 + part * 14, &format!("COLOR {}", part + 1), palette::TEXT_DIM);
+        // A unit's own screen, and whether its stats show here too.
+        if self.unit_shown().is_some() {
+            self.button(fb, self.open_rect(), "OPEN UNIT");
+            let (cx, cy, cw, ch) = self.stats_rect();
+            let hover = self.pointer.is_some_and(|p| inside((cx, cy, cw, ch), p));
+            fb.fill_rect(cx, cy, 10, 10, palette::PANEL_DARK);
+            fb.rect_outline(cx, cy, 10, 10, if hover { palette::WHITE } else { palette::TEXT_DIM });
+            if self.all_stats {
+                fb.fill_rect(cx + 3, cy + 3, 4, 4, palette::BAR_WORK);
             }
-            for (part, i, (sx, sy, sw, sh)) in self.skin_rects() {
-                let (main, shade) = colors::skin_index(i);
-                fb.fill_rect(sx, sy, sw, sh, main);
-                fb.fill_rect(sx, sy + sh / 2, sw, sh - sh / 2, shade);
-                let hover = self.pointer.is_some_and(|p| inside((sx, sy, sw, sh), p));
-                let on = chosen[part] == Some(colors::SKINS[i].0);
-                fb.rect_outline(sx - 1, sy - 1, sw + 2, sh + 2, if on { palette::WHITE } else if hover { palette::TEXT_DIM } else { palette::BLACK });
-            }
+            text(fb, cx + 16, cy + 2, "SHOW ALL STATS", palette::TEXT_DIM);
         }
         y += Self::top_block_h(n);
         for (l, c) in self.head_lines(n) {
             text(fb, x, y, &l, c);
             y += 10;
         }
+        self.draw_rows(fb, n);
+    }
+
+    /// The panel's rows for an item, from `rows_top` down, as far as they're scrolled.
+    fn draw_rows(&self, fb: &mut Framebuffer, n: &Node) {
         let top = self.rows_top();
         fb.fill_rect(PANEL_X + 1, top - 3, PANEL_W - 1, 1, palette::PANEL_DARK);
         let flags = self.item(n).map(|i| i.flags.clone()).unwrap_or_default();
@@ -2324,7 +2401,7 @@ mod tests {
     }
 
     fn row_value(e: &Editor, label: &str) -> (i32, i32) {
-        let (row, rect) = e.row_rects().into_iter().find(|(r, _)| r.label == label).unwrap_or_else(|| panic!("no row {label}"));
+        let (row, rect) = e.row_rects().into_iter().find(|(r, _)| r.label == label).unwrap_or_else(|| panic!("no row {label} in {:?} (all stats {}, sel {:?})", e.rows().iter().map(|r| r.label.clone()).collect::<Vec<_>>(), e.all_stats, e.sel));
         center(Editor::value_rect(&row, rect))
     }
 
@@ -2332,6 +2409,8 @@ mod tests {
     fn a_new_faction_is_built_wired_priced_and_saved_by_clicking() {
         let replays = temp_dir("build");
         let mut e = Editor::open_last(&replays);
+        // Its stats edited on this screen, with SHOW ALL STATS on.
+        e.all_stats = true;
         e.open(&Source::New);
         e.message = None;
         assert_eq!(e.faction.units.len(), 1, "the minimal kit");
@@ -2413,6 +2492,8 @@ mod tests {
     fn abilities_research_and_deleting() {
         let replays = temp_dir("abilities");
         let mut e = Editor::open_last(&replays);
+        // Its stats edited on this screen, with SHOW ALL STATS on.
+        e.all_stats = true;
         e.open(&Source::New);
         e.message = None;
         { let at = top_button(&e, Top::AddUnit); click(&mut e, at); }
@@ -2453,6 +2534,8 @@ mod tests {
     fn undo_and_redo_go_a_whole_click_or_drag_at_a_time() {
         let replays = temp_dir("undo");
         let mut e = Editor::open_last(&replays);
+        // Its stats edited on this screen, with SHOW ALL STATS on.
+        e.all_stats = true;
         e.open(&Source::New);
         e.message = None;
         let start = e.faction.to_toml();
@@ -2549,6 +2632,8 @@ mod tests {
         let replays = temp_dir("sockets");
         // The examples: real teams, filled in.
         let mut e = Editor::open_last(&replays);
+        // Its stats edited on this screen, with SHOW ALL STATS on.
+        e.all_stats = true;
         let list = e.open_list();
         assert!(list.iter().any(|(l, s)| l == "EXAMPLE: BROOD WAR TERRAN (FILLED IN)" && *s == Source::Example(2)), "{list:?}");
         e.open(&Source::Example(2));
@@ -2596,19 +2681,26 @@ mod tests {
         // The team color, and the marine's skin.
         { let p = top_button(&e, Top::Team(2)); click(&mut e, p); }
         assert_eq!(e.faction.faction.team_color.as_deref(), Some("teal"));
+        // (Its colors are on its own screen.)
         e.select("marine");
-        let (_, _, r) = e.skin_rects()[4];
-        click(&mut e, center(r));
+        let open = center(e.open_rect());
+        click(&mut e, open);
+        assert_eq!(e.unit_open(), Some("marine"));
+        let swatch = |e: &Editor, part: usize, i: usize| center(e.looks_rects().into_iter().find(|(l, _)| *l == unit_screen::Looks::Skin(part, i)).unwrap().1);
+        let p = swatch(&e, 0, 4);
+        click(&mut e, p);
         assert_eq!(e.faction.unit("marine").unwrap().skin.as_deref(), Some("steel"));
         // Its second color: jade, then jade again, back to as drawn, then jade.
-        let (part, i, r) = e.skin_rects()[8 + 6];
-        assert_eq!((part, colors::SKINS[i].0), (1, "jade"));
+        assert_eq!(colors::SKINS[6].0, "jade");
         for want in [Some("jade"), None, Some("jade")] {
-            click(&mut e, center(r));
+            let p = swatch(&e, 1, 6);
+            click(&mut e, p);
             assert_eq!(e.faction.unit("marine").unwrap().skin2.as_deref(), want);
         }
-        // The preview's palette has them: the shell in steel, the crystals and wings in jade, the
-        // team band in teal, each shaded as drawn.
+        // Back on the army-building screen, the preview's palette has them: the shell in steel,
+        // the crystals and wings in jade, the team band in teal, each shaded as drawn.
+        e.key(Key::Cancel);
+        assert_eq!(e.unit_open(), None);
         let pal = e.palette();
         let set = crate::sprites::SpriteSet::shared();
         for (r, c) in set.regions.iter().zip([colors::TEAM[2].1, colors::SKINS[4].1, colors::SKINS[6].1]) {
@@ -2716,6 +2808,8 @@ mod tests {
     fn what_starts_in_play_counts_in_its_socket_and_cant_fight_much() {
         let replays = temp_dir("start-fights");
         let mut e = Editor::open_last(&replays);
+        // Its stats edited on this screen, with SHOW ALL STATS on.
+        e.all_stats = true;
         e.open(&Source::Base(0));
         for id in ["hall", "worker"] {
             e.select(id);
@@ -2764,6 +2858,8 @@ mod tests {
     fn filling_a_socket_never_takes_another_over_its_maximum() {
         let replays = temp_dir("fill-over");
         let mut e = Editor::open_last(&replays);
+        // Its stats edited on this screen, with SHOW ALL STATS on.
+        e.all_stats = true;
         e.open(&Source::Base(0));
         for id in ["hall", "worker"] {
             e.select(id);
@@ -2817,6 +2913,8 @@ mod tests {
     fn a_worker_alone_is_sound_and_its_cost_stops_at_its_minimum() {
         let replays = temp_dir("worker-cost");
         let mut e = Editor::open_last(&replays);
+        // Its stats edited on this screen, with SHOW ALL STATS on.
+        e.all_stats = true;
         for b in 0..templates::BASES.len() {
             e.open(&Source::Base(b));
             for id in ["worker", "hall"] {

@@ -149,7 +149,9 @@ impl Shadows {
             }
             let ground = self.ground.get_or_init(|| Ground::new(map, self.on_art));
             // Its circle as a unit's: two thirds as wide as its picture.
-            let mask = masks.entry((f.x, f.y, Motion::Ground)).or_insert_with(|| Mask::of(set, f, f, (f.w as f32 / 3.0).round(), Motion::Ground, 0.0));
+            let mask = masks.entry((f.x, f.y, Motion::Ground)).or_insert_with(|| {
+                Mask::of(set, f, f, (f.w as f32 / 3.0).round(), Motion::Ground, 0.0, &[])
+            });
             let left = (x as f32 - f.ax).round() as i32;
             ground.project(fb, cam, mask, (left, y + mask.top), ground.height(x, y - 1, false), |_, _| true);
         }
@@ -191,6 +193,70 @@ struct Mask {
 // as a fraction of the unit radius.
 const FOOT_REACH: f32 = 0.66;
 
+/// A loose piece (e.g. a buggy wheel) can come to rest well behind the body.
+/// Find separate silhouettes in the last few frames, once per cached cast.
+/// Only give a piece its own contact line if it persists in both closing poses.
+fn loose_contacts(
+    set: &SpriteSet, f: &Frame, death: &[Frame], d: &[u16], base: f32, radius: f32,
+) -> Vec<(f32, f32)> {
+    let mut contacts = Vec::new();
+    let [.., a, b] = death else { return contacts };
+    let Some(frames_left) = death.iter().rev().take(4).position(|g| g == f) else { return contacts };
+    let w = f.w + 2;
+    let mut seen = vec![false; d.len()];
+    let mut part = Vec::new();
+    for start in 0..d.len() {
+        if d[start] == 0 || seen[start] {
+            continue;
+        }
+        part.clear();
+        part.push(start);
+        seen[start] = true;
+        let (mut x0, mut x1, mut bottom) = (w, 0, 0);
+        let mut j = 0;
+        while j < part.len() {
+            let i = part[j];
+            j += 1;
+            x0 = x0.min(i % w);
+            x1 = x1.max(i % w);
+            bottom = bottom.max(i / w);
+            // The clear border in thickness keeps all eight neighbours in bounds.
+            for n in [i - w - 1, i - w, i - w + 1, i - 1, i + 1, i + w - 1, i + w, i + w + 1] {
+                if d[n] != 0 && !seen[n] {
+                    seen[n] = true;
+                    part.push(n);
+                }
+            }
+        }
+        // Ignore specks. A loose piece must be set back from both the standing
+        // line and the current lower edge, or we'd ground the body mid-tumble.
+        let floor = (bottom - 1) as f32 - f.ay;
+        let edge = f.h as f32 - f.ay - 1.0;
+        if part.len() < 32 || base.min(edge) - floor <= FOOT_REACH * radius {
+            continue;
+        }
+        let stays = |g: &Frame| {
+            let dx = (g.ax - f.ax).round() as i32;
+            let dy = (g.ay - f.ay).round() as i32;
+            part.iter().filter(|&&i| {
+                let x = ((i % w - 1) as i32 + dx) as usize;
+                let y = ((i / w - 1) as i32 + dy) as usize;
+                x < g.w && y < g.h && set.pixel(g, x, y) != 0
+            }).count() * 2 >= part.len()
+        };
+        if stays(b) && stays(a) {
+            // Settle over two frames, then stay down through the hold and dissolve.
+            let r = (x1 - x0 + 1) as f32 / 3.0;
+            let line = (floor + r * frames_left.saturating_sub(1) as f32).min(base);
+            contacts.resize(d.len(), (base, radius));
+            for &i in &part {
+                contacts[i] = (line, r);
+            }
+        }
+    }
+    contacts
+}
+
 impl Mask {
     fn cast(set: &SpriteSet, p: &Pose) -> Self {
         let center = |f: &Frame| f.ay - f.h as f32 * 0.5;
@@ -199,18 +265,24 @@ impl Mask {
         let radius = p.sprite.radius(false) as f32;
         let stand = &p.sprite.stand[p.facing];
         let bottom = |f: &Frame| f.h as f32 - f.ay;
-        // Some units fall backwards in the picture. If even the resting body is
-        // beyond foot contact, follow its lower edge throughout that fall. A brief
-        // lift in an animation that lands back on its feet still gets an air gap.
-        let falls_back = p.motion == Motion::Ground && p.ticks_left.is_some()
-            && p.sprite.death[p.facing].last().is_some_and(|last| bottom(stand) - bottom(last) > FOOT_REACH * radius);
+        let death: &[Frame] = if p.motion == Motion::Ground && p.ticks_left.is_some() {
+            &p.sprite.death[p.facing]
+        } else {
+            &[]
+        };
+        // A body resting half a radius behind its standing line may barely
+        // touch down, even within foot reach. Follow its lower edge through
+        // the fall, but keep brief lifts that return to the standing line.
+        let falls_back = death.last().is_some_and(|last| bottom(stand) - bottom(last) >= 0.5 * radius);
         let contact = if falls_back { p.frame } else { stand };
-        Self::of(set, p.frame, contact, radius, p.motion, mid)
+        Self::of(set, p.frame, contact, radius, p.motion, mid, death)
     }
 
     /// The cast of a frame: `stand` supplies the ground contact line, `radius`
     /// its circle's, and `mid` how high its flying loop's pictures sit on average.
-    fn of(set: &SpriteSet, f: &Frame, stand: &Frame, radius: f32, motion: Motion, mid: f32) -> Self {
+    fn of(
+        set: &SpriteSet, f: &Frame, stand: &Frame, radius: f32, motion: Motion, mid: f32, death: &[Frame],
+    ) -> Self {
         let base = stand.h as f32 - stand.ay - 1.0;
         let center = |f: &Frame| f.ay - f.h as f32 * 0.5;
         // Don't let the wings changing the crop swing the whole shadow with them.
@@ -221,6 +293,7 @@ impl Mask {
         };
         let hover = if motion == Motion::Landing { center(f) } else { 0.8 * mid + 0.2 * center(f) };
         let d = thickness(set, f);
+        let contacts = loose_contacts(set, f, death, &d, base, radius);
         let stride = f.w + 2;
         // Bound the scratch image by the maximum possible height of this pose. Trim
         // the empty rows before caching it.
@@ -240,6 +313,7 @@ impl Mask {
                 }
                 // Give thick parts of the body depth. Let the bottom contour meet
                 // the ground near the feet, even when a leg is further back.
+                let (base, radius) = contacts.get(i).copied().unwrap_or((base, radius));
                 let h = (base - y).max(0.0);
                 let center_z = (h - 0.35 * radius).max(0.0);
                 let depth = (d[i] as f32 / 3.0 * 0.70).min(0.39 * radius);
@@ -522,28 +596,52 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_fallen_small_beetle_touches_its_shadow_in_every_facing() {
-        let set = SpriteSet::shared();
-        let sprite = set.units.iter().find(|u| u.name == "beetle1").unwrap();
+    // Draw with the frame's top left at (0, 0) so we can check contact in sprite coordinates.
+    fn death_shadow(sprite: &UnitSprites, facing: usize, frame: &Frame) -> Framebuffer {
         let map = Map::parse(&vec![".".repeat(6); 6].join("\n")).unwrap();
-        let shadows = Shadows::default();
         let mut fb = Framebuffer::new();
-        for (facing, death) in sprite.death.iter().enumerate() {
-            let frame = death.last().unwrap();
-            let pose = Pose {
-                sprite, facing, frame, at: (96.0, 96.0), motion: Motion::Ground,
-                jump_height: None, ticks_left: Some(24),
-            };
-            fb.px.fill(palette::LOW);
-            shadows.draw(&mut fb, set, &map, Camera { x: 0, y: 0 }, std::iter::once(pose));
-            let left = (96.0 - frame.ax).round() as usize;
-            let below = (96.0 - frame.ay).round() as usize + frame.h;
-            // At least one opaque pixel on the bottom edge has shade directly beneath it.
-            let touches = (0..frame.w).any(|x| {
-                set.pixel(frame, x, frame.h - 1) != 0 && fb.get(left + x, below) == SHADE[palette::LOW as usize]
-            });
-            assert!(touches, "gap under the beetle facing {}", crate::sprites::FACINGS[facing]);
+        let pose = Pose {
+            sprite, facing, frame, at: (frame.ax, frame.ay), motion: Motion::Ground,
+            jump_height: None, ticks_left: Some(24),
+        };
+        fb.px.fill(palette::LOW);
+        Shadows::default().draw(&mut fb, SpriteSet::shared(), &map, Camera { x: 0, y: 0 }, std::iter::once(pose));
+        fb
+    }
+
+    #[test]
+    fn backward_falls_keep_contact_but_a_temporary_lift_is_preserved() {
+        let set = SpriteSet::shared();
+        let touches = |sprite: &UnitSprites, facing: usize, frame: &Frame| {
+            let fb = death_shadow(sprite, facing, frame);
+            (0..frame.w).any(|x| {
+                set.pixel(frame, x, frame.h - 1) != 0 && fb.get(x, frame.h) == SHADE[palette::LOW as usize]
+            })
+        };
+        let beetle = set.units.iter().find(|u| u.name == "beetle1").unwrap();
+        for (facing, death) in beetle.death.iter().enumerate() {
+            assert!(touches(beetle, facing, death.last().unwrap()), "beetle facing {facing}");
+        }
+        let raptor = set.units.iter().find(|u| u.name == "raptor").unwrap();
+        for frame in &raptor.death[0] {
+            assert!(touches(raptor, 0, frame));
+        }
+        let scout = set.units.iter().find(|u| u.name == "scout").unwrap();
+        assert!(!touches(scout, 0, &scout.death[0][4]));
+    }
+
+    #[test]
+    fn the_buggys_far_wheel_lands_separately_from_the_chassis() {
+        let set = SpriteSet::shared();
+        let buggy = set.units.iter().find(|u| u.name == "robot2_buggy").unwrap();
+        for (facing, death) in buggy.death.iter().enumerate().skip(1) {
+            for frame in death.iter().rev().take(2) {
+                let fb = death_shadow(buggy, facing, frame);
+                // The loose wheel is at the outer edge, mirrored for the west facings.
+                let x = if facing <= 4 { frame.w - 8 } else { 7 };
+                let y = (0..frame.h).rev().find(|&y| set.pixel(frame, x, y) != 0).unwrap();
+                assert_eq!(fb.get(x, y + 1), SHADE[palette::LOW as usize], "wheel facing {facing}");
+            }
         }
     }
 

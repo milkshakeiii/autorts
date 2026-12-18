@@ -53,7 +53,7 @@ use crate::font::{text, text_shadowed, text_width};
 use crate::jumps::{self, Face, Hop, JumpPath, Timing};
 use crate::palette::{self, Palette};
 use crate::present::{FB_H, Framebuffer};
-use crate::sprites::{Frame, Paint, SpriteSet, UnitSprites};
+use crate::sprites::{Frame, Paint, SpriteSet, UnitSprites, body_fade};
 use crate::view::{Camera, MINIMAP_X, MINIMAP_Y, VIEW_H, VIEW_W, draw_frame_with, minimap_size};
 
 mod battle;
@@ -1439,7 +1439,13 @@ impl SpriteDemo {
             match (d, patch) {
                 (Drawn::Unit(i), _) => {
                     let (l, t, _, _) = self.frame_rect(i);
-                    self.sprites.draw_side(fb, self.frame(i), l - cam.x, t - cam.y, VIEW_H, (units[i].owner == RED) as usize);
+                    let at = (l - cam.x, t - cam.y);
+                    let side = (units[i].owner == RED) as usize;
+                    if let Some(age) = self.looks[i].dead && let Some(keep) = body_fade((BODY_LIES - age) as u64) {
+                        self.sprites.draw_side_where(fb, self.frame(i), at, VIEW_H, side, keep);
+                    } else {
+                        self.sprites.draw_side(fb, self.frame(i), at.0, at.1, VIEW_H, side);
+                    }
                 }
                 (Drawn::Patch(tx, ty), Some(f)) => {
                     let (x, y) = (tx * TILE_PX + TILE_PX / 2, (ty + 1) * TILE_PX);
@@ -1763,6 +1769,27 @@ fn draw_pebbles(fb: &mut Framebuffer, map: &Map, cam: Camera) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn demo_body_fades_before_its_usual_cutoff() {
+        let mut d = SpriteDemo::new(false);
+        let id = d.ids_of("megabeast")[0];
+        let i = d.world.units.iter().position(|u| u.id == id).unwrap();
+        for l in &mut d.looks {
+            l.dead = Some(BODY_LIES);
+        }
+        let mut pixels = |remaining| {
+            d.looks[i].dead = Some(BODY_LIES - remaining);
+            let (x, y, _, _) = d.frame_rect(i);
+            let mut fb = Framebuffer::new();
+            d.draw_units(&mut fb, Camera { x, y });
+            fb.px.iter().filter(|&&p| p != 0).count()
+        };
+        let full = pixels(TICKS_PER_SECOND / 2);
+        let half = pixels(TICKS_PER_SECOND / 4);
+        assert!(half > 0 && half < full);
+        assert_eq!(pixels(0), 0);
+    }
 
     #[test]
     fn facing_follows_the_heading_and_holds_near_a_boundary() {

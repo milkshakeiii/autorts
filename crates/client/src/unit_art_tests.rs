@@ -302,6 +302,51 @@ fn shots_fly_and_land_and_the_dead_lie_where_they_died() {
     }
 }
 
+#[test]
+fn body_fades_in_place_over_the_last_half_second() {
+    let map = vec![".".repeat(30); 20].join("\n");
+    let mut g = game_drawn_as(&map, &[("marine", "bullfrog")]);
+    place(&mut g, 1, "marine", 1, (6, 7));
+    let mut art = MatchArt::new(&g);
+    g.world.units.clear();
+    g.players.iter_mut().find(|p| p.id == 1).unwrap().lost += 1;
+    g.world.tick += 1;
+    art.update(&g);
+    let b = &art.bodies[0];
+    let set = art.set;
+    let death = &set.units[art.kinds[b.kind].sprite].death[b.facing];
+    let last = death.last().unwrap();
+    let end = death.len() as u64 * TICKS_PER_SECOND as u64 / ACT_FPS + BODY_LIES;
+    let left = (b.pos.0 - last.ax).round() as i32;
+    let top = (b.pos.1 - last.ay).round() as i32;
+    let mut draw = |remaining: u64, pan: i32| {
+        g.world.tick = 1 + end - remaining;
+        art.update(&g);
+        let mut fb = Framebuffer::new();
+        art.draw(&mut fb, &g, Camera { x: left + pan, y: top }, None, &[]);
+        fb
+    };
+    let full = draw(TICKS_PER_SECOND as u64 / 2, 0);
+    let half = draw(TICKS_PER_SECOND as u64 / 4, 0);
+    let clipped = draw(TICKS_PER_SECOND as u64 / 4, 1);
+    let mut pixels = 0;
+    for y in 0..last.h {
+        for x in 0..last.w {
+            let i = full.get(x, y);
+            assert_eq!(i != 0, set.pixel(last, x, y) != 0);
+            pixels += usize::from(i != 0);
+            assert_eq!(half.get(x, y), if (x + y) % 2 == 0 { i } else { 0 });
+            if x > 0 {
+                assert_eq!(clipped.get(x - 1, y), half.get(x, y));
+            }
+        }
+    }
+    assert!(pixels > 0);
+    assert!(draw(1, 0).px.iter().any(|&i| i != 0));
+    assert!(draw(0, 0).px.iter().all(|&i| i == 0));
+    assert!(art.bodies.is_empty());
+}
+
 /// Drones used up by their buildings go without dying: in the openings, no bodies.
 #[test]
 fn workers_used_up_by_their_buildings_leave_no_bodies() {

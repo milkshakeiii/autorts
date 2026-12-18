@@ -173,7 +173,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 | `ranged` | once | `launch`, optionally `projectile` and `from`, plus `until`, `rate`, `from_other` and `spread` for a burst |
 | `special` | once | Also casting. |
 | `work` | loop | Building, gathering and repairing, one animation for all three as [`art.md`](art.md) has it, until a unit needs to show them apart (Claude's choice). |
-| `death` | once | The body then lies a while, as the game decides. |
+| `death` | once | In matches the last frame stays for 3 seconds, fading pixel by pixel over the final half-second. |
 
 **Air form**, in sheet order:
 

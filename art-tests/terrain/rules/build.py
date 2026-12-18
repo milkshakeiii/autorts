@@ -160,23 +160,35 @@ def smooth_map(m):
 
 
 def ramp_ways(m, box):
-    """The map's ramps as their own tiles, each with the way it runs down: away from the side of it with
-    the most raised ground beside it, square to the map."""
+    """The map's ramps as their own tiles, each with the way it runs down, square to the map: from the side
+    with plateau top beside it to the side with low ground beside it, as units walk it (the most tiles of
+    the two together). A cliff tile counts as neither: nothing walks off a ramp onto one.
+
+    Until 2026-12-17 it ran away from the side with the most raised ground, cliff tiles counted, and of two
+    sides alike took the first looked at: back-door's north-west ramp, plateau to its north and west and its
+    low ground to the east, was drawn running south."""
     T = tbn.T
     g = sig.classes(m)
     th, tw = len(g), len(g[0])
     tiles = np.array([[c == "R" for c in r] for r in g])
-    up = np.array([[c in "HC" for c in r] for r in g])
+    top = np.array([[c == "H" for c in r] for r in g])
+    low = np.array([[c == "L" for c in r] for r in g])
     comp, n = components(tiles)
     ways = {}
     for i in range(1, n + 1):
         ys, xs = np.nonzero(comp == i)
         ty0, ty1, tx0, tx1 = ys.min(), ys.max(), xs.min(), xs.max()
-        side = {(0, 1): up[max(ty0 - 1, 0), tx0:tx1 + 1].sum() if ty0 > 0 else 0,      # raised to the north: runs south
-                (0, -1): up[min(ty1 + 1, th - 1), tx0:tx1 + 1].sum() if ty1 < th - 1 else 0,
-                (1, 0): up[ty0:ty1 + 1, max(tx0 - 1, 0)].sum() if tx0 > 0 else 0,
-                (-1, 0): up[ty0:ty1 + 1, min(tx1 + 1, tw - 1)].sum() if tx1 < tw - 1 else 0}
-        ways[i] = max(side, key=side.get)
+
+        def beside(a):   # how much of a lies along each side, by the way the ramp runs down with that side behind it
+            return {(0, 1): int(a[ty0 - 1, tx0:tx1 + 1].sum()) if ty0 > 0 else 0,            # to the north: runs south
+                    (0, -1): int(a[ty1 + 1, tx0:tx1 + 1].sum()) if ty1 < th - 1 else 0,
+                    (1, 0): int(a[ty0:ty1 + 1, tx0 - 1].sum()) if tx0 > 0 else 0,
+                    (-1, 0): int(a[ty0:ty1 + 1, tx1 + 1].sum()) if tx1 < tw - 1 else 0}
+        behind, ahead = beside(top), beside(low)
+        score = {d: behind[d] + ahead[(-d[0], -d[1])] for d in behind}
+        ways[i] = max(score, key=score.get)
+        if sorted(score.values())[-2] == score[ways[i]]:   # no picking by compass: the map has to say
+            raise SystemExit(f"{m}: the ramp at tile {tx0},{ty0} could run two ways {score}")
     full = np.repeat(np.repeat(comp, T, 0), T, 1)
     y0, y1, x0, x1 = box
     return full[y0:y1, x0:x1], ways

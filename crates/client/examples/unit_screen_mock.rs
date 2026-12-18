@@ -395,29 +395,14 @@ fn picker(
     let shown = (COLS * SHOWN_ROWS) as f64 / list.len().max(1) as f64;
     fb.fill_rect(sx, gy, 5, (sh as f64 * shown.min(1.0)) as i32, palette::PANEL_LIGHT);
     // Its foot: the pointed-at sprite's radius and what it would change, in the radius and in the
-    // unit's points; a rise green, a fall red (Henry, 2026-12-18: "RADIUS 29 (+17), PTS -12").
+    // unit's points (Henry, 2026-12-18: "RADIUS 29 (+17), PTS -12"), uncoloured: fewer points is
+    // good, so red would mislead.
     let fy = y0 + h - 22;
     fb.fill_rect(x0 + 1, fy, w - 2, 1, palette::PANEL_DARK);
     if let Some(p) = list.iter().find(|f| f.name == hover) {
         let dr = p.radius as i32 - cur.radius as i32;
         let dp = points(f, u, &p.name).round() as i32 - points(f, u, &u.sprite).round() as i32;
-        let mut x = x0 + 8;
-        let mut put = |s: &str, c: Index| {
-            text(fb, x, fy + 8, s, c);
-            x += text_width(s);
-        };
-        put(&format!("RADIUS {} (", p.radius), palette::WHITE);
-        put(&format!("{dr:+}"), change_color(dr));
-        put("), PTS ", palette::WHITE);
-        put(&format!("{dp:+}"), change_color(dp));
-    }
-}
-
-fn change_color(d: i32) -> Index {
-    match d.signum() {
-        1 => palette::HP_GOOD,
-        -1 => palette::HP_LOW,
-        _ => palette::WHITE,
+        text(fb, x0 + 8, fy + 8, &format!("RADIUS {} ({dr:+}), PTS {dp:+}", p.radius), palette::WHITE);
     }
 }
 

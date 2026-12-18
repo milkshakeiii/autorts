@@ -37,7 +37,7 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
 
 **Screen**
 - **Size:** 960×540, as Henry leaned. It's scaled by the largest whole number that fits (2× on 1080p, 4× on 4K), with black bars around any remainder.
-- **Palette:** one shared 256-color palette. The game's own colors are below 96, and the sprites' 160 are from 96 up. Since 2026-12-17 a map's art keeps 64 colors of its own beside these (*Claude's*, for Henry to say: [`design/terrain.md`](design/terrain.md#in-the-game-2026-12-17)). Each side has its own ramps for a unit's team band and its two main colors, which a player picks (2026-12-09, [`design/sprite-format.md`](design/sprite-format.md)).
+- **Palette:** one shared 256-color palette. The game's own colors are below 96, and the sprites' 160 are from 96 up. Since 2026-12-17 a map's art keeps 64 colors of its own beside these (Henry, shown a strict 256 beside it: "Keep as is"; [`design/terrain.md`](design/terrain.md#in-the-game-2026-12-17)). Each side has its own ramps for a unit's team band and its two main colors, which a player picks (2026-12-09, [`design/sprite-format.md`](design/sprite-format.md)).
 - **Scanlines:** none.
 
 **Simulation**

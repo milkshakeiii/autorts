@@ -91,7 +91,11 @@ Henry: "we should get the full terrain art working in the gmae". How it is wired
 
 - **The pictures.** `export.py` writes each finished bake as an 8-bit indexed PNG, a pixel to a world pixel, its palette the map's own 64 colours. No pixel is changed. It is the same file as the map's preview, so git keeps one copy. All 14 are built into the program (`crates/client/src/map_art.rs`), 2.7 to 5.8 MB each and 56 MB together: the program grew from 14 MB to 70 MB.
 - **Colours.** The shared 256 are full: the game's own 96 and the sprites' 160. So a map's 64 colours are kept beside them, not among them. A screen pixel that shows the map holds one palette entry, `GROUND`, and a second plane of the frame buffer says which of the picture's colours it is (`present.rs`, `palette.rs`).
-  - **This goes past "one shared 256-color palette"** ([`design.md`](design.md)): a screen can now show the 256, the map's 64, and those 64 in shade. Fitting the map inside the 256 would take about 64 entries from the units. Henry to say.
+  - **This goes past "one shared 256-color palette"** ([`design.md`](design.md)): a screen can now show the 256, the map's 64, and those 64 in shade and under fog. **Henry kept it** (2026-12-17: "Keep as is"), after asking "what would it look like if we unified the colors to keep a strict 256?"
+  - **What a strict 256 would look like** was mocked up for him from the game's own frames, re-coloured outside the game: [`strict_256_shadows.png`](../art-tests/terrain/previews/strict_256_shadows.png), [`strict_256_fog.png`](../art-tests/terrain/previews/strict_256_fog.png) (now; strict; strict with 16 entries set aside for shadow and fog). What it found, should the question come back:
+    - The map's 64 fit without touching the units. A match on art draws with about 40 of the game's own 96 (seven frames used 20; the rest are the flat tiles' colours and the army builder's), and the sprites' 160 hold 153 different colours. So the sunlit map and the units come out pixel for pixel as now. A frame shows 120 to 140 colours at a time.
+    - Shadows and fog are what change: they take the nearest of the 256. Shadows are off by ΔE 4 to 5 on average (grass in shadow turns brown on the prehistoric). Fog falls from 64 colours to about 13: the prehistoric loses its grass, the moon picks up brown specks from the units' colours.
+    - With 16 entries set aside for shadow and fog, the sprites' colours merged from 153 to 136 to make room (the largest merge ΔE 4.9), both come within ΔE 0.2 to 1.6 on average.
 - **Shadows.** A unit's shadow on the map is the map's own colour times the tileset's shadow tint, the tint the picture's cliffs cast (`GROUND_SHADE`): moon ×(0.54, 0.57, 0.70), prehistoric ×(0.64, 0.66, 0.78).
   - The nearest of the map's 64 colours was measured first: on plateau tops it was off by ΔE 7 to 9, so the dimmed colour itself is shown.
   - Heights follow the tiles: a plateau top is 36 px up (`FH`), and a cliff tile counts as plateau top unless low ground lies straight south of it, which is where the picture draws a face.
@@ -126,7 +130,6 @@ Henry: "we should get the full terrain art working in the gmae". How it is wired
 - **Shadows on the moon's ice** come out nearly black.
 - **Rim stones** barely show against the moon's dark plateau tops after the colour cut.
 - **In the game** ([above](#in-the-game-2026-12-17)), for Henry to say:
-  - whether a map's 64 colours may sit beside the shared 256;
   - each map's own tileset;
   - the program's size: 70 MB with all 14 pictures built in. Each map in its own tileset only would be about 43 MB.
 - **Units walk by tiles**, and the pictures smooth a plateau's outline and slide east-west stairs down by up to 36 px at the foot. In the pictures so far units stand right on both; a unit's shadow steps up or down at the tile's line, not at the drawn rim.

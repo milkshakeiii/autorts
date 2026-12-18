@@ -1,0 +1,478 @@
+//! Shadows are casts of the current sprite silhouette, cached in the client on first draw.
+//! The light matches art-tests/terrain/rules/algo.py (35 degrees, elevation 50 degrees).
+//! One pixel of height casts (cos(35), sin(35)) / tan(50) across the ground. On screen
+//! there's one more pixel down from the raised point to the ground beneath it.
+
+use std::cell::{OnceCell, RefCell};
+use std::collections::HashMap;
+
+use autorts_sim::map::{Map, TILE_PX, Tile};
+use autorts_sim::terrain;
+
+use crate::palette::{self, Index, Palette};
+use crate::present::{FB_W, Framebuffer};
+use crate::sprites::{Frame, SpriteSet, UnitSprites};
+use crate::view::{Camera, VIEW_H, VIEW_W};
+
+const DX: f32 = 0.6873502;
+const DY: f32 = 1.4812878;
+pub(crate) const RISE: i32 = 36; // FACE_H in the terrain art test
+
+// The eight free entries below the atlas, outside the editor and team colours.
+// Only terrain indices map to these entries. Going over a shadow again has no effect.
+const SHADES: [(Index, Index); 8] = [
+    (palette::LOW, 56), (palette::LOW_ALT, 57), (palette::HIGH, 58), (palette::HIGH_ALT, 59),
+    (palette::RAMP, 92), (palette::WATER, 93), (palette::WATER_ALT, 94), (palette::PEBBLE_LOW, 95),
+];
+
+pub(crate) fn set_palette(pal: &mut Palette) {
+    for (sun, shade) in SHADES {
+        let [r, g, b] = pal.rgb(sun);
+        let dim = |v: u8, percent: u16| ((v as u16 * percent + 50) / 100) as u8;
+        pal.set(shade, [dim(r, 54), dim(g, 57), dim(b, 70)]);
+    }
+}
+
+const SHADE: [Index; 256] = {
+    let mut table = [0; 256];
+    let mut i = 0;
+    while i < table.len() {
+        table[i] = i as Index;
+        i += 1;
+    }
+    i = 0;
+    while i < SHADES.len() {
+        table[SHADES[i].0 as usize] = SHADES[i].1;
+        i += 1;
+    }
+    table[palette::PEBBLE_HIGH as usize] = table[palette::LOW as usize];
+    table[palette::BASE as usize] = palette::SHADE;
+    table[palette::BASE_EDGE as usize] = palette::SHADE_PEBBLE;
+    table[palette::DRY as usize] = palette::ROCK_LIP;
+    table[palette::DRY_EDGE as usize] = palette::SHADOW;
+    table
+};
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Motion {
+    Ground,
+    Flying,
+    Landing, // either way through the landing strip
+}
+
+pub(crate) struct Pose<'a> {
+    pub sprite: &'a UnitSprites,
+    pub facing: usize,
+    pub frame: &'a Frame,
+    pub at: (f32, f32),
+    pub motion: Motion,
+    pub jump_height: Option<i32>,
+}
+
+#[derive(Default)]
+pub(crate) struct Shadows {
+    ground: OnceCell<Ground>,
+    // A frame has its own atlas rectangle. Paint and player don't change its silhouette.
+    masks: RefCell<HashMap<(usize, usize, Motion), Mask>>,
+}
+
+impl Shadows {
+    pub fn draw<'a>(
+        &self, fb: &mut Framebuffer, set: &SpriteSet, map: &Map, cam: Camera, poses: impl Iterator<Item = Pose<'a>>,
+    ) {
+        let mut masks = self.masks.borrow_mut();
+        for pose in poses {
+            let f = pose.frame;
+            if f.w == 0 || f.h == 0 {
+                continue;
+            }
+            let x = pose.at.0.round() as i32;
+            let y = pose.at.1.round() as i32;
+            // Cull before building a mask, allowing the cast to enter from outside the view.
+            let reach = f.w as i32 + f.h as i32 + 2 * (f.ay.abs() as i32 + RISE + pose.jump_height.unwrap_or(0));
+            if x + reach < cam.x || x - reach >= cam.x + VIEW_W || y + reach < cam.y || y - reach >= cam.y + VIEW_H {
+                continue;
+            }
+            let ground = self.ground.get_or_init(|| Ground::new(map));
+            let mask = masks.entry((f.x, f.y, pose.motion)).or_insert_with(|| Mask::cast(set, &pose));
+            let height = pose.jump_height.unwrap_or_else(|| ground.height(x, y, pose.motion == Motion::Flying));
+            let left = (pose.at.0 - f.ax).round() as i32;
+            ground.project(fb, cam, mask, left, y + mask.top, height);
+        }
+    }
+}
+
+/// Distance to clear air in thirds of a pixel, with a transparent border. Two sweeps
+/// approximate a circle using costs 3 along an axis and 4 on a diagonal.
+fn thickness(set: &SpriteSet, f: &Frame) -> Vec<u16> {
+    let w = f.w + 2;
+    let mut d = vec![0; w * (f.h + 2)];
+    for y in 1..=f.h {
+        for x in 1..=f.w {
+            if set.pixel(f, x - 1, y - 1) != 0 {
+                let i = y * w + x;
+                d[i] = (d[i - 1].min(d[i - w]) + 3).min(d[i - w - 1].min(d[i - w + 1]) + 4);
+            }
+        }
+    }
+    for y in (1..=f.h).rev() {
+        for x in (1..=f.w).rev() {
+            let i = y * w + x;
+            d[i] = d[i].min(d[i + 1].min(d[i + w]) + 3).min(d[i + w - 1].min(d[i + w + 1]) + 4);
+        }
+    }
+    d
+}
+
+/// A level-ground cast. Each covered pixel holds the highest point casting onto it
+/// in half pixels, so low parts can't reach a raised surface. Zero means uncovered.
+struct Mask {
+    top: i32,
+    w: i32,
+    h: i32,
+    z: Vec<u8>,
+}
+
+impl Mask {
+    fn cast(set: &SpriteSet, p: &Pose) -> Self {
+        let f = p.frame;
+        let stand = p.sprite.stand[p.facing];
+        let base = stand.h as f32 - stand.ay - 1.0;
+        let radius = p.sprite.radius(false) as f32;
+        let center = |f: &Frame| f.ay - f.h as f32 * 0.5;
+        let flight = &p.sprite.fly[p.facing];
+        let mid = flight.iter().map(center).sum::<f32>() / flight.len().max(1) as f32;
+        // Don't let the wings changing the crop swing the whole shadow with them.
+        let airborne = match p.motion {
+            Motion::Ground => 0.0,
+            Motion::Flying => 1.0,
+            Motion::Landing => ((center(f) - center(&stand)) / (mid - center(&stand)).max(1.0)).clamp(0.0, 1.0),
+        };
+        let hover = if p.motion == Motion::Landing { center(f) } else { 0.8 * mid + 0.2 * center(f) };
+        let d = thickness(set, f);
+        let stride = f.w + 2;
+        // Bound the scratch image by the maximum possible height of this pose. Trim
+        // the empty rows before caching it.
+        let max_z = (base + f.ay + radius).max(hover).max(f.ay).max(2.0);
+        let w = f.w + (DX * max_z).ceil() as usize + 2;
+        let rows = f.h + (DY * max_z).ceil() as usize + 3;
+        let mut z = vec![0u8; w * rows];
+        let origin = f.ay.ceil() as i32 + 1;
+        let mut first = rows;
+        let mut last = 0;
+        for row in 0..f.h {
+            let y = row as f32 - f.ay;
+            for col in 0..f.w {
+                let i = (row + 1) * stride + col + 1;
+                if d[i] == 0 {
+                    continue;
+                }
+                // Give thick parts of the body depth. Let the bottom contour meet
+                // the ground near the feet, even when a leg is further back.
+                let h = (base - y).max(0.0);
+                let center_z = (h - 0.35 * radius).max(0.0);
+                let depth = (d[i] as f32 / 3.0 * 0.70).min(0.39 * radius);
+                let mut low = (center_z - depth).max(0.0);
+                if d[i + stride] == 0 {
+                    low = low.min(((h - 0.66 * radius) * 2.0).max(0.0));
+                }
+                let high = (center_z + depth).max(1.35);
+                let air = (0.72 * hover - 0.28 * y).max(0.0);
+                let low = low * (1.0 - airborne) + air * airborne;
+                let high = high * (1.0 - airborne) + air * airborne;
+                for ty in (y + DY * low).round() as i32..=(y + DY * high).round() as i32 {
+                    let height = ((ty as f32 - y) / DY).clamp(low, high);
+                    let ix = col + (DX * height).round() as usize;
+                    let iy = (ty + origin) as usize;
+                    let pixel = &mut z[iy * w + ix];
+                    *pixel = (*pixel).max((height * 2.0).round().clamp(1.0, 255.0) as u8);
+                    first = first.min(iy);
+                    last = last.max(iy);
+                }
+            }
+        }
+        if first > last {
+            return Self { top: 0, w: 0, h: 0, z: Vec::new() };
+        }
+        // Close one-pixel cracks between adjacent casts at a foot.
+        if airborne < 1.0 {
+            let before = z.clone();
+            for i in first * w + 1..(last + 1) * w - 1 {
+                let gap = (before[i - 1] != 0 && before[i + 1] != 0) || (before[i - w] != 0 && before[i + w] != 0);
+                if before[i] == 0 && gap {
+                    // Fill only original gaps, taking the height from the surrounding cast.
+                    z[i] = z[i - 1].min(z[i + 1]).max(z[i - w].min(z[i + w]));
+                }
+            }
+        }
+        let z = z[first * w..(last + 1) * w].to_vec();
+        Self { top: first as i32 - origin, w: w as i32, h: (last + 1 - first) as i32, z }
+    }
+}
+
+/// Ramps interpolate along the row or column connecting the two floors. A cliff
+/// face is not a floor: the cast can reappear beyond it, further down and right.
+#[derive(Clone, Copy)]
+enum Surface {
+    Flat(i32),
+    Ramp { vertical: bool, start: i32, length: i32, up: bool },
+    Cliff,
+}
+
+impl Surface {
+    fn height(self, x: i32, y: i32) -> i32 {
+        match self {
+            Self::Flat(h) => h,
+            Self::Cliff => RISE,
+            Self::Ramp { vertical, start, length, up } => {
+                let distance = (if vertical { y } else { x }) - start;
+                let h = (distance * RISE + length / 2) / length;
+                if up { h } else { RISE - h }
+            }
+        }
+    }
+}
+
+struct Ground {
+    tiles: Vec<Surface>,
+    w: i32,
+    h: i32,
+}
+
+impl Ground {
+    fn new(map: &Map) -> Self {
+        let (w, h) = (map.width() as i32, map.height() as i32);
+        let heights = terrain::heights(map);
+        let mut tiles = Vec::with_capacity(heights.len());
+        for y in 0..h {
+            for x in 0..w {
+                tiles.push(match map.tile(x as usize, y as usize) {
+                    Tile::Cliff => Surface::Cliff,
+                    Tile::Ramp => Self::ramp(map, x, y),
+                    _ => Surface::Flat(heights[(y * w + x) as usize] as i32 * RISE / 2),
+                });
+            }
+        }
+        Self { tiles, w, h }
+    }
+
+    fn ramp(map: &Map, x: i32, y: i32) -> Surface {
+        for vertical in [false, true] {
+            let tile = |i: i32| {
+                let (tx, ty) = if vertical { (x, i) } else { (i, y) };
+                if (0..map.width() as i32).contains(&tx) && (0..map.height() as i32).contains(&ty) {
+                    Some(map.tile(tx as usize, ty as usize))
+                } else {
+                    None
+                }
+            };
+            let mut a = if vertical { y } else { x };
+            let mut b = a;
+            while tile(a - 1) == Some(Tile::Ramp) { a -= 1; }
+            while tile(b + 1) == Some(Tile::Ramp) { b += 1; }
+            let high = |i| tile(i) == Some(Tile::High);
+            if high(a - 1) != high(b + 1) {
+                return Surface::Ramp {
+                    vertical, start: a * TILE_PX, length: (b - a + 1) * TILE_PX - 1, up: high(b + 1),
+                };
+            }
+        }
+        Surface::Flat(RISE / 2)
+    }
+
+    fn tile(&self, tx: i32, ty: i32) -> Surface {
+        self.tiles[(ty * self.w + tx) as usize]
+    }
+
+    fn height(&self, x: i32, y: i32, flying: bool) -> i32 {
+        let sample = |x: i32, y: i32| {
+            let x = x.clamp(0, self.w * TILE_PX - 1);
+            let y = y.clamp(0, self.h * TILE_PX - 1);
+            self.tile(x / TILE_PX, y / TILE_PX).height(x, y)
+        };
+        let mut height = sample(x, y);
+        if flying {
+            // Ease over a rim instead of dropping a whole cliff height in one tick.
+            let r = 2 * TILE_PX;
+            for dy in -2..=2 {
+                for dx in -2..=2 {
+                    let tx = (x / TILE_PX + dx).clamp(0, self.w - 1) * TILE_PX;
+                    let ty = (y / TILE_PX + dy).clamp(0, self.h - 1) * TILE_PX;
+                    let u = x.clamp(tx, tx + TILE_PX - 1);
+                    let v = y.clamp(ty, ty + TILE_PX - 1);
+                    let distance = (u - x).abs().max((v - y).abs());
+                    height = height.max(sample(u, v) - (distance * RISE + r / 2) / r);
+                }
+            }
+        }
+        height
+    }
+
+    fn project(&self, fb: &mut Framebuffer, cam: Camera, mask: &Mask, left: i32, top: i32, height: i32) {
+        let shift = |drop: i32| ((DX * drop as f32).round() as i32, (DY * drop as f32).round() as i32);
+        let (near_x, near_y) = shift(height - RISE);
+        let (far_x, far_y) = shift(height);
+        let x0 = (left + near_x).max(cam.x).max(0);
+        let y0 = (top + near_y).max(cam.y).max(0);
+        let x1 = (left + far_x + mask.w).min(cam.x + VIEW_W).min(self.w * TILE_PX);
+        let y1 = (top + far_y + mask.h).min(cam.y + VIEW_H).min(self.h * TILE_PX);
+        if x0 >= x1 || y0 >= y1 || mask.w == 0 {
+            return;
+        }
+        // Look back along the light from the receiving surface. On a level tile
+        // the offset is constant, so clip the whole rectangle once.
+        for ty in y0 / TILE_PX..=(y1 - 1) / TILE_PX {
+            for tx in x0 / TILE_PX..=(x1 - 1) / TILE_PX {
+                let tile = self.tile(tx, ty);
+                if matches!(tile, Surface::Cliff) {
+                    continue;
+                }
+                let (mut l, mut t) = (x0.max(tx * TILE_PX), y0.max(ty * TILE_PX));
+                let (mut r, mut b) = (x1.min((tx + 1) * TILE_PX), y1.min((ty + 1) * TILE_PX));
+                if let Surface::Flat(level) = tile {
+                    let drop = height - level;
+                    let (dx, dy) = shift(drop);
+                    let (x0, y0) = (left + dx, top + dy);
+                    l = l.max(x0);
+                    t = t.max(y0);
+                    r = r.min(x0 + mask.w);
+                    b = b.min(y0 + mask.h);
+                    if l >= r || t >= b {
+                        continue;
+                    }
+                    let min_z = (-2 * drop).max(0) as u8;
+                    let n = (r - l) as usize;
+                    for y in t..b {
+                        let src = ((y - y0) * mask.w + l - x0) as usize;
+                        let dst = (y - cam.y) as usize * FB_W + (l - cam.x) as usize;
+                        for (pixel, &z) in fb.px[dst..dst + n].iter_mut().zip(&mask.z[src..src + n]) {
+                            if z > min_z {
+                                *pixel = SHADE[*pixel as usize];
+                            }
+                        }
+                    }
+                } else {
+                    // On a ramp the offset changes along the slope.
+                    for y in t..b {
+                        let row = (y - cam.y) as usize * FB_W;
+                        for x in l..r {
+                            let drop = height - tile.height(x, y);
+                            let (dx, dy) = shift(drop);
+                            let (u, v) = (x - left - dx, y - top - dy);
+                            if (0..mask.w).contains(&u) && (0..mask.h).contains(&v)
+                                && mask.z[(v * mask.w + u) as usize] as i32 > (-2 * drop).max(0)
+                            {
+                                let pixel = &mut fb.px[row + (x - cam.x) as usize];
+                                *pixel = SHADE[*pixel as usize];
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terrain_shades_dont_stack_or_repaint_units() {
+        let mut pal = Palette::debug();
+        set_palette(&mut pal);
+        assert_eq!(pal.rgb(SHADE[palette::LOW as usize]), [81, 73, 64]);
+        for (i, &j) in SHADE.iter().enumerate() {
+            assert_eq!(SHADE[j as usize], j);
+            if i >= crate::sprites::FIRST_INDEX {
+                assert_eq!(j as usize, i);
+            }
+        }
+        for i in [palette::CLIFF, palette::ROCK, palette::SELECT, palette::SHADE, palette::BUILDING_1] {
+            assert_eq!(SHADE[i as usize], i);
+        }
+    }
+
+    #[test]
+    fn slopes_run_all_the_way_between_the_floors_in_either_direction() {
+        for map in ["'///.", ".///'", "'\n/\n/\n/\n.", ".\n/\n/\n/\n'"] {
+            let g = Ground::new(&Map::parse(map).unwrap());
+            let along = |i| if g.h == 1 { g.height(i, 0, false) } else { g.height(0, i, false) };
+            let mut levels: Vec<i32> = (0..5 * TILE_PX).map(along).collect();
+            if levels[0] == 0 {
+                levels.reverse();
+            }
+            assert_eq!((levels[0], levels[80], levels[159]), (RISE, RISE / 2, 0));
+            assert!(levels.windows(2).all(|v| (0..=1).contains(&(v[0] - v[1]))));
+
+            // A continuous cast should leave no seams across the ramp.
+            let mut fb = Framebuffer::new();
+            fb.px.fill(palette::RAMP);
+            let mask = Mask { top: 0, w: 240, h: 240, z: vec![100; 240 * 240] };
+            g.project(&mut fb, Camera { x: 0, y: 0 }, &mask, -40, -40, RISE / 2);
+            for i in 0..160 {
+                let c = if g.h == 1 { fb.get(i, 0) } else { fb.get(0, i) };
+                assert_eq!(c, SHADE[palette::RAMP as usize]);
+            }
+        }
+    }
+
+    #[test]
+    fn cliff_skips_the_wall_and_catches_only_high_enough_rays() {
+        let g = Ground::new(&Map::parse("'#..\n'#..\n'#..").unwrap());
+        let mut fb = Framebuffer::new();
+        fb.px.fill(palette::LOW);
+        let cam = Camera { x: 0, y: 0 };
+        let mask = Mask { top: 0, w: 70, h: 1, z: vec![10; 70] };
+        g.project(&mut fb, cam, &mask, 2, 3, RISE);
+        let dark = SHADE[palette::LOW as usize];
+        assert_eq!(fb.get(31, 3), dark);
+        assert_eq!(fb.get(32, 3), palette::LOW);
+        assert_eq!(fb.get(63, 56), palette::LOW);
+        assert_eq!(fb.get(64, 56), dark);
+        assert_eq!(fb.get(96, 56), dark);
+        assert_eq!(fb.get(97, 56), palette::LOW);
+        let below = Mask { top: 0, w: 2, h: 1, z: vec![72, 73] };
+        g.project(&mut fb, cam, &below, 45, 63, 0);
+        assert_eq!(fb.get(20, 10), palette::LOW);
+        assert_eq!(fb.get(21, 10), dark);
+        // Flight crosses a cliff smoothly, even though the ground changes abruptly.
+        for x in 1..128 {
+            assert!((g.height(x, 4, true) - g.height(x - 1, 4, true)).abs() <= 1);
+        }
+    }
+
+    #[test]
+    fn casts_follow_the_frame_and_are_cached_only_on_draw() {
+        let set = SpriteSet::shared();
+        let s = set.units.iter().find(|u| u.name == "pterosaur").unwrap();
+        let map = Map::parse(&vec![".".repeat(32); 20].join("\n")).unwrap();
+        let shadows = Shadows::default();
+        let render = |frame: &Frame, cam: Camera| {
+            let pose = Pose {
+                sprite: s, facing: 2, frame, at: (200.0, 422.0), motion: Motion::Flying, jump_height: None,
+            };
+            let mut fb = Framebuffer::new();
+            fb.px.fill(palette::LOW);
+            shadows.draw(&mut fb, set, &map, cam, std::iter::once(pose));
+            fb
+        };
+        let first = &s.fly[2][0];
+        render(first, Camera { x: 800, y: 0 });
+        assert!(shadows.ground.get().is_none());
+        assert!(shadows.masks.borrow().is_empty());
+        let full = render(first, Camera { x: 0, y: 200 });
+        let clipped = render(first, Camera { x: 195, y: 0 });
+        assert_eq!(shadows.masks.borrow().len(), 1);
+        assert!(full.px.iter().any(|&i| i != palette::LOW));
+        for y in 200..VIEW_H as usize {
+            for x in 195..FB_W {
+                assert_eq!(clipped.get(x - 195, y), full.get(x, y - 200));
+            }
+        }
+        assert!(clipped.px[VIEW_H as usize * FB_W..].iter().all(|&i| i == palette::LOW));
+        let flap = render(&s.fly[2][4], Camera { x: 0, y: 200 });
+        assert!(full.px != flap.px);
+        assert_eq!(shadows.masks.borrow().len(), 2);
+    }
+}

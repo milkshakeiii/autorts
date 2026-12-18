@@ -319,6 +319,45 @@ fn workers_used_up_by_their_buildings_leave_no_bodies() {
     assert!(gone >= 1, "a drone became a building");
 }
 
+#[test]
+fn only_visible_living_units_cast_shadows() {
+    let map = vec![".".repeat(32); 16].join("\n");
+    for (kind, sprite) in [("marine", "sauropod"), ("guardian", "pterosaur_air")] {
+        let mut g = game_drawn_as(&map, &[(kind, sprite)]);
+        let id = place(&mut g, 2, kind, 1, (6, 6))[0];
+        let mut art = MatchArt::new(&g);
+        let draw = |g: &Game, art: &MatchArt, player| {
+            let mut fb = Framebuffer::new();
+            fb.px.fill(palette::LOW);
+            art.draw(&mut fb, g, Camera { x: 0, y: 0 }, player, &[]);
+            fb
+        };
+        let shown = draw(&g, &art, Some(2));
+        let f = art.frame(&art.looks[&id]);
+        let (x, y) = art.looks[&id].pos;
+        let right = (x - f.ax).round() as usize + f.w;
+        let bottom = (y - f.ay).round() as usize + f.h;
+        assert!(shown.px.iter().enumerate().any(|(i, &p)| {
+            p != palette::LOW && (i % FB_W >= right || i / FB_W >= bottom)
+        }), "{sprite}");
+        assert!(draw(&g, &art, Some(1)).px.iter().all(|&p| p == palette::LOW));
+        g.world.units[0].hidden = true;
+        assert!(draw(&g, &art, None).px.iter().all(|&p| p == palette::LOW));
+        g.world.units.clear();
+        g.players.iter_mut().find(|p| p.id == 2).unwrap().lost += 1;
+        g.world.tick += 1;
+        art.update(&g);
+        let dead = draw(&g, &art, None);
+        let body = &art.bodies[0];
+        let f = art.body_frame(body);
+        let mut expected = Framebuffer::new();
+        expected.px.fill(palette::LOW);
+        let table = art.kinds[body.kind].table[side(body.owner)];
+        art.blit(&mut expected, f, (x - f.ax).round() as i32, (y - f.ay).round() as i32, table);
+        assert!(dead.px == expected.px);
+    }
+}
+
 /// A frame of a fight shows both sides' units in their team colours, and only what a player
 /// can see under fog.
 #[test]

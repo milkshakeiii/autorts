@@ -15,13 +15,14 @@
 //! tick the hit lands or the shot leaves, and plays faster when the sim plays it faster; it
 //! loops its work while it gathers or builds, facing what it works on; and where it died,
 //! its death plays and it lies a while. Fliers are always in the air (the sim never lands
-//! them), over everything on the ground, with their shadows under them. Projectiles fly from
+//! them), over everything on the ground. Living units cast shadows from the pose being
+//! drawn, along the slopes and across cliffs (shadows). Projectiles fly from
 //! where the art launches them to where the sim aims them, and land in their impacts: a
 //! burst's (the ostrich's pellets) from its two places by turns, each striking somewhere in
 //! its spread, and pairs' (the pterosaur's bolts) from both places at once. A beam (the
 //! raptor's) is laid from where it leaves to its target, held, then fading, as the sim keeps
 //! it. At a flier, a projectile comes down to its body, its impact plays there, and a beam
-//! ends there, though the sim aims them all at its spot on the ground, under its shadow.
+//! ends there, though the sim aims them all at its spot on the ground.
 //! A unit turning into another kind is drawn as the pixel-effect whirl (`transform`), glowing
 //! in its side's team colour, as far through as the sim is; but one turning between its own
 //! ground and flying forms takes off or lands as drawn (Henry, 2026-12-14). Buildings are
@@ -44,7 +45,7 @@ use autorts_sim::map::TILE_PX;
 use autorts_sim::terrain::{Pos, SUB};
 use autorts_sim::world::TICKS_PER_SECOND;
 
-use crate::colors;
+use crate::{colors, shadows};
 use crate::flame::Flame;
 use crate::palette::{self, Index, Palette};
 use crate::present::{FB_W, Framebuffer};
@@ -260,6 +261,7 @@ struct Hit {
 /// and their impacts.
 pub struct MatchArt {
     set: &'static SpriteSet,
+    shadows: shadows::Shadows,
     palette: Palette,
     /// By world unit kind.
     kinds: Vec<KindArt>,
@@ -602,8 +604,10 @@ impl MatchArt {
             kinds.push(KindArt { sprite, air: ck.flies, table, ring: (rx, rx / 2 + 1), body });
         }
         let projectiles = projectiles(set);
+        shadows::set_palette(&mut pal);
         let mut art = MatchArt {
             set,
+            shadows: shadows::Shadows::default(),
             palette: pal,
             kinds,
             tables,
@@ -932,22 +936,39 @@ impl MatchArt {
             .map(|(_, id)| id)
     }
 
+    fn shadow_pose(&self, l: &Look, at: (f32, f32)) -> shadows::Pose<'_> {
+        // The whirl has no single sprite frame. Change silhouettes halfway through.
+        let (kind, facing, frame) = match &l.morph {
+            Some(Morph { into, facing, done, total, how: Change::Whirl(_) }) => {
+                let k = if *done < total.div_ceil(2) { l.kind } else { *into };
+                (k, *facing, rest(self.set, &self.kinds, k, *facing))
+            }
+            Some(m) => (l.kind, m.facing, self.frame(l)),
+            None => (l.kind, l.facing, self.frame(l)),
+        };
+        let k = &self.kinds[kind];
+        let motion = match &l.morph {
+            Some(Morph { how: Change::Flight { .. }, .. }) => shadows::Motion::Landing,
+            _ if k.air => shadows::Motion::Flying,
+            _ => shadows::Motion::Ground,
+        };
+        shadows::Pose { sprite: &self.set.units[k.sprite], facing, frame, at, motion, jump_height: None }
+    }
+
     /// Draws the units, the dead, and the projectiles and their impacts, as a player sees them
-    /// (or everything, with `None`): rings under the selected, fliers' shadows, everything on
+    /// (or everything, with `None`): unit shadows, rings under the selected, everything on
     /// the ground back to front, the fliers over it, then the impacts and the projectiles.
     pub fn draw(&self, fb: &mut Framebuffer, g: &Game, cam: Camera, player: Option<u8>, selected: &[u32]) {
         let clock = self.clock();
         let sees_unit = |u: &autorts_sim::world::Unit| !u.hidden && player.is_none_or(|p| u.owner == p || g.can_see(p, Target::Unit(u.id)));
         let sees = |(x, y): (f32, f32)| player.is_none_or(|p| g.visible(p, (x / TILE_PX as f32) as i32, (y / TILE_PX as f32) as i32));
         let shown: Vec<(&autorts_sim::world::Unit, &Look)> = g.world.units.iter().filter(|u| sees_unit(u)).filter_map(|u| Some((u, self.looks.get(&u.id)?))).collect();
+        let poses = shown.iter().filter(|(u, _)| !g.invisible(u.id)).map(|(u, l)| self.shadow_pose(l, px(u.pos)));
+        self.shadows.draw(fb, self.set, &g.world.map, cam, poses);
         for (u, _) in shown.iter().filter(|(u, _)| selected.contains(&u.id)) {
             let (rx, ry) = self.kinds[u.kind].ring;
             let (x, y) = (u.pos.x / SUB - cam.x, u.pos.y / SUB - cam.y);
             ellipse(fb, x, y - ry + RING_BELOW, rx, ry);
-        }
-        for (u, _) in shown.iter().filter(|(u, _)| self.kinds[u.kind].air) {
-            let r = g.world.kinds[u.kind].radius / SUB;
-            shadow(fb, u.pos.x / SUB - cam.x, u.pos.y / SUB - cam.y, r, r / 3);
         }
         let shots: Vec<(&ShotArt, (f32, f32), f32, &Frame)> = self.shots.values().filter(|a| sees(a.aim) || sees(a.start)).map(|a| {
             let (ground, lift, f) = self.place(a, clock);

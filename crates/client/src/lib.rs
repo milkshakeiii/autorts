@@ -18,6 +18,7 @@ pub mod present;
 pub mod scene;
 pub mod screens;
 pub mod screenshot;
+mod shadows;
 pub mod sprite_demo;
 pub mod sprites;
 pub mod transform;

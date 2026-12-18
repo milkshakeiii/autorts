@@ -6,6 +6,9 @@
 //! Over a map's art (`map_art`) a shadow turns the ground's own color to its shade, and a
 //! cliff tile is a wall only where the art draws one: where lower ground lies south of it.
 //! Round the rest of a plateau the cliff tiles are drawn as its top.
+//!
+//! A matter patch casts the same way from its one picture (Henry, 2026-12-17: "resource
+//! patches could use the same shadow as the units"): `Shadows::draw_standing`.
 
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
@@ -129,6 +132,28 @@ impl Shadows {
             }
         }
     }
+
+    /// The casts of things that stand on the ground with one picture each (the matter
+    /// patches): what a unit standing there in that outline would cast. Each is given by
+    /// its ground point, in world pixels; it stands on the ground just north of it, as a
+    /// patch stands on its tile's bottom line.
+    pub fn draw_standing(&self, fb: &mut Framebuffer, set: &SpriteSet, map: &Map, cam: Camera, f: &Frame, at: impl Iterator<Item = (i32, i32)>) {
+        if f.w == 0 || f.h == 0 {
+            return;
+        }
+        let mut masks = self.masks.borrow_mut();
+        let reach = f.w as i32 + f.h as i32 + 2 * (f.ay.abs() as i32 + RISE);
+        for (x, y) in at {
+            if x + reach < cam.x || x - reach >= cam.x + VIEW_W || y + reach < cam.y || y - reach >= cam.y + VIEW_H {
+                continue;
+            }
+            let ground = self.ground.get_or_init(|| Ground::new(map, self.on_art));
+            // Its circle as a unit's: two thirds as wide as its picture.
+            let mask = masks.entry((f.x, f.y, Motion::Ground)).or_insert_with(|| Mask::of(set, f, f, (f.w as f32 / 3.0).round(), Motion::Ground, 0.0));
+            let left = (x as f32 - f.ax).round() as i32;
+            ground.project(fb, cam, mask, (left, y + mask.top), ground.height(x, y - 1, false), |_, _| true);
+        }
+    }
 }
 
 /// Distance to clear air in thirds of a pixel, with a transparent border. Two sweeps
@@ -164,20 +189,24 @@ struct Mask {
 
 impl Mask {
     fn cast(set: &SpriteSet, p: &Pose) -> Self {
-        let f = p.frame;
-        let stand = p.sprite.stand[p.facing];
-        let base = stand.h as f32 - stand.ay - 1.0;
-        let radius = p.sprite.radius(false) as f32;
         let center = |f: &Frame| f.ay - f.h as f32 * 0.5;
         let flight = &p.sprite.fly[p.facing];
         let mid = flight.iter().map(center).sum::<f32>() / flight.len().max(1) as f32;
+        Self::of(set, p.frame, &p.sprite.stand[p.facing], p.sprite.radius(false) as f32, p.motion, mid)
+    }
+
+    /// The cast of a frame: `stand` is the picture that says where its feet are, `radius`
+    /// its circle's, and `mid` how high its flying loop's pictures sit on average.
+    fn of(set: &SpriteSet, f: &Frame, stand: &Frame, radius: f32, motion: Motion, mid: f32) -> Self {
+        let base = stand.h as f32 - stand.ay - 1.0;
+        let center = |f: &Frame| f.ay - f.h as f32 * 0.5;
         // Don't let the wings changing the crop swing the whole shadow with them.
-        let airborne = match p.motion {
+        let airborne = match motion {
             Motion::Ground => 0.0,
             Motion::Flying => 1.0,
-            Motion::Landing => ((center(f) - center(&stand)) / (mid - center(&stand)).max(1.0)).clamp(0.0, 1.0),
+            Motion::Landing => ((center(f) - center(stand)) / (mid - center(stand)).max(1.0)).clamp(0.0, 1.0),
         };
-        let hover = if p.motion == Motion::Landing { center(f) } else { 0.8 * mid + 0.2 * center(f) };
+        let hover = if motion == Motion::Landing { center(f) } else { 0.8 * mid + 0.2 * center(f) };
         let d = thickness(set, f);
         let stride = f.w + 2;
         // Bound the scratch image by the maximum possible height of this pose. Trim
@@ -513,5 +542,43 @@ mod tests {
         let flap = render(&s.fly[2][4], Camera { x: 0, y: 200 });
         assert!(full.px != flap.px);
         assert_eq!(shadows.masks.borrow().len(), 2);
+    }
+
+    #[test]
+    fn a_matter_patch_casts_down_and_right_of_where_it_stands() {
+        let set = SpriteSet::shared();
+        let f = set.prop("patch").unwrap();
+        // Low ground, with a plateau from the ninth column on.
+        let map = Map::parse(&vec![format!("{}#{}", ".".repeat(8), "'".repeat(11)); 12].join("\n")).unwrap();
+        let shadows = Shadows::default();
+        let cast = |at: (i32, i32), cam: Camera| {
+            let mut fb = Framebuffer::new();
+            fb.px.fill(palette::LOW);
+            shadows.draw_standing(&mut fb, set, &map, cam, f, std::iter::once(at));
+            let dark = SHADE[palette::LOW as usize];
+            assert!(fb.px.iter().all(|&p| p == palette::LOW || p == dark));
+            (0..FB_W * VIEW_H as usize).filter(|&i| fb.px[i] == dark).map(|i| ((i % FB_W) as i32 + cam.x, (i / FB_W) as i32 + cam.y)).collect::<Vec<_>>()
+        };
+        // Out of the view nothing is drawn, or worked out.
+        assert!(cast((112, 160), Camera { x: 2000, y: 0 }).is_empty());
+        assert!(shadows.masks.borrow().is_empty());
+        // On open ground: from the picture's foot, out past its right side and below the
+        // line it stands on, no further than the sun would throw its top corner.
+        let (x, y) = (112, 160);
+        let open = cast((x, y), Camera { x: 0, y: 0 });
+        let (left, top) = ((x as f32 - f.ax).round() as i32, (y as f32 - f.ay).round() as i32);
+        let (far_x, far_y) = ((DX * f.h as f32).ceil() as i32, ((DY - 1.0) * f.h as f32).ceil() as i32);
+        assert!(open.len() > 200, "{}", open.len());
+        assert!(open.iter().all(|&(px, py)| px >= left && px <= left + f.w as i32 + far_x && py > top && py <= y + far_y));
+        assert!(open.iter().any(|&(px, _)| px > left + f.w as i32 + 5));
+        assert!(open.iter().any(|&(_, py)| py > y + 5));
+        // The same wherever the camera is.
+        let moved = cast((x, y), Camera { x: 37, y: 91 });
+        assert_eq!(moved, open.iter().copied().filter(|&(px, py)| px >= 37 && py >= 91).collect::<Vec<_>>());
+        // One standing below the plateau's wall loses what the wall takes.
+        let walled = cast((240, 160), Camera { x: 0, y: 0 });
+        assert!(!walled.is_empty() && walled.len() < open.len());
+        assert!(walled.iter().all(|&(px, _)| px < 8 * TILE_PX));
+        assert_eq!(shadows.masks.borrow().len(), 1);
     }
 }

@@ -20,9 +20,10 @@ use crate::palette::{self, Palette};
 use crate::play::{Key, NEWEST_BOT, Play, SPEEDS};
 use crate::present::Framebuffer;
 use crate::screens::{Choices, Menu, Next, Notes};
+use crate::shadows::Shadows;
 use crate::sprite_demo::SpriteDemo;
 use crate::unit_art::MatchArt;
-use crate::view::{Camera, draw_frame_on, draw_match};
+use crate::view::{Camera, draw_frame, draw_frame_on, draw_match};
 
 thread_local! {
     static FOG: std::cell::RefCell<Option<u8>> = const { std::cell::RefCell::new(None) };
@@ -34,10 +35,16 @@ pub fn set_fog(player: Option<u8>) {
     FOG.with(|f| *f.borrow_mut() = player);
 }
 
+/// A map's art, and the shadows cast on it.
+pub struct Painted {
+    art: std::sync::Arc<MapArt>,
+    shadows: Shadows,
+}
+
 pub enum Scene {
     /// Stage 2's demo: groups of both factions wandering the map. With no groups,
     /// just a map, drawn as its art if it has any.
-    Movement { world: Box<World>, groups: Vec<DemoGroup>, rng: Rng, art: Option<std::sync::Arc<MapArt>> },
+    Movement { world: Box<World>, groups: Vec<DemoGroup>, rng: Rng, art: Option<Painted> },
     /// Stage 3's demo: the two scripted openings building their economies.
     Economy { game: Box<Game>, openings: Vec<Opening>, art: Box<MatchArt> },
     /// Stage 4's fights, one at a time (see `autorts_sim::fights`).
@@ -152,7 +159,7 @@ impl Scene {
 
     /// A map with nothing on it.
     pub fn map_only(world: World) -> Scene {
-        let art = MapArt::of(&world.map);
+        let art = MapArt::of(&world.map).map(|art| Painted { art, shadows: Shadows::on(true) });
         Scene::Movement { world: Box::new(world), groups: Vec::new(), rng: Rng::new(7), art }
     }
 
@@ -430,7 +437,7 @@ impl Scene {
             Scene::Watch(w) => w.art.palette(),
             Scene::Economy { art, .. } | Scene::Fight { art, .. } => art.palette(),
             // A map by itself, on its art: the art's colours, and the sprites' for its patches.
-            Scene::Movement { art: Some(a), .. } => {
+            Scene::Movement { art: Some(Painted { art: a, .. }), .. } => {
                 let mut pal = Palette::debug();
                 crate::sprites::SpriteSet::shared().set_palette(&mut pal);
                 a.set_palette(&mut pal);
@@ -472,7 +479,8 @@ impl Scene {
                 draw_match(fb, &w.run.game, cam, FOG.with(|f| *f.borrow()), &w.art, &[]);
                 w.draw_bar(fb);
             }
-            Scene::Movement { world, art, .. } => draw_frame_on(fb, world, None, cam, art.as_deref()),
+            Scene::Movement { world, art: Some(p), .. } => draw_frame_on(fb, world, None, cam, &p.art, &p.shadows),
+            Scene::Movement { world, art: None, .. } => draw_frame(fb, world, None, cam),
         }
     }
 

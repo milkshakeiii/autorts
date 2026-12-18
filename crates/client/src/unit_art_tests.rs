@@ -903,10 +903,17 @@ fn a_match_is_drawn_on_its_maps_art() {
     let patch = g.nodes.iter().position(|n| n.resource == Resource::Matter).unwrap();
     let (tx, ty, ..) = g.nodes[patch].rect;
     let cam = Camera { x: (tx * TILE_PX - 400).max(0), y: (ty * TILE_PX - 200).max(0) };
+    // It casts a shadow as a unit does, dry or not: the ground in shade past its right side,
+    // the art's colour still under it. (No unit is near enough to cast there.)
+    let (px, py) = (tx * TILE_PX, ty * TILE_PX);
+    assert!(g.world.units.iter().all(|u| (u.pos.x / SUB - px).abs() > 120 || (u.pos.y / SUB - py).abs() > 120));
     let shot = |g: &Game| {
         let mut fb = Framebuffer::new();
         crate::view::draw_match(&mut fb, g, cam, None, &art, &[]);
-        let (sx, sy) = ((tx * TILE_PX - cam.x) as usize, (ty * TILE_PX - cam.y) as usize);
+        let (sx, sy) = ((px - cam.x) as usize, (py - cam.y) as usize);
+        let cast: Vec<usize> = (sy..sy + 48).flat_map(|y| (sx + 32..sx + 64).map(move |x| y * FB_W + x)).filter(|&i| fb.px[i] == palette::GROUND_SHADE).collect();
+        assert!(cast.len() > 60, "{}", cast.len());
+        assert!(cast.iter().all(|&i| fb.ground[i] == ground.at(cam.x as usize + i % FB_W, cam.y as usize + i / FB_W)));
         (0..32).flat_map(|r| fb.px[(sy + r) * FB_W + sx..(sy + r) * FB_W + sx + 32].to_vec()).collect::<Vec<Index>>()
     };
     let dry = shot(&g);
@@ -936,7 +943,10 @@ fn a_match_is_drawn_on_its_maps_art() {
                 assert!(p != palette::GROUND || c == own);
             } else if g.explored(1, tx, ty) {
                 remembered += 1;
-                assert_eq!((p, c), (palette::GROUND, own + palette::GROUND_FOG), "tile {tx}, {ty}");
+                // (A patch's shadow is remembered with the ground it falls on.)
+                let by_patch = g.nodes.iter().any(|n| n.resource == Resource::Matter && (0..=1).contains(&(tx - n.rect.0)) && (0..=1).contains(&(ty - n.rect.1)));
+                assert!(p == palette::GROUND || (by_patch && p == palette::GROUND_SHADE), "tile {tx}, {ty}");
+                assert_eq!(c, own + palette::GROUND_FOG, "tile {tx}, {ty}");
                 let (lit, dark) = (pal.shown(p, own), pal.shown(p, c));
                 assert!((0..3).all(|k| (dark >> (8 * k)) & 255 <= (lit >> (8 * k)) & 255) && dark != lit);
             } else {

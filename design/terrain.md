@@ -96,9 +96,10 @@ Henry: "we should get the full terrain art working in the gmae". How it is wired
   - The nearest of the map's 64 colours was measured first: on plateau tops it was off by ΔE 7 to 9, so the dimmed colour itself is shown.
   - Heights follow the tiles: a plateau top is 36 px up (`FH`), and a cliff tile counts as plateau top unless low ground lies straight south of it, which is where the picture draws a face.
   - A shadow that falls inside a cliff's painted shadow darkens it twice.
+  - **A matter patch casts one too** (Henry, 2026-12-17: "resource patches could use the same shadow as the units"). It is the units' cast, made from the patch's one picture as if a unit of that outline stood on the tile (`Shadows::draw_standing`): the same sun, the same tint, the same drop over a plateau's edge. It reaches about 10 px past the picture's right side and 9 px below its foot, and stays with the ground a player remembers.
 - **Which tileset.** Each map has its own (*Claude's picks*): demo, mesa, fords and canyon prehistoric; back-door, two-fronts and causeways moon. The start screen's TERRAIN row, or `--terrain own|moon|prehistoric|plain`, puts every map in one tileset, or back on the flat tiles.
 - **Over the picture:**
-  - a matter patch is the sprites' crystal outcrop (`patch`), one on each matter tile, greyed once it has run dry;
+  - a matter patch is the sprites' crystal outcrop (`patch`), one on each matter tile, over the shadow it casts, greyed once it has run dry;
   - energy nodes and buildings are still blocks;
   - a base spot or a start has a dotted outline in the ground's shade.
 - **Fog.** Ground a player has seen and can't see now is the map's colour half as bright and a third of the way to grey (`GROUND_FOG`), where the flat tiles blacked every other pixel. Anything else there (a remembered building, a patch) is still blacked every other pixel, and ground never seen is black. It is still cut along the tiles' lines.
@@ -108,7 +109,7 @@ Henry: "we should get the full terrain art working in the gmae". How it is wired
   - [`in_game_canyon_moon.png`](../art-tests/terrain/previews/in_game_canyon_moon.png): units above and below a south face;
   - [`in_game_demo_moon.png`](../art-tests/terrain/previews/in_game_demo_moon.png), [`in_game_mesa.png`](../art-tests/terrain/previews/in_game_mesa.png): matches;
   - [`in_game_fog.png`](../art-tests/terrain/previews/in_game_fog.png): a player's fog.
-- **Tests:** `map_art.rs` (every map has both pictures, each its map's size in 64 colours; the view is the picture's pixels), `a_match_is_drawn_on_its_maps_art` in `unit_art_tests.rs`, and the start screen's row in `play.rs`.
+- **Tests:** `map_art.rs` (every map has both pictures, each its map's size in 64 colours; the view is the picture's pixels), `a_match_is_drawn_on_its_maps_art` in `unit_art_tests.rs`, a patch's shadow in `shadows.rs`, and the start screen's row in `play.rs`.
 
 ## What's in git
 

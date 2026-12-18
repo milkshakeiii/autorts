@@ -12,6 +12,7 @@ use crate::font::{ADVANCE, text, text_shadowed, text_width};
 use crate::map_art::MapArt;
 use crate::palette::{self, Index};
 use crate::present::{FB_H, FB_W, Framebuffer};
+use crate::shadows::Shadows;
 use crate::unit_art::MatchArt;
 
 /// Height of the bottom panel, in logical pixels.
@@ -183,25 +184,32 @@ fn draw_on_art(fb: &mut Framebuffer, map: &Map, cam: Camera, (tx0, ty0, tx1, ty1
 }
 
 /// The matter patches of a map shown by itself, over its art: each an outcrop standing
-/// on its tile's bottom edge, in the sprites' colors as drawn.
-pub fn draw_patches(fb: &mut Framebuffer, map: &Map, cam: Camera) {
+/// on its tile's bottom edge, in the sprites' colors as drawn, over the shadows they cast.
+fn draw_patches(fb: &mut Framebuffer, map: &Map, cam: Camera, shadows: &Shadows) {
     let set = crate::sprites::SpriteSet::shared();
     let Some(f) = set.prop("patch") else { return };
-    let tx0 = (cam.x / TILE_PX).max(0) as usize;
+    // A patch's shadow reaches into the view from a tile or two outside it.
+    let tx0 = (cam.x / TILE_PX - 2).max(0) as usize;
     let tx1 = (((cam.x + VIEW_W) / TILE_PX) as usize + 1).min(map.width());
-    for ty in (cam.y / TILE_PX).max(0) as usize..(((cam.y + VIEW_H) / TILE_PX) as usize + 2).min(map.height()) {
-        for tx in tx0..tx1 {
-            if map.tile(tx, ty) == Tile::Matter {
-                let (x, y) = patch_at(f, tx as i32, ty as i32);
-                set.draw(fb, f, x - cam.x, y - cam.y, VIEW_H);
-            }
-        }
+    let ty0 = (cam.y / TILE_PX - 2).max(0) as usize;
+    let ty1 = (((cam.y + VIEW_H) / TILE_PX) as usize + 2).min(map.height());
+    let tiles = || (ty0..ty1).flat_map(|ty| (tx0..tx1).map(move |tx| (tx as i32, ty as i32))).filter(|&(tx, ty)| map.tile(tx as usize, ty as usize) == Tile::Matter);
+    shadows.draw_standing(fb, set, map, cam, f, tiles().map(|(tx, ty)| patch_foot(tx, ty)));
+    for (tx, ty) in tiles() {
+        let (x, y) = patch_at(f, tx, ty);
+        set.draw(fb, f, x - cam.x, y - cam.y, VIEW_H);
     }
+}
+
+/// Where a matter patch stands, in world pixels: the middle of its tile's bottom edge.
+pub fn patch_foot(tx: i32, ty: i32) -> (i32, i32) {
+    (tx * TILE_PX + TILE_PX / 2, (ty + 1) * TILE_PX)
 }
 
 /// Where a matter patch's picture goes, in world pixels: standing on its tile's bottom edge.
 pub fn patch_at(f: &crate::sprites::Frame, tx: i32, ty: i32) -> (i32, i32) {
-    (((tx * TILE_PX + TILE_PX / 2) as f32 - f.ax).round() as i32, (((ty + 1) * TILE_PX) as f32 - f.ay).round() as i32)
+    let (x, y) = patch_foot(tx, ty);
+    ((x as f32 - f.ax).round() as i32, (y as f32 - f.ay).round() as i32)
 }
 
 /// Walls, where high ground meets low ground with no ramp or cliff row between (a
@@ -462,21 +470,26 @@ fn draw_minimap_buildings(fb: &mut Framebuffer, game: &Game) {
 /// Draws a whole frame, the units as circles. With a game, buildings, loads, health bars and
 /// the HUD too.
 pub fn draw_frame(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: Camera) {
-    draw_frame_on(fb, world, game, cam, None);
+    draw_frame_with(fb, world, game, cam, None, |fb| draw_circles(fb, world, game, cam));
 }
 
-/// The same, on the map's art if it has any.
-pub fn draw_frame_on(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: Camera, art: Option<&MapArt>) {
-    draw_frame_with(fb, world, game, cam, art, |fb| {
-        if art.is_some_and(|a| a.fits(&world.map)) {
-            draw_patches(fb, &world.map, cam);
+/// The same, on the map's art, with its matter patches and the shadows they cast.
+pub(crate) fn draw_frame_on(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: Camera, art: &MapArt, shadows: &Shadows) {
+    draw_frame_with(fb, world, game, cam, Some(art), |fb| {
+        if art.fits(&world.map) {
+            draw_patches(fb, &world.map, cam, shadows);
         }
-        draw_units(fb, world, cam);
-        if let Some(g) = game {
-            draw_carried(fb, g, cam);
-            draw_combat(fb, g, cam, None);
-        }
+        draw_circles(fb, world, game, cam);
     });
+}
+
+/// The units as circles and, with a game, what they carry and their fights.
+fn draw_circles(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: Camera) {
+    draw_units(fb, world, cam);
+    if let Some(g) = game {
+        draw_carried(fb, g, cam);
+        draw_combat(fb, g, cam, None);
+    }
 }
 
 /// Draws a whole frame of a match, its units as their sprites (`unit_art`): as a player sees

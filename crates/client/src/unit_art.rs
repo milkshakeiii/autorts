@@ -664,17 +664,18 @@ impl MatchArt {
     }
 
     /// Over the map's art, the matter patches: each an outcrop standing on its tile's bottom
-    /// edge, a dry one greyed. (Without art they're the map's flat tiles.)
+    /// edge, a dry one greyed, over the shadows they cast as the units do. (Without art
+    /// they're the map's flat tiles.)
     pub fn draw_patches(&self, fb: &mut Framebuffer, g: &Game, cam: Camera) {
         let (Some(_), Some(f)) = (&self.ground, self.set.prop("patch")) else { return };
-        for n in g.nodes.iter().filter(|n| n.resource == Resource::Matter) {
+        let tiles = || g.nodes.iter().filter(|n| n.resource == Resource::Matter).flat_map(|n| {
             let (x, y, w, h) = n.rect;
-            for ty in y..y + h {
-                for tx in x..x + w {
-                    let (left, top) = crate::view::patch_at(f, tx, ty);
-                    self.blit(fb, f, left - cam.x, top - cam.y, self.patch[(n.remaining_milli == 0) as usize]);
-                }
-            }
+            (y..y + h).flat_map(move |ty| (x..x + w).map(move |tx| (tx, ty, n.remaining_milli == 0)))
+        });
+        self.shadows.draw_standing(fb, self.set, &g.world.map, cam, f, tiles().map(|(tx, ty, _)| crate::view::patch_foot(tx, ty)));
+        for (tx, ty, dry) in tiles() {
+            let (left, top) = crate::view::patch_at(f, tx, ty);
+            self.blit(fb, f, left - cam.x, top - cam.y, self.patch[dry as usize]);
         }
     }
 

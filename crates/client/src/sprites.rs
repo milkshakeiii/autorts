@@ -7,6 +7,8 @@
 //! measured, and `design/sprite-format.md` for the colour regions a player colours
 //! (`Region`, `Paint`) and the icons.
 
+use autorts_sim::world::TICKS_PER_SECOND;
+
 use crate::colors;
 use crate::palette::{Index, Palette};
 use crate::present::{FB_W, Framebuffer};
@@ -19,6 +21,18 @@ pub const FACINGS: [&str; 8] = ["S", "SE", "E", "NE", "N", "NW", "W", "SW"];
 
 const TEST_TXT: &str = include_str!("../assets/test-sprites/sprites.txt");
 const TEST_PNG: &[u8] = include_bytes!("../assets/test-sprites/atlas.png");
+
+/// During the last half-second, dissolve a body with a 4x4 Bayer pattern. Use coordinates
+/// within the frame so each pixel stays gone as the camera moves.
+pub(crate) fn body_fade(ticks_left: u64) -> Option<impl Fn(usize, usize) -> bool> {
+    const TICKS: u64 = TICKS_PER_SECOND as u64 / 2;
+    const BAYER: [[u64; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+    if ticks_left >= TICKS {
+        return None;
+    }
+    let level = (16 * ticks_left).div_ceil(TICKS);
+    Some(move |x: usize, y: usize| BAYER[y % 4][x % 4] < level)
+}
 
 /// Where a frame's feet are, from its ground point, in pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -579,6 +593,14 @@ impl SpriteSet {
     /// Draws a frame as `draw` does, in a side's colors (`set_paint`): 0 the first side, 1 the
     /// second.
     pub fn draw_side(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, clip_h: i32, side: usize) {
+        self.draw_side_where(fb, f, (left, top), clip_h, side, |_, _| true);
+    }
+
+    /// As `draw_side`, keeping only the specified pixels within the frame.
+    pub(crate) fn draw_side_where(
+        &self, fb: &mut Framebuffer, f: &Frame, (left, top): (i32, i32), clip_h: i32, side: usize,
+        keep: impl Fn(usize, usize) -> bool,
+    ) {
         for r in 0..f.h as i32 {
             let sy = top + r;
             if sy < 0 || sy >= clip_h {
@@ -588,7 +610,7 @@ impl SpriteSet {
             let row = sy as usize * FB_W;
             for (c, &i) in src.iter().enumerate() {
                 let sx = left + c as i32;
-                if i != 0 && sx >= 0 && (sx as usize) < FB_W {
+                if i != 0 && sx >= 0 && (sx as usize) < FB_W && keep(c, r as usize) {
                     fb.px[row + sx as usize] = if side == 1 { self.twin_of[i as usize] } else { i };
                 }
             }
@@ -599,6 +621,23 @@ impl SpriteSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn body_fade_only_removes_pixels() {
+        let duration = TICKS_PER_SECOND as u64 / 2;
+        assert!(body_fade(duration).is_none());
+        let mut visible = [true; 16];
+        for left in (0..duration).rev() {
+            let keep = body_fade(left).unwrap();
+            for (p, shown) in visible.iter_mut().enumerate() {
+                let next = keep(p % 4, p / 4);
+                assert!(!next || *shown);
+                *shown = next;
+            }
+            let count = visible.iter().filter(|&&v| v).count();
+            assert_eq!(count as u64, (16 * left).div_ceil(duration));
+        }
+    }
 
     #[test]
     fn robot_forms_keep_their_approved_loops_and_glow() {

@@ -49,7 +49,7 @@ use crate::{colors, shadows};
 use crate::flame::Flame;
 use crate::palette::{self, Index, Palette};
 use crate::present::{FB_W, Framebuffer};
-use crate::sprites::{FIRST_INDEX, Frame, Part, SpriteSet, UnitSprites};
+use crate::sprites::{FIRST_INDEX, Frame, Part, SpriteSet, UnitSprites, body_fade};
 use crate::transform::{self, Pixel};
 use crate::view::{Camera, VIEW_H, VIEW_W};
 
@@ -205,6 +205,7 @@ struct Body {
     pos: (f32, f32),
     facing: usize,
     died: u64,
+    remove_at: u64,
 }
 
 /// A projectile in the air, as drawn.
@@ -757,15 +758,15 @@ impl MatchArt {
                     break;
                 }
                 died -= 1;
-                self.bodies.push(Body { kind: l.kind, owner: l.owner, pos: l.pos, facing: l.facing, died: clock });
+                let s = &set.units[self.kinds[l.kind].sprite];
+                let len = s.death[l.facing].len().max(s.air_death[l.facing].len()) as u64;
+                let remove_at = clock + len * TICKS_PER_SECOND as u64 / ACT_FPS + BODY_LIES;
+                self.bodies.push(Body {
+                    kind: l.kind, owner: l.owner, pos: l.pos, facing: l.facing, died: clock, remove_at,
+                });
             }
         }
-        let kinds = &self.kinds;
-        self.bodies.retain(|b| {
-            let s = &set.units[kinds[b.kind].sprite];
-            let len = s.death[b.facing].len().max(s.air_death[b.facing].len()) as u64;
-            clock - b.died < len * TICKS_PER_SECOND as u64 / ACT_FPS + BODY_LIES
-        });
+        self.bodies.retain(|b| clock < b.remove_at);
         self.update_shots(g);
     }
 
@@ -1002,7 +1003,9 @@ impl MatchArt {
                 Drawn::Body(b) => (b.pos, self.body_frame(b), self.kinds[b.kind].table[side(b.owner)], false),
             };
             let (left, top) = ((pos.0 - f.ax).round() as i32 - cam.x, (pos.1 - f.ay).round() as i32 - cam.y);
-            if faint {
+            if let Drawn::Body(b) = d && let Some(keep) = body_fade(b.remove_at - clock) {
+                self.blit_where(fb, f, left, top, table, keep);
+            } else if faint {
                 self.blit_faint(fb, f, left, top, table);
             } else {
                 self.blit(fb, f, left, top, table);
@@ -1130,10 +1133,15 @@ impl MatchArt {
 
     /// Draws a frame as `blit` does, every other pixel: faintly.
     fn blit_faint(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, table: usize) {
-        self.blit_where(fb, f, left, top, table, |x, y| (x + y) % 2 == 0);
+        // The cloak's checkerboard stays aligned with the screen.
+        let parity = (left + top).rem_euclid(2) as usize;
+        self.blit_where(fb, f, left, top, table, |x, y| (x + y) % 2 == parity);
     }
 
-    fn blit_where(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, table: usize, keep: impl Fn(i32, i32) -> bool) {
+    fn blit_where(
+        &self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, table: usize,
+        keep: impl Fn(usize, usize) -> bool,
+    ) {
         if left >= VIEW_W || top >= VIEW_H || left + f.w as i32 <= 0 || top + f.h as i32 <= 0 {
             return;
         }
@@ -1150,7 +1158,7 @@ impl MatchArt {
                     continue;
                 }
                 let i = self.set.pixel(f, c, r);
-                if i != 0 && keep(sx, sy) {
+                if i != 0 && keep(c, r) {
                     fb.px[row + sx as usize] = t[i as usize];
                 }
             }

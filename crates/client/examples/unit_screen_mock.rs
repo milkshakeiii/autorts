@@ -11,8 +11,9 @@
 //! stats, the rows the army-building screen shows for it. With HOVER, a sprite's name, the
 //! sprite picker is open over the yard with the pointer on that sprite. The picker lists every
 //! form the sprites' manifests give, so a new sprite shows up in it with no list to keep (Henry,
-//! 2026-12-18: the sprites will keep coming). The about line is the faction file's socket's;
-//! the points lines and the team screen's lines are typed in, as the army-building screen
+//! 2026-12-18: the sprites will keep coming). Its text is icons, numbers and a word or two
+//! (Henry, 2026-12-18: "most game developers just use icons and numbers, or at most a couple
+//! words"). The points and the team screen's lines are typed in, as the army-building screen
 //! showed them for the Hydralisk in design/mockups/unit-screen-zerg.toml (Brood War's Zerg with
 //! its Hydralisk drawn as the raptor, in jade and steel, the team orange), which made
 //! design/mockups/unit-screen.png at 56 ticks, and unit-screen-picker.png at 56 ticks hovering
@@ -295,22 +296,13 @@ fn left_column(
         let (fw, fh) = (fr.w as i32 * s, fr.h as i32 * s);
         blit(fb, set, fr, (x + (side - fw) / 2, y + (side - fh) / 2), s, (x + 1, y + 1, side - 2, side - 2));
     }
+    // No name: what it portrays is the player's to decide (Henry, 2026-12-18). Its set, its
+    // circle's radius, BIG if it's big, and a wing if it has a flying form.
     let tx = x + side + 6;
-    // No name: what it portrays is the player's to decide (Henry, 2026-12-18).
-    let facts = [
-        (format!("{} SET", set_name(sets, &form.name)), palette::TEXT_DIM),
-        (String::new(), palette::TEXT_DIM),
-        (format!("RADIUS {} PX", form.radius), palette::MATTER),
-        (bigness(form).to_string(), palette::MATTER),
-        ("FLYING FORM:".to_string(), palette::TEXT_DIM),
-        (if form.twin.is_some() { "YES" } else { "NONE" }.to_string(), palette::TEXT_DIM),
-    ];
-    for (i, (l, c)) in facts.iter().enumerate() {
-        text(fb, tx, y + 4 + i as i32 * 11, l, *c);
-    }
+    text(fb, tx, y + 4, set_name(sets, &form.name), palette::TEXT_DIM);
+    form_marks(fb, tx, y + 18, form);
     y += side + 4;
-    let label = if open { "CHANGE SPRITE  (OPEN)" } else { "CHANGE SPRITE..." };
-    button(fb, x, y, LEFT_W - 8, label, if open { palette::BAR_WORK } else { palette::TEXT_DIM });
+    button(fb, x, y, LEFT_W - 8, "CHANGE SPRITE", if open { palette::BAR_WORK } else { palette::TEXT_DIM });
     y += 22;
     let chosen = |name: Option<&str>| name.and_then(|n| colors::SKINS.iter().position(|s| s.0 == n));
     let team = f.faction.team_color.as_deref().and_then(|n| colors::TEAM.iter().position(|t| t.0 == n));
@@ -325,8 +317,6 @@ fn left_column(
         swatches(fb, x + 88, y, which, is_team);
         y += 16;
     }
-    text(fb, x + 2, y, "TEAM COLOR IS THE WHOLE TEAM'S.", palette::TEXT_DIM);
-    y += 13;
     y += 4;
     header(fb, 0, y, LEFT_W, "SET ON THE TEAM SCREEN");
     y += 14;
@@ -404,40 +394,57 @@ fn picker(fb: &mut Framebuffer, set: &SpriteSet, u: &autorts_sim::data::Unit, se
     fb.fill_rect(sx, gy, 5, sh, palette::BAR_BACK);
     let shown = (COLS * SHOWN_ROWS) as f64 / list.len().max(1) as f64;
     fb.fill_rect(sx, gy, 5, (sh as f64 * shown.min(1.0)) as i32, palette::PANEL_LIGHT);
-    // Its foot: the pointed-at sprite, against the one it's drawn as now.
-    let fy = y0 + h - 44;
+    // Its foot: the current sprite's marks, and the pointed-at one's.
+    let fy = y0 + h - 22;
     fb.fill_rect(x0 + 1, fy, w - 2, 1, palette::PANEL_DARK);
     if let Some(p) = list.iter().find(|f| f.name == hover) {
-        let (r, now) = (p.radius, cur.radius);
-        let line = format!("RADIUS {r} PX (NOW {now}), {} (NOW {})", bigness(p), bigness(cur));
-        text(fb, x0 + 8, fy + 7, &line, palette::MATTER);
-        let twin = if p.twin.is_some() { "A FLYING FORM" } else { "NO FLYING FORM" };
-        text(fb, x0 + 8, fy + 18, &format!("{} SET, {twin}", set_name(sets, &p.name)), palette::TEXT_DIM);
-        text(fb, x0 + 8, fy + 29, "CLICK TO USE IT: THE YARD STARTS AGAIN WITH IT.", palette::TEXT_DIM);
+        let end = form_marks(fb, x0 + 8, fy + 8, cur);
+        text(fb, end + 6, fy + 8, ">", palette::WHITE);
+        form_marks(fb, end + 18, fy + 8, p);
     }
+}
+
+/// A form's marks, left to right from a point: a ring and its circle's radius, BIG if it's big,
+/// and a wing if it has a flying form. Gives where they end.
+fn form_marks(fb: &mut Framebuffer, x: i32, y: i32, form: &autorts_sim::art::Form) -> i32 {
+    // The ring: 7 px across.
+    for (dx, dy) in [(2, 0), (3, 0), (4, 0), (1, 1), (5, 1), (0, 2), (6, 2), (0, 3), (6, 3), (0, 4), (6, 4)]
+        .into_iter()
+        .chain([(1, 5), (5, 5), (2, 6), (3, 6), (4, 6)])
+    {
+        fb.set(x + dx, y + dy, palette::MATTER);
+    }
+    let r = form.radius.to_string();
+    text(fb, x + 10, y, &r, palette::MATTER);
+    let mut end = x + 10 + text_width(&r);
+    if bigness(form) == "BIG" {
+        text(fb, end + 6, y, "BIG", palette::MATTER);
+        end += 6 + text_width("BIG");
+    }
+    if form.twin.is_some() {
+        // The wing: 9 px across.
+        let rows = ["X.......X", "XX.....XX", ".XXX.XXX.", "...XXX...", "....X...."];
+        for (dy, row) in rows.iter().enumerate() {
+            for (dx, c) in row.chars().enumerate() {
+                if c == 'X' {
+                    fb.set(end + 6 + dx as i32, y + 1 + dy as i32, palette::TEXT_DIM);
+                }
+            }
+        }
+        end += 6 + 9;
+    }
+    end
 }
 
 fn right_column(fb: &mut Framebuffer, f: &Faction, u: &autorts_sim::data::Unit) {
     let x = RIGHT_X + 6;
     let mut y = TOP_H + 4;
-    text(fb, x, y, "UNIT: A SOCKET", palette::TEXT_DIM);
-    y += 12;
     let max = u.socket.as_ref().and_then(|s| s.max).unwrap_or(0.0);
     text_scaled(fb, x, y, "7", palette::BAR_BUILD, 2);
     text(fb, x + 18, y + 4, &format!("OF {max:.0} POINTS"), palette::TEXT_DIM);
     fb.fill_rect(x, y + 18, 160, 4, palette::BAR_BACK);
     fb.fill_rect(x, y + 18, (160.0 * 7.0 / max.max(1.0)) as i32, 4, palette::BAR_BUILD);
     y += 28;
-    let about = u.socket.as_ref().map(|s| s.about.clone()).unwrap_or_default();
-    for l in autorts_client::blueprint::wrap(&about.to_uppercase(), (RIGHT_W - 12) / ADVANCE) {
-        text(fb, x, y, &l, palette::WHITE);
-        y += 10;
-    }
-    y += 2;
-    text(fb, x, y, "RAW 31 = COMBAT 31 + ABILITIES 0", palette::WHITE);
-    y += 10;
-    text(fb, x, y, "MINIMUM COST 31 MATTER + 0 ENERGY", palette::WHITE);
-    y += 14;
     // The rows the army-building screen shows for it, but the sprite's (on the left).
     let v = Value::try_from(u).expect("the unit as a value");
     let units: Vec<(String, String)> = f.units.iter().map(|u| (u.id.clone(), u.name.clone())).collect();
@@ -517,8 +524,6 @@ fn unit_bar(fb: &mut Framebuffer, u: &autorts_sim::data::Unit, hp: f64) {
     text(fb, x, y + 24, &format!("HP {hp:.0}/{:.0}", u.health), palette::TEXT_DIM);
     fb.fill_rect(x + 70, y + 25, 90, 5, palette::BAR_BACK);
     fb.fill_rect(x + 70, y + 25, (90.0 * hp / u.health.max(1.0)) as i32, 5, palette::HP_GOOD);
-    text(fb, x, y + 36, "THE YARD'S ENEMIES HOLD,", palette::TEXT_DIM);
-    text(fb, x, y + 46, "AND FIGHT WHAT COMES NEAR.", palette::TEXT_DIM);
     let card = [
         ("MOVE", 'M'),
         ("ATTACK", 'A'),

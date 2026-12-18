@@ -927,25 +927,20 @@ impl Editor {
         if matches!(n, Node::Research(_)) { 18 } else { PREVIEW + 6 }
     }
 
-    /// The lines under the points: what its socket is for, then where the
-    /// points come from.
+    /// The lines under the points: an empty socket's needs, then the item's. No sentences
+    /// (Henry, 2026-12-18: "most game developers just use icons and numbers, or at most a couple
+    /// words"; "Cut them there too, yes"): the template's about line and where the points come
+    /// from are gone.
     fn head_lines(&self, n: &Node) -> Vec<(String, Index)> {
         let mut out = Vec::new();
-        if let Some(s) = self.socket(n) {
-            if s.empty {
-                let needs = templates::needs(&self.faction, n);
-                let line = if needs.is_empty() {
-                    "EMPTY, SO NOT IN THE TEAM. FILL IT IN TO MAKE IT WHAT YOU WANT.".to_string()
-                } else {
-                    format!("EMPTY. FILL IN {} FIRST.", needs.iter().map(|m| self.name(m)).collect::<Vec<_>>().join(", "))
-                };
+        if let Some(s) = self.socket(n)
+            && s.empty
+        {
+            let needs = templates::needs(&self.faction, n);
+            if !needs.is_empty() {
+                let line = format!("NEEDS {}", needs.iter().map(|m| self.name(m)).collect::<Vec<_>>().join(", "));
                 out.extend(wrap(&line, (PANEL_W - 12) / ADVANCE).into_iter().map(|l| (l, palette::BAR_BUILD)));
             }
-            out.extend(wrap(&s.about.to_uppercase(), (PANEL_W - 12) / ADVANCE).into_iter().map(|l| (l, palette::WHITE)));
-            if s.max.is_none() {
-                out.push(("ITS POINTS COUNT IN WHAT IT COMES FROM.".into(), palette::TEXT_DIM));
-            }
-            out.push((String::new(), palette::TEXT_DIM));
         }
         out.extend(self.item_lines(n));
         out
@@ -979,53 +974,19 @@ impl Editor {
         pal
     }
 
-    /// The lines under an item's points: where they come from, and what breaks
-    /// a rule.
+    /// The lines under an item's points: what breaks a rule.
     fn item_lines(&self, n: &Node) -> Vec<(String, Index)> {
         if self.is_empty(n) {
             return Vec::new();
         }
+        // A form or a summoned unit.
         let Some(it) = self.item(n) else {
-            return vec![("NO POINTS OF ITS OWN: A FORM OR A SUMMONED UNIT".into(), palette::TEXT_DIM)];
+            return vec![("NO POINTS".into(), palette::TEXT_DIM)];
         };
         let chars = (PANEL_W - 12) / ADVANCE;
         let mut out = Vec::new();
-        let mut add = |s: String, c: Index| out.extend(wrap(&s, chars).into_iter().map(|l| (l, c)));
-        if it.kind == Kind::Research {
-            add(format!("RAW {:.0}: WHAT IT ADDS TO {} UNIT{}", it.raw, it.touched.len(), if it.touched.len() == 1 { "" } else { "S" }), palette::WHITE);
-        } else {
-            add(format!("RAW {:.0} = COMBAT {:.0} + ABILITIES {:.0} + ROLES {:.0}", it.raw, it.combat, it.abilities, it.roles), palette::WHITE);
-        }
-        let d = &it.discount;
-        add(format!("MINIMUM COST {:.0} MATTER + {:.0} ENERGY", d.min_matter, d.min_energy), palette::WHITE);
-        // A paid transform's cost includes what it comes from.
-        if let Node::Unit(id) = n
-            && let Some(u) = self.faction.unit(id)
-            && u.cost != it.cost
-        {
-            add(format!("WITH WHAT IT TURNS FROM, IT COSTS {} MATTER + {} ENERGY IN {:.0}S", it.cost.matter, it.cost.energy, it.time), palette::WHITE);
-        }
-        // A building's build time is its HP: its time discount is for HP above
-        // its minimum.
-        let time = if it.kind == Kind::Building { "HP" } else { "TIME" };
-        add(format!("DISCOUNTS: COST X{:.2}, SUPPLY X{:.2}, {time} X{:.2}, TECH DEPTH {} X{:.2}", d.parts[0], d.parts[1], d.parts[2], it.depth, d.parts[3]), palette::TEXT_DIM);
-        // In play at the start: a cost on the team, not on the item.
-        let start = match n {
-            Node::Unit(id) => self.faction.unit(id).map_or(0, |u| u.start_count),
-            Node::Building(id) => self.faction.building(id).map_or(0, |b| b.start_count),
-            Node::Research(_) => 0,
-        };
-        // Socket mode has no team cost: the copies in play at the start count
-        // in their own socket instead (Henry, 2026-12-09).
-        if start > 0 && self.sockets() {
-            let each = 100.0 * self.levers.start_share;
-            add(format!("{:.0} ITSELF, +{:.0} FOR THE {start} IN PLAY AT START ({each:.0}% OF ITS RAW {:.0} EACH)", it.points, it.starting, it.raw), palette::WHITE);
-        } else if start > 0 {
-            let adds = self.levers.start_per_resource * start as f64 * it.cost.total() as f64;
-            add(format!("{start} IN PLAY AT START ADD {adds:.0} TO THE TEAM COST"), palette::WHITE);
-        }
         for f in it.flags.iter().filter(|f| f.breaks_rule()) {
-            add(flag_text(f), palette::HP_LOW);
+            out.extend(wrap(&flag_text(f), chars).into_iter().map(|l| (l, palette::HP_LOW)));
         }
         out
     }
@@ -1928,14 +1889,7 @@ impl Editor {
         text(fb, x, y, &self.faction.faction.name.to_uppercase(), palette::WHITE);
         y += 12;
         text_scaled(fb, x, y, &format!("TEAM COST {:.0}", self.report.team.round() + 0.0), palette::BAR_BUILD, 2);
-        y += 18;
-        text(fb, x, y, &format!("= ITEMS {:.0} + IN PLAY AT START {:.0}", self.report.team_items, self.report.team_start), palette::WHITE);
-        y += 12;
-        for l in wrap("EVERY ITEM'S POINTS, BIGGEST FIRST. EACH COUNTS 2/3 OF THE ONE BEFORE.", (PANEL_W - 12) / ADVANCE) {
-            text(fb, x, y, &l, palette::TEXT_DIM);
-            y += 10;
-        }
-        y += 2;
+        y += 20;
         let ranked = self.report.ranked(&self.levers);
         let show = if self.problems.is_empty() { 22 } else { 12 };
         for (it, weight) in ranked.iter().take(show) {
@@ -1965,8 +1919,8 @@ impl Editor {
         }
     }
 
-    /// With nothing selected, a template's faction: what the template is, and
-    /// how full each socket is.
+    /// With nothing selected, a template's faction: its name, and how full each socket is. No
+    /// sentences (Henry, 2026-12-18, of the template's description: "Cut it too").
     fn draw_socket_overview(&self, fb: &mut Framebuffer) {
         let x = PANEL_X + 6;
         let mut y = TOP_H + 6;
@@ -1977,13 +1931,6 @@ impl Editor {
         if template != self.faction.faction.name {
             text(fb, x, y, &clip(&format!("IN THE SHAPE OF {}", template.to_uppercase()), chars), palette::TEXT_DIM);
             y += 12;
-        }
-        if let Some(about) = &self.faction.faction.template_about {
-            for l in wrap(&about.to_uppercase(), chars) {
-                text(fb, x, y, &l, palette::WHITE);
-                y += 10;
-            }
-            y += 4;
         }
         let all = templates::sockets(&self.faction);
         let (mut used, mut room, mut filled) = (0.0, 0.0, 0);
@@ -2003,22 +1950,12 @@ impl Editor {
         }
         text_scaled(fb, x, y, &format!("{filled} OF {}", all.len()), palette::BAR_BUILD, 2);
         y += 16;
-        text(fb, x, y, "SOCKETS FILLED IN", palette::TEXT_DIM);
+        text(fb, x, y, "SOCKETS", palette::TEXT_DIM);
         y += 10;
-        text(fb, x, y, &format!("{used:.0} POINTS IN THEM, OF {room:.0} ALLOWED"), palette::TEXT_DIM);
+        text(fb, x, y, &format!("{used:.0} OF {room:.0} POINTS"), palette::TEXT_DIM);
         y += 10;
         socket_bar(fb, x, y, PANEL_W - 14, 4, used, room);
-        y += 10;
-        let how = if filled == 0 {
-            "EACH RECTANGLE IS A SOCKET, EMPTY FOR NOW: ITS WIRES, AND HOW MANY START, STAY. FILL IN THOSE MARKED +, STARTING WITH WHAT STARTS IN PLAY: CLICK ONE, THEN FILL IN."
-        } else {
-            "EACH RECTANGLE IS A SOCKET: ITS WIRES, AND HOW MANY START, STAY. ONLY THE FILLED ONES ARE IN THE TEAM. THOSE MARKED + CAN BE FILLED IN NOW."
-        };
-        for l in wrap(how, chars) {
-            text(fb, x, y, &l, palette::TEXT_DIM);
-            y += 10;
-        }
-        y += 4;
+        y += 14;
         // The filled ones, biggest first, then the empty ones that can be
         // filled now, then the rest.
         rows.sort_by(|a, b| b.1.is_some().cmp(&a.1.is_some()).then(b.3.cmp(&a.3)).then(b.2.total_cmp(&a.2)).then(a.0.cmp(&b.0)));
@@ -2038,7 +1975,7 @@ impl Editor {
             y += 10;
         }
         if !self.problems.is_empty() && y < H - 20 {
-            text(fb, x, y + 4, &format!("{} PROBLEMS: SEE THE RED", self.problems.len()), palette::HP_LOW);
+            text(fb, x, y + 4, &format!("{} PROBLEMS", self.problems.len()), palette::HP_LOW);
         }
     }
 
@@ -2234,7 +2171,9 @@ impl Editor {
                 let s = if editing(path) { self.edit_text() } else { value.to_uppercase() };
                 box_(fb, &s, palette::WHITE, editing(path));
             }
-            Field::Choice { options, current, .. } => box_(fb, &fields::option_label(&options[*current], &names), palette::MATTER, false),
+            Field::Choice { path, options, current } => {
+                box_(fb, &fields::choice_label(path, options, *current, &names), palette::MATTER, false)
+            }
             Field::Toggle { on, .. } | Field::Member { on, .. } => box_(fb, if *on { "YES" } else { "NO" }, if *on { palette::BAR_WORK } else { palette::TEXT_DIM }, false),
             _ => {}
         }

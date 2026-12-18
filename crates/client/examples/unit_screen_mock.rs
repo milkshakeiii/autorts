@@ -13,9 +13,10 @@
 //! form the sprites' manifests give, so a new sprite shows up in it with no list to keep (Henry,
 //! 2026-12-18: the sprites will keep coming). Its text is icons, numbers and a word or two
 //! (Henry, 2026-12-18: "most game developers just use icons and numbers, or at most a couple
-//! words"). The points and the team screen's lines are typed in, as the army-building screen
-//! showed them for the Hydralisk in design/mockups/unit-screen-zerg.toml (Brood War's Zerg with
-//! its Hydralisk drawn as the raptor, in jade and steel, the team orange), which made
+//! words"). The points are the game's (points::report, as the army-building screen counts them);
+//! the team screen's lines are typed in, as the army-building screen showed them for the
+//! Hydralisk in design/mockups/unit-screen-zerg.toml (Brood War's Zerg with its Hydralisk drawn
+//! as the raptor, in jade and steel, the team orange), which made
 //! design/mockups/unit-screen.png at 56 ticks, and unit-screen-picker.png at 56 ticks hovering
 //! on the triceratops. The yard's enemies are Brood War's Terran.
 
@@ -31,8 +32,9 @@ use autorts_client::sprites::{Frame, Paint, SpriteSet};
 use autorts_client::unit_art::MatchArt;
 use autorts_client::view::{Camera, VIEW_H, draw_match};
 use autorts_sim::combat::Target;
-use autorts_sim::data::{Faction, TERRAN_TOML};
+use autorts_sim::data::{Faction, RULES_TOML, Rules, TERRAN_TOML};
 use autorts_sim::game::Game;
+use autorts_sim::points::{Kind, Levers, report};
 use autorts_sim::terrain::{Pos, SUB, TILE};
 use toml::Value;
 
@@ -93,7 +95,7 @@ fn main() {
     top_bar(&mut fb, &faction, &unit);
     left_column(&mut fb, set, &faction, &unit, &sets, hover.is_some());
     if let Some(h) = hover {
-        picker(&mut fb, set, &unit, &sets, h);
+        picker(&mut fb, set, &faction, &unit, &sets, h);
     }
     right_column(&mut fb, &faction, &unit);
     // The yard: a match, drawn as the game draws one, pasted into the middle.
@@ -188,11 +190,6 @@ fn blit(fb: &mut Framebuffer, set: &SpriteSet, f: &Frame, (x, y): (i32, i32), sc
             }
         }
     }
-}
-
-/// A form's size, by the game's one size rule (Lockdown's "big").
-fn bigness(form: &autorts_sim::art::Form) -> &'static str {
-    if form.radius as i32 >= autorts_sim::art::BIG_RADIUS { "BIG" } else { "NOT BIG" }
 }
 
 fn dotted_circle(fb: &mut Framebuffer, cx: i32, cy: i32, r: i32, c: Index) {
@@ -300,7 +297,7 @@ fn left_column(
     // circle's radius, BIG if it's big, and a wing if it has a flying form.
     let tx = x + side + 6;
     text(fb, tx, y + 4, set_name(sets, &form.name), palette::TEXT_DIM);
-    form_marks(fb, tx, y + 18, form);
+    text(fb, tx, y + 18, &format!("RADIUS {}", form.radius), palette::MATTER);
     y += side + 4;
     button(fb, x, y, LEFT_W - 8, "CHANGE SPRITE", if open { palette::BAR_WORK } else { palette::TEXT_DIM });
     y += 22;
@@ -354,7 +351,10 @@ fn field(fb: &mut Framebuffer, x: i32, y: i32, w: i32, label: &str, value: &str)
 /// The sprite picker, open over the yard: every form that moves as the unit does, from the
 /// sprites' manifests, by set, without names; two filters narrow it, and it scrolls. The pointer
 /// is on `hover`, whose facts show at its foot beside the current sprite's.
-fn picker(fb: &mut Framebuffer, set: &SpriteSet, u: &autorts_sim::data::Unit, sets: &[(String, String)], hover: &str) {
+fn picker(
+    fb: &mut Framebuffer, set: &SpriteSet, f: &Faction, u: &autorts_sim::data::Unit, sets: &[(String, String)],
+    hover: &str,
+) {
     let (x0, y0, w, h) = (PK_X, PK_Y, PK_W, PK_H);
     fb.fill_rect(x0, y0, w, h, palette::PANEL);
     fb.rect_outline(x0 - 1, y0 - 1, w + 2, h + 2, palette::BLACK);
@@ -394,56 +394,53 @@ fn picker(fb: &mut Framebuffer, set: &SpriteSet, u: &autorts_sim::data::Unit, se
     fb.fill_rect(sx, gy, 5, sh, palette::BAR_BACK);
     let shown = (COLS * SHOWN_ROWS) as f64 / list.len().max(1) as f64;
     fb.fill_rect(sx, gy, 5, (sh as f64 * shown.min(1.0)) as i32, palette::PANEL_LIGHT);
-    // Its foot: the current sprite's marks, and the pointed-at one's.
+    // Its foot: the pointed-at sprite's radius and what it would change, in the radius and in the
+    // unit's points; a rise green, a fall red (Henry, 2026-12-18: "RADIUS 29 (+17), PTS -12").
     let fy = y0 + h - 22;
     fb.fill_rect(x0 + 1, fy, w - 2, 1, palette::PANEL_DARK);
     if let Some(p) = list.iter().find(|f| f.name == hover) {
-        let end = form_marks(fb, x0 + 8, fy + 8, cur);
-        text(fb, end + 6, fy + 8, ">", palette::WHITE);
-        form_marks(fb, end + 18, fy + 8, p);
+        let dr = p.radius as i32 - cur.radius as i32;
+        let dp = points(f, u, &p.name).round() as i32 - points(f, u, &u.sprite).round() as i32;
+        let mut x = x0 + 8;
+        let mut put = |s: &str, c: Index| {
+            text(fb, x, fy + 8, s, c);
+            x += text_width(s);
+        };
+        put(&format!("RADIUS {} (", p.radius), palette::WHITE);
+        put(&format!("{dr:+}"), change_color(dr));
+        put("), PTS ", palette::WHITE);
+        put(&format!("{dp:+}"), change_color(dp));
     }
 }
 
-/// A form's marks, left to right from a point: a ring and its circle's radius, BIG if it's big,
-/// and a wing if it has a flying form. Gives where they end.
-fn form_marks(fb: &mut Framebuffer, x: i32, y: i32, form: &autorts_sim::art::Form) -> i32 {
-    // The ring: 7 px across.
-    for (dx, dy) in [(2, 0), (3, 0), (4, 0), (1, 1), (5, 1), (0, 2), (6, 2), (0, 3), (6, 3), (0, 4), (6, 4)]
-        .into_iter()
-        .chain([(1, 5), (5, 5), (2, 6), (3, 6), (4, 6)])
-    {
-        fb.set(x + dx, y + dy, palette::MATTER);
+fn change_color(d: i32) -> Index {
+    match d.signum() {
+        1 => palette::HP_GOOD,
+        -1 => palette::HP_LOW,
+        _ => palette::WHITE,
     }
-    let r = form.radius.to_string();
-    text(fb, x + 10, y, &r, palette::MATTER);
-    let mut end = x + 10 + text_width(&r);
-    if bigness(form) == "BIG" {
-        text(fb, end + 6, y, "BIG", palette::MATTER);
-        end += 6 + text_width("BIG");
+}
+
+/// What a unit counts for in its socket drawn as a sprite, as the army-building screen counts it.
+fn points(f: &Faction, u: &autorts_sim::data::Unit, sprite: &str) -> f64 {
+    let mut f = f.clone();
+    if let Some(x) = f.units.iter_mut().find(|x| x.id == u.id) {
+        x.sprite = sprite.to_string();
     }
-    if form.twin.is_some() {
-        // The wing: 9 px across.
-        let rows = ["X.......X", "XX.....XX", ".XXX.XXX.", "...XXX...", "....X...."];
-        for (dy, row) in rows.iter().enumerate() {
-            for (dx, c) in row.chars().enumerate() {
-                if c == 'X' {
-                    fb.set(end + 6 + dx as i32, y + 1 + dy as i32, palette::TEXT_DIM);
-                }
-            }
-        }
-        end += 6 + 9;
-    }
-    end
+    let rules = Rules::parse(RULES_TOML).expect("the rules");
+    report(&Levers::standard(), &f, &rules).item(Kind::Unit, &u.id).map_or(0.0, |i| i.socket_points())
 }
 
 fn right_column(fb: &mut Framebuffer, f: &Faction, u: &autorts_sim::data::Unit) {
     let x = RIGHT_X + 6;
     let mut y = TOP_H + 4;
     let max = u.socket.as_ref().and_then(|s| s.max).unwrap_or(0.0);
-    text_scaled(fb, x, y, "7", palette::BAR_BUILD, 2);
-    text(fb, x + 18, y + 4, &format!("OF {max:.0} POINTS"), palette::TEXT_DIM);
+    let now = points(f, u, &u.sprite);
+    let pts = format!("{now:.0}");
+    text_scaled(fb, x, y, &pts, palette::BAR_BUILD, 2);
+    text(fb, x + text_width(&pts) * 2 + 6, y + 4, &format!("OF {max:.0} POINTS"), palette::TEXT_DIM);
     fb.fill_rect(x, y + 18, 160, 4, palette::BAR_BACK);
-    fb.fill_rect(x, y + 18, (160.0 * 7.0 / max.max(1.0)) as i32, 4, palette::BAR_BUILD);
+    fb.fill_rect(x, y + 18, (160.0 * now / max.max(1.0)) as i32, 4, palette::BAR_BUILD);
     y += 28;
     // The rows the army-building screen shows for it, but the sprite's (on the left).
     let v = Value::try_from(u).expect("the unit as a value");

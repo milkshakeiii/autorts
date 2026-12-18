@@ -365,7 +365,7 @@ fn workers_used_up_by_their_buildings_leave_no_bodies() {
 }
 
 #[test]
-fn only_visible_living_units_cast_shadows() {
+fn shadows_follow_visibility_in_life_and_death() {
     let map = vec![".".repeat(32); 16].join("\n");
     for (kind, sprite) in [("marine", "sauropod"), ("guardian", "pterosaur_air")] {
         let mut g = game_drawn_as(&map, &[(kind, sprite)]);
@@ -388,6 +388,7 @@ fn only_visible_living_units_cast_shadows() {
         assert!(draw(&g, &art, Some(1)).px.iter().all(|&p| p == palette::LOW));
         g.world.units[0].hidden = true;
         assert!(draw(&g, &art, None).px.iter().all(|&p| p == palette::LOW));
+        g.world.units[0].hidden = false;
         g.world.units.clear();
         g.players.iter_mut().find(|p| p.id == 2).unwrap().lost += 1;
         g.world.tick += 1;
@@ -399,7 +400,61 @@ fn only_visible_living_units_cast_shadows() {
         expected.px.fill(palette::LOW);
         let table = art.kinds[body.kind].table[side(body.owner)];
         art.blit(&mut expected, f, (x - f.ax).round() as i32, (y - f.ay).round() as i32, table);
-        assert!(dead.px == expected.px);
+        assert!(dead.px != expected.px, "the first death pose casts a shadow for {sprite}");
+        assert!(draw(&g, &art, Some(1)).px.iter().all(|&p| p == palette::LOW));
+    }
+}
+
+#[test]
+fn death_shadows_follow_the_raptor_and_disappear_with_the_sprite() {
+    let map = vec![".".repeat(32); 16].join("\n");
+    // The pterosaur ends clear facing south and with a few visible pixels facing east.
+    for (sprite, facing) in [
+        ("raptor", 2), ("treefrog_air", 2), ("pterosaur_air", 0), ("pterosaur_air", 2), ("robot2_air", 2),
+    ] {
+        let kind = if sprite == "raptor" { "marine" } else { "guardian" };
+        let mut g = game_drawn_as(&map, &[(kind, sprite)]);
+        let id = place(&mut g, 1, kind, 1, (8, 6))[0];
+        let mut art = MatchArt::new(&g);
+        art.looks.get_mut(&id).unwrap().facing = facing;
+        g.world.units.clear();
+        g.players.iter_mut().find(|p| p.id == 1).unwrap().lost += 1;
+        g.world.tick += 1;
+        art.update(&g);
+        let b = &art.bodies[0];
+        let (x, y) = b.pos;
+        let end = b.remove_at;
+        let set = art.set;
+        let k = &art.kinds[b.kind];
+        let s = &set.units[k.sprite];
+        let last = (if k.air { &s.air_death[facing] } else { &s.death[facing] }).last().unwrap();
+        let mut draw = |tick| {
+            g.world.tick = tick + 1;
+            art.update(&g);
+            let mut fb = Framebuffer::new();
+            fb.px.fill(palette::LOW);
+            art.draw(&mut fb, &g, Camera { x: 0, y: 0 }, None, &[]);
+            fb
+        };
+        let first = draw(0);
+        let full = draw(end - TICKS_PER_SECOND as u64 / 2);
+        assert!(first.px.iter().any(|&i| i != palette::LOW));
+        let half = draw(end - TICKS_PER_SECOND as u64 / 4);
+        assert!(draw(end).px.iter().all(|&i| i == palette::LOW));
+        if set.outline(last).is_empty() {
+            assert!(full.px.iter().all(|&p| p == palette::LOW), "{sprite} leaves no shadow in midair");
+            continue;
+        }
+        let left = (x - last.ax).round() as usize;
+        let top = (y - last.ay).round() as usize;
+        // The strip below the sprite has only shadow. It changes with the pose.
+        let strip = (top + last.h) * FB_W;
+        assert!(full.px[strip..].iter().any(|&i| i != palette::LOW));
+        assert!(full.px[strip..] != first.px[strip..]);
+        for (i, &p) in full.px.iter().enumerate() {
+            let keep = (i % FB_W + i / FB_W) % 2 == (left + top) % 2;
+            assert_eq!(half.px[i], if keep { p } else { palette::LOW });
+        }
     }
 }
 

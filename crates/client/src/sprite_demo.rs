@@ -1422,6 +1422,7 @@ impl SpriteDemo {
         };
         shadows::Pose {
             sprite: self.sprite(i), facing: l.facing, frame: self.frame(i), at: px(u.pos), motion, jump_height,
+            ticks_left: l.dead.map(|age| (BODY_LIES - age) as u64),
         }
     }
 
@@ -1431,7 +1432,7 @@ impl SpriteDemo {
         let shown = |i: usize| self.looks[i].dead.is_none_or(|t| t < BODY_LIES);
         let mut order: Vec<usize> = (0..units.len()).filter(|&i| shown(i)).collect();
         order.sort_by_key(|&i| (self.looks[i].dead.is_none(), units[i].pos.y, units[i].id));
-        let poses = order.iter().copied().filter(|&i| self.looks[i].dead.is_none()).map(|i| self.shadow_pose(i));
+        let poses = order.iter().map(|&i| self.shadow_pose(i));
         self.shadows.draw(fb, &self.sprites, &self.world.map, cam, poses);
         for &i in &order {
             if self.selected.contains(&units[i].id) {

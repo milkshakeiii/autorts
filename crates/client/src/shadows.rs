@@ -11,7 +11,7 @@ use autorts_sim::terrain;
 
 use crate::palette::{self, Index, Palette};
 use crate::present::{FB_W, Framebuffer};
-use crate::sprites::{Frame, SpriteSet, UnitSprites};
+use crate::sprites::{Frame, SpriteSet, UnitSprites, body_fade};
 use crate::view::{Camera, VIEW_H, VIEW_W};
 
 const DX: f32 = 0.6873502;
@@ -67,6 +67,8 @@ pub(crate) struct Pose<'a> {
     pub at: (f32, f32),
     pub motion: Motion,
     pub jump_height: Option<i32>,
+    /// For a body, the same countdown used to dissolve its last frame.
+    pub ticks_left: Option<u64>,
 }
 
 #[derive(Default)]
@@ -97,7 +99,15 @@ impl Shadows {
             let mask = masks.entry((f.x, f.y, pose.motion)).or_insert_with(|| Mask::cast(set, &pose));
             let height = pose.jump_height.unwrap_or_else(|| ground.height(x, y, pose.motion == Motion::Flying));
             let left = (pose.at.0 - f.ax).round() as i32;
-            ground.project(fb, cam, mask, left, y + mask.top, height);
+            let at = (left, y + mask.top);
+            if let Some(keep) = pose.ticks_left.and_then(body_fade) {
+                // Use the body's grid even where the shadow bends along a ramp. A hole
+                // in the dissolving sprite should reveal the ground through both layers.
+                let top = (pose.at.1 - f.ay).round() as i32;
+                ground.project(fb, cam, mask, at, height, |x, y| keep((x - left) as usize, (y - top) as usize));
+            } else {
+                ground.project(fb, cam, mask, at, height, |_, _| true);
+            }
         }
     }
 }
@@ -308,7 +318,10 @@ impl Ground {
         height
     }
 
-    fn project(&self, fb: &mut Framebuffer, cam: Camera, mask: &Mask, left: i32, top: i32, height: i32) {
+    fn project(
+        &self, fb: &mut Framebuffer, cam: Camera, mask: &Mask, (left, top): (i32, i32), height: i32,
+        keep: impl Fn(i32, i32) -> bool,
+    ) {
         let shift = |drop: i32| ((DX * drop as f32).round() as i32, (DY * drop as f32).round() as i32);
         let (near_x, near_y) = shift(height - RISE);
         let (far_x, far_y) = shift(height);
@@ -345,8 +358,9 @@ impl Ground {
                     for y in t..b {
                         let src = ((y - y0) * mask.w + l - x0) as usize;
                         let dst = (y - cam.y) as usize * FB_W + (l - cam.x) as usize;
-                        for (pixel, &z) in fb.px[dst..dst + n].iter_mut().zip(&mask.z[src..src + n]) {
-                            if z > min_z {
+                        let row = fb.px[dst..dst + n].iter_mut().zip(&mask.z[src..src + n]);
+                        for (x, (pixel, &z)) in (l..r).zip(row) {
+                            if z > min_z && keep(x, y) {
                                 *pixel = SHADE[*pixel as usize];
                             }
                         }
@@ -361,6 +375,7 @@ impl Ground {
                             let (u, v) = (x - left - dx, y - top - dy);
                             if (0..mask.w).contains(&u) && (0..mask.h).contains(&v)
                                 && mask.z[(v * mask.w + u) as usize] as i32 > (-2 * drop).max(0)
+                                && keep(x, y)
                             {
                                 let pixel = &mut fb.px[row + (x - cam.x) as usize];
                                 *pixel = SHADE[*pixel as usize];
@@ -409,7 +424,7 @@ mod tests {
             let mut fb = Framebuffer::new();
             fb.px.fill(palette::RAMP);
             let mask = Mask { top: 0, w: 240, h: 240, z: vec![100; 240 * 240] };
-            g.project(&mut fb, Camera { x: 0, y: 0 }, &mask, -40, -40, RISE / 2);
+            g.project(&mut fb, Camera { x: 0, y: 0 }, &mask, (-40, -40), RISE / 2, |_, _| true);
             for i in 0..160 {
                 let c = if g.h == 1 { fb.get(i, 0) } else { fb.get(0, i) };
                 assert_eq!(c, SHADE[palette::RAMP as usize]);
@@ -424,7 +439,7 @@ mod tests {
         fb.px.fill(palette::LOW);
         let cam = Camera { x: 0, y: 0 };
         let mask = Mask { top: 0, w: 70, h: 1, z: vec![10; 70] };
-        g.project(&mut fb, cam, &mask, 2, 3, RISE);
+        g.project(&mut fb, cam, &mask, (2, 3), RISE, |_, _| true);
         let dark = SHADE[palette::LOW as usize];
         assert_eq!(fb.get(31, 3), dark);
         assert_eq!(fb.get(32, 3), palette::LOW);
@@ -433,7 +448,7 @@ mod tests {
         assert_eq!(fb.get(96, 56), dark);
         assert_eq!(fb.get(97, 56), palette::LOW);
         let below = Mask { top: 0, w: 2, h: 1, z: vec![72, 73] };
-        g.project(&mut fb, cam, &below, 45, 63, 0);
+        g.project(&mut fb, cam, &below, (45, 63), 0, |_, _| true);
         assert_eq!(fb.get(20, 10), palette::LOW);
         assert_eq!(fb.get(21, 10), dark);
         // Flight crosses a cliff smoothly, even though the ground changes abruptly.
@@ -450,7 +465,8 @@ mod tests {
         let shadows = Shadows::default();
         let render = |frame: &Frame, cam: Camera| {
             let pose = Pose {
-                sprite: s, facing: 2, frame, at: (200.0, 422.0), motion: Motion::Flying, jump_height: None,
+                sprite: s, facing: 2, frame, at: (200.0, 422.0), motion: Motion::Flying,
+                jump_height: None, ticks_left: None,
             };
             let mut fb = Framebuffer::new();
             fb.px.fill(palette::LOW);

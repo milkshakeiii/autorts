@@ -15,7 +15,7 @@
 //! tick the hit lands or the shot leaves, and plays faster when the sim plays it faster; it
 //! loops its work while it gathers or builds, facing what it works on; and where it died,
 //! its death plays and it lies a while. Fliers are always in the air (the sim never lands
-//! them), over everything on the ground. Living units cast shadows from the pose being
+//! them), over everything on the ground. Units cast shadows from the pose being
 //! drawn, along the slopes and across cliffs (shadows). Projectiles fly from
 //! where the art launches them to where the sim aims them, and land in their impacts: a
 //! burst's (the ostrich's pellets) from its two places by turns, each striking somewhere in
@@ -953,7 +953,9 @@ impl MatchArt {
             _ if k.air => shadows::Motion::Flying,
             _ => shadows::Motion::Ground,
         };
-        shadows::Pose { sprite: &self.set.units[k.sprite], facing, frame, at, motion, jump_height: None }
+        shadows::Pose {
+            sprite: &self.set.units[k.sprite], facing, frame, at, motion, jump_height: None, ticks_left: None,
+        }
     }
 
     /// Draws the units, the dead, and the projectiles and their impacts, as a player sees them
@@ -965,7 +967,16 @@ impl MatchArt {
         let sees = |(x, y): (f32, f32)| player.is_none_or(|p| g.visible(p, (x / TILE_PX as f32) as i32, (y / TILE_PX as f32) as i32));
         let shown: Vec<(&autorts_sim::world::Unit, &Look)> = g.world.units.iter().filter(|u| sees_unit(u)).filter_map(|u| Some((u, self.looks.get(&u.id)?))).collect();
         let poses = shown.iter().filter(|(u, _)| !g.invisible(u.id)).map(|(u, l)| self.shadow_pose(l, px(u.pos)));
-        self.shadows.draw(fb, self.set, &g.world.map, cam, poses);
+        let bodies = self.bodies.iter().filter(|b| sees(b.pos));
+        let fallen = bodies.clone().map(|b| {
+            let k = &self.kinds[b.kind];
+            let motion = if k.air { shadows::Motion::Flying } else { shadows::Motion::Ground };
+            shadows::Pose {
+                sprite: &self.set.units[k.sprite], facing: b.facing, frame: self.body_frame(b), at: b.pos, motion,
+                jump_height: None, ticks_left: Some(b.remove_at - clock),
+            }
+        });
+        self.shadows.draw(fb, self.set, &g.world.map, cam, poses.chain(fallen));
         for (u, _) in shown.iter().filter(|(u, _)| selected.contains(&u.id)) {
             let (rx, ry) = self.kinds[u.kind].ring;
             let (x, y) = (u.pos.x / SUB - cam.x, u.pos.y / SUB - cam.y);
@@ -985,7 +996,7 @@ impl MatchArt {
             Body(&'a Body),
         }
         let mut list: Vec<(i64, Drawn)> = shown.iter().map(|&(u, l)| ((self.kinds[u.kind].air as i64) << 40 | (u.pos.y as i64 + (1 << 30)), Drawn::Unit(u, l))).collect();
-        list.extend(self.bodies.iter().filter(|b| sees(b.pos)).map(|b| (i64::MIN, Drawn::Body(b))));
+        list.extend(bodies.map(|b| (i64::MIN, Drawn::Body(b))));
         list.sort_by_key(|(d, _)| *d);
         for (_, d) in &list {
             if let Drawn::Unit(u, Look { morph: Some(m @ Morph { how: Change::Whirl(pairs), .. }), .. }) = d

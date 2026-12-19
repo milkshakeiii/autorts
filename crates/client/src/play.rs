@@ -50,7 +50,7 @@ const BUTTON_H: i32 = 32;
 const CARD_X: i32 = VIEW_W - 6 - CARD_COLS * BUTTON_W - (CARD_COLS - 1) * 4;
 const CARD_Y: i32 = VIEW_H + 8;
 /// The top bar, over the map.
-const BAR_H: i32 = 12;
+pub const BAR_H: i32 = 12;
 /// Where the selection's details go, between the minimap and the card.
 const INFO_X: i32 = MINIMAP_X + 96 + 12;
 
@@ -302,6 +302,9 @@ pub struct Play {
     pub manual: bool,
     /// The order the next click on the map aims, under manual control.
     aiming: Option<Aim>,
+    /// A campaign level's rules (`autorts_sim::campaign`), ticked before each tick of the
+    /// game: its waves, lives, hero levels and gates, and whether it's won or lost.
+    pub script: Option<autorts_sim::campaign::Script>,
 }
 
 /// What a yard does before each tick of its game.
@@ -561,7 +564,31 @@ impl Play {
             hook: None,
             manual: false,
             aiming: None,
+            script: None,
         }
+    }
+
+    /// A campaign level, set up, with its bots. It isn't recorded anywhere. The hero and
+    /// the fliers are the player's to order by hand; where there are only buildings to
+    /// choose from (lanes), they start selected.
+    pub fn level(run: autorts_sim::campaign::Run, bots: Vec<autorts_bot::Bot>) -> Play {
+        let me = autorts_sim::campaign::ME;
+        let recorder = Recorder::new(Setup::new([0, 1], ["idle", "idle"], 0, 0), vec![me], crate::BUILD, None);
+        let mut p = Play::with_game(run.game, bots, recorder, me);
+        p.manual = run.script.level.manual();
+        if run.script.level.genre == autorts_sim::campaign::Genre::Lanes {
+            p.selection = Selection::Buildings(p.game.buildings.iter().filter(|b| b.owner == me).map(|b| b.id).collect());
+        } else if p.manual {
+            p.selection = Selection::Units(p.game.world.units.iter().filter(|u| u.owner == me).map(|u| u.id).collect());
+        }
+        p.script = Some(run.script);
+        p
+    }
+
+    /// Whether the whole field shows, with no fog: a yard, and a level whose enemy a script
+    /// sends in.
+    fn unfogged(&self) -> bool {
+        self.yard || self.script.as_ref().is_some_and(|s| s.level.scripted())
     }
 
     /// The same match on one of the game's maps, by name. (But a map to try,
@@ -655,11 +682,24 @@ impl Play {
     }
 
     pub fn start_camera(&self) -> Camera {
+        // (A level may start the player with no building: on what's theirs then.)
+        if self.script.is_some() {
+            let at = autorts_sim::campaign::core(&self.game, self.me);
+            let at = self.game.world.units.iter().find(|u| u.owner == self.me && self.manual).map_or(at, |u| u.pos);
+            let mut cam = Camera { x: 0, y: 0 };
+            cam.center_on(at.x / SUB, at.y / SUB, &self.game.world.map);
+            return cam;
+        }
         Camera::at_start(&self.game.world.map, self.me)
     }
 
     fn say(&mut self, msg: impl Into<String>) {
         self.message = Some((msg.into(), 3 * 24));
+    }
+
+    /// What was last said, while it shows.
+    pub fn message_text(&self) -> Option<&str> {
+        self.message.as_ref().map(|m| m.0.as_str())
     }
 
     fn refused(&mut self, r: Refused) {
@@ -688,13 +728,16 @@ impl Play {
             if let Some(h) = &mut self.hook {
                 h(&mut self.game);
             }
+            if let Some(s) = &mut self.script {
+                s.tick(&mut self.game);
+            }
             autorts_bot::matches::step(&mut self.game, &mut self.bots);
         }
         self.art.update(&self.game);
         // A kind of enemy unit seen for the first time is announced; its numbers
         // are in the list from then on.
         let known = self.enemy_sheets().len();
-        if self.yard || self.enemy_open {
+        if self.yard || self.script.is_some() || self.enemy_open {
             self.enemy_read = known;
         } else if known > self.enemy_read && self.message.is_none() {
             let newest = self.enemy_sheets().first().map(|s| s[0].split(':').next().unwrap_or("").to_string()).unwrap_or_default();
@@ -719,8 +762,19 @@ impl Play {
             }
             Selection::None => {}
         }
-        if let Some(w) = self.game.winner().filter(|_| !self.yard) {
-            self.end(if w == self.me { Result_::Won } else { Result_::Lost });
+        // A level's script says when it's over; a match is over when one side has no
+        // building left.
+        match &self.script {
+            Some(s) => {
+                if let Some(won) = s.outcome() {
+                    self.end(if won { Result_::Won } else { Result_::Lost });
+                }
+            }
+            None => {
+                if let Some(w) = self.game.winner().filter(|_| !self.yard) {
+                    self.end(if w == self.me { Result_::Won } else { Result_::Lost });
+                }
+            }
         }
     }
 
@@ -923,8 +977,9 @@ impl Play {
                     }
                 }
                 // Handing them over to the bot: it keeps its place on a full card.
+                // (Not where a script sends the enemy in: nobody plays the player's side there.)
                 let can: Vec<u32> = own.iter().copied().filter(|&b| autorts_bot::automate::can_automate(g, b)).collect();
-                if !can.is_empty() {
+                if !can.is_empty() && !self.script.as_ref().is_some_and(|s| s.level.scripted()) {
                     let all = can.iter().all(|&b| self.is_automated(b));
                     out.truncate((CARD_COLS * CARD_ROWS) as usize - 1 - self.placing.is_some() as usize);
                     let (label, tip) = if all {
@@ -1658,13 +1713,15 @@ impl Play {
             _ => &[],
         };
         // (A yard shows both sides.)
-        draw_match(fb, g, cam, Some(self.me).filter(|_| !self.yard), &self.art, selected);
+        draw_match(fb, g, cam, Some(self.me).filter(|_| !self.unfogged()), &self.art, selected);
+        self.draw_level_marks(fb, cam);
         self.draw_marks(fb, cam);
         // The panel is the player's own: no word of the other side.
         fb.fill_rect(0, VIEW_H, VIEW_W, PANEL_H, palette::PANEL);
         draw_panel(fb, &g.world.map, cam, self.art.ground());
         self.draw_minimap(fb);
         self.draw_bar(fb);
+        self.draw_hud(fb);
         self.draw_info(fb);
         self.draw_card(fb);
         if self.enemy_open {
@@ -1680,7 +1737,7 @@ impl Play {
                 Result_::Left => "YOU LEFT",
             };
             crate::font::text_scaled(fb, x + (w - 3 * text_width(big)) / 2, y + 10, big, palette::WHITE, 3);
-            let go = "CLICK HERE OR PRESS ENTER TO LEAVE NOTES";
+            let go = if self.script.is_some() { "ENTER: BACK" } else { "CLICK HERE OR PRESS ENTER TO LEAVE NOTES" };
             text(fb, x + (w - text_width(go)) / 2, y + h - 16, go, palette::BAR_BUILD);
         }
         if let Some((m, _)) = self.message.as_ref().filter(|_| !self.yard) {
@@ -1688,6 +1745,80 @@ impl Play {
             let (x, y) = ((VIEW_W - w) / 2, VIEW_H - 24);
             fb.fill_rect(x, y, w, 13, palette::PANEL_DARK);
             text(fb, x + 4, y + 3, m, palette::WHITE);
+        }
+    }
+
+    /// A level's numbers, under the bar: waves, lives, the hero's level, gates, time left.
+    /// Words and numbers only (Henry: "icons and numbers", no sentences).
+    pub fn hud_text(&self) -> Option<String> {
+        let s = self.script.as_ref()?;
+        let hud = s.hud(&self.game);
+        let mut parts = Vec::new();
+        if let Some((n, of)) = hud.wave {
+            parts.push(match of {
+                Some(of) => format!("WAVE {n}/{of}"),
+                None => format!("WAVE {n}"),
+            });
+        }
+        if let Some(n) = hud.next_wave.filter(|_| hud.left.is_none()) {
+            parts.push(format!("NEXT {}:{:02}", n / 60, n % 60));
+        }
+        if let Some(n) = hud.lives {
+            parts.push(format!("LIVES {n}"));
+        }
+        if let Some((level, xp, next)) = hud.hero {
+            parts.push(format!("LEVEL {level}"));
+            parts.push(format!("XP {xp}/{next}"));
+        }
+        if let Some((n, of)) = hud.gate {
+            parts.push(format!("GATE {n}/{of}"));
+        }
+        if let Some(n) = hud.left {
+            parts.push(format!("{}:{:02}", n / 60, n % 60));
+        }
+        (!parts.is_empty()).then(|| parts.join("   "))
+    }
+
+    fn draw_hud(&self, fb: &mut Framebuffer) {
+        let Some(line) = self.hud_text() else { return };
+        let w = text_width(&line) + 12;
+        let (x, y) = ((VIEW_W - w) / 2, BAR_H + 3);
+        fb.fill_rect(x, y, w, 13, palette::PANEL_DARK);
+        fb.rect_outline(x, y, w, 13, palette::TEXT_DIM);
+        text(fb, x + 6, y + 3, &line, palette::WHITE);
+        // The hero's experience into its level, as a bar under the numbers.
+        if let Some((_, xp, next)) = self.script.as_ref().and_then(|s| s.hud(&self.game).hero) {
+            fb.fill_rect(x, y + 13, w, 3, palette::BAR_BACK);
+            fb.fill_rect(x, y + 13, w * xp.min(next) as i32 / next.max(1) as i32, 3, palette::MANA);
+        }
+    }
+
+    /// The places a level marks on the map: where runners come in and get out, and the
+    /// next gate to fly through.
+    fn draw_level_marks(&self, fb: &mut Framebuffer, cam: Camera) {
+        use autorts_sim::campaign::Marker;
+        let Some(s) = &self.script else { return };
+        for (at, kind) in s.markers() {
+            let (cx, cy) = (at.x / SUB - cam.x, at.y / SUB - cam.y);
+            let (r, color, word) = match kind {
+                Marker::Spawn => (20, palette::HP_LOW, "IN"),
+                Marker::Exit => (20, palette::HP_LOW, "OUT"),
+                Marker::Gate => (72, palette::BAR_BUILD, "GATE"),
+            };
+            // A ring, pulsing a little so it reads as a mark and not as ground.
+            let r = r + (self.ui_tick / 6 % 3) as i32;
+            let steps = 8 * r;
+            for k in 0..steps {
+                let t = k as f32 / steps as f32 * std::f32::consts::TAU;
+                let (x, y) = (cx + (r as f32 * t.cos()).round() as i32, cy + (r as f32 * t.sin()).round() as i32);
+                if (BAR_H..VIEW_H).contains(&y) && (0..VIEW_W).contains(&x) {
+                    fb.set(x, y, color);
+                }
+            }
+            let (tx, ty) = (cx - text_width(word) / 2, cy - 3);
+            if (BAR_H..VIEW_H - 8).contains(&ty) && tx > 0 && tx < VIEW_W - text_width(word) {
+                text(fb, tx, ty, word, color);
+            }
         }
     }
 
@@ -1793,6 +1924,8 @@ impl Play {
             secs / 60,
             secs % 60
         );
+        // (With a hero or a squad and nothing to buy, only the clock.)
+        let line = if self.script.as_ref().is_some_and(|s| s.level.manual()) { format!("{}:{:02}", secs / 60, secs % 60) } else { line };
         text(fb, 6, 3, &line, palette::WHITE);
         let speed = if self.paused { "PAUSED".to_string() } else { format!("SPEED {}%", SPEEDS[self.speed]) };
         let (bx, _, _, _) = bar_buttons()[0].1;
@@ -1876,7 +2009,10 @@ impl Play {
                     } else if let Some(r) = g.jobs.get(&ids[0]) {
                         line(fb, &format!("GATHERS {}", if *r == Resource::Matter { "MATTER" } else { "ENERGY" }), palette::TEXT_DIM);
                     } else if u.owner == self.me {
-                        line(fb, "THE BOT CONTROLS IT", palette::TEXT_DIM);
+                        // (Not a hero or a squad, which are the player's to order.)
+                        if !self.manual {
+                            line(fb, "THE BOT CONTROLS IT", palette::TEXT_DIM);
+                        }
                     } else {
                         line(fb, "THE ENEMY'S", palette::BAR_BUILD);
                     }

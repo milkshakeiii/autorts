@@ -139,6 +139,9 @@ impl App {
                     play.left_down(l, cam);
                 }
                 (MouseButton::Left, false) => play.left_up(l, cam),
+                // (Under manual control, a campaign's hero and fliers, a right click on
+                // the map orders the selected units there.)
+                (MouseButton::Right, true) if play.manual && (crate::play::BAR_H..VIEW_H).contains(&l.1) => play.order_at(l, cam),
                 (MouseButton::Right, true) => play.right_down(),
                 _ => {}
             }

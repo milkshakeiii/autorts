@@ -27,12 +27,12 @@ type Rect = (i32, i32, i32, i32);
 /// the one chosen.
 pub type ScreenButton<A> = (A, Rect, String, bool);
 
-fn inside((x, y, w, h): Rect, (px, py): (i32, i32)) -> bool {
+pub fn inside((x, y, w, h): Rect, (px, py): (i32, i32)) -> bool {
     px >= x && px < x + w && py >= y && py < y + h
 }
 
 /// Draws a button: a box with its label in the middle.
-fn button(fb: &mut Framebuffer, r: (i32, i32, i32, i32), label: &str, chosen: bool, hover: bool) {
+pub fn button(fb: &mut Framebuffer, r: (i32, i32, i32, i32), label: &str, chosen: bool, hover: bool) {
     let (x, y, w, h) = r;
     let bg = if chosen { palette::BAR_WORK } else if hover { palette::PANEL_LIGHT } else { palette::PANEL_DARK };
     fb.fill_rect(x, y, w, h, bg);
@@ -66,6 +66,8 @@ pub enum MenuAction {
     Start,
     /// The army-building screen.
     Factions,
+    /// The campaign's screen.
+    Campaign,
     Quit,
 }
 
@@ -108,6 +110,8 @@ pub struct Menu {
     pub start: Option<(Setup, u8)>,
     /// Set when the army-building screen is asked for.
     pub factions: bool,
+    /// Set when the campaign is asked for.
+    pub campaign: bool,
     pub quit: bool,
 }
 
@@ -116,7 +120,7 @@ const BTN_X: i32 = 430;
 
 impl Menu {
     pub fn new(dir: &Path, choices: Choices) -> Menu {
-        Menu { choices, dir: dir.to_path_buf(), pointer: None, start: None, factions: false, quit: false }
+        Menu { choices, dir: dir.to_path_buf(), pointer: None, start: None, factions: false, campaign: false, quit: false }
     }
 
     /// The buttons: what each does, where it is, its label, and whether it's the
@@ -124,6 +128,7 @@ impl Menu {
     pub fn buttons(&self) -> Vec<ScreenButton<MenuAction>> {
         let c = &self.choices;
         let mut out = Vec::new();
+        out.push((MenuAction::Campaign, (W / 2 - 150, 126, 300, 22), "CAMPAIGN".into(), false));
         let factions = [(Some(0), "TERRAN"), (Some(1), "ZERG"), (None, "RANDOM")];
         for (i, (f, name)) in factions.iter().enumerate() {
             out.push((MenuAction::Faction(*f), (BTN_X + i as i32 * 96, 160, 88, 20), name.to_string(), c.faction == *f));
@@ -170,6 +175,7 @@ impl Menu {
             MenuAction::Terrain(l) => map_art::set_look(*l),
             MenuAction::Start => self.start = Some(self.choices.setup(clock_seed())),
             MenuAction::Factions => self.factions = true,
+            MenuAction::Campaign => self.campaign = true,
             MenuAction::Quit => self.quit = true,
         }
     }

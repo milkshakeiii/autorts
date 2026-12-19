@@ -15,6 +15,10 @@
 //! - `--dinosaurs`: a fight drawn as the dinosaurs instead: ostriches against raptors and
 //!   pterosaurs.
 //! - `--fog`: show the game as player 1 sees it, under fog of war.
+//! - `--campaign`: the campaign's screen, as it was left.
+//! - `--level ID`: a level of the campaign by itself (`p`, `1` to `12`, `r`), with the
+//!   team someone reaching it would have; nothing is saved. `--campaign-at ID` shows the
+//!   campaign's screen as it would be there, and with `--team` its team.
 //! - `--factions WHICH`: the army-building screen, on a faction (`last`, `new`, `terran`,
 //!   `zerg`, `base-N`, `example-N` or a file); `--select ID` selects one of its rectangles,
 //!   `--open-unit` opens the selected unit's own screen, and each `--click X,Y` clicks there
@@ -102,6 +106,10 @@ fn main() -> ExitCode {
     let mut clicks: Vec<(i32, i32)> = Vec::new();
     let mut hover: Option<(i32, i32)> = None;
     let mut wheel = 0.0;
+    let mut campaign = false;
+    let mut level: Option<String> = None;
+    let mut campaign_at: Option<String> = None;
+    let mut team = false;
     while let Some(a) = args.next() {
         let mut value = || args.next().unwrap_or_default();
         match a.as_str() {
@@ -111,6 +119,10 @@ fn main() -> ExitCode {
                 None => return fail("--terrain needs own, moon, prehistoric or plain"),
             },
             "--factions" => factions = Some(value()),
+            "--campaign" => campaign = true,
+            "--level" => level = Some(value()),
+            "--campaign-at" => campaign_at = Some(value()),
+            "--team" => team = true,
             "--select" => select = Some(value()),
             "--open-unit" => open_unit = true,
             "--click" => match pair(&value(), ',') {
@@ -170,7 +182,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] [--wheel N] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --campaign | --level ID [--click X,Y]... | --campaign-at ID [--team [--select ID]] | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] [--wheel N] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.
@@ -232,6 +244,44 @@ fn main() -> ExitCode {
                 e.wheel(wheel);
             }
             Scene::Editor(Box::new(e))
+        }
+        // The campaign: its screen as it was left; or, saving nothing, a level by itself
+        // (or the screen, or the team) with the team someone reaching it would have.
+        None if campaign => Scene::Campaign(Box::new(autorts_client::campaign_screen::Campaign::open(&replays_dir()))),
+        None if level.is_some() || campaign_at.is_some() => {
+            use autorts_client::campaign_screen::Campaign;
+            let id = level.clone().or(campaign_at.clone()).unwrap_or_default();
+            let Some(l) = autorts_sim::campaign::level(&id) else {
+                let ids: Vec<&str> = autorts_sim::campaign::levels().iter().map(|l| l.id.as_str()).collect();
+                return fail(&format!("no level called {id}: there are {}", ids.join(", ")));
+            };
+            let mut c = Box::new(Campaign::trial(&replays_dir(), l));
+            if team {
+                let mut e = autorts_client::blueprint::Editor::campaign(c);
+                if let Some(id) = &select {
+                    e.select(id);
+                }
+                Scene::Editor(Box::new(e))
+            } else if level.is_some() {
+                match c.start() {
+                    Ok(mut p) => {
+                        let cam = p.start_camera();
+                        for &at in &clicks {
+                            p.hover(Some(at));
+                            p.left_down(at, cam);
+                            p.left_up(at, cam);
+                        }
+                        Scene::Level(Box::new(p), c)
+                    }
+                    Err(e) => return fail(&format!("level {id} wouldn't start: {e}")),
+                }
+            } else {
+                for &at in &clicks {
+                    c.hover(Some(at));
+                    c.left_down(at);
+                }
+                Scene::Campaign(c)
+            }
         }
         None if walks => Scene::walks(),
         None if showcase => Scene::showcase(beetle),

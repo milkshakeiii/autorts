@@ -225,6 +225,10 @@ pub struct Editor {
     pub all_stats: bool,
     /// A unit's own screen, while it's open.
     unit: Option<Box<unit_screen::UnitScreen>>,
+    /// The campaign, while this is its team: BACK goes back to it, there's no other team
+    /// to open and no match to play from here, and the sockets no level has opened yet
+    /// stay locked.
+    pub campaign: Option<Box<crate::campaign_screen::Campaign>>,
 }
 
 /// The folder factions are saved in: `factions`, beside the replays folder.
@@ -259,6 +263,26 @@ impl Editor {
             e.message = None;
         }
         e
+    }
+
+    /// The campaign's team. It's saved in the campaign's own file (a level being tried
+    /// from the command line saves nothing).
+    pub fn campaign(c: Box<crate::campaign_screen::Campaign>) -> Editor {
+        let file = (!c.trial).then(|| crate::campaign_screen::team_file(&c.dir));
+        let mut e = Editor::with(c.team.clone(), file, factions_dir(&c.dir), c.dir.clone());
+        e.campaign = Some(c);
+        e
+    }
+
+    /// Whether a socket is one no level of the campaign has opened yet.
+    fn locked(&self, n: &Node) -> bool {
+        self.socket(n).is_some_and(|s| s.locked)
+    }
+
+    /// Whether an empty socket can be filled in now: what it needs is filled, and it
+    /// isn't locked.
+    fn fillable(&self, n: &Node) -> bool {
+        self.is_empty(n) && !self.locked(n) && templates::needs(&self.faction, n).is_empty()
     }
 
     pub fn with(faction: Faction, file: Option<PathBuf>, dir: PathBuf, replays: PathBuf) -> Editor {
@@ -296,6 +320,7 @@ impl Editor {
             future: Vec::new(),
             all_stats: false,
             unit: None,
+            campaign: None,
         };
         e.place_missing();
         // A file saved before melee range was fixed gets it (Henry, 2026-12-09).
@@ -385,6 +410,10 @@ impl Editor {
     /// filled needs it; or says why not.
     fn set_filled(&mut self, n: &Node, fill: bool) {
         let names = |e: &Editor, ns: &[Node]| ns.iter().map(|m| e.name(m)).collect::<Vec<_>>().join(", ");
+        if self.locked(n) {
+            self.say("LOCKED");
+            return;
+        }
         if fill {
             let needs = templates::needs(&self.faction, n);
             if !needs.is_empty() {
@@ -519,6 +548,15 @@ impl Editor {
 
     /// Saves to its file, choosing one from its name the first time.
     pub fn save(&mut self) -> bool {
+        // (A campaign level being tried from the command line keeps nothing.)
+        if self.campaign.as_ref().is_some_and(|c| c.trial) {
+            self.dirty = false;
+            return true;
+        }
+        if let Some(Err(e)) = self.file.as_ref().and_then(|f| f.parent()).map(std::fs::create_dir_all) {
+            self.say(format!("CAN'T SAVE: {e}"));
+            return false;
+        }
         if let Err(e) = std::fs::create_dir_all(&self.dir) {
             self.say(format!("CAN'T SAVE: {e}"));
             return false;
@@ -1077,14 +1115,16 @@ impl Editor {
     // ---- Buttons along the top ----
 
     pub fn top_buttons(&self) -> Vec<(Top, Rect, String)> {
-        let mut v = vec![
-            (Top::Open, (4, 2, 64, 14), "OPEN...".to_string()),
-            (Top::Save, (72, 2, 44, 14), "SAVE".to_string()),
-            (Top::Name, (124, 2, 200, 14), self.faction.faction.name.to_uppercase()),
-        ];
-        let enemy = if self.enemy == 0 { "VS TERRAN" } else { "VS ZERG" };
-        v.push((Top::Enemy, (W - 196, 2, 72, 14), enemy.into()));
-        v.push((Top::Play, (W - 120, 2, 56, 14), "PLAY".into()));
+        let mut v = vec![(Top::Save, (72, 2, 44, 14), "SAVE".to_string())];
+        // The campaign's team is the only one there, and its levels are played from the
+        // campaign's own screen.
+        if self.campaign.is_none() {
+            v.push((Top::Open, (4, 2, 64, 14), "OPEN...".to_string()));
+            v.push((Top::Name, (124, 2, 200, 14), self.faction.faction.name.to_uppercase()));
+            let enemy = if self.enemy == 0 { "VS TERRAN" } else { "VS ZERG" };
+            v.push((Top::Enemy, (W - 196, 2, 72, 14), enemy.into()));
+            v.push((Top::Play, (W - 120, 2, 56, 14), "PLAY".into()));
+        }
         v.push((Top::Back, (W - 60, 2, 56, 14), "BACK".into()));
         if !self.sockets() {
             v.push((Top::AddUnit, (4, TOP_H, 64, 14), "+ UNIT".into()));
@@ -1746,8 +1786,9 @@ impl Editor {
         fb.fill_rect(x, y, w, HEAD_H, head);
         let max = self.socket(n).and_then(|s| s.max);
         // An empty socket that can be filled now shows "+/max": the + in green.
-        let fillable = empty && templates::needs(&self.faction, n).is_empty();
+        let fillable = self.fillable(n);
         let pts = match (item, max) {
+            _ if self.locked(n) => "LOCKED".to_string(),
             (Some(i), Some(m)) => format!("{:.0}/{m:.0}", i.socket_points()),
             (Some(i), None) => format!("{:.0}", i.points),
             (None, Some(m)) => format!("{}/{m:.0}", if fillable { "+" } else { "-" }),
@@ -1781,9 +1822,15 @@ impl Editor {
                     fb.fill_rect(x + 1, ly, w - 2, LINE_H, palette::PANEL_LIGHT);
                 }
                 let rempty = self.is_empty(&rn);
-                let rfill = rempty && templates::needs(&self.faction, &rn).is_empty();
+                let rfill = self.fillable(&rn);
                 let mark = if rfill { "+" } else { "-" };
-                let rp = if rempty { r.socket.as_ref().and_then(|s| s.max).map_or(mark.into(), |m| format!("{mark}/{m:.0}")) } else { rp };
+                let rp = if self.locked(&rn) {
+                    "LOCKED".to_string()
+                } else if rempty {
+                    r.socket.as_ref().and_then(|s| s.max).map_or(mark.into(), |m| format!("{mark}/{m:.0}"))
+                } else {
+                    rp
+                };
                 text(fb, x + 8, ly + 2, &clip(&r.name.to_uppercase(), (w - text_width(&rp) - 16) / ADVANCE), palette::TEXT_DIM);
                 text(fb, x + w - text_width(&rp) - 5, ly + 2, &rp, if rbroken { palette::HP_LOW } else { palette::TEXT_DIM });
                 if rfill {
@@ -2009,7 +2056,7 @@ impl Editor {
             y += 12;
         }
         let all = templates::sockets(&self.faction);
-        let (mut used, mut room, mut filled) = (0.0, 0.0, 0);
+        let (mut used, mut room, mut filled, mut locked) = (0.0, 0.0, 0, 0);
         // (name, points or None if empty, maximum, can be filled now)
         let mut rows: Vec<(String, Option<f64>, f64, bool)> = Vec::new();
         for ((kind, id), s) in &all {
@@ -2021,10 +2068,16 @@ impl Editor {
                 used += p;
                 filled += 1;
             }
-            let fillable = s.empty && templates::needs(&self.faction, &node_of(*kind, id)).is_empty();
+            // (What the campaign hasn't opened yet isn't counted: it isn't there to fill.)
+            if s.locked {
+                room -= max;
+                locked += 1;
+                continue;
+            }
+            let fillable = self.fillable(&node_of(*kind, id));
             rows.push((name.to_uppercase(), pts, max, fillable));
         }
-        text_scaled(fb, x, y, &format!("{filled} OF {}", all.len()), palette::BAR_BUILD, 2);
+        text_scaled(fb, x, y, &format!("{filled} OF {}", all.len() - locked), palette::BAR_BUILD, 2);
         y += 16;
         text(fb, x, y, "SOCKETS", palette::TEXT_DIM);
         y += 10;
@@ -2065,6 +2118,7 @@ impl Editor {
         };
         let empty = self.is_empty(n);
         let kind = match self.socket(n) {
+            Some(s) if s.locked => format!("{kind}: LOCKED"),
             Some(_) if empty => format!("{kind}: AN EMPTY SOCKET"),
             Some(_) => format!("{kind}: A SOCKET"),
             None => kind,
@@ -2072,7 +2126,7 @@ impl Editor {
         text(fb, x, y, &kind, palette::TEXT_DIM);
         if !self.sockets() {
             self.button(fb, self.delete_rect(), "DELETE");
-        } else {
+        } else if !self.locked(n) {
             self.button(fb, self.fill_rect(), if empty { "FILL IN" } else { "EMPTY IT" });
         }
         y += 12;

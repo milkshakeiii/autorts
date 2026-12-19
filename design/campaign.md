@@ -27,22 +27,79 @@ Two ideas hold it together:
 | P | Grand Arena | The exhibition final | Big lane autobattle: predesigned units from every set are spawned, and the teleport cuts it off | Nothing: it's all lost |
 | 1 | World 1: amphibians | Scraps | Traditional, tiny: a worker and a base | Worker, main building, first fighter |
 | 2 | | Hold the pond | Tower defense | The tower |
-| 3 | | First local match | Traditional, small | Production building |
+| 3 | | First local match | Traditional, small | Production building, second fighter, supply building |
 | 4 | World 2: dinosaurs | Last one standing | Hero survival | The hero (an upgradable unit after this) |
 | 5 | | The rusher | Traditional, against an early rush | Research (the hero's upgrades, bought) |
-| 6 | | Lanes | Lane autobattle: the opening's format, with the player's own units | Second fighter |
+| 6 | | Lanes | Lane autobattle: the opening's format, with the player's own units | Third fighter |
 | 7 | World 3: beetles | Skyrace | Fliers-only arcade | The flier |
 | 8 | | Ground and air | Traditional, against fliers | Air production, anti-air research |
-| 9 | | Siege | Tower defense, harder (mazing, maybe) | A second tower, or tower upgrades |
+| 9 | | Siege | Tower defense, harder: two ways in | A second tower |
 | 10 | World 4: robots | Two bases | Traditional, with expanding | Tech building |
 | 11 | | Waves | Hero survival, harder | Hero abilities |
-| 12 | | The rival | Traditional: a full team against a rival's | Last fighter socket |
+| 12 | | The rival | Traditional: a full team against a rival's | Last (fourth) fighter |
 | R | Grand Arena | The final, again | The opening's autobattle, with the player's own team | - |
 
 - The prologue shows a team the player can't have, and the last level plays its format again with the one they built.
 - Genre and traditional levels alternate, so each new piece is tried alone and then in a match.
-- The team ends at about 12 sockets, a little under the bigger socket templates.
+- The team ends at 18 sockets (the draft said about 12): level 3 opens three at once, since a production building with nothing new to train isn't worth a level, and the supply building had to come from somewhere.
 - It needs many new maps; the terrain looks there are (own, moon, prehistoric, plain) could each give a world its look.
+
+## Built so far (branch `campaign`, 2026-12-19)
+
+All 14 levels start, play and end, and winning one opens the next one's sockets. It's a first build to try: every number in it is Claude's guess, set by playing each level with a simple stand-in for a player (below), not by a person.
+
+**Trying it.** CAMPAIGN on the start screen. Or from the command line: `--campaign` (the campaign as it was left), `--level ID` (one level by itself, `p`, `1` to `12` or `r`, with the team someone reaching it would have; nothing is saved), `--campaign-at ID` (the campaign's screen as it would be there; with `--team`, its team).
+
+**Where it is.**
+- `data/campaign/levels.toml`: the levels, one block each; its heading explains every field.
+- `data/campaign/team.toml`: the team's 18 sockets, what each starts from when it's filled in, and its maximum.
+- `data/campaign/monsters.toml`, `champions.toml`: the wave monsters (a cost is a bounty and experience) and the opening's predesigned units.
+- `data/campaign/maps/`: seven maps of its own (`make_maps.py` draws them); the other matches are on the game's maps.
+- `crates/sim/src/campaign.rs`: the rules. `crates/bot/src/campaign.rs`: a level's bots, and playing one without a window. `crates/client/src/campaign_screen.rs`: the screen, and what's saved.
+- Saved in a `campaign` folder beside the replays: `progress.toml` (levels won) and `team.toml` (the team as the player has made it).
+
+**The five kinds of level.**
+- *Match.* The game as it is. The player's units are run by the tactical layer, as in any match.
+- *Towers.* Runners walk a trench from where they come in to the way out and fight nothing. One that gets out costs a life; at none it's lost. A kill pays the monster's cost in matter (times the level's `bounty`). Towers go on the high ground along the trench and never in it, so the way can't be walled shut. The player has a hall and workers, and no bot.
+- *Hero.* The hero alone, ordered by hand (right click, and MOVE, ATTACK, STOP, HOLD and its abilities on the card). Waves come from the map's edges. Experience is the cost of what dies; a level costs `hero_xp` times the level it's leaving, adds damage and defense, and heals it. Lost when it dies.
+- *Fliers.* A squad of the flier, by hand, through gates in order, past guards and with wasps after it. Each gate heals the squad. Won at the last gate, lost with none left.
+- *Lanes.* No workers: matter comes in by itself, the buildings that train stand beside the hall, and whatever's trained walks at the other base. In the opening the teleport cuts it off after two and a half minutes, however it's going.
+- In all but a match the whole field shows, with no fog. A level's numbers are along the top: wave, time to the next, lives, the hero's level and experience, gates, time left.
+
+**The team's sockets, by the level that opens them.** 1: worker, hall, fighter. 2: tower. 3: barracks, second fighter, depot. 4: hero. 5: hero training (research). 6: third fighter. 7: flier. 8: aerie, air weapons (research). 9: second tower. 10: tech building, weapons (research). 11: hero ability (research). 12: last fighter. A socket opens empty and is filled in with FILL IN in the army-building screen, which gives it what `team.toml` says it starts from; a level can't be played until the sockets it needs are filled. Sockets no level has opened yet show as LOCKED there.
+
+**Who's across the field.** Levels 3, 5 and 8 are against the locals' copy of the campaign team as far as it's open (level 8's cut to fliers and towers), played by bots ref0, rush and v2. Levels 10 and 12 are against the teams legion and titans from `data/teams`, played by v3 and v4. Level 1's monsters only stand guard. Every enemy is redrawn as its world's creatures, each unit keeping its size.
+
+**How each was tried.** There are tests for all of this (`cargo test --release -p autorts-sim campaign`, `-p autorts-client campaign`, and `-p autorts-bot the_matches -- --ignored` for the matches, which take a minute).
+- Matches: bot v4 playing the team someone reaching the level would have wins all five, in 5 to 9 minutes.
+- Towers: someone who buys a tower at the next of ten spots whenever there's the matter wins level 2 with 18 of 20 lives and level 9 with 7. With no towers both are lost.
+- Hero: a hero as it starts out that only stands and fights falls about 200 seconds into level 4's 255 and 158 into level 11's 290. Each is set one notch past where standing still wins, so moving, and in level 11 the ability, should be enough. Nobody has tried that by hand.
+- Fliers: a squad sent at each gate in turn gets through with 5 of 6.
+- Lanes: someone who trains one of everything whenever the queue is empty wins levels 6 and R; someone who trains nothing loses.
+
+**Claude's choices, to look over.**
+- Sockets open empty, as the army-building screen's own bases do ("I want the default to be an empty slate"), so each new level starts with a visit to the team.
+- Locked sockets show in the army-building screen by name, so what's coming is known.
+- The hero's levels are the level file's (so much damage and defense a level), not a research the player designs.
+- A level heals the hero; there's no health stat for research yet.
+- In matches the tactical layer still runs the player's units; only the hero and the fliers are by hand.
+- The socket maximums and what each socket starts from are estimates. The tower's had to be 140, about a sunken colony's worth, for a tower worth building to fit.
+
+**Breaks in the rules this turned up.** None is fixed in the game's own rules; each is worked round in the campaign or left.
+- *A free unit has no price to hold it down.* A socket's maximum counts what a unit is worth for its cost. In the hero's and the fliers' levels the unit is handed over free, so a hero priced at 2000 matter can be as strong as its stats go and still fit its socket. Not worked round. (One way: the squad's size is a budget divided by the flier's cost, and the hero's cost sets how hard the waves come.)
+- *A unit gives up on a winding path.* A unit whose straight-line distance to where it's going doesn't shrink for four seconds counts as arrived. Runners stopped at the trench's first bend. Worked round: the script sends them corner by corner.
+- *A form sets a unit's size.* Redrawing a team as other creatures made its sturdy units wide, and wide units couldn't path to the player's base. Worked round: a redrawn unit keeps its size.
+- *A build can be ordered that can't be paid for.* `order_build` doesn't count what's already promised (`check_build` does, and the card asks it first). A worker sent that way waits 30 seconds at the site and quietly gives up.
+- *What only hits the ground can never be rid of a flier.* The second hero level had wasps in it and couldn't end. They're out of the hero levels' waves.
+- *AUTOMATE with nobody to hand over to.* Where a script sends the enemy in, the player's side has no bot, and the button marked a building AUTO and did nothing. It's hidden there.
+
+**Not built.**
+- The story: the teleport, the worlds as places, anything said between levels.
+- A world's sprites unlocking for the player's designs when it's won.
+- Each world's own terrain look.
+- A score for the fliers' level; mazing in tower defense.
+- Health as something research can add.
+- Replays of levels.
 
 ## Claude's proposals, not yet decided
 

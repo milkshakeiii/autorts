@@ -26,10 +26,15 @@
 //!
 //! And a cliff: "the screen should also have a cliff in it so people can test their climbing".
 //!
+//! Then (2026-12-18): "lay out the game objects differently so that the command center is in a
+//! more natural place wrt the crystals, and make the cliff in the top left corner going up so that
+//! its nice shadow shows. and use something more generic for the building names".
+//!
 //! *Claude's choices:* the layout, the mock-up's (`design/mockups/unit-screen.png`); the yard on
-//! the mesa map (the same red ground as the demo map), at its plateau's west cliff, with a hall
-//! of the team's by player 1's patches on the high ground and the low ground under the cliff;
-//! the three enemies (`DUMMIES`) and a Barracks, with no bot: each enemy stands at its post
+//! the demo map, at the low-ground base south-east of player 1's plateau: the plateau's corner in
+//! the top left, its ramp, south face and shadow, the base's patches across the top right and a
+//! main of the team's in the map's place for it, three tiles under them, named BASE; the plateau left clear to climb, but for
+//! the beetle; the three enemies (`DUMMIES`) and a Barracks named ENEMY BASE, with no bot: each enemy stands at its post
 //! firing at nothing until one of the player's units comes within 2.5 tiles of it (its aggro
 //! radius, drawn dotted) or it's hit, then fights the nearest, as long as both stay within 6
 //! tiles of its post, and walks back; the unit's side moved only by hand,
@@ -83,10 +88,10 @@ const GRID_Y: i32 = PK_Y + 42;
 const CARD_COLS: i32 = 6;
 const BUTTON_W: i32 = 64;
 const BUTTON_H: i32 = 32;
-/// The map the yard is on, and where it looks at first: the west edge of the mesa map's plateau,
-/// its cliff and the low ground under it (tiles 8 to 23 across, 21 to 33 down).
-const YARD_MAP: &str = "mesa";
-const START_CAM: Camera = Camera { x: 8 * 32, y: 21 * 32 };
+/// The map the yard is on, and where it looks at first: the demo map's low-ground base south-east
+/// of player 1's plateau (tiles 22.9 to 38.2 across, 17.4 to 29.6 down under the yard's top bar).
+const YARD_MAP: &str = "demo";
+const START_CAM: Camera = Camera { x: 183 * 4, y: 17 * 32 };
 /// How near to its post one of the player's units wakes an enemy, and how far from it the
 /// enemy follows.
 const AGGRO: i64 = 5 * TILE as i64 / 2;
@@ -297,27 +302,32 @@ fn yard(team: &Faction, id: &str, cam: Camera) -> Result<Yard, String> {
     for p in g.players.iter_mut() {
         p.supply_cap2 = 400;
     }
-    // On the mesa's plateau, its west cliff at tile 12 and its patches at 17 and 18, player 1's
-    // main just east of the view (24 to 27 across, 24 to 26 down): another hall south of the
-    // patches, the unit between the cliff and the patches, the toad and the axolotl on the high
-    // ground apart from them and the halls, the beetle and the Barracks on the low ground.
+    // On the demo map: player 1's plateau up to tile 26 across and 24 down, its ramp 24 to 28
+    // across and 18 to 22 down, its south face on row 25; the low-ground base's patches on row 22,
+    // 31 to 37 across, and its main's place three tiles under them, 34 across. A main of the
+    // team's there, the unit by it, the beetle on the plateau by the top of the ramp, the toad
+    // under the south face, the axolotl by the foot of the ramp and the Barracks across from it.
+    // The two halls the game starts with are out of sight.
     let hall = g.buildings.iter().find(|b| b.owner == 1).map(|b| b.kind).ok_or("NO MAIN BUILDING")?;
-    g.add_building(hall, 1, 19, 29, true);
+    g.add_building(hall, 1, 34, 26, true);
+    // Plain names, not the team's or Brood War's.
+    g.building_kinds[hall].name = "Base".into();
     let at = |x: f64, y: f64| Pos::new((x * TILE as f64) as i32, (y * TILE as f64) as i32);
     let k = g.unit_kind_index(0, id).ok_or("NOT IN THE TEAM")?;
-    let ours = g.spawn_unit(1, k, at(15.5, 25.5));
+    let ours = g.spawn_unit(1, k, at(30.0, 24.5));
     // A worker gathers matter until it's told otherwise.
     if !g.units[k].gather.is_empty() {
         g.jobs.insert(ours, Resource::Matter);
     }
-    let posts: Vec<Pos> = [(15.0, 32.5), (10.0, 28.5), (21.5, 23.5)].iter().map(|&(x, y)| at(x, y)).collect();
+    let posts: Vec<Pos> = [(25.0, 27.5), (23.5, 20.0), (30.0, 18.5)].iter().map(|&(x, y)| at(x, y)).collect();
     let mut foes = Vec::new();
     for (dummy, &p) in ["yard_toad", "yard_beetle", "yard_axolotl"].iter().zip(&posts) {
         let k = g.unit_kind_index(1, dummy).ok_or("NO DUMMY")?;
         foes.push(g.spawn_unit(2, k, p));
     }
     if let Some(b) = g.building_kind_index(1, "barracks") {
-        g.add_building(b, 2, 8, 22, true);
+        g.add_building(b, 2, 33, 18, true);
+        g.building_kinds[b].name = "Enemy base".into();
     }
     let bots = vec![Bot::new("idle", &g, 1, 7)?, Bot::new("idle", &g, 2, 7)?];
     let mut play = Play::yard(g, bots, 1);
@@ -1104,18 +1114,23 @@ mod tests {
         assert_eq!(e.sel, Sel::Node(Node::Unit("hydralisk".into())));
     }
 
-    /// The yard: the unit fights the enemies round it, and it all starts over once one side is
-    /// gone.
+    /// The yard: the unit fights an enemy, and it all starts over once one side is gone (here the
+    /// unit, given 10 health).
     #[test]
     fn the_yard_fights_and_starts_over() {
         let mut e = editor("yard");
         e.select("hydralisk");
+        e.faction.units.iter_mut().find(|u| u.id == "hydralisk").unwrap().health = 10.0;
         e.open_unit("hydralisk");
         let foes_hp = |e: &Editor| {
             let y = yard_of(e);
             y.foes.iter().map(|&f| y.play.game.fighter(f).map_or(0, |f| f.hp)).sum::<i64>()
         };
         let full = foes_hp(&e);
+        // A right click on the toad.
+        let y = yard_of(&e);
+        let at = on_screen(&e, y.play.game.world.unit(y.foes[0]).unwrap().pos);
+        e.right_down(at);
         let mut ended = false;
         for _ in 0..24 * 60 {
             e.step();
@@ -1150,8 +1165,8 @@ mod tests {
         e.open_unit("hydralisk");
         let labels: Vec<String> = yard_of(&e).play.card().iter().map(|b| b.label.clone()).collect();
         assert_eq!(labels[..4], ["MOVE", "ATTACK", "STOP", "HOLD"]);
-        // South, between the cliff and the hall.
-        let to = Pos::new(15 * TILE + TILE / 2, 28 * TILE + TILE / 2);
+        // South, between the cliff and the base.
+        let to = Pos::new(29 * TILE, 27 * TILE + TILE / 2);
         click(&mut e, center(card_rect(0)));
         let at = on_screen(&e, to);
         click(&mut e, at);
@@ -1175,28 +1190,35 @@ mod tests {
         assert_eq!(y.play.game.fighter(y.ours).unwrap().order, Order::Idle);
     }
 
-    /// The cliff (Henry, 2026-12-18: "so people can test their climbing"): a unit that climbs
-    /// goes straight down it to the low ground; one that only walks doesn't get there.
+    /// The cliff (Henry, 2026-12-18: "so people can test their climbing"): from the plateau, a
+    /// unit that climbs goes straight down its south face; one that only walks goes round by the
+    /// ramp.
     #[test]
-    fn a_climber_goes_down_the_cliff_and_a_walker_doesnt() {
-        let below = Pos::new(10 * TILE + TILE / 2, 25 * TILE + TILE / 2);
-        let reaches = |climbs: bool| {
+    fn a_climber_goes_down_the_cliff_and_a_walker_goes_round() {
+        let top = Pos::new(23 * TILE + TILE / 2, 23 * TILE + TILE / 2);
+        let below = Pos::new(23 * TILE + TILE / 2, 27 * TILE);
+        let arrives = |climbs: bool| {
             let mut e = editor(if climbs { "climber" } else { "walker" });
             e.select("hydralisk");
             if climbs {
                 e.faction.units.iter_mut().find(|u| u.id == "hydralisk").unwrap().movement.push(Movement::Climb);
             }
             e.open_unit("hydralisk");
-            let at = on_screen(&e, below);
-            e.right_down(at);
-            (0..24 * 4).any(|_| {
-                e.step();
-                let y = yard_of(&e);
-                y.play.game.world.unit(y.ours).is_some_and(|u| u.pos.dist(below) < TILE as i64)
-            })
+            let mut go = |e: &mut Editor, to: Pos| {
+                let at = on_screen(e, to);
+                e.right_down(at);
+                (0..24 * 10).position(|_| {
+                    e.step();
+                    let y = yard_of(e);
+                    y.play.game.world.unit(y.ours).is_some_and(|u| u.pos.dist(to) < TILE as i64)
+                })
+            };
+            go(&mut e, top).expect("up on the plateau");
+            go(&mut e, below)
         };
-        assert!(reaches(true));
-        assert!(!reaches(false));
+        let climber = arrives(true).expect("the climber gets down");
+        let walker = arrives(false);
+        assert!(walker.is_none_or(|w| w > climber * 2), "the climber in {climber} ticks, the walker in {walker:?}");
     }
 
     /// A worker in the yard: a right click on a patch sets it gathering there.

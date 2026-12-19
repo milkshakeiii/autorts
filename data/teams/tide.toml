@@ -64,7 +64,7 @@ sharing = "one_per_node"
 deposit = "carry_back"
 amount = 8.0
 time = 2.6
-at = "geyser"
+inside = true
 
 [[unit]]
 id = "crab"

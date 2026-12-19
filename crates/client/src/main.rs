@@ -18,7 +18,8 @@
 //! - `--factions WHICH`: the army-building screen, on a faction (`last`, `new`, `terran`,
 //!   `zerg`, `base-N`, `example-N` or a file); `--select ID` selects one of its rectangles,
 //!   `--open-unit` opens the selected unit's own screen, and each `--click X,Y` clicks there
-//!   (logical pixels) after that, and `--hover X,Y` leaves the pointer there, for screenshots.
+//!   (logical pixels) after that, and `--hover X,Y` leaves the pointer there, and `--wheel N`
+//!   turns the mouse wheel N lines there (negative: down), for screenshots.
 //! - `--sprites`: show the sprite demo instead: the sprite test's units on two sides,
 //!   the Megabeast and its scouts mining while red scouts and Dinosaurs come for them,
 //!   round after round. Select to move, attack a red unit or mine a patch, and with F,
@@ -100,6 +101,7 @@ fn main() -> ExitCode {
     let mut open_unit = false;
     let mut clicks: Vec<(i32, i32)> = Vec::new();
     let mut hover: Option<(i32, i32)> = None;
+    let mut wheel = 0.0;
     while let Some(a) = args.next() {
         let mut value = || args.next().unwrap_or_default();
         match a.as_str() {
@@ -114,6 +116,10 @@ fn main() -> ExitCode {
             "--click" => match pair(&value(), ',') {
                 Some((x, y)) => clicks.push((x as i32, y as i32)),
                 None => return fail("--click needs X,Y"),
+            },
+            "--wheel" => match value().parse() {
+                Ok(n) => wheel = n,
+                Err(_) => return fail("--wheel needs a number"),
             },
             "--hover" => match pair(&value(), ',') {
                 Some((x, y)) => hover = Some((x as i32, y as i32)),
@@ -164,7 +170,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] [--wheel N] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.
@@ -221,6 +227,9 @@ fn main() -> ExitCode {
             }
             if hover.is_some() {
                 e.hover(hover);
+            }
+            if wheel != 0.0 {
+                e.wheel(wheel);
             }
             Scene::Editor(Box::new(e))
         }

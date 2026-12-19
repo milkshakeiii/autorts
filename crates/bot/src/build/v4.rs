@@ -134,9 +134,10 @@ impl Builder {
                 if n.resource != r || n.remaining_milli == 0 {
                     return false;
                 }
-                match spec.at {
-                    Some(at) => n.building.and_then(|b| g.building(b)).is_some_and(|b| b.owner == p && b.complete && b.kind == at),
-                    None => halls.iter().any(|&c| dist_to_rect(c, rect_px(n.rect)) < 10 * TILE as i64),
+                if spec.inside {
+                    n.building.and_then(|b| g.building(b)).is_some_and(|b| b.owner == p && b.complete)
+                } else {
+                    halls.iter().any(|&c| dist_to_rect(c, rect_px(n.rect)) < 10 * TILE as i64)
                 }
             })
             .collect()

@@ -156,9 +156,6 @@ pub fn check_faction(f: &Faction, rules: &Rules) -> Vec<Problem> {
                 Ability::Deathtouch { summons: Some(s), .. } => {
                     wire(from.clone(), "summons", &s.unit, unit_ids.contains(s.unit.as_str()));
                 }
-                Ability::Gather { at: Some(b), .. } => {
-                    wire(from.clone(), "gathers at", b, building_ids.contains(b.as_str()));
-                }
                 _ => {}
             }
         }

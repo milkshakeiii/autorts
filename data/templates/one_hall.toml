@@ -28,7 +28,7 @@ matter = 80
 
 [unit.socket]
 max = 90.0
-about = "4 start in play; trained at Hall; builds Hall, Node building, Tech 1, Tech 2, Tech 3, Tech 4, Tech 5, Tech 6, Tech 7, Tech 8 and Tech 9; gathers inside Node building; improved by Research 8; has an ability unlocked by Research 1."
+about = "4 start in play; trained at Hall; builds Hall, Node building, Tech 1, Tech 2, Tech 3, Tech 4, Tech 5, Tech 6, Tech 7, Tech 8 and Tech 9; improved by Research 8; has an ability unlocked by Research 1."
 empty = true
 
 [[unit.attack]]
@@ -73,7 +73,7 @@ sharing = "multiples_ok"
 max_per_node = 3
 deposit = "instant"
 rate = 1.6
-at = "node_building"
+inside = true
 
 [[unit.ability]]
 kind = "invisibility"

@@ -28,7 +28,7 @@ matter = 80
 
 [unit.socket]
 max = 90.0
-about = "4 start in play; trained at Hall; builds Hall, Node building, Tech 1 and Tech 2; gathers inside Node building."
+about = "4 start in play; trained at Hall; builds Hall, Node building, Tech 1 and Tech 2."
 empty = true
 
 [[unit.attack]]
@@ -66,7 +66,7 @@ sharing = "multiples_ok"
 max_per_node = 3
 deposit = "instant"
 rate = 1.6
-at = "node_building"
+inside = true
 
 [[unit]]
 id = "unit_1"

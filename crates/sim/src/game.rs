@@ -81,8 +81,8 @@ pub struct GatherSpec {
     pub amount_milli: u64,
     pub ticks: u32,
     pub rate_milli_per_tick: u64,
-    /// The building kind it gathers inside or at, for energy.
-    pub at: Option<usize>,
+    /// Whether it gathers inside its side's buildings on nodes, not at the node itself.
+    pub inside: bool,
 }
 
 /// What the game needs to know about a unit kind beyond movement. Indexed like
@@ -443,7 +443,7 @@ impl Game {
                 let mut build = None;
                 for a in &u.abilities {
                     match a {
-                        Ability::Gather { resource, sharing, max_per_node, deposit, amount, time, rate, at, .. } => {
+                        Ability::Gather { resource, sharing, max_per_node, deposit, amount, time, rate, inside, .. } => {
                             gather.push(GatherSpec {
                                 resource: *resource,
                                 sharing: *sharing,
@@ -452,7 +452,7 @@ impl Game {
                                 amount_milli: (amount.unwrap_or(0.0) * MILLI as f64).round() as u64,
                                 ticks: ticks(time.unwrap_or(1.0)),
                                 rate_milli_per_tick: (rate.unwrap_or(0.0) * MILLI as f64 / TICKS_PER_SECOND as f64).round() as u64,
-                                at: at.as_deref().and_then(|b| bindex(fi, b)),
+                                inside: *inside,
                             });
                         }
                         Ability::Build { mode, buildings, .. } => {
@@ -1413,10 +1413,10 @@ impl Game {
             if n.resource != spec.resource || n.remaining_milli == 0 {
                 continue;
             }
-            if let Some(at) = spec.at {
-                // Gathered at a building on the node: it must be this player's and finished.
+            if spec.inside {
+                // Gathered inside a building on the node: it must be this player's and finished.
                 let Some(b) = n.building.and_then(|b| self.building(b)) else { continue };
-                if b.owner != owner || !b.complete || b.kind != at {
+                if b.owner != owner || !b.complete {
                     continue;
                 }
             }
@@ -1639,7 +1639,7 @@ impl Game {
                         }
                     }
                     Deposit::CarryBack => {
-                        let inside_building = spec.at.is_some();
+                        let inside_building = spec.inside;
                         let free = if inside_building {
                             n.building.and_then(|b| self.building(b)).is_some_and(|b| b.inside.is_none())
                         } else {
@@ -2229,6 +2229,37 @@ mod tests {
     }
 
     #[test]
+    fn a_worker_that_gathers_inside_does_so_in_any_of_its_sides_buildings_on_nodes() {
+        // Henry, 2026-12-18: "every worker with the collection type can gather inside
+        // every building with the building type. there's no need for a wire." A second
+        // building on energy nodes, which no gather ability names.
+        use crate::data::{TERRAN_TOML, ZERG_TOML};
+        let mut terran = Faction::parse(TERRAN_TOML).unwrap();
+        let mut well = terran.building("refinery").unwrap().clone();
+        well.id = "well".into();
+        well.name = "Well".into();
+        terran.buildings.push(well);
+        let mut g = Game::on_demo_map_with(vec![terran, Faction::parse(ZERG_TOML).unwrap()], &[0, 1]);
+        g.step();
+        let well = g.building_kind_index(0, "well").unwrap();
+        let b = put(&mut g, 1, well);
+        let node = g.building(b).unwrap().node.expect("on an energy node");
+        let scv = g.unit_kind_index(0, "scv").unwrap();
+        let (sx, sy) = g.start_tile(1).unwrap();
+        let id = g.world.spawn(scv, 1, Pos::tile_center(sx, sy));
+        g.jobs.insert(id, Resource::Energy);
+        g.tasks.insert(id, Task::Idle);
+        let before = g.nodes[node].remaining_milli;
+        let mut inside = false;
+        for _ in 0..30 * TICKS_PER_SECOND {
+            g.step();
+            inside |= g.building(b).unwrap().inside == Some(id);
+        }
+        assert!(inside, "the SCV never went inside the Well");
+        assert!(g.nodes[node].remaining_milli < before, "nothing was gathered from the Well's node");
+    }
+
+    #[test]
     fn a_building_holds_four_orders_waiting_beside_its_slots() {
         let mut g = Game::demo();
         rich(&mut g, 1);
@@ -2627,7 +2658,7 @@ time = 10
                 let kind = worker_kind(&g);
                 let r = g.world.kinds[kind].radius as i64;
                 let spec = g.units[kind].gather.iter().find(|s| s.resource == job).unwrap().clone();
-                assert!(spec.deposit == Deposit::Instant && spec.at.is_none(), "{name}: it gathers standing at the node itself");
+                assert!(spec.deposit == Deposit::Instant && !spec.inside, "{name}: it gathers standing at the node itself");
                 let most = spec.max_per_node;
                 let mut last: BTreeMap<u32, Pos> = BTreeMap::new();
                 let mut still: BTreeMap<u32, u32> = BTreeMap::new();

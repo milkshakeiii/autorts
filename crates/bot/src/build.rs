@@ -689,7 +689,7 @@ impl Builder {
     /// gather energy straight from the node (a faction made on the army-building
     /// screen may), the live energy nodes near finished main buildings.
     fn energy_buildings(&self, g: &Game) -> usize {
-        let direct = g.units[self.plan.worker].gather.iter().any(|s| s.resource == Resource::Energy && s.at.is_none());
+        let direct = g.units[self.plan.worker].gather.iter().any(|s| s.resource == Resource::Energy && !s.inside);
         if direct {
             // Matter first, as a refinery would wait.
             if self.workers(g) < 10 {

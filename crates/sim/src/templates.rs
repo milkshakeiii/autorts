@@ -118,12 +118,14 @@ fn empty_ids(f: &Faction) -> std::collections::BTreeSet<String> {
 
 /// The team as it plays: the filled sockets only, and whatever in them points
 /// at an empty one left out (an ability waiting on an empty research, a
-/// worker's building that isn't there, a research effect on an empty unit).
+/// worker's building that isn't there, a research effect on an empty unit, and
+/// gathering inside with no building on a node of that resource left).
 pub fn playable(f: &Faction) -> Faction {
     let empty = empty_ids(f);
     if empty.is_empty() {
         return f.clone();
     }
+    let on_nodes: Vec<String> = f.buildings.iter().filter(|b| !empty.contains(&b.id)).filter_map(|b| b.on_node).map(|r| format!("{r:?}").to_lowercase()).collect();
     let gone = |v: &Value| v.as_str().is_some_and(|s| empty.contains(s));
     let keep_list = |t: &mut toml::Table, key: &str| {
         if let Some(Value::Array(a)) = t.get_mut(key) {
@@ -138,11 +140,13 @@ pub fn playable(f: &Faction) -> Faction {
             keep_list(u, "requires");
             if let Some(Value::Array(abs)) = u.get_mut("ability") {
                 abs.retain(|a| {
-                    let waits = a.get("research").is_some_and(gone) || a.get("at").is_some_and(gone) || a.get("summons").and_then(|s| s.get("unit")).is_some_and(gone);
+                    let waits = a.get("research").is_some_and(gone) || a.get("summons").and_then(|s| s.get("unit")).is_some_and(gone);
+                    let nowhere_inside = a.get("inside").and_then(Value::as_bool) == Some(true)
+                        && !a.get("resource").and_then(Value::as_str).is_some_and(|r| on_nodes.iter().any(|n| n == r));
                     let into_gone = a.get("into").and_then(Value::as_array).is_some_and(|i| i.iter().all(gone));
                     // A worker whose buildings are all empty builds nothing yet.
                     let builds_gone = a.get("buildings").and_then(Value::as_array).is_some_and(|i| !i.is_empty() && i.iter().all(gone));
-                    !waits && !into_gone && !builds_gone
+                    !waits && !into_gone && !builds_gone && !nowhere_inside
                 });
                 for a in abs.iter_mut().filter_map(Value::as_table_mut) {
                     keep_list(a, "into");
@@ -371,8 +375,8 @@ fn plain_building() -> Building {
     f.buildings.into_iter().find(|b| b.id == id).expect("a plain building")
 }
 
-/// Whether an ability carries a wire: building, gathering at a building,
-/// turning into another unit, summoning one, or waiting on a research.
+/// Whether a real unit's ability goes into its socket's plain contents: building,
+/// gathering, turning into another unit, summoning one, or waiting on a research.
 fn carries_a_wire(a: &Ability) -> bool {
     a.research().is_some() || matches!(a, Ability::Build { .. } | Ability::Gather { .. } | Ability::Transform { .. } | Ability::Deathtouch { summons: Some(_), .. })
 }
@@ -798,7 +802,7 @@ fn set_ability_name(a: &mut Ability, to: &str) {
 /// Renames ids wherever they're named: as an item's id, and in the lists and
 /// fields that point at items.
 fn rename(v: &mut Value, ids: &BTreeMap<String, String>) {
-    const REFS: [&str; 9] = ["id", "requires", "trains", "upgrades", "buildings", "at", "into", "units", "unit"];
+    const REFS: [&str; 8] = ["id", "requires", "trains", "upgrades", "buildings", "into", "units", "unit"];
     let swap = |x: &mut Value| {
         if let Value::String(s) = x
             && let Some(n) = ids.get(s.as_str())
@@ -857,7 +861,6 @@ fn shape_about(f: &Faction, n: &edit::Node) -> String {
             add(&mut parts, "comes from", from(WireKind::TurnsInto).into_iter().chain(from(WireKind::Summons)).collect());
             add(&mut parts, "requires", from(WireKind::Requires));
             add(&mut parts, "builds", to(WireKind::Builds));
-            add(&mut parts, "gathers inside", to(WireKind::GathersAt));
             add(&mut parts, "turns into", to(WireKind::TurnsInto).into_iter().chain(to(WireKind::Summons)).collect());
             add(&mut parts, "improved by", from(WireKind::Improves));
             add(&mut parts, "has an ability unlocked by", from(WireKind::Unlocks));
@@ -1200,7 +1203,7 @@ mod tests {
         let p = playable(&f);
         assert_eq!((p.units.len(), p.buildings.len()), (1, 1));
         let w = p.unit("worker").unwrap();
-        assert!(w.abilities.iter().all(|a| !matches!(a, Ability::Gather { at: Some(_), .. })), "nothing to gather inside yet");
+        assert!(w.abilities.iter().all(|a| !matches!(a, Ability::Gather { inside: true, .. })), "nothing to gather inside yet");
         assert!(w.abilities.iter().any(|a| matches!(a, Ability::Build { buildings, .. } if buildings == &["hall".to_string()])));
         assert!(needed_by(&f, &main).is_empty(), "the worker starts in play");
         assert!(needs(&f, &prod).is_empty());

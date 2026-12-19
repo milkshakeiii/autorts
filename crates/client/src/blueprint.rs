@@ -1688,7 +1688,6 @@ impl Editor {
             WireKind::Builds => palette::BAR_BUILD,
             WireKind::TurnsInto | WireKind::Summons => palette::MANA,
             WireKind::Improves | WireKind::Unlocks => palette::MATTER,
-            WireKind::GathersAt => palette::ENERGY,
             WireKind::UpgradesInto => palette::WHITE,
         }
     }
@@ -2276,7 +2275,6 @@ fn outward(k: WireKind) -> &'static str {
         WireKind::Summons => "SUMMONS",
         WireKind::Improves => "IMPROVES",
         WireKind::Unlocks => "UNLOCKS AN ABILITY OF",
-        WireKind::GathersAt => "GATHERS INSIDE",
         WireKind::UpgradesInto => "UPGRADES INTO",
     }
 }
@@ -2291,7 +2289,6 @@ fn inward(k: WireKind) -> &'static str {
         WireKind::Summons => "SUMMONED BY",
         WireKind::Improves => "IMPROVED BY",
         WireKind::Unlocks => "ABILITY UNLOCKED BY",
-        WireKind::GathersAt => "GATHERED INSIDE BY",
         WireKind::UpgradesInto => "UPGRADED FROM",
     }
 }
@@ -2660,11 +2657,22 @@ mod tests {
         e.key(Key::Enter);
         assert!(e.item(&marine).unwrap().points <= max + 0.01);
         assert!(e.faction.unit("marine").unwrap().attacks[0].damage < 500.0);
-        // An ability that carries a wire has no X; deleting is refused; and
-        // no wire can be drawn.
+        // An ability that carries a wire has no X; gathering carries none
+        // (Henry, 2026-12-18), so it has one, and gathering inside is a
+        // toggle of the SCV's own; deleting is refused; and no wire can be
+        // drawn.
         e.select("scv");
         let rows = e.rows();
-        assert!(rows.iter().any(|r| r.label.starts_with("GATHER") && r.field == Field::Header { remove: None }), "the gathering at the refinery stays");
+        assert!(rows.iter().any(|r| r.label.starts_with("BUILD:") && r.field == Field::Header { remove: None }), "building stays");
+        let gathers: Vec<&Row> = rows.iter().filter(|r| r.label.starts_with("GATHER:")).collect();
+        assert!(gathers.len() == 2 && gathers.iter().all(|r| matches!(r.field, Field::Header { remove: Some(_) })), "gathering can go");
+        let inside = |e: &Editor| e.rows().into_iter().filter_map(|r| match r.field { Field::Toggle { on, .. } if r.label == "GATHERS INSIDE" => Some(on), _ => None }).collect::<Vec<_>>();
+        assert_eq!(inside(&e), vec![false, true], "matter at the patch, energy inside");
+        let at = e.row_rects().into_iter().filter(|(r, _)| r.label == "GATHERS INSIDE").last().map(|(r, rect)| center(Editor::value_rect(&r, rect))).unwrap();
+        click(&mut e, at);
+        assert_eq!(inside(&e), vec![false, false]);
+        click(&mut e, at);
+        assert_eq!(inside(&e), vec![false, true]);
         assert!(rows.iter().any(|r| r.label == "IN PLAY AT START: 4"));
         // Delete empties a socket, but not one something filled needs.
         e.key(Key::Delete);

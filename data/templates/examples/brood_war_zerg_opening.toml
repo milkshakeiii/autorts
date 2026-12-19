@@ -65,7 +65,7 @@ sharing = "multiples_ok"
 max_per_node = 3
 deposit = "instant"
 rate = 1.6
-at = "extractor"
+inside = true
 
 [[unit]]
 id = "zergling"

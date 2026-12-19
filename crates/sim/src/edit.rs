@@ -106,8 +106,6 @@ pub enum WireKind {
     Improves,
     /// A research unlocks one of a unit's abilities.
     Unlocks,
-    /// A worker gathers inside a building.
-    GathersAt,
     /// A building can be upgraded into another.
     UpgradesInto,
 }
@@ -122,7 +120,6 @@ impl WireKind {
             WireKind::Summons => "SUMMONS",
             WireKind::Improves => "IMPROVES",
             WireKind::Unlocks => "UNLOCKS",
-            WireKind::GathersAt => "GATHERS AT",
             WireKind::UpgradesInto => "UPGRADES INTO",
         }
     }
@@ -189,7 +186,6 @@ pub fn wires(f: &Faction) -> Vec<Wire> {
                     }
                 }
                 Ability::Deathtouch { summons: Some(s), .. } => out.push(wire(WireKind::Summons, Unit(u.id.clone()), Unit(s.unit.clone()))),
-                Ability::Gather { at: Some(b), .. } => out.push(wire(WireKind::GathersAt, Unit(u.id.clone()), Building(b.clone()))),
                 _ => {}
             }
         }
@@ -373,17 +369,6 @@ pub fn disconnect(f: &mut Faction, w: &Wire) {
                 for a in &mut u.abilities {
                     if let Ability::Deathtouch { summons, .. } = a {
                         *summons = None;
-                    }
-                }
-            }
-        }
-        (WireKind::GathersAt, Unit(u), Building(b)) => {
-            if let Some(u) = f.units.iter_mut().find(|x| x.id == *u) {
-                for a in &mut u.abilities {
-                    if let Ability::Gather { at, .. } = a
-                        && at.as_deref() == Some(b.as_str())
-                    {
-                        *at = None;
                     }
                 }
             }

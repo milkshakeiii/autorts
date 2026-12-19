@@ -51,7 +51,7 @@ sharing = "one_per_node"
 deposit = "carry_back"
 amount = 8
 time = 1.55
-at = "assimilator"
+inside = true
 
 [[unit]]
 id = "zealot"

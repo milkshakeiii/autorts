@@ -273,9 +273,14 @@ pub enum Ability {
         /// Instant deposit: how much a second.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rate: Option<f64>,
-        /// The building it gathers at, for resources gathered inside one.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        at: Option<String>,
+        /// Gathers inside a building (Henry, 2026-12-18: "treat gathers-inside as a collection
+        /// type, and gather-inside-able as a building type, and every worker with the
+        /// collection type can gather inside every building with the building type. there's
+        /// no need for a wire"): inside any finished building of its side's built on a node of
+        /// its resource (`Building::on_node`). Files from before name the building (`at`),
+        /// which reads as true.
+        #[serde(default, alias = "at", deserialize_with = "inside_or_building", skip_serializing_if = "is_false")]
+        inside: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         research: Option<String>,
     },
@@ -570,6 +575,24 @@ fn is_zero(x: &f64) -> bool {
     *x == 0.0
 }
 
+fn is_false(x: &bool) -> bool {
+    !*x
+}
+
+/// A gatherer's `inside`, or the building an older file named in its place (`at`).
+fn inside_or_building<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Either {
+        Inside(bool),
+        Building(#[allow(dead_code)] String),
+    }
+    Ok(match Either::deserialize(d)? {
+        Either::Inside(b) => b,
+        Either::Building(_) => true,
+    })
+}
+
 fn is_zero_u(x: &u32) -> bool {
     *x == 0
 }
@@ -600,7 +623,9 @@ pub struct Building {
     /// Resources workers can drop off here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dropoff: Vec<Resource>,
-    /// The kind of resource node it must be built on, if any.
+    /// The kind of resource node it must be built on, if any. Such a building is gathered
+    /// inside: by every worker of its side that gathers that resource inside
+    /// (`Ability::Gather::inside`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_node: Option<Resource>,
     /// For buildings on nodes: how fast gathering goes here (1 is normal).

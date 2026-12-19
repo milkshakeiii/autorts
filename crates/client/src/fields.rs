@@ -795,8 +795,8 @@ fn ability_rows(out: &mut Vec<Row>, v: &Value, p: &Path, cx: &Context) {
                 let value = sm.get("count").and_then(Value::as_integer).unwrap_or(1) as f64;
                 out.push(row(1, "HOW MANY", Field::Number { path: cp, spec: spec("count").unwrap(), value }));
             }
-            ("at", Value::String(b)) if cx.sockets => out.push(row(1, format!("GATHERS AT {}", name_in(cx.building_ids, b)), Field::Note)),
-            ("at", Value::String(b)) => out.push(choice_of(1, "GATHERS AT", path, cx.building_ids, b, true)),
+            // (Its own row, below, whether it's set or not.)
+            ("inside", _) => {}
             _ => leaf(out, k, &t[k], &path, 1),
         }
         // Several to a node: how many at most (none: no limit).
@@ -806,7 +806,15 @@ fn ability_rows(out: &mut Vec<Row>, v: &Value, p: &Path, cx: &Context) {
             out.push(row(1, label("max_per_node"), Field::Number { path: mp, spec: spec("max_per_node").unwrap(), value: 0.0 }));
         }
     }
-    // What a research gates, and where gathering happens, can also be none.
+    // Gathering inside its side's buildings on nodes, or at the node itself (Henry,
+    // 2026-12-18: a collection type, with no wire).
+    if kind == "gather" {
+        let mut ip = p.clone();
+        ip.push(key("inside"));
+        let on = t.get("inside").and_then(Value::as_bool).unwrap_or(false);
+        out.push(row(1, "GATHERS INSIDE", Field::Toggle { path: ip, on }));
+    }
+    // What a research gates can also be none.
     let mut rp = p.clone();
     rp.push(key("research"));
     let current = t.get("research").and_then(Value::as_str).unwrap_or("none");
@@ -818,11 +826,6 @@ fn ability_rows(out: &mut Vec<Row>, v: &Value, p: &Path, cx: &Context) {
         return;
     }
     out.push(choice_of(1, "UNLOCKED BY", rp, cx.research_ids, current, true));
-    if kind == "gather" && !t.contains_key("at") {
-        let mut ap = p.clone();
-        ap.push(key("at"));
-        out.push(choice_of(1, "GATHERS AT", ap, cx.building_ids, "none", true));
-    }
 }
 
 /// An id's name, upper case, from a list of ids with their names.
@@ -830,11 +833,11 @@ fn name_in(ids: &[(String, String)], id: &str) -> String {
     ids.iter().find(|(i, _)| i == id).map_or(id, |(_, n)| n.as_str()).to_uppercase()
 }
 
-/// Whether an ability (as a value) carries a wire: building, gathering at a
-/// building, turning into a unit, summoning one, or waiting on a research.
+/// Whether an ability (as a value) carries a wire: building, turning into a
+/// unit, summoning one, or waiting on a research.
 fn carries_a_wire(ab: &Value) -> bool {
     let kind = ab.get("kind").and_then(Value::as_str).unwrap_or("");
-    ab.get("research").is_some() || kind == "build" || kind == "transform" || ab.get("at").is_some() || ab.get("summons").is_some()
+    ab.get("research").is_some() || kind == "build" || kind == "transform" || ab.get("summons").is_some()
 }
 
 /// A choice among ids, shown by name; with `none`, first comes NONE (the key

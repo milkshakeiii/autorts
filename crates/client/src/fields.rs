@@ -467,9 +467,7 @@ pub fn normalize(before: &Value, v: &mut Value, kind: ItemKind, still: bool) {
                 let back = before.get("movement").cloned().filter(|m| m.as_array().is_some_and(|a| a.iter().any(|x| matches!(x.as_str(), Some("walk" | "fly")))));
                 t.insert("movement".into(), back.unwrap_or_else(|| Value::Array(vec![s("walk")])));
             }
-            // One that stood still sets off at a usual speed.
-            let speed = if speed == 0.0 && speed_before == 0.0 { 2.0 } else { speed.max(least) };
-            t.insert("speed".into(), f(speed));
+            t.insert("speed".into(), f(speed.max(least)));
         }
         // Mana: enough for its abilities, and starting mana within the most.
         let need = t.get("ability").and_then(Value::as_array).map_or(0.0, |a| a.iter().map(needs_mana).fold(0.0, f64::max));

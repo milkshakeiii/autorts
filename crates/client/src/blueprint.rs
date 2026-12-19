@@ -504,10 +504,15 @@ impl Editor {
             },
         };
         let name = faction.faction.name.clone();
+        // Saved before every unit had to walk or fly (Henry, 2026-12-18): brought into it,
+        // and so not saved.
+        let mut faction = faction;
+        let moved = faction.keep_units_moving();
         // SHOW ALL STATS stays as it was.
         let all_stats = self.all_stats;
         *self = Editor::with(faction, file, self.dir.clone(), self.replays.clone());
         self.all_stats = all_stats;
+        self.dirty |= moved;
         let raised = self.message.take().map(|(m, _)| format!(". {m}")).unwrap_or_default();
         self.say(format!("OPENED {name}{raised}"));
     }
@@ -2484,6 +2489,34 @@ mod tests {
         // Opened again next time.
         let again = Editor::open_last(&replays);
         assert_eq!(again.faction.to_toml(), e.faction.to_toml());
+    }
+
+    /// A team saved before every unit had to walk or fly (Henry, 2026-12-18, his One gate
+    /// worker at speed 0 with WALK unticked): opened walking at the least speed, and not
+    /// saved; the Siege Tank in Siege Mode still stands still.
+    #[test]
+    fn a_team_saved_with_a_unit_that_stands_still_opens_with_it_walking() {
+        use autorts_sim::data::Movement;
+        let replays = temp_dir("stands-still");
+        let mut e = Editor::open_last(&replays);
+        e.open(&Source::Builtin(0));
+        for u in e.faction.units.iter_mut().filter(|u| u.id == "scv" || u.id == "marine") {
+            (u.speed, u.movement) = (if u.id == "scv" { 0.0 } else { 0.1 }, if u.id == "scv" { vec![] } else { vec![Movement::Walk] });
+        }
+        e.dirty = true;
+        assert!(e.save());
+        let file = e.file.clone().unwrap();
+        e.open(&Source::File(file.clone()));
+        let scv = e.faction.unit("scv").unwrap();
+        assert_eq!((scv.speed, scv.movement.clone()), (autorts_sim::data::MIN_SPEED, vec![Movement::Walk]));
+        assert_eq!(e.faction.unit("marine").unwrap().speed, autorts_sim::data::MIN_SPEED);
+        let sieged = e.faction.unit("siege_tank_sieged").unwrap();
+        assert_eq!((sieged.speed, sieged.movement.is_empty()), (0.0, true));
+        assert!(e.dirty, "not saved");
+        // Saved the same way it's opened from now on.
+        e.save();
+        let mut again = Faction::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert!(!again.keep_units_moving());
     }
 
     #[test]

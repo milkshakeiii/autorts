@@ -725,6 +725,26 @@ impl Faction {
         !self.buildings.iter().any(|b| b.trains.iter().any(|t| t == id)) && self.units.iter().any(|o| o.id != id && turns(o, id) && turns(u, &o.id))
     }
 
+    /// Brings a team saved before that rule into it: a unit that neither walks
+    /// nor flies, and can't stand still, walks; one slower than the least goes
+    /// at the least, which keeps its points and the team's limits about as
+    /// they were. Whether it changed anything.
+    pub fn keep_units_moving(&mut self) -> bool {
+        let still: Vec<bool> = self.units.iter().map(|u| self.may_stand_still(&u.id)).collect();
+        let mut changed = false;
+        for (u, still) in self.units.iter_mut().zip(still) {
+            if !still && !u.movement.contains(&Movement::Walk) && !u.movement.contains(&Movement::Fly) {
+                u.movement.insert(0, Movement::Walk);
+                changed = true;
+            }
+            if !u.movement.is_empty() && u.speed < MIN_SPEED {
+                u.speed = MIN_SPEED;
+                changed = true;
+            }
+        }
+        changed
+    }
+
     pub fn building(&self, id: &str) -> Option<&Building> {
         self.buildings.iter().find(|b| b.id == id)
     }

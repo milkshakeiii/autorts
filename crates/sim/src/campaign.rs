@@ -54,10 +54,7 @@ const OWN_MAPS: [(&str, &str); 7] = [
 ];
 
 /// The teams the matches are played against, by name: some of `data/teams`.
-const TEAMS: [(&str, &str); 5] = [
-    ("footmen", include_str!("../../../data/teams/footmen.toml")),
-    ("raiders", include_str!("../../../data/teams/raiders.toml")),
-    ("skyfleet", include_str!("../../../data/teams/skyfleet.toml")),
+const TEAMS: [(&str, &str); 2] = [
     ("legion", include_str!("../../../data/teams/legion.toml")),
     ("titans", include_str!("../../../data/teams/titans.toml")),
 ];
@@ -123,6 +120,8 @@ pub struct Level {
     #[serde(default)]
     pub team: Option<String>,
     pub enemy: String,
+    #[serde(default)]
+    pub enemy_uses: Vec<String>,
     #[serde(default)]
     pub bot: Option<String>,
     #[serde(default)]
@@ -370,24 +369,30 @@ fn named(name: &str) -> Result<Faction, String> {
     }
 }
 
-/// Draws a faction's units as a creature set's: its fliers as the set's flying
-/// forms and its walkers as its ground forms, the sturdiest as the biggest. With
-/// no such set, they're left as they are.
+/// Draws a faction's units as a creature set's: each as a form of that set of the
+/// size it has now (a form sets a unit's circle, so a bigger one would change where
+/// it fits and how it fights), fliers as flying forms and walkers as ground forms.
+/// Where the set has several forms of that size, the units take them in turn,
+/// frailest first. With no such set, they're left as they are.
 pub fn reskin(f: &mut Faction, set: &str) {
-    let mut ground: Vec<&art::Form> = art::forms().iter().filter(|x| x.set == set && !x.air).collect();
-    let mut air: Vec<&art::Form> = art::forms().iter().filter(|x| x.set == set && x.air).collect();
-    ground.sort_by_key(|x| (x.radius, x.name.clone()));
-    air.sort_by_key(|x| (x.radius, x.name.clone()));
     let flies = |u: &crate::data::Unit| u.movement.contains(&crate::data::Movement::Fly);
-    for (forms, flying) in [(&ground, false), (&air, true)] {
+    for flying in [false, true] {
+        let mut forms: Vec<&art::Form> = art::forms().iter().filter(|x| x.set == set && x.air == flying).collect();
         if forms.is_empty() {
             continue;
         }
+        forms.sort_by(|a, b| a.name.cmp(&b.name));
         let mut order: Vec<usize> = (0..f.units.len()).filter(|&i| flies(&f.units[i]) == flying).collect();
         order.sort_by(|&a, &b| f.units[a].health.total_cmp(&f.units[b].health).then(a.cmp(&b)));
-        let n = order.len();
-        for (rank, i) in order.into_iter().enumerate() {
-            f.units[i].sprite = forms[rank * forms.len() / n].name.clone();
+        // How many units of each size have had a form so far.
+        let mut turn: BTreeMap<u32, usize> = BTreeMap::new();
+        for i in order {
+            let now = art::form(&f.units[i].sprite, flying).radius;
+            let nearest = forms.iter().map(|x| x.radius.abs_diff(now)).min().unwrap_or(0);
+            let fits: Vec<&&art::Form> = forms.iter().filter(|x| x.radius.abs_diff(now) == nearest).collect();
+            let n = turn.entry(now).or_insert(0);
+            f.units[i].sprite = fits[*n % fits.len()].name.clone();
+            *n += 1;
         }
     }
 }
@@ -504,7 +509,17 @@ pub fn start(level: &Level, team: &Faction, seed: u64) -> Result<Run, String> {
         Some(name) => named(name)?,
         None => team_for(level, team)?,
     };
-    let mut theirs = named(&level.enemy)?;
+    let mut theirs = match level.enemy.as_str() {
+        // The locals have what the player has: the campaign team as far as it's
+        // open by now, each socket with what it starts from.
+        "mirror" => {
+            let theirs = Level { uses: level.enemy_uses.clone(), needs: Vec::new(), ..level.clone() };
+            let mut f = team_for(&theirs, &sample_team(&level.id))?;
+            f.faction.name = "Locals".into();
+            f
+        }
+        name => named(name)?,
+    };
     reskin(&mut theirs, &level.set);
     let (text, resources) = map_of(&level.map)?;
     let mut g = Game::on_map_with(text, resources, vec![mine, theirs], &[0, 1])?;
@@ -924,7 +939,7 @@ mod tests {
         });
         let mut opened = BTreeSet::new();
         for l in ls {
-            for id in l.opens.iter().chain(&l.needs).chain(&l.uses) {
+            for id in l.opens.iter().chain(&l.needs).chain(&l.uses).chain(&l.enemy_uses) {
                 assert!(ids.contains(id), "level {}: no socket called {id}", l.id);
             }
             for id in &l.opens {
@@ -937,7 +952,7 @@ mod tests {
             let (text, _) = map_of(&l.map).unwrap();
             let map = Map::parse(text).unwrap();
             assert!(map.count(Tile::Start(1)) > 0 && map.count(Tile::Start(2)) > 0, "{}", l.map);
-            named(&l.enemy).unwrap();
+            assert!(l.enemy == "mirror" || named(&l.enemy).is_ok(), "level {}: no team called {}", l.id, l.enemy);
         }
         assert_eq!(opened, ids, "every socket is opened by some level");
     }
@@ -947,6 +962,41 @@ mod tests {
         for l in levels() {
             let r = start(l, &sample_team(&l.id), 1).unwrap_or_else(|e| panic!("level {}: {e}", l.id));
             assert_eq!(r.game.players.len(), 2, "{}", l.id);
+        }
+    }
+
+    #[test]
+    fn a_reskinned_unit_keeps_its_size() {
+        for set in ["amphibians", "dinosaurs", "beetles", "robots"] {
+            for name in ["monsters", "champions", "legion", "titans"] {
+                let before = named(name).unwrap();
+                let mut after = before.clone();
+                reskin(&mut after, set);
+                let mut changed = 0;
+                for (a, b) in before.units.iter().zip(&after.units) {
+                    let flies = a.movement.contains(&crate::data::Movement::Fly);
+                    let (ra, rb) = (art::form(&a.sprite, flies).radius, art::form(&b.sprite, flies).radius);
+                    assert_eq!(art::form(&b.sprite, flies).set, set, "{name}'s {} in {set}", a.id);
+                    // (A set with nothing that size gives the nearest it has.)
+                    let has = art::forms().iter().any(|x| x.set == set && x.air == flies && x.radius == ra);
+                    assert!(!has || ra == rb, "{name}'s {} in {set}: {} for {}", a.id, b.sprite, a.sprite);
+                    changed += (a.sprite != b.sprite) as usize;
+                }
+                assert!(changed > 0 || art::form(&before.units[0].sprite, false).set == set, "{name} in {set}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_walker_can_get_from_one_start_to_the_other_where_two_sides_meet() {
+        for l in levels().iter().filter(|l| matches!(l.genre, Genre::Match | Genre::Lanes)) {
+            let mut r = start(l, &sample_team(&l.id), 1).unwrap();
+            let k = r.game.world.units.iter().find(|u| !r.game.world.kinds[u.kind].flies()).map(|u| u.kind).or_else(|| r.game.unit_kind_index(1, "grub")).unwrap_or(0);
+            let (sx, sy) = r.game.start_tile(ME).unwrap();
+            let id = r.game.spawn_unit(ME, k, Pos::tile_center(sx - 1, sy + 1));
+            let (tx, ty) = r.game.start_tile(FOE).unwrap();
+            r.game.world.order_move(&[id], Pos::tile_center(tx + 4, ty + 1));
+            assert!(r.game.world.unit(id).unwrap().is_moving(), "level {} on {}: no way across", l.id, l.map);
         }
     }
 
@@ -1172,3 +1222,4 @@ mod probe {
         }
     }
 }
+

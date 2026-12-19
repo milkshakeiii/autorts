@@ -52,6 +52,7 @@
 
 pub mod automate;
 pub mod build;
+pub mod campaign;
 pub mod duel;
 pub mod fight;
 pub mod frame;

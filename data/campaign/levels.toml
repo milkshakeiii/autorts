@@ -11,7 +11,10 @@
 #   needs             the sockets that must be filled in to play it
 #   uses              the sockets in play (none named: every one filled in)
 #   team              a ready-made team in place of the player's (the opening)
-#   enemy             "monsters", "champions", or one of data/teams by name
+#   enemy             "monsters", "champions", one of data/teams by name, or
+#                     "mirror": the locals have the campaign team as far as it's
+#                     open by this level, each socket with what it starts from
+#   enemy_uses        the sockets a mirror team plays with (none named: all)
 #   bot               who plays the enemy in a match ("idle": nobody)
 #   nest              the monsters get a nest on their start: the enemy base
 #   matter            what the player starts with
@@ -146,7 +149,7 @@ genre = "match"
 map = "crossing"
 opens = ["barracks", "fighter_2", "depot"]
 needs = ["worker", "hall", "fighter_1", "barracks", "fighter_2", "depot"]
-enemy = "footmen"
+enemy = "mirror"
 bot = "ref0"
 
 [[level]]
@@ -205,7 +208,7 @@ genre = "match"
 map = "crossing"
 opens = ["hero_training"]
 needs = ["worker", "hall", "fighter_1", "barracks", "fighter_2", "depot"]
-enemy = "raiders"
+enemy = "mirror"
 bot = "rush"
 
 [[level]]
@@ -311,7 +314,8 @@ genre = "match"
 map = "two-fronts"
 opens = ["aerie", "air_weapons"]
 needs = ["worker", "hall", "fighter_1", "barracks", "fighter_2", "depot"]
-enemy = "skyfleet"
+enemy = "mirror"
+enemy_uses = ["worker", "hall", "depot", "tower", "aerie", "flier", "air_weapons"]
 bot = "v2"
 
 [[level]]

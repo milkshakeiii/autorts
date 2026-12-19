@@ -195,7 +195,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
     - The team colour: "wouldn't be too weird to be able to change the army-wide color from both screens I think".
     - A unit with more than one form: "the screen changes to whatever form the unit is in".
     - The room: "it's tight but it's less tight than the build screen now. the left can also show the parts that are set from the team screen (but not editable)".
-    - The campaign: "we'll talk more about the campaign later".
+    - The campaign: "we'll talk more about the campaign later". Talked about on 2026-12-19: [campaign.md](campaign.md).
     - The stats on the army-building screen: "i guess we should keep an option to splay out all those unit stats on the right in the army building screen, but hide it behind a "show all stats" checkbox or something. ok, mock it up".
     - The sprites, on the first mock-up's grid of every sprite: "no, the way the left exhaustively iterates the sprites won't work because we want to be continuously updating the available sprites". So nothing on the screen lists the sprites by hand or lays them all out.
     - The sprites' names, on the second mock-up: "now let's remove the filename-like titles from the sprites when you select them. people should decide for themselves what the sprite portrays, and something like "beetle2" is not very helpful". So no screen shows a sprite's name: the picker and the unit screen show its picture and what it changes, and the army-building screen's SPRITE row shows its place among those it can be ("5 OF 13"), its picture in the preview above (`fields::choice_label`). The file names stay in the faction files and the art, where they're ids. The set names (DINOSAURS, ROBOTS) stay "for now".

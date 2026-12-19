@@ -38,13 +38,18 @@
 //! firing at nothing until one of the player's units comes within 2.5 tiles of it (its aggro
 //! radius, drawn dotted) or it's hit, then fights the nearest, as long as both stay within 6
 //! tiles of its post, and walks back; the unit's side moved only by hand,
-//! with no tactical layer, a unit with no orders fighting what comes into its sight as in a
-//! match; and the yard starting over three seconds after the unit or every enemy is gone.
+//! with no tactical layer; and the yard starting over three seconds after the unit or every
+//! enemy is gone.
+//!
+//! Then (2026-12-19): "the target dummy units should be selectable", and "the AI shouldn't
+//! control the player's unit in the unit design screen". *Claude's reading:* the unit goes
+//! nowhere it isn't sent. With no orders it holds its ground, as if told to HOLD, firing at
+//! what's in reach; a worker waits to be told to gather.
 
 use autorts_bot::Bot;
 use autorts_sim::art::{BIG_RADIUS, Form};
 use autorts_sim::combat::Target;
-use autorts_sim::data::{Movement, Resource, TERRAN_TOML};
+use autorts_sim::data::{Movement, TERRAN_TOML};
 use autorts_sim::game::Game;
 use autorts_sim::terrain::{Pos, SUB, TILE};
 
@@ -315,10 +320,9 @@ fn yard(team: &Faction, id: &str, cam: Camera) -> Result<Yard, String> {
     let at = |x: f64, y: f64| Pos::new((x * TILE as f64) as i32, (y * TILE as f64) as i32);
     let k = g.unit_kind_index(0, id).ok_or("NOT IN THE TEAM")?;
     let ours = g.spawn_unit(1, k, at(30.0, 24.5));
-    // A worker gathers matter until it's told otherwise.
-    if !g.units[k].gather.is_empty() {
-        g.jobs.insert(ours, Resource::Matter);
-    }
+    // It does only what it's told, and sees everything the yard shows.
+    g.players[0].idle_holds = true;
+    g.players[0].sees_all = true;
     let posts: Vec<Pos> = [(25.0, 27.5), (23.5, 20.0), (30.0, 18.5)].iter().map(|&(x, y)| at(x, y)).collect();
     let mut foes = Vec::new();
     for (dummy, &p) in ["yard_toad", "yard_beetle", "yard_axolotl"].iter().zip(&posts) {
@@ -1060,6 +1064,7 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use autorts_sim::data::Resource;
 
     /// A screen on the second example team, saved in a folder of its own.
     fn editor(name: &str) -> Editor {
@@ -1170,7 +1175,7 @@ mod tests {
         click(&mut e, center(card_rect(0)));
         let at = on_screen(&e, to);
         click(&mut e, at);
-        // (Once there, with no orders, it goes for the toad in its sight.)
+        // (Once there, with no orders, it holds its ground.)
         let mut there = false;
         for _ in 0..24 * 4 {
             e.step();
@@ -1188,6 +1193,71 @@ mod tests {
         click(&mut e, center(card_rect(2)));
         let y = yard_of(&e);
         assert_eq!(y.play.game.fighter(y.ours).unwrap().order, Order::Idle);
+    }
+
+    /// Henry, 2026-12-19: "the target dummy units should be selectable". A click on each enemy,
+    /// wherever it stands, picks it, and so does a click on the enemy base.
+    #[test]
+    fn the_dummies_and_the_enemy_base_can_be_selected() {
+        let mut e = editor("dummies");
+        e.select("hydralisk");
+        e.open_unit("hydralisk");
+        for i in 0..3 {
+            let y = yard_of(&e);
+            let foe = y.foes[i];
+            let at = on_screen(&e, y.play.game.world.unit(foe).unwrap().pos);
+            click(&mut e, at);
+            assert_eq!(yard_of(&e).play.selection, Selection::Units(vec![foe]), "dummy {i}");
+        }
+        let y = yard_of(&e);
+        let base = y.play.game.buildings.iter().find(|b| b.owner == 2 && y.play.game.building_kinds[b.kind].name == "Enemy base").unwrap();
+        let (id, p) = (base.id, Pos::new(base.x * TILE + TILE, base.y * TILE + TILE));
+        let at = on_screen(&e, p);
+        click(&mut e, at);
+        assert_eq!(yard_of(&e).play.selection, Selection::Buildings(vec![id]));
+        // And a right click sets the unit on the Beetle, up on the plateau out of its sight.
+        let y = yard_of(&e);
+        let (ours, beetle) = (y.ours, y.foes[1]);
+        let at = on_screen(&e, y.play.game.world.unit(ours).unwrap().pos);
+        click(&mut e, at);
+        assert_eq!(yard_of(&e).play.selection, Selection::Units(vec![ours]));
+        let at = on_screen(&e, yard_of(&e).play.game.world.unit(beetle).unwrap().pos);
+        e.right_down(at);
+        for _ in 0..24 {
+            e.step();
+        }
+        let y = yard_of(&e);
+        assert_eq!(y.play.game.fighter(ours).unwrap().order, autorts_sim::combat::Order::Attack(Target::Unit(beetle)));
+    }
+
+    /// Henry, 2026-12-19: "the AI shouldn't control the player's unit in the unit design
+    /// screen". Sent within sight of the Toad, the unit stays where it was sent; and a worker
+    /// waits to be told to gather.
+    #[test]
+    fn the_players_unit_goes_nowhere_it_isnt_sent() {
+        let mut e = editor("told");
+        e.select("hydralisk");
+        e.open_unit("hydralisk");
+        let to = Pos::new(29 * TILE, 27 * TILE + TILE / 2);
+        click(&mut e, center(card_rect(0)));
+        let at = on_screen(&e, to);
+        click(&mut e, at);
+        for _ in 0..24 * 8 {
+            e.step();
+        }
+        let y = yard_of(&e);
+        let pos = y.play.game.world.unit(y.ours).unwrap().pos;
+        assert!(pos.dist(to) < TILE as i64, "{pos:?}");
+        let mut e = editor("told-worker");
+        e.select("drone");
+        e.open_unit("drone");
+        let start = { let y = yard_of(&e); y.play.game.world.unit(y.ours).unwrap().pos };
+        for _ in 0..24 * 3 {
+            e.step();
+        }
+        let y = yard_of(&e);
+        assert!(!y.play.game.jobs.contains_key(&y.ours) && y.play.game.tasks.get(&y.ours).is_none());
+        assert_eq!(y.play.game.world.unit(y.ours).unwrap().pos, start);
     }
 
     /// The cliff (Henry, 2026-12-18: "so people can test their climbing"): from the plateau, a

@@ -216,6 +216,15 @@ pub struct Player {
     pub supply_blocked_ticks: u64,
     /// Units lost.
     pub lost: u32,
+    /// Whether the player's idle units hold their ground, as if told to HOLD: they fire at
+    /// what's in reach and never go after anything on their own. A unit screen's yard,
+    /// where the player's unit does only what it's told (Henry, 2026-12-19: "the AI
+    /// shouldn't control the player's unit in the unit design screen").
+    pub idle_holds: bool,
+    /// Whether the player sees the whole map, as a unit screen's yard shows it (Henry,
+    /// 2026-12-19: "the target dummy units should be selectable"). Invisible units still
+    /// need detecting.
+    pub sees_all: bool,
 }
 
 impl Player {
@@ -523,6 +532,8 @@ impl Game {
                 research: BTreeMap::new(),
                 supply_blocked_ticks: 0,
                 lost: 0,
+                idle_holds: false,
+                sees_all: false,
             });
             game.start_player(id);
         }

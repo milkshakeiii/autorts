@@ -754,6 +754,9 @@ impl Game {
         if tx < 0 || ty < 0 || tx >= w || ty >= self.world.map.height() as i32 {
             return false;
         }
+        if self.player(player).sees_all {
+            return true;
+        }
         let v = &self.vision[player as usize - 1];
         v.seen[(ty * w + tx) as usize] == v.epoch
     }
@@ -1047,6 +1050,12 @@ impl Game {
         best.map(|(_, t)| t)
     }
 
+    /// Whether a unit under this order stays where it is: told to HOLD, or idle with its
+    /// player's idle units holding (`Player::idle_holds`).
+    fn holds(&self, owner: u8, order: &Order) -> bool {
+        *order == Order::Hold || (*order == Order::Idle && self.player(owner).idle_holds)
+    }
+
     fn step_fighter(&mut self, id: u32, grid: &Grid) {
         let Some(u) = self.world.unit(id) else { return };
         let (owner, kind, pos, hidden, moving) = (u.owner, u.kind, u.pos, u.hidden, u.is_moving());
@@ -1104,12 +1113,9 @@ impl Game {
         let look = (self.world.tick + id as u64).is_multiple_of(LOOK_EVERY);
         if target.is_none() && look && !attacks.is_empty() && !matches!(order, Order::Attack(_)) {
             let max_range = attacks.iter().map(|(_, r)| *r).max().unwrap_or(0);
-            let reach = match order {
-                Order::Hold => max_range,
-                _ if !can_move => max_range,
-                _ => max_range.max(self.sight(owner, kind)),
-            };
-            target = self.acquire(owner, pos, radius, &attacks, reach, can_move && order != Order::Hold, grid);
+            let holds = self.holds(owner, &order);
+            let reach = if holds || !can_move { max_range } else { max_range.max(self.sight(owner, kind)) };
+            target = self.acquire(owner, pos, radius, &attacks, reach, can_move && !holds, grid);
             if target.is_some() {
                 self.fighters.get_mut(&id).unwrap().busy_at = self.world.tick;
             }
@@ -1171,7 +1177,7 @@ impl Game {
             if moving {
                 self.world.order_stop(&[id]);
             }
-        } else if can_move && order != Order::Hold {
+        } else if can_move && !self.holds(owner, &order) {
             let f = self.fighters.get_mut(&id).unwrap();
             // Can't get at it (blocked by others): look for another target, unless
             // told to attack this one.
@@ -1243,7 +1249,7 @@ impl Game {
         let (ppos, pr, pkind) = (pu.pos, self.world.kinds[pu.kind].radius as i64, pu.kind);
         let d = (pos.dist(ppos) - radius - pr).max(0);
         if d > range {
-            if order != Order::Hold {
+            if !self.holds(owner, &order) {
                 let f = self.fighters.get_mut(&id).unwrap();
                 if !self.world.unit(id).unwrap().is_moving() || self.world.tick >= f.chased_at + CHASE_EVERY {
                     f.chased_at = self.world.tick;

@@ -156,8 +156,8 @@ speed = 2.2
 movement = ["walk"]
 sight = 9.0
 sprite = "megabeast"
-supply = 3.0
-build_time = 27.6
+supply = 2.0
+build_time = 15.1
 requires = ["foundry"]
 
 [unit.defenses]
@@ -166,7 +166,7 @@ ranged = 10.0
 special = 10.0
 
 [unit.cost]
-matter = 275
+matter = 151
 
 [[unit.attack]]
 type = "ranged"

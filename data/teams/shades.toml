@@ -170,8 +170,8 @@ speed = 3.6
 movement = ["walk"]
 sight = 7.0
 sprite = "beetle2"
-supply = 2.5
-build_time = 20.1
+supply = 1.5
+build_time = 11.3
 requires = ["crypt"]
 
 [unit.defenses]
@@ -180,8 +180,8 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 156
-energy = 44
+matter = 86
+energy = 26
 
 [[unit.ability]]
 kind = "transform"

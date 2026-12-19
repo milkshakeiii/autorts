@@ -275,7 +275,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 165.0
+max = 80.0
 about = "Brood War's Siege Tank: walks, 150 HP; ranged 30 every 1.55s at range 7, hits ground; Siege Mode."
 
 [[unit.attack]]
@@ -861,8 +861,8 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 487
-energy = 237
+matter = 398
+energy = 201
 
 [building.research.cost_per_level]
 matter = 75
@@ -917,7 +917,7 @@ stat = "defense"
 add = 10.0
 
 [building.research.socket]
-max = 35.0
+max = 25.0
 about = "Brood War's Vehicle Plating (3 levels): +10% defense for Vulture, Siege Tank, Siege Tank (sieged) and Goliath."
 
 [[building.research]]

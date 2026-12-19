@@ -281,7 +281,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 165.0
+max = 80.0
 about = "Trained at Production 2; comes from Unit 6, changed; requires Tech 4; turns into Unit 6, changed; improved by Research 7 and Research 8."
 empty = true
 
@@ -890,8 +890,8 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 487
-energy = 237
+matter = 398
+energy = 201
 
 [building.research.cost_per_level]
 matter = 75
@@ -947,7 +947,7 @@ stat = "defense"
 add = 10.0
 
 [building.research.socket]
-max = 35.0
+max = 25.0
 about = "In Tech 5; improves Unit 5, Unit 6, Unit 6, changed and Unit 8."
 empty = true
 

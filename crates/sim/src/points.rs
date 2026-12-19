@@ -164,7 +164,9 @@ pub struct Levers {
     pub radius_step: f64,
     pub sight_per_tile: f64,
     pub regen_per_hp_s: f64,
-    pub immobile_speed: f64,
+    pub building_speed: f64,
+    pub slow_below: f64,
+    pub still_speed: f64,
     pub effect_slow: f64,
     pub effect_weaken: f64,
     pub two_forms_share: f64,
@@ -237,6 +239,21 @@ pub fn toughness(l: &Levers, d: &Defenses) -> f64 {
     if p.abs() < 1e-6 { (each[0] * each[1] * each[2]).cbrt() } else { (each.iter().map(|x| x.powf(p)).sum::<f64>() / 3.0).powf(1.0 / p) }
 }
 
+/// The speed a unit's fights count. At `slow_below` (k) and above, its own; under
+/// it, with diminishing returns (Henry, 2026-12-19: "we should just have
+/// diminishing returns below about 1"), down to `still_speed` (s) for a unit
+/// that stands still: s + (k - s) * (v / k)^(k / (k - s)), which meets the speed
+/// at k going the same way and levels off at 0. So every bit slower costs
+/// less, and standing still least of all.
+pub fn counted_speed(l: &Levers, speed: f64) -> f64 {
+    let (k, v) = (l.slow_below, speed.max(0.0));
+    if v >= k {
+        return v;
+    }
+    let s = l.still_speed.clamp(0.0, k);
+    if s >= k { k } else { s + (k - s) * (v / k).powf(k / (k - s)) }
+}
+
 /// The lab value of a unit fighting with one attack, before what it can hit.
 #[allow(clippy::too_many_arguments)]
 pub fn attack_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, a: &Attack, flies: bool, radius: f64, sight: f64, regen: f64) -> f64 {
@@ -248,7 +265,7 @@ pub fn attack_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, a: &At
         }
     }
     let ehp = hp * toughness(l, defenses);
-    let spd = if speed > 0.0 { speed } else { l.immobile_speed };
+    let spd = counted_speed(l, speed);
     let k = if melee { l.melee } else { l.ranged };
     let mut v = k.c + k.hp * ehp.ln() + k.dps * dps.ln() + k.spd * spd.ln();
     if !melee {
@@ -1185,7 +1202,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
 fn building_parts(l: &Levers, rules: &Rules, b: &crate::data::Building, trains: bool) -> (f64, f64, f64) {
     let mut combat = 0.0;
     if !b.attacks.is_empty() {
-        combat = combat_value(l, b.hp, &rules.building_defenses, 0.0, &b.attacks, false, 8.0, b.sight, b.health_regen) * l.scale;
+        combat = combat_value(l, b.hp, &rules.building_defenses, l.building_speed, &b.attacks, false, 8.0, b.sight, b.health_regen) * l.scale;
     }
     let r = &l.roles;
     let mut roles = r.building_hp * b.hp + r.supply_per * b.supply_provided;
@@ -1360,18 +1377,21 @@ mod tests {
         // and prices a unit's research together: Zerg's carapace and the
         // Ultralisk's plating reach defenses of 80 between them, which is most
         // of Zerg's 51 more. And it counts range past 9 tiles: the sieged Siege
-        // Tank's 12 is most of Terran's 33 more.
-        assert!((t.team_items - 390.7).abs() < 1.0, "Terran {}", t.team_items);
-        assert!((z.team_items - 366.4).abs() < 1.0, "Zerg {}", z.team_items);
+        // Tank's 12 is most of Terran's 33 more. Standing still counts as a speed
+        // of 0.5, not 1.5 (2026-12-19): the sieged form is no longer the Siege
+        // Tank's better one, which is Terran's 45 fewer, and the burrowed Lurker
+        // fights for less, Zerg's 5 fewer.
+        assert!((t.team_items - 346.1).abs() < 1.0, "Terran {}", t.team_items);
+        assert!((z.team_items - 361.2).abs() < 1.0, "Zerg {}", z.team_items);
         assert!((t.team_start - 60.0).abs() < 1e-9 && (z.team_start - 60.0).abs() < 1e-9);
         assert_eq!(t.team, t.team_items + t.team_start);
         let lurker = z.item(Kind::Unit, "lurker").unwrap();
         assert_eq!(lurker.depth, 4);
         assert_eq!(lurker.cost, Cost { matter: 185, energy: 65 });
         let tank = t.item(Kind::Unit, "siege_tank").unwrap();
-        // (162 with its sieged form's 12 tiles of range counted, draft 5; 107
-        // counted as 9.)
-        assert!((tank.points - 162.1).abs() < 1.0, "{}", tank.points);
+        // (77 with standing still counted as 0.5, 2026-12-19; 162 at 1.5, with
+        // its sieged form's 12 tiles of range counted, draft 5; 107 counted as 9.)
+        assert!((tank.points - 76.7).abs() < 1.0, "{}", tank.points);
         let plating = t.item(Kind::Research, "ship_plating").unwrap();
         // (265 with the plating's and the Battlecruiser's other research counted
         // together, draft 5; 240 on its own.)
@@ -1394,9 +1414,9 @@ mod tests {
             // Snapped is snapped: nothing more to do.
             assert!(snap_costs(&l, &mut f, &rules).is_empty());
         }
-        // The Marine is at its minimum already; the Siege Tank rises, and a
-        // Lurker's own cost rises only by what its whole cost (with the
-        // Hydralisk) lacks.
+        // The Marine and the Siege Tank are at their minimums already (the tank
+        // rose while standing still counted as 1.5), and a Lurker's own cost
+        // rises only by what its whole cost (with the Hydralisk) lacks.
         let mut z = Faction::parse(ZERG_TOML).unwrap();
         let said = snap_costs(&l, &mut z, &rules);
         // The Sunken Colony's build time was under its minimum: it gets more HP,
@@ -1407,8 +1427,8 @@ mod tests {
         let mut t = Faction::parse(TERRAN_TOML).unwrap();
         snap_costs(&l, &mut t, &rules);
         assert_eq!(t.unit("marine").unwrap().cost.matter, 50);
-        assert!(t.unit("siege_tank").unwrap().cost.matter > 150);
-        assert_eq!(t.unit("siege_tank").unwrap().supply, 2.5);
+        assert_eq!(t.unit("siege_tank").unwrap().cost.matter, 185);
+        assert_eq!(t.unit("siege_tank").unwrap().supply, 2.0);
     }
 
     /// Henry, 2026-12-09: "It looks like you can just make the starting
@@ -1625,6 +1645,35 @@ mod tests {
         let marine = f.unit("marine").unwrap().clone();
         let far = crate::data::Research { effects: vec![crate::data::ResearchEffect { units: vec!["marine".into()], stat: Stat::Range, add: 50.0 }], ..f.buildings.iter().flat_map(|b| b.research.iter()).next().unwrap().clone() };
         assert_eq!(apply_research(&marine, &far, 1).attacks[0].range, most);
+    }
+
+    /// Henry, 2026-12-19: "It makes sense for slowing to a crawl to give you
+    /// points back though. The problem is really just that 0 should get you
+    /// more points", and "we should just have diminishing returns below about
+    /// 1". Above 1 a unit's speed counts as it is; under 1 every bit slower
+    /// costs less, less and less so, and standing still least of all.
+    #[test]
+    fn slower_is_cheaper_with_diminishing_returns_below_1_and_standing_still_cheapest() {
+        let l = Levers::standard();
+        let marine = Faction::parse(TERRAN_TOML).unwrap().unit("marine").unwrap().attacks[0].clone();
+        let none = Defenses { melee: 0.0, ranged: 0.0, special: 0.0 };
+        let value = |speed: f64| attack_value(&l, 40.0, &none, speed, &marine, false, 8.0, 7.0, 0.0);
+        let speeds = [0.0, crate::data::MIN_SPEED, 0.5, 0.75, 1.0, 1.5, 3.0];
+        for w in speeds.windows(2) {
+            assert!(value(w[0]) < value(w[1]), "{} costs less than {}", w[0], w[1]);
+        }
+        for v in [1.0, 1.5, 3.0] {
+            assert_eq!(counted_speed(&l, v), v);
+        }
+        assert_eq!(counted_speed(&l, 0.0), l.still_speed);
+        // It meets the speed at 1 without a corner, and each step down gives
+        // back less than the one above it.
+        let step = 1e-6;
+        assert!((counted_speed(&l, 1.0 - step) - (1.0 - step)).abs() < 1e-9);
+        let back = |a: f64, b: f64| counted_speed(&l, b) - counted_speed(&l, a);
+        assert!(back(0.0, 0.25) < back(0.25, 0.5) && back(0.25, 0.5) < back(0.5, 0.75) && back(0.5, 0.75) < back(0.75, 1.0));
+        // A building's attack still counts the lab's 1.5.
+        assert_eq!(counted_speed(&l, l.building_speed), 1.5);
     }
 
     /// Draft 5: a unit's research is priced together. (Four researches that

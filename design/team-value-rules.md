@@ -39,7 +39,7 @@ How it was measured:
 | c | −9.41 | −7.51 |
 | h: effective HP (HP × toughness, below) | 0.77 | 0.48 |
 | d: damage per second (poison included) | 0.57 | 0.52 |
-| v: speed in tiles per second (a building counts as 1.5) | 0.87 | 0.55 |
+| v: speed in tiles per second, as counted below (a building counts as 1.5) | 0.87 | 0.55 |
 | r: range in tiles, up to 12 | — | 0.64 |
 
 - **Toughness** (draft 5) is 1 ÷ (1 − defense) against each kind of attack, and the three are joined by their geometric mean: multiplied together, and the cube root taken. Defenses that are alike count as they always did. Uneven ones count for more than their average and for less than the three taken one at a time:
@@ -58,6 +58,11 @@ How it was measured:
 - **Range** (draft 5; Claude's estimate) counts up to 12 tiles, and **no attack reaches further than 12**, on the screen or after research. Twelve is the longest in Brood War's data here (the sieged Siege Tank's).
   - It counted up to 9, where the lab saw range level off, and the screen allowed 20. So reach past 9 was free: an Archer that shot 20 tiles cost what one that shot 9 did, and its team beat Legion and Raiders 12 times of 12 (section 9). In the lab's arena nothing can stay out of reach for long. On a map, whatever outranges the towers and the other side's guns shoots for nothing.
   - Past 9 it's priced by the same power as below 9, which is a guess: the lab didn't measure it.
+- **Speed under 1 has diminishing returns** (2026-12-19), and standing still counts as 0.5: a speed v under 1 counts as 0.5 + 0.5 × v², so a crawl at the least speed, 0.25, counts as 0.53. Above 1 a speed counts as it is.
+  - Before, a unit that couldn't move counted as 1.5, as the lab measured (a rifle that can't move fights about as well as one at 1.5), while a crawl counted as itself. So standing still cost more than crawling. Henry: "It makes sense for slowing to a crawl to give you points back though. The problem is really just that 0 should get you more points", then "we should just have diminishing returns below about 1".
+  - The curve is Claude's choice: it meets the speed at 1 without a corner and levels off at 0. Both numbers are levers (`slow_below`, `still_speed`).
+  - Asked whether the forms that stand still should keep the lab's 1.5, Henry: "bombard will get a fix of its own, we expect imbalances at this stage, what's more important is that we have a sensible foundation to build on. keeping everything below 1.5 the same doesn't make principled sense to me."
+  - What it moved: no unit with an attack in the data is slower than 1.5, so only the forms that stand still. Their units are priced by their better form, and the sieged Siege Tank's is no longer it: 162 points to 77, the Lurker 43 to 9. Teams that pay the least, as the league's do, pay less to build them: Bombard's Culverin 151 matter and 2 supply (was 275 and 3), so Bombard comes to 294 (was 394); Shades' Lurk 86 and 26 (was 156 and 44), so Shades comes to 354 (was 393). Buildings keep 1.5.
 - Ranged units come out close to √(HP × DPS), as Lanchester's square law predicts. Melee units come out closer to HP × DPS.
 - **scale** is set so a Marine's combat is 50 points.
 

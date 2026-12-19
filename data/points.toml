@@ -50,8 +50,17 @@ radius_step = 0.98
 sight_per_tile = 1.05
 # Per 1 HP/s of health regeneration (estimate).
 regen_per_hp_s = 1.04
-# The speed a unit or building that can't move counts as.
-immobile_speed = 1.5
+# The speed a building's attack counts as (the lab: a rifle that can't move fights
+# about as well as one that moves at 1.5).
+building_speed = 1.5
+# Under slow_below (k), slowing a unit down gives back less and less (Henry,
+# 2026-12-19: "we should just have diminishing returns below about 1"), down to
+# still_speed (s) for a unit that stands still, the cheapest of all: a speed v
+# under k counts as s + (k - s) * (v / k)^(k / (k - s)), which meets the speed
+# at k going the same way and levels off at 0. At s = k / 2 that's
+# (k*k + v*v) / 2k (Claude's choice).
+slow_below = 1.0
+still_speed = 0.5
 effect_slow = 1.15
 effect_weaken = 1.15
 # A free switch between two forms (siege mode): the better form, x (1 + this).

@@ -185,7 +185,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 45.0
+max = 10.0
 about = "Comes from Unit 2 and Unit 3, changed; requires Hall II; turns into Unit 3, changed; improved by Research 8."
 empty = true
 
@@ -853,7 +853,7 @@ stat = "defense"
 add = 10.0
 
 [building.research.socket]
-max = 110.0
+max = 95.0
 about = "In Tech 2; improves Unit 1, Unit 10, Unit 2, Unit 3, Unit 3, changed, Unit 8, changed, Unit 9 and Worker."
 empty = true
 

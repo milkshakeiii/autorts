@@ -182,7 +182,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 45.0
+max = 10.0
 about = "Brood War's Lurker: walks, 125 HP; no attack; Burrow."
 
 [[unit.attack]]
@@ -827,7 +827,7 @@ stat = "defense"
 add = 10.0
 
 [building.research.socket]
-max = 110.0
+max = 95.0
 about = "Brood War's Carapace (3 levels): +10% defense for Drone, Zergling, Hydralisk, Lurker, Lurker (burrowed), Defiler, Ultralisk and Broodling."
 
 [[building]]

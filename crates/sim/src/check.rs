@@ -335,6 +335,13 @@ pub fn check_faction(f: &Faction, rules: &Rules) -> Vec<Problem> {
         }
         if mv.is_empty() != (u.speed == 0.0) {
             rep.add(Kind::Rule, w("speed and movement disagree: a unit that can't move needs speed 0 and no movement, and the other way round"));
+        } else if mv.is_empty() && !f.may_stand_still(&u.id) {
+            rep.add(Kind::Rule, w("movement is empty: it walks or flies; only a form a unit changes into and back from can stand still"));
+        } else if !mv.is_empty() && !mv.contains(&Movement::Walk) && !mv.contains(&Movement::Fly) {
+            rep.add(Kind::Rule, w("movement has neither walk nor fly: one of them is always checked"));
+        }
+        if !mv.is_empty() && u.speed < crate::data::MIN_SPEED {
+            rep.add(Kind::OutOfRange, format!("{}: a unit that moves goes at least {} tiles/s", w(&format!("speed is {}", u.speed)), crate::data::MIN_SPEED));
         }
         let flies = u.movement.contains(&Movement::Fly);
         for (i, a) in u.attacks.iter().enumerate() {
@@ -620,6 +627,22 @@ mod tests {
 
     fn has(ps: &[Problem], kind: Kind) -> bool {
         ps.iter().any(|p| p.kind == kind)
+    }
+
+    /// Henry, 2026-12-18: "there should be a (very low) minimum speed and walk or fly should
+    /// always be selected, one or the other". Only a form a unit changes into and back from
+    /// stands still: the Siege Tank in Siege Mode, not the Siege Tank or a Marine.
+    #[test]
+    fn a_unit_walks_or_flies_at_the_least_speed_unless_its_a_form_that_stands_still() {
+        let t = Faction::parse(TERRAN_TOML).unwrap();
+        assert!(t.may_stand_still("siege_tank_sieged"));
+        assert!(!t.may_stand_still("siege_tank") && !t.may_stand_still("marine"));
+        let still = plant(&plant(TERRAN_TOML, "marine", "speed = 2.98", "speed = 0"), "marine", "movement = [\"walk\"]", "movement = []");
+        assert!(problems(&still).iter().any(|p| p.kind == Kind::Rule && p.message.contains("walks or flies")), "{:?}", problems(&still));
+        let slow = plant(TERRAN_TOML, "marine", "speed = 2.98", "speed = 0.1");
+        assert!(problems(&slow).iter().any(|p| p.kind == Kind::OutOfRange && p.message.contains("at least 0.25")), "{:?}", problems(&slow));
+        let ok = plant(TERRAN_TOML, "marine", "speed = 2.98", "speed = 0.25");
+        assert!(problems(&ok).is_empty(), "{:?}", problems(&ok));
     }
 
     #[test]

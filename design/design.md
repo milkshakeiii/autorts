@@ -46,6 +46,7 @@ Only Henry's decisions go here, in his words where possible, with the date. Clau
   - sight range is a stat, and there's fog of war;
   - size is a stat;
   - climb is a sub-box of walk;
+  - "there should be a (very low) minimum speed and walk or fly should always be selected, one or the other" (2026-12-18): the least speed is 0.25 tiles/s (Claude's choice; Brood War's Overlord, the slowest unit in the data, does 0.62), and unticking the one that's on leaves it on. Only a form a unit changes into and back from, and isn't trained (a Siege Tank in Siege Mode, a burrowed Lurker), can stand still, with speed 0 and neither box (Claude's reading, so they keep standing still);
   - two resources (proposed, with a question mark): one for raw, ability-less stuff, and units with special abilities get part of their cost funneled into the second.
 - Buildings have HP (which also sets build time), vision range, size, an optional ranged attack, whether they're a resource dropoff, what they build, their prerequisites, and whether they must be built on the coast or water. See [`buildings.md`](buildings.md).
 - There is a supply feature ("The classics have that for a reason"). Supply provided can be on buildings and on units, like Zerg overlords.

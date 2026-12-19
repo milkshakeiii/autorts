@@ -806,7 +806,8 @@ impl Editor {
         let before = v.clone();
         f(&mut v);
         // What depends on what changed follows it, so the item stays valid.
-        fields::normalize(&before, &mut v, kind);
+        let still = matches!(n, Node::Unit(id) if self.faction.may_stand_still(id));
+        fields::normalize(&before, &mut v, kind, still);
         let v = fields::without_sentinels(v);
         let ok = match n {
             Node::Unit(id) => v.try_into().map(|u| {

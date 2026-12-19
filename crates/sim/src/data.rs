@@ -129,6 +129,11 @@ pub enum Movement {
 /// it.
 pub const MELEE_RANGE: f64 = 0.5;
 
+/// The least speed a unit that moves can have, in tiles per second (Henry,
+/// 2026-12-18: "there should be a (very low) minimum speed"; the slowest unit
+/// in the data, Brood War's Overlord, does 0.62).
+pub const MIN_SPEED: f64 = 0.25;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AttackType {
@@ -707,6 +712,17 @@ impl Faction {
 
     pub fn unit(&self, id: &str) -> Option<&Unit> {
         self.units.iter().find(|u| u.id == id)
+    }
+
+    /// Whether a unit may stand still, with speed 0 and no movement: only a
+    /// form that another unit changes into and back from and that isn't
+    /// trained (a Siege Tank in Siege Mode, a burrowed Lurker). Everything else
+    /// walks or flies (Henry, 2026-12-18: "walk or fly should always be
+    /// selected, one or the other").
+    pub fn may_stand_still(&self, id: &str) -> bool {
+        let turns = |from: &Unit, to: &str| from.abilities.iter().any(|a| matches!(a, Ability::Transform { into, .. } if into.iter().any(|i| i == to)));
+        let Some(u) = self.unit(id) else { return false };
+        !self.buildings.iter().any(|b| b.trains.iter().any(|t| t == id)) && self.units.iter().any(|o| o.id != id && turns(o, id) && turns(u, &o.id))
     }
 
     pub fn building(&self, id: &str) -> Option<&Building> {

@@ -424,27 +424,52 @@ fn needs_mana(ab: &Value) -> f64 {
 /// depends on something follows it: a one-per-node gatherer has no number per
 /// node, an area attack is special damage, a ground unit's melee hits ground,
 /// and so on. `before` is the item before the change, to tell which way a
-/// pair that must agree (speed and movement) was changed.
-pub fn normalize(before: &Value, v: &mut Value, kind: ItemKind) {
+/// pair that must agree (speed and movement) was changed; `still` is whether
+/// the item is a unit that may stand still (`Faction::may_stand_still`).
+pub fn normalize(before: &Value, v: &mut Value, kind: ItemKind, still: bool) {
     let Value::Table(t) = v else { return };
     if kind == ItemKind::Research {
         return; // its numbers' own limits are enough
     }
     if kind == ItemKind::Unit {
-        // Speed and movement agree: a unit that can't move has speed 0 and no
-        // movement, and the other way round.
+        // A unit walks or flies, one or the other, at the least speed or more
+        // (Henry, 2026-12-18). Only a form that may stand still can be without
+        // either, and then its speed is 0: speed and movement agree.
         let speed_before = before.get("speed").and_then(num_of).unwrap_or(0.0);
         let moved_before = before.get("movement").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
         let speed = get_num(t, "speed").unwrap_or(0.0);
         let moves = !words(t, "movement").is_empty();
-        if speed == 0.0 && speed_before > 0.0 {
-            t.insert("movement".into(), Value::Array(Vec::new()));
-        } else if !moves && moved_before {
-            t.insert("speed".into(), f(0.0));
-        } else if moves && speed == 0.0 {
-            t.insert("speed".into(), f(2.0));
-        } else if !moves && speed > 0.0 {
-            t.insert("movement".into(), Value::Array(vec![s("walk")]));
+        let least = autorts_sim::data::MIN_SPEED;
+        if still {
+            if speed == 0.0 && speed_before > 0.0 {
+                t.insert("movement".into(), Value::Array(Vec::new()));
+            } else if !moves && moved_before {
+                t.insert("speed".into(), f(0.0));
+            } else if moves && speed == 0.0 {
+                t.insert("speed".into(), f(2.0));
+            } else if !moves && speed > 0.0 {
+                t.insert("movement".into(), Value::Array(vec![s("walk")]));
+            }
+            // Under the least, it goes on down to standing still or up to the least.
+            let speed = get_num(t, "speed").unwrap_or(0.0);
+            if speed > 0.0 && speed < least {
+                if speed < speed_before {
+                    t.insert("speed".into(), f(0.0));
+                    t.insert("movement".into(), Value::Array(Vec::new()));
+                } else {
+                    t.insert("speed".into(), f(least));
+                }
+            }
+        } else {
+            // Unticking the one that's on leaves it on.
+            let ws = words(t, "movement");
+            if !ws.iter().any(|m| m == "walk" || m == "fly") {
+                let back = before.get("movement").cloned().filter(|m| m.as_array().is_some_and(|a| a.iter().any(|x| matches!(x.as_str(), Some("walk" | "fly")))));
+                t.insert("movement".into(), back.unwrap_or_else(|| Value::Array(vec![s("walk")])));
+            }
+            // One that stood still sets off at a usual speed.
+            let speed = if speed == 0.0 && speed_before == 0.0 { 2.0 } else { speed.max(least) };
+            t.insert("speed".into(), f(speed));
         }
         // Mana: enough for its abilities, and starting mana within the most.
         let need = t.get("ability").and_then(Value::as_array).map_or(0.0, |a| a.iter().map(needs_mana).fold(0.0, f64::max));
@@ -975,7 +1000,7 @@ mod tests {
         let before = with_defaults(Value::try_from(t.unit("marine").unwrap()).unwrap(), ItemKind::Unit);
         let mut v = before.clone();
         v["attack"][0]["type"] = s("melee");
-        normalize(&before, &mut v, ItemKind::Unit);
+        normalize(&before, &mut v, ItemKind::Unit, false);
         let back: Unit = without_sentinels(v).try_into().unwrap();
         assert_eq!(back.attacks[0].range, autorts_sim::data::MELEE_RANGE);
         // A ranged attack's range is still a number.
@@ -993,6 +1018,42 @@ mod tests {
         assert_eq!(v["movement"], Value::Array(vec![s("walk"), s("climb")]));
         toggle_member(&mut v, &p, "walk");
         assert_eq!(v["movement"], Value::Array(vec![]));
+    }
+
+    /// Henry, 2026-12-18: "there should be a (very low) minimum speed and walk or fly should
+    /// always be selected, one or the other". A form that stands still (`still`) can still
+    /// untick them, and stands at speed 0.
+    #[test]
+    fn a_unit_keeps_walking_or_flying_at_the_least_speed() {
+        let p = vec![key("movement")];
+        let walker = table(&[("speed", f(3.0)), ("movement", Value::Array(vec![s("walk"), s("climb")]))]);
+        let mut v = walker.clone();
+        toggle_member(&mut v, &p, "walk");
+        normalize(&walker, &mut v, ItemKind::Unit, false);
+        assert_eq!(v["movement"], walker["movement"], "unticking walk leaves it on");
+        let before = v.clone();
+        toggle_member(&mut v, &p, "fly");
+        normalize(&before, &mut v, ItemKind::Unit, false);
+        assert_eq!(v["movement"], Value::Array(vec![s("fly")]), "fly in walk's place");
+        let before = v.clone();
+        v["speed"] = f(0.0);
+        normalize(&before, &mut v, ItemKind::Unit, false);
+        assert_eq!(v["speed"], f(autorts_sim::data::MIN_SPEED));
+        assert_eq!(v["movement"], Value::Array(vec![s("fly")]));
+        // A form that stands still.
+        let mut v = walker.clone();
+        toggle_member(&mut v, &p, "walk");
+        normalize(&walker, &mut v, ItemKind::Unit, true);
+        assert_eq!((v["speed"].clone(), v["movement"].clone()), (f(0.0), Value::Array(vec![])));
+        let before = table(&[("speed", f(0.25)), ("movement", Value::Array(vec![s("walk")]))]);
+        let mut v = before.clone();
+        v["speed"] = f(0.2);
+        normalize(&before, &mut v, ItemKind::Unit, true);
+        assert_eq!((v["speed"].clone(), v["movement"].clone()), (f(0.0), Value::Array(vec![])), "down from the least to standing still");
+        let before = v.clone();
+        v["speed"] = f(0.05);
+        normalize(&before, &mut v, ItemKind::Unit, true);
+        assert_eq!((v["speed"].clone(), v["movement"].clone()), (f(0.25), Value::Array(vec![s("walk")])), "up from standing still to the least");
     }
 
     #[test]

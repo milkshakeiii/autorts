@@ -30,6 +30,7 @@ use crate::art;
 use crate::combat::Order;
 use crate::data::{Faction, RULES_TOML, Rules, Socket, Stat};
 use crate::game::{Game, MAPS};
+use crate::map::Tile;
 use crate::points::Levers;
 use crate::rng::Rng;
 use crate::templates;
@@ -136,6 +137,10 @@ pub struct Level {
     pub train_speed: f64,
     #[serde(default)]
     pub lives: u32,
+    /// What a kill pays in tower defense, as a multiple of the monster's cost (none
+    /// given: its cost).
+    #[serde(default)]
+    pub bounty: f64,
     #[serde(default)]
     pub paths: Vec<Vec<[i32; 2]>>,
     #[serde(default)]
@@ -592,6 +597,22 @@ pub fn start(level: &Level, team: &Faction, seed: u64) -> Result<Run, String> {
         }
         Genre::Match => {}
     }
+    // A start with no building on it is only where a side begins (a hero, a squad,
+    // the corner the runners' side is counted from): it's ground like the ground round it.
+    for p in [ME, FOE] {
+        if g.buildings.iter().any(|b| b.owner == p) {
+            continue;
+        }
+        let (w, h) = (g.world.map.width(), g.world.map.height());
+        for y in 0..h {
+            for x in 0..w {
+                if g.world.map.tile(x, y) == Tile::Start(p) {
+                    let ground = if g.heights[y * w + x] >= 2 { Tile::High } else { Tile::Low };
+                    g.world.map.set(x, y, ground);
+                }
+            }
+        }
+    }
     g.update_supply_caps();
     let mut worth = vec![0; g.units.len()];
     for (fi, f) in g.factions.iter().enumerate() {
@@ -708,7 +729,7 @@ impl Script {
             self.guards.remove(&id);
             let worth = self.worth.get(kind).copied().unwrap_or(0);
             match genre {
-                Genre::Towers => g.players[0].matter_milli += worth as u64 * 1000,
+                Genre::Towers => g.players[0].matter_milli += (worth as f64 * 1000.0 * if self.level.bounty > 0.0 { self.level.bounty } else { 1.0 }).round() as u64,
                 Genre::Hero => self.xp += worth,
                 _ => {}
             }
@@ -965,6 +986,21 @@ mod tests {
         }
     }
 
+    /// A start with no building on it isn't drawn as a place to build.
+    #[test]
+    fn a_start_with_nothing_on_it_is_plain_ground() {
+        let starts = |id: &str| {
+            let l = level(id).unwrap();
+            let r = start(l, &sample_team(id), 1).unwrap();
+            (r.game.world.map.count(Tile::Start(ME)), r.game.world.map.count(Tile::Start(FOE)))
+        };
+        assert_eq!(starts("4"), (0, 0), "a hero alone");
+        assert_eq!(starts("7"), (0, 0), "a squad alone");
+        assert_eq!(starts("2"), (12, 0), "a hall, and runners from a corner");
+        assert_eq!(starts("3"), (12, 12), "two bases");
+        assert_eq!(starts("6"), (12, 12), "a hall and a nest");
+    }
+
     #[test]
     fn a_reskinned_unit_keeps_its_size() {
         for set in ["amphibians", "dinosaurs", "beetles", "robots"] {
@@ -1057,6 +1093,113 @@ mod tests {
         assert_eq!(r.game.players[1].lost, r.script.kills, "a runner that gets out isn't a loss");
     }
 
+    /// Someone who puts a tower up at the next of some spots whenever there's the
+    /// matter for it: the towers are paid for and built by the workers.
+    fn buy_towers<'a>(spots: &'a [(&'a str, i32, i32)]) -> impl FnMut(&mut Run) + 'a {
+        let mut next = 0;
+        move |r: &mut Run| {
+            if !r.game.world.tick.is_multiple_of(24) || next >= spots.len() {
+                return;
+            }
+            let (id, x, y) = spots[next];
+            let k = r.game.building_kind_index(0, id).unwrap();
+            // (As the card does it: nothing's ordered that can't be paid for yet.)
+            if r.game.check_build(ME, k).is_ok() && r.game.order_build(ME, k, x, y).is_ok() {
+                next += 1;
+            }
+        }
+    }
+
+    /// Along the inside of the pond's last bend, where the runners pass twice.
+    const POND_SPOTS: [(&str, i32, i32); 10] = [
+        ("tower", 11, 20),
+        ("tower", 11, 22),
+        ("tower", 14, 20),
+        ("tower", 14, 22),
+        ("tower", 17, 20),
+        ("tower", 17, 22),
+        ("tower", 20, 20),
+        ("tower", 20, 22),
+        ("tower", 23, 20),
+        ("tower", 23, 22),
+    ];
+    /// Either side of the stretch both of the siege's ways in share.
+    const SIEGE_SPOTS: [(&str, i32, i32); 12] = [
+        ("tower", 33, 23),
+        ("tower", 33, 26),
+        ("tower_2", 33, 29),
+        ("tower", 26, 23),
+        ("tower", 26, 26),
+        ("tower_2", 26, 29),
+        ("tower", 36, 23),
+        ("tower", 36, 26),
+        ("tower_2", 36, 29),
+        ("tower", 23, 23),
+        ("tower", 23, 26),
+        ("tower_2", 23, 29),
+    ];
+
+    /// How far a hero gets that only stands and fights, for each of a few costs of a
+    /// level and bonuses a level gives.
+    #[test]
+    #[ignore]
+    fn probe_hero() {
+        for (id, costs, bonuses) in [("4", [21, 22, 25], [(5.0, 6.0), (6.0, 8.0)]), ("11", [26, 28, 30], [(6.0, 8.0), (8.0, 10.0)])] {
+            for xp in costs {
+                for (damage, defense) in bonuses {
+                    let mut l = level(id).unwrap().clone();
+                    (l.hero_xp, l.hero_damage, l.hero_defense) = (xp, damage, defense);
+                    let mut out = Vec::new();
+                    for seed in [1, 2, 3] {
+                        let mut r = start(&l, &sample_team(id), seed).unwrap();
+                        let won = play(&mut r, 900, |_| {});
+                        out.push(format!("{won:?} at {} s, level {}", r.game.world.tick / 24, r.script.hero_level));
+                    }
+                    println!("level {id}, xp {xp}, +{damage} damage, +{defense} defense: {}", out.join(" | "));
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn probe_towers() {
+        for (id, spots) in [("2", POND_SPOTS.to_vec()), ("9", SIEGE_SPOTS.to_vec())] {
+            for matter in [300, 400, 500, 600] {
+                for bounty in [1.0, 1.5, 2.0] {
+                    let mut l = level(id).unwrap().clone();
+                    l.matter = Some(matter);
+                    l.bounty = bounty;
+                    let mut r = start(&l, &sample_team(id), 3).unwrap();
+                    let won = play(&mut r, 700, buy_towers(&spots));
+                    let towers = r.game.buildings.iter().filter(|b| b.owner == ME && b.complete).count() - 1;
+                    println!(
+                        "level {id}, matter {matter}, bounty x{bounty}: {won:?} at {} s, {} lives, {} killed, {} out, {towers} towers, {} matter left",
+                        r.game.world.tick / 24,
+                        r.script.lives,
+                        r.script.kills,
+                        r.script.leaked,
+                        r.game.players[0].matter_milli / 1000
+                    );
+                }
+            }
+        }
+    }
+
+    /// Both tower defenses can be won by buying towers as the kills pay for them, with
+    /// the towers as they start out. (The first is the easy one.)
+    #[test]
+    fn tower_defense_is_won_with_towers_bought_as_the_kills_pay_for_them() {
+        for (id, spots, lives, towers) in [("2", &POND_SPOTS[..], 12, 8), ("9", &SIEGE_SPOTS[..], 1, 10)] {
+            let mut r = run(id);
+            let won = play(&mut r, 700, buy_towers(spots));
+            let built = r.game.buildings.iter().filter(|b| b.owner == ME && b.complete).count() - 1;
+            let how = format!("level {id}: {} lives left, {} killed, {} out, {built} towers, at {} s", r.script.lives, r.script.kills, r.script.leaked, r.game.world.tick / 24);
+            assert_eq!(won, Some(true), "{how}");
+            assert!(r.script.lives >= lives && built >= towers, "{how}");
+        }
+    }
+
     #[test]
     fn the_hero_levels_up_on_what_it_kills_and_dies_if_it_only_stands_there_too_long() {
         let mut r = run("4");
@@ -1068,6 +1211,24 @@ mod tests {
         assert!(r.script.hero_level >= 2, "level {} after {} kills", r.script.hero_level, r.script.kills);
         assert!(r.game.bonus(ME, kind, Stat::Damage) > base, "a level adds damage");
         assert_eq!(r.script.hud(&r.game).hero.map(|h| h.0), Some(r.script.hero_level));
+    }
+
+    /// A hero as it starts out that only stands and fights gets most of the way and
+    /// falls: the levels are set a little past that. (And nothing in them flies, which a
+    /// hero that hits only the ground could never be rid of.)
+    #[test]
+    fn a_hero_that_only_stands_and_fights_falls_late() {
+        for (id, after) in [("4", 150), ("11", 120)] {
+            let mut r = run(id);
+            let flies = |g: &Game, id: &str| g.unit_kind_index(1, id).is_some_and(|k| g.world.kinds[k].flies());
+            for w in &r.script.level.waves {
+                assert!(!w.units.keys().any(|u| flies(&r.game, u)), "level {id}: a wave flies");
+            }
+            let won = play(&mut r, 900, |_| {});
+            let at = r.game.world.tick / 24;
+            assert_eq!(won, Some(false), "level {id} at {at} s, hero level {}", r.script.hero_level);
+            assert!(at >= after, "level {id}: it fell at {at} s, hero level {}", r.script.hero_level);
+        }
     }
 
     #[test]
@@ -1150,6 +1311,15 @@ mod tests {
         assert_eq!(won, Some(true), "at {} s, {} kills", r.game.world.tick / 24, r.script.kills);
     }
 
+    /// The last level, the opening's projector again with the player's own team: someone
+    /// who trains everything takes it.
+    #[test]
+    fn the_last_level_is_won_by_training_everything() {
+        let mut r = run("r");
+        let won = play(&mut r, 900, train_all);
+        assert_eq!(won, Some(true), "at {} s, {} kills", r.game.world.tick / 24, r.script.kills);
+    }
+
     #[test]
     fn in_lanes_a_player_who_trains_nothing_loses_the_hall() {
         let mut r = run("6");
@@ -1171,6 +1341,84 @@ mod probe {
         let jobs: Vec<(u32, usize)> = r.game.buildings.iter().filter(|b| b.owner == ME && b.queue.is_empty()).flat_map(|b| r.game.building_kinds[b.kind].trains.iter().map(move |&k| (b.id, k))).collect();
         for (b, k) in jobs {
             let _ = r.game.queue_train(b, k, None);
+        }
+    }
+
+    /// Each socket of the whole team: what it costs as written and once priced to fit,
+    /// and its points against its maximum.
+    #[test]
+    #[ignore]
+    fn probe_team() {
+        let mut plain = base_team();
+        each_socket(&mut plain, |_, s| {
+            s.locked = false;
+            s.empty = false;
+        });
+        let fitted = sample_team("r");
+        let rep = crate::points::report(&Levers::standard(), &fitted, &rules());
+        let before = crate::points::report(&Levers::standard(), &plain, &rules());
+        for ((kind, id), s) in templates::sockets(&fitted) {
+            let cost = |f: &Faction| match kind {
+                crate::points::Kind::Unit => f.unit(&id).map(|u| u.cost.matter),
+                crate::points::Kind::Building => f.building(&id).map(|b| b.cost.matter),
+                crate::points::Kind::Research => f.buildings.iter().flat_map(|b| &b.research).find(|r| r.id == id).map(|r| r.cost.matter),
+            };
+            println!(
+                "{id:14} cost {:?} -> {:?}   points {:.0} -> {:.0} of {:?}",
+                cost(&plain),
+                cost(&fitted),
+                before.item(kind, &id).map_or(0.0, |i| i.socket_points()),
+                rep.item(kind, &id).map_or(0.0, |i| i.socket_points()),
+                s.max
+            );
+        }
+    }
+
+    /// What a tower of some health, damage, cooldown and range costs at least, and its points.
+    #[test]
+    #[ignore]
+    fn probe_tower_specs() {
+        for (hp, damage, cooldown, range, cost) in [(400, 9, 1.0, 6.0, 100), (200, 9, 1.0, 6.0, 100), (200, 12, 1.0, 6.0, 100), (150, 10, 0.8, 5.0, 75), (200, 14, 1.0, 5.0, 100), (100, 10, 1.0, 5.0, 75), (200, 20, 1.5, 6.0, 100), (250, 8, 0.5, 5.0, 100)] {
+            let mut f = base_team();
+            each_socket(&mut f, |_, s| {
+                s.locked = false;
+                s.max = s.max.map(|_| 1000.0);
+            });
+            let b = f.buildings.iter_mut().find(|b| b.id == "tower").unwrap();
+            b.hp = hp as f64;
+            b.cost.matter = cost;
+            b.attacks[0].damage = damage as f64;
+            b.attacks[0].cooldown = cooldown;
+            b.attacks[0].range = range;
+            fill_open(&mut f);
+            let rep = crate::points::report(&Levers::standard(), &f, &rules());
+            let b = f.building("tower").unwrap();
+            println!("hp {hp} damage {damage} every {cooldown} range {range}: costs {} (asked {cost}), {:.0} points", b.cost.matter, rep.item(crate::points::Kind::Building, "tower").map_or(0.0, |i| i.socket_points()));
+        }
+    }
+
+    /// The last level with a player who trains everything, for a few incomes.
+    #[test]
+    #[ignore]
+    fn probe_final() {
+        for income in [30.0, 34.0, 38.0, 42.0, 46.0] {
+            let mut l = level("r").unwrap().clone();
+            l.income = income;
+            let mut out = Vec::new();
+            for seed in [1, 2, 3] {
+                let mut r = start(&l, &sample_team("r"), seed).unwrap();
+                for _ in 0..900 * 24 {
+                    train_all(&mut r);
+                    r.script.tick(&mut r.game);
+                    r.game.step();
+                    if r.script.outcome().is_some() {
+                        break;
+                    }
+                }
+                let hp = |o: u8| r.game.buildings.iter().find(|b| b.owner == o).map_or(0, |b| b.hp / 1000);
+                out.push(format!("{:?} at {} s (mine {}, theirs {})", r.script.outcome(), r.game.world.tick / 24, hp(ME), hp(FOE)));
+            }
+            println!("income {income}: {}", out.join(" | "));
         }
     }
 

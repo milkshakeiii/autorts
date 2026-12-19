@@ -133,6 +133,11 @@ impl Map {
         self.tiles[y * self.width + x]
     }
 
+    /// Changes the tile at column `x`, row `y`.
+    pub fn set(&mut self, x: usize, y: usize, tile: Tile) {
+        self.tiles[y * self.width + x] = tile;
+    }
+
     /// Width in world pixels.
     pub fn width_px(&self) -> i32 {
         self.width as i32 * TILE_PX

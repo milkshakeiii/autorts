@@ -98,7 +98,7 @@ socket = { max = 90, about = "The hero: in hero survival it stands alone and lev
 type = "melee"
 damage = 18
 cooldown = 1
-range = 0.7
+range = 0.5
 targets = "ground"
 
 [[unit.ability]]
@@ -164,7 +164,7 @@ socket = { max = 100, about = "The last fighter, trained at the barracks once th
 type = "melee"
 damage = 24
 cooldown = 1.2
-range = 0.7
+range = 0.5
 targets = "ground"
 
 # ---- Buildings ----
@@ -194,10 +194,10 @@ socket = { max = 10, about = "The supply building." }
 [[building]]
 id = "tower"
 name = "Tower"
-hp = 400
-cost = { matter = 100 }
+hp = 200
+cost = { matter = 135 }
 size = [2, 2]
-socket = { max = 30, about = "The tower: a building that shoots. Tower defense is played with it." }
+socket = { max = 140, about = "The tower: a building that shoots. Tower defense is played with it." }
 
 [[building.attack]]
 type = "ranged"
@@ -257,7 +257,7 @@ name = "Second tower"
 hp = 500
 cost = { matter = 175 }
 size = [2, 2]
-socket = { max = 45, about = "A second tower." }
+socket = { max = 130, about = "A second tower." }
 
 [[building.attack]]
 type = "special"

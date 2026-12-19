@@ -22,6 +22,8 @@
 #   supply            supply given on top of the buildings' (lanes)
 #   train_speed       how many times faster than usual the player's units train
 #   lives             runners that may reach the way out (towers)
+#   bounty            what a kill pays, as a multiple of the monster's cost (towers;
+#                     none given: its cost)
 #   paths             the ways runners walk, each a list of tiles from where they
 #                     come in, corner by corner, to the way out (towers)
 #   squad             how many of the flier the player starts with (fliers)
@@ -104,8 +106,9 @@ opens = ["tower"]
 needs = ["worker", "hall", "tower"]
 uses = ["worker", "hall", "tower"]
 enemy = "monsters"
-matter = 250
+matter = 400
 lives = 20
+bounty = 1.5
 paths = [[[1, 6], [40, 6], [40, 16], [8, 16], [8, 26], [30, 26]]]
 
 [[level.wave]]
@@ -163,9 +166,9 @@ opens = ["hero"]
 needs = ["hero"]
 uses = ["hero"]
 enemy = "monsters"
-hero_xp = 40
-hero_damage = 3
-hero_defense = 4
+hero_xp = 22
+hero_damage = 6
+hero_defense = 8
 
 [[level.wave]]
 at = 5
@@ -329,8 +332,9 @@ opens = ["tower_2"]
 needs = ["worker", "hall", "tower"]
 uses = ["worker", "hall", "tower", "tower_2"]
 enemy = "monsters"
-matter = 400
+matter = 600
 lives = 20
+bounty = 2
 paths = [
     [[1, 6], [52, 6], [52, 20], [30, 20], [30, 34], [50, 34]],
     [[6, 43], [6, 20], [30, 20], [30, 34], [50, 34]],
@@ -404,9 +408,9 @@ opens = ["hero_ability"]
 needs = ["hero"]
 uses = ["hero", "barracks", "hero_ability"]
 enemy = "monsters"
-hero_xp = 50
-hero_damage = 3
-hero_defense = 4
+hero_xp = 28
+hero_damage = 8
+hero_defense = 10
 ability_at = 3
 
 [[level.wave]]
@@ -427,7 +431,7 @@ units = { brute = 3, runner = 8 }
 
 [[level.wave]]
 at = 110
-units = { wasp = 8, grub = 8 }
+units = { runner = 10, grub = 8 }
 
 [[level.wave]]
 at = 140
@@ -439,7 +443,7 @@ units = { boss = 1, runner = 12 }
 
 [[level.wave]]
 at = 210
-units = { brute = 6, wasp = 8, spitter = 6 }
+units = { brute = 6, runner = 8, spitter = 6 }
 
 [[level.wave]]
 at = 250
@@ -468,7 +472,7 @@ needs = ["hall", "fighter_1", "barracks", "fighter_2"]
 uses = ["hall", "fighter_1", "barracks", "fighter_2", "fighter_3", "fighter_4", "hero", "hero_training", "hero_ability", "aerie", "flier", "air_weapons", "tech", "weapons"]
 enemy = "champions"
 matter = 300
-income = 30
+income = 34
 supply = 150
 train_speed = 4
 

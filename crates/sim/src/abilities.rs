@@ -17,7 +17,7 @@ impl Game {
     }
 
     /// Whether a unit can use one of its abilities now, apart from its target.
-    fn check_ability(&self, unit: u32, ai: usize) -> Result<(), Refusal> {
+    pub fn check_ability(&self, unit: u32, ai: usize) -> Result<(), Refusal> {
         let u = self.world.unit(unit).ok_or(Refusal::NotYours)?;
         let f = self.fighters.get(&unit).ok_or(Refusal::NotYours)?;
         let a = &self.combat_kinds[u.kind].abilities[ai];

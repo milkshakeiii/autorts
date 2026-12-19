@@ -18,24 +18,33 @@
 //! - When the unit in the yard turns into another form, the screen is that form's ("the screen
 //!   changes to whatever form the unit is in").
 //!
-//! No sentences on it: numbers, icons, and a word or two (Henry, 2026-12-18). *Claude's
-//! choices:* the layout, the mock-up's (`design/mockups/unit-screen.png`); the yard on the demo
-//! map by player 1's main and its patches; the enemies three of Terran's Marines (they hit
-//! fliers too) and a Barracks, with no bot: each Marine stands at its post firing at nothing
-//! until one of the player's units comes within 2.5 tiles of it (its aggro radius, drawn dotted)
-//! or it's hit, then fights the nearest, as far as 6 tiles from its post, and walks back; the
-//! unit's side run by the tactical layer a player's units always have (`HUMAN_BOT`), as in a
+//! No sentences on it: numbers, icons, and a word or two (Henry, 2026-12-18). The enemies, Henry
+//! (2026-12-18): "let's use the toad, axolotl, and beetle and give them the three different
+//! attacks/defenses (not too strong), and they arent' all called marine". And the unit is moved
+//! by hand: "at some point in the campaign we're going to need to add traditional RTS manual
+//! unit control, so we might as well add it now for this unit building screen" (`Play::manual`).
+//!
+//! And a cliff: "the screen should also have a cliff in it so people can test their climbing".
+//!
+//! *Claude's choices:* the layout, the mock-up's (`design/mockups/unit-screen.png`); the yard on
+//! the mesa map (the same red ground as the demo map), at its plateau's west cliff, with a hall
+//! of the team's by player 1's patches on the high ground and the low ground under the cliff;
+//! the three enemies (`DUMMIES`) and a Barracks, with no bot: each enemy stands at its post
+//! firing at nothing until one of the player's units comes within 2.5 tiles of it (its aggro
+//! radius, drawn dotted) or it's hit, then fights the nearest, as long as both stay within 6
+//! tiles of its post, and walks back; the unit's side moved only by hand,
+//! with no tactical layer, a unit with no orders fighting what comes into its sight as in a
 //! match; and the yard starting over three seconds after the unit or every enemy is gone.
 
 use autorts_bot::Bot;
 use autorts_sim::art::{BIG_RADIUS, Form};
 use autorts_sim::combat::Target;
-use autorts_sim::data::{Movement, TERRAN_TOML};
+use autorts_sim::data::{Movement, Resource, TERRAN_TOML};
 use autorts_sim::game::Game;
 use autorts_sim::terrain::{Pos, SUB, TILE};
 
 use super::*;
-use crate::play::{Action, HUMAN_BOT, Selection};
+use crate::play::{Action, Selection};
 use crate::present::FB_W;
 use crate::sprites::Frame;
 use crate::view::{Camera, VIEW_H};
@@ -74,8 +83,10 @@ const GRID_Y: i32 = PK_Y + 42;
 const CARD_COLS: i32 = 6;
 const BUTTON_W: i32 = 64;
 const BUTTON_H: i32 = 32;
-/// Where the yard looks at first: player 1's main on the demo map, and what's round it.
-const START_CAM: Camera = Camera { x: 118, y: 150 };
+/// The map the yard is on, and where it looks at first: the west edge of the mesa map's plateau,
+/// its cliff and the low ground under it (tiles 8 to 23 across, 21 to 33 down).
+const YARD_MAP: &str = "mesa";
+const START_CAM: Camera = Camera { x: 8 * 32, y: 21 * 32 };
 /// How near to its post one of the player's units wakes an enemy, and how far from it the
 /// enemy follows.
 const AGGRO: i64 = 5 * TILE as i64 / 2;
@@ -157,8 +168,9 @@ impl Guards {
                         Guard::Rest
                     }
                 },
+                // (It gives up on one it can't reach without going far round, by a ramp.)
                 Guard::Chase(t) => match g.world.unit(t) {
-                    Some(tu) if tu.pos.dist(post) <= LEASH => Guard::Chase(t),
+                    Some(tu) if tu.pos.dist(post) <= LEASH && pos.dist(post) <= LEASH => Guard::Chase(t),
                     _ => {
                         g.order_move_units(&[id], post);
                         Guard::Back
@@ -203,34 +215,113 @@ enum YardButton {
     Faster,
 }
 
+/// The yard's three enemies, each with one of the three kinds of attack and good defenses
+/// against it, about as strong as a Marine or a Zergling. *Claude's picks:* the hammer toad
+/// melee, the 1x1 beetle (throwing stones) ranged and the staff axolotl special, each fighting
+/// with its sprite's own animation for it; the ranged and special ones hit fliers too.
+const DUMMIES: &str = r#"
+[[unit]]
+id = "yard_toad"
+name = "Toad"
+health = 50
+defenses = { melee = 40, ranged = 0, special = 0 }
+speed = 2.5
+movement = ["walk"]
+sight = 6
+sprite = "toad"
+supply = 1
+cost = { matter = 50, energy = 0 }
+build_time = 15
+
+[[unit.attack]]
+type = "melee"
+damage = 6
+cooldown = 1.0
+range = 0.5
+targets = "ground"
+
+[[unit]]
+id = "yard_beetle"
+name = "Beetle"
+health = 40
+defenses = { melee = 0, ranged = 40, special = 0 }
+speed = 2.5
+movement = ["walk"]
+sight = 6
+sprite = "beetle1"
+supply = 1
+cost = { matter = 50, energy = 0 }
+build_time = 15
+
+[[unit.attack]]
+type = "ranged"
+damage = 5
+cooldown = 1.0
+range = 3.5
+targets = "both"
+
+[[unit]]
+id = "yard_axolotl"
+name = "Axolotl"
+health = 40
+defenses = { melee = 0, ranged = 0, special = 40 }
+speed = 2.5
+movement = ["walk"]
+sight = 6
+sprite = "axolotl"
+supply = 1
+cost = { matter = 50, energy = 0 }
+build_time = 15
+
+[[unit.attack]]
+type = "special"
+damage = 7
+cooldown = 1.4
+range = 3
+targets = "both"
+"#;
+
 /// The yard for a unit: player 1 the team (its filled sockets), with nothing in play but its main
-/// building and the unit; player 2 Terran, three Marines at their posts round it and a Barracks.
+/// building, another of them in view, and the unit; player 2 Terran with the three enemies
+/// added, at their posts round it, and a Barracks under the cliff.
 fn yard(team: &Faction, id: &str, cam: Camera) -> Result<Yard, String> {
     let mut ours = templates::playable(team);
-    let mut theirs = Faction::parse(TERRAN_TOML).map_err(|e| e.to_string())?;
+    let mut theirs = Faction::parse(&format!("{TERRAN_TOML}\n{DUMMIES}")).map_err(|e| e.to_string())?;
     let mine = colors::team_of(ours.faction.team_color.as_deref());
     theirs.faction.team_color = Some(colors::TEAM[if mine == 1 { 0 } else { 1 }].0.to_string());
     for u in ours.units.iter_mut().chain(theirs.units.iter_mut()) {
         u.start_count = 0;
     }
-    let mut g = Game::on_demo_map_with(vec![ours, theirs], &[0, 1]);
+    let (_, map, resources) = autorts_sim::game::MAPS.iter().find(|m| m.0 == YARD_MAP).ok_or("NO MAP")?;
+    let mut g = Game::on_map_with(map, resources, vec![ours, theirs], &[0, 1])?;
     for p in g.players.iter_mut() {
         p.supply_cap2 = 400;
     }
-    // By player 1's main on the demo map (tiles 11 to 14 across, 10 to 12 down), its patches to
-    // the west: the unit north of it, the Marines apart round it, each out of reach of the main
-    // and the patches, the Barracks south-east.
+    // On the mesa's plateau, its west cliff at tile 12 and its patches at 17 and 18, player 1's
+    // main just east of the view (24 to 27 across, 24 to 26 down): another hall south of the
+    // patches, the unit between the cliff and the patches, the toad and the axolotl on the high
+    // ground apart from them and the halls, the beetle and the Barracks on the low ground.
+    let hall = g.buildings.iter().find(|b| b.owner == 1).map(|b| b.kind).ok_or("NO MAIN BUILDING")?;
+    g.add_building(hall, 1, 19, 29, true);
     let at = |x: f64, y: f64| Pos::new((x * TILE as f64) as i32, (y * TILE as f64) as i32);
     let k = g.unit_kind_index(0, id).ok_or("NOT IN THE TEAM")?;
-    let ours = g.spawn_unit(1, k, at(13.0, 8.0));
-    let marine = g.unit_kind_index(1, "marine").ok_or("NO MARINE")?;
-    let posts: Vec<Pos> = [(17.5, 6.5), (18.0, 11.0), (8.5, 15.5)].iter().map(|&(x, y)| at(x, y)).collect();
-    let foes: Vec<u32> = posts.iter().map(|&p| g.spawn_unit(2, marine, p)).collect();
-    if let Some(b) = g.building_kind_index(1, "barracks") {
-        g.add_building(b, 2, 14, 14, true);
+    let ours = g.spawn_unit(1, k, at(15.5, 25.5));
+    // A worker gathers matter until it's told otherwise.
+    if !g.units[k].gather.is_empty() {
+        g.jobs.insert(ours, Resource::Matter);
     }
-    let bots = vec![Bot::new(HUMAN_BOT, &g, 1, 7)?, Bot::new("idle", &g, 2, 7)?];
+    let posts: Vec<Pos> = [(15.0, 32.5), (10.0, 28.5), (21.5, 23.5)].iter().map(|&(x, y)| at(x, y)).collect();
+    let mut foes = Vec::new();
+    for (dummy, &p) in ["yard_toad", "yard_beetle", "yard_axolotl"].iter().zip(&posts) {
+        let k = g.unit_kind_index(1, dummy).ok_or("NO DUMMY")?;
+        foes.push(g.spawn_unit(2, k, p));
+    }
+    if let Some(b) = g.building_kind_index(1, "barracks") {
+        g.add_building(b, 2, 8, 22, true);
+    }
+    let bots = vec![Bot::new("idle", &g, 1, 7)?, Bot::new("idle", &g, 2, 7)?];
     let mut play = Play::yard(g, bots, 1);
+    play.manual = true;
     play.selection = Selection::Units(vec![ours]);
     let hp = foes.iter().map(|&f| play.game.fighter(f).map_or(0, |f| f.hp)).collect();
     let mut guards = Guards { foes: foes.clone(), posts: posts.clone(), state: vec![Guard::Rest; foes.len()], hp };
@@ -598,7 +689,7 @@ impl Editor {
     pub(super) fn unit_right_down(&mut self, p: (i32, i32)) {
         let Some(Ok(y)) = self.unit.as_deref_mut().map(|u| &mut u.yard) else { return };
         if inside(yard_rect(), p) {
-            y.play.right_down();
+            y.play.order_at((p.0 - MID_X, p.1 - YARD_Y), y.cam);
         }
     }
 
@@ -611,7 +702,7 @@ impl Editor {
                 return true;
             }
             if let Ok(y) = &mut u.yard
-                && y.play.placing.take().is_some()
+                && y.play.cancel()
             {
                 return true;
             }
@@ -778,7 +869,7 @@ impl Editor {
         for (i, b) in y.play.card().iter().enumerate() {
             let (x, by, w, h) = card_rect(i);
             let hover = self.pointer.is_some_and(|p| inside((x, by, w, h), p));
-            let chosen = matches!(b.action, Action::Place(k) if y.play.placing == Some(k));
+            let chosen = y.play.chosen(&b.action);
             fb.fill_rect(x, by, w, h, if chosen { palette::BAR_WORK } else if hover { palette::PANEL_LIGHT } else { palette::PANEL_DARK });
             fb.rect_outline(x, by, w, h, if b.blocked.is_some() { palette::PANEL } else { palette::TEXT_DIM });
             let c = if b.blocked.is_some() { palette::TEXT_DIM } else { palette::WHITE };
@@ -1041,6 +1132,118 @@ mod tests {
         }
         assert_eq!(foes_hp(&e), full);
         assert_eq!(yard_of(&e).play.game.world.units.len(), 4);
+    }
+
+    /// Where a world pixel is on the screen, with the yard looking where it does.
+    fn on_screen(e: &Editor, p: Pos) -> (i32, i32) {
+        let cam = yard_of(e).cam;
+        (p.x / SUB - cam.x + MID_X, p.y / SUB - cam.y + YARD_Y)
+    }
+
+    /// Manual control (Henry, 2026-12-18: "traditional RTS manual unit control"): MOVE and a
+    /// click walks the unit there, a right click on an enemy sets it on, STOP stops it.
+    #[test]
+    fn the_unit_is_moved_and_set_on_by_hand() {
+        use autorts_sim::combat::Order;
+        let mut e = editor("manual");
+        e.select("hydralisk");
+        e.open_unit("hydralisk");
+        let labels: Vec<String> = yard_of(&e).play.card().iter().map(|b| b.label.clone()).collect();
+        assert_eq!(labels[..4], ["MOVE", "ATTACK", "STOP", "HOLD"]);
+        // South, between the cliff and the hall.
+        let to = Pos::new(15 * TILE + TILE / 2, 28 * TILE + TILE / 2);
+        click(&mut e, center(card_rect(0)));
+        let at = on_screen(&e, to);
+        click(&mut e, at);
+        // (Once there, with no orders, it goes for the toad in its sight.)
+        let mut there = false;
+        for _ in 0..24 * 4 {
+            e.step();
+            let y = yard_of(&e);
+            there |= y.play.game.world.unit(y.ours).unwrap().pos.dist(to) < TILE as i64;
+        }
+        assert!(there);
+        let y = yard_of(&e);
+        // A right click on the toad.
+        let toad = y.foes[0];
+        let at = on_screen(&e, y.play.game.world.unit(toad).unwrap().pos);
+        e.right_down(at);
+        let y = yard_of(&e);
+        assert_eq!(y.play.game.fighter(y.ours).unwrap().order, Order::Attack(Target::Unit(toad)));
+        click(&mut e, center(card_rect(2)));
+        let y = yard_of(&e);
+        assert_eq!(y.play.game.fighter(y.ours).unwrap().order, Order::Idle);
+    }
+
+    /// The cliff (Henry, 2026-12-18: "so people can test their climbing"): a unit that climbs
+    /// goes straight down it to the low ground; one that only walks doesn't get there.
+    #[test]
+    fn a_climber_goes_down_the_cliff_and_a_walker_doesnt() {
+        let below = Pos::new(10 * TILE + TILE / 2, 25 * TILE + TILE / 2);
+        let reaches = |climbs: bool| {
+            let mut e = editor(if climbs { "climber" } else { "walker" });
+            e.select("hydralisk");
+            if climbs {
+                e.faction.units.iter_mut().find(|u| u.id == "hydralisk").unwrap().movement.push(Movement::Climb);
+            }
+            e.open_unit("hydralisk");
+            let at = on_screen(&e, below);
+            e.right_down(at);
+            (0..24 * 4).any(|_| {
+                e.step();
+                let y = yard_of(&e);
+                y.play.game.world.unit(y.ours).is_some_and(|u| u.pos.dist(below) < TILE as i64)
+            })
+        };
+        assert!(reaches(true));
+        assert!(!reaches(false));
+    }
+
+    /// A worker in the yard: a right click on a patch sets it gathering there.
+    #[test]
+    fn a_worker_gathers_by_hand() {
+        use autorts_sim::game::Task;
+        let mut e = editor("worker");
+        e.select("drone");
+        e.open_unit("drone");
+        let y = yard_of(&e);
+        let ours = y.play.game.world.unit(y.ours).unwrap().pos;
+        let patch = y
+            .play
+            .game
+            .nodes
+            .iter()
+            .filter(|n| n.resource == Resource::Matter)
+            .map(|n| Pos::new((n.rect.0 * 2 + n.rect.2) * TILE / 2, (n.rect.1 * 2 + n.rect.3) * TILE / 2))
+            .filter(|&p| inside(yard_rect(), on_screen(&e, p)))
+            .min_by_key(|p| (p.dist(ours), p.x, p.y))
+            .unwrap();
+        let at = on_screen(&e, patch);
+        e.right_down(at);
+        for _ in 0..24 * 3 {
+            e.step();
+        }
+        let y = yard_of(&e);
+        assert!(matches!(y.play.game.tasks.get(&y.ours), Some(Task::Gather { resource: Resource::Matter, .. })), "{:?}", y.play.game.tasks.get(&y.ours));
+    }
+
+    /// An ability on the card, used by hand: the Siege Tank's Siege Mode, and the screen turns
+    /// into the sieged form's ("the screen changes to whatever form the unit is in").
+    #[test]
+    fn an_ability_is_used_by_hand_and_the_screen_follows_the_form() {
+        let mut e = editor("ability");
+        e.open(&Source::Example(2));
+        e.select("siege_tank");
+        e.open_unit("siege_tank");
+        let card = yard_of(&e).play.card();
+        let i = card.iter().position(|b| b.label == "SIEGE\nMODE").expect("a Siege Mode button");
+        assert!(card[i].blocked.is_none());
+        click(&mut e, center(card_rect(i)));
+        for _ in 0..24 * 20 {
+            e.step();
+        }
+        assert_eq!(e.unit_open(), Some("siege_tank_sieged"));
+        assert_eq!(e.sel, Sel::Node(Node::Unit("siege_tank_sieged".into())));
     }
 
     /// CHANGE SPRITE's picker sets the sprite, and the yard is made again with it; the team's

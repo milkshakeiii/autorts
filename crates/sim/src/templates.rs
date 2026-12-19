@@ -601,6 +601,15 @@ pub fn brood_war_zerg(zerg: &Faction) -> Faction {
 /// item's points (up to a multiple of 5) as its maximum and a line about what
 /// it was, and plain contents.
 pub fn from_real(real: &Faction, name: &str, about: &str, game: &str, levers: &Levers, rules: &Rules) -> Faction {
+    // Swimming isn't in v1 of the game (Henry, 2026-12-18): a template's units don't swim.
+    let mut dry = real.clone();
+    for u in &mut dry.units {
+        u.movement.retain(|m| *m != Movement::Swim);
+        if u.movement.is_empty() && u.speed > 0.0 {
+            u.movement.push(Movement::Walk);
+        }
+    }
+    let real = &dry;
     let rep = report(levers, real, rules);
     let max = |kind: Kind, id: &str| rep.item(kind, id).map(|i| ceil5(i.socket_points()));
     let mut f = real.clone();

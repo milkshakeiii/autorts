@@ -27,10 +27,10 @@ use std::path::Path;
 
 use autorts_bot::matches::Setup;
 use autorts_bot::replay::{Command, Recorder, Refused};
-use autorts_sim::combat::Target;
+use autorts_sim::combat::{AbilityInfo, AbilityRules, CastTarget, Target};
 use autorts_sim::data::{Cost, Resource};
 use autorts_sim::game::{Game, Job, Refusal};
-use autorts_sim::terrain::SUB;
+use autorts_sim::terrain::{Pos, SUB};
 
 use crate::font::{ADVANCE, text, text_width};
 use crate::palette::{self, Index};
@@ -103,6 +103,33 @@ pub enum Action {
     Leave,
     /// After the match: go on to the notes.
     Continue,
+    /// Manual control (`Play::manual`): the selected units' next order, aimed with a click on
+    /// the map.
+    Aim(Aim),
+    /// Manual control: the selected units stop, or hold where they stand.
+    Stop,
+    Hold,
+    /// Manual control: the selected units use an ability, by its name: at once, or aimed.
+    Ability(String),
+}
+
+/// What the next click on the map does, under manual control.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Aim {
+    Move,
+    /// Attack what's clicked, or move there fighting what's met on the way.
+    Attack,
+    Ability(String),
+}
+
+/// Whether an ability is aimed with a click (true), used at once (false), or works by itself
+/// (none: it has no button).
+fn aims(r: &AbilityRules) -> Option<bool> {
+    match r {
+        AbilityRules::Detection | AbilityRules::Heal { .. } | AbilityRules::Worker => None,
+        AbilityRules::Invisibility { .. } | AbilityRules::Stim { .. } | AbilityRules::Transform { .. } => Some(false),
+        _ => Some(true),
+    }
 }
 
 /// A button on the command card.
@@ -269,6 +296,12 @@ pub struct Play {
     yard: bool,
     /// What a yard does before each tick of its game (its enemies' minds).
     pub hook: Option<Hook>,
+    /// Traditional RTS control of the player's units, by hand (Henry, 2026-12-18: the campaign
+    /// will need it, and the unit screen's yard has it): a right click moves, attacks or
+    /// gathers, and the card has MOVE, ATTACK, STOP, HOLD and the units' abilities.
+    pub manual: bool,
+    /// The order the next click on the map aims, under manual control.
+    aiming: Option<Aim>,
 }
 
 /// What a yard does before each tick of its game.
@@ -284,6 +317,12 @@ fn refusal_text(r: &Refusal) -> String {
         Refusal::NotBuiltYet => "NOT FINISHED".into(),
         Refusal::NoBuilder => "NO WORKER CAN BUILD IT".into(),
         Refusal::BadSpot => "CAN'T BUILD THERE".into(),
+        Refusal::NeedsResearch(r) => format!("NEEDS {}", r.replace('_', " ").to_uppercase()),
+        Refusal::NotEnoughMana => "NO MANA".into(),
+        Refusal::NotEnoughHealth => "NO HEALTH".into(),
+        Refusal::CoolingDown => "COOLING DOWN".into(),
+        Refusal::BadTarget => "BAD TARGET".into(),
+        Refusal::Busy => "BUSY".into(),
         other => format!("{other:?}").to_uppercase(),
     }
 }
@@ -520,6 +559,8 @@ impl Play {
             look_at: None,
             yard: false,
             hook: None,
+            manual: false,
+            aiming: None,
         }
     }
 
@@ -895,6 +936,10 @@ impl Play {
                 }
             }
             Selection::Units(_) => {
+                let own = self.own_selected();
+                if self.manual && !own.is_empty() {
+                    out.extend(self.order_buttons(&own));
+                }
                 let workers = self.workers_selected();
                 if !workers.is_empty() {
                     let both = workers.iter().any(|&w| g.units[g.world.unit(w).unwrap().kind].gather.len() > 1);
@@ -931,6 +976,144 @@ impl Play {
         out.truncate((CARD_COLS * CARD_ROWS) as usize);
         assign_keys(&mut out);
         out
+    }
+
+    /// Manual control's buttons for the player's selected units: move, attack, stop, hold, and
+    /// the abilities among theirs that are used by hand.
+    fn order_buttons(&self, own: &[u32]) -> Vec<Button> {
+        let g = &self.game;
+        let plain = |label: &str, action: Action| Button { label: label.into(), key: ' ', action, blocked: None, tip: label.into() };
+        let mut out = vec![
+            plain("MOVE", Action::Aim(Aim::Move)),
+            plain("ATTACK", Action::Aim(Aim::Attack)),
+            plain("STOP", Action::Stop),
+            plain("HOLD", Action::Hold),
+        ];
+        let mut seen: Vec<String> = Vec::new();
+        for &id in own {
+            let Some(u) = g.world.unit(id) else { continue };
+            for a in &g.combat_kinds[u.kind].abilities {
+                if aims(&a.rules).is_none() || seen.contains(&a.name) {
+                    continue;
+                }
+                seen.push(a.name.clone());
+                // It works if any of them can use it now, and says why not from the first.
+                let checks: Vec<Result<(), Refusal>> = own.iter().filter_map(|&o| self.ability_of(o, &a.name).map(|(ai, _)| g.check_ability(o, ai))).collect();
+                let blocked = if checks.iter().any(|c| c.is_ok()) { None } else { checks.iter().find_map(|c| c.clone().err()).map(|r| refusal_text(&r)) };
+                out.push(Button { label: label(&a.name), key: ' ', action: Action::Ability(a.name.clone()), blocked, tip: a.name.to_uppercase() });
+            }
+        }
+        out
+    }
+
+    /// One of a unit's abilities, by name, and its number among them.
+    fn ability_of(&self, id: u32, name: &str) -> Option<(usize, &AbilityInfo)> {
+        let u = self.game.world.unit(id)?;
+        self.game.combat_kinds[u.kind].abilities.iter().enumerate().find(|(_, a)| a.name == name)
+    }
+
+    /// Whether a button's order is the one being aimed or placed.
+    pub fn chosen(&self, a: &Action) -> bool {
+        match a {
+            Action::Place(k) => self.placing == Some(*k),
+            Action::Aim(x) => self.aiming.as_ref() == Some(x),
+            Action::Ability(n) => self.aiming == Some(Aim::Ability(n.clone())),
+            _ => false,
+        }
+    }
+
+    /// What's under a world pixel that an order can be aimed at: a unit or a building.
+    fn target_at(&self, wx: i32, wy: i32) -> Option<Target> {
+        match self.pick(wx, wy) {
+            Selection::Units(ids) => ids.first().map(|&id| Target::Unit(id)),
+            Selection::Buildings(ids) => ids.first().map(|&id| Target::Building(id)),
+            Selection::None => None,
+        }
+    }
+
+    fn is_enemy(&self, t: Target) -> bool {
+        match t {
+            Target::Unit(id) => self.game.world.unit(id).is_some_and(|u| u.owner != self.me),
+            Target::Building(id) => self.game.building(id).is_some_and(|b| b.owner != self.me),
+        }
+    }
+
+    /// An aimed order, at a world pixel.
+    fn aimed(&mut self, a: Aim, wx: i32, wy: i32) {
+        let own = self.own_selected();
+        if own.is_empty() {
+            return;
+        }
+        let at = Pos::new(wx * SUB, wy * SUB);
+        let thing = self.target_at(wx, wy);
+        match a {
+            Aim::Move => self.game.order_move_units(&own, at),
+            Aim::Attack => match thing {
+                Some(t) if self.is_enemy(t) => self.game.order_attack(&own, t),
+                _ => self.game.order_attack_move(&own, at),
+            },
+            Aim::Ability(name) => {
+                let target = match thing {
+                    Some(Target::Unit(id)) => CastTarget::Unit(id),
+                    Some(Target::Building(id)) => CastTarget::Building(id),
+                    None => CastTarget::Point(at),
+                };
+                // One of them casts it: the nearest that can.
+                let mut casters: Vec<u32> = own.into_iter().filter(|&id| self.ability_of(id, &name).is_some()).collect();
+                casters.sort_by_key(|&id| (self.game.world.unit(id).map_or(i64::MAX, |u| u.pos.dist(at)), id));
+                let mut why = None;
+                for id in casters {
+                    match self.game.cast(id, &name, target) {
+                        Ok(()) => return,
+                        Err(r) => why = why.or(Some(r)),
+                    }
+                }
+                if let Some(r) = why {
+                    self.say(refusal_text(&r));
+                }
+            }
+        }
+    }
+
+    /// The right button under manual control, at a point on the map: it cancels aiming or
+    /// placing, or orders the player's selected units there. An enemy is attacked; at a
+    /// resource node, or the player's building on one, workers that gather it go and gather;
+    /// otherwise they move there.
+    pub fn order_at(&mut self, (lx, ly): (i32, i32), cam: Camera) {
+        self.pointer = Some((lx, ly));
+        if self.aiming.take().is_some() || self.placing.take().is_some() {
+            return;
+        }
+        let own = self.own_selected();
+        if own.is_empty() {
+            return;
+        }
+        let (wx, wy) = (lx + cam.x, ly + cam.y);
+        let at = Pos::new(wx * SUB, wy * SUB);
+        let thing = self.target_at(wx, wy);
+        if let Some(t) = thing.filter(|&t| self.is_enemy(t)) {
+            self.game.order_attack(&own, t);
+            return;
+        }
+        let g = &self.game;
+        let (tx, ty) = (wx.div_euclid(32), wy.div_euclid(32));
+        let node = g.nodes.iter().find(|n| {
+            let (x, y, w, h) = n.rect;
+            (tx >= x && ty >= y && tx < x + w && ty < y + h) || matches!(thing, Some(Target::Building(b)) if n.building == Some(b))
+        });
+        let mut workers = Vec::new();
+        if let Some(r) = node.map(|n| n.resource) {
+            workers = self.workers_selected().into_iter().filter(|&w| g.world.unit(w).is_some_and(|u| g.units[u.kind].gather.iter().any(|s| s.resource == r))).collect();
+            for &w in &workers {
+                self.game.jobs.insert(w, r);
+                self.game.order_stop_units(&[w]);
+                self.game.resume_work(w);
+            }
+        }
+        let rest: Vec<u32> = own.into_iter().filter(|id| !workers.contains(id)).collect();
+        if !rest.is_empty() {
+            self.game.order_move_units(&rest, at);
+        }
     }
 
     /// Whether a box is being dragged on the map.
@@ -1011,6 +1194,45 @@ impl Play {
                 let workers = self.workers_selected();
                 if !workers.is_empty() {
                     let _ = self.order(Command::Job { workers, resource: *r });
+                }
+            }
+            // Manual control. (Not commands: a match with it would record them first.)
+            Action::Aim(a) => {
+                if !self.own_selected().is_empty() {
+                    self.placing = None;
+                    self.aiming = Some(a.clone());
+                }
+            }
+            Action::Stop => {
+                let own = self.own_selected();
+                self.game.order_stop_units(&own);
+            }
+            Action::Hold => {
+                let own = self.own_selected();
+                self.game.order_hold(&own);
+            }
+            Action::Ability(name) => {
+                let own: Vec<u32> = self.own_selected().into_iter().filter(|&id| self.ability_of(id, name).is_some()).collect();
+                match own.first().and_then(|&id| self.ability_of(id, name)).and_then(|(_, a)| aims(&a.rules)) {
+                    Some(true) => {
+                        self.placing = None;
+                        self.aiming = Some(Aim::Ability(name.clone()));
+                    }
+                    // Each of them uses it.
+                    Some(false) => {
+                        let mut why = None;
+                        let mut used = false;
+                        for id in own {
+                            match self.game.cast(id, name, CastTarget::Myself) {
+                                Ok(()) => used = true,
+                                Err(r) => why = why.or(Some(r)),
+                            }
+                        }
+                        if let (false, Some(r)) = (used, why) {
+                            self.say(refusal_text(&r));
+                        }
+                    }
+                    None => {}
                 }
             }
         }
@@ -1352,7 +1574,9 @@ impl Play {
             return true;
         }
         let (wx, wy) = (lx + cam.x, ly + cam.y);
-        if self.placing.is_some() {
+        if let Some(a) = self.aiming.take() {
+            self.aimed(a, wx, wy);
+        } else if self.placing.is_some() {
             self.place(wx, wy);
         } else {
             self.drag = Some((wx, wy));
@@ -1378,9 +1602,14 @@ impl Play {
         self.selection = self.combine(picked);
     }
 
-    /// The right button: cancels placing, or clears the selection.
+    /// Stops aiming or placing, if either was going on.
+    pub fn cancel(&mut self) -> bool {
+        self.aiming.take().is_some() || self.placing.take().is_some()
+    }
+
+    /// The right button: cancels aiming or placing, or clears the selection.
     pub fn right_down(&mut self) {
-        if self.placing.take().is_none() {
+        if self.aiming.take().is_none() && self.placing.take().is_none() {
             self.selection = Selection::None;
         }
     }
@@ -1393,7 +1622,7 @@ impl Play {
             Key::Faster => self.act(&Action::Faster),
             Key::EnemyUnits => self.act(&Action::EnemyUnits),
             Key::Cancel => {
-                if self.placing.take().is_none() {
+                if self.aiming.take().is_none() && self.placing.take().is_none() {
                     if self.selection == Selection::None {
                         // Nothing to cancel: Esc is a way out of the match.
                         self.leave();
@@ -1737,7 +1966,7 @@ impl Play {
         for (i, b) in self.card().iter().enumerate() {
             let (x, y, w, h) = button_rect(i);
             let hover = self.pointer.is_some_and(|p| inside((x, y, w, h), p));
-            let chosen = matches!(b.action, Action::Place(k) if self.placing == Some(k));
+            let chosen = self.chosen(&b.action);
             let bg = if chosen { palette::BAR_WORK } else if hover { palette::PANEL_LIGHT } else { palette::PANEL_DARK };
             fb.fill_rect(x, y, w, h, bg);
             fb.rect_outline(x, y, w, h, if b.blocked.is_some() { palette::PANEL } else { palette::TEXT_DIM });

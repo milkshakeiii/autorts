@@ -655,7 +655,8 @@ pub fn rows(v: &Value, kind: ItemKind, cx: &Context) -> Vec<Row> {
                 }
             }
             ("movement", Value::Array(a)) => {
-                for m in ["walk", "climb", "swim", "fly"] {
+                // No swimming in v1 of the game (Henry, 2026-12-18).
+                for m in ["walk", "climb", "fly"] {
                     let on = a.iter().any(|x| x.as_str() == Some(m));
                     out.push(row(0, m.to_uppercase(), Field::Member { path: path.clone(), member: m.into(), on }));
                 }

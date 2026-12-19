@@ -1,0 +1,168 @@
+# The team of the exhibition final: one projector that puts out creatures of
+# every set, for the opening's lane battle (the player's side and the other
+# finalist's) and for the last level's other side. An outline
+# (`templates::from_outline` fills in what's left out).
+#
+# All Claude's draft (2026-12-19); the names are placeholders.
+
+[faction]
+name = "Champions"
+
+[[unit]]
+id = "toad"
+name = "Toad"
+health = 80
+sprite = "toad"
+cost = { matter = 50 }
+build_time = 3
+
+[[unit.attack]]
+type = "melee"
+damage = 8
+cooldown = 1
+range = 0.5
+targets = "ground"
+
+[[unit]]
+id = "axolotl"
+name = "Axolotl"
+health = 45
+sprite = "axolotl"
+cost = { matter = 70 }
+build_time = 3
+
+[[unit.attack]]
+type = "ranged"
+damage = 7
+cooldown = 1
+range = 5
+targets = "both"
+
+[[unit]]
+id = "raptor"
+name = "Raptor"
+health = 70
+speed = 4.5
+sprite = "raptor"
+cost = { matter = 90 }
+build_time = 4
+
+[[unit.attack]]
+type = "melee"
+damage = 10
+cooldown = 0.7
+range = 0.5
+targets = "ground"
+
+[[unit]]
+id = "ostrich"
+name = "Ostrich"
+health = 60
+speed = 3.5
+sprite = "ostrich"
+cost = { matter = 110 }
+build_time = 4
+
+[[unit.attack]]
+type = "ranged"
+damage = 12
+cooldown = 1.2
+range = 6
+targets = "both"
+
+[[unit]]
+id = "robot"
+name = "Robot"
+health = 110
+sprite = "robot2"
+supply = 2
+cost = { matter = 140 }
+build_time = 5
+
+[[unit.attack]]
+type = "special"
+damage = 16
+cooldown = 1.5
+range = 5
+targets = "ground"
+
+[[unit]]
+id = "stag"
+name = "Stag beetle"
+health = 240
+speed = 2.6
+sprite = "beetle2"
+supply = 2
+cost = { matter = 170 }
+build_time = 6
+
+[[unit.attack]]
+type = "melee"
+damage = 16
+cooldown = 1.1
+range = 0.6
+targets = "ground"
+
+[[unit]]
+id = "pterosaur"
+name = "Pterosaur"
+health = 90
+speed = 4.5
+movement = ["fly"]
+sprite = "pterosaur_air"
+supply = 2
+cost = { matter = 160 }
+build_time = 6
+
+[[unit.attack]]
+type = "ranged"
+damage = 10
+cooldown = 1
+range = 4
+targets = "both"
+
+[[unit]]
+id = "triceratops"
+name = "Triceratops"
+health = 420
+speed = 2.4
+sprite = "triceratops"
+supply = 4
+cost = { matter = 300 }
+build_time = 9
+
+[[unit.attack]]
+type = "melee"
+damage = 30
+cooldown = 1.4
+range = 0.8
+targets = "ground"
+
+[[unit]]
+id = "megabeast"
+name = "Megabeast"
+health = 900
+speed = 2.0
+sprite = "megabeast"
+supply = 6
+cost = { matter = 600 }
+build_time = 14
+
+[[unit.attack]]
+type = "special"
+damage = 50
+cooldown = 1.8
+range = 1.5
+targets = "ground"
+
+[[building]]
+id = "projector"
+name = "Projector"
+hp = 6000
+cost = { matter = 400 }
+size = [4, 3]
+sight = 12
+supply_provided = 10
+production_slots = 3
+trains = ["toad", "axolotl", "raptor", "ostrich", "robot", "stag", "pterosaur", "triceratops", "megabeast"]
+start_count = 1

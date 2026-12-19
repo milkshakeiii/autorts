@@ -1,0 +1,489 @@
+# The campaign's levels, in order (design/campaign.md has the list and what
+# Henry said about it). All of it is Claude's draft (2026-12-19): the names,
+# the numbers, the waves, which team each match is against.
+#
+# A level:
+#   id, name, world   what the campaign screen shows
+#   set               the creature set its enemies are drawn as
+#   genre             "match", "towers", "hero", "fliers" or "lanes"
+#   map               one of data/campaign/maps, or one of the game's maps
+#   opens             the sockets of the campaign team it opens when reached
+#   needs             the sockets that must be filled in to play it
+#   uses              the sockets in play (none named: every one filled in)
+#   team              a ready-made team in place of the player's (the opening)
+#   enemy             "monsters", "champions", or one of data/teams by name
+#   bot               who plays the enemy in a match ("idle": nobody)
+#   nest              the monsters get a nest on their start: the enemy base
+#   matter            what the player starts with
+#   income            matter a second, with no workers (lanes)
+#   supply            supply given on top of the buildings' (lanes)
+#   train_speed       how many times faster than usual the player's units train
+#   lives             runners that may reach the way out (towers)
+#   paths             the ways runners walk, each a list of tiles from where they
+#                     come in, corner by corner, to the way out (towers)
+#   squad             how many of the flier the player starts with (fliers)
+#   gates             where the squad has to fly to, in order, as tiles; each
+#                     gate reached heals the squad (fliers)
+#   hero_xp           experience for the hero's level 2; each level after costs
+#                     this much more than the last (hero)
+#   hero_damage, hero_defense   what each of the hero's levels adds (hero)
+#   ability_at        the hero's level that unlocks its ability (hero)
+#   end_at            the second the level is cut off, won (the opening)
+#   [[level.guard]]   monsters standing somewhere from the start
+#   [[level.wave]]    monsters sent in: at a second, again every `repeat`
+#                     seconds if given, along path `from` (towers)
+
+[[level]]
+id = "p"
+name = "The exhibition final"
+world = "Grand Arena"
+set = ""
+genre = "lanes"
+map = "arena"
+team = "champions"
+enemy = "champions"
+matter = 400
+income = 40
+supply = 150
+end_at = 150
+
+[[level.wave]]
+at = 6
+repeat = 12
+units = { toad = 4, axolotl = 2 }
+
+[[level.wave]]
+at = 30
+repeat = 20
+units = { raptor = 3, ostrich = 2 }
+
+[[level.wave]]
+at = 60
+repeat = 25
+units = { stag = 2, robot = 2, pterosaur = 2 }
+
+[[level.wave]]
+at = 95
+repeat = 30
+units = { triceratops = 2, megabeast = 1 }
+
+[[level]]
+id = "1"
+name = "Scraps"
+world = "World 1"
+set = "amphibians"
+genre = "match"
+map = "scraps"
+opens = ["worker", "hall", "fighter_1"]
+needs = ["worker", "hall", "fighter_1"]
+enemy = "monsters"
+bot = "idle"
+nest = true
+
+[[level.guard]]
+unit = "grub"
+count = 6
+at = [46, 19]
+
+[[level.guard]]
+unit = "spitter"
+count = 2
+at = [48, 16]
+
+[[level]]
+id = "2"
+name = "Hold the pond"
+world = "World 1"
+set = "amphibians"
+genre = "towers"
+map = "pond"
+opens = ["tower"]
+needs = ["worker", "hall", "tower"]
+uses = ["worker", "hall", "tower"]
+enemy = "monsters"
+matter = 250
+lives = 20
+paths = [[[1, 6], [40, 6], [40, 16], [8, 16], [8, 26], [30, 26]]]
+
+[[level.wave]]
+at = 15
+units = { grub = 6 }
+
+[[level.wave]]
+at = 45
+units = { grub = 9 }
+
+[[level.wave]]
+at = 80
+units = { grub = 8, runner = 4 }
+
+[[level.wave]]
+at = 115
+units = { runner = 12 }
+
+[[level.wave]]
+at = 150
+units = { brute = 3, grub = 8 }
+
+[[level.wave]]
+at = 190
+units = { grub = 14, runner = 8 }
+
+[[level.wave]]
+at = 230
+units = { brute = 6, runner = 8 }
+
+[[level.wave]]
+at = 275
+units = { boss = 1, grub = 16 }
+
+[[level]]
+id = "3"
+name = "First local match"
+world = "World 1"
+set = "amphibians"
+genre = "match"
+map = "crossing"
+opens = ["barracks", "fighter_2", "depot"]
+needs = ["worker", "hall", "fighter_1", "barracks", "fighter_2", "depot"]
+enemy = "footmen"
+bot = "ref0"
+
+[[level]]
+id = "4"
+name = "Last one standing"
+world = "World 2"
+set = "dinosaurs"
+genre = "hero"
+map = "clearing"
+opens = ["hero"]
+needs = ["hero"]
+uses = ["hero"]
+enemy = "monsters"
+hero_xp = 40
+hero_damage = 3
+hero_defense = 4
+
+[[level.wave]]
+at = 5
+units = { grub = 5 }
+
+[[level.wave]]
+at = 30
+units = { grub = 8 }
+
+[[level.wave]]
+at = 55
+units = { grub = 6, spitter = 3 }
+
+[[level.wave]]
+at = 85
+units = { runner = 10 }
+
+[[level.wave]]
+at = 115
+units = { brute = 2, grub = 8 }
+
+[[level.wave]]
+at = 150
+units = { spitter = 6, runner = 8 }
+
+[[level.wave]]
+at = 185
+units = { brute = 4, spitter = 4 }
+
+[[level.wave]]
+at = 225
+units = { boss = 1, grub = 10 }
+
+[[level]]
+id = "5"
+name = "The rusher"
+world = "World 2"
+set = "dinosaurs"
+genre = "match"
+map = "crossing"
+opens = ["hero_training"]
+needs = ["worker", "hall", "fighter_1", "barracks", "fighter_2", "depot"]
+enemy = "raiders"
+bot = "rush"
+
+[[level]]
+id = "6"
+name = "Lanes"
+world = "World 2"
+set = "dinosaurs"
+genre = "lanes"
+map = "arena"
+opens = ["fighter_3"]
+needs = ["hall", "fighter_1", "barracks", "fighter_2"]
+uses = ["hall", "fighter_1", "barracks", "fighter_2", "fighter_3", "hero", "hero_training"]
+enemy = "monsters"
+nest = true
+matter = 150
+income = 12
+supply = 100
+train_speed = 4
+
+[[level.wave]]
+at = 10
+repeat = 20
+units = { grub = 4 }
+
+[[level.wave]]
+at = 45
+repeat = 35
+units = { spitter = 3 }
+
+[[level.wave]]
+at = 100
+repeat = 50
+units = { brute = 2 }
+
+[[level.wave]]
+at = 240
+repeat = 60
+units = { brute = 3, spitter = 3 }
+
+[[level]]
+id = "7"
+name = "Skyrace"
+world = "World 3"
+set = "beetles"
+genre = "fliers"
+map = "sky"
+opens = ["flier"]
+needs = ["flier"]
+uses = ["flier"]
+enemy = "monsters"
+squad = 6
+gates = [[22, 24], [32, 10], [42, 24], [32, 38], [54, 24]]
+
+[[level.guard]]
+unit = "spitter"
+count = 2
+at = [22, 24]
+
+[[level.guard]]
+unit = "wasp"
+count = 2
+at = [32, 12]
+
+[[level.guard]]
+unit = "spitter"
+count = 1
+at = [32, 9]
+
+[[level.guard]]
+unit = "wasp"
+count = 3
+at = [42, 24]
+
+[[level.guard]]
+unit = "wasp"
+count = 4
+at = [32, 38]
+
+[[level.guard]]
+unit = "spitter"
+count = 2
+at = [54, 22]
+
+[[level.guard]]
+unit = "wasp"
+count = 3
+at = [56, 26]
+
+[[level.wave]]
+at = 45
+units = { wasp = 3 }
+
+[[level.wave]]
+at = 90
+units = { wasp = 3 }
+
+[[level]]
+id = "8"
+name = "Ground and air"
+world = "World 3"
+set = "beetles"
+genre = "match"
+map = "two-fronts"
+opens = ["aerie", "air_weapons"]
+needs = ["worker", "hall", "fighter_1", "barracks", "fighter_2", "depot"]
+enemy = "skyfleet"
+bot = "v2"
+
+[[level]]
+id = "9"
+name = "Siege"
+world = "World 3"
+set = "beetles"
+genre = "towers"
+map = "siege"
+opens = ["tower_2"]
+needs = ["worker", "hall", "tower"]
+uses = ["worker", "hall", "tower", "tower_2"]
+enemy = "monsters"
+matter = 400
+lives = 20
+paths = [
+    [[1, 6], [52, 6], [52, 20], [30, 20], [30, 34], [50, 34]],
+    [[6, 43], [6, 20], [30, 20], [30, 34], [50, 34]],
+]
+
+[[level.wave]]
+at = 15
+units = { grub = 8 }
+
+[[level.wave]]
+at = 45
+from = 1
+units = { grub = 10 }
+
+[[level.wave]]
+at = 80
+units = { runner = 10 }
+
+[[level.wave]]
+at = 82
+from = 1
+units = { brute = 2 }
+
+[[level.wave]]
+at = 120
+units = { wasp = 6 }
+
+[[level.wave]]
+at = 155
+from = 1
+units = { brute = 5, grub = 10 }
+
+[[level.wave]]
+at = 195
+units = { runner = 16, wasp = 6 }
+
+[[level.wave]]
+at = 235
+from = 1
+units = { brute = 8, runner = 10 }
+
+[[level.wave]]
+at = 280
+units = { boss = 2, wasp = 8 }
+
+[[level.wave]]
+at = 282
+from = 1
+units = { grub = 20 }
+
+[[level]]
+id = "10"
+name = "Two bases"
+world = "World 4"
+set = "robots"
+genre = "match"
+map = "back-door"
+opens = ["tech", "weapons"]
+needs = ["worker", "hall", "fighter_1", "barracks", "fighter_2", "depot"]
+enemy = "legion"
+bot = "v3"
+
+[[level]]
+id = "11"
+name = "Waves"
+world = "World 4"
+set = "robots"
+genre = "hero"
+map = "clearing"
+opens = ["hero_ability"]
+needs = ["hero"]
+uses = ["hero", "barracks", "hero_ability"]
+enemy = "monsters"
+hero_xp = 50
+hero_damage = 3
+hero_defense = 4
+ability_at = 3
+
+[[level.wave]]
+at = 5
+units = { grub = 8 }
+
+[[level.wave]]
+at = 28
+units = { runner = 10, spitter = 2 }
+
+[[level.wave]]
+at = 52
+units = { grub = 10, spitter = 5 }
+
+[[level.wave]]
+at = 80
+units = { brute = 3, runner = 8 }
+
+[[level.wave]]
+at = 110
+units = { wasp = 8, grub = 8 }
+
+[[level.wave]]
+at = 140
+units = { brute = 5, spitter = 6 }
+
+[[level.wave]]
+at = 175
+units = { boss = 1, runner = 12 }
+
+[[level.wave]]
+at = 210
+units = { brute = 6, wasp = 8, spitter = 6 }
+
+[[level.wave]]
+at = 250
+units = { boss = 2, grub = 16 }
+
+[[level]]
+id = "12"
+name = "The rival"
+world = "World 4"
+set = "robots"
+genre = "match"
+map = "canyon"
+opens = ["fighter_4"]
+needs = ["worker", "hall", "fighter_1", "barracks", "fighter_2", "depot"]
+enemy = "titans"
+bot = "v4"
+
+[[level]]
+id = "r"
+name = "The final, again"
+world = "Grand Arena"
+set = ""
+genre = "lanes"
+map = "arena"
+needs = ["hall", "fighter_1", "barracks", "fighter_2"]
+uses = ["hall", "fighter_1", "barracks", "fighter_2", "fighter_3", "fighter_4", "hero", "hero_training", "hero_ability", "aerie", "flier", "air_weapons", "tech", "weapons"]
+enemy = "champions"
+matter = 300
+income = 30
+supply = 150
+train_speed = 4
+
+[[level.wave]]
+at = 8
+repeat = 16
+units = { toad = 3, axolotl = 1 }
+
+[[level.wave]]
+at = 50
+repeat = 30
+units = { raptor = 2, ostrich = 1 }
+
+[[level.wave]]
+at = 110
+repeat = 40
+units = { stag = 1, pterosaur = 1 }
+
+[[level.wave]]
+at = 200
+repeat = 60
+units = { triceratops = 1, robot = 2 }

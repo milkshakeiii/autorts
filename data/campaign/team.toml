@@ -1,0 +1,285 @@
+# The campaign's team, as an outline (`templates::from_outline`): the sockets
+# the player fills in as the levels open them, the wires between them, and
+# each socket's point maximum. What's in each is where filling it in starts
+# from, and what the levels are tried with.
+#
+# All of it is Claude's draft (2026-12-19): the shape, the maximums and the
+# contents. Which level opens which socket is in levels.toml.
+
+[faction]
+name = "Campaign team"
+template_about = "The team built up over the campaign: a hall that trains the worker and the first fighter, a barracks for the rest, an aerie for the flier, two towers, and a tech building."
+
+# ---- Units ----
+
+[[unit]]
+id = "worker"
+name = "Worker"
+start_count = 4
+sprite = "toad"
+socket = { max = 70, about = "The worker: builds, staying until it's done, and gathers. 4 at the start." }
+
+[[unit.attack]]
+type = "melee"
+damage = 5
+cooldown = 1
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "build"
+name = "Build"
+mode = "stays"
+buildings = ["hall", "depot", "tower", "barracks", "aerie", "tower_2", "tech"]
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather matter"
+resource = "matter"
+sharing = "one_per_node"
+deposit = "carry_back"
+amount = 8
+time = 3
+
+[[unit.ability]]
+kind = "gather"
+name = "Gather energy"
+resource = "energy"
+sharing = "multiples_ok"
+max_per_node = 3
+deposit = "instant"
+rate = 1.2
+
+[[unit]]
+id = "fighter_1"
+name = "Fighter"
+health = 70
+sprite = "toad"
+cost = { matter = 50 }
+build_time = 14
+socket = { max = 25, about = "The first fighter, trained at the hall." }
+
+[[unit.attack]]
+type = "melee"
+damage = 7
+cooldown = 1
+range = 0.5
+targets = "ground"
+
+[[unit]]
+id = "fighter_2"
+name = "Second fighter"
+health = 45
+sprite = "axolotl"
+cost = { matter = 60 }
+build_time = 16
+socket = { max = 30, about = "The second fighter, trained at the barracks." }
+
+[[unit.attack]]
+type = "ranged"
+damage = 6
+cooldown = 1
+range = 4
+targets = "both"
+
+[[unit]]
+id = "hero"
+name = "Hero"
+health = 320
+speed = 3.2
+sprite = "bullfrog"
+supply = 3
+cost = { matter = 200 }
+build_time = 30
+mana = { start = 50, max = 100, regen = 1.0 }
+socket = { max = 90, about = "The hero: in hero survival it stands alone and levels up; elsewhere it's an upgradable unit, trained at the barracks." }
+
+[[unit.attack]]
+type = "melee"
+damage = 18
+cooldown = 1
+range = 0.7
+targets = "ground"
+
+[[unit.ability]]
+kind = "stim"
+name = "Frenzy"
+research = "hero_ability"
+health_cost = 0
+mana_cost = 50
+attack_speed_percent = 50
+move_speed_percent = 30
+duration = 8
+cooldown = 1
+
+[[unit]]
+id = "fighter_3"
+name = "Third fighter"
+health = 60
+sprite = "salamander"
+supply = 2
+cost = { matter = 100 }
+build_time = 22
+socket = { max = 45, about = "The third fighter, trained at the barracks." }
+
+[[unit.attack]]
+type = "special"
+damage = 14
+cooldown = 2
+range = 6
+targets = "ground"
+
+[[unit]]
+id = "flier"
+name = "Flier"
+health = 55
+speed = 4.5
+movement = ["fly"]
+sprite = "treefrog_air"
+supply = 2
+cost = { matter = 90 }
+build_time = 20
+socket = { max = 45, about = "The flier: flown by hand in the fliers' levels, trained at the aerie elsewhere." }
+
+[[unit.attack]]
+type = "ranged"
+damage = 7
+cooldown = 1
+range = 4
+targets = "both"
+
+[[unit]]
+id = "fighter_4"
+name = "Last fighter"
+health = 260
+speed = 2.5
+sprite = "bullfrog"
+supply = 4
+cost = { matter = 250 }
+build_time = 40
+requires = ["tech"]
+socket = { max = 100, about = "The last fighter, trained at the barracks once there's a tech building." }
+
+[[unit.attack]]
+type = "melee"
+damage = 24
+cooldown = 1.2
+range = 0.7
+targets = "ground"
+
+# ---- Buildings ----
+
+[[building]]
+id = "hall"
+name = "Hall"
+hp = 1500
+cost = { matter = 400 }
+size = [4, 3]
+sight = 10
+supply_provided = 10
+dropoff = ["matter", "energy"]
+trains = ["worker", "fighter_1"]
+start_count = 1
+socket = { max = 30, about = "The hall: trains the worker and the first fighter; what's gathered is brought here; gives supply. 1 at the start." }
+
+[[building]]
+id = "depot"
+name = "Depot"
+hp = 500
+cost = { matter = 100 }
+size = [2, 2]
+supply_provided = 8
+socket = { max = 10, about = "The supply building." }
+
+[[building]]
+id = "tower"
+name = "Tower"
+hp = 400
+cost = { matter = 100 }
+size = [2, 2]
+socket = { max = 30, about = "The tower: a building that shoots. Tower defense is played with it." }
+
+[[building.attack]]
+type = "ranged"
+damage = 9
+cooldown = 1
+range = 6
+targets = "both"
+
+[[building]]
+id = "barracks"
+name = "Barracks"
+hp = 1000
+cost = { matter = 150 }
+size = [3, 3]
+trains = ["fighter_2", "hero", "fighter_3", "fighter_4"]
+socket = { max = 10, about = "The production building: trains the second, third and last fighters and the hero." }
+
+[[building.research]]
+id = "hero_training"
+name = "Hero training"
+levels = 3
+cost = { matter = 100 }
+time = 40
+cost_per_level = { matter = 75 }
+effects = [{ units = ["hero"], stat = "damage", add = 3 }]
+socket = { max = 15, about = "The hero's upgrades, bought (3 levels)." }
+
+[[building.research]]
+id = "hero_ability"
+name = "Hero ability"
+cost = { matter = 150 }
+time = 50
+socket = { max = 10, about = "Unlocks the hero's ability. In hero survival the hero's levels unlock it." }
+
+[[building]]
+id = "aerie"
+name = "Aerie"
+hp = 1000
+cost = { matter = 200 }
+size = [3, 3]
+trains = ["flier"]
+socket = { max = 10, about = "Air production: trains the flier." }
+
+[[building.research]]
+id = "air_weapons"
+name = "Air weapons"
+levels = 2
+cost = { matter = 100 }
+time = 40
+cost_per_level = { matter = 75 }
+effects = [{ units = ["flier", "fighter_2"], stat = "damage", add = 1 }]
+socket = { max = 10, about = "More damage for the flier and for the second fighter, which shoots fliers (2 levels)." }
+
+[[building]]
+id = "tower_2"
+name = "Second tower"
+hp = 500
+cost = { matter = 175 }
+size = [2, 2]
+socket = { max = 45, about = "A second tower." }
+
+[[building.attack]]
+type = "special"
+damage = 30
+cooldown = 2.5
+range = 7
+targets = "ground"
+
+[[building]]
+id = "tech"
+name = "Tech building"
+hp = 800
+cost = { matter = 200 }
+size = [3, 3]
+socket = { max = 10, about = "The tech building: leads to the last fighter; its research." }
+
+[[building.research]]
+id = "weapons"
+name = "Weapons"
+levels = 3
+cost = { matter = 100 }
+time = 45
+cost_per_level = { matter = 75 }
+effects = [{ units = ["fighter_1", "fighter_3", "fighter_4"], stat = "damage", add = 1 }]
+socket = { max = 15, about = "More damage for the first, third and last fighters (3 levels)." }

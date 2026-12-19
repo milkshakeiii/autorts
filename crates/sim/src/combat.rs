@@ -1579,9 +1579,20 @@ impl Game {
         }
     }
 
+    /// Takes a unit out of the game without its counting as a death: one that has
+    /// left the field (a tower defense's runner that reached the way out).
+    pub fn take_unit(&mut self, id: u32) {
+        let Some(owner) = self.world.unit(id).map(|u| u.owner) else { return };
+        let lost = self.player(owner).lost;
+        self.kill_unit(id);
+        self.deaths.pop();
+        self.player_mut(owner).lost = lost;
+    }
+
     pub(crate) fn kill_unit(&mut self, id: u32) {
         let Some(u) = self.world.unit(id) else { return };
         let (owner, kind) = (u.owner, u.kind);
+        self.deaths.push(crate::game::Death { id, owner, kind, pos: u.pos });
         let mut supply = self.units[kind].supply2;
         if let Some(f) = self.fighters.get(&id)
             && let Some((into, _)) = f.morph

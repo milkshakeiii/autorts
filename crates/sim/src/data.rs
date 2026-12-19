@@ -58,6 +58,10 @@ pub struct Socket {
     /// slate"; an empty socket is "Out until filled").
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub empty: bool,
+    /// Not opened yet, in a campaign's team: empty, and it can't be filled until
+    /// the level that opens it is reached.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 /// A cost in the two resources.

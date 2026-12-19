@@ -225,6 +225,9 @@ pub struct Player {
     /// 2026-12-19: "the target dummy units should be selectable"). Invisible units still
     /// need detecting.
     pub sees_all: bool,
+    /// Supply given on top of what the buildings and units give, in halves: a level
+    /// with no supply buildings to put up (a campaign's lane battle).
+    pub extra_supply2: u32,
 }
 
 impl Player {
@@ -331,6 +334,22 @@ pub struct Game {
     /// The middle of each player's start (`start_middle`), found once: it's
     /// asked for whenever a worker picks a patch.
     start_middles: Vec<Pos>,
+    /// The units that died in the last step, for whoever keeps score of a level (a
+    /// campaign's waves, bounties and experience). Units taken away with
+    /// `take_unit` aren't among them.
+    pub deaths: Vec<Death>,
+    /// Tiles nothing may be built on, one a tile, for a level whose path has to
+    /// stay open (tower defense). Empty: anywhere the map allows.
+    pub no_build: Vec<bool>,
+}
+
+/// A unit that died: who it was and where.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Death {
+    pub id: u32,
+    pub owner: u8,
+    pub kind: usize,
+    pub pos: Pos,
 }
 
 fn find_index<T>(v: &[T], f: impl Fn(&T) -> bool) -> Option<usize> {
@@ -516,6 +535,8 @@ impl Game {
             shots: Vec::new(),
             beams: Vec::new(),
             start_middles,
+            deaths: Vec::new(),
+            no_build: Vec::new(),
         };
         for (pi, &fi) in player_factions.iter().enumerate() {
             let id = pi as u8 + 1;
@@ -534,6 +555,7 @@ impl Game {
                 lost: 0,
                 idle_holds: false,
                 sees_all: false,
+                extra_supply2: 0,
             });
             game.start_player(id);
         }
@@ -711,7 +733,7 @@ impl Game {
                     Placement::Coast => ground,
                     Placement::Water => t == Tile::Water,
                 };
-                if !ok || self.world.is_blocked(tx, ty) {
+                if !ok || self.world.is_blocked(tx, ty) || self.no_build.get(ty as usize * map.width() + tx as usize).is_some_and(|&no| no) {
                     return false;
                 }
             }
@@ -1022,12 +1044,13 @@ impl Game {
             self.players[u.owner as usize - 1].supply_cap2 += self.units[u.kind].supply_provided2;
         }
         for p in self.players.iter_mut() {
-            p.supply_cap2 = p.supply_cap2.min(max2);
+            p.supply_cap2 = (p.supply_cap2 + p.extra_supply2).min(max2);
         }
     }
 
     /// Advances the match one tick.
     pub fn step(&mut self) {
+        self.deaths.clear();
         self.step_buildings();
         self.update_supply_caps();
         self.step_workers();

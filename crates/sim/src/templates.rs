@@ -627,7 +627,7 @@ pub fn from_real(real: &Faction, name: &str, about: &str, game: &str, levers: &L
         .iter()
         .map(|u| {
             let mut p = plain_from_unit(u);
-            p.socket = Some(Socket { max: max(Kind::Unit, &u.id), about: describe_unit(real, u, game), empty: false });
+            p.socket = Some(Socket { max: max(Kind::Unit, &u.id), about: describe_unit(real, u, game), empty: false, locked: false });
             p
         })
         .collect();
@@ -636,9 +636,9 @@ pub fn from_real(real: &Faction, name: &str, about: &str, game: &str, levers: &L
         .iter()
         .map(|b| {
             let mut p = plain_from_building(b);
-            p.socket = Some(Socket { max: max(Kind::Building, &b.id), about: describe_building(real, b, game), empty: false });
+            p.socket = Some(Socket { max: max(Kind::Building, &b.id), about: describe_building(real, b, game), empty: false, locked: false });
             for r in &mut p.research {
-                r.socket = Some(Socket { max: max(Kind::Research, &r.id), about: describe_research(real, r, game), empty: false });
+                r.socket = Some(Socket { max: max(Kind::Research, &r.id), about: describe_research(real, r, game), empty: false, locked: false });
             }
             p
         })

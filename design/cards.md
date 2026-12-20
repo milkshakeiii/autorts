@@ -258,6 +258,90 @@ No unit starts an attack while walking, but a quarter of them move more than a q
 - Abilities get cast frames and stand still the same way. That's an animation for every sprite, so it comes with the projectiles and effects above.
 - What it costs: kiting gets dearer, so ranged units lose some damage while moving, and the bots' fights and every league result change. A league before and after, to see by how much.
 
+Decided (Henry, 2026-12-20), to the strike: "Yes, to the strike, so sprites will have another way in which they slightly affect balance, which is OK." And for abilities: "I intend the special animation to be used for abilities. In some cases the melee or ranged one may be more appropriate, I'll leave that to you to make your best attempt at figuring that out." *Claude's rule* for that is M7 below.
+
+### Item by item
+
+Henry: "Please break this new list down into a list of more specific design additions/changes". The letters are for referring to them. Bold marks what's for Henry to decide; everything else is *Claude's proposal* unless it says it was decided.
+
+**M. Standing still to strike** (decided: to the strike)
+- M1. A unit stands still from an attack's start to its strike or launch frame. A move or attack order given in that time waits for it. After the strike, walking can still cut the rest of the animation short, as now.
+- M2. While a unit stands still to strike, other units don't push it (*proposal*; pushes caused 15 to 20% of the big moves).
+- M3. The tactical layer and its tried fights (`fight::ask`) know about the wait, so they don't give orders a unit can't follow yet.
+- M4. The client never draws an attack on a walking unit.
+- M5. How long a sprite takes to strike now changes how much its unit is worth. Henry: that's OK, so the points don't price it. Run a league before and after, and `tools mirror`, to see how far the results move.
+- M6. Abilities get a cast: the unit stands still from the cast's start to the frame where it takes effect. Today an ability takes effect at once, with no animation.
+- M7. Which animation a cast plays, *Claude's rule* (Henry left it to me):
+  - **special** (takes effect halfway, as a special attack lands): anything on the caster or around it, such as stim, invisibility, a buff on itself, an aura, blink or far vision; and help for allies, such as heal, defensive matrix or a buff on others;
+  - **ranged** (takes effect at the launch frame, sent as a projectile): anything sent at an enemy or a spot, such as lockdown, EMP, clouds, spell attacks or mana burn;
+  - **melee** (takes effect at the strike frame): anything cast on an enemy within a tile, such as a short-range deathtouch;
+  - **no cast**: passives such as detection, lifelink and supply. Build and gather keep the work animation, transform keeps its morph, and attacks that cost mana or health play the attack's own animation.
+- M8. A cast plays at its animation's own speed, so cast time varies by sprite too.
+
+**P. More axes for the palettes**
+- P1. Creature defenses in steps of 5 (in `data/cards/cards.toml`), still with no creature bare.
+- P2. Palettes that move defense from one kind of attack to another rather than only add it ("Shelled": +30 against ranged, −10 against special).
+- P3. Detection within every deck's reach, before any invisibility comes in. *Proposal:* the Hall detects around itself. Nothing in a deck detects today, and the bot answers invisibility by building detectors that the card base doesn't have.
+- P4. A palette that detects ("Watchful").
+- P5. An invisible palette. **Henry's call:** always invisible, as the game has it now, or seen while it attacks.
+- P6. A cheaper palette ("Thrifty"): three quarters of the price, and weaker, to keep its rarity's points.
+- P7. A quick-training palette ("Quick"): half its rarity's build time, shown on the card; the one exception to build time by rarity.
+- P8. A climbing palette, for walkers only. The beetles and the robots have no jump animation, so they'd need jumps drawn or never get this palette.
+- P9. A far-vision palette: +4 sight. (An active far sight is N6.)
+- P10. A supply palette, offered only for a supply place (S2).
+- P11. **Henry's call:** colours. The eight palettes use the eight skin colour pairs, and P2 to P10 add up to eight more. They need new pairs, two-colour mixes, or the trait drawn apart from the colours.
+- P12. A symbol for each new trait, on the card and in the anatomy screen's legend, which will need more room.
+
+**S. Socket setups**
+- S1. A setup in the data: its buildings, the places under each (by rarity and by kind: unit, research, transformation or supply), and the order of the picks. Today's base becomes the first setup.
+- S2. A supply setup: no Depot, and a supply place under the Hall.
+- S3. A research setup: research places inside the buildings.
+- S4. A transformation setup: places that hang off unit places.
+- S5. **Henry's call:** how a deck gets its setup: chosen at the start, drafted as a pick, or left to chance in the test mode.
+- S6. The board draws every setup: places inside buildings, places hanging off places by a TURNS INTO wire, and a second row when the first fills.
+- S7. Only cards that fit a place are offered for it: supply cards for a supply place, and for a transformation place, cards some unit in the deck can turn into.
+
+**R. Research cards**
+- R1. A research card: a rarity, points by rarity as a unit's are, and an effect.
+- R2. Its effects: a stat up for the deck's cards of one palette, one creature or all of them; or an ability for cards that have none.
+- R3. Priced by the points' research rule over the cards it reaches.
+- R4. A face of its own, with no creature: the stat's symbol, in the colours of the palette it reaches. Its look is Henry's.
+- R5. In a match it's researched at its building, as research is now. The bot researches the ones its deck has.
+
+**T. Transformation cards**
+- T1. A transformation card fills a place hanging off a unit's place. In a match that unit can turn into it, as transformations work now.
+- T2. It's allowed under a unit of the same palette, or one its sprite is linked to.
+- T3. The robot buggy's link written into its manifest. It's tied to the robot only by its name now; the beetles and the 2x2 robot already name their flying forms.
+- T4. *Proposal:* its stats come from its own sprite, palette and rarity, as any card's do, and turning takes a time by rarity.
+- T5. The bot turns the deck's units into their transformations. It uses transformations in matches already.
+
+**N. New abilities.** Each needs a rule in the game, a price in the points, the tactical layer's use of it, a symbol on the card, effects (E) and a cast (M7).
+- N1. Lifelink: an on-hit effect that heals the attacker a share of the damage it deals.
+- N2. Buff, one ability for all of them: cast on itself, an ally or an area, or held as an aura around itself. It raises attack speed, move speed, damage or defenses, for a time (or, as an aura, for as long as the unit lives).
+- N3. Blink: to a spot in range that the unit could walk or fly to.
+- N4. Mana burn: on one enemy, it takes up to so much mana and deals as much damage.
+- N5. Paid attacks: each attack spends so much mana or health for more damage or an on-hit effect, on by itself while the unit can pay; the player can switch it off.
+- N6. Far sight (maybe): reveals a spot far off, for a while.
+- N7. The new abilities shared out among the creatures' two in `data/cards/cards.toml`, so each turns up in drafts.
+
+**E. Projectiles, effects and sound**
+- E1. A list of every ability, on-hit effect and special attack, with what's drawn for it now. Today nothing is drawn but projectiles, beams, flames and invisibility.
+- E2. Each gets up to four parts: a flash on the caster, a projectile if something travels, an impact, and a mark on the unit while it lasts.
+- E3. All drawn by rule from a few effect sprites recoloured by the palette, with masters drawn in nb-pixel. The looks are Henry's.
+- E4. Marks for poison, slow, weaken, stim, defensive matrix, lockdown, healing and buffs.
+- E5. Areas drawn on the ground: poison and slow clouds, EMP, auras.
+- E6. Splash and regeneration shown.
+- E7. **Henry's call:** sound. There's no sound in the game at all. If "sfx" means sound, it needs a sound library and a set of sounds.
+
+**B. Buildings**
+- B1. Henry makes the building sets in another session.
+- B2. The draft asks for a building set, as pictures beside the team colours.
+- B3. The board and the match draw the deck's buildings in its set.
+- B4. Every setup's buildings drawn in every set.
+
+**W. To watch**
+- W1. How the board copes with each new setup (Henry: "watch how it generalizes").
+
 ## Open
 
 - Whether the face and the palettes are right (Henry's to say).

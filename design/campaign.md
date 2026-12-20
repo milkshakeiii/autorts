@@ -17,6 +17,7 @@ Henry's words first, then what Claude has proposed and what's still open. Talked
 - **Hero survival is in three parts, with a hero more each.** "perhaps the level should split into 3 parts. you design one hero before each of the parts, and by the end you're fighting with three heroes. then at the end, you pick one to add to your army, but it saves them and you get your original 3 back for level 11".
 - **The three parts are three fights.** Asked whether they should be three separate fights or one long fight with breaks to design in: "Three fights". Each starts fresh, with the heroes at level 1.
 - **One screen after another, and a placeholder plot.** "Add some sort of placeholder plot and don't show the full team design screen until several levels in. Just keep it as a progression from one screen to the next. The player shouldn't even need to figure out they have to press build team before pressing play, it should just go to the right screen. There can be a little star map that functions like the mario overworld, but the player doesn't have to control it, it just shows you going from one level to the next. (The player should design a unit in the single unit design screen, but not need to check the full team design screen at first.)"
+- **The team's screen first shows at level 5.** Asked whether it should first appear at level 5, or at level 2 so the tower can be designed: "Keep level 5". So the tower in level 2 is played as it starts out (no screen before level 5 can change a building), and can be changed from level 5 on; level 9 is the harder tower defense.
 - **A building is paid for when it's placed.** "you're supposed to pay for it when you place it."
 
 ## The levels
@@ -96,8 +97,6 @@ All 16 levels start, play and end, and winning one goes on to the next by itself
 - Lanes: someone who trains one of everything whenever the queue is empty wins levels 6 and R; someone who trains nothing loses.
 
 **Claude's choices, to look over.**
-- The team's screen first shows at level 5, where a hero joins the army and the first research opens. That's Claude's reading of "several levels in"; it's one line in the level file.
-- So the tower in level 2 isn't designed there: no screen before level 5 can change a building. It's played as it starts out, and can be changed from level 5 on (level 9 is the harder tower defense).
 - Before level 5 only the level's new unit has a screen opened for it; the others that play have a tab. Buildings and research are as they start out.
 - Sockets are filled in as they open (they used to open empty, for the player to fill in on the team's screen).
 - The list of levels is gone, and with it the way to play a level already won again.

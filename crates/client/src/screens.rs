@@ -68,6 +68,8 @@ pub enum MenuAction {
     Factions,
     /// The campaign's screen.
     Campaign,
+    /// The card draft.
+    Cards,
     Quit,
 }
 
@@ -112,6 +114,8 @@ pub struct Menu {
     pub factions: bool,
     /// Set when the campaign is asked for.
     pub campaign: bool,
+    /// Set when the card draft is asked for.
+    pub cards: bool,
     pub quit: bool,
 }
 
@@ -120,7 +124,7 @@ const BTN_X: i32 = 430;
 
 impl Menu {
     pub fn new(dir: &Path, choices: Choices) -> Menu {
-        Menu { choices, dir: dir.to_path_buf(), pointer: None, start: None, factions: false, campaign: false, quit: false }
+        Menu { choices, dir: dir.to_path_buf(), pointer: None, start: None, factions: false, campaign: false, cards: false, quit: false }
     }
 
     /// The buttons: what each does, where it is, its label, and whether it's the
@@ -128,7 +132,8 @@ impl Menu {
     pub fn buttons(&self) -> Vec<ScreenButton<MenuAction>> {
         let c = &self.choices;
         let mut out = Vec::new();
-        out.push((MenuAction::Campaign, (W / 2 - 150, 126, 300, 22), "CAMPAIGN".into(), false));
+        out.push((MenuAction::Campaign, (W / 2 - 150, 126, 145, 22), "CAMPAIGN".into(), false));
+        out.push((MenuAction::Cards, (W / 2 + 5, 126, 145, 22), "CARD DRAFT".into(), false));
         let factions = [(Some(0), "TERRAN"), (Some(1), "ZERG"), (None, "RANDOM")];
         for (i, (f, name)) in factions.iter().enumerate() {
             out.push((MenuAction::Faction(*f), (BTN_X + i as i32 * 96, 160, 88, 20), name.to_string(), c.faction == *f));
@@ -176,6 +181,7 @@ impl Menu {
             MenuAction::Start => self.start = Some(self.choices.setup(clock_seed())),
             MenuAction::Factions => self.factions = true,
             MenuAction::Campaign => self.campaign = true,
+            MenuAction::Cards => self.cards = true,
             MenuAction::Quit => self.quit = true,
         }
     }

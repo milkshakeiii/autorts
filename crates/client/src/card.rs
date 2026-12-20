@@ -28,6 +28,9 @@ pub const PARCHMENT: Index = 92;
 pub const PARCHMENT_SHADE: Index = 93;
 pub const INK: Index = 94;
 pub const GOLD_SHADE: Index = 95;
+/// A worker's frame: the team's colour, and its shade.
+pub const TEAM_FRAME: Index = 56;
+pub const TEAM_FRAME_SHADE: Index = 57;
 const SILVER: Index = palette::BASE;
 const SILVER_SHADE: Index = palette::BASE_EDGE;
 const GOLD: Index = palette::BAR_BUILD;
@@ -43,6 +46,9 @@ pub fn palette(team: usize) -> Palette {
     pal.set(PARCHMENT_SHADE, [186, 170, 138]);
     pal.set(INK, [38, 32, 30]);
     pal.set(GOLD_SHADE, [168, 124, 28]);
+    let rgb = colors::TEAM[team.min(colors::TEAM.len() - 1)].1;
+    pal.set(TEAM_FRAME, rgb);
+    pal.set(TEAM_FRAME_SHADE, rgb.map(|v| (v as u32 * 3 / 5) as u8));
     pal
 }
 
@@ -51,40 +57,40 @@ pub fn palette(team: usize) -> Palette {
 
 pub(crate) type Art = &'static [&'static str];
 
-const HEART: Art = &[".##...##.", "#o##.####", "#o#######", "#########", "#########", ".#######.", "..#####..", "...###...", "....#...."];
-const SWORD: Art = &[".......##", "......#o#", ".....#o#.", "....#o#..", "+..#o#...", ".+#o#....", "..+#.....", ".+.++....", "+...+...."];
-const ARROW: Art = &[".....####", "......###", ".....#.##", "....#...#", "...#.....", "..#......", "+#.......", "++.......", "+.+......"];
-const STAR: Art = &["....#....", "....#....", "...###...", "..##o##..", "####o####", "..##o##..", "...###...", "....#....", "....#...."];
-const TARGET: Art = &["...###...", "..#...#..", ".#.....#.", "#...#...#", "#..###..#", "#...#...#", ".#.....#.", "..#...#..", "...###..."];
-const BOOT: Art = &[".........", "##..##...", ".##..##..", "..##..##.", "...##..##", "..##..##.", ".##..##..", "##..##...", "........."];
-const HELM: Art = &["...###...", "..#####..", "..#o###..", "...###...", ".#######.", "#########", "#########", "#########", "........."];
-const SHIELD: Art = &["#########", "#########", "#########", "#########", "#########", ".#######.", ".#######.", "..#####..", "...###..."];
-const IN_SWORD: Art = &["....#", "...#.", "..#..", "##...", "##..."];
-const IN_ARROW: Art = &["..#..", ".###.", "#.#.#", "..#..", "..#.."];
-const IN_STAR: Art = &["..#..", ".###.", "#####", ".###.", "..#.."];
-const CRYSTAL: Art = &["....#....", "...#o#...", "..#o###..", "..#o###..", ".#o####+.", ".#####++.", "..###++..", "...#++...", "....+...."];
-const BOLT: Art = &[".....###.", "....###..", "...###...", "..######.", ".....##..", "....##...", "...##....", "..##.....", "..#......"];
-const WING: Art = &[".........", "###......", "#####....", "#######..", ".########", "..######.", "...####..", "....##...", "........."];
-const GEM: Art = &["..###..", ".#o###.", "#o####+", ".####+.", "..##+..", "...+..."];
+pub(crate) const HEART: Art = &[".##...##.", "#o##.####", "#o#######", "#########", "#########", ".#######.", "..#####..", "...###...", "....#...."];
+pub(crate) const SWORD: Art = &[".......##", "......#o#", ".....#o#.", "....#o#..", "+..#o#...", ".+#o#....", "..+#.....", ".+.++....", "+...+...."];
+pub(crate) const ARROW: Art = &[".....####", "......###", ".....#.##", "....#...#", "...#.....", "..#......", "+#.......", "++.......", "+.+......"];
+pub(crate) const STAR: Art = &["....#....", "....#....", "...###...", "..##o##..", "####o####", "..##o##..", "...###...", "....#....", "....#...."];
+pub(crate) const TARGET: Art = &["...###...", "..#...#..", ".#.....#.", "#...#...#", "#..###..#", "#...#...#", ".#.....#.", "..#...#..", "...###..."];
+pub(crate) const BOOT: Art = &[".........", "##..##...", ".##..##..", "..##..##.", "...##..##", "..##..##.", ".##..##..", "##..##...", "........."];
+pub(crate) const HELM: Art = &["...###...", "..#####..", "..#o###..", "...###...", ".#######.", "#########", "#########", "#########", "........."];
+pub(crate) const SHIELD: Art = &["#########", "#########", "#########", "#########", "#########", ".#######.", ".#######.", "..#####..", "...###..."];
+pub(crate) const IN_SWORD: Art = &["....#", "...#.", "..#..", "##...", "##..."];
+pub(crate) const IN_ARROW: Art = &["..#..", ".###.", "#.#.#", "..#..", "..#.."];
+pub(crate) const IN_STAR: Art = &["..#..", ".###.", "#####", ".###.", "..#.."];
+pub(crate) const CRYSTAL: Art = &["....#....", "...#o#...", "..#o###..", "..#o###..", ".#o####+.", ".#####++.", "..###++..", "...#++...", "....+...."];
+pub(crate) const BOLT: Art = &[".....###.", "....###..", "...###...", "..######.", ".....##..", "....##...", "...##....", "..##.....", "..#......"];
+pub(crate) const WING: Art = &[".........", "###......", "#####....", "#######..", ".########", "..######.", "...####..", "....##...", "........."];
+pub(crate) const GEM: Art = &["..###..", ".#o###.", "#o####+", ".####+.", "..##+..", "...+..."];
 
-const FLAME: Art = &[".....#.....", "....##.....", "....###....", "...####.#..", "..#####.##.", ".###o#####.", ".##ooo####.", "###ooo#####", ".##ooo####.", ".###o####..", "...#####..."];
-const DROP: Art = &[".....#.....", ".....#.....", "....###....", "....###....", "...#####...", "..#######..", ".##o######.", ".#o#######.", ".#o#######.", "..#######..", "...#####..."];
-const FLAKE: Art = &[".....#.....", "..#.###.#..", "...#.#.#...", ".#..###..#.", "..#.#o#.#..", "####ooo####", "..#.#o#.#..", ".#..###..#.", "...#.#.#...", "..#.###.#..", ".....#....."];
-const PLATE: Art = &["###########", "#ooo#######", "#o#########", "#o###+#####", "####+++####", "###+++++###", ".###+++###.", ".####+####.", "..#######..", "...#####...", ".....#....."];
-const FEATHER: Art = &["........###", "......####.", ".....####..", "....####.#.", "...####.##.", "..####.##..", "..###.##...", ".+##.##....", ".++.##.....", "+..........", "+.........."];
-const EYE: Art = &["...........", "....###....", "..#######..", ".##.....##.", "##..###..##", "#..#####..#", "##..###..##", ".##.....##.", "..#######..", "....###....", "..........."];
-const LEAF: Art = &[".......###.", ".....#####.", "....######.", "...#####o#.", "..#####o##.", "..####o###.", ".####o###..", ".###o###...", ".#+####....", "++.........", "+.........."];
-const PAW: Art = &["...........", "..##...##..", "..##...##..", "##.......##", "##..###..##", "...#####...", "..#######..", "..#######..", "..#######..", "...##.##...", "..........."];
+pub(crate) const FLAME: Art = &[".....#.....", "....##.....", "....###....", "...####.#..", "..#####.##.", ".###o#####.", ".##ooo####.", "###ooo#####", ".##ooo####.", ".###o####..", "...#####..."];
+pub(crate) const DROP: Art = &[".....#.....", ".....#.....", "....###....", "....###....", "...#####...", "..#######..", ".##o######.", ".#o#######.", ".#o#######.", "..#######..", "...#####..."];
+pub(crate) const FLAKE: Art = &[".....#.....", "..#.###.#..", "...#.#.#...", ".#..###..#.", "..#.#o#.#..", "####ooo####", "..#.#o#.#..", ".#..###..#.", "...#.#.#...", "..#.###.#..", ".....#....."];
+pub(crate) const PLATE: Art = &["###########", "#ooo#######", "#o#########", "#o###+#####", "####+++####", "###+++++###", ".###+++###.", ".####+####.", "..#######..", "...#####...", ".....#....."];
+pub(crate) const FEATHER: Art = &["........###", "......####.", ".....####..", "....####.#.", "...####.##.", "..####.##..", "..###.##...", ".+##.##....", ".++.##.....", "+..........", "+.........."];
+pub(crate) const EYE: Art = &["...........", "....###....", "..#######..", ".##.....##.", "##..###..##", "#..#####..#", "##..###..##", ".##.....##.", "..#######..", "....###....", "..........."];
+pub(crate) const LEAF: Art = &[".......###.", ".....#####.", "....######.", "...#####o#.", "..#####o##.", "..####o###.", ".####o###..", ".###o###...", ".#+####....", "++.........", "+.........."];
+pub(crate) const PAW: Art = &["...........", "..##...##..", "..##...##..", "##.......##", "##..###..##", "...#####...", "..#######..", "..#######..", "..#######..", "...##.##...", "..........."];
 
-const CHEVRONS: Art = &[".....#.....", "....###....", "...#####...", "..###.###..", ".###...###.", "###..#..###", "....###....", "...#####...", "..###.###..", ".###...###.", "###.....###"];
-const CROSS: Art = &["....###....", "....###....", "....###....", "....###....", "###########", "###########", "###########", "....###....", "....###....", "....###....", "....###...."];
-const BUBBLE: Art = &["...#####...", "..#.....#..", ".#..oo...#.", "#..o......#", "#.o.......#", "#.........#", "#.........#", "#.........#", ".#.......#.", "..#.....#..", "...#####..."];
-const CLOUD: Art = &["...........", "....###....", "...#####...", ".########..", "###########", "###########", ".#########.", "...........", ".+..+..+...", "..+..+..+..", "..........."];
-const SKULL: Art = &["..#######..", ".#########.", "###########", "#..##.##..#", "#..##.##..#", "###########", ".####.####.", "..#######..", "..#.#.#.#..", "..#.#.#.#..", "..........."];
-const BURST: Art = &[".....#.....", ".#...#...#.", "..#..#..#..", "...#.#.#...", "....###....", "####ooo####", "....###....", "...#.#.#...", "..#..#..#..", ".#...#...#.", ".....#....."];
-const LOCK: Art = &["...#####...", "..##...##..", "..#.....#..", "..#.....#..", "###########", "###########", "####.o.####", "####.o.####", "#####o#####", "###########", "###########"];
-const RINGS: Art = &["...#####...", "..#.....#..", ".#..###..#.", "#..#...#..#", "#.#..o..#.#", "#.#.ooo.#.#", "#.#..o..#.#", "#..#...#..#", ".#..###..#.", "..#.....#..", "...#####..."];
-const MAW: Art = &["...........", ".#########.", "###########", "#.#.#.#.#.#", "...........", "...........", "#.#.#.#.#.#", "###########", "###########", ".#########.", "..........."];
+pub(crate) const CHEVRONS: Art = &[".....#.....", "....###....", "...#####...", "..###.###..", ".###...###.", "###..#..###", "....###....", "...#####...", "..###.###..", ".###...###.", "###.....###"];
+pub(crate) const CROSS: Art = &["....###....", "....###....", "....###....", "....###....", "###########", "###########", "###########", "....###....", "....###....", "....###....", "....###...."];
+pub(crate) const BUBBLE: Art = &["...#####...", "..#.....#..", ".#..oo...#.", "#..o......#", "#.o.......#", "#.........#", "#.........#", "#.........#", ".#.......#.", "..#.....#..", "...#####..."];
+pub(crate) const CLOUD: Art = &["...........", "....###....", "...#####...", ".########..", "###########", "###########", ".#########.", "...........", ".+..+..+...", "..+..+..+..", "..........."];
+pub(crate) const SKULL: Art = &["..#######..", ".#########.", "###########", "#..##.##..#", "#..##.##..#", "###########", ".####.####.", "..#######..", "..#.#.#.#..", "..#.#.#.#..", "..........."];
+pub(crate) const BURST: Art = &[".....#.....", ".#...#...#.", "..#..#..#..", "...#.#.#...", "....###....", "####ooo####", "....###....", "...#.#.#...", "..#..#..#..", ".#...#...#.", ".....#....."];
+pub(crate) const LOCK: Art = &["...#####...", "..##...##..", "..#.....#..", "..#.....#..", "###########", "###########", "####.o.####", "####.o.####", "#####o#####", "###########", "###########"];
+pub(crate) const RINGS: Art = &["...#####...", "..#.....#..", ".#..###..#.", "#..#...#..#", "#.#..o..#.#", "#.#.ooo.#.#", "#.#..o..#.#", "#..#...#..#", ".#..###..#.", "..#.....#..", "...#####..."];
+pub(crate) const MAW: Art = &["...........", ".#########.", "###########", "#.#.#.#.#.#", "...........", "...........", "#.#.#.#.#.#", "###########", "###########", ".#########.", "..........."];
 
 /// Draws a symbol with its top-left at a point.
 pub fn symbol(fb: &mut Framebuffer, x: i32, y: i32, art: Art, c: [Index; 3]) {
@@ -101,7 +107,7 @@ pub fn symbol(fb: &mut Framebuffer, x: i32, y: i32, art: Art, c: [Index; 3]) {
     }
 }
 
-fn attack_symbol(kind: AttackType) -> Art {
+pub(crate) fn attack_symbol(kind: AttackType) -> Art {
     match kind {
         AttackType::Melee => SWORD,
         AttackType::Ranged => ARROW,
@@ -155,11 +161,11 @@ fn slab(fb: &mut Framebuffer, x: i32, y: i32, w: i32, h: i32, cut: i32, c: Index
 
 /// The skin a palette's frame is in: its main colour's two entries (the first skin, the
 /// natural one, for the palette with none).
-fn frame_colours(p: &cards::Palette) -> (Index, Index) {
+pub(crate) fn frame_colours(p: &cards::Palette) -> (Index, Index) {
     colors::skin_index(colors::skin_of(p.skin.as_deref()))
 }
 
-fn rarity_colours(r: Rarity) -> (Index, Index) {
+pub(crate) fn rarity_colours(r: Rarity) -> (Index, Index) {
     match r {
         Rarity::Common => (BRONZE, BRONZE_SHADE),
         Rarity::Uncommon => (SILVER, SILVER_SHADE),
@@ -218,12 +224,107 @@ pub(crate) fn trait_line(p: &cards::Palette) -> Option<String> {
     Some(format!("{label} {n}"))
 }
 
+/// What a card's face shows.
+pub struct Face<'a> {
+    /// The frame's colour, and its shade.
+    pub frame: (Index, Index),
+    /// The line inside the frame, and its shade: the rarity's metal.
+    pub metal: (Index, Index),
+    /// The small word over the name.
+    pub over: String,
+    pub name: String,
+    /// The picture: a sprite, whether it's its flying form, and its colouring.
+    pub sprite: &'a str,
+    pub flies: bool,
+    pub table: [Index; 256],
+    /// The line under the picture: a word, a pip for each tile of its size, and gems.
+    pub kind: String,
+    pub size: u32,
+    pub gems: i32,
+    /// The box: a symbol and a word or two a row.
+    pub rows: Vec<(Art, [Index; 3], String)>,
+    pub unit: &'a Unit,
+}
+
+/// A card's face.
+pub fn face<'a>(card: &Card, unit: &'a Unit) -> Option<Face<'a>> {
+    let all = cards::cards();
+    let (p, c) = (all.palette(&card.palette)?, all.creature(&card.creature)?);
+    let frame = frame_colours(p);
+    let mut rows: Vec<(Art, [Index; 3], String)> = Vec::new();
+    if let Some(line) = trait_line(p) {
+        rows.push((trait_symbol(&p.gives), [frame.1, INK, frame.0], line));
+    }
+    for a in &unit.abilities {
+        rows.push((ability_symbol(a), [INK, PARCHMENT_SHADE, PARCHMENT], a.name().to_uppercase()));
+    }
+    Some(Face {
+        frame,
+        metal: rarity_colours(card.rarity),
+        over: p.name.to_uppercase(),
+        name: c.name.to_uppercase(),
+        sprite: &c.sprite,
+        flies: c.flies,
+        table: unit_art::skin_table(colors::skin_rgb(p.skin.as_deref()), colors::skin_rgb(p.skin2.as_deref())),
+        kind: set_word(&c.sprite, c.flies),
+        size: c.size,
+        gems: gems(card.rarity),
+        rows,
+        unit,
+    })
+}
+
+/// How many gems a rarity shows.
+pub fn gems(r: Rarity) -> i32 {
+    match r {
+        Rarity::Common => 1,
+        Rarity::Uncommon => 2,
+        Rarity::Rare => 3,
+    }
+}
+
+/// A worker's face: framed in the team's colour, with how it gathers in its box.
+pub fn worker_face(unit: &Unit) -> Face<'_> {
+    use autorts_sim::data::{Deposit, Resource};
+    let mut rows: Vec<(Art, [Index; 3], String)> = Vec::new();
+    for a in &unit.abilities {
+        if let Ability::Gather { resource: Resource::Matter, deposit, amount, .. } = a {
+            let word = match (deposit, amount) {
+                (Deposit::CarryBack, Some(n)) => format!("CARRIES {}", short(*n)),
+                _ => "NO TRIPS".to_string(),
+            };
+            rows.push((CRYSTAL, [palette::MATTER_EDGE, INK, palette::MATTER], word));
+        }
+    }
+    let flies = unit.movement.contains(&autorts_sim::data::Movement::Fly) && !unit.movement.contains(&autorts_sim::data::Movement::Walk);
+    Face {
+        frame: (TEAM_FRAME, TEAM_FRAME_SHADE),
+        metal: (PARCHMENT, PARCHMENT_SHADE),
+        over: "WORKER".to_string(),
+        name: unit.name.to_uppercase(),
+        sprite: &unit.sprite,
+        flies,
+        table: unit_art::skin_table(None, None),
+        kind: set_word(&unit.sprite, flies),
+        size: 1,
+        gems: 0,
+        rows,
+        unit,
+    }
+}
+
 /// Draws a card with its top-left corner at a point.
 pub fn draw(fb: &mut Framebuffer, x: i32, y: i32, card: &Card, unit: &Unit) {
-    let all = cards::cards();
-    let (Some(p), Some(c)) = (all.palette(&card.palette), all.creature(&card.creature)) else { return };
-    let (main, shade) = frame_colours(p);
-    let (gem, gem_shade) = rarity_colours(card.rarity);
+    if let Some(f) = face(card, unit) {
+        draw_face(fb, x, y, &f);
+    }
+}
+
+/// Draws a face with its top-left corner at a point.
+pub fn draw_face(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
+    let unit = f.unit;
+    let (main, shade) = f.frame;
+    let (gem, gem_shade) = f.metal;
     let (w, h) = (CARD_W, CARD_H);
 
     // The frame: an outline, the palette's colour, its shade along the bottom and right,
@@ -238,17 +339,17 @@ pub fn draw(fb: &mut Framebuffer, x: i32, y: i32, card: &Card, unit: &Unit) {
     let (px, py, pw, ph) = (x + 9, y + 9, w - 18, 30);
     fb.fill_rect(px, py, pw, ph, INK);
     fb.rect_outline(px, py, pw, ph, shade);
-    text(fb, px + 5, py + 4, &p.name.to_uppercase(), main);
-    text_scaled(fb, px + 5, py + 13, &c.name.to_uppercase(), palette::WHITE, 2);
+    text(fb, px + 5, py + 4, &f.over, main);
+    text_scaled(fb, px + 5, py + 13, &f.name, palette::WHITE, 2);
     let price = |fb: &mut Framebuffer, row: i32, art: Art, cs: [Index; 3], n: u32| {
         let s = n.to_string();
         let tx = px + pw - 5 - text_width(&s);
         text(fb, tx, py + 5 + row * 12, &s, palette::WHITE);
         symbol(fb, tx - 12, py + 4 + row * 12, art, cs);
     };
-    price(fb, 0, CRYSTAL, [palette::MATTER, palette::MATTER_EDGE, palette::WHITE], unit.cost.matter);
+    price(fb, 0, CRYSTAL, MATTER_COLOURS, unit.cost.matter);
     if unit.cost.energy > 0 {
-        price(fb, 1, BOLT, [palette::ENERGY, palette::ENERGY_EDGE, palette::WHITE], unit.cost.energy);
+        price(fb, 1, BOLT, ENERGY_COLOURS, unit.cost.energy);
     }
 
     // The window: the creature in the palette's skins, on a glow of its colour.
@@ -265,15 +366,14 @@ pub fn draw(fb: &mut Framebuffer, x: i32, y: i32, card: &Card, unit: &Unit) {
             }
         }
     }
-    if let Some(f) = portrait(&c.sprite, c.flies) {
-        let table = unit_art::skin_table(colors::skin_rgb(p.skin.as_deref()), colors::skin_rgb(p.skin2.as_deref()));
+    if let Some(pic) = portrait(f.sprite, f.flies) {
         // Twice its size, or three times if that fits. One too big for the window at twice
         // its size is shown from the top down, as much of it as fits: a close look at
         // something big.
-        let (fw, fh) = (f.w as i32, f.h as i32);
+        let (fw, fh) = (pic.w as i32, pic.h as i32);
         let scale = if fw * 3 <= aw - 8 && fh * 3 <= ah - 6 { 3 } else { 2 };
         let cy = if fh * scale > ah - 4 { ay + 3 + fh * scale / 2 } else { my };
-        blit(fb, f, &table, (mx, cy), scale, (ax + 1, ay + 1, ax + aw - 1, ay + ah - 1));
+        blit(fb, pic, &f.table, (mx, cy), scale, (ax + 1, ay + 1, ax + aw - 1, ay + ah - 1));
     }
     fb.rect_outline(ax, ay, aw, ah, palette::BLACK);
 
@@ -281,20 +381,15 @@ pub fn draw(fb: &mut Framebuffer, x: i32, y: i32, card: &Card, unit: &Unit) {
     let (lx, ly, lw, lh) = (x + 9, y + 149, w - 18, 13);
     fb.fill_rect(lx, ly, lw, lh, INK);
     fb.rect_outline(lx, ly, lw, lh, shade);
-    let mut tx = lx + 5 + text(fb, lx + 5, ly + 3, &set_word(&c.sprite, c.flies), palette::TEXT_DIM) + 6;
-    for _ in 0..c.size {
+    let mut tx = lx + 5 + text(fb, lx + 5, ly + 3, &f.kind, palette::TEXT_DIM) + 6;
+    for _ in 0..f.size {
         fb.fill_rect(tx, ly + 4, 4, 5, palette::TEXT_DIM);
         tx += 6;
     }
-    if c.flies {
+    if f.flies {
         symbol(fb, tx + 3, ly + 2, WING, [palette::WHITE; 3]);
     }
-    let gems = match card.rarity {
-        Rarity::Common => 1,
-        Rarity::Uncommon => 2,
-        Rarity::Rare => 3,
-    };
-    for k in 0..gems {
+    for k in 0..f.gems {
         symbol(fb, lx + lw - 12 - k * 9, ly + 4, GEM, [gem, gem_shade, palette::WHITE]);
     }
 
@@ -302,19 +397,12 @@ pub fn draw(fb: &mut Framebuffer, x: i32, y: i32, card: &Card, unit: &Unit) {
     let (bx, by, bw, bh) = (x + 9, y + 165, w - 18, 49);
     fb.fill_rect(bx, by, bw, bh, PARCHMENT);
     fb.rect_outline(bx, by, bw, bh, PARCHMENT_SHADE);
-    let mut rows: Vec<(Art, [Index; 3], String)> = Vec::new();
-    if let Some(line) = trait_line(p) {
-        rows.push((trait_symbol(&p.gives), [shade, INK, main], line));
-    }
-    for a in &unit.abilities {
-        rows.push((ability_symbol(a), [INK, PARCHMENT_SHADE, PARCHMENT], a.name().to_uppercase()));
-    }
-    if rows.is_empty() {
+    if f.rows.is_empty() {
         // Nothing but the creature itself: its mark, faint.
         symbol(fb, bx + bw / 2 - 5, by + bh / 2 - 5, PAW, [PARCHMENT_SHADE; 3]);
     }
-    let top = by + (bh - rows.len() as i32 * 15) / 2 + 2;
-    for (k, (art, cs, word)) in rows.iter().enumerate() {
+    let top = by + (bh - f.rows.len() as i32 * 15) / 2 + 2;
+    for (k, (art, cs, word)) in f.rows.iter().enumerate() {
         let ry = top + k as i32 * 15;
         symbol(fb, bx + 7, ry, art, *cs);
         text(fb, bx + 24, ry + 2, word, INK);
@@ -337,7 +425,7 @@ pub fn draw(fb: &mut Framebuffer, x: i32, y: i32, card: &Card, unit: &Unit) {
     let hp = short(unit.health.round());
     let hx = sx + sw - 6 - text_width(&hp) * 2;
     text_scaled(fb, hx, sy + 5, &hp, palette::WHITE, 2);
-    symbol(fb, hx - 13, sy + 7, HEART, [palette::HP_LOW, palette::HP_LOW, palette::WHITE]);
+    symbol(fb, hx - 13, sy + 7, HEART, HEART_COLOURS);
     // Small: range, speed and supply, then the three defenses.
     let cell = (sw - 8) / 3;
     let small = |fb: &mut Framebuffer, col: i32, row: i32, art: Art, cs: [Index; 3], s: &str| {
@@ -345,15 +433,92 @@ pub fn draw(fb: &mut Framebuffer, x: i32, y: i32, card: &Card, unit: &Unit) {
         symbol(fb, cx, cy, art, cs);
         text(fb, cx + 13, cy + 1, s, palette::WHITE);
     };
-    let dim = [palette::TEXT_DIM, palette::PANEL_LIGHT, palette::WHITE];
     if let Some(a) = a {
-        small(fb, 0, 0, TARGET, dim, &short(a.range));
+        small(fb, 0, 0, TARGET, DIM, &short(a.range));
     }
-    small(fb, 1, 0, BOOT, dim, &short(unit.speed));
-    small(fb, 2, 0, HELM, dim, &short(unit.supply));
+    small(fb, 1, 0, BOOT, DIM, &short(unit.speed));
+    small(fb, 2, 0, HELM, DIM, &short(unit.supply));
     for (col, (inner, d)) in [(IN_SWORD, unit.defenses.melee), (IN_ARROW, unit.defenses.ranged), (IN_STAR, unit.defenses.special)].into_iter().enumerate() {
         let col = col as i32;
-        small(fb, col, 1, SHIELD, [if d > 0.0 { palette::TEXT_DIM } else { palette::PANEL_LIGHT }; 3], &short(d));
-        symbol(fb, sx + 6 + col * cell + 2, sy + 23 + 12 + 1, inner, [INK; 3]);
+        let (cx, cy) = (sx + 6 + col * cell, sy + 23 + 12);
+        shield(fb, cx, cy, inner, d > 0.0);
+        text(fb, cx + 13, cy + 1, &short(d), palette::WHITE);
     }
 }
+
+/// A defense's shield, marked with the kind of attack it answers; dim if there's none of it.
+pub(crate) fn shield(fb: &mut Framebuffer, x: i32, y: i32, inner: Art, lit: bool) {
+    symbol(fb, x, y, SHIELD, [if lit { palette::TEXT_DIM } else { palette::PANEL_LIGHT }; 3]);
+    symbol(fb, x + 2, y + 1, inner, [INK; 3]);
+}
+
+// ---- A card small: a place in the deck ----
+
+pub const MINI_W: i32 = 68;
+pub const MINI_H: i32 = 100;
+
+/// A face small: its frame, its picture, its gems and its price.
+pub fn draw_mini(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
+    let (main, shade) = f.frame;
+    let (w, h) = (MINI_W, MINI_H);
+    slab(fb, x, y, w, h, 3, palette::BLACK);
+    slab(fb, x + 1, y + 1, w - 2, h - 2, 2, shade);
+    slab(fb, x + 1, y + 1, w - 3, h - 3, 2, main);
+    fb.rect_outline(x + 3, y + 3, w - 6, h - 6, f.metal.0);
+    let (ax, ay, aw, ah) = (x + 5, y + 5, w - 10, h - 26);
+    fb.fill_rect(ax, ay, aw, ah, INK);
+    if let Some(pic) = portrait(f.sprite, f.flies) {
+        let (mx, my) = (ax + aw / 2, ay + ah / 2);
+        // (One taller than the window, from its top down.)
+        let cy = if pic.h as i32 > ah - 2 { ay + 1 + pic.h as i32 / 2 } else { my };
+        blit(fb, pic, &f.table, (mx, cy), 1, (ax, ay, ax + aw, ay + ah));
+    }
+    let (lx, ly) = (x + 5, y + h - 20);
+    fb.fill_rect(lx, ly, w - 10, 15, INK);
+    for k in 0..f.gems {
+        symbol(fb, lx + 2 + k * 8, ly + 5, GEM, [f.metal.0, f.metal.1, palette::WHITE]);
+    }
+    let s = f.unit.cost.matter.to_string();
+    text(fb, lx + w - 12 - text_width(&s), ly + 4, &s, palette::WHITE);
+}
+
+/// An empty place in the deck, for a card of a rarity still to pick (no gems: the worker's).
+/// `next` marks the one being picked now.
+pub fn draw_slot(fb: &mut Framebuffer, x: i32, y: i32, rarity: Option<Rarity>, next: bool) {
+    let (w, h) = (MINI_W, MINI_H);
+    slab(fb, x, y, w, h, 3, palette::PANEL_DARK);
+    let edge = if next { palette::WHITE } else { palette::PANEL_LIGHT };
+    fb.rect_outline(x + 3, y + 3, w - 6, h - 6, edge);
+    let (n, cs) = match rarity {
+        Some(r) => (gems(r), rarity_colours(r)),
+        None => (0, (palette::TEXT_DIM, palette::TEXT_DIM)),
+    };
+    let left = x + (w - (n * 8 - 1)) / 2;
+    for k in 0..n {
+        let c = if next { [cs.0, cs.1, palette::WHITE] } else { [cs.1; 3] };
+        symbol(fb, left + k * 8, y + h / 2 - 3, GEM, c);
+    }
+    if rarity.is_none() {
+        symbol(fb, x + w / 2 - 4, y + h / 2 - 4, CRYSTAL, [if next { palette::MATTER } else { palette::TEXT_DIM }; 3]);
+    }
+}
+
+// ---- What the symbols mean, for the screen that explains a card ----
+
+pub(crate) const MATTER_COLOURS: [Index; 3] = [palette::MATTER, palette::MATTER_EDGE, palette::WHITE];
+pub(crate) const ENERGY_COLOURS: [Index; 3] = [palette::ENERGY, palette::ENERGY_EDGE, palette::WHITE];
+pub(crate) const HEART_COLOURS: [Index; 3] = [palette::HP_LOW, palette::HP_LOW, palette::WHITE];
+pub(crate) const DIM: [Index; 3] = [palette::TEXT_DIM, palette::PANEL_LIGHT, palette::WHITE];
+
+/// Every kind of ability a card can have: its symbol, and what it does in a word or two.
+pub(crate) const ABILITY_KINDS: [(Art, &str); 9] = [
+    (CHEVRONS, "SPEED UP"),
+    (CROSS, "HEAL"),
+    (BUBBLE, "SHIELD"),
+    (CLOUD, "SLOW CLOUD"),
+    (SKULL, "POISON CLOUD"),
+    (BURST, "SPELL HIT"),
+    (LOCK, "STUN"),
+    (RINGS, "DRAIN"),
+    (MAW, "FINISH"),
+];

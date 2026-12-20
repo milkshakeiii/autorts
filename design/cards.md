@@ -45,7 +45,13 @@ And to Claude's questions:
 
 ## Where it stands
 
-Built (2026-12-19): the generator and its levers, the three workers, the fixed base, and the card's face drawn by the game. Not built yet: the draft, the anatomy screen, and the battle. Henry hasn't yet said what he thinks of the face or the palettes ("once we get the cards looking right").
+Built (2026-12-19), all of it on the branch `cards` and none of it seen by Henry in play yet:
+
+- the generator and its levers, the three workers and the fixed base;
+- the card's face, drawn by the game;
+- the test mode: the screen that explains a card, the worker choice, the twelve picks, the deck laid out, and the battle.
+
+Henry has been sent the first cards and the palettes on four creatures and hasn't yet said what he thinks of them ("once we get the cards looking right").
 
 ## The algorithm
 
@@ -148,9 +154,27 @@ The buildings under a deck are fixed, the same for everyone: a Hall (trains the 
 
 Not on the face: build time, sight, the cooldown, mana, what each ability's numbers are. Those are the developers' layer for now.
 
+## The test mode
+
+*Claude's draft* of every screen. From the start screen, CARD DRAFT; or `autorts --draft`. (`autorts --draft-at anatomy|worker|pick|pick:N|deck --seed N` is one of its screens by itself, saving nothing, for pictures.) The code is [`crates/client/src/draft.rs`](../crates/client/src/draft.rs).
+
+1. **A card, explained.** One card with its parts named by a word or two each, what each palette gives, the nine kinds of ability by their symbols, and the numbers' symbols laid out as the numbers are. It shows the first time (a mark is kept in `cards/seen` beside the replays) and is behind `?` on every screen after.
+2. **The worker**: the three, as cards framed in the team's colour.
+3. **Twelve picks**, a rare, two uncommons, three commons, twice: three cards each time, every one a different creature, none a card already in the deck. The deck fills in along the bottom, each place showing its rarity's gems until it's picked; a filled place under the pointer shows its card whole. A click or the keys 1 to 3 pick.
+4. **The deck**, laid out like a hand, the card under the pointer lifted out; BATTLE under it, and NEW DRAFT.
+5. **The battle**: an ordinary match on a map left to chance, against the newest bot with a deck drafted by chance (a worker by chance, and one of each pick's three by chance), in another team colour. The player builds and trains; the tactical layer fights, as in every match. It comes back to the deck, which says WON or LOST, and can be fought again.
+
+The team colour's eight swatches are along the top of every screen but the first, and the cards wear it as it changes.
+
+In the battle the buttons that train a card are the card small (its picture in its colours, its price), and the Den, Lair and Sanctum's buttons carry one, two and three gems. Before that they were the unit's name cut to ten letters a line, as in every match ("TRICERATOP").
+
+Tried as a player would, by mouse alone, in a test (`a_drafted_deck_is_played_by_mouse_alone`): workers for matter and energy from the Hall, a Depot, the three buildings in turn, and a card of each rarity out by 4 minutes 26. And bot against bot, 24 matches between decks drafted by chance (`tools cards 24`): all ended, 11 to 13 between the two starts, in 6 to 26 minutes, 13 on average.
+
 ## Open
 
 - Whether the face and the palettes are right (Henry's to say).
+- Whether a deck should be able to hold the same creature several times over (it can now: only the very same card is kept out of the offers).
+- The battle's other screens still speak in the match's words: a unit selected shows its numbers as text, and the enemy's units seen are written up as text.
 - Big creatures at the lower rarities (above).
 - What an ability's symbol should say about what it does: the anatomy screen can name the symbols, but nine abilities are a lot of symbols to learn.
 - Research on cards ("eventually").

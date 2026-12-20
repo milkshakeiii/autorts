@@ -15,6 +15,7 @@ use autorts_sim::world::World;
 
 use crate::blueprint::Editor;
 use crate::campaign_screen::{Campaign, Stage};
+use crate::draft::{Draft, DraftAction};
 use crate::font::{text, text_width};
 use crate::map_art::MapArt;
 use crate::palette::{self, Palette};
@@ -71,6 +72,10 @@ pub enum Scene {
     Level(Box<Play>, Box<Campaign>),
     /// The card table: cards to look at.
     Cards(Box<crate::cards_screen::CardTable>),
+    /// The draft: a deck picked card by card.
+    Draft(Box<Draft>),
+    /// The battle a draft ends in, which comes back when it's over.
+    Battle(Box<Play>, Box<Draft>),
     /// The player has asked to quit.
     Quit,
 }
@@ -195,7 +200,7 @@ impl Scene {
     /// The match being played, if this is one.
     pub fn play_mut(&mut self) -> Option<&mut Play> {
         match self {
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) => Some(p),
+            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => Some(p),
             _ => None,
         }
     }
@@ -226,10 +231,11 @@ impl Scene {
     /// The pointer moved, in logical pixels.
     pub fn hover(&mut self, p: Option<(i32, i32)>) {
         match self {
-            Scene::Play(play, _) | Scene::Try(play, _) | Scene::Level(play, _) => play.hover(p),
+            Scene::Play(play, _) | Scene::Try(play, _) | Scene::Level(play, _) | Scene::Battle(play, _) => play.hover(p),
             Scene::Editor(e) => e.hover(p),
             Scene::Menu(m) => m.hover(p),
             Scene::Campaign(c) => c.hover(p),
+            Scene::Draft(d) => d.hover(p),
             Scene::Notes(n, _) => n.hover(p),
             _ => {}
         }
@@ -241,6 +247,7 @@ impl Scene {
         match self {
             Scene::Menu(m) => m.left_down(p),
             Scene::Campaign(c) => c.left_down(p),
+            Scene::Draft(d) => d.left_down(p),
             Scene::Notes(n, _) => n.left_down(p),
             _ => return false,
         }
@@ -249,13 +256,13 @@ impl Scene {
 
     /// Whether this is a screen around a match, with no map.
     pub fn is_screen(&self) -> bool {
-        matches!(self, Scene::Menu(_) | Scene::Campaign(_) | Scene::Cards(_) | Scene::Notes(..) | Scene::Quit)
+        matches!(self, Scene::Menu(_) | Scene::Campaign(_) | Scene::Cards(_) | Scene::Draft(_) | Scene::Notes(..) | Scene::Quit)
     }
 
     /// A key, for the scenes that take keys. Returns whether it was used.
     pub fn key(&mut self, k: Key) -> bool {
         match self {
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) => p.key(k),
+            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.key(k),
             Scene::Editor(e) => e.key(k),
             Scene::Watch(w) => w.key(k),
             Scene::Menu(m) => match k {
@@ -272,6 +279,22 @@ impl Scene {
                 }
                 Key::Cancel => {
                     c.act(&crate::campaign_screen::CampaignAction::Menu);
+                    true
+                }
+                _ => false,
+            },
+            // Enter goes on, a number picks the card in that place, Esc is MENU.
+            Scene::Draft(d) => match k {
+                Key::Enter => {
+                    d.act(DraftAction::Next);
+                    true
+                }
+                Key::Group(n) => {
+                    d.number(n as usize);
+                    true
+                }
+                Key::Cancel => {
+                    d.act(DraftAction::Menu);
                     true
                 }
                 _ => false,
@@ -333,7 +356,7 @@ impl Scene {
     /// Shift and Ctrl, as they are now.
     pub fn set_modifiers(&mut self, shift: bool, ctrl: bool) {
         match self {
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) => p.set_modifiers(shift, ctrl),
+            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.set_modifiers(shift, ctrl),
             Scene::Editor(e) => e.set_modifiers(shift, ctrl),
             _ => {}
         }
@@ -367,7 +390,7 @@ impl Scene {
     /// notes being written are saved.
     pub fn close(&mut self) {
         match self {
-            Scene::Play(p, _) | Scene::Level(p, _) => p.close(),
+            Scene::Play(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.close(),
             Scene::Try(p, e) => {
                 p.close();
                 e.save();
@@ -433,18 +456,18 @@ impl Scene {
             Scene::Movement { world, .. } => Some(world),
             Scene::Economy { game, .. } | Scene::Fight { game, .. } => Some(&game.world),
             Scene::Watch(w) => Some(&w.run.game.world),
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) => Some(&p.game.world),
+            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => Some(&p.game.world),
             Scene::Sprites(d) => Some(&d.world),
-            Scene::Menu(_) | Scene::Campaign(_) | Scene::Cards(_) | Scene::Notes(..) | Scene::Editor(_) | Scene::Quit => None,
+            Scene::Menu(_) | Scene::Campaign(_) | Scene::Cards(_) | Scene::Draft(_) | Scene::Notes(..) | Scene::Editor(_) | Scene::Quit => None,
         }
     }
 
     pub fn game(&self) -> Option<&Game> {
         match self {
-            Scene::Movement { .. } | Scene::Sprites(_) | Scene::Menu(_) | Scene::Campaign(_) | Scene::Cards(_) | Scene::Notes(..) | Scene::Editor(_) | Scene::Quit => None,
+            Scene::Movement { .. } | Scene::Sprites(_) | Scene::Menu(_) | Scene::Campaign(_) | Scene::Cards(_) | Scene::Draft(_) | Scene::Notes(..) | Scene::Editor(_) | Scene::Quit => None,
             Scene::Economy { game, .. } | Scene::Fight { game, .. } => Some(game),
             Scene::Watch(w) => Some(&w.run.game),
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) => Some(&p.game),
+            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => Some(&p.game),
         }
     }
 
@@ -453,7 +476,7 @@ impl Scene {
         match self {
             Scene::Sprites(d) => d.palette(),
             Scene::Editor(e) => e.palette(),
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) => p.art.palette(),
+            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.art.palette(),
             Scene::Watch(w) => w.art.palette(),
             Scene::Economy { art, .. } | Scene::Fight { art, .. } => art.palette(),
             // A map by itself, on its art: the art's colours, and the sprites' for its patches.
@@ -470,6 +493,7 @@ impl Scene {
                 pal
             }
             Scene::Cards(t) => t.palette(),
+            Scene::Draft(d) => d.palette(),
             _ => Palette::debug(),
         }
     }
@@ -478,7 +502,7 @@ impl Scene {
     pub fn start_camera(&self) -> Camera {
         match self {
             Scene::Sprites(d) => d.start_camera(),
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) => p.start_camera(),
+            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.start_camera(),
             Scene::Fight { game, .. } => {
                 let mut c = Camera { x: 0, y: 0 };
                 let (x, y) = autorts_sim::fights::fight_center();
@@ -496,11 +520,12 @@ impl Scene {
     pub fn draw(&self, fb: &mut Framebuffer, cam: Camera) {
         match self {
             Scene::Sprites(d) => d.draw(fb, cam),
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) => p.draw(fb, cam),
+            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.draw(fb, cam),
             Scene::Editor(e) => e.draw(fb),
             Scene::Menu(m) => m.draw(fb),
             Scene::Campaign(c) => c.draw(fb),
             Scene::Cards(t) => t.draw(fb),
+            Scene::Draft(d) => d.draw(fb),
             Scene::Notes(n, _) => n.draw(fb),
             Scene::Quit => fb.fill_rect(0, 0, crate::present::FB_W as i32, crate::present::FB_H as i32, palette::BLACK),
             Scene::Economy { game, art, .. } | Scene::Fight { game, art, .. } => draw_match(fb, game, cam, FOG.with(|f| *f.borrow()), art, &[]),
@@ -557,13 +582,13 @@ impl Scene {
                 art.update(game);
             }
             Scene::Sprites(d) => d.step(),
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) => p.step(),
+            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.step(),
             Scene::Notes(n, _) => n.step(),
             // (Its unit screen's yard, if that's open.)
             Scene::Editor(e) => e.step(),
             // (The marker on its map.)
             Scene::Campaign(c) => c.step(),
-            Scene::Menu(_) | Scene::Cards(_) | Scene::Quit => {}
+            Scene::Menu(_) | Scene::Cards(_) | Scene::Draft(_) | Scene::Quit => {}
         }
         // Moving on.
         let next = match self {
@@ -571,6 +596,25 @@ impl Scene {
             Scene::Menu(m) if m.factions => Some(Scene::editor(m.dir.clone())),
             Scene::Menu(m) if m.campaign => Some(Scene::Campaign(Box::new(Campaign::open(&m.dir)))),
             Scene::Campaign(c) if c.back => Some(Scene::Menu(Box::new(Menu::new(&c.dir, Choices::default())))),
+            Scene::Menu(m) if m.cards => Some(Scene::Draft(Box::new(Draft::open(&m.dir)))),
+            Scene::Draft(d) if d.back => Some(Scene::Menu(Box::new(Menu::new(&d.dir, Choices::default())))),
+            // BATTLE under a drafted deck: a match with it, which comes back to the deck.
+            Scene::Draft(d) if d.go => match d.battle() {
+                Ok(p) => {
+                    let Scene::Draft(d) = std::mem::replace(self, Scene::Quit) else { unreachable!() };
+                    Some(Scene::Battle(Box::new(p), d))
+                }
+                Err(e) => {
+                    d.note = Some(e.to_uppercase());
+                    None
+                }
+            },
+            Scene::Battle(p, _) if p.done => {
+                let result = p.result;
+                let Scene::Battle(_, mut d) = std::mem::replace(self, Scene::Quit) else { unreachable!() };
+                d.finished(result);
+                Some(Scene::Draft(d))
+            }
             // The campaign goes from one screen to the next by itself. The place to
             // design before the level: a unit's own screen, or the team's.
             Scene::Campaign(c) if c.stage == Stage::Design => {

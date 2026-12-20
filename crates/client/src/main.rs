@@ -18,6 +18,9 @@
 //! - `--cards WHAT`: cards to look at, side by side: `palettes` for every palette on a few
 //!   creatures, or cards by name, `creature:palette:rarity` with commas between
 //!   (`toad:wild:common,raptor:fiery:rare`).
+//! - `--draft`: the card draft: a worker, twelve cards, a battle. `--draft-at anatomy|worker|
+//!   pick|pick:N|deck` is one of its screens, saving nothing and the same every time for a
+//!   `--seed`, with `--click X,Y` and `--hover X,Y` acting on it.
 //! - `--campaign`: the campaign, where it was left: the card of the level it's at.
 //! - `--level ID`: a level of the campaign by itself (`p`, `1` to `12`, `r`; level 4 is
 //!   `4.1`, `4.2` and `4.3`), with the team someone reaching it would have; nothing is
@@ -118,6 +121,8 @@ fn main() -> ExitCode {
     let mut campaign_at: Option<String> = None;
     let mut team = false;
     let mut cards: Option<String> = None;
+    let mut draft = false;
+    let mut draft_at: Option<String> = None;
     while let Some(a) = args.next() {
         let mut value = || args.next().unwrap_or_default();
         match a.as_str() {
@@ -132,6 +137,8 @@ fn main() -> ExitCode {
             "--campaign-at" => campaign_at = Some(value()),
             "--team" => team = true,
             "--cards" => cards = Some(value()),
+            "--draft" => draft = true,
+            "--draft-at" => draft_at = Some(value()),
             "--select" => select = Some(value()),
             "--open-unit" => open_unit = true,
             "--click" => match pair(&value(), ',') {
@@ -191,7 +198,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --campaign | --level ID [--click X,Y]... | --campaign-at ID [--team [--select ID]] [--click X,Y]... | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] [--wheel N] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --draft | --draft-at anatomy|worker|pick|pick:N|deck [--seed N] [--click X,Y]... [--hover X,Y] | --cards palettes|CREATURE:PALETTE:RARITY,... | --campaign | --level ID [--click X,Y]... | --campaign-at ID [--team [--select ID]] [--click X,Y]... | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] [--wheel N] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.
@@ -254,12 +261,45 @@ fn main() -> ExitCode {
             }
             Scene::Editor(Box::new(e))
         }
-        // The campaign: its screen as it was left; or, saving nothing, a level by itself
-        // (or the screen, or the team) with the team someone reaching it would have.
         None if cards.is_some() => match autorts_client::cards_screen::CardTable::named(&cards.clone().unwrap_or_default()) {
             Ok(t) => Scene::Cards(Box::new(t)),
             Err(e) => return fail(&e),
         },
+        // The draft as a player gets it; or, saving nothing and the same every time for a
+        // seed, at one of its screens.
+        None if draft => Scene::Draft(Box::new(autorts_client::draft::Draft::open(&replays_dir()))),
+        None if draft_at.is_some() => {
+            use autorts_client::draft::{Draft, DraftAction};
+            let mut d = Draft::trial(&replays_dir(), seed);
+            let at = draft_at.clone().unwrap_or_default();
+            // `pick:N` is the Nth pick, the first card taken each time before it.
+            let picks = match at.as_str() {
+                "anatomy" | "worker" => 0,
+                "pick" => 1,
+                "deck" => autorts_sim::cards::DRAFT.len() + 1,
+                t if t.starts_with("pick:") => t[5..].parse().unwrap_or(1),
+                _ => return fail("--draft-at needs anatomy, worker, pick, pick:N or deck"),
+            };
+            if at == "anatomy" {
+                d.act(DraftAction::Explain);
+            }
+            if picks > 0 {
+                d.act(DraftAction::Worker(0));
+                for _ in 1..picks {
+                    d.act(DraftAction::Pick(0));
+                }
+            }
+            for &p in &clicks {
+                d.hover(Some(p));
+                d.left_down(p);
+            }
+            if hover.is_some() {
+                d.hover(hover);
+            }
+            Scene::Draft(Box::new(d))
+        }
+        // The campaign: its screen as it was left; or, saving nothing, a level by itself
+        // (or the screen, or the team) with the team someone reaching it would have.
         None if campaign => Scene::Campaign(Box::new(autorts_client::campaign_screen::Campaign::open(&replays_dir()))),
         None if level.is_some() || campaign_at.is_some() => {
             use autorts_client::campaign_screen::Campaign;

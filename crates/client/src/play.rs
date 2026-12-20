@@ -294,6 +294,10 @@ pub struct Play {
     /// A unit screen's test yard (`Play::yard`), not a match: it never ends, nothing in it is
     /// announced, both sides show, and its screen shows its messages.
     yard: bool,
+    /// A battle with a drafted deck (`draft`): a button that trains a unit shows its card
+    /// small (its picture in its colours, and its price), and one that places a building
+    /// the cards are trained at shows their rarity's gems.
+    pub cards: bool,
     /// What a yard does before each tick of its game (its enemies' minds).
     pub hook: Option<Hook>,
     /// Traditional RTS control of the player's units, by hand (Henry, 2026-12-18: the campaign
@@ -561,6 +565,7 @@ impl Play {
             last_click: None,
             look_at: None,
             yard: false,
+            cards: false,
             hook: None,
             manual: false,
             aiming: None,
@@ -2107,12 +2112,59 @@ impl Play {
             fb.fill_rect(x, y, w, h, bg);
             fb.rect_outline(x, y, w, h, if b.blocked.is_some() { palette::PANEL } else { palette::TEXT_DIM });
             let c = if b.blocked.is_some() { palette::TEXT_DIM } else { palette::WHITE };
-            for (n, l) in b.label.lines().enumerate() {
-                text(fb, x + 3, y + 4 + 11 * n as i32, l, c);
+            // (A worker's two buttons, for matter and for energy, keep their words.)
+            let as_card = self.cards && matches!(b.action, Action::Train(uk, None) if self.draw_card_small(fb, (x, y, w, h), uk, b.blocked.is_some()));
+            if !as_card {
+                for (n, l) in b.label.lines().enumerate() {
+                    text(fb, x + 3, y + 4 + 11 * n as i32, l, c);
+                }
+            }
+            if let (true, Action::Place(k)) = (self.cards, &b.action) {
+                // The rarity trained there, as its gems.
+                let id = &self.game.building_kinds[*k].id;
+                let all = autorts_sim::cards::cards();
+                if let Some(r) = autorts_sim::cards::Rarity::ALL.into_iter().find(|r| all.tier(*r).trained_at == *id) {
+                    let metal = if b.blocked.is_some() { palette::TEXT_DIM } else { crate::card::rarity_colours(r).0 };
+                    for n in 0..crate::card::gems(r) {
+                        crate::card::symbol(fb, x + 3 + n * 8, y + h - 10, crate::card::GEM, [metal, metal, c]);
+                    }
+                }
             }
             let k = b.key.to_string();
             text(fb, x + w - 3 - text_width(&k), y + h - 10, &k, palette::BAR_BUILD);
         }
+    }
+}
+
+impl Play {
+    /// A unit's card small, on the button that trains it: a frame in its palette's colour,
+    /// its picture as it's drawn in the match, and its price. False if the unit has no
+    /// picture to show.
+    fn draw_card_small(&self, fb: &mut Framebuffer, (x, y, w, h): (i32, i32, i32, i32), uk: usize, blocked: bool) -> bool {
+        use crate::card;
+        use autorts_sim::data::Movement;
+        let g = &self.game;
+        let fi = g.player(self.me).faction;
+        let Some(u) = g.factions[fi].units.iter().find(|u| u.id == g.world.kinds[uk].id) else { return false };
+        let flies = u.movement.contains(&Movement::Fly) && !u.movement.contains(&Movement::Walk);
+        let Some(pic) = card::portrait(&u.sprite, flies) else { return false };
+        let (main, shade) = crate::colors::skin_index(crate::colors::skin_of(u.skin.as_deref()));
+        fb.rect_outline(x, y, w, h, if blocked { shade } else { main });
+        let (ax, ay, aw, ah) = (x + 2, y + 2, 30, h - 4);
+        fb.fill_rect(ax, ay, aw, ah, palette::BLACK);
+        // (One taller than the window, from its top down.)
+        let cy = if pic.h as i32 > ah { ay + pic.h as i32 / 2 } else { ay + ah / 2 };
+        card::blit(fb, pic, self.art.table_of(uk, self.me), (ax + aw / 2, cy), 1, (ax, ay, ax + aw, ay + ah));
+        let c = if blocked { palette::TEXT_DIM } else { palette::WHITE };
+        let matter = if blocked { [palette::TEXT_DIM; 3] } else { card::MATTER_COLOURS };
+        let energy = if blocked { [palette::TEXT_DIM; 3] } else { card::ENERGY_COLOURS };
+        card::symbol(fb, x + 34, y + 2, card::CRYSTAL, matter);
+        text(fb, x + 44, y + 3, &u.cost.matter.to_string(), c);
+        if u.cost.energy > 0 {
+            card::symbol(fb, x + 34, y + 12, card::BOLT, energy);
+            text(fb, x + 44, y + 13, &u.cost.energy.to_string(), c);
+        }
+        true
     }
 }
 
@@ -2963,6 +3015,120 @@ mod tests {
         fn right_click(&mut self) {
             self.play.right_down();
             self.play.right_down();
+        }
+    }
+
+    /// A drafted deck played by mouse alone, as a player would: workers from the Hall for
+    /// matter and for energy, a Depot, then the Den, the Lair and the Sanctum, and a card
+    /// trained at each. Each of the three's buttons are its rarity's cards, small.
+    #[test]
+    fn a_drafted_deck_is_played_by_mouse_alone() {
+        use crate::draft::{Draft, DraftAction};
+        use autorts_sim::cards::{self, DRAFT, Rarity};
+        let mut d = Draft::trial(&std::env::temp_dir().join("autorts-deck-test").join("replays"), 11);
+        d.act(DraftAction::Worker(0));
+        for _ in DRAFT {
+            d.act(DraftAction::Pick(0));
+        }
+        let deck = d.deck();
+        let play = d.battle_as(5, 1).expect("the battle starts");
+        assert!(play.cards);
+        let cam = play.start_camera();
+        let mut p = Player { play, cam };
+        let kind = |p: &Player, id: &str| p.play.game.world.kind_index(id).unwrap();
+        let worker = kind(&p, &deck.worker);
+        // The first card of each rarity, and where it's trained.
+        let first = |r: Rarity| deck.cards.iter().find(|c| c.rarity == r).unwrap().id();
+        let tiers: Vec<(String, String)> = Rarity::ALL.iter().map(|&r| (cards::cards().tier(r).trained_at.clone(), first(r))).collect();
+        let affordable = |p: &Player, a: &Action| p.play.card().iter().any(|b| b.action == *a && b.blocked.is_none());
+        let (mut for_matter, mut for_energy, mut depot) = (0, 0, false);
+        let mut placed = [false; 3];
+        let mut trained = [false; 3];
+        let mut fb = Framebuffer::new();
+        for _ in 0..900 {
+            p.wait(1);
+            let m = p.play.game.spendable(1).0;
+            // The next of the three buildings, once the one before it stands.
+            let next = (0..3).find(|&i| !placed[i]).filter(|&i| i == 0 || p.count(&tiers[i - 1].0, true) > 0);
+            // A card to train: the deepest building standing that hasn't trained one yet.
+            let ready = (0..3).rev().find(|&i| !trained[i] && p.count(&tiers[i].0, true) > 0);
+            if !depot && for_matter >= 2 && m >= 60 {
+                p.right_click();
+                if affordable(&p, &Action::Place(p.kind("depot"))) {
+                    p.click_button(Action::Place(p.kind("depot")));
+                    let (x, y) = p.spot("depot");
+                    p.click_world(x, y);
+                    depot = true;
+                }
+            } else if let Some(i) = next.filter(|_| depot) {
+                p.right_click();
+                let id = tiers[i].0.clone();
+                if affordable(&p, &Action::Place(p.kind(&id))) {
+                    p.click_button(Action::Place(p.kind(&id)));
+                    let (x, y) = p.spot(&id);
+                    p.click_world(x, y);
+                    assert_eq!(p.play.placing, None, "{id} is placed");
+                    placed[i] = true;
+                    continue;
+                }
+            }
+            if let Some(i) = ready {
+                let (_, at) = p.building_at(&tiers[i].0);
+                p.click_world(at.0, at.1);
+                // Its buttons: one for each of the deck's cards of its rarity, each a card
+                // small, all of them on the card.
+                let of_rarity: Vec<usize> = deck.cards.iter().filter(|c| c.rarity == Rarity::ALL[i]).map(|c| kind(&p, &c.id())).collect();
+                let card = p.play.card();
+                let trains: Vec<usize> = card.iter().filter_map(|b| if let Action::Train(k, None) = b.action { Some(k) } else { None }).collect();
+                assert_eq!(trains, of_rarity, "the {} trains its rarity's cards", tiers[i].0);
+                p.play.draw(&mut fb, p.cam);
+                let a = Action::Train(kind(&p, &tiers[i].1), None);
+                if affordable(&p, &a) {
+                    p.click_button(a);
+                    trained[i] = true;
+                }
+            } else if (for_matter < 6 || for_energy < 3) && m >= 60 {
+                let (_, at) = p.building_at("hall");
+                p.click_world(at.0, at.1);
+                let job = if for_matter < 4 || for_energy >= 3 { Resource::Matter } else { Resource::Energy };
+                let a = Action::Train(worker, Some(job));
+                if affordable(&p, &a) {
+                    p.click_button(a);
+                    if job == Resource::Matter { for_matter += 1 } else { for_energy += 1 }
+                }
+            }
+            let made = tiers.iter().all(|(_, card)| p.play.game.count_units(1, kind(&p, card)) > 0);
+            if made {
+                break;
+            }
+        }
+        assert_eq!(trained, [true; 3], "a card of each rarity was ordered: placed {placed:?}, at {} s", p.play.game.world.tick / 24);
+        for (at, card) in &tiers {
+            assert!(p.play.game.count_units(1, kind(&p, card)) > 0, "{card} came out of the {at}");
+        }
+        // Each wears its card's skins and the team's colour.
+        let mine = &p.play.game.factions[p.play.game.player(1).faction];
+        for c in &deck.cards {
+            let u = mine.units.iter().find(|u| u.id == c.id()).unwrap();
+            let pal = cards::cards().palette(&c.palette).unwrap();
+            assert_eq!((&u.skin, &u.skin2), (&pal.skin, &pal.skin2), "{}", u.name);
+        }
+        assert_eq!(mine.faction.team_color, deck.team_color);
+        // (With AUTORTS_SHOTS set to a folder, the three buildings' buttons are saved there
+        // as pictures, to look at.)
+        if let Ok(dir) = std::env::var("AUTORTS_SHOTS") {
+            println!("three cards out after {} s", p.play.game.world.tick / 24);
+            let Player { play, mut cam } = p;
+            let mut scene = crate::scene::Scene::Battle(Box::new(play), Box::new(d));
+            for (at, _) in &tiers {
+                let Some(play) = scene.play_mut() else { unreachable!() };
+                let k = play.game.building_kind_index(play.game.player(1).faction, at).unwrap();
+                let b = play.game.buildings.iter().find(|b| b.owner == 1 && b.kind == k).unwrap();
+                let c = play.game.building_center(b);
+                cam.center_on(c.x / SUB, c.y / SUB, &play.game.world.map);
+                play.selection = Selection::Buildings(vec![b.id]);
+                crate::screenshot::save_frame(&scene, cam, 1920, 1080, &std::path::Path::new(&dir).join(format!("battle_{at}.png"))).unwrap();
+            }
         }
     }
 }

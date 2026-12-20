@@ -10,6 +10,7 @@ pub mod card;
 pub mod cards_screen;
 pub mod colors;
 pub mod cursor;
+pub mod draft;
 pub mod fields;
 pub mod files;
 mod flame;

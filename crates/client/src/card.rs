@@ -503,41 +503,6 @@ pub fn draw_slot(fb: &mut Framebuffer, x: i32, y: i32, rarity: Option<Rarity>, n
     }
 }
 
-/// A place in the deck as a square `s` across: the card's frame round its picture, and its
-/// gems; or, empty, the rarity's gems (no gems: the worker's), as `draw_slot` has them.
-pub fn draw_tiny(fb: &mut Framebuffer, x: i32, y: i32, s: i32, f: Option<&Face>, rarity: Option<Rarity>, next: bool) {
-    let Some(f) = f else {
-        slab(fb, x, y, s, s, 2, palette::PANEL_DARK);
-        fb.rect_outline(x + 2, y + 2, s - 4, s - 4, if next { palette::WHITE } else { palette::PANEL_LIGHT });
-        let (n, cs) = match rarity {
-            Some(r) => (gems(r), rarity_colours(r)),
-            None => (0, (palette::TEXT_DIM, palette::TEXT_DIM)),
-        };
-        let left = x + (s - (n * 8 - 1)) / 2;
-        for k in 0..n {
-            let c = if next { [cs.0, cs.1, palette::WHITE] } else { [cs.1; 3] };
-            symbol(fb, left + k * 8, y + s / 2 - 3, GEM, c);
-        }
-        if rarity.is_none() {
-            symbol(fb, x + s / 2 - 4, y + s / 2 - 4, CRYSTAL, [if next { palette::MATTER } else { palette::TEXT_DIM }; 3]);
-        }
-        return;
-    };
-    let (main, shade) = f.frame;
-    slab(fb, x, y, s, s, 2, palette::BLACK);
-    slab(fb, x + 1, y + 1, s - 2, s - 2, 2, shade);
-    slab(fb, x + 1, y + 1, s - 3, s - 3, 2, main);
-    let (ax, ay, aw, ah) = (x + 4, y + 4, s - 8, s - 8);
-    fb.fill_rect(ax, ay, aw, ah, INK);
-    if let Some(pic) = portrait(f.sprite, f.flies) {
-        let cy = if pic.h as i32 > ah - 2 { ay + 1 + pic.h as i32 / 2 } else { ay + ah / 2 };
-        blit(fb, pic, &f.table, (ax + aw / 2, cy), 1, (ax, ay, ax + aw, ay + ah));
-    }
-    for k in 0..f.gems {
-        symbol(fb, x + 4 + k * 8, y + s - 10, GEM, [f.metal.0, f.metal.1, palette::WHITE]);
-    }
-}
-
 // ---- What the symbols mean, for the screen that explains a card ----
 
 pub(crate) const MATTER_COLOURS: [Index; 3] = [palette::MATTER, palette::MATTER_EDGE, palette::WHITE];

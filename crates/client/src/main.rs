@@ -20,8 +20,7 @@
 //!   (`toad:wild:common,raptor:fiery:rare`).
 //! - `--draft`: the card draft: a worker, twelve cards, a battle. `--draft-at anatomy|worker|
 //!   pick|pick:N|deck` is one of its screens, saving nothing and the same every time for a
-//!   `--seed`, with `--click X,Y` and `--hover X,Y` acting on it. With either, `--sockets
-//!   strip|board|tree` is how the deck's places show (the looks Henry is choosing between).
+//!   `--seed`, with `--click X,Y` and `--hover X,Y` acting on it.
 //! - `--campaign`: the campaign, where it was left: the card of the level it's at.
 //! - `--level ID`: a level of the campaign by itself (`p`, `1` to `12`, `r`; level 4 is
 //!   `4.1`, `4.2` and `4.3`), with the team someone reaching it would have; nothing is
@@ -124,7 +123,6 @@ fn main() -> ExitCode {
     let mut cards: Option<String> = None;
     let mut draft = false;
     let mut draft_at: Option<String> = None;
-    let mut sockets = autorts_client::draft::Sockets::Strip;
     while let Some(a) = args.next() {
         let mut value = || args.next().unwrap_or_default();
         match a.as_str() {
@@ -141,10 +139,6 @@ fn main() -> ExitCode {
             "--cards" => cards = Some(value()),
             "--draft" => draft = true,
             "--draft-at" => draft_at = Some(value()),
-            "--sockets" => match autorts_client::draft::Sockets::named(&value()) {
-                Some(s) => sockets = s,
-                None => return fail("--sockets needs strip, board or tree"),
-            },
             "--select" => select = Some(value()),
             "--open-unit" => open_unit = true,
             "--click" => match pair(&value(), ',') {
@@ -204,7 +198,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --draft [--sockets strip|board|tree] | --draft-at anatomy|worker|pick|pick:N|deck [--sockets strip|board|tree] [--seed N] [--click X,Y]... [--hover X,Y] | --cards palettes|CREATURE:PALETTE:RARITY,... | --campaign | --level ID [--click X,Y]... | --campaign-at ID [--team [--select ID]] [--click X,Y]... | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] [--wheel N] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --draft | --draft-at anatomy|worker|pick|pick:N|deck [--seed N] [--click X,Y]... [--hover X,Y] | --cards palettes|CREATURE:PALETTE:RARITY,... | --campaign | --level ID [--click X,Y]... | --campaign-at ID [--team [--select ID]] [--click X,Y]... | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] [--wheel N] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.
@@ -273,15 +267,10 @@ fn main() -> ExitCode {
         },
         // The draft as a player gets it; or, saving nothing and the same every time for a
         // seed, at one of its screens.
-        None if draft => {
-            let mut d = autorts_client::draft::Draft::open(&replays_dir());
-            d.sockets = sockets;
-            Scene::Draft(Box::new(d))
-        }
+        None if draft => Scene::Draft(Box::new(autorts_client::draft::Draft::open(&replays_dir()))),
         None if draft_at.is_some() => {
             use autorts_client::draft::{Draft, DraftAction};
             let mut d = Draft::trial(&replays_dir(), seed);
-            d.sockets = sockets;
             let at = draft_at.clone().unwrap_or_default();
             // `pick:N` is the Nth pick, the first card taken each time before it.
             let picks = match at.as_str() {

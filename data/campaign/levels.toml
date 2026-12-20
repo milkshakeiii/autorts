@@ -659,7 +659,9 @@ needs = ["hall", "fighter_1", "barracks", "fighter_2"]
 uses = ["hall", "fighter_1", "barracks", "fighter_2", "fighter_3", "fighter_4", "hero", "hero_training", "hero_ability", "aerie", "flier", "air_weapons", "tech", "weapons"]
 enemy = "champions"
 matter = 300
-income = 34
+# (34 until the champions were given defenses, 2026-12-19: the least, in steps
+# of 4, at which someone who trains everything takes the projector.)
+income = 38
 supply = 150
 train_speed = 4
 

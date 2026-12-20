@@ -3,6 +3,19 @@
 # finalist's) and for the last level's other side. An outline
 # (`templates::from_outline` fills in what's left out).
 #
+# Each has defenses for what it's there to do (Henry, 2026-12-19: "the units in
+# the first level should have defenses appropriate to their roles"), so the
+# three kinds of damage each have something to be for:
+#   - what holds the line, or breaks it, is armoured against blows and against
+#     fire, and has nothing against a special attack;
+#   - what shoots from behind the line has nothing against a blow, and stands
+#     up to special attacks, being small and spread out;
+#   - the runner gets through fire to the shooters, and loses to the line;
+#   - the robot, whose special gun is what cracks the line, is plated against
+#     blows and special attacks, and has nothing against fire.
+# So blows are for shooters, fire for robots (and fliers, which nothing else
+# reaches), special attacks for the line and the beasts.
+#
 # All Claude's draft (2026-12-19); the names are placeholders.
 
 [faction]
@@ -15,6 +28,7 @@ health = 80
 sprite = "toad"
 cost = { matter = 50 }
 build_time = 3
+defenses = { melee = 10, ranged = 20, special = 0 }
 
 [[unit.attack]]
 type = "melee"
@@ -30,6 +44,7 @@ health = 45
 sprite = "axolotl"
 cost = { matter = 70 }
 build_time = 3
+defenses = { melee = 0, ranged = 0, special = 20 }
 
 [[unit.attack]]
 type = "ranged"
@@ -46,6 +61,7 @@ speed = 4.5
 sprite = "raptor"
 cost = { matter = 90 }
 build_time = 4
+defenses = { melee = 0, ranged = 30, special = 0 }
 
 [[unit.attack]]
 type = "melee"
@@ -62,6 +78,7 @@ speed = 3.5
 sprite = "ostrich"
 cost = { matter = 110 }
 build_time = 4
+defenses = { melee = 0, ranged = 10, special = 20 }
 
 [[unit.attack]]
 type = "ranged"
@@ -78,6 +95,7 @@ sprite = "robot2"
 supply = 2
 cost = { matter = 140 }
 build_time = 5
+defenses = { melee = 20, ranged = 0, special = 20 }
 
 [[unit.attack]]
 type = "special"
@@ -95,6 +113,7 @@ sprite = "beetle2"
 supply = 2
 cost = { matter = 170 }
 build_time = 6
+defenses = { melee = 30, ranged = 30, special = 0 }
 
 [[unit.attack]]
 type = "melee"
@@ -113,6 +132,7 @@ sprite = "pterosaur_air"
 supply = 2
 cost = { matter = 160 }
 build_time = 6
+defenses = { melee = 0, ranged = 10, special = 20 }
 
 [[unit.attack]]
 type = "ranged"
@@ -130,6 +150,7 @@ sprite = "triceratops"
 supply = 4
 cost = { matter = 300 }
 build_time = 9
+defenses = { melee = 40, ranged = 20, special = 0 }
 
 [[unit.attack]]
 type = "melee"
@@ -147,6 +168,7 @@ sprite = "megabeast"
 supply = 6
 cost = { matter = 600 }
 build_time = 14
+defenses = { melee = 30, ranged = 30, special = 0 }
 
 [[unit.attack]]
 type = "special"

@@ -1179,6 +1179,48 @@ mod tests {
         assert_eq!(heroes_play.units.iter().map(|u| u.id.as_str()).collect::<Vec<_>>(), ["hero_1", "hero_2", "hero_3"]);
     }
 
+    /// Henry, 2026-12-19: "the units in the first level should have defenses
+    /// appropriate to their roles". Every champion has one, none evenly spread, and
+    /// each kind of damage has champions it's for: what holds or breaks the line has
+    /// nothing against a special attack, what shoots has nothing against a blow, and
+    /// the robot has nothing against fire.
+    #[test]
+    fn the_champions_have_defenses_for_what_theyre_there_to_do() {
+        use crate::data::AttackType;
+        let f = named("champions").unwrap();
+        let of = |id: &str| {
+            let d = &f.units.iter().find(|u| u.id == id).unwrap_or_else(|| panic!("no {id}")).defenses;
+            (d.melee, d.ranged, d.special)
+        };
+        for u in &f.units {
+            let (m, r, s) = of(&u.id);
+            assert!(m.max(r).max(s) > 0.0, "{} has no defense", u.id);
+            assert!(!(m == r && r == s), "{}'s defenses are all the same", u.id);
+            assert!(m.max(r).max(s) <= 40.0, "{}: {m}/{r}/{s}", u.id);
+        }
+        // The line and the beasts: blows and fire, not special attacks.
+        for id in ["toad", "stag", "triceratops", "megabeast"] {
+            let (m, r, s) = of(id);
+            assert!(m > 0.0 && r > 0.0 && s == 0.0, "{id}: {m}/{r}/{s}");
+        }
+        // The shooters and the flier: special attacks, not blows.
+        for id in ["axolotl", "ostrich", "pterosaur"] {
+            let (m, _, s) = of(id);
+            assert!(m == 0.0 && s > 0.0, "{id}");
+            assert_eq!(f.units.iter().find(|u| u.id == id).unwrap().attacks[0].kind, AttackType::Ranged);
+        }
+        // The runner: fire, to get to the shooters. The robot: everything but fire.
+        assert_eq!(of("raptor"), (0.0, 30.0, 0.0));
+        assert_eq!(of("robot"), (20.0, 0.0, 20.0));
+        // Each kind of damage is dealt by some champion, and met at full by some.
+        for kind in [AttackType::Melee, AttackType::Ranged, AttackType::Special] {
+            assert!(f.units.iter().any(|u| u.attacks.iter().any(|a| a.kind == kind)), "{kind:?}");
+        }
+        for pick in [|d: (f64, f64, f64)| d.0, |d: (f64, f64, f64)| d.1, |d: (f64, f64, f64)| d.2] {
+            assert!(f.units.iter().any(|u| pick(of(&u.id)) == 0.0) && f.units.iter().any(|u| pick(of(&u.id)) > 0.0));
+        }
+    }
+
     /// A monster's cost is what it's weighed at in a fight; what killing it pays is
     /// the level file's: the bounties and the experience are as they were when the
     /// two were one number.

@@ -19,6 +19,7 @@ Henry's words first, then what Claude has proposed and what's still open. Talked
 - **One screen after another, and a placeholder plot.** "Add some sort of placeholder plot and don't show the full team design screen until several levels in. Just keep it as a progression from one screen to the next. The player shouldn't even need to figure out they have to press build team before pressing play, it should just go to the right screen. There can be a little star map that functions like the mario overworld, but the player doesn't have to control it, it just shows you going from one level to the next. (The player should design a unit in the single unit design screen, but not need to check the full team design screen at first.)"
 - **The team's screen first shows at level 5.** Asked whether it should first appear at level 5, or at level 2 so the tower can be designed: "Keep level 5". So the tower in level 2 is played as it starts out (no screen before level 5 can change a building), and can be changed from level 5 on; level 9 is the harder tower defense.
 - **A nest's guards follow what they chase.** Shown the first match a minute in with nothing trained, six guards in the base behind a returning scout, and asked whether they should go back to their post instead of following a scout home: "Leave them".
+- **The opening's units have defenses for their roles.** Told that every unit in the campaign has all three defenses at 0: "the units in the first level should have defenses appropriate to their roles". Which defenses is Claude's (below).
 - **A building is paid for when it's placed.** "you're supposed to pay for it when you place it."
 
 ## The levels
@@ -115,6 +116,26 @@ All 16 levels start, play and end, and winning one goes on to the next by itself
 - In matches the tactical layer still runs the player's units; only the heroes and the fliers are by hand.
 - The socket maximums and what each socket starts from are estimates. The tower's had to be 140, about a sunken colony's worth, for a tower worth building to fit.
 
+**The champions' defenses.** Melee, ranged, special, in percent; none above 40, none even. All Claude's numbers.
+
+| Champion | What it's there to do | Melee | Ranged | Special |
+|---|---|---|---|---|
+| Toad | holds the line | 10 | 20 | 0 |
+| Stag beetle | holds the line, in a shell | 30 | 30 | 0 |
+| Triceratops | breaks the line | 40 | 20 | 0 |
+| Megabeast | the biggest thing on the field | 30 | 30 | 0 |
+| Raptor | runs through fire to the shooters | 0 | 30 | 0 |
+| Axolotl | shoots from behind the line | 0 | 0 | 20 |
+| Ostrich | shoots from further back | 0 | 10 | 20 |
+| Pterosaur | flies over the line (only fire reaches it) | 0 | 10 | 20 |
+| Robot | the special gun that's meant to crack the line | 20 | 0 | 20 |
+
+So blows are for shooters, fire is for robots and fliers, and special attacks are for the line and the beasts. Tried with groups of about the same cost sent at each other, with the defenses and with all at 0:
+- Blows against shooters holds, and more so: 7 raptors against 9 axolotls leave 6 raptors (4 before), 14 toads against 10 axolotls leave 12 (10 before).
+- Fire against robots is new: 10 axolotls against 5 robots leave 5 axolotls, where before the robots won with 3 left.
+- **Special attacks against the line doesn't hold, and didn't before.** 5 robots against 4 stag beetles kill none of them, with the defenses or without; 6 robots against 3 triceratops leave 2 (3 before). The line has nothing against a special attack, but the robot is weak for its 140 matter (110 health, 16 damage every second and a half). No defense mends that: it wants the robot itself changed, which wasn't asked.
+- The last level is against the same nine, so it got harder: the stand-in that took the projector at an income of 34 loses at 34 now and wins from 38. Its income is 38 (Claude's retuning, by the same stand-in it was set with).
+
 **What building it turned up.** Three kinds of thing, kept apart.
 
 *Rules of the game, changed after Henry said how:*
@@ -138,12 +159,13 @@ All 16 levels start, play and end, and winning one goes on to the next by itself
   - With no army of the enemy's known, it waited for an army of its own worth about twenty-five marines before going at all, more than the hall's ten supply holds. Now, against such a side, it goes once a scout has seen something of it and none of its army is known to be left.
   - Claude's mistake under all three: the matches were tried with bot v4 playing the whole side, and bot v4 won this level. Nobody had tried it with the tactical layer alone and someone pressing buttons, which is the only way a person plays it.
 - **"the AI keeps losing my workers".** Two things. The first is the scout, and it's the tactical layer's in any match, not this level's: bot v4's layer keeps one scout out all match, a worker until there are six fighters, and when one is lost or comes home hurt the next goes within twenty seconds, with no end to it. Against anything that catches every scout that's a worker a minute or so: six in ten minutes when his team was played again (his worker moves at 1.4, the grubs at 3). The count it keeps of scouts lost missed all six, since each had been called home hurt before it died. Not changed: Henry, "this is probably something to integrate into the next round of AI improvements". In this level it now costs one worker at most, because the army goes after the first look. The second is the level's: the guards have no post to go back to, so they follow a scout all the way home and fight whatever is there. Henry: "Leave them".
-- **Every unit has all three defenses at 0.** Asked "do all the units of all 0s defense?": yes. No unit in the campaign's data sets one, the opening's champions, the team as it starts and the monsters alike, so in the opening the three kinds of damage differ in name only. Not changed.
+- **Every unit had all three defenses at 0.** Asked "do all the units of all 0s defense?": yes, the opening's champions, the team as it starts and the monsters alike, so the three kinds of damage differed in name only. The champions have defenses now (below). The team as it starts and the monsters are still at 0.
 
 *Still open:*
 - **A locked socket still counts.** What a socket starts with is held to its maximum even while it's locked, as with any empty socket. With one hero this stopped it growing at about twice its starting worth (HERO TRAINING IS AT ITS SOCKET'S MAXIMUM, while hero training was two levels from opening). The three heroes aren't what hero training improves, so they reach their full 90 points; the rule is the same, and could bite elsewhere.
 - **How much the design should decide.** The starting heroes use 31, 43 and 48 of their 90 points. As set, built-up heroes win the first two parts without being touched. Whether that's right, or every part should need the heroes moved, hasn't been decided.
 - **A hero is never paid for.** In the army a strong hero costs more; in hero survival nothing weighs a hero but its socket's 90 points.
+- **The robot.** Whether to make it strong enough that special attacks beat the line at the same cost (above).
 - **The scout.** What the tactical layer should do when its scouts keep dying (above): for the next round of work on the bot.
 - **Ten supply in the first match.** The hall gives 10 and nothing else gives any until the depot opens at level 3. With the worker as it starts that's four workers and six fighters; with Henry's worker at a supply and a half, four workers and four fighters.
 - **Matches tried as a person plays them.** Levels 3, 5, 8, 10 and 12 want the same stand-in level 1 has now, one that also places buildings.

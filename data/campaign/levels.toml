@@ -39,15 +39,37 @@
 #                     level: a kill by any of them counts for all
 #   hero_damage, hero_defense   what each level adds to every hero (hero)
 #   end_at            the second the level is cut off, won (the opening)
+#   story             the lines of its card, shown before it: a placeholder
+#                     plot (Claude's, 2026-12-19), to be written properly
+#   design            the unit whose own screen is where the player designs
+#                     before the level, while the whole team's screen is held
+#                     back (none: nothing to design, straight to the level)
 #   [[level.guard]]   monsters standing somewhere from the start
 #   [[level.wave]]    monsters sent in: at a second, again every `repeat`
 #                     seconds if given, along path `from` (towers)
+#
+# And for the campaign as a whole:
+#   team_screen_from  the first level before which the whole team's screen shows
+#                     (Henry, 2026-12-19: "don't show the full team design screen
+#                     until several levels in"); from there on it's the place to
+#                     design, and `design` isn't looked at
+#   ending            the lines of the last card, after the last level
+
+team_screen_from = "5"
+ending = [
+  "Champion of the Grand Arena, with a team you made yourself.",
+  "The end, for now.",
+]
 
 [[level]]
 id = "p"
 name = "The exhibition final"
 world = "Grand Arena"
 set = ""
+story = [
+  "The Grand Arena. The final of the Battlegram season.",
+  "Your projector holds the best designs in the galaxy.",
+]
 genre = "lanes"
 map = "arena"
 team = "champions"
@@ -82,6 +104,12 @@ id = "1"
 name = "Scraps"
 world = "World 1"
 set = "amphibians"
+story = [
+  "Mid-match, the arena's teleporter misfires.",
+  "You wake on a swamp world at the galaxy's edge. Your projector is blank.",
+  "The locals play Battlegram too. Winning is how you travel here.",
+]
+design = "fighter_1"
 genre = "match"
 map = "scraps"
 opens = ["worker", "hall", "fighter_1"]
@@ -105,6 +133,10 @@ id = "2"
 name = "Hold the pond"
 world = "World 1"
 set = "amphibians"
+story = [
+  "The pond elders will deal with anyone who can hold a pond.",
+  "They lend you a tower.",
+]
 genre = "towers"
 map = "pond"
 opens = ["tower"]
@@ -153,6 +185,10 @@ id = "3"
 name = "First local match"
 world = "World 1"
 set = "amphibians"
+story = [
+  "The swamp's champion flies a freighter. Beat her and she takes you along.",
+]
+design = "fighter_2"
 genre = "match"
 map = "crossing"
 opens = ["barracks", "fighter_2", "depot"]
@@ -167,6 +203,11 @@ id = "4.1"
 name = "Last stand"
 world = "World 2"
 set = "dinosaurs"
+story = [
+  "The freighter sets you down on a world of giants.",
+  "Here they don't field armies. They field heroes.",
+]
+design = "hero_1"
 genre = "hero"
 map = "clearing"
 opens = ["hero_1"]
@@ -211,6 +252,10 @@ id = "4.2"
 name = "Last stand"
 world = "World 2"
 set = "dinosaurs"
+story = [
+  "One hero won't hold the next herd.",
+]
+design = "hero_2"
 genre = "hero"
 map = "clearing"
 opens = ["hero_2"]
@@ -255,6 +300,10 @@ id = "4.3"
 name = "Last stand"
 world = "World 2"
 set = "dinosaurs"
+story = [
+  "The chief wants to see three stand together.",
+]
+design = "hero_3"
 genre = "hero"
 map = "clearing"
 opens = ["hero_3"]
@@ -303,6 +352,10 @@ id = "5"
 name = "The rusher"
 world = "World 2"
 set = "dinosaurs"
+story = [
+  "The chief lets one of your heroes march with your army.",
+  "The next local doesn't wait to be attacked.",
+]
 genre = "match"
 map = "crossing"
 opens = ["hero", "hero_training"]
@@ -315,6 +368,9 @@ id = "6"
 name = "Lanes"
 world = "World 2"
 set = "dinosaurs"
+story = [
+  "The herds play the arena's own format. This time the units are yours.",
+]
 genre = "lanes"
 map = "arena"
 opens = ["fighter_3"]
@@ -352,6 +408,9 @@ id = "7"
 name = "Skyrace"
 world = "World 3"
 set = "beetles"
+story = [
+  "The hive world settles everything with a race. Fliers only.",
+]
 genre = "fliers"
 map = "sky"
 opens = ["flier"]
@@ -410,6 +469,9 @@ id = "8"
 name = "Ground and air"
 world = "World 3"
 set = "beetles"
+story = [
+  "The hive's champion fights from the air.",
+]
 genre = "match"
 map = "two-fronts"
 opens = ["aerie", "air_weapons"]
@@ -423,6 +485,9 @@ id = "9"
 name = "Siege"
 world = "World 3"
 set = "beetles"
+story = [
+  "The queen's gate has two roads to it. Hold both.",
+]
 genre = "towers"
 map = "siege"
 opens = ["tower_2"]
@@ -487,6 +552,9 @@ id = "10"
 name = "Two bases"
 world = "World 4"
 set = "robots"
+story = [
+  "The machine world. One base isn't enough here.",
+]
 genre = "match"
 map = "back-door"
 opens = ["tech", "weapons"]
@@ -499,6 +567,9 @@ id = "11"
 name = "Waves"
 world = "World 4"
 set = "robots"
+story = [
+  "The factory floor wakes up. Your three heroes hold the line.",
+]
 genre = "hero"
 map = "clearing"
 opens = ["hero_ability"]
@@ -551,6 +622,10 @@ id = "12"
 name = "The rival"
 world = "World 4"
 set = "robots"
+story = [
+  "Your rival from the final is already here.",
+  "The teleporter didn't misfire by accident.",
+]
 genre = "match"
 map = "canyon"
 opens = ["fighter_4"]
@@ -563,6 +638,10 @@ id = "r"
 name = "The final, again"
 world = "Grand Arena"
 set = ""
+story = [
+  "The Grand Arena. The same final.",
+  "This time the team is yours.",
+]
 genre = "lanes"
 map = "arena"
 needs = ["hall", "fighter_1", "barracks", "fighter_2"]

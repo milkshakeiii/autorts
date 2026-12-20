@@ -14,7 +14,7 @@ use autorts_sim::scenario::{DemoGroup, demo_wander, movement_demo};
 use autorts_sim::world::World;
 
 use crate::blueprint::Editor;
-use crate::campaign_screen::Campaign;
+use crate::campaign_screen::{Campaign, Stage};
 use crate::font::{text, text_width};
 use crate::map_art::MapArt;
 use crate::palette::{self, Palette};
@@ -265,11 +265,11 @@ impl Scene {
             },
             Scene::Campaign(c) => match k {
                 Key::Enter => {
-                    c.act(&crate::campaign_screen::CampaignAction::Play);
+                    c.act(&crate::campaign_screen::CampaignAction::Next);
                     true
                 }
                 Key::Cancel => {
-                    c.act(&crate::campaign_screen::CampaignAction::Back);
+                    c.act(&crate::campaign_screen::CampaignAction::Menu);
                     true
                 }
                 _ => false,
@@ -461,6 +461,12 @@ impl Scene {
                 a.set_palette(&mut pal);
                 pal
             }
+            // (The map's worlds have a creature each on them, and the pick its heroes.)
+            Scene::Campaign(_) => {
+                let mut pal = Palette::debug();
+                crate::sprites::SpriteSet::shared().set_palette(&mut pal);
+                pal
+            }
             _ => Palette::debug(),
         }
     }
@@ -551,7 +557,9 @@ impl Scene {
             Scene::Notes(n, _) => n.step(),
             // (Its unit screen's yard, if that's open.)
             Scene::Editor(e) => e.step(),
-            Scene::Menu(_) | Scene::Campaign(_) | Scene::Quit => {}
+            // (The marker on its map.)
+            Scene::Campaign(c) => c.step(),
+            Scene::Menu(_) | Scene::Quit => {}
         }
         // Moving on.
         let next = match self {
@@ -559,18 +567,21 @@ impl Scene {
             Scene::Menu(m) if m.factions => Some(Scene::editor(m.dir.clone())),
             Scene::Menu(m) if m.campaign => Some(Scene::Campaign(Box::new(Campaign::open(&m.dir)))),
             Scene::Campaign(c) if c.back => Some(Scene::Menu(Box::new(Menu::new(&c.dir, Choices::default())))),
-            // Its team, in the army-building screen, which brings the campaign back.
-            Scene::Campaign(c) if c.edit => {
-                c.edit = false;
+            // The campaign goes from one screen to the next by itself. The place to
+            // design before the level: a unit's own screen, or the team's.
+            Scene::Campaign(c) if c.stage == Stage::Design => {
                 let Scene::Campaign(c) = std::mem::replace(self, Scene::Quit) else { unreachable!() };
                 Some(Scene::Editor(Box::new(Editor::campaign(c))))
             }
-            Scene::Campaign(c) if c.play => match c.start() {
+            // The level, where there's nothing to design first.
+            Scene::Campaign(c) if c.stage == Stage::Play => match c.start() {
                 Ok(p) => {
                     let Scene::Campaign(c) = std::mem::replace(self, Scene::Quit) else { unreachable!() };
                     Some(Scene::Level(Box::new(p), c))
                 }
                 Err(e) => {
+                    // (Its card again, saying why.)
+                    c.stage = Stage::Story;
                     c.note = Some(e.to_uppercase());
                     None
                 }
@@ -581,12 +592,27 @@ impl Scene {
                 c.finished(result);
                 Some(Scene::Campaign(c))
             }
+            // PLAY on the place to design: the level, with the team as it is now.
+            Scene::Editor(e) if e.go && e.campaign.is_some() => {
+                e.go = false;
+                let mut c = e.campaign.take().unwrap();
+                c.team = e.faction.clone();
+                c.save();
+                match c.start() {
+                    Ok(p) => Some(Scene::Level(Box::new(p), c)),
+                    Err(err) => {
+                        e.say(err.to_uppercase());
+                        e.campaign = Some(c);
+                        None
+                    }
+                }
+            }
+            // MENU there: the team is kept, and the campaign opens again where it was.
             Scene::Editor(e) if e.back && e.campaign.is_some() => {
                 let mut c = e.campaign.take().unwrap();
                 c.team = e.faction.clone();
-                c.note = None;
                 c.save();
-                Some(Scene::Campaign(c))
+                Some(Scene::Menu(Box::new(Menu::new(&c.dir, Choices::default()))))
             }
             Scene::Editor(e) if e.back => Some(Scene::Menu(Box::new(Menu::new(&e.replays, Choices::default())))),
             Scene::Editor(e) if e.start.is_some() => {

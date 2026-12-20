@@ -16,6 +16,7 @@ Henry's words first, then what Claude has proposed and what's still open. Talked
 - **What's handed over free has its cost locked.** A hero level hands its heroes over free, so a higher cost bought points for nothing. "I guess yes, we should lock in the hero unit's cost for that level, and then probably open it up to be changed later." With three heroes (next) that are never paid for, theirs stays locked and the army's copy of one is the one opened up; that split is Claude's reading.
 - **Hero survival is in three parts, with a hero more each.** "perhaps the level should split into 3 parts. you design one hero before each of the parts, and by the end you're fighting with three heroes. then at the end, you pick one to add to your army, but it saves them and you get your original 3 back for level 11".
 - **The three parts are three fights.** Asked whether they should be three separate fights or one long fight with breaks to design in: "Three fights". Each starts fresh, with the heroes at level 1.
+- **One screen after another, and a placeholder plot.** "Add some sort of placeholder plot and don't show the full team design screen until several levels in. Just keep it as a progression from one screen to the next. The player shouldn't even need to figure out they have to press build team before pressing play, it should just go to the right screen. There can be a little star map that functions like the mario overworld, but the player doesn't have to control it, it just shows you going from one level to the next. (The player should design a unit in the single unit design screen, but not need to check the full team design screen at first.)"
 - **A building is paid for when it's placed.** "you're supposed to pay for it when you place it."
 
 ## The levels
@@ -52,17 +53,26 @@ Two ideas hold it together:
 
 ## Built so far (branch `campaign`, 2026-12-19)
 
-All 14 levels start, play and end, and winning one opens the next one's sockets. It's a first build to try: every number in it is Claude's guess, set by playing each level with a simple stand-in for a player (below), not by a person.
+All 16 levels start, play and end, and winning one goes on to the next by itself. It's a first build to try: every number in it is Claude's guess, set by playing each level with a simple stand-in for a player (below), not by a person.
 
-**Trying it.** CAMPAIGN on the start screen. Or from the command line: `--campaign` (the campaign as it was left), `--level ID` (one level by itself, `p`, `1` to `12` or `r`, with the team someone reaching it would have; nothing is saved), `--campaign-at ID` (the campaign's screen as it would be there; with `--team`, its team).
+**Trying it.** CAMPAIGN on the start screen. Or from the command line: `--campaign` (the campaign as it was left), `--level ID` (one level by itself, `p`, `1` to `12` or `r`, with 4 as `4.1`, `4.2`, `4.3`, and the team someone reaching it would have; nothing is saved), `--campaign-at ID` (the campaign from that level's card on, saving nothing; with `--team`, the place to design before it).
 
 **Where it is.**
 - `data/campaign/levels.toml`: the levels, one block each; its heading explains every field.
-- `data/campaign/team.toml`: the team's 18 sockets, what each starts from when it's filled in, and its maximum.
+- `data/campaign/team.toml`: the team's 21 sockets, what each starts from when it's filled in, and its maximum.
 - `data/campaign/monsters.toml`, `champions.toml`: the wave monsters (a cost is a bounty and experience) and the opening's predesigned units.
 - `data/campaign/maps/`: seven maps of its own (`make_maps.py` draws them); the other matches are on the game's maps.
-- `crates/sim/src/campaign.rs`: the rules. `crates/bot/src/campaign.rs`: a level's bots, and playing one without a window. `crates/client/src/campaign_screen.rs`: the screen, and what's saved.
+- `crates/sim/src/campaign.rs`: the rules. `crates/bot/src/campaign.rs`: a level's bots, and playing one without a window. `crates/client/src/campaign_screen.rs`: the campaign's run of screens, and what's saved.
 - Saved in a `campaign` folder beside the replays: `progress.toml` (levels won) and `team.toml` (the team as the player has made it).
+
+**The run of screens.** The campaign is one screen after another, with nothing to find. For each level:
+- *Its card.* Where it is, its name, its kind, the plot's lines, and what it opens (NEW). It waits for a click or Enter.
+- *The star map.* The worlds as discs, each with one of its creatures on it; a dot for every level in a row under its world; home (the Grand Arena, where it starts and ends) at the top right and the four worlds from the far left back towards it. The marker goes from the level just won to this one by itself, stays a second, and the map goes on. The teleport is an arc across the bottom. A click skips the wait.
+- *The pick*, at level 5 only: the three heroes as they're drawn, one to take into the army.
+- *The place to design.* Before level 5 it's one unit's own screen, the unit the level file names as its `design`: the first fighter (1), the second (3), each hero (4.1 to 4.3). A tab along the top for each other unit that plays in the level; no way to the team's screen. From level 5 on (`team_screen_from` in the level file) it's the whole team's screen. Either way PLAY starts the level and MENU leaves, keeping the team.
+- *The level.* Won: the next level's card. Lost: a card that says so, RETRY, and the place to design again. Left: its card again.
+- A level with nothing to design goes from the map straight in: the opening (its team is ready-made) and level 2 (the plot has the pond elders lend the tower).
+- Opened again, the campaign is at the card of the level it was left at. After the last level there's a last card.
 
 **The five kinds of level.**
 - *Match.* The game as it is. The player's units are run by the tactical layer, as in any match.
@@ -72,9 +82,9 @@ All 14 levels start, play and end, and winning one opens the next one's sockets.
 - *Lanes.* No workers: matter comes in by itself, the buildings that train stand beside the hall, and whatever's trained walks at the other base. In the opening the teleport cuts it off after two and a half minutes, however it's going.
 - In all but a match the whole field shows, with no fog. A level's numbers are along the top: wave, time to the next, lives, the hero's level and experience, gates, time left.
 
-**The team's sockets, by the level that opens them.** 1: worker, hall, fighter. 2: tower. 3: barracks, second fighter, depot. 4.1, 4.2, 4.3: the first, second and third hero. 5: the army's hero, hero training (research). 6: third fighter. 7: flier. 8: aerie, air weapons (research). 9: second tower. 10: tech building, weapons (research). 11: hero ability (research). 12: last fighter. A socket opens empty and is filled in with FILL IN in the army-building screen, which gives it what `team.toml` says it starts from; a level can't be played until the sockets it needs are filled. Sockets no level has opened yet show as LOCKED there.
+**The team's sockets, by the level that opens them.** 1: worker, hall, fighter. 2: tower. 3: barracks, second fighter, depot. 4.1, 4.2, 4.3: the first, second and third hero. 5: the army's hero, hero training (research). 6: third fighter. 7: flier. 8: aerie, air weapons (research). 9: second tower. 10: tech building, weapons (research). 11: hero ability (research). 12: last fighter. A socket is filled in with what `team.toml` says it starts from as it opens, so a level can always be played without a visit to the team; the army's hero is the one exception, filled by the pick. Sockets no level has opened yet show as LOCKED on the team's screen.
 
-**The three heroes and the army's.** The heroes are sockets of their own (`hero_1`, `hero_2`, `hero_3`): nothing trains them, they're left out of every level but hero survival, and their price is always held (200 matter, 50 energy, 3 supply, 30 s). They start as a bullfrog that fights up close and has Frenzy, an axolotl that shoots at ground and air, and a salamander whose flame splashes; a hero's abilities are its own from the start. Once the third part is won the campaign screen shows the three by name under ARMY HERO. Picking one copies it into the army's hero socket: body, attacks, abilities and price, with the army's own name, wires and socket. The copy's price is the player's to change, it's trained at the barracks, and its abilities wait on the HERO ABILITY research that level 11 opens. The three stay as designed, and level 11 plays them again. Emptying the army's hero socket brings the pick back.
+**The three heroes and the army's.** The heroes are sockets of their own (`hero_1`, `hero_2`, `hero_3`): nothing trains them, they're left out of every level but hero survival, and their price is always held (200 matter, 50 energy, 3 supply, 30 s). They start as a bullfrog that fights up close and has Frenzy, an axolotl that shoots at ground and air, and a salamander whose flame splashes; a hero's abilities are its own from the start. Once the third part is won, level 5's card and map are followed by the pick: the three as they're drawn, by name. Picking one copies it into the army's hero socket: body, attacks, abilities and price, with the army's own name, wires and socket. The copy's price is the player's to change, it's trained at the barracks, and its abilities wait on the HERO ABILITY research that level 11 opens. The three stay as designed, and level 11 plays them again. Emptying the army's hero socket on the team's screen brings the pick back before the next level.
 
 **Who's across the field.** Levels 3, 5 and 8 are against the locals' copy of the campaign team as far as it's open (level 8's cut to fliers and towers), played by bots ref0, rush and v2. Levels 10 and 12 are against the teams legion and titans from `data/teams`, played by v3 and v4. Level 1's monsters only stand guard. Every enemy is redrawn as its world's creatures, each unit keeping its size.
 
@@ -86,7 +96,14 @@ All 14 levels start, play and end, and winning one opens the next one's sockets.
 - Lanes: someone who trains one of everything whenever the queue is empty wins levels 6 and R; someone who trains nothing loses.
 
 **Claude's choices, to look over.**
-- Sockets open empty, as the army-building screen's own bases do ("I want the default to be an empty slate"), so each new level starts with a visit to the team.
+- The team's screen first shows at level 5, where a hero joins the army and the first research opens. That's Claude's reading of "several levels in"; it's one line in the level file.
+- So the tower in level 2 isn't designed there: no screen before level 5 can change a building. It's played as it starts out, and can be changed from level 5 on (level 9 is the harder tower defense).
+- Before level 5 only the level's new unit has a screen opened for it; the others that play have a tab. Buildings and research are as they start out.
+- Sockets are filled in as they open (they used to open empty, for the player to fill in on the team's screen).
+- The list of levels is gone, and with it the way to play a level already won again.
+- The plot is a placeholder, Claude's: a teleporter misfire at the final, a ride won from each world's champion, a rival who turns out to have caused it. It's `story` in the level file, a few lines a level.
+- The map's look is a placeholder: stars as dots, flat discs, the first ground sprite of each world's set on its disc, a ring for the marker.
+- The cards are the one place with sentences on a screen.
 - Locked sockets show in the army-building screen by name, so what's coming is known.
 - The heroes' levels are the level file's (so much damage and defense a level), not a research the player designs.
 - A level heals the heroes; there's no health stat for research yet.
@@ -119,12 +136,13 @@ All 14 levels start, play and end, and winning one opens the next one's sockets.
 - **A hero is never paid for.** In the army a strong hero costs more; in hero survival nothing weighs a hero but its socket's 90 points.
 
 **Not built.**
-- The story: the teleport, the worlds as places, anything said between levels.
+- The story proper: what there is is a placeholder (above). The teleport is a line on a card and an arc on the map.
 - A world's sprites unlocking for the player's designs when it's won.
 - Each world's own terrain look.
 - A score for the fliers' level; mazing in tower defense.
 - Health as something research can add.
-- Replays of levels.
+- Replays of levels, and playing a level already won again.
+- Starting the campaign over from inside the game (deleting its `campaign` folder does it).
 
 ## Claude's proposals, not yet decided
 

@@ -229,10 +229,17 @@ pub struct Editor {
     pub all_stats: bool,
     /// A unit's own screen, while it's open.
     unit: Option<Box<unit_screen::UnitScreen>>,
-    /// The campaign, while this is its team: BACK goes back to it, there's no other team
-    /// to open and no match to play from here, and the sockets no level has opened yet
-    /// stay locked.
+    /// The campaign, while this is its team: the place to design before a level. PLAY
+    /// goes on to the level and MENU leaves; there's no other team to open, and the
+    /// sockets no level has opened yet stay locked.
     pub campaign: Option<Box<crate::campaign_screen::Campaign>>,
+    /// Set by PLAY in the campaign: on to the level.
+    pub go: bool,
+    /// The units whose own screens are all there is to see, while the campaign holds the
+    /// team's screen back (Henry, 2026-12-19: "The player should design a unit in the
+    /// single unit design screen, but not need to check the full team design screen at
+    /// first"): a tab each along the top. Empty: the team's screen is there.
+    pub only_units: Vec<String>,
 }
 
 /// The folder factions are saved in: `factions`, beside the replays folder.
@@ -269,13 +276,37 @@ impl Editor {
         e
     }
 
-    /// The campaign's team. It's saved in the campaign's own file (a level being tried
-    /// from the command line saves nothing).
+    /// The campaign's team, as the place to design before the level it's at: the
+    /// one unit's own screen while the team's is held back, or the team's. It's saved
+    /// in the campaign's own file (a level being tried from the command line saves
+    /// nothing).
     pub fn campaign(c: Box<crate::campaign_screen::Campaign>) -> Editor {
+        use crate::campaign_screen::Design;
         let file = (!c.trial).then(|| crate::campaign_screen::team_file(&c.dir));
         let mut e = Editor::with(c.team.clone(), file, factions_dir(&c.dir), c.dir.clone());
+        if let Some(Design::Unit(id)) = c.design() {
+            e.only_units = c.design_units();
+            if !e.only_units.contains(&id) {
+                e.only_units.push(id.clone());
+            }
+            e.open_unit(&id);
+        }
         e.campaign = Some(c);
         e
+    }
+
+    /// PLAY, in the campaign: on to the level, if what it needs is filled in.
+    fn campaign_play(&mut self) {
+        let Some(c) = self.campaign.as_deref() else { return };
+        let missing = autorts_sim::campaign::missing(c.level(), &self.faction);
+        if !missing.is_empty() {
+            self.say(format!("EMPTY: {}", missing.join(", ").to_uppercase()));
+            return;
+        }
+        if self.dirty {
+            self.save();
+        }
+        self.go = true;
     }
 
     /// Whether a socket is one no level of the campaign has opened yet.
@@ -337,6 +368,8 @@ impl Editor {
             all_stats: false,
             unit: None,
             campaign: None,
+            go: false,
+            only_units: Vec::new(),
         };
         e.place_missing();
         // A file saved before melee range was fixed gets it (Henry, 2026-12-09).
@@ -606,6 +639,10 @@ impl Editor {
 
     /// Saves, and sets up a match with the faction against the newest bot.
     pub fn play(&mut self) {
+        if self.campaign.is_some() {
+            self.campaign_play();
+            return;
+        }
         // The team: the filled sockets.
         let team = templates::playable(&self.faction);
         let fatal = check_faction(&team, &self.rules).iter().any(|p| matches!(p.kind, ProblemKind::Duplicate | ProblemKind::BrokenWire));
@@ -1137,16 +1174,19 @@ impl Editor {
 
     pub fn top_buttons(&self) -> Vec<(Top, Rect, String)> {
         let mut v = vec![(Top::Save, (72, 2, 44, 14), "SAVE".to_string())];
-        // The campaign's team is the only one there, and its levels are played from the
-        // campaign's own screen.
-        if self.campaign.is_none() {
+        // The campaign's team is the only one there: PLAY is the level it's at, and the
+        // way out is the start screen.
+        if self.campaign.is_some() {
+            v.push((Top::Back, (4, 2, 64, 14), "MENU".to_string()));
+            v.push((Top::Play, (W - 60, 2, 56, 14), "PLAY".into()));
+        } else {
             v.push((Top::Open, (4, 2, 64, 14), "OPEN...".to_string()));
             v.push((Top::Name, (124, 2, 200, 14), self.faction.faction.name.to_uppercase()));
             let enemy = if self.enemy == 0 { "VS TERRAN" } else { "VS ZERG" };
             v.push((Top::Enemy, (W - 196, 2, 72, 14), enemy.into()));
             v.push((Top::Play, (W - 120, 2, 56, 14), "PLAY".into()));
+            v.push((Top::Back, (W - 60, 2, 56, 14), "BACK".into()));
         }
-        v.push((Top::Back, (W - 60, 2, 56, 14), "BACK".into()));
         if !self.sockets() {
             v.push((Top::AddUnit, (4, TOP_H, 64, 14), "+ UNIT".into()));
             v.push((Top::AddBuilding, (72, TOP_H, 88, 14), "+ BUILDING".into()));

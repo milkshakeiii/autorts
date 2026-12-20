@@ -110,6 +110,13 @@ pub struct Level {
     pub world: String,
     #[serde(default)]
     pub set: String,
+    /// The lines of the card shown before it: the plot, a placeholder for now.
+    #[serde(default)]
+    pub story: Vec<String>,
+    /// The unit whose own screen is where the player designs before the level,
+    /// while the whole team's screen is held back.
+    #[serde(default)]
+    pub design: Option<String>,
     pub genre: Genre,
     pub map: String,
     #[serde(default)]
@@ -191,13 +198,33 @@ impl Level {
 
 #[derive(Deserialize)]
 struct LevelFile {
+    team_screen_from: String,
+    #[serde(default)]
+    ending: Vec<String>,
     level: Vec<Level>,
+}
+
+fn level_file() -> &'static LevelFile {
+    static FILE: OnceLock<LevelFile> = OnceLock::new();
+    FILE.get_or_init(|| toml::from_str::<LevelFile>(LEVELS_TOML).expect("data/campaign/levels.toml parses"))
 }
 
 /// The levels, in order.
 pub fn levels() -> &'static [Level] {
-    static LEVELS: OnceLock<Vec<Level>> = OnceLock::new();
-    LEVELS.get_or_init(|| toml::from_str::<LevelFile>(LEVELS_TOML).expect("data/campaign/levels.toml parses").level)
+    &level_file().level
+}
+
+/// Whether the whole team's screen is where the player designs before a level, by
+/// the level's place in the list: from `team_screen_from` on (Henry, 2026-12-19:
+/// "don't show the full team design screen until several levels in"). Before it,
+/// it's the one unit's own screen that the level names as its `design`.
+pub fn team_screen_at(index: usize) -> bool {
+    levels().iter().position(|l| l.id == level_file().team_screen_from).is_some_and(|from| index >= from)
+}
+
+/// The lines of the last card, after the last level.
+pub fn ending() -> &'static [String] {
+    &level_file().ending
 }
 
 pub fn level(id: &str) -> Option<&'static Level> {
@@ -325,6 +352,26 @@ pub fn open_sockets(team: &mut Faction, progress: &Progress) -> Vec<String> {
         s.fixed_price = held.contains(id);
     });
     news.iter().map(|id| socket_name(team, id)).collect()
+}
+
+/// Fills in the open sockets still empty with what they start from, all but the
+/// army's hero (that one is picked from the three), and prices the lot. The
+/// campaign does it as sockets open, so a level can always be played without a
+/// visit to the team (Henry, 2026-12-19: "the player shouldn't even need to
+/// figure out they have to press build team before pressing play"). Returns
+/// whether anything was filled.
+pub fn fill_new(team: &mut Faction) -> bool {
+    let mut any = false;
+    each_socket(team, |id, s| {
+        if !s.locked && s.empty && id != ARMY_HERO {
+            s.empty = false;
+            any = true;
+        }
+    });
+    if any {
+        templates::fit(team, &Levers::standard(), &rules());
+    }
+    any
 }
 
 /// Fills in every open socket with what it starts from, and prices the lot: for
@@ -1125,6 +1172,49 @@ mod tests {
         assert!(army_plays.units.iter().any(|u| u.id == ARMY_HERO) && !army_plays.units.iter().any(|u| u.id.starts_with("hero_")));
         let heroes_play = team_for(level("11").unwrap(), &sample_team("11")).unwrap();
         assert_eq!(heroes_play.units.iter().map(|u| u.id.as_str()).collect::<Vec<_>>(), ["hero_1", "hero_2", "hero_3"]);
+    }
+
+    /// Henry, 2026-12-19: "The player shouldn't even need to figure out they have to
+    /// press build team before pressing play". A socket is filled in with what it
+    /// starts from as it opens; the army's hero waits to be picked.
+    #[test]
+    fn sockets_are_filled_in_as_they_open_all_but_the_armys_hero() {
+        let mut team = base_team();
+        let mut p = Progress::default();
+        let empty = |team: &Faction, id: &str| templates::sockets(team).iter().find(|((_, i), _)| i == id).map(|(_, s)| s.empty).unwrap();
+        for l in levels() {
+            open_sockets(&mut team, &p);
+            fill_new(&mut team);
+            assert!(l.team.is_some() || missing(l, &team).is_empty(), "level {}: {:?}", l.id, missing(l, &team));
+            // (What no level has opened yet stays as it was.)
+            assert!(empty(&team, "fighter_4") || l.id == "12" || l.id == "r", "level {}", l.id);
+            if l.id == "5" {
+                assert!(empty(&team, ARMY_HERO) && !empty(&team, "hero_training"));
+                assert_eq!(heroes_to_pick(&team).len(), 3);
+                assert!(!fill_new(&mut team), "there's nothing more to fill");
+                pick_hero(&mut team, "hero_1").unwrap();
+            }
+            let rep = crate::points::report(&Levers::standard(), &team, &rules());
+            assert!(templates::over(&templates::playable(&team), &rep).is_empty(), "level {}", l.id);
+            p.win(&l.id);
+        }
+    }
+
+    /// "don't show the full team design screen until several levels in": before the
+    /// level the file names, a level names the one unit to design, or none.
+    #[test]
+    fn the_teams_screen_is_held_back_until_the_fifth_level() {
+        let at = |id: &str| levels().iter().position(|l| l.id == id).unwrap();
+        assert!(!team_screen_at(at("p")) && !team_screen_at(at("4.3")));
+        assert!(team_screen_at(at("5")) && team_screen_at(at("r")));
+        let base = base_team();
+        for (i, l) in levels().iter().enumerate() {
+            if let Some(unit) = &l.design {
+                assert!(!team_screen_at(i), "level {} names a unit, but the team's screen shows there", l.id);
+                assert!(base.units.iter().any(|u| u.id == *unit), "level {}: no unit called {unit}", l.id);
+                assert!(l.opens.contains(unit), "level {}: {unit} isn't new there", l.id);
+            }
+        }
     }
 
     #[test]

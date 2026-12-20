@@ -434,10 +434,29 @@ impl Editor {
         self.make_yard();
     }
 
-    /// Back to the army-building screen, the unit still selected.
+    /// Back to the army-building screen, the unit still selected. (Not while the
+    /// campaign holds that screen back: there the unit's screen is all there is.)
     fn close_unit(&mut self) {
+        if !self.only_units.is_empty() {
+            return;
+        }
         self.unit = None;
         self.scroll = 0;
+    }
+
+    /// The tabs along the top while the campaign holds the team's screen back: a unit
+    /// each, by name.
+    fn unit_tabs(&self) -> Vec<(String, Rect, String)> {
+        let mut x = 76;
+        let mut out = Vec::new();
+        for id in &self.only_units {
+            let Some(u) = self.faction.unit(id) else { continue };
+            let label = clip(&u.name.to_uppercase(), 14);
+            let w = text_width(&label) + 12;
+            out.push((id.clone(), (x, 2, w, 14), label));
+            x += w + 4;
+        }
+        out
     }
 
     /// The unit screen's unit, if it's open.
@@ -594,11 +613,22 @@ impl Editor {
 
     pub(super) fn unit_left_down(&mut self, p: (i32, i32)) {
         if inside(back_rect(), p) {
-            self.close_unit();
+            // (The way out: the team's screen, or with that held back, the start screen.)
+            if self.only_units.is_empty() {
+                self.close_unit();
+            } else {
+                self.top(&Top::Back);
+            }
             return;
         }
         if inside(play_rect(), p) {
             self.play();
+            return;
+        }
+        if let Some((id, ..)) = self.unit_tabs().into_iter().find(|t| inside(t.1, p)) {
+            if self.unit_open() != Some(id.as_str()) {
+                self.open_unit(&id);
+            }
             return;
         }
         let Some(u) = self.unit.as_deref() else { return };
@@ -787,11 +817,16 @@ impl Editor {
     fn draw_unit_top(&self, fb: &mut Framebuffer, u: &UnitScreen) {
         fb.fill_rect(0, 0, W, TOP_H, palette::PANEL);
         fb.fill_rect(0, TOP_H - 1, W, 1, palette::BLACK);
-        self.small_button(fb, back_rect(), "< TEAM", palette::TEXT_DIM);
+        self.small_button(fb, back_rect(), if self.only_units.is_empty() { "< TEAM" } else { "MENU" }, palette::TEXT_DIM);
         self.small_button(fb, play_rect(), "PLAY", palette::BAR_WORK);
-        let name = self.faction.unit(&u.id).map_or(String::new(), |x| x.name.to_uppercase());
-        let title = format!("{}  >  {name}", self.faction.faction.name.to_uppercase());
-        text(fb, 76, 6, &clip(&title, (MID_X + 120 - 76) / ADVANCE), palette::WHITE);
+        if self.only_units.is_empty() {
+            let name = self.faction.unit(&u.id).map_or(String::new(), |x| x.name.to_uppercase());
+            let title = format!("{}  >  {name}", self.faction.faction.name.to_uppercase());
+            text(fb, 76, 6, &clip(&title, (MID_X + 120 - 76) / ADVANCE), palette::WHITE);
+        }
+        for (id, r, label) in self.unit_tabs() {
+            self.small_button(fb, r, &label, if id == u.id { palette::WHITE } else { palette::TEXT_DIM });
+        }
         let saved = if self.dirty { "NOT SAVED" } else { "SAVED" };
         let sx = W - 60 - 8 - text_width(saved);
         text(fb, sx, 6, saved, palette::TEXT_DIM);
@@ -951,7 +986,11 @@ impl Editor {
             };
             fb.rect_outline(sx - 1, sy - 1, sw + 2, sh + 2, if on { palette::WHITE } else if hover { palette::TEXT_DIM } else { palette::BLACK });
         }
-        // Its wires, set on the army-building screen.
+        // Its wires, set on the army-building screen. (Not while the campaign holds that
+        // screen back: there's nothing there to name yet.)
+        if !self.only_units.is_empty() {
+            return;
+        }
         y = bottom + 8;
         header(fb, 0, y, LEFT_W, "TEAM SCREEN");
         y += 14;
@@ -1095,6 +1134,37 @@ mod tests {
     }
 
     /// Henry, 2026-12-18: unit stats behind "open unit", with a "show all stats" checkbox.
+    /// Henry, 2026-12-19: "The player should design a unit in the single unit design
+    /// screen, but not need to check the full team design screen at first."
+    #[test]
+    fn in_the_campaign_the_units_screen_is_all_there_is_at_first() {
+        use crate::campaign_screen::Campaign;
+        let replays = std::env::temp_dir().join(format!("autorts-unit-only-{}", std::process::id())).join("replays");
+        let c = Campaign::trial(&replays, autorts_sim::campaign::level("3").unwrap());
+        let mut e = Editor::campaign(Box::new(c));
+        // The level's new unit, and a tab for each unit that plays in it.
+        assert_eq!(e.unit_open(), Some("fighter_2"));
+        let tabs: Vec<String> = e.unit_tabs().into_iter().map(|t| t.2).collect();
+        assert_eq!(tabs, ["WORKER", "FIGHTER", "SECOND FIGHTER"]);
+        let tab = e.unit_tabs()[1].1;
+        click(&mut e, center(tab));
+        assert_eq!(e.unit_open(), Some("fighter_1"));
+        // There's no way to the team's screen: Esc stays.
+        for _ in 0..3 {
+            e.key(Key::Cancel);
+        }
+        assert_eq!(e.unit_open(), Some("fighter_1"));
+        // It's still the unit's screen in full: its stats change.
+        e.all_stats = true;
+        assert!(labels(&e).iter().any(|l| l == "HEALTH"));
+        // PLAY goes on to the level, and where < TEAM was, MENU leaves.
+        click(&mut e, center(play_rect()));
+        assert!(e.go && !e.back);
+        e.go = false;
+        click(&mut e, center(back_rect()));
+        assert!(e.back && e.unit_open().is_some());
+    }
+
     #[test]
     fn open_unit_has_its_stats_and_the_army_screen_its_name_and_wires() {
         let mut e = editor("open");

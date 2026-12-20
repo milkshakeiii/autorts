@@ -416,10 +416,14 @@ fn replays_read_back_what_they_wrote() {
 /// builds, where a side's first units start, which of two patches a worker
 /// takes, and nothing standing exactly on the line between two tiles); and on
 /// 2026-12-18, when workers that gather standing at their patches (Drones)
-/// began to take places of their own there (`Game::standing_spot`). The
-/// older bots' code didn't change: with the first two taken out again, the
-/// states before them still came out, and the last time the bots as they
-/// were before it, on the game as it is after, came to these same states.)
+/// began to take places of their own there (`Game::standing_spot`); and on
+/// 2026-12-19, when a worker stopped taking a patch on the other side's half
+/// of the map (`Game::pick_node`), which changed one of the thirteen, the two
+/// bots v2. The older bots' code didn't change: with the first two taken out
+/// again, the states before them still came out, the time before last the
+/// bots as they were before it, on the game as it is after, came to these
+/// same states, and the last time, with the new rule switched off, all
+/// thirteen came out as they were.)
 #[test]
 fn the_older_bots_play_as_they_always_did() {
     for (line, state) in [
@@ -431,7 +435,7 @@ fn the_older_bots_play_as_they_always_did() {
         ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x598860d6bed37644),
         ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0xa4115707c2a03c75),
         // (And bot v2 and its tactical layer, from before bot v3.)
-        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0xdcce72df34dcf401),
+        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0xb279e85f9c7ac104),
         ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0x8a4a062d000a2313),
         ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x20399f4f5c71818b),
         // (And bot v3 and its tactical layer, from before bot v4.)

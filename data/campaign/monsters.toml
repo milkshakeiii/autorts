@@ -1,8 +1,17 @@
 # What the scripted levels send at the player: waves, runners and guards, and
 # the nest that stands for an enemy base. An outline (`templates::from_outline`
 # fills in what's left out). Each level draws them as its world's creatures
-# (`campaign::reskin`). A monster's cost is what killing it pays: the bounty in
-# tower defense, the experience in hero survival.
+# (`campaign::reskin`).
+#
+# A monster's cost is what a unit of the team's with its points costs: one that
+# fights hand to hand at the first fighter's rate (50 matter for 13 points), one
+# that shoots at the second fighter's (60 for 40.5), to the nearest 5. Nothing
+# pays it. It's what the player's tactical layer weighs a monster at when it
+# tries a fight out, against what its own units cost. (They cost 6 to 25 at
+# first, the bounty for killing one: a nest's eight guards came to 56 matter,
+# and an army worth ten times that waited at home for a fight that paid. Henry,
+# 2026-12-19: "it can easily win and yet is doing nothing".) What killing one
+# pays is `kill` in levels.toml.
 #
 # All Claude's draft (2026-12-19).
 
@@ -16,7 +25,7 @@ health = 30
 speed = 3.0
 sprite = "toad"
 supply = 0
-cost = { matter = 6 }
+cost = { matter = 20 }
 
 [[unit.attack]]
 type = "melee"
@@ -32,7 +41,7 @@ health = 20
 speed = 4.5
 sprite = "toad"
 supply = 0
-cost = { matter = 7 }
+cost = { matter = 20 }
 
 [[unit.attack]]
 type = "melee"
@@ -48,7 +57,7 @@ health = 40
 speed = 2.8
 sprite = "axolotl"
 supply = 0
-cost = { matter = 10 }
+cost = { matter = 50 }
 
 [[unit.attack]]
 type = "ranged"
@@ -65,7 +74,7 @@ speed = 4.2
 movement = ["fly"]
 sprite = "treefrog_air"
 supply = 0
-cost = { matter = 10 }
+cost = { matter = 60 }
 
 [[unit.attack]]
 type = "ranged"
@@ -81,7 +90,7 @@ health = 160
 speed = 2.2
 sprite = "bullfrog"
 supply = 0
-cost = { matter = 25 }
+cost = { matter = 85 }
 
 [[unit.attack]]
 type = "melee"
@@ -97,7 +106,7 @@ health = 900
 speed = 2.0
 sprite = "bullfrog"
 supply = 0
-cost = { matter = 120 }
+cost = { matter = 460 }
 
 [[unit.attack]]
 type = "melee"

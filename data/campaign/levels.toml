@@ -61,6 +61,17 @@ ending = [
   "The end, for now.",
 ]
 
+# What killing a monster is worth: the bounty in tower defense (times the level's
+# `bounty`), the experience in hero survival. Not its cost (monsters.toml), which is
+# what it's weighed at in a fight.
+[kill]
+grub = 6
+runner = 7
+spitter = 10
+wasp = 10
+brute = 25
+boss = 120
+
 [[level]]
 id = "p"
 name = "The exhibition final"

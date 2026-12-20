@@ -45,6 +45,7 @@ pub fn play(level: &Level, team: &Faction, player: &str, seed: u64, max_minutes:
 mod tests {
     use super::*;
     use autorts_sim::campaign::{Genre, level, levels, sample_team};
+    use autorts_sim::data::Faction;
 
     #[test]
     fn every_level_has_its_bots() {
@@ -60,6 +61,87 @@ mod tests {
         let l = level("1").unwrap();
         let (won, ticks) = play(l, &sample_team("1"), "v4", 5, 20).unwrap();
         assert_eq!(won, Some(true), "after {} s", ticks / 24);
+    }
+
+    /// The first match as a person plays it: the tactical layer running the units,
+    /// and someone pressing the hall's buttons (workers up to so many, then fighters,
+    /// whenever the hall is free). What happened: whether it was won, the seconds it
+    /// took, and the workers and fighters lost.
+    ///
+    /// (Bot v4 playing the whole side, above, isn't that: its build layer tells its
+    /// tactical layer things, and it won this level while a person's army never left
+    /// home.)
+    fn first_match_as_a_player(team: &Faction, workers: usize, minutes: u64) -> (Option<bool>, u64, usize, usize) {
+        let l = level("1").unwrap();
+        let mut run = autorts_sim::campaign::start(l, team, 5).unwrap();
+        let mut bots = bots(l, &run.game, "tactics4", 5).unwrap();
+        let wk = run.game.unit_kind_index(0, "worker").unwrap();
+        let fk = run.game.unit_kind_index(0, "fighter_1").unwrap();
+        let hall = run.game.buildings.iter().find(|b| b.owner == ME).unwrap().id;
+        let (mut lost_workers, mut lost_fighters) = (0, 0);
+        while run.game.world.tick < minutes * 60 * TICKS_PER_SECOND as u64 && run.script.outcome().is_none() {
+            let g = &mut run.game;
+            if g.world.tick.is_multiple_of(TICKS_PER_SECOND as u64) && g.building(hall).is_some_and(|b| b.queue.is_empty()) {
+                let have = g.world.units.iter().filter(|u| u.owner == ME && u.kind == wk).count();
+                let _ = g.queue_train(hall, if have < workers { wk } else { fk }, Some(autorts_sim::data::Resource::Matter));
+            }
+            step(&mut run, &mut bots);
+            lost_workers += run.game.deaths.iter().filter(|d| d.owner == ME && d.kind == wk).count();
+            lost_fighters += run.game.deaths.iter().filter(|d| d.owner == ME && d.kind == fk).count();
+        }
+        (run.script.outcome(), run.game.world.tick / TICKS_PER_SECOND as u64, lost_workers, lost_fighters)
+    }
+
+    /// The team Henry played the first match with (2026-12-19): a slow worker that
+    /// gathers standing, one to a patch, and takes a supply and a half; a fighter
+    /// that costs 110 and hits for 25 three times a second.
+    fn henrys_first_team() -> Faction {
+        use autorts_sim::data::{Ability, Deposit, Resource, Sharing};
+        let mut team = sample_team("1");
+        let w = team.units.iter_mut().find(|u| u.id == "worker").unwrap();
+        (w.health, w.speed, w.supply, w.build_time, w.cost.matter) = (55.0, 1.4, 1.5, 21.9, 109);
+        for a in w.abilities.iter_mut() {
+            match a {
+                Ability::Gather { resource: Resource::Matter, sharing, deposit, amount, time, rate, .. } => (*sharing, *deposit, *amount, *time, *rate) = (Sharing::OnePerNode, Deposit::Instant, None, None, Some(2.3)),
+                Ability::Gather { rate, .. } => *rate = Some(1.0),
+                _ => {}
+            }
+        }
+        let f = team.units.iter_mut().find(|u| u.id == "fighter_1").unwrap();
+        (f.speed, f.cost.matter) = (3.25, 110);
+        (f.defenses.melee, f.defenses.ranged, f.defenses.special) = (10.0, 20.0, 20.0);
+        (f.attacks[0].damage, f.attacks[0].cooldown) = (25.0, 0.3);
+        team
+    }
+
+    /// Henry, 2026-12-19, of this level: "the AI keeps losing my workers and isn't
+    /// scouting/pressuring with my fighting units", and "it can easily win and yet is
+    /// doing nothing". His five fighters waited at home for ten minutes while six
+    /// workers were sent to look, one after another, and killed: the tactical layer
+    /// took the nest to have made as much army as he had, in monsters at 6 to 10
+    /// matter each. Now an army that can take the nest goes once a scout has seen
+    /// its guards, and takes it. (The scout that looks may not get back: his worker
+    /// is slower than the guards.)
+    #[test]
+    fn an_army_that_can_take_the_nest_goes_and_takes_it() {
+        let team = henrys_first_team();
+        for workers in [4, 5] {
+            let (won, seconds, lost_workers, lost_fighters) = first_match_as_a_player(&team, workers, 10);
+            assert_eq!(won, Some(true), "{workers} workers: after {seconds} s");
+            assert!(seconds < 180, "{workers} workers: it took {seconds} s");
+            assert!(lost_workers <= 1 && lost_fighters == 0, "{workers} workers: {lost_workers} workers and {lost_fighters} fighters lost");
+        }
+    }
+
+    /// And with the team as it starts out, whether the hall makes fighters from the
+    /// first or workers first.
+    #[test]
+    fn the_first_match_is_won_with_someone_pressing_the_halls_buttons() {
+        for workers in [4, 7] {
+            let (won, seconds, lost_workers, lost_fighters) = first_match_as_a_player(&sample_team("1"), workers, 10);
+            assert_eq!(won, Some(true), "{workers} workers: after {seconds} s, {lost_workers} workers and {lost_fighters} fighters lost");
+            assert!(seconds < 360 && lost_workers <= 2, "{workers} workers: {seconds} s, {lost_workers} workers and {lost_fighters} fighters lost");
+        }
     }
 
     /// Every match, with bot v4 playing the team someone reaching it would have: each

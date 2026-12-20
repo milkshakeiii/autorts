@@ -201,6 +201,9 @@ struct LevelFile {
     team_screen_from: String,
     #[serde(default)]
     ending: Vec<String>,
+    /// What killing a monster is worth, by its id: a bounty or experience.
+    #[serde(default)]
+    kill: BTreeMap<String, u32>,
     level: Vec<Level>,
 }
 
@@ -765,7 +768,9 @@ pub fn start(level: &Level, team: &Faction, seed: u64) -> Result<Run, String> {
     for (fi, f) in g.factions.iter().enumerate() {
         for u in &f.units {
             if let Some(k) = g.unit_kind_index(fi, &u.id) {
-                worth[k] = u.cost.matter;
+                // (What the level file says killing it is worth; its cost, for a unit
+                // the file doesn't name.)
+                worth[k] = level_file().kill.get(&u.id).copied().unwrap_or(u.cost.matter);
             }
         }
     }
@@ -1172,6 +1177,93 @@ mod tests {
         assert!(army_plays.units.iter().any(|u| u.id == ARMY_HERO) && !army_plays.units.iter().any(|u| u.id.starts_with("hero_")));
         let heroes_play = team_for(level("11").unwrap(), &sample_team("11")).unwrap();
         assert_eq!(heroes_play.units.iter().map(|u| u.id.as_str()).collect::<Vec<_>>(), ["hero_1", "hero_2", "hero_3"]);
+    }
+
+    /// A monster's cost is what it's weighed at in a fight; what killing it pays is
+    /// the level file's: the bounties and the experience are as they were when the
+    /// two were one number.
+    #[test]
+    fn killing_a_monster_pays_what_the_level_file_says_not_its_cost() {
+        let r = start(level("2").unwrap(), &sample_team("2"), 3).unwrap();
+        let monsters = named("monsters").unwrap();
+        let pays = |id: &str| r.script.worth[r.game.unit_kind_index(1, id).unwrap()];
+        let costs = |id: &str| monsters.units.iter().find(|u| u.id == id).unwrap().cost.matter;
+        for (id, pay) in [("grub", 6), ("runner", 7), ("spitter", 10), ("wasp", 10), ("brute", 25), ("boss", 120)] {
+            assert_eq!(pays(id), pay, "{id}");
+            assert!(costs(id) > pay, "{id}");
+        }
+        // Every monster has its pay written down.
+        for u in &monsters.units {
+            assert!(level_file().kill.contains_key(&u.id), "{} has no pay in the level file", u.id);
+        }
+        for id in level_file().kill.keys() {
+            assert!(monsters.units.iter().any(|u| u.id == *id), "the level file pays for a {id}, and there's none");
+        }
+    }
+
+    /// Henry, 2026-12-19, of the first match, his worker gathering one to a patch:
+    /// "it even sends my workers to the enemy matter sites. that at least is a plain
+    /// bug." With no room left at home a worker waits there (one that carries its
+    /// matter back waits its turn at a patch there); it doesn't take a patch beside
+    /// the nest. With a building of its side's there, it does.
+    #[test]
+    fn workers_with_no_room_at_home_wait_there_and_dont_walk_to_the_nest() {
+        use crate::data::{Ability, Deposit, Resource, Sharing};
+        use crate::game::Task;
+        let l = level("1").unwrap();
+        for standing in [false, true] {
+            let mut team = sample_team("1");
+            if standing {
+                // One to a patch, standing at it: the seven patches at home take seven.
+                let w = team.units.iter_mut().find(|u| u.id == "worker").unwrap();
+                for a in w.abilities.iter_mut() {
+                    if let Ability::Gather { resource: Resource::Matter, sharing, deposit, amount, time, rate, .. } = a {
+                        (*sharing, *deposit, *amount, *time, *rate) = (Sharing::OnePerNode, Deposit::Instant, None, None, Some(2.3));
+                    }
+                }
+            }
+            let mut r = start(l, &team, 3).unwrap();
+            let wk = r.game.unit_kind_index(0, "worker").unwrap();
+            let hall = r.game.start_middle(ME);
+            for i in 0..14 {
+                let id = r.game.spawn_unit(ME, wk, Pos::new(hall.x + (i % 7 - 3) * TILE, hall.y + (3 + i / 7) * TILE));
+                r.game.jobs.insert(id, Resource::Matter);
+                r.game.tasks.insert(id, Task::Idle);
+            }
+            let far = |g: &Game, n: usize| g.nodes[n].rect.0 > g.world.map.width() as i32 / 2;
+            let nodes = |g: &Game| -> Vec<Option<usize>> {
+                g.world.units.iter().filter(|u| u.owner == ME && u.kind == wk).map(|u| match g.tasks.get(&u.id) {
+                    Some(Task::Gather { node, .. }) => *node,
+                    _ => None,
+                }).collect()
+            };
+            for _ in 0..60 * TICKS_PER_SECOND {
+                step(&mut r);
+                assert!(nodes(&r.game).iter().flatten().all(|&n| !far(&r.game, n)), "standing {standing}: a worker took a patch by the nest");
+            }
+            let at_work = nodes(&r.game).iter().flatten().count();
+            assert_eq!(nodes(&r.game).len(), 18);
+            // (Standing, the seven patches take seven. Carrying, two to a patch and
+            // the rest in line behind them.)
+            assert!(if standing { at_work == 7 } else { at_work >= 14 }, "standing {standing}: {at_work} at work");
+            // Those without a patch are still at home.
+            for u in r.game.world.units.iter().filter(|u| u.owner == ME && u.kind == wk) {
+                assert!(u.pos.dist(hall) < 14 * TILE as i64, "standing {standing}: a worker at {:?}", (u.pos.x / TILE, u.pos.y / TILE));
+            }
+            // A hall of its side's put up by the far patches makes them its side's, to
+            // a worker looking for a patch from then on.
+            let hk = r.game.building_kind_index(0, "hall").unwrap();
+            r.game.add_building(hk, ME, 50, 12, true);
+            for i in 0..2 {
+                let id = r.game.spawn_unit(ME, wk, Pos::tile_center(52 + i, 16));
+                r.game.jobs.insert(id, Resource::Matter);
+                r.game.tasks.insert(id, Task::Idle);
+            }
+            for _ in 0..5 * TICKS_PER_SECOND {
+                step(&mut r);
+            }
+            assert!(nodes(&r.game).iter().flatten().filter(|&&n| far(&r.game, n)).count() >= 2, "standing {standing}: nobody took a patch by the new hall");
+        }
     }
 
     /// Henry, 2026-12-19: "The player shouldn't even need to figure out they have to

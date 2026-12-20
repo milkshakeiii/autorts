@@ -569,6 +569,10 @@ pub struct Tactics {
     pub towers_wanted: bool,
     /// How many scouts never came back (for working on them).
     pub scouts_lost: u32,
+    /// Whether the enemy's faction has anything that makes a fighter. One with
+    /// nothing (a campaign's nest and its guards) has made no army since the
+    /// start: what's been seen of it is all there is (`enemy_worth`).
+    enemy_trains: bool,
     /// From level 4, what the build layer says it could add to the army in
     /// the next twenty seconds (unit kinds), and how much matter it has
     /// coming in a second: what an enemy out of sight may be adding to its
@@ -850,6 +854,10 @@ impl Tactics {
             hold_back: false,
             towers_wanted: false,
             scouts_lost: 0,
+            enemy_trains: {
+                let faction = g.player(intel.enemy).faction;
+                (0..g.building_kinds.len()).any(|b| g.building_kinds[b].faction == faction && g.building_kinds[b].trains.iter().any(|&u| crate::intel::fights(g, u)))
+            },
             potential: Vec::new(),
             growth: 0,
             exposed: false,
@@ -1415,8 +1423,12 @@ impl Tactics {
         let known: u64 = intel.roster().map(|r| worth(g, r.kind) as u64 * r.hp.clamp(0, g.max_hp(r.kind)) as u64 / g.max_hp(r.kind).max(1) as u64).sum();
         let mirror = self.made_worth.saturating_sub(intel.killed_worth);
         // (From level 2 a look is trusted whoever made it: a human player's
-        // scouts see as well as a bot's.)
-        let est = if looked && self.sends_scouts() { known } else { known.max((known + mirror) / 2) };
+        // scouts see as well as a bot's. And an enemy with nothing that makes
+        // a fighter hasn't made as much army as this side, or any: Henry,
+        // 2026-12-19, of five of his fighters waiting at home for ten minutes
+        // across the map from a nest's eight guards, "it can easily win and
+        // yet is doing nothing".)
+        let est = if (looked && self.sends_scouts()) || !self.enemy_trains { known } else { known.max((known + mirror) / 2) };
         (known as u32, est as u32)
     }
 
@@ -1583,7 +1595,13 @@ impl Tactics {
         // the army's closing up.)
         let closing = self.level >= 2 && g.world.tick < self.went_at + 25 * TICKS_PER_SECOND as u64;
         let (keep, all) = (self.target.filter(|_| on_the_way), !on_the_way || closing);
-        let bases = self.enemy_bases(g, intel);
+        let mut bases = self.enemy_bases(g, intel);
+        // (An enemy with nothing that makes a fighter is no match's other side
+        // but a campaign's nest: it's where the map starts it, seen yet or not.
+        // A scout that never gets that far past its guards isn't waited for.)
+        if bases.is_empty() && !self.enemy_trains && !g.explored(self.me, intel.tile_of(intel.enemy_home).0, intel.tile_of(intel.enemy_home).1) {
+            bases.push((intel.enemy_home, Vec::new()));
+        }
         let (centre, towers) = match keep.and_then(|k| bases.iter().find(|(c, _)| c.dist(k) < 6 * T)) {
             Some(b) => b.clone(),
             None => bases.into_iter().min_by_key(|(c, _)| c.dist(from))?,
@@ -1897,7 +1915,13 @@ impl Tactics {
                 if self.sends_scouts() && !looked && all_power >= enough && self.scouts.is_empty() {
                     self.next_scout = self.next_scout.min(tick);
                 }
-                big && again
+                // (An enemy with nothing that makes a fighter has no more coming
+                // than have been seen: once something of it has been, and none of
+                // its army is known to be left, there's no bigger army to wait
+                // for. Before that it's a scout's to look: an army sent blind
+                // goes in one at a time as it's made.)
+                let seen = !intel.kinds_seen.is_empty() || !intel.buildings_seen.is_empty();
+                (if self.enemy_trains { big } else { tried.is_some() && seen }) && again
             }
             Some((_, Some(p))) => {
                 self.last_tried = Some(p);

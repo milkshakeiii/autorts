@@ -64,6 +64,11 @@ const PUSHED: i64 = 8 * SUB as i64;
 /// worker on it already: so they spread over the nodes about them before they double up.
 const SPREAD: i64 = 4 * TILE as i64;
 
+/// How near a node one of its side's finished buildings makes it that side's to gather
+/// from, wherever on the map it is (`Game::pick_node`). Bot v4 counts the nodes within
+/// ten tiles of a main building as that base's.
+const BASE_REACH: i64 = 10 * TILE as i64;
+
 /// How near its standing spot a worker counts as on it.
 const AT_SPOT: i64 = 5 * SUB as i64;
 
@@ -334,6 +339,8 @@ pub struct Game {
     /// The middle of each player's start (`start_middle`), found once: it's
     /// asked for whenever a worker picks a patch.
     start_middles: Vec<Pos>,
+    /// Whether the map had a start for each player.
+    has_start: Vec<bool>,
     /// The units that died in the last step, for whoever keeps score of a level (a
     /// campaign's waves, bounties and experience). Units taken away with
     /// `take_unit` aren't among them.
@@ -513,6 +520,7 @@ impl Game {
                 Pos::new(x * TILE + 2 * TILE, y * TILE + 3 * TILE / 2)
             })
             .collect();
+        let has_start = (1..=player_factions.len() as u8).map(|p| !tile_rects(&world.map, |t| t == Tile::Start(p)).is_empty()).collect();
         let mut game = Game {
             world,
             rules,
@@ -535,6 +543,7 @@ impl Game {
             shots: Vec::new(),
             beams: Vec::new(),
             start_middles,
+            has_start,
             deaths: Vec::new(),
             no_build: Vec::new(),
         };
@@ -1431,6 +1440,15 @@ impl Game {
     /// node with fewer workers than its most, walked up behind them out of reach, gave
     /// up after ten seconds and picked the same node again: 1 to 6% of such workers'
     /// time, by the map.)
+    ///
+    /// It takes a node only on its own side of the map: one nearer another player's
+    /// start than its own it leaves alone, unless a finished building of its side
+    /// stands within ten tiles of it (`BASE_REACH`). With nothing left on its side it
+    /// has no node, and waits where it is. (Henry, 2026-12-19, of the campaign's first
+    /// match, his worker one to a patch and the seven patches at home taken: "it even
+    /// sends my workers to the enemy matter sites. that at least is a plain bug." The
+    /// eighth took the nearest patch with room, which was beside the enemy's nest, and
+    /// so did all of them once the patches at home ran dry.)
     fn pick_node(&self, id: u32, spec: &GatherSpec) -> Option<(usize, Option<Pos>)> {
         let u = self.world.unit(id)?;
         let owner = u.owner;
@@ -1446,6 +1464,9 @@ impl Game {
         let map = &self.world.map;
         let middle = Pos::new(map.width() as i32 * TILE / 2, map.height() as i32 * TILE / 2);
         let home = self.start_middle(owner);
+        let others: Vec<Pos> = (1..=self.players.len() as u8).filter(|&p| p != owner && self.has_start[p as usize - 1]).map(|p| self.start_middle(p)).collect();
+        let bases: Vec<Pos> = self.buildings.iter().filter(|b| b.owner == owner && b.complete).map(|b| self.building_center(b)).collect();
+        let theirs = |c: Pos| self.has_start[owner as usize - 1] && others.iter().any(|o| c.dist2(*o) < c.dist2(home)) && !bases.iter().any(|b| b.dist(c) < BASE_REACH);
         // (Full or not, how far, how many are at it, how far from the map's
         // middle, how far from the owner's start.)
         type Key = (u32, i64, u32, i64, i64);
@@ -1468,6 +1489,9 @@ impl Game {
                 continue;
             }
             let c = Pos::new(x * TILE + w * TILE / 2, y * TILE + h * TILE / 2);
+            if theirs(c) {
+                continue;
+            }
             // Carry-it-back workers want nodes near a dropoff; instant ones, near themselves.
             let d = if spec.deposit == Deposit::CarryBack {
                 dropoffs.iter().map(|p| p.dist(c)).min().unwrap_or(i64::MAX / 4) + u.pos.dist(c) / 4

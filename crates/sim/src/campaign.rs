@@ -1194,18 +1194,25 @@ mod tests {
 
     /// Henry, 2026-12-19: "every unit should have at least some points in some defense
     /// stat unless it's a conscious decision not to". Every unit of the campaign's and
-    /// of the two built-in factions has one, but for those named here with why.
+    /// of the two built-in factions has one, but for those named here with why. (The
+    /// league teams aren't looked at, but for the two the campaign plays against.)
     #[test]
     fn no_unit_is_left_without_a_defense_except_on_purpose() {
-        // Left bare on purpose.
-        const ON_PURPOSE: [(&str, &str, &str); 2] = [
+        // Left bare on purpose. The last six are in the two league teams the
+        // campaign's last matches are played against: asked whether the league
+        // teams' 58 bare units should be gone through, Henry (2026-12-19): "the
+        // league was just for AI testing anyway, leave it".
+        const LEAGUE: &str = "a league team, left as it is by Henry's word";
+        const ON_PURPOSE: [(&str, &str, &str); 8] = [
             ("Terran", "wraith", "the rule for the Brood War factions (factions.md): no armor in Brood War, and large"),
             ("Zerg", "overlord", "the same rule: no armor in Brood War, and large"),
+            ("Legion", "laborer", LEAGUE),
+            ("Legion", "archer", LEAGUE),
+            ("Legion", "cleric", LEAGUE),
+            ("Legion", "ballista", LEAGUE),
+            ("Titans", "serf", LEAGUE),
+            ("Titans", "thrall", LEAGUE),
         ];
-        // Bare by nobody's decision, and known: the two league teams the campaign's
-        // last matches are played against. They wait on the league teams being gone
-        // through together (they're cut from the same outlines as the other fifteen).
-        const NOT_YET: [(&str, &str); 6] = [("Legion", "laborer"), ("Legion", "archer"), ("Legion", "cleric"), ("Legion", "ballista"), ("Titans", "serf"), ("Titans", "thrall")];
         let mut all = vec![Faction::parse(crate::data::TERRAN_TOML).unwrap(), Faction::parse(crate::data::ZERG_TOML).unwrap(), base_team(), named("monsters").unwrap(), named("champions").unwrap()];
         all.extend(TEAMS.iter().map(|t| named(t.0).unwrap()));
         let mut bare: Vec<(String, String)> = Vec::new();
@@ -1219,7 +1226,7 @@ mod tests {
             }
         }
         assert!(units > 60, "{units} units looked at");
-        let listed: Vec<(String, String)> = ON_PURPOSE.iter().map(|x| (x.0, x.1)).chain(NOT_YET).map(|(f, u)| (f.to_string(), u.to_string())).collect();
+        let listed: Vec<(String, String)> = ON_PURPOSE.iter().map(|x| (x.0.to_string(), x.1.to_string())).collect();
         for b in &bare {
             assert!(listed.contains(b), "{}'s {} has no defense, and isn't listed as bare on purpose", b.0, b.1);
         }

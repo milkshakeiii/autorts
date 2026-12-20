@@ -84,7 +84,7 @@ targets = "both"
 
 [[unit]]
 id = "hero"
-name = "Hero"
+name = "Army hero"
 health = 320
 speed = 3.2
 sprite = "bullfrog"
@@ -92,7 +92,7 @@ supply = 3
 cost = { matter = 200 }
 build_time = 30
 mana = { start = 50, max = 100, regen = 1.0 }
-socket = { max = 90, about = "The hero: in hero survival it stands alone and levels up; elsewhere it's an upgradable unit, trained at the barracks." }
+socket = { max = 90, about = "The army's hero: one of the three heroes, copied. An upgradable unit, trained at the barracks." }
 
 [[unit.attack]]
 type = "melee"
@@ -167,6 +167,85 @@ cooldown = 1.2
 range = 0.5
 targets = "ground"
 
+# ---- The heroes ----
+#
+# Three, designed one before each part of the first hero level and all kept for
+# the second (Henry, 2026-12-19: "you design one hero before each of the parts,
+# and by the end you're fighting with three heroes. then at the end, you pick
+# one to add to your army, but it saves them and you get your original 3 back
+# for level 11"). Nothing trains them: hero survival hands them over, so their
+# price is always held (levels.toml names them as a level's `heroes`). The one
+# picked is copied into the army's hero, above.
+#
+# The held price has 50 energy in it for abilities: an ability's worth is the
+# least energy its unit may cost, so with none a hero could have no ability.
+
+[[unit]]
+id = "hero_1"
+name = "First hero"
+health = 450
+speed = 3.2
+sprite = "bullfrog"
+supply = 3
+cost = { matter = 200, energy = 50 }
+build_time = 30
+mana = { start = 50, max = 100, regen = 1.0 }
+socket = { max = 90, fixed_price = true, about = "The first hero of hero survival." }
+
+[[unit.attack]]
+type = "melee"
+damage = 26
+cooldown = 1
+range = 0.5
+targets = "ground"
+
+[[unit.ability]]
+kind = "stim"
+name = "Frenzy"
+health_cost = 0
+mana_cost = 50
+attack_speed_percent = 50
+move_speed_percent = 30
+duration = 8
+cooldown = 1
+
+[[unit]]
+id = "hero_2"
+name = "Second hero"
+health = 180
+speed = 3.4
+sprite = "axolotl"
+supply = 3
+cost = { matter = 200, energy = 50 }
+build_time = 30
+socket = { max = 90, fixed_price = true, about = "The second hero of hero survival." }
+
+[[unit.attack]]
+type = "ranged"
+damage = 12
+cooldown = 1
+range = 5
+targets = "both"
+
+[[unit]]
+id = "hero_3"
+name = "Third hero"
+health = 180
+speed = 2.8
+sprite = "salamander"
+supply = 3
+cost = { matter = 200, energy = 50 }
+build_time = 30
+socket = { max = 90, fixed_price = true, about = "The third hero of hero survival." }
+
+[[unit.attack]]
+type = "special"
+damage = 26
+cooldown = 2.5
+range = 5
+targets = "ground"
+area = { shape = "splash", radius = 1 }
+
 # ---- Buildings ----
 
 [[building]]
@@ -213,7 +292,7 @@ hp = 1000
 cost = { matter = 150 }
 size = [3, 3]
 trains = ["fighter_2", "hero", "fighter_3", "fighter_4"]
-socket = { max = 10, about = "The production building: trains the second, third and last fighters and the hero." }
+socket = { max = 10, about = "The production building: trains the second, third and last fighters and the army's hero." }
 
 [[building.research]]
 id = "hero_training"
@@ -223,14 +302,14 @@ cost = { matter = 100 }
 time = 40
 cost_per_level = { matter = 75 }
 effects = [{ units = ["hero"], stat = "damage", add = 3 }]
-socket = { max = 15, about = "The hero's upgrades, bought (3 levels)." }
+socket = { max = 15, about = "The army hero's upgrades, bought (3 levels)." }
 
 [[building.research]]
 id = "hero_ability"
 name = "Hero ability"
 cost = { matter = 150 }
 time = 50
-socket = { max = 10, about = "Unlocks the hero's ability. In hero survival the hero's levels unlock it." }
+socket = { max = 10, about = "Unlocks the army hero's abilities: bought, where the three heroes have theirs from the start." }
 
 [[building]]
 id = "aerie"

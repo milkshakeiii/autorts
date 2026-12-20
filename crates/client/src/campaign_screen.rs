@@ -30,6 +30,9 @@ const ROW_H: i32 = 24;
 const ROW_W: i32 = 400;
 /// The chosen level's panel.
 const SIDE_X: i32 = 600;
+/// The heroes to pick the army's from: where the row of them is, and one's width.
+const PICK_Y: i32 = H - 172;
+const PICK_W: i32 = 110;
 
 /// What a button on the campaign screen does.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +43,8 @@ pub enum CampaignAction {
     /// The army-building screen, with the campaign's team.
     Team,
     Back,
+    /// Makes the army's hero a copy of one of the heroes, by its socket.
+    Pick(String),
 }
 
 pub struct Campaign {
@@ -89,6 +94,7 @@ impl Campaign {
         let saved = std::fs::read_to_string(dir.join("team.toml")).ok().and_then(|t| Faction::parse(&t).ok());
         let fresh = saved.is_none();
         let mut team = saved.unwrap_or_else(campaign::base_team);
+        campaign::adopt_new_sockets(&mut team);
         let opened = campaign::open_sockets(&mut team, &progress);
         let chosen = progress.next();
         let c = Campaign { dir: replays.to_path_buf(), progress, team, chosen, pointer: None, play: false, edit: false, back: false, note: None, trial: false };
@@ -106,7 +112,14 @@ impl Campaign {
             progress.win(&l.id);
         }
         let chosen = levels().iter().position(|l| l.id == level.id).unwrap_or(0);
-        Campaign { dir: replays.to_path_buf(), progress, team: campaign::sample_team(&level.id), chosen, pointer: None, play: false, edit: false, back: false, note: None, trial: true }
+        let mut team = campaign::sample_team(&level.id);
+        // (At the level that opens the army's hero, the pick is still to make.)
+        if level.opens.iter().any(|o| o == campaign::ARMY_HERO)
+            && let Some(s) = team.units.iter_mut().find(|u| u.id == campaign::ARMY_HERO).and_then(|u| u.socket.as_mut())
+        {
+            s.empty = true;
+        }
+        Campaign { dir: replays.to_path_buf(), progress, team, chosen, pointer: None, play: false, edit: false, back: false, note: None, trial: true }
     }
 
     /// Saves what's won and the team. (Nothing is said if it can't: the screen has no
@@ -137,12 +150,26 @@ impl Campaign {
         self.progress.reached(self.chosen) && self.missing().is_empty()
     }
 
+    /// The heroes the army's hero can be made a copy of, while its socket is open
+    /// and still empty (Henry, 2026-12-19: "then at the end, you pick one to add to
+    /// your army"): each one's socket and name.
+    pub fn picks(&self) -> Vec<(String, String)> {
+        let empty = self.team.units.iter().find(|u| u.id == campaign::ARMY_HERO).and_then(|u| u.socket.as_ref()).is_some_and(|s| s.empty);
+        if !empty {
+            return Vec::new();
+        }
+        campaign::heroes_to_pick(&self.team).into_iter().map(|id| (campaign::socket_name(&self.team, &id), id)).map(|(name, id)| (id, name)).collect()
+    }
+
     /// The buttons: what each does, where it is, its label, and whether it's the one
     /// chosen.
     pub fn buttons(&self) -> Vec<ScreenButton<CampaignAction>> {
         let mut out = Vec::new();
         for (i, l) in levels().iter().enumerate() {
             out.push((CampaignAction::Level(i), (LIST_X, LIST_Y + i as i32 * ROW_H, ROW_W, ROW_H - 4), l.name.to_uppercase(), i == self.chosen));
+        }
+        for (i, (id, name)) in self.picks().into_iter().enumerate() {
+            out.push((CampaignAction::Pick(id), (SIDE_X + i as i32 * (PICK_W + 5), PICK_Y, PICK_W, 22), name.to_uppercase(), false));
         }
         out.push((CampaignAction::Play, (SIDE_X, H - 110, 120, 28), "PLAY".into(), false));
         out.push((CampaignAction::Team, (SIDE_X + 130, H - 110, 120, 28), "TEAM".into(), false));
@@ -168,6 +195,16 @@ impl Campaign {
             }
             CampaignAction::Team => self.edit = true,
             CampaignAction::Back => self.back = true,
+            CampaignAction::Pick(id) => {
+                let name = campaign::socket_name(&self.team, id).to_uppercase();
+                match campaign::pick_hero(&mut self.team, id) {
+                    Ok(()) => {
+                        self.save();
+                        self.note = Some(format!("{}: {name}", campaign::socket_name(&self.team, campaign::ARMY_HERO).to_uppercase()));
+                    }
+                    Err(e) => self.note = Some(e),
+                }
+            }
         }
     }
 
@@ -283,6 +320,9 @@ impl Campaign {
         if self.progress.reached(self.chosen) {
             list(fb, "EMPTY", &self.missing(), palette::HP_LOW);
         }
+        if !self.picks().is_empty() {
+            text(fb, SIDE_X, PICK_Y - 12, &campaign::socket_name(&self.team, campaign::ARMY_HERO).to_uppercase(), palette::TEXT_DIM);
+        }
         if let Some(n) = &self.note {
             text(fb, SIDE_X, H - 130, n, palette::BAR_BUILD);
         }
@@ -393,36 +433,62 @@ mod tests {
         assert_eq!(p.game.player(1).matter_milli / 1000, 400 - 135);
     }
 
-    /// The hero is ordered by hand: a right click on the ground sends it there.
+    /// The heroes are ordered by hand: a right click on the ground sends them there,
+    /// all three at the start, when all are selected.
     #[test]
-    fn the_hero_goes_where_its_sent() {
-        let mut p = level_play("4");
-        let hero = p.script.as_ref().unwrap().hero.unwrap();
-        let was = p.game.world.unit(hero).unwrap().pos;
-        let cam = p.start_camera();
-        p.order_at((crate::view::VIEW_W / 2 + 160, crate::view::VIEW_H / 2), cam);
-        for _ in 0..48 {
-            p.step();
-        }
-        let now = p.game.world.unit(hero).unwrap().pos;
-        assert!(now.x > was.x + 2 * autorts_sim::terrain::TILE, "{was:?} to {now:?}");
-    }
-
-    /// In the second hero level the hero's ability is on its card, and can't be used
-    /// until its third level.
-    #[test]
-    fn the_heros_ability_waits_on_its_card_for_its_third_level() {
-        let mut p = level_play("11");
-        let frenzy = |p: &Play| p.card().into_iter().find(|b| b.label.starts_with("FRENZY")).expect("the ability's button");
-        assert!(frenzy(&p).blocked.is_some());
-        for _ in 0..80 * 24 {
-            p.step();
-            if p.script.as_ref().unwrap().hero_level >= 3 {
-                break;
+    fn the_heroes_go_where_theyre_sent() {
+        for (id, heroes) in [("4.1", 1), ("4.3", 3)] {
+            let mut p = level_play(id);
+            let ids = p.script.as_ref().unwrap().heroes.clone();
+            assert_eq!(ids.len(), heroes);
+            let was: Vec<_> = ids.iter().map(|&h| p.game.world.unit(h).unwrap().pos).collect();
+            let cam = p.start_camera();
+            p.order_at((crate::view::VIEW_W / 2 + 200, crate::view::VIEW_H / 2), cam);
+            for _ in 0..48 {
+                p.step();
+            }
+            for (h, was) in ids.iter().zip(&was) {
+                let now = p.game.world.unit(*h).unwrap().pos;
+                assert!(now.x > was.x + autorts_sim::terrain::TILE, "level {id}: {was:?} to {now:?}");
             }
         }
-        assert!(p.script.as_ref().unwrap().hero_level >= 3);
-        assert_eq!(frenzy(&p).blocked, None);
+    }
+
+    /// A hero's ability is its own from the start: on its card, ready to use.
+    #[test]
+    fn a_heros_ability_is_on_its_card_from_the_start() {
+        let p = level_play("4.1");
+        let frenzy = p.card().into_iter().find(|b| b.label.starts_with("FRENZY")).expect("the ability's button");
+        assert_eq!(frenzy.blocked, None);
+    }
+
+    /// Henry, 2026-12-19: "then at the end, you pick one to add to your army, but it
+    /// saves them and you get your original 3 back for level 11".
+    #[test]
+    fn after_the_last_part_one_hero_is_picked_for_the_army() {
+        let d = dir("pick");
+        let mut c = Campaign::open(&d);
+        for id in ["p", "1", "2", "3", "4.1", "4.2"] {
+            assert_eq!(c.level().id, id);
+            c.finished(Some(Result_::Won));
+            assert!(c.picks().is_empty(), "after {id}");
+        }
+        // The three heroes designed (here, as they start out), the last part is won.
+        campaign::fill_open(&mut c.team);
+        assert_eq!(c.level().id, "4.3");
+        c.finished(Some(Result_::Won));
+        assert_eq!(c.note.as_deref(), Some("WON   NEW: ARMY HERO, HERO TRAINING"));
+        let picks: Vec<String> = c.buttons().into_iter().filter(|b| matches!(b.0, CampaignAction::Pick(_))).map(|b| b.2).collect();
+        assert_eq!(picks, ["FIRST HERO", "SECOND HERO", "THIRD HERO"]);
+        click(&mut c, CampaignAction::Pick("hero_3".into()));
+        assert_eq!(c.note.as_deref(), Some("ARMY HERO: THIRD HERO"));
+        assert!(c.picks().is_empty(), "it's picked");
+        let sprite = |c: &Campaign, id: &str| c.team.units.iter().find(|u| u.id == id).unwrap().sprite.clone();
+        assert_eq!(sprite(&c, "hero"), sprite(&c, "hero_3"));
+        // It's saved, and the three are still there for the second hero level.
+        let again = Campaign::open(&d);
+        assert_eq!(sprite(&again, "hero"), "salamander");
+        assert!(campaign::missing(campaign::level("11").unwrap(), &again.team).is_empty());
     }
 
     /// In the opening the projector trains what its buttons say, and the units walk at
@@ -465,7 +531,8 @@ mod tests {
             p.hud_text().unwrap()
         };
         assert_eq!(hud("2"), "WAVE 0/8   NEXT 0:15   LIVES 20");
-        assert_eq!(hud("4"), "WAVE 0/8   NEXT 0:05   LEVEL 1   XP 0/22");
+        assert_eq!(hud("4.1"), "WAVE 0/7   NEXT 0:05   LEVEL 1   XP 0/36");
+        assert_eq!(hud("4.3"), "WAVE 0/8   NEXT 0:05   LEVEL 1   XP 0/43");
         assert_eq!(hud("7"), "WAVE 0/2   NEXT 0:45   GATE 0/5");
         assert_eq!(hud("p"), "WAVE 0   2:29");
         assert_eq!(hud("6"), "WAVE 0   NEXT 0:10");

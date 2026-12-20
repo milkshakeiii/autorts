@@ -212,7 +212,10 @@ pub fn check_faction(f: &Faction, rules: &Rules) -> Vec<Problem> {
         }
     }
     for u in &f.units {
-        if u.start_count == 0 && !trained_by.contains_key(u.id.as_str()) && !made_from.contains_key(u.id.as_str()) {
+        // (What a campaign level hands over needs nothing to make it: a hero of
+        // hero survival. Its socket says so by holding its price.)
+        let handed_over = u.socket.as_ref().is_some_and(|s| s.fixed_price);
+        if u.start_count == 0 && !handed_over && !trained_by.contains_key(u.id.as_str()) && !made_from.contains_key(u.id.as_str()) {
             rep.add(
                 Kind::NotMadeAnywhere,
                 format!("{name}: no building trains {}, nothing turns into it or summons it, and none start the match", u.id),

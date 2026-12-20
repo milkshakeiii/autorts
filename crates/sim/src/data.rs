@@ -64,10 +64,11 @@ pub struct Socket {
     pub locked: bool,
     /// Its price stays as it is: matter, energy, supply and build time (for a
     /// research, its costs and time). A campaign level that hands a unit over
-    /// free holds it so until the level's won: there a higher price would buy
-    /// points and cost nothing (Henry, 2026-12-19: "we should lock in the hero
-    /// unit's cost for that level, and then probably open it up to be changed
-    /// later").
+    /// free holds it so: there a higher price would buy points and cost nothing
+    /// (Henry, 2026-12-19: "we should lock in the hero unit's cost for that
+    /// level, and then probably open it up to be changed later"). A hero of hero
+    /// survival is only ever handed over, so its price is always held, and
+    /// nothing in its team has to make it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fixed_price: bool,
 }

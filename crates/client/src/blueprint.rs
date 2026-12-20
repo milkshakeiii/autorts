@@ -2735,28 +2735,26 @@ mod tests {
         }
     }
 
-    /// Henry, 2026-12-08: socket mode. A template's sockets are filled in up to
-    /// their maximums; its rectangles, wires and start counts stay; the team
-    /// color and each unit's skin are chosen beside a preview.
     /// Henry, 2026-12-19: "we should lock in the hero unit's cost for that level,
-    /// and then probably open it up to be changed later". The level hands the
-    /// hero over free, so until it's won the hero's price stays as it is: matter,
-    /// supply and build time, each of which would buy points for nothing.
+    /// and then probably open it up to be changed later". Hero survival hands a
+    /// hero over free, so its price stays as it is: matter, energy, supply and
+    /// build time, each of which would buy points for nothing. The army's copy of
+    /// a hero is the one that opens up.
     #[test]
-    fn a_price_the_campaign_holds_cant_be_changed_until_its_level_is_won() {
+    fn a_price_the_campaign_holds_cant_be_changed() {
         use crate::campaign_screen::Campaign;
         use autorts_sim::campaign::level;
         let replays = temp_dir("held");
         let price = |e: &Editor| {
-            let u = e.faction.unit("hero").unwrap();
+            let u = e.faction.unit("hero_1").unwrap();
             (u.cost, u.supply, u.build_time)
         };
-        let hero = Node::Unit("hero".into());
-        let mut e = Editor::campaign(Box::new(Campaign::trial(&replays, level("4").unwrap())));
+        let hero = Node::Unit("hero_1".into());
+        let mut e = Editor::campaign(Box::new(Campaign::trial(&replays, level("4.1").unwrap())));
         e.all_stats = true;
-        e.select("hero");
+        e.select("hero_1");
         let was = price(&e);
-        assert_eq!(was.0.matter, 200);
+        assert_eq!((was.0.matter, was.0.energy), (200, 50));
         // By hand: a click on any of them does nothing, and says so.
         for label in ["MATTER", "ENERGY", "SUPPLY", "BUILD TIME (S)"] {
             let at = row_value(&e, label);
@@ -2778,14 +2776,17 @@ mod tests {
         e.hover(Some((at.0 + 30000, at.1)));
         e.left_up((at.0 + 30000, at.1));
         let it = e.item(&hero).unwrap();
-        let health = e.faction.unit("hero").unwrap().health;
-        assert!(health > 320.0 && it.points <= e.socket(&hero).unwrap().max.unwrap() + 0.01, "health {health}, {} points", it.points);
+        let health = e.faction.unit("hero_1").unwrap().health;
+        assert!(health > 450.0 && it.points <= e.socket(&hero).unwrap().max.unwrap() + 0.01, "health {health}, {} points", it.points);
         assert!(it.discount.min_matter.round() <= 200.0, "{:?}", it.discount);
         assert_eq!(price(&e), was);
         assert!(e.problems.is_empty(), "{:?}", e.problems);
-        // Once the level's won the price is the player's to set.
-        let mut e = Editor::campaign(Box::new(Campaign::trial(&replays, level("5").unwrap())));
+        // The army's copy of a hero is the one whose price is the player's to set.
+        let mut picked = Campaign::trial(&replays, level("5").unwrap());
+        picked.act(&crate::campaign_screen::CampaignAction::Pick("hero_1".into()));
+        let mut e = Editor::campaign(Box::new(picked));
         e.all_stats = true;
+        assert!(e.price_held(&hero, &[Seg::Key("supply".into())]), "a hero's is held for good");
         e.select("hero");
         let at = row_value(&e, "MATTER");
         click(&mut e, at);
@@ -2794,6 +2795,9 @@ mod tests {
         assert_eq!(e.faction.unit("hero").unwrap().cost.matter, 300);
     }
 
+    /// Henry, 2026-12-08: socket mode. A template's sockets are filled in up to
+    /// their maximums; its rectangles, wires and start counts stay; the team
+    /// color and each unit's skin are chosen beside a preview.
     #[test]
     fn a_templates_sockets_are_filled_in_within_their_maximums() {
         let replays = temp_dir("sockets");

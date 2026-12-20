@@ -9,6 +9,8 @@
 #   map               one of data/campaign/maps, or one of the game's maps
 #   opens             the sockets of the campaign team it opens when reached
 #   needs             the sockets that must be filled in to play it
+#   heroes            the heroes on the field (hero): sockets used only in hero
+#                     levels, never in the army, and their price is always held
 #   fixed_price       the sockets whose price (matter, energy, supply, build time)
 #                     can't be changed until the level is won: what it hands
 #                     over free, where a higher price would cost nothing
@@ -32,10 +34,10 @@
 #   squad             how many of the flier the player starts with (fliers)
 #   gates             where the squad has to fly to, in order, as tiles; each
 #                     gate reached heals the squad (fliers)
-#   hero_xp           experience for the hero's level 2; each level after costs
-#                     this much more than the last (hero)
-#   hero_damage, hero_defense   what each of the hero's levels adds (hero)
-#   ability_at        the hero's level that unlocks its ability (hero)
+#   hero_xp           experience for the heroes' level 2; each level after costs
+#                     this much more than the last (hero). The heroes share one
+#                     level: a kill by any of them counts for all
+#   hero_damage, hero_defense   what each level adds to every hero (hero)
 #   end_at            the second the level is cut off, won (the opening)
 #   [[level.guard]]   monsters standing somewhere from the start
 #   [[level.wave]]    monsters sent in: at a second, again every `repeat`
@@ -158,19 +160,21 @@ needs = ["worker", "hall", "fighter_1", "barracks", "fighter_2", "depot"]
 enemy = "mirror"
 bot = "ref0"
 
+# Level 4 is in three parts, each a fight of its own from the heroes' first level:
+# a hero is designed before each, and each part fights with all the heroes so far.
 [[level]]
-id = "4"
-name = "Last one standing"
+id = "4.1"
+name = "Last stand"
 world = "World 2"
 set = "dinosaurs"
 genre = "hero"
 map = "clearing"
-opens = ["hero"]
-needs = ["hero"]
-fixed_price = ["hero"]
-uses = ["hero"]
+opens = ["hero_1"]
+needs = ["hero_1"]
+uses = ["hero_1"]
+heroes = ["hero_1"]
 enemy = "monsters"
-hero_xp = 22
+hero_xp = 36
 hero_damage = 6
 hero_defense = 8
 
@@ -202,9 +206,97 @@ units = { spitter = 6, runner = 8 }
 at = 185
 units = { brute = 4, spitter = 4 }
 
+[[level]]
+id = "4.2"
+name = "Last stand"
+world = "World 2"
+set = "dinosaurs"
+genre = "hero"
+map = "clearing"
+opens = ["hero_2"]
+needs = ["hero_1", "hero_2"]
+uses = ["hero_1", "hero_2"]
+heroes = ["hero_1", "hero_2"]
+enemy = "monsters"
+hero_xp = 41
+hero_damage = 6
+hero_defense = 8
+
 [[level.wave]]
-at = 225
-units = { boss = 1, grub = 10 }
+at = 5
+units = { grub = 8 }
+
+[[level.wave]]
+at = 28
+units = { grub = 10, spitter = 3 }
+
+[[level.wave]]
+at = 52
+units = { runner = 14 }
+
+[[level.wave]]
+at = 80
+units = { brute = 3, grub = 10 }
+
+[[level.wave]]
+at = 110
+units = { spitter = 8, runner = 10 }
+
+[[level.wave]]
+at = 145
+units = { brute = 5, spitter = 5 }
+
+[[level.wave]]
+at = 180
+units = { boss = 1, grub = 12 }
+
+[[level]]
+id = "4.3"
+name = "Last stand"
+world = "World 2"
+set = "dinosaurs"
+genre = "hero"
+map = "clearing"
+opens = ["hero_3"]
+needs = ["hero_1", "hero_2", "hero_3"]
+uses = ["hero_1", "hero_2", "hero_3"]
+heroes = ["hero_1", "hero_2", "hero_3"]
+enemy = "monsters"
+hero_xp = 43
+hero_damage = 6
+hero_defense = 8
+
+[[level.wave]]
+at = 5
+units = { grub = 12 }
+
+[[level.wave]]
+at = 28
+units = { grub = 12, spitter = 5 }
+
+[[level.wave]]
+at = 52
+units = { runner = 18 }
+
+[[level.wave]]
+at = 80
+units = { brute = 5, grub = 12 }
+
+[[level.wave]]
+at = 110
+units = { spitter = 10, runner = 14 }
+
+[[level.wave]]
+at = 145
+units = { brute = 7, spitter = 8 }
+
+[[level.wave]]
+at = 180
+units = { boss = 1, runner = 16 }
+
+[[level.wave]]
+at = 220
+units = { boss = 2, brute = 4, grub = 16 }
 
 [[level]]
 id = "5"
@@ -213,7 +305,7 @@ world = "World 2"
 set = "dinosaurs"
 genre = "match"
 map = "crossing"
-opens = ["hero_training"]
+opens = ["hero", "hero_training"]
 needs = ["worker", "hall", "fighter_1", "barracks", "fighter_2", "depot"]
 enemy = "mirror"
 bot = "rush"
@@ -410,49 +502,49 @@ set = "robots"
 genre = "hero"
 map = "clearing"
 opens = ["hero_ability"]
-needs = ["hero"]
-uses = ["hero", "barracks", "hero_ability"]
+needs = ["hero_1", "hero_2", "hero_3"]
+uses = ["hero_1", "hero_2", "hero_3"]
+heroes = ["hero_1", "hero_2", "hero_3"]
 enemy = "monsters"
-hero_xp = 28
+hero_xp = 106
 hero_damage = 8
 hero_defense = 10
-ability_at = 3
 
 [[level.wave]]
 at = 5
-units = { grub = 8 }
+units = { grub = 16 }
 
 [[level.wave]]
 at = 28
-units = { runner = 10, spitter = 2 }
+units = { runner = 20, spitter = 6 }
 
 [[level.wave]]
 at = 52
-units = { grub = 10, spitter = 5 }
+units = { grub = 20, spitter = 10 }
 
 [[level.wave]]
 at = 80
-units = { brute = 3, runner = 8 }
+units = { brute = 7, runner = 16 }
 
 [[level.wave]]
 at = 110
-units = { runner = 10, grub = 8 }
+units = { runner = 22, grub = 16 }
 
 [[level.wave]]
 at = 140
-units = { brute = 5, spitter = 6 }
+units = { brute = 10, spitter = 12 }
 
 [[level.wave]]
 at = 175
-units = { boss = 1, runner = 12 }
+units = { boss = 2, runner = 24 }
 
 [[level.wave]]
 at = 210
-units = { brute = 6, runner = 8, spitter = 6 }
+units = { brute = 12, runner = 16, spitter = 12 }
 
 [[level.wave]]
 at = 250
-units = { boss = 2, grub = 16 }
+units = { boss = 4, grub = 30 }
 
 [[level]]
 id = "12"

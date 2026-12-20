@@ -13,7 +13,8 @@ Henry's words first, then what Claude has proposed and what's still open. Talked
 - **A small hero system.** "We need to decide if/how to implement a hero system. I'm thinking just a little fake one for the hero survival."
 - **The team grows by sockets.** Claude's pick, each level opening a socket with its own share of points; Henry: "Agreed re sockets."
 - **A hero is a hero only in hero survival.** "Hero level should not carry over, in fact it's not really a hero outside of the hero defense; it's an upgradable unit." So its levels start over each time, and in the other levels it's a unit like the rest, improved by research.
-- **The hero's cost is locked for its level.** The level hands the hero over free, so a higher cost bought points for nothing. "I guess yes, we should lock in the hero unit's cost for that level, and then probably open it up to be changed later."
+- **What's handed over free has its cost locked.** A hero level hands its heroes over free, so a higher cost bought points for nothing. "I guess yes, we should lock in the hero unit's cost for that level, and then probably open it up to be changed later." With three heroes (next) that are never paid for, theirs stays locked and the army's copy of one is the one opened up; that split is Claude's reading.
+- **Hero survival is in three parts, with a hero more each.** "perhaps the level should split into 3 parts. you design one hero before each of the parts, and by the end you're fighting with three heroes. then at the end, you pick one to add to your army, but it saves them and you get your original 3 back for level 11".
 - **A building is paid for when it's placed.** "you're supposed to pay for it when you place it."
 
 ## The levels
@@ -30,20 +31,22 @@ Two ideas hold it together:
 | 1 | World 1: amphibians | Scraps | Traditional, tiny: a worker and a base | Worker, main building, first fighter |
 | 2 | | Hold the pond | Tower defense | The tower |
 | 3 | | First local match | Traditional, small | Production building, second fighter, supply building |
-| 4 | World 2: dinosaurs | Last one standing | Hero survival | The hero (an upgradable unit after this) |
-| 5 | | The rusher | Traditional, against an early rush | Research (the hero's upgrades, bought) |
+| 4.1 | World 2: dinosaurs | Last stand | Hero survival, one hero | The first hero |
+| 4.2 | | Last stand | Hero survival, two heroes | The second hero |
+| 4.3 | | Last stand | Hero survival, three heroes | The third hero |
+| 5 | | The rusher | Traditional, against an early rush | The army's hero (one of the three, picked and copied; an upgradable unit), and research (its upgrades, bought) |
 | 6 | | Lanes | Lane autobattle: the opening's format, with the player's own units | Third fighter |
 | 7 | World 3: beetles | Skyrace | Fliers-only arcade | The flier |
 | 8 | | Ground and air | Traditional, against fliers | Air production, anti-air research |
 | 9 | | Siege | Tower defense, harder: two ways in | A second tower |
 | 10 | World 4: robots | Two bases | Traditional, with expanding | Tech building |
-| 11 | | Waves | Hero survival, harder | Hero abilities |
+| 11 | | Waves | Hero survival, harder, with the three heroes again | Hero abilities (for the army's hero) |
 | 12 | | The rival | Traditional: a full team against a rival's | Last (fourth) fighter |
 | R | Grand Arena | The final, again | The opening's autobattle, with the player's own team | - |
 
 - The prologue shows a team the player can't have, and the last level plays its format again with the one they built.
 - Genre and traditional levels alternate, so each new piece is tried alone and then in a match.
-- The team ends at 18 sockets (the draft said about 12): level 3 opens three at once, since a production building with nothing new to train isn't worth a level, and the supply building had to come from somewhere.
+- The team ends at 21 sockets (the draft said about 12): level 3 opens three at once, since a production building with nothing new to train isn't worth a level, and the supply building had to come from somewhere; and the three heroes are three more.
 - It needs many new maps; the terrain looks there are (own, moon, prehistoric, plain) could each give a world its look.
 
 ## Built so far (branch `campaign`, 2026-12-19)
@@ -63,34 +66,42 @@ All 14 levels start, play and end, and winning one opens the next one's sockets.
 **The five kinds of level.**
 - *Match.* The game as it is. The player's units are run by the tactical layer, as in any match.
 - *Towers.* Runners walk a trench from where they come in to the way out and fight nothing. One that gets out costs a life; at none it's lost. A kill pays the monster's cost in matter (times the level's `bounty`). Towers go on the high ground along the trench and never in it, so the way can't be walled shut. The player has a hall and workers, and no bot.
-- *Hero.* The hero alone, ordered by hand (right click, and MOVE, ATTACK, STOP, HOLD and its abilities on the card). Waves come from the map's edges. Experience is the cost of what dies; a level costs `hero_xp` times the level it's leaving, adds damage and defense, and heals it. Lost when it dies.
+- *Hero.* The level's heroes and nothing else, ordered by hand (right click, and MOVE, ATTACK, STOP, HOLD and their abilities on the card); all are selected at the start. Waves come from the map's edges and each monster goes for the hero nearest it. The heroes share one level: experience is the cost of what dies, whoever killed it; a level costs `hero_xp` times the level it's leaving, adds damage and defense to every hero, and heals those still up. A hero that falls is gone for that fight. Lost when the last falls.
 - *Fliers.* A squad of the flier, by hand, through gates in order, past guards and with wasps after it. Each gate heals the squad. Won at the last gate, lost with none left.
 - *Lanes.* No workers: matter comes in by itself, the buildings that train stand beside the hall, and whatever's trained walks at the other base. In the opening the teleport cuts it off after two and a half minutes, however it's going.
 - In all but a match the whole field shows, with no fog. A level's numbers are along the top: wave, time to the next, lives, the hero's level and experience, gates, time left.
 
-**The team's sockets, by the level that opens them.** 1: worker, hall, fighter. 2: tower. 3: barracks, second fighter, depot. 4: hero. 5: hero training (research). 6: third fighter. 7: flier. 8: aerie, air weapons (research). 9: second tower. 10: tech building, weapons (research). 11: hero ability (research). 12: last fighter. A socket opens empty and is filled in with FILL IN in the army-building screen, which gives it what `team.toml` says it starts from; a level can't be played until the sockets it needs are filled. Sockets no level has opened yet show as LOCKED there.
+**The team's sockets, by the level that opens them.** 1: worker, hall, fighter. 2: tower. 3: barracks, second fighter, depot. 4.1, 4.2, 4.3: the first, second and third hero. 5: the army's hero, hero training (research). 6: third fighter. 7: flier. 8: aerie, air weapons (research). 9: second tower. 10: tech building, weapons (research). 11: hero ability (research). 12: last fighter. A socket opens empty and is filled in with FILL IN in the army-building screen, which gives it what `team.toml` says it starts from; a level can't be played until the sockets it needs are filled. Sockets no level has opened yet show as LOCKED there.
+
+**The three heroes and the army's.** The heroes are sockets of their own (`hero_1`, `hero_2`, `hero_3`): nothing trains them, they're left out of every level but hero survival, and their price is always held (200 matter, 50 energy, 3 supply, 30 s). They start as a bullfrog that fights up close and has Frenzy, an axolotl that shoots at ground and air, and a salamander whose flame splashes; a hero's abilities are its own from the start. Once the third part is won the campaign screen shows the three by name under ARMY HERO. Picking one copies it into the army's hero socket: body, attacks, abilities and price, with the army's own name, wires and socket. The copy's price is the player's to change, it's trained at the barracks, and its abilities wait on the HERO ABILITY research that level 11 opens. The three stay as designed, and level 11 plays them again. Emptying the army's hero socket brings the pick back.
 
 **Who's across the field.** Levels 3, 5 and 8 are against the locals' copy of the campaign team as far as it's open (level 8's cut to fliers and towers), played by bots ref0, rush and v2. Levels 10 and 12 are against the teams legion and titans from `data/teams`, played by v3 and v4. Level 1's monsters only stand guard. Every enemy is redrawn as its world's creatures, each unit keeping its size.
 
 **How each was tried.** There are tests for all of this (`cargo test --release -p autorts-sim campaign`, `-p autorts-client campaign`, and `-p autorts-bot the_matches -- --ignored` for the matches, which take a minute).
 - Matches: bot v4 playing the team someone reaching the level would have wins all five, in 5 to 9 minutes.
 - Towers: someone who buys a tower at the next of ten spots whenever there's the matter wins level 2 with 18 of 20 lives and level 9 with 7. With no towers both are lost.
-- Hero: a hero as it starts out that only stands and fights falls about 200 seconds into level 4's 255 and 158 into level 11's 290. Each is set one notch past where standing still wins, so moving, and in level 11 the ability, should be enough. Nobody has tried that by hand.
+- Hero: tried over five seeds each. Heroes as they start out that only stand and fight fall about 205 seconds into part one's 215, 165 to 205 into part two's 210 (one seed of the five wins it), 195 to 250 into part three's 260, and about 200 into level 11's 290. Heroes built up to their sockets' 90 points (health and damage raised together, which is one way to spend them and not the best) and standing just the same win parts one and two every time, win part three in three seeds of five, and fall in level 11 in four of five, about 240 seconds in. So what's designed decides the early parts, and the last two want the heroes moved as well. Nobody has played any of it by hand.
 - Fliers: a squad sent at each gate in turn gets through with 5 of 6.
 - Lanes: someone who trains one of everything whenever the queue is empty wins levels 6 and R; someone who trains nothing loses.
 
 **Claude's choices, to look over.**
 - Sockets open empty, as the army-building screen's own bases do ("I want the default to be an empty slate"), so each new level starts with a visit to the team.
 - Locked sockets show in the army-building screen by name, so what's coming is known.
-- The hero's levels are the level file's (so much damage and defense a level), not a research the player designs.
-- A level heals the hero; there's no health stat for research yet.
-- In matches the tactical layer still runs the player's units; only the hero and the fliers are by hand.
+- The heroes' levels are the level file's (so much damage and defense a level), not a research the player designs.
+- A level heals the heroes; there's no health stat for research yet.
+- The three parts are three fights, each started fresh with the heroes at level 1, and not one long fight with pauses.
+- One level for all the heroes and not one each, so a hero kept at the back isn't left behind.
+- A hero that falls stays down until the fight's over.
+- The three starting heroes and their sprites are placeholders, picked so the three differ: up close, ranged, splash.
+- The army's copy keeps the army socket's name ("Army hero"), and its abilities are bought with the research where the heroes have theirs free.
+- The first design had the hero's ability come with its third level in level 11. With abilities the heroes' own from the start, that's gone.
+- In matches the tactical layer still runs the player's units; only the heroes and the fliers are by hand.
 - The socket maximums and what each socket starts from are estimates. The tower's had to be 140, about a sunken colony's worth, for a tower worth building to fit.
 
 **What building it turned up.** Three kinds of thing, kept apart.
 
 *Rules of the game, changed after Henry said how:*
-- **What's handed over free has its price held.** A socket's maximum counts what a unit is worth against its price: points fall as matter, energy, supply or build time go up. The hero's level and the fliers' hand the unit over free, so a hero priced at 2000 matter could be as strong as its stats went and still fit. Now a level names the sockets whose price it holds (`fixed_price` in the level file; a socket's `fixed_price` in the team). Until the level is won the price stays what the team's outline gives it, and the army-building screen shows it LOCKED and says PRICE LOCKED. A stat that would raise the minimum cost past the held one stops there too. Level 4 holds the hero's (200 matter, 3 supply, 30 s) and level 7 the flier's (90 matter, 2 supply, 20 s); winning the level opens it. Supply and build time are held with the cost, which is Claude's reading of "cost": each buys points and neither is paid in those levels. The flier got the same lock in place of the squad budget first offered: with a budget the cheapest flier is always the best buy, and supply and build time stayed free.
+- **What's handed over free has its price held.** A socket's maximum counts what a unit is worth against its price: points fall as matter, energy, supply or build time go up. The hero's level and the fliers' hand the unit over free, so a hero priced at 2000 matter could be as strong as its stats went and still fit. Now a level names the sockets whose price it holds (`fixed_price` in the level file; a socket's `fixed_price` in the team). While it's held the price stays what the team's outline gives it, and the army-building screen shows it LOCKED and says PRICE LOCKED. A stat that would raise the minimum cost past the held one stops there too. Level 7 holds the flier's (90 matter, 2 supply, 20 s) until it's won. The three heroes are never paid for, so theirs (200 matter, 50 energy, 3 supply, 30 s) is held for good, and a unit so held needs nothing in the team to make it. The 50 energy is there because an ability's worth sets the least energy its unit may cost: with none in the held price a hero could have no ability. Supply and build time are held with the cost, which is Claude's reading of "cost": each buys points and neither is paid in those levels. The flier got the same lock in place of the squad budget first offered: with a budget the cheapest flier is always the best buy, and supply and build time stayed free.
 - **A building can't be ordered without the money.** The cost is promised when a building is placed and shows as spent from then; it's taken when the worker puts it down. The card and every bot asked `check_build` before ordering, so nobody playing could order what they couldn't pay for. But `order_build` itself didn't look, and a caller that skipped the question (a test's stand-in player did) sent a worker to wait 30 seconds and give up. Now `order_build` refuses. The five bot matches play out tick for tick as before.
 
 *A rule of the game, left as it is and worked round:*
@@ -103,9 +114,9 @@ All 14 levels start, play and end, and winning one opens the next one's sockets.
 - **AUTOMATE with nobody to hand over to.** Where a script sends the enemy in, the player's side has no bot, and the button marked a building AUTO and did nothing. It's hidden there.
 
 *Still open:*
-- **The second hero level holds nothing.** By level 11 the hero's price is the player's, so there a dear hero is strong for nothing again.
-- **A locked socket still counts.** What a socket starts with is held to its maximum even while it's locked, as with any empty socket. So at level 4 the hero stops growing at about twice its starting worth, with HERO TRAINING IS AT ITS SOCKET'S MAXIMUM, 15 POINTS, while hero training is two levels from opening.
-- **The levels are set to the starting designs.** The starting hero uses 8 of its 90 points. One built up as far as the screen allows is about twice as strong, and level 4 was set so the starting one almost lasts.
+- **A locked socket still counts.** What a socket starts with is held to its maximum even while it's locked, as with any empty socket. With one hero this stopped it growing at about twice its starting worth (HERO TRAINING IS AT ITS SOCKET'S MAXIMUM, while hero training was two levels from opening). The three heroes aren't what hero training improves, so they reach their full 90 points; the rule is the same, and could bite elsewhere.
+- **How much the design should decide.** The starting heroes use 31, 43 and 48 of their 90 points. As set, built-up heroes win the first two parts without being touched. Whether that's right, or every part should need the heroes moved, hasn't been decided.
+- **A hero is never paid for.** In the army a strong hero costs more; in hero survival nothing weighs a hero but its socket's 90 points.
 
 **Not built.**
 - The story: the teleport, the worlds as places, anything said between levels.

@@ -120,6 +120,10 @@ pub struct Level {
     /// hands over free.
     #[serde(default)]
     pub fixed_price: Vec<String>,
+    /// The heroes on the field, in hero survival. A socket named here by any level
+    /// is a hero's: in play only in hero levels, and its price always held.
+    #[serde(default)]
+    pub heroes: Vec<String>,
     #[serde(default)]
     pub uses: Vec<String>,
     #[serde(default)]
@@ -157,8 +161,6 @@ pub struct Level {
     pub hero_damage: f64,
     #[serde(default)]
     pub hero_defense: f64,
-    #[serde(default)]
-    pub ability_at: u32,
     #[serde(default)]
     pub end_at: Option<f64>,
     #[serde(default, rename = "guard")]
@@ -296,13 +298,24 @@ pub fn base_team() -> Faction {
     f
 }
 
-/// Opens the sockets of the levels reached, and holds the price of what a level
-/// not yet won hands over free (Henry, 2026-12-19: "we should lock in the hero
-/// unit's cost for that level, and then probably open it up to be changed
-/// later"). Returns the names of those newly opened.
+/// The heroes' sockets: those some level names among its `heroes`. They're in
+/// play only in hero survival, which hands them over free.
+pub fn hero_sockets() -> BTreeSet<&'static str> {
+    levels().iter().flat_map(|l| l.heroes.iter().map(String::as_str)).collect()
+}
+
+/// The socket of the army's hero: the one a hero is copied into (`pick_hero`).
+pub const ARMY_HERO: &str = "hero";
+
+/// Opens the sockets of the levels reached, and holds the price of what's handed
+/// over free: a hero's always, and what a level not yet won names (Henry,
+/// 2026-12-19: "we should lock in the hero unit's cost for that level, and then
+/// probably open it up to be changed later"; the army's copy of a hero is the one
+/// that opens up). Returns the names of those newly opened.
 pub fn open_sockets(team: &mut Faction, progress: &Progress) -> Vec<String> {
     let open: BTreeSet<&str> = levels().iter().enumerate().filter(|(i, _)| progress.reached(*i)).flat_map(|(_, l)| l.opens.iter().map(String::as_str)).collect();
-    let held: BTreeSet<&str> = levels().iter().filter(|l| !progress.has_won(&l.id)).flat_map(|l| l.fixed_price.iter().map(String::as_str)).collect();
+    let mut held: BTreeSet<&str> = levels().iter().filter(|l| !progress.has_won(&l.id)).flat_map(|l| l.fixed_price.iter().map(String::as_str)).collect();
+    held.extend(hero_sockets());
     let mut news = Vec::new();
     each_socket(team, |id, s| {
         if s.locked && open.contains(id) {
@@ -341,6 +354,74 @@ pub fn sample_team(level_id: &str) -> Faction {
     f
 }
 
+/// Adds to a team saved earlier the unit sockets the outline has gained since,
+/// locked until `open_sockets` opens them.
+pub fn adopt_new_sockets(team: &mut Faction) {
+    for u in base_team().units {
+        if !team.units.iter().any(|x| x.id == u.id) {
+            team.units.push(u);
+        }
+    }
+}
+
+/// The heroes that can be copied into the army's hero now: those filled in, if
+/// the army's hero is open. In the order of the team's file.
+pub fn heroes_to_pick(team: &Faction) -> Vec<String> {
+    let open = |id: &str, filled: bool| team.units.iter().find(|u| u.id == id).and_then(|u| u.socket.as_ref()).is_some_and(|s| !s.locked && (!filled || !s.empty));
+    if !open(ARMY_HERO, false) {
+        return Vec::new();
+    }
+    let heroes = hero_sockets();
+    team.units.iter().filter(|u| heroes.contains(u.id.as_str()) && open(&u.id, true)).map(|u| u.id.clone()).collect()
+}
+
+/// Makes the army's hero a copy of one of the heroes (Henry, 2026-12-19: "then at
+/// the end, you pick one to add to your army, but it saves them"): its body, its
+/// attacks, its looks and its price, under the army socket's own name. Its
+/// abilities come too, each waiting on the research that unlocks the army hero's
+/// (in the army they're bought); one with none keeps the ability the army's socket
+/// starts with. The hero itself stays as it is. The team is priced again after:
+/// what the copy makes worth more than its socket allows costs more (the research
+/// that improves it, say).
+pub fn pick_hero(team: &mut Faction, from: &str) -> Result<(), String> {
+    if !heroes_to_pick(team).iter().any(|h| h == from) {
+        return Err("LOCKED".into());
+    }
+    let needs = templates::needs(team, &crate::edit::Node::Unit(ARMY_HERO.into()));
+    if !needs.is_empty() {
+        let names: Vec<String> = needs.iter().map(|n| socket_name(team, crate::edit::node_id(n)).to_uppercase()).collect();
+        return Err(format!("EMPTY: {}", names.join(", ")));
+    }
+    let src = team.units.iter().find(|u| u.id == from).ok_or("no such hero")?.clone();
+    let at = team.units.iter().position(|u| u.id == ARMY_HERO).ok_or("the team has no army hero")?;
+    let dst = team.units[at].clone();
+    let research = dst.abilities.iter().find_map(|a| a.research().map(str::to_string));
+    let mut u = src;
+    u.id = dst.id.clone();
+    u.name = dst.name.clone();
+    u.start_count = dst.start_count;
+    u.requires = dst.requires.clone();
+    u.socket = dst.socket.clone().map(|mut s| {
+        s.empty = false;
+        s
+    });
+    if u.abilities.is_empty() {
+        u.abilities = dst.abilities.clone();
+    } else if let Some(r) = research {
+        // (Through the unit's text: every kind of ability takes a research.)
+        let mut v = toml::Value::try_from(&u).map_err(|e| e.to_string())?;
+        if let Some(abs) = v.get_mut("ability").and_then(toml::Value::as_array_mut) {
+            for a in abs.iter_mut().filter_map(toml::Value::as_table_mut) {
+                a.insert("research".into(), toml::Value::String(r.clone()));
+            }
+        }
+        u = v.try_into().map_err(|e: toml::de::Error| e.to_string())?;
+    }
+    team.units[at] = u;
+    templates::fit(team, &Levers::standard(), &rules());
+    Ok(())
+}
+
 /// The sockets a level needs filled in that aren't, by name.
 pub fn missing(level: &Level, team: &Faction) -> Vec<String> {
     let mut f = team.clone();
@@ -360,8 +441,10 @@ pub fn team_for(level: &Level, team: &Faction) -> Result<Faction, String> {
         return Err(format!("FILL IN {}", missing.join(", ").to_uppercase()));
     }
     let mut f = team.clone();
+    let heroes = hero_sockets();
     each_socket(&mut f, |id, s| {
-        if s.locked || (!level.uses.is_empty() && !level.uses.iter().any(|u| u == id)) {
+        // (A hero is on the field only in hero survival: the army has its copy.)
+        if s.locked || (!level.uses.is_empty() && !level.uses.iter().any(|u| u == id)) || (level.genre != Genre::Hero && heroes.contains(id)) {
             s.empty = true;
         }
     });
@@ -478,9 +561,10 @@ pub struct Script {
     runners: BTreeMap<u32, (usize, usize)>,
     /// Guards: left where they stand.
     guards: BTreeSet<u32>,
-    /// The hero's unit, in hero survival.
-    pub hero: Option<u32>,
-    /// The hero's level, from 1, and its experience into it.
+    /// The heroes' units, in hero survival, as they started (one that's fallen is
+    /// still listed).
+    pub heroes: Vec<u32>,
+    /// The heroes' level, from 1, and their experience into it: they share one.
     pub hero_level: u32,
     pub xp: u32,
     /// Gates passed.
@@ -561,15 +645,23 @@ pub fn start(level: &Level, team: &Faction, seed: u64) -> Result<Run, String> {
             guards.insert(g.spawn_unit(FOE, k, Pos::tile_center(gd.at[0] + i % 3, gd.at[1] + i / 3)));
         }
     }
-    let mut hero = None;
+    let mut heroes = Vec::new();
     match level.genre {
         Genre::Hero => {
-            let k = unit(&g, 0, "hero")?;
-            hero = Some(g.spawn_unit(ME, k, g.start_middle(ME)));
-            // Its levels are levels of a research of its own (Henry: "just a
-            // little fake one for the hero survival").
-            g.combat_kinds[k].research.push(("hero_level".into(), Stat::Damage, level.hero_damage));
-            g.combat_kinds[k].research.push(("hero_level".into(), Stat::Defense, level.hero_defense));
+            if level.heroes.is_empty() {
+                return Err(format!("level {}: a hero level names its heroes", level.id));
+            }
+            let at = g.start_middle(ME);
+            let n = level.heroes.len() as i32;
+            for (i, id) in level.heroes.iter().enumerate() {
+                let k = unit(&g, 0, id)?;
+                // Side by side, two tiles apart.
+                heroes.push(g.spawn_unit(ME, k, Pos::new(at.x + (2 * i as i32 - (n - 1)) * TILE, at.y)));
+                // Their levels are levels of a research of their own (Henry: "just
+                // a little fake one for the hero survival"), and they share it.
+                g.combat_kinds[k].research.push(("hero_level".into(), Stat::Damage, level.hero_damage));
+                g.combat_kinds[k].research.push(("hero_level".into(), Stat::Defense, level.hero_defense));
+            }
         }
         Genre::Fliers => {
             let k = unit(&g, 0, "flier")?;
@@ -647,7 +739,7 @@ pub fn start(level: &Level, team: &Faction, seed: u64) -> Result<Run, String> {
         lives: level.lives,
         runners: BTreeMap::new(),
         guards,
-        hero,
+        heroes,
         hero_level: 1,
         xp: 0,
         gate: 0,
@@ -666,7 +758,12 @@ impl Script {
         self.outcome
     }
 
-    /// The experience the hero's next level costs.
+    /// The heroes still standing.
+    pub fn heroes_alive(&self, g: &Game) -> Vec<u32> {
+        self.heroes.iter().copied().filter(|&h| g.world.unit(h).is_some()).collect()
+    }
+
+    /// The experience the heroes' next level costs.
     pub fn next_level_at(&self) -> u32 {
         self.level.hero_xp.max(1) * self.hero_level
     }
@@ -676,12 +773,10 @@ impl Script {
         self.arrivals.is_empty() && self.next.iter().all(|&n| n == u64::MAX)
     }
 
-    /// Where the enemy's waves are headed in hero survival and the fliers' level:
-    /// the hero, or the middle of the squad.
+    /// Where the enemy's waves head as they come in, in hero survival and the fliers'
+    /// level: the middle of the heroes, or of the squad. (In hero survival each then
+    /// goes for the hero nearest it.)
     fn focus(&self, g: &Game) -> Option<Pos> {
-        if let Some(h) = self.hero {
-            return g.world.unit(h).map(|u| u.pos);
-        }
         let mine: Vec<Pos> = g.world.units.iter().filter(|u| u.owner == ME).map(|u| u.pos).collect();
         let n = mine.len() as i64;
         (n > 0).then(|| Pos::new((mine.iter().map(|p| p.x as i64).sum::<i64>() / n) as i32, (mine.iter().map(|p| p.y as i64).sum::<i64>() / n) as i32))
@@ -742,18 +837,18 @@ impl Script {
                 _ => {}
             }
         }
-        if let Some(h) = self.hero.filter(|&h| g.world.unit(h).is_some()) {
+        let alive = self.heroes_alive(g);
+        if !alive.is_empty() {
             while self.xp >= self.next_level_at() {
                 self.xp -= self.next_level_at();
                 self.hero_level += 1;
                 g.players[0].research.insert("hero_level".into(), self.hero_level - 1);
-                if self.level.ability_at > 0 && self.hero_level >= self.level.ability_at {
-                    g.players[0].research.insert("hero_ability".into(), 1);
-                }
-                // A level heals it.
-                let full = g.world.unit(h).map(|u| g.max_hp(u.kind));
-                if let (Some(full), Some(f)) = (full, g.fighters.get_mut(&h)) {
-                    f.hp = full;
+                // A level heals them.
+                for &h in &alive {
+                    let full = g.world.unit(h).map(|u| g.max_hp(u.kind));
+                    if let (Some(full), Some(f)) = (full, g.fighters.get_mut(&h)) {
+                        f.hp = full;
+                    }
                 }
             }
         }
@@ -837,18 +932,29 @@ impl Script {
                     }
                 }
                 Genre::Hero | Genre::Fliers => {
-                    // Whatever has nothing to fight goes after the hero, or the
-                    // squad, where it is now. Guards stay where they stand.
-                    if let Some(at) = focus {
-                        let again = t.is_multiple_of(48);
-                        let ids: Vec<u32> = g
-                            .world
-                            .units
-                            .iter()
-                            .filter(|u| u.owner == FOE && !self.guards.contains(&u.id))
-                            .filter(|u| g.fighter(u.id).is_some_and(|f| f.order == Order::Idle || (again && f.target.is_none())))
-                            .map(|u| u.id)
-                            .collect();
+                    // Whatever has nothing to fight goes after the squad, where it is
+                    // now, or the hero nearest it. Guards stay where they stand.
+                    let again = t.is_multiple_of(48);
+                    let free: Vec<(u32, Pos)> = g
+                        .world
+                        .units
+                        .iter()
+                        .filter(|u| u.owner == FOE && !self.guards.contains(&u.id))
+                        .filter(|u| g.fighter(u.id).is_some_and(|f| f.order == Order::Idle || (again && f.target.is_none())))
+                        .map(|u| (u.id, u.pos))
+                        .collect();
+                    let heroes: Vec<(u32, Pos)> = alive.iter().filter_map(|&h| g.world.unit(h).map(|u| (h, u.pos))).collect();
+                    if genre == Genre::Hero {
+                        // (Of two heroes as near, the one that started first in the
+                        // level's list: the player's own order, not a side of the map.)
+                        for &(h, at) in &heroes {
+                            let ids: Vec<u32> = free.iter().filter(|(_, p)| heroes.iter().min_by_key(|(_, q)| p.dist(*q)).is_some_and(|n| n.0 == h)).map(|f| f.0).collect();
+                            if !ids.is_empty() {
+                                g.order_attack_move(&ids, at);
+                            }
+                        }
+                    } else if let Some(at) = focus {
+                        let ids: Vec<u32> = free.iter().map(|f| f.0).collect();
                         if !ids.is_empty() {
                             g.order_attack_move(&ids, at);
                         }
@@ -877,7 +983,7 @@ impl Script {
         self.outcome = match genre {
             Genre::Towers if self.lives == 0 => Some(false),
             Genre::Towers if self.waves_done() && !foes => Some(true),
-            Genre::Hero if self.hero.is_none_or(|h| g.world.unit(h).is_none()) => Some(false),
+            Genre::Hero if self.heroes_alive(g).is_empty() => Some(false),
             Genre::Hero if self.waves_done() && !foes => Some(true),
             Genre::Fliers if !mine => Some(false),
             Genre::Fliers if !self.level.gates.is_empty() && self.gate >= self.level.gates.len() => Some(true),
@@ -934,26 +1040,102 @@ mod tests {
     use crate::map::{Map, Tile};
 
     /// Henry, 2026-12-19: "we should lock in the hero unit's cost for that level,
-    /// and then probably open it up to be changed later". The hero's level and the
-    /// fliers' hand the unit over free, so its price is held until that level is
-    /// won, at what the outline gives it.
+    /// and then probably open it up to be changed later". Hero survival and the
+    /// fliers' level hand their units over free, so their price is held at what the
+    /// outline gives it: a hero's always (it's never paid for), the flier's until its
+    /// level is won. The army's copy of a hero is the one whose price is the player's.
     #[test]
-    fn what_a_level_hands_over_free_has_its_price_held_until_the_level_is_won() {
+    fn what_a_level_hands_over_free_has_its_price_held() {
         let held = |at: &str, id: &str| sample_team(at).units.iter().find(|u| u.id == id).unwrap().socket.as_ref().unwrap().fixed_price;
-        assert!(held("3", "hero") && held("4", "hero") && !held("5", "hero"), "from before it opens until its level is won");
+        for hero in ["hero_1", "hero_2", "hero_3"] {
+            assert!(held("4.1", hero) && held("5", hero) && held("11", hero) && held("r", hero), "{hero}");
+        }
+        assert!(!held("5", ARMY_HERO) && !held("11", ARMY_HERO));
         assert!(held("7", "flier") && !held("8", "flier"));
-        assert!(!held("4", "worker") && !held("7", "hero"));
+        assert!(!held("4.1", "worker"));
         // The price held is the outline's: pricing the team raised nothing.
         let price = |f: &Faction, id: &str| {
             let u = f.units.iter().find(|u| u.id == id).unwrap();
             (u.cost, u.supply, u.build_time)
         };
         let base = base_team();
-        assert_eq!(price(&sample_team("4"), "hero"), price(&base, "hero"));
-        assert_eq!(price(&sample_team("7"), "flier"), price(&base, "flier"));
+        for id in ["hero_1", "hero_2", "hero_3", "flier"] {
+            assert_eq!(price(&sample_team("11"), id), price(&base, id), "{id}");
+        }
         // And it's kept in the team's file, so the army-building screen knows.
-        let saved = Faction::parse(&sample_team("4").to_toml()).unwrap();
-        assert!(saved.units.iter().find(|u| u.id == "hero").unwrap().socket.as_ref().unwrap().fixed_price);
+        let saved = Faction::parse(&sample_team("4.1").to_toml()).unwrap();
+        assert!(saved.units.iter().find(|u| u.id == "hero_1").unwrap().socket.as_ref().unwrap().fixed_price);
+    }
+
+    /// Henry, 2026-12-19: "perhaps the level should split into 3 parts. you design
+    /// one hero before each of the parts, and by the end you're fighting with three
+    /// heroes."
+    #[test]
+    fn the_first_hero_level_is_in_three_parts_each_with_a_hero_more() {
+        for (id, heroes) in [("4.1", 1), ("4.2", 2), ("4.3", 3), ("11", 3)] {
+            let l = level(id).unwrap();
+            assert_eq!(l.genre, Genre::Hero);
+            assert_eq!(l.heroes.len(), heroes, "level {id}");
+            let r = run(id);
+            let mine: Vec<usize> = r.game.world.units.iter().filter(|u| u.owner == ME).map(|u| u.kind).collect();
+            assert_eq!(mine, l.heroes.iter().map(|h| r.game.unit_kind_index(0, h).unwrap()).collect::<Vec<_>>(), "level {id}: its heroes and nothing else");
+            assert_eq!(r.script.heroes.len(), heroes);
+        }
+        // Each part opens the hero designed before it, and can't start without it.
+        let mut team = sample_team("4.1");
+        assert!(missing(level("4.1").unwrap(), &team).is_empty());
+        open_sockets(&mut team, &Progress { won: ["p", "1", "2", "3", "4.1"].map(String::from).to_vec() });
+        assert_eq!(missing(level("4.2").unwrap(), &team), ["Second hero"]);
+    }
+
+    /// "then at the end, you pick one to add to your army, but it saves them and you
+    /// get your original 3 back for level 11" (Henry, 2026-12-19).
+    #[test]
+    fn a_hero_is_picked_for_the_army_and_the_three_stay_as_they_are() {
+        let unit = |f: &Faction, id: &str| f.units.iter().find(|u| u.id == id).unwrap().clone();
+        // Not before the army's hero is open.
+        let mut early = sample_team("4.3");
+        assert!(heroes_to_pick(&early).is_empty());
+        assert!(pick_hero(&mut early, "hero_2").is_err());
+        let mut team = sample_team("5");
+        assert_eq!(heroes_to_pick(&team), ["hero_1", "hero_2", "hero_3"]);
+        let before = team.clone();
+        pick_hero(&mut team, "hero_2").unwrap();
+        let (army, second) = (unit(&team, ARMY_HERO), unit(&team, "hero_2"));
+        let same = |a: &dyn std::fmt::Debug, b: &dyn std::fmt::Debug| format!("{a:?}") == format!("{b:?}");
+        assert!(same(&second, &unit(&before, "hero_2")), "the hero itself is as it was");
+        assert!(same(&(&army.sprite, army.health, &army.attacks), &(&second.sprite, second.health, &second.attacks)), "{army:?}");
+        assert_eq!(army.name, "Army hero");
+        let socket = army.socket.as_ref().unwrap();
+        assert!(!socket.empty && !socket.locked && !socket.fixed_price, "its price is the player's now");
+        assert!(team.buildings.iter().any(|b| b.id == "barracks" && b.trains.iter().any(|t| t == ARMY_HERO)));
+        // The second hero has no ability, so the army's keeps the one its socket starts with.
+        assert!(same(&army.abilities, &unit(&before, ARMY_HERO).abilities));
+        // The first hero's ability comes with it, bought in the army.
+        pick_hero(&mut team, "hero_1").unwrap();
+        let army = unit(&team, ARMY_HERO);
+        assert_eq!(army.abilities.len(), 1);
+        assert_eq!(army.abilities[0].research(), Some("hero_ability"));
+        assert_eq!(unit(&team, "hero_1").abilities[0].research(), None, "a hero has its ability from the start");
+        // Nothing's left over its socket's maximum.
+        let rep = crate::points::report(&Levers::standard(), &team, &rules());
+        assert!(templates::over(&team, &rep).is_empty(), "{:?}", templates::over(&team, &rep));
+        // The army plays without the three; hero survival plays with them and not the army's.
+        let army_plays = team_for(level("5").unwrap(), &team).unwrap();
+        assert!(army_plays.units.iter().any(|u| u.id == ARMY_HERO) && !army_plays.units.iter().any(|u| u.id.starts_with("hero_")));
+        let heroes_play = team_for(level("11").unwrap(), &sample_team("11")).unwrap();
+        assert_eq!(heroes_play.units.iter().map(|u| u.id.as_str()).collect::<Vec<_>>(), ["hero_1", "hero_2", "hero_3"]);
+    }
+
+    #[test]
+    fn a_team_saved_before_the_heroes_gets_their_sockets() {
+        let mut old = base_team();
+        old.units.retain(|u| !u.id.starts_with("hero_"));
+        adopt_new_sockets(&mut old);
+        for id in ["hero_1", "hero_2", "hero_3"] {
+            assert!(old.units.iter().find(|u| u.id == id).unwrap().socket.as_ref().unwrap().locked);
+        }
+        assert_eq!(old.units.len(), base_team().units.len());
     }
 
     fn run(id: &str) -> Run {
@@ -981,8 +1163,9 @@ mod tests {
     #[test]
     fn the_levels_read_and_name_only_what_there_is() {
         let ls = levels();
-        assert_eq!(ls.len(), 14);
-        assert_eq!((ls[0].id.as_str(), ls[13].id.as_str()), ("p", "r"));
+        // (Level 4 is three: 4.1, 4.2 and 4.3.)
+        assert_eq!(ls.len(), 16);
+        assert_eq!((ls[0].id.as_str(), ls[15].id.as_str()), ("p", "r"));
         let mut base = base_team();
         let mut ids = BTreeSet::new();
         each_socket(&mut base, |id, s| {
@@ -991,8 +1174,13 @@ mod tests {
         });
         let mut opened = BTreeSet::new();
         for l in ls {
-            for id in l.opens.iter().chain(&l.needs).chain(&l.uses).chain(&l.enemy_uses) {
+            for id in l.opens.iter().chain(&l.needs).chain(&l.uses).chain(&l.enemy_uses).chain(&l.heroes).chain(&l.fixed_price) {
                 assert!(ids.contains(id), "level {}: no socket called {id}", l.id);
+            }
+            // A hero level names its heroes, and plays with them and nothing else.
+            assert_eq!(l.genre == Genre::Hero, !l.heroes.is_empty(), "level {}", l.id);
+            if l.genre == Genre::Hero {
+                assert_eq!((&l.uses, &l.needs), (&l.heroes, &l.heroes), "level {}", l.id);
             }
             for id in &l.opens {
                 assert!(opened.insert(id.clone()), "{id} is opened twice");
@@ -1025,7 +1213,7 @@ mod tests {
             let r = start(l, &sample_team(id), 1).unwrap();
             (r.game.world.map.count(Tile::Start(ME)), r.game.world.map.count(Tile::Start(FOE)))
         };
-        assert_eq!(starts("4"), (0, 0), "a hero alone");
+        assert_eq!(starts("4.1"), (0, 0), "a hero alone");
         assert_eq!(starts("7"), (0, 0), "a squad alone");
         assert_eq!(starts("2"), (12, 0), "a hall, and runners from a corner");
         assert_eq!(starts("3"), (12, 12), "two bases");
@@ -1170,24 +1358,46 @@ mod tests {
         ("tower_2", 23, 29),
     ];
 
-    /// How far a hero gets that only stands and fights, for each of a few costs of a
-    /// level and bonuses a level gives.
+    /// The same standing heroes, built up as far as their sockets let them be.
+    #[test]
+    #[ignore]
+    fn probe_hero_built_up() {
+        for (id, costs) in [("4.1", vec![36]), ("4.2", vec![41]), ("4.3", vec![43]), ("11", vec![100, 106, 112])] {
+            let team = built_up(id, id == "4.1");
+            for xp in costs {
+                let mut l = level(id).unwrap().clone();
+                l.hero_xp = xp;
+                let mut out = Vec::new();
+                for seed in [7, 1, 2, 3, 4] {
+                    let mut r = start(&l, &team, seed).unwrap();
+                    let won = play(&mut r, 900, |_| {});
+                    out.push(format!("{won:?} at {} s, level {}, {} left", r.game.world.tick / 24, r.script.hero_level, r.script.heroes_alive(&r.game).len()));
+                }
+                println!("level {id}, xp {xp}, built up: {}", out.join(" | "));
+            }
+        }
+    }
+
+    /// How far heroes get that only stand and fight, for each of a few costs of a
+    /// level.
     #[test]
     #[ignore]
     fn probe_hero() {
-        for (id, costs, bonuses) in [("4", [21, 22, 25], [(5.0, 6.0), (6.0, 8.0)]), ("11", [26, 28, 30], [(6.0, 8.0), (8.0, 10.0)])] {
+        let only: Option<String> = std::env::var("HERO_LEVEL").ok();
+        for (id, costs) in [("4.1", vec![32, 36, 40]), ("4.2", vec![38, 41, 44]), ("4.3", vec![40, 43, 46]), ("11", vec![100, 106, 112])] {
+            if only.as_deref().is_some_and(|o| o != id) {
+                continue;
+            }
             for xp in costs {
-                for (damage, defense) in bonuses {
-                    let mut l = level(id).unwrap().clone();
-                    (l.hero_xp, l.hero_damage, l.hero_defense) = (xp, damage, defense);
-                    let mut out = Vec::new();
-                    for seed in [1, 2, 3] {
-                        let mut r = start(&l, &sample_team(id), seed).unwrap();
-                        let won = play(&mut r, 900, |_| {});
-                        out.push(format!("{won:?} at {} s, level {}", r.game.world.tick / 24, r.script.hero_level));
-                    }
-                    println!("level {id}, xp {xp}, +{damage} damage, +{defense} defense: {}", out.join(" | "));
+                let mut l = level(id).unwrap().clone();
+                l.hero_xp = xp;
+                let mut out = Vec::new();
+                for seed in [7, 1, 2, 3, 4] {
+                    let mut r = start(&l, &sample_team(id), seed).unwrap();
+                    let won = play(&mut r, 900, |_| {});
+                    out.push(format!("{won:?} at {} s, level {}, {} left", r.game.world.tick / 24, r.script.hero_level, r.script.heroes_alive(&r.game).len()));
                 }
+                println!("level {id}, xp {xp}: {}", out.join(" | "));
             }
         }
     }
@@ -1232,24 +1442,44 @@ mod tests {
     }
 
     #[test]
-    fn the_hero_levels_up_on_what_it_kills_and_dies_if_it_only_stands_there_too_long() {
-        let mut r = run("4");
-        let hero = r.script.hero.unwrap();
-        let kind = r.game.world.unit(hero).unwrap().kind;
-        let base = r.game.bonus(ME, kind, Stat::Damage);
-        // It fights what comes at it by itself.
+    fn the_heroes_share_a_level_that_goes_up_on_what_any_of_them_kills() {
+        let mut r = run("4.3");
+        let kinds: Vec<usize> = r.script.heroes.iter().map(|&h| r.game.world.unit(h).unwrap().kind).collect();
+        let base: Vec<f64> = kinds.iter().map(|&k| r.game.bonus(ME, k, Stat::Damage)).collect();
+        // They fight what comes at them by themselves.
         play(&mut r, 100, |_| {});
         assert!(r.script.hero_level >= 2, "level {} after {} kills", r.script.hero_level, r.script.kills);
-        assert!(r.game.bonus(ME, kind, Stat::Damage) > base, "a level adds damage");
+        for (k, b) in kinds.iter().zip(&base) {
+            assert!(r.game.bonus(ME, *k, Stat::Damage) > *b, "a level adds damage to every hero");
+        }
         assert_eq!(r.script.hud(&r.game).hero.map(|h| h.0), Some(r.script.hero_level));
     }
 
-    /// A hero as it starts out that only stands and fights gets most of the way and
-    /// falls: the levels are set a little past that. (And nothing in them flies, which a
-    /// hero that hits only the ground could never be rid of.)
+    /// It's lost when the last hero falls, not the first.
     #[test]
-    fn a_hero_that_only_stands_and_fights_falls_late() {
-        for (id, after) in [("4", 150), ("11", 120)] {
+    fn hero_survival_goes_on_while_a_hero_stands() {
+        let mut r = run("4.3");
+        let first = r.script.heroes[0];
+        r.game.fighters.get_mut(&first).unwrap().hp = 1;
+        let mut seen_two = false;
+        let won = play(&mut r, 900, |r| {
+            if r.script.heroes_alive(&r.game).len() == 2 && r.script.outcome().is_none() {
+                seen_two = true;
+            }
+        });
+        assert!(seen_two, "it went on with two");
+        assert!(won.is_some());
+        if won == Some(false) {
+            assert!(r.script.heroes_alive(&r.game).is_empty());
+        }
+    }
+
+    /// Heroes as they start out that only stand and fight get most of the way and
+    /// fall: the levels are set a little past that. (And nothing in them flies: the
+    /// second hero can hit a flier, but if it falls the others never could.)
+    #[test]
+    fn heroes_that_only_stand_and_fight_fall_late() {
+        for (id, after) in HERO_FALLS {
             let mut r = run(id);
             let flies = |g: &Game, id: &str| g.unit_kind_index(1, id).is_some_and(|k| g.world.kinds[k].flies());
             for w in &r.script.level.waves {
@@ -1258,21 +1488,55 @@ mod tests {
             let won = play(&mut r, 900, |_| {});
             let at = r.game.world.tick / 24;
             assert_eq!(won, Some(false), "level {id} at {at} s, hero level {}", r.script.hero_level);
-            assert!(at >= after, "level {id}: it fell at {at} s, hero level {}", r.script.hero_level);
+            assert!(at >= after, "level {id}: they fell at {at} s, hero level {}", r.script.hero_level);
         }
     }
 
-    #[test]
-    fn the_heros_ability_comes_with_its_third_level_in_the_second_hero_level() {
-        let mut r = run("11");
-        assert!(!r.game.players[0].research.contains_key("hero_ability"));
-        play(&mut r, 200, |r| {
-            if r.script.hero_level >= 3 {
-                assert_eq!(r.game.players[0].research.get("hero_ability"), Some(&1));
+    /// The team someone reaching a level would have, with its heroes built up as
+    /// far as their sockets let them be: health and damage raised together until
+    /// each is at its maximum. (One way to spend the points, and not the best.)
+    fn built_up(id: &str, say: bool) -> Faction {
+        let mut team = sample_team(id);
+        for hero in ["hero_1", "hero_2", "hero_3"] {
+            let scaled = |team: &Faction, f: f64| {
+                let mut t = team.clone();
+                let u = t.units.iter_mut().find(|u| u.id == hero).unwrap();
+                u.health *= f;
+                for a in &mut u.attacks {
+                    a.damage *= f;
+                }
+                t
+            };
+            let fits = |t: &Faction| templates::over(t, &crate::points::report(&Levers::standard(), t, &rules())).is_empty();
+            let (mut lo, mut hi) = (1.0, 8.0);
+            for _ in 0..30 {
+                let mid = (lo + hi) / 2.0;
+                if fits(&scaled(&team, mid)) {
+                    lo = mid
+                } else {
+                    hi = mid
+                }
             }
-        });
-        assert!(r.script.hero_level >= 3, "level {}", r.script.hero_level);
+            team = scaled(&team, lo);
+            if say {
+                let u = team.units.iter().find(|u| u.id == hero).unwrap();
+                println!("{hero}: x{lo:.2}, health {:.0}, damage {:.0}", u.health, u.attacks[0].damage);
+            }
+        }
+        team
     }
+
+    /// What's designed counts: the first part, which standing heroes as they start
+    /// out lose, is won by a first hero built up to its socket's maximum that does
+    /// nothing but stand there too.
+    #[test]
+    fn a_hero_built_up_wins_the_first_part_standing() {
+        let mut r = start(level("4.1").unwrap(), &built_up("4.1", false), 7).unwrap();
+        assert_eq!(play(&mut r, 900, |_| {}), Some(true));
+    }
+
+    /// Each hero level, and the second by which standing heroes should still be up.
+    const HERO_FALLS: [(&str, u64); 4] = [("4.1", 150), ("4.2", 150), ("4.3", 180), ("11", 180)];
 
     #[test]
     fn the_fliers_win_by_flying_through_every_gate() {

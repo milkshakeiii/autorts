@@ -49,7 +49,7 @@ Built (2026-12-19), all of it on the branch `cards` and none of it seen by Henry
 
 - the generator and its levers, the three workers and the fixed base;
 - the card's face, drawn by the game;
-- the test mode: the screen that explains a card, the worker choice, the twelve picks, the deck laid out, and the battle.
+- the test mode: the screen that explains a card, the worker choice, the twelve picks over the board of the deck's sockets, the deck laid out, and the battle.
 
 Henry has been sent the first cards and the palettes on four creatures and hasn't yet said what he thinks of them ("once we get the cards looking right").
 
@@ -160,7 +160,9 @@ Not on the face: build time, sight, the cooldown, mana, what each ability's numb
 
 1. **A card, explained.** One card with its parts named by a word or two each, what each palette gives, the nine kinds of ability by their symbols, and the numbers' symbols laid out as the numbers are. It shows the first time (a mark is kept in `cards/seen` beside the replays) and is behind `?` on every screen after.
 2. **The worker**: the three, as cards framed in the team's colour.
-3. **Twelve picks**, a rare, two uncommons, three commons, twice: three cards each time, every one a different creature, none a card already in the deck. The deck fills in along the bottom, each place showing its rarity's gems until it's picked; a filled place under the pointer shows its card whole. A click or the keys 1 to 3 pick.
+3. **Twelve picks**, a rare, two uncommons, three commons, twice: three cards each time, every one a different creature, none a card already in the deck. A click or the keys 1 to 3 pick.
+
+Under the cards, on the worker's screen and the picks', is **the board**: the deck's sockets. Each place hangs under the building that trains it (the worker's under the Hall, the six commons' under the Den, the four uncommons' under the Lair, the two rares' under the Sanctum), and each building shows its price, with green wires to what it trains and grey ones to what needs it first, as the army-building screen draws them. A place shows its rarity's gems until it's filled. The building the pick goes to is edged in white, and the card under the pointer shows in the place it would fill; a filled place under the pointer shows its card whole. Henry asked for it ("what would it look like to put a representation of the sockets on the card selection screen? that info needs to be available somehow") and chose it of two mocks, the other a tech tree beside the cards (2026-12-20): "The board actually seems to work better, we'll need to watch how it generalizes to other shapes." 
 4. **The deck**, laid out like a hand, the card under the pointer lifted out; BATTLE under it, and NEW DRAFT.
 5. **The battle**: an ordinary match on a map left to chance, against the newest bot with a deck drafted by chance (a worker by chance, and one of each pick's three by chance), in another team colour. The player builds and trains; the tactical layer fights, as in every match. It comes back to the deck, which says WON or LOST, and can be fought again.
 
@@ -180,6 +182,82 @@ Whole battles, by a stand-in for a player that only presses buttons (`deck_battl
 
 So a battle can be won by buttons alone, and the newest bot beats this stand-in every time, in 9 to 25 minutes. It's out-built rather than out-carded: by minute six the bot has four or five Halls and seven Dens to the stand-in's two or three and three, and bot against bot the same decks come out even. *Claude's read:* a first battle against the newest bot is a loss for nearly anyone.
 
+## Still to come (Henry, 2026-12-20)
+
+Henry's notes, after the draft and the board, written down with what the game has for each now and *Claude's proposals*. None of it is decided or built. His words: "these should all be written down and/or solutions proposed for them. any corrections or additions you have are welcome".
+
+What the game has, in short: invisibility, detection, climbing, units that provide supply, research and transformations are all in the game already, priced by the points and used in matches; what's missing for them is the card side. Lifelink, buffs on others, blink, mana burn and attacks that cost mana or health aren't in the game at all.
+
+### More axes for the palettes
+
+"there are some axes that we currently do not use that we will want to add to the palettes: other defense numbers than 0/10/20, invisibility, detection, reduced cost, an ability "fast training" to be an exception to the rarity-build-time rule, climbing, an ability "far vision," supply-providing units (only for certain socket setups)"
+
+Each costs points like everything else, so a palette that adds one takes it out of the card's health and damage, as Plate and Fleet do now.
+
+- **Defenses besides 0, 10 and 20.** Now each creature has 0, 10 or 20 against each kind of attack, by its role, and Iron adds 20 to all three. *Proposal:* creatures' defenses in fives, and palettes that move defense from one kind to another, not only add (a "Shelled" with +30 against ranged and −10 against special, say), so two cards of one creature can be armoured differently.
+- **Invisibility.** In the game as an ability: always on, or for a while for mana. *Proposal:* a palette that's always invisible while it isn't attacking. *Claude's addition:* nothing in a deck detects now (the base has no detector, and no card does), so invisibility can't come in before detection is in every deck's reach. Otherwise it's a team with no counter, one of Henry's signals that the rules need changing. One way: the Hall detects around itself, and a card can detect.
+- **Detection.** In the game as an ability, priced flat. *Proposal:* a creature's second ability or a palette trait ("Watchful"), offered so that a deck can always get one.
+- **Reduced cost.** *Proposal:* a "Thrifty" palette at three quarters of the price. The points take a cheaper unit's stats down to keep it at its rarity's points, so it's a weaker unit in greater numbers.
+- **Fast training.** Build time goes by rarity (16, 24 and 32 seconds). *Proposal:* a "Quick" trait at half its rarity's time, shown on the card as the time beside a symbol. The points price build time already, so it costs stats.
+- **Climbing.** In the game, with its jumps up and down cliffs, and priced; no card climbs now (a card walks or flies as its sprite does). *Proposal:* a palette trait, offered only on creatures that walk.
+- **Far vision.** Sight goes by sprite now. *Proposal:* a passive trait, +4 sight, which the points price already. A cast that reveals somewhere far off, as Warcraft III's Far Sight does, isn't in the game; it would be one more ability to build.
+- **Units that provide supply**, "only for certain socket setups". In the game (the Overlord), and priced. *Proposal:* the deck's base becomes one of a few socket setups. One has a Depot, as now; another has none, and a supply place under the Hall that only a supply-giving card can fill.
+
+*Claude's addition:* there are eight palettes now, one for each skin colour pair the sprites can wear. Eight more axes won't each get a colour scheme of their own that reads at a glance. Some could pair colours already used in a new way (crimson with steel). Others could go by rarity or creature instead of palette: a creature that climbs, or fast training on commons only. To settle as they come in.
+
+### Research and transformations
+
+"we will also need to add research and unit transformations (should have restrictions like must be same palette or sprite-linked like robots and beetle flying forms) as part of other socket setups"
+
+- **Research.** In the game: a research is a line in a building, with levels, that raises stats or unlocks an ability. *Proposal:* research cards in research places inside the buildings, their points by rarity as a unit's are. What a research card does could be tied to the deck: "+2 damage for every Fiery card", or a creature's second ability unlocked early. That would make the palettes matter across cards.
+- **Transformations.** In the game, drawn as a change from one form to the other, with its time. *Proposal:* a transformation card fills a place wired TURNS INTO from a unit's place, and may only go there if it has that card's palette, or is its sprite's other form. The other forms the sprites name already are the flying ones (the beetles' and the 2x2 robot's `air_form`). The robot's buggy isn't linked to the robot in its manifest, only by its name, so it would need a link written in.
+- Both need the socket setups above, and the board will need a way to show places inside a building and places hanging off a unit. That's Henry's "watch how it generalizes".
+
+### Abilities to finish
+
+"we should finish up implementing some of the abilities that we want but never got to like lifelink/vampiric, area and targeted stat buff spells (incl. area-around-self), blink, mana burn, mana-or-hp-costing-attacks(think autocast extra damage from wc3)"
+
+None of these is in the game. The abilities there are build, gather, detection, invisibility, stim, heal, lockdown, defensive matrix, EMP, poison cloud, slow cloud, spell attack, deathtouch and transform; the on-hit effects are poison, slow and weaken. *Proposals:*
+
+- **Lifelink**: an on-hit effect that heals the attacker a share of the damage it deals.
+- **Buffs**: one ability for all of them. It names who it's on (itself, an ally, an area, or an aura around itself), what it raises (attack speed, move speed, damage, defenses) and for how long. That covers Warcraft III's Bloodlust, Inner Fire and the auras. Stim is the self-only case of it already.
+- **Blink**: to a spot in range that it could walk or fly to, for mana.
+- **Mana burn**: on one enemy, takes up to so much mana and deals as much damage. (EMP takes all the mana in an area and deals none.)
+- **Attacks that cost mana or health**: an attack that spends so much each time for more damage or an on-hit effect, on by itself while it can pay, as Warcraft III's Searing Arrows. Stim's health cost is the one way health is spent now.
+- Each needs a price in the points, the bot's tactical layer to know when to use it, a symbol on the card, and a look (below).
+
+### Projectiles and effects
+
+"we should note down the fact that we need more projectiles and sfx for all abilities and special attacks. there are a lot of invisible effects right now, which hurts the fun."
+
+What's drawn now: an attack's projectile, beam or flame where its sprite has one, and invisible units. Nothing shows the casting or the result of stim, heal, defensive matrix, lockdown, EMP, poison and slow clouds, spell hits or deathtouch, or anything for poison, slow, weaken, splash and regeneration. There's no sound in the game at all. *Proposal:* each ability and effect gets a cast flash, a projectile where something travels, an impact, and a mark on the unit while it lasts. They'd be drawn by rule from a few effect sprites coloured by the card's palette, as the terrain is drawn by rule. The looks are Henry's to choose. Sound, if "sfx" means sound too, needs a sound library and a set of sounds: a choice of its own.
+
+### Buildings, and their set
+
+"we are also of course still missing buildings, which I will certainly handle in another session, but once I have them, we will want to prompt the player for which building skin set they want."
+
+*Proposal:* the building set is chosen beside the team colour, as pictures along the top of the draft's screens, and the board's buildings are drawn in it.
+
+### Attacks and abilities that stand still
+
+"I think we might need to add movement-locked frames for most unit actions. it seems that sometimes units can jiggle themselves around and do attacks/abilities at the same time, which further hurts readability of the battle (and therefore hurts fun)"
+
+Measured (`how_far_units_move_mid_swing`, ignored in the ordinary run). Four battles between drafted decks, the newest bot on both sides, counting from an attack's start to its strike or launch, the frame its sprite times it by:
+
+| | Swings | Moved over 1 px | Over 4 px | Over 8 px | Median | 90th | Most |
+|---|---|---|---|---|---|---|---|
+| Melee | 1,789 | 52% | 40% | 28% | 2 px | 26 px | 57 px |
+| Ranged | 14,810 | 45% | 35% | 25% | 1 px | 22 px | 107 px |
+
+No unit starts an attack while walking, but a quarter of them move more than a quarter of a tile before it lands. Of those that moved more than 8 px, most walked during the wind-up (80% of the melee ones, 85% of the ranged), on a move or a chase; the rest were pushed by other units. Melee hits only land if the target is still in reach. A ranged shot leaves however far its thrower has walked since it started: free kiting during the wind-up, a rule gap of its own.
+
+*Proposals:*
+- A unit stands still from an attack's start to its strike or launch; a move ordered meanwhile waits for it, and the tactical layer knows it does.
+- Perhaps through the rest of the attack's frames too, unless the player orders it away. To decide: it's slower, but reads better.
+- An attacking unit isn't pushed by its own side's units, as a unit holding position isn't.
+- Abilities get cast frames and stand still the same way. That's an animation for every sprite, so it comes with the projectiles and effects above.
+- What it costs: kiting gets dearer, so ranged units lose some damage while moving, and the bots' fights and every league result change. A league before and after, to see by how much.
+
 ## Open
 
 - Whether the face and the palettes are right (Henry's to say).
@@ -188,5 +266,6 @@ So a battle can be won by buttons alone, and the newest bot beats this stand-in 
 - The battle's other screens still speak in the match's words: a unit selected shows its numbers as text, and the enemy's units seen are written up as text.
 - Big creatures at the lower rarities (above).
 - What an ability's symbol should say about what it does: the anatomy screen can name the symbols, but nine abilities are a lot of symbols to learn.
-- Research on cards ("eventually").
+- Research on cards ("eventually"): see Still to come.
+- How the board shows other socket setups: research places inside buildings, transformations hanging off units, more places than fit in a row.
 - How a card is won from an opponent, and what a collection is, once this is more than a test mode.

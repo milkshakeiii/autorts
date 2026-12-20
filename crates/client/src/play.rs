@@ -3164,6 +3164,86 @@ mod tests {
         }
     }
 
+    /// How far units move between starting an attack and its strike or launch, in drafted
+    /// decks' battles, newest bot against newest bot (Henry, 2026-12-20: "it seems that
+    /// sometimes units can jiggle themselves around and do attacks/abilities at the same
+    /// time"). Run with `--ignored --nocapture`; it prints the counts.
+    #[test]
+    #[ignore]
+    fn how_far_units_move_mid_swing() {
+        use crate::draft::{Draft, DraftAction};
+        use autorts_sim::cards::{self, DRAFT, Deck};
+        use std::collections::BTreeMap;
+        // (melee, pixels moved from the swing's start to its end, whether it was walking, on an
+        // order, at any tick of it).
+        let mut done: Vec<(bool, i64, bool)> = Vec::new();
+        let mut moving_at_start = [0usize; 2];
+        for seed in 1..=4u64 {
+            let mut d = Draft::trial(&std::env::temp_dir().join("autorts-deck-test").join("replays"), seed);
+            d.act(DraftAction::Worker(0));
+            for k in 0..DRAFT.len() {
+                d.act(DraftAction::Pick(k % 3));
+            }
+            let mine = cards::faction(&d.deck()).unwrap();
+            let theirs = cards::faction(&Deck::drafted(seed * 7)).unwrap();
+            let mut setup = Play::on_map(Play::setup(0, 1, 0, NEWEST_BOT, seed), autorts_sim::game::MAPS[seed as usize % autorts_sim::game::MAPS.len()].0);
+            setup.bots[0] = NEWEST_BOT.to_string();
+            setup.custom = [Some(mine.to_toml()), Some(theirs.to_toml())];
+            let mut play = Play::from_setup(setup, 1, None).unwrap();
+            let mut open: BTreeMap<(u32, u64), (Pos, bool, bool)> = BTreeMap::new();
+            for _ in 0..24 * 60 * 15 {
+                play.step();
+                if play.result.is_some() {
+                    break;
+                }
+                let g = &play.game;
+                let now: BTreeMap<(u32, u64), bool> = g
+                    .fighters
+                    .iter()
+                    .flat_map(|(id, f)| f.swings.iter().map(move |sw| ((*id, sw.started), sw.kind)))
+                    .map(|(k, kind)| (k, g.combat_kinds[kind].attacks.iter().all(|a| a.kind == autorts_sim::data::AttackType::Melee)))
+                    .collect();
+                for (k, melee) in &now {
+                    if !open.contains_key(k)
+                        && let Some(u) = g.world.unit(k.0)
+                    {
+                        open.insert(*k, (u.pos, *melee, false));
+                        moving_at_start[*melee as usize] += u.is_moving() as usize;
+                    }
+                }
+                for (k, o) in open.iter_mut() {
+                    o.2 |= g.world.unit(k.0).is_some_and(|u| u.is_moving());
+                }
+                let ended: Vec<(u32, u64)> = open.keys().filter(|k| !now.contains_key(k)).copied().collect();
+                for k in ended {
+                    let (from, melee, walked) = open.remove(&k).unwrap();
+                    if let Some(u) = g.world.unit(k.0) {
+                        done.push((melee, u.pos.dist(from) / SUB as i64, walked));
+                    }
+                }
+            }
+        }
+        for (melee, word) in [(true, "melee"), (false, "ranged")] {
+            let mut d: Vec<i64> = done.iter().filter(|x| x.0 == melee).map(|x| x.1).collect();
+            d.sort();
+            let n = d.len().max(1);
+            let far: Vec<&(bool, i64, bool)> = done.iter().filter(|x| x.0 == melee && x.1 > 8).collect();
+            println!("{word}: of those moved more than 8 px, {}% walked on an order during it (the rest were pushed)", far.iter().filter(|x| x.2).count() * 100 / far.len().max(1));
+            let over = |px: i64| d.iter().filter(|&&x| x > px).count() * 100 / n;
+            println!(
+                "{word}: {} swings; moved more than 1 px in {}%, more than 4 px in {}%, more than 8 px in {}%; median {} px, 90th {} px, most {} px; moving when it started: {}%",
+                d.len(),
+                over(1),
+                over(4),
+                over(8),
+                d.get(d.len() / 2).copied().unwrap_or(0),
+                d.get(d.len() * 9 / 10).copied().unwrap_or(0),
+                d.last().copied().unwrap_or(0),
+                moving_at_start[melee as usize] * 100 / n
+            );
+        }
+    }
+
     /// A drafted deck played by mouse alone, as a player would: workers from the Hall for
     /// matter and for energy, a Depot, then the Den, the Lair and the Sanctum, and a card
     /// trained at each. Each of the three's buttons are its rarity's cards, small.

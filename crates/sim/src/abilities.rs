@@ -4,6 +4,7 @@
 use crate::combat::{AbilityRules, CastTarget, MILLI, Order, Target, UNTIL_ATTACK};
 use crate::data::{LockdownCondition, Targets};
 use crate::game::{Game, Refusal};
+use crate::combat_events::CombatEvent;
 use crate::map::Tile;
 use crate::terrain::{Pos, SUB};
 
@@ -130,6 +131,9 @@ impl Game {
                     let f = self.fighters.get_mut(&unit).unwrap();
                     f.mana -= mana;
                     f.invisible = Some(ticks.unwrap_or(UNTIL_ATTACK));
+                    self.combat_events.push(self.world.tick, CombatEvent::Cast {
+                        caster: unit, kind, ability: ai, target: CastTarget::Myself, at: u.pos,
+                    });
                 }
                 Ok(())
             }
@@ -142,6 +146,9 @@ impl Game {
                 f.mana -= mana;
                 // Its cooldown starts when it wears off.
                 f.stim = Some((attack_percent, move_percent, ticks));
+                self.combat_events.push(self.world.tick, CombatEvent::Cast {
+                    caster: unit, kind, ability: ai, target: CastTarget::Myself, at: u.pos,
+                });
                 Ok(())
             }
             AbilityRules::Transform { into } => {
@@ -320,6 +327,7 @@ impl Game {
         let f = self.fighters.get_mut(&unit).unwrap();
         f.mana -= rules.mana();
         f.ability_cooldowns[ai] = cooldown;
+        self.combat_events.push(self.world.tick, CombatEvent::Cast { caster: unit, kind, ability: ai, target, at });
         match rules {
             AbilityRules::Lockdown { ticks, .. } => {
                 if let CastTarget::Unit(id) = target {

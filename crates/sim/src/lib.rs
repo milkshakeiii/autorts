@@ -4,6 +4,7 @@ pub mod abilities;
 pub mod art;
 pub mod check;
 pub mod combat;
+pub mod combat_events;
 #[cfg(test)]
 mod combat_tests;
 pub mod data;

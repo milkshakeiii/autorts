@@ -1,0 +1,177 @@
+use super::*;
+use autorts_sim::fights::{flat_game, place};
+
+fn draw(g: &Game, art: &MatchArt, player: Option<u8>, selection: &[u32]) -> Framebuffer {
+    let mut fb = Framebuffer::new();
+    fb.px.fill(palette::LOW);
+    art.draw(&mut fb, g, Camera { x: 0, y: 0 }, player, selection);
+    fb
+}
+
+#[test]
+fn stacked_marks_have_separate_slots_and_clear_on_expiry() {
+    let mut g = flat_game(30, 15);
+    let id = place(&mut g, 1, "marine", 1, (7, 6))[0];
+    let mut art = MatchArt::new(&g);
+    let plain = draw(&g, &art, None, &[]);
+    let f = g.fighters.get_mut(&id).unwrap();
+    f.poisons.push((0, 1, false));
+    f.slow = Some((30, 0, 1));
+    f.weaken = (3, 10, 5, 1);
+    f.stim = Some((30, 0, 1));
+    f.matrix = Some((50_000, 1));
+    f.locked = 1;
+    let marked = draw(&g, &art, None, &[]);
+    let u = g.world.unit(id).unwrap();
+    let s = &art.set.units[art.kinds[u.kind].sprite];
+    let (x, y) = point(u.pos);
+    let top = y - s.stand[art.looks[&id].facing].ay.round() as i32;
+    for i in 0..6 {
+        let cx = x - 20 + 8 * i;
+        assert!((cx - 3..=cx + 3).any(|x| {
+            (top - 14..top - 8).any(|y| marked.get(x as usize, y as usize) != plain.get(x as usize, y as usize))
+        }));
+    }
+    g.step();
+    art.update(&g);
+    let after = draw(&g, &art, None, &[]);
+    assert!(after.px == plain.px);
+}
+
+#[test]
+fn fog_and_invisibility_hide_marks_flashes_and_ground_effects() {
+    let mut g = flat_game(30, 15);
+    let id = place(&mut g, 2, "queen", 1, (7, 6))[0];
+    g.fighters.get_mut(&id).unwrap().mana = 200_000;
+    let mut art = MatchArt::new(&g);
+    g.cast(id, "Ensnare", CastTarget::Point(Pos::tile_center(10, 7))).unwrap();
+    g.fighters.get_mut(&id).unwrap().locked = 20;
+    g.step();
+    art.update(&g);
+    let hidden = draw(&g, &art, Some(1), &[]);
+    assert!(hidden.px.iter().all(|&p| p == palette::LOW));
+    let visible = draw(&g, &art, Some(2), &[]);
+    assert!(visible.px.iter().any(|&p| p == Hue::Frost.ink()[1]));
+    assert!(visible.px[VIEW_H as usize * crate::present::FB_W..].iter().all(|&p| p == palette::LOW));
+
+    let mut g = flat_game(30, 15);
+    let wraith = place(&mut g, 1, "wraith", 1, (8, 6))[0];
+    let art = MatchArt::new(&g);
+    g.players[1].sees_all = true;
+    g.cast(wraith, "Cloak", CastTarget::Myself).unwrap();
+    g.fighters.get_mut(&wraith).unwrap().matrix = Some((10_000, 24));
+    assert!(draw(&g, &art, Some(2), &[]).px.iter().all(|&p| p == palette::LOW));
+}
+
+#[test]
+fn ground_cloud_expires_while_the_unit_stays_slowed() {
+    let mut g = flat_game(30, 15);
+    let queen = place(&mut g, 2, "queen", 1, (4, 6))[0];
+    let target = place(&mut g, 1, "marine", 1, (10, 6))[0];
+    g.fighters.get_mut(&queen).unwrap().mana = 200_000;
+    g.fighters.get_mut(&target).unwrap().cooldowns.fill(999);
+    g.order_hold(&[target, queen]);
+    let mut art = MatchArt::new(&g);
+    let aim = g.world.unit(target).unwrap().pos;
+    g.cast(queen, "Ensnare", CastTarget::Point(aim)).unwrap();
+    for _ in 0..6 {
+        g.step();
+    }
+    art.update(&g);
+    let during = draw(&g, &art, None, &[]);
+    let (x, y) = point(aim);
+    let under = |fb: &Framebuffer| {
+        (x - 50..=x + 50).any(|i| (y + 35..=y + 65).any(|j| fb.get(i as usize, j as usize) != palette::LOW))
+    };
+    assert!(under(&during));
+    for _ in 0..20 {
+        g.step();
+    }
+    art.update(&g);
+    assert!(!under(&draw(&g, &art, None, &[])));
+    assert!(g.fighter(target).unwrap().slow.is_some());
+}
+
+#[test]
+fn detection_uses_actual_sight_and_only_appears_on_selection() {
+    let mut g = flat_game(36, 22);
+    let id = place(&mut g, 2, "overlord", 1, (14, 6))[0];
+    let u = g.world.unit(id).unwrap();
+    let art = MatchArt::new(&g);
+    let (x, y) = point(u.pos);
+    let edge = (x + pixels(g.sight(2, u.kind))) as usize;
+    assert_eq!(draw(&g, &art, None, &[]).get(edge, y as usize), palette::LOW);
+    assert_ne!(draw(&g, &art, None, &[id]).get(edge, y as usize), palette::LOW);
+    g.fighters.get_mut(&id).unwrap().morph = Some((0, 5));
+    assert_eq!(draw(&g, &art, None, &[id]).get(edge, y as usize), palette::LOW);
+}
+
+#[test]
+fn building_auras_need_a_complete_selected_detector() {
+    let mut g = flat_game(40, 24);
+    let kind = g.building_kind_index(0, "missile_turret").unwrap();
+    let id = g.add_building(kind, 1, 12, 5, false);
+    let art = MatchArt::new(&g);
+    let shows = |g: &Game, selected: &[u32]| {
+        let mut fb = Framebuffer::new();
+        fb.px.fill(palette::LOW);
+        art.draw_selected(&mut fb, g, Camera { x: 0, y: 0 }, None, &[], selected);
+        fb.px.iter().any(|&c| c != palette::LOW)
+    };
+    assert!(!shows(&g, &[id]));
+    g.buildings.iter_mut().find(|b| b.id == id).unwrap().complete = true;
+    assert!(!shows(&g, &[]));
+    assert!(shows(&g, &[id]));
+}
+
+#[test]
+fn research_mark_is_specific_to_the_selected_recipient() {
+    let mut g = flat_game(30, 15);
+    let id = place(&mut g, 1, "marine", 1, (8, 6))[0];
+    let art = MatchArt::new(&g);
+    let plain = draw(&g, &art, None, &[]);
+    let selected = draw(&g, &art, None, &[id]);
+    g.players[1].research.insert("infantry_weapons".into(), 1);
+    assert!(selected.px == draw(&g, &art, None, &[id]).px);
+    g.players[0].research.insert("infantry_weapons".into(), 1);
+    assert!(plain.px == draw(&g, &art, None, &[]).px);
+    assert!(selected.px != draw(&g, &art, None, &[id]).px);
+}
+
+#[test]
+fn regeneration_needs_both_a_positive_rate_and_missing_health() {
+    let mut g = flat_game(30, 15);
+    let id = place(&mut g, 2, "zergling", 1, (8, 6))[0];
+    let kind = g.world.unit(id).unwrap().kind;
+    let mut art = MatchArt::new(&g);
+    let gain = g.combat_kinds[kind].regen;
+    assert!(gain > 0);
+    art.tick = 1 + (32 - id as u64 * 7 % 32);
+    let full = draw(&g, &art, None, &[]);
+    g.combat_kinds[kind].regen = 0;
+    assert!(full.px == draw(&g, &art, None, &[]).px);
+    g.fighters.get_mut(&id).unwrap().hp -= 10_000;
+    let hurt = draw(&g, &art, None, &[]);
+    g.combat_kinds[kind].regen = gain;
+    assert!(hurt.px != draw(&g, &art, None, &[]).px);
+}
+
+#[test]
+fn worker_glint_matches_the_carried_resource() {
+    let mut g = flat_game(30, 15);
+    let id = place(&mut g, 1, "scv", 1, (8, 6))[0];
+    let mut art = MatchArt::new(&g);
+    art.looks.get_mut(&id).unwrap().work = Some(0);
+    for (resource, colour) in [(Resource::Matter, palette::MATTER), (Resource::Energy, palette::ENERGY)] {
+        let phase = autorts_sim::game::GatherPhase::Harvesting;
+        g.tasks.insert(id, Task::Gather { resource, node: None, phase });
+        let mut fb = Framebuffer::new();
+        let cam = Camera { x: 0, y: 0 };
+        Layer { art: &art, game: &g, cam, player: None, fb: &mut fb }.marks(
+            g.world.unit(id).unwrap(),
+            &art.looks[&id],
+            false,
+        );
+        assert!(fb.px.contains(&colour));
+    }
+}

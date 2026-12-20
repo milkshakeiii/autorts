@@ -495,9 +495,16 @@ fn draw_circles(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: C
 /// Draws a whole frame of a match, its units as their sprites (`unit_art`): as a player sees
 /// it, under fog, or (with `None`) everything. The selected units are ringed.
 pub fn draw_match(fb: &mut Framebuffer, game: &Game, cam: Camera, player: Option<u8>, art: &MatchArt, selected: &[u32]) {
+    draw_match_selected(fb, game, cam, player, art, selected, &[]);
+}
+
+pub(crate) fn draw_match_selected(
+    fb: &mut Framebuffer, game: &Game, cam: Camera, player: Option<u8>, art: &MatchArt,
+    units: &[u32], buildings: &[u32],
+) {
     draw_frame_with(fb, &game.world, Some(game), cam, art.ground(), |fb| {
         art.draw_patches(fb, game, cam);
-        art.draw(fb, game, cam, player, selected);
+        art.draw_selected(fb, game, cam, player, units, buildings);
         draw_building_bars(fb, game, cam);
         if let Some(p) = player {
             draw_fog(fb, game, cam, p);

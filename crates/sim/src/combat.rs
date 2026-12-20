@@ -8,6 +8,7 @@
 
 use crate::data::{Ability, AreaShape, AttackType, Defenses, Effect, Faction, LockdownCondition, Rules, Stat, Targets};
 use crate::game::{Game, dist_to_rect};
+use crate::combat_events::CombatEvent;
 use crate::terrain::{Pos, TILE};
 use crate::world::TICKS_PER_SECOND;
 
@@ -1269,6 +1270,12 @@ impl Game {
         let missing = max - self.fighters[&p].hp;
         let can = mana * health_per_mana / MILLI;
         let heal = amount.min(missing).min(can).max(0);
+        if heal > 0 {
+            self.combat_events.push(self.world.tick, CombatEvent::Cast {
+                caster: id, kind: self.world.unit(id).unwrap().kind, ability: ai,
+                target: CastTarget::Unit(p), at: ppos,
+            });
+        }
         self.fighters.get_mut(&p).unwrap().hp += heal;
         let cost = (heal * MILLI + health_per_mana - 1) / health_per_mana;
         let cooldown = self.combat_kinds[self.world.unit(id).unwrap().kind].abilities[ai].cooldown;
@@ -1308,7 +1315,8 @@ impl Game {
         let d = Game::gap(pos, radius, &s);
         for (ai, (a, range)) in attacks.iter().enumerate() {
             if a.hits(s.flies) && d <= *range && d >= a.min_range && self.buildings[bi].cooldowns[ai] == 0 {
-                self.fire(owner, pos, radius, a, *range, a.damage, t, None);
+                let source = Target::Building(self.buildings[bi].id);
+                self.fire(source, owner, pos, radius, a, *range, a.damage, t, None);
                 self.buildings[bi].cooldowns[ai] = a.cooldown;
             }
         }
@@ -1377,7 +1385,7 @@ impl Game {
                 let Some(spot) = self.spot(t) else { return };
                 let now = self.world.tick;
                 self.beams.push(Beam { owner, unit: id, projectile, target: t, from, aim: spot.pos, launched: now, until: now + (hold + fade) as u64 });
-                self.fire(owner, from, from_r, &a, range, damage, t, None);
+                self.fire(Target::Unit(id), owner, from, from_r, &a, range, damage, t, None);
             }
             Some((projectile, flight)) => {
                 let Some(spot) = self.spot(t) else { return };
@@ -1385,7 +1393,7 @@ impl Game {
                 let now = self.world.tick;
                 self.shots.push(Shot { owner, unit: id, shot, projectile, flight, attack: a, from, from_r, target: t, aim: spot.pos, launched: now, arrives: now + flight.ticks(px) as u64, damage, range });
             }
-            None => self.fire(owner, from, from_r, &a, range, damage, t, None),
+            None => self.fire(Target::Unit(id), owner, from, from_r, &a, range, damage, t, None),
         }
     }
 
@@ -1411,16 +1419,19 @@ impl Game {
         let (due, rest): (Vec<Shot>, Vec<Shot>) = shots.into_iter().partition(|s| s.arrives <= now);
         self.shots = rest;
         for s in due {
-            self.fire(s.owner, s.from, s.from_r, &s.attack, s.range, s.damage, s.target, Some(s.aim));
+            self.fire(Target::Unit(s.unit), s.owner, s.from, s.from_r, &s.attack,
+                s.range, s.damage, s.target, Some(s.aim));
         }
     }
 
     /// Fires one attack: works out what it hits and deals the damage.
-    #[allow(clippy::too_many_arguments)]
     /// An area attack whose target is gone (a shot that arrives after its target died)
     /// lands at `at`, where the target last was.
     #[allow(clippy::too_many_arguments)]
-    fn fire(&mut self, owner: u8, from: Pos, from_r: i64, a: &AttackRules, range: i64, damage: i64, t: Target, at: Option<Pos>) {
+    fn fire(
+        &mut self, source: Target, owner: u8, from: Pos, from_r: i64, a: &AttackRules, range: i64,
+        damage: i64, t: Target, at: Option<Pos>,
+    ) {
         let primary = match (self.spot(t), at) {
             (Some(s), _) => s,
             (None, Some(pos)) if a.area.is_some() => Spot { pos, radius: 0, rect: None, flies: false, owner },
@@ -1495,6 +1506,15 @@ impl Game {
                     }
                 }
             }
+        }
+        if self.combat_events.watching()
+            && (a.kind == AttackType::Special || a.area.is_some() || !a.effects.is_empty())
+        {
+            let landed = hits.iter().filter_map(|&(t, _)| self.spot(t).map(|s| (t, s.pos))).collect();
+            self.combat_events.push(self.world.tick, CombatEvent::Strike {
+                source, from, at: primary.pos, kind: a.kind, area: a.area, reach: range + from_r,
+                effects: a.effects.clone(), hits: landed, travelled: at.is_some(),
+            });
         }
         // Hits land at the end of the tick, after everyone has fired, so that who
         // goes first in a tick gives no advantage.

@@ -278,6 +278,11 @@ impl Draft {
 
     /// The battle from a start (1 top left, 2 bottom right), the rest drawn from a seed.
     pub fn battle_as(&self, seed: u64, me: u8) -> Result<Play, String> {
+        self.battle_against(seed, me, NEWEST_BOT)
+    }
+
+    /// The same, against a bot by name.
+    pub fn battle_against(&self, seed: u64, me: u8, bot: &str) -> Result<Play, String> {
         let mut rng = Rng::new(seed);
         let mine = cards::faction(&self.deck())?;
         let mut other = Deck::drafted(rng.next_u64());
@@ -286,7 +291,7 @@ impl Draft {
         other.team_color = Some(colors::TEAM[their_color].0.to_string());
         let theirs = cards::faction(&other)?;
         let map = MAPS[rng.below(MAPS.len() as u64) as usize].0;
-        let mut setup: Setup = Play::on_map(Play::setup(0, me, 0, NEWEST_BOT, seed), map);
+        let mut setup: Setup = Play::on_map(Play::setup(0, me, 0, bot, seed), map);
         setup.custom[me as usize - 1] = Some(mine.to_toml());
         setup.custom[2 - me as usize] = Some(theirs.to_toml());
         let path = (!self.trial).then(|| self.dir.join(format!("{}.replay", autorts_bot::replay::next_name(&self.dir))));

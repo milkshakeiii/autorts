@@ -3018,6 +3018,152 @@ mod tests {
         }
     }
 
+    /// Whole deck battles by a stand-in for a player, to see whether they can be won: it only
+    /// presses buttons (workers, Depots as supply runs short, the Den, the Lair and the
+    /// Sanctum in turn and more of them as matter piles up, AUTOMATE on each of them, and a
+    /// Hall at the next field at a minute and a half, at four and at seven), and the tactical
+    /// layer fights. Run it
+    /// with `--ignored --nocapture`; it says how each battle went.
+    #[test]
+    #[ignore]
+    fn deck_battles_by_a_stand_in_player() {
+        use crate::draft::{Draft, DraftAction};
+        use autorts_sim::cards::{self, DRAFT, Rarity};
+        // (Against the newest bot, as the draft's battle is, or the one AUTORTS_AGAINST names.)
+        let against = std::env::var("AUTORTS_AGAINST").unwrap_or(NEWEST_BOT.to_string());
+        println!("against {against}");
+        for seed in 1..=6u64 {
+            let mut d = Draft::trial(&std::env::temp_dir().join("autorts-deck-test").join("replays"), seed);
+            d.act(DraftAction::Worker((seed % 3) as usize));
+            for k in 0..DRAFT.len() {
+                d.act(DraftAction::Pick((seed as usize + k) % 3));
+            }
+            let deck = d.deck();
+            let play = d.battle_against(seed, 1, &against).expect("the battle starts");
+            let cam = play.start_camera();
+            let mut p = Player { play, cam };
+            let worker = p.play.game.world.kind_index(&deck.worker).unwrap();
+            let tiers: Vec<String> = Rarity::ALL.iter().map(|&r| cards::cards().tier(r).trained_at.clone()).collect();
+            let affordable = |p: &Player, a: &Action| p.play.card().iter().any(|b| b.action == *a && b.blocked.is_none());
+            let (mut for_matter, mut for_energy) = (0, 0);
+            let mut placed = [false; 3];
+            let mut automated: Vec<u32> = Vec::new();
+            let mut depots = 0;
+            let mut extra = 0;
+            let mut seconds = 0;
+            while p.play.result.is_none() && seconds < 40 * 60 {
+                p.wait(1);
+                seconds += 1;
+                if p.play.result.is_some() {
+                    break;
+                }
+                if seconds % 60 == 0 && std::env::var("AUTORTS_TIMELINE").is_ok() {
+                    let g = &p.play.game;
+                    let side = |o: u8| {
+                        let workers = g.world.units.iter().filter(|u| u.owner == o && !g.units[u.kind].gather.is_empty()).count();
+                        let army = g.world.units.iter().filter(|u| u.owner == o && g.units[u.kind].gather.is_empty()).count();
+                        let b: Vec<String> = ["hall", "depot", "den", "lair", "sanctum"]
+                            .iter()
+                            .map(|id| {
+                                let k = g.building_kind_index(g.player(o).faction, id).unwrap();
+                                g.buildings.iter().filter(|b| b.owner == o && b.kind == k).count().to_string()
+                            })
+                            .collect();
+                        format!("{workers} workers, {army} army, {} (hall/depot/den/lair/sanctum), {} matter, lost {}", b.join("/"), g.player(o).matter(), g.player(o).lost)
+                    };
+                    println!("  {:>2} min  me: {}  |  bot: {}", seconds / 60, side(1), side(2));
+                }
+                let m = p.play.game.spendable(1).0;
+                let me = p.play.game.player(1);
+                let max2 = (p.play.game.rules.max_supply * 2.0).round() as u32;
+                let short = me.supply_cap2 < max2 && me.supply_cap2.saturating_sub(me.supply_used2) <= 12 && p.count("depot", false) == p.count("depot", true);
+                let next = (0..3).find(|&i| !placed[i]).filter(|&i| i == 0 || p.count(&tiers[i - 1], true) > 0);
+                // (With all three up and matter piling up, another of them, in turn.)
+                // (And another Den while the Lair or the Sanctum waits on the one before it.)
+                let waiting = placed[0] && next.is_none() && placed != [true; 3] && m >= 250 && extra < 2;
+                let more = (placed == [true; 3] && m >= 200 && extra < 12).then(|| tiers[[0, 0, 1, 0, 2, 0][extra % 6]].clone()).or(waiting.then(|| tiers[0].clone()));
+                let place = if short && for_matter >= 2 { Some("depot".to_string()) } else { next.map(|i| tiers[i].clone()).or(more) };
+                // A second Hall at the nearest free field from a minute and a half in, a third
+                // from four and a fourth from seven (about when the bot takes its own): a
+                // field has a place for only so many workers.
+                let halls = p.count("hall", false);
+                if (seconds >= 90 && halls < 2 || seconds >= 240 && halls < 3 || seconds >= 420 && halls < 4) && m >= 120 {
+                    p.right_click();
+                    let hall = p.kind("hall");
+                    let g = &p.play.game;
+                    let home = g.start_tile(1).unwrap();
+                    let spot = g.base_spots().into_iter().filter(|&(x, y)| g.can_place(1, hall, x, y)).min_by_key(|&(x, y)| (x - home.0).pow(2) + (y - home.1).pow(2));
+                    if let Some((x, y)) = spot.filter(|_| affordable(&p, &Action::Place(hall))) {
+                        let bk = &p.play.game.building_kinds[hall];
+                        let at = (x * 32 + (bk.w - 1) / 2 * 32 + 16, y * 32 + (bk.h - 1) / 2 * 32 + 16);
+                        p.click_button(Action::Place(hall));
+                        p.click_world(at.0, at.1);
+                        continue;
+                    }
+                }
+                // A finished building of the three, not yet automated.
+                let fi = p.play.game.player(1).faction;
+                let to_automate = p.play.game.buildings.iter().find(|b| {
+                    let id = &p.play.game.building_kinds[b.kind].id;
+                    b.owner == 1 && b.complete && !automated.contains(&b.id) && p.play.game.building_kinds[b.kind].faction == fi && tiers.contains(id)
+                });
+                if let Some(b) = to_automate {
+                    let (id, c) = (b.id, p.play.game.building_center(b));
+                    p.click_world(c.x / SUB, c.y / SUB);
+                    if affordable(&p, &Action::Automate(true)) {
+                        p.click_button(Action::Automate(true));
+                    }
+                    automated.push(id);
+                } else if let Some(id) = place {
+                    p.right_click();
+                    if affordable(&p, &Action::Place(p.kind(&id))) {
+                        p.click_button(Action::Place(p.kind(&id)));
+                        let (x, y) = p.spot(&id);
+                        p.click_world(x, y);
+                        if id == "depot" {
+                            depots += 1;
+                        } else if let Some(i) = tiers.iter().position(|t| *t == id) {
+                            if placed[i] {
+                                extra += 1;
+                            }
+                            placed[i] = true;
+                        }
+                        continue;
+                    }
+                }
+                // Workers: sixteen a Hall, to forty-eight, three for matter to one for energy,
+                // and the ones lost made again.
+                let halls = p.count("hall", true);
+                let living = p.play.game.world.units.iter().filter(|u| u.owner == 1 && u.kind == worker).count();
+                let queued: usize = p.play.game.buildings.iter().filter(|b| b.owner == 1).map(|b| b.queue.len()).sum::<usize>().min(4);
+                if living + queued < (16 * halls).min(48) && m >= 60 && halls > 0 {
+                    // (The Hall with the shortest queue, as the screen shows it.)
+                    let hall = p.kind("hall");
+                    let b = p.play.game.buildings.iter().filter(|b| b.owner == 1 && b.kind == hall && b.complete).min_by_key(|b| b.queue.len()).unwrap();
+                    let at = p.play.game.building_center(b);
+                    p.click_world(at.x / SUB, at.y / SUB);
+                    let job = if for_matter < 4 || for_matter < 3 * for_energy + 4 { Resource::Matter } else { Resource::Energy };
+                    let a = Action::Train(worker, Some(job));
+                    if affordable(&p, &a) {
+                        p.click_button(a);
+                        if job == Resource::Matter { for_matter += 1 } else { for_energy += 1 }
+                    }
+                }
+            }
+            let g = &p.play.game;
+            println!(
+                "seed {seed}: {:?} after {}:{:02}; {} depots, {extra} more buildings, {} matter left; lost {} units, killed {}",
+                p.play.result,
+                seconds / 60,
+                seconds % 60,
+                depots,
+                g.player(1).matter(),
+                g.player(1).lost,
+                g.player(2).lost
+            );
+        }
+    }
+
     /// A drafted deck played by mouse alone, as a player would: workers from the Hall for
     /// matter and for energy, a Depot, then the Den, the Lair and the Sanctum, and a card
     /// trained at each. Each of the three's buttons are its rarity's cards, small.

@@ -170,9 +170,20 @@ In the battle the buttons that train a card are the card small (its picture in i
 
 Tried as a player would, by mouse alone, in a test (`a_drafted_deck_is_played_by_mouse_alone`): workers for matter and energy from the Hall, a Depot, the three buildings in turn, and a card of each rarity out by 4 minutes 26. And bot against bot, 24 matches between decks drafted by chance (`tools cards 24`): all ended, 11 to 13 between the two starts, in 6 to 26 minutes, 13 on average.
 
+Whole battles, by a stand-in for a player that only presses buttons (`deck_battles_by_a_stand_in_player`, kept out of the ordinary run; `AUTORTS_AGAINST` names the bot): workers to sixteen a Hall, a Hall at the next field at 1:30, 4:00 and 7:00, Depots as supply runs short, the three buildings and up to twelve more of them, AUTOMATE on each. Six drafts, six battles each:
+
+| Against | Won | Lost | Not over at 40 minutes |
+|---|---|---|---|
+| the reference bot | 6 | 0 | 0 |
+| the oldest bot (v0) | 3 | 1 | 2 |
+| the newest bot (v4), which the draft's battle is against | 0 | 6 | 0 |
+
+So a battle can be won by buttons alone, and the newest bot beats this stand-in every time, in 9 to 25 minutes. It's out-built rather than out-carded: by minute six the bot has four or five Halls and seven Dens to the stand-in's two or three and three, and bot against bot the same decks come out even. *Claude's read:* a first battle against the newest bot is a loss for nearly anyone.
+
 ## Open
 
 - Whether the face and the palettes are right (Henry's to say).
+- What the draft's battle is against. It's the newest bot now, as the start screen's default is.
 - Whether a deck should be able to hold the same creature several times over (it can now: only the very same card is kept out of the offers).
 - The battle's other screens still speak in the match's words: a unit selected shows its numbers as text, and the enemy's units seen are written up as text.
 - Big creatures at the lower rarities (above).

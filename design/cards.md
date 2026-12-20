@@ -260,7 +260,7 @@ No unit starts an attack while walking, but a quarter of them move more than a q
 
 Decided (Henry, 2026-12-20), to the strike: "Yes, to the strike, so sprites will have another way in which they slightly affect balance, which is OK." And for abilities: "I intend the special animation to be used for abilities. In some cases the melee or ranged one may be more appropriate, I'll leave that to you to make your best attempt at figuring that out." *Claude's rule* for that is M7 below.
 
-**Built** (2026-12-20):
+**Built** (2026-12-20). Shown the dinosaur fight with it and asked whether it reads better, Henry: "Reads better".
 - A unit stands still while an attack is under way, from its start to its strike or launch (the last of a burst's), and while it casts. An order given meanwhile waits for it (`combat::Fighter::rooted`).
 - Every ability but healing, transformations and passives is cast. The unit plays its sprite's animation by M7's rule, at the animation's own speed, and the ability takes effect at its frame and is paid for then. A cast at a hit's reach misses if its target has stepped away, as a melee hit does; one that can't be paid for by then does nothing. A cast waits for an attack under way to strike first (`combat::Casting`, `abilities.rs`).
 - Healing is a channel, not a cast: the healer already stood still to heal, and now plays its special animation over and over while it does.

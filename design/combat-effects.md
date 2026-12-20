@@ -1,5 +1,11 @@
 # Combat effects
 
+![Sixteen examples of combat effects on moon terrain](mockups/combat-effects.gif)
+
+The preview shows four groups at game resolution. Some units wear different sprites to
+make the examples easier to distinguish. The final panel uses a smaller detection radius
+to show the whole circle. In a match it follows the detector's actual sight range.
+
 ## E1 · Inventory
 
 The baseline is the match renderer at `ab8e82f`. The lists cover [Terran](../data/terran.toml),

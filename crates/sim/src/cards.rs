@@ -1,0 +1,718 @@
+//! Cards: the deckbuilding layer over the army builder.
+//!
+//! Henry, 2026-12-19: "We need to split army building into two conceptual levels. 1. The
+//! stats, points, and wires based system we have now in its full granularity, which is the
+//! true underlying system that we, the developers, balance, improve, and build in. ... 2. A
+//! fun "deckbuilding" layer that is visible from the start. ... Your "deck" for now means the
+//! same thing as the socket-based building system, but there's no maximum points for each
+//! socket anymore. Instead how many points you have in each socket is just determined by the
+//! rarity of the card you drafted." And: "The unit's sprite, its color palette, and its
+//! rarity come together to deterministically determine its stats."
+//!
+//! A card is a creature (its sprite), a palette and a rarity, and `Cards::unit` makes its
+//! unit: an ordinary `Unit`, priced by the points rules like any other. The steps, all
+//! *Claude's draft* (design/cards.md has them with their reasons; every number is a lever in
+//! `data/cards/cards.toml`):
+//!
+//! 1. The creature gives the body: its size (which is its supply), speed, sight, how it
+//!    attacks, how tough it is for its damage, its defenses.
+//! 2. The palette gives one trait (a splash, poison, a slow, more defense, more speed...) and
+//!    the two skin colours. The Wild palette gives none.
+//! 3. The rarity gives the points, the build time, the building it's trained at, and how many
+//!    of the creature's abilities the card has.
+//! 4. Health and damage are scaled up together until the unit, at the least price the points
+//!    rules allow, comes to exactly its rarity's points. So a trait or an ability is paid for
+//!    in health and damage, and a card with neither has the most of both.
+//!
+//! A deck (`Deck`) is a worker and cards, and `faction` makes it a team: the fixed hall,
+//! depot and three buildings of `data/cards/base.toml` with the cards as their units.
+
+use std::sync::OnceLock;
+
+use serde::Deserialize;
+
+use crate::data::{
+    Ability, Area, AreaShape, Attack, AttackType, Cost, Defenses, Effect, Faction, MOST_DEFENSE, Mana, Movement, RULES_TOML, Rules, Targets, Unit,
+};
+use crate::points::{self, Discount, Flag, Floors, Levers, Tree};
+use crate::rng::Rng;
+
+const CARDS_TOML: &str = include_str!("../../../data/cards/cards.toml");
+const BASE_TOML: &str = include_str!("../../../data/cards/base.toml");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Rarity {
+    Common,
+    Uncommon,
+    Rare,
+}
+
+impl Rarity {
+    pub const ALL: [Rarity; 3] = [Rarity::Common, Rarity::Uncommon, Rarity::Rare];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Rarity::Common => "common",
+            Rarity::Uncommon => "uncommon",
+            Rarity::Rare => "rare",
+        }
+    }
+}
+
+/// What a rarity gives every card of it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tier {
+    /// The unit's points, after its discounts.
+    pub points: f64,
+    /// Seconds.
+    pub build_time: f64,
+    /// The base's building that trains it.
+    pub trained_at: String,
+    /// How many of its creature's abilities it has, from the first.
+    pub abilities: usize,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Tiers {
+    common: Tier,
+    uncommon: Tier,
+    rare: Tier,
+}
+
+/// What a palette does to a unit.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Trait {
+    None,
+    /// Its attack hits everything within the radius of its target, as a special attack
+    /// (the game's rule: "area attacks are special").
+    Splash { radius: f64 },
+    /// Each hit does this share of its damage again as poison, over the time to its next
+    /// attack. (No longer: the points rules count a poison as if one ran at a time, and the
+    /// game runs every hit's, so a longer one would be worth more than it's priced.)
+    Poison { share: f64 },
+    Slow { move_percent: f64, attack_percent: f64, duration: f64 },
+    Weaken { defense_percent: f64, attack_percent: f64, duration: f64, max_stacks: u32 },
+    /// Added to each of the three defenses.
+    Defense { add: f64 },
+    /// Percent faster.
+    Speed { percent: f64 },
+    /// Percent of its health mended a second.
+    Regen { percent: f64 },
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Palette {
+    pub id: String,
+    /// The adjective: "Fiery".
+    pub name: String,
+    /// Main colour 1 and 2, by the skins' names; without them, as drawn.
+    #[serde(default)]
+    pub skin: Option<String>,
+    #[serde(default)]
+    pub skin2: Option<String>,
+    /// The trait's word on the card.
+    #[serde(default)]
+    pub label: Option<String>,
+    pub gives: Trait,
+}
+
+/// A creature's attack, but for its damage, which the card's points decide.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Strike {
+    #[serde(rename = "type")]
+    pub kind: AttackType,
+    pub cooldown: f64,
+    pub range: f64,
+    #[serde(default)]
+    pub min_range: f64,
+    pub targets: Targets,
+    #[serde(default)]
+    pub area: Option<Area>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Creature {
+    /// The form it's drawn as (`art::forms`).
+    pub sprite: String,
+    pub name: String,
+    /// Its sprite's size in tiles, and the least supply it takes.
+    pub size: u32,
+    #[serde(default)]
+    pub flies: bool,
+    pub speed: f64,
+    pub sight: f64,
+    /// Health for each point of damage a second.
+    pub tough: f64,
+    pub defenses: Defenses,
+    pub attack: Strike,
+    /// An uncommon has the first, a rare both.
+    pub abilities: Vec<Ability>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cards {
+    mana: Mana,
+    rarity: Tiers,
+    #[serde(rename = "palette")]
+    pub palettes: Vec<Palette>,
+    #[serde(rename = "creature")]
+    pub creatures: Vec<Creature>,
+}
+
+/// A card: a creature by its sprite, a palette by its id, and a rarity.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Card {
+    pub creature: String,
+    pub palette: String,
+    pub rarity: Rarity,
+}
+
+impl Card {
+    pub fn new(creature: &str, palette: &str, rarity: Rarity) -> Card {
+        Card { creature: creature.into(), palette: palette.into(), rarity }
+    }
+
+    /// Its unit's id.
+    pub fn id(&self) -> String {
+        format!("{}_{}_{}", self.palette, self.creature, self.rarity.word())
+    }
+}
+
+/// A unit's price by the points rules, as `points::report` works it out for a unit that
+/// gathers nothing.
+pub struct Priced {
+    pub points: f64,
+    pub raw: f64,
+    pub combat: f64,
+    pub abilities: f64,
+    pub discount: Discount,
+    pub flags: Vec<Flag>,
+}
+
+pub fn price(l: &Levers, u: &Unit, depth: u32) -> Priced {
+    let combat = points::unit_combat(l, u) * l.scale;
+    let (mut roles, mut abilities) = (0.0, 0.0);
+    for a in &u.abilities {
+        let (r, b) = points::ability_part(l, u, a, combat);
+        roles += r;
+        abilities += b;
+    }
+    let raw = combat + abilities + roles;
+    let mut flags = Vec::new();
+    let discount = points::discounts(l, raw, abilities, u.cost, Some(u.supply), u.build_time, depth, &Floors::default(), &mut flags);
+    Priced { points: raw * discount.mult, raw, combat, abilities, discount, flags }
+}
+
+fn levers() -> &'static Levers {
+    static L: OnceLock<Levers> = OnceLock::new();
+    L.get_or_init(Levers::standard)
+}
+
+fn rules() -> Rules {
+    Rules::parse(RULES_TOML).expect("data/rules.toml parses")
+}
+
+/// The cards' levers, read once.
+pub fn cards() -> &'static Cards {
+    static C: OnceLock<Cards> = OnceLock::new();
+    C.get_or_init(|| toml::from_str(CARDS_TOML).expect("data/cards/cards.toml reads"))
+}
+
+/// What every deck is built on, with all three workers: the hall, the depot and the three
+/// buildings the cards are trained at.
+pub fn base() -> &'static Faction {
+    static B: OnceLock<Faction> = OnceLock::new();
+    B.get_or_init(|| crate::teams::from_outline(BASE_TOML, levers(), &rules()).expect("data/cards/base.toml reads").0)
+}
+
+/// The worker choices: the base's units.
+pub fn workers() -> &'static [Unit] {
+    &base().units
+}
+
+fn round_to(x: f64, places: i32) -> f64 {
+    let m = 10f64.powi(places);
+    (x * m).round() / m
+}
+
+/// Up to the next multiple of 5 (costs on a card are fives).
+fn ceil5(x: f64) -> u32 {
+    (((x - 1e-6) / 5.0).ceil().max(0.0) * 5.0) as u32
+}
+
+/// Up to the next half (supply comes in halves).
+fn half_up(x: f64) -> f64 {
+    ((x - 1e-9) * 2.0).ceil() / 2.0
+}
+
+/// The most damage a second the scaling tries: far past any card.
+const MOST: f64 = 2e3;
+
+/// The `x` between `lo` and `hi` where a rising `f` comes to `target`.
+fn solve(lo: f64, hi: f64, target: f64, f: impl Fn(f64) -> f64) -> Result<f64, String> {
+    let (mut lo, mut hi) = (lo, hi);
+    if f(lo) > target || f(hi) < target {
+        return Err(format!("{target} points are out of reach (between {:.1} and {:.1})", f(lo), f(hi)));
+    }
+    for _ in 0..100 {
+        let mid = (lo * hi).sqrt();
+        if f(mid) < target {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    Ok((lo * hi).sqrt())
+}
+
+impl Cards {
+    pub fn tier(&self, r: Rarity) -> &Tier {
+        match r {
+            Rarity::Common => &self.rarity.common,
+            Rarity::Uncommon => &self.rarity.uncommon,
+            Rarity::Rare => &self.rarity.rare,
+        }
+    }
+
+    pub fn palette(&self, id: &str) -> Option<&Palette> {
+        self.palettes.iter().find(|p| p.id == id)
+    }
+
+    pub fn creature(&self, sprite: &str) -> Option<&Creature> {
+        self.creatures.iter().find(|c| c.sprite == sprite)
+    }
+
+    /// Every card there is: each creature in each palette at each rarity.
+    pub fn all(&self) -> Vec<Card> {
+        let mut out = Vec::new();
+        for r in Rarity::ALL {
+            for c in &self.creatures {
+                for p in &self.palettes {
+                    out.push(Card::new(&c.sprite, &p.id, r));
+                }
+            }
+        }
+        out
+    }
+
+    /// A card's name: its palette's adjective and its creature.
+    pub fn name(&self, card: &Card) -> String {
+        match (self.palette(&card.palette), self.creature(&card.creature)) {
+            (Some(p), Some(c)) => format!("{} {}", p.name, c.name),
+            _ => card.id(),
+        }
+    }
+
+    /// The tech depth of a card of this rarity: its building's, in the base.
+    pub fn depth(&self, r: Rarity) -> u32 {
+        Tree::new(base()).building_depth(&self.tier(r).trained_at)
+    }
+
+    /// The card's unit with this much health and damage a second, at a supply and a cost:
+    /// steps 1 to 3.
+    fn shaped(&self, card: &Card, (c, p): (&Creature, &Palette), health: f64, dps: f64, supply: f64, cost: Cost) -> Unit {
+        let tier = self.tier(card.rarity);
+        let damage = dps * c.attack.cooldown;
+        let mut attack = Attack {
+            kind: c.attack.kind,
+            damage,
+            cooldown: c.attack.cooldown,
+            range: c.attack.range,
+            min_range: c.attack.min_range,
+            targets: c.attack.targets,
+            area: c.attack.area,
+            effects: Vec::new(),
+            note: None,
+        };
+        let (mut defenses, mut speed, mut regen) = (c.defenses, c.speed, 0.0);
+        match p.gives {
+            Trait::None => {}
+            Trait::Splash { radius } => {
+                attack.kind = AttackType::Special;
+                attack.area = Some(match attack.area {
+                    Some(a) => Area { radius: a.radius + radius / 2.0, ..a },
+                    None => Area { shape: AreaShape::Splash, radius, full_radius: None },
+                });
+            }
+            Trait::Poison { share } => attack.effects.push(Effect::Poison { damage: share * damage, duration: c.attack.cooldown }),
+            Trait::Slow { move_percent, attack_percent, duration } => attack.effects.push(Effect::Slow { move_percent, attack_percent, duration }),
+            Trait::Weaken { defense_percent, attack_percent, duration, max_stacks } => {
+                attack.effects.push(Effect::Weaken { defense_percent, attack_percent, duration, max_stacks })
+            }
+            Trait::Defense { add } => {
+                let up = |d: f64| (d + add).min(MOST_DEFENSE);
+                defenses = Defenses { melee: up(defenses.melee), ranged: up(defenses.ranged), special: up(defenses.special) };
+            }
+            Trait::Speed { percent } => speed = round_to(speed * (1.0 + percent / 100.0), 2),
+            Trait::Regen { percent } => regen = health * percent / 100.0,
+        }
+        let abilities: Vec<Ability> = c.abilities.iter().take(tier.abilities).cloned().collect();
+        let spends = abilities.iter().any(|a| a.mana_cost() > 0.0 || matches!(a, Ability::Heal { .. }));
+        Unit {
+            id: card.id(),
+            name: self.name(card),
+            health,
+            health_regen: regen,
+            mana: spends.then_some(self.mana),
+            defenses,
+            speed,
+            movement: vec![if c.flies { Movement::Fly } else { Movement::Walk }],
+            sight: c.sight,
+            sprite: c.sprite.clone(),
+            supply,
+            supply_provided: 0.0,
+            cost,
+            build_time: tier.build_time,
+            requires: Vec::new(),
+            start_count: 0,
+            skin: p.skin.clone(),
+            skin2: p.skin2.clone(),
+            socket: None,
+            lifetime: None,
+            attacks: vec![attack],
+            abilities,
+            cost_rule_exempt: None,
+            note: None,
+        }
+    }
+
+    /// A card's unit (step 4): its health and damage scaled until it comes to exactly its
+    /// rarity's points, at the least price the points rules allow, in fives, and the least
+    /// supply (its size, or more if the rules ask it).
+    pub fn unit(&self, card: &Card) -> Result<Unit, String> {
+        self.unit_with(card, levers())
+    }
+
+    pub fn unit_with(&self, card: &Card, l: &Levers) -> Result<Unit, String> {
+        let c = self.creature(&card.creature).ok_or_else(|| format!("no creature {}", card.creature))?;
+        let p = self.palette(&card.palette).ok_or_else(|| format!("no palette {}", card.palette))?;
+        let (target, depth) = (self.tier(card.rarity).points, self.depth(card.rarity));
+        let name = self.name(card);
+        let at = |k: f64, supply: f64, cost: Cost| self.shaped(card, (c, p), c.tough * k, k, supply, cost);
+        let free = Cost::default();
+        let mut supply = c.size as f64;
+        // A cost held from the round before: the least in fives, and five more matter each
+        // time the damage that makes up for the rounding takes the unit past it.
+        let mut held: Option<Cost> = None;
+        for _ in 0..32 {
+            let cost = match held {
+                Some(cost) => cost,
+                None => {
+                    // At the least price (a cost of nothing counts as the minimum).
+                    let k = solve(1e-3, MOST, target, |k| price(l, &at(k, supply, free), depth).points).map_err(|e| format!("{name}: {e}"))?;
+                    let fair = price(l, &at(k, supply, free), depth);
+                    let need = half_up(fair.discount.min_supply.unwrap_or(0.0));
+                    if need > supply + 1e-9 {
+                        supply = need;
+                        continue;
+                    }
+                    // In fives, which costs a little more than the least: more health and
+                    // damage make it up.
+                    Cost { matter: ceil5(fair.discount.min_matter), energy: ceil5(fair.discount.min_energy) }
+                }
+            };
+            let k = solve(1e-3, MOST, target, |k| price(l, &at(k, supply, cost), depth).points).map_err(|e| format!("{name}: {e}"))?;
+            // Whole health, and the damage that brings it to the points exactly (to the
+            // thousandth, as fine as the game counts damage).
+            let health = (c.tough * k).round().max(1.0);
+            let dps = solve(1e-3, MOST, target, |d| price(l, &self.shaped(card, (c, p), health, d, supply, cost), depth).points).map_err(|e| format!("{name}: {e}"))?;
+            let mut u = self.shaped(card, (c, p), health, dps, supply, cost);
+            u.health_regen = round_to(u.health_regen, 3);
+            for a in &mut u.attacks {
+                a.damage = round_to(a.damage, 3);
+                for e in &mut a.effects {
+                    if let Effect::Poison { damage, .. } = e {
+                        *damage = round_to(*damage, 3);
+                    }
+                }
+            }
+            let made = price(l, &u, depth);
+            if made.discount.min_supply.is_some_and(|s| s > supply + 1e-9) {
+                (supply, held) = (supply + 0.5, None);
+                continue;
+            }
+            if made.flags.iter().any(|f| matches!(f, Flag::Matter { .. })) {
+                held = Some(Cost { matter: cost.matter + 5, ..cost });
+                continue;
+            }
+            if let Some(f) = made.flags.iter().find(|f| f.breaks_rule()) {
+                return Err(format!("{name}: {f}"));
+            }
+            if (made.points - target).abs() > 0.02 {
+                return Err(format!("{name}: {:.2} points, not {target}", made.points));
+            }
+            return Ok(u);
+        }
+        Err(format!("{name}: its supply and cost don't settle"))
+    }
+
+    /// `n` cards of a rarity to choose from, each a different creature, none of them in
+    /// `taken`.
+    pub fn offer(&self, rng: &mut Rng, rarity: Rarity, n: usize, taken: &[Card]) -> Vec<Card> {
+        let mut out: Vec<Card> = Vec::new();
+        for _ in 0..1000 {
+            if out.len() >= n {
+                break;
+            }
+            let c = &self.creatures[rng.below(self.creatures.len() as u64) as usize];
+            let p = &self.palettes[rng.below(self.palettes.len() as u64) as usize];
+            let card = Card::new(&c.sprite, &p.id, rarity);
+            if !taken.contains(&card) && !out.iter().any(|o| o.creature == card.creature) {
+                out.push(card);
+            }
+        }
+        out
+    }
+}
+
+/// The draft (Henry, 2026-12-19: "choose a rare, choose 2 uncommons, 3 commons, repeat
+/// twice"): each pick's rarity, in order. Twelve cards.
+pub const DRAFT: [Rarity; 12] = {
+    use Rarity::*;
+    [Rare, Uncommon, Uncommon, Common, Common, Common, Rare, Uncommon, Uncommon, Common, Common, Common]
+};
+
+/// How many cards each pick is chosen from. *Claude's choice.*
+pub const OFFERED: usize = 3;
+
+/// A deck: the worker chosen, by its id, and the cards.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Deck {
+    pub worker: String,
+    pub cards: Vec<Card>,
+    pub team_color: Option<String>,
+}
+
+impl Deck {
+    /// A deck drafted by chance: a worker, then the first of each pick's offers.
+    pub fn drafted(seed: u64) -> Deck {
+        let mut rng = Rng::new(seed);
+        let worker = workers()[rng.below(workers().len() as u64) as usize].id.clone();
+        let mut deck = Deck { worker, ..Deck::default() };
+        for rarity in DRAFT {
+            let offers = cards().offer(&mut rng, rarity, OFFERED, &deck.cards);
+            let pick = rng.below(offers.len().max(1) as u64) as usize;
+            deck.cards.extend(offers.into_iter().nth(pick));
+        }
+        deck
+    }
+}
+
+/// A deck's team: the base with the chosen worker and the cards' units, each trained at its
+/// rarity's building.
+pub fn faction(deck: &Deck) -> Result<Faction, String> {
+    let mut f = base().clone();
+    if !f.units.iter().any(|u| u.id == deck.worker) {
+        return Err(format!("no worker {}", deck.worker));
+    }
+    f.units.retain(|u| u.id == deck.worker);
+    for b in &mut f.buildings {
+        b.trains.retain(|t| *t == deck.worker);
+    }
+    f.faction.team_color = deck.team_color.clone();
+    for card in &deck.cards {
+        let u = cards().unit(card)?;
+        if f.units.iter().any(|x| x.id == u.id) {
+            return Err(format!("{} is in the deck twice", u.name));
+        }
+        let at = &cards().tier(card.rarity).trained_at;
+        f.buildings.iter_mut().find(|b| b.id == *at).ok_or_else(|| format!("no building {at}"))?.trains.push(u.id.clone());
+        f.units.push(u);
+    }
+    Ok(f)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::check::{Kind, check_faction};
+    use crate::points::{gather_ratio, report};
+
+    fn priced(card: &Card) -> (Unit, Priced) {
+        let u = cards().unit(card).unwrap_or_else(|e| panic!("{e}"));
+        let p = price(levers(), &u, cards().depth(card.rarity));
+        (u, p)
+    }
+
+    /// Henry: "rarity determines a unit's point values. All units of a given rarity should
+    /// have that point value."
+    #[test]
+    fn every_card_of_a_rarity_comes_to_that_raritys_points_and_breaks_no_rule() {
+        let all = cards().all();
+        assert_eq!(all.len(), 3 * cards().creatures.len() * cards().palettes.len());
+        for card in &all {
+            let (u, p) = priced(card);
+            let want = cards().tier(card.rarity).points;
+            assert!((p.points - want).abs() < 0.02, "{}: {:.3} points, not {want}", u.name, p.points);
+            assert!(!p.flags.iter().any(Flag::breaks_rule), "{}: {:?}", u.name, p.flags);
+        }
+    }
+
+    /// Henry: "The unit's sprite, its color palette, and its rarity come together to
+    /// deterministically determine its stats."
+    #[test]
+    fn a_card_makes_the_same_unit_every_time() {
+        for card in cards().all().iter().step_by(7) {
+            let (a, b) = (cards().unit(card).unwrap(), cards().unit(card).unwrap());
+            assert_eq!(toml::to_string(&a).unwrap(), toml::to_string(&b).unwrap());
+        }
+    }
+
+    /// Henry: "if build time stays in the developer layer it will need to be always the same
+    /// per-rarity. sight can be the same per-sprite."
+    #[test]
+    fn build_time_goes_by_rarity_and_sight_by_creature() {
+        for card in &cards().all() {
+            let u = cards().unit(card).unwrap();
+            assert_eq!(u.build_time, cards().tier(card.rarity).build_time, "{}", u.name);
+            assert_eq!(u.sight, cards().creature(&card.creature).unwrap().sight, "{}", u.name);
+        }
+    }
+
+    /// Henry: "maybe uncommons get an ability based on the sprite and rares get a better
+    /// ability or two abilities based on the sprite."
+    #[test]
+    fn a_common_has_no_ability_an_uncommon_one_and_a_rare_two() {
+        for card in &cards().all() {
+            let u = cards().unit(card).unwrap();
+            let want = match card.rarity {
+                Rarity::Common => 0,
+                Rarity::Uncommon => 1,
+                Rarity::Rare => 2,
+            };
+            assert_eq!(u.abilities.len(), want, "{}", u.name);
+            assert_eq!(u.mana.is_some(), u.abilities.iter().any(|a| a.mana_cost() > 0.0 || matches!(a, Ability::Heal { .. })), "{}", u.name);
+        }
+    }
+
+    /// Henry: "maybe there's also a null template that just gets you better stats but no
+    /// ability." Nothing is taken from the Wild card for a trait, so it has the most health
+    /// and damage of its creature and rarity.
+    #[test]
+    fn the_wild_card_has_the_most_health_and_damage() {
+        for c in &cards().creatures {
+            for r in Rarity::ALL {
+                let wild = cards().unit(&Card::new(&c.sprite, "wild", r)).unwrap();
+                for p in cards().palettes.iter().filter(|p| p.id != "wild") {
+                    let u = cards().unit(&Card::new(&c.sprite, &p.id, r)).unwrap();
+                    assert!(u.health <= wild.health && u.attacks[0].damage <= wild.attacks[0].damage + 0.01, "{} against {}", u.name, wild.name);
+                }
+            }
+        }
+    }
+
+    /// Henry: "every unit should have at least some points in some defense stat unless it's
+    /// a conscious decision not to."
+    #[test]
+    fn no_card_is_without_a_defense() {
+        for card in &cards().all() {
+            let u = cards().unit(card).unwrap();
+            let d = u.defenses;
+            assert!(d.melee + d.ranged + d.special > 0.0, "{}", u.name);
+        }
+    }
+
+    /// A creature's size is its sprite's, and every palette names skins there are.
+    #[test]
+    fn the_creatures_are_drawn_and_the_palettes_skins_exist() {
+        const SKINS: [&str; 8] = ["natural", "pale", "dark", "chitin", "steel", "gold", "jade", "crimson"];
+        for c in &cards().creatures {
+            let form = crate::art::find(&c.sprite, c.flies).unwrap_or_else(|| panic!("{} isn't drawn", c.sprite));
+            assert_eq!(form.name, c.sprite);
+            let swing = form.swing(c.attack.kind);
+            assert!(swing.is_some(), "{} has no {:?} attack drawn", c.sprite, c.attack.kind);
+            assert_eq!(c.abilities.len(), 2, "{}", c.sprite);
+        }
+        for p in &cards().palettes {
+            for s in [&p.skin, &p.skin2].into_iter().flatten() {
+                assert!(SKINS.contains(&s.as_str()), "{}: no skin {s}", p.id);
+            }
+            assert_eq!(p.label.is_none(), p.gives == Trait::None, "{}", p.id);
+        }
+    }
+
+    /// Henry: "Just present three worker options that all have the same theoretical
+    /// gathering power (but in different ways)."
+    #[test]
+    fn the_three_workers_gather_as_fast_cost_the_same_and_are_worth_the_same() {
+        let l = levers();
+        let ws = workers();
+        assert_eq!(ws.len(), 3);
+        // Each in the team it would be in: a deck with that worker.
+        let raw = |w: &Unit| {
+            let f = faction(&Deck { worker: w.id.clone(), ..Deck::default() }).unwrap();
+            let rep = report(l, &f, &rules());
+            let it = rep.item(points::Kind::Unit, &w.id).unwrap();
+            assert!(!it.breaks_rules(), "{}: {:?}", w.name, it.flags);
+            let others: Vec<String> = rep.items.iter().filter(|i| i.breaks_rules()).map(|i| format!("{}: {:?}", i.name, i.flags)).collect();
+            assert!(others.is_empty(), "{others:?}");
+            it.raw
+        };
+        for w in ws {
+            assert!((gather_ratio(l, w) - 1.0).abs() < 1e-3, "{} gathers {:.4} times as fast as the plain worker", w.name, gather_ratio(l, w));
+            let energy = |u: &Unit| toml::to_string(&u.abilities[2]).unwrap();
+            assert_eq!(energy(w), energy(&ws[0]), "{}", w.name);
+            assert_eq!((w.cost, w.build_time, w.supply, w.start_count), (ws[0].cost, ws[0].build_time, ws[0].supply, ws[0].start_count), "{}", w.name);
+            assert!((raw(w) - raw(&ws[0])).abs() < 0.5, "{} is worth {:.1}, {} {:.1}", w.name, raw(w), ws[0].name, raw(&ws[0]));
+        }
+        // Each in its own way.
+        let ways: std::collections::BTreeSet<String> = ws.iter().map(|w| toml::to_string(&w.abilities[1]).unwrap()).collect();
+        assert_eq!(ways.len(), 3);
+    }
+
+    /// A drafted deck is a sound team: twelve cards and a worker, every card at its
+    /// rarity's points as the whole team's report counts them, nothing breaking a rule.
+    #[test]
+    fn a_drafted_deck_is_a_sound_team() {
+        for seed in 1..=20 {
+            let deck = Deck::drafted(seed);
+            assert_eq!(deck.cards.len(), 12);
+            let rarities: Vec<Rarity> = deck.cards.iter().map(|c| c.rarity).collect();
+            assert_eq!(rarities, DRAFT);
+            let f = faction(&deck).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+            assert_eq!(f.units.len(), 13);
+            let problems: Vec<String> = check_faction(&f, &rules()).into_iter().filter(|p| p.kind != Kind::CostRule).map(|p| p.to_string()).collect();
+            assert!(problems.is_empty(), "seed {seed}: {problems:?}");
+            let rep = report(levers(), &f, &rules());
+            for card in &deck.cards {
+                let it = rep.item(points::Kind::Unit, &card.id()).unwrap();
+                let want = cards().tier(card.rarity).points;
+                assert!((it.points - want).abs() < 0.02, "seed {seed}: {} comes to {:.2} in its team, not {want}", it.name, it.points);
+            }
+            let broken: Vec<String> = rep.items.iter().filter(|i| i.breaks_rules()).map(|i| format!("{}: {:?}", i.name, i.flags)).collect();
+            assert!(broken.is_empty(), "seed {seed}: {broken:?}");
+            assert_eq!(Deck::drafted(seed), deck);
+        }
+    }
+
+    /// The whole table, for a look: `cargo test -p autorts-sim cards::tests::table -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn table() {
+        let l = levers();
+        println!("{:<24} {:>8} {:>6} {:>6} {:>6} {:>5} {:>5} {:>5} {:>6} {:>6} {:>6}", "card", "rarity", "matter", "energy", "supply", "hp", "dmg", "dps", "raw", "combat", "abil");
+        for card in &cards().all() {
+            let (u, p) = priced(card);
+            let a = &u.attacks[0];
+            println!(
+                "{:<24} {:>8} {:>6} {:>6} {:>6} {:>5} {:>5.1} {:>5.1} {:>6.1} {:>6.1} {:>6.1}",
+                u.name, card.rarity.word(), u.cost.matter, u.cost.energy, u.supply, u.health, a.damage, a.damage / a.cooldown, p.raw, p.combat, p.abilities
+            );
+        }
+        for w in workers() {
+            let f = faction(&Deck { worker: w.id.clone(), ..Deck::default() }).unwrap();
+            let rep = report(l, &f, &rules());
+        for it in &rep.items {
+            println!("{:<12} raw {:>6.1} combat {:>5.1} roles {:>5.1} cost {:?} points {:>5.1} {:?}", it.name, it.raw, it.combat, it.roles, it.cost, it.points, it.flags.iter().map(|f| f.to_string()).collect::<Vec<_>>());
+        }
+        }
+    }
+}

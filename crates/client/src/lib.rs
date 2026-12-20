@@ -6,6 +6,8 @@ pub const BUILD: &str = env!("AUTORTS_BUILD");
 pub mod app;
 pub mod blueprint;
 pub mod campaign_screen;
+pub mod card;
+pub mod cards_screen;
 pub mod colors;
 pub mod cursor;
 pub mod fields;

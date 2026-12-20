@@ -69,6 +69,8 @@ pub enum Scene {
     Campaign(Box<Campaign>),
     /// A level of the campaign, which comes back when it's over.
     Level(Box<Play>, Box<Campaign>),
+    /// The card table: cards to look at.
+    Cards(Box<crate::cards_screen::CardTable>),
     /// The player has asked to quit.
     Quit,
 }
@@ -247,7 +249,7 @@ impl Scene {
 
     /// Whether this is a screen around a match, with no map.
     pub fn is_screen(&self) -> bool {
-        matches!(self, Scene::Menu(_) | Scene::Campaign(_) | Scene::Notes(..) | Scene::Quit)
+        matches!(self, Scene::Menu(_) | Scene::Campaign(_) | Scene::Cards(_) | Scene::Notes(..) | Scene::Quit)
     }
 
     /// A key, for the scenes that take keys. Returns whether it was used.
@@ -433,13 +435,13 @@ impl Scene {
             Scene::Watch(w) => Some(&w.run.game.world),
             Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) => Some(&p.game.world),
             Scene::Sprites(d) => Some(&d.world),
-            Scene::Menu(_) | Scene::Campaign(_) | Scene::Notes(..) | Scene::Editor(_) | Scene::Quit => None,
+            Scene::Menu(_) | Scene::Campaign(_) | Scene::Cards(_) | Scene::Notes(..) | Scene::Editor(_) | Scene::Quit => None,
         }
     }
 
     pub fn game(&self) -> Option<&Game> {
         match self {
-            Scene::Movement { .. } | Scene::Sprites(_) | Scene::Menu(_) | Scene::Campaign(_) | Scene::Notes(..) | Scene::Editor(_) | Scene::Quit => None,
+            Scene::Movement { .. } | Scene::Sprites(_) | Scene::Menu(_) | Scene::Campaign(_) | Scene::Cards(_) | Scene::Notes(..) | Scene::Editor(_) | Scene::Quit => None,
             Scene::Economy { game, .. } | Scene::Fight { game, .. } => Some(game),
             Scene::Watch(w) => Some(&w.run.game),
             Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) => Some(&p.game),
@@ -467,6 +469,7 @@ impl Scene {
                 crate::sprites::SpriteSet::shared().set_palette(&mut pal);
                 pal
             }
+            Scene::Cards(t) => t.palette(),
             _ => Palette::debug(),
         }
     }
@@ -497,6 +500,7 @@ impl Scene {
             Scene::Editor(e) => e.draw(fb),
             Scene::Menu(m) => m.draw(fb),
             Scene::Campaign(c) => c.draw(fb),
+            Scene::Cards(t) => t.draw(fb),
             Scene::Notes(n, _) => n.draw(fb),
             Scene::Quit => fb.fill_rect(0, 0, crate::present::FB_W as i32, crate::present::FB_H as i32, palette::BLACK),
             Scene::Economy { game, art, .. } | Scene::Fight { game, art, .. } => draw_match(fb, game, cam, FOG.with(|f| *f.borrow()), art, &[]),
@@ -559,7 +563,7 @@ impl Scene {
             Scene::Editor(e) => e.step(),
             // (The marker on its map.)
             Scene::Campaign(c) => c.step(),
-            Scene::Menu(_) | Scene::Quit => {}
+            Scene::Menu(_) | Scene::Cards(_) | Scene::Quit => {}
         }
         // Moving on.
         let next = match self {

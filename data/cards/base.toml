@@ -1,0 +1,121 @@
+# What every deck is built on, as an outline (`teams::from_outline`): the hall,
+# the depot, and the three buildings the cards are trained at, one for each
+# rarity, each needing the one before. The cards are the units; these are fixed
+# underneath them (Henry, 2026-12-19: "for now we can do only units but
+# eventually I want research in there too").
+#
+# The three workers are the worker choice (Henry: "keep the worker a separate
+# choice from everything else because workers need to be balanced carefully.
+# Just present three worker options that all have the same theoretical
+# gathering power (but in different ways)"). A deck keeps the one chosen. All
+# three bring matter in as fast as the points rules' plain worker by the rules'
+# own count (8 a trip, 3 seconds at the node, 5 tiles each way at speed 3: 24/19
+# a second), and gather energy exactly as it does. They cost the same, take the
+# same time and supply, and are worth the same in a fight: the quick one is
+# frailer and the slow one sturdier by as much as their speeds are worth.
+#
+# All of it is Claude's draft (2026-12-19).
+
+[faction]
+name = "Deck"
+
+# Slow, with big loads: 12 a trip, 5.5 seconds at the node.
+[[unit]]
+id = "hauler"
+name = "Hauler"
+health = 53
+speed = 2.5
+sprite = "toad"
+start_count = 4
+cost = { matter = 60 }
+build_time = 12
+supply = 1
+defenses = { melee = 10, ranged = 0, special = 0 }
+attack = [{ type = "melee", damage = 5, cooldown = 1, range = 0.5, targets = "ground" }]
+ability = [
+  { kind = "build", name = "Build", mode = "stays", buildings = ["hall", "depot", "den", "lair", "sanctum"] },
+  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "carry_back", amount = 12, time = 5.5 },
+  { kind = "gather", name = "Gather energy", resource = "energy", sharing = "multiples_ok", max_per_node = 3, deposit = "instant", rate = 1.2 },
+]
+
+# Quick, with small loads: 6 a trip, 2.25 seconds at the node.
+[[unit]]
+id = "runner"
+name = "Runner"
+health = 32
+speed = 4
+sprite = "ostrich"
+start_count = 4
+cost = { matter = 60 }
+build_time = 12
+supply = 1
+defenses = { melee = 10, ranged = 0, special = 0 }
+attack = [{ type = "melee", damage = 5, cooldown = 1, range = 0.5, targets = "ground" }]
+ability = [
+  { kind = "build", name = "Build", mode = "stays", buildings = ["hall", "depot", "den", "lair", "sanctum"] },
+  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "carry_back", amount = 6, time = 2.25 },
+  { kind = "gather", name = "Gather energy", resource = "energy", sharing = "multiples_ok", max_per_node = 3, deposit = "instant", rate = 1.2 },
+]
+
+# Stays at the node and sends it home: no trips, 1.2631 a second (24/19, a hair
+# under, so its least build time isn't a tenth of a second more than the others').
+[[unit]]
+id = "siphon"
+name = "Siphon"
+health = 45
+speed = 3
+sprite = "axolotl"
+start_count = 4
+cost = { matter = 60 }
+build_time = 12
+supply = 1
+defenses = { melee = 10, ranged = 0, special = 0 }
+attack = [{ type = "melee", damage = 5, cooldown = 1, range = 0.5, targets = "ground" }]
+ability = [
+  { kind = "build", name = "Build", mode = "stays", buildings = ["hall", "depot", "den", "lair", "sanctum"] },
+  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "instant", rate = 1.2631 },
+  { kind = "gather", name = "Gather energy", resource = "energy", sharing = "multiples_ok", max_per_node = 3, deposit = "instant", rate = 1.2 },
+]
+
+[[building]]
+id = "hall"
+name = "Hall"
+hp = 1500
+size = [4, 3]
+sight = 10
+supply_provided = 10
+dropoff = ["matter", "energy"]
+trains = ["hauler", "runner", "siphon"]
+start_count = 1
+
+[[building]]
+id = "depot"
+name = "Depot"
+hp = 500
+supply_provided = 8
+
+# Commons.
+[[building]]
+id = "den"
+name = "Den"
+hp = 800
+size = [4, 3]
+cost = { matter = 100 }
+
+# Uncommons.
+[[building]]
+id = "lair"
+name = "Lair"
+hp = 1000
+size = [4, 3]
+cost = { matter = 150 }
+requires = ["den"]
+
+# Rares.
+[[building]]
+id = "sanctum"
+name = "Sanctum"
+hp = 1200
+size = [4, 3]
+cost = { matter = 200, energy = 50 }
+requires = ["lair"]

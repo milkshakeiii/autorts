@@ -9,6 +9,8 @@
 //!   overview of the whole map every half second, as PNGs, for making a GIF.
 //! - `tools openings [MINUTES]`: plays the scripted Terran and Zerg openings
 //!   (default 9 minutes) and prints each side's economy minute by minute.
+//! - `tools cards [MATCHES] [--from SEED] [--log]`: plays matches between decks drafted by
+//!   chance, the newest bot on both sides, and says how each went.
 //! - `tools points [FILE...] [--lab]`: every item's point cost and each faction's
 //!   team cost, as markdown tables (default: Terran and Zerg). With `--lab`, the
 //!   combat formula against what the pricing lab measured.
@@ -48,6 +50,7 @@ fn main() -> ExitCode {
         Some("plans") => plans(),
         Some("replay") => replays(&args[1..]),
         Some("points") => points(&args[1..]),
+        Some("cards") => cards(&args[1..]),
         Some("templates") => templates(),
         Some("bench-fight") => bench_fight(args.get(1).and_then(|a| a.parse().ok()).unwrap_or(200)),
         Some("movement-frames") => match args.get(1) {
@@ -685,6 +688,39 @@ fn matches(args: &[String]) -> ExitCode {
                 Ok(()) => println!("  stalled: saved {}", path.display()),
                 Err(e) => println!("  stalled: {} (couldn't save: {e})", s.to_line()),
             }
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+/// Plays matches between decks drafted by chance, the newest bot on both sides, and says
+/// how each went: `tools cards [MATCHES] [--from SEED] [--log]`.
+fn cards(args: &[String]) -> ExitCode {
+    use autorts_sim::cards::{self, Deck};
+    let log = args.iter().any(|a| a == "--log");
+    let from: u64 = args.iter().position(|a| a == "--from").and_then(|i| args.get(i + 1)).and_then(|a| a.parse().ok()).unwrap_or(1);
+    let n: u64 = args.first().and_then(|a| a.parse().ok()).unwrap_or(1);
+    let name = |d: &Deck| {
+        let all = cards::cards();
+        let list: Vec<String> = d.cards.iter().map(|c| format!("{} ({})", all.name(c), c.rarity.word())).collect();
+        format!("{} + {}", d.worker, list.join(", "))
+    };
+    for seed in from..from + n {
+        let decks = [Deck::drafted(seed * 2), Deck::drafted(seed * 2 + 1)];
+        let mut setup = autorts_bot::matches::Setup::new([0, 0], ["v4", "v4"], seed, 40);
+        for (i, d) in decks.iter().enumerate() {
+            println!("player {}: {}", i + 1, name(d));
+            match cards::faction(d) {
+                Ok(f) => setup.custom[i] = Some(f.to_toml()),
+                Err(e) => {
+                    eprintln!("{e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        if let Err(e) = one_match(&setup, log) {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
         }
     }
     ExitCode::SUCCESS

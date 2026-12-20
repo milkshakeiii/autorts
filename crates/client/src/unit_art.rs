@@ -1365,6 +1365,28 @@ fn colouring(set: &SpriteSet, c: &Colours, side: usize, main: Option<[u8; 3]>, s
     t
 }
 
+/// The match's colours for a screen that shows units outside a match (the cards): the art's
+/// kept colours, the team colour on both sides' bands, and the skins' entries. `team` is one
+/// of `colors::TEAM`.
+pub(crate) fn screen_palette(pal: &mut Palette, team: [u8; 3]) {
+    let c = colours();
+    for i in FIRST_INDEX..256 {
+        pal.set(i as Index, c.atlas[i]);
+    }
+    for side in 0..2 {
+        c.paint_team(pal, side, team);
+    }
+    for (j, s) in c.skins.iter().enumerate() {
+        pal.set((c.first_skin + j) as Index, *s);
+    }
+}
+
+/// A unit's colouring in two skins (None for as drawn), on `screen_palette`: each of the
+/// sprites' indexes to the palette entry it's drawn in.
+pub(crate) fn skin_table(main: Option<[u8; 3]>, second: Option<[u8; 3]>) -> [Index; 256] {
+    colouring(SpriteSet::shared(), colours(), 0, main, second)
+}
+
 /// A filled ellipse in the shadow colour, clipped to the map view. Over the map's art
 /// (`on_art`), the ground under it in shade, as the units' shadows are.
 fn shadow(fb: &mut Framebuffer, cx: i32, cy: i32, rx: i32, ry: i32, on_art: bool) {

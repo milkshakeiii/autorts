@@ -3,6 +3,7 @@
 pub mod abilities;
 pub mod art;
 pub mod campaign;
+pub mod cards;
 pub mod check;
 pub mod combat;
 #[cfg(test)]

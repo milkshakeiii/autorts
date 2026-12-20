@@ -15,6 +15,9 @@
 //! - `--dinosaurs`: a fight drawn as the dinosaurs instead: ostriches against raptors and
 //!   pterosaurs.
 //! - `--fog`: show the game as player 1 sees it, under fog of war.
+//! - `--cards WHAT`: cards to look at, side by side: `palettes` for every palette on a few
+//!   creatures, or cards by name, `creature:palette:rarity` with commas between
+//!   (`toad:wild:common,raptor:fiery:rare`).
 //! - `--campaign`: the campaign, where it was left: the card of the level it's at.
 //! - `--level ID`: a level of the campaign by itself (`p`, `1` to `12`, `r`; level 4 is
 //!   `4.1`, `4.2` and `4.3`), with the team someone reaching it would have; nothing is
@@ -114,6 +117,7 @@ fn main() -> ExitCode {
     let mut level: Option<String> = None;
     let mut campaign_at: Option<String> = None;
     let mut team = false;
+    let mut cards: Option<String> = None;
     while let Some(a) = args.next() {
         let mut value = || args.next().unwrap_or_default();
         match a.as_str() {
@@ -127,6 +131,7 @@ fn main() -> ExitCode {
             "--level" => level = Some(value()),
             "--campaign-at" => campaign_at = Some(value()),
             "--team" => team = true,
+            "--cards" => cards = Some(value()),
             "--select" => select = Some(value()),
             "--open-unit" => open_unit = true,
             "--click" => match pair(&value(), ',') {
@@ -251,6 +256,10 @@ fn main() -> ExitCode {
         }
         // The campaign: its screen as it was left; or, saving nothing, a level by itself
         // (or the screen, or the team) with the team someone reaching it would have.
+        None if cards.is_some() => match autorts_client::cards_screen::CardTable::named(&cards.clone().unwrap_or_default()) {
+            Ok(t) => Scene::Cards(Box::new(t)),
+            Err(e) => return fail(&e),
+        },
         None if campaign => Scene::Campaign(Box::new(autorts_client::campaign_screen::Campaign::open(&replays_dir()))),
         None if level.is_some() || campaign_at.is_some() => {
             use autorts_client::campaign_screen::Campaign;

@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use autorts_bot::matches::Setup;
 use autorts_sim::cards::{self, Card, DRAFT, Deck, OFFERED, Rarity};
-use autorts_sim::data::Unit;
+use autorts_sim::data::{Building, Cost, Unit};
 use autorts_sim::game::MAPS;
 use autorts_sim::rng::Rng;
 
@@ -58,6 +58,32 @@ pub enum DraftAction {
     Menu,
 }
 
+/// How the deck's places show while it's drafted. Henry, 2026-12-20: "what would it look like
+/// to put a representation of the sockets on the card selection screen? that info needs to be
+/// available somehow." *Claude's mocks*, for him to choose between.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sockets {
+    /// A row of places along the bottom, as first built.
+    Strip,
+    /// The row, each place under the building that trains it, wired as the army-building
+    /// screen wires them.
+    Board,
+    /// A tech tree beside the cards: each building, the places it trains under it, and what
+    /// it needs first.
+    Tree,
+}
+
+impl Sockets {
+    pub fn named(name: &str) -> Option<Sockets> {
+        match name {
+            "strip" => Some(Sockets::Strip),
+            "board" => Some(Sockets::Board),
+            "tree" => Some(Sockets::Tree),
+            _ => None,
+        }
+    }
+}
+
 pub struct Draft {
     /// Where replays go. The mark that the explaining screen has been shown is kept beside it.
     pub dir: PathBuf,
@@ -83,6 +109,7 @@ pub struct Draft {
     pub note: Option<String>,
     /// Nothing is saved: for screenshots and tests.
     trial: bool,
+    pub sockets: Sockets,
 }
 
 /// Where the cards keep what they remember, beside the replays.
@@ -120,6 +147,122 @@ const SWATCH: i32 = 16;
 
 fn swatch(i: usize) -> Rect {
     (W - 108 - (colors::TEAM.len() - i) as i32 * (SWATCH + 2), 11, SWATCH, SWATCH)
+}
+
+/// The board's and the tree's: a building's height, the room between places under one
+/// building and between buildings, and, in the tree, its places' size and where it starts.
+const BUILDING_H: i32 = 18;
+const BOARD_GAP: i32 = 2;
+const BOARD_SPLIT: i32 = 14;
+const TINY: i32 = 46;
+const TINY_GAP: i32 = 4;
+const TREE_X: i32 = 644;
+/// How far in from its building a place starts in the tree: room for the wire down the left.
+const TREE_INDENT: i32 = 12;
+
+/// One of three cards side by side at the left, the tree beside them.
+fn tree_offer(i: usize) -> Rect {
+    (12 + i as i32 * (CARD_W + 12), 50, CARD_W, CARD_H)
+}
+
+/// The deck's buildings in the order they come, each with the places it trains: the Hall the
+/// worker's (place 0), and each rarity's building its cards'.
+fn groups() -> Vec<(&'static Building, Vec<usize>)> {
+    let base = cards::base();
+    let all = cards::cards();
+    let mut out = Vec::new();
+    out.extend(base.buildings.iter().find(|b| !b.trains.is_empty()).map(|b| (b, vec![0])));
+    for r in Rarity::ALL {
+        let at = &all.tier(r).trained_at;
+        if let Some(b) = base.buildings.iter().find(|b| &b.id == at) {
+            out.push((b, (0..DRAFT.len()).filter(|&k| DRAFT[k] == r).map(|k| k + 1).collect()));
+        }
+    }
+    out
+}
+
+/// Where the deck's places are (the worker's first), and the buildings over them with the
+/// places each trains (none in the strip).
+struct Layout {
+    buildings: Vec<(&'static Building, Rect, Vec<usize>)>,
+    places: Vec<Rect>,
+    /// The places are squares, not small cards.
+    tiny: bool,
+}
+
+fn price_width(c: &Cost) -> i32 {
+    [c.energy, c.matter].iter().filter(|&&n| n > 0).map(|n| text_width(&n.to_string()) + 15).sum()
+}
+
+fn board_layout() -> Layout {
+    let groups = groups();
+    let span = |n: usize| n as i32 * MINI_W + (n as i32 - 1) * BOARD_GAP;
+    let total = groups.iter().map(|(_, p)| span(p.len())).sum::<i32>() + (groups.len() as i32 - 1) * BOARD_SPLIT;
+    let mut x = (W - total) / 2;
+    let py = H - MINI_H - 10;
+    let by = py - 14 - BUILDING_H;
+    let mut places = vec![(0, 0, 0, 0); DRAFT.len() + 1];
+    let mut buildings = Vec::new();
+    for (b, ps) in groups {
+        let w = span(ps.len());
+        for (k, &p) in ps.iter().enumerate() {
+            places[p] = (x + k as i32 * (MINI_W + BOARD_GAP), py, MINI_W, MINI_H);
+        }
+        buildings.push((b, (x, by, w, BUILDING_H), ps));
+        x += w + BOARD_SPLIT;
+    }
+    Layout { buildings, places, tiny: false }
+}
+
+fn tree_layout() -> Layout {
+    let mut y = 50;
+    let mut places = vec![(0, 0, 0, 0); DRAFT.len() + 1];
+    let mut buildings = Vec::new();
+    for (b, ps) in groups() {
+        let n = ps.len() as i32;
+        let w = (TREE_INDENT + n * TINY + (n - 1) * TINY_GAP).max(text_width(&b.name.to_uppercase()) + 14 + price_width(&b.cost));
+        for (k, &p) in ps.iter().enumerate() {
+            places[p] = (TREE_X + TREE_INDENT + k as i32 * (TINY + TINY_GAP), y + BUILDING_H + 10, TINY, TINY);
+        }
+        buildings.push((b, (TREE_X, y, w, BUILDING_H), ps));
+        y += BUILDING_H + 10 + TINY + 16;
+    }
+    Layout { buildings, places, tiny: true }
+}
+
+/// A building, as the army-building screen's are: its name, and its price at the right; edged
+/// in white where the card being picked goes.
+fn draw_building(fb: &mut Framebuffer, b: &Building, (x, y, w, h): Rect, lit: bool) {
+    fb.fill_rect(x, y, w, h, palette::ED_BUILDING);
+    if lit {
+        fb.rect_outline(x - 1, y - 1, w + 2, h + 2, palette::WHITE);
+    }
+    let ty = y + (h - 7) / 2;
+    text(fb, x + 4, ty, &b.name.to_uppercase(), palette::WHITE);
+    let mut px = x + w - 4;
+    for (n, art, cs) in [(b.cost.energy, card::BOLT, card::ENERGY_COLOURS), (b.cost.matter, card::CRYSTAL, card::MATTER_COLOURS)] {
+        if n > 0 {
+            let s = n.to_string();
+            px -= text_width(&s);
+            text(fb, px, ty, &s, palette::WHITE);
+            px -= 11;
+            card::symbol(fb, px, y + (h - 9) / 2, art, cs);
+            px -= 4;
+        }
+    }
+}
+
+/// Arrowheads, as the army-building screen's: the tip one short of (x, y).
+fn arrow_right(fb: &mut Framebuffer, x: i32, y: i32, c: Index) {
+    for i in 0..4 {
+        fb.fill_rect(x - 4 + i, y - (3 - i), 1, 2 * (3 - i) + 1, c);
+    }
+}
+
+fn arrow_down(fb: &mut Framebuffer, x: i32, y: i32, c: Index) {
+    for i in 0..4 {
+        fb.fill_rect(x - (3 - i), y - 4 + i, 2 * (3 - i) + 1, 1, c);
+    }
 }
 
 const EXPLAIN: Rect = (W - 100, 10, 20, 18);
@@ -163,6 +306,7 @@ impl Draft {
             result: None,
             note: None,
             trial,
+            sockets: Sockets::Strip,
         }
     }
 
@@ -216,9 +360,10 @@ impl Draft {
                 self.stage = Stage::Anatomy;
             }
             (DraftAction::Again, Stage::Ready) => {
-                let (dir, team) = (self.dir.clone(), self.team);
+                let (dir, team, sockets) = (self.dir.clone(), self.team, self.sockets);
                 *self = Draft::fresh(&dir, if self.trial { self.rng.next_u64() } else { clock_seed() }, self.trial);
                 self.team = team;
+                self.sockets = sockets;
             }
             (DraftAction::Menu, _) => self.back = true,
             _ => {}
@@ -238,8 +383,8 @@ impl Draft {
             out.push((DraftAction::Team(i), swatch(i)));
         }
         match self.stage {
-            Stage::Worker => out.extend((0..self.workers.len()).map(|i| (DraftAction::Worker(i), of_three(i)))),
-            Stage::Pick => out.extend((0..self.offers.len()).map(|i| (DraftAction::Pick(i), of_three(i)))),
+            Stage::Worker => out.extend((0..self.workers.len()).map(|i| (DraftAction::Worker(i), self.offer_rect(i)))),
+            Stage::Pick => out.extend((0..self.offers.len()).map(|i| (DraftAction::Pick(i), self.offer_rect(i)))),
             Stage::Ready => {
                 out.push((DraftAction::Next, BATTLE));
                 out.push((DraftAction::Again, AGAIN));
@@ -339,6 +484,22 @@ impl Draft {
         }
     }
 
+    /// Where one of the three cards to choose from is.
+    fn offer_rect(&self, i: usize) -> Rect {
+        match self.sockets {
+            Sockets::Tree => tree_offer(i),
+            _ => of_three(i),
+        }
+    }
+
+    fn layout(&self) -> Layout {
+        match self.sockets {
+            Sockets::Strip => Layout { buildings: Vec::new(), places: (0..=DRAFT.len()).map(place).collect(), tiny: false },
+            Sockets::Board => board_layout(),
+            Sockets::Tree => tree_layout(),
+        }
+    }
+
     /// Whether the pointer is in a rectangle.
     fn over(&self, r: Rect) -> bool {
         self.pointer.is_some_and(|p| inside(r, p))
@@ -382,7 +543,7 @@ impl Draft {
     /// One of the three cards to choose from, lifted and edged in white under the pointer,
     /// with its number key under it.
     fn draw_choice(&self, fb: &mut Framebuffer, i: usize, f: &Face) {
-        let (x, y, w, h) = of_three(i);
+        let (x, y, w, h) = self.offer_rect(i);
         let lit = self.over((x, y, w, h));
         let y = if lit { y - 6 } else { y };
         if lit {
@@ -390,37 +551,98 @@ impl Draft {
         }
         card::draw_face(fb, x, y, f);
         let n = (i + 1).to_string();
-        text(fb, x + (w - text_width(&n)) / 2, of_three(i).1 + h + 8, &n, if lit { palette::WHITE } else { palette::TEXT_DIM });
+        text(fb, x + (w - text_width(&n)) / 2, self.offer_rect(i).1 + h + 8, &n, if lit { palette::WHITE } else { palette::TEXT_DIM });
     }
 
-    /// The deck so far along the bottom: the worker's place and the twelve cards', each
-    /// filled or showing the rarity still to pick. A filled one under the pointer shows its
-    /// card whole.
+    /// The deck so far: the worker's place and the twelve cards', each filled or showing the
+    /// rarity still to pick, the one being picked edged in white, with the card under the
+    /// pointer among those offered shown in it. In the board and the tree the places hang
+    /// under the buildings that train them, wired as the army-building screen wires them:
+    /// green, trains; grey, needed first. A filled place under the pointer shows its card
+    /// whole.
     fn draw_places(&self, fb: &mut Framebuffer) {
-        let mut shown: Option<(i32, Face)> = None;
-        for i in 0..=DRAFT.len() {
-            let (x, y, w, h) = place(i);
+        let l = self.layout();
+        let next = match self.stage {
+            Stage::Worker => Some(0),
+            Stage::Pick => Some(self.picked.len() + 1),
+            _ => None,
+        };
+        let pointed = (0..OFFERED).find(|&i| self.over(self.offer_rect(i)));
+        let ghost = match self.stage {
+            Stage::Worker => pointed.and_then(|i| self.workers.get(i)).map(card::worker_face),
+            Stage::Pick => pointed.and_then(|i| self.offers.get(i)).and_then(|(c, u)| card::face(c, u)),
+            _ => None,
+        };
+        // The wires, under the buildings and places.
+        for (b, r, ps) in &l.buildings {
+            for &p in ps {
+                let (sx, sy, sw, _) = l.places[p];
+                let cx = sx + sw / 2;
+                fb.fill_rect(cx, r.1 + r.3, 1, sy - r.1 - r.3, palette::BAR_WORK);
+                arrow_down(fb, cx, sy, palette::BAR_WORK);
+            }
+            for need in &b.requires {
+                if let Some((_, a, _)) = l.buildings.iter().find(|(o, _, _)| &o.id == need) {
+                    self.requires_wire(fb, *a, *r);
+                }
+            }
+        }
+        for (b, r, ps) in &l.buildings {
+            draw_building(fb, b, *r, next.is_some_and(|n| ps.contains(&n)));
+        }
+        let mut shown: Option<(Rect, Face)> = None;
+        for (i, &(x, y, w, h)) in l.places.iter().enumerate() {
             let face = match i {
                 0 => self.worker.map(|k| card::worker_face(&self.workers[k])),
                 _ => self.picked.get(i - 1).and_then(|(c, u)| card::face(c, u)),
             };
-            match face {
-                Some(f) => {
-                    card::draw_mini(fb, x, y, &f);
-                    if self.over((x, y, w, h)) {
-                        fb.rect_outline(x - 1, y - 1, w + 2, h + 2, palette::WHITE);
-                        shown = Some((x + w / 2, f));
-                    }
-                }
-                None if i == 0 => card::draw_slot(fb, x, y, None, self.stage == Stage::Worker),
-                None => card::draw_slot(fb, x, y, Some(DRAFT[i - 1]), self.stage == Stage::Pick && i - 1 == self.picked.len()),
+            let is_next = next == Some(i);
+            let rarity = (i > 0).then(|| DRAFT[i - 1]);
+            let f = face.as_ref().or(if is_next { ghost.as_ref() } else { None });
+            let edged = (is_next && f.is_some()) || (face.is_some() && self.over((x, y, w, h)));
+            match (f, l.tiny) {
+                (Some(f), false) => card::draw_mini(fb, x, y, f),
+                (None, false) => card::draw_slot(fb, x, y, rarity, is_next),
+                (f, true) => card::draw_tiny(fb, x, y, w, f, rarity, is_next),
+            }
+            if edged {
+                fb.rect_outline(x - 1, y - 1, w + 2, h + 2, palette::WHITE);
+            }
+            if let Some(f) = face.filter(|_| self.over((x, y, w, h))) {
+                shown = Some(((x, y, w, h), f));
             }
         }
-        if let Some((mid, f)) = shown {
-            let x = (mid - CARD_W / 2).clamp(4, W - CARD_W - 4);
-            let y = place(0).1 - CARD_H - 8;
+        if let Some((r, f)) = shown {
+            let (x, y) = self.popped(&l, r);
             edge(fb, x, y);
             card::draw_face(fb, x, y, &f);
+        }
+    }
+
+    /// A wire from a building to one that needs it first: across between them in the board,
+    /// straight down past the places in the tree.
+    fn requires_wire(&self, fb: &mut Framebuffer, a: Rect, b: Rect) {
+        let c = palette::TEXT_DIM;
+        if self.sockets == Sockets::Tree {
+            let x = a.0 + TREE_INDENT / 2;
+            fb.fill_rect(x, a.1 + a.3, 1, b.1 - a.1 - a.3, c);
+            arrow_down(fb, x, b.1, c);
+        } else {
+            let (amid, bmid) = (a.1 + a.3 / 2, b.1 + b.3 / 2);
+            fb.fill_rect(a.0 + a.2, amid, b.0 - a.0 - a.2, 1, c);
+            arrow_right(fb, b.0, bmid, c);
+        }
+    }
+
+    /// Where a place's card shows whole: over the row of places and its buildings, or beside
+    /// the tree.
+    fn popped(&self, l: &Layout, (x, y, w, _): Rect) -> (i32, i32) {
+        match self.sockets {
+            Sockets::Tree => (TREE_X - 12 - CARD_W, (y - CARD_H / 2).clamp(4, H - CARD_H - 4)),
+            _ => {
+                let top = l.buildings.iter().map(|b| b.1.1).min().unwrap_or(y);
+                ((x + w / 2 - CARD_W / 2).clamp(4, W - CARD_W - 4), top - CARD_H - 8)
+            }
         }
     }
 
@@ -696,5 +918,38 @@ mod tests {
         assert!(place(0).0 >= 0 && place(DRAFT.len()).0 + MINI_W <= W);
         assert!(place(0).1 > of_three(0).1 + CARD_H);
         assert!(spread_x(0) >= 0 && spread_x(DRAFT.len()) + CARD_W <= W);
+    }
+
+    /// Each look of the deck's places fits: every place and building on the screen, none
+    /// over another or over the cards offered (lifted, with their numbers), and every place
+    /// under a building in the board and the tree.
+    #[test]
+    fn every_look_of_the_places_fits_on_the_screen() {
+        for look in [Sockets::Strip, Sockets::Board, Sockets::Tree] {
+            let mut d = Draft::trial(&dir(), 5);
+            d.sockets = look;
+            let l = d.layout();
+            assert_eq!(l.places.len(), DRAFT.len() + 1);
+            if look != Sockets::Strip {
+                let mut under: Vec<usize> = l.buildings.iter().flat_map(|b| b.2.clone()).collect();
+                under.sort();
+                assert_eq!(under, (0..=DRAFT.len()).collect::<Vec<_>>(), "{look:?}");
+            }
+            let mut rects: Vec<Rect> = l.places.clone();
+            rects.extend(l.buildings.iter().map(|b| b.1));
+            rects.extend((0..OFFERED).map(|i| {
+                let r = d.offer_rect(i);
+                (r.0, r.1 - 6, r.2, r.3 + 6 + 15)
+            }));
+            for &(x, y, w, h) in &rects {
+                assert!(x >= 0 && y >= 0 && x + w <= W && y + h <= H, "{look:?}: {:?} is on the screen", (x, y, w, h));
+            }
+            for (i, r) in rects.iter().enumerate() {
+                for s in &rects[i + 1..] {
+                    let apart = r.0 + r.2 <= s.0 || s.0 + s.2 <= r.0 || r.1 + r.3 <= s.1 || s.1 + s.3 <= r.1;
+                    assert!(apart, "{look:?}: {r:?} and {s:?} overlap");
+                }
+            }
+        }
     }
 }

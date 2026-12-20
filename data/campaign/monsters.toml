@@ -4,14 +4,21 @@
 # (`campaign::reskin`).
 #
 # A monster's cost is what a unit of the team's with its points costs: one that
-# fights hand to hand at the first fighter's rate (50 matter for 13 points), one
-# that shoots at the second fighter's (60 for 40.5), to the nearest 5. Nothing
+# fights hand to hand at the first fighter's rate (50 matter for 14.1 points),
+# one that shoots at the second fighter's (60 for 42), to the nearest 5. Nothing
 # pays it. It's what the player's tactical layer weighs a monster at when it
 # tries a fight out, against what its own units cost. (They cost 6 to 25 at
 # first, the bounty for killing one: a nest's eight guards came to 56 matter,
 # and an army worth ten times that waited at home for a fight that paid. Henry,
 # 2026-12-19: "it can easily win and yet is doing nothing".) What killing one
 # pays is `kill` in levels.toml.
+#
+# Each has defenses for what it's there to do (Henry, 2026-12-19: "every unit
+# should have at least some points in some defense stat unless it's a conscious
+# decision not to"), by the champions' reckoning: the grub, the brute and the
+# boss, which come up close, are armoured against blows and fire and have
+# nothing against a special attack; the runner gets through fire; the spitter
+# and the wasp, which shoot, have nothing against a blow.
 #
 # All Claude's draft (2026-12-19).
 
@@ -26,6 +33,7 @@ speed = 3.0
 sprite = "toad"
 supply = 0
 cost = { matter = 20 }
+defenses = { melee = 10, ranged = 10, special = 0 }
 
 [[unit.attack]]
 type = "melee"
@@ -42,6 +50,7 @@ speed = 4.5
 sprite = "toad"
 supply = 0
 cost = { matter = 20 }
+defenses = { melee = 0, ranged = 20, special = 0 }
 
 [[unit.attack]]
 type = "melee"
@@ -58,6 +67,7 @@ speed = 2.8
 sprite = "axolotl"
 supply = 0
 cost = { matter = 50 }
+defenses = { melee = 0, ranged = 0, special = 20 }
 
 [[unit.attack]]
 type = "ranged"
@@ -75,6 +85,7 @@ movement = ["fly"]
 sprite = "treefrog_air"
 supply = 0
 cost = { matter = 60 }
+defenses = { melee = 0, ranged = 10, special = 20 }
 
 [[unit.attack]]
 type = "ranged"
@@ -90,7 +101,8 @@ health = 160
 speed = 2.2
 sprite = "bullfrog"
 supply = 0
-cost = { matter = 85 }
+cost = { matter = 90 }
+defenses = { melee = 20, ranged = 20, special = 0 }
 
 [[unit.attack]]
 type = "melee"
@@ -106,7 +118,8 @@ health = 900
 speed = 2.0
 sprite = "bullfrog"
 supply = 0
-cost = { matter = 460 }
+cost = { matter = 510 }
+defenses = { melee = 30, ranged = 30, special = 0 }
 
 [[unit.attack]]
 type = "melee"

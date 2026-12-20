@@ -404,12 +404,25 @@ pub fn sample_team(level_id: &str) -> Faction {
     f
 }
 
-/// Adds to a team saved earlier the unit sockets the outline has gained since,
-/// locked until `open_sockets` opens them.
+/// Brings a team saved earlier up to date with the outline. The unit sockets the
+/// outline has gained since are added, locked until `open_sockets` opens them. And
+/// a unit socket not opened yet, or open and never filled in, holds what the
+/// outline has there now: that's where filling it in starts from, and the player
+/// has made nothing of it yet (so a save made before the team's units were given
+/// defenses gets them, in every socket still to come). What the player has filled
+/// in is left alone.
 pub fn adopt_new_sockets(team: &mut Faction) {
     for u in base_team().units {
-        if !team.units.iter().any(|x| x.id == u.id) {
-            team.units.push(u);
+        match team.units.iter_mut().find(|x| x.id == u.id) {
+            None => team.units.push(u),
+            Some(old) => {
+                if let Some(was) = old.socket.clone().filter(|s| s.locked || s.empty) {
+                    *old = u;
+                    if let Some(s) = old.socket.as_mut() {
+                        (s.locked, s.empty, s.fixed_price) = (was.locked, was.empty, was.fixed_price);
+                    }
+                }
+            }
         }
     }
 }
@@ -1179,6 +1192,85 @@ mod tests {
         assert_eq!(heroes_play.units.iter().map(|u| u.id.as_str()).collect::<Vec<_>>(), ["hero_1", "hero_2", "hero_3"]);
     }
 
+    /// Henry, 2026-12-19: "every unit should have at least some points in some defense
+    /// stat unless it's a conscious decision not to". Every unit of the campaign's and
+    /// of the two built-in factions has one, but for those named here with why.
+    #[test]
+    fn no_unit_is_left_without_a_defense_except_on_purpose() {
+        // Left bare on purpose.
+        const ON_PURPOSE: [(&str, &str, &str); 2] = [
+            ("Terran", "wraith", "the rule for the Brood War factions (factions.md): no armor in Brood War, and large"),
+            ("Zerg", "overlord", "the same rule: no armor in Brood War, and large"),
+        ];
+        // Bare by nobody's decision, and known: the two league teams the campaign's
+        // last matches are played against. They wait on the league teams being gone
+        // through together (they're cut from the same outlines as the other fifteen).
+        const NOT_YET: [(&str, &str); 6] = [("Legion", "laborer"), ("Legion", "archer"), ("Legion", "cleric"), ("Legion", "ballista"), ("Titans", "serf"), ("Titans", "thrall")];
+        let mut all = vec![Faction::parse(crate::data::TERRAN_TOML).unwrap(), Faction::parse(crate::data::ZERG_TOML).unwrap(), base_team(), named("monsters").unwrap(), named("champions").unwrap()];
+        all.extend(TEAMS.iter().map(|t| named(t.0).unwrap()));
+        let mut bare: Vec<(String, String)> = Vec::new();
+        let mut units = 0;
+        for f in &all {
+            for u in &f.units {
+                units += 1;
+                if u.defenses.melee == 0.0 && u.defenses.ranged == 0.0 && u.defenses.special == 0.0 {
+                    bare.push((f.faction.name.clone(), u.id.clone()));
+                }
+            }
+        }
+        assert!(units > 60, "{units} units looked at");
+        let listed: Vec<(String, String)> = ON_PURPOSE.iter().map(|x| (x.0, x.1)).chain(NOT_YET).map(|(f, u)| (f.to_string(), u.to_string())).collect();
+        for b in &bare {
+            assert!(listed.contains(b), "{}'s {} has no defense, and isn't listed as bare on purpose", b.0, b.1);
+        }
+        // And the lists don't outlive what they're about.
+        for l in &listed {
+            assert!(bare.contains(l), "{}'s {} has a defense now: take it off the list", l.0, l.1);
+        }
+        assert!(ON_PURPOSE.iter().all(|x| !x.2.is_empty()));
+    }
+
+    /// A team saved before the outline changed gets the outline's units in the
+    /// sockets the player hasn't come to, and keeps what the player has made.
+    #[test]
+    fn a_saved_team_takes_the_outlines_units_where_nothing_is_filled_in_yet() {
+        // Saved at level 1: the worker and the first fighter filled in, the rest locked.
+        let mut saved = sample_team("1");
+        let socket = |f: &Faction, id: &str| f.units.iter().find(|u| u.id == id).unwrap().socket.clone().unwrap();
+        assert!(!socket(&saved, "fighter_1").empty && socket(&saved, "fighter_2").locked);
+        // The player's own fighter, and a second fighter as an older outline had it.
+        for u in saved.units.iter_mut() {
+            match u.id.as_str() {
+                "fighter_1" => {
+                    u.defenses.special = 20.0;
+                    u.health = 99.0;
+                }
+                "fighter_2" => {
+                    u.defenses.special = 0.0;
+                    u.health = 1.0;
+                }
+                _ => {}
+            }
+        }
+        adopt_new_sockets(&mut saved);
+        let unit = |f: &Faction, id: &str| f.units.iter().find(|u| u.id == id).unwrap().clone();
+        assert_eq!((unit(&saved, "fighter_1").health, unit(&saved, "fighter_1").defenses.special), (99.0, 20.0), "the player's own");
+        let base = base_team();
+        assert_eq!((unit(&saved, "fighter_2").health, unit(&saved, "fighter_2").defenses.special), (unit(&base, "fighter_2").health, unit(&base, "fighter_2").defenses.special));
+        assert!(unit(&saved, "fighter_2").defenses.special > 0.0);
+        let s = socket(&saved, "fighter_2");
+        assert!(s.locked && s.empty);
+        // The army's hero, open and not yet picked, is the outline's too, and stays open.
+        let mut later = sample_team("5");
+        let hero = later.units.iter_mut().find(|u| u.id == ARMY_HERO).unwrap();
+        hero.socket.as_mut().unwrap().empty = true;
+        hero.health = 1.0;
+        adopt_new_sockets(&mut later);
+        let s = socket(&later, ARMY_HERO);
+        assert!(s.empty && !s.locked);
+        assert_eq!(unit(&later, ARMY_HERO).health, unit(&base, ARMY_HERO).health);
+    }
+
     /// Henry, 2026-12-19: "the units in the first level should have defenses
     /// appropriate to their roles". Every champion has one, none evenly spread, and
     /// each kind of damage has champions it's for: what holds or breaks the line has
@@ -1586,7 +1678,7 @@ mod tests {
     #[test]
     #[ignore]
     fn probe_hero_built_up() {
-        for (id, costs) in [("4.1", vec![36]), ("4.2", vec![41]), ("4.3", vec![43]), ("11", vec![100, 106, 112])] {
+        for (id, costs) in [("4.1", vec![50]), ("4.2", vec![55]), ("4.3", vec![45]), ("11", vec![100, 106, 112])] {
             let team = built_up(id, id == "4.1");
             for xp in costs {
                 let mut l = level(id).unwrap().clone();
@@ -1608,7 +1700,7 @@ mod tests {
     #[ignore]
     fn probe_hero() {
         let only: Option<String> = std::env::var("HERO_LEVEL").ok();
-        for (id, costs) in [("4.1", vec![32, 36, 40]), ("4.2", vec![38, 41, 44]), ("4.3", vec![40, 43, 46]), ("11", vec![100, 106, 112])] {
+        for (id, costs) in [("4.1", vec![46, 50, 54]), ("4.2", vec![51, 55, 59]), ("4.3", vec![41, 45, 49]), ("11", vec![100, 106, 112])] {
             if only.as_deref().is_some_and(|o| o != id) {
                 continue;
             }
@@ -1630,8 +1722,8 @@ mod tests {
     #[ignore]
     fn probe_towers() {
         for (id, spots) in [("2", POND_SPOTS.to_vec()), ("9", SIEGE_SPOTS.to_vec())] {
-            for matter in [300, 400, 500, 600] {
-                for bounty in [1.0, 1.5, 2.0] {
+            for matter in [300, 400, 500, 600, 650, 700] {
+                for bounty in [1.0, 1.5, 2.0, 2.5] {
                     let mut l = level(id).unwrap().clone();
                     l.matter = Some(matter);
                     l.bounty = bounty;

@@ -20,6 +20,7 @@ Henry's words first, then what Claude has proposed and what's still open. Talked
 - **The team's screen first shows at level 5.** Asked whether it should first appear at level 5, or at level 2 so the tower can be designed: "Keep level 5". So the tower in level 2 is played as it starts out (no screen before level 5 can change a building), and can be changed from level 5 on; level 9 is the harder tower defense.
 - **A nest's guards follow what they chase.** Shown the first match a minute in with nothing trained, six guards in the base behind a returning scout, and asked whether they should go back to their post instead of following a scout home: "Leave them".
 - **The opening's units have defenses for their roles.** Told that every unit in the campaign has all three defenses at 0: "the units in the first level should have defenses appropriate to their roles". Which defenses is Claude's (below).
+- **No unit is without a defense unless that's meant.** Told the team as it starts and the monsters were still at 0: "every unit should have at least some points in some defense stat unless it's a conscious decision not to". Which defenses is Claude's (below). The rule is the game's and not only the campaign's: design.md, "No unit bare by neglect".
 - **A building is paid for when it's placed.** "you're supposed to pay for it when you place it."
 
 ## The levels
@@ -92,10 +93,10 @@ All 16 levels start, play and end, and winning one goes on to the next by itself
 **Who's across the field.** Levels 3, 5 and 8 are against the locals' copy of the campaign team as far as it's open (level 8's cut to fliers and towers), played by bots ref0, rush and v2. Levels 10 and 12 are against the teams legion and titans from `data/teams`, played by v3 and v4. Level 1's monsters only stand guard. Every enemy is redrawn as its world's creatures, each unit keeping its size.
 
 **How each was tried.** There are tests for all of this (`cargo test --release -p autorts-sim campaign`, `-p autorts-client campaign`, and `-p autorts-bot the_matches -- --ignored` for the matches, which take a minute).
-- Matches: bot v4 playing the team someone reaching the level would have wins all six, in 4 to 9 minutes. That isn't how a person plays one: a person's units are run by the tactical layer alone, and the person presses the buttons. Level 1 is now tried that way too (the tactical layer, and a stand-in that has the hall make workers up to so many and then fighters): won in 2½ to 4 minutes with the team as it starts, and in a minute and a half to two with the team Henry played it with. **The other five matches are still tried only with bot v4 playing the whole side**, which is the gap that hid level 1's fault (below).
-- Towers: someone who buys a tower at the next of ten spots whenever there's the matter wins level 2 with 18 of 20 lives and level 9 with 7. With no towers both are lost.
-- Hero: tried over five seeds each. Heroes as they start out that only stand and fight fall about 205 seconds into part one's 215, 165 to 205 into part two's 210 (one seed of the five wins it), 195 to 250 into part three's 260, and about 200 into level 11's 290. Heroes built up to their sockets' 90 points (health and damage raised together, which is one way to spend them and not the best) and standing just the same win parts one and two every time, win part three in three seeds of five, and fall in level 11 in four of five, about 240 seconds in. So what's designed decides the early parts, and the last two want the heroes moved as well. Nobody has played any of it by hand.
-- Fliers: a squad sent at each gate in turn gets through with 5 of 6.
+- Matches: bot v4 playing the team someone reaching the level would have wins all six, in 4½ to 17½ minutes (level 8 is the long one: 9 to 17½ minutes over six seeds, and 8 to 16½ before the defenses). That isn't how a person plays one: a person's units are run by the tactical layer alone, and the person presses the buttons. Level 1 is now tried that way too (the tactical layer, and a stand-in that has the hall make workers up to so many and then fighters): won in 2½ to 5½ minutes with the team as it starts, and in a minute and a half to two with the team Henry played it with. **The other five matches are still tried only with bot v4 playing the whole side**, which is the gap that hid level 1's fault (below).
+- Towers: someone who buys a tower at the next of ten spots whenever there's the matter wins level 2 with 17 of 20 lives and level 9 with 7. With no towers both are lost.
+- Hero: tried over five seeds each. Heroes as they start out that only stand and fight fall about 205 seconds into part one's 215, 165 to 200 into part two's 210 (one seed of the five wins it), 205 to 245 into part three's 260 (one seed wins), and 200 to 250 into level 11's 290. Heroes built up to their sockets' 100 points (health and damage raised together, about a quarter more of each, which is one way to spend them and not the best) and standing just the same win part one every time, parts two and three in four seeds of five, and level 11 in three of five. So what's designed decides the early parts, and the later ones want the heroes moved as well. Level 11 is easier for them than it was (one seed of five before the defenses): a hero's own defenses add to what each level gives it. Nobody has played any of it by hand.
+- Fliers: a squad sent at each gate in turn gets through with 5 of 6, as before the defenses.
 - Lanes: someone who trains one of everything whenever the queue is empty wins levels 6 and R; someone who trains nothing loses.
 
 **Claude's choices, to look over.**
@@ -116,7 +117,7 @@ All 16 levels start, play and end, and winning one goes on to the next by itself
 - In matches the tactical layer still runs the player's units; only the heroes and the fliers are by hand.
 - The socket maximums and what each socket starts from are estimates. The tower's had to be 140, about a sunken colony's worth, for a tower worth building to fit.
 
-**The champions' defenses.** Melee, ranged, special, in percent; none above 40, none even. All Claude's numbers.
+**The defenses.** Melee, ranged, special, in percent; none above 40, none even. All Claude's numbers. First the champions, then the team as it starts and the monsters, by the same reckoning.
 
 | Champion | What it's there to do | Melee | Ranged | Special |
 |---|---|---|---|---|
@@ -129,6 +130,37 @@ All 16 levels start, play and end, and winning one goes on to the next by itself
 | Ostrich | shoots from further back | 0 | 10 | 20 |
 | Pterosaur | flies over the line (only fire reaches it) | 0 | 10 | 20 |
 | Robot | the special gun that's meant to crack the line | 20 | 0 | 20 |
+
+| The team as it starts | | Melee | Ranged | Special |
+|---|---|---|---|---|
+| Worker | gets raided | 10 | 0 | 0 |
+| Fighter (toad) | fights up close | 10 | 20 | 0 |
+| Second fighter (axolotl) | shoots | 0 | 0 | 20 |
+| Third fighter (salamander) | throws a special attack from far off | 10 | 0 | 20 |
+| Flier | shoots from the air | 0 | 10 | 20 |
+| Last fighter (bullfrog) | the big one up close | 30 | 20 | 0 |
+| Army hero, first hero | fight up close | 20 | 20 | 0 |
+| Second hero | shoots | 0 | 10 | 20 |
+| Third hero | splashes a special attack | 10 | 0 | 20 |
+
+| Monster | | Melee | Ranged | Special |
+|---|---|---|---|---|
+| Grub | comes up close, in numbers | 10 | 10 | 0 |
+| Runner | gets through fire | 0 | 20 | 0 |
+| Spitter | shoots | 0 | 0 | 20 |
+| Wasp | shoots from the air | 0 | 10 | 20 |
+| Brute | the big one up close | 20 | 20 | 0 |
+| Boss | the biggest | 30 | 30 | 0 |
+
+What giving the team and the monsters theirs changed, and what was set again by the same stand-ins as before:
+- **Sockets.** A defense is worth points, and two sockets had none to spare. The flier was at its minimum price and nearly at its maximum, so with a defense it went from 90 matter to 114: its socket is 50 points now (45) and it costs 95. The heroes' sockets are 100 (90), so a hero has about as much left to build up with as it had.
+- **Hero survival** moved most. A hero's defenses add to the eight points every level gives it, so a first hero that only stood there began to win part one. The experience for a level is 50, 55 and 45 in the three parts (36, 41 and 43); level 11's is left at 106.
+- **Tower defense.** Level 2 as it was: 17 lives where there were 18. Level 9 was won with 4 lives where there were 7, so it starts with 700 matter (600), which gives 7.
+- **The last level.** With the team defended as well as the champions, its income is 34 again, by its rule (the least, in steps of 4, at which someone who trains everything takes the projector).
+- **The first match**, as a person plays it: as it was with Henry's team (a minute and a half to two, nothing lost); with the team as it starts, 2½ minutes making fighters from the first, and 5½ making seven workers first (4 before).
+- **The monsters' costs**, by their rule: the brute 90 (85), the boss 510 (460); the rest as they were.
+- **The opening** can't be lost, and for the stand-in that trains the cheapest first it ends with the projector at a third of its health where it had five sixths. That came with the champions' defenses.
+- **A campaign already saved** takes the outline's units in every socket not yet filled in, so the defenses reach the levels still to come. What the player has made is left alone (Henry's worker and fighter are his).
 
 So blows are for shooters, fire is for robots and fliers, and special attacks are for the line and the beasts. Tried with groups of about the same cost sent at each other, with the defenses and with all at 0:
 - Blows against shooters holds, and more so: 7 raptors against 9 axolotls leave 6 raptors (4 before), 14 toads against 10 axolotls leave 12 (10 before).
@@ -159,13 +191,14 @@ So blows are for shooters, fire is for robots and fliers, and special attacks ar
   - With no army of the enemy's known, it waited for an army of its own worth about twenty-five marines before going at all, more than the hall's ten supply holds. Now, against such a side, it goes once a scout has seen something of it and none of its army is known to be left.
   - Claude's mistake under all three: the matches were tried with bot v4 playing the whole side, and bot v4 won this level. Nobody had tried it with the tactical layer alone and someone pressing buttons, which is the only way a person plays it.
 - **"the AI keeps losing my workers".** Two things. The first is the scout, and it's the tactical layer's in any match, not this level's: bot v4's layer keeps one scout out all match, a worker until there are six fighters, and when one is lost or comes home hurt the next goes within twenty seconds, with no end to it. Against anything that catches every scout that's a worker a minute or so: six in ten minutes when his team was played again (his worker moves at 1.4, the grubs at 3). The count it keeps of scouts lost missed all six, since each had been called home hurt before it died. Not changed: Henry, "this is probably something to integrate into the next round of AI improvements". In this level it now costs one worker at most, because the army goes after the first look. The second is the level's: the guards have no post to go back to, so they follow a scout all the way home and fight whatever is there. Henry: "Leave them".
-- **Every unit had all three defenses at 0.** Asked "do all the units of all 0s defense?": yes, the opening's champions, the team as it starts and the monsters alike, so the three kinds of damage differed in name only. The champions have defenses now (below). The team as it starts and the monsters are still at 0.
+- **Every unit had all three defenses at 0.** Asked "do all the units of all 0s defense?": yes, the opening's champions, the team as it starts and the monsters alike, so the three kinds of damage differed in name only. The champions have defenses now, and so do the team as it starts and the monsters (below).
 
 *Still open:*
 - **A locked socket still counts.** What a socket starts with is held to its maximum even while it's locked, as with any empty socket. With one hero this stopped it growing at about twice its starting worth (HERO TRAINING IS AT ITS SOCKET'S MAXIMUM, while hero training was two levels from opening). The three heroes aren't what hero training improves, so they reach their full 90 points; the rule is the same, and could bite elsewhere.
 - **How much the design should decide.** The starting heroes use 31, 43 and 48 of their 90 points. As set, built-up heroes win the first two parts without being touched. Whether that's right, or every part should need the heroes moved, hasn't been decided.
 - **A hero is never paid for.** In the army a strong hero costs more; in hero survival nothing weighs a hero but its socket's 90 points.
 - **The robot.** Whether to make it strong enough that special attacks beat the line at the same cost (above).
+- **The two league teams.** Levels 10 and 12 are against legion and titans, and six of their units have no defense (legion's laborer, archer, cleric and ballista; titans' serf and thrall). They're league teams, cut from the same outlines as the other fifteen, so they wait on all seventeen being gone through together (design.md, "No unit bare by neglect").
 - **The scout.** What the tactical layer should do when its scouts keep dying (above): for the next round of work on the bot.
 - **Ten supply in the first match.** The hall gives 10 and nothing else gives any until the depot opens at level 3. With the worker as it starts that's four workers and six fighters; with Henry's worker at a supply and a half, four workers and four fighters.
 - **Matches tried as a person plays them.** Levels 3, 5, 8, 10 and 12 want the same stand-in level 1 has now, one that also places buildings.

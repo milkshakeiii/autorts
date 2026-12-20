@@ -1005,8 +1005,8 @@ mod tests {
             p.hud_text().unwrap()
         };
         assert_eq!(hud("2"), "WAVE 0/8   NEXT 0:15   LIVES 20");
-        assert_eq!(hud("4.1"), "WAVE 0/7   NEXT 0:05   LEVEL 1   XP 0/36");
-        assert_eq!(hud("4.3"), "WAVE 0/8   NEXT 0:05   LEVEL 1   XP 0/43");
+        assert_eq!(hud("4.1"), "WAVE 0/7   NEXT 0:05   LEVEL 1   XP 0/50");
+        assert_eq!(hud("4.3"), "WAVE 0/8   NEXT 0:05   LEVEL 1   XP 0/45");
         assert_eq!(hud("7"), "WAVE 0/2   NEXT 0:45   GATE 0/5");
         assert_eq!(hud("p"), "WAVE 0   2:29");
         assert_eq!(hud("6"), "WAVE 0   NEXT 0:10");

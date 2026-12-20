@@ -226,7 +226,7 @@ needs = ["hero_1"]
 uses = ["hero_1"]
 heroes = ["hero_1"]
 enemy = "monsters"
-hero_xp = 36
+hero_xp = 50
 hero_damage = 6
 hero_defense = 8
 
@@ -274,7 +274,7 @@ needs = ["hero_1", "hero_2"]
 uses = ["hero_1", "hero_2"]
 heroes = ["hero_1", "hero_2"]
 enemy = "monsters"
-hero_xp = 41
+hero_xp = 55
 hero_damage = 6
 hero_defense = 8
 
@@ -322,7 +322,7 @@ needs = ["hero_1", "hero_2", "hero_3"]
 uses = ["hero_1", "hero_2", "hero_3"]
 heroes = ["hero_1", "hero_2", "hero_3"]
 enemy = "monsters"
-hero_xp = 43
+hero_xp = 45
 hero_damage = 6
 hero_defense = 8
 
@@ -505,7 +505,7 @@ opens = ["tower_2"]
 needs = ["worker", "hall", "tower"]
 uses = ["worker", "hall", "tower", "tower_2"]
 enemy = "monsters"
-matter = 600
+matter = 700
 lives = 20
 bounty = 2
 paths = [
@@ -659,9 +659,9 @@ needs = ["hall", "fighter_1", "barracks", "fighter_2"]
 uses = ["hall", "fighter_1", "barracks", "fighter_2", "fighter_3", "fighter_4", "hero", "hero_training", "hero_ability", "aerie", "flier", "air_weapons", "tech", "weapons"]
 enemy = "champions"
 matter = 300
-# (34 until the champions were given defenses, 2026-12-19: the least, in steps
-# of 4, at which someone who trains everything takes the projector.)
-income = 38
+# The least, in steps of 4, at which someone who trains everything takes the
+# projector. (38 for the hour the champions had defenses and the team had none.)
+income = 34
 supply = 150
 train_speed = 4
 

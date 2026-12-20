@@ -127,6 +127,7 @@ mod tests {
         let team = henrys_first_team();
         for workers in [4, 5] {
             let (won, seconds, lost_workers, lost_fighters) = first_match_as_a_player(&team, workers, 10);
+            println!("his team, {workers} workers: {won:?} after {seconds} s, {lost_workers} workers and {lost_fighters} fighters lost");
             assert_eq!(won, Some(true), "{workers} workers: after {seconds} s");
             assert!(seconds < 180, "{workers} workers: it took {seconds} s");
             assert!(lost_workers <= 1 && lost_fighters == 0, "{workers} workers: {lost_workers} workers and {lost_fighters} fighters lost");
@@ -139,6 +140,7 @@ mod tests {
     fn the_first_match_is_won_with_someone_pressing_the_halls_buttons() {
         for workers in [4, 7] {
             let (won, seconds, lost_workers, lost_fighters) = first_match_as_a_player(&sample_team("1"), workers, 10);
+            println!("the team as it starts, {workers} workers: {won:?} after {seconds} s, {lost_workers} workers and {lost_fighters} fighters lost");
             assert_eq!(won, Some(true), "{workers} workers: after {seconds} s, {lost_workers} workers and {lost_fighters} fighters lost");
             assert!(seconds < 360 && lost_workers <= 2, "{workers} workers: {seconds} s, {lost_workers} workers and {lost_fighters} fighters lost");
         }

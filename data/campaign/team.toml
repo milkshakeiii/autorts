@@ -3,6 +3,15 @@
 # each socket's point maximum. What's in each is where filling it in starts
 # from, and what the levels are tried with.
 #
+# Every unit starts with defenses for what it's there to do (Henry,
+# 2026-12-19: "every unit should have at least some points in some defense stat
+# unless it's a conscious decision not to"), by the same reckoning as the
+# champions': what fights up close is armoured against blows and fire and has
+# nothing against a special attack, what shoots has nothing against a blow,
+# what throws a special attack has nothing against fire. The flier's socket and
+# the heroes' are bigger by about what their defenses are worth (50 from 45,
+# 100 from 90), so there's as much left to design with as there was.
+#
 # All of it is Claude's draft (2026-12-19): the shape, the maximums and the
 # contents. Which level opens which socket is in levels.toml.
 
@@ -18,6 +27,7 @@ name = "Worker"
 start_count = 4
 sprite = "toad"
 socket = { max = 70, about = "The worker: builds, staying until it's done, and gathers. 4 at the start." }
+defenses = { melee = 10, ranged = 0, special = 0 }
 
 [[unit.attack]]
 type = "melee"
@@ -58,6 +68,7 @@ sprite = "toad"
 cost = { matter = 50 }
 build_time = 14
 socket = { max = 25, about = "The first fighter, trained at the hall." }
+defenses = { melee = 10, ranged = 20, special = 0 }
 
 [[unit.attack]]
 type = "melee"
@@ -74,6 +85,7 @@ sprite = "axolotl"
 cost = { matter = 60 }
 build_time = 16
 socket = { max = 30, about = "The second fighter, trained at the barracks." }
+defenses = { melee = 0, ranged = 0, special = 20 }
 
 [[unit.attack]]
 type = "ranged"
@@ -92,7 +104,8 @@ supply = 3
 cost = { matter = 200 }
 build_time = 30
 mana = { start = 50, max = 100, regen = 1.0 }
-socket = { max = 90, about = "The army's hero: one of the three heroes, copied. An upgradable unit, trained at the barracks." }
+socket = { max = 100, about = "The army's hero: one of the three heroes, copied. An upgradable unit, trained at the barracks." }
+defenses = { melee = 20, ranged = 20, special = 0 }
 
 [[unit.attack]]
 type = "melee"
@@ -121,6 +134,7 @@ supply = 2
 cost = { matter = 100 }
 build_time = 22
 socket = { max = 45, about = "The third fighter, trained at the barracks." }
+defenses = { melee = 10, ranged = 0, special = 20 }
 
 [[unit.attack]]
 type = "special"
@@ -137,9 +151,10 @@ speed = 4.5
 movement = ["fly"]
 sprite = "treefrog_air"
 supply = 2
-cost = { matter = 90 }
+cost = { matter = 95 }
 build_time = 20
-socket = { max = 45, about = "The flier: flown by hand in the fliers' levels, trained at the aerie elsewhere." }
+socket = { max = 50, about = "The flier: flown by hand in the fliers' levels, trained at the aerie elsewhere." }
+defenses = { melee = 0, ranged = 10, special = 20 }
 
 [[unit.attack]]
 type = "ranged"
@@ -159,6 +174,7 @@ cost = { matter = 250 }
 build_time = 40
 requires = ["tech"]
 socket = { max = 100, about = "The last fighter, trained at the barracks once there's a tech building." }
+defenses = { melee = 30, ranged = 20, special = 0 }
 
 [[unit.attack]]
 type = "melee"
@@ -190,7 +206,8 @@ supply = 3
 cost = { matter = 200, energy = 50 }
 build_time = 30
 mana = { start = 50, max = 100, regen = 1.0 }
-socket = { max = 90, fixed_price = true, about = "The first hero of hero survival." }
+socket = { max = 100, fixed_price = true, about = "The first hero of hero survival." }
+defenses = { melee = 20, ranged = 20, special = 0 }
 
 [[unit.attack]]
 type = "melee"
@@ -218,7 +235,8 @@ sprite = "axolotl"
 supply = 3
 cost = { matter = 200, energy = 50 }
 build_time = 30
-socket = { max = 90, fixed_price = true, about = "The second hero of hero survival." }
+socket = { max = 100, fixed_price = true, about = "The second hero of hero survival." }
+defenses = { melee = 0, ranged = 10, special = 20 }
 
 [[unit.attack]]
 type = "ranged"
@@ -236,7 +254,8 @@ sprite = "salamander"
 supply = 3
 cost = { matter = 200, energy = 50 }
 build_time = 30
-socket = { max = 90, fixed_price = true, about = "The third hero of hero survival." }
+socket = { max = 100, fixed_price = true, about = "The third hero of hero survival." }
+defenses = { melee = 10, ranged = 0, special = 20 }
 
 [[unit.attack]]
 type = "special"

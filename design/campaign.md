@@ -2,6 +2,16 @@
 
 Henry's words first, then what Claude has proposed and what's still open. Talked through on 2026-12-19.
 
+## Where it stands
+
+**Barely tested** (2026-12-19). Henry has played the opening, the first match and the start of tower defense, and stopped there: "note that the campaign mode is only barely tested (I got stuck on tower defense when there were two problems: I didn't get to design a twoer and I couldn't tell how to win. is winning possible?)". Everything after level 2 has been played only by stand-ins and bots (below, "How each was tried").
+
+- **He didn't get to design a tower.** No screen opens for a building before level 5: asked earlier whether the team's screen should first show at level 5 or at level 2 "so the tower can be designed", he kept level 5. Played, it's a problem: the level that's about the tower gives no say in the tower.
+- **He couldn't tell how to win.** Nothing on the level's card or on its screen says that the workers build towers from the card, that a kill pays matter, or that it's won by getting through the eight waves with a life left. Along the top there's only WAVE, NEXT and LIVES.
+- **Winning is possible.** With his own saved team, the stand-in that puts a tower up along the inside of the last bend whenever there's the matter (ten by the end, the first two up at 32 and 34 seconds) wins with 17 of 20 lives. That says the numbers allow it, not that a person would find it.
+
+The same day the work turned to a card layer over army building (design.md, "Cards over the army builder"), and the campaign waits on that: "once we get the cards looking right we'll figure out how to put them in a real game mode".
+
 ## Decided
 
 - **The name and the premise.** "I'm thinking the game should be called "battlegram" and you're a player of a holographic battle game that defines your journey through the galaxy, kind of like Yu Gi Oh". The name was looked for by web search on 2026-12-19 (search results only; the pages weren't read and no trademark register was searched). Two small uses turned up, both crypto: a group-battle bot on Telegram (t.me/s/battlegram_onsol, last post about two years old) and a play-to-earn NFT app's Facebook page (facebook.com/battlegram.game). No game of the name turned up on Steam, itch.io or the app stores. Henry on how much that weighs: "there's probably 20 games called "BattleCraft" but none of them big". So it stays, as the working title; the registers and the stores themselves are to be searched before there's a store page.

@@ -988,6 +988,13 @@ impl Game {
         if !self.can_place(owner, kind, x, y) {
             return Err(Refusal::BadSpot);
         }
+        // It's promised as it's placed, so the money has to be there now, on top
+        // of what's already promised (Henry, 2026-12-19: "you're supposed to pay
+        // for it when you place it"). The card and the bots asked before they
+        // ordered; this is for whoever doesn't.
+        if !self.can_spend(owner, self.building_kinds[kind].cost) {
+            return Err(Refusal::CantAfford);
+        }
         let site = Pos::new(x * TILE + self.building_kinds[kind].w * TILE / 2, y * TILE + self.building_kinds[kind].h * TILE / 2);
         let mut best: Option<(i64, u32)> = None;
         for u in &self.world.units {
@@ -2097,6 +2104,27 @@ mod tests {
         g.order_build(1, depot, x, y).unwrap();
         let cost = g.building_kinds[depot].cost;
         assert_eq!(g.spendable(1), (matter - cost.matter as u64, energy - cost.energy as u64));
+    }
+
+    /// Henry, 2026-12-19: "you're supposed to pay for it when you place it". The
+    /// card and the bots ask `check_build` first; an order that doesn't is
+    /// refused all the same, instead of sending a worker to wait for money.
+    #[test]
+    fn a_building_cant_be_ordered_without_the_money_for_it() {
+        let mut g = Game::demo();
+        g.step();
+        let depot = g.building_kind_index(0, "supply_depot").unwrap();
+        let cost = g.building_kinds[depot].cost.matter as u64;
+        let (x, y) = spot(&g, 1, depot);
+        g.player_mut(1).matter_milli = (cost - 1) * MILLI;
+        assert!(matches!(g.order_build(1, depot, x, y), Err(Refusal::CantAfford)));
+        assert!(g.tasks.values().all(|t| !matches!(t, Task::Build { .. })), "no worker was sent");
+        // Enough for one and not two: the first is promised, so the second is refused.
+        g.player_mut(1).matter_milli = (2 * cost - 1) * MILLI;
+        g.order_build(1, depot, x, y).unwrap();
+        let (x2, y2) = (0..g.world.map.width() as i32).flat_map(|x| (0..g.world.map.height() as i32).map(move |y| (x, y))).find(|&(a, b)| (a - x).abs() + (b - y).abs() > 6 && g.can_place(1, depot, a, b)).expect("a second spot");
+        assert!(matches!(g.order_build(1, depot, x2, y2), Err(Refusal::CantAfford)));
+        assert_eq!(g.tasks.values().filter(|t| matches!(t, Task::Build { .. })).count(), 1);
     }
 
     /// Asked whether training, research and upgrades should leave alone what's

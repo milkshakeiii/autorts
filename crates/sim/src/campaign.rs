@@ -116,6 +116,10 @@ pub struct Level {
     pub opens: Vec<String>,
     #[serde(default)]
     pub needs: Vec<String>,
+    /// The sockets whose price can't be changed until this level is won: what it
+    /// hands over free.
+    #[serde(default)]
+    pub fixed_price: Vec<String>,
     #[serde(default)]
     pub uses: Vec<String>,
     #[serde(default)]
@@ -292,16 +296,20 @@ pub fn base_team() -> Faction {
     f
 }
 
-/// Opens the sockets of the levels reached. Returns the names of those newly
-/// opened.
+/// Opens the sockets of the levels reached, and holds the price of what a level
+/// not yet won hands over free (Henry, 2026-12-19: "we should lock in the hero
+/// unit's cost for that level, and then probably open it up to be changed
+/// later"). Returns the names of those newly opened.
 pub fn open_sockets(team: &mut Faction, progress: &Progress) -> Vec<String> {
     let open: BTreeSet<&str> = levels().iter().enumerate().filter(|(i, _)| progress.reached(*i)).flat_map(|(_, l)| l.opens.iter().map(String::as_str)).collect();
+    let held: BTreeSet<&str> = levels().iter().filter(|l| !progress.has_won(&l.id)).flat_map(|l| l.fixed_price.iter().map(String::as_str)).collect();
     let mut news = Vec::new();
     each_socket(team, |id, s| {
         if s.locked && open.contains(id) {
             s.locked = false;
             news.push(id.to_string());
         }
+        s.fixed_price = held.contains(id);
     });
     news.iter().map(|id| socket_name(team, id)).collect()
 }
@@ -924,6 +932,29 @@ impl Script {
 mod tests {
     use super::*;
     use crate::map::{Map, Tile};
+
+    /// Henry, 2026-12-19: "we should lock in the hero unit's cost for that level,
+    /// and then probably open it up to be changed later". The hero's level and the
+    /// fliers' hand the unit over free, so its price is held until that level is
+    /// won, at what the outline gives it.
+    #[test]
+    fn what_a_level_hands_over_free_has_its_price_held_until_the_level_is_won() {
+        let held = |at: &str, id: &str| sample_team(at).units.iter().find(|u| u.id == id).unwrap().socket.as_ref().unwrap().fixed_price;
+        assert!(held("3", "hero") && held("4", "hero") && !held("5", "hero"), "from before it opens until its level is won");
+        assert!(held("7", "flier") && !held("8", "flier"));
+        assert!(!held("4", "worker") && !held("7", "hero"));
+        // The price held is the outline's: pricing the team raised nothing.
+        let price = |f: &Faction, id: &str| {
+            let u = f.units.iter().find(|u| u.id == id).unwrap();
+            (u.cost, u.supply, u.build_time)
+        };
+        let base = base_team();
+        assert_eq!(price(&sample_team("4"), "hero"), price(&base, "hero"));
+        assert_eq!(price(&sample_team("7"), "flier"), price(&base, "flier"));
+        // And it's kept in the team's file, so the army-building screen knows.
+        let saved = Faction::parse(&sample_team("4").to_toml()).unwrap();
+        assert!(saved.units.iter().find(|u| u.id == "hero").unwrap().socket.as_ref().unwrap().fixed_price);
+    }
 
     fn run(id: &str) -> Run {
         let l = level(id).unwrap_or_else(|| panic!("no level {id}"));

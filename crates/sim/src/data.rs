@@ -62,6 +62,14 @@ pub struct Socket {
     /// the level that opens it is reached.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    /// Its price stays as it is: matter, energy, supply and build time (for a
+    /// research, its costs and time). A campaign level that hands a unit over
+    /// free holds it so until the level's won: there a higher price would buy
+    /// points and cost nothing (Henry, 2026-12-19: "we should lock in the hero
+    /// unit's cost for that level, and then probably open it up to be changed
+    /// later").
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fixed_price: bool,
 }
 
 /// A cost in the two resources.

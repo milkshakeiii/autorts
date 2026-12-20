@@ -9,6 +9,9 @@
 #   map               one of data/campaign/maps, or one of the game's maps
 #   opens             the sockets of the campaign team it opens when reached
 #   needs             the sockets that must be filled in to play it
+#   fixed_price       the sockets whose price (matter, energy, supply, build time)
+#                     can't be changed until the level is won: what it hands
+#                     over free, where a higher price would cost nothing
 #   uses              the sockets in play (none named: every one filled in)
 #   team              a ready-made team in place of the player's (the opening)
 #   enemy             "monsters", "champions", one of data/teams by name, or
@@ -164,6 +167,7 @@ genre = "hero"
 map = "clearing"
 opens = ["hero"]
 needs = ["hero"]
+fixed_price = ["hero"]
 uses = ["hero"]
 enemy = "monsters"
 hero_xp = 22
@@ -260,6 +264,7 @@ genre = "fliers"
 map = "sky"
 opens = ["flier"]
 needs = ["flier"]
+fixed_price = ["flier"]
 uses = ["flier"]
 enemy = "monsters"
 squad = 6

@@ -627,7 +627,7 @@ pub fn from_real(real: &Faction, name: &str, about: &str, game: &str, levers: &L
         .iter()
         .map(|u| {
             let mut p = plain_from_unit(u);
-            p.socket = Some(Socket { max: max(Kind::Unit, &u.id), about: describe_unit(real, u, game), empty: false, locked: false });
+            p.socket = Some(Socket { max: max(Kind::Unit, &u.id), about: describe_unit(real, u, game), empty: false, locked: false, fixed_price: false });
             p
         })
         .collect();
@@ -636,9 +636,9 @@ pub fn from_real(real: &Faction, name: &str, about: &str, game: &str, levers: &L
         .iter()
         .map(|b| {
             let mut p = plain_from_building(b);
-            p.socket = Some(Socket { max: max(Kind::Building, &b.id), about: describe_building(real, b, game), empty: false, locked: false });
+            p.socket = Some(Socket { max: max(Kind::Building, &b.id), about: describe_building(real, b, game), empty: false, locked: false, fixed_price: false });
             for r in &mut p.research {
-                r.socket = Some(Socket { max: max(Kind::Research, &r.id), about: describe_research(real, r, game), empty: false, locked: false });
+                r.socket = Some(Socket { max: max(Kind::Research, &r.id), about: describe_research(real, r, game), empty: false, locked: false, fixed_price: false });
             }
             p
         })
@@ -975,13 +975,15 @@ pub fn from_outline(text: &str, levers: &Levers, rules: &Rules) -> Result<Factio
 }
 
 /// Costs up to their minimums, then anything worth more than its socket
-/// allows costs more until it isn't. Returns what was raised.
+/// allows costs more until it isn't (but not what has a fixed price: that's
+/// left over its maximum). Returns what was raised.
 pub fn fit(f: &mut Faction, levers: &Levers, rules: &Rules) -> Vec<String> {
     let mut raised = Vec::new();
     for _ in 0..80 {
         snap_costs(levers, f, rules);
         let rep = report(levers, f, rules);
-        let over = over(f, &rep);
+        let held = sockets(f);
+        let over: Vec<_> = over(f, &rep).into_iter().filter(|o| !held.get(&(o.0, o.1.clone())).is_some_and(|s| s.fixed_price)).collect();
         if over.is_empty() {
             break;
         }
@@ -1051,6 +1053,26 @@ pub fn fixed(f: &Faction) -> Fixed {
         (k, s)
     });
     (edit::wires(f), starts, sockets.collect())
+}
+
+/// The prices of what has a fixed price (`Socket::fixed_price`), to compare
+/// before and after a change: a unit's matter, energy, supply and build time, a
+/// building's matter and energy, a research's costs and time.
+pub fn fixed_prices(f: &Faction) -> Vec<(Kind, String, String)> {
+    let held = |s: &Option<Socket>| s.as_ref().is_some_and(|s| s.fixed_price);
+    let mut out = Vec::new();
+    for u in f.units.iter().filter(|u| held(&u.socket)) {
+        out.push((Kind::Unit, u.id.clone(), format!("{:?} {} {}", u.cost, u.supply, u.build_time)));
+    }
+    for b in &f.buildings {
+        if held(&b.socket) {
+            out.push((Kind::Building, b.id.clone(), format!("{:?}", b.cost)));
+        }
+        for r in b.research.iter().filter(|r| held(&r.socket)) {
+            out.push((Kind::Research, r.id.clone(), format!("{:?} {:?} {}", r.cost, r.cost_per_level, r.time)));
+        }
+    }
+    out
 }
 
 #[cfg(test)]

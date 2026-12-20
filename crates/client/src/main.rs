@@ -18,7 +18,8 @@
 //! - `--campaign`: the campaign's screen, as it was left.
 //! - `--level ID`: a level of the campaign by itself (`p`, `1` to `12`, `r`), with the
 //!   team someone reaching it would have; nothing is saved. `--campaign-at ID` shows the
-//!   campaign's screen as it would be there, and with `--team` its team.
+//!   campaign's screen as it would be there, and with `--team` its team (`--select ID`
+//!   and each `--click X,Y` as for `--factions`).
 //! - `--factions WHICH`: the army-building screen, on a faction (`last`, `new`, `terran`,
 //!   `zerg`, `base-N`, `example-N` or a file); `--select ID` selects one of its rectangles,
 //!   `--open-unit` opens the selected unit's own screen, and each `--click X,Y` clicks there
@@ -182,7 +183,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --campaign | --level ID [--click X,Y]... | --campaign-at ID [--team [--select ID]] | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] [--wheel N] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --campaign | --level ID [--click X,Y]... | --campaign-at ID [--team [--select ID]] [--click X,Y]... | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] [--wheel N] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.
@@ -260,6 +261,11 @@ fn main() -> ExitCode {
                 let mut e = autorts_client::blueprint::Editor::campaign(c);
                 if let Some(id) = &select {
                     e.select(id);
+                }
+                for &at in &clicks {
+                    e.hover(Some(at));
+                    e.left_down(at);
+                    e.left_up(at);
                 }
                 Scene::Editor(Box::new(e))
             } else if level.is_some() {

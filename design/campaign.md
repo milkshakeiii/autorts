@@ -13,6 +13,8 @@ Henry's words first, then what Claude has proposed and what's still open. Talked
 - **A small hero system.** "We need to decide if/how to implement a hero system. I'm thinking just a little fake one for the hero survival."
 - **The team grows by sockets.** Claude's pick, each level opening a socket with its own share of points; Henry: "Agreed re sockets."
 - **A hero is a hero only in hero survival.** "Hero level should not carry over, in fact it's not really a hero outside of the hero defense; it's an upgradable unit." So its levels start over each time, and in the other levels it's a unit like the rest, improved by research.
+- **The hero's cost is locked for its level.** The level hands the hero over free, so a higher cost bought points for nothing. "I guess yes, we should lock in the hero unit's cost for that level, and then probably open it up to be changed later."
+- **A building is paid for when it's placed.** "you're supposed to pay for it when you place it."
 
 ## The levels
 
@@ -85,13 +87,25 @@ All 14 levels start, play and end, and winning one opens the next one's sockets.
 - In matches the tactical layer still runs the player's units; only the hero and the fliers are by hand.
 - The socket maximums and what each socket starts from are estimates. The tower's had to be 140, about a sunken colony's worth, for a tower worth building to fit.
 
-**Breaks in the rules this turned up.** None is fixed in the game's own rules; each is worked round in the campaign or left.
-- *A free unit has no price to hold it down.* A socket's maximum counts what a unit is worth for its cost. In the hero's and the fliers' levels the unit is handed over free, so a hero priced at 2000 matter can be as strong as its stats go and still fit its socket. Not worked round. (One way: the squad's size is a budget divided by the flier's cost, and the hero's cost sets how hard the waves come.)
-- *A unit gives up on a winding path.* A unit whose straight-line distance to where it's going doesn't shrink for four seconds counts as arrived. Runners stopped at the trench's first bend. Worked round: the script sends them corner by corner.
-- *A form sets a unit's size.* Redrawing a team as other creatures made its sturdy units wide, and wide units couldn't path to the player's base. Worked round: a redrawn unit keeps its size.
-- *A build can be ordered that can't be paid for.* `order_build` doesn't count what's already promised (`check_build` does, and the card asks it first). A worker sent that way waits 30 seconds at the site and quietly gives up.
-- *What only hits the ground can never be rid of a flier.* The second hero level had wasps in it and couldn't end. They're out of the hero levels' waves.
-- *AUTOMATE with nobody to hand over to.* Where a script sends the enemy in, the player's side has no bot, and the button marked a building AUTO and did nothing. It's hidden there.
+**What building it turned up.** Three kinds of thing, kept apart.
+
+*Rules of the game, changed after Henry said how:*
+- **What's handed over free has its price held.** A socket's maximum counts what a unit is worth against its price: points fall as matter, energy, supply or build time go up. The hero's level and the fliers' hand the unit over free, so a hero priced at 2000 matter could be as strong as its stats went and still fit. Now a level names the sockets whose price it holds (`fixed_price` in the level file; a socket's `fixed_price` in the team). Until the level is won the price stays what the team's outline gives it, and the army-building screen shows it LOCKED and says PRICE LOCKED. A stat that would raise the minimum cost past the held one stops there too. Level 4 holds the hero's (200 matter, 3 supply, 30 s) and level 7 the flier's (90 matter, 2 supply, 20 s); winning the level opens it. Supply and build time are held with the cost, which is Claude's reading of "cost": each buys points and neither is paid in those levels. The flier got the same lock in place of the squad budget first offered: with a budget the cheapest flier is always the best buy, and supply and build time stayed free.
+- **A building can't be ordered without the money.** The cost is promised when a building is placed and shows as spent from then; it's taken when the worker puts it down. The card and every bot asked `check_build` before ordering, so nobody playing could order what they couldn't pay for. But `order_build` itself didn't look, and a caller that skipped the question (a test's stand-in player did) sent a worker to wait 30 seconds and give up. Now `order_build` refuses. The five bot matches play out tick for tick as before.
+
+*A rule of the game, left as it is and worked round:*
+- **A unit gives up on a winding path.** A unit whose straight-line distance to where it's going doesn't shrink for four seconds counts as arrived. Runners stopped at the trench's first bend, so the script sends them corner by corner. The rule itself is untouched.
+
+*Claude's own mistakes in the campaign, fixed in the campaign:*
+- **Redrawn enemies changed size.** A unit's sprite is also its body: how wide its circle is and how its attack is timed. The first redrawing of an enemy team as a world's creatures handed sprites out by sturdiness, frailest to the smallest, so a marine-sized unit with a lot of health became a beast three tiles wide and couldn't get through the gaps to the player's base. Now each unit takes one of the world's sprites of the size it already has.
+- **Fliers in a hero level.** The second hero level had wasps in its waves and the starting hero hits only the ground, so it couldn't end. They're out.
+- **The tower's socket was too small.** At a maximum of 30 the pricing raised the starting tower to 771 matter to fit. It's 140 now, about a sunken colony's worth.
+- **AUTOMATE with nobody to hand over to.** Where a script sends the enemy in, the player's side has no bot, and the button marked a building AUTO and did nothing. It's hidden there.
+
+*Still open:*
+- **The second hero level holds nothing.** By level 11 the hero's price is the player's, so there a dear hero is strong for nothing again.
+- **A locked socket still counts.** What a socket starts with is held to its maximum even while it's locked, as with any empty socket. So at level 4 the hero stops growing at about twice its starting worth, with HERO TRAINING IS AT ITS SOCKET'S MAXIMUM, 15 POINTS, while hero training is two levels from opening.
+- **The levels are set to the starting designs.** The starting hero uses 8 of its 90 points. One built up as far as the screen allows is about twice as strong, and level 4 was set so the starting one almost lasts.
 
 **Not built.**
 - The story: the teleport, the worlds as places, anything said between levels.

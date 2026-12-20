@@ -119,6 +119,9 @@ enum Refused {
     Over { name: String, max: f64 },
     /// It would make something that starts in play fight more than allowed.
     Fights { name: String, most: f64 },
+    /// It would change a price that's held as it is (`Socket::fixed_price`), or
+    /// make the item worth more than that price can be the minimum for.
+    Price,
 }
 
 impl Refused {
@@ -128,6 +131,7 @@ impl Refused {
             Refused::Fixed => "A TEMPLATE'S WIRES AND START COUNTS STAY AS THEY ARE".into(),
             Refused::Over { name, max } => format!("THAT WOULD TAKE {name} OVER ITS SOCKET'S MAXIMUM, {max:.0} POINTS"),
             Refused::Fights { name, most } => format!("{name} STARTS IN PLAY, SO IT CAN'T FIGHT MUCH: AT MOST {most:.0} COMBAT POINTS"),
+            Refused::Price => "PRICE LOCKED".into(),
         }
     }
 }
@@ -277,6 +281,18 @@ impl Editor {
     /// Whether a socket is one no level of the campaign has opened yet.
     fn locked(&self, n: &Node) -> bool {
         self.socket(n).is_some_and(|s| s.locked)
+    }
+
+    /// Whether a row is part of a price that's held as it is: matter, energy,
+    /// supply and build time, where a campaign level hands the item over free
+    /// until it's won.
+    fn price_held(&self, n: &Node, path: &[Seg]) -> bool {
+        self.socket(n).is_some_and(|s| s.fixed_price)
+            && match path {
+                [Seg::Key(a), Seg::Key(_)] => a == "cost" || a == "cost_per_level",
+                [Seg::Key(a)] => matches!(a.as_str(), "supply" | "build_time" | "time"),
+                _ => false,
+            }
     }
 
     /// Whether an empty socket can be filled in now: what it needs is filled, and it
@@ -775,7 +791,7 @@ impl Editor {
     fn set_number(&mut self, n: &Node, path: &Path, spec: Spec, x: f64) {
         match self.try_change(n, |v| fields::set_number(v, path, spec, x)) {
             Ok(()) => {}
-            Err(limit @ (Refused::Over { .. } | Refused::Fights { .. })) => {
+            Err(limit @ (Refused::Over { .. } | Refused::Fights { .. } | Refused::Price)) => {
                 let now = self.value_of(n).and_then(|(v, _)| fields::get(&v, path).and_then(|x| x.as_float().or(x.as_integer().map(|i| i as f64))));
                 let Some(now) = now else { return };
                 let step = spec.step.max(1e-6);
@@ -815,18 +831,23 @@ impl Editor {
     }
 
     /// A change, or why not. In a template it mustn't change a wire, a start
-    /// count or a socket, nor take anything over its socket's maximum, nor
-    /// make what starts in play fight more than allowed; if it would,
-    /// everything's left as it was. (Something already past a limit can be
-    /// changed, as long as it gets no further past.)
+    /// count or a socket, nor a price that's held (by hand, or by making the
+    /// item worth more than its price can be the minimum for), nor take
+    /// anything over its socket's maximum, nor make what starts in play fight
+    /// more than allowed; if it would, everything's left as it was. (Something
+    /// already past a limit can be changed, as long as it gets no further past.)
     fn try_change(&mut self, n: &Node, f: impl FnOnce(&mut Value)) -> Result<(), Refused> {
-        let before = self.sockets().then(|| (self.faction.clone(), templates::fixed(&self.faction), templates::over(&self.faction, &self.report), templates::fights_at_start(&self.report)));
+        let before = self.sockets().then(|| {
+            (self.faction.clone(), templates::fixed(&self.faction), templates::fixed_prices(&self.faction), templates::over(&self.faction, &self.report), templates::fights_at_start(&self.report))
+        });
         self.apply(n, f).map_err(Refused::Data)?;
-        let Some((faction, fixed, over, fights)) = before else { return Ok(()) };
+        let Some((faction, fixed, prices, over, fights)) = before else { return Ok(()) };
         type Past = (Kind, String, String, f64, f64);
         let worse = |was: &[Past], now: &Past| !was.iter().any(|w| w.0 == now.0 && w.1 == now.1 && now.3 <= w.3 + 0.01);
         let refused = if templates::fixed(&self.faction) != fixed {
             Some(Refused::Fixed)
+        } else if templates::fixed_prices(&self.faction) != prices {
+            Some(Refused::Price)
         } else if let Some((_, _, name, _, max)) = templates::over(&self.faction, &self.report).into_iter().find(|x| worse(&over, x)) {
             Some(Refused::Over { name: name.to_uppercase(), max })
         } else {
@@ -1638,6 +1659,7 @@ impl Editor {
         let vr = Self::value_rect(&row, rect);
         match row.field {
             Field::Header { remove: Some(path) } if inside(vr, p) => self.change(&n, |v| fields::remove(v, &path)),
+            Field::Number { path, .. } if inside(vr, p) && self.price_held(&n, &path) => self.say(Refused::Price.text()),
             Field::Number { path, spec, value } if inside(vr, p) => {
                 self.drag = Drag::Scrub { node: n, path, spec, x0: p.0, v0: value, moved: false };
             }
@@ -2288,11 +2310,15 @@ impl Editor {
         let names: Names = r.into_iter().chain(b).chain(u).collect();
         match &row.field {
             Field::Number { path, spec, value } => {
+                let held = self.price_held(n, path);
                 let s = if editing(path) { self.edit_text() } else { fields::show_number(*value, *spec) };
-                box_(fb, &s, if red(path) { palette::HP_LOW } else { palette::WHITE }, editing(path));
-                if !editing(path) {
+                box_(fb, &s, if red(path) { palette::HP_LOW } else if held { palette::TEXT_DIM } else { palette::WHITE }, editing(path));
+                let (bx, by, bw, _) = vr;
+                if held {
+                    // A price that's held: no dragging it.
+                    text(fb, bx + bw - 6 * ADVANCE - 2, by + 2, "LOCKED", palette::TEXT_DIM);
+                } else if !editing(path) {
                     // Dragging marks.
-                    let (bx, by, bw, _) = vr;
                     text(fb, bx + bw - 11, by + 2, "<>", palette::TEXT_DIM);
                 }
             }
@@ -2712,6 +2738,62 @@ mod tests {
     /// Henry, 2026-12-08: socket mode. A template's sockets are filled in up to
     /// their maximums; its rectangles, wires and start counts stay; the team
     /// color and each unit's skin are chosen beside a preview.
+    /// Henry, 2026-12-19: "we should lock in the hero unit's cost for that level,
+    /// and then probably open it up to be changed later". The level hands the
+    /// hero over free, so until it's won the hero's price stays as it is: matter,
+    /// supply and build time, each of which would buy points for nothing.
+    #[test]
+    fn a_price_the_campaign_holds_cant_be_changed_until_its_level_is_won() {
+        use crate::campaign_screen::Campaign;
+        use autorts_sim::campaign::level;
+        let replays = temp_dir("held");
+        let price = |e: &Editor| {
+            let u = e.faction.unit("hero").unwrap();
+            (u.cost, u.supply, u.build_time)
+        };
+        let hero = Node::Unit("hero".into());
+        let mut e = Editor::campaign(Box::new(Campaign::trial(&replays, level("4").unwrap())));
+        e.all_stats = true;
+        e.select("hero");
+        let was = price(&e);
+        assert_eq!(was.0.matter, 200);
+        // By hand: a click on any of them does nothing, and says so.
+        for label in ["MATTER", "ENERGY", "SUPPLY", "BUILD TIME (S)"] {
+            let at = row_value(&e, label);
+            e.message = None;
+            e.hover(Some(at));
+            e.left_down(at);
+            e.hover(Some((at.0 + 300, at.1)));
+            e.left_up((at.0 + 300, at.1));
+            assert_eq!(e.message.as_ref().map(|m| m.0.as_str()), Some("PRICE LOCKED"), "{label}");
+            assert!(e.edit.is_none(), "{label}");
+            assert_eq!(price(&e), was, "{label}");
+        }
+        // By making it worth more than its price can be the minimum for: health
+        // dragged up a long way stops short, at its socket's maximum or at what
+        // 200 matter is the minimum for, and the price is what it was.
+        let at = row_value(&e, "HEALTH");
+        e.hover(Some(at));
+        e.left_down(at);
+        e.hover(Some((at.0 + 30000, at.1)));
+        e.left_up((at.0 + 30000, at.1));
+        let it = e.item(&hero).unwrap();
+        let health = e.faction.unit("hero").unwrap().health;
+        assert!(health > 320.0 && it.points <= e.socket(&hero).unwrap().max.unwrap() + 0.01, "health {health}, {} points", it.points);
+        assert!(it.discount.min_matter.round() <= 200.0, "{:?}", it.discount);
+        assert_eq!(price(&e), was);
+        assert!(e.problems.is_empty(), "{:?}", e.problems);
+        // Once the level's won the price is the player's to set.
+        let mut e = Editor::campaign(Box::new(Campaign::trial(&replays, level("5").unwrap())));
+        e.all_stats = true;
+        e.select("hero");
+        let at = row_value(&e, "MATTER");
+        click(&mut e, at);
+        e.edit.as_mut().expect("the cost is typed").text = "300".into();
+        e.key(Key::Enter);
+        assert_eq!(e.faction.unit("hero").unwrap().cost.matter, 300);
+    }
+
     #[test]
     fn a_templates_sockets_are_filled_in_within_their_maximums() {
         let replays = temp_dir("sockets");

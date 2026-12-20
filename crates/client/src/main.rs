@@ -16,7 +16,8 @@
 //!   pterosaurs.
 //! - `--fog`: show the game as player 1 sees it, under fog of war.
 //! - `--campaign`: the campaign's screen, as it was left.
-//! - `--level ID`: a level of the campaign by itself (`p`, `1` to `12`, `r`), with the
+//! - `--level ID`: a level of the campaign by itself (`p`, `1` to `12`, `r`; level 4 is
+//!   `4.1`, `4.2` and `4.3`), with the
 //!   team someone reaching it would have; nothing is saved. `--campaign-at ID` shows the
 //!   campaign's screen as it would be there, and with `--team` its team (`--select ID`
 //!   and each `--click X,Y` as for `--factions`).

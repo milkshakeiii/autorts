@@ -15,6 +15,7 @@ Henry's words first, then what Claude has proposed and what's still open. Talked
 - **A hero is a hero only in hero survival.** "Hero level should not carry over, in fact it's not really a hero outside of the hero defense; it's an upgradable unit." So its levels start over each time, and in the other levels it's a unit like the rest, improved by research.
 - **What's handed over free has its cost locked.** A hero level hands its heroes over free, so a higher cost bought points for nothing. "I guess yes, we should lock in the hero unit's cost for that level, and then probably open it up to be changed later." With three heroes (next) that are never paid for, theirs stays locked and the army's copy of one is the one opened up; that split is Claude's reading.
 - **Hero survival is in three parts, with a hero more each.** "perhaps the level should split into 3 parts. you design one hero before each of the parts, and by the end you're fighting with three heroes. then at the end, you pick one to add to your army, but it saves them and you get your original 3 back for level 11".
+- **The three parts are three fights.** Asked whether they should be three separate fights or one long fight with breaks to design in: "Three fights". Each starts fresh, with the heroes at level 1.
 - **A building is paid for when it's placed.** "you're supposed to pay for it when you place it."
 
 ## The levels
@@ -89,7 +90,6 @@ All 14 levels start, play and end, and winning one opens the next one's sockets.
 - Locked sockets show in the army-building screen by name, so what's coming is known.
 - The heroes' levels are the level file's (so much damage and defense a level), not a research the player designs.
 - A level heals the heroes; there's no health stat for research yet.
-- The three parts are three fights, each started fresh with the heroes at level 1, and not one long fight with pauses.
 - One level for all the heroes and not one each, so a hero kept at the back isn't left behind.
 - A hero that falls stays down until the fight's over.
 - The three starting heroes and their sprites are placeholders, picked so the three differ: up close, ranged, splash.

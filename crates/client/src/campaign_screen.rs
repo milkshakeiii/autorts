@@ -491,6 +491,25 @@ mod tests {
         assert!(campaign::missing(campaign::level("11").unwrap(), &again.team).is_empty());
     }
 
+    /// Tried from the first part (`--campaign-at 4.1`), the parts follow each other
+    /// as they would in the campaign: each won opens the next hero, to be filled in.
+    #[test]
+    fn the_three_parts_follow_each_other_when_tried_from_the_first() {
+        let mut c = Campaign::trial(&dir("parts"), campaign::level("4.1").unwrap());
+        for (next, hero) in [("4.2", "Second hero"), ("4.3", "Third hero")] {
+            assert!(c.ready());
+            c.finished(Some(Result_::Won));
+            assert_eq!(c.level().id, next);
+            assert_eq!(c.missing(), [hero]);
+            campaign::fill_open(&mut c.team);
+            let p = c.start().unwrap_or_else(|e| panic!("level {next}: {e}"));
+            assert_eq!(p.script.as_ref().unwrap().heroes.len(), if next == "4.2" { 2 } else { 3 });
+        }
+        c.finished(Some(Result_::Won));
+        assert_eq!((c.level().id.as_str(), c.picks().len()), ("5", 3));
+        assert!(!campaign_dir(&c.dir).exists(), "a trial saves nothing");
+    }
+
     /// In the opening the projector trains what its buttons say, and the units walk at
     /// the other projector by themselves. However it goes, it's cut off as won.
     #[test]

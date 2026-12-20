@@ -38,7 +38,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
-use autorts_sim::combat::Target;
+use autorts_sim::combat::{CastTarget, Target};
 use autorts_sim::data::{AttackType, Resource};
 use autorts_sim::game::{Game, GatherPhase, Task};
 use autorts_sim::map::TILE_PX;
@@ -167,6 +167,8 @@ struct Look {
     beat: u64,
     /// When the newest attack it's been seen starting started.
     swung: Option<u64>,
+    /// When the newest cast it's been seen starting started.
+    cast: Option<u64>,
     /// Whether it was on its way to build: a worker used up by its building goes without
     /// dying.
     builder: bool,
@@ -727,12 +729,13 @@ impl MatchArt {
             let task = g.tasks.get(&u.id);
             l.builder = matches!(task, Some(Task::Build { .. }));
             let fighter = g.fighters.get(&u.id);
-            let pending = fighter.is_some_and(|f| f.swings.iter().any(|sw| sw.at > clock));
             if walking {
                 l.still = 0;
                 l.work = None;
-                // A walk cuts an attack short once its hit has landed or its shot left.
-                if !pending && l.act.is_some_and(|a| a.at < clock) {
+                // A walk cuts an attack or a cast short once its strike frame has shown. (It
+                // can't walk before: it stands still till its hit lands, its shot leaves or
+                // its cast takes effect, 2026-12-20.)
+                if l.act.is_some_and(|a| a.at < clock) {
                     l.act = None;
                 }
                 if l.vel.0.hypot(l.vel.1) > 0.3 * speed {
@@ -764,6 +767,43 @@ impl MatchArt {
                     None => (0.0, base),
                 };
                 l.act = Some(Act { kind: a.kind, started: sw.started, at: sw.at, at_frame, rate });
+                l.work = None;
+            }
+            // A cast the sim has started since (once any attack before it has struck): it
+            // turns to what it's cast at and plays its cast's animation at the animation's own
+            // speed, reaching its frame as the cast takes effect.
+            let casting = fighter.and_then(|f| f.casting.as_ref()).filter(|c| c.started <= clock && l.cast.is_none_or(|t| c.started > t));
+            if let Some(c) = casting {
+                l.cast = Some(c.started);
+                let to = match c.target {
+                    CastTarget::Myself => None,
+                    CastTarget::Unit(id) => spot(g, Target::Unit(id)),
+                    CastTarget::Building(id) => spot(g, Target::Building(id)),
+                    CastTarget::Point(p) => Some(p),
+                };
+                if let Some(to) = to.filter(|&to| to != u.pos) {
+                    l.facing = facing_to(u.pos, to);
+                    l.want = l.facing;
+                }
+                let art = g.combat_kinds[u.kind].abilities.get(c.ability).and_then(|a| a.cast.as_ref()).map(|(_, sw)| sw);
+                let rate = art.map_or(ACT_FPS, |s| s.fps as u64) as f32 / TICKS_PER_SECOND as f32;
+                let at_frame = art.map_or(0.0, |s| s.at[drawn(l.facing)] as f32);
+                l.act = Some(Act { kind: c.anim, started: c.started, at: c.at, at_frame, rate });
+                l.work = None;
+            }
+            // Healing: a channel, not a cast. Standing by what it heals, it plays its special
+            // animation over and over (*Claude's rule*, design/cards.md M7).
+            let patient = fighter.and_then(|f| f.healing).filter(|_| !walking && !u.is_moving() && l.act.is_none());
+            if let Some(p) = patient
+                && let Some(to) = spot(g, Target::Unit(p))
+            {
+                if to != u.pos {
+                    l.facing = facing_to(u.pos, to);
+                    l.want = l.facing;
+                }
+                let form = autorts_sim::art::forms().iter().find(|f| f.name == g.combat_kinds[u.kind].form);
+                let rate = form.and_then(|f| f.special.as_ref()).map_or(ACT_FPS, |sw| sw.fps as u64) as f32 / TICKS_PER_SECOND as f32;
+                l.act = Some(Act { kind: AttackType::Special, started: clock, at: clock, at_frame: 0.0, rate });
                 l.work = None;
             }
             // Work, looped while it gathers or builds, facing what it works on.
@@ -1232,7 +1272,7 @@ impl MatchArt {
 
 impl Look {
     fn new(kind: usize, owner: u8, pos: (f32, f32), swung: Option<u64>) -> Look {
-        Look { kind, owner, pos, facing: 0, want: 0, phase: 0.0, still: STAND_AFTER, vel: (0.0, 0.0), act: None, work: None, beat: 0, swung, builder: false, morph: None }
+        Look { kind, owner, pos, facing: 0, want: 0, phase: 0.0, still: STAND_AFTER, vel: (0.0, 0.0), act: None, work: None, beat: 0, swung, cast: None, builder: false, morph: None }
     }
 }
 

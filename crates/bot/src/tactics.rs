@@ -3201,11 +3201,25 @@ impl Tactics {
             .map(|b| (b.id, g.building_center(b)))
             .collect();
         let mut claimed: BTreeSet<u32> = BTreeSet::new();
+        // From level 4: and what this side is already casting at, since a cast takes
+        // effect at its animation's frame (2026-12-20): before, the next round's casters
+        // picked the same target again.
+        if self.level >= 4 {
+            for (id, f) in &g.fighters {
+                if let Some(c) = &f.casting
+                    && let CastTarget::Unit(t) = c.target
+                    && g.world.unit(*id).is_some_and(|u| u.owner == me)
+                {
+                    claimed.insert(t);
+                }
+            }
+        }
 
         for m in &mine {
             let info = self.kinds[m.kind].clone();
             let Some(f) = g.fighter(m.id).cloned() else { continue };
-            if f.morph.is_some() || f.locked > 0 || matches!(f.order, Order::Cast { .. }) {
+            // (From level 4: nor one casting, which does nothing else till it's cast.)
+            if f.morph.is_some() || f.locked > 0 || matches!(f.order, Order::Cast { .. }) || (self.level >= 4 && f.casting.is_some()) {
                 continue;
             }
             if (info.worker && !self.fighting_workers.contains(&m.id)) || self.scouts.contains_key(&m.id) {
@@ -3362,7 +3376,10 @@ impl Tactics {
                     Some(s) if self.level >= 3 => g.combat_kinds[m.kind].attacks.iter().zip(&f.cooldowns).filter(|(a, _)| a.hits(s.flies)).map(|(_, c)| *c as u64).min().unwrap_or(0),
                     _ => cd,
                 };
-                if cd > MICRO_EVERY + 2
+                // From level 4: time to step back is what's left once its attack has
+                // struck, since it stands still till then (2026-12-20).
+                let wait = if self.level >= 4 { f.swings.iter().map(|s| s.at).max().map_or(0, |at| at.saturating_sub(tick)) } else { 0 };
+                if cd > wait + MICRO_EVERY + 2
                     && let Some(s) = chaser
                 {
                     let d = s.pos.dist(m.pos).max(1);

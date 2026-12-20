@@ -1002,3 +1002,44 @@ fn pictures_of_units_on_the_art() {
     }
     set_look(Look::Own);
 }
+
+/// A cast plays its animation as an attack does (2026-12-20): the Firebat's Stim, its
+/// special, from the cast's start, reaching the frame halfway through as Stim takes effect.
+/// And a Medic plays its special over and over while it heals, standing by its patient.
+#[test]
+fn casts_and_healing_play_their_animations() {
+    let mut g = flat_game(30, 12);
+    let f = place(&mut g, 1, "firebat", 1, (5, 5))[0];
+    let mut art = MatchArt::new(&g);
+    step(&mut g, &mut art);
+    g.cast(f, "Stim", CastTarget::Myself).unwrap();
+    let c = g.fighter(f).unwrap().casting.clone().unwrap();
+    let mut frames = Vec::new();
+    while g.world.tick <= c.at {
+        step(&mut g, &mut art);
+        let a = art.looks[&f].act.unwrap_or_else(|| panic!("tick {}: not casting", g.world.tick));
+        assert_eq!((a.kind, a.started, a.at), (AttackType::Special, c.started, c.at));
+        frames.push(a.frame(art.clock()));
+    }
+    assert!(g.fighter(f).unwrap().stim.is_some());
+    let s = &art.set.units[art.kinds[art.looks[&f].kind].sprite];
+    assert_eq!(*frames.last().unwrap(), s.special[art.looks[&f].facing].len() / 2, "halfway as it takes effect: {frames:?}");
+    assert!(frames.windows(2).all(|w| w[0] <= w[1]) && frames[0] < frames[frames.len() - 1], "{frames:?}");
+
+    let mut g = flat_game(30, 12);
+    let medic = place(&mut g, 1, "medic", 1, (5, 5))[0];
+    let marine = place(&mut g, 1, "marine", 1, (6, 5))[0];
+    g.fighters.get_mut(&medic).unwrap().mana = 200_000;
+    g.fighters.get_mut(&marine).unwrap().hp = 5_000;
+    let mut art = MatchArt::new(&g);
+    let mut healing = 0;
+    for _ in 0..3 * 24 {
+        step(&mut g, &mut art);
+        if g.fighter(medic).unwrap().healing.is_some() && !g.world.unit(medic).unwrap().is_moving() {
+            let a = art.looks[&medic].act.expect("healing plays an animation");
+            assert_eq!(a.kind, AttackType::Special);
+            healing += 1;
+        }
+    }
+    assert!(healing > 24, "healed for {healing} ticks");
+}

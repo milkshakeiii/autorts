@@ -182,6 +182,27 @@ pub struct AbilityInfo {
     /// Ticks before it can be used again. For abilities that last on their user
     /// (invisibility, Stim), counted from when the effect ends.
     pub cooldown: u32,
+    /// The animation its cast plays, and the sprite's timing of it (`cast_anim`); none
+    /// for what isn't cast.
+    pub cast: Option<(AttackType, crate::art::Swing)>,
+}
+
+/// Which of its sprite's animations a unit plays to cast an ability. Henry (2026-12-20):
+/// "I intend the special animation to be used for abilities. In some cases the melee or
+/// ranged one may be more appropriate, I'll leave that to you to make your best attempt
+/// at figuring that out." *Claude's rule* (design/cards.md, M7): special for what's on
+/// the caster or around it and for help to allies; ranged for what's sent at an enemy or
+/// a spot; melee for what's cast on an enemy within a tile. Passives, a worker's work,
+/// healing (a channel, not a cast) and transformations (their own morph) aren't cast.
+pub fn cast_anim(rules: &AbilityRules) -> Option<AttackType> {
+    match rules {
+        AbilityRules::Invisibility { .. } | AbilityRules::Stim { .. } | AbilityRules::Matrix { .. } => Some(AttackType::Special),
+        AbilityRules::Lockdown { .. } | AbilityRules::Emp { .. } | AbilityRules::PoisonCloud { .. } | AbilityRules::SlowCloud { .. } => Some(AttackType::Ranged),
+        AbilityRules::SpellAttack { range, .. } | AbilityRules::Deathtouch { range, .. } => {
+            Some(if *range <= TILE as i64 { AttackType::Melee } else { AttackType::Ranged })
+        }
+        AbilityRules::Detection | AbilityRules::Heal { .. } | AbilityRules::Worker | AbilityRules::Transform { .. } => None,
+    }
 }
 
 /// What combat needs to know about a unit kind. Indexed like `World::kinds`.
@@ -259,10 +280,12 @@ pub(crate) fn combat_rules(factions: &[Faction], rules: &Rules) -> (Vec<CombatKi
             }
         }
         for u in &f.units {
-            let abilities = u
+            let form = crate::art::form(&u.sprite, u.movement.contains(&crate::data::Movement::Fly));
+            let abilities: Vec<AbilityInfo> = u
                 .abilities
                 .iter()
                 .map(|a| AbilityInfo {
+                    cast: None,
                     cooldown: a.cooldown().map_or(0, |c| (c * TICKS_PER_SECOND as f64).round() as u32),
                     name: a.name().to_string(),
                     research: a.research().map(str::to_string),
@@ -323,6 +346,7 @@ pub(crate) fn combat_rules(factions: &[Faction], rules: &Rules) -> (Vec<CombatKi
                         Ability::Transform { into, .. } => AbilityRules::Transform { into: into.iter().filter_map(|i| unit_index(fi, i)).collect() },
                     },
                 })
+                .map(|a| AbilityInfo { cast: cast_anim(&a.rules).and_then(|k| form.swing(k).map(|sw| (k, sw.clone()))), ..a })
                 .collect();
             units.push(CombatKind {
                 health: milli(u.health),
@@ -434,6 +458,31 @@ pub struct Fighter {
     pub busy_at: u64,
     /// Attacks under way, until their hits land or their shots leave.
     pub swings: Vec<Swing>,
+    /// An ability being cast, until it takes effect.
+    pub casting: Option<Casting>,
+}
+
+impl Fighter {
+    /// Standing still to strike or to cast (Henry, 2026-12-20, "Yes, to the strike"): from
+    /// an attack's start to its strike or launch frame, the last of them for a burst, and
+    /// from a cast's start to the frame it takes effect at. Its orders wait meanwhile, and
+    /// it gives way as a stopped unit does (`world::Unit::rooted`).
+    pub fn rooted(&self) -> bool {
+        !self.swings.is_empty() || self.casting.is_some()
+    }
+}
+
+/// An ability being cast: the unit plays its cast's animation (`cast_anim`) at the
+/// animation's own speed, and the ability takes effect at its strike or launch frame,
+/// or halfway through a special. It starts once any attack under way has struck.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Casting {
+    pub ability: usize,
+    pub target: CastTarget,
+    pub anim: AttackType,
+    /// The tick its animation starts, and the tick it takes effect.
+    pub started: u64,
+    pub at: u64,
 }
 
 /// An attack under way: its animation plays until its strike or launch frame. A burst or
@@ -615,6 +664,7 @@ impl Game {
             healing: None,
             busy_at: 0,
             swings: Vec::new(),
+            casting: None,
         }
     }
 
@@ -865,16 +915,18 @@ impl Game {
             self.step_building_attacks(bi, &grid);
         }
         self.step_swings();
+        self.step_casts();
         self.step_shots();
         for (t, kind, damage, effects) in std::mem::take(&mut self.pending_hits) {
             self.deal(t, kind, damage, &effects);
         }
         self.remove_dead();
-        // Speeds, for the world's movement step.
+        // Speeds, and who stands still to strike or cast, for the world's movement step.
         for i in 0..self.world.units.len() {
             let (id, owner, kind) = (self.world.units[i].id, self.world.units[i].owner, self.world.units[i].kind);
             let pct = self.speed_percent(id, owner, kind);
             self.world.units[i].speed_percent = pct;
+            self.world.units[i].rooted = self.fighters.get(&id).is_some_and(Fighter::rooted);
         }
     }
 
@@ -1065,6 +1117,10 @@ impl Game {
         }
         if f.locked > 0 {
             self.world.order_stop(&[id]);
+            return;
+        }
+        // Casting: nothing else until it takes effect.
+        if f.casting.is_some() {
             return;
         }
         let order = f.order.clone();

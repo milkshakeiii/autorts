@@ -15,6 +15,16 @@ fn steps(g: &mut Game, ticks: u32) {
     }
 }
 
+/// Casts, and plays on until the cast takes effect (each ability is cast since
+/// 2026-12-20: its user stands still to an animation's frame first).
+fn cast(g: &mut Game, id: u32, name: &str, target: CastTarget) -> Result<(), Refusal> {
+    g.cast(id, name, target)?;
+    while g.fighter(id).is_some_and(|f| f.casting.is_some()) {
+        g.step();
+    }
+    Ok(())
+}
+
 fn hp(g: &Game, id: u32) -> i64 {
     g.fighter(id).map_or(0, |f| f.hp)
 }
@@ -252,7 +262,7 @@ fn ensnare_and_acid_slow_units() {
     g.order_hold(&ms);
     g.fighters.get_mut(&q).unwrap().mana = 200_000;
     g.step();
-    g.cast(q, "Ensnare", CastTarget::Point(Pos::tile_center(10, 5))).unwrap();
+    cast(&mut g, q, "Ensnare", CastTarget::Point(Pos::tile_center(10, 5))).unwrap();
     assert!(g.fighter(ms[0]).unwrap().slow.is_some());
     // The Marine on the east side walks away east.
     let mover = *ms.iter().max_by_key(|&&m| g.world.unit(m).unwrap().pos.x).unwrap();
@@ -270,7 +280,7 @@ fn stim_costs_health_and_speeds_up_attacks_and_moves() {
     let mut g = flat_game(40, 12);
     let f = one(&mut g, 1, "firebat", (5, 5));
     let full = hp(&g, f);
-    g.cast(f, "Stim", CastTarget::Myself).unwrap();
+    cast(&mut g, f, "Stim", CastTarget::Myself).unwrap();
     assert_eq!(full - hp(&g, f), 20_000);
     let start = g.world.unit(f).unwrap().pos;
     g.order_move_units(&[f], Pos::tile_center(35, 5));
@@ -293,10 +303,14 @@ fn invisibility_hides_until_it_runs_out_or_the_unit_attacks() {
     let hk = g.world.kind_index("hydralisk").unwrap();
     (g.world.kinds[wk].radius, g.world.kinds[hk].radius) = (16 * crate::terrain::SUB, 11 * crate::terrain::SUB);
     let w = one(&mut g, 1, "wraith", (6, 5));
-    one(&mut g, 2, "hydralisk", (12, 5));
     g.order_hold(&[w]);
-    g.cast(w, "Cloak", CastTarget::Myself).unwrap();
-    assert_eq!(mana(&g, w), 25_000);
+    let before = mana(&g, w);
+    cast(&mut g, w, "Cloak", CastTarget::Myself).unwrap();
+    // 25 spent, less what came back while it cast.
+    assert!((0..1_000).contains(&(mana(&g, w) - (before - 25_000))), "{}", mana(&g, w));
+    // (The Hydralisk comes once it's cloaked: one that saw it cloaking would close in,
+    // and the Wraith would fight back.)
+    one(&mut g, 2, "hydralisk", (12, 5));
     let full = hp(&g, w);
     steps(&mut g, 5 * T);
     assert_eq!(hp(&g, w), full, "the Hydralisk can't see it");
@@ -311,7 +325,7 @@ fn invisibility_hides_until_it_runs_out_or_the_unit_attacks() {
     let h = one(&mut g, 2, "hydralisk", (10, 5));
     g.order_hold(&[h]);
     g.order_hold(&[w]);
-    g.cast(w, "Cloak", CastTarget::Myself).unwrap();
+    cast(&mut g, w, "Cloak", CastTarget::Myself).unwrap();
     g.order_attack(&[w], Target::Unit(h));
     steps(&mut g, T);
     assert!(!g.invisible(w));
@@ -322,7 +336,7 @@ fn invisibility_hides_until_it_runs_out_or_the_unit_attacks() {
     one(&mut g, 2, "hydralisk", (10, 5));
     one(&mut g, 2, "overlord", (10, 7));
     g.order_move_units(&[w], Pos::tile_center(7, 5));
-    g.cast(w, "Cloak", CastTarget::Myself).unwrap();
+    cast(&mut g, w, "Cloak", CastTarget::Myself).unwrap();
     let full = hp(&g, w);
     steps(&mut g, 2 * T);
     assert!(hp(&g, w) < full);
@@ -337,16 +351,20 @@ fn invisibility_can_be_free_last_until_attacking_and_need_research() {
     g.order_hold(&[m]);
     assert_eq!(g.cast(z, "Burrow", CastTarget::Myself), Err(Refusal::NeedsResearch("burrow".into())));
     research(&mut g, 2, "burrow");
-    g.cast(z, "Burrow", CastTarget::Myself).unwrap();
+    cast(&mut g, z, "Burrow", CastTarget::Myself).unwrap();
     g.order_hold(&[z]);
+    // (The Marine may get a shot in while it burrows, and an attack it had under way
+    // still lands.)
+    steps(&mut g, T);
+    let burrowed = hp(&g, z);
     steps(&mut g, 3 * T);
-    assert_eq!(hp(&g, z), 35_000, "the Marine can't see it");
+    assert!(hp(&g, z) >= burrowed, "the Marine can't see it");
     assert!(g.invisible(z), "and it lasts");
     // It attacks, and is seen.
     g.order_attack(&[z], Target::Unit(m));
     steps(&mut g, 5 * T);
     assert!(!g.invisible(z));
-    assert!(hp(&g, z) < 35_000);
+    assert!(hp(&g, z) < burrowed);
 }
 
 #[test]
@@ -447,7 +465,7 @@ fn spawn_broodling_takes_a_share_of_max_health_and_its_broodlings_time_out() {
     assert_eq!(g.cast(q, "Spawn Broodling", CastTarget::Unit(m)), Err(Refusal::NeedsResearch("spawn_broodling".into())));
     research(&mut g, 2, "spawn_broodling");
     assert_eq!(g.cast(q, "Spawn Broodling", CastTarget::Unit(w)), Err(Refusal::BadTarget), "ground units only");
-    g.cast(q, "Spawn Broodling", CastTarget::Unit(m)).unwrap();
+    cast(&mut g, q, "Spawn Broodling", CastTarget::Unit(m)).unwrap();
     // 50% of the Marine's 40 is 20 special damage; Marines block 20% of special.
     assert_eq!(hp(&g, m), 40_000 - 16_000);
     let brood = g.world.kind_index("broodling").unwrap();
@@ -465,7 +483,7 @@ fn defensive_matrix_emp_lockdown_and_yamato() {
     let v = one(&mut g, 1, "science_vessel", (5, 5));
     let m = one(&mut g, 1, "marine", (6, 7));
     g.fighters.get_mut(&v).unwrap().mana = 200_000;
-    g.cast(v, "Defensive Matrix", CastTarget::Unit(m)).unwrap();
+    cast(&mut g, v, "Defensive Matrix", CastTarget::Unit(m)).unwrap();
     g.deal(Target::Unit(m), AttackType::Ranged, 200_000, &[]);
     assert_eq!(hp(&g, m), 40_000, "the matrix takes the first 250");
     g.deal(Target::Unit(m), AttackType::Ranged, 60_000, &[]);
@@ -478,7 +496,7 @@ fn defensive_matrix_emp_lockdown_and_yamato() {
     research(&mut g, 1, "emp");
     g.fighters.get_mut(&v).unwrap().mana = 200_000;
     steps(&mut g, 4);
-    g.cast(v, "EMP", CastTarget::Unit(q)).unwrap();
+    cast(&mut g, v, "EMP", CastTarget::Unit(q)).unwrap();
     assert_eq!(mana(&g, q), 0);
     assert!(mana(&g, far) > 0);
 
@@ -492,7 +510,7 @@ fn defensive_matrix_emp_lockdown_and_yamato() {
     g.order_hold(&[gh, guardian, muta]);
     g.step();
     assert_eq!(g.cast(gh, "Lockdown", CastTarget::Unit(muta)), Err(Refusal::BadTarget));
-    g.cast(gh, "Lockdown", CastTarget::Unit(guardian)).unwrap();
+    cast(&mut g, gh, "Lockdown", CastTarget::Unit(guardian)).unwrap();
     g.order_move_units(&[guardian], Pos::tile_center(30, 5));
     let at = g.world.unit(guardian).unwrap().pos;
     g.world.despawn(gh);
@@ -511,7 +529,7 @@ fn defensive_matrix_emp_lockdown_and_yamato() {
     g.fighters.get_mut(&bc).unwrap().mana = 200_000;
     g.step();
     let ultra_hp = hp(&g, ultra);
-    g.cast(bc, "Yamato", CastTarget::Unit(ultra)).unwrap();
+    cast(&mut g, bc, "Yamato", CastTarget::Unit(ultra)).unwrap();
     assert_eq!(ultra_hp - hp(&g, ultra), 234_000, "260 less the Ultralisk's 10% special defense");
 }
 
@@ -711,7 +729,7 @@ fn abilities_wait_out_their_cooldowns() {
     g.order_hold(&ms);
     g.fighters.get_mut(&q).unwrap().mana = 200_000;
     g.step();
-    g.cast(q, "Ensnare", CastTarget::Unit(ms[0])).unwrap();
+    cast(&mut g, q, "Ensnare", CastTarget::Unit(ms[0])).unwrap();
     assert_eq!(g.cast(q, "Ensnare", CastTarget::Unit(ms[0])), Err(Refusal::CoolingDown));
     steps(&mut g, 5 * T);
     g.cast(q, "Ensnare", CastTarget::Unit(ms[0])).unwrap();
@@ -743,7 +761,7 @@ fn abilities_wait_out_their_cooldowns() {
     // Stim's starts when it wears off: 10 s of Stim, then 10 s of waiting.
     let mut g = flat_game(30, 12);
     let f = one(&mut g, 1, "firebat", (5, 5));
-    g.cast(f, "Stim", CastTarget::Myself).unwrap();
+    cast(&mut g, f, "Stim", CastTarget::Myself).unwrap();
     steps(&mut g, 10 * T + 1);
     assert!(g.fighter(f).unwrap().stim.is_none());
     assert_eq!(g.cast(f, "Stim", CastTarget::Myself), Err(Refusal::CoolingDown));
@@ -984,4 +1002,103 @@ fn bursts_and_pairs_split_their_damage_and_beams_land_as_they_leave() {
     assert_eq!(seen[0].0, seen[1].0, "a pair at once");
     assert!(seen[2].0 > seen[1].0 && seen[2].0 == seen[3].0, "then another: {seen:?}");
     assert_eq!(seen[..4].iter().map(|s| s.1).collect::<Vec<_>>(), [0, 1, 2, 3]);
+}
+
+/// Henry, 2026-12-20, "Yes, to the strike": a unit stands still from an attack's start to
+/// its strike or launch frame, and a move ordered meanwhile waits for it.
+#[test]
+fn a_unit_stands_still_from_an_attacks_start_to_its_strike() {
+    let mut g = flat_game(40, 12);
+    let m = one(&mut g, 1, "marine", (5, 5));
+    let z = one(&mut g, 2, "zergling", (8, 5));
+    g.order_hold(&[z]);
+    g.fighters.get_mut(&z).unwrap().cooldowns = vec![9_999_999];
+    g.order_attack(&[m], Target::Unit(z));
+    while g.fighter(m).unwrap().swings.is_empty() {
+        g.step();
+    }
+    let at = g.fighter(m).unwrap().swings.iter().map(|s| s.at).max().unwrap();
+    assert!(at > g.world.tick + 1, "the Marine's sprite takes a while to its launch frame");
+    let start = g.world.unit(m).unwrap().pos;
+    g.order_move_units(&[m], Pos::tile_center(5, 1));
+    while g.world.tick < at {
+        g.step();
+        if g.world.tick < at {
+            assert_eq!(g.world.unit(m).unwrap().pos, start, "tick {}: it walked before its shot left", g.world.tick);
+        }
+    }
+    steps(&mut g, T / 2);
+    assert!(g.world.unit(m).unwrap().pos.dist(start) > TILE as i64 / 2, "and then it goes");
+}
+
+/// Each ability is cast (2026-12-20): Stim, on the caster, plays its sprite's special
+/// animation and takes effect halfway through it, the unit standing still meanwhile.
+#[test]
+fn a_cast_takes_effect_at_its_animations_frame() {
+    let mut g = flat_game(40, 12);
+    let f = one(&mut g, 1, "firebat", (5, 5));
+    let kind = g.world.unit(f).unwrap().kind;
+    let ai = g.combat_kinds[kind].abilities.iter().position(|a| a.name == "Stim").unwrap();
+    let (anim, sw) = g.combat_kinds[kind].abilities[ai].cast.clone().unwrap();
+    assert_eq!(anim, AttackType::Special);
+    let full = hp(&g, f);
+    g.order_move_units(&[f], Pos::tile_center(35, 5));
+    g.step();
+    let start = g.world.unit(f).unwrap().pos;
+    g.cast(f, "Stim", CastTarget::Myself).unwrap();
+    let c = g.fighter(f).unwrap().casting.clone().unwrap();
+    assert_eq!(c.at - c.started, sw.ticks_to(0) as u64);
+    assert_eq!(sw.at[crate::art::TIMED], sw.frames / 2, "halfway");
+    // (It takes effect in the step that starts at that tick, as a hit lands.)
+    while g.world.tick < c.at {
+        assert!(g.fighter(f).unwrap().stim.is_none() && hp(&g, f) == full, "not yet");
+        g.step();
+    }
+    assert_eq!(g.world.unit(f).unwrap().pos, start, "it stood still");
+    g.step();
+    assert!(g.fighter(f).unwrap().stim.is_some(), "it's stimmed at the frame");
+    assert_eq!(full - hp(&g, f), 20_000);
+    steps(&mut g, T / 2);
+    assert!(g.world.unit(f).unwrap().pos.dist(start) > TILE as i64 / 2, "and its move goes on");
+}
+
+/// Which animation each kind of ability is cast with (design/cards.md, M7).
+#[test]
+fn abilities_are_cast_by_rule() {
+    let g = flat_game(10, 10);
+    let anim = |unit: &str, ability: &str| {
+        let k = g.world.kind_index(unit).unwrap();
+        let a = g.combat_kinds[k].abilities.iter().find(|a| a.name == ability).unwrap();
+        crate::combat::cast_anim(&a.rules)
+    };
+    assert_eq!(anim("firebat", "Stim"), Some(AttackType::Special));
+    assert_eq!(anim("wraith", "Cloak"), Some(AttackType::Special));
+    assert_eq!(anim("science_vessel", "Defensive Matrix"), Some(AttackType::Special));
+    assert_eq!(anim("science_vessel", "EMP"), Some(AttackType::Ranged));
+    assert_eq!(anim("ghost", "Lockdown"), Some(AttackType::Ranged));
+    assert_eq!(anim("queen", "Ensnare"), Some(AttackType::Ranged));
+    assert_eq!(anim("battlecruiser", "Yamato"), Some(AttackType::Ranged));
+    assert_eq!(anim("siege_tank", "Siege Mode"), None, "its own morph");
+    assert_eq!(anim("medic", "Heal"), None, "a channel");
+}
+
+/// A path whose goal is built on makes for the open tile nearest it, and of several as
+/// near, the one nearest the units on it: on a map that's its own image turned half way
+/// round, a unit and its twin end up each other's image. (The tie went by the compass
+/// until 2026-12-20: a goal on the map's diagonal, its tiles east and south as good as each
+/// other, went east for one side and north for its twin.)
+#[test]
+fn a_path_built_on_makes_for_the_nearest_open_tile_alike_for_twins() {
+    let end = |unit: (i32, i32), goal: (i32, i32)| {
+        let mut g = flat_game(20, 20);
+        let m = one(&mut g, 1, "marine", unit);
+        g.order_move_units(&[m], Pos::tile_center(goal.0, goal.1));
+        g.step();
+        g.world.set_blocked(goal.0, goal.1, 1, 1, true);
+        steps(&mut g, 10 * T);
+        g.world.unit(m).unwrap().pos
+    };
+    let (a, b) = (end((10, 15), (4, 4)), end((9, 4), (15, 15)));
+    let w = 20 * TILE;
+    assert_eq!(Pos::new(w - b.x, w - b.y), a, "the twin's end, turned back, against the unit's");
 }

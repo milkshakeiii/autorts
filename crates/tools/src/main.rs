@@ -9,8 +9,9 @@
 //!   overview of the whole map every half second, as PNGs, for making a GIF.
 //! - `tools openings [MINUTES]`: plays the scripted Terran and Zerg openings
 //!   (default 9 minutes) and prints each side's economy minute by minute.
-//! - `tools cards [MATCHES] [--from SEED] [--log]`: plays matches between decks drafted by
-//!   chance, the newest bot on both sides, and says how each went.
+//! - `tools cards [MATCHES] [--from SEED] [--swapped] [--log]`: plays matches between decks
+//!   drafted by chance, the newest bot on both sides, and says how each went. With
+//!   `--swapped` each player has the other's deck, to tell a player's lean from a deck's.
 //! - `tools points [FILE...] [--lab]`: every item's point cost and each faction's
 //!   team cost, as markdown tables (default: Terran and Zerg). With `--lab`, the
 //!   combat formula against what the pricing lab measured.
@@ -694,10 +695,11 @@ fn matches(args: &[String]) -> ExitCode {
 }
 
 /// Plays matches between decks drafted by chance, the newest bot on both sides, and says
-/// how each went: `tools cards [MATCHES] [--from SEED] [--log]`.
+/// how each went: `tools cards [MATCHES] [--from SEED] [--swapped] [--log]`.
 fn cards(args: &[String]) -> ExitCode {
     use autorts_sim::cards::{self, Deck};
     let log = args.iter().any(|a| a == "--log");
+    let swapped = args.iter().any(|a| a == "--swapped");
     let from: u64 = args.iter().position(|a| a == "--from").and_then(|i| args.get(i + 1)).and_then(|a| a.parse().ok()).unwrap_or(1);
     let n: u64 = args.first().and_then(|a| a.parse().ok()).unwrap_or(1);
     let name = |d: &Deck| {
@@ -706,7 +708,10 @@ fn cards(args: &[String]) -> ExitCode {
         format!("{} + {}", d.worker, list.join(", "))
     };
     for seed in from..from + n {
-        let decks = [Deck::drafted(seed * 2), Deck::drafted(seed * 2 + 1)];
+        let mut decks = [Deck::drafted(seed * 2), Deck::drafted(seed * 2 + 1)];
+        if swapped {
+            decks.swap(0, 1);
+        }
         let mut setup = autorts_bot::matches::Setup::new([0, 0], ["v4", "v4"], seed, 40);
         for (i, d) in decks.iter().enumerate() {
             println!("player {}: {}", i + 1, name(d));

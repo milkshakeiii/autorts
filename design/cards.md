@@ -260,13 +260,72 @@ No unit starts an attack while walking, but a quarter of them move more than a q
 
 Decided (Henry, 2026-12-20), to the strike: "Yes, to the strike, so sprites will have another way in which they slightly affect balance, which is OK." And for abilities: "I intend the special animation to be used for abilities. In some cases the melee or ranged one may be more appropriate, I'll leave that to you to make your best attempt at figuring that out." *Claude's rule* for that is M7 below.
 
+**Built** (2026-12-20):
+- A unit stands still while an attack is under way, from its start to its strike or launch (the last of a burst's), and while it casts. An order given meanwhile waits for it (`combat::Fighter::rooted`).
+- Every ability but healing, transformations and passives is cast. The unit plays its sprite's animation by M7's rule, at the animation's own speed, and the ability takes effect at its frame and is paid for then. A cast at a hit's reach misses if its target has stepped away, as a melee hit does; one that can't be paid for by then does nothing. A cast waits for an attack under way to strike first (`combat::Casting`, `abilities.rs`).
+- Healing is a channel, not a cast: the healer already stood still to heal, and now plays its special animation over and over while it does.
+- The newest bot's tactical layer (v4's, which runs the player's units too) counts the wait before stepping back between shots, doesn't cast at what another of its casters is already casting at, and leaves a caster alone until it has cast. The older bots play as they did: with the new rule switched off, their thirteen recorded matches came out the same.
+- The client draws casts and healing. A walk already ended an attack's animation only once its strike frame had shown.
+- M2 as proposed, a unit standing still to strike not pushed at all, made walls of units shooting: those walking up behind them queued in a line. A Lurker against 8 Marines, which the Marines won with all 8 left, they won with 2, and Valkyries beat 9 Mutalisks from 44 of 49 start places rather than 30. So it gives way as a stopped unit does instead, a quarter of a push, and all six of those fights come out as they did.
+
+Measured again (`how_far_units_move_mid_swing`, four battles between drafted decks, the newest bot on both sides):
+
+| | Swings | Moved over 4 px | Over 8 px | 90th | Most |
+|---|---|---|---|---|---|
+| Melee | 3,035 | 27% (was 40%) | 11% (was 28%) | 9 px (was 26) | 42 px (was 57) |
+| Ranged | 16,191 | 22% (was 35%) | 8% (was 25%) | 8 px (was 22) | 42 px (was 107) |
+
+What's left is all pushing, since a unit can't walk before its strike: a crowd standing to shoot is shoved by those walking through it. Before, pushing moved 4 to 5% of attacks over 8 px; now it's 8 to 11%, since units that used to walk off now stand in the crowd. Not pushing them at all would end it, and bring back the walls.
+
+A league before and after (`tools league --bots v4 --dir data/teams`: every pair of the 17 teams four times, 544 matches, bot v4 on both sides), each team's share of its matches won:
+
+| Team | Before | After |
+|---|---|---|
+| Bombard | 94% | 88% |
+| Bulwark | 73% | 63% |
+| Covenant | 69% | 74% |
+| Footmen | 44% | 41% |
+| Gleaners | 25% | 23% |
+| Ironclads | 41% | 32% |
+| Legion | 41% | 50% |
+| Longbows | 56% | 62% |
+| Phalanx | 59% | 59% |
+| Raiders | 62% | 41% |
+| Reapers | 3% | 5% |
+| Shades | 72% | 69% |
+| Skyfleet | 69% | 74% |
+| Swarm | 3% | 3% |
+| Tide | 46% | 65% |
+| Titans | 47% | 59% |
+| Zealots | 48% | 42% |
+
+- Raiders, the fast team that hits and runs, fell from 62% to 41%. *Claude's read*: stepping back between shots got dearer.
+- Tide, all melee, rose from 46% to 65%. *Claude's read*: melee hits land now where they used to be pushed off.
+- Titans rose from 47% to 59%, about twice what chance is worth.
+- The rest moved within chance, about 6 points either way.
+- Stalled matches went from 14 to 22, most of them Bombard's.
+- Wins by start and by player stay within chance, before and after.
+
+Deck matches (`tools cards 24`: two drafted decks a match, bot v4 on both sides):
+
+| | Player 1 won | Player 2 won | Minutes, on average |
+|---|---|---|---|
+| Before | 14 | 10 | 12.0 |
+| After | 19 | 5 | 11.7 |
+| After, each player holding the other's deck (`--swapped`) | 7 | 17 | 11.8 |
+
+- 5 of the 24 changed hands, all to player 1.
+- With the decks swapped, 20 of the 24 went to the same deck both ways. So the lean was in the decks drawn, not the players' numbers: over the 48 matches player 1 won 26.
+
+Played beside their images (`tools mirror --seconds 1200 --seeds 3`), 112 of the 114 whole matches were their images' to the end. The other two parted at a tie the game broke by the compass, now mended (`maps/README.md`, "Found while drawing them", 3s), and with it all 114 are. The league and deck matches above were played before it was mended. With the players' numbers exchanged (`tools mirror --exchanged`), every match is the same as before until the sides meet.
+
 ### Item by item
 
 Henry: "Please break this new list down into a list of more specific design additions/changes". The letters are for referring to them. Bold marks what's for Henry to decide; everything else is *Claude's proposal* unless it says it was decided.
 
-**M. Standing still to strike** (decided: to the strike)
+**M. Standing still to strike** (decided: to the strike). Built 2026-12-20, M2 as a smaller push than proposed; see "Built" above.
 - M1. A unit stands still from an attack's start to its strike or launch frame. A move or attack order given in that time waits for it. After the strike, walking can still cut the rest of the animation short, as now.
-- M2. While a unit stands still to strike, other units don't push it (*proposal*; pushes caused 15 to 20% of the big moves).
+- M2. While a unit stands still to strike, other units don't push it (*proposal*; pushes caused 15 to 20% of the big moves). Built instead as: it gives way as a stopped unit does, since not at all made walls of units shooting.
 - M3. The tactical layer and its tried fights (`fight::ask`) know about the wait, so they don't give orders a unit can't follow yet.
 - M4. The client never draws an attack on a walking unit.
 - M5. How long a sprite takes to strike now changes how much its unit is worth. Henry: that's OK, so the points don't price it. Run a league before and after, and `tools mirror`, to see how far the results move.

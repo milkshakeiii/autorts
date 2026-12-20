@@ -104,6 +104,12 @@ pub struct Unit {
     /// Its speed, as a percentage of its kind's (stim, slow and research change it).
     pub speed_percent: u32,
     pub footing: Footing,
+    /// Standing still to strike or cast (`combat::Fighter::rooted`), which the game sets
+    /// each tick: the world doesn't move it, though its order waits, and it gives way to
+    /// others as a stopped unit does. (Not at all, *Claude's proposal* M2, made walls of
+    /// units shooting: those behind queued up in a line, and a Lurker that left 8 Marines
+    /// of 8 standing left 2.)
+    pub rooted: bool,
 }
 
 impl Unit {
@@ -225,6 +231,7 @@ impl World {
             hidden: false,
             speed_percent: 100,
             footing: Footing::Solid,
+            rooted: false,
         });
         id
     }
@@ -278,14 +285,26 @@ impl World {
         for l in self.layers.iter_mut() {
             *l = Layer::with_blocked(&self.map, l.mask, l.clear, Some(&self.blocked));
         }
-        for slot in self.flows.iter_mut() {
+        // A path whose goal is now taken makes for the open tile nearest it, and of several
+        // as near, the one nearest the units on it, as when they were sent (`open_near`).
+        // (With none given, two as near that were also as near the middle of the map went
+        // by the compass: a goal on the map's diagonal, its tiles east and south as good
+        // as each other, went east for one side and north for its twin, 2026-12-20.)
+        let mut on: Vec<Vec<Pos>> = vec![Vec::new(); self.flows.len()];
+        for u in &self.units {
+            if let Some(fi) = u.order.as_ref().and_then(|o| o.flow) {
+                on[fi].push(u.pos);
+            }
+        }
+        for (fi, slot) in self.flows.iter_mut().enumerate() {
             let Some(f) = slot else { continue };
             if f.users == 0 {
                 *slot = None;
                 continue;
             }
             let layer = &self.layers[f.layer];
-            if let Some(goal) = layer.nearest_open(f.goal.0, f.goal.1) {
+            let (gx, gy) = (f.goal.0.clamp(0, layer.w - 1), f.goal.1.clamp(0, layer.h - 1));
+            if let Some(goal) = layer.open_near(Pos::tile_center(gx, gy), &on[fi]) {
                 f.goal = goal;
             }
             f.dist = flow_field(layer, f.goal);
@@ -474,7 +493,7 @@ impl World {
         self.tick += 1;
         for i in 0..self.units.len() {
             let Some(o) = self.units[i].order.as_ref() else { continue };
-            if self.units[i].hidden {
+            if self.units[i].hidden || self.units[i].rooted {
                 continue;
             }
             let (target, arrive, direct) = (o.target, o.arrive, o.flow.is_none());
@@ -634,8 +653,9 @@ impl World {
             }
         }
         let overlap = reach - d.min(reach);
-        let (mi, mj) = (self.units[i].order.is_some(), self.units[j].order.is_some());
-        // A stopped unit gives way less than a moving one.
+        // A stopped unit gives way less than a moving one. One standing still to strike or
+        // cast counts as stopped, though its order waits.
+        let (mi, mj) = (self.units[i].order.is_some() && !self.units[i].rooted, self.units[j].order.is_some() && !self.units[j].rooted);
         let (share_i, share_j) = match (mi, mj) {
             (true, false) => (3, 1),
             (false, true) => (1, 3),

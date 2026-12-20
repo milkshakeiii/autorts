@@ -1,8 +1,15 @@
 //! Using abilities: invisibility, boosts (Stim), spells aimed at a unit or a point,
 //! and turning into another form.
+//!
+//! Each is cast (2026-12-20): the unit stands still and plays an animation of its
+//! sprite's, and the ability takes effect at its strike or launch frame, or halfway
+//! through a special (`combat::cast_anim`, `combat::Casting`). Its mana and cooldown are
+//! spent then, and a cast that can't be paid for or has lost its target by then does
+//! nothing. One cast at a hit's reach misses if its target has stepped away, as a
+//! melee hit does; the rest go off wherever the target is, as a shot leaves.
 
-use crate::combat::{AbilityRules, CastTarget, MILLI, Order, Target, UNTIL_ATTACK};
-use crate::data::{LockdownCondition, Targets};
+use crate::combat::{AbilityRules, CastTarget, Casting, MILLI, Order, Target, UNTIL_ATTACK};
+use crate::data::{AttackType, LockdownCondition, Targets};
 use crate::game::{Game, Refusal};
 use crate::map::Tile;
 use crate::terrain::{Pos, SUB};
@@ -21,7 +28,7 @@ impl Game {
         let u = self.world.unit(unit).ok_or(Refusal::NotYours)?;
         let f = self.fighters.get(&unit).ok_or(Refusal::NotYours)?;
         let a = &self.combat_kinds[u.kind].abilities[ai];
-        if f.locked > 0 || f.morph.is_some() || u.hidden {
+        if f.locked > 0 || f.morph.is_some() || u.hidden || f.casting.is_some() {
             return Err(Refusal::Busy);
         }
         if let Some(r) = &a.research
@@ -113,8 +120,9 @@ impl Game {
         }
     }
 
-    /// Uses an ability by its name. Toggles and boosts happen at once. A spell whose
-    /// target is out of range sends the unit into range first.
+    /// Uses an ability by its name. Toggles and boosts are cast at once, and turning
+    /// invisibility off happens at once. A spell whose target is out of range sends the
+    /// unit into range first.
     pub fn cast(&mut self, unit: u32, ability: &str, target: CastTarget) -> Result<(), Refusal> {
         let ai = self.ability_index(unit, ability)?;
         self.check_ability(unit, ai)?;
@@ -122,26 +130,20 @@ impl Game {
         let (owner, kind) = (u.owner, u.kind);
         let rules = self.combat_kinds[kind].abilities[ai].rules.clone();
         match rules {
-            AbilityRules::Invisibility { mana, ticks } => {
+            AbilityRules::Invisibility { .. } => {
                 // Using it again turns it off. Its cooldown starts when it ends.
                 if self.fighters[&unit].invisible.is_some() {
                     self.end_invisibility(unit);
                 } else {
-                    let f = self.fighters.get_mut(&unit).unwrap();
-                    f.mana -= mana;
-                    f.invisible = Some(ticks.unwrap_or(UNTIL_ATTACK));
+                    self.begin_cast(unit, ai, CastTarget::Myself);
                 }
                 Ok(())
             }
-            AbilityRules::Stim { health, mana, attack_percent, move_percent, ticks } => {
-                let f = self.fighters.get_mut(&unit).unwrap();
-                if f.hp <= health {
+            AbilityRules::Stim { health, .. } => {
+                if self.fighters[&unit].hp <= health {
                     return Err(Refusal::NotEnoughHealth);
                 }
-                f.hp -= health;
-                f.mana -= mana;
-                // Its cooldown starts when it wears off.
-                f.stim = Some((attack_percent, move_percent, ticks));
+                self.begin_cast(unit, ai, CastTarget::Myself);
                 Ok(())
             }
             AbilityRules::Transform { into } => {
@@ -159,7 +161,7 @@ impl Game {
                 let _ = owner;
                 let (_, gap) = self.cast_gap(unit, target).ok_or(Refusal::BadTarget)?;
                 if gap <= rules.range().unwrap_or(0) {
-                    self.cast_now(unit, ai, target);
+                    self.begin_cast(unit, ai, target);
                 } else {
                     let f = self.fighters.get_mut(&unit).unwrap();
                     f.order = Order::Cast { ability: ai, target };
@@ -288,8 +290,8 @@ impl Game {
         };
         if gap <= rules.range().unwrap_or(0) {
             self.world.order_stop(&[unit]);
-            self.cast_now(unit, ai, target);
             self.fighters.get_mut(&unit).unwrap().order = Order::Idle;
+            self.begin_cast(unit, ai, target);
             return;
         }
         let moving = self.world.unit(unit).unwrap().is_moving();
@@ -297,6 +299,70 @@ impl Game {
         if !moving || self.world.tick >= f.chased_at + CHASE_EVERY {
             f.chased_at = self.world.tick;
             self.world.order_chase(unit, pos);
+        }
+    }
+
+    /// Starts casting: its animation starts once any attack under way has struck, and the
+    /// ability takes effect at its frame. Without an animation it takes effect at once.
+    fn begin_cast(&mut self, unit: u32, ai: usize, target: CastTarget) {
+        let Some(u) = self.world.unit(unit) else { return };
+        let now = self.world.tick;
+        let (anim, windup) = match &self.combat_kinds[u.kind].abilities[ai].cast {
+            Some((anim, sw)) => (*anim, sw.ticks_to(0) as u64),
+            None => (AttackType::Special, 0),
+        };
+        let f = &self.fighters[&unit];
+        let started = f.swings.iter().map(|s| s.at).max().unwrap_or(now).max(now);
+        if started + windup <= now {
+            self.release_cast(unit, ai, target, anim);
+            return;
+        }
+        self.fighters.get_mut(&unit).unwrap().casting = Some(Casting { ability: ai, target, anim, started, at: started + windup });
+    }
+
+    /// Casts that reach the frame they take effect at.
+    pub(crate) fn step_casts(&mut self) {
+        let now = self.world.tick;
+        let due: Vec<u32> = self.fighters.iter().filter(|(_, f)| f.casting.as_ref().is_some_and(|c| c.at <= now)).map(|(id, _)| *id).collect();
+        for id in due {
+            let c = self.fighters.get_mut(&id).unwrap().casting.take().unwrap();
+            let alive = self.fighters[&id].hp > 0 && self.world.unit(id).is_some();
+            if alive && self.check_ability(id, c.ability).is_ok() {
+                self.release_cast(id, c.ability, c.target, c.anim);
+            }
+        }
+    }
+
+    /// A cast taking effect, paid for now.
+    fn release_cast(&mut self, unit: u32, ai: usize, target: CastTarget, anim: AttackType) {
+        let kind = self.world.unit(unit).unwrap().kind;
+        match self.combat_kinds[kind].abilities[ai].rules.clone() {
+            AbilityRules::Invisibility { mana, ticks } => {
+                let f = self.fighters.get_mut(&unit).unwrap();
+                if f.invisible.is_none() {
+                    f.mana -= mana;
+                    f.invisible = Some(ticks.unwrap_or(UNTIL_ATTACK));
+                }
+            }
+            AbilityRules::Stim { health, mana, attack_percent, move_percent, ticks } => {
+                let f = self.fighters.get_mut(&unit).unwrap();
+                if f.hp > health {
+                    f.hp -= health;
+                    f.mana -= mana;
+                    // Its cooldown starts when it wears off.
+                    f.stim = Some((attack_percent, move_percent, ticks));
+                }
+            }
+            rules => {
+                if !self.valid_cast_target(unit, &rules, target) {
+                    return;
+                }
+                let Some((_, gap)) = self.cast_gap(unit, target) else { return };
+                if anim == AttackType::Melee && gap > rules.range().unwrap_or(0) + crate::terrain::TILE as i64 / 2 {
+                    return;
+                }
+                self.cast_now(unit, ai, target);
+            }
         }
     }
 

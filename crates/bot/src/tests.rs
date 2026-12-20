@@ -51,13 +51,18 @@ fn tactics_win_even_fights() {
     }
 }
 
-/// Fast ranged units beat slower melee ones only by keeping away from them.
+/// Fast ranged units beat slower melee ones only by keeping away from them. (Since
+/// units stand still to strike, 2026-12-20, stepping back between shots leaves less
+/// time to step: at bot v4's level the Vultures win five of six, and in the sixth one
+/// Zergling is still chasing four of them when the 90 seconds are up.)
 #[test]
 fn kiting_wins_a_fight_reflexes_lose() {
     let (vultures, zerglings) = (&[("vulture", 6)][..], &[("zergling", 20)][..]);
     assert_eq!(duel(vultures, zerglings, 0, 1, Switches::default()).winner, Some(2));
-    assert_eq!(duel(vultures, zerglings, 1, 1, Switches::default()).winner, Some(1));
-    assert_eq!(duel(vultures, zerglings, 1, 1, Switches { kite: false, ..Switches::default() }).winner, Some(2));
+    let sw = Switches { level: 4, ..Switches::default() };
+    let kiting: Vec<Option<u8>> = (1..=6).map(|trial| duel(vultures, zerglings, 1, trial, sw).winner).collect();
+    assert!(!kiting.contains(&Some(2)) && kiting.iter().filter(|w| **w == Some(1)).count() >= 5, "{kiting:?}");
+    assert_eq!(duel(vultures, zerglings, 1, 1, Switches { kite: false, ..sw }).winner, Some(2));
 }
 
 /// The reaction to invisibility waits for something to react to: a unit that
@@ -81,6 +86,10 @@ fn invisibility_is_noticed_when_it_is_seen() {
     assert!(!intel.seen_invisible, "a Zergling that hasn't hidden is no warning");
     g.players[1].research.insert("burrow".into(), 1);
     g.cast(z[0], "Burrow", CastTarget::Myself).unwrap();
+    // (It burrows at its animation's frame.)
+    while g.fighter(z[0]).is_some_and(|f| f.casting.is_some()) {
+        g.step();
+    }
     g.step();
     intel.update(&g);
     assert!(intel.seen.is_empty());
@@ -419,7 +428,9 @@ fn replays_read_back_what_they_wrote() {
 /// began to take places of their own there (`Game::standing_spot`); and on
 /// 2026-12-19, when a worker stopped taking a patch on the other side's half
 /// of the map (`Game::pick_node`), which changed one of the thirteen, the two
-/// bots v2. The older bots' code didn't change: with the first two taken out
+/// bots v2; and on 2026-12-20, when units began to stand still from an attack's
+/// start to its strike, and abilities to be cast (`combat::Fighter::rooted`,
+/// `combat::Casting`). The older bots' code didn't change: with the first two taken out
 /// again, the states before them still came out, the time before last the
 /// bots as they were before it, on the game as it is after, came to these
 /// same states, and the last time, with the new rule switched off, all
@@ -427,22 +438,22 @@ fn replays_read_back_what_they_wrote() {
 #[test]
 fn the_older_bots_play_as_they_always_did() {
     for (line, state) in [
-        ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x2abb58dd63384cddu64),
-        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xdb0e49ceafe6d4a9),
-        ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0xee66117ab32e2a9a),
+        ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0xd427203d755d6c08u64),
+        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xdcd170be200fe3f6),
+        ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0x67ffe4efb72d99a2),
         // (And bot v1 and its tactical layer, from before bot v2.)
-        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0xe93c2ce037339aca),
-        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x598860d6bed37644),
-        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0xa4115707c2a03c75),
+        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0x7bd0b968e55a9b1b),
+        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x63d6de1694a9a01f),
+        ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0xe66ebdaeedba99b7),
         // (And bot v2 and its tactical layer, from before bot v3.)
-        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0xb279e85f9c7ac104),
-        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0x8a4a062d000a2313),
-        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x20399f4f5c71818b),
+        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0xf22d99577dcba408),
+        ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0xe7b73e1461ec9d96),
+        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0xcb42a93e637ad8a8),
         // (And bot v3 and its tactical layer, from before bot v4.)
-        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0xc055dbb6ffeb5d3a),
-        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0x55806517c1ffcd35),
-        ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0x04204378f8822093),
-        ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0xb1727d2ba749cf56),
+        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0x3234cd3b25df4818),
+        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0x7af748893a8ae7db),
+        ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0x0ba3667501430477),
+        ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0x4b78d2f6325a46d3),
     ] {
         assert_eq!(setup(line).play().unwrap().hash, state, "{line}");
     }

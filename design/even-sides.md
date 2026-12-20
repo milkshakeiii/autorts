@@ -1,6 +1,6 @@
 # Both sides alike
 
-Rules for anyone changing the game or a bot, so that neither start and neither player's number is favoured, and the checks that say when one is. Henry asked for them on 2026-12-13, after a long stretch of tracing why a team won more from one end of a map than the other: "Can we help future us not create more such discrepancies in the future?" The fourteen causes found are in [`maps/README.md`](../maps/README.md), "Found while drawing them", 3a to 3n, and what the checks found after that in 3o to 3r. Every one of them was one of the four kinds of mistake below.
+Rules for anyone changing the game or a bot, so that neither start and neither player's number is favoured, and the checks that say when one is. Henry asked for them on 2026-12-13, after a long stretch of tracing why a team won more from one end of a map than the other: "Can we help future us not create more such discrepancies in the future?" The fourteen causes found are in [`maps/README.md`](../maps/README.md), "Found while drawing them", 3a to 3n, and what the checks found after that in 3o to 3s. Every one of them was one of the four kinds of mistake below.
 
 Read this before writing anything that picks a place, a unit or an order of doing things. Henry's decisions are in [`design.md`](design.md); the rest of this page is Claude's.
 
@@ -71,7 +71,7 @@ Check that the test can fail: put the compass back for a moment and see it go re
 
 - In the tests: `a_match_and_its_image_are_the_same_for_two_minutes` plays every team in `data/teams`, Terran and Zerg, bot v4 against itself, on Two fronts and Causeways. `a_bot_that_goes_by_the_compass_is_caught_by_its_image` shows it failing, with bot v3.
 - By hand: `tools mirror [--teams FILE,...] [--bots v4] [--map two-fronts,causeways] [--seconds 300] [--seeds 3]`. With nothing given it plays every team on both maps for two minutes. `--against` plays the first team given against the second, where otherwise each plays itself.
-- **Whole matches, after a change to how a bot or the game decides anything**: `tools mirror --seconds 1200 --seeds 3`, 114 matches of 20 minutes, about 20 minutes on 32 cores. All 114 are their images' to the end (2026-12-14). The test asks for two minutes to keep the tests quick, and nothing found in 3r showed before two and a half.
+- **Whole matches, after a change to how a bot or the game decides anything**: `tools mirror --seconds 1200 --seeds 3`, 114 matches of 20 minutes, about 20 minutes on 32 cores. All 114 are their images' to the end (2026-12-14, and 2026-12-20 after 3s). The test asks for two minutes to keep the tests quick, and nothing found in 3r showed before two and a half.
 
 **A match with the players' numbers exchanged** (`bot::mirror::with_players_exchanged`). Each side keeps its start, team, bot, luck and thinking ticks, and has the other's number. Until the two sides' units meet, about 75 seconds in, the two matches must be the same.
 

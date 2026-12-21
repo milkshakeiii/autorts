@@ -80,7 +80,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 32
+matter = 26
 
 [[unit]]
 id = "biter"
@@ -100,7 +100,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 13
+matter = 11
 
 [[unit.attack]]
 type = "melee"
@@ -127,7 +127,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 130
+matter = 104
 
 [[unit.attack]]
 type = "ranged"
@@ -155,7 +155,7 @@ ranged = 25.0
 special = 10.0
 
 [unit.cost]
-matter = 279
+matter = 223
 
 [[unit.attack]]
 type = "melee"
@@ -182,7 +182,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 184
+matter = 148
 
 [[unit.attack]]
 type = "ranged"
@@ -218,7 +218,7 @@ production_slots = 3
 start_count = 1
 
 [building.cost]
-matter = 123
+matter = 99
 
 [[building]]
 id = "pool"
@@ -232,7 +232,7 @@ sight = 8.0
 requires = ["nest"]
 
 [building.cost]
-matter = 14
+matter = 11
 
 [[building.research]]
 id = "frenzy"
@@ -272,7 +272,7 @@ sight = 8.0
 requires = ["pool"]
 
 [building.cost]
-matter = 16
+matter = 13
 
 [[building.research]]
 id = "long_spit"
@@ -299,7 +299,7 @@ sight = 8.0
 requires = ["spit_pit"]
 
 [building.cost]
-matter = 18
+matter = 14
 
 [[building]]
 id = "aerie"
@@ -313,7 +313,7 @@ sight = 8.0
 requires = ["spit_pit"]
 
 [building.cost]
-matter = 14
+matter = 11
 
 [[building]]
 id = "thorn"
@@ -327,7 +327,7 @@ sight = 8.0
 requires = ["pool"]
 
 [building.cost]
-matter = 128
+matter = 102
 
 [[building.attack]]
 type = "ranged"

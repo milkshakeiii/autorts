@@ -98,7 +98,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 25.0
+max = 20.0
 about = "Brood War's Marine: walks, 40 HP; ranged 6 every 0.63s at range 4, hits ground and air."
 
 [[unit.attack]]
@@ -204,7 +204,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 50.0
+max = 45.0
 about = "Brood War's Ghost: walks, 45 HP; ranged 10 every 0.92s at range 7, hits ground and air; Cloak, Lockdown."
 
 [[unit.attack]]
@@ -275,7 +275,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 80.0
+max = 65.0
 about = "Brood War's Siege Tank: walks, 150 HP; ranged 30 every 1.55s at range 7, hits ground; Siege Mode."
 
 [[unit.attack]]
@@ -347,7 +347,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 90.0
+max = 75.0
 about = "Brood War's Goliath: walks, 125 HP; ranged 12 every 0.92s at range 6, hits ground; special 20 every 0.92s at range 5, hits air, in an area."
 
 [[unit.attack]]
@@ -382,7 +382,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 130.0
+max = 105.0
 about = "Brood War's Wraith: flies, 120 HP; ranged 8 every 1.26s at range 5, hits ground; ranged 20 every 0.92s at range 5, hits air; Cloak."
 
 [[unit.attack]]
@@ -418,10 +418,10 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 78
+matter = 115
 
 [unit.socket]
-max = 10.0
+max = 5.0
 about = "Brood War's Science Vessel: flies, 200 HP; no attack; Detection, Defensive Matrix, EMP, Irradiate."
 
 [[unit.attack]]
@@ -481,7 +481,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 165.0
+max = 135.0
 about = "Brood War's Battlecruiser: flies, 500 HP; ranged 25 every 1.26s at range 6, hits ground and air; Yamato."
 
 [[unit.attack]]
@@ -515,7 +515,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 40.0
+max = 30.0
 about = "Brood War's Valkyrie: flies, 200 HP; special 48 every 2.69s at range 6, hits air, in an area."
 
 [[unit.attack]]
@@ -543,7 +543,7 @@ trains = ["scv"]
 start_count = 1
 
 [building.cost]
-matter = 395
+matter = 290
 
 [building.socket]
 max = 35.0
@@ -634,7 +634,7 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 127
+matter = 100
 energy = 100
 
 [building.research.cost_per_level]
@@ -684,7 +684,7 @@ stat = "defense"
 add = 10.0
 
 [building.research.socket]
-max = 15.0
+max = 10.0
 about = "Brood War's Infantry Armor (3 levels): +10% defense for SCV, Marine, Firebat, Medic and Ghost."
 
 [[building]]
@@ -729,7 +729,7 @@ name = "U-238 Shells"
 time = 63.0
 
 [building.research.cost]
-matter = 230
+matter = 184
 energy = 150
 
 [[building.research.effects]]
@@ -803,10 +803,10 @@ about = "Brood War's Machine Shop: unlocks what requires it; 750 HP."
 [[building.research]]
 id = "ion_thrusters"
 name = "Ion Thrusters"
-time = 63.3
+time = 63.0
 
 [building.research.cost]
-matter = 633
+matter = 506
 energy = 100
 
 [[building.research.effects]]
@@ -824,7 +824,7 @@ name = "Charon Boosters"
 time = 83.79
 
 [building.research.cost]
-matter = 690
+matter = 552
 energy = 100
 
 [[building.research.effects]]
@@ -861,8 +861,8 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 398
-energy = 201
+matter = 255
+energy = 170
 
 [building.research.cost_per_level]
 matter = 75
@@ -927,8 +927,8 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 2753
-energy = 379
+matter = 2521
+energy = 441
 
 [building.research.cost_per_level]
 matter = 50
@@ -950,7 +950,7 @@ stat = "damage"
 add = 8.0
 
 [building.research.socket]
-max = 20.0
+max = 15.0
 about = "Brood War's Ship Weapons (3 levels): +1 damage for Wraith; +3 damage for Battlecruiser; +8 damage for Valkyrie."
 
 [[building.research]]
@@ -978,7 +978,7 @@ stat = "defense"
 add = 10.0
 
 [building.research.socket]
-max = 35.0
+max = 25.0
 about = "Brood War's Ship Plating (3 levels): +10% defense for Wraith, Science Vessel, Battlecruiser and Valkyrie."
 
 [[building]]
@@ -1066,7 +1066,7 @@ time = 75.6
 
 [building.research.cost]
 matter = 200
-energy = 450
+energy = 360
 
 [building.research.socket]
 max = 5.0
@@ -1075,11 +1075,11 @@ about = "Brood War's EMP: unlocks Science Vessel's EMP."
 [[building.research]]
 id = "irradiate"
 name = "Irradiate"
-time = 172.4
+time = 137.9
 
 [building.research.cost]
 matter = 235
-energy = 1987
+energy = 1591
 
 [building.research.socket]
 max = 15.0
@@ -1124,11 +1124,11 @@ about = "Brood War's Covert Ops: unlocks what requires it; 750 HP."
 [[building.research]]
 id = "lockdown"
 name = "Lockdown"
-time = 69.7
+time = 63.0
 
 [building.research.cost]
 matter = 200
-energy = 697
+energy = 557
 
 [building.research.socket]
 max = 10.0
@@ -1140,7 +1140,7 @@ name = "Ocular Implants"
 time = 104.58
 
 [building.research.cost]
-matter = 149
+matter = 119
 energy = 100
 
 [[building.research.effects]]

@@ -80,7 +80,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 46
+matter = 37
 
 [[unit.attack]]
 type = "ranged"
@@ -108,7 +108,7 @@ ranged = 25.0
 special = 15.0
 
 [unit.cost]
-matter = 185
+matter = 148
 
 [[unit.attack]]
 type = "melee"
@@ -135,7 +135,7 @@ ranged = 10.0
 special = 10.0
 
 [unit.cost]
-matter = 205
+matter = 164
 
 [[unit.attack]]
 type = "special"
@@ -168,7 +168,7 @@ ranged = 10.0
 special = 10.0
 
 [unit.cost]
-matter = 252
+matter = 202
 
 [[unit.attack]]
 type = "ranged"
@@ -195,7 +195,7 @@ trains = ["serf"]
 start_count = 1
 
 [building.cost]
-matter = 126
+matter = 101
 
 [[building]]
 id = "longhouse"
@@ -209,7 +209,7 @@ sight = 8.0
 supply_provided = 10.0
 
 [building.cost]
-matter = 52
+matter = 42
 
 [[building]]
 id = "tap"
@@ -223,7 +223,7 @@ sight = 8.0
 on_node = "energy"
 
 [building.cost]
-matter = 27
+matter = 22
 
 [[building]]
 id = "pit"
@@ -242,7 +242,7 @@ trains = [
 ]
 
 [building.cost]
-matter = 40
+matter = 32
 
 [[building]]
 id = "quarry"
@@ -256,7 +256,7 @@ sight = 8.0
 requires = ["pit"]
 
 [building.cost]
-matter = 20
+matter = 16
 
 [[building.research]]
 id = "thick_hide"
@@ -287,4 +287,4 @@ sight = 8.0
 requires = ["quarry"]
 
 [building.cost]
-matter = 18
+matter = 14

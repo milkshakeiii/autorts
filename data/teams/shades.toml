@@ -22,7 +22,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 61
+matter = 60
 
 [[unit.attack]]
 type = "melee"
@@ -80,7 +80,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 55
+matter = 44
 
 [[unit.attack]]
 type = "ranged"
@@ -107,8 +107,8 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 94
-energy = 29
+matter = 75
+energy = 23
 
 [[unit.attack]]
 type = "melee"
@@ -145,8 +145,8 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 202
-energy = 56
+matter = 162
+energy = 44
 
 [[unit.attack]]
 type = "ranged"
@@ -180,8 +180,8 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 86
-energy = 26
+matter = 69
+energy = 21
 
 [[unit.ability]]
 kind = "transform"
@@ -248,7 +248,7 @@ special = 0.0
 
 [unit.cost]
 matter = 1
-energy = 25
+energy = 20
 
 [[unit.ability]]
 kind = "detection"
@@ -272,7 +272,7 @@ trains = ["thrall"]
 start_count = 1
 
 [building.cost]
-matter = 118
+matter = 94
 
 [[building]]
 id = "hollow"
@@ -286,7 +286,7 @@ sight = 8.0
 supply_provided = 8.0
 
 [building.cost]
-matter = 41
+matter = 33
 
 [[building]]
 id = "vent"
@@ -300,7 +300,7 @@ sight = 8.0
 on_node = "energy"
 
 [building.cost]
-matter = 27
+matter = 22
 
 [[building]]
 id = "veil"
@@ -320,7 +320,7 @@ trains = [
 ]
 
 [building.cost]
-matter = 40
+matter = 32
 
 [[building]]
 id = "crypt"
@@ -334,7 +334,7 @@ sight = 8.0
 requires = ["veil"]
 
 [building.cost]
-matter = 16
+matter = 13
 
 [[building]]
 id = "eye"
@@ -349,5 +349,5 @@ detection = true
 requires = ["veil"]
 
 [building.cost]
-matter = 6
-energy = 25
+matter = 5
+energy = 20

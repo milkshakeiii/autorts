@@ -1352,12 +1352,14 @@ mod tests {
         report(&Levers::standard(), &Faction::parse(text).unwrap(), &Rules::parse(RULES_TOML).unwrap())
     }
 
+    /// (23.4 after discounts until 2026-12-20, when the lowest price came down by a fifth:
+    /// its 50 matter is a quarter over the lowest now, which costs it a fifth of its points.)
     #[test]
-    fn a_marine_is_worth_50_raw_and_23_after_discounts() {
+    fn a_marine_is_worth_50_raw_and_19_after_discounts() {
         let r = priced(TERRAN_TOML);
         let m = r.item(Kind::Unit, "marine").unwrap();
         assert!((m.combat - 50.0).abs() < 0.5, "the scale lever is out of date: a Marine's combat is {}", m.combat);
-        assert!((m.points - 23.4).abs() < 0.3, "{}", m.points);
+        assert!((m.points - 18.65).abs() < 0.3, "{}", m.points);
         assert_eq!(m.depth, 1);
     }
 
@@ -1380,18 +1382,22 @@ mod tests {
         // Tank's 12 is most of Terran's 33 more. Standing still counts as a speed
         // of 0.5, not 1.5 (2026-12-19): the sieged form is no longer the Siege
         // Tank's better one, which is Terran's 45 fewer, and the burrowed Lurker
-        // fights for less, Zerg's 5 fewer.
-        assert!((t.team_items - 346.1).abs() < 1.0, "Terran {}", t.team_items);
-        assert!((z.team_items - 361.2).abs() < 1.0, "Zerg {}", z.team_items);
+        // fights for less, Zerg's 5 fewer. The lowest price came down by a fifth
+        // (2026-12-20), and what costs more than it now counts for less: Terran's
+        // 346 is 288, and Zerg's 361 is 342 (more of Zerg's prices were under their
+        // old lowest, which isn't discounted).
+        assert!((t.team_items - 288.2).abs() < 1.0, "Terran {}", t.team_items);
+        assert!((z.team_items - 341.7).abs() < 1.0, "Zerg {}", z.team_items);
         assert!((t.team_start - 60.0).abs() < 1e-9 && (z.team_start - 60.0).abs() < 1e-9);
         assert_eq!(t.team, t.team_items + t.team_start);
         let lurker = z.item(Kind::Unit, "lurker").unwrap();
         assert_eq!(lurker.depth, 4);
         assert_eq!(lurker.cost, Cost { matter: 185, energy: 65 });
         let tank = t.item(Kind::Unit, "siege_tank").unwrap();
-        // (77 with standing still counted as 0.5, 2026-12-19; 162 at 1.5, with
-        // its sieged form's 12 tiles of range counted, draft 5; 107 counted as 9.)
-        assert!((tank.points - 76.7).abs() < 1.0, "{}", tank.points);
+        // (61 with the lowest price a fifth lower, 2026-12-20; 77 with standing still
+        // counted as 0.5, 2026-12-19; 162 at 1.5, with its sieged form's 12 tiles of
+        // range counted, draft 5; 107 counted as 9.)
+        assert!((tank.points - 61.3).abs() < 1.0, "{}", tank.points);
         let plating = t.item(Kind::Research, "ship_plating").unwrap();
         // (265 with the plating's and the Battlecruiser's other research counted
         // together, draft 5; 240 on its own.)
@@ -1574,15 +1580,17 @@ mod tests {
         snap_costs(&l, &mut f, &rules);
         let rep = report(&l, &f, &rules);
         let (unit, res) = (rep.item(Kind::Unit, &soldier).unwrap(), rep.item(Kind::Research, &rid).unwrap());
-        // What it adds to 2000 resources' worth of the unit, a resource a point.
+        // What it adds to 2000 resources' worth of the unit, at the lowest price for a
+        // point.
         let paid = unit.cost.total() as f64;
-        let want = l.discounts.research_army * res.raw / paid;
+        let want = l.discounts.research_army * res.raw / paid * l.discounts.resource_per_point;
         assert!(res.raw > 1.0 && want > 10.0 * res.raw, "{} {}", res.raw, want);
         assert!((res.cost.total() as f64 - want).abs() <= 1.0, "{:?} {}", res.cost, want);
         assert!((res.time - want * l.discounts.time_min_per_point).abs() <= 0.1, "{} {}", res.time, want);
         assert!(!res.breaks_rules(), "{:?}", res.flags);
-        // At its minimum it isn't discounted for its cost.
-        assert!((res.discount.parts[0] - 1.0).abs() < 1e-9);
+        // At its minimum it isn't discounted for its cost, but for rounding its cost to a
+        // whole resource.
+        assert!((res.discount.parts[0] - 1.0).abs() < 1.0 / res.cost.total() as f64, "{:?}", res.discount.parts);
         // A dearer unit's research is cheaper for the same gain: there are
         // fewer of the unit in an army.
         let mut dear = f.clone();
@@ -1723,7 +1731,8 @@ mod tests {
         let start_flags = |f: &Faction| -> Vec<String> { report(&l, f, &rules).items.iter().flat_map(|i| i.flags.clone()).filter(|x| matches!(x, Flag::StartGathers { .. } | Flag::StartTooBig { .. })).map(|x| x.to_string()).collect() };
         let kit = crate::edit::minimal_kit();
         let rep = report(&l, &kit, &rules);
-        assert!((rep.start_gathers - 4.0).abs() < 1e-9 && (rep.start_rest - 120.0).abs() < 1.0, "{} {}", rep.start_gathers, rep.start_rest);
+        // (The rest was 120 until the lowest price came down by a fifth, 2026-12-20.)
+        assert!((rep.start_gathers - 4.0).abs() < 1e-9 && (rep.start_rest - 96.0).abs() < 1.0, "{} {}", rep.start_gathers, rep.start_rest);
         assert!(start_flags(&kit).is_empty());
         // A fifth worker.
         let mut five = kit.clone();

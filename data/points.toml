@@ -92,9 +92,10 @@ start_share = 0.1
 # 36 points more won 18 of 18.
 start_gatherers = 4.4
 # And of everything else, this many resources' worth, each thing counted at
-# its minimum cost: a main building (the kit's Base comes to 120), sturdier if
-# wanted, and not a second building.
-start_rest = 150.0
+# its minimum cost: a main building (the kit's Base comes to 96), sturdier if
+# wanted, and not a second building. (150, with the Base at 120, until the
+# minimum cost came down by a fifth on 2026-12-20.)
+start_rest = 120.0
 # Nothing that starts in play may have more than this many combat points
 # (Henry, 2026-12-09: "restrict anything with a significant attack from
 # starting in play"): about a real worker's (Brood War's SCV has 16, its
@@ -150,8 +151,11 @@ placement_water = 0.8
 
 # ---- Discounts: each is 1 at its minimum and goes down from there ----
 [discounts]
-# Minimum resource cost per raw point; abilities set the energy part.
-resource_per_point = 1.0
+# Minimum resource cost per raw point; abilities set the energy part. 1.0 until
+# 2026-12-20, when it came down by a fifth, with the cards costing 25% above it
+# (design/cards.md, "The algorithm", 5). Henry: "Take the "perhaps."", and told
+# it makes every team and template in data/ a fifth cheaper: "Lower it everywhere".
+resource_per_point = 0.8
 # Points x (minimum / actual)^this.
 resource_exponent = 1.0
 supply_min_per_point = 0.01
@@ -163,8 +167,8 @@ time_min_floor = 3.0
 time_exponent = 0.25
 # Points / (1 + this x depth).
 depth_step = 0.15
-# A research's minimum cost (draft 5, 2026-12-12): 1 resource per raw point it
-# adds to this many resources' worth of the unit it helps most. Its minimum
+# A research's minimum cost (draft 5, 2026-12-12): `resource_per_point` per raw
+# point it adds to this many resources' worth of the unit it helps most. Its minimum
 # time is the build-time minimum for that many points.
 research_army = 2000.0
 

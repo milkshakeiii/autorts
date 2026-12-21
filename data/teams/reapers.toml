@@ -82,7 +82,7 @@ ranged = 25.0
 special = 0.0
 
 [unit.cost]
-matter = 29
+matter = 23
 
 [[unit.attack]]
 type = "melee"
@@ -108,7 +108,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 64
+matter = 52
 
 [[unit.attack]]
 type = "ranged"
@@ -140,7 +140,7 @@ special = 0.0
 
 [unit.cost]
 matter = 1
-energy = 48
+energy = 39
 
 [[unit.ability]]
 kind = "heal"
@@ -167,7 +167,7 @@ ranged = 25.0
 special = 10.0
 
 [unit.cost]
-matter = 194
+matter = 155
 
 [[unit.attack]]
 type = "melee"
@@ -193,7 +193,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 242
+matter = 194
 
 [[unit.attack]]
 type = "ranged"
@@ -221,7 +221,7 @@ trains = ["laborer"]
 start_count = 1
 
 [building.cost]
-matter = 120
+matter = 96
 
 [[building]]
 id = "quarters"
@@ -235,7 +235,7 @@ sight = 8.0
 supply_provided = 8.0
 
 [building.cost]
-matter = 42
+matter = 34
 
 [[building]]
 id = "well"
@@ -249,7 +249,7 @@ sight = 8.0
 on_node = "energy"
 
 [building.cost]
-matter = 27
+matter = 22
 
 [[building]]
 id = "garrison"
@@ -266,7 +266,7 @@ trains = [
 ]
 
 [building.cost]
-matter = 40
+matter = 32
 
 [[building]]
 id = "forge"
@@ -280,7 +280,7 @@ sight = 8.0
 requires = ["garrison"]
 
 [building.cost]
-matter = 16
+matter = 13
 
 [[building.research]]
 id = "sharp_steel"
@@ -335,7 +335,7 @@ trains = ["cleric"]
 requires = ["garrison"]
 
 [building.cost]
-matter = 34
+matter = 27
 
 [[building]]
 id = "stable"
@@ -350,7 +350,7 @@ trains = ["rider"]
 requires = ["forge"]
 
 [building.cost]
-matter = 40
+matter = 32
 
 [[building]]
 id = "workshop"
@@ -365,4 +365,4 @@ trains = ["ballista"]
 requires = ["forge"]
 
 [building.cost]
-matter = 40
+matter = 32

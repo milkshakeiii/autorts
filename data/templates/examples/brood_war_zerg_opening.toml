@@ -85,10 +85,10 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 50
+matter = 78
 
 [unit.socket]
-max = 10.0
+max = 5.0
 about = "Brood War's Zergling: walks, 35 HP; melee 5 every 0.34s, hits ground; Burrow."
 
 [[unit.attack]]
@@ -119,7 +119,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 45.0
+max = 35.0
 about = "Brood War's Hydralisk: walks, 80 HP; ranged 10 every 0.63s at range 4, hits ground and air; Lurker Aspect, Burrow."
 
 [[unit.attack]]
@@ -151,7 +151,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 30.0
+max = 25.0
 about = "Brood War's Overlord: flies, 200 HP; no attack; gives 8 supply; Detection; 1 at the start."
 
 [[building]]
@@ -181,7 +181,7 @@ start_count = 1
 matter = 290
 
 [building.socket]
-max = 45.0
+max = 40.0
 about = "Brood War's Hatchery: trains Drone, Zergling, Hydralisk, Mutalisk, Queen, Defiler, Ultralisk and Overlord; upgrades into Lair; resources are brought here; gives 1 supply; 1250 HP."
 
 [[building]]
@@ -226,8 +226,8 @@ name = "Metabolic Boost"
 time = 63.0
 
 [building.research.cost]
-matter = 723
-energy = 120
+matter = 499
+energy = 100
 
 [[building.research.effects]]
 units = ["zergling"]
@@ -262,7 +262,7 @@ name = "Grooved Spines"
 time = 63.0
 
 [building.research.cost]
-matter = 277
+matter = 221
 energy = 150
 
 [[building.research.effects]]

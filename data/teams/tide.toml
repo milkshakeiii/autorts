@@ -87,7 +87,7 @@ ranged = 30.0
 special = 0.0
 
 [unit.cost]
-matter = 57
+matter = 46
 
 [[unit.attack]]
 type = "melee"
@@ -118,7 +118,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 88
+matter = 70
 
 [[unit.attack]]
 type = "ranged"
@@ -154,7 +154,7 @@ ranged = 20.0
 special = 20.0
 
 [unit.cost]
-matter = 277
+matter = 221
 
 [[unit.attack]]
 type = "special"
@@ -185,7 +185,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 34
+matter = 27
 
 [[unit.attack]]
 type = "ranged"
@@ -213,7 +213,7 @@ trains = ["diver"]
 start_count = 1
 
 [building.cost]
-matter = 121
+matter = 97
 
 [[building]]
 id = "shell"
@@ -227,7 +227,7 @@ sight = 8.0
 supply_provided = 8.0
 
 [building.cost]
-matter = 42
+matter = 34
 
 [[building]]
 id = "geyser"
@@ -241,7 +241,7 @@ sight = 8.0
 on_node = "energy"
 
 [building.cost]
-matter = 27
+matter = 22
 
 [[building]]
 id = "shoal"
@@ -260,7 +260,7 @@ trains = [
 ]
 
 [building.cost]
-matter = 40
+matter = 32
 
 [[building]]
 id = "reef"
@@ -274,7 +274,7 @@ sight = 8.0
 requires = ["shoal"]
 
 [building.cost]
-matter = 18
+matter = 14
 
 [[building.research]]
 id = "hard_shell"
@@ -306,8 +306,8 @@ detection = true
 requires = ["shoal"]
 
 [building.cost]
-matter = 114
-energy = 25
+matter = 91
+energy = 20
 
 [[building.attack]]
 type = "ranged"

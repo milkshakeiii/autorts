@@ -69,7 +69,7 @@ ranged = 25.0
 special = 0.0
 
 [unit.cost]
-matter = 29
+matter = 23
 
 [[unit.attack]]
 type = "melee"
@@ -95,7 +95,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 64
+matter = 52
 
 [[unit.attack]]
 type = "ranged"
@@ -122,7 +122,7 @@ trains = ["laborer"]
 start_count = 1
 
 [building.cost]
-matter = 120
+matter = 96
 
 [[building]]
 id = "quarters"
@@ -136,7 +136,7 @@ sight = 8.0
 supply_provided = 8.0
 
 [building.cost]
-matter = 42
+matter = 34
 
 [[building]]
 id = "garrison"
@@ -153,7 +153,7 @@ trains = [
 ]
 
 [building.cost]
-matter = 40
+matter = 32
 
 [[building]]
 id = "forge"
@@ -167,7 +167,7 @@ sight = 8.0
 requires = ["garrison"]
 
 [building.cost]
-matter = 16
+matter = 13
 
 [[building.research]]
 id = "plate_1"
@@ -246,8 +246,8 @@ detection = true
 requires = ["garrison"]
 
 [building.cost]
-matter = 154
-energy = 25
+matter = 124
+energy = 20
 
 [[building.attack]]
 type = "ranged"

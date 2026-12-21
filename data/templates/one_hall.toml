@@ -99,10 +99,10 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 50
+matter = 78
 
 [unit.socket]
-max = 10.0
+max = 5.0
 about = "Trained at Hall; requires Tech 1; improved by Research 4, Research 5, Research 6 and Research 8; has an ability unlocked by Research 1."
 empty = true
 
@@ -140,7 +140,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 45.0
+max = 35.0
 about = "Trained at Hall; requires Tech 3; turns into Unit 3; improved by Research 10, Research 7, Research 8 and Research 9; has an ability unlocked by Research 1 and Research 11."
 empty = true
 
@@ -259,7 +259,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 40.0
+max = 35.0
 about = "Trained at Hall; requires Tech 4; turns into Unit 6 and Unit 7; improved by Research 12 and Research 13; starts as a flier."
 empty = true
 
@@ -300,7 +300,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 60.0
+max = 50.0
 about = "Comes from Unit 5; requires Tech 4 II; improved by Research 12 and Research 13; starts as a flier."
 empty = true
 
@@ -366,7 +366,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 164
+matter = 138
 
 [unit.socket]
 max = 5.0
@@ -417,7 +417,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 63
+matter = 50
 
 [unit.socket]
 max = 5.0
@@ -458,7 +458,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 95.0
+max = 75.0
 about = "Trained at Hall; requires Tech 7; improved by Research 17, Research 18, Research 6 and Research 8."
 empty = true
 
@@ -491,7 +491,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 30.0
+max = 25.0
 about = "1 start in play; trained at Hall; improved by Research 13, Research 2 and Research 3; starts as a flier; starts giving supply."
 empty = true
 
@@ -558,18 +558,18 @@ upgrades = ["hall_ii"]
 matter = 290
 
 [building.socket]
-max = 45.0
+max = 40.0
 about = "1 start in play; built by Worker; trains Supply unit 1, Unit 1, Unit 10, Unit 2, Unit 5, Unit 8, Unit 9 and Worker; upgrades into Hall II; required first for Tech 1 and Tech 2; holds Research 1, Research 2 and Research 3; starts as a drop-off; starts giving supply."
 empty = true
 
 [[building.research]]
 id = "research_1"
 name = "Research 1"
-time = 77.0
+time = 61.6
 
 [building.research.cost]
 matter = 100
-energy = 769
+energy = 615
 
 [building.research.socket]
 max = 60.0
@@ -711,8 +711,8 @@ name = "Research 4"
 time = 63.0
 
 [building.research.cost]
-matter = 723
-energy = 120
+matter = 499
+energy = 100
 
 [[building.research.effects]]
 units = ["unit_1"]
@@ -731,7 +731,7 @@ time = 63.0
 requires = ["hall_iii"]
 
 [building.research.cost]
-matter = 297
+matter = 237
 energy = 200
 
 [[building.research.effects]]
@@ -770,7 +770,7 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 350
+matter = 270
 energy = 100
 
 [building.research.cost_per_level]
@@ -791,7 +791,7 @@ stat = "damage"
 add = 3.0
 
 [building.research.socket]
-max = 40.0
+max = 35.0
 about = "In Tech 2; improves Unit 1, Unit 10 and Unit 8, changed."
 empty = true
 
@@ -820,7 +820,7 @@ stat = "damage"
 add = 2.0
 
 [building.research.socket]
-max = 10.0
+max = 5.0
 about = "In Tech 2; improves Unit 2 and Unit 3, changed."
 empty = true
 
@@ -853,7 +853,7 @@ stat = "defense"
 add = 10.0
 
 [building.research.socket]
-max = 95.0
+max = 75.0
 about = "In Tech 2; improves Unit 1, Unit 10, Unit 2, Unit 3, Unit 3, changed, Unit 8, changed, Unit 9 and Worker."
 empty = true
 
@@ -882,7 +882,7 @@ name = "Research 9"
 time = 63.0
 
 [building.research.cost]
-matter = 410
+matter = 328
 energy = 150
 
 [[building.research.effects]]
@@ -891,7 +891,7 @@ stat = "speed"
 add = 1.36
 
 [building.research.socket]
-max = 25.0
+max = 20.0
 about = "In Tech 3; improves Unit 2."
 empty = true
 
@@ -901,7 +901,7 @@ name = "Research 10"
 time = 63.0
 
 [building.research.cost]
-matter = 277
+matter = 221
 energy = 150
 
 [[building.research.effects]]
@@ -956,8 +956,8 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 237
-energy = 237
+matter = 170
+energy = 170
 
 [building.research.cost_per_level]
 matter = 75
@@ -1052,11 +1052,11 @@ empty = true
 [[building.research]]
 id = "research_14"
 name = "Research 14"
-time = 92.8
+time = 74.3
 
 [building.research.cost]
 matter = 100
-energy = 928
+energy = 742
 
 [building.research.socket]
 max = 15.0
@@ -1145,7 +1145,7 @@ name = "Research 17"
 time = 83.79
 
 [building.research.cost]
-matter = 611
+matter = 489
 energy = 200
 
 [[building.research.effects]]
@@ -1164,7 +1164,7 @@ name = "Research 18"
 time = 83.79
 
 [building.research.cost]
-matter = 225
+matter = 180
 energy = 150
 
 [[building.research.effects]]
@@ -1173,7 +1173,7 @@ stat = "defense"
 add = 20.0
 
 [building.research.socket]
-max = 55.0
+max = 50.0
 about = "In Tech 7; improves Unit 10."
 empty = true
 
@@ -1211,6 +1211,6 @@ requires = ["tech_2"]
 matter = 150
 
 [building.socket]
-max = 75.0
+max = 60.0
 about = "Built by Worker; requires Tech 2."
 empty = true

@@ -65,7 +65,7 @@ A card is a sprite, an adjective and a rarity, and those three alone decide the 
 2. **The sprite** sets the body: its size, which is its supply; whether it walks or flies; its speed and sight; its attack (melee, ranged or special; its cooldown, its range and what it can hit); its three defenses; how much health it has for each point of damage; and its two abilities, with a fixed pool of mana if one spends it.
 3. **The adjective** sets the two skin colours and one trait. Every adjective is tuned once to take about the same share of its card; where its trait can't take that much, it takes what it can and the rest stays in health and damage. Wild has no trait. Thrifty's trait is its price (step 5).
 4. **Which pairs there are** *(to build)*: an adjective is offered only where it makes sense on the sprite (climbing only on walkers that have a jump) and at the rarities where its trait fits its share (detection not at common).
-5. **The price.** The points rules give every unit a lowest price, from its strength. Every card but Thrifty costs a set amount above it, 25% (`[price]` in the cards' levers), which the rules count against it, so it gets more health and damage for the extra. Thrifty costs the lowest price: cheaper and weaker. Henry took the "perhaps" of lowering the lowest price a bit; *held for him* (2026-12-20): it's the developer layer's, and every team and template in `data/` is priced at it, so a fifth lower makes all of them a fifth cheaper too, with workers and gathering as they are (a Marine-like 23 matter comes to 18). Until then the lowest price is as it was, and the cards cost more than before (below).
+5. **The price.** The points rules give every unit a lowest price, from its strength. Every card but Thrifty costs a set amount above it, 25% (`[price]` in the cards' levers), which the rules count against it, so it gets more health and damage for the extra. Thrifty costs the lowest price: cheaper and weaker. Henry took the "perhaps" of lowering the lowest price a bit, and it's a fifth lower (`resource_per_point` 0.8, from 1.0). It's the developer layer's, and every team and template in `data/` is priced at it, so all of them are a fifth cheaper too, with workers and gathering as they are; told so, Henry: "Lower it everywhere" (`design/team-value-rules.md`).
 6. **Health and damage** go up together, in the sprite's proportion, until the unit comes to exactly its rarity's points at its price. That's where the adjective's share and the abilities are paid for. Steps 5 and 6 are worked out together.
 7. **Supply** is the sprite's size, or more if the rules ask more for a unit that strong. No sprite gives supply for now.
 8. **The same whatever the card**: sight is the sprite's; build time is the rarity's, but for Quick *(to build)*, which trains faster.
@@ -94,13 +94,13 @@ Small print of step 4, so that every card is a team the checks pass:
 
 | | Points | Build time | Trained at | Abilities | What it comes to |
 |---|---|---|---|---|---|
-| Common | 25 | 16 s | Den | none | 75 to 115 matter |
-| Uncommon | 50 | 24 s | Lair (needs a Den) | the first | 115 to 175 matter, 5 to 30 energy |
-| Rare | 100 | 32 s | Sanctum (needs a Lair) | both | 220 to 265 matter, 10 to 55 energy |
+| Common | 25 | 16 s | Den | none | 60 to 90 matter |
+| Uncommon | 50 | 24 s | Lair (needs a Den) | the first | 95 to 140 matter, 5 to 25 energy |
+| Rare | 100 | 32 s | Sanctum (needs a Lair) | both | 175 to 215 matter, 10 to 45 energy |
 
-Those are at 25% above the lowest price, since 2026-12-20. At the lowest price, as first built, they came to 55 to 80, 70 to 125 and 140 to 185 matter: so 35 to 67% more than that now, for 9 to 34% more health and damage. In 24 deck matches (`tools cards 24`) all still end, in 13.4 minutes on average where they took 11.7, with 208 units lost a match where it was 226.
+Those are at 25% above the lowest price, with the lowest price a fifth lower, since 2026-12-20. As first built, at the old lowest price, they came to 55 to 80, 70 to 125 and 140 to 185 matter; a Wild card is now 9 to 28% dearer than it was, for 9 to 36% more health and damage. In 24 deck matches (`tools cards 24`) all still end: in 11.6 minutes on average, where they took 11.7 before the price changed, with 213 units lost a match where it was 226 (and 13.4 minutes, 208 lost, with the premium alone).
 
-For scale: Terran's Marine is 23 points. Each tier is twice the one before, and its building is a step deeper in the tree, which is what makes a rare cost only about three times a common rather than four.
+For scale: Terran's Marine is 19 points (23 until the lowest price came down). Each tier is twice the one before, and its building is a step deeper in the tree, which is what makes a rare cost only about three times a common rather than four.
 
 ### The palettes
 

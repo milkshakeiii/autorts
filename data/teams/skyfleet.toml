@@ -72,7 +72,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 119
+matter = 95
 
 [[unit.attack]]
 type = "ranged"
@@ -99,7 +99,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 158
+matter = 127
 
 [[unit.attack]]
 type = "special"
@@ -129,7 +129,7 @@ ranged = 15.0
 special = 15.0
 
 [unit.cost]
-matter = 294
+matter = 235
 
 [[unit.attack]]
 type = "ranged"
@@ -156,7 +156,7 @@ trains = ["tender"]
 start_count = 1
 
 [building.cost]
-matter = 120
+matter = 96
 
 [[building]]
 id = "beacon"
@@ -170,7 +170,7 @@ sight = 8.0
 supply_provided = 8.0
 
 [building.cost]
-matter = 40
+matter = 32
 
 [[building]]
 id = "hangar"
@@ -187,7 +187,7 @@ trains = [
 ]
 
 [building.cost]
-matter = 40
+matter = 32
 
 [[building]]
 id = "arsenal"
@@ -201,7 +201,7 @@ sight = 8.0
 requires = ["hangar"]
 
 [building.cost]
-matter = 16
+matter = 13
 
 [[building.research]]
 id = "long_barrels"
@@ -229,7 +229,7 @@ trains = ["frigate"]
 requires = ["arsenal"]
 
 [building.cost]
-matter = 44
+matter = 35
 
 [[building]]
 id = "flak"
@@ -243,7 +243,7 @@ sight = 8.0
 requires = ["hangar"]
 
 [building.cost]
-matter = 108
+matter = 86
 
 [[building.attack]]
 type = "ranged"

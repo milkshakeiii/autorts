@@ -22,7 +22,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 61
+matter = 60
 
 [[unit.attack]]
 type = "melee"
@@ -81,7 +81,7 @@ ranged = 20.0
 special = 30.0
 
 [unit.cost]
-matter = 34
+matter = 27
 
 [[unit.attack]]
 type = "melee"
@@ -107,7 +107,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 61
+matter = 48
 
 [[unit.attack]]
 type = "ranged"
@@ -140,7 +140,7 @@ special = 0.0
 
 [unit.cost]
 matter = 1
-energy = 158
+energy = 126
 
 [[unit.ability]]
 kind = "heal"
@@ -183,7 +183,7 @@ special = 0.0
 
 [unit.cost]
 matter = 1
-energy = 153
+energy = 122
 
 [[unit.ability]]
 kind = "slow_cloud"
@@ -230,8 +230,8 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 223
-energy = 51
+matter = 178
+energy = 41
 
 [[unit.attack]]
 type = "special"
@@ -276,7 +276,7 @@ trains = ["novice"]
 start_count = 1
 
 [building.cost]
-matter = 120
+matter = 96
 
 [[building]]
 id = "cells"
@@ -290,7 +290,7 @@ sight = 8.0
 supply_provided = 8.0
 
 [building.cost]
-matter = 41
+matter = 33
 
 [[building]]
 id = "font"
@@ -304,7 +304,7 @@ sight = 8.0
 on_node = "energy"
 
 [building.cost]
-matter = 27
+matter = 22
 
 [[building]]
 id = "cloister"
@@ -324,7 +324,7 @@ trains = [
 ]
 
 [building.cost]
-matter = 40
+matter = 32
 
 [[building]]
 id = "library"
@@ -338,7 +338,7 @@ sight = 8.0
 requires = ["cloister"]
 
 [building.cost]
-matter = 16
+matter = 13
 
 [[building.research]]
 id = "deep_wells"
@@ -370,7 +370,7 @@ sight = 8.0
 requires = ["library"]
 
 [building.cost]
-matter = 18
+matter = 14
 
 [[building]]
 id = "ward"
@@ -385,8 +385,8 @@ detection = true
 requires = ["cloister"]
 
 [building.cost]
-matter = 109
-energy = 25
+matter = 88
+energy = 20
 
 [[building.attack]]
 type = "special"

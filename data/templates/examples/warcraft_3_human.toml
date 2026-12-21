@@ -190,7 +190,7 @@ special = 0.0
 
 [unit.cost]
 matter = 269
-energy = 477
+energy = 406
 
 [unit.socket]
 max = 20.0
@@ -234,7 +234,7 @@ special = 0.0
 
 [unit.cost]
 matter = 50
-energy = 37
+energy = 29
 
 [unit.socket]
 max = 30.0
@@ -310,8 +310,8 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 63
-energy = 34
+matter = 50
+energy = 20
 
 [unit.socket]
 max = 30.0
@@ -474,7 +474,7 @@ start_count = 1
 upgrades = ["keep"]
 
 [building.cost]
-matter = 395
+matter = 290
 
 [building.socket]
 max = 40.0
@@ -586,11 +586,11 @@ about = "Warcraft III's Defend: the Footman turns away arrows (here, armor)."
 [[building.research]]
 id = "long_rifles"
 name = "Long Rifles"
-time = 46.3
+time = 40.0
 
 [building.research.cost]
-matter = 723
-energy = 209
+matter = 501
+energy = 177
 
 [[building.research.effects]]
 units = ["rifleman"]
@@ -697,8 +697,8 @@ time = 60.0
 levels = 3
 
 [building.research.cost]
-matter = 201
-energy = 115
+matter = 120
+energy = 63
 
 [building.research.cost_per_level]
 matter = 75
@@ -828,8 +828,8 @@ time = 60.0
 levels = 2
 
 [building.research.cost]
-matter = 170
-energy = 478
+matter = 143
+energy = 411
 
 [building.research.cost_per_level]
 matter = 50
@@ -873,10 +873,10 @@ about = "Warcraft III's Workshop (needs a Keep and a Blacksmith): builds Flying 
 [[building.research]]
 id = "fragmentation_shards"
 name = "Fragmentation Shards"
-time = 57.1
+time = 45.7
 
 [building.research.cost]
-matter = 886
+matter = 713
 energy = 170
 
 [[building.research.effects]]
@@ -934,11 +934,11 @@ about = "Warcraft III's Gryphon Aviary (needs a Keep and a Lumber Mill): trains 
 [[building.research]]
 id = "storm_hammers"
 name = "Storm Hammers"
-time = 92.5
+time = 74.0
 requires = ["castle"]
 
 [building.research.cost]
-matter = 2186
+matter = 1757
 energy = 569
 
 [[building.research.effects]]

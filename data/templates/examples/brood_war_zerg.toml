@@ -98,10 +98,10 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 50
+matter = 78
 
 [unit.socket]
-max = 10.0
+max = 5.0
 about = "Brood War's Zergling: walks, 35 HP; melee 5 every 0.34s, hits ground; Burrow."
 
 [[unit.attack]]
@@ -138,7 +138,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 45.0
+max = 35.0
 about = "Brood War's Hydralisk: walks, 80 HP; ranged 10 every 0.63s at range 4, hits ground and air; Lurker Aspect, Burrow."
 
 [[unit.attack]]
@@ -254,7 +254,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 40.0
+max = 35.0
 about = "Brood War's Mutalisk: flies, 120 HP; special 9 every 1.26s at range 3, hits ground and air, in an area; Metamorphosis."
 
 [[unit.attack]]
@@ -294,7 +294,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 60.0
+max = 50.0
 about = "Brood War's Guardian: flies, 150 HP; ranged 20 every 1.26s at range 8, hits ground."
 
 [[unit.attack]]
@@ -358,7 +358,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 164
+matter = 138
 
 [unit.socket]
 max = 5.0
@@ -408,7 +408,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 63
+matter = 50
 
 [unit.socket]
 max = 5.0
@@ -448,7 +448,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 95.0
+max = 75.0
 about = "Brood War's Ultralisk: walks, 400 HP; special 20 every 0.63s, hits ground, in an area."
 
 [[unit.attack]]
@@ -480,7 +480,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 30.0
+max = 25.0
 about = "Brood War's Overlord: flies, 200 HP; no attack; gives 8 supply; Detection; 1 at the start."
 
 [[unit]]
@@ -545,17 +545,17 @@ upgrades = ["lair"]
 matter = 290
 
 [building.socket]
-max = 45.0
+max = 40.0
 about = "Brood War's Hatchery: trains Drone, Zergling, Hydralisk, Mutalisk, Queen, Defiler, Ultralisk and Overlord; upgrades into Lair; resources are brought here; gives 1 supply; 1250 HP."
 
 [[building.research]]
 id = "burrow"
 name = "Burrow"
-time = 77.0
+time = 61.6
 
 [building.research.cost]
 matter = 100
-energy = 769
+energy = 615
 
 [building.research.socket]
 max = 60.0
@@ -690,8 +690,8 @@ name = "Metabolic Boost"
 time = 63.0
 
 [building.research.cost]
-matter = 723
-energy = 120
+matter = 499
+energy = 100
 
 [[building.research.effects]]
 units = ["zergling"]
@@ -709,7 +709,7 @@ time = 63.0
 requires = ["hive"]
 
 [building.research.cost]
-matter = 297
+matter = 237
 energy = 200
 
 [[building.research.effects]]
@@ -746,7 +746,7 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 350
+matter = 270
 energy = 100
 
 [building.research.cost_per_level]
@@ -767,7 +767,7 @@ stat = "damage"
 add = 3.0
 
 [building.research.socket]
-max = 40.0
+max = 35.0
 about = "Brood War's Melee Attacks (3 levels): +1 damage for Zergling and Broodling; +3 damage for Ultralisk."
 
 [[building.research]]
@@ -795,7 +795,7 @@ stat = "damage"
 add = 2.0
 
 [building.research.socket]
-max = 10.0
+max = 5.0
 about = "Brood War's Missile Attacks (3 levels): +1 damage for Hydralisk; +2 damage for Lurker (burrowed)."
 
 [[building.research]]
@@ -827,7 +827,7 @@ stat = "defense"
 add = 10.0
 
 [building.research.socket]
-max = 95.0
+max = 75.0
 about = "Brood War's Carapace (3 levels): +10% defense for Drone, Zergling, Hydralisk, Lurker, Lurker (burrowed), Defiler, Ultralisk and Broodling."
 
 [[building]]
@@ -854,7 +854,7 @@ name = "Muscular Augments"
 time = 63.0
 
 [building.research.cost]
-matter = 410
+matter = 328
 energy = 150
 
 [[building.research.effects]]
@@ -863,7 +863,7 @@ stat = "speed"
 add = 1.36
 
 [building.research.socket]
-max = 25.0
+max = 20.0
 about = "Brood War's Muscular Augments: +1.36 speed for Hydralisk."
 
 [[building.research]]
@@ -872,7 +872,7 @@ name = "Grooved Spines"
 time = 63.0
 
 [building.research.cost]
-matter = 277
+matter = 221
 energy = 150
 
 [[building.research.effects]]
@@ -924,8 +924,8 @@ time = 167.58
 levels = 3
 
 [building.research.cost]
-matter = 237
-energy = 237
+matter = 170
+energy = 170
 
 [building.research.cost_per_level]
 matter = 75
@@ -1016,11 +1016,11 @@ about = "Brood War's Queen's Nest: unlocks what requires it; 850 HP."
 [[building.research]]
 id = "spawn_broodling"
 name = "Spawn Broodling"
-time = 92.8
+time = 74.3
 
 [building.research.cost]
 matter = 100
-energy = 928
+energy = 742
 
 [building.research.socket]
 max = 15.0
@@ -1104,7 +1104,7 @@ name = "Anabolic Synthesis"
 time = 83.79
 
 [building.research.cost]
-matter = 611
+matter = 489
 energy = 200
 
 [[building.research.effects]]
@@ -1122,7 +1122,7 @@ name = "Chitinous Plating"
 time = 83.79
 
 [building.research.cost]
-matter = 225
+matter = 180
 energy = 150
 
 [[building.research.effects]]
@@ -1131,7 +1131,7 @@ stat = "defense"
 add = 20.0
 
 [building.research.socket]
-max = 55.0
+max = 50.0
 about = "Brood War's Chitinous Plating: +20% defense for Ultralisk."
 
 [[building]]
@@ -1167,5 +1167,5 @@ requires = ["evolution_chamber"]
 matter = 150
 
 [building.socket]
-max = 75.0
+max = 60.0
 about = "Brood War's Spore Colony: ranged 15 every 0.63s at range 7, hits air; detects; 400 HP."

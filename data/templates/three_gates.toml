@@ -215,7 +215,7 @@ special = 0.0
 
 [unit.cost]
 matter = 50
-energy = 13
+energy = 10
 
 [unit.socket]
 max = 50.0
@@ -283,7 +283,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 78
+matter = 63
 
 [unit.socket]
 max = 10.0
@@ -347,8 +347,8 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 95
-energy = 84
+matter = 78
+energy = 55
 
 [unit.socket]
 max = 25.0
@@ -537,7 +537,7 @@ trains = ["worker"]
 start_count = 1
 
 [building.cost]
-matter = 290
+matter = 210
 
 [building.socket]
 max = 40.0
@@ -631,8 +631,8 @@ time = 167.0
 levels = 3
 
 [building.research.cost]
-matter = 176
-energy = 143
+matter = 120
+energy = 120
 
 [building.research.cost_per_level]
 matter = 50
@@ -693,8 +693,8 @@ time = 167.0
 levels = 3
 
 [building.research.cost]
-matter = 592
-energy = 592
+matter = 377
+energy = 377
 
 [building.research.cost_per_level]
 matter = 100
@@ -769,8 +769,8 @@ time = 167.0
 levels = 3
 
 [building.research.cost]
-matter = 325
-energy = 201
+matter = 203
+energy = 170
 
 [building.research.cost_per_level]
 matter = 75
@@ -798,8 +798,8 @@ time = 167.0
 levels = 3
 
 [building.research.cost]
-matter = 290
-energy = 290
+matter = 178
+energy = 178
 
 [building.research.cost_per_level]
 matter = 75
@@ -828,8 +828,8 @@ name = "Research 6"
 time = 104.0
 
 [building.research.cost]
-matter = 940
-energy = 247
+matter = 653
+energy = 210
 
 [[building.research.effects]]
 units = ["unit_2"]
@@ -934,8 +934,8 @@ name = "Research 7"
 time = 84.0
 
 [building.research.cost]
-matter = 1189
-energy = 290
+matter = 827
+energy = 247
 
 [[building.research.effects]]
 units = ["unit_1"]
@@ -972,8 +972,8 @@ name = "Research 8"
 time = 126.0
 
 [building.research.cost]
-matter = 686
-energy = 3674
+matter = 592
+energy = 2565
 
 [building.research.socket]
 max = 5.0
@@ -1021,11 +1021,11 @@ empty = true
 [[building.research]]
 id = "research_10"
 name = "Research 10"
-time = 239.8
+time = 191.9
 
 [building.research.cost]
-matter = 17189
-energy = 1635
+matter = 11990
+energy = 1417
 
 [[building.research.effects]]
 units = ["unit_7"]
@@ -1043,7 +1043,7 @@ name = "Research 11"
 time = 167.0
 
 [building.research.cost]
-matter = 1205
+matter = 967
 energy = 276
 
 [[building.research.effects]]
@@ -1081,8 +1081,8 @@ name = "Research 12"
 time = 167.0
 
 [building.research.cost]
-matter = 836
-energy = 247
+matter = 722
+energy = 210
 
 [[building.research.effects]]
 units = ["unit_8"]
@@ -1138,7 +1138,7 @@ name = "Research 14"
 time = 167.0
 
 [building.research.cost]
-matter = 324
+matter = 259
 energy = 100
 
 [[building.research.effects]]
@@ -1157,8 +1157,8 @@ name = "Research 15"
 time = 167.0
 
 [building.research.cost]
-matter = 1212
-energy = 323
+matter = 842
+energy = 276
 
 [[building.research.effects]]
 units = ["unit_9"]
@@ -1176,7 +1176,7 @@ name = "Research 16"
 time = 104.0
 
 [building.research.cost]
-matter = 433
+matter = 346
 energy = 100
 
 [[building.research.effects]]
@@ -1192,11 +1192,11 @@ empty = true
 [[building.research]]
 id = "research_17"
 name = "Research 17"
-time = 125.8
+time = 100.6
 
 [building.research.cost]
 matter = 686
-energy = 3920
+energy = 3154
 
 [building.research.socket]
 max = 5.0

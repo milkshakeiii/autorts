@@ -80,7 +80,7 @@ ranged = 20.0
 special = 0.0
 
 [unit.cost]
-matter = 23
+matter = 18
 
 [[unit.attack]]
 type = "melee"
@@ -106,7 +106,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 36
+matter = 29
 
 [[unit.attack]]
 type = "ranged"
@@ -133,7 +133,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 141
+matter = 113
 
 [[unit.attack]]
 type = "special"
@@ -166,7 +166,7 @@ ranged = 10.0
 special = 10.0
 
 [unit.cost]
-matter = 151
+matter = 121
 
 [[unit.attack]]
 type = "ranged"
@@ -236,7 +236,7 @@ trains = ["sapper"]
 start_count = 1
 
 [building.cost]
-matter = 120
+matter = 96
 
 [[building]]
 id = "depot"
@@ -250,7 +250,7 @@ sight = 8.0
 supply_provided = 8.0
 
 [building.cost]
-matter = 42
+matter = 34
 
 [[building]]
 id = "pump"
@@ -264,7 +264,7 @@ sight = 8.0
 on_node = "energy"
 
 [building.cost]
-matter = 27
+matter = 22
 
 [[building]]
 id = "yard"
@@ -283,7 +283,7 @@ trains = [
 ]
 
 [building.cost]
-matter = 40
+matter = 32
 
 [[building]]
 id = "foundry"
@@ -297,7 +297,7 @@ sight = 8.0
 requires = ["yard"]
 
 [building.cost]
-matter = 18
+matter = 14
 
 [[building.research]]
 id = "rifling"
@@ -327,7 +327,7 @@ sight = 8.0
 requires = ["yard"]
 
 [building.cost]
-matter = 144
+matter = 115
 
 [[building.attack]]
 type = "ranged"

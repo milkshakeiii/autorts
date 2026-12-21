@@ -88,7 +88,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 25.0
+max = 20.0
 about = "Brood War's Marine: walks, 40 HP; ranged 6 every 0.63s at range 4, hits ground and air."
 
 [[unit.attack]]
@@ -183,7 +183,7 @@ trains = ["scv"]
 start_count = 1
 
 [building.cost]
-matter = 395
+matter = 290
 
 [building.socket]
 max = 35.0
@@ -272,7 +272,7 @@ name = "U-238 Shells"
 time = 63.0
 
 [building.research.cost]
-matter = 230
+matter = 184
 energy = 150
 
 [[building.research.effects]]

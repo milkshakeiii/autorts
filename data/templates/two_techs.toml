@@ -86,10 +86,10 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 50
+matter = 78
 
 [unit.socket]
-max = 10.0
+max = 5.0
 about = "Trained at Hall; requires Tech 1; improved by Research 1."
 empty = true
 
@@ -121,7 +121,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 45.0
+max = 35.0
 about = "Trained at Hall; requires Tech 2; improved by Research 2."
 empty = true
 
@@ -154,7 +154,7 @@ special = 0.0
 matter = 50
 
 [unit.socket]
-max = 30.0
+max = 25.0
 about = "1 start in play; trained at Hall; starts as a flier; starts giving supply."
 empty = true
 
@@ -185,7 +185,7 @@ start_count = 1
 matter = 290
 
 [building.socket]
-max = 45.0
+max = 40.0
 about = "1 start in play; built by Worker; trains Supply unit 1, Unit 1, Unit 2 and Worker; required first for Tech 1; starts as a drop-off; starts giving supply."
 empty = true
 
@@ -233,8 +233,8 @@ name = "Research 1"
 time = 63.0
 
 [building.research.cost]
-matter = 723
-energy = 120
+matter = 499
+energy = 100
 
 [[building.research.effects]]
 units = ["unit_1"]
@@ -271,7 +271,7 @@ name = "Research 2"
 time = 63.0
 
 [building.research.cost]
-matter = 277
+matter = 221
 energy = 150
 
 [[building.research.effects]]

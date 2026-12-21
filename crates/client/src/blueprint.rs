@@ -3244,7 +3244,8 @@ mod tests {
         e.open(&Source::Builtin(0));
         assert!(e.nodes().iter().all(|n| e.rect_of(n).is_some()));
         assert!(e.wires.iter().all(|w| e.wire_points(w).is_some()), "every wire has both ends");
-        assert!(e.report.team_items > 300.0 && e.report.team_items < 375.0, "Terran, snapped: {}", e.report.team_items);
+        // (Between 300 and 375 until the lowest price came down by a fifth, 2026-12-20.)
+        assert!(e.report.team_items > 240.0 && e.report.team_items < 300.0, "Terran, snapped: {}", e.report.team_items);
         // (Its four SCVs gather energy faster than the minimal kit's workers,
         // which is more than a free-form team may start with: draft 5 of the
         // points rules, 2026-12-12.)

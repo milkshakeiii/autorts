@@ -81,7 +81,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 95
+matter = 76
 
 [[unit.attack]]
 type = "ranged"
@@ -110,7 +110,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 49
+matter = 40
 
 [[unit.attack]]
 type = "melee"
@@ -140,7 +140,7 @@ ranged = 0.0
 special = 0.0
 
 [unit.cost]
-matter = 132
+matter = 106
 
 [[unit.attack]]
 type = "ranged"
@@ -170,7 +170,7 @@ ranged = 15.0
 special = 15.0
 
 [unit.cost]
-matter = 289
+matter = 231
 
 [[unit.attack]]
 type = "ranged"
@@ -203,7 +203,7 @@ trains = ["drover"]
 start_count = 1
 
 [building.cost]
-matter = 116
+matter = 93
 
 [[building]]
 id = "tents"
@@ -217,7 +217,7 @@ sight = 8.0
 supply_provided = 8.0
 
 [building.cost]
-matter = 40
+matter = 32
 
 [[building]]
 id = "corral"
@@ -236,7 +236,7 @@ trains = [
 ]
 
 [building.cost]
-matter = 40
+matter = 32
 
 [[building]]
 id = "lodge"
@@ -250,7 +250,7 @@ sight = 8.0
 requires = ["corral"]
 
 [building.cost]
-matter = 16
+matter = 13
 
 [[building.research]]
 id = "fleet"
@@ -295,5 +295,5 @@ detection = true
 requires = ["corral"]
 
 [building.cost]
-matter = 6
-energy = 25
+matter = 5
+energy = 20

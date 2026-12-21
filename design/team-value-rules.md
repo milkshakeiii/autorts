@@ -128,7 +128,7 @@ How it was measured:
 
 | Discount | Minimum | Discount above the minimum |
 |---|---|---|
-| **Resources** | 1 resource per raw point. Abilities set the energy part, everything else the matter part. | (minimum ÷ actual total)¹ |
+| **Resources** | 0.8 resources per raw point (1 until 2026-12-20: below). Abilities set the energy part, everything else the matter part. | (minimum ÷ actual total)¹ |
 | **Supply** | 0.01 per raw point, at least 0.5. Units that give supply have none. | (minimum ÷ supply)^0.5 |
 | **Build time** | 0.1 s per raw point, at least 3 s. A building's build time is its HP × 0.05 s, so for buildings this is a minimum HP (Henry, 2026-12-07). | (minimum ÷ time)^0.25 |
 | **Tech depth** | — | 1 ÷ (1 + 0.15 × depth) |
@@ -142,7 +142,9 @@ How it was measured:
   - Why: a worker pays for itself. Under draft 4 a worker that gathered only matter and built four things came to 37 points, so it cost 37 matter and 3.7 seconds, against 70 and 7 for a worker with more to it. Its team's economy doubled in half the time, and beat teams with half as many points again (section 9).
 - **Tech depth** counts the buildings needed before the unit can be made that a faction doesn't start with, along the cheapest way, plus any research that unlocks it (Henry: "if the unit is unlocked with a research, yes, that should count as tech depth").
 
-**Worked example: the Marine.** Raw 50. It costs 50 matter, so the resource discount is 1. The supply minimum is 0.5, against its 1 supply: × 0.71. The time minimum is 5 s, against 15 s: × 0.76. It needs a Barracks, depth 1: × 0.87. **50 × 0.71 × 0.76 × 0.87 = 23 points.**
+**Worked example: the Marine.** Raw 50. Its minimum is 40 matter, and it costs 50: × 0.8. The supply minimum is 0.5, against its 1 supply: × 0.71. The time minimum is 5 s, against 15 s: × 0.76. It needs a Barracks, depth 1: × 0.87. **50 × 0.8 × 0.71 × 0.76 × 0.87 = 19 points.**
+
+*The minimum came down by a fifth on 2026-12-20*, from 1 resource a raw point to 0.8, so that a card can cost less than every other card (`design/cards.md`, "The algorithm", 5). Henry, told that it makes every team and template in `data/` a fifth cheaper too, with workers and gathering as they are: "Lower it everywhere". Until then the Marine cost exactly its minimum and came to 23 points; the generated teams and templates are priced at the new minimum, and a hand-made faction's prices (Terran's, Zerg's) are as they were and count for a fifth less. The starting limit below came down with it, and a research's minimum (1 resource a point) is 0.8 too. What it did to the league (`tools league --bots v4 --dir data/teams`, 544 matches): every team's share moved within chance (the most, Titans from 59% to 65% and Gleaners from 23% to 18%); stalled matches 22 to 18; matches about half a minute shorter; a minute's gathering 8% lower, the armies being cheaper and fighting sooner (*Claude's read*); starts and players even, as before. All 114 whole matches beside their images are still their images'.
 
 ## 3. How many special abilities
 
@@ -202,7 +204,7 @@ Henry's rule: sort every unit, building and research by points, biggest first. *
 
 **How much may start in play** (draft 5; Claude's estimate). A free-form team starts with no more than the minimal kit does:
 - **Gatherers:** their gathering speeds, each ÷ the kit worker's, add up to no more than **4.4**. The kit starts with four workers; the rest is room for a slightly quicker worker, and not for a fifth. Two workers that each gather like two are four.
-- **Everything else:** no more than **150 resources' worth**, each thing counted at its minimum cost. The kit's Base comes to 120; that leaves room for a sturdier main building, and not for a second building.
+- **Everything else:** no more than **120 resources' worth**, each thing counted at its minimum cost. The kit's Base comes to 96; that leaves room for a sturdier main building, and not for a second building. (150 and 120 until the minimum came down by a fifth, 2026-12-20.)
 - A template fixes how many of each start in play, so teams made from one aren't held to this.
 - Why a limit and not a price: one more worker at the start won 23 matches of 24, and nothing a team could give up for it was worth that (section 9). At a tenth of a point a resource, six more workers cost 36 points.
 - Brood War's Terran and Zerg, as they are in `data/`, are over the first limit: their workers gather energy about a third faster than the kit's (5.5 and 5.3 plain workers' worth). Zerg is over the second too, with its Overlord (176). They aren't templates' teams, so opened free-form they show it.

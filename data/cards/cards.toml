@@ -190,7 +190,8 @@ gives = { kind = "thrift" }
 # against special attacks (design/cards.md, P2: "Shelled", +30 against ranged
 # and -10 against special). +30 took 9.2% of its card; +40 is the five nearest
 # `tune`'s 41 for 15%. Its colours are Claude's draft (P11), amber with the
-# skins' dark; amber is a skin only the cards use.
+# skins' dark, passed by Henry on 2026-12-21 ("Looks right"); amber is a skin
+# only the cards use.
 [[palette]]
 id = "shelled"
 name = "Shelled"

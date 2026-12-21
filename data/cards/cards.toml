@@ -24,9 +24,9 @@ max = 100
 regen = 1.0
 
 # ---- Price ----
-# Every card but a thrifty one costs this share more than the lowest price the
+# Every card but a Lost one costs this share more than the lowest price the
 # points rules allow for it, which the rules count against it, so it gets more
-# health and damage for it; a thrifty card costs the lowest (design/cards.md,
+# health and damage for it; a Lost card costs the lowest (design/cards.md,
 # "The algorithm", 5; Henry, 2026-12-20: "it would make more sense to have other
 # adjectives not be at the minimum").
 [price]
@@ -137,6 +137,18 @@ skin = "dark"
 skin2 = "jade"
 label = "Regrow"
 gives = { kind = "regen", percent = 3.4 }
+
+# Costs the lowest price, where every other card costs a quarter more: cheaper
+# and weaker. Henry named it on 2026-12-20 ("Let's use "Lost"", for Thrifty)
+# and chose its colours from four darker pairs ("something darker", "Lost 3").
+# Its skins are two only the cards use (the client's `colors::CARD_SKINS`).
+[[palette]]
+id = "lost"
+name = "Lost"
+skin = "peat"
+skin2 = "ash"
+label = "Thrift"
+gives = { kind = "thrift" }
 
 # ---- Creatures ----
 # `sprite` is the form it's drawn as. `size` is its sprite's, in tiles, and the

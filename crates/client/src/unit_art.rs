@@ -425,7 +425,7 @@ impl Colours {
         // part, weighted by how much the atlas uses each, every skin, part and skin set weighing
         // the same (the dinosaurs' few pictures as much as the beetles' many).
         let mut cands: Vec<([u8; 3], f32)> = Vec::new();
-        let choices = std::iter::once(None).chain(colors::SKINS.iter().map(|(_, main, _)| Some(*main)));
+        let choices = std::iter::once(None).chain(colors::SKINS.iter().chain(&colors::CARD_SKINS).map(|(_, main, _)| Some(*main)));
         for choice in choices {
             for r in set.regions.iter().filter(|r| r.part != Part::Team) {
                 let top = r.shades.iter().copied().fold(1.0, f32::max);
@@ -1425,6 +1425,11 @@ pub(crate) fn screen_palette(pal: &mut Palette, team: [u8; 3]) {
 /// sprites' indexes to the palette entry it's drawn in.
 pub(crate) fn skin_table(main: Option<[u8; 3]>, second: Option<[u8; 3]>) -> [Index; 256] {
     colouring(SpriteSet::shared(), colours(), 0, main, second)
+}
+
+/// The palette entry the units' colours draw a colour with.
+pub(crate) fn nearest_entry(c: [u8; 3]) -> Index {
+    colours().nearest(c)
 }
 
 /// A filled ellipse in the shadow colour, clipped to the map view. Over the map's art

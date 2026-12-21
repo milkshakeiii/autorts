@@ -65,7 +65,7 @@ fn skins_are_drawn_near_their_own_shades() {
         for k in 1..=4 {
             let shades: Vec<_> = all.iter().filter(|s| sets[s.0] == k).collect();
             assert!(shades.len() >= 5, "{part:?} set {k}: {}", shades.len());
-            let choices = std::iter::once(None).chain(colors::SKINS.iter().map(|(_, m, _)| Some(*m)));
+            let choices = std::iter::once(None).chain(colors::SKINS.iter().chain(&colors::CARD_SKINS).map(|(_, m, _)| Some(*m)));
             for skin in choices {
                 let (mut sum, mut total) = (0.0f32, 0.0f32);
                 let mut kept = BTreeSet::new();

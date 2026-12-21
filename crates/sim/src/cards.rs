@@ -114,7 +114,7 @@ pub enum Trait {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Price {
-    /// Every card but a thrifty one costs this share more than the lowest price. The
+    /// Every card but a Lost one costs this share more than the lowest price. The
     /// rules count it against the card, so it gets more health and damage for it.
     pub above_lowest: f64,
 }
@@ -416,7 +416,7 @@ impl Cards {
         let at = |k: f64, supply: f64, cost: Cost| self.shaped(card, (c, p), c.tough * k, k, supply, cost);
         let free = Cost::default();
         let mut supply = c.size as f64;
-        // What it costs, against the lowest price: a thrifty card the lowest, every other
+        // What it costs, against the lowest price: a Lost card the lowest, every other
         // card more.
         let above = if p.gives == Trait::Thrift { 1.0 } else { 1.0 + self.price.above_lowest };
         // Its cost at a size, that much above the lowest price for it there.
@@ -656,7 +656,8 @@ mod tests {
     /// A creature's size is its sprite's, and every palette names skins there are.
     #[test]
     fn the_creatures_are_drawn_and_the_palettes_skins_exist() {
-        const SKINS: [&str; 8] = ["natural", "pale", "dark", "chitin", "steel", "gold", "jade", "crimson"];
+        // The client's `colors::SKINS`, then the two only the cards use (`colors::CARD_SKINS`).
+        const SKINS: [&str; 10] = ["natural", "pale", "dark", "chitin", "steel", "gold", "jade", "crimson", "peat", "ash"];
         for c in &cards().creatures {
             let form = crate::art::find(&c.sprite, c.flies).unwrap_or_else(|| panic!("{} isn't drawn", c.sprite));
             assert_eq!(form.name, c.sprite);
@@ -775,13 +776,19 @@ mod tests {
     const SHARE: f64 = 0.15;
 
     /// Each adjective takes about the same share of its card, within what rounding its one
-    /// number leaves, and the thrifty card gives up about as much for its price.
+    /// number leaves. Lost's share is its price's, set by what every other card costs above
+    /// the lowest (`Price`, 25%), not by a number of its own: 11.7% since the lowest price
+    /// came down a fifth (12.9% before); a third above would make it 15% (`tune`).
     #[test]
     fn every_adjective_takes_about_the_same_share() {
         let cs = cards();
         for p in cs.palettes.iter().filter(|p| p.gives != Trait::None) {
             let s = share(cs, p);
-            assert!((s - SHARE).abs() <= 0.025, "{}: {:.1}%", p.id, s * 100.0);
+            if p.gives == Trait::Thrift {
+                assert!((0.10..=SHARE + 0.025).contains(&s), "{}: {:.1}%", p.id, s * 100.0);
+            } else {
+                assert!((s - SHARE).abs() <= 0.025, "{}: {:.1}%", p.id, s * 100.0);
+            }
         }
     }
 
@@ -801,9 +808,19 @@ mod tests {
             Trait::Regen { .. } => Trait::Regen { percent: x },
             t => t,
         };
-        let thrifty = Palette { id: "thrifty".into(), name: "Thrifty".into(), skin: None, skin2: None, label: Some("Thrift".into()), gives: Trait::Thrift };
-        println!("thrifty: {:.1}%", share(cs, &thrifty) * 100.0);
-        for p in cs.palettes.iter().filter(|p| p.gives != Trait::None) {
+        // Lost's share is its price's: it takes `SHARE` when every other card costs this much
+        // above the lowest price.
+        for p in cs.palettes.iter().filter(|p| p.gives == Trait::Thrift) {
+            let (mut lo, mut hi) = (0.0, 1.0);
+            for _ in 0..30 {
+                let mid = (lo + hi) / 2.0;
+                let mut at = cs.clone();
+                at.price.above_lowest = mid;
+                if share(&at, p) < SHARE { lo = mid } else { hi = mid }
+            }
+            println!("{}: {:.1}% now, its price; above_lowest {:.3} for {:.0}%", p.id, share(cs, p) * 100.0, lo, SHARE * 100.0);
+        }
+        for p in cs.palettes.iter().filter(|p| ![Trait::None, Trait::Thrift].contains(&p.gives)) {
             let most = match p.gives {
                 Trait::Splash { .. } => 2.0,
                 Trait::Poison { .. } => 2.0,

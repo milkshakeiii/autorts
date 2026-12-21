@@ -23,8 +23,9 @@ const H: i32 = FB_H as i32;
 pub enum Sheet {
     /// Cards side by side.
     Cards(Vec<(Card, Unit)>),
-    /// Every palette: its adjective, its trait, its two colours, and a few creatures in it.
-    Palettes,
+    /// Every palette (or those named): its adjective, its trait, its two colours, and a few
+    /// creatures in it.
+    Palettes(Option<Vec<String>>),
 }
 
 pub struct CardTable {
@@ -34,11 +35,18 @@ pub struct CardTable {
 }
 
 impl CardTable {
-    /// A sheet by what `--cards` names: `palettes`, or cards as `creature:palette:rarity`
-    /// with commas between (`toad:wild:common,raptor:fiery:rare`).
+    /// A sheet by what `--cards` names: `palettes`, some of them (`palettes:wild,lost`), or
+    /// cards as `creature:palette:rarity` with commas between (`toad:wild:common,raptor:fiery:rare`).
     pub fn named(what: &str) -> Result<CardTable, String> {
         if what == "palettes" {
-            return Ok(CardTable { sheet: Sheet::Palettes, team: 1 });
+            return Ok(CardTable { sheet: Sheet::Palettes(None), team: 1 });
+        }
+        if let Some(ids) = what.strip_prefix("palettes:") {
+            let ids: Vec<String> = ids.split(',').map(String::from).collect();
+            if let Some(id) = ids.iter().find(|id| cards::cards().palette(id).is_none()) {
+                return Err(format!("{id}: no such palette"));
+            }
+            return Ok(CardTable { sheet: Sheet::Palettes(Some(ids)), team: 1 });
         }
         let mut out = Vec::new();
         for part in what.split(',') {
@@ -67,24 +75,28 @@ impl CardTable {
                     card::draw(fb, left + k as i32 * (CARD_W + gap), (H - CARD_H) / 2, c, u);
                 }
             }
-            Sheet::Palettes => self.draw_palettes(fb),
+            Sheet::Palettes(ids) => self.draw_palettes(fb, ids.as_deref()),
         }
     }
 
-    fn draw_palettes(&self, fb: &mut Framebuffer) {
+    fn draw_palettes(&self, fb: &mut Framebuffer, ids: Option<&[String]>) {
         let all = cards::cards();
-        let n = all.palettes.len().max(1) as i32;
+        let shown: Vec<&cards::Palette> = match ids {
+            Some(ids) => ids.iter().filter_map(|id| all.palette(id)).collect(),
+            None => all.palettes.iter().collect(),
+        };
+        let n = shown.len().max(1) as i32;
         let col = W / n;
         // A small, a middling, a flying and a big creature.
         const SHOWN: [(&str, bool, i32); 4] = [("toad", false, 2), ("raptor", false, 2), ("treefrog_air", true, 2), ("beetle2", false, 1)];
-        for (k, p) in all.palettes.iter().enumerate() {
+        for (k, p) in shown.into_iter().enumerate() {
             let x = k as i32 * col;
             let mid = x + col / 2;
-            let (main, shade) = colors::skin_index(colors::skin_of(p.skin.as_deref()));
+            let (main, shade) = colors::skin_entries(p.skin.as_deref());
             let name = p.name.to_uppercase();
             text_scaled(fb, mid - text_width(&name), 16, &name, palette::WHITE, 2);
             // Its two colours: main colour 1 and 2.
-            let second = colors::skin_index(colors::skin_of(p.skin2.as_deref())).0;
+            let second = colors::skin_entries(p.skin2.as_deref()).0;
             fb.fill_rect(mid - 26, 40, 24, 12, main);
             fb.fill_rect(mid + 2, 40, 24, 12, if p.skin2.is_some() { second } else { main });
             fb.rect_outline(mid - 26, 40, 24, 12, shade);

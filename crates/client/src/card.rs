@@ -27,6 +27,7 @@ pub const CARD_H: i32 = 274;
 pub const PARCHMENT: Index = 92;
 pub const PARCHMENT_SHADE: Index = 93;
 pub const INK: Index = 94;
+const INK_RGB: [u8; 3] = [38, 32, 30];
 pub const GOLD_SHADE: Index = 95;
 /// A worker's frame: the team's colour, and its shade.
 pub const TEAM_FRAME: Index = 56;
@@ -44,7 +45,7 @@ pub fn palette(team: usize) -> Palette {
     unit_art::screen_palette(&mut pal, colors::TEAM[team.min(colors::TEAM.len() - 1)].1);
     pal.set(PARCHMENT, [226, 214, 186]);
     pal.set(PARCHMENT_SHADE, [186, 170, 138]);
-    pal.set(INK, [38, 32, 30]);
+    pal.set(INK, INK_RGB);
     pal.set(GOLD_SHADE, [168, 124, 28]);
     let rgb = colors::TEAM[team.min(colors::TEAM.len() - 1)].1;
     pal.set(TEAM_FRAME, rgb);
@@ -163,7 +164,7 @@ fn slab(fb: &mut Framebuffer, x: i32, y: i32, w: i32, h: i32, cut: i32, c: Index
 /// The skin a palette's frame is in: its main colour's two entries (the first skin, the
 /// natural one, for the palette with none).
 pub(crate) fn frame_colours(p: &cards::Palette) -> (Index, Index) {
-    colors::skin_index(colors::skin_of(p.skin.as_deref()))
+    colors::skin_entries(p.skin.as_deref())
 }
 
 pub(crate) fn rarity_colours(r: Rarity) -> (Index, Index) {
@@ -226,14 +227,38 @@ pub(crate) fn trait_line(p: &cards::Palette) -> Option<String> {
     Some(format!("{label} {n}"))
 }
 
+/// The colour of a palette's word over the name, on the ink of the name plate: its main
+/// colour, or where that's too dark to read there (Lost's peat), its second, or the
+/// parchment's shade. "Too dark" is under twice the ink's contrast (WCAG's ratio); Cursed's
+/// chitin, the darkest before Lost, is 2.0.
+fn over_colour(p: &cards::Palette, frame: (Index, Index)) -> Index {
+    let lum = |c: [u8; 3]| {
+        let f = |v: u8| {
+            let v = v as f64 / 255.0;
+            if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
+    };
+    let reads = |c: Option<[u8; 3]>| c.is_none_or(|c| (lum(c) + 0.05) / (lum(INK_RGB) + 0.05) >= 2.0);
+    let (main, second) = (colors::skin_rgb(p.skin.as_deref()), colors::skin_rgb(p.skin2.as_deref()));
+    if reads(main) {
+        frame.0
+    } else if second.is_some() && reads(second) {
+        colors::skin_entries(p.skin2.as_deref()).0
+    } else {
+        PARCHMENT_SHADE
+    }
+}
+
 /// What a card's face shows.
 pub struct Face<'a> {
     /// The frame's colour, and its shade.
     pub frame: (Index, Index),
     /// The line inside the frame, and its shade: the rarity's metal.
     pub metal: (Index, Index),
-    /// The small word over the name.
+    /// The small word over the name, and its colour.
     pub over: String,
+    pub over_colour: Index,
     pub name: String,
     /// The picture: a sprite, whether it's its flying form, and its colouring.
     pub sprite: &'a str,
@@ -264,6 +289,7 @@ pub fn face<'a>(card: &Card, unit: &'a Unit) -> Option<Face<'a>> {
         frame,
         metal: rarity_colours(card.rarity),
         over: p.name.to_uppercase(),
+        over_colour: over_colour(p, frame),
         name: c.name.to_uppercase(),
         sprite: &c.sprite,
         flies: c.flies,
@@ -303,6 +329,7 @@ pub fn worker_face(unit: &Unit) -> Face<'_> {
         frame: (TEAM_FRAME, TEAM_FRAME_SHADE),
         metal: (PARCHMENT, PARCHMENT_SHADE),
         over: "WORKER".to_string(),
+        over_colour: TEAM_FRAME,
         name: unit.name.to_uppercase(),
         sprite: &unit.sprite,
         flies,
@@ -341,7 +368,7 @@ pub fn draw_face(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
     let (px, py, pw, ph) = (x + 9, y + 9, w - 18, 30);
     fb.fill_rect(px, py, pw, ph, INK);
     fb.rect_outline(px, py, pw, ph, shade);
-    text(fb, px + 5, py + 4, &f.over, main);
+    text(fb, px + 5, py + 4, &f.over, f.over_colour);
     text_scaled(fb, px + 5, py + 13, &f.name, palette::WHITE, 2);
     let price = |fb: &mut Framebuffer, row: i32, art: Art, cs: [Index; 3], n: u32| {
         let s = n.to_string();

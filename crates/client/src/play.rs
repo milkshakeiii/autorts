@@ -2148,7 +2148,7 @@ impl Play {
         let Some(u) = g.factions[fi].units.iter().find(|u| u.id == g.world.kinds[uk].id) else { return false };
         let flies = u.movement.contains(&Movement::Fly) && !u.movement.contains(&Movement::Walk);
         let Some(pic) = card::portrait(&u.sprite, flies) else { return false };
-        let (main, shade) = crate::colors::skin_index(crate::colors::skin_of(u.skin.as_deref()));
+        let (main, shade) = crate::colors::skin_entries(u.skin.as_deref());
         fb.rect_outline(x, y, w, h, if blocked { shade } else { main });
         let (ax, ay, aw, ah) = (x + 2, y + 2, 30, h - 4);
         fb.fill_rect(ax, ay, aw, ah, palette::BLACK);

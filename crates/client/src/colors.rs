@@ -55,6 +55,16 @@ pub const SKINS: [(&str, [u8; 3], [u8; 3]); 8] = [
     ("crimson", [176, 52, 64], [116, 28, 40]),
 ];
 
+/// Skins only the cards use, past the eight the unit screen offers (whose swatches have
+/// entries of their own, `skin_index`, and there's no room below the sprites' colours for
+/// more). The units' colours are fitted to these too, and a swatch of one is drawn with the
+/// entry nearest it (`skin_entries`). Lost's, Henry's pick of four darker pairs on
+/// 2026-12-20 ("something darker", "Lost 3").
+pub const CARD_SKINS: [(&str, [u8; 3], [u8; 3]); 2] = [
+    ("peat", [70, 54, 42], [44, 32, 24]),
+    ("ash", [84, 84, 80], [54, 54, 50]),
+];
+
 /// A chosen color shaded as a sprite's pixel was drawn: `t` is the pixel's luminance against
 /// its part's mean, `top` the part's lightest. At the mean, the color itself; darker below
 /// it, in proportion; lighter above it, up to 0.7 of the way to white at the lightest
@@ -89,7 +99,18 @@ pub fn skin_of(name: Option<&str>) -> usize {
 
 /// A skin's main color, by name: None if unset or unknown, for as drawn.
 pub fn skin_rgb(name: Option<&str>) -> Option<[u8; 3]> {
-    name.and_then(|n| SKINS.iter().find(|(t, ..)| *t == n)).map(|(_, main, _)| *main)
+    name.and_then(|n| SKINS.iter().chain(&CARD_SKINS).find(|(t, ..)| *t == n)).map(|(_, main, _)| *main)
+}
+
+/// The palette entries a skin's swatch is drawn with, by name: main, shade. One of the unit
+/// screen's eight has its own; a card's is drawn with the units' entries nearest it; unset or
+/// unknown, the first skin's.
+pub fn skin_entries(name: Option<&str>) -> (Index, Index) {
+    match (SKINS.iter().position(|(t, ..)| Some(*t) == name), CARD_SKINS.iter().find(|(t, ..)| Some(*t) == name)) {
+        (Some(i), _) => skin_index(i),
+        (None, Some((_, main, shade))) => (crate::unit_art::nearest_entry(*main), crate::unit_art::nearest_entry(*shade)),
+        (None, None) => skin_index(0),
+    }
 }
 
 #[cfg(test)]

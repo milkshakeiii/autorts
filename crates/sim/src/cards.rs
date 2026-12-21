@@ -102,6 +102,21 @@ pub enum Trait {
     Speed { percent: f64 },
     /// Percent of its health mended a second.
     Regen { percent: f64 },
+    /// Its trait is its price: it costs the lowest the points rules allow, where every
+    /// other card costs more (`Price`), so it's cheaper and weaker. Henry, 2026-12-20: "where
+    /// other adjectives spend that on making the unit better, this could spend it on making
+    /// the unit cheaper", and "it would make more sense to have other adjectives not be at
+    /// the minimum".
+    Thrift,
+}
+
+/// What a card costs, against the lowest price the points rules allow for it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Price {
+    /// Every card but a thrifty one costs this share more than the lowest price. The
+    /// rules count it against the card, so it gets more health and damage for it.
+    pub above_lowest: f64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -160,6 +175,7 @@ pub struct Creature {
 #[serde(deny_unknown_fields)]
 pub struct Cards {
     mana: Mana,
+    pub price: Price,
     rarity: Tiers,
     #[serde(rename = "palette")]
     pub palettes: Vec<Palette>,
@@ -353,6 +369,7 @@ impl Cards {
             }
             Trait::Speed { percent } => speed = round_to(speed * (1.0 + percent / 100.0), 2),
             Trait::Regen { percent } => regen = health * percent / 100.0,
+            Trait::Thrift => {}
         }
         let abilities: Vec<Ability> = c.abilities.iter().take(tier.abilities).cloned().collect();
         let spends = abilities.iter().any(|a| a.mana_cost() > 0.0 || matches!(a, Ability::Heal { .. }));
@@ -399,6 +416,19 @@ impl Cards {
         let at = |k: f64, supply: f64, cost: Cost| self.shaped(card, (c, p), c.tough * k, k, supply, cost);
         let free = Cost::default();
         let mut supply = c.size as f64;
+        // What it costs, against the lowest price: a thrifty card the lowest, every other
+        // card more.
+        let above = if p.gives == Trait::Thrift { 1.0 } else { 1.0 + self.price.above_lowest };
+        // Its cost at a size, that much above the lowest price for it there.
+        let costed = |k: f64, supply: f64| {
+            let fair = price(l, &at(k, supply, free), depth);
+            let cost = if above > 1.0 {
+                Cost { matter: (above * fair.discount.min_matter).round() as u32, energy: (above * fair.discount.min_energy).round() as u32 }
+            } else {
+                free
+            };
+            (fair, cost)
+        };
         // A cost held from the round before: the least in fives, and five more matter each
         // time the damage that makes up for the rounding takes the unit past it.
         let mut held: Option<Cost> = None;
@@ -406,17 +436,20 @@ impl Cards {
             let cost = match held {
                 Some(cost) => cost,
                 None => {
-                    // At the least price (a cost of nothing counts as the minimum).
-                    let k = solve(1e-3, MOST, target, |k| price(l, &at(k, supply, free), depth).points).map_err(|e| format!("{name}: {e}"))?;
-                    let fair = price(l, &at(k, supply, free), depth);
+                    // At its price (a cost of nothing counts as the lowest).
+                    let k = solve(1e-3, MOST, target, |k| {
+                        let (_, cost) = costed(k, supply);
+                        price(l, &at(k, supply, cost), depth).points
+                    })
+                    .map_err(|e| format!("{name}: {e}"))?;
+                    let (fair, _) = costed(k, supply);
                     let need = half_up(fair.discount.min_supply.unwrap_or(0.0));
                     if need > supply + 1e-9 {
                         supply = need;
                         continue;
                     }
-                    // In fives, which costs a little more than the least: more health and
-                    // damage make it up.
-                    Cost { matter: ceil5(fair.discount.min_matter), energy: ceil5(fair.discount.min_energy) }
+                    // In fives, which costs a little more: more health and damage make it up.
+                    Cost { matter: ceil5(above * fair.discount.min_matter), energy: ceil5(above * fair.discount.min_energy) }
                 }
             };
             let k = solve(1e-3, MOST, target, |k| price(l, &at(k, supply, cost), depth).points).map_err(|e| format!("{name}: {e}"))?;
@@ -713,6 +746,80 @@ mod tests {
         for it in &rep.items {
             println!("{:<12} raw {:>6.1} combat {:>5.1} roles {:>5.1} cost {:?} points {:>5.1} {:?}", it.name, it.raw, it.combat, it.roles, it.cost, it.points, it.flags.iter().map(|f| f.to_string()).collect::<Vec<_>>());
         }
+        }
+    }
+
+    /// The share of its card an adjective takes: how much health and damage a second it
+    /// gives up against the Wild card of the same creature and rarity (the root of the
+    /// product, so health and damage each), the middle one of every creature at every
+    /// rarity.
+    fn share(cs: &Cards, palette: &Palette) -> f64 {
+        let mut cs = cs.clone();
+        cs.palettes.retain(|p| p.id != palette.id);
+        cs.palettes.push(palette.clone());
+        let strength = |u: &Unit| (u.health * u.attacks[0].damage / u.attacks[0].cooldown).sqrt();
+        let mut given: Vec<f64> = Vec::new();
+        for c in &cs.creatures {
+            for r in Rarity::ALL {
+                let wild = cs.unit(&Card::new(&c.sprite, "wild", r)).unwrap_or_else(|e| panic!("{e}"));
+                let u = cs.unit(&Card::new(&c.sprite, &palette.id, r)).unwrap_or_else(|e| panic!("{e}"));
+                given.push(1.0 - strength(&u) / strength(&wild));
+            }
+        }
+        given.sort_by(f64::total_cmp);
+        given[given.len() / 2]
+    }
+
+    /// The share every adjective is tuned to (design/cards.md, "The algorithm", 3): "about
+    /// the same share of its card". Henry agreed it on 2026-12-20.
+    const SHARE: f64 = 0.15;
+
+    /// Each adjective takes about the same share of its card, within what rounding its one
+    /// number leaves, and the thrifty card gives up about as much for its price.
+    #[test]
+    fn every_adjective_takes_about_the_same_share() {
+        let cs = cards();
+        for p in cs.palettes.iter().filter(|p| p.gives != Trait::None) {
+            let s = share(cs, p);
+            assert!((s - SHARE).abs() <= 0.025, "{}: {:.1}%", p.id, s * 100.0);
+        }
+    }
+
+    /// Each adjective's one number, set so that it takes `SHARE` of its card, for putting
+    /// into data/cards/cards.toml: `cargo test -p autorts-sim cards::tests::tune -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn tune() {
+        let cs = cards();
+        let with = |t: &Trait, x: f64| match t.clone() {
+            Trait::Splash { .. } => Trait::Splash { radius: x },
+            Trait::Poison { .. } => Trait::Poison { share: x },
+            Trait::Slow { duration, .. } => Trait::Slow { move_percent: x, attack_percent: x / 2.0, duration },
+            Trait::Weaken { duration, max_stacks, .. } => Trait::Weaken { defense_percent: x, attack_percent: x, duration, max_stacks },
+            Trait::Defense { .. } => Trait::Defense { add: x },
+            Trait::Speed { .. } => Trait::Speed { percent: x },
+            Trait::Regen { .. } => Trait::Regen { percent: x },
+            t => t,
+        };
+        let thrifty = Palette { id: "thrifty".into(), name: "Thrifty".into(), skin: None, skin2: None, label: Some("Thrift".into()), gives: Trait::Thrift };
+        println!("thrifty: {:.1}%", share(cs, &thrifty) * 100.0);
+        for p in cs.palettes.iter().filter(|p| p.gives != Trait::None) {
+            let most = match p.gives {
+                Trait::Splash { .. } => 2.0,
+                Trait::Poison { .. } => 2.0,
+                Trait::Slow { .. } => 90.0,
+                Trait::Weaken { .. } => 40.0,
+                Trait::Defense { .. } => 60.0,
+                Trait::Speed { .. } => 150.0,
+                _ => 10.0,
+            };
+            let (mut lo, mut hi) = (0.0, most);
+            for _ in 0..30 {
+                let mid = (lo + hi) / 2.0;
+                let q = Palette { gives: with(&p.gives, mid), ..p.clone() };
+                if share(cs, &q) < SHARE { lo = mid } else { hi = mid }
+            }
+            println!("{}: {:.1}% now, {:.3} for {:.0}%", p.id, share(cs, p) * 100.0, lo, SHARE * 100.0);
         }
     }
 }

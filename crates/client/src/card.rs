@@ -125,6 +125,7 @@ pub(crate) fn trait_symbol(t: &Trait) -> Art {
         Trait::Defense { .. } => PLATE,
         Trait::Speed { .. } => FEATHER,
         Trait::Regen { .. } => LEAF,
+        Trait::Thrift => CRYSTAL,
     }
 }
 
@@ -220,6 +221,7 @@ pub(crate) fn trait_line(p: &cards::Palette) -> Option<String> {
         Trait::Defense { add } => format!("+{}", short(add)),
         Trait::Speed { percent } => format!("+{}%", short(percent)),
         Trait::Regen { percent } => format!("{}%", short(percent)),
+        Trait::Thrift => return Some(label),
     };
     Some(format!("{label} {n}"))
 }

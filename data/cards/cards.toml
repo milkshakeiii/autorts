@@ -23,6 +23,15 @@ start = 50
 max = 100
 regen = 1.0
 
+# ---- Price ----
+# Every card but a thrifty one costs this share more than the lowest price the
+# points rules allow for it, which the rules count against it, so it gets more
+# health and damage for it; a thrifty card costs the lowest (design/cards.md,
+# "The algorithm", 5; Henry, 2026-12-20: "it would make more sense to have other
+# adjectives not be at the minimum").
+[price]
+above_lowest = 0.25
+
 # ---- Rarities ----
 # Points: what `points::report` gives the unit, after its discounts. Build time
 # is the same for a whole rarity (Henry: "if build time stays in the developer
@@ -47,6 +56,13 @@ trained_at = "sanctum"
 abilities = 2
 
 # ---- Palettes ----
+# Every adjective is tuned to take about the same share of its card, 15% of
+# its health and damage against the Wild card (design/cards.md, "The
+# algorithm", 3; `cards::tests::every_adjective_takes_about_the_same_share`,
+# and `cards::tests::tune` for the numbers). Retuned on 2026-12-20 from
+# splash 0.6, poison 0.4, slow 40/20, plate +20, hex 10/10 and regrow 1.5,
+# which took from 7.5% (Mossy) to 24% (Fiery).
+#
 # Each is an adjective, two of the game's skin colours (main colour 1 and 2;
 # the team band stays the player's), and one trait. Wild is the creature as
 # drawn, with no trait: all its points go to health and damage (Henry: "maybe
@@ -65,7 +81,7 @@ name = "Fiery"
 skin = "crimson"
 skin2 = "gold"
 label = "Blast"
-gives = { kind = "splash", radius = 0.6 }
+gives = { kind = "splash", radius = 0.45 }
 
 # Each hit does this share of its damage again as poison, which no defense
 # stops, over the time to its next attack.
@@ -75,7 +91,7 @@ name = "Venomous"
 skin = "jade"
 skin2 = "chitin"
 label = "Venom"
-gives = { kind = "poison", share = 0.4 }
+gives = { kind = "poison", share = 0.35 }
 
 # Its hits slow what they hit.
 [[palette]]
@@ -84,7 +100,7 @@ name = "Frost"
 skin = "pale"
 skin2 = "steel"
 label = "Chill"
-gives = { kind = "slow", move_percent = 40, attack_percent = 20, duration = 3 }
+gives = { kind = "slow", move_percent = 45, attack_percent = 22.5, duration = 3 }
 
 # More of all three defenses.
 [[palette]]
@@ -93,7 +109,7 @@ name = "Iron"
 skin = "steel"
 skin2 = "dark"
 label = "Plate"
-gives = { kind = "defense", add = 20 }
+gives = { kind = "defense", add = 25 }
 
 # Faster.
 [[palette]]
@@ -111,7 +127,7 @@ name = "Cursed"
 skin = "chitin"
 skin2 = "crimson"
 label = "Hex"
-gives = { kind = "weaken", defense_percent = 10, attack_percent = 10, duration = 5, max_stacks = 3 }
+gives = { kind = "weaken", defense_percent = 12, attack_percent = 12, duration = 5, max_stacks = 3 }
 
 # Mends by itself: this percent of its health a second.
 [[palette]]
@@ -120,7 +136,7 @@ name = "Mossy"
 skin = "dark"
 skin2 = "jade"
 label = "Regrow"
-gives = { kind = "regen", percent = 1.5 }
+gives = { kind = "regen", percent = 3.4 }
 
 # ---- Creatures ----
 # `sprite` is the form it's drawn as. `size` is its sprite's, in tiles, and the

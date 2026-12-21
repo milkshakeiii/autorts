@@ -41,6 +41,8 @@ And to Claude's questions:
 - **Twelve cards**: a rare, two uncommons, three commons, twice. Then a battle.
 - **The worker is its own choice**, of three that gather equally in different ways.
 - **Cards look like trading cards**: symbols, not a pile of text, and a screen that explains a card's anatomy, shown once.
+- **The algorithm, with the adjective and the sprite** (2026-12-20), below under "The algorithm". Asked whether adjectives need more at uncommon or rare, and how a cheaper card would work: "for the cheaper units, I had assumed the adjective has some about of power (points) associated with it, and where other adjectives spend that on making the unit better, this could spend it on making the unit cheaper." Then: "it would make more sense to have other adjectives not be at the minimum, and perhaps reduce the minimum a bit. Why don't you write down the whole algorithm with the adjective and the sprite in simple step-by-step terms for me to review." Shown it: "Take the "perhaps." That algorithm sounds right."
+- **No sprite gives supply for now**: "I think supply-providing units will need to wait on new sprites. I don't think it makes sense for any of the current sprites too be supply-providing."
 - **"defaults for the rest"**, which were Claude's, as asked: any creature can come at any rarity ("The sprite sets how big and costly the unit is; rarity sets how much it gets beyond its price"); the buildings, wires and research underneath are fixed, with rarer cards deeper in the tech tree; the battle is an ordinary match against a bot that drafted its own deck the same way; the face shows the headline numbers only, and the rest stays in the developer layer.
 
 ## Where it stands
@@ -54,6 +56,24 @@ Built (2026-12-19), all of it on the branch `cards` and none of it seen by Henry
 Henry has been sent the first cards and the palettes on four creatures and hasn't yet said what he thinks of them ("once we get the cards looking right").
 
 ## The algorithm
+
+As Henry agreed it on 2026-12-20 ("That algorithm sounds right"). Parts marked *(to build)* aren't in the code yet; the rest is, and its numbers are *Claude's draft*.
+
+A card is a sprite, an adjective and a rarity, and those three alone decide the unit.
+
+1. **The rarity** sets the card's points (25, 50 or 100), its build time (16, 24 or 32 s), the building that trains it (Den, Lair or Sanctum), and how many of the sprite's two abilities it gets: none, the first, or both.
+2. **The sprite** sets the body: its size, which is its supply; whether it walks or flies; its speed and sight; its attack (melee, ranged or special; its cooldown, its range and what it can hit); its three defenses; how much health it has for each point of damage; and its two abilities, with a fixed pool of mana if one spends it.
+3. **The adjective** sets the two skin colours and one trait. Every adjective is tuned once to take about the same share of its card; where its trait can't take that much, it takes what it can and the rest stays in health and damage. Wild has no trait. Thrifty's trait is its price (step 5).
+4. **Which pairs there are** *(to build)*: an adjective is offered only where it makes sense on the sprite (climbing only on walkers that have a jump) and at the rarities where its trait fits its share (detection not at common).
+5. **The price.** The points rules give every unit a lowest price, from its strength. Every card but Thrifty costs a set amount above it, 25% (`[price]` in the cards' levers), which the rules count against it, so it gets more health and damage for the extra. Thrifty costs the lowest price: cheaper and weaker. Henry took the "perhaps" of lowering the lowest price a bit; *held for him* (2026-12-20): it's the developer layer's, and every team and template in `data/` is priced at it, so a fifth lower makes all of them a fifth cheaper too, with workers and gathering as they are (a Marine-like 23 matter comes to 18). Until then the lowest price is as it was, and the cards cost more than before (below).
+6. **Health and damage** go up together, in the sprite's proportion, until the unit comes to exactly its rarity's points at its price. That's where the adjective's share and the abilities are paid for. Steps 5 and 6 are worked out together.
+7. **Supply** is the sprite's size, or more if the rules ask more for a unit that strong. No sprite gives supply for now.
+8. **The same whatever the card**: sight is the sprite's; build time is the rarity's, but for Quick *(to build)*, which trains faster.
+9. **Rounding**: the price up to fives (matter for the body, energy for the abilities), then health and damage worked out again at that price; health a whole number; every card within 0.02 of its rarity's points.
+
+As before: an attack that splashes becomes special, and poison lasts no longer than the attack's cooldown.
+
+### As it was built first (2026-12-19)
 
 *Claude's draft*, all of it; every number is a lever in [`data/cards/cards.toml`](../data/cards/cards.toml), and the code is [`crates/sim/src/cards.rs`](../crates/sim/src/cards.rs). A card's unit is an ordinary unit, priced by the points rules like any other, so nothing about a card is outside what the developers' layer can make.
 
@@ -74,9 +94,11 @@ Small print of step 4, so that every card is a team the checks pass:
 
 | | Points | Build time | Trained at | Abilities | What it comes to |
 |---|---|---|---|---|---|
-| Common | 25 | 16 s | Den | none | 55 to 80 matter |
-| Uncommon | 50 | 24 s | Lair (needs a Den) | the first | 70 to 125 matter, 5 to 25 energy |
-| Rare | 100 | 32 s | Sanctum (needs a Lair) | both | 140 to 185 matter, 10 to 45 energy |
+| Common | 25 | 16 s | Den | none | 75 to 115 matter |
+| Uncommon | 50 | 24 s | Lair (needs a Den) | the first | 115 to 175 matter, 5 to 30 energy |
+| Rare | 100 | 32 s | Sanctum (needs a Lair) | both | 220 to 265 matter, 10 to 55 energy |
+
+Those are at 25% above the lowest price, since 2026-12-20. At the lowest price, as first built, they came to 55 to 80, 70 to 125 and 140 to 185 matter: so 35 to 67% more than that now, for 9 to 34% more health and damage.
 
 For scale: Terran's Marine is 23 points. Each tier is twice the one before, and its building is a step deeper in the tree, which is what makes a rare cost only about three times a common rather than four.
 
@@ -85,13 +107,17 @@ For scale: Terran's Marine is 23 points. Each tier is twice the one before, and 
 | Adjective | Colours | Trait | What it does |
 |---|---|---|---|
 | Wild | as drawn | none | The most health and damage |
-| Fiery | crimson, gold | Blast | Its attack splashes (radius 0.6) and is special |
-| Venomous | jade, chitin | Venom | Each hit poisons for 40% more, past defenses |
-| Frost | pale, steel | Chill | Each hit slows: 40% slower moving, 20% slower attacking, 3 s |
-| Iron | steel, dark | Plate | +20 to each defense |
+| Fiery | crimson, gold | Blast | Its attack splashes (radius 0.45) and is special |
+| Venomous | jade, chitin | Venom | Each hit poisons for 35% more, past defenses |
+| Frost | pale, steel | Chill | Each hit slows: 45% slower moving, 22.5% slower attacking, 3 s |
+| Iron | steel, dark | Plate | +25 to each defense |
 | Swift | gold, pale | Fleet | 35% faster |
-| Cursed | chitin, crimson | Hex | Each hit weakens: 10% less defense and damage, 5 s, up to 3 times |
-| Mossy | dark, jade | Regrow | Mends 1.5% of its health a second |
+| Cursed | chitin, crimson | Hex | Each hit weakens: 12% less defense and damage, 5 s, up to 3 times |
+| Mossy | dark, jade | Regrow | Mends 3.4% of its health a second |
+
+Each takes about 15% of its card's health and damage against the Wild card ("The algorithm", 3): from 14.4% (Venomous) to 16.2% (Fiery), the middle of every creature at every rarity. Until 2026-12-20 they took from 7.5% (Mossy, with 1.5%) to 24% (Fiery, at 0.6). A test keeps them within 2.5 points of 15% (`every_adjective_takes_about_the_same_share`), and `cards::tests::tune` gives each one's number for 15%.
+
+**Thrifty** is in the rules (its trait is `thrift`: it costs the lowest price) and gives up 12.9%, about as much as the others, for being cheaper. It isn't a palette yet: its colours are Henry's to choose (P11).
 
 The colours are the eight skins the game already has, in pairs. There's no blue among them, so Frost is cream and grey; a palette that wants a colour the game doesn't have needs a new skin first. A shadow palette (invisible) was left out: it needs a detector on every team, and a deck has no way to promise one yet.
 
@@ -343,11 +369,11 @@ Henry: "Please break this new list down into a list of more specific design addi
 - P3. Detection within every deck's reach, before any invisibility comes in. *Proposal:* the Hall detects around itself. Nothing in a deck detects today, and the bot answers invisibility by building detectors that the card base doesn't have.
 - P4. A palette that detects ("Watchful").
 - P5. An invisible palette. **Henry's call:** always invisible, as the game has it now, or seen while it attacks.
-- P6. A cheaper palette ("Thrifty"): three quarters of the price, and weaker, to keep its rarity's points.
+- P6. A cheaper palette ("Thrifty"). Decided 2026-12-20 as "The algorithm", 5: every other card costs 25% above the lowest price, and Thrifty the lowest. Built in the rules; its colours wait on P11.
 - P7. A quick-training palette ("Quick"): half its rarity's build time, shown on the card; the one exception to build time by rarity.
 - P8. A climbing palette, for walkers only. The beetles and the robots have no jump animation, so they'd need jumps drawn or never get this palette.
 - P9. A far-vision palette: +4 sight. (An active far sight is N6.)
-- P10. A supply palette, offered only for a supply place (S2).
+- P10. A supply palette. Not for now: "I think supply-providing units will need to wait on new sprites. I don't think it makes sense for any of the current sprites too be supply-providing" (Henry, 2026-12-20).
 - P11. **Henry's call:** colours. The eight palettes use the eight skin colour pairs, and P2 to P10 add up to eight more. They need new pairs, two-colour mixes, or the trait drawn apart from the colours.
 - P12. A symbol for each new trait, on the card and in the anatomy screen's legend, which will need more room.
 

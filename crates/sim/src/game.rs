@@ -157,9 +157,19 @@ pub struct Active {
     pub ticks_left: u32,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct BuildingShot {
+    pub tick: u64,
+    pub target: Target,
+    pub aim: Pos,
+    pub cooldown: u32,
+}
+
 #[derive(Clone, Debug)]
 pub struct Building {
     pub id: u32,
+    /// The last discharge, for rendering even if the target was destroyed on that tick.
+    pub last_shot: Option<BuildingShot>,
     pub kind: usize,
     pub owner: u8,
     /// Top-left tile.
@@ -668,6 +678,7 @@ impl Game {
         self.next_building += 1;
         self.buildings.push(Building {
             id,
+            last_shot: None,
             kind,
             owner,
             x,
@@ -890,6 +901,7 @@ impl Game {
         b.kind = into;
         b.hp = (b.hp as i128 * new_hp as i128 / old_hp as i128) as i64;
         b.cooldowns = vec![0; attacks];
+        b.last_shot = None;
         for j in b.queue.iter_mut().chain(b.active.iter_mut().map(|a| &mut a.job)) {
             if let Job::Research { index, .. } = j
                 && let Some(n) = new_research.iter().position(|id| *id == old_research[*index])

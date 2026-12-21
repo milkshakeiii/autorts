@@ -25,8 +25,8 @@
 //! ends there, though the sim aims them all at its spot on the ground.
 //! A unit turning into another kind is drawn as the pixel-effect whirl (`transform`), glowing
 //! in its side's team colour, as far through as the sim is; but one turning between its own
-//! ground and flying forms takes off or lands as drawn (Henry, 2026-12-14). Buildings are
-//! still blocks.
+//! ground and flying forms takes off or lands as drawn (Henry, 2026-12-14). Finished buildings
+//! share the beetle set until the other sets have buildings of their own.
 //!
 //! *Claude's choices:* with no team colours chosen, the first side is red and the second
 //! blue, as the circles were; if both sides have the same one, the second side's is blue (red
@@ -53,6 +53,8 @@ use crate::present::{FB_W, Framebuffer};
 use crate::sprites::{FIRST_INDEX, Frame, Part, SpriteSet, UnitSprites, body_fade};
 use crate::transform::{self, Pixel};
 use crate::view::{Camera, VIEW_H, VIEW_W};
+
+pub(crate) mod buildings;
 
 /// Ticks a unit must stand still before it's drawn standing, so a one-tick stall mid-walk
 /// doesn't flicker to the standing pose (as in the sprite demo).
@@ -271,6 +273,7 @@ pub struct MatchArt {
     patch: [usize; 2],
     /// By world unit kind.
     kinds: Vec<KindArt>,
+    buildings: buildings::Buildings,
     /// Each colouring: atlas index to palette index.
     tables: Vec<[Index; 256]>,
     projectiles: Vec<Projectile>,
@@ -636,6 +639,7 @@ impl MatchArt {
             ground,
             patch,
             kinds,
+            buildings: buildings::Buildings::new(g),
             tables,
             projectiles,
             looks: BTreeMap::new(),
@@ -1016,6 +1020,7 @@ impl MatchArt {
     /// the ground back to front, the fliers over it, then the impacts and the projectiles.
     pub fn draw(&self, fb: &mut Framebuffer, g: &Game, cam: Camera, player: Option<u8>, selected: &[u32]) {
         let clock = self.clock();
+        crate::view::draw_buildings(fb, g, cam, Some(&self.buildings));
         let sees_unit = |u: &autorts_sim::world::Unit| !u.hidden && player.is_none_or(|p| u.owner == p || g.can_see(p, Target::Unit(u.id)));
         let sees = |(x, y): (f32, f32)| player.is_none_or(|p| g.visible(p, (x / TILE_PX as f32) as i32, (y / TILE_PX as f32) as i32));
         let shown: Vec<(&autorts_sim::world::Unit, &Look)> = g.world.units.iter().filter(|u| sees_unit(u)).filter_map(|u| Some((u, self.looks.get(&u.id)?))).collect();
@@ -1118,6 +1123,7 @@ impl MatchArt {
             }
             self.blit(fb, f, (x - f.ax).round() as i32 - cam.x, (y - lift - f.ay).round() as i32 - cam.y, a.table);
         }
+        self.buildings.shots(fb, g, cam, self, player);
         for b in self.beams.values().filter(|b| sees(b.aim) || sees(b.start)) {
             self.draw_beam(fb, b, clock, cam);
         }

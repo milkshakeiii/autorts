@@ -64,8 +64,7 @@ pub struct AttackRules {
     pub area: Option<(AreaShape, i64, i64)>,
     pub effects: Vec<EffectRules>,
     /// Its animation, from the unit's art: when its hit lands or its shot leaves, and
-    /// what it throws (`art`). None for buildings, which have no art yet: theirs land
-    /// at once.
+    /// what it throws (`art`). Building attacks still land at once. Their animation is cosmetic.
     pub swing: Option<crate::art::Swing>,
 }
 
@@ -1310,6 +1309,12 @@ impl Game {
             if a.hits(s.flies) && d <= *range && d >= a.min_range && self.buildings[bi].cooldowns[ai] == 0 {
                 self.fire(owner, pos, radius, a, *range, a.damage, t, None);
                 self.buildings[bi].cooldowns[ai] = a.cooldown;
+                self.buildings[bi].last_shot = Some(crate::game::BuildingShot {
+                    tick: self.world.tick,
+                    target: t,
+                    aim: s.pos,
+                    cooldown: a.cooldown,
+                });
             }
         }
         for c in self.buildings[bi].cooldowns.iter_mut() {

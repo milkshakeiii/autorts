@@ -16,8 +16,8 @@
 //! shows each facing's own strike or launch frame on the tick the game lands it.
 //!
 //! The timing comes from the skin sets' manifests (`art/beetles/*.toml` and
-//! `art/dinosaurs/*.toml`, laid out in `design/sprite-format.md`). Buildings have no art
-//! yet, so their attacks land at once, as before.
+//! `art/dinosaurs/*.toml`, laid out in `design/sprite-format.md`). Buildings still hit
+//! immediately. Their client-side shot animations follow the recorded attack.
 //!
 //! **Beams, bursts and pairs** (the dinosaurs': the raptor's eye beam, the ostrich's wing
 //! bursts, the pterosaur's paired eye bolts). *Claude's choices* (2026-12-12):

@@ -31,7 +31,7 @@ import contourpy
 import numpy as np
 from matplotlib.path import Path as MPath
 from PIL import Image
-from scipy.ndimage import (binary_dilation, binary_fill_holes, binary_opening, distance_transform_edt,
+from scipy.ndimage import (binary_dilation, binary_fill_holes, binary_opening, distance_transform_cdt, distance_transform_edt,
                            gaussian_filter, label as components)
 
 import place
@@ -52,7 +52,26 @@ AZIMUTH, ELEVATION = 35.0, 50.0       # the sun: upper left, fairly high
 LOOK = {"pre": dict(ink=(62, 34, 34), shade=(0.64, 0.66, 0.78), foam=(214, 226, 214), shore=0.86, path_clear=True,
                    unblot={}),
         "moon": dict(ink=(30, 34, 50), shade=(0.54, 0.57, 0.70), foam=(226, 236, 246), shore=1.08, path_clear=False,
-                    unblot={"W": 16, "H": 14})}   # light blots no ground layer should have: how far above its median
+                    unblot={"W": 16, "H": 14}),   # light blots no ground layer should have: how far above its median
+        # Henry (2026-12-20): "a muddy, underground one, and an abstract holographic arena one (can still have
+        # shadows, i'm thinking medium-to-light grey with black highlights and straight lines for texture...)".
+        # Their colours here are Claude's, from their paintings.
+        "cave": dict(ink=(38, 26, 18), shade=(0.58, 0.57, 0.64), foam=(124, 112, 80), shore=0.84, path_clear=False,
+                    unblot={"H": (12, -18)}),   # its plateau paintings had bits of cliff face in them
+        # the arena: plateaus and water cut straight, corners at 45 degrees, no wobble; a straight lip along each
+        # top's edge, not stones; a crisp light line round the black pit, no shallows (rim, bands, foam_whole)
+        "arena": dict(ink=(20, 20, 22), shade=(0.60, 0.60, 0.64), foam=(196, 198, 202), shore=1.0, path_clear=False,
+                     unblot={}, straight=True, rim="lip", bands=(0.0, 0.0, 0.0), foam_whole=True,
+                     grain=0.0, face="ruled")}   # no grain on its stairs (it read as concrete); its wall by rule
+# The arena's outlines: the same smoothed outline as every theme's, cut into straight facets that stay within
+# FACET_TOL px of it, so a staircase of tiles is one straight line at its own angle, a round end a few facets, and a
+# feature mirrored on the map comes out mirrored. Tried first (2026-12-20): corners cut at 45 degrees (a diagonal a
+# little steeper than 45 degrees, as canyon's is, jogged a whole tile every few tiles and read as teeth), and the
+# tiles' own outline simplified (which corners stayed hung on where the trace began: canyon's two mirrored pits
+# came out as different shapes, fords' small plateaus as winged ones).
+FACET_TOL = 2.5
+POLY_TOL = 28
+CHAMFER = 6
 WOBBLE = 0.22                          # how far edges wander: about a pixel or two
 NS_STEP = 11                           # a step on a ramp running up or down the screen, px (tread and riser):
                                        # the same as across, so stairs every way look one kind
@@ -85,6 +104,9 @@ def shift(m, dx, dy):
 def face_strip(theme, ov=10, seed=0):
     """One long strip of cliff face, FH rows from the face's top, chained from the paintings' straight faces
     (as read back) with a cut where each meets the next, and back round to the first. Cached."""
+    if LOOK.get(theme, {}).get("face") == "ruled":
+        import panels
+        return panels.wall(fh=FH)
     cache = HERE / "bakes" / "layers" / f"{theme}_face.png"
     if cache.exists():
         return np.array(Image.open(cache).convert("RGB")).astype(np.float32)
@@ -142,20 +164,104 @@ def run_bottoms(sid):
 _smooth = {}
 
 
-def smooth_map(m):
+def chamfered(mask, r=CHAMFER):
+    """mask (tiles, as pixels) with every corner cut at 45 degrees: opened, then closed, by a diamond of
+    radius r (taxicab distances), so an outside corner loses a triangle r px a side and an inside one gains one,
+    and a staircase of whole tiles becomes a straight diagonal."""
+    def erode(a):
+        return distance_transform_cdt(a, metric="taxicab") > r
+
+    def dilate(a):
+        return distance_transform_cdt(~a, metric="taxicab") <= r
+    return erode(dilate(dilate(erode(mask))))
+
+
+def simplified(line, tol):
+    """A closed outline (N, 2) reduced to the fewest corners that keep every point within tol px (Ramer-Douglas-
+    Peucker, from the two points farthest apart)."""
+    pts = line[:-1] if len(line) > 1 and np.allclose(line[0], line[-1]) else line
+    n = len(pts)
+    if n < 4:
+        return pts
+    far = int(np.argmax(((pts - pts[0]) ** 2).sum(1)))
+    keep = np.zeros(n, bool)
+    keep[[0, far]] = True
+    todo = [(0, far), (far, n)]
+    while todo:
+        i, j = todo.pop()
+        idx = np.arange(i + 1, j) % n
+        if not len(idx):
+            continue
+        a, b = pts[i % n], pts[j % n]
+        d = b - a
+        nd = np.hypot(*d)
+        if nd < 1e-9:
+            dist = np.hypot(*(pts[idx] - a).T)
+        else:
+            dist = np.abs(d[0] * (pts[idx, 1] - a[1]) - d[1] * (pts[idx, 0] - a[0])) / nd
+        k = int(np.argmax(dist))
+        if dist[k] > tol:
+            mid = i + 1 + k
+            keep[mid % n] = True
+            todo += [(i, mid), (mid, j)]
+    # the two it started from are corners only by chance: drop any corner its neighbours can do without
+    ks = list(np.nonzero(keep)[0])
+    changed = True
+    while changed and len(ks) > 3:
+        changed = False
+        for q in range(len(ks)):
+            i, j = ks[q - 1], ks[(q + 1) % len(ks)]
+            idx = np.arange(i + 1, j + (n if j <= i else 0)) % n
+            a, d = pts[i], pts[j] - pts[i]
+            nd = np.hypot(*d)
+            if nd < 1e-9:
+                continue
+            if (np.abs(d[0] * (pts[idx, 1] - a[1]) - d[1] * (pts[idx, 0] - a[0])) / nd).max(initial=0) <= tol:
+                del ks[q]
+                changed = True
+                break
+    return pts[ks]
+
+
+def polygonal(mask, tol=POLY_TOL, r=CHAMFER):
+    """mask (tiles, as pixels) as straight-sided polygons (simplified), corners cut at 45 degrees (chamfered)."""
+    from PIL import ImageDraw
+    h, w = mask.shape
+    out = np.zeros((h, w), bool)
+    for line in contourpy.contour_generator(z=np.pad(mask, 1).astype(np.float32)).lines(0.5):
+        pts = simplified(np.asarray(line) - 1.0, tol)
+        if len(pts) < 3:
+            continue
+        im = Image.new("1", (w, h), 0)
+        ImageDraw.Draw(im).polygon([(float(x), float(y)) for x, y in pts], fill=1)
+        out ^= np.array(im)   # even-odd: a hole's outline takes its hole out
+    return chamfered(out, r) if r else out
+
+
+def smooth_map(m, straight=False):
     """The map's plateaus and water, its tile staircases smoothed as view.py smooths them, but with a ramp
-    counting as part of its plateau, so a plateau's edge runs on through where a ramp cuts it."""
-    if m in _smooth:
-        return _smooth[m]
+    counting as part of its plateau, so a plateau's edge runs on through where a ramp cuts it. A stair's
+    landing (landing_tiles) is low ground. straight: cut into straight facets (polygonal)."""
+    key = (m, LANDING["ns"], LANDING["ew"], straight)
+    if key in _smooth:
+        return _smooth[key]
     T = tbn.T
     g = np.array([[ord(c) for c in r] for r in sig.classes(m)], np.uint8)
-    up = np.isin(g, [ord("H"), ord("C"), ord("R")])
+    land = landing_tiles(m)
+    up = np.isin(g, [ord("H"), ord("C"), ord("R")]) & ~land
     f = {}
-    for name, mask in (("up", up), ("low", g == ord("L")), ("water", g == ord("W"))):
+    for name, mask in (("up", up), ("low", (g == ord("L")) | land), ("water", g == ord("W"))):
         f[name] = gaussian_filter(np.repeat(np.repeat(mask, T, 0), T, 1).astype(np.float32), view.SIGMA, mode="nearest")
     raised = (f["up"] >= f["low"]) & (f["up"] >= f["water"])
     water = (f["water"] > f["low"]) & ~raised
-    _smooth[m] = (raised, water)
+    if straight:
+        raised = polygonal(raised, FACET_TOL, 0)
+        water = polygonal(water, FACET_TOL, 0) & ~raised
+    # nothing raised stands on a landing: smoothed, and still more cut into facets, a plateau's edge strays a
+    # pixel or two onto it, and once the stair was cut out of the plateau that sliver stood alone, a thin wall
+    # as high as the plateau whose shadow lay down the whole length of the stair's foot (Henry, 2026-12-20)
+    raised &= ~np.repeat(np.repeat(land, T, 0), T, 1)
+    _smooth[key] = (raised, water)
     return raised, water
 
 
@@ -194,6 +300,52 @@ def ramp_ways(m, box):
     return full[y0:y1, x0:x1], ways
 
 
+# Henry (2026-12-20), of a stair painted running on past its plateau out over the low ground: "these stairs
+# ... look like they should be flat on the bottom half. easiest fix would just to make that a flat "landing"
+# area I think". So a stair comes down only where its ramp has plateau beside it, and the rest of the ramp,
+# out on the low ground, is a landing: low ground, level. Which stairs get one, by the way they run.
+LANDING = {"ns": True, "ew": True}
+
+
+def landing_tiles(m):
+    """The ramp tiles of map m that are a landing: past the last line across the ramp (square to the way it
+    runs down) with plateau top or cliff beside it at either end, out on the low ground. A ramp with no
+    plateau beside any of it is all stair."""
+    g = sig.classes(m)
+    th, tw = len(g), len(g[0])
+    G = np.array([list(r) for r in g])
+    comp, n = components(G == "R")
+    _, ways = ramp_ways(m, (0, 1, 0, 1))
+    up = np.isin(G, ["H", "C"])
+    out = np.zeros((th, tw), bool)
+    for i in range(1, n + 1):
+        dx, dy = ways[i]
+        if not LANDING["ns" if dx == 0 else "ew"]:
+            continue
+        ys, xs = np.nonzero(comp == i)
+        ty0, ty1, tx0, tx1 = ys.min(), ys.max(), xs.min(), xs.max()
+
+        def at(y, x):
+            return 0 <= y < th and 0 <= x < tw and up[y, x]
+
+        if dx == 0:   # lines are rows, from the top end down
+            lines = range(ty0, ty1 + 1) if dy > 0 else range(ty1, ty0 - 1, -1)
+            beside = [at(y, tx0 - 1) or at(y, tx1 + 1) for y in lines]
+        else:
+            lines = range(tx0, tx1 + 1) if dx > 0 else range(tx1, tx0 - 1, -1)
+            beside = [at(ty0 - 1, x) or at(ty1 + 1, x) for x in lines]
+        if not any(beside):
+            continue
+        last = max(k for k, b in enumerate(beside) if b)
+        for k, line in enumerate(lines):
+            if k > last:
+                if dx == 0:
+                    out[line] |= comp[line] == i
+                else:
+                    out[:, line] |= comp[:, line] == i
+    return out
+
+
 def fill(img, bad, seed=5):
     """img with its bad pixels each taking what lies somewhere near it (24 to 140 px off) that isn't bad,
     a patch at a time."""
@@ -227,10 +379,11 @@ def dirt(img, seed=5):
 
 def unblot(img, lift, seed=7):
     """img without its light blots (a shore's dust quilted into the ice, say): wherever it stands, blurred,
-    lift or more above its median brightness, it takes plain ground from near it."""
+    lift or more above its median brightness, it takes plain ground from near it. A negative lift takes out dark
+    blots that far below it instead (a piece of cliff face quilted into a plateau top)."""
     lum = img @ np.array([0.3, 0.59, 0.11], np.float32)
     dev = gaussian_filter(lum, 3) - np.median(lum)
-    bad = binary_dilation(dev > lift, iterations=4)
+    bad = binary_dilation(dev > lift if lift > 0 else dev < lift, iterations=4)
     # filled a little beyond the blot, and joined over a few px, so no copied patch shows its edge
     filled = fill(img, binary_dilation(bad, iterations=5), seed)
     a = np.clip(gaussian_filter(bad.astype(np.float32), 2.5) * 2, 0, 1)
@@ -238,7 +391,7 @@ def unblot(img, lift, seed=7):
     return img * (1 - a[..., None]) + filled * a[..., None]
 
 
-def shapes(m, box, ew=None):
+def shapes(m, box, ew=None, straight=False):
     """The map in box (y0, y1, x0, x1, px) as heights: plateau tops FH px up, low ground and water at 0, each
     ramp sloping from FH at its top to 0 at its foot. Edges wobble a pixel or two, ramps keep their tiles.
     Where ground stands higher than the ground just below it on screen, its bottom px show as a wall (a cliff
@@ -250,17 +403,21 @@ def shapes(m, box, ew=None):
     lab = full[y0:y1, x0:x1]
     h, w = lab.shape
     rc, ways = ramp_ways(m, box)
+    land = np.repeat(np.repeat(landing_tiles(m), tbn.T, 0), tbn.T, 1)[y0:y1, x0:x1]
+    rc = np.where(land, 0, rc)   # a stair's landing is low ground
     ramp = rc > 0
     # a ramp's foot rounded off a little at its corners
-    if ramp.any():
+    if ramp.any() and not straight:
         soft = gaussian_filter(ramp.astype(np.float32), 3) > 0.5
         ramp &= soft | binary_dilation(~(lab == L_) & ~(lab == W_), iterations=2)
-    raised, water = smooth_map(m)
+    raised, water = smooth_map(m, straight)
     raised, water = raised[y0:y1, x0:x1], water[y0:y1, x0:x1]
     nrng = np.random.default_rng(12345)
     noise = gaussian_filter(nrng.standard_normal(full.shape).astype(np.float32), 5)[y0:y1, x0:x1]
     noise /= noise.std() + 1e-6
     noise *= distance_transform_edt(~ramp) > 6   # where a ramp meets its plateau, no wobble
+    if straight:
+        noise[:] = 0
     was = raised
     g = gaussian_filter(raised.astype(np.float32), 2)
     band = np.exp(-((g - 0.5) / 0.3) ** 2)   # only near an edge
@@ -372,7 +529,7 @@ def compose(theme, m, region=None, azimuth=AZIMUTH, elevation=ELEVATION, layers=
     tx0, ty0, tx1, ty1 = region or (0, 0, full[1] // T, full[0] // T)
     box = (ty0 * T, ty1 * T, tx0 * T, tx1 * T)
     ew = ew or EW
-    s = shapes(m, box, ew)
+    s = shapes(m, box, ew, straight=LOOK[theme].get("straight", False))
     if stash is not None:
         stash["shapes"] = s
     top, face, ramp, rface, water, low = s["top"], s["face"], s["ramp"], s["rface"], s["water"], s["low"]
@@ -386,7 +543,9 @@ def compose(theme, m, region=None, azimuth=AZIMUTH, elevation=ELEVATION, layers=
 
     def layer_(c):
         a = layer(c)
-        return unblot(a, look["unblot"][c]) if c in look["unblot"] else a
+        for lift in np.atleast_1d(look["unblot"].get(c, [])):
+            a = unblot(a, float(lift))
+        return a
 
     lowimg, topimg = layer_("L"), layer_("H")
     h, w = top.shape
@@ -401,12 +560,14 @@ def compose(theme, m, region=None, azimuth=AZIMUTH, elevation=ELEVATION, layers=
         nrng = np.random.default_rng(777)
         wob = gaussian_filter(nrng.standard_normal((h, w)).astype(np.float32), 3)
         wob /= wob.std() + 1e-6
+        if look.get("straight"):
+            wob[:] = 0   # the arena's pit: an even edge
         dw = distance_transform_edt(water) + 1.2 * wob
         # shallows: the water over sand, in three bands, lightest at the edge
         sand = np.median(lowimg.reshape(-1, 3), 0) * 1.25
-        mix = np.select([dw < 2.2, dw < 6, dw < 12], [0.50, 0.34, 0.16], 0.0)[..., None]
+        mix = np.select([dw < 2.2, dw < 6, dw < 12], list(look.get("bands", (0.50, 0.34, 0.16))), 0.0)[..., None]
         wat = wimg * (1 - mix) + (0.5 * wimg + 0.5 * sand) * mix * 1.15
-        foam = water & (dw < 2.2) & (wob > -0.6)
+        foam = water & (dw < 2.2) & ((wob > -0.6) | look.get("foam_whole", False))
         wat[foam] = wat[foam] * 0.3 + np.array(look["foam"], np.float32) * 0.7
         img[water] = wat[water]
         damp = low & ~water & (distance_transform_edt(~water) <= 3)
@@ -436,7 +597,7 @@ def compose(theme, m, region=None, azimuth=AZIMUTH, elevation=ELEVATION, layers=
         rimg[on] = 0.55 * mean[key[on]] + 0.45 * rimg[on]
         tone = np.random.default_rng(17).uniform(0.96, 1.04, 4096).astype(np.float32)
         rimg[on] *= tone[(tr[on] * 7 + s["ramps"][on] * 131) % 4096][:, None]
-        rimg += gaussian_filter(grng.standard_normal((h, w)).astype(np.float32), 0.6)[..., None] * 3.0
+        rimg += gaussian_filter(grng.standard_normal((h, w)).astype(np.float32), 0.6)[..., None] * look.get("grain", 3.0)
         stair_stone = rimg.copy()                     # unlit, for the risers that face the camera
         along = np.zeros((h, w), np.float32)
         tilt = np.zeros((h, w), np.float32)
@@ -580,6 +741,7 @@ def compose(theme, m, region=None, azimuth=AZIMUTH, elevation=ELEVATION, layers=
     detail = (lum - gaussian_filter(lum, 3)) / 255.0
     stone = np.zeros((h, w), np.int32)
     sid = 0
+    lip = look.get("rim") == "lip"
     edges = [(top, line) for line in contourpy.contour_generator(z=gaussian_filter(top.astype(np.float32), 0.8)).lines(0.5)]
     if ramp.any() and ew not in ("steps", "both"):   # a smooth ramp's edges too, as far down it as they drop
                                                        # 6 px or more (on steps a stone would sit astride a corner)
@@ -607,7 +769,7 @@ def compose(theme, m, region=None, azimuth=AZIMUTH, elevation=ELEVATION, layers=
         lrng = np.random.default_rng(int((px[0] + box[2]) * 7919 + (py[0] + box[0]) * 104729) % (2 ** 31))
         k = 0
         while k < len(sp):
-            wd = int(lrng.integers(9, 18))
+            wd = int(lrng.integers(9, 18)) if not lip else int(lrng.integers(24, 41))
             j = np.arange(k, min(k + wd, len(sp)))
             k += wd
             if len(j) < 3 or not keep[j].all():
@@ -617,6 +779,8 @@ def compose(theme, m, region=None, azimuth=AZIMUTH, elevation=ELEVATION, layers=
             prof = np.sqrt(np.clip(1 - (2 * t ** lrng.uniform(0.7, 1.4) - 1) ** 2, 0, 1))
             bulge = (lrng.uniform(0.3, 1.0) if on_face else lrng.uniform(0.8, 2.2)) * prof
             depth = lrng.uniform(5.0, 8.5) * np.maximum(prof, 0.3) ** 0.6
+            if lip:   # the arena's: a straight even strip
+                bulge, depth = np.full(len(j), 0.5), np.full(len(j), 4.5)
             outer = np.stack([px[j] - nx[j] * bulge, py[j] - ny[j] * bulge], 1)
             inner = np.stack([px[j] + nx[j] * depth, py[j] + ny[j] * depth], 1)[::-1]
             poly = np.concatenate([outer, inner])
@@ -629,7 +793,10 @@ def compose(theme, m, region=None, azimuth=AZIMUTH, elevation=ELEVATION, layers=
             yy_, xx_ = yy_[ok], xx_[ok]
             sid += 1
             stone[yy_, xx_] = sid
-            img[yy_, xx_] = np.clip(rock * lrng.uniform(0.90, 1.06) * (1 + 1.4 * detail[yy_, xx_, None]), 0, 255)
+            if lip:
+                img[yy_, xx_] = np.clip(rock * 1.10, 0, 255)
+            else:
+                img[yy_, xx_] = np.clip(rock * lrng.uniform(0.90, 1.06) * (1 + 1.4 * detail[yy_, xx_, None]), 0, 255)
     if ew in ("steps", "both") and s["rampall"].any():
         # flat rocks lining a stair: one along each tread at its back, and at its front where a side
         # wall drops under it (where a plateau stands in front, its own rim stones do)

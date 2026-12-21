@@ -126,11 +126,51 @@ def make_key(m, x0, y0, variant):
     return im.convert("RGB"), cast, boxes
 
 
+# Henry (2026-12-20): "i'm looking for two more tilesets: a muddy, underground one, and an abstract holographic
+# arena one (can still have shadows, i'm thinking medium-to-light grey with black highlights and straight lines
+# for texture. geometric shapes for decorations.)". Each: what it is, then what plain ground may show, in place
+# of tbn.NO_DECOR; and words of the legend to change. The water's look in each is Claude's.
+MORE_THEMES = {
+    "cave": dict(
+        what=("a muddy underground cavern: the low ground wet dark-brown mud, churned and rutted, with shallow "
+              "puddles, footprints and drag marks; the raised ground a shelf of packed grey-brown clay and stone, "
+              "drier and lighter than the mud below; the cliffs layered earth and dark rock with thin roots "
+              "poking out and wet mud streaking down them; the water a still, murky underground pool of dark "
+              "brown-green water with a slick of mud at its edge. The light is dim and earthy, but the low "
+              "ground, the shelf and the pool are clearly different shades. "),
+        surface=("No decorations: no mushrooms, roots, bones, rocks, boulders, crystals or wreckage lying on the "
+                 "ground. Only the ground's own surface: its mud, ruts, footprints, cracks, wet sheen, small "
+                 "pebbles. "),
+        words={}),
+    "arena": dict(
+        what=("an abstract holographic training arena, a simulation space: the low ground a flat medium-grey "
+              "floor whose only texture is straight lines: thin black lines making a loose grid of panels of "
+              "different sizes, seams and inset grooves, some panels a shade lighter or darker; the raised "
+              "platforms a lighter grey with the same straight-line texture, their edges straight lines with "
+              "clean bevelled corners; the cliff faces flat upright grey walls ruled with straight black lines; "
+              "the ramps a flight of straight grey steps; the water a sunken pit of glossy black liquid with "
+              "straight streaks of light reflected in it. Medium to light greys with black lines and black "
+              "accents, almost no other colour. Shadows are clean and dark grey. "),
+        surface=("No decorations: no shapes, blocks, pillars or objects on the floor. Only the floor's own "
+                 "surface: its panels and straight lines. "),
+        words={"rock cliff face": "wall face", "a crisp rocky lip": "a crisp straight edge",
+               "natural irregular edges": "straight edges"}),
+}
+
+
 def prompt(theme, variant):
+    if theme in MORE_THEMES:
+        t = MORE_THEMES[theme]
+        legend, tail = LEGEND[variant], TAIL
+        for a, b in t["words"].items():
+            legend, tail = legend.replace(a, b), tail.replace(a, b)
+        what, surface = t["what"], t["surface"]
+    else:
+        legend, tail, what, surface = LEGEND[variant], TAIL, round2.THEMES[theme], tbn.NO_DECOR
     return ("Image 1 is a layout key for one screen of a 2D real-time strategy game map, seen from above at a slight "
             "angle with south at the bottom. Two of the game's creatures stand on it, drawn at the game's real pixel "
-            "size. In the key, " + LEGEND[variant] + TAIL + "Paint the finished game terrain as " +
-            round2.THEMES[theme] + tbn.NO_DECOR + round2.STYLE + "Keep the creatures exactly as they are, where "
+            "size. In the key, " + legend + tail + "Paint the finished game terrain as " +
+            what + surface + round2.STYLE + "Keep the creatures exactly as they are, where "
             "they are, unchanged. No other units, no buildings, text, labels, interface or frame.")
 
 

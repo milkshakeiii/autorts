@@ -1,8 +1,8 @@
 # Terrain: how the maps are drawn
 
-Henry's brief and his first decisions are in [`art.md`](art.md#terrain-henry-2026-12-15). Every round, what he said of it, and Claude's measures are in [`../art-tests/terrain/PLAN.md`](../art-tests/terrain/PLAN.md). This page is the method as it stands (2026-12-17).
+Henry's brief and his first decisions are in [`art.md`](art.md#terrain-henry-2026-12-15). Every round, what he said of it, and Claude's measures are in [`../art-tests/terrain/PLAN.md`](../art-tests/terrain/PLAN.md). This page is the method as it stands (2026-12-20).
 
-**Built so far:** eight layouts, each in both themes (moon and prehistoric). Seven are the game's maps: back-door, canyon, causeways, demo, fords, mesa and two-fronts. The eighth, shapes, is the builder's test map of cliff, stair and water shapes. Results: [`previews/{moon,pre}_rules_*.png`](../art-tests/terrain/previews/). The game draws its maps with them ([below](#in-the-game-2026-12-17)).
+**Built so far:** eight layouts, each in four themes: moon, prehistoric, and since 2026-12-20 cave and arena ([below](#the-cave-and-the-arena-2026-12-20)). Seven are the game's maps: back-door, canyon, causeways, demo, fords, mesa and two-fronts. The eighth, shapes, is the builder's test map of cliff, stair and water shapes. Results: [`previews/{moon,pre,cave,arena}_rules_*.png`](../art-tests/terrain/previews/). The game draws its maps in all four ([below](#in-the-game-2026-12-17)).
 
 **Not yet:**
 - energy nodes and buildings drawn to match: the game still shows them as blocks;
@@ -24,7 +24,7 @@ All in `art-tests/terrain`. The Nano Banana calls go through [`../art-tests/nano
 |---|---|---|---|
 | 1. Paint | `python view.py sources THEME b N` | `raw/viewb_THEME_*`: N windows of the maps, each painted from a 480×270 key of the map as the camera sees it, with units on it for scale | N calls (30 moon, 46 prehistoric) |
 | 2. Read back | `python readback.py THEME` | `raw/read_viewb_*`: each painting recoloured into a flat key, the painting's own edges | N calls |
-| 3. Ground | `python rules/ground.py THEME MAP` | `bakes/layers/THEME_MAP_{L,H,W}.png`: low ground, plateau top and water, each quilted over the whole map with no edges (about 3 min a map). The cliff-face strip `bakes/layers/THEME_face.png` is cut from the paintings' straight faces the first time a map is built | none |
+| 3. Ground | `python rules/ground.py THEME MAP` | `bakes/layers/THEME_MAP_{L,H,W}.png`: low ground, plateau top and water, each quilted over the whole map with no edges (about 3 min a map). The arena's are all drawn by rule instead (`rules/panels.py`). The cliff-face strip `bakes/layers/THEME_face.png` is cut from the paintings' straight faces the first time a map is built (the arena's wall is drawn by rule too) | none |
 | 4. Build | `python rules/build.py THEME MAP --props=none` | `bakes/rules/THEME_MAP_bare.png`, the map without props, cut to 48 colours, and `THEME_MAP_ground.png`, where a prop may stand | none |
 | 5. Props | `python rules/nbprops.py THEME MAP --win=1024` | `bakes/rules/THEME_MAP_nb_w1024.png`, the finished map | 13 to 20 calls a map |
 
@@ -37,11 +37,17 @@ All in `art-tests/terrain`. The Nano Banana calls go through [`../art-tests/nano
 - **Heights.**
   - Plateau tops stand FH = 36 px up. Low ground and water are at 0. A stair runs between them.
   - Wherever ground stands higher than the ground just below it on screen, its bottom pixels show as a wall as tall as the difference. That one rule gives cliff faces, a stair's side walls and each step's riser.
-- **Edges.** Each plateau keeps its tiles' shape, smoothed. Every edge wobbles by a pixel or two, the same way wherever it's built.
+- **Edges.** Each plateau keeps its tiles' shape, smoothed. Every edge wobbles by a pixel or two, the same way wherever it's built. In the arena the smoothed outline is cut into straight facets instead, none more than 2.5 px off it, with no wobble (`polygonal`).
+  - Two other ways were tried for the arena first. Cutting each corner at 45°: a diagonal a little steeper than 45°, as canyon's is, jogged a whole tile every few tiles and read as teeth. Simplifying the tiles' own outline: which corners stayed hung on where the trace began, so canyon's two mirrored pits came out different.
 - **Cliff faces.** The face strip is mapped along each face, its columns upright. Each column is shaded by how far it turns from the sun.
 - **Rim stones** line every edge of every plateau top, except where a stair comes up. One outline runs round it all, and along the top of every wall.
 - **Stairs.** They look like one kind whichever way they run. Henry: stairs that differed by direction looked "distractingly different".
   - Steps are 11 px apart, square to the way the stair runs.
+  - **Short stairs with a landing** (`landing_tiles`, Henry 2026-12-20). A stair comes down only along the lines across it that have plateau top or cliff beside them, counted from its top. The lines past those are a landing: low ground, level with the foot. A stair with plateau beside none of its lines is stair all the way.
+    - Henry, on the arena's first painting: the long stairs "look like they should be flat on the bottom half". Shown all four directions in moon and prehistoric, short and long, side by side: "let's switch to the short stairs, i think they might look slightly better overall".
+    - 33 of the 34 stairs on the eight layouts ran 1 to 3 tiles past their plateau.
+    - Nothing raised stands on a landing. Smoothed, or cut into facets, a plateau's edge strayed a pixel or two onto it, and once the stair was cut out of the plateau that sliver stood alone: a thin wall whose shadow lay down the stair's whole foot (Henry caught it on the arena).
+    - Units' shadows in the game follow the same rule (`Ground::stair` in `shadows.rs`): on all seven maps they land on the same tiles.
   - **Which way a stair runs** (`ramp_ways`): down from the side with plateau top beside it to the side with low ground beside it, the way units walk it. Cliff tiles count as neither. A ramp that could run two ways stops the build: nothing is picked by compass.
     - Until 2026-12-17 it ran away from the side with the most raised ground, cliff tiles counted, and a tie went to the first side looked at. Back-door's north-west ramp has plateau to its north and west and its low ground to the east; it was drawn running south. It and one ramp of the shapes map are the only two that changed.
     - The game's unit shadows find each ramp tile's slope their own way (`shadows.rs`); on every ramp tile of the seven maps the two agree.
@@ -54,13 +60,13 @@ All in `art-tests/terrain`. The Nano Banana calls go through [`../art-tests/nano
   - **Going down toward the camera:** each riser is the stairs' own stone in shade, not cliff rock, with the step's edge above it lit.
   - **Going down away from the camera:** only each step's edge, lit. No dark lines: a dark line under a step reads as a riser facing the camera, so the stairs read as climbing away. That was Henry's catch.
 - **Water.**
-  - The water's texture is lighter in three bands toward the shore, with a broken foam line at the edge.
+  - The water's texture is lighter in three bands toward the shore, with a broken foam line at the edge. The arena's pits have no bands and an unbroken line.
   - The land beside it is darker on prehistoric earth (damp) and lighter on the moon.
 - **Shadows.** Rays from one sun, up and to the left of the screen: 35° below the screen's x axis, 50° up. They fall on anything lower, stairs and water included.
-- **Each theme's look** (`LOOK`): ink colour, shadow tint, foam colour, the shore's shade, whether stairs need grass cleared, and which texture layers get cleaned of light blots.
+- **Each theme's look** (`LOOK`): ink colour, shadow tint, foam colour, the shore's shade, whether stairs need grass cleared, and which texture layers get cleaned of blots. The arena's also sets straight edges, a smooth lip for its rim, and its water.
 - **Cleaning painted textures.**
   - `dirt`: prehistoric stairs lose their grass.
-  - `unblot`: on the moon, light blots in the ice and the plateau tops (shore dust quilted in from the paintings) are covered with the same ground from 24–140 px away.
+  - `unblot`: on the moon, light blots in the ice and the plateau tops (shore dust quilted in from the paintings) are covered with the same ground from 24–140 px away. A negative lift does the same for dark blots: the cave's plateau tops had bits of cliff face in them.
 
 ## Props (`rules/nbprops.py`)
 
@@ -81,7 +87,9 @@ Henry (2026-12-17): "take off all the props and tell nanobanana to place props t
   - only from the window it belongs to: each spot belongs to the window whose middle is nearest, so where windows overlap the props aren't twice as thick.
 - **Colours.** The terrain stays exactly the bare map's 48 colours. The props get 16 of their own, so violet crystals and rust keep their colour.
 
-The outputs are kept in `raw/props/`. Running a map again reuses them, so the size cap or the ground mask can be changed with no new calls. A new prompt needs a new `ASK` name, which is part of each window's file name.
+The outputs are kept in `raw/props/`. Running a map again reuses them, so the size cap or the ground mask can be changed with no new calls. A new prompt needs a new `ASK` name, which is part of each window's file name (a theme can have its own, `WORLD[theme]["ask"]`: the arena asked afresh once its floor turned to hexagons, because props laid on the old panels brought bits of their seams with them).
+
+A saved output is read against the window as it was sent then (its `_in.png`), not the bare map as it is now. So a change to the ground since (the landings) is never taken for a prop, and the props are laid on the new ground.
 
 [`previews/props_nb_with_units.png`](../art-tests/terrain/previews/props_nb_with_units.png) stands the game's units among the props, for size.
 
@@ -89,19 +97,19 @@ The outputs are kept in `raw/props/`. Running a map again reuses them, so the si
 
 Henry: "we should get the full terrain art working in the gmae". How it is wired is *Claude's*, for him to change.
 
-- **The pictures.** `export.py` writes each finished bake as an 8-bit indexed PNG, a pixel to a world pixel, its palette the map's own 64 colours. No pixel is changed. It is the same file as the map's preview, so git keeps one copy. All 14 are built into the program (`crates/client/src/map_art.rs`), 2.7 to 5.8 MB each and 56 MB together: the program grew from 14 MB to 70 MB.
+- **The pictures.** `export.py` writes each finished bake as an 8-bit indexed PNG, a pixel to a world pixel, its palette the map's own 64 colours. No pixel is changed. It is the same file as the map's preview, so git keeps one copy. All 28 are built into the program (`crates/client/src/map_art.rs`): the moon's, the prehistoric and the cave's 2.6 to 6.5 MB each, the arena's 0.2 to 0.3 MB (its flat greys pack small); 90 MB together. The program grew from 14 MB to 70 MB with the first two tilesets, and to 108 MB with the cave and the arena (2026-12-20, Henry: "Add both").
 - **Colours.** The shared 256 are full: the game's own 96 and the sprites' 160. So a map's 64 colours are kept beside them, not among them. A screen pixel that shows the map holds one palette entry, `GROUND`, and a second plane of the frame buffer says which of the picture's colours it is (`present.rs`, `palette.rs`).
   - **This goes past "one shared 256-color palette"** ([`design.md`](design.md)): a screen can now show the 256, the map's 64, and those 64 in shade and under fog. **Henry kept it** (2026-12-17: "Keep as is"), after asking "what would it look like if we unified the colors to keep a strict 256?"
   - **What a strict 256 would look like** was mocked up for him from the game's own frames, re-coloured outside the game: [`strict_256_shadows.png`](../art-tests/terrain/previews/strict_256_shadows.png), [`strict_256_fog.png`](../art-tests/terrain/previews/strict_256_fog.png) (now; strict; strict with 16 entries set aside for shadow and fog). What it found, should the question come back:
     - The map's 64 fit without touching the units. A match on art draws with about 40 of the game's own 96 (seven frames used 20; the rest are the flat tiles' colours and the army builder's), and the sprites' 160 hold 153 different colours. So the sunlit map and the units come out pixel for pixel as now. A frame shows 120 to 140 colours at a time.
     - Shadows and fog are what change: they take the nearest of the 256. Shadows are off by ΔE 4 to 5 on average (grass in shadow turns brown on the prehistoric). Fog falls from 64 colours to about 13: the prehistoric loses its grass, the moon picks up brown specks from the units' colours.
     - With 16 entries set aside for shadow and fog, the sprites' colours merged from 153 to 136 to make room (the largest merge ΔE 4.9), both come within ΔE 0.2 to 1.6 on average.
-- **Shadows.** A unit's shadow on the map is the map's own colour times the tileset's shadow tint, the tint the picture's cliffs cast (`GROUND_SHADE`): moon ×(0.54, 0.57, 0.70), prehistoric ×(0.64, 0.66, 0.78).
+- **Shadows.** On the pictures a stair's landing is level low ground, as drawn ([above](#the-rules-rulesbuildpy)); on the flat tiles every ramp tile still slopes. A unit's shadow on the map is the map's own colour times the tileset's shadow tint, the tint the picture's cliffs cast (`GROUND_SHADE`): moon ×(0.54, 0.57, 0.70), prehistoric ×(0.64, 0.66, 0.78), cave ×(0.58, 0.57, 0.64), arena ×(0.60, 0.60, 0.64).
   - The nearest of the map's 64 colours was measured first: on plateau tops it was off by ΔE 7 to 9, so the dimmed colour itself is shown.
   - Heights follow the tiles: a plateau top is 36 px up (`FH`), and a cliff tile counts as plateau top unless low ground lies straight south of it, which is where the picture draws a face.
   - A shadow that falls inside a cliff's painted shadow darkens it twice.
   - **A matter patch casts one too** (Henry, 2026-12-17: "resource patches could use the same shadow as the units"). It is the units' cast, made from the patch's one picture as if a unit of that outline stood on the tile (`Shadows::draw_standing`): the same sun, the same tint, the same drop over a plateau's edge. It reaches about 10 px past the picture's right side and 9 px below its foot, and stays with the ground a player remembers.
-- **Which tileset.** Each map has its own (*Claude's picks*): demo, mesa, fords and canyon prehistoric; back-door, two-fronts and causeways moon. The start screen's TERRAIN row, or `--terrain own|moon|prehistoric|plain`, puts every map in one tileset, or back on the flat tiles.
+- **Which tileset.** Each map has its own (*Claude's picks*): demo, mesa, fords and canyon prehistoric; causeways moon; since 2026-12-20 back-door the cave (its way in round the side, like a tunnel's) and two-fronts the arena (the most even). The start screen's TERRAIN row, or `--terrain own|moon|prehistoric|cave|arena|plain`, puts every map in one tileset, or back on the flat tiles.
 - **Over the picture:**
   - a matter patch is the sprites' crystal outcrop (`patch`), one on each matter tile, over the shadow it casts, greyed once it has run dry;
   - energy nodes and buildings are still blocks;
@@ -114,6 +122,23 @@ Henry: "we should get the full terrain art working in the gmae". How it is wired
   - [`in_game_demo_moon.png`](../art-tests/terrain/previews/in_game_demo_moon.png), [`in_game_mesa.png`](../art-tests/terrain/previews/in_game_mesa.png): matches;
   - [`in_game_fog.png`](../art-tests/terrain/previews/in_game_fog.png): a player's fog.
 - **Tests:** `map_art.rs` (every map has both pictures, each its map's size in 64 colours; the view is the picture's pixels), `a_match_is_drawn_on_its_maps_art` in `unit_art_tests.rs`, a patch's shadow in `shadows.rs`, and the start screen's row in `play.rs`.
+
+## The cave and the arena (2026-12-20)
+
+Henry: "a muddy, underground one, and an abstract holographic arena one (can still have shadows, i'm thinking medium-to-light grey with black highlights and straight lines for texture. geometric shapes for decorations.)". The test paintings: "both look good".
+
+- **Paintings.** Same steps as the first two themes, 30 windows each. The prompts (`MORE_THEMES` in `view.py`) say what each place is and swap the words the old prompt used for natural ground: the arena has "wall face", "straight edges".
+- **Cave.** Wet dark-brown mud, pale packed-clay shelves, layered earth-and-rock cliffs, murky brown-green pools. Everything else as the first two themes. Props: rocks, pale and glowing mushrooms, roots, bones, puddles, slabs.
+- **Arena.**
+  - **Everything is drawn by rule** (`rules/panels.py`), with only the greys measured from the paintings (floor round 128, platform tops round 174, lines round 66 and 104). Henry asked for it "less like stone/concrete and more like a holographic arena", and picked hexagons from seven patterns shown him (2026-12-20: "F: hexagons"):
+    - **floor and platform tops:** flat-topped hexagons 36 px across in one flat grey, a 1 px dark line between them, every third one a shade lighter (`LAYOUT = "hex"`);
+    - **wall face:** flat grey, two grooves each with a lit edge under it, a seam every tile, the foot a little darker (`wall`);
+    - **pits:** glossy near-black, the tile grid faint under the surface, straight streaks of light at 45° (`pit`);
+    - **stairs:** no grain (`LOOK["arena"]["grain"]`).
+  - **What was tried first** ([`../art-tests/terrain/PLAN.md`](../art-tests/terrain/PLAN.md)): quilting the paintings broke the panel lines and brought in pieces of stairs; panels of mixed sizes and shades, as painted, read as "natural stone tiling"; the other regular layouts and patterns are still in `panels.py` (`grid`, `plates`, `rows`, `graph`, `holo`, `octo`; the paintings' own way is `bsp`).
+  - Straight-faceted edges, a lip for a rim, no bands in the water ([above](#the-rules-rulesbuildpy)).
+  - Props: small cubes, pyramids, hexagonal blocks, rings and half-sunk balls, and flat markings drawn on the floor. Asked afresh on the hexagons (`ask="hex"`): the windows saved from the panels brought their panel lines with them.
+- **In the game** since 2026-12-20 (Henry: "Add both"), as the first two are ([above](#in-the-game-2026-12-17)): back-door is in the cave and two-fronts in the arena by default.
 
 ## What's in git
 
@@ -131,6 +156,6 @@ Henry: "we should get the full terrain art working in the gmae". How it is wired
 - **Rim stones** barely show against the moon's dark plateau tops after the colour cut.
 - **In the game** ([above](#in-the-game-2026-12-17)), for Henry to say:
   - each map's own tileset;
-  - the program's size: 70 MB with all 14 pictures built in. Each map in its own tileset only would be about 43 MB.
+  - the program's size: 108 MB with all 28 pictures built in. Each map in its own tileset only would be about 40 MB.
 - **Units walk by tiles**, and the pictures smooth a plateau's outline and slide east-west stairs down by up to 36 px at the foot. In the pictures so far units stand right on both; a unit's shadow steps up or down at the tile's line, not at the drawn rim.
 - **A run-dry matter patch** comes out near black: the sprites' colours have no mid greys for it.

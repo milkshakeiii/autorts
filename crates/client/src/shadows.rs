@@ -413,7 +413,7 @@ impl Ground {
                 tiles.push(match map.tile(x as usize, y as usize) {
                     Tile::Cliff if top => Surface::Flat(RISE),
                     Tile::Cliff => Surface::Cliff,
-                    Tile::Ramp => Self::ramp(map, x, y),
+                    Tile::Ramp => Self::ramp(map, x, y, on_art),
                     _ => Surface::Flat(heights[(y * w + x) as usize] as i32 * RISE / 2),
                 });
             }
@@ -421,7 +421,7 @@ impl Ground {
         Self { tiles, w, h }
     }
 
-    fn ramp(map: &Map, x: i32, y: i32) -> Surface {
+    fn ramp(map: &Map, x: i32, y: i32, on_art: bool) -> Surface {
         for vertical in [false, true] {
             let tile = |i: i32| {
                 let (tx, ty) = if vertical { (x, i) } else { (i, y) };
@@ -437,12 +437,50 @@ impl Ground {
             while tile(b + 1) == Some(Tile::Ramp) { b += 1; }
             let high = |i| tile(i) == Some(Tile::High);
             if high(a - 1) != high(b + 1) {
-                return Surface::Ramp {
-                    vertical, start: a * TILE_PX, length: (b - a + 1) * TILE_PX - 1, up: high(b + 1),
-                };
+                let up = high(b + 1);
+                if on_art {
+                    if let Some((s, e)) = Self::stair(map, x, y, vertical, a, b, up) {
+                        let at = if vertical { y } else { x };
+                        if at < s || at > e {
+                            return Surface::Flat(0);
+                        }
+                        (a, b) = (s, e);
+                    }
+                }
+                return Surface::Ramp { vertical, start: a * TILE_PX, length: (b - a + 1) * TILE_PX - 1, up };
             }
         }
         Surface::Flat(RISE / 2)
+    }
+
+    /// The art's stairs have landings (art-tests/terrain/rules/build.py, `landing_tiles`; Henry,
+    /// 2026-12-20): a stair comes down only along the lines across its ramp with plateau or cliff
+    /// beside them, from its high end, and the lines past those are low ground, level. The ramp
+    /// tile (x, y) runs along the screen's y if `vertical`, over lines a..=b, its high end past b if
+    /// `up`. Returns the stair's lines, or None if no line has plateau beside it (all stair).
+    fn stair(map: &Map, x: i32, y: i32, vertical: bool, a: i32, b: i32, up: bool) -> Option<(i32, i32)> {
+        let at = |tx: i32, ty: i32| {
+            if (0..map.width() as i32).contains(&tx) && (0..map.height() as i32).contains(&ty) {
+                Some(map.tile(tx as usize, ty as usize))
+            } else {
+                None
+            }
+        };
+        // across the ramp, from this tile: its first and last ramp tiles
+        let across = |i: i32| if vertical { at(i, y) } else { at(x, i) };
+        let mut c0 = if vertical { x } else { y };
+        let mut c1 = c0;
+        while across(c0 - 1) == Some(Tile::Ramp) { c0 -= 1; }
+        while across(c1 + 1) == Some(Tile::Ramp) { c1 += 1; }
+        let raised = |t: Option<Tile>| matches!(t, Some(Tile::High | Tile::Cliff));
+        let beside = |i: i32| {
+            if vertical { raised(at(c0 - 1, i)) || raised(at(c1 + 1, i)) } else { raised(at(i, c0 - 1)) || raised(at(i, c1 + 1)) }
+        };
+        if up {
+            (a..=b).find(|&i| beside(i)).map(|s| (s, b))
+        } else {
+            (a..=b).rev().find(|&i| beside(i)).map(|e| (a, e))
+        }
     }
 
     fn tile(&self, tx: i32, ty: i32) -> Surface {
@@ -585,6 +623,28 @@ mod tests {
                 assert_eq!(c, SHADE[palette::RAMP as usize]);
             }
         }
+    }
+
+    #[test]
+    fn on_the_art_a_stair_comes_down_beside_its_plateau_and_lands_past_it() {
+        // Down north: the ramp's row beside the plateau is the stair, the row past it out on the low
+        // ground is its landing.
+        let map = Map::parse(".....\n.///.\n'///'\n'''''").unwrap();
+        let art = Ground::new(&map, true);
+        assert_eq!(art.height(80, 48, false), 0);
+        assert_eq!((art.height(80, 64, false), art.height(80, 95, false)), (0, RISE));
+        assert_eq!(art.height(80, 110, false), RISE);
+        // Drawn without the art, the slope runs the whole ramp as before.
+        let flat = Ground::new(&map, false);
+        assert!(flat.height(80, 48, false) > 0 && flat.height(80, 64, false) < RISE);
+
+        // Down east: the column beside the plateau to the north and south is the stair.
+        let map = Map::parse("''...\n'//..\n''...").unwrap();
+        let art = Ground::new(&map, true);
+        assert_eq!((art.height(32, 48, false), art.height(63, 48, false)), (RISE, 0));
+        assert_eq!(art.height(80, 48, false), 0);
+        let flat = Ground::new(&map, false);
+        assert!(flat.height(64, 48, false) > 0);
     }
 
     #[test]

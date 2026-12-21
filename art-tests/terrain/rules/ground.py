@@ -21,7 +21,19 @@ def layer_path(theme, m, c):
     return HERE / "bakes" / "layers" / f"{theme}_{m}_{c}.png"
 
 
+# classes drawn by rule (rules/panels.py), not quilted: the arena's panel seams broke where quilted pieces met,
+# and its quilted pits brought in odd box shapes from the paintings
+RULED = {"arena": "LHW"}
+
+
 def build(theme, m, classes="LHW", lib=None):
+    ruled = [c for c in classes if c in RULED.get(theme, "")]
+    if ruled:
+        import panels
+        panels.build(theme, m, "".join(ruled))
+        classes = "".join(c for c in classes if c not in ruled)
+        if not classes:
+            return
     lib = lib or tbn.Library(theme)
     shape = view.view_labels(m).shape
     for i, c in enumerate(classes):

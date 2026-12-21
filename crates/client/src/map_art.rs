@@ -20,20 +20,25 @@ use crate::present::{FB_W, Framebuffer};
 use crate::view::{Camera, VIEW_H, VIEW_W};
 
 /// A tileset: Henry's first two (2026-12-15), "a scifi moonlike tileset and a prehistoric
-/// earth one for starters".
+/// earth one for starters", and two more (2026-12-20), "a muddy, underground one, and an
+/// abstract holographic arena one".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Theme {
     Moon,
     Prehistoric,
+    Cave,
+    Arena,
 }
 
 impl Theme {
-    pub const ALL: [Theme; 2] = [Theme::Moon, Theme::Prehistoric];
+    pub const ALL: [Theme; 4] = [Theme::Moon, Theme::Prehistoric, Theme::Cave, Theme::Arena];
 
     pub fn name(self) -> &'static str {
         match self {
             Theme::Moon => "moon",
             Theme::Prehistoric => "prehistoric",
+            Theme::Cave => "cave",
+            Theme::Arena => "arena",
         }
     }
 
@@ -43,6 +48,8 @@ impl Theme {
         match self {
             Theme::Moon => [0.54, 0.57, 0.70],
             Theme::Prehistoric => [0.64, 0.66, 0.78],
+            Theme::Cave => [0.58, 0.57, 0.64],
+            Theme::Arena => [0.60, 0.60, 0.64],
         }
     }
 }
@@ -58,7 +65,14 @@ pub enum Look {
 }
 
 impl Look {
-    pub const ALL: [Look; 4] = [Look::Own, Look::All(Theme::Moon), Look::All(Theme::Prehistoric), Look::Plain];
+    pub const ALL: [Look; 6] = [
+        Look::Own,
+        Look::All(Theme::Moon),
+        Look::All(Theme::Prehistoric),
+        Look::All(Theme::Cave),
+        Look::All(Theme::Arena),
+        Look::Plain,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -87,11 +101,13 @@ pub fn look() -> Look {
 }
 
 /// Each map's own tileset. *Claude's picks*, for Henry to change: the red canyon and
-/// mesa and the two maps with open water prehistoric, the rest on the moon.
+/// mesa and the two maps with open water prehistoric; back-door, its way in round the
+/// side like a tunnel's, in the cave; two-fronts, the most even, in the arena; causeways
+/// on the moon.
 const OWN: &[(&str, Theme)] = &[
     ("demo", Theme::Prehistoric),
-    ("back-door", Theme::Moon),
-    ("two-fronts", Theme::Moon),
+    ("back-door", Theme::Cave),
+    ("two-fronts", Theme::Arena),
     ("mesa", Theme::Prehistoric),
     ("fords", Theme::Prehistoric),
     ("canyon", Theme::Prehistoric),
@@ -108,18 +124,32 @@ macro_rules! picture {
 const PICTURES: &[(&str, Theme, &[u8])] = &[
     picture!("demo", Theme::Moon, "demo_moon.png"),
     picture!("demo", Theme::Prehistoric, "demo_pre.png"),
+    picture!("demo", Theme::Cave, "demo_cave.png"),
+    picture!("demo", Theme::Arena, "demo_arena.png"),
     picture!("back-door", Theme::Moon, "back-door_moon.png"),
     picture!("back-door", Theme::Prehistoric, "back-door_pre.png"),
+    picture!("back-door", Theme::Cave, "back-door_cave.png"),
+    picture!("back-door", Theme::Arena, "back-door_arena.png"),
     picture!("two-fronts", Theme::Moon, "two-fronts_moon.png"),
     picture!("two-fronts", Theme::Prehistoric, "two-fronts_pre.png"),
+    picture!("two-fronts", Theme::Cave, "two-fronts_cave.png"),
+    picture!("two-fronts", Theme::Arena, "two-fronts_arena.png"),
     picture!("mesa", Theme::Moon, "mesa_moon.png"),
     picture!("mesa", Theme::Prehistoric, "mesa_pre.png"),
+    picture!("mesa", Theme::Cave, "mesa_cave.png"),
+    picture!("mesa", Theme::Arena, "mesa_arena.png"),
     picture!("fords", Theme::Moon, "fords_moon.png"),
     picture!("fords", Theme::Prehistoric, "fords_pre.png"),
+    picture!("fords", Theme::Cave, "fords_cave.png"),
+    picture!("fords", Theme::Arena, "fords_arena.png"),
     picture!("canyon", Theme::Moon, "canyon_moon.png"),
     picture!("canyon", Theme::Prehistoric, "canyon_pre.png"),
+    picture!("canyon", Theme::Cave, "canyon_cave.png"),
+    picture!("canyon", Theme::Arena, "canyon_arena.png"),
     picture!("causeways", Theme::Moon, "causeways_moon.png"),
     picture!("causeways", Theme::Prehistoric, "causeways_pre.png"),
+    picture!("causeways", Theme::Cave, "causeways_cave.png"),
+    picture!("causeways", Theme::Arena, "causeways_arena.png"),
 ];
 
 /// One map's picture.
@@ -267,13 +297,13 @@ mod tests {
             assert!(art.colors.len() <= 64, "{name} {}: {} colors", theme.name(), art.colors.len());
         }
         assert!(OWN.iter().all(|o| MAPS.iter().any(|m| m.0 == o.0)) && OWN.len() == MAPS.len());
-        // Every map of the game has its picture in both tilesets.
+        // Every map of the game has its picture in every tileset.
         for m in MAPS {
             for theme in Theme::ALL {
                 assert!(PICTURES.iter().any(|p| p.0 == m.0 && p.1 == theme), "{} has no {} picture", m.0, theme.name());
             }
         }
-        assert_eq!(PICTURES.len(), 2 * MAPS.len());
+        assert_eq!(PICTURES.len(), Theme::ALL.len() * MAPS.len());
     }
 
     #[test]

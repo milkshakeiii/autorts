@@ -7,6 +7,9 @@ map's own 64 colours (the bare bake's 48, dark to light, then the props' 16). No
     python export.py [THEME MAP ...] [--bakes=DIR]    # no maps named: every finished bake of a game map
                                                       # --bakes: another checkout's bakes/ (they're local only)
 
+The game draws only the THEMES tilesets: another theme's maps get their previews only, until the game takes them
+in (map_art.rs).
+
 The picture is written as the map's preview, previews/THEME_rules_MAP.png, unless that already has the bake's
 pixels, and the game's copy is that file byte for byte, so git keeps the two as one. A layout that isn't one
 of the game's maps (shapes) gets its preview only.
@@ -21,7 +24,7 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent.parent / "crates" / "client" / "assets" / "terrain"
 MAPS = ["demo", "back-door", "two-fronts", "mesa", "fords", "canyon", "causeways"]
-THEMES = ["moon", "pre"]
+THEMES = ["moon", "pre", "cave", "arena"]   # cave and arena since 2026-12-20 (Henry: "Add both")
 Image.MAX_IMAGE_PIXELS = None
 
 
@@ -58,11 +61,13 @@ def export(theme, m, bakes):
         im.save(preview, optimize=True)
         assert (np.array(Image.open(preview).convert("RGB")) == rgb).all()
         how += f", {len(cols)} colours"
-    if m in MAPS:
+    if m in MAPS and theme in THEMES:
         OUT.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(preview, OUT / f"{m}_{theme}.png")
-    else:
+    elif m not in MAPS:
         how += "; not one of the game's maps, so the preview only"
+    else:
+        how += "; not a tileset the game draws, so the preview only"
     print(f"{m} {theme}: {rgb.shape[1]}x{rgb.shape[0]}, {preview.stat().st_size // 1024} KB, {how}", flush=True)
     return True
 

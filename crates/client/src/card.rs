@@ -79,6 +79,8 @@ pub(crate) const GEM: Art = &["..###..", ".#o###.", "#o####+", ".####+.", "..##+
 pub(crate) const FLAME: Art = &[".....#.....", "....##.....", "....###....", "...####.#..", "..#####.##.", ".###o#####.", ".##ooo####.", "###ooo#####", ".##ooo####.", ".###o####..", "...#####..."];
 pub(crate) const DROP: Art = &[".....#.....", ".....#.....", "....###....", "....###....", "...#####...", "..#######..", ".##o######.", ".#o#######.", ".#o#######.", "..#######..", "...#####..."];
 pub(crate) const FLAKE: Art = &[".....#.....", "..#.###.#..", "...#.#.#...", ".#..###..#.", "..#.#o#.#..", "####ooo####", "..#.#o#.#..", ".#..###..#.", "...#.#.#...", "..#.###.#..", ".....#....."];
+/// A turtle's shell from the side, a dome of scutes on its rim: Shelled's.
+pub(crate) const SHELL: Art = &["...........", "...#####...", "..#o+o+o#..", ".#oo+o+oo#.", ".#o+ooo+o#.", "#oo+ooo+oo#", "#o+ooooo+o#", "###########", "#ooooooooo#", ".#########.", "..........."];
 pub(crate) const PLATE: Art = &["###########", "#ooo#######", "#o#########", "#o###+#####", "####+++####", "###+++++###", ".###+++###.", ".####+####.", "..#######..", "...#####...", ".....#....."];
 pub(crate) const FEATHER: Art = &["........###", "......####.", ".....####..", "....####.#.", "...####.##.", "..####.##..", "..###.##...", ".+##.##....", ".++.##.....", "+..........", "+.........."];
 pub(crate) const EYE: Art = &["...........", "....###....", "..#######..", ".##.....##.", "##..###..##", "#..#####..#", "##..###..##", ".##.....##.", "..#######..", "....###....", "..........."];
@@ -126,6 +128,7 @@ pub(crate) fn trait_symbol(t: &Trait) -> Art {
         Trait::Slow { .. } => FLAKE,
         Trait::Weaken { .. } => EYE,
         Trait::Defense { .. } => PLATE,
+        Trait::Shift { .. } => SHELL,
         Trait::Speed { .. } => FEATHER,
         Trait::Regen { .. } => LEAF,
         Trait::Thrift => CRYSTAL,
@@ -215,18 +218,64 @@ fn set_word(sprite: &str, flies: bool) -> String {
 /// A trait's word and its number.
 pub(crate) fn trait_line(p: &cards::Palette) -> Option<String> {
     let label = p.label.as_deref()?.to_uppercase();
-    let n = match p.gives {
-        Trait::None => return None,
+    Some(match trait_number(p) {
+        Some(n) => format!("{label} {n}"),
+        None => label,
+    })
+}
+
+/// A trait's number, without its word; none for a trait that has only its word.
+pub(crate) fn trait_number(p: &cards::Palette) -> Option<String> {
+    Some(match p.gives {
+        Trait::None | Trait::Thrift => return None,
         Trait::Splash { radius } => short(radius),
         Trait::Poison { share } => format!("+{}%", short(share * 100.0)),
         Trait::Slow { move_percent, .. } => format!("-{}%", short(move_percent)),
         Trait::Weaken { defense_percent, max_stacks, .. } => format!("-{}% X{max_stacks}", short(defense_percent)),
         Trait::Defense { add } => format!("+{}", short(add)),
+        // Each defense it moves, behind its shield (`marked_text`).
+        Trait::Shift { melee, ranged, special } => {
+            let moved = [(melee, MARKS[0].0), (ranged, MARKS[1].0), (special, MARKS[2].0)].into_iter().filter(|(x, _)| *x != 0.0);
+            moved.map(|(x, m)| format!("{m}{}{}", if x > 0.0 { "+" } else { "" }, short(x))).collect::<Vec<_>>().join(" ")
+        }
         Trait::Speed { percent } => format!("+{}%", short(percent)),
         Trait::Regen { percent } => format!("{}%", short(percent)),
-        Trait::Thrift => return Some(label),
+    })
+}
+
+/// In a trait's line, a defense's shield drawn inline, marked with the kind of attack it
+/// answers as on the card's numbers: blows, shots, special attacks.
+pub(crate) const MARKS: [(char, Art); 3] = [('\u{E000}', IN_SWORD), ('\u{E001}', IN_ARROW), ('\u{E002}', IN_STAR)];
+
+/// A trait's line, with a shield where it has a mark (`MARKS`); with no framebuffer, only
+/// measured. The shield is in the first colour, the mark on it in the second. Returns its width.
+pub(crate) fn marked_text(mut fb: Option<&mut Framebuffer>, x: i32, y: i32, s: &str, c: Index, shield: [Index; 2]) -> i32 {
+    let mut cx = x;
+    let mut run = String::new();
+    let flush = |fb: &mut Option<&mut Framebuffer>, run: &mut String, cx: &mut i32| {
+        if !run.is_empty() {
+            *cx += 1 + match fb {
+                Some(fb) => text(fb, *cx, y, run, c),
+                None => text_width(run),
+            };
+            run.clear();
+        }
     };
-    Some(format!("{label} {n}"))
+    for ch in s.chars() {
+        match MARKS.iter().find(|(m, _)| *m == ch) {
+            Some((_, inner)) => {
+                flush(&mut fb, &mut run, &mut cx);
+                if let Some(fb) = fb.as_deref_mut() {
+                    symbol(fb, cx, y - 1, SHIELD, [shield[0]; 3]);
+                    symbol(fb, cx + 2, y, inner, [shield[1]; 3]);
+                }
+                cx += SHIELD[0].len() as i32 + 1;
+            }
+            None => run.push(ch),
+        }
+    }
+    flush(&mut fb, &mut run, &mut cx);
+    (cx - x - 1).max(0)
 }
 
 /// The colour of a palette's word over the name, on the ink of the name plate: its main
@@ -460,7 +509,7 @@ pub fn draw_face(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
     for (k, (art, cs, word)) in f.rows.iter().enumerate() {
         let ry = top + k as i32 * 15;
         symbol(fb, bx + 7, ry, art, *cs);
-        text(fb, bx + 24, ry + 2, word, INK);
+        marked_text(Some(fb), bx + 24, ry + 2, word, INK, [INK, PARCHMENT]);
     }
 
     // The numbers. Big: damage a second, behind its kind of attack, and health.

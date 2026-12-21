@@ -12,7 +12,7 @@ use autorts_sim::data::Unit;
 
 use crate::card::{self, CARD_H, CARD_W};
 use crate::colors;
-use crate::font::{text, text_scaled, text_width};
+use crate::font::{text_scaled, text_width};
 use crate::palette::{self, Palette};
 use crate::present::{FB_H, FB_W, Framebuffer};
 use crate::unit_art;
@@ -101,10 +101,12 @@ impl CardTable {
             fb.fill_rect(mid + 2, 40, 24, 12, if p.skin2.is_some() { second } else { main });
             fb.rect_outline(mid - 26, 40, 24, 12, shade);
             fb.rect_outline(mid + 2, 40, 24, 12, shade);
-            if let Some(line) = card::trait_line(p) {
-                let w = 15 + text_width(&line);
+            // Its trait, or where that's wider than its column, the number alone.
+            let fits = |l: &String| 15 + card::marked_text(None, 0, 0, l, palette::WHITE, [palette::TEXT_DIM, card::INK]) <= col - 4;
+            if let Some(line) = card::trait_line(p).filter(fits).or_else(|| card::trait_number(p)) {
+                let w = 15 + card::marked_text(None, 0, 0, &line, palette::WHITE, [palette::TEXT_DIM, card::INK]);
                 card::symbol(fb, mid - w / 2, 62, card::trait_symbol(&p.gives), [card::over_colour(p, (main, shade)), shade, palette::WHITE]);
-                text(fb, mid - w / 2 + 15, 64, &line, palette::WHITE);
+                card::marked_text(Some(fb), mid - w / 2 + 15, 64, &line, palette::WHITE, [palette::TEXT_DIM, card::INK]);
             }
             let table = unit_art::skin_table(colors::skin_rgb(p.skin.as_deref()), colors::skin_rgb(p.skin2.as_deref()));
             for (row, (sprite, flies, scale)) in SHOWN.iter().enumerate() {

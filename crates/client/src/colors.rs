@@ -59,10 +59,11 @@ pub const SKINS: [(&str, [u8; 3], [u8; 3]); 8] = [
 /// entries of their own, `skin_index`, and there's no room below the sprites' colours for
 /// more). The units' colours are fitted to these too, and a swatch of one is drawn with the
 /// entry nearest it (`skin_entries`). Lost's, Henry's pick of four darker pairs on
-/// 2026-12-20 ("something darker", "Lost 3").
-pub const CARD_SKINS: [(&str, [u8; 3], [u8; 3]); 2] = [
+/// 2026-12-20 ("something darker", "Lost 3"); Shelled's amber, Claude's draft (P11).
+pub const CARD_SKINS: [(&str, [u8; 3], [u8; 3]); 3] = [
     ("peat", [70, 54, 42], [44, 32, 24]),
     ("ash", [84, 84, 80], [54, 54, 50]),
+    ("amber", [224, 124, 40], [156, 78, 20]),
 ];
 
 /// A chosen color shaded as a sprite's pixel was drawn: `t` is the pixel's luminance against

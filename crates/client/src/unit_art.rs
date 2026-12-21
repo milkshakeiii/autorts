@@ -442,7 +442,10 @@ impl Colours {
         let sets = set.skin_sets();
         // What the skins' entries are built from: each skin's shades (and as drawn) in each
         // part, weighted by how much the atlas uses each, every skin, part and skin set weighing
-        // the same (the dinosaurs' few pictures as much as the beetles' many).
+        // the same (the dinosaurs' few pictures as much as the beetles' many), but for the
+        // colours as drawn, which weigh half as much again: every unit in an ordinary match
+        // wears them. With Shelled's amber the as-drawn amphibians came out 4.1 off at even
+        // weights; at half as much again the worst of any skin is 3.4.
         let mut cands: Vec<([u8; 3], f32)> = Vec::new();
         let choices = std::iter::once(None).chain(colors::SKINS.iter().chain(&colors::CARD_SKINS).map(|(_, main, _)| Some(*main)));
         for choice in choices {
@@ -453,7 +456,8 @@ impl Colours {
                     let total: f32 = entries().filter(|(i, _)| sets[*i] == k).map(|(i, _)| counts[i] as f32).sum::<f32>().max(1.0);
                     for (i, &t) in entries().filter(|(i, _)| sets[*i] == k) {
                         let c = choice.map_or(atlas[i], |c| colors::shade(c, t, top));
-                        cands.push((c, counts[i] as f32 / total));
+                        let weight = if choice.is_none() { 1.5 } else { 1.0 };
+                        cands.push((c, weight * counts[i] as f32 / total));
                     }
                 }
             }

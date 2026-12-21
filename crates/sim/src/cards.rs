@@ -98,6 +98,9 @@ pub enum Trait {
     Weaken { defense_percent: f64, attack_percent: f64, duration: f64, max_stacks: u32 },
     /// Added to each of the three defenses.
     Defense { add: f64 },
+    /// Moves defense from one kind of attack to another (design/cards.md, P2): each is
+    /// added to its defense after the tilt, or taken off it where it's below 0.
+    Shift { melee: f64, ranged: f64, special: f64 },
     /// Percent faster.
     Speed { percent: f64 },
     /// Percent of its health mended a second.
@@ -457,6 +460,10 @@ impl Cards {
                 let up = |d: f64| (d + add).min(MOST_DEFENSE);
                 defenses = Defenses { melee: up(defenses.melee), ranged: up(defenses.ranged), special: up(defenses.special) };
             }
+            Trait::Shift { melee, ranged, special } => {
+                let by = |d: f64, x: f64| (d + x).clamp(0.0, MOST_DEFENSE);
+                defenses = Defenses { melee: by(defenses.melee, melee), ranged: by(defenses.ranged, ranged), special: by(defenses.special, special) };
+            }
             Trait::Speed { percent } => speed = round_to(speed * (1.0 + percent / 100.0), 2),
             Trait::Regen { percent } => regen = health * percent / 100.0,
             Trait::Thrift => {}
@@ -781,7 +788,12 @@ mod tests {
                         assert_eq!(ratio(&u) > ratio(&wild), lean > 0.0, "{}: health for damage", u.name);
                     }
                     let (d, w) = (u.defenses, wild.defenses);
-                    for (a, b) in [(d.melee, w.melee), (d.ranged, w.ranged), (d.special, w.special)] {
+                    if let Trait::Shift { melee, ranged, special } = p.gives {
+                        // The tilt, then what it moves.
+                        let want = |b: f64, x: f64| ((b + cs.tilt.defenses * t.defenses).clamp(0.0, MOST_DEFENSE) + x).clamp(0.0, MOST_DEFENSE);
+                        assert_eq!([d.melee, d.ranged, d.special], [want(w.melee, melee), want(w.ranged, ranged), want(w.special, special)], "{}: defenses", u.name);
+                    }
+                    for (a, b) in [(d.melee, w.melee), (d.ranged, w.ranged), (d.special, w.special)].into_iter().filter(|_| !matches!(p.gives, Trait::Shift { .. })) {
                         if t.defenses > 0.0 {
                             assert!(a >= b && (a > b || a == MOST_DEFENSE), "{}: defenses", u.name);
                         } else if t.defenses < 0.0 {
@@ -838,8 +850,8 @@ mod tests {
     /// A creature's size is its sprite's, and every palette names skins there are.
     #[test]
     fn the_creatures_are_drawn_and_the_palettes_skins_exist() {
-        // The client's `colors::SKINS`, then the two only the cards use (`colors::CARD_SKINS`).
-        const SKINS: [&str; 10] = ["natural", "pale", "dark", "chitin", "steel", "gold", "jade", "crimson", "peat", "ash"];
+        // The client's `colors::SKINS`, then the ones only the cards use (`colors::CARD_SKINS`).
+        const SKINS: [&str; 11] = ["natural", "pale", "dark", "chitin", "steel", "gold", "jade", "crimson", "peat", "ash", "amber"];
         for c in &cards().creatures {
             let form = crate::art::find(&c.sprite, c.flies).unwrap_or_else(|| panic!("{} isn't drawn", c.sprite));
             assert_eq!(form.name, c.sprite);
@@ -1017,6 +1029,8 @@ mod tests {
             Trait::Slow { duration, .. } => Trait::Slow { move_percent: x, attack_percent: x / 2.0, duration },
             Trait::Weaken { duration, max_stacks, .. } => Trait::Weaken { defense_percent: x, attack_percent: x, duration, max_stacks },
             Trait::Defense { .. } => Trait::Defense { add: x },
+            // What it gives, with what it takes for it kept.
+            Trait::Shift { melee, ranged, special } if ranged > 0.0 => Trait::Shift { melee, ranged: x, special },
             Trait::Speed { .. } => Trait::Speed { percent: x },
             Trait::Regen { .. } => Trait::Regen { percent: x },
             t => t,
@@ -1040,6 +1054,7 @@ mod tests {
                 Trait::Slow { .. } => 90.0,
                 Trait::Weaken { .. } => 40.0,
                 Trait::Defense { .. } => 60.0,
+                Trait::Shift { .. } => 90.0,
                 Trait::Speed { .. } => 150.0,
                 _ => 10.0,
             };

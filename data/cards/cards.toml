@@ -186,6 +186,20 @@ skin2 = "ash"
 label = "Efficient"
 gives = { kind = "thrift" }
 
+# Moves defense from one kind of attack to another: more against shots, less
+# against special attacks (design/cards.md, P2: "Shelled", +30 against ranged
+# and -10 against special). +30 took 9.2% of its card; +40 is the five nearest
+# `tune`'s 41 for 15%. Its colours are Claude's draft (P11), amber with the
+# skins' dark; amber is a skin only the cards use.
+[[palette]]
+id = "shelled"
+name = "Shelled"
+skin = "amber"
+skin2 = "dark"
+label = "Shell"
+gives = { kind = "shift", melee = 0, ranged = 40, special = -10 }
+tilt = { defenses = 1, speed = -1 }
+
 # ---- Creatures ----
 # `sprite` is the form it's drawn as. `size` is its sprite's, in tiles, and the
 # supply it takes. `tough` is its health for each point of damage a second.

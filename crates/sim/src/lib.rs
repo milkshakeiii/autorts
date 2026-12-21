@@ -6,6 +6,7 @@ pub mod campaign;
 pub mod cards;
 pub mod check;
 pub mod combat;
+pub mod combat_events;
 #[cfg(test)]
 mod combat_tests;
 pub mod data;

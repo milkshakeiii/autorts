@@ -332,6 +332,8 @@ pub struct Game {
     pub heights: Vec<u8>,
     /// This tick's hits, which all land together at its end.
     pub(crate) pending_hits: Vec<(Target, crate::data::AttackType, i64, Vec<crate::combat::EffectRules>)>,
+    /// Resolved casts and strikes for views that opt in.
+    pub combat_events: crate::combat_events::CombatEvents,
     /// Projectiles in the air.
     pub shots: Vec<crate::combat::Shot>,
     /// Beams showing, for drawing: their damage is done.
@@ -539,6 +541,7 @@ impl Game {
             building_combat,
             vision,
             heights,
+            combat_events: Default::default(),
             pending_hits: Vec::new(),
             shots: Vec::new(),
             beams: Vec::new(),
@@ -1067,6 +1070,7 @@ impl Game {
     /// Advances the match one tick.
     pub fn step(&mut self) {
         self.deaths.clear();
+        self.combat_events.expire(self.world.tick);
         self.step_buildings();
         self.update_supply_caps();
         self.step_workers();

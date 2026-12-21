@@ -35,6 +35,8 @@
 //! A flier is struck at the middle of its flying picture as it faces, its wing beat averaged
 //! (`KindArt::body`): a shot's spark plays there, and a beam ends there (2026-12-12).
 
+mod effects;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
@@ -551,6 +553,7 @@ impl MatchArt {
     /// The art for a match: each kind of unit's sprite and colourings, and how its units look
     /// now.
     pub fn new(g: &Game) -> MatchArt {
+        g.combat_events.watch();
         let set = SpriteSet::shared();
         let c = colours();
         // Each side's team colour.
@@ -1055,6 +1058,12 @@ impl MatchArt {
     /// (or everything, with `None`): unit shadows, rings under the selected, everything on
     /// the ground back to front, the fliers over it, then the impacts and the projectiles.
     pub fn draw(&self, fb: &mut Framebuffer, g: &Game, cam: Camera, player: Option<u8>, selected: &[u32]) {
+        self.draw_selected(fb, g, cam, player, selected, &[]);
+    }
+
+    pub(crate) fn draw_selected(
+        &self, fb: &mut Framebuffer, g: &Game, cam: Camera, player: Option<u8>, selected: &[u32], buildings: &[u32],
+    ) {
         let clock = self.clock();
         let sees_unit = |u: &autorts_sim::world::Unit| !u.hidden && player.is_none_or(|p| u.owner == p || g.can_see(p, Target::Unit(u.id)));
         let sees = |(x, y): (f32, f32)| player.is_none_or(|p| g.visible(p, (x / TILE_PX as f32) as i32, (y / TILE_PX as f32) as i32));
@@ -1070,6 +1079,7 @@ impl MatchArt {
             }
         });
         self.shadows.draw(fb, self.set, &g.world.map, cam, poses.chain(fallen));
+        effects::Layer { art: self, game: g, cam, player, fb }.ground(&shown, selected, buildings);
         for (u, _) in shown.iter().filter(|(u, _)| selected.contains(&u.id)) {
             let (rx, ry) = self.kinds[u.kind].ring;
             let (x, y) = (u.pos.x / SUB - cam.x, u.pos.y / SUB - cam.y);
@@ -1127,6 +1137,7 @@ impl MatchArt {
             fb.fill_rect(x - 3, top - 6, 6, 5, palette::UNIT_OUTLINE);
             fb.fill_rect(x - 2, top - 5, 4, 3, c);
         }
+        effects::Layer { art: self, game: g, cam, player, fb }.foreground(&shown, selected);
         // Health, over the hurt and the selected, above their pictures standing (or flying).
         for (u, l) in &shown {
             let Some(f) = g.fighter(u.id) else { continue };

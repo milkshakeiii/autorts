@@ -36,7 +36,9 @@ use crate::font::{ADVANCE, text, text_width};
 use crate::palette::{self, Index};
 use crate::present::Framebuffer;
 use crate::unit_art::MatchArt;
-use crate::view::{Camera, MINIMAP_X, MINIMAP_Y, PANEL_H, VIEW_H, VIEW_W, draw_match, draw_panel, minimap_size};
+use crate::view::{
+    Camera, MINIMAP_X, MINIMAP_Y, PANEL_H, VIEW_H, VIEW_W, draw_match_selected, draw_panel, minimap_size,
+};
 
 /// Game speeds, as percentages of normal.
 pub const SPEEDS: [u32; 5] = [50, 100, 150, 200, 400];
@@ -1713,12 +1715,13 @@ impl Play {
 
     pub fn draw(&self, fb: &mut Framebuffer, cam: Camera) {
         let g = &self.game;
-        let selected: &[u32] = match &self.selection {
-            Selection::Units(ids) => ids,
-            _ => &[],
+        let (units, buildings): (&[u32], &[u32]) = match &self.selection {
+            Selection::Units(ids) => (ids, &[]),
+            Selection::Buildings(ids) => (&[], ids),
+            Selection::None => (&[], &[]),
         };
         // (A yard shows both sides.)
-        draw_match(fb, g, cam, Some(self.me).filter(|_| !self.unfogged()), &self.art, selected);
+        draw_match_selected(fb, g, cam, Some(self.me).filter(|_| !self.unfogged()), &self.art, units, buildings);
         self.draw_level_marks(fb, cam);
         self.draw_marks(fb, cam);
         // The panel is the player's own: no word of the other side.

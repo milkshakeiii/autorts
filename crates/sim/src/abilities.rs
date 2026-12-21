@@ -11,6 +11,7 @@
 use crate::combat::{AbilityRules, CastTarget, Casting, MILLI, Order, Target, UNTIL_ATTACK};
 use crate::data::{AttackType, LockdownCondition, Targets};
 use crate::game::{Game, Refusal};
+use crate::combat_events::CombatEvent;
 use crate::map::Tile;
 use crate::terrain::{Pos, SUB};
 
@@ -338,19 +339,23 @@ impl Game {
         let kind = self.world.unit(unit).unwrap().kind;
         match self.combat_kinds[kind].abilities[ai].rules.clone() {
             AbilityRules::Invisibility { mana, ticks } => {
+                let at = self.world.unit(unit).unwrap().pos;
                 let f = self.fighters.get_mut(&unit).unwrap();
                 if f.invisible.is_none() {
                     f.mana -= mana;
                     f.invisible = Some(ticks.unwrap_or(UNTIL_ATTACK));
+                    self.combat_events.push(self.world.tick, CombatEvent::Cast { caster: unit, kind, ability: ai, target: CastTarget::Myself, at });
                 }
             }
             AbilityRules::Stim { health, mana, attack_percent, move_percent, ticks } => {
+                let at = self.world.unit(unit).unwrap().pos;
                 let f = self.fighters.get_mut(&unit).unwrap();
                 if f.hp > health {
                     f.hp -= health;
                     f.mana -= mana;
                     // Its cooldown starts when it wears off.
                     f.stim = Some((attack_percent, move_percent, ticks));
+                    self.combat_events.push(self.world.tick, CombatEvent::Cast { caster: unit, kind, ability: ai, target: CastTarget::Myself, at });
                 }
             }
             rules => {
@@ -386,6 +391,7 @@ impl Game {
         let f = self.fighters.get_mut(&unit).unwrap();
         f.mana -= rules.mana();
         f.ability_cooldowns[ai] = cooldown;
+        self.combat_events.push(self.world.tick, CombatEvent::Cast { caster: unit, kind, ability: ai, target, at });
         match rules {
             AbilityRules::Lockdown { ticks, .. } => {
                 if let CastTarget::Unit(id) = target {

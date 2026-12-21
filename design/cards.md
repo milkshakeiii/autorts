@@ -372,7 +372,7 @@ Henry: "Please break this new list down into a list of more specific design addi
 **P. More axes for the palettes**
 - P1. Creature defenses in steps of 5 (in `data/cards/cards.toml`), still with no creature bare.
 - P2. Palettes that move defense from one kind of attack to another rather than only add it ("Shelled": +30 against ranged, −10 against special).
-- P3. Detection within every deck's reach, before any invisibility comes in. *Proposal:* the Hall detects around itself. Nothing in a deck detects today, and the bot answers invisibility by building detectors that the card base doesn't have.
+- P3. Detection within every deck's reach, before any invisibility comes in. *Proposal:* the Hall detects around itself. Nothing in a deck detects today, and the bot answers invisibility by building detectors that the card base doesn't have. Built 2026-12-20: the Hall sees invisible units within its sight (10 tiles; `data/cards/base.toml`). The points price it, so what a deck starts with besides its workers comes to 116, from 96, under the 120 the rules allow. No card is invisible yet, so no match changes.
 - P4. A palette that detects ("Watchful").
 - P5. An invisible palette, Veiled: invisible until it attacks, as all invisibility is. Claude had asked whether it should be always invisible "as the game has it now", which was wrong; Henry, 2026-12-20: "if I recall correctly we decided a long time ago that attacking always breaks invisibility". It was decided on 2026-12-05 ("attacking breaks invisibility", design.md) and the game does it.
 - P6. A cheaper palette, Lost (first "Thrifty"). Decided 2026-12-20 as "The algorithm", 5: every other card costs 25% above the lowest price, and Lost the lowest. Built, with Henry's name and colours.

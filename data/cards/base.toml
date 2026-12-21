@@ -77,12 +77,16 @@ ability = [
   { kind = "gather", name = "Gather energy", resource = "energy", sharing = "multiples_ok", max_per_node = 3, deposit = "instant", rate = 1.2 },
 ]
 
+# It sees invisible units within its sight, so every deck has an answer to
+# invisibility near home before an invisible palette comes in (design/cards.md,
+# P3; Claude's proposal, 2026-12-20).
 [[building]]
 id = "hall"
 name = "Hall"
 hp = 1500
 size = [4, 3]
 sight = 10
+detection = true
 supply_provided = 10
 dropoff = ["matter", "energy"]
 trains = ["hauler", "runner", "siphon"]

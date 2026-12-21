@@ -46,9 +46,11 @@ using the game's random state. Team colour is automatic. The optional `skin` and
   have 48 columns and static casts have one. The body and cast each have their own anchor in
   the client's `ART` table. Draw both at the same ground point.
 - Towers and their `.shot.png` files have eight rows in S, SE, E, NE, N, NW, W, SW order.
-  A tower plays its 48 poses within its cooldown, up to the original 20 fps clip duration.
-  The shot starts at zero-based frame 21. Each 80×80 shot cell centers the tip or impact at
-  (40, 40). The Spitter reaches its target on the eighth of 16 frames and the Needle on the
-  sixth of 12. The remaining frames hold the impact at the target.
-- The simulation records the last shot's tick, target, aim point and cooldown. Damage is still
-  immediate, so a target can die before the visible impact. Headless matches load no images.
+  The [simulation](../../../crates/sim/src/art.rs) schedules the launch on zero-based frame 21
+  of 48 at 20 fps, speeding up the windup for short cooldowns just as it does for units.
+  The Spitter fires at 20 pixels per tick and the Needle at 32. Distance at launch determines
+  the arrival tick. The shot tracks the target and deals damage when the impact starts.
+  Once airborne it can outlive the tower or overlap another shot.
+- Each 80×80 shot cell centers the tip or impact at (40, 40). The first seven Spitter cells and
+  first five Needle cells cover flight. The rest show impact at 20 fps. Flight duration follows
+  the simulation even when the tower starts its next attack. Headless matches load no images.

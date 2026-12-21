@@ -236,6 +236,11 @@ fn inside_a_building(b: &autorts_sim::game::Building, v: &View) -> String {
     let _ = writeln!(s, "what it's making: {:?}", b.active);
     let _ = writeln!(s, "what it has queued: {:?}", b.queue);
     let _ = writeln!(s, "ticks until it can attack, and its target: {:?}, {:?}", b.cooldowns, b.target);
+    for (i, sw) in b.swings.iter().enumerate() {
+        if let Some(sw) = sw {
+            let _ = writeln!(s, "weapon {i}: {:?}", (sw.started, sw.at, sw.target, v.pos(sw.aim)));
+        }
+    }
     s
 }
 
@@ -256,7 +261,7 @@ fn the_rest(g: &Game, v: &View, with_sight: bool) -> Vec<String> {
     }
     out.extend(patches);
     for (i, s) in g.shots.iter().enumerate() {
-        out.push(format!("shot {i} in the air (whose, from which unit, from where, at what, aimed where, left and lands, damage): {:?}", (s.owner, s.unit, s.shot, v.pos(s.from), s.target, v.pos(s.aim), s.launched, s.arrives, s.damage)));
+        out.push(format!("shot {i} in the air (whose, from which source, from where, at what, aimed where, left and lands, damage): {:?}", (s.owner, s.source, s.shot, v.pos(s.from), s.target, v.pos(s.aim), s.launched, s.arrives, s.damage)));
     }
     out.push(format!("shots in the air: {}", g.shots.len()));
     for p in &g.players {

@@ -135,6 +135,20 @@ struct Act {
 }
 
 impl Act {
+    /// Fit the windup to the simulation's scheduled release, for units and towers alike.
+    fn new(a: &autorts_sim::combat::AttackRules, started: u64, at: u64, facing: usize) -> Self {
+        let base = a.swing.as_ref().map_or(ACT_FPS, |s| s.fps as u64) as f32 / TICKS_PER_SECOND as f32;
+        let (at_frame, rate) = match &a.swing {
+            Some(art) => {
+                let (normal, actual) = (art.ticks_to(0), (at - started) as u32);
+                let rate = if actual > 0 && actual < normal { base * normal as f32 / actual as f32 } else { base };
+                (art.at[drawn(facing)] as f32, rate)
+            }
+            None => (0.0, base),
+        };
+        Act { kind: a.kind, started, at, at_frame, rate }
+    }
+
     /// Its frame at tick `t`.
     fn frame(&self, t: u64) -> usize {
         if t >= self.at {
@@ -758,16 +772,7 @@ impl MatchArt {
                     l.facing = facing_to(u.pos, to);
                     l.want = l.facing;
                 }
-                let base = a.swing.as_ref().map_or(ACT_FPS, |s| s.fps as u64) as f32 / TICKS_PER_SECOND as f32;
-                let (at_frame, rate) = match &a.swing {
-                    Some(art) => {
-                        let (normal, actual) = (art.ticks_to(0), (sw.at - sw.started) as u32);
-                        let rate = if actual > 0 && actual < normal { base * normal as f32 / actual as f32 } else { base };
-                        (art.at[drawn(l.facing)] as f32, rate)
-                    }
-                    None => (0.0, base),
-                };
-                l.act = Some(Act { kind: a.kind, started: sw.started, at: sw.at, at_frame, rate });
+                l.act = Some(Act::new(a, sw.started, sw.at, l.facing));
                 l.work = None;
             }
             // Work, looped while it gathers or builds, facing what it works on.
@@ -880,8 +885,10 @@ impl MatchArt {
     fn update_shots(&mut self, g: &Game) {
         let clock = self.clock();
         let mut now: BTreeMap<ShotKey, ShotArt> = BTreeMap::new();
+        self.buildings.update_shots(g, &self.looks, &self.kinds);
         for s in &g.shots {
-            let key = (s.unit, s.launched, s.target, s.shot);
+            let Target::Unit(id) = s.source else { continue };
+            let key = (id, s.launched, s.target, s.shot);
             let shot = match self.shots.remove(&key) {
                 Some(mut a) => {
                     let aim = px(s.aim);
@@ -891,12 +898,12 @@ impl MatchArt {
                 }
                 None => {
                     let Some(projectile) = self.projectiles.iter().position(|p| p.name == s.projectile) else { continue };
-                    let (table, start, lift) = self.launch(s.unit, s.shot, projectile, s.from, s.aim, s.launched);
-                    let scatter = scatter(s.unit, s.launched, s.shot, self.projectiles[projectile].spread);
+                    let (table, start, lift) = self.launch(id, s.shot, projectile, s.from, s.aim, s.launched);
+                    let scatter = scatter(id, s.launched, s.shot, self.projectiles[projectile].spread);
                     let aim = px(s.aim);
                     let rise = self.rise(s.target, projectile).unwrap_or(0.0);
                     let unit = &self.set.units[self.projectiles[projectile].sprite];
-                    let rate = self.looks.get(&s.unit).and_then(|l| l.act)
+                    let rate = self.looks.get(&id).and_then(|l| l.act)
                         .map_or(ACT_FPS as f32 / TICKS_PER_SECOND as f32, |a| a.rate);
                     let flame = Flame::launch(self.set, unit, (start.0, start.1 - lift),
                         (s.arrives - s.launched) as u32, rate, |i| self.tables[table][i as usize]);
@@ -1123,7 +1130,7 @@ impl MatchArt {
             }
             self.blit(fb, f, (x - f.ax).round() as i32 - cam.x, (y - lift - f.ay).round() as i32 - cam.y, a.table);
         }
-        self.buildings.shots(fb, g, cam, self, player);
+        self.buildings.draw_shots(fb, g, cam, player);
         for b in self.beams.values().filter(|b| sees(b.aim) || sees(b.start)) {
             self.draw_beam(fb, b, clock, cam);
         }

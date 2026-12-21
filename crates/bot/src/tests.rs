@@ -420,25 +420,27 @@ fn replays_read_back_what_they_wrote() {
 /// older bots' code didn't change: with the first two taken out again, the
 /// states before them still came out, and the last time the bots as they
 /// were before it, on the game as it is after, came to these same states.)
+/// Replayed 2026-12-21 after towers began dealing damage on projectile arrival.
+/// Eight of the thirteen final states changed. The bots' decisions use the same code.
 #[test]
 fn the_older_bots_play_as_they_always_did() {
     for (line, state) in [
         ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x2abb58dd63384cddu64),
-        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xdb0e49ceafe6d4a9),
+        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xb9d510e66c0c6a06),
         ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0xee66117ab32e2a9a),
         // (And bot v1 and its tactical layer, from before bot v2.)
-        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0xe93c2ce037339aca),
-        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x598860d6bed37644),
+        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0x24e887df38b7c1e3),
+        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0xececbac3a3b06c3e),
         ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0xa4115707c2a03c75),
         // (And bot v2 and its tactical layer, from before bot v3.)
-        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0xdcce72df34dcf401),
+        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x2cc63dd8282b672d),
         ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0x8a4a062d000a2313),
-        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0x20399f4f5c71818b),
+        ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0xb90f2cf95f37c6c6),
         // (And bot v3 and its tactical layer, from before bot v4.)
-        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0xc055dbb6ffeb5d3a),
-        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0x55806517c1ffcd35),
+        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0x799d64350a9ace20),
+        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0x07154782db114e09),
         ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0x04204378f8822093),
-        ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0xb1727d2ba749cf56),
+        ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0xb9d1cb5b19928e17),
     ] {
         assert_eq!(setup(line).play().unwrap().hash, state, "{line}");
     }

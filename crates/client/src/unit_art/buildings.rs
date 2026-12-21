@@ -1,11 +1,11 @@
 //! Native-size building pictures, keyed by faction data rather than building names.
 //! See art/beetles/buildings/README.md for the sheet layout and anchor convention.
 use super::*;
-use autorts_sim::data::Targets;
-use autorts_sim::game::{Building, BuildingShot};
+use autorts_sim::art::{TOWER_FPS, TOWER_FRAMES};
+use autorts_sim::game::Building;
 
-const FRAMES: usize = 48;
-const RELEASE: usize = 21;
+const FRAMES: usize = TOWER_FRAMES as usize;
+const TOWER_BASE: i32 = 12;
 type Point = (i32, i32);
 type Rgb = [u8; 3];
 
@@ -185,13 +185,13 @@ impl Sheet {
 
 // All rosters share this set until more building sets exist. Use the wired
 // production lists (including upgrades), never a faction or translated name.
-fn role(g: &Game, kind: usize) -> &'static str {
+fn role(g: &Game, kind: usize) -> &str {
     let k = &g.building_kinds[kind];
     let attacks = &g.building_combat[kind].attacks;
-    if k.on_node.is_some() {
+    if let Some((name, _)) = attacks.first().and_then(|a| a.swing.as_ref()).and_then(|s| s.projectile.as_ref()) {
+        name
+    } else if k.on_node.is_some() {
         "extractor"
-    } else if !attacks.is_empty() {
-        if attacks.iter().all(|a| matches!(a.targets, Targets::Air)) { "needle" } else { "spitter" }
     } else if k.counts_as.iter().any(|&i| !g.building_kinds[i].dropoff.is_empty()) {
         "great_nest"
     } else if !k.trains.is_empty() {
@@ -219,31 +219,62 @@ struct Kind {
     tables: [Vec<Index>; 2],
 }
 
-pub(crate) struct Buildings(Vec<Option<Kind>>);
+pub(crate) struct Buildings {
+    kinds: Vec<Option<Kind>>,
+    // Tower id, launch tick and weapon slot. A fast tower can have several shots in flight.
+    shots: BTreeMap<(u32, u64, u32), TowerShot>,
+}
 
-/// A tower plays through one cycle per cooldown, capped at its authored duration.
-/// The simulation's instant hit does not depend on this visual clock.
-fn firing(g: &Game, b: &Building) -> Option<(BuildingShot, usize)> {
-    let shot = b.last_shot?;
-    let elapsed = g.world.tick.saturating_sub(shot.tick + 1);
-    let ticks = shot.cooldown.max(1).min((FRAMES as u32 * TICKS_PER_SECOND).div_ceil(20)) as u64;
-    (elapsed < ticks).then(|| (shot, (elapsed * FRAMES as u64 / ticks) as usize))
+struct TowerShot {
+    kind: usize,
+    owner: u8,
+    row: usize,
+    from: Point,
+    to: Point,
+    launched: u64,
+    arrives: u64,
+    travel: usize,
+}
+
+impl TowerShot {
+    /// The first impact cell is travel - 1. Stretch only the airborne cells,
+    /// then play the impact once at the authored rate, independent of the cooldown.
+    fn pose(&self, clock: u64) -> Option<(Point, usize)> {
+        let impact = self.travel - 1;
+        if clock >= self.arrives {
+            let age = (clock - self.arrives) * TOWER_FPS as u64 / TICKS_PER_SECOND as u64;
+            let i = impact + age as usize;
+            return (i < self.travel * 2).then_some((self.to, i));
+        }
+        let t = clock.saturating_sub(self.launched);
+        let span = self.arrives - self.launched;
+        let lerp = |a: i32, b: i32| a + ((b - a) as i64 * t as i64 / span as i64) as i32;
+        let at = (lerp(self.from.0, self.to.0), lerp(self.from.1, self.to.1));
+        Some((at, (t * impact as u64 / span) as usize))
+    }
 }
 
 impl Kind {
     fn position(&self, g: &Game, b: &Building, cam: Camera) -> Point {
         let centre = g.building_center(b);
-        let bottom = if self.spec.tower.is_some() { 12 } else { self.spec.footprint.1 * TILE_PX / 2 };
+        let bottom = if self.spec.tower.is_some() { TOWER_BASE } else { self.spec.footprint.1 * TILE_PX / 2 };
         (centre.x / SUB - cam.x, centre.y / SUB + bottom - cam.y)
     }
 
     fn pose(&self, g: &Game, b: &Building) -> (usize, usize) {
         if self.spec.tower.is_some() {
             let origin = g.building_center(b);
-            if let Some((shot, f)) = firing(g, b) {
-                return (facing_to(origin, shot.aim), f);
+            let latest =
+                b.swings.iter().enumerate().filter_map(|(i, s)| s.map(|sw| (i, sw))).max_by_key(|(_, sw)| sw.started);
+            if let Some((i, sw)) = latest {
+                let row = facing_to(origin, sw.aim);
+                let action = Act::new(&g.building_combat[b.kind].attacks[i], sw.started, sw.at, row);
+                let frame = action.frame(g.world.tick.saturating_sub(1));
+                if frame < FRAMES {
+                    return (row, frame);
+                }
             }
-            let target = b.target.and_then(|t| spot(g, t)).or_else(|| b.last_shot.map(|s| s.aim));
+            let target = b.target.and_then(|t| spot(g, t)).or_else(|| latest.map(|(_, sw)| sw.aim));
             return (target.map_or(0, |p| facing_to(origin, p)), 0);
         }
         // The preview's SplitMix64 choice, stable across redraws and replays.
@@ -270,8 +301,10 @@ impl Kind {
 
 impl Buildings {
     pub(super) fn new(g: &Game) -> Self {
-        Self(
-            g.building_kinds
+        Self {
+            shots: BTreeMap::new(),
+            kinds: g
+                .building_kinds
                 .iter()
                 .enumerate()
                 .map(|(i, k)| {
@@ -292,11 +325,11 @@ impl Buildings {
                     Some(Kind { spec, sheet, tables: sheet.tables(skins) })
                 })
                 .collect(),
-        )
+        }
     }
 
     pub(crate) fn has(&self, b: &Building) -> bool {
-        b.complete && self.0[b.kind].is_some()
+        b.complete && self.kinds[b.kind].is_some()
     }
 
     pub(crate) fn draw(&self, fb: &mut Framebuffer, g: &Game, cam: Camera) {
@@ -305,7 +338,7 @@ impl Buildings {
             if !self.has(b) {
                 continue;
             }
-            let k = self.0[b.kind].as_ref().unwrap();
+            let k = self.kinds[b.kind].as_ref().unwrap();
             let at = k.position(g, b, cam);
             if at.0 < -128 || at.0 >= VIEW_W + 128 || at.1 < -128 || at.1 >= VIEW_H + 128 {
                 continue;
@@ -322,29 +355,50 @@ impl Buildings {
         }
     }
 
-    pub(super) fn shots(&self, fb: &mut Framebuffer, g: &Game, cam: Camera, art: &MatchArt, player: Option<u8>) {
-        for b in &g.buildings {
-            let Some((shot, f)) = firing(g, b) else { continue };
-            let Some(k) = &self.0[b.kind] else { continue };
-            let Some(tower) = &k.spec.tower else { continue };
-            let Some(i) = f.checked_sub(RELEASE).filter(|&i| i < tower.travel * 2) else { continue };
-            if player
-                .is_some_and(|p| b.owner != p && !g.can_see(p, Target::Building(b.id)) && !g.can_see(p, shot.target))
-            {
-                continue;
+    pub(super) fn update_shots(&mut self, g: &Game, looks: &BTreeMap<u32, Look>, kinds: &[KindArt]) {
+        let clock = g.world.tick.saturating_sub(1);
+        self.shots.retain(|_, shot| shot.pose(clock).is_some());
+        for s in &g.shots {
+            let Target::Building(id) = s.source else { continue };
+            let Some(tower) = self.kinds[s.kind].as_ref().and_then(|k| k.spec.tower.as_ref()) else { continue };
+            let shot = self.shots.entry((id, s.launched, s.shot)).or_insert_with(|| {
+                let row = facing_to(s.from, s.aim);
+                let (dx, dy) = tower.muzzle[row];
+                TowerShot {
+                    kind: s.kind,
+                    owner: s.owner,
+                    row,
+                    launched: s.launched,
+                    arrives: s.arrives,
+                    from: (s.from.x / SUB + dx, s.from.y / SUB + TOWER_BASE + dy),
+                    to: (s.aim.x / SUB, s.aim.y / SUB),
+                    travel: tower.travel,
+                }
+            });
+            // The world has moved since step_shots. Keep the latest body position for
+            // impact even if the victim disappears on the next tick.
+            if let Some(pos) = spot(g, s.target) {
+                let lift = match s.target {
+                    Target::Unit(id) => looks.get(&id).map_or(0, |l| kinds[l.kind].body[l.facing].round() as i32),
+                    Target::Building(_) => 0,
+                };
+                shot.to = (pos.x / SUB, pos.y / SUB - lift);
             }
-            let row = facing_to(g.building_center(b), shot.aim);
-            let origin = k.position(g, b, cam);
-            let muzzle = tower.muzzle[row];
-            let lift = match shot.target {
-                Target::Unit(id) => art.looks.get(&id).map_or(0, |l| art.kinds[l.kind].body[l.facing].round() as i32),
-                Target::Building(_) => 0,
-            };
-            let t = (i + 1).min(tower.travel) as i32;
-            let lerp = |a: i32, b: i32| a + (b - a) * t / tower.travel as i32;
-            let x = lerp(origin.0 + muzzle.0, shot.aim.x / SUB - cam.x);
-            let y = lerp(origin.1 + muzzle.1, shot.aim.y / SUB - cam.y - lift);
-            paint(fb, &k.sheet.shots[row * tower.travel * 2 + i], (x, y), Some(&k.tables[side(b.owner)]));
+        }
+    }
+
+    pub(super) fn draw_shots(&self, fb: &mut Framebuffer, g: &Game, cam: Camera, player: Option<u8>) {
+        for shot in self.shots.values() {
+            let Some(((x, y), i)) = shot.pose(g.world.tick.saturating_sub(1)) else { continue };
+            if let Some(p) = player {
+                let sees = |(x, y): Point| g.visible(p, x.div_euclid(TILE_PX), y.div_euclid(TILE_PX));
+                if p != shot.owner && !sees(shot.from) && !sees(shot.to) {
+                    continue;
+                }
+            }
+            let k = self.kinds[shot.kind].as_ref().unwrap();
+            let frame = &k.sheet.shots[shot.row * shot.travel * 2 + i];
+            paint(fb, frame, (x - cam.x, y - cam.y), Some(&k.tables[side(shot.owner)]));
         }
     }
 }
@@ -412,7 +466,7 @@ mod tests {
             &[0, 1],
         );
         let buildings = Buildings::new(&g);
-        for (k, kind) in g.building_kinds.iter().zip(&buildings.0) {
+        for (k, kind) in g.building_kinds.iter().zip(&buildings.kinds) {
             assert!(kind.is_some(), "{}", k.id);
         }
     }
@@ -440,7 +494,7 @@ mod tests {
         let art = Buildings::new(&g);
         assert!(!art.has(g.building(id).unwrap()));
         g.buildings[0].complete = true;
-        let k = art.0[hall].as_ref().unwrap();
+        let k = art.kinds[hall].as_ref().unwrap();
         assert_eq!(k.pose(&g, &g.buildings[0]), (0, 0));
         g.players[0].matter_milli = 1000000;
         g.queue_train(id, g.unit_kind_index(0, "scv").unwrap(), None).unwrap();
@@ -461,7 +515,7 @@ mod tests {
                 }
             }
         }
-        let pod = art.0[depot].as_ref().unwrap();
+        let pod = art.kinds[depot].as_ref().unwrap();
         let mut variants = BTreeSet::new();
         for x in (0..60).step_by(3) {
             let id = g.add_building(depot, 1, x, 10, true);
@@ -478,25 +532,89 @@ mod tests {
         let mut g = flat_game(32, 24);
         let turret = g.building_kind_index(0, "missile_turret").unwrap();
         let id = g.add_building(turret, 1, 8, 7, true);
-        let target = place(&mut g, 2, "mutalisk", 1, (14, 8))[0];
+        let target = place(&mut g, 2, "overlord", 1, (14, 8))[0];
         let mut art = MatchArt::new(&g);
         let mut fb = Framebuffer::new();
-        let mut seen = false;
+        let full = g.max_hp(g.world.unit(target).unwrap().kind);
+        let mut saw_launch = false;
+        let mut saw_hit = false;
         for _ in 0..g.building_combat[turret].attacks[0].cooldown {
             g.step();
             art.update(&g);
+            let clock = art.clock();
             let b = g.building(id).unwrap();
-            let (s, _) = firing(&g, b).unwrap();
-            assert_eq!(s.target, Target::Unit(target));
-            assert_eq!(art.buildings.0[turret].as_ref().unwrap().pose(&g, b).0, 2);
-            fb.px.fill(0);
-            art.buildings.shots(&mut fb, &g, Camera { x: 0, y: 0 }, &art, None);
-            seen |= fb.px.iter().any(|&c| c != 0);
+            let sw = b.swings[0].unwrap();
+            let (face, frame) = art.buildings.kinds[turret].as_ref().unwrap().pose(&g, b);
+            assert_eq!(face, 2);
+            if clock < sw.at {
+                assert!(frame < autorts_sim::art::TOWER_LAUNCH as usize);
+                assert!(art.buildings.shots.is_empty());
+                continue;
+            }
+            let shot = art.buildings.shots.get(&(id, sw.at, 0)).unwrap();
+            let (at, cell) = shot.pose(clock).unwrap();
+            if clock == sw.at {
+                assert_eq!(frame, autorts_sim::art::TOWER_LAUNCH as usize);
+                assert_eq!(at, shot.from);
+                assert_eq!(cell, 0);
+                saw_launch = true;
+            }
+            if clock < shot.arrives {
+                assert!(cell < shot.travel - 1);
+                assert_eq!(g.fighter(target).unwrap().hp, full);
+            } else if clock == shot.arrives {
+                assert_eq!(at, shot.to);
+                assert_eq!(cell, shot.travel - 1);
+                assert!(g.fighter(target).unwrap().hp < full);
+                assert!(g.shots.iter().all(|s| s.source != Target::Building(id)));
+                fb.px.fill(0);
+                art.buildings.draw_shots(&mut fb, &g, Camera { x: 0, y: 0 }, None);
+                assert!(fb.px.iter().any(|&c| c != 0));
+                saw_hit = true;
+            }
         }
-        assert!(seen);
+        assert!(saw_launch && saw_hit);
         fb.px.fill(0);
         art.buildings.draw(&mut fb, &g, Camera { x: 288, y: 256 - VIEW_H });
         assert!(fb.px[..VIEW_H as usize * FB_W].iter().any(|&c| c != 0));
         assert!(fb.px[VIEW_H as usize * FB_W..].iter().all(|&c| c == 0));
+    }
+
+    #[test]
+    fn fast_tower_tracks_a_moving_target_and_keeps_both_shots_after_destruction() {
+        let mut g = flat_game(32, 24);
+        let k = g.building_kind_index(1, "sunken_colony").unwrap();
+        g.building_combat[k].attacks[0].cooldown = 4;
+        let tower = g.add_building(k, 2, 4, 7, true);
+        let u = place(&mut g, 1, "scv", 1, (12, 8))[0];
+        g.order_hold(&[u]);
+        let mut art = MatchArt::new(&g);
+        let advance = |g: &mut Game, art: &mut MatchArt| {
+            g.step();
+            art.update(g);
+        };
+        for _ in 0..6 {
+            advance(&mut g, &mut art);
+        }
+        assert_eq!(art.buildings.shots.len(), 2);
+        let key = (tower, 1, 0);
+        let first = &art.buildings.shots[&key];
+        let (was, arrives) = (first.to, first.arrives);
+        g.world.unit_mut(u).unwrap().pos = Pos::tile_center(12, 9);
+        g.buildings[0].hp = 0;
+        advance(&mut g, &mut art);
+        assert!(g.building(tower).is_none());
+        assert_ne!(art.buildings.shots[&key].to, was);
+        assert_eq!(art.buildings.shots[&key].arrives, arrives);
+        while art.clock() < arrives {
+            advance(&mut g, &mut art);
+        }
+        assert_eq!(art.buildings.shots.len(), 2);
+        assert_eq!(g.shots.len(), 1);
+        assert!(g.fighter(u).unwrap().hp < g.max_hp(g.world.unit(u).unwrap().kind));
+        for _ in 0..TICKS_PER_SECOND {
+            advance(&mut g, &mut art);
+        }
+        assert!(art.buildings.shots.is_empty());
     }
 }

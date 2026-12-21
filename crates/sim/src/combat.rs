@@ -64,7 +64,7 @@ pub struct AttackRules {
     pub area: Option<(AreaShape, i64, i64)>,
     pub effects: Vec<EffectRules>,
     /// Its animation, from the unit's art: when its hit lands or its shot leaves, and
-    /// what it throws (`art`). Building attacks still land at once. Their animation is cosmetic.
+    /// what it throws (`art`). Tower attacks use the same timing as units.
     pub swing: Option<crate::art::Swing>,
 }
 
@@ -355,7 +355,13 @@ pub(crate) fn combat_rules(factions: &[Faction], rules: &Rules) -> (Vec<CombatKi
                 defenses: permille(&rules.building_defenses),
                 regen: per_tick(b.health_regen),
                 sight: tiles(b.sight),
-                attacks: b.attacks.iter().map(AttackRules::from_data).collect(),
+                attacks: {
+                    let air_only = b.attacks.iter().all(|a| matches!(a.targets, Targets::Air));
+                    b.attacks.iter().map(|a| AttackRules {
+                        swing: Some(crate::art::tower_swing(air_only)),
+                        ..AttackRules::from_data(a)
+                    }).collect()
+                },
                 detects: b.detection,
             });
         }
@@ -461,7 +467,9 @@ pub struct Shot {
     pub owner: u8,
     /// Who threw it, which of its attack's projectiles it is (from 0: a burst's or a pair's
     /// leave from two places by turns), and the projectile's art.
-    pub unit: u32,
+    pub source: Target,
+    /// Source kind at launch. A shot can outlive its shooter or a building upgrade.
+    pub kind: usize,
     pub shot: u32,
     pub projectile: String,
     pub flight: crate::art::Flight,
@@ -1155,7 +1163,7 @@ impl Game {
                 for (k, windup) in releases.into_iter().enumerate() {
                     let share = dmg * (k as i64 + 1) / n - dmg * k as i64 / n;
                     if windup == 0 {
-                        self.release(owner, id, kind, ai, k as u32, t, share, *range, pos, radius);
+                        self.release(owner, Target::Unit(id), kind, ai, k as u32, t, share, *range, pos, radius);
                     } else {
                         let swing = Swing { kind, attack: ai, shot: k as u32, target: t, started: now, at: now + windup as u64, damage: share, range: *range };
                         self.fighters.get_mut(&id).unwrap().swings.push(swing);
@@ -1301,24 +1309,35 @@ impl Game {
         if target.is_none() {
             target = self.acquire(owner, pos, radius, &attacks, max_range, false, grid);
         }
+        let (id, kind, now) = (b.id, b.kind, self.world.tick);
         self.buildings[bi].target = target;
-        let Some(t) = target else { return };
-        let s = self.spot(t).unwrap();
-        let d = Game::gap(pos, radius, &s);
+        let candidate = target.and_then(|t| self.spot(t).map(|s| (t, Game::gap(pos, radius, &s), s)));
         for (ai, (a, range)) in attacks.iter().enumerate() {
-            if a.hits(s.flies) && d <= *range && d >= a.min_range && self.buildings[bi].cooldowns[ai] == 0 {
-                self.fire(owner, pos, radius, a, *range, a.damage, t, None);
-                self.buildings[bi].cooldowns[ai] = a.cooldown;
-                self.buildings[bi].last_shot = Some(crate::game::BuildingShot {
-                    tick: self.world.tick,
-                    target: t,
-                    aim: s.pos,
-                    cooldown: a.cooldown,
+            if self.buildings[bi].cooldowns[ai] == 0
+                && let Some((t, d, s)) = &candidate
+                && a.hits(s.flies) && *d <= *range && *d >= a.min_range
+            {
+                let windup = a.swing.as_ref().expect("tower attack animation").ticks_to(a.cooldown);
+                let b = &mut self.buildings[bi];
+                b.cooldowns[ai] = a.cooldown;
+                b.swings[ai] = Some(crate::game::BuildingSwing {
+                    started: now, at: now + windup as u64, target: *t, aim: s.pos,
                 });
             }
-        }
-        for c in self.buildings[bi].cooldowns.iter_mut() {
-            *c = c.saturating_sub(1);
+            let b = &mut self.buildings[bi];
+            b.cooldowns[ai] = b.cooldowns[ai].saturating_sub(1);
+            let Some(sw) = b.swings[ai].filter(|sw| now <= sw.at) else { continue };
+            // Like a ranged unit, finish winding up on the original target even
+            // if it moved out of range. A lost target cancels before launch.
+            let Some(s) = self.spot(sw.target) else {
+                self.buildings[bi].swings[ai] = None;
+                self.buildings[bi].cooldowns[ai] = 0;
+                continue;
+            };
+            self.buildings[bi].swings[ai] = Some(crate::game::BuildingSwing { aim: s.pos, ..sw });
+            if now == sw.at {
+                self.release(owner, Target::Building(id), kind, ai, ai as u32, sw.target, a.damage, *range, pos, radius);
+            }
         }
     }
 
@@ -1363,7 +1382,7 @@ impl Game {
                 if a.kind == AttackType::Melee && Game::gap(pos, radius, &spot) > sw.range + TILE as i64 / 2 {
                     continue;
                 }
-                self.release(owner, id, kind, sw.attack, sw.shot, sw.target, sw.damage, sw.range, pos, radius);
+                self.release(owner, Target::Unit(id), kind, sw.attack, sw.shot, sw.target, sw.damage, sw.range, pos, radius);
             }
         }
     }
@@ -1371,16 +1390,26 @@ impl Game {
     /// An attack at its strike or launch frame: a projectile leaves (the attack's `shot`-th,
     /// for a burst or pairs), or the hit lands. A beam does its damage as it leaves.
     #[allow(clippy::too_many_arguments)]
-    fn release(&mut self, owner: u8, id: u32, kind: usize, ai: usize, shot: u32, t: Target, damage: i64, range: i64, from: Pos, from_r: i64) {
-        let mut a = self.combat_kinds[kind].attacks[ai].clone();
-        // Its effects come with its first projectile only (`art`).
-        if shot > 0 {
-            a.effects.clear();
-        }
+    fn release(
+        &mut self, owner: u8, source: Target, kind: usize, ai: usize, shot: u32, t: Target,
+        damage: i64, range: i64, from: Pos, from_r: i64,
+    ) {
+        let a = match source {
+            Target::Unit(_) => {
+                let mut a = self.combat_kinds[kind].attacks[ai].clone();
+                // Only the first projectile of a unit's volley carries its effects.
+                if shot > 0 {
+                    a.effects.clear();
+                }
+                a
+            }
+            Target::Building(_) => self.building_combat[kind].attacks[ai].clone(),
+        };
         match a.swing.as_ref().and_then(|s| s.projectile.clone()) {
             Some((projectile, crate::art::Flight::Beam { hold, fade })) => {
                 let Some(spot) = self.spot(t) else { return };
                 let now = self.world.tick;
+                let Target::Unit(id) = source else { unreachable!("only units have beams") };
                 self.beams.push(Beam { owner, unit: id, projectile, target: t, from, aim: spot.pos, launched: now, until: now + (hold + fade) as u64 });
                 self.fire(owner, from, from_r, &a, range, damage, t, None);
             }
@@ -1388,7 +1417,10 @@ impl Game {
                 let Some(spot) = self.spot(t) else { return };
                 let px = from.dist(spot.pos) / crate::terrain::SUB as i64;
                 let now = self.world.tick;
-                self.shots.push(Shot { owner, unit: id, shot, projectile, flight, attack: a, from, from_r, target: t, aim: spot.pos, launched: now, arrives: now + flight.ticks(px) as u64, damage, range });
+                self.shots.push(Shot {
+                    owner, source, kind, shot, projectile, flight, attack: a, from, from_r, target: t, aim: spot.pos,
+                    launched: now, arrives: now + flight.ticks(px) as u64, damage, range,
+                });
             }
             None => self.fire(owner, from, from_r, &a, range, damage, t, None),
         }

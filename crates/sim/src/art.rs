@@ -16,8 +16,8 @@
 //! shows each facing's own strike or launch frame on the tick the game lands it.
 //!
 //! The timing comes from the skin sets' manifests (`art/beetles/*.toml` and
-//! `art/dinosaurs/*.toml`, laid out in `design/sprite-format.md`). Buildings still hit
-//! immediately. Their client-side shot animations follow the recorded attack.
+//! `art/dinosaurs/*.toml`, laid out in `design/sprite-format.md`). Tower timing is
+//! shared with the building sheets through `tower_swing` below.
 //!
 //! **Beams, bursts and pairs** (the dinosaurs': the raptor's eye beam, the ostrich's wing
 //! bursts, the pterosaur's paired eye bolts). *Claude's choices* (2026-12-12):
@@ -134,6 +134,23 @@ pub struct Swing {
     pub projectile: Option<(String, Flight)>,
     /// How many it throws, and when.
     pub volley: Volley,
+}
+
+/// Both tower sheets release on the same frame in all eight directions. Spit
+/// flies at the speed of a beetle stone, needles at the speed of a straight bolt.
+pub const TOWER_FRAMES: u32 = 48;
+pub const TOWER_FPS: u32 = 20;
+pub const TOWER_LAUNCH: u32 = 21;
+
+pub fn tower_swing(air_only: bool) -> Swing {
+    let (name, px_per_tick) = if air_only { ("needle", 32) } else { ("spitter", 20) };
+    Swing {
+        frames: TOWER_FRAMES,
+        fps: TOWER_FPS,
+        at: [TOWER_LAUNCH; 5],
+        projectile: Some((name.into(), Flight::Straight { px_per_tick })),
+        volley: Volley::One,
+    }
 }
 
 /// A unit form: its name, whether it flies, its twin in the other medium, its circle,

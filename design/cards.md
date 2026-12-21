@@ -180,7 +180,7 @@ The buildings under a deck are fixed, the same for everyone: a Hall (trains the 
 - The frame is the palette's colour, with a line of the rarity's metal inside it: bronze, silver or gold.
 - Top: the adjective small, the creature's name big, and the price at the right behind a crystal (matter) and a bolt (energy).
 - The window: the creature in the palette's colours, wearing the team colour, on a glow of the palette's shade. It's three times its size if that fits, or else twice, or else once, whole times so its pixels stay square, and always whole: the stag beetle, robot, buggy, triceratops, pterosaur and megabeast are once (Henry, 2026-12-20, of their being shown close up and cut off: "fix those sprites which don't fit inside the card picture"). Asked whether the stag beetle, the smallest of them in its window, looked too small: "Looks fine". The small cards of the deck still show those six from the top down, as much as fits, as halving is the only smaller whole size.
-- Under it: its set, a pip for each tile of its size, wings if it flies or a ledge (an arrow up beside a step) if it climbs, and one, two or three gems for its rarity.
+- Under it: its set, a pip for each tile of its size, wings if it flies or a ledge (an arrow up beside a step) if it climbs (Henry: "Reads fine"), and one, two or three gems for its rarity.
 - The box: the palette's trait and the creature's abilities, a symbol and a word or two each. A card with neither shows a paw.
 - Bottom, big: damage a second behind its kind of attack (a sword, an arrow or a star, and a wing if it can hit fliers), and health behind a heart. Small: range, speed, supply, and the three defenses as shields marked with the kind they answer.
 

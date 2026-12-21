@@ -56,8 +56,8 @@
 //!   beside it, the same name ending `.toml`: that's how to try a map out before it's
 //!   one of the game's own.
 //! - `--terrain LOOK`: how the maps are drawn: `own` (each map in its own tileset, the
-//!   default), `moon` or `prehistoric` (every map in that one), or `plain` (flat tiles
-//!   in debug colours, as the maps were before their art).
+//!   default), `moon`, `prehistoric`, `cave` or `arena` (every map in that one), or
+//!   `plain` (flat tiles in debug colours, as the maps were before their art).
 //! - `--screenshot PATH`: save one frame as a PNG instead of opening a window.
 //!   With it: `--size WxH` (default 1920x1080) and `--camera X,Y` (world pixels;
 //!   default: player 1's start), and `--ticks N` to run the demo N ticks first.
@@ -129,7 +129,7 @@ fn main() -> ExitCode {
             "--map" => map_path = Some(value().into()),
             "--terrain" => match autorts_client::map_art::Look::from_name(&value()) {
                 Some(l) => autorts_client::map_art::set_look(l),
-                None => return fail("--terrain needs own, moon, prehistoric or plain"),
+                None => return fail("--terrain needs own, moon, prehistoric, cave, arena or plain"),
             },
             "--factions" => factions = Some(value()),
             "--campaign" => campaign = true,
@@ -198,7 +198,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --draft | --draft-at anatomy|worker|pick|pick:N|deck [--seed N] [--click X,Y]... [--hover X,Y] | --cards palettes|CREATURE:PALETTE:RARITY,... | --campaign | --level ID [--click X,Y]... | --campaign-at ID [--team [--select ID]] [--click X,Y]... | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] [--wheel N] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --draft | --draft-at anatomy|worker|pick|pick:N|deck [--seed N] [--click X,Y]... [--hover X,Y] | --cards palettes|CREATURE:PALETTE:RARITY,... | --campaign | --level ID [--click X,Y]... | --campaign-at ID [--team [--select ID]] [--click X,Y]... | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] [--wheel N] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|cave|arena|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.

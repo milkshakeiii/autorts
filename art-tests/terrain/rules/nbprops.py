@@ -56,6 +56,26 @@ WORLD = {
                       "bones, now and then a small skull, a little flat rock slab flush with the ground, a small mud "
                       "patch",
                 low="low ground", top="red plateau tops", water="water", extra=""),
+    # 2026-12-20. Henry asked for the arena's: "geometric shapes for decorations"; the cave's are Claude's.
+    "cave": dict(world="It is a muddy underground cavern: wet dark-brown mud on the low ground, pale packed-clay "
+                       "shelves with layered earth-and-rock cliffs, murky brown-green pools.",
+                 props="small rocks and pebbles, little clusters of pale cave mushrooms, a few small glowing "
+                       "blue-green fungi, thin roots poking out of the mud, scattered small bones, a small puddle, a "
+                       "flat stone slab flush with the ground",
+                 low="mud", top="pale shelves", water="pools",
+                 extra="- Nothing standing tall: no stalagmites, pillars or crystals.\n"),
+    # asked afresh once its floor turned to hexagons (2026-12-20): props laid on the old panels brought bits of
+    # the panels' seams with them, scribbles on the hexagons
+    "arena": dict(ask="hex",
+                  world="It is an abstract holographic training arena: a grey floor of hexagonal tiles ruled with thin "
+                        "dark lines, lighter grey platforms with straight edges, flat ruled walls, black glossy pits.",
+                  props="small simple geometric shapes in greys and white: a small cube, a small pyramid, a short "
+                        "hexagonal block, a ring lying flat, a ball half sunk in the floor, and now and then a flat "
+                        "marking drawn on the floor in thin white lines (a circle, a triangle, a hexagon outline, a "
+                        "few chevrons)",
+                  low="floor", top="platform tops", water="pits",
+                  extra="- Geometric and clean: straight edges and true circles, nothing natural (no rocks, plants "
+                        "or debris).\n"),
 }
 
 PROMPT = """This picture is a piece of a pixel-art map for a real-time strategy game, seen from above at a \
@@ -79,13 +99,20 @@ the same place and the same colour."""
 
 
 def ask(theme, m, bare, x0, y0):
-    """Nano Banana's version of one window, at 1x, or None if the call failed."""
+    """Nano Banana's version of one window, at 1x, and the window as it was sent to it; None if the call failed.
+
+    A window asked before is not asked again, and its props are read against what it was sent then, not the bare
+    map as it is now: where a rule has changed the map since (stairs given landings, 2026-12-20), the old answer
+    still shows the old ground, and that difference isn't a prop."""
     d = HERE / "raw" / "props"
     d.mkdir(parents=True, exist_ok=True)
-    stem = f"{theme}_{m}_{x0}_{y0}" + (f"_w{WIN}" if WIN != 512 else "") + (f"_{ASK}" if ASK else "")
+    ask = WORLD[theme].get("ask", ASK)
+    stem = f"{theme}_{m}_{x0}_{y0}" + (f"_w{WIN}" if WIN != 512 else "") + (f"_{ask}" if ask else "")
     sent = d / f"{stem}_in.png"
-    Image.fromarray(bare[y0:y0 + WIN, x0:x0 + WIN]).resize((2 * WIN, 2 * WIN), Image.NEAREST).save(sent)
     got = next((f for f in d.glob(f"{stem}_out.*") if f.suffix in (".png", ".jpg", ".webp")), None)
+    if got is None or not sent.exists():
+        Image.fromarray(bare[y0:y0 + WIN, x0:x0 + WIN]).resize((2 * WIN, 2 * WIN), Image.NEAREST).save(sent)
+    then = np.array(Image.open(sent).convert("RGB"))[::2, ::2].astype(np.float32)
     if got is None:
         try:
             n = round(10 * (WIN / 512) ** 2)
@@ -96,7 +123,7 @@ def ask(theme, m, bare, x0, y0):
             print(stem, "failed:", str(e)[:200], flush=True)
             return None
         got = Path(meta["out"])
-    return np.array(Image.open(got).convert("RGB").resize((WIN, WIN), Image.BOX)).astype(np.float32)
+    return then, np.array(Image.open(got).convert("RGB").resize((WIN, WIN), Image.BOX)).astype(np.float32)
 
 
 def props_in(sent, got, ground):
@@ -152,10 +179,10 @@ def run(theme, m, windows=None):
     # each spot belongs to one window, the one whose middle is nearest: a prop is kept only from the window
     # it belongs to, so where windows overlap the props aren't twice as thick
     mids = np.array([(x + WIN / 2, y + WIN / 2) for x, y in windows])
-    for j, ((x0, y0), got) in enumerate(zip(windows, gots)):
-        if got is None:
+    for j, ((x0, y0), asked) in enumerate(zip(windows, gots)):
+        if asked is None:
             continue
-        sent = bare[y0:y0 + WIN, x0:x0 + WIN].astype(np.float32)
+        sent, got = asked
         kept, refused, base = props_in(sent, got, ground[y0:y0 + WIN, x0:x0 + WIN])
         lab, n = label(kept)
         for i, (cy, cx) in enumerate(center_of_mass(kept, lab, range(1, n + 1)), 1):
@@ -181,7 +208,7 @@ def run(theme, m, windows=None):
         out[taken] = pal[near].astype(np.uint8)
     Image.fromarray(out).save(rules / f"{name}_nb{suffix}.png")
     # each window: what was sent, what came back (refused props ringed red), what was kept
-    if len(sheet) <= 8:
+    if 0 < len(sheet) <= 8:   # none when every call failed (out of credit, say)
         o = Image.new("RGB", (3 * WIN + 32, len(sheet) * (WIN + 16)), "white")
         for j, (x0, y0, shown, _) in enumerate(sheet):
             y = j * (WIN + 16)

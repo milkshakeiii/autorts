@@ -16,11 +16,13 @@ fn only_a_successful_cast_is_seen_and_history_expires() {
     assert_eq!(g.combat_events.recent().count(), 0);
     g.fighters.get_mut(&caster).unwrap().hp = 50_000;
     g.cast(caster, "Stim", CastTarget::Myself).unwrap();
+    // It's seen when it takes effect, at its animation's frame (design/cards.md, M7).
+    let at = g.fighters[&caster].casting.as_ref().map_or(g.world.tick, |c| c.at);
     g.combat_events.watch();
-    for _ in 0..4 {
+    while g.fighters[&caster].stim.is_none() {
         g.step();
     }
-    assert!(matches!(g.combat_events.recent().next(), Some((0, CombatEvent::Cast { target: CastTarget::Myself, .. }))));
+    assert!(matches!(g.combat_events.recent().next(), Some((t, CombatEvent::Cast { target: CastTarget::Myself, .. })) if *t == at));
     for _ in 0..TICKS_PER_SECOND {
         g.step();
     }

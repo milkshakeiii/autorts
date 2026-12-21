@@ -45,6 +45,10 @@ fn fog_and_invisibility_hide_marks_flashes_and_ground_effects() {
     g.fighters.get_mut(&id).unwrap().mana = 200_000;
     let mut art = MatchArt::new(&g);
     g.cast(id, "Ensnare", CastTarget::Point(Pos::tile_center(10, 7))).unwrap();
+    // (A cast takes effect at its animation's frame: design/cards.md, M7.)
+    while g.fighters[&id].casting.is_some() {
+        g.step();
+    }
     g.fighters.get_mut(&id).unwrap().locked = 20;
     g.step();
     art.update(&g);
@@ -59,6 +63,9 @@ fn fog_and_invisibility_hide_marks_flashes_and_ground_effects() {
     let art = MatchArt::new(&g);
     g.players[1].sees_all = true;
     g.cast(wraith, "Cloak", CastTarget::Myself).unwrap();
+    while g.fighters[&wraith].invisible.is_none() {
+        g.step();
+    }
     g.fighters.get_mut(&wraith).unwrap().matrix = Some((10_000, 24));
     assert!(draw(&g, &art, Some(2), &[]).px.iter().all(|&p| p == palette::LOW));
 }

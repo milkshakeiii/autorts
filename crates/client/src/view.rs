@@ -349,7 +349,7 @@ fn bar(fb: &mut Framebuffer, x: i32, y: i32, w: i32, done: u64, total: u64, c: I
 
 /// Keep the construction checkerboard and the labelled fallback. Progress and
 /// queue indicators are shared by the sprite and circle views.
-pub(crate) fn draw_buildings(
+fn draw_buildings(
     fb: &mut Framebuffer, game: &Game, cam: Camera, sprites: Option<&crate::unit_art::buildings::Buildings>,
 ) {
     if let Some(art) = sprites {
@@ -506,6 +506,7 @@ fn draw_circles(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: C
 /// it, under fog, or (with `None`) everything. The selected units are ringed.
 pub fn draw_match(fb: &mut Framebuffer, game: &Game, cam: Camera, player: Option<u8>, art: &MatchArt, selected: &[u32]) {
     draw_frame_with(fb, &game.world, Some(game), cam, art.ground(), |fb| {
+        draw_buildings(fb, game, cam, Some(&art.buildings));
         art.draw_patches(fb, game, cam);
         art.draw(fb, game, cam, player, selected);
         draw_building_bars(fb, game, cam);

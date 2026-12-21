@@ -287,7 +287,7 @@ pub struct MatchArt {
     patch: [usize; 2],
     /// By world unit kind.
     kinds: Vec<KindArt>,
-    buildings: buildings::Buildings,
+    pub(crate) buildings: buildings::Buildings,
     /// Each colouring: atlas index to palette index.
     tables: Vec<[Index; 256]>,
     projectiles: Vec<Projectile>,
@@ -1027,7 +1027,6 @@ impl MatchArt {
     /// the ground back to front, the fliers over it, then the impacts and the projectiles.
     pub fn draw(&self, fb: &mut Framebuffer, g: &Game, cam: Camera, player: Option<u8>, selected: &[u32]) {
         let clock = self.clock();
-        crate::view::draw_buildings(fb, g, cam, Some(&self.buildings));
         let sees_unit = |u: &autorts_sim::world::Unit| !u.hidden && player.is_none_or(|p| u.owner == p || g.can_see(p, Target::Unit(u.id)));
         let sees = |(x, y): (f32, f32)| player.is_none_or(|p| g.visible(p, (x / TILE_PX as f32) as i32, (y / TILE_PX as f32) as i32));
         let shown: Vec<(&autorts_sim::world::Unit, &Look)> = g.world.units.iter().filter(|u| sees_unit(u)).filter_map(|u| Some((u, self.looks.get(&u.id)?))).collect();

@@ -628,6 +628,11 @@ fn one_f() -> f64 {
 pub struct Building {
     pub id: String,
     pub name: String,
+    /// Optional skin colours for the building artwork.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skin2: Option<String>,
     /// Also sets the build time, through the rules' seconds per HP.
     pub hp: f64,
     #[serde(default, skip_serializing_if = "is_zero")]

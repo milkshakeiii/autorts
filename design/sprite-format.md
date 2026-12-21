@@ -193,7 +193,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 - an icon for each form, by default a 48 px square cut at full size from its first standing (or flying) picture facing south, across its middle, or for one taller than the square, its face and front legs. Henry picked this, "A: front, 1:1", of three styles ([`beetles_icon_options.png`](../art-tests/nano-banana-sprites/previews/beetles_icon_options.png)). It has a mask of its own, by the same rules.
   - A form whose head is at the top, out of that square, gives its head as `icon_head`, and the square is centred on it instead, reaching no more than 2 px above the picture's top. Henry, 2026-12-18, of the unit screen's sprite picker: "can we just get each thumbnail to include some kind of "head" - the sauropod's thumbnail only shows its legs", then "Add head points". The sauropod's and the pterosaur's have one; the rest show their faces as they are. Whoever adds a sprite looks at its icon, and gives it a head point if it needs one, shown marked on its picture. `sheets.py convert` cuts a converted form's icon (its head point is in `sheets.py`'s `ICON_HEAD`), and `sheets.py icon NAME` cuts a source sheet's again (its head point is in its manifest).
 
-**Later, if needed:** a boat form (swimmers become boats on water: [`art.md`](art.md)), an idle fidget, and building sheets.
+**Later, if needed:** a boat form (swimmers become boats on water: [`art.md`](art.md)), and an idle fidget.
 
 **Not in the sheets**, because the game draws them itself: flier shadows, a projectile's shadow, and, per [`art.md`](art.md)'s proposal, the cloak shimmer, a worker's load, spell effects and the transform flash.
 
@@ -215,7 +215,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
   - `beam`, the raptor's, a beam: three cross-sections and a two-frame spark;
   - `pellet`, the ostrich's, straight, one 2 px frame, fired in bursts;
   - `bolt`, the pterosaur's, straight, an 8 px glowing bolt in 16 turns, fired in pairs.
-- **Also missing:** the set's buildings.
+- [Building sheets and reference demos](../art/beetles/buildings/README.md) cover the nine building designs shared by all teams.
 - **Cells** (*Claude's measure*), from 47×40 px (the 1x1 on the ground) to 159×155 (the 2x2 in the air, whose landing reaches from its flying height down to the ground). The eight sheets come to about 3 MB.
 
 ## From sheets to the game

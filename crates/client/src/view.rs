@@ -347,30 +347,37 @@ fn bar(fb: &mut Framebuffer, x: i32, y: i32, w: i32, done: u64, total: u64, c: I
     fb.fill_rect(x + 1, y + 1, fill, 2, c);
 }
 
-/// Draws buildings as debug blocks until the art exists: the owner's color, a
-/// checkerboard while going up, the name, and bars for construction and production.
-fn draw_buildings(fb: &mut Framebuffer, game: &Game, cam: Camera) {
+/// Keep the construction checkerboard and the labelled fallback. Progress and
+/// queue indicators are shared by the sprite and circle views.
+fn draw_buildings(
+    fb: &mut Framebuffer, game: &Game, cam: Camera, sprites: Option<&crate::unit_art::buildings::Buildings>,
+) {
+    if let Some(art) = sprites {
+        art.draw(fb, game, cam);
+    }
     for b in &game.buildings {
         let k = &game.building_kinds[b.kind];
         let (sx, sy, w, h) = (b.x * TILE_PX - cam.x + 2, b.y * TILE_PX - cam.y + 2, k.w * TILE_PX - 4, k.h * TILE_PX - 4);
         if sx > VIEW_W || sy > VIEW_H || sx + w < 0 || sy + h < 0 {
             continue;
         }
-        let (body, light) = if b.owner == 1 { (palette::BUILDING_1, palette::BUILDING_1_LIGHT) } else { (palette::BUILDING_2, palette::BUILDING_2_LIGHT) };
-        fb.fill_rect(sx, sy, w, h, body);
-        if !b.complete {
-            for yy in (0..h).step_by(4) {
-                for xx in (0..w).step_by(4) {
-                    if (xx / 4 + yy / 4) % 2 == 0 {
-                        fb.fill_rect(sx + xx, sy + yy, 4.min(w - xx), 4.min(h - yy), light);
+        if !sprites.is_some_and(|s| s.has(b)) {
+            let (body, light) = if b.owner == 1 { (palette::BUILDING_1, palette::BUILDING_1_LIGHT) } else { (palette::BUILDING_2, palette::BUILDING_2_LIGHT) };
+            fb.fill_rect(sx, sy, w, h, body);
+            if !b.complete {
+                for yy in (0..h).step_by(4) {
+                    for xx in (0..w).step_by(4) {
+                        if (xx / 4 + yy / 4) % 2 == 0 {
+                            fb.fill_rect(sx + xx, sy + yy, 4.min(w - xx), 4.min(h - yy), light);
+                        }
                     }
                 }
             }
+            fb.rect_outline(sx, sy, w, h, palette::UNIT_OUTLINE);
+            let name = k.name.to_uppercase();
+            let label = if text_width(&name) <= w - 6 { name } else { name.split(' ').filter_map(|p| p.chars().next()).collect() };
+            text_shadowed(fb, sx + (w - text_width(&label)) / 2, sy + 4, &label, palette::WHITE, palette::UNIT_OUTLINE);
         }
-        fb.rect_outline(sx, sy, w, h, palette::UNIT_OUTLINE);
-        let name = k.name.to_uppercase();
-        let label = if text_width(&name) <= w - 6 { name } else { name.split(' ').filter_map(|p| p.chars().next()).collect() };
-        text_shadowed(fb, sx + (w - text_width(&label)) / 2, sy + 4, &label, palette::WHITE, palette::UNIT_OUTLINE);
         let (bx, bw) = (sx + 4, w - 8);
         if !b.complete {
             bar(fb, bx, sy + h - 8, bw, (k.build_ticks - b.build_ticks_left) as u64, k.build_ticks as u64, palette::BAR_BUILD);
@@ -485,6 +492,9 @@ pub(crate) fn draw_frame_on(fb: &mut Framebuffer, world: &World, game: Option<&G
 
 /// The units as circles and, with a game, what they carry and their fights.
 fn draw_circles(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: Camera) {
+    if let Some(g) = game {
+        draw_buildings(fb, g, cam, None);
+    }
     draw_units(fb, world, cam);
     if let Some(g) = game {
         draw_carried(fb, g, cam);
@@ -503,6 +513,7 @@ pub(crate) fn draw_match_selected(
     units: &[u32], buildings: &[u32],
 ) {
     draw_frame_with(fb, &game.world, Some(game), cam, art.ground(), |fb| {
+        draw_buildings(fb, game, cam, Some(&art.buildings));
         art.draw_patches(fb, game, cam);
         art.draw_selected(fb, game, cam, player, units, buildings);
         draw_building_bars(fb, game, cam);
@@ -613,13 +624,12 @@ fn draw_building_bars(fb: &mut Framebuffer, game: &Game, cam: Camera) {
 }
 
 
-/// Draws a whole frame, with the units (and loads, health bars and fog) drawn by `units`.
+/// Draws a whole frame. The caller draws the buildings, units, loads, health bars and fog.
 pub fn draw_frame_with(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: Camera, art: Option<&MapArt>, units: impl FnOnce(&mut Framebuffer)) {
     fb.px.fill(palette::BLACK);
     draw_world(fb, &world.map, cam, art);
     if let Some(g) = game {
         draw_dry_nodes(fb, g, cam, art.is_some_and(|a| a.fits(&world.map)));
-        draw_buildings(fb, g, cam);
     }
     units(fb);
     draw_panel(fb, &world.map, cam, art);

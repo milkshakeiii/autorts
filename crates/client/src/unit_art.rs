@@ -25,8 +25,8 @@
 //! ends there, though the sim aims them all at its spot on the ground.
 //! A unit turning into another kind is drawn as the pixel-effect whirl (`transform`), glowing
 //! in its side's team colour, as far through as the sim is; but one turning between its own
-//! ground and flying forms takes off or lands as drawn (Henry, 2026-12-14). Buildings are
-//! still blocks.
+//! ground and flying forms takes off or lands as drawn (Henry, 2026-12-14). Finished buildings
+//! share the beetle set until the other sets have buildings of their own.
 //!
 //! *Claude's choices:* with no team colours chosen, the first side is red and the second
 //! blue, as the circles were; if both sides have the same one, the second side's is blue (red
@@ -55,6 +55,8 @@ use crate::present::{FB_W, Framebuffer};
 use crate::sprites::{FIRST_INDEX, Frame, Part, SpriteSet, UnitSprites, body_fade};
 use crate::transform::{self, Pixel};
 use crate::view::{Camera, VIEW_H, VIEW_W};
+
+pub(crate) mod buildings;
 
 /// Ticks a unit must stand still before it's drawn standing, so a one-tick stall mid-walk
 /// doesn't flicker to the standing pose (as in the sprite demo).
@@ -135,6 +137,20 @@ struct Act {
 }
 
 impl Act {
+    /// Fit the windup to the simulation's scheduled release, for units and towers alike.
+    fn new(a: &autorts_sim::combat::AttackRules, started: u64, at: u64, facing: usize) -> Self {
+        let base = a.swing.as_ref().map_or(ACT_FPS, |s| s.fps as u64) as f32 / TICKS_PER_SECOND as f32;
+        let (at_frame, rate) = match &a.swing {
+            Some(art) => {
+                let (normal, actual) = (art.ticks_to(0), (at - started) as u32);
+                let rate = if actual > 0 && actual < normal { base * normal as f32 / actual as f32 } else { base };
+                (art.at[drawn(facing)] as f32, rate)
+            }
+            None => (0.0, base),
+        };
+        Act { kind: a.kind, started, at, at_frame, rate }
+    }
+
     /// Its frame at tick `t`.
     fn frame(&self, t: u64) -> usize {
         if t >= self.at {
@@ -275,6 +291,7 @@ pub struct MatchArt {
     patch: [usize; 2],
     /// By world unit kind.
     kinds: Vec<KindArt>,
+    pub(crate) buildings: buildings::Buildings,
     /// Each colouring: atlas index to palette index.
     tables: Vec<[Index; 256]>,
     projectiles: Vec<Projectile>,
@@ -641,6 +658,7 @@ impl MatchArt {
             ground,
             patch,
             kinds,
+            buildings: buildings::Buildings::new(g),
             tables,
             projectiles,
             looks: BTreeMap::new(),
@@ -760,16 +778,7 @@ impl MatchArt {
                     l.facing = facing_to(u.pos, to);
                     l.want = l.facing;
                 }
-                let base = a.swing.as_ref().map_or(ACT_FPS, |s| s.fps as u64) as f32 / TICKS_PER_SECOND as f32;
-                let (at_frame, rate) = match &a.swing {
-                    Some(art) => {
-                        let (normal, actual) = (art.ticks_to(0), (sw.at - sw.started) as u32);
-                        let rate = if actual > 0 && actual < normal { base * normal as f32 / actual as f32 } else { base };
-                        (art.at[drawn(l.facing)] as f32, rate)
-                    }
-                    None => (0.0, base),
-                };
-                l.act = Some(Act { kind: a.kind, started: sw.started, at: sw.at, at_frame, rate });
+                l.act = Some(Act::new(a, sw.started, sw.at, l.facing));
                 l.work = None;
             }
             // A cast the sim has started since (once any attack before it has struck): it
@@ -919,8 +928,10 @@ impl MatchArt {
     fn update_shots(&mut self, g: &Game) {
         let clock = self.clock();
         let mut now: BTreeMap<ShotKey, ShotArt> = BTreeMap::new();
+        self.buildings.update_shots(g, &self.looks, &self.kinds);
         for s in &g.shots {
-            let key = (s.unit, s.launched, s.target, s.shot);
+            let Target::Unit(id) = s.source else { continue };
+            let key = (id, s.launched, s.target, s.shot);
             let shot = match self.shots.remove(&key) {
                 Some(mut a) => {
                     let aim = px(s.aim);
@@ -930,12 +941,12 @@ impl MatchArt {
                 }
                 None => {
                     let Some(projectile) = self.projectiles.iter().position(|p| p.name == s.projectile) else { continue };
-                    let (table, start, lift) = self.launch(s.unit, s.shot, projectile, s.from, s.aim, s.launched);
-                    let scatter = scatter(s.unit, s.launched, s.shot, self.projectiles[projectile].spread);
+                    let (table, start, lift) = self.launch(id, s.shot, projectile, s.from, s.aim, s.launched);
+                    let scatter = scatter(id, s.launched, s.shot, self.projectiles[projectile].spread);
                     let aim = px(s.aim);
                     let rise = self.rise(s.target, projectile).unwrap_or(0.0);
                     let unit = &self.set.units[self.projectiles[projectile].sprite];
-                    let rate = self.looks.get(&s.unit).and_then(|l| l.act)
+                    let rate = self.looks.get(&id).and_then(|l| l.act)
                         .map_or(ACT_FPS as f32 / TICKS_PER_SECOND as f32, |a| a.rate);
                     let flame = Flame::launch(self.set, unit, (start.0, start.1 - lift),
                         (s.arrives - s.launched) as u32, rate, |i| self.tables[table][i as usize]);
@@ -1169,6 +1180,7 @@ impl MatchArt {
             }
             self.blit(fb, f, (x - f.ax).round() as i32 - cam.x, (y - lift - f.ay).round() as i32 - cam.y, a.table);
         }
+        self.buildings.draw_shots(fb, g, cam, player);
         for b in self.beams.values().filter(|b| sees(b.aim) || sees(b.start)) {
             self.draw_beam(fb, b, clock, cam);
         }

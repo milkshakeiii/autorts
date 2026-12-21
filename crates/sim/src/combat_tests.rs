@@ -942,7 +942,7 @@ fn bursts_and_pairs_split_their_damage_and_beams_land_as_they_leave() {
         g.step();
         let f = g.fighter(ostrich).unwrap();
         started = started.or(f.swings.iter().map(|s| s.started).min());
-        for s in g.shots.iter().filter(|s| s.unit == ostrich && Some(s.launched) < started.map(|t| t + 20)) {
+        for s in g.shots.iter().filter(|s| s.source == Target::Unit(ostrich) && Some(s.launched) < started.map(|t| t + 20)) {
             assert_eq!(s.projectile, "pellet");
             shots.entry(s.shot).or_insert((s.launched, s.damage));
         }
@@ -991,7 +991,7 @@ fn bursts_and_pairs_split_their_damage_and_beams_land_as_they_leave() {
     let mut seen: Vec<(u64, u32)> = Vec::new();
     for _ in 0..3 * T {
         g.step();
-        for s in g.shots.iter().filter(|s| s.unit == ptero) {
+        for s in g.shots.iter().filter(|s| s.source == Target::Unit(ptero)) {
             assert_eq!(s.projectile, "bolt");
             if !seen.contains(&(s.launched, s.shot)) {
                 seen.push((s.launched, s.shot));
@@ -1101,4 +1101,75 @@ fn a_path_built_on_makes_for_the_nearest_open_tile_alike_for_twins() {
     let (a, b) = (end((10, 15), (4, 4)), end((9, 4), (15, 15)));
     let w = 20 * TILE;
     assert_eq!(Pos::new(w - b.x, w - b.y), a, "the twin's end, turned back, against the unit's");
+}
+
+/// Both tower pictures use the unit attack clock. The cooldown limits the
+/// windup, but it never compresses the time a shot spends in the air.
+#[test]
+fn towers_release_then_hit_on_the_arrival_tick() {
+    for (tower, victim, name, speed) in [
+        ("missile_turret", "overlord", "needle", 32),
+        ("sunken_colony", "scv", "spitter", 20),
+    ] {
+        for x in [9, 13] {
+            let mut g = flat_game(24, 16);
+            let k = g.building_kind_index(usize::from(tower == "sunken_colony"), tower).unwrap();
+            let id = g.add_building(k, 1, 5, 5, true);
+            let u = one(&mut g, 2, victim, (x, 6));
+            g.order_hold(&[u]);
+            let a = &g.building_combat[k].attacks[0];
+            let delay = a.swing.as_ref().unwrap().ticks_to(a.cooldown);
+            let full = g.max_hp(g.world.unit(u).unwrap().kind);
+            steps(&mut g, delay);
+            assert!(g.shots.is_empty());
+            assert_eq!(hp(&g, u), full);
+            g.step();
+            assert_eq!(g.shots.len(), 1);
+            let s = &g.shots[0];
+            assert_eq!(s.source, Target::Building(id));
+            assert_eq!(s.projectile, name);
+            assert_eq!(s.launched, delay as u64);
+            let pixels = (s.from.dist(s.aim) / crate::terrain::SUB as i64) as u64;
+            let flight = pixels.div_ceil(speed);
+            assert_eq!(s.arrives - s.launched, flight);
+            steps(&mut g, flight as u32 - 1);
+            assert_eq!(hp(&g, u), full, "{tower} dealt damage in flight");
+            g.step();
+            assert!(hp(&g, u) < full, "{tower} missed its arrival tick");
+            assert!(g.shots.is_empty());
+        }
+    }
+}
+
+#[test]
+fn tower_windup_cancels_but_a_released_projectile_can_outlive_the_tower() {
+    let mut g = flat_game(24, 16);
+    let k = g.building_kind_index(0, "missile_turret").unwrap();
+    let id = g.add_building(k, 1, 5, 5, true);
+    let u = one(&mut g, 2, "overlord", (12, 6));
+    g.step();
+    assert!(g.building(id).unwrap().swings[0].is_some());
+    g.fighters.get_mut(&u).unwrap().hp = 0;
+    g.step();
+    assert!(g.building(id).unwrap().swings[0].is_none());
+    assert_eq!(g.building(id).unwrap().cooldowns[0], 0);
+    assert!(g.shots.is_empty());
+    let next = one(&mut g, 2, "overlord", (12, 6));
+    for _ in 0..T {
+        g.step();
+        if !g.shots.is_empty() {
+            break;
+        }
+    }
+    let arrives = g.shots[0].arrives;
+    let before = hp(&g, next);
+    g.buildings[0].hp = 0;
+    g.step();
+    assert!(g.building(id).is_none());
+    assert_eq!(g.shots.len(), 1);
+    while g.world.tick <= arrives {
+        g.step();
+    }
+    assert!(hp(&g, next) < before);
+    assert!(g.shots.is_empty());
 }

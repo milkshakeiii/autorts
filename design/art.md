@@ -457,7 +457,7 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
   - a death that burns up in the sky.
 - **Every sprite also has an icon** for the selection panel and blueprint screen, and **marked recolor regions**: the team band plus its main colors.
 - **Shared across a set:** projectiles and impact effects for ranged and special attacks.
-- **Buildings are part of the set.** What a building skin contains isn't settled yet.
+- **Buildings are part of the set.** For the first set, see the [beetle building sheets and base demos](../art/beetles/buildings/README.md). All teams share them for now.
 - **Units turn into boats on water,** the Civilization way, instead of swimming (2026-12-05): "For swimming I think we're going to need to do the boat approach, yes." PixelLab made no usable swim at 32 or 96 px. Still open: whether boats come per set or are shared by the game, and in which sizes.
 - **The small-size, swim and climb test** ([`../art-tests/nano-banana-sprites/SMALL_SWIM_CLIMB.md`](../art-tests/nano-banana-sprites/SMALL_SWIM_CLIMB.md)):
   - **Small size works:** the 32 px scout's facings, walk, work and death passed.

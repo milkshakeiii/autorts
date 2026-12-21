@@ -162,6 +162,15 @@ pub struct Active {
     pub ticks_left: u32,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct BuildingSwing {
+    pub started: u64,
+    pub at: u64,
+    pub target: Target,
+    /// Follow the target during windup, then keep facing the launch direction through recoil.
+    pub aim: Pos,
+}
+
 #[derive(Clone, Debug)]
 pub struct Building {
     pub id: u32,
@@ -184,6 +193,8 @@ pub struct Building {
     pub node: Option<usize>,
     /// The worker inside, for one-per-node gathering inside it.
     pub inside: Option<u32>,
+    /// One windup per weapon. Fired shots live independently in Game::shots.
+    pub swings: Vec<Option<BuildingSwing>>,
     /// For buildings that attack: each attack's cooldown, and what it's shooting.
     pub cooldowns: Vec<u32>,
     pub target: Option<Target>,
@@ -702,6 +713,7 @@ impl Game {
         self.next_building += 1;
         self.buildings.push(Building {
             id,
+            swings: vec![None; self.building_combat[kind].attacks.len()],
             kind,
             owner,
             x,
@@ -924,6 +936,7 @@ impl Game {
         b.kind = into;
         b.hp = (b.hp as i128 * new_hp as i128 / old_hp as i128) as i64;
         b.cooldowns = vec![0; attacks];
+        b.swings = vec![None; attacks];
         for j in b.queue.iter_mut().chain(b.active.iter_mut().map(|a| &mut a.job)) {
             if let Job::Research { index, .. } = j
                 && let Some(n) = new_research.iter().position(|id| *id == old_research[*index])

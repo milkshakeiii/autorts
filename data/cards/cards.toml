@@ -142,12 +142,14 @@ gives = { kind = "regen", percent = 3.4 }
 # and weaker. Henry named it on 2026-12-20 ("Let's use "Lost"", for Thrifty)
 # and chose its colours from four darker pairs ("something darker", "Lost 3").
 # Its skins are two only the cards use (the client's `colors::CARD_SKINS`).
+# Its card says EFFICIENT (Henry: "The card trait should say "EFFICIENT" not
+# "THRIFT"").
 [[palette]]
 id = "lost"
 name = "Lost"
 skin = "peat"
 skin2 = "ash"
-label = "Thrift"
+label = "Efficient"
 gives = { kind = "thrift" }
 
 # ---- Creatures ----

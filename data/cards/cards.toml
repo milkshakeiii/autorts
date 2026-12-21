@@ -32,6 +32,20 @@ regen = 1.0
 [price]
 above_lowest = 0.25
 
+# ---- Tilt ----
+# What one step of a palette's tilt does (design/cards.md, "The algorithm", 3):
+# health, damage, range and speed times (1 + this) a step toward them, and
+# divided by it a step away; defenses this many more or fewer a step. Speed's
+# is the least (Henry, 2026-12-20: "palettes should have tilt values for
+# health, damage, range, defenses, and (lesser effect) speed too"). Claude's
+# draft.
+[tilt]
+health = 0.2
+damage = 0.2
+range = 0.2
+defenses = 10
+speed = 0.08
+
 # ---- Rarities ----
 # Points: what `points::report` gives the unit, after its discounts. Build time
 # is the same for a whole rarity (Henry: "if build time stays in the developer
@@ -57,16 +71,28 @@ abilities = 2
 
 # ---- Palettes ----
 # Every adjective is tuned to take about the same share of its card, 15% of
-# its health and damage against the Wild card (design/cards.md, "The
+# its worth against the Wild card (design/cards.md, "The
 # algorithm", 3; `cards::tests::every_adjective_takes_about_the_same_share`,
 # and `cards::tests::tune` for the numbers). Retuned on 2026-12-20 from
 # splash 0.6, poison 0.4, slow 40/20, plate +20, hex 10/10 and regrow 1.5,
-# which took from 7.5% (Mossy) to 24% (Fiery).
+# which took from 7.5% (Mossy) to 24% (Fiery). Retuned again the same day for
+# the tilts, with the share counted in points (the card's worth by the points
+# rules without its trait, against the Wild card's), since a tilt moves power
+# out of health and damage: from splash 0.45, poison 0.35, slow 45/22.5 and
+# regrow 3.4. Each is the tuned number rounded for the card's face, plate in
+# fives as defenses are, so Iron takes 16.7%.
 #
 # Each is an adjective, two of the game's skin colours (main colour 1 and 2;
 # the team band stays the player's), and one trait. Wild is the creature as
 # drawn, with no trait: all its points go to health and damage (Henry: "maybe
 # there's also a null template that just gets you better stats but no ability").
+#
+# `tilt`: steps toward (1) or away from (-1) health, damage, range, defenses
+# and speed, as `[tilt]` above makes them, the same at every rarity. Health and
+# damage are scaled after it to the card's points, so it moves power between
+# stats and adds none. Wild and Lost lean nowhere. Claude's draft, 2026-12-20;
+# Henry: "palettes should have tilt values for health, damage, range,
+# defenses, and (lesser effect) speed too".
 
 [[palette]]
 id = "wild"
@@ -81,7 +107,8 @@ name = "Fiery"
 skin = "crimson"
 skin2 = "gold"
 label = "Blast"
-gives = { kind = "splash", radius = 0.45 }
+gives = { kind = "splash", radius = 0.44 }
+tilt = { damage = 1, health = -1 }
 
 # Each hit does this share of its damage again as poison, which no defense
 # stops, over the time to its next attack.
@@ -91,7 +118,8 @@ name = "Venomous"
 skin = "jade"
 skin2 = "chitin"
 label = "Venom"
-gives = { kind = "poison", share = 0.35 }
+gives = { kind = "poison", share = 0.37 }
+tilt = { damage = 1, defenses = -1 }
 
 # Its hits slow what they hit.
 [[palette]]
@@ -100,7 +128,8 @@ name = "Frost"
 skin = "pale"
 skin2 = "steel"
 label = "Chill"
-gives = { kind = "slow", move_percent = 45, attack_percent = 22.5, duration = 3 }
+gives = { kind = "slow", move_percent = 50, attack_percent = 25, duration = 3 }
+tilt = { defenses = 1, speed = -1 }
 
 # More of all three defenses.
 [[palette]]
@@ -110,6 +139,7 @@ skin = "steel"
 skin2 = "dark"
 label = "Plate"
 gives = { kind = "defense", add = 25 }
+tilt = { defenses = 1, health = 1, damage = -1, speed = -1 }
 
 # Faster.
 [[palette]]
@@ -119,6 +149,7 @@ skin = "gold"
 skin2 = "pale"
 label = "Fleet"
 gives = { kind = "speed", percent = 35 }
+tilt = { damage = 1, defenses = -1 }
 
 # Its hits wear down defenses and slow attacks, stacking.
 [[palette]]
@@ -128,6 +159,7 @@ skin = "chitin"
 skin2 = "crimson"
 label = "Hex"
 gives = { kind = "weaken", defense_percent = 12, attack_percent = 12, duration = 5, max_stacks = 3 }
+tilt = { range = 1, health = -1 }
 
 # Mends by itself: this percent of its health a second.
 [[palette]]
@@ -136,7 +168,8 @@ name = "Mossy"
 skin = "dark"
 skin2 = "jade"
 label = "Regrow"
-gives = { kind = "regen", percent = 3.4 }
+gives = { kind = "regen", percent = 3.0 }
+tilt = { health = 1, damage = -1 }
 
 # Costs the lowest price, where every other card costs a quarter more: cheaper
 # and weaker. Henry named it on 2026-12-20 ("Let's use "Lost"", for Thrifty)
@@ -163,6 +196,14 @@ gives = { kind = "thrift" }
 # first ability; a rare has both (Henry: "maybe uncommons get an ability based
 # on the sprite and rares get a better ability or two abilities").
 #
+# `grows`: how its range and speed grow with its card (Henry, 2026-12-20:
+# "creatures should also have range and a little bit of speed as part of their
+# tilt"). Its range and speed as written are its uncommon Wild card's; at other
+# cards they're times (the card's scale ÷ that card's) to this power, where
+# health and damage grow at 1. A shooter's range grows at about a third, the
+# runners' speed at 0.2, the heavy ones' at 0.1, the rest at 0.15. A melee
+# attack's reach is the rule's and doesn't grow. Claude's draft.
+#
 # `climbs_from`: the rarity from which it climbs cliffs, as the toad, salamander
 # and raptor do from uncommon and the bullfrog and axolotl at rare (Henry,
 # 2026-12-20: "I'm good with having those 5 be able to learn to climb. Some
@@ -178,6 +219,7 @@ tough = 10
 climbs_from = "uncommon"
 defenses = { melee = 10, ranged = 20, special = 0 }
 attack = { type = "melee", cooldown = 1.0, range = 0.5, targets = "ground" }
+grows = { speed = 0.15 }
 abilities = [
   { kind = "stim", name = "Frenzy", health_cost = 0, mana_cost = 50, attack_speed_percent = 50, move_speed_percent = 30, duration = 8, cooldown = 1 },
   { kind = "slow_cloud", name = "Quake", mana_cost = 50, range = 1.5, radius = 1.5, move_percent = 40, attack_percent = 20, duration = 5, cooldown = 8 },
@@ -193,6 +235,7 @@ tough = 5
 climbs_from = "rare"
 defenses = { melee = 0, ranged = 0, special = 20 }
 attack = { type = "ranged", cooldown = 1.0, range = 4.5, targets = "both" }
+grows = { range = 0.3, speed = 0.1 }
 abilities = [
   { kind = "heal", name = "Mend", health_per_mana = 1, amount = 4, cooldown = 0.5, range = 1.5 },
   { kind = "defensive_matrix", name = "Bubble", mana_cost = 50, range = 5, absorbs = 60, duration = 15, cooldown = 5 },
@@ -207,6 +250,7 @@ sight = 8
 tough = 6
 defenses = { melee = 0, ranged = 20, special = 0 }
 attack = { type = "ranged", cooldown = 0.9, range = 5, targets = "both" }
+grows = { range = 0.35, speed = 0.15 }
 abilities = [
   { kind = "stim", name = "Volley", health_cost = 0, mana_cost = 50, attack_speed_percent = 60, move_speed_percent = 0, duration = 8, cooldown = 1 },
   { kind = "spell_attack", name = "Boulder", mana_cost = 50, range = 6, damage = 45, attack_type = "ranged", cooldown = 5 },
@@ -221,6 +265,7 @@ sight = 8
 tough = 4
 defenses = { melee = 0, ranged = 10, special = 20 }
 attack = { type = "ranged", cooldown = 1.2, range = 4, targets = "both" }
+grows = { range = 0.3, speed = 0.2 }
 abilities = [
   { kind = "stim", name = "Sprint", health_cost = 0, mana_cost = 50, attack_speed_percent = 20, move_speed_percent = 60, duration = 8, cooldown = 1 },
   { kind = "slow_cloud", name = "Dust", mana_cost = 50, range = 3, radius = 1.5, move_percent = 40, attack_percent = 20, duration = 4, cooldown = 8 },
@@ -236,6 +281,7 @@ sight = 9
 tough = 5
 defenses = { melee = 0, ranged = 10, special = 20 }
 attack = { type = "ranged", cooldown = 1.0, range = 4, targets = "both" }
+grows = { range = 0.3, speed = 0.15 }
 abilities = [
   { kind = "slow_cloud", name = "Lullaby", mana_cost = 50, range = 4, radius = 1.5, move_percent = 40, attack_percent = 40, duration = 6, cooldown = 8 },
   { kind = "lockdown", name = "Hush", mana_cost = 50, range = 4, duration = 5, condition = "air", cooldown = 10 },
@@ -251,6 +297,7 @@ tough = 12
 climbs_from = "rare"
 defenses = { melee = 20, ranged = 20, special = 0 }
 attack = { type = "melee", cooldown = 1.2, range = 0.5, targets = "ground" }
+grows = { speed = 0.1 }
 abilities = [
   { kind = "deathtouch", name = "Swallow", mana_cost = 75, range = 1, percent = 30, targets = "ground", cooldown = 10 },
   { kind = "slow_cloud", name = "Bellow", mana_cost = 50, range = 1, radius = 2, move_percent = 40, attack_percent = 40, duration = 5, cooldown = 8 },
@@ -266,6 +313,7 @@ tough = 7
 climbs_from = "uncommon"
 defenses = { melee = 10, ranged = 0, special = 20 }
 attack = { type = "special", cooldown = 1.4, range = 3, targets = "both" }
+grows = { range = 0.35, speed = 0.1 }
 abilities = [
   { kind = "poison_cloud", name = "Wildfire", mana_cost = 75, range = 4, radius = 1.5, damage = 60, duration = 6, can_kill = true, cooldown = 10 },
   { kind = "spell_attack", name = "Fire Bolt", mana_cost = 50, range = 5, damage = 50, attack_type = "special", cooldown = 5 },
@@ -280,6 +328,7 @@ sight = 7
 tough = 12
 defenses = { melee = 25, ranged = 25, special = 0 }
 attack = { type = "melee", cooldown = 1.1, range = 0.5, targets = "ground" }
+grows = { speed = 0.1 }
 abilities = [
   { kind = "lockdown", name = "Pin", mana_cost = 50, range = 1.5, duration = 5, condition = "ground", cooldown = 10 },
   { kind = "stim", name = "Charge", health_cost = 0, mana_cost = 50, attack_speed_percent = 30, move_speed_percent = 60, duration = 6, cooldown = 1 },
@@ -295,6 +344,7 @@ tough = 5
 climbs_from = "uncommon"
 defenses = { melee = 0, ranged = 30, special = 0 }
 attack = { type = "melee", cooldown = 0.8, range = 0.5, targets = "ground" }
+grows = { speed = 0.2 }
 abilities = [
   { kind = "spell_attack", name = "Eye Beam", mana_cost = 50, range = 5, damage = 40, attack_type = "special", cooldown = 5 },
   { kind = "stim", name = "Pounce", health_cost = 0, mana_cost = 50, attack_speed_percent = 60, move_speed_percent = 40, duration = 6, cooldown = 1 },
@@ -309,6 +359,7 @@ sight = 8
 tough = 8
 defenses = { melee = 20, ranged = 0, special = 20 }
 attack = { type = "special", cooldown = 1.5, range = 5, targets = "both" }
+grows = { range = 0.35, speed = 0.1 }
 abilities = [
   { kind = "defensive_matrix", name = "Shield", mana_cost = 50, range = 5, absorbs = 60, duration = 15, cooldown = 5 },
   { kind = "emp", name = "Surge", mana_cost = 50, range = 6, radius = 2, cooldown = 10 },
@@ -323,6 +374,7 @@ sight = 9
 tough = 5
 defenses = { melee = 0, ranged = 20, special = 10 }
 attack = { type = "ranged", cooldown = 0.8, range = 5, targets = "both" }
+grows = { range = 0.25, speed = 0.2 }
 abilities = [
   { kind = "stim", name = "Overdrive", health_cost = 0, mana_cost = 50, attack_speed_percent = 50, move_speed_percent = 30, duration = 8, cooldown = 1 },
   { kind = "lockdown", name = "Tether", mana_cost = 50, range = 5, duration = 6, condition = "big", cooldown = 10 },
@@ -337,6 +389,7 @@ sight = 7
 tough = 20
 defenses = { melee = 40, ranged = 20, special = 0 }
 attack = { type = "melee", cooldown = 1.4, range = 0.5, targets = "ground" }
+grows = { speed = 0.1 }
 abilities = [
   { kind = "defensive_matrix", name = "Bulwark", mana_cost = 50, range = 3, absorbs = 80, duration = 15, cooldown = 5 },
   { kind = "stim", name = "Stampede", health_cost = 0, mana_cost = 50, attack_speed_percent = 30, move_speed_percent = 50, duration = 8, cooldown = 1 },
@@ -352,6 +405,7 @@ sight = 9
 tough = 7
 defenses = { melee = 0, ranged = 10, special = 20 }
 attack = { type = "ranged", cooldown = 1.3, range = 5, targets = "both" }
+grows = { range = 0.4, speed = 0.15 }
 abilities = [
   { kind = "spell_attack", name = "Death Ray", mana_cost = 75, range = 7, damage = 90, attack_type = "special", cooldown = 5 },
   { kind = "slow_cloud", name = "Screech", mana_cost = 50, range = 5, radius = 2, move_percent = 30, attack_percent = 30, duration = 6, cooldown = 8 },
@@ -366,6 +420,7 @@ sight = 8
 tough = 20
 defenses = { melee = 30, ranged = 30, special = 0 }
 attack = { type = "special", cooldown = 2.0, range = 0.9, targets = "ground", area = { shape = "splash", radius = 1.0 } }
+grows = { speed = 0.1 }
 abilities = [
   { kind = "slow_cloud", name = "Tremor", mana_cost = 50, range = 2, radius = 2.5, move_percent = 50, attack_percent = 25, duration = 5, cooldown = 8 },
   { kind = "poison_cloud", name = "Shard Storm", mana_cost = 75, range = 5, radius = 2, damage = 80, duration = 5, can_kill = true, cooldown = 10 },

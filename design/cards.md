@@ -63,11 +63,11 @@ As Henry agreed it on 2026-12-20 ("That algorithm sounds right"). Parts marked *
 A card is a sprite, an adjective and a rarity, and those three alone decide the unit.
 
 1. **The rarity** sets the card's points (25, 50 or 100), its build time (16, 24 or 32 s), the building that trains it (Den, Lair or Sanctum), and how many of the sprite's two abilities it gets: none, the first, or both.
-2. **The sprite** sets the body: its size, which is its supply; whether it walks or flies; its speed and sight; its attack (melee, ranged or special; its cooldown, its range and what it can hit); its three defenses; how much health it has for each point of damage; and its two abilities, with a fixed pool of mana if one spends it.
-3. **The adjective** sets the two skin colours and one trait. Every adjective is tuned once to take about the same share of its card; where its trait can't take that much, it takes what it can and the rest stays in health and damage. Wild has no trait. Lost's trait is its price (step 5).
+2. **The sprite** sets the body: its size, which is its supply; whether it walks or flies; its speed and sight; its attack (melee, ranged or special; its cooldown, its range and what it can hit); its three defenses; how much health it has for each point of damage; and its two abilities, with a fixed pool of mana if one spends it. And its **tilt** (`grows`; built 2026-12-21): how fast its range and speed grow beside its health and damage as the card gets stronger. Its range and speed as written are its uncommon Wild card's; at other cards each is times (the card's scale ÷ that card's) to its power, where health and damage grow at 1. *Claude's draft:* a shooter's range at about a third (0.25 to 0.4), speed at 0.2 for the runners (ostrich, raptor, buggy), 0.1 for the heavy and the slow, 0.15 for the rest. A melee reach is the rule's and doesn't grow. So a Wild Ostrich shoots 3.5, 4 and 4.6 tiles at common, uncommon and rare, and runs at 4.19, 4.6 and 5.09. Henry, 2026-12-20: "creatures should also have range and a little bit of speed as part of their tilt".
+3. **The adjective** sets the two skin colours, one trait, and its own **tilt** (built 2026-12-21): steps toward or away from health, damage, range, defenses and speed, the same at every rarity. A step is ×1.2 on health, damage or range, +10 on all three defenses, and ×1.08 on speed, the least (`[tilt]` in the cards' levers; *Claude's draft*). Health and damage are scaled after it (step 6), so it moves power between stats and adds none. A range step does nothing for a melee attack. Henry, 2026-12-20: "palettes should have tilt values for health, damage, range, defenses, and (lesser effect) speed too". Every adjective is tuned once to take about the same share of its card, 15%, counted in points: how much less its card is worth by the points rules without its trait, against the Wild card (before 2026-12-21 it was counted in health and damage, which a tilt moves out of). Where its trait can't take that much, it takes what it can and the rest stays in the body. Wild has no trait and no tilt. Lost's trait is its price (step 5), and it has no tilt.
 4. **Which pairs there are** *(to build)*: an adjective is offered only where it makes sense on the sprite (climbing only on walkers that have a jump) and at the rarities where its trait fits its share (detection not at common).
 5. **The price.** The points rules give every unit a lowest price, from its strength. Every card but Lost costs a set amount above it, 25% (`[price]` in the cards' levers), which the rules count against it, so it gets more health and damage for the extra. Lost costs the lowest price: cheaper and weaker. Henry took the "perhaps" of lowering the lowest price a bit, and it's a fifth lower (`resource_per_point` 0.8, from 1.0). It's the developer layer's, and every team and template in `data/` is priced at it, so all of them are a fifth cheaper too, with workers and gathering as they are; told so, Henry: "Lower it everywhere" (`design/team-value-rules.md`).
-6. **Health and damage** go up together, in the sprite's proportion, until the unit comes to exactly its rarity's points at its price. That's where the adjective's share and the abilities are paid for. Steps 5 and 6 are worked out together.
+6. **Health and damage** go up together, in the sprite's proportion leaned by the adjective's tilt, and range and speed with them at the sprite's rates, until the unit comes to exactly its rarity's points at its price. That's where the adjective's share and the abilities are paid for. Steps 5 and 6 are worked out together.
 7. **Supply** is the sprite's size, or more if the rules ask more for a unit that strong. No sprite gives supply for now.
 8. **The same whatever the card**: sight is the sprite's; build time is the rarity's, but for Quick *(to build)*, which trains faster.
 9. **Rounding**: the price up to fives (matter for the body, energy for the abilities), then health and damage worked out again at that price; health a whole number; every card within 0.02 of its rarity's points.
@@ -384,6 +384,25 @@ Henry: "Please break this new list down into a list of more specific design addi
 - P10. A supply palette. Not for now: "I think supply-providing units will need to wait on new sprites. I don't think it makes sense for any of the current sprites too be supply-providing" (Henry, 2026-12-20).
 - P11. Colours. The eight palettes use the eight skin colour pairs, and P2 to P10 add up to eight more. Lost's are Henry's pick (peat, ash). Claude's draft for the other six (Shelled amber and dark, Watchful azure and gold, Keen teal and pale, Veiled ink and violet, Ready rose and pale, Nimble violet and natural) has been shown to Henry; each comes with its palette.
 - P12. A symbol for each new trait, on the card and in the anatomy screen's legend, which will need more room.
+- P13. Tilt (Henry, 2026-12-20: "I think creatures should also have range and a little bit of speed as part of their tilt, and palettes should have tilt values for health, damage, range, defenses, and (lesser effect) speed too"). Claude asked what tilts a card so far: only the creature's `tough`, its health for each point of damage, and rarity changes nothing. Claude's draft was shown and Henry said "Build it"; built 2026-12-21 as "The algorithm", 2, 3 and 6. The palettes' tilts (*Claude's draft*; ↑ a step toward, ↓ a step away):
+
+  | Palette | Tilt |
+  |---|---|
+  | Wild, Lost | none |
+  | Fiery | damage ↑, health ↓ |
+  | Venomous | damage ↑, defenses ↓ |
+  | Frost | defenses ↑, speed ↓ |
+  | Iron | defenses ↑, health ↑, damage ↓, speed ↓ |
+  | Swift | damage ↑, defenses ↓ (hit and run; its trait is speed) |
+  | Cursed | range ↑, health ↓ |
+  | Mossy | health ↑, damage ↓ |
+  | Shelled *(to build)* | defenses ↑, speed ↓ |
+  | Watchful, Keen *(to build)* | range ↑, damage ↓ |
+  | Nimble *(to build)* | speed ↑, defenses ↓ |
+  | Veiled *(to build)* | damage ↑, health ↓ |
+  | Ready *(to build)* | none |
+
+  The traits were tuned again for it, rounded for the face: splash 0.44, poison 0.37, slow 50/25, regrow 3%; plate stays +25, in fives as defenses are, so Iron takes 16.7%. A Cursed melee card gets nothing for its range step, so it leans to damage over health. A trait's share comes out of the range and speed that grow, as well as health and damage, so a Lost card shoots a little shorter than a Wild one. The same 24 deck matches as before all end: player 1 won 15 and player 2 won 9, within chance; 11.3 minutes and 212 units lost a match, from 12.2 and 246.
 
 **S. Socket setups**
 - S1. A setup in the data: its buildings, the places under each (by rarity and by kind: unit, research, transformation or supply), and the order of the picks. Today's base becomes the first setup.

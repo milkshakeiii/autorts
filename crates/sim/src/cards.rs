@@ -32,7 +32,7 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 
 use crate::data::{
-    Ability, Area, AreaShape, Attack, AttackType, Cost, Defenses, Effect, Faction, MOST_DEFENSE, Mana, Movement, RULES_TOML, Rules, Targets, Unit,
+    Ability, Area, AreaShape, Attack, AttackType, Cost, Defenses, Effect, Faction, MIN_SPEED, MOST_DEFENSE, MOST_RANGE, Mana, Movement, RULES_TOML, Rules, Targets, Unit,
 };
 use crate::points::{self, Discount, Flag, Floors, Levers, Tree};
 use crate::rng::Rng;
@@ -134,6 +134,57 @@ pub struct Palette {
     #[serde(default)]
     pub label: Option<String>,
     pub gives: Trait,
+    /// Its tilt: steps toward or away from each stat, the same at every rarity.
+    #[serde(default)]
+    pub tilt: Tilt,
+}
+
+/// A palette's tilt (design/cards.md, "The algorithm", 3): steps toward (more than 0) or away
+/// from (less) each of five stats, the same at every rarity. It moves power between them and
+/// adds none: health and damage are scaled after it until the card comes to its rarity's
+/// points. Henry, 2026-12-20: "palettes should have tilt values for health, damage, range,
+/// defenses, and (lesser effect) speed too". A range step does nothing for a melee attack,
+/// whose reach is fixed by rule.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tilt {
+    #[serde(default)]
+    pub health: f64,
+    #[serde(default)]
+    pub damage: f64,
+    #[serde(default)]
+    pub range: f64,
+    #[serde(default)]
+    pub defenses: f64,
+    #[serde(default)]
+    pub speed: f64,
+}
+
+/// What one step of a palette's tilt does to each stat: health, damage, range and speed are
+/// times (1 + this) a step, and defenses are this many more a step.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Steps {
+    pub health: f64,
+    pub damage: f64,
+    pub range: f64,
+    pub defenses: f64,
+    pub speed: f64,
+}
+
+/// How a creature's range and speed grow with its card, beside its health and damage
+/// (design/cards.md, "The algorithm", 2 and 6). Each is the creature's as written at its
+/// uncommon Wild card, and times (its card's scale ÷ that card's) to this power at the
+/// others: 0 never grows, 1 grows as health and damage do. Henry, 2026-12-20: "creatures
+/// should also have range and a little bit of speed as part of their tilt". Range grows
+/// only for an attack out of melee, whose reach is fixed by rule.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Grows {
+    #[serde(default)]
+    pub range: f64,
+    #[serde(default)]
+    pub speed: f64,
 }
 
 /// A creature's attack, but for its damage, which the card's points decide.
@@ -170,6 +221,9 @@ pub struct Creature {
     /// uncommon some only when rare?", and of Claude's split, "Use that split".
     #[serde(default)]
     pub climbs_from: Option<Rarity>,
+    /// How its range and speed grow with its card.
+    #[serde(default)]
+    pub grows: Grows,
     pub defenses: Defenses,
     pub attack: Strike,
     /// An uncommon has the first, a rare both.
@@ -181,6 +235,7 @@ pub struct Creature {
 pub struct Cards {
     mana: Mana,
     pub price: Price,
+    pub tilt: Steps,
     rarity: Tiers,
     #[serde(rename = "palette")]
     pub palettes: Vec<Palette>,
@@ -205,6 +260,23 @@ impl Card {
     pub fn id(&self) -> String {
         format!("{}_{}_{}", self.palette, self.creature, self.rarity.word())
     }
+}
+
+/// A card's unit, and the numbers it was made from: its scale, health, damage a second, how
+/// far its range and speed grew, supply and cost.
+struct Solved {
+    unit: Unit,
+    k: f64,
+    #[cfg_attr(not(test), allow(dead_code))]
+    health: f64,
+    #[cfg_attr(not(test), allow(dead_code))]
+    dps: f64,
+    #[cfg_attr(not(test), allow(dead_code))]
+    g: f64,
+    #[cfg_attr(not(test), allow(dead_code))]
+    supply: f64,
+    #[cfg_attr(not(test), allow(dead_code))]
+    cost: Cost,
 }
 
 /// A unit's price by the points rules, as `points::report` works it out for a unit that
@@ -339,21 +411,34 @@ impl Cards {
 
     /// The card's unit with this much health and damage a second, at a supply and a cost:
     /// steps 1 to 3.
-    fn shaped(&self, card: &Card, (c, p): (&Creature, &Palette), health: f64, dps: f64, supply: f64, cost: Cost) -> Unit {
+    /// `g` is how far its range and speed have grown: its scale ÷ its uncommon Wild card's.
+    #[allow(clippy::too_many_arguments)]
+    fn shaped(&self, card: &Card, (c, p): (&Creature, &Palette), health: f64, dps: f64, g: f64, supply: f64, cost: Cost) -> Unit {
         let tier = self.tier(card.rarity);
+        let (t, step) = (&p.tilt, &self.tilt);
         let damage = dps * c.attack.cooldown;
+        // Out of melee, the range grows with the card and leans with the palette; in melee
+        // it's the rule's.
+        let range = if c.attack.range < 1.0 {
+            c.attack.range
+        } else {
+            round_to(c.attack.range * g.powf(c.grows.range) * (1.0 + step.range).powf(t.range), 1).min(MOST_RANGE)
+        };
         let mut attack = Attack {
             kind: c.attack.kind,
             damage,
             cooldown: c.attack.cooldown,
-            range: c.attack.range,
+            range,
             min_range: c.attack.min_range,
             targets: c.attack.targets,
             area: c.attack.area,
             effects: Vec::new(),
             note: None,
         };
-        let (mut defenses, mut speed, mut regen) = (c.defenses, c.speed, 0.0);
+        let lean = |d: f64| (d + step.defenses * t.defenses).clamp(0.0, MOST_DEFENSE);
+        let mut defenses = Defenses { melee: lean(c.defenses.melee), ranged: lean(c.defenses.ranged), special: lean(c.defenses.special) };
+        let mut speed = round_to(c.speed * g.powf(c.grows.speed) * (1.0 + step.speed).powf(t.speed), 2);
+        let mut regen = 0.0;
         match p.gives {
             Trait::None => {}
             Trait::Splash { radius } => {
@@ -389,7 +474,7 @@ impl Cards {
             health_regen: regen,
             mana: spends.then_some(self.mana),
             defenses,
-            speed,
+            speed: speed.max(MIN_SPEED),
             movement,
             sight: c.sight,
             sprite: c.sprite.clone(),
@@ -418,11 +503,27 @@ impl Cards {
     }
 
     pub fn unit_with(&self, card: &Card, l: &Levers) -> Result<Unit, String> {
+        self.solved(card, l).map(|s| s.unit)
+    }
+
+    /// A card's unit and how it was reached. Its range and speed grow from its uncommon Wild
+    /// card's, which is worked out first with them as written.
+    fn solved(&self, card: &Card, l: &Levers) -> Result<Solved, String> {
+        let c = self.creature(&card.creature).ok_or_else(|| format!("no creature {}", card.creature))?;
+        let reference = self.solved_at(&Card::new(&c.sprite, "wild", Rarity::Uncommon), l, None)?;
+        self.solved_at(card, l, Some(reference.k))
+    }
+
+    /// `reference`: the scale at which range and speed are as written (none: always).
+    fn solved_at(&self, card: &Card, l: &Levers, reference: Option<f64>) -> Result<Solved, String> {
         let c = self.creature(&card.creature).ok_or_else(|| format!("no creature {}", card.creature))?;
         let p = self.palette(&card.palette).ok_or_else(|| format!("no palette {}", card.palette))?;
         let (target, depth) = (self.tier(card.rarity).points, self.depth(card.rarity));
         let name = self.name(card);
-        let at = |k: f64, supply: f64, cost: Cost| self.shaped(card, (c, p), c.tough * k, k, supply, cost);
+        // The palette's lean on health and damage, before they're scaled together.
+        let (lean_h, lean_d) = ((1.0 + self.tilt.health).powf(p.tilt.health), (1.0 + self.tilt.damage).powf(p.tilt.damage));
+        let grown = |k: f64| reference.map_or(1.0, |r| k / r);
+        let at = |k: f64, supply: f64, cost: Cost| self.shaped(card, (c, p), c.tough * k * lean_h, k * lean_d, grown(k), supply, cost);
         let free = Cost::default();
         let mut supply = c.size as f64;
         // What it costs, against the lowest price: a Lost card the lowest, every other
@@ -464,9 +565,9 @@ impl Cards {
             let k = solve(1e-3, MOST, target, |k| price(l, &at(k, supply, cost), depth).points).map_err(|e| format!("{name}: {e}"))?;
             // Whole health, and the damage that brings it to the points exactly (to the
             // thousandth, as fine as the game counts damage).
-            let health = (c.tough * k).round().max(1.0);
-            let dps = solve(1e-3, MOST, target, |d| price(l, &self.shaped(card, (c, p), health, d, supply, cost), depth).points).map_err(|e| format!("{name}: {e}"))?;
-            let mut u = self.shaped(card, (c, p), health, dps, supply, cost);
+            let (health, g) = ((c.tough * k * lean_h).round().max(1.0), grown(k));
+            let dps = solve(1e-3, MOST, target, |d| price(l, &self.shaped(card, (c, p), health, d, g, supply, cost), depth).points).map_err(|e| format!("{name}: {e}"))?;
+            let mut u = self.shaped(card, (c, p), health, dps, g, supply, cost);
             u.health_regen = round_to(u.health_regen, 3);
             for a in &mut u.attacks {
                 a.damage = round_to(a.damage, 3);
@@ -491,7 +592,7 @@ impl Cards {
             if (made.points - target).abs() > 0.02 {
                 return Err(format!("{name}: {:.2} points, not {target}", made.points));
             }
-            return Ok(u);
+            return Ok(Solved { unit: u, k, health, dps, g, supply, cost });
         }
         Err(format!("{name}: its supply and cost don't settle"))
     }
@@ -636,17 +737,78 @@ mod tests {
     }
 
     /// Henry: "maybe there's also a null template that just gets you better stats but no
-    /// ability." Nothing is taken from the Wild card for a trait, so it has the most health
-    /// and damage of its creature and rarity.
+    /// ability." Nothing is taken from the Wild card for a trait, so it has more health and
+    /// damage than any card of its creature and rarity that leans nowhere.
     #[test]
     fn the_wild_card_has_the_most_health_and_damage() {
         for c in &cards().creatures {
             for r in Rarity::ALL {
                 let wild = cards().unit(&Card::new(&c.sprite, "wild", r)).unwrap();
-                for p in cards().palettes.iter().filter(|p| p.id != "wild") {
+                for p in cards().palettes.iter().filter(|p| p.id != "wild" && p.tilt == Tilt::default()) {
                     let u = cards().unit(&Card::new(&c.sprite, &p.id, r)).unwrap();
                     assert!(u.health <= wild.health && u.attacks[0].damage <= wild.attacks[0].damage + 0.01, "{} against {}", u.name, wild.name);
                 }
+            }
+        }
+    }
+
+    /// A card leans as its palette tilts, against the Wild card of its creature and rarity:
+    /// more health for each point of damage where it tilts toward health over damage, and
+    /// less the other way; more or less of every defense, speed and, for a shooter, range.
+    #[test]
+    fn a_card_leans_as_its_palette_tilts() {
+        let cs = cards();
+        let ratio = |u: &Unit| u.health / (u.attacks[0].damage / u.attacks[0].cooldown);
+        let mut tried = 0;
+        for c in &cs.creatures {
+            for r in Rarity::ALL {
+                let wild = cs.unit(&Card::new(&c.sprite, "wild", r)).unwrap();
+                for p in cs.palettes.iter().filter(|p| p.tilt != Tilt::default()) {
+                    let (t, u) = (p.tilt, cs.unit(&Card::new(&c.sprite, &p.id, r)).unwrap());
+                    let lean = t.health - t.damage;
+                    if lean != 0.0 {
+                        assert_eq!(ratio(&u) > ratio(&wild), lean > 0.0, "{}: health for damage", u.name);
+                    }
+                    let (d, w) = (u.defenses, wild.defenses);
+                    for (a, b) in [(d.melee, w.melee), (d.ranged, w.ranged), (d.special, w.special)] {
+                        if t.defenses > 0.0 {
+                            assert!(a >= b && (a > b || a == MOST_DEFENSE), "{}: defenses", u.name);
+                        } else if t.defenses < 0.0 {
+                            assert!(a <= b && (a < b || a == 0.0), "{}: defenses", u.name);
+                        }
+                    }
+                    if t.speed != 0.0 && !matches!(p.gives, Trait::Speed { .. }) {
+                        assert_eq!(u.speed > wild.speed, t.speed > 0.0, "{}: speed", u.name);
+                    }
+                    if t.range > 0.0 && c.attack.range >= 1.0 {
+                        assert!(u.attacks[0].range > wild.attacks[0].range || u.attacks[0].range == MOST_RANGE, "{}: range", u.name);
+                    }
+                    tried += 1;
+                }
+            }
+        }
+        assert!(tried > 0);
+    }
+
+    /// Henry, 2026-12-20: "creatures should also have range and a little bit of speed as part
+    /// of their tilt". A creature's range and speed as written are its uncommon Wild card's;
+    /// its common card has less of each that grows and its rare more. A melee attack's reach
+    /// is the rule's at every card. Every creature's speed grows.
+    #[test]
+    fn range_and_speed_grow_with_the_card() {
+        let cs = cards();
+        for c in &cs.creatures {
+            let [common, uncommon, rare] = Rarity::ALL.map(|r| cs.unit(&Card::new(&c.sprite, "wild", r)).unwrap());
+            let range = |u: &Unit| u.attacks[0].range;
+            assert!(c.grows.speed > 0.0, "{}: its speed doesn't grow", c.sprite);
+            assert!((uncommon.speed - c.speed).abs() < 0.006, "{}: speed {} at uncommon", c.sprite, uncommon.speed);
+            assert!(common.speed < uncommon.speed && uncommon.speed < rare.speed, "{}: speed", c.sprite);
+            assert!((range(&uncommon) - c.attack.range).abs() < 0.06, "{}: range {} at uncommon", c.sprite, range(&uncommon));
+            if c.attack.range < 1.0 {
+                assert!(range(&common) == c.attack.range && range(&rare) == c.attack.range, "{}: a melee reach grew", c.sprite);
+            } else {
+                assert!(c.grows.range > 0.0, "{}: a shooter's range doesn't grow", c.sprite);
+                assert!(range(&common) < range(&uncommon) && range(&uncommon) < range(&rare), "{}: range", c.sprite);
             }
         }
     }
@@ -784,21 +946,26 @@ mod tests {
         }
     }
 
-    /// The share of its card an adjective takes: how much health and damage a second it
-    /// gives up against the Wild card of the same creature and rarity (the root of the
-    /// product, so health and damage each), the middle one of every creature at every
-    /// rarity.
+    /// The share of its card an adjective takes, in points (design/cards.md, "The
+    /// algorithm", 3): how much less its card is worth by the points rules without its trait
+    /// (its tilt kept) than the Wild card of the same creature and rarity, the middle one of
+    /// every creature at every rarity. Worth is the raw points, before the price's
+    /// discounts. Lost's trait is its price, so its card is worth less as it is.
     fn share(cs: &Cards, palette: &Palette) -> f64 {
         let mut cs = cs.clone();
         cs.palettes.retain(|p| p.id != palette.id);
         cs.palettes.push(palette.clone());
-        let strength = |u: &Unit| (u.health * u.attacks[0].damage / u.attacks[0].cooldown).sqrt();
+        let l = levers();
+        let bare = Palette { gives: Trait::None, ..palette.clone() };
         let mut given: Vec<f64> = Vec::new();
         for c in &cs.creatures {
             for r in Rarity::ALL {
+                let depth = cs.depth(r);
                 let wild = cs.unit(&Card::new(&c.sprite, "wild", r)).unwrap_or_else(|e| panic!("{e}"));
-                let u = cs.unit(&Card::new(&c.sprite, &palette.id, r)).unwrap_or_else(|e| panic!("{e}"));
-                given.push(1.0 - strength(&u) / strength(&wild));
+                let card = Card::new(&c.sprite, &palette.id, r);
+                let s = cs.solved(&card, l).unwrap_or_else(|e| panic!("{e}"));
+                let body = cs.shaped(&card, (c, &bare), s.health, s.dps, s.g, s.supply, s.cost);
+                given.push(1.0 - price(l, &body, depth).raw / price(l, &wild, depth).raw);
             }
         }
         given.sort_by(f64::total_cmp);

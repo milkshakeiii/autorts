@@ -80,7 +80,8 @@ abilities = 2
 # rules without its trait, against the Wild card's), since a tilt moves power
 # out of health and damage: from splash 0.45, poison 0.35, slow 45/22.5 and
 # regrow 3.4. Each is the tuned number rounded for the card's face, plate in
-# fives as defenses are, so Iron takes 16.7%.
+# fives as defenses are. Plate was +25 until the creatures' defenses went to
+# fives by their bodies (2026-12-21), which put Iron at 19.6%; +20 is 15%.
 #
 # Each is an adjective, two of the game's skin colours (main colour 1 and 2;
 # the team band stays the player's), and one trait. Wild is the creature as
@@ -138,7 +139,7 @@ name = "Iron"
 skin = "steel"
 skin2 = "dark"
 label = "Plate"
-gives = { kind = "defense", add = 25 }
+gives = { kind = "defense", add = 20 }
 tilt = { defenses = 1, health = 1, damage = -1, speed = -1 }
 
 # Faster.
@@ -192,7 +193,10 @@ gives = { kind = "thrift" }
 # per-sprite"). Defenses are for what it's there to do (Henry: "every unit
 # should have at least some points in some defense stat"): what fights up close
 # is armoured against blows and fire, what shoots has nothing against a blow,
-# what throws a special attack has nothing against fire. An uncommon has the
+# what throws a special attack has nothing against fire. How much is its body's,
+# in fives (design/cards.md, P1; Claude's rule): 25 in all for soft skin, 30 for
+# feathers, 35 for metal, 45 for a shell, 55 for hide and horn, and 5 more for
+# each tile past the first, shared among the kinds as before. An uncommon has the
 # first ability; a rare has both (Henry: "maybe uncommons get an ability based
 # on the sprite and rares get a better ability or two abilities").
 #
@@ -217,7 +221,7 @@ speed = 3.0
 sight = 7
 tough = 10
 climbs_from = "uncommon"
-defenses = { melee = 10, ranged = 20, special = 0 }
+defenses = { melee = 10, ranged = 15, special = 0 }
 attack = { type = "melee", cooldown = 1.0, range = 0.5, targets = "ground" }
 grows = { speed = 0.15 }
 abilities = [
@@ -233,7 +237,7 @@ speed = 2.8
 sight = 8
 tough = 5
 climbs_from = "rare"
-defenses = { melee = 0, ranged = 0, special = 20 }
+defenses = { melee = 0, ranged = 0, special = 25 }
 attack = { type = "ranged", cooldown = 1.0, range = 4.5, targets = "both" }
 grows = { range = 0.3, speed = 0.1 }
 abilities = [
@@ -248,7 +252,7 @@ size = 1
 speed = 3.2
 sight = 8
 tough = 6
-defenses = { melee = 0, ranged = 20, special = 0 }
+defenses = { melee = 0, ranged = 45, special = 0 }
 attack = { type = "ranged", cooldown = 0.9, range = 5, targets = "both" }
 grows = { range = 0.35, speed = 0.15 }
 abilities = [
@@ -279,7 +283,7 @@ flies = true
 speed = 3.6
 sight = 9
 tough = 5
-defenses = { melee = 0, ranged = 10, special = 20 }
+defenses = { melee = 0, ranged = 10, special = 15 }
 attack = { type = "ranged", cooldown = 1.0, range = 4, targets = "both" }
 grows = { range = 0.3, speed = 0.15 }
 abilities = [
@@ -295,7 +299,7 @@ speed = 3.0
 sight = 7
 tough = 12
 climbs_from = "rare"
-defenses = { melee = 20, ranged = 20, special = 0 }
+defenses = { melee = 15, ranged = 15, special = 0 }
 attack = { type = "melee", cooldown = 1.2, range = 0.5, targets = "ground" }
 grows = { speed = 0.1 }
 abilities = [
@@ -342,7 +346,7 @@ speed = 4.4
 sight = 8
 tough = 5
 climbs_from = "uncommon"
-defenses = { melee = 0, ranged = 30, special = 0 }
+defenses = { melee = 0, ranged = 35, special = 0 }
 attack = { type = "melee", cooldown = 0.8, range = 0.5, targets = "ground" }
 grows = { speed = 0.2 }
 abilities = [
@@ -372,7 +376,7 @@ size = 2
 speed = 5.0
 sight = 9
 tough = 5
-defenses = { melee = 0, ranged = 20, special = 10 }
+defenses = { melee = 0, ranged = 25, special = 15 }
 attack = { type = "ranged", cooldown = 0.8, range = 5, targets = "both" }
 grows = { range = 0.25, speed = 0.2 }
 abilities = [
@@ -387,7 +391,7 @@ size = 3
 speed = 2.6
 sight = 7
 tough = 20
-defenses = { melee = 40, ranged = 20, special = 0 }
+defenses = { melee = 45, ranged = 20, special = 0 }
 attack = { type = "melee", cooldown = 1.4, range = 0.5, targets = "ground" }
 grows = { speed = 0.1 }
 abilities = [
@@ -403,7 +407,7 @@ flies = true
 speed = 3.4
 sight = 9
 tough = 7
-defenses = { melee = 0, ranged = 10, special = 20 }
+defenses = { melee = 0, ranged = 15, special = 25 }
 attack = { type = "ranged", cooldown = 1.3, range = 5, targets = "both" }
 grows = { range = 0.4, speed = 0.15 }
 abilities = [
@@ -418,7 +422,7 @@ size = 4
 speed = 2.2
 sight = 8
 tough = 20
-defenses = { melee = 30, ranged = 30, special = 0 }
+defenses = { melee = 35, ranged = 35, special = 0 }
 attack = { type = "special", cooldown = 2.0, range = 0.9, targets = "ground", area = { shape = "splash", radius = 1.0 } }
 grows = { speed = 0.1 }
 abilities = [

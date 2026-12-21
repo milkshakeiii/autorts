@@ -685,6 +685,17 @@ mod tests {
         (u, p)
     }
 
+    /// A creature's defenses are in fives, and none is bare (design/cards.md, P1; Henry:
+    /// "every unit should have at least some points in some defense stat").
+    #[test]
+    fn every_creatures_defenses_are_in_fives_and_none_is_bare() {
+        for c in &cards().creatures {
+            let d = [c.defenses.melee, c.defenses.ranged, c.defenses.special];
+            assert!(d.iter().all(|v| v % 5.0 == 0.0 && *v >= 0.0), "{}: {d:?}", c.name);
+            assert!(d.iter().any(|v| *v > 0.0), "{} is bare", c.name);
+        }
+    }
+
     /// Henry: "rarity determines a unit's point values. All units of a given rarity should
     /// have that point value."
     #[test]
@@ -978,8 +989,9 @@ mod tests {
 
     /// Each adjective takes about the same share of its card, within what rounding its one
     /// number leaves. Lost's share is its price's, set by what every other card costs above
-    /// the lowest (`Price`, 25%), not by a number of its own: 11.7% since the lowest price
-    /// came down a fifth (12.9% before); a third above would make it 15% (`tune`).
+    /// the lowest (`Price`, 25%), not by a number of its own: 11.9% since the creatures'
+    /// defenses went to fives (11.7% before, and 12.9% before the lowest price came down a
+    /// fifth); a third above would make it 15% (`tune`).
     #[test]
     fn every_adjective_takes_about_the_same_share() {
         let cs = cards();

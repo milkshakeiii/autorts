@@ -108,18 +108,18 @@ For scale: Terran's Marine is 19 points (23 until the lowest price came down). E
 | Adjective | Colours | Trait | What it does |
 |---|---|---|---|
 | Wild | as drawn | none | The most health and damage |
-| Fiery | crimson, gold | Blast | Its attack splashes (radius 0.45) and is special |
-| Venomous | jade, chitin | Venom | Each hit poisons for 35% more, past defenses |
-| Frost | pale, steel | Chill | Each hit slows: 45% slower moving, 22.5% slower attacking, 3 s |
-| Iron | steel, dark | Plate | +25 to each defense |
+| Fiery | crimson, gold | Blast | Its attack splashes (radius 0.44) and is special |
+| Venomous | jade, chitin | Venom | Each hit poisons for 37% more, past defenses |
+| Frost | pale, steel | Chill | Each hit slows: 50% slower moving, 25% slower attacking, 3 s |
+| Iron | steel, dark | Plate | +20 to each defense |
 | Swift | gold, pale | Fleet | 35% faster |
 | Cursed | chitin, crimson | Hex | Each hit weakens: 12% less defense and damage, 5 s, up to 3 times |
-| Mossy | dark, jade | Regrow | Mends 3.4% of its health a second |
+| Mossy | dark, jade | Regrow | Mends 3% of its health a second |
 | Lost | peat, ash | Efficient | Costs the lowest price, where the others cost 25% above it |
 
-Each takes about 15% of its card's health and damage against the Wild card ("The algorithm", 3): from 14.4% (Venomous) to 16.2% (Fiery), the middle of every creature at every rarity. Until 2026-12-20 they took from 7.5% (Mossy, with 1.5%) to 24% (Fiery, at 0.6). A test keeps them within 2.5 points of 15% (`every_adjective_takes_about_the_same_share`), and `cards::tests::tune` gives each one's number for 15%.
+Each takes about 15% of its card against the Wild card, in points ("The algorithm", 3): from 14.6% (Cursed) to 15.2% (Swift, Mossy), the middle of every creature at every rarity (2026-12-21). Until 2026-12-20 they took from 7.5% (Mossy, with 1.5%) to 24% (Fiery, at 0.6). A test keeps them within 2.5 points of 15% (`every_adjective_takes_about_the_same_share`), and `cards::tests::tune` gives each one's number for 15%.
 
-**Lost** (Henry's name for what was Thrifty) has the trait `thrift`: it costs the lowest price. It gives up 11.7% for being cheaper, less than the others' 15%, and isn't tuned by a number of its own: its share is set by what every other card costs above the lowest price. At 25% above it's 11.7% (12.9% before the lowest price came down a fifth); a third above would make it 15% (`cards::tests::tune`), and the share test lets it be from 10%. Its card says EFFICIENT, with no number (Henry: "The card trait should say "EFFICIENT" not "THRIFT""). Asked whether to raise the 25% to a third, so that Lost gives up 15% too: "Leave it at 25 for now".
+**Lost** (Henry's name for what was Thrifty) has the trait `thrift`: it costs the lowest price. It gives up 11.9% for being cheaper, less than the others' 15%, and isn't tuned by a number of its own: its share is set by what every other card costs above the lowest price. At 25% above it's 11.9% (11.7% before the creatures' defenses went to fives, 12.9% before the lowest price came down a fifth); a third above would make it 15% (`cards::tests::tune`), and the share test lets it be from 10%. Its card says EFFICIENT, with no number (Henry: "The card trait should say "EFFICIENT" not "THRIFT""). Asked whether to raise the 25% to a third, so that Lost gives up 15% too: "Leave it at 25 for now".
 
 Lost's colours, peat and ash, are two skins only the cards use (`colors::CARD_SKINS` in the client). The unit screen's eight swatches have palette entries of their own and there's no room below the sprites' colours for more, so a card skin's swatch and frame are drawn with the units' nearest colour entries. The units' colours are fitted to every skin, these two included, and every skin still comes out within 4 ΔE of its own shades on average (`skins_are_drawn_near_their_own_shades`). Claude's draft of the other six palettes' colours, with eight more skins, came out up to 6.5 ΔE off, the as-drawn colours worst; more skins will need more entries or a fit to the skins in use. A palette's word over the card's name is drawn in its main colour, or its second where the main is too dark to read on the name plate (under twice the plate's contrast), as Lost's peat is.
 
@@ -133,22 +133,22 @@ Fourteen, every drawn creature but the worker-like ones and the sauropod (which 
 
 | Creature | Tiles | Attack | Defenses (melee/ranged/special) | First ability | Second ability |
 |---|---|---|---|---|---|
-| Toad | 1 | melee | 10/20/0 | Frenzy (a rush of speed) | Quake (a slowing cloud) |
-| Axolotl | 1 | ranged, ground and air | 0/0/20 | Mend (heals) | Bubble (a shield) |
-| Beetle | 1 | ranged | 0/20/0 | Volley (a rush) | Boulder (a spell hit) |
+| Toad | 1 | melee | 10/15/0 | Frenzy (a rush of speed) | Quake (a slowing cloud) |
+| Axolotl | 1 | ranged, ground and air | 0/0/25 | Mend (heals) | Bubble (a shield) |
+| Beetle | 1 | ranged | 0/45/0 | Volley (a rush) | Boulder (a spell hit) |
 | Ostrich | 1 | ranged | 0/10/20 | Sprint (a rush) | Dust (a slowing cloud) |
-| Tree Frog | 1, flies | ranged | 0/10/20 | Lullaby (a slowing cloud) | Hush (stuns a flier) |
-| Bullfrog | 2 | melee | 20/20/0 | Swallow (kills a weak one outright) | Bellow (a slowing cloud) |
+| Tree Frog | 1, flies | ranged | 0/10/15 | Lullaby (a slowing cloud) | Hush (stuns a flier) |
+| Bullfrog | 2 | melee | 15/15/0 | Swallow (kills a weak one outright) | Bellow (a slowing cloud) |
 | Salamander | 2 | special, ground and air | 10/0/20 | Wildfire (a poison cloud) | Fire Bolt (a spell hit) |
 | Stag Beetle | 2 | melee | 25/25/0 | Pin (stuns a ground unit) | Charge (a rush) |
-| Raptor | 2 | melee | 0/30/0 | Eye Beam (a spell hit) | Pounce (a rush) |
+| Raptor | 2 | melee | 0/35/0 | Eye Beam (a spell hit) | Pounce (a rush) |
 | Robot | 2 | special, ground and air | 20/0/20 | Shield | Surge (drains mana and shields) |
-| Buggy | 2 | ranged, ground and air | 0/20/10 | Overdrive (a rush) | Tether (stuns a big one) |
-| Triceratops | 3 | melee | 40/20/0 | Bulwark (a shield) | Stampede (a rush) |
-| Pterosaur | 3, flies | ranged, ground and air | 0/10/20 | Death Ray (a spell hit) | Screech (a slowing cloud) |
-| Megabeast | 4 | special, a stomp that splashes | 30/30/0 | Tremor (a slowing cloud) | Shard Storm (a poison cloud) |
+| Buggy | 2 | ranged, ground and air | 0/25/15 | Overdrive (a rush) | Tether (stuns a big one) |
+| Triceratops | 3 | melee | 45/20/0 | Bulwark (a shield) | Stampede (a rush) |
+| Pterosaur | 3, flies | ranged, ground and air | 0/15/25 | Death Ray (a spell hit) | Screech (a slowing cloud) |
+| Megabeast | 4 | special, a stomp that splashes | 35/35/0 | Tremor (a slowing cloud) | Shard Storm (a poison cloud) |
 
-Every one has a defense, by Henry's rule that no unit is bare by neglect. The bot's tactical layer already casts every one of these abilities.
+Every one has a defense, by Henry's rule that no unit is bare by neglect. Which kinds is its role's; how much is its body's, in fives (P1, built 2026-12-21; Claude's rule): 25 in all for soft skin, 30 for feathers, 35 for metal, 45 for a shell, 55 for hide and horn, and 5 more for each tile past the first, shared among the kinds as they were. The bot's tactical layer already casts every one of these abilities.
 
 ## The workers
 
@@ -370,7 +370,7 @@ Henry: "Please break this new list down into a list of more specific design addi
 - M8. A cast plays at its animation's own speed, so cast time varies by sprite too.
 
 **P. More axes for the palettes**
-- P1. Creature defenses in steps of 5 (in `data/cards/cards.toml`), still with no creature bare.
+- P1. Creature defenses in steps of 5 (in `data/cards/cards.toml`), still with no creature bare. Built 2026-12-21 by Claude's rule (above, "The creatures"): which kinds by role as before, how much by the body. Ten creatures changed (toad 10/15/0, axolotl 0/0/25, beetle 0/45/0, tree frog 0/10/15, bullfrog 15/15/0, raptor 0/35/0, buggy 0/25/15, triceratops 45/20/0, pterosaur 0/15/25, megabeast 35/35/0); the ostrich, salamander, stag beetle and robot already fit. The cards move by a few percent (the Wild Beetle's uncommon has 79 health where it had 84). Iron's plate got more out of the higher defenses, 19.6% of its card, so it's +20 now (+25), which `tune` gives for 15%.
 - P2. Palettes that move defense from one kind of attack to another rather than only add it ("Shelled": +30 against ranged, −10 against special).
 - P3. Detection within every deck's reach, before any invisibility comes in. *Proposal:* the Hall detects around itself. Nothing in a deck detects today, and the bot answers invisibility by building detectors that the card base doesn't have. Built 2026-12-20: the Hall sees invisible units within its sight (10 tiles; `data/cards/base.toml`). The points price it, so what a deck starts with besides its workers comes to 116, from 96, under the 120 the rules allow. No card is invisible yet, so no match changes.
 - P4. A palette that detects ("Watchful").

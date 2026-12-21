@@ -139,9 +139,10 @@ A TOML file, like the game's data in `data/`.
 - **A projectile's manifest** has `kind = "projectile"`, `sheet`, `cell` and `point`.
   - **Row 0, `shot`:** its flight frames, each held by its middle.
   - **Row 1, `hit`:** its impact, held by the spot it strikes.
+  - In matches, [target pixels](../crates/client/src/unit_art/targets.rs) keep projectiles, beams and their impacts on the body. For each facing the client finds solid pixels common to a walk or wingbeat and gives more weight to the interior than to thin edges. If an attack or other pose uncovers that point, the client picks a solid pixel in the current pose. Buildings use the pixels shared by their active frames. Burst spread still applies around the chosen point. Combat range, flight time and area effects use simulation coordinates.
   - **`flight = "straight"`:**
     - `speed`, in px a tick;
-    - `strike_height`, how far above the spot it comes down to. At a flier the game lifts the strike, so the hit's spark plays at the middle of the flier's flying picture, not over its shadow (*Claude's choice*, 2026-12-12; a beam ends there too);
+    - `strike_height` gives the height at which the impact was drawn above the sheet's ground point. The renderer offsets the impact by the difference between this height and the target pixel's height.
     - `turns = true`: the shot frames are headings, clockwise from pointing east. One frame serves every heading.
     - The hit plays a frame every `ticks_per_frame` ticks.
     - For fire breath, `stream_frames` in `[shot]` counts the attack frames that feed the flame, starting at launch.
@@ -152,7 +153,7 @@ A TOML file, like the game's data in `data/`.
     - `ticks` in flight, its `apex`, and its `range` when fired at nothing;
     - `turns = false`: the shot frames are a tumble, a turn every `ticks_per_frame` ticks;
     - the hit plays at `fps`.
-  - **`flight = "beam"`** (the raptor's eye beam): no picture flies. The game draws a line from where it leaves to `strike_height` px above the target's spot, and at each pixel of the line lays a shot frame's column through the point across it: down a column for a shallow line, along a row for a steep one.
+  - **`flight = "beam"`** draws a line from the emitter to the target pixel. At each pixel of the line, the renderer lays the shot frame's central column across the beam. The raptor's eye beam uses this flight type.
     - `hold`: for that many ticks it shows shot frame 0 on even ticks and 1 on odd ticks (its white core flickers), and the hit, a frame a tick, by turns.
     - `fade`: then, for that many ticks, it shows shot frame 2.
     - `turns = false`; the hit plays a frame every `ticks_per_frame` ticks.

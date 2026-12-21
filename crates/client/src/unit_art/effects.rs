@@ -264,13 +264,6 @@ impl Layer<'_> {
         }
     }
 
-    fn body(&self, u: &Unit, l: &Look) -> Point {
-        let k = &self.art.kinds[l.kind];
-        let f = self.art.frame(l);
-        let rise = if k.air { k.body[l.facing] } else { f.ay - f.h as f32 * 0.46 };
-        add(point(u.pos), 0, -rise.round() as i32)
-    }
-
     fn visible_body(&self, target: Target, landed: Option<Pos>) -> Option<Point> {
         let Some(pos) = spot(self.game, target) else {
             // A killing hit still has a location.
@@ -285,15 +278,16 @@ impl Layer<'_> {
                 if unit.hidden {
                     return None;
                 }
-                let anchor = self.body(unit, self.art.looks.get(&id)?);
+                let anchor = self.art.body_pixel(self.art.looks.get(&id)?);
                 if let Some(at) = landed {
                     let (x, y) = point(at);
-                    self.sees((x, y)).then_some((x, y + anchor.1 - point(pos).1))
+                    let (px, py) = point(pos);
+                    self.sees((x, y)).then_some((x + anchor.0 - px, y + anchor.1 - py))
                 } else {
                     Some(anchor)
                 }
             }
-            Target::Building(_) => Some(point(pos)),
+            Target::Building(_) => self.art.target_pixel(self.game, target),
         }
     }
 
@@ -536,7 +530,7 @@ impl Layer<'_> {
         let rest = if k.air { s.fly[l.facing].first().unwrap_or(&s.stand[l.facing]) } else { &s.stand[l.facing] };
         let (x, y) = point(u.pos);
         let top = y - rest.ay.round() as i32;
-        let mid = self.body(u, l);
+        let mid = self.art.body_pixel(l);
         let phase = ((self.art.clock() + u.id as u64 * 5) % 24) as i32;
         let radius = (k.ring.0 / 2).max(7);
         let matrix = f.matrix.is_some_and(|(hp, ticks)| hp > 0 && ticks > 0);

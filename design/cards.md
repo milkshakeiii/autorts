@@ -374,13 +374,13 @@ Henry: "Please break this new list down into a list of more specific design addi
 - P2. Palettes that move defense from one kind of attack to another rather than only add it ("Shelled": +30 against ranged, −10 against special).
 - P3. Detection within every deck's reach, before any invisibility comes in. *Proposal:* the Hall detects around itself. Nothing in a deck detects today, and the bot answers invisibility by building detectors that the card base doesn't have.
 - P4. A palette that detects ("Watchful").
-- P5. An invisible palette. **Henry's call:** always invisible, as the game has it now, or seen while it attacks.
+- P5. An invisible palette, Veiled: invisible until it attacks, as all invisibility is. Claude had asked whether it should be always invisible "as the game has it now", which was wrong; Henry, 2026-12-20: "if I recall correctly we decided a long time ago that attacking always breaks invisibility". It was decided on 2026-12-05 ("attacking breaks invisibility", design.md) and the game does it.
 - P6. A cheaper palette, Lost (first "Thrifty"). Decided 2026-12-20 as "The algorithm", 5: every other card costs 25% above the lowest price, and Lost the lowest. Built, with Henry's name and colours.
-- P7. A quick-training palette ("Quick"): half its rarity's build time, shown on the card; the one exception to build time by rarity.
-- P8. A climbing palette, for walkers only. The beetles and the robots have no jump animation, so they'd need jumps drawn or never get this palette.
+- P7. A quick-training palette, Ready: half its rarity's build time, shown on the card; the one exception to build time by rarity. Henry, 2026-12-20: "Instead of "Quick" let's do "Ready" - quick is too similar to swift. And if you need an ability name, "Battle ready," or "Rapid deployment.""
+- P8. A climbing palette, for walkers only. The beetles and the robots have no jump animation, so they'd need jumps drawn or never get this palette. Henry, 2026-12-20: "can some sprites get climb on their own? It seems only one palette having climb is not quite enough." Eight of the fourteen creatures can: the walkers with jumps drawn (toad, axolotl, ostrich, bullfrog, salamander, raptor, triceratops, megabeast). **Henry's call:** which climb by themselves.
 - P9. A far-vision palette: +4 sight. (An active far sight is N6.)
 - P10. A supply palette. Not for now: "I think supply-providing units will need to wait on new sprites. I don't think it makes sense for any of the current sprites too be supply-providing" (Henry, 2026-12-20).
-- P11. Colours. The eight palettes use the eight skin colour pairs, and P2 to P10 add up to eight more. Lost's are Henry's pick (peat, ash). Claude's draft for the other six (Shelled amber and dark, Watchful azure and gold, Keen teal and pale, Veiled ink and violet, Quick rose and pale, Nimble violet and natural) has been shown to Henry; each comes with its palette.
+- P11. Colours. The eight palettes use the eight skin colour pairs, and P2 to P10 add up to eight more. Lost's are Henry's pick (peat, ash). Claude's draft for the other six (Shelled amber and dark, Watchful azure and gold, Keen teal and pale, Veiled ink and violet, Ready rose and pale, Nimble violet and natural) has been shown to Henry; each comes with its palette.
 - P12. A symbol for each new trait, on the card and in the anatomy screen's legend, which will need more room.
 
 **S. Socket setups**

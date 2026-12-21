@@ -72,6 +72,8 @@ pub(crate) const IN_STAR: Art = &["..#..", ".###.", "#####", ".###.", "..#.."];
 pub(crate) const CRYSTAL: Art = &["....#....", "...#o#...", "..#o###..", "..#o###..", ".#o####+.", ".#####++.", "..###++..", "...#++...", "....+...."];
 pub(crate) const BOLT: Art = &[".....###.", "....###..", "...###...", "..######.", ".....##..", "....##...", "...##....", "..##.....", "..#......"];
 pub(crate) const WING: Art = &[".........", "###......", "#####....", "#######..", ".########", "..######.", "...####..", "....##...", "........."];
+/// Climbs cliffs: an arrow up beside a ledge.
+pub(crate) const CLIMB: Art = &["..#......", ".###.....", "#.#.#....", "..#..####", "..#..####", ".....####", "#########", "#########", "........."];
 pub(crate) const GEM: Art = &["..###..", ".#o###.", "#o####+", ".####+.", "..##+..", "...+..."];
 
 pub(crate) const FLAME: Art = &[".....#.....", "....##.....", "....###....", "...####.#..", "..#####.##.", ".###o#####.", ".##ooo####.", "###ooo#####", ".##ooo####.", ".###o####..", "...#####..."];
@@ -230,8 +232,9 @@ pub(crate) fn trait_line(p: &cards::Palette) -> Option<String> {
 /// The colour of a palette's word over the name, on the ink of the name plate: its main
 /// colour, or where that's too dark to read there (Lost's peat), its second, or the
 /// parchment's shade. "Too dark" is under twice the ink's contrast (WCAG's ratio); Cursed's
-/// chitin, the darkest before Lost, is 2.0.
-fn over_colour(p: &cards::Palette, frame: (Index, Index)) -> Index {
+/// chitin, the darkest before Lost, is 2.0. The same goes for its swatch's symbol on a dark
+/// screen.
+pub(crate) fn over_colour(p: &cards::Palette, frame: (Index, Index)) -> Index {
     let lum = |c: [u8; 3]| {
         let f = |v: u8| {
             let v = v as f64 / 255.0;
@@ -263,6 +266,8 @@ pub struct Face<'a> {
     /// The picture: a sprite, whether it's its flying form, and its colouring.
     pub sprite: &'a str,
     pub flies: bool,
+    /// Whether it climbs cliffs.
+    pub climbs: bool,
     pub table: [Index; 256],
     /// The line under the picture: a word, a pip for each tile of its size, and gems.
     pub kind: String,
@@ -293,6 +298,7 @@ pub fn face<'a>(card: &Card, unit: &'a Unit) -> Option<Face<'a>> {
         name: c.name.to_uppercase(),
         sprite: &c.sprite,
         flies: c.flies,
+        climbs: unit.movement.contains(&autorts_sim::data::Movement::Climb),
         table: unit_art::skin_table(colors::skin_rgb(p.skin.as_deref()), colors::skin_rgb(p.skin2.as_deref())),
         kind: set_word(&c.sprite, c.flies),
         size: c.size,
@@ -333,6 +339,7 @@ pub fn worker_face(unit: &Unit) -> Face<'_> {
         name: unit.name.to_uppercase(),
         sprite: &unit.sprite,
         flies,
+        climbs: unit.movement.contains(&autorts_sim::data::Movement::Climb),
         table: unit_art::skin_table(None, None),
         kind: set_word(&unit.sprite, flies),
         size: 1,
@@ -422,7 +429,8 @@ pub fn draw_face(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
     }
     fb.rect_outline(ax, ay, aw, ah, palette::BLACK);
 
-    // The line under it: what it is, its size, wings if it flies, and its rarity's gems.
+    // The line under it: what it is, its size, wings if it flies or a ledge if it climbs,
+    // and its rarity's gems.
     let (lx, ly, lw, lh) = (x + 9, y + 149, w - 18, 13);
     fb.fill_rect(lx, ly, lw, lh, INK);
     fb.rect_outline(lx, ly, lw, lh, shade);
@@ -433,6 +441,8 @@ pub fn draw_face(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
     }
     if f.flies {
         symbol(fb, tx + 3, ly + 2, WING, [palette::WHITE; 3]);
+    } else if f.climbs {
+        symbol(fb, tx + 3, ly + 2, CLIMB, [palette::WHITE; 3]);
     }
     for k in 0..f.gems {
         symbol(fb, lx + lw - 12 - k * 9, ly + 4, GEM, [gem, gem_shade, palette::WHITE]);
@@ -571,6 +581,16 @@ pub(crate) const ABILITY_KINDS: [(Art, &str); 9] = [
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every creature that learns to climb has jumps drawn to climb with.
+    #[test]
+    fn every_climber_has_jumps() {
+        let set = SpriteSet::shared();
+        for c in cards::cards().creatures.iter().filter(|c| c.climbs_from.is_some()) {
+            let u = set.units.iter().find(|u| u.name == c.sprite).unwrap_or_else(|| panic!("{}", c.sprite));
+            assert!(u.jump.iter().all(|j| !j.is_empty()), "{} has no jumps", c.sprite);
+        }
+    }
 
     /// Every creature's picture fits inside the card's window, whole.
     #[test]

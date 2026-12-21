@@ -162,6 +162,11 @@ gives = { kind = "thrift" }
 # what throws a special attack has nothing against fire. An uncommon has the
 # first ability; a rare has both (Henry: "maybe uncommons get an ability based
 # on the sprite and rares get a better ability or two abilities").
+#
+# `climbs_from`: the rarity from which it climbs cliffs, as the toad, salamander
+# and raptor do from uncommon and the bullfrog and axolotl at rare (Henry,
+# 2026-12-20: "I'm good with having those 5 be able to learn to climb. Some
+# when uncommon some only when rare?"; of Claude's split, "Use that split").
 
 [[creature]]
 sprite = "toad"
@@ -170,6 +175,7 @@ size = 1
 speed = 3.0
 sight = 7
 tough = 10
+climbs_from = "uncommon"
 defenses = { melee = 10, ranged = 20, special = 0 }
 attack = { type = "melee", cooldown = 1.0, range = 0.5, targets = "ground" }
 abilities = [
@@ -184,6 +190,7 @@ size = 1
 speed = 2.8
 sight = 8
 tough = 5
+climbs_from = "rare"
 defenses = { melee = 0, ranged = 0, special = 20 }
 attack = { type = "ranged", cooldown = 1.0, range = 4.5, targets = "both" }
 abilities = [
@@ -241,6 +248,7 @@ size = 2
 speed = 3.0
 sight = 7
 tough = 12
+climbs_from = "rare"
 defenses = { melee = 20, ranged = 20, special = 0 }
 attack = { type = "melee", cooldown = 1.2, range = 0.5, targets = "ground" }
 abilities = [
@@ -255,6 +263,7 @@ size = 2
 speed = 2.8
 sight = 8
 tough = 7
+climbs_from = "uncommon"
 defenses = { melee = 10, ranged = 0, special = 20 }
 attack = { type = "special", cooldown = 1.4, range = 3, targets = "both" }
 abilities = [
@@ -283,6 +292,7 @@ size = 2
 speed = 4.4
 sight = 8
 tough = 5
+climbs_from = "uncommon"
 defenses = { melee = 0, ranged = 30, special = 0 }
 attack = { type = "melee", cooldown = 0.8, range = 0.5, targets = "ground" }
 abilities = [

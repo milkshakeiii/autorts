@@ -165,6 +165,11 @@ pub struct Creature {
     pub sight: f64,
     /// Health for each point of damage a second.
     pub tough: f64,
+    /// The rarity from which it climbs cliffs, if it learns to (a walker only). Henry,
+    /// 2026-12-20: "I'm good with having those 5 be able to learn to climb. Some when
+    /// uncommon some only when rare?", and of Claude's split, "Use that split".
+    #[serde(default)]
+    pub climbs_from: Option<Rarity>,
     pub defenses: Defenses,
     pub attack: Strike,
     /// An uncommon has the first, a rare both.
@@ -371,6 +376,10 @@ impl Cards {
             Trait::Regen { percent } => regen = health * percent / 100.0,
             Trait::Thrift => {}
         }
+        let mut movement = vec![if c.flies { Movement::Fly } else { Movement::Walk }];
+        if c.climbs_from.is_some_and(|from| card.rarity >= from) {
+            movement.push(Movement::Climb);
+        }
         let abilities: Vec<Ability> = c.abilities.iter().take(tier.abilities).cloned().collect();
         let spends = abilities.iter().any(|a| a.mana_cost() > 0.0 || matches!(a, Ability::Heal { .. }));
         Unit {
@@ -381,7 +390,7 @@ impl Cards {
             mana: spends.then_some(self.mana),
             defenses,
             speed,
-            movement: vec![if c.flies { Movement::Fly } else { Movement::Walk }],
+            movement,
             sight: c.sight,
             sprite: c.sprite.clone(),
             supply,
@@ -664,6 +673,7 @@ mod tests {
             let swing = form.swing(c.attack.kind);
             assert!(swing.is_some(), "{} has no {:?} attack drawn", c.sprite, c.attack.kind);
             assert_eq!(c.abilities.len(), 2, "{}", c.sprite);
+            assert!(!(c.flies && c.climbs_from.is_some()), "{} flies, so it can't learn to climb", c.sprite);
         }
         for p in &cards().palettes {
             for s in [&p.skin, &p.skin2].into_iter().flatten() {
@@ -671,6 +681,30 @@ mod tests {
             }
             assert_eq!(p.label.is_none(), p.gives == Trait::None, "{}", p.id);
         }
+    }
+
+    /// The toad, salamander and raptor climb from uncommon, the bullfrog and axolotl only at
+    /// rare, and nothing else climbs by itself; a climber pays for it out of its health and
+    /// damage, as the points price climbing.
+    #[test]
+    fn five_creatures_learn_to_climb_by_rarity() {
+        let cs = cards();
+        let climbs = |sprite: &str, r: Rarity| cs.unit(&Card::new(sprite, "wild", r)).unwrap().movement.contains(&Movement::Climb);
+        let from = [("toad", Rarity::Uncommon), ("salamander", Rarity::Uncommon), ("raptor", Rarity::Uncommon), ("bullfrog", Rarity::Rare), ("axolotl", Rarity::Rare)];
+        for c in &cs.creatures {
+            let learns = from.iter().find(|(s, _)| *s == c.sprite).map(|(_, r)| *r);
+            for r in Rarity::ALL {
+                assert_eq!(climbs(&c.sprite, r), learns.is_some_and(|f| r >= f), "{} {}", c.sprite, r.word());
+            }
+        }
+        // Against a creature like it that doesn't: the same points, less to fight with.
+        let mut flat = cs.clone();
+        for c in flat.creatures.iter_mut() {
+            c.climbs_from = None;
+        }
+        let toad = cs.unit(&Card::new("toad", "wild", Rarity::Rare)).unwrap();
+        let walker = flat.unit(&Card::new("toad", "wild", Rarity::Rare)).unwrap();
+        assert!(toad.health < walker.health, "{} {}", toad.health, walker.health);
     }
 
     /// Henry: "Just present three worker options that all have the same theoretical

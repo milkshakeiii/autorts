@@ -103,7 +103,7 @@ impl CardTable {
             fb.rect_outline(mid + 2, 40, 24, 12, shade);
             if let Some(line) = card::trait_line(p) {
                 let w = 15 + text_width(&line);
-                card::symbol(fb, mid - w / 2, 62, card::trait_symbol(&p.gives), [main, shade, palette::WHITE]);
+                card::symbol(fb, mid - w / 2, 62, card::trait_symbol(&p.gives), [card::over_colour(p, (main, shade)), shade, palette::WHITE]);
                 text(fb, mid - w / 2 + 15, 64, &line, palette::WHITE);
             }
             let table = unit_art::skin_table(colors::skin_rgb(p.skin.as_deref()), colors::skin_rgb(p.skin2.as_deref()));

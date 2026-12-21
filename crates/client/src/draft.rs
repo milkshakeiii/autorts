@@ -613,9 +613,10 @@ impl Draft {
         left_word(fb, cy + 26, "CREATURE");
         from_left(fb, cy + 30, cx + 11);
         {
-            // KIND, a pip for each tile of SIZE, wings for FLIES: in the line's own order.
+            // KIND, a pip for each tile of SIZE, wings for FLIES or a ledge for CLIMBS: in the
+            // line's own order.
             let y = cy + 152;
-            let w = text_width("KIND") + 12 + 10 + 4 + text_width("SIZE") + 12 + 9 + 4 + text_width("FLIES");
+            let w = text_width("KIND") + 12 + 10 + 4 + text_width("SIZE") + 12 + 9 + 4 + text_width("FLIES") + 8 + 9 + 4 + text_width("CLIMBS");
             let mut x = lx - w;
             x += text(fb, x, y, "KIND", white) + 12;
             fb.fill_rect(x, y + 1, 4, 5, dim);
@@ -624,7 +625,10 @@ impl Draft {
             x += text(fb, x, y, "SIZE", white) + 12;
             card::symbol(fb, x, y - 1, card::WING, [white; 3]);
             x += 9 + 4;
-            text(fb, x, y, "FLIES", white);
+            x += text(fb, x, y, "FLIES", white) + 8;
+            card::symbol(fb, x, y - 1, card::CLIMB, [white; 3]);
+            x += 9 + 4;
+            text(fb, x, y, "CLIMBS", white);
             from_left(fb, cy + 155, cx + 11);
         }
         left_word(fb, cy + 172, "TRAIT");
@@ -638,7 +642,7 @@ impl Draft {
             fb.fill_rect(px, y, 10, 9, main);
             fb.rect_outline(px, y, 10, 9, shade);
             text(fb, px + 16, y + 1, &p.name.to_uppercase(), white);
-            card::symbol(fb, px + 78, y - 1, card::trait_symbol(&p.gives), [main, shade, white]);
+            card::symbol(fb, px + 78, y - 1, card::trait_symbol(&p.gives), [card::over_colour(p, (main, shade)), shade, white]);
             let word = p.label.as_deref().map_or("BETTER STATS".to_string(), str::to_uppercase);
             text(fb, px + 94, y + 1, &word, if p.label.is_some() { white } else { dim });
         }

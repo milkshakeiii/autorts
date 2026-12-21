@@ -402,7 +402,7 @@ Henry: "Please break this new list down into a list of more specific design addi
   | Veiled *(to build)* | damage ↑, health ↓ |
   | Ready *(to build)* | none |
 
-  The traits were tuned again for it, rounded for the face: splash 0.44, poison 0.37, slow 50/25, regrow 3%; plate stays +25, in fives as defenses are, so Iron takes 16.7%. A Cursed melee card gets nothing for its range step, so it leans to damage over health. A trait's share comes out of the range and speed that grow, as well as health and damage, so a Lost card shoots a little shorter than a Wild one. The same 24 deck matches as before all end: player 1 won 15 and player 2 won 9, within chance; 11.3 minutes and 212 units lost a match, from 12.2 and 246.
+  The traits were tuned again for it, rounded for the face: splash 0.44, poison 0.37, slow 50/25, regrow 3%; plate stays +25, in fives as defenses are, so Iron takes 16.7%. A Cursed melee card gets nothing for its range step, so it leans to damage over health. A trait's share comes out of the range and speed that grow, as well as health and damage, so a Lost card shoots a little shorter than a Wild one. The same 24 deck matches as before all end: player 1 won 15 and player 2 won 9, within chance; 11.3 minutes and 212 units lost a match, from 12.2 and 246. Shown four uncommon triceratops (Wild, Fiery, Iron, Frost), Henry, 2026-12-21: "looks right to me".
 
 **S. Socket setups**
 - S1. A setup in the data: its buildings, the places under each (by rarity and by kind: unit, research, transformation or supply), and the order of the picks. Today's base becomes the first setup.

@@ -349,6 +349,22 @@ pub fn draw(fb: &mut Framebuffer, x: i32, y: i32, card: &Card, unit: &Unit) {
     }
 }
 
+/// The picture's window on the card, inside its black line: width, height.
+const PICTURE: (i32, i32) = (CARD_W - 18, 104);
+
+/// How many times its size a picture is shown on the card: three times if that fits with
+/// room around it, or else the most of twice and once that fits inside the window, whole
+/// times only so its pixels stay square. Henry, 2026-12-20, of the big creatures shown from
+/// the top down, cut off: "fix those sprites which don't fit inside the card picture". None
+/// if it doesn't fit even once.
+fn picture_scale(w: i32, h: i32) -> Option<i32> {
+    let (aw, ah) = PICTURE;
+    if w * 3 <= aw - 8 && h * 3 <= ah - 6 {
+        return Some(3);
+    }
+    [2, 1].into_iter().find(|s| w * s <= aw - 2 && h * s <= ah - 2)
+}
+
 /// Draws a face with its top-left corner at a point.
 pub fn draw_face(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
     let unit = f.unit;
@@ -382,7 +398,7 @@ pub fn draw_face(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
     }
 
     // The window: the creature in the palette's skins, on a glow of its colour.
-    let (ax, ay, aw, ah) = (x + 9, y + 42, w - 18, 104);
+    let (ax, ay, aw, ah) = (x + 9, y + 42, PICTURE.0, PICTURE.1);
     fb.fill_rect(ax, ay, aw, ah, INK);
     let (mx, my) = (ax + aw / 2, ay + ah / 2);
     for dy in -(ah / 2)..ah / 2 {
@@ -396,12 +412,12 @@ pub fn draw_face(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
         }
     }
     if let Some(pic) = portrait(f.sprite, f.flies) {
-        // Twice its size, or three times if that fits. One too big for the window at twice
-        // its size is shown from the top down, as much of it as fits: a close look at
-        // something big.
         let (fw, fh) = (pic.w as i32, pic.h as i32);
-        let scale = if fw * 3 <= aw - 8 && fh * 3 <= ah - 6 { 3 } else { 2 };
-        let cy = if fh * scale > ah - 4 { ay + 3 + fh * scale / 2 } else { my };
+        let (scale, cy) = match picture_scale(fw, fh) {
+            Some(s) => (s, my),
+            // Too big even at its own size (no creature yet): from the top down, as much as fits.
+            None => (1, ay + 1 + fh / 2),
+        };
         blit(fb, pic, &f.table, (mx, cy), scale, (ax + 1, ay + 1, ax + aw - 1, ay + ah - 1));
     }
     fb.rect_outline(ax, ay, aw, ah, palette::BLACK);
@@ -551,3 +567,22 @@ pub(crate) const ABILITY_KINDS: [(Art, &str); 9] = [
     (RINGS, "DRAIN"),
     (MAW, "FINISH"),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every creature's picture fits inside the card's window, whole.
+    #[test]
+    fn every_creature_fits_inside_the_picture() {
+        for c in &cards::cards().creatures {
+            let f = portrait(&c.sprite, c.flies).unwrap_or_else(|| panic!("{}: no picture", c.sprite));
+            let s = picture_scale(f.w as i32, f.h as i32);
+            assert!(s.is_some(), "{}: {}x{} doesn't fit", c.sprite, f.w, f.h);
+        }
+        // Twice the size of the stag beetle (59x54) is 108 high, over the window's 102.
+        assert_eq!(picture_scale(59, 54), Some(1));
+        assert_eq!(picture_scale(43, 41), Some(2));
+        assert_eq!(picture_scale(24, 22), Some(3));
+    }
+}

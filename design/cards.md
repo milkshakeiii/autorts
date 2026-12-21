@@ -98,7 +98,7 @@ Small print of step 4, so that every card is a team the checks pass:
 | Uncommon | 50 | 24 s | Lair (needs a Den) | the first | 115 to 175 matter, 5 to 30 energy |
 | Rare | 100 | 32 s | Sanctum (needs a Lair) | both | 220 to 265 matter, 10 to 55 energy |
 
-Those are at 25% above the lowest price, since 2026-12-20. At the lowest price, as first built, they came to 55 to 80, 70 to 125 and 140 to 185 matter: so 35 to 67% more than that now, for 9 to 34% more health and damage.
+Those are at 25% above the lowest price, since 2026-12-20. At the lowest price, as first built, they came to 55 to 80, 70 to 125 and 140 to 185 matter: so 35 to 67% more than that now, for 9 to 34% more health and damage. In 24 deck matches (`tools cards 24`) all still end, in 13.4 minutes on average where they took 11.7, with 208 units lost a match where it was 226.
 
 For scale: Terran's Marine is 23 points. Each tier is twice the one before, and its building is a step deeper in the tree, which is what makes a rare cost only about three times a common rather than four.
 

@@ -293,33 +293,6 @@ impl Layer<'_> {
         }
     }
 
-    // A lance through what's hit, along the way the hit came: in at one side of it and out
-    // at the other, thick in the middle and pointed at the ends.
-    fn pierce(&mut self, from: Point, at: Point, radius: i32, age: i32, ink: Ink) {
-        if age >= 8 || from == at {
-            return;
-        }
-        let angle = ((at.1 - from.1) as f32).atan2((at.0 - from.0) as f32);
-        let half = radius + 12;
-        let head = (-half + (age + 1) * half * 2 / 3).min(half);
-        let tail = (-half + (age - 2).max(0) * half * 2 / 5).min(half);
-        for i in tail..=head {
-            let p = polar(at, angle, i, i);
-            let thick = (4 - age / 2).min((i - tail) / 5 + 1).min((head - i) / 3 + 1).max(1);
-            for w in -thick..=thick {
-                let q = polar(p, angle + TAU / 4.0, w, w);
-                self.pixel(q, match w.abs() {
-                    d if d == thick && thick > 1 => ink[1],
-                    0 => ink[3],
-                    _ => ink[2],
-                });
-            }
-        }
-        if age < 5 {
-            self.stamp(polar(at, angle, head, head), STAR, ink);
-        }
-    }
-
     // What an attack that was paid for trails behind it in the air.
     pub(super) fn trail(&mut self, was: (f32, f32), now: (f32, f32), paid: [bool; 2]) {
         let (dx, dy) = (now.0 - was.0, now.1 - was.1);
@@ -605,20 +578,12 @@ impl Layer<'_> {
                             self.burst(q, age, ink, if i == 0 { 16 } else { 9 });
                         }
                         previous = Some(q);
-                        // One that was paid for goes right through, in the colour of what
-                        // paid: mana's blue, blood's red.
+                        // One that was paid for sparkles in the colour of what paid: mana's
+                        // blue, blood's red.
                         for (on, hue) in [(paid[0], Hue::Pulse), (paid[1], Hue::Stim)] {
                             if on {
                                 // (A shot strikes lower than the middle of a body.)
                                 let q = if *travelled { add(q, 0, (point(pos).1 - q.1) / 2) } else { q };
-                                let way = add(q, origin.0 - point(pos).0, origin.1 - point(pos).1);
-                                let wide = match t {
-                                    Target::Unit(id) => g.world.unit(id).map_or(8, |u| pixels(g.world.kinds[u.kind].radius as i64)),
-                                    Target::Building(_) => 24,
-                                };
-                                if i == 0 {
-                                    self.pierce(way, q, wide, age, hue.ink());
-                                }
                                 self.burst(q, age, hue.ink(), if i == 0 { 18 } else { 9 });
                             }
                         }

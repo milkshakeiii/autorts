@@ -5,6 +5,8 @@
 # A level:
 #   id, name, world   what the campaign screen shows
 #   set               the creature set its enemies are drawn as
+#   enemy_sprites     optional forms from that set, to keep unit sizes and attack timing
+#                     stable as new sprites are added to the designer
 #   genre             "match", "towers", "hero", "fliers" or "lanes"
 #   map               one of data/campaign/maps, or one of the game's maps
 #   opens             the sockets of the campaign team it opens when reached
@@ -563,6 +565,7 @@ id = "10"
 name = "Two bases"
 world = "World 4"
 set = "robots"
+enemy_sprites = ["robot2", "robot2_buggy", "robot2_air"]
 story = [
   "The machine world. One base isn't enough here.",
 ]
@@ -578,6 +581,7 @@ id = "11"
 name = "Waves"
 world = "World 4"
 set = "robots"
+enemy_sprites = ["robot2", "robot2_buggy", "robot2_air"]
 story = [
   "The factory floor wakes up. Your three heroes hold the line.",
 ]
@@ -633,6 +637,7 @@ id = "12"
 name = "The rival"
 world = "World 4"
 set = "robots"
+enemy_sprites = ["robot2", "robot2_buggy", "robot2_air"]
 story = [
   "Your rival from the final is already here.",
   "The teleporter didn't misfire by accident.",

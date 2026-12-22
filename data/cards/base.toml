@@ -94,6 +94,7 @@ start_count = 1
 id = "depot"
 name = "Depot"
 hp = 500
+size = [2, 2]
 supply_provided = 8
 
 # Commons.

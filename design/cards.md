@@ -419,7 +419,7 @@ Henry: "Please break this new list down into a list of more specific design addi
 - S7. Only cards that fit a place are offered for it: supply cards for a supply place, and for a transformation place, cards some unit in the deck can turn into.
 - S8. *(Built 2026-12-21 for the decks.)* Every building's size matched to its picture. The decks' Depot went from 3x3 to 2x2 on 2026-12-21 (Henry: "the depots are 3x3 but they should be 2x2 (the art is 2x2)"), and the rest wait for this: "just the decks. the other buildings are weird too so we can fix them when we do the full socket-based draft rule set". What the pictures are drawn for: Hall 4x3, supply pod, extractor, roost and towers 2x2, warren 3x2, beast den 4x3, observatory 3x3. The decks' Den, Lair and Sanctum are 4x3 whichever of the warren, roost and beast den they're drawn as; fifteen of the older teams' supply buildings are 3x3, and Terran's is 3x2.
 
-*Claude's draft of the setups*, 2026-12-21. Henry: "Build them", so One path, Two paths and One hall are built (S1, S5, S6 and S8, below), and Workshops and Changers wait for their kinds of card. The picture is [`mockups/socket-setups.png`](mockups/socket-setups.png), at the draft's prices.
+*Claude's draft of the setups*, 2026-12-21. Henry: "Build them", so One path, Two paths and One hall are built (S1, S5, S6 and S8, above), and Workshops and Changers wait for their kinds of card. Of the screen to choose one and the two new boards: "Looks right". The picture is [`mockups/socket-setups.png`](mockups/socket-setups.png), at the draft's prices.
 
 Two rules hold for every setup:
 

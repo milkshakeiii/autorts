@@ -29,7 +29,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use autorts_sim::combat::{AbilityRules, CastTarget, Order, Raised, Target};
+use autorts_sim::combat::{AbilityRules, CastTarget, Fighter, Order, Raised, Target};
 use autorts_sim::data::{AttackType, BuffOn, Resource, Targets};
 use autorts_sim::game::{Game, Task};
 use autorts_sim::rng::Rng;
@@ -40,6 +40,10 @@ use crate::build::{far_way, tile_facing};
 use crate::fight::{Answer, Prediction, Side, SimBuilding, SimUnit, Trial, escape, predict};
 use crate::intel::{Intel, Seen};
 use crate::planner::worth;
+
+mod casting;
+
+use casting::Hurt;
 
 const T: i64 = TILE as i64;
 /// How often the small decisions are made, in ticks.
@@ -114,6 +118,12 @@ struct KindInfo {
     deploys_to: Option<usize>,
     /// For a form that can't move: the form that can.
     packs_to: Option<usize>,
+    /// What it does in a second with its best attack, in thousandths of a point of health.
+    dps: i64,
+    /// How far round its target its best attack hits.
+    blast: i64,
+    /// What a point of its health is worth, in thousandths of a resource.
+    dense: i64,
 }
 
 /// A scout from level 2. The map is kept in squares, each with when it was
@@ -491,6 +501,15 @@ pub struct Tactics {
     pub level: u8,
     /// Something being tried out is switched on (bot v5x: see `Bot::new`).
     pub alt: bool,
+    /// How each of this side's units has been hurt of late, from level 5.
+    hurt: BTreeMap<u32, Hurt>,
+    /// From level 5, the casters it's sent to cast something: what, and at what.
+    sent: BTreeMap<u32, (usize, CastTarget)>,
+    /// From level 5, units that fight hand to hand on their way to an enemy: which, how
+    /// near they've got, and since when they've got no nearer. And what each has given up
+    /// on, and until when.
+    stalled: BTreeMap<u32, (u32, i64, u64)>,
+    given_up: BTreeMap<u32, (u32, u64)>,
     /// Units out scouting: how far each has got (0 on its way in, then the legs of
     /// its lap) and when it was last sent on.
     scouts: BTreeMap<u32, (u8, u64)>,
@@ -766,6 +785,9 @@ impl Tactics {
                     range: ck.attacks.iter().map(|a| a.range).max().unwrap_or(0),
                     deploys_to: if mobile { fs.iter().copied().find(|&f| g.world.kinds[f].mask == 0 && fights(f)) } else { None },
                     packs_to: if mobile { None } else { fs.iter().copied().find(|&f| g.world.kinds[f].mask != 0) },
+                    dps: ck.attacks.iter().map(|a| a.damage * TICKS_PER_SECOND as i64 / a.cooldown.max(1) as i64).max().unwrap_or(0),
+                    blast: ck.attacks.iter().filter_map(|a| a.area.map(|r| r.1)).max().unwrap_or(0),
+                    dense: worth(g, k) as i64 * 1_000_000 / ck.health.max(1),
                 }
             })
             .collect();
@@ -820,6 +842,10 @@ impl Tactics {
             advises: true,
             level: 0,
             alt: false,
+            hurt: BTreeMap::new(),
+            sent: BTreeMap::new(),
+            stalled: BTreeMap::new(),
+            given_up: BTreeMap::new(),
             scouts: BTreeMap::new(),
             own_scouts: BTreeSet::new(),
             eyes: BTreeMap::new(),
@@ -3218,6 +3244,14 @@ impl Tactics {
                 incoming(shot.target, shot.attack.kind, shot.damage);
             }
         }
+        if self.level >= 5 {
+            // Nor is what's dying of poison already worth another shot.
+            for (i, s) in intel.seen.iter().enumerate() {
+                if let Some(f) = g.fighter(s.id) {
+                    left[i] -= f.poisons.iter().filter(|p| p.2).map(|p| p.0 * (p.1 as i64).min(48)).sum::<i64>();
+                }
+            }
+        }
         // How many melee attackers are already on each enemy.
         let mut crowd: Vec<u32> = vec![0; intel.seen.len()];
         let mine: Vec<Me> = g
@@ -3247,12 +3281,25 @@ impl Tactics {
                 }
             }
         }
+        // From level 5, spells go by what they'd come to (`casting`), and a caster still
+        // walking up to its target counts too.
+        let mut underway = Vec::new();
+        if self.level >= 5 {
+            underway = self.underway(g);
+            self.feel(g, &mine);
+            self.sent.retain(|id, (a, t)| g.fighter(*id).is_some_and(|f| matches!(f.order, Order::Cast { ability, target } if (ability, target) == (*a, *t))));
+            self.stalled.retain(|id, _| g.world.unit(*id).is_some());
+            self.given_up.retain(|_, x| x.1 > tick);
+        }
 
         for m in &mine {
             let info = self.kinds[m.kind].clone();
             let Some(f) = g.fighter(m.id).cloned() else { continue };
             // (From level 4: nor one casting, which does nothing else till it's cast.)
-            if f.morph.is_some() || f.locked > 0 || matches!(f.order, Order::Cast { .. }) || (self.level >= 4 && f.casting.is_some()) {
+            // One on its way to cast is left to it, though from level 5 it thinks again on the
+            // way if it was sent from here, and not by the player whose units these are.
+            let walking = self.sent.get(&m.id).copied();
+            if f.morph.is_some() || f.locked > 0 || (matches!(f.order, Order::Cast { .. }) && walking.is_none()) || (self.level >= 4 && f.casting.is_some()) {
                 continue;
             }
             // A unit that hides for nothing until it attacks is hidden whenever no enemy is in
@@ -3286,7 +3333,11 @@ impl Tactics {
             }
 
             // Spells and healing.
-            if (info.support || g.combat_kinds[m.kind].abilities.iter().any(|a| (a.rules.mana() > 0 && a.rules.range().is_some()) || matches!(a.rules, AbilityRules::Buff { .. })))
+            if self.level >= 5 {
+                if self.cast_best(g, intel, m, &near, &mine, &left, &mut underway, retreating, walking) || info.support {
+                    continue;
+                }
+            } else if (info.support || g.combat_kinds[m.kind].abilities.iter().any(|a| (a.rules.mana() > 0 && a.rules.range().is_some()) || matches!(a.rules, AbilityRules::Buff { .. })))
                 && (self.cast_spells(g, intel, m, &near, &mut claimed, tick) || info.support)
             {
                 continue;
@@ -3334,10 +3385,16 @@ impl Tactics {
             let nearest = close.iter().map(|&i| intel.seen[i].pos.dist(m.pos) - m.radius).min().unwrap_or(i64::MAX);
 
             // Attacks that cost something: on while they're worth it.
-            self.spend(g, m, max_hp);
+            if self.level >= 5 {
+                self.pays(g, intel, m, &near, &mine, &left, max_hp);
+            } else {
+                self.spend(g, m, max_hp);
+            }
 
-            // Boosts: when there's something in range to use them on.
-            if nearest <= info.range + 2 * T
+            // Boosts: when there's something in range to use them on. (From level 5 they're
+            // weighed with its spells, above.)
+            if self.level < 5
+                && nearest <= info.range + 2 * T
                 && f.stim.is_none()
                 && f.hp * 10 >= max_hp * 6
                 && let Some(ai) = g.combat_kinds[m.kind].ability_where(|r| matches!(r, AbilityRules::Stim { .. }))
@@ -3367,7 +3424,9 @@ impl Tactics {
 
             // Stepping back when badly hurt, if others are there to carry on.
             let ranged = info.range >= 2 * T;
-            let blinks = Self::blink(g, m);
+            // (From level 5, only with mana its spells don't want: blinking whenever it could
+            // was worth nothing in even fights, 2026-12-22.)
+            let blinks = Self::blink(g, m).filter(|_| self.level < 5 || Self::mana_to_blink(g, m));
             if self.pull_back
                 && (ranged || blinks.is_some())
                 && info.mobile
@@ -3458,6 +3517,15 @@ impl Tactics {
                 }
                 continue;
             }
+            // From level 5, a healer that fights mends whoever's in its reach between its
+            // blows. (In even fights with a healer in them it left this side 6 points more of
+            // its army than the other: 2026-12-22.)
+            if self.level >= 5 && self.mends_between_blows(g, m, &mine) {
+                if f.order != Order::Hold {
+                    g.order_hold(&[m.id]);
+                }
+                continue;
+            }
             // Choosing a target.
             // A raider shoots workers while there are any to shoot.
             let workers_only = raider.is_some() && close.iter().any(|&i| !g.units[intel.seen[i].kind].gather.is_empty() && left[i] > 0);
@@ -3474,9 +3542,19 @@ impl Tactics {
                 },
             };
             let mut best: Option<(i64, usize, i64)> = None;
+            // From level 5, one that fights hand to hand strikes something in its reach if
+            // its blow's ready, and gives up for a while on what it can't get any nearer to.
+            let hand_to_hand = self.level >= 5 && !ranged;
+            let given_up = if hand_to_hand { self.gives_up(g, m, &f, info.range, tick) } else { None };
+            let in_reach = |i: usize| {
+                let s = &intel.seen[i];
+                let gap = s.pos.dist(m.pos) - m.radius - g.world.kinds[s.kind].radius as i64;
+                left[i] > 0 && attacks.iter().any(|a| (if s.flies { a.5 } else { a.4 }) && gap <= a.0 && gap >= a.1)
+            };
+            let ready = hand_to_hand && f.cooldowns.iter().any(|c| *c as u64 <= MICRO_EVERY) && close.iter().any(|&i| in_reach(i));
             for &i in &close {
                 let s = &intel.seen[i];
-                if left[i] <= 0 || (workers_only && g.units[s.kind].gather.is_empty()) {
+                if left[i] <= 0 || (workers_only && g.units[s.kind].gather.is_empty()) || given_up == Some(s.id) || (ready && !in_reach(i)) {
                     continue;
                 }
                 let gap = (s.pos.dist(m.pos) - m.radius - g.world.kinds[s.kind].radius as i64).max(0);
@@ -3498,6 +3576,15 @@ impl Tactics {
                     // The most dangerous for the health it has left; a bonus for the
                     // target already chosen, and for one this shot would finish.
                     let mut sc = (intel.power[s.kind].max(20)) * 1_000_000 / left[i].max(1);
+                    // From level 5, one whose shots burst counts what else is in the burst.
+                    if self.level >= 5 && info.blast > 0 {
+                        for j in near.within(s.pos, info.blast + 3 * T / 2) {
+                            let o = &intel.seen[j];
+                            if j != i && left[j] > 0 && o.flies == s.flies && o.pos.dist(s.pos) - g.world.kinds[o.kind].radius as i64 <= info.blast {
+                                sc += intel.power[o.kind].max(20) * 1_000_000 / left[j].max(1) * 2 / 3;
+                            }
+                        }
+                    }
                     // From level 3, what this unit's hits do to it counts: the
                     // quickest to bring down for its danger, defenses and all.
                     if self.level >= 3 {
@@ -3521,6 +3608,11 @@ impl Tactics {
                         continue;
                     }
                     let mut sc = 1_000_000_000 / (gap + T).max(1);
+                    // (From level 5, of those about as near the one worth the more for its
+                    // health.)
+                    if self.level >= 5 {
+                        sc = sc * self.kinds[s.kind].dense.clamp(300, 1200).isqrt() / 24;
+                    }
                     if self.level >= 3 {
                         sc = sc * dmg / undefended.max(1);
                     }
@@ -3567,6 +3659,25 @@ impl Tactics {
                 order_to(g, (self.level, self.home), &[m.id], self.goal(m.id), true);
             }
         }
+    }
+
+    /// What a unit that fights hand to hand has given up going after for now, if anything:
+    /// an enemy it's got no nearer to for half a second, with others in the way. (Under
+    /// orders to attack one enemy it would push on at their backs for good.)
+    fn gives_up(&mut self, g: &Game, m: &Me, f: &Fighter, range: i64, tick: u64) -> Option<u32> {
+        if let Order::Attack(Target::Unit(id)) = f.order
+            && let Some(u) = g.world.unit(id)
+        {
+            let gap = u.pos.dist(m.pos) - m.radius - g.world.kinds[u.kind].radius as i64;
+            let e = self.stalled.entry(m.id).or_insert((id, gap, tick));
+            if e.0 != id || gap <= range || gap < e.1 - T / 8 {
+                *e = (id, gap, tick);
+            } else if tick >= e.2 + 12 {
+                self.given_up.insert(m.id, (id, tick + 36));
+                self.stalled.remove(&m.id);
+            }
+        }
+        self.given_up.get(&m.id).filter(|x| x.1 > tick).map(|x| x.0)
     }
 
     /// How far a unit can blink, if it can now.

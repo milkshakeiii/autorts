@@ -34,7 +34,7 @@ use autorts_bot::matches::{MapChoice, Setup, step};
 use autorts_bot::planner::worth;
 use autorts_bot::tactics::Mode;
 use autorts_sim::cards::{self, Deck};
-use autorts_sim::combat::Target;
+use autorts_sim::combat::{AbilityRules, CastTarget, Target};
 use autorts_sim::combat_events::CombatEvent;
 use autorts_sim::game::{Game, MAPS};
 use autorts_sim::terrain::{Pos, TILE};
@@ -65,6 +65,25 @@ impl Turn {
             std::thread::sleep(Duration::from_millis(100));
         }
     }
+}
+
+/// How one side used one kind of ability.
+#[derive(Clone, Copy, Debug, Default)]
+struct Used {
+    casts: u32,
+    /// Of them, those at a worker or with no enemy fighter within eight tiles.
+    wasted: u32,
+    /// Enemy fighters caught, for one that takes in all round its target.
+    caught: u32,
+    /// Seconds a unit could have cast it, with an enemy fighter it's good against no more
+    /// than two tiles out of its range (within eight tiles, for one that goes on a friend).
+    ready: u32,
+}
+
+/// An ability's kind, by its rules' name.
+fn kind_of(rules: &AbilityRules) -> String {
+    let what = format!("{rules:?}");
+    what.split([' ', '(', '{']).next().unwrap_or("").to_string()
 }
 
 /// How one side played. Sums while it's being played, and what they come to after.
@@ -103,7 +122,7 @@ struct Side {
     watches: f64,
     looks: u32,
     army_looks: u32,
-    casts: BTreeMap<String, u32>,
+    casts: BTreeMap<String, Used>,
     /// Of the seconds its casters lived, the share their mana was full.
     caster_s: f64,
     full_s: f64,
@@ -193,13 +212,20 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
         step(&mut g, &mut bots);
         let now = g.world.tick;
         for (tick, e) in g.combat_events.recent() {
-            if let CombatEvent::Cast { caster, kind, ability, .. } = e
+            if let CombatEvent::Cast { caster, kind, ability, target, at } = e
                 && *tick + 1 == now
                 && let Some(u) = g.world.unit(*caster)
             {
-                let what = format!("{:?}", g.combat_kinds[*kind].abilities[*ability].rules);
-                let what = what.split([' ', '(', '{']).next().unwrap_or("").to_string();
-                *sides[u.owner as usize - 1].casts.entry(what).or_default() += 1;
+                let rules = &g.combat_kinds[*kind].abilities[*ability].rules;
+                let used = sides[u.owner as usize - 1].casts.entry(kind_of(rules)).or_default();
+                let near = |r: i64| g.world.units.iter().filter(|o| o.owner != u.owner && fights[o.kind] && o.pos.dist(*at) <= r + g.world.kinds[o.kind].radius as i64).count() as u32;
+                // (One that's just died of it isn't there to be asked what it was.)
+                let on_worker = matches!(target, CastTarget::Unit(id) if g.world.unit(*id).is_some_and(|o| !g.units[o.kind].gather.is_empty()));
+                used.casts += 1;
+                used.wasted += (on_worker || near(8 * TILE as i64) == 0) as u32;
+                if let AbilityRules::Emp { radius, .. } | AbilityRules::PoisonCloud { radius, .. } | AbilityRules::SlowCloud { radius, .. } = rules {
+                    used.caught += near(*radius);
+                }
             }
         }
         if !now.is_multiple_of(SEC) {
@@ -308,6 +334,19 @@ fn look(g: &Game, i: usize, s: u64, fights: &[bool], picks: &BTreeMap<usize, usi
         if max > 0 && !g.combat_kinds[u.kind].abilities.is_empty() {
             side.caster_s += 1.0;
             side.full_s += (f.mana * 100 >= max * 95) as u32 as f64;
+        }
+        for (ai, a) in g.combat_kinds[u.kind].abilities.iter().enumerate().filter(|(ai, a)| a.rules.mana() > 0 && g.can_use(u.id, *ai)) {
+            let good = |o: &autorts_sim::world::Unit| match a.rules {
+                AbilityRules::Lockdown { condition, .. } => g.lockdown_fits(o.id, condition) && g.fighter(o.id).is_some_and(|f| f.locked == 0),
+                AbilityRules::Deathtouch { targets, .. } => targets == autorts_sim::data::Targets::Both || (targets == autorts_sim::data::Targets::Air) == g.combat_kinds[o.kind].flies,
+                AbilityRules::ManaBurn { .. } | AbilityRules::Emp { .. } => g.fighter(o.id).is_some_and(|f| f.mana >= 30_000),
+                _ => true,
+            };
+            let on_foe = !matches!(a.rules, AbilityRules::Matrix { .. } | AbilityRules::Buff { .. } | AbilityRules::Stim { .. } | AbilityRules::Blink { .. } | AbilityRules::Invisibility { .. });
+            let r = if on_foe { a.rules.range().unwrap_or(0) + 2 * t } else { 8 * t } + g.world.kinds[u.kind].radius as i64;
+            if g.world.units.iter().any(|o| o.owner != me && fights[o.kind] && o.pos.dist(u.pos) - g.world.kinds[o.kind].radius as i64 <= r && good(o) && g.can_see(me, Target::Unit(o.id))) {
+                side.casts.entry(kind_of(&g.combat_kinds[u.kind].abilities[ai].rules)).or_default().ready += 1;
+            }
         }
         if !fights[u.kind] {
             workers += !g.units[u.kind].gather.is_empty() as usize;
@@ -426,7 +465,9 @@ pub fn drafts(args: &[String]) -> ExitCode {
   --log       a line for every match
   --timeline  plays only the first pair (and only once), and says every fifteen seconds
               what each side has and is about
-  --casts     what was cast, by kind of ability
+  --casts     what was cast, by kind of ability: how often, how long a unit that could cast
+              it had something to cast it at for each time it did, how much of it went on
+              workers or with no fight about, and how many a cloud caught
   --cards     how much of its army each side made of each pick"
         );
         ExitCode::FAILURE
@@ -576,7 +617,7 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
     row("enemy army known, %", &|a, _, _| 100.0 * a.knows_army / a.army_looks.max(1) as f64, 1);
     row("enemy buildings known, %", &|a, _, _| 100.0 * a.knows_buildings / a.looks.max(1) as f64, 1);
     row("enemy base seen in the last 30 s, %", &|a, _, s| 100.0 * a.watches / s, 1);
-    row("casts a minute", &|a, _, s| 60.0 * a.casts.values().sum::<u32>() as f64 / s, 1);
+    row("casts a minute", &|a, _, s| 60.0 * a.casts.values().map(|u| u.casts).sum::<u32>() as f64 / s, 1);
     row("casters' mana full, % of their time", &|a, _, _| 100.0 * a.full_s / a.caster_s.max(1.0), 1);
     row("places to make fighters idle, %", &|a, _, _| 100.0 * a.idle_slots[1] / a.slots[1].max(1.0), 1);
     row("places to make only workers idle, %", &|a, _, _| 100.0 * a.idle_slots[0] / a.slots[0].max(1.0), 1);
@@ -601,13 +642,19 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
     row("first uncommon, s", &|a, _, s| [1, 2, 7, 8].iter().filter_map(|p| a.first_made.get(p)).min().map_or(s, |&t| t as f64), 0);
     if casts {
         for (c, b) in columns.iter().zip(&shown) {
-            let mut all: BTreeMap<&str, u32> = BTreeMap::new();
+            let mut all: BTreeMap<&str, Used> = BTreeMap::new();
             for (a, _, _) in c {
-                for (k, n) in &a.casts {
-                    *all.entry(k).or_default() += n;
+                for (k, u) in &a.casts {
+                    let e = all.entry(k).or_default();
+                    *e = Used { casts: e.casts + u.casts, wasted: e.wasted + u.wasted, caught: e.caught + u.caught, ready: e.ready + u.ready };
                 }
             }
-            let _ = writeln!(o, "{} cast a match: {}", bots[*b], all.iter().map(|(k, n)| format!("{k} {:.1}", *n as f64 / c.len().max(1) as f64)).collect::<Vec<_>>().join("  "));
+            let _ = writeln!(o, "\n{:<20}{:>14}{:>16}{:>12}{:>14}", bots[*b], "casts a match", "ready s a cast", "wasted, %", "caught a cast");
+            for (k, u) in all {
+                let n = u.casts.max(1) as f64;
+                let caught = if u.caught > 0 { format!("{:.1}", u.caught as f64 / n) } else { String::new() };
+                let _ = writeln!(o, "  {k:<18}{:>14.1}{:>16.1}{:>12.0}{caught:>14}", u.casts as f64 / c.len().max(1) as f64, u.ready as f64 / n, 100.0 * u.wasted as f64 / n);
+            }
         }
     }
     if by_card {

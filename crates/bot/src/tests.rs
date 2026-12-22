@@ -1490,7 +1490,7 @@ type Change<'a> = &'a dyn Fn(&mut autorts_sim::data::Unit);
 
 /// A faction for the small-decision tests: the minimal kit, plus units given
 /// as (id, changes to a plain ranged unit).
-fn lab_game(units: &[(&str, Change)]) -> autorts_sim::game::Game {
+pub(crate) fn lab_game(units: &[(&str, Change)]) -> autorts_sim::game::Game {
     use autorts_sim::edit::{Node, connect, minimal_kit, new_unit};
     let mut f = minimal_kit();
     for (id, change) in units {
@@ -1542,6 +1542,54 @@ fn level_3_kites_whatever_fights_hand_to_hand() {
     let new = fought(&base, &[("goliath", 6)], &[("marine", 12)], [3, 2], 8, 90);
     eprintln!("goliaths v marines: {old:?} -> {new:?}");
     assert!(new[0] > old[0] + 150, "{old:?} {new:?}");
+}
+
+/// Bot v5 (2026-12-22): a healer that fights mends its friends between its blows.
+#[test]
+fn level_5_mends_between_blows() {
+    use autorts_sim::data::{Ability, Mana, Unit};
+    let healer = |u: &mut Unit| {
+        u.attacks[0].damage = 12.0;
+        u.attacks[0].cooldown = 1.5;
+        u.mana = Some(Mana { start: 100.0, max: 100.0, regen: 1.0 });
+        u.abilities.push(Ability::Heal { name: "Heal".into(), health_per_mana: 2.0, amount: 4.0, cooldown: 0.5, range: 4.0, research: None });
+    };
+    let base = lab_game(&[("healer", &healer), ("plain", &|_: &mut Unit| ())]);
+    let old = fought(&base, &[("healer", 3), ("plain", 6)], &[("plain", 12)], [4, 4], 8, 90);
+    let new = fought(&base, &[("healer", 3), ("plain", 6)], &[("plain", 12)], [5, 4], 8, 90);
+    eprintln!("healers: {old:?} -> {new:?}");
+    assert!(new[0] as i32 - new[1] as i32 > old[0] as i32 - old[1] as i32 + 50, "{old:?} {new:?}");
+}
+
+/// Bot v5 (2026-12-22): one whose shots burst shoots into the thick of the enemy.
+#[test]
+fn level_5_shoots_into_the_thick_of_them() {
+    use autorts_sim::combat::{Order, Target};
+    use autorts_sim::data::{Area, AreaShape, Unit};
+    use autorts_sim::fights::{FieldLike, place};
+    let burst = |u: &mut Unit| {
+        u.attacks[0].range = 6.0;
+        u.attacks[0].area = Some(Area { shape: AreaShape::Splash, radius: 1.2, full_radius: None });
+    };
+    let base = lab_game(&[("burst", &burst), ("plain", &|_: &mut Unit| ())]);
+    for (level, thick) in [(4, false), (5, true)] {
+        let mut g = FieldLike::of(&base).make(48, 24);
+        let shooter = place(&mut g, 1, "burst", 1, (10, 12))[0];
+        let alone = place(&mut g, 2, "plain", 1, (14, 9))[0];
+        let group = place(&mut g, 2, "plain", 6, (14, 15));
+        // (The one by itself is a little nearer death.)
+        g.fighters.get_mut(&alone).unwrap().hp -= 5_000;
+        g.see_now();
+        let mut intel = crate::intel::Intel::new(&g, 1);
+        intel.alike = true;
+        let mut t = crate::tactics::Tactics::new(&g, &intel, 1);
+        t.set_level(level);
+        t.sim = false;
+        t.skirmish_phase = Some(0);
+        t.skirmish(&mut g, &mut intel, autorts_sim::terrain::Pos::tile_center(40, 12));
+        let Order::Attack(Target::Unit(at)) = g.fighter(shooter).unwrap().order else { panic!("no target") };
+        assert_eq!(group.contains(&at), thick, "level {level}");
+    }
 }
 
 #[test]
@@ -2249,7 +2297,7 @@ fn a_pair_of_units_gathers_on_the_same_one_from_both_ends() {
 
 /// A v4 match just begun on a map, its two bots, and what turns a place into
 /// its twin on the other side.
-fn begun(map: &str, team: Option<&(String, usize, Option<String>)>) -> (autorts_sim::game::Game, [crate::Bot; 2], impl Fn(autorts_sim::terrain::Pos) -> autorts_sim::terrain::Pos) {
+pub(crate) fn begun(map: &str, team: Option<&(String, usize, Option<String>)>) -> (autorts_sim::game::Game, [crate::Bot; 2], impl Fn(autorts_sim::terrain::Pos) -> autorts_sim::terrain::Pos) {
     use autorts_sim::terrain::{Pos, TILE};
     let s = match team {
         Some(t) => itself(t, ["v4", "v4"], map, 1),

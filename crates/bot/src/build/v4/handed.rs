@@ -243,7 +243,8 @@ impl Builder {
             return Resource::Matter;
         }
         let short = on < (share * self.workers(g) as f64 * 1.15).ceil() as usize;
-        let a_start = on < 2 && energy < dearest.energy as u64 && self.workers(g) >= FIRST_WORKERS;
+        // (Two to begin with: once there are workers enough, or at once for a unit that detects.)
+        let a_start = on < 2 && (self.v4.energy_wanted || energy < dearest.energy as u64 && self.workers(g) >= FIRST_WORKERS);
         let matter_piled = energy < dearest.energy as u64 && matter as f64 > soon + dearest.matter as f64;
         if short || a_start || matter_piled { Resource::Energy } else { Resource::Matter }
     }

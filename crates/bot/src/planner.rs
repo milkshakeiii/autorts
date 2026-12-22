@@ -655,7 +655,7 @@ pub struct Composer {
     /// next (bot v4's are), so it can be run meanwhile on a helper thread
     /// (`fight::use_helpers`) and doesn't hold a tick up. With `mixed`, one is
     /// still asked about at a time, so the army's chosen one call later than
-    /// it would be. Without (a player's automated buildings), four are asked
+    /// it would be. Without (a player's automated buildings below bot v5), four are asked
     /// about a call, where on the spot they're all tried at the first.
     pub asks_ahead: bool,
     /// The units to choose among, where it isn't every one: what the buildings a person has

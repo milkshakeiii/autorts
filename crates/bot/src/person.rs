@@ -12,9 +12,10 @@
 //! up more of them and filled the line of each with its own workers, it never handed over a
 //! Workshop, and it sent every fourth worker for energy with a thousand of it in the bank.
 //!
-//! It's out-built by a bot, as a person starting out is, so its army is seldom far enough
-//! ahead to go and win: that's the side of a match to judge "the AI just keeps it sitting
-//! where you built it" by (Henry, 2026-12-22). `play::tests::
+//! With bot v5's AUTOMATE it now beats bot v4 six times in ten (59.8% of 112 matches on one
+//! seed and 62.5% of 112 on another, +-4 each). That says nothing of how a person would do:
+//! it acts every second and forgets nothing. It's the side of a match to judge "the AI just
+//! keeps it sitting where you built it" by (Henry, 2026-12-22). `play::tests::
 //! deck_battles_by_a_stand_in_player` in the client does the same with the mouse.
 
 use autorts_sim::data::Resource;

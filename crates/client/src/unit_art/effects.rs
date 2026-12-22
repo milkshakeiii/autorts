@@ -4,6 +4,7 @@
 use super::{Look, MatchArt, colours, spot};
 use crate::palette::{self, Index};
 use crate::present::Framebuffer;
+use crate::sprites::Frame;
 use crate::view::{Camera, VIEW_H, VIEW_W};
 use autorts_sim::combat::{AbilityRules, CastTarget, EffectRules, Target};
 use autorts_sim::combat_events::CombatEvent;
@@ -316,6 +317,43 @@ impl Layer<'_> {
         }
     }
 
+    // A unit's mana bar, for the second after some of it is burnt: right under its health
+    // bar, as it was, then what went flaring white and burning away down to what's left.
+    // Meanwhile it drips off the unit, and burns up on the way down.
+    fn drained(&mut self, id: u32, was: i64, now: i64, age: i32) {
+        let g = self.game;
+        let (Some(u), Some(l)) = (g.world.unit(id), self.art.looks.get(&id)) else { return };
+        let Some(q) = self.visible_body(Target::Unit(id), None) else { return };
+        let w = 2 * self.art.kinds[u.kind].ring.0;
+        let max = g.max_mana(u.owner, u.kind).max(1);
+        let along = |mana: i64| ((w - 2) as i64 * mana.clamp(0, max) / max) as i32;
+        let (left, all) = (along(now), along(was));
+        let end = left + (all - left) * (18 - age).clamp(0, 12) / 12;
+        let (blue, fire) = (Hue::Pulse.ink(), Hue::Fire.ink());
+        let (x, y) = point(u.pos);
+        let corner = (x - w / 2, y - self.rest(u, l).ay.round() as i32 - 3);
+        for i in 0..w {
+            let c = match i - 1 {
+                k if (0..left).contains(&k) => blue[1],
+                k if (left..end).contains(&k) => match age {
+                    0..3 => blue[1],
+                    3..6 => fire[3],
+                    _ => fire[1],
+                },
+                _ => palette::BAR_BACK,
+            };
+            for (j, c) in [palette::BAR_BACK, c, c, palette::BAR_BACK].into_iter().enumerate() {
+                self.pixel(add(corner, i, j as i32), c);
+            }
+        }
+        for (i, across) in [-5, 4, -1, 7, -7, 2, 5].into_iter().enumerate() {
+            let t = age - 2 - i as i32 * 2;
+            if (0..9).contains(&t) {
+                self.stamp(add(q, across * w / 24, t * 2 - 6), DROP, if t < 6 { blue } else { fire });
+            }
+        }
+    }
+
     // Everyone in a place raised at once: a ring that opens to its real size, sparks rising
     // inside it.
     fn rally(&mut self, p: Point, r: i32, age: i32, ink: Ink) {
@@ -335,6 +373,13 @@ impl Layer<'_> {
                 self.pixel(add(q, 0, j), ink[if j == 0 { 3 } else { 1 }]);
             }
         }
+    }
+
+    // A unit's picture at rest, which its bars and marks sit above.
+    fn rest(&self, u: &Unit, l: &Look) -> &'static Frame {
+        let k = &self.art.kinds[u.kind];
+        let s = &self.art.set.units[k.sprite];
+        if k.air { s.fly[l.facing].first().unwrap_or(&s.stand[l.facing]) } else { &s.stand[l.facing] }
     }
 
     fn body(&self, u: &Unit, l: &Look) -> Point {
@@ -447,7 +492,9 @@ impl Layer<'_> {
                         AbilityRules::SpellAttack { .. } => (Hue::Fire, None),
                         AbilityRules::Deathtouch { .. } => (Hue::Void, None),
                         AbilityRules::Heal { .. } => (Hue::Life, None),
-                        AbilityRules::ManaBurn { .. } => (Hue::Pulse, None),
+                        // Fire goes in, and only its own mana comes off it blue: with a blue link
+                        // it looked like a gain (Henry, 2026-12-21).
+                        AbilityRules::ManaBurn { .. } => (Hue::Fire, None),
                         AbilityRules::Blink { .. } => (Hue::Void, None),
                         AbilityRules::Buff { on: BuffOn::Area, radius, .. } => (Hue::Power, Some(*radius)),
                         AbilityRules::Buff { .. } => (Hue::Power, None),
@@ -512,15 +559,14 @@ impl Layer<'_> {
                         }
                         if hue == Hue::Life {
                             self.stamp(add(q, 0, -age - 3), PLUS, ink);
-                        } else if matches!(rules, AbilityRules::ManaBurn { .. }) {
-                            // Its mana burns off it: drops thrown up, and fire under them.
-                            self.burst(q, age, Hue::Fire.ink(), 13);
-                            for i in -1..=1 {
-                                self.stamp(add(q, i * (5 + age), i.abs() * 4 - 4 - age * 3 / 2), DROP, ink);
-                            }
                         } else {
                             self.burst(q, age, ink, 19);
                         }
+                    }
+                }
+                CombatEvent::Drained { unit, was, now } => {
+                    if !ground {
+                        self.drained(*unit, *was, *now, age);
                     }
                 }
                 CombatEvent::Strike { source, from, at, area, reach, kind, effects, paid, hits, travelled } => {
@@ -674,8 +720,7 @@ impl Layer<'_> {
         let Some(f) = g.fighter(u.id) else { return };
         let kind = &g.combat_kinds[u.kind];
         let k = &self.art.kinds[u.kind];
-        let s = &self.art.set.units[k.sprite];
-        let rest = if k.air { s.fly[l.facing].first().unwrap_or(&s.stand[l.facing]) } else { &s.stand[l.facing] };
+        let rest = self.rest(u, l);
         let (x, y) = point(u.pos);
         let top = y - rest.ay.round() as i32;
         let mid = self.body(u, l);

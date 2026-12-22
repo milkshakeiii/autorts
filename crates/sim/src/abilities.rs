@@ -478,6 +478,8 @@ impl Game {
                     let f = self.fighters.get_mut(&id).unwrap();
                     let burnt = amount.min(f.mana);
                     f.mana -= burnt;
+                    let now = f.mana;
+                    self.combat_events.push(self.world.tick, CombatEvent::Drained { unit: id, was: now + burnt, now });
                     self.deal(Some(Target::Unit(unit)), Target::Unit(id), AttackType::Special, burnt * per_mana / MILLI, &[]);
                 }
             }

@@ -55,7 +55,7 @@ its lance was gone ("Looks right"), and the one paid for with health, on Shard E
 | Paid attack, mana · Piercing Shot | The shot trails blue and lands in a blue sparkle. (A blue lance went through the target too: "i'm not sure how that thick swipe on the target will look in game. looks like there's a tail and a landing sparkle already, that should be engouh", Henry, 2026-12-21.) |
 | Paid attack, health · Shard Edge | Red drops fall off the attacker, and what it hits sparkles red. (Its red lance went with the blue one.) |
 | Blink · Dash, Pounce | A violet flash and a closing ring where it was, a trail, then a flash where it lands. (It had an opening ring there too: "i think we could do without the purple circle at the target location", Henry, 2026-12-21.) |
-| Mana burn · Hush, Burnout | A blue link, a burst of fire on the target, and blue drops thrown up off it. |
+| Mana burn · Hush, Burnout | A line and a burst of fire on the target. Its mana bar shows under its health bar for a second: as it was, then what's lost flares white and burns down to what's left, while blue drops drip off it and turn to fire. (First a blue link and drops flying up: "it's not clear that the toad is _losing_ mana", Henry, 2026-12-21. Blue going in and drops going up looked like a gain. Mana isn't drawn over a unit at any other time.) |
 | Buff on one ally · Overclock | A gold link and a flash on the ally. |
 | Buff on an area · Bellow, Stampede | A gold ring opens to the edge of the area, with sparks rising inside. |
 | Aura · Bulwark | A dashed gold ring at its edge while its bearer is selected. |

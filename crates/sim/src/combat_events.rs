@@ -13,6 +13,8 @@ use crate::world::TICKS_PER_SECOND;
 pub enum CombatEvent {
     /// Only once payment and targeting succeeded, at the actual place of the cast.
     Cast { caster: u32, kind: usize, ability: usize, target: CastTarget, at: Pos },
+    /// Mana burnt off a unit: what it had, and what it has now.
+    Drained { unit: u32, was: i64, now: i64 },
     /// On contact, including the actual chain order and secondary hits. A projectile
     /// that has already travelled should not flash its source again on arrival.
     Strike {

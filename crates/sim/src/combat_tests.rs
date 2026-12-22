@@ -1338,11 +1338,18 @@ fn mana_burn_takes_mana_and_deals_it() {
     let k = g.world.unit(q).unwrap().kind;
     let slack = 60 * (g.combat_kinds[k].regen + g.combat_kinds[k].mana.unwrap().2) + 100;
     g.fighters.get_mut(&m).unwrap().cooldowns = vec![10_000];
+    g.combat_events.watch();
     for (left, burnt) in [(20_000, 40_000), (0, 20_000)] {
         let before = hp(&g, q);
         cast(&mut g, m, "Burn", CastTarget::Unit(q)).unwrap();
         g.step();
         assert!((mana(&g, q) - left).abs() <= slack, "{}", mana(&g, q));
+        // What was burnt is seen, for the mana bar.
+        let seen = g.combat_events.recent().filter_map(|(_, e)| match e {
+            crate::combat_events::CombatEvent::Drained { unit, was, now } if *unit == q => Some(was - now),
+            _ => None,
+        }).last().unwrap();
+        assert!((seen - burnt).abs() <= slack, "{seen}");
         assert!((before - hp(&g, q) - burnt * (1000 - special) / 1000).abs() <= 2 * slack, "{}", before - hp(&g, q));
         steps(&mut g, T / 2);
         g.fighters.get_mut(&q).unwrap().mana = left;

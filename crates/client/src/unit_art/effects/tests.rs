@@ -275,5 +275,53 @@ fn the_new_abilities_are_drawn() {
     cast("kind = \"enhanced_attack\"\nname = \"Gorge\"\neffects = [{ kind = \"lifelink\", percent = 40 }]", "Gorge", None, Hue::Life);
     cast("kind = \"blink\"\nname = \"Leap\"\nmana_cost = 10\nrange = 4\ncooldown = 1", "Leap", Some(CastTarget::Point(Pos::tile_center(5, 8))), Hue::Void);
     cast("kind = \"mana_burn\"\nname = \"Burn\"\nmana_cost = 10\nrange = 6\namount = 40\ncooldown = 1", "Burn", Some(CastTarget::Unit(0)), Hue::Fire);
+    cast("kind = \"mana_burn\"\nname = \"Burn\"\nmana_cost = 10\nrange = 6\namount = 40\ncooldown = 1", "Burn", Some(CastTarget::Unit(0)), Hue::Pulse);
     cast("kind = \"buff\"\nname = \"Rally\"\non = \"area\"\nradius = 3\nmana_cost = 10\nduration = 5\ncooldown = 1\nraises = { damage_percent = 25 }", "Rally", Some(CastTarget::Myself), Hue::Power);
+}
+
+/// Burnt mana comes off a mana bar over whoever lost it (Henry, 2026-12-21: "it's not clear
+/// that the toad is _losing_ mana"): from what it had down to what it has, then the bar goes.
+#[test]
+fn burnt_mana_drains_off_a_bar() {
+    let mut g = autorts_sim::fights::game_changed(30, 15, |f| {
+        for u in f.units.iter_mut().filter(|u| u.id == "marine" || u.id == "hydralisk") {
+            u.mana = Some(autorts_sim::data::Mana { start: 60.0, max: 100.0, regen: 0.0 });
+            u.abilities = Vec::new();
+            if u.id == "marine" {
+                u.abilities = vec![toml::from_str("kind = \"mana_burn\"\nname = \"Burn\"\nmana_cost = 10\nrange = 6\namount = 40\ncooldown = 9").unwrap()];
+            }
+        }
+    });
+    let m = place(&mut g, 1, "marine", 1, (7, 6))[0];
+    let foe = place(&mut g, 2, "hydralisk", 1, (11, 6))[0];
+    for id in [m, foe] {
+        g.fighters.get_mut(&id).unwrap().cooldowns.fill(9999);
+    }
+    g.order_hold(&[m, foe]);
+    g.step();
+    let mut art = MatchArt::new(&g);
+    g.cast(m, "Burn", CastTarget::Unit(foe)).unwrap();
+    while g.fighter(foe).unwrap().mana == 60_000 {
+        g.step();
+    }
+    let mut seen: Vec<(usize, usize)> = Vec::new();
+    for _ in 0..30 {
+        art.update(&g);
+        let fb = draw(&g, &art, None, &[]);
+        let u = g.world.unit(foe).unwrap();
+        let (x, y) = point(u.pos);
+        let w = 2 * art.kinds[u.kind].ring.0;
+        let s = &art.set.units[art.kinds[u.kind].sprite];
+        let row = y - s.stand[art.looks[&foe].facing].ay.round() as i32 - 2;
+        let count = |hues: &[Index]| (x - w / 2 + 1..x + w / 2 - 1).filter(|&i| hues.contains(&fb.get(i as usize, row as usize))).count();
+        seen.push((count(&[Hue::Pulse.ink()[1]]), count(&[Hue::Fire.ink()[1], Hue::Fire.ink()[3]])));
+        g.step();
+    }
+    let inside = 2 * art.kinds[g.world.unit(foe).unwrap().kind].ring.0 as usize - 2;
+    let blue = inside * 20 / 100;
+    // (The fire and the drops pass over it at first, so the middle of it is what's counted.)
+    assert_eq!(seen[12].0, blue, "{seen:?}");
+    assert!(seen[12].1 > 0 && seen[12].1 < inside * 40 / 100, "{seen:?}");
+    assert_eq!(seen[20], (blue, 0), "{seen:?}");
+    assert_eq!(seen[29], (0, 0), "{seen:?}");
 }

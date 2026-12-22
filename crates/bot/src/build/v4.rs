@@ -106,10 +106,11 @@ const TECH_SECONDS_V5: u64 = 36;
 /// (Bots v1 to v4 do that from 75.) A card's price goes by what it's worth, so money buys as
 /// much of a common as of a rare, but the rare takes half the supply: at minute ten half the
 /// sides are at the limit, and three fifths of a v4 army there was commons. With this, the 36
-/// seconds above and the rules below, bot v5 scored 57.1 +-2.7% against v5 without them (56
-/// pairs of drafted decks, 2026-12-22), a fifth of its army was rares where it had been a
-/// tenth, and the first of them came at 8:07, not 9:16. (At 40 and 24 seconds: 53.6 +-5.1%. At
-/// nothing and 60 seconds: 56.2 +-4.0%, and the first rare a little sooner.)
+/// seconds above and the rules below, bot v5 scored 55.4 +-2.3% against v5 without them over 84
+/// pairs of drafted decks (2026-12-22): 57.1% on each of the two seeds these numbers were
+/// picked on, 51.8 +-4.1% on a new one. So it's for the look of the army more than for wins:
+/// 20% of it was rares where 12% had been, and the first of them came a minute sooner.
+/// (At 40 and 24 seconds: 53.6 +-5.1%. At nothing and 60 seconds: 56.2 +-4.0%.)
 pub(super) const SCARCE_AT: u32 = 25;
 /// From this share of it, with this many seconds of what comes in to spare, the spare goes on
 /// places for the units that are worth the most for their supply, till those could spend what's

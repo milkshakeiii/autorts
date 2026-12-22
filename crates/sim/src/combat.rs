@@ -6,7 +6,7 @@
 //! a percent. Distances are sub-pixels, and attack ranges are measured edge to edge,
 //! as in Brood War.
 
-use crate::data::{Ability, AreaShape, AttackType, Defenses, Effect, Faction, LockdownCondition, Rules, Stat, Targets};
+use crate::data::{Ability, AreaShape, AttackType, BuffOn, Defenses, Effect, Faction, LockdownCondition, Rules, Stat, Targets};
 use crate::game::{Game, dist_to_rect};
 use crate::combat_events::CombatEvent;
 use crate::terrain::{Pos, TILE};
@@ -25,6 +25,9 @@ pub const UNTIL_ATTACK: u32 = u32::MAX;
 const GIVE_UP: u64 = 24;
 /// Spatial grid cell size for finding targets, in tiles.
 const GRID_TILES: i32 = 4;
+/// How often auras reach out again, and so how long one stays on a unit that has left it,
+/// in ticks.
+const AURA_EVERY: u64 = 6;
 
 pub(crate) fn ticks(seconds: f64) -> u32 {
     (seconds * TICKS_PER_SECOND as f64).round().max(1.0) as u32
@@ -98,6 +101,7 @@ pub enum EffectRules {
     Poison { per_tick: i64, ticks: u32, can_kill: bool },
     Slow { move_percent: i64, attack_percent: i64, ticks: u32 },
     Weaken { defense_permille: i64, attack_percent: i64, ticks: u32, max_stacks: u32 },
+    Lifelink { permille: i64 },
 }
 
 impl EffectRules {
@@ -116,8 +120,55 @@ impl EffectRules {
                 ticks: ticks(duration),
                 max_stacks,
             },
+            Effect::Lifelink { percent } => EffectRules::Lifelink { permille: (percent * 10.0).round() as i64 },
         }
     }
+}
+
+/// What buffs raise on a unit (`data::Raises`), in the simulation's units.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Raised {
+    pub damage_percent: i64,
+    pub attack_percent: i64,
+    pub move_percent: i64,
+    pub range: i64,
+    pub defenses: [i64; 3],
+    /// Thousandths per tick.
+    pub regen: i64,
+}
+
+impl Raised {
+    fn from_data(r: &crate::data::Raises) -> Raised {
+        Raised {
+            damage_percent: r.damage_percent.round() as i64,
+            attack_percent: r.attack_speed_percent.round() as i64,
+            move_percent: r.move_speed_percent.round() as i64,
+            range: tiles(r.attack_range),
+            defenses: permille(&Defenses { melee: r.melee_defense, ranged: r.ranged_defense, special: r.special_defense }),
+            regen: per_tick(r.health_regen),
+        }
+    }
+
+    /// The most of each: buffs of the same number don't add up.
+    fn most(self, o: &Raised) -> Raised {
+        Raised {
+            damage_percent: self.damage_percent.max(o.damage_percent),
+            attack_percent: self.attack_percent.max(o.attack_percent),
+            move_percent: self.move_percent.max(o.move_percent),
+            range: self.range.max(o.range),
+            defenses: std::array::from_fn(|i| self.defenses[i].max(o.defenses[i])),
+            regen: self.regen.max(o.regen),
+        }
+    }
+}
+
+/// A buff on a unit: whose ability it is (its kind and which of the kind's), and how many
+/// ticks are left. The same ability cast again starts its time over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Buffed {
+    pub kind: usize,
+    pub ability: usize,
+    pub ticks: u32,
 }
 
 /// An ability, with its numbers in the simulation's units.
@@ -137,6 +188,13 @@ pub enum AbilityRules {
     SpellAttack { mana: i64, range: i64, damage: i64, kind: AttackType },
     /// Takes `permille` of the target's maximum health, as special damage.
     Deathtouch { mana: i64, range: i64, permille: i64, targets: Targets, summons: Option<(usize, u32)> },
+    /// Each attack costs this while the unit can pay, for that much more damage and these
+    /// effects.
+    EnhancedAttack { mana: i64, health: i64, damage_percent: i64, effects: Vec<EffectRules> },
+    Blink { mana: i64, range: i64 },
+    /// Takes up to `amount` mana, for `per_mana` thousandths of damage each.
+    ManaBurn { mana: i64, range: i64, amount: i64, per_mana: i64 },
+    Buff { mana: i64, on: BuffOn, range: i64, radius: i64, raises: Raised, ticks: u32 },
     Transform { into: Vec<usize> },
     /// Building, repairing and gathering, which the economy handles.
     Worker,
@@ -153,6 +211,9 @@ impl AbilityRules {
             | AbilityRules::PoisonCloud { mana, .. }
             | AbilityRules::SlowCloud { mana, .. }
             | AbilityRules::SpellAttack { mana, .. }
+            | AbilityRules::Blink { mana, .. }
+            | AbilityRules::ManaBurn { mana, .. }
+            | AbilityRules::Buff { mana, .. }
             | AbilityRules::Deathtouch { mana, .. } => mana,
             _ => 0,
         }
@@ -167,9 +228,27 @@ impl AbilityRules {
             | AbilityRules::SlowCloud { range, .. }
             | AbilityRules::SpellAttack { range, .. }
             | AbilityRules::Deathtouch { range, .. }
+            | AbilityRules::Blink { range, .. }
+            | AbilityRules::ManaBurn { range, .. }
             | AbilityRules::Heal { range, .. } => Some(range),
+            AbilityRules::Buff { range, .. } if !self.on_its_caster() => Some(range),
             _ => None,
         }
+    }
+
+    /// Whether it's a buff cast with no aim: on its caster, or on everyone around it.
+    pub fn on_its_caster(&self) -> bool {
+        matches!(self, AbilityRules::Buff { on: BuffOn::Myself, .. } | AbilityRules::Buff { on: BuffOn::Area, range: 0, .. })
+    }
+
+    /// Whether it's always on: nothing to cast, and nothing to pay.
+    pub fn is_aura(&self) -> bool {
+        matches!(self, AbilityRules::Buff { on: BuffOn::Aura, .. })
+    }
+
+    /// Whether it's an attack that costs something, and so can be switched off.
+    pub fn switches(&self) -> bool {
+        matches!(*self, AbilityRules::EnhancedAttack { mana, health, .. } if mana > 0 || health > 0)
     }
 }
 
@@ -198,6 +277,9 @@ pub fn cast_anim(rules: &AbilityRules) -> Option<AttackType> {
     match rules {
         AbilityRules::Invisibility { .. } | AbilityRules::Stim { .. } | AbilityRules::Matrix { .. } => Some(AttackType::Special),
         AbilityRules::Lockdown { .. } | AbilityRules::Emp { .. } | AbilityRules::PoisonCloud { .. } | AbilityRules::SlowCloud { .. } => Some(AttackType::Ranged),
+        AbilityRules::ManaBurn { .. } => Some(AttackType::Ranged),
+        AbilityRules::Buff { on: BuffOn::Aura, .. } | AbilityRules::EnhancedAttack { .. } => None,
+        AbilityRules::Buff { .. } | AbilityRules::Blink { .. } => Some(AttackType::Special),
         AbilityRules::SpellAttack { range, .. } | AbilityRules::Deathtouch { range, .. } => {
             Some(if *range <= TILE as i64 { AttackType::Melee } else { AttackType::Ranged })
         }
@@ -343,6 +425,24 @@ pub(crate) fn combat_rules(factions: &[Faction], rules: &Rules) -> (Vec<CombatKi
                             targets: *targets,
                             summons: summons.as_ref().and_then(|s| unit_index(fi, &s.unit).map(|k| (k, s.count))),
                         },
+                        Ability::EnhancedAttack { mana_cost, health_cost, damage_percent, effects, .. } => AbilityRules::EnhancedAttack {
+                            mana: milli(*mana_cost),
+                            health: milli(*health_cost),
+                            damage_percent: damage_percent.round() as i64,
+                            effects: effects.iter().map(EffectRules::from_data).collect(),
+                        },
+                        Ability::Blink { mana_cost, range, .. } => AbilityRules::Blink { mana: milli(*mana_cost), range: tiles(*range) },
+                        Ability::ManaBurn { mana_cost, range, amount, damage_per_mana, .. } => {
+                            AbilityRules::ManaBurn { mana: milli(*mana_cost), range: tiles(*range), amount: milli(*amount), per_mana: milli(*damage_per_mana) }
+                        }
+                        Ability::Buff { on, raises, mana_cost, range, radius, duration, .. } => AbilityRules::Buff {
+                            mana: milli(*mana_cost),
+                            on: *on,
+                            range: tiles(*range),
+                            radius: tiles(*radius),
+                            raises: Raised::from_data(raises),
+                            ticks: ticks(*duration),
+                        },
                         Ability::Transform { into, .. } => AbilityRules::Transform { into: into.iter().filter_map(|i| unit_index(fi, i)).collect() },
                     },
                 })
@@ -445,6 +545,12 @@ pub struct Fighter {
     pub weaken: (u32, i64, i64, u32),
     /// Attack and move bonus (percent), ticks left.
     pub stim: Option<(i64, i64, u32)>,
+    /// Buffs on it, and what they raise together (the most of each).
+    pub buffs: Vec<Buffed>,
+    pub raised: Raised,
+    /// The attacks that cost something that it's been told not to pay for, a bit for each
+    /// ability's index.
+    pub switched_off: u32,
     /// Ticks before each ability can be used again, by ability index.
     pub ability_cooldowns: Vec<u32>,
     /// Damage it still absorbs, ticks left.
@@ -507,6 +613,8 @@ pub struct Swing {
     pub at: u64,
     pub damage: i64,
     pub range: i64,
+    /// The enhanced attacks in it, paid for as it started: a bit for each ability's index.
+    pub enhanced: u32,
 }
 
 /// A projectile in the air: its damage lands when it arrives (Henry, 2026-12-10: "the
@@ -524,6 +632,8 @@ pub struct Shot {
     pub projectile: String,
     pub flight: crate::art::Flight,
     pub attack: AttackRules,
+    /// Whether mana, and health, was paid for it (`Swing::enhanced`).
+    pub paid: [bool; 2],
     pub from: Pos,
     pub from_r: i64,
     pub target: Target,
@@ -602,14 +712,27 @@ impl Game {
         a.damage + milli(self.bonus(owner, kind, Stat::Damage))
     }
 
-    /// Attack speed as a percentage: research and Stim speed it up, slowing and
+    /// A unit's reach with an attack now, buffs and all. (Melee reaches no further.)
+    pub fn unit_attack_range(&self, id: u32, owner: u8, kind: usize, a: &AttackRules) -> i64 {
+        let range = self.attack_range(owner, kind, a);
+        let more = self.fighters.get(&id).map_or(0, |f| f.raised.range);
+        if more == 0 || a.kind == AttackType::Melee { range } else { (range + more).min(tiles(crate::data::MOST_RANGE).max(range)) }
+    }
+
+    /// A unit's damage with an attack now, buffs and all, before any attack it pays for.
+    pub fn unit_attack_damage(&self, id: u32, owner: u8, kind: usize, a: &AttackRules) -> i64 {
+        self.attack_damage(owner, kind, a) * (100 + self.fighters.get(&id).map_or(0, |f| f.raised.damage_percent)) / 100
+    }
+
+    /// Attack speed as a percentage: research, Stim and buffs speed it up, slowing and
     /// weakening slow it down.
-    fn attack_speed(&self, id: u32, owner: u8, kind: usize) -> i64 {
+    pub(crate) fn attack_speed(&self, id: u32, owner: u8, kind: usize) -> i64 {
         let f = &self.fighters[&id];
         let mut pct = 100 + self.bonus(owner, kind, Stat::AttackSpeedPercent).round() as i64;
         if let Some((a, _, _)) = f.stim {
             pct += a;
         }
+        pct += f.raised.attack_percent;
         if let Some((_, a, _)) = f.slow {
             pct = pct * (100 - a).max(10) / 100;
         }
@@ -618,13 +741,14 @@ impl Game {
         pct.max(10)
     }
 
-    fn speed_percent(&self, id: u32, owner: u8, kind: usize) -> u32 {
+    pub(crate) fn speed_percent(&self, id: u32, owner: u8, kind: usize) -> u32 {
         let base = self.combat_kinds[kind].speed;
         let f = &self.fighters[&id];
         let mut pct: i64 = if base > 0.0 { ((base + self.bonus(owner, kind, Stat::Speed)) * 100.0 / base).round() as i64 } else { 100 };
         if let Some((_, m, _)) = f.stim {
             pct = pct * (100 + m) / 100;
         }
+        pct = pct * (100 + f.raised.move_percent) / 100;
         if let Some((m, _, _)) = f.slow {
             pct = pct * (100 - m).max(0) / 100;
         }
@@ -634,12 +758,14 @@ impl Game {
         pct.max(0) as u32
     }
 
-    /// Defenses in tenths of a percent, after research and weakening. Research
-    /// takes them no higher than the most a defense can be.
+    /// Defenses in tenths of a percent, after research, buffs and weakening. Research
+    /// and buffs take them no higher than the most a defense can be.
     pub fn unit_defenses(&self, id: u32, owner: u8, kind: usize) -> [i64; 3] {
         let add = (self.bonus(owner, kind, Stat::Defense) * 10.0).round() as i64;
-        let (stacks, per, _, _) = self.fighters[&id].weaken;
-        let d = self.combat_kinds[kind].defenses;
+        let f = &self.fighters[&id];
+        let (stacks, per, _, _) = f.weaken;
+        let own = self.combat_kinds[kind].defenses;
+        let d: [i64; 3] = std::array::from_fn(|i| own[i] + f.raised.defenses[i]);
         let most = (crate::data::MOST_DEFENSE * 10.0).round() as i64;
         d.map(|v| ((v + add).min(most) - per * stacks as i64).clamp(0, most))
     }
@@ -663,6 +789,9 @@ impl Game {
             slow: None,
             weaken: (0, 0, 0, 0),
             stim: None,
+            buffs: Vec::new(),
+            raised: Raised::default(),
+            switched_off: 0,
             ability_cooldowns: vec![0; ck.abilities.len()],
             matrix: None,
             locked: 0,
@@ -925,9 +1054,10 @@ impl Game {
         self.step_swings();
         self.step_casts();
         self.step_shots();
-        for (t, kind, damage, effects) in std::mem::take(&mut self.pending_hits) {
-            self.deal(t, kind, damage, &effects);
+        for (source, t, kind, damage, effects) in std::mem::take(&mut self.pending_hits) {
+            self.deal(Some(source), t, kind, damage, &effects);
         }
+        self.step_lifelink();
         self.remove_dead();
         // Speeds, and who stands still to strike or cast, for the world's movement step.
         for i in 0..self.world.units.len() {
@@ -949,7 +1079,7 @@ impl Game {
             let max_mana = self.max_mana(owner, kind);
             let f = self.fighters.get_mut(&id).unwrap();
             if f.hp > 0 {
-                f.hp = (f.hp + regen).min(max_hp);
+                f.hp = (f.hp + regen + f.raised.regen).min(max_hp);
             }
             f.mana = (f.mana + mana_regen).min(max_mana);
             for c in f.ability_cooldowns.iter_mut() {
@@ -989,6 +1119,16 @@ impl Game {
                     ended.1 = true;
                 }
             }
+            if !f.buffs.is_empty() {
+                for b in f.buffs.iter_mut() {
+                    b.ticks -= 1;
+                }
+                let before = f.buffs.len();
+                f.buffs.retain(|b| b.ticks > 0);
+                if f.buffs.len() != before {
+                    f.raised = raised_by(&self.combat_kinds, &f.buffs);
+                }
+            }
             if let Some(m) = f.matrix.as_mut() {
                 m.1 -= 1;
                 if m.1 == 0 || m.0 <= 0 {
@@ -1020,11 +1160,127 @@ impl Game {
                 }
             }
         }
+        self.step_auras();
         // Buildings regenerate once finished.
         for b in self.buildings.iter_mut() {
             if b.complete && b.hp > 0 {
                 let k = &self.building_kinds[b.kind];
                 b.hp = (b.hp + self.building_combat[b.kind].regen).min(k.hp);
+            }
+        }
+    }
+
+    /// Whether a player has what an ability waits for.
+    pub(crate) fn unlocked(&self, owner: u8, a: &AbilityInfo) -> bool {
+        a.research.as_ref().is_none_or(|r| self.player(owner).research.get(r).copied().unwrap_or(0) > 0)
+    }
+
+    /// Puts a buff on a unit, or starts its time over if it has it.
+    pub(crate) fn give_buff(&mut self, id: u32, kind: usize, ability: usize, ticks: u32) {
+        let Some(f) = self.fighters.get_mut(&id) else { return };
+        match f.buffs.iter_mut().find(|b| (b.kind, b.ability) == (kind, ability)) {
+            Some(b) => b.ticks = b.ticks.max(ticks),
+            None => {
+                f.buffs.push(Buffed { kind, ability, ticks });
+                f.raised = raised_by(&self.combat_kinds, &f.buffs);
+            }
+        }
+    }
+
+    /// Auras: a buff on every unit of its side within reach of a unit that has one, itself
+    /// too, which stays on for as long as they're there.
+    fn step_auras(&mut self) {
+        if !self.world.tick.is_multiple_of(AURA_EVERY) {
+            return;
+        }
+        let mut auras: Vec<(u8, Pos, i64, usize, usize)> = Vec::new();
+        for u in &self.world.units {
+            if u.hidden || self.fighters.get(&u.id).is_none_or(|f| f.hp <= 0 || f.morph.is_some()) {
+                continue;
+            }
+            for (ai, a) in self.combat_kinds[u.kind].abilities.iter().enumerate() {
+                if let AbilityRules::Buff { on: BuffOn::Aura, radius, .. } = a.rules
+                    && self.unlocked(u.owner, a)
+                {
+                    auras.push((u.owner, u.pos, radius, u.kind, ai));
+                }
+            }
+        }
+        for (owner, at, radius, kind, ai) in auras {
+            for id in self.friends_near(owner, at, radius) {
+                self.give_buff(id, kind, ai, AURA_EVERY as u32);
+            }
+        }
+    }
+
+    /// A side's units (not inside buildings) whose edge is within a radius of a point.
+    pub(crate) fn friends_near(&self, owner: u8, p: Pos, radius: i64) -> Vec<u32> {
+        self.world
+            .units
+            .iter()
+            .filter(|u| u.owner == owner && !u.hidden && p.dist(u.pos) - self.world.kinds[u.kind].radius as i64 <= radius)
+            .map(|u| u.id)
+            .collect()
+    }
+
+    /// Pays for the enhanced attacks a unit has on and can pay for, as one of its attacks
+    /// starts. Which they are, a bit for each ability's index, and how much more damage
+    /// they do (percent). One that costs health never takes the last of it.
+    fn enhance(&mut self, id: u32, owner: u8, kind: usize) -> (u32, i64) {
+        let (mut which, mut more, mut mana, mut health) = (0, 0, 0, 0);
+        let f = &self.fighters[&id];
+        for (ai, a) in self.combat_kinds[kind].abilities.iter().enumerate() {
+            if let AbilityRules::EnhancedAttack { mana: m, health: h, damage_percent, .. } = a.rules
+                && f.switched_off & (1 << ai) == 0
+                && f.mana >= mana + m
+                && (h == 0 || f.hp > health + h)
+                && self.unlocked(owner, a)
+            {
+                which |= 1 << ai;
+                more += damage_percent;
+                mana += m;
+                health += h;
+            }
+        }
+        if mana > 0 || health > 0 {
+            let f = self.fighters.get_mut(&id).unwrap();
+            f.mana -= mana;
+            f.hp -= health;
+        }
+        (which, more)
+    }
+
+    /// Gives back what an attack that was called off before it struck had been paid.
+    fn refund(&mut self, id: u32, kind: usize, enhanced: u32) {
+        let (max_hp, max_mana) = (self.combat_kinds[kind].health, self.world.unit(id).map_or(0, |u| self.max_mana(u.owner, kind)));
+        let Some(f) = self.fighters.get_mut(&id) else { return };
+        for (ai, a) in self.combat_kinds[kind].abilities.iter().enumerate() {
+            if let AbilityRules::EnhancedAttack { mana, health, .. } = a.rules
+                && enhanced & (1 << ai) != 0
+            {
+                f.mana = (f.mana + mana).min(max_mana);
+                f.hp = (f.hp + health).min(max_hp);
+            }
+        }
+    }
+
+    /// What lifelink heals, once every hit of the tick has landed: a unit that died of one
+    /// isn't saved by its own, whichever came first.
+    fn step_lifelink(&mut self) {
+        for (t, heal) in std::mem::take(&mut self.pending_heals) {
+            match t {
+                Target::Unit(id) => {
+                    let Some(max) = self.world.unit(id).map(|u| self.combat_kinds[u.kind].health) else { continue };
+                    if let Some(f) = self.fighters.get_mut(&id).filter(|f| f.hp > 0) {
+                        f.hp = (f.hp + heal).min(max);
+                    }
+                }
+                Target::Building(id) => {
+                    if let Some(bi) = self.building_index(id).filter(|&bi| self.buildings[bi].hp > 0) {
+                        let max = self.building_kinds[self.buildings[bi].kind].hp;
+                        self.buildings[bi].hp = (self.buildings[bi].hp + heal).min(max);
+                    }
+                }
             }
         }
     }
@@ -1159,7 +1415,7 @@ impl Game {
             }
         }
         let attacks: Vec<(AttackRules, i64)> =
-            self.combat_kinds[kind].attacks.iter().map(|a| (a.clone(), self.attack_range(owner, kind, a))).collect();
+            self.combat_kinds[kind].attacks.iter().map(|a| (a.clone(), self.unit_attack_range(id, owner, kind, a))).collect();
         // Drop a target that's gone, out of sight, or (for a unit that can't move)
         // out of range.
         if let Some(t) = target {
@@ -1208,7 +1464,8 @@ impl Game {
             }
             in_range = true;
             if self.fighters[&id].cooldowns[ai] == 0 {
-                let dmg = self.attack_damage(owner, kind, a);
+                let (enhanced, more) = self.enhance(id, owner, kind);
+                let dmg = self.attack_damage(owner, kind, a) * (100 + self.fighters[&id].raised.damage_percent + more) / 100;
                 let speed = self.attack_speed(id, owner, kind);
                 let cooldown = (a.cooldown as i64 * 100 / speed).max(1) as u32;
                 // Its animation plays to its strike or launch frame first: to each of its
@@ -1220,9 +1477,9 @@ impl Game {
                 for (k, windup) in releases.into_iter().enumerate() {
                     let share = dmg * (k as i64 + 1) / n - dmg * k as i64 / n;
                     if windup == 0 {
-                        self.release(owner, Target::Unit(id), kind, ai, k as u32, t, share, *range, pos, radius);
+                        self.release(owner, Target::Unit(id), kind, ai, k as u32, enhanced, t, share, *range, pos, radius);
                     } else {
-                        let swing = Swing { kind, attack: ai, shot: k as u32, target: t, started: now, at: now + windup as u64, damage: share, range: *range };
+                        let swing = Swing { kind, attack: ai, shot: k as u32, target: t, started: now, at: now + windup as u64, damage: share, range: *range, enhanced };
                         self.fighters.get_mut(&id).unwrap().swings.push(swing);
                     }
                 }
@@ -1399,7 +1656,7 @@ impl Game {
             };
             self.buildings[bi].swings[ai] = Some(crate::game::BuildingSwing { aim: s.pos, ..sw });
             if now == sw.at {
-                self.release(owner, Target::Building(id), kind, ai, ai as u32, sw.target, a.damage, *range, pos, radius);
+                self.release(owner, Target::Building(id), kind, ai, ai as u32, 0, sw.target, a.damage, *range, pos, radius);
             }
         }
     }
@@ -1439,13 +1696,16 @@ impl Game {
                             *c = 0;
                         }
                     }
+                    if sw.shot == 0 {
+                        self.refund(id, kind, sw.enhanced);
+                    }
                     continue;
                 };
                 let a = &self.combat_kinds[kind].attacks[sw.attack];
                 if a.kind == AttackType::Melee && Game::gap(pos, radius, &spot) > sw.range + TILE as i64 / 2 {
                     continue;
                 }
-                self.release(owner, Target::Unit(id), kind, sw.attack, sw.shot, sw.target, sw.damage, sw.range, pos, radius);
+                self.release(owner, Target::Unit(id), kind, sw.attack, sw.shot, sw.enhanced, sw.target, sw.damage, sw.range, pos, radius);
             }
         }
     }
@@ -1454,38 +1714,56 @@ impl Game {
     /// for a burst or pairs), or the hit lands. A beam does its damage as it leaves.
     #[allow(clippy::too_many_arguments)]
     fn release(
-        &mut self, owner: u8, source: Target, kind: usize, ai: usize, shot: u32, t: Target,
+        &mut self, owner: u8, source: Target, kind: usize, ai: usize, shot: u32, enhanced: u32, t: Target,
         damage: i64, range: i64, from: Pos, from_r: i64,
     ) {
         let a = match source {
             Target::Unit(_) => {
                 let mut a = self.combat_kinds[kind].attacks[ai].clone();
-                // Only the first projectile of a unit's volley carries its effects.
+                for (i, info) in self.combat_kinds[kind].abilities.iter().enumerate() {
+                    if let AbilityRules::EnhancedAttack { effects, .. } = &info.rules
+                        && enhanced & (1 << i) != 0
+                    {
+                        a.effects.extend(effects.iter().cloned());
+                    }
+                }
+                // Only the first projectile of a unit's volley carries its effects, but each
+                // heals for what it takes.
                 if shot > 0 {
-                    a.effects.clear();
+                    a.effects.retain(|e| matches!(e, EffectRules::Lifelink { .. }));
                 }
                 a
             }
             Target::Building(_) => self.building_combat[kind].attacks[ai].clone(),
         };
+        let mut paid = [false; 2];
+        if let Target::Unit(_) = source {
+            for (i, info) in self.combat_kinds[kind].abilities.iter().enumerate() {
+                if let AbilityRules::EnhancedAttack { mana, health, .. } = info.rules
+                    && enhanced & (1 << i) != 0
+                {
+                    paid = [paid[0] || mana > 0, paid[1] || health > 0];
+                }
+            }
+        }
         match a.swing.as_ref().and_then(|s| s.projectile.clone()) {
             Some((projectile, crate::art::Flight::Beam { hold, fade })) => {
                 let Some(spot) = self.spot(t) else { return };
                 let now = self.world.tick;
                 let Target::Unit(id) = source else { unreachable!("only units have beams") };
                 self.beams.push(Beam { owner, unit: id, projectile, target: t, from, aim: spot.pos, launched: now, until: now + (hold + fade) as u64 });
-                self.fire(Target::Unit(id), owner, from, from_r, &a, range, damage, t, None);
+                self.fire(Target::Unit(id), owner, from, from_r, &a, paid, range, damage, t, None);
             }
             Some((projectile, flight)) => {
                 let Some(spot) = self.spot(t) else { return };
                 let px = from.dist(spot.pos) / crate::terrain::SUB as i64;
                 let now = self.world.tick;
                 self.shots.push(Shot {
-                    owner, source, kind, shot, projectile, flight, attack: a, from, from_r, target: t, aim: spot.pos,
+                    owner, source, kind, shot, projectile, flight, attack: a, paid, from, from_r, target: t, aim: spot.pos,
                     launched: now, arrives: now + flight.ticks(px) as u64, damage, range,
                 });
             }
-            None => self.fire(source, owner, from, from_r, &a, range, damage, t, None),
+            None => self.fire(source, owner, from, from_r, &a, paid, range, damage, t, None),
         }
     }
 
@@ -1511,7 +1789,7 @@ impl Game {
         let (due, rest): (Vec<Shot>, Vec<Shot>) = shots.into_iter().partition(|s| s.arrives <= now);
         self.shots = rest;
         for s in due {
-            self.fire(s.source, s.owner, s.from, s.from_r, &s.attack,
+            self.fire(s.source, s.owner, s.from, s.from_r, &s.attack, s.paid,
                 s.range, s.damage, s.target, Some(s.aim));
         }
     }
@@ -1521,7 +1799,7 @@ impl Game {
     /// lands at `at`, where the target last was.
     #[allow(clippy::too_many_arguments)]
     fn fire(
-        &mut self, source: Target, owner: u8, from: Pos, from_r: i64, a: &AttackRules, range: i64,
+        &mut self, source: Target, owner: u8, from: Pos, from_r: i64, a: &AttackRules, paid: [bool; 2], range: i64,
         damage: i64, t: Target, at: Option<Pos>,
     ) {
         let primary = match (self.spot(t), at) {
@@ -1600,19 +1878,19 @@ impl Game {
             }
         }
         if self.combat_events.watching()
-            && (a.kind == AttackType::Special || a.area.is_some() || !a.effects.is_empty())
+            && (a.kind == AttackType::Special || a.area.is_some() || !a.effects.is_empty() || paid != [false; 2])
         {
             let landed = hits.iter().filter_map(|&(t, _)| self.spot(t).map(|s| (t, s.pos))).collect();
             self.combat_events.push(self.world.tick, CombatEvent::Strike {
                 source, from, at: primary.pos, kind: a.kind, area: a.area, reach: range + from_r,
-                effects: a.effects.clone(), hits: landed, travelled: at.is_some(),
+                effects: a.effects.clone(), paid, hits: landed, travelled: at.is_some(),
             });
         }
         // Hits land at the end of the tick, after everyone has fired, so that who
         // goes first in a tick gives no advantage.
         let whole = hits[0].1;
         for (ht, share) in hits {
-            self.pending_hits.push((ht, a.kind, damage * share / whole, a.effects.clone()));
+            self.pending_hits.push((source, ht, a.kind, damage * share / whole, a.effects.clone()));
         }
     }
 
@@ -1643,8 +1921,8 @@ impl Game {
     }
 
     /// Deals damage of one type, after defenses and Defensive Matrix, and puts on
-    /// the attack's effects.
-    pub(crate) fn deal(&mut self, t: Target, kind: AttackType, damage: i64, effects: &[EffectRules]) {
+    /// the attack's effects. `source` is who dealt it, for what heals them.
+    pub(crate) fn deal(&mut self, source: Option<Target>, t: Target, kind: AttackType, damage: i64, effects: &[EffectRules]) {
         match t {
             Target::Unit(id) => {
                 let Some(u) = self.world.unit(id) else { return };
@@ -1657,6 +1935,8 @@ impl Game {
                     m.0 -= absorbed;
                     net -= absorbed;
                 }
+                // The health it takes: none past the last of it.
+                let taken = net.min(f.hp).max(0);
                 f.hp -= net;
                 for e in effects {
                     match *e {
@@ -1668,13 +1948,21 @@ impl Game {
                         EffectRules::Weaken { defense_permille, attack_percent, ticks, max_stacks } => {
                             f.weaken = ((f.weaken.0 + 1).min(max_stacks), defense_permille, attack_percent, ticks);
                         }
+                        EffectRules::Lifelink { permille } => self.pending_heals.extend(source.map(|s| (s, taken * permille / 1000))),
                     }
                 }
             }
             Target::Building(id) => {
                 let Some(bi) = self.building_index(id) else { return };
                 let def = self.building_combat[self.buildings[bi].kind].defenses[type_index(kind)];
-                self.buildings[bi].hp -= damage * (1000 - def) / 1000;
+                let net = damage * (1000 - def) / 1000;
+                let taken = net.min(self.buildings[bi].hp).max(0);
+                self.buildings[bi].hp -= net;
+                for e in effects {
+                    if let EffectRules::Lifelink { permille } = *e {
+                        self.pending_heals.extend(source.map(|s| (s, taken * permille / 1000)));
+                    }
+                }
             }
         }
     }
@@ -1771,6 +2059,14 @@ impl Game {
         if alive.len() == 1 && self.players.len() > 1 { Some(alive[0]) } else { None }
     }
 
+}
+
+/// What some buffs raise together: the most of each.
+fn raised_by(kinds: &[CombatKind], buffs: &[Buffed]) -> Raised {
+    buffs.iter().fold(Raised::default(), |r, b| match &kinds[b.kind].abilities[b.ability].rules {
+        AbilityRules::Buff { raises, .. } => r.most(raises),
+        _ => r,
+    })
 }
 
 /// Units by spatial cell.

@@ -130,6 +130,10 @@ fn aims(r: &AbilityRules) -> Option<bool> {
     match r {
         AbilityRules::Detection | AbilityRules::Heal { .. } | AbilityRules::Worker => None,
         AbilityRules::Invisibility { .. } | AbilityRules::Stim { .. } | AbilityRules::Transform { .. } => Some(false),
+        // Switched on and off, if there's anything to save by it.
+        AbilityRules::EnhancedAttack { .. } => r.switches().then_some(false),
+        AbilityRules::Buff { .. } if r.is_aura() => None,
+        AbilityRules::Buff { .. } if r.on_its_caster() => Some(false),
         _ => Some(true),
     }
 }
@@ -433,6 +437,7 @@ fn attack_line(a: &autorts_sim::combat::AttackRules) -> String {
             EffectRules::Poison { .. } => ", POISONS",
             EffectRules::Slow { .. } => ", SLOWS",
             EffectRules::Weaken { .. } => ", WEAKENS",
+            EffectRules::Lifelink { .. } => ", LIFELINK",
         };
     }
     s
@@ -1079,7 +1084,11 @@ impl Play {
         match a {
             Action::Place(k) => self.placing == Some(*k),
             Action::Aim(x) => self.aiming.as_ref() == Some(x),
-            Action::Ability(n) => self.aiming == Some(Aim::Ability(n.clone())),
+            // An attack that costs something shows as chosen while any of them has it on.
+            Action::Ability(n) => {
+                self.aiming == Some(Aim::Ability(n.clone()))
+                    || self.own_selected().iter().any(|&id| self.ability_of(id, n).is_some_and(|(ai, a)| a.rules.switches() && self.game.fighter(id).is_some_and(|f| f.switched_off & (1 << ai) == 0)))
+            }
             _ => false,
         }
     }
@@ -1122,6 +1131,9 @@ impl Play {
                 };
                 // One of them casts it: the nearest that can.
                 let mut casters: Vec<u32> = own.into_iter().filter(|&id| self.ability_of(id, &name).is_some()).collect();
+                // A blink goes to the spot, whatever stands on it.
+                let blinks = casters.first().and_then(|&id| self.ability_of(id, &name)).is_some_and(|(_, a)| matches!(a.rules, AbilityRules::Blink { .. }));
+                let target = if blinks { CastTarget::Point(at) } else { target };
                 casters.sort_by_key(|&id| (self.game.world.unit(id).map_or(i64::MAX, |u| u.pos.dist(at)), id));
                 let mut why = None;
                 for id in casters {
@@ -3359,5 +3371,50 @@ mod tests {
                 crate::screenshot::save_frame(&scene, cam, 1920, 1080, &std::path::Path::new(&dir).join(format!("battle_{at}.png"))).unwrap();
             }
         }
+    }
+
+    /// The new abilities under manual control (design/cards.md, N): a paid attack is switched
+    /// off and on by its button, which shows as chosen while it's on; a rally goes off at once;
+    /// a blink is aimed at a spot; an aura has no button.
+    #[test]
+    fn the_new_abilities_have_their_buttons() {
+        use autorts_sim::fights::{game_changed, place};
+        let g = game_changed(40, 24, |f| {
+            if let Some(u) = f.units.iter_mut().find(|u| u.id == "marine") {
+                u.mana = Some(autorts_sim::data::Mana { start: 100.0, max: 100.0, regen: 0.0 });
+                u.abilities = [
+                    "kind = \"enhanced_attack\"\nname = \"Pierce\"\nmana_cost = 5\ndamage_percent = 40",
+                    "kind = \"buff\"\nname = \"Rally\"\non = \"area\"\nradius = 3\nmana_cost = 10\nduration = 5\ncooldown = 1\nraises = { damage_percent = 25 }",
+                    "kind = \"blink\"\nname = \"Leap\"\nmana_cost = 10\nrange = 4\ncooldown = 1",
+                    "kind = \"buff\"\nname = \"Ward\"\non = \"aura\"\nradius = 3\nraises = { melee_defense = 10 }",
+                ].iter().map(|t| toml::from_str(t).unwrap()).collect();
+            }
+        });
+        let mut play = Play::yard(g, Vec::new(), 1);
+        let id = place(&mut play.game, 1, "marine", 1, (12, 12))[0];
+        play.manual = true;
+        play.selection = Selection::Units(vec![id]);
+        let cam = play.start_camera();
+        let mut p = Player { play, cam };
+        let ability = |n: &str| Action::Ability(n.into());
+        assert!(!p.play.card().iter().any(|b| b.action == ability("Ward")));
+
+        assert!(p.play.chosen(&ability("Pierce")));
+        p.click_button(ability("Pierce"));
+        assert!(!p.play.chosen(&ability("Pierce")) && p.play.aiming.is_none());
+        p.click_button(ability("Pierce"));
+        assert!(p.play.chosen(&ability("Pierce")));
+
+        p.click_button(ability("Rally"));
+        assert!(p.play.aiming.is_none());
+        p.wait(1);
+        assert_eq!(p.play.game.fighter(id).unwrap().raised.damage_percent, 25);
+
+        p.click_button(ability("Leap"));
+        assert_eq!(p.play.aiming, Some(Aim::Ability("Leap".into())));
+        let to = Pos::tile_center(15, 12);
+        p.click_world(to.x / SUB, to.y / SUB);
+        p.wait(1);
+        assert_eq!(p.play.game.world.unit(id).unwrap().pos.tile(), (15, 12));
     }
 }

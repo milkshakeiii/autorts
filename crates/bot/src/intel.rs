@@ -134,7 +134,7 @@ pub fn kind_power(g: &Game, kind: usize) -> i64 {
     if two_way && form > 0 {
         return form;
     }
-    if ck.abilities.iter().any(|a| a.rules.mana() > 0 || matches!(a.rules, AbilityRules::Heal { .. })) {
+    if ck.abilities.iter().any(|a| a.rules.mana() > 0 || matches!(a.rules, AbilityRules::Heal { .. } | AbilityRules::Buff { .. })) {
         let c = g.units[kind].cost;
         return ((c.matter + c.energy) as i64 * 10 / 6).max(50);
     }

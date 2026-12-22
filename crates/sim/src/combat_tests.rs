@@ -1,8 +1,8 @@
 //! Checks of the combat rules and every ability, one at a time, on small flat fields.
 
 use crate::combat::{CastTarget, Target};
-use crate::data::{AttackType, Stat};
-use crate::fights::{flat_game, game_on, place, run};
+use crate::data::{AttackType, Mana, Stat};
+use crate::fights::{flat_game, game_changed, game_on, place, run};
 use crate::game::{Game, Refusal};
 use crate::terrain::{Pos, TILE};
 use crate::world::TICKS_PER_SECOND;
@@ -53,14 +53,14 @@ fn defenses_block_a_percentage_of_each_attack_type() {
     let z = one(&mut g, 2, "zergling", (5, 5));
     for (kind, lost) in [(AttackType::Melee, 10_000), (AttackType::Ranged, 10_000), (AttackType::Special, 8_000)] {
         let before = hp(&g, z);
-        g.deal(Target::Unit(z), kind, 10_000, &[]);
+        g.deal(None, Target::Unit(z), kind, 10_000, &[]);
         assert_eq!(before - hp(&g, z), lost, "{kind:?}");
     }
     // Buildings: 0% melee, 50% ranged, 25% special.
     let k = g.building_kind_index(1, "hatchery").unwrap();
     let b = g.add_building(k, 2, 10, 3, true);
     let full = g.building(b).unwrap().hp;
-    g.deal(Target::Building(b), AttackType::Ranged, 10_000, &[]);
+    g.deal(None, Target::Building(b), AttackType::Ranged, 10_000, &[]);
     assert_eq!(full - g.building(b).unwrap().hp, 5_000);
 }
 
@@ -484,9 +484,9 @@ fn defensive_matrix_emp_lockdown_and_yamato() {
     let m = one(&mut g, 1, "marine", (6, 7));
     g.fighters.get_mut(&v).unwrap().mana = 200_000;
     cast(&mut g, v, "Defensive Matrix", CastTarget::Unit(m)).unwrap();
-    g.deal(Target::Unit(m), AttackType::Ranged, 200_000, &[]);
+    g.deal(None, Target::Unit(m), AttackType::Ranged, 200_000, &[]);
     assert_eq!(hp(&g, m), 40_000, "the matrix takes the first 250");
-    g.deal(Target::Unit(m), AttackType::Ranged, 60_000, &[]);
+    g.deal(None, Target::Unit(m), AttackType::Ranged, 60_000, &[]);
     assert_eq!(hp(&g, m), 30_000);
 
     // EMP drains mana in its radius (needs research).
@@ -579,7 +579,7 @@ fn research_takes_defenses_no_higher_than_the_most() {
     assert_eq!(g.unit_defenses(z, 2, k), [most; 3]);
     // So a hit still takes a tenth of what it would.
     let before = hp(&g, z);
-    g.deal(Target::Unit(z), AttackType::Ranged, 10_000, &[]);
+    g.deal(None, Target::Unit(z), AttackType::Ranged, 10_000, &[]);
     assert_eq!(before - hp(&g, z), 10_000 * (1000 - most) / 1000);
 }
 
@@ -651,14 +651,14 @@ fn dead_units_free_their_supply_and_a_player_with_no_buildings_loses() {
     g.step();
     let used = g.players[1].supply_used2;
     let drone = g.world.units.iter().find(|u| u.owner == 2 && g.world.kinds[u.kind].id == "drone").unwrap().id;
-    g.deal(Target::Unit(drone), AttackType::Melee, 1_000_000, &[]);
+    g.deal(None, Target::Unit(drone), AttackType::Melee, 1_000_000, &[]);
     g.step();
     assert!(!alive(&g, drone));
     assert_eq!(g.players[1].supply_used2, used - 2);
     assert_eq!(g.winner(), None);
     let ids: Vec<u32> = g.buildings.iter().filter(|b| b.owner == 2).map(|b| b.id).collect();
     for id in ids {
-        g.deal(Target::Building(id), AttackType::Melee, 100_000_000, &[]);
+        g.deal(None, Target::Building(id), AttackType::Melee, 100_000_000, &[]);
     }
     g.step();
     assert_eq!(g.winner(), Some(1));
@@ -701,7 +701,7 @@ fn devourer_spores_stack_and_guardian_acid_slows() {
     let stacks = g.fighter(bc).unwrap().weaken.0;
     assert!(stacks >= 2, "{stacks} stacks after 10 s of a 4.2 s cooldown");
     let before = hp(&g, bc);
-    g.deal(Target::Unit(bc), AttackType::Ranged, 10_000, &[]);
+    g.deal(None, Target::Unit(bc), AttackType::Ranged, 10_000, &[]);
     assert_eq!(before - hp(&g, bc), 10_000 * (1000 - (300 - 100 * stacks as i64).max(0)) / 1000, "30% ranged defense, less 10% a stack");
 
     // The Guardian's acid slows movement by 25% for 3 s.
@@ -1172,4 +1172,258 @@ fn tower_windup_cancels_but_a_released_projectile_can_outlive_the_tower() {
     }
     assert!(hp(&g, next) < before);
     assert!(g.shots.is_empty());
+}
+
+/// A field where a Terran unit has one more ability (as data), and mana.
+fn with_ability(w: usize, h: usize, unit: &str, ability: &str) -> Game {
+    game_changed(w, h, |f| {
+        if let Some(u) = f.units.iter_mut().find(|u| u.id == unit) {
+            u.mana = Some(Mana { start: 100.0, max: 200.0, regen: 0.0 });
+            u.abilities = vec![toml::from_str(ability).unwrap()];
+        }
+    })
+}
+
+const LIFELINK: &str = r#"kind = "enhanced_attack"
+name = "Lifelink"
+effects = [{ kind = "lifelink", percent = 50 }]"#;
+
+/// N1: it heals the attacker for a share of the health its attack takes, after defenses,
+/// up to its most, and off buildings too.
+#[test]
+fn lifelink_heals_for_the_health_taken() {
+    let mut g = with_ability(24, 12, "marine", LIFELINK);
+    let m = one(&mut g, 1, "marine", (5, 5));
+    // (Unarmed, and it doesn't regenerate.)
+    let z = one(&mut g, 2, "science_vessel", (8, 5));
+    g.fighters.get_mut(&m).unwrap().hp = 10_000;
+    let full = hp(&g, z);
+    while hp(&g, z) == full {
+        g.step();
+    }
+    assert_eq!(hp(&g, m), 10_000 + (full - hp(&g, z)) / 2);
+    // Never past its most.
+    let most = g.max_hp(g.world.unit(m).unwrap().kind);
+    g.fighters.get_mut(&m).unwrap().hp = most - 1_000;
+    let before = hp(&g, z);
+    while hp(&g, z) == before {
+        g.step();
+    }
+    assert_eq!(hp(&g, m), most);
+    assert_eq!(g.cast(m, "Lifelink", CastTarget::Myself), Err(Refusal::Passive), "nothing to switch off");
+    // The last of a target's health is all it takes.
+    g.fighters.get_mut(&m).unwrap().hp = 10_000;
+    g.fighters.get_mut(&z).unwrap().hp = 1_000;
+    while alive(&g, z) {
+        g.step();
+    }
+    assert_eq!(hp(&g, m), 10_500);
+}
+
+/// Two units with lifelink that would each die of the other's last hit both die: neither
+/// is saved by healing first.
+#[test]
+fn lifelink_saves_nobody_from_a_hit_of_the_same_tick() {
+    let mut g = with_ability(24, 12, "marine", LIFELINK);
+    let (a, b) = (one(&mut g, 1, "marine", (5, 5)), one(&mut g, 2, "marine", (8, 5)));
+    for id in [a, b] {
+        g.fighters.get_mut(&id).unwrap().hp = 1_000;
+    }
+    steps(&mut g, 2 * T);
+    assert!(!alive(&g, a) && !alive(&g, b));
+}
+
+/// N5: each attack costs mana or health while there's any to pay with, for more damage.
+#[test]
+fn a_paid_attack_costs_and_does_more_while_it_can_pay() {
+    // Whole attacks, so that nothing's cut by a defense.
+    for (text, name) in [("mana_cost = 40", "mana"), ("health_cost = 15", "health")] {
+        let mut g = with_ability(24, 12, "marine", &format!("kind = \"enhanced_attack\"\nname = \"Hard\"\ndamage_percent = 50\n{text}"));
+        let m = one(&mut g, 1, "marine", (5, 5));
+        let o = one(&mut g, 2, "overlord", (8, 5));
+        let kind = g.world.unit(m).unwrap().kind;
+        let base = g.attack_damage(1, kind, &g.combat_kinds[kind].attacks[0].clone());
+        let mut hits = Vec::new();
+        let (mut last, start) = (hp(&g, o), (mana(&g, m), hp(&g, m)));
+        while hits.len() < 4 {
+            g.step();
+            let now = hp(&g, o);
+            if now < last - 1_000 {
+                hits.push(last - now);
+            }
+            last = now;
+        }
+        // 100 mana pays for two at 40; 40 health for two at 15 (never the last of it).
+        let near = |x: i64, y: i64| (x - y).abs() < 100;
+        assert!(near(hits[0], base * 3 / 2) && near(hits[1], base * 3 / 2), "{name}: {hits:?}");
+        assert!(near(hits[2], base) && near(hits[3], base), "{name}: {hits:?}");
+        let paid = if name == "mana" { start.0 - mana(&g, m) } else { start.1 - hp(&g, m) };
+        assert_eq!(paid, if name == "mana" { 80_000 } else { 30_000 });
+        // Switched off, it costs nothing.
+        g.fighters.get_mut(&m).unwrap().mana = 100_000;
+        g.fighters.get_mut(&m).unwrap().hp = 40_000;
+        g.cast(m, "Hard", CastTarget::Myself).unwrap();
+        let (mana0, hp0) = (mana(&g, m), hp(&g, m));
+        steps(&mut g, 3 * T);
+        assert_eq!((mana(&g, m), hp(&g, m)), (mana0, hp0), "{name}");
+        g.cast(m, "Hard", CastTarget::Myself).unwrap();
+        steps(&mut g, 3 * T);
+        assert!(mana(&g, m) < mana0 || hp(&g, m) < hp0, "{name}: and on again");
+    }
+}
+
+/// An attack called off before it strikes gives back what it was paid.
+#[test]
+fn a_paid_attack_called_off_gives_it_back() {
+    let mut g = with_ability(24, 12, "marine", "kind = \"enhanced_attack\"\nname = \"Hard\"\ndamage_percent = 50\nmana_cost = 40");
+    let m = one(&mut g, 1, "marine", (5, 5));
+    let z = one(&mut g, 2, "zergling", (8, 5));
+    g.order_hold(&[z]);
+    while g.fighter(m).unwrap().swings.is_empty() {
+        g.step();
+    }
+    assert_eq!(mana(&g, m), 60_000);
+    g.world.despawn(z);
+    steps(&mut g, T);
+    assert_eq!(mana(&g, m), 100_000);
+}
+
+const BLINK: &str = "kind = \"blink\"\nname = \"Blink\"\nmana_cost = 50\nrange = 4\ncooldown = 2";
+
+/// N3: to where it's aimed, or as far toward it as it goes, and only where it could walk.
+#[test]
+fn blink_goes_to_a_spot_it_could_walk_to() {
+    let mut g = with_ability(30, 12, "marine", BLINK);
+    let m = one(&mut g, 1, "marine", (5, 5));
+    let at = |g: &Game| g.world.unit(m).unwrap().pos;
+    cast(&mut g, m, "Blink", CastTarget::Point(Pos::tile_center(8, 5))).unwrap();
+    assert!(at(&g).dist(Pos::tile_center(8, 5)) < 8, "there: {:?}", at(&g));
+    assert_eq!(mana(&g, m), 50_000);
+    assert_eq!(g.cast(m, "Blink", CastTarget::Point(Pos::tile_center(5, 5))), Err(Refusal::CoolingDown));
+    steps(&mut g, 2 * T);
+    // Too far: four tiles of the way.
+    let from = at(&g);
+    cast(&mut g, m, "Blink", CastTarget::Point(Pos::tile_center(25, 5))).unwrap();
+    assert!((from.dist(at(&g)) - 4 * TILE as i64).abs() < 8);
+    // Nowhere to go: the spot it's on.
+    g.fighters.get_mut(&m).unwrap().mana = 200_000;
+    steps(&mut g, 2 * T);
+    assert_eq!(g.cast(m, "Blink", CastTarget::Point(at(&g))), Err(Refusal::BadTarget));
+}
+
+/// It doesn't cross to ground it couldn't walk to, and lands short of a wall.
+#[test]
+fn blink_never_leaves_its_ground() {
+    let mut g = with_ability(14, 9, "marine", BLINK);
+    // A wall down the middle.
+    g.world.set_blocked(6, 0, 2, 9, true);
+    let m = one(&mut g, 1, "marine", (4, 4));
+    let there = g.world.landing(m, Pos::tile_center(8, 4), 4 * TILE as i64);
+    assert!(there.is_none_or(|p| p.tile().0 < 6), "{there:?}");
+    // Along the wall is fine.
+    assert!(g.world.landing(m, Pos::tile_center(4, 1), 4 * TILE as i64).is_some());
+}
+
+/// N4: it takes mana, up to its amount, and as much health.
+#[test]
+fn mana_burn_takes_mana_and_deals_it() {
+    let burn = "kind = \"mana_burn\"\nname = \"Burn\"\nmana_cost = 50\nrange = 5\namount = 40\ncooldown = 0.5";
+    let mut g = with_ability(30, 12, "marine", burn);
+    let m = one(&mut g, 1, "marine", (5, 5));
+    let q = one(&mut g, 2, "queen", (8, 5));
+    g.order_hold(&[m, q]);
+    steps(&mut g, 4);
+    g.fighters.get_mut(&q).unwrap().mana = 60_000;
+    let special = g.unit_defenses(q, 2, g.world.unit(q).unwrap().kind)[2];
+    let k = g.world.unit(q).unwrap().kind;
+    let slack = 60 * (g.combat_kinds[k].regen + g.combat_kinds[k].mana.unwrap().2) + 100;
+    g.fighters.get_mut(&m).unwrap().cooldowns = vec![10_000];
+    for (left, burnt) in [(20_000, 40_000), (0, 20_000)] {
+        let before = hp(&g, q);
+        cast(&mut g, m, "Burn", CastTarget::Unit(q)).unwrap();
+        g.step();
+        assert!((mana(&g, q) - left).abs() <= slack, "{}", mana(&g, q));
+        assert!((before - hp(&g, q) - burnt * (1000 - special) / 1000).abs() <= 2 * slack, "{}", before - hp(&g, q));
+        steps(&mut g, T / 2);
+        g.fighters.get_mut(&q).unwrap().mana = left;
+    }
+    // One with no mana can't be burnt.
+    let z = one(&mut g, 2, "zergling", (7, 7));
+    assert_eq!(g.cast(m, "Burn", CastTarget::Unit(z)), Err(Refusal::NotEnoughMana));
+    g.fighters.get_mut(&m).unwrap().mana = 100_000;
+    assert_eq!(g.cast(m, "Burn", CastTarget::Unit(z)), Err(Refusal::BadTarget));
+}
+
+/// N2: every raise, on whoever it's meant for, for as long as it lasts, and the same one
+/// twice worth once.
+#[test]
+fn a_buff_raises_what_it_says_on_whom_it_says() {
+    let raises = "raises = { damage_percent = 50, attack_speed_percent = 40, move_speed_percent = 30, attack_range = 2, melee_defense = 5, ranged_defense = 10, special_defense = 90, health_regen = 24 }";
+    let buff = |rest: &str| format!("kind = \"buff\"\nname = \"Up\"\nmana_cost = 10\nduration = 3\ncooldown = 0.5\n{raises}\n{rest}");
+    for (rest, target, gets) in [
+        ("on = \"self\"", 0, [true, false, false]),
+        ("on = \"ally\"\nrange = 6", 1, [false, true, false]),
+        ("on = \"area\"\nradius = 2", 0, [true, true, false]),
+        ("on = \"area\"\nradius = 1\nrange = 6", 2, [false, false, true]),
+    ] {
+        let mut g = with_ability(40, 12, "marine", &buff(rest));
+        let ids = [one(&mut g, 1, "marine", (5, 5)), one(&mut g, 1, "marine", (6, 5)), one(&mut g, 1, "marine", (11, 5))];
+        let foe = one(&mut g, 2, "marine", (6, 6));
+        g.world.despawn(foe);
+        g.order_hold(&ids);
+        let kind = g.world.unit(ids[0]).unwrap().kind;
+        let a = g.combat_kinds[kind].attacks[0].clone();
+        let numbers = |g: &Game, id: u32| (g.unit_attack_damage(id, 1, kind, &a), g.attack_speed(id, 1, kind), g.speed_percent(id, 1, kind), g.unit_attack_range(id, 1, kind, &a), g.unit_defenses(id, 1, kind));
+        let plain = numbers(&g, ids[0]);
+        for &id in &ids {
+            g.fighters.get_mut(&id).unwrap().hp = 10_000;
+        }
+        let aim = match (rest.contains("range"), target) {
+            (false, _) => CastTarget::Myself,
+            (true, 1) => CastTarget::Unit(ids[1]),
+            (true, _) => CastTarget::Point(Pos::tile_center(11, 5)),
+        };
+        cast(&mut g, ids[0], "Up", aim).unwrap();
+        g.step();
+        // Twice is worth once.
+        steps(&mut g, T);
+        cast(&mut g, ids[0], "Up", aim).unwrap();
+        g.step();
+        let most = (crate::data::MOST_DEFENSE * 10.0) as i64;
+        for (i, &id) in ids.iter().enumerate() {
+            let now = numbers(&g, id);
+            if gets[i] {
+                assert_eq!(now.0, plain.0 * 3 / 2, "{rest}");
+                assert_eq!(now.1, plain.1 + 40, "{rest}");
+                assert_eq!(now.2, plain.2 * 130 / 100, "{rest}");
+                assert_eq!(now.3, plain.3 + 2 * (32 * crate::terrain::SUB) as i64, "{rest}");
+                assert_eq!(now.4, [plain.4[0] + 50, plain.4[1] + 100, (plain.4[2] + 900).min(most)], "{rest}");
+                assert!(hp(&g, id) > 20_000, "{rest}: it regenerates");
+            } else {
+                assert_eq!(now, plain, "{rest}");
+                assert_eq!(hp(&g, id), 10_000, "{rest}");
+            }
+        }
+        steps(&mut g, 3 * T + 2);
+        for &id in &ids {
+            assert_eq!(numbers(&g, id), plain, "{rest}: over");
+        }
+    }
+}
+
+/// An aura is always on its side's units around, itself too, and goes when they're apart.
+#[test]
+fn an_aura_is_on_whoever_is_near() {
+    let mut g = with_ability(40, 12, "marine", "kind = \"buff\"\nname = \"Up\"\non = \"aura\"\nradius = 3\nraises = { melee_defense = 10 }");
+    let (m, near) = (one(&mut g, 1, "marine", (5, 5)), one(&mut g, 1, "medic", (7, 5)));
+    let (far, foe) = (one(&mut g, 1, "medic", (15, 5)), one(&mut g, 2, "overlord", (5, 7)));
+    g.order_hold(&[m]);
+    steps(&mut g, 7);
+    let raised = |g: &Game, id: u32| g.fighter(id).unwrap().raised.defenses[0];
+    assert_eq!([m, near, far, foe].map(|id| raised(&g, id)), [100, 100, 0, 0]);
+    assert_eq!(g.cast(m, "Up", CastTarget::Myself), Err(Refusal::Passive));
+    let to = Pos::tile_center(15, 7);
+    g.world.place(near, to);
+    steps(&mut g, 7);
+    assert_eq!(raised(&g, near), 0);
 }

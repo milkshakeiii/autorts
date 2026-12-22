@@ -223,6 +223,65 @@ pub enum Effect {
     Slow { move_percent: f64, attack_percent: f64, duration: f64 },
     /// Lower defenses and slower attacks, stacking.
     Weaken { defense_percent: f64, attack_percent: f64, duration: f64, max_stacks: u32 },
+    /// Heals the attacker this share of the health the attack takes (design/cards.md, N1).
+    Lifelink { percent: f64 },
+}
+
+/// Who a buff is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BuffOn {
+    /// Its caster.
+    #[serde(rename = "self")]
+    Myself,
+    /// One unit of its caster's side, which may be the caster.
+    Ally,
+    /// Its side's units within the radius of a spot in range, or of its caster with no range.
+    Area,
+    /// Its side's units within the radius of its caster, for as long as they're there. It
+    /// isn't cast, and costs nothing.
+    Aura,
+}
+
+/// What a buff raises: any of them, by themselves or together. What one unit has from
+/// several buffs is the most of each, not their sum, so the same buff twice is worth once.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Raises {
+    #[serde(skip_serializing_if = "is_zero")]
+    pub damage_percent: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub attack_speed_percent: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub move_speed_percent: f64,
+    /// Tiles. (Melee reaches no further, as with research.)
+    #[serde(skip_serializing_if = "is_zero")]
+    pub attack_range: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub melee_defense: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub ranged_defense: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub special_defense: f64,
+    /// Health a second.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub health_regen: f64,
+}
+
+impl Raises {
+    /// Each, with its key in the data.
+    pub fn each(&self) -> [(&'static str, f64); 8] {
+        [
+            ("damage_percent", self.damage_percent),
+            ("attack_speed_percent", self.attack_speed_percent),
+            ("move_speed_percent", self.move_speed_percent),
+            ("attack_range", self.attack_range),
+            ("melee_defense", self.melee_defense),
+            ("ranged_defense", self.ranged_defense),
+            ("special_defense", self.special_defense),
+            ("health_regen", self.health_regen),
+        ]
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -385,6 +444,59 @@ pub enum Ability {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         research: Option<String>,
     },
+    /// An attack with more to it (design/cards.md, N1 and N5): each attack costs so much mana
+    /// and health while its unit can pay, and does so much more damage and puts these
+    /// effects on what it hits. It's on by itself, and one that costs something can be
+    /// switched off. With no cost it's always on (Lifelink).
+    EnhancedAttack {
+        name: String,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        mana_cost: f64,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        health_cost: f64,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        damage_percent: f64,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        effects: Vec<Effect>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        research: Option<String>,
+    },
+    /// To a spot in range that its unit could walk or fly to (N3).
+    Blink { name: String, mana_cost: f64, range: f64, cooldown: f64, #[serde(default, skip_serializing_if = "Option::is_none")] research: Option<String> },
+    /// Takes up to so much mana from one enemy, and deals it this much damage for each
+    /// (special damage, so special defense cuts it) (N4).
+    ManaBurn {
+        name: String,
+        mana_cost: f64,
+        range: f64,
+        amount: f64,
+        #[serde(default = "one_f", skip_serializing_if = "is_one_f")]
+        damage_per_mana: f64,
+        cooldown: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        research: Option<String>,
+    },
+    /// Raises its side's units' numbers (N2): who it's on and what it raises are each their
+    /// own choice, so any pair of them is an ability.
+    Buff {
+        name: String,
+        on: BuffOn,
+        raises: Raises,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        mana_cost: f64,
+        /// How far off an ally, or an area's middle, can be.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        range: f64,
+        /// An area's or an aura's.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        radius: f64,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        duration: f64,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        cooldown: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        research: Option<String>,
+    },
     /// Turns into another unit. A pair of forms that switch back and forth do so for
     /// free, in the quicker form's build time; otherwise the cost and time are the
     /// new form's.
@@ -407,6 +519,10 @@ impl Ability {
             | Ability::SlowCloud { name, .. }
             | Ability::SpellAttack { name, .. }
             | Ability::Deathtouch { name, .. }
+            | Ability::EnhancedAttack { name, .. }
+            | Ability::Blink { name, .. }
+            | Ability::ManaBurn { name, .. }
+            | Ability::Buff { name, .. }
             | Ability::Transform { name, .. } => name,
         }
     }
@@ -426,6 +542,10 @@ impl Ability {
             | Ability::SlowCloud { research, .. }
             | Ability::SpellAttack { research, .. }
             | Ability::Deathtouch { research, .. }
+            | Ability::EnhancedAttack { research, .. }
+            | Ability::Blink { research, .. }
+            | Ability::ManaBurn { research, .. }
+            | Ability::Buff { research, .. }
             | Ability::Transform { research, .. } => research.as_deref(),
         }
     }
@@ -441,6 +561,10 @@ impl Ability {
             | Ability::PoisonCloud { mana_cost, .. }
             | Ability::SlowCloud { mana_cost, .. }
             | Ability::SpellAttack { mana_cost, .. }
+            | Ability::EnhancedAttack { mana_cost, .. }
+            | Ability::Blink { mana_cost, .. }
+            | Ability::ManaBurn { mana_cost, .. }
+            | Ability::Buff { mana_cost, .. }
             | Ability::Deathtouch { mana_cost, .. } => *mana_cost,
             _ => 0.0,
         }
@@ -459,8 +583,11 @@ impl Ability {
             | Ability::SlowCloud { cooldown, .. }
             | Ability::SpellAttack { cooldown, .. }
             | Ability::Deathtouch { cooldown, .. }
+            | Ability::Blink { cooldown, .. }
+            | Ability::ManaBurn { cooldown, .. }
+            | Ability::Buff { cooldown, .. }
             | Ability::Transform { cooldown, .. } => Some(*cooldown),
-            Ability::Build { .. } | Ability::Gather { .. } | Ability::Detection { .. } => None,
+            Ability::Build { .. } | Ability::Gather { .. } | Ability::Detection { .. } | Ability::EnhancedAttack { .. } => None,
         }
     }
 

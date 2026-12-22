@@ -49,6 +49,14 @@ pub fn game_drawn_as(text: &str, sprites: &[(&str, &str)]) -> Game {
     g
 }
 
+/// A flat field with the Terran and Zerg factions changed first, for trying out a unit with
+/// another ability or attack.
+pub fn game_changed(w: usize, h: usize, change: impl Fn(&mut Faction)) -> Game {
+    let mut factions: Vec<Faction> = [TERRAN_TOML, ZERG_TOML].iter().map(|t| Faction::parse(t).unwrap()).collect();
+    factions.iter_mut().for_each(change);
+    FieldLike { rules: Rules::parse(RULES_TOML).unwrap(), factions, players: vec![0, 1] }.make(w, h)
+}
+
 /// A flat field with the same factions, rules and players as another game, so
 /// its unit kinds have the same numbers. For trying a fight out.
 pub fn field_like(g: &Game, w: usize, h: usize) -> Game {

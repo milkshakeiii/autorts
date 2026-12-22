@@ -9,7 +9,7 @@
 //! melee hit does; the rest go off wherever the target is, as a shot leaves.
 
 use crate::combat::{AbilityRules, CastTarget, Casting, MILLI, Order, Target, UNTIL_ATTACK};
-use crate::data::{AttackType, LockdownCondition, Targets};
+use crate::data::{AttackType, BuffOn, LockdownCondition, Targets};
 use crate::game::{Game, Refusal};
 use crate::combat_events::CombatEvent;
 use crate::map::Tile;
@@ -39,7 +39,8 @@ impl Game {
         }
         // Turning invisibility off is free and always allowed.
         let turning_off = matches!(a.rules, AbilityRules::Invisibility { .. }) && f.invisible.is_some();
-        if turning_off {
+        // So is switching an attack that costs something on or off.
+        if turning_off || a.rules.switches() {
             return Ok(());
         }
         if f.ability_cooldowns[ai] > 0 {
@@ -67,6 +68,12 @@ impl Game {
             (AbilityRules::Emp { .. } | AbilityRules::PoisonCloud { .. } | AbilityRules::SlowCloud { .. }, CastTarget::Point(_)) => true,
             (AbilityRules::Emp { .. } | AbilityRules::PoisonCloud { .. } | AbilityRules::SlowCloud { .. }, CastTarget::Unit(id)) => enemy_unit(id),
             (AbilityRules::SpellAttack { .. }, CastTarget::Unit(id)) => enemy_unit(id),
+            // One with mana to burn.
+            (AbilityRules::ManaBurn { .. }, CastTarget::Unit(id)) => enemy_unit(id) && self.fighters.get(&id).is_some_and(|f| f.mana > 0),
+            (AbilityRules::Blink { range, .. }, CastTarget::Point(p)) => self.world.landing(caster, p, *range).is_some(),
+            (AbilityRules::Buff { .. }, CastTarget::Myself) => rules.on_its_caster(),
+            (AbilityRules::Buff { on: BuffOn::Ally | BuffOn::Area, .. }, CastTarget::Unit(id)) => self.world.unit(id).is_some_and(|t| t.owner == owner && !t.hidden),
+            (AbilityRules::Buff { on: BuffOn::Area, .. }, CastTarget::Point(_)) => true,
             (AbilityRules::SpellAttack { .. }, CastTarget::Building(id)) => {
                 self.building(id).is_some_and(|b| b.owner != owner) && self.can_see(owner, Target::Building(id))
             }
@@ -155,6 +162,27 @@ impl Game {
                 Ok(())
             }
             AbilityRules::Detection | AbilityRules::Heal { .. } | AbilityRules::Worker => Err(Refusal::Passive),
+            AbilityRules::Buff { on: BuffOn::Aura, .. } => Err(Refusal::Passive),
+            AbilityRules::EnhancedAttack { .. } => {
+                if !rules.switches() {
+                    return Err(Refusal::Passive);
+                }
+                let on = self.fighters[&unit].switched_off & (1 << ai) != 0;
+                self.switch(unit, ai, on);
+                Ok(())
+            }
+            // On itself, or on everyone round it: no aim.
+            AbilityRules::Buff { .. } if rules.on_its_caster() => {
+                self.begin_cast(unit, ai, CastTarget::Myself);
+                Ok(())
+            }
+            // As far as it goes toward where it's aimed, so never out of range.
+            AbilityRules::Blink { range, .. } => {
+                let CastTarget::Point(p) = target else { return Err(Refusal::BadTarget) };
+                let spot = self.world.landing(unit, p, range).ok_or(Refusal::BadTarget)?;
+                self.begin_cast(unit, ai, CastTarget::Point(spot));
+                Ok(())
+            }
             _ => {
                 if !self.valid_cast_target(unit, &rules, target) {
                     return Err(Refusal::BadTarget);
@@ -171,6 +199,13 @@ impl Game {
                 }
                 Ok(())
             }
+        }
+    }
+
+    /// Switches an attack of a unit's that costs something on or off.
+    pub fn switch(&mut self, unit: u32, ai: usize, on: bool) {
+        if let Some(f) = self.fighters.get_mut(&unit) {
+            f.switched_off = if on { f.switched_off & !(1 << ai) } else { f.switched_off | 1 << ai };
         }
     }
 
@@ -274,6 +309,7 @@ impl Game {
         f.mana = f.mana.min(max_mana);
         f.cooldowns = vec![0; attacks];
         f.ability_cooldowns = ability_cooldowns;
+        f.switched_off = 0;
         f.morph = None;
         f.target = None;
         f.order = Order::Idle;
@@ -386,7 +422,15 @@ impl Game {
         let u = self.world.unit(unit).unwrap();
         let (owner, kind) = (u.owner, u.kind);
         let rules = self.combat_kinds[kind].abilities[ai].rules.clone();
-        let Some((at, _)) = self.cast_gap(unit, target) else { return };
+        let Some((mut at, _)) = self.cast_gap(unit, target) else { return };
+        let mut target = target;
+        if let AbilityRules::Blink { range, .. } = rules {
+            // From where it stands, to where it lands from there now.
+            at = u.pos;
+            let CastTarget::Point(p) = target else { return };
+            let Some(spot) = self.world.landing(unit, p, range) else { return };
+            target = CastTarget::Point(spot);
+        }
         let cooldown = self.combat_kinds[kind].abilities[ai].cooldown;
         let f = self.fighters.get_mut(&unit).unwrap();
         f.mana -= rules.mana();
@@ -427,12 +471,35 @@ impl Game {
                     CastTarget::Building(id) => Target::Building(id),
                     _ => return,
                 };
-                self.deal(t, attack, damage, &[]);
+                self.deal(Some(Target::Unit(unit)), t, attack, damage, &[]);
+            }
+            AbilityRules::ManaBurn { amount, per_mana, .. } => {
+                if let CastTarget::Unit(id) = target {
+                    let f = self.fighters.get_mut(&id).unwrap();
+                    let burnt = amount.min(f.mana);
+                    f.mana -= burnt;
+                    self.deal(Some(Target::Unit(unit)), Target::Unit(id), AttackType::Special, burnt * per_mana / MILLI, &[]);
+                }
+            }
+            AbilityRules::Blink { .. } => {
+                if let CastTarget::Point(p) = target {
+                    self.world.place(unit, p);
+                }
+            }
+            AbilityRules::Buff { on, radius, ticks, .. } => {
+                let who = match (on, target) {
+                    (BuffOn::Area, _) => self.friends_near(owner, at, radius),
+                    (_, CastTarget::Unit(id)) => vec![id],
+                    _ => vec![unit],
+                };
+                for id in who {
+                    self.give_buff(id, kind, ai, ticks);
+                }
             }
             AbilityRules::Deathtouch { permille, summons, .. } => {
                 if let CastTarget::Unit(id) = target {
                     let max = self.combat_kinds[self.world.unit(id).unwrap().kind].health;
-                    self.deal(Target::Unit(id), crate::data::AttackType::Special, max * permille / 1000, &[]);
+                    self.deal(Some(Target::Unit(unit)), Target::Unit(id), crate::data::AttackType::Special, max * permille / 1000, &[]);
                     if let Some((k, n)) = summons {
                         for _ in 0..n {
                             self.spawn_unit(owner, k, at);

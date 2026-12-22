@@ -274,6 +274,8 @@ struct ShotArt {
     rise: f32,
     launched: u64,
     arrives: u64,
+    /// Whether mana, and health, was paid for it: it leaves a trail.
+    paid: [bool; 2],
 }
 
 /// A projectile's key: who threw it, when, at what, and which of its attack's it is.
@@ -1043,7 +1045,7 @@ impl MatchArt {
                     let flame = Flame::launch(self.set, unit, (start.0, start.1 - lift),
                         (s.arrives - s.launched) as u32, rate, |i| self.tables[table][i as usize]);
                     ShotArt { projectile, flame, table, start, lift, aim: (aim.0 + scatter.0, aim.1 + scatter.1),
-                        scatter, rise, launched: s.launched, arrives: s.arrives }
+                        scatter, rise, launched: s.launched, arrives: s.arrives, paid: s.paid }
                 }
             };
             now.insert(key, shot);
@@ -1273,6 +1275,10 @@ impl MatchArt {
                 let y = a.aim.1 - self.strike_height(a.projectile) - a.rise;
                 flame.draw(fb, cam, (a.aim.0, y), clock.saturating_sub(a.launched) as u32);
                 continue;
+            }
+            if a.paid != [false; 2] {
+                let (was, up, _) = self.place(a, clock.saturating_sub(1));
+                effects::Layer { art: self, game: g, cam, player, fb: &mut *fb }.trail((was.0, was.1 - up), (*x, y - lift), a.paid);
             }
             self.blit(fb, f, (x - f.ax).round() as i32 - cam.x, (y - lift - f.ay).round() as i32 - cam.y, a.table);
         }

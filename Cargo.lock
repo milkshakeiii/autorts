@@ -121,6 +121,7 @@ dependencies = [
  "autorts-bot",
  "autorts-sim",
  "png",
+ "toml",
 ]
 
 [[package]]

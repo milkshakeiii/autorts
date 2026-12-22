@@ -4,8 +4,11 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use crate::data::{
-    Ability, Attack, AttackType, Deposit, Effect, Faction, Movement, Rules, Sharing, Targets, Unit,
+    Ability, Attack, AttackType, BuffOn, Deposit, Effect, Faction, Movement, Rules, Sharing, Targets, Unit,
 };
+
+/// The most an ability can raise a number by, percent.
+const MOST_RAISE: f64 = 300.0;
 
 /// What kind of mistake a problem is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -439,7 +442,11 @@ fn check_attack(rep: &mut Report, what: &str, a: &Attack, flies: bool) {
     if a.kind == AttackType::Melee && flies && a.targets != Targets::Air {
         rep.add(Kind::Rule, format!("{what} is a flier's melee but can hit ground; a flier's melee hits only fliers"));
     }
-    for e in &a.effects {
+    check_effects(rep, what, &a.effects);
+}
+
+fn check_effects(rep: &mut Report, what: &str, effects: &[Effect]) {
+    for e in effects {
         match e {
             Effect::Poison { damage, duration } => {
                 rep.positive(&format!("{what}'s poison damage"), *damage);
@@ -459,6 +466,11 @@ fn check_attack(rep: &mut Report, what: &str, a: &Attack, flies: bool) {
                 rep.positive(&format!("{what}'s weakening duration"), *duration);
                 if *max_stacks == 0 {
                     rep.add(Kind::OutOfRange, format!("{what}'s weakening stacks up to 0 times"));
+                }
+            }
+            Effect::Lifelink { percent } => {
+                if percent.is_nan() || !(*percent > 0.0 && *percent <= 100.0) {
+                    rep.add(Kind::OutOfRange, format!("{what}'s lifelink heals {percent}% of its damage; it must be above 0 and at most 100"));
                 }
             }
         }
@@ -576,6 +588,55 @@ fn check_ability(rep: &mut Report, what: &str, a: &Ability, unit: &Unit, max_man
                 && s.count == 0
             {
                 rep.add(Kind::OutOfRange, format!("{what} summons 0 units"));
+            }
+        }
+        Ability::EnhancedAttack { health_cost, damage_percent, effects, .. } => {
+            rep.non_negative(&format!("{what}'s health cost"), *health_cost);
+            if *health_cost >= unit.health {
+                rep.add(Kind::OutOfRange, format!("{what} costs {health_cost} health, all the unit has or more"));
+            }
+            if damage_percent.is_nan() || !(0.0..=MOST_RAISE).contains(damage_percent) {
+                rep.add(Kind::OutOfRange, format!("{what} does {damage_percent}% more damage; it must be from 0 to {MOST_RAISE}"));
+            }
+            if *damage_percent == 0.0 && effects.is_empty() {
+                rep.add(Kind::OutOfRange, format!("{what} adds nothing to an attack"));
+            }
+            check_effects(rep, what, effects);
+        }
+        Ability::Blink { range, .. } => pos(rep, "range", *range),
+        Ability::ManaBurn { range, amount, damage_per_mana, .. } => {
+            pos(rep, "range", *range);
+            pos(rep, "mana burnt", *amount);
+            rep.non_negative(&format!("{what}'s damage per mana"), *damage_per_mana);
+        }
+        Ability::Buff { on, raises, mana_cost, range, radius, duration, cooldown, .. } => {
+            if raises.each().iter().all(|(_, v)| *v == 0.0) {
+                rep.add(Kind::OutOfRange, format!("{what} raises nothing"));
+            }
+            for (key, v) in raises.each() {
+                let most = match key {
+                    "attack_range" => crate::data::MOST_RANGE,
+                    "melee_defense" | "ranged_defense" | "special_defense" => crate::data::MOST_DEFENSE,
+                    "health_regen" => 1000.0,
+                    _ => MOST_RAISE,
+                };
+                if v.is_nan() || !(0.0..=most).contains(&v) {
+                    rep.add(Kind::OutOfRange, format!("{what}'s {} is {v}; it must be from 0 to {most}", key.replace('_', " ")));
+                }
+            }
+            rep.non_negative(&format!("{what}'s range"), *range);
+            if *on == BuffOn::Ally {
+                pos(rep, "range", *range);
+            }
+            if matches!(on, BuffOn::Area | BuffOn::Aura) {
+                pos(rep, "radius", *radius);
+            }
+            if *on == BuffOn::Aura {
+                if *mana_cost != 0.0 || *duration != 0.0 || *cooldown != 0.0 {
+                    rep.add(Kind::OutOfRange, format!("{what} is an aura, which is always on: it has no mana cost, duration or cooldown"));
+                }
+            } else {
+                pos(rep, "duration", *duration);
             }
         }
         Ability::Transform { into, .. } => {

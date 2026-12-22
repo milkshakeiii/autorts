@@ -23,6 +23,8 @@ pub enum CombatEvent {
         area: Option<(AreaShape, i64, i64)>,
         reach: i64,
         effects: Vec<EffectRules>,
+        /// What the attack was paid for with, if it was an enhanced one: mana, health.
+        paid: [bool; 2],
         hits: Vec<(Target, Pos)>,
         travelled: bool,
     },

@@ -7,7 +7,7 @@ use crate::present::Framebuffer;
 use crate::view::{Camera, VIEW_H, VIEW_W};
 use autorts_sim::combat::{AbilityRules, CastTarget, EffectRules, Target};
 use autorts_sim::combat_events::CombatEvent;
-use autorts_sim::data::{AreaShape, AttackType, Resource};
+use autorts_sim::data::{AreaShape, AttackType, BuffOn, Resource};
 use autorts_sim::game::{Game, Task};
 use autorts_sim::map::TILE_PX;
 use autorts_sim::terrain::{Pos, SUB};
@@ -30,6 +30,11 @@ const BOLT: Stamp = &["..1111.", ".1321..", ".121...", "1333331", "...121.", "..
 const SHIELD: Stamp = &["..111..", "1133311", "1322221", "1321221", "1322221", ".13221.", "..121..", "...1..."];
 const LOCK: Stamp = &[".11111.", ".13.31.", ".12.21.", "1333331", "1221221", "1221221", "1111111"];
 const UP: Stamp = &["..111..", ".13331.", "1322231", "12.1.21", "..131..", "..121..", "..111.."];
+// What a buff raises, all in the buffs' gold: a blade (damage), a bolt (attack speed),
+// double chevrons (speed), an arrow (range), a shield (defenses), a cross (health).
+const BLADE: Stamp = &["....111", "...1331", "..13321", "1.1321.", "13121..", ".131...", "13.11..", "11....."];
+const AHEAD: Stamp = &["11..11..", "131.131.", ".131.131", "..131.13", ".121.121", "121.121.", "11..11.."];
+const REACH: Stamp = &["...11..", "...131.", "1111331", "1333333", "1111321", "...121.", "...11.."];
 // Cloud lobes share a dithered footprint. Stagger the lobes instead of
 // redrawing a full opaque disc over the terrain.
 const PUFF: Stamp = &[
@@ -269,6 +274,96 @@ impl Layer<'_> {
         }
     }
 
+    // Flecks from one place to another, one behind the next.
+    fn stream(&mut self, a: Point, b: Point, age: i32, ink: Ink) {
+        for i in 0..6 {
+            let t = age * 2 - i * 2;
+            if !(0..=12).contains(&t) {
+                continue;
+            }
+            let p = between(a, b, t as f32 / 12.0);
+            // (Each on its own side of the line, out and back in.)
+            let bow = ((t * (12 - t)) as f32 / 36.0 * (i % 3 - 1) as f32 * 5.0) as i32;
+            let across = if (b.0 - a.0).abs() > (b.1 - a.1).abs() { (0, bow) } else { (bow, 0) };
+            let p = add(p, across.0, across.1);
+            self.mote(p, ink);
+            if i % 2 == 0 {
+                self.stamp(p, STAR, ink);
+            }
+        }
+    }
+
+    // A lance through what's hit, along the way the hit came: in at one side of it and out
+    // at the other, thick in the middle and pointed at the ends.
+    fn pierce(&mut self, from: Point, at: Point, radius: i32, age: i32, ink: Ink) {
+        if age >= 8 || from == at {
+            return;
+        }
+        let angle = ((at.1 - from.1) as f32).atan2((at.0 - from.0) as f32);
+        let half = radius + 12;
+        let head = (-half + (age + 1) * half * 2 / 3).min(half);
+        let tail = (-half + (age - 2).max(0) * half * 2 / 5).min(half);
+        for i in tail..=head {
+            let p = polar(at, angle, i, i);
+            let thick = (4 - age / 2).min((i - tail) / 5 + 1).min((head - i) / 3 + 1).max(1);
+            for w in -thick..=thick {
+                let q = polar(p, angle + TAU / 4.0, w, w);
+                self.pixel(q, match w.abs() {
+                    d if d == thick && thick > 1 => ink[1],
+                    0 => ink[3],
+                    _ => ink[2],
+                });
+            }
+        }
+        if age < 5 {
+            self.stamp(polar(at, angle, head, head), STAR, ink);
+        }
+    }
+
+    // What an attack that was paid for trails behind it in the air.
+    pub(super) fn trail(&mut self, was: (f32, f32), now: (f32, f32), paid: [bool; 2]) {
+        let (dx, dy) = (now.0 - was.0, now.1 - was.1);
+        let d = dx.hypot(dy);
+        if d < 0.5 {
+            return;
+        }
+        for (on, hue) in [(paid[0], Hue::Pulse), (paid[1], Hue::Stim)] {
+            let ink = hue.ink();
+            for i in (0..if on { 18 } else { 0 }).rev() {
+                let at = |side: f32| {
+                    let (x, y) = (now.0 - dx / d * i as f32 - dy / d * side, now.1 - dy / d * i as f32 + dx / d * side);
+                    (x.round() as i32, y.round() as i32)
+                };
+                if i < 11 {
+                    self.pixel(at(-1.0), ink[1]);
+                    self.pixel(at(1.0), ink[1]);
+                }
+                self.pixel(at(0.0), ink[if i < 6 { 3 } else if i < 13 { 2 } else { 1 }]);
+            }
+        }
+    }
+
+    // Everyone in a place raised at once: a ring that opens to its real size, sparks rising
+    // inside it.
+    fn rally(&mut self, p: Point, r: i32, age: i32, ink: Ink) {
+        if age >= 20 || !self.in_view(p, r + 8) {
+            return;
+        }
+        self.ring(p, r * (age + 2).min(8) / 8, ink, age, 7 + age);
+        let count = (r / 3).clamp(8, 40);
+        for i in 0..count {
+            let t = age - i % 5;
+            if !(0..13).contains(&t) {
+                continue;
+            }
+            let d = (((i as f32 + 0.5) / count as f32).sqrt() * r as f32) as i32;
+            let q = add(polar(p, i as f32 * 2.399963, d, d), 0, -t);
+            for j in 0..(5 - t / 3) {
+                self.pixel(add(q, 0, j), ink[if j == 0 { 3 } else { 1 }]);
+            }
+        }
+    }
+
     fn body(&self, u: &Unit, l: &Look) -> Point {
         let k = &self.art.kinds[l.kind];
         let f = self.art.frame(l);
@@ -379,14 +474,42 @@ impl Layer<'_> {
                         AbilityRules::SpellAttack { .. } => (Hue::Fire, None),
                         AbilityRules::Deathtouch { .. } => (Hue::Void, None),
                         AbilityRules::Heal { .. } => (Hue::Life, None),
+                        AbilityRules::ManaBurn { .. } => (Hue::Pulse, None),
+                        AbilityRules::Blink { .. } => (Hue::Void, None),
+                        AbilityRules::Buff { on: BuffOn::Area, radius, .. } => (Hue::Power, Some(*radius)),
+                        AbilityRules::Buff { .. } => (Hue::Power, None),
                         _ => continue,
                     };
                     let p = point(*at);
+                    // It's gone from where it was, and there where it's going: a flash and a
+                    // closing ring at one, an opening one at the other, and a trail between.
+                    if let (AbilityRules::Blink { .. }, CastTarget::Point(to)) = (rules, target) {
+                        let (a, b) = (p, point(*to));
+                        let size = pixels(g.world.kinds[*kind].radius as i64).max(8) + 6;
+                        let ink = hue.ink();
+                        if ground {
+                            if age < 10 {
+                                self.ring(a, size * (10 - age) / 10, ink, age, 6);
+                                self.ring(b, size * (age + 3) / 10, ink, -age, 6);
+                            }
+                        } else if age < 12 {
+                            let up = self.game.world.unit(*caster).zip(self.art.looks.get(caster)).map_or(0, |(u, l)| self.body(u, l).1 - point(u.pos).1);
+                            let (a, b) = (add(a, 0, up), add(b, 0, up));
+                            self.burst(a, age, ink, 12);
+                            self.link(a, b, age, ink);
+                            self.burst(b, age, ink, 19);
+                        }
+                        continue;
+                    }
                     if ground {
                         if let Some(r) = radius
                             && self.sees(p)
                         {
-                            self.cloud(p, pixels(r), age, hue);
+                            if hue == Hue::Power {
+                                self.rally(p, pixels(r), age, hue.ink());
+                            } else {
+                                self.cloud(p, pixels(r), age, hue);
+                            }
                         }
                         continue;
                     }
@@ -416,12 +539,18 @@ impl Layer<'_> {
                         }
                         if hue == Hue::Life {
                             self.stamp(add(q, 0, -age - 3), PLUS, ink);
+                        } else if matches!(rules, AbilityRules::ManaBurn { .. }) {
+                            // Its mana burns off it: drops thrown up, and fire under them.
+                            self.burst(q, age, Hue::Fire.ink(), 13);
+                            for i in -1..=1 {
+                                self.stamp(add(q, i * (5 + age), i.abs() * 4 - 4 - age * 3 / 2), DROP, ink);
+                            }
                         } else {
                             self.burst(q, age, ink, 19);
                         }
                     }
                 }
-                CombatEvent::Strike { source, from, at, area, reach, kind, effects, hits, travelled } => {
+                CombatEvent::Strike { source, from, at, area, reach, kind, effects, paid, hits, travelled } => {
                     if age >= 12 {
                         continue;
                     }
@@ -448,6 +577,15 @@ impl Layer<'_> {
                     {
                         self.burst(q, age, ink, 13);
                     }
+                    // One paid for with health: it drips off who struck.
+                    if paid[1]
+                        && let Some(q) = src
+                        && age < 10
+                    {
+                        for i in -1..=1 {
+                            self.stamp(add(q, i * 9, age + i.abs() * 3), DROP, Hue::Stim.ink());
+                        }
+                    }
                     let mut previous = None;
                     for (i, &(t, pos)) in hits.iter().enumerate() {
                         let Some(q) = self.visible_body(t, Some(pos)) else {
@@ -467,12 +605,40 @@ impl Layer<'_> {
                             self.burst(q, age, ink, if i == 0 { 16 } else { 9 });
                         }
                         previous = Some(q);
+                        // One that was paid for goes right through, in the colour of what
+                        // paid: mana's blue, blood's red.
+                        for (on, hue) in [(paid[0], Hue::Pulse), (paid[1], Hue::Stim)] {
+                            if on {
+                                // (A shot strikes lower than the middle of a body.)
+                                let q = if *travelled { add(q, 0, (point(pos).1 - q.1) / 2) } else { q };
+                                let way = add(q, origin.0 - point(pos).0, origin.1 - point(pos).1);
+                                let wide = match t {
+                                    Target::Unit(id) => g.world.unit(id).map_or(8, |u| pixels(g.world.kinds[u.kind].radius as i64)),
+                                    Target::Building(_) => 24,
+                                };
+                                if i == 0 {
+                                    self.pierce(way, q, wide, age, hue.ink());
+                                }
+                                self.burst(q, age, hue.ink(), if i == 0 { 18 } else { 9 });
+                            }
+                        }
+                        // What it takes comes back to who dealt it.
+                        if effects.iter().any(|e| matches!(e, EffectRules::Lifelink { .. }))
+                            && let Some(p) = self.visible_body(*source, None)
+                        {
+                            let ink = Hue::Life.ink();
+                            self.stream(q, p, age, ink);
+                            if i == 0 && age >= 6 {
+                                self.stamp(add(p, 0, 2 - age), PLUS, ink);
+                            }
+                        }
                         if matches!(t, Target::Unit(_)) {
                             for (j, e) in effects.iter().enumerate() {
                                 let hue = match e {
                                     EffectRules::Poison { .. } => Hue::Poison,
                                     EffectRules::Slow { .. } => Hue::Frost,
                                     EffectRules::Weaken { .. } => Hue::Acid,
+                                    EffectRules::Lifelink { .. } => continue,
                                 };
                                 self.burst(q, age, hue.ink(), 8 + (j % 4) as i32 * 3);
                             }
@@ -483,12 +649,12 @@ impl Layer<'_> {
         }
     }
 
-    fn aura(&mut self, at: Point, radius: i64) {
+    fn aura(&mut self, at: Point, radius: i64, (ring, motes): (Hue, Hue)) {
         let r = pixels(radius);
         let phase = (self.art.clock() % 32) as i32;
-        self.ring(at, r, Hue::Pulse.ink(), phase, 16);
+        self.ring(at, r, ring.ink(), phase, 16);
         for i in 0..8 {
-            self.mote(polar(at, i as f32 * TAU / 8.0, r, r), Hue::Frost.ink());
+            self.mote(polar(at, i as f32 * TAU / 8.0, r, r), motes.ink());
         }
     }
 
@@ -496,18 +662,23 @@ impl Layer<'_> {
         self.events(true);
         let g = self.game;
         for &(u, _) in shown {
-            if selected.contains(&u.id)
-                && g.combat_kinds[u.kind].detects()
-                && g.fighter(u.id).is_some_and(|f| f.morph.is_none())
-            {
-                self.aura(point(u.pos), g.sight(u.owner, u.kind));
+            if !selected.contains(&u.id) || g.fighter(u.id).is_none_or(|f| f.morph.is_some()) {
+                continue;
+            }
+            if g.combat_kinds[u.kind].detects() {
+                self.aura(point(u.pos), g.sight(u.owner, u.kind), (Hue::Pulse, Hue::Frost));
+            }
+            for a in &g.combat_kinds[u.kind].abilities {
+                if let AbilityRules::Buff { on: BuffOn::Aura, radius, .. } = a.rules {
+                    self.aura(point(u.pos), radius, (Hue::Power, Hue::Power));
+                }
             }
         }
         for &id in buildings {
             let Some(b) = g.building(id) else { continue };
             let kind = &g.building_combat[b.kind];
             if b.complete && kind.detects && self.player.is_none_or(|p| p == b.owner) {
-                self.aura(point(g.building_center(b)), kind.sight);
+                self.aura(point(g.building_center(b)), kind.sight, (Hue::Pulse, Hue::Frost));
             }
         }
     }
@@ -618,6 +789,12 @@ impl Layer<'_> {
             (matrix, SHIELD, Hue::Shield),
             (f.locked > 0, LOCK, Hue::Lock),
             (buff, UP, Hue::Power),
+            (f.raised.damage_percent > 0, BLADE, Hue::Power),
+            (f.raised.attack_percent > 0, BOLT, Hue::Power),
+            (f.raised.move_percent > 0, AHEAD, Hue::Power),
+            (f.raised.range > 0, REACH, Hue::Power),
+            (f.raised.defenses != [0; 3], SHIELD, Hue::Power),
+            (f.raised.regen > 0, PLUS, Hue::Power),
         ];
         let n = marks.iter().filter(|m| m.0).count() as i32;
         let mut mark = (x - 4 * (n - 1), top - 11);

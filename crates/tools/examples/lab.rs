@@ -7,7 +7,8 @@
 //!
 //! `cargo run --release -p autorts-tools --example lab -- [filter]` tries the
 //! stat variants whose names contain `filter` (all of them without one);
-//! `-- units` tries the real Terran and Zerg units as they are.
+//! `-- units` tries the real Terran and Zerg units as they are; `-- raises` tries enhanced
+//! attacks, buffs, blinks and mana burning against what the points rules say they're worth.
 
 use autorts_bot::fight::{Side, SimUnit, predict};
 use autorts_sim::data::{Ability, AttackType, Area, AreaShape, Faction, FactionInfo, Movement, TERRAN_TOML, Targets, Unit, ZERG_TOML};
@@ -121,6 +122,10 @@ fn unlock(a: Ability) -> Ability {
         | Ability::SlowCloud { research, .. }
         | Ability::SpellAttack { research, .. }
         | Ability::Deathtouch { research, .. }
+        | Ability::EnhancedAttack { research, .. }
+        | Ability::Blink { research, .. }
+        | Ability::ManaBurn { research, .. }
+        | Ability::Buff { research, .. }
         | Ability::Transform { research, .. } => *research = None,
     }
     a
@@ -187,12 +192,118 @@ fn support(terran: Faction, zerg: Faction) {
     }
 }
 
+/// Enhanced attacks, buffs, blink and mana burn (2026-12-21): each on uncommon cards without
+/// their own abilities, alone and one among five plain ones, against what the points rules
+/// make of it. All in shares of the plain unit.
+fn raises(terran: Faction, zerg: Faction, only: &str) {
+    use autorts_sim::data::Mana;
+    use autorts_sim::cards::{Card, Rarity, cards};
+    use autorts_sim::points::{Levers, ability_part, unit_combat};
+    let hosts: Vec<Unit> = ["beetle1", "toad", "raptor", "triceratops"]
+        .iter()
+        .map(|c| {
+            let mut u = cards().unit(&Card::new(c, "wild", Rarity::Uncommon)).unwrap();
+            u.mana = Some(Mana { start: 50.0, max: 100.0, regen: 1.0 });
+            u.abilities.clear();
+            u
+        })
+        .collect();
+    for u in &hosts {
+        println!("{}: {} health, {:.1} a second at range {}, speed {}", u.name, u.health, u.attacks[0].damage / u.attacks[0].cooldown, u.attacks[0].range, u.speed);
+    }
+    let buff = |on: &str, what: &str| format!("kind = \"buff\"\nname = \"B\"\n{on}\nraises = {{ {what} }}");
+    let ally = "on = \"ally\"\nmana_cost = 50\nrange = 5\nduration = 10\ncooldown = 1";
+    let area = "on = \"area\"\nmana_cost = 50\nradius = 3\nduration = 8\ncooldown = 1";
+    let aura = "on = \"aura\"\nradius = 4";
+    let myself = "on = \"self\"\nmana_cost = 50\nduration = 10\ncooldown = 1";
+    let paid = |cost: &str| format!("kind = \"enhanced_attack\"\nname = \"P\"\ndamage_percent = 40\n{cost}");
+    let life = |p: u32| format!("kind = \"enhanced_attack\"\nname = \"L\"\neffects = [{{ kind = \"lifelink\", percent = {p} }}]");
+    let blink = "kind = \"blink\"\nname = \"J\"\nmana_cost = 50\nrange = 4\ncooldown = 5".to_string();
+    let burn = "kind = \"mana_burn\"\nname = \"M\"\nmana_cost = 50\nrange = 5\namount = 40\ncooldown = 5".to_string();
+    let defenses = "melee_defense = 10, ranged_defense = 10, special_defense = 10";
+    let mut cases: Vec<(String, String)> = vec![("plain".into(), String::new())];
+    for (n, a) in [("lifelink 20", life(20)), ("lifelink 40", life(40)), ("lifelink 80", life(80)), ("paid 5 mana", paid("mana_cost = 5")), ("paid 10 mana", paid("mana_cost = 10")), ("paid 2 health", paid("health_cost = 2")), ("blink", blink), ("burn", burn)] {
+        cases.push((n.into(), a));
+    }
+    for (n, on) in [("self", myself), ("ally", ally), ("area", area), ("aura", aura)] {
+        for (w, what) in [("attack speed 40", "attack_speed_percent = 40"), ("damage 25", "damage_percent = 25"), ("speed 40", "move_speed_percent = 40"), ("defenses 10", defenses), ("range 1", "attack_range = 1"), ("regen 2", "health_regen = 2")] {
+            cases.push((format!("{n} {w}"), buff(on, what)));
+        }
+    }
+    let mut units: Vec<(String, Unit, usize, f64)> = Vec::new();
+    let l = Levers::standard();
+    for (h, host) in hosts.iter().enumerate() {
+        for (name, text) in &cases {
+            let name = format!("{} {name}", host.sprite);
+            if !name.contains(only) && !name.ends_with("plain") {
+                continue;
+            }
+            let mut u = host.clone();
+            u.id = format!("lab_{}", units.len());
+            let combat = unit_combat(&l, &u) * l.scale;
+            let mut priced = 0.0;
+            if !text.is_empty() {
+                let a: Ability = toml::from_str(text).unwrap();
+                let (r, p) = ability_part(&l, &u, &a, combat);
+                priced = (r + p) / combat;
+                u.abilities.push(a);
+            }
+            units.push((name, u, h, priced));
+        }
+    }
+    let mut caster = hosts[0].clone();
+    caster.id = "lab_caster".into();
+    let mut all: Vec<Unit> = units.iter().map(|u| u.1.clone()).collect();
+    all.push(caster);
+    let lab = Faction { faction: FactionInfo { name: "Lab".into(), modeled_on: None, layout: Default::default(), template: None, template_about: None, team_color: None }, units: all, buildings: Vec::new() };
+    let g = Game::on_demo_map_with(vec![terran, zerg, lab], &[0, 1]);
+    let usual = panel(&g);
+    // (Mana to burn: Beetles that have it, which only the burners meet.)
+    let casters = vec![("casters", army(&g, &[("lab_caster", 6)]))];
+    let k = |i: usize| g.world.kind_index(&units[i].1.id).unwrap();
+    let plain = |i: usize| units.iter().position(|u| u.2 == units[i].2).unwrap();
+    // Each alone, and one among three to eight plain ones: one fight's outcome swings a lot,
+    // so what's among others is the average of several sizes of army.
+    const AMONG: [usize; 6] = [3, 4, 5, 6, 7, 8];
+    const EACH: usize = 1 + AMONG.len();
+    let jobs: Vec<Vec<(usize, usize)>> = (0..units.len()).flat_map(|i| std::iter::once(vec![(k(i), 1)]).chain(AMONG.map(|n| vec![(k(plain(i)), n), (k(i), 1)]))).collect();
+    let out = std::sync::Mutex::new(vec![0.0; jobs.len()]);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).max(1);
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if i >= jobs.len() {
+                    break;
+                }
+                let against = if units[i / EACH].0.ends_with("burn") || only == "burn" { &casters } else { &usual };
+                let v = value(&g, &jobs[i], against).0;
+                out.lock().unwrap()[i] = v;
+            });
+        }
+    });
+    let out = out.into_inner().unwrap();
+    println!("{:28} {:>8} {:>8} {:>8}", "gain, in plain units", "alone", "among", "priced");
+    for (i, u) in units.iter().enumerate() {
+        let p = plain(i);
+        if i != p {
+            // Among others: what the package gains over as many plain ones.
+            let among = AMONG.iter().enumerate().map(|(j, n)| (out[EACH * i + 1 + j] / out[EACH * p + 1 + j] - 1.0) * (n + 1) as f64).sum::<f64>() / AMONG.len() as f64;
+            println!("{:28} {:>8.2} {:>8.2} {:>8.2}", u.0, out[EACH * i] / out[EACH * p] - 1.0, among, u.3);
+        }
+    }
+}
+
 fn main() {
     let filter = std::env::args().nth(1).unwrap_or_default();
     let terran = Faction::parse(TERRAN_TOML).unwrap();
     let zerg = Faction::parse(ZERG_TOML).unwrap();
     if filter == "support" {
         return support(terran, zerg);
+    }
+    if filter == "raises" {
+        return raises(terran, zerg, &std::env::args().nth(2).unwrap_or_default());
     }
     let marine = terran.unit("marine").unwrap().clone();
     let ling = zerg.unit("zergling").unwrap().clone();

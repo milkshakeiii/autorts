@@ -40,6 +40,24 @@ Archon Warp uses Transform. Slow and Disruption Web use Slow cloud. Psionic Stor
 the single-target Spell attack rule. Generic names such as Poison Cloud and Deathtouch
 use their corresponding rows above.
 
+### The deckbuilding abilities
+
+Added 2026-12-21 with the rules themselves (design/cards.md, N1 to N5), in the same style and
+from the same stencils. The names are the creatures' own. *Claude's drafts, not yet passed by
+Henry.*
+
+| Rule and names in the data | What the player sees |
+| --- | --- |
+| Lifelink · Gorge | Green flecks stream from what was hit back to the attacker, and a green cross rises from it. |
+| Paid attack, mana · Piercing Shot | The shot trails blue, and a blue lance goes through what it hits. |
+| Paid attack, health · Shard Edge | Red drops fall off the attacker, and a red lance goes through what it hits. |
+| Blink · Dash, Pounce | A violet flash and a closing ring where it was, a trail, then an opening ring and a flash where it lands. |
+| Mana burn · Hush, Burnout | A blue link, a burst of fire on the target, and blue drops thrown up off it. |
+| Buff on one ally · Overclock | A gold link and a flash on the ally. |
+| Buff on an area · Bellow, Stampede | A gold ring opens to the edge of the area, with sparks rising inside. |
+| Aura · Bulwark | A dashed gold ring at its edge while its bearer is selected. |
+| Anyone raised by a buff or an aura | A gold mark over it for each number raised: a blade (damage), a bolt (attack speed), chevrons (move speed), an arrow (range), a shield (defenses), a cross (health regeneration). |
+
 ### Travel and impacts already in the game
 
 | Art | Existing effect |
@@ -114,9 +132,11 @@ clipping apply to the new drawing, including points on the far side of a cloud.
 ## E4 to E6 · Durations, areas and recovery
 
 - **Buffs**. Stim and Matrix have their own marks. A gold up arrow on selection indicates a
-  positive researched stat bonus. The game has no separate generic timed buff rule.
-- **Auras**. Detection is the existing continuous area. Its outline follows the selected
-  detector and includes sight research. A unit in the middle of a transformation cannot detect.
+  positive researched stat bonus. A timed buff shows a gold mark for each number it raises,
+  until it ends.
+- **Auras**. Detection's outline follows the selected detector and includes sight research. A
+  unit in the middle of a transformation cannot detect. A buff aura has a dashed gold outline
+  while its bearer is selected, and marks everyone it's on whether or not it's selected.
 - **Clouds and EMP**. The simulation applies each once. The ground cue fades in under a second.
   A late arrival gets no mark. An affected unit carries its mark away from the area.
 - **Special attacks**. A splash ring includes the full-damage boundary when smaller. The line

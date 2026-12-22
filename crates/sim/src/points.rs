@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
-use crate::data::{Ability, AreaShape, Attack, AttackType, BuildMode, Cost, Defenses, Deposit, Effect, Faction, Mana, Movement, Placement, Rules, Sharing, Stat, Targets, Unit};
+use crate::data::{Ability, AreaShape, Attack, AttackType, BuffOn, BuildMode, Cost, Defenses, Deposit, Effect, Faction, Mana, Movement, Placement, Rules, Sharing, Stat, Targets, Unit};
 
 pub const POINTS_TOML: &str = include_str!("../../../data/points.toml");
 
@@ -58,6 +58,33 @@ pub struct AbilityPoints {
     pub detection: f64,
     pub invisibility_share: f64,
     pub invisibility_flat: f64,
+    pub blink: f64,
+    pub mana_burn: f64,
+}
+
+/// What enhanced attacks and buffs are worth: worked out from what they do to a unit's
+/// combat points, so that any numbers can go in them.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RaiseLevers {
+    /// How long armies fight, seconds: what a buff's time and an attack's mana are out of.
+    pub fight: f64,
+    /// Speed only for a fight counts this much of what it does all game (x its exponent).
+    pub move_share: f64,
+    /// Seconds of its damage that lifelink heals from, in a fight.
+    pub lifelink_seconds: f64,
+    /// Seconds of attacks that a health cost is paid for, in a fight.
+    pub health_cost_seconds: f64,
+    /// A typical ally: its raw points, its range and each of its defenses.
+    pub ally_points: f64,
+    pub ally_range: f64,
+    pub ally_defense: f64,
+    /// How many allies an area or an aura reaches: 1 + this x its radius^radius_exponent.
+    pub allies_per_radius: f64,
+    /// A buff on one ally goes on the one that makes the most of it: x this.
+    pub ally_picked: f64,
+    /// The range a buff is cast from at which it counts in full (x (range / this)^range_exponent).
+    pub cast_range: f64,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -190,6 +217,7 @@ pub struct Levers {
     pub start_gatherers: f64,
     pub start_rest: f64,
     pub ability: AbilityPoints,
+    pub raises: RaiseLevers,
     pub roles: Roles,
     pub discounts: Discounts,
     pub abilities_allowed: Vec<u32>,
@@ -254,6 +282,21 @@ pub fn counted_speed(l: &Levers, speed: f64) -> f64 {
     if s >= k { k } else { s + (k - s) * (v / k).powf(k / (k - s)) }
 }
 
+/// What an area adds to an attack's value, as a logarithm.
+fn area_factor(l: &Levers, area: &crate::data::Area) -> f64 {
+    let mut r = area.radius;
+    if let Some(full) = area.full_radius {
+        r = full + (r - full) / 2.0;
+    }
+    let shape = match area.shape {
+        AreaShape::Splash => l.shape.splash,
+        AreaShape::Cone => l.shape.cone,
+        AreaShape::Line => l.shape.line,
+        AreaShape::Bounce => l.shape.bounce,
+    };
+    l.splash_per_tile * r * shape
+}
+
 /// The lab value of a unit fighting with one attack, before what it can hit.
 #[allow(clippy::too_many_arguments)]
 pub fn attack_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, a: &Attack, flies: bool, radius: f64, sight: f64, regen: f64) -> f64 {
@@ -264,9 +307,14 @@ pub fn attack_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, a: &At
             dps += damage / a.cooldown.max(*duration);
         }
     }
+    let k = if melee { l.melee } else { l.ranged };
+    // Lifelink is health it gets back in the fight: a share of what it deals to everything
+    // it hits, which for an area is as many times its damage as the area counts for.
+    let hits = a.area.as_ref().map_or(1.0, |area| (area_factor(l, area) / k.dps).exp());
+    let heals: f64 = a.effects.iter().map(|e| if let Effect::Lifelink { percent } = e { percent / 100.0 } else { 0.0 }).sum();
+    let hp = hp + heals * a.damage / a.cooldown * hits * l.raises.lifelink_seconds;
     let ehp = hp * toughness(l, defenses);
     let spd = counted_speed(l, speed);
-    let k = if melee { l.melee } else { l.ranged };
     let mut v = k.c + k.hp * ehp.ln() + k.dps * dps.ln() + k.spd * spd.ln();
     if !melee {
         v += k.rng * a.range.min(l.range_cap).ln();
@@ -276,17 +324,7 @@ pub fn attack_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, a: &At
         v *= l.flying;
     }
     if let Some(area) = &a.area {
-        let mut r = area.radius;
-        if let Some(full) = area.full_radius {
-            r = full + (r - full) / 2.0;
-        }
-        let shape = match area.shape {
-            AreaShape::Splash => l.shape.splash,
-            AreaShape::Cone => l.shape.cone,
-            AreaShape::Line => l.shape.line,
-            AreaShape::Bounce => l.shape.bounce,
-        };
-        v *= (l.splash_per_tile * r * shape).exp();
+        v *= area_factor(l, area).exp();
     }
     if a.min_range > 0.0 {
         v *= l.min_range_per_tile.powf(a.min_range);
@@ -310,7 +348,8 @@ pub fn attack_value(l: &Levers, hp: f64, defenses: &Defenses, speed: f64, a: &At
                         * (duration / r.duration).max(0.0).sqrt()
                         * (*max_stacks as f64 / r.stacks as f64).sqrt();
             }
-            Effect::Poison { .. } => {}
+            // (Counted above, in its damage and its health.)
+            Effect::Poison { .. } | Effect::Lifelink { .. } => {}
         }
     }
     v *= l.radius_step.powf((radius - 8.0) / 8.0);
@@ -404,7 +443,14 @@ fn power(l: &Levers, a: &Ability, mana: Option<&Mana>, health: f64, window: f64)
                 * if *targets == Targets::Both { sp.both_targets } else { 1.0 }
                 * (1.0 + sp.per_summon * summons.as_ref().map_or(0.0, |s| s.count as f64))
         }
+        Ability::Blink { mana_cost, range, cooldown, .. } => casts(*mana_cost, *cooldown, mana, window) * range,
+        Ability::ManaBurn { mana_cost, range, amount, damage_per_mana, cooldown, .. } => {
+            // Half for the mana it takes, half for the damage.
+            amount * (1.0 + damage_per_mana) / 2.0 * casts(*mana_cost, *cooldown, mana, window) * rf(*range)
+        }
         Ability::Gather { .. } | Ability::Build { .. } | Ability::Detection { .. } | Ability::Transform { .. } => 1.0,
+        // (Priced by what they do to combat: `ability_part`.)
+        Ability::EnhancedAttack { .. } | Ability::Buff { .. } => 1.0,
     };
     finite(p)
 }
@@ -655,6 +701,81 @@ pub fn apply_research(u: &Unit, r: &crate::data::Research, levels: u32) -> Unit 
     u
 }
 
+/// How much more a unit is worth in combat with a buff's raises, as a share: each number
+/// counts as it does in a unit's own combat value. `melee` is whether it fights in melee.
+fn raise_gain(l: &Levers, r: &crate::data::Raises, melee: bool, defenses: &Defenses, range: f64) -> f64 {
+    let k = if melee { l.melee } else { l.ranged };
+    let up = |percent: f64| 1.0 + percent / 100.0;
+    let more = |d: f64, x: f64| (d + x).min(crate::data::MOST_DEFENSE.max(d));
+    let tougher = Defenses {
+        melee: more(defenses.melee, r.melee_defense),
+        ranged: more(defenses.ranged, r.ranged_defense),
+        special: more(defenses.special, r.special_defense),
+    };
+    let mut v = (up(r.damage_percent) * up(r.attack_speed_percent)).powf(k.dps)
+        * up(r.move_speed_percent).powf(k.spd * l.raises.move_share)
+        * (toughness(l, &tougher) / toughness(l, defenses)).powf(k.hp)
+        * l.regen_per_hp_s.powf(r.health_regen);
+    if !melee && range > 0.0 {
+        v *= ((range + r.attack_range).min(l.range_cap) / range.min(l.range_cap)).max(1.0).powf(k.rng);
+    }
+    v - 1.0
+}
+
+/// A buff's points: how much more its raises make the units it's on worth, for as much of
+/// a fight as they have it. On its caster that's a share of its own combat; on others, of
+/// a typical ally's (`RaiseLevers`), half of them fighting in melee.
+fn buff_points(l: &Levers, u: &Unit, a: &Ability, combat: f64, window: f64) -> f64 {
+    let Ability::Buff { on, raises, mana_cost, range, radius, duration, cooldown, .. } = a else { return 0.0 };
+    let w = &l.raises;
+    let fight = window.min(w.fight);
+    let on_for = |most: f64| (casts(*mana_cost, cooldown.max(0.5), u.mana.as_ref(), fight) * duration.min(fight) / fight).min(most);
+    let ally = {
+        let d = Defenses { melee: w.ally_defense, ranged: w.ally_defense, special: w.ally_defense };
+        w.ally_points * (raise_gain(l, raises, true, &d, w.ally_range) + raise_gain(l, raises, false, &d, w.ally_range)) / 2.0
+    };
+    let reached = 1.0 + w.allies_per_radius * radius.max(0.0).powf(l.spells.radius_exponent);
+    let far = if *range > 0.0 { (range.max(0.25) / w.cast_range).powf(l.spells.range_exponent) } else { 1.0 };
+    finite(match on {
+        BuffOn::Myself => {
+            let range = u.attacks.iter().map(|a| a.range).fold(0.0, f64::max);
+            combat * raise_gain(l, raises, range < l.melee_below, &u.defenses, range) * on_for(1.0)
+        }
+        // (Several at once, as long as it can keep casting.)
+        BuffOn::Ally => ally * w.ally_picked * on_for(f64::INFINITY) * far,
+        BuffOn::Area => ally * reached * on_for(1.0) * far,
+        BuffOn::Aura => ally * reached,
+    })
+}
+
+/// An enhanced attack's points: what it adds to the unit's combat, for the share of its
+/// attacks that it can pay for. The health it pays comes off its own.
+fn enhanced_points(l: &Levers, u: &Unit, a: &Ability, combat: f64, window: f64) -> f64 {
+    let Ability::EnhancedAttack { mana_cost, health_cost, damage_percent, effects, .. } = a else { return 0.0 };
+    let quickest = u.attacks.iter().map(|a| a.cooldown).fold(f64::INFINITY, f64::min);
+    if !quickest.is_finite() {
+        return 0.0;
+    }
+    let fight = window.min(l.raises.fight);
+    let paid = if *mana_cost > 0.0 { (casts(*mana_cost, quickest, u.mana.as_ref(), fight) / attacks_in(fight, quickest)).min(1.0) } else { 1.0 };
+    let before = unit_combat(l, u);
+    let mut with = u.clone();
+    with.health = (u.health - health_cost * attacks_in(l.raises.health_cost_seconds, quickest)).max(1.0);
+    for a in &mut with.attacks {
+        a.damage *= 1.0 + damage_percent / 100.0;
+        a.effects.extend(effects.iter().cloned());
+    }
+    if before <= 0.0 {
+        return 0.0;
+    }
+    finite(combat * (unit_combat(l, &with) / before - 1.0) * paid).max(0.0)
+}
+
+/// How many attacks fit in so many seconds.
+fn attacks_in(seconds: f64, cooldown: f64) -> f64 {
+    seconds / cooldown.max(0.05)
+}
+
 /// Points from abilities and from roles, added to the combat part: (roles, abilities).
 /// One ability's points, as (roles, abilities): gathering and building are
 /// roles, the rest abilities. `combat` is the unit's combat points.
@@ -691,6 +812,10 @@ pub fn ability_part(l: &Levers, u: &Unit, a: &Ability, combat: f64) -> (f64, f64
         Ability::SlowCloud { .. } => (0.0, p.slow_cloud * k),
         Ability::SpellAttack { .. } => (0.0, p.spell_attack * k),
         Ability::Deathtouch { .. } => (0.0, p.deathtouch * k),
+        Ability::Blink { .. } => (0.0, p.blink * k),
+        Ability::ManaBurn { .. } => (0.0, p.mana_burn * k),
+        Ability::Buff { .. } => (0.0, buff_points(l, u, a, combat, window)),
+        Ability::EnhancedAttack { .. } => (0.0, enhanced_points(l, u, a, combat, window)),
     }
 }
 

@@ -675,8 +675,8 @@ impl Draft {
         fb.fill_rect(rx - 5, cy + 189, 1, 16, dim);
         text(fb, rx, cy + 193, "ABILITIES", white);
         for (k, (art, word)) in card::ABILITY_KINDS.iter().enumerate() {
-            let (col, row) = ((k / 5) as i32, (k % 5) as i32);
-            pair(fb, rx + col * 100, cy + 212 + row * 14, art, [dim, palette::PANEL_LIGHT, white], word);
+            let (col, row) = ((k / 6) as i32, (k % 6) as i32);
+            pair(fb, rx + col * 92, cy + 210 + row * 13, art, [dim, palette::PANEL_LIGHT, white], word);
         }
 
         // Under the card: its numbers' symbols, laid out as the numbers are.

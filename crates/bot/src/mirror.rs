@@ -215,6 +215,7 @@ fn inside_a_unit(g: &Game, u: &Unit, v: &View) -> String {
         let _ = writeln!(s, "its attacks under way: {:?}", f.swings);
         let _ = writeln!(s, "the ticks it last chased, and last chose or fired: {:?}", (f.chased_at, f.busy_at));
         let _ = writeln!(s, "its mana and what's on it: {:?}", (f.mana, &f.poisons, f.slow, f.weaken, f.stim, f.matrix, f.locked, f.invisible, f.morph, f.healing));
+        let _ = writeln!(s, "its buffs: {:?}", (&f.buffs, f.switched_off));
     }
     let task = g.tasks.get(&u.id).map(|t| match t {
         Task::Gather { resource, node, phase } => Task::Gather { resource: *resource, node: node.map(|n| v.nodes[n]), phase: phase.clone() },

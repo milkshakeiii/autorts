@@ -99,6 +99,10 @@ How it was measured:
 | EMP | 10 | estimate; no gain seen, as little in the panel has energy |
 | Stim | 10 | estimate; on a Marine without healing, × 0.90 |
 | Invisibility (Cloak, Burrow) | 25% of combat, + 5 | estimate; no gain seen in the lab, which has detection |
+| Blink | 12 | measured on the cards' creatures (2026-12-21), for 4 tiles |
+| Mana burn | 7 | the same; 0.13 of a unit's worth against an army that all has mana, nothing against one with none, so it's between |
+| Enhanced attack (paid or free, lifelink) | what its extra damage, effects and costs do to the unit's own combat points | measured the same way |
+| Buff (itself, an ally, an area, an aura) | what each number it raises does to a typical unit's combat points × how many it reaches × the share of a fight it's on | measured the same way; range is a guess, as the lab saw no gain |
 
 - Spells were worth two to three times more on a caster behind fighters than on a fighter.
 - **An ability's numbers count** (estimates, 2026-12-07). The points above are for the version they were measured on, Brood War's (as in `data/`, listed in `data/points.toml`). Any other version counts × its power ÷ that version's power. Power is:

@@ -12,3 +12,6 @@ path = "src/main.rs"
 autorts-sim.workspace = true
 autorts-bot.workspace = true
 png = "0.17"
+
+[dev-dependencies]
+toml = "0.8"

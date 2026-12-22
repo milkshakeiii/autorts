@@ -127,6 +127,33 @@ detection = 25
 # Invisibility (Cloak, Burrow): this share of the unit's combat, plus the flat part.
 invisibility_share = 0.25
 invisibility_flat = 5
+# Blink (its casts in a fight x its range) and burning mana (the mana it takes and the
+# damage it deals), against the versions below.
+blink = 12
+mana_burn = 7
+
+# ---- Enhanced attacks and buffs ----
+# These are priced by what they do to a unit's combat points, so any numbers can go in
+# them: a buff's raises each count as that number does in a unit's own combat value.
+[raises]
+# How long armies fight, in seconds: what a buff's time and an attack's mana are out of.
+fight = 20.0
+# Speed only for a fight counts this much of what it does all game.
+move_share = 0.3
+# Lifelink counts as health: the share it heals x the unit's damage a second x this long.
+lifelink_seconds = 4.0
+# A health cost counts as health the unit doesn't have: what this long of its attacks pay.
+health_cost_seconds = 6.0
+# A typical ally: its raw points (an uncommon card's), range, and each defense.
+ally_points = 100.0
+ally_range = 4.5
+ally_defense = 10.0
+# An area or an aura reaches 1 + this x its radius^radius_exponent of them.
+allies_per_radius = 0.8
+# A buff on one ally goes on the one that makes the most of it: x this.
+ally_picked = 1.5
+# The range a buff counts in full from: x (its range / this)^range_exponent.
+cast_range = 5.0
 
 # ---- Roles: points added (estimates) ----
 [roles]
@@ -226,4 +253,6 @@ abilities = [
     { kind = "slow_cloud", name = "Ensnare", mana_cost = 75, range = 9, radius = 2, move_percent = 50, attack_percent = 50, duration = 20, cooldown = 5 },
     { kind = "spell_attack", name = "Yamato", mana_cost = 150, range = 10, damage = 260, attack_type = "special", cooldown = 10 },
     { kind = "deathtouch", name = "Spawn Broodling", mana_cost = 150, range = 9, percent = 50, targets = "ground", summons = { unit = "broodling", count = 2 }, cooldown = 10 },
+    { kind = "blink", name = "Blink", mana_cost = 50, range = 4, cooldown = 5 },
+    { kind = "mana_burn", name = "Mana Burn", mana_cost = 50, range = 5, amount = 40, cooldown = 5 },
 ]

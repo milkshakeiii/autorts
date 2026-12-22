@@ -234,3 +234,46 @@ fn a_veil_comes_down_over_a_unit_and_its_enemy_only_sees_it_go() {
         assert_eq!(rim(&draw(&g, &art, Some(p), &[])), 0, "seen again, it's whole");
     }
 }
+
+/// The new abilities (design/cards.md, N) each show something the plain unit doesn't: a paid
+/// attack's trail and its hit, a drink's flecks, a blink's two ends, burnt mana and a raise's
+/// mark.
+#[test]
+fn the_new_abilities_are_drawn() {
+    use autorts_sim::fights::game_changed;
+    let count = |fb: &Framebuffer, hue: Hue| fb.px.iter().filter(|&&p| p == hue.ink()[1]).count();
+    let cast = |ability: &str, name: &str, aim: Option<CastTarget>, hue: Hue| {
+        let mut g = game_changed(30, 15, |f| {
+            for u in f.units.iter_mut().filter(|u| u.id == "marine" || u.id == "hydralisk") {
+                u.mana = Some(autorts_sim::data::Mana { start: 100.0, max: 100.0, regen: 0.0 });
+                u.abilities = if u.id == "marine" { vec![toml::from_str(ability).unwrap()] } else { Vec::new() };
+            }
+        });
+        let m = place(&mut g, 1, "marine", 1, (7, 6))[0];
+        let foe = place(&mut g, 2, "hydralisk", 1, (10, 6))[0];
+        g.fighters.get_mut(&foe).unwrap().cooldowns.fill(9999);
+        g.fighters.get_mut(&m).unwrap().hp /= 2;
+        g.order_hold(&[m, foe]);
+        g.step();
+        let mut art = MatchArt::new(&g);
+        art.update(&g);
+        let before = count(&draw(&g, &art, None, &[]), hue);
+        if let Some(aim) = aim {
+            let aim = if matches!(aim, CastTarget::Unit(_)) { CastTarget::Unit(foe) } else { aim };
+            g.cast(m, name, aim).unwrap();
+        }
+        let mut most = 0;
+        for _ in 0..48 {
+            g.step();
+            art.update(&g);
+            most = most.max(count(&draw(&g, &art, None, &[]), hue));
+        }
+        assert!(most > before + 3, "{name}: {before} to {most}");
+    };
+    cast("kind = \"enhanced_attack\"\nname = \"Pierce\"\nmana_cost = 5\ndamage_percent = 40", "Pierce", None, Hue::Pulse);
+    cast("kind = \"enhanced_attack\"\nname = \"Edge\"\nhealth_cost = 1\ndamage_percent = 40", "Edge", None, Hue::Stim);
+    cast("kind = \"enhanced_attack\"\nname = \"Gorge\"\neffects = [{ kind = \"lifelink\", percent = 40 }]", "Gorge", None, Hue::Life);
+    cast("kind = \"blink\"\nname = \"Leap\"\nmana_cost = 10\nrange = 4\ncooldown = 1", "Leap", Some(CastTarget::Point(Pos::tile_center(5, 8))), Hue::Void);
+    cast("kind = \"mana_burn\"\nname = \"Burn\"\nmana_cost = 10\nrange = 6\namount = 40\ncooldown = 1", "Burn", Some(CastTarget::Unit(0)), Hue::Fire);
+    cast("kind = \"buff\"\nname = \"Rally\"\non = \"area\"\nradius = 3\nmana_cost = 10\nduration = 5\ncooldown = 1\nraises = { damage_percent = 25 }", "Rally", Some(CastTarget::Myself), Hue::Power);
+}

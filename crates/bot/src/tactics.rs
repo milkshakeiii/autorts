@@ -29,8 +29,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use autorts_sim::combat::{AbilityRules, CastTarget, Order, Target};
-use autorts_sim::data::{AttackType, Resource, Targets};
+use autorts_sim::combat::{AbilityRules, CastTarget, Order, Raised, Target};
+use autorts_sim::data::{AttackType, BuffOn, Resource, Targets};
 use autorts_sim::game::{Game, Task};
 use autorts_sim::rng::Rng;
 use autorts_sim::terrain::{NEIGHBOURS, Pos, TILE, downhill, flow_field, step_ok};
@@ -760,7 +760,7 @@ impl Tactics {
                 KindInfo {
                     worker,
                     fighter,
-                    support: !worker && !fighter && ck.abilities.iter().any(|a| a.rules.mana() > 0 || matches!(a.rules, AbilityRules::Heal { .. })),
+                    support: !worker && !fighter && ck.abilities.iter().any(|a| a.rules.mana() > 0 || matches!(a.rules, AbilityRules::Heal { .. } | AbilityRules::Buff { .. })),
                     detects: ck.detects(),
                     mobile,
                     range: ck.attacks.iter().map(|a| a.range).max().unwrap_or(0),
@@ -3259,7 +3259,7 @@ impl Tactics {
             }
 
             // Spells and healing.
-            if (info.support || g.combat_kinds[m.kind].abilities.iter().any(|a| a.rules.mana() > 0 && a.rules.range().is_some()))
+            if (info.support || g.combat_kinds[m.kind].abilities.iter().any(|a| (a.rules.mana() > 0 && a.rules.range().is_some()) || matches!(a.rules, AbilityRules::Buff { .. })))
                 && (self.cast_spells(g, intel, m, &near, &mut claimed, tick) || info.support)
             {
                 continue;
@@ -3306,6 +3306,9 @@ impl Tactics {
             }
             let nearest = close.iter().map(|&i| intel.seen[i].pos.dist(m.pos) - m.radius).min().unwrap_or(i64::MAX);
 
+            // Attacks that cost something: on while they're worth it.
+            self.spend(g, m, max_hp);
+
             // Boosts: when there's something in range to use them on.
             if nearest <= info.range + 2 * T
                 && f.stim.is_none()
@@ -3337,8 +3340,9 @@ impl Tactics {
 
             // Stepping back when badly hurt, if others are there to carry on.
             let ranged = info.range >= 2 * T;
+            let blinks = Self::blink(g, m);
             if self.pull_back
-                && ranged
+                && (ranged || blinks.is_some())
                 && info.mobile
                 && m.hp * 100 < max_hp * 35
                 && nearest < 5 * T
@@ -3354,8 +3358,27 @@ impl Tactics {
                     let d = foe.dist(m.pos).max(1);
                     let away = Pos::new(m.pos.x + ((m.pos.x - foe.x) as i64 * 4 * T / d) as i32, m.pos.y + ((m.pos.y - foe.y) as i64 * 4 * T / d) as i32);
                     order_to(g, (self.level, self.home), &[m.id], away, false);
-                    self.hide(g, m.id);
+                    if !Self::blink_away(g, m, foe) {
+                        self.hide(g, m.id);
+                    }
                     self.pulled.insert(m.id, tick + 2 * TICKS_PER_SECOND as u64);
+                    continue;
+                }
+            }
+
+            // Caught by something that can't reach as far as it: it blinks clear.
+            if ranged && blinks.is_some() && !g.combat_kinds[m.kind].attacks.is_empty() {
+                let caught = close
+                    .iter()
+                    .map(|&i| &intel.seen[i])
+                    .filter(|s| {
+                        let k = &self.kinds[s.kind];
+                        intel.power[s.kind] > 0 && k.range + 2 * T < info.range && s.pos.dist(m.pos) - m.radius - g.world.kinds[s.kind].radius as i64 <= k.range + T
+                    })
+                    .min_by_key(|s| s.pos.dist(m.pos));
+                if let Some(s) = caught
+                    && Self::blink_away(g, m, s.pos)
+                {
                     continue;
                 }
             }
@@ -3414,7 +3437,7 @@ impl Tactics {
             let attacks: Vec<(i64, i64, i64, usize, bool, bool)> = g.combat_kinds[m.kind]
                 .attacks
                 .iter()
-                .map(|a| (g.attack_range(me, m.kind, a), a.min_range, g.attack_damage(me, m.kind, a), type_index(a.kind), a.hits(false), a.hits(true)))
+                .map(|a| (g.unit_attack_range(m.id, me, m.kind, a), a.min_range, g.unit_attack_damage(m.id, me, m.kind, a), type_index(a.kind), a.hits(false), a.hits(true)))
                 .collect();
             let current = match f.order {
                 Order::Attack(Target::Unit(id)) => Some(id),
@@ -3491,6 +3514,24 @@ impl Tactics {
                     left[i] -= dmg;
                 }
                 crowd[i] += 1;
+                // A melee unit blinks onto what it's after, with enough of its side at hand.
+                if let Some(leap) = blinks
+                    && !ranged
+                    && !retreating
+                {
+                    let s = &intel.seen[i];
+                    let d = s.pos.dist(m.pos).max(1);
+                    let short = m.radius + g.world.kinds[s.kind].radius as i64 + info.range / 2;
+                    let go = d - short;
+                    let friends = mine.iter().filter(|o| self.kinds[o.kind].fighter && o.pos.dist(m.pos) < 5 * T).count();
+                    let foes = near.within(s.pos, 4 * T).iter().filter(|&&i| intel.power[intel.seen[i].kind] > 0).count();
+                    if go > info.range + 3 * T / 2 && go <= leap && foes <= 2 * friends {
+                        let to = Pos::new(m.pos.x + ((s.pos.x - m.pos.x) as i64 * go / d) as i32, m.pos.y + ((s.pos.y - m.pos.y) as i64 * go / d) as i32);
+                        if Self::blink_to(g, m, to) {
+                            continue;
+                        }
+                    }
+                }
                 let t = Target::Unit(intel.seen[i].id);
                 if f.order != Order::Attack(t) {
                     g.order_attack(&[m.id], t);
@@ -3499,6 +3540,67 @@ impl Tactics {
                 order_to(g, (self.level, self.home), &[m.id], self.goal(m.id), true);
             }
         }
+    }
+
+    /// How far a unit can blink, if it can now.
+    fn blink(g: &Game, m: &Me) -> Option<i64> {
+        let ck = &g.combat_kinds[m.kind];
+        let ai = ck.ability_where(|r| matches!(r, AbilityRules::Blink { .. }))?;
+        g.can_use(m.id, ai).then(|| ck.abilities[ai].rules.range()).flatten()
+    }
+
+    fn blink_to(g: &mut Game, m: &Me, to: Pos) -> bool {
+        let ck = &g.combat_kinds[m.kind];
+        let Some(ai) = ck.ability_where(|r| matches!(r, AbilityRules::Blink { .. })) else { return false };
+        let name = ck.abilities[ai].name.clone();
+        g.cast(m.id, &name, CastTarget::Point(to)).is_ok()
+    }
+
+    /// Blinks straight away from something, if it lands well clear of it.
+    fn blink_away(g: &mut Game, m: &Me, from: Pos) -> bool {
+        let Some(leap) = Self::blink(g, m) else { return false };
+        let d = from.dist(m.pos).max(1);
+        let away = Pos::new(m.pos.x + ((m.pos.x - from.x) as i64 * leap / d) as i32, m.pos.y + ((m.pos.y - from.y) as i64 * leap / d) as i32);
+        g.world.landing(m.id, away, leap).is_some_and(|p| p.dist(from) >= d + leap / 2) && Self::blink_to(g, m, away)
+    }
+
+    /// Switches a unit's attacks that cost something on or off: they're paid for with the
+    /// mana its spells don't need, and with health only while it has some to spare.
+    fn spend(&mut self, g: &mut Game, m: &Me, max_hp: i64) {
+        let ck = &g.combat_kinds[m.kind];
+        let Some(f) = g.fighter(m.id) else { return };
+        let keep = ck.abilities.iter().map(|a| a.rules.mana()).max().unwrap_or(0);
+        let mut turn: Vec<(usize, bool)> = Vec::new();
+        for (ai, a) in ck.abilities.iter().enumerate() {
+            if let AbilityRules::EnhancedAttack { mana, health, .. } = a.rules
+                && a.rules.switches()
+            {
+                let on = f.switched_off & (1 << ai) == 0;
+                let spare = mana == 0 || f.mana >= keep + mana;
+                let healthy = health == 0 || m.hp * 100 >= max_hp * if on { 25 } else { 35 };
+                if on != (spare && healthy) {
+                    turn.push((ai, !on));
+                }
+            }
+        }
+        for (ai, on) in turn {
+            g.switch(m.id, ai, on);
+        }
+    }
+
+    /// Whether a buff would do a unit some good now: what helps it fight, with an enemy
+    /// about in its reach; what only speeds it up, with one still to get to.
+    fn helps(&self, g: &Game, near: &Near, intel: &Intel, u: &autorts_sim::world::Unit, raises: &Raised) -> bool {
+        let info = &self.kinds[u.kind];
+        if u.hidden || !info.fighter {
+            return false;
+        }
+        let r = g.world.kinds[u.kind].radius as i64;
+        let gap = |i: usize| intel.seen[i].pos.dist(u.pos) - r - g.world.kinds[intel.seen[i].kind].radius as i64;
+        let nearest = near.within(u.pos, info.range + raises.range + r + 8 * T).into_iter().map(gap).min();
+        let Some(nearest) = nearest else { return false };
+        let only_moves = Raised { move_percent: 0, ..*raises } == Raised::default();
+        if only_moves { nearest > info.range + T && nearest < info.range + 8 * T } else { nearest <= info.range + raises.range + 2 * T }
     }
 
     /// Switches a unit to the form that can't move, if there's something for that
@@ -3555,8 +3657,8 @@ impl Tactics {
         let me = self.me;
         let abilities: Vec<(usize, String, AbilityRules)> = g.combat_kinds[m.kind].abilities.iter().enumerate().map(|(i, a)| (i, a.name.clone(), a.rules.clone())).collect();
         for (ai, name, rules) in abilities {
-            let Some(range) = rules.range() else { continue };
-            if matches!(rules, AbilityRules::Heal { .. }) || !g.can_use(m.id, ai) {
+            let Some(range) = rules.range().or(rules.on_its_caster().then_some(0)) else { continue };
+            if matches!(rules, AbilityRules::Heal { .. } | AbilityRules::Blink { .. }) || !g.can_use(m.id, ai) {
                 continue;
             }
             // Enemies it could walk a little way to reach.
@@ -3624,6 +3726,50 @@ impl Tactics {
                     })
                     .max_by_key(|(v, s)| (*v, s.id))
                     .map(|(_, s)| (CastTarget::Unit(s.id), Some(s.id))),
+                // The most mana it can take, nearly all it can.
+                AbilityRules::ManaBurn { amount, .. } => foes
+                    .iter()
+                    .map(|&i| &intel.seen[i])
+                    .filter(|s| !claimed.contains(&s.id))
+                    .filter_map(|s| {
+                        let burnt = g.fighter(s.id).map_or(0, |f| f.mana).min(*amount);
+                        (burnt * 10 >= amount * 6).then_some((burnt, s))
+                    })
+                    .max_by_key(|(v, s)| (*v, s.power, s.id))
+                    .map(|(_, s)| (CastTarget::Unit(s.id), Some(s.id))),
+                AbilityRules::Buff { on, radius, raises, .. } => {
+                    let has = |id: u32| g.fighter(id).is_some_and(|f| f.buffs.iter().any(|b| (b.kind, b.ability) == (m.kind, ai)));
+                    let own = |id: u32| g.world.unit(id).filter(|u| !has(id) && self.helps(g, near, intel, u, raises));
+                    let around = |c: Pos, r: i64| g.world.units.iter().filter(|u| u.owner == me && u.pos.dist(c) <= r && own(u.id).is_some()).count();
+                    // (Enough of them: three, or half of those there are about.)
+                    let enough = |n: usize, c: Pos| n >= 3 || (n > 0 && n * 2 >= around(c, 8 * T));
+                    match on {
+                        BuffOn::Myself => own(m.id).map(|_| (CastTarget::Myself, None)),
+                        // The strongest of those fighting. One that only keeps it alive goes
+                        // on one that's been hurt.
+                        BuffOn::Ally => {
+                            let keeps = raises.damage_percent == 0 && raises.attack_percent == 0 && raises.move_percent == 0 && raises.range == 0;
+                            g.world
+                                .units
+                                .iter()
+                                .filter(|u| u.owner == me && u.pos.dist(m.pos) < range + 4 * T && !claimed.contains(&u.id) && own(u.id).is_some())
+                                .filter(|u| !keeps || g.fighter(u.id).is_some_and(|f| f.hp * 10 < g.max_hp(u.kind) * 9))
+                                .max_by_key(|u| (intel.power[u.kind], u.id))
+                                .map(|u| (CastTarget::Unit(u.id), Some(u.id)))
+                        }
+                        BuffOn::Area if range == 0 => enough(around(m.pos, *radius), m.pos).then_some((CastTarget::Myself, None)),
+                        BuffOn::Area => g
+                            .world
+                            .units
+                            .iter()
+                            .filter(|u| u.owner == me && u.pos.dist(m.pos) < range + 4 * T && own(u.id).is_some())
+                            .map(|u| (around(u.pos, *radius), u))
+                            .filter(|(n, u)| enough(*n, u.pos))
+                            .max_by_key(|(n, u)| (*n, u.id))
+                            .map(|(_, u)| (CastTarget::Unit(u.id), None)),
+                        BuffOn::Aura => None,
+                    }
+                }
                 AbilityRules::Deathtouch { permille, targets, .. } => foes
                     .iter()
                     .map(|&i| &intel.seen[i])

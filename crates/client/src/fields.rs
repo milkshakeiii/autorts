@@ -76,6 +76,10 @@ pub fn spec(key: &str) -> Option<Spec> {
         "duration" => num(0.5, 0.5, 300.0, 1),
         "move_percent" | "attack_percent" | "defense_percent" | "attack_speed_percent" | "move_speed_percent" => num(1.0, 0.0, 100.0, 0),
         "percent" => num(1.0, 1.0, 100.0, 0),
+        "damage_percent" => num(5.0, 0.0, 300.0, 0),
+        "attack_range" => num(0.25, 0.0, autorts_sim::data::MOST_RANGE, 2),
+        "melee_defense" | "ranged_defense" | "special_defense" => num(1.0, 0.0, autorts_sim::data::MOST_DEFENSE, 0),
+        "damage_per_mana" => num(0.1, 0.0, 10.0, 1),
         "max_stacks" => int(1.0, 1.0, 20.0),
         "mana_cost" => num(5.0, 0.0, 1000.0, 0),
         "health_cost" => num(1.0, 0.0, 1000.0, 0),
@@ -108,6 +112,7 @@ pub fn choices(key: &str) -> Option<&'static [&'static str]> {
         "stat" => &["damage", "range", "defense", "speed", "sight", "max_mana", "attack_speed_percent"],
         "placement" => &["land", "coast", "water"],
         "on_node" => &["none", "matter", "energy"],
+        "on" => &["self", "ally", "area", "aura"],
         _ => return None,
     })
 }
@@ -138,6 +143,10 @@ pub fn label(key: &str) -> String {
         "attack" => "ATTACK".into(),
         "ability" => "ABILITY".into(),
         "effects" => "ON HIT".into(),
+        "on" => "WHO".into(),
+        "damage_percent" => "DAMAGE (%)".into(),
+        "attack_speed_percent" => "ATTACK SPEED (%)".into(),
+        "move_speed_percent" => "MOVE SPEED (%)".into(),
         "start" => "AT START".into(),
         "max" => "MOST".into(),
         "regen" => "REGEN (/S)".into(),
@@ -319,6 +328,7 @@ pub fn new_attack() -> Value {
 pub fn new_effect(kind: &str) -> Value {
     match kind {
         "poison" => table(&[("kind", s("poison")), ("damage", f(20.0)), ("duration", f(5.0))]),
+        "lifelink" => table(&[("kind", s("lifelink")), ("percent", f(20.0))]),
         "slow" => table(&[("kind", s("slow")), ("move_percent", f(30.0)), ("attack_percent", f(30.0)), ("duration", f(3.0))]),
         _ => table(&[("kind", s("weaken")), ("defense_percent", f(10.0)), ("attack_percent", f(10.0)), ("duration", f(5.0)), ("max_stacks", Value::Integer(3))]),
     }
@@ -485,10 +495,16 @@ pub fn normalize(before: &Value, v: &mut Value, kind: ItemKind, still: bool) {
         if let Some(Value::Array(abs)) = t.get_mut("ability") {
             for ab in abs.iter_mut().filter_map(Value::as_table_mut) {
                 match ab.get("kind").and_then(Value::as_str) {
-                    Some("stim") => {
+                    Some("buff") => normalize_buff(ab),
+                    Some("stim" | "enhanced_attack") => {
                         let hc = get_num(ab, "health_cost").unwrap_or(0.0);
                         if hc >= health {
                             ab.insert("health_cost".into(), f((health - 1.0).max(0.0)));
+                        }
+                        // An enhanced attack adds something.
+                        let plain = get_num(ab, "damage_percent").unwrap_or(0.0) == 0.0 && ab.get("effects").and_then(Value::as_array).is_none_or(|e| e.is_empty());
+                        if plain && ab.get("kind").and_then(Value::as_str) == Some("enhanced_attack") {
+                            ab.insert("damage_percent".into(), f(5.0));
                         }
                     }
                     Some("gather") => normalize_gather(ab),
@@ -529,6 +545,44 @@ fn normalize_gather(ab: &mut Map<String, Value>) {
     }
     if ab.get("sharing").and_then(Value::as_str) != Some("multiples_ok") {
         ab.remove("max_per_node");
+    }
+}
+
+/// A buff has the numbers its kind of target uses, and raises something.
+fn normalize_buff(ab: &mut Map<String, Value>) {
+    let on = ab.get("on").and_then(Value::as_str).unwrap_or("self").to_string();
+    let used = buff_keys(&on);
+    for k in ["mana_cost", "range", "radius", "duration", "cooldown"] {
+        if !used.contains(&k) {
+            ab.remove(k);
+        }
+    }
+    // (An area with no range is around its caster.)
+    let least: &[(&str, f64)] = match on.as_str() {
+        "aura" => &[("radius", 3.0)],
+        "area" => &[("radius", 3.0), ("duration", 10.0), ("cooldown", 1.0)],
+        "ally" => &[("range", 5.0), ("duration", 10.0), ("cooldown", 1.0)],
+        _ => &[("duration", 10.0), ("cooldown", 1.0)],
+    };
+    for (k, v) in least {
+        if get_num(ab, k).unwrap_or(0.0) <= 0.0 {
+            ab.insert(k.to_string(), f(*v));
+        }
+    }
+    if let Some(Value::Table(r)) = ab.get_mut("raises")
+        && r.values().all(|v| num_of(v).unwrap_or(0.0) == 0.0)
+    {
+        r.insert("damage_percent".into(), f(5.0));
+    }
+}
+
+/// The numbers a buff on each kind of target has besides what it raises.
+fn buff_keys(on: &str) -> &'static [&'static str] {
+    match on {
+        "aura" => &["radius"],
+        "area" => &["mana_cost", "range", "radius", "duration", "cooldown"],
+        "ally" => &["mana_cost", "range", "duration", "cooldown"],
+        _ => &["mana_cost", "duration", "cooldown"],
     }
 }
 
@@ -772,15 +826,7 @@ fn attack_rows(out: &mut Vec<Row>, v: &Value, p: &Path, indent: i32, flies: bool
                     out.push(row(indent + 1, label("full_radius"), Field::Number { path: fr, spec: spec("full_radius").unwrap(), value: 0.0 }));
                 }
             }
-            ("effects", Value::Array(a)) => {
-                for (i, e) in a.iter().enumerate() {
-                    let mut ep = path.clone();
-                    ep.push(Seg::Index(i));
-                    let kind = e.get("kind").and_then(Value::as_str).unwrap_or("").to_uppercase();
-                    out.push(row(indent, format!("ON HIT: {kind}"), Field::Header { remove: Some(ep.clone()) }));
-                    plain_rows(out, e, &ep, indent + 1, &[]);
-                }
-            }
+            ("effects", e @ Value::Array(_)) => effect_rows(out, e, &path, indent),
             _ => leaf(out, k, &t[k], &path, indent),
         }
     }
@@ -792,15 +838,41 @@ fn attack_rows(out: &mut Vec<Row>, v: &Value, p: &Path, indent: i32, flies: bool
     }
     let mut ep = p.clone();
     ep.push(key("effects"));
-    for kind in ["poison", "slow", "weaken"] {
+    for kind in ["poison", "slow", "weaken", "lifelink"] {
         out.push(row(indent, "", Field::Button(Act::Push(ep.clone(), new_effect(kind)))));
+    }
+}
+
+/// What an attack puts on what it hits, and a button for each more it could.
+fn effect_rows(out: &mut Vec<Row>, effects: &Value, p: &Path, indent: i32) {
+    for (i, e) in effects.as_array().into_iter().flatten().enumerate() {
+        let mut ep = p.clone();
+        ep.push(Seg::Index(i));
+        let kind = e.get("kind").and_then(Value::as_str).unwrap_or("").to_uppercase();
+        out.push(row(indent, format!("ON HIT: {kind}"), Field::Header { remove: Some(ep.clone()) }));
+        plain_rows(out, e, &ep, indent + 1, &[]);
     }
 }
 
 fn ability_rows(out: &mut Vec<Row>, v: &Value, p: &Path, cx: &Context) {
     let Value::Table(t) = v else { return };
     let kind = t.get("kind").and_then(Value::as_str).unwrap_or("");
-    for k in sorted_keys(t, &["name"]) {
+    // What the data leaves out when it's nothing, so it can be shown and changed.
+    let mut t = t.clone();
+    let on = t.get("on").and_then(Value::as_str).unwrap_or("self").to_string();
+    let missing: &[&str] = match kind {
+        "buff" => buff_keys(&on),
+        "enhanced_attack" => &["mana_cost", "health_cost", "damage_percent"],
+        _ => &[],
+    };
+    for k in missing {
+        t.entry(k.to_string()).or_insert(f(0.0));
+    }
+    if kind == "mana_burn" {
+        t.entry("damage_per_mana").or_insert(f(1.0));
+    }
+    let t = &t;
+    for k in sorted_keys(t, &["name", "on", "raises", "mana_cost", "health_cost", "damage_percent"]) {
         let mut path = p.clone();
         path.push(key(k));
         match (k.as_str(), &t[k]) {
@@ -820,6 +892,21 @@ fn ability_rows(out: &mut Vec<Row>, v: &Value, p: &Path, cx: &Context) {
             }
             // (Its own row, below, whether it's set or not.)
             ("inside", _) => {}
+            ("effects", e) if kind == "enhanced_attack" => effect_rows(out, e, &path, 1),
+            // Every number it could raise.
+            ("raises", r) => {
+                out.push(row(1, "RAISES", Field::Header { remove: None }));
+                for k in ["damage_percent", "attack_speed_percent", "move_speed_percent", "attack_range", "melee_defense", "ranged_defense", "special_defense", "health_regen"] {
+                    let mut rp = path.clone();
+                    rp.push(key(k));
+                    leaf(out, k, r.get(k).unwrap_or(&f(0.0)), &rp, 2);
+                }
+            }
+            // (None: around its caster.)
+            ("range", v) if kind == "buff" && on == "area" => {
+                let spec = opt(spec("range").unwrap());
+                out.push(row(1, label("range"), Field::Number { path, spec, value: num_of(v).unwrap_or(0.0) }));
+            }
             _ => leaf(out, k, &t[k], &path, 1),
         }
         // Several to a node: how many at most (none: no limit).
@@ -827,6 +914,13 @@ fn ability_rows(out: &mut Vec<Row>, v: &Value, p: &Path, cx: &Context) {
             let mut mp = p.clone();
             mp.push(key("max_per_node"));
             out.push(row(1, label("max_per_node"), Field::Number { path: mp, spec: spec("max_per_node").unwrap(), value: 0.0 }));
+        }
+    }
+    if kind == "enhanced_attack" {
+        let mut ep = p.clone();
+        ep.push(key("effects"));
+        for kind in ["poison", "slow", "weaken", "lifelink"] {
+            out.push(row(1, "", Field::Button(Act::Push(ep.clone(), new_effect(kind)))));
         }
     }
     // Gathering inside its side's buildings on nodes, or at the node itself (Henry,

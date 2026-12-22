@@ -342,7 +342,9 @@ pub struct Game {
     /// Each tile's height, for sight.
     pub heights: Vec<u8>,
     /// This tick's hits, which all land together at its end.
-    pub(crate) pending_hits: Vec<(Target, crate::data::AttackType, i64, Vec<crate::combat::EffectRules>)>,
+    pub(crate) pending_hits: Vec<(Target, Target, crate::data::AttackType, i64, Vec<crate::combat::EffectRules>)>,
+    /// What this tick's hits heal those who dealt them (lifelink).
+    pub(crate) pending_heals: Vec<(Target, i64)>,
     /// Resolved casts and strikes for views that opt in.
     pub combat_events: crate::combat_events::CombatEvents,
     /// Projectiles in the air.
@@ -554,6 +556,7 @@ impl Game {
             heights,
             combat_events: Default::default(),
             pending_hits: Vec::new(),
+            pending_heals: Vec::new(),
             shots: Vec::new(),
             beams: Vec::new(),
             start_middles,

@@ -430,6 +430,10 @@ fn clear_research(a: &mut Ability, rid: &str) {
         | Ability::SlowCloud { research, .. }
         | Ability::SpellAttack { research, .. }
         | Ability::Deathtouch { research, .. }
+        | Ability::EnhancedAttack { research, .. }
+        | Ability::Blink { research, .. }
+        | Ability::ManaBurn { research, .. }
+        | Ability::Buff { research, .. }
         | Ability::Transform { research, .. } => research,
     };
     if r.as_deref() == Some(rid) {
@@ -596,8 +600,9 @@ pub fn new_research(f: &mut Faction, building: &str) -> Option<String> {
 }
 
 /// The abilities that can be added from the side panel, as their data kind and
-/// the name shown. Transforms and building are made with wires.
-pub const ABILITY_KINDS: [(&str, &str); 12] = [
+/// the name shown. Transforms and building are made with wires. (Lifelink and a paid attack
+/// are both an enhanced attack, and an aura is a buff: two ways to start on the same thing.)
+pub const ABILITY_KINDS: [(&str, &str); 18] = [
     ("gather", "GATHER"),
     ("detection", "DETECTION"),
     ("invisibility", "INVISIBILITY"),
@@ -610,6 +615,12 @@ pub const ABILITY_KINDS: [(&str, &str); 12] = [
     ("slow_cloud", "SLOW CLOUD"),
     ("spell_attack", "SPELL ATTACK"),
     ("deathtouch", "DEATHTOUCH"),
+    ("lifelink", "LIFELINK"),
+    ("paid_attack", "PAID ATTACK"),
+    ("blink", "BLINK"),
+    ("mana_burn", "MANA BURN"),
+    ("buff", "BUFF"),
+    ("aura", "AURA"),
 ];
 
 /// A new ability of a kind, with numbers taken from the Brood War factions.
@@ -694,6 +705,37 @@ range = 9
 percent = 50
 targets = "ground"
 cooldown = 10"#,
+        "lifelink" => r#"kind = "enhanced_attack"
+name = "Lifelink"
+effects = [{ kind = "lifelink", percent = 30 }]"#,
+        "paid_attack" => r#"kind = "enhanced_attack"
+name = "Paid Attack"
+mana_cost = 5
+damage_percent = 40"#,
+        "blink" => r#"kind = "blink"
+name = "Blink"
+mana_cost = 50
+range = 4
+cooldown = 5"#,
+        "mana_burn" => r#"kind = "mana_burn"
+name = "Mana Burn"
+mana_cost = 50
+range = 5
+amount = 40
+cooldown = 5"#,
+        "buff" => r#"kind = "buff"
+name = "Buff"
+on = "ally"
+raises = { attack_speed_percent = 40 }
+mana_cost = 50
+range = 5
+duration = 10
+cooldown = 1"#,
+        "aura" => r#"kind = "buff"
+name = "Aura"
+on = "aura"
+raises = { damage_percent = 10 }
+radius = 3"#,
         _ => return None,
     };
     toml::from_str(text).ok()

@@ -11,7 +11,7 @@
 //! the developer layer).
 
 use autorts_sim::cards::{self, Card, Rarity, Trait};
-use autorts_sim::data::{Ability, AttackType, Targets, Unit};
+use autorts_sim::data::{Ability, AttackType, BuffOn, Targets, Unit};
 
 use crate::colors;
 use crate::font::{text, text_scaled, text_width};
@@ -107,6 +107,20 @@ pub(crate) const LOCK: Art = &["...#####...", "..##...##..", "..#.....#..", "..#
 pub(crate) const RINGS: Art = &["...#####...", "..#.....#..", ".#..###..#.", "#..#...#..#", "#.#..o..#.#", "#.#.ooo.#.#", "#.#..o..#.#", "#..#...#..#", ".#..###..#.", "..#.....#..", "...#####..."];
 pub(crate) const MAW: Art = &["...........", ".#########.", "###########", "#.#.#.#.#.#", "...........", "...........", "#.#.#.#.#.#", "###########", "###########", ".#########.", "..........."];
 
+/// A drop with a cross in it: a heal from what it hits (lifelink).
+pub(crate) const DRINK: Art = &[".....#.....", "....###....", "....###....", "...##o##...", "..###o###..", ".##ooooo##.", ".####o####.", ".####o####.", ".#########.", "..#######..", "....###...."];
+/// A blade with sparks: an attack that costs something.
+pub(crate) const EDGE: Art = &["........###", ".+.....#o##", "+++...#o##.", ".+...#o##..", "....#o##...", "#..#o##..+.", ".##o##..+++", ".+##.....+.", "++.#.......", "+...#......", "..........."];
+/// Up and over, down on another spot: blink.
+pub(crate) const LEAP: Art = &["...........", "..+###.....", ".+....##...", "+.......#..", "+.......#..", "+.....#####", "+......###.", "+.......#..", "...........", "+++.....###", "..........."];
+/// A drop struck through: mana burnt.
+pub(crate) const BURNT: Art = &[".....#....#", "....#.#..#.", "....#.#.#..", "...#...#...", "..#...#.#..", ".#...#...#.", ".#..#....#.", ".#.#.....#.", "..#.....#..", ".#.#####...", "#.........."];
+/// Buffs: an arrow up, by itself, beside someone, over a patch of ground, and with waves.
+pub(crate) const RAISE_SELF: Art = &[".....#.....", "....###....", "...#####...", "..#######..", ".####o####.", "....#o#....", "....#o#....", "....#o#....", "....#o#....", "....###....", "..........."];
+pub(crate) const RAISE_ALLY: Art = &["........#..", "..++...###.", ".++++.#####", ".++++...#..", "..++....#..", "........#..", ".++++...#..", "++++++.....", "++++++.....", "++++++.....", "..........."];
+pub(crate) const RAISE_AREA: Art = &[".....#.....", "....###....", "...#####...", ".....#.....", ".....#.....", "..##.#.##..", "##...#...##", "#.........#", "##.......##", "..##.#.##..", "..........."];
+pub(crate) const RAISE_AURA: Art = &["..#.....#..", ".#...#...#.", "#...###...#", "#..#####..#", "#....#....#", "#....#....#", "#....#....#", "#....#....#", ".#.......#.", "..#.....#..", "..........."];
+
 /// Draws a symbol with its top-left at a point.
 pub fn symbol(fb: &mut Framebuffer, x: i32, y: i32, art: Art, c: [Index; 3]) {
     for (r, row) in art.iter().enumerate() {
@@ -161,6 +175,18 @@ fn ability_symbol(a: &Ability) -> Art {
         Ability::Lockdown { .. } => LOCK,
         Ability::Emp { .. } => RINGS,
         Ability::Deathtouch { .. } => MAW,
+        Ability::EnhancedAttack { mana_cost, health_cost, effects, .. } => {
+            let drinks = effects.iter().any(|e| matches!(e, autorts_sim::data::Effect::Lifelink { .. }));
+            if drinks && *mana_cost == 0.0 && *health_cost == 0.0 { DRINK } else { EDGE }
+        }
+        Ability::Blink { .. } => LEAP,
+        Ability::ManaBurn { .. } => BURNT,
+        Ability::Buff { on, .. } => match on {
+            BuffOn::Myself => RAISE_SELF,
+            BuffOn::Ally => RAISE_ALLY,
+            BuffOn::Area => RAISE_AREA,
+            BuffOn::Aura => RAISE_AURA,
+        },
         _ => PAW,
     }
 }
@@ -634,7 +660,7 @@ pub(crate) const HEART_COLOURS: [Index; 3] = [palette::HP_LOW, palette::HP_LOW, 
 pub(crate) const DIM: [Index; 3] = [palette::TEXT_DIM, palette::PANEL_LIGHT, palette::WHITE];
 
 /// Every kind of ability a card can have: its symbol, and what it does in a word or two.
-pub(crate) const ABILITY_KINDS: [(Art, &str); 9] = [
+pub(crate) const ABILITY_KINDS: [(Art, &str); 16] = [
     (CHEVRONS, "SPEED UP"),
     (CROSS, "HEAL"),
     (BUBBLE, "SHIELD"),
@@ -644,6 +670,13 @@ pub(crate) const ABILITY_KINDS: [(Art, &str); 9] = [
     (LOCK, "STUN"),
     (RINGS, "DRAIN"),
     (MAW, "FINISH"),
+    (DRINK, "LIFELINK"),
+    (EDGE, "PAID HIT"),
+    (LEAP, "BLINK"),
+    (BURNT, "MANA BURN"),
+    (RAISE_ALLY, "BUFF ONE"),
+    (RAISE_AREA, "BUFF AREA"),
+    (RAISE_AURA, "AURA"),
 ];
 
 #[cfg(test)]

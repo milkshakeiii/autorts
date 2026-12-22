@@ -252,6 +252,52 @@ impl World {
         }
     }
 
+    /// Puts a unit down somewhere else at once, and it stops.
+    pub fn place(&mut self, id: u32, pos: Pos) {
+        let Some(i) = self.index_of(id) else { return };
+        self.release(i);
+        self.units[i].pos = pos;
+    }
+
+    /// Where a unit would land if it went straight to a place no further off than `range`:
+    /// there, or as far toward it as it can go. It lands only where it could walk (or fly)
+    /// to from where it is; where it can't stand there, on the nearest tile it can. None if
+    /// that's no further than a tile.
+    pub fn landing(&self, id: u32, to: Pos, range: i64) -> Option<Pos> {
+        let u = self.unit(id)?;
+        let layer = &self.layers[self.kinds[u.kind].layer];
+        let from = u.pos;
+        let (hx, hy) = from.tile();
+        let home = layer.ground(hx, hy)?;
+        let (w, h) = (layer.w * TILE, layer.h * TILE);
+        let d = from.dist(to);
+        let to = if d > range {
+            Pos::new(from.x + ((to.x - from.x) as i64 * range / d) as i32, from.y + ((to.y - from.y) as i64 * range / d) as i32)
+        } else {
+            to
+        };
+        // (Nothing stands exactly on the line between two tiles.)
+        let to = short_of_lines(from, Pos::new(to.x.clamp(0, w - 1), to.y.clamp(0, h - 1)));
+        let same = |x: i32, y: i32| layer.ground(x, y) == Some(home);
+        let (tx, ty) = to.tile();
+        let spot = if same(tx, ty) {
+            to
+        } else {
+            let r = (range / TILE as i64) as i32 + 1;
+            let middle = Pos::new(w / 2, h / 2);
+            (hy - r..=hy + r)
+                .flat_map(|y| (hx - r..=hx + r).map(move |x| (x, y)))
+                .filter(|&(x, y)| same(x, y))
+                .map(|(x, y)| (Pos::tile_center(x, y), x, y))
+                .filter(|(p, _, _)| p.dist2(from) <= range * range)
+                // (Of several as near, the least far for it, then the nearest the middle of
+                // the map: nothing by the compass.)
+                .min_by_key(|&(p, x, y)| (p.dist2(to), p.dist2(from), p.dist2(middle), y, x))?
+                .0
+        };
+        (spot.dist(from) >= TILE as i64).then_some(spot)
+    }
+
     /// Takes a unit off the map.
     pub fn despawn(&mut self, id: u32) {
         if let Some(i) = self.index_of(id) {

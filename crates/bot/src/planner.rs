@@ -68,8 +68,9 @@ struct Facts<'a> {
     /// Building kinds a side starts with.
     owned: BTreeSet<usize>,
     /// Whether a unit that only fights in another form (one that has to dig
-    /// in or set up to strike) is one to make. (From bot v4. The earlier bots
-    /// never made one.)
+    /// in or set up to strike) is one to make, and one that another unit turns
+    /// into for a price (`made_from`). (From bot v4. The earlier bots never
+    /// made either.)
     forms: bool,
 }
 
@@ -141,6 +142,11 @@ impl Facts<'_> {
         crate::tactics::forms(g, kind).into_iter().filter(|&f| !g.combat_kinds[f].attacks.is_empty()).max_by_key(|&f| (power(f), std::cmp::Reverse(f)))
     }
 
+    /// The unit this one has to be made as first, if nothing trains it.
+    fn made_from(&self, kind: usize) -> Option<usize> {
+        if self.forms { made_from(self.g, kind) } else { None }
+    }
+
     fn candidate(&self, kind: usize) -> Option<Candidate> {
         let g = self.g;
         let u = &g.units[kind];
@@ -148,13 +154,19 @@ impl Facts<'_> {
             return None;
         }
         let ck = &g.combat_kinds[self.arms(kind)?];
-        let producer = self.producer(kind)?;
-        let tech = self.unit_tech(kind, producer, &self.owned);
+        // (What another turns into needs what that one needs as well, and has cost both.)
+        let first = self.made_from(kind);
+        let producer = self.producer(first.unwrap_or(kind))?;
+        let mut tech = self.unit_tech(first.unwrap_or(kind), producer, &self.owned);
+        if first.is_some() {
+            let have = self.owned.iter().chain(&tech).copied().collect();
+            tech.extend(self.needs(&u.requires, &have));
+        }
         let tech_cost = self.cost_of(&tech);
         let reach = ck.attacks.iter().map(|a| a.range).max().unwrap_or(0);
         // Melee: only the front of a crowd gets to fight.
         let power = kind_power(g, kind) as f64 * if reach < 3 * TILE as i64 / 2 { 0.7 } else { 1.0 };
-        let cost = total(u.cost).max(1) as f64;
+        let cost = (total(u.cost) + first.map_or(0, |k| total(g.units[k].cost))).max(1) as f64;
         let supply = (u.supply2 as f64 / 2.0).max(0.5);
         let score = (power / cost) * (power / supply) / (1.0 + tech_cost as f64 / 1000.0);
         Some(Candidate {
@@ -163,7 +175,7 @@ impl Facts<'_> {
             tech_cost,
             score,
             hits_air: ck.attacks.iter().any(|a| a.targets != Targets::Ground),
-            uses_energy: u.cost.energy > 0 || tech.iter().any(|&b| g.building_kinds[b].cost.energy > 0),
+            uses_energy: u.cost.energy > 0 || first.is_some_and(|k| g.units[k].cost.energy > 0) || tech.iter().any(|&b| g.building_kinds[b].cost.energy > 0),
             tech,
         })
     }
@@ -402,6 +414,7 @@ fn plan_with(g: &Game, faction: usize, style: Style, forms: bool) -> Plan {
         fast_workers: if fast { 16 } else { 0 },
         steps,
         army,
+        changes: Vec::new(),
         support,
         adapt: true,
         research: true,
@@ -417,7 +430,8 @@ fn plan_with(g: &Game, faction: usize, style: Style, forms: bool) -> Plan {
 /// chosen as the match goes: see `build::v4`), so the steps go, and with them
 /// the two buildings that shoot it put up early whoever the enemy was. Every
 /// unit that casts and doesn't fight goes with the army, not just a healer.
-/// And a unit that only fights in another form is one to make like any other.
+/// And a unit that only fights in another form is one to make like any other, as is one
+/// that another turns into.
 pub fn plan4(g: &Game, faction: usize) -> Plan {
     let mut plan = plan_with(g, faction, Style::Full, true);
     plan.steps.clear();
@@ -431,6 +445,7 @@ pub fn plan4(g: &Game, faction: usize) -> Plan {
             plan.support.push((u, 12));
         }
     }
+    (plan.army, plan.changes) = split_changes(g, std::mem::take(&mut plan.army));
     plan
 }
 
@@ -439,12 +454,50 @@ pub fn improves(g: &Game, unit: usize, research: &str) -> bool {
     g.combat_kinds[unit].research.iter().any(|r| r.0 == research) || g.combat_kinds[unit].abilities.iter().any(|a| a.research.as_deref() == Some(research))
 }
 
-/// What a unit is worth in resources. A form a unit switches to for free is worth
-/// what the unit is; something that can't be bought is priced by its strength.
+/// The unit that turns into this one for a price, if that's how it's made: nothing trains
+/// it, it doesn't turn back, and no research has to come first. (Bot v4 leaves what does
+/// need one, the Lurker, alone.)
+pub fn made_from(g: &Game, kind: usize) -> Option<usize> {
+    changed_from(g, kind).filter(|c| !c.1).map(|c| c.0)
+}
+
+/// That, and whether it takes a research.
+fn changed_from(g: &Game, kind: usize) -> Option<(usize, bool)> {
+    let faction = g.units[kind].faction;
+    let turns = |a: usize, b: usize| g.combat_kinds[a].abilities.iter().find(|x| matches!(&x.rules, AbilityRules::Transform { into } if into.contains(&b)));
+    if total(g.units[kind].cost) == 0 {
+        return None;
+    }
+    let (from, a) = (0..g.units.len()).filter(|&k| k != kind && g.units[k].faction == faction).find_map(|k| turns(k, kind).map(|a| (k, a)))?;
+    let trained = (0..g.building_kinds.len()).any(|b| g.building_kinds[b].trains.contains(&kind));
+    (!trained && turns(kind, from).is_none()).then(|| (from, a.research.is_some()))
+}
+
+/// An army's units and shares as they're to be trained: the share of one that another turns
+/// into goes to that one, and is written down beside it as (from, into, share).
+pub fn split_changes(g: &Game, army: Vec<(usize, u32)>) -> (Vec<(usize, u32)>, Vec<(usize, usize, u32)>) {
+    let mut trained: Vec<(usize, u32)> = Vec::new();
+    let mut changes = Vec::new();
+    for (kind, share) in army {
+        let first = made_from(g, kind);
+        if let Some(from) = first {
+            changes.push((from, kind, share));
+        }
+        let kind = first.unwrap_or(kind);
+        match trained.iter_mut().find(|t| t.0 == kind) {
+            Some(t) => t.1 += share,
+            None => trained.push((kind, share)),
+        }
+    }
+    (trained, changes)
+}
+
+/// What a unit is worth in resources: with what it was before, for one that another turned
+/// into. A form a unit switches to for free is worth what the unit is; something that can't be bought is priced by its strength.
 pub fn worth(g: &Game, kind: usize) -> u32 {
     let own = total(g.units[kind].cost);
     if own > 0 {
-        return own;
+        return own + changed_from(g, kind).map_or(0, |(from, _)| total(g.units[from].cost));
     }
     let from = (0..g.units.len())
         .filter(|&k| total(g.units[k].cost) > 0 && g.combat_kinds[k].abilities.iter().any(|a| matches!(&a.rules, AbilityRules::Transform { into } if into.contains(&kind))))

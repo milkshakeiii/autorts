@@ -33,7 +33,8 @@
 //! family or the whole deck, once it's been researched in the match.
 
 use std::cell::Cell;
-use std::sync::OnceLock;
+use std::collections::BTreeMap;
+use std::sync::{Mutex, OnceLock};
 
 use serde::Deserialize;
 
@@ -256,6 +257,14 @@ pub struct Creature {
     /// and landing could be one. So it never climbs.
     #[serde(default)]
     pub earthbound: bool,
+    /// Another creature it's a second form of, by its sprite: each can turn into the other,
+    /// whatever their palettes (Henry, 2026-12-20: "must be same palette or sprite-linked like
+    /// robots and beetle flying forms").
+    #[serde(default)]
+    pub form_of: Option<String>,
+    /// Nothing trains it: it's only dealt for a place another card turns into.
+    #[serde(default)]
+    pub only_form: bool,
     /// How its range and speed grow with its card.
     #[serde(default)]
     pub grows: Grows,
@@ -566,9 +575,10 @@ pub struct SocketSetup {
     pub groups: Vec<Group>,
 }
 
-/// The picks trained, or researched, at one building.
+/// The picks trained, or researched, at one building, or that others turn into.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
+    /// For what others turn into, the building that trains those.
     pub at: String,
     /// They're research cards.
     pub research: bool,
@@ -576,6 +586,9 @@ pub struct Group {
     pub needs: Option<String>,
     /// By their places in `DRAFT`.
     pub picks: Vec<usize>,
+    /// Nothing trains these: each is what the pick in the same place here turns into. Empty
+    /// for the rest.
+    pub from: Vec<usize>,
 }
 
 impl Group {
@@ -598,6 +611,17 @@ impl SocketSetup {
     /// Whether a pick is a research card.
     pub fn is_research(&self, pick: usize) -> bool {
         self.group(pick).research
+    }
+
+    /// The pick that turns into this one, if this one is a form.
+    pub fn changes_from(&self, pick: usize) -> Option<usize> {
+        let g = self.group(pick);
+        g.picks.iter().position(|&p| p == pick).and_then(|i| g.from.get(i)).copied()
+    }
+
+    /// The pick this one turns into, if it turns into one.
+    pub fn changes_into(&self, pick: usize) -> Option<usize> {
+        self.groups.iter().find_map(|g| g.from.iter().position(|&p| p == pick).map(|i| g.picks[i]))
     }
 
     /// The building that opens the units of a rarity, which a research card of that rarity
@@ -626,12 +650,16 @@ impl SocketSetup {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct WrittenGroup {
-            at: String,
+            /// Left out where there's a `from`.
+            at: Option<String>,
             #[serde(default)]
             research: bool,
             needs: Option<String>,
             /// From 1.
             picks: Vec<usize>,
+            /// From 1 as well.
+            #[serde(default)]
+            from: Vec<usize>,
         }
         let file: File = toml::from_str(setups).map_err(|e| e.to_string())?;
         let mut out = Vec::new();
@@ -654,7 +682,24 @@ impl SocketSetup {
             }
             let text = toml::to_string(&t).map_err(|e| e.to_string())?;
             let mut base = crate::teams::from_outline(&text, levers(), &rules()).map_err(|e| format!("{}: {e}", w.id))?.0;
-            let groups: Vec<Group> = w.group.into_iter().map(|g| Group { at: g.at, research: g.research, needs: g.needs, picks: g.picks.into_iter().map(|p| p - 1).collect() }).collect();
+            // (What others turn into goes with the building that trains those.)
+            let trainers: Vec<(String, Vec<usize>)> = w.group.iter().filter_map(|g| g.at.clone().map(|at| (at, g.picks.clone()))).collect();
+            let mut groups: Vec<Group> = Vec::new();
+            for g in w.group {
+                let at = match (g.at, g.from.first()) {
+                    (Some(at), None) => at,
+                    (None, Some(first)) if g.from.len() == g.picks.len() && g.needs.is_some() => {
+                        let at = trainers.iter().find(|t| t.1.contains(first)).map(|t| t.0.clone());
+                        at.filter(|a| g.from.iter().all(|p| trainers.iter().any(|t| t.0 == *a && t.1.contains(p)))).ok_or_else(|| format!("{}: one building has to train picks {:?}", w.id, g.from))?
+                    }
+                    _ => return Err(format!("{}: a group is either at a building, or from as many picks as it has with what it needs", w.id)),
+                };
+                if g.from.iter().zip(&g.picks).any(|(from, into)| from <= into) {
+                    return Err(format!("{}: what a card turns into is picked before it", w.id));
+                }
+                let place = |ps: Vec<usize>| ps.into_iter().map(|p| p - 1).collect();
+                groups.push(Group { at, research: g.research, needs: g.needs, picks: place(g.picks), from: place(g.from) });
+            }
             size_rooms(&mut base, &groups);
             out.push(SocketSetup { id: w.id, name: w.name, base, groups });
         }
@@ -1011,21 +1056,106 @@ impl Cards {
         Err(format!("{name}: its supply and cost don't settle"))
     }
 
+    /// Whether two creatures are two forms of one.
+    pub fn linked(&self, a: &str, b: &str) -> bool {
+        let of = |x: &str, y: &str| self.creature(x).and_then(|c| c.form_of.as_deref()) == Some(y);
+        of(a, b) || of(b, a)
+    }
+
+    /// Whether a card can turn into another: one of the same palette, or its creature's
+    /// other form (Henry's rule), and by *Claude's*, never the same creature, never a smaller
+    /// one, not from the air to the ground (it could be over a cliff), and never one that
+    /// costs less of either resource or is trained as fast, as the change costs and takes the
+    /// difference.
+    pub fn turns_into(&self, from: &Card, to: &Card) -> bool {
+        let (Some(a), Some(b)) = (self.creature(&from.creature), self.creature(&to.creature)) else { return false };
+        if a.sprite == b.sprite || a.only_form || !(from.palette == to.palette || self.linked(&a.sprite, &b.sprite)) || a.size > b.size || (a.flies && !b.flies) {
+            return false;
+        }
+        let (Some((a, a_time)), Some((b, b_time))) = (self.cost(from), self.cost(to)) else { return false };
+        a.matter < b.matter && a.energy <= b.energy && a_time < b_time
+    }
+
+    /// What a card's unit costs and how long it takes to train. Each is worked out once: a
+    /// place that others turn into asks for a hundred of them.
+    fn cost(&self, card: &Card) -> Option<(Cost, f64)> {
+        static KNOWN: Mutex<BTreeMap<Card, Option<(Cost, f64)>>> = Mutex::new(BTreeMap::new());
+        if let Some(known) = KNOWN.lock().unwrap().get(card) {
+            return *known;
+        }
+        let made = self.unit(card).ok().map(|u| (u.cost, u.build_time));
+        KNOWN.lock().unwrap().insert(card.clone(), made);
+        made
+    }
+
+    /// The cards of a rarity that can turn into one, but for those in `taken`.
+    fn changers(&self, to: &Card, rarity: Rarity, taken: &[Card]) -> Vec<Card> {
+        let mut out = Vec::new();
+        for c in &self.creatures {
+            for p in self.palettes.iter().filter(|p| p.id == to.palette || self.linked(&c.sprite, &to.creature)) {
+                let card = Card::new(&c.sprite, &p.id, rarity);
+                if self.goes(c, p, rarity) && !taken.contains(&card) && self.turns_into(&card, to) {
+                    out.push(card);
+                }
+            }
+        }
+        out
+    }
+
+    /// `n` cards of a rarity to choose from for a place that cards of another turn into: as
+    /// `offer`'s, with the creatures that are only forms among them, and each with enough
+    /// cards that can turn into it to choose from next.
+    pub fn offer_into(&self, rng: &mut Rng, rarity: Rarity, from: Rarity, n: usize, taken: &[Card]) -> Vec<Card> {
+        let enough = |card: &Card| {
+            let mut kinds: Vec<String> = self.changers(card, from, taken).into_iter().map(|c| c.creature).collect();
+            kinds.dedup();
+            kinds.len() >= n
+        };
+        self.deal(rng, rarity, n, taken, &self.creatures.iter().collect::<Vec<_>>(), enough)
+    }
+
+    /// `n` cards of a rarity that can turn into a card, each a different creature: its other
+    /// form always one of them, if it has one that can.
+    pub fn offer_from(&self, rng: &mut Rng, to: &Card, rarity: Rarity, n: usize, taken: &[Card]) -> Vec<Card> {
+        let mut can = self.changers(to, rarity, taken);
+        let mut out: Vec<Card> = Vec::new();
+        let forms: Vec<Card> = can.iter().filter(|c| self.linked(&c.creature, &to.creature)).cloned().collect();
+        if !forms.is_empty() {
+            out.push(forms[rng.below(forms.len() as u64) as usize].clone());
+        }
+        can.retain(|c| !self.linked(&c.creature, &to.creature));
+        while out.len() < n && !can.is_empty() {
+            let c = can.swap_remove(rng.below(can.len() as u64) as usize);
+            if !out.iter().any(|o| o.creature == c.creature) {
+                out.push(c);
+            }
+        }
+        // (So the other form isn't always the first.)
+        for i in (1..out.len()).rev() {
+            out.swap(i, rng.below(i as u64 + 1) as usize);
+        }
+        out
+    }
+
     /// `n` cards of a rarity to choose from, each a different creature, none of them in
     /// `taken`.
     pub fn offer(&self, rng: &mut Rng, rarity: Rarity, n: usize, taken: &[Card]) -> Vec<Card> {
+        self.deal(rng, rarity, n, taken, &self.creatures.iter().filter(|c| !c.only_form).collect::<Vec<_>>(), |_| true)
+    }
+
+    fn deal(&self, rng: &mut Rng, rarity: Rarity, n: usize, taken: &[Card], creatures: &[&Creature], fits: impl Fn(&Card) -> bool) -> Vec<Card> {
         let mut out: Vec<Card> = Vec::new();
         for _ in 0..1000 {
             if out.len() >= n {
                 break;
             }
-            let c = &self.creatures[rng.below(self.creatures.len() as u64) as usize];
+            let c = creatures[rng.below(creatures.len() as u64) as usize];
             let p = &self.palettes[rng.below(self.palettes.len() as u64) as usize];
             if !self.goes(c, p, rarity) {
                 continue;
             }
             let card = Card::new(&c.sprite, &p.id, rarity);
-            if !taken.contains(&card) && !out.iter().any(|o| o.creature == card.creature) {
+            if !taken.contains(&card) && !out.iter().any(|o| o.creature == card.creature) && fits(&card) {
                 out.push(card);
             }
         }
@@ -1104,8 +1234,9 @@ impl Deck {
         Deck::chance(seed, Some(setup))
     }
 
-    /// (The setup is drawn after twelve units, and research cards in place of some of them
-    /// after that, so a seed's units are the same on every setup.)
+    /// (The setup is drawn after twelve units, and in place of some of them, after that, its
+    /// research cards, or what its cards turn into and from: so the rest of a seed's units
+    /// are the same on every setup.)
     fn chance(seed: u64, setup: Option<usize>) -> Deck {
         let mut rng = Rng::new(seed);
         let worker = workers()[rng.below(workers().len() as u64) as usize].id.clone();
@@ -1117,9 +1248,11 @@ impl Deck {
         }
         let drawn = rng.below(setups().len() as u64) as usize;
         let mut deck = Deck { setup: setup.unwrap_or(drawn), worker, ..Deck::default() };
-        for unit in units {
-            if setups()[deck.setup].is_research(deck.cards.len()) {
-                let offers = deck.offers(&mut rng);
+        for (k, unit) in units.iter().cloned().enumerate() {
+            let s = &setups()[deck.setup];
+            if s.is_research(k) || s.changes_from(k).is_some() || s.changes_into(k).is_some() {
+                // (None of the units still to come, either.)
+                let offers = deck.offers_but(&mut rng, &units[k..]);
                 let pick = rng.below(offers.len().max(1) as u64) as usize;
                 deck.cards.extend(offers.into_iter().nth(pick));
             } else {
@@ -1136,19 +1269,31 @@ impl Deck {
 
     /// The cards its next pick is chosen from: none once it's whole.
     pub fn offers(&self, rng: &mut Rng) -> Vec<Pick> {
+        self.offers_but(rng, &[])
+    }
+
+    fn offers_but(&self, rng: &mut Rng, but: &[Card]) -> Vec<Pick> {
         let k = self.cards.len();
         let (Some(&rarity), Some(setup)) = (DRAFT.get(k), setups().get(self.setup)) else { return Vec::new() };
         let units: Vec<Card> = self.units().cloned().collect();
         if setup.is_research(k) {
-            offer_research(rng, rarity, OFFERED, &units).into_iter().map(Pick::Research).collect()
-        } else {
-            cards().offer(rng, rarity, OFFERED, &units).into_iter().map(Pick::Unit).collect()
+            return offer_research(rng, rarity, OFFERED, &units).into_iter().map(Pick::Research).collect();
         }
+        let taken = [&units[..], but].concat();
+        let into = setup.changes_into(k).and_then(|p| self.cards.get(p)).and_then(Pick::unit);
+        let cards = match (setup.changes_from(k), into) {
+            (Some(from), _) => cards().offer_into(rng, rarity, DRAFT[from], OFFERED, &taken),
+            (_, Some(into)) => cards().offer_from(rng, into, rarity, OFFERED, &taken),
+            _ => cards().offer(rng, rarity, OFFERED, &taken),
+        };
+        cards.into_iter().map(Pick::Unit).collect()
     }
 }
 
 /// A deck's team: its setup's buildings with the chosen worker and the cards' units, each
-/// trained where the setup puts its pick, and its research cards' research.
+/// trained where the setup puts its pick, and its research cards' research. What another card
+/// turns into isn't trained: the change costs what it costs more than that card, and takes
+/// as much longer.
 pub fn faction(deck: &Deck) -> Result<Faction, String> {
     let setup = setups().get(deck.setup).ok_or_else(|| format!("no setup {}", deck.setup))?;
     if deck.cards.len() > DRAFT.len() {
@@ -1175,8 +1320,23 @@ pub fn faction(deck: &Deck) -> Result<Faction, String> {
         u.requires.extend(setup.group(pick).needs.clone());
         f.units.push(u);
     }
+    for (pick, card) in deck.cards.iter().enumerate() {
+        let (Some(from), Some(into)) = (setup.changes_from(pick).and_then(|p| deck.cards.get(p)).and_then(Pick::unit), card.unit()) else { continue };
+        if !cards().turns_into(from, into) {
+            return Err(format!("{} can't turn into {}", cards().name(from), cards().name(into)));
+        }
+        let (from, into) = (from.id(), into.id());
+        let at = |id: &str| f.units.iter().position(|u| u.id == id).expect("it's just been added");
+        let (a, b) = (at(&from), at(&into));
+        let (cost, time) = (f.units[a].cost, f.units[a].build_time);
+        let name = format!("Become {}", f.units[b].name);
+        let u = &mut f.units[b];
+        u.cost = Cost { matter: u.cost.matter - cost.matter, energy: u.cost.energy - cost.energy };
+        u.build_time -= time;
+        f.units[a].abilities.push(Ability::Transform { name, into: vec![into], cooldown: 0.0, research: None });
+    }
     // (In the board's order, so a building that trains every rarity lists the commons first.)
-    for g in &setup.groups {
+    for g in setup.groups.iter().filter(|g| g.from.is_empty()) {
         let b = f.buildings.iter_mut().find(|b| b.id == g.at).ok_or_else(|| format!("no building {}", g.at))?;
         for card in g.picks.iter().filter_map(|&k| deck.cards.get(k)) {
             match card {
@@ -1487,6 +1647,14 @@ mod tests {
                     continue;
                 }
                 assert_eq!(tree.building_depth(g.opened_by()), cards().depth(r), "{}, pick {}", s.id, pick + 1);
+                if let Some(from) = s.changes_from(pick) {
+                    // (Trained a step up, and picked right after what it turns into.)
+                    assert_eq!(cards().depth(DRAFT[from]) + 1, cards().depth(r), "{}, pick {}", s.id, pick + 1);
+                    assert_eq!((from, s.changes_into(from)), (pick + 1, Some(pick)), "{}, pick {}", s.id, pick + 1);
+                    assert_eq!(&s.group(from).at, &g.at);
+                    assert!(s.changes_from(from).is_none());
+                    continue;
+                }
                 assert!(g.needs.is_none() || tree.building_depth(&g.at) == 0, "{}, pick {}", s.id, pick + 1);
             }
             let hall = s.building("hall").unwrap().cost.matter as i64;
@@ -1572,8 +1740,76 @@ mod tests {
             assert_eq!(Deck::drafted_on(setup, seed), deck);
             // (The same units whatever the setup.)
             let other = Deck::drafted_on(0, seed);
-            assert!(deck.cards.iter().zip(&other.cards).all(|(a, b)| a == b || a.unit().is_none()));
+            let s = &setups()[setup];
+            let changes = |k: usize| s.changes_from(k).is_some() || s.changes_into(k).is_some();
+            assert!(deck.cards.iter().zip(&other.cards).enumerate().all(|(k, (a, b))| a == b || a.unit().is_none() || changes(k)));
         }
+    }
+
+    /// Which cards turn into which: Henry's rule, a palette's or a creature's two forms, and
+    /// what's left out.
+    #[test]
+    fn a_card_turns_into_its_palettes_or_its_other_form() {
+        use Rarity::*;
+        let c = |creature: &str, palette: &str, r| Card::new(creature, palette, r);
+        let turns = |a: &Card, b: &Card| cards().turns_into(a, b);
+        assert!(turns(&c("toad", "fiery", Common), &c("raptor", "fiery", Uncommon)), "of one palette");
+        assert!(!turns(&c("toad", "fiery", Common), &c("raptor", "frost", Uncommon)), "of two");
+        assert!(turns(&c("beetle1", "fiery", Common), &c("beetle1_air", "frost", Uncommon)), "two forms of one, of two palettes");
+        assert!(turns(&c("robot2", "wild", Uncommon), &c("robot2_buggy", "iron", Rare)));
+        assert!(turns(&c("robot2_buggy", "wild", Common), &c("robot2", "iron", Uncommon)), "either way");
+        assert!(!turns(&c("toad", "fiery", Common), &c("toad", "fiery", Uncommon)), "not itself");
+        assert!(!turns(&c("raptor", "fiery", Common), &c("toad", "fiery", Uncommon)), "nothing shrinks");
+        assert!(turns(&c("toad", "swift", Common), &c("treefrog_air", "swift", Uncommon)), "up into the air");
+        assert!(!turns(&c("treefrog_air", "swift", Common), &c("raptor", "swift", Uncommon)), "and not down");
+        assert!(!turns(&c("beetle1_air", "wild", Common), &c("pterosaur_air", "wild", Uncommon)), "a card nothing trains isn't one to start from");
+        for (from, to) in [(Common, Uncommon), (Uncommon, Rare)] {
+            for card in cards().all().iter().filter(|c| c.rarity == to).step_by(7) {
+                for by in cards().changers(card, from, &[]) {
+                    let (a, b) = (cards().unit(&by).unwrap().cost, cards().unit(card).unwrap().cost);
+                    assert!(a.matter < b.matter && a.energy <= b.energy, "{} to {}", by.id(), card.id());
+                }
+            }
+        }
+    }
+
+    fn changers() -> usize {
+        setups().iter().position(|s| s.id == "changers").unwrap()
+    }
+
+    /// On Changers, what a card turns into is dealt first, then three that can turn into it,
+    /// its other form among them if it has one; and in the team the change costs and takes
+    /// the difference, so that the two together come to what the card would.
+    #[test]
+    fn a_change_costs_the_difference() {
+        let s = &setups()[changers()];
+        let mut flying = 0;
+        for seed in 1..=40 {
+            let deck = Deck::drafted_on(changers(), seed);
+            let f = faction(&deck).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+            let unit = |c: &Pick| f.units.iter().find(|u| u.id == c.id()).unwrap();
+            for (pick, into) in deck.cards.iter().enumerate() {
+                let trained = f.buildings.iter().any(|b| b.trains.contains(&into.id()));
+                assert_eq!(trained, s.changes_from(pick).is_none(), "seed {seed}: {}", into.name());
+                let Some(k) = s.changes_from(pick) else { continue };
+                let (from, u) = (unit(&deck.cards[k]), unit(into));
+                let whole = cards().unit(into.unit().unwrap()).unwrap();
+                assert_eq!((from.cost.matter + u.cost.matter, from.cost.energy + u.cost.energy), (whole.cost.matter, whole.cost.energy), "seed {seed}: {}", u.name);
+                assert_eq!(from.build_time + u.build_time, whole.build_time, "seed {seed}: {}", u.name);
+                // (8 seconds, unless one of them is Ready.)
+                assert!(u.build_time == 8.0 || u.build_time > 0.0 && [&deck.cards[k], into].iter().any(|c| c.unit().unwrap().palette == "ready"), "seed {seed}: {} in {}", u.name, u.build_time);
+                assert_eq!((&u.requires, u.supply), (&s.group(pick).needs.clone().into_iter().collect(), whole.supply));
+                assert!(from.abilities.iter().any(|a| matches!(a, Ability::Transform { into, .. } if *into == [u.id.clone()])), "seed {seed}: {}", from.name);
+                flying += cards().creature(&into.unit().unwrap().creature).unwrap().only_form as usize;
+                // Every one offered can: three of them, the other form with them.
+                let begun = Deck { cards: deck.cards[..k].to_vec(), ..deck.clone() };
+                let offers = begun.offers(&mut Rng::new(seed));
+                assert_eq!(offers.len(), OFFERED, "seed {seed}: {}", u.name);
+                assert!(offers.iter().all(|o| cards().turns_into(o.unit().unwrap(), into.unit().unwrap())));
+            }
+        }
+        assert!(flying > 10, "the flying forms are dealt: {flying} of 160");
+        assert!(Deck::drafted_on(0, 3).cards.iter().all(|c| !cards().creature(&c.unit().unwrap().creature).unwrap().only_form));
     }
 
     fn workshops() -> usize {

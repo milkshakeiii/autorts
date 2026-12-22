@@ -818,6 +818,7 @@ fn replays(files: &[String]) -> ExitCode {
                 Command::Train { .. } => "train",
                 Command::Research { .. } => "research",
                 Command::Upgrade { .. } => "upgrade",
+                Command::Change { .. } => "change",
                 Command::Job { .. } => "job",
                 Command::Scout { .. } => "scout",
                 Command::Automate { .. } => "automate",

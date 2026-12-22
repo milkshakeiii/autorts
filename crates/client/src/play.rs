@@ -77,6 +77,9 @@ const DOUBLE: u64 = 8;
 const MAKEUP_W: i32 = 140;
 const MAKEUP_ROWS: i32 = 7;
 
+/// A unit is out of the enemy's way to change into another with none this near.
+const CHANGE_CLEAR: i64 = 12 * 32 * SUB as i64;
+
 /// What a button does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -88,6 +91,9 @@ pub enum Action {
     Research(String),
     /// Upgrade the selected building into this kind.
     Upgrade(usize),
+    /// Turn a unit into this kind: one of the selected ones, or with the building selected
+    /// that it needs, any of the player's.
+    Change(usize),
     /// Switch the selected workers to gathering this.
     Job(Resource),
     /// Turn the selected units into scouts: they go and look at the enemy's base.
@@ -884,6 +890,32 @@ impl Play {
         }
     }
 
+    /// The player's units that turn into a kind for a price, whether they could now or not:
+    /// among the selected, or with buildings selected, all of them.
+    fn changers(&self, into: usize) -> Vec<u32> {
+        let g = &self.game;
+        let turns = |id: &u32| g.world.unit(*id).is_some_and(|u| g.paid_forms(u.kind).contains(&into));
+        match &self.selection {
+            Selection::Units(_) => self.own_selected().into_iter().filter(turns).collect(),
+            _ => g.world.units.iter().filter(|u| u.owner == self.me).map(|u| u.id).filter(turns).collect(),
+        }
+    }
+
+    /// The button that turns one of the player's units into another kind.
+    fn change_button(&self, from: usize, into: usize) -> Button {
+        let g = &self.game;
+        let checks: Vec<Result<(), Refusal>> = self.changers(into).iter().map(|&id| g.check_transform(id, into)).collect();
+        let (name, first) = (g.world.kinds[into].name.to_uppercase(), g.world.kinds[from].name.to_uppercase());
+        let blocked = if checks.is_empty() {
+            Some(format!("NEEDS {first}"))
+        } else if checks.iter().any(|c| c.is_ok()) {
+            None
+        } else {
+            checks.iter().find_map(|c| c.clone().err()).map(|r| refusal_text(&r))
+        };
+        Button { label: label(&name), key: ' ', action: Action::Change(into), blocked, tip: format!("{name}: {}, FROM {first}", cost_text(g.units[into].cost)) }
+    }
+
     /// The tactical layer that runs the player's units.
     fn tactics(&self) -> Option<&autorts_bot::tactics::Tactics> {
         self.bots.get(self.me as usize - 1).and_then(|b| b.tactics.as_ref())
@@ -974,6 +1006,18 @@ impl Play {
                         let blocked = if ok.is_some() { None } else { checks.iter().find_map(|c| c.clone().err()).map(|e| refusal_text(&e)) };
                         out.push(Button { label: label(&r.name), key: ' ', action, blocked, tip });
                     }
+                    // What this building is needed for others to turn into: any of the
+                    // player's units that can, as the tactical layer moves them all.
+                    let fi = g.player(self.me).faction;
+                    for from in (0..g.units.len()).filter(|&k| g.units[k].faction == fi) {
+                        for into in g.paid_forms(from) {
+                            let action = Action::Change(into);
+                            if !seen.contains(&action) && g.units[into].requires.iter().any(|r| k.counts_as.contains(r)) {
+                                seen.push(action);
+                                out.push(self.change_button(from, into));
+                            }
+                        }
+                    }
                     // Upgrades (Henry, 2026-12-07): it becomes the new building,
                     // keeping what it could make.
                     for &t in &k.upgrades {
@@ -1006,7 +1050,11 @@ impl Play {
             Selection::Units(_) => {
                 let own = self.own_selected();
                 if self.manual && !own.is_empty() {
+                    // (With what they turn into among their abilities.)
                     out.extend(self.order_buttons(&own));
+                } else {
+                    let kinds: std::collections::BTreeSet<usize> = own.iter().filter_map(|&id| g.world.unit(id)).map(|u| u.kind).collect();
+                    out.extend(kinds.into_iter().flat_map(|k| g.paid_forms(k).into_iter().map(move |into| (k, into))).map(|(k, into)| self.change_button(k, into)));
                 }
                 let workers = self.workers_selected();
                 if !workers.is_empty() {
@@ -1239,6 +1287,24 @@ impl Play {
                     && let Err(r) = self.order(Command::Upgrade { building: b, into: *t })
                 {
                     self.refused(r);
+                }
+            }
+            Action::Change(into) => {
+                // One that isn't by an enemy if there is one, the nearest to a building of the
+                // player's: it stands still while it changes.
+                let g = &self.game;
+                let from_home = |at: Pos| g.buildings.iter().filter(|b| b.owner == self.me).map(|b| g.building_center(b).dist(at)).min().unwrap_or(i64::MAX);
+                let by_enemy = |at: Pos| g.world.units.iter().any(|u| u.owner != self.me && u.pos.dist(at) < CHANGE_CLEAR && g.can_see(self.me, Target::Unit(u.id)));
+                let all = self.changers(*into);
+                let able = all.iter().copied().filter(|&id| g.check_transform(id, *into).is_ok());
+                let best = able.filter_map(|id| g.world.unit(id)).min_by_key(|u| (by_enemy(u.pos), from_home(u.pos), u.id)).map(|u| u.id);
+                match best.or(all.first().copied()) {
+                    Some(unit) => {
+                        if let Err(r) = self.order(Command::Change { unit, into: *into }) {
+                            self.refused(r);
+                        }
+                    }
+                    None => self.say("NONE TO CHANGE"),
                 }
             }
             Action::EnemyUnits => self.enemy_open = !self.enemy_open,
@@ -2139,6 +2205,13 @@ impl Play {
                 && match &b.action {
                     Action::Train(uk, None) => self.draw_card_small(fb, (x, y, w, h), *uk, b.blocked.is_some()),
                     Action::Research(id) => self.draw_research_small(fb, (x, y, w, h), id, b.blocked.is_some()),
+                    Action::Change(k) => {
+                        let drawn = self.draw_card_small(fb, (x, y, w, h), *k, b.blocked.is_some());
+                        if drawn {
+                            crate::card::symbol(fb, x + 34, y + h - 11, crate::card::TURN, [c; 3]);
+                        }
+                        drawn
+                    }
                     _ => false,
                 };
             if !as_card {
@@ -2171,7 +2244,7 @@ impl Play {
         let g = &self.game;
         let mine = &g.factions[g.player(self.me).faction];
         let lines = match action {
-            Action::Train(uk, None) => mine.units.iter().find(|u| u.id == g.world.kinds[uk].id).map_or(Vec::new(), describe::unit_lines),
+            Action::Train(uk, None) | Action::Change(uk) => mine.units.iter().find(|u| u.id == g.world.kinds[uk].id).map_or(Vec::new(), |u| describe::unit_lines(u, mine)),
             // (What has to stand first is said by the button's tip.)
             Action::Research(id) => autorts_sim::cards::Study::of(&id).map_or(Vec::new(), |s| describe::research_lines(&s, None)),
             _ => return,
@@ -3124,10 +3197,13 @@ mod tests {
             // The setup's buildings in turn, the ones that train cards, and which go up again:
             // those that train, the commons' most; where the Hall trains them all, the Hall.
             // (And a Workshop, if there is one, after them.)
-            let tiers: Vec<String> = setup.groups.iter().map(|g| g.opened_by().to_string()).collect();
-            let trainers: Vec<String> = setup.groups.iter().map(|g| g.at.clone()).collect();
-            let again: Vec<String> = if trainers == tiers {
-                let order: &[usize] = if tiers.len() < 6 { &[0, 0, 1, 0, 2, 0] } else { &[0, 3, 1, 4, 0, 3] };
+            let mut tiers: Vec<String> = setup.groups.iter().map(|g| g.opened_by().to_string()).collect();
+            tiers.dedup();
+            let trainers: Vec<String> = setup.groups.iter().filter(|g| g.from.is_empty()).map(|g| g.at.clone()).collect();
+            let changing = setup.groups.iter().any(|g| !g.from.is_empty());
+            let again: Vec<String> = if setup.groups.iter().all(|g| g.needs.is_none() || g.research || !g.from.is_empty()) {
+                // (The Sanctum trains nothing where it's only for what others turn into.)
+                let order: &[usize] = if changing { &[0, 0, 1, 0, 1, 0] } else if tiers.len() < 6 { &[0, 0, 1, 0, 2, 0] } else { &[0, 3, 1, 4, 0, 3] };
                 order.iter().map(|&i| tiers[i].clone()).collect()
             } else {
                 vec!["hall".to_string(); 6]
@@ -3139,6 +3215,7 @@ mod tests {
             let mut depots = 0;
             let mut extra = 0;
             let mut seconds = 0;
+            let mut changed = 0;
             while p.play.result.is_none() && seconds < 40 * 60 {
                 p.wait(1);
                 seconds += 1;
@@ -3221,6 +3298,22 @@ mod tests {
                         continue;
                     }
                 }
+                // What units turn into, every few seconds: the first that can be paid for, at the
+                // Sanctum before the Lair.
+                if changing && seconds % 4 == 0 {
+                    for at in tiers.iter().rev() {
+                        if p.count(at, true) == 0 {
+                            continue;
+                        }
+                        let c = p.building_at(at).1;
+                        p.click_world(c.0, c.1);
+                        if let Some(a) = p.play.card().into_iter().find(|b| matches!(b.action, Action::Change(_)) && b.blocked.is_none()).map(|b| b.action) {
+                            p.click_button(a);
+                            changed += 1;
+                            break;
+                        }
+                    }
+                }
                 // Workers: sixteen a Hall, to forty-eight, three for matter to one for energy,
                 // and the ones lost made again.
                 let halls = p.count("hall", true);
@@ -3242,7 +3335,7 @@ mod tests {
             }
             let g = &p.play.game;
             println!(
-                "seed {seed}: {:?} after {}:{:02}; {} depots, {extra} more buildings, {} matter left; lost {} units, killed {}",
+                "seed {seed}: {:?} after {}:{:02}; {} depots, {extra} more buildings, {changed} changes, {} matter left; lost {} units, killed {}",
                 p.play.result,
                 seconds / 60,
                 seconds % 60,
@@ -3355,6 +3448,122 @@ mod tests {
         a_deck_by_mouse_alone("workshops");
     }
 
+    #[test]
+    fn a_deck_of_changers_is_played_by_mouse_alone() {
+        a_deck_by_mouse_alone("changers");
+    }
+
+    /// A deck's units turned into others by mouse: the Lair's buttons are the two cards it
+    /// trains and the two it opens for the Den's to turn into, and the Sanctum's are only its
+    /// two; each waits for a unit to change, costs the difference between the two cards, and
+    /// says so while the pointer is on it. A unit that's selected has the button too.
+    #[test]
+    fn a_decks_units_change_by_mouse() {
+        use crate::draft::{Draft, DraftAction};
+        use autorts_sim::cards::{self, DRAFT};
+        let mut d = Draft::trial(&std::env::temp_dir().join("autorts-deck-test").join("replays"), 11);
+        let setup_at = cards::setups().iter().position(|s| s.id == "changers").unwrap();
+        let setup = &cards::setups()[setup_at];
+        d.act(DraftAction::Setup(setup_at));
+        d.act(DraftAction::Worker(0));
+        for _ in DRAFT {
+            d.act(DraftAction::Pick(0));
+        }
+        let deck = d.deck();
+        let whole: Vec<_> = deck.units().map(|c| cards::cards().unit(c).unwrap()).collect();
+        let play = d.battle_as(5, 1).expect("the battle starts");
+        let cam = play.start_camera();
+        let mut p = Player { play, cam };
+        let fi = p.play.game.player(1).faction;
+        let kinds: Vec<usize> = deck.cards.iter().map(|c| p.play.game.unit_kind_index(fi, &c.id()).unwrap()).collect();
+        p.play.game.players[0].matter_milli = 5_000_000;
+        p.play.game.players[0].energy_milli = 5_000_000;
+        // Up as if they'd been built: what's tried here is the changing.
+        let put = |p: &mut Player, id: &str| {
+            let k = p.kind(id);
+            let (x, y) = p.spot(id);
+            let bk = &p.play.game.building_kinds[k];
+            let (w, h) = (bk.w, bk.h);
+            p.play.game.add_building(k, 1, x / 32 - (w - 1) / 2, y / 32 - (h - 1) / 2, true)
+        };
+        let made = |p: &Player| -> Vec<Action> { p.play.card().into_iter().map(|b| b.action).filter(|a| matches!(a, Action::Train(..) | Action::Change(_))).collect() };
+        let blocked = |p: &Player, k: usize| p.play.card().into_iter().find(|b| b.action == Action::Change(k)).unwrap_or_else(|| panic!("a button for {k}")).blocked;
+        put(&mut p, "den");
+        let lair = put(&mut p, "lair");
+        p.play.selection = Selection::Buildings(vec![lair]);
+        let opened = |id: &str| -> Vec<usize> { setup.groups.iter().filter(|g| !g.from.is_empty() && g.opened_by() == id).flat_map(|g| g.picks.clone()).collect() };
+        let forms = opened("lair");
+        assert_eq!(forms.len(), 2);
+        let mut its = made(&p);
+        assert_eq!(its.len(), 4);
+        for t in setup.groups.iter().find(|g| g.at == "lair" && g.from.is_empty()).unwrap().picks.iter().map(|&k| Action::Train(kinds[k], None)).chain(forms.iter().map(|&k| Action::Change(kinds[k]))) {
+            let i = its.iter().position(|a| *a == t).unwrap_or_else(|| panic!("the Lair has {t:?}"));
+            its.remove(i);
+        }
+        // Nothing to change yet.
+        let (form, source) = (forms[0], setup.changes_from(forms[0]).unwrap());
+        assert_eq!(blocked(&p, kinds[form]), Some(format!("NEEDS {}", whole[source].name.to_uppercase())));
+        let (hx, hy) = p.building_at("den").1;
+        let add = |p: &mut Player, k: usize, n: i32| p.play.game.spawn_unit(1, kinds[k], Pos::new((hx + 40 * n) * SUB, (hy + 110) * SUB));
+        add(&mut p, source, -1);
+        add(&mut p, source, 1);
+        assert_eq!(blocked(&p, kinds[form]), None);
+        let mut fb = Framebuffer::new();
+        let at = p.play.card().iter().position(|b| b.action == Action::Change(kinds[form])).unwrap();
+        let (x, y, _, _) = button_rect(at);
+        p.play.hover(Some((x + 5, y + 5)));
+        p.play.draw(&mut fb, p.cam);
+        let mine = p.play.game.factions[fi].clone();
+        let unit = mine.units.iter().find(|u| u.id == deck.cards[form].id()).unwrap();
+        let says = crate::describe::unit_lines(unit, &mine);
+        let dearer = whole[form].cost.matter - whole[source].cost.matter;
+        assert!(says.last().unwrap().says.starts_with(&format!("MADE FROM {} FOR {dearer} MATTER", whole[source].name.to_uppercase())), "{}", says.last().unwrap().says);
+        let bank = p.play.game.spendable(1).0;
+        p.click_button(Action::Change(kinds[form]));
+        assert_eq!(p.play.game.spendable(1).0, bank - dearer as u64, "it costs the difference");
+        let changing = |p: &Player| p.play.game.world.units.iter().filter(|u| u.owner == 1 && p.play.game.fighter(u.id).is_some_and(|f| f.morph.is_some())).count();
+        assert_eq!(changing(&p), 1, "one press, one unit");
+        p.wait((whole[form].build_time - whole[source].build_time) as u32 + 1);
+        let count = |p: &Player, k: usize| p.play.game.world.units.iter().filter(|u| u.owner == 1 && u.kind == kinds[k]).count();
+        assert_eq!((count(&p, source), count(&p, form)), (1, 1));
+        // The other, from its own button.
+        let other = p.play.game.world.units.iter().find(|u| u.owner == 1 && u.kind == kinds[source]).unwrap().id;
+        p.play.selection = Selection::Units(vec![other]);
+        p.click_button(Action::Change(kinds[form]));
+        p.wait((whole[form].build_time - whole[source].build_time) as u32 + 1);
+        assert_eq!((count(&p, source), count(&p, form)), (0, 2));
+        // A rare waits for the Sanctum, which has only those two buttons.
+        let rares = opened("sanctum");
+        let from = add(&mut p, setup.changes_from(rares[0]).unwrap(), 0);
+        p.play.selection = Selection::Units(vec![from]);
+        assert_eq!(blocked(&p, kinds[rares[0]]).as_deref(), Some("NEEDS SANCTUM"));
+        let sanctum = put(&mut p, "sanctum");
+        assert_eq!(blocked(&p, kinds[rares[0]]), None);
+        p.play.selection = Selection::Buildings(vec![sanctum]);
+        let its = made(&p);
+        assert_eq!(its.len(), 2);
+        assert!(rares.iter().all(|&k| its.contains(&Action::Change(kinds[k]))), "{its:?}");
+        p.click_button(Action::Change(kinds[rares[0]]));
+        if let Ok(dir) = std::env::var("AUTORTS_SHOTS") {
+            p.wait(2);
+            add(&mut p, setup.changes_from(rares[1]).unwrap(), -2);
+            add(&mut p, setup.changes_from(rares[0]).unwrap(), 2);
+            let c = p.play.game.world.unit(from).unwrap().pos;
+            p.cam.center_on(c.x / SUB, c.y / SUB, &p.play.game.world.map);
+            let (x, y, _, _) = button_rect(0);
+            p.play.hover(Some((x + 5, y + 5)));
+            let Player { play, cam } = p;
+            let mut scene = crate::scene::Scene::Battle(Box::new(play), Box::new(d));
+            crate::screenshot::save_frame(&scene, cam, 1920, 1080, &std::path::Path::new(&dir).join("battle_change.png")).unwrap();
+            let Some(play) = scene.play_mut() else { unreachable!() };
+            play.selection = Selection::Buildings(vec![lair]);
+            let i = play.card().iter().position(|b| matches!(b.action, Action::Change(_))).unwrap();
+            let (x, y, _, _) = button_rect(i);
+            play.hover(Some((x + 5, y + 5)));
+            crate::screenshot::save_frame(&scene, cam, 1920, 1080, &std::path::Path::new(&dir).join("battle_change_lair.png")).unwrap();
+        }
+    }
+
     /// A deck's research cards by mouse: the Workshop's three buttons are its cards, small;
     /// what each does is said while the pointer is on it; the uncommon and the rare wait for
     /// the Lair and the Sanctum; and a common one researched makes the units it's for better,
@@ -3449,13 +3658,14 @@ mod tests {
         let mut p = Player { play, cam };
         let kind = |p: &Player, id: &str| p.play.game.world.kind_index(id).unwrap();
         let worker = kind(&p, &deck.worker);
-        // The first card of each rarity: what opens it, what trains it, and the card.
-        let tiers: Vec<(String, String, String)> = Rarity::ALL
+        // The first card of each rarity: what opens it, what trains it (or the card that turns
+        // into it), the card, and that other card, if there is one.
+        let tiers: Vec<(String, String, String, Option<String>)> = Rarity::ALL
             .iter()
             .map(|&r| {
                 let pick = deck.cards.iter().position(|c| c.rarity() == r).unwrap();
                 let g = setup.group(pick);
-                (g.opened_by().to_string(), g.at.clone(), deck.cards[pick].id())
+                (g.opened_by().to_string(), g.at.clone(), deck.cards[pick].id(), setup.changes_from(pick).map(|k| deck.cards[k].id()))
             })
             .collect();
         let affordable = |p: &Player, a: &Action| p.play.card().iter().any(|b| b.action == *a && b.blocked.is_none());
@@ -3497,16 +3707,37 @@ mod tests {
                 p.click_world(at.0, at.1);
                 // Its buttons: one for each of the deck's cards it trains, in the board's
                 // order, each a card small, all of them on the card.
-                let its: Vec<usize> = setup.groups.iter().filter(|g| g.at == tiers[i].1).flat_map(|g| &g.picks).map(|&k| kind(&p, &deck.cards[k].id())).collect();
+                let its: Vec<usize> = setup.groups.iter().filter(|g| g.at == tiers[i].1 && g.from.is_empty()).flat_map(|g| &g.picks).map(|&k| kind(&p, &deck.cards[k].id())).collect();
                 let card = p.play.card();
                 let trains: Vec<usize> = card.iter().filter_map(|b| if let Action::Train(k, None) = b.action { Some(k) } else { None }).collect();
                 assert_eq!(trains, its, "the {} trains its cards", tiers[i].1);
                 assert!(card.iter().any(|b| matches!(b.action, Action::Automate(_))), "with room for AUTOMATE");
                 p.play.draw(&mut fb, p.cam);
-                let a = Action::Train(kind(&p, &tiers[i].2), None);
-                if affordable(&p, &a) {
-                    p.click_button(a);
-                    trained[i] = true;
+                match tiers[i].3.as_ref().map(|c| kind(&p, c)) {
+                    None => {
+                        let a = Action::Train(kind(&p, &tiers[i].2), None);
+                        if affordable(&p, &a) {
+                            p.click_button(a);
+                            trained[i] = true;
+                        }
+                    }
+                    // One of the other card first, and then it's changed.
+                    Some(first) if p.play.game.count_units(1, first) == 0 => {
+                        let a = Action::Train(first, None);
+                        if affordable(&p, &a) {
+                            p.click_button(a);
+                        }
+                    }
+                    Some(_) => {
+                        let (_, at) = p.building_at(&tiers[i].0);
+                        p.click_world(at.0, at.1);
+                        p.play.draw(&mut fb, p.cam);
+                        let a = Action::Change(kind(&p, &tiers[i].2));
+                        if affordable(&p, &a) {
+                            p.click_button(a);
+                            trained[i] = true;
+                        }
+                    }
                 }
             } else if (for_matter < 6 || for_energy < 3) && m >= 60 {
                 let (_, at) = p.building_at("hall");
@@ -3518,7 +3749,7 @@ mod tests {
                     if job == Resource::Matter { for_matter += 1 } else { for_energy += 1 }
                 }
             }
-            for (k, (_, _, card)) in tiers.iter().enumerate() {
+            for (k, (_, _, card, _)) in tiers.iter().enumerate() {
                 if out[k].is_none() && p.play.game.count_units(1, kind(&p, card)) > 0 {
                     out[k] = Some(p.play.game.world.tick / 24);
                 }
@@ -3528,7 +3759,7 @@ mod tests {
             }
         }
         assert_eq!(trained, [true; 3], "a card of each rarity was ordered: placed {placed:?}, at {} s", p.play.game.world.tick / 24);
-        for ((_, at, card), out) in tiers.iter().zip(out) {
+        for ((_, at, card, _), out) in tiers.iter().zip(out) {
             let me = p.play.game.player(1);
             assert!(out.is_some(), "{card} came out of the {at}: at {} s, supply {} of {} halves, {} lost", p.play.game.world.tick / 24, me.supply_used2, me.supply_cap2, me.lost);
         }
@@ -3546,7 +3777,7 @@ mod tests {
             println!("three cards out after {} s", p.play.game.world.tick / 24);
             let Player { play, mut cam } = p;
             let mut scene = crate::scene::Scene::Battle(Box::new(play), Box::new(d));
-            let shown: std::collections::BTreeSet<&String> = tiers.iter().flat_map(|(opens, trains, _)| [opens, trains]).collect();
+            let shown: std::collections::BTreeSet<&String> = tiers.iter().flat_map(|(opens, trains, _, _)| [opens, trains]).collect();
             for at in shown {
                 let Some(play) = scene.play_mut() else { unreachable!() };
                 let k = play.game.building_kind_index(play.game.player(1).faction, at).unwrap();

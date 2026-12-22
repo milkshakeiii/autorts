@@ -68,6 +68,9 @@ pub struct Plan {
     pub steps: Vec<Step>,
     /// The army: unit kinds and their shares (of supply).
     pub army: Vec<(usize, u32)>,
+    /// How much of a unit's share there is for others it turns into: from, into, share (see
+    /// `planner::split_changes`).
+    pub changes: Vec<(usize, usize, u32)>,
     /// Units that don't fight but help those that do (healers): the kind, and how
     /// many supply of army there is to each one.
     pub support: Vec<(usize, u32)>,
@@ -1285,7 +1288,7 @@ impl Builder {
                 self.plan.scale.push((b, 3));
             }
         }
-        self.plan.army = army;
+        (self.plan.army, self.plan.changes) = if self.level >= 4 { crate::planner::split_changes(g, army) } else { (army, Vec::new()) };
         // What it needs comes before the rest of the list, requirements first. Not
         // while the enemy's army is the stronger, though: then it's no time to be
         // spending on buildings, and what can be made already has to do.
@@ -1368,6 +1371,13 @@ impl Builder {
         }
     }
 
+    /// How much supply there is of a unit, in halves, with what's being made and what has
+    /// turned into something else since.
+    fn supply_of(&self, g: &Game, kind: usize) -> u32 {
+        let of = |k: usize| g.count_units(self.player, k) as u32 * g.units[k].supply2.max(1);
+        of(kind) + self.plan.changes.iter().filter(|c| c.0 == kind).map(|c| of(c.1)).sum::<u32>()
+    }
+
     /// Trains the army in the plan's proportions: each free production slot takes
     /// the unit furthest below its share that the building can make now.
     ///
@@ -1394,7 +1404,7 @@ impl Builder {
                     break;
                 }
                 // Counts by supply, so a Zergling (half a supply) and a Hydralisk compare fairly.
-                let have: Vec<u32> = shares.iter().map(|(k, _)| g.count_units(p, *k) as u32 * g.units[*k].supply2.max(1)).collect();
+                let have: Vec<u32> = shares.iter().map(|(k, _)| self.supply_of(g, *k)).collect();
                 let total: u32 = have.iter().sum::<u32>().max(1);
                 let pl = g.player(p);
                 let room = pl.supply_cap2.saturating_sub(pl.supply_used2 + self.supply_queued(g));

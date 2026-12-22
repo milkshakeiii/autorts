@@ -9,8 +9,8 @@
 //! *Claude's draft*: the wording, the strip they're shown in, and saying it in a battle too,
 //! for the card on the button that trains it.
 
-use autorts_sim::cards::{self, Card, Reach, SocketSetup, Study, Trait};
-use autorts_sim::data::{Ability, AttackType, BuffOn, Deposit, Effect, LockdownCondition, Raises, Resource, Targets, Unit};
+use autorts_sim::cards::{self, Card, Deck, Pick, Reach, SocketSetup, Study, Trait};
+use autorts_sim::data::{Ability, AttackType, BuffOn, Cost, Deposit, Effect, Faction, LockdownCondition, Raises, Resource, Targets, Unit};
 
 use crate::card::{self, Art, INK, PARCHMENT, PARCHMENT_SHADE, short};
 use crate::font::{text, text_width};
@@ -283,6 +283,43 @@ pub fn worker_lines(unit: &Unit) -> Vec<Line> {
     out
 }
 
+/// A cost in words: "45 MATTER AND 20 ENERGY".
+fn resources(c: Cost) -> String {
+    let some: Vec<String> = [(c.matter, "MATTER"), (c.energy, "ENERGY")].into_iter().filter(|p| p.0 > 0).map(|(n, word)| format!("{n} {word}")).collect();
+    list(&some)
+}
+
+/// A line about one unit turning into another.
+fn change_line(says: String, needs: &str) -> Line {
+    Line { symbol: card::TURN, colours: [[INK; 3], [palette::WHITE; 3]], word: "CHANGES".into(), says, takes: format!("NEEDS THE {}", needs.to_uppercase()) }
+}
+
+/// What a card of a deck, or one offered as its next, turns into or from on the deck's setup,
+/// and for what: the difference between the two cards.
+pub fn change_lines(deck: &Deck, pick: &Pick, unit: &Unit) -> Option<Line> {
+    let setup = cards::setups().get(deck.setup)?;
+    let at = deck.cards.iter().position(|c| c == pick).unwrap_or(deck.cards.len());
+    if at >= cards::DRAFT.len() {
+        return None;
+    }
+    let other = |i: usize| deck.cards.get(i).and_then(Pick::unit).and_then(|c| cards::cards().unit(c).ok());
+    let difference = |from: &Unit, to: &Unit| {
+        let c = Cost { matter: to.cost.matter - from.cost.matter, energy: to.cost.energy - from.cost.energy };
+        format!("{} IN {}", resources(c), seconds(to.build_time - from.build_time))
+    };
+    let needs = |form: usize| setup.building(setup.group(form).opened_by()).map_or("", |b| &b.name);
+    if let Some(source) = setup.changes_from(at) {
+        let says = match other(source) {
+            Some(from) => format!("MADE FROM {} FOR {}", from.name.to_uppercase(), difference(&from, unit)),
+            None => "MADE FROM ANOTHER OF YOUR CARDS, FOR THE DIFFERENCE IN PRICE".into(),
+        };
+        return Some(change_line(says, needs(at)));
+    }
+    let form = setup.changes_into(at)?;
+    let into = other(form)?;
+    Some(change_line(format!("TURNS INTO {} FOR {}", into.name.to_uppercase(), difference(unit, &into)), needs(form)))
+}
+
 /// A research card's one line: what it does for whom, and what has to stand on its setup
 /// before it can be researched, besides the building it's researched at.
 pub fn research_lines(s: &Study, setup: Option<&SocketSetup>) -> Vec<Line> {
@@ -316,9 +353,22 @@ pub fn research_lines(s: &Study, setup: Option<&SocketSetup>) -> Vec<Line> {
     }]
 }
 
-/// The lines of a unit in a battle, by the card it's from.
-pub fn unit_lines(unit: &Unit) -> Vec<Line> {
-    Card::of(&unit.id).map_or(Vec::new(), |card| card_lines(&card, unit))
+/// The lines of a unit in a battle, by the card it's from: with what it turns into, or from,
+/// in its faction. (There a form's cost and time are the change's own.)
+pub fn unit_lines(unit: &Unit, mine: &Faction) -> Vec<Line> {
+    let Some(card) = Card::of(&unit.id) else { return Vec::new() };
+    let mut out = card_lines(&card, unit);
+    let turns = |from: &Unit, to: &Unit| from.abilities.iter().any(|a| matches!(a, Ability::Transform { into, .. } if into.contains(&to.id)));
+    let needs = |form: &Unit| form.requires.first().and_then(|r| mine.buildings.iter().find(|b| &b.id == r)).map_or(String::new(), |b| b.name.clone());
+    for other in &mine.units {
+        let (word, name, form) = match (turns(unit, other), turns(other, unit)) {
+            (true, false) => ("TURNS INTO", other, other),
+            (false, true) => ("MADE FROM", other, unit),
+            _ => continue,
+        };
+        out.push(change_line(format!("{word} {} FOR {} IN {}", name.name.to_uppercase(), resources(form.cost), seconds(form.build_time)), &needs(form)));
+    }
+    out
 }
 
 /// How high a line is, and the room over and under them all.
@@ -389,6 +439,32 @@ mod tests {
         }
     }
 
+    /// What a deck's cards turn into or from is said on each of the ones that do, before and
+    /// after the other is picked, and fits on the strip.
+    #[test]
+    fn every_change_is_said_and_fits() {
+        let at = cards::setups().iter().position(|s| s.id == "changers").unwrap();
+        let setup = &cards::setups()[at];
+        for seed in 0..60 {
+            let deck = Deck::drafted_on(at, seed);
+            for (k, pick) in deck.cards.iter().enumerate() {
+                let card = pick.unit().unwrap();
+                let unit = cards::cards().unit(card).unwrap();
+                let turns = setup.changes_from(k).or(setup.changes_into(k)).is_some();
+                let before = Deck { cards: deck.cards[..k].to_vec(), ..deck.clone() };
+                for deck in [&before, &deck] {
+                    let line = change_lines(deck, pick, &unit);
+                    assert_eq!(line.is_some(), turns, "seed {seed}: {}", pick.name());
+                    let Some(line) = line else { continue };
+                    let mut all = card_lines(card, &unit);
+                    all.push(line);
+                    let l = all.last().unwrap();
+                    assert!(says_x(&all) + text_width(&l.says) + 20 + text_width(&l.takes) <= STRIP_W, "{}: {}", pick.name(), l.says);
+                }
+            }
+        }
+    }
+
     /// Every card says something of its trait and each of its abilities, and it all fits on
     /// the strip.
     #[test]
@@ -396,7 +472,7 @@ mod tests {
         let mut seen = std::collections::BTreeSet::new();
         each_card(|card, u| {
             let l = card_lines(card, u);
-            assert_eq!(unit_lines(u).len(), l.len(), "{} is known in a battle", card.id());
+            assert_eq!(unit_lines(u, &cards::setups()[0].base).len(), l.len(), "{} is known in a battle", card.id());
             assert_eq!(l.len(), 1 + cards::cards().tier(card.rarity).abilities, "{}", card.id());
             let from = says_x(&l);
             for line in &l {

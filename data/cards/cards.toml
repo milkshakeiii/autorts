@@ -445,6 +445,7 @@ sprite = "robot2_buggy"
 name = "Buggy"
 size = 2
 earthbound = true
+form_of = "robot2"
 speed = 5.0
 sight = 9
 tough = 5
@@ -500,4 +501,69 @@ grows = { speed = 0.1 }
 abilities = [
   { kind = "enhanced_attack", name = "Shard Edge", health_cost = 8, damage_percent = 40 },
   { kind = "poison_cloud", name = "Shard Storm", mana_cost = 75, range = 5, radius = 2, damage = 80, duration = 5, can_kill = true, cooldown = 10 },
+]
+
+# ---- Flying forms ----
+# `form_of` links two creatures as two forms of one, so that a card of either can
+# turn into the other whatever their palettes (Henry, 2026-12-20: "same palette or
+# sprite-linked like robots and beetle flying forms"); the Buggy, above, is the
+# Robot's. `only_form`: nothing trains it, so it's only dealt on a setup with
+# places for cards that others turn into (Changers, in setups.toml).
+#
+# Each has the abilities of the creature it's a form of, a little more sight, and
+# defenses against what can reach the air. The stag shoots its horn, as its flying
+# pictures do. All of it, the names too, is Claude's draft.
+
+[[creature]]
+sprite = "beetle1_air"
+name = "Sky Beetle"
+size = 1
+flies = true
+form_of = "beetle1"
+only_form = true
+speed = 3.6
+sight = 9
+tough = 5
+defenses = { melee = 0, ranged = 35, special = 10 }
+attack = { type = "ranged", cooldown = 0.9, range = 4.5, targets = "both" }
+grows = { range = 0.35, speed = 0.15 }
+abilities = [
+  { kind = "enhanced_attack", name = "Piercing Shot", mana_cost = 5, damage_percent = 40 },
+  { kind = "spell_attack", name = "Boulder", mana_cost = 50, range = 6, damage = 45, attack_type = "ranged", cooldown = 5 },
+]
+
+[[creature]]
+sprite = "beetle2_air"
+name = "Sky Stag"
+size = 2
+flies = true
+form_of = "beetle2"
+only_form = true
+speed = 3.4
+sight = 8
+tough = 9
+defenses = { melee = 0, ranged = 35, special = 15 }
+attack = { type = "ranged", cooldown = 1.3, range = 3.5, targets = "both" }
+grows = { range = 0.35, speed = 0.1 }
+abilities = [
+  { kind = "lockdown", name = "Pin", mana_cost = 50, range = 1.5, duration = 5, condition = "ground", cooldown = 10 },
+  { kind = "stim", name = "Charge", health_cost = 0, mana_cost = 50, attack_speed_percent = 30, move_speed_percent = 60, duration = 6, cooldown = 1 },
+]
+
+[[creature]]
+sprite = "robot2_air"
+name = "Sky Robot"
+size = 2
+flies = true
+form_of = "robot2"
+only_form = true
+speed = 3.2
+sight = 9
+tough = 7
+defenses = { melee = 0, ranged = 20, special = 20 }
+attack = { type = "special", cooldown = 1.5, range = 4.5, targets = "both" }
+grows = { range = 0.35, speed = 0.1 }
+abilities = [
+  { kind = "defensive_matrix", name = "Shield", mana_cost = 50, range = 5, absorbs = 60, duration = 15, cooldown = 5 },
+  { kind = "emp", name = "Surge", mana_cost = 50, range = 6, radius = 2, cooldown = 10 },
 ]

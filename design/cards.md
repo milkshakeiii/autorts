@@ -164,7 +164,7 @@ The colours are the eight skins the game already has, in pairs. There's no blue 
 
 ### The creatures
 
-Fourteen, every drawn creature but the worker-like ones and the sauropod (which isn't finished).
+Fourteen, every drawn creature but the worker-like ones and the sauropod (which isn't finished). Three more, the flying forms of the beetle, the stag beetle and the robot, are only ever what another card turns into (T3).
 
 | Creature | Tiles | Attack | Defenses (melee/ranged/special) | First ability | Second ability |
 |---|---|---|---|---|---|
@@ -449,13 +449,13 @@ Henry: "Please break this new list down into a list of more specific design addi
 - S1. *(Built 2026-12-21.)* A setup in the data: its buildings, the places under each (by rarity and by kind: unit, research, transformation or supply), and the order of the picks. Today's base becomes the first setup.
 - S2. A supply setup: no Depot, and a supply place under the Hall.
 - S3. *(Built 2026-12-21: Workshops, with the places in a building of their own.)* A research setup: research places inside the buildings.
-- S4. A transformation setup: places that hang off unit places.
+- S4. *(Built 2026-12-21: Changers.)* A transformation setup: places that hang off unit places.
 - S5. *(Built 2026-12-21: chosen at the start.)* **Henry's call:** how a deck gets its setup: chosen at the start, drafted as a pick, or left to chance in the test mode.
-- S6. *(Built 2026-12-21 for the four there are.)* The board draws every setup: places inside buildings, places hanging off places by a TURNS INTO wire, and a second row when the first fills.
-- S7. Only cards that fit a place are offered for it: supply cards for a supply place, and for a transformation place, cards some unit in the deck can turn into.
+- S6. *(Built 2026-12-21 for the five there are.)* The board draws every setup: places inside buildings, places hanging off places by a TURNS INTO wire, and a second row when the first fills.
+- S7. *(Built 2026-12-21 for research and transformations.)* Only cards that fit a place are offered for it: supply cards for a supply place, and for a transformation place, cards some unit in the deck can turn into.
 - S8. *(Built 2026-12-21 for the decks.)* Every building's size matched to its picture. The decks' Depot went from 3x3 to 2x2 on 2026-12-21 (Henry: "the depots are 3x3 but they should be 2x2 (the art is 2x2)"), and the rest wait for this: "just the decks. the other buildings are weird too so we can fix them when we do the full socket-based draft rule set". What the pictures are drawn for: Hall 4x3, supply pod, extractor, roost and towers 2x2, warren 3x2, beast den 4x3, observatory 3x3. The decks' Den, Lair and Sanctum are 4x3 whichever of the warren, roost and beast den they're drawn as; fifteen of the older teams' supply buildings are 3x3, and Terran's is 3x2.
 
-*Claude's draft of the setups*, 2026-12-21. Henry: "Build them", so One path, Two paths and One hall are built (S1, S5, S6 and S8, above), then Workshops with the research cards (S3), and Changers waits for its kind of card. Of the screen to choose one and the two new boards: "Looks right". The picture is [`mockups/socket-setups.png`](mockups/socket-setups.png), at the draft's prices.
+*Claude's draft of the setups*, 2026-12-21. Henry: "Build them", so One path, Two paths and One hall are built (S1, S5, S6 and S8, above), then Workshops with the research cards (S3), and Changers with transformations (S4, T). Of the screen to choose one and the two new boards: "Looks right". The picture is [`mockups/socket-setups.png`](mockups/socket-setups.png), at the draft's prices.
 
 Two rules hold for every setup:
 
@@ -468,13 +468,23 @@ Two rules hold for every setup:
 | **Two paths** | Two of each building, side by side, each path with three commons, two uncommons and a rare: Den 50, Lair 60, Sanctum 100 and 20. Each half of the draft fills one path. In the match, which one to climb first is the choice | built |
 | **One hall** | The Hall trains every card. A small Den 75, Lair 100 and Sanctum 150 and 50 only open them up. More army at once means more Halls, which cost 125 here, not 96 | built |
 | **Workshops** | One path, with a Workshop (75, needs the Den) beside it for three research cards: five commons, three uncommons and a rare to train, and a research of each rarity | built |
-| **Changers** | Two uncommons and both rares are forms: they hang off a unit that turns into them, two under commons (once there's a Lair) and two under the trained uncommons (once there's a Sanctum) | T |
+| **Changers** | Two uncommons and both rares are forms: they hang off a unit that turns into them, two under commons (once there's a Lair) and two under the trained uncommons (once there's a Sanctum). The buildings cost what One path's do | built |
 
-- In Changers the form is picked before the unit under it, since the rarer card comes first in the order; the three cards offered for that unit's place are then ones that can turn into the form (T2).
+- In Changers the form is picked before the unit under it, since the rarer card comes first in the order; the three cards offered for that unit's place are then ones that can turn into the form (T2). So eight of its twelve rounds are for one or the other, as Henry asked ("I assume we want to have specific draft rounds where we pick from units that can be upgraded from and to?"), and Workshops has three for research:
+
+  | Pick | Round |
+  |---|---|
+  | 1, 7 (rare) | what something changes **into** |
+  | 2, 8 (uncommon) | what changes: only cards that can become pick 1, or 7 |
+  | 3, 9 (uncommon) | what something changes **into** |
+  | 4, 10 (common) | what changes: only cards that can become pick 3, or 9 |
+  | 5, 6, 11, 12 (common) | any card |
+
+  The line along the top says which kind a round is: the change's symbol and FORM, or BECOMES and the card picked already.
 - *Supply* (S2) stays out until there are sprites for it; One hall is where it would go, with no Depot and a supply place under the Hall.
 - *How a deck gets its setup* (S5): one of those built, chosen at the start, before the worker, as the worker is. The enemy's is left to chance.
 - *Sizes* (S8): a building takes the size of the picture it's drawn as, by the rule there is for choosing it: 2x2 if everything it trains flies (the roost), 4x3 if it trains a big walker (the beast den), 3x2 otherwise (the warren), and 3x3 if it trains nothing (the observatory: One hall's three).
-- *The board* (S6) stays one row of places. Two paths has seven buildings over it, some only as wide as one place, so their prices are under their names. One hall's Hall is over the whole row, with the buildings that open its cards in grey between. Workshops' research places are a group of their own at the end of the row. Places hanging off other places come with Changers.
+- *The board* (S6) stays one row of places. Two paths has seven buildings over it, some only as wide as one place, so their prices are under their names. One hall's Hall is over the whole row, with the buildings that open its cards in grey between. Workshops' research places are a group of their own at the end of the row. In Changers the cards that turn into others are at the end of their building's places and the forms at the start of the next's, so the white wires between them go under the row one inside the other; the Lair is over the two it opens (grey wires) and the two it trains (green), and the Sanctum, grey, over the two it opens.
 
 *Tried for the draft*, in matches between two of the newest bot with the same deck, one on today's base and one on the other, over the seven maps, sides taken in turn, 28 matches each (a scratch program, not in the repository):
 
@@ -572,12 +582,15 @@ So it puts money by at 4 times: as many matches won, and more of the deck used. 
 
 *Left out*: a research that teaches cards an ability. The research rule prices one for every common at 760 energy, which no one would pay. It needs a rule of its own first.
 
-**T. Transformation cards**
-- T1. A transformation card fills a place hanging off a unit's place. In a match that unit can turn into it, as transformations work now.
-- T2. It's allowed under a unit of the same palette, or one its sprite is linked to.
-- T3. The robot buggy's link written into its manifest. It's tied to the robot only by its name now; the beetles and the 2x2 robot already name their flying forms.
-- T4. *Proposal:* its stats come from its own sprite, palette and rarity, as any card's do, and turning takes a time by rarity.
-- T5. The bot turns the deck's units into their transformations. It uses transformations in matches already.
+**T. Transformation cards** *(Built 2026-12-21, with Changers.)* Henry: "Let's finish the five setups."
+- T1. A transformation card fills a place hanging off a unit's place. In a match that unit can turn into it, as transformations work now. *Built*: an ordinary card in every way but how it's made. Nothing trains it; the unit under it turns into it once the building it needs is up, one way.
+- T2. It's allowed under a unit of the same palette, or one its sprite is linked to. *Built* (`Cards::turns_into`), and *Claude's rules* besides: never into the same creature, a smaller one, or one that costs less of either resource or is trained as fast; and never from the air to the ground, as it could be over a cliff.
+- T3. *Built*, in the cards' data and not the sprite's manifest: `form_of` on the buggy (the robot's) and on three new creatures, the flying forms already drawn for the beetle, the stag beetle and the robot. These are only ever offered as forms (`only_form`), so the other setups' cards are the ones they were. Sky Beetle, Sky Stag and Sky Robot: the names, and their numbers, are *Claude's draft*. They have their ground form's abilities, and the Sky Stag shoots its horn.
+- T4. *Built, but for the time*: its stats come from its own sprite, palette and rarity, as any card's do, so it's the same unit it would be if it were trained. The change costs the difference between the two cards' prices and takes the difference between their training times: 8 seconds, but 4 between two Ready cards, and 16 from a Ready one to a linked form that isn't. So a form costs what a trained card does in all, and its points come out the same.
+- T5. *Built*: the bot turns the deck's units into their transformations. (This said it did so in matches already. It only did for forms that cost nothing and turn back, as a Siege Tank's.) A form's share of the army is trained as the unit under it, and that one is changed once what it needs is up, near a building with no enemy about, a quarter of the army at once at most. Zerg gets Guardians and Devourers by it, but not Lurkers, which take a research as well.
+- *In a battle* the button for a change is on the building that opens it, which picks a unit out of the enemy's way, nearest home, since the tactical layer moves them all; and on a unit that's selected, for that one. It's the form's card, small, with the change's symbol and price, as the cards are on the buttons that train them.
+
+*Tried*, two of the newest bot with the same seed's deck on Changers and on One path, 28 matches: Changers won 19 and lost 9, 13.2 minutes on average. A form was made in 27 of them and a rare one in 21; the first rare form was made in 19 and the second in 17. By the numbers it leans over One path as Workshops does, at the same prices, so it's for the evening out of all five. The stand-in player won 1 of 6 on it, against 0 on One path, Two paths and Workshops and 2 on One hall. Zerg, with the bot making its Guardians and Devourers, against Terran without, 28 matches with the bot as it was and the same 28 as it is: 19 won, 8 lost and 1 not over at 40 minutes, and 19 won and 9 lost. So it's no worse for it, and no better.
 
 **N. New abilities.** Each needs a rule in the game, a price in the points, the tactical layer's use of it, a symbol on the card, effects (E) and a cast (M7).
 Built 2026-12-21, after Henry passed who gets which (N7): "Looks good. Just to check, when we add for example aura and targetted buffs, we will add versions that are as generalized as reasonable, so that we can also, for example, create equivalent abilities that buff ally's other stats such as damage, speed, defenses, range, etc?" They are: every number below is the ability's own data, so another version is a few lines in `data/cards/cards.toml` (or a row in the ability editor), with its price, its mark on the unit and the bot's use of it coming along.

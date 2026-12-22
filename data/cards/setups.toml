@@ -19,9 +19,10 @@
 # (`depth` in cards.toml): a card's points count how deep it is, so at another
 # depth the same card would be another unit.
 #
-# All of it is Claude's draft, the prices set by bot matches with the same deck
-# on both sides: Two paths and One hall each come out even with One path, and
-# One hall ahead of Two paths (design/cards.md has the numbers).
+# All of it is Claude's draft. The prices were set by bot matches with the same
+# deck on both sides, and aren't even yet: One hall comes out ahead of both One
+# path and Two paths, Two paths behind One path, and Workshops and Changers
+# ahead of it (design/cards.md has the numbers).
 
 [[setup]]
 id = "one_path"
@@ -223,3 +224,50 @@ picks = [1]
 at = "workshop"
 research = true
 picks = [12, 9, 7]
+
+# Two uncommons and both rares are forms: nothing trains them, and another card
+# turns into each (`from`, in the order of `picks`), once what it `needs` is up.
+# What a card turns into is picked first, and then the card that does, from
+# those that can (`Cards::turns_into`). So the Den trains every common, the Lair
+# two uncommons and the Sanctum nothing.
+[[setup]]
+id = "changers"
+name = "Changers"
+
+[[setup.building]]
+id = "den"
+name = "Den"
+hp = 800
+cost = { matter = 100 }
+
+[[setup.building]]
+id = "lair"
+name = "Lair"
+hp = 1000
+cost = { matter = 150 }
+requires = ["den"]
+
+[[setup.building]]
+id = "sanctum"
+name = "Sanctum"
+hp = 1200
+cost = { matter = 200, energy = 50 }
+requires = ["lair"]
+
+[[setup.group]]
+at = "den"
+picks = [4, 5, 6, 10, 11, 12]
+
+[[setup.group]]
+from = [4, 10]
+needs = "lair"
+picks = [3, 9]
+
+[[setup.group]]
+at = "lair"
+picks = [2, 8]
+
+[[setup.group]]
+from = [2, 8]
+needs = "sanctum"
+picks = [1, 7]

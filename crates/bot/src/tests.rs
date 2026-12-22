@@ -2858,3 +2858,65 @@ fn a_side_plays_the_same_with_either_players_number() {
     s.factions[1] = teams[1].1;
     assert_eq!(with_players_exchanged(&s, 60).unwrap(), None);
 }
+
+/// A unit that another turns into for a price is worth both prices, and is made by way of the
+/// other: bot v4 plans the building that trains the first and the one the change needs, and
+/// with those up it turns some of its units into them, near home.
+#[test]
+fn units_are_changed_into_others() {
+    use autorts_sim::cards::{self, Deck};
+    use autorts_sim::terrain::{Pos, TILE};
+    use autorts_sim::world::TICKS_PER_SECOND;
+    let at = cards::setups().iter().position(|s| s.id == "changers").unwrap();
+    let setup = &cards::setups()[at];
+    let mut made = 0;
+    for seed in 1..=3u64 {
+        let deck = Deck::drafted_on(at, seed);
+        let mut m = Setup::new([0, 0], ["v4", "v4"], seed, 10);
+        m.custom[0] = Some(cards::faction(&deck).unwrap().to_toml());
+        let (mut g, mut bots) = m.start().unwrap();
+        let faction = g.player(1).faction;
+        let kinds: Vec<usize> = deck.cards.iter().map(|c| g.unit_kind_index(faction, &c.id()).unwrap()).collect();
+        let building = |id: &str| g.building_kind_index(faction, id).unwrap();
+        let composer = crate::planner::Composer::with(&g, 1, true);
+        let old = crate::planner::Composer::new(&g, 1);
+        let mut pairs = Vec::new();
+        for (k, card) in deck.cards.iter().enumerate() {
+            let whole = cards::cards().unit(card.unit().unwrap()).unwrap().cost;
+            assert_eq!(crate::planner::worth(&g, kinds[k]), whole.matter + whole.energy, "{}", card.name());
+            let Some(from) = setup.changes_from(k) else { continue };
+            assert_eq!(crate::planner::made_from(&g, kinds[k]), Some(kinds[from]));
+            assert_eq!(composer.producer(kinds[k]), Some(building(&setup.group(from).at)), "{}", card.name());
+            assert!(composer.tech_for(kinds[k]).unwrap().contains(&building(setup.group(k).opened_by())), "{}", card.name());
+            assert_eq!(old.producer(kinds[k]), None, "the earlier bots leave it");
+            pairs.push((kinds[from], kinds[k]));
+        }
+        assert_eq!(pairs.len(), 4);
+        let army = pairs.iter().map(|p| (p.1, 5)).chain([(pairs[0].0, 3)]).collect();
+        let (trained, changes) = crate::planner::split_changes(&g, army);
+        assert_eq!(trained.iter().map(|t| t.1).sum::<u32>(), 23);
+        assert_eq!(trained.iter().find(|t| t.0 == pairs[0].0).unwrap().1, 8);
+        assert_eq!(changes.len(), 4);
+
+        // Everything up, and some of each to change.
+        let home = g.start_tile(1).unwrap();
+        for k in ["den", "lair", "sanctum"].map(building) {
+            let (x, y) = (4..20).flat_map(|r| (-r..=r).flat_map(move |dy| (-r..=r).map(move |dx| (home.0 + dx, home.1 + dy)))).find(|&(x, y)| g.can_place(1, k, x, y)).unwrap();
+            g.add_building(k, 1, x, y, true);
+        }
+        g.players[0].matter_milli = 3_000_000;
+        g.players[0].energy_milli = 3_000_000;
+        g.players[0].supply_cap2 = 200;
+        let hall = g.buildings.iter().find(|b| b.owner == 1).map(|b| g.building_center(b)).unwrap();
+        for (i, p) in pairs.iter().enumerate() {
+            for n in 0..4 {
+                g.spawn_unit(1, p.0, Pos::new(hall.x + (i as i32 - 2) * 2 * TILE, hall.y + (4 + n) * TILE));
+            }
+        }
+        for _ in 0..60 * TICKS_PER_SECOND {
+            crate::matches::step(&mut g, &mut bots);
+        }
+        made += pairs.iter().map(|p| g.count_units(1, p.1)).sum::<usize>();
+    }
+    assert!(made >= 6, "{made} made");
+}

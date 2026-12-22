@@ -150,6 +150,12 @@ impl Does {
         }
     }
 
+    /// Whether another building trains what this one opens (and not another card, turning
+    /// into it).
+    fn gates(g: &Group) -> bool {
+        Does::of(g) == Does::Opens && g.from.is_empty()
+    }
+
     /// Its colour, as on the army-building screen: brown trains, slate researches, grey opens.
     fn colour(self) -> Index {
         match self {
@@ -164,8 +170,17 @@ impl Does {
 struct Bar {
     b: &'static Building,
     at: Rect,
+    /// The places it trains or researches.
     places: Vec<usize>,
+    /// The ones it only opens.
+    opens: Vec<usize>,
     does: Does,
+}
+
+impl Bar {
+    fn over(&self, place: usize) -> bool {
+        self.places.contains(&place) || self.opens.contains(&place)
+    }
 }
 
 /// Where the deck's places are (the worker's first), and the buildings over them, a building
@@ -173,6 +188,9 @@ struct Bar {
 struct Layout {
     bars: Vec<Bar>,
     places: Vec<Rect>,
+    /// The places whose cards turn into others, and those, each with how far under the row
+    /// its wire goes.
+    turns: Vec<(usize, usize, i32)>,
 }
 
 /// The Hall: the building a match starts with that trains the worker.
@@ -182,46 +200,86 @@ fn hall(setup: &'static SocketSetup) -> &'static Building {
 
 /// The board of a setup: every place in a row, the worker's and then each group's, under the
 /// buildings that train them. Where the Hall trains the cards, it's over the whole row, and
-/// the buildings that open them are between.
+/// the buildings that open them are between. A card that turns into another is at the end of
+/// its group and the other at the start of the next, the nearest to the nearest, so the wires
+/// between them go under the row one inside the other.
 fn board_layout(setup: &'static SocketSetup) -> Layout {
     let hall = hall(setup);
-    let mut groups: Vec<(&'static Building, Vec<usize>, Does)> = vec![(hall, vec![0], Does::Trains)];
+    // (A building, the places it opens for what others turn into, the rest of its places, and
+    // what it does.)
+    let mut groups: Vec<(&'static Building, Vec<usize>, Vec<usize>, Does)> = vec![(hall, Vec::new(), vec![0], Does::Trains)];
     for g in &setup.groups {
-        if let Some(b) = setup.building(g.opened_by()) {
-            groups.push((b, g.picks.iter().map(|k| k + 1).collect(), Does::of(g)));
+        let Some(b) = setup.building(g.opened_by()) else { continue };
+        let does = Does::of(g);
+        let (mut forms, mut rest) = (Vec::new(), Vec::new());
+        if g.from.is_empty() {
+            // (Those that turn into others last.)
+            rest = g.picks.iter().map(|k| k + 1).collect();
+            rest.sort_by_key(|p| setup.changes_into(p - 1).is_some());
+        } else {
+            forms = g.picks.iter().rev().map(|k| k + 1).collect();
+        }
+        match groups.iter_mut().find(|o| o.0.id == b.id && (!forms.is_empty() || !o.1.is_empty())) {
+            Some(o) => {
+                o.1.extend(forms);
+                o.2.extend(rest);
+                if o.3 == Does::Opens {
+                    o.3 = does;
+                }
+            }
+            None => groups.push((b, forms, rest, does)),
         }
     }
-    let gated = groups.iter().any(|g| g.2 == Does::Opens);
+    let gated = setup.groups.iter().any(Does::gates);
+    let turning = setup.groups.iter().any(|g| !g.from.is_empty());
     // (A building for research is wired to what it needs over the tops of those between.)
-    let over = groups.iter().any(|g| g.2 == Does::Researches);
+    let over = groups.iter().any(|g| g.3 == Does::Researches);
     let span = |n: usize| n as i32 * MINI_W + (n as i32 - 1) * BOARD_GAP;
-    let spans: i32 = groups.iter().map(|(_, p, _)| span(p.len())).sum();
+    let spans: i32 = groups.iter().map(|(_, f, p, _)| span(f.len() + p.len())).sum();
     let gaps = groups.len() as i32 - 1;
     let split = BOARD_SPLIT.min((W - 16 - spans) / gaps);
-    let two_lines = groups.iter().any(|(b, p, _)| line_w(b) > span(p.len()));
+    let two_lines = groups.iter().any(|(b, f, p, _)| line_w(b) > span(f.len() + p.len()));
     // From the foot of the screen up: the places, the buildings, and the Hall over them if
     // it trains them all.
-    let (foot, wire, h) = if gated { (4, 10, BUILDING_H - 2) } else { (if over { 4 } else { 10 }, if over { 10 } else { 14 }, if two_lines { BUILDING_H2 } else { BUILDING_H }) };
+    let (foot, wire, h) = if gated { (4, 10, BUILDING_H - 2) } else if turning { (TURN_FOOT, 10, if two_lines { BUILDING_H2 } else { BUILDING_H }) } else { (if over { 4 } else { 10 }, if over { 10 } else { 14 }, if two_lines { BUILDING_H2 } else { BUILDING_H }) };
     let py = H - MINI_H - foot;
     let by = py - wire - h;
     let mut x = (W - spans - gaps * split) / 2;
     let left = x;
     let mut places = vec![(0, 0, 0, 0); DRAFT.len() + 1];
     let mut bars = Vec::new();
-    for (b, ps, does) in groups {
-        let w = span(ps.len());
-        for (k, &p) in ps.iter().enumerate() {
+    for (b, forms, rest, does) in groups {
+        let w = span(forms.len() + rest.len());
+        for (k, &p) in forms.iter().chain(&rest).enumerate() {
             places[p] = (x + k as i32 * (MINI_W + BOARD_GAP), py, MINI_W, MINI_H);
         }
-        if !gated || does == Does::Opens {
-            bars.push(Bar { b, at: (x, by, w, h), places: ps, does });
+        if !gated {
+            bars.push(Bar { b, at: (x, by, w, h), places: rest, opens: forms, does });
+        } else if does == Does::Opens {
+            // (The Hall's wires to them pass behind it.)
+            bars.push(Bar { b, at: (x, by, w, h), places: Vec::new(), opens: rest, does });
         }
         x += w + split;
     }
     if gated {
-        bars.insert(0, Bar { b: hall, at: (left, by - 7 - h, x - split - left, h), places: (0..places.len()).collect(), does: Does::Trains });
+        bars.insert(0, Bar { b: hall, at: (left, by - 7 - h, x - split - left, h), places: (0..places.len()).collect(), opens: Vec::new(), does: Does::Trains });
     }
-    Layout { bars, places }
+    let pairs: Vec<(usize, usize)> = (0..DRAFT.len()).filter_map(|k| setup.changes_from(k).map(|from| (from + 1, k + 1))).collect();
+    let inside = |a: &(usize, usize), b: &(usize, usize)| places[a.0].0 > places[b.0].0 && places[a.1].0 < places[b.1].0;
+    let turns = pairs.iter().map(|p| (p.0, p.1, 5 + 3 * pairs.iter().filter(|o| inside(o, p)).count() as i32)).collect();
+    Layout { bars, places, turns }
+}
+
+/// The room under the row for the wires from cards to what they turn into.
+const TURN_FOOT: i32 = 10;
+
+/// The mark on a pick's empty place.
+fn slot_mark(setup: &SocketSetup, pick: usize) -> Option<Art> {
+    if setup.is_research(pick) {
+        Some(card::UP)
+    } else {
+        setup.changes_from(pick).map(|_| card::TURN)
+    }
 }
 
 /// The parts of a building's price that aren't nothing, each with its symbol.
@@ -267,15 +325,15 @@ fn draw_building(fb: &mut Framebuffer, b: &Building, (x, y, w, h): Rect, does: D
 /// One setup as a tree, the Hall at its top: how big the whole is, a place in it, the room
 /// between places, a building's height, and the room between a building and its places and
 /// between one row and the next.
-const TREE_W: i32 = 226;
+const TREE_W: i32 = 184;
 const TREE_H: i32 = 404;
-const TREE_PLACE: (i32, i32) = (28, 40);
-const TREE_GAP: i32 = 3;
+const TREE_PLACE: (i32, i32) = (26, 40);
+const TREE_GAP: i32 = 2;
 const TREE_WIRE: i32 = 12;
 const TREE_ROW: i32 = 20;
 
 fn of_setups(i: usize) -> Rect {
-    const GAP: i32 = 12;
+    const GAP: i32 = 6;
     let n = cards::setups().len() as i32;
     ((W - n * TREE_W - (n - 1) * GAP) / 2 + i as i32 * (TREE_W + GAP), 50, TREE_W, TREE_H)
 }
@@ -290,39 +348,60 @@ fn steps(setup: &SocketSetup, b: &Building) -> i32 {
 
 /// A setup's tree: each group's building over its places, a row for each step down from the
 /// Hall, side by side where there are two at a step, and one alone at its step under the one
-/// it needs.
+/// it needs. What a card turns into is under that card, and the building that opens it beside
+/// it, or under it if it does nothing else.
 struct Tree {
     hall: Rect,
     groups: Vec<(&'static Group, &'static Building, Rect, Vec<Rect>)>,
 }
 
 fn tree_layout(setup: &'static SocketSetup, (x, y, w, _): Rect) -> Tree {
-    let gated = setup.groups.iter().any(|g| g.needs.is_some());
-    let inner = w - 12;
-    let hall_w = if gated { inner } else { 100 };
+    let gated = setup.groups.iter().any(Does::gates);
+    // (Where the Hall trains the cards, its wire has the left of the tree to itself.)
+    let trunk = if gated { 8 } else { 0 };
+    let inner = w - 8 - trunk;
+    let hall_w = if gated { w - 8 } else { 100 };
     let hall = (x + (w - hall_w) / 2, y + 42, hall_w, BUILDING_H);
     let row_h = BUILDING_H2 + TREE_WIRE + TREE_PLACE.1 + TREE_ROW;
     let depth = |g: &Group| setup.building(g.opened_by()).map_or(0, |b| steps(setup, b));
     let mut groups: Vec<(&'static Group, &'static Building, Rect, Vec<Rect>)> = Vec::new();
-    for g in &setup.groups {
+    for g in setup.groups.iter().filter(|g| g.from.is_empty()) {
         let Some(b) = setup.building(g.opened_by()) else { continue };
-        let beside: Vec<&Group> = setup.groups.iter().filter(|o| depth(o) == depth(g)).collect();
+        let beside: Vec<&Group> = setup.groups.iter().filter(|o| o.from.is_empty() && depth(o) == depth(g)).collect();
         let (n, k) = (beside.len() as i32, beside.iter().position(|o| *o == g).unwrap_or(0) as i32);
         let cell = inner / n;
         let above = groups.iter().find(|(_, o, _, _)| n == 1 && b.requires.contains(&o.id)).map(|(_, _, at, _)| at.0 + at.2 / 2);
-        let mid = above.unwrap_or(x + 6 + k * cell + cell / 2);
+        let mid = above.unwrap_or(x + 4 + trunk + k * cell + cell / 2);
         let by = hall.1 + hall.3 + TREE_ROW + (depth(g) - 1) * row_h;
-        let span = g.picks.len() as i32 * (TREE_PLACE.0 + TREE_GAP) - TREE_GAP;
-        let bw = (span + 8).max(text_width(&b.name) + 8).max(price_w(b) + 8);
-        let places = (0..g.picks.len() as i32).map(|i| (mid - span / 2 + i * (TREE_PLACE.0 + TREE_GAP), by + BUILDING_H2 + TREE_WIRE, TREE_PLACE.0, TREE_PLACE.1)).collect();
+        // (Cards that all turn into others are apart, for the wire that goes down between
+        // them to what's needed for that.)
+        let gap = if g.picks.iter().all(|&p| setup.changes_into(p).is_some()) { 12 } else { TREE_GAP };
+        let span = g.picks.len() as i32 * (TREE_PLACE.0 + gap) - gap;
+        let bw = (span + 4).max(text_width(&b.name) + 8).max(price_w(b) + 8);
+        // (Cards that turn into others are at the two ends, with room under them.)
+        let turning: Vec<usize> = g.picks.iter().copied().filter(|&p| setup.changes_into(p).is_some()).collect();
+        let (first, last) = turning.split_at(turning.len().div_ceil(2));
+        let order: Vec<usize> = first.iter().copied().chain(g.picks.iter().copied().filter(|p| !turning.contains(p))).chain(last.iter().copied()).collect();
+        let at = |i: usize| (mid - span / 2 + i as i32 * (TREE_PLACE.0 + gap), by + BUILDING_H2 + TREE_WIRE, TREE_PLACE.0, TREE_PLACE.1);
+        let places = g.picks.iter().map(|p| at(order.iter().position(|o| o == p).unwrap_or(0))).collect();
         groups.push((g, b, (mid - bw / 2, by, bw, BUILDING_H2), places));
+    }
+    for g in setup.groups.iter().filter(|g| !g.from.is_empty()) {
+        let Some(b) = setup.building(g.opened_by()) else { continue };
+        let place = |pick: usize| groups.iter().find_map(|(o, _, _, ps)| o.picks.iter().position(|&p| p == pick).map(|i| ps[i]));
+        let places: Vec<Rect> = g.from.iter().filter_map(|&f| place(f)).map(|(x, y, w, h)| (x, y + h + TREE_WIRE, w, h)).collect();
+        let beside = groups.iter().find(|(_, o, _, _)| o.id == b.id).map(|(_, _, at, _)| *at);
+        let (left, right) = (places.iter().map(|p| p.0).min().unwrap_or(x), places.iter().map(|p| p.0 + p.2).max().unwrap_or(x));
+        let bw = (right - left + 4).max(text_width(&b.name) + 8).max(price_w(b) + 8);
+        let under = places.first().map_or(y, |p| p.1 + p.3 + TREE_WIRE);
+        groups.push((g, b, beside.unwrap_or(((left + right - bw) / 2, under, bw, BUILDING_H2)), places));
     }
     Tree { hall, groups }
 }
 
-/// A setup to choose: its name, and its tree. Green, trains; grey, needed first. Where the
-/// Hall trains the cards, its wire runs down the side and through each building that opens
-/// some.
+/// A setup to choose: its name, and its tree. Green, trains; white, turns into; grey, needed
+/// first. Where the Hall trains the cards, its wire runs down the side and through each
+/// building that opens some.
 fn draw_setup(fb: &mut Framebuffer, setup: &'static SocketSetup, r: Rect) {
     let name = setup.name.to_uppercase();
     text_scaled(fb, r.0 + (r.2 - 2 * text_width(&name)) / 2, r.1 + 14, &name, palette::WHITE, 2);
@@ -330,7 +409,9 @@ fn draw_setup(fb: &mut Framebuffer, setup: &'static SocketSetup, r: Rect) {
     let (green, grey) = (palette::BAR_WORK, palette::TEXT_DIM);
     let foot = t.hall.1 + t.hall.3;
     let mid = |r: &Rect| r.0 + r.2 / 2;
-    let trunk = t.hall.0 + 6;
+    let trunk = t.hall.0 + 3;
+    let white = palette::WHITE;
+    let place = |pick: usize| t.groups.iter().find_map(|(o, _, _, ps)| o.picks.iter().position(|&p| p == pick).map(|i| ps[i]));
     let firsts: Vec<&Rect> = t.groups.iter().filter(|(g, b, _, _)| g.needs.is_none() && b.requires.is_empty()).map(|(_, _, at, _)| at).collect();
     if let (Some(a), Some(b)) = (firsts.first(), firsts.last()) {
         let across = foot + TREE_ROW / 2 - 2;
@@ -342,36 +423,58 @@ fn draw_setup(fb: &mut Framebuffer, setup: &'static SocketSetup, r: Rect) {
         }
     }
     for (g, b, at, places) in &t.groups {
-        if g.needs.is_some() {
+        // Whether another group has the same building, and draws it.
+        let shared = !g.from.is_empty() && t.groups.iter().any(|(o, ob, _, _)| o.from.is_empty() && ob.id == b.id);
+        if Does::gates(g) {
             let y = at.1 + at.3 / 2;
             fb.fill_rect(trunk, foot, 1, y - foot + 1, green);
             fb.fill_rect(trunk, y, at.0 - trunk, 1, green);
             arrow_right(fb, at.0, y, green);
         }
-        for need in &b.requires {
-            if let Some((_, _, o, ps)) = t.groups.iter().find(|(_, o, _, _)| &o.id == need) {
+        for need in b.requires.iter().filter(|_| !shared) {
+            if let Some((_, _, o, ps)) = t.groups.iter().find(|(og, o, _, _)| og.from.is_empty() && &o.id == need) {
                 let from = ps.first().map_or(o.1 + o.3, |p| p.1 + p.3);
                 fb.fill_rect(mid(at), from, 1, at.1 - from, grey);
                 arrow_down(fb, mid(at), at.1, grey);
             }
         }
         for (p, &pick) in places.iter().zip(&g.picks) {
-            fb.fill_rect(mid(p), at.1 + at.3, 1, p.1 - at.1 - at.3, green);
-            arrow_down(fb, mid(p), p.1, green);
+            if g.from.is_empty() {
+                fb.fill_rect(mid(p), at.1 + at.3, 1, p.1 - at.1 - at.3, green);
+                arrow_down(fb, mid(p), p.1, green);
+            } else {
+                // From the card that turns into it, and from the building that opens it: at
+                // its side, or under it.
+                if let Some(from) = setup.changes_from(pick).and_then(place) {
+                    fb.fill_rect(mid(p), from.1 + from.3, 1, p.1 - from.1 - from.3, white);
+                    arrow_down(fb, mid(p), p.1, white);
+                }
+                let y = at.1 + at.3 / 2;
+                if at.1 > p.1 + p.3 {
+                    fb.fill_rect(mid(p), p.1 + p.3, 1, at.1 - p.1 - p.3, grey);
+                    arrow_up(fb, mid(p), p.1 + p.3 - 1, grey);
+                } else if p.0 < at.0 {
+                    fb.fill_rect(p.0 + p.2, y, at.0 - p.0 - p.2, 1, grey);
+                } else {
+                    fb.fill_rect(at.0 + at.2, y, p.0 - at.0 - at.2, 1, grey);
+                }
+            }
             fb.fill_rect(p.0, p.1, p.2, p.3, palette::PANEL_DARK);
             fb.rect_outline(p.0, p.1, p.2, p.3, palette::PANEL_LIGHT);
             let (metal, shade) = card::rarity_colours(DRAFT[pick]);
             let n = card::gems(DRAFT[pick]);
             let mut gy = p.1 + p.3 / 2 - 3;
-            if g.research {
+            if let Some(art) = slot_mark(setup, pick) {
                 gy += 6;
-                card::symbol(fb, p.0 + p.2 / 2 - 4, gy - 14, card::UP, [metal; 3]);
+                card::symbol(fb, p.0 + (p.2 - art[0].len() as i32) / 2, gy - 14, art, [metal; 3]);
             }
             for k in 0..n {
                 card::symbol(fb, p.0 + (p.2 - (n * 8 - 1)) / 2 + k * 8, gy, card::GEM, [metal, shade, palette::WHITE]);
             }
         }
-        draw_building(fb, b, *at, Does::of(g), false);
+        if !shared {
+            draw_building(fb, b, *at, Does::of(g), false);
+        }
     }
     draw_building(fb, hall(setup), t.hall, Does::Trains, false);
 }
@@ -406,6 +509,12 @@ fn arrow_right(fb: &mut Framebuffer, x: i32, y: i32, c: Index) {
 fn arrow_down(fb: &mut Framebuffer, x: i32, y: i32, c: Index) {
     for i in 0..4 {
         fb.fill_rect(x - (3 - i), y - 4 + i, 2 * (3 - i) + 1, 1, c);
+    }
+}
+
+fn arrow_up(fb: &mut Framebuffer, x: i32, y: i32, c: Index) {
+    for i in 0..4 {
+        fb.fill_rect(x - i, y + 1 + i, 2 * i + 1, 1, c);
     }
 }
 
@@ -675,10 +784,21 @@ impl Draft {
                     card::symbol(fb, x, 16, card::GEM, [metal, shade, palette::WHITE]);
                     x += 9;
                 }
-                if self.setup().is_research(self.picked.len().min(DRAFT.len() - 1)) {
+                // What kind of card it is, if not any of its rarity's: a research, what another
+                // is to turn into, or what turns into a card picked already.
+                let at = self.picked.len().min(DRAFT.len() - 1);
+                let into = self.setup().changes_into(at).and_then(|i| self.picked.get(i));
+                let kind = match (self.setup().is_research(at), self.setup().changes_from(at), into) {
+                    (true, _, _) => Some((card::UP, "RESEARCH".to_string())),
+                    (_, Some(_), _) => Some((card::TURN, "FORM".to_string())),
+                    (_, _, Some(form)) => Some((card::TURN, format!("BECOMES {}", form.card().name().to_uppercase()))),
+                    _ => None,
+                };
+                if let Some((art, word)) = kind {
                     x += 10;
-                    card::symbol(fb, x, 15, card::UP, [metal; 3]);
-                    x += 14 + text(fb, x + 14, 16, "RESEARCH", palette::WHITE);
+                    card::symbol(fb, x, 15, art, [metal; 3]);
+                    x += art[0].len() as i32 + 5;
+                    x += text(fb, x, 16, &word, palette::WHITE);
                 }
                 text(fb, x + 12, 16, &format!("{} / {}", self.picked.len() + 1, DRAFT.len()), palette::TEXT_DIM);
             }
@@ -721,7 +841,7 @@ impl Draft {
     /// rarity still to pick, the one being picked edged in white, with the card under the
     /// pointer among those offered shown in it. The places hang under the buildings that
     /// train or research them, wired as the army-building screen wires them: green, trains or
-    /// researches; grey, needed first. A filled place under the pointer shows its card whole, and over it what it does.
+    /// researches; white, turns into; grey, needed first. A filled place under the pointer shows its card whole, and over it what it does.
     fn draw_places(&self, fb: &mut Framebuffer) {
         let l = board_layout(self.setup());
         let deck = self.deck();
@@ -739,11 +859,13 @@ impl Draft {
         // The wires, under the buildings and places.
         for bar in &l.bars {
             let r = bar.at;
-            for &p in bar.places.iter().filter(|_| bar.does != Does::Opens) {
+            // (What a building opens is wired to it where it's another card that turns into it.)
+            let opens = bar.opens.iter().filter(|&&p| l.turns.iter().any(|t| t.1 == p)).map(|p| (p, palette::TEXT_DIM));
+            for (&p, c) in bar.places.iter().map(|p| (p, palette::BAR_WORK)).chain(opens) {
                 let (sx, sy, sw, _) = l.places[p];
                 let cx = sx + sw / 2;
-                fb.fill_rect(cx, r.1 + r.3, 1, sy - r.1 - r.3, palette::BAR_WORK);
-                arrow_down(fb, cx, sy, palette::BAR_WORK);
+                fb.fill_rect(cx, r.1 + r.3, 1, sy - r.1 - r.3, c);
+                arrow_down(fb, cx, sy, c);
             }
             for need in &bar.b.requires {
                 if let Some(a) = l.bars.iter().find(|o| &o.b.id == need) {
@@ -752,8 +874,16 @@ impl Draft {
                 }
             }
         }
+        for &(from, into, deep) in &l.turns {
+            let (a, b) = (l.places[from], l.places[into]);
+            let (ax, bx, foot) = (a.0 + a.2 / 2, b.0 + b.2 / 2, a.1 + a.3);
+            fb.fill_rect(ax, foot, 1, deep, palette::WHITE);
+            fb.fill_rect(ax, foot + deep, bx - ax + 1, 1, palette::WHITE);
+            fb.fill_rect(bx, foot, 1, deep, palette::WHITE);
+            arrow_up(fb, bx, foot - 1, palette::WHITE);
+        }
         // (Where one building trains the card and another opens it, the other is lit.)
-        let lit = next.and_then(|n| l.bars.iter().rposition(|bar| bar.places.contains(&n)));
+        let lit = next.and_then(|n| l.bars.iter().rposition(|bar| bar.over(n)));
         for (i, bar) in l.bars.iter().enumerate() {
             draw_building(fb, bar.b, bar.at, bar.does, lit == Some(i));
         }
@@ -769,7 +899,7 @@ impl Draft {
             let edged = (is_next && f.is_some()) || (face.is_some() && self.over((x, y, w, h)));
             match f {
                 Some(f) => card::draw_mini(fb, x, y, f),
-                None => card::draw_slot(fb, x, y, rarity, i > 0 && self.setup().is_research(i - 1), is_next),
+                None => card::draw_slot(fb, x, y, rarity, i.checked_sub(1).and_then(|k| slot_mark(self.setup(), k)), is_next),
             }
             if edged {
                 fb.rect_outline(x - 1, y - 1, w + 2, h + 2, palette::WHITE);
@@ -1122,18 +1252,20 @@ mod tests {
             let l = board_layout(setup);
             assert_eq!(l.places.len(), DRAFT.len() + 1);
             for p in 0..l.places.len() {
-                let over: Vec<&Bar> = l.bars.iter().filter(|b| b.places.contains(&p)).collect();
-                let trains: Vec<&str> = over.iter().filter(|b| b.does != Does::Opens).map(|b| b.b.id.as_str()).collect();
-                let opens: Vec<&str> = over.iter().filter(|b| b.does == Does::Opens).map(|b| b.b.id.as_str()).collect();
+                let over: Vec<&Bar> = l.bars.iter().filter(|b| b.over(p)).collect();
+                let trains: Vec<&str> = over.iter().filter(|b| b.places.contains(&p)).map(|b| b.b.id.as_str()).collect();
+                let opens: Vec<&str> = over.iter().filter(|b| b.opens.contains(&p)).map(|b| b.b.id.as_str()).collect();
                 let g = (p > 0).then(|| setup.group(p - 1));
-                assert_eq!(trains, [g.map_or("hall", |g| &g.at)], "{}, place {p}", setup.id);
+                // (Nothing trains what another card turns into.)
+                let form = p > 0 && setup.changes_from(p - 1).is_some();
+                assert_eq!(trains, if form { vec![] } else { vec![g.map_or("hall", |g| &g.at)] }, "{}, place {p}", setup.id);
                 assert_eq!(opens, g.and_then(|g| g.needs.as_deref()).into_iter().collect::<Vec<_>>(), "{}, place {p}", setup.id);
                 for b in over {
                     assert!(b.at.0 <= l.places[p].0 && l.places[p].0 + MINI_W <= b.at.0 + b.at.2, "{}: {} is over place {p}", setup.id, b.b.name);
                 }
             }
             // (A wire over the tops of others has room, clear of the strip under the cards.)
-            let most = describe::strip_height(1 + cards::cards().tier(Rarity::Rare).abilities);
+            let most = most_said(setup);
             if setup.groups.iter().any(|g| g.research) {
                 assert!(l.bars.iter().all(|b| b.at.1 - WIRE_OVER > SAYS_Y + most), "{}", setup.id);
             }
@@ -1142,6 +1274,17 @@ mod tests {
                 let tall = b.at.3 >= BUILDING_H2;
                 assert!(if tall { text_width(last).max(price_w(b.b)) + 8 <= b.at.2 } else { line_w(b.b) <= b.at.2 }, "{}: {}", setup.id, b.b.name);
             }
+            // (And every card another turns into has a wire from that one, inside the screen
+            // and not along another's.)
+            let mut deep: Vec<i32> = Vec::new();
+            for &(from, into, d) in &l.turns {
+                assert_eq!(setup.changes_from(into - 1), Some(from - 1), "{}", setup.id);
+                assert!(l.places[from].0 < l.places[into].0 && l.places[into].1 + MINI_H + d < H, "{}", setup.id);
+                let along = l.turns.iter().filter(|o| l.places[o.0].0 < l.places[into].0 && l.places[from].0 < l.places[o.1].0);
+                assert_eq!(along.filter(|o| o.2 == d).count(), 1, "{}", setup.id);
+                deep.push(d);
+            }
+            assert_eq!(deep.len(), (0..DRAFT.len()).filter(|&k| setup.changes_from(k).is_some()).count());
             let mut rects: Vec<Rect> = l.places.clone();
             rects.extend(l.bars.iter().map(|b| b.at));
             rects.extend((0..OFFERED).map(|i| {
@@ -1165,7 +1308,10 @@ mod tests {
             let mut rects = vec![t.hall];
             for (_, b, at, places) in &t.groups {
                 assert!(text_width(&b.name).max(price_w(b)) + 8 <= at.2, "{}: {}", setup.id, b.name);
-                rects.push(*at);
+                // (One that trains some and opens others is there once.)
+                if !rects.contains(at) {
+                    rects.push(*at);
+                }
                 rects.extend(places);
             }
             for &(x, y, w, h) in &rects {
@@ -1173,6 +1319,13 @@ mod tests {
             }
             apart(&rects);
         }
+    }
+
+    /// How high the strip is with the most a card says on a setup: its trait, a rare's
+    /// abilities, and what it turns into or from where some do.
+    fn most_said(setup: &SocketSetup) -> i32 {
+        let turns = setup.groups.iter().any(|g| !g.from.is_empty());
+        describe::strip_height(1 + cards::cards().tier(Rarity::Rare).abilities + turns as usize)
     }
 
     /// What a card does is said wherever the pointer is on one: under the cards offered and
@@ -1185,8 +1338,8 @@ mod tests {
         assert!(cards_end.max(SPREAD_Y + CARD_H) <= SAYS_Y);
         let top = |s| board_layout(s).bars.iter().map(|b| b.at.1).min().unwrap();
         for s in cards::setups() {
-            assert!(SAYS_Y + most < top(s).min(BATTLE.1), "{}", s.id);
-            assert!(top(s) - CARD_H - 8 - 8 - most > 28, "{}", s.id);
+            assert!(SAYS_Y + most_said(s) < top(s).min(BATTLE.1), "{}", s.id);
+            assert!(top(s) - CARD_H - 8 - 8 - most_said(s) > 28, "{}", s.id);
         }
         let board = top(&cards::setups()[0]);
 

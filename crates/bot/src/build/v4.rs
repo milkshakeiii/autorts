@@ -41,6 +41,9 @@
 //!   way; another place to make the army when what's coming in is more than
 //!   the ones there are can spend; then the buildings the rest of the army
 //!   needs and those for research, as the army grows.
+//! - **A unit that another turns into** is made by way of that one: its share
+//!   of the army is trained as the first, and changed near home, once what it
+//!   needs is up, while nothing's coming.
 
 use autorts_sim::data::Deposit;
 
@@ -96,6 +99,11 @@ const TECH_SECONDS: u64 = 12;
 /// researched; at twice the price it was 28 to 27, and at the price itself 12
 /// to 15 of 28 (2026-12-21).
 const SAVE_AT: u32 = 4;
+
+/// A unit turns into another within this many tiles of a building of its side's, with no
+/// enemy seen as near to it; and no more of the army at once than one in so many.
+const CHANGES_WITHIN: i64 = 12;
+const CHANGING_AT_ONCE: usize = 4;
 
 impl Builder {
     /// The centres of this player's finished main buildings.
@@ -195,6 +203,12 @@ impl Builder {
             m += s as f64 * c.matter as f64 / supply;
             e += s as f64 * c.energy as f64 / supply;
             shares += s as f64;
+        }
+        let got = |b: usize| self.have(g, b) + self.pending(g, b) > 0;
+        for &(_, into, s) in self.plan.changes.iter().filter(|c| g.units[c.1].requires.iter().all(|&r| got(r))) {
+            let (c, supply) = (g.units[into].cost, (g.units[into].supply2.max(1)) as f64 / 2.0);
+            m += s as f64 * c.matter as f64 / supply;
+            e += s as f64 * c.energy as f64 / supply;
         }
         for &(k, per) in self.plan.support.iter().filter(|a| self.coming_soon(g, a.0)) {
             let c = g.units[k].cost;
@@ -608,6 +622,66 @@ impl Builder {
         }
     }
 
+    /// Turns units into what they're to become (`Plan::changes`), the furthest below its share
+    /// first: ones near a building of this side's with no enemy in sight, as each stands still
+    /// for as long as it takes, and never more than a few at once. One that can't be paid for
+    /// yet has its cost set aside.
+    fn change_units(&mut self, g: &mut Game, intel: &Intel) {
+        if self.plan.changes.is_empty() {
+            return;
+        }
+        let p = self.player;
+        let fighters = g.world.units.iter().filter(|u| u.owner == p && g.units[u.kind].gather.is_empty()).count();
+        let total_share: i64 = self.plan.army.iter().map(|a| a.1 as i64).sum::<i64>().max(1);
+        let all: i64 = self.plan.army.iter().map(|a| self.supply_of(g, a.0) as i64).sum();
+        for _ in 0..4 {
+            let becoming: Vec<usize> = g.world.units.iter().filter(|u| u.owner == p).filter_map(|u| g.fighter(u.id)?.morph).map(|m| m.0).collect();
+            if becoming.len() * CHANGING_AT_ONCE > fighters {
+                return;
+            }
+            let done = |b: usize| g.buildings.iter().any(|o| o.owner == p && o.complete && g.building_kinds[o.kind].counts_as.contains(&b));
+            let mut short: Vec<(i64, usize, usize)> = Vec::new();
+            for &(from, into, share) in &self.plan.changes {
+                let n = g.count_units(p, into) + becoming.iter().filter(|&&k| k == into).count();
+                let over = n as i64 * g.units[into].supply2.max(1) as i64 * total_share - share as i64 * all;
+                if over < 0 && g.units[into].requires.iter().all(|&r| done(r)) {
+                    short.push((over, from, into));
+                }
+            }
+            short.sort();
+            let near = |at: Pos, of: Pos| at.dist(of) < CHANGES_WITHIN * TILE as i64;
+            let ready = |from: usize| {
+                g.world.units.iter().find(|u| {
+                    u.owner == p
+                        && u.kind == from
+                        && !u.hidden
+                        && g.fighter(u.id).is_some_and(|f| f.morph.is_none())
+                        && g.buildings.iter().any(|b| b.owner == p && near(g.building_center(b), u.pos))
+                        && !intel.seen.iter().any(|s| near(s.pos, u.pos))
+                })
+            };
+            let room = g.player(p).supply_cap2.saturating_sub(g.player(p).supply_used2 + self.supply_queued(g));
+            let next = short.iter().find_map(|&(_, from, into)| {
+                let fits = g.units[into].supply2 <= g.units[from].supply2 + room;
+                ready(from).filter(|_| fits).map(|u| (u.id, into))
+            });
+            let Some((unit, into)) = next else { return };
+            let cost = g.units[into].cost;
+            if g.spendable(p).1 < cost.energy as u64 {
+                self.v4.energy_wanted = true;
+                return;
+            }
+            if !self.afford(g, cost) {
+                self.set_aside(cost);
+                return;
+            }
+            let id = g.world.kinds[into].id.clone();
+            if g.transform(unit, &id).is_err() {
+                return;
+            }
+        }
+    }
+
     /// Something that's wanted is short of energy alone: energy's wanted, and
     /// an energy building first if there's none (it goes to the front of the
     /// list). Whether one was put there.
@@ -668,7 +742,7 @@ impl Builder {
     fn missing_tech(&self, g: &Game) -> Vec<(usize, Vec<usize>)> {
         let got = |b: usize| self.have(g, b) + self.pending(g, b) > 0;
         let Some(c) = self.composer.as_ref() else { return Vec::new() };
-        self.plan.army.iter().filter_map(|&(u, _)| c.tech_for(u).map(|t| (u, t.iter().copied().filter(|&b| !got(b)).collect::<Vec<usize>>()))).collect()
+        self.plan.army.iter().map(|a| a.0).chain(self.plan.changes.iter().map(|c| c.1)).filter_map(|u| c.tech_for(u).map(|t| (u, t.iter().copied().filter(|&b| !got(b)).collect::<Vec<usize>>()))).collect()
     }
 
     /// Adds to the list of buildings to put up, by what's short. See the top
@@ -769,7 +843,7 @@ impl Builder {
             // (The unit furthest below its share first.)
             let mut by_need: Vec<(i64, usize)> = Vec::new();
             let total_share: i64 = self.plan.army.iter().map(|a| a.1 as i64).sum::<i64>().max(1);
-            let have: Vec<i64> = self.plan.army.iter().map(|(k, _)| g.count_units(p, *k) as i64 * g.units[*k].supply2.max(1) as i64).collect();
+            let have: Vec<i64> = self.plan.army.iter().map(|(k, _)| self.supply_of(g, *k) as i64).collect();
             let all: i64 = have.iter().sum::<i64>().max(1);
             for (i, &(u, share)) in self.plan.army.iter().enumerate() {
                 if soon.contains(&u) {
@@ -1063,6 +1137,7 @@ impl Builder {
         } else if army_first {
             // The same, but one building for the army may keep its cost back.
             self.build_listed(g, intel, Some(true), 1);
+            self.change_units(g, intel);
             self.train_army(g, false, wk);
             let kept = army_money(self, g);
             self.set_aside(Cost { matter: kept, energy: 0 });
@@ -1074,6 +1149,7 @@ impl Builder {
             self.workers4(g, workers, want_workers, false, false);
             self.build_listed(g, intel, Some(false), if parity { 1 } else { 0 });
             self.build_listed(g, intel, Some(true), 1);
+            self.change_units(g, intel);
             self.train_army(g, workers < want_workers, wk);
         } else {
             // Safe: workers, the buildings in order, research, and the army
@@ -1088,6 +1164,7 @@ impl Builder {
                 self.research(g, Some(SAVE_AT));
             }
             if !hall_army {
+                self.change_units(g, intel);
                 self.train_army(g, workers < want_workers, wk);
             }
         }

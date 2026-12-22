@@ -249,14 +249,27 @@ impl Game {
         if self.two_way(kind, into) { self.units[into].build_ticks.min(self.units[kind].build_ticks) } else { self.units[into].build_ticks }
     }
 
-    /// Starts a transformation. Switching between two forms that turn back and forth
-    /// is free and takes the quicker form's time.
-    /// Otherwise it costs the new form's cost, takes its build time, and needs its
-    /// prerequisites and any extra supply. The unit keeps still meanwhile.
-    fn start_morph(&mut self, unit: u32, _ai: usize, into: usize) -> Result<(), Refusal> {
-        let u = self.world.unit(unit).unwrap();
+    /// What a unit of a kind can turn into for a price (as a Hydralisk into a Lurker), not
+    /// counting the forms it switches to and back from.
+    pub fn paid_forms(&self, kind: usize) -> Vec<usize> {
+        let forms = self.combat_kinds[kind].abilities.iter().flat_map(|a| if let AbilityRules::Transform { into } = &a.rules { into.clone() } else { Vec::new() });
+        forms.filter(|&k| !self.two_way(kind, k)).collect()
+    }
+
+    /// Whether a unit could turn into another kind now, and if not, why.
+    pub fn check_transform(&self, unit: u32, into: usize) -> Result<(), Refusal> {
+        let kind = self.world.unit(unit).ok_or(Refusal::NotYours)?.kind;
+        let turns = |a: &crate::combat::AbilityInfo| matches!(&a.rules, AbilityRules::Transform { into: forms } if forms.contains(&into));
+        let ai = self.combat_kinds[kind].abilities.iter().position(turns).ok_or(Refusal::NoSuchAbility)?;
+        self.check_ability(unit, ai)?;
+        self.check_morph(unit, into).map(|_| ())
+    }
+
+    /// What a transformation costs and the supply it takes besides what the unit takes
+    /// already, or why it can't be started.
+    fn check_morph(&self, unit: u32, into: usize) -> Result<(crate::data::Cost, i64), Refusal> {
+        let u = self.world.unit(unit).ok_or(Refusal::NotYours)?;
         let (owner, kind) = (u.owner, u.kind);
-        let ticks = self.morph_ticks(kind, into);
         let cost = if self.two_way(kind, into) {
             crate::data::Cost::default()
         } else {
@@ -271,6 +284,18 @@ impl Game {
         if extra > 0 && p.supply_used2 as i64 + extra > p.supply_cap2 as i64 {
             return Err(Refusal::NoSupply);
         }
+        Ok((cost, extra))
+    }
+
+    /// Starts a transformation. Switching between two forms that turn back and forth
+    /// is free and takes the quicker form's time.
+    /// Otherwise it costs the new form's cost, takes its build time, and needs its
+    /// prerequisites and any extra supply. The unit keeps still meanwhile.
+    fn start_morph(&mut self, unit: u32, _ai: usize, into: usize) -> Result<(), Refusal> {
+        let u = self.world.unit(unit).unwrap();
+        let (owner, kind) = (u.owner, u.kind);
+        let ticks = self.morph_ticks(kind, into);
+        let (cost, extra) = self.check_morph(unit, into)?;
         let p = self.player_mut(owner);
         p.matter_milli -= cost.matter as u64 * MILLI as u64;
         p.energy_milli -= cost.energy as u64 * MILLI as u64;

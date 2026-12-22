@@ -123,6 +123,9 @@ pub(crate) const BURNT: Art = &[".....#....#", "....#.#..#.", "....#.#.#..", "..
 /// Buffs: an arrow up, by itself, beside someone, over a patch of ground, and with waves.
 /// Every card helped, and a place for research: an arrow up.
 pub(crate) const UP: Art = &["....#....", "...###...", "..#####..", ".#######.", "...###...", "...###...", "...###...", "...###...", "........."];
+/// Round and back to where it started, as something else: a unit that turns into another, and
+/// a place for one that's turned into.
+pub(crate) const TURN: Art = &["..#####....", ".##...##...", "##.....##..", "#.......#..", "#.....#####", "#......###.", "##......#..", ".##........", "..#####...."];
 /// How many of the deck's cards: one behind another.
 pub(crate) const CARDS: Art = &["..######.", "..#....#.", "######.#.", "#....#.#.", "#....#.#.", "#....#.#.", "#....###.", "#....#...", "######..."];
 pub(crate) const RAISE_SELF: Art = &[".....#.....", "....###....", "...#####...", "..#######..", ".####o####.", "....#o#....", "....#o#....", "....#o#....", "....#o#....", "....###....", "..........."];
@@ -428,7 +431,11 @@ impl Held {
     /// Its face, among a deck's cards.
     pub fn face(&self, deck: &Deck) -> Option<Face<'_>> {
         match self {
-            Held::Unit(c, u) => face(c, u),
+            Held::Unit(c, u) => {
+                let mut f = face(c, u)?;
+                f.says.extend(describe::change_lines(deck, &self.card(), u));
+                Some(f)
+            }
             Held::Research(s) => Some(research_face(s, deck)),
         }
     }
@@ -831,8 +838,9 @@ pub fn draw_mini(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
 }
 
 /// An empty place in the deck, for a card of a rarity still to pick (no gems: the worker's),
-/// marked with an arrow up if it's for research. `next` marks the one being picked now.
-pub fn draw_slot(fb: &mut Framebuffer, x: i32, y: i32, rarity: Option<Rarity>, research: bool, next: bool) {
+/// with a mark over the gems if it's for research (`UP`) or for what another card turns into
+/// (`TURN`). `next` marks the one being picked now.
+pub fn draw_slot(fb: &mut Framebuffer, x: i32, y: i32, rarity: Option<Rarity>, mark: Option<Art>, next: bool) {
     let (w, h) = (MINI_W, MINI_H);
     slab(fb, x, y, w, h, 3, palette::PANEL_DARK);
     let edge = if next { palette::WHITE } else { palette::PANEL_LIGHT };
@@ -846,8 +854,8 @@ pub fn draw_slot(fb: &mut Framebuffer, x: i32, y: i32, rarity: Option<Rarity>, r
         let c = if next { [cs.0, cs.1, palette::WHITE] } else { [cs.1; 3] };
         symbol(fb, left + k * 8, y + h / 2 - 3, GEM, c);
     }
-    if research {
-        symbol(fb, x + w / 2 - 4, y + h / 2 - 24, UP, [if next { cs.0 } else { cs.1 }; 3]);
+    if let Some(art) = mark {
+        symbol(fb, x + (w - art[0].len() as i32) / 2, y + h / 2 - 24, art, [if next { cs.0 } else { cs.1 }; 3]);
     }
     if rarity.is_none() {
         symbol(fb, x + w / 2 - 4, y + h / 2 - 4, CRYSTAL, [if next { palette::MATTER } else { palette::TEXT_DIM }; 3]);

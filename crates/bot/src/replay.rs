@@ -51,6 +51,8 @@ pub enum Command {
     Research { building: u32, research: String },
     /// Upgrade a building into another kind.
     Upgrade { building: u32, into: usize },
+    /// Turn a unit into another kind, for what that costs.
+    Change { unit: u32, into: usize },
     /// Switch workers to gathering this resource.
     Job { workers: Vec<u32>, resource: Resource },
     /// Send units to scout the enemy's base.
@@ -104,6 +106,13 @@ impl Command {
                 }
                 g.queue_upgrade(*building, *into).map_err(Refused::Game)
             }
+            Command::Change { unit, into } => {
+                if g.world.unit(*unit).is_none_or(|u| u.owner != player) {
+                    return Err(Refused::Game(Refusal::NotYours));
+                }
+                let id = g.world.kinds[*into].id.clone();
+                g.transform(*unit, &id).map_err(Refused::Game)
+            }
             Command::Job { workers, resource } => {
                 for &w in workers {
                     if g.world.unit(w).is_some_and(|u| u.owner == player) {
@@ -152,6 +161,7 @@ impl Command {
             }
             Command::Research { building, research } => format!("research {building} {research}"),
             Command::Upgrade { building, into } => format!("upgrade {building} {}", g.building_kinds[*into].id),
+            Command::Change { unit, into } => format!("change {unit} {}", g.world.kinds[*into].id),
             Command::Job { workers, resource } => format!("job {} {}", resource_name(*resource), ids(workers)),
             Command::Scout { units } => format!("scout {}", ids(units)),
             Command::Automate { buildings, on } => format!("automate {} {}", if *on { "on" } else { "off" }, ids(buildings)),
@@ -185,6 +195,7 @@ impl Command {
                 let into = g.building_kind_index(faction, id).ok_or_else(|| format!("no building called {id}"))?;
                 Ok(Command::Upgrade { building: num(1)? as u32, into })
             }
+            Some("change") => Ok(Command::Change { unit: num(1)? as u32, into: unit(words.get(2).ok_or_else(|| format!("{s}: too short"))?)? }),
             Some("job") => Ok(Command::Job { resource: resource(words.get(1).ok_or_else(|| format!("{s}: too short"))?)?, workers: ids(2)? }),
             Some("scout") => Ok(Command::Scout { units: ids(1)? }),
             Some("automate") => {

@@ -413,6 +413,7 @@ Henry: "Please break this new list down into a list of more specific design addi
 - S5. **Henry's call:** how a deck gets its setup: chosen at the start, drafted as a pick, or left to chance in the test mode.
 - S6. The board draws every setup: places inside buildings, places hanging off places by a TURNS INTO wire, and a second row when the first fills.
 - S7. Only cards that fit a place are offered for it: supply cards for a supply place, and for a transformation place, cards some unit in the deck can turn into.
+- S8. Every building's size matched to its picture. The decks' Depot went from 3x3 to 2x2 on 2026-12-21 (Henry: "the depots are 3x3 but they should be 2x2 (the art is 2x2)"), and the rest wait for this: "just the decks. the other buildings are weird too so we can fix them when we do the full socket-based draft rule set". What the pictures are drawn for: Hall 4x3, supply pod, extractor, roost and towers 2x2, warren 3x2, beast den 4x3, observatory 3x3. The decks' Den, Lair and Sanctum are 4x3 whichever of the warren, roost and beast den they're drawn as; fifteen of the older teams' supply buildings are 3x3, and Terran's is 3x2.
 
 **R. Research cards**
 - R1. A research card: a rarity, points by rarity as a unit's are, and an effect.

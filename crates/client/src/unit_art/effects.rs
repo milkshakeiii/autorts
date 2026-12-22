@@ -482,7 +482,8 @@ impl Layer<'_> {
                     };
                     let p = point(*at);
                     // It's gone from where it was, and there where it's going: a flash and a
-                    // closing ring at one, an opening one at the other, and a trail between.
+                    // closing ring at one, a flash at the other, and a trail between. (No ring
+                    // where it lands: Henry, 2026-12-21.)
                     if let (AbilityRules::Blink { .. }, CastTarget::Point(to)) = (rules, target) {
                         let (a, b) = (p, point(*to));
                         let size = pixels(g.world.kinds[*kind].radius as i64).max(8) + 6;
@@ -490,7 +491,6 @@ impl Layer<'_> {
                         if ground {
                             if age < 10 {
                                 self.ring(a, size * (10 - age) / 10, ink, age, 6);
-                                self.ring(b, size * (age + 3) / 10, ink, -age, 6);
                             }
                         } else if age < 12 {
                             let up = self.game.world.unit(*caster).zip(self.art.looks.get(caster)).map_or(0, |(u, l)| self.body(u, l).1 - point(u.pos).1);

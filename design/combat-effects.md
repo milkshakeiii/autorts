@@ -52,7 +52,7 @@ Henry one at a time.* Passed so far (2026-12-21): the buffs' gold ring and marks
 | Lifelink · Gorge | Green flecks stream from what was hit back to the attacker, and a green cross rises from it. |
 | Paid attack, mana · Piercing Shot | The shot trails blue, and a blue lance goes through what it hits. |
 | Paid attack, health · Shard Edge | Red drops fall off the attacker, and a red lance goes through what it hits. |
-| Blink · Dash, Pounce | A violet flash and a closing ring where it was, a trail, then an opening ring and a flash where it lands. |
+| Blink · Dash, Pounce | A violet flash and a closing ring where it was, a trail, then a flash where it lands. (It had an opening ring there too: "i think we could do without the purple circle at the target location", Henry, 2026-12-21.) |
 | Mana burn · Hush, Burnout | A blue link, a burst of fire on the target, and blue drops thrown up off it. |
 | Buff on one ally · Overclock | A gold link and a flash on the ally. |
 | Buff on an area · Bellow, Stampede | A gold ring opens to the edge of the area, with sparks rising inside. |

@@ -418,6 +418,41 @@ Henry: "Please break this new list down into a list of more specific design addi
 - S7. Only cards that fit a place are offered for it: supply cards for a supply place, and for a transformation place, cards some unit in the deck can turn into.
 - S8. Every building's size matched to its picture. The decks' Depot went from 3x3 to 2x2 on 2026-12-21 (Henry: "the depots are 3x3 but they should be 2x2 (the art is 2x2)"), and the rest wait for this: "just the decks. the other buildings are weird too so we can fix them when we do the full socket-based draft rule set". What the pictures are drawn for: Hall 4x3, supply pod, extractor, roost and towers 2x2, warren 3x2, beast den 4x3, observatory 3x3. The decks' Den, Lair and Sanctum are 4x3 whichever of the warren, roost and beast den they're drawn as; fifteen of the older teams' supply buildings are 3x3, and Terran's is 3x2.
 
+*Claude's draft of the setups*, 2026-12-21, for Henry to look at; nothing of it is built. The picture is [`mockups/socket-setups.png`](mockups/socket-setups.png).
+
+Two rules hold for every setup:
+
+- **The same twelve places**: six commons, four uncommons, two rares, picked in today's order (a rare, two uncommons, three commons, twice). Only what the places hang from, and what kind of card fits them, changes. So no deck is worth more for its setup.
+- **A common is always one building deep, an uncommon two, a rare three.** A card's points count how deep it is, so at another depth the same card would be another unit.
+
+| Setup | What it is | What it asks for |
+|---|---|---|
+| **One path** | Today's: Den 100, Lair 150, Sanctum 200 and 50 | built |
+| **Two paths** | Two of each building, side by side, each path with three commons, two uncommons and a rare: Den 60, Lair 75, Sanctum 125 and 25. Each half of the draft fills one path. In the match, which one to climb first is the choice | buildings only |
+| **One hall** | The Hall trains every card. A small Den 75, Lair 100 and Sanctum 150 and 50 only open them up. More army at once means more Halls | buildings only |
+| **Workshops** | One path, with a place inside each building for a research card: five commons, three uncommons and a rare to train, and a research of each rarity | R |
+| **Changers** | Two uncommons and both rares are forms: they hang off a unit that turns into them, two under commons (once there's a Lair) and two under the trained uncommons (once there's a Sanctum) | T |
+
+- In Changers the form is picked before the unit under it, since the rarer card comes first in the order; the three cards offered for that unit's place are then ones that can turn into the form (T2).
+- *Supply* (S2) stays out until there are sprites for it; One hall is where it would go, with no Depot and a supply place under the Hall.
+- *How a deck gets its setup* (S5), *Claude's proposal:* one of three chosen at the start, before the worker, as the worker is. The first three are the ones that need only buildings. The enemy's is left to chance.
+- *Sizes* (S8), *Claude's proposal:* a building takes the size of the picture it's drawn as, by the rule there is for choosing it: 2x2 if everything it trains flies (the roost), 4x3 if it trains a big walker (the beast den), 3x2 otherwise (the warren), and 3x3 if it trains nothing (the observatory: One hall's three).
+- *The board* (S6) is one row today. Two paths has seven buildings over it, three of them with one place each, too narrow for a name and a price on one line.
+
+*Tried* in matches between two of the newest bot with the same deck, one on today's base and one on the other, over the seven maps, sides taken in turn, 28 matches each (a scratch program, not in the repository):
+
+| Against One path | Won | Lost |
+|---|---|---|
+| Two paths, at the prices above | 14 | 14 |
+| Two paths, dearer (75, 100, 150 and 35) | 8 | 20 |
+| One hall | 14 | 14 |
+| A fork: one Den, then two Lairs and two Sanctums (100, 100, 150 and 35) | 8 | 20 |
+| The fork, cheaper (100, 75, 125 and 25) | 10 | 17 (one hadn't ended at 40 minutes) |
+
+28 matches tell a shape that's far off from one that's near, not a small lean. That's how the bot plays them; a person may find more in one than it does. The fork is left out: it's Two paths with less to choose.
+
+*It turned up a problem with the rares* **(Henry's call)**. On today's base, in those 140 matches, 77% of the units trained were commons, 17% uncommons and 6% rares; in 25 of them that side never made a rare, and it made nine of its twelve cards on average. That's one of his signals that the rules need changing ("Some sockets never get reached or units/researches never get built"). The bot has reason to: for the same money a rare is no better. Each creature's Wild card against a mix of every common, 2,500 resources a side, scored from 0 to 1000 for what it kills and keeps: commons 332, uncommons 309, rares 282. For the same supply it's 381, 588 and 712, but supply is seldom what's short. The cause is in the price: the points rules ask 0.8 resources for each raw point however deep a unit is, so a rare costs as much more as it's stronger, and the 450 matter and 50 energy of buildings under it buy nothing. With the price as it is, a rare would need about 10% more health and damage to match commons for the same money (351), and 20% to be clearly worth the climb (417).
+
 **R. Research cards**
 - R1. A research card: a rarity, points by rarity as a unit's are, and an effect.
 - R2. Its effects: a stat up for the deck's cards of one palette, one creature or all of them; or an ability for cards that have none.

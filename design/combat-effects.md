@@ -45,8 +45,9 @@ use their corresponding rows above.
 Added 2026-12-21 with the rules themselves (design/cards.md, N1 to N5), in the same style and
 from the same stencils. The names are the creatures' own. *Claude's drafts, shown to
 Henry one at a time.* Passed so far (2026-12-21): the buffs' gold ring and marks, on Stampede
-("Looks right"), and the blink, on Pounce, once the ring where it lands was gone ("Looks right"), and
-lifelink, on Gorge ("Looks right").
+("Looks right"), and the blink, on Pounce, once the ring where it lands was gone ("Looks right"),
+lifelink, on Gorge ("Looks right"), and the attack paid for with mana, on Piercing Shot, once
+its lance was gone ("Looks right").
 
 | Rule and names in the data | What the player sees |
 | --- | --- |

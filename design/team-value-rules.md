@@ -138,6 +138,7 @@ How it was measured:
 | **Tech depth** | — | 1 ÷ (1 + 0.15 × depth) |
 
 - A cost below its minimum isn't allowed. The tables flag those cases in the data as it is now. On the army-building screen, costs snap up to their minimums (Henry, 2026-12-07); a paid transform's own cost rises by what its whole cost lacks.
+- **A card deck's units have lower minimums the deeper they are** (2026-12-21): cost and build time × 1.15 ÷ (1 + 0.15 × depth), from the second building on (`deeper`, 0 for every other team). It isn't for teams that choose their own buildings, which could string cheap ones to be deep (`design/cards.md`, "The rares").
 - **A gatherer's minimums** (draft 5; Claude's estimate). A unit that gathers costs at least what the minimal kit's worker does, **60 matter, 12 seconds and 1 supply, × its gathering speed ÷ that worker's**, for whichever resource it gathers fastest. These are used wherever they're more than the minimums from its points.
   - The kit's own worker sits exactly on them, so it's the cheapest worker there can be for its speed.
   - The supply is in whole half-steps, rounded down: a worker a tenth quicker costs a tenth more and takes a tenth longer, and still takes 1 supply.

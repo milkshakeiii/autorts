@@ -31,6 +31,14 @@ regen = 1.0
 # adjectives not be at the minimum").
 [price]
 above_lowest = 0.25
+# And the lowest price is this much lower for each building a card is past the
+# first: over 1.30 / 1.15 for an uncommon and 1.45 / 1.15 for a rare. At one
+# price for all, a rare cost as much more as it was stronger, and lost to
+# commons for the same money (design/cards.md, "The rares"). It's the same 15%
+# a building that depth takes off a unit's points. The least build time comes
+# down with it, so that a Ready rare still has time to save. Henry, 2026-12-21:
+# "more points at about the same price works".
+deeper = 0.15
 
 # ---- Tilt ----
 # What one step of a palette's tilt does (design/cards.md, "The algorithm", 3):
@@ -60,13 +68,13 @@ depth = 1
 abilities = 0
 
 [rarity.uncommon]
-points = 50
+points = 62 # (50 until 2026-12-21, at a higher price for each point.)
 build_time = 24
 depth = 2
 abilities = 1
 
 [rarity.rare]
-points = 100
+points = 150 # (100 until then.)
 build_time = 32
 depth = 3
 abilities = 2

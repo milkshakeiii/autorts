@@ -158,6 +158,7 @@ pub struct Reference {
 #[serde(deny_unknown_fields)]
 pub struct Discounts {
     pub resource_per_point: f64,
+    pub deeper: f64,
     pub resource_exponent: f64,
     pub supply_min_per_point: f64,
     pub supply_min_floor: f64,
@@ -235,6 +236,13 @@ impl Levers {
     /// The levers built into the game.
     pub fn standard() -> Levers {
         Levers::parse(POINTS_TOML).expect("data/points.toml parses")
+    }
+
+    /// What's left of the least a unit may cost, and the least time it may take, at this
+    /// tech depth: 1 up to the first building, and less with every one past it.
+    pub fn deep(&self, depth: u32) -> f64 {
+        let step = self.discounts.deeper;
+        (1.0 + step) / (1.0 + step * depth.max(1) as f64)
     }
 
     /// How many special abilities a unit at this tech depth may have; `None` for
@@ -952,13 +960,15 @@ pub struct Floors {
     pub spread: bool,
 }
 
-/// `supply` is `None` for buildings and research, and for units that give
-/// supply (Claude's reading: a supply giver isn't held to a supply minimum).
+/// `deep` is what's left of its least cost and time for its depth: `Levers::deep` for
+/// a unit, 1 for buildings and research. `supply` is `None` for buildings and research,
+/// and for units that give supply (Claude's reading: a supply giver isn't held to a
+/// supply minimum).
 #[allow(clippy::too_many_arguments)]
-pub fn discounts(l: &Levers, raw: f64, ab_raw: f64, cost: Cost, supply: Option<f64>, time: f64, depth: u32, floors: &Floors, flags: &mut Vec<Flag>) -> Discount {
+pub fn discounts(l: &Levers, raw: f64, ab_raw: f64, deep: f64, cost: Cost, supply: Option<f64>, time: f64, depth: u32, floors: &Floors, flags: &mut Vec<Flag>) -> Discount {
     let d = &l.discounts;
-    let mut min_matter = (raw - ab_raw) * d.resource_per_point;
-    let mut min_energy = ab_raw * d.resource_per_point;
+    let mut min_matter = (raw - ab_raw) * d.resource_per_point * deep;
+    let mut min_energy = ab_raw * d.resource_per_point * deep;
     let from_points = min_matter + min_energy;
     if floors.resources > from_points {
         if floors.spread && from_points > 0.0 {
@@ -990,7 +1000,7 @@ pub fn discounts(l: &Levers, raw: f64, ab_raw: f64, cost: Cost, supply: Option<f
             d_sup = (s_min / supply).powf(d.supply_exponent);
         }
     }
-    let t_min = d.time_min_floor.max(raw * d.time_min_per_point).max(floors.time);
+    let t_min = d.time_min_floor.max(raw * d.time_min_per_point * deep).max(floors.time);
     let mut d_time = 1.0;
     if time + 1e-9 < t_min {
         flags.push(Flag::Time { have: time, min: t_min });
@@ -1111,7 +1121,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
         let supply = if u.supply_provided > 0.0 { None } else { Some(u.supply) };
         let (cost, time) = tree.full_cost(&u.id);
         let mut flags = Vec::new();
-        let discount = discounts(l, raw, ab, cost, supply, time, depth, &gatherer_floors(l, u), &mut flags);
+        let discount = discounts(l, raw, ab, l.deep(depth), cost, supply, time, depth, &gatherer_floors(l, u), &mut flags);
         let n_sp = special_abilities(u) as u32;
         if let Some(allowed) = l.abilities_allowed(depth)
             && n_sp > allowed
@@ -1167,7 +1177,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
         let depth = tree.building_depth(&b.id);
         let time = b.hp * rules.building_seconds_per_hp;
         let mut flags = Vec::new();
-        let discount = discounts(l, raw, ab, b.cost, None, time, depth, &Floors::default(), &mut flags);
+        let discount = discounts(l, raw, ab, 1.0, b.cost, None, time, depth, &Floors::default(), &mut flags);
         for fl in &mut flags {
             if let Flag::Time { min, .. } = *fl {
                 *fl = Flag::Hp { have: b.hp, min: min / rules.building_seconds_per_hp };
@@ -1287,7 +1297,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
             let depth = tree.building_depth(&b.id) + 1;
             let time = r.time * levels as f64;
             let mut flags = Vec::new();
-            let discount = discounts(l, raw, ab, cost, None, time, depth, &floors, &mut flags);
+            let discount = discounts(l, raw, ab, 1.0, cost, None, time, depth, &floors, &mut flags);
             if raw == 0.0 {
                 flags.push(if tree.comes_from.values().any(|(_, res)| *res == Some(r.id.as_str())) { Flag::UnlocksUnit } else { Flag::ImprovesNothing });
             }

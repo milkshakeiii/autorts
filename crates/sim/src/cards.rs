@@ -134,6 +134,10 @@ pub struct Price {
     /// Every card but a Lost one costs this share more than the lowest price. The
     /// rules count it against the card, so it gets more health and damage for it.
     pub above_lowest: f64,
+    /// How much lower the lowest price is, and the least build time, for each building a
+    /// card is past the first (`deeper` in the points rules' levers, which is 0 for every
+    /// team but a deck).
+    pub deeper: f64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -336,13 +340,19 @@ pub fn price(l: &Levers, u: &Unit, depth: u32) -> Priced {
     }
     let raw = combat + abilities + roles;
     let mut flags = Vec::new();
-    let discount = points::discounts(l, raw, abilities, u.cost, Some(u.supply), u.build_time, depth, &Floors::default(), &mut flags);
+    let discount = points::discounts(l, raw, abilities, l.deep(depth), u.cost, Some(u.supply), u.build_time, depth, &Floors::default(), &mut flags);
     Priced { points: raw * discount.mult, raw, combat, abilities, discount, flags }
 }
 
-fn levers() -> &'static Levers {
+/// The points rules a deck's units are priced by: every team's, but that a unit deeper in
+/// the tech tree may cost less (`Price::deeper`).
+pub fn levers() -> &'static Levers {
     static L: OnceLock<Levers> = OnceLock::new();
-    L.get_or_init(Levers::standard)
+    L.get_or_init(|| {
+        let mut l = Levers::standard();
+        l.discounts.deeper = cards().price.deeper;
+        l
+    })
 }
 
 fn rules() -> Rules {

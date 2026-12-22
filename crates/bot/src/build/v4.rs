@@ -41,6 +41,10 @@
 //!   way; another place to make the army when what's coming in is more than
 //!   the ones there are can spend; then the buildings the rest of the army
 //!   needs and those for research, as the army grows.
+//! - **Once supply's what's short** (bot v5, from two fifths of the most there
+//!   can be; see `SCARCE_AT`) the army's chosen by what a unit's worth for its
+//!   supply, not for its money, and with money to spare it goes on places for
+//!   the dear units, enough of them to make the army over again.
 //! - **A unit that another turns into** is made by way of that one: its share
 //!   of the army is trained as the first, and changed near home, once what it
 //!   needs is up, while nothing's coming.
@@ -69,6 +73,8 @@ pub struct V4 {
     pub exposed: bool,
     pub incoming: bool,
     pub reckoned: u32,
+    /// Supply's what's short, and there's money to spare (level 5).
+    rich: bool,
 
     /// The matter gathered so far (in thousandths), at each round of the last
     /// twenty seconds: what's coming in is read off it.
@@ -92,6 +98,27 @@ fn total(c: Cost) -> u32 {
 /// A building that opens up more of the army goes up at once if it costs no
 /// more than this many seconds of what's coming in.
 const TECH_SECONDS: u64 = 12;
+/// The same for bot v5, which wants the whole of its deck seen.
+const TECH_SECONDS_V5: u64 = 24;
+
+/// Supply, not money, is what bot v5 takes to be short from this share of the most supply
+/// there can be (in hundredths): the army's chosen by what a unit's worth for its supply.
+/// (Bots v1 to v4 do that from 75.) At minute ten half the sides in drafted decks are at the
+/// limit, with an army that's mostly what could be made at minute four.
+pub(super) const SCARCE_AT: u32 = 40;
+/// From this share of it, with this many seconds of what comes in to spare, the spare goes on
+/// places for the units that are worth the most for their supply, till those could spend what's
+/// in the bank in `REMAKE_SECONDS`: an army that's lost at the limit is then made again at once.
+const DEAR_AT: u32 = 50;
+const SPARE_SECONDS: u64 = 6;
+const REMAKE_SECONDS: u32 = 45;
+/// And from this share of it, with that many seconds' income in the bank, no more workers.
+const WORKERS_DONE_AT: u32 = 75;
+const WORKERS_DONE_SECONDS: u64 = 20;
+/// With supply short and matter to spare, this many more workers on energy while there's less
+/// than this much in the bank: it's what dear units and their buildings wait for.
+const MORE_ON_ENERGY: usize = 4;
+const ENERGY_LOW: u64 = 150;
 
 /// Money's put by for a research once the units it improves have cost this
 /// many times as much. In 56 matches of decks with research cards that won as
@@ -232,7 +259,8 @@ impl Builder {
         // (Fewer while it's piled up: see `staff_energy4`.)
         let n = ((self.energy_share(g) * self.workers(g) as f64 * 1.15).ceil() as usize).saturating_sub(self.v4.energy_trim);
         // Something wanted costs energy and none is coming in: a few to start.
-        if self.v4.energy_wanted { n.max(2) } else { n }
+        let n = if self.v4.energy_wanted { n.max(2) } else { n };
+        if self.v4.rich && g.spendable(self.player).1 < ENERGY_LOW { n + MORE_ON_ENERGY } else { n }
     }
 
     /// How many workers to keep on energy: as many as are wanted and there's
@@ -385,17 +413,45 @@ impl Builder {
         by_halls.min(by_income) as usize
     }
 
+    /// Whether this side's come this far towards the most supply there can be, in hundredths
+    /// of it.
+    pub(super) fn supply_past(&self, g: &Game, share: u32) -> bool {
+        g.player(self.player).supply_used2 as f64 * 100.0 >= g.rules.max_supply * 2.0 * share as f64
+    }
+
+    /// Whether there's this many seconds of what comes in to spare in the bank.
+    fn banked(&self, g: &Game, seconds: u64) -> bool {
+        g.spendable(self.player).0 >= seconds * self.income_per_second() as u64
+    }
+
+    /// Of these units, the ones that are worth the most for their supply (no less than three
+    /// quarters of what the best is), the best first.
+    fn dear(&self, g: &Game, units: &[usize]) -> Vec<usize> {
+        let mut by: Vec<(u32, usize)> = units.iter().map(|&u| (crate::planner::worth(g, u) * 100 / g.units[u].supply2.max(1), u)).collect();
+        by.sort_by_key(|&(w, u)| (std::cmp::Reverse(w), u));
+        let best = by.first().map_or(0, |b| b.0);
+        by.into_iter().filter(|b| b.0 * 4 >= best * 3).map(|b| b.1).collect()
+    }
+
     /// What could be added to the army in the next `ticks`: the fighters
     /// being made that will be done by then, and as many more of the army's
     /// units as the slots that are free (or come free) could turn out in that
-    /// time, and the money there is and is coming in would pay for.
+    /// time, and the money there is and is coming in would pay for. For bot v5
+    /// with all the supply there can be, it's as if supply were free: it's what
+    /// could take the place of what's lost.
     pub fn potential(&self, g: &Game, ticks: u32) -> Vec<usize> {
+        let full = self.level >= 5 && g.player(self.player).supply_cap2 as f64 >= g.rules.max_supply * 2.0;
+        self.could_make(g, ticks, if full { u32::MAX } else { 0 })
+    }
+
+    /// The same with this much supply come free (in halves).
+    fn could_make(&self, g: &Game, ticks: u32, freed: u32) -> Vec<usize> {
         let p = self.player;
         let mut out = Vec::new();
         let (bank, mut energy) = g.spendable(p);
         let mut matter = bank + self.v4.income() * ticks as u64 / 1000;
         let pl = g.player(p);
-        let mut room = pl.supply_cap2.saturating_sub(pl.supply_used2 + self.supply_queued(g));
+        let mut room = pl.supply_cap2.saturating_sub(pl.supply_used2 + self.supply_queued(g)).saturating_add(freed);
         let fights = |u: usize| g.units[u].gather.is_empty() && crate::intel::fights(g, u);
         let mut order: Vec<(usize, u32)> = self.plan.army.clone();
         order.sort_by_key(|a| (std::cmp::Reverse(a.1), a.0));
@@ -435,6 +491,13 @@ impl Builder {
             }
         }
         out
+    }
+
+    /// What could take the place of the army, were it lost: what the money there is and is
+    /// coming in would make in the next three quarters of a minute, in the places there are.
+    pub fn remake(&self, g: &Game) -> Vec<usize> {
+        let army = g.world.units.iter().filter(|u| u.owner == self.player && g.units[u.kind].gather.is_empty()).map(|u| g.units[u.kind].supply2).sum();
+        self.could_make(g, REMAKE_SECONDS * TICKS_PER_SECOND, army)
     }
 
     /// What's coming in, in matter a second.
@@ -728,15 +791,38 @@ impl Builder {
     }
 
     /// Whether too many of the places that make these units stand idle, or
-    /// aren't finished yet, for another to be any use (`IDLE_PLACES`).
-    fn places_idle(&self, g: &Game, units: &[usize]) -> bool {
-        let (mut all, mut idle) = (0, 0);
-        for b in g.buildings.iter().filter(|b| b.owner == self.player && g.building_kinds[b.kind].trains.iter().any(|u| units.contains(u))) {
-            let slots = g.building_kinds[b.kind].slots as usize;
-            all += slots;
-            idle += if b.complete { slots.saturating_sub(b.active.len() + b.queue.len()) } else { slots };
+    /// aren't finished yet, for another to be any use (`IDLE_PLACES`). One
+    /// that's on its way counts too, but for as many as there's the money to
+    /// fill as well as put another up. (With no place finished yet, and so
+    /// nothing that could be made, none of them counted: bot v5 put up two to
+    /// four at once, with no fighter out and nothing left to make one with.)
+    fn places_idle(&self, g: &Game, units: &[usize], matter: u64) -> bool {
+        let p = self.player;
+        let makes = |kind: usize| g.building_kinds[kind].trains.iter().any(|u| units.contains(u));
+        let slots = |kind: usize| g.building_kinds[kind].slots as usize;
+        let (mut all, mut idle, mut coming) = (0, 0, 0);
+        for b in g.buildings.iter().filter(|b| b.owner == p && makes(b.kind)) {
+            all += slots(b.kind);
+            if b.complete {
+                idle += slots(b.kind).saturating_sub(b.active.len() + b.queue.len());
+            } else {
+                coming += slots(b.kind);
+            }
         }
-        idle * 100 > IDLE_PLACES * all
+        for (id, t) in &g.tasks {
+            if let Task::Build { kind, .. } = t
+                && makes(*kind)
+                && g.world.unit(*id).is_some_and(|u| u.owner == p)
+            {
+                all += slots(*kind);
+                coming += slots(*kind);
+            }
+        }
+        let faction = g.player(p).faction;
+        let unit = units.iter().map(|&u| g.units[u].cost.matter).max().unwrap_or(0).max(1) as u64;
+        let place = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && makes(k)).map(|k| g.building_kinds[k].cost.matter).min().unwrap_or(0) as u64;
+        let filled = (matter.saturating_sub(place) / unit) as usize;
+        (idle + coming.saturating_sub(filled)) * 100 > IDLE_PLACES * all
     }
 
     /// Whether the enemy's been seen with more places to make an army than
@@ -861,15 +947,38 @@ impl Builder {
         let supply_left = (g.rules.max_supply * 2.0) as u32 > pl.supply_used2 + 8;
         let outbuilt = self.outbuilt(g, intel, true);
         // (While those there are stand idle it's money that's short, not places.)
-        let enough = self.level >= 5 && self.places_idle(g, &makeable);
+        let enough = self.level >= 5 && self.places_idle(g, &soon, matter);
+        // Bot v5, with supply short and money to spare: places for the units that are worth
+        // the most for their supply, whether or not there's supply left for more of them now.
+        if self.v4.rich {
+            let army: Vec<usize> = self.plan.army.iter().map(|a| a.0).filter(|u| soon.contains(u)).collect();
+            let best = self.dear(g, &army).into_iter().find_map(|u| {
+                let b = self.composer.as_ref()?.producer(u)?;
+                (g.building_kinds[b].upgraded_from.is_none() && self.requirements_met(g, b) && self.can_be_built(g, b)).then_some((u, b))
+            });
+            if let Some((u, b)) = best {
+                let k = &g.building_kinds[b];
+                let on_way = self.todo.iter().filter(|t| t.0 == b).count() + self.pending(g, b) + g.buildings.iter().filter(|o| o.owner == p && o.kind == b && !o.complete).count();
+                let places = ((on_way + self.have(g, b)) as u32 * k.slots) as u64;
+                let takes = places * g.units[u].cost.matter as u64 * (REMAKE_SECONDS * TICKS_PER_SECOND) as u64 / g.units[u].build_ticks.max(1) as u64;
+                if on_way < 3 && takes < matter && matter >= (k.cost.matter * (on_way as u32 + 1)) as u64 {
+                    let site = if Some(b) == self.plan.hall && self.site(g, intel, b, Site::Expansion).is_some() { Site::Expansion } else { Site::Main };
+                    self.want(b, site);
+                }
+            }
+        }
         if supply_left && !enough {
             // (The unit furthest below its share first.)
             let mut by_need: Vec<(i64, usize)> = Vec::new();
             let total_share: i64 = self.plan.army.iter().map(|a| a.1 as i64).sum::<i64>().max(1);
             let have: Vec<i64> = self.plan.army.iter().map(|(k, _)| self.supply_of(g, *k) as i64).collect();
             let all: i64 = have.iter().sum::<i64>().max(1);
+            let mut army: Vec<usize> = self.plan.army.iter().map(|a| a.0).filter(|u| soon.contains(u)).collect();
+            if self.level >= 5 && !danger && self.supply_past(g, DEAR_AT) {
+                army = self.dear(g, &army);
+            }
             for (i, &(u, share)) in self.plan.army.iter().enumerate() {
-                if soon.contains(&u) {
+                if army.contains(&u) {
                     by_need.push((have[i] * total_share - share as i64 * all, u));
                 }
             }
@@ -932,11 +1041,12 @@ impl Builder {
         // the buildings cost before it buys them. Bot v4 bought the first
         // uncommon's building with no fighter out and a rush at its door.)
         let bare = |t: &(usize, Vec<usize>)| self.level >= 5 && exposed && army_worth < cost_of(&t.1);
+        let at_once = if self.level >= 5 { TECH_SECONDS_V5 } else { TECH_SECONDS } * TICKS_PER_SECOND as u64;
         if let Some(t) = rest.first()
             && !bare(t)
             && !makeable.is_empty()
             && t.1.iter().all(|&b| !coming(self, b))
-            && (cost_of(&t.1) * 8 <= army_worth + spare || (!self.pressed && cost_of(&t.1) as u64 * 1000 <= self.v4.income() * TECH_SECONDS * TICKS_PER_SECOND as u64))
+            && (cost_of(&t.1) * 8 <= army_worth + spare || (!self.pressed && cost_of(&t.1) as u64 * 1000 <= self.v4.income() * at_once))
         {
             for &b in t.1.iter().rev() {
                 self.wanted[b] = (self.wanted[b].0 + 1, Site::Main);
@@ -1106,7 +1216,12 @@ impl Builder {
         let emergency = exposed && self.v4.incoming;
         self.pressed = emergency;
         let workers = self.workers(g);
-        let want_workers = self.worker_target4(g);
+        // (Bot v5: supply's what's short, and there's money to spare.)
+        self.v4.rich = self.level >= 5 && self.supply_past(g, DEAR_AT) && self.banked(g, SPARE_SECONDS);
+        let mut want_workers = self.worker_target4(g);
+        if self.level >= 5 && self.supply_past(g, WORKERS_DONE_AT) && self.banked(g, WORKERS_DONE_SECONDS) {
+            want_workers = want_workers.min(workers);
+        }
         let bases = g.buildings.iter().filter(|b| b.owner == p && g.building_kinds[b.kind].trains.contains(&wk)).count() + self.plan.hall.map_or(0, |h| self.pending(g, h));
         let enemy_bases = intel.known.values().filter(|k| !g.building_kinds[k.kind].dropoff.is_empty()).count();
         let parity = enemy_bases > bases;
@@ -1198,5 +1313,100 @@ impl Builder {
         }
         self.v4.energy_waits = if self.v4.energy_wanted { self.v4.energy_waits + 1 } else { 0 };
         self.staff_energy4(g);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use autorts_sim::cards::{Deck, faction, setups};
+
+    /// A match of a deck drafted on a setup against itself.
+    fn drafted(setup: &str, seed: u64, bots: [&str; 2], minutes: u32) -> (Game, [crate::Bot; 2]) {
+        let at = setups().iter().position(|s| s.id == setup).unwrap();
+        let team = faction(&Deck::drafted_on(at, seed)).unwrap().to_toml();
+        let mut m = crate::matches::Setup::new([0, 0], bots, seed, minutes);
+        m.custom = [Some(team.clone()), Some(team)];
+        m.start().unwrap()
+    }
+
+    /// Puts up one of player 1's buildings, as near its first as there's a place.
+    fn put_up(g: &mut Game, id: &str, complete: bool) -> u32 {
+        let home = g.building_center(g.buildings.iter().find(|b| b.owner == 1).unwrap()).tile();
+        let k = g.building_kind_index(g.player(1).faction, id).unwrap();
+        let (x, y) = (3i32..40)
+            .flat_map(|r| (-r..=r).flat_map(move |dy| (-r..=r).map(move |dx| (r, dx, dy))))
+            .filter(|(r, dx, dy)| dx.abs() == *r || dy.abs() == *r)
+            .map(|(_, dx, dy)| (home.0 + dx, home.1 + dy))
+            .find(|(x, y)| g.can_place(1, k, *x, *y))
+            .unwrap();
+        g.add_building(k, 1, x, y, complete)
+    }
+
+    /// With the first place to make the army going up, bot v5 doesn't put up another till
+    /// it's done, or there's the money to fill it as well.
+    #[test]
+    fn a_place_going_up_counts_as_a_place() {
+        let (mut g, bots) = drafted("one_path", 3, ["v5", "idle"], 1);
+        let b = bots[0].builder.as_ref().unwrap();
+        let den = g.building_kind_index(g.player(1).faction, "den").unwrap();
+        let units: Vec<usize> = g.building_kinds[den].trains.iter().copied().filter(|&u| g.units[u].gather.is_empty()).collect();
+        assert!(!units.is_empty());
+        assert!(!b.places_idle(&g, &units, 0), "none yet, so the first is wanted");
+        let id = put_up(&mut g, "den", false);
+        let round = units.iter().map(|&u| g.units[u].cost.matter).max().unwrap() as u64 * g.building_kinds[den].slots as u64;
+        assert!(b.places_idle(&g, &units, 0));
+        assert!(!b.places_idle(&g, &units, g.building_kinds[den].cost.matter as u64 + round), "there's the money for both");
+        g.buildings.iter_mut().find(|b| b.id == id).unwrap().complete = true;
+        assert!(b.places_idle(&g, &units, 10_000), "one that stands idle isn't short of company");
+    }
+
+    /// At the supply limit bot v5 can say what it could make again, and v4 nothing.
+    #[test]
+    fn at_the_supply_limit_there_is_an_army_to_come() {
+        for (bot, some) in [("v5", true), ("v4", false)] {
+            let (mut g, mut bots) = drafted("one_path", 3, [bot, "idle"], 1);
+            put_up(&mut g, "den", true);
+            put_up(&mut g, "den", true);
+            let den = g.building_kind_index(g.player(1).faction, "den").unwrap();
+            let u = *g.building_kinds[den].trains.iter().find(|&&u| g.units[u].gather.is_empty()).unwrap();
+            let b = bots[0].builder.as_mut().unwrap();
+            b.plan.army = vec![(u, 20)];
+            let most = (g.rules.max_supply * 2.0) as u32;
+            let p = &mut g.players[0];
+            (p.matter_milli, p.energy_milli, p.supply_cap2, p.supply_used2) = (3_000_000, 3_000_000, most, most);
+            assert_eq!(!b.potential(&g, 20 * TICKS_PER_SECOND).is_empty(), some, "{bot}");
+            // (With no army there's none to take the place of; with one there is.)
+            assert!(b.remake(&g).is_empty(), "{bot}");
+            let id = g.world.kinds[u].id.clone();
+            autorts_sim::fights::place(&mut g, 1, &id, 6, (20, 20));
+            let b = bots[0].builder.as_ref().unwrap();
+            assert!(!b.remake(&g).is_empty(), "{bot}");
+        }
+    }
+
+    /// Attacked before it has a fighter, bot v5 calls for nothing that isn't for making one:
+    /// bot v4, and v5 till 2026-12-22, had the second tier's building on the list while the
+    /// first was still going up.
+    #[test]
+    fn a_rush_is_answered_with_fighters_before_better_buildings() {
+        for (setup, seed) in [("one_path", 5), ("two_paths", 6), ("changers", 7)] {
+            let (mut g, mut bots) = drafted(setup, seed, ["v5", "rush"], 5);
+            let fighters = |g: &Game| g.world.units.iter().filter(|u| u.owner == 1 && g.units[u.kind].gather.is_empty()).count();
+            // (Buildings that need another first, there or called for.)
+            let better = |g: &Game, b: &Builder| {
+                let needs = |k: usize| !g.building_kinds[k].requires.is_empty();
+                g.buildings.iter().filter(|b| b.owner == 1 && needs(b.kind)).count() + (0..g.building_kinds.len()).filter(|&k| needs(k)).map(|k| b.pending(g, k)).sum::<usize>() + b.todo.iter().filter(|t| needs(t.0)).count()
+            };
+            let mut before = None;
+            while g.world.tick < 240 * TICKS_PER_SECOND as u64 && fighters(&g) == 0 {
+                crate::matches::step(&mut g, &mut bots);
+                let b = bots[0].builder.as_ref().unwrap();
+                let now = better(&g, b);
+                before = if b.v4.exposed { Some(before.unwrap_or(now)) } else { before.map(|_| now) };
+                assert!(before.is_none_or(|n| now <= n), "{setup}: a better building at {} s, and nothing to fight with", g.world.tick / TICKS_PER_SECOND as u64);
+            }
+            assert!(before.is_some() && fighters(&g) > 0, "{setup}");
+        }
     }
 }

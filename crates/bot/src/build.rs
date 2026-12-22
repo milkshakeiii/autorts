@@ -1282,6 +1282,9 @@ impl Builder {
         let mut built: std::collections::BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p).map(|b| b.kind).collect();
         built.extend(self.todo.iter().map(|t| t.0));
         built.extend(g.tasks.iter().filter(|(id, _)| g.world.unit(**id).is_some_and(|u| u.owner == p)).filter_map(|(_, t)| if let Task::Build { kind, .. } = t { Some(*kind) } else { None }));
+        // (Supply's what's short from three quarters of the way to the limit; for bot v5 from
+        // two fifths.)
+        let short = self.supply_past(g, if self.level >= 5 { v4::SCARCE_AT } else { 75 });
         let Some(composer) = self.composer.as_mut() else { return };
         let finished: std::collections::BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p && b.complete).map(|b| b.kind).collect();
         if self.level >= 4 {
@@ -1302,10 +1305,7 @@ impl Builder {
                 }
                 let mut mix: Vec<(usize, i64)> = by_kind.into_iter().collect();
                 mix.sort_by_key(|&(k, w)| (std::cmp::Reverse(w), k));
-                let pl = g.player(p);
-                // (Supply's what's short from three quarters of the way to the limit.)
-                let by_supply = pl.supply_used2 as f64 >= g.rules.max_supply * 2.0 * 0.75;
-                self.asked = Some((mix, intel.roster().map(|r| crate::planner::worth(g, r.kind)).sum(), by_supply));
+                self.asked = Some((mix, intel.roster().map(|r| crate::planner::worth(g, r.kind)).sum(), short));
             }
             let (mix, worth, by_supply) = self.asked.clone().unwrap_or_default();
             composer.enemy_worth = worth;
@@ -1330,7 +1330,9 @@ impl Builder {
         // (From level 1 there's an exception: when nothing that can be made
         // already is even half as good against the enemy's army as what the new
         // buildings would bring, the buildings can't wait.)
-        let (ready, best) = composer.ready_and_best(&finished);
+        // (Bot v5 counts what's going up as good as there. Bot v4, with its first building for
+        // the army half done, had nothing it could make, so the next one couldn't wait either.)
+        let (ready, best) = composer.ready_and_best(if self.level >= 5 { &built } else { &finished });
         // (Not from level 2 when hard pressed and there's something to make.)
         let hard = self.pressed && ready > 0.0;
         let urgent = self.level >= 1 && ready * 2.0 < best && !hard;
@@ -1352,6 +1354,11 @@ impl Builder {
                 break;
             }
             add.extend(group.iter().copied());
+        }
+        // (Nor does bot v5 buy them with the enemy's army the stronger and its own worth less
+        // than they cost: see `projects4`.)
+        if self.level >= 5 && self.v4.exposed && army_worth < add.iter().map(|&b| g.building_kinds[b].cost.matter + g.building_kinds[b].cost.energy).sum() {
+            return;
         }
         for &b in add.iter().rev() {
             self.wanted[b] = (self.wanted[b].0 + 1, Site::Main);

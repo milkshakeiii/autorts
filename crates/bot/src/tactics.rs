@@ -579,6 +579,11 @@ pub struct Tactics {
     /// own army.
     pub potential: Vec<usize>,
     pub growth: u32,
+    /// From level 5, what the build layer could make again in three quarters of a minute if
+    /// this side's army were lost (unit kinds): with a bank and the places to spend it, an army
+    /// at the supply limit is there to be traded away. (For the attack to go by; nothing does
+    /// yet.)
+    pub remake: Vec<usize>,
     /// From level 4, for the build layer: whether the enemy's whole army, as
     /// it's reckoned, would come off the better against this side's at home.
     /// While that army's still at its own end of the map, what could be added
@@ -859,6 +864,7 @@ impl Tactics {
                 (0..g.building_kinds.len()).any(|b| g.building_kinds[b].faction == faction && g.building_kinds[b].trains.iter().any(|&u| crate::intel::fights(g, u)))
             },
             potential: Vec::new(),
+            remake: Vec::new(),
             growth: 0,
             exposed: false,
             incoming: false,

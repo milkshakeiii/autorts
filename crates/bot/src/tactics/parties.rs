@@ -38,9 +38,9 @@ const SMALL: i64 = 8;
 const STILL_SMALL: i64 = 6;
 /// Guards are sent until they're this strong for every 10 of the party's strength, and more
 /// only once they're down to `TOO_FEW`. (At 1.7 times as strong they'd win, and lose about a
-/// fifth of themselves at it; at two and a half times it's a twelfth. The first cost bot v5
-/// a few matches against itself without guards, 46.4% of 112, and the second didn't, 52.7% of
-/// the same, two and a half points either way: 2026-12-22.)
+/// fifth of themselves at it; at two and a half times it's a twelfth. Against bot v5 without
+/// guards the first won 46% of 168 matches and the second 50% of 224, two points either way:
+/// 2026-12-22.)
 const GUARDS: i64 = 25;
 const TOO_FEW: i64 = 17;
 /// Guards come from no farther than this, in seconds' walk. An army that's attacking gives and

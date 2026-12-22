@@ -1,0 +1,178 @@
+//! What a person's handed-over buildings make, from bot v5: whatever is and isn't handed over.
+
+use autorts_sim::cards::{self, Deck};
+use autorts_sim::data::Resource;
+use autorts_sim::game::{Game, Job, Task};
+use autorts_sim::terrain::{Pos, TILE};
+use autorts_sim::world::TICKS_PER_SECOND;
+
+use crate::Bot;
+use crate::matches::{Setup, step};
+
+/// A match just begun between two people who do nothing, the first with a deck on one of the
+/// setups and with these of its buildings up beside its main one: the game, the sides, and the
+/// ids of the buildings, the main one first.
+fn begun(setup: &str, seed: u64, up: &[&str]) -> (Game, [Bot; 2], Vec<u32>) {
+    let at = cards::setups().iter().position(|s| s.id == setup).unwrap();
+    let mut m = Setup::new([0, 0], ["tactics5", "tactics5"], seed, 30);
+    m.custom[0] = Some(cards::faction(&Deck::drafted_on(at, seed)).unwrap().to_toml());
+    let (mut g, bots) = m.start().unwrap();
+    let faction = g.player(1).faction;
+    let home = g.start_tile(1).unwrap();
+    let mut ids = vec![g.buildings.iter().find(|b| b.owner == 1).unwrap().id];
+    for id in up {
+        let k = g.building_kind_index(faction, id).unwrap();
+        let (x, y) = (5..24).flat_map(|r| (-r..=r).flat_map(move |dy| (-r..=r).map(move |dx| (home.0 + dx, home.1 + dy)))).find(|&(x, y)| g.can_place(1, k, x, y)).unwrap();
+        ids.push(g.add_building(k, 1, x, y, true));
+    }
+    g.players[0].supply_cap2 = 200;
+    (g, bots, ids)
+}
+
+fn rich(g: &mut Game, matter: u64, energy: u64) {
+    g.players[0].matter_milli = matter * 1000;
+    g.players[0].energy_milli = energy * 1000;
+}
+
+/// Plays on, and checks every tick that only these buildings make anything, and that nothing's
+/// been put up.
+fn play(g: &mut Game, bots: &mut [Bot; 2], seconds: u32, handed: &[u32]) {
+    let standing = g.buildings.iter().filter(|b| b.owner == 1).count();
+    for _ in 0..seconds * TICKS_PER_SECOND {
+        step(g, bots);
+        // (What the depots would give: these sides have none.)
+        g.players[0].supply_cap2 = 200;
+        for b in g.buildings.iter().filter(|b| b.owner == 1 && !handed.contains(&b.id)) {
+            assert!(b.active.is_empty() && b.queue.is_empty(), "a {} nobody handed over makes something", g.building_kinds[b.kind].id);
+        }
+        assert!(!g.tasks.iter().any(|(id, t)| matches!(t, Task::Build { .. }) && g.world.unit(*id).is_some_and(|u| u.owner == 1)), "a building's being put up");
+    }
+    assert_eq!(g.buildings.iter().filter(|b| b.owner == 1).count(), standing);
+}
+
+fn fighters(g: &Game) -> Vec<(usize, usize)> {
+    (0..g.units.len()).filter(|&k| g.units[k].gather.is_empty()).map(|k| (k, g.count_units(1, k))).filter(|n| n.1 > 0).collect()
+}
+
+/// One building of several handed over makes its own units and nothing else does, on every
+/// setup and with nothing seen of the enemy; and it doesn't stand idle for want of a choice.
+#[test]
+fn one_building_handed_over_is_kept_busy_and_the_rest_are_left_alone() {
+    for (setup, up, which) in [("one_path", &["den", "lair", "sanctum"][..], 1), ("one_path", &["den", "lair", "sanctum"], 2), ("one_path", &["den", "lair", "sanctum"], 3), ("two_paths", &["west_den", "east_den", "east_lair"], 3), ("changers", &["den", "lair"], 1), ("workshops", &["den", "workshop"], 1), ("one_hall", &["den"], 0)] {
+        for seed in 1..=2 {
+            let (mut g, mut bots, ids) = begun(setup, seed, up);
+            rich(&mut g, 5000, 3000);
+            bots[0].automate(&g, &[ids[which]], true);
+            let handed = [ids[which]];
+            // (A main building makes its first workers before any.)
+            play(&mut g, &mut bots, if which == 0 { 200 } else { 100 }, &handed);
+            let made: usize = fighters(&g).iter().map(|n| n.1).sum();
+            assert!(made >= 3, "{setup} {seed}, building {which}: {made} fighters made: {}", bots[0].plan_says(&g));
+            assert!(g.building(ids[which]).unwrap().active.len() == 1, "{setup} {seed}, building {which} stands idle: {}", bots[0].plan_says(&g));
+        }
+    }
+}
+
+/// The main building alone, with nothing but workers to make: it makes them, up to what the
+/// bases can use, and no more.
+#[test]
+fn a_main_building_by_itself_makes_the_workers_the_base_can_use() {
+    let (mut g, mut bots, ids) = begun("one_path", 3, &[]);
+    let wk = g.world.units.iter().find(|u| u.owner == 1).unwrap().kind;
+    bots[0].automate(&g, &ids, true);
+    play(&mut g, &mut bots, 120, &ids);
+    let early = g.count_units(1, wk);
+    assert!(early >= 11, "{early} workers after two minutes");
+    play(&mut g, &mut bots, 480, &ids);
+    let later = g.count_units(1, wk);
+    assert!((16..40).contains(&later), "{later} workers of one base after ten minutes");
+    assert!(fighters(&g).is_empty());
+}
+
+/// With energy piling up beyond what the army's units would take, the next workers are for
+/// matter, and with matter piling up and no energy they're for energy.
+#[test]
+fn new_workers_go_to_whichever_is_short() {
+    for (matter, energy, wants) in [(100, 2000, Resource::Matter), (3000, 0, Resource::Energy)] {
+        let (mut g, mut bots, ids) = begun("one_path", 4, &["den", "lair", "sanctum"]);
+        bots[0].automate(&g, &ids[..1], true);
+        let mut told = Vec::new();
+        for _ in 0..40 * TICKS_PER_SECOND {
+            rich(&mut g, matter, energy);
+            step(&mut g, &mut bots);
+            for b in g.buildings.iter().filter(|b| b.owner == 1) {
+                // (Just begun.)
+                told.extend(b.active.iter().filter_map(|a| if let Job::Train { kind, gather } = &a.job { (a.ticks_left + 1 == g.units[*kind].build_ticks).then_some(*gather)? } else { None }));
+            }
+        }
+        assert!(told.len() >= 2 && told.iter().all(|&r| r == wants), "with {matter} matter and {energy} energy: {told:?}");
+    }
+}
+
+/// What a person's made by hand counts as part of the army it adds to: with a crowd of one
+/// kind there already, that building makes the others.
+#[test]
+fn units_made_by_hand_count_toward_the_army() {
+    let (mut g, mut bots, ids) = begun("one_path", 5, &["den"]);
+    rich(&mut g, 5000, 3000);
+    bots[0].automate(&g, &ids[1..], true);
+    play(&mut g, &mut bots, 2, &ids[1..]);
+    let plan = bots[0].army_plan();
+    assert!(plan.len() >= 2, "{plan:?}");
+    let first = plan.iter().max_by_key(|p| p.1).unwrap().0;
+    let before = g.count_units(1, first);
+    let c = g.building_center(g.building(ids[1]).unwrap());
+    for i in 0..12 {
+        g.spawn_unit(1, first, Pos::new(c.x + (i % 4) * TILE, c.y + (3 + i / 4) * TILE));
+    }
+    play(&mut g, &mut bots, 80, &ids[1..]);
+    let others: usize = fighters(&g).iter().filter(|n| n.0 != first).map(|n| n.1).sum();
+    assert!(g.count_units(1, first) <= before + 12 + 1 && others >= 3, "{} of the first and {others} others", g.count_units(1, first));
+}
+
+/// A place that only researches, handed over alone, researches for the units the person has;
+/// and with nothing it would improve, it lets the money be.
+#[test]
+fn a_workshop_by_itself_researches_for_the_units_there_are() {
+    let mut done = 0;
+    for seed in 1..=3 {
+        let (mut g, mut bots, ids) = begun("workshops", seed, &["den", "lair", "sanctum", "workshop"]);
+        rich(&mut g, 3000, 3000);
+        bots[0].automate(&g, &ids[4..], true);
+        play(&mut g, &mut bots, 5, &ids[4..]);
+        assert!(g.building(ids[4]).unwrap().active.is_empty(), "a research for nobody");
+        let faction = g.player(1).faction;
+        let c = g.building_center(g.building(ids[1]).unwrap());
+        let kinds: Vec<usize> = (0..g.units.len()).filter(|&k| g.units[k].faction == faction && g.units[k].gather.is_empty()).collect();
+        for (i, k) in kinds.into_iter().enumerate() {
+            for n in 0..2 {
+                g.spawn_unit(1, k, Pos::new(c.x + (i as i32 % 5) * TILE, c.y + (3 + n) * TILE));
+            }
+        }
+        play(&mut g, &mut bots, 240, &ids[4..]);
+        done += g.player(1).research.values().filter(|&&l| l > 0).count();
+    }
+    assert!(done >= 6, "{done} researched");
+}
+
+/// Once the enemy's shown that it can hide, one unit that detects is made where one can be,
+/// and only while there's none.
+#[test]
+fn one_unit_that_detects_is_made_once_the_enemy_hides() {
+    // (A deck with one, made at the Lair or before.)
+    let detects = |g: &Game| -> Vec<usize> {
+        let f = g.player(1).faction;
+        let lair = g.building_kind_index(f, "lair").unwrap();
+        g.building_kinds[lair].trains.iter().copied().filter(|&k| g.units[k].gather.is_empty() && g.combat_kinds[k].detects()).collect()
+    };
+    let seed = (1..200).find(|&s| detects(&begun("one_path", s, &[]).0).len() == 1).unwrap();
+    let (mut g, mut bots, ids) = begun("one_path", seed, &["den", "lair"]);
+    let d = detects(&g)[0];
+    rich(&mut g, 3000, 3000);
+    bots[0].automate(&g, &ids[2..], true);
+    bots[0].intel.seen_invisible = true;
+    play(&mut g, &mut bots, 3, &ids[2..]);
+    assert_eq!(g.count_units(1, d), 1);
+    let first = |g: &Game| g.building(ids[2]).unwrap().active.iter().chain([]).any(|a| matches!(a.job, Job::Train { kind, .. } if kind == d));
+    assert!(first(&g), "it's made before the rest");
+}

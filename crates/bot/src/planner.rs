@@ -658,6 +658,9 @@ pub struct Composer {
     /// it would be. Without (a player's automated buildings), four are asked
     /// about a call, where on the spot they're all tried at the first.
     pub asks_ahead: bool,
+    /// The units to choose among, where it isn't every one: what the buildings a person has
+    /// handed over can make now.
+    pub among: Option<BTreeSet<usize>>,
     /// The trials asked about and not yet answered for.
     asked: BTreeMap<(usize, usize), Answer<u32>>,
     asked_mix: BTreeMap<MixTrial, Answer<u32>>,
@@ -674,7 +677,7 @@ impl Composer {
         let faction = g.player(me).faction;
         let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
         let f = Facts { g, faction, owned, forms };
-        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), asks_ahead: false, asked: BTreeMap::new(), asked_mix: BTreeMap::new(), enemy_worth: 0, by_supply: false, even: false, air_threat: true, pending: false }
+        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), asks_ahead: false, among: None, asked: BTreeMap::new(), asked_mix: BTreeMap::new(), enemy_worth: 0, by_supply: false, even: false, air_threat: true, pending: false }
     }
 
     /// The army to make against what's been seen of the enemy's (`mix`: unit kinds
@@ -707,8 +710,13 @@ impl Composer {
         };
         self.pending = false;
         let mut effs: Vec<f64> = Vec::new();
+        let out = |k: usize, among: &Option<BTreeSet<usize>>| among.as_ref().is_some_and(|a| !a.contains(&k));
         for c in &self.candidates {
             let mut eff = 0.0;
+            if out(c.kind, &self.among) {
+                effs.push(0.0);
+                continue;
+            }
             for &(theirs, w) in &main {
                 let me = self.me;
                 let key = (c.kind, theirs);
@@ -755,6 +763,9 @@ impl Composer {
             let mut ready_tried = 0;
             for (rank, &i) in order.iter().enumerate() {
                 let c = &self.candidates[i];
+                if out(c.kind, &self.among) {
+                    continue;
+                }
                 let is_ready = c.tech.iter().all(|b| finished.contains(b));
                 // (The likeliest five, and the likeliest two that can be made already.)
                 let try_ready = is_ready && ready_tried < 2;
@@ -804,6 +815,9 @@ impl Composer {
         }
         for (i, c) in self.candidates.iter().enumerate() {
             let eff = effs[i];
+            if out(c.kind, &self.among) {
+                continue;
+            }
             self.ranked.push((c.kind, eff));
             // Marked down for what would have to be built first.
             let missing: u32 = c.tech.iter().filter(|b| !built.contains(b)).map(|&b| total(g.building_kinds[b].cost)).sum();
@@ -830,7 +844,7 @@ impl Composer {
         // Something that can shoot up, in case: a sixth of the army, from what can
         // be made already.
         if self.air_threat && !chosen.iter().any(|c| self.candidates[c.1].hits_air) {
-            let up = self.candidates.iter().filter(|c| c.hits_air && c.tech.iter().all(|b| finished.contains(b))).max_by(|a, b| a.score.total_cmp(&b.score).then(b.kind.cmp(&a.kind)));
+            let up = self.candidates.iter().filter(|c| c.hits_air && !out(c.kind, &self.among) && c.tech.iter().all(|b| finished.contains(b))).max_by(|a, b| a.score.total_cmp(&b.score).then(b.kind.cmp(&a.kind)));
             if let Some(c) = up {
                 let shares: u32 = army.iter().map(|a| a.1).sum();
                 army.push((c.kind, (shares / 5).max(1)));
@@ -850,6 +864,25 @@ impl Composer {
             }
         }
         Some(Composition { army, tech })
+    }
+
+    /// The army that looks best among these units by their numbers alone, for before
+    /// anything's been seen of the enemy's: up to four that can hit the ground, each at least
+    /// two fifths as good as the best, and one that can shoot up if none of them does.
+    pub fn by_numbers(&self, g: &Game, among: &BTreeSet<usize>) -> Vec<(usize, u32)> {
+        // (What had to be built for it doesn't count: these can all be made.)
+        let of = |c: &Candidate| c.score * (1.0 + c.tech_cost as f64 / 1000.0);
+        let mut can: Vec<&Candidate> = self.candidates.iter().filter(|c| among.contains(&c.kind)).collect();
+        can.sort_by(|a, b| of(b).total_cmp(&of(a)).then(a.kind.cmp(&b.kind)));
+        let ground = |c: &Candidate| crate::tactics::forms(g, c.kind).iter().chain([&c.kind]).any(|&f| g.combat_kinds[f].attacks.iter().any(|a| a.targets != Targets::Air));
+        let mut chosen: Vec<&Candidate> = can.iter().copied().filter(|c| ground(c)).take(4).collect();
+        let best = chosen.first().map_or(0.0, |c| of(c));
+        chosen.retain(|c| of(c) * 5.0 >= best * 2.0);
+        if !chosen.iter().any(|c| c.hits_air) {
+            chosen.extend(can.iter().copied().find(|c| c.hits_air));
+        }
+        let sum: f64 = chosen.iter().map(|c| of(c)).sum();
+        chosen.iter().map(|c| (c.kind, ((of(c) / sum * 20.0).round() as u32).max(1))).collect()
     }
 
     /// The building that trains a unit kind.

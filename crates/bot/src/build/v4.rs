@@ -49,6 +49,8 @@ use autorts_sim::data::Deposit;
 
 use super::*;
 
+mod handed;
+
 /// What bot v4's economy keeps between rounds.
 #[derive(Clone, Debug, Default)]
 pub struct V4 {
@@ -269,7 +271,10 @@ impl Builder {
         let hall = self.plan.hall;
         let done = |kind: usize| g.buildings.iter().any(|b| b.owner == p && b.complete && g.building_kinds[b.kind].counts_as.contains(&kind));
         let mut offers: Vec<(u32, bool, usize)> = Vec::new();
-        for b in (0..g.building_kinds.len()).filter(|&b| g.building_kinds[b].faction == faction) {
+        // (For a person's buildings, only a unit that one of them makes: to put a building up
+        // is the person's to say.)
+        let handed = self.only.is_some();
+        for b in (0..g.building_kinds.len()).filter(|&b| g.building_kinds[b].faction == faction && !handed) {
             let k = &g.building_kinds[b];
             if k.supply_provided2 == 0 || Some(b) == hall || k.upgraded_from.is_some() || !self.can_be_built(g, b) || !self.requirements_met(g, b) {
                 continue;
@@ -281,9 +286,13 @@ impl Builder {
             if k.supply_provided2 == 0 || !k.requires.iter().all(|&r| done(r)) || !(0..g.building_kinds.len()).any(|b| g.building_kinds[b].trains.contains(&u) && done(b)) {
                 continue;
             }
+            if handed && !self.makeable(g, u) {
+                continue;
+            }
             offers.push((total(k.cost) * 1000 / k.supply_provided2, true, u));
         }
         if offers.is_empty()
+            && !handed
             && let Some(h) = hall
             && g.building_kinds[h].supply_provided2 > 0
             && self.can_be_built(g, h)
@@ -333,7 +342,7 @@ impl Builder {
                 return;
             }
             let ordered = if unit {
-                let mut makers: Vec<u32> = g.buildings.iter().filter(|b| b.owner == p && b.complete && g.building_kinds[b.kind].trains.contains(&kind)).map(|b| b.id).collect();
+                let mut makers: Vec<u32> = g.buildings.iter().filter(|b| b.owner == p && b.complete && self.runs(b.id) && g.building_kinds[b.kind].trains.contains(&kind)).map(|b| b.id).collect();
                 makers.sort_by_key(|&b| g.building(b).map_or(usize::MAX, |bd| bd.queue.len() + bd.active.len()));
                 makers.first().is_some_and(|&b| g.queue_train(b, kind, None).is_ok())
             } else {
@@ -466,7 +475,7 @@ impl Builder {
         let wk = self.plan.worker;
         let cost = g.units[wk].cost;
         let mut short = want.saturating_sub(workers);
-        for b in self.halls(g) {
+        for b in self.halls(g).into_iter().filter(|&b| self.runs(b)).collect::<Vec<u32>>() {
             loop {
                 if short == 0 {
                     return;
@@ -493,7 +502,13 @@ impl Builder {
                     self.set_aside(cost);
                     return;
                 }
-                let job = if self.energy_short4(g) > 0 { Resource::Energy } else { Resource::Matter };
+                let job = if self.only.is_some() {
+                    self.job_for_a_person(g)
+                } else if self.energy_short4(g) > 0 {
+                    Resource::Energy
+                } else {
+                    Resource::Matter
+                };
                 if g.queue_train(b, wk, Some(job)).is_err() {
                     break;
                 }

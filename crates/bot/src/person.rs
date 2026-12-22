@@ -1,9 +1,16 @@
 //! A stand-in for a person's side, for measuring what their units look like to them: bots
 //! `person4` and `person5`. The tactical layer runs the army, as it does for a person, and
 //! this does the building the way one who only presses buttons might: one thing a second at
-//! most, workers to sixteen a main building, supply as it runs short, the buildings that open
-//! the deck up in turn and more of them as matter piles up, a main building at the next field
-//! at a minute and a half, at four and at seven, and AUTOMATE on whatever trains.
+//! most, workers before anything to sixteen a main building, supply as it runs short, the
+//! buildings that open the deck up in turn as the workers grow, and more of them as matter
+//! piles up and those there are all busy, a main building at the next field at a minute and a
+//! half, at four and at seven, and AUTOMATE on whatever trains fighters or researches.
+//!
+//! It's slow and simple, but it isn't foolish: it was until 2026-12-22. It put up every
+//! building it could pay for before its fifth worker (with the cheap ones of Two paths it had
+//! four workers till two minutes in), where the main building trains the fighters it never put
+//! up more of them and filled the line of each with its own workers, it never handed over a
+//! Workshop, and it sent every fourth worker for energy with a thousand of it in the bank.
 //!
 //! It's out-built by a bot, as a person starting out is, so its army is seldom far enough
 //! ahead to go and win: that's the side of a match to judge "the AI just keeps it sitting
@@ -21,6 +28,12 @@ use crate::intel::Intel;
 const HALLS_AT: [u64; 3] = [90, 240, 420];
 /// How many more buildings to train at go up once everything is open.
 const MOST_MORE: usize = 12;
+/// The first of the buildings that open the deck up goes up with this many workers; one that
+/// needs another first with so many more for each it needs, and of several as deep each with
+/// a few more than the one before.
+const FIRST_AT: usize = 8;
+const DEEPER_AT: usize = 7;
+const NEXT_AT: usize = 3;
 
 pub struct Person {
     player: u8,
@@ -29,6 +42,8 @@ pub struct Person {
     /// The buildings that train fighters or that something of the army needs, the ones that
     /// need least first, and which of them have been called for.
     tiers: Vec<usize>,
+    /// How many workers there are before each goes up.
+    at: Vec<usize>,
     called: Vec<bool>,
     more: usize,
     for_matter: usize,
@@ -44,7 +59,9 @@ impl Person {
         let mut tiers: Vec<usize> = (0..g.building_kinds.len()).filter(|&b| g.building_kinds[b].faction == faction && Some(b) != hall && opens(b)).collect();
         tiers.sort_by_key(|&b| (Person::depth(g, b, 0), b));
         let called = vec![false; tiers.len()];
-        Person { player, sites, tiers, called, more: 0, for_matter: 0, for_energy: 0 }
+        let depths: Vec<usize> = tiers.iter().map(|&b| Person::depth(g, b, 0)).collect();
+        let at = (0..tiers.len()).map(|i| FIRST_AT + DEEPER_AT * depths[i] + NEXT_AT * depths[..i].iter().filter(|&&d| d == depths[i]).count()).collect();
+        Person { player, sites, tiers, at, called, more: 0, for_matter: 0, for_energy: 0 }
     }
 
     /// How many buildings one after another have to be up before this one.
@@ -80,20 +97,22 @@ impl Person {
         let s = tick / sec;
         let wk = self.sites.plan.worker;
         let Some(hall) = self.sites.plan.hall else { return Vec::new() };
-        // (What trains fighters is handed over as it's done: a main building too, once there's
-        // something besides workers for it to train.)
+        // (What trains fighters or researches is handed over as it's done: a main building too,
+        // once there's something besides workers for it to train.)
         let army: Vec<bool> = (0..g.units.len()).map(|u| u != wk && g.units[u].gather.is_empty()).collect();
+        let useful = |b: usize| g.building_kinds[b].trains.iter().any(|&u| army[u]) || !g.building_kinds[b].research.is_empty();
         let hand: Vec<u32> = g
             .buildings
             .iter()
-            .filter(|b| b.owner == p && b.complete && !automated(b.id) && g.building_kinds[b.kind].trains.iter().any(|&u| army[u]) && (b.kind != hall || self.called.first().is_some_and(|_| self.count(g, self.tiers[0], true) > 0)))
+            .filter(|b| b.owner == p && b.complete && !automated(b.id) && useful(b.kind) && (b.kind != hall || self.called.first().is_some_and(|_| self.count(g, self.tiers[0], true) > 0)))
             .map(|b| b.id)
             .collect();
         if !hand.is_empty() {
             return hand;
         }
-        // What units turn into, every few seconds: the first that can be paid for.
-        if s.is_multiple_of(4) {
+        // What units turn into, every few seconds: the first that can be paid for. (From bot v5
+        // AUTOMATE sees to it.)
+        if self.sites.level < 5 && s.is_multiple_of(4) {
             let mine: Vec<(u32, usize)> = g.world.units.iter().filter(|u| u.owner == p && !u.hidden).map(|u| (u.id, u.kind)).collect();
             for (id, kind) in mine {
                 for into in g.paid_forms(kind) {
@@ -106,49 +125,70 @@ impl Person {
                 }
             }
         }
-        let m = g.spendable(p).0;
+        let (m, e) = g.spendable(p);
+        // Energy in heaps and no matter: some of those on energy are sent for matter.
+        if s.is_multiple_of(10) && e >= 300 && m * 3 < e {
+            let on: Vec<u32> = g.jobs.iter().filter(|(id, r)| **r == Resource::Energy && g.world.unit(**id).is_some_and(|u| u.owner == p)).map(|(id, _)| *id).collect();
+            for &id in on.iter().skip(2).take(3) {
+                g.set_job(id, Resource::Matter);
+            }
+        }
+        // Workers come first, to sixteen a main building and forty-eight in all: one being made
+        // and one in line. (AUTOMATE makes them where it has the main buildings.)
         let halls = self.count(g, hall, false);
+        let done = self.count(g, hall, true);
+        let workers = g.count_units(p, wk);
+        let idle = g.buildings.iter().filter(|b| b.owner == p && b.kind == hall && b.complete && !automated(b.id) && b.queue.len() + b.active.len() < 2).min_by_key(|b| (b.queue.len() + b.active.len(), b.id)).map(|b| (b.id, b.queue.len() + b.active.len()));
+        let room = g.player(p).supply_cap2 >= g.player(p).supply_used2 + g.units[wk].supply2;
+        if workers < (16 * done).min(48)
+            && room
+            && let Some((b, line)) = idle
+        {
+            let job = if e >= 200 && e > m { Resource::Matter } else if self.for_matter < 3 * self.for_energy + 8 { Resource::Matter } else { Resource::Energy };
+            let gathers = g.units[wk].gather.len() > 1;
+            if g.check_train(b, wk).is_ok() && (line == 0 || m >= 2 * g.units[wk].cost.matter as u64) {
+                if g.queue_train(b, wk, gathers.then_some(job)).is_ok() {
+                    if job == Resource::Matter { self.for_matter += 1 } else { self.for_energy += 1 }
+                    return Vec::new();
+                }
+            } else if line == 0 {
+                // (It waits for the money.)
+                return Vec::new();
+            }
+        }
         if HALLS_AT.iter().filter(|&&at| s >= at).count() + 1 > halls && halls > 0 && self.put_up(g, intel, hall, Site::Expansion) {
             return Vec::new();
         }
         let pl = g.player(p);
         let max2 = (g.rules.max_supply * 2.0).round() as u32;
-        let short = pl.supply_cap2 < max2 && pl.supply_cap2.saturating_sub(pl.supply_used2) <= 12;
+        // (With a fifth of it left, or room for three; and more than one at a time as it grows.)
+        let short = pl.supply_cap2 < max2 && pl.supply_cap2.saturating_sub(pl.supply_used2) <= (pl.supply_cap2 / 5).max(6);
         if let Some(depot) = self.sites.plan.supply_building
             && short
-            && self.for_matter >= 2
-            && self.count(g, depot, false) == self.count(g, depot, true)
+            && self.count(g, depot, false) - self.count(g, depot, true) < 1 + pl.supply_cap2 as usize / 100
             && self.put_up(g, intel, depot, Site::Main)
         {
             return Vec::new();
         }
         let up = |me: &Person, i: usize| g.building_kinds[me.tiers[i]].requires.iter().all(|&r| me.count(g, r, true) > 0);
         let next = (0..self.tiers.len()).find(|&i| !self.called[i]).filter(|&i| up(self, i));
-        let trains: Vec<usize> = self.tiers.iter().copied().filter(|&b| g.building_kinds[b].trains.iter().any(|&u| army[u])).collect();
+        let mut trains: Vec<usize> = self.tiers.iter().copied().filter(|&b| g.building_kinds[b].trains.iter().any(|&u| army[u])).collect();
+        if trains.is_empty() && g.building_kinds[hall].trains.iter().any(|&u| army[u]) {
+            trains.push(hall);
+        }
         let all = self.called.iter().all(|&c| c);
-        if let Some(i) = next {
+        let busy = g.buildings.iter().filter(|b| b.owner == p && trains.contains(&b.kind)).all(|b| b.complete && !b.active.is_empty());
+        if let Some(i) = next.filter(|&i| workers >= self.at[i]) {
             if self.put_up(g, intel, self.tiers[i], Site::Main) {
                 self.called[i] = true;
                 return Vec::new();
             }
-        } else if !trains.is_empty() && self.more < if all { MOST_MORE } else { 2 } && m >= if all { 200 } else { 250 } {
+        } else if !trains.is_empty() && busy && self.more < if all { MOST_MORE } else { 2 } && m >= if all { 200 } else { 250 } {
             // (The first, which trains the commons, every other time.)
             let kind = if self.more.is_multiple_of(2) || !all { trains[0] } else { trains[self.more / 2 % trains.len()] };
             if self.put_up(g, intel, kind, Site::Main) {
                 self.more += 1;
                 return Vec::new();
-            }
-        }
-        // Workers: sixteen a main building, to forty-eight, three for matter to one for energy.
-        let done = self.count(g, hall, true);
-        let queued: usize = g.buildings.iter().filter(|b| b.owner == p && b.kind == hall).map(|b| b.queue.len()).sum();
-        if g.count_units(p, wk) + queued < (16 * done).min(48)
-            && let Some(b) = g.buildings.iter().filter(|b| b.owner == p && b.kind == hall && b.complete && b.queue.len() < 2).min_by_key(|b| (b.queue.len(), b.id)).map(|b| b.id)
-        {
-            let job = if self.for_matter < 4 || self.for_matter < 3 * self.for_energy + 4 { Resource::Matter } else { Resource::Energy };
-            let gathers = g.units[wk].gather.len() > 1;
-            if g.check_train(b, wk).is_ok() && g.queue_train(b, wk, gathers.then_some(job)).is_ok() {
-                if job == Resource::Matter { self.for_matter += 1 } else { self.for_energy += 1 }
             }
         }
         Vec::new()

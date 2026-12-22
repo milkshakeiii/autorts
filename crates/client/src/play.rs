@@ -1744,6 +1744,7 @@ impl Play {
         self.draw_hud(fb);
         self.draw_info(fb);
         self.draw_card(fb);
+        self.draw_says(fb);
         if self.enemy_open {
             self.draw_enemy(fb);
         }
@@ -2152,6 +2153,19 @@ impl Play {
 }
 
 impl Play {
+    /// What the card on the button under the pointer does, over the foot of the map.
+    fn draw_says(&self, fb: &mut Framebuffer) {
+        use crate::describe;
+        let Some(p) = self.pointer.filter(|_| self.cards) else { return };
+        let Some(Action::Train(uk, None)) = self.card().iter().enumerate().find(|(i, _)| inside(button_rect(*i), p)).map(|(_, b)| b.action.clone()) else { return };
+        let g = &self.game;
+        let units = &g.factions[g.player(self.me).faction].units;
+        if let Some(u) = units.iter().find(|u| u.id == g.world.kinds[uk].id) {
+            let lines = describe::unit_lines(u);
+            describe::draw(fb, VIEW_H - 4 - describe::strip_height(lines.len()), &lines, describe::On::Dark);
+        }
+    }
+
     /// A unit's card small, on the button that trains it: a frame in its palette's colour,
     /// its picture as it's drawn in the match, and its price. False if the unit has no
     /// picture to show.

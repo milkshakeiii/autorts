@@ -4,7 +4,8 @@
 //! text. Use symbols." So a card is a frame in its palette's colours, its name and price
 //! along the top, its creature in the palette's skins in a window, a line for what it is and
 //! its rarity's gems, a box for its trait and abilities (a symbol and a word each), and its
-//! numbers along the bottom, each behind a symbol. No sentences anywhere.
+//! numbers along the bottom, each behind a symbol. No sentences on it: what its trait and
+//! abilities do is said beside it while the pointer is on it (`describe`).
 //!
 //! *Claude's draft*: the layout, every symbol, and which numbers are on the face (the price,
 //! supply, health, damage a second, range, speed and the three defenses; the rest stays in
@@ -14,6 +15,7 @@ use autorts_sim::cards::{self, Card, Rarity, Trait};
 use autorts_sim::data::{Ability, AttackType, BuffOn, Targets, Unit};
 
 use crate::colors;
+use crate::describe;
 use crate::font::{text, text_scaled, text_width};
 use crate::palette::{self, Index, Palette};
 use crate::present::Framebuffer;
@@ -164,7 +166,7 @@ pub(crate) fn trait_symbol(t: &Trait) -> Art {
     }
 }
 
-fn ability_symbol(a: &Ability) -> Art {
+pub(crate) fn ability_symbol(a: &Ability) -> Art {
     match a {
         Ability::Stim { .. } => CHEVRONS,
         Ability::Heal { .. } => CROSS,
@@ -368,6 +370,8 @@ pub struct Face<'a> {
     pub gems: i32,
     /// The box: a symbol and a word or two a row.
     pub rows: Vec<(Art, [Index; 3], String)>,
+    /// What those do, for the strip shown while the pointer is on the card.
+    pub says: Vec<describe::Line>,
     pub unit: &'a Unit,
 }
 
@@ -382,7 +386,7 @@ pub fn face<'a>(card: &Card, unit: &'a Unit) -> Option<Face<'a>> {
     }
     // The creature's own abilities (one its palette gives is the trait's line).
     for a in unit.abilities.iter().take(all.tier(card.rarity).abilities) {
-        rows.push((ability_symbol(a), [INK, PARCHMENT_SHADE, PARCHMENT], a.name().to_uppercase()));
+        rows.push((ability_symbol(a), ON_PARCHMENT, a.name().to_uppercase()));
     }
     Some(Face {
         frame,
@@ -398,6 +402,7 @@ pub fn face<'a>(card: &Card, unit: &'a Unit) -> Option<Face<'a>> {
         size: c.size,
         gems: gems(card.rarity),
         rows,
+        says: describe::card_lines(card, unit),
         unit,
     })
 }
@@ -439,6 +444,7 @@ pub fn worker_face(unit: &Unit) -> Face<'_> {
         size: 1,
         gems: 0,
         rows,
+        says: describe::worker_lines(unit),
         unit,
     }
 }
@@ -657,27 +663,9 @@ pub fn draw_slot(fb: &mut Framebuffer, x: i32, y: i32, rarity: Option<Rarity>, n
 pub(crate) const MATTER_COLOURS: [Index; 3] = [palette::MATTER, palette::MATTER_EDGE, palette::WHITE];
 pub(crate) const ENERGY_COLOURS: [Index; 3] = [palette::ENERGY, palette::ENERGY_EDGE, palette::WHITE];
 pub(crate) const HEART_COLOURS: [Index; 3] = [palette::HP_LOW, palette::HP_LOW, palette::WHITE];
+/// An ability's symbol on the card's parchment.
+pub(crate) const ON_PARCHMENT: [Index; 3] = [INK, PARCHMENT_SHADE, PARCHMENT];
 pub(crate) const DIM: [Index; 3] = [palette::TEXT_DIM, palette::PANEL_LIGHT, palette::WHITE];
-
-/// Every kind of ability a card can have: its symbol, and what it does in a word or two.
-pub(crate) const ABILITY_KINDS: [(Art, &str); 16] = [
-    (CHEVRONS, "SPEED UP"),
-    (CROSS, "HEAL"),
-    (BUBBLE, "SHIELD"),
-    (CLOUD, "SLOW CLOUD"),
-    (SKULL, "POISON CLOUD"),
-    (BURST, "SPELL HIT"),
-    (LOCK, "STUN"),
-    (RINGS, "DRAIN"),
-    (MAW, "FINISH"),
-    (DRINK, "LIFELINK"),
-    (EDGE, "PAID HIT"),
-    (LEAP, "BLINK"),
-    (BURNT, "MANA BURN"),
-    (RAISE_ALLY, "BUFF ONE"),
-    (RAISE_AREA, "BUFF AREA"),
-    (RAISE_AURA, "AURA"),
-];
 
 #[cfg(test)]
 mod tests {

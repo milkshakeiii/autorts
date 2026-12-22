@@ -11,6 +11,8 @@
 //! The battle is an ordinary match against the newest bot with a deck drafted by chance, and
 //! comes back here. The team colour's swatches are along the top the whole way.
 //!
+//! What the card under the pointer does is said on a strip by it (`describe`).
+//!
 //! *Claude's draft*: the layout of every screen here.
 
 use std::path::{Path, PathBuf};
@@ -23,6 +25,7 @@ use autorts_sim::rng::Rng;
 
 use crate::card::{self, Art, CARD_H, CARD_W, Face, MINI_H, MINI_W};
 use crate::colors;
+use crate::describe;
 use crate::font::{text, text_scaled, text_width};
 use crate::palette::{self, Index, Palette};
 use crate::play::{NEWEST_BOT, Play, Result_};
@@ -210,8 +213,10 @@ fn arrow_down(fb: &mut Framebuffer, x: i32, y: i32, c: Index) {
 
 const EXPLAIN: Rect = (W - 100, 10, 20, 18);
 const MENU: Rect = (W - 72, 10, 58, 18);
-const BATTLE: Rect = (W / 2 - 90, 356, 180, 40);
-const AGAIN: Rect = (W / 2 - 60, 406, 120, 22);
+/// The strip that says what a card does, under the cards to choose from or the deck.
+const SAYS_Y: i32 = 342;
+const BATTLE: Rect = (W / 2 - 90, 404, 180, 40);
+const AGAIN: Rect = (W / 2 - 60, 452, 120, 22);
 const OK: Rect = (W / 2 - 50, H - 46, 100, 26);
 
 impl Draft {
@@ -477,13 +482,16 @@ impl Draft {
         card::draw_face(fb, x, y, f);
         let n = (i + 1).to_string();
         text(fb, x + (w - text_width(&n)) / 2, of_three(i).1 + h + 8, &n, if lit { palette::WHITE } else { palette::TEXT_DIM });
+        if lit {
+            describe::draw(fb, SAYS_Y, &f.says, describe::On::Parchment);
+        }
     }
 
     /// The deck so far: the worker's place and the twelve cards', each filled or showing the
     /// rarity still to pick, the one being picked edged in white, with the card under the
     /// pointer among those offered shown in it. The places hang under the buildings that
     /// train them, wired as the army-building screen wires them: green, trains; grey, needed
-    /// first. A filled place under the pointer shows its card whole.
+    /// first. A filled place under the pointer shows its card whole, and over it what it does.
     fn draw_places(&self, fb: &mut Framebuffer) {
         let l = board_layout();
         let next = match self.stage {
@@ -541,11 +549,13 @@ impl Draft {
             let (x, y) = ((x + w / 2 - CARD_W / 2).clamp(4, W - CARD_W - 4), top - CARD_H - 8);
             edge(fb, x, y);
             card::draw_face(fb, x, y, &f);
+            describe::draw(fb, y - 8 - describe::strip_height(f.says.len()), &f.says, describe::On::Parchment);
         }
     }
 
     /// The deck whole: its thirteen cards laid out, each over the one before, the one under
-    /// the pointer lifted out on top; BATTLE under them, and how the last battle went.
+    /// the pointer lifted out on top and what it does said under them; BATTLE, and how the
+    /// last battle went.
     fn draw_deck(&self, fb: &mut Framebuffer) {
         let mut faces: Vec<Face> = Vec::new();
         faces.extend(self.worker.map(|k| card::worker_face(&self.workers[k])));
@@ -561,6 +571,7 @@ impl Draft {
         if let Some(i) = lifted {
             edge(fb, spread_x(i), SPREAD_Y - 10);
             card::draw_face(fb, spread_x(i), SPREAD_Y - 10, &faces[i]);
+            describe::draw(fb, SAYS_Y, &faces[i].says, describe::On::Parchment);
         }
         // BATTLE, big.
         let (x, y, w, h) = BATTLE;
@@ -576,15 +587,15 @@ impl Draft {
             _ => None,
         };
         if let Some((word, c)) = said {
-            text_scaled(fb, (W - 4 * text_width(word)) / 2, 452, word, c, 4);
+            text_scaled(fb, (W - 4 * text_width(word)) / 2, 482, word, c, 4);
         }
         if let Some(note) = &self.note {
-            text(fb, (W - text_width(note)) / 2, 500, note, palette::HP_LOW);
+            text(fb, (W - text_width(note)) / 2, 520, note, palette::HP_LOW);
         }
     }
 
-    /// The screen that explains a card: one card with its parts named, what each palette
-    /// gives, what each kind of ability is, and what the numbers' symbols stand for.
+    /// The screen that explains a card: one card with its parts named, and what the numbers'
+    /// symbols stand for.
     fn draw_anatomy(&self, fb: &mut Framebuffer) {
         let all = cards::cards();
         let card = Card::new("treefrog_air", "venomous", Rarity::Rare);
@@ -633,19 +644,6 @@ impl Draft {
         }
         left_word(fb, cy + 172, "TRAIT");
         from_left(fb, cy + 175, cx + 13);
-        // What each palette gives, under it: two columns, over the numbers' names.
-        let half = all.palettes.len().div_ceil(2);
-        for (k, p) in all.palettes.iter().enumerate() {
-            let (col, row) = ((k / half) as i32, (k % half) as i32);
-            let (px, y) = (lx - 334 + col * 170, cy + 194 + row * 12);
-            let (main, shade) = card::frame_colours(p);
-            fb.fill_rect(px, y, 10, 9, main);
-            fb.rect_outline(px, y, 10, 9, shade);
-            text(fb, px + 16, y + 1, &p.name.to_uppercase(), white);
-            card::symbol(fb, px + 78, y - 1, card::trait_symbol(&p.gives), [card::over_colour(p, (main, shade)), shade, white]);
-            let word = p.label.as_deref().map_or("BETTER STATS".to_string(), str::to_uppercase);
-            text(fb, px + 94, y + 1, &word, if p.label.is_some() { white } else { dim });
-        }
 
         // Right: the price, the rarity, the abilities.
         let pair = |fb: &mut Framebuffer, x: i32, y: i32, art: Art, cs: [Index; 3], s: &str| -> i32 {
@@ -674,10 +672,6 @@ impl Draft {
         from_right(fb, cy + 204, cx + 100);
         fb.fill_rect(rx - 5, cy + 189, 1, 16, dim);
         text(fb, rx, cy + 193, "ABILITIES", white);
-        for (k, (art, word)) in card::ABILITY_KINDS.iter().enumerate() {
-            let (col, row) = ((k / 6) as i32, (k % 6) as i32);
-            pair(fb, rx + col * 92, cy + 210 + row * 13, art, [dim, palette::PANEL_LIGHT, white], word);
-        }
 
         // Under the card: its numbers' symbols, laid out as the numbers are.
         fb.fill_rect(cx + CARD_W / 2, cy + CARD_H + 3, 1, 14, dim);
@@ -842,6 +836,74 @@ mod tests {
                 let apart = r.0 + r.2 <= s.0 || s.0 + s.2 <= r.0 || r.1 + r.3 <= s.1 || s.1 + s.3 <= r.1;
                 assert!(apart, "{r:?} and {s:?} overlap");
             }
+        }
+    }
+
+    /// What a card does is said wherever the pointer is on one: under the cards offered and
+    /// the deck, over a filled place's card, and in the battle over the panel; on the screen,
+    /// with room for the most a card says, and over nothing it's there to be read with.
+    #[test]
+    fn what_a_card_does_is_said_by_it() {
+        let most = describe::strip_height(1 + cards::cards().tier(Rarity::Rare).abilities);
+        let cards_end = of_three(0).1 + CARD_H + 15;
+        assert!(cards_end.max(SPREAD_Y + CARD_H) <= SAYS_Y);
+        let board = board_layout().buildings.iter().map(|b| b.1.1).min().unwrap();
+        assert!(SAYS_Y + most < board.min(BATTLE.1));
+        assert!(board - CARD_H - 8 - 8 - most > 0);
+
+        // The parchment a strip is on, down a column of the screen left of every card there.
+        let strip = |d: &Draft, x: i32, (from, to): (i32, i32)| {
+            let mut fb = Framebuffer::new();
+            d.draw(&mut fb);
+            (from..to).filter(|y| fb.px[*y as usize * FB_W + x as usize] == card::PARCHMENT).count() as i32
+        };
+        let x = (W - describe::STRIP_W) / 2 + 3;
+        let mut d = Draft::trial(&dir(), 3);
+        let under = (SAYS_Y, SAYS_Y + most);
+        assert_eq!(strip(&d, x, under), 0);
+        d.hover(Some((of_three(1).0 + 20, 100)));
+        assert_eq!(strip(&d, x, under), describe::strip_height(1) - 2, "a worker's");
+        d.act(DraftAction::Worker(0));
+        for i in 0..OFFERED {
+            d.hover(Some((of_three(i).0 + 20, 100)));
+            assert_eq!(strip(&d, x, under), most - 2, "a rare's, {i}");
+        }
+        d.act(DraftAction::Pick(0));
+        // Its place, at the far right: the card over it, and the strip over that.
+        let place = board_layout().places[1 + (0..DRAFT.len()).find(|&k| DRAFT[k] == Rarity::Rare).unwrap()];
+        d.hover(Some((place.0 + 5, place.1 + 5)));
+        assert_eq!(strip(&d, x, (0, board - CARD_H - 8)), most - 2);
+        while d.stage == Stage::Pick {
+            d.act(DraftAction::Pick(0));
+        }
+        d.hover(None);
+        assert_eq!(strip(&d, x, under), 0);
+        for i in 0..=DRAFT.len() {
+            d.hover(Some((spread_x(i) + 5, SPREAD_Y + 40)));
+            assert!(strip(&d, x, under) > 0, "card {i} of the deck");
+        }
+
+        // In the battle, on the button that trains it.
+        use crate::play::{BAR_H, Selection, button_rect};
+        use crate::view::VIEW_H;
+        d.act(DraftAction::Next);
+        let mut play = d.battle().unwrap();
+        let me = play.me;
+        let kind = play.game.building_kinds.iter().position(|b| b.id == cards::cards().tier(Rarity::Rare).trained_at).unwrap();
+        let hall = play.game.buildings.iter().find(|b| b.owner == me).map(|b| (b.x, b.y)).unwrap();
+        let away = if hall.0 > play.game.world.map.width() as i32 / 2 { -8 } else { 8 };
+        let id = play.game.add_building(kind, me, hall.0 + away, hall.1, true);
+        play.selection = Selection::Buildings(vec![id]);
+        let dark = |play: &Play| {
+            let mut fb = Framebuffer::new();
+            play.draw(&mut fb, play.start_camera());
+            (BAR_H..VIEW_H).filter(|y| fb.px[*y as usize * FB_W + x as usize] == palette::PANEL_DARK).count() as i32
+        };
+        assert_eq!(dark(&play), 0);
+        for i in 0..2 {
+            let (bx, by, _, _) = button_rect(i);
+            play.hover(Some((bx + 5, by + 5)));
+            assert_eq!(dark(&play), most - 2, "button {i}");
         }
     }
 }

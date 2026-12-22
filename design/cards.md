@@ -191,13 +191,15 @@ Not on the face: build time, sight, the cooldown, mana, what each ability's numb
 
 *Claude's draft* of every screen. From the start screen, CARD DRAFT; or `autorts --draft`. (`autorts --draft-at anatomy|worker|pick|pick:N|deck --seed N` is one of its screens by itself, saving nothing, for pictures.) The code is [`crates/client/src/draft.rs`](../crates/client/src/draft.rs).
 
-1. **A card, explained.** One card with its parts named by a word or two each, what each palette gives, the nine kinds of ability by their symbols, and the numbers' symbols laid out as the numbers are. It shows the first time (a mark is kept in `cards/seen` beside the replays) and is behind `?` on every screen after.
+1. **A card, explained.** One card with its parts named by a word or two each, and the numbers' symbols laid out as the numbers are. (What each palette gives and each kind of ability's symbol were listed on it until 2026-12-21; N8.) It shows the first time (a mark is kept in `cards/seen` beside the replays) and is behind `?` on every screen after.
 2. **The worker**: the three, as cards framed in the team's colour.
 3. **Twelve picks**, a rare, two uncommons, three commons, twice: three cards each time, every one a different creature, none a card already in the deck. A click or the keys 1 to 3 pick.
 
 Under the cards, on the worker's screen and the picks', is **the board**: the deck's sockets. Each place hangs under the building that trains it (the worker's under the Hall, the six commons' under the Den, the four uncommons' under the Lair, the two rares' under the Sanctum), and each building shows its price, with green wires to what it trains and grey ones to what needs it first, as the army-building screen draws them. A place shows its rarity's gems until it's filled. The building the pick goes to is edged in white, and the card under the pointer shows in the place it would fill; a filled place under the pointer shows its card whole. Henry asked for it ("what would it look like to put a representation of the sockets on the card selection screen? that info needs to be available somehow") and chose it of two mocks, the other a tech tree beside the cards (2026-12-20): "The board actually seems to work better, we'll need to watch how it generalizes to other shapes." 
 4. **The deck**, laid out like a hand, the card under the pointer lifted out; BATTLE under it, and NEW DRAFT.
 5. **The battle**: an ordinary match on a map left to chance, against the newest bot with a deck drafted by chance (a worker by chance, and one of each pick's three by chance), in another team colour. The player builds and trains; the tactical layer fights, as in every match. It comes back to the deck, which says WON or LOST, and can be fought again.
+
+**What a card does** is said on a strip while the pointer is on it: a line for its trait and each of its abilities (a worker's, how it gathers), with what using it takes at the right, its mana and range. It's under the cards to pick from and under the deck, over the card a filled place shows, and in the battle over the panel, for the card on the button that trains it. Each line is made from the ability's own numbers ([`describe.rs`](../crates/client/src/describe.rs)), so another version of an ability says its own. How long until an ability can be used again isn't said: mana holds every one of them back longer than that.
 
 The team colour's eight swatches are along the top of every screen but the first, and the cards wear it as it changes.
 
@@ -465,7 +467,7 @@ Built 2026-12-21, after Henry passed who gets which (N7): "Looks good. Just to c
   - *Mana burn seldom has a target.* A common has no mana, and most of a deck's units are commons. In four matches between decks full of the new abilities, a unit with Hush or Burnout was near an enemy 2,218 times it was looked at, and one of those enemies had any mana 39 times. It's cheap (7 points), so little is lost, but as a rare's second ability it's nearly blank against most decks. Not decided.
   - N6, far sight, left out for now (*Claude's proposal*): Keen gives sight already, and the bot would need a reason to look.
   - Every ability already in the game has its effect drawn ([combat-effects.md](combat-effects.md)), so each new one gets one in the same style when it's built, shown to Henry.
-- N8. After N1 to N7: a description of each ability when the mouse is over a card that has it. Henry, 2026-12-21, circling the anatomy screen's two lists (the palettes with their traits, and the abilities' symbols): "these parts don't add much. I think what would add more is a description of each ability when you mouse over the card that has it. not right now- let's do that after we implement the new abilities". *Claude's reading, to check with him then:* both lists come off the anatomy screen, and a palette's trait gets a description too.
+- N8 (built 2026-12-21; Henry to look). After N1 to N7: a description of each ability when the mouse is over a card that has it. Henry, 2026-12-21, circling the anatomy screen's two lists (the palettes with their traits, and the abilities' symbols): "these parts don't add much. I think what would add more is a description of each ability when you mouse over the card that has it. not right now- let's do that after we implement the new abilities". *Claude's reading, to check with him:* both lists are off the anatomy screen, and a palette's trait gets a description too. *Claude's additions:* a worker's line, and the strip in a battle. Tether's says A BIG ENEMY, not a size: big goes by the unit's circle, and the Buggy's is big though its card shows two pips.
 
 **E. Projectiles, effects and sound**
 - E1. A list of every ability, on-hit effect and special attack, with what's drawn for it now. Today nothing is drawn but projectiles, beams, flames and invisibility.
@@ -492,7 +494,6 @@ Built 2026-12-21, after Henry passed who gets which (N7): "Looks good. Just to c
 - Whether a deck should be able to hold the same creature several times over (it can now: only the very same card is kept out of the offers).
 - The battle's other screens still speak in the match's words: a unit selected shows its numbers as text, and the enemy's units seen are written up as text.
 - Big creatures at the lower rarities (above).
-- What an ability's symbol should say about what it does: the anatomy screen can name the symbols, but nine abilities are a lot of symbols to learn.
 - Research on cards ("eventually"): see Still to come.
 - How the board shows other socket setups: research places inside buildings, transformations hanging off units, more places than fit in a row.
 - How a card is won from an opponent, and what a collection is, once this is more than a test mode.

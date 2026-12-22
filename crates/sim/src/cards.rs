@@ -283,6 +283,17 @@ impl Card {
     pub fn id(&self) -> String {
         format!("{}_{}_{}", self.palette, self.creature, self.rarity.word())
     }
+
+    /// The card a unit's id is from, if it's from one.
+    pub fn of(id: &str) -> Option<Card> {
+        let (front, word) = id.rsplit_once('_')?;
+        let rarity = Rarity::ALL.into_iter().find(|r| r.word() == word)?;
+        let all = cards();
+        all.palettes.iter().find_map(|p| {
+            let creature = front.strip_prefix(p.id.as_str())?.strip_prefix('_')?;
+            all.creature(creature).map(|c| Card::new(&c.sprite, &p.id, rarity))
+        })
+    }
 }
 
 /// A card's unit, and the numbers it was made from: its scale, health, damage a second, how
@@ -737,6 +748,22 @@ mod tests {
     use super::*;
     use crate::check::{Kind, check_faction};
     use crate::points::{gather_ratio, report};
+
+    /// A unit's id says which card it's from, and no other id is one.
+    #[test]
+    fn a_units_id_is_its_card() {
+        for c in &cards().creatures {
+            for p in &cards().palettes {
+                for r in Rarity::ALL {
+                    let card = Card::new(&c.sprite, &p.id, r);
+                    assert_eq!(Card::of(&card.id()), Some(card));
+                }
+            }
+        }
+        for id in ["hauler", "wild_toad", "toad_wild_common", "wild_marine_rare", ""] {
+            assert_eq!(Card::of(id), None, "{id}");
+        }
+    }
 
     fn priced(card: &Card) -> (Unit, Priced) {
         let u = cards().unit(card).unwrap_or_else(|e| panic!("{e}"));

@@ -582,7 +582,7 @@ So it puts money by at 4 times: as many matches won, and more of the deck used. 
 
 *Left out*: a research that teaches cards an ability. The research rule prices one for every common at 760 energy, which no one would pay. It needs a rule of its own first.
 
-**T. Transformation cards** *(Built 2026-12-21, with Changers.)* Henry: "Let's finish the five setups."
+**T. Transformation cards** *(Built 2026-12-21, with Changers.)* Henry: "Let's finish the five setups", and of what was built: "Looks right".
 - T1. A transformation card fills a place hanging off a unit's place. In a match that unit can turn into it, as transformations work now. *Built*: an ordinary card in every way but how it's made. Nothing trains it; the unit under it turns into it once the building it needs is up, one way.
 - T2. It's allowed under a unit of the same palette, or one its sprite is linked to. *Built* (`Cards::turns_into`), and *Claude's rules* besides: never into the same creature, a smaller one, or one that costs less of either resource or is trained as fast; and never from the air to the ground, as it could be over a cliff.
 - T3. *Built*, in the cards' data and not the sprite's manifest: `form_of` on the buggy (the robot's) and on three new creatures, the flying forms already drawn for the beetle, the stag beetle and the robot. These are only ever offered as forms (`only_form`), so the other setups' cards are the ones they were. Sky Beetle, Sky Stag and Sky Robot: the names, and their numbers, are *Claude's draft*. They have their ground form's abilities, and the Sky Stag shoots its horn.
@@ -639,7 +639,7 @@ Built 2026-12-21, after Henry passed who gets which (N7): "Looks good. Just to c
 - E7. **Henry's call:** sound. There's no sound in the game at all. If "sfx" means sound, it needs a sound library and a set of sounds.
 
 **B. Buildings**
-- B1. Henry makes the building sets in another session.
+- B1. Henry makes the building sets in another session. *(In the game 2026-12-22: amphibian and dinosaur sets beside the beetles', a sprite and two colours chosen for each building in the team designer. A deck's buildings are still the beetles'.)*
 - B2. The draft asks for a building set, as pictures beside the team colours.
 - B3. The board and the match draw the deck's buildings in its set.
 - B4. Every setup's buildings drawn in every set.

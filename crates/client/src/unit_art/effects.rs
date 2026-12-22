@@ -382,13 +382,6 @@ impl Layer<'_> {
         if k.air { s.fly[l.facing].first().unwrap_or(&s.stand[l.facing]) } else { &s.stand[l.facing] }
     }
 
-    fn body(&self, u: &Unit, l: &Look) -> Point {
-        let k = &self.art.kinds[l.kind];
-        let f = self.art.frame(l);
-        let rise = if k.air { k.body[l.facing] } else { f.ay - f.h as f32 * 0.46 };
-        add(point(u.pos), 0, -rise.round() as i32)
-    }
-
     fn visible_body(&self, target: Target, landed: Option<Pos>) -> Option<Point> {
         let Some(pos) = spot(self.game, target) else {
             // A killing hit still has a location.
@@ -403,15 +396,16 @@ impl Layer<'_> {
                 if unit.hidden {
                     return None;
                 }
-                let anchor = self.body(unit, self.art.looks.get(&id)?);
+                let anchor = self.art.body_pixel(self.art.looks.get(&id)?);
                 if let Some(at) = landed {
                     let (x, y) = point(at);
-                    self.sees((x, y)).then_some((x, y + anchor.1 - point(pos).1))
+                    let (px, py) = point(pos);
+                    self.sees((x, y)).then_some((x + anchor.0 - px, y + anchor.1 - py))
                 } else {
                     Some(anchor)
                 }
             }
-            Target::Building(_) => Some(point(pos)),
+            Target::Building(_) => self.art.target_pixel(self.game, target),
         }
     }
 
@@ -513,7 +507,7 @@ impl Layer<'_> {
                                 self.ring(a, size * (10 - age) / 10, ink, age, 6);
                             }
                         } else if age < 12 {
-                            let up = self.game.world.unit(*caster).zip(self.art.looks.get(caster)).map_or(0, |(u, l)| self.body(u, l).1 - point(u.pos).1);
+                            let up = self.game.world.unit(*caster).zip(self.art.looks.get(caster)).map_or(0, |(u, l)| self.art.body_pixel(l).1 - point(u.pos).1);
                             let (a, b) = (add(a, 0, up), add(b, 0, up));
                             self.burst(a, age, ink, 12);
                             self.link(a, b, age, ink);
@@ -723,7 +717,7 @@ impl Layer<'_> {
         let rest = self.rest(u, l);
         let (x, y) = point(u.pos);
         let top = y - rest.ay.round() as i32;
-        let mid = self.body(u, l);
+        let mid = self.art.body_pixel(l);
         let phase = ((self.art.clock() + u.id as u64 * 5) % 24) as i32;
         let radius = (k.ring.0 / 2).max(7);
         let matrix = f.matrix.is_some_and(|(hp, ticks)| hp > 0 && ticks > 0);

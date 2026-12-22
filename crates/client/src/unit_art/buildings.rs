@@ -110,6 +110,8 @@ struct Sheet {
     body: Vec<Frame>,
     idle: Option<Frame>,
     lanterns: Vec<Frame>,
+    /// One fixed target per variant or facing, relative to the drawn anchor.
+    targets: Vec<Point>,
     shade: Vec<Frame>,
     shots: Vec<Frame>,
     inks: Vec<(Rgb, u8)>,
@@ -133,6 +135,7 @@ impl Sheet {
     fn load(spec: &Spec) -> Self {
         use png::ColorType::{Grayscale, Rgba};
         let mut inks = Vec::new();
+        let mut targets = Vec::new();
         let mut keys = std::collections::HashMap::new();
         let mut stats = [(0.0f64, 0u64, 0.0f32); 2];
         let mut frames = |bytes: &[u8], mask: Option<&[u8]>, cols: usize, anchor: Point, shadow: bool| {
@@ -144,6 +147,16 @@ impl Sheet {
             });
             assert_eq!((w % cols, h % spec.rows), (0, 0));
             let (cw, ch) = (w / cols, h / spec.rows);
+            if masks.is_some() {
+                // Use only silhouette pixels shared by all poses of this building.
+                for row in 0..spec.rows {
+                    let (x, y) = targets::interior(cw, ch, |x, y| {
+                        let i = (row * ch + y) * w + x;
+                        (0..cols).all(|col| pix[4 * (i + col * cw) + 3] != 0)
+                    }).expect("building has a solid core");
+                    targets.push((x as i32 - anchor.0, y as i32 - anchor.1));
+                }
+            }
             let mut cells = (0..cols * spec.rows).map(|_| Vec::new()).collect::<Vec<Frame>>();
             for (i, p) in pix.chunks_exact(if shadow { 1 } else { 4 }).enumerate() {
                 let part = masks.as_ref().map_or(0, |m| m[i]);
@@ -202,7 +215,7 @@ impl Sheet {
             }
         }
         let light = stats.map(|(sum, n, max)| ((sum / n.max(1) as f64).max(1.) as f32, max));
-        Self { body, idle, lanterns, shade, shots, inks, light }
+        Self { body, idle, lanterns, targets, shade, shots, inks, light }
     }
 
     fn tables(&self, skins: [Option<Rgb>; 2]) -> [Vec<Index>; 2] {
@@ -311,6 +324,7 @@ pub(crate) struct Buildings {
 }
 
 struct TowerShot {
+    target: Target,
     kind: usize,
     owner: u8,
     row: usize,
@@ -497,44 +511,14 @@ impl Buildings {
         }
     }
 
-    pub(super) fn update_shots(&mut self, g: &Game, looks: &BTreeMap<u32, Look>, kinds: &[KindArt]) {
-        let clock = g.world.tick.saturating_sub(1);
-        self.shots.retain(|_, shot| shot.pose(clock).is_some());
-        for s in &g.shots {
-            let Target::Building(id) = s.source else { continue };
-            let Some(tower) = self.kinds[s.kind].as_ref().and_then(|k| k.spec.tower.as_ref()) else { continue };
-            let shot = self.shots.entry((id, s.launched, s.shot)).or_insert_with(|| {
-                let row = facing_to(s.from, s.aim);
-                let (dx, dy) = tower.muzzle[row];
-                TowerShot {
-                    kind: s.kind,
-                    owner: s.owner,
-                    row,
-                    launched: s.launched,
-                    arrives: s.arrives,
-                    from: (s.from.x / SUB + dx, s.from.y / SUB + TOWER_BASE + dy),
-                    to: (s.aim.x / SUB, s.aim.y / SUB),
-                    travel: tower.travel,
-                }
-            });
-            // The world has moved since step_shots. Keep the latest body position for
-            // impact even if the victim disappears on the next tick.
-            if let Some(pos) = spot(g, s.target) {
-                let lift = match s.target {
-                    Target::Unit(id) => looks.get(&id).map_or(0, |l| {
-                        let k = &kinds[l.kind];
-                        if k.air {
-                            k.body[l.facing].round() as i32
-                        } else {
-                            let f = &SpriteSet::shared().units[k.sprite].stand[l.facing];
-                            (f.ay - f.h as f32 / 2.0).round() as i32
-                        }
-                    }),
-                    Target::Building(_) => 0,
-                };
-                shot.to = (pos.x / SUB, pos.y / SUB - lift);
-            }
-        }
+    pub(super) fn target_pixel(&self, g: &Game, b: &Building) -> Point {
+        let Some(k) = self.kinds[b.kind].as_ref().filter(|_| b.complete) else {
+            let pos = g.building_center(b);
+            return (pos.x / SUB, pos.y / SUB);
+        };
+        let (x, y) = k.position(g, b, Camera { x: 0, y: 0 });
+        let (dx, dy) = k.sheet.targets[k.pose(g, b).0];
+        (x + dx, y + dy)
     }
 
     pub(super) fn draw_shots(&self, fb: &mut Framebuffer, g: &Game, cam: Camera, player: Option<u8>) {
@@ -558,6 +542,40 @@ impl Buildings {
             let frame = &k.sheet.shots[shot.row * shot.travel * 2 + i];
             paint(fb, frame, (x - cam.x, y - cam.y), Some(&k.tables[side(shot.owner)]));
         }
+    }
+}
+
+impl MatchArt {
+    pub(super) fn update_tower_shots(&mut self, g: &Game) {
+        let clock = self.clock();
+        let mut shots = std::mem::take(&mut self.buildings.shots);
+        for s in &g.shots {
+            let Target::Building(id) = s.source else { continue };
+            let Some(tower) = self.buildings.kinds[s.kind].as_ref().and_then(|k| k.spec.tower.as_ref()) else { continue };
+            shots.entry((id, s.launched, s.shot)).or_insert_with(|| {
+                let row = facing_to(s.from, s.aim);
+                let (dx, dy) = tower.muzzle[row];
+                TowerShot {
+                    target: s.target,
+                    kind: s.kind,
+                    owner: s.owner,
+                    row,
+                    launched: s.launched,
+                    arrives: s.arrives,
+                    from: (s.from.x / SUB + dx, s.from.y / SUB + TOWER_BASE + dy),
+                    to: (s.aim.x / SUB, s.aim.y / SUB),
+                    travel: tower.travel,
+                }
+            });
+        }
+        shots.retain(|_, shot| {
+            // Include the arrival tick. A killing blow keeps the last live pixel.
+            if clock <= shot.arrives && let Some(point) = self.target_pixel(g, shot.target) {
+                shot.to = point;
+            }
+            shot.pose(clock).is_some()
+        });
+        self.buildings.shots = shots;
     }
 }
 
@@ -585,6 +603,10 @@ mod tests {
         for s in &ART {
             let sheet = s.sheet.get_or_init(|| Sheet::load(s));
             assert_eq!(sheet.body.len(), s.rows * FRAMES);
+            for (i, frame) in sheet.body.iter().enumerate() {
+                let p = sheet.targets[i / FRAMES];
+                assert!(frame.iter().any(|d| (d.x as i32, d.y as i32) == p), "{} frame {i}", s.name);
+            }
             assert_eq!(sheet.shade.len(), s.rows * s.shadow_frames);
             assert!(sheet.shade.iter().all(|f| !f.is_empty()), "{}", s.name);
             let tables = sheet.tables([None, None]);
@@ -847,6 +869,38 @@ mod tests {
         art.buildings.draw(&mut fb, &g, Camera { x: 288, y: 256 - VIEW_H });
         assert!(fb.px[..VIEW_H as usize * FB_W].iter().any(|&c| c != 0));
         assert!(fb.px[VIEW_H as usize * FB_W..].iter().all(|&c| c == 0));
+    }
+
+    #[test]
+    fn spitter_hits_the_megabeasts_shell_and_the_spark_stays_where_it_landed() {
+        let mut g = flat_game(32, 24);
+        let k = g.building_kind_index(1, "sunken_colony").unwrap();
+        let tower = g.add_building(k, 2, 4, 7, true);
+        let u = place(&mut g, 1, "goliath", 1, (11, 8))[0];
+        g.order_hold(&[u]);
+        let mut art = MatchArt::new(&g);
+        let hp = g.fighter(u).unwrap().hp;
+        for _ in 0..2 * TICKS_PER_SECOND {
+            g.step();
+            art.update(&g);
+            if g.fighter(u).unwrap().hp == hp {
+                continue;
+            }
+            let shot = art.buildings.shots.iter().find(|(key, _)| key.0 == tower).unwrap().1;
+            let (at, frame) = shot.pose(art.clock()).unwrap();
+            assert_eq!(frame, shot.travel - 1);
+            assert_eq!(Some(at), art.target_pixel(&g, Target::Unit(u)));
+            let feet = g.world.unit(u).unwrap().pos;
+            assert!((feet.x / SUB - at.0).abs() < 10);
+            assert!((30..55).contains(&(feet.y / SUB - at.1)), "shell hit at {at:?}");
+            let key = (tower, shot.launched, 0);
+            g.world.unit_mut(u).unwrap().pos = Pos::tile_center(11, 10);
+            g.step();
+            art.update(&g);
+            assert_eq!(art.buildings.shots[&key].to, at);
+            return;
+        }
+        panic!("no Spitter impact");
     }
 
     #[test]

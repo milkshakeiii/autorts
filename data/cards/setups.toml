@@ -1,0 +1,171 @@
+# The socket setups: what a deck's cards are trained at, and in what order that
+# opens up (design/cards.md, "S. Socket setups"; Henry, 2026-12-21: "Build
+# them"). Each is built on data/cards/base.toml's Hall, Depot and workers, and
+# has its own buildings, written as the base's are but for their size, which is
+# the size of the picture each is drawn as (`cards::room`).
+#
+# The twelve picks come in the same order whatever the setup, two rounds of a
+# rare, two uncommons and three commons:
+#
+#   1 rare    2 3 uncommon     4 5 6 common
+#   7 rare    8 9 uncommon    10 11 12 common
+#
+# A group is the picks trained `at` one building, there from the start of the
+# match or once one is up. `needs` is for cards trained at a building that has
+# them all along: the building that opens them. Groups are in the order the
+# board shows them.
+#
+# Every common is one building deep, every uncommon two and every rare three
+# (`depth` in cards.toml): a card's points count how deep it is, so at another
+# depth the same card would be another unit.
+#
+# All of it is Claude's draft, the prices set by bot matches with the same deck
+# on both sides: Two paths and One hall each come out even with One path, and
+# One hall ahead of Two paths (design/cards.md has the numbers).
+
+[[setup]]
+id = "one_path"
+name = "One path"
+
+[[setup.building]]
+id = "den"
+name = "Den"
+hp = 800
+cost = { matter = 100 }
+
+[[setup.building]]
+id = "lair"
+name = "Lair"
+hp = 1000
+cost = { matter = 150 }
+requires = ["den"]
+
+[[setup.building]]
+id = "sanctum"
+name = "Sanctum"
+hp = 1200
+cost = { matter = 200, energy = 50 }
+requires = ["lair"]
+
+[[setup.group]]
+at = "den"
+picks = [4, 5, 6, 10, 11, 12]
+
+[[setup.group]]
+at = "lair"
+picks = [2, 3, 8, 9]
+
+[[setup.group]]
+at = "sanctum"
+picks = [1, 7]
+
+# Two of each, side by side: each round of the draft fills one path.
+[[setup]]
+id = "two_paths"
+name = "Two paths"
+
+[[setup.building]]
+id = "west_den"
+name = "West den"
+hp = 800
+cost = { matter = 50 }
+
+[[setup.building]]
+id = "west_lair"
+name = "West lair"
+hp = 1000
+cost = { matter = 60 }
+requires = ["west_den"]
+
+[[setup.building]]
+id = "west_sanctum"
+name = "West sanctum"
+hp = 1200
+cost = { matter = 100, energy = 20 }
+requires = ["west_lair"]
+
+[[setup.building]]
+id = "east_den"
+name = "East den"
+hp = 800
+cost = { matter = 50 }
+
+[[setup.building]]
+id = "east_lair"
+name = "East lair"
+hp = 1000
+cost = { matter = 60 }
+requires = ["east_den"]
+
+[[setup.building]]
+id = "east_sanctum"
+name = "East sanctum"
+hp = 1200
+cost = { matter = 100, energy = 20 }
+requires = ["east_lair"]
+
+[[setup.group]]
+at = "west_den"
+picks = [4, 5, 6]
+
+[[setup.group]]
+at = "west_lair"
+picks = [2, 3]
+
+[[setup.group]]
+at = "west_sanctum"
+picks = [1]
+
+[[setup.group]]
+at = "east_den"
+picks = [10, 11, 12]
+
+[[setup.group]]
+at = "east_lair"
+picks = [8, 9]
+
+[[setup.group]]
+at = "east_sanctum"
+picks = [7]
+
+# The Hall trains every card; the three only open them up. Its Halls cost more
+# than the base's, being what an army is trained at as well.
+[[setup]]
+id = "one_hall"
+name = "One hall"
+hall_cost = { matter = 125 }
+
+[[setup.building]]
+id = "den"
+name = "Den"
+hp = 800
+cost = { matter = 75 }
+
+[[setup.building]]
+id = "lair"
+name = "Lair"
+hp = 1000
+cost = { matter = 100 }
+requires = ["den"]
+
+[[setup.building]]
+id = "sanctum"
+name = "Sanctum"
+hp = 1200
+cost = { matter = 150, energy = 50 }
+requires = ["lair"]
+
+[[setup.group]]
+at = "hall"
+needs = "den"
+picks = [4, 5, 6, 10, 11, 12]
+
+[[setup.group]]
+at = "hall"
+needs = "lair"
+picks = [2, 3, 8, 9]
+
+[[setup.group]]
+at = "hall"
+needs = "sanctum"
+picks = [1, 7]

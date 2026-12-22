@@ -471,6 +471,35 @@ mod tests {
         }
     }
 
+    /// Every building of a drafted deck takes the room of the picture it's drawn as, in every
+    /// setup: `cards::room` chooses the size by the same rule as `role` the picture.
+    #[test]
+    fn a_decks_buildings_are_the_size_of_their_pictures() {
+        use autorts_sim::cards::{Deck, faction, setups};
+        use autorts_sim::data::{RULES_TOML, Rules};
+        use autorts_sim::game::MapResources;
+        use autorts_sim::map::Map;
+        let mut drawn = BTreeSet::new();
+        for (seed, setup) in (1..=20).flat_map(|s| (0..setups().len()).map(move |k| (s, k))) {
+            let f = faction(&Deck { setup, ..Deck::drafted(seed) }).unwrap();
+            let g = Game::new(
+                Map::parse(&vec![".".repeat(32); 24].join("\n")).unwrap(),
+                MapResources { matter_per_patch: 0, energy_per_node: 0 },
+                Rules::parse(RULES_TOML).unwrap(),
+                vec![f],
+                &[0, 0],
+            );
+            for (i, k) in g.building_kinds.iter().enumerate() {
+                let name = role(&g, i);
+                let (w, h) = ART.iter().find(|s| s.name == name).unwrap().footprint;
+                assert_eq!((k.w, k.h), (w as i32, h as i32), "{}, seed {seed}: {} is drawn as the {name}", setups()[setup].name, k.id);
+                drawn.insert(name.to_string());
+            }
+        }
+        // (Every one of the pictures there is a rule for came up.)
+        assert_eq!(drawn.len(), 6, "{drawn:?}");
+    }
+
     #[test]
     fn roles_construction_activity_and_recolouring() {
         let mut g = flat_game(64, 32);

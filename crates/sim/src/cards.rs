@@ -18,14 +18,15 @@
 //!    attacks, how tough it is for its damage, its defenses.
 //! 2. The palette gives one trait (a splash, poison, a slow, more defense, more speed...) and
 //!    the two skin colours. The Wild palette gives none.
-//! 3. The rarity gives the points, the build time, the building it's trained at, and how many
-//!    of the creature's abilities the card has.
+//! 3. The rarity gives the points, the build time, how deep in the buildings it is, and how
+//!    many of the creature's abilities the card has.
 //! 4. Health and damage are scaled up together until the unit, at the least price the points
 //!    rules allow, comes to exactly its rarity's points. So a trait or an ability is paid for
 //!    in health and damage, and a card with neither has the most of both.
 //!
-//! A deck (`Deck`) is a worker and cards, and `faction` makes it a team: the fixed hall,
-//! depot and three buildings of `data/cards/base.toml` with the cards as their units.
+//! A deck (`Deck`) is a setup, a worker and cards, and `faction` makes it a team: the hall and
+//! depot of `data/cards/base.toml` and the setup's buildings (`data/cards/setups.toml`), with
+//! the cards as their units.
 
 use std::cell::Cell;
 use std::sync::OnceLock;
@@ -33,13 +34,14 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 
 use crate::data::{
-    Ability, Area, AreaShape, Attack, AttackType, Cost, Defenses, Effect, Faction, MIN_SPEED, MOST_DEFENSE, MOST_RANGE, Mana, Movement, RULES_TOML, Rules, Targets, Unit,
+    Ability, Area, AreaShape, Attack, AttackType, Building, Cost, Defenses, Effect, Faction, MIN_SPEED, MOST_DEFENSE, MOST_RANGE, Mana, Movement, RULES_TOML, Rules, Targets, Unit,
 };
-use crate::points::{self, Discount, Flag, Floors, Levers, Tree};
+use crate::points::{self, Discount, Flag, Floors, Levers};
 use crate::rng::Rng;
 
 const CARDS_TOML: &str = include_str!("../../../data/cards/cards.toml");
 const BASE_TOML: &str = include_str!("../../../data/cards/base.toml");
+const SETUPS_TOML: &str = include_str!("../../../data/cards/setups.toml");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -69,8 +71,8 @@ pub struct Tier {
     pub points: f64,
     /// Seconds.
     pub build_time: f64,
-    /// The base's building that trains it.
-    pub trained_at: String,
+    /// How many buildings have to go up before one can be trained, in every setup.
+    pub depth: u32,
     /// How many of its creature's abilities it has, from the first.
     pub abilities: usize,
 }
@@ -353,16 +355,147 @@ pub fn cards() -> &'static Cards {
     C.get_or_init(|| toml::from_str(CARDS_TOML).expect("data/cards/cards.toml reads"))
 }
 
-/// What every deck is built on, with all three workers: the hall, the depot and the three
-/// buildings the cards are trained at.
-pub fn base() -> &'static Faction {
-    static B: OnceLock<Faction> = OnceLock::new();
-    B.get_or_init(|| crate::teams::from_outline(BASE_TOML, levers(), &rules()).expect("data/cards/base.toml reads").0)
+/// A socket setup (`data/cards/setups.toml`; design/cards.md, S): the buildings a deck has,
+/// and which picks are trained at each.
+#[derive(Debug, Clone)]
+pub struct SocketSetup {
+    pub id: String,
+    pub name: String,
+    /// The hall, the depot and the setup's buildings, with all three workers and no cards.
+    pub base: Faction,
+    /// In the order the board shows them.
+    pub groups: Vec<Group>,
 }
 
-/// The worker choices: the base's units.
+/// The picks trained at one building.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Group {
+    pub at: String,
+    /// The building that opens them, where it isn't the one that trains them.
+    pub needs: Option<String>,
+    /// By their places in `DRAFT`.
+    pub picks: Vec<usize>,
+}
+
+impl Group {
+    /// The building that has to go up before these can be trained.
+    pub fn opened_by(&self) -> &str {
+        self.needs.as_ref().unwrap_or(&self.at)
+    }
+}
+
+impl SocketSetup {
+    /// The group a pick is in.
+    pub fn group(&self, pick: usize) -> &Group {
+        self.groups.iter().find(|g| g.picks.contains(&pick)).expect("every pick is in a group")
+    }
+
+    pub fn building(&self, id: &str) -> Option<&Building> {
+        self.base.buildings.iter().find(|b| b.id == id)
+    }
+
+    /// The setups the file describes.
+    fn parse(base: &str, setups: &str) -> Result<Vec<SocketSetup>, String> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct File {
+            setup: Vec<Written>,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Written {
+            id: String,
+            name: String,
+            /// What its Hall costs, where that isn't the base's.
+            hall_cost: Option<Cost>,
+            building: Vec<toml::Table>,
+            group: Vec<WrittenGroup>,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct WrittenGroup {
+            at: String,
+            needs: Option<String>,
+            /// From 1.
+            picks: Vec<usize>,
+        }
+        let file: File = toml::from_str(setups).map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for w in file.setup {
+            // The base with the setup's buildings after its own, and the workers building all
+            // of them.
+            let mut t: toml::Table = toml::from_str(base).map_err(|e| e.to_string())?;
+            let own: Vec<toml::Value> = w.building.iter().filter_map(|b| b.get("id").cloned()).collect();
+            t.get_mut("building").and_then(|b| b.as_array_mut()).ok_or("the base has no buildings")?.extend(w.building.into_iter().map(toml::Value::Table));
+            for u in t.get_mut("unit").and_then(|u| u.as_array_mut()).ok_or("the base has no workers")? {
+                for a in u.get_mut("ability").and_then(|a| a.as_array_mut()).into_iter().flatten() {
+                    if let Some(bs) = a.get_mut("buildings").and_then(|b| b.as_array_mut()) {
+                        bs.extend(own.iter().cloned());
+                    }
+                }
+            }
+            if let Some(cost) = w.hall_cost {
+                let hall = t["building"].as_array_mut().and_then(|bs| bs.iter_mut().find(|b| b.get("start_count").is_some())).and_then(|b| b.as_table_mut()).ok_or("the base has no hall")?;
+                hall.insert("cost".into(), toml::Value::try_from(cost).map_err(|e| e.to_string())?);
+            }
+            let text = toml::to_string(&t).map_err(|e| e.to_string())?;
+            let mut base = crate::teams::from_outline(&text, levers(), &rules()).map_err(|e| format!("{}: {e}", w.id))?.0;
+            let groups: Vec<Group> = w.group.into_iter().map(|g| Group { at: g.at, needs: g.needs, picks: g.picks.into_iter().map(|p| p - 1).collect() }).collect();
+            size_rooms(&mut base, &groups);
+            out.push(SocketSetup { id: w.id, name: w.name, base, groups });
+        }
+        Ok(out)
+    }
+}
+
+/// The setups a deck can have, read once.
+pub fn setups() -> &'static [SocketSetup] {
+    static S: OnceLock<Vec<SocketSetup>> = OnceLock::new();
+    S.get_or_init(|| SocketSetup::parse(BASE_TOML, SETUPS_TOML).expect("data/cards/setups.toml reads"))
+}
+
+/// The worker choices: the same in every setup, but for what they can build.
 pub fn workers() -> &'static [Unit] {
-    &base().units
+    &setups()[0].base.units
+}
+
+/// The room a setup's building takes: the size of the picture it's drawn as (Henry,
+/// 2026-12-21: "the other buildings are weird too so we can fix them when we do the full
+/// socket-based draft rule set"). The picture is chosen by what the building trains (`role`
+/// in the client's `unit_art/buildings.rs`): the roost for one whose units all fly, the beast
+/// den for one that trains a big walker, the warren for the rest, and the observatory for one
+/// that trains nothing.
+fn room(f: &Faction, b: &Building) -> [u32; 2] {
+    let trained: Vec<&Unit> = b.trains.iter().filter_map(|t| f.units.iter().find(|u| u.id == *t)).collect();
+    let flies = |u: &Unit| u.movement.contains(&Movement::Fly);
+    if trained.is_empty() {
+        [3, 3]
+    } else if trained.iter().all(|u| flies(u)) {
+        [2, 2]
+    } else if trained.iter().any(|u| !flies(u) && crate::art::form(&u.sprite, false).radius as i32 >= crate::art::BIG_RADIUS) {
+        [4, 3]
+    } else {
+        [3, 2]
+    }
+}
+
+/// Gives each of a setup's own buildings its room.
+fn size_rooms(f: &mut Faction, groups: &[Group]) {
+    let sizes: Vec<[u32; 2]> = f.buildings.iter().map(|b| if groups.iter().any(|g| g.opened_by() == b.id) { room(f, b) } else { b.size }).collect();
+    for (b, size) in f.buildings.iter_mut().zip(sizes) {
+        b.size = size;
+    }
+}
+
+/// The rarity of the cards a building of a deck's team opens: those it trains, or, if it
+/// trains none, those that can't be trained without it.
+pub fn opens(f: &Faction, building: &str) -> Option<Rarity> {
+    let of = |id: &str| Card::of(id).map(|c| c.rarity);
+    let b = f.buildings.iter().find(|b| b.id == building)?;
+    if b.start_count > 0 {
+        return None;
+    }
+    b.trains.iter().find_map(|t| of(t)).or_else(|| f.units.iter().filter(|u| u.requires.iter().any(|r| r == building)).find_map(|u| of(&u.id)))
 }
 
 fn round_to(x: f64, places: i32) -> f64 {
@@ -445,9 +578,9 @@ impl Cards {
         }
     }
 
-    /// The tech depth of a card of this rarity: its building's, in the base.
+    /// The tech depth of a card of this rarity: its building's, in every setup.
     pub fn depth(&self, r: Rarity) -> u32 {
-        Tree::new(base()).building_depth(&self.tier(r).trained_at)
+        self.tier(r).depth
     }
 
     /// The card's unit with this much health and damage a second, at a supply and a cost:
@@ -696,16 +829,18 @@ pub const DRAFT: [Rarity; 12] = {
 /// How many cards each pick is chosen from. *Claude's choice.*
 pub const OFFERED: usize = 3;
 
-/// A deck: the worker chosen, by its id, and the cards.
+/// A deck: its setup, by its place in `setups`, the worker chosen, by its id, and the cards.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Deck {
+    pub setup: usize,
     pub worker: String,
     pub cards: Vec<Card>,
     pub team_color: Option<String>,
 }
 
 impl Deck {
-    /// A deck drafted by chance: a worker, then the first of each pick's offers.
+    /// A deck drafted by chance: a worker, one of each pick's offers, and a setup (drawn
+    /// last, so a seed's cards are what they were before there were setups).
     pub fn drafted(seed: u64) -> Deck {
         let mut rng = Rng::new(seed);
         let worker = workers()[rng.below(workers().len() as u64) as usize].id.clone();
@@ -715,14 +850,19 @@ impl Deck {
             let pick = rng.below(offers.len().max(1) as u64) as usize;
             deck.cards.extend(offers.into_iter().nth(pick));
         }
+        deck.setup = rng.below(setups().len() as u64) as usize;
         deck
     }
 }
 
-/// A deck's team: the base with the chosen worker and the cards' units, each trained at its
-/// rarity's building.
+/// A deck's team: its setup's buildings with the chosen worker and the cards' units, each
+/// trained where the setup puts its pick.
 pub fn faction(deck: &Deck) -> Result<Faction, String> {
-    let mut f = base().clone();
+    let setup = setups().get(deck.setup).ok_or_else(|| format!("no setup {}", deck.setup))?;
+    if deck.cards.len() > DRAFT.len() {
+        return Err(format!("a deck of {} cards", deck.cards.len()));
+    }
+    let mut f = setup.base.clone();
     if !f.units.iter().any(|u| u.id == deck.worker) {
         return Err(format!("no worker {}", deck.worker));
     }
@@ -731,15 +871,20 @@ pub fn faction(deck: &Deck) -> Result<Faction, String> {
         b.trains.retain(|t| *t == deck.worker);
     }
     f.faction.team_color = deck.team_color.clone();
-    for card in &deck.cards {
-        let u = cards().unit(card)?;
+    for (pick, card) in deck.cards.iter().enumerate() {
+        let mut u = cards().unit(card)?;
         if f.units.iter().any(|x| x.id == u.id) {
             return Err(format!("{} is in the deck twice", u.name));
         }
-        let at = &cards().tier(card.rarity).trained_at;
-        f.buildings.iter_mut().find(|b| b.id == *at).ok_or_else(|| format!("no building {at}"))?.trains.push(u.id.clone());
+        u.requires.extend(setup.group(pick).needs.clone());
         f.units.push(u);
     }
+    // (In the board's order, so a building that trains every rarity lists the commons first.)
+    for g in &setup.groups {
+        let b = f.buildings.iter_mut().find(|b| b.id == g.at).ok_or_else(|| format!("no building {}", g.at))?;
+        b.trains.extend(g.picks.iter().filter_map(|&k| deck.cards.get(k)).map(Card::id));
+    }
+    size_rooms(&mut f, &setup.groups);
     Ok(f)
 }
 
@@ -1014,12 +1159,83 @@ mod tests {
         assert_eq!(ways.len(), 3);
     }
 
-    /// A drafted deck is a sound team: twelve cards and a worker, every card at its
-    /// rarity's points as the whole team's report counts them, nothing breaking a rule.
+    /// Every setup has a place for each of the twelve picks, as deep in the buildings as its
+    /// rarity is, and its buildings cost what the file says: none was under the least the
+    /// points rules allow.
+    #[test]
+    fn every_setup_has_a_place_for_every_pick_at_its_rarity_s_depth() {
+        let written: toml::Table = toml::from_str(SETUPS_TOML).unwrap();
+        let written = written["setup"].as_array().unwrap();
+        assert_eq!(setups().len(), written.len());
+        for (s, w) in setups().iter().zip(written) {
+            let mut picks: Vec<usize> = s.groups.iter().flat_map(|g| g.picks.clone()).collect();
+            picks.sort();
+            assert_eq!(picks, (0..DRAFT.len()).collect::<Vec<_>>(), "{}", s.id);
+            let tree = points::Tree::new(&s.base);
+            for (pick, &r) in DRAFT.iter().enumerate() {
+                let g = s.group(pick);
+                assert_eq!(tree.building_depth(g.opened_by()), cards().depth(r), "{}, pick {}", s.id, pick + 1);
+                assert!(g.needs.is_none() || tree.building_depth(&g.at) == 0, "{}, pick {}", s.id, pick + 1);
+            }
+            let hall = s.building("hall").unwrap().cost.matter as i64;
+            assert_eq!(hall, w.get("hall_cost").map_or(96, |c| c["matter"].as_integer().unwrap()), "{}'s Hall", s.id);
+            for b in w["building"].as_array().unwrap() {
+                let made = s.building(b["id"].as_str().unwrap()).unwrap();
+                let cost = |k: &str| b["cost"].get(k).and_then(|v| v.as_integer()).unwrap_or(0);
+                assert_eq!((made.cost.matter as i64, made.cost.energy as i64), (cost("matter"), cost("energy")), "{}'s {}", s.id, made.name);
+                // (And every worker can build it.)
+                for u in &s.base.units {
+                    assert!(u.abilities.iter().any(|a| matches!(a, Ability::Build { buildings, .. } if buildings.contains(&made.id))), "{} builds {}", u.name, made.id);
+                }
+            }
+        }
+    }
+
+    /// A building's room follows what it trains, and what it opens is its cards' rarity.
+    #[test]
+    fn a_building_takes_the_room_of_its_picture() {
+        use Rarity::*;
+        let two = setups().iter().position(|s| s.id == "two_paths").unwrap();
+        let hall = setups().iter().position(|s| s.id == "one_hall").unwrap();
+        let mut deck = Deck::drafted(1);
+        deck.setup = two;
+        // The west path flies, but for a big walker at the top; the east is small walkers.
+        let made = |c: &str, r| Card::new(c, "wild", r);
+        let again = |c: &str, r| Card::new(c, "iron", r);
+        let of = |flies: bool, big: bool| -> Vec<String> {
+            let is = |c: &Creature| c.flies == flies && (flies || (crate::art::form(&c.sprite, false).radius as i32 >= crate::art::BIG_RADIUS) == big);
+            cards().creatures.iter().filter(|c| is(c)).map(|c| c.sprite.clone()).collect()
+        };
+        let (fly, small, big) = (of(true, false), of(false, false), of(false, true));
+        deck.cards = vec![
+            made(&big[0], Rare), made(&fly[0], Uncommon), made(&fly[1], Uncommon), made(&fly[0], Common), made(&fly[1], Common), again(&fly[0], Common),
+            made(&small[0], Rare), made(&small[0], Uncommon), again(&fly[0], Uncommon), made(&small[0], Common), made(&small[1], Common), again(&small[0], Common),
+        ];
+        let f = faction(&deck).unwrap();
+        let of = |f: &Faction, id: &str| (f.buildings.iter().find(|b| b.id == id).unwrap().size, opens(f, id));
+        assert_eq!(of(&f, "west_den"), ([2, 2], Some(Common)));
+        assert_eq!(of(&f, "west_lair"), ([2, 2], Some(Uncommon)));
+        assert_eq!(of(&f, "west_sanctum"), ([4, 3], Some(Rare)));
+        // (One walker among the fliers is enough for the warren.)
+        assert_eq!(of(&f, "east_lair"), ([3, 2], Some(Uncommon)));
+        assert_eq!(of(&f, "east_sanctum"), ([3, 2], Some(Rare)));
+        assert_eq!((of(&f, "hall"), of(&f, "depot")), (([4, 3], None), ([2, 2], None)));
+        deck.setup = hall;
+        let f = faction(&deck).unwrap();
+        for (id, r) in [("den", Common), ("lair", Uncommon), ("sanctum", Rare)] {
+            assert_eq!(of(&f, id), ([3, 3], Some(r)));
+        }
+        assert_eq!(of(&f, "hall"), ([4, 3], None));
+    }
+
+    /// A drafted deck is a sound team in every setup: twelve cards and a worker, every card
+    /// at its rarity's points as the whole team's report counts them, nothing breaking a rule.
     #[test]
     fn a_drafted_deck_is_a_sound_team() {
-        for seed in 1..=20 {
-            let deck = Deck::drafted(seed);
+        let chosen: std::collections::BTreeSet<usize> = (1..=20).map(|s| Deck::drafted(s).setup).collect();
+        assert_eq!(chosen.len(), setups().len(), "chance chooses every setup");
+        for (seed, setup) in (1..=20).flat_map(|s| (0..setups().len()).map(move |k| (s, k))) {
+            let deck = Deck { setup, ..Deck::drafted(seed) };
             assert_eq!(deck.cards.len(), 12);
             let rarities: Vec<Rarity> = deck.cards.iter().map(|c| c.rarity).collect();
             assert_eq!(rarities, DRAFT);
@@ -1035,7 +1251,7 @@ mod tests {
             }
             let broken: Vec<String> = rep.items.iter().filter(|i| i.breaks_rules()).map(|i| format!("{}: {:?}", i.name, i.flags)).collect();
             assert!(broken.is_empty(), "seed {seed}: {broken:?}");
-            assert_eq!(Deck::drafted(seed), deck);
+            assert_eq!(Deck { setup, ..Deck::drafted(seed) }, deck);
         }
     }
 

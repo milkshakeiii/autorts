@@ -705,7 +705,7 @@ fn cards(args: &[String]) -> ExitCode {
     let name = |d: &Deck| {
         let all = cards::cards();
         let list: Vec<String> = d.cards.iter().map(|c| format!("{} ({})", all.name(c), c.rarity.word())).collect();
-        format!("{} + {}", d.worker, list.join(", "))
+        format!("{}: {} + {}", cards::setups()[d.setup].name, d.worker, list.join(", "))
     };
     for seed in from..from + n {
         let mut decks = [Deck::drafted(seed * 2), Deck::drafted(seed * 2 + 1)];

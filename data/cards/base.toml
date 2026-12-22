@@ -1,8 +1,8 @@
-# What every deck is built on, as an outline (`teams::from_outline`): the hall,
-# the depot, and the three buildings the cards are trained at, one for each
-# rarity, each needing the one before. The cards are the units; these are fixed
-# underneath them (Henry, 2026-12-19: "for now we can do only units but
-# eventually I want research in there too").
+# What every deck is built on, whatever its setup, as an outline
+# (`teams::from_outline`): the hall, the depot and the workers, who can build
+# whatever their deck's setup has besides (data/cards/setups.toml). The cards
+# are the units; these are fixed underneath them (Henry, 2026-12-19: "for now we
+# can do only units but eventually I want research in there too").
 #
 # The three workers are the worker choice (Henry: "keep the worker a separate
 # choice from everything else because workers need to be balanced carefully.
@@ -33,7 +33,7 @@ supply = 1
 defenses = { melee = 10, ranged = 0, special = 0 }
 attack = [{ type = "melee", damage = 5, cooldown = 1, range = 0.5, targets = "ground" }]
 ability = [
-  { kind = "build", name = "Build", mode = "stays", buildings = ["hall", "depot", "den", "lair", "sanctum"] },
+  { kind = "build", name = "Build", mode = "stays", buildings = ["hall", "depot"] },
   { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "carry_back", amount = 12, time = 5.5 },
   { kind = "gather", name = "Gather energy", resource = "energy", sharing = "multiples_ok", max_per_node = 3, deposit = "instant", rate = 1.2 },
 ]
@@ -52,7 +52,7 @@ supply = 1
 defenses = { melee = 10, ranged = 0, special = 0 }
 attack = [{ type = "melee", damage = 5, cooldown = 1, range = 0.5, targets = "ground" }]
 ability = [
-  { kind = "build", name = "Build", mode = "stays", buildings = ["hall", "depot", "den", "lair", "sanctum"] },
+  { kind = "build", name = "Build", mode = "stays", buildings = ["hall", "depot"] },
   { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "carry_back", amount = 6, time = 2.25 },
   { kind = "gather", name = "Gather energy", resource = "energy", sharing = "multiples_ok", max_per_node = 3, deposit = "instant", rate = 1.2 },
 ]
@@ -72,7 +72,7 @@ supply = 1
 defenses = { melee = 10, ranged = 0, special = 0 }
 attack = [{ type = "melee", damage = 5, cooldown = 1, range = 0.5, targets = "ground" }]
 ability = [
-  { kind = "build", name = "Build", mode = "stays", buildings = ["hall", "depot", "den", "lair", "sanctum"] },
+  { kind = "build", name = "Build", mode = "stays", buildings = ["hall", "depot"] },
   { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "instant", rate = 1.2631 },
   { kind = "gather", name = "Gather energy", resource = "energy", sharing = "multiples_ok", max_per_node = 3, deposit = "instant", rate = 1.2 },
 ]
@@ -96,29 +96,3 @@ name = "Depot"
 hp = 500
 size = [2, 2]
 supply_provided = 8
-
-# Commons.
-[[building]]
-id = "den"
-name = "Den"
-hp = 800
-size = [4, 3]
-cost = { matter = 100 }
-
-# Uncommons.
-[[building]]
-id = "lair"
-name = "Lair"
-hp = 1000
-size = [4, 3]
-cost = { matter = 150 }
-requires = ["den"]
-
-# Rares.
-[[building]]
-id = "sanctum"
-name = "Sanctum"
-hp = 1200
-size = [4, 3]
-cost = { matter = 200, energy = 50 }
-requires = ["lair"]

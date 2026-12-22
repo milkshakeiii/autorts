@@ -62,7 +62,7 @@ As Henry agreed it on 2026-12-20 ("That algorithm sounds right"). Parts marked *
 
 A card is a sprite, an adjective and a rarity, and those three alone decide the unit.
 
-1. **The rarity** sets the card's points (25, 50 or 100), its build time (16, 24 or 32 s), the building that trains it (Den, Lair or Sanctum), and how many of the sprite's two abilities it gets: none, the first, or both.
+1. **The rarity** sets the card's points (25, 50 or 100), its build time (16, 24 or 32 s), how many buildings deep it is (one, two or three), and how many of the sprite's two abilities it gets: none, the first, or both.
 2. **The sprite** sets the body: its size, which is its supply; whether it walks or flies; its speed and sight; its attack (melee, ranged or special; its cooldown, its range and what it can hit); its three defenses; how much health it has for each point of damage; and its two abilities, with a fixed pool of mana if one spends it. And its **tilt** (`grows`; built 2026-12-21): how fast its range and speed grow beside its health and damage as the card gets stronger. Its range and speed as written are its uncommon Wild card's; at other cards each is times (the card's scale ÷ that card's) to its power, where health and damage grow at 1. *Claude's draft:* a shooter's range at about a third (0.25 to 0.4), speed at 0.2 for the runners (ostrich, raptor, buggy), 0.1 for the heavy and the slow, 0.15 for the rest. A melee reach is the rule's and doesn't grow. So a Wild Ostrich shoots 3.5, 4 and 4.6 tiles at common, uncommon and rare, and runs at 4.19, 4.6 and 5.09. Henry, 2026-12-20: "creatures should also have range and a little bit of speed as part of their tilt".
 3. **The adjective** sets the two skin colours, one trait, and its own **tilt** (built 2026-12-21): steps toward or away from health, damage, range, defenses and speed, the same at every rarity. A step is ×1.2 on health, damage or range, +10 on all three defenses, and ×1.08 on speed, the least (`[tilt]` in the cards' levers; *Claude's draft*). Health and damage are scaled after it (step 6), so it moves power between stats and adds none. A range step does nothing for a melee attack. Henry, 2026-12-20: "palettes should have tilt values for health, damage, range, defenses, and (lesser effect) speed too". Every adjective is tuned once to take about the same share of its card, 15%, counted in points: how much less its card is worth by the points rules without its trait, against the Wild card (before 2026-12-21 it was counted in health and damage, which a tilt moves out of). Where its trait can't take that much, it takes what it can and the rest stays in the body. Wild has no trait and no tilt. Lost's trait is its price (step 5), and it has no tilt.
 4. **Which pairs there are** *(to build)*: an adjective is offered only where it makes sense on the sprite (climbing only on walkers that have a jump) and at the rarities where its trait fits its share (detection not at common).
@@ -80,7 +80,7 @@ As before: an attack that splashes becomes special, and poison lasts no longer t
 
 1. **The creature gives the body.** Its size in tiles, whether it flies, its speed and sight, how it attacks (melee, ranged or special; its cooldown, range and what it can hit), its defenses, how tough it is for its damage (health for each point of damage a second), and two abilities in order.
 2. **The palette gives one trait and the two skin colours.** A splash, poison, a slow, a weakening, more defense, more speed, or mending. Wild gives none, and its creature keeps the colours it was drawn in.
-3. **The rarity gives the points, the build time, the building it's trained at, and how many of the creature's abilities the card has**: none, the first, or both.
+3. **The rarity gives the points, the build time, how many buildings deep it is, and how many of the creature's abilities the card has**: none, the first, or both.
 4. **Health and damage are scaled up together** (kept in the creature's proportion) until the unit comes to exactly its rarity's points at the least price the points rules allow. So a trait or an ability is paid for in health and damage, and the Wild card, with no trait, has the most of both.
 
 Small print of step 4, so that every card is a team the checks pass:
@@ -165,7 +165,7 @@ So the Hauler suits patches near the hall and is the hardest to kill, the Runner
 
 ## The base
 
-The buildings under a deck are fixed, the same for everyone: a Hall (trains the worker), a Depot (supply), and the Den, Lair and Sanctum, each needing the one before. No research yet.
+Every deck has a Hall (trains the worker) and a Depot (supply), and the buildings of the setup chosen for it, one of three ([`data/cards/setups.toml`](../data/cards/setups.toml); "S. Socket setups" below has them). No research yet.
 
 ## What it turned up
 
@@ -189,21 +189,22 @@ Not on the face: build time, sight, the cooldown, mana, what each ability's numb
 
 ## The test mode
 
-*Claude's draft* of every screen. From the start screen, CARD DRAFT; or `autorts --draft`. (`autorts --draft-at anatomy|worker|pick|pick:N|deck --seed N` is one of its screens by itself, saving nothing, for pictures.) The code is [`crates/client/src/draft.rs`](../crates/client/src/draft.rs).
+*Claude's draft* of every screen. From the start screen, CARD DRAFT; or `autorts --draft`. (`autorts --draft-at anatomy|setup|worker|pick|pick:N|deck --seed N` is one of its screens by itself, saving nothing, for pictures, and `--setup two_paths` one on another setup.) The code is [`crates/client/src/draft.rs`](../crates/client/src/draft.rs).
 
 1. **A card, explained.** One card with its parts named by a word or two each, and the numbers' symbols laid out as the numbers are. (What each palette gives and each kind of ability's symbol were listed on it until 2026-12-21; N8.) It shows the first time (a mark is kept in `cards/seen` beside the replays) and is behind `?` on every screen after.
-2. **The worker**: the three, as cards framed in the team's colour.
-3. **Twelve picks**, a rare, two uncommons, three commons, twice: three cards each time, every one a different creature, none a card already in the deck. A click or the keys 1 to 3 pick.
+2. **The base**: the three setups, each a tree with the Hall at its top, every building over the places it trains, its price in it. A click or the keys 1 to 3 choose, here and after.
+3. **The worker**: the three, as cards framed in the team's colour.
+4. **Twelve picks**, a rare, two uncommons, three commons, twice: three cards each time, every one a different creature, none a card already in the deck.
 
-Under the cards, on the worker's screen and the picks', is **the board**: the deck's sockets. Each place hangs under the building that trains it (the worker's under the Hall, the six commons' under the Den, the four uncommons' under the Lair, the two rares' under the Sanctum), and each building shows its price, with green wires to what it trains and grey ones to what needs it first, as the army-building screen draws them. A place shows its rarity's gems until it's filled. The building the pick goes to is edged in white, and the card under the pointer shows in the place it would fill; a filled place under the pointer shows its card whole. Henry asked for it ("what would it look like to put a representation of the sockets on the card selection screen? that info needs to be available somehow") and chose it of two mocks, the other a tech tree beside the cards (2026-12-20): "The board actually seems to work better, we'll need to watch how it generalizes to other shapes." 
-4. **The deck**, laid out like a hand, the card under the pointer lifted out; BATTLE under it, and NEW DRAFT.
-5. **The battle**: an ordinary match on a map left to chance, against the newest bot with a deck drafted by chance (a worker by chance, and one of each pick's three by chance), in another team colour. The player builds and trains; the tactical layer fights, as in every match. It comes back to the deck, which says WON or LOST, and can be fought again.
+Under the cards, on the worker's screen and the picks', is **the board**: the deck's sockets. Each place hangs under the building that trains it (the worker's under the Hall; in One path the six commons' under the Den, the four uncommons' under the Lair, the two rares' under the Sanctum), and each building shows its price, with green wires to what it trains and grey ones to what needs it first, as the army-building screen draws them. A place shows its rarity's gems until it's filled. The building the pick goes to is edged in white, and the card under the pointer shows in the place it would fill; a filled place under the pointer shows its card whole. Henry asked for it ("what would it look like to put a representation of the sockets on the card selection screen? that info needs to be available somehow") and chose it of two mocks, the other a tech tree beside the cards (2026-12-20): "The board actually seems to work better, we'll need to watch how it generalizes to other shapes." In Two paths, whose seven buildings leave some as narrow as one place, a price is under its name, and a Sanctum is only that, west or east by where it is. In One hall the Hall is over the whole row, and the buildings that open its cards are in grey between, its green wires passing through them.
+5. **The deck**, laid out like a hand, the card under the pointer lifted out; BATTLE under it, and NEW DRAFT.
+6. **The battle**: an ordinary match on a map left to chance, against the newest bot with a deck drafted by chance (a worker and a setup by chance, and one of each pick's three by chance), in another team colour. The player builds and trains; the tactical layer fights, as in every match. It comes back to the deck, which says WON or LOST, and can be fought again.
 
 **What a card does** is said on a strip while the pointer is on it: a line for its trait and each of its abilities (a worker's, how it gathers), with what using it takes at the right, its mana and range. It's under the cards to pick from and under the deck, over the card a filled place shows, and in the battle over the panel, for the card on the button that trains it. Each line is made from the ability's own numbers ([`describe.rs`](../crates/client/src/describe.rs)), so another version of an ability says its own. How long until an ability can be used again isn't said: mana holds every one of them back longer than that.
 
 The team colour's eight swatches are along the top of every screen but the first, and the cards wear it as it changes.
 
-In the battle the buttons that train a card are the card small (its picture in its colours, its price), and the Den, Lair and Sanctum's buttons carry one, two and three gems. Before that they were the unit's name cut to ten letters a line, as in every match ("TRICERATOP").
+In the battle the buttons that train a card are the card small (its picture in its colours, its price), and the button of a building that trains or opens commons, uncommons or rares carries one, two or three gems. Before that they were the unit's name cut to ten letters a line, as in every match ("TRICERATOP").
 
 Tried as a player would, by mouse alone, in a test (`a_drafted_deck_is_played_by_mouse_alone`): workers for matter and energy from the Hall, a Depot, the three buildings in turn, and a card of each rarity out by 4 minutes 26. And bot against bot, 24 matches between decks drafted by chance (`tools cards 24`): all ended, 11 to 13 between the two starts, in 6 to 26 minutes, 13 on average.
 
@@ -409,16 +410,16 @@ Henry: "Please break this new list down into a list of more specific design addi
   The traits were tuned again for it, rounded for the face: splash 0.44, poison 0.37, slow 50/25, regrow 3%; plate stays +25, in fives as defenses are, so Iron takes 16.7%. A Cursed melee card gets nothing for its range step, so it leans to damage over health. A trait's share comes out of the range and speed that grow, as well as health and damage, so a Lost card shoots a little shorter than a Wild one. The same 24 deck matches as before all end: player 1 won 15 and player 2 won 9, within chance; 11.3 minutes and 212 units lost a match, from 12.2 and 246. Shown four uncommon triceratops (Wild, Fiery, Iron, Frost), Henry, 2026-12-21: "looks right to me".
 
 **S. Socket setups**
-- S1. A setup in the data: its buildings, the places under each (by rarity and by kind: unit, research, transformation or supply), and the order of the picks. Today's base becomes the first setup.
+- S1. *(Built 2026-12-21.)* A setup in the data: its buildings, the places under each (by rarity and by kind: unit, research, transformation or supply), and the order of the picks. Today's base becomes the first setup.
 - S2. A supply setup: no Depot, and a supply place under the Hall.
 - S3. A research setup: research places inside the buildings.
 - S4. A transformation setup: places that hang off unit places.
-- S5. **Henry's call:** how a deck gets its setup: chosen at the start, drafted as a pick, or left to chance in the test mode.
-- S6. The board draws every setup: places inside buildings, places hanging off places by a TURNS INTO wire, and a second row when the first fills.
+- S5. *(Built 2026-12-21: chosen at the start.)* **Henry's call:** how a deck gets its setup: chosen at the start, drafted as a pick, or left to chance in the test mode.
+- S6. *(Built 2026-12-21 for the three there are.)* The board draws every setup: places inside buildings, places hanging off places by a TURNS INTO wire, and a second row when the first fills.
 - S7. Only cards that fit a place are offered for it: supply cards for a supply place, and for a transformation place, cards some unit in the deck can turn into.
-- S8. Every building's size matched to its picture. The decks' Depot went from 3x3 to 2x2 on 2026-12-21 (Henry: "the depots are 3x3 but they should be 2x2 (the art is 2x2)"), and the rest wait for this: "just the decks. the other buildings are weird too so we can fix them when we do the full socket-based draft rule set". What the pictures are drawn for: Hall 4x3, supply pod, extractor, roost and towers 2x2, warren 3x2, beast den 4x3, observatory 3x3. The decks' Den, Lair and Sanctum are 4x3 whichever of the warren, roost and beast den they're drawn as; fifteen of the older teams' supply buildings are 3x3, and Terran's is 3x2.
+- S8. *(Built 2026-12-21 for the decks.)* Every building's size matched to its picture. The decks' Depot went from 3x3 to 2x2 on 2026-12-21 (Henry: "the depots are 3x3 but they should be 2x2 (the art is 2x2)"), and the rest wait for this: "just the decks. the other buildings are weird too so we can fix them when we do the full socket-based draft rule set". What the pictures are drawn for: Hall 4x3, supply pod, extractor, roost and towers 2x2, warren 3x2, beast den 4x3, observatory 3x3. The decks' Den, Lair and Sanctum are 4x3 whichever of the warren, roost and beast den they're drawn as; fifteen of the older teams' supply buildings are 3x3, and Terran's is 3x2.
 
-*Claude's draft of the setups*, 2026-12-21, for Henry to look at; nothing of it is built. The picture is [`mockups/socket-setups.png`](mockups/socket-setups.png).
+*Claude's draft of the setups*, 2026-12-21. Henry: "Build them", so One path, Two paths and One hall are built (S1, S5, S6 and S8, below), and Workshops and Changers wait for their kinds of card. The picture is [`mockups/socket-setups.png`](mockups/socket-setups.png), at the draft's prices.
 
 Two rules hold for every setup:
 
@@ -428,28 +429,50 @@ Two rules hold for every setup:
 | Setup | What it is | What it asks for |
 |---|---|---|
 | **One path** | Today's: Den 100, Lair 150, Sanctum 200 and 50 | built |
-| **Two paths** | Two of each building, side by side, each path with three commons, two uncommons and a rare: Den 60, Lair 75, Sanctum 125 and 25. Each half of the draft fills one path. In the match, which one to climb first is the choice | buildings only |
-| **One hall** | The Hall trains every card. A small Den 75, Lair 100 and Sanctum 150 and 50 only open them up. More army at once means more Halls | buildings only |
+| **Two paths** | Two of each building, side by side, each path with three commons, two uncommons and a rare: Den 50, Lair 60, Sanctum 100 and 20. Each half of the draft fills one path. In the match, which one to climb first is the choice | built |
+| **One hall** | The Hall trains every card. A small Den 75, Lair 100 and Sanctum 150 and 50 only open them up. More army at once means more Halls, which cost 125 here, not 96 | built |
 | **Workshops** | One path, with a place inside each building for a research card: five commons, three uncommons and a rare to train, and a research of each rarity | R |
 | **Changers** | Two uncommons and both rares are forms: they hang off a unit that turns into them, two under commons (once there's a Lair) and two under the trained uncommons (once there's a Sanctum) | T |
 
 - In Changers the form is picked before the unit under it, since the rarer card comes first in the order; the three cards offered for that unit's place are then ones that can turn into the form (T2).
 - *Supply* (S2) stays out until there are sprites for it; One hall is where it would go, with no Depot and a supply place under the Hall.
-- *How a deck gets its setup* (S5), *Claude's proposal:* one of three chosen at the start, before the worker, as the worker is. The first three are the ones that need only buildings. The enemy's is left to chance.
-- *Sizes* (S8), *Claude's proposal:* a building takes the size of the picture it's drawn as, by the rule there is for choosing it: 2x2 if everything it trains flies (the roost), 4x3 if it trains a big walker (the beast den), 3x2 otherwise (the warren), and 3x3 if it trains nothing (the observatory: One hall's three).
-- *The board* (S6) is one row today. Two paths has seven buildings over it, three of them with one place each, too narrow for a name and a price on one line.
+- *How a deck gets its setup* (S5): one of three chosen at the start, before the worker, as the worker is. The three are the ones that need only buildings. The enemy's is left to chance.
+- *Sizes* (S8): a building takes the size of the picture it's drawn as, by the rule there is for choosing it: 2x2 if everything it trains flies (the roost), 4x3 if it trains a big walker (the beast den), 3x2 otherwise (the warren), and 3x3 if it trains nothing (the observatory: One hall's three).
+- *The board* (S6) stays one row of places. Two paths has seven buildings over it, some only as wide as one place, so their prices are under their names. One hall's Hall is over the whole row, with the buildings that open its cards in grey between. Places inside buildings and hanging off other places come with Workshops and Changers.
 
-*Tried* in matches between two of the newest bot with the same deck, one on today's base and one on the other, over the seven maps, sides taken in turn, 28 matches each (a scratch program, not in the repository):
+*Tried for the draft*, in matches between two of the newest bot with the same deck, one on today's base and one on the other, over the seven maps, sides taken in turn, 28 matches each (a scratch program, not in the repository):
 
 | Against One path | Won | Lost |
 |---|---|---|
-| Two paths, at the prices above | 14 | 14 |
+| Two paths (60, 75, 125 and 25) | 14 | 14 |
 | Two paths, dearer (75, 100, 150 and 35) | 8 | 20 |
 | One hall | 14 | 14 |
 | A fork: one Den, then two Lairs and two Sanctums (100, 100, 150 and 35) | 8 | 20 |
 | The fork, cheaper (100, 75, 125 and 25) | 10 | 17 (one hadn't ended at 40 minutes) |
 
 28 matches tell a shape that's far off from one that's near, not a small lean. That's how the bot plays them; a person may find more in one than it does. The fork is left out: it's Two paths with less to choose.
+
+*Tried again as built*, with each setup against each of the others, 28 matches a pair unless it says so. At the draft's prices One hall was too strong and Two paths too weak:
+
+| | Won | Lost |
+|---|---|---|
+| Two paths against One path | 9 | 19 |
+| One hall against One path | 16 | 12 |
+| One hall against Two paths | 23 | 5 |
+
+The buildings' new sizes weren't why (Two paths with every building 4x3 again: 9 to 18). So Two paths' buildings are cheaper now, and One hall's Halls dearer, as they train the army and bring supply and take in what's gathered besides. At today's prices:
+
+| | Won | Lost |
+|---|---|---|
+| Two paths against One path | 13 | 15 |
+| One hall against One path | 13 | 15 |
+| One hall against Two paths | 17 | 11 |
+
+**One hall still leads Two paths**, and prices don't seem to be the reason: with Two paths cheaper again (40, 50, 80 and 15) it's 28 to 28 against One path but 14 to 41 against One hall (56 matches each), and a Hall at 150 leaves it 8 to 20. *Claude's guess*, not tried: a Hall can train whichever card answers the enemy, while a west Den has three to choose from. How a person fares with each isn't known yet.
+
+One hall also gets the most out of the tree: 13 to 14% of the units it trains are rares and about 30% uncommons, to 5 to 8% and 17 to 20% in the other two.
+
+In 24 matches of the test mode's own kind (two decks by chance, setups too), all ended, in 9 to 16 minutes, 12 on average, 14 won from one start and 10 from the other. The stand-in player that only presses buttons, on each setup at the draft's prices, loses to the newest bot as it did (17 of 18; one hadn't ended at 40 minutes).
 
 *It turned up a problem with the rares* **(Henry's call)**. On today's base, in those 140 matches, 77% of the units trained were commons, 17% uncommons and 6% rares; in 25 of them that side never made a rare, and it made nine of its twelve cards on average. That's one of his signals that the rules need changing ("Some sockets never get reached or units/researches never get built"). The bot has reason to: for the same money a rare is no better. Each creature's Wild card against a mix of every common, 2,500 resources a side, scored from 0 to 1000 for what it kills and keeps: commons 332, uncommons 309, rares 282. For the same supply it's 381, 588 and 712, but supply is seldom what's short. The cause is in the price: the points rules ask 0.8 resources for each raw point however deep a unit is, so a rare costs as much more as it's stronger, and the 450 matter and 50 energy of buildings under it buy nothing. With the price as it is, a rare would need about 10% more health and damage to match commons for the same money (351), and 20% to be clearly worth the climb (417).
 

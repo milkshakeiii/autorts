@@ -123,6 +123,7 @@ fn main() -> ExitCode {
     let mut cards: Option<String> = None;
     let mut draft = false;
     let mut draft_at: Option<String> = None;
+    let mut setup: Option<String> = None;
     while let Some(a) = args.next() {
         let mut value = || args.next().unwrap_or_default();
         match a.as_str() {
@@ -139,6 +140,7 @@ fn main() -> ExitCode {
             "--cards" => cards = Some(value()),
             "--draft" => draft = true,
             "--draft-at" => draft_at = Some(value()),
+            "--setup" => setup = Some(value()),
             "--select" => select = Some(value()),
             "--open-unit" => open_unit = true,
             "--click" => match pair(&value(), ',') {
@@ -274,14 +276,21 @@ fn main() -> ExitCode {
             let at = draft_at.clone().unwrap_or_default();
             // `pick:N` is the Nth pick, the first card taken each time before it.
             let picks = match at.as_str() {
-                "anatomy" | "worker" => 0,
+                "anatomy" | "setup" | "worker" => 0,
                 "pick" => 1,
                 "deck" => autorts_sim::cards::DRAFT.len() + 1,
                 t if t.starts_with("pick:") => t[5..].parse().unwrap_or(1),
-                _ => return fail("--draft-at needs anatomy, worker, pick, pick:N or deck"),
+                _ => return fail("--draft-at needs anatomy, setup, worker, pick, pick:N or deck"),
             };
-            if at == "anatomy" {
-                d.act(DraftAction::Explain);
+            // The first setup, or the one `--setup` names.
+            let all = autorts_sim::cards::setups();
+            let Some(chosen) = setup.as_ref().map_or(Some(0), |id| all.iter().position(|s| s.id == *id)) else {
+                return fail(&format!("--setup needs {}", all.iter().map(|s| s.id.as_str()).collect::<Vec<_>>().join(", ")));
+            };
+            match at.as_str() {
+                "anatomy" => d.act(DraftAction::Explain),
+                "setup" => {}
+                _ => d.act(DraftAction::Setup(chosen)),
             }
             if picks > 0 {
                 d.act(DraftAction::Worker(0));

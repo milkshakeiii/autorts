@@ -49,24 +49,26 @@ speed = 0.08
 # ---- Rarities ----
 # Points: what `points::report` gives the unit, after its discounts. Build time
 # is the same for a whole rarity (Henry: "if build time stays in the developer
-# layer it will need to be always the same per-rarity").
+# layer it will need to be always the same per-rarity"). Depth: how many
+# buildings have to go up before one can be trained, in every setup
+# (data/cards/setups.toml).
 
 [rarity.common]
 points = 25
 build_time = 16
-trained_at = "den"
+depth = 1
 abilities = 0
 
 [rarity.uncommon]
 points = 50
 build_time = 24
-trained_at = "lair"
+depth = 2
 abilities = 1
 
 [rarity.rare]
 points = 100
 build_time = 32
-trained_at = "sanctum"
+depth = 3
 abilities = 2
 
 # ---- Palettes ----

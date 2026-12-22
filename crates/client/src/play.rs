@@ -53,8 +53,9 @@ const CARD_X: i32 = VIEW_W - 6 - CARD_COLS * BUTTON_W - (CARD_COLS - 1) * 4;
 const CARD_Y: i32 = VIEW_H + 8;
 /// The top bar, over the map.
 pub const BAR_H: i32 = 12;
-/// Where the selection's details go, between the minimap and the card.
-const INFO_X: i32 = MINIMAP_X + 96 + 12;
+/// Between the minimap and the selection's details, and the least room the minimap has.
+const INFO_GAP: i32 = 12;
+const MINIMAP_LEAST: i32 = 96;
 
 /// What the player has selected: units, or buildings, but not both.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1501,10 +1502,15 @@ impl Play {
         counts
     }
 
+    /// Where the selection's details go, between the minimap (as wide as the map) and the card.
+    fn info_x(&self) -> i32 {
+        MINIMAP_X + minimap_size(&self.game.world.map).0.max(MINIMAP_LEAST) + INFO_GAP
+    }
+
     /// Where each kind of the make-up is shown in the panel.
-    fn makeup_rect(i: usize) -> (i32, i32, i32, i32) {
+    fn makeup_rect(&self, i: usize) -> (i32, i32, i32, i32) {
         let (col, row) = (i as i32 / MAKEUP_ROWS, i as i32 % MAKEUP_ROWS);
-        (INFO_X + col * MAKEUP_W, VIEW_H + 20 + row * 11, MAKEUP_W - 4, 11)
+        (self.info_x() + col * MAKEUP_W, VIEW_H + 20 + row * 11, MAKEUP_W - 4, 11)
     }
 
     /// Narrows the selection to one kind, or with Shift takes that kind out.
@@ -1629,7 +1635,7 @@ impl Play {
             // A kind in the selection's make-up: narrow to it.
             let makeup = self.makeup();
             if makeup.len() > 1
-                && let Some(i) = (0..makeup.len()).find(|&i| inside(Play::makeup_rect(i), (lx, ly)))
+                && let Some(i) = (0..makeup.len()).find(|&i| inside(self.makeup_rect(i), (lx, ly)))
             {
                 self.narrow(makeup[i].0);
                 return true;
@@ -1970,8 +1976,8 @@ impl Play {
     /// The selection's details, and the tip for the button under the pointer.
     fn draw_info(&self, fb: &mut Framebuffer) {
         let g = &self.game;
-        let (x, mut y) = (INFO_X, VIEW_H + 10);
-        let max_chars = ((CARD_X - 8 - INFO_X) / ADVANCE) as usize;
+        let (x, mut y) = (self.info_x(), VIEW_H + 10);
+        let max_chars = ((CARD_X - 8 - self.info_x()) / ADVANCE) as usize;
         let mut line = |fb: &mut Framebuffer, s: &str, c: Index| {
             let s: String = s.chars().take(max_chars).collect();
             text(fb, x, y, &s, c);
@@ -2073,7 +2079,7 @@ impl Play {
                     None => b.tip.clone(),
                 };
                 let s: String = tip.chars().take(max_chars).collect();
-                text(fb, INFO_X, VIEW_H + PANEL_H - 14, &s, if b.blocked.is_some() { palette::BAR_BUILD } else { palette::WHITE });
+                text(fb, self.info_x(), VIEW_H + PANEL_H - 14, &s, if b.blocked.is_some() { palette::BAR_BUILD } else { palette::WHITE });
             }
         }
     }
@@ -2081,9 +2087,9 @@ impl Play {
     /// The selection's make-up: each kind, how many, and (for units) their health.
     fn draw_makeup(&self, fb: &mut Framebuffer, name: impl Fn(usize) -> String, health: impl Fn(usize) -> Option<u32>) {
         let makeup = self.makeup();
-        let shown = (MAKEUP_ROWS * ((CARD_X - 8 - INFO_X) / MAKEUP_W)) as usize;
+        let shown = (MAKEUP_ROWS * ((CARD_X - 8 - self.info_x()) / MAKEUP_W)) as usize;
         for (i, &(k, n)) in makeup.iter().enumerate().take(shown) {
-            let (x, y, w, h) = Play::makeup_rect(i);
+            let (x, y, w, h) = self.makeup_rect(i);
             if i + 1 == shown && makeup.len() > shown {
                 text(fb, x, y, &format!("AND {} MORE KINDS", makeup.len() - i), palette::TEXT_DIM);
                 break;
@@ -2136,10 +2142,9 @@ impl Play {
                 }
             }
             if let (true, Action::Place(k)) = (self.cards, &b.action) {
-                // The rarity trained there, as its gems.
-                let id = &self.game.building_kinds[*k].id;
-                let all = autorts_sim::cards::cards();
-                if let Some(r) = autorts_sim::cards::Rarity::ALL.into_iter().find(|r| all.tier(*r).trained_at == *id) {
+                // The rarity it opens, as its gems.
+                let mine = &self.game.factions[self.game.player(self.me).faction];
+                if let Some(r) = autorts_sim::cards::opens(mine, &self.game.building_kinds[*k].id) {
                     let metal = if b.blocked.is_some() { palette::TEXT_DIM } else { crate::card::rarity_colours(r).0 };
                     for n in 0..crate::card::gems(r) {
                         crate::card::symbol(fb, x + 3 + n * 8, y + h - 10, crate::card::GEM, [metal, metal, c]);
@@ -2829,7 +2834,7 @@ mod tests {
         p.play.selection = Selection::Units(all);
         assert_eq!(p.play.makeup(), vec![(scv, scvs.len()), (marine, 3)]);
         // Shift-click the Marines' line: they're dropped.
-        let (x, y, w, h) = Play::makeup_rect(1);
+        let (x, y, w, h) = p.play.makeup_rect(1);
         p.play.set_modifiers(true, false);
         assert!(p.play.left_down((x + w / 2, y + h / 2), p.cam));
         p.play.set_modifiers(false, false);
@@ -3057,12 +3062,16 @@ mod tests {
     #[ignore]
     fn deck_battles_by_a_stand_in_player() {
         use crate::draft::{Draft, DraftAction};
-        use autorts_sim::cards::{self, DRAFT, Rarity};
-        // (Against the newest bot, as the draft's battle is, or the one AUTORTS_AGAINST names.)
+        use autorts_sim::cards::{self, DRAFT};
+        // (On the first setup, or the one AUTORTS_SETUP names. Against the newest bot, as the draft's battle is, or the one AUTORTS_AGAINST names.)
         let against = std::env::var("AUTORTS_AGAINST").unwrap_or(NEWEST_BOT.to_string());
-        println!("against {against}");
+        let setup = std::env::var("AUTORTS_SETUP").map_or(0, |id| cards::setups().iter().position(|s| s.id == id).expect("AUTORTS_SETUP is a setup"));
+        println!("{} against {against}", cards::setups()[setup].name);
+        let setup_at = setup;
+        let setup = &cards::setups()[setup];
         for seed in 1..=6u64 {
             let mut d = Draft::trial(&std::env::temp_dir().join("autorts-deck-test").join("replays"), seed);
+            d.act(DraftAction::Setup(setup_at));
             d.act(DraftAction::Worker((seed % 3) as usize));
             for k in 0..DRAFT.len() {
                 d.act(DraftAction::Pick((seed as usize + k) % 3));
@@ -3072,10 +3081,19 @@ mod tests {
             let cam = play.start_camera();
             let mut p = Player { play, cam };
             let worker = p.play.game.world.kind_index(&deck.worker).unwrap();
-            let tiers: Vec<String> = Rarity::ALL.iter().map(|&r| cards::cards().tier(r).trained_at.clone()).collect();
+            // The setup's buildings in turn, the ones that train cards, and which go up again:
+            // those that train, the commons' most; where the Hall trains them all, the Hall.
+            let tiers: Vec<String> = setup.groups.iter().map(|g| g.opened_by().to_string()).collect();
+            let trainers: Vec<String> = setup.groups.iter().map(|g| g.at.clone()).collect();
+            let again: Vec<String> = if trainers == tiers {
+                let order: &[usize] = if tiers.len() == 3 { &[0, 0, 1, 0, 2, 0] } else { &[0, 3, 1, 4, 0, 3] };
+                order.iter().map(|&i| tiers[i].clone()).collect()
+            } else {
+                vec!["hall".to_string(); 6]
+            };
             let affordable = |p: &Player, a: &Action| p.play.card().iter().any(|b| b.action == *a && b.blocked.is_none());
             let (mut for_matter, mut for_energy) = (0, 0);
-            let mut placed = [false; 3];
+            let mut placed = vec![false; tiers.len()];
             let mut automated: Vec<u32> = Vec::new();
             let mut depots = 0;
             let mut extra = 0;
@@ -3091,14 +3109,11 @@ mod tests {
                     let side = |o: u8| {
                         let workers = g.world.units.iter().filter(|u| u.owner == o && !g.units[u.kind].gather.is_empty()).count();
                         let army = g.world.units.iter().filter(|u| u.owner == o && g.units[u.kind].gather.is_empty()).count();
-                        let b: Vec<String> = ["hall", "depot", "den", "lair", "sanctum"]
-                            .iter()
-                            .map(|id| {
-                                let k = g.building_kind_index(g.player(o).faction, id).unwrap();
-                                g.buildings.iter().filter(|b| b.owner == o && b.kind == k).count().to_string()
-                            })
+                        let b: Vec<String> = (0..g.building_kinds.len())
+                            .filter(|&k| g.building_kinds[k].faction == g.player(o).faction)
+                            .map(|k| format!("{} {}", g.buildings.iter().filter(|b| b.owner == o && b.kind == k).count(), g.building_kinds[k].id))
                             .collect();
-                        format!("{workers} workers, {army} army, {} (hall/depot/den/lair/sanctum), {} matter, lost {}", b.join("/"), g.player(o).matter(), g.player(o).lost)
+                        format!("{workers} workers, {army} army, {}, {} matter, lost {}", b.join(", "), g.player(o).matter(), g.player(o).lost)
                     };
                     println!("  {:>2} min  me: {}  |  bot: {}", seconds / 60, side(1), side(2));
                 }
@@ -3106,11 +3121,13 @@ mod tests {
                 let me = p.play.game.player(1);
                 let max2 = (p.play.game.rules.max_supply * 2.0).round() as u32;
                 let short = me.supply_cap2 < max2 && me.supply_cap2.saturating_sub(me.supply_used2) <= 12 && p.count("depot", false) == p.count("depot", true);
-                let next = (0..3).find(|&i| !placed[i]).filter(|&i| i == 0 || p.count(&tiers[i - 1], true) > 0);
+                let up = |p: &Player, id: &str| setup.building(id).unwrap().requires.iter().all(|r| p.count(r, true) > 0);
+                let next = (0..tiers.len()).find(|&i| !placed[i]).filter(|&i| up(&p, &tiers[i]));
+                let all = placed.iter().all(|&x| x);
                 // (With all three up and matter piling up, another of them, in turn.)
                 // (And another Den while the Lair or the Sanctum waits on the one before it.)
-                let waiting = placed[0] && next.is_none() && placed != [true; 3] && m >= 250 && extra < 2;
-                let more = (placed == [true; 3] && m >= 200 && extra < 12).then(|| tiers[[0, 0, 1, 0, 2, 0][extra % 6]].clone()).or(waiting.then(|| tiers[0].clone()));
+                let waiting = placed[0] && next.is_none() && !all && m >= 250 && extra < 2;
+                let more = (all && m >= 200 && extra < 12).then(|| again[extra % 6].clone()).or(waiting.then(|| again[0].clone()));
                 let place = if short && for_matter >= 2 { Some("depot".to_string()) } else { next.map(|i| tiers[i].clone()).or(more) };
                 // A second Hall at the nearest free field from a minute and a half in, a third
                 // from four and a fourth from seven (about when the bot takes its own): a
@@ -3130,11 +3147,12 @@ mod tests {
                         continue;
                     }
                 }
-                // A finished building of the three, not yet automated.
+                // A finished building that trains cards, not yet automated: the Hall once
+                // there's something for it to train.
                 let fi = p.play.game.player(1).faction;
                 let to_automate = p.play.game.buildings.iter().find(|b| {
                     let id = &p.play.game.building_kinds[b.kind].id;
-                    b.owner == 1 && b.complete && !automated.contains(&b.id) && p.play.game.building_kinds[b.kind].faction == fi && tiers.contains(id)
+                    b.owner == 1 && b.complete && !automated.contains(&b.id) && p.play.game.building_kinds[b.kind].faction == fi && trainers.contains(id) && p.count(&tiers[0], true) > 0
                 });
                 if let Some(b) = to_automate {
                     let (id, c) = (b.id, p.play.game.building_center(b));
@@ -3156,6 +3174,8 @@ mod tests {
                                 extra += 1;
                             }
                             placed[i] = true;
+                        } else {
+                            extra += 1;
                         }
                         continue;
                     }
@@ -3209,6 +3229,7 @@ mod tests {
         let mut moving_at_start = [0usize; 2];
         for seed in 1..=4u64 {
             let mut d = Draft::trial(&std::env::temp_dir().join("autorts-deck-test").join("replays"), seed);
+            d.act(DraftAction::Setup(0));
             d.act(DraftAction::Worker(0));
             for k in 0..DRAFT.len() {
                 d.act(DraftAction::Pick(k % 3));
@@ -3273,14 +3294,32 @@ mod tests {
         }
     }
 
-    /// A drafted deck played by mouse alone, as a player would: workers from the Hall for
-    /// matter and for energy, a Depot, then the Den, the Lair and the Sanctum, and a card
-    /// trained at each. Each of the three's buttons are its rarity's cards, small.
     #[test]
     fn a_drafted_deck_is_played_by_mouse_alone() {
+        a_deck_by_mouse_alone("one_path");
+    }
+
+    #[test]
+    fn a_deck_of_two_paths_is_played_by_mouse_alone() {
+        a_deck_by_mouse_alone("two_paths");
+    }
+
+    #[test]
+    fn a_deck_trained_at_the_hall_is_played_by_mouse_alone() {
+        a_deck_by_mouse_alone("one_hall");
+    }
+
+    /// A drafted deck played by mouse alone, as a player would: workers from the Hall for
+    /// matter and for energy, a Depot, then the buildings the setup has for a common, an
+    /// uncommon and a rare, and a card of each trained. The buttons of the building that
+    /// trains them are its cards, small.
+    fn a_deck_by_mouse_alone(setup: &str) {
         use crate::draft::{Draft, DraftAction};
         use autorts_sim::cards::{self, DRAFT, Rarity};
         let mut d = Draft::trial(&std::env::temp_dir().join("autorts-deck-test").join("replays"), 11);
+        let setup_at = cards::setups().iter().position(|s| s.id == setup).unwrap();
+        let setup = &cards::setups()[setup_at];
+        d.act(DraftAction::Setup(setup_at));
         d.act(DraftAction::Worker(0));
         for _ in DRAFT {
             d.act(DraftAction::Pick(0));
@@ -3292,13 +3331,21 @@ mod tests {
         let mut p = Player { play, cam };
         let kind = |p: &Player, id: &str| p.play.game.world.kind_index(id).unwrap();
         let worker = kind(&p, &deck.worker);
-        // The first card of each rarity, and where it's trained.
-        let first = |r: Rarity| deck.cards.iter().find(|c| c.rarity == r).unwrap().id();
-        let tiers: Vec<(String, String)> = Rarity::ALL.iter().map(|&r| (cards::cards().tier(r).trained_at.clone(), first(r))).collect();
+        // The first card of each rarity: what opens it, what trains it, and the card.
+        let tiers: Vec<(String, String, String)> = Rarity::ALL
+            .iter()
+            .map(|&r| {
+                let pick = deck.cards.iter().position(|c| c.rarity == r).unwrap();
+                let g = setup.group(pick);
+                (g.opened_by().to_string(), g.at.clone(), deck.cards[pick].id())
+            })
+            .collect();
         let affordable = |p: &Player, a: &Action| p.play.card().iter().any(|b| b.action == *a && b.blocked.is_none());
         let (mut for_matter, mut for_energy, mut depot) = (0, 0, false);
         let mut placed = [false; 3];
         let mut trained = [false; 3];
+        // When each card was first seen on the map, in seconds.
+        let mut out: [Option<u64>; 3] = [None; 3];
         let mut fb = Framebuffer::new();
         for _ in 0..900 {
             p.wait(1);
@@ -3328,16 +3375,17 @@ mod tests {
                 }
             }
             if let Some(i) = ready {
-                let (_, at) = p.building_at(&tiers[i].0);
+                let (_, at) = p.building_at(&tiers[i].1);
                 p.click_world(at.0, at.1);
-                // Its buttons: one for each of the deck's cards of its rarity, each a card
-                // small, all of them on the card.
-                let of_rarity: Vec<usize> = deck.cards.iter().filter(|c| c.rarity == Rarity::ALL[i]).map(|c| kind(&p, &c.id())).collect();
+                // Its buttons: one for each of the deck's cards it trains, in the board's
+                // order, each a card small, all of them on the card.
+                let its: Vec<usize> = setup.groups.iter().filter(|g| g.at == tiers[i].1).flat_map(|g| &g.picks).map(|&k| kind(&p, &deck.cards[k].id())).collect();
                 let card = p.play.card();
                 let trains: Vec<usize> = card.iter().filter_map(|b| if let Action::Train(k, None) = b.action { Some(k) } else { None }).collect();
-                assert_eq!(trains, of_rarity, "the {} trains its rarity's cards", tiers[i].0);
+                assert_eq!(trains, its, "the {} trains its cards", tiers[i].1);
+                assert!(card.iter().any(|b| matches!(b.action, Action::Automate(_))), "with room for AUTOMATE");
                 p.play.draw(&mut fb, p.cam);
-                let a = Action::Train(kind(&p, &tiers[i].1), None);
+                let a = Action::Train(kind(&p, &tiers[i].2), None);
                 if affordable(&p, &a) {
                     p.click_button(a);
                     trained[i] = true;
@@ -3352,14 +3400,19 @@ mod tests {
                     if job == Resource::Matter { for_matter += 1 } else { for_energy += 1 }
                 }
             }
-            let made = tiers.iter().all(|(_, card)| p.play.game.count_units(1, kind(&p, card)) > 0);
-            if made {
+            for (k, (_, _, card)) in tiers.iter().enumerate() {
+                if out[k].is_none() && p.play.game.count_units(1, kind(&p, card)) > 0 {
+                    out[k] = Some(p.play.game.world.tick / 24);
+                }
+            }
+            if out.iter().all(|o| o.is_some()) {
                 break;
             }
         }
         assert_eq!(trained, [true; 3], "a card of each rarity was ordered: placed {placed:?}, at {} s", p.play.game.world.tick / 24);
-        for (at, card) in &tiers {
-            assert!(p.play.game.count_units(1, kind(&p, card)) > 0, "{card} came out of the {at}");
+        for ((_, at, card), out) in tiers.iter().zip(out) {
+            let me = p.play.game.player(1);
+            assert!(out.is_some(), "{card} came out of the {at}: at {} s, supply {} of {} halves, {} lost", p.play.game.world.tick / 24, me.supply_used2, me.supply_cap2, me.lost);
         }
         // Each wears its card's skins and the team's colour.
         let mine = &p.play.game.factions[p.play.game.player(1).faction];
@@ -3375,15 +3428,28 @@ mod tests {
             println!("three cards out after {} s", p.play.game.world.tick / 24);
             let Player { play, mut cam } = p;
             let mut scene = crate::scene::Scene::Battle(Box::new(play), Box::new(d));
-            for (at, _) in &tiers {
+            let shown: std::collections::BTreeSet<&String> = tiers.iter().flat_map(|(opens, trains, _)| [opens, trains]).collect();
+            for at in shown {
                 let Some(play) = scene.play_mut() else { unreachable!() };
                 let k = play.game.building_kind_index(play.game.player(1).faction, at).unwrap();
                 let b = play.game.buildings.iter().find(|b| b.owner == 1 && b.kind == k).unwrap();
                 let c = play.game.building_center(b);
                 cam.center_on(c.x / SUB, c.y / SUB, &play.game.world.map);
                 play.selection = Selection::Buildings(vec![b.id]);
-                crate::screenshot::save_frame(&scene, cam, 1920, 1080, &std::path::Path::new(&dir).join(format!("battle_{at}.png"))).unwrap();
+                crate::screenshot::save_frame(&scene, cam, 1920, 1080, &std::path::Path::new(&dir).join(format!("battle_{}_{at}.png", setup.id))).unwrap();
             }
+        }
+    }
+
+    /// The selection's details are clear of the minimap, however wide the map, with room for
+    /// two columns of kinds before the buttons.
+    #[test]
+    fn the_details_are_clear_of_every_maps_minimap() {
+        for (name, ..) in autorts_sim::game::MAPS {
+            let play = Play::from_setup(Play::on_map(Play::setup(0, 1, 0, NEWEST_BOT, 1), name), 1, None).unwrap();
+            let end = MINIMAP_X + minimap_size(&play.game.world.map).0;
+            assert!(play.info_x() > end + 1, "{name}");
+            assert!(play.info_x() + 2 * MAKEUP_W <= CARD_X - 8, "{name}");
         }
     }
 

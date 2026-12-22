@@ -436,6 +436,7 @@ Henry: "Please break this new list down into a list of more specific design addi
 - N5. Paid attacks: each attack spends so much mana or health for more damage or an on-hit effect, on by itself while the unit can pay; the player can switch it off.
 - N6. Far sight (maybe): reveals a spot far off, for a while.
 - N7. The new abilities shared out among the creatures' two in `data/cards/cards.toml`, so each turns up in drafts.
+- N8. After N1 to N7: a description of each ability when the mouse is over a card that has it. Henry, 2026-12-21, circling the anatomy screen's two lists (the palettes with their traits, and the abilities' symbols): "these parts don't add much. I think what would add more is a description of each ability when you mouse over the card that has it. not right now- let's do that after we implement the new abilities". *Claude's reading, to check with him then:* both lists come off the anatomy screen, and a palette's trait gets a description too.
 
 **E. Projectiles, effects and sound**
 - E1. A list of every ability, on-hit effect and special attack, with what's drawn for it now. Today nothing is drawn but projectiles, beams, flames and invisibility.

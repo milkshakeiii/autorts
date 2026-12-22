@@ -41,7 +41,7 @@
 //!   way; another place to make the army when what's coming in is more than
 //!   the ones there are can spend; then the buildings the rest of the army
 //!   needs and those for research, as the army grows.
-//! - **Once supply's what's short** (bot v5, from two fifths of the most there
+//! - **Once supply's what's short** (bot v5, from a quarter of the most there
 //!   can be; see `SCARCE_AT`) the army's chosen by what a unit's worth for its
 //!   supply, not for its money, and with money to spare it goes on places for
 //!   the dear units, enough of them to make the army over again.
@@ -98,17 +98,25 @@ fn total(c: Cost) -> u32 {
 /// A building that opens up more of the army goes up at once if it costs no
 /// more than this many seconds of what's coming in.
 const TECH_SECONDS: u64 = 12;
-/// The same for bot v5, which wants the whole of its deck seen.
-const TECH_SECONDS_V5: u64 = 24;
+/// The same for bot v5.
+const TECH_SECONDS_V5: u64 = 36;
 
 /// Supply, not money, is what bot v5 takes to be short from this share of the most supply
 /// there can be (in hundredths): the army's chosen by what a unit's worth for its supply.
-/// (Bots v1 to v4 do that from 75.) At minute ten half the sides in drafted decks are at the
-/// limit, with an army that's mostly what could be made at minute four.
-pub(super) const SCARCE_AT: u32 = 40;
+/// (Bots v1 to v4 do that from 75.) A card's price goes by what it's worth, so money buys as
+/// much of a common as of a rare, but the rare takes half the supply: at minute ten half the
+/// sides are at the limit, and three fifths of a v4 army there was commons. With this, the 36
+/// seconds above and the rules below, bot v5 scored 57.1 +-2.7% against v5 without them (56
+/// pairs of drafted decks, 2026-12-22), a fifth of its army was rares where it had been a
+/// tenth, and the first of them came at 8:07, not 9:16. (At 40 and 24 seconds: 53.6 +-5.1%. At
+/// nothing and 60 seconds: 56.2 +-4.0%, and the first rare a little sooner.)
+pub(super) const SCARCE_AT: u32 = 25;
 /// From this share of it, with this many seconds of what comes in to spare, the spare goes on
 /// places for the units that are worth the most for their supply, till those could spend what's
 /// in the bank in `REMAKE_SECONDS`: an army that's lost at the limit is then made again at once.
+/// (In minutes nine to twelve of 42 matches against bot v4, it was at the limit with the
+/// enemy's army still over a quarter of its own for one second in eight, and with this for one
+/// in twenty.)
 const DEAR_AT: u32 = 50;
 const SPARE_SECONDS: u64 = 6;
 const REMAKE_SECONDS: u32 = 45;

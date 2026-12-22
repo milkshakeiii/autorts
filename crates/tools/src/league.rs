@@ -366,11 +366,13 @@ pub fn mirror(args: &[String]) -> ExitCode {
     let (mut seconds, mut seed, mut seeds) = (120u32, 1u64, 1u64);
     let mut exchanged = false;
     let mut against = false;
+    let mut drafts = 0usize;
     let mut maps: Vec<String> = Vec::new();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let mut value = || it.next().cloned().unwrap_or_default();
         match arg.as_str() {
+            "--drafts" => drafts = value().parse().unwrap_or(4),
             "--teams" => specs.extend(value().split(',').filter(|s| !s.is_empty()).map(str::to_string)),
             "--dir" => specs.extend(teams_in(Path::new(&value()))),
             "--bots" => bots = value().split(',').map(str::to_string).collect(),
@@ -382,13 +384,13 @@ pub fn mirror(args: &[String]) -> ExitCode {
             "--against" => against = true,
             _ => {
                 eprintln!(
-                    "usage: tools mirror [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--map MAP[,MAP]] [--seconds N] [--seed N] [--seeds N] [--against] [--exchanged]\n  each team plays itself beside the match's image (each player at the other start), and the first tick the two differ is printed\n  --against: the first team plays the second\n  --exchanged: beside the match with the two sides' player numbers exchanged instead\n  default: every team of data/teams and the two built in, bot v4, Two fronts and Causeways (the maps that are exactly their own image), 120 seconds, one seed"
+                    "usage: tools mirror [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--map MAP[,MAP]] [--seconds N] [--seed N] [--seeds N] [--against] [--exchanged] [--drafts N]\n  each team plays itself beside the match's image (each player at the other start), and the first tick the two differ is printed\n  --against: the first team plays the second\n  --exchanged: beside the match with the two sides' player numbers exchanged instead\n  --drafts N: N pairs of drafted decks against each other, on each map (the pairs of `tools drafts --seed N`), and teams only if they're given too\n  default: every team of data/teams and the two built in, bot v4, Two fronts and Causeways (the maps that are exactly their own image), 120 seconds, one seed"
                 );
                 return ExitCode::FAILURE;
             }
         }
     }
-    if specs.is_empty() {
+    if specs.is_empty() && drafts == 0 {
         specs = teams_in(Path::new("data/teams"));
         specs.extend(["terran".to_string(), "zerg".to_string()]);
     }
@@ -401,12 +403,20 @@ pub fn mirror(args: &[String]) -> ExitCode {
     let run = || -> Result<bool, String> {
         let teams: Vec<Team> = specs.iter().map(|s| load_team(s)).collect::<Result<_, _>>()?;
         let pairs: Vec<(usize, usize)> = if against { vec![(0, 1.min(teams.len() - 1))] } else { (0..teams.len()).map(|t| (t, t)).collect() };
-        let mut list = Vec::new();
+        // Who plays whom, where, and the match.
+        let mut list: Vec<(String, Setup)> = Vec::new();
         for map in &maps {
             for &(a, b) in &pairs {
                 for k in 0..seeds {
-                    list.push((map.clone(), a, b, seed + k));
+                    let setup = setup_for(&teams, &bots, (a, b, 0, 1, 1, seed + k), 30, &MapChoice::from_arg(map)?);
+                    let who = if a == b { teams[a].name.clone() } else { format!("{} against {}", teams[a].name, teams[b].name) };
+                    list.push((format!("{map}, {who}, seed {}", seed + k), setup));
                 }
+            }
+            for n in 0..drafts {
+                let (decks, _) = crate::drafts::pair(n, seed, None, None);
+                let of = |i: usize| &autorts_sim::cards::setups()[decks[i].setup].id;
+                list.push((format!("{map}, pair {n} of seed {seed} ({} against {})", of(0), of(1)), crate::drafts::setup_of(&decks, [&bots[0], &bots[1]], map, seed + n as u64, 30)));
             }
         }
         let next = AtomicUsize::new(0);
@@ -418,14 +428,14 @@ pub fn mirror(args: &[String]) -> ExitCode {
                 scope.spawn(|| {
                     loop {
                         let i = next.fetch_add(1, Ordering::Relaxed);
-                        let Some((map, a, b, seed)) = list.get(i) else { break };
+                        let Some((who, setup)) = list.get(i) else { break };
                         let play = || -> Result<(String, bool), String> {
-                            let setup = setup_for(&teams, &bots, (*a, *b, 0, 1, 1, *seed), 30, &MapChoice::from_arg(map)?);
-                            let found = if exchanged { with_players_exchanged(&setup, seconds)? } else { beside_its_image(&setup, seconds)? };
-                            let who = if a == b { teams[*a].name.clone() } else { format!("{} against {}", teams[*a].name, teams[*b].name) };
+                            // (Taking turns with whatever else is playing matches on this machine.)
+                            let _turn = crate::drafts::Turn::take(threads.saturating_sub(4).max(1));
+                            let found = if exchanged { with_players_exchanged(setup, seconds)? } else { beside_its_image(setup, seconds)? };
                             Ok(match found {
-                                None => (format!("{map}, {who}, seed {seed}: the same for {seconds} s"), true),
-                                Some(d) => (format!("{map}, {who}, seed {seed}: differ {d}"), false),
+                                None => (format!("{who}: the same for {seconds} s"), true),
+                                Some(d) => (format!("{who}: differ {d}"), false),
                             })
                         };
                         match play() {

@@ -41,6 +41,20 @@ use crate::fight::{Answer, Prediction, Side, SimBuilding, SimUnit, Trial, escape
 use crate::intel::{Intel, Seen};
 use crate::planner::worth;
 
+// Bot v5's own (level 5), each part of it in a file of its own: what the army does (`field`),
+// the raids and the scouts; and what they all go by: who does what (`jobs`), the threats at home
+// one by one (`parties`), and ways across the map that keep clear of the enemy (`route`).
+mod eyes;
+mod field;
+mod jobs;
+mod parties;
+mod raids;
+mod route;
+#[cfg(test)]
+mod trial;
+
+use jobs::Job;
+
 const T: i64 = TILE as i64;
 /// How often the small decisions are made, in ticks.
 pub(crate) const MICRO_EVERY: u64 = 6;
@@ -637,6 +651,19 @@ pub struct Tactics {
     attack_asked: Option<AttackAsked>,
     carry_asked: Option<bool>,
     way_asked: Option<Pos>,
+    /// From level 5: who's scouting, raiding and guarding (the rest are the army's), the
+    /// enemy's parties at this side's bases, the careful ways somebody's walking; and what
+    /// the army's part of the layer, the raids' and the scouts' each keep to themselves.
+    jobs: jobs::Jobs,
+    parties: parties::Parties,
+    ways: route::Ways,
+    field: field::Field,
+    /// (Nothing of their own to keep, so far: they run what level 3's raid and level 2's scouts
+    /// are, above.)
+    #[allow(dead_code)]
+    raids: raids::Raids,
+    #[allow(dead_code)]
+    lookout: eyes::Lookout,
 }
 
 /// A walking path, tile by tile.
@@ -884,7 +911,19 @@ impl Tactics {
             attack_asked: None,
             carry_asked: None,
             way_asked: None,
+            jobs: Default::default(),
+            parties: Default::default(),
+            ways: Default::default(),
+            field: Default::default(),
+            raids: Default::default(),
+            lookout: Default::default(),
         }
+    }
+
+    /// Whether this is bot v5's layer, which decides in its own way (`field::decide5`) and
+    /// goes by its table of who does what (`jobs`).
+    fn own5(&self) -> bool {
+        self.level >= 5
     }
 
     /// Asks for a fight to be tried (`asks_ahead`), for its answer a second on.
@@ -936,7 +975,7 @@ impl Tactics {
             self.exposed,
             self.incoming,
             self.reckoned
-        )
+        ) + &if self.own5() { format!(", {}, {}", self.jobs.says(), self.parties.says(read)) } else { String::new() }
     }
 
     /// The answer to a fight that was asked about, if it was: waited for, if
@@ -986,26 +1025,32 @@ impl Tactics {
         middle_of(self.level, intel, towers.iter().copied()).unwrap_or(hall)
     }
 
+    /// The army: every fighter that isn't scouting or raiding (or, from level 5, guarding).
     fn fighters(&self, g: &Game) -> Vec<u32> {
-        g.world
-            .units
-            .iter()
-            .filter(|u| u.owner == self.me && !u.hidden && self.kinds[u.kind].fighter && !self.scouts.contains_key(&u.id) && !self.raiding(u.id))
-            .map(|u| u.id)
-            .collect()
+        let taken = |id: u32| if self.own5() { self.jobs.of(id).is_some() } else { self.scouts.contains_key(&id) || self.raiding(id) };
+        g.world.units.iter().filter(|u| u.owner == self.me && !u.hidden && self.kinds[u.kind].fighter && !taken(u.id)).map(|u| u.id).collect()
     }
 
     /// Whether a unit is out on a raid.
     pub fn raiding(&self, id: u32) -> bool {
-        self.raid.as_ref().is_some_and(|r| r.units.contains(&id))
+        self.raid_of(id).is_some()
     }
 
-    /// Where a unit is headed when it has nothing nearer to do: the raid's
-    /// target for a raider, the army's objective for the rest.
+    /// The raid a unit is on, if it's on one: whether it's on its way back, and where the
+    /// enemy's workers are that it's after.
+    fn raid_of(&self, id: u32) -> Option<(bool, Pos)> {
+        if self.own5() {
+            return self.raid_of5(id);
+        }
+        self.raid.as_ref().filter(|r| r.units.contains(&id)).map(|r| (r.home, r.target))
+    }
+
+    /// Where a unit is headed when it has nothing nearer to do: the raid's target for a
+    /// raider, the enemies it's sent at for a guard, the army's objective for the rest.
     fn goal(&self, id: u32) -> Pos {
-        match &self.raid {
-            Some(r) if r.units.contains(&id) => r.target,
-            _ => self.objective,
+        match self.raid_of(id) {
+            Some((_, target)) => target,
+            None => self.guards_at(id).unwrap_or(self.objective),
         }
     }
 
@@ -1045,7 +1090,7 @@ impl Tactics {
             .copied()
             .filter(|&id| {
                 let (Some(u), Some(f)) = (g.world.unit(id), g.fighter(id)) else { return false };
-                if !self.kinds[u.kind].mobile || f.morph.is_some() || self.pulled.contains_key(&id) || self.scouts.contains_key(&id) || self.mending.contains(&id) {
+                if !self.kinds[u.kind].mobile || f.morph.is_some() || self.pulled.contains_key(&id) || self.is_scout(id) || self.mending.contains(&id) {
                     return false;
                 }
                 // (Where it's been sent already: its footing, from level 4.)
@@ -1075,6 +1120,7 @@ impl Tactics {
             intel.look(g);
             self.micro(g, intel);
         }
+        self.find_a_way(g, intel);
     }
 
     /// For test fights with no bases: every fighter is the army, attacking toward
@@ -1096,6 +1142,9 @@ impl Tactics {
     // ---- Once a second ----
 
     fn decide(&mut self, g: &mut Game, intel: &mut Intel) {
+        if self.own5() {
+            return self.decide5(g, intel);
+        }
         let tick = g.world.tick;
         let me = self.me;
         crate::trace::say(|| self.says(g, intel));
@@ -1339,8 +1388,7 @@ impl Tactics {
         }
 
         self.support(g, intel, anchor.unwrap_or(rally), rally);
-        let threat = self.workers_threat(g, intel, all_power);
-        self.workers(g, intel, threat);
+        self.workers(g, intel, intel.threat);
         self.scout(g, intel, tick);
     }
 
@@ -2471,7 +2519,7 @@ impl Tactics {
         if tick < self.next_raid || tick < 150 * sec {
             return;
         }
-        if self.mode != Mode::Gather || intel.threat.is_some() || self.looked_at.is_none() {
+        if self.mode != Mode::Gather || self.army_threat(intel).is_some() || self.looked_at.is_none() {
             return;
         }
         self.next_raid = tick + 10 * sec;
@@ -2502,8 +2550,7 @@ impl Tactics {
         };
         let flies = g.combat_kinds[lead].flies;
         let all_power = power(g, intel, &fighters);
-        // A quarter of the army at most; a sixth, when home needs what it has.
-        let share = if self.towers_wanted { 6 } else { 4 };
+        let share = self.raid_share();
         let mut ids: Vec<u32> = Vec::new();
         let mut sum = 0;
         for &(_, id, k) in &able {
@@ -2583,6 +2630,9 @@ impl Tactics {
         self.can_scout(g, id)?;
         order_to(g, (self.level, self.home), &[id], intel.enemy_home, false);
         self.scouts.insert(id, (0, g.world.tick));
+        if self.own5() {
+            self.put_on(g, intel, Job::Scout, &[id]);
+        }
         self.eyes.remove(&id);
         self.returning.remove(&id);
         self.army.remove(&id);
@@ -2677,7 +2727,7 @@ impl Tactics {
         // nobody who's hurt.)
         let fit = |id: u32, kind: usize| g.fighter(id).is_none_or(|f| f.hp * 10 >= g.max_hp(kind) * 7);
         let mine: i64 = g.world.units.iter().filter(|u| u.owner == me && self.kinds[u.kind].fighter).map(|u| intel.unit_power(g, u.id)).sum();
-        if self.sends_scouts() && tick >= self.next_scout && intel.threat.is_none_or(|t| t.1 * 2 < mine) {
+        if self.sends_scouts() && tick >= self.next_scout && self.army_threat(intel).is_none_or(|t| t.1 * 2 < mine) {
             let fighters: Vec<(u32, i64)> = g
                 .world
                 .units
@@ -2685,12 +2735,14 @@ impl Tactics {
                 .filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].fighter && self.kinds[u.kind].mobile && !self.scouts.contains_key(&u.id) && fit(u.id, u.kind))
                 // (From level 5 not one that's boxed in: one stood for seven minutes as the scout.)
                 .filter(|u| self.level < 5 || !self.stuck.contains(&u.id))
+                // (Nor one that has something else to do.)
+                .filter(|u| !self.own5() || self.jobs.of(u.id).is_none())
                 .map(|u| (u.id, g.world.kinds[u.kind].speed as i64))
                 .collect();
             let fastest = fighters.iter().max_by_key(|f| (f.1, std::cmp::Reverse(f.0))).map(|f| f.0);
             // A worker that's been scouting goes back to work when a fighter can.
             let relieve = self.scouts.keys().copied().find(|&id| fighters.len() >= 6 && g.world.unit(id).is_some_and(|u| self.kinds[u.kind].worker));
-            let wanted = if fighters.len() >= 15 { 2 } else { 1 };
+            let wanted = jobs::scouts_wanted(fighters.len());
             let pick = if !self.scouting {
                 // A human player's side before `tactics4`: a fighter, as
                 // long as one stays.
@@ -2929,7 +2981,7 @@ impl Tactics {
 
     /// Whether a unit is out scouting.
     pub fn is_scout(&self, id: u32) -> bool {
-        self.scouts.contains_key(&id)
+        if self.own5() { self.jobs.of(id) == Some(Job::Scout) } else { self.scouts.contains_key(&id) }
     }
 
     /// How many units are out scouting.
@@ -3044,14 +3096,14 @@ impl Tactics {
     /// detector goes too once the enemy has shown invisibility; the rest stay home.
     fn support(&mut self, g: &mut Game, intel: &Intel, anchor: Pos, rally: Pos) {
         let me = self.me;
-        let with_army = if self.mode == Mode::Gather { intel.threat.map_or(rally, |t| t.0) } else { anchor };
+        let with_army = if self.mode == Mode::Gather { self.army_threat(intel).map_or(rally, |t| t.0) } else { anchor };
         let spot = behind(intel, with_army, self.objective);
         crate::trace::say(|| {
             let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
             let read = |p: Pos| intel.frame.as_read(p, w, h);
             format!("player {me}'s support: with {:?}, headed {:?}, to stand at {:?}", read(with_army), read(self.objective), read(spot))
         });
-        let mut followers: Vec<u32> = g.world.units.iter().filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].support && self.kinds[u.kind].mobile && !self.scouts.contains_key(&u.id)).map(|u| u.id).collect();
+        let mut followers: Vec<u32> = g.world.units.iter().filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].support && self.kinds[u.kind].mobile && !self.is_scout(u.id)).map(|u| u.id).collect();
         if intel.seen_invisible && self.mode == Mode::Attack {
             let has = followers.iter().any(|&id| self.kinds[g.world.unit(id).unwrap().kind].detects);
             if !has
@@ -3077,24 +3129,6 @@ impl Tactics {
         }
     }
 
-    /// What's at home that the workers have to answer. For bot v5 that isn't a threat of a
-    /// quarter of the army's strength or less, which the army sees to, nor a worker or two
-    /// come to look: v4's miners all left their work for one enemy, to fight it or to run to
-    /// the farthest base. (With this alone bot v5 beat itself without it in 59% of 112
-    /// matches, three points either way, and gathered 13% more: 2026-12-22.)
-    fn workers_threat(&self, g: &Game, intel: &Intel, army: i64) -> Option<(Pos, i64)> {
-        let (at, strength) = intel.threat?;
-        if self.level < 5 {
-            return Some((at, strength));
-        }
-        let near = |p: Pos| g.buildings.iter().any(|b| b.owner == self.me && g.building_center(b).dist(p) < 10 * T);
-        let (mut workers, mut others) = (0, 0);
-        for s in intel.seen.iter().filter(|s| intel.power[s.kind] > 0 && near(s.pos)) {
-            *if self.kinds[s.kind].worker { &mut workers } else { &mut others } += 1;
-        }
-        (strength * 4 > army && (others > 0 || workers > 2)).then_some((at, strength))
-    }
-
     /// Workers near a threat fight if that would win it, flee to another base if
     /// there is one, and otherwise fight anyway. They go back to work afterwards.
     fn workers(&mut self, g: &mut Game, intel: &Intel, threat: Option<(Pos, i64)>) {
@@ -3111,12 +3145,12 @@ impl Tactics {
             .world
             .units
             .iter()
-            .filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].worker && u.pos.dist(at) < 9 * T && g.jobs.contains_key(&u.id) && !self.scouts.contains_key(&u.id))
+            .filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].worker && u.pos.dist(at) < 9 * T && g.jobs.contains_key(&u.id) && !self.is_scout(u.id))
             // Not the ones putting up buildings.
             .filter(|u| !matches!(g.tasks.get(&u.id), Some(Task::Build { .. } | Task::Constructing { .. } | Task::Resume { .. })))
             .map(|u| (u.pos.dist(at), u.id, u.kind))
             .collect();
-        let defenders: i64 = self.fighters(g).iter().filter(|&&id| g.world.unit(id).is_some_and(|u| u.pos.dist(at) < 12 * T)).map(|&id| intel.unit_power(g, id)).sum();
+        let defenders: i64 = self.at_home(g).iter().filter(|&&id| g.world.unit(id).is_some_and(|u| u.pos.dist(at) < 12 * T)).map(|&id| intel.unit_power(g, id)).sum();
         let towers: i64 = g.buildings.iter().filter(|b| b.owner == me && b.complete && g.building_center(b).dist(at) < 9 * T).map(|b| intel.building_power[b.kind]).sum();
         let held = defenders + towers;
         if held * 10 >= threat * 9 {
@@ -3261,11 +3295,11 @@ impl Tactics {
             if Self::veils(g, m.kind) && near.within(m.pos, info.range + m.radius + T).is_empty() {
                 self.hide(g, m.id);
             }
-            if (info.worker && !self.fighting_workers.contains(&m.id)) || self.scouts.contains_key(&m.id) {
+            if (info.worker && !self.fighting_workers.contains(&m.id)) || self.is_scout(m.id) {
                 continue;
             }
             // A raider keeps going until it's there, and comes back without stopping.
-            let raider = self.raid.as_ref().filter(|r| r.units.contains(&m.id)).map(|r| (r.home, r.target));
+            let raider = self.raid_of(m.id);
             if let Some((home, target)) = raider
                 && (home || m.pos.dist(target) > 9 * T)
             {
@@ -3563,7 +3597,7 @@ impl Tactics {
                 if f.order != Order::Attack(t) {
                     g.order_attack(&[m.id], t);
                 }
-            } else if (was_kiting || matches!(f.order, Order::Idle)) && f.target.is_none() && (self.army.contains(&m.id) || self.mode == Mode::Gather || raider.is_some()) && info.mobile && !info.worker {
+            } else if (was_kiting || matches!(f.order, Order::Idle)) && f.target.is_none() && (self.army.contains(&m.id) || self.mode == Mode::Gather || raider.is_some() || self.guards_at(m.id).is_some()) && info.mobile && !info.worker {
                 order_to(g, (self.level, self.home), &[m.id], self.goal(m.id), true);
             }
         }

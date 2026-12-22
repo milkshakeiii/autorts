@@ -30,11 +30,12 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use autorts_bot::intel::Intel;
 use autorts_bot::matches::{MapChoice, Setup, step};
 use autorts_bot::planner::worth;
 use autorts_bot::tactics::Mode;
 use autorts_sim::cards::{self, Deck};
-use autorts_sim::combat::Target;
+use autorts_sim::combat::{Order, Target};
 use autorts_sim::combat_events::CombatEvent;
 use autorts_sim::game::{Game, MAPS};
 use autorts_sim::terrain::{Pos, TILE};
@@ -48,10 +49,10 @@ const TIDYING: u64 = 60;
 
 /// One of the machine's places to play a match in, held till it's dropped. (Locks on files:
 /// one that's stopped half way gives its places back.)
-struct Turn(#[allow(dead_code)] File);
+pub(crate) struct Turn(#[allow(dead_code)] File);
 
 impl Turn {
-    fn take(places: usize) -> Turn {
+    pub(crate) fn take(places: usize) -> Turn {
         let dir = std::env::temp_dir().join("autorts-turns");
         std::fs::create_dir_all(&dir).expect("a folder for the locks");
         loop {
@@ -90,6 +91,14 @@ struct Side {
     stayed: f64,
     attacks: u32,
     attacking: u64,
+    /// Seconds with a small threat at home and nothing more (its strength a quarter of the
+    /// army's or less, a worker or two counting for nothing) while the army wasn't out
+    /// attacking; how many times that came about; and the share of the army on its way to it or
+    /// fighting it, summed over those seconds.
+    small: u64,
+    small_times: u32,
+    small_now: bool,
+    small_sent: f64,
     raids: u32,
     raiding: u64,
     /// When each worker it lost died.
@@ -154,7 +163,7 @@ fn says(g: &Game, bot: &autorts_bot::Bot, side: &Side, doing: &[f64; 4]) -> Stri
     let mut o = format!("  P{} {}: {}m {}e, supply {}/{}, {workers} workers, killed {} lost {}", p.id, bot.name, p.matter(), p.energy(), p.supply_used2 / 2, p.supply_cap2 / 2, side.workers_lost.len(), p.lost);
     if let Some(t) = &bot.tactics {
         let now: f64 = (doing.iter().sum::<f64>()).max(1.0);
-        let _ = write!(o, "\n     {:?}: last 15 s fighting {:.0}% out {:.0}% moving {:.0}% standing {:.0}%, holds back {}, exposed {}, incoming {}, enemy reckoned {}, last tried {:?}, scouts {}, raiding {}", t.mode, 100.0 * doing[0] / now, 100.0 * doing[1] / now, 100.0 * doing[2] / now, 100.0 * doing[3] / now, t.hold_back, t.exposed, t.incoming, t.reckoned, t.last_tried.map(|p| (p.mine, p.mine_lost, p.theirs, p.theirs_lost)), t.scout_count(), g.world.units.iter().filter(|u| u.owner == p.id && t.raiding(u.id)).count());
+        let _ = write!(o, "\n     {:?}: last 15 s fighting {:.0}% out {:.0}% moving {:.0}% standing {:.0}%, holds back {}, exposed {}, incoming {}, enemy reckoned {}, last tried {:?}, scouts {}, raiding {}, at home [{}]", t.mode, 100.0 * doing[0] / now, 100.0 * doing[1] / now, 100.0 * doing[2] / now, 100.0 * doing[3] / now, t.hold_back, t.exposed, t.incoming, t.reckoned, t.last_tried.map(|p| (p.mine, p.mine_lost, p.theirs, p.theirs_lost)), t.scout_count(), g.world.units.iter().filter(|u| u.owner == p.id && t.raiding(u.id)).count(), t.describe_parties());
     }
     let _ = write!(o, "\n     army {kinds:?}\n     buildings {}", up.iter().map(|(k, (a, b))| if *b > 0 { format!("{k} {a}+{b}") } else { format!("{k} {a}") }).collect::<Vec<_>>().join(", "));
     let plan = bot.plan_says(g);
@@ -233,6 +242,11 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
             side.attacks += (attacking && !modes[i]) as u32;
             side.attacking += attacking as u64;
             modes[i] = attacking;
+            let sent = small_threat(&g, me, &bots[i].intel, &fights).filter(|_| !attacking);
+            side.small += sent.is_some() as u64;
+            side.small_times += (sent.is_some() && !side.small_now) as u32;
+            side.small_now = sent.is_some();
+            side.small_sent += sent.unwrap_or(0.0);
             let raiding = t.is_some_and(|t| g.world.units.iter().any(|u| u.owner == me && t.raiding(u.id)));
             side.raids += (raiding && !out[i]) as u32;
             side.raiding += raiding as u64;
@@ -285,6 +299,29 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
         side.workers_lost.retain(|t| t + TIDYING < seconds);
     }
     Ok((winner, seconds, sides))
+}
+
+/// With a small threat at a side's home, and nothing more: the share of its army that's on its
+/// way there or fighting it.
+fn small_threat(g: &Game, me: u8, intel: &Intel, fights: &[bool]) -> Option<f64> {
+    let t = TILE as i64;
+    let there: Vec<&autorts_bot::intel::Seen> = intel.seen.iter().filter(|s| intel.power[s.kind] > 0 && g.buildings.iter().any(|b| b.owner == me && g.building_center(b).dist(s.pos) < 10 * t)).collect();
+    let workers = there.iter().filter(|s| !fights[s.kind]).count();
+    let threat: i64 = there.iter().map(|s| if !fights[s.kind] && workers <= 2 { 1 } else { s.power }).sum();
+    let army: Vec<u32> = g.world.units.iter().filter(|u| u.owner == me && fights[u.kind]).map(|u| u.id).collect();
+    let strength = |ids: &mut dyn Iterator<Item = u32>| ids.map(|id| intel.unit_power(g, id)).sum::<i64>();
+    let all = strength(&mut army.iter().copied());
+    if threat == 0 || threat * 4 > all {
+        return None;
+    }
+    let on_it = |id: u32| {
+        g.fighter(id).is_some_and(|f| {
+            let to = |p: Pos| there.iter().any(|s| s.pos.dist(p) < 5 * t);
+            let at = |x: &Target| matches!(x, Target::Unit(u) if there.iter().any(|s| s.id == *u));
+            f.target.as_ref().is_some_and(at) || matches!(&f.order, Order::AttackMove(p) if to(*p)) || matches!(&f.order, Order::Attack(x) if at(x))
+        })
+    };
+    Some(strength(&mut army.iter().copied().filter(|&id| on_it(id))) as f64 / all.max(1) as f64)
 }
 
 /// A side at one second.
@@ -409,11 +446,19 @@ fn look(g: &Game, i: usize, s: u64, fights: &[bool], picks: &BTreeMap<usize, usi
 }
 
 /// The decks and the map of a pair: every setup against every other in turn, each map in turn.
-fn pair(n: usize, seed: u64, only: Option<usize>, map: Option<&'static str>) -> ([Deck; 2], &'static str) {
+pub(crate) fn pair(n: usize, seed: u64, only: Option<usize>, map: Option<&'static str>) -> ([Deck; 2], &'static str) {
     let setups = cards::setups().len();
     let of = |k: usize| only.unwrap_or(k % setups);
     let s = (seed << 20) + n as u64 * 2;
     ([Deck::drafted_on(of(n), s), Deck::drafted_on(of(n + n / setups), s + 1)], map.unwrap_or(MAPS[n % MAPS.len()].0))
+}
+
+/// A match between two decks.
+pub(crate) fn setup_of(decks: &[Deck; 2], bots: [&str; 2], map: &str, seed: u64, minutes: u32) -> Setup {
+    let mut setup = Setup::new([0, 0], bots, seed, minutes);
+    setup.map = MapChoice::Named(map.to_string());
+    setup.custom = [0, 1].map(|i| Some(cards::faction(&decks[i]).expect("a deck's faction").to_toml()));
+    setup
 }
 
 pub fn drafts(args: &[String]) -> ExitCode {
@@ -485,9 +530,7 @@ pub fn drafts(args: &[String]) -> ExitCode {
                     let _turn = Turn::take(places);
                     let (decks, map) = pair(p, seed, only, map);
                     let who = [k, 1 - k];
-                    let mut setup = Setup::new([0, 0], [&bots[who[0]], &bots[who[1]]], seed + p as u64, minutes);
-                    setup.map = MapChoice::Named(map.to_string());
-                    setup.custom = [0, 1].map(|i| Some(cards::faction(&decks[i]).expect("a deck's faction").to_toml()));
+                    let setup = setup_of(&decks, [&bots[who[0]], &bots[who[1]]], map, seed + p as u64, minutes);
                     match play(&setup, &decks, timeline) {
                         Ok((winner, seconds, sides)) => done.lock().unwrap().push(Played { pair: p, bots: who, decks, map, winner, seconds, sides }),
                         Err(e) => eprintln!("pair {p}: {e}"),
@@ -567,6 +610,9 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
     row("first fight, s", &|a, _, s| a.first_fight.map_or(s, |f| f as f64), 0);
     row("attacks set out", &|a, _, _| a.attacks as f64, 1);
     row("time attacking, %", &|a, _, s| 100.0 * a.attacking as f64 / s, 1);
+    row("small threats at home, % of the time", &|a, _, s| 100.0 * a.small as f64 / s, 1);
+    row("  s each, on average", &|a, _, _| a.small as f64 / a.small_times.max(1) as f64, 1);
+    row("  army sent at them, %", &|a, _, _| 100.0 * a.small_sent / a.small.max(1) as f64, 1);
     row("raids", &|a, _, _| a.raids as f64, 2);
     row("time raiding, %", &|a, _, s| 100.0 * a.raiding as f64 / s, 1);
     row("workers killed before the last minute", &|_, b, _| b.workers_lost.len() as f64, 1);

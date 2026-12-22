@@ -192,6 +192,34 @@ struct Look {
     builder: bool,
     /// The transformation it's going through, if any.
     morph: Option<Morph>,
+    /// Whether it's invisible, and when it last turned so or back.
+    hid: bool,
+    turned: Option<u64>,
+}
+
+/// Where a unit was seen to turn invisible, for a player who can't see it any more: its
+/// picture as it was, left where it was while the veil comes down over it, so nothing tells
+/// where the unit went from there.
+#[derive(Clone, Debug)]
+struct Vanished {
+    unit: u32,
+    frame: &'static Frame,
+    table: usize,
+    pos: (f32, f32),
+    at: u64,
+}
+
+/// How many ticks the veil takes to come down over a unit turning invisible, and to lift off
+/// one that's seen again: quicker, since it's striking.
+const VEIL_FALLS: u64 = 12;
+const VEIL_LIFTS: u64 = 7;
+
+impl Look {
+    /// How much of it the veil covers, from its top: 0 for none and 1 for all of it.
+    fn veil(&self, clock: u64) -> f32 {
+        let t = self.turned.map_or(u64::MAX, |t| clock.saturating_sub(t).saturating_add(1));
+        if self.hid { (t as f32 / VEIL_FALLS as f32).min(1.0) } else { 1.0 - (t as f32 / VEIL_LIFTS as f32).min(1.0) }
+    }
 }
 
 /// A unit turning into another kind, as drawn: as far through as the sim is.
@@ -297,6 +325,7 @@ pub struct MatchArt {
     projectiles: Vec<Projectile>,
     looks: BTreeMap<u32, Look>,
     bodies: Vec<Body>,
+    vanished: Vec<Vanished>,
     shots: BTreeMap<ShotKey, ShotArt>,
     hits: Vec<Hit>,
     /// Beams showing, by who fired them, when, and at what.
@@ -711,6 +740,7 @@ impl MatchArt {
             projectiles,
             looks: BTreeMap::new(),
             bodies: Vec::new(),
+            vanished: Vec::new(),
             shots: BTreeMap::new(),
             hits: Vec::new(),
             beams: BTreeMap::new(),
@@ -773,6 +803,7 @@ impl MatchArt {
         let clock = self.clock();
         let set = self.set;
         let mut alive = BTreeSet::new();
+        let mut vanishing = Vec::new();
         for u in &g.world.units {
             alive.insert(u.id);
             let ka = &self.kinds[u.kind];
@@ -781,6 +812,13 @@ impl MatchArt {
             let fresh = !self.looks.contains_key(&u.id);
             let l = self.looks.entry(u.id).or_insert_with(|| Look::new(u.kind, u.owner, p, None));
             (l.kind, l.owner) = (u.kind, u.owner);
+            let hid = g.invisible(u.id);
+            if hid != l.hid {
+                (l.hid, l.turned) = (hid, (!fresh).then_some(clock));
+                if hid && !fresh && !u.hidden {
+                    vanishing.push(u.id);
+                }
+            }
             let d = (p.0 - l.pos.0, p.1 - l.pos.1);
             l.pos = p;
             l.beat = l.beat.wrapping_add(n as u64);
@@ -920,6 +958,12 @@ impl MatchArt {
             }
         }
         self.bodies.retain(|b| clock < b.remove_at);
+        for id in vanishing {
+            let l = &self.looks[&id];
+            let v = Vanished { unit: id, frame: self.frame(l), table: self.kinds[l.kind].table[side(l.owner)], pos: l.pos, at: clock };
+            self.vanished.push(v);
+        }
+        self.vanished.retain(|v| clock < v.at + VEIL_FALLS);
         self.update_shots(g);
     }
 
@@ -1036,7 +1080,7 @@ impl MatchArt {
 
     /// The frame a unit shows now: while it whirls into another kind, its old form's (where
     /// it can be clicked).
-    fn frame(&self, l: &Look) -> &Frame {
+    fn frame(&self, l: &Look) -> &'static Frame {
         let ka = &self.kinds[l.kind];
         let s = &self.set.units[ka.sprite];
         let f = l.facing;
@@ -1156,9 +1200,12 @@ impl MatchArt {
         enum Drawn<'a> {
             Unit(&'a autorts_sim::world::Unit, &'a Look),
             Body(&'a Body),
+            Vanished(&'a Vanished),
         }
         let mut list: Vec<(i64, Drawn)> = shown.iter().map(|&(u, l)| ((self.kinds[u.kind].air as i64) << 40 | (u.pos.y as i64 + (1 << 30)), Drawn::Unit(u, l))).collect();
         list.extend(bodies.map(|b| (i64::MIN, Drawn::Body(b))));
+        let unseen = self.vanished.iter().filter(|v| sees(v.pos) && self.looks.get(&v.unit).is_some_and(|l| l.hid) && !shown.iter().any(|(u, _)| u.id == v.unit));
+        list.extend(unseen.map(|v| ((v.pos.1 * SUB as f32) as i64 + (1 << 30), Drawn::Vanished(v))));
         list.sort_by_key(|(d, _)| *d);
         for (_, d) in &list {
             if let Drawn::Unit(u, Look { morph: Some(m @ Morph { how: Change::Whirl(pairs), .. }), .. }) = d
@@ -1170,16 +1217,17 @@ impl MatchArt {
                 transform::draw(fb, pairs, at(from), at(into), p.0 - cam.x as f32, m.done, m.total, &transform::glow(side(u.owner)));
                 continue;
             }
-            let (pos, f, table, faint) = match d {
-                // An invisible unit, its owner's or detected, shows faintly.
-                Drawn::Unit(u, l) => (px(u.pos), self.frame(l), self.kinds[u.kind].table[side(u.owner)], g.invisible(u.id)),
-                Drawn::Body(b) => (b.pos, self.body_frame(b), self.kinds[b.kind].table[side(b.owner)], false),
+            let (pos, f, table, veil) = match d {
+                // An invisible unit shows through its veil to its owner and to a detector.
+                Drawn::Unit(u, l) => (px(u.pos), self.frame(l), self.kinds[u.kind].table[side(u.owner)], Veil { over: l.veil(clock), left: true, beat: clock + u.id as u64 * 11 }),
+                Drawn::Body(b) => (b.pos, self.body_frame(b), self.kinds[b.kind].table[side(b.owner)], Veil::default()),
+                Drawn::Vanished(v) => (v.pos, v.frame, v.table, Veil { over: (clock - v.at + 1) as f32 / VEIL_FALLS as f32, left: false, beat: 0 }),
             };
             let (left, top) = ((pos.0 - f.ax).round() as i32 - cam.x, (pos.1 - f.ay).round() as i32 - cam.y);
             if let Drawn::Body(b) = d && let Some(keep) = body_fade(b.remove_at - clock) {
                 self.blit_where(fb, f, left, top, table, keep);
-            } else if faint {
-                self.blit_faint(fb, f, left, top, table);
+            } else if veil.over > 0.0 {
+                self.blit_veiled(fb, f, left, top, table, veil);
             } else {
                 self.blit(fb, f, left, top, table);
             }
@@ -1306,11 +1354,38 @@ impl MatchArt {
         self.blit_where(fb, f, left, top, table, |_, _| true);
     }
 
-    /// Draws a frame as `blit` does, every other pixel: faintly.
-    fn blit_faint(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, table: usize) {
-        // The cloak's checkerboard stays aligned with the screen.
-        let parity = (left + top).rem_euclid(2) as usize;
-        self.blit_where(fb, f, left, top, table, |x, y| (x + y) % 2 == parity);
+    /// Draws a frame under a veil: as `blit` does below the veil's edge, a line of light along
+    /// the edge, and over it what the veil leaves of the picture: its rim lit violet, its team
+    /// band, every fourth pixel inside, and a sheen that slides across and shows it whole.
+    fn blit_veiled(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, table: usize, veil: Veil) {
+        let edge = (veil.over * (f.h as f32 + 2.0)).round() as i32 - 2;
+        self.blit_where(fb, f, left, top, table, |_, y| y as i32 > edge + 1);
+        let ink = effects::veil_ink();
+        let (t, team) = (&self.tables[table], &colours().team);
+        let solid = |x: i32, y: i32| (0..f.w as i32).contains(&x) && (0..f.h as i32).contains(&y) && self.set.pixel(f, x as usize, y as usize) != 0;
+        for y in 0..f.h as i32 {
+            for x in 0..f.w as i32 {
+                let (sx, sy) = (left + x, top + y);
+                if y > edge + 1 || !solid(x, y) || !(0..VIEW_W).contains(&sx) || !(0..VIEW_H).contains(&sy) {
+                    continue;
+                }
+                if y >= edge && veil.over < 1.0 {
+                    fb.set(sx, sy, ink[if y == edge { 2 } else { 3 }]);
+                    continue;
+                }
+                if !veil.left {
+                    continue;
+                }
+                let i = self.set.pixel(f, x as usize, y as usize) as usize;
+                let rim = !(solid(x - 1, y) && solid(x + 1, y) && solid(x, y - 1) && solid(x, y + 1));
+                let sheen = (x + y - (veil.beat % SHEEN_EVERY) as i32 * 2).rem_euclid(2 * SHEEN_EVERY as i32) < 6;
+                if rim {
+                    fb.set(sx, sy, ink[if sheen { 3 } else { 1 }]);
+                } else if sheen || (team.0..team.0 + team.1.len()).contains(&i) || (sx % 2 == 0 && sy % 2 == 0) {
+                    fb.set(sx, sy, t[i]);
+                }
+            }
+        }
     }
 
     fn blit_where(
@@ -1341,9 +1416,23 @@ impl MatchArt {
     }
 }
 
+/// How a picture shows through a veil (`MatchArt::blit_veiled`).
+#[derive(Clone, Copy, Default)]
+struct Veil {
+    /// How much of it the veil covers, from its top.
+    over: f32,
+    /// Whether anything of it is left to see under the veil.
+    left: bool,
+    /// The sheen's clock.
+    beat: u64,
+}
+
+/// How many ticks from one sheen across an invisible unit to the next.
+const SHEEN_EVERY: u64 = 48;
+
 impl Look {
     fn new(kind: usize, owner: u8, pos: (f32, f32), swung: Option<u64>) -> Look {
-        Look { kind, owner, pos, facing: 0, want: 0, phase: 0.0, still: STAND_AFTER, vel: (0.0, 0.0), act: None, work: None, beat: 0, swung, cast: None, builder: false, morph: None }
+        Look { kind, owner, pos, facing: 0, want: 0, phase: 0.0, still: STAND_AFTER, vel: (0.0, 0.0), act: None, work: None, beat: 0, swung, cast: None, builder: false, morph: None, hid: false, turned: None }
     }
 }
 

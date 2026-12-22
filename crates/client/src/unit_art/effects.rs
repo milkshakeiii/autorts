@@ -86,6 +86,11 @@ impl Hue {
     }
 }
 
+/// The veil's colours on an invisible unit.
+pub(super) fn veil_ink() -> Ink {
+    Hue::Void.ink()
+}
+
 fn point(p: Pos) -> Point {
     (p.x / SUB, p.y / SUB)
 }
@@ -366,7 +371,8 @@ impl Layer<'_> {
                         AbilityRules::PoisonCloud { radius, .. } => (Hue::Poison, Some(*radius)),
                         AbilityRules::SlowCloud { radius, .. } => (Hue::Frost, Some(*radius)),
                         AbilityRules::Emp { radius, .. } => (Hue::Pulse, Some(*radius)),
-                        AbilityRules::Invisibility { .. } => (Hue::Void, None),
+                        // Its veil comes down over it instead (`MatchArt::blit_veiled`).
+                        AbilityRules::Invisibility { .. } => continue,
                         AbilityRules::Stim { .. } => (Hue::Stim, None),
                         AbilityRules::Lockdown { .. } => (Hue::Lock, None),
                         AbilityRules::Matrix { .. } => (Hue::Shield, None),

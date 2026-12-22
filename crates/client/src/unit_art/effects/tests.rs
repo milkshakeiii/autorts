@@ -182,3 +182,55 @@ fn worker_glint_matches_the_carried_resource() {
         assert!(fb.px.contains(&colour));
     }
 }
+
+/// A unit turning invisible: the veil comes down over it for its owner, who goes on seeing its
+/// outline and its team band; its enemy sees it go where it stood, wherever it walks from
+/// there, and then nothing; and once it's seen again it's whole for both.
+#[test]
+fn a_veil_comes_down_over_a_unit_and_its_enemy_only_sees_it_go() {
+    let mut g = flat_game(30, 15);
+    let id = place(&mut g, 1, "wraith", 1, (8, 6))[0];
+    for p in g.players.iter_mut() {
+        p.sees_all = true;
+    }
+    let mut art = MatchArt::new(&g);
+    g.step();
+    art.update(&g);
+    let drawn = |fb: &Framebuffer| -> Vec<usize> { (0..fb.px.len()).filter(|&i| fb.px[i] != palette::LOW).collect() };
+    let rim = |fb: &Framebuffer| fb.px.iter().filter(|&&c| c == veil_ink()[1]).count();
+    let whole = drawn(&draw(&g, &art, Some(2), &[]));
+    g.cast(id, "Cloak", CastTarget::Myself).unwrap();
+    while !g.invisible(id) {
+        g.step();
+        art.update(&g);
+    }
+    let at = art.looks[&id].pos;
+    g.order_move_units(&[id], Pos { x: 20 * 32 * SUB, y: 6 * 32 * SUB });
+    let mut left = usize::MAX;
+    for _ in 1..super::super::VEIL_FALLS {
+        let seen = drawn(&draw(&g, &art, Some(2), &[]));
+        assert!(!seen.is_empty() && seen.len() <= left, "the enemy sees it going");
+        let columns = seen.iter().map(|i| (i % crate::present::FB_W) as f32);
+        assert!(columns.clone().all(|x| (x - at.0).abs() < 60.0), "where it stood");
+        left = seen.len();
+        g.step();
+        art.update(&g);
+    }
+    for _ in 0..3 {
+        g.step();
+        art.update(&g);
+    }
+    assert!((art.looks[&id].pos.0 - at.0).abs() > 8.0, "it has gone on");
+    assert!(drawn(&draw(&g, &art, Some(2), &[])).is_empty(), "and nothing shows where");
+    let own = draw(&g, &art, Some(1), &[]);
+    assert!(rim(&own) > 20, "its owner sees its outline");
+    assert!(drawn(&own).len() * 5 < whole.len() * 4, "with little of the rest");
+    g.cast(id, "Cloak", CastTarget::Myself).unwrap();
+    for _ in 0..super::super::VEIL_LIFTS + 1 {
+        g.step();
+        art.update(&g);
+    }
+    for p in [1, 2] {
+        assert_eq!(rim(&draw(&g, &art, Some(p), &[])), 0, "seen again, it's whole");
+    }
+}

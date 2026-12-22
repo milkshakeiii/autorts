@@ -43,8 +43,9 @@ use their corresponding rows above.
 ### The deckbuilding abilities
 
 Added 2026-12-21 with the rules themselves (design/cards.md, N1 to N5), in the same style and
-from the same stencils. The names are the creatures' own. *Claude's drafts, not yet passed by
-Henry.*
+from the same stencils. The names are the creatures' own. *Claude's drafts, shown to
+Henry one at a time.* Passed so far (2026-12-21): the buffs' gold ring and marks, on Stampede
+("Looks right").
 
 | Rule and names in the data | What the player sees |
 | --- | --- |

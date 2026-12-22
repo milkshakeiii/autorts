@@ -308,6 +308,7 @@ impl Bot {
             self.person = Some(who);
         }
         if let Some(a) = self.automation.as_mut() {
+            trace::say(|| format!("player {}'s automated buildings: {}", self.player, a.says(g)));
             a.act(g, &self.intel);
         }
         if let Some(t) = self.tactics.as_mut() {

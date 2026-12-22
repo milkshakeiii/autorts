@@ -832,6 +832,15 @@ impl Composer {
         if best < 0.01 {
             return None;
         }
+        // (Tried and left out, 2026-12-22, bot v5 against itself on drafted decks. Up to six
+        // kinds from about a third as good as the best, none over 45%, a fifth that shoots up,
+        // and a unit of the next building's always among them: 10.2 cards made for 9.5 and
+        // 21% of the army in rares for 18%, but 45.5% of 112 matches, +-2.6, with an army a
+        // tenth smaller at ten minutes. Only the best of each building that's up besides
+        // these, a second kind beside one that's over half, and a fifth more for what's
+        // chosen already: 48.7%, +-3.4, with no more cards made; and for a person's automated
+        // buildings 52.2% of 224, +-1.9. The bot's two both kept the last 15% of its supply
+        // for units at least 60% as good as the best, too.)
         let mut chosen: Vec<(f64, usize)> = scored.into_iter().filter(|s| s.0 * 2.0 >= best).take(4).collect();
         if let Some(r) = ready
             && r.0 > 0.0

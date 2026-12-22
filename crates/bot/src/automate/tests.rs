@@ -173,6 +173,29 @@ fn one_unit_that_detects_is_made_once_the_enemy_hides() {
     bots[0].intel.seen_invisible = true;
     play(&mut g, &mut bots, 3, &ids[2..]);
     assert_eq!(g.count_units(1, d), 1);
-    let first = |g: &Game| g.building(ids[2]).unwrap().active.iter().chain([]).any(|a| matches!(a.job, Job::Train { kind, .. } if kind == d));
+    let first = |g: &Game| g.building(ids[2]).unwrap().active.iter().any(|a| matches!(a.job, Job::Train { kind, .. } if kind == d));
     assert!(first(&g), "it's made before the rest");
+}
+
+/// A person's side with everything handed over, against itself with the same deck, is its own
+/// image: from the other start it does the same, tick for tick, for its first three minutes.
+/// (What's made, where it comes out and what the workers are told, as well as where the
+/// stand-in puts its buildings.)
+#[test]
+fn a_persons_side_plays_the_same_from_both_ends() {
+    use crate::matches::MapChoice;
+    use crate::mirror::beside_its_image;
+    std::thread::scope(|scope| {
+        for at in 0..cards::setups().len() {
+            scope.spawn(move || {
+                let map = ["two-fronts", "causeways"][at % 2];
+                let deck = cards::faction(&Deck::drafted_on(at, 7)).unwrap().to_toml();
+                let mut m = Setup::new([0, 0], ["person5", "person5"], 1, 30);
+                m.custom = [Some(deck.clone()), Some(deck)];
+                m.map = MapChoice::Named(map.to_string());
+                let found = beside_its_image(&m, 180).unwrap();
+                assert!(found.is_none(), "{} on {map}: {}", cards::setups()[at].id, found.unwrap());
+            });
+        }
+    });
 }

@@ -189,7 +189,7 @@ impl Builder {
             return;
         }
         let Some(d) = (0..g.units.len()).filter(|&u| detects(u) && self.makeable(g, u)).min_by_key(|&u| (total(g.units[u].cost), u)) else { return };
-        let Some(b) = g.buildings.iter().filter(|b| b.owner == p && b.complete && self.runs(b.id) && g.building_kinds[b.kind].trains.contains(&d)).min_by_key(|b| (b.queue.len() + b.active.len(), b.id)).map(|b| b.id) else { return };
+        let Some(b) = g.buildings.iter().filter(|b| b.owner == p && b.complete && self.runs(b.id) && g.building_kinds[b.kind].trains.contains(&d)).min_by_key(|b| (b.queue.len() + b.active.len(), intel.frame.key(g.building_center(b)))).map(|b| b.id) else { return };
         let cost = g.units[d].cost;
         if g.spendable(p).1 < cost.energy as u64 {
             self.v4.energy_wanted = true;

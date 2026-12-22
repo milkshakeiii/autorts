@@ -27,6 +27,7 @@
 //! A deck (`Deck`) is a worker and cards, and `faction` makes it a team: the fixed hall,
 //! depot and three buildings of `data/cards/base.toml` with the cards as their units.
 
+use std::cell::Cell;
 use std::sync::OnceLock;
 
 use serde::Deserialize;
@@ -111,6 +112,17 @@ pub enum Trait {
     /// the unit cheaper", and "it would make more sense to have other adjectives not be at
     /// the minimum".
     Thrift,
+    /// Sees invisible units within its sight (P4).
+    Detect,
+    /// Invisible until it attacks, and again this many seconds after (P5).
+    Veil { again: f64 },
+    /// Trains in this much of its rarity's build time, where every other card takes all of it
+    /// (P7), or in the least the points rules allow a unit so strong, in whole seconds.
+    Rapid { percent: f64 },
+    /// Climbs cliffs (P8).
+    Climb,
+    /// Sees this many tiles farther (P9).
+    Sight { add: f64 },
 }
 
 /// What a card costs, against the lowest price the points rules allow for it.
@@ -137,6 +149,10 @@ pub struct Palette {
     #[serde(default)]
     pub label: Option<String>,
     pub gives: Trait,
+    /// The least rarity it comes at, where its trait would take too much of a lesser card
+    /// (design/cards.md, "The algorithm", 4: "detection not at common").
+    #[serde(default)]
+    pub from: Option<Rarity>,
     /// Its tilt: steps toward or away from each stat, the same at every rarity.
     #[serde(default)]
     pub tilt: Tilt,
@@ -224,6 +240,10 @@ pub struct Creature {
     /// uncommon some only when rare?", and of Claude's split, "Use that split".
     #[serde(default)]
     pub climbs_from: Option<Rarity>,
+    /// It has nothing drawn to get up a cliff with: no jump, and no flying form whose take-off
+    /// and landing could be one. So it never climbs.
+    #[serde(default)]
+    pub earthbound: bool,
     /// How its range and speed grow with its card.
     #[serde(default)]
     pub grows: Grows,
@@ -386,12 +406,19 @@ impl Cards {
         self.creatures.iter().find(|c| c.sprite == sprite)
     }
 
-    /// Every card there is: each creature in each palette at each rarity.
+    /// Whether a palette goes with a creature at a rarity (design/cards.md, "The algorithm",
+    /// 4): not under the palette's least rarity, and climbing only on a walker that has
+    /// something to climb with and doesn't climb by itself at that rarity.
+    pub fn goes(&self, c: &Creature, p: &Palette, r: Rarity) -> bool {
+        p.from.is_none_or(|from| r >= from) && (p.gives != Trait::Climb || !(c.flies || c.earthbound || c.climbs_from.is_some_and(|from| r >= from)))
+    }
+
+    /// Every card there is: each creature in each palette that goes with it, at each rarity.
     pub fn all(&self) -> Vec<Card> {
         let mut out = Vec::new();
         for r in Rarity::ALL {
             for c in &self.creatures {
-                for p in &self.palettes {
+                for p in self.palettes.iter().filter(|p| self.goes(c, p, r)) {
                     out.push(Card::new(&c.sprite, &p.id, r));
                 }
             }
@@ -441,7 +468,10 @@ impl Cards {
         let lean = |d: f64| (d + step.defenses * t.defenses).clamp(0.0, MOST_DEFENSE);
         let mut defenses = Defenses { melee: lean(c.defenses.melee), ranged: lean(c.defenses.ranged), special: lean(c.defenses.special) };
         let mut speed = round_to(c.speed * g.powf(c.grows.speed) * (1.0 + step.speed).powf(t.speed), 2);
-        let mut regen = 0.0;
+        let (mut regen, mut sight) = (0.0, c.sight);
+        // An ability the palette gives, after the creature's own.
+        let mut given: Option<Ability> = None;
+        let word = || p.label.clone().unwrap_or_else(|| p.name.clone());
         match p.gives {
             Trait::None => {}
             Trait::Splash { radius } => {
@@ -466,13 +496,17 @@ impl Cards {
             }
             Trait::Speed { percent } => speed = round_to(speed * (1.0 + percent / 100.0), 2),
             Trait::Regen { percent } => regen = health * percent / 100.0,
-            Trait::Thrift => {}
+            // Lost's price and Ready's build time are worked out with the rest (`solved_at`).
+            Trait::Thrift | Trait::Climb | Trait::Rapid { .. } => {}
+            Trait::Detect => given = Some(Ability::Detection { name: word(), research: None }),
+            Trait::Veil { again } => given = Some(Ability::Invisibility { name: word(), mana_cost: 0.0, duration: None, cooldown: again, research: None }),
+            Trait::Sight { add } => sight += add,
         }
         let mut movement = vec![if c.flies { Movement::Fly } else { Movement::Walk }];
-        if c.climbs_from.is_some_and(|from| card.rarity >= from) {
+        if p.gives == Trait::Climb || c.climbs_from.is_some_and(|from| card.rarity >= from) {
             movement.push(Movement::Climb);
         }
-        let abilities: Vec<Ability> = c.abilities.iter().take(tier.abilities).cloned().collect();
+        let abilities: Vec<Ability> = c.abilities.iter().take(tier.abilities).cloned().chain(given).collect();
         let spends = abilities.iter().any(|a| a.mana_cost() > 0.0 || matches!(a, Ability::Heal { .. }));
         Unit {
             id: card.id(),
@@ -483,7 +517,7 @@ impl Cards {
             defenses,
             speed: speed.max(MIN_SPEED),
             movement,
-            sight: c.sight,
+            sight,
             sprite: c.sprite.clone(),
             supply,
             supply_provided: 0.0,
@@ -525,12 +559,22 @@ impl Cards {
     fn solved_at(&self, card: &Card, l: &Levers, reference: Option<f64>) -> Result<Solved, String> {
         let c = self.creature(&card.creature).ok_or_else(|| format!("no creature {}", card.creature))?;
         let p = self.palette(&card.palette).ok_or_else(|| format!("no palette {}", card.palette))?;
+        if !self.goes(c, p, card.rarity) {
+            return Err(format!("{} doesn't come {}", self.name(card), card.rarity.word()));
+        }
         let (target, depth) = (self.tier(card.rarity).points, self.depth(card.rarity));
         let name = self.name(card);
         // The palette's lean on health and damage, before they're scaled together.
         let (lean_h, lean_d) = ((1.0 + self.tilt.health).powf(p.tilt.health), (1.0 + self.tilt.damage).powf(p.tilt.damage));
         let grown = |k: f64| reference.map_or(1.0, |r| k / r);
-        let at = |k: f64, supply: f64, cost: Cost| self.shaped(card, (c, p), c.tough * k * lean_h, k * lean_d, grown(k), supply, cost);
+        // Its build time: its rarity's, or a Ready card's share of it, a second more each time
+        // the points rules want longer for a unit so strong.
+        let time = Cell::new(match p.gives {
+            Trait::Rapid { percent } => (self.tier(card.rarity).build_time * percent / 100.0).ceil(),
+            _ => self.tier(card.rarity).build_time,
+        });
+        let shaped = |health: f64, dps: f64, g: f64, supply: f64, cost: Cost| Unit { build_time: time.get(), ..self.shaped(card, (c, p), health, dps, g, supply, cost) };
+        let at = |k: f64, supply: f64, cost: Cost| shaped(c.tough * k * lean_h, k * lean_d, grown(k), supply, cost);
         let free = Cost::default();
         let mut supply = c.size as f64;
         // What it costs, against the lowest price: a Lost card the lowest, every other
@@ -573,8 +617,8 @@ impl Cards {
             // Whole health, and the damage that brings it to the points exactly (to the
             // thousandth, as fine as the game counts damage).
             let (health, g) = ((c.tough * k * lean_h).round().max(1.0), grown(k));
-            let dps = solve(1e-3, MOST, target, |d| price(l, &self.shaped(card, (c, p), health, d, g, supply, cost), depth).points).map_err(|e| format!("{name}: {e}"))?;
-            let mut u = self.shaped(card, (c, p), health, dps, g, supply, cost);
+            let dps = solve(1e-3, MOST, target, |d| price(l, &shaped(health, d, g, supply, cost), depth).points).map_err(|e| format!("{name}: {e}"))?;
+            let mut u = shaped(health, dps, g, supply, cost);
             u.health_regen = round_to(u.health_regen, 3);
             for a in &mut u.attacks {
                 a.damage = round_to(a.damage, 3);
@@ -587,6 +631,11 @@ impl Cards {
             let made = price(l, &u, depth);
             if made.discount.min_supply.is_some_and(|s| s > supply + 1e-9) {
                 (supply, held) = (supply + 0.5, None);
+                continue;
+            }
+            if matches!(p.gives, Trait::Rapid { .. }) && made.discount.min_time > time.get() + 1e-9 {
+                time.set(time.get() + 1.0);
+                held = None;
                 continue;
             }
             if made.flags.iter().any(|f| matches!(f, Flag::Matter { .. })) {
@@ -614,6 +663,9 @@ impl Cards {
             }
             let c = &self.creatures[rng.below(self.creatures.len() as u64) as usize];
             let p = &self.palettes[rng.below(self.palettes.len() as u64) as usize];
+            if !self.goes(c, p, rarity) {
+                continue;
+            }
             let card = Card::new(&c.sprite, &p.id, rarity);
             if !taken.contains(&card) && !out.iter().any(|o| o.creature == card.creature) {
                 out.push(card);
@@ -708,7 +760,9 @@ mod tests {
     #[test]
     fn every_card_of_a_rarity_comes_to_that_raritys_points_and_breaks_no_rule() {
         let all = cards().all();
-        assert_eq!(all.len(), 3 * cards().creatures.len() * cards().palettes.len());
+        let cs = cards();
+        let pairs = cs.creatures.iter().flat_map(|c| cs.palettes.iter().map(move |p| (c, p)));
+        assert_eq!(all.len(), pairs.map(|(c, p)| Rarity::ALL.iter().filter(|r| cs.goes(c, p, **r)).count()).sum::<usize>());
         for card in &all {
             let (u, p) = priced(card);
             let want = cards().tier(card.rarity).points;
@@ -728,18 +782,29 @@ mod tests {
     }
 
     /// Henry: "if build time stays in the developer layer it will need to be always the same
-    /// per-rarity. sight can be the same per-sprite."
+    /// per-rarity. sight can be the same per-sprite." But for the palettes whose trait is one
+    /// of the two: Ready trains in half the time, or the least whole seconds the points rules
+    /// allow a unit so strong, and Keen sees farther.
     #[test]
     fn build_time_goes_by_rarity_and_sight_by_creature() {
         for card in &cards().all() {
-            let u = cards().unit(card).unwrap();
-            assert_eq!(u.build_time, cards().tier(card.rarity).build_time, "{}", u.name);
-            assert_eq!(u.sight, cards().creature(&card.creature).unwrap().sight, "{}", u.name);
+            let (u, p) = priced(card);
+            let (time, sight) = (cards().tier(card.rarity).build_time, cards().creature(&card.creature).unwrap().sight);
+            let gives = &cards().palette(&card.palette).unwrap().gives;
+            if let Trait::Rapid { percent } = gives {
+                let half = (time * percent / 100.0).ceil();
+                assert!(u.build_time < time && u.build_time >= half, "{}: {} s", u.name, u.build_time);
+                assert!(u.build_time == half || u.build_time - 1.0 < p.discount.min_time + 0.5, "{}: {} s, where {:.1} would do", u.name, u.build_time, p.discount.min_time);
+            } else {
+                assert_eq!(u.build_time, time, "{}", u.name);
+            }
+            let add = if let Trait::Sight { add } = gives { *add } else { 0.0 };
+            assert_eq!(u.sight, sight + add, "{}", u.name);
         }
     }
 
     /// Henry: "maybe uncommons get an ability based on the sprite and rares get a better
-    /// ability or two abilities based on the sprite."
+    /// ability or two abilities based on the sprite." One a palette gives comes on top.
     #[test]
     fn a_common_has_no_ability_an_uncommon_one_and_a_rare_two() {
         for card in &cards().all() {
@@ -749,7 +814,8 @@ mod tests {
                 Rarity::Uncommon => 1,
                 Rarity::Rare => 2,
             };
-            assert_eq!(u.abilities.len(), want, "{}", u.name);
+            let given = matches!(cards().palette(&card.palette).unwrap().gives, Trait::Detect | Trait::Veil { .. }) as usize;
+            assert_eq!(u.abilities.len(), want + given, "{}", u.name);
             assert_eq!(u.mana.is_some(), u.abilities.iter().any(|a| a.mana_cost() > 0.0 || matches!(a, Ability::Heal { .. })), "{}", u.name);
         }
     }
@@ -762,7 +828,7 @@ mod tests {
         for c in &cards().creatures {
             for r in Rarity::ALL {
                 let wild = cards().unit(&Card::new(&c.sprite, "wild", r)).unwrap();
-                for p in cards().palettes.iter().filter(|p| p.id != "wild" && p.tilt == Tilt::default()) {
+                for p in cards().palettes.iter().filter(|p| p.id != "wild" && p.tilt == Tilt::default() && cards().goes(c, p, r)) {
                     let u = cards().unit(&Card::new(&c.sprite, &p.id, r)).unwrap();
                     assert!(u.health <= wild.health && u.attacks[0].damage <= wild.attacks[0].damage + 0.01, "{} against {}", u.name, wild.name);
                 }
@@ -781,7 +847,7 @@ mod tests {
         for c in &cs.creatures {
             for r in Rarity::ALL {
                 let wild = cs.unit(&Card::new(&c.sprite, "wild", r)).unwrap();
-                for p in cs.palettes.iter().filter(|p| p.tilt != Tilt::default()) {
+                for p in cs.palettes.iter().filter(|p| p.tilt != Tilt::default() && cs.goes(c, p, r)) {
                     let (t, u) = (p.tilt, cs.unit(&Card::new(&c.sprite, &p.id, r)).unwrap());
                     let lean = t.health - t.damage;
                     if lean != 0.0 {
@@ -851,7 +917,7 @@ mod tests {
     #[test]
     fn the_creatures_are_drawn_and_the_palettes_skins_exist() {
         // The client's `colors::SKINS`, then the ones only the cards use (`colors::CARD_SKINS`).
-        const SKINS: [&str; 11] = ["natural", "pale", "dark", "chitin", "steel", "gold", "jade", "crimson", "peat", "ash", "amber"];
+        const SKINS: [&str; 16] = ["natural", "pale", "dark", "chitin", "steel", "gold", "jade", "crimson", "peat", "ash", "amber", "azure", "ink", "violet", "rose", "teal"];
         for c in &cards().creatures {
             let form = crate::art::find(&c.sprite, c.flies).unwrap_or_else(|| panic!("{} isn't drawn", c.sprite));
             assert_eq!(form.name, c.sprite);
@@ -982,7 +1048,7 @@ mod tests {
         let bare = Palette { gives: Trait::None, ..palette.clone() };
         let mut given: Vec<f64> = Vec::new();
         for c in &cs.creatures {
-            for r in Rarity::ALL {
+            for r in Rarity::ALL.into_iter().filter(|r| cs.goes(c, palette, *r)) {
                 let depth = cs.depth(r);
                 let wild = cs.unit(&Card::new(&c.sprite, "wild", r)).unwrap_or_else(|e| panic!("{e}"));
                 let card = Card::new(&c.sprite, &palette.id, r);
@@ -993,6 +1059,34 @@ mod tests {
         }
         given.sort_by(f64::total_cmp);
         given[given.len() / 2]
+    }
+
+    /// Each adjective's share at each rarity, the least, middle and most of the creatures it
+    /// goes with, and the least build time the points rules allow those cards:
+    /// `cargo test -p autorts-sim cards::tests::shares -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn shares() {
+        let (cs, l) = (cards(), levers());
+        for p in cs.palettes.iter().filter(|p| p.gives != Trait::None) {
+            let bare = Palette { gives: Trait::None, ..p.clone() };
+            for r in Rarity::ALL {
+                let depth = cs.depth(r);
+                let (mut given, mut time) = (Vec::new(), 0.0f64);
+                for c in cs.creatures.iter().filter(|c| cs.goes(c, p, r)) {
+                    let wild = cs.unit(&Card::new(&c.sprite, "wild", r)).unwrap();
+                    let card = Card::new(&c.sprite, &p.id, r);
+                    let s = cs.solved(&card, l).unwrap_or_else(|e| panic!("{e}"));
+                    let body = cs.shaped(&card, (c, &bare), s.health, s.dps, s.g, s.supply, s.cost);
+                    given.push(100.0 * (1.0 - price(l, &body, depth).raw / price(l, &wild, depth).raw));
+                    time = time.max(price(l, &s.unit, depth).discount.min_time);
+                }
+                given.sort_by(f64::total_cmp);
+                if let (Some(lo), Some(hi)) = (given.first(), given.last()) {
+                    println!("{:<9} {:<8} {:>2} cards {lo:>5.1} {:>5.1} {hi:>5.1}%  least time {time:.1}", p.id, r.word(), given.len(), given[given.len() / 2]);
+                }
+            }
+        }
     }
 
     /// The share every adjective is tuned to (design/cards.md, "The algorithm", 3): "about
@@ -1009,11 +1103,22 @@ mod tests {
         let cs = cards();
         for p in cs.palettes.iter().filter(|p| p.gives != Trait::None) {
             let s = share(cs, p);
-            if p.gives == Trait::Thrift {
-                assert!((0.10..=SHARE + 0.025).contains(&s), "{}: {:.1}%", p.id, s * 100.0);
-            } else {
-                assert!((s - SHARE).abs() <= 0.025, "{}: {:.1}%", p.id, s * 100.0);
-            }
+            // What a trait with no number to tune comes to: it takes what it can.
+            let about = match p.gives {
+                Trait::Thrift => 0.10..=SHARE + 0.025,
+                // Half the build time, or as little as the rules allow a rare.
+                Trait::Rapid { .. } => 0.08..=0.125,
+                // Climbing is a tenth more of what it fights with, however strong.
+                Trait::Climb => 0.07..=0.10,
+                // Seeing the invisible is 25 points at any size: 20% of an uncommon card and
+                // 12% of a rare (34% of a common, which it doesn't come in).
+                Trait::Detect => 0.10..=0.21,
+                // Invisible until it attacks is a quarter of what it fights with, more than an
+                // adjective's share. *Claude's draft*, for Henry to decide.
+                Trait::Veil { .. } => 0.19..=0.23,
+                _ => SHARE - 0.025..=SHARE + 0.025,
+            };
+            assert!(about.contains(&s), "{}: {:.1}%", p.id, s * 100.0);
         }
     }
 
@@ -1033,6 +1138,7 @@ mod tests {
             Trait::Shift { melee, ranged, special } if ranged > 0.0 => Trait::Shift { melee, ranged: x, special },
             Trait::Speed { .. } => Trait::Speed { percent: x },
             Trait::Regen { .. } => Trait::Regen { percent: x },
+            Trait::Sight { .. } => Trait::Sight { add: x },
             t => t,
         };
         // Lost's share is its price's: it takes `SHARE` when every other card costs this much
@@ -1047,7 +1153,7 @@ mod tests {
             }
             println!("{}: {:.1}% now, its price; above_lowest {:.3} for {:.0}%", p.id, share(cs, p) * 100.0, lo, SHARE * 100.0);
         }
-        for p in cs.palettes.iter().filter(|p| ![Trait::None, Trait::Thrift].contains(&p.gives)) {
+        for p in cs.palettes.iter().filter(|p| !matches!(p.gives, Trait::None | Trait::Thrift | Trait::Detect | Trait::Climb | Trait::Veil { .. } | Trait::Rapid { .. })) {
             let most = match p.gives {
                 Trait::Splash { .. } => 2.0,
                 Trait::Poison { .. } => 2.0,

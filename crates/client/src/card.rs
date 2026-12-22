@@ -79,6 +79,16 @@ pub(crate) const GEM: Art = &["..###..", ".#o###.", "#o####+", ".####+.", "..##+
 pub(crate) const FLAME: Art = &[".....#.....", "....##.....", "....###....", "...####.#..", "..#####.##.", ".###o#####.", ".##ooo####.", "###ooo#####", ".##ooo####.", ".###o####..", "...#####..."];
 pub(crate) const DROP: Art = &[".....#.....", ".....#.....", "....###....", "....###....", "...#####...", "..#######..", ".##o######.", ".#o#######.", ".#o#######.", "..#######..", "...#####..."];
 pub(crate) const FLAKE: Art = &[".....#.....", "..#.###.#..", "...#.#.#...", ".#..###..#.", "..#.#o#.#..", "####ooo####", "..#.#o#.#..", ".#..###..#.", "...#.#.#...", "..#.###.#..", ".....#....."];
+/// A magnifying glass: Watchful's.
+pub(crate) const LENS: Art = &["..#####....", ".#ooooo#...", "#oo++ooo#..", "#o+ooooo#..", "#o+ooooo#..", "#ooooooo#..", "#ooooooo#..", ".#ooooo#...", "..########.", ".......####", "........##."];
+/// A hood with two eyes in it: Veiled's. All in its one colour, which has to read on parchment and on the dark.
+pub(crate) const HOOD: Art = &["...#####...", "..#######..", ".##.....##.", ".#.......#.", ".#.##.##.#.", ".#.......#.", ".##.....##.", "..##...##..", ".####.####.", "###########", "###########"];
+/// A stopwatch: Ready's.
+pub(crate) const STOPWATCH: Art = &["....###....", ".....#...#.", "...#####.#.", "..#ooooo#..", ".#oo+oooo#.", ".#oo+oooo#.", ".#oo+++oo#.", ".#ooooooo#.", ".#ooooooo#.", "..#ooooo#..", "...#####..."];
+/// An arrow up beside a ledge, `CLIMB` larger: Nimble's.
+pub(crate) const LEDGE: Art = &["..#........", ".###.......", "#.#.#......", "..#........", "..#...ooooo", "..#...#####", "..#...#####", "......#####", "ooooooo####", "###########", "###########"];
+/// Binoculars: Keen's.
+pub(crate) const BINOCULARS: Art = &["...........", "..##...##..", ".####.####.", ".#########.", "###########", "#ooo###ooo#", "#+oo#.#+oo#", "#ooo#.#ooo#", "#####.#####", ".###...###.", "..........."];
 /// A turtle's shell from the side, a dome of scutes on its rim: Shelled's.
 pub(crate) const SHELL: Art = &["...........", "...#####...", "..#o+o+o#..", ".#oo+o+oo#.", ".#o+ooo+o#.", "#oo+ooo+oo#", "#o+ooooo+o#", "###########", "#ooooooooo#", ".#########.", "..........."];
 pub(crate) const PLATE: Art = &["###########", "#ooo#######", "#o#########", "#o###+#####", "####+++####", "###+++++###", ".###+++###.", ".####+####.", "..#######..", "...#####...", ".....#....."];
@@ -132,6 +142,11 @@ pub(crate) fn trait_symbol(t: &Trait) -> Art {
         Trait::Speed { .. } => FEATHER,
         Trait::Regen { .. } => LEAF,
         Trait::Thrift => CRYSTAL,
+        Trait::Detect => LENS,
+        Trait::Veil { .. } => HOOD,
+        Trait::Rapid { .. } => STOPWATCH,
+        Trait::Climb => LEDGE,
+        Trait::Sight { .. } => BINOCULARS,
     }
 }
 
@@ -215,19 +230,22 @@ fn set_word(sprite: &str, flies: bool) -> String {
     set.trim_end_matches('s').to_uppercase()
 }
 
-/// A trait's word and its number.
-pub(crate) fn trait_line(p: &cards::Palette) -> Option<String> {
+/// A trait's word and its number, on a card's unit if there is one.
+pub(crate) fn trait_line(p: &cards::Palette, unit: Option<&Unit>) -> Option<String> {
     let label = p.label.as_deref()?.to_uppercase();
-    Some(match trait_number(p) {
+    Some(match trait_number(p, unit) {
         Some(n) => format!("{label} {n}"),
         None => label,
     })
 }
 
 /// A trait's number, without its word; none for a trait that has only its word.
-pub(crate) fn trait_number(p: &cards::Palette) -> Option<String> {
+pub(crate) fn trait_number(p: &cards::Palette, unit: Option<&Unit>) -> Option<String> {
     Some(match p.gives {
-        Trait::None | Trait::Thrift => return None,
+        Trait::None | Trait::Thrift | Trait::Detect | Trait::Veil { .. } | Trait::Climb => return None,
+        // The seconds its unit trains in, or how much less than its rarity's time.
+        Trait::Rapid { percent } => unit.map_or(format!("-{}%", short(100.0 - percent)), |u| format!("{}S", short(u.build_time))),
+        Trait::Sight { add } => format!("+{}", short(add)),
         Trait::Splash { radius } => short(radius),
         Trait::Poison { share } => format!("+{}%", short(share * 100.0)),
         Trait::Slow { move_percent, .. } => format!("-{}%", short(move_percent)),
@@ -333,10 +351,11 @@ pub fn face<'a>(card: &Card, unit: &'a Unit) -> Option<Face<'a>> {
     let (p, c) = (all.palette(&card.palette)?, all.creature(&card.creature)?);
     let frame = frame_colours(p);
     let mut rows: Vec<(Art, [Index; 3], String)> = Vec::new();
-    if let Some(line) = trait_line(p) {
+    if let Some(line) = trait_line(p, Some(unit)) {
         rows.push((trait_symbol(&p.gives), [frame.1, INK, frame.0], line));
     }
-    for a in &unit.abilities {
+    // The creature's own abilities (one its palette gives is the trait's line).
+    for a in unit.abilities.iter().take(all.tier(card.rarity).abilities) {
         rows.push((ability_symbol(a), [INK, PARCHMENT_SHADE, PARCHMENT], a.name().to_uppercase()));
     }
     Some(Face {

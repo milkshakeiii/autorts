@@ -106,6 +106,28 @@ fn invisibility_is_noticed_when_it_is_seen() {
     assert!(intel.seen_invisible, "a Wraith can cloak whenever it likes");
 }
 
+/// A Veiled card's unit hides whenever nothing is in its reach, at home with no enemy about
+/// too, as its card says: hiding costs it nothing and lasts until it attacks.
+#[test]
+fn a_veiled_unit_hides_at_home() {
+    use autorts_sim::cards::{Card, Deck, Rarity, faction};
+    use autorts_sim::fights::place;
+    let mut deck = Deck::drafted(2);
+    let card = Card::new("raptor", "veiled", Rarity::Uncommon);
+    let at = deck.cards.iter().position(|c| c.rarity == Rarity::Uncommon).unwrap();
+    deck.cards[at] = card.clone();
+    let mut setup = crate::matches::Setup::new([0, 0], ["v4", "v4"], 1, 5);
+    let team = faction(&deck).unwrap().to_toml();
+    setup.custom = [Some(team.clone()), Some(team)];
+    let (mut g, mut bots) = setup.start().unwrap();
+    let home = g.building_center(g.buildings.iter().find(|b| b.owner == 1).unwrap()).tile();
+    let id = place(&mut g, 1, &card.id(), 1, (home.0 + 5, home.1 + 5))[0];
+    for _ in 0..3 * autorts_sim::world::TICKS_PER_SECOND {
+        crate::matches::step(&mut g, &mut bots);
+    }
+    assert!(g.invisible(id));
+}
+
 /// A player's units are run as the newest bot's are, scouting included
 /// (Henry, 2026-12-12: "the player should always get the best unit micro,
 /// including scouting and harassing and so forth"): with no fighters yet, one

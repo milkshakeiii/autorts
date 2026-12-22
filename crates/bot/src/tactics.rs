@@ -3150,6 +3150,12 @@ impl Tactics {
         g.cast(id, &name, CastTarget::Myself).is_ok()
     }
 
+    /// Whether a kind can be invisible for nothing, with no research, until it attacks: a
+    /// Veiled card's (design/cards.md, P5).
+    fn veils(g: &Game, kind: usize) -> bool {
+        g.combat_kinds[kind].abilities.iter().any(|a| a.research.is_none() && matches!(a.rules, AbilityRules::Invisibility { mana: 0, ticks: None }))
+    }
+
     // ---- Four times a second ----
 
     /// Target choice, stepping back, and abilities, for every unit near an enemy.
@@ -3221,6 +3227,12 @@ impl Tactics {
             // (From level 4: nor one casting, which does nothing else till it's cast.)
             if f.morph.is_some() || f.locked > 0 || matches!(f.order, Order::Cast { .. }) || (self.level >= 4 && f.casting.is_some()) {
                 continue;
+            }
+            // A unit that hides for nothing until it attacks is hidden whenever no enemy is in
+            // its reach: at home, marching, scouting and raiding, as its card says. (The rest
+            // hide just before a fight and in flight, below, when it costs them something.)
+            if Self::veils(g, m.kind) && near.within(m.pos, info.range + m.radius + T).is_empty() {
+                self.hide(g, m.id);
             }
             if (info.worker && !self.fighting_workers.contains(&m.id)) || self.scouts.contains_key(&m.id) {
                 continue;

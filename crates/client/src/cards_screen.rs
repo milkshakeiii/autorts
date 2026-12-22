@@ -85,33 +85,37 @@ impl CardTable {
             Some(ids) => ids.iter().filter_map(|id| all.palette(id)).collect(),
             None => all.palettes.iter().collect(),
         };
-        let n = shown.len().max(1) as i32;
-        let col = W / n;
-        // A small, a middling, a flying and a big creature.
+        // A small, a middling, a flying and a big creature; two of them where the palettes take
+        // two rows, eight a row.
         const SHOWN: [(&str, bool, i32); 4] = [("toad", false, 2), ("raptor", false, 2), ("treefrog_air", true, 2), ("beetle2", false, 1)];
+        let rows = if shown.len() > 10 { shown.len().div_ceil(8) } else { 1 };
+        let (n, high) = (shown.len().div_ceil(rows).max(1), H / rows as i32);
+        let creatures = &SHOWN[if rows > 1 { 1..3 } else { 0..4 }];
+        let col = W / n as i32;
         for (k, p) in shown.into_iter().enumerate() {
-            let x = k as i32 * col;
+            let (x, top) = ((k % n) as i32 * col, (k / n) as i32 * high);
             let mid = x + col / 2;
             let (main, shade) = colors::skin_entries(p.skin.as_deref());
             let name = p.name.to_uppercase();
-            text_scaled(fb, mid - text_width(&name), 16, &name, palette::WHITE, 2);
+            text_scaled(fb, mid - text_width(&name), top + 16, &name, palette::WHITE, 2);
             // Its two colours: main colour 1 and 2.
             let second = colors::skin_entries(p.skin2.as_deref()).0;
-            fb.fill_rect(mid - 26, 40, 24, 12, main);
-            fb.fill_rect(mid + 2, 40, 24, 12, if p.skin2.is_some() { second } else { main });
-            fb.rect_outline(mid - 26, 40, 24, 12, shade);
-            fb.rect_outline(mid + 2, 40, 24, 12, shade);
+            fb.fill_rect(mid - 26, top + 40, 24, 12, main);
+            fb.fill_rect(mid + 2, top + 40, 24, 12, if p.skin2.is_some() { second } else { main });
+            fb.rect_outline(mid - 26, top + 40, 24, 12, shade);
+            fb.rect_outline(mid + 2, top + 40, 24, 12, shade);
             // Its trait, or where that's wider than its column, the number alone.
-            let fits = |l: &String| 15 + card::marked_text(None, 0, 0, l, palette::WHITE, [palette::TEXT_DIM, card::INK]) <= col - 4;
-            if let Some(line) = card::trait_line(p).filter(fits).or_else(|| card::trait_number(p)) {
-                let w = 15 + card::marked_text(None, 0, 0, &line, palette::WHITE, [palette::TEXT_DIM, card::INK]);
-                card::symbol(fb, mid - w / 2, 62, card::trait_symbol(&p.gives), [card::over_colour(p, (main, shade)), shade, palette::WHITE]);
-                card::marked_text(Some(fb), mid - w / 2 + 15, 64, &line, palette::WHITE, [palette::TEXT_DIM, card::INK]);
+            let width = |l: &str| 15 + card::marked_text(None, 0, 0, l, palette::WHITE, [palette::TEXT_DIM, card::INK]);
+            if let Some(line) = card::trait_line(p, None).filter(|l| width(l) <= col - 4).or_else(|| card::trait_number(p, None)) {
+                let w = width(&line);
+                card::symbol(fb, mid - w / 2, top + 62, card::trait_symbol(&p.gives), [card::over_colour(p, (main, shade)), shade, palette::WHITE]);
+                card::marked_text(Some(fb), mid - w / 2 + 15, top + 64, &line, palette::WHITE, [palette::TEXT_DIM, card::INK]);
             }
             let table = unit_art::skin_table(colors::skin_rgb(p.skin.as_deref()), colors::skin_rgb(p.skin2.as_deref()));
-            for (row, (sprite, flies, scale)) in SHOWN.iter().enumerate() {
+            for (row, (sprite, flies, scale)) in creatures.iter().enumerate() {
                 if let Some(f) = card::portrait(sprite, *flies) {
-                    card::blit(fb, f, &table, (mid, 140 + row as i32 * 110), *scale, (x, 80, x + col, H));
+                    let at = if rows > 1 { 122 + row as i32 * 92 } else { 140 + row as i32 * 110 };
+                    card::blit(fb, f, &table, (mid, top + at), *scale, (x, top + 80, x + col, top + high));
                 }
             }
         }

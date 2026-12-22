@@ -201,6 +201,52 @@ label = "Shell"
 gives = { kind = "shift", melee = 0, ranged = 40, special = -10 }
 tilt = { defenses = 1, speed = -1 }
 
+[[palette]]
+id = "watchful"
+name = "Watchful"
+skin = "azure"
+skin2 = "gold"
+label = "Detects"
+from = "uncommon"
+gives = { kind = "detect" }
+tilt = { range = 1, damage = -1 }
+
+[[palette]]
+id = "veiled"
+name = "Veiled"
+skin = "ink"
+skin2 = "violet"
+label = "Invisible"
+from = "uncommon"
+gives = { kind = "veil", again = 10 }
+tilt = { damage = 1, health = -1 }
+
+[[palette]]
+id = "ready"
+name = "Ready"
+skin = "rose"
+skin2 = "pale"
+label = "Rapid Deployment"
+gives = { kind = "rapid", percent = 50 }
+
+[[palette]]
+id = "nimble"
+name = "Nimble"
+skin = "violet"
+skin2 = "natural"
+label = "Climbs"
+gives = { kind = "climb" }
+tilt = { speed = 1, defenses = -1 }
+
+[[palette]]
+id = "keen"
+name = "Keen"
+skin = "teal"
+skin2 = "pale"
+label = "Far Vision"
+gives = { kind = "sight", add = 4 }
+tilt = { range = 1, damage = -1 }
+
 # ---- Creatures ----
 # `sprite` is the form it's drawn as. `size` is its sprite's, in tiles, and the
 # supply it takes. `tough` is its health for each point of damage a second.
@@ -388,6 +434,7 @@ abilities = [
 sprite = "robot2_buggy"
 name = "Buggy"
 size = 2
+earthbound = true
 speed = 5.0
 sight = 9
 tough = 5

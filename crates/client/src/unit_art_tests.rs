@@ -59,13 +59,14 @@ fn skins_are_drawn_near_their_own_shades() {
     assert!(c.skins.len() >= 60, "{}", c.skins.len());
     let sets = SpriteSet::shared().skin_sets();
     assert_eq!(sets.iter().copied().max(), Some(4), "beetles, dinosaurs, amphibians and robots");
+    let (mut far, mut worst) = (Vec::new(), 0.0f32);
     for part in [Part::Main, Part::Second] {
         let all = part_counts(part);
         let top = all.iter().map(|s| s.2).fold(1.0, f32::max);
         for k in 1..=4 {
             let shades: Vec<_> = all.iter().filter(|s| sets[s.0] == k).collect();
             assert!(shades.len() >= 5, "{part:?} set {k}: {}", shades.len());
-            let choices = std::iter::once(None).chain(colors::SKINS.iter().chain(&colors::CARD_SKINS).map(|(_, m, _)| Some(*m)));
+            let choices = std::iter::once(None).chain(colors::worn_on(part == Part::Main).map(Some));
             for skin in choices {
                 let (mut sum, mut total) = (0.0f32, 0.0f32);
                 let mut kept = BTreeSet::new();
@@ -77,11 +78,19 @@ fn skins_are_drawn_near_their_own_shades() {
                     kept.insert(got);
                 }
                 let mean = sum / total.max(1.0);
-                assert!(mean < 4.0, "{part:?} set {k} {skin:?}: off by {mean:.1} on average");
+                worst = worst.max(mean);
+                if skin.is_none() {
+                    println!("{part:?} set {k} as drawn: {mean:.2} off");
+                }
+                if mean >= 4.0 {
+                    far.push(format!("{part:?} set {k} {skin:?}: off by {mean:.1} on average"));
+                }
                 assert!(kept.len() * 5 >= shades.len() * 2, "{part:?} set {k} {skin:?} keeps {} of {} shades", kept.len(), shades.len());
             }
         }
     }
+    println!("the farthest skin is {worst:.2} off");
+    assert!(far.is_empty(), "{} entries: {far:#?}", c.skins.len());
 }
 
 /// A one-row atlas with a stripe, two skin colours and all six light levels.

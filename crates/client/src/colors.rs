@@ -61,11 +61,26 @@ pub const SKINS: [(&str, [u8; 3], [u8; 3]); 8] = [
 /// entry nearest it (`skin_entries`). Lost's, Henry's pick of four darker pairs on
 /// 2026-12-20 ("something darker", "Lost 3"); Shelled's amber, Claude's draft
 /// (P11), which he passed on 2026-12-21 ("Looks right").
-pub const CARD_SKINS: [(&str, [u8; 3], [u8; 3]); 3] = [
+pub const CARD_SKINS: [(&str, [u8; 3], [u8; 3]); 8] = [
     ("peat", [70, 54, 42], [44, 32, 24]),
     ("ash", [84, 84, 80], [54, 54, 50]),
     ("amber", [224, 124, 40], [156, 78, 20]),
+    ("azure", [64, 116, 204], [36, 70, 140]),
+    ("ink", [52, 54, 76], [30, 30, 46]),
+    ("violet", [128, 92, 200], [82, 56, 138]),
+    ("rose", [222, 122, 152], [158, 74, 102]),
+    ("teal", [44, 148, 156], [22, 96, 104]),
 ];
+
+/// Every skin a sprite's part can be worn in, but as drawn: the unit screen's eight on either
+/// part, and a card's only on the part a palette puts it on, its first colour on the main
+/// part or its second on the other.
+pub fn worn_on(main: bool) -> impl Iterator<Item = [u8; 3]> {
+    let cards = CARD_SKINS.iter().filter(move |(name, ..)| {
+        autorts_sim::cards::cards().palettes.iter().any(|p| if main { &p.skin } else { &p.skin2 }.as_deref() == Some(name))
+    });
+    SKINS.iter().chain(cards).map(|(_, c, _)| *c)
+}
 
 /// A chosen color shaded as a sprite's pixel was drawn: `t` is the pixel's luminance against
 /// its part's mean, `top` the part's lightest. At the mean, the color itself; darker below

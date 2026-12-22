@@ -440,29 +440,8 @@ impl Colours {
         let first_skin = glow.map_or(after_bands, |[_, second]| second + colors::GLOW_LEN).min(256);
         let counts = set.counts();
         let sets = set.skin_sets();
-        // What the skins' entries are built from: each skin's shades (and as drawn) in each
-        // part, weighted by how much the atlas uses each, every skin, part and skin set weighing
-        // the same (the dinosaurs' few pictures as much as the beetles' many), but for the
-        // colours as drawn, which weigh half as much again: every unit in an ordinary match
-        // wears them. With Shelled's amber the as-drawn amphibians came out 4.1 off at even
-        // weights; at half as much again the worst of any skin is 3.4.
-        let mut cands: Vec<([u8; 3], f32)> = Vec::new();
-        let choices = std::iter::once(None).chain(colors::SKINS.iter().chain(&colors::CARD_SKINS).map(|(_, main, _)| Some(*main)));
-        for choice in choices {
-            for r in set.regions.iter().filter(|r| r.part != Part::Team) {
-                let top = r.shades.iter().copied().fold(1.0, f32::max);
-                let entries = || (r.first as usize..r.first as usize + r.shades.len()).zip(&r.shades);
-                for k in 1..=sets.iter().copied().max().unwrap_or(0) {
-                    let total: f32 = entries().filter(|(i, _)| sets[*i] == k).map(|(i, _)| counts[i] as f32).sum::<f32>().max(1.0);
-                    for (i, &t) in entries().filter(|(i, _)| sets[*i] == k) {
-                        let c = choice.map_or(atlas[i], |c| colors::shade(c, t, top));
-                        let weight = if choice.is_none() { 1.5 } else { 1.0 };
-                        cands.push((c, weight * counts[i] as f32 / total));
-                    }
-                }
-            }
-        }
-        let skins = kmeans(&cands, 256 - first_skin);
+        // The entries that are always there to match a shade to: the game's own, but those a
+        // match colours by side, and the art's kept colours.
         let mut choices: Vec<(Index, [f32; 3])> = Vec::new();
         for (i, c) in atlas.iter().enumerate().take(band) {
             let varies = (palette::PLAYER_BAND as usize..palette::PLAYER_BAND as usize + 8).contains(&i)
@@ -472,6 +451,23 @@ impl Colours {
                 choices.push((i as Index, lab(*c)));
             }
         }
+        // What the skins' entries are built from: each part of each skin set, as drawn and in
+        // each skin worn on it, a group of shades weighted by how much the atlas uses each,
+        // every group weighing the same (the dinosaurs' few pictures as much as the beetles'
+        // many).
+        let mut groups: Vec<Vec<([u8; 3], f32)>> = Vec::new();
+        for r in set.regions.iter().filter(|r| r.part != Part::Team) {
+            let top = r.shades.iter().copied().fold(1.0, f32::max);
+            let entries = || (r.first as usize..r.first as usize + r.shades.len()).zip(&r.shades);
+            for choice in std::iter::once(None).chain(colors::worn_on(r.part == Part::Main).map(Some)) {
+                for k in 1..=sets.iter().copied().max().unwrap_or(0) {
+                    let total: f32 = entries().filter(|(i, _)| sets[*i] == k).map(|(i, _)| counts[i] as f32).sum::<f32>().max(1.0);
+                    let group = entries().filter(|(i, _)| sets[*i] == k).map(|(i, &t)| (choice.map_or(atlas[i], |c| colors::shade(c, t, top)), counts[i] as f32 / total));
+                    groups.push(group.collect());
+                }
+            }
+        }
+        let skins = fitted(&groups, &choices.iter().map(|c| c.1).collect::<Vec<_>>(), 256 - first_skin);
         for (j, c) in skins.iter().enumerate() {
             choices.push(((first_skin + j) as Index, lab(*c)));
         }
@@ -511,35 +507,82 @@ impl Colours {
     }
 }
 
+/// How many times the skins' entries are fitted, the ones that came out worst weighing more
+/// each time.
+const FITS: usize = 60;
+
+/// `k` colours for the groups' shades (a skin on a part of a set, each), so that the group
+/// drawn farthest from its own shades is as near as can be: fitted over and over, each group
+/// weighing more by how far off it came out, and the best of the fits kept. One fit alone
+/// serves the most shades and leaves a group unlike the others far off: with fifteen palettes
+/// the dinosaurs' second colour as drawn came out 5.6 off (`skins_are_drawn_near_their_own_shades`
+/// asks for under 4). `kept` are the colours there already are to match to.
+fn fitted(groups: &[Vec<([u8; 3], f32)>], kept: &[[f32; 3]], k: usize) -> Vec<[u8; 3]> {
+    let labs: Vec<Vec<([f32; 3], f32)>> = groups.iter().map(|g| g.iter().map(|(c, w)| (lab(*c), *w)).collect()).collect();
+    let mut weights = vec![1.0f32; groups.len()];
+    let mut best: (f32, Vec<[u8; 3]>) = (f32::MAX, Vec::new());
+    for _ in 0..FITS {
+        let cands: Vec<([u8; 3], f32)> = groups.iter().zip(&weights).flat_map(|(g, w)| g.iter().map(move |(c, n)| (*c, n * w))).collect();
+        let skins = kmeans(&cands, k, kept);
+        let all: Vec<[f32; 3]> = kept.iter().copied().chain(skins.iter().map(|c| lab(*c))).collect();
+        let off: Vec<f32> = labs.iter().map(|g| g.iter().map(|(l, n)| n * all.iter().map(|a| d2(*a, *l)).fold(f32::MAX, f32::min).sqrt()).sum()).collect();
+        let worst = off.iter().copied().fold(0.0, f32::max);
+        let mean = off.iter().sum::<f32>() / off.len().max(1) as f32;
+        if worst < best.0 {
+            best = (worst, skins);
+        }
+        // A gentle step, so the fits settle instead of swinging between two groups.
+        for (w, o) in weights.iter_mut().zip(&off) {
+            *w *= (o / mean.max(1e-6)).max(0.25).powf(0.5);
+        }
+    }
+    best.1
+}
+
 /// Weighted k-means in Lab: `k` colours that the candidates' shades are near, weighted by how
 /// much each is used (as `art-tests/palette-nearest/nearest.py` built them for the comparison
 /// Henry saw). Seeded deterministically: the most used, then each time the candidate that
 /// weighs most for its distance from those chosen.
-fn kmeans(cands: &[([u8; 3], f32)], k: usize) -> Vec<[u8; 3]> {
+///
+/// `kept` are colours there already are, which stay where they are: a shade nearer one of them
+/// than any of the `k` is served by it, and pulls on none.
+fn kmeans(cands: &[([u8; 3], f32)], k: usize, kept: &[[f32; 3]]) -> Vec<[u8; 3]> {
     if k == 0 || cands.is_empty() {
         return Vec::new();
     }
     let labs: Vec<[f32; 3]> = cands.iter().map(|(c, _)| lab(*c)).collect();
     let w: Vec<f32> = cands.iter().map(|c| c.1).collect();
-    let first = (0..cands.len()).max_by(|&a, &b| w[a].total_cmp(&w[b])).unwrap();
-    let mut centers = vec![labs[first]];
-    let nearest = |centers: &[[f32; 3]], l: [f32; 3]| (0..centers.len()).min_by(|&a, &b| d2(centers[a], l).total_cmp(&d2(centers[b], l))).unwrap();
+    // How far each shade is from the nearest kept colour, squared.
+    let served: Vec<f32> = labs.iter().map(|&l| kept.iter().map(|&c| d2(c, l)).fold(f32::MAX, f32::min)).collect();
+    let mut away = served.clone();
+    let mut centers: Vec<[f32; 3]> = Vec::new();
     while centers.len() < k {
-        let score = |i: usize| w[i].max(1e-6) * centers.iter().map(|&c| d2(c, labs[i])).fold(f32::MAX, f32::min);
+        let score = |i: usize| w[i].max(1e-6) * away[i];
         let best = (0..cands.len()).max_by(|&a, &b| score(a).total_cmp(&score(b))).unwrap();
         if score(best) <= 0.0 {
             break;
         }
         centers.push(labs[best]);
+        for (a, &l) in away.iter_mut().zip(&labs) {
+            *a = a.min(d2(labs[best], l));
+        }
     }
-    let mut assign = vec![0; cands.len()];
+    // The centre each shade goes to, or none where a kept colour is nearer.
+    let mut assign: Vec<Option<usize>> = vec![None; cands.len()];
     for _ in 0..60 {
+        let mut moved = false;
         for (i, a) in assign.iter_mut().enumerate() {
-            *a = nearest(&centers, labs[i]);
+            let near = (0..centers.len()).map(|c| (c, d2(centers[c], labs[i]))).min_by(|a, b| a.1.total_cmp(&b.1));
+            let to = near.filter(|n| n.1 < served[i]).map(|n| n.0);
+            moved |= *a != to;
+            *a = to;
+        }
+        if !moved {
+            break;
         }
         for (c, center) in centers.iter_mut().enumerate() {
             let (mut sum, mut total) = ([0.0f32; 3], 0.0f32);
-            for i in (0..cands.len()).filter(|&i| assign[i] == c) {
+            for i in (0..cands.len()).filter(|&i| assign[i] == Some(c)) {
                 for (s, l) in sum.iter_mut().zip(labs[i]) {
                     *s += l * w[i];
                 }
@@ -555,7 +598,7 @@ fn kmeans(cands: &[([u8; 3], f32)], k: usize) -> Vec<[u8; 3]> {
     (0..centers.len())
         .map(|c| {
             let (mut sum, mut total) = ([0.0f32; 3], 0.0f32);
-            for i in (0..cands.len()).filter(|&i| assign[i] == c) {
+            for i in (0..cands.len()).filter(|&i| assign[i] == Some(c)) {
                 for (s, v) in sum.iter_mut().zip(cands[i].0) {
                     *s += v as f32 * w[i];
                 }
@@ -564,7 +607,8 @@ fn kmeans(cands: &[([u8; 3], f32)], k: usize) -> Vec<[u8; 3]> {
             if total > 0.0 {
                 sum.map(|s| (s / total).round().clamp(0.0, 255.0) as u8)
             } else {
-                cands[nearest(&labs, centers[c])].0
+                let near = (0..labs.len()).min_by(|&a, &b| d2(labs[a], centers[c]).total_cmp(&d2(labs[b], centers[c]))).unwrap();
+                cands[near].0
             }
         })
         .collect()

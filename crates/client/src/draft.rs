@@ -633,11 +633,11 @@ impl Draft {
         }
         left_word(fb, cy + 172, "TRAIT");
         from_left(fb, cy + 175, cx + 13);
-        // What each palette gives, under it: two columns of four.
+        // What each palette gives, under it: two columns, over the numbers' names.
         let half = all.palettes.len().div_ceil(2);
         for (k, p) in all.palettes.iter().enumerate() {
             let (col, row) = ((k / half) as i32, (k % half) as i32);
-            let (px, y) = (lx - 334 + col * 178, cy + 196 + row * 14);
+            let (px, y) = (lx - 334 + col * 170, cy + 194 + row * 12);
             let (main, shade) = card::frame_colours(p);
             fb.fill_rect(px, y, 10, 9, main);
             fb.rect_outline(px, y, 10, 9, shade);

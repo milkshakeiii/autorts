@@ -3112,6 +3112,9 @@ impl Tactics {
                     .units
                     .iter()
                     .filter(|u| u.owner == me && self.kinds[u.kind].detects && self.kinds[u.kind].mobile && !self.kinds[u.kind].fighter && !self.kinds[u.kind].worker)
+                    // (From level 5 the scouts have had their orders by now: one the player has
+                    // made a scout of stays one.)
+                    .filter(|u| !self.own5() || !self.is_scout(u.id))
                     .min_by_key(|u| u.pos.dist(anchor))
             {
                 followers.push(d.id);

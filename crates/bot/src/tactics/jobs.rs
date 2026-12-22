@@ -112,9 +112,10 @@ impl Tactics {
     }
 
     /// Who could do a job: fighters with none (for a scout anybody with none, workers as well)
-    /// that `fit` says would do, those who'd be there first by the way they'd have to walk. As many as it takes for what's needed, or as many
-    /// as the job may have. It may come to less than was asked for: whoever asks sees whether
-    /// it's enough, and then puts them on it (`put_on`).
+    /// that `fit` says would do, those who'd be there first by the way they'd have to walk. As
+    /// many as it takes for what's needed, or as many as the job may have. It may come to less
+    /// than was asked for: whoever asks sees whether it's enough, and then puts them on it
+    /// (`put_on`).
     ///
     /// Of two that would take as long it's the one that's first as this side reads the map.
     pub(super) fn who_could(&self, g: &Game, intel: &Intel, job: Job, need: &Need, fit: impl Fn(&Unit, &Fighter) -> bool) -> Vec<u32> {

@@ -192,9 +192,16 @@ impl Tactics {
             all.push(q);
         }
         // One that's gone out of sight is remembered a little while, unless all of it was seen
-        // to die.
-        let lapsed = old.into_iter().enumerate().filter(|(i, p)| !kept.contains(i) && tick < p.seen + LAPSES * TICKS_PER_SECOND as u64 && p.ids.iter().any(|id| intel.remembers(*id)));
-        all.extend(lapsed.map(|(_, p)| Party { strength: 0, behind: p.whole() - p.cost, ..p }));
+        // to die, or is with another party now. (Its guards would have stood by where it was
+        // for those few seconds, while others were sent at the one it had joined.)
+        let gone = |p: &Party| p.ids.iter().all(|id| !intel.remembers(*id) || all.iter().any(|q| q.ids.contains(id)));
+        let lapsed: Vec<Party> = old
+            .into_iter()
+            .enumerate()
+            .filter(|(i, p)| !kept.contains(i) && tick < p.seen + LAPSES * TICKS_PER_SECOND as u64 && !gone(p))
+            .map(|(_, p)| Party { strength: 0, behind: p.whole() - p.cost, ..p })
+            .collect();
+        all.extend(lapsed);
         self.parties.all = all;
         self.settle(g, intel, tick);
     }
@@ -304,6 +311,10 @@ impl Tactics {
     pub(super) fn send_guards(&mut self, g: &mut Game, intel: &Intel, tick: u64) {
         let strength = power(g, intel, &self.at_home(g));
         let small = |p: &Party| p.whole() * if p.guarded { STILL_SMALL } else { SMALL } <= strength;
+        // Whoever was on a party that isn't there any more can be asked for again: the one it's
+        // joined is likely the nearest to them.
+        let mut gone = self.jobs.those(|j| matches!(j, Job::Guard(no) if self.parties.get(no).is_none()));
+        self.take_off(&gone);
         // (With a real attack on, nobody's sent off after stragglers.)
         let big: i64 = self.parties.all.iter().filter(|p| !small(p)).map(|p| p.strength).sum();
         for i in 0..self.parties.all.len() {
@@ -342,9 +353,8 @@ impl Tactics {
                 self.send(g, &on, to, 2 * T);
             }
         }
-        // Whoever was on a party that's gone is the army's again.
-        let gone = self.jobs.those(|j| matches!(j, Job::Guard(no) if self.parties.get(no).is_none_or(|p| !p.guarded)));
-        self.take_off(&gone);
+        // Whoever's on no party now is the army's again.
+        gone.retain(|&id| self.jobs.of(id).is_none());
         // (An attack that's still near takes them along: waiting at home with the reserve they'd
         // be missing from it.)
         if self.mode == Mode::Attack {
@@ -540,5 +550,65 @@ mod tests {
             assert!(sent < 8, "{sent} guards one after another");
         }
         assert!(sent >= 1 && bots[0].tactics.as_ref().unwrap().parties.army.is_some());
+    }
+
+    /// Two parties that come together are one from that second: nobody stands by where the other
+    /// was. Its guards are the army's again, unless they're sent at the one it has joined.
+    #[test]
+    fn a_party_that_joins_another_is_no_party_of_its_own() {
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (marine, foe) = (kind(&g, "marine"), kind(&g, "firebat"));
+        let home = bots[0].intel.home;
+        for i in 0..40 {
+            g.spawn_unit(1, marine, Pos::new(home.x + (i % 10) * TILE, home.y + (i / 10) * TILE));
+        }
+        g.spawn_unit(2, foe, Pos::new(home.x - 8 * TILE, home.y));
+        let other = g.spawn_unit(2, foe, Pos::new(home.x + 8 * TILE, home.y));
+        settle_both(&mut g, &mut bots);
+        let parties = |bots: &[crate::Bot; 2]| bots[0].tactics.as_ref().unwrap().parties.all.clone();
+        assert!(parties(&bots).len() == 2 && parties(&bots).iter().all(|p| p.guarded), "{:?}", parties(&bots));
+        g.world.unit_mut(other).unwrap().pos = Pos::new(home.x - 8 * TILE, home.y + TILE);
+        g.world.tick += TICKS_PER_SECOND as u64;
+        settle_both(&mut g, &mut bots);
+        let all = parties(&bots);
+        assert!(all.len() == 1 && all[0].ids.len() == 2 && all[0].guarded, "{all:?}");
+        let t = bots[0].tactics.as_ref().unwrap();
+        assert_eq!(t.jobs.those(|j| matches!(j, Job::Guard(_))), t.jobs.on(Job::Guard(all[0].no)));
+    }
+
+    /// With the army away attacking, one of the enemy's that comes to look and leaves again
+    /// isn't followed home, by its guards or by the reserve.
+    #[test]
+    fn nobody_follows_a_scout_across_the_map() {
+        for foe in ["zergling", "scv"] {
+            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let (ours, foe) = (kind(&g, "vulture"), kind(&g, foe));
+            let homes = [bots[0].intel.home, bots[1].intel.home];
+            // (The army's off to one side of the way it leaves by, and meets nobody.)
+            let away = off(homes[0], homes[1], 40, 30);
+            let army: Vec<u32> = (0..20).map(|i| g.spawn_unit(1, ours, Pos::new(away.x + (i % 5) * TILE, away.y + (i / 5) * TILE))).collect();
+            let at_home: Vec<u32> = (0..4).map(|i| g.spawn_unit(1, ours, Pos::new(homes[0].x + i * TILE, homes[0].y + 6 * TILE))).collect();
+            let it = g.spawn_unit(2, foe, off(homes[0], homes[1], 9, 5));
+            bots[1].tactics = None;
+            let t = bots[0].tactics.as_mut().unwrap();
+            t.mode = Mode::Attack;
+            t.army = army.into_iter().collect();
+            let (mut guards, mut farthest, mut left) = (0, 0, 0);
+            for n in 0..30 * TICKS_PER_SECOND {
+                if n == 3 * TICKS_PER_SECOND {
+                    g.order_move_units(&[it], homes[1]);
+                }
+                // (They'd bring it down before long: it's made whole again each tick.)
+                let Some(u) = g.world.unit(it) else { break };
+                (left, g.fighters.get_mut(&it).unwrap().hp) = (u.pos.dist(homes[0]) / T, g.max_hp(u.kind));
+                crate::matches::step(&mut g, &mut bots);
+                let t = bots[0].tactics.as_ref().unwrap();
+                guards = guards.max(at_home.iter().filter(|&&id| t.guards_at(id).is_some()).count());
+                farthest = farthest.max(at_home.iter().filter(|id| !t.army.contains(id)).map(|&id| g.world.unit(id).unwrap().pos.dist(homes[0]) / T).max().unwrap_or(0));
+            }
+            assert!(guards > 0 && guards < 4, "{guards} guards");
+            assert!(left > 60, "it got away: {left} tiles");
+            assert!(farthest < 40, "one of ours followed it {farthest} tiles");
+        }
     }
 }

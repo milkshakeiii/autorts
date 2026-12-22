@@ -130,11 +130,15 @@ impl Tactics {
                 g.order_stop_units(&there);
             }
         }
-        // Nobody chases off across the map: a fighter that's got far from where the army is
-        // wanted, and isn't at a base either, is called back, and comes without stopping to
-        // fight.
-        let to = self.objective;
-        let (strayed, rest): (Vec<u32>, Vec<u32>) = fighters
+        self.send_or_recall(g, fighters, self.objective, close);
+    }
+
+    /// Sends those who wait at home somewhere (`send`). Nobody chases off across the map,
+    /// though: a fighter that's got far from where it's wanted, and isn't at a base either, is
+    /// called back, and comes without stopping to fight.
+    fn send_or_recall(&self, g: &mut Game, ids: &[u32], to: Pos, close: i64) {
+        let me = self.me;
+        let (strayed, rest): (Vec<u32>, Vec<u32>) = ids
             .iter()
             .copied()
             .partition(|&id| g.world.unit(id).is_some_and(|u| self.kinds[u.kind].mobile && u.pos.dist(to) > 14 * T && !g.buildings.iter().any(|b| b.owner == me && g.building_center(b).dist(u.pos) < 10 * T)));
@@ -193,11 +197,13 @@ impl Tactics {
             self.committed
         );
         self.send(g, army, self.objective, 2 * T);
-        // The reserve defends, or waits at the rally point until it's worth sending.
+        // The reserve defends, or waits at the rally point until it's worth sending. (Four of it
+        // followed one scout from home into the enemy's base, before they were called back as a
+        // gathered army is: 2026-12-22.)
         if let Some(t) = threat_at {
-            self.send(g, reserve, t, 2 * T);
+            self.send_or_recall(g, reserve, t, 2 * T);
         } else {
-            self.send(g, reserve, rally, 4 * T);
+            self.send_or_recall(g, reserve, rally, 4 * T);
             let rp = power(g, intel, reserve);
             let ap = power(g, intel, army);
             if rp > 0 && (rp * 4 >= ap || rp >= self.bar / 2) {

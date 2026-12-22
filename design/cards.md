@@ -465,7 +465,7 @@ Two rules hold for every setup:
 | **One path** | Today's: Den 100, Lair 150, Sanctum 200 and 50 | built |
 | **Two paths** | Two of each building, side by side, each path with three commons, two uncommons and a rare: Den 50, Lair 60, Sanctum 100 and 20. Each half of the draft fills one path. In the match, which one to climb first is the choice | built |
 | **One hall** | The Hall trains every card. A small Den 75, Lair 100 and Sanctum 150 and 50 only open them up. More army at once means more Halls, which cost 125 here, not 96 | built |
-| **Workshops** | One path, with a place inside each building for a research card: five commons, three uncommons and a rare to train, and a research of each rarity | R |
+| **Workshops** | One path, with a Workshop beside it for three research cards (a place inside each building until the draft of the research cards, "R" below): five commons, three uncommons and a rare to train, and a research of each rarity | R |
 | **Changers** | Two uncommons and both rares are forms: they hang off a unit that turns into them, two under commons (once there's a Lair) and two under the trained uncommons (once there's a Sanctum) | T |
 
 - In Changers the form is picked before the unit under it, since the rarer card comes first in the order; the three cards offered for that unit's place are then ones that can turn into the form (T2).
@@ -526,6 +526,35 @@ In 24 matches of the test mode's own kind (two decks by chance, setups too), all
 - R3. Priced by the points' research rule over the cards it reaches.
 - R4. A face of its own, with no creature: the stat's symbol, in the colours of the palette it reaches. Its look is Henry's.
 - R5. In a match it's researched at its building, as research is now. The bot researches the ones its deck has.
+
+*Claude's draft of the research cards*, 2026-12-21, not built. The picture is [`mockups/research-cards.png`](mockups/research-cards.png).
+
+- *What makes one* (R1): who it reaches, what it does, and a rarity, as a unit card is a creature, an adjective and a rarity.
+- *Who it reaches goes by rarity* (R2): a common, one adjective's cards or one family's (amphibians, beetles, dinosaurs, robots: the word already on every card); an uncommon, every card in the deck; a rare, every card, with two effects. It's only offered for an adjective or a family the deck has two cards of already.
+- *What it does*: damage, all three defenses, speed, or range (range isn't offered to a deck or a group that mostly fights in melee).
+- *Its points* (R3) are its rarity's as a unit's are, 25, 62 and 150, in a middling deck; the card's number is fixed, so it's worth more in a deck that has more of whom it reaches. Its price is 25% above the lowest the research rule allows, as a card's is, and fixed as well:
+
+| | Damage | Defenses | Speed | Range |
+|---|---|---|---|---|
+| Common, an adjective | +30%: 320 matter, 26 s | +15: 335, 27 s | +25%: 420, 34 s | +40%: 480, 39 s |
+| Common, a family | +20%: 235, 19 s | +10: 215, 18 s | +15%: 260, 21 s | +30%: 375, 30 s |
+| Uncommon, everyone | +25%: 305, 25 s | +12: 360, 29 s | +15%: 285, 24 s | +35%: 485, 39 s |
+
+| Rare, everyone | |
+|---|---|
+| Damage +30% and speed +20% | 805 matter, 65 s |
+| Damage +30% and defenses +15 | 910, 73 s |
+| Defenses +15 and speed +20% | 920, 74 s |
+
+- *The setup*, Workshops: One path with a Workshop beside it (75 matter, needs the Den) that holds the three research places, common, uncommon and rare; the uncommon one needs the Lair too and the rare one the Sanctum. Five commons, three uncommons and a rare to train. **Not a place inside each building, as the setups' draft had it**: a building can't train while it researches, so each research would have stopped the army.
+- *The draft*: the second round's rare, second uncommon and last common are the research cards, so there are units to choose them for.
+- *The face* (R4): the effect's symbol in the window where the creature is, in the adjective's colours, grey for a family, the team's colour for everyone; then who it reaches, how much, how long it takes, and how many of the deck's cards it reaches.
+
+*Tried in matches* between two of the newest bot, a deck of twelve units on One path against the same deck with its last rare, uncommon and common taken out for three researches, 28 matches each (a scratch program; the numbers a little under the table's and priced for each deck): with a Workshop, 12 won and 16 lost; with a place inside each building, 15 and 13. So a research is worth about the unit it takes the place of.
+
+**The bot doesn't save for research.** It built the Workshop every time looked at, but researched the common in 15 of the 28, the uncommon in 11 and the rare in 11, half of them after nine minutes, as it spends all it has on units first. Building this includes teaching it to put money by for one once the army it helps is big enough to pay for it.
+
+*Left out*: a research that teaches cards an ability. The research rule prices one for every common at 760 energy, which no one would pay. It needs a rule of its own first.
 
 **T. Transformation cards**
 - T1. A transformation card fills a place hanging off a unit's place. In a match that unit can turn into it, as transformations work now.

@@ -1,0 +1,166 @@
+# The research cards (design/cards.md, "R. Research cards"; Henry, 2026-12-21:
+# "Build them"): what each does, for whom, and its price. A deck has them only
+# on a setup with places for research (Workshops, in data/cards/setups.toml).
+#
+# `reach` is who it helps: every card of one `adjective`, every card of one
+# `family` (the word under a card's picture: amphibians, beetles, dinosaurs,
+# robots), or `everyone`. The rarer it is, the further it reaches. An adjective
+# or a family is only offered to a deck with two of its cards already.
+#
+# `gives` is what it adds: damage, speed and range in percent of each unit's
+# own, defenses in points on all three. Range does nothing for melee, whose
+# reach is fixed by rule, so it isn't offered where most of those it would
+# help fight in melee.
+#
+# A price is 25% above the lowest the points rules allow for it by itself in a
+# middling deck (150 drafted ones), like a unit card's. It's the same in every
+# deck, so it's a better buy the more of the deck it helps. Researches on the
+# same units add up to more than each alone, which the rules count, so beside a
+# deck's other two it's about 12% above, and in a quarter of drafted decks it's
+# under (`cards::tests::research_prices`). In points they come to about 20, 80
+# and 200 there, against a unit card's 25, 62 and 150.
+#
+# All of it is Claude's draft: every name and number here.
+
+# ---- Common: one adjective's cards ----
+
+[[research]]
+id = "fury"
+name = "Fury"
+rarity = "common"
+reach = "adjective"
+gives = { damage = 30 }
+cost = { matter = 320 }
+time = 26
+
+[[research]]
+id = "armor"
+name = "Armor"
+rarity = "common"
+reach = "adjective"
+gives = { defenses = 15 }
+cost = { matter = 335 }
+time = 27
+
+[[research]]
+id = "haste"
+name = "Haste"
+rarity = "common"
+reach = "adjective"
+gives = { speed = 25 }
+cost = { matter = 420 }
+time = 34
+
+[[research]]
+id = "reach"
+name = "Reach"
+rarity = "common"
+reach = "adjective"
+gives = { range = 40 }
+cost = { matter = 480 }
+time = 39
+
+# ---- Common: one family's cards ----
+
+[[research]]
+id = "family_fury"
+name = "Fury"
+rarity = "common"
+reach = "family"
+gives = { damage = 20 }
+cost = { matter = 235 }
+time = 19
+
+[[research]]
+id = "family_armor"
+name = "Armor"
+rarity = "common"
+reach = "family"
+gives = { defenses = 10 }
+cost = { matter = 215 }
+time = 18
+
+[[research]]
+id = "family_haste"
+name = "Haste"
+rarity = "common"
+reach = "family"
+gives = { speed = 15 }
+cost = { matter = 260 }
+time = 21
+
+[[research]]
+id = "family_reach"
+name = "Reach"
+rarity = "common"
+reach = "family"
+gives = { range = 30 }
+cost = { matter = 375 }
+time = 30
+
+# ---- Uncommon: every card ----
+
+[[research]]
+id = "great_fury"
+name = "Fury"
+rarity = "uncommon"
+reach = "everyone"
+gives = { damage = 25 }
+cost = { matter = 305 }
+time = 25
+
+[[research]]
+id = "great_armor"
+name = "Armor"
+rarity = "uncommon"
+reach = "everyone"
+gives = { defenses = 12 }
+cost = { matter = 360 }
+time = 29
+
+[[research]]
+id = "great_haste"
+name = "Haste"
+rarity = "uncommon"
+reach = "everyone"
+gives = { speed = 15 }
+cost = { matter = 285 }
+time = 24
+
+[[research]]
+id = "great_reach"
+name = "Reach"
+rarity = "uncommon"
+reach = "everyone"
+gives = { range = 35 }
+cost = { matter = 485 }
+time = 39
+
+# ---- Rare: every card, two things at once ----
+
+[[research]]
+id = "war_drums"
+name = "War drums"
+rarity = "rare"
+reach = "everyone"
+gives = { damage = 30, speed = 20 }
+cost = { matter = 805 }
+time = 65
+
+[[research]]
+id = "war_paint"
+name = "War paint"
+rarity = "rare"
+reach = "everyone"
+gives = { damage = 30, defenses = 15 }
+cost = { matter = 910 }
+time = 73
+
+[[research]]
+id = "war_march"
+name = "War march"
+rarity = "rare"
+reach = "everyone"
+gives = { defenses = 15, speed = 20 }
+cost = { matter = 920 }
+time = 74

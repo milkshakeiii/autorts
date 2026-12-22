@@ -27,6 +27,10 @@
 //! A deck (`Deck`) is a setup, a worker and cards, and `faction` makes it a team: the hall and
 //! depot of `data/cards/base.toml` and the setup's buildings (`data/cards/setups.toml`), with
 //! the cards as their units.
+//!
+//! On a setup with places for them, some of the cards are research cards (`Study`;
+//! `data/cards/research.toml`): each raises a stat or two of every unit of one adjective, one
+//! family or the whole deck, once it's been researched in the match.
 
 use std::cell::Cell;
 use std::sync::OnceLock;
@@ -34,7 +38,8 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 
 use crate::data::{
-    Ability, Area, AreaShape, Attack, AttackType, Building, Cost, Defenses, Effect, Faction, MIN_SPEED, MOST_DEFENSE, MOST_RANGE, Mana, Movement, RULES_TOML, Rules, Targets, Unit,
+    Ability, Area, AreaShape, Attack, AttackType, Building, Cost, Defenses, Effect, Faction, MIN_SPEED, MOST_DEFENSE, MOST_RANGE, Mana, Movement, RULES_TOML, Research, ResearchEffect, Rules, Stat, Targets,
+    Unit,
 };
 use crate::points::{self, Discount, Flag, Floors, Levers};
 use crate::rng::Rng;
@@ -42,6 +47,7 @@ use crate::rng::Rng;
 const CARDS_TOML: &str = include_str!("../../../data/cards/cards.toml");
 const BASE_TOML: &str = include_str!("../../../data/cards/base.toml");
 const SETUPS_TOML: &str = include_str!("../../../data/cards/setups.toml");
+const RESEARCH_TOML: &str = include_str!("../../../data/cards/research.toml");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -302,6 +308,189 @@ impl Card {
     }
 }
 
+/// Who a research card helps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reach {
+    /// Every card of one palette.
+    Adjective,
+    /// Every card of one family: the set its creature's sprite is drawn in.
+    Family,
+    /// Every card in the deck.
+    Everyone,
+}
+
+/// What a research card adds: damage, speed and range in percent of each unit's own (range
+/// only out of melee, whose reach is fixed by rule), and defenses in points on all three.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gives {
+    #[serde(default)]
+    pub damage: f64,
+    #[serde(default)]
+    pub defenses: f64,
+    #[serde(default)]
+    pub speed: f64,
+    #[serde(default)]
+    pub range: f64,
+}
+
+/// A kind of research card (`data/cards/research.toml`): all of it but which adjective or
+/// family it helps.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StudyKind {
+    pub id: String,
+    pub name: String,
+    pub rarity: Rarity,
+    pub reach: Reach,
+    pub gives: Gives,
+    pub cost: Cost,
+    /// Seconds.
+    pub time: f64,
+}
+
+/// The kinds of research card, read once.
+pub fn study_kinds() -> &'static [StudyKind] {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct File {
+        research: Vec<StudyKind>,
+    }
+    static K: OnceLock<Vec<StudyKind>> = OnceLock::new();
+    K.get_or_init(|| toml::from_str::<File>(RESEARCH_TOML).expect("data/cards/research.toml reads").research)
+}
+
+/// A creature's family: the set its sprite is drawn in ("dinosaurs").
+pub fn family(sprite: &str) -> &'static str {
+    let flies = cards().creature(sprite).is_some_and(|c| c.flies);
+    &crate::art::form(sprite, flies).set
+}
+
+/// Who a card that helps everyone helps, in its id.
+const EVERYONE: &str = "everyone";
+
+/// A research card: what it does, and who it helps.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Study {
+    /// The id of its `StudyKind`.
+    pub kind: String,
+    /// A palette's id, a family, or "everyone".
+    pub who: String,
+}
+
+impl Study {
+    /// The card of a kind for a palette (by its id) or a family; one for everyone needs no
+    /// `who`. None if there's no such kind, palette or family.
+    pub fn new(kind: &str, who: &str) -> Option<Study> {
+        let all = cards();
+        let ok = match study_kinds().iter().find(|k| k.id == kind)?.reach {
+            Reach::Adjective => all.palette(who).is_some(),
+            Reach::Family => all.creatures.iter().any(|c| family(&c.sprite) == who),
+            Reach::Everyone => who.is_empty() || who == EVERYONE,
+        };
+        ok.then(|| Study { kind: kind.into(), who: if who.is_empty() { EVERYONE.into() } else { who.into() } })
+    }
+
+    /// Its research's id in a deck's team.
+    pub fn id(&self) -> String {
+        format!("{}_{}", self.who, self.kind)
+    }
+
+    /// The card a research's id is from, if it's from one.
+    pub fn of(id: &str) -> Option<Study> {
+        study_kinds().iter().find_map(|k| Study::new(&k.id, id.strip_suffix(k.id.as_str())?.strip_suffix('_').filter(|w| !w.is_empty())?))
+    }
+
+    pub fn kind(&self) -> &'static StudyKind {
+        study_kinds().iter().find(|k| k.id == self.kind).expect("a research card is of a kind there is")
+    }
+
+    pub fn rarity(&self) -> Rarity {
+        self.kind().rarity
+    }
+
+    /// The word for who it helps, before its name: "Fiery", "Dinosaur", "Everyone".
+    pub fn who_word(&self) -> String {
+        match self.kind().reach {
+            Reach::Adjective => cards().palette(&self.who).map_or(self.who.clone(), |p| p.name.clone()),
+            Reach::Family | Reach::Everyone => {
+                let word = self.who.trim_end_matches('s');
+                word[..1].to_uppercase() + &word[1..]
+            }
+        }
+    }
+
+    /// "Fiery fury", "Dinosaur haste"; for everyone's, its name alone.
+    pub fn name(&self) -> String {
+        let k = self.kind();
+        if k.reach == Reach::Everyone { k.name.clone() } else { format!("{} {}", self.who_word(), k.name.to_lowercase()) }
+    }
+
+    /// Whether it helps a card's unit.
+    pub fn helps(&self, card: &Card) -> bool {
+        match self.kind().reach {
+            Reach::Adjective => card.palette == self.who,
+            Reach::Family => family(&card.creature) == self.who,
+            Reach::Everyone => true,
+        }
+    }
+
+    /// Its research in a team with these units, needing `requires` besides its building.
+    fn research(&self, units: &[Unit], requires: Vec<String>) -> Research {
+        let k = self.kind();
+        let mut effects = Vec::new();
+        for u in units.iter().filter(|u| Card::of(&u.id).is_some_and(|c| self.helps(&c))) {
+            let mut add = |stat, x: f64| {
+                if x > 0.0 {
+                    effects.push(ResearchEffect { units: vec![u.id.clone()], stat, add: round_to(x, 3) });
+                }
+            };
+            let a = u.attacks.first();
+            add(Stat::Damage, a.map_or(0.0, |a| a.damage) * k.gives.damage / 100.0);
+            add(Stat::Defense, k.gives.defenses);
+            add(Stat::Speed, u.speed * k.gives.speed / 100.0);
+            add(Stat::Range, a.filter(|a| a.kind != AttackType::Melee).map_or(0.0, |a| a.range) * k.gives.range / 100.0);
+        }
+        Research { id: self.id(), name: self.name(), cost: k.cost, time: k.time, levels: 1, cost_per_level: Cost::default(), requires, effects, socket: None }
+    }
+}
+
+/// One of a deck's cards: a unit's or a research's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pick {
+    Unit(Card),
+    Research(Study),
+}
+
+impl Pick {
+    pub fn rarity(&self) -> Rarity {
+        match self {
+            Pick::Unit(c) => c.rarity,
+            Pick::Research(s) => s.rarity(),
+        }
+    }
+
+    /// Its unit's or its research's id.
+    pub fn id(&self) -> String {
+        match self {
+            Pick::Unit(c) => c.id(),
+            Pick::Research(s) => s.id(),
+        }
+    }
+
+    pub fn name(&self) -> String {
+        match self {
+            Pick::Unit(c) => cards().name(c),
+            Pick::Research(s) => s.name(),
+        }
+    }
+
+    pub fn unit(&self) -> Option<&Card> {
+        if let Pick::Unit(c) = self { Some(c) } else { None }
+    }
+}
+
 /// A card's unit, and the numbers it was made from: its scale, health, damage a second, how
 /// far its range and speed grew, supply and cost.
 struct Solved {
@@ -377,10 +566,12 @@ pub struct SocketSetup {
     pub groups: Vec<Group>,
 }
 
-/// The picks trained at one building.
+/// The picks trained, or researched, at one building.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
     pub at: String,
+    /// They're research cards.
+    pub research: bool,
     /// The building that opens them, where it isn't the one that trains them.
     pub needs: Option<String>,
     /// By their places in `DRAFT`.
@@ -404,6 +595,17 @@ impl SocketSetup {
         self.base.buildings.iter().find(|b| b.id == id)
     }
 
+    /// Whether a pick is a research card.
+    pub fn is_research(&self, pick: usize) -> bool {
+        self.group(pick).research
+    }
+
+    /// The building that opens the units of a rarity, which a research card of that rarity
+    /// needs as well.
+    pub fn opens_rarity(&self, r: Rarity) -> Option<&str> {
+        self.groups.iter().find(|g| !g.research && g.picks.iter().any(|&p| DRAFT[p] == r)).map(|g| g.opened_by())
+    }
+
     /// The setups the file describes.
     fn parse(base: &str, setups: &str) -> Result<Vec<SocketSetup>, String> {
         #[derive(Deserialize)]
@@ -425,6 +627,8 @@ impl SocketSetup {
         #[serde(deny_unknown_fields)]
         struct WrittenGroup {
             at: String,
+            #[serde(default)]
+            research: bool,
             needs: Option<String>,
             /// From 1.
             picks: Vec<usize>,
@@ -450,7 +654,7 @@ impl SocketSetup {
             }
             let text = toml::to_string(&t).map_err(|e| e.to_string())?;
             let mut base = crate::teams::from_outline(&text, levers(), &rules()).map_err(|e| format!("{}: {e}", w.id))?.0;
-            let groups: Vec<Group> = w.group.into_iter().map(|g| Group { at: g.at, needs: g.needs, picks: g.picks.into_iter().map(|p| p - 1).collect() }).collect();
+            let groups: Vec<Group> = w.group.into_iter().map(|g| Group { at: g.at, research: g.research, needs: g.needs, picks: g.picks.into_iter().map(|p| p - 1).collect() }).collect();
             size_rooms(&mut base, &groups);
             out.push(SocketSetup { id: w.id, name: w.name, base, groups });
         }
@@ -839,34 +1043,112 @@ pub const DRAFT: [Rarity; 12] = {
 /// How many cards each pick is chosen from. *Claude's choice.*
 pub const OFFERED: usize = 3;
 
-/// A deck: its setup, by its place in `setups`, the worker chosen, by its id, and the cards.
+/// How many of an adjective's or a family's cards a deck has before research for it is
+/// offered. *Claude's choice.*
+const ENOUGH: usize = 2;
+
+/// Research cards of a rarity to choose from, for a deck with these units: as many as `n`,
+/// each doing something else, and each for someone the deck has enough of. Range is left out
+/// where fewer than half of those it would help shoot.
+pub fn offer_research(rng: &mut Rng, rarity: Rarity, n: usize, units: &[Card]) -> Vec<Study> {
+    let shoots = |c: &Card| cards().creature(&c.creature).is_some_and(|c| c.attack.kind != AttackType::Melee);
+    let mut can: Vec<Study> = Vec::new();
+    for k in study_kinds().iter().filter(|k| k.rarity == rarity) {
+        let mut who: Vec<&str> = match k.reach {
+            Reach::Adjective => units.iter().map(|c| c.palette.as_str()).collect(),
+            Reach::Family => units.iter().map(|c| family(&c.creature)).collect(),
+            Reach::Everyone => vec![EVERYONE],
+        };
+        who.sort();
+        who.dedup();
+        for s in who.into_iter().filter_map(|w| Study::new(&k.id, w)) {
+            let helped: Vec<&Card> = units.iter().filter(|c| s.helps(c)).collect();
+            let shooters = helped.iter().filter(|c| shoots(c)).count();
+            if helped.len() >= ENOUGH && (k.gives.range == 0.0 || shooters * 2 >= helped.len()) {
+                can.push(s);
+            }
+        }
+    }
+    let mut out: Vec<Study> = Vec::new();
+    while out.len() < n && !can.is_empty() {
+        let s = can.swap_remove(rng.below(can.len() as u64) as usize);
+        let does = |s: &Study| {
+            let g = s.kind().gives;
+            [g.damage, g.defenses, g.speed, g.range].map(|x| x > 0.0)
+        };
+        if !out.iter().any(|o| does(o) == does(&s)) {
+            out.push(s);
+        }
+    }
+    out
+}
+
+/// A deck: its setup, by its place in `setups`, the worker chosen, by its id, and the cards,
+/// in the order they were picked.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Deck {
     pub setup: usize,
     pub worker: String,
-    pub cards: Vec<Card>,
+    pub cards: Vec<Pick>,
     pub team_color: Option<String>,
 }
 
 impl Deck {
-    /// A deck drafted by chance: a worker, one of each pick's offers, and a setup (drawn
-    /// last, so a seed's cards are what they were before there were setups).
+    /// A deck drafted by chance: a worker, one of each pick's offers, and a setup.
     pub fn drafted(seed: u64) -> Deck {
+        Deck::chance(seed, None)
+    }
+
+    /// The same on a setup, by its place in `setups`.
+    pub fn drafted_on(setup: usize, seed: u64) -> Deck {
+        Deck::chance(seed, Some(setup))
+    }
+
+    /// (The setup is drawn after twelve units, and research cards in place of some of them
+    /// after that, so a seed's units are the same on every setup.)
+    fn chance(seed: u64, setup: Option<usize>) -> Deck {
         let mut rng = Rng::new(seed);
         let worker = workers()[rng.below(workers().len() as u64) as usize].id.clone();
-        let mut deck = Deck { worker, ..Deck::default() };
+        let mut units: Vec<Card> = Vec::new();
         for rarity in DRAFT {
-            let offers = cards().offer(&mut rng, rarity, OFFERED, &deck.cards);
+            let offers = cards().offer(&mut rng, rarity, OFFERED, &units);
             let pick = rng.below(offers.len().max(1) as u64) as usize;
-            deck.cards.extend(offers.into_iter().nth(pick));
+            units.extend(offers.into_iter().nth(pick));
         }
-        deck.setup = rng.below(setups().len() as u64) as usize;
+        let drawn = rng.below(setups().len() as u64) as usize;
+        let mut deck = Deck { setup: setup.unwrap_or(drawn), worker, ..Deck::default() };
+        for unit in units {
+            if setups()[deck.setup].is_research(deck.cards.len()) {
+                let offers = deck.offers(&mut rng);
+                let pick = rng.below(offers.len().max(1) as u64) as usize;
+                deck.cards.extend(offers.into_iter().nth(pick));
+            } else {
+                deck.cards.push(Pick::Unit(unit));
+            }
+        }
         deck
+    }
+
+    /// Its unit cards.
+    pub fn units(&self) -> impl Iterator<Item = &Card> {
+        self.cards.iter().filter_map(Pick::unit)
+    }
+
+    /// The cards its next pick is chosen from: none once it's whole.
+    pub fn offers(&self, rng: &mut Rng) -> Vec<Pick> {
+        let k = self.cards.len();
+        let (Some(&rarity), Some(setup)) = (DRAFT.get(k), setups().get(self.setup)) else { return Vec::new() };
+        let units: Vec<Card> = self.units().cloned().collect();
+        if setup.is_research(k) {
+            offer_research(rng, rarity, OFFERED, &units).into_iter().map(Pick::Research).collect()
+        } else {
+            cards().offer(rng, rarity, OFFERED, &units).into_iter().map(Pick::Unit).collect()
+        }
     }
 }
 
 /// A deck's team: its setup's buildings with the chosen worker and the cards' units, each
-/// trained where the setup puts its pick.
+/// trained where the setup puts its pick, and its research cards' research.
 pub fn faction(deck: &Deck) -> Result<Faction, String> {
     let setup = setups().get(deck.setup).ok_or_else(|| format!("no setup {}", deck.setup))?;
     if deck.cards.len() > DRAFT.len() {
@@ -882,6 +1164,10 @@ pub fn faction(deck: &Deck) -> Result<Faction, String> {
     }
     f.faction.team_color = deck.team_color.clone();
     for (pick, card) in deck.cards.iter().enumerate() {
+        if setup.is_research(pick) != card.unit().is_none() {
+            return Err(format!("{} can't be pick {} of {}", card.name(), pick + 1, setup.name));
+        }
+        let Some(card) = card.unit() else { continue };
         let mut u = cards().unit(card)?;
         if f.units.iter().any(|x| x.id == u.id) {
             return Err(format!("{} is in the deck twice", u.name));
@@ -892,7 +1178,17 @@ pub fn faction(deck: &Deck) -> Result<Faction, String> {
     // (In the board's order, so a building that trains every rarity lists the commons first.)
     for g in &setup.groups {
         let b = f.buildings.iter_mut().find(|b| b.id == g.at).ok_or_else(|| format!("no building {}", g.at))?;
-        b.trains.extend(g.picks.iter().filter_map(|&k| deck.cards.get(k)).map(Card::id));
+        for card in g.picks.iter().filter_map(|&k| deck.cards.get(k)) {
+            match card {
+                Pick::Unit(c) => b.trains.push(c.id()),
+                // (What the building itself needs goes without saying.)
+                Pick::Research(s) => {
+                    let needs = setup.opens_rarity(s.rarity()).filter(|n| !b.requires.iter().any(|r| r == n));
+                    let research = s.research(&f.units, needs.map(String::from).into_iter().collect());
+                    b.research.push(research);
+                }
+            }
+        }
     }
     size_rooms(&mut f, &setup.groups);
     Ok(f)
@@ -1184,6 +1480,12 @@ mod tests {
             let tree = points::Tree::new(&s.base);
             for (pick, &r) in DRAFT.iter().enumerate() {
                 let g = s.group(pick);
+                if g.research {
+                    // (Its building needs the first, and it what its rarity's units need.)
+                    assert_eq!(tree.building_depth(&g.at), 2, "{}, pick {}", s.id, pick + 1);
+                    assert_eq!(s.opens_rarity(r).map(|b| tree.building_depth(b)), Some(cards().depth(r)), "{}, pick {}", s.id, pick + 1);
+                    continue;
+                }
                 assert_eq!(tree.building_depth(g.opened_by()), cards().depth(r), "{}, pick {}", s.id, pick + 1);
                 assert!(g.needs.is_none() || tree.building_depth(&g.at) == 0, "{}, pick {}", s.id, pick + 1);
             }
@@ -1207,8 +1509,7 @@ mod tests {
         use Rarity::*;
         let two = setups().iter().position(|s| s.id == "two_paths").unwrap();
         let hall = setups().iter().position(|s| s.id == "one_hall").unwrap();
-        let mut deck = Deck::drafted(1);
-        deck.setup = two;
+        let mut deck = Deck::drafted_on(two, 1);
         // The west path flies, but for a big walker at the top; the east is small walkers.
         let made = |c: &str, r| Card::new(c, "wild", r);
         let again = |c: &str, r| Card::new(c, "iron", r);
@@ -1217,10 +1518,12 @@ mod tests {
             cards().creatures.iter().filter(|c| is(c)).map(|c| c.sprite.clone()).collect()
         };
         let (fly, small, big) = (of(true, false), of(false, false), of(false, true));
-        deck.cards = vec![
+        deck.cards = [
             made(&big[0], Rare), made(&fly[0], Uncommon), made(&fly[1], Uncommon), made(&fly[0], Common), made(&fly[1], Common), again(&fly[0], Common),
             made(&small[0], Rare), made(&small[0], Uncommon), again(&fly[0], Uncommon), made(&small[0], Common), made(&small[1], Common), again(&small[0], Common),
-        ];
+        ]
+        .map(Pick::Unit)
+        .to_vec();
         let f = faction(&deck).unwrap();
         let of = |f: &Faction, id: &str| (f.buildings.iter().find(|b| b.id == id).unwrap().size, opens(f, id));
         assert_eq!(of(&f, "west_den"), ([2, 2], Some(Common)));
@@ -1238,30 +1541,177 @@ mod tests {
         assert_eq!(of(&f, "hall"), ([4, 3], None));
     }
 
-    /// A drafted deck is a sound team in every setup: twelve cards and a worker, every card
-    /// at its rarity's points as the whole team's report counts them, nothing breaking a rule.
+    /// A drafted deck is a sound team in every setup: twelve cards and a worker, every unit
+    /// card at its rarity's points as the whole team's report counts them, nothing breaking a
+    /// rule. (But a research card's price is the same in every deck, so it's under the least
+    /// the rules allow in one that gains more from it than most: `research_prices` counts how
+    /// often.)
     #[test]
     fn a_drafted_deck_is_a_sound_team() {
         let chosen: std::collections::BTreeSet<usize> = (1..=20).map(|s| Deck::drafted(s).setup).collect();
         assert_eq!(chosen.len(), setups().len(), "chance chooses every setup");
         for (seed, setup) in (1..=20).flat_map(|s| (0..setups().len()).map(move |k| (s, k))) {
-            let deck = Deck { setup, ..Deck::drafted(seed) };
+            let deck = Deck::drafted_on(setup, seed);
             assert_eq!(deck.cards.len(), 12);
-            let rarities: Vec<Rarity> = deck.cards.iter().map(|c| c.rarity).collect();
+            let rarities: Vec<Rarity> = deck.cards.iter().map(Pick::rarity).collect();
             assert_eq!(rarities, DRAFT);
             let f = faction(&deck).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
-            assert_eq!(f.units.len(), 13);
+            assert_eq!(f.units.len(), 1 + deck.units().count());
+            let research: usize = f.buildings.iter().map(|b| b.research.len()).sum();
+            assert_eq!(f.units.len() + research, 13);
             let problems: Vec<String> = check_faction(&f, &rules()).into_iter().filter(|p| p.kind != Kind::CostRule).map(|p| p.to_string()).collect();
             assert!(problems.is_empty(), "seed {seed}: {problems:?}");
             let rep = report(levers(), &f, &rules());
-            for card in &deck.cards {
+            for card in deck.units() {
                 let it = rep.item(points::Kind::Unit, &card.id()).unwrap();
                 let want = cards().tier(card.rarity).points;
                 assert!((it.points - want).abs() < 0.02, "seed {seed}: {} comes to {:.2} in its team, not {want}", it.name, it.points);
             }
-            let broken: Vec<String> = rep.items.iter().filter(|i| i.breaks_rules()).map(|i| format!("{}: {:?}", i.name, i.flags)).collect();
+            let broken: Vec<String> = rep.items.iter().filter(|i| i.kind != points::Kind::Research && i.breaks_rules()).map(|i| format!("{}: {:?}", i.name, i.flags)).collect();
             assert!(broken.is_empty(), "seed {seed}: {broken:?}");
-            assert_eq!(Deck { setup, ..Deck::drafted(seed) }, deck);
+            assert_eq!(Deck::drafted_on(setup, seed), deck);
+            // (The same units whatever the setup.)
+            let other = Deck::drafted_on(0, seed);
+            assert!(deck.cards.iter().zip(&other.cards).all(|(a, b)| a == b || a.unit().is_none()));
+        }
+    }
+
+    fn workshops() -> usize {
+        setups().iter().position(|s| s.id == "workshops").unwrap()
+    }
+
+    /// A research's id says which card it's from, and no other id is one, nor a unit's.
+    #[test]
+    fn a_researchs_id_is_its_card() {
+        let mut n = 0;
+        for k in study_kinds() {
+            let who: Vec<&str> = match k.reach {
+                Reach::Adjective => cards().palettes.iter().map(|p| p.id.as_str()).collect(),
+                Reach::Family => vec!["amphibians", "beetles", "dinosaurs", "robots"],
+                Reach::Everyone => vec![""],
+            };
+            for w in who {
+                let s = Study::new(&k.id, w).unwrap_or_else(|| panic!("{} for {w}", k.id));
+                assert_eq!(Study::of(&s.id()).as_ref(), Some(&s));
+                assert_eq!(Card::of(&s.id()), None);
+                n += 1;
+            }
+        }
+        assert_eq!(n, 4 * cards().palettes.len() + 4 * 4 + 4 + 3);
+        for id in ["fury", "_fury", "dinosaurs_fury", "fiery_family_fury", "fiery_war_drums", "wild_toad_common", ""] {
+            assert_eq!(Study::of(id), None, "{id}");
+        }
+        let named = |k: &str, w: &str| Study::new(k, w).unwrap().name();
+        assert_eq!([named("fury", "fiery"), named("family_haste", "dinosaurs"), named("war_drums", "")], ["Fiery fury", "Dinosaur haste", "War drums"]);
+    }
+
+    /// The rarer a research card, the further it reaches, and it does at least as much.
+    #[test]
+    fn a_rarer_research_reaches_further() {
+        for k in study_kinds() {
+            let g = k.gives;
+            let does = [g.damage, g.defenses, g.speed, g.range].iter().filter(|x| **x > 0.0).count();
+            assert_eq!((k.reach == Reach::Everyone, does), (k.rarity > Rarity::Common, if k.rarity == Rarity::Rare { 2 } else { 1 }), "{}", k.id);
+        }
+    }
+
+    /// Research is only offered for an adjective or a family there are two cards of, and
+    /// range only where at least half of those it helps shoot; each offer does something
+    /// else, and there are always three.
+    #[test]
+    fn research_is_offered_for_what_the_deck_has() {
+        let mut seen = [0usize; 3];
+        for seed in 1..=60 {
+            let deck = Deck::drafted_on(workshops(), seed);
+            let mut rng = Rng::new(seed);
+            for k in (0..DRAFT.len()).filter(|&k| setups()[workshops()].is_research(k)) {
+                let so_far = Deck { cards: deck.cards[..k].to_vec(), ..deck.clone() };
+                let offers = so_far.offers(&mut rng);
+                assert_eq!(offers.len(), OFFERED, "seed {seed}, pick {}", k + 1);
+                let mut does = std::collections::BTreeSet::new();
+                for o in &offers {
+                    let Pick::Research(s) = o else { panic!("{o:?} is research") };
+                    let kind = s.kind();
+                    assert_eq!(kind.rarity, DRAFT[k]);
+                    seen[kind.reach as usize] += 1;
+                    let helped: Vec<&Card> = so_far.units().filter(|c| s.helps(c)).collect();
+                    assert!(helped.len() >= 2, "seed {seed}: {} helps {}", s.name(), helped.len());
+                    let shoot = helped.iter().filter(|c| cards().unit(c).unwrap().attacks[0].kind != AttackType::Melee).count();
+                    assert!(kind.gives.range == 0.0 || shoot * 2 >= helped.len(), "seed {seed}: {}", s.name());
+                    does.insert(format!("{:?}", [kind.gives.damage, kind.gives.defenses, kind.gives.speed, kind.gives.range].map(|x| x > 0.0)));
+                }
+                assert_eq!(does.len(), offers.len(), "seed {seed}: each does something else");
+            }
+        }
+        assert!(seen.iter().all(|n| *n > 5), "{seen:?}");
+    }
+
+    /// A research card raises what it says, by what it says, on the units it's for and no
+    /// others.
+    #[test]
+    fn a_research_card_raises_what_it_says() {
+        let made = |c: &str, p: &str, r| Pick::Unit(Card::new(c, p, r));
+        let study = |k: &str, w: &str| Pick::Research(Study::new(k, w).unwrap());
+        use Rarity::*;
+        let deck = Deck {
+            setup: workshops(),
+            worker: workers()[0].id.clone(),
+            cards: vec![
+                made("raptor", "fiery", Rare), made("toad", "iron", Uncommon), made("ostrich", "wild", Uncommon),
+                made("raptor", "wild", Common), made("toad", "fiery", Common), made("beetle1", "wild", Common),
+                study("war_drums", ""), made("bullfrog", "swift", Uncommon), study("great_armor", ""),
+                made("treefrog_air", "wild", Common), made("salamander", "wild", Common), study("family_reach", "amphibians"),
+            ],
+            team_color: None,
+        };
+        let f = faction(&deck).unwrap();
+        let b = f.buildings.iter().find(|b| b.id == "workshop").unwrap();
+        assert!(b.trains.is_empty());
+        let got: Vec<(&str, &[String])> = b.research.iter().map(|r| (r.id.as_str(), &r.requires[..])).collect();
+        assert_eq!(got, [("amphibians_family_reach", &[][..]), ("everyone_great_armor", &["lair".to_string()][..]), ("everyone_war_drums", &["sanctum".to_string()][..])]);
+        for card in deck.units() {
+            let u = f.units.iter().find(|u| u.id == card.id()).unwrap();
+            let after = |i: usize| points::apply_research(u, &b.research[i], 1);
+            let near = |a: f64, b: f64| (a - b).abs() < 0.002;
+            let (reach, armor, drums) = (after(0), after(1), after(2));
+            let shoots = u.attacks[0].kind != AttackType::Melee;
+            let longer = if shoots && family(&card.creature) == "amphibians" { 1.3 } else { 1.0 };
+            assert!(near(reach.attacks[0].range, (u.attacks[0].range * longer).min(MOST_RANGE)), "{}: {} to {}", u.name, u.attacks[0].range, reach.attacks[0].range);
+            assert_eq!(armor.defenses.melee, (u.defenses.melee + 12.0).min(MOST_DEFENSE), "{}", u.name);
+            assert!(near(drums.attacks[0].damage, u.attacks[0].damage * 1.3) && near(drums.speed, u.speed * 1.2), "{}", u.name);
+        }
+        // A unit in a research's place, or a research in a unit's, isn't a deck.
+        assert!(faction(&Deck { setup: 0, ..deck.clone() }).is_err());
+        let mut swapped = deck.clone();
+        swapped.cards[6] = made("raptor", "iron", Rare);
+        assert!(faction(&swapped).is_err());
+    }
+
+    /// Each research card in drafted decks: its points, and its price against the lowest the
+    /// points rules allow it there: `cargo test -p autorts-sim cards::tests::research_prices
+    /// -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn research_prices() {
+        let mut got: std::collections::BTreeMap<String, Vec<(f64, f64, bool)>> = Default::default();
+        for seed in 1..=400 {
+            let f = faction(&Deck::drafted_on(workshops(), seed)).unwrap();
+            let rep = report(levers(), &f, &rules());
+            for i in rep.items.iter().filter(|i| i.kind == points::Kind::Research) {
+                let k = Study::of(&i.id).unwrap().kind;
+                let least = i.discount.min_matter + i.discount.min_energy;
+                got.entry(k).or_default().push((i.points, i.cost.total() as f64 / least, least > i.cost.total() as f64));
+            }
+        }
+        println!("{:<14} {:>5} {:>22} {:>28} {:>10}", "", "decks", "points 10/50/90%", "price / least 10/50/90%", "under it");
+        for (k, mut v) in got {
+            let n = v.len();
+            let at = |v: &[(f64, f64, bool)], q: f64| v[((n - 1) as f64 * q) as usize];
+            v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let p = [0.1, 0.5, 0.9].map(|q| at(&v, q).0);
+            v.sort_by(|a, b| a.1.total_cmp(&b.1));
+            let c = [0.1, 0.5, 0.9].map(|q| at(&v, q).1);
+            println!("{k:<14} {n:>5} {:>8.0} {:>6.0} {:>6.0} {:>12.2} {:>7.2} {:>7.2} {:>9.0}%", p[0], p[1], p[2], c[0], c[1], c[2], 100.0 * v.iter().filter(|x| x.2).count() as f64 / n as f64);
         }
     }
 

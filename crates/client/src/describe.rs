@@ -9,7 +9,7 @@
 //! *Claude's draft*: the wording, the strip they're shown in, and saying it in a battle too,
 //! for the card on the button that trains it.
 
-use autorts_sim::cards::{self, Card, Trait};
+use autorts_sim::cards::{self, Card, Reach, SocketSetup, Study, Trait};
 use autorts_sim::data::{Ability, AttackType, BuffOn, Deposit, Effect, LockdownCondition, Raises, Resource, Targets, Unit};
 
 use crate::card::{self, Art, INK, PARCHMENT, PARCHMENT_SHADE, short};
@@ -283,6 +283,39 @@ pub fn worker_lines(unit: &Unit) -> Vec<Line> {
     out
 }
 
+/// A research card's one line: what it does for whom, and what has to stand on its setup
+/// before it can be researched, besides the building it's researched at.
+pub fn research_lines(s: &Study, setup: Option<&SocketSetup>) -> Vec<Line> {
+    let k = s.kind();
+    let g = k.gives;
+    let who = match k.reach {
+        Reach::Adjective => format!("{} CARDS", s.who_word().to_uppercase()),
+        Reach::Family => s.who.to_uppercase(),
+        Reach::Everyone => "ALL YOUR CARDS".to_string(),
+    };
+    let mut does: Vec<String> = Vec::new();
+    if g.damage > 0.0 {
+        does.push(format!("DEAL {}% MORE DAMAGE", short(g.damage)));
+    }
+    if g.defenses > 0.0 {
+        does.push(format!("GET +{} TO EACH DEFENSE", short(g.defenses)));
+    }
+    does.extend(pace(g.speed, 0.0, "FASTER", true));
+    if g.range > 0.0 {
+        does.push(format!("REACH {}% FARTHER, BUT FOR MELEE", short(g.range)));
+    }
+    // (Its building needs what a common's does already.)
+    let needs = setup.filter(|_| k.rarity > cards::Rarity::Common).and_then(|t| t.opens_rarity(k.rarity).and_then(|b| t.building(b)));
+    let art = card::study_raises(s).first().map_or(card::UP, |r| r.0);
+    vec![Line {
+        symbol: art,
+        colours: [[INK; 3], [palette::WHITE, palette::TEXT_DIM, palette::WHITE]],
+        word: k.name.to_uppercase(),
+        says: format!("{who} {}", list(&does)),
+        takes: needs.map_or(String::new(), |b| format!("NEEDS THE {}", b.name.to_uppercase())),
+    }]
+}
+
 /// The lines of a unit in a battle, by the card it's from.
 pub fn unit_lines(unit: &Unit) -> Vec<Line> {
     Card::of(&unit.id).map_or(Vec::new(), |card| card_lines(&card, unit))
@@ -375,6 +408,30 @@ mod tests {
         });
         for s in seen {
             println!("{s}");
+        }
+    }
+
+    /// Every research card says who it helps and everything it raises, and it fits.
+    #[test]
+    fn every_research_card_says_what_it_does() {
+        let setup = cards::setups().iter().find(|s| s.id == "workshops").unwrap();
+        let of = |k: &str, w: &str| {
+            let l = research_lines(&Study::new(k, w).unwrap(), Some(setup)).remove(0);
+            format!("{} | {} | {}", l.word, l.says, l.takes)
+        };
+        assert_eq!(of("fury", "fiery"), "FURY | FIERY CARDS DEAL 30% MORE DAMAGE | ");
+        assert_eq!(of("family_haste", "dinosaurs"), "HASTE | DINOSAURS MOVE 15% FASTER | ");
+        assert_eq!(of("great_armor", ""), "ARMOR | ALL YOUR CARDS GET +12 TO EACH DEFENSE | NEEDS THE LAIR");
+        assert_eq!(of("war_drums", ""), "WAR DRUMS | ALL YOUR CARDS DEAL 30% MORE DAMAGE AND MOVE 20% FASTER | NEEDS THE SANCTUM");
+        for k in cards::study_kinds() {
+            let who = match k.reach {
+                Reach::Adjective => "venomous",
+                Reach::Family => "amphibians",
+                Reach::Everyone => "",
+            };
+            let l = research_lines(&Study::new(&k.id, who).unwrap(), Some(setup));
+            assert_eq!(l.len(), 1);
+            assert!(says_x(&l) + text_width(&l[0].says) + 20 + text_width(&l[0].takes) <= STRIP_W, "{}", l[0].says);
         }
     }
 

@@ -703,8 +703,7 @@ fn cards(args: &[String]) -> ExitCode {
     let from: u64 = args.iter().position(|a| a == "--from").and_then(|i| args.get(i + 1)).and_then(|a| a.parse().ok()).unwrap_or(1);
     let n: u64 = args.first().and_then(|a| a.parse().ok()).unwrap_or(1);
     let name = |d: &Deck| {
-        let all = cards::cards();
-        let list: Vec<String> = d.cards.iter().map(|c| format!("{} ({})", all.name(c), c.rarity.word())).collect();
+        let list: Vec<String> = d.cards.iter().map(|c| format!("{} ({})", c.name(), c.rarity().word())).collect();
         format!("{}: {} + {}", cards::setups()[d.setup].name, d.worker, list.join(", "))
     };
     for seed in from..from + n {

@@ -110,12 +110,12 @@ fn invisibility_is_noticed_when_it_is_seen() {
 /// too, as its card says: hiding costs it nothing and lasts until it attacks.
 #[test]
 fn a_veiled_unit_hides_at_home() {
-    use autorts_sim::cards::{Card, Deck, Rarity, faction};
+    use autorts_sim::cards::{Card, Deck, Pick, Rarity, faction};
     use autorts_sim::fights::place;
     let mut deck = Deck::drafted(2);
     let card = Card::new("raptor", "veiled", Rarity::Uncommon);
-    let at = deck.cards.iter().position(|c| c.rarity == Rarity::Uncommon).unwrap();
-    deck.cards[at] = card.clone();
+    let at = deck.cards.iter().position(|c| c.rarity() == Rarity::Uncommon).unwrap();
+    deck.cards[at] = Pick::Unit(card.clone());
     let mut setup = crate::matches::Setup::new([0, 0], ["v4", "v4"], 1, 5);
     let team = faction(&deck).unwrap().to_toml();
     setup.custom = [Some(team.clone()), Some(team)];
@@ -126,6 +126,51 @@ fn a_veiled_unit_hides_at_home() {
         crate::matches::step(&mut g, &mut bots);
     }
     assert!(g.invisible(id));
+}
+
+/// Bot v4 keeps money back for a research once the units it improves have cost
+/// several times as much, and makes more units until then.
+#[test]
+fn a_big_enough_army_is_worth_saving_for() {
+    use autorts_sim::cards::{Deck, Pick, Rarity, faction, setups};
+    use autorts_sim::fights::place;
+    let at = setups().iter().position(|s| s.id == "workshops").unwrap();
+    let deck = Deck::drafted_on(at, 11);
+    let study = deck.cards.iter().find_map(|c| if let Pick::Research(s) = c { (s.rarity() == Rarity::Common).then_some(s) } else { None }).unwrap();
+    let card = deck.units().find(|c| c.rarity == Rarity::Common && study.helps(c)).unwrap().id();
+    // How many units had been made when it was started, in the first five minutes, with no
+    // money to begin with and supply to spare.
+    let run = |army: u32| {
+        let mut setup = crate::matches::Setup::new([0, 0], ["v4", "idle"], 1, 5);
+        let team = faction(&deck).unwrap().to_toml();
+        setup.custom = [Some(team.clone()), Some(team)];
+        let (mut g, mut bots) = setup.start().unwrap();
+        let home = g.building_center(g.buildings.iter().find(|b| b.owner == 1).unwrap()).tile();
+        let fi = g.player(1).faction;
+        for id in ["den", "workshop"].into_iter().chain(["depot"; 8]) {
+            let k = g.building_kind_index(fi, id).unwrap();
+            let (x, y) = (3i32..30)
+                .flat_map(|r| (-r..=r).flat_map(move |dy| (-r..=r).map(move |dx| (r, dx, dy))))
+                .filter(|(r, dx, dy)| dx.abs() == *r || dy.abs() == *r)
+                .map(|(_, dx, dy)| (home.0 + dx, home.1 + dy))
+                .find(|(x, y)| g.can_place(1, k, *x, *y))
+                .unwrap();
+            g.add_building(k, 1, x, y, true);
+        }
+        place(&mut g, 1, &card, army, (home.0 + 4, home.1 + 4));
+        g.players[0].matter_milli = 0;
+        let made = |g: &autorts_sim::game::Game| g.world.units.iter().filter(|u| u.owner == 1 && g.units[u.kind].gather.is_empty()).count() - army as usize;
+        for _ in 0..300 * autorts_sim::world::TICKS_PER_SECOND {
+            crate::matches::step(&mut g, &mut bots);
+            if g.buildings.iter().any(|b| b.owner == 1 && g.building_kinds[b.kind].id == "workshop" && !(b.active.is_empty() && b.queue.is_empty())) {
+                return Some(made(&g));
+            }
+        }
+        None
+    };
+    // (Never putting any by, the big one doesn't come to it in that time either.)
+    assert_eq!(run(24), Some(0), "with a big army it keeps back what {} costs", study.id());
+    assert_eq!(run(2), None, "with a small one it makes units");
 }
 
 /// A player's units are run as the newest bot's are, scouting included

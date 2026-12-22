@@ -7,8 +7,9 @@
 //! choice from everything else ... Just present three worker options".
 //!
 //! So: the screen that explains a card (the first time, and behind `?` after), the setup
-//! (what the cards are trained at: `cards::setups`) and the worker out of three each, twelve
-//! picks out of three each, and the deck laid out with BATTLE under it. The battle is an
+//! (what the cards are trained at: `cards::setups`), the worker out of three, twelve picks
+//! out of three each (units, and on a setup with places for it, research), and the deck laid
+//! out with BATTLE under it. The battle is an
 //! ordinary match against the newest bot with a deck drafted by chance, and comes back here.
 //! The team colour's swatches are along the top the whole way.
 //!
@@ -24,7 +25,7 @@ use autorts_sim::data::{Building, Unit};
 use autorts_sim::game::MAPS;
 use autorts_sim::rng::Rng;
 
-use crate::card::{self, Art, CARD_H, CARD_W, Face, MINI_H, MINI_W};
+use crate::card::{self, Art, CARD_H, CARD_W, Face, Held, MINI_H, MINI_W};
 use crate::colors;
 use crate::describe;
 use crate::font::{text, text_scaled, text_width};
@@ -75,10 +76,10 @@ pub struct Draft {
     setup: Option<usize>,
     workers: Vec<Unit>,
     worker: Option<usize>,
-    /// The cards picked so far, with their units.
-    picked: Vec<(Card, Unit)>,
+    /// The cards picked so far.
+    picked: Vec<Held>,
     /// The cards to pick from now.
-    offers: Vec<(Card, Unit)>,
+    offers: Vec<Held>,
     /// The team colour, by its place in `colors::TEAM`.
     pub team: usize,
     pointer: Option<(i32, i32)>,
@@ -131,13 +132,40 @@ const BUILDING_H2: i32 = 28;
 const BOARD_GAP: i32 = 2;
 const BOARD_SPLIT: i32 = 14;
 
-/// A building over the places of the cards it trains or, in grey, over those it opens for
-/// another that trains them.
+/// What a building on the board does for the places under it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Does {
+    Trains,
+    Researches,
+    /// Another building trains them, once this one's up.
+    Opens,
+}
+
+impl Does {
+    fn of(g: &Group) -> Does {
+        match (g.research, &g.needs) {
+            (true, _) => Does::Researches,
+            (_, None) => Does::Trains,
+            _ => Does::Opens,
+        }
+    }
+
+    /// Its colour, as on the army-building screen: brown trains, slate researches, grey opens.
+    fn colour(self) -> Index {
+        match self {
+            Does::Trains => palette::ED_BUILDING,
+            Does::Researches => palette::ED_RESEARCH,
+            Does::Opens => palette::PANEL_LIGHT,
+        }
+    }
+}
+
+/// A building over the places of the cards it trains, researches or opens.
 struct Bar {
     b: &'static Building,
     at: Rect,
     places: Vec<usize>,
-    trains: bool,
+    does: Does,
 }
 
 /// Where the deck's places are (the worker's first), and the buildings over them, a building
@@ -157,13 +185,15 @@ fn hall(setup: &'static SocketSetup) -> &'static Building {
 /// the buildings that open them are between.
 fn board_layout(setup: &'static SocketSetup) -> Layout {
     let hall = hall(setup);
-    let mut groups: Vec<(&'static Building, Vec<usize>, bool)> = vec![(hall, vec![0], true)];
+    let mut groups: Vec<(&'static Building, Vec<usize>, Does)> = vec![(hall, vec![0], Does::Trains)];
     for g in &setup.groups {
         if let Some(b) = setup.building(g.opened_by()) {
-            groups.push((b, g.picks.iter().map(|k| k + 1).collect(), g.needs.is_none()));
+            groups.push((b, g.picks.iter().map(|k| k + 1).collect(), Does::of(g)));
         }
     }
-    let gated = groups.iter().any(|g| !g.2);
+    let gated = groups.iter().any(|g| g.2 == Does::Opens);
+    // (A building for research is wired to what it needs over the tops of those between.)
+    let over = groups.iter().any(|g| g.2 == Does::Researches);
     let span = |n: usize| n as i32 * MINI_W + (n as i32 - 1) * BOARD_GAP;
     let spans: i32 = groups.iter().map(|(_, p, _)| span(p.len())).sum();
     let gaps = groups.len() as i32 - 1;
@@ -171,25 +201,25 @@ fn board_layout(setup: &'static SocketSetup) -> Layout {
     let two_lines = groups.iter().any(|(b, p, _)| line_w(b) > span(p.len()));
     // From the foot of the screen up: the places, the buildings, and the Hall over them if
     // it trains them all.
-    let (foot, wire, h) = if gated { (4, 10, BUILDING_H - 2) } else { (10, 14, if two_lines { BUILDING_H2 } else { BUILDING_H }) };
+    let (foot, wire, h) = if gated { (4, 10, BUILDING_H - 2) } else { (if over { 4 } else { 10 }, if over { 10 } else { 14 }, if two_lines { BUILDING_H2 } else { BUILDING_H }) };
     let py = H - MINI_H - foot;
     let by = py - wire - h;
     let mut x = (W - spans - gaps * split) / 2;
     let left = x;
     let mut places = vec![(0, 0, 0, 0); DRAFT.len() + 1];
     let mut bars = Vec::new();
-    for (b, ps, trains) in groups {
+    for (b, ps, does) in groups {
         let w = span(ps.len());
         for (k, &p) in ps.iter().enumerate() {
             places[p] = (x + k as i32 * (MINI_W + BOARD_GAP), py, MINI_W, MINI_H);
         }
-        if !gated || !trains {
-            bars.push(Bar { b, at: (x, by, w, h), places: ps, trains });
+        if !gated || does == Does::Opens {
+            bars.push(Bar { b, at: (x, by, w, h), places: ps, does });
         }
         x += w + split;
     }
     if gated {
-        bars.insert(0, Bar { b: hall, at: (left, by - 7 - h, x - split - left, h), places: (0..places.len()).collect(), trains: true });
+        bars.insert(0, Bar { b: hall, at: (left, by - 7 - h, x - split - left, h), places: (0..places.len()).collect(), does: Does::Trains });
     }
     Layout { bars, places }
 }
@@ -212,9 +242,8 @@ fn line_w(b: &Building) -> i32 {
 /// A building, as the army-building screen's are: its name, and its price at the right, or
 /// under the name in a tall one; edged in white where the card being picked goes. A name too
 /// long for it is cut to its last word (the board's west and east are where they say).
-/// Brown trains; grey opens.
-fn draw_building(fb: &mut Framebuffer, b: &Building, (x, y, w, h): Rect, trains: bool, lit: bool) {
-    fb.fill_rect(x, y, w, h, if trains { palette::ED_BUILDING } else { palette::PANEL_LIGHT });
+fn draw_building(fb: &mut Framebuffer, b: &Building, (x, y, w, h): Rect, does: Does, lit: bool) {
+    fb.fill_rect(x, y, w, h, does.colour());
     if lit {
         fb.rect_outline(x - 1, y - 1, w + 2, h + 2, palette::WHITE);
     }
@@ -238,21 +267,30 @@ fn draw_building(fb: &mut Framebuffer, b: &Building, (x, y, w, h): Rect, trains:
 /// One setup as a tree, the Hall at its top: how big the whole is, a place in it, the room
 /// between places, a building's height, and the room between a building and its places and
 /// between one row and the next.
-const TREE_W: i32 = 296;
+const TREE_W: i32 = 226;
 const TREE_H: i32 = 404;
-const TREE_PLACE: (i32, i32) = (36, 46);
-const TREE_GAP: i32 = 4;
+const TREE_PLACE: (i32, i32) = (28, 40);
+const TREE_GAP: i32 = 3;
 const TREE_WIRE: i32 = 12;
 const TREE_ROW: i32 = 20;
 
 fn of_setups(i: usize) -> Rect {
-    const GAP: i32 = 16;
+    const GAP: i32 = 12;
     let n = cards::setups().len() as i32;
     ((W - n * TREE_W - (n - 1) * GAP) / 2 + i as i32 * (TREE_W + GAP), 50, TREE_W, TREE_H)
 }
 
+/// How many buildings have to go up before a setup's building stands, itself counted.
+fn steps(setup: &SocketSetup, b: &Building) -> i32 {
+    if b.start_count > 0 {
+        return 0;
+    }
+    1 + b.requires.iter().filter_map(|r| setup.building(r)).map(|r| steps(setup, r)).max().unwrap_or(0)
+}
+
 /// A setup's tree: each group's building over its places, a row for each step down from the
-/// Hall, side by side where there are two at a step.
+/// Hall, side by side where there are two at a step, and one alone at its step under the one
+/// it needs.
 struct Tree {
     hall: Rect,
     groups: Vec<(&'static Group, &'static Building, Rect, Vec<Rect>)>,
@@ -260,18 +298,19 @@ struct Tree {
 
 fn tree_layout(setup: &'static SocketSetup, (x, y, w, _): Rect) -> Tree {
     let gated = setup.groups.iter().any(|g| g.needs.is_some());
-    let inner = w - 16;
+    let inner = w - 12;
     let hall_w = if gated { inner } else { 100 };
     let hall = (x + (w - hall_w) / 2, y + 42, hall_w, BUILDING_H);
     let row_h = BUILDING_H2 + TREE_WIRE + TREE_PLACE.1 + TREE_ROW;
-    let depth = |g: &Group| cards::cards().depth(DRAFT[g.picks[0]]) as i32;
-    let mut groups = Vec::new();
+    let depth = |g: &Group| setup.building(g.opened_by()).map_or(0, |b| steps(setup, b));
+    let mut groups: Vec<(&'static Group, &'static Building, Rect, Vec<Rect>)> = Vec::new();
     for g in &setup.groups {
         let Some(b) = setup.building(g.opened_by()) else { continue };
         let beside: Vec<&Group> = setup.groups.iter().filter(|o| depth(o) == depth(g)).collect();
         let (n, k) = (beside.len() as i32, beside.iter().position(|o| *o == g).unwrap_or(0) as i32);
         let cell = inner / n;
-        let mid = x + 8 + k * cell + cell / 2;
+        let above = groups.iter().find(|(_, o, _, _)| n == 1 && b.requires.contains(&o.id)).map(|(_, _, at, _)| at.0 + at.2 / 2);
+        let mid = above.unwrap_or(x + 6 + k * cell + cell / 2);
         let by = hall.1 + hall.3 + TREE_ROW + (depth(g) - 1) * row_h;
         let span = g.picks.len() as i32 * (TREE_PLACE.0 + TREE_GAP) - TREE_GAP;
         let bw = (span + 8).max(text_width(&b.name) + 8).max(price_w(b) + 8);
@@ -323,22 +362,39 @@ fn draw_setup(fb: &mut Framebuffer, setup: &'static SocketSetup, r: Rect) {
             fb.rect_outline(p.0, p.1, p.2, p.3, palette::PANEL_LIGHT);
             let (metal, shade) = card::rarity_colours(DRAFT[pick]);
             let n = card::gems(DRAFT[pick]);
+            let mut gy = p.1 + p.3 / 2 - 3;
+            if g.research {
+                gy += 6;
+                card::symbol(fb, p.0 + p.2 / 2 - 4, gy - 14, card::UP, [metal; 3]);
+            }
             for k in 0..n {
-                card::symbol(fb, p.0 + (p.2 - (n * 8 - 1)) / 2 + k * 8, p.1 + p.3 / 2 - 3, card::GEM, [metal, shade, palette::WHITE]);
+                card::symbol(fb, p.0 + (p.2 - (n * 8 - 1)) / 2 + k * 8, gy, card::GEM, [metal, shade, palette::WHITE]);
             }
         }
-        draw_building(fb, b, *at, g.needs.is_none(), false);
+        draw_building(fb, b, *at, Does::of(g), false);
     }
-    draw_building(fb, hall(setup), t.hall, true, false);
+    draw_building(fb, hall(setup), t.hall, Does::Trains, false);
 }
 
-/// A wire from a building to one that needs it first, across between them.
-fn requires_wire(fb: &mut Framebuffer, a: Rect, b: Rect) {
+/// A wire from a building to one that needs it first, across between them; `over` what's
+/// between them, if anything is.
+fn requires_wire(fb: &mut Framebuffer, a: Rect, b: Rect, over: bool) {
     let c = palette::TEXT_DIM;
+    if over {
+        let (from, to, y) = (a.0 + a.2 - 8, b.0 + 8, a.1.min(b.1) - WIRE_OVER);
+        fb.fill_rect(from, y, 1, a.1 - y, c);
+        fb.fill_rect(from, y, to - from + 1, 1, c);
+        fb.fill_rect(to, y, 1, b.1 - y, c);
+        arrow_down(fb, to, b.1, c);
+        return;
+    }
     let (amid, bmid) = (a.1 + a.3 / 2, b.1 + b.3 / 2);
     fb.fill_rect(a.0 + a.2, amid, b.0 - a.0 - a.2, 1, c);
     arrow_right(fb, b.0, bmid, c);
 }
+
+/// How far over the buildings' tops a wire past others goes.
+const WIRE_OVER: i32 = 6;
 
 /// Arrowheads, as the army-building screen's: the tip one short of (x, y).
 fn arrow_right(fb: &mut Framebuffer, x: i32, y: i32, c: Index) {
@@ -410,20 +466,14 @@ impl Draft {
         Deck {
             setup: self.setup.unwrap_or(0),
             worker: self.worker.map_or(String::new(), |i| self.workers[i].id.clone()),
-            cards: self.picked.iter().map(|(c, _)| c.clone()).collect(),
+            cards: self.picked.iter().map(Held::card).collect(),
             team_color: Some(colors::TEAM[self.team].0.to_string()),
         }
     }
 
     /// The next pick's cards.
     fn deal(&mut self) {
-        let Some(&rarity) = DRAFT.get(self.picked.len()) else {
-            self.offers.clear();
-            return;
-        };
-        let taken: Vec<Card> = self.picked.iter().map(|(c, _)| c.clone()).collect();
-        let all = cards::cards();
-        self.offers = all.offer(&mut self.rng, rarity, OFFERED, &taken).into_iter().filter_map(|c| all.unit(&c).ok().map(|u| (c, u))).collect();
+        self.offers = self.deck().offers(&mut self.rng).into_iter().filter_map(Held::new).collect();
     }
 
     pub fn act(&mut self, a: DraftAction) {
@@ -589,8 +639,9 @@ impl Draft {
                 self.draw_places(fb);
             }
             Stage::Pick => {
-                for (i, (c, u)) in self.offers.iter().enumerate() {
-                    if let Some(f) = card::face(c, u) {
+                let deck = self.deck();
+                for (i, c) in self.offers.iter().enumerate() {
+                    if let Some(f) = c.face(&deck) {
                         self.draw_choice(fb, i, &f);
                     }
                 }
@@ -623,6 +674,11 @@ impl Draft {
                 for _ in 0..card::gems(rarity) {
                     card::symbol(fb, x, 16, card::GEM, [metal, shade, palette::WHITE]);
                     x += 9;
+                }
+                if self.setup().is_research(self.picked.len().min(DRAFT.len() - 1)) {
+                    x += 10;
+                    card::symbol(fb, x, 15, card::UP, [metal; 3]);
+                    x += 14 + text(fb, x + 14, 16, "RESEARCH", palette::WHITE);
                 }
                 text(fb, x + 12, 16, &format!("{} / {}", self.picked.len() + 1, DRAFT.len()), palette::TEXT_DIM);
             }
@@ -664,10 +720,11 @@ impl Draft {
     /// The deck so far: the worker's place and the twelve cards', each filled or showing the
     /// rarity still to pick, the one being picked edged in white, with the card under the
     /// pointer among those offered shown in it. The places hang under the buildings that
-    /// train them, wired as the army-building screen wires them: green, trains; grey, needed
-    /// first. A filled place under the pointer shows its card whole, and over it what it does.
+    /// train or research them, wired as the army-building screen wires them: green, trains or
+    /// researches; grey, needed first. A filled place under the pointer shows its card whole, and over it what it does.
     fn draw_places(&self, fb: &mut Framebuffer) {
         let l = board_layout(self.setup());
+        let deck = self.deck();
         let next = match self.stage {
             Stage::Worker => Some(0),
             Stage::Pick => Some(self.picked.len() + 1),
@@ -676,13 +733,13 @@ impl Draft {
         let pointed = (0..OFFERED).find(|&i| self.over(of_three(i)));
         let ghost = match self.stage {
             Stage::Worker => pointed.and_then(|i| self.workers.get(i)).map(card::worker_face),
-            Stage::Pick => pointed.and_then(|i| self.offers.get(i)).and_then(|(c, u)| card::face(c, u)),
+            Stage::Pick => pointed.and_then(|i| self.offers.get(i)).and_then(|c| c.face(&deck)),
             _ => None,
         };
         // The wires, under the buildings and places.
         for bar in &l.bars {
             let r = bar.at;
-            for &p in bar.places.iter().filter(|_| bar.trains) {
+            for &p in bar.places.iter().filter(|_| bar.does != Does::Opens) {
                 let (sx, sy, sw, _) = l.places[p];
                 let cx = sx + sw / 2;
                 fb.fill_rect(cx, r.1 + r.3, 1, sy - r.1 - r.3, palette::BAR_WORK);
@@ -690,20 +747,21 @@ impl Draft {
             }
             for need in &bar.b.requires {
                 if let Some(a) = l.bars.iter().find(|o| &o.b.id == need) {
-                    requires_wire(fb, a.at, r);
+                    let over = l.bars.iter().any(|o| o.at.0 > a.at.0 && o.at.0 < r.0);
+                    requires_wire(fb, a.at, r, over);
                 }
             }
         }
         // (Where one building trains the card and another opens it, the other is lit.)
         let lit = next.and_then(|n| l.bars.iter().rposition(|bar| bar.places.contains(&n)));
         for (i, bar) in l.bars.iter().enumerate() {
-            draw_building(fb, bar.b, bar.at, bar.trains, lit == Some(i));
+            draw_building(fb, bar.b, bar.at, bar.does, lit == Some(i));
         }
         let mut shown: Option<(Rect, Face)> = None;
         for (i, &(x, y, w, h)) in l.places.iter().enumerate() {
             let face = match i {
                 0 => self.worker.map(|k| card::worker_face(&self.workers[k])),
-                _ => self.picked.get(i - 1).and_then(|(c, u)| card::face(c, u)),
+                _ => self.picked.get(i - 1).and_then(|c| c.face(&deck)),
             };
             let is_next = next == Some(i);
             let rarity = (i > 0).then(|| DRAFT[i - 1]);
@@ -711,7 +769,7 @@ impl Draft {
             let edged = (is_next && f.is_some()) || (face.is_some() && self.over((x, y, w, h)));
             match f {
                 Some(f) => card::draw_mini(fb, x, y, f),
-                None => card::draw_slot(fb, x, y, rarity, is_next),
+                None => card::draw_slot(fb, x, y, rarity, i > 0 && self.setup().is_research(i - 1), is_next),
             }
             if edged {
                 fb.rect_outline(x - 1, y - 1, w + 2, h + 2, palette::WHITE);
@@ -736,7 +794,8 @@ impl Draft {
     fn draw_deck(&self, fb: &mut Framebuffer) {
         let mut faces: Vec<Face> = Vec::new();
         faces.extend(self.worker.map(|k| card::worker_face(&self.workers[k])));
-        faces.extend(self.picked.iter().filter_map(|(c, u)| card::face(c, u)));
+        let deck = self.deck();
+        faces.extend(self.picked.iter().filter_map(|c| c.face(&deck)));
         let n = faces.len();
         // The one under the pointer: the last whose left edge is left of it.
         let lifted = self.pointer.filter(|p| p.1 >= SPREAD_Y && p.1 < SPREAD_Y + CARD_H).and_then(|p| (0..n).rev().find(|&i| p.0 >= spread_x(i) && p.0 < spread_x(i) + CARD_W));
@@ -911,14 +970,14 @@ mod tests {
         for (k, rarity) in DRAFT.into_iter().enumerate() {
             assert_eq!(d.stage, Stage::Pick, "pick {k}");
             assert_eq!(d.offers.len(), OFFERED);
-            assert!(d.offers.iter().all(|(c, _)| c.rarity == rarity), "pick {k} is of one rarity");
+            assert!(d.offers.iter().all(|c| c.card().rarity() == rarity), "pick {k} is of one rarity");
             d.act(DraftAction::Pick(k % OFFERED));
         }
         assert_eq!(d.stage, Stage::Ready);
         let deck = d.deck();
         assert_eq!((deck.setup, &deck.worker), (2, &cards::workers()[1].id));
         assert_eq!(deck.cards.len(), DRAFT.len());
-        assert_eq!(deck.cards.iter().map(|c| c.rarity).collect::<Vec<_>>(), DRAFT);
+        assert_eq!(deck.cards.iter().map(|c| c.rarity()).collect::<Vec<_>>(), DRAFT);
         // The deck is a team, and the battle starts with it on the player's side.
         d.act(DraftAction::Team(4));
         d.act(DraftAction::Next);
@@ -929,7 +988,7 @@ mod tests {
         assert_eq!(mine.faction.team_color.as_deref(), Some(colors::TEAM[4].0));
         assert_eq!(mine.units.len(), 1 + DRAFT.len());
         let theirs = &play.game.factions[play.game.players[2 - play.me as usize].faction];
-        assert_eq!(theirs.units.len(), 1 + DRAFT.len());
+        assert_eq!(theirs.units.len() + theirs.buildings.iter().map(|b| b.research.len()).sum::<usize>(), 1 + DRAFT.len());
         assert_ne!(theirs.faction.team_color, mine.faction.team_color);
         // Over, it's the deck again, saying how it went; a new draft starts from the setup.
         d.finished(Some(Result_::Won));
@@ -937,6 +996,37 @@ mod tests {
         d.act(DraftAction::Again);
         assert_eq!((d.stage, d.result, d.team), (Stage::Setup, None, 4));
         assert!(d.deck().cards.is_empty());
+    }
+
+    /// On Workshops, three of the picks are research, each when its place comes up, and
+    /// they're in the deck's Workshop when the battle starts.
+    #[test]
+    fn a_draft_on_workshops_picks_three_researches() {
+        let mut d = Draft::trial(&dir(), 4);
+        let at = cards::setups().iter().position(|s| s.id == "workshops").unwrap();
+        d.act(DraftAction::Setup(at));
+        d.act(DraftAction::Worker(0));
+        let mut fb = Framebuffer::new();
+        for k in 0..DRAFT.len() {
+            let research = cards::setups()[at].is_research(k);
+            assert_eq!(d.offers.len(), OFFERED, "pick {k}");
+            assert!(d.offers.iter().all(|c| matches!(c, Held::Research(_)) == research), "pick {k}");
+            for i in 0..OFFERED {
+                d.hover(Some((of_three(i).0 + 20, 100)));
+                d.draw(&mut fb);
+            }
+            d.act(DraftAction::Pick(k % OFFERED));
+        }
+        assert_eq!(d.stage, Stage::Ready);
+        d.draw(&mut fb);
+        let ids: Vec<String> = d.deck().cards.iter().filter(|c| c.unit().is_none()).map(|c| c.id()).collect();
+        assert_eq!(ids.len(), 3);
+        let play = d.battle().expect("the battle starts");
+        let mine = &play.game.factions[play.game.player(play.me).faction];
+        assert_eq!(mine.units.len(), 1 + DRAFT.len() - 3);
+        let shop = mine.buildings.iter().find(|b| b.id == "workshop").unwrap();
+        // (On the board commons come first.)
+        assert_eq!(shop.research.iter().map(|r| r.id.clone()).collect::<Vec<_>>(), ids.into_iter().rev().collect::<Vec<_>>());
     }
 
     #[test]
@@ -1033,14 +1123,19 @@ mod tests {
             assert_eq!(l.places.len(), DRAFT.len() + 1);
             for p in 0..l.places.len() {
                 let over: Vec<&Bar> = l.bars.iter().filter(|b| b.places.contains(&p)).collect();
-                let trains: Vec<&str> = over.iter().filter(|b| b.trains).map(|b| b.b.id.as_str()).collect();
-                let opens: Vec<&str> = over.iter().filter(|b| !b.trains).map(|b| b.b.id.as_str()).collect();
+                let trains: Vec<&str> = over.iter().filter(|b| b.does != Does::Opens).map(|b| b.b.id.as_str()).collect();
+                let opens: Vec<&str> = over.iter().filter(|b| b.does == Does::Opens).map(|b| b.b.id.as_str()).collect();
                 let g = (p > 0).then(|| setup.group(p - 1));
                 assert_eq!(trains, [g.map_or("hall", |g| &g.at)], "{}, place {p}", setup.id);
                 assert_eq!(opens, g.and_then(|g| g.needs.as_deref()).into_iter().collect::<Vec<_>>(), "{}, place {p}", setup.id);
                 for b in over {
                     assert!(b.at.0 <= l.places[p].0 && l.places[p].0 + MINI_W <= b.at.0 + b.at.2, "{}: {} is over place {p}", setup.id, b.b.name);
                 }
+            }
+            // (A wire over the tops of others has room, clear of the strip under the cards.)
+            let most = describe::strip_height(1 + cards::cards().tier(Rarity::Rare).abilities);
+            if setup.groups.iter().any(|g| g.research) {
+                assert!(l.bars.iter().all(|b| b.at.1 - WIRE_OVER > SAYS_Y + most), "{}", setup.id);
             }
             for b in &l.bars {
                 let last = b.b.name.split_whitespace().last().unwrap();

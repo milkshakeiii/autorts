@@ -7,12 +7,15 @@
 //! numbers along the bottom, each behind a symbol. No sentences on it: what its trait and
 //! abilities do is said beside it while the pointer is on it (`describe`).
 //!
+//! A research card is the same card with the symbols of what it raises in the window
+//! (`research_face`).
+//!
 //! *Claude's draft*: the layout, every symbol, and which numbers are on the face (the price,
 //! supply, health, damage a second, range, speed and the three defenses; the rest stays in
 //! the developer layer).
 
-use autorts_sim::cards::{self, Card, Rarity, Trait};
-use autorts_sim::data::{Ability, AttackType, BuffOn, Targets, Unit};
+use autorts_sim::cards::{self, Card, Deck, Pick, Rarity, Reach, Study, Trait};
+use autorts_sim::data::{Ability, AttackType, BuffOn, Cost, Targets, Unit};
 
 use crate::colors;
 use crate::describe;
@@ -118,6 +121,10 @@ pub(crate) const LEAP: Art = &["...........", "..+###.....", ".+....##...", "+..
 /// A drop struck through: mana burnt.
 pub(crate) const BURNT: Art = &[".....#....#", "....#.#..#.", "....#.#.#..", "...#...#...", "..#...#.#..", ".#...#...#.", ".#..#....#.", ".#.#.....#.", "..#.....#..", ".#.#####...", "#.........."];
 /// Buffs: an arrow up, by itself, beside someone, over a patch of ground, and with waves.
+/// Every card helped, and a place for research: an arrow up.
+pub(crate) const UP: Art = &["....#....", "...###...", "..#####..", ".#######.", "...###...", "...###...", "...###...", "...###...", "........."];
+/// How many of the deck's cards: one behind another.
+pub(crate) const CARDS: Art = &["..######.", "..#....#.", "######.#.", "#....#.#.", "#....#.#.", "#....#.#.", "#....###.", "#....#...", "######..."];
 pub(crate) const RAISE_SELF: Art = &[".....#.....", "....###....", "...#####...", "..#######..", ".####o####.", "....#o#....", "....#o#....", "....#o#....", "....#o#....", "....###....", "..........."];
 pub(crate) const RAISE_ALLY: Art = &["........#..", "..++...###.", ".++++.#####", ".++++...#..", "..++....#..", "........#..", ".++++...#..", "++++++.....", "++++++.....", "++++++.....", "..........."];
 pub(crate) const RAISE_AREA: Art = &[".....#.....", "....###....", "...#####...", ".....#.....", ".....#.....", "..##.#.##..", "##...#...##", "#.........#", "##.......##", "..##.#.##..", "..........."];
@@ -358,21 +365,134 @@ pub struct Face<'a> {
     pub over: String,
     pub over_colour: Index,
     pub name: String,
-    /// The picture: a sprite, whether it's its flying form, and its colouring.
-    pub sprite: &'a str,
-    pub flies: bool,
-    /// Whether it climbs cliffs.
-    pub climbs: bool,
-    pub table: [Index; 256],
-    /// The line under the picture: a word, a pip for each tile of its size, and gems.
+    /// The line under the picture: a word (then, for a unit, its size), and gems.
     pub kind: String,
-    pub size: u32,
     pub gems: i32,
     /// The box: a symbol and a word or two a row.
     pub rows: Vec<(Art, [Index; 3], String)>,
     /// What those do, for the strip shown while the pointer is on the card.
     pub says: Vec<describe::Line>,
-    pub unit: &'a Unit,
+    pub cost: Cost,
+    pub shows: Shows<'a>,
+}
+
+/// What's in a face's window and under its box.
+pub enum Shows<'a> {
+    Unit {
+        unit: &'a Unit,
+        /// The picture: a sprite, whether it's its flying form, and its colouring.
+        sprite: &'a str,
+        flies: bool,
+        table: [Index; 256],
+        /// Whether it climbs cliffs.
+        climbs: bool,
+        /// A pip for each tile of it.
+        size: u32,
+    },
+    Research {
+        /// The symbol of each stat it raises, and by how much.
+        raises: Vec<(Art, String)>,
+        /// Seconds.
+        time: f64,
+        /// How many of the deck's units it helps, of how many.
+        helps: (usize, usize),
+    },
+}
+
+/// A card in hand: a unit's, with its unit, or a research's.
+#[derive(Debug, Clone)]
+pub enum Held {
+    Unit(Card, Unit),
+    Research(Study),
+}
+
+impl Held {
+    /// None if the card's unit can't be made.
+    pub fn new(card: Pick) -> Option<Held> {
+        Some(match card {
+            Pick::Unit(c) => {
+                let unit = cards::cards().unit(&c).ok()?;
+                Held::Unit(c, unit)
+            }
+            Pick::Research(s) => Held::Research(s),
+        })
+    }
+
+    pub fn card(&self) -> Pick {
+        match self {
+            Held::Unit(c, _) => Pick::Unit(c.clone()),
+            Held::Research(s) => Pick::Research(s.clone()),
+        }
+    }
+
+    /// Its face, among a deck's cards.
+    pub fn face(&self, deck: &Deck) -> Option<Face<'_>> {
+        match self {
+            Held::Unit(c, u) => face(c, u),
+            Held::Research(s) => Some(research_face(s, deck)),
+        }
+    }
+}
+
+/// The frame's two colours of a research card: its adjective's, stone for a family's, and
+/// the team's for everyone's.
+fn study_frame(s: &Study) -> (Index, Index) {
+    match s.kind().reach {
+        Reach::Adjective => cards::cards().palette(&s.who).map_or(STONE, frame_colours),
+        Reach::Family => STONE,
+        Reach::Everyone => (TEAM_FRAME, TEAM_FRAME_SHADE),
+    }
+}
+pub(crate) const STONE: (Index, Index) = (palette::TEXT_DIM, palette::PANEL_LIGHT);
+
+/// The symbol of each stat a research card raises, its word, and by how much.
+pub(crate) fn study_raises(s: &Study) -> Vec<(Art, &'static str, String)> {
+    let g = s.kind().gives;
+    [
+        (SWORD, "DAMAGE", g.damage, "%"),
+        (SHIELD, "ALL DEFENSES", g.defenses, ""),
+        (BOOT, "SPEED", g.speed, "%"),
+        (TARGET, "RANGE", g.range, "%"),
+    ]
+    .into_iter()
+    .filter(|r| r.2 > 0.0)
+    .map(|(art, word, n, unit)| (art, word, format!("+{}{unit}", short(n))))
+    .collect()
+}
+
+/// A research card's face, among a deck's cards: the symbols of what it raises where a
+/// unit's creature is, who it helps and what it raises in the box, and by how much, how long
+/// it takes and how many of the deck's units it helps where a unit's numbers are. *Claude's
+/// draft*, which Henry said to build (2026-12-21).
+pub fn research_face(s: &Study, deck: &Deck) -> Face<'static> {
+    let k = s.kind();
+    let frame = study_frame(s);
+    let palette = cards::cards().palette(&s.who).filter(|_| k.reach == Reach::Adjective);
+    let who = match (k.reach, palette) {
+        (Reach::Adjective, Some(p)) => (trait_symbol(&p.gives), [frame.1, INK, frame.0], format!("{} CARDS", s.who_word().to_uppercase())),
+        (Reach::Everyone, _) => (UP, [INK; 3], "EVERY CARD".to_string()),
+        _ => (PAW, [INK; 3], s.who.to_uppercase()),
+    };
+    let raises = study_raises(s);
+    let mut rows = vec![who];
+    rows.extend(raises.iter().map(|(art, word, _)| (*art, [INK; 3], word.to_string())));
+    Face {
+        frame,
+        metal: rarity_colours(k.rarity),
+        over: s.who_word().to_uppercase(),
+        over_colour: palette.map_or(frame.0, |p| over_colour(p, frame)),
+        name: k.name.to_uppercase(),
+        kind: "RESEARCH".to_string(),
+        gems: gems(k.rarity),
+        rows,
+        says: describe::research_lines(s, cards::setups().get(deck.setup)),
+        cost: k.cost,
+        shows: Shows::Research {
+            raises: raises.into_iter().map(|(art, _, n)| (art, n)).collect(),
+            time: k.time,
+            helps: (deck.units().filter(|c| s.helps(c)).count(), deck.units().count()),
+        },
+    }
 }
 
 /// A card's face.
@@ -394,16 +514,19 @@ pub fn face<'a>(card: &Card, unit: &'a Unit) -> Option<Face<'a>> {
         over: p.name.to_uppercase(),
         over_colour: over_colour(p, frame),
         name: c.name.to_uppercase(),
-        sprite: &c.sprite,
-        flies: c.flies,
-        climbs: unit.movement.contains(&autorts_sim::data::Movement::Climb),
-        table: unit_art::skin_table(colors::skin_rgb(p.skin.as_deref()), colors::skin_rgb(p.skin2.as_deref())),
         kind: set_word(&c.sprite, c.flies),
-        size: c.size,
         gems: gems(card.rarity),
         rows,
         says: describe::card_lines(card, unit),
-        unit,
+        cost: unit.cost,
+        shows: Shows::Unit {
+            unit,
+            sprite: &c.sprite,
+            flies: c.flies,
+            climbs: unit.movement.contains(&autorts_sim::data::Movement::Climb),
+            table: unit_art::skin_table(colors::skin_rgb(p.skin.as_deref()), colors::skin_rgb(p.skin2.as_deref())),
+            size: c.size,
+        },
     })
 }
 
@@ -436,16 +559,19 @@ pub fn worker_face(unit: &Unit) -> Face<'_> {
         over: "WORKER".to_string(),
         over_colour: TEAM_FRAME,
         name: unit.name.to_uppercase(),
-        sprite: &unit.sprite,
-        flies,
-        climbs: unit.movement.contains(&autorts_sim::data::Movement::Climb),
-        table: unit_art::skin_table(None, None),
         kind: set_word(&unit.sprite, flies),
-        size: 1,
         gems: 0,
         rows,
         says: describe::worker_lines(unit),
-        unit,
+        cost: unit.cost,
+        shows: Shows::Unit {
+            unit,
+            sprite: &unit.sprite,
+            flies,
+            climbs: unit.movement.contains(&autorts_sim::data::Movement::Climb),
+            table: unit_art::skin_table(None, None),
+            size: 1,
+        },
     }
 }
 
@@ -472,9 +598,46 @@ fn picture_scale(w: i32, h: i32) -> Option<i32> {
     [2, 1].into_iter().find(|s| w * s <= aw - 2 && h * s <= ah - 2)
 }
 
+/// An oval of a colour around a point, `rx` by `ry` to its edge: solid inside and breaking up
+/// toward it.
+fn glow(fb: &mut Framebuffer, (mx, my): (i32, i32), (rx, ry): (i32, i32), c: Index) {
+    for dy in -ry..=ry {
+        for dx in -rx..=rx {
+            let d = (dx * dx) as f64 / (rx * rx) as f64 + (dy * dy) as f64 / (ry * ry) as f64;
+            let on = d < 0.45 || (d < 0.75 && (dx + dy) % 2 == 0) || (d < 1.0 && dx % 2 == 0 && dy % 2 == 0);
+            if on {
+                fb.set(mx + dx, my + dy, c);
+            }
+        }
+    }
+}
+
+/// Symbols side by side around a point, `scale` times their size, each with its shadow.
+pub(crate) fn big_symbols(fb: &mut Framebuffer, arts: &[Art], (cx, cy): (i32, i32), scale: i32, c: [Index; 3]) {
+    let gap = 2 * scale;
+    let w = arts.iter().map(|a| a[0].len() as i32 * scale + gap).sum::<i32>() - gap;
+    let mut x = cx - w / 2;
+    for art in arts {
+        let y = cy - art.len() as i32 * scale / 2;
+        for (by, cs) in [(scale / 2 + 1, [palette::BLACK; 3]), (0, c)] {
+            for (r, row) in art.iter().enumerate() {
+                for (k, ch) in row.bytes().enumerate() {
+                    let i = match ch {
+                        b'#' => cs[0],
+                        b'+' => cs[1],
+                        b'o' => cs[2],
+                        _ => continue,
+                    };
+                    fb.fill_rect(x + by + k as i32 * scale, y + by + r as i32 * scale, scale, scale, i);
+                }
+            }
+        }
+        x += art[0].len() as i32 * scale + gap;
+    }
+}
+
 /// Draws a face with its top-left corner at a point.
 pub fn draw_face(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
-    let unit = f.unit;
     let (main, shade) = f.frame;
     let (gem, gem_shade) = f.metal;
     let (w, h) = (CARD_W, CARD_H);
@@ -499,33 +662,33 @@ pub fn draw_face(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
         text(fb, tx, py + 5 + row * 12, &s, palette::WHITE);
         symbol(fb, tx - 12, py + 4 + row * 12, art, cs);
     };
-    price(fb, 0, CRYSTAL, MATTER_COLOURS, unit.cost.matter);
-    if unit.cost.energy > 0 {
-        price(fb, 1, BOLT, ENERGY_COLOURS, unit.cost.energy);
+    price(fb, 0, CRYSTAL, MATTER_COLOURS, f.cost.matter);
+    if f.cost.energy > 0 {
+        price(fb, 1, BOLT, ENERGY_COLOURS, f.cost.energy);
     }
 
-    // The window: the creature in the palette's skins, on a glow of its colour.
+    // The window: the creature in the palette's skins, or a research's symbols, on a glow of
+    // the frame's colour.
     let (ax, ay, aw, ah) = (x + 9, y + 42, PICTURE.0, PICTURE.1);
     fb.fill_rect(ax, ay, aw, ah, INK);
     let (mx, my) = (ax + aw / 2, ay + ah / 2);
-    for dy in -(ah / 2)..ah / 2 {
-        for dx in -(aw / 2)..aw / 2 {
-            // An oval, solid inside and breaking up toward its edge.
-            let d = (dx * dx) as f64 / (80.0 * 80.0) + (dy * dy) as f64 / (46.0 * 46.0);
-            let on = d < 0.45 || (d < 0.75 && (dx + dy) % 2 == 0) || (d < 1.0 && dx % 2 == 0 && dy % 2 == 0);
-            if on {
-                fb.set(mx + dx, my + dy, shade);
+    glow(fb, (mx, my), (80, 46), shade);
+    match &f.shows {
+        Shows::Unit { sprite, flies, table, .. } => {
+            if let Some(pic) = portrait(sprite, *flies) {
+                let (fw, fh) = (pic.w as i32, pic.h as i32);
+                let (scale, cy) = match picture_scale(fw, fh) {
+                    Some(s) => (s, my),
+                    // Too big even at its own size (no creature yet): from the top down, as much as fits.
+                    None => (1, ay + 1 + fh / 2),
+                };
+                blit(fb, pic, table, (mx, cy), scale, (ax + 1, ay + 1, ax + aw - 1, ay + ah - 1));
             }
         }
-    }
-    if let Some(pic) = portrait(f.sprite, f.flies) {
-        let (fw, fh) = (pic.w as i32, pic.h as i32);
-        let (scale, cy) = match picture_scale(fw, fh) {
-            Some(s) => (s, my),
-            // Too big even at its own size (no creature yet): from the top down, as much as fits.
-            None => (1, ay + 1 + fh / 2),
-        };
-        blit(fb, pic, &f.table, (mx, cy), scale, (ax + 1, ay + 1, ax + aw - 1, ay + ah - 1));
+        Shows::Research { raises, .. } => {
+            let arts: Vec<Art> = raises.iter().map(|r| r.0).collect();
+            big_symbols(fb, &arts, (mx, my), if arts.len() > 1 { 5 } else { 7 }, [PARCHMENT, PARCHMENT_SHADE, palette::WHITE]);
+        }
     }
     fb.rect_outline(ax, ay, aw, ah, palette::BLACK);
 
@@ -535,14 +698,16 @@ pub fn draw_face(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
     fb.fill_rect(lx, ly, lw, lh, INK);
     fb.rect_outline(lx, ly, lw, lh, shade);
     let mut tx = lx + 5 + text(fb, lx + 5, ly + 3, &f.kind, palette::TEXT_DIM) + 6;
-    for _ in 0..f.size {
-        fb.fill_rect(tx, ly + 4, 4, 5, palette::TEXT_DIM);
-        tx += 6;
-    }
-    if f.flies {
-        symbol(fb, tx + 3, ly + 2, WING, [palette::WHITE; 3]);
-    } else if f.climbs {
-        symbol(fb, tx + 3, ly + 2, CLIMB, [palette::WHITE; 3]);
+    if let Shows::Unit { size, flies, climbs, .. } = f.shows {
+        for _ in 0..size {
+            fb.fill_rect(tx, ly + 4, 4, 5, palette::TEXT_DIM);
+            tx += 6;
+        }
+        if flies {
+            symbol(fb, tx + 3, ly + 2, WING, [palette::WHITE; 3]);
+        } else if climbs {
+            symbol(fb, tx + 3, ly + 2, CLIMB, [palette::WHITE; 3]);
+        }
     }
     for k in 0..f.gems {
         symbol(fb, lx + lw - 12 - k * 9, ly + 4, GEM, [gem, gem_shade, palette::WHITE]);
@@ -563,10 +728,29 @@ pub fn draw_face(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
         marked_text(Some(fb), bx + 24, ry + 2, word, INK, [INK, PARCHMENT]);
     }
 
-    // The numbers. Big: damage a second, behind its kind of attack, and health.
     let (sx, sy, sw, sh) = (x + 9, y + 217, w - 18, 48);
     fb.fill_rect(sx, sy, sw, sh, INK);
     fb.rect_outline(sx, sy, sw, sh, shade);
+    let unit = match &f.shows {
+        Shows::Unit { unit, .. } => unit,
+        Shows::Research { raises, time, helps } => {
+            // Big: by how much. Small: how long it takes, and how many of the deck's units
+            // it helps.
+            let mut tx = sx + 6;
+            for (art, n) in raises {
+                symbol(fb, tx, sy + 7, art, [palette::WHITE, palette::TEXT_DIM, PARCHMENT]);
+                tx += 13 + text_scaled(fb, tx + 13, sy + 5, n, palette::WHITE, 2) + 8;
+            }
+            symbol(fb, sx + 6, sy + 28, STOPWATCH, [palette::TEXT_DIM, palette::WHITE, INK]);
+            text(fb, sx + 21, sy + 31, &format!("{}S", short(*time)), palette::WHITE);
+            let s = format!("{}/{}", helps.0, helps.1);
+            let rx = sx + sw - 6 - text_width(&s);
+            text(fb, rx, sy + 31, &s, palette::WHITE);
+            symbol(fb, rx - 13, sy + 29, CARDS, [palette::TEXT_DIM; 3]);
+            return;
+        }
+    };
+    // The numbers. Big: damage a second, behind its kind of attack, and health.
     let a = unit.attacks.first();
     if let Some(a) = a {
         symbol(fb, sx + 6, sy + 7, attack_symbol(a.kind), [palette::WHITE, palette::TEXT_DIM, PARCHMENT]);
@@ -622,24 +806,33 @@ pub fn draw_mini(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
     fb.rect_outline(x + 3, y + 3, w - 6, h - 6, f.metal.0);
     let (ax, ay, aw, ah) = (x + 5, y + 5, w - 10, h - 26);
     fb.fill_rect(ax, ay, aw, ah, INK);
-    if let Some(pic) = portrait(f.sprite, f.flies) {
-        let (mx, my) = (ax + aw / 2, ay + ah / 2);
-        // (One taller than the window, from its top down.)
-        let cy = if pic.h as i32 > ah - 2 { ay + 1 + pic.h as i32 / 2 } else { my };
-        blit(fb, pic, &f.table, (mx, cy), 1, (ax, ay, ax + aw, ay + ah));
+    let (mx, my) = (ax + aw / 2, ay + ah / 2);
+    match &f.shows {
+        Shows::Unit { sprite, flies, table, .. } => {
+            if let Some(pic) = portrait(sprite, *flies) {
+                // (One taller than the window, from its top down.)
+                let cy = if pic.h as i32 > ah - 2 { ay + 1 + pic.h as i32 / 2 } else { my };
+                blit(fb, pic, table, (mx, cy), 1, (ax, ay, ax + aw, ay + ah));
+            }
+        }
+        Shows::Research { raises, .. } => {
+            glow(fb, (mx, my), (26, 33), shade);
+            let arts: Vec<Art> = raises.iter().map(|r| r.0).collect();
+            big_symbols(fb, &arts, (mx, my), if arts.len() > 1 { 2 } else { 4 }, [PARCHMENT, PARCHMENT_SHADE, palette::WHITE]);
+        }
     }
     let (lx, ly) = (x + 5, y + h - 20);
     fb.fill_rect(lx, ly, w - 10, 15, INK);
     for k in 0..f.gems {
         symbol(fb, lx + 2 + k * 8, ly + 5, GEM, [f.metal.0, f.metal.1, palette::WHITE]);
     }
-    let s = f.unit.cost.matter.to_string();
+    let s = f.cost.matter.to_string();
     text(fb, lx + w - 12 - text_width(&s), ly + 4, &s, palette::WHITE);
 }
 
-/// An empty place in the deck, for a card of a rarity still to pick (no gems: the worker's).
-/// `next` marks the one being picked now.
-pub fn draw_slot(fb: &mut Framebuffer, x: i32, y: i32, rarity: Option<Rarity>, next: bool) {
+/// An empty place in the deck, for a card of a rarity still to pick (no gems: the worker's),
+/// marked with an arrow up if it's for research. `next` marks the one being picked now.
+pub fn draw_slot(fb: &mut Framebuffer, x: i32, y: i32, rarity: Option<Rarity>, research: bool, next: bool) {
     let (w, h) = (MINI_W, MINI_H);
     slab(fb, x, y, w, h, 3, palette::PANEL_DARK);
     let edge = if next { palette::WHITE } else { palette::PANEL_LIGHT };
@@ -652,6 +845,9 @@ pub fn draw_slot(fb: &mut Framebuffer, x: i32, y: i32, rarity: Option<Rarity>, n
     for k in 0..n {
         let c = if next { [cs.0, cs.1, palette::WHITE] } else { [cs.1; 3] };
         symbol(fb, left + k * 8, y + h / 2 - 3, GEM, c);
+    }
+    if research {
+        symbol(fb, x + w / 2 - 4, y + h / 2 - 24, UP, [if next { cs.0 } else { cs.1 }; 3]);
     }
     if rarity.is_none() {
         symbol(fb, x + w / 2 - 4, y + h / 2 - 4, CRYSTAL, [if next { palette::MATTER } else { palette::TEXT_DIM }; 3]);

@@ -169,3 +169,57 @@ picks = [2, 3, 8, 9]
 at = "hall"
 needs = "sanctum"
 picks = [1, 7]
+
+# One path with a Workshop beside it: the second round's rare, second uncommon
+# and last common are research cards (data/cards/research.toml), so there are
+# units to choose them for. The Workshop needs the Den. Each research needs
+# besides what opens its rarity's units: the Lair for the uncommon, the Sanctum
+# for the rare. They're not researched in the Den, the Lair and the Sanctum
+# themselves, because a building can't train while it researches.
+[[setup]]
+id = "workshops"
+name = "Workshops"
+
+[[setup.building]]
+id = "den"
+name = "Den"
+hp = 800
+cost = { matter = 100 }
+
+[[setup.building]]
+id = "lair"
+name = "Lair"
+hp = 1000
+cost = { matter = 150 }
+requires = ["den"]
+
+[[setup.building]]
+id = "sanctum"
+name = "Sanctum"
+hp = 1200
+cost = { matter = 200, energy = 50 }
+requires = ["lair"]
+
+[[setup.building]]
+id = "workshop"
+name = "Workshop"
+hp = 800
+cost = { matter = 75 }
+requires = ["den"]
+
+[[setup.group]]
+at = "den"
+picks = [4, 5, 6, 10, 11]
+
+[[setup.group]]
+at = "lair"
+picks = [2, 3, 8]
+
+[[setup.group]]
+at = "sanctum"
+picks = [1]
+
+[[setup.group]]
+at = "workshop"
+research = true
+picks = [12, 9, 7]

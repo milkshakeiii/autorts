@@ -20,7 +20,9 @@
 //!   (`Tactics::safety`), and while that fight would be lost the side is
 //!   `exposed`. Three ways of spending follow from it:
 //!   - *safe* (not exposed): the economy first. Workers, then the buildings
-//!     on the list in order, then research, and the army gets what's left.
+//!     on the list in order, then research (kept back for, once the units
+//!     it improves have cost several times as much), and the army gets
+//!     what's left.
 //!   - *army first* (exposed, and no further behind in workers and bases than
 //!     the enemy's seen to be; or the enemy's army is on its way): the army's
 //!     units and the buildings that make them, and the rest out of what's
@@ -87,6 +89,13 @@ fn total(c: Cost) -> u32 {
 /// A building that opens up more of the army goes up at once if it costs no
 /// more than this many seconds of what's coming in.
 const TECH_SECONDS: u64 = 12;
+
+/// Money's put by for a research once the units it improves have cost this
+/// many times as much. In 56 matches of decks with research cards that won as
+/// often as never putting any by (32 to 24 and 33 to 22), with more of it
+/// researched; at twice the price it was 28 to 27, and at the price itself 12
+/// to 15 of 28 (2026-12-21).
+const SAVE_AT: u32 = 4;
 
 impl Builder {
     /// The centres of this player's finished main buildings.
@@ -1076,7 +1085,7 @@ impl Builder {
             self.workers4(g, workers, want_workers, fast, false);
             self.build_listed(g, intel, None, usize::MAX);
             if self.plan.research {
-                self.research(g);
+                self.research(g, Some(SAVE_AT));
             }
             if !hall_army {
                 self.train_army(g, workers < want_workers, wk);

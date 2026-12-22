@@ -7,10 +7,9 @@
 //! palette on a few creatures, for `--cards` to show. The draft comes once the cards look
 //! right.
 
-use autorts_sim::cards::{self, Card, Rarity};
-use autorts_sim::data::Unit;
+use autorts_sim::cards::{self, Card, Deck, Pick, Rarity, Study};
 
-use crate::card::{self, CARD_H, CARD_W};
+use crate::card::{self, CARD_H, CARD_W, Held};
 use crate::colors;
 use crate::font::{text_scaled, text_width};
 use crate::palette::{self, Palette};
@@ -22,7 +21,7 @@ const H: i32 = FB_H as i32;
 
 pub enum Sheet {
     /// Cards side by side.
-    Cards(Vec<(Card, Unit)>),
+    Cards(Vec<Held>),
     /// Every palette (or those named): its adjective, its trait, its two colours, and a few
     /// creatures in it.
     Palettes(Option<Vec<String>>),
@@ -36,7 +35,8 @@ pub struct CardTable {
 
 impl CardTable {
     /// A sheet by what `--cards` names: `palettes`, some of them (`palettes:wild,lost`), or
-    /// cards as `creature:palette:rarity` with commas between (`toad:wild:common,raptor:fiery:rare`).
+    /// cards as `creature:palette:rarity` with commas between (`toad:wild:common,raptor:fiery:rare`),
+    /// and research cards as `who:research` (`fiery:fury,dinosaurs:family_haste,everyone:war_drums`).
     pub fn named(what: &str) -> Result<CardTable, String> {
         if what == "palettes" {
             return Ok(CardTable { sheet: Sheet::Palettes(None), team: 1 });
@@ -51,11 +51,16 @@ impl CardTable {
         let mut out = Vec::new();
         for part in what.split(',') {
             let bits: Vec<&str> = part.split(':').collect();
+            if let [who, kind] = bits[..] {
+                let s = Study::new(kind, who).ok_or_else(|| format!("{part}: no such research card"))?;
+                out.push(Held::Research(s));
+                continue;
+            }
             let [creature, palette, rarity] = bits[..] else { return Err(format!("{part}: a card is creature:palette:rarity")) };
             let rarity = Rarity::ALL.into_iter().find(|r| r.word() == rarity).ok_or_else(|| format!("{part}: a rarity is common, uncommon or rare"))?;
             let card = Card::new(creature, palette, rarity);
             let unit = cards::cards().unit(&card)?;
-            out.push((card, unit));
+            out.push(Held::Unit(card, unit));
         }
         Ok(CardTable { sheet: Sheet::Cards(out), team: 1 })
     }
@@ -71,8 +76,13 @@ impl CardTable {
                 let n = list.len().max(1) as i32;
                 let gap = ((W - n * CARD_W) / (n + 1)).clamp(4, 40);
                 let left = (W - n * CARD_W - (n - 1) * gap) / 2;
-                for (k, (c, u)) in list.iter().enumerate() {
-                    card::draw(fb, left + k as i32 * (CARD_W + gap), (H - CARD_H) / 2, c, u);
+                // (The research cards among them count the unit cards shown as their deck.)
+                let shown: Vec<Pick> = list.iter().map(Held::card).collect();
+                let deck = Deck { cards: shown, ..Deck::default() };
+                for (k, c) in list.iter().enumerate() {
+                    if let Some(f) = c.face(&deck) {
+                        card::draw_face(fb, left + k as i32 * (CARD_W + gap), (H - CARD_H) / 2, &f);
+                    }
                 }
             }
             Sheet::Palettes(ids) => self.draw_palettes(fb, ids.as_deref()),

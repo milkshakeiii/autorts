@@ -2135,7 +2135,12 @@ impl Play {
             fb.rect_outline(x, y, w, h, if b.blocked.is_some() { palette::PANEL } else { palette::TEXT_DIM });
             let c = if b.blocked.is_some() { palette::TEXT_DIM } else { palette::WHITE };
             // (A worker's two buttons, for matter and for energy, keep their words.)
-            let as_card = self.cards && matches!(b.action, Action::Train(uk, None) if self.draw_card_small(fb, (x, y, w, h), uk, b.blocked.is_some()));
+            let as_card = self.cards
+                && match &b.action {
+                    Action::Train(uk, None) => self.draw_card_small(fb, (x, y, w, h), *uk, b.blocked.is_some()),
+                    Action::Research(id) => self.draw_research_small(fb, (x, y, w, h), id, b.blocked.is_some()),
+                    _ => false,
+                };
             if !as_card {
                 for (n, l) in b.label.lines().enumerate() {
                     text(fb, x + 3, y + 4 + 11 * n as i32, l, c);
@@ -2162,13 +2167,48 @@ impl Play {
     fn draw_says(&self, fb: &mut Framebuffer) {
         use crate::describe;
         let Some(p) = self.pointer.filter(|_| self.cards) else { return };
-        let Some(Action::Train(uk, None)) = self.card().iter().enumerate().find(|(i, _)| inside(button_rect(*i), p)).map(|(_, b)| b.action.clone()) else { return };
+        let Some(action) = self.card().iter().enumerate().find(|(i, _)| inside(button_rect(*i), p)).map(|(_, b)| b.action.clone()) else { return };
         let g = &self.game;
-        let units = &g.factions[g.player(self.me).faction].units;
-        if let Some(u) = units.iter().find(|u| u.id == g.world.kinds[uk].id) {
-            let lines = describe::unit_lines(u);
-            describe::draw(fb, VIEW_H - 4 - describe::strip_height(lines.len()), &lines, describe::On::Dark);
+        let mine = &g.factions[g.player(self.me).faction];
+        let lines = match action {
+            Action::Train(uk, None) => mine.units.iter().find(|u| u.id == g.world.kinds[uk].id).map_or(Vec::new(), describe::unit_lines),
+            // (What has to stand first is said by the button's tip.)
+            Action::Research(id) => autorts_sim::cards::Study::of(&id).map_or(Vec::new(), |s| describe::research_lines(&s, None)),
+            _ => return,
+        };
+        describe::draw(fb, VIEW_H - 4 - describe::strip_height(lines.len()), &lines, describe::On::Dark);
+    }
+
+    /// A research card small, on the button that starts it: a frame in the colour of who it
+    /// helps, the symbols of what it raises, and its price; once it's done, its rarity's gems
+    /// where the price was. False if the research is from no card.
+    fn draw_research_small(&self, fb: &mut Framebuffer, (x, y, w, h): (i32, i32, i32, i32), id: &str, blocked: bool) -> bool {
+        use crate::card;
+        use autorts_sim::cards::{self, Reach, Study};
+        let Some(s) = Study::of(id) else { return false };
+        let k = s.kind();
+        let (main, shade) = match k.reach {
+            Reach::Adjective => cards::cards().palette(&s.who).map_or(card::STONE, card::frame_colours),
+            Reach::Family => card::STONE,
+            Reach::Everyone if self.me == 1 => (palette::UNIT_1, palette::BUILDING_1),
+            Reach::Everyone => (palette::UNIT_2, palette::BUILDING_2),
+        };
+        fb.rect_outline(x, y, w, h, if blocked { shade } else { main });
+        let (ax, ay, aw, ah) = (x + 2, y + 2, 30, h - 4);
+        fb.fill_rect(ax, ay, aw, ah, shade);
+        let arts: Vec<card::Art> = card::study_raises(&s).iter().map(|r| r.0).collect();
+        card::big_symbols(fb, &arts, (ax + aw / 2, ay + ah / 2), if arts.len() > 1 { 1 } else { 2 }, [palette::WHITE, palette::TEXT_DIM, palette::WHITE]);
+        if self.game.player(self.me).research.contains_key(id) {
+            let (metal, dark) = card::rarity_colours(k.rarity);
+            for n in 0..card::gems(k.rarity) {
+                card::symbol(fb, x + 35 + n * 8, y + 4, card::GEM, [metal, dark, palette::WHITE]);
+            }
+            return true;
         }
+        let c = if blocked { palette::TEXT_DIM } else { palette::WHITE };
+        card::symbol(fb, x + 34, y + 2, card::CRYSTAL, if blocked { [palette::TEXT_DIM; 3] } else { card::MATTER_COLOURS });
+        text(fb, x + 44, y + 3, &k.cost.matter.to_string(), c);
+        true
     }
 
     /// A unit's card small, on the button that trains it: a frame in its palette's colour,
@@ -3083,10 +3123,11 @@ mod tests {
             let worker = p.play.game.world.kind_index(&deck.worker).unwrap();
             // The setup's buildings in turn, the ones that train cards, and which go up again:
             // those that train, the commons' most; where the Hall trains them all, the Hall.
+            // (And a Workshop, if there is one, after them.)
             let tiers: Vec<String> = setup.groups.iter().map(|g| g.opened_by().to_string()).collect();
             let trainers: Vec<String> = setup.groups.iter().map(|g| g.at.clone()).collect();
             let again: Vec<String> = if trainers == tiers {
-                let order: &[usize] = if tiers.len() == 3 { &[0, 0, 1, 0, 2, 0] } else { &[0, 3, 1, 4, 0, 3] };
+                let order: &[usize] = if tiers.len() < 6 { &[0, 0, 1, 0, 2, 0] } else { &[0, 3, 1, 4, 0, 3] };
                 order.iter().map(|&i| tiers[i].clone()).collect()
             } else {
                 vec!["hall".to_string(); 6]
@@ -3309,6 +3350,83 @@ mod tests {
         a_deck_by_mouse_alone("one_hall");
     }
 
+    #[test]
+    fn a_deck_of_workshops_is_played_by_mouse_alone() {
+        a_deck_by_mouse_alone("workshops");
+    }
+
+    /// A deck's research cards by mouse: the Workshop's three buttons are its cards, small;
+    /// what each does is said while the pointer is on it; the uncommon and the rare wait for
+    /// the Lair and the Sanctum; and a common one researched makes the units it's for better,
+    /// and its button says it's done.
+    #[test]
+    fn a_decks_research_is_done_by_mouse() {
+        use crate::draft::{Draft, DraftAction};
+        use crate::present::FB_W;
+        use autorts_sim::cards::{self, DRAFT, Pick, Rarity};
+        let mut d = Draft::trial(&std::env::temp_dir().join("autorts-deck-test").join("replays"), 11);
+        d.act(DraftAction::Setup(cards::setups().iter().position(|s| s.id == "workshops").unwrap()));
+        d.act(DraftAction::Worker(0));
+        for _ in DRAFT {
+            d.act(DraftAction::Pick(0));
+        }
+        let deck = d.deck();
+        let research = |r: Rarity| deck.cards.iter().find_map(|c| if let Pick::Research(s) = c { (s.rarity() == r).then(|| s.clone()) } else { None }).unwrap();
+        let play = d.battle_as(5, 1).expect("the battle starts");
+        let cam = play.start_camera();
+        let mut p = Player { play, cam };
+        p.play.game.players[0].matter_milli = 5_000_000;
+        // Up as if they'd been built: what's tried here is the research.
+        let put = |p: &mut Player, id: &str| {
+            let k = p.kind(id);
+            let (x, y) = p.spot(id);
+            let bk = &p.play.game.building_kinds[k];
+            let (w, h) = (bk.w, bk.h);
+            p.play.game.add_building(k, 1, x / 32 - (w - 1) / 2, y / 32 - (h - 1) / 2, true)
+        };
+        put(&mut p, "den");
+        let shop = put(&mut p, "workshop");
+        p.play.selection = Selection::Buildings(vec![shop]);
+        let button = |p: &Player, r: Rarity| {
+            let id = research(r).id();
+            p.play.card().iter().enumerate().find(|(_, b)| b.action == Action::Research(id.clone())).map(|(i, b)| (i, b.blocked.clone())).unwrap()
+        };
+        let got = Rarity::ALL.map(|r| button(&p, r));
+        assert_eq!(got.each_ref().map(|b| b.0), [0, 1, 2], "in the board's order");
+        assert_eq!(got.map(|b| b.1), [None, Some("NEEDS LAIR".to_string()), Some("NEEDS SANCTUM".to_string())]);
+        let mut fb = Framebuffer::new();
+        let strip = |p: &mut Player, fb: &mut Framebuffer, i: usize| {
+            let (x, y, _, _) = button_rect(i);
+            p.play.hover(Some((x + 5, y + 5)));
+            p.play.draw(fb, p.cam);
+            let column = (FB_W as i32 - crate::describe::STRIP_W) / 2 + 3;
+            (BAR_H..VIEW_H).filter(|y| fb.px[*y as usize * FB_W + column as usize] == palette::PANEL_DARK).count() as i32
+        };
+        for i in 0..3 {
+            assert_eq!(strip(&mut p, &mut fb, i), crate::describe::strip_height(1) - 2, "button {i}");
+        }
+        let common = research(Rarity::Common);
+        let helped = deck.units().find(|c| common.helps(c)).unwrap().id();
+        let k = p.play.game.world.kind_index(&helped).unwrap();
+        let before = unit_stats(&p.play.game, 1, k);
+        p.click_button(Action::Research(common.id()));
+        p.wait(common.kind().time as u32 + 1);
+        assert_eq!(p.play.game.player(1).research.get(&common.id()), Some(&1));
+        assert_ne!(unit_stats(&p.play.game, 1, k), before, "{} improves {helped}", common.name());
+        assert_eq!(button(&p, Rarity::Common).1.as_deref(), Some("DONE"));
+        put(&mut p, "lair");
+        assert_eq!(button(&p, Rarity::Uncommon).1, None);
+        if let Ok(dir) = std::env::var("AUTORTS_SHOTS") {
+            let c = p.play.game.building_center(p.play.game.building(shop).unwrap());
+            p.cam.center_on(c.x / SUB, c.y / SUB, &p.play.game.world.map);
+            let (x, y, _, _) = button_rect(1);
+            p.play.hover(Some((x + 5, y + 5)));
+            let Player { play, cam } = p;
+            let scene = crate::scene::Scene::Battle(Box::new(play), Box::new(d));
+            crate::screenshot::save_frame(&scene, cam, 1920, 1080, &std::path::Path::new(&dir).join("battle_workshop.png")).unwrap();
+        }
+    }
+
     /// A drafted deck played by mouse alone, as a player would: workers from the Hall for
     /// matter and for energy, a Depot, then the buildings the setup has for a common, an
     /// uncommon and a rare, and a card of each trained. The buttons of the building that
@@ -3335,7 +3453,7 @@ mod tests {
         let tiers: Vec<(String, String, String)> = Rarity::ALL
             .iter()
             .map(|&r| {
-                let pick = deck.cards.iter().position(|c| c.rarity == r).unwrap();
+                let pick = deck.cards.iter().position(|c| c.rarity() == r).unwrap();
                 let g = setup.group(pick);
                 (g.opened_by().to_string(), g.at.clone(), deck.cards[pick].id())
             })
@@ -3416,7 +3534,7 @@ mod tests {
         }
         // Each wears its card's skins and the team's colour.
         let mine = &p.play.game.factions[p.play.game.player(1).faction];
-        for c in &deck.cards {
+        for c in deck.units() {
             let u = mine.units.iter().find(|u| u.id == c.id()).unwrap();
             let pal = cards::cards().palette(&c.palette).unwrap();
             assert_eq!((&u.skin, &u.skin2), (&pal.skin, &pal.skin2), "{}", u.name);

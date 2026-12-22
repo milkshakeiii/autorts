@@ -481,7 +481,7 @@ mod tests {
         use autorts_sim::map::Map;
         let mut drawn = BTreeSet::new();
         for (seed, setup) in (1..=20).flat_map(|s| (0..setups().len()).map(move |k| (s, k))) {
-            let f = faction(&Deck { setup, ..Deck::drafted(seed) }).unwrap();
+            let f = faction(&Deck::drafted_on(setup, seed)).unwrap();
             let g = Game::new(
                 Map::parse(&vec![".".repeat(32); 24].join("\n")).unwrap(),
                 MapResources { matter_per_patch: 0, energy_per_node: 0 },

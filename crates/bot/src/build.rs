@@ -1123,7 +1123,7 @@ impl Builder {
 
         // Research, in the plan's order, in buildings that aren't busy.
         if !saving && !threatened && self.plan.research {
-            self.research(g);
+            self.research(g, None);
         }
 
         if self.level >= 1 && !saving {
@@ -1322,10 +1322,12 @@ impl Builder {
     }
 
     /// Research: whatever improves the army most for its cost, in a building
-    /// that isn't busy.
-    fn research(&mut self, g: &mut Game) {
+    /// that isn't busy. With `save`, one that can't be paid for yet has its
+    /// cost set aside, so that what comes after spends only what's over: if
+    /// the units there are that it improves cost that many times as much.
+    fn research(&mut self, g: &mut Game, save: Option<u32>) {
         let p = self.player;
-        let mut best: Option<(f64, u32, String)> = None;
+        let mut can: Vec<(f64, u32, String, Cost)> = Vec::new();
         for b in g.buildings.iter().filter(|b| b.owner == p && b.complete && b.active.is_empty() && b.queue.is_empty()) {
             let k = &g.building_kinds[b.kind];
             // A building that also trains units only researches if there's another
@@ -1334,17 +1336,35 @@ impl Builder {
                 continue;
             }
             for r in &k.research {
-                let Ok((_, _, cost)) = g.check_research(b.id, &r.id) else { continue };
+                let cost = match g.check_research(b.id, &r.id) {
+                    Ok((_, _, cost)) => cost,
+                    Err(Refusal::CantAfford) if save.is_some() => {
+                        let done = g.player(p).research.get(&r.id).copied().unwrap_or(0);
+                        Cost { matter: r.cost.matter + r.cost_per_level.matter * done, energy: r.cost.energy + r.cost_per_level.energy * done }
+                    }
+                    Err(_) => continue,
+                };
                 let improves = |u: usize| crate::planner::improves(g, u, &r.id);
                 let benefit = self.plan.army.iter().filter(|(u, _)| improves(*u)).map(|(_, s)| *s).sum::<u32>() + self.plan.support.iter().filter(|(u, _)| improves(*u)).count() as u32 * 2;
                 let value = benefit as f64 / (cost.matter + cost.energy).max(1) as f64;
-                if benefit > 0 && best.as_ref().is_none_or(|(v, _, _)| value > *v) && self.afford(g, cost) {
-                    best = Some((value, b.id, r.id.clone()));
+                if benefit > 0 {
+                    can.push((value, b.id, r.id.clone(), cost));
                 }
             }
         }
-        if let Some((_, b, id)) = best {
-            let _ = g.queue_research(b, &id);
+        // (Of two as good, the one that comes first.)
+        can.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (_, b, id, cost) in can {
+            if self.afford(g, cost) {
+                let _ = g.queue_research(b, &id);
+                return;
+            }
+            let Some(times) = save else { continue };
+            let improved: u32 = g.world.units.iter().filter(|u| u.owner == p && crate::planner::improves(g, u.kind, &id)).map(|u| crate::planner::worth(g, u.kind)).sum();
+            if improved >= (cost.matter + cost.energy) * times {
+                self.reserve = Cost { matter: self.reserve.matter + cost.matter, energy: self.reserve.energy + cost.energy };
+                return;
+            }
         }
     }
 

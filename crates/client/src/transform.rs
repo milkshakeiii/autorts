@@ -5,9 +5,9 @@
 //! transformation from any unit into any other unit, which will look like a special effect
 //! of course not an animation. since this animated transformation isn't working, let's
 //! stick to ground-to-flying being our only type of special transformation (since it covers
-//! jumping too)". So a flier's own take-off and landing are drawn, and every other change
-//! of unit is this effect, made from the two pictures' own pixels, so it works for any
-//! pair of units in any facing.
+//! jumping too)". A flier's take-off and landing and the two-wheeler's change to a tank
+//! have their own frames. Other pairs use this effect, made from the two pictures' own
+//! pixels, in any facing.
 //!
 //! Of three looks (a whirl, a sweep of a glowing line, a dissolve through a glow), Henry
 //! picked the whirl: "i'll take whirl for now, but it should use the team's color instead

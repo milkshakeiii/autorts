@@ -43,6 +43,22 @@ With `fit_icon = true`, the full south-facing silhouette and its mask fit inside
 The sheets and masks are source art. Run `python sheets.py check robot2 robot2_buggy` to check all three forms.
 After changes, run `python export_demo.py` from `art-tests/nano-banana-sprites` with the local source art available.
 
+## The two-wheeler and tank
+
+The [1×1 two-wheeler](../art/robots/robot1.toml) and [3×3 tank](../art/robots/robot3.toml) are ground sprites.
+Their radii are 12 and 31 px. The two-wheeler fires a pulse from each hand in turn on frames 2 and 4.
+The tank fires from the cannon on frame 3. Its front panel delivers the melee hit and its pincers do the work.
+Both jump with four airborne frames. The suspension jump takes 0.4 s in the air and the tank's thrusters give it 0.5 s.
+
+An optional `[transform]` row on a ground sheet names the other ground sprite in `into`.
+The two-wheeler owns the 12 frames from its standing pose to the tank's. The same frames play in reverse
+when the tank folds up. The client follows the simulation's transform duration and switches to the incoming
+form's skin and shadow footprint halfway through. Other ground pairs still use the whirl.
+Choosing either sprite leaves the unit's abilities up to the designer.
+[Preview both directions and the two specials](../art-tests/nano-banana-sprites/previews/robot1-to-robot3.gif).
+
+Run `python sheets.py check robot1 robot3` in `art-tests/nano-banana-sprites` to check both source sheets.
+
 ## The sheet
 
 - **An RGBA PNG.** Every pixel is opaque or transparent, with no partial alpha.
@@ -176,6 +192,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 | `special` | once | Also casting. |
 | `work` | loop | Building, gathering and repairing, one animation for all three as [`art.md`](art.md) has it, until a unit needs to show them apart (Claude's choice). |
 | `death` | once | In matches the last frame stays for 3 seconds, fading pixel by pixel over the final half-second. |
+| `transform` | once | Optional change to the named ground sprite, reversed for the return. |
 
 **Air form**, in sheet order:
 

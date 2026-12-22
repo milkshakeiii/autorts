@@ -56,18 +56,20 @@ FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "be
          "triceratops": ("triceratops", None, "bolt"), "sauropod": ("sauropod", None, "bolt"),
          "toad": ("toad", None, "spit"), "axolotl": ("axolotl", None, "orb"), "bullfrog": ("bullfrog", None, "croak"),
          "treefrog": (None, "treefrog_air", "chime"), "salamander": ("salamander", None, "flame"),
-         "robot2": ("robot2", "robot2_air", "pulse"), "robot2_buggy": ("robot2_buggy", None, "pulse")}
+         "robot2": ("robot2", "robot2_air", "pulse"), "robot2_buggy": ("robot2_buggy", None, "pulse"),
+         "robot1": ("robot1", None, "pulse"), "robot3": ("robot3", None, "pulse")}
 SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3,
         "triceratops": 3, "sauropod": 4, "toad": 1, "axolotl": 1, "bullfrog": 2, "treefrog": 1, "salamander": 2,
-        "robot2": 2, "robot2_buggy": 2}
+        "robot2": 2, "robot2_buggy": 2, "robot1": 1, "robot3": 3}
 # These sheets and masks are themselves the source art. Never overwrite them from clips.
 SOURCE_SHEETS = {"triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander",
-                 "robot2", "robot2_buggy"}
+                 "robot2", "robot2_buggy", "robot1", "robot3"}
 # Each unit's skin set: its folder in art/.
 SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs",
           "ostrich": "dinosaurs", "pterosaur": "dinosaurs", "triceratops": "dinosaurs", "sauropod": "dinosaurs",
           "toad": "amphibians", "axolotl": "amphibians", "bullfrog": "amphibians", "treefrog": "amphibians",
-          "salamander": "amphibians", "robot2": "robots", "robot2_buggy": "robots"}
+          "salamander": "amphibians", "robot2": "robots", "robot2_buggy": "robots",
+          "robot1": "robots", "robot3": "robots"}
 TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle2": "The 2x2 beetle, the beetle set's 2x2 ground unit",
          "beetle2_air": "The 2x2 beetle's flying form, the beetle set's 2x2 air unit",
@@ -82,6 +84,8 @@ TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "bullfrog": "The axe bullfrog, a 2x2 amphibian",
          "treefrog_air": "The flying tree frog, a 1x1 amphibian",
          "salamander": "The fire salamander, a 2x2 amphibian",
+         "robot1": "The 1x1 two-wheeler",
+         "robot3": "The 3x3 tank",
          "robot2": "The 2x2 walking robot",
          "robot2_air": "The 2x2 flying robot",
          "robot2_buggy": "The 2x2 robot buggy",
@@ -89,12 +93,12 @@ TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
 
 # The animation index (design/sprite-format.md), in sheet order, with the demo's names for them.
 GROUND = [("stand", "stand"), ("walk", "walk"), ("jump", "jump"), ("melee", "melee"), ("ranged", "attack"),
-          ("special", "special"), ("work", "work"), ("death", "death")]
+          ("special", "special"), ("work", "work"), ("death", "death"), ("transform", "transform")]
 AIR = [("fly", "fly"), ("land", "land"), ("melee", "air_melee"), ("ranged", "air_attack"),
        ("special", "air_special"), ("work", "air_work"), ("death", "air_death")]
 # How each plays: still (one frame), by distance moved (the walk), in a loop, or once.
 PLAY = {"stand": "still", "walk": "distance", "jump": "once", "melee": "once", "ranged": "once",
-        "special": "once", "work": "loop", "death": "once", "fly": "loop", "land": "once"}
+        "special": "once", "work": "loop", "death": "once", "fly": "loop", "land": "once", "transform": "once"}
 FPS = 10  # every timed animation, as the previews and the demo play them
 # The frame a melee hit lands at: the demo battle's number for all three units (Claude's: the
 # 1x1's by Claude's read of where its stick comes down).

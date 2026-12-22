@@ -52,7 +52,7 @@ use crate::world::TICKS_PER_SECOND;
 
 /// Every manifest: the unit forms, in the order the army builder offers them, then the
 /// projectiles.
-const MANIFESTS: [(&str, &str); 30] = [
+const MANIFESTS: [(&str, &str); 32] = [
     ("beetle1", include_str!("../../../art/beetles/beetle1.toml")),
     ("beetle1_air", include_str!("../../../art/beetles/beetle1_air.toml")),
     ("beetle2", include_str!("../../../art/beetles/beetle2.toml")),
@@ -71,6 +71,8 @@ const MANIFESTS: [(&str, &str); 30] = [
     ("robot2", include_str!("../../../art/robots/robot2.toml")),
     ("robot2_air", include_str!("../../../art/robots/robot2_air.toml")),
     ("robot2_buggy", include_str!("../../../art/robots/robot2_buggy.toml")),
+    ("robot1", include_str!("../../../art/robots/robot1.toml")),
+    ("robot3", include_str!("../../../art/robots/robot3.toml")),
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
     ("stone", include_str!("../../../art/beetles/stone.toml")),
@@ -370,7 +372,7 @@ mod tests {
         assert_eq!(names, [
             "beetle1", "beetle1_air", "beetle2", "beetle2_air", "megabeast", "ostrich", "raptor", "pterosaur_air",
             "triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog_air", "salamander",
-            "robot2", "robot2_air", "robot2_buggy",
+            "robot2", "robot2_air", "robot2_buggy", "robot1", "robot3",
         ]);
         // The 1x1 strikes at frame 4 of 8 at 10 a second: 0.4 s, 10 ticks.
         let b1 = form("beetle1", false);
@@ -404,13 +406,22 @@ mod tests {
 
     #[test]
     fn the_robot_forms_hit_on_their_own_frames() {
-        for (name, ticks) in [("robot2", 5), ("robot2_air", 7), ("robot2_buggy", 2)] {
+        for (name, ticks) in [("robot2", 5), ("robot2_air", 7), ("robot2_buggy", 2), ("robot3", 10)] {
             let f = form(name, name.ends_with("_air"));
             assert_eq!(f.melee.as_ref().unwrap().ticks_to(100), ticks);
             let ranged = f.ranged.as_ref().unwrap();
             assert_eq!(ranged.releases(100), [7]);
             assert_eq!(ranged.projectile, Some(("pulse".into(), Flight::Straight { px_per_tick: 24 })));
         }
+    }
+
+    #[test]
+    fn the_two_wheeler_fires_alternate_hands() {
+        let bot = form("robot1", false);
+        assert_eq!(bot.melee.as_ref().unwrap().ticks_to(100), 7);
+        let ranged = bot.ranged.as_ref().unwrap();
+        assert_eq!(ranged.releases(100), [5, 10]);
+        assert_eq!(ranged.projectile, Some(("pulse".into(), Flight::Straight { px_per_tick: 24 })));
     }
 
     /// The dinosaurs' beam, burst and pairs.
@@ -494,6 +505,8 @@ mod tests {
         assert_eq!(radius("robot2", true), Some(("robot2_air", 25)));
         assert_eq!(radius("robot2_buggy", false), Some(("robot2_buggy", 26)));
         assert_eq!(radius("robot2_buggy", true), None);
+        assert_eq!(radius("robot1", false), Some(("robot1", 12)));
+        assert_eq!(radius("robot3", false), Some(("robot3", 31)));
         assert_eq!(radius("triceratops", false), Some(("triceratops", 29)));
         assert_eq!(radius("triceratops", true), None);
         assert_eq!(radius("sauropod", false), Some(("sauropod", 33)));

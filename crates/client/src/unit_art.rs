@@ -23,9 +23,8 @@
 //! raptor's) is laid from where it leaves to its target, held, then fading, as the sim keeps
 //! it. Shots, beams and impacts share a pixel inside the target sprite (`targets`).
 //! The simulation still uses the position on the ground.
-//! A unit turning into another kind is drawn as the pixel-effect whirl (`transform`), glowing
-//! in its side's team colour, as far through as the sim is; but one turning between its own
-//! ground and flying forms takes off or lands as drawn (Henry, 2026-12-14). Finished buildings
+//! A change of form plays the drawn ground transformation or take-off and landing when
+//! available. Other pairs use the team-coloured whirl (`transform`). Finished buildings
 //! use the designer's sprite or their automatic beetle picture.
 //!
 //! *Claude's choices:* with no team colours chosen, the first side is red and the second
@@ -211,6 +210,14 @@ const VEIL_FALLS: u64 = 12;
 const VEIL_LIFTS: u64 = 7;
 
 impl Look {
+    /// Use the incoming form's colours and shadow footprint for the second half of a drawn change.
+    fn drawn_kind(&self) -> usize {
+        match &self.morph {
+            Some(Morph { how: Change::Ground { .. }, into, done, total, .. }) if *done >= total.div_ceil(2) => *into,
+            _ => self.kind,
+        }
+    }
+
     /// How much of it the veil covers, from its top: 0 for none and 1 for all of it.
     fn veil(&self, clock: u64) -> f32 {
         let t = self.turned.map_or(u64::MAX, |t| clock.saturating_sub(t).saturating_add(1));
@@ -233,10 +240,10 @@ struct Morph {
 /// How a transformation is drawn.
 #[derive(Clone, Debug)]
 enum Change {
-    /// A unit turning between its own ground and flying forms: its landing as drawn, played
-    /// backwards (`up`) for its take-off (design/art.md: ground to flying is the one drawn
-    /// transformation).
+    /// Landing runs backwards for take-off.
     Flight { up: bool },
+    /// The sprite that owns the shared clip, and which direction to play it.
+    Ground { sprite: usize, reverse: bool },
     /// Any other: the pixel-effect whirl, the old form's picture's pixels paired with the new
     /// form's, each in its colours (`transform`).
     Whirl(Vec<(Pixel, Pixel)>),
@@ -953,7 +960,7 @@ impl MatchArt {
         self.bodies.retain(|b| clock < b.remove_at);
         for id in vanishing {
             let l = &self.looks[&id];
-            let v = Vanished { unit: id, frame: self.frame(l), table: self.kinds[l.kind].table[side(l.owner)], pos: l.pos, at: clock };
+            let v = Vanished { unit: id, frame: self.frame(l), table: self.kinds[l.drawn_kind()].table[side(l.owner)], pos: l.pos, at: clock };
             self.vanished.push(v);
         }
         self.vanished.retain(|v| clock < v.at + VEIL_FALLS);
@@ -1075,10 +1082,17 @@ impl MatchArt {
         let ka = &self.kinds[l.kind];
         let s = &self.set.units[ka.sprite];
         let f = l.facing;
-        if let Some(Morph { how: Change::Flight { up }, facing, done, total, .. }) = &l.morph {
-            let land = &s.land[*facing];
-            let k = ((*done as f32 / *total as f32 * land.len() as f32) as usize).min(land.len() - 1);
-            return &land[if *up { land.len() - 1 - k } else { k }];
+        if let Some(m) = &l.morph {
+            let clip = match m.how {
+                Change::Flight { up } => Some((&s.land[m.facing], up)),
+                Change::Ground { sprite, reverse } => Some((&self.set.units[sprite].transform[m.facing], reverse)),
+                Change::Whirl(_) => None,
+            };
+            if let Some((frames, reverse)) = clip {
+                let k = (u64::from(m.done) * frames.len() as u64 / u64::from(m.total)) as usize;
+                let k = k.min(frames.len() - 1);
+                return &frames[if reverse { frames.len() - 1 - k } else { k }];
+            }
         }
         if let Some(a) = &l.act {
             let frames = &attack_frames(s, ka.air, a.kind)[f];
@@ -1134,7 +1148,7 @@ impl MatchArt {
                 let k = if *done < total.div_ceil(2) { l.kind } else { *into };
                 (k, *facing, rest(self.set, &self.kinds, k, *facing))
             }
-            Some(m) => (l.kind, m.facing, self.frame(l)),
+            Some(m) => (l.drawn_kind(), m.facing, self.frame(l)),
             None => (l.kind, l.facing, self.frame(l)),
         };
         let k = &self.kinds[kind];
@@ -1210,7 +1224,7 @@ impl MatchArt {
             }
             let (pos, f, table, veil) = match d {
                 // An invisible unit shows through its veil to its owner and to a detector.
-                Drawn::Unit(u, l) => (px(u.pos), self.frame(l), self.kinds[u.kind].table[side(u.owner)], Veil { over: l.veil(clock), left: true, beat: clock + u.id as u64 * 11 }),
+                Drawn::Unit(u, l) => (px(u.pos), self.frame(l), self.kinds[l.drawn_kind()].table[side(u.owner)], Veil { over: l.veil(clock), left: true, beat: clock + u.id as u64 * 11 }),
                 Drawn::Body(b) => (b.pos, self.body_frame(b), self.kinds[b.kind].table[side(b.owner)], Veil::default()),
                 Drawn::Vanished(v) => (v.pos, v.frame, v.table, Veil { over: (clock - v.at + 1) as f32 / VEIL_FALLS as f32, left: false, beat: 0 }),
             };
@@ -1444,12 +1458,19 @@ fn rest<'a>(set: &'a SpriteSet, kinds: &[KindArt], kind: usize, facing: usize) -
 }
 
 /// How a unit of one kind turning into another is drawn, facing one way, on a side: between
-/// its own ground and flying forms, its take-off or landing as drawn, if it has one; otherwise
-/// the whirl from one form's picture at rest to the other's.
+/// its own ground and flying forms, use the landing. For two ground forms, look for a clip
+/// in either direction. Otherwise whirl the pixels of their resting poses.
 fn change(set: &SpriteSet, kinds: &[KindArt], tables: &[[Index; 256]], from: usize, into: usize, facing: usize, side: usize) -> Change {
     let (a, b) = (&kinds[from], &kinds[into]);
     if a.sprite == b.sprite && a.air != b.air && !set.units[a.sprite].land[facing].is_empty() {
         return Change::Flight { up: b.air };
+    }
+    if !a.air && !b.air {
+        for (sprite, target, reverse) in [(a.sprite, b.sprite, false), (b.sprite, a.sprite, true)] {
+            if set.units[sprite].transform_to.as_ref() == Some(&set.units[target].name) {
+                return Change::Ground { sprite, reverse };
+            }
+        }
     }
     let pixels = |kind: usize| {
         let (f, t) = (rest(set, kinds, kind, facing), &tables[kinds[kind].table[side]]);

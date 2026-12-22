@@ -1,0 +1,72 @@
+name = "robot1"
+set = "robots"
+form = "ground"
+size = 1
+radius = 12
+sheet = "robot1.png"
+mask = "robot1.mask.png"
+icon = "robot1.icon.png"
+icon_mask = "robot1.icon.mask.png"
+fit_icon = true
+cell = [131, 102]
+point = [65, 76]
+facings = ["S", "SE", "E", "NE", "N"]
+mirror_west = true
+
+[stand]
+row = 0
+frames = 1
+play = "still"
+
+[walk]
+row = 5
+frames = 8
+play = "distance"
+stride = { S = 3.632467, SE = 3.632467, E = 3.632467, NE = 3.632467, N = 3.632467 }
+
+[jump]
+row = 10
+frames = 8
+play = "once"
+fps = 10
+
+[melee]
+row = 15
+frames = 8
+play = "once"
+fps = 10
+strike = 3
+
+[ranged]
+row = 20
+frames = 8
+play = "once"
+fps = 10
+projectile = "pulse"
+launch = [2, 4]
+from = { S = [[9, 19, 24], [-9, 18, 22]], SE = [[32, 8, 24], [21, 15, 22]], E = [[34, -5, 24], [34, 5, 22]], NE = [[21, -15, 24], [32, -8, 22]], N = [[-13, -19, 24], [13, -19, 22]] }
+
+[special]
+row = 25
+frames = 8
+play = "once"
+fps = 10
+
+[work]
+row = 30
+frames = 8
+play = "loop"
+fps = 10
+
+[death]
+row = 35
+frames = 8
+play = "once"
+fps = 10
+
+[transform]
+into = "robot3"
+row = 40
+frames = 12
+play = "once"
+fps = 10

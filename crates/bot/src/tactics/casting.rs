@@ -12,8 +12,9 @@
 //! fliers never came up to the marks, though they're worth the most for their health, and a
 //! weak spell written first on a card took the mana of a strong one. In even fights between
 //! drafted armies this way, with what else bot v5 does better in a fight (`Tactics::micro`),
-//! wins 67% of the time (the `microlab` example, 2026-12-22). In whole matches it's worth
-//! less: 54% of 112, and 145 of the enemy's army killed for each 100 lost and not 117.
+//! wins 67% and 72% of the time (the `microlab` example, two runs, 2026-12-22). In whole
+//! matches it's worth less, and that isn't certain: 53.6% of 224, 1.8 points either way.
+//! There it kills 148 of the enemy's army for each 100 it loses, and not 118.
 //!
 //! High ground isn't in it. In the rules it gives sight and nothing else: whoever's below
 //! can't see up, and so can't shoot. That's one strike in 27 on a side's fighters, by one
@@ -104,6 +105,11 @@ fn round_of(rules: &AbilityRules) -> Option<i64> {
 /// invisible go with where a unit's going, and changing form with what it's to fight.)
 fn weighed(rules: &AbilityRules) -> bool {
     !matches!(rules, AbilityRules::Blink { .. } | AbilityRules::Invisibility { .. } | AbilityRules::Transform { .. })
+}
+
+/// Whether a side has done the research an ability needs, if it needs any.
+fn researched(g: &Game, owner: u8, a: &AbilityInfo) -> bool {
+    a.research.as_ref().is_none_or(|r| g.player(owner).research.get(r).is_some_and(|n| *n > 0))
 }
 
 impl Tactics {
@@ -228,8 +234,9 @@ impl Tactics {
 
     /// Whether a unit has the mana to blink and still cast the dearest of its spells.
     pub(super) fn mana_to_blink(g: &Game, m: &Me) -> bool {
+        let Some(owner) = g.world.unit(m.id).map(|u| u.owner) else { return false };
         let dearest = |blinks: bool| {
-            let costs = g.combat_kinds[m.kind].abilities.iter().filter(|a| matches!(a.rules, AbilityRules::Blink { .. }) == blinks && a.rules.range().is_some());
+            let costs = g.combat_kinds[m.kind].abilities.iter().filter(|a| matches!(a.rules, AbilityRules::Blink { .. }) == blinks && a.rules.range().is_some() && researched(g, owner, a));
             costs.map(|a| a.rules.mana()).max().unwrap_or(0)
         };
         g.fighter(m.id).is_some_and(|f| f.mana >= dearest(true) + dearest(false))
@@ -360,7 +367,8 @@ impl<'a> Scene<'a> {
     /// The spell to cast now and at what, if any's worth casting.
     fn best(&self, walking: Option<(usize, CastTarget)>) -> Option<(usize, CastTarget)> {
         let abilities = &self.g.combat_kinds[self.m.kind].abilities;
-        let rates: Vec<i64> = abilities.iter().map(|a| if a.rules.mana() > 0 { self.usual(&a.rules) } else { 0 }).collect();
+        // (Nothing waits for one that's still to be researched.)
+        let rates: Vec<i64> = abilities.iter().map(|a| if a.rules.mana() > 0 && researched(self.g, self.t.me, a) { self.usual(&a.rules) } else { 0 }).collect();
         let has = self.g.fighter(self.m.id).map_or(0, |f| f.mana);
         let most = self.g.max_mana(self.t.me, self.m.kind).max(1);
         let mut best: Option<(i64, usize, CastTarget)> = None;
@@ -373,8 +381,8 @@ impl<'a> Scene<'a> {
             let keep = mana / 1000 * MANA * (most - has).max(0) / most;
             // And a spell that comes to more shouldn't have to wait for it. (Nor ever for a
             // boost, which takes the mana again the moment it's there: where Stim shares a
-            // card with a stun, that lost 54% of even fights. 2026-12-22.)
-            let short = |o: &autorts_sim::combat::AbilityInfo| (o.rules.mana() - (has - mana)).clamp(0, mana) / 1000;
+            // card with a stun, that scored 46 in even fights. 2026-12-22.)
+            let short = |o: &AbilityInfo| (o.rules.mana() - (has - mana)).clamp(0, mana) / 1000;
             let waits = abilities.iter().zip(&rates).filter(|(o, r)| o.rules.mana() > 0 && **r > rates[ai]).map(|(o, r)| short(o) * r).max().unwrap_or(0);
             if waits > 0 && matches!(a.rules, AbilityRules::Stim { .. }) {
                 continue;
@@ -463,8 +471,9 @@ impl<'a> Scene<'a> {
             }),
             AbilityRules::Emp { radius, .. } => round(*radius, &|_, s| g.fighter(s.id).map_or(0, |f| f.mana) / 1000 * MANA),
             AbilityRules::PoisonCloud { radius, per_tick, ticks, .. } => round(*radius, &|i, s| {
-                // (What it's dying of already isn't there to take.)
-                let dying: i64 = g.fighter(s.id).map_or(0, |f| f.poisons.iter().map(|p| p.0 * p.1 as i64).sum());
+                // (What it's dying of already isn't there to take. The next two seconds of a
+                // poison that can kill are off what it has `left` as it is.)
+                let dying: i64 = g.fighter(s.id).map_or(0, |f| f.poisons.iter().map(|p| p.0 * (p.1 as i64 - if p.2 { 48 } else { 0 }).max(0)).sum());
                 self.taken(i, (per_tick * *ticks as i64).min(self.left[i] - dying)) * 8 / 10
             }),
             AbilityRules::SlowCloud { radius, move_percent, attack_percent, ticks, .. } => round(*radius, &|_, s| {
@@ -474,13 +483,15 @@ impl<'a> Scene<'a> {
                 let melee = self.info(s.kind).range < 2 * T;
                 self.stops(s, *ticks as i64) * self.life(s.hp, s.kind) / 1000 * (attack_percent + if melee { move_percent / 3 } else { 0 }) / 100
             }),
-            // On one that's being hit.
+            // On one that's being hit: losing a fiftieth of its health a second or more. (At
+            // anything over nothing, one shield in 24 went on a unit that hadn't been hit for
+            // three seconds, since what it lost is let go of slowly. 2026-12-22.)
             AbilityRules::Matrix { absorbs, .. } => {
-                let losing = |o: &Me| self.t.hurt.get(&o.id).map_or(0, |h| h.rate);
+                let losing = |o: &Me| self.t.hurt.get(&o.id).is_some_and(|h| h.rate > g.max_hp(o.kind) / 50);
                 self.friends
                     .iter()
                     .filter(|o| !self.claimed(o.id) && self.to_friend(o) <= range + walk)
-                    .filter(|o| losing(o) > 0 && g.fighter(o.id).is_some_and(|f| f.matrix.is_none()))
+                    .filter(|o| losing(o) && g.fighter(o.id).is_some_and(|f| f.matrix.is_none()))
                     .map(|o| at_friend(o, of_health(*absorbs, self.info(o.kind).dense).min(worth(g, o.kind) as i64 * 1000) * self.doubt() / 1000))
                     .max_by(|a, b| self.better(a, b))
             }
@@ -732,5 +743,21 @@ mod tests {
             f.g.fighters.get_mut(&caster).unwrap().mana = mana * 1000;
             assert_eq!(f.casts(caster).map(|c| c.0), which, "with {mana} mana");
         }
+    }
+
+    /// The same bolt and cloud, with the cloud still to be researched: the bolt has the
+    /// mana, with nothing to wait for.
+    #[test]
+    fn nothing_waits_for_a_spell_still_to_be_researched() {
+        let mut later = cloud();
+        if let Ability::PoisonCloud { research, .. } = &mut later {
+            *research = Some("clouds".into());
+        }
+        let mut f = Field::new(&[bolt(), later]);
+        let caster = f.put(1, "caster", 1, (10, 12))[0];
+        f.put(1, "plain", 2, (9, 12));
+        f.put(2, "strong", 5, (14, 12));
+        f.g.fighters.get_mut(&caster).unwrap().mana = 60_000;
+        assert_eq!(f.casts(caster).map(|c| c.0), Some(0));
     }
 }

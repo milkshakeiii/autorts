@@ -29,7 +29,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use autorts_sim::combat::{AbilityRules, CastTarget, Fighter, Order, Raised, Target};
+use autorts_sim::combat::{AbilityInfo, AbilityRules, CastTarget, Fighter, Order, Raised, Target};
 use autorts_sim::data::{AttackType, BuffOn, Resource, Targets};
 use autorts_sim::game::{Game, Task};
 use autorts_sim::rng::Rng;
@@ -3554,7 +3554,7 @@ impl Tactics {
             let ready = hand_to_hand && f.cooldowns.iter().any(|c| *c as u64 <= MICRO_EVERY) && close.iter().any(|&i| in_reach(i));
             for &i in &close {
                 let s = &intel.seen[i];
-                if left[i] <= 0 || (workers_only && g.units[s.kind].gather.is_empty()) || given_up == Some(s.id) || (ready && !in_reach(i)) {
+                if left[i] <= 0 || (workers_only && g.units[s.kind].gather.is_empty()) || ((ready || given_up == Some(s.id)) && !in_reach(i)) {
                     continue;
                 }
                 let gap = (s.pos.dist(m.pos) - m.radius - g.world.kinds[s.kind].radius as i64).max(0);

@@ -127,6 +127,22 @@ impl Builder {
         }
     }
 
+    /// What a building handed over makes, the best by the numbers first, where none of it is
+    /// in the plan or has been weighed against the enemy's army: nothing's been seen of that
+    /// yet, or nothing since the building was handed over. (Empty otherwise, and while it's
+    /// being weighed.)
+    pub(in crate::build) fn unranked_here(&self, g: &Game, building: u32) -> Vec<usize> {
+        let Some(c) = self.composer.as_ref().filter(|c| !c.pending) else { return Vec::new() };
+        let Some(b) = g.building(building) else { return Vec::new() };
+        let here: BTreeSet<usize> = g.building_kinds[b.kind].trains.iter().copied().filter(|&u| u != self.plan.worker && self.makeable(g, u)).collect();
+        if self.plan.army.iter().map(|a| a.0).chain(c.ranked.iter().map(|r| r.0)).any(|u| here.contains(&u)) {
+            return Vec::new();
+        }
+        let mut army = c.by_numbers(g, &here);
+        army.sort_by_key(|a| (std::cmp::Reverse(a.1), a.0));
+        army.into_iter().map(|a| a.0).collect()
+    }
+
     /// The share of what's spent on the army that's energy: what's to be made here counted by
     /// its shares, for as many buildings as were handed over, and with it whatever the person
     /// could be making in the ones that weren't, each alike.

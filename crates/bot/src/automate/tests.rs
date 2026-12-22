@@ -73,6 +73,63 @@ fn one_building_handed_over_is_kept_busy_and_the_rest_are_left_alone() {
     }
 }
 
+/// A second building handed over when nothing's been seen of the enemy yet, and the first army
+/// was chosen without it, doesn't wait till something has. (In one deck of six a Lair stood
+/// idle beside 5,000 matter, 2026-12-22.) Taken back, it stops, and the other goes on.
+#[test]
+fn a_building_handed_over_later_is_kept_busy_and_stops_when_its_taken_back() {
+    for (setup, seed) in [("one_path", 2), ("workshops", 2), ("changers", 1)] {
+        let (mut g, mut bots, ids) = begun(setup, seed, &["den", "lair"]);
+        rich(&mut g, 9000, 5000);
+        bots[0].automate(&g, &ids[1..2], true);
+        play(&mut g, &mut bots, 20, &ids[1..2]);
+        bots[0].automate(&g, &ids[2..], true);
+        play(&mut g, &mut bots, 5, &ids[1..]);
+        assert!(bots[0].intel.roster().next().is_none(), "nothing's been seen");
+        for _ in 0..4 {
+            play(&mut g, &mut bots, 15, &ids[1..]);
+            assert!(!g.building(ids[2]).unwrap().active.is_empty(), "{setup} {seed}, the second stands idle: {}", bots[0].plan_says(&g));
+        }
+        bots[0].automate(&g, &ids[2..], false);
+        // (What it's begun, it finishes.)
+        while !g.building(ids[2]).unwrap().active.is_empty() {
+            step(&mut g, &mut bots);
+        }
+        play(&mut g, &mut bots, 30, &ids[1..2]);
+        assert!(!g.building(ids[1]).unwrap().active.is_empty(), "{setup} {seed}, the first stopped too");
+    }
+}
+
+/// A place that makes nothing but healers, handed over alone, makes them for the army there
+/// is, and none without one.
+#[test]
+fn a_chapel_by_itself_makes_healers_for_the_army_there_is() {
+    let mut m = Setup::new([0, 0], ["tactics5", "tactics5"], 1, 30);
+    m.custom[0] = Some(std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/teams/legion.toml")).unwrap());
+    let (mut g, mut bots) = m.start().unwrap();
+    let faction = g.player(1).faction;
+    let home = g.start_tile(1).unwrap();
+    let k = g.building_kind_index(faction, "chapel").unwrap();
+    let needs: Vec<usize> = g.building_kinds[k].requires.iter().copied().chain([k]).collect();
+    let mut ids = Vec::new();
+    for b in needs {
+        let (x, y) = (5..24).flat_map(|r| (-r..=r).flat_map(move |dy| (-r..=r).map(move |dx| (home.0 + dx, home.1 + dy)))).find(|&(x, y)| g.can_place(1, b, x, y)).unwrap();
+        ids.push(g.add_building(b, 1, x, y, true));
+    }
+    let chapel = [*ids.last().unwrap()];
+    rich(&mut g, 3000, 3000);
+    bots[0].automate(&g, &chapel, true);
+    play(&mut g, &mut bots, 40, &chapel);
+    let (healer, soldier) = (g.unit_kind_index(faction, "cleric").unwrap(), g.unit_kind_index(faction, "swordsman").unwrap());
+    assert_eq!(g.count_units(1, healer), 0, "a healer for nobody");
+    let c = g.building_center(g.building(chapel[0]).unwrap());
+    for i in 0..30 {
+        g.spawn_unit(1, soldier, Pos::new(c.x + (i % 6) * TILE, c.y + (3 + i / 6) * TILE));
+    }
+    play(&mut g, &mut bots, 90, &chapel);
+    assert!((1..=4).contains(&g.count_units(1, healer)), "{} healers for thirty", g.count_units(1, healer));
+}
+
 /// The main building alone, with nothing but workers to make: it makes them, up to what the
 /// bases can use, and no more.
 #[test]

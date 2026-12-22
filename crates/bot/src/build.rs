@@ -1441,7 +1441,8 @@ impl Builder {
     fn train_army(&mut self, g: &mut Game, keep_worker_slot: bool, worker_kind: usize) {
         let p = self.player;
         let shares: Vec<(usize, u32)> = self.plan.army.clone();
-        if shares.is_empty() {
+        // (A person may have handed over nothing but the place that makes the healers.)
+        if shares.is_empty() && (self.only.is_none() || self.plan.support.is_empty()) {
             return;
         }
         let total_share: u32 = shares.iter().map(|s| s.1).sum();
@@ -1546,6 +1547,9 @@ impl Builder {
                     pick = ranked.iter().filter(|(k, eff)| *eff * 4.0 >= best && fighter(*k) && spare(*k)).map(|r| r.0).next();
                     if pick.is_none() && ranked.is_empty() {
                         pick = shares.iter().map(|s| s.0).find(|k| spare(*k));
+                    }
+                    if pick.is_none() && self.only.is_some() {
+                        pick = self.unranked_here(g, b).into_iter().find(|k| spare(*k));
                     }
                     if pick.is_some() {
                         // And more places to make it, if money keeps piling up.

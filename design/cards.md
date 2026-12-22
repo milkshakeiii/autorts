@@ -385,6 +385,7 @@ Henry: "Please break this new list down into a list of more specific design addi
 - P10. A supply palette. Not for now: "I think supply-providing units will need to wait on new sprites. I don't think it makes sense for any of the current sprites too be supply-providing" (Henry, 2026-12-20).
 - P11. Colours. The eight palettes use the eight skin colour pairs, and P2 to P10 add up to eight more. Lost's are Henry's pick (peat, ash). Claude's draft for the other six (Shelled amber and dark, built 2026-12-21, "Looks right"; Watchful azure and gold, Keen teal and pale, Veiled ink and violet, Ready rose and pale, Nimble violet and natural) has been shown to Henry; each comes with its palette.
 - P12. A symbol for each new trait, on the card and in the anatomy screen's legend, which will need more room. Shelled's, drawn by Claude and passed by Henry with its colours: a turtle's shell from the side, a dome of scutes on its rim. Its line on the card shows each defense it moves behind the defense's own shield, as on the card's numbers (SHELL, the arrow's shield +40, the star's shield −10). The palettes screen drops a trait's word where the line is wider than its column. The anatomy screen's legend holds ten in two columns of five.
+- (Henry, 2026-12-21, after a game with the last five palettes in the draft: "i tried a game and everything seemed to work".)
 - P13. Tilt (Henry, 2026-12-20: "I think creatures should also have range and a little bit of speed as part of their tilt, and palettes should have tilt values for health, damage, range, defenses, and (lesser effect) speed too"). Claude asked what tilts a card so far: only the creature's `tough`, its health for each point of damage, and rarity changes nothing. Claude's draft was shown and Henry said "Build it"; built 2026-12-21 as "The algorithm", 2, 3 and 6. The palettes' tilts (*Claude's draft*; ↑ a step toward, ↓ a step away):
 
   | Palette | Tilt |
@@ -437,6 +438,27 @@ Henry: "Please break this new list down into a list of more specific design addi
 - N5. Paid attacks: each attack spends so much mana or health for more damage or an on-hit effect, on by itself while the unit can pay; the player can switch it off.
 - N6. Far sight (maybe): reveals a spot far off, for a while.
 - N7. The new abilities shared out among the creatures' two in `data/cards/cards.toml`, so each turns up in drafts.
+  - *Claude's draft*, shown to Henry 2026-12-21, not decided. Seven of the 28 places are a self-only speed boost and six a slowing cloud, so most of the new ones take those places. Eleven change:
+
+    | Creature | First, from uncommon | Second, at rare |
+    |---|---|---|
+    | Toad | **Gorge**: lifelink, heals 40% of the damage it deals (was Frenzy) | Quake |
+    | Axolotl | Mend | Bubble |
+    | Beetle | **Piercing Shot**: 5 mana a shot for 40% more damage (was Volley) | Boulder |
+    | Ostrich | **Dash**: blink 4 tiles (was Sprint) | Dust |
+    | Tree Frog | Lullaby | **Hush**: burns up to 40 mana and deals as much (was a stun on fliers) |
+    | Bullfrog | Swallow | **Bellow**: its side within 3 tiles deals 25% more damage for 8 s (was a slow) |
+    | Salamander | Wildfire | **Burnout**: burns up to 40 mana and deals as much (was Fire Bolt) |
+    | Stag Beetle | Pin | Charge |
+    | Raptor | **Pounce**: blink 4 tiles (was a boost, and second) | Eye Beam |
+    | Robot | Shield | Surge |
+    | Buggy | **Overclock**: one of its side attacks 40% faster for 10 s (was Overdrive, itself only) | Tether |
+    | Triceratops | **Bulwark**: an aura, +10 to every defense of its side within 4 tiles (was a shield on one) | **Stampede**: its side within 3 tiles moves 40% faster for 8 s (was itself only) |
+    | Pterosaur | Death Ray | Screech |
+    | Megabeast | **Shard Edge**: 8 health an attack for 40% more damage (was Tremor) | Shard Storm |
+
+  - N6, far sight, left out for now (*Claude's proposal*): Keen gives sight already, and the bot would need a reason to look.
+  - Every ability already in the game has its effect drawn ([combat-effects.md](combat-effects.md)), so each new one gets one in the same style when it's built, shown to Henry.
 - N8. After N1 to N7: a description of each ability when the mouse is over a card that has it. Henry, 2026-12-21, circling the anatomy screen's two lists (the palettes with their traits, and the abilities' symbols): "these parts don't add much. I think what would add more is a description of each ability when you mouse over the card that has it. not right now- let's do that after we implement the new abilities". *Claude's reading, to check with him then:* both lists come off the anatomy screen, and a palette's trait gets a description too.
 
 **E. Projectiles, effects and sound**

@@ -26,7 +26,7 @@
 //! A unit turning into another kind is drawn as the pixel-effect whirl (`transform`), glowing
 //! in its side's team colour, as far through as the sim is; but one turning between its own
 //! ground and flying forms takes off or lands as drawn (Henry, 2026-12-14). Finished buildings
-//! share the beetle set until the other sets have buildings of their own.
+//! use the designer's sprite or their automatic beetle picture.
 //!
 //! *Claude's choices:* with no team colours chosen, the first side is red and the second
 //! blue, as the circles were; if both sides have the same one, the second side's is blue (red
@@ -802,6 +802,7 @@ impl MatchArt {
         }
         let n = (now - self.tick) as u32;
         self.tick = now;
+        self.buildings.advance(g, n);
         let clock = self.clock();
         let set = self.set;
         let mut alive = BTreeSet::new();

@@ -4,13 +4,16 @@ use super::*;
 use autorts_sim::art::{TOWER_FPS, TOWER_FRAMES};
 use autorts_sim::game::Building;
 
+mod gaze;
+
 const FRAMES: usize = TOWER_FRAMES as usize;
 const TOWER_BASE: i32 = 12;
 type Point = (i32, i32);
 type Rgb = [u8; 3];
 
 struct Tower {
-    shot: &'static [u8],
+    // Lasers are drawn between the sockets and target instead of using a flying sprite.
+    shot: Option<&'static [u8]>,
     travel: usize,
     muzzle: [Point; 8],
 }
@@ -30,13 +33,13 @@ struct Spec {
 }
 
 macro_rules! file {
-    ($name:literal, $suffix:literal) => {
-        include_bytes!(concat!("../../../../art/beetles/buildings/", $name, $suffix, ".png"))
+    ($set:ident, $name:literal, $suffix:literal) => {
+        include_bytes!(concat!("../../../../art/", stringify!($set), "/buildings/", $name, $suffix, ".png"))
     };
 }
 
 macro_rules! sprite {
-    ($name:literal, $size:expr, $rows:literal, $anchor:expr, $shade:expr, $frames:expr, $tower:expr) => {
+    ($set:ident, $name:literal, $size:expr, $rows:literal, $anchor:expr, $shade:expr, $frames:expr, $tower:expr) => {
         Spec {
             name: $name,
             footprint: $size,
@@ -44,9 +47,9 @@ macro_rules! sprite {
             anchor: $anchor,
             shadow_anchor: $shade,
             shadow_frames: $frames,
-            colour: file!($name, ""),
-            mask: file!($name, ".mask"),
-            shadow: file!($name, ".shadow"),
+            colour: file!($set, $name, ""),
+            mask: file!($set, $name, ".mask"),
+            shadow: file!($set, $name, ".shadow"),
             tower: $tower,
             sheet: OnceLock::new(),
         }
@@ -54,35 +57,59 @@ macro_rules! sprite {
 }
 
 #[rustfmt::skip]
-static ART: [Spec; 9] = [
-    sprite!("great_nest",  (4, 3), 1, (64, 119), (62, 42), 1, None),
-    sprite!("supply_pod",  (2, 2), 3, (32, 59),  (25, 30), 1, None),
-    sprite!("extractor",   (2, 2), 1, (32, 57),  (28, 27), 1, None),
-    sprite!("observatory", (3, 3), 1, (48, 90),  (45, 37), FRAMES, None),
-    sprite!("warren",      (3, 2), 1, (48, 62),  (46, 39), FRAMES, None),
-    sprite!("roost",       (2, 2), 1, (32, 105), (29, 21), 1, None),
-    sprite!("beast_den",   (4, 3), 1, (64, 104), (62, 53), 1, None),
-    sprite!("spitter", (2, 2), 8, (48, 100), (29, 14), FRAMES, Some(Tower {
-        shot: file!("spitter", ".shot"), travel: 8,
+static ART: [Spec; 25] = [
+    sprite!(beetles, "great_nest",  (4, 3), 1, (64, 119), (62, 42), 1, None),
+    sprite!(beetles, "supply_pod",  (2, 2), 3, (32, 59),  (25, 30), 1, None),
+    sprite!(beetles, "extractor",   (2, 2), 1, (32, 57),  (28, 27), 1, None),
+    sprite!(beetles, "observatory", (3, 3), 1, (48, 90),  (45, 37), FRAMES, None),
+    sprite!(beetles, "warren",      (3, 2), 1, (48, 62),  (46, 39), FRAMES, None),
+    sprite!(beetles, "roost",       (2, 2), 1, (32, 105), (29, 21), 1, None),
+    sprite!(beetles, "beast_den",   (4, 3), 1, (64, 104), (62, 53), 1, None),
+    sprite!(beetles, "spitter", (2, 2), 8, (48, 100), (29, 14), FRAMES, Some(Tower {
+        shot: Some(file!(beetles, "spitter", ".shot")), travel: 8,
         muzzle: [(0,-28), (23,-37), (27,-51), (23,-65), (0,-74), (-23,-65), (-27,-51), (-23,-37)],
     })),
-    sprite!("needle", (2, 2), 8, (48, 100), (29, 14), FRAMES, Some(Tower {
-        shot: file!("needle", ".shot"), travel: 6,
+    sprite!(beetles, "needle", (2, 2), 8, (48, 100), (29, 14), FRAMES, Some(Tower {
+        shot: Some(file!(beetles, "needle", ".shot")), travel: 6,
         muzzle: [(0,-20), (35,-31), (40,-51), (35,-71), (0,-86), (-35,-71), (-40,-51), (-35,-31)],
+    })),
+    sprite!(amphibians, "lotus_hall",      (4, 3), 1, (64, 123), (59, 62), 1, None),
+    sprite!(amphibians, "lily_pond",       (2, 2), 4, (32, 59),  (30, 48), 1, None),
+    sprite!(amphibians, "springwheel",     (2, 2), 1, (32, 62),  (30, 34), 1, None),
+    sprite!(amphibians, "marsh_alchemist", (3, 3), 1, (48, 110), (48, 54), 1, None),
+    sprite!(amphibians, "reedguard",       (3, 2), 1, (48, 86),  (45, 47), 1, None),
+    sprite!(amphibians, "nursery",         (2, 2), 1, (32, 105), (28, 16), FRAMES, None),
+    sprite!(amphibians, "drum_lodge",      (4, 3), 1, (64, 108), (63, 47), 1, None),
+    sprite!(amphibians, "pearl_sling", (2, 2), 8, (48, 100), (29, 27), FRAMES, Some(Tower {
+        shot: Some(file!(amphibians, "pearl_sling", ".shot")), travel: 8,
+        muzzle: [(0,-65), (12,-68), (15,-77), (11,-84), (0,-87), (-11,-84), (-15,-77), (-12,-68)],
+    })),
+    sprite!(dinosaurs, "sun_gate",       (4, 3), 1, (64, 122), (63, 41), 1, None),
+    sprite!(dinosaurs, "clutch_vault",   (2, 2), 2, (32, 59),  (31, 32), FRAMES, None),
+    sprite!(dinosaurs, "deepwell",       (2, 2), 1, (32, 59),  (31, 19), 1, None),
+    sprite!(dinosaurs, "fossil_archive", (3, 3), 1, (48, 105), (47, 59), 1, None),
+    sprite!(dinosaurs, "horn_guard",     (3, 2), 1, (48, 105), (47, 67), 1, None),
+    sprite!(dinosaurs, "ember_eye",      (2, 2), 1, (32, 105), (31, 40), 1, None),
+    sprite!(dinosaurs, "titan_works",    (4, 3), 1, (64, 144), (60, 72), 1, None),
+    sprite!(dinosaurs, "stone_gaze", (2, 2), 8, (48, 100), (31, 29), FRAMES, Some(Tower {
+        shot: None, travel: 10, muzzle: gaze::CENTRES,
     })),
 ];
 
 /// Only opaque pixels, in coordinates relative to the ground anchor. Cache the
 /// geometry once across matches. A match only needs its own colour tables.
+#[derive(Clone, Copy)]
 struct Dot {
     x: i8,
-    y: i8,
+    y: i16, // Titan Works rises more than 128 pixels above its anchor.
     ink: u16,
 }
 type Frame = Vec<Dot>;
 
 struct Sheet {
     body: Vec<Frame>,
+    idle: Option<Frame>,
+    lanterns: Vec<Frame>,
     shade: Vec<Frame>,
     shots: Vec<Frame>,
     inks: Vec<(Rgb, u8)>,
@@ -151,9 +178,31 @@ impl Sheet {
         };
         let body = frames(spec.colour, Some(spec.mask), FRAMES, spec.anchor, false);
         let shade = frames(spec.shadow, None, spec.shadow_frames, spec.shadow_anchor, true);
-        let shots = spec.tower.as_ref().map_or_else(Vec::new, |t| frames(t.shot, None, t.travel * 2, (40, 40), false));
+        let shots = match &spec.tower {
+            Some(Tower { shot: Some(sheet), travel, .. }) => frames(sheet, None, travel * 2, (40, 40), false),
+            _ => Vec::new(),
+        };
+        let idle = if spec.name == "marsh_alchemist" {
+            frames(
+                file!(amphibians, "marsh_alchemist", ".idle"),
+                Some(file!(amphibians, "marsh_alchemist", ".idle.mask")),
+                1, spec.anchor, false,
+            ).pop()
+        } else {
+            None
+        };
+        // These two 5x3 insets keep flickering even when the hall is idle.
+        let mut lanterns = Vec::new();
+        if spec.name == "lotus_hall" {
+            for frame in &body {
+                lanterns.push(frame.iter().filter(|p| {
+                    matches!(p.x as i32 + spec.anchor.0, 40..=44 | 83..=87)
+                        && (103..=105).contains(&(p.y as i32 + spec.anchor.1))
+                }).copied().collect());
+            }
+        }
         let light = stats.map(|(sum, n, max)| ((sum / n.max(1) as f64).max(1.) as f32, max));
-        Self { body, shade, shots, inks, light }
+        Self { body, idle, lanterns, shade, shots, inks, light }
     }
 
     fn tables(&self, skins: [Option<Rgb>; 2]) -> [Vec<Index>; 2] {
@@ -183,7 +232,41 @@ impl Sheet {
     }
 }
 
-// All rosters share this set until more building sets exist. Use the wired
+pub(crate) fn sprite_names(armed: bool) -> impl Iterator<Item = &'static str> {
+    ART.iter().filter(move |s| s.tower.is_some() == armed).map(|s| s.name)
+}
+
+fn selected(name: Option<&str>, armed: bool) -> Option<&'static Spec> {
+    let name = name?;
+    ART.iter().find(|s| s.name == name && s.tower.is_some() == armed)
+}
+
+/// A thumbnail in the designer, using the same two materials and team ramp as a match.
+pub(crate) fn preview(
+    fb: &mut Framebuffer, def: &autorts_sim::data::Building, x: i32, y: i32, size: i32,
+) -> bool {
+    let Some(spec) = selected(def.sprite.as_deref(), !def.attacks.is_empty()) else { return false };
+    let sheet = spec.sheet.get_or_init(|| Sheet::load(spec));
+    let frame = sheet.idle.as_ref().unwrap_or(&sheet.body[0]);
+    let tables = sheet.tables([colors::skin_rgb(def.skin.as_deref()), colors::skin_rgb(def.skin2.as_deref())]);
+    let bounds = |coord: fn(&Dot) -> i32| {
+        let lo = frame.iter().map(coord).min().unwrap();
+        (lo, frame.iter().map(coord).max().unwrap() - lo + 1)
+    };
+    let (left, w) = bounds(|p| p.x as i32);
+    let (top, h) = bounds(|p| p.y as i32);
+    let scale = |d: i32| d * (size - 4) / w.max(h).max(size - 4);
+    let ox = x + (size - scale(w)) / 2;
+    let oy = y + (size - scale(h)) / 2;
+    for p in frame {
+        let xx = ox + scale(p.x as i32 - left);
+        let yy = oy + scale(p.y as i32 - top);
+        fb.px[yy as usize * FB_W + xx as usize] = tables[0][p.ink as usize];
+    }
+    true
+}
+
+// Automatic choice for buildings without a selected sprite. Use the wired
 // production lists (including upgrades), never a faction or translated name.
 fn role(g: &Game, kind: usize) -> &str {
     let k = &g.building_kinds[kind];
@@ -217,6 +300,8 @@ struct Kind {
     spec: &'static Spec,
     sheet: &'static Sheet,
     tables: [Vec<Index>; 2],
+    // Only Sun Gates and Clutch Vaults need history. Units are 1/TICKS_PER_SECOND of a frame.
+    motion: BTreeMap<u32, u64>,
 }
 
 pub(crate) struct Buildings {
@@ -255,6 +340,32 @@ impl TowerShot {
 }
 
 impl Kind {
+    fn advance(&mut self, b: &Building, ticks: u64) {
+        let rate = TICKS_PER_SECOND as u64;
+        match self.spec.name {
+            "sun_gate" => {
+                let t = self.motion.entry(b.id).or_default();
+                let open = 16 * rate;
+                let cycle = (FRAMES as u64 - 16) * rate;
+                if b.active.is_empty() {
+                    *t = (*t).min(open).saturating_sub(18 * ticks);
+                } else {
+                    *t += 18 * ticks;
+                    if *t >= open {
+                        *t = open + (*t - open) % cycle;
+                    }
+                }
+            }
+            "clutch_vault" => {
+                // Existing vaults start closed. On completion show cells 1..=16 just once.
+                self.motion.entry(b.id)
+                    .and_modify(|t| *t = (*t + 12 * ticks).min(17 * rate))
+                    .or_insert(if ticks == 0 { 17 * rate } else { rate });
+            }
+            _ => {}
+        }
+    }
+
     fn position(&self, g: &Game, b: &Building, cam: Camera) -> Point {
         let centre = g.building_center(b);
         let bottom = if self.spec.tower.is_some() { TOWER_BASE } else { self.spec.footprint.1 * TILE_PX / 2 };
@@ -269,7 +380,14 @@ impl Kind {
             if let Some((i, sw)) = latest {
                 let row = facing_to(origin, sw.aim);
                 let action = Act::new(&g.building_combat[b.kind].attacks[i], sw.started, sw.at, row);
-                let frame = action.frame(g.world.tick.saturating_sub(1));
+                let clock = g.world.tick.saturating_sub(1);
+                let frame = if self.spec.name == "stone_gaze" && clock >= sw.at {
+                    // Only compress the windup. The sockets stay lit while the beams are firing.
+                    autorts_sim::art::TOWER_LAUNCH as usize
+                        + ((clock - sw.at) * TOWER_FPS as u64 / TICKS_PER_SECOND as u64) as usize
+                } else {
+                    action.frame(clock)
+                };
                 if frame < FRAMES {
                     return (row, frame);
                 }
@@ -284,9 +402,12 @@ impl Kind {
         z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
         z ^= z >> 31;
         let row = (z % self.spec.rows as u64) as usize;
-        let fps = if self.spec.name == "great_nest" { 18 } else { 12 };
+        let fps = if matches!(self.spec.name, "great_nest" | "lotus_hall") { 18 } else { 12 };
         let time = |ticks: u64| ticks * fps / TICKS_PER_SECOND as u64;
-        let frame = if self.spec.name == "supply_pod" {
+        let frame = if let Some(t) = self.motion.get(&b.id) {
+            let frame = t / TICKS_PER_SECOND as u64;
+            if self.spec.name == "clutch_vault" && frame >= 17 { 0 } else { frame }
+        } else if matches!(self.spec.name, "supply_pod" | "lily_pond") {
             time(g.world.tick) + (z >> 32)
         } else if let Some(job) = b.active.first() {
             time(g.job_ticks(b.kind, &job.job).saturating_sub(job.ticks_left) as u64)
@@ -301,16 +422,16 @@ impl Kind {
 
 impl Buildings {
     pub(super) fn new(g: &Game) -> Self {
-        Self {
+        let mut art = Self {
             shots: BTreeMap::new(),
             kinds: g
                 .building_kinds
                 .iter()
                 .enumerate()
                 .map(|(i, k)| {
-                    if k.w < 2 || k.h < 2 {
-                        return None;
-                    }
+                    let def = g.factions[k.faction].buildings.iter().find(|d| d.id == k.id)?;
+                    let chosen = selected(def.sprite.as_deref(), !g.building_combat[i].attacks.is_empty());
+                    if chosen.is_none() && (k.w < 2 || k.h < 2) { return None; }
                     // Compact buildings (e.g. a 2x2 technology annex) use the narrow
                     // spire. Never resample a sprite to fit another team's footprint.
                     let name = match (role(g, i), k.w) {
@@ -318,13 +439,28 @@ impl Buildings {
                         ("great_nest", 2..=3) => "supply_pod",
                         (name, _) => name,
                     };
-                    let spec = ART.iter().find(|s| s.name == name)?;
-                    let def = g.factions[k.faction].buildings.iter().find(|d| d.id == k.id)?;
+                    let spec = chosen.or_else(|| ART.iter().find(|s| s.name == name))?;
                     let skins = [colors::skin_rgb(def.skin.as_deref()), colors::skin_rgb(def.skin2.as_deref())];
                     let sheet = spec.sheet.get_or_init(|| Sheet::load(spec));
-                    Some(Kind { spec, sheet, tables: sheet.tables(skins) })
+                    Some(Kind { spec, sheet, tables: sheet.tables(skins), motion: BTreeMap::new() })
                 })
                 .collect(),
+        };
+        art.advance(g, 0);
+        art
+    }
+
+    pub(super) fn advance(&mut self, g: &Game, ticks: u32) {
+        // Playback must not depend on the camera or how often a frame is painted.
+        for (i, kind) in self.kinds.iter_mut().enumerate() {
+            if let Some(k) = kind {
+                k.motion.retain(|&id, _| g.building(id).is_some_and(|b| b.complete && b.kind == i));
+            }
+        }
+        for b in &g.buildings {
+            if b.complete && let Some(k) = &mut self.kinds[b.kind] {
+                k.advance(b, ticks as u64);
+            }
         }
     }
 
@@ -340,18 +476,24 @@ impl Buildings {
             }
             let k = self.kinds[b.kind].as_ref().unwrap();
             let at = k.position(g, b, cam);
-            if at.0 < -128 || at.0 >= VIEW_W + 128 || at.1 < -128 || at.1 >= VIEW_H + 128 {
+            if at.0 < -128 || at.0 >= VIEW_W + 128 || at.1 < -128 || at.1 >= VIEW_H + k.spec.anchor.1 {
                 continue;
             }
             let (row, f) = k.pose(g, b);
             let n = k.spec.shadow_frames;
             let shade = &k.sheet.shade[row * n + f % n];
             paint(fb, shade, at, None);
-            visible.push((at, &k.sheet.body[row * FRAMES + f], &k.tables[side(b.owner)]));
+            let idle = k.sheet.idle.as_ref().filter(|_| b.active.is_empty());
+            let frame = idle.unwrap_or(&k.sheet.body[row * FRAMES + f]);
+            visible.push((at, frame, &k.tables[side(b.owner)], &k.sheet.lanterns));
         }
-        visible.sort_by_key(|(at, _, _)| at.1);
-        for (at, frame, table) in visible {
+        visible.sort_by_key(|(at, ..)| at.1);
+        for (at, frame, table, lanterns) in visible {
             paint(fb, frame, at, Some(table));
+            if !lanterns.is_empty() {
+                let f = g.world.tick * 18 / TICKS_PER_SECOND as u64;
+                paint(fb, &lanterns[f as usize % FRAMES], at, Some(table));
+            }
         }
     }
 
@@ -379,7 +521,15 @@ impl Buildings {
             // impact even if the victim disappears on the next tick.
             if let Some(pos) = spot(g, s.target) {
                 let lift = match s.target {
-                    Target::Unit(id) => looks.get(&id).map_or(0, |l| kinds[l.kind].body[l.facing].round() as i32),
+                    Target::Unit(id) => looks.get(&id).map_or(0, |l| {
+                        let k = &kinds[l.kind];
+                        if k.air {
+                            k.body[l.facing].round() as i32
+                        } else {
+                            let f = &SpriteSet::shared().units[k.sprite].stand[l.facing];
+                            (f.ay - f.h as f32 / 2.0).round() as i32
+                        }
+                    }),
                     Target::Building(_) => 0,
                 };
                 shot.to = (pos.x / SUB, pos.y / SUB - lift);
@@ -388,7 +538,7 @@ impl Buildings {
     }
 
     pub(super) fn draw_shots(&self, fb: &mut Framebuffer, g: &Game, cam: Camera, player: Option<u8>) {
-        for shot in self.shots.values() {
+        for (&(id, launched, _), shot) in &self.shots {
             let Some(((x, y), i)) = shot.pose(g.world.tick.saturating_sub(1)) else { continue };
             if let Some(p) = player {
                 let sees = |(x, y): Point| g.visible(p, x.div_euclid(TILE_PX), y.div_euclid(TILE_PX));
@@ -397,6 +547,14 @@ impl Buildings {
                 }
             }
             let k = self.kinds[shot.kind].as_ref().unwrap();
+            if k.sheet.shots.is_empty() {
+                let aligned = g.building(id).is_some_and(|b| {
+                    b.kind == shot.kind && b.swings.iter().flatten().any(|sw| sw.at == launched)
+                        && k.pose(g, b).0 == shot.row
+                });
+                gaze::draw(fb, cam, shot, g.world.tick.saturating_sub(1), aligned, k.sheet);
+                continue;
+            }
             let frame = &k.sheet.shots[shot.row * shot.travel * 2 + i];
             paint(fb, frame, (x - cam.x, y - cam.y), Some(&k.tables[side(shot.owner)]));
         }
@@ -433,7 +591,7 @@ mod tests {
             for f in &sheet.body {
                 assert!(f.iter().any(|p| tables[0][p.ink as usize] != tables[1][p.ink as usize]), "{}", s.name);
             }
-            if let Some(t) = &s.tower {
+            if let Some(t) = &s.tower && t.shot.is_some() {
                 assert_eq!(sheet.shots.len(), 8 * 2 * t.travel);
                 for row in sheet.shots.chunks_exact(2 * t.travel) {
                     assert!(row[..t.travel].iter().any(|f| !f.is_empty()));
@@ -487,7 +645,7 @@ mod tests {
                 _ => {}
             }
         }
-        assert_eq!(names.len(), ART.len());
+        assert_eq!(names.len(), 9);
         let depot = g.building_kind_index(0, "supply_depot").unwrap();
         let hall = g.building_kind_index(0, "command_center").unwrap();
         let id = g.add_building(hall, 1, 2, 2, false);
@@ -525,6 +683,88 @@ mod tests {
             variants.insert(row);
         }
         assert_eq!(variants.len(), 3);
+    }
+
+    #[test]
+    fn gate_reverses_without_a_restart_and_vaults_only_close_on_completion() {
+        use autorts_sim::game::{Active, Job};
+        let mut g = flat_game(48, 32);
+        let hall = g.building_kind_index(0, "command_center").unwrap();
+        let depot = g.building_kind_index(0, "supply_depot").unwrap();
+        for (id, sprite) in [("command_center", "sun_gate"), ("supply_depot", "clutch_vault")] {
+            g.factions[0].buildings.iter_mut().find(|b| b.id == id).unwrap().sprite = Some(sprite.into());
+        }
+        let gate = g.add_building(hall, 1, 1, 1, true);
+        let old = g.add_building(depot, 1, 7, 1, true);
+        let vault = g.add_building(depot, 1, 10, 1, false);
+        let mut art = Buildings::new(&g);
+        let pose = |art: &Buildings, g: &Game, id| {
+            let b = g.building(id).unwrap();
+            art.kinds[b.kind].as_ref().unwrap().pose(g, b)
+        };
+        assert_eq!(pose(&art, &g, old).1, 0);
+        let job = Active { job: Job::Train { kind: g.unit_kind_index(0, "scv").unwrap(), gather: None }, ticks_left: 8 };
+        g.buildings[0].active.push(job.clone());
+        g.buildings[2].complete = true;
+        art.advance(&g, 1);
+        let row = pose(&art, &g, vault).0;
+        assert_eq!(pose(&art, &g, vault).1, 1);
+        art.advance(&g, 11);
+        assert_eq!(pose(&art, &g, gate).1, 9);
+        g.buildings[0].active.clear();
+        art.advance(&g, 4);
+        assert_eq!(pose(&art, &g, gate).1, 6);
+        g.buildings[0].active.push(job);
+        art.advance(&g, 16);
+        assert_eq!(pose(&art, &g, gate).1, 18);
+        assert_eq!(pose(&art, &g, vault), (row, 16));
+        art.advance(&g, 1);
+        assert_eq!(pose(&art, &g, vault), (row, 0));
+        for _ in 0..150 {
+            art.advance(&g, 1);
+            assert!(pose(&art, &g, gate).1 >= 16);
+            assert_eq!(pose(&art, &g, vault), (row, 0));
+        }
+        g.buildings[0].active.clear();
+        art.advance(&g, 24);
+        assert_eq!(pose(&art, &g, gate).1, 0);
+    }
+
+    #[test]
+    fn chosen_towers_follow_the_same_damage_schedule_and_render_their_own_shots() {
+        let mut reference = None;
+        for name in ["spitter", "pearl_sling", "stone_gaze"] {
+            let mut g = flat_game(32, 24);
+            let k = g.building_kind_index(1, "sunken_colony").unwrap();
+            let def = g.factions[1].buildings.iter_mut().find(|b| b.id == "sunken_colony").unwrap();
+            def.sprite = Some(name.into());
+            let tower = g.add_building(k, 2, 4, 7, true);
+            let victim = place(&mut g, 1, "scv", 1, (11, 8))[0];
+            g.order_hold(&[victim]);
+            let mut art = MatchArt::new(&g);
+            let mut fb = Framebuffer::new();
+            assert_eq!(art.buildings.kinds[k].as_ref().unwrap().spec.name, name);
+            let mut hp = Vec::new();
+            let mut hit = false;
+            for _ in 0..40 {
+                g.step();
+                art.update(&g);
+                hp.push(g.fighter(victim).map_or(0, |u| u.hp));
+                fb.px.fill(0);
+                art.buildings.draw_shots(&mut fb, &g, Camera { x: 0, y: 0 }, None);
+                if let Some(shot) = art.buildings.shots.values().next() {
+                    assert!(shot.to.1 < g.world.unit(victim).unwrap().pos.y / SUB);
+                    if art.clock() == shot.arrives {
+                        hit = true;
+                        assert!(fb.px.iter().any(|&x| x != 0));
+                        assert!(hp.last() < hp.first());
+                        assert!(!g.shots.iter().any(|s| s.source == Target::Building(tower)));
+                    }
+                }
+            }
+            assert!(hit);
+            assert_eq!(reference.get_or_insert(hp.clone()), &hp);
+        }
     }
 
     #[test]

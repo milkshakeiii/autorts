@@ -215,7 +215,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
   - `beam`, the raptor's, a beam: three cross-sections and a two-frame spark;
   - `pellet`, the ostrich's, straight, one 2 px frame, fired in bursts;
   - `bolt`, the pterosaur's, straight, an 8 px glowing bolt in 16 turns, fired in pairs.
-- [Building sheets and reference demos](../art/beetles/buildings/README.md) cover the nine building designs shared by all teams.
+- [Building sprites and reference demos](../art/buildings.md) cover the 25 designs, per-building selection, masks and animation timing.
 - **Cells** (*Claude's measure*), from 47×40 px (the 1x1 on the ground) to 159×155 (the 2x2 in the air, whose landing reaches from its flying height down to the ground). The eight sheets come to about 3 MB.
 
 ## From sheets to the game

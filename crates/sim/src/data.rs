@@ -755,6 +755,9 @@ fn one_f() -> f64 {
 pub struct Building {
     pub id: String,
     pub name: String,
+    /// Optional artwork chosen in the designer. Omit for the usual role-based picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sprite: Option<String>,
     /// Optional skin colours for the building artwork.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skin: Option<String>,

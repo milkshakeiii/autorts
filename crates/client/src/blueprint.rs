@@ -1110,6 +1110,11 @@ impl Editor {
             return p;
         }
         let mut pal = Palette::debug();
+        if matches!(self.sel, Sel::Node(Node::Building(_))) {
+            let i = colors::team_of(self.faction.faction.team_color.as_deref());
+            crate::unit_art::screen_palette(&mut pal, colors::TEAM[i].1);
+            return pal;
+        }
         let set = SpriteSet::shared();
         set.set_palette(&mut pal);
         let u = match &self.sel {
@@ -2035,7 +2040,7 @@ impl Editor {
 
     /// The preview (Henry, 2026-12-08: "leave a spot for unit sprite previews"): a unit's
     /// icon, its sprite's (`icon_form`), in the team color and its skins (`palette`);
-    /// a building, a stand-in in the team color.
+    /// a building, its chosen art or the team-coloured footprint for automatic selection.
     fn draw_preview(&self, fb: &mut Framebuffer, n: &Node, x: i32, y: i32) {
         fb.fill_rect(x, y, PREVIEW, PREVIEW, palette::PANEL_DARK);
         fb.rect_outline(x, y, PREVIEW, PREVIEW, palette::TEXT_DIM);
@@ -2053,6 +2058,21 @@ impl Editor {
             }
             Node::Building(id) => {
                 let Some(b) = self.faction.building(id) else { return };
+                if crate::unit_art::buildings::preview(fb, b, x, y, PREVIEW) {
+                    // Keep the full-size art visible while cycling through sprites or colours.
+                    if self.pointer.is_some_and(|p| {
+                        inside((x, y, PREVIEW, PREVIEW), p) || self.row_rects().iter().any(|(row, r)| {
+                            matches!(row.label.as_str(), "SPRITE" | "COLOR 1" | "COLOR 2") && inside(*r, p)
+                        })
+                    }) {
+                        let side = 156;
+                        let left = PANEL_X - side - 4;
+                        fb.fill_rect(left, y, side, side, palette::PANEL_DARK);
+                        fb.rect_outline(left, y, side, side, palette::TEXT_DIM);
+                        crate::unit_art::buildings::preview(fb, b, left, y, side);
+                    }
+                    return;
+                }
                 let (w, h) = (b.size[0].max(1) as i32, b.size[1].max(1) as i32);
                 let t = (40 / w.max(h)).min(10);
                 let (bw, bh) = (w * t, h * t);
@@ -2526,6 +2546,39 @@ mod tests {
     fn row_value(e: &Editor, label: &str) -> (i32, i32) {
         let (row, rect) = e.row_rects().into_iter().find(|(r, _)| r.label == label).unwrap_or_else(|| panic!("no row {label} in {:?} (all stats {}, sel {:?})", e.rows().iter().map(|r| r.label.clone()).collect::<Vec<_>>(), e.all_stats, e.sel));
         center(Editor::value_rect(&row, rect))
+    }
+
+    #[test]
+    fn building_art_is_selected_and_saved_per_building() {
+        let dir = temp_dir("building-art");
+        let mut e = Editor::open_last(&dir);
+        e.open(&Source::Builtin(0));
+        e.message = None;
+        let before = e.report.team;
+        for (id, sprite) in [("command_center", "lotus_hall"), ("missile_turret", "stone_gaze")] {
+            e.select(id);
+            for _ in 0..25 {
+                if e.faction.building(id).unwrap().sprite.as_deref() == Some(sprite) { break; }
+                let p = row_value(&e, "SPRITE");
+                click(&mut e, p);
+            }
+            assert_eq!(e.faction.building(id).unwrap().sprite.as_deref(), Some(sprite));
+            for label in ["COLOR 1", "COLOR 2"] {
+                let p = row_value(&e, label);
+                click(&mut e, p);
+            }
+            e.draw(&mut Framebuffer::new());
+        }
+        assert_eq!(e.report.team, before);
+        assert!(e.save());
+        let mut again = Editor::open_last(&dir);
+        again.open(&Source::File(e.file.unwrap()));
+        let hall = again.faction.building("command_center").unwrap();
+        assert_eq!(hall.sprite.as_deref(), Some("lotus_hall"));
+        assert_eq!(hall.skin.as_deref(), Some("natural"));
+        assert_eq!(hall.skin2.as_deref(), Some("natural"));
+        assert_eq!(again.faction.building("missile_turret").unwrap().sprite.as_deref(), Some("stone_gaze"));
+        assert!(again.faction.building("barracks").unwrap().sprite.is_none());
     }
 
     #[test]

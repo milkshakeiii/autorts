@@ -10,8 +10,9 @@ combat determine what happens. The game only reads the PNGs in this directory.
 
 ## What appears in a match
 
-Every team shares this set until more sets have building art. The [client](../../../crates/client/src/unit_art/buildings.rs)
-picks pictures by function. A team's existing tile rectangles still govern placement, blocking,
+This set supplies the automatic art for buildings without a [chosen sprite](../../buildings.md).
+The [client](../../../crates/client/src/unit_art/buildings.rs) picks automatic pictures by function.
+A team's existing tile rectangles still govern placement, blocking,
 selection and combat. Each picture stays at native resolution, centered on its own footprint.
 Tall roofs can extend over the tile behind them.
 

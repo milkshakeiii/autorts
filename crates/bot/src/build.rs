@@ -240,10 +240,17 @@ pub(crate) struct Ways {
     layers: Vec<(usize, (i32, i32), Vec<Pos>)>,
     /// This side's way round of reading the map, for the last of a tie.
     frame: crate::frame::Frame,
+    /// Where buildings are about to go up, a worker on its way to each: from level 5. (Two
+    /// sites chosen within a few seconds were each fine alone and shut the way out together:
+    /// up to a sixth of an army stood boxed in where it was made, for minutes. 2026-12-22.)
+    coming: Vec<Tiles>,
 }
 
-/// A stretch of tiles a building would close to units of a layer.
-type Shut = Option<(i32, i32, i32, i32)>;
+/// A stretch of tiles: its left and top, and its width and height.
+type Tiles = (i32, i32, i32, i32);
+
+/// Stretches of tiles buildings would close to units of a layer: left, top, right, bottom.
+type Shut<'a> = &'a [(i32, i32, i32, i32)];
 
 impl Ways {
     pub(crate) fn new(g: &Game, intel: &Intel, p: u8) -> Ways {
@@ -266,7 +273,7 @@ impl Ways {
                     if seen[(y * layer.w + x) as usize] || !layer.open(x, y) {
                         continue;
                     }
-                    let part = Ways::flood(layer, (x, y), None);
+                    let part = Ways::flood(layer, (x, y), &[]);
                     let size = part.iter().filter(|&&r| r).count();
                     for (s, &r) in seen.iter_mut().zip(&part) {
                         *s |= r;
@@ -286,11 +293,17 @@ impl Ways {
                 .iter()
                 .filter(|b| b.owner == p && g.building_kinds[b.kind].trains.iter().any(|&u| g.world.kinds[u].layer == li))
                 .map(|b| g.building_center(b))
-                .filter(|&c| Ways::exit(layer, &intel.frame, c, None).is_some_and(|t| reached[(t.1 * layer.w + t.0) as usize]))
+                .filter(|&c| Ways::exit(layer, &intel.frame, c, &[]).is_some_and(|t| reached[(t.1 * layer.w + t.0) as usize]))
                 .collect();
             layers.push((li, goal, makers));
         }
-        Ways { layers, frame: intel.frame }
+        Ways { layers, frame: intel.frame, coming: Vec::new() }
+    }
+
+    /// The same, with these buildings about to go up.
+    pub(crate) fn with_coming(mut self, coming: Vec<Tiles>) -> Ways {
+        self.coming = coming;
+        self
     }
 
     /// Whether a building of this kind here would leave them all their way
@@ -305,7 +318,8 @@ impl Ways {
             }
             // (A unit of the layer needs every tile within its clearance open.)
             let c = layer.clear;
-            let shut = Some((x - c, y - c, x + k.w + c, y + k.h + c));
+            let shut: Vec<_> = std::iter::once(&(x, y, k.w, k.h)).chain(&self.coming).map(|&(x, y, w, h)| (x - c, y - c, x + w + c, y + h + c)).collect();
+            let shut = &shut[..];
             let own = makes.then(|| Pos::new(x * TILE + k.w * TILE / 2, y * TILE + k.h * TILE / 2));
             let mut outs = Vec::with_capacity(makers.len() + 1);
             for m in makers.iter().copied().chain(own) {
@@ -320,7 +334,7 @@ impl Ways {
     }
 
     pub(crate) fn closed(layer: &autorts_sim::terrain::Layer, x: i32, y: i32, shut: Shut) -> bool {
-        !layer.open(x, y) || shut.is_some_and(|(x0, y0, x1, y1)| x >= x0 && x < x1 && y >= y0 && y < y1)
+        !layer.open(x, y) || shut.iter().any(|&(x0, y0, x1, y1)| x >= x0 && x < x1 && y >= y0 && y < y1)
     }
 
     /// Whether every one of some tiles of a layer can be walked to from
@@ -735,15 +749,35 @@ impl Builder {
     /// ten buildings, and worked the same thing out for each: half a
     /// thousandth of a second a time, five in a turn.)
     fn ways(&mut self, g: &Game, intel: &Intel) -> std::sync::Arc<Ways> {
-        let now = (g.world.tick, g.buildings.len());
+        let coming = self.coming(g);
+        let now = (g.world.tick, g.buildings.len() + coming.len());
         if let Some((at, ways)) = &self.ways
             && *at == now
         {
             return ways.clone();
         }
-        let ways = std::sync::Arc::new(Ways::new(g, intel, self.player));
+        let ways = std::sync::Arc::new(Ways::new(g, intel, self.player).with_coming(coming));
         self.ways = Some((now, ways.clone()));
         ways
+    }
+
+    /// Where this side's buildings are about to go up, a worker on its way to each: for bots
+    /// that mind them (from level 5).
+    fn coming(&self, g: &Game) -> Vec<Tiles> {
+        if self.level < 5 {
+            return Vec::new();
+        }
+        g.tasks
+            .iter()
+            .filter(|(id, _)| g.world.unit(**id).is_some_and(|u| u.owner == self.player))
+            .filter_map(|(_, t)| if let Task::Build { kind, x, y, .. } = t { Some((*x, *y, g.building_kinds[*kind].w, g.building_kinds[*kind].h)) } else { None })
+            .collect()
+    }
+
+    /// Whether a building here would leave a tile's room to every one that's coming, as
+    /// `clear_around` leaves it to those that stand.
+    fn clear_of(coming: &[Tiles], x: i32, y: i32, w: i32, h: i32) -> bool {
+        !coming.iter().any(|&(bx, by, bw, bh)| x <= bx + bw && bx <= x + w && y <= by + bh && by <= y + h)
     }
 
     /// Whether this bot measures its walks the same way round from either end
@@ -825,6 +859,7 @@ impl Builder {
                 }
                 let first = if site == Site::Defense { 0 } else { 3 };
                 let mut ways: Option<std::sync::Arc<Ways>> = None;
+                let coming = self.coming(g);
                 for c in centres {
                     let level_at = intel.frame.tile(c);
                     for r in first..18i32 {
@@ -832,7 +867,7 @@ impl Builder {
                         // don't all line up on one side.
                         let turn = self.rng.below(4) as i32;
                         for (x, y) in crate::frame::ring(&intel.frame, c, w, h, r, turn) {
-                            if g.can_place(p, kind, x, y) && clear_around(g, x, y, w, h) && same_level(g, level_at, (x, y)) && ways.get_or_insert_with(|| self.ways(g, intel)).keeps_open(g, kind, x, y) {
+                            if g.can_place(p, kind, x, y) && Builder::clear_of(&coming, x, y, w, h) && clear_around(g, x, y, w, h) && same_level(g, level_at, (x, y)) && ways.get_or_insert_with(|| self.ways(g, intel)).keeps_open(g, kind, x, y) {
                                 return Some((x, y));
                             }
                         }

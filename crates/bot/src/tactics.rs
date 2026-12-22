@@ -1339,7 +1339,8 @@ impl Tactics {
         }
 
         self.support(g, intel, anchor.unwrap_or(rally), rally);
-        self.workers(g, intel);
+        let threat = self.workers_threat(g, intel, all_power);
+        self.workers(g, intel, threat);
         self.scout(g, intel, tick);
     }
 
@@ -1829,13 +1830,19 @@ impl Tactics {
         let fresh: u64 = intel.roster().filter(|r| r.tick + 45 * sec >= tick).map(|r| worth(g, r.kind) as u64).sum();
         let (by_places, by_money) = self.enemy_could_have(intel);
         let unseen = by_places.min(by_money).saturating_sub(known as u64);
-        let mut estimate = known + (unseen / if fresh * 2 >= known as u64 && known > 0 { 4 } else { 2 }) as u32;
+        // (Bot v5 takes a quarter as much for granted, and ten seconds' growth
+        // where v4 takes thirty: v4 reckoned the enemy's army at twice what it
+        // was, so it thought itself exposed half the time, and while it's
+        // exposed it makes hardly any workers.)
+        let calm = self.level >= 5;
+        let part = if fresh * 2 >= known as u64 && known > 0 { 4 } else { 2 };
+        let mut estimate = known + (unseen / if calm { part * 4 } else { part }) as u32;
         // (And an army that isn't here yet goes on growing: it's taken as it
         // could be half a minute on. This side's is counted with what it
         // could add, but adds nothing while the economy comes first, and it
         // takes a while to see that the enemy's has grown and to answer.)
         if !self.incoming {
-            estimate += (self.enemy_rate * AHEAD) as u32;
+            estimate += (self.enemy_rate * if calm { AHEAD / 3 } else { AHEAD }) as u32;
         }
         self.reckoned = estimate;
         let Some(units) = self.enemy_force_worth(g, intel, known, estimate) else {
@@ -2676,6 +2683,8 @@ impl Tactics {
                 .units
                 .iter()
                 .filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].fighter && self.kinds[u.kind].mobile && !self.scouts.contains_key(&u.id) && fit(u.id, u.kind))
+                // (From level 5 not one that's boxed in: one stood for seven minutes as the scout.)
+                .filter(|u| self.level < 5 || !self.stuck.contains(&u.id))
                 .map(|u| (u.id, g.world.kinds[u.kind].speed as i64))
                 .collect();
             let fastest = fighters.iter().max_by_key(|f| (f.1, std::cmp::Reverse(f.0))).map(|f| f.0);
@@ -3068,11 +3077,29 @@ impl Tactics {
         }
     }
 
+    /// What's at home that the workers have to answer. For bot v5 that isn't a threat of a
+    /// quarter of the army's strength or less, which the army sees to, nor a worker or two
+    /// come to look: v4's miners all left their work for one enemy, to fight it or to run to
+    /// the farthest base. (With this alone bot v5 beat itself without it in 59% of 112
+    /// matches, three points either way, and gathered 13% more: 2026-12-22.)
+    fn workers_threat(&self, g: &Game, intel: &Intel, army: i64) -> Option<(Pos, i64)> {
+        let (at, strength) = intel.threat?;
+        if self.level < 5 {
+            return Some((at, strength));
+        }
+        let near = |p: Pos| g.buildings.iter().any(|b| b.owner == self.me && g.building_center(b).dist(p) < 10 * T);
+        let (mut workers, mut others) = (0, 0);
+        for s in intel.seen.iter().filter(|s| intel.power[s.kind] > 0 && near(s.pos)) {
+            *if self.kinds[s.kind].worker { &mut workers } else { &mut others } += 1;
+        }
+        (strength * 4 > army && (others > 0 || workers > 2)).then_some((at, strength))
+    }
+
     /// Workers near a threat fight if that would win it, flee to another base if
     /// there is one, and otherwise fight anyway. They go back to work afterwards.
-    fn workers(&mut self, g: &mut Game, intel: &Intel) {
+    fn workers(&mut self, g: &mut Game, intel: &Intel, threat: Option<(Pos, i64)>) {
         let me = self.me;
-        let Some((at, threat)) = intel.threat else {
+        let Some((at, threat)) = threat else {
             for id in std::mem::take(&mut self.fighting_workers).into_iter().chain(std::mem::take(&mut self.fleeing_workers)) {
                 g.resume_work(id);
             }

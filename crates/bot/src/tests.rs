@@ -2469,8 +2469,8 @@ fn a_building_shuts_big_units_in_alike_from_both_ends() {
                     refused += !here as u32;
                     // And where the first one's units would then come out.
                     let c = layer.clear;
-                    let shut = |x: i32, y: i32| Some((x - c, y - c, x + w + c, y + h + c));
-                    let out = [Ways::exit(layer, &bots[0].intel.frame, middles[0], shut(x + dx, y + dy)), Ways::exit(layer, &bots[1].intel.frame, middles[1], shut(nx, ny))];
+                    let shut = |x: i32, y: i32| [(x - c, y - c, x + w + c, y + h + c)];
+                    let out = [Ways::exit(layer, &bots[0].intel.frame, middles[0], &shut(x + dx, y + dy)), Ways::exit(layer, &bots[1].intel.frame, middles[1], &shut(nx, ny))];
                     assert_eq!(out[0].map(|t| twin_of(Pos::tile_center(t.0, t.1)).tile()), out[1], "{} on {map}: where a {}'s units come out with another at {}, {}, and its twin's", team.0, g.building_kinds[m1].id, x + dx, y + dy);
                 }
             }
@@ -2508,7 +2508,8 @@ fn the_quick_way_out_says_what_the_whole_map_says() {
                 // tiles asked about, big ones across the map, and none.
                 let by = pick(open.len());
                 let (w, h) = if round % 3 == 0 { (40, 3) } else if round % 3 == 1 { (3, 40) } else { (6, 5) };
-                let shut = (round % 7 != 0).then_some((by.0 - w / 2, by.1 - h / 2, by.0 - w / 2 + w, by.1 - h / 2 + h));
+                let shut: Vec<_> = (round % 7 != 0).then_some((by.0 - w / 2, by.1 - h / 2, by.0 - w / 2 + w, by.1 - h / 2 + h)).into_iter().collect();
+                let shut = &shut[..];
                 let whole = Ways::flood(layer, goal, shut);
                 let from: Vec<(i32, i32)> = (0..6).map(|i| if i < 2 { (by.0 + i * 4 - 2, (by.1 + h).min(layer.h - 1)) } else { pick(open.len()) }).filter(|&(x, y)| x >= 0 && x < layer.w && !Ways::closed(layer, x, y, shut)).collect();
                 for &t in &from {

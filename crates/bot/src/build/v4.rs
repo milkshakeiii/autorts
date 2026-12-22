@@ -105,6 +105,14 @@ const SAVE_AT: u32 = 4;
 const CHANGES_WITHIN: i64 = 12;
 const CHANGING_AT_ONCE: usize = 4;
 
+/// Bot v5 puts up no more places to make the army while more than this share of
+/// those there are (in hundredths) stand idle or aren't finished. Bot v4 went by
+/// what they could spend against what comes in, and half of what comes in goes on
+/// workers, supply and buildings: at seven minutes it had ten places and money
+/// for five. In drafted decks bot v5 scored 58% against v5 without it (40 pairs)
+/// and 58% against v4 (56 pairs), three points either way (2026-12-22).
+const IDLE_PLACES: usize = 34;
+
 impl Builder {
     /// The centres of this player's finished main buildings.
     fn hall_centres(&self, g: &Game) -> Vec<Pos> {
@@ -708,14 +716,27 @@ impl Builder {
         let (w, h) = (g.building_kinds[kind].w, g.building_kinds[kind].h);
         let level_at = intel.frame.tile(centre);
         let mut ways: Option<Ways> = None;
+        let coming = self.coming(g);
         for r in 3..14i32 {
             for (x, y) in crate::frame::ring(&intel.frame, centre, w, h, r, 0) {
-                if g.can_place(p, kind, x, y) && clear_around(g, x, y, w, h) && same_level(g, level_at, (x, y)) && ways.get_or_insert_with(|| Ways::new(g, intel, p)).keeps_open(g, kind, x, y) {
+                if g.can_place(p, kind, x, y) && Builder::clear_of(&coming, x, y, w, h) && clear_around(g, x, y, w, h) && same_level(g, level_at, (x, y)) && ways.get_or_insert_with(|| Ways::new(g, intel, p).with_coming(coming.clone())).keeps_open(g, kind, x, y) {
                     return Some((x, y));
                 }
             }
         }
         None
+    }
+
+    /// Whether too many of the places that make these units stand idle, or
+    /// aren't finished yet, for another to be any use (`IDLE_PLACES`).
+    fn places_idle(&self, g: &Game, units: &[usize]) -> bool {
+        let (mut all, mut idle) = (0, 0);
+        for b in g.buildings.iter().filter(|b| b.owner == self.player && g.building_kinds[b.kind].trains.iter().any(|u| units.contains(u))) {
+            let slots = g.building_kinds[b.kind].slots as usize;
+            all += slots;
+            idle += if b.complete { slots.saturating_sub(b.active.len() + b.queue.len()) } else { slots };
+        }
+        idle * 100 > IDLE_PLACES * all
     }
 
     /// Whether the enemy's been seen with more places to make an army than
@@ -839,7 +860,9 @@ impl Builder {
         let pl = g.player(p);
         let supply_left = (g.rules.max_supply * 2.0) as u32 > pl.supply_used2 + 8;
         let outbuilt = self.outbuilt(g, intel, true);
-        if supply_left {
+        // (While those there are stand idle it's money that's short, not places.)
+        let enough = self.level >= 5 && self.places_idle(g, &makeable);
+        if supply_left && !enough {
             // (The unit furthest below its share first.)
             let mut by_need: Vec<(i64, usize)> = Vec::new();
             let total_share: i64 = self.plan.army.iter().map(|a| a.1 as i64).sum::<i64>().max(1);
@@ -905,7 +928,12 @@ impl Builder {
         let mut rest: Vec<&(usize, Vec<usize>)> = tech.iter().filter(|t| !t.1.is_empty()).collect();
         rest.sort_by_key(|t| (cost_of(&t.1), t.0));
         let spare = (matter as u32).saturating_sub(self.reserve.matter);
+        // (Bot v5, with the enemy's army the stronger, has an army worth what
+        // the buildings cost before it buys them. Bot v4 bought the first
+        // uncommon's building with no fighter out and a rush at its door.)
+        let bare = |t: &(usize, Vec<usize>)| self.level >= 5 && exposed && army_worth < cost_of(&t.1);
         if let Some(t) = rest.first()
+            && !bare(t)
             && !makeable.is_empty()
             && t.1.iter().all(|&b| !coming(self, b))
             && (cost_of(&t.1) * 8 <= army_worth + spare || (!self.pressed && cost_of(&t.1) as u64 * 1000 <= self.v4.income() * TECH_SECONDS * TICKS_PER_SECOND as u64))

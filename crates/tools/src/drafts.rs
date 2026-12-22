@@ -13,6 +13,9 @@
 //! - **out**: not fighting, and more than sixteen tiles from every building of its own;
 //! - **moving** and **standing**: not fighting, and at home.
 //!
+//! A fighter **sits** when it's within three tiles of where it was twenty seconds ago and has
+//! fought nothing since, at home or out: what an army left standing looks like.
+//!
 //! The army is **kept home** while it's at least six fighters and three quarters of it is at
 //! home with nothing to fight.
 //!
@@ -69,6 +72,9 @@ impl Turn {
 struct Side {
     /// Worth of its fighters times seconds: fighting, out, moving at home, standing at home.
     doing: [f64; 4],
+    /// Of the worth of its fighters at least twenty seconds old, times seconds: all, sitting at
+    /// home, and sitting out on the map.
+    sits: [f64; 3],
     /// The longest it had six fighters and none of them fighting, and how long it's been now.
     quiet: u64,
     quiet_now: u64,
@@ -105,6 +111,12 @@ struct Side {
     slots: [f64; 2],
     idle_slots: [f64; 2],
     bank: f64,
+    /// The same, matter and energy apart, and why each idle place for fighters stood idle:
+    /// supply, matter, energy alone, or nothing but the bot's choice (with something of the
+    /// army's for it to make, and without).
+    banks: [f64; 2],
+    why: [f64; 5],
+    full_supply: u64,
     gathered: f64,
     blocked: f64,
     halls: [usize; 2],
@@ -162,6 +174,8 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
         std::array::from_fn(|i| decks[i].cards.iter().enumerate().filter_map(|(n, c)| Some((g.unit_kind_index(g.players[i].faction, &c.id())?, n))).collect());
     let mut hurt: BTreeMap<u32, (i64, u64)> = BTreeMap::new();
     let mut was: BTreeMap<u32, (u8, usize, Pos)> = BTreeMap::new();
+    // Where each has been these twenty seconds, since it last fought.
+    let mut spots: BTreeMap<u32, VecDeque<Pos>> = BTreeMap::new();
     // When each unit was first seen, and whether it's ever been away from home.
     let mut born: BTreeMap<u32, (u64, bool)> = BTreeMap::new();
     let mut watched = [VecDeque::from([0u64]), VecDeque::from([0u64])];
@@ -211,7 +225,7 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
             }
         }
         for i in 0..2 {
-            look(&g, i, s, &fights, &picks[i], &mut hurt, &was, &mut born, &mut sides[i]);
+            look(&g, i, s, &fights, &picks[i], &mut hurt, &was, &mut born, &mut spots, &mut sides[i], &bots[i].army_plan().iter().map(|a| a.0).collect::<Vec<_>>());
             let side = &mut sides[i];
             let me = i as u8 + 1;
             let t = bots[i].tactics.as_ref();
@@ -275,7 +289,7 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
 
 /// A side at one second.
 #[allow(clippy::too_many_arguments)]
-fn look(g: &Game, i: usize, s: u64, fights: &[bool], picks: &BTreeMap<usize, usize>, hurt: &mut BTreeMap<u32, (i64, u64)>, was: &BTreeMap<u32, (u8, usize, Pos)>, born: &mut BTreeMap<u32, (u64, bool)>, side: &mut Side) {
+fn look(g: &Game, i: usize, s: u64, fights: &[bool], picks: &BTreeMap<usize, usize>, hurt: &mut BTreeMap<u32, (i64, u64)>, was: &BTreeMap<u32, (u8, usize, Pos)>, born: &mut BTreeMap<u32, (u64, bool)>, spots: &mut BTreeMap<u32, VecDeque<Pos>>, side: &mut Side, wants: &[usize]) {
     let me = i as u8 + 1;
     let t = TILE as i64;
     let homes: Vec<Pos> = g.buildings.iter().filter(|b| b.owner == me).map(|b| g.building_center(b)).collect();
@@ -322,6 +336,20 @@ fn look(g: &Game, i: usize, s: u64, fights: &[bool], picks: &BTreeMap<usize, usi
             3
         };
         doing[what] += w;
+        let spot = spots.entry(u.id).or_default();
+        if busy {
+            spot.clear();
+        }
+        spot.push_back(u.pos);
+        if spot.len() > 20 {
+            spot.pop_front();
+        }
+        if born.get(&u.id).is_some_and(|b| b.0 + 20 <= s) {
+            side.sits[0] += w as f64;
+            if spot.len() == 20 && spot[0].dist(u.pos) < 3 * t {
+                side.sits[if home { 1 } else { 2 }] += w as f64;
+            }
+        }
     }
     if contact {
         side.first_fight.get_or_insert(s);
@@ -340,12 +368,36 @@ fn look(g: &Game, i: usize, s: u64, fights: &[bool], picks: &BTreeMap<usize, usi
     side.quiet = side.quiet.max(side.quiet_now);
     let p = &g.players[i];
     side.bank += (p.matter() + p.energy()) as f64;
+    side.banks[0] += p.matter() as f64;
+    side.banks[1] += p.energy() as f64;
+    side.full_supply += (p.supply_used2 >= 380) as u64;
+    let has = |r: &usize| g.buildings.iter().any(|o| o.owner == me && o.complete && g.building_kinds[o.kind].counts_as.contains(r));
     for b in g.buildings.iter().filter(|b| b.owner == me && b.complete && !g.building_kinds[b.kind].trains.is_empty()) {
         let slots = g.building_kinds[b.kind].slots as usize;
         // (Those that train nothing but workers, and those that train fighters.)
         let n = g.building_kinds[b.kind].trains.iter().any(|&k| fights[k]) as usize;
         side.slots[n] += slots as f64;
-        side.idle_slots[n] += slots.saturating_sub(b.active.len()) as f64;
+        let idle = slots.saturating_sub(b.active.len());
+        side.idle_slots[n] += idle as f64;
+        if n == 1 && idle > 0 {
+            let room = p.supply_cap2.saturating_sub(p.supply_used2);
+            let (matter, energy) = g.spendable(me);
+            let mut can: Vec<usize> = g.building_kinds[b.kind].trains.iter().copied().filter(|&k| fights[k] && g.units[k].requires.iter().all(has)).collect();
+            let mut why = 0;
+            can.retain(|&k| g.units[k].supply2 <= room);
+            if !can.is_empty() {
+                why = 1;
+                can.retain(|&k| g.units[k].cost.matter as u64 <= matter);
+            }
+            if why == 1 && !can.is_empty() {
+                why = 2;
+                can.retain(|&k| g.units[k].cost.energy as u64 <= energy);
+            }
+            if why == 2 && !can.is_empty() {
+                why = if can.iter().any(|k| wants.contains(k)) { 3 } else { 4 };
+            }
+            side.why[why] += idle as f64;
+        }
     }
     for (n, at) in [300, 600].into_iter().enumerate() {
         if s == at {
@@ -506,6 +558,8 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
     row("army out on the map, not fighting, %", &|a, _, _| share(a, 1), 1);
     row("army moving about at home, %", &|a, _, _| share(a, 2), 1);
     row("army standing at home, %", &|a, _, _| share(a, 3), 1);
+    row("army sitting at home for 20 s or more, %", &|a, _, _| 100.0 * a.sits[1] / a.sits[0].max(1.0), 1);
+    row("army sitting out on the map for 20 s, %", &|a, _, _| 100.0 * a.sits[2] / a.sits[0].max(1.0), 1);
     row("army kept home, % of the time it has one", &|a, _, _| 100.0 * a.kept as f64 / a.armed.max(1) as f64, 1);
     row("  longest at a stretch, s", &|a, _, _| a.kept_longest as f64, 0);
     row("fighters that never left home, %", &|a, _, _| 100.0 * a.stayed / a.lived.max(1.0), 1);
@@ -526,7 +580,12 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
     row("casters' mana full, % of their time", &|a, _, _| 100.0 * a.full_s / a.caster_s.max(1.0), 1);
     row("places to make fighters idle, %", &|a, _, _| 100.0 * a.idle_slots[1] / a.slots[1].max(1.0), 1);
     row("places to make only workers idle, %", &|a, _, _| 100.0 * a.idle_slots[0] / a.slots[0].max(1.0), 1);
-    row("unspent, on average", &|a, _, s| a.bank / s, 0);
+    for (i, name) in ["for want of supply", "for want of matter", "for want of energy alone", "by choice, with a unit of the army's to make", "by choice, with none"].into_iter().enumerate() {
+        row(&format!("  {name}, %"), &|a, _, _| 100.0 * a.why[i] / a.slots[1].max(1.0), 1);
+    }
+    row("matter unspent, on average", &|a, _, s| a.banks[0] / s, 0);
+    row("energy unspent, on average", &|a, _, s| a.banks[1] / s, 0);
+    row("at 190 supply or more, s", &|a, _, _| a.full_supply as f64, 0);
     row("gathered a minute", &|a, _, _| a.gathered, 0);
     row("waited on supply, s", &|a, _, _| a.blocked, 0);
     for (n, at) in ["5", "10"].into_iter().enumerate() {

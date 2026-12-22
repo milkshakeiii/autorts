@@ -346,7 +346,7 @@ const UNIT_ORDER: &[&str] = &[
     "name", "cost", "supply", "build_time", "health", "health_regen", "defenses", "speed", "movement", "sight", "sprite", "supply_provided", "start_count", "lifetime", "mana", "attack", "ability",
 ];
 const BUILDING_ORDER: &[&str] = &[
-    "name", "cost", "hp", "health_regen", "size", "sight", "supply_provided", "dropoff", "on_node", "collection_speed", "placement", "detection", "production_slots", "start_count", "attack",
+    "name", "sprite", "cost", "hp", "health_regen", "size", "sight", "supply_provided", "dropoff", "on_node", "collection_speed", "placement", "detection", "production_slots", "start_count", "attack",
 ];
 const RESEARCH_ORDER: &[&str] = &["name", "cost", "time", "levels", "cost_per_level", "effects"];
 const ATTACK_ORDER: &[&str] = &["type", "damage", "cooldown", "range", "min_range", "targets", "area", "effects"];
@@ -371,6 +371,7 @@ pub fn with_defaults(mut v: Value, kind: ItemKind) -> Value {
             }
         }
         ItemKind::Building => {
+            t.entry("sprite").or_insert(s("none"));
             zero(t, "health_regen");
             zero(t, "supply_provided");
             t.entry("start_count").or_insert(Value::Integer(0));
@@ -403,10 +404,12 @@ pub fn with_defaults(mut v: Value, kind: ItemKind) -> Value {
 
 /// Takes back out what `with_defaults` put in that the data can't read.
 pub fn without_sentinels(mut v: Value) -> Value {
-    if let Value::Table(t) = &mut v
-        && t.get("on_node").and_then(Value::as_str) == Some("none")
-    {
-        t.remove("on_node");
+    if let Value::Table(t) = &mut v {
+        for key in ["on_node", "sprite"] {
+            if t.get(key).and_then(Value::as_str) == Some("none") {
+                t.remove(key);
+            }
+        }
     }
     v
 }
@@ -520,6 +523,13 @@ pub fn normalize(before: &Value, v: &mut Value, kind: ItemKind, still: bool) {
     if kind == ItemKind::Unit {
         let cur = t.get("sprite").and_then(Value::as_str).unwrap_or(autorts_sim::art::DEFAULT);
         t.insert("sprite".into(), s(&autorts_sim::art::form(cur, flies).name));
+    }
+    if kind == ItemKind::Building {
+        // Adding the first weapon or removing the last switches the set of usable pictures.
+        let armed = |attacks: Option<&Value>| attacks.and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+        if armed(before.get("attack")) != armed(t.get("attack")) {
+            t.remove("sprite");
+        }
     }
     if let Some(Value::Array(attacks)) = t.get_mut("attack") {
         for a in attacks.iter_mut().filter_map(Value::as_table_mut) {
@@ -715,6 +725,20 @@ pub fn rows(v: &Value, kind: ItemKind, cx: &Context) -> Vec<Row> {
             ("cost" | "cost_per_level" | "defenses", Value::Table(_)) => {
                 out.push(row(0, if k == "defenses" { "DEFENSES (%)".to_string() } else { label(k) }, Field::Header { remove: None }));
                 plain_rows(&mut out, &t[k], &path, 1, &["matter", "energy", "melee", "ranged", "special"]);
+            }
+            ("sprite", Value::String(cur)) if kind == ItemKind::Building => {
+                let armed = t.get("attack").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+                let choices = crate::unit_art::buildings::sprite_names(armed);
+                let options: Vec<_> = std::iter::once("none").chain(choices).map(str::to_owned).collect();
+                let current = options.iter().position(|o| o == cur).unwrap_or(0);
+                out.push(row(0, "SPRITE", Field::Choice { path, options, current }));
+                for (key_name, title) in [("skin", "COLOR 1"), ("skin2", "COLOR 2")] {
+                    let cur = t.get(key_name).and_then(Value::as_str).unwrap_or("none");
+                    let options: Vec<_> = std::iter::once("none").chain(crate::colors::SKINS.iter().map(|s| s.0))
+                        .map(str::to_owned).collect();
+                    let current = options.iter().position(|o| o == cur).unwrap_or(0);
+                    out.push(row(0, title, Field::Choice { path: vec![key(key_name)], options, current }));
+                }
             }
             // Its sprite, among those that move as it does; its circle comes with it (Henry,
             // 2026-12-11).
@@ -1011,7 +1035,13 @@ pub fn option_label(o: &str, names: &[(String, String)]) -> String {
 /// themselves what the sprite portrays, and something like "beetle2" is not very helpful".
 pub fn choice_label(path: &Path, options: &[String], current: usize, names: &[(String, String)]) -> String {
     if matches!(path.as_slice(), [Seg::Key(k)] if k == "sprite") {
+        if options[0] == "none" {
+            return if current == 0 { "AUTO".into() } else { options[current].replace('_', " ").to_uppercase() };
+        }
         return format!("{} OF {}", current + 1, options.len());
+    }
+    if matches!(path.as_slice(), [Seg::Key(k)] if k == "skin" || k == "skin2") {
+        return if current == 0 { "AS DRAWN".into() } else { options[current].to_uppercase() };
     }
     option_label(&options[current], names)
 }

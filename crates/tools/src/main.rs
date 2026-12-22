@@ -12,10 +12,13 @@
 //! - `tools cards [MATCHES] [--from SEED] [--swapped] [--log]`: plays matches between decks
 //!   drafted by chance, the newest bot on both sides, and says how each went. With
 //!   `--swapped` each player has the other's deck, to tell a player's lean from a deck's.
+//! - `tools drafts --bots A,B [--pairs N]`: two bots against each other with drafted decks,
+//!   each pair of decks both ways round, and how each bot plays: see `drafts`.
 //! - `tools points [FILE...] [--lab]`: every item's point cost and each faction's
 //!   team cost, as markdown tables (default: Terran and Zerg). With `--lab`, the
 //!   combat formula against what the pricing lab measured.
 
+mod drafts;
 mod league;
 mod teams;
 
@@ -45,6 +48,7 @@ fn main() -> ExitCode {
         Some("match") => matches(&args[1..]),
         Some("league") => league::league(&args[1..]),
         Some("mirror") => league::mirror(&args[1..]),
+        Some("drafts") => drafts::drafts(&args[1..]),
         Some("teams") => teams::teams(&args[1..]),
         Some("duel") => duels(),
         Some("duel-levels") => duel_levels(&args[1..]),
@@ -711,7 +715,7 @@ fn cards(args: &[String]) -> ExitCode {
         if swapped {
             decks.swap(0, 1);
         }
-        let mut setup = autorts_bot::matches::Setup::new([0, 0], ["v4", "v4"], seed, 40);
+        let mut setup = autorts_bot::matches::Setup::new([0, 0], ["v5", "v5"], seed, 40);
         for (i, d) in decks.iter().enumerate() {
             println!("player {}: {}", i + 1, name(d));
             match cards::faction(d) {

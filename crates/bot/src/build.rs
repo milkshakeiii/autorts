@@ -131,7 +131,7 @@ pub struct Builder {
     /// don't wait; and it's a tried fight that says how many buildings that
     /// shoot are wanted.
     pub level: u8,
-    /// Something being tried out is switched on (bot v4x: see `Bot::new`).
+    /// Something being tried out is switched on (bot v5x: see `Bot::new`).
     pub alt: bool,
     /// What the army's being chosen against, while that's still being worked
     /// out: the enemy's kinds by worth, the size of its army, and whether it's

@@ -489,7 +489,7 @@ pub struct Tactics {
     pub advises: bool,
     /// Which bot's tactical layer this is: 0, 1 or 2. (`sim` is on from 1.)
     pub level: u8,
-    /// Something being tried out is switched on (bot v4x: see `Bot::new`).
+    /// Something being tried out is switched on (bot v5x: see `Bot::new`).
     pub alt: bool,
     /// Units out scouting: how far each has got (0 on its way in, then the legs of
     /// its lap) and when it was last sent on.

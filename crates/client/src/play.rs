@@ -223,10 +223,10 @@ impl Summary {
 /// alone, scouting and raids included (Henry, 2026-12-12: "the player should
 /// always get the best unit micro, including scouting and harassing and so
 /// forth"). What gets built and trained is the player's to decide.
-pub const HUMAN_BOT: &str = "tactics4";
+pub const HUMAN_BOT: &str = "tactics5";
 
 /// The bot a player meets unless they choose another: the newest.
-pub const NEWEST_BOT: &str = "v4";
+pub const NEWEST_BOT: &str = "v5";
 
 /// A map to try: every match started in this run of the program is played on
 /// it (`autorts --map FILE` with `--play`, `--watch` or the start screen),
@@ -248,6 +248,7 @@ pub fn map_title(name: &str) -> String {
 /// A bot's name as the player sees it.
 pub fn bot_title(name: &str) -> String {
     match name {
+        "v5" => "BOT V5".into(),
         "v4" => "BOT V4".into(),
         "v3" => "BOT V3".into(),
         "v2" => "BOT V2".into(),

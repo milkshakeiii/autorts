@@ -12,10 +12,12 @@
 //!   it's taken.
 //!
 //! The bots, by name:
-//! - `v4`: the newest. Bot v3 with an economy that goes by its faction's own
+//! - `v5`: the newest, for drafted teams (design/bots.md).
+//! - `v4`: bot v3 with an economy that goes by its faction's own
 //!   numbers and what's in the bank, not by a timetable that suits Brood
 //!   War's prices (see `build::v4`), so it plays a team made on the
-//!   army-building screen as well as it plays Terran.
+//!   army-building screen as well as it plays Terran. Kept exactly as it was
+//!   on 2026-12-22, as the yardstick for bot v5.
 //! - `v3`: bot v2 with more care for each unit in a fight: it
 //!   backs away between shots from anything with less reach, shoots what its
 //!   weapons hurt most, takes badly hurt units that mend fast out of the
@@ -41,13 +43,16 @@
 //! - `rush`: a handful of workers, the buildings for the opening unit, nothing
 //!   but that unit, sent at the enemy every ten seconds from two minutes in.
 //!   A yardstick for meeting a rush. No tactical layer.
-//! - `tactics4`: bot v4's tactical layer alone, for a human player's units:
-//!   everything bot v4's own units do, scouting included. (Henry, 2026-12-12:
+//! - `tactics5`: bot v5's tactical layer alone, for a human player's units:
+//!   everything bot v5's own units do, scouting included. (Henry, 2026-12-12:
 //!   "the player should always get the best unit micro, including scouting
 //!   and harassing and so forth".)
-//! - `tactics3`, `tactics2`, `tactics1`, `tactics`: bot v3's, v2's, v1's and
-//!   v0's, which ran the player's units in earlier playtests (their replays
-//!   still play). They never sent a player's worker to scout.
+//! - `tactics4`, `tactics3`, `tactics2`, `tactics1`, `tactics`: bot v4's,
+//!   v3's, v2's, v1's and v0's, which ran the player's units in earlier
+//!   playtests (their replays still play). Before bot v4's they never sent a
+//!   player's worker to scout.
+//! - `person5`, `person4`: a stand-in for a person's side: that tactical layer,
+//!   with someone who only presses buttons doing the building (`person`).
 //! - `idle`: nothing.
 
 pub mod automate;
@@ -59,6 +64,7 @@ pub mod frame;
 pub mod intel;
 pub mod matches;
 pub mod mirror;
+pub mod person;
 pub mod planner;
 pub mod replay;
 pub mod tactics;
@@ -75,7 +81,7 @@ use build::Builder;
 use intel::Intel;
 use tactics::Tactics;
 
-pub const BOTS: [&str; 13] = ["v4", "v3", "v2", "v1", "v0", "ref0", "rush", "tactics4", "tactics3", "tactics2", "tactics1", "tactics", "idle"];
+pub const BOTS: [&str; 17] = ["v5", "v4", "v3", "v2", "v1", "v0", "ref0", "rush", "person5", "person4", "tactics5", "tactics4", "tactics3", "tactics2", "tactics1", "tactics", "idle"];
 
 /// Reference bot 0's attack: at a set time, and every so often after, every
 /// fighting unit that's standing about is sent at the enemy.
@@ -95,6 +101,8 @@ pub struct Bot {
     timed: Option<Timed>,
     /// The buildings a person has handed over to the bot, if any.
     pub automation: Option<automate::Automation>,
+    /// Who does the building, for a stand-in for a person's side.
+    person: Option<person::Person>,
 }
 
 impl Bot {
@@ -106,20 +114,21 @@ impl Bot {
         let faction = g.player(player).faction;
         let mut rng = Rng::new(seed ^ (player as u64) << 32 ^ 0xb07);
         let (builder, tactics, timed) = match name {
-            "v0" | "v1" | "v2" | "v3" | "v4" | "v4x" => {
+            "v0" | "v1" | "v2" | "v3" | "v4" | "v5" | "v5x" => {
                 let level = match name {
                     "v0" => 0,
                     "v1" => 1,
                     "v2" => 2,
                     "v3" => 3,
-                    _ => 4,
+                    "v4" => 4,
+                    _ => 5,
                 };
-                // (Bot v4x is bot v4 with whatever's being tried out switched
+                // (Bot v5x is bot v5 with whatever's being tried out switched
                 // on, `alt` in its two layers: for working on the bot. A change
                 // is tried against the bot without it, in the league, and
                 // kept only if it wins there. With nothing being tried, the
                 // two are the same.)
-                let alt = name == "v4x";
+                let alt = name == "v5x";
                 let plan = if level >= 4 { planner::plan4(g, faction) } else { planner::plan(g, faction, planner::Style::Full) };
                 let mut tactics = Tactics::new(g, &intel, rng.next_u64());
                 tactics.scouting = true;
@@ -152,27 +161,33 @@ impl Bot {
                 let at = (115 + rng.below(11)) * TICKS_PER_SECOND as u64;
                 (Some(Builder::new(g, player, plan, rng.next_u64())), None, Some(Timed { next: at, every: 10 * TICKS_PER_SECOND as u64 }))
             }
-            "tactics" | "tactics1" | "tactics2" | "tactics3" | "tactics4" => {
+            "tactics" | "tactics1" | "tactics2" | "tactics3" | "tactics4" | "tactics5" | "person4" | "person5" => {
                 let mut tactics = Tactics::new(g, &intel, rng.next_u64());
                 tactics.set_level(match name {
                     "tactics" => 0,
                     "tactics1" => 1,
                     "tactics2" => 2,
                     "tactics3" => 3,
-                    _ => 4,
+                    "tactics4" | "person4" => 4,
+                    _ => 5,
                 });
                 // There's no build layer here to tell anything.
                 tactics.advises = false;
                 // (From bot v4's, a player's side scouts as a bot's does.)
-                tactics.scouting = name == "tactics4";
+                tactics.scouting = Bot::level_of(name) >= 4;
                 // (And asks about its fights ahead of time, as bot v4 does.)
-                tactics.asks_ahead = name == "tactics4";
+                tactics.asks_ahead = Bot::level_of(name) >= 4;
                 (None, Some(tactics), None)
             }
             "idle" => (None, None, None),
             other => return Err(format!("no bot called {other}; the bots are {}", BOTS.join(", "))),
         };
-        Ok(Bot { player, turn: player, name: name.to_string(), intel, builder, tactics, timed, automation: None })
+        let person = name.starts_with("person").then(|| {
+            let mut sites = Builder::new(g, player, planner::plan4(g, faction), rng.next_u64());
+            sites.set_level(g, Bot::level_of(name));
+            person::Person::new(g, player, sites)
+        });
+        Ok(Bot { player, turn: player, name: name.to_string(), intel, builder, tactics, timed, automation: None, person })
     }
 
     /// Has this bot think on a player's ticks: 1 or 2. A match's two bots
@@ -203,7 +218,7 @@ impl Bot {
         self.turn
     }
 
-    /// Its level: 4 for bot v4 and its tactical layer by itself.
+    /// Its level: 5 for bot v5 and its tactical layer by itself.
     pub fn level(&self) -> u8 {
         Bot::level_of(&self.name)
     }
@@ -234,6 +249,11 @@ impl Bot {
         self.automation.as_ref().is_some_and(|a| a.buildings.contains(&building))
     }
 
+    /// What its build layer is about, in a line, for logs.
+    pub fn plan_says(&self, g: &Game) -> String {
+        self.builder.as_ref().map_or(String::new(), |b| b.describe_state(g))
+    }
+
     /// The army this bot is making now: unit kinds and their shares.
     pub fn army_plan(&self) -> Vec<(usize, u32)> {
         self.builder.as_ref().map_or(Vec::new(), |b| b.plan.army.clone())
@@ -243,7 +263,8 @@ impl Bot {
     /// A bot's level, by its name: 3 for bot v3 and its tactical layer.
     fn level_of(name: &str) -> u8 {
         match name {
-            "v4" | "v4x" | "tactics4" => 4,
+            "v5" | "v5x" | "tactics5" | "person5" => 5,
+            "v4" | "tactics4" | "person4" => 4,
             "v3" | "tactics3" => 3,
             _ => 0,
         }
@@ -271,6 +292,11 @@ impl Bot {
             }
             trace::say(|| format!("player {}'s builder: {}", b.player, b.says(g)));
             b.act(g, &self.intel);
+        }
+        if let Some(mut who) = self.person.take() {
+            let hand = who.act(g, &self.intel, |b| self.automated(b));
+            self.automate(g, &hand, true);
+            self.person = Some(who);
         }
         if let Some(a) = self.automation.as_mut() {
             a.act(g, &self.intel);

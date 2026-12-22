@@ -362,7 +362,7 @@ pub fn league(args: &[String]) -> ExitCode {
 pub fn mirror(args: &[String]) -> ExitCode {
     use autorts_bot::mirror::{beside_its_image, with_players_exchanged};
     let mut specs: Vec<String> = Vec::new();
-    let mut bots: Vec<String> = vec!["v4".into()];
+    let mut bots: Vec<String> = vec!["v5".into()];
     let (mut seconds, mut seed, mut seeds) = (120u32, 1u64, 1u64);
     let mut exchanged = false;
     let mut against = false;

@@ -594,14 +594,6 @@ impl Tactics {
         g.base_spots().into_iter().map(spot_middle).filter(|p| nearest(&theirs, *p) > 8 * T && nearest(&mine, *p) > 8 * T).map(|p| (p, nearest(&theirs, p) <= nearest(&mine, p))).collect()
     }
 
-    /// The open tile nearest a place that a unit of a kind could get to from where it is.
-    fn tile_by(&self, g: &Game, kind: usize, from: Pos, at: Pos) -> Option<(i32, i32)> {
-        let layer = &g.world.layers[g.world.kinds[kind].layer];
-        let to = layer.open_near_of(at, &[from], Some(self.home))?;
-        let here = layer.open_near_of(from, &[], Some(self.home))?;
-        (layer.ground(to.0, to.1) == layer.ground(here.0, here.1)).then_some(to)
-    }
-
     /// Whether a unit of a kind that stands on a tile sees all of some others: they're near
     /// enough, and no higher than it is.
     fn sees_from(&self, g: &Game, kind: usize, (x, y): (i32, i32), what: &[(i32, i32)]) -> bool {
@@ -618,21 +610,37 @@ impl Tactics {
     fn next_look(&self, g: &Game, intel: &Intel, id: u32, pos: Pos, kind: usize, tick: u64) -> Option<(Look, Pos)> {
         let squares = self.squares(g);
         let layer = &g.world.layers[g.world.kinds[kind].layer];
-        // (The ways from everywhere to where it is: walked the other way round they're as far.)
-        let chart = Way::for_a_scout(g, intel, kind, pos, &self.lookout.shunned());
         let taken: Vec<(i32, i32)> = self.lookout.who.iter().filter(|(o, _)| **o != id).filter_map(|(_, e)| e.look).map(|l| l.square).collect();
         let far = Pos::new(layer.w * TILE / 2, layer.h * TILE / 2);
-        let mut best = None;
-        for (c, value) in self.worth_a_look(g, intel, tick) {
-            if self.blocked.contains_key(&c) || taken.iter().any(|t| (t.0 - c.0).abs() <= 1 && (t.1 - c.1).abs() <= 1) {
-                continue;
-            }
-            let age = self.seen_at.get(&c).map_or(LONGEST, |&t| ((tick - t) / SEC).min(LONGEST)) as i64;
-            if age * value / 10 <= LEAST {
-                continue;
+        // The best each could come to, if the way there were straight and clear, the most first:
+        // no more of them have their ways looked at than could still beat the best so far. (Every
+        // one's way took 4 ms on some seconds, and as much as 16.)
+        let mut could: Vec<(i64, (i64, i64), (i32, i32), i64)> = self
+            .worth_a_look(g, intel, tick)
+            .into_iter()
+            .filter(|(c, _)| !self.blocked.contains_key(c) && !taken.iter().any(|t| (t.0 - c.0).abs() <= 1 && (t.1 - c.1).abs() <= 1))
+            .map(|(c, value)| {
+                let worth = self.seen_at.get(&c).map_or(LONGEST, |&t| ((tick - t) / SEC).min(LONGEST)) as i64 * value;
+                let middle = squares.middle(c);
+                let least = (middle.dist(pos) - g.sight(self.me, kind) - LOOK as i64 * T).max(0) * 10 / T;
+                (worth - least, intel.frame.key(middle), c, worth)
+            })
+            .filter(|o| o.0 > LEAST * 10)
+            .collect();
+        if could.is_empty() {
+            return None;
+        }
+        could.sort_by_key(|o| (std::cmp::Reverse(o.0), o.1));
+        // (The ways from everywhere to where it is: walked the other way round they're as far.)
+        let chart = Way::for_a_scout(g, intel, kind, pos, &self.lookout.shunned());
+        let here = layer.open_near_of(pos, &[], Some(self.home)).map(|t| layer.ground(t.0, t.1))?;
+        let mut best: Option<((i64, i64, i64, (i64, i64)), Look, Pos)> = None;
+        for (most, _, c, worth) in could {
+            if best.as_ref().is_some_and(|b| most < b.0.0) {
+                break;
             }
             let middle = squares.middle(c);
-            let Some(tile) = self.tile_by(g, kind, pos, middle) else { continue };
+            let Some(tile) = layer.open_near_of(middle, &[pos], Some(self.home)).filter(|t| layer.ground(t.0, t.1) == here) else { continue };
             // The way there, and the first place on it that it's seen from.
             let what = squares.middle_tiles(c);
             let way = chart.tiles(g, intel, Pos::tile_center(tile.0, tile.1), usize::MAX);
@@ -640,9 +648,9 @@ impl Tactics {
             let Some(&from) = way.get(last) else { continue };
             let from = Pos::tile_center(from.0, from.1);
             let Some(cost) = chart.cost(g, intel, from) else { continue };
-            let score = age * value - cost as i64;
+            let score = worth - cost as i64;
             let key = (score, -middle.dist(intel.enemy_home), -middle.dist(far), intel.frame.key(middle));
-            if score > LEAST * 10 && best.as_ref().is_none_or(|b: &(_, Look, Pos)| b.0 < key) {
+            if score > LEAST * 10 && best.as_ref().is_none_or(|b| b.0 < key) {
                 let on = way[last..].iter().rev().nth(10).map_or(from, |t| Pos::tile_center(t.0, t.1));
                 let takes = cost as u64 * T as u64 / 10 / (g.world.kinds[kind].speed as u64).max(1);
                 best = Some((key, Look { square: c, from, by: tick + takes * 3 / 2 + 10 * SEC }, on));

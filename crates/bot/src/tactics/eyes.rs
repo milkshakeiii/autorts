@@ -11,9 +11,17 @@
 //! - **Watchers** stand still, one or two cheap units once there's an army to spare them from,
 //!   where the enemy would come by or build next and the army wouldn't see it (`posts`). They
 //!   stand to the side of the way, on high ground if there is any: from below nobody sees up.
+//!   (They haven't been shown to give a longer warning: see below.)
 //! - **What's coming**: enemy fighters out of their own bases and on their way here, whoever
 //!   saw them, are told of for either kind of side (`Tactics::coming`).
 //! - **What detects** stays by the army once the enemy has, or could have, something that hides.
+//!
+//! Against bot v5 with the scouts of bot v4, on two seeds, 112 matches each (2026-12-22): 54% won,
+//! two points either way; the enemy's new bases first seen 79 seconds after they're begun and not
+//! 124, and 12% of them never and not 26%; its first base first seen at 1:50 and not 3:05; as
+//! many scouts lost, worth a third less. No more of the enemy's army was known, its first base was
+//! in sight no more of the time, and attacks were seen coming 14 seconds ahead and not 13, which
+//! may be chance.
 //!
 //! The enemy's own scouts are left to the guards, near home (`parties`). Sending whoever's
 //! quicker after those that only look on from up to fifteen tiles off, tried together with the

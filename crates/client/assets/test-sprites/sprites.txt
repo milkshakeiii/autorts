@@ -12931,10 +12931,10 @@ effect cube_worker shot 12 656 66241 7 16 3.0 3.0
 effect cube_worker shot 13 664 66241 9 15 5.0 3.0
 effect cube_worker shot 14 674 66241 12 12 8.0 3.0
 effect cube_worker shot 15 687 66241 15 9 11.0 3.0
-effect cube_worker hit 0 703 66241 10 11 5.0 5.0
-effect cube_worker hit 1 714 66241 13 17 8.0 8.0
-effect cube_worker hit 2 728 66241 13 16 9.0 7.0
-effect cube_worker hit 3 742 66241 15 18 10.0 8.0
-effect cube_worker hit 4 758 66241 16 20 11.0 9.0
-effect cube_worker hit 5 775 66241 14 23 11.0 10.0
-effect cube_worker hit 6 790 66241 4 22 7.0 10.0
+effect cube_worker hit 0 703 66241 10 11 5.0 20.0
+effect cube_worker hit 1 714 66241 13 17 8.0 23.0
+effect cube_worker hit 2 728 66241 13 16 9.0 22.0
+effect cube_worker hit 3 742 66241 15 18 10.0 23.0
+effect cube_worker hit 4 758 66241 16 20 11.0 24.0
+effect cube_worker hit 5 775 66241 14 23 11.0 25.0
+effect cube_worker hit 6 790 66241 4 22 7.0 25.0

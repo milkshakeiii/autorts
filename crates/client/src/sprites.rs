@@ -872,6 +872,25 @@ mod tests {
     }
 
     #[test]
+    fn straight_shots_start_their_impact_at_the_target_pixel() {
+        let set = SpriteSet::shared();
+        for u in &set.units {
+            let Some((_, _, height)) = u.straight else { continue };
+            // Flight ends at the target pixel. Impact art is drawn from the ground
+            // point below it. Allow a one-pixel border for sparks with a hollow centre.
+            let f = &u.hit[0];
+            let x = f.ax.round() as i32;
+            let y = (f.ay - height).round() as i32;
+            let touches = (0..f.h).any(|j| {
+                (j as i32 - y).abs() <= 1 && (0..f.w).any(|i| {
+                    (i as i32 - x).abs() <= 1 && set.pixel(f, i, j) != 0
+                })
+            });
+            assert!(touches, "{} misses the strike point ({x}, {y}) in its first hit frame", u.name);
+        }
+    }
+
+    #[test]
     fn cube_worker_preserves_the_shared_team_ramp() {
         let set = SpriteSet::shared();
         let u = set.units.iter().find(|u| u.name == "cube_worker").unwrap();

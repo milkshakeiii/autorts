@@ -26,7 +26,7 @@ use super::*;
 pub(super) enum Job {
     /// Out to look at the enemy: `Tactics::scouts` and `eyes` say how it's getting on.
     Scout,
-    /// On the raid with this number.
+    /// On the raid with this number; or on the way home from one by itself, with 0.
     Raid(u32),
     /// Seeing to the enemy's party with this number (`parties`).
     Guard(u32),
@@ -277,7 +277,8 @@ mod tests {
                 assert_eq!(scouts, t.scouts.keys().copied().collect::<Vec<_>>(), "{at}: the scouts");
                 assert!(scouts.len() <= 2, "{at}: {} scouts", scouts.len());
                 let raiders = t.jobs.those(|j| matches!(j, Job::Raid(_)));
-                assert_eq!(raiders, t.raid.iter().flat_map(|r| r.units.iter().copied()).collect::<Vec<_>>(), "{at}: the raiders");
+                let raids: BTreeSet<Job> = raiders.iter().filter_map(|&id| t.jobs.of(id)).filter(|j| *j != Job::Raid(0)).collect();
+                assert!(raids.len() <= 1 && raids.iter().all(|&j| t.jobs.on(j).len() <= 5) && t.raid.is_none(), "{at}: one raid at a time, and none of the older bots' kind: {raiders:?}");
                 let guards = t.jobs.those(|j| matches!(j, Job::Guard(_)));
                 for (id, (job, _)) in &t.jobs.who {
                     assert!(!t.army.contains(id), "{at}: {id} is {job:?} and in the army");

@@ -755,10 +755,8 @@ pub struct Tactics {
     parties: parties::Parties,
     ways: route::Ways,
     field: field::Field,
-    /// (Nothing of their own to keep, so far: they run what level 3's raid and level 2's scouts
-    /// are, above.)
-    #[allow(dead_code)]
     raids: raids::Raids,
+    /// (Nothing of its own to keep, so far: it runs what level 2's scouts are, above.)
     #[allow(dead_code)]
     lookout: eyes::Lookout,
 }
@@ -1085,7 +1083,7 @@ impl Tactics {
             self.exposed,
             self.incoming,
             self.reckoned
-        ) + &if self.own5() { format!(", {}, {}", self.jobs.says(), self.parties.says(read)) } else { String::new() }
+        ) + &if self.own5() { format!(", {}, {}, {}", self.jobs.says(), self.parties.says(read), self.raids.says(read)) } else { String::new() }
     }
 
     /// The answer to a fight that was asked about, if it was: waited for, if
@@ -1229,9 +1227,14 @@ impl Tactics {
         }
         if (tick + phase).is_multiple_of(MICRO_EVERY) {
             intel.look(g);
+            if self.own5() {
+                self.raid_looks_out(g, intel);
+            }
             self.micro(g, intel);
         }
-        self.find_a_way(g, intel);
+        if let Some(who @ (Job::Raid(_), _)) = self.find_a_way(g, intel) {
+            self.raid_walks_on(g, intel, who);
+        }
     }
 
     /// For test fights with no bases: every fighter is the army, attacking toward
@@ -3437,9 +3440,12 @@ impl Tactics {
             if (info.worker && !self.fighting_workers.contains(&m.id)) || self.is_scout(m.id) {
                 continue;
             }
-            // A raider keeps going until it's there, and comes back without stopping.
+            // A raider keeps going until it's there, and comes back without stopping. (From
+            // level 5, but for seeing off somebody weak who's upon it.)
             let raider = self.raid_of(m.id);
+            let sees_off = self.raid_fights(m.id);
             if let Some((home, target)) = raider
+                && !sees_off
                 && (home || m.pos.dist(target) > 9 * T)
             {
                 continue;
@@ -3654,7 +3660,7 @@ impl Tactics {
             }
             // Choosing a target.
             // A raider shoots workers while there are any to shoot.
-            let workers_only = raider.is_some() && close.iter().any(|&i| !g.units[intel.seen[i].kind].gather.is_empty() && left[i] > 0);
+            let workers_only = raider.is_some() && !sees_off && close.iter().any(|&i| !g.units[intel.seen[i].kind].gather.is_empty() && left[i] > 0);
             let attacks: Vec<(i64, i64, i64, usize, bool, bool)> = g.combat_kinds[m.kind]
                 .attacks
                 .iter()

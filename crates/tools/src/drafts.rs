@@ -132,7 +132,7 @@ struct Side {
     small_times: u32,
     small_now: bool,
     small_sent: f64,
-    raids: u32,
+    raids: Vec<Raided>,
     raiding: u64,
     /// When each worker it lost died.
     workers_lost: Vec<u64>,
@@ -167,6 +167,47 @@ struct Side {
     /// The worth made of each card, by the pick it was.
     made: BTreeMap<usize, u64>,
     first_made: BTreeMap<usize, u64>,
+}
+
+/// How one raid went.
+#[derive(Clone, Debug, Default)]
+struct Raided {
+    /// When it set out and was over, in seconds, and whether the army was out attacking then.
+    from: u64,
+    to: u64,
+    attacking: bool,
+    /// Who went (the most there were at once), by kind, and what they'd cost.
+    sent: Vec<usize>,
+    /// When one of them first came within ten tiles of a main building of the enemy's.
+    there: Option<u64>,
+    /// Workers killed; and what the fighters it killed, and those it lost, had cost.
+    workers: u32,
+    killed: u64,
+    lost: u64,
+    /// All that in words, once the match is over.
+    said: String,
+}
+
+impl Raided {
+    fn says(&self, g: &Game) -> String {
+        let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
+        for &k in &self.sent {
+            *kinds.entry(&g.world.kinds[k].id).or_default() += 1;
+        }
+        format!(
+            "{}:{:02} for {} s, {} {:?} worth {}, {}, killed {} workers and {} of army, lost {}",
+            self.from / 60,
+            self.from % 60,
+            self.to - self.from,
+            if self.attacking { "army out" } else { "from home" },
+            kinds,
+            self.sent.iter().map(|&k| worth(g, k) as u64).sum::<u64>(),
+            self.there.map_or("never there".into(), |t| format!("there after {} s", t - self.from)),
+            self.workers,
+            self.killed,
+            self.lost
+        )
+    }
 }
 
 struct Played {
@@ -226,6 +267,9 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
     let mut watched = [VecDeque::from([0u64]), VecDeque::from([0u64])];
     let mut modes = [false; 2];
     let mut out = [false; 2];
+    // When each unit was last on a raid; and who last struck each unit, or cast at it, and when.
+    let mut raiders: BTreeMap<u32, u64> = BTreeMap::new();
+    let mut struck: BTreeMap<u32, (u32, u64)> = BTreeMap::new();
     let limit = setup.max_minutes as u64 * 60 * SEC;
     let mut winner = None;
     let mut before = [[0.0; 4]; 2];
@@ -237,6 +281,21 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
     while g.world.tick < limit && winner.is_none() {
         step(&mut g, &mut bots);
         let now = g.world.tick;
+        for (_, e) in g.combat_events.recent().filter(|(tick, _)| *tick + 1 == now) {
+            match e {
+                CombatEvent::Strike { source: Target::Unit(by), hits, .. } => {
+                    for (t, _) in hits {
+                        if let Target::Unit(id) = t {
+                            struck.insert(*id, (*by, now));
+                        }
+                    }
+                }
+                CombatEvent::Cast { caster, target: CastTarget::Unit(id), .. } => {
+                    struck.insert(*id, (*caster, now));
+                }
+                _ => {}
+            }
+        }
         for (tick, e) in g.combat_events.recent() {
             if let CombatEvent::Cast { caster, kind, ability, target, at } = e
                 && *tick + 1 == now
@@ -260,8 +319,27 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
         let s = now / SEC;
         winner = g.winner().map(|w| w as usize - 1);
         // Who's died since a second ago.
-        for (id, (owner, kind, _)) in &was {
+        for (id, (owner, kind, at)) in &was {
             if g.world.unit(*id).is_none() {
+                // To a raid: struck by one of it these three seconds, or by nobody and with one
+                // of it near (a cloud's doing).
+                let theirs = 2 - *owner as usize;
+                let lately = |r: &u32| raiders.get(r).is_some_and(|t| t + 5 > s);
+                let by_raid = match struck.get(id).filter(|x| x.1 + 3 * SEC > now) {
+                    Some((by, _)) => lately(by),
+                    None => was.iter().any(|(r, (o, _, p))| o != owner && lately(r) && p.dist(*at) < 8 * TILE as i64),
+                };
+                if by_raid && let Some(r) = sides[theirs].raids.last_mut() {
+                    if fights[*kind] {
+                        r.killed += worth(&g, *kind) as u64;
+                    } else if !g.units[*kind].gather.is_empty() {
+                        r.workers += 1;
+                    }
+                }
+                // (One that's hurt goes home by itself, and may not get there.)
+                if raiders.get(id).is_some_and(|t| t + 20 > s) && let Some(r) = sides[*owner as usize - 1].raids.last_mut() {
+                    r.lost += worth(&g, *kind) as u64;
+                }
                 let side = &mut sides[*owner as usize - 1];
                 if fights[*kind] {
                     if let Some(&(t, left)) = born.get(id)
@@ -306,8 +384,24 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
             side.small_times += (sent.is_some() && !side.small_now) as u32;
             side.small_now = sent.is_some();
             side.small_sent += sent.unwrap_or(0.0);
-            let raiding = t.is_some_and(|t| g.world.units.iter().any(|u| u.owner == me && t.raiding(u.id)));
-            side.raids += (raiding && !out[i]) as u32;
+            let on_it: Vec<&autorts_sim::world::Unit> = g.world.units.iter().filter(|u| u.owner == me && t.is_some_and(|t| t.raiding(u.id))).collect();
+            let raiding = !on_it.is_empty();
+            if raiding && !out[i] {
+                side.raids.push(Raided { from: s, attacking, ..Default::default() });
+            }
+            if raiding && let Some(r) = side.raids.last_mut() {
+                r.to = s;
+                if on_it.len() > r.sent.len() {
+                    r.sent = on_it.iter().map(|u| u.kind).collect();
+                }
+                let there = |u: &autorts_sim::world::Unit| g.buildings.iter().any(|b| b.owner != me && !g.building_kinds[b.kind].dropoff.is_empty() && g.building_center(b).dist(u.pos) < 10 * TILE as i64);
+                if r.there.is_none() && on_it.iter().any(|u| there(u)) {
+                    r.there = Some(s);
+                }
+                for u in &on_it {
+                    raiders.insert(u.id, s);
+                }
+            }
             side.raiding += raiding as u64;
             out[i] = raiding;
             let intel = &bots[i].intel;
@@ -362,6 +456,12 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
         side.gathered = (p.gathered_matter_milli + p.gathered_energy_milli) as f64 / 1000.0 / (seconds.max(1) as f64 / 60.0);
         side.blocked = p.supply_blocked_ticks as f64 / SEC as f64;
         side.workers_lost.retain(|t| t + TIDYING < seconds);
+        for r in &mut side.raids {
+            r.said = r.says(&g);
+            if timeline {
+                println!("P{} raided at {}", i + 1, r.said);
+            }
+        }
     }
     Ok((winner, seconds, sides))
 }
@@ -558,7 +658,7 @@ pub fn drafts(args: &[String]) -> ExitCode {
        [--from N] [--places N] [--log] [--casts] [--cards]
   --from N    the first pair to play (they're numbered from 0)
   --places N  how many matches run at once on this machine, over every run of this tool
-  --log       a line for every match
+  --log       a line for every match, and one for every raid in it
   --timeline  plays only the first pair (and only once), and says every fifteen seconds
               what each side has and is about
   --casts     what was cast, by kind of ability: how often, how long a unit that could cast
@@ -649,10 +749,15 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
         for m in done {
             let score = |i: usize| {
                 let s = &m.sides[i];
-                format!("{} {} kept home {:.0}% longest {}s attacks {} raids {} workers killed {}", bots[m.bots[i]], setup_name(&m.decks[i]), 100.0 * s.kept as f64 / s.armed.max(1) as f64, s.kept_longest, s.attacks, s.raids, m.sides[1 - i].workers_lost.len())
+                format!("{} {} kept home {:.0}% longest {}s attacks {} raids {} workers killed {}", bots[m.bots[i]], setup_name(&m.decks[i]), 100.0 * s.kept as f64 / s.armed.max(1) as f64, s.kept_longest, s.attacks, s.raids.len(), m.sides[1 - i].workers_lost.len())
             };
             let won = m.winner.map_or("nobody".into(), |w| format!("player {} ({})", w + 1, bots[m.bots[w]]));
             let _ = writeln!(o, "pair {} {} {:.1} min, won by {won} | {} | {}", m.pair, m.map, m.seconds as f64 / 60.0, score(0), score(1));
+            for i in 0..2 {
+                for r in &m.sides[i].raids {
+                    let _ = writeln!(o, "  {} raided at {}", bots[m.bots[i]], r.said);
+                }
+            }
         }
     }
     if twice {
@@ -712,8 +817,13 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
     row("small threats at home, % of the time", &|a, _, s| 100.0 * a.small as f64 / s, 1);
     row("  s each, on average", &|a, _, _| a.small as f64 / a.small_times.max(1) as f64, 1);
     row("  army sent at them, %", &|a, _, _| 100.0 * a.small_sent / a.small.max(1) as f64, 1);
-    row("raids", &|a, _, _| a.raids as f64, 2);
+    row("raids", &|a, _, _| a.raids.len() as f64, 2);
+    row("  that came to a base", &|a, _, _| a.raids.iter().filter(|r| r.there.is_some()).count() as f64, 2);
+    row("  that killed a worker", &|a, _, _| a.raids.iter().filter(|r| r.workers > 0).count() as f64, 2);
     row("time raiding, %", &|a, _, s| 100.0 * a.raiding as f64 / s, 1);
+    row("workers killed by raids", &|a, _, _| a.raids.iter().map(|r| r.workers).sum::<u32>() as f64, 1);
+    row("army killed by raids, its worth", &|a, _, _| a.raids.iter().map(|r| r.killed).sum::<u64>() as f64, 0);
+    row("army lost on raids, its worth", &|a, _, _| a.raids.iter().map(|r| r.lost).sum::<u64>() as f64, 0);
     row("workers killed before the last minute", &|_, b, _| b.workers_lost.len() as f64, 1);
     row("  of them in the first eight minutes", &|_, b, _| b.workers_lost.iter().filter(|&&t| t < 480).count() as f64, 1);
     row("army killed for each 100 lost", &|a, b, _| 100.0 * b.lost_worth as f64 / a.lost_worth.max(200) as f64, 0);

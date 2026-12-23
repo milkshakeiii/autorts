@@ -120,7 +120,7 @@ impl Tactics {
     /// or just turned back from, the one with the least there to defend it; of several, the
     /// nearest. And whether nobody's known to be there at all.
     fn weakest_base(&self, g: &Game, intel: &Intel, from: Pos, tick: u64) -> Option<(Pos, bool)> {
-        let raided = self.raid.as_ref().filter(|r| !r.home).map(|r| r.target);
+        let raided = self.raided();
         let taken = |c: Pos| raided.is_some_and(|r| r.dist(c) < SAME * T) || self.field.strike.rests.iter().any(|r| r.1 > tick && r.0.dist(c) < SAME * T);
         self.enemy_bases(g, intel)
             .into_iter()
@@ -221,7 +221,7 @@ mod tests {
             // A raid's after that one: the other then, whatever's there.
             for (i, b) in bots.iter_mut().enumerate() {
                 let target = if i == 0 { bases[1] } else { twin(bases[1]) };
-                b.tactics.as_mut().unwrap().raid = Some(Raid { units: BTreeSet::new(), target, via: None, arrived: None, workers_seen: 0, home: false, dry: false });
+                b.tactics.as_mut().unwrap().raids = super::super::raids::Raids::after(target);
             }
             assert!(near(ask(&bots, 0), bases[0]) && near(ask(&bots, 1), bases[0]), "{map}");
             // And turned back from there, neither.

@@ -185,7 +185,10 @@ impl Tactics {
         self.post_watchers(g, intel, tick);
         // (One of them works out where to look next in a second.)
         let mut asked = false;
-        for id in self.jobs.on(Job::Scout) {
+        // (The one that's farthest out first, whatever their numbers.)
+        let mut scouts = self.jobs.on(Job::Scout);
+        scouts.sort_by_key(|&id| g.world.unit(id).map(|u| (u.pos.dist(intel.enemy_home), intel.frame.key(u.pos))));
+        for id in scouts {
             self.scout_on(g, intel, id, tick, &mut asked);
         }
         for id in self.jobs.on(Job::Watch) {
@@ -429,7 +432,10 @@ impl Tactics {
         } else if out == 0 && self.scouting && tick >= self.workers_wait {
             let need = Need { to: intel.enemy_home, within: 180, strength: i64::MAX, count: 1 };
             let works = |id: u32| g.jobs.contains_key(&id) && matches!(g.tasks.get(&id), Some(Task::Gather { .. }));
-            if g.world.units.iter().filter(|u| u.owner == self.me && works(u.id)).count() <= FEW_WORKERS {
+            // (Nor from under an attack: a side with no fighters left has no army to answer one,
+            // and sent its last workers out to scout one after another as its base fell:
+            // 2026-12-23.)
+            if self.parties.workers.is_some() || g.world.units.iter().filter(|u| u.owner == self.me && works(u.id)).count() <= FEW_WORKERS {
                 return;
             }
             self.who_could(g, intel, Job::Scout, &need, |u, f| self.kinds[u.kind].worker && works(u.id) && Tactics::healthy(g, u.kind, f)).first().copied()
@@ -1386,6 +1392,32 @@ mod tests {
             assert_ne!(after(t, homes[0], 0), Some(homes[0]), "{map}");
         }
         assert!(tried > 0, "somewhere there's more to watch than there are watchers");
+    }
+
+    /// A side with no fighters sends a worker to look, but not while it's under attack, nor one
+    /// of its last three.
+    #[test]
+    fn no_worker_scouts_while_the_base_falls() {
+        let goes = |foes: i64, workers: usize| {
+            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let homes = [bots[0].intel.home, bots[1].intel.home];
+            (0..2 * SEC).for_each(|_| g.step());
+            let ours: Vec<u32> = g.world.units.iter().filter(|u| u.owner == 1 && g.jobs.contains_key(&u.id)).map(|u| u.id).collect();
+            assert!(ours.len() > FEW_WORKERS);
+            let gone = &ours[workers.min(ours.len())..];
+            g.world.units.retain(|u| !gone.contains(&u.id));
+            let marine = kind(&g, "marine");
+            (0..foes).for_each(|i| _ = g.spawn_unit(2, marine, off(homes[0], homes[1], 6, i)));
+            for _ in 0..3 {
+                g.world.tick = g.world.tick.max(60 * SEC) + SEC;
+                bots[0].tactics.as_mut().unwrap().next_scout = 0;
+                look_both(&mut g, &mut bots);
+            }
+            bots[0].tactics.as_ref().unwrap().scout_count()
+        };
+        assert_eq!(goes(0, 9), 1);
+        assert_eq!(goes(5, 9), 0, "there are five marines in the base");
+        assert_eq!(goes(0, FEW_WORKERS), 0, "there are only three left");
     }
 
     /// A fighter that was made a scout and turns out to be boxed in at home isn't one any

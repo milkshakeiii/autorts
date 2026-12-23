@@ -190,11 +190,14 @@ mod tests {
             // Two bases a good way from the enemy's first and from each other.
             let whole = |p: Pos| Pos::new(p.x / TILE * TILE, p.y / TILE * TILE + TILE / 2);
             let bases = [whole(off(enemy, home, 40, 34)), whole(off(enemy, home, 40, -34))];
-            // The enemy's army stands at the first, seen just now.
+            // The enemy's army stands at the first, seen just now. (It's of the slowest there are,
+            // who couldn't get to the other in time.)
+            let slow = (0..g.units.len()).filter(|&k| !g.combat_kinds[k].attacks.is_empty() && g.units[k].gather.is_empty() && g.world.kinds[k].speed > 0).min_by_key(|&k| g.world.kinds[k].speed).unwrap();
+            assert!(18 * T + g.world.kinds[slow].speed as i64 * (IN_TIME * TICKS_PER_SECOND as u64) as i64 <= 60 * T, "{map}");
             for i in 0..8 {
                 let p = Pos::new(bases[0].x + (i - 4) * TILE, bases[0].y + 3 * TILE);
-                g.spawn_unit(2, marine, p);
-                g.spawn_unit(1, marine, twin(p));
+                g.spawn_unit(2, slow, p);
+                g.spawn_unit(1, slow, twin(p));
             }
             // (An eye for each side to see it with.)
             let eye = Pos::new(bases[0].x, bases[0].y + 7 * TILE);

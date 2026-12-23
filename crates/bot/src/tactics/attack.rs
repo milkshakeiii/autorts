@@ -8,8 +8,8 @@
 use super::*;
 
 /// How many it takes to attack an enemy that makes more, or the worth of so many if they're
-/// dear. (Of nineteen attacks by one to five fighters seventeen were called off, 2026-12-22:
-/// two of them walked across the map and back while the rest of the army was being made.)
+/// dear. (Of nineteen attacks by one to five fighters seventeen were turned back, broken off or
+/// called home, 2026-12-22.)
 const FEWEST: usize = 6;
 const FEWEST_WORTH: u64 = 900;
 /// An army that's strung out closes up for so long at most, and then not again for so long, in
@@ -21,9 +21,9 @@ const FAR_BEHIND: i64 = 25;
 /// one two, and a good one takes them all away.
 const DOUBTS: u8 = 4;
 /// Of the army that's on its way, those this near its middle are together, in tiles: they'd all
-/// be there for a fight. (With only those fourteen tiles off counted, as bot v4 has it, a third
-/// of the fights broken off were tried with less than a third of the army: 24 of them left one
-/// because a single one of theirs was losing it. 2026-12-22.)
+/// be there for a fight. (With only those fourteen tiles off counted, as bot v4 has it, sixteen
+/// of 36 fights broken off had been tried with less than a third of what this side had:
+/// twenty-four of them left one that a single one of theirs was losing. 2026-12-22.)
 const TOGETHER: i64 = 28;
 /// How long an army in doubt waits for the rest of this side's to come up, in seconds.
 const RESTS: u64 = 25;
@@ -156,6 +156,9 @@ impl Tactics {
         let tick = g.world.tick;
         let sec = TICKS_PER_SECOND as u64;
         let not_lost = if self.committed { self.made_again(g) } else { 0 };
+        // (Waiting for the rest, it's where those in front are: the middle of them all is on the
+        // way there.)
+        let at = self.field.rest.map_or(at, |r| r.0);
         if let Some(ran) = self.carry_asked.take() {
             // In touch with the enemy: is this fight worth carrying on?
             let p = self.answer(Q::CarryOn).unwrap_or_default();
@@ -187,7 +190,7 @@ impl Tactics {
                 // for them where it is.)
                 self.army.extend(self.fighters(g).into_iter().filter(|id| !self.stuck.contains(id)));
                 self.field.post.out.extend(self.army.iter().copied());
-                self.field.rest_until = Some(tick + RESTS * sec);
+                self.field.rest = Some((at, tick + RESTS * sec));
             }
             self.field.doubts = if good { 0 } else { self.field.doubts + if q.worth_it(60) { 1 } else { 2 } };
             if self.field.doubts < DOUBTS {
@@ -215,7 +218,7 @@ impl Tactics {
             self.carry_asked = Some(ran);
             return;
         }
-        if self.field.rest_until.is_some() {
+        if self.field.rest.is_some() {
             return;
         }
         self.next_think = tick + if self.field.doubts > 0 { 2 } else { 5 } * sec;
@@ -230,7 +233,8 @@ impl Tactics {
             return;
         }
         // In doubt, and with a good part of this side's fighters still behind: what if it waited
-        // for them? (Half of the attacks turned back were by less than half of the army.)
+        // for them? (Half of the attacks turned back had been tried with less than half of what
+        // this side had.)
         let near = |ids: &[u32]| -> Vec<u32> { ids.iter().copied().filter(|&id| g.world.unit(id).is_some_and(|u| u.pos.dist(at) < TOGETHER * T)).collect() };
         let (all, here) = (self.fighters(g), near(army));
         self.field.with_all = self.field.doubts > 0 && power(g, intel, &all) * 3 > power(g, intel, &here) * 4;
@@ -272,6 +276,8 @@ impl Tactics {
             None => intel.attack_target(g, at),
         };
         let closing = self.closes_up(g, intel, army, at, target);
+        let middle = at;
+        let at = self.field.rest.map_or(at, |r| r.0);
         self.objective = if closing { at } else { target };
         crate::trace::say(|| {
             let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
@@ -314,7 +320,7 @@ impl Tactics {
                 self.army.extend(reserve.iter().copied().filter(|id| !self.stuck.contains(id)));
             }
         }
-        at
+        middle
     }
 
     /// Whether the attacking army is closing up this second. It starts when it's strung out with
@@ -336,15 +342,17 @@ impl Tactics {
         spread.sort();
         let wide = spread.get(spread.len() * 4 / 5).copied().unwrap_or(0);
         let limit = 6 * T + (army.len() as i64).min(80) * T / 8;
-        let calm = !intel.seen.iter().any(|s| s.pos.dist(at) < 12 * T) && at.dist(target) >= 10 * T;
+        let calm = |at: Pos| !intel.seen.iter().any(|s| s.pos.dist(at) < 12 * T) && at.dist(target) >= 10 * T;
         // Waiting for the rest of this side's: till three quarters of them are here.
-        if let Some(until) = self.field.rest_until {
+        if let Some((at, until)) = self.field.rest {
             let here: Vec<u32> = army.iter().copied().filter(|&id| g.world.unit(id).is_some_and(|u| u.pos.dist(at) < limit.max(12 * T))).collect();
-            if calm && tick < until && power(g, intel, &here) * 4 < power(g, intel, army) * 3 {
+            if calm(at) && tick < until && power(g, intel, &here) * 4 < power(g, intel, army) * 3 {
                 return true;
             }
-            self.field.rest_until = None;
+            self.field.rest = None;
+            self.no_closing_until = tick + NO_CLOSING * sec;
         }
+        let calm = calm(at);
         match self.field.closing {
             Some(since) if !calm || wide * 3 <= limit * 2 || tick >= since + CLOSES_UP * sec => {
                 self.field.closing = None;
@@ -547,12 +555,14 @@ mod tests {
         let army: Vec<u32> = t.army.iter().copied().collect();
         let since = g.world.tick;
         let mut waited = 0;
-        while t.closes_up(&g, intel, &army, at, enemy) && waited < 60 {
+        // (The middle of them all is among those behind.)
+        let middle = g.world.unit(rest[0]).unwrap().pos;
+        while t.closes_up(&g, intel, &army, middle, enemy) && waited < 60 {
             waited += 1;
             g.world.tick = since + waited * SEC;
         }
         assert_eq!(waited, RESTS, "and no longer than that");
-        (t.field.rest_until, t.no_closing_until) = (Some(u64::MAX), u64::MAX);
+        (t.field.rest, t.no_closing_until) = (Some((at, u64::MAX)), u64::MAX);
         assert!(t.closes_up(&g, intel, &army, at, enemy));
         for &id in &rest[..6] {
             g.world.unit_mut(id).unwrap().pos = at;

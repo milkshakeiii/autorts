@@ -55,10 +55,10 @@ pub(super) struct Field {
     pub killed_then: u64,
     /// A group that's let be: where, and until when.
     pub let_be: Option<(Pos, u64)>,
-    /// Whether the attack that's been asked about is by everybody there is, and until when the
-    /// army that's on its way waits for them to come up.
+    /// Whether the attack that's been asked about is by everybody there is, and where and until
+    /// when the army that's on its way waits for them to come up.
     pub with_all: bool,
-    pub rest_until: Option<u64>,
+    pub rest: Option<(Pos, u64)>,
     /// Since when the army's been closing up.
     pub closing: Option<u64>,
     /// Whether what's being answered is a group out on the map that the army would have to go
@@ -312,7 +312,7 @@ impl Tactics {
             self.field.strike.at = None;
             self.field.closing = None;
             self.field.with_all = false;
-            self.field.rest_until = None;
+            self.field.rest = None;
             self.field.finish.parts.clear();
         }
         match self.mode {

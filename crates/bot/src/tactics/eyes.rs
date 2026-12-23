@@ -109,6 +109,8 @@ pub(super) struct Lookout {
     /// seconds.
     coming: Option<(Pos, i64)>,
     nearing: Vec<(u64, Pos, i64)>,
+    /// When half of the enemy's army or more, as far as it's known, was last in sight.
+    army_seen: Option<u64>,
     /// Where the one that detects is wanted.
     pub(super) detects_at: Option<Pos>,
 }
@@ -184,6 +186,13 @@ impl Tactics {
         self.lookout.coming
     }
 
+    /// When half of the enemy's army or more, as far as it's known, was last in sight at once.
+    /// (`looked_at`, which the army's decisions go by, is a look at its first main building:
+    /// that's a look at a base, and the army may be anywhere.)
+    pub fn army_seen(&self) -> Option<u64> {
+        self.lookout.army_seen
+    }
+
     /// Whether a unit is standing watch, or on its way to.
     pub fn stands_watch(&self, id: u32) -> bool {
         self.jobs.of(id) == Some(Job::Watch)
@@ -213,6 +222,10 @@ impl Tactics {
         let (ex, ey) = intel.tile_of(intel.enemy_home);
         if g.visible(self.me, ex, ey) {
             self.looked_at = Some(tick);
+        }
+        let there: i64 = intel.seen.iter().filter(|s| !self.kinds[s.kind].worker).map(|s| intel.power[s.kind]).sum();
+        if there > 0 && there * 2 >= intel.enemy_power {
+            self.lookout.army_seen = Some(tick);
         }
         self.blocked.retain(|_, until| tick < *until);
     }
@@ -540,7 +553,10 @@ impl Tactics {
         };
         raise(squares.about(intel.enemy_home, 9), if tick < INSIDE_UNTIL * SEC { INSIDE } else { REST });
         raise(squares.at(intel.enemy_home), FIRST);
-        raise(squares.at(self.their_post(g, intel)), ARMY);
+        // (Not while it's been seen a moment ago, there or elsewhere.)
+        if self.lookout.army_seen.is_none_or(|t| tick > t + 30 * SEC) {
+            raise(squares.at(self.their_post(g, intel)), ARMY);
+        }
         for k in intel.known.values() {
             raise(squares.at(middle_of_known(g, k)), if g.building_kinds[k.kind].dropoff.is_empty() { REST } else { HALLS });
         }
@@ -692,8 +708,9 @@ impl Tactics {
     fn posts(&self, g: &Game, intel: &Intel) -> Vec<(Pos, i64)> {
         let mine: Vec<Pos> = g.buildings.iter().filter(|b| b.owner == self.me).map(|b| g.building_center(b)).collect();
         let theirs: Vec<Pos> = intel.known.values().map(|k| middle_of_known(g, k)).chain([intel.enemy_home]).collect();
-        let army = if self.mode == Mode::Gather { self.objective } else { self.rally(g, intel) };
+        let army = if self.hold_back { self.home_stand(g, intel) } else { self.rally(g, intel) };
         let mut ways: Vec<(i64, Pos)> = Vec::new();
+        let mut ahead: Option<Pos> = None;
         for way in &self.lookout.ways_in {
             let at = |i: usize| Pos::tile_center(way[i].0, way[i].1);
             // (A third of the way out, or farther if it's still at its bases there.)
@@ -704,6 +721,10 @@ impl Tactics {
             let off = (0..(i + 8).min(way.len())).map(|i| at(i).dist(army)).min().unwrap_or(0);
             if off > 11 * T && nearest(&theirs, watch) > 18 * T && ways.iter().all(|w| w.1.dist(watch) > SAME * T) {
                 ways.push((off, watch));
+            } else if off <= 11 * T && ahead.is_none() {
+                // The army's own way: from there it sees who's a few seconds off, and somebody
+                // half way across who's a good deal farther.
+                ahead = (way.len() * 9 / 20..way.len() * 3 / 5).map(at).find(|p| p.dist(army) > 14 * T && nearest(&theirs, *p) > 18 * T);
             }
         }
         ways.sort_by_key(|&(off, p)| (std::cmp::Reverse(off), p.dist(intel.home), intel.frame.key(p)));
@@ -719,7 +740,7 @@ impl Tactics {
             .min_by_key(|p| (nearest(&theirs, *p) - nearest(&mine, *p) / 3, intel.frame.key(*p)))
             .map(|p| (p, 4 * T));
         let mut out: Vec<(Pos, i64)> = Vec::new();
-        for p in ways.clone().take(1).chain(next).chain(ways.skip(1)) {
+        for p in ways.clone().take(1).chain(ahead.map(|p| (p, 0))).chain(next).chain(ways.skip(1)) {
             if out.iter().all(|o| o.0.dist(p.0) > SAME * T) {
                 out.push(p);
             }
@@ -1052,6 +1073,52 @@ mod tests {
             assert!(near(&after) > 6 * T, "{map}: {} tiles from it", near(&after) / T);
             t.count_the_lost(&g, (100 + MOURNED + 1) * SEC);
             assert!(t.lookout.graves.is_empty(), "{map}");
+        }
+    }
+
+    /// A scout goes round a tower it knows of, out of its reach, and what it goes to look at is
+    /// looked at from where the tower can't reach either, if it can be.
+    #[test]
+    fn a_scout_goes_round_a_tower() {
+        for map in EVEN {
+            let (mut g, mut bots, _) = begun(map, [0, 0]);
+            let b = &mut bots[0];
+            b.intel.known.clear();
+            let k = kind(&g, "vulture");
+            let start = off(b.intel.home, b.intel.enemy_home, 5, 0);
+            let id = g.spawn_unit(1, k, start);
+            let tower = (0..g.building_kinds.len()).find(|&b| g.building_combat[b].attacks.iter().any(|a| a.hits(false))).unwrap();
+            let reach = g.building_combat[tower].attacks.iter().filter(|a| a.hits(false)).map(|a| a.range).max().unwrap();
+            g.see_now();
+            b.intel.update(&g);
+            let t = b.tactics.as_mut().unwrap();
+            t.alt = true;
+            t.put_on(&g, &b.intel, Job::Scout, &[id]);
+            t.scouts.insert(id, (0, 0));
+            t.mark_seen(&g, &b.intel, 0);
+            let way = Way::for_a_scout(&g, &b.intel, k, b.intel.enemy_home, &[]).tiles(&g, &b.intel, start, usize::MAX);
+            let (x, y) = way[way.len() / 3];
+            b.intel.known.insert(9999, crate::intel::Known { kind: tower, x, y, ready_at: 0 });
+            let at = middle_of_known(&g, &b.intel.known[&9999]);
+            let (mut near, mut far) = (i64::MAX, 0);
+            for _ in 0..40 {
+                g.see_now();
+                b.intel.update(&g);
+                // (It's remembered: nobody's seen that it isn't there.)
+                b.intel.known.insert(9999, crate::intel::Known { kind: tower, x, y, ready_at: 0 });
+                let tick = g.world.tick;
+                t.mark_seen(&g, &b.intel, tick);
+                t.scout_on(&mut g, &b.intel, id, tick, &mut false);
+                for _ in 0..TICKS_PER_SECOND {
+                    t.find_a_way(&g, &b.intel);
+                    g.step();
+                }
+                let pos = g.world.unit(id).unwrap().pos;
+                near = near.min(pos.dist(at));
+                far = far.max(pos.dist(start));
+            }
+            assert!(near > reach, "{map}: {} tiles from it, and it reaches {}", near / T, reach / T);
+            assert!(far > start.dist(at), "{map}: it got past it: {} tiles", far / T);
         }
     }
 

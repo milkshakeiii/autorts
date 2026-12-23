@@ -288,6 +288,9 @@ impl Bot {
                 if tick.is_multiple_of(TICKS_PER_SECOND as u64) {
                     t.potential = b.potential(g, 20 * TICKS_PER_SECOND);
                     t.growth = b.income_per_second();
+                    if b.level >= 5 {
+                        t.remake = b.remake(g);
+                    }
                 }
             }
             trace::say(|| format!("player {}'s builder: {}", b.player, b.says(g)));

@@ -145,7 +145,7 @@ struct KindInfo {
     dense: i64,
 }
 
-/// A scout from level 2. The map is kept in squares, each with when it was
+/// A scout from level 2 to 4. The map is kept in squares, each with when it was
 /// last in sight, and a scout goes wherever is worth seeing and has gone
 /// longest unseen (allowing for how far off it is): around the enemy's
 /// buildings, and the spots where bases go. It keeps clear of whatever could
@@ -756,8 +756,6 @@ pub struct Tactics {
     ways: route::Ways,
     field: field::Field,
     raids: raids::Raids,
-    /// (Nothing of its own to keep, so far: it runs what level 2's scouts are, above.)
-    #[allow(dead_code)]
     lookout: eyes::Lookout,
 }
 
@@ -1159,6 +1157,7 @@ impl Tactics {
     fn goal(&self, id: u32) -> Pos {
         match self.raid_of(id) {
             Some((_, target)) => target,
+            None if self.jobs.of(id) == Some(Job::Detect) => self.lookout.detects_at.unwrap_or(self.objective),
             None => self.guards_at(id).or_else(|| self.field.apart.get(&id).copied()).unwrap_or(self.objective),
         }
     }
@@ -2747,10 +2746,10 @@ impl Tactics {
     pub fn make_scout(&mut self, g: &mut Game, intel: &Intel, id: u32) -> Result<(), &'static str> {
         self.can_scout(g, id)?;
         order_to(g, (self.level, self.home), &[id], intel.enemy_home, false);
-        self.scouts.insert(id, (0, g.world.tick));
         if self.own5() {
             self.put_on(g, intel, Job::Scout, &[id]);
         }
+        self.scouts.insert(id, (0, g.world.tick));
         self.eyes.remove(&id);
         self.returning.remove(&id);
         self.army.remove(&id);
@@ -2819,7 +2818,7 @@ impl Tactics {
         worth
     }
 
-    /// Runs the scouts, from level 2. See `Eyes`.
+    /// Runs the scouts of bots v2 to v4. See `Eyes`. (Bot v5's are in `tactics/eyes.rs`.)
     fn watch(&mut self, g: &mut Game, intel: &Intel, tick: u64) {
         let me = self.me;
         let sec = TICKS_PER_SECOND as u64;
@@ -2851,10 +2850,6 @@ impl Tactics {
                 .units
                 .iter()
                 .filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].fighter && self.kinds[u.kind].mobile && !self.scouts.contains_key(&u.id) && fit(u.id, u.kind))
-                // (From level 5 not one that's boxed in: one stood for seven minutes as the scout.)
-                .filter(|u| self.level < 5 || !self.stuck.contains(&u.id))
-                // (Nor one that has something else to do.)
-                .filter(|u| !self.own5() || self.jobs.of(u.id).is_none())
                 .map(|u| (u.id, g.world.kinds[u.kind].speed as i64))
                 .collect();
             let fastest = fighters.iter().max_by_key(|f| (f.1, std::cmp::Reverse(f.0))).map(|f| f.0);
@@ -3097,9 +3092,9 @@ impl Tactics {
         Ok(())
     }
 
-    /// Whether a unit is out scouting.
+    /// Whether a unit is out scouting, or (from level 5) standing watch.
     pub fn is_scout(&self, id: u32) -> bool {
-        if self.own5() { self.jobs.of(id) == Some(Job::Scout) } else { self.scouts.contains_key(&id) }
+        if self.own5() { matches!(self.jobs.of(id), Some(Job::Scout | Job::Watch)) } else { self.scouts.contains_key(&id) }
     }
 
     /// How many units are out scouting.
@@ -3124,6 +3119,9 @@ impl Tactics {
     /// Where the scouts are and what each is going to look at, for working
     /// on them.
     pub fn describe_scouts(&self, g: &Game) -> String {
+        if self.own5() {
+            return self.describe_eyes(g);
+        }
         self.scouts
             .keys()
             .filter_map(|id| {
@@ -3222,7 +3220,10 @@ impl Tactics {
             format!("player {me}'s support: with {:?}, headed {:?}, to stand at {:?}", read(with_army), read(self.objective), read(spot))
         });
         let mut followers: Vec<u32> = g.world.units.iter().filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].support && self.kinds[u.kind].mobile && !self.is_scout(u.id)).map(|u| u.id).collect();
-        if intel.seen_invisible && self.mode == Mode::Attack {
+        if self.own5() {
+            // (Which of them it is, fighter or not, has been settled: `choose_what_detects`.)
+            self.follow_the_army(g, spot);
+        } else if intel.seen_invisible && self.mode == Mode::Attack {
             let has = followers.iter().any(|&id| self.kinds[g.world.unit(id).unwrap().kind].detects);
             if !has
                 && let Some(d) = g
@@ -3230,9 +3231,6 @@ impl Tactics {
                     .units
                     .iter()
                     .filter(|u| u.owner == me && self.kinds[u.kind].detects && self.kinds[u.kind].mobile && !self.kinds[u.kind].fighter && !self.kinds[u.kind].worker)
-                    // (From level 5 the scouts have had their orders by now: one the player has
-                    // made a scout of stays one.)
-                    .filter(|u| !self.own5() || !self.is_scout(u.id))
                     .min_by_key(|u| u.pos.dist(anchor))
             {
                 followers.push(d.id);

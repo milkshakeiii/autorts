@@ -26,6 +26,11 @@ const A_TOWER: u32 = 80;
 const A_BUILDING: u32 = 6;
 /// An enemy out of sight counts where it was last seen for so long, in seconds.
 const REMEMBERED: u64 = 30;
+/// A scout goes by where they were for longer: an army that's waiting somewhere waits there for
+/// minutes, and nobody's looked since. And it keeps clear of where another died
+/// (`eyes::Lookout::graves`), as of so many fighters.
+const REMEMBERED_BY_SCOUTS: u64 = 75;
+const A_GRAVE: u32 = 2 * A_FIGHTER;
 /// Danger isn't counted this near the place a walk leaves out (`Tactics::walk_to`), in tiles.
 const QUIET: i64 = 7;
 /// How long a stretch is, in tiles, and how near its end the next one's begun.
@@ -96,6 +101,18 @@ impl Way {
     /// walking. A tower's is its range and two tiles. (Range is from edge to edge, and a wide
     /// flyer's a tile across each way.)
     pub(super) fn careful(g: &Game, intel: &Intel, kind: usize, slowest: i64, goal: Pos, quiet: Option<Pos>) -> Way {
+        Way::wary(g, intel, kind, slowest, goal, quiet, REMEMBERED, &[])
+    }
+
+    /// The same for a scout, which has a longer memory and `graves` to keep clear of.
+    pub(super) fn for_a_scout(g: &Game, intel: &Intel, kind: usize, goal: Pos, graves: &[(Pos, i64)]) -> Way {
+        Way::wary(g, intel, kind, g.world.kinds[kind].speed as i64, goal, None, REMEMBERED_BY_SCOUTS, graves)
+    }
+
+    /// With enemies out of sight counted for so many seconds, and some places to keep clear of
+    /// besides.
+    #[allow(clippy::too_many_arguments)]
+    fn wary(g: &Game, intel: &Intel, kind: usize, slowest: i64, goal: Pos, quiet: Option<Pos>, remembered: u64, shun: &[(Pos, i64)]) -> Way {
         let tick = g.world.tick;
         let flies = g.combat_kinds[kind].flies;
         let n = g.world.kinds[kind].layer;
@@ -116,7 +133,7 @@ impl Way {
                 }
             }
         };
-        for m in intel.roster().filter(|m| m.placed && m.tick + REMEMBERED * TICKS_PER_SECOND as u64 >= tick) {
+        for m in intel.roster().filter(|m| m.placed && m.tick + remembered * TICKS_PER_SECOND as u64 >= tick) {
             if let Some(r) = reach(&g.combat_kinds[m.kind].attacks) {
                 let faster = g.world.kinds[m.kind].speed as i64 * 105 > slowest * 100;
                 raise(m.pos, r + g.world.kinds[m.kind].radius as i64 + if faster { 6 * T } else { 3 * T }, A_FIGHTER);
@@ -130,6 +147,16 @@ impl Way {
                 raise(at, r + bk.w.max(bk.h) as i64 * T / 2 + 2 * T, A_TOWER);
             }
         }
+        for &(at, r) in shun {
+            raise(at, r, A_GRAVE);
+        }
+        Way::over(g, n, goal, danger, intel.home)
+    }
+
+    /// The cheapest way to a place from everywhere over one layer of ground, with so much added
+    /// to each tile (no more than `WORST`).
+    pub(super) fn over(g: &Game, n: usize, goal: Pos, danger: Vec<u32>, home: Pos) -> Way {
+        let layer = &g.world.layers[n];
         // From the goal outward, the cheapest first: a ring of lists, one for each cost there
         // can be at once, as `flow_field` has it.
         const RING: usize = WORST as usize + 15;
@@ -138,7 +165,7 @@ impl Way {
         let steps = layer.steps();
         let on = NEIGHBOURS.map(|(dx, dy, _)| dy * layer.w + dx);
         let mut waiting = 0usize;
-        if let Some((x, y)) = layer.open_near_of(goal, &[], Some(intel.home)) {
+        if let Some((x, y)) = layer.open_near_of(goal, &[], Some(home)) {
             field[(y * layer.w + x) as usize] = 0;
             ring[0].push((y * layer.w + x) as u32);
             waiting = 1;
@@ -168,7 +195,7 @@ impl Way {
             }
             d += 1;
         }
-        Way { layer: n, goal, field, danger, made: tick }
+        Way { layer: n, goal, field, danger, made: g.world.tick }
     }
 
     /// The tile it's walked from at a place.
@@ -181,6 +208,20 @@ impl Way {
     pub(super) fn cost(&self, g: &Game, intel: &Intel, at: Pos) -> Option<u32> {
         let (x, y) = self.from(g, intel, at)?;
         Some(self.field[(y * g.world.layers[self.layer].w + x) as usize]).filter(|&c| c != u32::MAX)
+    }
+
+    /// The tiles it goes over from a place, the first `most` of them: the place's own first.
+    pub(super) fn tiles(&self, g: &Game, intel: &Intel, at: Pos, most: usize) -> Vec<(i32, i32)> {
+        let layer = &g.world.layers[self.layer];
+        let Some((mut x, mut y)) = self.from(g, intel, at).filter(|&(x, y)| self.field[(y * layer.w + x) as usize] != u32::MAX) else { return Vec::new() };
+        let mut out = vec![(x, y)];
+        while out.len() < most
+            && let Some(next) = autorts_sim::terrain::downhill_toward(layer, &self.field, x, y, &[intel.home])
+        {
+            (x, y) = next;
+            out.push(next);
+        }
+        out
     }
 
     /// The end of the next stretch of it from a place: so many tiles on, or fewer, but not
@@ -308,7 +349,10 @@ impl Tactics {
         while let Some(w) = self.ways.wanted.pop_front() {
             // (The walk may be over.)
             if let Some(walk) = self.ways.walks.get_mut(&w.who) {
-                walk.way = Some(Way::careful(g, intel, w.kind, w.slowest, w.goal, w.quiet));
+                walk.way = Some(match w.who.0 {
+                    Job::Scout | Job::Watch => Way::for_a_scout(g, intel, w.kind, w.goal, &self.lookout.shunned()),
+                    _ => Way::careful(g, intel, w.kind, w.slowest, w.goal, w.quiet),
+                });
                 return Some(w.who);
             }
         }

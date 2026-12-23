@@ -297,7 +297,7 @@ const ROWS: [&str; 22] = [
 /// What an answer's worth later on: the enemy's army changes while the answer to it is made. Out
 /// of the same matches as `follow`.
 pub fn stale(a: &Args) -> String {
-    const NAMES: [&str; 11] = [
+    const NAMES: [&str; 13] = [
         "the best there is for its army now",
         "the best for its army a minute ago",
         "the best for its army two minutes ago",
@@ -309,6 +309,8 @@ pub fn stale(a: &Args) -> String {
         "all the bot's units alike",
         "the best for its whole deck alike",
         "the best of one kind for its army two minutes ago",
+        "the best a minute ago, a third of it what was made",
+        "the bot's choice a minute ago, the same",
     ];
     let all = looks(a);
     let at: BTreeMap<(u64, usize, u8, u64), &Look> = all.iter().map(|l| ((l.seed, l.pair, l.me, l.second), l)).collect();
@@ -320,7 +322,7 @@ pub fn stale(a: &Args) -> String {
     if a.n > 0 {
         moments.truncate(a.n);
     }
-    let results: Vec<Option<(usize, [f64; 11], [f64; 2])>> = each(a.threads, &moments, |_, l| {
+    let results: Vec<Option<(usize, [f64; 13], [f64; 2])>> = each(a.threads, &moments, |_, l| {
         let s = Situation { seed: l.seed, pair: l.pair, me: l.me, minute: (l.second / 60) as u32, theirs: Vec::new(), known: Vec::new(), mine: Vec::new(), built: Vec::new() };
         let of = |ago: u64| at.get(&(l.seed, l.pair, 3 - l.me, l.second - ago)).copied();
         let (now, one, two) = (of(0)?, of(60)?, of(120)?);
@@ -338,7 +340,13 @@ pub fn stale(a: &Args) -> String {
         let best = |m: &Mix| search(&f, &f.counts(m, size), a.how, &f.kinds, &[], Effort::Quick);
         let bot = |m: &Mix| chosen(&f, &mut composer(&f), &m.iter().map(|&(k, w)| (k, w * size as f64 / sum(m))).collect::<Vec<_>>(), size, &up).unwrap_or_default();
         let old = best(&two);
-        let mixes = [best(&now).best, best(&one).best, old.best, best(&blend(&two, &deck, 0.5)).best, best(&blend(&two, &made, 0.5)).best, bot(&now), bot(&one), bot(&two), f.kinds.iter().map(|&k| (k, 1.0)).collect(), best(&deck).best, old.alone];
+        // (What gets through of a plan: about a third of what's made is another kind than the
+        // plan's, as `follow` has it.)
+        let own: Mix = whole(&(0..8).filter_map(|n| at.get(&(l.seed, l.pair, l.me, l.second - n * 15))).flat_map(|l| f.named(s.me, &l.made)).collect());
+        let through = |m: &Mix| if m.is_empty() || own.is_empty() { Vec::new() } else { blend(m, &own, 1.0 / 3.0) };
+        let (best_one, bot_one) = (best(&one).best, bot(&one));
+        let (best_through, bot_through) = (through(&best_one), through(&bot_one));
+        let mixes = [best(&now).best, best_one, old.best, best(&blend(&two, &deck, 0.5)).best, best(&blend(&two, &made, 0.5)).best, bot(&now), bot_one, bot(&two), f.kinds.iter().map(|&k| (k, 1.0)).collect(), best(&deck).best, old.alone, best_through, bot_through];
         let foe = f.counts(&now, size);
         let mut t = Tries::new(&f, &foe, a.how, 0);
         Some((l.pair + 1000 * l.seed as usize, mixes.map(|m| if m.is_empty() { f64::NAN } else { t.value(&m, a.layouts) }), [apart(&now, &one), apart(&now, &two)]))

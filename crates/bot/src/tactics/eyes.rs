@@ -15,7 +15,10 @@
 //!   saw them, are told of for either kind of side (`Tactics::coming`).
 //! - **What detects** stays by the army once the enemy has, or could have, something that hides.
 //!
-//! The enemy's own scouts and watchers are turned away by guards: see `parties`.
+//! The enemy's own scouts are left to the guards, near home (`parties`). Sending whoever's
+//! quicker after those that only look on from up to fifteen tiles off lost bot v5 matches (43% of
+//! 112 against itself without it, three points either way) and they were there as much as before:
+//! a scout's the quickest there is, as a rule (2026-12-22).
 
 use autorts_sim::terrain::WALK;
 
@@ -77,10 +80,14 @@ struct Eye {
     stood: u64,
 }
 
-/// A square of the map to look at, the place it's seen from, and when to give it up.
+/// A square of the map to look at, the place it's seen from, and when to give it up. For the
+/// enemy's first main building it's the building itself that's to be seen, and not the middle of
+/// the square it's in: that's what counts as a look at it (`looked_at`), and seen from the edge
+/// of a scout's sight the one doesn't mean the other. (Scouts went there and back without it.)
 #[derive(Clone, Copy, Debug)]
 struct Look {
     square: (i32, i32),
+    first: bool,
     from: Pos,
     by: u64,
 }
@@ -482,7 +489,7 @@ impl Tactics {
         if self.gets_away(g, intel, id, &mut e, tick) {
             if let Some(l) = e.look.take() {
                 // (Driven off by what stands there, it's seen what stands there.)
-                if self.squares(g).middle(l.square).dist(pos) < ENOUGH * T {
+                if !l.first && self.squares(g).middle(l.square).dist(pos) < ENOUGH * T {
                     self.seen_at.insert(l.square, tick);
                 } else {
                     self.blocked.insert(l.square, tick + LEFT * SEC);
@@ -493,14 +500,14 @@ impl Tactics {
             return;
         }
         if let Some(l) = e.look {
-            let seen = self.seen_at.get(&l.square) == Some(&tick);
+            let seen = if l.first { self.looked_at == Some(tick) } else { self.seen_at.get(&l.square) == Some(&tick) };
             let going = if seen { Going::There } else { self.walk_to(g, intel, who, &[id], l.from, None) };
             let over = tick >= l.by || going == Going::NoWay;
-            if going == Going::There {
+            if going == Going::There && (seen || !l.first) {
                 // (Where it should be in sight from, and it isn't: that's as good a look as
                 // there is.)
                 self.seen_at.insert(l.square, tick);
-            } else if over {
+            } else if over || going == Going::There {
                 self.blocked.insert(l.square, tick + LEFT * SEC);
             }
             if going == Going::There || over {
@@ -615,12 +622,14 @@ impl Tactics {
         // The best each could come to, if the way there were straight and clear, the most first:
         // no more of them have their ways looked at than could still beat the best so far. (Every
         // one's way took 4 ms on some seconds, and as much as 16.)
+        let halls = if self.alt { squares.at(intel.enemy_home) } else { Vec::new() };
         let mut could: Vec<(i64, (i64, i64), (i32, i32), i64)> = self
             .worth_a_look(g, intel, tick)
             .into_iter()
             .filter(|(c, _)| !self.blocked.contains_key(c) && !taken.iter().any(|t| (t.0 - c.0).abs() <= 1 && (t.1 - c.1).abs() <= 1))
             .map(|(c, value)| {
-                let worth = self.seen_at.get(&c).map_or(LONGEST, |&t| ((tick - t) / SEC).min(LONGEST)) as i64 * value;
+                let last = if halls.contains(&c) { self.looked_at.as_ref() } else { self.seen_at.get(&c) };
+                let worth = last.map_or(LONGEST, |&t| ((tick - t) / SEC).min(LONGEST)) as i64 * value;
                 let middle = squares.middle(c);
                 let least = (middle.dist(pos) - g.sight(self.me, kind) - LOOK as i64 * T).max(0) * 10 / T;
                 (worth - least, intel.frame.key(middle), c, worth)
@@ -642,7 +651,8 @@ impl Tactics {
             let middle = squares.middle(c);
             let Some(tile) = layer.open_near_of(middle, &[pos], Some(self.home)).filter(|t| layer.ground(t.0, t.1) == here) else { continue };
             // The way there, and the first place on it that it's seen from.
-            let what = squares.middle_tiles(c);
+            let first = halls.contains(&c);
+            let what = if first { vec![intel.tile_of(intel.enemy_home)] } else { squares.middle_tiles(c) };
             let way = chart.tiles(g, intel, Pos::tile_center(tile.0, tile.1), usize::MAX);
             let last = (0..way.len()).take_while(|&i| self.sees_from(g, kind, way[i], &what)).last().unwrap_or(0);
             let Some(&from) = way.get(last) else { continue };
@@ -653,7 +663,7 @@ impl Tactics {
             if score > LEAST * 10 && best.as_ref().is_none_or(|b| b.0 < key) {
                 let on = way[last..].iter().rev().nth(10).map_or(from, |t| Pos::tile_center(t.0, t.1));
                 let takes = cost as u64 * T as u64 / 10 / (g.world.kinds[kind].speed as u64).max(1);
-                best = Some((key, Look { square: c, from, by: tick + takes * 3 / 2 + 10 * SEC }, on));
+                best = Some((key, Look { square: c, first, from, by: tick + takes * 3 / 2 + 10 * SEC }, on));
             }
         }
         best.map(|b| (b.1, b.2))

@@ -11,9 +11,8 @@
 //!   with what it was about.
 //! - What's left is the **army's** (`Tactics::army_threat`): of several, one at a time, and it
 //!   doesn't turn from one to another unless that's a good deal the stronger.
-//! - One or two that hang about near home or by the army's post, with nobody behind them, have
-//!   come to **look** (`Party::looks`). Guards that can catch them see them off; the army and
-//!   the workers aren't told. A chase that gets no nearer is given up (`CHASE`).
+//! - Guards that get no nearer one or two quick enemies, which do no harm, give up the chase
+//!   (`CHASE`), and nobody else takes it up for a while.
 //! - The **workers** are told only of a party that's a match for a good part of the army
 //!   (`Parties::workers`).
 
@@ -51,9 +50,6 @@ const TOO_FEW: i64 = 17;
 const GUARDS_WITHIN: i64 = 20;
 const FROM_AN_ATTACK: i64 = 24;
 
-/// One or two enemies that aren't at home, but this near it or the army's post, in tiles, have
-/// come to look.
-const LOOKS: i64 = 15;
 /// Guards that haven't got any nearer one or two enemies for so long, in seconds, while those do
 /// no harm, let them be for so long. (They ran round the base after a quick scout for minutes.)
 const CHASE: u64 = 6;
@@ -84,10 +80,7 @@ pub(super) struct Party {
     pub guarded: bool,
     sent_to: Pos,
     cost: i64,
-    /// Whether it's not at home, only near enough to look on; whether it stood still this last
-    /// second; and how near its guards have got to it, and when they last got nearer.
-    looks: bool,
-    still: bool,
+    /// How near its guards have got to it, and when they last got nearer.
     chase: Option<(i64, u64)>,
 }
 
@@ -201,7 +194,6 @@ impl Tactics {
             match i.map(|i| &old[i]) {
                 Some(p) => {
                     (q.no, q.guarded, q.sent_to, q.cost, q.chase) = (p.no, p.guarded, p.sent_to, p.cost, p.chase);
-                    q.still = q.by == p.by && q.place.dist(p.place) < T / 4;
                 }
                 None => {
                     self.parties.made += 1;
@@ -213,8 +205,7 @@ impl Tactics {
         // One that's gone out of sight is remembered a little while, unless all of it was seen
         // to die, or is with another party now. (Its guards would have stood by where it was
         // for those few seconds, while others were sent at the one it had joined.)
-        // (Nor one that was there to look, once it's off or has others about it.)
-        let gone = |p: &Party| p.looks && p.ids.iter().any(|id| intel.seen.iter().any(|s| s.id == *id)) || p.ids.iter().all(|id| !intel.remembers(*id) || all.iter().any(|q| q.ids.contains(id)));
+        let gone = |p: &Party| p.ids.iter().all(|id| !intel.remembers(*id) || all.iter().any(|q| q.ids.contains(id)));
         let lapsed: Vec<Party> = old
             .into_iter()
             .enumerate()
@@ -233,11 +224,7 @@ impl Tactics {
         let halls: Vec<Pos> = g.buildings.iter().filter(|b| b.owner == self.me).map(|b| g.building_center(b)).collect();
         let home = |p: Pos| halls.iter().any(|h| h.dist(p) < AT_HOME * T);
         let mut foes: Vec<Foe> = intel.seen.iter().filter(|s| intel.power[s.kind] > 0).map(|s| Foe { id: s.id, pos: s.pos, power: s.power, flies: s.flies, worker: self.kinds[s.kind].worker, home: home(s.pos), seen: true }).collect();
-        // (Only one that's there to look: `looks`.)
-        let post = if self.mode == Mode::Gather { Some(self.objective) } else { None };
-        let near = |p: Pos| halls.iter().chain(&post).any(|h| h.dist(p) < LOOKS * T);
-        let looked_at = self.alt && foes.iter().any(|f| near(f.pos));
-        if !foes.iter().any(|f| f.home) && !looked_at {
+        if !foes.iter().any(|f| f.home) {
             return Vec::new();
         }
         // (With who was in sight a moment ago: a few come to the door may have an army behind them.)
@@ -263,12 +250,7 @@ impl Tactics {
                 i += 1;
             }
             let group: Vec<&Foe> = group.iter().map(|&f| &foes[f]).collect();
-            let looks = !group.iter().any(|f| f.home);
-            if looks && !(looked_at && group.len() <= 2 && group.iter().all(|f| f.seen && near(f.pos))) {
-                continue;
-            }
-            let here = |f: &&&Foe| f.home || looks;
-            let Some(middle) = intel.frame.mean(group.iter().filter(here).map(|f| f.pos)) else { continue };
+            let Some(middle) = intel.frame.mean(group.iter().filter(|f| f.home).map(|f| f.pos)) else { continue };
             // (A worker's no danger to anybody: one unit sees one off, or two. Three or more have
             // come to fight, and count for what they are.)
             let workers = group.iter().filter(|f| f.worker).count();
@@ -277,19 +259,16 @@ impl Tactics {
             // The one it goes by is the same as a second ago, as long as that one's still about
             // as near the middle as any.
             let lately = LATELY * TICKS_PER_SECOND as u64;
-            let nearest = group.iter().filter(here).min_by_key(|f| (f.pos.dist(middle), f.pos.dist(self.home), intel.frame.key(f.pos))).unwrap();
-            let by = group.iter().filter(here).filter(|f| self.parties.all.iter().any(|p| p.by == f.id) && f.pos.dist(middle) <= nearest.pos.dist(middle) + 3 * T).min_by_key(|f| (f.pos.dist(middle), f.pos.dist(self.home), intel.frame.key(f.pos))).unwrap_or(nearest);
+            let nearest = group.iter().filter(|f| f.home).min_by_key(|f| (f.pos.dist(middle), f.pos.dist(self.home), intel.frame.key(f.pos))).unwrap();
+            let by = group.iter().filter(|f| f.home && self.parties.all.iter().any(|p| p.by == f.id) && f.pos.dist(middle) <= nearest.pos.dist(middle) + 3 * T).min_by_key(|f| (f.pos.dist(middle), f.pos.dist(self.home), intel.frame.key(f.pos))).unwrap_or(nearest);
             let about: i64 = intel.roster().filter(|m| m.placed && m.tick + lately >= tick && m.pos.dist(by.pos) < ABOUT * T && !group.iter().any(|f| f.id == m.id)).map(|m| intel.power[m.kind]).sum();
-            if looks && about > 0 {
-                continue;
-            }
             out.push(Party {
                 no: 0,
                 ids: group.iter().map(|f| f.id).collect(),
                 place: by.pos,
                 by: by.id,
-                strength: sum(&|f| f.home || looks),
-                behind: sum(&|f| !f.home && !looks) + about,
+                strength: sum(&|f| f.home),
+                behind: sum(&|f| !f.home) + about,
                 flies: sum(&|f| f.flies) * 2 > sum(&|_| true),
                 workers,
                 others: group.iter().filter(|f| !f.worker && f.seen).count(),
@@ -297,8 +276,6 @@ impl Tactics {
                 guarded: false,
                 sent_to: by.pos,
                 cost: 0,
-                looks,
-                still: false,
                 chase: None,
             });
         }
@@ -314,7 +291,7 @@ impl Tactics {
         // being able to touch it only looks foolish.)
         let hits = |flies: bool| all.iter().filter_map(|&id| g.world.unit(id)).any(|u| self.can_hit(g, u.kind, flies));
         let hits = [hits(false), hits(true)];
-        let here = |p: &&Party| p.seen == tick && !p.guarded && !p.only_looking() && !p.looks && !self.let_be(g, intel, p, tick);
+        let here = |p: &&Party| p.seen == tick && !p.guarded && !p.only_looking() && !self.let_be(g, intel, p, tick);
         let theirs: Vec<&Party> = self.parties.all.iter().filter(here).filter(|p| hits[p.flies as usize]).collect();
         // It keeps to the one it's on until that's gone, or another's half as strong again.
         let most = theirs.iter().max_by_key(|p| (p.strength, std::cmp::Reverse(intel.frame.key(p.place)))).copied();
@@ -389,9 +366,6 @@ impl Tactics {
                 self.parties.all[i].chase = None;
                 enough = false;
             }
-            // (One that's only come to look is there to run: whoever's sent has to be quicker,
-            // unless it's standing about.)
-            let runs = if p.looks && !p.still { intel.seen.iter().filter(|s| p.ids.contains(&s.id)).map(|s| g.world.kinds[s.kind].speed as i64).max().unwrap_or(0) } else { 0 };
             let had = power(g, intel, &on);
             if enough && had * 10 < p.whole() * TOO_FEW && p.seen == tick {
                 let wanted = (p.whole() * GUARDS / 10).max(1);
@@ -399,7 +373,6 @@ impl Tactics {
                 let more = self.who_could(g, intel, job, &need, |u, f| {
                     // (Not one that has to dig in or set up before it can fight.)
                     g.combat_kinds[u.kind].attacks.iter().any(|a| a.hits(p.flies))
-                        && g.world.kinds[u.kind].speed as i64 * 100 > runs * 105
                         && f.hp * 2 >= g.max_hp(u.kind)
                         // (An army that's attacking isn't thinned from across the map.)
                         && (self.mode != Mode::Attack || !self.army.contains(&u.id) || u.pos.dist(p.place) < FROM_AN_ATTACK * T)
@@ -685,67 +658,6 @@ mod tests {
             assert!(guards > 0 && guards < 4, "{guards} guards");
             assert!(left > 60, "it got away: {left} tiles");
             assert!(farthest < 40, "one of ours followed it {farthest} tiles");
-        }
-    }
-
-    /// One that hangs about near home without coming to it has come to look: whoever's quicker
-    /// sees it off, or anybody if it's standing there, and neither the army nor the workers are
-    /// told. Two with an army behind them aren't there to look. The same from both ends of the
-    /// map.
-    #[test]
-    fn one_that_comes_to_look_is_seen_off() {
-        for map in EVEN {
-            let (mut g, mut bots, twin) = begun(map, [0, 0]);
-            let homes = [bots[0].intel.home, bots[1].intel.home];
-            let (marine, vulture, wraith) = (kind(&g, "marine"), kind(&g, "vulture"), kind(&g, "wraith"));
-            for i in 0..40 {
-                let at = off(homes[0], homes[1], 3 + i / 8, i % 8 - 4);
-                let k = if i % 7 == 3 { vulture } else { marine };
-                g.spawn_unit(1, k, at);
-                g.spawn_unit(2, k, twin(at));
-            }
-            // (One that can be seen from low ground too.)
-            let at = off(homes[0], homes[1], 13, 2);
-            let spy = [g.spawn_unit(2, wraith, at), g.spawn_unit(1, wraith, twin(at))];
-            let post = off(homes[0], homes[1], 10, 0);
-            for (i, b) in bots.iter_mut().enumerate() {
-                let t = b.tactics.as_mut().unwrap();
-                t.alt = true;
-                t.objective = if i == 0 { post } else { twin(post) };
-            }
-            let guards = |g: &Game, bots: &[crate::Bot; 2], i: usize| -> Vec<(usize, Pos)> {
-                let t = bots[i].tactics.as_ref().unwrap();
-                let mut v: Vec<(usize, Pos)> = t.jobs.those(|j| matches!(j, Job::Guard(_))).into_iter().map(|id| g.world.unit(id).unwrap()).map(|u| (u.kind, if i == 0 { u.pos } else { twin(u.pos) })).collect();
-                v.sort_by_key(|o| (o.1.x, o.1.y));
-                v
-            };
-            settle_both(&mut g, &mut bots);
-            for (i, b) in bots.iter().enumerate() {
-                let t = b.tactics.as_ref().unwrap();
-                assert!(t.parties.all.len() == 1 && t.parties.all[0].looks && t.parties.all[0].ids.contains(&spy[i]), "{map}: {:?}", t.parties.all);
-                assert!(t.parties.army.is_none() && t.parties.workers.is_none(), "{map}");
-            }
-            // (Nobody there is quicker than a Wraith on the move.)
-            let quick = g.world.kinds[vulture].speed * 100 > g.world.kinds[wraith].speed * 105;
-            assert!(quick || guards(&g, &bots, 0).is_empty(), "{map}");
-            // It hasn't moved a second later: anybody who can hit it will do.
-            g.world.tick += TICKS_PER_SECOND as u64;
-            settle_both(&mut g, &mut bots);
-            let (ours, theirs) = (guards(&g, &bots, 0), guards(&g, &bots, 1));
-            assert_eq!(ours, theirs, "{map}");
-            assert!(!ours.is_empty() && ours.iter().all(|o| g.combat_kinds[o.0].attacks.iter().any(|a| a.hits(true))), "{map}: {ours:?}");
-            // With others behind them there's no saying what they're there for.
-            for i in 0..4 {
-                let at = off(homes[0], homes[1], 23, i);
-                g.spawn_unit(2, wraith, at);
-                g.spawn_unit(1, wraith, twin(at));
-            }
-            let eyes = [off(homes[0], homes[1], 20, 0), twin(off(homes[0], homes[1], 20, 0))];
-            for (i, p) in eyes.into_iter().enumerate() {
-                g.spawn_unit(i as u8 + 1, wraith, p);
-            }
-            settle_both(&mut g, &mut bots);
-            assert!(!bots[0].tactics.as_ref().unwrap().parties.all.iter().any(|p| p.looks), "{map}");
         }
     }
 

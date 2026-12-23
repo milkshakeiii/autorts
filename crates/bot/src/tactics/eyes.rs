@@ -16,9 +16,10 @@
 //! - **What detects** stays by the army once the enemy has, or could have, something that hides.
 //!
 //! The enemy's own scouts are left to the guards, near home (`parties`). Sending whoever's
-//! quicker after those that only look on from up to fifteen tiles off lost bot v5 matches (43% of
-//! 112 against itself without it, three points either way) and they were there as much as before:
-//! a scout's the quickest there is, as a rule (2026-12-22).
+//! quicker after those that only look on from up to fifteen tiles off, tried together with the
+//! first watcher always ahead of the army, lost bot v5 matches (43% of 112 against itself with
+//! neither, three points either way), and the enemy's scouts were there as much as before: a
+//! scout's the quickest there is, as a rule (2026-12-22).
 
 use autorts_sim::terrain::WALK;
 

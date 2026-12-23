@@ -681,11 +681,9 @@ pub struct Tactics {
     parties: parties::Parties,
     ways: route::Ways,
     field: field::Field,
-    /// (Nothing of their own to keep, so far: they run what level 3's raid and level 2's scouts
-    /// are, above.)
+    /// (Nothing of their own to keep, so far: they run what level 3's raid is, above.)
     #[allow(dead_code)]
     raids: raids::Raids,
-    #[allow(dead_code)]
     lookout: eyes::Lookout,
 }
 
@@ -1081,6 +1079,7 @@ impl Tactics {
     fn goal(&self, id: u32) -> Pos {
         match self.raid_of(id) {
             Some((_, target)) => target,
+            None if self.jobs.of(id) == Some(Job::Detect) => self.lookout.detects_at.unwrap_or(self.objective),
             None => self.guards_at(id).unwrap_or(self.objective),
         }
     }
@@ -2660,10 +2659,10 @@ impl Tactics {
     pub fn make_scout(&mut self, g: &mut Game, intel: &Intel, id: u32) -> Result<(), &'static str> {
         self.can_scout(g, id)?;
         order_to(g, (self.level, self.home), &[id], intel.enemy_home, false);
-        self.scouts.insert(id, (0, g.world.tick));
         if self.own5() {
             self.put_on(g, intel, Job::Scout, &[id]);
         }
+        self.scouts.insert(id, (0, g.world.tick));
         self.eyes.remove(&id);
         self.returning.remove(&id);
         self.army.remove(&id);
@@ -3010,9 +3009,9 @@ impl Tactics {
         Ok(())
     }
 
-    /// Whether a unit is out scouting.
+    /// Whether a unit is out scouting, or (from level 5) standing watch.
     pub fn is_scout(&self, id: u32) -> bool {
-        if self.own5() { self.jobs.of(id) == Some(Job::Scout) } else { self.scouts.contains_key(&id) }
+        if self.own5() { matches!(self.jobs.of(id), Some(Job::Scout | Job::Watch)) } else { self.scouts.contains_key(&id) }
     }
 
     /// How many units are out scouting.
@@ -3037,6 +3036,9 @@ impl Tactics {
     /// Where the scouts are and what each is going to look at, for working
     /// on them.
     pub fn describe_scouts(&self, g: &Game) -> String {
+        if self.own5() && self.alt {
+            return self.describe_eyes(g);
+        }
         self.scouts
             .keys()
             .filter_map(|id| {
@@ -3135,7 +3137,10 @@ impl Tactics {
             format!("player {me}'s support: with {:?}, headed {:?}, to stand at {:?}", read(with_army), read(self.objective), read(spot))
         });
         let mut followers: Vec<u32> = g.world.units.iter().filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].support && self.kinds[u.kind].mobile && !self.is_scout(u.id)).map(|u| u.id).collect();
-        if intel.seen_invisible && self.mode == Mode::Attack {
+        if self.own5() && self.alt {
+            // (Which of them it is, fighter or not, has been settled: `choose_what_detects`.)
+            self.follow_the_army(g, spot);
+        } else if intel.seen_invisible && self.mode == Mode::Attack {
             let has = followers.iter().any(|&id| self.kinds[g.world.unit(id).unwrap().kind].detects);
             if !has
                 && let Some(d) = g

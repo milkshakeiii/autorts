@@ -19,10 +19,15 @@
 //! The army is **kept home** while it's at least six fighters and three quarters of it is at
 //! home with nothing to fight.
 //!
+//! What a side sees (`Eyes`): when it first sees each base the enemy takes after its first, and
+//! how long before an attack on its home it had a third of those attackers in sight, out of
+//! their own bases. Those are worked out over all the matches together, since a match may have
+//! had none.
+//!
 //! Runs on one machine at a time take turns for its threads, match by match (`Turn`), so
 //! several can be started at once without overloading it.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Write as _;
 use std::fs::File;
 use std::process::ExitCode;
@@ -33,7 +38,7 @@ use std::time::{Duration, Instant};
 use autorts_bot::intel::Intel;
 use autorts_bot::matches::{MapChoice, Setup, step};
 use autorts_bot::planner::worth;
-use autorts_bot::tactics::Mode;
+use autorts_bot::tactics::{Mode, Tactics};
 use autorts_sim::cards::{self, Deck};
 use autorts_sim::combat::{AbilityRules, CastTarget, Order, Target};
 use autorts_sim::combat_events::CombatEvent;
@@ -153,6 +158,45 @@ struct Side {
     /// The worth made of each card, by the pick it was.
     made: BTreeMap<usize, u64>,
     first_made: BTreeMap<usize, u64>,
+    eyes: Eyes,
+}
+
+/// What one side saw, and what it lost looking.
+#[derive(Clone, Debug, Default)]
+struct Eyes {
+    /// Who was out a second ago.
+    out: BTreeSet<u32>,
+    /// Seconds its units were out scouting, and standing watch; how many it lost at it, and what
+    /// they'd cost.
+    scouting: u64,
+    watching: u64,
+    lost: u32,
+    lost_worth: u64,
+    /// When the enemy's first base was first in sight.
+    found: Option<u64>,
+    /// When each of the enemy's later main buildings was begun, and first known of.
+    halls: BTreeMap<u32, (u64, Option<u64>)>,
+    /// The enemy's fighters in sight out of their own bases, by worth, these last seconds.
+    abroad: VecDeque<u64>,
+    /// When its home was last under attack; how often that began, how long it had seen it
+    /// coming each time, added up, and how often for less than five seconds. And how often its
+    /// tactical layer had said so before (`Tactics::coming`).
+    last_hit: u64,
+    hits: u32,
+    warned: u64,
+    unwarned: u32,
+    told: u32,
+    told_at: VecDeque<bool>,
+    /// The enemy's invisible units within twelve tiles of the heart of this side's army: seconds,
+    /// and of those how many it could see them.
+    hidden: u64,
+    detected: u64,
+    /// Seconds it had an army, something that detects and an enemy that hides, and of those how
+    /// many one that detects was within eight tiles of the army's heart.
+    needs: u64,
+    with_army: u64,
+    /// Seconds an enemy's scout was within sixteen tiles of this side's buildings.
+    looked_over: u64,
 }
 
 struct Played {
@@ -182,7 +226,7 @@ fn says(g: &Game, bot: &autorts_bot::Bot, side: &Side, doing: &[f64; 4]) -> Stri
     let mut o = format!("  P{} {}: {}m {}e, supply {}/{}, {workers} workers, killed {} lost {}", p.id, bot.name, p.matter(), p.energy(), p.supply_used2 / 2, p.supply_cap2 / 2, side.workers_lost.len(), p.lost);
     if let Some(t) = &bot.tactics {
         let now: f64 = (doing.iter().sum::<f64>()).max(1.0);
-        let _ = write!(o, "\n     {:?}: last 15 s fighting {:.0}% out {:.0}% moving {:.0}% standing {:.0}%, holds back {}, exposed {}, incoming {}, enemy reckoned {}, last tried {:?}, scouts {}, raiding {}, at home [{}]", t.mode, 100.0 * doing[0] / now, 100.0 * doing[1] / now, 100.0 * doing[2] / now, 100.0 * doing[3] / now, t.hold_back, t.exposed, t.incoming, t.reckoned, t.last_tried.map(|p| (p.mine, p.mine_lost, p.theirs, p.theirs_lost)), t.scout_count(), g.world.units.iter().filter(|u| u.owner == p.id && t.raiding(u.id)).count(), t.describe_parties());
+        let _ = write!(o, "\n     {:?}: last 15 s fighting {:.0}% out {:.0}% moving {:.0}% standing {:.0}%, holds back {}, exposed {}, incoming {}, enemy reckoned {}, last tried {:?}, scouts {} [{}], coming {:?}, raiding {}, at home [{}]", t.mode, 100.0 * doing[0] / now, 100.0 * doing[1] / now, 100.0 * doing[2] / now, 100.0 * doing[3] / now, t.hold_back, t.exposed, t.incoming, t.reckoned, t.last_tried.map(|p| (p.mine, p.mine_lost, p.theirs, p.theirs_lost)), t.scout_count(), t.describe_scouts(g), t.coming().map(|c| (c.0.tile(), c.1)), g.world.units.iter().filter(|u| u.owner == p.id && t.raiding(u.id)).count(), t.describe_parties());
     }
     let _ = write!(o, "\n     army {kinds:?}\n     buildings {}", up.iter().map(|(k, (a, b))| if *b > 0 { format!("{k} {a}+{b}") } else { format!("{k} {a}") }).collect::<Vec<_>>().join(", "));
     let plan = bot.plan_says(g);
@@ -288,6 +332,12 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
             let (ex, ey) = intel.enemy_home.tile();
             if g.visible(me, ex, ey) {
                 watched[i].push_back(s);
+                side.eyes.found.get_or_insert(s);
+            }
+            if let Some(t) = t {
+                eyes(&g, me, s, &fights, intel, t, &was, &mut side.eyes);
+                let theirs = bots[1 - i].tactics.as_ref();
+                side.eyes.looked_over += g.world.units.iter().any(|u| u.owner != me && theirs.is_some_and(|t| t.is_scout(u.id)) && g.buildings.iter().any(|b| b.owner == me && g.building_center(b).dist(u.pos) < 16 * TILE as i64)) as u64;
             }
             side.watches += watched[i].back().is_some_and(|&t| t + 30 > s && t > 0) as u32 as f64;
             if s.is_multiple_of(5) {
@@ -355,6 +405,81 @@ fn small_threat(g: &Game, me: u8, intel: &Intel, fights: &[bool]) -> Option<f64>
         })
     };
     Some(strength(&mut army.iter().copied().filter(|&id| on_it(id))) as f64 / all.max(1) as f64)
+}
+
+/// What a side sees at one second, and what's become of its scouts.
+#[allow(clippy::too_many_arguments)]
+fn eyes(g: &Game, me: u8, s: u64, fights: &[bool], intel: &Intel, t: &Tactics, was: &BTreeMap<u32, (u8, usize, Pos)>, e: &mut Eyes) {
+    let tile = TILE as i64;
+    let mine = |u: &&autorts_sim::world::Unit| u.owner == me;
+    for u in g.world.units.iter().filter(mine) {
+        e.watching += t.stands_watch(u.id) as u64;
+        e.scouting += (t.is_scout(u.id) && !t.stands_watch(u.id)) as u64;
+    }
+    for id in std::mem::take(&mut e.out).into_iter().filter(|&id| g.world.unit(id).is_none()) {
+        if let Some((_, kind, _)) = was.get(&id) {
+            e.lost += 1;
+            e.lost_worth += worth(g, *kind) as u64;
+        }
+    }
+    e.out = g.world.units.iter().filter(mine).map(|u| u.id).filter(|&id| t.is_scout(id)).collect();
+    for b in g.buildings.iter().filter(|b| b.owner != me && !g.building_kinds[b.kind].dropoff.is_empty()) {
+        let hall = e.halls.entry(b.id).or_insert((s, None));
+        if hall.1.is_none() && intel.known.contains_key(&b.id) {
+            hall.1 = Some(s);
+        }
+    }
+    let of = |who: bool| -> Vec<Pos> { g.buildings.iter().filter(|b| (b.owner == me) == who).map(|b| g.building_center(b)).collect() };
+    let (home, theirs) = (of(true), of(false));
+    let abroad: u64 = intel.seen.iter().filter(|x| fights[x.kind] && !theirs.iter().any(|b| b.dist(x.pos) < 14 * tile)).map(|x| worth(g, x.kind) as u64).sum();
+    e.abroad.push_back(abroad);
+    e.told_at.push_back(t.coming().is_some());
+    if e.abroad.len() > 90 {
+        e.abroad.pop_front();
+        e.told_at.pop_front();
+    }
+    // An attack: a quarter of the enemy's army, and no less than 300 of it, at this side's home.
+    let foes = || g.world.units.iter().filter(|u| u.owner != me && fights[u.kind]);
+    let all: u64 = foes().map(|u| worth(g, u.kind) as u64).sum();
+    let here: u64 = foes().filter(|u| home.iter().any(|h| h.dist(u.pos) < 11 * tile)).map(|u| worth(g, u.kind) as u64).sum();
+    if here >= 300 && here * 4 >= all {
+        if s > e.last_hit + 45 {
+            // How long a third of it has been in sight, but for gaps of up to eight seconds.
+            let (mut since, mut gap) = (0, 0);
+            for (n, &w) in e.abroad.iter().rev().enumerate() {
+                if w * 3 >= here {
+                    since = n as u64;
+                    gap = 0;
+                } else {
+                    gap += 1;
+                    if gap > 8 {
+                        break;
+                    }
+                }
+            }
+            e.hits += 1;
+            e.warned += since;
+            e.unwarned += (since < 5) as u32;
+            e.told += e.told_at.iter().rev().skip(5).take(30).any(|&t| t) as u32;
+        }
+        e.last_hit = s;
+    }
+    // The heart of the army: whoever has most of it about them.
+    let army: Vec<Pos> = g.world.units.iter().filter(mine).filter(|u| fights[u.kind] && !t.is_scout(u.id) && !t.raiding(u.id)).map(|u| u.pos).collect();
+    let heart = army.iter().copied().max_by_key(|p| army.iter().filter(|q| q.dist2(*p) < (8 * tile).pow(2)).count());
+    if let Some(heart) = heart.filter(|_| army.len() >= 6) {
+        for u in g.world.units.iter().filter(|u| u.owner != me && g.invisible(u.id) && u.pos.dist(heart) < 12 * tile) {
+            e.hidden += 1;
+            e.detected += g.can_see(me, Target::Unit(u.id)) as u64;
+        }
+    }
+    if intel.seen_invisible || intel.hiders_possible {
+        let eyes: Vec<Pos> = g.world.units.iter().filter(mine).filter(|u| g.units[u.kind].gather.is_empty() && g.combat_kinds[u.kind].detects()).map(|u| u.pos).collect();
+        if let Some(heart) = heart.filter(|_| army.len() >= 6 && !eyes.is_empty()) {
+            e.needs += 1;
+            e.with_army += eyes.iter().any(|p| p.dist(heart) < 8 * tile) as u64;
+        }
+    }
 }
 
 /// A side at one second.
@@ -682,6 +807,12 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
     row("enemy army known, %", &|a, _, _| 100.0 * a.knows_army / a.army_looks.max(1) as f64, 1);
     row("enemy buildings known, %", &|a, _, _| 100.0 * a.knows_buildings / a.looks.max(1) as f64, 1);
     row("enemy base seen in the last 30 s, %", &|a, _, s| 100.0 * a.watches / s, 1);
+    row("enemy's first base first seen, s", &|a, _, s| a.eyes.found.map_or(s, |t| t as f64), 0);
+    row("scouts out, on average", &|a, _, s| a.eyes.scouting as f64 / s, 2);
+    row("  and standing watch", &|a, _, s| a.eyes.watching as f64 / s, 2);
+    row("  lost", &|a, _, _| a.eyes.lost as f64, 1);
+    row("  what they were worth", &|a, _, _| a.eyes.lost_worth as f64, 0);
+    row("an enemy scout about its bases, % of the time", &|a, _, s| 100.0 * a.eyes.looked_over as f64 / s, 1);
     row("casts a minute", &|a, _, s| 60.0 * a.casts.values().map(|u| u.casts).sum::<u32>() as f64 / s, 1);
     row("casters' mana full, % of their time", &|a, _, _| 100.0 * a.full_s / a.caster_s.max(1.0), 1);
     row("places to make fighters idle, %", &|a, _, _| 100.0 * a.idle_slots[1] / a.slots[1].max(1.0), 1);
@@ -705,6 +836,34 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
     row("army made of uncommons, %", &|a, _, _| rarity(a, &[1, 2, 7, 8]), 1);
     row("first rare, s", &|a, _, s| [0, 6].iter().filter_map(|p| a.first_made.get(p)).min().map_or(s, |&t| t as f64), 0);
     row("first uncommon, s", &|a, _, s| [1, 2, 7, 8].iter().filter_map(|p| a.first_made.get(p)).min().map_or(s, |&t| t as f64), 0);
+    // (Over all the matches together: each is a sum over another.)
+    type Sum<'a> = &'a dyn Fn(&Eyes) -> f64;
+    let mut pooled = |name: &str, f: Sum, per: Sum, digits: usize| {
+        let _ = writeln!(
+            o,
+            "{name:<44}{}",
+            columns
+                .iter()
+                .map(|c| {
+                    let sum = |f: Sum| c.iter().map(|(a, _, _)| f(&a.eyes)).sum::<f64>();
+                    let per = sum(per);
+                    if per > 0.0 { format!("{:>10.digits$}", sum(f) / per) } else { format!("{:>10}", "none") }
+                })
+                .collect::<String>()
+        );
+    };
+    // (Not the one it starts with.)
+    let later = |e: &Eyes| e.halls.values().filter(|h| h.0 > 5).copied().collect::<Vec<_>>();
+    let halls = |e: &Eyes, seen: bool| later(e).iter().filter(|h| h.1.is_some() == seen).count() as f64;
+    pooled("enemy's new bases: first seen, s after begun", &|e| later(e).iter().filter_map(|h| Some((h.1? - h.0) as f64)).sum(), &|e| halls(e, true), 0);
+    pooled("  never seen, %", &|e| 100.0 * halls(e, false), &|e| later(e).len() as f64, 1);
+    pooled("attacks on its home, a match", &|e| e.hits as f64, &|_| 1.0, 1);
+    pooled("  seen coming, s before", &|e| e.warned as f64, &|e| e.hits as f64, 1);
+    pooled("  for less than 5 s, %", &|e| 100.0 * e.unwarned as f64, &|e| e.hits as f64, 0);
+    pooled("  the army told 5 s before, %", &|e| 100.0 * e.told as f64, &|e| e.hits as f64, 0);
+    pooled("enemy's hidden units by its army, s a match", &|e| e.hidden as f64, &|_| 1.0, 0);
+    pooled("  detected, %", &|e| 100.0 * e.detected as f64, &|e| e.hidden as f64, 1);
+    pooled("  the army has one that detects by it, %", &|e| 100.0 * e.with_army as f64, &|e| e.needs as f64, 0);
     if casts {
         for (c, b) in columns.iter().zip(&shown) {
             let mut all: BTreeMap<&str, Used> = BTreeMap::new();

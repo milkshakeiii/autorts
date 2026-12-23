@@ -24,12 +24,16 @@ use super::*;
 /// What a unit that isn't in the army is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Job {
-    /// Out to look at the enemy: `Tactics::scouts` and `eyes` say how it's getting on.
+    /// Out to look at the enemy: `eyes::Lookout` says how it's getting on.
     Scout,
+    /// Standing somewhere to see who comes by (`eyes`).
+    Watch,
     /// On the raid with this number.
     Raid(u32),
     /// Seeing to the enemy's party with this number (`parties`).
     Guard(u32),
+    /// Staying by the army, for what it detects (`eyes`).
+    Detect,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -89,10 +93,12 @@ impl Tactics {
 
     /// How many more units a job may have, and how much more strength.
     fn room(&self, g: &Game, intel: &Intel, job: Job) -> (usize, i64) {
-        let all: Vec<u32> = self.everyone(g).into_iter().filter(|&id| self.jobs.of(id) != Some(Job::Scout)).collect();
+        let all: Vec<u32> = self.everyone(g).into_iter().filter(|&id| !matches!(self.jobs.of(id), Some(Job::Scout | Job::Watch))).collect();
         let strength = |ids: &[u32]| power(g, intel, ids);
         match job {
             Job::Scout => (scouts_wanted(all.len()).saturating_sub(self.jobs.on(Job::Scout).len()), i64::MAX),
+            // (How many watchers there are to be goes by what they're worth: `eyes`.)
+            Job::Watch | Job::Detect => (usize::MAX, i64::MAX),
             Job::Raid(_) => (usize::MAX, strength(&all) / self.raid_share() - strength(&self.jobs.those(|j| matches!(j, Job::Raid(_))))),
             Job::Guard(_) => (usize::MAX, strength(&all) / GUARDS_AT_MOST - strength(&self.jobs.those(|j| matches!(j, Job::Guard(_))))),
         }
@@ -103,12 +109,12 @@ impl Tactics {
         g.world.units.iter().filter(|u| u.owner == self.me && !u.hidden && self.kinds[u.kind].fighter).map(|u| u.id).collect()
     }
 
-    /// The army and the guards: whoever would be there if home were attacked.
+    /// The army, the guards and what detects: whoever would be there if home were attacked.
     pub(super) fn at_home(&self, g: &Game) -> Vec<u32> {
         if !self.own5() {
             return self.fighters(g);
         }
-        self.everyone(g).into_iter().filter(|&id| matches!(self.jobs.of(id), None | Some(Job::Guard(_)))).collect()
+        self.everyone(g).into_iter().filter(|&id| matches!(self.jobs.of(id), None | Some(Job::Guard(_) | Job::Detect))).collect()
     }
 
     /// Who could do a job: fighters with none (for a scout anybody with none, workers as well)
@@ -127,7 +133,8 @@ impl Tactics {
             .filter(|u| u.owner == self.me && !u.hidden && self.kinds[u.kind].mobile && self.jobs.of(u.id).is_none())
             // (Workers have an attack too. Sent out as guards they died by the dozen and nobody
             // was at work: only a scout may be one, or a unit that can't fight.)
-            .filter(|u| self.kinds[u.kind].fighter || job == Job::Scout)
+            // (What detects may have no attack at all.)
+            .filter(|u| self.kinds[u.kind].fighter || job == Job::Scout || job == Job::Detect && !self.kinds[u.kind].worker)
             .filter(|u| !self.stuck.contains(&u.id) && !self.mending.contains(&u.id) && !self.pulled.contains_key(&u.id))
             .filter(|u| g.fighter(u.id).is_some_and(|f| f.morph.is_none() && f.locked == 0 && fit(u, f)))
             .collect();
@@ -194,10 +201,12 @@ impl Tactics {
     /// Takes units off whatever they're on: they're the army's again.
     pub(super) fn take_off(&mut self, ids: &[u32]) {
         for id in ids {
-            if let Some((Job::Scout, _)) = self.jobs.who.remove(id) {
+            if let Some((job @ (Job::Scout | Job::Watch), _)) = self.jobs.who.remove(id) {
                 self.scouts.remove(id);
-                self.eyes.remove(id);
                 self.own_scouts.remove(id);
+                self.eyes.remove(id);
+                self.lookout.forget(*id);
+                self.end_walk((job, *id));
             }
         }
     }
@@ -214,9 +223,10 @@ impl Tactics {
     pub(super) fn tidy_jobs(&mut self, g: &Game) {
         for (id, (job, strength)) in self.jobs.who.clone() {
             let there = g.world.unit(id).is_some();
-            // (Lost scouts are the scouts' own to count: `watch`.)
+            // (Lost scouts are the scouts' own to count: `eyes`.)
             let off = match job {
-                Job::Scout => !there,
+                Job::Scout | Job::Watch => !there,
+                Job::Detect => !there || self.stuck.contains(&id),
                 Job::Raid(_) => !there || self.stuck.contains(&id),
                 Job::Guard(_) => !there || self.stuck.contains(&id) || self.mending.contains(&id),
             };
@@ -282,9 +292,9 @@ mod tests {
                 for (id, (job, _)) in &t.jobs.who {
                     assert!(!t.army.contains(id), "{at}: {id} is {job:?} and in the army");
                     assert!(g.world.unit(*id).is_none_or(|u| u.owner == b.player), "{at}: {id}, {job:?}");
-                    assert!(*job == Job::Scout || g.world.unit(*id).is_none_or(|u| t.kinds[u.kind].fighter), "{at}: {id}, {job:?}, doesn't fight");
+                    assert!(matches!(job, Job::Scout | Job::Detect) || g.world.unit(*id).is_none_or(|u| t.kinds[u.kind].fighter), "{at}: {id}, {job:?}, doesn't fight");
                     assert!(!matches!(job, Job::Guard(_)) || (t.guards_at(*id).is_some() && !t.mending.contains(id) && !t.stuck.contains(id)), "{at}: {id}, {job:?}");
-                    assert!(t.is_scout(*id) == (*job == Job::Scout) && t.raiding(*id) == matches!(job, Job::Raid(_)), "{at}: {id}, {job:?}");
+                    assert!(t.is_scout(*id) == matches!(job, Job::Scout | Job::Watch) && t.raiding(*id) == matches!(job, Job::Raid(_)), "{at}: {id}, {job:?}");
                 }
                 for (n, name) in [(scouts.len(), "scout"), (raiders.len(), "raid"), (guards.len(), "guard")] {
                     if n > 0 {

@@ -567,9 +567,10 @@ fn fitted(groups: &[Vec<([u8; 3], f32)>], kept: &[[f32; 3]], k: usize) -> Vec<[u
         if worst < best.0 {
             best = (worst, skins);
         }
-        // A gentle step, so the fits settle instead of swinging between two groups.
+        // Move one eighth of the way in log space. Larger steps swing between skin sets
+        // and miss the blue and slate dinosaur shades in the shared palette.
         for (w, o) in weights.iter_mut().zip(&off) {
-            *w *= (o / mean.max(1e-6)).max(0.25).powf(0.5);
+            *w *= (o / mean.max(1e-6)).max(0.25).powf(0.125);
         }
     }
     best.1

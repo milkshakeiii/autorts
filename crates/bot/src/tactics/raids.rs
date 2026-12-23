@@ -20,7 +20,11 @@
 //! - It's led once a second, and four times a second with anybody near who could hit it.
 //!
 //! What size and how far was settled by what 700 raids killed and lost (2026-12-22): small ones
-//! to near bases pay with any team, and pay most with the army out attacking.
+//! to near bases pay with any team, and pay most with the army out attacking. Over 224 matches
+//! of a side with them against one without there were three raids a match and four in five got
+//! there; they killed 14 workers a match, and 280 of worth for every 100 lost. That won no more
+//! matches (50.9% to 49.1%, give or take 1.8) and lost none: the side they were sent at gathered
+//! only 3% less a minute.
 //!
 //! No fight's tried out for any of it. Strengths are added up: a raid's over before a trial of
 //! it would be answered.
@@ -245,8 +249,8 @@ impl Tactics {
         let at = self.anchor(g, &from)?;
         let slowest = from.iter().filter_map(|&id| g.world.unit(id)).map(|u| g.world.kinds[u.kind].speed as i64).min()?;
         let from_home = self.mode != Mode::Attack;
-        // (As many as are likely to go, for what they'd dare. Counted as five when two went, one
-        // raid in ten turned back as soon as it had set out.)
+        // (As many as are likely to go, for what they'd dare: a pair that dared what five would
+        // turned back as soon as it had set out.)
         let most = power(g, intel, &everyone) / PART;
         let one = (from.iter().map(|&id| intel.unit_power(g, id)).sum::<i64>() / from.len() as i64).max(1);
         let blow = (from.iter().filter_map(|&id| g.world.unit(id)).map(|u| self.kinds[u.kind].dps).sum::<i64>() / from.len() as i64).max(1);

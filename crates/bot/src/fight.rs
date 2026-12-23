@@ -197,7 +197,6 @@ pub(crate) fn cuts_down() -> bool {
     TRIED_AT.with(|l| l.get()) >= 5
 }
 
-
 const FIELD_W: i32 = 72;
 const FIELD_H: i32 = 48;
 

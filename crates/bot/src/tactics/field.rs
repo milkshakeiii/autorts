@@ -45,9 +45,7 @@ impl Tactics {
 
         if self.advises {
             // (Asked a second ago.)
-            if self.ready(&[Q::Safety], tick)
-                && let Some(p) = self.answer(Q::Safety)
-            {
+            if let Some(p) = self.answer(Q::Safety) {
                 self.exposed = !p.worth_it(HOLD);
             }
             if tick >= self.next_safety {
@@ -356,9 +354,7 @@ impl Tactics {
         self.forget(&[Q::Attack, Q::AttackWorkers, Q::Outmatched, Q::AtHome, Q::NoArmy]);
         // (Where to meet it if it's not a threat at home, which has a place of its own.)
         let meet = self.parties.army.is_none().then_some(at);
-        if self.ready(&[Q::Defend, Q::DefendRun], tick)
-            && let Some((fallen_back, ran)) = self.defend_asked.take()
-        {
+        if let Some((fallen_back, ran)) = self.defend_asked.take() {
             let p = self.answer(Q::Defend).unwrap_or_default();
             let run = self.answer(Q::DefendRun).filter(|_| ran);
             self.last_tried = Some(p);
@@ -402,9 +398,7 @@ impl Tactics {
             // With no army at all, the build layer still wants to know whether the enemy has one.
             self.attack_asked = None;
             self.forget(&[Q::Attack, Q::AttackWorkers, Q::Outmatched, Q::AtHome]);
-            if self.ready(&[Q::NoArmy], tick)
-                && let Some(p) = self.answer(Q::NoArmy)
-            {
+            if let Some(p) = self.answer(Q::NoArmy) {
                 self.towers_wanted = !p.worth_it(130);
             }
             if tick >= self.next_think {
@@ -417,14 +411,10 @@ impl Tactics {
             return;
         }
         self.forget(&[Q::NoArmy]);
-        if self.ready(&[Q::AtHome], tick)
-            && let Some(p) = self.answer(Q::AtHome)
-        {
+        if let Some(p) = self.answer(Q::AtHome) {
             self.towers_wanted = !p.worth_it(130);
         }
-        if self.ready(&[Q::Attack, Q::AttackWorkers, Q::Outmatched], tick)
-            && let Some(asked) = self.attack_asked.take()
-        {
+        if let Some(asked) = self.attack_asked.take() {
             // The answers to what was asked a second ago, put together: the fight with the
             // workers called out counts if the first came out well, or there wasn't one.
             let tried = asked.plan.map(|(centre, first, with_workers)| {
@@ -560,9 +550,7 @@ impl Tactics {
         let sec = TICKS_PER_SECOND as u64;
         // (What there'll have to be more of, for the next try: all this side has.)
         let whole = self.field.whole;
-        if self.ready(&[Q::CarryOn, Q::CarryOnRun], tick)
-            && let Some(ran) = self.carry_asked.take()
-        {
+        if let Some(ran) = self.carry_asked.take() {
             // In touch with the enemy: is this fight worth carrying on?
             let p = self.answer(Q::CarryOn).unwrap_or_default();
             let run = self.answer(Q::CarryOnRun).filter(|_| ran);
@@ -575,8 +563,7 @@ impl Tactics {
                 return;
             }
         }
-        if self.ready(&[Q::OnTheWay], tick)
-            && let Some(to) = self.way_asked.take()
+        if let Some(to) = self.way_asked.take()
             && let Some(p) = self.answer(Q::OnTheWay)
         {
             // On the way: is it still worth going?

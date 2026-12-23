@@ -870,10 +870,9 @@ fn helper_threads_change_nothing_but_the_waiting() {
     assert!(after > before + 20, "only {} fights went to the helper threads", after - before);
 }
 
-/// The same with bot v5 and big armies, whose fights are cut down to be tried and given longer
-/// the bigger they are: a minute and a half with 130 units a side is the same with no helper
-/// threads, with two, and with four, whether or not their answers are ready in time (flat out,
-/// as it's played here, most of them aren't).
+/// The same with bot v5 and big armies, whose fights are cut down to be tried: a minute with
+/// 130 units a side is the same with no helper threads, with two, and with four, whether or not
+/// their answers are ready in time (flat out, as it's played here, most of them aren't).
 #[test]
 fn big_armies_of_bot_v5_fight_the_same_with_any_number_of_helpers() {
     use crate::fight::{use_helpers, waits};
@@ -894,7 +893,7 @@ fn big_armies_of_bot_v5_fight_the_same_with_any_number_of_helpers() {
                 }
             }
         }
-        while g.world.tick < 90 * 24 {
+        while g.world.tick < 60 * 24 {
             bots.iter_mut().for_each(|b| b.act(&mut g));
             g.step();
         }

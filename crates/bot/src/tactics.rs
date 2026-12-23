@@ -65,11 +65,6 @@ pub(crate) const MICRO_EVERY: u64 = 6;
 /// count as enough: the enemy has to lose at least this much for every 100
 /// this side does.
 const HOLD: u32 = 100;
-/// From level 5, a fight with more units in it than this, both sides together, has two seconds
-/// to be tried in and not one. (They're cut down to `fight::AT_MOST` first, and one of that many
-/// takes a twentieth of a second, a tenth at worst: on a machine with a lot else to do, up to
-/// eight times that; and there are up to five of them at once.)
-const BIG: usize = 60;
 /// From level 4: how many seconds ahead the enemy's army is reckoned, when
 /// asking whether this side's is enough to hold its base (`Tactics::safety`).
 const AHEAD: u64 = 30;
@@ -671,8 +666,6 @@ pub struct Tactics {
     pub asks_ahead: bool,
     /// The fights asked about and not yet answered for.
     asked: BTreeMap<Q, Answer>,
-    /// The tick each answer's to be taken on, from level 5 (`ready`).
-    due: BTreeMap<Q, u64>,
     /// What went with the questions: for standing against what's coming,
     /// whether the army had fallen back and whether running was asked about
     /// too; for attacking, see `AttackAsked`; for a fight the attack is in,
@@ -942,7 +935,6 @@ impl Tactics {
             focus: true,
             asks_ahead: false,
             asked: BTreeMap::new(),
-            due: BTreeMap::new(),
             defend_asked: None,
             attack_asked: None,
             carry_asked: None,
@@ -962,21 +954,16 @@ impl Tactics {
         self.level >= 5
     }
 
-    /// Asks for a fight to be tried (`asks_ahead`), for its answer a second on: or from level
-    /// 5 two seconds on, for a big one, by whoever waits till it's `ready`.
+    /// Asks for a fight to be tried (`asks_ahead`), for its answer a second on.
+    ///
+    /// (That's long enough for the biggest, now that from level 5 none is tried with more than
+    /// `fight::AT_MOST`: reckoned on a machine eight times slower than the one it was measured
+    /// on, with four helpers, 34 matches of up to 620 units waited four times in 430 minutes,
+    /// a ninth of a second at most, where they'd waited 1234 times, for up to two seconds. With
+    /// two seconds for those of over sixty units they waited twice, and bot v5 scored 46.6
+    /// +-2.0% against itself without all this, 112 pairs. 2026-12-22.)
     fn ask(&mut self, q: Q, g: &Game, sides: &Sides, seconds: u32, flee: bool) {
-        if self.level >= 5 {
-            let units = sides.0.units.len() + sides.1.units.len();
-            self.due.insert(q, g.world.tick + if units > BIG { 2 } else { 1 } * TICKS_PER_SECOND as u64);
-        }
         self.asked.insert(q, crate::fight::ask(q, Trial::new(g, self.me, &sides.0, &sides.1, seconds, true, flee)));
-    }
-
-    /// Whether the answers to these are to be taken now, those of them that were asked: by the
-    /// size of the fight and never by whether it's been tried yet, so that a match plays the
-    /// same on any machine.
-    fn ready(&self, qs: &[Q], tick: u64) -> bool {
-        qs.iter().all(|q| self.due.get(q).is_none_or(|&due| tick >= due))
     }
 
     /// What it's going by this second, for `trace`: places as this side

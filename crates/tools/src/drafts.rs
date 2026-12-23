@@ -519,7 +519,7 @@ pub(crate) fn pair(n: usize, seed: u64, only: Option<usize>, map: Option<&'stati
 /// (accidentally) made one unit very overpowered, we'd hope the bot's decision making would be
 /// general enough to figure that out and abuse it.")
 #[derive(Clone, Debug)]
-struct Strong {
+pub(crate) struct Strong {
     /// `damage`, `health`, `cost`, `spell` (what its abilities do), or `none`, to see how much of
     /// the same cards is made as they are.
     what: String,
@@ -541,7 +541,7 @@ impl Strong {
 
     /// An ability that does so many times as much, if it's one that does something to a fight
     /// by its numbers.
-    fn stronger(a: &Ability, by: f64) -> Option<Ability> {
+    pub(crate) fn stronger(a: &Ability, by: f64) -> Option<Ability> {
         let mut a = a.clone();
         match &mut a {
             Ability::Heal { amount, health_per_mana, .. } => {
@@ -848,4 +848,37 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
         }
     }
     o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A card made too strong is so in the match itself, for the first bot's side and nobody
+    /// else's, and nothing else of its deck is.
+    #[test]
+    fn a_card_made_strong_is_strong_in_the_match() {
+        for (p, first) in [(0, 0), (0, 1), (5, 0), (5, 1)] {
+            let (decks, map) = pair(p, 41, None, None);
+            let setup = || setup_of(&decks, ["v5", "v5"], map, 41, 5);
+            let plain = setup().game().unwrap();
+            for what in ["damage", "health", "cost", "none"] {
+                let strong = Strong { what: what.into(), by: 3.0 };
+                let id = decks[first].cards[strong.pick(&decks[first], p, false).unwrap()].id();
+                let mut s = setup();
+                strong.make(&mut s, first, &id);
+                let g = s.game().unwrap();
+                let chosen = g.unit_kind_index(g.players[first].faction, &id).unwrap();
+                for k in 0..g.units.len() {
+                    let of = |g: &Game| [g.combat_kinds[k].attacks.first().map_or(0, |a| a.damage) as f64, g.combat_kinds[k].health as f64, g.units[k].cost.matter as f64];
+                    let (now, was) = (of(&g), of(&plain));
+                    for (i, name) in ["damage", "health", "cost"].into_iter().enumerate().filter(|&(i, _)| was[i] > 0.0) {
+                        let by = if name == "cost" { was[i] / now[i] } else { now[i] / was[i] };
+                        let want = if k == chosen && name == what { 3.0 } else { 1.0 };
+                        assert!((by - want).abs() < 0.1, "{what} on {id}: {}'s {name} is {by} times what it was", g.world.kinds[k].id);
+                    }
+                }
+            }
+        }
+    }
 }

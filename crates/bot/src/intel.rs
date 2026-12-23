@@ -233,6 +233,11 @@ impl Intel {
         self.roster.values()
     }
 
+    /// Whether one of the enemy's units is remembered at all: seen, and not seen to die.
+    pub fn remembers(&self, id: u32) -> bool {
+        self.roster.contains_key(&id) || self.workers.contains_key(&id)
+    }
+
     /// The enemy's workers as remembered, by kind.
     pub fn enemy_workers(&self) -> impl Iterator<Item = usize> + '_ {
         self.workers.values().map(|w| w.0)

@@ -240,7 +240,9 @@ impl Layer {
         Some(grounds[self.idx(tx, ty)])
     }
 
-    fn steps(&self) -> &[u8] {
+    /// Which of the `NEIGHBOURS` of each tile can be stepped to from it, a bit for each in
+    /// their order: for whoever makes a flow field of their own (bot v5's careful ways do).
+    pub fn steps(&self) -> &[u8] {
         self.steps.get_or_init(|| {
             let mut steps = vec![0u8; (self.w * self.h) as usize];
             for y in 0..self.h {

@@ -2809,6 +2809,10 @@ fn a_match_and_its_image_are_the_same_for_two_minutes() {
         for team in every_team() {
             setups.push((format!("{} on {map}", team.0), itself(&team, ["v4", "v4"], map, 1)));
         }
+        // (And bot v5, whose army, scouts and raids are its own, with a few of them.)
+        for team in every_team().iter().step_by(4) {
+            setups.push((format!("{} on {map}, bot v5", team.0), itself(team, ["v5", "v5"], map, 1)));
+        }
     }
     assert!(setups.len() >= 24);
     let unlike: Vec<String> = each(&setups, |s| beside_its_image(s, 120).unwrap()).into_iter().filter_map(|(name, found)| found.map(|d| format!("{name}: {d}"))).collect();

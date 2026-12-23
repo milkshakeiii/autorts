@@ -1,4 +1,5 @@
-//! Shadows are casts of the current sprite silhouette, cached in the client on first draw.
+//! Cache each pose's shadow on first draw. A supplied cast takes priority over the
+//! estimate from the sprite silhouette and its optional ground contact line.
 //! The light matches art-tests/terrain/rules/algo.py (35 degrees, elevation 50 degrees).
 //! One pixel of height casts (cos(35), sin(35)) / tan(50) across the ground. On screen
 //! there's one more pixel down from the raised point to the ground beneath it.
@@ -18,7 +19,7 @@ use autorts_sim::terrain;
 
 use crate::palette::{self, Index, Palette};
 use crate::present::{FB_W, Framebuffer};
-use crate::sprites::{Frame, SpriteSet, UnitSprites, body_fade};
+use crate::sprites::{ContactLine, Frame, SpriteSet, UnitSprites, body_fade};
 use crate::view::{Camera, VIEW_H, VIEW_W};
 
 const DX: f32 = 0.6873502;
@@ -113,15 +114,23 @@ impl Shadows {
             let x = pose.at.0.round() as i32;
             let y = pose.at.1.round() as i32;
             // Cull before building a mask, allowing the cast to enter from outside the view.
-            let reach = f.w as i32 + f.h as i32 + 2 * (f.ay.abs() as i32 + RISE + pose.jump_height.unwrap_or(0));
+            let cast = set.casts.get(&(f.x, f.y));
+            let bounds = cast.unwrap_or(f);
+            let reach = (bounds.w + bounds.h) as i32 + bounds.ax.abs() as i32
+                + 2 * (bounds.ay.abs() as i32 + RISE + pose.jump_height.unwrap_or(0));
             if x + reach < cam.x || x - reach >= cam.x + VIEW_W || y + reach < cam.y || y - reach >= cam.y + VIEW_H {
                 continue;
             }
             let ground = self.ground.get_or_init(|| Ground::new(map, self.on_art));
-            let mask = masks.entry((f.x, f.y, pose.motion)).or_insert_with(|| Mask::cast(set, &pose));
+            let mask = masks.entry((f.x, f.y, pose.motion)).or_insert_with(|| {
+                match cast {
+                    Some(field) => Mask::from_atlas(set, field),
+                    None => Mask::cast(set, &pose),
+                }
+            });
             let height = pose.jump_height.unwrap_or_else(|| ground.height(x, y, pose.motion == Motion::Flying));
             let left = (pose.at.0 - f.ax).round() as i32;
-            let at = (left, y + mask.top);
+            let at = (cast.map_or(left, |field| x - field.ax as i32), y + mask.top);
             if let Some(keep) = pose.ticks_left.and_then(body_fade) {
                 // Use the body's grid even where the shadow bends along a ramp. A hole
                 // in the dissolving sprite should reveal the ground through both layers.
@@ -257,7 +266,30 @@ fn loose_contacts(
     contacts
 }
 
+impl ContactLine {
+    fn setback(&self, f: &Frame, col: usize) -> f32 {
+        let x = if self.from_right {
+            (f.ax + f.feet.x1) - col as f32
+        } else {
+            col as f32 - (f.ax + f.feet.x0)
+        };
+        // Extend the endpoints horizontally beyond the supplied profile.
+        let i = self.points.partition_point(|&(dx, _)| dx < x);
+        if i == 0 || i == self.points.len() {
+            return self.points[i.saturating_sub(1)].1;
+        }
+        let (l, a) = self.points[i - 1];
+        let (r, b) = self.points[i];
+        a + (x - l) * (b - a) / (r - l)
+    }
+}
+
 impl Mask {
+    fn from_atlas(set: &SpriteSet, field: &Frame) -> Self {
+        let z = (0..field.h).flat_map(|y| (0..field.w).map(move |x| set.pixel(field, x, y))).collect();
+        Self { top: -(field.ay as i32), w: field.w as i32, h: field.h as i32, z }
+    }
+
     fn cast(set: &SpriteSet, p: &Pose) -> Self {
         Self::of(set, &p.sprite.stand[p.facing], p.sprite.radius(false) as f32, Some(p))
     }
@@ -277,16 +309,9 @@ impl Mask {
         let falls_back = death.last().is_some_and(|last| bottom(stand) - bottom(last) >= 0.5 * radius);
         let base = bottom(if falls_back { f } else { stand }) - 1.0;
 
-        // In the buggy's rear diagonals the near tyre sets the feet band.
-        // Measure from the rear end of the band, since sparks can extend its front.
-        let near_tyre = match pose {
-            Some(p) if motion == Motion::Ground && p.sprite.name == "robot2_buggy" => match p.facing {
-                3 => Some(f.ax + f.feet.x0 + 0.5 * radius),
-                5 => Some(f.ax + f.feet.x1 - 0.5 * radius),
-                _ => None,
-            },
-            _ => None,
-        };
+        // An optional profile follows the moving feet band. Loose parts have their own contacts.
+        let profile = pose.filter(|_| motion == Motion::Ground).and_then(|p| p.sprite.contacts[p.facing].as_ref());
+        let setback = profile.map(|line| (0..f.w).map(|x| line.setback(f, x)).collect::<Vec<_>>());
 
         let center = |f: &Frame| f.ay - f.h as f32 * 0.5;
         let flight: &[Frame] = pose.map_or(&[][..], |p| &p.sprite.fly[p.facing]);
@@ -317,17 +342,8 @@ impl Mask {
                 if d[i] == 0 {
                     continue;
                 }
-                // Detached wheels keep their own contact as they bounce and settle.
-                let (base, radius) = if let Some(&Some(contact)) = contacts.get(i) {
-                    contact
-                } else if let Some(tyre) = near_tyre {
-                    // Beyond the tread, the ground recedes along the axle and chassis.
-                    let outside = (col as f32 - tyre).abs() - 0.25 * radius;
-                    let setback = (outside * 2.0 / 3.0).clamp(0.0, 0.5 * radius);
-                    (base - setback, radius)
-                } else {
-                    (base, radius)
-                };
+                let (base, radius) = contacts.get(i).copied().flatten()
+                    .unwrap_or_else(|| (base - setback.as_ref().map_or(0.0, |s| s[col]), radius));
                 // Give thick parts of the body depth. Let the bottom contour meet
                 // the ground near the feet, even when a leg is further back.
                 let h = (base - y).max(0.0);
@@ -669,6 +685,57 @@ mod tests {
         // Flight crosses a cliff smoothly, even though the ground changes abruptly.
         for x in 1..128 {
             assert!((g.height(x, 4, true) - g.height(x - 1, 4, true)).abs() <= 1);
+        }
+    }
+
+    #[test]
+    fn supplied_cast_has_its_own_anchor_and_preserves_heights() {
+        let mut png = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut png, 20, 1);
+            enc.set_color(png::ColorType::Indexed);
+            enc.set_palette(vec![0; 256 * 3]);
+            let mut pixels = [160; 20];
+            pixels[16..].copy_from_slice(&[0, 1, 72, 255]);
+            enc.write_header().unwrap().write_image_data(&pixels).unwrap();
+        }
+        let mut text = String::from("unit example 20 1\ncontact example NE left -1 4 1 0 5 2\n");
+        for (i, &facing) in crate::sprites::FACINGS.iter().enumerate() {
+            let cast = if facing == "NE" { " cast 16 0 4 1 -5 3" } else { "" };
+            text.push_str(&format!("stride example {facing} 1\n"));
+            text.push_str(&format!("frame example {facing} stand 0 {i} 0 1 1 0 0 0 0 0 0{cast}\n"));
+            text.push_str(&format!("frame example {facing} walk 0 {} 0 1 1 0 0 0 0 0 0\n", i + 8));
+        }
+        let set = SpriteSet::parse(&text, &png).unwrap();
+        let sprite = &set.units[0];
+        let frame = &sprite.stand[3];
+        let profile = sprite.contacts[3].as_ref().unwrap();
+        assert_eq!(profile.setback(frame, 0), 2.0);
+        assert_eq!(profile.setback(frame, 3), 1.0);
+        assert_eq!(profile.setback(frame, 6), 2.0);
+        assert_eq!(set.casts.len(), 1);
+        let counts = set.counts();
+        assert_eq!((counts[160], counts[255]), (16, 0));
+        let shadows = Shadows::default();
+        let map = Map::parse("...\n...\n...").unwrap();
+        let pose = Pose {
+            sprite, facing: 3, frame, at: (40., 40.), motion: Motion::Ground,
+            jump_height: None, ticks_left: None,
+        };
+        let mut fb = Framebuffer::new();
+        fb.px.fill(palette::LOW);
+        shadows.draw(&mut fb, &set, &map, Camera { x: 0, y: 0 }, std::iter::once(pose));
+        assert_eq!(shadows.masks.borrow()[&(3, 0, Motion::Ground)].z, [0, 1, 72, 255]);
+        assert_eq!(fb.get(45, 37), palette::LOW);
+        for x in 46..=48 {
+            assert_eq!(fb.get(x, 37), SHADE[palette::LOW as usize]);
+        }
+        assert_eq!(fb.get(40, 40), palette::LOW);
+        for invalid in ["cast 18 0 4 1 -5 3", "cast 16 0 0 1 -5 3", "cast 16 0 4 1 -5"] {
+            assert!(SpriteSet::parse(&text.replace("cast 16 0 4 1 -5 3", invalid), &png).is_err());
+        }
+        for invalid in ["left 2 1 1 0", "left 0 0 1 -1", "left NaN 1 2 0", "top 1 0 2 1"] {
+            assert!(SpriteSet::parse(&text.replace("left -1 4 1 0 5 2", invalid), &png).is_err());
         }
     }
 

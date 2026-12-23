@@ -98,6 +98,58 @@ An atlas without glow pixels can use those 12 slots for unmarked colours instead
     including team glow levels 4–9. Index 0 keeps the source colour. The exporter fits masked effects to the
     existing palette and appends them after the other frames.
 
+## Optional shadows
+
+By default the client estimates a shadow from each frame. A unit can supply a ground
+contact line or an exact cast in its TOML. Both use the existing terrain projection,
+including ramps, cliffs and the death fade. They have no effect on the simulation.
+
+### Ground contacts
+
+The buggy's rear wheels follow a sloping axle. Its manifest describes the ground
+under the vehicle in pixels, measured from the left edge of the moving feet band.
+
+```toml
+[shadow.contacts]
+NE = [[-13, 13], [6.5, 0], [19.5, 0], [39, 13]]
+```
+
+Each pair gives the horizontal distance inward and the nonnegative setback above
+the usual ground line. Supply at least two pairs in increasing horizontal order.
+The client interpolates between points and extends the end values. The zero segment
+keeps the near tread grounded. With `mirror_west`, the exporter measures the mirrored
+view from the right edge. Detached pieces that settle have their own contact lines.
+
+### Generated casts
+
+For art generated from a 3D pose, a grayscale PNG can supply the level-ground shadow
+for selected animations and facings. For example, a sheet covering three views could use
+
+```toml
+[shadow]
+sheet = "example.shadow.png"
+cell = [128, 96]
+point = [64, 48]
+
+[shadow.rows]
+stand = { NE = 0, N = 1, NW = 2 }
+walk  = { NE = 3, N = 4, NW = 5 }
+melee = { NE = 6, N = 7, NW = 8 }
+```
+
+Use 8-bit grayscale, zero-based rows and the animation's frame order. The point
+locates the unit's ground anchor in each shadow cell independently of the art crop.
+Project each point at height `h` pixels by adding `(0.6873502 * h, 1.4812878 * h)`
+to its screen position, matching the fixed sun in `shadows.rs`. Each covered pixel
+stores the greatest casting height in half pixels, rounded and clamped to 1–255.
+Zero is uncovered. Regenerate the sheet if the lighting direction changes.
+
+Specify each facing explicitly, including mirrored ones, since the sun stays put.
+A supplied row overrides estimation and contacts. An empty cell in that row casts
+no shadow. Omitted rows retain the usual behaviour. The exporter packs the cropped
+height bytes at the end of the atlas, outside the colour ramps. The client reads
+them only for shadow projection.
+
 ## The manifest
 
 A TOML file, like the game's data in `data/`.

@@ -121,6 +121,12 @@ const BANK_COUNTS: u64 = 1000;
 const LEAST_SPENT: f64 = 1000.0;
 /// How soon what's in the bank ought to be spent, in choosing what to make next.
 const SOON_SECONDS: u32 = 45;
+/// How much of an army there has to be before it has units that can't fight by themselves: half
+/// the smallest that mixes are tried at. (A healer's a lot for a few soldiers to go without, and
+/// so are the workers on energy for it. Of the old teams, the four that have healers and casters
+/// lost all of 24 matches to bot v5 as it was before it chose by trying mixes, and with this won
+/// 21 of 40, 2026-12-23. On the cards everything can fight.)
+const HELPS_FROM: u32 = 600;
 /// The least the enemy's army is taken to be, or to become.
 const LEAST_ARMY: u32 = 300;
 
@@ -1406,6 +1412,7 @@ impl Builder {
         let young = composer.search.as_ref().map_or(0, |s| s.known()) < YOUNG;
         composer.means = crate::planner::Means {
             army,
+            small: mine < HELPS_FROM,
             later: (bank as f64 + income * crate::planner::PAYS_IN_TICKS).max(LEAST_SPENT) as u32,
             places,
             up,

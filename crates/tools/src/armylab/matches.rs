@@ -617,7 +617,7 @@ pub fn along(a: &Args) -> String {
             let used = l.idle.get(2).map_or(0.0, |x| x.1);
             c.enemy_worth = reckoned;
             c.by_supply = if used >= 75.0 { 100 } else if used >= 50.0 { 67 } else if used >= 25.0 { 33 } else { 0 };
-            c.means = Means { army: army.clone(), later: ((spends * 180.0) as u32).max(3000), seen: seen as f64 / reckoned as f64, past: was.iter().map(|(&k, &w)| (k, w)).collect(), ..Means::default() };
+            c.means = Means { army: army.clone(), small: mine < 600, later: ((spends * 180.0) as u32).max(1000), seen: seen as f64 / reckoned as f64, past: was.iter().map(|(&k, &w)| (k, w)).collect(), ..Means::default() };
             let mut theirs: Vec<(usize, i64)> = known.iter().map(|&(k, w)| (k, w as i64)).collect();
             theirs.sort_by_key(|&(k, w)| (std::cmp::Reverse(w), k));
             let mut plan = None;

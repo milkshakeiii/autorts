@@ -708,6 +708,8 @@ pub struct Composer {
 pub struct Means {
     /// Its army, by what each kind of it is worth.
     pub army: Vec<(usize, u32)>,
+    /// It's too small yet for units that can't fight by themselves.
+    pub small: bool,
     /// What it will have to spend for as long as a building should have paid for itself in.
     pub later: u32,
     /// How much of the enemy's army what's known of it can be, from 0 to 1; and what it's been
@@ -727,7 +729,7 @@ pub struct Means {
 
 impl Default for Means {
     fn default() -> Means {
-        Means { army: Vec::new(), later: 0, seen: 1.0, past: Vec::new(), places: Vec::new(), up: Vec::new(), soon: 0.0, trials: 1 }
+        Means { army: Vec::new(), small: false, later: 0, seen: 1.0, past: Vec::new(), places: Vec::new(), up: Vec::new(), soon: 0.0, trials: 1 }
     }
 }
 
@@ -785,7 +787,7 @@ impl Composer {
         }
         let mine = g.player(self.me).faction;
         let enemy = mixes::whole_by(&enemy, |k| (g.units[k].faction == mine, k));
-        let can: Vec<bool> = self.candidates.iter().map(|c| self.among.as_ref().is_none_or(|a| a.contains(&c.kind))).collect();
+        let can: Vec<bool> = self.candidates.iter().map(|c| self.among.as_ref().is_none_or(|a| a.contains(&c.kind)) && (!self.means.small || crate::intel::fights(g, c.kind))).collect();
         // (What a person makes where nothing's been handed over goes on being made as it has been.)
         let there = |k: usize| self.means.army.iter().filter(|a| a.0 == k).map(|a| a.1 as f64).sum::<f64>();
         let others: Vec<f64> = self.candidates.iter().zip(&can).map(|(c, can)| if *can { 0.0 } else { there(c.kind) }).collect();

@@ -145,12 +145,6 @@ impl Tactics {
     /// The scouts, the watchers and what detects, once a second, before anybody else is given
     /// a job.
     pub(super) fn run_scouts(&mut self, g: &mut Game, intel: &Intel, tick: u64) {
-        if !self.alt {
-            self.watch(g, intel, tick);
-            let now: Vec<u32> = self.scouts.keys().copied().collect();
-            self.keep_on(g, intel, Job::Scout, &now);
-            return;
-        }
         self.mark_seen(g, intel, tick);
         self.count_the_lost(g, tick);
         self.see_whats_coming(g, intel, tick);
@@ -522,9 +516,12 @@ impl Tactics {
                 self.walk_to(g, intel, who, &[id], l.from, None);
                 order_to(g, (self.level, self.home), &[id], first, false);
                 e.look = Some(l);
-            } else if let Some(door) = self.door(g, intel, kind) {
+            } else if let Some(door) = self.door(g, intel, kind)
+                && !self.jobs.on(Job::Scout).iter().filter(|o| **o != id).filter_map(|o| g.world.unit(*o)).any(|o| (o.pos.dist(door), intel.frame.key(o.pos)) < (pos.dist(door), intel.frame.key(pos)))
+            {
                 // Nothing's gone stale: it watches the enemy's way out, where an army setting
-                // off is seen, and so is what's made.
+                // off is seen, and so is what's made. (One of them does. The other stays where
+                // it is.)
                 self.stand_at(g, intel, who, door);
             }
         }
@@ -957,7 +954,6 @@ mod tests {
         let tick = g.world.tick;
         for b in bots.iter_mut() {
             let t = b.tactics.as_mut().unwrap();
-            t.alt = true;
             t.tidy_jobs(g);
             t.sort_parties(g, &b.intel, tick);
             t.run_scouts(g, &b.intel, tick);
@@ -1092,7 +1088,6 @@ mod tests {
             g.see_now();
             b.intel.update(&g);
             let t = b.tactics.as_mut().unwrap();
-            t.alt = true;
             t.put_on(&g, &b.intel, Job::Scout, &[id]);
             t.scouts.insert(id, (0, 0));
             t.mark_seen(&g, &b.intel, 0);
@@ -1140,7 +1135,6 @@ mod tests {
             let b = &mut bots[0];
             b.intel.hiders_possible = true;
             let t = b.tactics.as_mut().unwrap();
-            t.alt = true;
             (t.mode, t.objective) = (Mode::Attack, to);
             t.army = army.iter().copied().collect();
             t.tidy_jobs(&g);

@@ -204,7 +204,6 @@ impl Tactics {
             if let Some((job @ (Job::Scout | Job::Watch), _)) = self.jobs.who.remove(id) {
                 self.scouts.remove(id);
                 self.own_scouts.remove(id);
-                self.eyes.remove(id);
                 self.lookout.forget(*id);
                 self.end_walk((job, *id));
             }

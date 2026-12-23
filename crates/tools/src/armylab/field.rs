@@ -47,7 +47,7 @@ pub const BOOSTS: [(&str, &str); 18] = [
 ];
 
 /// Makes something too strong (nothing, for ""), and says which units it's about: `n` picks them.
-fn boost(f: &mut Faction, what: &str, n: usize) -> Vec<String> {
+pub(crate) fn boost(f: &mut Faction, what: &str, n: usize) -> Vec<String> {
     if what.is_empty() {
         return Vec::new();
     }

@@ -202,12 +202,14 @@ fn a_players_side_scouts_as_a_bots_does() {
         let working = g.world.units.iter().filter(|u| u.owner == 1 && matches!(g.tasks.get(&u.id), Some(autorts_sim::game::Task::Gather { .. }))).count();
         (workers, working, most, first, found)
     };
-    let (workers, working, most, first, found) = run("tactics4");
-    let (at, is_worker) = first.expect("a scout goes out");
-    assert!(is_worker && (40..=60).contains(&at), "a worker, in the first minute: {first:?}");
-    assert_eq!(most, 1, "one at a time");
-    assert_eq!(working, workers - 1, "the rest work on");
-    assert!(found.is_some_and(|s| s < 150), "it finds the enemy's base: {found:?}");
+    for bot in ["tactics5", "tactics4"] {
+        let (workers, working, most, first, found) = run(bot);
+        let (at, is_worker) = first.expect("a scout goes out");
+        assert!(is_worker && (40..=60).contains(&at), "{bot}: a worker, in the first minute: {first:?}");
+        assert_eq!(most, 1, "{bot}: one at a time");
+        assert_eq!(working, workers - 1, "{bot}: the rest work on");
+        assert!(found.is_some_and(|s| s < 150), "{bot}: it finds the enemy's base: {found:?}");
+    }
     let (workers, working, most, first, found) = run("tactics3");
     assert_eq!((most, first, found), (0, None, None), "bot v3's layer leaves a player's workers alone");
     assert_eq!(working, workers);
@@ -222,47 +224,49 @@ fn a_scouting_worker_given_a_job_goes_back_to_work() {
     use autorts_sim::game::Task;
     use autorts_sim::data::Resource;
 
-    let (mut g, mut bots) = setup("factions=terran,zerg bots=tactics4,idle seed=3").start().unwrap();
-    let mut scout = None;
-    for _ in 0..70 * 24 {
-        crate::matches::step(&mut g, &mut bots);
-        let tactics = bots[0].tactics.as_ref().unwrap();
-        if let Some(u) = g.world.units.iter().find(|u| tactics.is_scout(u.id)) {
-            scout = Some(u.id);
-            break;
+    for bot in ["tactics5", "tactics4"] {
+        let (mut g, mut bots) = setup(&format!("factions=terran,zerg bots={bot},idle seed=3")).start().unwrap();
+        let mut scout = None;
+        for _ in 0..70 * 24 {
+            crate::matches::step(&mut g, &mut bots);
+            let tactics = bots[0].tactics.as_ref().unwrap();
+            if let Some(u) = g.world.units.iter().find(|u| tactics.is_scout(u.id)) {
+                scout = Some(u.id);
+                break;
+            }
         }
-    }
-    let scout = scout.expect("a worker goes to scout in the first minute");
-    // Well on its way.
-    for _ in 0..10 * 24 {
-        crate::matches::step(&mut g, &mut bots);
-    }
-    assert!(bots[0].tactics.as_ref().unwrap().is_scout(scout));
-    assert!(!g.tasks.contains_key(&scout), "it's off its work");
-    let order = crate::replay::Command::Job { workers: vec![scout], resource: Resource::Matter };
-    assert_eq!(order.apply(&mut g, &mut bots, 1), Ok(()));
-    let (mut gathering, mut others) = (0, 0);
-    for t in 0..80 * 24 {
-        crate::matches::step(&mut g, &mut bots);
-        let tactics = bots[0].tactics.as_ref().unwrap();
-        assert!(t < 24 || !tactics.is_scout(scout), "the layer has let it go, {} s after the order", t / 24);
-        assert!(t < 24 || g.tasks.contains_key(&scout), "and it keeps its work, {} s after the order", t / 24);
-        if t >= 40 * 24 && matches!(g.tasks.get(&scout), Some(Task::Gather { .. })) {
-            gathering += 1;
+        let scout = scout.expect("a worker goes to scout in the first minute");
+        // Well on its way.
+        for _ in 0..10 * 24 {
+            crate::matches::step(&mut g, &mut bots);
         }
-        if t >= 24 {
-            others = others.max(tactics.scout_count());
+        assert!(bots[0].tactics.as_ref().unwrap().is_scout(scout));
+        assert!(!g.tasks.contains_key(&scout), "it's off its work");
+        let order = crate::replay::Command::Job { workers: vec![scout], resource: Resource::Matter };
+        assert_eq!(order.apply(&mut g, &mut bots, 1), Ok(()));
+        let (mut gathering, mut others) = (0, 0);
+        for t in 0..80 * 24 {
+            crate::matches::step(&mut g, &mut bots);
+            let tactics = bots[0].tactics.as_ref().unwrap();
+            assert!(t < 24 || !tactics.is_scout(scout), "the layer has let it go, {} s after the order", t / 24);
+            assert!(t < 24 || g.tasks.contains_key(&scout), "and it keeps its work, {} s after the order", t / 24);
+            if t >= 40 * 24 && matches!(g.tasks.get(&scout), Some(Task::Gather { .. })) {
+                gathering += 1;
+            }
+            if t >= 24 {
+                others = others.max(tactics.scout_count());
+            }
         }
+        assert!(gathering > 30 * 24, "it's gathering again: {gathering} ticks of the last {}", 40 * 24);
+        assert_eq!(others, 0, "nobody else is sent for a minute and a half");
+        // But the layer scouts on: another goes in the end.
+        let mut again = false;
+        for _ in 0..60 * 24 {
+            crate::matches::step(&mut g, &mut bots);
+            again |= bots[0].tactics.as_ref().unwrap().scout_count() > 0;
+        }
+        assert!(again, "another scout goes out later");
     }
-    assert!(gathering > 30 * 24, "it's gathering again: {gathering} ticks of the last {}", 40 * 24);
-    assert_eq!(others, 0, "nobody else is sent for a minute and a half");
-    // But the layer scouts on: another goes in the end.
-    let mut again = false;
-    for _ in 0..60 * 24 {
-        crate::matches::step(&mut g, &mut bots);
-        again |= bots[0].tactics.as_ref().unwrap().scout_count() > 0;
-    }
-    assert!(again, "another scout goes out later");
 }
 
 /// A unit made a scout by hand goes to the enemy's base, runs its lap, and comes
@@ -857,7 +861,7 @@ fn helper_threads_change_nothing_but_the_waiting() {
     let (mine, theirs) = (side(&g, &[("marine", 12), ("firebat", 3), ("medic", 2)], (20, 20), &[]), side(&g, &[("zergling", 34)], (34, 20), &[]));
     try_fights_at(4);
     let on_the_spot = predict(&g, 1, &mine, &theirs, 25, true);
-    assert_eq!(ask(Trial::new(&g, 1, &mine, &theirs, 25, true, false)).take(), on_the_spot);
+    assert_eq!(ask("", Trial::new(&g, 1, &mine, &theirs, 25, true, false)).take(), on_the_spot);
     // (And bot v5x, which tries mixes for its army all through.)
     let lines = ["factions=terran,zerg bots=v4,v4 seed=41 minutes=6", "factions=terran,zerg bots=v5x,v5x seed=42 minutes=8"];
     let alone = lines.map(|line| setup(line).play().unwrap());
@@ -865,10 +869,133 @@ fn helper_threads_change_nothing_but_the_waiting() {
     use_helpers(2);
     let (before, ..) = waits();
     try_fights_at(4);
-    assert_eq!(ask(Trial::new(&g, 1, &mine, &theirs, 25, true, false)).take(), on_the_spot);
+    assert_eq!(ask("", Trial::new(&g, 1, &mine, &theirs, 25, true, false)).take(), on_the_spot);
     assert_eq!(lines.map(|line| setup(line).play().unwrap()), alone);
     let (after, ..) = waits();
     assert!(after > before + 20, "only {} fights went to the helper threads", after - before);
+}
+
+/// The same with bot v5 and big armies, whose fights are cut down to be tried: a minute with
+/// 130 units a side is the same with no helper threads, with two, and with four, whether or not
+/// their answers are ready in time (flat out, as it's played here, most of them aren't).
+#[test]
+fn big_armies_of_bot_v5_fight_the_same_with_any_number_of_helpers() {
+    use crate::fight::{use_helpers, waits};
+    use autorts_sim::terrain::{Pos, TILE};
+
+    let play = || {
+        let (mut g, mut bots) = setup("factions=terran,zerg bots=v5,v5 seed=41 minutes=6").start().unwrap();
+        let homes = [1u8, 2].map(|p| g.building_center(g.buildings.iter().find(|b| b.owner == p).unwrap()));
+        for (p, kinds) in [(1u8, [("marine", 90), ("siege_tank", 12), ("medic", 28)]), (2, [("zergling", 80), ("hydralisk", 40), ("ultralisk", 10)])] {
+            let (home, other) = (homes[p as usize - 1], homes[2 - p as usize]);
+            let mut i = 0;
+            for (id, n) in kinds {
+                for _ in 0..n {
+                    // (In rows a third of the way to the other's base.)
+                    let at = Pos::new(home.x + (other.x - home.x) / 3 + (i % 13 - 6) * TILE, home.y + (other.y - home.y) / 3 + (i / 13 - 5) * TILE);
+                    g.spawn_unit(p, kind(&g, id), at);
+                    i += 1;
+                }
+            }
+        }
+        while g.world.tick < 60 * 24 {
+            bots.iter_mut().for_each(|b| b.act(&mut g));
+            g.step();
+        }
+        (crate::matches::outcome(&g, None).hash, g.world.units.len())
+    };
+    let (alone, left) = play();
+    assert!(left < 250, "{left} units: there has to have been a fight");
+    for threads in [2, 4] {
+        use_helpers(threads);
+        let (before, ..) = waits();
+        assert_eq!(play(), (alone, left), "with {threads} helpers");
+        assert!(waits().0 > before + 50);
+    }
+}
+
+/// From bot v5's, a big fight is tried with a fair share of each side: the same share of every
+/// kind near enough, of the hurt as of the healthy, worth the same share of what each side was;
+/// what comes of it is reckoned up again; and it's the same units from both ends of a map, so
+/// that the two bots of a match are told the same. A small fight has everyone in it.
+#[test]
+fn a_big_fight_is_tried_with_a_fair_share_of_each_side() {
+    use crate::fight::{Side, SimUnit, Trial, try_fights_at};
+    use crate::planner::worth;
+    use autorts_sim::game::Game;
+    use autorts_sim::rng::Rng;
+    use autorts_sim::terrain::{Pos, TILE};
+
+    let g = Game::on_demo_map(&[0, 1]);
+    let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
+    let image = |s: &Side| Side { units: s.units.iter().map(|u| SimUnit { pos: Pos::new(w - u.pos.x, h - u.pos.y), ..*u }).collect(), buildings: Vec::new() };
+    let count = |s: &Side, k: usize| s.units.iter().filter(|u| u.kind == k).count() as i64;
+    let value = |s: &Side| s.units.iter().map(|u| worth(&g, u.kind) as i64).sum::<i64>();
+    let health = |s: &Side| s.units.iter().map(|u| u.hp * 100 / g.max_hp(u.kind)).sum::<i64>() / s.units.len() as i64;
+    let mut rng = Rng::new(5);
+    for (army, enemy) in [(vec![("marine", 70), ("siege_tank", 9), ("medic", 17)], vec![("zergling", 120), ("hydralisk", 31), ("ultralisk", 3)]), (vec![("marine", 41), ("goliath", 7)], vec![("zergling", 60), ("hydralisk", 1)])] {
+        let mut side = |units: &[(&str, i32)], at: (i32, i32)| {
+            let mut units = side(&g, units, at, &[]);
+            units.units.iter_mut().for_each(|u| u.hp = u.hp * (20 + rng.below(81) as i64) / 100);
+            units
+        };
+        let (mine, theirs) = (side(&army, (20, 20)), side(&enemy, (33, 24)));
+        let all = (mine.units.len() + theirs.units.len()) as i64;
+        try_fights_at(4);
+        assert_eq!(Trial::new(&g, 1, &mine, &theirs, 20, true, false).unwrap().units() as i64, all);
+        try_fights_at(5);
+        let cut = Trial::new(&g, 1, &mine, &theirs, 20, true, false).unwrap();
+        assert!((cut.units() as i64 - 90).abs() <= 3, "{} of {all}", cut.units());
+        for (whole, part) in [&mine, &theirs].into_iter().zip(cut.sides()) {
+            let mut kinds: Vec<usize> = whole.units.iter().map(|u| u.kind).collect();
+            kinds.dedup();
+            for k in kinds {
+                // (A dear one over or under is made up for in several cheap ones.)
+                let (was, is) = (count(whole, k) * 90, count(part, k) * all);
+                let dearest = whole.units.iter().map(|u| worth(&g, u.kind)).max().unwrap() as i64;
+                assert!((was - is).abs() <= all * (1 + dearest / worth(&g, k) as i64), "{} of {}", count(part, k), count(whole, k));
+            }
+            assert!((value(whole) * 90 - value(part) * all).abs() <= 60 * all, "worth {} of {}", value(part), value(whole));
+            assert!((health(whole) - health(part)).abs() <= 6, "{}% healthy, and {}%", health(whole), health(part));
+        }
+        // From the other end of the map: the same units in the same places, turned the way
+        // they're tried.
+        let other = Trial::new(&g, 2, &image(&mine), &image(&theirs), 20, true, false).unwrap();
+        for (a, b) in cut.sides().into_iter().zip(other.sides()) {
+            assert_eq!(a.units.iter().map(|u| (u.kind, u.pos, u.hp)).collect::<Vec<_>>(), b.units.iter().map(|u| (u.kind, u.pos, u.hp)).collect::<Vec<_>>());
+        }
+        let brought = mine.units.iter().map(|u| worth(&g, u.kind) as i64 * u.hp / g.max_hp(u.kind)).sum::<i64>();
+        let (here, there) = (cut.run(), other.run());
+        assert_eq!(here, there);
+        assert!((here.mine as i64 - brought).abs() * 10 <= brought, "{} brought, of {brought}", here.mine);
+        // And a small one as it is.
+        let few = Side { units: mine.units[..20].to_vec(), buildings: Vec::new() };
+        assert_eq!(Trial::new(&g, 1, &few, &few, 20, true, false).unwrap().units(), 40);
+    }
+    try_fights_at(0);
+}
+
+/// However big the other side, a share of what there's little of is never none of it: two hundred
+/// against one tower, or against one straggler, is still a fight, and a won one. (With the
+/// tower rounded away there was no fight to try, which counts as one not worth it: an army of
+/// more than 180 would have turned back from the last tower of a base.)
+#[test]
+fn a_lone_tower_is_still_there_in_a_fight_tried_smaller() {
+    use crate::fight::{Trial, predict, try_fights_at};
+    use autorts_sim::game::Game;
+
+    let g = Game::on_demo_map(&[0, 1]);
+    try_fights_at(5);
+    for (units, towers) in [(&[][..], &[("sunken_colony", 1)][..]), (&[("zergling", 1)][..], &[][..]), (&[("zergling", 1), ("hydralisk", 1)][..], &[("spore_colony", 1)][..])] {
+        let (many, few) = (side(&g, &[("marine", 200)], (20, 12), &[]), side(&g, units, (34, 20), towers));
+        let trial = Trial::new(&g, 1, &many, &few, 25, true, false).expect("a fight to try");
+        assert!(trial.units() <= 91);
+        let p = trial.run();
+        assert!(p.theirs > 0 && p.wins(), "{units:?} and {towers:?}: {p:?}");
+        // And from the other side it's as plain a loss.
+        assert!(few.units.is_empty() || !predict(&g, 2, &few, &many, 25, true).worth_it(50));
+    }
+    try_fights_at(0);
 }
 
 /// The trials for choosing an army, asked about ahead of time, choose the same
@@ -2541,7 +2668,7 @@ fn the_quick_way_out_says_what_the_whole_map_says() {
     use crate::build::Ways;
     use autorts_sim::game::MAPS;
     use autorts_sim::rng::Rng;
-    let (mut yes, mut no) = (0, 0);
+    let (mut yes, mut no, mut round_it) = (0, 0, 0);
     for (name, ..) in MAPS {
         let (g, ..) = begun(name, None);
         let mut rng = Rng::new(7);
@@ -2569,10 +2696,21 @@ fn the_quick_way_out_says_what_the_whole_map_says() {
                 assert_eq!(Ways::joined(layer, goal, &from, shut), all, "{name}: from {from:?} to {goal:?} with {shut:?} shut");
                 yes += all as u32;
                 no += !all as u32;
+                // A building with a way round it parts nobody: whoever could walk somewhere
+                // without it still can.
+                let at = pick(open.len());
+                let block = (at.0 - 1, at.1 - 1, at.0 + 3 + round % 3, at.1 + 3);
+                let both: Vec<_> = shut.iter().copied().chain([block]).collect();
+                if !Ways::closed(layer, goal.0, goal.1, &both) && Ways::goes_round(layer, block, shut) {
+                    round_it += 1;
+                    let with = Ways::flood(layer, goal, &both);
+                    assert!((0..layer.w * layer.h).all(|i| with[i as usize] == (whole[i as usize] && !Ways::closed(layer, i % layer.w, i / layer.w, &both))), "{name}: {block:?} beside {shut:?}, to {goal:?}");
+                }
             }
         }
     }
     assert!(yes > 100 && no > 30, "{yes} joined and {no} not: both have to come up");
+    assert!(round_it > 100, "{round_it} had a way round");
 }
 
 /// Healers stand behind the army alike from both ends of a map, and a place

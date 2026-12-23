@@ -15,9 +15,6 @@
 //! than one is worked out in a tick (`Tactics::find_a_way`), however many are wanted: each waits
 //! its turn.
 
-// (Nobody walks by one yet: they're for the raids and the scouts.)
-#![allow(dead_code)]
-
 use super::*;
 
 /// The most that danger adds to a tile, in the field's tenths of a tile: thirty tiles' walk.
@@ -29,6 +26,11 @@ const A_TOWER: u32 = 80;
 const A_BUILDING: u32 = 6;
 /// An enemy out of sight counts where it was last seen for so long, in seconds.
 const REMEMBERED: u64 = 30;
+/// A scout goes by where they were for longer: an army that's waiting somewhere waits there for
+/// minutes, and nobody's looked since. And it keeps clear of where another died
+/// (`eyes::Lookout::graves`), as of so many fighters.
+const REMEMBERED_BY_SCOUTS: u64 = 75;
+const A_GRAVE: u32 = 2 * A_FIGHTER;
 /// Danger isn't counted this near the place a walk leaves out (`Tactics::walk_to`), in tiles.
 const QUIET: i64 = 7;
 /// How long a stretch is, in tiles, and how near its end the next one's begun.
@@ -37,6 +39,10 @@ const NEXT_AT: i64 = 5;
 /// How long a way will do, in seconds: with none of the enemy's fighters about, and with some.
 const GOOD_FOR: u64 = 8;
 const GOOD_FOR_NEAR: u64 = 2;
+/// And a raid's with some in sight that could be on it soon, in ticks, and how near that is, in
+/// tiles. (A raid's led four times a second then. Seconds late, they ran into whoever they met.)
+const GOOD_FOR_CLOSE: u64 = 12;
+const CLOSE: i64 = 13;
 
 /// A careful way to one place.
 #[derive(Clone, Debug)]
@@ -92,13 +98,27 @@ impl Way {
     /// tile; and the cheapest way to `goal` from everywhere with that in it.
     ///
     /// An enemy's reach is its range and three tiles, or six if it could catch whoever's
-    /// walking. A tower's is its range and two tiles.
+    /// walking. A tower's is its range and two tiles. (Range is from edge to edge, and a wide
+    /// flyer's a tile across each way.)
     pub(super) fn careful(g: &Game, intel: &Intel, kind: usize, slowest: i64, goal: Pos, quiet: Option<Pos>) -> Way {
+        Way::wary(g, intel, kind, slowest, goal, quiet, REMEMBERED, &[])
+    }
+
+    /// The same for a scout, which has a longer memory and `graves` to keep clear of.
+    pub(super) fn for_a_scout(g: &Game, intel: &Intel, kind: usize, goal: Pos, graves: &[(Pos, i64)]) -> Way {
+        Way::wary(g, intel, kind, g.world.kinds[kind].speed as i64, goal, None, REMEMBERED_BY_SCOUTS, graves)
+    }
+
+    /// With enemies out of sight counted for so many seconds, and some places to keep clear of
+    /// besides.
+    #[allow(clippy::too_many_arguments)]
+    fn wary(g: &Game, intel: &Intel, kind: usize, slowest: i64, goal: Pos, quiet: Option<Pos>, remembered: u64, shun: &[(Pos, i64)]) -> Way {
         let tick = g.world.tick;
         let flies = g.combat_kinds[kind].flies;
         let n = g.world.kinds[kind].layer;
         let layer = &g.world.layers[n];
-        let reach = |attacks: &[autorts_sim::combat::AttackRules]| attacks.iter().filter(|a| a.hits(flies)).map(|a| a.range).max();
+        let wide = g.world.kinds[kind].radius as i64;
+        let reach = |attacks: &[autorts_sim::combat::AttackRules]| attacks.iter().filter(|a| a.hits(flies)).map(|a| a.range + wide).max();
         let mut danger = vec![0u32; (layer.w * layer.h) as usize];
         let mut raise = |at: Pos, r: i64, by: u32| {
             let (cx, cy) = at.tile();
@@ -113,10 +133,10 @@ impl Way {
                 }
             }
         };
-        for m in intel.roster().filter(|m| m.placed && m.tick + REMEMBERED * TICKS_PER_SECOND as u64 >= tick) {
+        for m in intel.roster().filter(|m| m.placed && m.tick + remembered * TICKS_PER_SECOND as u64 >= tick) {
             if let Some(r) = reach(&g.combat_kinds[m.kind].attacks) {
                 let faster = g.world.kinds[m.kind].speed as i64 * 105 > slowest * 100;
-                raise(m.pos, r + if faster { 6 * T } else { 3 * T }, A_FIGHTER);
+                raise(m.pos, r + g.world.kinds[m.kind].radius as i64 + if faster { 6 * T } else { 3 * T }, A_FIGHTER);
             }
         }
         for k in intel.known.values() {
@@ -124,9 +144,19 @@ impl Way {
             let at = Pos::new(k.x * TILE + bk.w * TILE / 2, k.y * TILE + bk.h * TILE / 2);
             raise(at, 9 * T, A_BUILDING);
             if let Some(r) = reach(&g.building_combat[k.kind].attacks) {
-                raise(at, r + 2 * T, A_TOWER);
+                raise(at, r + bk.w.max(bk.h) as i64 * T / 2 + 2 * T, A_TOWER);
             }
         }
+        for &(at, r) in shun {
+            raise(at, r, A_GRAVE);
+        }
+        Way::over(g, n, goal, danger, intel.home)
+    }
+
+    /// The cheapest way to a place from everywhere over one layer of ground, with so much added
+    /// to each tile (no more than `WORST`).
+    pub(super) fn over(g: &Game, n: usize, goal: Pos, danger: Vec<u32>, home: Pos) -> Way {
+        let layer = &g.world.layers[n];
         // From the goal outward, the cheapest first: a ring of lists, one for each cost there
         // can be at once, as `flow_field` has it.
         const RING: usize = WORST as usize + 15;
@@ -135,7 +165,7 @@ impl Way {
         let steps = layer.steps();
         let on = NEIGHBOURS.map(|(dx, dy, _)| dy * layer.w + dx);
         let mut waiting = 0usize;
-        if let Some((x, y)) = layer.open_near_of(goal, &[], Some(intel.home)) {
+        if let Some((x, y)) = layer.open_near_of(goal, &[], Some(home)) {
             field[(y * layer.w + x) as usize] = 0;
             ring[0].push((y * layer.w + x) as u32);
             waiting = 1;
@@ -165,7 +195,7 @@ impl Way {
             }
             d += 1;
         }
-        Way { layer: n, goal, field, danger, made: tick }
+        Way { layer: n, goal, field, danger, made: g.world.tick }
     }
 
     /// The tile it's walked from at a place.
@@ -180,31 +210,49 @@ impl Way {
         Some(self.field[(y * g.world.layers[self.layer].w + x) as usize]).filter(|&c| c != u32::MAX)
     }
 
-    /// The end of the next stretch of it from a place: so many tiles on, or fewer where the
-    /// way bends round something. (An order's walked the shortest way there, which would
-    /// cut the corner the way is there to go round.) `None` with no way there.
-    pub(super) fn stretch(&self, g: &Game, intel: &Intel, at: Pos, tiles: usize) -> Option<Pos> {
+    /// The tiles it goes over from a place, the first `most` of them: the place's own first.
+    pub(super) fn tiles(&self, g: &Game, intel: &Intel, at: Pos, most: usize) -> Vec<(i32, i32)> {
+        let layer = &g.world.layers[self.layer];
+        let Some((mut x, mut y)) = self.from(g, intel, at).filter(|&(x, y)| self.field[(y * layer.w + x) as usize] != u32::MAX) else { return Vec::new() };
+        let mut out = vec![(x, y)];
+        while out.len() < most
+            && let Some(next) = autorts_sim::terrain::downhill_toward(layer, &self.field, x, y, &[intel.home])
+        {
+            (x, y) = next;
+            out.push(next);
+        }
+        out
+    }
+
+    /// The end of the next stretch of it from a place: so many tiles on, or fewer, but not
+    /// under `least`, where the way bends round something. (An order's walked the shortest way
+    /// there, which would cut the corner the way is there to go round.) `None` with no way there.
+    pub(super) fn stretch(&self, g: &Game, intel: &Intel, at: Pos, least: usize, tiles: usize) -> Option<Pos> {
         let layer = &g.world.layers[self.layer];
         let (mut x, mut y) = self.from(g, intel, at)?;
         let danger = |x: i32, y: i32| self.danger[(y * layer.w + x) as usize];
-        if self.field[(y * layer.w + x) as usize] == u32::MAX {
+        let left = |x: i32, y: i32| self.field[(y * layer.w + x) as usize];
+        let whole = left(x, y);
+        if whole == u32::MAX {
             return None;
         }
         let mut end = Pos::tile_center(x, y);
-        let mut worst = danger(x, y);
-        for n in 0..tiles {
+        for n in 0..tiles.max(least) {
             let Some(next) = autorts_sim::terrain::downhill_toward(layer, &self.field, x, y, &[intel.home]) else { break };
             (x, y) = next;
-            worst = worst.max(danger(x, y));
             let to = Pos::tile_center(x, y);
-            // Straight there is no worse than the way's been so far.
+            // Straight there costs no more than the way does, or hardly. (By the worst there's
+            // been on the way so far, those who'd come a little into a tower's reach went
+            // straight on through it, 2026-12-22.)
             let steps = (at.dist(to) * 2 / T).max(1);
-            let straight = (1..steps).all(|i| {
-                let p = Pos::new(at.x + ((to.x - at.x) as i64 * i / steps) as i32, at.y + ((to.y - at.y) as i64 * i / steps) as i32);
-                let (px, py) = intel.tile_of(p);
-                danger(px.clamp(0, layer.w - 1), py.clamp(0, layer.h - 1)) <= worst
-            });
-            if n >= 2 && !straight {
+            let straight: i64 = (1..=steps)
+                .map(|i| {
+                    let p = Pos::new(at.x + ((to.x - at.x) as i64 * i / steps) as i32, at.y + ((to.y - at.y) as i64 * i / steps) as i32);
+                    let (px, py) = intel.tile_of(p);
+                    10 + danger(px.clamp(0, layer.w - 1), py.clamp(0, layer.h - 1)) as i64
+                })
+                .sum();
+            if n >= least && straight * at.dist(to) / (T * steps) > (whole - left(x, y)) as i64 * 11 / 10 + 10 {
                 break;
             }
             end = to;
@@ -237,7 +285,8 @@ impl Tactics {
         let kind = kinds.iter().copied().max_by_key(|&k| (g.world.kinds[k].radius, k)).unwrap();
         let slowest = kinds.iter().map(|&k| g.world.kinds[k].speed as i64).min().unwrap();
         let near = intel.roster().any(|m| m.placed && m.tick + 10 * sec >= tick && m.pos.dist(at) < 20 * T);
-        let good_for = if near { GOOD_FOR_NEAR } else { GOOD_FOR } * sec;
+        let close = matches!(who.0, Job::Raid(_)) && intel.seen.iter().any(|s| intel.power[s.kind] > 0 && !self.kinds[s.kind].worker && s.pos.dist(at) < CLOSE * T);
+        let good_for = if close { GOOD_FOR_CLOSE } else if near { GOOD_FOR_NEAR * sec } else { GOOD_FOR * sec };
         let walk = self.ways.walks.entry(who).or_insert(Walk { way: None, sent: None });
         if walk.way.as_ref().is_some_and(|w| w.goal.dist(to) > T || w.layer != g.world.kinds[kind].layer) {
             *walk = Walk { way: None, sent: None };
@@ -258,19 +307,34 @@ impl Tactics {
         if !due && still.is_empty() {
             return Going::OnTheWay;
         }
-        let Some(mut end) = way.stretch(g, intel, at, STRETCH) else { return Going::NoWay };
+        // (A group's there once it's near enough for all of it to stand about the place
+        // (`World::order_move`): a stretch has to be longer than that by what they walk till
+        // they're next asked after. A pair of wide flyers stood at the bend round a tower for
+        // good, 2026-12-22.)
+        let abreast = (1..).find(|n| n * n >= ids.len()).unwrap() as i64;
+        let least = ((g.world.kinds[kind].radius as i64 + T / 8) * abreast + slowest * sec as i64) / T + 1;
+        let Some(mut end) = way.stretch(g, intel, at, least as usize, STRETCH) else { return Going::NoWay };
         // (The last stretch goes to the place itself.)
         if end.dist(to) < 3 * T / 2 {
             end = to;
         }
-        // (A new way that goes the same way on is no reason for new orders.)
-        let same = walk.sent.is_some_and(|(was, _)| was.dist(end) < 2 * T);
-        walk.sent = Some((if same { walk.sent.unwrap().0 } else { end }, way.made));
-        let (end, go) = if same { (walk.sent.unwrap().0, still) } else { (end, ids.to_vec()) };
-        if !go.is_empty() {
-            order_to(g, (self.level, self.home), &go, end, false);
+        // (A new way that goes the same way on is no reason for new orders to who's walking.)
+        if let Some((was, by)) = &mut walk.sent
+            && still.is_empty()
+            && was.dist(end) < 2 * T
+        {
+            *by = way.made;
+            return Going::OnTheWay;
         }
+        walk.sent = Some((end, way.made));
+        order_to(g, (self.level, self.home), ids, end, false);
         Going::OnTheWay
+    }
+
+    /// How far a walk still has to go from a place, danger and all, ten to a tile: `None` till
+    /// its way's worked out, and with no way there.
+    pub(super) fn way_left(&self, g: &Game, intel: &Intel, who: (Job, u32), at: Pos) -> Option<u32> {
+        self.ways.walks.get(&who)?.way.as_ref()?.cost(g, intel, at)
     }
 
     /// A walk's over, or its walkers have something else to do.
@@ -279,15 +343,20 @@ impl Tactics {
         self.ways.wanted.retain(|w| w.who != who);
     }
 
-    /// Works out one of the ways that are wanted, if any is: every tick.
-    pub(super) fn find_a_way(&mut self, g: &Game, intel: &Intel) {
+    /// Works out one of the ways that are wanted, if any is: every tick. Whose it was, for who
+    /// can't wait for their next second to set off on it.
+    pub(super) fn find_a_way(&mut self, g: &Game, intel: &Intel) -> Option<(Job, u32)> {
         while let Some(w) = self.ways.wanted.pop_front() {
             // (The walk may be over.)
             if let Some(walk) = self.ways.walks.get_mut(&w.who) {
-                walk.way = Some(Way::careful(g, intel, w.kind, w.slowest, w.goal, w.quiet));
-                return;
+                walk.way = Some(match w.who.0 {
+                    Job::Scout | Job::Watch => Way::for_a_scout(g, intel, w.kind, w.goal, &self.lookout.shunned()),
+                    _ => Way::careful(g, intel, w.kind, w.slowest, w.goal, w.quiet),
+                });
+                return Some(w.who);
             }
         }
+        None
     }
 }
 
@@ -314,7 +383,7 @@ mod tests {
                     let to = off(homes[1], homes[0], 12, across);
                     let ends = [(0, to), (1, twin(to))].map(|(i, to)| {
                         let way = Way::careful(&g, &bots[i].intel, k, speed, to, None);
-                        let end = way.stretch(&g, &bots[i].intel, off(homes[i], homes[1 - i], 6, 0), STRETCH).unwrap();
+                        let end = way.stretch(&g, &bots[i].intel, off(homes[i], homes[1 - i], 6, 0), 3, STRETCH).unwrap();
                         if i == 0 { end } else { twin(end) }
                     });
                     assert_eq!(ends[0], ends[1], "{map}: {name}, to {across} across");
@@ -325,7 +394,7 @@ mod tests {
                     let mut at = from;
                     let mut ends = vec![from];
                     while at.dist(to) > 2 * T && ends.len() < 60 {
-                        at = way.stretch(&g, &b.intel, at, STRETCH).unwrap();
+                        at = way.stretch(&g, &b.intel, at, 3, STRETCH).unwrap();
                         ends.push(at);
                     }
                     assert!(ends.len() < 60, "{map}: {name}: it gets there");

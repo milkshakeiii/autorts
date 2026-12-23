@@ -83,7 +83,8 @@ use autorts_bot::fight::{Side, SimUnit, Trial, try_fights_at, waits};
 use autorts_bot::planner::{efficiency_even, worth};
 use autorts_sim::terrain::{Pos, TILE};
 
-use field::{Army, BOOSTS, Field, How, Mix, ONCE};
+pub(crate) use field::{BOOSTS, boost};
+use field::{Army, Field, How, Mix, ONCE};
 use search::{Effort, Found, Tries, all_up, chosen, composer, search, share_of, whole};
 
 /// A moment of a match: what the enemy's army was, and what the bot had and knew.
@@ -677,35 +678,7 @@ fn check(a: &Args) -> String {
     o
 }
 
-/// Asks Windows not to take this for something idling in the background. A program without a
-/// window of its own is otherwise kept to the processor's slow cores, however many of the quick
-/// ones stand idle: on 2026-12-22 everything four builders ran shared sixteen slow ones, and the
-/// lab's eight threads got the work of one and a half.
-#[cfg(windows)]
-pub(crate) fn at_full_speed() {
-    #[repr(C)]
-    struct Throttling {
-        version: u32,
-        control: u32,
-        state: u32,
-    }
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn GetCurrentProcess() -> *mut std::ffi::c_void;
-        fn SetProcessInformation(process: *mut std::ffi::c_void, class: i32, information: *const std::ffi::c_void, size: u32) -> i32;
-    }
-    // (`ProcessPowerThrottling`, and in it the say over the speed it's run at, and no to throttling.)
-    let none = Throttling { version: 1, control: 1, state: 0 };
-    // Sound: the two calls are Windows' own, and what's passed outlives them. (If it's refused,
-    // the lab's only slower.)
-    unsafe { SetProcessInformation(GetCurrentProcess(), 4, (&raw const none).cast(), std::mem::size_of::<Throttling>() as u32) };
-}
-
-#[cfg(not(windows))]
-pub(crate) fn at_full_speed() {}
-
 pub fn armylab(args: &[String]) -> ExitCode {
-    at_full_speed();
     let command = args.first().filter(|a| !a.starts_with("--")).map_or("judge", String::as_str);
     let get = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     let number = |name: &str, or: f64| get(name).and_then(|v| v.parse().ok()).unwrap_or(or);

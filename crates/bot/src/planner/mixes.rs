@@ -549,7 +549,7 @@ impl Search {
             let trial = meeting(g, self.me, &mine, &self.foes[foe].mix, [SIZES[size] / half, SIZES[size] * half], self.looks);
             self.looks += 1;
             let roots = roots(&shares);
-            self.asked.push((Tried { shares, roots, foe, size, step: here, worth: 0.0, off: 0.0 }, ask(trial)));
+            self.asked.push((Tried { shares, roots, foe, size, step: here, worth: 0.0, off: 0.0 }, ask("a mix", trial)));
         }
         // What's past saying anything goes.
         if self.tried.len() > 3 * MOST_TRIED {

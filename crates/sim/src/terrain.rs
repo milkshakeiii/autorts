@@ -48,6 +48,11 @@ impl Pos {
     pub fn dist(self, o: Pos) -> i64 {
         isqrt(self.dist2(o) as u64) as i64
     }
+
+    /// Whether `dist` is no more than `r`, without the root.
+    pub fn within(self, o: Pos, r: i64) -> bool {
+        r >= 0 && self.dist2(o) < (r + 1) * (r + 1)
+    }
 }
 
 /// Where something moving from `from` to `to` comes to rest: `to`, or, where
@@ -204,6 +209,38 @@ impl Layer {
         Layer { mask, clear, w, h, open, heights, over_walls, steps: std::sync::OnceLock::new(), grounds: std::sync::OnceLock::new() }
     }
 
+    /// Takes in that the tiles of a rectangle are taken by a building now, or free again
+    /// (`blocked`): what comes out is what `with_blocked` would make of the whole map, but
+    /// only the tiles the rectangle bears on are worked out again. (All of them, for every
+    /// kind of walker, each time a building went up or came down, was a third of the longest
+    /// ticks of a match: 2026-12-22.)
+    pub fn reblock(&mut self, map: &Map, blocked: &[bool], (x, y, w, h): (i32, i32, i32, i32)) {
+        if self.mask & FLY != 0 {
+            return;
+        }
+        let (mask, map_w, map_h) = (self.mask, self.w, self.h);
+        let base = |x: i32, y: i32| x >= 0 && y >= 0 && x < map_w && y < map_h && can_enter(map.tile(x as usize, y as usize), mask) && !blocked[(y * map_w + x) as usize];
+        let near = |by: i32| ((y - by).max(0)..(y + h + by).min(map_h)).flat_map(move |ty| ((x - by).max(0)..(x + w + by).min(map_w)).map(move |tx| (tx, ty)));
+        let c = self.clear;
+        let open: Vec<(usize, bool)> = near(c).map(|(tx, ty)| (self.idx(tx, ty), (-c..=c).all(|dy| (-c..=c).all(|dx| base(tx + dx, ty + dy) && (c == 0 || self.level_with(tx, ty, tx + dx, ty + dy)))))).collect();
+        for (i, on) in open {
+            self.open[i] = on;
+        }
+        self.grounds = std::sync::OnceLock::new();
+        // (A step is allowed or not by the tiles it's from, to and between.)
+        if let Some(mut steps) = self.steps.take() {
+            for (tx, ty) in near(c + 1) {
+                steps[self.idx(tx, ty)] = self.steps_from(tx, ty);
+            }
+            self.steps = std::sync::OnceLock::from(steps);
+        }
+    }
+
+    /// Whether no wall stands between two tiles, straight across.
+    fn level_with(&self, ax: i32, ay: i32, bx: i32, by: i32) -> bool {
+        self.over_walls || (self.heights[self.idx(ax, ay)] as i32 - self.heights[self.idx(bx, by)] as i32).abs() < 2
+    }
+
     /// Which stretch of ground a tile is part of, if it's open: two tiles have the same
     /// one where a unit of this layer can walk from either to the other. The numbers
     /// mean nothing but that.
@@ -244,23 +281,16 @@ impl Layer {
     /// their order: for whoever makes a flow field of their own (bot v5's careful ways do).
     pub fn steps(&self) -> &[u8] {
         self.steps.get_or_init(|| {
-            let mut steps = vec![0u8; (self.w * self.h) as usize];
-            for y in 0..self.h {
-                for x in 0..self.w {
-                    if !self.open(x, y) {
-                        continue;
-                    }
-                    let mut allowed = 0u8;
-                    for (k, &(dx, dy, _)) in NEIGHBOURS.iter().enumerate() {
-                        if step_ok(self, x, y, dx, dy) {
-                            allowed |= 1 << k;
-                        }
-                    }
-                    steps[self.idx(x, y)] = allowed;
-                }
-            }
-            steps
+            (0..self.h).flat_map(|y| (0..self.w).map(move |x| (x, y))).map(|(x, y)| self.steps_from(x, y)).collect()
         })
+    }
+
+    /// The same for one tile.
+    fn steps_from(&self, x: i32, y: i32) -> u8 {
+        if !self.open(x, y) {
+            return 0;
+        }
+        NEIGHBOURS.iter().enumerate().filter(|(_, (dx, dy, _))| step_ok(self, x, y, *dx, *dy)).fold(0, |allowed, (k, _)| allowed | 1 << k)
     }
 
     /// Whether a unit can step straight between two neighbouring tiles without a
@@ -425,51 +455,99 @@ pub fn step_ok(layer: &Layer, x: i32, y: i32, dx: i32, dy: i32) -> bool {
 /// sorted queue. The costs come out the same: the cheapest path's cost is
 /// what it is, whatever order the tiles are gone through in.)
 pub fn flow_field(layer: &Layer, goal: (i32, i32)) -> Vec<u32> {
-    let mut dist = vec![FAR; (layer.w * layer.h) as usize];
-    if !layer.open(goal.0, goal.1) {
-        return dist;
+    let mut field = Field::default();
+    field.start(layer, goal);
+    field.go_on(layer, None);
+    field.dist
+}
+
+/// A flow field worked out only as far from its goal as it's been asked about
+/// (`reach`): the tiles nearer the goal than one that's been reached have the
+/// costs `flow_field` gives them, and those farther off have a higher cost than
+/// it has. That's all a unit on its way needs, which only ever looks for the
+/// next tile with less to go.
+///
+/// (A unit stepping back from an enemy goes a few tiles, and the field for it
+/// used to be worked out over the whole map: a seventh of the time a tried
+/// fight took. And each building put up had every field in use worked out
+/// again, whole, in the one tick: 2026-12-22.)
+#[derive(Clone, Debug, Default)]
+pub struct Field {
+    dist: Vec<u32>,
+    ring: [Vec<u32>; RING],
+    /// How many tiles are in the lists, and the cost it's got to: tiles that
+    /// cost less have been gone out from.
+    waiting: usize,
+    at: u32,
+}
+
+const RING: usize = 15;
+
+impl Field {
+    /// Begins it again for a goal, keeping what room it has.
+    pub fn start(&mut self, layer: &Layer, goal: (i32, i32)) {
+        self.dist.clear();
+        self.dist.resize((layer.w * layer.h) as usize, FAR);
+        self.ring.iter_mut().for_each(Vec::clear);
+        (self.waiting, self.at) = (0, 0);
+        if layer.open(goal.0, goal.1) {
+            let start = layer.idx(goal.0, goal.1);
+            self.dist[start] = 0;
+            self.ring[0].push(start as u32);
+            self.waiting = 1;
+        }
     }
-    const RING: usize = 15;
-    let steps = layer.steps();
-    let to: [i32; 8] = NEIGHBOURS.map(|(dx, dy, _)| dy * layer.w + dx);
-    let mut ring: [Vec<u32>; RING] = Default::default();
-    let start = layer.idx(goal.0, goal.1);
-    dist[start] = 0;
-    ring[0].push(start as u32);
-    let mut waiting = 1usize;
-    let mut d = 0u32;
-    while waiting > 0 {
-        let slot = d as usize % RING;
-        if !ring[slot].is_empty() {
-            // (Nothing's added to this list while it's gone through: a step
-            // on from here costs 10 or 14, never a multiple of 15.)
-            let mut tiles = std::mem::take(&mut ring[slot]);
-            waiting -= tiles.len();
-            for &tile in &tiles {
-                // (Reached more cheaply since it was listed: done already.)
-                if dist[tile as usize] != d {
-                    continue;
-                }
-                let allowed = steps[tile as usize];
-                for (k, &(_, _, c)) in NEIGHBOURS.iter().enumerate() {
-                    if allowed & (1 << k) == 0 {
+
+    /// Works it out as far as a tile (all of it, where that can't be got to), and gives
+    /// the costs.
+    pub fn reach(&mut self, layer: &Layer, tx: i32, ty: i32) -> &[u32] {
+        if tx >= 0 && ty >= 0 && tx < layer.w && ty < layer.h {
+            self.go_on(layer, Some(layer.idx(tx, ty)));
+        }
+        &self.dist
+    }
+
+    fn go_on(&mut self, layer: &Layer, until: Option<usize>) {
+        // (A tile whose cost is no more than what it's got to can't be reached more cheaply.)
+        let done = |s: &Field| s.waiting == 0 || until.is_some_and(|tile| s.dist[tile] <= s.at);
+        if done(self) {
+            return;
+        }
+        let steps = layer.steps();
+        let to: [i32; 8] = NEIGHBOURS.map(|(dx, dy, _)| dy * layer.w + dx);
+        while !done(self) {
+            let d = self.at;
+            let slot = d as usize % RING;
+            if !self.ring[slot].is_empty() {
+                // (Nothing's added to this list while it's gone through: a step
+                // on from here costs 10 or 14, never a multiple of 15.)
+                let mut tiles = std::mem::take(&mut self.ring[slot]);
+                self.waiting -= tiles.len();
+                for &tile in &tiles {
+                    // (Reached more cheaply since it was listed: done already.)
+                    if self.dist[tile as usize] != d {
                         continue;
                     }
-                    let next = (tile as i32 + to[k]) as usize;
-                    let nd = d + c;
-                    if nd < dist[next] {
-                        dist[next] = nd;
-                        ring[nd as usize % RING].push(next as u32);
-                        waiting += 1;
+                    let allowed = steps[tile as usize];
+                    for (k, &(_, _, c)) in NEIGHBOURS.iter().enumerate() {
+                        if allowed & (1 << k) == 0 {
+                            continue;
+                        }
+                        let next = (tile as i32 + to[k]) as usize;
+                        let nd = d + c;
+                        if nd < self.dist[next] {
+                            self.dist[next] = nd;
+                            self.ring[nd as usize % RING].push(next as u32);
+                            self.waiting += 1;
+                        }
                     }
                 }
+                tiles.clear();
+                self.ring[slot] = tiles;
             }
-            tiles.clear();
-            ring[slot] = tiles;
+            self.at += 1;
         }
-        d += 1;
     }
-    dist
 }
 
 /// The next tile downhill in a flow field from (x, y), if any: see
@@ -593,6 +671,50 @@ mod tests {
         assert_eq!(fields, 600);
     }
 
+    /// A layer that's told of buildings one by one is the layer that would be made with them
+    /// all there, and so are its steps; and a field worked out as far as it's asked about has
+    /// the whole field's costs that far, and sends a unit the same way from every tile.
+    #[test]
+    fn a_field_asked_about_tile_by_tile_and_a_layer_changed_in_part_come_out_whole() {
+        let map = Map::parse(DEMO_MAP).unwrap();
+        let (w, h) = (map.width() as i32, map.height() as i32);
+        let mut seed = 777u64;
+        let mut next = |n: i32| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 33) % n as u64) as i32
+        };
+        for mask in [WALK, WALK | SWIM, WALK | CLIMB, FLY] {
+            for clear in [0, 1, 2] {
+                let mut blocked = vec![false; (w * h) as usize];
+                let mut layer = Layer::new(&map, mask, clear);
+                let mut field = Field::default();
+                for round in 0..40 {
+                    // Up it goes, or (every third) down again; some over the map's edge.
+                    let rect = (next(w + 2) - 2, next(h + 2) - 2, 1 + next(4), 1 + next(4));
+                    for y in rect.1.max(0)..(rect.1 + rect.3).min(h) {
+                        for x in rect.0.max(0)..(rect.0 + rect.2).min(w) {
+                            blocked[(y * w + x) as usize] = round % 3 != 2;
+                        }
+                    }
+                    layer.reblock(&map, &blocked, rect);
+                    let whole = Layer::with_blocked(&map, mask, clear, Some(&blocked));
+                    assert!(layer.open == whole.open, "mask {mask} clear {clear} round {round}");
+                    assert!(layer.steps() == whole.steps(), "mask {mask} clear {clear} round {round}");
+                    let goal = (next(w), next(h));
+                    let all = flow_field(&whole, goal);
+                    field.start(&layer, goal);
+                    for _ in 0..12 {
+                        let (x, y) = (next(w), next(h));
+                        let far = all[(y * w + x) as usize];
+                        let costs = field.reach(&layer, x, y);
+                        assert!(costs.iter().zip(&all).all(|(c, a)| if *a <= far { c == a } else { *c > far }), "mask {mask} clear {clear} goal {goal:?} asked at {x}, {y}");
+                        assert_eq!(downhill(&layer, costs, x, y), downhill(&whole, &all, x, y));
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn isqrt_matches_the_integer_square_root() {
         for v in (0..100_000u64).chain([u32::MAX as u64, (1 << 40) - 1, 1 << 40, (1 << 52) + 12345, u64::MAX / 4]) {
@@ -601,6 +723,14 @@ mod tests {
         for n in [3u64, 1_000, 999_983, 1 << 26, (1 << 31) - 1] {
             for v in [n * n - 1, n * n, n * n + 1] {
                 assert_eq!(isqrt(v), v.isqrt(), "{v}");
+            }
+        }
+        // And being within a distance is what the root says it is.
+        let from = Pos::new(100, 100);
+        for (x, y) in (0..200).flat_map(|x| (0..200).map(move |y| (x, y))) {
+            let to = Pos::new(x, y);
+            for r in [-1, 0, 1, from.dist(to) - 1, from.dist(to), 70] {
+                assert_eq!(from.within(to, r), from.dist(to) <= r, "{to:?} within {r}");
             }
         }
     }

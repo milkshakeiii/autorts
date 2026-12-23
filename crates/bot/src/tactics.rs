@@ -33,7 +33,7 @@ use autorts_sim::combat::{AbilityInfo, AbilityRules, CastTarget, Fighter, Order,
 use autorts_sim::data::{AttackType, BuffOn, Resource, Targets};
 use autorts_sim::game::{Game, Task};
 use autorts_sim::rng::Rng;
-use autorts_sim::terrain::{NEIGHBOURS, Pos, TILE, downhill, flow_field, step_ok};
+use autorts_sim::terrain::{Layer, NEIGHBOURS, Pos, TILE, downhill, flow_field, step_ok};
 use autorts_sim::world::TICKS_PER_SECOND;
 
 use crate::build::{far_way, tile_facing};
@@ -45,15 +45,21 @@ use crate::planner::worth;
 // the raids and the scouts; what they all go by: who does what (`jobs`), the threats at home
 // one by one (`parties`), and ways across the map that keep clear of the enemy (`route`); and
 // what a caster's mana goes on (`casting`).
+mod attack;
 mod casting;
 mod eyes;
 mod field;
+mod finish;
 mod jobs;
 mod parties;
+mod post;
 mod raids;
 mod route;
+mod strike;
 #[cfg(test)]
 mod trial;
+
+pub use field::Ends;
 
 use casting::Hurt;
 use jobs::Job;
@@ -139,7 +145,7 @@ struct KindInfo {
     dense: i64,
 }
 
-/// A scout from level 2. The map is kept in squares, each with when it was
+/// A scout from level 2 to 4. The map is kept in squares, each with when it was
 /// last in sight, and a scout goes wherever is worth seeing and has gone
 /// longest unseen (allowing for how far off it is): around the enemy's
 /// buildings, and the spots where bases go. It keeps clear of whatever could
@@ -299,6 +305,8 @@ enum Q {
     /// Not attacking: would the army lose out in front? And at home, too?
     Outmatched,
     AtHome,
+    /// From level 5: would a strike at a base go well, against those who could be there?
+    Strike,
     /// With no army at all: has the enemy one that would take the base?
     NoArmy,
     /// Is the fight the attack is in worth carrying on? And what running would cost.
@@ -366,6 +374,13 @@ pub(crate) fn footing(g: &Game, layer: usize, to: Pos, home: Pos) -> Pos {
     if (ty - on_y as i32..=ty).any(|y| (tx - on_x as i32..=tx).any(|x| l.open(x, y))) {
         return to;
     }
+    footing_but(g, layer, to, home, &[]).unwrap_or(to)
+}
+
+/// The open tile nearest a place, chosen as `footing` has it, but for the tiles in `not`.
+fn footing_but(g: &Game, layer: usize, to: Pos, home: Pos, not: &[(i32, i32)]) -> Option<Pos> {
+    let l = &g.world.layers[layer];
+    let (tx, ty) = to.tile();
     let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
     let middle = Pos::new(w * TILE / 2, h * TILE / 2);
     // A wider look each time. A tile outside the box is more than `r` tiles
@@ -374,16 +389,16 @@ pub(crate) fn footing(g: &Game, layer: usize, to: Pos, home: Pos) -> Pos {
     while r < 2 * w.max(h) {
         let near = (ty - r..=ty + r)
             .flat_map(|y| (tx - r..=tx + r).map(move |x| (x, y)))
-            .filter(|&(x, y)| l.open(x, y))
+            .filter(|&(x, y)| l.open(x, y) && !not.contains(&(x, y)))
             .map(|(x, y)| (Pos::tile_center(x, y), x, y))
             .filter(|(p, _, _)| p.dist(to) <= r as i64 * T)
             .min_by_key(|&(p, x, y)| (p.dist(to), p.dist(home), p.dist(middle), y, x));
         if let Some((p, _, _)) = near {
-            return p;
+            return Some(p);
         }
         r *= 2;
     }
-    to
+    None
 }
 
 /// Where units with no attack stand: the middle of the tile two tiles behind
@@ -426,23 +441,81 @@ fn middle_of(level: u8, intel: &Intel, places: impl Iterator<Item = Pos>) -> Opt
     if level >= 4 { intel.frame.mean(places) } else { crate::frame::Frame::as_drawn().mean(places) }
 }
 
+/// The most tiles a pocket has: open ground that's shut in on every side.
+const POCKET: usize = 150;
+
+/// The pocket a tile is in, or nothing if there's more ground than that round it.
+fn pocket(l: &Layer, at: (i32, i32)) -> Vec<(i32, i32)> {
+    let mut found = vec![at];
+    let mut next = 0;
+    while next < found.len() {
+        let (x, y) = found[next];
+        next += 1;
+        for (dx, dy) in [(1, 0), (0, 1), (-1, 0), (0, -1)] {
+            let to = (x + dx, y + dy);
+            if step_ok(l, x, y, dx, dy) && !found.contains(&to) {
+                found.push(to);
+            }
+        }
+        if found.len() > POCKET {
+            return Vec::new();
+        }
+    }
+    found
+}
+
+/// Where units sent to a place are ordered to, for each way of walking.
+///
+/// From level 4 that's its `footing`. From level 5 it isn't one that's in a pocket, unless the
+/// unit's in there too: the game drops an order to a place that can't be walked to. (On the
+/// middle of an enemy's buildings there were three tiles open to big units, with no way in to
+/// them. An army at the supply limit was sent there four times in two minutes, and stood at its
+/// own front door with 2,000 in the bank, 2026-12-23.)
+#[derive(Default)]
+struct Feet(Vec<(usize, Pos, Vec<(i32, i32)>, Pos)>);
+
+impl Feet {
+    fn of(&mut self, g: &Game, by: (u8, Pos), id: u32, to: Pos) -> Pos {
+        let Some(u) = g.world.unit(id).filter(|u| by.0 >= 4 && !g.world.kinds[u.kind].flies()) else { return to };
+        let layer = g.world.kinds[u.kind].layer;
+        let i = self.0.iter().position(|f| f.0 == layer).unwrap_or_else(|| {
+            let near = footing(g, layer, to, by.1);
+            let (shut, out) = if by.0 >= 5 { Feet::out_of_pockets(g, layer, to, near, by.1) } else { (Vec::new(), near) };
+            self.0.push((layer, near, shut, out));
+            self.0.len() - 1
+        });
+        let (_, near, shut, out) = &self.0[i];
+        if shut.contains(&u.pos.tile()) { *near } else { *out }
+    }
+
+    /// The pocket that `near` is in, and the nearest open place to `to` that's in none.
+    fn out_of_pockets(g: &Game, layer: usize, to: Pos, near: Pos, home: Pos) -> (Vec<(i32, i32)>, Pos) {
+        let l = &g.world.layers[layer];
+        // (A place on the line between two tiles is left to the game, which has it in both.)
+        let shut = if l.open_at(near) { pocket(l, near.tile()) } else { Vec::new() };
+        let mut all = shut.clone();
+        let mut out = near;
+        while !all.is_empty() {
+            let Some(p) = footing_but(g, layer, to, home, &all) else { return (shut, near) };
+            out = p;
+            let more = pocket(l, p.tile());
+            if more.is_empty() {
+                break;
+            }
+            all.extend(more);
+        }
+        (shut, out)
+    }
+}
+
 /// Orders units to move to a place, or to attack their way there. From level 4
-/// each is sent to its `footing`.
+/// each is sent to its `footing` (see `Feet`).
 fn order_to(g: &mut Game, by: (u8, Pos), ids: &[u32], to: Pos, attack: bool) {
     let mut groups: Vec<(Pos, Vec<u32>)> = Vec::new();
     if by.0 >= 4 {
-        let mut feet: Vec<(usize, Pos)> = Vec::new();
+        let mut feet = Feet::default();
         for &id in ids {
-            let at = match g.world.unit(id).map(|u| &g.world.kinds[u.kind]) {
-                Some(k) if !k.flies() => match feet.iter().find(|f| f.0 == k.layer) {
-                    Some(f) => f.1,
-                    None => {
-                        feet.push((k.layer, footing(g, k.layer, to, by.1)));
-                        feet[feet.len() - 1].1
-                    }
-                },
-                _ => to,
-            };
+            let at = feet.of(g, by, id, to);
             match groups.iter_mut().find(|(p, _)| *p == at) {
                 Some((_, v)) => v.push(id),
                 None => groups.push((at, vec![id])),
@@ -601,6 +674,8 @@ pub struct Tactics {
     pub towers_wanted: bool,
     /// How many scouts never came back (for working on them).
     pub scouts_lost: u32,
+    /// From level 5, how the attacks have gone (for working on them).
+    pub ends: field::Ends,
     /// Whether the enemy's faction has anything that makes a fighter. One with
     /// nothing (a campaign's nest and its guards) has made no army since the
     /// start: what's been seen of it is all there is (`enemy_worth`).
@@ -613,8 +688,7 @@ pub struct Tactics {
     pub growth: u32,
     /// From level 5, what the build layer could make again in three quarters of a minute if
     /// this side's army were lost (unit kinds): with a bank and the places to spend it, an army
-    /// at the supply limit is there to be traded away. (For the attack to go by; nothing does
-    /// yet.)
+    /// at the supply limit is there to be traded away (`made_again`).
     pub remake: Vec<usize>,
     /// From level 4, for the build layer: whether the enemy's whole army, as
     /// it's reckoned, would come off the better against this side's at home.
@@ -681,11 +755,7 @@ pub struct Tactics {
     parties: parties::Parties,
     ways: route::Ways,
     field: field::Field,
-    /// (Nothing of their own to keep, so far: they run what level 3's raid and level 2's scouts
-    /// are, above.)
-    #[allow(dead_code)]
     raids: raids::Raids,
-    #[allow(dead_code)]
     lookout: eyes::Lookout,
 }
 
@@ -745,7 +815,7 @@ struct Me {
 /// Enemy units in sight, in a grid for finding the ones near a point.
 pub(crate) struct Near<'a> {
     seen: &'a [Seen],
-    cells: Vec<Vec<u32>>,
+    cells: autorts_sim::combat::Cells,
     w: i32,
     h: i32,
     /// Whether what's found is given in the order the enemies are listed
@@ -757,12 +827,8 @@ impl<'a> Near<'a> {
     pub(crate) fn new(g: &Game, seen: &'a [Seen], alike: bool) -> Near<'a> {
         let w = (g.world.map.width() as i32 + CELL - 1) / CELL;
         let h = (g.world.map.height() as i32 + CELL - 1) / CELL;
-        let mut cells = vec![Vec::new(); (w * h) as usize];
-        for (i, s) in seen.iter().enumerate() {
-            let (cx, cy) = ((s.pos.x / (CELL * TILE)).clamp(0, w - 1), (s.pos.y / (CELL * TILE)).clamp(0, h - 1));
-            cells[(cy * w + cx) as usize].push(i as u32);
-        }
-        Near { seen, cells, w, h, alike }
+        let at = |s: &Seen| Some(((s.pos.y / (CELL * TILE)).clamp(0, h - 1) * w + (s.pos.x / (CELL * TILE)).clamp(0, w - 1)) as usize);
+        Near { seen, cells: autorts_sim::combat::Cells::new((w * h) as usize, seen.iter().map(at)), w, h, alike }
     }
 
     /// The indices of enemies within `r` of a point (centre to centre).
@@ -779,10 +845,11 @@ impl<'a> Near<'a> {
         let c = CELL * TILE;
         let (x0, y0) = (((p.x as i64 - r) / c as i64).clamp(0, self.w as i64 - 1) as i32, ((p.y as i64 - r) / c as i64).clamp(0, self.h as i64 - 1) as i32);
         let (x1, y1) = (((p.x as i64 + r) / c as i64).clamp(0, self.w as i64 - 1) as i32, ((p.y as i64 + r) / c as i64).clamp(0, self.h as i64 - 1) as i32);
-        let mut out = Vec::new();
-        for cy in y0..=y1 {
-            for cx in x0..=x1 {
-                for &i in &self.cells[(cy * self.w + cx) as usize] {
+        let rows = || (y0..=y1).map(|cy| (cy * self.w + x0) as usize..=(cy * self.w + x1) as usize);
+        let mut out = Vec::with_capacity(rows().flatten().map(|cell| self.cells.of(cell).len()).sum());
+        for row in rows() {
+            for cell in row {
+                for &i in self.cells.of(cell) {
                     if self.seen[i as usize].pos.dist2(p) <= r * r {
                         out.push(i as usize);
                     }
@@ -911,6 +978,7 @@ impl Tactics {
             hold_back: false,
             towers_wanted: false,
             scouts_lost: 0,
+            ends: Default::default(),
             enemy_trains: {
                 let faction = g.player(intel.enemy).faction;
                 (0..g.building_kinds.len()).any(|b| g.building_kinds[b].faction == faction && g.building_kinds[b].trains.iter().any(|&u| crate::intel::fights(g, u)))
@@ -958,8 +1026,15 @@ impl Tactics {
     }
 
     /// Asks for a fight to be tried (`asks_ahead`), for its answer a second on.
+    ///
+    /// (That's long enough for the biggest, now that from level 5 none is tried with more than
+    /// `fight::AT_MOST`: reckoned on a machine eight times slower than the one it was measured
+    /// on, with four helpers, 34 matches of up to 620 units waited four times in 430 minutes,
+    /// a ninth of a second at most, where they'd waited 1234 times, for up to two seconds. With
+    /// two seconds for those of over sixty units they waited twice, and bot v5 scored 46.6
+    /// +-2.0% against itself without all this, 112 pairs. 2026-12-22.)
     fn ask(&mut self, q: Q, g: &Game, sides: &Sides, seconds: u32, flee: bool) {
-        self.asked.insert(q, crate::fight::ask(Trial::new(g, self.me, &sides.0, &sides.1, seconds, true, flee)));
+        self.asked.insert(q, crate::fight::ask(q, Trial::new(g, self.me, &sides.0, &sides.1, seconds, true, flee)));
     }
 
     /// What it's going by this second, for `trace`: places as this side
@@ -1006,7 +1081,7 @@ impl Tactics {
             self.exposed,
             self.incoming,
             self.reckoned
-        ) + &if self.own5() { format!(", {}, {}", self.jobs.says(), self.parties.says(read)) } else { String::new() }
+        ) + &if self.own5() { format!(", {}, {}, {}", self.jobs.says(), self.parties.says(read), self.raids.says(read)) } else { String::new() }
     }
 
     /// The answer to a fight that was asked about, if it was: waited for, if
@@ -1077,11 +1152,13 @@ impl Tactics {
     }
 
     /// Where a unit is headed when it has nothing nearer to do: the raid's target for a
-    /// raider, the enemies it's sent at for a guard, the army's objective for the rest.
+    /// raider, the enemies it's sent at for a guard, a place of its own for one that isn't with
+    /// the army just now (`Field::apart`), and the army's objective for the rest.
     fn goal(&self, id: u32) -> Pos {
         match self.raid_of(id) {
             Some((_, target)) => target,
-            None => self.guards_at(id).unwrap_or(self.objective),
+            None if self.jobs.of(id) == Some(Job::Detect) => self.lookout.detects_at.unwrap_or(self.objective),
+            None => self.guards_at(id).or_else(|| self.field.apart.get(&id).copied()).unwrap_or(self.objective),
         }
     }
 
@@ -1116,6 +1193,7 @@ impl Tactics {
     /// Sends units somewhere, fighting on the way, unless they're already headed
     /// there, already there, or busy with a target.
     fn send(&self, g: &mut Game, ids: &[u32], to: Pos, close: i64) {
+        let mut feet = Feet::default();
         let go: Vec<u32> = ids
             .iter()
             .copied()
@@ -1125,8 +1203,7 @@ impl Tactics {
                     return false;
                 }
                 // (Where it's been sent already: its footing, from level 4.)
-                let k = &g.world.kinds[u.kind];
-                let sent = if self.level >= 4 && !k.flies() { footing(g, k.layer, to, self.home) } else { to };
+                let sent = feet.of(g, (self.level, self.home), id, to);
                 match &f.order {
                     Order::AttackMove(p) if *p == sent => false,
                     Order::Cast { .. } => false,
@@ -1149,9 +1226,14 @@ impl Tactics {
         }
         if (tick + phase).is_multiple_of(MICRO_EVERY) {
             intel.look(g);
+            if self.own5() {
+                self.raid_looks_out(g, intel);
+            }
             self.micro(g, intel);
         }
-        self.find_a_way(g, intel);
+        if let Some(who @ (Job::Raid(_), _)) = self.find_a_way(g, intel) {
+            self.raid_walks_on(g, intel, who);
+        }
     }
 
     /// For test fights with no bases: every fighter is the army, attacking toward
@@ -1803,8 +1885,12 @@ impl Tactics {
         (self.level >= 4).then_some(other)
     }
 
-    /// A big fight is tried at a smaller scale, the same on both sides.
+    /// A big fight is tried at a smaller scale, the same on both sides. (From level 5 every
+    /// fight that's tried is cut down as it's set up, `fight::AT_MOST`, and not here.)
     fn scaled(mut mine: Side, mut theirs: Side) -> (Side, Side) {
+        if crate::fight::cuts_down() {
+            return (mine, theirs);
+        }
         let scale = (mine.units.len() + theirs.units.len()).div_ceil(90).max(1);
         if scale > 1 {
             mine.units.sort_by_key(|u| u.kind);
@@ -2660,10 +2746,10 @@ impl Tactics {
     pub fn make_scout(&mut self, g: &mut Game, intel: &Intel, id: u32) -> Result<(), &'static str> {
         self.can_scout(g, id)?;
         order_to(g, (self.level, self.home), &[id], intel.enemy_home, false);
-        self.scouts.insert(id, (0, g.world.tick));
         if self.own5() {
             self.put_on(g, intel, Job::Scout, &[id]);
         }
+        self.scouts.insert(id, (0, g.world.tick));
         self.eyes.remove(&id);
         self.returning.remove(&id);
         self.army.remove(&id);
@@ -2732,7 +2818,7 @@ impl Tactics {
         worth
     }
 
-    /// Runs the scouts, from level 2. See `Eyes`.
+    /// Runs the scouts of bots v2 to v4. See `Eyes`. (Bot v5's are in `tactics/eyes.rs`.)
     fn watch(&mut self, g: &mut Game, intel: &Intel, tick: u64) {
         let me = self.me;
         let sec = TICKS_PER_SECOND as u64;
@@ -2764,10 +2850,6 @@ impl Tactics {
                 .units
                 .iter()
                 .filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].fighter && self.kinds[u.kind].mobile && !self.scouts.contains_key(&u.id) && fit(u.id, u.kind))
-                // (From level 5 not one that's boxed in: one stood for seven minutes as the scout.)
-                .filter(|u| self.level < 5 || !self.stuck.contains(&u.id))
-                // (Nor one that has something else to do.)
-                .filter(|u| !self.own5() || self.jobs.of(u.id).is_none())
                 .map(|u| (u.id, g.world.kinds[u.kind].speed as i64))
                 .collect();
             let fastest = fighters.iter().max_by_key(|f| (f.1, std::cmp::Reverse(f.0))).map(|f| f.0);
@@ -3010,9 +3092,9 @@ impl Tactics {
         Ok(())
     }
 
-    /// Whether a unit is out scouting.
+    /// Whether a unit is out scouting, or (from level 5) standing watch.
     pub fn is_scout(&self, id: u32) -> bool {
-        if self.own5() { self.jobs.of(id) == Some(Job::Scout) } else { self.scouts.contains_key(&id) }
+        if self.own5() { matches!(self.jobs.of(id), Some(Job::Scout | Job::Watch)) } else { self.scouts.contains_key(&id) }
     }
 
     /// How many units are out scouting.
@@ -3037,6 +3119,9 @@ impl Tactics {
     /// Where the scouts are and what each is going to look at, for working
     /// on them.
     pub fn describe_scouts(&self, g: &Game) -> String {
+        if self.own5() {
+            return self.describe_eyes(g);
+        }
         self.scouts
             .keys()
             .filter_map(|id| {
@@ -3135,7 +3220,10 @@ impl Tactics {
             format!("player {me}'s support: with {:?}, headed {:?}, to stand at {:?}", read(with_army), read(self.objective), read(spot))
         });
         let mut followers: Vec<u32> = g.world.units.iter().filter(|u| u.owner == me && !u.hidden && self.kinds[u.kind].support && self.kinds[u.kind].mobile && !self.is_scout(u.id)).map(|u| u.id).collect();
-        if intel.seen_invisible && self.mode == Mode::Attack {
+        if self.own5() {
+            // (Which of them it is, fighter or not, has been settled: `choose_what_detects`.)
+            self.follow_the_army(g, spot);
+        } else if intel.seen_invisible && self.mode == Mode::Attack {
             let has = followers.iter().any(|&id| self.kinds[g.world.unit(id).unwrap().kind].detects);
             if !has
                 && let Some(d) = g
@@ -3143,9 +3231,6 @@ impl Tactics {
                     .units
                     .iter()
                     .filter(|u| u.owner == me && self.kinds[u.kind].detects && self.kinds[u.kind].mobile && !self.kinds[u.kind].fighter && !self.kinds[u.kind].worker)
-                    // (From level 5 the scouts have had their orders by now: one the player has
-                    // made a scout of stays one.)
-                    .filter(|u| !self.own5() || !self.is_scout(u.id))
                     .min_by_key(|u| u.pos.dist(anchor))
             {
                 followers.push(d.id);
@@ -3353,9 +3438,12 @@ impl Tactics {
             if (info.worker && !self.fighting_workers.contains(&m.id)) || self.is_scout(m.id) {
                 continue;
             }
-            // A raider keeps going until it's there, and comes back without stopping.
+            // A raider keeps going until it's there, and comes back without stopping. (From
+            // level 5, but for seeing off somebody weak who's upon it.)
             let raider = self.raid_of(m.id);
+            let sees_off = self.raid_fights(m.id);
             if let Some((home, target)) = raider
+                && !sees_off
                 && (home || m.pos.dist(target) > 9 * T)
             {
                 continue;
@@ -3570,7 +3658,7 @@ impl Tactics {
             }
             // Choosing a target.
             // A raider shoots workers while there are any to shoot.
-            let workers_only = raider.is_some() && close.iter().any(|&i| !g.units[intel.seen[i].kind].gather.is_empty() && left[i] > 0);
+            let workers_only = raider.is_some() && !sees_off && close.iter().any(|&i| !g.units[intel.seen[i].kind].gather.is_empty() && left[i] > 0);
             let attacks: Vec<(i64, i64, i64, usize, bool, bool)> = g.combat_kinds[m.kind]
                 .attacks
                 .iter()

@@ -8,7 +8,7 @@
 use crate::data::{Faction, Movement, Unit as UnitDef};
 use crate::map::Map;
 use crate::rng::Rng;
-use crate::terrain::{FAR, FLY, Layer, NEIGHBOURS, Pos, SUB, TILE, CLIMB, SWIM, WALK, downhill_toward, field_at, flow_field, short_of_lines};
+use crate::terrain::{FAR, FLY, Field, Layer, NEIGHBOURS, Pos, SUB, TILE, CLIMB, SWIM, WALK, downhill_toward, field_at, short_of_lines};
 
 /// Ticks per simulated second.
 pub const TICKS_PER_SECOND: u32 = 24;
@@ -133,7 +133,7 @@ impl Unit {
 struct Flow {
     layer: usize,
     goal: (i32, i32),
-    dist: Vec<u32>,
+    field: Field,
     users: u32,
     last_used: u64,
 }
@@ -329,7 +329,7 @@ impl World {
             }
         }
         for l in self.layers.iter_mut() {
-            *l = Layer::with_blocked(&self.map, l.mask, l.clear, Some(&self.blocked));
+            l.reblock(&self.map, &self.blocked, (x, y, w, h));
         }
         // A path whose goal is now taken makes for the open tile nearest it, and of several
         // as near, the one nearest the units on it, as when they were sent (`open_near`).
@@ -353,7 +353,7 @@ impl World {
             if let Some(goal) = layer.open_near(Pos::tile_center(gx, gy), &on[fi]) {
                 f.goal = goal;
             }
-            f.dist = flow_field(layer, f.goal);
+            f.field.start(layer, f.goal);
         }
         for u in self.units.iter_mut() {
             let layer = &self.layers[self.kinds[u.kind].layer];
@@ -383,10 +383,12 @@ impl World {
             f.last_used = tick;
             return i;
         }
-        let dist = flow_field(&self.layers[layer], goal);
-        let flow = Flow { layer, goal, dist, users: 1, last_used: tick };
+        let begun = |mut field: Field| {
+            field.start(&self.layers[layer], goal);
+            Some(Flow { layer, goal, field, users: 1, last_used: tick })
+        };
         if let Some(i) = self.flows.iter().position(|f| f.is_none()) {
-            self.flows[i] = Some(flow);
+            self.flows[i] = begun(Field::default());
             return i;
         }
         if self.flows.len() >= MAX_FLOWS {
@@ -398,11 +400,12 @@ impl World {
                 .filter_map(|(i, f)| f.as_ref().filter(|f| f.users == 0).map(|f| (f.last_used, i)))
                 .min();
             if let Some((_, i)) = free {
-                self.flows[i] = Some(flow);
+                let old = self.flows[i].take().map_or_else(Field::default, |f| f.field);
+                self.flows[i] = begun(old);
                 return i;
             }
         }
-        self.flows.push(Some(flow));
+        self.flows.push(begun(Field::default()));
         self.flows.len() - 1
     }
 
@@ -449,7 +452,8 @@ impl World {
             let t = if within(target.x, goal.0) && within(target.y, goal.1) { target } else { Pos::tile_center(goal.0, goal.1) };
             let fi = self.flow_for(layer_i, goal);
             let (ux, uy) = self.units[i].pos.tile();
-            let reachable = field_at(&self.layers[layer_i], &self.flows[fi].as_ref().unwrap().dist, ux, uy) != FAR;
+            let layer = &self.layers[layer_i];
+            let reachable = field_at(layer, self.flows[fi].as_mut().unwrap().field.reach(layer, ux, uy), ux, uy) != FAR;
             self.units[i].order = Some(Order { target: t, flow: Some(fi), group, arrive });
             if !reachable {
                 // Nowhere to go: drop the order.
@@ -505,12 +509,13 @@ impl World {
             return wp;
         }
         let layer = &self.layers[self.kinds[u.kind].layer];
-        let flow = self.flows[fi].as_ref().unwrap();
+        let flow = self.flows[fi].as_mut().unwrap();
+        let dist = flow.field.reach(layer, tile.0, tile.1);
         let mut best = None;
         let (mut x, mut y) = tile;
         let mut reached_goal = tile == flow.goal;
         for _ in 0..10 {
-            let Some((nx, ny)) = downhill_toward(layer, &flow.dist, x, y, &[target, u.pos]) else { break };
+            let Some((nx, ny)) = downhill_toward(layer, dist, x, y, &[target, u.pos]) else { break };
             (x, y) = (nx, ny);
             let c = Pos::tile_center(x, y);
             if best.is_none() || layer.line_open(u.pos, c) {

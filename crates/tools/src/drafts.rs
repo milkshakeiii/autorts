@@ -19,10 +19,19 @@
 //! The army is **kept home** while it's at least six fighters and three quarters of it is at
 //! home with nothing to fight.
 //!
+//! The place the army's told to wait at **moves** when it's more than eight tiles from where it
+//! last was or last moved to. A match is **settled** from when the winner's army is worth four
+//! times the loser's and stays so.
+//!
+//! What a side sees (`Eyes`): when it first sees each base the enemy takes after its first, and
+//! how long before an attack on its home it had a third of those attackers in sight, out of
+//! their own bases. Those are worked out over all the matches together, since a match may have
+//! had none.
+//!
 //! Runs on one machine at a time take turns for its threads, match by match (`Turn`), so
 //! several can be started at once without overloading it.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Write as _;
 use std::fs::File;
 use std::process::ExitCode;
@@ -33,7 +42,7 @@ use std::time::{Duration, Instant};
 use autorts_bot::intel::Intel;
 use autorts_bot::matches::{MapChoice, Setup, step};
 use autorts_bot::planner::worth;
-use autorts_bot::tactics::Mode;
+use autorts_bot::tactics::{Ends, Mode, Tactics};
 use autorts_sim::cards::{self, Deck, Pick, Rarity};
 use autorts_sim::combat::{AbilityRules, CastTarget, Order, Target};
 use autorts_sim::combat_events::CombatEvent;
@@ -41,6 +50,8 @@ use autorts_sim::data::{Ability, Cost, Faction};
 use autorts_sim::game::{Game, MAPS};
 use autorts_sim::terrain::{Pos, TILE};
 use autorts_sim::world::TICKS_PER_SECOND;
+
+use crate::armylab::{BOOSTS, boost};
 
 const SEC: u64 = TICKS_PER_SECOND as u64;
 /// How far from its own buildings a side is at home, in tiles.
@@ -111,6 +122,16 @@ struct Side {
     stayed: f64,
     attacks: u32,
     attacking: u64,
+    /// Where its army was last told to wait, how many times that place moved, and the seconds
+    /// it had one.
+    told: Option<Pos>,
+    told_moves: u32,
+    told_s: u64,
+    /// How its attacks went, the seconds its army was split up to finish the match, and the
+    /// last second its army wasn't worth four times the other's.
+    ends: Ends,
+    split: u64,
+    unsettled: u64,
     /// Seconds with a small threat at home and nothing more (its strength a quarter of the
     /// army's or less, a worker or two counting for nothing) while the army wasn't out
     /// attacking; how many times that came about; and the share of the army on its way to it or
@@ -119,7 +140,7 @@ struct Side {
     small_times: u32,
     small_now: bool,
     small_sent: f64,
-    raids: u32,
+    raids: Vec<Raided>,
     raiding: u64,
     /// When each worker it lost died.
     workers_lost: Vec<u64>,
@@ -154,6 +175,86 @@ struct Side {
     /// The worth made of each card, by the pick it was.
     made: BTreeMap<usize, u64>,
     first_made: BTreeMap<usize, u64>,
+    eyes: Eyes,
+}
+
+/// What one side saw, and what it lost looking.
+#[derive(Clone, Debug, Default)]
+struct Eyes {
+    /// Who was out a second ago.
+    out: BTreeSet<u32>,
+    /// Seconds its units were out scouting, and standing watch; how many it lost at it, and what
+    /// they'd cost.
+    scouting: u64,
+    watching: u64,
+    lost: u32,
+    lost_worth: u64,
+    /// When the enemy's first base was first in sight.
+    found: Option<u64>,
+    /// When each of the enemy's later main buildings was begun, and first known of.
+    halls: BTreeMap<u32, (u64, Option<u64>)>,
+    /// The enemy's fighters in sight out of their own bases, by worth, these last seconds.
+    abroad: VecDeque<u64>,
+    /// When its home was last under attack; how often that began, how long it had seen it
+    /// coming each time, added up, and how often for less than five seconds. And how often its
+    /// tactical layer had said so before (`Tactics::coming`).
+    last_hit: u64,
+    hits: u32,
+    warned: u64,
+    unwarned: u32,
+    told: u32,
+    told_at: VecDeque<bool>,
+    /// The enemy's invisible units within twelve tiles of the heart of this side's army: seconds,
+    /// and of those how many it could see them.
+    hidden: u64,
+    detected: u64,
+    /// Seconds it had an army, something that detects and an enemy that hides, and of those how
+    /// many one that detects was within eight tiles of the army's heart.
+    needs: u64,
+    with_army: u64,
+    /// Seconds an enemy's scout was within sixteen tiles of this side's buildings.
+    looked_over: u64,
+}
+
+/// How one raid went.
+#[derive(Clone, Debug, Default)]
+struct Raided {
+    /// When it set out and was over, in seconds, and whether the army was out attacking then.
+    from: u64,
+    to: u64,
+    attacking: bool,
+    /// Who went (the most there were at once), by kind, and what they'd cost.
+    sent: Vec<usize>,
+    /// When one of them first came within ten tiles of a main building of the enemy's.
+    there: Option<u64>,
+    /// Workers killed; and what the fighters it killed, and those it lost, had cost.
+    workers: u32,
+    killed: u64,
+    lost: u64,
+    /// All that in words, once the match is over.
+    said: String,
+}
+
+impl Raided {
+    fn says(&self, g: &Game) -> String {
+        let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
+        for &k in &self.sent {
+            *kinds.entry(&g.world.kinds[k].id).or_default() += 1;
+        }
+        format!(
+            "{}:{:02} for {} s, {} {:?} worth {}, {}, killed {} workers and {} of army, lost {}",
+            self.from / 60,
+            self.from % 60,
+            self.to - self.from,
+            if self.attacking { "army out" } else { "from home" },
+            kinds,
+            self.sent.iter().map(|&k| worth(g, k) as u64).sum::<u64>(),
+            self.there.map_or("never there".into(), |t| format!("there after {} s", t - self.from)),
+            self.workers,
+            self.killed,
+            self.lost
+        )
+    }
 }
 
 struct Played {
@@ -161,8 +262,8 @@ struct Played {
     /// Which bot had each player's side.
     bots: [usize; 2],
     decks: [Deck; 2],
-    /// Which of the first bot's cards was made too strong for its price (`Strong`).
-    strong: Option<usize>,
+    /// Which of the first bot's cards were made too strong for their price (`Strong`).
+    strong: Vec<usize>,
     map: &'static str,
     winner: Option<usize>,
     seconds: u64,
@@ -185,7 +286,8 @@ fn says(g: &Game, bot: &autorts_bot::Bot, side: &Side, doing: &[f64; 4]) -> Stri
     let mut o = format!("  P{} {}: {}m {}e, supply {}/{}, {workers} workers, killed {} lost {}", p.id, bot.name, p.matter(), p.energy(), p.supply_used2 / 2, p.supply_cap2 / 2, side.workers_lost.len(), p.lost);
     if let Some(t) = &bot.tactics {
         let now: f64 = (doing.iter().sum::<f64>()).max(1.0);
-        let _ = write!(o, "\n     {:?}: last 15 s fighting {:.0}% out {:.0}% moving {:.0}% standing {:.0}%, holds back {}, exposed {}, incoming {}, enemy reckoned {}, last tried {:?}, scouts {}, raiding {}, at home [{}]", t.mode, 100.0 * doing[0] / now, 100.0 * doing[1] / now, 100.0 * doing[2] / now, 100.0 * doing[3] / now, t.hold_back, t.exposed, t.incoming, t.reckoned, t.last_tried.map(|p| (p.mine, p.mine_lost, p.theirs, p.theirs_lost)), t.scout_count(), g.world.units.iter().filter(|u| u.owner == p.id && t.raiding(u.id)).count(), t.describe_parties());
+        let _ = write!(o, "\n     {:?}: last 15 s fighting {:.0}% out {:.0}% moving {:.0}% standing {:.0}%, holds back {}, exposed {}, incoming {}, enemy reckoned {}, last tried {:?}, scouts {} [{}], coming {:?}, raiding {}, at home [{}]", t.mode, 100.0 * doing[0] / now, 100.0 * doing[1] / now, 100.0 * doing[2] / now, 100.0 * doing[3] / now, t.hold_back, t.exposed, t.incoming, t.reckoned, t.last_tried.map(|p| (p.mine, p.mine_lost, p.theirs, p.theirs_lost)), t.scout_count(), t.describe_scouts(g), t.coming().map(|c| (c.0.tile(), c.1)), g.world.units.iter().filter(|u| u.owner == p.id && t.raiding(u.id)).count(), t.describe_parties());
+        let _ = write!(o, "\n     {}", t.describe_army(g));
     }
     let _ = write!(o, "\n     army {kinds:?}\n     buildings {}", up.iter().map(|(k, (a, b))| if *b > 0 { format!("{k} {a}+{b}") } else { format!("{k} {a}") }).collect::<Vec<_>>().join(", "));
     let plan = bot.plan_says(g);
@@ -214,6 +316,9 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
     let mut watched = [VecDeque::from([0u64]), VecDeque::from([0u64])];
     let mut modes = [false; 2];
     let mut out = [false; 2];
+    // When each unit was last on a raid; and who last struck each unit, or cast at it, and when.
+    let mut raiders: BTreeMap<u32, u64> = BTreeMap::new();
+    let mut struck: BTreeMap<u32, (u32, u64)> = BTreeMap::new();
     let limit = setup.max_minutes as u64 * 60 * SEC;
     let mut winner = None;
     let mut before = [[0.0; 4]; 2];
@@ -225,6 +330,21 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
     while g.world.tick < limit && winner.is_none() {
         step(&mut g, &mut bots);
         let now = g.world.tick;
+        for (_, e) in g.combat_events.recent().filter(|(tick, _)| *tick + 1 == now) {
+            match e {
+                CombatEvent::Strike { source: Target::Unit(by), hits, .. } => {
+                    for (t, _) in hits {
+                        if let Target::Unit(id) = t {
+                            struck.insert(*id, (*by, now));
+                        }
+                    }
+                }
+                CombatEvent::Cast { caster, target: CastTarget::Unit(id), .. } => {
+                    struck.insert(*id, (*caster, now));
+                }
+                _ => {}
+            }
+        }
         for (tick, e) in g.combat_events.recent() {
             if let CombatEvent::Cast { caster, kind, ability, target, at } = e
                 && *tick + 1 == now
@@ -248,8 +368,27 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
         let s = now / SEC;
         winner = g.winner().map(|w| w as usize - 1);
         // Who's died since a second ago.
-        for (id, (owner, kind, _)) in &was {
+        for (id, (owner, kind, at)) in &was {
             if g.world.unit(*id).is_none() {
+                // To a raid: struck by one of it these three seconds, or by nobody and with one
+                // of it near (a cloud's doing).
+                let theirs = 2 - *owner as usize;
+                let lately = |r: &u32| raiders.get(r).is_some_and(|t| t + 5 > s);
+                let by_raid = match struck.get(id).filter(|x| x.1 + 3 * SEC > now) {
+                    Some((by, _)) => lately(by),
+                    None => was.iter().any(|(r, (o, _, p))| o != owner && lately(r) && p.dist(*at) < 8 * TILE as i64),
+                };
+                if by_raid && let Some(r) = sides[theirs].raids.last_mut() {
+                    if fights[*kind] {
+                        r.killed += worth(&g, *kind) as u64;
+                    } else if !g.units[*kind].gather.is_empty() {
+                        r.workers += 1;
+                    }
+                }
+                // (One that's hurt goes home by itself, and may not get there.)
+                if raiders.get(id).is_some_and(|t| t + 20 > s) && let Some(r) = sides[*owner as usize - 1].raids.last_mut() {
+                    r.lost += worth(&g, *kind) as u64;
+                }
                 let side = &mut sides[*owner as usize - 1];
                 if fights[*kind] {
                     if let Some(&(t, left)) = born.get(id)
@@ -278,19 +417,52 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
             side.attacks += (attacking && !modes[i]) as u32;
             side.attacking += attacking as u64;
             modes[i] = attacking;
+            if let Some(t) = t {
+                side.ends = t.ends;
+                side.split += (attacking && t.split() > 0) as u64;
+                if let Some(p) = t.waits() {
+                    side.told_s += 1;
+                    if side.told.is_none_or(|was| was.dist(p) > 8 * TILE as i64) {
+                        side.told_moves += side.told.is_some() as u32;
+                        side.told = Some(p);
+                    }
+                }
+            }
             let sent = small_threat(&g, me, &bots[i].intel, &fights).filter(|_| !attacking);
             side.small += sent.is_some() as u64;
             side.small_times += (sent.is_some() && !side.small_now) as u32;
             side.small_now = sent.is_some();
             side.small_sent += sent.unwrap_or(0.0);
-            let raiding = t.is_some_and(|t| g.world.units.iter().any(|u| u.owner == me && t.raiding(u.id)));
-            side.raids += (raiding && !out[i]) as u32;
+            let on_it: Vec<&autorts_sim::world::Unit> = g.world.units.iter().filter(|u| u.owner == me && t.is_some_and(|t| t.raiding(u.id))).collect();
+            let raiding = !on_it.is_empty();
+            if raiding && !out[i] {
+                side.raids.push(Raided { from: s, attacking, ..Default::default() });
+            }
+            if raiding && let Some(r) = side.raids.last_mut() {
+                r.to = s;
+                if on_it.len() > r.sent.len() {
+                    r.sent = on_it.iter().map(|u| u.kind).collect();
+                }
+                let there = |u: &autorts_sim::world::Unit| g.buildings.iter().any(|b| b.owner != me && !g.building_kinds[b.kind].dropoff.is_empty() && g.building_center(b).dist(u.pos) < 10 * TILE as i64);
+                if r.there.is_none() && on_it.iter().any(|u| there(u)) {
+                    r.there = Some(s);
+                }
+                for u in &on_it {
+                    raiders.insert(u.id, s);
+                }
+            }
             side.raiding += raiding as u64;
             out[i] = raiding;
             let intel = &bots[i].intel;
             let (ex, ey) = intel.enemy_home.tile();
             if g.visible(me, ex, ey) {
                 watched[i].push_back(s);
+                side.eyes.found.get_or_insert(s);
+            }
+            if let Some(t) = t {
+                eyes(&g, me, s, &fights, intel, t, &was, &mut side.eyes);
+                let theirs = bots[1 - i].tactics.as_ref();
+                side.eyes.looked_over += g.world.units.iter().any(|u| u.owner != me && theirs.is_some_and(|t| t.is_scout(u.id)) && g.buildings.iter().any(|b| b.owner == me && g.building_center(b).dist(u.pos) < 16 * TILE as i64)) as u64;
             }
             side.watches += watched[i].back().is_some_and(|&t| t + 30 > s && t > 0) as u32 as f64;
             if s.is_multiple_of(5) {
@@ -306,6 +478,12 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
                 }
                 let up = g.buildings.iter().filter(|b| b.owner != me).count();
                 side.knows_buildings += g.buildings.iter().filter(|b| b.owner != me && intel.known.contains_key(&b.id)).count() as f64 / up.max(1) as f64;
+            }
+        }
+        let armies = [1, 2].map(|p| g.world.units.iter().filter(|u| u.owner == p && fights[u.kind]).map(|u| worth(&g, u.kind) as u64).sum::<u64>());
+        for i in 0..2 {
+            if armies[i] < armies[1 - i] * 4 {
+                sides[i].unsettled = s;
             }
         }
         if timeline && s.is_multiple_of(15) {
@@ -333,6 +511,12 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
         side.gathered = (p.gathered_matter_milli + p.gathered_energy_milli) as f64 / 1000.0 / (seconds.max(1) as f64 / 60.0);
         side.blocked = p.supply_blocked_ticks as f64 / SEC as f64;
         side.workers_lost.retain(|t| t + TIDYING < seconds);
+        for r in &mut side.raids {
+            r.said = r.says(&g);
+            if timeline {
+                println!("P{} raided at {}", i + 1, r.said);
+            }
+        }
     }
     Ok((winner, seconds, sides))
 }
@@ -358,6 +542,81 @@ fn small_threat(g: &Game, me: u8, intel: &Intel, fights: &[bool]) -> Option<f64>
         })
     };
     Some(strength(&mut army.iter().copied().filter(|&id| on_it(id))) as f64 / all.max(1) as f64)
+}
+
+/// What a side sees at one second, and what's become of its scouts.
+#[allow(clippy::too_many_arguments)]
+fn eyes(g: &Game, me: u8, s: u64, fights: &[bool], intel: &Intel, t: &Tactics, was: &BTreeMap<u32, (u8, usize, Pos)>, e: &mut Eyes) {
+    let tile = TILE as i64;
+    let mine = |u: &&autorts_sim::world::Unit| u.owner == me;
+    for u in g.world.units.iter().filter(mine) {
+        e.watching += t.stands_watch(u.id) as u64;
+        e.scouting += (t.is_scout(u.id) && !t.stands_watch(u.id)) as u64;
+    }
+    for id in std::mem::take(&mut e.out).into_iter().filter(|&id| g.world.unit(id).is_none()) {
+        if let Some((_, kind, _)) = was.get(&id) {
+            e.lost += 1;
+            e.lost_worth += worth(g, *kind) as u64;
+        }
+    }
+    e.out = g.world.units.iter().filter(mine).map(|u| u.id).filter(|&id| t.is_scout(id)).collect();
+    for b in g.buildings.iter().filter(|b| b.owner != me && !g.building_kinds[b.kind].dropoff.is_empty()) {
+        let hall = e.halls.entry(b.id).or_insert((s, None));
+        if hall.1.is_none() && intel.known.contains_key(&b.id) {
+            hall.1 = Some(s);
+        }
+    }
+    let of = |who: bool| -> Vec<Pos> { g.buildings.iter().filter(|b| (b.owner == me) == who).map(|b| g.building_center(b)).collect() };
+    let (home, theirs) = (of(true), of(false));
+    let abroad: u64 = intel.seen.iter().filter(|x| fights[x.kind] && !theirs.iter().any(|b| b.dist(x.pos) < 14 * tile)).map(|x| worth(g, x.kind) as u64).sum();
+    e.abroad.push_back(abroad);
+    e.told_at.push_back(t.coming().is_some());
+    if e.abroad.len() > 90 {
+        e.abroad.pop_front();
+        e.told_at.pop_front();
+    }
+    // An attack: a quarter of the enemy's army, and no less than 300 of it, at this side's home.
+    let foes = || g.world.units.iter().filter(|u| u.owner != me && fights[u.kind]);
+    let all: u64 = foes().map(|u| worth(g, u.kind) as u64).sum();
+    let here: u64 = foes().filter(|u| home.iter().any(|h| h.dist(u.pos) < 11 * tile)).map(|u| worth(g, u.kind) as u64).sum();
+    if here >= 300 && here * 4 >= all {
+        if s > e.last_hit + 45 {
+            // How long a third of it has been in sight, but for gaps of up to eight seconds.
+            let (mut since, mut gap) = (0, 0);
+            for (n, &w) in e.abroad.iter().rev().enumerate() {
+                if w * 3 >= here {
+                    since = n as u64;
+                    gap = 0;
+                } else {
+                    gap += 1;
+                    if gap > 8 {
+                        break;
+                    }
+                }
+            }
+            e.hits += 1;
+            e.warned += since;
+            e.unwarned += (since < 5) as u32;
+            e.told += e.told_at.iter().rev().skip(5).take(30).any(|&t| t) as u32;
+        }
+        e.last_hit = s;
+    }
+    // The heart of the army: whoever has most of it about them.
+    let army: Vec<Pos> = g.world.units.iter().filter(mine).filter(|u| fights[u.kind] && !t.is_scout(u.id) && !t.raiding(u.id)).map(|u| u.pos).collect();
+    let heart = army.iter().copied().max_by_key(|p| army.iter().filter(|q| q.dist2(*p) < (8 * tile).pow(2)).count());
+    if let Some(heart) = heart.filter(|_| army.len() >= 6) {
+        for u in g.world.units.iter().filter(|u| u.owner != me && g.invisible(u.id) && u.pos.dist(heart) < 12 * tile) {
+            e.hidden += 1;
+            e.detected += g.can_see(me, Target::Unit(u.id)) as u64;
+        }
+    }
+    if intel.seen_invisible || intel.hiders_possible {
+        let eyes: Vec<Pos> = g.world.units.iter().filter(mine).filter(|u| g.units[u.kind].gather.is_empty() && g.combat_kinds[u.kind].detects()).map(|u| u.pos).collect();
+        if let Some(heart) = heart.filter(|_| army.len() >= 6 && !eyes.is_empty()) {
+            e.needs += 1;
+            e.with_army += eyes.iter().any(|p| p.dist(heart) < 8 * tile) as u64;
+        }
+    }
 }
 
 /// A side at one second.
@@ -521,7 +780,8 @@ pub(crate) fn pair(n: usize, seed: u64, only: Option<usize>, map: Option<&'stati
 #[derive(Clone, Debug)]
 pub(crate) struct Strong {
     /// `damage`, `health`, `cost`, `spell` (what its abilities do), or `none`, to see how much of
-    /// the same cards is made as they are.
+    /// the same cards is made as they are. Or anything the army lab makes too strong
+    /// (`armylab::BOOSTS`): a healer that can't attack, two that are only strong together.
     what: String,
     by: f64,
 }
@@ -565,8 +825,16 @@ impl Strong {
         Some(a)
     }
 
-    fn make(&self, setup: &mut Setup, player: usize, id: &str) {
+    /// Makes it strong for one of the two sides, and says which of its cards it's about.
+    fn make(&self, setup: &mut Setup, player: usize, deck: &Deck, pair: usize, spells: bool) -> Vec<usize> {
         let mut f = Faction::parse(setup.custom[player].as_ref().expect("a deck's faction")).expect("a deck's faction");
+        if !["damage", "health", "cost", "spell", "none"].contains(&self.what.as_str()) {
+            let ids = boost(&mut f, &self.what, pair);
+            setup.custom[player] = Some(f.to_toml());
+            return (0..deck.cards.len()).filter(|&i| ids.contains(&deck.cards[i].id())).collect();
+        }
+        let Some(pick) = self.pick(deck, pair, spells) else { return Vec::new() };
+        let id = deck.cards[pick].id();
         let u = f.units.iter_mut().find(|u| u.id == id).expect("the card's unit");
         match self.what.as_str() {
             "damage" => u.attacks.iter_mut().for_each(|a| a.damage *= self.by),
@@ -582,6 +850,7 @@ impl Strong {
             _ => {}
         }
         setup.custom[player] = Some(f.to_toml());
+        vec![pick]
     }
 }
 
@@ -600,14 +869,16 @@ pub fn drafts(args: &[String]) -> ExitCode {
        [--from N] [--places N] [--log] [--casts] [--cards]
   --from N    the first pair to play (they're numbered from 0)
   --places N  how many matches run at once on this machine, over every run of this tool
-  --log       a line for every match
+  --log       a line for every match, and one for every raid in it
   --timeline  plays only the first pair (and only once), and says every fifteen seconds
               what each side has and is about
   --casts     what was cast, by kind of ability: how often, how long a unit that could cast
               it had something to cast it at for each time it did, how much of it went on
               workers or with no fight about, and how many a cloud caught
   --strong WHAT[=N]  a card of the first bot's deck does N (3) times what it should for its
-              price: damage, health, cost, spell, or none (those cards as they are)
+              price: damage, health, cost, spell, or none (those cards as they are). Or
+              what `tools armylab blind --list` has: healer (a mighty heal on a card that
+              can't attack), bearer, duo (two only strong together), and so on
   --strong-of spells  only cards with a spell, for comparing with --strong spell
   --cards     how much of its army each side made of each pick"
         );
@@ -637,6 +908,10 @@ pub fn drafts(args: &[String]) -> ExitCode {
                 let v = value();
                 let (what, by) = v.split_once('=').unwrap_or((&v, "3"));
                 of_spells |= what == "spell";
+                if !["damage", "health", "cost", "spell", "none"].contains(&what) && BOOSTS.iter().all(|b| b.0 != what) {
+                    eprintln!("nothing called {what} to make strong");
+                    return usage();
+                }
                 strong = Some(Strong { what: what.to_string(), by: by.parse().unwrap_or(3.0) });
             }
             "--strong-of" => of_spells = value() == "spells",
@@ -662,8 +937,6 @@ pub fn drafts(args: &[String]) -> ExitCode {
     if bots.len() != 2 {
         return usage();
     }
-    // (A turn that's over sooner is one more for the other runs, too.)
-    crate::armylab::at_full_speed();
     // (A bot against itself plays each pair once: the second match would be the first again.)
     let twice = bots[0] != bots[1];
     let jobs: Vec<(usize, usize)> = (from..from + if timeline { 1 } else { pairs }).flat_map(|p| (0..if twice && !timeline { 2 } else { 1 }).map(move |k| (p, k))).collect();
@@ -679,12 +952,9 @@ pub fn drafts(args: &[String]) -> ExitCode {
                     let who = [k, 1 - k];
                     let mut setup = setup_of(&decks, [&bots[who[0]], &bots[who[1]]], map, seed + p as u64, minutes);
                     let first = who[0];
-                    let pick = strong.as_ref().and_then(|s| s.pick(&decks[first], p, of_spells));
-                    if let (Some(s), Some(n)) = (&strong, pick) {
-                        s.make(&mut setup, first, &decks[first].cards[n].id());
-                    }
+                    let made = strong.as_ref().map_or(Vec::new(), |s| s.make(&mut setup, first, &decks[first], p, of_spells));
                     match play(&setup, &decks, timeline) {
-                        Ok((winner, seconds, sides)) => done.lock().unwrap().push(Played { pair: p, bots: who, decks, strong: pick, map, winner, seconds, sides }),
+                        Ok((winner, seconds, sides)) => done.lock().unwrap().push(Played { pair: p, bots: who, decks, strong: made, map, winner, seconds, sides }),
                         Err(e) => eprintln!("pair {p}: {e}"),
                     }
                 }
@@ -709,10 +979,15 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
         for m in done {
             let score = |i: usize| {
                 let s = &m.sides[i];
-                format!("{} {} kept home {:.0}% longest {}s attacks {} raids {} workers killed {}", bots[m.bots[i]], setup_name(&m.decks[i]), 100.0 * s.kept as f64 / s.armed.max(1) as f64, s.kept_longest, s.attacks, s.raids, m.sides[1 - i].workers_lost.len())
+                format!("{} {} kept home {:.0}% longest {}s attacks {} raids {} workers killed {}", bots[m.bots[i]], setup_name(&m.decks[i]), 100.0 * s.kept as f64 / s.armed.max(1) as f64, s.kept_longest, s.attacks, s.raids.len(), m.sides[1 - i].workers_lost.len())
             };
             let won = m.winner.map_or("nobody".into(), |w| format!("player {} ({})", w + 1, bots[m.bots[w]]));
             let _ = writeln!(o, "pair {} {} {:.1} min, won by {won} | {} | {}", m.pair, m.map, m.seconds as f64 / 60.0, score(0), score(1));
+            for i in 0..2 {
+                for r in &m.sides[i].raids {
+                    let _ = writeln!(o, "  {} raided at {}", bots[m.bots[i]], r.said);
+                }
+            }
         }
     }
     if twice {
@@ -762,11 +1037,23 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
     row("first fight, s", &|a, _, s| a.first_fight.map_or(s, |f| f as f64), 0);
     row("attacks set out", &|a, _, _| a.attacks as f64, 1);
     row("time attacking, %", &|a, _, s| 100.0 * a.attacking as f64 / s, 1);
+    let turned = |a: &Side| (a.ends.broken + a.ends.turned) as f64;
+    row("  turned back on the way", &|a, _, _| a.ends.turned as f64, 2);
+    row("  broken off in a fight", &|a, _, _| a.ends.broken as f64, 2);
+    row("  called home", &|a, _, _| a.ends.called as f64, 2);
+    row("  strikes, of all", &|a, _, _| a.ends.strikes as f64, 2);
+    row("  strikes done", &|a, _, _| a.ends.done as f64, 2);
+    row("where it waits moved, times a minute there", &|a, _, _| 60.0 * a.told_moves as f64 / a.told_s.max(1) as f64, 2);
     row("small threats at home, % of the time", &|a, _, s| 100.0 * a.small as f64 / s, 1);
     row("  s each, on average", &|a, _, _| a.small as f64 / a.small_times.max(1) as f64, 1);
     row("  army sent at them, %", &|a, _, _| 100.0 * a.small_sent / a.small.max(1) as f64, 1);
-    row("raids", &|a, _, _| a.raids as f64, 2);
+    row("raids", &|a, _, _| a.raids.len() as f64, 2);
+    row("  that came to a base", &|a, _, _| a.raids.iter().filter(|r| r.there.is_some()).count() as f64, 2);
+    row("  that killed a worker", &|a, _, _| a.raids.iter().filter(|r| r.workers > 0).count() as f64, 2);
     row("time raiding, %", &|a, _, s| 100.0 * a.raiding as f64 / s, 1);
+    row("workers killed by raids", &|a, _, _| a.raids.iter().map(|r| r.workers).sum::<u32>() as f64, 1);
+    row("army killed by raids, its worth", &|a, _, _| a.raids.iter().map(|r| r.killed).sum::<u64>() as f64, 0);
+    row("army lost on raids, its worth", &|a, _, _| a.raids.iter().map(|r| r.lost).sum::<u64>() as f64, 0);
     row("workers killed before the last minute", &|_, b, _| b.workers_lost.len() as f64, 1);
     row("  of them in the first eight minutes", &|_, b, _| b.workers_lost.iter().filter(|&&t| t < 480).count() as f64, 1);
     row("army killed for each 100 lost", &|a, b, _| 100.0 * b.lost_worth as f64 / a.lost_worth.max(200) as f64, 0);
@@ -774,6 +1061,12 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
     row("enemy army known, %", &|a, _, _| 100.0 * a.knows_army / a.army_looks.max(1) as f64, 1);
     row("enemy buildings known, %", &|a, _, _| 100.0 * a.knows_buildings / a.looks.max(1) as f64, 1);
     row("enemy base seen in the last 30 s, %", &|a, _, s| 100.0 * a.watches / s, 1);
+    row("enemy's first base first seen, s", &|a, _, s| a.eyes.found.map_or(s, |t| t as f64), 0);
+    row("scouts out, on average", &|a, _, s| a.eyes.scouting as f64 / s, 2);
+    row("  and standing watch", &|a, _, s| a.eyes.watching as f64 / s, 2);
+    row("  lost", &|a, _, _| a.eyes.lost as f64, 1);
+    row("  what they were worth", &|a, _, _| a.eyes.lost_worth as f64, 0);
+    row("an enemy scout about its bases, % of the time", &|a, _, s| 100.0 * a.eyes.looked_over as f64 / s, 1);
     row("casts a minute", &|a, _, s| 60.0 * a.casts.values().map(|u| u.casts).sum::<u32>() as f64 / s, 1);
     row("casters' mana full, % of their time", &|a, _, _| 100.0 * a.full_s / a.caster_s.max(1.0), 1);
     row("places to make fighters idle, %", &|a, _, _| 100.0 * a.idle_slots[1] / a.slots[1].max(1.0), 1);
@@ -797,30 +1090,66 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
     row("army made of uncommons, %", &|a, _, _| rarity(a, &[1, 2, 7, 8]), 1);
     row("first rare, s", &|a, _, s| [0, 6].iter().filter_map(|p| a.first_made.get(p)).min().map_or(s, |&t| t as f64), 0);
     row("first uncommon, s", &|a, _, s| [1, 2, 7, 8].iter().filter_map(|p| a.first_made.get(p)).min().map_or(s, |&t| t as f64), 0);
-    let made_strong: Vec<(&Played, usize, usize)> = done.iter().filter_map(|m| Some((m, m.bots.iter().position(|&b| b == 0)?, m.strong?))).collect();
+    let made_strong: Vec<(&Played, usize)> = done.iter().filter(|m| !m.strong.is_empty()).filter_map(|m| Some((m, m.bots.iter().position(|&b| b == 0)?))).collect();
     if !made_strong.is_empty() {
-        let _ = writeln!(o, "\n{:<44}{:>10}{:>10}{:>10}{:>10}", "the card made strong, by its rarity", "sides", "won, %", "of army, %", "first, s");
+        let share = |m: &Played, i: usize| 100.0 * m.strong.iter().filter_map(|n| m.sides[i].made.get(n)).sum::<u64>() as f64 / m.sides[i].made.values().sum::<u64>().max(1) as f64;
+        // (Of two, the later: they're nothing much till there are both.)
+        let since = |m: &Played, i: usize| m.strong.iter().map(|n| m.sides[i].first_made.get(n).copied()).max_by_key(|t| t.unwrap_or(u64::MAX)).flatten();
+        let _ = writeln!(o, "\n{:<44}{:>10}{:>10}{:>10}{:>10}{:>10}", "the card made strong, by its rarity", "sides", "won, %", "of army, %", "first, s", "never, %");
         for r in [Some(Rarity::Common), Some(Rarity::Uncommon), Some(Rarity::Rare), None] {
-            let of: Vec<_> = made_strong.iter().filter(|(m, i, n)| r.is_none_or(|r| m.decks[*i].cards[*n].rarity() == r)).collect();
-            let share = |s: &Side, n: usize| 100.0 * s.made.get(&n).copied().unwrap_or(0) as f64 / s.made.values().sum::<u64>().max(1) as f64;
-            let col = |f: &dyn Fn(&Played, usize, usize) -> f64| mean(&of.iter().map(|(m, i, n)| f(m, *i, *n)).collect::<Vec<_>>());
+            let of: Vec<_> = made_strong.iter().filter(|(m, i)| r.is_none_or(|r| m.decks[*i].cards[m.strong[0]].rarity() == r)).collect();
+            let col = |f: &dyn Fn(&Played, usize) -> f64| mean(&of.iter().map(|(m, i)| f(m, *i)).collect::<Vec<_>>());
             let _ = writeln!(
                 o,
-                "  {:<42}{:>10}{:>10.1}{:>10.1}{:>10.0}",
+                "  {:<42}{:>10}{:>10.1}{:>10.1}{:>10.0}{:>10.0}",
                 r.map_or("all".to_string(), |r| format!("{r:?}")),
                 of.len(),
-                col(&|m, i, _| 100.0 * m.winner.map_or(0.5, |w| (w == i) as u32 as f64)),
-                col(&|m, i, n| share(&m.sides[i], n)),
-                col(&|m, i, n| m.sides[i].first_made.get(&n).map_or(m.seconds as f64, |&t| t as f64)),
+                col(&|m, i| 100.0 * m.winner.map_or(0.5, |w| (w == i) as u32 as f64)),
+                col(&share),
+                col(&|m, i| since(m, i).map_or(m.seconds as f64, |t| t as f64)),
+                col(&|m, i| if since(m, i).is_none() { 100.0 } else { 0.0 }),
             );
         }
         if log {
-            for (m, i, n) in &made_strong {
-                let s = &m.sides[*i];
-                let all = s.made.values().sum::<u64>().max(1) as f64;
-                let _ = writeln!(o, "strong {} {} {}: {:.0}% of its army, from {}s, {}", m.pair, setup_name(&m.decks[*i]), m.decks[*i].cards[*n].name(), 100.0 * s.made.get(n).copied().unwrap_or(0) as f64 / all, s.first_made.get(n).map_or("never".into(), |t| t.to_string()), if m.winner == Some(*i) { "won" } else { "lost" });
+            for (m, i) in &made_strong {
+                let names: Vec<String> = m.strong.iter().map(|&n| m.decks[*i].cards[n].name().to_string()).collect();
+                let _ = writeln!(o, "strong {} {} {}: {:.0}% of its army, from {}s, {}", m.pair, setup_name(&m.decks[*i]), names.join(" and "), share(m, *i), since(m, *i).map_or("never".into(), |t| t.to_string()), if m.winner == Some(*i) { "won" } else { "lost" });
             }
         }
+    }
+    // (Over all the matches together: each is a sum over another.)
+    type Sum<'a> = &'a dyn Fn(&Eyes) -> f64;
+    let mut pooled = |name: &str, f: Sum, per: Sum, digits: usize| {
+        let _ = writeln!(
+            o,
+            "{name:<44}{}",
+            columns
+                .iter()
+                .map(|c| {
+                    let sum = |f: Sum| c.iter().map(|(a, _, _)| f(&a.eyes)).sum::<f64>();
+                    let per = sum(per);
+                    if per > 0.0 { format!("{:>10.digits$}", sum(f) / per) } else { format!("{:>10}", "none") }
+                })
+                .collect::<String>()
+        );
+    };
+    // (Not the one it starts with.)
+    let later = |e: &Eyes| e.halls.values().filter(|h| h.0 > 5).copied().collect::<Vec<_>>();
+    let halls = |e: &Eyes, seen: bool| later(e).iter().filter(|h| h.1.is_some() == seen).count() as f64;
+    pooled("enemy's new bases: first seen, s after begun", &|e| later(e).iter().filter_map(|h| Some((h.1? - h.0) as f64)).sum(), &|e| halls(e, true), 0);
+    pooled("  never seen, %", &|e| 100.0 * halls(e, false), &|e| later(e).len() as f64, 1);
+    pooled("attacks on its home, a match", &|e| e.hits as f64, &|_| 1.0, 1);
+    pooled("  seen coming, s before", &|e| e.warned as f64, &|e| e.hits as f64, 1);
+    pooled("  for less than 5 s, %", &|e| 100.0 * e.unwarned as f64, &|e| e.hits as f64, 0);
+    pooled("  the army told 5 s before, %", &|e| 100.0 * e.told as f64, &|e| e.hits as f64, 0);
+    pooled("enemy's hidden units by its army, s a match", &|e| e.hidden as f64, &|_| 1.0, 0);
+    pooled("  detected, %", &|e| 100.0 * e.detected as f64, &|e| e.hidden as f64, 1);
+    pooled("  the army has one that detects by it, %", &|e| 100.0 * e.with_army as f64, &|e| e.needs as f64, 0);
+    for (c, b) in columns.iter().zip(&shown) {
+        let (ended, all) = c.iter().fold((0.0, 0), |(n, all), (a, _, _)| (n + turned(a), all + a.ends.out));
+        let won: Vec<f64> = done.iter().filter_map(|m| m.winner.filter(|&w| !twice || m.bots[w] == *b).map(|w| (m.seconds - m.sides[w].unsettled) as f64)).collect();
+        let split: Vec<f64> = done.iter().filter_map(|m| m.winner.filter(|&w| !twice || m.bots[w] == *b).map(|w| m.sides[w].split as f64)).collect();
+        let _ = writeln!(o, "{}: {:.0}% of its attacks ended by turning round; a match it won took {:.0} s more once settled, its army split for {:.0} s of it", bots[*b], 100.0 * ended / all.max(1) as f64, mean(&won), mean(&split));
     }
     if casts {
         for (c, b) in columns.iter().zip(&shown) {
@@ -866,9 +1195,10 @@ mod tests {
             let plain = setup().game().unwrap();
             for what in ["damage", "health", "cost", "none"] {
                 let strong = Strong { what: what.into(), by: 3.0 };
-                let id = decks[first].cards[strong.pick(&decks[first], p, false).unwrap()].id();
                 let mut s = setup();
-                strong.make(&mut s, first, &id);
+                let made = strong.make(&mut s, first, &decks[first], p, false);
+                assert_eq!(made.len(), 1);
+                let id = decks[first].cards[made[0]].id();
                 let g = s.game().unwrap();
                 let chosen = g.unit_kind_index(g.players[first].faction, &id).unwrap();
                 for k in 0..g.units.len() {

@@ -11,6 +11,8 @@
 //!   with what it was about.
 //! - What's left is the **army's** (`Tactics::army_threat`): of several, one at a time, and it
 //!   doesn't turn from one to another unless that's a good deal the stronger.
+//! - Guards that get no nearer one or two quick enemies, which do no harm, give up the chase
+//!   (`CHASE`), and nobody else takes it up for a while.
 //! - The **workers** are told only of a party that's a match for a good part of the army
 //!   (`Parties::workers`).
 
@@ -48,6 +50,11 @@ const TOO_FEW: i64 = 17;
 const GUARDS_WITHIN: i64 = 20;
 const FROM_AN_ATTACK: i64 = 24;
 
+/// Guards that haven't got any nearer one or two enemies for so long, in seconds, while those do
+/// no harm, let them be for so long. (They ran round the base after a quick scout for minutes.)
+const CHASE: u64 = 6;
+const LET_BE: u64 = 25;
+
 /// Some of the enemy's near each other, one of them at least at one of this side's bases.
 #[derive(Clone, Debug)]
 pub(super) struct Party {
@@ -73,6 +80,8 @@ pub(super) struct Party {
     pub guarded: bool,
     sent_to: Pos,
     cost: i64,
+    /// How near its guards have got to it, and when they last got nearer.
+    chase: Option<(i64, u64)>,
 }
 
 impl Party {
@@ -98,6 +107,8 @@ pub(super) struct Parties {
     answering: Option<u32>,
     /// What the workers have to answer: where, and how strong.
     pub workers: Option<(Pos, i64)>,
+    /// Enemies that were chased in vain, and until when they're let be.
+    let_be: BTreeMap<u32, u64>,
 }
 
 impl Parties {
@@ -182,7 +193,7 @@ impl Tactics {
         for (mut q, i) in found.into_iter().zip(&from) {
             match i.map(|i| &old[i]) {
                 Some(p) => {
-                    (q.no, q.guarded, q.sent_to, q.cost) = (p.no, p.guarded, p.sent_to, p.cost);
+                    (q.no, q.guarded, q.sent_to, q.cost, q.chase) = (p.no, p.guarded, p.sent_to, p.cost, p.chase);
                 }
                 None => {
                     self.parties.made += 1;
@@ -265,6 +276,7 @@ impl Tactics {
                 guarded: false,
                 sent_to: by.pos,
                 cost: 0,
+                chase: None,
             });
         }
         out.sort_by_key(|p| (std::cmp::Reverse(p.whole()), intel.frame.key(p.place)));
@@ -279,7 +291,7 @@ impl Tactics {
         // being able to touch it only looks foolish.)
         let hits = |flies: bool| all.iter().filter_map(|&id| g.world.unit(id)).any(|u| self.can_hit(g, u.kind, flies));
         let hits = [hits(false), hits(true)];
-        let here = |p: &&Party| p.seen == tick && !p.guarded && !p.only_looking();
+        let here = |p: &&Party| p.seen == tick && !p.guarded && !p.only_looking() && !self.let_be(g, intel, p, tick);
         let theirs: Vec<&Party> = self.parties.all.iter().filter(here).filter(|p| hits[p.flies as usize]).collect();
         // It keeps to the one it's on until that's gone, or another's half as strong again.
         let most = theirs.iter().max_by_key(|p| (p.strength, std::cmp::Reverse(intel.frame.key(p.place)))).copied();
@@ -300,6 +312,34 @@ impl Tactics {
         self.parties.workers = workers;
     }
 
+    /// Whether a party was chased in vain a moment ago, and does no harm where it is.
+    fn let_be(&self, g: &Game, intel: &Intel, p: &Party, tick: u64) -> bool {
+        p.ids.iter().all(|id| self.parties.let_be.get(id).is_some_and(|until| tick < *until)) && harmless(g, intel, p)
+    }
+
+    /// Whether the guards on one or two enemies have been after them for some time and got no
+    /// nearer. (Nearer by half a tile, or near enough to hit them, is getting somewhere.)
+    fn in_vain(&mut self, g: &Game, intel: &Intel, i: usize, on: &[u32], tick: u64) -> bool {
+        let p = &self.parties.all[i];
+        if p.ids.len() > 2 || p.seen != tick || on.is_empty() {
+            return false;
+        }
+        let near = on.iter().filter_map(|&id| g.world.unit(id)).map(|u| {
+            let range = g.combat_kinds[u.kind].attacks.iter().filter(|a| a.hits(p.flies)).map(|a| a.range).max().unwrap_or(0);
+            (u.pos.dist(p.place) - range - T).max(0)
+        });
+        let near = near.min().unwrap_or(0);
+        // (The time's counted from when it last did any harm, too: one that shoots at a worker
+        // every few seconds isn't let be between two shots.)
+        let (best, since) = match p.chase {
+            Some((best, since)) if near > 0 && near + T / 2 > best && harmless(g, intel, p) => (best, since),
+            _ => (near, tick),
+        };
+        let vain = tick > since + CHASE * TICKS_PER_SECOND as u64;
+        self.parties.all[i].chase = Some((best, since));
+        vain
+    }
+
     /// Whether a kind can hit what flies, or what doesn't: itself, or in the form it fights in.
     pub(super) fn can_hit(&self, g: &Game, kind: usize, flies: bool) -> bool {
         let hits = |k: usize| g.combat_kinds[k].attacks.iter().any(|a| a.hits(flies));
@@ -315,13 +355,22 @@ impl Tactics {
         // joined is likely the nearest to them.
         let mut gone = self.jobs.those(|j| matches!(j, Job::Guard(no) if self.parties.get(no).is_none()));
         self.take_off(&gone);
+        // (One that's attacked something isn't let be any longer. It was again as soon as it had
+        // got its breath back, and guards were called off it and sent at it by turns.)
+        let struck: BTreeSet<u32> = self.parties.all.iter().filter(|p| !harmless(g, intel, p)).flat_map(|p| p.ids.iter().copied()).collect();
+        self.parties.let_be.retain(|id, until| tick < *until && !struck.contains(id));
         // (With a real attack on, nobody's sent off after stragglers.)
         let big: i64 = self.parties.all.iter().filter(|p| !small(p)).map(|p| p.strength).sum();
         for i in 0..self.parties.all.len() {
             let p = self.parties.all[i].clone();
             let job = Job::Guard(p.no);
             let mut on = self.jobs.on(job);
-            let mut enough = small(&p) && big * 3 <= strength;
+            let mut enough = small(&p) && big * 3 <= strength && !self.let_be(g, intel, &p, tick);
+            if enough && self.in_vain(g, intel, i, &on, tick) {
+                self.parties.let_be.extend(p.ids.iter().map(|&id| (id, tick + LET_BE * TICKS_PER_SECOND as u64)));
+                self.parties.all[i].chase = None;
+                enough = false;
+            }
             let had = power(g, intel, &on);
             if enough && had * 10 < p.whole() * TOO_FEW && p.seen == tick {
                 let wanted = (p.whole() * GUARDS / 10).max(1);
@@ -365,6 +414,11 @@ impl Tactics {
         }
         self.settle(g, intel, tick);
     }
+}
+
+/// Whether none of a party that's in sight has just attacked anything.
+fn harmless(g: &Game, intel: &Intel, p: &Party) -> bool {
+    intel.seen.iter().filter(|s| p.ids.contains(&s.id)).all(|s| g.fighter(s.id).is_none_or(|f| f.cooldowns.iter().all(|&c| c == 0)))
 }
 
 #[cfg(test)]
@@ -609,6 +663,46 @@ mod tests {
             assert!(guards > 0 && guards < 4, "{guards} guards");
             assert!(left > 60, "it got away: {left} tiles");
             assert!(farthest < 40, "one of ours followed it {farthest} tiles");
+        }
+    }
+
+    /// Guards that have been after a quick one round the base for some seconds, and got no
+    /// nearer, let it be for a while, and nobody else is sent after it; once it shoots at
+    /// something they're after it again.
+    #[test]
+    fn a_chase_that_gains_nothing_is_given_up() {
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let homes = [bots[0].intel.home, bots[1].intel.home];
+        let (marine, vulture) = (kind(&g, "marine"), kind(&g, "vulture"));
+        let ids: Vec<u32> = (0..40).map(|i| g.spawn_unit(1, marine, off(homes[0], homes[1], -3 - i / 8, i % 8 - 4))).collect();
+        let spy = g.spawn_unit(2, vulture, off(homes[0], homes[1], 6, 0));
+        let guards = |bots: &[crate::Bot; 2]| bots[0].tactics.as_ref().unwrap().jobs.those(|j| matches!(j, Job::Guard(_))).len();
+        let mut had = 0;
+        let second = |g: &mut Game, bots: &mut [crate::Bot; 2]| {
+            // (It keeps its distance, whatever they do; and nobody gets anywhere.)
+            for (n, &id) in ids.iter().enumerate() {
+                g.world.units.iter_mut().find(|u| u.id == id).unwrap().pos = off(homes[0], homes[1], -3 - n as i64 / 8, n as i64 % 8 - 4);
+            }
+            g.world.tick += TICKS_PER_SECOND as u64;
+            settle_both(g, bots);
+        };
+        for s in 0..CHASE + 3 {
+            second(&mut g, &mut bots);
+            had = had.max(guards(&bots));
+            assert!(s >= CHASE || guards(&bots) > 0, "they're after it: {s} s, {:?}", bots[0].tactics.as_ref().unwrap().parties);
+        }
+        assert!(had > 0 && guards(&bots) == 0, "they've given up");
+        second(&mut g, &mut bots);
+        let t = bots[0].tactics.as_ref().unwrap();
+        assert!(guards(&bots) == 0 && t.parties.army.is_none() && t.parties.workers.is_none(), "nor is it anybody else's");
+        g.fighters.iter_mut().find(|f| f.0 == &spy).unwrap().1.cooldowns[0] = 5;
+        second(&mut g, &mut bots);
+        assert!(guards(&bots) > 0, "it's shooting: they're after it again");
+        // And they stay after it between one shot and the next, however many there are.
+        for s in 1..4 * CHASE {
+            g.fighters.iter_mut().find(|f| f.0 == &spy).unwrap().1.cooldowns[0] = if s % 4 == 0 { 5 } else { 0 };
+            second(&mut g, &mut bots);
+            assert!(guards(&bots) > 0, "{s} s after its first shot");
         }
     }
 }

@@ -57,18 +57,19 @@ FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "be
          "toad": ("toad", None, "spit"), "axolotl": ("axolotl", None, "orb"), "bullfrog": ("bullfrog", None, "croak"),
          "treefrog": (None, "treefrog_air", "chime"), "salamander": ("salamander", None, "flame"),
          "robot2": ("robot2", "robot2_air", "pulse"), "robot2_buggy": ("robot2_buggy", None, "pulse"),
-         "robot1": ("robot1", None, "pulse"), "robot3": ("robot3", None, "pulse")}
+         "robot1": ("robot1", None, "pulse"), "robot3": ("robot3", None, "pulse"),
+         "caecilian": ("caecilian", None, "pulse")}
 SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3,
         "triceratops": 3, "sauropod": 4, "toad": 1, "axolotl": 1, "bullfrog": 2, "treefrog": 1, "salamander": 2,
-        "robot2": 2, "robot2_buggy": 2, "robot1": 1, "robot3": 3}
+        "robot2": 2, "robot2_buggy": 2, "robot1": 1, "robot3": 3, "caecilian": 2}
 # These sheets and masks are themselves the source art. Never overwrite them from clips.
 SOURCE_SHEETS = {"triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander",
-                 "robot2", "robot2_buggy", "robot1", "robot3"}
+                 "robot2", "robot2_buggy", "robot1", "robot3", "caecilian"}
 # Each unit's skin set: its folder in art/.
 SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs",
           "ostrich": "dinosaurs", "pterosaur": "dinosaurs", "triceratops": "dinosaurs", "sauropod": "dinosaurs",
           "toad": "amphibians", "axolotl": "amphibians", "bullfrog": "amphibians", "treefrog": "amphibians",
-          "salamander": "amphibians", "robot2": "robots", "robot2_buggy": "robots",
+          "salamander": "amphibians", "caecilian": "amphibians", "robot2": "robots", "robot2_buggy": "robots",
           "robot1": "robots", "robot3": "robots"}
 TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle2": "The 2x2 beetle, the beetle set's 2x2 ground unit",
@@ -84,6 +85,7 @@ TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "bullfrog": "The axe bullfrog, a 2x2 amphibian",
          "treefrog_air": "The flying tree frog, a 1x1 amphibian",
          "salamander": "The fire salamander, a 2x2 amphibian",
+         "caecilian": "The caecilian, a 2x2 amphibian",
          "robot1": "The 1x1 two-wheeler",
          "robot3": "The 3x3 tank",
          "robot2": "The 2x2 walking robot",
@@ -348,7 +350,13 @@ def regions_of(f: np.ndarray, name: str) -> np.ndarray:
 
 def set_of(name: str) -> str:
     """The skin set of a form or projectile, by its name."""
-    return next(SET_OF[u] for u, names in FORMS.items() if name in names)
+    owners = {SET_OF[u] for u, names in FORMS.items() if name in names}
+    if len(owners) > 1:
+        # Different sets can fire the same projectile. Only one owns its manifest.
+        owners = {folder for folder in owners if (ART / folder / f"{name}.toml").is_file()}
+    if len(owners) != 1:
+        raise ValueError(f"expected one skin set for {name}, found {sorted(owners)}")
+    return owners.pop()
 
 
 def cfg_of(unit: str) -> dict:
@@ -772,10 +780,11 @@ def load(unit: str) -> dict:
                     volleys=volleys, effects=effects, straight=None, apex=apex, air_fps=air_fps, icons=icons,
                     contacts=contacts, casts=casts)
     m = manifest(shot)
-    sheet = np.asarray(Image.open(ART / SET / m["sheet"]).convert("RGBA"))
+    folder = ART / m["set"]
+    sheet = np.asarray(Image.open(folder / m["sheet"]).convert("RGBA"))
     W, H = m["cell"]
     PX, PY = m["point"]
-    mask = np.asarray(Image.open(ART / SET / m["mask"])) if "mask" in m else None
+    mask = np.asarray(Image.open(folder / m["mask"])) if "mask" in m else None
     if mask is not None:
         assert mask.shape == sheet.shape[:2] and mask.max() < len(REGIONS), shot
         assert not mask[~opaque(sheet)].any(), shot

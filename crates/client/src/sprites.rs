@@ -94,6 +94,8 @@ pub struct UnitSprites {
     pub apex: f32,
     /// How many of its jump's air frames show a second: 0 for the usual 10.
     pub air_fps: f32,
+    /// Clear the south rim with the whole body and add this many pixels at the base.
+    pub ledge_clearance: Option<u8>,
     pub stand: [Frame; 8],
     pub walk: [Vec<Frame>; 8],
     pub jump: [Vec<Frame>; 8],
@@ -387,6 +389,13 @@ impl SpriteSet {
                     let u = find(&mut units, p[1])?;
                     units[u].apex = num(2)?;
                     units[u].air_fps = num(3)?;
+                }
+                "ledge" if p.len() == 3 => {
+                    let u = find(&mut units, p[1])?;
+                    let px = p[2].parse().map_err(|_| bad("invalid ledge clearance"))?;
+                    if units[u].ledge_clearance.replace(px).is_some() {
+                        return Err(bad("duplicate ledge clearance"));
+                    }
                 }
                 "stride" if p.len() == 4 => {
                     let u = find(&mut units, p[1])?;
@@ -786,12 +795,29 @@ mod tests {
     }
 
     #[test]
+    fn the_caecilian_fires_from_the_flash_between_its_antennae() {
+        let set = SpriteSet::shared();
+        let unit = set.units.iter().find(|u| u.name == "caecilian").unwrap();
+        let brightest = set.glow.unwrap()[0] + colors::GLOW_LEN as Index - 1;
+        for (i, facing) in FACINGS.iter().enumerate() {
+            let shot = unit.launch[i];
+            assert_eq!(shot.frame, 4);
+            let f = &unit.attack[i][shot.frame];
+            let x = (f.ax + shot.dx).round() as usize;
+            let y = (f.ay + shot.dy - shot.lift).round() as usize;
+            assert!(x < f.w && y < f.h, "{facing}");
+            assert_eq!(set.pixel(f, x, y), brightest, "{facing}");
+        }
+    }
+
+    #[test]
     fn test_units_load_with_every_facing() {
         let s = SpriteSet::test_units();
         let names: Vec<&str> = s.units.iter().map(|u| u.name.as_str()).collect();
         assert_eq!(names, [
             "scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops",
-            "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander", "robot2", "robot2_buggy", "robot1", "robot3",
+            "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander",
+            "robot2", "robot2_buggy", "robot1", "robot3", "caecilian",
         ]);
         for u in s.units.iter().filter(|u| u.walks()) {
             for (fi, facing) in FACINGS.iter().enumerate() {
@@ -822,6 +848,7 @@ mod tests {
         for (unit, air) in [
             ("megabeast", false), ("beetle2", false), ("beetle2", true), ("beetle1", false), ("beetle1", true),
             ("toad", false), ("axolotl", false), ("bullfrog", false), ("treefrog", true), ("salamander", false),
+            ("caecilian", false),
             ("robot2", false), ("robot2", true), ("robot2_buggy", false), ("robot1", false), ("robot3", false),
         ] {
             let f = s.icon(unit, air).unwrap_or_else(|| panic!("{unit} {air}"));
@@ -855,7 +882,7 @@ mod tests {
         assert_eq!(s.units[3].shot.len(), 16);
         assert_eq!(s.units[4].shot.len(), 1);
         assert!(s.units[2].straight.is_none() && !s.units[2].shot.is_empty());
-        for (name, size) in [("toad", 1), ("axolotl", 1), ("bullfrog", 2), ("salamander", 2)] {
+        for (name, size) in [("toad", 1), ("axolotl", 1), ("bullfrog", 2), ("salamander", 2), ("caecilian", 2)] {
             let u = s.units.iter().find(|u| u.name == name).unwrap();
             assert_eq!(u.size, size, "{name}");
             assert!(u.walks() && !u.flies() && !u.shot.is_empty() && !u.hit.is_empty());

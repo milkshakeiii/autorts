@@ -18,9 +18,15 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 - **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, `sheets.py preview NAME` draws a sheet on a grid with its rows named, and `sheets.py regions SET` draws a set's standing pictures and icons beside their masks ([`beetles_regions.png`](../art-tests/nano-banana-sprites/previews/beetles_regions.png), [`dinosaurs_regions.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_regions.png)). `sheets.py recolour SET` draws a set's standing pictures in a few of the game's team colours and skins, shaded as the game shades them ([`dinosaurs_recolour.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_recolour.png)).
 
 - The dinosaurs' [triceratops](../art/dinosaurs/triceratops.toml) (3×3) and [sauropod](../art/dinosaurs/sauropod.toml) (4×4) use their sheets and masks as the source art. Both `sheets.py convert` and `sheets.py check` validate these in place. Run `export_demo.py` to repack the client atlas after edits.
-- The [hammer toad](../art/amphibians/toad.toml) and [staff axolotl](../art/amphibians/axolotl.toml) are 1x1 ground forms with an 8 px radius. The two 2x2 ground forms are the [axe bullfrog](../art/amphibians/bullfrog.toml) with a 16 px radius and the [fire salamander](../art/amphibians/salamander.toml) with a 19 px radius. The [flying tree frog](../art/amphibians/treefrog_air.toml) is a 1x1 air form with a 14 px radius.
-- The amphibian sheets and masks are source art. Run `sheets.py check toad axolotl bullfrog treefrog salamander` to validate them. Every opaque unit pixel belongs to the team colour (scarf or collar), main colour 1 (body) or main colour 2 (equipment, wings, magic or the salamander’s spots and flames).
-- All five amphibians launch on frame 4, counting from zero. The toad spits, the axolotl casts an orb, and the bullfrog and flying tree frog send out distinct sonic rings. The salamander breathes a stream of fire over frames 4 and 5.
+- The [hammer toad](../art/amphibians/toad.toml) and [staff axolotl](../art/amphibians/axolotl.toml) are 1×1 ground forms with an 8 px radius. The [flying tree frog](../art/amphibians/treefrog_air.toml) is a 1×1 air form with a 14 px radius.
+- The three 2×2 ground forms are the [axe bullfrog](../art/amphibians/bullfrog.toml) with a 16 px radius and the [fire salamander](../art/amphibians/salamander.toml) and [caecilian](../art/amphibians/caecilian.toml) with a 19 px radius each.
+- The amphibian sheets and masks are source art. Run `python -B sheets.py check toad axolotl bullfrog treefrog salamander caecilian` to validate them. Each mask identifies the team band, body, and equipment or markings. The caecilian also uses the six team glow shades for its antennae.
+- All six amphibians launch on frame 4, counting from zero. The toad spits, the axolotl casts an orb, and the bullfrog and flying tree frog send out distinct sonic rings. The salamander breathes a stream of fire over frames 4 and 5. The caecilian fires a [pulse](../art/robots/pulse.toml) from the flash between its antennae.
+
+In the interactive `autorts --sandbox`, select the caecilian below the cliff, just right of the ramp.
+Send it straight north onto the plateau and back down to try both jumps.
+
+[Watch the caecilian jump up and down both sides of a ledge on Mesa](../art-tests/nano-banana-sprites/previews/caecilian-ledge.gif).
 
 ## The 2x2 robots
 
@@ -190,6 +196,7 @@ A TOML file, like the game's data in `data/`.
 - **The jump** may have:
   - `apex`: how far above the cliff's top its arc peaks, in px. Without it, a jump rises just to the top.
   - `air_fps`: how many of its air frames show a second, so a taller arc hangs in the air. Without it, they play at its `fps`.
+  - `ledge_clearance` sets the extra space in whole pixels at the foot of a south-facing cliff in the movement demo. When present, it also keeps the lowest pixels of the walk and the planted jump poses on the plateau. The caecilian uses 12 px at the foot. Its shape sets the upper landing 25 px inside the edge going north and takeoff 16 px inside going south. Omitting this field preserves the usual ground point placement.
   - The Megabeast's has `apex = 16` and `air_fps = 5`. Henry: "can you add more 'up' to the arc? aka make it a taller arc?"
 - **In the game an attack is timed by its east facing**, whichever way the unit faces (Henry, 2026-12-13: "It's okay to lose a little faithfulness to the animation, the shot timing shouldn't depend on facing"; east, the side-on one, is *Claude's choice*, the sim's `art::TIMED`). A `strike` or `launch` table's other facings are for the picture: the game shows each facing's own frame on the tick the attack lands, playing up to it slower or faster than drawn. The most it's off is the raptor's slash facing north, drawn landing at frame 1 and landing with the east facing's frame 4, a third of a second later.
 - **Melee** has `strike`: the frame its hit lands, or a table by facing. The raptor's slash lands at frame 1 facing north and at 3 or 4 the other ways, where each facing's swish shows (*Claude's read*). The ostrich's kick lands at frame 3, the first its leg is out straight, and at 2 facing north, where its foot shows above its back (*Claude's read*).
@@ -335,4 +342,4 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
   Both sides together use 28 for the team bands and 12 for glow. The remaining 96 colours
   are built from the two skin regions, giving each set equal weight (`unit_art.rs`).
 - **Matches draw the dinosaurs too** (2026-12-12): the army builder offers `raptor`, `ostrich` and `triceratops` on the ground and `pterosaur_air` in the air. The triceratops uses a single bolt. `autorts --dinosaurs` shows the raptor's beams, the ostrich's bursts and the pterosaur's bolt pairs.
-- The army builder also offers `toad`, `axolotl`, `bullfrog` and `salamander` for ground units and `treefrog_air` for flying units.
+- The army builder also offers `toad`, `axolotl`, `bullfrog`, `salamander` and `caecilian` for ground units and `treefrog_air` for flying units.

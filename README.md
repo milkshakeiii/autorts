@@ -32,7 +32,7 @@ With Rust installed, from this folder:
   - A building's Automate button hands it to the bot, which chooses what it makes (workers, supply units, its army mix suited to what it has seen of yours, research); "AUTO" marks it on the map. Stop Automating takes it back.
   - Control groups: Ctrl and a digit sets one, Shift and a digit adds to it, the digit selects it, and the digit twice moves the camera there.
   - Every kind of enemy unit your side has seen is written up with its numbers in a list: the Enemy Units button on the top bar, or Tab, shows and hides it.
-  - Any unit of yours has a Scout button: it goes to look at the enemy's base, runs a lap round it, and comes back.
+  - Any unit of yours has a Scout button: it goes to look at the enemy's bases, keeps clear of what could hit it, and stays out looking for as long as it lives.
   - The buttons at the bottom right are what you can do with the selection: with nothing or workers selected, what to build; with a building, what it makes and researches. A worker that can gather both resources has a button for each, and selected workers have two buttons to switch what they gather. Every button has a key, shown in its corner, and the line at the bottom of the panel says what it costs or why it can't be used.
   - To build, pick a building and click the map: green is a legal spot. Right-click, Esc or the Cancel button stops placing.
   - The bar along the top shows resources, supply and the clock. Its buttons (or Space, and `-` and `=`) pause and change the speed.

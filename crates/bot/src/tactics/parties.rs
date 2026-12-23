@@ -106,7 +106,7 @@ pub(super) struct Parties {
     pub army: Option<(Pos, i64)>,
     answering: Option<u32>,
     /// What the workers have to answer: where, and how strong.
-    pub workers: Option<(Pos, i64)>,
+    pub workers: Vec<(Pos, i64)>,
     /// Enemies that were chased in vain, and until when they're let be.
     let_be: BTreeMap<u32, u64>,
 }
@@ -130,7 +130,7 @@ impl Parties {
 
     pub(super) fn says(&self, read: impl Fn(Pos) -> Pos) -> String {
         let all: Vec<_> = self.all.iter().map(|p| (p.no, &p.ids, read(p.place), (p.strength, p.behind, p.cost), p.flies, p.seen, p.guarded.then(|| read(p.sent_to)))).collect();
-        format!("parties {all:?}, the army's {:?} ({:?}), the workers' {:?}", self.army.map(|a| (read(a.0), a.1)), self.answering, self.workers.map(|a| (read(a.0), a.1)))
+        format!("parties {all:?}, the army's {:?} ({:?}), the workers' {:?}", self.army.map(|a| (read(a.0), a.1)), self.answering, self.workers.iter().map(|a| (read(a.0), a.1)).collect::<Vec<_>>())
     }
 }
 
@@ -292,12 +292,17 @@ impl Tactics {
         let hits = |flies: bool| all.iter().filter_map(|&id| g.world.unit(id)).any(|u| self.can_hit(g, u.kind, flies));
         let hits = [hits(false), hits(true)];
         let here = |p: &&Party| p.seen == tick && !p.guarded && !p.only_looking() && !self.let_be(g, intel, p, tick);
-        let theirs: Vec<&Party> = self.parties.all.iter().filter(here).filter(|p| hits[p.flies as usize]).collect();
+        // (The one it's on is still there for a moment once it's out of sight, as it is for its
+        // guards; and what's seen with one, or behind it, counts as much as what's at the door.
+        // The other way a besieged army turned round to another base more than twice a minute,
+        // most often from a party that was still there to one no bigger: 2026-12-23.)
+        let still = |p: &Party| Some(p.no) == self.parties.answering && !p.guarded && tick < p.seen + LAPSES * TICKS_PER_SECOND as u64;
+        let theirs: Vec<&Party> = self.parties.all.iter().filter(|p| here(p) || still(p)).filter(|p| hits[p.flies as usize]).collect();
         // It keeps to the one it's on until that's gone, or another's half as strong again.
-        let most = theirs.iter().max_by_key(|p| (p.strength, std::cmp::Reverse(intel.frame.key(p.place)))).copied();
+        let most = theirs.iter().max_by_key(|p| (p.strength + p.behind, std::cmp::Reverse(intel.frame.key(p.place)))).copied();
         let on = theirs.iter().find(|p| Some(p.no) == self.parties.answering).copied();
         let one = match (on, most) {
-            (Some(on), Some(most)) if most.strength * 2 <= on.strength * 3 => Some(on),
+            (Some(on), Some(most)) if (most.strength + most.behind) * 2 <= (on.strength + on.behind) * 3 => Some(on),
             (_, most) => most,
         };
         let army = one.map(|p| (p.place, theirs.iter().map(|p| p.strength).sum()));
@@ -305,8 +310,12 @@ impl Tactics {
         // The workers stay at work for anything of a quarter of the army's strength or less: the
         // army sees to it. v4's miners all left their work for one enemy, to fight it or to run
         // to the farthest base. (With this alone bot v5 beat itself without it in 59% of 112
-        // matches, three points either way, and gathered 13% more: 2026-12-22.)
-        let workers = self.parties.all.iter().filter(here).filter(|p| p.strength * 4 > strength).max_by_key(|p| (Some(p.no) == answering, p.strength, std::cmp::Reverse(intel.frame.key(p.place)))).map(|p| (p.place, p.strength));
+        // matches, three points either way, and gathered 13% more: 2026-12-22.) They're told of
+        // every party that's more, the army's first: those at another base mined on as they were
+        // killed.
+        let mut each: Vec<&Party> = self.parties.all.iter().filter(here).filter(|p| p.strength * 4 > strength).collect();
+        each.sort_by_key(|p| (Some(p.no) != answering, std::cmp::Reverse(p.strength), intel.frame.key(p.place)));
+        let workers = each.into_iter().map(|p| (p.place, p.strength)).collect();
         self.parties.army = army;
         self.parties.answering = answering;
         self.parties.workers = workers;
@@ -495,6 +504,40 @@ mod tests {
         }
     }
 
+    /// A party the army's on its way to that's out of sight for a moment is still the one it's
+    /// answering, and one that's about to come over the edge of the base counts with all it has.
+    /// (Besieged, an army turned round between two parties more than twice a minute.)
+    #[test]
+    fn a_party_out_of_sight_for_a_moment_is_still_answered() {
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let marine = kind(&g, "marine");
+        let home = bots[0].intel.home;
+        for i in 0..6 {
+            g.spawn_unit(1, marine, Pos::new(home.x + i * TILE, home.y));
+        }
+        let first = row(&mut g, 2, marine, |i| Pos::new(home.x + (i - 2) * TILE, home.y - 8 * TILE), 6);
+        settle_both(&mut g, &mut bots);
+        let answered = |bots: &[crate::Bot; 2]| bots[0].tactics.as_ref().unwrap().parties.answering;
+        let one = answered(&bots).expect("the six are the army's");
+        // Four more come from the other side, and then nobody sees the six for a second or two.
+        row(&mut g, 2, marine, |i| Pos::new(home.x + (i - 2) * TILE, home.y + 8 * TILE), 4);
+        g.world.tick += TICKS_PER_SECOND as u64;
+        settle_both(&mut g, &mut bots);
+        assert_eq!(answered(&bots), Some(one));
+        let hide = |g: &mut Game, bots: &mut [crate::Bot; 2], seconds: u64| {
+            g.world.tick += seconds * TICKS_PER_SECOND as u64;
+            each_looks(g, bots);
+            bots[0].intel.seen.retain(|s| !first.contains(&s.id));
+            let tick = g.world.tick;
+            let b = &mut bots[0];
+            b.tactics.as_mut().unwrap().sort_parties(g, &b.intel, tick);
+        };
+        hide(&mut g, &mut bots, 1);
+        assert_eq!(answered(&bots), Some(one), "a second out of sight");
+        hide(&mut g, &mut bots, LAPSES + 1);
+        assert!(answered(&bots).is_some_and(|no| no != one), "and gone after {LAPSES}: {:?}", bots[0].tactics.as_ref().unwrap().parties);
+    }
+
     /// One enemy at a base is seen to by the nearest of the army that can hit it, rather more
     /// than it takes, and the army isn't told of it. Which of two as near goes is each other's
     /// twin at the two ends of the map. When it's dead they're the army's again.
@@ -518,7 +561,7 @@ mod tests {
             settle_both(&mut g, &mut bots);
             let guards = [0, 1].map(|i| {
                 let t = bots[i].tactics.as_ref().unwrap();
-                assert!(t.parties.army.is_none() && t.parties.workers.is_none(), "{map}: nobody else is told: {:?}", t.parties);
+                assert!(t.parties.army.is_none() && t.parties.workers.is_empty(), "{map}: nobody else is told: {:?}", t.parties);
                 assert_eq!(t.parties.all.len(), 1, "{map}: {:?}", t.parties.all);
                 assert!(t.parties.guarded(theirs[i]));
                 let ids = t.jobs.those(|j| matches!(j, Job::Guard(_)));
@@ -564,15 +607,41 @@ mod tests {
             settle_both(&mut g, &mut bots);
             for b in &bots {
                 let p = &b.tactics.as_ref().unwrap().parties;
-                assert_eq!((p.all.len(), p.all[0].strength, p.workers, p.army), (1, 2, None, None), "{map}");
+                assert_eq!((p.all.len(), p.all[0].strength, p.workers.len(), p.army), (1, 2, 0, None), "{map}");
             }
             g.spawn_unit(2, worker, at(2));
             g.spawn_unit(1, worker, twin(at(2)));
             settle_both(&mut g, &mut bots);
-            let told = [0, 1].map(|i| bots[i].tactics.as_ref().unwrap().parties.workers.expect("the workers are told"));
+            let told = [0, 1].map(|i| bots[i].tactics.as_ref().unwrap().parties.workers[0]);
             assert_eq!((twin(told[0].0), told[0].1), told[1], "{map}: alike from both ends");
             assert_eq!(told[0].1, 3 * bots[0].intel.power[worker], "{map}: and in full");
         }
+    }
+
+    /// With enemies at two bases at once the workers at both are told of them. (Those at the one
+    /// the army wasn't answering mined on till they were dead.)
+    #[test]
+    fn the_workers_at_every_base_are_warned() {
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let marine = kind(&g, "marine");
+        let home = bots[0].intel.home;
+        let hall = g.buildings.iter().find(|b| b.owner == 1).unwrap().kind;
+        let (x, y) = off(home, bots[0].intel.enemy_home, 34, 0).tile();
+        g.add_building(hall, 1, x, y, true);
+        let second = g.building_center(g.buildings.last().unwrap());
+        (0..2 * TICKS_PER_SECOND).for_each(|_| g.step());
+        let ours: Vec<u32> = g.world.units.iter().filter(|u| u.owner == 1 && g.jobs.contains_key(&u.id)).map(|u| u.id).collect();
+        for (i, &id) in ours.iter().enumerate() {
+            let base = if i % 2 == 0 { home } else { second };
+            g.world.unit_mut(id).unwrap().pos = Pos::new(base.x + 3 * TILE, base.y + (i as i32 - 2) * TILE / 2);
+        }
+        for base in [home, second] {
+            row(&mut g, 2, marine, |i| Pos::new(base.x + 6 * TILE, base.y + (i - 2) * TILE), 5);
+        }
+        settle_both(&mut g, &mut bots);
+        let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
+        t.warn_workers(&mut g, intel);
+        assert!(ours.len() >= 4 && ours.iter().all(|id| t.fighting_workers.contains(id) || t.fleeing_workers.contains(id)), "{:?} and {:?} of {ours:?}, told of {:?}", t.fighting_workers, t.fleeing_workers, t.parties.workers);
     }
 
     /// A party that's out of sight a moment keeps its number and its guards, and one that beats
@@ -694,7 +763,7 @@ mod tests {
         assert!(had > 0 && guards(&bots) == 0, "they've given up");
         second(&mut g, &mut bots);
         let t = bots[0].tactics.as_ref().unwrap();
-        assert!(guards(&bots) == 0 && t.parties.army.is_none() && t.parties.workers.is_none(), "nor is it anybody else's");
+        assert!(guards(&bots) == 0 && t.parties.army.is_none() && t.parties.workers.is_empty(), "nor is it anybody else's");
         g.fighters.iter_mut().find(|f| f.0 == &spy).unwrap().1.cooldowns[0] = 5;
         second(&mut g, &mut bots);
         assert!(guards(&bots) > 0, "it's shooting: they're after it again");

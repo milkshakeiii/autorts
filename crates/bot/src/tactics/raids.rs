@@ -91,7 +91,7 @@ const TOO_FAR_THEN: i64 = 100;
 const PART: i64 = 8;
 
 /// Whose job it is to get home by themselves, hurt.
-const HURT_ONES: Job = Job::Raid(0);
+pub(super) const HURT_ONES: Job = Job::Raid(0);
 
 /// The raid that's out. Who's on it is in the table (`Job::Raid(no)`).
 #[derive(Clone, Debug)]
@@ -134,13 +134,6 @@ pub(super) struct Raids {
 }
 
 impl Raids {
-    /// As if a raid of nobody's were on its way to a base, for the army's tests.
-    #[cfg(test)]
-    pub(super) fn after(hall: Pos) -> Raids {
-        let out = Out { no: 1, sent: 2, hall, target: hall, arrived: None, workers_seen: 0, busy: 0, bases: 1, home: false, fights: false, nearest: (u32::MAX, 0), detours: 0, off: None };
-        Raids { out: Some(out), made: 1, ..Raids::default() }
-    }
-
     /// In words, for `trace`.
     pub(super) fn says(&self, read: impl Fn(Pos) -> Pos) -> String {
         let out = self.out.as_ref().map(|r| (r.no, read(r.hall), read(r.target), (r.arrived, r.workers_seen), r.bases, (r.home, r.fights), r.nearest, r.detours));
@@ -203,6 +196,9 @@ impl Tactics {
             if there || matches!(self.walk_to(g, intel, (HURT_ONES, id), &[id], intel.home, None), Going::There | Going::NoWay) {
                 self.end_walk((HURT_ONES, id));
                 self.take_off(&[id]);
+                // (Home, it's at the front door with whoever's new, and goes out with them: it
+                // used to be sent after the army by itself in the same second.)
+                self.field.post.out.remove(&id);
             }
         }
     }
@@ -238,11 +234,6 @@ impl Tactics {
     /// it's split up to finish the enemy off: never a raid's.
     fn the_armys(&self, hall: Pos) -> bool {
         self.headed_for().into_iter().chain(self.field.finish.parts.iter().map(|p| p.to)).any(|a| a.dist(hall) < 12 * T)
-    }
-
-    /// The base a raid's on its way to, or at: the army strikes somewhere else.
-    pub(super) fn raided(&self) -> Option<Pos> {
-        self.raids.out.as_ref().filter(|r| !r.home).map(|r| r.hall)
     }
 
     // ---- Sending one ----
@@ -659,6 +650,8 @@ impl Tactics {
         self.take_off(ids);
         if with_army {
             self.army.extend(ids.iter().copied());
+        } else if at_home {
+            self.field.post.out.retain(|id| !ids.contains(id));
         }
         None
     }
@@ -1220,5 +1213,30 @@ mod tests {
         assert_eq!(t(&b).raid_of5(sent[0]), Some((true, homes[0])));
         assert!(!t(&b).raids.out.as_ref().unwrap().home);
         assert!(play_on(&mut g, &mut b, 60, |_, b| t(b).jobs.on(HURT_ONES).is_empty()) && g.world.unit(sent[0]).unwrap().pos.dist(homes[0]) < 20 * T, "and it gets there");
+    }
+
+    /// A fighter that's hurt as it scouts walks home and isn't the army's till it's there. Then
+    /// it waits at the front door like anybody new.
+    #[test]
+    fn a_hurt_scout_goes_home_before_it_fights_again() {
+        let (mut g, bots, _) = begun("two-fronts", [0, 0]);
+        let [mut b, _] = bots;
+        let homes = [b.intel.home, b.intel.enemy_home];
+        let k = kind(&g, "vulture");
+        let id = some(&mut g, 1, k, off(homes[0], homes[1], 40, 0), 1)[0];
+        an_army(&mut g, 1, off(homes[0], homes[1], 25, 0));
+        g.see_now();
+        b.intel.update(&g);
+        let tactics = b.tactics.as_mut().unwrap();
+        tactics.make_scout(&mut g, &b.intel, id).unwrap();
+        tactics.own_scouts.insert(id);
+        tactics.field.post.out = g.world.units.iter().filter(|u| u.owner == 1).map(|u| u.id).collect();
+        g.fighters.get_mut(&id).unwrap().hp /= 3;
+        tactics.sent_home(&mut g, &b.intel, id);
+        assert!(!t(&b).is_scout(id));
+        assert!(!t(&b).fighters(&g).contains(&id), "it's nobody's to order about");
+        assert!(play_on(&mut g, &mut b, 40, |g, b| t(b).fighters(g).contains(&id)), "it gets there");
+        assert!(g.world.unit(id).unwrap().pos.dist(homes[0]) < 14 * T, "home, and the army's again");
+        assert!(!t(&b).field.post.out.contains(&id), "and new at the door");
     }
 }

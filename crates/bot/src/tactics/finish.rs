@@ -69,18 +69,19 @@ impl Tactics {
         (known as u64).max(estimate as u64 / part)
     }
 
-    /// Splits the army while the enemy's is next to nothing, and gives each party its place;
-    /// says whether it's split. Once a second, while attacking.
-    pub(super) fn finishing(&mut self, g: &Game, intel: &Intel, fighters: &[u32], at: Pos, looked: bool) -> bool {
+    /// Splits the army while the enemy's is next to nothing beside all this side has
+    /// (`everyone`), and gives each party its place; says whether it's split. Once a second,
+    /// while attacking.
+    pub(super) fn finishing(&mut self, g: &Game, intel: &Intel, everyone: &[u32], army: &[u32], at: Pos, looked: bool) -> bool {
         let tick = g.world.tick;
         let sec = TICKS_PER_SECOND as u64;
         if intel.known.values().any(|k| super::post::known_middle(g, k).dist(at) < 12 * T) {
             let since = self.field.finish.among.filter(|a| tick < a.1 + 40 * sec).map_or(tick, |a| a.0);
             self.field.finish.among = Some((since, tick));
         }
-        let able: Vec<u32> = fighters.iter().copied().filter(|id| !self.stuck.contains(id)).collect();
+        let able: Vec<u32> = army.iter().copied().filter(|id| !self.stuck.contains(id)).collect();
         let worth_of = |ids: &mut dyn Iterator<Item = u32>| ids.filter_map(|id| g.world.unit(id)).map(|u| worth(g, u.kind) as u64).sum::<u64>();
-        let mine = worth_of(&mut able.iter().copied());
+        let mine = worth_of(&mut everyone.iter().copied().filter(|id| !self.stuck.contains(id)));
         let theirs = self.left_of_it(g, intel, looked);
         let split = !self.field.finish.parts.is_empty();
         if theirs * if split { STILL_NOTHING } else { NOTHING } > mine || tick < self.field.finish.together_until {
@@ -99,7 +100,9 @@ impl Tactics {
             let ids: Vec<u32> = p.ids.iter().copied().collect();
             let Some(here) = self.anchor(g, &ids) else { continue };
             let foes: u64 = self.enemy_near(g, intel, here, 14 * T).units.iter().map(|u| worth(g, u.kind) as u64).sum();
-            if foes * 3 > 2 * worth_of(&mut ids.into_iter()) {
+            // (With whoever else is there: another party, or a lot that's come up.)
+            let with = |id: &u32| p.ids.contains(id) || g.world.unit(*id).is_some_and(|u| u.pos.dist(here) < 14 * T);
+            if foes * 3 > 2 * worth_of(&mut everyone.iter().copied().filter(with)) {
                 self.target = self.field.finish.parts.iter().map(|q| q.to).min_by_key(|q| (q.dist(here), intel.frame.key(*q)));
                 self.field.finish.parts.clear();
                 self.field.finish.together_until = tick + TOGETHER * sec;
@@ -137,10 +140,11 @@ impl Tactics {
                 (parts[i].to, parts[i].base, parts[i].was) = (to, base, (here, tick));
             }
         }
+        // (With those on their way to it: they'll be of one party or another.)
+        let out: Vec<u32> = able.iter().copied().chain(self.field.lots.iter().flat_map(|l| l.ids.iter().copied())).collect();
+        let most = MOST.min(out.len() / FEWEST).min((worth_of(&mut out.iter().copied()) / (STRONGER * theirs).max(1)) as usize);
         if tick >= self.field.finish.next {
             self.field.finish.next = tick + LOOKS * sec;
-            let all: usize = able.len();
-            let most = MOST.min(all / FEWEST).min((mine / (STRONGER * theirs).max(1)) as usize);
             // The biggest is halved for as long as there are places nobody's at.
             while most >= 2 && parts.len() < most {
                 let whole: Vec<u32> = match parts.iter().enumerate().max_by_key(|(i, p)| (p.ids.len(), std::cmp::Reverse(*i))) {
@@ -156,7 +160,7 @@ impl Tactics {
                         let here = self.anchor(g, &able).unwrap_or(at);
                         let Some((to, base)) = self.next_place(g, intel, &bases, here, &[], true) else { break };
                         parts.push(Part { ids: able.iter().copied().collect(), to, base, was: (here, tick) });
-                        able.clone()
+                        continue;
                     }
                 };
                 let here = self.anchor(g, &whole).unwrap_or(at);
@@ -280,7 +284,7 @@ mod tests {
                     let (t, intel) = (bots[i].tactics.as_mut().unwrap(), &bots[i].intel);
                     t.mode = Mode::Attack;
                     let here = t.anchor(g, &ids[i]).unwrap();
-                    t.finishing(g, intel, &ids[i], here, true)
+                    t.finishing(g, intel, &ids[i], &ids[i], here, true)
                 })
             };
             assert_eq!(split(&g, &mut bots), [true, true], "{map}");
@@ -322,6 +326,6 @@ mod tests {
         t.mode = Mode::Attack;
         // (It's made twice as much as there is, and lost the rest.)
         t.made_worth = 2 * 24 * worth(&g, marine) as u64;
-        assert!(!t.finishing(&g, intel, &ids, at, true));
+        assert!(!t.finishing(&g, intel, &ids, &ids, at, true));
     }
 }

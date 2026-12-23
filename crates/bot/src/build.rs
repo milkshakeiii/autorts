@@ -246,17 +246,20 @@ pub(crate) struct Ways {
     /// Where buildings are about to go up, a worker on its way to each: from level 5. (Two
     /// sites chosen within a few seconds were each fine alone and shut the way out together:
     /// up to a sixth of an army stood boxed in where it was made, for minutes. 2026-12-22.)
-    coming: Vec<Tiles>,
+    coming: Vec<Coming>,
     /// For each of the layers, as things are with those up: every tile that can be walked to
-    /// from the goal (`flood`), and the way out of each building that makes big units
+    /// from the goal (`flood`), and each building that makes big units with its way out
     /// (`exit`). Worked out the first time they're wanted.
     within: Vec<std::sync::OnceLock<Within>>,
 }
 
-type Within = (Vec<bool>, Vec<Option<(i32, i32)>>);
+type Within = (Vec<bool>, Vec<(Pos, Option<(i32, i32)>)>);
 
 /// A stretch of tiles: its left and top, and its width and height.
 type Tiles = (i32, i32, i32, i32);
+
+/// A building that's about to go up: its kind, and where.
+type Coming = (usize, Tiles);
 
 /// Stretches of tiles buildings would close to units of a layer: left, top, right, bottom.
 type Shut<'a> = &'a [(i32, i32, i32, i32)];
@@ -311,7 +314,7 @@ impl Ways {
     }
 
     /// The same, with these buildings about to go up.
-    pub(crate) fn with_coming(mut self, coming: Vec<Tiles>) -> Ways {
+    pub(crate) fn with_coming(mut self, coming: Vec<Coming>) -> Ways {
         self.coming = coming;
         self
     }
@@ -320,20 +323,32 @@ impl Ways {
     /// out (and have one itself, if it makes big units).
     pub(crate) fn keeps_open(&self, g: &Game, kind: usize, x: i32, y: i32) -> bool {
         let k = &g.building_kinds[kind];
+        let middle = |(x, y, w, h): Tiles| Pos::new(x * TILE + w * TILE / 2, y * TILE + h * TILE / 2);
         for ((li, goal, makers), within) in self.layers.iter().zip(&self.within) {
             let layer = &g.world.layers[*li];
-            let makes = k.trains.iter().any(|&u| g.world.kinds[u].layer == *li);
-            if makers.is_empty() && !makes {
+            let makes = |k: usize| g.building_kinds[k].trains.iter().any(|&u| g.world.kinds[u].layer == *li);
+            // (Those that are about to go up need their way out as much as those that stand: of
+            // two dens chosen in the same second the second shut in the first, and up to an
+            // eighth of an army stood in a corner of the base for minutes: 2026-12-23.)
+            let soon: Vec<Pos> = self.coming.iter().filter(|c| makes(c.0)).map(|c| middle(c.1)).collect();
+            if makers.is_empty() && soon.is_empty() && !makes(kind) {
                 continue;
             }
             // (A unit of the layer needs every tile within its clearance open.)
             let c = layer.clear;
-            let shut: Vec<_> = std::iter::once(&(x, y, k.w, k.h)).chain(&self.coming).map(|&(x, y, w, h)| (x - c, y - c, x + w + c, y + h + c)).collect();
+            let shut: Vec<_> = std::iter::once(&(x, y, k.w, k.h)).chain(self.coming.iter().map(|c| &c.1)).map(|&(x, y, w, h)| (x - c, y - c, x + w + c, y + h + c)).collect();
             let shut = &shut[..];
-            let own = makes.then(|| Pos::new(x * TILE + k.w * TILE / 2, y * TILE + k.h * TILE / 2));
-            let (within, ways_out) = within.get_or_init(|| (Ways::flood(layer, *goal, &shut[1..]), makers.iter().map(|&m| Ways::exit(layer, &self.frame, m, &shut[1..])).collect()));
-            let mut outs = Vec::with_capacity(makers.len() + 1);
-            for (&m, &out) in makers.iter().zip(ways_out) {
+            let own = makes(kind).then(|| middle((x, y, k.w, k.h)));
+            let (within, ways_out) = within.get_or_init(|| {
+                let reached = Ways::flood(layer, *goal, &shut[1..]);
+                let out = |m: Pos| (m, Ways::exit(layer, &self.frame, m, &shut[1..]));
+                // (One that's shut in already is no reason to refuse every place there is.)
+                let gets_out = |o: &(Pos, Option<(i32, i32)>)| o.1.is_some_and(|(x, y)| reached[(y * layer.w + x) as usize]);
+                let outs = makers.iter().map(|&m| out(m)).chain(soon.iter().map(|&m| out(m)).filter(gets_out)).collect();
+                (reached, outs)
+            });
+            let mut outs = Vec::with_capacity(ways_out.len() + 1);
+            for &(m, out) in ways_out {
                 // (The way out it had is still the nearest, unless this would stand on it.)
                 let out = if out.is_some_and(|(x, y)| Ways::closed(layer, x, y, &shut[..1])) { Ways::exit(layer, &self.frame, m, shut) } else { out };
                 let Some(out) = out else { return false };
@@ -809,21 +824,21 @@ impl Builder {
 
     /// Where this side's buildings are about to go up, a worker on its way to each: for bots
     /// that mind them (from level 5).
-    fn coming(&self, g: &Game) -> Vec<Tiles> {
+    fn coming(&self, g: &Game) -> Vec<Coming> {
         if self.level < 5 {
             return Vec::new();
         }
         g.tasks
             .iter()
             .filter(|(id, _)| g.world.unit(**id).is_some_and(|u| u.owner == self.player))
-            .filter_map(|(_, t)| if let Task::Build { kind, x, y, .. } = t { Some((*x, *y, g.building_kinds[*kind].w, g.building_kinds[*kind].h)) } else { None })
+            .filter_map(|(_, t)| if let Task::Build { kind, x, y, .. } = t { Some((*kind, (*x, *y, g.building_kinds[*kind].w, g.building_kinds[*kind].h))) } else { None })
             .collect()
     }
 
     /// Whether a building here would leave a tile's room to every one that's coming, as
     /// `clear_around` leaves it to those that stand.
-    fn clear_of(coming: &[Tiles], x: i32, y: i32, w: i32, h: i32) -> bool {
-        !coming.iter().any(|&(bx, by, bw, bh)| x <= bx + bw && bx <= x + w && y <= by + bh && by <= y + h)
+    fn clear_of(coming: &[Coming], x: i32, y: i32, w: i32, h: i32) -> bool {
+        !coming.iter().any(|&(_, (bx, by, bw, bh))| x <= bx + bw && bx <= x + w && y <= by + bh && by <= y + h)
     }
 
     /// Whether this bot measures its walks the same way round from either end

@@ -437,7 +437,7 @@ impl Tactics {
             // (Nor from under an attack: a side with no fighters left has no army to answer one,
             // and sent its last workers out to scout one after another as its base fell:
             // 2026-12-23.)
-            if self.parties.workers.is_some() || g.world.units.iter().filter(|u| u.owner == self.me && works(u.id)).count() <= FEW_WORKERS {
+            if !self.parties.workers.is_empty() || g.world.units.iter().filter(|u| u.owner == self.me && works(u.id)).count() <= FEW_WORKERS {
                 return;
             }
             self.who_could(g, intel, Job::Scout, &need, |u, f| self.kinds[u.kind].worker && works(u.id) && Tactics::healthy(g, u.kind, f)).first().copied()
@@ -522,9 +522,15 @@ impl Tactics {
     }
 
     /// One that's stopped being any use out there goes home: the army's again, or back to work.
-    fn sent_home(&mut self, g: &mut Game, intel: &Intel, id: u32) {
+    pub(super) fn sent_home(&mut self, g: &mut Game, intel: &Intel, id: u32) {
         self.take_off(&[id]);
         order_to(g, (self.level, self.home), &[id], intel.home, false);
+        // (A hurt one's the army's only once it's there: it was ordered back into the fight it
+        // had just left within the second, and nine in ten were dead a quarter of a minute on:
+        // 2026-12-23.)
+        if g.world.unit(id).zip(g.fighter(id)).is_some_and(|(u, f)| self.kinds[u.kind].fighter && f.hp * 2 < g.max_hp(u.kind)) {
+            self.put_on(g, intel, super::raids::HURT_ONES, &[id]);
+        }
         if g.world.unit(id).is_some_and(|u| !self.kinds[u.kind].fighter) {
             self.returning.insert(id);
         }
@@ -1475,6 +1481,26 @@ mod tests {
         t.stuck.insert(id);
         t.scout_on(&mut g, &b.intel, id, 101 * SEC, &mut false);
         assert!(!t.is_scout(id) && t.scout_count() == 0);
+    }
+
+    /// One that this side's sent out itself can still be sent by the player, and then it's theirs
+    /// to spend: it isn't called home when it's hurt.
+    #[test]
+    fn the_player_can_take_over_a_scout() {
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let homes = [bots[0].intel.home, bots[1].intel.home];
+        let k = kind(&g, "vulture");
+        let id = g.spawn_unit(1, k, off(homes[0], homes[1], 20, 0));
+        each_looks(&mut g, &mut bots);
+        let b = &mut bots[0];
+        let t = b.tactics.as_mut().unwrap();
+        t.make_scout(&mut g, &b.intel, id).unwrap();
+        t.own_scouts.insert(id);
+        assert_eq!(t.make_scout(&mut g, &b.intel, id), Ok(()));
+        assert_eq!(t.can_scout(&g, id), Err("ALREADY SCOUTING"), "it's the player's already");
+        g.fighters.get_mut(&id).unwrap().hp /= 3;
+        t.scout_on(&mut g, &b.intel, id, 100 * SEC, &mut false);
+        assert!(t.is_scout(id));
     }
 
     /// A main building of the enemy's that's seen going up counts at once as one it has, for

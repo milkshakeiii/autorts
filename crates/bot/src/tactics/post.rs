@@ -158,6 +158,13 @@ impl Tactics {
         let (new, all) = (power(g, intel, &waiting), power(g, intel, fighters));
         let since = tick.saturating_sub(post.last_wave);
         let near = self.mode != Mode::Attack && post.at < door + 12;
+        // (To an army that's out attacking they've the whole map to cross: they go when there's
+        // a lot of them, however long that takes.)
+        if self.mode == Mode::Attack && waiting.len() < fighters.len() {
+            let lot = self.a_lot(g, intel, &waiting, self.on_path(door), all - new);
+            self.field.post.out.extend(lot);
+            return fighters.iter().copied().partition(|id| self.field.post.out.contains(id));
+        }
         if near || waiting.len() == fighters.len() || new * 5 >= all || (since >= 20 * sec && new * 12 >= all) || since >= 40 * sec {
             self.field.post.out.extend(waiting);
             self.field.post.last_wave = tick;

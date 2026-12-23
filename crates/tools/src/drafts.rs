@@ -31,7 +31,7 @@
 //! Runs on one machine at a time take turns for its threads, match by match (`Turn`), so
 //! several can be started at once without overloading it.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write as _;
 use std::fs::File;
 use std::process::ExitCode;
@@ -178,10 +178,11 @@ struct Side {
 /// What one side saw, and what it lost looking.
 #[derive(Clone, Debug, Default)]
 struct Eyes {
-    /// Who was out a second ago.
-    out: BTreeSet<u32>,
-    /// Seconds its units were out scouting, and standing watch; how many it lost at it, and what
-    /// they'd cost.
+    /// Who's been out these last fifteen seconds, and when they last were.
+    out: BTreeMap<u32, u64>,
+    /// Seconds its units were out scouting, and standing watch; how many it lost at it, or on the
+    /// way home from it, and what they'd cost. (A hurt one's let go before it's dead: counted
+    /// only while they were still at it, seven in eight of those lost weren't.)
     scouting: u64,
     watching: u64,
     lost: u32,
@@ -548,13 +549,16 @@ fn eyes(g: &Game, me: u8, s: u64, fights: &[bool], intel: &Intel, t: &Tactics, w
         e.watching += t.stands_watch(u.id) as u64;
         e.scouting += (t.is_scout(u.id) && !t.stands_watch(u.id)) as u64;
     }
-    for id in std::mem::take(&mut e.out).into_iter().filter(|&id| g.world.unit(id).is_none()) {
-        if let Some((_, kind, _)) = was.get(&id) {
+    e.out.retain(|_, last| s <= *last + 15);
+    let (alive, gone): (BTreeMap<u32, u64>, BTreeMap<u32, u64>) = std::mem::take(&mut e.out).into_iter().partition(|(id, _)| g.world.unit(*id).is_some());
+    for id in gone.keys() {
+        if let Some((_, kind, _)) = was.get(id) {
             e.lost += 1;
             e.lost_worth += worth(g, *kind) as u64;
         }
     }
-    e.out = g.world.units.iter().filter(mine).map(|u| u.id).filter(|&id| t.is_scout(id)).collect();
+    e.out = alive;
+    e.out.extend(g.world.units.iter().filter(mine).map(|u| u.id).filter(|&id| t.is_scout(id)).map(|id| (id, s)));
     for b in g.buildings.iter().filter(|b| b.owner != me && !g.building_kinds[b.kind].dropoff.is_empty()) {
         let hall = e.halls.entry(b.id).or_insert((s, None));
         if hall.1.is_none() && intel.known.contains_key(&b.id) {
@@ -936,8 +940,6 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
     row("  turned back on the way", &|a, _, _| a.ends.turned as f64, 2);
     row("  broken off in a fight", &|a, _, _| a.ends.broken as f64, 2);
     row("  called home", &|a, _, _| a.ends.called as f64, 2);
-    row("  strikes, of all", &|a, _, _| a.ends.strikes as f64, 2);
-    row("  strikes done", &|a, _, _| a.ends.done as f64, 2);
     row("where it waits moved, times a minute there", &|a, _, _| 60.0 * a.told_moves as f64 / a.told_s.max(1) as f64, 2);
     row("small threats at home, % of the time", &|a, _, s| 100.0 * a.small as f64 / s, 1);
     row("  s each, on average", &|a, _, _| a.small as f64 / a.small_times.max(1) as f64, 1);

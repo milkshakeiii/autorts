@@ -2654,6 +2654,45 @@ fn a_building_shuts_big_units_in_alike_from_both_ends() {
     assert!(tried > 0 && refused > 0 && refused < tried, "{refused} of {tried} refused: the check has to say both");
 }
 
+/// A building that makes big units is left its way out from when a worker sets out to put it
+/// up, and not only once it stands: with more put up all round it, one by one, wherever they're
+/// allowed, the same are refused either way.
+#[test]
+fn a_building_thats_coming_is_left_its_way_out() {
+    use crate::build::Ways;
+    use autorts_sim::rng::Rng;
+    let mut refused = 0;
+    for team in every_team() {
+        let (mut g, bots, _) = begun("two-fronts", Some(&team));
+        let f = g.player(1).faction;
+        let makes = |b: usize| g.building_kinds[b].faction == f && g.building_kinds[b].start_count == 0 && g.building_kinds[b].trains.iter().any(|&u| g.world.kinds[u].wide() && !g.world.kinds[u].flies() && g.world.kinds[u].mask != 0);
+        let Some(maker) = (0..g.building_kinds.len()).find(|&b| makes(b)) else { continue };
+        let (w, h) = (g.building_kinds[maker].w, g.building_kinds[maker].h);
+        let hall = g.buildings.iter().find(|b| b.owner == 1).unwrap();
+        let (hx, hy) = (hall.x, hall.y);
+        let first = (-9..=9).flat_map(|dy| (-9..=9).map(move |dx| (hx + dx, hy + dy))).find(|&(x, y)| g.can_place(1, maker, x, y)).unwrap();
+        // The same match twice, with it standing in one.
+        let (before, ..) = begun("two-fronts", Some(&team));
+        g.add_building(maker, 1, first.0, first.1, true);
+        let ways = |g: &autorts_sim::game::Game, sites: &[(i32, i32)]| Ways::new(g, &bots[0].intel, 1).with_coming(sites.iter().map(|&(x, y)| (maker, (x, y, w, h))).collect());
+        let mut rng = Rng::new(3);
+        for _ in 0..12 {
+            let mut sites = vec![first];
+            for _ in 0..30 {
+                let at = (first.0 + rng.below(2 * w as u64 + 9) as i32 - w - 4, first.1 + rng.below(2 * h as u64 + 9) as i32 - h - 4);
+                // (A tile's room to each of the others, as the bot leaves it.)
+                if sites.iter().any(|s| (s.0 - at.0).abs() <= w && (s.1 - at.1).abs() <= h) || !g.can_place(1, maker, at.0, at.1) {
+                    continue;
+                }
+                let coming = ways(&before, &sites).keeps_open(&before, maker, at.0, at.1);
+                assert_eq!(coming, ways(&g, &sites[1..]).keeps_open(&g, maker, at.0, at.1), "{}: a {} at {at:?}, with {sites:?} coming", team.0, g.building_kinds[maker].id);
+                if coming { sites.push(at) } else { refused += 1 }
+            }
+        }
+    }
+    assert!(refused > 0);
+}
+
 /// The quick way of asking whether tiles can be walked to from a place says
 /// what going over the whole map says.
 ///

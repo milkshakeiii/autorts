@@ -51,11 +51,11 @@ mod eyes;
 mod field;
 mod finish;
 mod jobs;
+mod lots;
 mod parties;
 mod post;
 mod raids;
 mod route;
-mod strike;
 #[cfg(test)]
 mod trial;
 
@@ -305,8 +305,6 @@ enum Q {
     /// Not attacking: would the army lose out in front? And at home, too?
     Outmatched,
     AtHome,
-    /// From level 5: would a strike at a base go well, against those who could be there?
-    Strike,
     /// With no army at all: has the enemy one that would take the base?
     NoArmy,
     /// Is the fight the attack is in worth carrying on? And what running would cost.
@@ -1916,13 +1914,21 @@ impl Tactics {
     /// The fight `outmatched` tries (twenty seconds of it), or the answer
     /// where none is needed.
     fn outmatched_plan(&self, g: &Game, intel: &Intel, ids: &[u32], from: Pos, looked: bool) -> Option<Result<bool, Sides>> {
-        let mine = Side { units: self.side_of(g, intel, ids, from, 15 * T).units, buildings: Vec::new() };
+        // (From level 5 everybody counts, as if they'd gathered: they'd be there by the time it
+        // came. By those who happened to stand near its middle, an army half as strong again as
+        // the enemy's was held back a twelfth of the time: 2026-12-23.)
+        let near = if self.own5() { i64::MAX } else { 15 * T };
+        let mut mine = Side { units: self.side_of(g, intel, ids, from, near).units, buildings: Vec::new() };
         let units = self.enemy_force(g, intel, looked)?;
         if mine.units.is_empty() {
             return Some(Ok(true));
         }
         let d = from.dist(intel.enemy_home).max(1);
         let at = Pos::new(from.x + ((intel.enemy_home.x - from.x) as i64 * 12 * T / d) as i32, from.y + ((intel.enemy_home.y - from.y) as i64 * 12 * T / d) as i32);
+        if self.own5() {
+            let all: Vec<(usize, i64)> = mine.units.iter().map(|u| (u.kind, u.hp)).collect();
+            mine.units = Tactics::placed(&all, from, self.facing(at), Tactics::ties(intel));
+        }
         Some(Err(Tactics::scaled(mine, Side { units: Tactics::placed(&units, at, self.facing(from), Tactics::ties(intel)), buildings: Vec::new() })))
     }
 
@@ -2742,11 +2748,13 @@ impl Tactics {
 
     /// Turns a unit into a scout: it goes to look at the enemy's base, runs a lap
     /// around the enemy's first building, and comes back, or turns back early if
-    /// it gets hurt. Any unit that can move will do.
+    /// it gets hurt. Any unit that can move will do. (From level 5 one the player sent
+    /// stays out looking, however hurt it is: it's theirs to spend.)
     pub fn make_scout(&mut self, g: &mut Game, intel: &Intel, id: u32) -> Result<(), &'static str> {
         self.can_scout(g, id)?;
         order_to(g, (self.level, self.home), &[id], intel.enemy_home, false);
         if self.own5() {
+            self.own_scouts.remove(&id);
             self.put_on(g, intel, Job::Scout, &[id]);
         }
         self.scouts.insert(id, (0, g.world.tick));
@@ -3080,7 +3088,8 @@ impl Tactics {
         if u.owner != self.me {
             return Err("NOT YOURS");
         }
-        if self.scouts.contains_key(&id) {
+        // (From level 5 one that this side sent itself can be the player's from now on.)
+        if self.scouts.contains_key(&id) && !(self.own5() && self.own_scouts.contains(&id)) {
             return Err("ALREADY SCOUTING");
         }
         if !self.kinds[u.kind].mobile || u.hidden || g.fighter(id).is_some_and(|f| f.morph.is_some()) {
@@ -3785,7 +3794,7 @@ impl Tactics {
                 if f.order != Order::Attack(t) {
                     g.order_attack(&[m.id], t);
                 }
-            } else if (was_kiting || matches!(f.order, Order::Idle)) && f.target.is_none() && (self.army.contains(&m.id) || self.mode == Mode::Gather || raider.is_some() || self.guards_at(m.id).is_some()) && info.mobile && !info.worker {
+            } else if (was_kiting || matches!(f.order, Order::Idle)) && f.target.is_none() && (self.army.contains(&m.id) || self.in_a_lot(m.id) || self.mode == Mode::Gather || raider.is_some() || self.guards_at(m.id).is_some()) && info.mobile && !info.worker {
                 order_to(g, (self.level, self.home), &[m.id], self.goal(m.id), true);
             }
         }

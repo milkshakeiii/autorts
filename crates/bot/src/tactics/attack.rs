@@ -4,6 +4,10 @@
 //! An attack isn't turned round for nothing: one bad answer on the way is a doubt and no more
 //! (`DOUBTS`), a fight that's near even is left at the second bad answer, and one that's won
 //! or costs next to nothing isn't left at all (`cheap`).
+//!
+//! It goes for the enemy's nearest base, against its whole army. Striking at one that only a
+//! part of that army could get to in time was tried as well, and taken out again: bot v5 did as
+//! well without (50% of 112 matches against itself, a point either way: 2026-12-23).
 
 use super::*;
 
@@ -141,6 +145,63 @@ impl Tactics {
         places.min(g.player(me).matter() + g.player(me).energy())
     }
 
+    /// The base the army's on its way to attack, or at: raids go somewhere else.
+    pub(crate) fn headed_for(&self) -> Option<Pos> {
+        self.target.filter(|_| self.mode == Mode::Attack)
+    }
+
+    /// What an attack would be tried with, as `attack_plan` has it for bot v4. It differs in
+    /// what it takes for granted once the army's on its way: what the enemy may have besides what's
+    /// known isn't taken to have grown since it set out. (The reckoning goes by what this side
+    /// has made: an army was called back because its own side had trained more behind it.)
+    pub(super) fn plan5(&self, g: &Game, intel: &Intel, ids: &[u32], from: Pos, looked: bool, on_the_way: bool) -> Option<AttackPlan> {
+        let keep = self.target.filter(|_| on_the_way);
+        let mut bases = self.enemy_bases(g, intel);
+        // (A campaign's nest is where the map starts it, seen yet or not.)
+        let (hx, hy) = intel.tile_of(intel.enemy_home);
+        if bases.is_empty() && !self.enemy_trains && !g.explored(self.me, hx, hy) {
+            bases.push((intel.enemy_home, Vec::new()));
+        }
+        let (centre, towers) = match keep.and_then(|k| bases.iter().find(|(c, _)| c.dist(k) < 6 * T)) {
+            Some(b) => b.clone(),
+            None => bases.into_iter().min_by_key(|(c, _)| (c.dist(from), intel.frame.key(*c)))?,
+        };
+        let able: Vec<u32> = ids.iter().copied().filter(|id| !self.stuck.contains(id)).collect();
+        let mine: Vec<(usize, i64)> = self.side_of(g, intel, &able, from, i64::MAX).units.iter().map(|u| (u.kind, u.hp)).collect();
+        // Gathered up, fourteen tiles short of the base.
+        let d = centre.dist(from).max(1);
+        let stand = if d > 14 * T { Pos::new(centre.x + ((from.x - centre.x) as i64 * 14 * T / d) as i32, centre.y + ((from.y - centre.y) as i64 * 14 * T / d) as i32) } else { from };
+        let here = Side { units: Tactics::placed(&mine, stand, self.facing(centre), Tactics::ties(intel)), buildings: Vec::new() };
+        let nothing = AttackPlan { centre, first: None, with_workers: None };
+        if here.units.is_empty() {
+            return Some(nothing);
+        }
+        let (known, mut estimate) = self.enemy_worth(g, intel, looked);
+        if on_the_way {
+            estimate = estimate.min(self.field.reckoned_then).max(known);
+        }
+        // The enemy's workers count too, when its army alone wouldn't hold: they'd be called
+        // out to fight. And with no army known at all, after a look, it's the workers there
+        // are to beat.
+        let workers: Vec<(usize, i64)> = intel.enemy_workers().filter(|&k| !g.combat_kinds[k].attacks.is_empty()).take(24).map(|k| (k, g.max_hp(k))).collect();
+        let mut units = match self.enemy_force_worth(g, intel, known, estimate) {
+            Some(units) => units,
+            None if looked && (!workers.is_empty() || !towers.is_empty()) => Vec::new(),
+            None => return Some(nothing),
+        };
+        let against = |units: &[(usize, i64)]| Side { units: Tactics::placed(units, centre, self.facing(from), Tactics::ties(intel)), buildings: towers.clone() };
+        let mut plan = nothing;
+        if !units.is_empty() || !towers.is_empty() {
+            plan.first = Some(Tactics::scaled(here.clone(), against(&units)));
+        }
+        // (Only while it has next to no army: later they'd sooner run.)
+        if !workers.is_empty() && !on_the_way && estimate < 300 {
+            units.extend(workers);
+            plan.with_workers = Some(Tactics::scaled(here, against(&units)));
+        }
+        Some(plan)
+    }
+
     /// A fight's outcome with so much of what this side loses counted as not lost. (What was
     /// tried may have been a smaller fight than the real one, the same on both sides: `scaled`.)
     fn less(g: &Game, army: &[u32], p: Prediction, not_lost: u64) -> Prediction {
@@ -196,6 +257,7 @@ impl Tactics {
                 // (It was tried with everybody there is: they're sent after it, and it waits
                 // for them where it is.)
                 self.army.extend(self.fighters(g).into_iter().filter(|id| !self.stuck.contains(id)));
+                self.field.lots.clear();
                 self.field.post.out.extend(self.army.iter().copied());
                 self.field.rest = Some((at, tick + RESTS * sec));
             }
@@ -215,7 +277,9 @@ impl Tactics {
         let theirs = self.enemy_near(g, intel, at, 14 * T);
         if !theirs.is_empty() {
             self.next_think = tick + 2 * sec;
-            let mine = self.side_of(g, intel, army, at, TOGETHER * T);
+            // (With those who are all but there: they're in it before it's over.)
+            let all: Vec<u32> = army.iter().copied().chain(self.field.lots.iter().flat_map(|l| l.ids.iter().copied())).collect();
+            let mine = self.side_of(g, intel, &all, at, TOGETHER * T);
             let ran = !theirs.units.is_empty();
             let sides = (mine, theirs);
             self.ask(Q::CarryOn, g, &sides, 20, false);
@@ -229,23 +293,13 @@ impl Tactics {
             return;
         }
         self.next_think = tick + if self.field.doubts > 0 { 2 } else { 5 } * sec;
-        if let Some(to) = self.field.strike.at
-            && self.struck(g, intel, to)
-        {
-            // It's done what it went for, and waits where it is for what's next.
-            self.ends.done += 1;
-            self.mode = Mode::Gather;
-            self.next_think = tick;
-            self.step_back(tick, at, 0);
-            return;
-        }
         // In doubt, and with a good part of this side's fighters still behind: what if it waited
         // for them? (Half of the attacks turned back had been tried with less than half of what
         // this side had.)
         let near = |ids: &[u32]| -> Vec<u32> { ids.iter().copied().filter(|&id| g.world.unit(id).is_some_and(|u| u.pos.dist(at) < TOGETHER * T)).collect() };
         let (all, here) = (self.fighters(g), near(army));
         self.field.with_all = self.field.doubts > 0 && power(g, intel, &all) * 3 > power(g, intel, &here) * 4;
-        match self.plan5(g, intel, if self.field.with_all { &all } else { &here }, at, looked, true, self.field.strike.at) {
+        match self.plan5(g, intel, if self.field.with_all { &all } else { &here }, at, looked, true) {
             Some(AttackPlan { centre, first: Some(sides), .. }) => {
                 self.ask(Q::OnTheWay, g, &sides, 30, false);
                 self.way_asked = Some(centre);
@@ -260,11 +314,8 @@ impl Tactics {
         let tick = g.world.tick;
         self.step_back(tick, at, tiles);
         self.field.killed_then = intel.killed_worth;
-        // (A strike that's turned back says nothing of the enemy's whole army. For an attack,
-        // what there'll have to be more of is all this side has.)
-        if !self.strike_off(tick) {
-            self.call_off(g, intel, self.field.whole);
-        }
+        // (What there'll have to be more of is all this side has.)
+        self.call_off(g, intel, self.field.whole);
     }
 
     /// Orders for an army that's attacking, from where it is (`at`), and for the reserve: those
@@ -275,13 +326,26 @@ impl Tactics {
         // Finishing the enemy off, every party goes its own way.
         if let Some(to) = self.finish_off(g) {
             self.objective = to;
-            let biggest: Vec<u32> = self.field.finish.parts.iter().max_by_key(|p| p.ids.len()).into_iter().flat_map(|p| p.ids.iter().copied()).collect();
-            return self.anchor(g, &biggest).unwrap_or(at);
+            let mut parts = std::mem::take(&mut self.field.finish.parts);
+            let bodies: Vec<(Pos, Pos)> = parts.iter().map(|p| (self.anchor(g, &p.ids.iter().copied().collect::<Vec<_>>()).unwrap_or(p.to), p.to)).collect();
+            for (id, i) in self.lead_lots(g, intel, &bodies) {
+                parts[i].ids.insert(id);
+                self.army.insert(id);
+            }
+            let biggest = parts.iter().zip(&bodies).max_by_key(|(p, _)| p.ids.len()).map(|(_, b)| b.0);
+            self.field.finish.parts = parts;
+            self.keep_back(g, intel, army, reserve, waiting, threat_at, rally);
+            return biggest.unwrap_or(at);
         }
         let target = match self.target {
             Some(t) => t,
             None => intel.attack_target(g, at),
         };
+        // (An army that's waiting for the rest has sent for them itself.)
+        if self.field.rest.is_none() {
+            self.leave_behind(g, at, target, TOGETHER);
+        }
+        let army = &self.army.iter().copied().collect::<Vec<_>>()[..];
         let closing = self.closes_up(g, intel, army, at, target);
         let middle = at;
         let at = self.field.rest.map_or(at, |r| r.0);
@@ -291,12 +355,11 @@ impl Tactics {
             format!("player {} attacks: target {:?}, from {:?}, closing up {closing}", self.me, intel.frame.as_read(target, w, h), intel.frame.as_read(at, w, h))
         });
         self.attack_notes = format!(
-            "army {} reserve {}+{} target {:?} strike {} anchor {:?} closing {closing} doubts {} threat {:?} committed {}",
+            "army {} reserve {}+{} target {:?} anchor {:?} closing {closing} doubts {} threat {:?} committed {}",
             army.len(),
             reserve.len(),
             waiting.len(),
             target.tile(),
-            self.field.strike.at.is_some(),
             at.tile(),
             self.field.doubts,
             threat_at.map(|t| t.tile()),
@@ -314,7 +377,16 @@ impl Tactics {
         } else {
             self.send(g, army, target, 2 * T);
         }
-        // The reserve defends, or waits at the post until it's worth sending.
+        let come = self.lead_lots(g, intel, &[(at, self.objective)]);
+        self.army.extend(come.into_iter().map(|c| c.0));
+        self.keep_back(g, intel, army, reserve, waiting, threat_at, rally);
+        middle
+    }
+
+    /// Orders for those an attacking army has left behind: they defend, or they wait, at the
+    /// post and at the front door, until there are enough of them to go after it.
+    #[allow(clippy::too_many_arguments)]
+    fn keep_back(&mut self, g: &mut Game, intel: &Intel, army: &[u32], reserve: &[u32], waiting: &[u32], threat_at: Option<Pos>, rally: Pos) {
         if let Some(t) = threat_at {
             let all: Vec<u32> = reserve.iter().chain(waiting).copied().collect();
             self.send(g, &all, t, 2 * T);
@@ -322,12 +394,13 @@ impl Tactics {
         } else {
             self.wait_apart(g, intel, reserve, rally);
             self.wait_apart(g, intel, waiting, self.on_path(self.front_door(g)));
-            let (rp, ap) = (power(g, intel, reserve), power(g, intel, army));
-            if rp > 0 && (rp * 4 >= ap || rp >= self.bar / 2) {
-                self.army.extend(reserve.iter().copied().filter(|id| !self.stuck.contains(id)));
+            if let Some(at) = self.anchor(g, reserve) {
+                let lot = self.a_lot(g, intel, reserve, at, power(g, intel, army));
+                if !lot.is_empty() {
+                    self.field.lots.push(super::lots::Lot::of(lot.into_iter()));
+                }
             }
         }
-        middle
     }
 
     /// Whether the attacking army is closing up this second. It starts when it's strung out with

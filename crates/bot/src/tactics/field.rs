@@ -15,8 +15,8 @@
 //! wouldn't be there, and those who come back from a job wait with the reserve.
 //!
 //! The parts that have a file of their own: where the army waits (`post`), its attacks
-//! (`attack`), which base it goes for (`strike`), and what it does once there's next to nothing
-//! left to beat (`finish`).
+//! (`attack`), those sent after it when it's out (`lots`), and what it does once there's next to
+//! nothing left to beat (`finish`).
 
 use super::*;
 
@@ -37,7 +37,6 @@ pub(super) struct Field {
     /// called off waits until this has grown: a raid come home isn't a bigger army.)
     pub whole: i64,
     pub post: super::post::Post,
-    pub strike: super::strike::Strike,
     pub finish: super::finish::Finish,
     /// Where those are headed that aren't with the rest of the army just now: waiting at the
     /// front door, holding still for those behind, or in a party of their own.
@@ -61,6 +60,8 @@ pub(super) struct Field {
     pub rest: Option<(Pos, u64)>,
     /// Since when the army's been closing up.
     pub closing: Option<u64>,
+    /// Those sent after an army that's attacking who haven't come up with it yet (`lots`).
+    pub lots: Vec<super::lots::Lot>,
     /// Whether what's being answered is a group out on the map that the army would have to go
     /// for (and not one that's upon it, or at home).
     pub hunting: bool,
@@ -69,15 +70,12 @@ pub(super) struct Field {
 /// How the attacks have gone, for working on them.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Ends {
-    /// How many went out, and of those how many were strikes.
+    /// How many went out.
     pub out: u32,
-    pub strikes: u32,
-    /// Broken off in a fight; turned back on the way; called home; done with what they went
-    /// for; and killed to the last.
+    /// Broken off in a fight; turned back on the way; called home; and killed to the last.
     pub broken: u32,
     pub turned: u32,
     pub called: u32,
-    pub done: u32,
     pub killed: u32,
 }
 
@@ -117,12 +115,16 @@ impl Tactics {
         // and those who wait at the front door for more.
         self.army.retain(|id| fighters.contains(id));
         self.field.post.out.retain(|id| g.world.unit(*id).is_some());
+        for lot in &mut self.field.lots {
+            lot.ids.retain(|id| fighters.contains(id) && !self.army.contains(id) && !self.stuck.contains(id));
+        }
         if self.mode != Mode::Attack {
             self.army = fighters.iter().copied().collect();
+            self.field.lots.clear();
         }
         let (out, waiting) = self.waves(g, intel, &fighters, tick);
         let army: Vec<u32> = if self.mode == Mode::Attack { self.army.iter().copied().collect() } else { out.clone() };
-        let reserve: Vec<u32> = fighters.iter().copied().filter(|id| !self.army.contains(id)).collect();
+        let reserve: Vec<u32> = fighters.iter().copied().filter(|&id| !self.army.contains(&id) && !self.in_a_lot(id)).collect();
         let anchor = self.anchor(g, &army);
         self.think5(g, intel, &fighters, &army, &reserve, anchor, rally);
 
@@ -148,7 +150,7 @@ impl Tactics {
             Mode::Attack => {
                 // (Who's in it may just have been decided.)
                 let army: Vec<u32> = self.army.iter().copied().collect();
-                let reserve: Vec<u32> = out.iter().copied().filter(|id| !self.army.contains(id)).collect();
+                let reserve: Vec<u32> = out.iter().copied().filter(|&id| !self.army.contains(&id) && !self.in_a_lot(id)).collect();
                 with = self.press_on(g, intel, &army, &reserve, &waiting, with, threat_at, rally);
             }
             Mode::Retreat(_) => {
@@ -168,7 +170,18 @@ impl Tactics {
         // (Those with no attack go with the army, wherever it is on its way to its post.)
         let gathered = if with.dist(rally) < 8 * T { rally } else { with };
         self.support(g, intel, with, gathered);
-        self.workers(g, intel, self.parties.workers);
+        self.warn_workers(g, intel);
+    }
+
+    /// The workers fight or flee from each party that's theirs to mind, or go back to work.
+    pub(super) fn warn_workers(&mut self, g: &mut Game, intel: &Intel) {
+        let from = self.parties.workers.clone();
+        if from.is_empty() {
+            self.workers(g, intel, None);
+        }
+        for t in from {
+            self.workers(g, intel, Some(t));
+        }
     }
 
     /// Where the army's been told to wait, while it's gathered with nothing to answer (for
@@ -182,7 +195,7 @@ impl Tactics {
         let fighters = self.fighters(g);
         let at = self.anchor(g, &self.army.iter().copied().collect::<Vec<_>>()).map(|p| self.along(p));
         format!(
-            "path {}: door {}, post {}, army at {at:?} headed for {}; {} fighters, {} waiting at the door; target {:?}, strike {:?}, split {:?}, doubts {}, answering {:?}, attacks {:?}",
+            "path {}: door {}, post {}, army at {at:?} headed for {}; {} fighters, {} waiting at the door; target {:?}, split {:?}, doubts {}, answering {:?}, attacks {:?}",
             self.paths4.0.len(),
             self.front_door(g),
             self.field.post.at,
@@ -190,7 +203,6 @@ impl Tactics {
             fighters.len(),
             fighters.iter().filter(|id| !self.field.post.out.contains(id)).count(),
             self.headed_for().map(|p| p.tile()),
-            self.field.strike.at.map(|p| p.tile()),
             self.field.finish.parts.iter().map(|p| (p.ids.len(), p.to.tile())).collect::<Vec<_>>(),
             self.field.doubts,
             self.defend_at.map(|p| self.along(p)),
@@ -298,18 +310,15 @@ impl Tactics {
         }
         let all_power = power(g, intel, fighters);
         let looked = self.looked_at.is_some_and(|t| tick < t + 40 * sec);
-        self.keep_count(g, intel, fighters);
+        self.keep_count(g, intel, fighters, anchor.unwrap_or(rally));
         // (What was asked in one mode is no use in another.)
         if self.mode != Mode::Gather {
             self.forget_gathering();
-            self.field.strike.asked = None;
-            self.forget(&[Q::Strike]);
         }
         if self.mode != Mode::Attack {
             self.carry_asked = None;
             self.way_asked = None;
             self.forget(&[Q::CarryOn, Q::CarryOnRun, Q::OnTheWay]);
-            self.field.strike.at = None;
             self.field.closing = None;
             self.field.with_all = false;
             self.field.rest = None;
@@ -354,11 +363,10 @@ impl Tactics {
                     self.mode = Mode::Gather;
                     return;
                 };
-                if self.finishing(g, intel, fighters, at, looked) {
-                    // (Everybody's in one party or another, and it's no strike any more.)
-                    self.field.strike.at = None;
-                    self.army = fighters.iter().copied().collect();
-                    self.field.post.out.extend(fighters.iter().copied());
+                // (Not those at the front door, nor those on their way.)
+                if self.finishing(g, intel, fighters, army, at, looked) {
+                    self.army = army.iter().copied().collect();
+                    self.field.post.out.extend(army.iter().copied());
                     self.carry_asked = None;
                     self.way_asked = None;
                     self.forget(&[Q::CarryOn, Q::CarryOnRun, Q::OnTheWay]);
@@ -409,7 +417,7 @@ impl Tactics {
 
     /// Counts what's been made, and notices who's boxed in and whether the army's being shot at
     /// from out of sight.
-    fn keep_count(&mut self, g: &Game, intel: &Intel, fighters: &[u32]) {
+    fn keep_count(&mut self, g: &Game, intel: &Intel, fighters: &[u32], at: Pos) {
         let tick = g.world.tick;
         let sec = TICKS_PER_SECOND as u64;
         // (Every fighter counts as made, whatever job it's got: one that comes back from a job
@@ -441,10 +449,15 @@ impl Tactics {
             self.was_at = now;
         }
         // Under fire from something out of sight (it outranges what the army can see): a
-        // fighter hurt with no enemy in view anywhere near it.
+        // fighter hurt with no enemy in view anywhere near it. (One of the army, that is, which
+        // is at `at`, and not of what poisoned it earlier: half the times the army ran home from
+        // nobody, it was a scout or somebody new that had been hit, or the poison: 2026-12-23.)
         let mut now: BTreeMap<u32, i64> = BTreeMap::new();
         for &id in fighters {
             let (Some(u), Some(f)) = (g.world.unit(id), g.fighter(id)) else { continue };
+            if u.pos.dist(at) > 14 * T || !f.poisons.is_empty() {
+                continue;
+            }
             now.insert(id, f.hp);
             if self.health.get(&id).is_some_and(|&was| f.hp < was) && !intel.seen.iter().any(|s| intel.power[s.kind] > 0 && s.pos.dist(u.pos) < 9 * T) {
                 self.shelled_until = tick + 4 * sec;
@@ -460,8 +473,7 @@ impl Tactics {
         let tick = g.world.tick;
         let sec = TICKS_PER_SECOND as u64;
         self.attack_asked = None;
-        self.field.strike.asked = None;
-        self.forget(&[Q::Strike, Q::Attack, Q::AttackWorkers, Q::Outmatched, Q::AtHome, Q::NoArmy]);
+        self.forget(&[Q::Attack, Q::AttackWorkers, Q::Outmatched, Q::AtHome, Q::NoArmy]);
         let at_home = self.parties.army.is_some();
         let hunting = self.field.hunting;
         // (Where to meet it if it's not a threat at home, which has a place of its own.)
@@ -522,8 +534,7 @@ impl Tactics {
         if fighters.is_empty() {
             // With no army at all, the build layer still wants to know whether the enemy has one.
             self.attack_asked = None;
-            self.field.strike.asked = None;
-            self.forget(&[Q::Strike, Q::Attack, Q::AttackWorkers, Q::Outmatched, Q::AtHome]);
+            self.forget(&[Q::Attack, Q::AttackWorkers, Q::Outmatched, Q::AtHome]);
             if let Some(p) = self.answer(Q::NoArmy) {
                 self.towers_wanted = !p.worth_it(130);
             }
@@ -551,7 +562,6 @@ impl Tactics {
                 }
                 (centre, p)
             });
-            let strike = self.strike_answer();
             if !self.set_out(g, intel, fighters, looked, maxed, all_power, tried) {
                 // Not going: then is the army safe out in front, or should it wait at home,
                 // with what shoots there?
@@ -579,17 +589,6 @@ impl Tactics {
                         }
                     }
                 }
-                // The enemy's whole army is too much, but it isn't everywhere.
-                let army = self.who_goes(g, fighters);
-                if let Some(at) = strike
-                    && self.enough(g, &army)
-                    && !self.coming_near(g, intel)
-                {
-                    self.ends.strikes += 1;
-                    self.field.strike.at = Some(at);
-                    self.committed = false;
-                    self.goes(g, intel, army, Some(at), looked);
-                }
             }
             self.forget(&[Q::Attack, Q::AttackWorkers, Q::Outmatched]);
             return;
@@ -600,7 +599,7 @@ impl Tactics {
         self.next_think = tick + 5 * sec;
         // (Those that would go are together, and they close up on the way.)
         let go = self.who_goes(g, fighters);
-        let plan = self.plan5(g, intel, &go, from, looked, false, None);
+        let plan = self.plan5(g, intel, &go, from, looked, false);
         if let Some(plan) = &plan {
             if let Some(sides) = &plan.first {
                 self.ask(Q::Attack, g, sides, 30, false);
@@ -609,7 +608,6 @@ impl Tactics {
                 self.ask(Q::AttackWorkers, g, sides, 30, false);
             }
         }
-        self.ask_strike(g, intel, &go, from, tick);
         // Not going, the army may be better off nearer home: asked about now too, in case.
         let outmatched = match self.outmatched_plan(g, intel, &at_home, from, looked) {
             None => Asked::Nothing,
@@ -682,5 +680,55 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A fighter of the army's that's hurt with nobody in sight near it has the army get out from
+    /// under whatever that is. One that's hurt far from the army, or by the poison it was given
+    /// earlier, has not. (The whole army ran home for those, half the times it did.)
+    #[test]
+    fn only_the_army_itself_is_shelled() {
+        let hurt = |tiles: i64, poisoned: bool| {
+            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let marine = kind(&g, "marine");
+            let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
+            let at = off(home, enemy, 30, 0);
+            let mut ids: Vec<u32> = (0..8).map(|i| g.spawn_unit(1, marine, Pos::new(at.x + (i % 4) * TILE, at.y + (i / 4) * TILE))).collect();
+            ids.push(g.spawn_unit(1, marine, off(at, enemy, tiles, 0)));
+            each_looks(&mut g, &mut bots);
+            let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
+            t.keep_count(&g, intel, &ids, at);
+            let f = g.fighters.get_mut(&ids[8]).unwrap();
+            f.hp -= 1000;
+            if poisoned {
+                f.poisons.push((10, 100, true));
+            }
+            g.world.tick += SEC;
+            t.keep_count(&g, intel, &ids, at);
+            t.shelled_until > g.world.tick
+        };
+        assert!(hurt(3, false));
+        assert!(!hurt(25, false), "one that's gone off by itself");
+        assert!(!hurt(3, true), "poison");
+    }
+
+    /// Whether the army would lose to the enemy's whole army in the open is asked of everybody
+    /// at home, wherever they stand: they'd be there by the time it came. (Asked of those who
+    /// happened to be near the middle, an army half as strong again stood in its base.)
+    #[test]
+    fn everybody_counts_when_its_asked_who_is_stronger() {
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let marine = kind(&g, "marine");
+        let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
+        let ids: Vec<u32> = (0..12).map(|i| g.spawn_unit(1, marine, off(home, enemy, if i < 6 { 10 } else { 36 }, i % 6))).collect();
+        for i in 0..8 {
+            g.spawn_unit(2, marine, off(home, enemy, 42, i - 4));
+        }
+        each_looks(&mut g, &mut bots);
+        let (t, intel) = (bots[0].tactics.as_ref().unwrap(), &bots[0].intel);
+        let from = off(home, enemy, 10, 3);
+        let Some(Err((mine, _))) = t.outmatched_plan(&g, intel, &ids, from, true) else { panic!("there's a fight to try") };
+        assert_eq!(mine.units.len(), 12);
+        let place = |u: &SimUnit| u.pos.dist(from) / T;
+        assert!(mine.units.iter().all(|u| place(u) < 8), "as if they'd gathered: {:?}", mine.units.iter().map(place).collect::<Vec<_>>());
     }
 }

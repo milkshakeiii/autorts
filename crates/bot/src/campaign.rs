@@ -51,8 +51,8 @@ mod tests {
     fn every_level_has_its_bots() {
         for l in levels() {
             let run = autorts_sim::campaign::start(l, &sample_team(&l.id), 3).unwrap();
-            let b = bots(l, &run.game, "tactics4", 3).unwrap_or_else(|e| panic!("level {}: {e}", l.id));
-            assert_eq!(b[0].name, if l.genre == Genre::Match { "tactics4" } else { "idle" }, "{}", l.id);
+            let b = bots(l, &run.game, "tactics5", 3).unwrap_or_else(|e| panic!("level {}: {e}", l.id));
+            assert_eq!(b[0].name, if l.genre == Genre::Match { "tactics5" } else { "idle" }, "{}", l.id);
         }
     }
 
@@ -74,7 +74,7 @@ mod tests {
     fn first_match_as_a_player(team: &Faction, workers: usize, minutes: u64) -> (Option<bool>, u64, usize, usize) {
         let l = level("1").unwrap();
         let mut run = autorts_sim::campaign::start(l, team, 5).unwrap();
-        let mut bots = bots(l, &run.game, "tactics4", 5).unwrap();
+        let mut bots = bots(l, &run.game, "tactics5", 5).unwrap();
         let wk = run.game.unit_kind_index(0, "worker").unwrap();
         let fk = run.game.unit_kind_index(0, "fighter_1").unwrap();
         let hall = run.game.buildings.iter().find(|b| b.owner == ME).unwrap().id;

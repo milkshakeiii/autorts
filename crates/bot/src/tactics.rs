@@ -55,6 +55,7 @@ mod lots;
 mod parties;
 mod post;
 mod raids;
+mod reach;
 mod route;
 #[cfg(test)]
 mod trial;
@@ -3438,6 +3439,7 @@ impl Tactics {
             self.stalled.retain(|id, _| g.world.unit(*id).is_some());
             self.given_up.retain(|_, x| x.1 > tick);
         }
+        let mut reaches = reach::Reaches::default();
 
         for m in &mine {
             let info = self.kinds[m.kind].clone();
@@ -3528,8 +3530,15 @@ impl Tactics {
                 continue;
             }
 
+            // From level 5, one that's after something it can't get at strikes something else
+            // (`reach`). (Not a raider: a raid's after workers, and goes home when it can't get
+            // at any.)
+            let turns = self.level >= 5 && self.focus && info.mobile && !info.worker && raider.is_none();
             let close = near.within(m.pos, reach + 4 * T);
             if close.is_empty() {
+                if turns {
+                    self.strikes_instead(g, intel, m, &f, &near, &visible_buildings, &mut reaches);
+                }
                 continue;
             }
             let nearest = close.iter().map(|&i| intel.seen[i].pos.dist(m.pos) - m.radius).min().unwrap_or(i64::MAX);
@@ -3707,6 +3716,9 @@ impl Tactics {
                 if left[i] <= 0 || (workers_only && g.units[s.kind].gather.is_empty()) || ((ready || given_up == Some(s.id)) && !in_reach(i)) {
                     continue;
                 }
+                if self.level >= 5 && !in_reach(i) && !reaches.gets_at(g, me, m, Target::Unit(s.id)) {
+                    continue;
+                }
                 let gap = (s.pos.dist(m.pos) - m.radius - g.world.kinds[s.kind].radius as i64).max(0);
                 // The damage one hit of the best attack that fits would do.
                 let Some(u) = g.world.unit(s.id) else { continue };
@@ -3805,6 +3817,8 @@ impl Tactics {
                 if f.order != Order::Attack(t) {
                     g.order_attack(&[m.id], t);
                 }
+            } else if turns && self.strikes_instead(g, intel, m, &f, &near, &visible_buildings, &mut reaches) {
+                continue;
             } else if (was_kiting || matches!(f.order, Order::Idle)) && f.target.is_none() && (self.army.contains(&m.id) || self.in_a_lot(m.id) || self.mode == Mode::Gather || raider.is_some() || self.guards_at(m.id).is_some()) && info.mobile && !info.worker {
                 order_to(g, (self.level, self.home), &[m.id], self.goal(m.id), true);
             }

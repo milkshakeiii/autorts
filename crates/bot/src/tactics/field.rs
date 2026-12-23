@@ -575,7 +575,7 @@ impl Tactics {
                 // The enemy's whole army is too much, but it isn't everywhere.
                 let army = self.who_goes(g, fighters);
                 if let Some(at) = strike
-                    && Tactics::enough(g, &army)
+                    && self.enough(g, &army)
                     && !self.coming_near(g, intel)
                 {
                     self.ends.strikes += 1;

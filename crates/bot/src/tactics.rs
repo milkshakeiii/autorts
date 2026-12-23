@@ -33,7 +33,7 @@ use autorts_sim::combat::{AbilityInfo, AbilityRules, CastTarget, Fighter, Order,
 use autorts_sim::data::{AttackType, BuffOn, Resource, Targets};
 use autorts_sim::game::{Game, Task};
 use autorts_sim::rng::Rng;
-use autorts_sim::terrain::{NEIGHBOURS, Pos, TILE, downhill, flow_field, step_ok};
+use autorts_sim::terrain::{Layer, NEIGHBOURS, Pos, TILE, downhill, flow_field, step_ok};
 use autorts_sim::world::TICKS_PER_SECOND;
 
 use crate::build::{far_way, tile_facing};
@@ -374,6 +374,13 @@ pub(crate) fn footing(g: &Game, layer: usize, to: Pos, home: Pos) -> Pos {
     if (ty - on_y as i32..=ty).any(|y| (tx - on_x as i32..=tx).any(|x| l.open(x, y))) {
         return to;
     }
+    footing_but(g, layer, to, home, &[]).unwrap_or(to)
+}
+
+/// The open tile nearest a place, chosen as `footing` has it, but for the tiles in `not`.
+fn footing_but(g: &Game, layer: usize, to: Pos, home: Pos, not: &[(i32, i32)]) -> Option<Pos> {
+    let l = &g.world.layers[layer];
+    let (tx, ty) = to.tile();
     let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
     let middle = Pos::new(w * TILE / 2, h * TILE / 2);
     // A wider look each time. A tile outside the box is more than `r` tiles
@@ -382,16 +389,16 @@ pub(crate) fn footing(g: &Game, layer: usize, to: Pos, home: Pos) -> Pos {
     while r < 2 * w.max(h) {
         let near = (ty - r..=ty + r)
             .flat_map(|y| (tx - r..=tx + r).map(move |x| (x, y)))
-            .filter(|&(x, y)| l.open(x, y))
+            .filter(|&(x, y)| l.open(x, y) && !not.contains(&(x, y)))
             .map(|(x, y)| (Pos::tile_center(x, y), x, y))
             .filter(|(p, _, _)| p.dist(to) <= r as i64 * T)
             .min_by_key(|&(p, x, y)| (p.dist(to), p.dist(home), p.dist(middle), y, x));
         if let Some((p, _, _)) = near {
-            return p;
+            return Some(p);
         }
         r *= 2;
     }
-    to
+    None
 }
 
 /// Where units with no attack stand: the middle of the tile two tiles behind
@@ -434,23 +441,81 @@ fn middle_of(level: u8, intel: &Intel, places: impl Iterator<Item = Pos>) -> Opt
     if level >= 4 { intel.frame.mean(places) } else { crate::frame::Frame::as_drawn().mean(places) }
 }
 
+/// The most tiles a pocket has: open ground that's shut in on every side.
+const POCKET: usize = 150;
+
+/// The pocket a tile is in, or nothing if there's more ground than that round it.
+fn pocket(l: &Layer, at: (i32, i32)) -> Vec<(i32, i32)> {
+    let mut found = vec![at];
+    let mut next = 0;
+    while next < found.len() {
+        let (x, y) = found[next];
+        next += 1;
+        for (dx, dy) in [(1, 0), (0, 1), (-1, 0), (0, -1)] {
+            let to = (x + dx, y + dy);
+            if step_ok(l, x, y, dx, dy) && !found.contains(&to) {
+                found.push(to);
+            }
+        }
+        if found.len() > POCKET {
+            return Vec::new();
+        }
+    }
+    found
+}
+
+/// Where units sent to a place are ordered to, for each way of walking.
+///
+/// From level 4 that's its `footing`. From level 5 it isn't one that's in a pocket, unless the
+/// unit's in there too: the game drops an order to a place that can't be walked to. (On the
+/// middle of an enemy's buildings there were three tiles open to big units, with no way in to
+/// them. An army at the supply limit was sent there four times in two minutes, and stood at its
+/// own front door with 2,000 in the bank, 2026-12-23.)
+#[derive(Default)]
+struct Feet(Vec<(usize, Pos, Vec<(i32, i32)>, Pos)>);
+
+impl Feet {
+    fn of(&mut self, g: &Game, by: (u8, Pos), id: u32, to: Pos) -> Pos {
+        let Some(u) = g.world.unit(id).filter(|u| by.0 >= 4 && !g.world.kinds[u.kind].flies()) else { return to };
+        let layer = g.world.kinds[u.kind].layer;
+        let i = self.0.iter().position(|f| f.0 == layer).unwrap_or_else(|| {
+            let near = footing(g, layer, to, by.1);
+            let (shut, out) = if by.0 >= 5 { Feet::out_of_pockets(g, layer, to, near, by.1) } else { (Vec::new(), near) };
+            self.0.push((layer, near, shut, out));
+            self.0.len() - 1
+        });
+        let (_, near, shut, out) = &self.0[i];
+        if shut.contains(&u.pos.tile()) { *near } else { *out }
+    }
+
+    /// The pocket that `near` is in, and the nearest open place to `to` that's in none.
+    fn out_of_pockets(g: &Game, layer: usize, to: Pos, near: Pos, home: Pos) -> (Vec<(i32, i32)>, Pos) {
+        let l = &g.world.layers[layer];
+        // (A place on the line between two tiles is left to the game, which has it in both.)
+        let shut = if l.open_at(near) { pocket(l, near.tile()) } else { Vec::new() };
+        let mut all = shut.clone();
+        let mut out = near;
+        while !all.is_empty() {
+            let Some(p) = footing_but(g, layer, to, home, &all) else { return (shut, near) };
+            out = p;
+            let more = pocket(l, p.tile());
+            if more.is_empty() {
+                break;
+            }
+            all.extend(more);
+        }
+        (shut, out)
+    }
+}
+
 /// Orders units to move to a place, or to attack their way there. From level 4
-/// each is sent to its `footing`.
+/// each is sent to its `footing` (see `Feet`).
 fn order_to(g: &mut Game, by: (u8, Pos), ids: &[u32], to: Pos, attack: bool) {
     let mut groups: Vec<(Pos, Vec<u32>)> = Vec::new();
     if by.0 >= 4 {
-        let mut feet: Vec<(usize, Pos)> = Vec::new();
+        let mut feet = Feet::default();
         for &id in ids {
-            let at = match g.world.unit(id).map(|u| &g.world.kinds[u.kind]) {
-                Some(k) if !k.flies() => match feet.iter().find(|f| f.0 == k.layer) {
-                    Some(f) => f.1,
-                    None => {
-                        feet.push((k.layer, footing(g, k.layer, to, by.1)));
-                        feet[feet.len() - 1].1
-                    }
-                },
-                _ => to,
-            };
+            let at = feet.of(g, by, id, to);
             match groups.iter_mut().find(|(p, _)| *p == at) {
                 Some((_, v)) => v.push(id),
                 None => groups.push((at, vec![id])),
@@ -1127,6 +1192,7 @@ impl Tactics {
     /// Sends units somewhere, fighting on the way, unless they're already headed
     /// there, already there, or busy with a target.
     fn send(&self, g: &mut Game, ids: &[u32], to: Pos, close: i64) {
+        let mut feet = Feet::default();
         let go: Vec<u32> = ids
             .iter()
             .copied()
@@ -1136,8 +1202,7 @@ impl Tactics {
                     return false;
                 }
                 // (Where it's been sent already: its footing, from level 4.)
-                let k = &g.world.kinds[u.kind];
-                let sent = if self.level >= 4 && !k.flies() { footing(g, k.layer, to, self.home) } else { to };
+                let sent = feet.of(g, (self.level, self.home), id, to);
                 match &f.order {
                     Order::AttackMove(p) if *p == sent => false,
                     Order::Cast { .. } => false,

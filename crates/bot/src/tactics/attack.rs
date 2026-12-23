@@ -68,7 +68,7 @@ impl Tactics {
                 }
                 // With nothing more coming (no fighter made this last minute), there's nothing
                 // to wait for: a good trade will do.
-                let stagnant = tick > self.last_made + 60 * sec;
+                let stagnant = self.stagnant(tick);
                 // With more bases than the enemy's seen to have (after a look), time is on this
                 // side, and so is wearing each other down. A trade that's a little the better,
                 // and takes a bigger share of their army than of this one, will do.
@@ -87,7 +87,7 @@ impl Tactics {
         let army = self.who_goes(g, fighters);
         let again = self.made_again(g);
         let full = maxed && (tried.is_none_or(|t| t.1.is_none_or(|p| Tactics::less(g, &army, p, again).worth_it(100))) || g.player(me).matter() >= 3000);
-        if !(go || full) || army.is_empty() || (self.enemy_trains && !Tactics::enough(g, &army)) {
+        if !(go || full) || army.is_empty() || (self.enemy_trains && !self.enough(g, &army)) {
             return false;
         }
         self.committed = full && !go;
@@ -95,9 +95,16 @@ impl Tactics {
         true
     }
 
-    /// Whether there are enough of them to attack with.
-    pub(super) fn enough(g: &Game, army: &[u32]) -> bool {
-        army.len() >= FEWEST || army.iter().filter_map(|&id| g.world.unit(id)).map(|u| worth(g, u.kind) as u64).sum::<u64>() >= FEWEST_WORTH
+    /// Whether no fighter's been made this last minute: there's no bigger army to wait for.
+    fn stagnant(&self, tick: u64) -> bool {
+        tick > self.last_made + 60 * TICKS_PER_SECOND as u64
+    }
+
+    /// Whether there are enough of them to attack with. With no more coming, whoever's left is
+    /// enough. (Five marines with nothing to make a sixth stood across the map from an enemy
+    /// that had nothing left but its first building until the match ran out, 2026-12-23.)
+    pub(super) fn enough(&self, g: &Game, army: &[u32]) -> bool {
+        self.stagnant(g.world.tick) || army.len() >= FEWEST || army.iter().filter_map(|&id| g.world.unit(id)).map(|u| worth(g, u.kind) as u64).sum::<u64>() >= FEWEST_WORTH
     }
 
     /// The army sets out.
@@ -571,25 +578,61 @@ mod tests {
     }
 
     /// A handful don't set out to attack an enemy that makes more, however well it looks; a few
-    /// that are worth an army do, and so do any against one that has no more coming.
+    /// that are worth an army do, and so do any against one that has no more coming, or with no
+    /// more coming themselves.
     #[test]
     fn a_handful_dont_attack_by_themselves() {
-        let goes = |n: usize, what: Option<usize>, trains: bool| {
+        let goes = |n: usize, what: Option<usize>, trains: bool, since: u64| {
             let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            g.world.tick = 1000 * SEC;
             let at = off(bots[0].intel.home, bots[0].intel.enemy_home, 20, 0);
             let k = what.unwrap_or_else(|| kind(&g, "marine"));
             let ids: Vec<u32> = (0..n as i32).map(|i| g.spawn_unit(1, k, Pos::new(at.x + 2 * i * TILE, at.y))).collect();
             each_looks(&mut g, &mut bots);
             let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
             t.enemy_trains = trains;
+            t.last_made = g.world.tick.saturating_sub(since * SEC);
             t.field.post.out = ids.iter().copied().collect();
             t.set_out(&g, intel, &ids, false, false, power(&g, intel, &ids), Some((intel.enemy_home, Some(WON))))
         };
-        assert!(!goes(FEWEST - 1, None, true) && goes(FEWEST, None, true));
-        assert!(goes(2, None, false));
+        assert!(!goes(FEWEST - 1, None, true, 20) && goes(FEWEST, None, true, 20));
+        assert!(goes(2, None, false, 20));
+        assert!(goes(2, None, true, 70), "nobody's been made for a minute: there's no more to wait for");
         let (g, ..) = begun("two-fronts", [0, 0]);
         let dear = (0..g.units.len()).filter(|&k| !g.combat_kinds[k].attacks.is_empty() && g.units[k].gather.is_empty()).max_by_key(|&k| worth(&g, k)).unwrap();
         let n = (FEWEST_WORTH as usize).div_ceil(worth(&g, dear) as usize);
-        assert!(n < FEWEST && goes(n, Some(dear), true), "{n} of the dearest");
+        assert!(n < FEWEST && goes(n, Some(dear), true, 20), "{n} of the dearest");
+    }
+
+    /// Nobody's sent into a pocket with no way in, on either side of the map, but whoever's in
+    /// one already can be sent about in it.
+    #[test]
+    fn nobody_is_sent_where_there_is_no_way_in() {
+        for map in EVEN {
+            let (mut g, bots, twin) = begun(map, [0, 0]);
+            let (marine, small) = (kind(&g, "marine"), g.building_kinds.iter().position(|b| (b.w, b.h) == (2, 2)).unwrap());
+            let homes = [bots[0].intel.home, bots[1].intel.home];
+            let layer = g.world.kinds[marine].layer;
+            // (Eight buildings round a hole of two tiles by two, on open ground out from home.)
+            let t = bots[0].tactics.as_ref().unwrap();
+            let open = |x: i32, y: i32| (y - 4..y + 6).all(|y| (x - 4..x + 6).all(|x| g.world.layers[layer].open(x, y)));
+            let (x, y) = (20..t.paths4.0.len()).map(|i| t.on_path(i).tile()).find(|&(x, y)| open(x, y)).unwrap();
+            for (dx, dy) in (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (2 * dx, 2 * dy))).filter(|&d| d != (0, 0)) {
+                g.add_building(small, 1, x + dx, y + dy, true);
+                let far = twin(Pos::new((x + dx + 1) * TILE, (y + dy + 1) * TILE)).tile();
+                g.add_building(small, 1, far.0 - 1, far.1 - 1, true);
+            }
+            let hole = Pos::new(x * TILE + TILE / 2, y * TILE + TILE / 2);
+            let ids = [homes[0], hole].map(|p| [g.spawn_unit(1, marine, p), g.spawn_unit(2, marine, twin(p))]);
+            let sent = |level: u8, i: usize, id: u32| Feet::default().of(&g, (level, homes[i]), id, if i == 0 { hole } else { twin(hole) });
+            let outside = sent(5, 0, ids[0][0]);
+            assert!(outside.dist(hole) > 2 * T && outside.dist(hole) < 5 * T, "{map}: just outside");
+            assert_eq!(sent(5, 1, ids[0][1]), twin(outside), "{map}: and the same from the other end");
+            assert_eq!(sent(5, 0, ids[1][0]), hole, "{map}: it's in there");
+            assert_eq!(sent(4, 0, ids[0][0]), hole, "{map}: bot v4 is as it was");
+            order_to(&mut g, (5, homes[0]), &[ids[0][0]], hole, true);
+            g.step();
+            assert!(g.world.unit(ids[0][0]).unwrap().is_moving(), "{map}: and it goes");
+        }
     }
 }

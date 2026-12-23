@@ -470,37 +470,21 @@ launch caecilian attack N 4 0.0 -26.0 29.0
 launch caecilian attack NW 4 -34.0 -19.0 30.0
 launch caecilian attack W 4 -47.0 0.0 30.0
 launch caecilian attack SW 4 -33.0 18.0 32.0
-launch kentrosaurus attack S 5 -31.0 8.0 18.0
 launch kentrosaurus attack S 5 -37.0 6.0 17.0
-launch kentrosaurus attack S 6 -26.0 3.0 22.0
 launch kentrosaurus attack S 6 -31.0 5.0 22.0
-launch kentrosaurus attack SE 5 -11.0 15.0 20.0
 launch kentrosaurus attack SE 5 -15.0 16.0 19.0
-launch kentrosaurus attack SE 6 -13.0 10.0 23.0
 launch kentrosaurus attack SE 6 -15.0 12.0 23.0
-launch kentrosaurus attack E 5 16.0 14.0 23.0
 launch kentrosaurus attack E 5 15.0 17.0 23.0
-launch kentrosaurus attack E 6 7.0 12.0 27.0
 launch kentrosaurus attack E 6 8.0 14.0 27.0
-launch kentrosaurus attack NE 5 33.0 6.0 18.0
 launch kentrosaurus attack NE 5 39.0 6.0 17.0
-launch kentrosaurus attack NE 6 24.0 6.0 20.0
 launch kentrosaurus attack NE 6 28.0 7.0 20.0
-launch kentrosaurus attack N 5 32.0 -6.0 26.0
 launch kentrosaurus attack N 5 37.0 -6.0 26.0
-launch kentrosaurus attack N 6 26.0 -2.0 29.0
 launch kentrosaurus attack N 6 30.0 -1.0 29.0
-launch kentrosaurus attack NW 5 -33.0 6.0 18.0
 launch kentrosaurus attack NW 5 -39.0 6.0 17.0
-launch kentrosaurus attack NW 6 -24.0 6.0 20.0
 launch kentrosaurus attack NW 6 -28.0 7.0 20.0
-launch kentrosaurus attack W 5 -16.0 14.0 23.0
 launch kentrosaurus attack W 5 -15.0 17.0 23.0
-launch kentrosaurus attack W 6 -7.0 12.0 27.0
 launch kentrosaurus attack W 6 -8.0 14.0 27.0
-launch kentrosaurus attack SW 5 11.0 15.0 20.0
 launch kentrosaurus attack SW 5 15.0 16.0 19.0
-launch kentrosaurus attack SW 6 13.0 10.0 23.0
 launch kentrosaurus attack SW 6 15.0 12.0 23.0
 frame scout S stand 0 0 0 28 27 13.0 26.0 0.0 0.0 -9.0 12.0
 frame scout S walk 0 29 0 28 31 12.7 26.8 -2.8 3.2 2.3 11.3
@@ -1094,10 +1078,10 @@ frame dinosaur SW death 4 0 2352 104 59 63.0 51.0 0.0 7.0 -20.0 4.0
 frame dinosaur SW death 5 105 2352 109 53 63.0 40.0 11.0 12.0 -63.0 10.0
 frame dinosaur SW death 6 215 2352 112 44 63.0 31.0 10.0 12.0 -63.0 17.0
 frame dinosaur SW death 7 328 2352 112 50 63.0 30.0 19.0 17.0 -30.0 6.0
-frame megabeast S stand 0 441 2352 86 75 43.0 74.0 0.0 0.0 -34.0 33.0 cast 597 51268 97 58 44 32
-frame megabeast SE stand 0 528 2352 95 79 45.0 78.0 -1.0 0.0 -30.0 33.0 cast 695 51268 94 48 37 31
-frame megabeast E stand 0 624 2352 95 74 43.0 73.0 0.0 -1.0 -35.0 27.0 cast 790 51268 99 47 34 30
-frame megabeast NE stand 0 720 2352 96 74 45.0 71.0 2.0 -2.0 -20.0 37.0 cast 890 51268 110 49 38 27
+frame megabeast S stand 0 441 2352 86 75 43.0 74.0 0.0 0.0 -34.0 33.0 cast 555 51268 97 58 44 32
+frame megabeast SE stand 0 528 2352 95 79 45.0 78.0 -1.0 0.0 -30.0 33.0 cast 653 51268 94 48 37 31
+frame megabeast E stand 0 624 2352 95 74 43.0 73.0 0.0 -1.0 -35.0 27.0 cast 748 51268 99 47 34 30
+frame megabeast NE stand 0 720 2352 96 74 45.0 71.0 2.0 -2.0 -20.0 37.0 cast 848 51268 110 49 38 27
 frame megabeast N stand 0 817 2352 78 76 39.0 75.0 0.0 0.0 -31.0 30.0 cast 0 51327 88 81 40 50
 frame megabeast NW stand 0 896 2352 96 74 50.0 71.0 -2.0 2.0 -37.0 20.0 cast 89 51327 118 49 49 27
 frame megabeast W stand 0 0 2432 95 74 51.0 73.0 -1.0 0.0 -27.0 35.0 cast 208 51327 115 47 46 30
@@ -11653,23 +11637,23 @@ effect caecilian hit 2 259 51268 24 23 10.0 29.0
 effect caecilian hit 3 284 51268 28 26 12.0 30.0
 effect caecilian hit 4 313 51268 30 25 13.0 29.0
 effect caecilian hit 5 344 51268 19 25 12.0 32.0
-effect kentrosaurus shot 0 364 51268 15 5 7.0 2.0
-effect kentrosaurus shot 1 380 51268 13 8 6.0 4.0
-effect kentrosaurus shot 2 394 51268 11 11 5.0 5.0
-effect kentrosaurus shot 3 406 51268 8 13 4.0 6.0
-effect kentrosaurus shot 4 415 51268 5 15 2.0 7.0
-effect kentrosaurus shot 5 421 51268 8 13 3.0 6.0
-effect kentrosaurus shot 6 430 51268 11 11 5.0 5.0
-effect kentrosaurus shot 7 442 51268 13 8 6.0 4.0
-effect kentrosaurus shot 8 456 51268 15 5 7.0 2.0
-effect kentrosaurus shot 9 472 51268 13 8 6.0 3.0
-effect kentrosaurus shot 10 486 51268 11 11 5.0 5.0
-effect kentrosaurus shot 11 498 51268 8 13 3.0 6.0
-effect kentrosaurus shot 12 507 51268 5 15 2.0 7.0
-effect kentrosaurus shot 13 513 51268 8 13 4.0 6.0
-effect kentrosaurus shot 14 522 51268 11 11 5.0 5.0
-effect kentrosaurus shot 15 534 51268 13 8 6.0 3.0
-effect kentrosaurus hit 0 548 51268 8 8 3.0 16.0
-effect kentrosaurus hit 1 557 51268 12 10 5.0 17.0
-effect kentrosaurus hit 2 570 51268 14 12 6.0 17.0
-effect kentrosaurus hit 3 585 51268 11 10 6.0 13.0
+effect kentrosaurus shot 0 364 51268 11 4 5.0 2.0
+effect kentrosaurus shot 1 376 51268 10 6 4.0 3.0
+effect kentrosaurus shot 2 387 51268 8 8 3.0 4.0
+effect kentrosaurus shot 3 396 51268 6 10 2.0 5.0
+effect kentrosaurus shot 4 403 51268 4 11 1.0 5.0
+effect kentrosaurus shot 5 408 51268 6 10 3.0 5.0
+effect kentrosaurus shot 6 415 51268 8 8 4.0 4.0
+effect kentrosaurus shot 7 424 51268 10 6 5.0 3.0
+effect kentrosaurus shot 8 435 51268 11 4 5.0 2.0
+effect kentrosaurus shot 9 447 51268 10 6 4.0 3.0
+effect kentrosaurus shot 10 458 51268 8 8 3.0 4.0
+effect kentrosaurus shot 11 467 51268 6 10 2.0 5.0
+effect kentrosaurus shot 12 474 51268 4 11 2.0 5.0
+effect kentrosaurus shot 13 479 51268 6 10 3.0 5.0
+effect kentrosaurus shot 14 486 51268 8 8 4.0 4.0
+effect kentrosaurus shot 15 495 51268 10 6 5.0 3.0
+effect kentrosaurus hit 0 506 51268 8 8 3.0 16.0
+effect kentrosaurus hit 1 515 51268 12 10 5.0 17.0
+effect kentrosaurus hit 2 528 51268 14 12 6.0 17.0
+effect kentrosaurus hit 3 543 51268 11 10 6.0 13.0

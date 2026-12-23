@@ -593,38 +593,8 @@ fn the_sauropod_and_two_wheeler_launch_one_shot_at_each_flash() {
 }
 
 #[test]
-fn kentrosaurus_launches_each_pair_from_the_spikes_on_its_flash_frame() {
-    let map = vec![".".repeat(32); 24].join("\n");
-    let mut g = game_drawn_as(&map, &[("marine", "kentrosaurus")]);
-    let id = place(&mut g, 1, "marine", 1, (10, 12))[0];
-    place(&mut g, 2, "zergling", 1, (13, 12));
-    g.order_attack_move(&[id], Pos::tile_center(13, 12));
-    let mut art = MatchArt::new(&g);
-    let mut seen = 0;
-    for _ in 0..50 {
-        step(&mut g, &mut art);
-        let look = &art.looks[&id];
-        let sprite = &art.set.units[art.kinds[look.kind].sprite];
-        let pair: Vec<_> = art.shots.iter()
-            .filter(|(key, _)| key.0 == id && (key.3 as usize) >= seen)
-            .collect();
-        if pair.is_empty() {
-            continue;
-        }
-        assert_eq!(pair.len(), 2);
-        for (key, shot) in pair {
-            let origin = sprite.places[look.facing][key.3 as usize];
-            assert_eq!(art.projectiles[shot.projectile].name, "quill");
-            assert_eq!(shot.lift, origin.lift);
-            assert_eq!(origin.frame, 5 + seen / 2);
-            assert!(std::ptr::eq(art.frame(look), &sprite.attack[look.facing][origin.frame]));
-        }
-        seen += 2;
-        if seen == 4 {
-            return;
-        }
-    }
-    panic!("saw {seen} of four quills");
+fn kentrosaurus_launches_one_quill_on_each_flash() {
+    check_alternating_shots("kentrosaurus", "quill");
 }
 
 fn check_alternating_shots(name: &str, projectile: &str) {

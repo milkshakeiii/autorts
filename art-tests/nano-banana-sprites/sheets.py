@@ -758,7 +758,7 @@ def load(unit: str) -> dict:
                 if s == "jump":
                     apex, air_fps = float(a.get("apex", 0.0)), float(a.get("air_fps", 0.0))
                 if "from" in a and isinstance(a["launch"], list):
-                    # One place per flash for the sauropod, two for the pterosaur or Kentrosaurus.
+                    # One place per flash for the sauropod and Kentrosaurus, two for the pterosaur.
                     sign = -1 if facing != src else 1
                     origins = [a[field][SHORT[src]] for field in ("from", "from_other") if field in a]
                     vs = [(k, *((sign * points[n][0], *points[n][1:]) for points in origins))

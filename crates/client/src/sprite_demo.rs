@@ -2582,7 +2582,7 @@ mod tests {
         d.fire_selected();
         for tick in 1..=12 {
             d.step();
-            assert_eq!(d.shots.len(), if tick < 10 { 0 } else if tick < 12 { 2 } else { 4 });
+            assert_eq!(d.shots.len(), if tick < 10 { 0 } else if tick < 12 { 1 } else { 2 });
         }
         for (x, y, tile) in [(14, 8, Tile::High), (8, 9, Tile::Low)] {
             d.order(&ids, Pos::tile_center(x, y));

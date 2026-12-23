@@ -369,14 +369,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn kentrosaurus_strikes_on_the_spin_and_fires_two_pairs_of_quills() {
+    fn kentrosaurus_strikes_on_the_spin_and_fires_two_quills() {
         let k = form("kentrosaurus", false);
         assert_eq!(k.radius, 24);
         assert_eq!(k.melee.as_ref().unwrap().ticks_to(100), 11);
         let shot = k.ranged.as_ref().unwrap();
         assert_eq!(shot.projectile, Some(("quill".into(), Flight::Straight { px_per_tick: 20 })));
-        assert_eq!(shot.releases(100), [10, 10, 12, 12]);
-        assert_eq!(shot.releases(10), [5, 5, 6, 6]);
+        assert_eq!(shot.releases(100), [10, 12]);
+        assert_eq!(shot.releases(10), [5, 6]);
     }
 
     #[test]

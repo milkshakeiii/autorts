@@ -845,7 +845,7 @@ mod tests {
     }
 
     #[test]
-    fn kentrosaurus_has_a_cast_for_every_pose_and_two_pairs_of_lit_quill_tips() {
+    fn kentrosaurus_has_a_cast_for_every_pose_and_two_lit_quill_origins() {
         let set = SpriteSet::shared();
         let u = set.units.iter().find(|u| u.name == "kentrosaurus").unwrap();
         assert_eq!((u.shot.len(), u.hit.len(), u.straight), (16, 4, Some((20., 1, 12.))));
@@ -856,7 +856,7 @@ mod tests {
             for f in std::iter::once(&u.stand[d]).chain(clips.into_iter().flat_map(|clip| &clip[d])) {
                 assert!(set.casts.contains_key(&(f.x, f.y)));
             }
-            assert_eq!(u.places[d].iter().map(|p| p.frame).collect::<Vec<_>>(), [5, 5, 6, 6]);
+            assert_eq!(u.places[d].iter().map(|p| p.frame).collect::<Vec<_>>(), [5, 6]);
             for p in &u.places[d] {
                 let f = &u.attack[d][p.frame];
                 let x = (f.ax + p.dx).round() as usize;

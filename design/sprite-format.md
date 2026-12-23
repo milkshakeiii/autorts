@@ -221,8 +221,8 @@ A TOML file, like the game's data in `data/`.
     - `from_other`: a second place, as `from`, and they leave from `from` and `from_other` by turns, `from` first (its two wing tips);
     - `spread`: each strikes up to this many px from the strike spot, scattered as the game likes.
   - **A sequence** uses a list of `launch` frames. For each facing, `from` lists one `[dx, dy, height]` per frame. The sauropod shares the dinosaur bolt and sends one from each side in turn on frames 2 and 4. The two share the attack's damage.
-  - The Kentrosaurus uses two pairs of [quills](../art/dinosaurs/quill.toml). The outer tail spikes
-    release on frame 5 and the next two on frame 6. Each launch point follows a lit tip in that pose.
+  - The Kentrosaurus fires one [quill](../art/dinosaurs/quill.toml) on frame 5 and one on frame 6.
+    Each leaves a lit tail spike. The two share the attack's damage.
   - **Pairs** also supply `from_other` with one more position per frame. The pterosaur's `launch = [3, 5]` sends a bolt from each eye at once on both frames.
   - **In the game** (since 2026-12-12, the sim's `art.rs`, *Claude's choices*): a burst or the pairs share the attack's damage evenly between their projectiles. A burst throws `rate` a tick from the start of its `launch` frame to the end of frame `until`, fewer when the attack plays faster than its animation; the pairs throw two at once at each launch frame. The attack's effects come with its first projectile only, and when the target is gone before the rest leave, the rest are called off.
 - **A projectile's manifest** has `kind = "projectile"`, `sheet`, `cell` and `point`.

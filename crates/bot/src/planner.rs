@@ -34,6 +34,7 @@ use crate::build::{At, Count, Plan, Site, Step};
 use crate::duel::{Duel, Switches};
 use crate::fight::{Answer, Prediction, Trial, ask_for};
 use crate::intel::kind_power;
+use crate::mixes::{Mixes, Now, Terms};
 
 /// What kind of plan to make.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +61,8 @@ pub struct Candidate {
     score: f64,
     hits_air: bool,
     uses_energy: bool,
+    /// Whether it has an attack, in some form of it.
+    fights: bool,
 }
 
 struct Facts<'a> {
@@ -72,6 +75,10 @@ struct Facts<'a> {
     /// into for a price (`made_from`). (From bot v4. The earlier bots never
     /// made either.)
     forms: bool,
+    /// Whether a unit with no attack, not even in another form, is one to make if it can do
+    /// something for the others or to the enemy. (For choosing by mixes, `mixes`, where its worth
+    /// shows; by itself it's worth nothing.)
+    helpers: bool,
 }
 
 fn total(c: autorts_sim::data::Cost) -> u32 {
@@ -153,7 +160,8 @@ impl Facts<'_> {
         if !u.gather.is_empty() {
             return None;
         }
-        let ck = &g.combat_kinds[self.arms(kind)?];
+        let helps = || self.helpers && g.combat_kinds[kind].abilities.iter().any(|a| !matches!(a.rules, AbilityRules::Transform { .. }));
+        let ck = &g.combat_kinds[self.arms(kind).or_else(|| helps().then_some(kind))?];
         // (What another turns into needs what that one needs as well, and has cost both.)
         let first = self.made_from(kind);
         let producer = self.producer(first.unwrap_or(kind))?;
@@ -175,6 +183,7 @@ impl Facts<'_> {
             tech_cost,
             score,
             hits_air: ck.attacks.iter().any(|a| a.targets != Targets::Ground),
+            fights: self.arms(kind).is_some(),
             uses_energy: u.cost.energy > 0 || first.is_some_and(|k| g.units[k].cost.energy > 0) || tech.iter().any(|&b| g.building_kinds[b].cost.energy > 0),
             tech,
         })
@@ -197,7 +206,7 @@ fn plan_with(g: &Game, faction: usize, style: Style, forms: bool) -> Plan {
     let Some(&worker) = gatherers.iter().max_by_key(|&&k| (g.units[k].start_count, std::cmp::Reverse(k))) else { return Plan::default() };
     let trains_worker = |b: usize| g.building_kinds[b].faction == faction && g.building_kinds[b].trains.contains(&worker);
     let Some(hall) = (0..g.building_kinds.len()).filter(|&b| trains_worker(b)).max_by_key(|&b| (owned.contains(&b), std::cmp::Reverse(b))) else { return Plan::default() };
-    let f = Facts { g, faction, owned, forms };
+    let f = Facts { g, faction, owned, forms, helpers: false };
 
     // Supply: the building (other than the main one) or unit that gives the most
     // for its cost.
@@ -613,6 +622,29 @@ pub struct Composition {
     pub tech: Vec<Vec<usize>>,
 }
 
+/// What an army's chosen by, where it's chosen by mixes (`Composer::compose_mixes`).
+#[derive(Clone, Debug, Default)]
+pub struct Wanted {
+    /// The enemy's kinds as seen, by worth, and what its whole army's reckoned to be worth.
+    pub seen: Vec<(usize, i64)>,
+    pub foe_worth: f64,
+    /// What there is of the army that will still be there when what's chosen is made, by worth;
+    /// what there'll be to spend on it; and how many ticks that's for. (With nothing said of
+    /// what's to spend, an army from nothing with every building there is.)
+    pub have: Vec<(usize, f64)>,
+    pub spend: f64,
+    pub ticks: u32,
+    /// How many of each kind of building there are, going up ones too.
+    pub places: Vec<f64>,
+    /// How far it's supply that's short and not money, in hundredths.
+    pub by_supply: u32,
+}
+
+/// How much of the enemy's army is taken to be other than what's been seen: this much worth, and
+/// this part of what hasn't been. (Guesses.)
+const GUESS: f64 = 150.0;
+const GUESS_OF_UNSEEN: f64 = 0.35;
+
 /// A trial against a mixed army: this side's unit, the enemy's kinds and their
 /// shares, the size of the trial, and how far it's by supply.
 type MixTrial = (usize, Vec<(usize, i64)>, u32, u32);
@@ -666,6 +698,9 @@ pub struct Composer {
     /// The trials asked about and not yet answered for.
     asked: BTreeMap<(usize, usize), Answer<u32>>,
     asked_mix: BTreeMap<MixTrial, Answer<u32>>,
+    /// The table it chooses by, where it chooses by mixes of units (`by_mixes`, `compose_mixes`)
+    /// and not by one unit at a time (`compose`).
+    pub mixes: Option<Mixes>,
 }
 
 impl Composer {
@@ -678,8 +713,127 @@ impl Composer {
     pub fn with(g: &Game, me: u8, forms: bool) -> Composer {
         let faction = g.player(me).faction;
         let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
-        let f = Facts { g, faction, owned, forms };
-        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), asks_ahead: false, among: None, asked: BTreeMap::new(), asked_mix: BTreeMap::new(), enemy_worth: 0, by_supply: 0, even: false, air_threat: true, pending: false }
+        let f = Facts { g, faction, owned, forms, helpers: false };
+        Composer { mixes: None, me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), asks_ahead: false, among: None, asked: BTreeMap::new(), asked_mix: BTreeMap::new(), enemy_worth: 0, by_supply: 0, even: false, air_threat: true, pending: false }
+    }
+
+    /// One that chooses by mixes of units (see `mixes`), healers and casters among them.
+    pub fn by_mixes(g: &Game, me: u8) -> Composer {
+        let mut c = Composer::with(g, me, true);
+        c.even = true;
+        let faction = g.player(me).faction;
+        let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
+        let f = Facts { g, faction, owned, forms: true, helpers: true };
+        c.candidates = f.units().filter_map(|k| f.candidate(k)).collect();
+        c.mixes = Some(Mixes::new(me, c.candidates.iter().map(|c| c.kind).collect()));
+        c
+    }
+
+    /// The enemy's army as it may be: what's been seen of it, and for what hasn't, an army as
+    /// this side's own deck might make it (the units that take the least to unlock the most of
+    /// it), since every deck has much the same kinds of thing in it. Before anything's been seen
+    /// it's all that; an overpowered card of this side's own shows against it in the first
+    /// minute.
+    fn foe(&self, g: &Game, w: &Wanted) -> Vec<(usize, f64)> {
+        let seen: f64 = w.seen.iter().map(|s| s.1 as f64).sum();
+        let unseen = (w.foe_worth - seen).max(0.0);
+        let guess = GUESS + GUESS_OF_UNSEEN * unseen;
+        let usual: Vec<(usize, f64)> = self.candidates.iter().filter(|c| c.fights).map(|c| (c.kind, 1.0 / (1.0 + c.tech_cost as f64 / 300.0))).collect();
+        let all: f64 = usual.iter().map(|u| u.1).sum::<f64>().max(1e-9);
+        let mut out: BTreeMap<usize, f64> = w.seen.iter().map(|s| (s.0, s.1 as f64 / (seen + guess))).collect();
+        for (k, u) in usual {
+            *out.entry(k).or_default() += u / all * guess / (seen + guess);
+        }
+        // (The most of it first, and of two there's as much of, the dearer, then this side's own
+        // and by their place in their own faction's list: never by the kinds' numbers alone,
+        // which go by whose faction was read first.)
+        let own: BTreeSet<usize> = self.candidates.iter().map(|c| c.kind).collect();
+        let mut out: Vec<(usize, f64)> = out.into_iter().collect();
+        out.sort_by(|a, b| b.1.total_cmp(&a.1).then(worth(g, b.0).cmp(&worth(g, a.0))).then(own.contains(&b.0).cmp(&own.contains(&a.0))).then(a.0.cmp(&b.0)));
+        let sum: f64 = out.iter().map(|o| o.1).sum::<f64>().max(1e-9);
+        out.into_iter().map(|(k, v)| (k, v / sum)).collect()
+    }
+
+    /// What a mix costs besides its units, as things stand (see `Terms`).
+    fn terms(&self, g: &Game, w: &Wanted, foe: &[(usize, f64)], built: &BTreeSet<usize>) -> Terms {
+        let dear = |k: usize| worth(g, k).max(1) as f64 / g.units[k].supply2.max(1) as f64;
+        let have: Vec<f64> = self.candidates.iter().map(|c| w.have.iter().filter(|h| h.0 == c.kind).map(|h| h.1).sum()).collect();
+        let has: f64 = have.iter().sum();
+        let makes: Vec<f64> = self
+            .candidates
+            .iter()
+            .map(|c| {
+                let trained = made_from(g, c.kind).unwrap_or(c.kind);
+                worth(g, c.kind) as f64 * g.building_kinds[c.producer].slots as f64 * w.ticks as f64 / g.units[trained].build_ticks.max(1) as f64
+            })
+            .collect();
+        let mut prices: Vec<f64> = g.building_kinds.iter().map(|b| total(b.cost) as f64).collect();
+        if self.among.is_some() {
+            // (Where nothing's put up, what the places there are can't make is money not spent.)
+            for (c, m) in self.candidates.iter().zip(&makes) {
+                prices[c.producer] = *m;
+            }
+        }
+        let open: Vec<bool> = self.candidates.iter().map(|c| self.among.as_ref().is_none_or(|a| a.contains(&c.kind))).collect();
+        Terms {
+            kept: if has > 0.0 && w.spend > 0.0 { has / (has + w.spend) } else { 0.0 },
+            have: have.iter().map(|h| h / has.max(1e-9)).collect(),
+            money: if w.spend > 0.0 { has + w.spend } else { 0.0 },
+            needs: self.candidates.iter().map(|c| if self.among.is_some() { Vec::new() } else { c.tech.iter().copied().filter(|b| !built.contains(b)).collect() }).collect(),
+            ready: self.candidates.iter().zip(&open).map(|(c, &open)| open && (self.among.is_some() || c.tech.iter().all(|b| built.contains(b)))).collect(),
+            prices,
+            makers: self.candidates.iter().map(|c| c.producer).collect(),
+            places: w.places.clone(),
+            makes,
+            dear: self.candidates.iter().map(|c| dear(c.kind)).collect(),
+            foe_dear: 1.0 / foe.iter().map(|&(k, s)| s / dear(k)).sum::<f64>().max(1e-9),
+            short: w.by_supply as f64 / 100.0,
+            open,
+            fights: self.candidates.iter().map(|c| c.fights).collect(),
+        }
+    }
+
+    /// The army to make, by the mixes tried so far, and what it still needs built: one round of
+    /// trying more of them, too. `None` till there's enough to go by.
+    pub fn compose_mixes(&mut self, g: &Game, w: &Wanted, built: &BTreeSet<usize>) -> Option<Composition> {
+        let foe = self.foe(g, w);
+        let terms = self.terms(g, w, &foe, built);
+        let mut first: Vec<usize> = (0..self.candidates.len()).collect();
+        first.sort_by(|&a, &b| self.candidates[b].score.total_cmp(&self.candidates[a].score).then(a.cmp(&b)));
+        self.against = w.seen.iter().map(|s| s.0).collect();
+        let mixes = self.mixes.as_mut()?;
+        mixes.go_on(g, &Now { foe, foe_worth: w.foe_worth, terms, first });
+        self.pending = !mixes.knows_enough();
+        if self.pending {
+            return None;
+        }
+        let (army, beside) = (&mixes.thought.army, &mixes.thought.beside);
+        // (What's no use at all beside the rest leaves the army as much the weaker as it's a
+        // part of it, which here is three tenths.)
+        self.ranked = beside.iter().filter(|b| self.candidates[b.0].fights).map(|&(i, v)| (self.candidates[i].kind, ((v - 0.7) / 0.3).max(0.0))).collect();
+        // By supply, as the build layer has its shares.
+        let by: Vec<(usize, f64)> = army.iter().enumerate().filter(|a| *a.1 > 0.01).map(|(i, &a)| (i, a * g.units[self.candidates[i].kind].supply2.max(1) as f64 / worth(g, self.candidates[i].kind).max(1) as f64)).collect();
+        let sum: f64 = by.iter().map(|b| b.1).sum::<f64>().max(1e-9);
+        let wanted: Vec<usize> = by.iter().map(|b| b.0).filter(|&i| mixes.thought.added[i] > 0.0).collect();
+        let shares: Vec<(usize, u32)> = by.iter().map(|&(i, s)| (self.candidates[i].kind, ((s / sum * 100.0).round() as u32).max(1))).collect();
+        let tech = self.missing_for(g, wanted, built);
+        Some(Composition { army: shares, tech })
+    }
+
+    /// The buildings these candidates still need, the cheapest to unlock first.
+    fn missing_for(&self, g: &Game, mut order: Vec<usize>, built: &BTreeSet<usize>) -> Vec<Vec<usize>> {
+        let missing = |i: usize| -> u32 { self.candidates[i].tech.iter().filter(|b| !built.contains(b)).map(|&b| total(g.building_kinds[b].cost)).sum() };
+        order.sort_by_key(|&i| (missing(i), i));
+        let mut listed: Vec<usize> = Vec::new();
+        let mut tech: Vec<Vec<usize>> = Vec::new();
+        for i in order {
+            let group: Vec<usize> = self.candidates[i].tech.iter().copied().filter(|b| !built.contains(b) && !listed.contains(b)).collect();
+            if !group.is_empty() {
+                listed.extend(group.iter().copied());
+                tech.push(group);
+            }
+        }
+        tech
     }
 
     /// The army to make against what's been seen of the enemy's (`mix`: unit kinds
@@ -862,18 +1016,7 @@ impl Composer {
             }
         }
         // What they need, cheapest to unlock first.
-        let missing = |i: usize| -> u32 { self.candidates[i].tech.iter().filter(|b| !built.contains(b)).map(|&b| total(g.building_kinds[b].cost)).sum() };
-        let mut order: Vec<usize> = chosen.iter().map(|c| c.1).collect();
-        order.sort_by_key(|&i| (missing(i), i));
-        let mut listed: Vec<usize> = Vec::new();
-        let mut tech: Vec<Vec<usize>> = Vec::new();
-        for i in order {
-            let group: Vec<usize> = self.candidates[i].tech.iter().copied().filter(|b| !built.contains(b) && !listed.contains(b)).collect();
-            if !group.is_empty() {
-                listed.extend(group.iter().copied());
-                tech.push(group);
-            }
-        }
+        let tech = self.missing_for(g, chosen.iter().map(|c| c.1).collect(), built);
         Some(Composition { army, tech })
     }
 
@@ -883,7 +1026,7 @@ impl Composer {
     pub fn by_numbers(&self, g: &Game, among: &BTreeSet<usize>) -> Vec<(usize, u32)> {
         // (What had to be built for it doesn't count: these can all be made.)
         let of = |c: &Candidate| c.score * (1.0 + c.tech_cost as f64 / 1000.0);
-        let mut can: Vec<&Candidate> = self.candidates.iter().filter(|c| among.contains(&c.kind)).collect();
+        let mut can: Vec<&Candidate> = self.candidates.iter().filter(|c| c.fights && among.contains(&c.kind)).collect();
         can.sort_by(|a, b| of(b).total_cmp(&of(a)).then(a.kind.cmp(&b.kind)));
         let ground = |c: &Candidate| crate::tactics::forms(g, c.kind).iter().chain([&c.kind]).any(|&f| g.combat_kinds[f].attacks.iter().any(|a| a.targets != Targets::Air));
         let mut chosen: Vec<&Candidate> = can.iter().copied().filter(|c| ground(c)).take(4).collect();
@@ -909,12 +1052,22 @@ impl Composer {
 
     /// Every unit that fights and could be trained.
     pub fn fighters(&self) -> impl Iterator<Item = usize> + '_ {
-        self.candidates.iter().map(|c| c.kind)
+        self.candidates.iter().filter(|c| c.fights).map(|c| c.kind)
+    }
+
+    /// Whether it's to be asked every round, twice a second, and not only when the army's
+    /// chosen again (every ten).
+    pub fn at_work(&self) -> bool {
+        self.pending || self.mixes.is_some()
     }
 
     /// How well the best unit does that could be made with these buildings
     /// finished, and the best of all, against the enemy's army as last seen.
     pub fn ready_and_best(&self, finished: &BTreeSet<usize>) -> (f64, f64) {
+        if let Some(m) = &self.mixes {
+            // (Squared, as an army half as strong does far less than half as well.)
+            return (m.thought.ready * m.thought.ready, 1.0);
+        }
         let ready = self.ranked.iter().filter(|r| self.candidates.iter().any(|c| c.kind == r.0 && c.tech.iter().all(|b| finished.contains(b)))).map(|r| r.1).fold(0.0, f64::max);
         (ready, self.ranked.first().map_or(0.0, |r| r.1))
     }

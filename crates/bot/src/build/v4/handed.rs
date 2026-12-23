@@ -53,7 +53,7 @@ impl Builder {
         }
         // The army, chosen again every ten seconds, and when a building's handed over or
         // taken back.
-        if changed || (tick / 12).is_multiple_of(20) || self.composer.as_ref().is_some_and(|c| c.pending) {
+        if changed || (tick / 12).is_multiple_of(20) || self.composer.as_ref().is_some_and(|c| c.at_work()) {
             self.recompose(g, intel);
         }
 

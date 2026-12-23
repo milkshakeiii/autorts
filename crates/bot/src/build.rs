@@ -15,6 +15,7 @@ use autorts_sim::world::TICKS_PER_SECOND;
 
 use crate::intel::Intel;
 
+mod mixed;
 mod v4;
 
 /// When a step of a build order is due.
@@ -521,7 +522,7 @@ impl Builder {
             self.reserve,
             self.v4,
             self.asked,
-            self.composer.as_ref().map(|c| (&c.ranked, c.pending, c.enemy_worth, c.by_supply, c.air_threat))
+            self.composer.as_ref().map(|c| (&c.ranked, c.pending, c.enemy_worth, c.by_supply, c.air_threat, c.mixes.as_ref().map(|m| m.says(g))))
         )
     }
 
@@ -1289,6 +1290,9 @@ impl Builder {
 
     /// Chooses the army again, to suit the enemy's.
     fn recompose(&mut self, g: &Game, intel: &Intel) {
+        if self.composer.as_ref().is_some_and(|c| c.mixes.is_some()) {
+            return self.recompose_by_mixes(g, intel);
+        }
         let p = self.player;
         let mut built: std::collections::BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p).map(|b| b.kind).collect();
         built.extend(self.todo.iter().map(|t| t.0));
@@ -1332,6 +1336,17 @@ impl Builder {
             return;
         }
         let Some(crate::planner::Composition { army, tech }) = composer.compose(g, &mix, &built, &finished) else { return };
+        // (Bot v5 counts what's going up as good as there. Bot v4, with its first building for
+        // the army half done, had nothing it could make, so the next one couldn't wait either.)
+        self.take_up_army(g, intel, army, tech, if self.level >= 5 { &built } else { &finished });
+    }
+
+    /// Has the army chosen made from here on, and calls for the buildings it still needs (`tech`,
+    /// each unit's by themselves) if this is the time for them. `there` are the kinds of building
+    /// there are.
+    fn take_up_army(&mut self, g: &Game, intel: &Intel, army: Vec<(usize, u32)>, tech: Vec<Vec<usize>>, there: &std::collections::BTreeSet<usize>) {
+        let p = self.player;
+        let Some(composer) = self.composer.as_ref() else { return };
         // More places to make the new army, when money piles up.
         for (unit, _) in &army {
             if let Some(b) = composer.producer(*unit)
@@ -1347,9 +1362,7 @@ impl Builder {
         // (From level 1 there's an exception: when nothing that can be made
         // already is even half as good against the enemy's army as what the new
         // buildings would bring, the buildings can't wait.)
-        // (Bot v5 counts what's going up as good as there. Bot v4, with its first building for
-        // the army half done, had nothing it could make, so the next one couldn't wait either.)
-        let (ready, best) = composer.ready_and_best(if self.level >= 5 { &built } else { &finished });
+        let (ready, best) = composer.ready_and_best(there);
         // (Not from level 2 when hard pressed and there's something to make.)
         let hard = self.pressed && ready > 0.0;
         let urgent = self.level >= 1 && ready * 2.0 < best && !hard;
@@ -1452,6 +1465,7 @@ impl Builder {
             return;
         }
         let total_share: u32 = shares.iter().map(|s| s.1).sum();
+        let by_mixes = self.composer.as_ref().is_some_and(|c| c.mixes.is_some());
         let builders: Vec<u32> = g.buildings.iter().filter(|b| b.owner == p && b.complete && !g.building_kinds[b.kind].trains.is_empty() && self.runs(b.id)).map(|b| b.id).collect();
         for b in builders {
             loop {
@@ -1492,6 +1506,12 @@ impl Builder {
                         continue;
                     }
                     let over = have[i] as i64 * total_share as i64 - *share as i64 * total as i64;
+                    // (What can't fight by itself is in the army for the rest of it: never more
+                    // of it than its share of what there is.)
+                    let size = g.units[*k].supply2.max(1);
+                    if by_mixes && !crate::intel::fights(g, *k) && ((have[i] + size) * total_share) as i64 > (*share * (have.iter().sum::<u32>() + size)) as i64 {
+                        continue;
+                    }
                     // (From level 2, only while something that's wanted can be
                     // made: with the army's proper units still waiting on their
                     // buildings, what can be made is made.)

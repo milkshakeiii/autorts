@@ -52,7 +52,8 @@
 //!   playtests (their replays still play). Before bot v4's they never sent a
 //!   player's worker to scout.
 //! - `person5`, `person4`: a stand-in for a person's side: that tactical layer,
-//!   with someone who only presses buttons doing the building (`person`).
+//!   with someone who only presses buttons doing the building (`person`). `person5x` is
+//!   `person5` with what's being tried out in bot v5x's choice of army.
 //! - `idle`: nothing.
 
 pub mod automate;
@@ -64,6 +65,7 @@ pub mod frame;
 pub mod intel;
 pub mod matches;
 pub mod mirror;
+pub mod mixes;
 pub mod person;
 pub mod planner;
 pub mod replay;
@@ -145,6 +147,9 @@ impl Bot {
                     builder.set_level(g, level);
                     builder.set_mixed(true);
                     builder.set_asks_ahead(level >= 4);
+                    if alt {
+                        builder.choose_by_mixes(g);
+                    }
                 }
                 (Some(builder), Some(tactics), None)
             }
@@ -161,7 +166,7 @@ impl Bot {
                 let at = (115 + rng.below(11)) * TICKS_PER_SECOND as u64;
                 (Some(Builder::new(g, player, plan, rng.next_u64())), None, Some(Timed { next: at, every: 10 * TICKS_PER_SECOND as u64 }))
             }
-            "tactics" | "tactics1" | "tactics2" | "tactics3" | "tactics4" | "tactics5" | "person4" | "person5" => {
+            "tactics" | "tactics1" | "tactics2" | "tactics3" | "tactics4" | "tactics5" | "person4" | "person5" | "person5x" => {
                 let mut tactics = Tactics::new(g, &intel, rng.next_u64());
                 tactics.set_level(match name {
                     "tactics" => 0,
@@ -230,9 +235,9 @@ impl Bot {
         // (A side whose tactical layer asks about its fights ahead of time
         // has the trials for choosing its army asked about so too.)
         let ahead = self.tactics.as_ref().is_some_and(|t| t.asks_ahead);
-        let (level, turn) = (self.level(), self.turn);
+        let (level, turn, alt) = (self.level(), self.turn, self.name == "person5x");
         let a = self.automation.get_or_insert_with(|| {
-            let mut a = automate::Automation::new(g, me, level, turn);
+            let mut a = automate::Automation::new(g, me, level, turn, alt);
             a.set_asks_ahead(ahead);
             a
         });
@@ -278,7 +283,7 @@ impl Bot {
     /// A bot's level, by its name: 3 for bot v3 and its tactical layer.
     fn level_of(name: &str) -> u8 {
         match name {
-            "v5" | "v5x" | "tactics5" | "person5" => 5,
+            "v5" | "v5x" | "tactics5" | "person5" | "person5x" => 5,
             "v4" | "tactics4" | "person4" => 4,
             "v3" | "tactics3" => 3,
             _ => 0,

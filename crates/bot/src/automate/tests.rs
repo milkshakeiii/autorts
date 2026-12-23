@@ -101,9 +101,14 @@ fn a_building_handed_over_later_is_kept_busy_and_stops_when_its_taken_back() {
 }
 
 /// A place that makes nothing but healers, handed over alone, makes them for the army there
-/// is, and none without one.
+/// is, and none without one: by the fixed rule and by mixes of units (bot v5x's way).
 #[test]
 fn a_chapel_by_itself_makes_healers_for_the_army_there_is() {
+    healers_from_a_chapel(false);
+    healers_from_a_chapel(true);
+}
+
+fn healers_from_a_chapel(by_mixes: bool) {
     let mut m = Setup::new([0, 0], ["tactics5", "tactics5"], 1, 30);
     m.custom[0] = Some(std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/teams/legion.toml")).unwrap());
     let (mut g, mut bots) = m.start().unwrap();
@@ -118,6 +123,11 @@ fn a_chapel_by_itself_makes_healers_for_the_army_there_is() {
     }
     let chapel = [*ids.last().unwrap()];
     rich(&mut g, 3000, 3000);
+    if by_mixes {
+        let mut a = super::Automation::new(&g, 1, 5, 1, true);
+        a.set_asks_ahead(true);
+        bots[0].automation = Some(a);
+    }
     bots[0].automate(&g, &chapel, true);
     play(&mut g, &mut bots, 40, &chapel);
     let (healer, soldier) = (g.unit_kind_index(faction, "cleric").unwrap(), g.unit_kind_index(faction, "swordsman").unwrap());
@@ -127,7 +137,13 @@ fn a_chapel_by_itself_makes_healers_for_the_army_there_is() {
         g.spawn_unit(1, soldier, Pos::new(c.x + (i % 6) * TILE, c.y + (3 + i / 6) * TILE));
     }
     play(&mut g, &mut bots, 90, &chapel);
-    assert!((1..=4).contains(&g.count_units(1, healer)), "{} healers for thirty", g.count_units(1, healer));
+    let healers = g.count_units(1, healer);
+    // (By mixes there may be a good many: these mend a lot for what they cost, and its fights had
+    // soldiers with as much worth of healers a match for one and a half times their money. Never
+    // more of them than of what they're for.)
+    let worth = |k: usize, n: usize| crate::planner::worth(&g, k) as usize * n;
+    let most = if by_mixes { worth(soldier, 30) / worth(healer, 1) } else { 4 };
+    assert!((1..=most).contains(&healers), "{healers} healers for thirty, by mixes {by_mixes}");
 }
 
 /// The main building alone, with nothing but workers to make: it makes them, up to what the

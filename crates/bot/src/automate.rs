@@ -48,8 +48,8 @@ pub struct Automation {
 
 impl Automation {
     /// For a side whose tactical layer is of that `level`, and thinks on that player's ticks
-    /// (`Bot::think_on`).
-    pub fn new(g: &Game, player: u8, level: u8, turn: u8) -> Automation {
+    /// (`Bot::think_on`). `alt` is whether what's being tried out is switched on (`Bot::new`).
+    pub fn new(g: &Game, player: u8, level: u8, turn: u8, alt: bool) -> Automation {
         let faction = g.player(player).faction;
         let builder = (level >= 5).then(|| {
             // (It draws nothing by chance, so its seed's no matter.)
@@ -57,6 +57,9 @@ impl Automation {
             b.turn = turn;
             b.set_level(g, level);
             b.set_mixed(true);
+            if alt {
+                b.choose_by_mixes(g);
+            }
             Box::new(b)
         });
         Automation { player, buildings: BTreeSet::new(), plan: plan(g, faction, Style::Full), composer: Composer::new(g, player), builder }

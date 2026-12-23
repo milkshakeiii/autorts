@@ -19,6 +19,21 @@ use super::field::{Army, Field, How, Mix};
 pub fn chosen(f: &Field, composer: &mut Composer, known: &[(usize, f64)], size: u32, up: &BTreeSet<usize>) -> Option<Mix> {
     let g = &f.g;
     autorts_bot::fight::try_fights_at(5);
+    if composer.mixes.is_some() {
+        let mut seen: Vec<(usize, i64)> = known.iter().map(|&(k, w)| (k, w.round() as i64)).filter(|m| m.1 > 0).collect();
+        seen.sort_by_key(|&(k, w)| (std::cmp::Reverse(w), k));
+        let w = autorts_bot::planner::Wanted { seen, foe_worth: size as f64, by_supply: composer.by_supply, ..Default::default() };
+        let from = composer.mixes.as_ref().map_or(0, |m| m.fought);
+        let mut last = None;
+        for _ in 0..2000 {
+            last = composer.compose_mixes(g, &w, up);
+            let m = composer.mixes.as_ref().unwrap();
+            if m.rests() || (last.is_some() && m.fought - from >= TRIES.load(std::sync::atomic::Ordering::Relaxed)) {
+                break;
+            }
+        }
+        return Some(by_worth(f, &last?.army, &[]));
+    }
     composer.enemy_worth = size;
     let theirs = g.player(3 - f.me).faction;
     composer.air_threat = (0..g.units.len()).any(|u| g.units[u].faction == theirs && g.world.kinds[u].flies() && fights(g, u));
@@ -32,8 +47,16 @@ pub fn chosen(f: &Field, composer: &mut Composer, known: &[(usize, f64)], size: 
     Some(by_worth(f, &army?.army, &plan4(g, g.player(f.me).faction).support))
 }
 
+/// How many fights a chooser that never quite stops may try before it's asked for its answer.
+pub static TRIES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(40);
+/// Whether it's bot v5x's chooser that's asked.
+pub static ALT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// A composer as bot v5's build layer has it.
 pub fn composer(f: &Field) -> Composer {
+    if ALT.load(std::sync::atomic::Ordering::Relaxed) {
+        return Composer::by_mixes(&f.g, f.me);
+    }
     let mut c = Composer::with(&f.g, f.me, true);
     c.even = true;
     c.mixed = true;

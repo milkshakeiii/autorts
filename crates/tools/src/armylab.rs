@@ -14,7 +14,8 @@
 //! is +0.54, and the best of one kind alone +0.30. How much of each kind it takes is no better than
 //! as much of each; the best mix of the kinds it took is +0.39. A search of 38 fights, two kinds
 //! together among them, gets +0.46. And an answer to the enemy's army as it was a minute ago has
-//! lost a tenth of an army by the time (`stale`).
+//! lost a tenth of an army by the time (`stale`). Of bot v5x's, by mixes of units: +0.44 after 40
+//! fights, some thirty seconds of a match.
 //!
 //! A chooser that's asked in another way is put in at `search::chosen`, the one place that asks.
 //!
@@ -54,6 +55,8 @@
 //!   --seed 44 --pairs 24  the matches the situations are out of (follow, stale: seeds 60 to 63, 12
 //!                   pairs of each)
 //!   --threads 8     never more than that on a shared machine
+//!   --bot v5x       asks the chooser of bot v5x, by mixes of units, which goes on trying more for
+//!   --tries 40      as long as it's worth it: its answer after so many fights
 //!   --dir target/armylab  where the situations and the best armies found are kept. They're found
 //!                   once (some twenty minutes for a hundred situations at three sizes, and then a
 //!                   verdict takes one) and used again for as long as the two decks' data is what it
@@ -281,7 +284,10 @@ fn asked(f: &Field, s: &Situation, a: &Args, c: &mut autorts_bot::planner::Compo
         up.retain(|&b| s.built.contains(&f.g.building_kinds[b].id));
         c.among = Some(makeable(f, &up).into_iter().collect());
     }
-    chosen(f, c, &told(f, s, a), size, &up).unwrap_or_else(|| {
+    // (Its enemy's army is the size it's tried at, whatever it was in the match.)
+    let real: f64 = f.named(3 - s.me, &s.theirs).into_iter().map(|(k, n)| n * worth(&f.g, k) as f64).sum::<f64>().max(1.0);
+    let known: Mix = if c.mixes.is_some() { told(f, s, a).into_iter().map(|(k, w)| (k, w * size as f64 / real)).collect() } else { told(f, s, a) };
+    chosen(f, c, &known, size, &up).unwrap_or_else(|| {
         let plan = autorts_bot::planner::plan4(&f.g, f.g.player(s.me).faction);
         search::by_worth(f, &plan.army, &plan.support)
     })
@@ -713,6 +719,8 @@ pub fn armylab(args: &[String]) -> ExitCode {
         against: get("--against").map(PathBuf::from),
     };
     std::fs::create_dir_all(&a.dir).expect("a folder for what's kept");
+    search::TRIES.store(number("--tries", 40.0) as usize, Ordering::Relaxed);
+    search::ALT.store(get("--bot").as_deref() == Some("v5x"), Ordering::Relaxed);
     let out = match command {
         "judge" => judge(&a),
         "blind" => blind(&a),

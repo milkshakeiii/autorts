@@ -1239,7 +1239,7 @@ impl Builder {
 
         // The army, chosen again every ten seconds to suit what's been seen of
         // the enemy's, and the buildings it needs.
-        if self.composer.as_ref().is_some_and(|c| c.pending || (g.world.tick / 12).is_multiple_of(20)) {
+        if self.composer.as_ref().is_some_and(|c| c.at_work() || (g.world.tick / 12).is_multiple_of(20)) {
             self.recompose(g, intel);
         }
         // Buildings that were called for and are gone go back on the list, a

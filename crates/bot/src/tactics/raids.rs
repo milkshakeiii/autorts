@@ -2,7 +2,7 @@
 //!
 //! - **One at a time**, from home or while the army attacks. Not while the army falls back, nor
 //!   with more at home than a few units can see to.
-//! - **Who**: healthy fighters of one kind of moving, about as fast as each other, that little
+//! - **Who**: healthy fighters near each other, of one kind of moving and about as fast, that little
 //!   of what's known of the enemy's army could both hit and keep up with (`raider`). Two to
 //!   five, an eighth of all there are at most, or just a pair while the army's small. From home
 //!   they're as few as kill a worker a second between them.
@@ -41,6 +41,11 @@ const LOOK_EVERY: u64 = 2;
 /// How many go, at least and at most.
 const A_PAIR: usize = 2;
 const A_FEW: usize = 5;
+/// They set out from one place: from within this of one of them, in tiles. (Of 29 raids read
+/// through, eleven were made up of units twenty to seventy tiles from each other: whoever was in
+/// front went back across the map to meet the rest, or one came along behind by itself,
+/// 2026-12-23.)
+const ABREAST: i64 = 14;
 /// What those who go from home do at least in damage a second, all told, in thousandths: about a
 /// worker's health. (Of 164 raids from home, those that did under 35 a second killed 57 of worth
 /// for every 100 lost and those that did over 60 145, 2026-12-22. With the army out any will do.)
@@ -237,7 +242,9 @@ impl Tactics {
             return None;
         }
         // What kinds there are to send, the best first, each with who'd go along with it.
-        let able: Vec<(u32, usize)> = everyone.iter().filter_map(|&id| Some((g.world.unit(id)?, g.fighter(id)?))).filter(|(u, f)| self.jobs.of(u.id).is_none() && self.could_raid(g, intel, u, f)).map(|(u, _)| (u.id, u.kind)).collect();
+        // (Not who's boxed in, mending or stepping back: `who_could` wouldn't give them.)
+        let free = |id: u32| self.jobs.of(id).is_none() && !self.stuck.contains(&id) && !self.mending.contains(&id) && !self.pulled.contains_key(&id);
+        let able: Vec<(u32, usize)> = everyone.iter().filter_map(|&id| Some((g.world.unit(id)?, g.fighter(id)?))).filter(|(u, f)| free(u.id) && self.could_raid(g, intel, u, f)).map(|(u, _)| (u.id, u.kind)).collect();
         let kinds: BTreeSet<usize> = able.iter().map(|a| a.1).collect();
         let mut leads: Vec<(i64, usize)> = kinds.iter().filter_map(|&k| self.raider(g, intel, k).map(|v| (v, k))).collect();
         leads.sort_by_key(|&(v, k)| (std::cmp::Reverse(v), k));
@@ -246,7 +253,7 @@ impl Tactics {
         // (One kind a look: if this one finds nobody or nowhere, the next has its turn.)
         self.raids.looks += 1;
         let from: Vec<u32> = able.iter().filter(|a| self.goes_with(g, intel, lead, a.1)).map(|a| a.0).collect();
-        let at = self.anchor(g, &from)?;
+        let (at, from) = self.together(g, intel, &from)?;
         let slowest = from.iter().filter_map(|&id| g.world.unit(id)).map(|u| g.world.kinds[u.kind].speed as i64).min()?;
         let from_home = self.mode != Mode::Attack;
         // (As many as are likely to go, for what they'd dare: a pair that dared what five would
@@ -259,7 +266,7 @@ impl Tactics {
         let no = self.raids.made + 1;
         let job = Job::Raid(no);
         let need = Need { to: target, within: 120, strength: i64::MAX, count: A_FEW };
-        let mut ids = self.who_could(g, intel, job, &need, |u, f| self.could_raid(g, intel, u, f) && self.goes_with(g, intel, lead, u.kind));
+        let mut ids = self.who_could(g, intel, job, &need, |u, _| from.contains(&u.id));
         while ids.len() > A_PAIR && power(g, intel, &ids) > most {
             ids.pop();
         }
@@ -276,6 +283,16 @@ impl Tactics {
         self.put_on(g, intel, job, &ids);
         self.walk_to(g, intel, walk(no), &ids, target, Some(target));
         Some(Out { no, sent: ids.len(), hall, target, arrived: None, workers_seen: tick, busy: tick, bases: 1, home: false, fights: false, nearest: (u32::MAX, tick), detours: 0, off: None })
+    }
+
+    /// Those of some units who are near each other, and the one they're about: where there are
+    /// most of them, up to a few, and of several such places the one farthest on. `None` if
+    /// each is by itself.
+    fn together(&self, g: &Game, intel: &Intel, ids: &[u32]) -> Option<(Pos, Vec<u32>)> {
+        let all: Vec<(u32, Pos)> = ids.iter().filter_map(|&id| g.world.unit(id)).map(|u| (u.id, u.pos)).collect();
+        let about = |p: Pos| all.iter().filter(move |o| o.1.dist(p) < ABREAST * T);
+        let at = all.iter().map(|o| o.1).max_by_key(|&p| (about(p).count().min(A_FEW), -p.dist(intel.enemy_home), intel.frame.key(p)))?;
+        Some((at, about(at).map(|o| o.0).collect())).filter(|(_, ids): &(Pos, Vec<u32>)| ids.len() >= A_PAIR)
     }
 
     /// Whether a unit could go on a raid as it is now, whatever's known of the enemy.
@@ -614,9 +631,10 @@ impl Tactics {
         if !over {
             let left = self.way_left(g, intel, walk(r.no), at);
             match self.walk_to(g, intel, walk(r.no), ids, r.target, None) {
-                // (The army's gone on from where it was.)
+                // (The army's gone on from where it was: after it, unless home's nearer. Two went
+                // all the way home from twenty tiles behind it, 2026-12-23.)
                 Going::There if r.target != intel.home => {
-                    r.target = intel.home;
+                    r.target = self.raids_way_back(g, intel, at);
                     r.nearest = (u32::MAX, tick);
                 }
                 Going::There | Going::NoWay => over = true,
@@ -787,7 +805,7 @@ mod tests {
                     true => {
                         let speed = g.world.kinds[k].speed as i64;
                         let could = |&id: &u32| t(&bots[0]).could_raid(&g, &bots[0].intel, g.world.unit(id).unwrap(), g.fighter(id).unwrap());
-                        let from = t(&bots[0]).anchor(&g, &ids.iter().copied().filter(could).collect::<Vec<_>>()).unwrap();
+                        let from = t(&bots[0]).together(&g, &bots[0].intel, &ids.iter().copied().filter(could).collect::<Vec<_>>()).unwrap().0;
                         let b = &mut bots[0];
                         let (own, intel) = (b.tactics.as_ref().unwrap(), &mut b.intel);
                         let as_far = |two: &[(i32, i32); 2]| {
@@ -894,6 +912,29 @@ mod tests {
             t.mode = Mode::Attack;
             t.target = Some(b.intel.home);
             assert_eq!(went(&mut g, &mut b).len(), go);
+        }
+    }
+
+    /// Those who go together are near each other when they set out: one who's far ahead by itself
+    /// isn't fetched back for it, and where there are a few ahead it's they who go.
+    #[test]
+    fn a_raid_sets_out_from_one_place() {
+        for ahead in [1, 5] {
+            let (mut g, bots, _) = begun("two-fronts", [0, 0]);
+            let [mut b, _] = bots;
+            let homes = [b.intel.home, b.intel.enemy_home];
+            let rider = kind(&g, "vulture");
+            let home = some(&mut g, 1, rider, Pos::new(homes[0].x, homes[0].y + 5 * TILE), 12);
+            an_army(&mut g, 1, homes[0]);
+            let layer = &g.world.layers[g.world.kinds[rider].layer];
+            let at = (30..42).map(|d| off(homes[0], homes[1], d, 0)).find(|&p| (0..5).all(|i| layer.open_at(Pos::new(p.x + i * TILE, p.y)))).unwrap();
+            let front = some(&mut g, 1, rider, at, ahead);
+            let h = hall(&g);
+            put_up(&mut g, &mut b, h, off(homes[1], homes[0], 40, -15));
+            assert!(send(&mut g, &mut b));
+            let ids = on_it(&b);
+            let who = if ahead == 1 { &home } else { &front };
+            assert!(ids.len() >= A_PAIR && ids.iter().all(|id| who.contains(id)), "{ahead} ahead: {:?}", places(&g, &ids));
         }
     }
 
@@ -1089,6 +1130,47 @@ mod tests {
             hold(g);
             on_it(b).is_empty()
         }), "and it's given up getting home too: the army calls them in");
+    }
+
+    /// A raid that's done goes to the army that's out, and after it if it's gone on by the time
+    /// they're there.
+    #[test]
+    fn a_raid_goes_back_to_an_army_thats_gone_on() {
+        let (mut g, bots, _) = begun("two-fronts", [0, 0]);
+        let [mut b, _] = bots;
+        let homes = [b.intel.home, b.intel.enemy_home];
+        let rider = kind(&g, "vulture");
+        some(&mut g, 1, rider, Pos::new(homes[0].x, homes[0].y + 5 * TILE), 12);
+        let tanks = an_army(&mut g, 1, homes[0]);
+        let h = hall(&g);
+        put_up(&mut g, &mut b, h, off(homes[1], homes[0], 40, -15));
+        assert!(send(&mut g, &mut b));
+        let sent = on_it(&b);
+        // (They've left home behind, and the army's twenty tiles past where they're told it is.)
+        let there = |g: &Game, ahead: i64| {
+            let layer = &g.world.layers[g.world.kinds[rider].layer];
+            (ahead..ahead + 12).map(|d| off(homes[0], homes[1], d, 0)).find(|&p| layer.open_at(p)).unwrap()
+        };
+        let (from, was, now) = (there(&g, 16), there(&g, 30), there(&g, 50));
+        for (n, &id) in sent.iter().enumerate() {
+            g.world.unit_mut(id).unwrap().pos = Pos::new(from.x, from.y + n as i32 * TILE);
+        }
+        for (n, &id) in tanks.iter().enumerate() {
+            g.world.unit_mut(id).unwrap().pos = Pos::new(now.x + (n as i32 % 5 - 2) * TILE, now.y + (n as i32 / 5) * TILE);
+        }
+        let t = b.tactics.as_mut().unwrap();
+        (t.mode, t.target) = (Mode::Attack, Some(homes[1]));
+        t.army = tanks.iter().copied().collect();
+        let r = t.raids.out.as_mut().unwrap();
+        (r.home, r.target) = (true, was);
+        let mut nearest = i64::MAX;
+        assert!(play_on(&mut g, &mut b, 60, |g, b| {
+            nearest = nearest.min(places(g, &sent)[0].dist(was));
+            on_it(b).is_empty()
+        }), "{:?}", self::tests::t(&b).raids.out);
+        assert!(nearest < 6 * T, "they've been where it was");
+        assert!(places(&g, &sent).iter().all(|p| p.dist(now) < 16 * T), "and gone on to where it is: {:?}", places(&g, &sent));
+        assert!(sent.iter().all(|id| self::tests::t(&b).army.contains(id)), "they're the army's");
     }
 
     /// On its way a raid goes past what can't keep up without stopping to fight it; and one of

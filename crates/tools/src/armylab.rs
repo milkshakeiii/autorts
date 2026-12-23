@@ -36,6 +36,9 @@
 //!                               each at equal cost against the enemy's, and where the loss is.
 //!     tools armylab stale       in the same matches, what the best answer to the enemy's army of a
 //!                               minute or two ago is worth against the one it has by now.
+//!     tools armylab along       bot v5x's chooser run along the same matches, a second at a time, on
+//!                               what one side knew and had: what its plan is worth all the way, and
+//!                               not only when it's asked afresh. (With `--trials 1`, or it's v5's.)
 //!     tools armylab check       the lab's fights beside `fight::Trial`'s, which the bot tries.
 //!
 //!   --sizes 1200,2400,4800  what each army is worth (blind: 2400 alone)
@@ -50,9 +53,12 @@
 //!   --share 1.5     (by itself) one fight, against half as much again: the best armies win so clearly
 //!                   at equal cost that there's little room above them
 //!   --full-mana     everybody's mana is full to begin with
+//!   --trials 60     ask bot v5x's chooser, with so many trials for each choice, and not bot v5's
 //!   --layouts 8     how many ways each is drawn up to be judged
 //!   --seed 44 --pairs 24  the matches the situations are out of (follow, stale: seeds 60 to 63, 12
 //!                   pairs of each)
+//!   --bots v5,v5    follow, stale: who plays those matches. The first one's side is followed, which
+//!                   is player 1 in one pair and player 2 in the next.
 //!   --threads 8     never more than that on a shared machine
 //!   --dir target/armylab  where the situations and the best armies found are kept. They're found
 //!                   once (some twenty minutes for a hundred situations at three sizes, and then a
@@ -132,6 +138,8 @@ pub struct Args {
     layouts: usize,
     seed: u64,
     pairs: usize,
+    /// Who plays the matches of `follow` and `stale`. The first one's side is what's followed.
+    bots: [String; 2],
     threads: usize,
     dir: PathBuf,
     log: bool,
@@ -612,6 +620,25 @@ fn times(a: &Args) -> String {
     }
     let _ = writeln!(o, "by the kind this side was all of, over the sizes: units in the fight, ms");
     let _ = writeln!(o, "  {}", by_kind.iter().map(|(k, v)| format!("{k} {:.0}, {:.0}", mean(&v.iter().map(|x| x.0).collect::<Vec<_>>()), mean(&v.iter().map(|x| x.1).collect::<Vec<_>>()))).collect::<Vec<_>>().join("; "));
+    // Bot v5x's own trials of mixes, at each of its three sizes: the best mix, one unit alone and
+    // two together; and against more of the enemy's than its money.
+    for (name, more) in [("at equal cost", 1.0), ("against half as much again, three times over", 1.5f64.powi(3).sqrt())] {
+        for size in autorts_bot::planner::mixes::SIZES {
+            let results: Vec<Vec<f64>> = each(a.threads, &all, |n, s| {
+                let f = Field::new(s, PLAIN, 0);
+                let theirs = whole(&f.named(3 - s.me, &s.theirs).into_iter().map(|(k, w)| (k, w * autorts_bot::planner::worth(&f.g, k) as f64)).collect());
+                let [one, two] = [n, n + 3].map(|i| f.kinds[i % f.kinds.len()]);
+                let best = marks.best(&f, s, PLAIN, 0, 2400, ONCE, &[]).best;
+                [best, vec![(one, 1.0)], if one == two { vec![(one, 1.0)] } else { vec![(one, 0.5), (two, 0.5)] }]
+                    .iter()
+                    .map(|mine| least(Box::new(|| { let from = Instant::now(); if let Some(t) = autorts_bot::planner::mixes::meeting(&f.g, s.me, mine, &theirs, [size / more, size * more], n as u64) { t.run(); } from.elapsed().as_secs_f64() * 1000.0 })))
+                    .collect()
+            });
+            let mut ms: Vec<f64> = results.into_iter().flatten().collect();
+            ms.sort_by(f64::total_cmp);
+            let _ = writeln!(o, "bot v5x's trials of mixes at {size}, {name}: {:.1} ms, nine in ten under {:.1}, longest {:.1}", mean(&ms), ms[ms.len() * 9 / 10], ms[ms.len() - 1]);
+        }
+    }
     let duels = each(a.threads, &all, |n, s| {
         let f = Field::new(s, PLAIN, 0);
         let (mine, theirs) = (f.kinds[n % f.kinds.len()], f.named(3 - s.me, &s.theirs)[0].0);
@@ -655,7 +682,7 @@ fn check(a: &Args) -> String {
 /// ones stand idle: on 2026-12-22 everything four builders ran shared sixteen slow ones, and the
 /// lab's eight threads got the work of one and a half.
 #[cfg(windows)]
-fn at_full_speed() {
+pub(crate) fn at_full_speed() {
     #[repr(C)]
     struct Throttling {
         version: u32,
@@ -675,7 +702,7 @@ fn at_full_speed() {
 }
 
 #[cfg(not(windows))]
-fn at_full_speed() {}
+pub(crate) fn at_full_speed() {}
 
 pub fn armylab(args: &[String]) -> ExitCode {
     at_full_speed();
@@ -692,7 +719,7 @@ pub fn armylab(args: &[String]) -> ExitCode {
     let (sizes, n) = match command {
         "blind" => ("2400", 40),
         "times" => ("600,1200,2400,4000,6400", 40),
-        "follow" | "stale" => ("2400", 0),
+        "follow" | "stale" | "along" => ("2400", 0),
         "check" => ("1200,2400,4800", 100),
         _ => ("1200,2400,4800", 100),
     };
@@ -704,8 +731,9 @@ pub fn armylab(args: &[String]) -> ExitCode {
         tech_all: get("--tech").as_deref() != Some("real"),
         how: How { waves: number("--waves", 1.0) as u32, share: number("--share", if number("--waves", 1.0) > 1.0 { 0.75 } else { 1.0 }), rest: number("--rest", if number("--waves", 1.0) > 1.0 { 15.0 } else { 0.0 }) as u32, full_mana: has("--full-mana") },
         layouts: number("--layouts", 8.0) as usize,
-        seed: number("--seed", if matches!(command, "follow" | "stale") { 60.0 } else { 44.0 }) as u64,
-        pairs: number("--pairs", if matches!(command, "follow" | "stale") { 12.0 } else { 24.0 }) as usize,
+        seed: number("--seed", if matches!(command, "follow" | "stale" | "along") { 60.0 } else { 44.0 }) as u64,
+        pairs: number("--pairs", if matches!(command, "follow" | "stale" | "along") { 12.0 } else { 24.0 }) as usize,
+        bots: get("--bots").and_then(|v| v.split_once(',').map(|(a, b)| [a.to_string(), b.to_string()])).unwrap_or(["v5".into(), "v5".into()]),
         threads: (number("--threads", 8.0) as usize).max(1),
         dir: get("--dir").map_or(PathBuf::from("target/armylab"), PathBuf::from),
         log: has("--log"),
@@ -713,6 +741,7 @@ pub fn armylab(args: &[String]) -> ExitCode {
         against: get("--against").map(PathBuf::from),
     };
     std::fs::create_dir_all(&a.dir).expect("a folder for what's kept");
+    search::TRIALS.store(number("--trials", 0.0) as u64, Ordering::Relaxed);
     let out = match command {
         "judge" => judge(&a),
         "blind" => blind(&a),
@@ -724,8 +753,9 @@ pub fn armylab(args: &[String]) -> ExitCode {
         "check" => check(&a),
         "follow" => matches::follow(&a),
         "stale" => matches::stale(&a),
+        "along" => matches::along(&a),
         _ => {
-            eprintln!("usage: tools armylab [judge|blind|pairs|grow|efforts|parts|times|follow|stale|check] [--sizes 1200,2400,4800] [--n N] [--only A,B] [--list] [--knows seen] [--tech real] [--waves N --share S --rest S] [--full-mana] [--layouts N] [--seed N] [--pairs N] [--threads N] [--dir DIR] [--save FILE] [--against FILE] [--log]");
+            eprintln!("usage: tools armylab [judge|blind|pairs|grow|efforts|parts|times|follow|stale|along|check] [--sizes 1200,2400,4800] [--n N] [--only A,B] [--list] [--knows seen] [--tech real] [--waves N --share S --rest S] [--full-mana] [--layouts N] [--seed N] [--pairs N] [--bots A,B] [--threads N] [--dir DIR] [--save FILE] [--against FILE] [--log]");
             return ExitCode::FAILURE;
         }
     };

@@ -662,6 +662,8 @@ pub fn drafts(args: &[String]) -> ExitCode {
     if bots.len() != 2 {
         return usage();
     }
+    // (A turn that's over sooner is one more for the other runs, too.)
+    crate::armylab::at_full_speed();
     // (A bot against itself plays each pair once: the second match would be the first again.)
     let twice = bots[0] != bots[1];
     let jobs: Vec<(usize, usize)> = (from..from + if timeline { 1 } else { pairs }).flat_map(|p| (0..if twice && !timeline { 2 } else { 1 }).map(move |k| (p, k))).collect();

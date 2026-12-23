@@ -1,17 +1,17 @@
 //! What the lab takes from whole matches: its situations, and how a plan becomes an army.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use autorts_bot::matches::step;
-use autorts_bot::planner::{made_from, worth};
+use autorts_bot::planner::{Means, made_from, worth};
 use autorts_sim::game::Game;
 use autorts_sim::world::TICKS_PER_SECOND;
 
 use super::field::{Field, Mix};
-use super::search::{Effort, Tries, all_up, apart, blend, chosen, composer, search, whole};
+use super::search::{Effort, Tries, all_up, apart, blend, by_worth, chosen, composer, search, whole};
 use super::{Args, Situation, each, read_names, say_names, says_mix, shown, stat};
 use crate::drafts::{Turn, pair, setup_of};
 
@@ -168,10 +168,14 @@ fn short(g: &Game, me: u8, plan: &autorts_bot::build::Plan) -> Vec<(usize, usize
     out
 }
 
-/// Matches of bot v5 with itself, every fifteen seconds of them. Kept in a file, as the
-/// situations are.
+/// Matches of bot v5 with itself (or of others: `Args::bots`), every fifteen seconds of them.
+/// Kept in a file, as the situations are.
 fn looks(a: &Args) -> Vec<Look> {
-    let file = a.dir.join(format!("looks-{}-{}.txt", a.seed, a.pairs));
+    // (Which of the two is player 1, where they're not the same.)
+    let same = a.bots[0] == a.bots[1];
+    let first = |p: usize| if same { 0 } else { p % 2 };
+    let of = if a.bots.iter().all(|b| b == "v5") { String::new() } else { format!("-{}-{}", a.bots[0], a.bots[1]) };
+    let file = a.dir.join(format!("looks-{}-{}{of}.txt", a.seed, a.pairs));
     let had: Vec<Look> = std::fs::read_to_string(&file).unwrap_or_default().lines().filter_map(Look::read).collect();
     if !had.is_empty() {
         return had;
@@ -179,7 +183,8 @@ fn looks(a: &Args) -> Vec<Look> {
     let jobs: Vec<(u64, usize)> = (a.seed..a.seed + 4).flat_map(|s| (0..a.pairs).map(move |p| (s, p))).collect();
     let all: Vec<Look> = played(a.threads, &jobs, |seed, p| {
         let (decks, map) = pair(p, seed, None, None);
-        let (mut g, mut bots) = setup_of(&decks, ["v5", "v5"], map, seed + p as u64, 16).start().expect("a match");
+        let who = [&a.bots[first(p)], &a.bots[1 - first(p)]].map(String::as_str);
+        let (mut g, mut bots) = setup_of(&decks, who, map, seed + p as u64, 16).start().expect("a match");
         let mut born: BTreeMap<u32, (u64, usize)> = BTreeMap::new();
         let mut made: [BTreeMap<usize, f64>; 2] = Default::default();
         let mut why: [BTreeMap<(usize, usize), f64>; 2] = Default::default();
@@ -376,7 +381,8 @@ pub fn follow(a: &Args) -> String {
     }
     // Every two minutes from the fourth, where both have an army to speak of.
     let mut moments: Vec<(&Vec<&Look>, usize, &Look)> = Vec::new();
-    for (&(seed, p, me), v) in &sides {
+    let same = a.bots[0] == a.bots[1];
+    for (&(seed, p, me), v) in sides.iter().filter(|s| same || s.0.2 as usize == s.0.1 % 2 + 1) {
         for (i, l) in v.iter().enumerate().filter(|(_, l)| l.second >= 240 && l.second.is_multiple_of(120)) {
             if let Some(o) = sides.get(&(seed, p, 3 - me)).and_then(|o| o.iter().find(|o| o.second == l.second)) {
                 moments.push((v, i, o));
@@ -561,6 +567,99 @@ pub fn follow(a: &Args) -> String {
         if r.len() >= 5 {
             let of = |i: usize| { let v: Vec<f64> = r.iter().map(|r| r.2[i]).filter(|x| x.is_finite()).collect(); super::mean(&v) };
             let _ = writeln!(o, "  at {m} minutes, {} of them: best {:+.2}, choice knowing {:+.2}, plan {:+.2}, made {:+.2}, army {:+.2}, best to add {:+.2}", r.len(), of(0), of(2), of(4), of(8), of(15), of(18));
+        }
+    }
+    o
+}
+
+/// The bot's chooser run along those matches as it runs in one, a second at a time, on what one
+/// side knew and had at the time: what its plan's worth at each moment against the army the enemy
+/// really had. (Asked afresh each time, as `judge` asks it, an answer that comes from trials
+/// against armies the enemy no longer has isn't seen.)
+pub fn along(a: &Args) -> String {
+    /// Seconds from one look at a match to the next.
+    const APART: u64 = 15;
+    let all = looks(a);
+    let mut sides: BTreeMap<(u64, usize, u8), Vec<&Look>> = BTreeMap::new();
+    for l in &all {
+        sides.entry((l.seed, l.pair, l.me)).or_default().push(l);
+    }
+    // (So many of the sides, from all over.)
+    let every = if a.n == 0 { 1 } else { (sides.len() / a.n).max(1) };
+    let of: Vec<(&(u64, usize, u8), &Vec<&Look>)> = sides.iter().enumerate().filter(|(i, _)| i % every == 0).map(|(_, s)| s).collect();
+    let results: Vec<Vec<(usize, u64, [f64; 4], f64)>> = each(a.threads, &of, |_, &(&(seed, pair, me), v)| {
+        let s = Situation { seed, pair, me, minute: 0, theirs: Vec::new(), known: Vec::new(), mine: Vec::new(), built: Vec::new() };
+        let f = Field::new(&s, super::PLAIN, 0);
+        let g = &f.g;
+        autorts_bot::fight::try_fights_at(5);
+        let mut c = composer(&f);
+        let priced = |who: u8, m: &[(String, f64)]| -> Vec<(usize, u32)> { f.named(who, m).into_iter().map(|(k, n)| (k, (n * worth(g, k) as f64).round() as u32)).collect() };
+        let sum = |m: &[(usize, u32)]| m.iter().map(|x| x.1).sum::<u32>();
+        let mix = |m: Vec<(usize, u32)>| -> Mix { m.into_iter().map(|(k, w)| (k, w as f64)).collect() };
+        let mut was: BTreeMap<usize, u32> = BTreeMap::new();
+        let mut plans: Vec<Mix> = Vec::new();
+        let mut out = Vec::new();
+        for (i, l) in v.iter().enumerate() {
+            // (As `Builder::take_stock` has it.)
+            let known = priced(3 - me, &l.known);
+            let army = priced(me, &l.old.iter().chain(&l.young).cloned().collect::<Vec<_>>());
+            let mut now: BTreeMap<usize, u32> = known.iter().copied().collect();
+            for (k, w) in std::mem::take(&mut was) {
+                let n = now.entry(k).or_default();
+                *n = (*n).max(w * 37 / 40);
+            }
+            was = now;
+            let (seen, mine) = (sum(&known), sum(&army));
+            let reckoned = seen.max((seen + mine) / 2).max(300);
+            let window = &v[i.saturating_sub(7)..=i];
+            let spends = window.iter().flat_map(|l| &l.made).map(|x| x.1.max(0.0)).sum::<f64>() / (APART * window.len() as u64) as f64;
+            let up: BTreeSet<usize> = f.named(me, &l.can).into_iter().flat_map(|k| c.tech_for(k.0).unwrap_or(&[]).to_vec()).collect();
+            let used = l.idle.get(2).map_or(0.0, |x| x.1);
+            c.enemy_worth = reckoned;
+            c.by_supply = if used >= 75.0 { 100 } else if used >= 50.0 { 67 } else if used >= 25.0 { 33 } else { 0 };
+            c.means = Means { army: army.clone(), later: ((spends * 180.0) as u32).max(3000), seen: seen as f64 / reckoned as f64, past: was.iter().map(|(&k, &w)| (k, w)).collect(), ..Means::default() };
+            let mut theirs: Vec<(usize, i64)> = known.iter().map(|&(k, w)| (k, w as i64)).collect();
+            theirs.sort_by_key(|&(k, w)| (std::cmp::Reverse(w), k));
+            let mut plan = None;
+            for second in 0..APART {
+                c.means.trials = if c.search.as_ref().is_some_and(|s| s.known() < 40) { 4 } else { 1 };
+                let got = c.compose(g, &theirs, &up, &up);
+                if second == 0 {
+                    plan = got;
+                }
+            }
+            let plan = plan.map_or(Vec::new(), |c| whole(&by_worth(&f, &c.army, &[])));
+            plans.push(plan.clone());
+            let Some(other) = sides.get(&(seed, pair, 3 - me)).and_then(|o| o.iter().find(|o| o.second == l.second)) else { continue };
+            let theirs = mix(priced(3 - me, &other.old.iter().chain(&other.young).cloned().collect::<Vec<_>>()));
+            let worth_of = |m: &Mix| m.iter().map(|x| x.1).sum::<f64>();
+            if l.second < 240 || !l.second.is_multiple_of(60) || plan.is_empty() || mine < 500 || worth_of(&theirs) < 500.0 {
+                continue;
+            }
+            let foe = f.counts(&theirs, ((mine as f64 + worth_of(&theirs)) / 2.0).clamp(1000.0, 3200.0) as u32);
+            let old = mix(priced(me, &l.old));
+            let fresh = (1.0 - worth_of(&old) / mine as f64).max(0.05);
+            let rest = if old.is_empty() { plan.clone() } else { blend(&old, &plan, fresh) };
+            let last = |n: usize| &plans[plans.len().saturating_sub(n)..];
+            let over = whole(&last(8).iter().flatten().copied().collect());
+            let mut t = Tries::new(&f, &foe, a.how, 0);
+            let values = [&plan, &last(5)[0], &over, &rest].map(|m| if m.is_empty() { f64::NAN } else { t.value(m, a.layouts) });
+            out.push((pair + 1000 * seed as usize, l.second / 60, values, apart(&plan, &last(9)[0])));
+        }
+        out
+    });
+    let done: Vec<_> = results.into_iter().flatten().collect();
+    let mut o = String::new();
+    let _ = writeln!(o, "{} moments of {} sides, each against the enemy's army then: share killed less share lost at equal cost", done.len(), of.len());
+    for (i, name) in ["its plan", "its plan a minute ago", "its plan over the last two minutes", "what's older than two minutes, and its plan for the rest"].iter().enumerate() {
+        let _ = writeln!(o, "{name:<60}{}", shown(stat(&done.iter().map(|r| (r.0, r.2[i])).filter(|x| x.1.is_finite()).collect::<Vec<_>>())));
+    }
+    let (m, e) = stat(&done.iter().map(|r| (r.0, 100.0 * r.3)).filter(|x| x.1.is_finite()).collect::<Vec<_>>());
+    let _ = writeln!(o, "of the plan, moved in two minutes: {m:.0}% +-{e:.0}");
+    for (from, to) in [(4, 5), (6, 7), (8, 9), (10, 11), (12, 16)] {
+        let v: Vec<(usize, f64)> = done.iter().filter(|r| (from..=to).contains(&r.1)).map(|r| (r.0, r.2[0])).collect();
+        if v.len() >= 5 {
+            let _ = writeln!(o, "  its plan at {from} to {to} minutes, {} of them: {}", v.len(), shown(stat(&v)));
         }
     }
     o

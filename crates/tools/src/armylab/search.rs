@@ -1,12 +1,16 @@
 //! The best army there is for a situation, by a slow search of mixes; and the bot's own choice.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use autorts_bot::intel::fights;
-use autorts_bot::planner::{Composer, plan4, worth};
+use autorts_bot::planner::{Composer, Means, plan4, worth};
 use autorts_sim::game::Game;
 
 use super::field::{Army, Field, How, Mix};
+
+/// How many trials bot v5x's chooser has for a choice; with none it's bot v5's that's asked.
+pub static TRIALS: AtomicU64 = AtomicU64::new(0);
 
 /// The army a bot would make against this one, as a mix by worth: what `Composer` chooses, with
 /// the casters its plan has go along with so much supply of army. `known` is the enemy's kinds
@@ -24,6 +28,16 @@ pub fn chosen(f: &Field, composer: &mut Composer, known: &[(usize, f64)], size: 
     composer.air_threat = (0..g.units.len()).any(|u| g.units[u].faction == theirs && g.world.kinds[u].flies() && fights(g, u));
     let mut mix: Vec<(usize, i64)> = known.iter().map(|&(k, w)| (k, w.round() as i64)).filter(|m| m.1 > 0).collect();
     mix.sort_by_key(|&(k, w)| (std::cmp::Reverse(w), k));
+    // (Bot v5x's goes on for as long as it's let: here, for so many trials from nothing.)
+    if composer.search.is_some() {
+        composer.means = Means { later: 1_000_000, trials: 2, ..Means::default() };
+        let mut army = None;
+        let had = composer.search.as_ref().map_or(0, |s| s.looks);
+        while composer.search.as_ref().is_some_and(|s| s.looks < had + TRIALS.load(Relaxed)) || army.is_none() {
+            army = composer.compose(g, &mix, up, up);
+        }
+        return Some(by_worth(f, &army?.army, &[]));
+    }
     // (It tries one fight a call, twice a second in a match.)
     let mut army = composer.compose(g, &mix, up, up);
     while army.is_none() && composer.pending {
@@ -38,6 +52,9 @@ pub fn composer(f: &Field) -> Composer {
     c.even = true;
     c.mixed = true;
     c.asks_ahead = true;
+    if TRIALS.load(Relaxed) > 0 {
+        c.try_mixes(&f.g);
+    }
     c
 }
 

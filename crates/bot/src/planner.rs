@@ -35,6 +35,8 @@ use crate::duel::{Duel, Switches};
 use crate::fight::{Answer, Prediction, Trial, ask_for};
 use crate::intel::kind_power;
 
+pub mod mixes;
+
 /// What kind of plan to make.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
@@ -178,6 +180,24 @@ impl Facts<'_> {
             uses_energy: u.cost.energy > 0 || first.is_some_and(|k| g.units[k].cost.energy > 0) || tech.iter().any(|&b| g.building_kinds[b].cost.energy > 0),
             tech,
         })
+    }
+
+    /// A unit with no attack in any form but something it does for others or to the enemy: a
+    /// healer, a caster, one that only carries an aura.
+    fn helper(&self, kind: usize) -> Option<Candidate> {
+        let g = self.g;
+        let u = &g.units[kind];
+        if !u.gather.is_empty() || self.arms(kind).is_some() || kind_power(g, kind) == 0 {
+            return None;
+        }
+        let first = self.made_from(kind);
+        let producer = self.producer(first.unwrap_or(kind))?;
+        let mut tech = self.unit_tech(first.unwrap_or(kind), producer, &self.owned);
+        if first.is_some() {
+            let have = self.owned.iter().chain(&tech).copied().collect();
+            tech.extend(self.needs(&u.requires, &have));
+        }
+        Some(Candidate { kind, producer, tech_cost: self.cost_of(&tech), score: 0.0, hits_air: false, uses_energy: u.cost.energy > 0, tech })
     }
 
     fn hits_ground(&self, kind: usize) -> bool {
@@ -613,6 +633,16 @@ pub struct Composition {
     pub tech: Vec<Vec<usize>>,
 }
 
+/// For choosing by trying mixes: with this much of the enemy's army seen before and lost sight of,
+/// half of what isn't known of it now is taken to be that again.
+const PAST_COUNTS: f64 = 600.0;
+/// How many ticks a building that's put up for the army has to pay for itself in
+/// (`Means::later`).
+pub const PAYS_IN_TICKS: f64 = (180 * autorts_sim::world::TICKS_PER_SECOND) as f64;
+/// How much of the army shoots up, against an enemy that could have something that flies and
+/// hasn't shown it.
+const UP_SHARE: f64 = 0.12;
+
 /// A trial against a mixed army: this side's unit, the enemy's kinds and their
 /// shares, the size of the trial, and how far it's by supply.
 type MixTrial = (usize, Vec<(usize, i64)>, u32, u32);
@@ -627,7 +657,8 @@ pub struct Composer {
     /// The enemy kinds the last choice was made against.
     against: Vec<usize>,
     /// Every unit that could be trained, with how well it does against the enemy's
-    /// army as last seen (0 to 1), best first.
+    /// army as last seen (0 to 1), best first. (By trying mixes, how much money spent on it
+    /// does beside the army it has chosen: see `mixes::Search::beside`.)
     pub ranked: Vec<(usize, f64)>,
     /// Whether the likeliest units are tried against the enemy's army as a whole
     /// (see `efficiency_mix`), not just kind by kind. (Bot v0 doesn't.)
@@ -666,6 +697,38 @@ pub struct Composer {
     /// The trials asked about and not yet answered for.
     asked: BTreeMap<(usize, usize), Answer<u32>>,
     asked_mix: BTreeMap<MixTrial, Answer<u32>>,
+    /// The army's chosen by trying mixes of the units (see `mixes`), and what that goes by
+    /// besides what `compose` is told.
+    pub search: Option<mixes::Search>,
+    pub means: Means,
+}
+
+/// What a side has to make its army with, for choosing by trying mixes.
+#[derive(Clone, Debug)]
+pub struct Means {
+    /// Its army, by what each kind of it is worth.
+    pub army: Vec<(usize, u32)>,
+    /// What it will have to spend for as long as a building should have paid for itself in.
+    pub later: u32,
+    /// How much of the enemy's army what's known of it can be, from 0 to 1; and what it's been
+    /// seen with before, by worth, the longer ago the less.
+    pub seen: f64,
+    pub past: Vec<(usize, u32)>,
+    /// How many places there are to make units in, by kind of building, with those going up.
+    /// (Empty, and they're not counted.)
+    pub places: Vec<u32>,
+    /// How many of them are up, and what there'll be a tick to spend over the next while, with
+    /// what's in the bank.
+    pub up: Vec<u32>,
+    pub soon: f64,
+    /// How many mixes to try a round. With none, a round's only for taking the answers there are.
+    pub trials: usize,
+}
+
+impl Default for Means {
+    fn default() -> Means {
+        Means { army: Vec::new(), later: 0, seen: 1.0, past: Vec::new(), places: Vec::new(), up: Vec::new(), soon: 0.0, trials: 1 }
+    }
 }
 
 impl Composer {
@@ -679,7 +742,104 @@ impl Composer {
         let faction = g.player(me).faction;
         let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
         let f = Facts { g, faction, owned, forms };
-        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), asks_ahead: false, among: None, asked: BTreeMap::new(), asked_mix: BTreeMap::new(), enemy_worth: 0, by_supply: 0, even: false, air_threat: true, pending: false }
+        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), asks_ahead: false, among: None, asked: BTreeMap::new(), asked_mix: BTreeMap::new(), enemy_worth: 0, by_supply: 0, even: false, air_threat: true, pending: false, search: None, means: Means::default() }
+    }
+
+    /// Has the army chosen by trying mixes, helpers among them, from now on.
+    pub fn try_mixes(&mut self, g: &Game) {
+        let faction = g.player(self.me).faction;
+        let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
+        let f = Facts { g, faction, owned, forms: true };
+        self.candidates = f.units().filter_map(|k| f.candidate(k).or_else(|| f.helper(k))).collect();
+        self.search = Some(mixes::Search::new(g, self.me, self.candidates.iter().map(|c| c.kind).collect()));
+    }
+
+    /// `compose` by trying mixes: one round of the search, which is asked every half second. It
+    /// has no answer till it's tried a few.
+    fn compose_by_trying(&mut self, g: &Game, mix: &[(usize, i64)], built: &BTreeSet<usize>, finished: &BTreeSet<usize>) -> Option<Composition> {
+        let mut search = self.search.take()?;
+        let n = self.candidates.len();
+        let known: f64 = mix.iter().map(|m| m.1 as f64).sum();
+        let seen = if known > 0.0 { self.means.seen.clamp(0.0, 1.0) } else { 0.0 };
+        let mut enemy: mixes::Mix = mix.iter().map(|m| (m.0, m.1 as f64 / known.max(1.0) * seen)).collect();
+        if seen < 1.0 {
+            // The rest of it's taken to be what it's had before, and what this side could have
+            // in its place: an army of everything in its own deck that fights.
+            let past: f64 = self.means.past.iter().map(|p| p.1 as f64).sum();
+            let as_before = past / (past + PAST_COUNTS);
+            enemy.extend(self.means.past.iter().map(|&(k, w)| (k, w as f64 / past.max(1.0) * as_before * (1.0 - seen))));
+            enemy.extend(search.stand_in().into_iter().map(|(k, w)| (k, w * (1.0 - as_before) * (1.0 - seen))));
+        }
+        let mine = g.player(self.me).faction;
+        let enemy = mixes::whole_by(&enemy, |k| (g.units[k].faction == mine, k));
+        let can: Vec<bool> = self.candidates.iter().map(|c| self.among.as_ref().is_none_or(|a| a.contains(&c.kind))).collect();
+        // (What a person makes where nothing's been handed over goes on being made as it has been.)
+        let there = |k: usize| self.means.army.iter().filter(|a| a.0 == k).map(|a| a.1 as f64).sum::<f64>();
+        let others: Vec<f64> = self.candidates.iter().zip(&can).map(|(c, can)| if *can { 0.0 } else { there(c.kind) }).collect();
+        let theirs: f64 = others.iter().sum();
+        let wanted = mixes::Wanted {
+            size: self.enemy_worth as f64,
+            can,
+            others: (theirs > 0.0).then(|| others.iter().map(|o| o / theirs).collect()),
+            ready: self.candidates.iter().map(|c| c.tech.iter().all(|b| finished.contains(b))).collect(),
+            coming: self.candidates.iter().map(|c| c.tech.iter().all(|b| built.contains(b))).collect(),
+            missing: self.candidates.iter().map(|c| c.tech.iter().copied().filter(|b| !built.contains(b)).collect()).collect(),
+            prices: g.building_kinds.iter().map(|b| total(b.cost) as f64).collect(),
+            to_spend: self.means.later as f64,
+            made_at: self.candidates.iter().map(|c| (c.producer, worth(g, c.kind) as f64 / g.units[made_from(g, c.kind).unwrap_or(c.kind)].build_ticks.max(1) as f64)).collect(),
+            slots: g.building_kinds.iter().map(|b| b.slots as f64).collect(),
+            places: self.means.places.iter().map(|&n| n as f64).collect(),
+            up: self.means.up.iter().map(|&n| n as f64).collect(),
+            soon: self.means.soon,
+            a_tick: self.means.later as f64 / PAYS_IN_TICKS,
+            by_supply: self.by_supply as f64 / 100.0,
+            their_supply: enemy.iter().map(|&(k, w)| w * g.units[k].supply2.max(1) as f64 / worth(g, k).max(1) as f64).sum(),
+            enemy,
+        };
+        search.round(g, &wanted, self.means.trials);
+        let has = |x: f64| x > 0.01;
+        self.against = mix.iter().take(4).map(|m| m.0).collect();
+        self.ranked = search.beside.clone();
+        self.pending = search.known() < n + 4;
+        let chosen = (!self.pending).then(|| {
+            // What to make next with what's up, and, in the shares they'd have, the units the
+            // best army has that need something built.
+            let best = search.best.clone()?;
+            let Some(next) = &search.next else { return Some(best) };
+            let later: Vec<f64> = (0..n).map(|i| if !wanted.ready[i] && search.steady(i) { best[i] } else { 0.0 }).collect();
+            let waits: f64 = later.iter().sum();
+            let mut now = next.clone();
+            // Something that can shoot up, in case, if the enemy could have what flies and hasn't
+            // been seen with it: of what can be made, the one that does best beside the rest.
+            let flown = wanted.enemy.iter().any(|&(k, w)| w > 0.02 && g.world.kinds[k].flies());
+            if self.air_threat && !flown && !(0..n).any(|i| self.candidates[i].hits_air && now[i] > UP_SHARE / 2.0) {
+                let up = search.beside.iter().find_map(|b| (0..n).find(|&i| self.candidates[i].kind == b.0 && self.candidates[i].hits_air && wanted.ready[i]));
+                if let Some(up) = up {
+                    now.iter_mut().for_each(|x| *x *= 1.0 - UP_SHARE);
+                    now[up] += UP_SHARE;
+                }
+            }
+            Some((0..n).map(|i| now[i] * (1.0 - waits) + later[i]).collect::<Vec<f64>>())
+        });
+        self.search = Some(search);
+        let chosen = chosen??;
+        // By supply, which is how the army's trained.
+        let supply = |i: usize| chosen[i] * g.units[self.candidates[i].kind].supply2.max(1) as f64 / worth(g, self.candidates[i].kind).max(1) as f64;
+        let sum: f64 = (0..n).map(supply).sum();
+        let army: Vec<(usize, u32)> = (0..n).filter(|&i| has(chosen[i])).map(|i| (self.candidates[i].kind, ((supply(i) / sum * 100.0).round() as u32).max(1))).collect();
+        let missing = |i: usize| -> u32 { wanted.missing[i].iter().map(|&b| total(g.building_kinds[b].cost)).sum() };
+        let mut order: Vec<usize> = (0..n).filter(|&i| has(chosen[i])).collect();
+        order.sort_by_key(|&i| (missing(i), i));
+        let mut listed: Vec<usize> = Vec::new();
+        let mut tech: Vec<Vec<usize>> = Vec::new();
+        for i in order {
+            let group: Vec<usize> = wanted.missing[i].iter().copied().filter(|b| !listed.contains(b)).collect();
+            if !group.is_empty() {
+                listed.extend(group.iter().copied());
+                tech.push(group);
+            }
+        }
+        (!army.is_empty()).then_some(Composition { army, tech })
     }
 
     /// The army to make against what's been seen of the enemy's (`mix`: unit kinds
@@ -687,6 +847,9 @@ impl Composer {
     /// `built` (standing, started or on the list). `finished` is the buildings that
     /// are up. `None` while nothing's been seen, or if nothing can hurt it.
     pub fn compose(&mut self, g: &Game, mix: &[(usize, i64)], built: &BTreeSet<usize>, finished: &BTreeSet<usize>) -> Option<Composition> {
+        if self.search.is_some() {
+            return self.compose_by_trying(g, mix, built, finished);
+        }
         // The kinds that make up most of it: up to four, each a tenth or more.
         let all: i64 = mix.iter().map(|m| m.1).sum();
         let main: Vec<(usize, i64)> = mix.iter().copied().filter(|m| m.1 * 10 >= all).take(4).collect();
@@ -915,6 +1078,9 @@ impl Composer {
     /// How well the best unit does that could be made with these buildings
     /// finished, and the best of all, against the enemy's army as last seen.
     pub fn ready_and_best(&self, finished: &BTreeSet<usize>) -> (f64, f64) {
+        if let Some(s) = &self.search {
+            return s.times_better().map_or((0.0, 1.0), |t| (1.0, t));
+        }
         let ready = self.ranked.iter().filter(|r| self.candidates.iter().any(|c| c.kind == r.0 && c.tech.iter().all(|b| finished.contains(b)))).map(|r| r.1).fold(0.0, f64::max);
         (ready, self.ranked.first().map_or(0.0, |r| r.1))
     }

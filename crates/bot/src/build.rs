@@ -106,8 +106,8 @@ pub fn enemy_can_fight(g: &Game, intel: &Intel) -> bool {
 }
 
 /// What an army is chosen against: the enemy's kinds by worth, the size of its
-/// army, and whether it's supply this side is short of.
-type Asked = (Vec<(usize, i64)>, u32, bool);
+/// army, and how far it's supply this side is short of, in hundredths.
+type Asked = (Vec<(usize, i64)>, u32, u32);
 
 pub struct Builder {
     pub player: u8,
@@ -1282,9 +1282,7 @@ impl Builder {
         let mut built: std::collections::BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p).map(|b| b.kind).collect();
         built.extend(self.todo.iter().map(|t| t.0));
         built.extend(g.tasks.iter().filter(|(id, _)| g.world.unit(**id).is_some_and(|u| u.owner == p)).filter_map(|(_, t)| if let Task::Build { kind, .. } = t { Some(*kind) } else { None }));
-        // (Supply's what's short from three quarters of the way to the limit; for bot v5 from
-        // a quarter.)
-        let short = self.supply_past(g, if self.level >= 5 { v4::SCARCE_AT } else { 75 });
+        let short = self.supply_short(g);
         let Some(composer) = self.composer.as_mut() else { return };
         let finished: std::collections::BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p && b.complete).map(|b| b.kind).collect();
         if self.level >= 4 {

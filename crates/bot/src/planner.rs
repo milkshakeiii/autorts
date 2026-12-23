@@ -553,15 +553,16 @@ fn efficiency_work(base: &Game, me: u8, mine: usize, theirs: usize, even: bool) 
 /// running both sides as it would in the match.
 ///
 /// `mix` is unit kinds with weights; `budget` is what the enemy's side of the
-/// trial costs. This side gets the same money's worth, or with `by_supply`
-/// (for when it's supply that's short, not money) the same supply's worth.
-pub fn efficiency_mix(base: &Game, me: u8, mine: usize, mix: &[(usize, i64)], budget: u32, by_supply: bool) -> u32 {
+/// trial costs. This side gets the same money's worth, or the same supply's
+/// worth for when it's supply that's short, or as far from the one to the
+/// other as `by_supply` says, in hundredths.
+pub fn efficiency_mix(base: &Game, me: u8, mine: usize, mix: &[(usize, i64)], budget: u32, by_supply: u32) -> u32 {
     mix_trial(base, me, mine, mix, budget, by_supply).map_or(0, |trial| mix_score(trial.run()))
 }
 
 /// The fight `efficiency_mix` tries. `None` with nothing to try it against,
 /// which scores nothing.
-fn mix_trial(base: &Game, me: u8, mine: usize, mix: &[(usize, i64)], budget: u32, by_supply: bool) -> Option<Trial> {
+fn mix_trial(base: &Game, me: u8, mine: usize, mix: &[(usize, i64)], budget: u32, by_supply: u32) -> Option<Trial> {
     use crate::fight::{Side, SimUnit};
     use autorts_sim::terrain::{Pos, TILE};
     let cm = worth(base, mine).max(1);
@@ -580,7 +581,7 @@ fn mix_trial(base: &Game, me: u8, mine: usize, mix: &[(usize, i64)], budget: u32
     }
     let spent: u32 = theirs.iter().map(|&(k, n)| n * worth(base, k)).sum();
     let supply: u32 = theirs.iter().map(|&(k, n)| n * base.units[k].supply2.max(1)).sum();
-    let nm = if by_supply { supply / base.units[mine].supply2.max(1) } else { spent / cm }.clamp(1, 60);
+    let nm = ((spent * (100 - by_supply) / cm + supply * by_supply / base.units[mine].supply2.max(1)) / 100).clamp(1, 60);
     let rows = |units: &[(usize, u32)], x: i32| -> Side {
         let mut side = Side::default();
         let mut i = 0;
@@ -613,8 +614,8 @@ pub struct Composition {
 }
 
 /// A trial against a mixed army: this side's unit, the enemy's kinds and their
-/// shares, the size of the trial, and whether it's by supply.
-type MixTrial = (usize, Vec<(usize, i64)>, u32, bool);
+/// shares, the size of the trial, and how far it's by supply.
+type MixTrial = (usize, Vec<(usize, i64)>, u32, u32);
 
 /// Chooses the army again once the enemy's has been seen.
 pub struct Composer {
@@ -632,12 +633,13 @@ pub struct Composer {
     /// (see `efficiency_mix`), not just kind by kind. (Bot v0 doesn't.)
     pub mixed: bool,
     /// Those trials: (mine, the enemy's kinds and their shares in quarters, the
-    /// size of the trial, whether by supply).
+    /// size of the trial, how far by supply).
     tried_mix: BTreeMap<MixTrial, u32>,
     /// What the enemy's army is reckoned to be worth, for the size of the
-    /// trials; and whether it's supply this side is short of, not money.
+    /// trials; and how far it's supply this side is short of, not money, in
+    /// hundredths.
     pub enemy_worth: u32,
-    pub by_supply: bool,
+    pub by_supply: u32,
     /// Whether the kind-by-kind practice fights are ones that come out alike
     /// whichever player asks (`efficiency_even`). Bot v4's are, so that the two
     /// bots of a match between equals are told the same.
@@ -674,7 +676,7 @@ impl Composer {
         let faction = g.player(me).faction;
         let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
         let f = Facts { g, faction, owned, forms };
-        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), asks_ahead: false, asked: BTreeMap::new(), asked_mix: BTreeMap::new(), enemy_worth: 0, by_supply: false, even: false, air_threat: true, pending: false }
+        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), asks_ahead: false, asked: BTreeMap::new(), asked_mix: BTreeMap::new(), enemy_worth: 0, by_supply: 0, even: false, air_threat: true, pending: false }
     }
 
     /// The army to make against what's been seen of the enemy's (`mix`: unit kinds

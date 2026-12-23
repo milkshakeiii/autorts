@@ -41,10 +41,11 @@
 //!   way; another place to make the army when what's coming in is more than
 //!   the ones there are can spend; then the buildings the rest of the army
 //!   needs and those for research, as the army grows.
-//! - **Once supply's what's short** (bot v5, from a quarter of the most there
-//!   can be; see `SCARCE_AT`) the army's chosen by what a unit's worth for its
-//!   supply, not for its money, and with money to spare it goes on places for
-//!   the dear units, enough of them to make the army over again.
+//! - **As supply gets short** (bot v5, by degrees from a quarter of the most
+//!   there can be; see `SCARCE_AT`) the army's chosen by what a unit's worth for
+//!   its supply more than for its money, and from half way, with money to spare,
+//!   that goes on places for the dear units, enough of them to make the army
+//!   over again.
 //! - **A unit that another turns into** is made by way of that one: its share
 //!   of the army is trained as the first, and changed near home, once what it
 //!   needs is up, while nothing's coming.
@@ -101,27 +102,34 @@ const TECH_SECONDS: u64 = 12;
 /// The same for bot v5.
 const TECH_SECONDS_V5: u64 = 36;
 
-/// Supply, not money, is what bot v5 takes to be short from this share of the most supply
-/// there can be (in hundredths): the army's chosen by what a unit's worth for its supply.
-/// (Bots v1 to v4 do that from 75.) A card's price goes by what it's worth, so money buys as
-/// much of a common as of a rare, but the rare takes half the supply: at minute ten half the
-/// sides are at the limit, and three fifths of a v4 army there was commons. With this, the 36
-/// seconds above and the rules below, bot v5 scored 55.4 +-2.3% against v5 without them over 84
-/// pairs of drafted decks (2026-12-22): 57.1% on each of the two seeds these numbers were
-/// picked on, 51.8 +-4.1% on a new one. So it's for the look of the army more than for wins:
-/// 20% of it was rares where 12% had been, and the first of them came a minute sooner.
-/// (At 40 and 24 seconds: 53.6 +-5.1%. At nothing and 60 seconds: 56.2 +-4.0%.)
-pub(super) const SCARCE_AT: u32 = 25;
+/// Supply, not money, is what's short from this share of the most supply there can be (in
+/// hundredths): the army's chosen by what a unit's worth for its supply.
+const SHORT_AT: u32 = 75;
+/// For bot v5 it gets short by degrees: from here it counts for a third, and from half way for
+/// two thirds. A card's price goes by what it's worth, so money buys as much of a common as of
+/// a rare, but the rare takes half the supply: at minute ten a third of the sides are at the
+/// limit, and three fifths of a v4 army there was commons.
+/// (Going wholly by supply from here on, bot v5 won 1 match of 36 against v5 before it with
+/// three of `data/teams`, whose dear units aren't worth their money: Legion, Gleaners and
+/// Reapers. By degrees it's 12 of 36. In drafted decks, with this, `TECH_SECONDS_V5` and the
+/// rules below, bot v5 scored 57.4 +-2.1% against v5 before them over 112 pairs, and 22% of its
+/// army was rares where 16% had been, the first of them 50 seconds sooner. With supply not
+/// counted short till `SHORT_AT` it was 52.1 +-2.7% over 84 of those. 2026-12-22.)
+const SCARCE_AT: u32 = 25;
 /// From this share of it, with this many seconds of what comes in to spare, the spare goes on
 /// places for the units that are worth the most for their supply, till those could spend what's
 /// in the bank in `REMAKE_SECONDS`: an army that's lost at the limit is then made again at once.
-/// (In minutes nine to twelve of 42 matches against bot v4, it was at the limit with the
-/// enemy's army still over a quarter of its own for one second in eight, and with this for one
-/// in twenty.)
+/// (It doesn't get it off the limit. In minutes nine to twelve, with the enemy's army still over
+/// a quarter of its own, bot v5 was there 10% of the time against bot v4 where it had been 14%,
+/// but 18% against v5 before these rules, which was there 11%: 28 pairs each, 2026-12-22. Only
+/// an attack takes an army off it.)
 const DEAR_AT: u32 = 50;
 const SPARE_SECONDS: u64 = 6;
 const REMAKE_SECONDS: u32 = 45;
-/// And from this share of it, with that many seconds' income in the bank, no more workers.
+/// And from this share of it, with that many seconds' income in the bank, no more workers:
+/// but only with half as many as its bases could use or more, so that a side whose workers have
+/// been killed under a big army makes them again. (With next to nothing coming in, any bank at
+/// all is twenty seconds of it.)
 const WORKERS_DONE_AT: u32 = 75;
 const WORKERS_DONE_SECONDS: u64 = 20;
 /// With supply short and matter to spare, this many more workers on energy while there's less
@@ -422,9 +430,22 @@ impl Builder {
         by_halls.min(by_income) as usize
     }
 
+    /// How far supply is what's short, and not money, in hundredths (see `SCARCE_AT`).
+    pub(super) fn supply_short(&self, g: &Game) -> u32 {
+        if self.supply_past(g, SHORT_AT) {
+            100
+        } else if self.level < 5 || !self.supply_past(g, SCARCE_AT) {
+            0
+        } else if self.supply_past(g, 50) {
+            67
+        } else {
+            33
+        }
+    }
+
     /// Whether this side's come this far towards the most supply there can be, in hundredths
     /// of it.
-    pub(super) fn supply_past(&self, g: &Game, share: u32) -> bool {
+    fn supply_past(&self, g: &Game, share: u32) -> bool {
         g.player(self.player).supply_used2 as f64 * 100.0 >= g.rules.max_supply * 2.0 * share as f64
     }
 
@@ -968,6 +989,9 @@ impl Builder {
             if let Some((u, b)) = best {
                 let k = &g.building_kinds[b];
                 let on_way = self.todo.iter().filter(|t| t.0 == b).count() + self.pending(g, b) + g.buildings.iter().filter(|o| o.owner == p && o.kind == b && !o.complete).count();
+                // (`have` has those going up in it already, so they count twice, which holds it
+                // back a little. Counted once, it put up more and won 3.1 +-2.2 points less over
+                // 56 pairs, 2026-12-22.)
                 let places = ((on_way + self.have(g, b)) as u32 * k.slots) as u64;
                 let takes = places * g.units[u].cost.matter as u64 * (REMAKE_SECONDS * TICKS_PER_SECOND) as u64 / g.units[u].build_ticks.max(1) as u64;
                 if on_way < 3 && takes < matter && matter >= (k.cost.matter * (on_way as u32 + 1)) as u64 {
@@ -1228,7 +1252,7 @@ impl Builder {
         // (Bot v5: supply's what's short, and there's money to spare.)
         self.v4.rich = self.level >= 5 && self.supply_past(g, DEAR_AT) && self.banked(g, SPARE_SECONDS);
         let mut want_workers = self.worker_target4(g);
-        if self.level >= 5 && self.supply_past(g, WORKERS_DONE_AT) && self.banked(g, WORKERS_DONE_SECONDS) {
+        if self.level >= 5 && workers * 2 >= want_workers && self.supply_past(g, WORKERS_DONE_AT) && self.banked(g, WORKERS_DONE_SECONDS) {
             want_workers = want_workers.min(workers);
         }
         let bases = g.buildings.iter().filter(|b| b.owner == p && g.building_kinds[b.kind].trains.contains(&wk)).count() + self.plan.hall.map_or(0, |h| self.pending(g, h));
@@ -1391,6 +1415,43 @@ mod tests {
             autorts_sim::fights::place(&mut g, 1, &id, 6, (20, 20));
             let b = bots[0].builder.as_ref().unwrap();
             assert!(!b.remake(&g).is_empty(), "{bot}");
+        }
+    }
+
+    /// Bot v5 takes supply to be short by degrees; the bots before it all at once.
+    #[test]
+    fn supply_gets_short_by_degrees() {
+        for (bot, short) in [("v5", [0, 33, 67, 100]), ("v4", [0, 0, 0, 100])] {
+            let (mut g, bots) = drafted("one_path", 3, [bot, "idle"], 1);
+            for (share, short) in [20, 30, 60, 80].into_iter().zip(short) {
+                g.players[0].supply_used2 = (g.rules.max_supply * 2.0) as u32 * share / 100;
+                assert_eq!(bots[0].builder.as_ref().unwrap().supply_short(&g), short, "{bot} at {share}%");
+            }
+        }
+    }
+
+    /// With most of its workers killed under a big army, bot v5 makes more, whatever's in the
+    /// bank: only one with at least half as many as it can use stops there.
+    #[test]
+    fn workers_lost_under_a_big_army_are_made_again() {
+        for bot in ["v5", "v4"] {
+            let (mut g, mut bots) = drafted("one_path", 3, [bot, "idle"], 5);
+            let den = g.building_kind_index(g.player(1).faction, "den").unwrap();
+            put_up(&mut g, "den", true);
+            let u = *g.building_kinds[den].trains.iter().find(|&&u| g.units[u].gather.is_empty()).unwrap();
+            let id = g.world.kinds[u].id.clone();
+            let most = (g.rules.max_supply * 2.0) as u32;
+            let many = most * 4 / 5 / g.units[u].supply2;
+            autorts_sim::fights::place(&mut g, 1, &id, many, (30, 30));
+            let workers = |g: &Game| g.world.units.iter().filter(|u| u.owner == 1 && !g.units[u.kind].gather.is_empty()).count();
+            let had = workers(&g);
+            for _ in 0..90 * TICKS_PER_SECOND {
+                g.players[0].supply_cap2 = most;
+                g.players[0].matter_milli = g.players[0].matter_milli.max(3_000_000);
+                crate::matches::step(&mut g, &mut bots);
+            }
+            assert!(g.player(1).supply_used2 * 4 >= most * 3, "{bot}: an army of three quarters of the limit");
+            assert!(workers(&g) > had, "{bot}: {had} workers, and {} after a minute and a half", workers(&g));
         }
     }
 

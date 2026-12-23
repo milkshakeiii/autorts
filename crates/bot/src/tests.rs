@@ -937,7 +937,7 @@ fn units_are_tried_against_the_whole_army() {
     use autorts_sim::game::Game;
 
     let g = Game::on_demo_map(&[1, 0]);
-    let e = |mine: &str, mix: &[(&str, i64)]| efficiency_mix(&g, 1, kind(&g, mine), &mix.iter().map(|m| (kind(&g, m.0), m.1)).collect::<Vec<_>>(), 2400, false);
+    let e = |mine: &str, mix: &[(&str, i64)]| efficiency_mix(&g, 1, kind(&g, mine), &mix.iter().map(|m| (kind(&g, m.0), m.1)).collect::<Vec<_>>(), 2400, 0);
     let marines = e("zergling", &[("marine", 4)]);
     let mixed = e("zergling", &[("marine", 2), ("firebat", 2)]);
     assert!(marines > 2 * mixed, "against Marines {marines}, with Firebats among them {mixed}");

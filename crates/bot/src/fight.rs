@@ -256,6 +256,11 @@ impl Trial {
         (turn(mine), turn(theirs))
     }
 
+    /// How many units there are in it, on both sides.
+    pub fn units(&self) -> usize {
+        self.mine.units.len() + self.theirs.units.len()
+    }
+
     /// Sets it up on its practice field, and runs it to the end.
     pub fn run(self) -> Prediction {
         let Trial { field, me, mine, theirs, middles: (a, b), worths, plots, seconds, skilled, flee, level } = self;
@@ -398,8 +403,9 @@ impl Trial {
 // ---- Fights tried ahead of time ----
 
 /// The answer to something that was asked about ahead of time (`ask`,
-/// `ask_for`): there already, or on its way from a helper thread.
-pub struct Answer<T = Prediction>(Coming<T>);
+/// `ask_for`): there already, or on its way from a helper thread. (And its
+/// number, for `watch`.)
+pub struct Answer<T = Prediction>(Coming<T>, u64);
 
 enum Coming<T> {
     Here(T),
@@ -411,17 +417,24 @@ impl<T> Answer<T> {
     /// tick an answer is taken on is all that decides what a bot does with
     /// it, never how long the working out took.)
     pub fn take(self) -> T {
-        match self.0 {
-            Coming::Here(answer) => answer,
+        let Answer(coming, n) = self;
+        match coming {
+            Coming::Here(answer) => {
+                note(|| Watched::Taken { n, waited: std::time::Duration::ZERO });
+                answer
+            }
             Coming::From(from) => {
                 if let Ok(answer) = from.try_recv() {
+                    note(|| Watched::Taken { n, waited: std::time::Duration::ZERO });
                     return answer;
                 }
                 // (Counted, for keeping an eye on how often the game's held up.)
                 let since = std::time::Instant::now();
                 let answer = from.recv().expect("something asked of a helper thread never came back");
+                let waited = since.elapsed();
                 WAITED.fetch_add(1, Relaxed);
-                WAITED_NANOS.fetch_add(since.elapsed().as_nanos() as u64, Relaxed);
+                WAITED_NANOS.fetch_add(waited.as_nanos() as u64, Relaxed);
+                note(|| Watched::Taken { n, waited });
                 answer
             }
         }
@@ -440,6 +453,38 @@ static WAITED_NANOS: AtomicU64 = AtomicU64::new(0);
 /// when they're asked about), and how long those waits came to.
 pub fn waits() -> (u64, u64, std::time::Duration) {
     (ASKED.load(Relaxed), WAITED.load(Relaxed), std::time::Duration::from_nanos(WAITED_NANOS.load(Relaxed)))
+}
+
+/// What became of one thing asked about ahead of time, told while somebody's
+/// watching (`watch`): it was asked about, with what it was and how many
+/// units were in it; it was worked out, and how long that took; and its
+/// answer was taken, and how long the asker had to wait for it.
+#[derive(Clone, Debug)]
+pub enum Watched {
+    Asked { n: u64, what: String, units: usize },
+    Worked { n: u64, took: std::time::Duration },
+    Taken { n: u64, waited: std::time::Duration },
+}
+
+static WATCHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static WATCHED: std::sync::Mutex<Vec<Watched>> = std::sync::Mutex::new(Vec::new());
+
+/// From now on everything asked about ahead of time is noted down, for
+/// `watched` to give (the `ticktime` example does, to say which questions the
+/// game waited for).
+pub fn watch() {
+    WATCHING.store(true, Relaxed);
+}
+
+/// What's been noted since this was last asked.
+pub fn watched() -> Vec<Watched> {
+    std::mem::take(&mut *WATCHED.lock().unwrap())
+}
+
+fn note(what: impl FnOnce() -> Watched) {
+    if WATCHING.load(Relaxed) {
+        WATCHED.lock().unwrap().push(what());
+    }
 }
 
 type Job = Box<dyn FnOnce() + Send>;
@@ -493,18 +538,27 @@ pub fn helpers_for_this_machine() -> usize {
 /// thread if there are any (`use_helpers`), otherwise here and now. `None` is
 /// no fight at all (see `Trial::new`), and its answer is that nothing was
 /// brought or lost, as `predict` has it.
-pub fn ask(trial: Option<Trial>) -> Answer {
+/// `what` it's about is for `watch`.
+pub fn ask(what: impl std::fmt::Debug, trial: Option<Trial>) -> Answer {
     match trial {
-        Some(trial) => ask_for(move || trial.run()),
-        None => Answer(Coming::Here(Prediction::default())),
+        Some(trial) => ask_for(what, trial.units(), move || trial.run()),
+        None => Answer(Coming::Here(Prediction::default()), 0),
     }
 }
 
 /// The same for any piece of work that's its own (it borrows nothing): on a
-/// helper thread if there are any, otherwise here and now.
-pub fn ask_for<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Answer<T> {
-    ASKED.fetch_add(1, Relaxed);
-    let Some(helpers) = HELPERS.get() else { return Answer(Coming::Here(work())) };
+/// helper thread if there are any, otherwise here and now. What it's about,
+/// and how many units are in it, are for `watch`.
+pub fn ask_for<T: Send + 'static>(what: impl std::fmt::Debug, units: usize, work: impl FnOnce() -> T + Send + 'static) -> Answer<T> {
+    let n = ASKED.fetch_add(1, Relaxed) + 1;
+    note(|| Watched::Asked { n, what: format!("{what:?}"), units });
+    let work = move || {
+        let since = std::time::Instant::now();
+        let answer = work();
+        note(|| Watched::Worked { n, took: since.elapsed() });
+        answer
+    };
+    let Some(helpers) = HELPERS.get() else { return Answer(Coming::Here(work()), n) };
     let (to, from) = std::sync::mpsc::channel();
     let job: Job = Box::new(move || {
         let _ = to.send(work());
@@ -514,5 +568,5 @@ pub fn ask_for<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> 
     if let Err(unsent) = sent {
         (unsent.0)();
     }
-    Answer(Coming::From(from))
+    Answer(Coming::From(from), n)
 }

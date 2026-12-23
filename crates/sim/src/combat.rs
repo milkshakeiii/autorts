@@ -982,12 +982,14 @@ impl Game {
         for (owner, pos, sight, level) in eyes {
             let v = &mut self.vision[owner as usize - 1];
             let r = (sight / TILE as i64) as i32 + 1;
+            let farther = (sight + 1) * (sight + 1);
             let (cx, cy) = pos.tile();
             for ty in (cy - r).max(0)..=(cy + r).min(h - 1) {
                 for tx in (cx - r).max(0)..=(cx + r).min(w - 1) {
                     let i = (ty * w + tx) as usize;
+                    // (Most of what a unit in an army sees, another has seen already.)
                     // Low ground can't see up onto high ground.
-                    if Pos::tile_center(tx, ty).dist(pos) > sight || self.heights[i] > level {
+                    if v.seen[i] == v.epoch || self.heights[i] > level || Pos::tile_center(tx, ty).dist2(pos) >= farther {
                         continue;
                     }
                     v.seen[i] = v.epoch;

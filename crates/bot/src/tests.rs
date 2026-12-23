@@ -857,14 +857,14 @@ fn helper_threads_change_nothing_but_the_waiting() {
     let (mine, theirs) = (side(&g, &[("marine", 12), ("firebat", 3), ("medic", 2)], (20, 20), &[]), side(&g, &[("zergling", 34)], (34, 20), &[]));
     try_fights_at(4);
     let on_the_spot = predict(&g, 1, &mine, &theirs, 25, true);
-    assert_eq!(ask(Trial::new(&g, 1, &mine, &theirs, 25, true, false)).take(), on_the_spot);
+    assert_eq!(ask("", Trial::new(&g, 1, &mine, &theirs, 25, true, false)).take(), on_the_spot);
     let line = "factions=terran,zerg bots=v4,v4 seed=41 minutes=6";
     let alone = setup(line).play().unwrap();
 
     use_helpers(2);
     let (before, ..) = waits();
     try_fights_at(4);
-    assert_eq!(ask(Trial::new(&g, 1, &mine, &theirs, 25, true, false)).take(), on_the_spot);
+    assert_eq!(ask("", Trial::new(&g, 1, &mine, &theirs, 25, true, false)).take(), on_the_spot);
     assert_eq!(setup(line).play().unwrap(), alone);
     let (after, ..) = waits();
     assert!(after > before + 20, "only {} fights went to the helper threads", after - before);
@@ -2540,7 +2540,7 @@ fn the_quick_way_out_says_what_the_whole_map_says() {
     use crate::build::Ways;
     use autorts_sim::game::MAPS;
     use autorts_sim::rng::Rng;
-    let (mut yes, mut no) = (0, 0);
+    let (mut yes, mut no, mut round_it) = (0, 0, 0);
     for (name, ..) in MAPS {
         let (g, ..) = begun(name, None);
         let mut rng = Rng::new(7);
@@ -2568,10 +2568,21 @@ fn the_quick_way_out_says_what_the_whole_map_says() {
                 assert_eq!(Ways::joined(layer, goal, &from, shut), all, "{name}: from {from:?} to {goal:?} with {shut:?} shut");
                 yes += all as u32;
                 no += !all as u32;
+                // A building with a way round it parts nobody: whoever could walk somewhere
+                // without it still can.
+                let at = pick(open.len());
+                let block = (at.0 - 1, at.1 - 1, at.0 + 3 + round % 3, at.1 + 3);
+                let both: Vec<_> = shut.iter().copied().chain([block]).collect();
+                if !Ways::closed(layer, goal.0, goal.1, &both) && Ways::goes_round(layer, block, shut) {
+                    round_it += 1;
+                    let with = Ways::flood(layer, goal, &both);
+                    assert!((0..layer.w * layer.h).all(|i| with[i as usize] == (whole[i as usize] && !Ways::closed(layer, i % layer.w, i / layer.w, &both))), "{name}: {block:?} beside {shut:?}, to {goal:?}");
+                }
             }
         }
     }
     assert!(yes > 100 && no > 30, "{yes} joined and {no} not: both have to come up");
+    assert!(round_it > 100, "{round_it} had a way round");
 }
 
 /// Healers stand behind the army alike from both ends of a map, and a place

@@ -729,7 +729,7 @@ impl Composer {
                         let Some(answer) = self.asked.remove(&key) else {
                             if work > 0 {
                                 work -= 1;
-                                self.asked.insert(key, ask_for(efficiency_work(g, me, c.kind, theirs, self.even)));
+                                self.asked.insert(key, ask_for("kind by kind", 0, efficiency_work(g, me, c.kind, theirs, self.even)));
                             }
                             self.pending = true;
                             continue;
@@ -790,7 +790,7 @@ impl Composer {
                                 if work > 0 {
                                     work -= 1;
                                     let trial = mix_trial(g, me, c.kind, &mix, budget, by_supply);
-                                    self.asked_mix.insert(key, ask_for(move || trial.map_or(0, |trial| mix_score(trial.run()))));
+                                    self.asked_mix.insert(key, ask_for("mix", trial.as_ref().map_or(0, Trial::units), move || trial.map_or(0, |trial| mix_score(trial.run()))));
                                 }
                                 self.pending = true;
                                 continue;

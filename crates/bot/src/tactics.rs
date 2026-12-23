@@ -959,7 +959,7 @@ impl Tactics {
 
     /// Asks for a fight to be tried (`asks_ahead`), for its answer a second on.
     fn ask(&mut self, q: Q, g: &Game, sides: &Sides, seconds: u32, flee: bool) {
-        self.asked.insert(q, crate::fight::ask(Trial::new(g, self.me, &sides.0, &sides.1, seconds, true, flee)));
+        self.asked.insert(q, crate::fight::ask(q, Trial::new(g, self.me, &sides.0, &sides.1, seconds, true, flee)));
     }
 
     /// What it's going by this second, for `trace`: places as this side

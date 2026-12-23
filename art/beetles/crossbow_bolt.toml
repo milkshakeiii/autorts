@@ -7,7 +7,7 @@ mask = "crossbow_bolt.mask.png"
 cell = [25, 36]
 point = [12, 22]
 flight = "straight"
-speed = 18
+speed = 36
 strike_height = 12
 
 [shot]

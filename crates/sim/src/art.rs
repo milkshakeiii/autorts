@@ -387,7 +387,7 @@ mod tests {
         assert_eq!(beetle.radius, 42);
         assert_eq!(beetle.melee.as_ref().unwrap().ticks_to(100), 17);
         let attack = beetle.ranged.as_ref().unwrap();
-        assert_eq!(attack.projectile, Some(("crossbow_bolt".into(), Flight::Straight { px_per_tick: 18 })));
+        assert_eq!(attack.projectile, Some(("crossbow_bolt".into(), Flight::Straight { px_per_tick: 36 })));
         assert_eq!(attack.releases(100), [12]);
         assert_eq!(attack.releases(15), [6]);
     }

@@ -872,7 +872,7 @@ mod tests {
     fn giraffe_beetle_has_consistent_jump_timing_and_fires_from_the_crossbow_rail() {
         let set = SpriteSet::shared();
         let u = set.units.iter().find(|u| u.name == "giraffe_beetle").unwrap();
-        assert_eq!((u.shot.len(), u.hit.len(), u.straight), (16, 4, Some((18., 1, 12.))));
+        assert_eq!((u.shot.len(), u.hit.len(), u.straight), (16, 4, Some((36., 1, 12.))));
         for d in 0..8 {
             let clips = [&u.walk, &u.jump, &u.melee, &u.attack, &u.special, &u.work, &u.death];
             assert_eq!(clips.map(|clip| clip[d].len()), [8, 15, 12, 12, 16, 16, 12]);

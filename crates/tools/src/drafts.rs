@@ -19,6 +19,10 @@
 //! The army is **kept home** while it's at least six fighters and three quarters of it is at
 //! home with nothing to fight.
 //!
+//! The place the army's told to wait at **moves** when it's more than eight tiles from where it
+//! last was or last moved to. A match is **settled** from when the winner's army is worth four
+//! times the loser's and stays so.
+//!
 //! Runs on one machine at a time take turns for its threads, match by match (`Turn`), so
 //! several can be started at once without overloading it.
 
@@ -33,7 +37,7 @@ use std::time::{Duration, Instant};
 use autorts_bot::intel::Intel;
 use autorts_bot::matches::{MapChoice, Setup, step};
 use autorts_bot::planner::worth;
-use autorts_bot::tactics::Mode;
+use autorts_bot::tactics::{Ends, Mode};
 use autorts_sim::cards::{self, Deck};
 use autorts_sim::combat::{AbilityRules, CastTarget, Order, Target};
 use autorts_sim::combat_events::CombatEvent;
@@ -110,6 +114,16 @@ struct Side {
     stayed: f64,
     attacks: u32,
     attacking: u64,
+    /// Where its army was last told to wait, how many times that place moved, and the seconds
+    /// it had one.
+    told: Option<Pos>,
+    told_moves: u32,
+    told_s: u64,
+    /// How its attacks went, the seconds its army was split up to finish the match, and the
+    /// last second its army wasn't worth four times the other's.
+    ends: Ends,
+    split: u64,
+    unsettled: u64,
     /// Seconds with a small threat at home and nothing more (its strength a quarter of the
     /// army's or less, a worker or two counting for nothing) while the army wasn't out
     /// attacking; how many times that came about; and the share of the army on its way to it or
@@ -183,6 +197,7 @@ fn says(g: &Game, bot: &autorts_bot::Bot, side: &Side, doing: &[f64; 4]) -> Stri
     if let Some(t) = &bot.tactics {
         let now: f64 = (doing.iter().sum::<f64>()).max(1.0);
         let _ = write!(o, "\n     {:?}: last 15 s fighting {:.0}% out {:.0}% moving {:.0}% standing {:.0}%, holds back {}, exposed {}, incoming {}, enemy reckoned {}, last tried {:?}, scouts {}, raiding {}, at home [{}]", t.mode, 100.0 * doing[0] / now, 100.0 * doing[1] / now, 100.0 * doing[2] / now, 100.0 * doing[3] / now, t.hold_back, t.exposed, t.incoming, t.reckoned, t.last_tried.map(|p| (p.mine, p.mine_lost, p.theirs, p.theirs_lost)), t.scout_count(), g.world.units.iter().filter(|u| u.owner == p.id && t.raiding(u.id)).count(), t.describe_parties());
+        let _ = write!(o, "\n     {}", t.describe_army(g));
     }
     let _ = write!(o, "\n     army {kinds:?}\n     buildings {}", up.iter().map(|(k, (a, b))| if *b > 0 { format!("{k} {a}+{b}") } else { format!("{k} {a}") }).collect::<Vec<_>>().join(", "));
     let plan = bot.plan_says(g);
@@ -275,6 +290,17 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
             side.attacks += (attacking && !modes[i]) as u32;
             side.attacking += attacking as u64;
             modes[i] = attacking;
+            if let Some(t) = t {
+                side.ends = t.ends;
+                side.split += (attacking && t.split() > 0) as u64;
+                if let Some(p) = t.waits() {
+                    side.told_s += 1;
+                    if side.told.is_none_or(|was| was.dist(p) > 8 * TILE as i64) {
+                        side.told_moves += side.told.is_some() as u32;
+                        side.told = Some(p);
+                    }
+                }
+            }
             let sent = small_threat(&g, me, &bots[i].intel, &fights).filter(|_| !attacking);
             side.small += sent.is_some() as u64;
             side.small_times += (sent.is_some() && !side.small_now) as u32;
@@ -303,6 +329,12 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
                 }
                 let up = g.buildings.iter().filter(|b| b.owner != me).count();
                 side.knows_buildings += g.buildings.iter().filter(|b| b.owner != me && intel.known.contains_key(&b.id)).count() as f64 / up.max(1) as f64;
+            }
+        }
+        let armies = [1, 2].map(|p| g.world.units.iter().filter(|u| u.owner == p && fights[u.kind]).map(|u| worth(&g, u.kind) as u64).sum::<u64>());
+        for i in 0..2 {
+            if armies[i] < armies[1 - i] * 4 {
+                sides[i].unsettled = s;
             }
         }
         if timeline && s.is_multiple_of(15) {
@@ -670,6 +702,13 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
     row("first fight, s", &|a, _, s| a.first_fight.map_or(s, |f| f as f64), 0);
     row("attacks set out", &|a, _, _| a.attacks as f64, 1);
     row("time attacking, %", &|a, _, s| 100.0 * a.attacking as f64 / s, 1);
+    let turned = |a: &Side| (a.ends.broken + a.ends.turned) as f64;
+    row("  turned back on the way", &|a, _, _| a.ends.turned as f64, 2);
+    row("  broken off in a fight", &|a, _, _| a.ends.broken as f64, 2);
+    row("  called home", &|a, _, _| a.ends.called as f64, 2);
+    row("  strikes, of all", &|a, _, _| a.ends.strikes as f64, 2);
+    row("  strikes done", &|a, _, _| a.ends.done as f64, 2);
+    row("where it waits moved, times a minute there", &|a, _, _| 60.0 * a.told_moves as f64 / a.told_s.max(1) as f64, 2);
     row("small threats at home, % of the time", &|a, _, s| 100.0 * a.small as f64 / s, 1);
     row("  s each, on average", &|a, _, _| a.small as f64 / a.small_times.max(1) as f64, 1);
     row("  army sent at them, %", &|a, _, _| 100.0 * a.small_sent / a.small.max(1) as f64, 1);
@@ -705,6 +744,12 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
     row("army made of uncommons, %", &|a, _, _| rarity(a, &[1, 2, 7, 8]), 1);
     row("first rare, s", &|a, _, s| [0, 6].iter().filter_map(|p| a.first_made.get(p)).min().map_or(s, |&t| t as f64), 0);
     row("first uncommon, s", &|a, _, s| [1, 2, 7, 8].iter().filter_map(|p| a.first_made.get(p)).min().map_or(s, |&t| t as f64), 0);
+    for (c, b) in columns.iter().zip(&shown) {
+        let (ended, all) = c.iter().fold((0.0, 0), |(n, all), (a, _, _)| (n + turned(a), all + a.ends.out));
+        let won: Vec<f64> = done.iter().filter_map(|m| m.winner.filter(|&w| !twice || m.bots[w] == *b).map(|w| (m.seconds - m.sides[w].unsettled) as f64)).collect();
+        let split: Vec<f64> = done.iter().filter_map(|m| m.winner.filter(|&w| !twice || m.bots[w] == *b).map(|w| m.sides[w].split as f64)).collect();
+        let _ = writeln!(o, "{}: {:.0}% of its attacks ended by turning round; a match it won took {:.0} s more once settled, its army split for {:.0} s of it", bots[*b], 100.0 * ended / all.max(1) as f64, mean(&won), mean(&split));
+    }
     if casts {
         for (c, b) in columns.iter().zip(&shown) {
             let mut all: BTreeMap<&str, Used> = BTreeMap::new();

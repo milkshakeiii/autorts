@@ -45,15 +45,21 @@ use crate::planner::worth;
 // the raids and the scouts; what they all go by: who does what (`jobs`), the threats at home
 // one by one (`parties`), and ways across the map that keep clear of the enemy (`route`); and
 // what a caster's mana goes on (`casting`).
+mod attack;
 mod casting;
 mod eyes;
 mod field;
+mod finish;
 mod jobs;
 mod parties;
+mod post;
 mod raids;
 mod route;
+mod strike;
 #[cfg(test)]
 mod trial;
+
+pub use field::Ends;
 
 use casting::Hurt;
 use jobs::Job;
@@ -299,6 +305,8 @@ enum Q {
     /// Not attacking: would the army lose out in front? And at home, too?
     Outmatched,
     AtHome,
+    /// From level 5: would a strike at a base go well, against those who could be there?
+    Strike,
     /// With no army at all: has the enemy one that would take the base?
     NoArmy,
     /// Is the fight the attack is in worth carrying on? And what running would cost.
@@ -601,6 +609,8 @@ pub struct Tactics {
     pub towers_wanted: bool,
     /// How many scouts never came back (for working on them).
     pub scouts_lost: u32,
+    /// From level 5, how the attacks have gone (for working on them).
+    pub ends: field::Ends,
     /// Whether the enemy's faction has anything that makes a fighter. One with
     /// nothing (a campaign's nest and its guards) has made no army since the
     /// start: what's been seen of it is all there is (`enemy_worth`).
@@ -613,8 +623,7 @@ pub struct Tactics {
     pub growth: u32,
     /// From level 5, what the build layer could make again in three quarters of a minute if
     /// this side's army were lost (unit kinds): with a bank and the places to spend it, an army
-    /// at the supply limit is there to be traded away. (For the attack to go by; nothing does
-    /// yet.)
+    /// at the supply limit is there to be traded away (`made_again`).
     pub remake: Vec<usize>,
     /// From level 4, for the build layer: whether the enemy's whole army, as
     /// it's reckoned, would come off the better against this side's at home.
@@ -911,6 +920,7 @@ impl Tactics {
             hold_back: false,
             towers_wanted: false,
             scouts_lost: 0,
+            ends: Default::default(),
             enemy_trains: {
                 let faction = g.player(intel.enemy).faction;
                 (0..g.building_kinds.len()).any(|b| g.building_kinds[b].faction == faction && g.building_kinds[b].trains.iter().any(|&u| crate::intel::fights(g, u)))
@@ -1077,11 +1087,12 @@ impl Tactics {
     }
 
     /// Where a unit is headed when it has nothing nearer to do: the raid's target for a
-    /// raider, the enemies it's sent at for a guard, the army's objective for the rest.
+    /// raider, the enemies it's sent at for a guard, a place of its own for one that isn't with
+    /// the army just now (`Field::apart`), and the army's objective for the rest.
     fn goal(&self, id: u32) -> Pos {
         match self.raid_of(id) {
             Some((_, target)) => target,
-            None => self.guards_at(id).unwrap_or(self.objective),
+            None => self.guards_at(id).or_else(|| self.field.apart.get(&id).copied()).unwrap_or(self.objective),
         }
     }
 

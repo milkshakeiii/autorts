@@ -71,12 +71,13 @@ const RING_BELOW: i32 = 3;
 
 /// The projectiles' manifests, for how high a lobbed one arcs and how fast it tumbles, and
 /// how long a beam shows.
-const PROJECTILES: [(&str, &str); 12] = [
+const PROJECTILES: [(&str, &str); 13] = [
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
     ("stone", include_str!("../../../art/beetles/stone.toml")),
     ("beam", include_str!("../../../art/dinosaurs/beam.toml")),
     ("pellet", include_str!("../../../art/dinosaurs/pellet.toml")),
+    ("quill", include_str!("../../../art/dinosaurs/quill.toml")),
     ("bolt", include_str!("../../../art/dinosaurs/bolt.toml")),
     ("spit", include_str!("../../../art/amphibians/spit.toml")),
     ("orb", include_str!("../../../art/amphibians/orb.toml")),
@@ -1103,7 +1104,8 @@ impl MatchArt {
         if let Some(t) = l.work {
             let w = if ka.air { &s.air_work[f] } else { &s.work[f] };
             if !w.is_empty() {
-                return &w[act_frame(t) % w.len()];
+                let frame = if ka.air { act_frame(t) } else { s.work_frame(t) };
+                return &w[frame % w.len()];
             }
         }
         if ka.air && !s.fly[f].is_empty() {

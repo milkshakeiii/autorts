@@ -52,7 +52,7 @@ use crate::world::TICKS_PER_SECOND;
 
 /// Every manifest: the unit forms, in the order the army builder offers them, then the
 /// projectiles.
-const MANIFESTS: [(&str, &str); 33] = [
+const MANIFESTS: [(&str, &str); 35] = [
     ("beetle1", include_str!("../../../art/beetles/beetle1.toml")),
     ("beetle1_air", include_str!("../../../art/beetles/beetle1_air.toml")),
     ("beetle2", include_str!("../../../art/beetles/beetle2.toml")),
@@ -74,6 +74,8 @@ const MANIFESTS: [(&str, &str); 33] = [
     ("robot1", include_str!("../../../art/robots/robot1.toml")),
     ("robot3", include_str!("../../../art/robots/robot3.toml")),
     ("caecilian", include_str!("../../../art/amphibians/caecilian.toml")),
+    ("kentrosaurus", include_str!("../../../art/dinosaurs/kentrosaurus.toml")),
+    ("quill", include_str!("../../../art/dinosaurs/quill.toml")),
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
     ("stone", include_str!("../../../art/beetles/stone.toml")),
@@ -367,13 +369,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn kentrosaurus_strikes_on_the_spin_and_fires_two_pairs_of_quills() {
+        let k = form("kentrosaurus", false);
+        assert_eq!(k.radius, 24);
+        assert_eq!(k.melee.as_ref().unwrap().ticks_to(100), 11);
+        let shot = k.ranged.as_ref().unwrap();
+        assert_eq!(shot.projectile, Some(("quill".into(), Flight::Straight { px_per_tick: 20 })));
+        assert_eq!(shot.releases(100), [10, 10, 12, 12]);
+        assert_eq!(shot.releases(10), [5, 5, 6, 6]);
+    }
+
+    #[test]
     fn the_beetles_say_when_their_attacks_land() {
         let forms = read().unwrap();
         let names: Vec<&str> = forms.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, [
             "beetle1", "beetle1_air", "beetle2", "beetle2_air", "megabeast", "ostrich", "raptor", "pterosaur_air",
             "triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog_air", "salamander",
-            "robot2", "robot2_air", "robot2_buggy", "robot1", "robot3", "caecilian",
+            "robot2", "robot2_air", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus",
         ]);
         // The 1x1 strikes at frame 4 of 8 at 10 a second: 0.4 s, 10 ticks.
         let b1 = form("beetle1", false);

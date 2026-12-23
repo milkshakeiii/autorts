@@ -159,7 +159,7 @@ UNITS.update(raptor=dict(SHEET_ONLY["raptor"], speed=36), ostrich=dict(SHEET_ONL
              treefrog=dict(size=1, speed=0, fly_speed=60), salamander=dict(size=2, speed=48),
              robot2=dict(size=2, speed=84, fly_speed=60), robot2_buggy=dict(size=2, speed=72),
              robot1=dict(size=1, speed=84), robot3=dict(size=3, speed=48),
-             caecilian=dict(size=2, speed=48))
+             caecilian=dict(size=2, speed=48), kentrosaurus=dict(size=2, speed=48))
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
@@ -940,6 +940,8 @@ def main() -> None:
         "#   (its jumps arc APEX_PX above the cliff's top, their air frames shown AIR_FPS a second;",
         "#    without this line they rise just to the top, every frame at the jump's 10 a second)",
         "# ledge NAME CLEARANCE_PX (use the grounded outline at the rim and add clearance at the base)",
+        "# side_clearance NAME CLEARANCE_PX (extra room on the low side of an east or west cliff)",
+        "# ground_fps NAME MELEE RANGED SPECIAL WORK (default 10 each)",
         "# contact NAME FACING left|right OFFSET SETBACK ... (in px from the feet band edge)",
         "# frame NAME FACING ANIM INDEX X Y W H ANCHOR_X ANCHOR_Y FOOT_L FOOT_R FEET_X0 FEET_X1",
         "#   optional suffix: cast X Y W H ANCHOR_X ANCHOR_Y (level-ground heights in half pixels)",
@@ -990,11 +992,17 @@ def main() -> None:
                 lines.append(f"stride {unit} {short[facing]} {strides[(unit, facing)]:.2f}")
         if unit in sheets.FORMS and (ground := sheets.FORMS[unit][0]):
             manifest = sheets.manifest(ground)
-            clearance = manifest.get("jump", {}).get("ledge_clearance")
-            if clearance is not None:
-                if type(clearance) is not int or not 0 <= clearance <= 255:
-                    raise ValueError(f"{unit}: invalid ledge clearance")
-                lines.append(f"ledge {unit} {clearance}")
+            rates = [manifest.get(anim, {}).get("fps", 10) for anim in ("melee", "ranged", "special", "work")]
+            if any(type(fps) is not int or fps <= 0 for fps in rates):
+                raise ValueError(f"{unit}: invalid ground animation rate")
+            if any(fps != 10 for fps in rates):
+                lines.append(f"ground_fps {unit} " + " ".join(map(str, rates)))
+            for field, keyword in (("ledge_clearance", "ledge"), ("side_clearance", "side_clearance")):
+                clearance = manifest.get("jump", {}).get(field)
+                if clearance is not None:
+                    if type(clearance) is not int or not 0 <= clearance <= 255:
+                        raise ValueError(f"{unit}: invalid {field}")
+                    lines.append(f"{keyword} {unit} {clearance}")
             if clip := manifest.get("transform"):
                 lines.append(f"transform {unit} {clip['into']}")
         if any(arcs.get(unit, (0, 0))):

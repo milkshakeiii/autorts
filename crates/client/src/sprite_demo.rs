@@ -295,6 +295,18 @@ enum Act {
 }
 
 impl Act {
+    fn frame(self, s: &UnitSprites, air: bool, ticks: u32) -> usize {
+        if air {
+            return act_frame(ticks);
+        }
+        let fps = match self {
+            Act::Ranged => s.ground_fps.ranged,
+            Act::Melee => s.ground_fps.melee,
+            Act::Special => s.ground_fps.special,
+        };
+        (ticks * fps / TICKS_PER_SECOND) as usize
+    }
+
     /// Its frames in each facing for a kind of unit, on the ground or in the air.
     fn frames(self, s: &UnitSprites, air: bool) -> &[Vec<Frame>; 8] {
         match (self, air) {
@@ -317,7 +329,11 @@ fn work_frames(s: &UnitSprites, air: bool) -> &[Vec<Frame>; 8] {
     if air { &s.air_work } else { &s.work }
 }
 
-/// The attack or work frame `t` ticks in.
+fn work_index(s: &UnitSprites, air: bool, t: u32) -> usize {
+    if air { act_frame(t) } else { s.work_frame(u64::from(t)) }
+}
+
+/// The default action frame `t` ticks in.
 fn act_frame(t: u32) -> usize {
     (t * ACT_FPS / TICKS_PER_SECOND) as usize
 }
@@ -548,11 +564,12 @@ impl SpriteDemo {
         Self::from_spawns(scripted, &SPAWNS)
     }
 
-    /// Add a long-bodied jumper beside the ramp in the interactive sandbox.
+    /// Place the two long-bodied jumpers beside different cliffs in the interactive sandbox.
     /// Keep the scripted runs, showcases and battles on their original roster.
     pub fn sandbox() -> SpriteDemo {
         let mut spawns = SPAWNS.to_vec();
         spawns.push(("caecilian", 1, 20, 12));
+        spawns.push(("kentrosaurus", 1, 8, 9));
         Self::from_spawns(false, &spawns)
     }
 
@@ -1169,16 +1186,23 @@ impl SpriteDemo {
             l.facing = turn_one(l.facing, l.want);
             if let Some((a, t)) = l.act {
                 let air = l.wing.up();
-                l.act = (act_frame(t + 1) < a.frames(s, air)[l.facing].len()).then_some((a, t + 1));
-                // The projectile leaves as the attack reaches its launch frame: the crystal from
-                // the burst on the Megabeast's back, the horn from the beetle's nose.
-                let la = if air { s.air_launch[l.facing] } else { s.launch[l.facing] };
-                let launch = if la.frame == 0 { t == 0 } else { act_frame(t) < la.frame && act_frame(t + 1) == la.frame };
-                if a == Act::Ranged && !s.shot.is_empty() && launch {
+                let now = a.frame(s, air, t);
+                let next = a.frame(s, air, t + 1);
+                l.act = (next < a.frames(s, air)[l.facing].len()).then_some((a, t + 1));
+                // In the sandbox show every origin in the volley. The scripted battle
+                // accounts for one damaging projectile per attack.
+                let places = if air { &s.air_places[l.facing] } else { &s.places[l.facing] };
+                let shots = if self.battle.is_some() { &places[..places.len().min(1)] } else { &places[..] };
+                for la in shots {
+                    let launch = if la.frame == 0 { t == 0 } else { now < la.frame && next >= la.frame };
+                    if a != Act::Ranged || s.shot.is_empty() || !launch {
+                        continue;
+                    }
                     let ahead = l.facing as f32 * TAU / 8.0;
                     let from = (p.0 + la.dx, p.1 + la.dy);
-                    // At its target in the battle, else a spot ahead.
-                    let to = aims[i].unwrap_or((from.0 + SHOT_RANGE * ahead.sin(), from.1 + SHOT_RANGE * ahead.cos()));
+                    let origin = if shots.len() > 1 { p } else { from };
+                    let target = (origin.0 + SHOT_RANGE * ahead.sin(), origin.1 + SHOT_RANGE * ahead.cos());
+                    let to = aims[i].unwrap_or(target);
                     let damage = if self.battle.is_some() { SHOT_DAMAGE } else { 0 };
                     let shot = Shot { sprite, owner: u.owner, damage, ticks: SHOT_TICKS, apex: SHOT_APEX, from, to, lift: la.lift, t: 0, strike: None };
                     fired.push(match s.straight {
@@ -1193,7 +1217,8 @@ impl SpriteDemo {
             }
             if let Some(t) = l.work {
                 // In the showcase the dig loops a set number of times.
-                let done = self.showcase.is_some() && act_frame(t + 1) >= SHOWCASE_WORK_LOOPS * work_frames(s, l.wing.up())[l.facing].len();
+                let done = self.showcase.is_some() && work_index(s, l.wing.up(), t + 1)
+                    >= SHOWCASE_WORK_LOOPS * work_frames(s, l.wing.up())[l.facing].len();
                 l.work = (!done).then(|| t.wrapping_add(1));
             }
             if l.still == 0 {
@@ -1254,11 +1279,11 @@ impl SpriteDemo {
         } else if let Wing::Falling(t) = l.wing {
             &land[act_frame(t).min(land.len() - 1)]
         } else if let Some((a, t)) = l.act {
-            let a = &a.frames(s, l.wing.up())[f];
-            &a[act_frame(t).min(a.len() - 1)]
+            let clip = &a.frames(s, l.wing.up())[f];
+            &clip[a.frame(s, l.wing.up(), t).min(clip.len() - 1)]
         } else if let Some(t) = l.work.filter(|_| !work_frames(s, l.wing.up())[f].is_empty()) {
             let w = &work_frames(s, l.wing.up())[f];
-            &w[act_frame(t) % w.len()]
+            &w[work_index(s, l.wing.up(), t) % w.len()]
         } else if l.wing.up() {
             &s.fly[f][act_frame(l.beat) % s.fly[f].len()]
         } else if l.still >= STAND_AFTER {
@@ -2546,6 +2571,24 @@ mod tests {
             let (tx, ty) = u.pos.tile();
             d.world.map.tile(tx as usize, ty as usize)
         }).collect()
+    }
+
+    #[test]
+    fn the_sandbox_kentrosaurus_fires_and_jumps_across_the_west_cliff() {
+        let mut d = SpriteDemo::sandbox();
+        let ids = d.ids_of("kentrosaurus");
+        assert_eq!(ids.len(), 1);
+        d.selected = ids.clone();
+        d.fire_selected();
+        for tick in 1..=12 {
+            d.step();
+            assert_eq!(d.shots.len(), if tick < 10 { 0 } else if tick < 12 { 2 } else { 4 });
+        }
+        for (x, y, tile) in [(14, 8, Tile::High), (8, 9, Tile::Low)] {
+            d.order(&ids, Pos::tile_center(x, y));
+            assert!(run_until_still(&mut d, "kentrosaurus", 600) > 0);
+            assert_eq!(tiles_of(&d, "kentrosaurus"), [tile]);
+        }
     }
 
     #[test]

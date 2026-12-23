@@ -1,0 +1,86 @@
+# Kentrosaurus, a 2x2 ground dinosaur.
+name = "kentrosaurus"
+set = "dinosaurs"
+form = "ground"
+size = 2
+radius = 24
+sheet = "kentrosaurus.png"
+mask = "kentrosaurus.mask.png"
+icon = "kentrosaurus.icon.png"
+icon_mask = "kentrosaurus.icon.mask.png"
+cell = [129, 105]
+point = [64, 80]
+facings = ["S", "SE", "E", "NE", "N"]
+mirror_west = true
+
+[stand]
+row = 0
+frames = 1
+play = "still"
+
+[walk]
+row = 5
+frames = 8
+play = "distance"
+stride = { S = 0.88, SE = 1.55, E = 2.00, NE = 1.55, N = 0.88 }
+
+[jump]
+row = 10
+frames = 15
+play = "once"
+fps = 10
+apex = 11
+air_fps = 10
+ledge_clearance = 12
+side_clearance = 12
+
+[melee]
+row = 15
+frames = 16
+play = "once"
+fps = 20
+strike = 9
+
+[ranged]
+row = 20
+frames = 10
+play = "once"
+fps = 12
+projectile = "quill"
+# The two outer spikes flash first, then the next pair.
+launch = [5, 6]
+from = { S = [[-31, 8, 18], [-26, 3, 22]], SE = [[-11, 15, 20], [-13, 10, 23]], E = [[16, 14, 23], [7, 12, 27]], NE = [[33, 6, 18], [24, 6, 20]], N = [[32, -6, 26], [26, -2, 29]] }
+from_other = { S = [[-37, 6, 17], [-31, 5, 22]], SE = [[-15, 16, 19], [-15, 12, 23]], E = [[15, 17, 23], [8, 14, 27]], NE = [[39, 6, 17], [28, 7, 20]], N = [[37, -6, 26], [30, -1, 29]] }
+
+[special]
+row = 25
+frames = 16
+play = "once"
+fps = 12
+
+[work]
+row = 30
+frames = 14
+play = "loop"
+fps = 12
+
+[death]
+row = 35
+frames = 10
+play = "once"
+fps = 10
+
+[shadow]
+sheet = "kentrosaurus.shadow.png"
+cell = [133, 69]
+point = [51, 23]
+
+[shadow.rows]
+stand = { S = 0, SE = 1, E = 2, NE = 3, N = 4, NW = 5, W = 6, SW = 7 }
+walk = { S = 8, SE = 9, E = 10, NE = 11, N = 12, NW = 13, W = 14, SW = 15 }
+jump = { S = 16, SE = 17, E = 18, NE = 19, N = 20, NW = 21, W = 22, SW = 23 }
+melee = { S = 24, SE = 25, E = 26, NE = 27, N = 28, NW = 29, W = 30, SW = 31 }
+ranged = { S = 32, SE = 33, E = 34, NE = 35, N = 36, NW = 37, W = 38, SW = 39 }
+special = { S = 40, SE = 41, E = 42, NE = 43, N = 44, NW = 45, W = 46, SW = 47 }
+work = { S = 48, SE = 49, E = 50, NE = 51, N = 52, NW = 53, W = 54, SW = 55 }
+death = { S = 56, SE = 57, E = 58, NE = 59, N = 60, NW = 61, W = 62, SW = 63 }

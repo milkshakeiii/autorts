@@ -58,19 +58,19 @@ FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "be
          "treefrog": (None, "treefrog_air", "chime"), "salamander": ("salamander", None, "flame"),
          "robot2": ("robot2", "robot2_air", "pulse"), "robot2_buggy": ("robot2_buggy", None, "pulse"),
          "robot1": ("robot1", None, "pulse"), "robot3": ("robot3", None, "pulse"),
-         "caecilian": ("caecilian", None, "pulse")}
+         "caecilian": ("caecilian", None, "pulse"), "kentrosaurus": ("kentrosaurus", None, "quill")}
 SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3,
         "triceratops": 3, "sauropod": 4, "toad": 1, "axolotl": 1, "bullfrog": 2, "treefrog": 1, "salamander": 2,
-        "robot2": 2, "robot2_buggy": 2, "robot1": 1, "robot3": 3, "caecilian": 2}
+        "robot2": 2, "robot2_buggy": 2, "robot1": 1, "robot3": 3, "caecilian": 2, "kentrosaurus": 2}
 # These sheets and masks are themselves the source art. Never overwrite them from clips.
 SOURCE_SHEETS = {"triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander",
-                 "robot2", "robot2_buggy", "robot1", "robot3", "caecilian"}
+                 "robot2", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus"}
 # Each unit's skin set: its folder in art/.
 SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs",
           "ostrich": "dinosaurs", "pterosaur": "dinosaurs", "triceratops": "dinosaurs", "sauropod": "dinosaurs",
           "toad": "amphibians", "axolotl": "amphibians", "bullfrog": "amphibians", "treefrog": "amphibians",
           "salamander": "amphibians", "caecilian": "amphibians", "robot2": "robots", "robot2_buggy": "robots",
-          "robot1": "robots", "robot3": "robots"}
+          "robot1": "robots", "robot3": "robots", "kentrosaurus": "dinosaurs"}
 TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle2": "The 2x2 beetle, the beetle set's 2x2 ground unit",
          "beetle2_air": "The 2x2 beetle's flying form, the beetle set's 2x2 air unit",
@@ -86,6 +86,7 @@ TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "treefrog_air": "The flying tree frog, a 1x1 amphibian",
          "salamander": "The fire salamander, a 2x2 amphibian",
          "caecilian": "The caecilian, a 2x2 amphibian",
+         "kentrosaurus": "The Kentrosaurus, a 2x2 dinosaur",
          "robot1": "The 1x1 two-wheeler",
          "robot3": "The 3x3 tank",
          "robot2": "The 2x2 walking robot",
@@ -757,7 +758,7 @@ def load(unit: str) -> dict:
                 if s == "jump":
                     apex, air_fps = float(a.get("apex", 0.0)), float(a.get("air_fps", 0.0))
                 if "from" in a and isinstance(a["launch"], list):
-                    # One place per flash for the sauropod, two at once for the pterosaur.
+                    # One place per flash for the sauropod, two for the pterosaur or Kentrosaurus.
                     sign = -1 if facing != src else 1
                     origins = [a[field][SHORT[src]] for field in ("from", "from_other") if field in a]
                     vs = [(k, *((sign * points[n][0], *points[n][1:]) for points in origins))

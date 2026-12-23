@@ -296,7 +296,8 @@ fn highest(fs: &[&Frame], f: impl Fn(&Frame) -> f32) -> f32 {
 ///   extra distance at the bottom keeps a long body clear of the wall.
 /// - East or west: the front foot is at the edge as it takes off (going up, the
 ///   carried distance short of it), and the back foot lands clear of the cliff column
-///   (going down, the carried distance past it).
+///   (going down, the carried distance past it). Side clearance adds space at the low
+///   end and keeps the tail clear while the unit settles.
 /// - Facing north: going down, the front foot stops on the rim's rock, in no crouch or
 ///   walk frame past it, and it lands with its back foot the carried distance past the
 ///   edge, in the shadow. Going up, the front foot reaches the edge, no further, and it
@@ -372,13 +373,20 @@ pub fn plan(
             } else {
                 (jump[0].feet.x0, highest(&lands, |f| f.feet.x1))
             };
+            let space = sprite.side_clearance.map_or(0., f32::from);
             let (tx, lx) = if c.down {
                 // Landing, the tail is toward the cliff; it lands at least far enough out.
-                let out = (d - sgn * back).max(reach(&both(&lands, &walk), -sgn));
+                let mut out = (d - sgn * back).max(reach(&both(&lands, &walk), -sgn)) + space;
+                if sprite.side_clearance.is_some() {
+                    // Even the raised tail tip should finish in front of the wall.
+                    let tail = lands.iter().flat_map(|f| outline(f))
+                        .map(|(dx, _)| -sgn * dx).fold(0., f32::max);
+                    out = out.max(tail + RIM);
+                }
                 (near - front, far + sgn * out)
             } else {
                 // Walking up and crouching, the head is toward the cliff.
-                let back_off = (d + sgn * front).max(reach(&both(&crouch, &walk), sgn));
+                let back_off = (d + sgn * front).max(reach(&both(&crouch, &walk), sgn)) + space;
                 (near - sgn * back_off, far - back)
             };
             ((tx, lateral), (lx - tx, 0.0), (0.0, if c.down { C } else { -C }))
@@ -570,6 +578,41 @@ mod tests {
             let planted = if down { &jump[1..timing.a0] } else { &jump[timing.a1 + 1..] };
             for f in planted.iter().chain(&unit.walk[i]) {
                 assert!(top.1.round() + f.h as f32 - 1.0 - f.ay <= edge + C - crate::shadows::RISE as f32);
+            }
+        }
+    }
+
+    #[test]
+    fn kentrosaurus_clears_both_side_walls_without_moving_the_upper_endpoint() {
+        let set = SpriteSet::shared();
+        let u = set.units.iter().find(|u| u.name == "kentrosaurus").unwrap();
+        for jump in &u.jump {
+            let timing = Timing::with_air(jump, u.air_fps);
+            assert_eq!((timing.a0, timing.a1), (4, 8));
+            assert!((timing.air_len - 0.5).abs() < 0.001);
+        }
+        for face in [Face::East, Face::West] {
+            let sign = if face == Face::East { 1. } else { -1. };
+            let (rim, base) = if sign > 0. { (5. * C, 6. * C) } else { (6. * C, 5. * C) };
+            for down in [false, true] {
+                let c = Crossing { face, down, tile: (5, 5) };
+                let t = Timing::with_air(&u.jump[c.facing()], u.air_fps);
+                let p = plan(&c, 176., u, &t, &|f| set.outline(f));
+                let (high, low) = if down { (p.take, p.land()) } else { (p.land(), p.take) };
+                assert_eq!(sign * (rim - high.0), if down { 17. } else { 19. });
+                // Compare pixel centres with the wall. Mirroring around the anchor pixel
+                // shifts the required ground-point distance by one pixel.
+                let jump = &u.jump[c.facing()];
+                if down {
+                    let tail_gap = jump[t.a1 + 1..].iter().flat_map(|f| set.outline(f))
+                        .map(|(x, _)| sign * (low.0 + x - base)).fold(f32::INFINITY, f32::min);
+                    assert_eq!(tail_gap, 3.);
+                } else {
+                    let gap = jump[1..t.a0].iter().chain(&u.walk[c.facing()])
+                        .flat_map(|f| set.outline(f)).filter(|&(_, h)| h < C)
+                        .map(|(x, h)| sign * (low.0 + x - base) + h.max(0.)).fold(f32::INFINITY, f32::min);
+                    assert_eq!(gap, CLEAR + 12.);
+                }
             }
         }
     }

@@ -79,6 +79,21 @@ pub(crate) struct ContactLine {
     pub points: Vec<(f32, f32)>,
 }
 
+/// Source rates for ground actions. Matches time attacks from the simulation's swings.
+#[derive(Clone, Copy, Debug)]
+pub struct GroundFps {
+    pub melee: u32,
+    pub ranged: u32,
+    pub special: u32,
+    pub work: u32,
+}
+
+impl Default for GroundFps {
+    fn default() -> Self {
+        Self { melee: 10, ranged: 10, special: 10, work: 10 }
+    }
+}
+
 /// One unit's frames, per facing.
 #[derive(Debug, Default)]
 pub struct UnitSprites {
@@ -96,6 +111,9 @@ pub struct UnitSprites {
     pub air_fps: f32,
     /// Clear the south rim with the whole body and add this many pixels at the base.
     pub ledge_clearance: Option<u8>,
+    /// Extra room at the bottom of east and west cliffs, also keeping the landing tail clear.
+    pub side_clearance: Option<u8>,
+    pub ground_fps: GroundFps,
     pub stand: [Frame; 8],
     pub walk: [Vec<Frame>; 8],
     pub jump: [Vec<Frame>; 8],
@@ -148,6 +166,10 @@ pub struct UnitSprites {
 }
 
 impl UnitSprites {
+    pub fn work_frame(&self, ticks: u64) -> usize {
+        (ticks * u64::from(self.ground_fps.work) / u64::from(TICKS_PER_SECOND)) as usize
+    }
+
     pub fn flies(&self) -> bool {
         self.fly_speed > 0.0
     }
@@ -390,10 +412,22 @@ impl SpriteSet {
                     units[u].apex = num(2)?;
                     units[u].air_fps = num(3)?;
                 }
-                "ledge" if p.len() == 3 => {
+                "ground_fps" if p.len() == 6 => {
+                    let u = find(&mut units, p[1])?;
+                    let rate = |i: usize| p[i].parse::<u32>().ok().filter(|&n| n > 0)
+                        .ok_or_else(|| bad("invalid ground frame rate"));
+                    units[u].ground_fps = GroundFps {
+                        melee: rate(2)?, ranged: rate(3)?, special: rate(4)?, work: rate(5)?,
+                    };
+                }
+                "ledge" | "side_clearance" if p.len() == 3 => {
                     let u = find(&mut units, p[1])?;
                     let px = p[2].parse().map_err(|_| bad("invalid ledge clearance"))?;
-                    if units[u].ledge_clearance.replace(px).is_some() {
+                    let field = match p[0] {
+                        "ledge" => &mut units[u].ledge_clearance,
+                        _ => &mut units[u].side_clearance,
+                    };
+                    if field.replace(px).is_some() {
                         return Err(bad("duplicate ledge clearance"));
                     }
                 }
@@ -811,13 +845,37 @@ mod tests {
     }
 
     #[test]
+    fn kentrosaurus_has_a_cast_for_every_pose_and_two_pairs_of_lit_quill_tips() {
+        let set = SpriteSet::shared();
+        let u = set.units.iter().find(|u| u.name == "kentrosaurus").unwrap();
+        assert_eq!((u.shot.len(), u.hit.len(), u.straight), (16, 4, Some((20., 1, 12.))));
+        assert_eq!(u.work_frame(24), 12);
+        for d in 0..8 {
+            let clips = [&u.walk, &u.jump, &u.melee, &u.attack, &u.special, &u.work, &u.death];
+            assert_eq!(clips.map(|clip| clip[d].len()), [8, 15, 16, 10, 16, 14, 10]);
+            for f in std::iter::once(&u.stand[d]).chain(clips.into_iter().flat_map(|clip| &clip[d])) {
+                assert!(set.casts.contains_key(&(f.x, f.y)));
+            }
+            assert_eq!(u.places[d].iter().map(|p| p.frame).collect::<Vec<_>>(), [5, 5, 6, 6]);
+            for p in &u.places[d] {
+                let f = &u.attack[d][p.frame];
+                let x = (f.ax + p.dx).round() as usize;
+                let y = (f.ay + p.dy - p.lift).round() as usize;
+                assert!(x < f.w && y < f.h);
+                let i = set.pixel(f, x, y);
+                assert!(i >= FIRST_INDEX as u8 && set.colors[i as usize][0] > 200);
+            }
+        }
+    }
+
+    #[test]
     fn test_units_load_with_every_facing() {
         let s = SpriteSet::test_units();
         let names: Vec<&str> = s.units.iter().map(|u| u.name.as_str()).collect();
         assert_eq!(names, [
             "scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops",
             "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander",
-            "robot2", "robot2_buggy", "robot1", "robot3", "caecilian",
+            "robot2", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus",
         ]);
         for u in s.units.iter().filter(|u| u.walks()) {
             for (fi, facing) in FACINGS.iter().enumerate() {
@@ -848,7 +906,7 @@ mod tests {
         for (unit, air) in [
             ("megabeast", false), ("beetle2", false), ("beetle2", true), ("beetle1", false), ("beetle1", true),
             ("toad", false), ("axolotl", false), ("bullfrog", false), ("treefrog", true), ("salamander", false),
-            ("caecilian", false),
+            ("caecilian", false), ("kentrosaurus", false),
             ("robot2", false), ("robot2", true), ("robot2_buggy", false), ("robot1", false), ("robot3", false),
         ] {
             let f = s.icon(unit, air).unwrap_or_else(|| panic!("{unit} {air}"));

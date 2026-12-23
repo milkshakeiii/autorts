@@ -115,8 +115,10 @@ const YOUNG: usize = 40;
 /// How much of what's in the bank, of each of matter and energy, is counted as for the army.
 const BANK_COUNTS: u64 = 1000;
 /// The least there'll be to spend on it over three minutes. (Early on what comes in is little,
-/// but a match's armies come to this much before long.)
-const LEAST_SPENT: f64 = 3000.0;
+/// but it soon gets to be more. With 3,000 the first units a side was after were as like as not
+/// its dearest, with three buildings to come before them. With this it won 51.8 +-1.8% of 224
+/// matches against that: no worse, and it looks more sensible. 2026-12-23.)
+const LEAST_SPENT: f64 = 1000.0;
 /// How soon what's in the bank ought to be spent, in choosing what to make next.
 const SOON_SECONDS: u32 = 45;
 /// The least the enemy's army is taken to be, or to become.
@@ -611,12 +613,11 @@ impl Builder {
         if level >= 4 && self.composer.is_some() {
             let mut composer = crate::planner::Composer::with(g, self.player, true);
             composer.even = true;
-            if level >= 5 && self.alt {
+            if level >= 5 {
                 // (Healers and casters are chosen with the rest, by what they do for it.)
                 composer.try_mixes(g);
                 self.plan.support.clear();
             }
-            composer.patient = level >= 5;
             self.composer = Some(composer);
         }
     }
@@ -1492,9 +1493,7 @@ impl Builder {
         // (From level 1 there's an exception: when nothing that can be made
         // already is even half as good against the enemy's army as what the new
         // buildings would bring, the buildings can't wait.)
-        // (Bot v5 counts what's going up as good as there. Bot v4, with its first building for
-        // the army half done, had nothing it could make, so the next one couldn't wait either.)
-        let (ready, best) = composer.ready_and_best(if self.level >= 5 { &built } else { &finished });
+        let (ready, best) = composer.ready_and_best(&finished);
         // (Not from level 2 when hard pressed and there's something to make.)
         let hard = self.pressed && ready > 0.0;
         let urgent = self.level >= 1 && ready * 2.0 < best && !hard;
@@ -1598,8 +1597,7 @@ impl Builder {
         if tries && self.only.is_none() && shares.iter().any(|s| self.makeable(g, s.0)) {
             shares.retain(|s| self.makeable(g, s.0));
         }
-        // (A person may have handed over nothing but the place that makes the healers.)
-        if shares.is_empty() && (self.only.is_none() || self.plan.support.is_empty()) {
+        if shares.is_empty() {
             return;
         }
         let total_share: u32 = shares.iter().map(|s| s.1).sum();
@@ -1619,15 +1617,13 @@ impl Builder {
                 // Counts by supply, so a Zergling (half a supply) and a Hydralisk compare fairly.
                 let have: Vec<u32> = shares.iter().map(|(k, _)| self.supply_of(g, *k)).collect();
                 let total: u32 = have.iter().sum::<u32>().max(1);
-                // (Among a person's are those of kinds that aren't made here.)
-                let of_army = if self.only.is_some() { self.all_fighters(g) } else { total };
                 let pl = g.player(p);
                 let room = pl.supply_cap2.saturating_sub(pl.supply_used2 + self.supply_queued(g));
                 // Support first, when the army has outgrown it.
                 let mut made = false;
                 for &(sk, per) in &self.plan.support {
                     let n = (g.count_units(p, sk) + self.making(g, sk)) as u32;
-                    if (n + 1) * per * 2 <= of_army && g.units[sk].supply2 <= room && g.check_train(b, sk).is_ok() && self.afford(g, g.units[sk].cost) {
+                    if (n + 1) * per * 2 <= total && g.units[sk].supply2 <= room && g.check_train(b, sk).is_ok() && self.afford(g, g.units[sk].cost) {
                         made = g.queue_train(b, sk, None).is_ok();
                         break;
                     }
@@ -1667,6 +1663,9 @@ impl Builder {
                 // Take the first that can be paid for. One that's short of matter is
                 // waited for, so cheap units don't starve dear ones; one that's short
                 // only of energy is passed over.
+                // (Tried and left out, 2026-12-23: holding back what the unit furthest below its
+                // share costs, over all the places that are free, while it waits for matter in
+                // one of them. 51.5 +-1.3% of 336 matches, with no more rares made.)
                 let mut pick = None;
                 for (_, k) in order {
                     let cost = g.units[k].cost;
@@ -1705,13 +1704,15 @@ impl Builder {
                         let with = Cost { matter: c.matter + reserve.matter, energy: if c.energy > 0 { c.energy + reserve.energy } else { 0 } };
                         g.units[k].supply2 <= room && g.check_train(b, k).is_ok() && self.afford(g, with)
                     };
-                    let fighter = |k: usize| g.units[k].gather.is_empty() && g.units[k].supply_provided2 == 0 && !self.plan.support.iter().any(|s| s.0 == k);
+                    // (What can't fight by itself is never made beyond its share: a chapel
+                    // alone went on to 18 healers for 30 soldiers, where 4 was its share.)
+                    let fighter = |k: usize| (!tries || crate::intel::fights(g, k)) && g.units[k].gather.is_empty() && g.units[k].supply_provided2 == 0 && !self.plan.support.iter().any(|s| s.0 == k);
                     pick = ranked.iter().filter(|(k, eff)| *eff * 4.0 >= best && fighter(*k) && spare(*k)).map(|r| r.0).next();
                     if pick.is_none() && ranked.is_empty() {
-                        pick = shares.iter().map(|s| s.0).find(|k| spare(*k));
+                        pick = shares.iter().map(|s| s.0).find(|k| (!tries || fighter(*k)) && spare(*k));
                     }
                     if pick.is_none() && self.only.is_some() {
-                        pick = self.unranked_here(g, b).into_iter().find(|k| spare(*k));
+                        pick = self.unranked_here(g, b).into_iter().find(|k| fighter(*k) && spare(*k));
                     }
                     if pick.is_some() {
                         // And more places to make it, if money keeps piling up.

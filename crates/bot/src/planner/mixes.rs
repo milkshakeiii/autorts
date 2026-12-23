@@ -1,4 +1,4 @@
-//! Choosing an army by trying mixes of its units, all through a match (bot v5x, 2026-12-22).
+//! Choosing an army by trying mixes of its units, all through a match (from bot v5, 2026-12-23).
 //!
 //! About once a second a practice fight is tried on a helper thread: some mix of this side's
 //! units against the enemy's army as it's known, for the same money. Every unit's in it the same
@@ -21,19 +21,25 @@
 //!   there is, which says what's put up, and the best to make next with what's up, which has to
 //!   make do with the places there are.
 //!
-//! What it's worth, in practice fights at equal cost (share killed less share lost; 100
-//! situations, armies of 2,400): +0.48 for 60 trials, where one kind at a time gets +0.23, a long
-//! search of 500 fights +0.53, and this one +0.43 for 30 and +0.50 for 300. In matches against
-//! bot v5 it won 56.0% +-1.6 of 448 on the cards. Much less of it reaches the field than is
-//! chosen: a side's plan was worth +0.15 to +0.23 against the army the enemy had by then, and its
-//! army about nothing (`tools armylab follow`), since the enemy's army moves on, and the places
-//! and the money for the plan aren't there.
+//! What it's worth, in practice fights at equal cost (share killed less share lost; `tools
+//! armylab` on 80 situations nothing was tuned on, armies of 1,200 to 4,800): +0.45 after 40
+//! trials, where the best there is is +0.52, the best single unit +0.31, and choosing by how one
+//! unit at a time does, as bot v4 does, +0.18. A match has had 40 trials after half a minute. In
+//! matches on the cards it won 59.8 +-2.5% of 224 against bot v5 with bot v4's way of choosing.
+//! With one unit, healer or pair made far too strong it finds it (`tools armylab blind`), and
+//! makes two to four times as much of it, but no more of those matches were won for that.
+//! Less of it reaches the field than is chosen: a side's plan was worth +0.15 to +0.2 against the
+//! army the enemy had by then, and its army little more than nothing (`tools armylab follow`),
+//! since the enemy's army moves on, and the places and the money for the plan aren't there.
 //!
-//! **Tried and left out:** trying what to add to the army there is, and not an army from nothing.
-//! It's the question that's really asked, but the answers were worse even for that: with what was
-//! older than two minutes, armies were worth +0.29 that way and +0.35 this way (48 sides). An
-//! army is made anew every two minutes, and the old one's part in every trial hid what the new
-//! one did.
+//! **Tried and left out:**
+//!
+//! - Trying what to add to the army there is, and not an army from nothing. It's the question
+//!   that's really asked, but the answers were worse even for that: with what was older than two
+//!   minutes, armies were worth +0.29 that way and +0.35 this way (48 sides). An army is made anew
+//!   every two minutes, and the old one's part in every trial hid what the new one did.
+//! - Judging what to make next as it would come out of the places that are up (what they couldn't
+//!   make of one unit, made of the rest). It kept to its plan better and won 46.9 +-1.6% of 224.
 
 use autorts_sim::game::Game;
 use autorts_sim::rng::Rng;
@@ -172,6 +178,17 @@ const BY_UNIT: f64 = 0.11;
 const BY_PAIR: f64 = 0.27;
 const BY_WHOLE: f64 = 0.35;
 const WHOLE_WITHIN: f64 = 4.4;
+/// And by the units there are only a few of in both, for what a few do as well as many (one
+/// aura's enough): most of it at a twentieth. For one that can't attack that's all there is to it,
+/// so it's far more, and what as much of it does as there is counts besides. (Without these a
+/// tenth of the army that made the rest twice as strong was taken for a lucky fight. With them,
+/// and a tenth of such a unit among what's tried, an aura on a body that can't attack came to
+/// 0.06 less than the best there is and not 0.19, a healer to 0.10 and not 0.15, two that are
+/// only strong together to 0.16 and not 0.18, and what's as the cards have it to 0.066 and not
+/// 0.078: 40 trials for each choice, 2026-12-23.)
+const BY_FEW: f64 = 0.02;
+const BY_HELP: f64 = 0.7;
+const MOST_AT: f64 = 0.05;
 /// How far one fight is off by chance, squared.
 const CHANCE: f64 = 0.021;
 /// What an enemy's army half as big again takes off what a mix is worth; and how much bigger it
@@ -205,9 +222,7 @@ const CLEARER: f64 = 0.03;
 
 /// One trial, and what came of it.
 struct Tried {
-    /// The share of each of the units to choose from, and the roots of those.
-    shares: Vec<f64>,
-    roots: Vec<f64>,
+    mix: Shares,
     /// Which of the enemy's armies it was against (`Search::foes`), at which size.
     foe: usize,
     size: usize,
@@ -216,6 +231,25 @@ struct Tried {
     worth: f64,
     /// How far that may be off, squared.
     off: f64,
+}
+
+/// The share of each of the units to choose from, and what goes by those in how much alike two
+/// mixes are: their roots, and how much there is of what a few of each do.
+struct Shares {
+    of: Vec<f64>,
+    roots: Vec<f64>,
+    few: Vec<f64>,
+}
+
+impl Shares {
+    /// `fights` says which of the units can fight by themselves.
+    fn new(of: &[f64], fights: &[bool]) -> Shares {
+        // (Less of it again as there are fewer of the rest.)
+        let few = |s: f64| s / (s + MOST_AT) * (1.0 - s);
+        let mut by_few: Vec<f64> = of.iter().zip(fights).map(|(&s, &f)| if f { BY_FEW } else { BY_HELP }.sqrt() * few(s)).collect();
+        by_few.extend(of.iter().zip(fights).filter(|f| !*f.1).map(|(&s, _)| BY_HELP.sqrt() * s * (1.0 - s)));
+        Shares { of: of.to_vec(), roots: of.iter().map(|s| s.sqrt()).collect(), few: by_few }
+    }
 }
 
 /// An army of the enemy's that mixes were tried against.
@@ -237,16 +271,17 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
-/// How much two mixes go together, from their shares and the roots of those.
-fn alike(a: &[f64], ra: &[f64], b: &[f64], rb: &[f64]) -> f64 {
-    let same = dot(a, b);
-    let apart = (2.0 - 2.0 * dot(ra, rb)).max(0.0);
-    BY_UNIT * same + BY_PAIR * same * same + BY_WHOLE / (1.0 + apart / WHOLE_WITHIN)
+/// How much two mixes go together.
+fn alike(a: &Shares, b: &Shares) -> f64 {
+    let same = dot(&a.of, &b.of);
+    let apart = (2.0 - 2.0 * dot(&a.roots, &b.roots)).max(0.0);
+    BY_UNIT * same + BY_PAIR * same * same + BY_WHOLE / (1.0 + apart / WHOLE_WITHIN) + dot(&a.few, &b.few)
 }
 
 /// What the trials so far say of any mix against the enemy's army as it's now known: the nearer
 /// a trial was to it, in what was tried and against what, the more it counts.
 struct Guess<'a> {
+    fights: &'a [bool],
     rows: Vec<&'a Tried>,
     /// How much each says of the enemy's army now.
     now: Vec<f64>,
@@ -257,7 +292,7 @@ struct Guess<'a> {
 }
 
 impl<'a> Guess<'a> {
-    fn new(tried: &'a [Tried], says: impl Fn(&Tried) -> f64, between: impl Fn(&Tried, &Tried) -> f64) -> Guess<'a> {
+    fn new(tried: &'a [Tried], fights: &'a [bool], says: impl Fn(&Tried) -> f64, between: impl Fn(&Tried, &Tried) -> f64) -> Guess<'a> {
         let mut rows: Vec<(f64, usize)> = tried.iter().enumerate().map(|(i, t)| (says(t), i)).collect();
         // (The ones that say the most of the army now, the latest first.)
         rows.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
@@ -270,7 +305,7 @@ impl<'a> Guess<'a> {
         for i in 0..n {
             for j in 0..=i {
                 let (a, b) = (rows[i], rows[j]);
-                let mut s = alike(&a.shares, &a.roots, &b.shares, &b.roots) * between(a, b);
+                let mut s = alike(&a.mix, &b.mix) * between(a, b);
                 if i == j {
                     s += a.off;
                 }
@@ -291,25 +326,25 @@ impl<'a> Guess<'a> {
             }
             adds[i] = s / root[at(i, i)];
         }
-        Guess { rows, now, root, adds }
+        Guess { fights, rows, now, root, adds }
     }
 
     /// What each trial says of a mix, by itself.
-    fn says(&self, shares: &[f64], roots: &[f64]) -> Vec<f64> {
-        self.rows.iter().zip(&self.now).map(|(t, now)| now * alike(shares, roots, &t.shares, &t.roots)).collect()
+    fn says(&self, mix: &Shares) -> Vec<f64> {
+        self.rows.iter().zip(&self.now).map(|(t, now)| now * alike(mix, &t.mix)).collect()
     }
 
     /// What a mix is worth.
     fn mean(&self, shares: &[f64]) -> f64 {
-        dot(&self.says(shares, &roots(shares)), &self.adds)
+        dot(&self.says(&Shares::new(shares, self.fights)), &self.adds)
     }
 
     /// What a mix is worth and how far that may be off, if the one and `hope` times the other
     /// come to more than `least`. (Most don't, and that's seen long before it's worked out how
     /// far off they may be: with every trial it's gone through, that can only get less.)
     fn above(&self, shares: &[f64], hope: f64, least: Option<f64>) -> Option<(f64, f64)> {
-        let roots = roots(shares);
-        let says = self.says(shares, &roots);
+        let mix = Shares::new(shares, self.fights);
+        let says = self.says(&mix);
         let mean = dot(&says, &self.adds);
         let least = least.unwrap_or(f64::NEG_INFINITY);
         // (How far off it may be, squared, to be above it.)
@@ -317,7 +352,7 @@ impl<'a> Guess<'a> {
         if hope <= 0.0 && mean <= least {
             return None;
         }
-        let mut off = alike(shares, &roots, shares, &roots);
+        let mut off = alike(&mix, &mix);
         let mut part: Vec<f64> = Vec::with_capacity(says.len());
         let mut start = 0;
         for (i, s) in says.iter().enumerate() {
@@ -332,10 +367,6 @@ impl<'a> Guess<'a> {
         let off = off.max(0.0).sqrt();
         (mean + hope * off > least).then_some((mean, off))
     }
-}
-
-fn roots(shares: &[f64]) -> Vec<f64> {
-    shares.iter().map(|s| s.sqrt()).collect()
 }
 
 // ---- The search ----
@@ -493,7 +524,7 @@ impl Search {
         // (Against how much of an army of the enemy's the best one has to be tried by now.)
         let step_for = |mean: f64| STEPS.clone().find(|&s| mean - STEP * s as f64 <= CLEARLY_WON).unwrap_or(*STEPS.end());
         let here = step_for(self.worths.1);
-        let guess = Guess::new(&self.tried, |t| near(t.foe, foe) * sized(t.size, size) * stepped(t.step, here), |a, b| near(a.foe, b.foe) * sized(a.size, b.size) * stepped(a.step, b.step));
+        let guess = Guess::new(&self.tried, &self.fights, |t| near(t.foe, foe) * sized(t.size, size) * stepped(t.step, here), |a, b| near(a.foe, b.foe) * sized(a.size, b.size) * stepped(a.step, b.step));
         // Every mix that might be tried or chosen: those near the best there is, every pair, and
         // the likeliest of those that were.
         let all = &w.can;
@@ -548,8 +579,7 @@ impl Search {
             let mine: Mix = self.kinds.iter().zip(&shares).filter(|k| *k.1 > 0.0).map(|(&k, &s)| (k, s)).collect();
             let trial = meeting(g, self.me, &mine, &self.foes[foe].mix, [SIZES[size] / half, SIZES[size] * half], self.looks);
             self.looks += 1;
-            let roots = roots(&shares);
-            self.asked.push((Tried { shares, roots, foe, size, step: here, worth: 0.0, off: 0.0 }, ask("a mix", trial)));
+            self.asked.push((Tried { mix: Shares::new(&shares, &self.fights), foe, size, step: here, worth: 0.0, off: 0.0 }, ask("a mix", trial)));
         }
         // What's past saying anything goes.
         if self.tried.len() > 3 * MOST_TRIED {
@@ -569,13 +599,13 @@ impl Search {
             guess.above(x, -DOUBT, least.map(|l| l - extra)).map(|(mean, off)| mean - DOUBT * off + extra)
         };
         let mut top: Option<(f64, Vec<f64>)> = None;
-        let tried: Vec<Vec<f64>> = self.tried.iter().rev().take(2 * MOST_TRIED).map(|t| t.shares.clone()).filter(|x| self.allowed(w, of, x)).collect();
+        let had = had.filter(|h| self.allowed(w, of, h));
+        let tried: Vec<Vec<f64>> = self.tried.iter().rev().take(2 * MOST_TRIED).map(|t| t.mix.of.clone()).filter(|x| self.allowed(w, of, x)).collect();
         for x in if tried.is_empty() { self.to_try(w, of, had, true) } else { tried } {
             if let Some(v) = sure(&x, top.as_ref().map(|b| b.0)) {
                 top = Some((v, x));
             }
         }
-        let had = had.filter(|h| self.allowed(w, of, h));
         if let Some(had) = had
             && top.as_ref().is_none_or(|t| sure(had, Some(t.0 - CLEARER)).is_some())
         {
@@ -632,12 +662,17 @@ impl Search {
         let mut can: Vec<Vec<f64>> = (0..n).filter(|&i| of[i]).map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect()).collect();
         can.extend(w.others.iter().cloned());
         let from = from.filter(|f| self.allowed(w, of, f));
+        // (Of one that can't attack a tenth is tried too. Of the rest it was no better for it.)
+        let helps = |x: &[f64]| !x.iter().zip(&self.fights).any(|(s, f)| *f && *s > 0.0);
         let mut out: Vec<Vec<f64>> = Vec::new();
         if let Some(from) = from {
             out.push(from.to_vec());
             for one in &can {
                 for share in [0.2, 0.4] {
                     out.push(blend(from, one, share));
+                }
+                if helps(one) {
+                    out.push(blend(from, one, 0.1));
                 }
                 if one.iter().zip(from).any(|(o, f)| *o > 0.0 && *f > 0.0) {
                     // (Without it, with half of it, and with twice as much.)
@@ -649,18 +684,20 @@ impl Search {
         }
         if from.is_none() || elsewhere {
             out.extend(can.iter().cloned());
-            // (A tenth of one too was no better, for carriers of an aura either.)
             for (i, a) in can.iter().enumerate() {
                 for b in &can[i + 1..] {
                     for share in [0.5, 0.25, 0.75] {
                         out.push(blend(a, b, share));
                     }
+                    if helps(a) || helps(b) {
+                        out.push(blend(a, b, if helps(a) { 0.9 } else { 0.1 }));
+                    }
                 }
             }
             // (The mixes that were tried, of more than two.)
             for t in self.tried.iter().rev().take(MOST_TRIED) {
-                if t.shares.iter().filter(|s| **s > 0.0).count() > 2 && !out.contains(&t.shares) {
-                    out.push(t.shares.clone());
+                if t.mix.of.iter().filter(|s| **s > 0.0).count() > 2 && !out.contains(&t.mix.of) {
+                    out.push(t.mix.of.clone());
                 }
             }
         }

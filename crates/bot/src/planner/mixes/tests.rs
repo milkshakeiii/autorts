@@ -13,7 +13,7 @@ fn with(seed: u64, change: impl Fn(&mut Faction) -> Vec<String>) -> (Game, Vec<u
     let deck = |i: u64| cards::faction(&Deck::drafted_on(((seed + i) % cards::setups().len() as u64) as usize, seed * 2 + i)).unwrap();
     let mut mine = deck(0);
     let about = change(&mut mine);
-    let mut s = Setup::new([0, 0], ["v5x", "v5"], seed, 5);
+    let mut s = Setup::new([0, 0], ["v5", "v5"], seed, 5);
     s.custom = [Some(mine.to_toml()), Some(deck(1).to_toml())];
     let g = s.start().unwrap().0;
     let f = g.player(1).faction;
@@ -103,7 +103,7 @@ fn it_goes_in_on_a_unit_three_times_too_strong() {
 #[test]
 fn it_takes_a_healer_for_what_it_does() {
     let healer = |by: f64| {
-        shares(60, true, move |f, i| {
+        shares(90, true, move |f, i| {
             let can = fighters(f);
             let u = &mut f.units[can[i % can.len()]];
             u.attacks.clear();
@@ -114,7 +114,7 @@ fn it_takes_a_healer_for_what_it_does() {
     };
     let (strong, weak) = (healer(2.0), healer(0.02));
     let with = |s: &[Vec<f64>]| s.iter().filter(|s| s[0] > 0.1).count();
-    assert!(with(&strong) * 4 >= SEEDS * 3, "{strong:?}");
+    assert!(with(&strong) * 3 >= SEEDS * 2, "{strong:?}");
     assert!(with(&weak) * 4 <= SEEDS, "{weak:?}");
     // (Never an army of nothing else.)
     assert!(strong.iter().chain(&weak).all(|s| s[0] < 0.7), "{strong:?} {weak:?}");

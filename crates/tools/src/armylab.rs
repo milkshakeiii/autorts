@@ -10,11 +10,11 @@
 //! a mean is worked out over the pairs of decks, since the situations out of one match are
 //! much alike.
 //!
-//! What it said of bot v5's chooser on 2026-12-22, over 100 situations: +0.23 where the best there is
-//! is +0.54, and the best of one kind alone +0.30. How much of each kind it takes is no better than
-//! as much of each; the best mix of the kinds it took is +0.39. A search of 38 fights, two kinds
-//! together among them, gets +0.46. And an answer to the enemy's army as it was a minute ago has
-//! lost a tenth of an army by the time (`stale`).
+//! What it said on 2026-12-23, over 80 situations nothing had been tuned on: bot v5's choice after 40
+//! trials of mixes is +0.45 where the best there is is +0.52, and the best of one kind alone +0.31.
+//! Chosen by how one kind at a time does, as bot v4 does and bot v5 did (`--trials 0`), it's +0.18:
+//! how much of each kind that takes is no better than as much of each. And an answer to the
+//! enemy's army as it was a minute ago has lost a tenth of an army by the time (`stale`).
 //!
 //! A chooser that's asked in another way is put in at `search::chosen`, the one place that asks.
 //!
@@ -36,9 +36,9 @@
 //!                               each at equal cost against the enemy's, and where the loss is.
 //!     tools armylab stale       in the same matches, what the best answer to the enemy's army of a
 //!                               minute or two ago is worth against the one it has by now.
-//!     tools armylab along       bot v5x's chooser run along the same matches, a second at a time, on
+//!     tools armylab along       bot v5's chooser run along the same matches, a second at a time, on
 //!                               what one side knew and had: what its plan is worth all the way, and
-//!                               not only when it's asked afresh. (With `--trials 1`, or it's v5's.)
+//!                               not only when it's asked afresh.
 //!     tools armylab check       the lab's fights beside `fight::Trial`'s, which the bot tries.
 //!
 //!   --sizes 1200,2400,4800  what each army is worth (blind: 2400 alone)
@@ -53,7 +53,8 @@
 //!   --share 1.5     (by itself) one fight, against half as much again: the best armies win so clearly
 //!                   at equal cost that there's little room above them
 //!   --full-mana     everybody's mana is full to begin with
-//!   --trials 60     ask bot v5x's chooser, with so many trials for each choice, and not bot v5's
+//!   --trials 40     how many trials the bot has for each choice. In a match it's had so many after
+//!                   half a minute, and goes on. With 0 it chooses as bot v4 does.
 //!   --layouts 8     how many ways each is drawn up to be judged
 //!   --seed 44 --pairs 24  the matches the situations are out of (follow, stale: seeds 60 to 63, 12
 //!                   pairs of each)
@@ -621,7 +622,7 @@ fn times(a: &Args) -> String {
     }
     let _ = writeln!(o, "by the kind this side was all of, over the sizes: units in the fight, ms");
     let _ = writeln!(o, "  {}", by_kind.iter().map(|(k, v)| format!("{k} {:.0}, {:.0}", mean(&v.iter().map(|x| x.0).collect::<Vec<_>>()), mean(&v.iter().map(|x| x.1).collect::<Vec<_>>()))).collect::<Vec<_>>().join("; "));
-    // Bot v5x's own trials of mixes, at each of its three sizes: the best mix, one unit alone and
+    // Bot v5's own trials of mixes, at each of its three sizes: the best mix, one unit alone and
     // two together; and against more of the enemy's than its money.
     for (name, more) in [("at equal cost", 1.0), ("against half as much again, three times over", 1.5f64.powi(3).sqrt())] {
         for size in autorts_bot::planner::mixes::SIZES {
@@ -637,7 +638,7 @@ fn times(a: &Args) -> String {
             });
             let mut ms: Vec<f64> = results.into_iter().flatten().collect();
             ms.sort_by(f64::total_cmp);
-            let _ = writeln!(o, "bot v5x's trials of mixes at {size}, {name}: {:.1} ms, nine in ten under {:.1}, longest {:.1}", mean(&ms), ms[ms.len() * 9 / 10], ms[ms.len() - 1]);
+            let _ = writeln!(o, "bot v5's trials of mixes at {size}, {name}: {:.1} ms, nine in ten under {:.1}, longest {:.1}", mean(&ms), ms[ms.len() * 9 / 10], ms[ms.len() - 1]);
         }
     }
     let duels = each(a.threads, &all, |n, s| {
@@ -714,7 +715,7 @@ pub fn armylab(args: &[String]) -> ExitCode {
         against: get("--against").map(PathBuf::from),
     };
     std::fs::create_dir_all(&a.dir).expect("a folder for what's kept");
-    search::TRIALS.store(number("--trials", 0.0) as u64, Ordering::Relaxed);
+    search::TRIALS.store(number("--trials", 40.0) as u64, Ordering::Relaxed);
     let out = match command {
         "judge" => judge(&a),
         "blind" => blind(&a),
@@ -728,7 +729,7 @@ pub fn armylab(args: &[String]) -> ExitCode {
         "stale" => matches::stale(&a),
         "along" => matches::along(&a),
         _ => {
-            eprintln!("usage: tools armylab [judge|blind|pairs|grow|efforts|parts|times|follow|stale|along|check] [--sizes 1200,2400,4800] [--n N] [--only A,B] [--list] [--knows seen] [--tech real] [--waves N --share S --rest S] [--full-mana] [--layouts N] [--seed N] [--pairs N] [--bots A,B] [--threads N] [--dir DIR] [--save FILE] [--against FILE] [--log]");
+            eprintln!("usage: tools armylab [judge|blind|pairs|grow|efforts|parts|times|follow|stale|along|check] [--sizes 1200,2400,4800] [--n N] [--only A,B] [--list] [--knows seen] [--tech real] [--waves N --share S --rest S] [--full-mana] [--trials N] [--layouts N] [--seed N] [--pairs N] [--bots A,B] [--threads N] [--dir DIR] [--save FILE] [--against FILE] [--log]");
             return ExitCode::FAILURE;
         }
     };

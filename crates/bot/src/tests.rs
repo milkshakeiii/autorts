@@ -862,8 +862,8 @@ fn helper_threads_change_nothing_but_the_waiting() {
     try_fights_at(4);
     let on_the_spot = predict(&g, 1, &mine, &theirs, 25, true);
     assert_eq!(ask("", Trial::new(&g, 1, &mine, &theirs, 25, true, false)).take(), on_the_spot);
-    // (And bot v5x, which tries mixes for its army all through.)
-    let lines = ["factions=terran,zerg bots=v4,v4 seed=41 minutes=6", "factions=terran,zerg bots=v5x,v5x seed=42 minutes=8"];
+    // (And bot v5, which tries mixes for its army all through.)
+    let lines = ["factions=terran,zerg bots=v4,v4 seed=41 minutes=6", "factions=terran,zerg bots=v5,v5 seed=42 minutes=8"];
     let alone = lines.map(|line| setup(line).play().unwrap());
 
     use_helpers(2);
@@ -2999,7 +2999,6 @@ fn a_match_and_its_image_are_the_same_for_two_minutes() {
         // (And bot v5, whose army, scouts and raids are its own, with a few of them.)
         for team in every_team().iter().step_by(4) {
             setups.push((format!("{} on {map}, bot v5", team.0), itself(team, ["v5", "v5"], map, 1)));
-            setups.push((format!("{} on {map}, bot v5x", team.0), itself(team, ["v5x", "v5x"], map, 1)));
         }
     }
     assert!(setups.len() >= 24);

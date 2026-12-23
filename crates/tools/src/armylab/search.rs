@@ -9,7 +9,7 @@ use autorts_sim::game::Game;
 
 use super::field::{Army, Field, How, Mix};
 
-/// How many trials bot v5x's chooser has for a choice; with none it's bot v5's that's asked.
+/// How many trials bot v5's chooser has for a choice; with none it's bot v4's that's asked.
 pub static TRIALS: AtomicU64 = AtomicU64::new(0);
 
 /// The army a bot would make against this one, as a mix by worth: what `Composer` chooses, with
@@ -28,7 +28,7 @@ pub fn chosen(f: &Field, composer: &mut Composer, known: &[(usize, f64)], size: 
     composer.air_threat = (0..g.units.len()).any(|u| g.units[u].faction == theirs && g.world.kinds[u].flies() && fights(g, u));
     let mut mix: Vec<(usize, i64)> = known.iter().map(|&(k, w)| (k, w.round() as i64)).filter(|m| m.1 > 0).collect();
     mix.sort_by_key(|&(k, w)| (std::cmp::Reverse(w), k));
-    // (Bot v5x's goes on for as long as it's let: here, for so many trials from nothing.)
+    // (Bot v5's goes on for as long as it's let: here, for so many trials from nothing.)
     if composer.search.is_some() {
         composer.means = Means { later: 1_000_000, trials: 2, ..Means::default() };
         let mut army = None;
@@ -46,7 +46,7 @@ pub fn chosen(f: &Field, composer: &mut Composer, known: &[(usize, f64)], size: 
     Some(by_worth(f, &army?.army, &plan4(g, g.player(f.me).faction).support))
 }
 
-/// A composer as bot v5's build layer has it.
+/// A composer as the build layer has it: bot v5's, or with no trials bot v4's.
 pub fn composer(f: &Field) -> Composer {
     let mut c = Composer::with(&f.g, f.me, true);
     c.even = true;

@@ -694,15 +694,11 @@ pub struct Composer {
     /// The units to choose among, where it isn't every one: what the buildings a person has
     /// handed over can make now.
     pub among: Option<BTreeSet<usize>>,
-    /// Whether each trial has a whole second to be run in, with the next one asked about on the
-    /// next call all the same (bot v5's have): on the next call, half a second on, one as big
-    /// as an army wasn't always ready on a busy machine (2026-12-22).
-    pub patient: bool,
-    /// The trials asked about and not yet answered for, and the tick each answer's taken on.
-    asked: BTreeMap<(usize, usize), (u64, Answer<u32>)>,
-    asked_mix: BTreeMap<MixTrial, (u64, Answer<u32>)>,
-    /// The army's chosen by trying mixes of the units (see `mixes`), and what that goes by
-    /// besides what `compose` is told.
+    /// The trials asked about and not yet answered for.
+    asked: BTreeMap<(usize, usize), Answer<u32>>,
+    asked_mix: BTreeMap<MixTrial, Answer<u32>>,
+    /// From bot v5 the army's chosen by trying mixes of the units instead (see `mixes`): the
+    /// search, and what it goes by besides what `compose` is told.
     pub search: Option<mixes::Search>,
     pub means: Means,
 }
@@ -746,7 +742,7 @@ impl Composer {
         let faction = g.player(me).faction;
         let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
         let f = Facts { g, faction, owned, forms };
-        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), asks_ahead: false, among: None, patient: false, asked: BTreeMap::new(), asked_mix: BTreeMap::new(), enemy_worth: 0, by_supply: 0, even: false, air_threat: true, pending: false, search: None, means: Means::default() }
+        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), asks_ahead: false, among: None, asked: BTreeMap::new(), asked_mix: BTreeMap::new(), enemy_worth: 0, by_supply: 0, even: false, air_threat: true, pending: false, search: None, means: Means::default() }
     }
 
     /// Has the army chosen by trying mixes, helpers among them, from now on.
@@ -756,6 +752,19 @@ impl Composer {
         let f = Facts { g, faction, owned, forms: true };
         self.candidates = f.units().filter_map(|k| f.candidate(k).or_else(|| f.helper(k))).collect();
         self.search = Some(mixes::Search::new(g, self.me, self.candidates.iter().map(|c| c.kind).collect()));
+    }
+
+    /// A mix of the candidates by supply, which is how the army's trained.
+    fn by_supply(&self, g: &Game, mix: &[f64]) -> Vec<(usize, u32)> {
+        let supply = |i: usize| mix[i] * g.units[self.candidates[i].kind].supply2.max(1) as f64 / worth(g, self.candidates[i].kind).max(1) as f64;
+        let sum: f64 = (0..mix.len()).map(supply).sum();
+        (0..mix.len()).filter(|&i| mix[i] > 0.01).map(|i| (self.candidates[i].kind, ((supply(i) / sum * 100.0).round() as u32).max(1))).collect()
+    }
+
+    /// The best army there is, whatever there are the places to make it in: unit kinds and
+    /// their shares of the supply. (Nothing, where the army isn't chosen by trying mixes.)
+    pub fn best_army(&self, g: &Game) -> Option<Vec<(usize, u32)>> {
+        Some(self.by_supply(g, self.search.as_ref()?.best.as_ref()?))
     }
 
     /// `compose` by trying mixes: one round of the search, which is asked every half second. It
@@ -827,10 +836,7 @@ impl Composer {
         });
         self.search = Some(search);
         let chosen = chosen??;
-        // By supply, which is how the army's trained.
-        let supply = |i: usize| chosen[i] * g.units[self.candidates[i].kind].supply2.max(1) as f64 / worth(g, self.candidates[i].kind).max(1) as f64;
-        let sum: f64 = (0..n).map(supply).sum();
-        let army: Vec<(usize, u32)> = (0..n).filter(|&i| has(chosen[i])).map(|i| (self.candidates[i].kind, ((supply(i) / sum * 100.0).round() as u32).max(1))).collect();
+        let army = self.by_supply(g, &chosen);
         let missing = |i: usize| -> u32 { wanted.missing[i].iter().map(|&b| total(g.building_kinds[b].cost)).sum() };
         let mut order: Vec<usize> = (0..n).filter(|&i| has(chosen[i])).collect();
         order.sort_by_key(|&i| (missing(i), i));
@@ -879,15 +885,8 @@ impl Composer {
         };
         self.pending = false;
         let mut effs: Vec<f64> = Vec::new();
-        let tick = g.world.tick;
-        let due = if self.patient { tick + autorts_sim::world::TICKS_PER_SECOND as u64 } else { tick };
-        let out = |k: usize, among: &Option<BTreeSet<usize>>| among.as_ref().is_some_and(|a| !a.contains(&k));
         for c in &self.candidates {
             let mut eff = 0.0;
-            if out(c.kind, &self.among) {
-                effs.push(0.0);
-                continue;
-            }
             for &(theirs, w) in &main {
                 let me = self.me;
                 let key = (c.kind, theirs);
@@ -895,14 +894,10 @@ impl Composer {
                     if self.asks_ahead {
                         // Asked about on an earlier call: here's the answer.
                         // Otherwise it's asked about now, if nothing else was.
-                        if self.asked.get(&key).is_some_and(|a| tick < a.0) {
-                            self.pending = true;
-                            continue;
-                        }
-                        let Some((_, answer)) = self.asked.remove(&key) else {
+                        let Some(answer) = self.asked.remove(&key) else {
                             if work > 0 {
                                 work -= 1;
-                                self.asked.insert(key, (due, ask_for("kind by kind", 0, efficiency_work(g, me, c.kind, theirs, self.even))));
+                                self.asked.insert(key, ask_for("kind by kind", 0, efficiency_work(g, me, c.kind, theirs, self.even)));
                             }
                             self.pending = true;
                             continue;
@@ -938,9 +933,6 @@ impl Composer {
             let mut ready_tried = 0;
             for (rank, &i) in order.iter().enumerate() {
                 let c = &self.candidates[i];
-                if out(c.kind, &self.among) {
-                    continue;
-                }
                 let is_ready = c.tech.iter().all(|b| finished.contains(b));
                 // (The likeliest five, and the likeliest two that can be made already.)
                 let try_ready = is_ready && ready_tried < 2;
@@ -959,15 +951,11 @@ impl Composer {
                     let key = (c.kind, mix.clone(), budget, by_supply);
                     if !self.tried_mix.contains_key(&key) {
                         if self.asks_ahead {
-                            if self.asked_mix.get(&key).is_some_and(|a| tick < a.0) {
-                                self.pending = true;
-                                continue;
-                            }
-                            let Some((_, answer)) = self.asked_mix.remove(&key) else {
+                            let Some(answer) = self.asked_mix.remove(&key) else {
                                 if work > 0 {
                                     work -= 1;
                                     let trial = mix_trial(g, me, c.kind, &mix, budget, by_supply);
-                                    self.asked_mix.insert(key, (due, ask_for("mix", trial.as_ref().map_or(0, Trial::units), move || trial.map_or(0, |trial| mix_score(trial.run())))));
+                                    self.asked_mix.insert(key, ask_for("mix", trial.as_ref().map_or(0, Trial::units), move || trial.map_or(0, |trial| mix_score(trial.run()))));
                                 }
                                 self.pending = true;
                                 continue;
@@ -994,9 +982,6 @@ impl Composer {
         }
         for (i, c) in self.candidates.iter().enumerate() {
             let eff = effs[i];
-            if out(c.kind, &self.among) {
-                continue;
-            }
             self.ranked.push((c.kind, eff));
             // Marked down for what would have to be built first.
             let missing: u32 = c.tech.iter().filter(|b| !built.contains(b)).map(|&b| total(g.building_kinds[b].cost)).sum();
@@ -1032,7 +1017,7 @@ impl Composer {
         // Something that can shoot up, in case: a sixth of the army, from what can
         // be made already.
         if self.air_threat && !chosen.iter().any(|c| self.candidates[c.1].hits_air) {
-            let up = self.candidates.iter().filter(|c| c.hits_air && !out(c.kind, &self.among) && c.tech.iter().all(|b| finished.contains(b))).max_by(|a, b| a.score.total_cmp(&b.score).then(b.kind.cmp(&a.kind)));
+            let up = self.candidates.iter().filter(|c| c.hits_air && c.tech.iter().all(|b| finished.contains(b))).max_by(|a, b| a.score.total_cmp(&b.score).then(b.kind.cmp(&a.kind)));
             if let Some(c) = up {
                 let shares: u32 = army.iter().map(|a| a.1).sum();
                 army.push((c.kind, (shares / 5).max(1)));
@@ -1091,6 +1076,10 @@ impl Composer {
 
     /// How well the best unit does that could be made with these buildings
     /// finished, and the best of all, against the enemy's army as last seen.
+    /// (By trying mixes it's 1 for the best army there could be with what's up or
+    /// going up, and as many times that for the best of all. Bot v4, with its first
+    /// building for the army half done, had nothing it could make, so the next one
+    /// couldn't wait either.)
     pub fn ready_and_best(&self, finished: &BTreeSet<usize>) -> (f64, f64) {
         if let Some(s) = &self.search {
             return s.times_better().map_or((0.0, 1.0), |t| (1.0, t));

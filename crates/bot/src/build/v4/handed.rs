@@ -7,9 +7,9 @@
 //!   person's to say, so the army is chosen from what the buildings handed over can make as
 //!   things stand, and a lack of supply is only mended where one of them makes a unit that
 //!   gives it.
-//! - **What the person has made by hand counts**: fighters toward the army's shares, the
-//!   research worth having and how many healers there are to be, workers toward how many are
-//!   wanted, a unit that detects as the one that's needed.
+//! - **What the person has made by hand counts**: fighters toward the army's shares and the
+//!   research worth having, workers toward how many are wanted, a unit that detects as the one
+//!   that's needed.
 //! - **Nobody else's work is moved about.** The bot shifts its workers between matter and
 //!   energy as it needs them. A person's stay where they were put: only the ones made here
 //!   are told where to go.
@@ -51,11 +51,9 @@ impl Builder {
         while self.v4.gathered.front().is_some_and(|s| s.0 + 20 * (TICKS_PER_SECOND as u64) < tick) {
             self.v4.gathered.pop_front();
         }
-        // The army, chosen again every ten seconds, and when a building's handed over or
-        // taken back.
-        if changed || self.recompose_due(g) {
-            self.recompose(g, intel);
-        }
+        // (The army's looked at every round, and all there is to choose from may be another
+        // building's.)
+        self.recompose(g, intel);
 
         self.supply4(g, intel);
         self.detector_for_a_person(g, intel);
@@ -186,11 +184,6 @@ impl Builder {
             *army.entry(u.kind).or_default() += g.units[u.kind].supply2;
         }
         army.into_iter().collect()
-    }
-
-    /// The supply of every fighter there is or being made, however it was made.
-    pub(in crate::build) fn all_fighters(&self, g: &Game) -> u32 {
-        (0..g.units.len()).filter(|&u| g.units[u].gather.is_empty() && crate::intel::fights(g, u)).map(|u| g.count_units(self.player, u) as u32 * g.units[u].supply2).sum()
     }
 
     /// One unit that detects, once the enemy's shown something invisible or everything it

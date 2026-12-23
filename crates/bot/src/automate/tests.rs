@@ -29,13 +29,6 @@ fn begun(setup: &str, seed: u64, up: &[&str]) -> (Game, [Bot; 2], Vec<u32>) {
     (g, bots, ids)
 }
 
-/// Has player 1's army chosen as bot v5x chooses it, by trying mixes.
-fn by_trying(g: &Game, bots: &mut [Bot; 2]) {
-    let mut a = super::Automation::new(g, 1, 5, bots[0].turn, true);
-    a.set_asks_ahead(true);
-    bots[0].automation = Some(a);
-}
-
 fn rich(g: &mut Game, matter: u64, energy: u64) {
     g.players[0].matter_milli = matter * 1000;
     g.players[0].energy_milli = energy * 1000;
@@ -66,19 +59,16 @@ fn fighters(g: &Game) -> Vec<(usize, usize)> {
 #[test]
 fn one_building_handed_over_is_kept_busy_and_the_rest_are_left_alone() {
     for (setup, up, which) in [("one_path", &["den", "lair", "sanctum"][..], 1), ("one_path", &["den", "lair", "sanctum"], 2), ("one_path", &["den", "lair", "sanctum"], 3), ("two_paths", &["west_den", "east_den", "east_lair"], 3), ("changers", &["den", "lair"], 1), ("workshops", &["den", "workshop"], 1), ("one_hall", &["den"], 0)] {
-        for (seed, trying) in [(1, false), (2, false), (1, true), (2, true)] {
+        for seed in 1..=2 {
             let (mut g, mut bots, ids) = begun(setup, seed, up);
-            if trying {
-                by_trying(&g, &mut bots);
-            }
             rich(&mut g, 5000, 3000);
             bots[0].automate(&g, &[ids[which]], true);
             let handed = [ids[which]];
             // (A main building makes its first workers before any.)
             play(&mut g, &mut bots, if which == 0 { 200 } else { 100 }, &handed);
             let made: usize = fighters(&g).iter().map(|n| n.1).sum();
-            assert!(made >= 3, "{setup} {seed}, trying {trying}, building {which}: {made} fighters made: {}", bots[0].plan_says(&g));
-            assert!(g.building(ids[which]).unwrap().active.len() == 1, "{setup} {seed}, trying {trying}, building {which} stands idle: {}", bots[0].plan_says(&g));
+            assert!(made >= 3, "{setup} {seed}, building {which}: {made} fighters made: {}", bots[0].plan_says(&g));
+            assert!(g.building(ids[which]).unwrap().active.len() == 1, "{setup} {seed}, building {which} stands idle: {}", bots[0].plan_says(&g));
         }
     }
 }
@@ -88,11 +78,8 @@ fn one_building_handed_over_is_kept_busy_and_the_rest_are_left_alone() {
 /// idle beside 5,000 matter, 2026-12-22.) Taken back, it stops, and the other goes on.
 #[test]
 fn a_building_handed_over_later_is_kept_busy_and_stops_when_its_taken_back() {
-    for (setup, seed, trying) in [false, true].into_iter().flat_map(|t| [("one_path", 2, t), ("workshops", 2, t), ("changers", 1, t)]) {
+    for (setup, seed) in [("one_path", 2), ("workshops", 2), ("changers", 1)] {
         let (mut g, mut bots, ids) = begun(setup, seed, &["den", "lair"]);
-        if trying {
-            by_trying(&g, &mut bots);
-        }
         rich(&mut g, 9000, 5000);
         bots[0].automate(&g, &ids[1..2], true);
         play(&mut g, &mut bots, 20, &ids[1..2]);
@@ -101,7 +88,7 @@ fn a_building_handed_over_later_is_kept_busy_and_stops_when_its_taken_back() {
         assert!(bots[0].intel.roster().next().is_none(), "nothing's been seen");
         for _ in 0..4 {
             play(&mut g, &mut bots, 15, &ids[1..]);
-            assert!(!g.building(ids[2]).unwrap().active.is_empty(), "{setup} {seed}, trying {trying}, the second stands idle: {}", bots[0].plan_says(&g));
+            assert!(!g.building(ids[2]).unwrap().active.is_empty(), "{setup} {seed}, the second stands idle: {}", bots[0].plan_says(&g));
         }
         bots[0].automate(&g, &ids[2..], false);
         // (What it's begun, it finishes.)
@@ -109,7 +96,7 @@ fn a_building_handed_over_later_is_kept_busy_and_stops_when_its_taken_back() {
             step(&mut g, &mut bots);
         }
         play(&mut g, &mut bots, 30, &ids[1..2]);
-        assert!(!g.building(ids[1]).unwrap().active.is_empty(), "{setup} {seed}, trying {trying}, the first stopped too");
+        assert!(!g.building(ids[1]).unwrap().active.is_empty(), "{setup} {seed}, the first stopped too");
     }
 }
 
@@ -117,12 +104,6 @@ fn a_building_handed_over_later_is_kept_busy_and_stops_when_its_taken_back() {
 /// is, and none without one.
 #[test]
 fn a_chapel_by_itself_makes_healers_for_the_army_there_is() {
-    // (Chosen by a fixed rule, and by what trials say of them: that has no number to come to.)
-    a_chapel_by_itself(false, 1..=4);
-    a_chapel_by_itself(true, 1..=30);
-}
-
-fn a_chapel_by_itself(trying: bool, healers: std::ops::RangeInclusive<usize>) {
     let mut m = Setup::new([0, 0], ["tactics5", "tactics5"], 1, 30);
     m.custom[0] = Some(std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/teams/legion.toml")).unwrap());
     let (mut g, mut bots) = m.start().unwrap();
@@ -137,9 +118,6 @@ fn a_chapel_by_itself(trying: bool, healers: std::ops::RangeInclusive<usize>) {
     }
     let chapel = [*ids.last().unwrap()];
     rich(&mut g, 3000, 3000);
-    if trying {
-        by_trying(&g, &mut bots);
-    }
     bots[0].automate(&g, &chapel, true);
     play(&mut g, &mut bots, 40, &chapel);
     let (healer, soldier) = (g.unit_kind_index(faction, "cleric").unwrap(), g.unit_kind_index(faction, "swordsman").unwrap());
@@ -149,7 +127,10 @@ fn a_chapel_by_itself(trying: bool, healers: std::ops::RangeInclusive<usize>) {
         g.spawn_unit(1, soldier, Pos::new(c.x + (i % 6) * TILE, c.y + (3 + i / 6) * TILE));
     }
     play(&mut g, &mut bots, 90, &chapel);
-    assert!(healers.contains(&g.count_units(1, healer)), "trying {trying}: {} healers for thirty", g.count_units(1, healer));
+    // (How many is for the trials to say. In practice fights at every share the best for thirty
+    // was twelve, and with eighteen, as many as it could make by then, they did no better than
+    // with none.)
+    assert!((1..=12).contains(&g.count_units(1, healer)), "{} healers for thirty", g.count_units(1, healer));
 }
 
 /// The main building alone, with nothing but workers to make: it makes them, up to what the
@@ -269,12 +250,11 @@ fn a_persons_side_plays_the_same_from_both_ends() {
             scope.spawn(move || {
                 let map = ["two-fronts", "causeways"][at % 2];
                 let deck = cards::faction(&Deck::drafted_on(at, 7)).unwrap().to_toml();
-                let who = ["person5", "person5x"][at / 2 % 2];
-                let mut m = Setup::new([0, 0], [who, who], 1, 30);
+                let mut m = Setup::new([0, 0], ["person5", "person5"], 1, 30);
                 m.custom = [Some(deck.clone()), Some(deck)];
                 m.map = MapChoice::Named(map.to_string());
                 let found = beside_its_image(&m, 180).unwrap();
-                assert!(found.is_none(), "{} on {map}, {who}: {}", cards::setups()[at].id, found.unwrap());
+                assert!(found.is_none(), "{} on {map}: {}", cards::setups()[at].id, found.unwrap());
             });
         }
     });

@@ -282,7 +282,7 @@ fn says(g: &Game, bot: &autorts_bot::Bot, side: &Side, doing: &[f64; 4]) -> Stri
     let mut o = format!("  P{} {}: {}m {}e, supply {}/{}, {workers} workers, killed {} lost {}", p.id, bot.name, p.matter(), p.energy(), p.supply_used2 / 2, p.supply_cap2 / 2, side.workers_lost.len(), p.lost);
     if let Some(t) = &bot.tactics {
         let now: f64 = (doing.iter().sum::<f64>()).max(1.0);
-        let _ = write!(o, "\n     {:?}: last 15 s fighting {:.0}% out {:.0}% moving {:.0}% standing {:.0}%, holds back {}, exposed {}, incoming {}, enemy reckoned {}, last tried {:?}, scouts {} [{}], coming {:?}, raiding {}, at home [{}]", t.mode, 100.0 * doing[0] / now, 100.0 * doing[1] / now, 100.0 * doing[2] / now, 100.0 * doing[3] / now, t.hold_back, t.exposed, t.incoming, t.reckoned, t.last_tried.map(|p| (p.mine, p.mine_lost, p.theirs, p.theirs_lost)), t.scout_count(), t.describe_scouts(g), t.coming().map(|c| (c.0.tile(), c.1)), g.world.units.iter().filter(|u| u.owner == p.id && t.raiding(u.id)).count(), t.describe_parties());
+        let _ = write!(o, "\n     {:?}: last 15 s fighting {:.0}% out {:.0}% moving {:.0}% standing {:.0}%, holds back {}, exposed {}, incoming {}, enemy reckoned {}, last tried {:?}, scouts {} [{}], coming {:?}, raiding {}, at home [{}]", t.mode, 100.0 * doing[0] / now, 100.0 * doing[1] / now, 100.0 * doing[2] / now, 100.0 * doing[3] / now, t.hold_back, t.exposed, t.incoming, t.reckoned, t.last_tried.map(|p| (p.mine, p.mine_lost, p.theirs, p.theirs_lost)), t.scout_count(), t.describe_scouts(g), t.coming().map(|c| (c.0.tile(), c.1)), g.world.units.iter().filter(|u| u.owner == p.id && t.raiding(u.id) && !t.goes_home_hurt(u.id)).count(), t.describe_parties());
         let _ = write!(o, "\n     {}", t.describe_army(g));
     }
     let _ = write!(o, "\n     army {kinds:?}\n     buildings {}", up.iter().map(|(k, (a, b))| if *b > 0 { format!("{k} {a}+{b}") } else { format!("{k} {a}") }).collect::<Vec<_>>().join(", "));
@@ -429,7 +429,9 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
             side.small_times += (sent.is_some() && !side.small_now) as u32;
             side.small_now = sent.is_some();
             side.small_sent += sent.unwrap_or(0.0);
-            let on_it: Vec<&autorts_sim::world::Unit> = g.world.units.iter().filter(|u| u.owner == me && t.is_some_and(|t| t.raiding(u.id))).collect();
+            // (A hurt scout on its way home has a raider's job, and was counted as a raid of one:
+            // four raids a match in place of one and a bit, 2026-12-23.)
+            let on_it: Vec<&autorts_sim::world::Unit> = g.world.units.iter().filter(|u| u.owner == me && t.is_some_and(|t| t.raiding(u.id) && !t.goes_home_hurt(u.id))).collect();
             let raiding = !on_it.is_empty();
             if raiding && !out[i] {
                 side.raids.push(Raided { from: s, attacking, ..Default::default() });

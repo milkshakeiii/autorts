@@ -618,30 +618,91 @@ mod tests {
         }
     }
 
+    /// The first side with its first main building and more of them at `more`, `workers` at each
+    /// of the first two, and so many marines come to each of those. Gives the bases, and which
+    /// workers are at the first two.
+    fn attacked_twice(g: &mut Game, bots: &mut [crate::Bot; 2], more: &[(i64, i64)], workers: usize, marines: [i32; 2]) -> (Vec<Pos>, [Vec<u32>; 2]) {
+        let marine = kind(g, "marine");
+        let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
+        let hall = g.buildings.iter().find(|b| b.owner == 1).unwrap().kind;
+        let mut bases = vec![home];
+        for &(ahead, across) in more {
+            let (x, y) = off(home, enemy, ahead, across).tile();
+            g.add_building(hall, 1, x, y, true);
+            bases.push(g.building_center(g.buildings.last().unwrap()));
+        }
+        let worker = (0..g.units.len()).find(|&k| g.units[k].faction == g.player(1).faction && !g.units[k].gather.is_empty()).unwrap();
+        while g.jobs.keys().filter(|&&id| g.world.unit(id).is_some_and(|u| u.owner == 1)).count() < 2 * workers {
+            let id = g.spawn_unit(1, worker, off(home, enemy, 4, 0));
+            g.jobs.insert(id, Resource::Matter);
+        }
+        // (Till they've been put to work.)
+        (0..2 * TICKS_PER_SECOND).for_each(|_| g.step());
+        let mut ours = [Vec::new(), Vec::new()];
+        let all: Vec<u32> = g.world.units.iter().filter(|u| u.owner == 1 && g.jobs.contains_key(&u.id)).map(|u| u.id).collect();
+        for (i, &id) in all.iter().enumerate() {
+            let base = bases[i % 2];
+            g.world.unit_mut(id).unwrap().pos = Pos::new(base.x + 3 * TILE, base.y + (i as i32 / 2 - workers as i32 / 2) * TILE / 2);
+            ours[i % 2].push(id);
+        }
+        for (base, n) in bases.iter().zip(marines) {
+            row(g, 2, marine, |i| Pos::new(base.x + 6 * TILE, base.y + (i - n / 2) * TILE), n);
+        }
+        settle_both(g, bots);
+        (bases, ours)
+    }
+
     /// With enemies at two bases at once the workers at both are told of them. (Those at the one
     /// the army wasn't answering mined on till they were dead.)
     #[test]
     fn the_workers_at_every_base_are_warned() {
         let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
-        let marine = kind(&g, "marine");
-        let home = bots[0].intel.home;
-        let hall = g.buildings.iter().find(|b| b.owner == 1).unwrap().kind;
-        let (x, y) = off(home, bots[0].intel.enemy_home, 34, 0).tile();
-        g.add_building(hall, 1, x, y, true);
-        let second = g.building_center(g.buildings.last().unwrap());
-        (0..2 * TICKS_PER_SECOND).for_each(|_| g.step());
-        let ours: Vec<u32> = g.world.units.iter().filter(|u| u.owner == 1 && g.jobs.contains_key(&u.id)).map(|u| u.id).collect();
-        for (i, &id) in ours.iter().enumerate() {
-            let base = if i % 2 == 0 { home } else { second };
-            g.world.unit_mut(id).unwrap().pos = Pos::new(base.x + 3 * TILE, base.y + (i as i32 - 2) * TILE / 2);
-        }
-        for base in [home, second] {
-            row(&mut g, 2, marine, |i| Pos::new(base.x + 6 * TILE, base.y + (i - 2) * TILE), 5);
-        }
-        settle_both(&mut g, &mut bots);
+        let (_, ours) = attacked_twice(&mut g, &mut bots, &[(34, 0)], 3, [5, 5]);
         let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
         t.warn_workers(&mut g, intel);
+        let ours: Vec<u32> = ours.concat();
         assert!(ours.len() >= 4 && ours.iter().all(|id| t.fighting_workers.contains(id) || t.fleeing_workers.contains(id)), "{:?} and {:?} of {ours:?}, told of {:?}", t.fighting_workers, t.fleeing_workers, t.parties.workers);
+    }
+
+    /// Where they can beat who's come, the workers at each base fight those at theirs: how many
+    /// it takes at one doesn't go by how many fight at the other, and whoever's done with an
+    /// enemy goes for the next one there. (With the workers at the first base fighting, those at
+    /// the second mined on, and then walked over to the first.)
+    #[test]
+    fn the_workers_at_every_base_fight_those_who_come_to_it() {
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (bases, ours) = attacked_twice(&mut g, &mut bots, &[(34, 0)], 10, [2, 1]);
+        let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
+        assert_eq!(t.parties.workers.len(), 2);
+        let there = |g: &Game, t: &Tactics, i: usize| {
+            let fight: Vec<u32> = ours[i].iter().copied().filter(|id| t.fighting_workers.contains(id)).collect();
+            let sent = |id: &u32| matches!(g.fighter(*id).map(|f| &f.order), Some(Order::AttackMove(p)) if p.dist(bases[i]) < 12 * T);
+            assert!(!fight.is_empty() && fight.iter().all(sent), "base {i}: {:?}", fight.iter().map(|id| g.fighter(*id).map(|f| f.order.clone())).collect::<Vec<_>>());
+            fight.len()
+        };
+        t.warn_workers(&mut g, intel);
+        let first = [0, 1].map(|i| there(&g, t, i));
+        assert!(first[0] > first[1], "more where there's more to fight: {first:?}");
+        for id in t.fighting_workers.clone() {
+            g.order_stop_units(&[id]);
+        }
+        t.warn_workers(&mut g, intel);
+        assert_eq!([0, 1].map(|i| there(&g, t, i)), first, "those who've nothing left to do go for the next at their own base");
+    }
+
+    /// Workers who run from what's come to their base don't run to one that's attacked as well,
+    /// if there's another.
+    #[test]
+    fn workers_flee_to_a_base_thats_left_alone() {
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (bases, ours) = attacked_twice(&mut g, &mut bots, &[(34, 0), (4, 24)], 3, [6, 6]);
+        let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
+        t.warn_workers(&mut g, intel);
+        for id in ours.concat() {
+            assert!(t.fleeing_workers.contains(&id));
+            let Some(Order::Move(to)) = g.fighter(id).map(|f| f.order.clone()) else { panic!("it's not on its way") };
+            assert!(to.dist(bases[2]) < 6 * T, "to {:?}, of {:?}", to.tile(), bases.iter().map(|b| b.tile()).collect::<Vec<_>>());
+        }
     }
 
     /// A party that's out of sight a moment keeps its number and its guards, and one that beats

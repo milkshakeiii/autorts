@@ -1135,9 +1135,15 @@ impl Tactics {
         g.world.units.iter().filter(|u| u.owner == self.me && !u.hidden && self.kinds[u.kind].fighter && !taken(u.id)).map(|u| u.id).collect()
     }
 
-    /// Whether a unit is out on a raid.
+    /// Whether a unit is out on a raid, or on its way home from one.
     pub fn raiding(&self, id: u32) -> bool {
         self.raid_of(id).is_some()
+    }
+
+    /// Whether a unit's on its way home by itself, hurt: from a raid, or from scouting (from
+    /// level 5). It has a raider's job for as long as that takes, but it's no raid.
+    pub fn goes_home_hurt(&self, id: u32) -> bool {
+        self.jobs.of(id) == Some(raids::HURT_ONES)
     }
 
     /// The raid a unit is on, if it's on one: whether it's on its way back, and where the
@@ -1499,7 +1505,7 @@ impl Tactics {
         }
 
         self.support(g, intel, anchor.unwrap_or(rally), rally);
-        self.workers(g, intel, intel.threat);
+        self.workers(g, intel, intel.threat, &[]);
         self.scout(g, intel, tick);
     }
 
@@ -3259,7 +3265,11 @@ impl Tactics {
 
     /// Workers near a threat fight if that would win it, flee to another base if
     /// there is one, and otherwise fight anyway. They go back to work afterwards.
-    fn workers(&mut self, g: &mut Game, intel: &Intel, threat: Option<(Pos, i64)>) {
+    ///
+    /// `others` are the places of the other threats they're told of in the same second (from
+    /// level 5): whoever's nearer one of those isn't counted here or sent here, and nobody
+    /// runs to a base where one of them is as long as there's another.
+    fn workers(&mut self, g: &mut Game, intel: &Intel, threat: Option<(Pos, i64)>, others: &[Pos]) {
         let me = self.me;
         let Some((at, threat)) = threat else {
             for id in std::mem::take(&mut self.fighting_workers).into_iter().chain(std::mem::take(&mut self.fleeing_workers)) {
@@ -3287,14 +3297,15 @@ impl Tactics {
         }
         let each = near.first().map_or(0, |n| intel.power[n.2] * 7 / 10);
         let need = threat * 12 / 10 - held;
-        let already = self.fighting_workers.len() as i64;
+        let nearest = |g: &Game, id: u32| others.is_empty() || g.world.unit(id).is_some_and(|u| others.iter().all(|o| o.dist(u.pos) >= at.dist(u.pos)));
+        let already = self.fighting_workers.iter().filter(|&&id| nearest(g, id)).count() as i64;
         let enough = each > 0 && ground_threat && (near.len() as i64 + already) * each >= need;
         let elsewhere = g
             .buildings
             .iter()
             .filter(|b| b.owner == me && b.complete && !g.building_kinds[b.kind].dropoff.is_empty() && g.building_center(b).dist(at) > 16 * T)
             .map(|b| g.building_center(b))
-            .max_by_key(|c| c.dist(at));
+            .max_by_key(|c| (others.iter().all(|o| o.dist(*c) > 16 * T), c.dist(at)));
         if enough || (elsewhere.is_none() && ground_threat && each > 0) {
             // Just enough of the nearest, plus one.
             let count = if enough { ((need + each - 1) / each.max(1) + 1 - already).max(0) as usize } else { near.len() };
@@ -3317,7 +3328,7 @@ impl Tactics {
             }
         }
         // Fighting workers that have finished their target go for the next.
-        let idle: Vec<u32> = self.fighting_workers.iter().copied().filter(|&id| g.fighter(id).is_some_and(|f| f.order == Order::Idle && f.target.is_none())).collect();
+        let idle: Vec<u32> = self.fighting_workers.iter().copied().filter(|&id| g.fighter(id).is_some_and(|f| f.order == Order::Idle && f.target.is_none()) && nearest(g, id)).collect();
         if !idle.is_empty() {
             order_to(g, (self.level, self.home), &idle, at, true);
         }

@@ -177,10 +177,11 @@ impl Tactics {
     pub(super) fn warn_workers(&mut self, g: &mut Game, intel: &Intel) {
         let from = self.parties.workers.clone();
         if from.is_empty() {
-            self.workers(g, intel, None);
+            self.workers(g, intel, None, &[]);
         }
-        for t in from {
-            self.workers(g, intel, Some(t));
+        for t in &from {
+            let others: Vec<Pos> = from.iter().map(|o| o.0).filter(|o| *o != t.0).collect();
+            self.workers(g, intel, Some(*t), &others);
         }
     }
 

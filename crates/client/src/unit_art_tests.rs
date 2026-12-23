@@ -158,21 +158,32 @@ fn chosen_team_colours_and_skins_are_worn() {
     // The same colour on both sides: the second side's goes to blue.
     assert_eq!(pal.rgb(palette::UNIT_1), colors::TEAM[2].1);
     assert_eq!(pal.rgb(palette::UNIT_2), colors::TEAM[1].1);
-    // The SCV's shell is jade: its middle shade is jade's nearest. (A shade its own picture is
-    // drawn in: each skin set has entries of its own, and with the sauropod and the amphibians
-    // both in the atlas the first shade near the middle is one of the dinosaurs'.)
+    // Both units wear beetle1. Repacking the shared atlas can leave its shell without
+    // a shade at exactly 1.0, so check the mapping of every shade the sprite wears.
     let c = colours();
-    let t = &art.tables[art.kinds[scv].table[0]];
-    let sprites = SpriteSet::shared();
-    let worn: BTreeSet<usize> = sprites.units[art.kinds[scv].sprite].frames().flat_map(|f| (0..f.h).flat_map(move |y| (0..f.w).map(move |x| sprites.pixel(f, x, y) as usize))).collect();
-    let (i, _, _) = part_counts(Part::Main).into_iter().find(|s| worn.contains(&s.0) && (s.2 - 1.0).abs() < 0.05).unwrap();
-    let jade = colors::SKINS[6].1;
-    assert!(d2(lab(pal.rgb(t[i])), lab(jade)).sqrt() < 4.0, "{:?}", pal.rgb(t[i]));
-    // The Drone, unchosen, is as drawn.
     let drone = g.world.kind_index("drone").unwrap();
-    let t = &art.tables[art.kinds[drone].table[1]];
-    let off = d2(lab(pal.rgb(t[i])), lab(c.atlas[i])).sqrt();
-    assert!(off < 6.0, "{off} {:?} {:?}", pal.rgb(t[i]), c.atlas[i]);
+    assert_eq!(art.kinds[scv].sprite, art.kinds[drone].sprite);
+    let chosen = &art.tables[art.kinds[scv].table[0]];
+    let original = &art.tables[art.kinds[drone].table[1]];
+    let sprites = SpriteSet::shared();
+    let worn: BTreeSet<_> = sprites.units[art.kinds[scv].sprite].frames().flat_map(|f| {
+        (0..f.h).flat_map(move |y| (0..f.w).map(move |x| sprites.pixel(f, x, y) as usize))
+    }).collect();
+    let shades = part_counts(Part::Main);
+    let top = shades.iter().map(|s| s.2).fold(1.0, f32::max);
+    let jade = colors::SKINS[6].1;
+    let shell: Vec<_> = shades.into_iter().filter(|s| worn.contains(&s.0)).collect();
+    for &(i, _, shade) in &shell {
+        assert_eq!(chosen[i], c.nearest(colors::shade(jade, shade, top)));
+        assert_eq!(original[i], c.nearest(c.atlas[i]));
+    }
+    // Check colour accuracy at the closest actual midtone as well as the palette indices.
+    let &(i, _, shade) = shell.iter().min_by(|a, b| (a.2 - 1.0).abs().total_cmp(&(b.2 - 1.0).abs())).unwrap();
+    let want = colors::shade(jade, shade, top);
+    let off = d2(lab(pal.rgb(chosen[i])), lab(want)).sqrt();
+    assert!(off < 4.0, "{off} {:?} {want:?}", pal.rgb(chosen[i]));
+    let off = d2(lab(pal.rgb(original[i])), lab(c.atlas[i])).sqrt();
+    assert!(off < 6.0, "{off} {:?} {:?}", pal.rgb(original[i]), c.atlas[i]);
 }
 
 /// Steps a game a tick, and its art with it.
@@ -513,11 +524,12 @@ fn each_forms_circle_is_two_thirds_as_wide_as_its_pictures() {
 }
 
 #[test]
-fn amphibians_and_robots_launch_at_the_drawn_frame_and_land_once() {
+fn single_shots_launch_at_the_drawn_frame_and_land_once() {
     let map = vec![".".repeat(32); 24].join("\n");
-    for name in ["toad", "axolotl", "bullfrog", "treefrog_air", "salamander", "caecilian",
-                 "robot2", "robot2_air", "robot2_buggy", "robot3"] {
-        let release = if name.starts_with("robot") { 3 } else { 4 };
+    for (name, release) in [
+        ("toad", 4), ("axolotl", 4), ("bullfrog", 4), ("treefrog_air", 4), ("salamander", 4), ("caecilian", 4),
+        ("robot2", 3), ("robot2_air", 3), ("robot2_buggy", 3), ("robot3", 3), ("giraffe_beetle", 5),
+    ] {
         let air = name.ends_with("_air");
         let kind = if air { "guardian" } else { "marine" };
         let mut g = autorts_sim::fights::game_drawn_as(&map, &[(kind, name)]);
@@ -536,6 +548,9 @@ fn amphibians_and_robots_launch_at_the_drawn_frame_and_land_once() {
                 let (_, shot) = launched.next().unwrap_or_else(|| panic!("no projectile for {name}"));
                 assert!(launched.next().is_none(), "multiple shots for {name}");
                 let projectile = shot.projectile;
+                if name == "giraffe_beetle" {
+                    assert_eq!(art.projectiles[projectile].name, "crossbow_bolt");
+                }
                 let travel = shot.arrives - shot.launched;
                 assert!(travel > 0);
                 assert_eq!(shot.flame.is_some(), name == "salamander");

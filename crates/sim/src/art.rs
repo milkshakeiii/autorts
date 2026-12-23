@@ -52,7 +52,7 @@ use crate::world::TICKS_PER_SECOND;
 
 /// Every manifest: the unit forms, in the order the army builder offers them, then the
 /// projectiles.
-const MANIFESTS: [(&str, &str); 35] = [
+const MANIFESTS: [(&str, &str); 37] = [
     ("beetle1", include_str!("../../../art/beetles/beetle1.toml")),
     ("beetle1_air", include_str!("../../../art/beetles/beetle1_air.toml")),
     ("beetle2", include_str!("../../../art/beetles/beetle2.toml")),
@@ -75,6 +75,8 @@ const MANIFESTS: [(&str, &str); 35] = [
     ("robot3", include_str!("../../../art/robots/robot3.toml")),
     ("caecilian", include_str!("../../../art/amphibians/caecilian.toml")),
     ("kentrosaurus", include_str!("../../../art/dinosaurs/kentrosaurus.toml")),
+    ("giraffe_beetle", include_str!("../../../art/beetles/giraffe_beetle.toml")),
+    ("crossbow_bolt", include_str!("../../../art/beetles/crossbow_bolt.toml")),
     ("quill", include_str!("../../../art/dinosaurs/quill.toml")),
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
@@ -380,13 +382,24 @@ mod tests {
     }
 
     #[test]
+    fn giraffe_beetle_connects_on_the_second_slash_and_fires_a_single_bolt() {
+        let beetle = form("giraffe_beetle", false);
+        assert_eq!(beetle.radius, 42);
+        assert_eq!(beetle.melee.as_ref().unwrap().ticks_to(100), 17);
+        let attack = beetle.ranged.as_ref().unwrap();
+        assert_eq!(attack.projectile, Some(("crossbow_bolt".into(), Flight::Straight { px_per_tick: 18 })));
+        assert_eq!(attack.releases(100), [12]);
+        assert_eq!(attack.releases(15), [6]);
+    }
+
+    #[test]
     fn the_beetles_say_when_their_attacks_land() {
         let forms = read().unwrap();
         let names: Vec<&str> = forms.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, [
             "beetle1", "beetle1_air", "beetle2", "beetle2_air", "megabeast", "ostrich", "raptor", "pterosaur_air",
             "triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog_air", "salamander",
-            "robot2", "robot2_air", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus",
+            "robot2", "robot2_air", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus", "giraffe_beetle",
         ]);
         // The 1x1 strikes at frame 4 of 8 at 10 a second: 0.4 s, 10 ticks.
         let b1 = form("beetle1", false);

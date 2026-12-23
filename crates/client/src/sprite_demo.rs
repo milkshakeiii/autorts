@@ -564,12 +564,13 @@ impl SpriteDemo {
         Self::from_spawns(scripted, &SPAWNS)
     }
 
-    /// Place the two long-bodied jumpers beside different cliffs in the interactive sandbox.
+    /// Place the extra jumpers beside different cliffs in the interactive sandbox.
     /// Keep the scripted runs, showcases and battles on their original roster.
     pub fn sandbox() -> SpriteDemo {
         let mut spawns = SPAWNS.to_vec();
         spawns.push(("caecilian", 1, 20, 12));
         spawns.push(("kentrosaurus", 1, 8, 9));
+        spawns.push(("giraffe_beetle", 1, 25, 8));
         Self::from_spawns(false, &spawns)
     }
 
@@ -1682,6 +1683,7 @@ impl SpriteDemo {
 /// What the demo calls a sprite, for what's selected.
 fn shown_name(sprite: &str) -> &str {
     match sprite {
+        "giraffe_beetle" => "Giraffe beetle",
         "beetle2" => "2x2 beetle",
         "beetle1" => "1x1 beetle",
         other => other,
@@ -2571,6 +2573,24 @@ mod tests {
             let (tx, ty) = u.pos.tile();
             d.world.map.tile(tx as usize, ty as usize)
         }).collect()
+    }
+
+    #[test]
+    fn sandbox_giraffe_beetle_fires_and_jumps_both_ways_across_the_east_cliff() {
+        let mut d = SpriteDemo::sandbox();
+        let ids = d.ids_of("giraffe_beetle");
+        assert_eq!(ids.len(), 1);
+        d.selected = ids.clone();
+        d.fire_selected();
+        for tick in 1..=12 {
+            d.step();
+            assert_eq!(d.shots.len(), usize::from(tick == 12));
+        }
+        for (x, y, tile) in [(19, 7, Tile::High), (25, 8, Tile::Low)] {
+            d.order(&ids, Pos::tile_center(x, y));
+            assert!(run_until_still(&mut d, "giraffe_beetle", 600) > 0);
+            assert_eq!(tiles_of(&d, "giraffe_beetle"), [tile]);
+        }
     }
 
     #[test]

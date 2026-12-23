@@ -1,0 +1,21 @@
+# The giraffe beetle fires one steel-tipped bolt with team-coloured fletching.
+name = "crossbow_bolt"
+set = "beetles"
+kind = "projectile"
+sheet = "crossbow_bolt.png"
+mask = "crossbow_bolt.mask.png"
+cell = [25, 36]
+point = [12, 22]
+flight = "straight"
+speed = 18
+strike_height = 12
+
+[shot]
+row = 0
+frames = 16
+turns = true
+
+[hit]
+row = 1
+frames = 4
+ticks_per_frame = 1

@@ -746,10 +746,14 @@ def main() -> None:
     # The colour regions, as a skin set's mask sheet marks them, by frame; check.py's team_mask finds
     # a test unit's team band by its hue.
     marked: dict[int, np.ndarray] = {}
+    contacts, casts = {}, {}
     for unit, cfg in UNITS.items():
         # A skin set's unit comes from its sheets (sheets.py, design/sprite-format.md); a test
         # unit from where it was drawn.
         art = sheets.load(unit) if unit in sheets.FORMS else unit_art(unit, cfg)
+        contacts[unit] = art.get("contacts", {})
+        for key, cast in art.get("casts", {}).items():
+            casts[unit, *key] = cast
         for facing, anim, i, f, ax, ay, tail in art["frames"]:
             frames.append((unit, facing, anim, i, f, ax, ay, feet_info(f, tail, ax, ay)))
         for anim, i, f, ax, ay in art["effects"]:
@@ -891,11 +895,23 @@ def main() -> None:
         if anim == "icon":  # whole
             y0, x0, y1, x1 = 0, 0, f.shape[0], f.shape[1]
         crops.append((unit, facing, anim, i, to_index(f, skin_set(unit))[y0:y1, x0:x1], ax - x0, ay - y0, extra))
+    # Append projected heights as raw bytes, outside the palette fit and the drawable rectangles.
+    # An explicitly empty cast still needs a cell to distinguish it from automatic estimation.
+    cast_indices = {}
+    for key, (field, px, py) in casts.items():
+        ys, xs = np.nonzero(field)
+        if not len(ys):
+            ys, xs = np.array([0]), np.array([0])
+        l, t = xs.min(), ys.min()
+        tile = field[t:ys.max()+1, l:xs.max()+1]
+        cast_indices[key] = len(crops)
+        crops.append((*key, tile, px - l, py - t, ""))
     W = 1024
     x = y = shelf = 0
     places = []
     for c in crops:
         h, w = c[4].shape
+        assert w <= W, ("oversized atlas entry", c[:4])
         if x + w > W:
             x, y, shelf = 0, y + shelf + 1, 0
         places.append((x, y))
@@ -922,7 +938,9 @@ def main() -> None:
         "# arc NAME APEX_PX AIR_FPS",
         "#   (its jumps arc APEX_PX above the cliff's top, their air frames shown AIR_FPS a second;",
         "#    without this line they rise just to the top, every frame at the jump's 10 a second)",
+        "# contact NAME FACING left|right OFFSET SETBACK ... (in px from the feet band edge)",
         "# frame NAME FACING ANIM INDEX X Y W H ANCHOR_X ANCHOR_Y FOOT_L FOOT_R FEET_X0 FEET_X1",
+        "#   optional suffix: cast X Y W H ANCHOR_X ANCHOR_Y (level-ground heights in half pixels)",
         "#   (the anchor is the point the unit stands on, from the frame's top left;",
         "#    FOOT_L and FOOT_R are each foot's lowest row below the anchor, negative when",
         "#    lifted; FEET_X0 and FEET_X1 the feet band's ends, from the anchor)",
@@ -962,6 +980,9 @@ def main() -> None:
     short = dict(zip(FACINGS, ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]))
     for unit, cfg in UNITS.items():
         lines.append(f"unit {unit} {cfg['speed']} {cfg['size']}")
+        for facing, (edge, points) in contacts[unit].items():
+            profile = " ".join(str(value) for point in points for value in point)
+            lines.append(f"contact {unit} {short[facing]} {edge} {profile}")
         for facing in FACINGS:
             if (unit, facing) in strides:  # none for a flier that never lands
                 lines.append(f"stride {unit} {short[facing]} {strides[(unit, facing)]:.2f}")
@@ -980,7 +1001,7 @@ def main() -> None:
     for (unit, anim, facing), spots in launches.items():
         for k, dx, dy, lift in spots:
             lines.append(f"launch {unit} {anim} {short[facing]} {k} {dx:.1f} {dy:.1f} {lift:.1f}")
-    for c, (x, y) in zip(crops, places):
+    for c, (x, y) in zip(crops[:len(frames)], places):
         unit, facing, anim, i, a, ax, ay, extra = c
         h, w = a.shape
         if anim == "prop":
@@ -990,9 +1011,15 @@ def main() -> None:
         elif facing is None:
             lines.append(f"effect {unit} {anim} {i} {x} {y} {w} {h} {ax:.1f} {ay:.1f}")
         else:
+            key = (unit, facing, anim, i)
+            if key in cast_indices:
+                j = cast_indices[key]
+                cx, cy = places[j]
+                field, px, py = crops[j][4:7]
+                extra += f" cast {cx} {cy} {field.shape[1]} {field.shape[0]} {px} {py}"
             lines.append(f"frame {unit} {short[facing]} {anim} {i} {x} {y} {w} {h} {ax:.1f} {ay:.1f} {extra}".rstrip())
     (OUT / "sprites.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"{len(crops)} frames, atlas {W}x{H}, {len(pal)} colours -> {OUT}")
+    print(f"{len(frames)} frames, {len(casts)} casts, atlas {W}x{H}, {len(pal)} colours -> {OUT}")
     for unit in UNITS:
         print(unit, {short[f]: round(strides[(unit, f)], 2) for f in FACINGS if (unit, f) in strides})
 

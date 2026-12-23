@@ -6,7 +6,9 @@
 # arc NAME APEX_PX AIR_FPS
 #   (its jumps arc APEX_PX above the cliff's top, their air frames shown AIR_FPS a second;
 #    without this line they rise just to the top, every frame at the jump's 10 a second)
+# contact NAME FACING left|right OFFSET SETBACK ... (in px from the feet band edge)
 # frame NAME FACING ANIM INDEX X Y W H ANCHOR_X ANCHOR_Y FOOT_L FOOT_R FEET_X0 FEET_X1
+#   optional suffix: cast X Y W H ANCHOR_X ANCHOR_Y (level-ground heights in half pixels)
 #   (the anchor is the point the unit stands on, from the frame's top left;
 #    FOOT_L and FOOT_R are each foot's lowest row below the anchor, negative when
 #    lifted; FEET_X0 and FEET_X1 the feet band's ends, from the anchor)
@@ -191,6 +193,8 @@ stride robot2 SW 3.00
 flier robot2 60
 straight robot2 24 1 19
 unit robot2_buggy 72 2
+contact robot2_buggy NE left -13 13 6.5 0 19.5 0 39 13
+contact robot2_buggy NW right -13 13 6.5 0 19.5 0 39 13
 stride robot2_buggy S 6.00
 stride robot2_buggy SE 6.00
 stride robot2_buggy E 6.00

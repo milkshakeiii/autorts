@@ -71,10 +71,19 @@ pub struct Launch {
     pub lift: f32,
 }
 
+/// Ground line across a sprite. X starts at one edge of its feet band and
+/// increases inwards. The second coordinate is the setback from the lowest row.
+#[derive(Debug)]
+pub(crate) struct ContactLine {
+    pub from_right: bool,
+    pub points: Vec<(f32, f32)>,
+}
+
 /// One unit's frames, per facing.
 #[derive(Debug, Default)]
 pub struct UnitSprites {
     pub name: String,
+    pub(crate) contacts: [Option<ContactLine>; 8],
     /// World pixels a second.
     pub speed: f32,
     /// 1 small to 4 huge.
@@ -221,6 +230,8 @@ pub struct SpriteSet {
     twin_of: Vec<Index>,
     atlas_w: usize,
     atlas: Vec<Index>,
+    /// Optional height rasters keyed by the sprite's atlas rectangle.
+    pub(crate) casts: std::collections::HashMap<(usize, usize), Frame>,
     /// The atlas's palette: 256 colors, of which entries from `FIRST_INDEX` are used.
     colors: Vec<[u8; 3]>,
 }
@@ -266,6 +277,7 @@ impl SpriteSet {
         let mut regions: Vec<Region> = Vec::new();
         let mut glow = None;
         let mut icons = Vec::new();
+        let mut casts = std::collections::HashMap::new();
         let find = |units: &mut Vec<UnitSprites>, name: &str| units.iter().position(|u| u.name == name).ok_or_else(|| format!("unit {name} isn't declared"));
         for (n, line) in text.lines().enumerate() {
             let line = line.trim();
@@ -380,7 +392,28 @@ impl SpriteSet {
                     let u = find(&mut units, p[1])?;
                     units[u].stride[facing_index(p[2])?] = num(3)?;
                 }
-                "frame" if p.len() == 15 => {
+                "contact" if p.len() >= 8 && p.len() % 2 == 0 => {
+                    let u = find(&mut units, p[1])?;
+                    let slot = &mut units[u].contacts[facing_index(p[2])?];
+                    let from_right = match p[3] {
+                        "left" => false,
+                        "right" => true,
+                        _ => return Err(bad("unknown feet band edge")),
+                    };
+                    let mut points = Vec::new();
+                    for i in (4..p.len()).step_by(2) {
+                        let (x, y) = (num(i)?, num(i + 1)?);
+                        let out_of_order = points.last().is_some_and(|&(prev, _)| x <= prev);
+                        if !x.is_finite() || !y.is_finite() || y < 0.0 || out_of_order {
+                            return Err(bad("expected increasing contact offsets and nonnegative setbacks"));
+                        }
+                        points.push((x, y));
+                    }
+                    if slot.replace(ContactLine { from_right, points }).is_some() {
+                        return Err(bad("duplicate contact line"));
+                    }
+                }
+                "frame" if p.len() == 15 || (p.len() == 22 && p[15] == "cast") => {
                     let u = find(&mut units, p[1])?;
                     let fi = facing_index(p[2])?;
                     let index = num(4)? as usize;
@@ -395,6 +428,21 @@ impl SpriteSet {
                     };
                     if f.x + f.w > atlas_w || f.y + f.h > atlas_h {
                         return Err(bad("the frame is outside the atlas"));
+                    }
+                    if p.len() == 22 {
+                        let coord = |i: usize| p[i].parse::<usize>().map_err(|_| bad("invalid cast rectangle"));
+                        let anchor = |i: usize| p[i].parse::<i16>().map_err(|_| bad("invalid cast anchor"));
+                        let cast = Frame {
+                            x: coord(16)?, y: coord(17)?, w: coord(18)?, h: coord(19)?,
+                            ax: anchor(20)? as f32, ay: anchor(21)? as f32, ..Default::default()
+                        };
+                        if cast.w == 0 || cast.h == 0 || cast.w > atlas_w || cast.h > atlas_h
+                            || cast.x > atlas_w - cast.w || cast.y > atlas_h - cast.h {
+                            return Err(bad("the cast is outside the atlas"));
+                        }
+                        if casts.insert((f.x, f.y), cast).is_some() {
+                            return Err(bad("duplicate frame cast"));
+                        }
                     }
                     let list = match p[3] {
                         "stand" => {
@@ -478,7 +526,7 @@ impl SpriteSet {
                 twin_of[first as usize + k] = twin + k as Index;
             }
         }
-        Ok(SpriteSet { units, props, regions, glow, icons, twin_of, atlas_w, atlas, colors })
+        Ok(SpriteSet { units, props, regions, glow, icons, twin_of, atlas_w, atlas, casts, colors })
     }
 
     /// A unit form's icon.
@@ -521,11 +569,19 @@ impl SpriteSet {
         }
     }
 
-    /// How many of the atlas's pixels use each index: how common each shade is.
+    /// Count drawable pixels only. Shadow heights in the atlas are not palette indices.
     pub fn counts(&self) -> [u32; 256] {
         let mut n = [0u32; 256];
-        for &i in &self.atlas {
-            n[i as usize] += 1;
+        let pictures = self.units.iter().flat_map(UnitSprites::frames)
+            .chain(self.props.iter().map(|(_, f)| f))
+            .chain(self.icons.iter().map(|(_, _, f)| f));
+        for f in pictures {
+            for y in 0..f.h {
+                let start = (f.y + y) * self.atlas_w + f.x;
+                for &i in &self.atlas[start..start + f.w] {
+                    n[i as usize] += 1;
+                }
+            }
         }
         n
     }

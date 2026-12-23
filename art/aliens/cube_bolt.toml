@@ -1,0 +1,21 @@
+# One team-coloured cube, with a short trail pointing back towards the worker.
+name = "cube_bolt"
+set = "aliens"
+kind = "projectile"
+sheet = "cube_bolt.png"
+mask = "cube_bolt.mask.png"
+cell = [27, 27]
+point = [13, 13]
+flight = "straight"
+speed = 13
+strike_height = 15
+
+[shot]
+row = 0
+frames = 16
+turns = true
+
+[hit]
+row = 1
+frames = 7
+ticks_per_frame = 1

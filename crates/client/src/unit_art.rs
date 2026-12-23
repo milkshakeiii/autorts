@@ -71,7 +71,8 @@ const RING_BELOW: i32 = 3;
 
 /// The projectiles' manifests, for how high a lobbed one arcs and how fast it tumbles, and
 /// how long a beam shows.
-const PROJECTILES: [(&str, &str); 14] = [
+const PROJECTILES: [(&str, &str); 15] = [
+    ("cube_bolt", include_str!("../../../art/aliens/cube_bolt.toml")),
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
     ("stone", include_str!("../../../art/beetles/stone.toml")),
@@ -558,7 +559,7 @@ fn fitted(groups: &[Vec<([u8; 3], f32)>], kept: &[[f32; 3]], k: usize) -> Vec<[u
     let labs: Vec<Vec<([f32; 3], f32)>> = groups.iter().map(|g| g.iter().map(|(c, w)| (lab(*c), *w)).collect()).collect();
     let mut weights = vec![1.0f32; groups.len()];
     let mut best: (f32, Vec<[u8; 3]>) = (f32::MAX, Vec::new());
-    for _ in 0..FITS {
+    for pass in 0..FITS {
         let cands: Vec<([u8; 3], f32)> = groups.iter().zip(&weights).flat_map(|(g, w)| g.iter().map(move |(c, n)| (*c, n * w))).collect();
         let skins = kmeans(&cands, k, kept);
         let all: Vec<[f32; 3]> = kept.iter().copied().chain(skins.iter().map(|c| lab(*c))).collect();
@@ -568,10 +569,11 @@ fn fitted(groups: &[Vec<([u8; 3], f32)>], kept: &[[f32; 3]], k: usize) -> Vec<[u
         if worst < best.0 {
             best = (worst, skins);
         }
-        // Move one eighth of the way in log space. Larger steps swing between skin sets
-        // and miss the blue and slate dinosaur shades in the shared palette.
+        // Ease off as the fit settles. With five sets, constant steps can swing
+        // between ramps and drop a midtone even when the average error is small.
+        let step = 0.5 / (8.0 + pass as f32);
         for (w, o) in weights.iter_mut().zip(&off) {
-            *w *= (o / mean.max(1e-6)).max(0.25).powf(0.125);
+            *w *= (o / mean.max(1e-6)).max(0.25).powf(step);
         }
     }
     best.1

@@ -571,6 +571,7 @@ impl SpriteDemo {
         spawns.push(("caecilian", 1, 20, 12));
         spawns.push(("kentrosaurus", 1, 8, 9));
         spawns.push(("giraffe_beetle", 1, 25, 8));
+        spawns.push(("cube_worker", 1, 25, 6));
         Self::from_spawns(false, &spawns)
     }
 
@@ -854,8 +855,12 @@ impl SpriteDemo {
                 let d = dist(p, a);
                 let r = self.world.kinds[kind].radius as f32 / SUB as f32;
                 let moving = self.world.units[i].is_moving();
-                // Take over just before the sim would stop it there.
-                if d <= r + v + 2.0 || !moving {
+                // A carried object can put takeoff before the centre of the approach tile.
+                // Let the jump planner handle the last half tile so the unit never backs up.
+                let c = &hop.crossing;
+                let early = !c.down && !c.vertical() && self.sprite(i).rim_clearance.is_some();
+                let handoff = if early { (r + 2.).max(C / 2.) } else { r + 2. };
+                if d <= handoff + v || !moving {
                     if d > 3.0 * C {
                         // It couldn't get there: let it be.
                         return Motion::Sim;
@@ -1684,6 +1689,7 @@ impl SpriteDemo {
 fn shown_name(sprite: &str) -> &str {
     match sprite {
         "giraffe_beetle" => "Giraffe beetle",
+        "cube_worker" => "Cube worker",
         "beetle2" => "2x2 beetle",
         "beetle1" => "1x1 beetle",
         other => other,
@@ -2573,6 +2579,31 @@ mod tests {
             let (tx, ty) = u.pos.tile();
             d.world.map.tile(tx as usize, ty as usize)
         }).collect()
+    }
+
+    #[test]
+    fn sandbox_cube_worker_jumps_onto_the_visible_rim_and_walks_off_both_ways() {
+        let mut d = SpriteDemo::sandbox();
+        let ids = d.ids_of("cube_worker");
+        assert_eq!(ids.len(), 1);
+        let i = d.world.units.iter().position(|u| u.id == ids[0]).unwrap();
+        d.order(&ids, Pos::tile_center(19, 5));
+        let mut prev = px(d.world.units[i].pos).0;
+        for _ in 0..200 {
+            d.step();
+            if d.looks[i].air.is_some() {
+                break;
+            }
+            let x = px(d.world.units[i].pos).0;
+            assert!(x <= prev, "walked past takeoff and backed up from {prev} to {x}");
+            prev = x;
+        }
+        assert!(d.looks[i].air.is_some());
+        assert!(run_until_still(&mut d, "cube_worker", 600) > 0);
+        assert_eq!(tiles_of(&d, "cube_worker"), [Tile::High]);
+        d.order(&ids, Pos::tile_center(25, 6));
+        assert!(run_until_still(&mut d, "cube_worker", 600) > 0);
+        assert_eq!(tiles_of(&d, "cube_worker"), [Tile::Low]);
     }
 
     #[test]

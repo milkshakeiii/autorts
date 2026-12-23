@@ -20,6 +20,7 @@
 
 mod drafts;
 mod league;
+mod speed;
 mod teams;
 
 use std::path::{Path, PathBuf};
@@ -36,6 +37,7 @@ use autorts_sim::terrain::{SUB, TILE};
 use autorts_sim::world::{TICKS_PER_SECOND, World};
 
 fn main() -> ExitCode {
+    speed::at_full_speed();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("check-data") => check_data(args.get(1).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("data"))),

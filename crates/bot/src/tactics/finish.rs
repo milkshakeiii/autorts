@@ -65,6 +65,8 @@ impl Tactics {
         let sec = TICKS_PER_SECOND as u64;
         let among = self.field.finish.among.filter(|a| g.world.tick < a.1 + 40 * sec);
         let (known, estimate) = self.enemy_worth(g, intel, false);
+        // (Splitting up is for when it's sure: twice as many it hasn't seen as it would attack on.)
+        let estimate = known + 2 * (estimate - known);
         let part = if among.is_some_and(|a| a.1 >= a.0 + 30 * sec) { 4 } else { 1 + (looked || among.is_some()) as u64 };
         (known as u64).max(estimate as u64 / part)
     }

@@ -1585,6 +1585,14 @@ impl Tactics {
     /// there may be more that hasn't been seen: the enemy is taken to have made
     /// as much army as this side has, less what it's been seen to lose, and the
     /// estimate is halfway between that and what's known, if that's more.
+    ///
+    /// From level 5 it's a quarter of the way. (That's nearer the truth: with half, a gathered
+    /// army that really was half as big again as the enemy's took it to be over 1.3 times what
+    /// it was 62% of the time, with a quarter 22%, and one that was really the smaller took it
+    /// for 0.68 and 0.64 of what it was. So a strong army that had lost sight of the enemy stood
+    /// at home for fear of one that wasn't there: 56 matches, 2026-12-23. Nothing else that a
+    /// side knows of told a hidden army from a beaten one any better: what it had killed, the
+    /// enemy's money and its places to make an army, how lately it had been seen.)
     fn enemy_worth(&self, g: &Game, intel: &Intel, looked: bool) -> (u32, u32) {
         let known: u64 = intel.roster().map(|r| worth(g, r.kind) as u64 * r.hp.clamp(0, g.max_hp(r.kind)) as u64 / g.max_hp(r.kind).max(1) as u64).sum();
         let mirror = self.made_worth.saturating_sub(intel.killed_worth);
@@ -1594,7 +1602,8 @@ impl Tactics {
         // 2026-12-19, of five of his fighters waiting at home for ten minutes
         // across the map from a nest's eight guards, "it can easily win and
         // yet is doing nothing".)
-        let est = if (looked && self.sends_scouts()) || !self.enemy_trains { known } else { known.max((known + mirror) / 2) };
+        let part = if self.own5() { 4 } else { 2 };
+        let est = if (looked && self.sends_scouts()) || !self.enemy_trains { known } else { known.max((known * (part - 1) + mirror) / part) };
         (known as u32, est as u32)
     }
 

@@ -581,6 +581,41 @@ mod tests {
         }
     }
 
+    /// An army that knows of a few of the enemy's, and hasn't seen its base lately, isn't kept at
+    /// home by all the others there might be: it reckons with a quarter of what it's made itself
+    /// and not half, as bot v4 does. A person's side too.
+    #[test]
+    fn a_strong_army_isnt_kept_home_by_what_might_be() {
+        for advises in [true, false] {
+            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let marine = kind(&g, "marine");
+            let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
+            let (ids, at) = attacking(&mut g, &mut bots[0], 28);
+            for i in 0..6 {
+                g.spawn_unit(2, marine, off(enemy, home, 6, i - 3));
+            }
+            let scv = kind(&g, "scv");
+            g.spawn_unit(1, scv, off(enemy, home, 9, 0));
+            each_looks(&mut g, &mut bots);
+            let hall = g.buildings.iter().find(|b| b.owner == 2).unwrap().kind;
+            let (x, y) = enemy.tile();
+            bots[0].intel.known.insert(9000, crate::intel::Known { kind: hall, x, y, ready_at: 0 });
+            let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
+            (t.mode, t.advises) = (Mode::Gather, advises);
+            t.field.post.out = ids.iter().copied().collect();
+            // (Six known of, and forty-two made: with half of the other thirty-six there'd be 24.)
+            let w = worth(&g, marine);
+            t.made_worth = 42 * w as u64;
+            assert_eq!(t.enemy_worth(&g, intel, false), (6 * w, 15 * w));
+            let AttackPlan { centre, first: Some(sides), .. } = t.plan5(&g, intel, &ids, at, false, false).unwrap() else { panic!("there's a fight to try") };
+            let p = crate::fight::predict(&g, 1, &sides.0, &sides.1, 30, true);
+            let all = power(&g, intel, &ids);
+            assert!(t.set_out(&g, intel, &ids, false, false, all, Some((centre, Some(p)))), "it goes: {p:?}");
+            t.level = 4;
+            assert_eq!(t.enemy_worth(&g, intel, false), (6 * w, 24 * w), "bot v4");
+        }
+    }
+
     /// A fight near even odds is left at the second bad answer in a row, and one that's plainly
     /// lost at the first.
     #[test]

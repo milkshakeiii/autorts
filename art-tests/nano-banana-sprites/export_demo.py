@@ -164,7 +164,8 @@ UNITS.update(raptor=dict(SHEET_ONLY["raptor"], speed=36), ostrich=dict(SHEET_ONL
              robot2=dict(size=2, speed=84, fly_speed=60), robot2_buggy=dict(size=2, speed=72),
              robot1=dict(size=1, speed=84), robot3=dict(size=3, speed=48),
              caecilian=dict(size=2, speed=48), kentrosaurus=dict(size=2, speed=48),
-             giraffe_beetle=dict(size=3, speed=36), cube_worker=dict(size=1, speed=24))
+             giraffe_beetle=dict(size=3, speed=36), cube_worker=dict(size=1, speed=24),
+             oct_skirmisher=dict(size=1, speed=36, reuse_palette=True))
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
@@ -790,7 +791,7 @@ def main() -> None:
     patch = np.asarray(Image.open(PATCH).convert("RGBA"))
     frames.append(("patch", None, "prop", 0, patch, patch.shape[1] / 2, float(patch.shape[0]), ""))
 
-    # One palette for every sprite, 160 colours from all their opaque pixels: each colour region's
+    # One palette for every sprite, 160 colours from the sampled opaque pixels: each colour region's
     # ramp (REGION_N), the first side's, then the same again for the second side, which a player's
     # colours shade (the client's colors::shade, from each entry's luminance against its region's
     # mean); and the rest for everything else, kept as drawn.
@@ -815,9 +816,13 @@ def main() -> None:
         p = np.array(q.getpalette()[: 3 * n], dtype=np.int32).reshape(-1, 3)[: max(used, 1)]
         return np.concatenate([p, np.repeat(p[-1:], n - len(p), 0)]) if len(p) < n else p
 
+    # The skirmisher shares the worker's colours. Map it to the existing palette without
+    # giving those colours extra weight, which would change the other units' shades.
+    samples = [(u, f) for u, _, _, _, f, _, _, _ in frames if not UNITS.get(u, {}).get("reuse_palette")]
+
     def pixels(r: int, skins: str | None = None) -> np.ndarray:
-        """A region's pixels, in every frame or in one skin set's."""
-        return np.concatenate([f[opaque(f) & (region_of[id(f)] == r)][:, :3] for (u, _, _, _, f, _, _, _) in frames
+        """A region's sample pixels, across all sets or within one skin set."""
+        return np.concatenate([f[opaque(f) & (region_of[id(f)] == r)][:, :3] for u, f in samples
                                if skins is None or skin_set(u) == skins] or [np.zeros((0, 3), np.uint8)])
 
     def skin_set(unit: str) -> str:
@@ -1008,6 +1013,8 @@ def main() -> None:
     short = dict(zip(FACINGS, ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]))
     for unit, cfg in UNITS.items():
         lines.append(f"unit {unit} {cfg['speed']} {cfg['size']}")
+        if cfg.get("reuse_palette"):
+            lines.append(f"reuse_palette {unit}")
         for facing, (edge, points) in contacts[unit].items():
             profile = " ".join(str(value) for point in points for value in point)
             lines.append(f"contact {unit} {short[facing]} {edge} {profile}")

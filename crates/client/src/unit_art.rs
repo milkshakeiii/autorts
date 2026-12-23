@@ -71,8 +71,9 @@ const RING_BELOW: i32 = 3;
 
 /// The projectiles' manifests, for how high a lobbed one arcs and how fast it tumbles, and
 /// how long a beam shows.
-const PROJECTILES: [(&str, &str); 15] = [
+const PROJECTILES: [(&str, &str); 16] = [
     ("cube_bolt", include_str!("../../../art/aliens/cube_bolt.toml")),
+    ("oct_needle", include_str!("../../../art/aliens/oct_needle.toml")),
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
     ("stone", include_str!("../../../art/beetles/stone.toml")),
@@ -476,7 +477,7 @@ impl Colours {
         let after_bands = band + 2 * team.1.len();
         let glow = set.glow.map(|_| [after_bands, after_bands + colors::GLOW_LEN]);
         let first_skin = glow.map_or(after_bands, |[_, second]| second + colors::GLOW_LEN).min(256);
-        let counts = set.counts();
+        let counts = set.palette_counts();
         let sets = set.skin_sets();
         // The entries that are always there to match a shade to: the game's own, but those a
         // match colours by side, and the art's kept colours.

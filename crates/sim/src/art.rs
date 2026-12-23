@@ -52,7 +52,7 @@ use crate::world::TICKS_PER_SECOND;
 
 /// Every manifest: the unit forms, in the order the army builder offers them, then the
 /// projectiles.
-const MANIFESTS: [(&str, &str); 39] = [
+const MANIFESTS: [(&str, &str); 41] = [
     ("beetle1", include_str!("../../../art/beetles/beetle1.toml")),
     ("beetle1_air", include_str!("../../../art/beetles/beetle1_air.toml")),
     ("beetle2", include_str!("../../../art/beetles/beetle2.toml")),
@@ -78,6 +78,8 @@ const MANIFESTS: [(&str, &str); 39] = [
     ("giraffe_beetle", include_str!("../../../art/beetles/giraffe_beetle.toml")),
     ("cube_worker", include_str!("../../../art/aliens/cube_worker.toml")),
     ("cube_bolt", include_str!("../../../art/aliens/cube_bolt.toml")),
+    ("oct_skirmisher", include_str!("../../../art/aliens/oct_skirmisher.toml")),
+    ("oct_needle", include_str!("../../../art/aliens/oct_needle.toml")),
     ("crossbow_bolt", include_str!("../../../art/beetles/crossbow_bolt.toml")),
     ("quill", include_str!("../../../art/dinosaurs/quill.toml")),
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
@@ -384,6 +386,17 @@ mod tests {
     }
 
     #[test]
+    fn skirmisher_strikes_on_frame_four_and_fires_one_needle() {
+        let skirmisher = form("oct_skirmisher", false);
+        assert_eq!(skirmisher.set, "aliens");
+        assert_eq!(skirmisher.radius, 16);
+        assert_eq!(skirmisher.melee.as_ref().unwrap().ticks_to(100), 10);
+        let shot = skirmisher.ranged.as_ref().unwrap();
+        assert_eq!(shot.projectile, Some(("oct_needle".into(), Flight::Straight { px_per_tick: 15 })));
+        assert_eq!(shot.releases(100), [10]);
+    }
+
+    #[test]
     fn the_cube_worker_strikes_and_fires_on_frame_four() {
         let worker = form("cube_worker", false);
         assert_eq!(worker.set, "aliens");
@@ -413,7 +426,7 @@ mod tests {
             "beetle1", "beetle1_air", "beetle2", "beetle2_air", "megabeast", "ostrich", "raptor", "pterosaur_air",
             "triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog_air", "salamander",
             "robot2", "robot2_air", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus", "giraffe_beetle",
-            "cube_worker",
+            "cube_worker", "oct_skirmisher",
         ]);
         // The 1x1 strikes at frame 4 of 8 at 10 a second: 0.4 s, 10 ticks.
         let b1 = form("beetle1", false);

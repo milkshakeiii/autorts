@@ -17,6 +17,15 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 - **Each projectile** has a sheet and a manifest: `stone.png` and `stone.toml`.
 - **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, `sheets.py preview NAME` draws a sheet on a grid with its rows named, and `sheets.py regions SET` draws a set's standing pictures and icons beside their masks ([`beetles_regions.png`](../art-tests/nano-banana-sprites/previews/beetles_regions.png), [`dinosaurs_regions.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_regions.png)). `sheets.py recolour SET` draws a set's standing pictures in a few of the game's team colours and skins, shaded as the game shades them ([`dinosaurs_recolour.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_recolour.png)).
 
+- The [octahedron skirmisher](../art/aliens/oct_skirmisher.toml) is a 1×1 ground alien with a 16 px radius.
+  Its two floating octahedra and [needle](../art-tests/nano-banana-sprites/previews/oct-skirmisher-needle.gif)
+  use the team colour. The other two colours control the skin and jacket.
+  In `autorts --sandbox`, select the skirmisher north of the cube worker and send it across the
+  [cliff](../art-tests/nano-banana-sprites/previews/oct-skirmisher-cliffs.gif) and back.
+  The [action preview](../art-tests/nano-banana-sprites/previews/oct-skirmisher-actions.gif) shows
+  walk, melee and ranged above special, work and death.
+  Run `python -B sheets.py check oct_skirmisher` from `art-tests/nano-banana-sprites` to check the sheet.
+
 - The [cube worker](../art/aliens/cube_worker.toml) is a 1×1 ground alien with a 12 px radius.
   The cube, its bolt and the impact use the team colour. The two skins recolour the alien and its jacket.
   The source sheets include eight projected shadow directions, even where the sprite itself is mirrored.
@@ -366,6 +375,9 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 - All sets share the eight team shades. The exporter measures the original team colours within each
   set and maps them to the nearest shared brightness. The alien art uses the shared ramp directly.
   Each set keeps its own two skin ramps. The exporter refines each median cut against the source pixels.
+  Set `reuse_palette=True` in `export_demo.py` for a unit that uses an existing palette, as the skirmisher
+  uses the worker’s. The exporter and the client both skip its frames and icon when fitting colours.
+  The unit still uses the full team and skin ramps.
 
   | Set | Main 1 | Main 2 |
   |---|---:|---:|

@@ -98,6 +98,8 @@ impl Default for GroundFps {
 #[derive(Debug, Default)]
 pub struct UnitSprites {
     pub name: String,
+    /// Uses an existing palette without changing the weights of its colours.
+    reuse_palette: bool,
     pub(crate) contacts: [Option<ContactLine>; 8],
     /// World pixels a second.
     pub speed: f32,
@@ -315,6 +317,10 @@ impl SpriteSet {
             let num = |i: usize| -> Result<f32, String> { p.get(i).and_then(|s| s.parse().ok()).ok_or_else(|| bad("expected a number")) };
             match p[0] {
                 "unit" if p.len() == 4 => units.push(UnitSprites { name: p[1].into(), speed: num(2)?, size: num(3)? as u32, ..Default::default() }),
+                "reuse_palette" if p.len() == 2 => {
+                    let u = find(&mut units, p[1])?;
+                    units[u].reuse_palette = true;
+                }
                 "glow" if p.len() == 3 => {
                     let index = |s: &str| s.parse::<Index>().map_err(|_| bad("invalid glow index"));
                     let starts = [index(p[1])?, index(p[2])?];
@@ -617,10 +623,22 @@ impl SpriteSet {
 
     /// Count drawable pixels only. Shadow heights in the atlas are not palette indices.
     pub fn counts(&self) -> [u32; 256] {
+        self.count_pixels(false)
+    }
+
+    /// Use the same samples as the exporter when fitting the in-match skin colours.
+    pub(crate) fn palette_counts(&self) -> [u32; 256] {
+        self.count_pixels(true)
+    }
+
+    fn count_pixels(&self, samples_only: bool) -> [u32; 256] {
         let mut n = [0u32; 256];
-        let pictures = self.units.iter().flat_map(UnitSprites::frames)
+        let include = |u: &UnitSprites| !samples_only || !u.reuse_palette;
+        let pictures = self.units.iter().filter(|u| include(u)).flat_map(UnitSprites::frames)
             .chain(self.props.iter().map(|(_, f)| f))
-            .chain(self.icons.iter().map(|(_, _, f)| f));
+            .chain(self.icons.iter().filter(|(name, _, _)| {
+                self.units.iter().find(|u| u.name == *name).is_none_or(include)
+            }).map(|(_, _, f)| f));
         for f in pictures {
             for y in 0..f.h {
                 let start = (f.y + y) * self.atlas_w + f.x;
@@ -891,9 +909,25 @@ mod tests {
     }
 
     #[test]
-    fn cube_worker_preserves_the_shared_team_ramp() {
+    fn skirmisher_and_icon_do_not_reweight_the_shared_skin_palette() {
+        let mut set = SpriteSet::test_units();
+        let before = set.palette_counts();
+        assert_ne!(before, set.counts());
+        set.units.retain(|u| u.name != "oct_skirmisher");
+        set.icons.retain(|(name, _, _)| name != "oct_skirmisher");
+        assert_eq!(before, set.palette_counts());
+    }
+
+    #[test]
+    fn aliens_preserve_the_shared_team_ramp() {
         let set = SpriteSet::shared();
-        let u = set.units.iter().find(|u| u.name == "cube_worker").unwrap();
+        for name in ["cube_worker", "oct_skirmisher"] {
+            let u = set.units.iter().find(|u| u.name == name).unwrap();
+            check_team_ramp(set, u);
+        }
+    }
+
+    fn check_team_ramp(set: &SpriteSet, u: &UnitSprites) {
         let team = set.regions.iter().find(|r| r.part == Part::Team).unwrap();
         let mut worn = std::collections::BTreeSet::new();
         for f in u.frames() {
@@ -910,14 +944,22 @@ mod tests {
     }
 
     #[test]
-    fn cube_worker_launches_from_the_lit_corner_in_every_facing() {
+    fn aliens_launch_from_a_drawn_pixel_in_every_facing() {
         let set = SpriteSet::shared();
-        let u = set.units.iter().find(|u| u.name == "cube_worker").unwrap();
-        assert_eq!((u.shot.len(), u.hit.len(), u.straight), (16, 7, Some((13., 1, 15.))));
+        for (name, hits, speed, height) in [("cube_worker", 7, 13., 15.), ("oct_skirmisher", 6, 15., 17.)] {
+            let u = set.units.iter().find(|u| u.name == name).unwrap();
+            assert_eq!((u.shot.len(), u.hit.len(), u.straight), (16, hits, Some((speed, 1, height))));
+            check_alien_launch(set, u);
+        }
+    }
+
+    fn check_alien_launch(set: &SpriteSet, u: &UnitSprites) {
         for d in 0..8 {
             for clip in [&u.walk, &u.jump, &u.melee, &u.attack, &u.special, &u.work, &u.death] {
                 assert_eq!(clip[d].len(), 8);
             }
+            let timing = crate::jumps::Timing::with_air(&u.jump[d], u.air_fps);
+            assert_eq!((timing.a0, timing.a1), (2, 5));
             let launch = &u.launch[d];
             assert_eq!(launch.frame, 4);
             let f = &u.attack[d][launch.frame];
@@ -954,7 +996,7 @@ mod tests {
             "scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops",
             "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander",
             "robot2", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus", "giraffe_beetle",
-            "cube_worker",
+            "cube_worker", "oct_skirmisher",
         ]);
         for u in s.units.iter().filter(|u| u.walks()) {
             for (fi, facing) in FACINGS.iter().enumerate() {
@@ -985,7 +1027,7 @@ mod tests {
         for (unit, air) in [
             ("megabeast", false), ("beetle2", false), ("beetle2", true), ("beetle1", false), ("beetle1", true),
             ("toad", false), ("axolotl", false), ("bullfrog", false), ("treefrog", true), ("salamander", false),
-            ("caecilian", false), ("kentrosaurus", false), ("giraffe_beetle", false), ("cube_worker", false),
+            ("caecilian", false), ("kentrosaurus", false), ("giraffe_beetle", false), ("cube_worker", false), ("oct_skirmisher", false),
             ("robot2", false), ("robot2", true), ("robot2_buggy", false), ("robot1", false), ("robot3", false),
         ] {
             let f = s.icon(unit, air).unwrap_or_else(|| panic!("{unit} {air}"));

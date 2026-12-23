@@ -1292,16 +1292,8 @@ impl Game {
         let cell = GRID_TILES * TILE;
         let w = (self.world.map.width() as i32 + GRID_TILES - 1) / GRID_TILES;
         let h = (self.world.map.height() as i32 + GRID_TILES - 1) / GRID_TILES;
-        let mut cells = vec![Vec::new(); (w * h) as usize];
-        for (i, u) in self.world.units.iter().enumerate() {
-            if u.hidden {
-                continue;
-            }
-            let cx = u.pos.x.div_euclid(cell).clamp(0, w - 1);
-            let cy = u.pos.y.div_euclid(cell).clamp(0, h - 1);
-            cells[(cy * w + cx) as usize].push(i as u32);
-        }
-        Grid { cells, w, h, cell }
+        let at = |u: &crate::world::Unit| (!u.hidden).then(|| (u.pos.y.div_euclid(cell).clamp(0, h - 1) * w + u.pos.x.div_euclid(cell).clamp(0, w - 1)) as usize);
+        Grid { cells: Cells::new((w * h) as usize, self.world.units.iter().map(at)), w, h, cell }
     }
 
     /// Whether an attack could hit a target, ignoring range.
@@ -1337,7 +1329,7 @@ impl Game {
         let (cx1, cy1) = ((pos.x + r).div_euclid(grid.cell).clamp(0, grid.w - 1), (pos.y + r).div_euclid(grid.cell).clamp(0, grid.h - 1));
         for cy in cy0..=cy1 {
             for cx in cx0..=cx1 {
-                for &i in &grid.cells[(cy * grid.w + cx) as usize] {
+                for &i in grid.cells.of((cy * grid.w + cx) as usize) {
                     let u = &self.world.units[i as usize];
                     if u.owner == owner {
                         continue;
@@ -1553,7 +1545,7 @@ impl Game {
             let sight = self.sight(owner, u.kind);
             let mut best: Option<(i64, u32)> = None;
             for cell in grid.around(pos, sight) {
-                for &i in &grid.cells[cell] {
+                for &i in grid.cells.of(cell) {
                     let o = &self.world.units[i as usize];
                     if !hurt(self, o.id) {
                         continue;
@@ -2071,9 +2063,44 @@ fn raised_by(kinds: &[CombatKind], buffs: &[Buffed]) -> Raised {
     })
 }
 
+/// Things by the cell each is in, cell after cell in one list: a list for every cell was
+/// a good part of what a tried fight spent its time making.
+pub struct Cells {
+    starts: Vec<u32>,
+    items: Vec<u32>,
+}
+
+impl Cells {
+    /// Of `count` cells, the cell each thing is in, or `None` for one that's in none. In a
+    /// cell they come in the order given.
+    pub fn new(count: usize, cell_of: impl Iterator<Item = Option<usize>> + Clone) -> Cells {
+        // (Where each cell starts, two on: it moves up to one on as they're put in.)
+        let mut starts = vec![0u32; count + 2];
+        for c in cell_of.clone().flatten() {
+            starts[c + 2] += 1;
+        }
+        for c in 2..starts.len() {
+            starts[c] += starts[c - 1];
+        }
+        let mut items = vec![0; starts[count + 1] as usize];
+        for (i, c) in cell_of.enumerate() {
+            if let Some(c) = c {
+                items[starts[c + 1] as usize] = i as u32;
+                starts[c + 1] += 1;
+            }
+        }
+        Cells { starts, items }
+    }
+
+    /// The things in a cell, by their places in what was given.
+    pub fn of(&self, cell: usize) -> &[u32] {
+        &self.items[self.starts[cell] as usize..self.starts[cell + 1] as usize]
+    }
+}
+
 /// Units by spatial cell.
 pub(crate) struct Grid {
-    pub cells: Vec<Vec<u32>>,
+    pub cells: Cells,
     pub w: i32,
     pub h: i32,
     pub cell: i32,

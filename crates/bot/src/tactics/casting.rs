@@ -334,7 +334,7 @@ impl<'a> Scene<'a> {
     /// Whether an enemy is in the fight, or about to be.
     fn engaged(&self, s: &Seen) -> bool {
         let reach = self.info(s.kind).range + self.radius(s.kind) + 2 * T;
-        self.friends.iter().any(|o| o.pos.dist(s.pos) - o.radius <= reach)
+        self.friends.iter().any(|o| o.pos.within(s.pos, reach + o.radius))
     }
 
     /// What a spell usually comes to, for each point of its mana.
@@ -443,9 +443,13 @@ impl<'a> Scene<'a> {
         // each of the others was moving, caught no more worth having: 2026-12-22.)
         let round = |r: i64, value: &dyn Fn(usize, &Seen) -> i64| -> Option<Aim> {
             let clear = |p: Pos| !self.underway.iter().any(|u| u.caster != m.id && u.round.is_some_and(|(at, of)| at.dist(p) < (r + of) * 2 / 3));
-            let sum = |c: Pos| -> i64 {
-                let caught = self.near.within(c, r + 3 * T).into_iter().filter(|&j| self.left[j] > 0 && self.foe(j).pos.dist(c) - self.radius(self.foe(j).kind) <= r);
-                caught.map(|j| value(j, self.foe(j))).sum()
+            // (What each is worth catching is worked out once, not again for every place it
+            // could be caught from: with ninety in a fight and a caster of slow clouds in it,
+            // that was three quarters of the half second the fight took to try. 2026-12-22.)
+            let mut worths: Vec<Option<i64>> = vec![None; self.left.len()];
+            let mut sum = |c: Pos| -> i64 {
+                let caught = self.near.within(c, r + 3 * T).into_iter().filter(|&j| self.left[j] > 0 && self.foe(j).pos.within(c, r + self.radius(self.foe(j).kind)));
+                caught.map(|j| *worths[j].get_or_insert_with(|| value(j, self.foe(j)))).sum()
             };
             in_walk.iter().filter(|&&i| clear(self.foe(i).pos)).map(|&i| at_foe(i, sum(self.foe(i).pos))).max_by(|a, b| self.better(a, b))
         };

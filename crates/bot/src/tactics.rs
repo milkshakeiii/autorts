@@ -65,6 +65,11 @@ pub(crate) const MICRO_EVERY: u64 = 6;
 /// count as enough: the enemy has to lose at least this much for every 100
 /// this side does.
 const HOLD: u32 = 100;
+/// From level 5, a fight with more units in it than this, both sides together, has two seconds
+/// to be tried in and not one. (They're cut down to `fight::AT_MOST` first, and one of that many
+/// takes a twentieth of a second, a tenth at worst: on a machine with a lot else to do, up to
+/// eight times that; and there are up to five of them at once.)
+const BIG: usize = 60;
 /// From level 4: how many seconds ahead the enemy's army is reckoned, when
 /// asking whether this side's is enough to hold its base (`Tactics::safety`).
 const AHEAD: u64 = 30;
@@ -666,6 +671,8 @@ pub struct Tactics {
     pub asks_ahead: bool,
     /// The fights asked about and not yet answered for.
     asked: BTreeMap<Q, Answer>,
+    /// The tick each answer's to be taken on, from level 5 (`ready`).
+    due: BTreeMap<Q, u64>,
     /// What went with the questions: for standing against what's coming,
     /// whether the army had fallen back and whether running was asked about
     /// too; for attacking, see `AttackAsked`; for a fight the attack is in,
@@ -745,7 +752,7 @@ struct Me {
 /// Enemy units in sight, in a grid for finding the ones near a point.
 pub(crate) struct Near<'a> {
     seen: &'a [Seen],
-    cells: Vec<Vec<u32>>,
+    cells: autorts_sim::combat::Cells,
     w: i32,
     h: i32,
     /// Whether what's found is given in the order the enemies are listed
@@ -757,12 +764,8 @@ impl<'a> Near<'a> {
     pub(crate) fn new(g: &Game, seen: &'a [Seen], alike: bool) -> Near<'a> {
         let w = (g.world.map.width() as i32 + CELL - 1) / CELL;
         let h = (g.world.map.height() as i32 + CELL - 1) / CELL;
-        let mut cells = vec![Vec::new(); (w * h) as usize];
-        for (i, s) in seen.iter().enumerate() {
-            let (cx, cy) = ((s.pos.x / (CELL * TILE)).clamp(0, w - 1), (s.pos.y / (CELL * TILE)).clamp(0, h - 1));
-            cells[(cy * w + cx) as usize].push(i as u32);
-        }
-        Near { seen, cells, w, h, alike }
+        let at = |s: &Seen| Some(((s.pos.y / (CELL * TILE)).clamp(0, h - 1) * w + (s.pos.x / (CELL * TILE)).clamp(0, w - 1)) as usize);
+        Near { seen, cells: autorts_sim::combat::Cells::new((w * h) as usize, seen.iter().map(at)), w, h, alike }
     }
 
     /// The indices of enemies within `r` of a point (centre to centre).
@@ -779,10 +782,11 @@ impl<'a> Near<'a> {
         let c = CELL * TILE;
         let (x0, y0) = (((p.x as i64 - r) / c as i64).clamp(0, self.w as i64 - 1) as i32, ((p.y as i64 - r) / c as i64).clamp(0, self.h as i64 - 1) as i32);
         let (x1, y1) = (((p.x as i64 + r) / c as i64).clamp(0, self.w as i64 - 1) as i32, ((p.y as i64 + r) / c as i64).clamp(0, self.h as i64 - 1) as i32);
-        let mut out = Vec::new();
-        for cy in y0..=y1 {
-            for cx in x0..=x1 {
-                for &i in &self.cells[(cy * self.w + cx) as usize] {
+        let rows = || (y0..=y1).map(|cy| (cy * self.w + x0) as usize..=(cy * self.w + x1) as usize);
+        let mut out = Vec::with_capacity(rows().flatten().map(|cell| self.cells.of(cell).len()).sum());
+        for row in rows() {
+            for cell in row {
+                for &i in self.cells.of(cell) {
                     if self.seen[i as usize].pos.dist2(p) <= r * r {
                         out.push(i as usize);
                     }
@@ -938,6 +942,7 @@ impl Tactics {
             focus: true,
             asks_ahead: false,
             asked: BTreeMap::new(),
+            due: BTreeMap::new(),
             defend_asked: None,
             attack_asked: None,
             carry_asked: None,
@@ -957,9 +962,21 @@ impl Tactics {
         self.level >= 5
     }
 
-    /// Asks for a fight to be tried (`asks_ahead`), for its answer a second on.
+    /// Asks for a fight to be tried (`asks_ahead`), for its answer a second on: or from level
+    /// 5 two seconds on, for a big one, by whoever waits till it's `ready`.
     fn ask(&mut self, q: Q, g: &Game, sides: &Sides, seconds: u32, flee: bool) {
+        if self.level >= 5 {
+            let units = sides.0.units.len() + sides.1.units.len();
+            self.due.insert(q, g.world.tick + if units > BIG { 2 } else { 1 } * TICKS_PER_SECOND as u64);
+        }
         self.asked.insert(q, crate::fight::ask(q, Trial::new(g, self.me, &sides.0, &sides.1, seconds, true, flee)));
+    }
+
+    /// Whether the answers to these are to be taken now, those of them that were asked: by the
+    /// size of the fight and never by whether it's been tried yet, so that a match plays the
+    /// same on any machine.
+    fn ready(&self, qs: &[Q], tick: u64) -> bool {
+        qs.iter().all(|q| self.due.get(q).is_none_or(|&due| tick >= due))
     }
 
     /// What it's going by this second, for `trace`: places as this side
@@ -1803,8 +1820,12 @@ impl Tactics {
         (self.level >= 4).then_some(other)
     }
 
-    /// A big fight is tried at a smaller scale, the same on both sides.
+    /// A big fight is tried at a smaller scale, the same on both sides. (From level 5 every
+    /// fight that's tried is cut down as it's set up, `fight::AT_MOST`, and not here.)
     fn scaled(mut mine: Side, mut theirs: Side) -> (Side, Side) {
+        if crate::fight::cuts_down() {
+            return (mine, theirs);
+        }
         let scale = (mine.units.len() + theirs.units.len()).div_ceil(90).max(1);
         if scale > 1 {
             mine.units.sort_by_key(|u| u.kind);

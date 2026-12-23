@@ -870,6 +870,107 @@ fn helper_threads_change_nothing_but_the_waiting() {
     assert!(after > before + 20, "only {} fights went to the helper threads", after - before);
 }
 
+/// The same with bot v5 and big armies, whose fights are cut down to be tried and given longer
+/// the bigger they are: a minute and a half with 130 units a side is the same with no helper
+/// threads, with two, and with four, whether or not their answers are ready in time (flat out,
+/// as it's played here, most of them aren't).
+#[test]
+fn big_armies_of_bot_v5_fight_the_same_with_any_number_of_helpers() {
+    use crate::fight::{use_helpers, waits};
+    use autorts_sim::terrain::{Pos, TILE};
+
+    let play = || {
+        let (mut g, mut bots) = setup("factions=terran,zerg bots=v5,v5 seed=41 minutes=6").start().unwrap();
+        let homes = [1u8, 2].map(|p| g.building_center(g.buildings.iter().find(|b| b.owner == p).unwrap()));
+        for (p, kinds) in [(1u8, [("marine", 90), ("siege_tank", 12), ("medic", 28)]), (2, [("zergling", 80), ("hydralisk", 40), ("ultralisk", 10)])] {
+            let (home, other) = (homes[p as usize - 1], homes[2 - p as usize]);
+            let mut i = 0;
+            for (id, n) in kinds {
+                for _ in 0..n {
+                    // (In rows a third of the way to the other's base.)
+                    let at = Pos::new(home.x + (other.x - home.x) / 3 + (i % 13 - 6) * TILE, home.y + (other.y - home.y) / 3 + (i / 13 - 5) * TILE);
+                    g.spawn_unit(p, kind(&g, id), at);
+                    i += 1;
+                }
+            }
+        }
+        while g.world.tick < 90 * 24 {
+            bots.iter_mut().for_each(|b| b.act(&mut g));
+            g.step();
+        }
+        (crate::matches::outcome(&g, None).hash, g.world.units.len())
+    };
+    let (alone, left) = play();
+    assert!(left < 250, "{left} units: there has to have been a fight");
+    for threads in [2, 4] {
+        use_helpers(threads);
+        let (before, ..) = waits();
+        assert_eq!(play(), (alone, left), "with {threads} helpers");
+        assert!(waits().0 > before + 50);
+    }
+}
+
+/// From bot v5's, a big fight is tried with a fair share of each side: the same share of every
+/// kind near enough, of the hurt as of the healthy, worth the same share of what each side was;
+/// what comes of it is reckoned up again; and it's the same units from both ends of a map, so
+/// that the two bots of a match are told the same. A small fight has everyone in it.
+#[test]
+fn a_big_fight_is_tried_with_a_fair_share_of_each_side() {
+    use crate::fight::{Side, SimUnit, Trial, try_fights_at};
+    use crate::planner::worth;
+    use autorts_sim::game::Game;
+    use autorts_sim::rng::Rng;
+    use autorts_sim::terrain::{Pos, TILE};
+
+    let g = Game::on_demo_map(&[0, 1]);
+    let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
+    let image = |s: &Side| Side { units: s.units.iter().map(|u| SimUnit { pos: Pos::new(w - u.pos.x, h - u.pos.y), ..*u }).collect(), buildings: Vec::new() };
+    let count = |s: &Side, k: usize| s.units.iter().filter(|u| u.kind == k).count() as i64;
+    let value = |s: &Side| s.units.iter().map(|u| worth(&g, u.kind) as i64).sum::<i64>();
+    let health = |s: &Side| s.units.iter().map(|u| u.hp * 100 / g.max_hp(u.kind)).sum::<i64>() / s.units.len() as i64;
+    let mut rng = Rng::new(5);
+    for (army, enemy) in [(vec![("marine", 70), ("siege_tank", 9), ("medic", 17)], vec![("zergling", 120), ("hydralisk", 31), ("ultralisk", 3)]), (vec![("marine", 41), ("goliath", 7)], vec![("zergling", 60), ("hydralisk", 1)])] {
+        let mut side = |units: &[(&str, i32)], at: (i32, i32)| {
+            let mut units = side(&g, units, at, &[]);
+            units.units.iter_mut().for_each(|u| u.hp = u.hp * (20 + rng.below(81) as i64) / 100);
+            units
+        };
+        let (mine, theirs) = (side(&army, (20, 20)), side(&enemy, (33, 24)));
+        let all = (mine.units.len() + theirs.units.len()) as i64;
+        try_fights_at(4);
+        assert_eq!(Trial::new(&g, 1, &mine, &theirs, 20, true, false).unwrap().units() as i64, all);
+        try_fights_at(5);
+        let cut = Trial::new(&g, 1, &mine, &theirs, 20, true, false).unwrap();
+        assert!((cut.units() as i64 - 90).abs() <= 3, "{} of {all}", cut.units());
+        for (whole, part) in [&mine, &theirs].into_iter().zip(cut.sides()) {
+            let mut kinds: Vec<usize> = whole.units.iter().map(|u| u.kind).collect();
+            kinds.dedup();
+            for k in kinds {
+                // (A dear one over or under is made up for in several cheap ones.)
+                let (was, is) = (count(whole, k) * 90, count(part, k) * all);
+                let dearest = whole.units.iter().map(|u| worth(&g, u.kind)).max().unwrap() as i64;
+                assert!((was - is).abs() <= all * (1 + dearest / worth(&g, k) as i64), "{} of {}", count(part, k), count(whole, k));
+            }
+            assert!((value(whole) * 90 - value(part) * all).abs() <= 60 * all, "worth {} of {}", value(part), value(whole));
+            assert!((health(whole) - health(part)).abs() <= 6, "{}% healthy, and {}%", health(whole), health(part));
+        }
+        // From the other end of the map: the same units in the same places, turned the way
+        // they're tried.
+        let other = Trial::new(&g, 2, &image(&mine), &image(&theirs), 20, true, false).unwrap();
+        for (a, b) in cut.sides().into_iter().zip(other.sides()) {
+            assert_eq!(a.units.iter().map(|u| (u.kind, u.pos, u.hp)).collect::<Vec<_>>(), b.units.iter().map(|u| (u.kind, u.pos, u.hp)).collect::<Vec<_>>());
+        }
+        let brought = mine.units.iter().map(|u| worth(&g, u.kind) as i64 * u.hp / g.max_hp(u.kind)).sum::<i64>();
+        let (here, there) = (cut.run(), other.run());
+        assert_eq!(here, there);
+        assert!((here.mine as i64 - brought).abs() * 10 <= brought, "{} brought, of {brought}", here.mine);
+        // And a small one as it is.
+        let few = Side { units: mine.units[..20].to_vec(), buildings: Vec::new() };
+        assert_eq!(Trial::new(&g, 1, &few, &few, 20, true, false).unwrap().units(), 40);
+    }
+    try_fights_at(0);
+}
+
 /// The trials for choosing an army, asked about ahead of time, choose the same
 /// army as when each is run on the spot: it only takes one more asking to get
 /// there, since each answer is used the asking after.

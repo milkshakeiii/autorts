@@ -14,6 +14,9 @@
 //! can be run on another thread (`ask`, `use_helpers`) while the match goes on,
 //! and comes out the same wherever it's run.
 
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+
 use autorts_sim::fights::FieldLike;
 use autorts_sim::game::Game;
 use autorts_sim::terrain::{Pos, TILE};
@@ -74,7 +77,66 @@ impl Side {
     pub fn is_empty(&self) -> bool {
         self.units.is_empty() && self.buildings.is_empty()
     }
+
+    /// `kept` out of every `of` of it, for a big fight to be tried smaller: that share of each
+    /// kind, the hurt and the healthy alike. What doesn't come out even in one kind is made up
+    /// for in the next cheaper, so that the whole is worth that share of what it was. And they
+    /// stand closer together, each with as much room as before.
+    ///
+    /// (Of two units as hurt, the one that comes first row by row: the sides have been turned
+    /// the way the fight's tried, `Trial::the_same_way_round`, so it's the same one from both
+    /// ends of a map.)
+    fn share(&self, g: &Game, kept: i64, of: i64) -> Side {
+        // Each kind, the dearest first, and which they are.
+        let mut kinds: BTreeMap<(Reverse<i64>, bool, usize), Vec<usize>> = BTreeMap::new();
+        for (i, u) in self.units.iter().enumerate() {
+            kinds.entry((Reverse(worth(g, u.kind).max(1) as i64), false, u.kind)).or_default().push(i);
+        }
+        for (i, b) in self.buildings.iter().enumerate() {
+            let cost = g.building_kinds[b.kind].cost;
+            kinds.entry((Reverse((cost.matter + cost.energy).max(1) as i64), true, b.kind)).or_default().push(i);
+        }
+        let mut stays = [vec![false; self.units.len()], vec![false; self.buildings.len()]];
+        let mut over = 0;
+        for ((Reverse(each), building, _), mut which) in kinds {
+            let n = which.len() as i64;
+            let due = n * each * kept + over;
+            let stay = ((due + each * of / 2) / (each * of)).clamp(0, n);
+            over = due - stay * each * of;
+            which.sort_by_key(|&i| if building { (0, self.buildings[i].y, self.buildings[i].x) } else { (self.units[i].hp, self.units[i].pos.y, self.units[i].pos.x) });
+            for j in 0..stay {
+                stays[building as usize][which[((2 * j + 1) * n / (2 * stay)) as usize]] = true;
+            }
+        }
+        if !stays[0].contains(&true) && !self.units.is_empty() {
+            stays[0][0] = true;
+        }
+        let n = self.units.len() as i64;
+        let (x, y) = (self.units.iter().map(|u| u.pos.x as i64).sum::<i64>(), self.units.iter().map(|u| u.pos.y as i64).sum::<i64>());
+        // (In thousandths of the way to their middle.)
+        let nearer = 1000 - (1_000_000 * kept / of).isqrt();
+        let closer = |u: &SimUnit| SimUnit { pos: Pos::new(u.pos.x - ((u.pos.x as i64 * n - x) * nearer / (1000 * n)) as i32, u.pos.y - ((u.pos.y as i64 * n - y) * nearer / (1000 * n)) as i32), ..*u };
+        let [units, buildings] = stays;
+        Side {
+            units: self.units.iter().zip(units).filter(|u| u.1).map(|u| closer(u.0)).collect(),
+            buildings: self.buildings.iter().zip(buildings).filter(|b| b.1).map(|b| *b.0).collect(),
+        }
+    }
 }
+
+/// From level 5, how many units a fight's tried with at most, both sides together: a bigger one
+/// is tried with a fair share of each side (`Side::share`), and what comes out is reckoned up
+/// again.
+///
+/// Drafted armies of about the same worth, 165 pairs of 137 units on average and 195 of 246
+/// (2026-12-22): how often eleven yes-or-no questions the bot puts to a tried fight (worth it at
+/// 50 to 150, decisive, won, better to stay) had the same answer as with everyone in it. Tried
+/// again whole with everyone standing up to half a tile elsewhere, 91.7% and 94.5%; with 120 of
+/// them 94.0% and 88.9%; with 90, 89.9% and 89.0%; with 60, 88.2% and 84.8%; and as it was done
+/// before, every second or third unit of each side with 46 to 90 left, 86.1% and 82.5%. (With
+/// 90 standing as far apart as they did, 89.5% and 85.7%.) A fight of 246 took 151 thousandths
+/// of a second, one with 90 of them 42.
+const AT_MOST: usize = 90;
 
 /// How a tried fight came out, in resources' worth: what each side brought and
 /// what it lost. Damage short of killing counts in proportion.
@@ -120,6 +182,13 @@ pub fn try_fights_at(level: u8) {
     TRIED_AT.with(|l| l.set(if level >= 3 { level } else { 0 }));
 }
 
+/// Whether a big fight tried by the bot whose turn it is, is cut down to a fair share of both
+/// sides (`AT_MOST`) as it's set up, so that nobody has to beforehand.
+pub(crate) fn cuts_down() -> bool {
+    TRIED_AT.with(|l| l.get()) >= 5
+}
+
+
 const FIELD_W: i32 = 72;
 const FIELD_H: i32 = 48;
 
@@ -160,6 +229,8 @@ pub struct Trial {
     flee: bool,
     /// The level its small decisions are made at (`try_fights_at`).
     level: u8,
+    /// How many of how many units are in it, where it's a share of a bigger one (`AT_MOST`).
+    share: (u64, u64),
 }
 
 // (A trial has to be able to go to another thread.)
@@ -180,6 +251,16 @@ impl Trial {
         } else {
             (mine, theirs)
         };
+        let all = mine.units.len() + theirs.units.len();
+        let (cut, mut share) = (cuts_down() && all > AT_MOST, (1, 1));
+        let fewer;
+        let (mine, theirs) = if cut {
+            share = (AT_MOST as u64, all as u64);
+            fewer = [mine, theirs].map(|side| side.share(base, AT_MOST as i64, all as i64));
+            (&fewer[0], &fewer[1])
+        } else {
+            (mine, theirs)
+        };
         let (Some(a), Some(b)) = (mine.units_middle(), theirs.middle(base)) else { return None };
         let a = if flee { a } else { mine.middle(base).unwrap_or(a) };
         // (What's tried, turned the way it's tried: the same for both sides
@@ -196,7 +277,7 @@ impl Trial {
             };
             side.buildings.iter().map(plot).collect()
         });
-        Some(Trial { field: FieldLike::of(base), me, mine: mine.clone(), theirs: theirs.clone(), middles: (a, b), worths, plots, seconds, skilled, flee, level })
+        Some(Trial { field: FieldLike::of(base), me, mine: mine.clone(), theirs: theirs.clone(), middles: (a, b), worths, plots, seconds, skilled, flee, level, share })
     }
 
     /// The two sides with the map turned over, east to west or north to south
@@ -261,9 +342,15 @@ impl Trial {
         self.mine.units.len() + self.theirs.units.len()
     }
 
+    /// The two sides as they'll stand.
+    #[cfg(test)]
+    pub(crate) fn sides(&self) -> [&Side; 2] {
+        [&self.mine, &self.theirs]
+    }
+
     /// Sets it up on its practice field, and runs it to the end.
     pub fn run(self) -> Prediction {
-        let Trial { field, me, mine, theirs, middles: (a, b), worths, plots, seconds, skilled, flee, level } = self;
+        let Trial { field, me, mine, theirs, middles: (a, b), worths, plots, seconds, skilled, flee, level, share } = self;
         let mut g = field.make(FIELD_W as usize, FIELD_H as usize);
         let enemy = 3 - me;
         // The field's middle is halfway between the two sides; for running away,
@@ -395,8 +482,9 @@ impl Trial {
                 }
             }
         }
-        let lost = |i: usize| brought[i].saturating_sub(left(&g, i)) as u32;
-        Prediction { mine: brought[0] as u32, mine_lost: lost(0), theirs: brought[1] as u32, theirs_lost: lost(1) }
+        let whole = |part: u64| (part * share.1 / share.0) as u32;
+        let lost = |i: usize| whole(brought[i].saturating_sub(left(&g, i)));
+        Prediction { mine: whole(brought[0]), mine_lost: lost(0), theirs: whole(brought[1]), theirs_lost: lost(1) }
     }
 }
 
@@ -409,7 +497,27 @@ pub struct Answer<T = Prediction>(Coming<T>, u64);
 
 enum Coming<T> {
     Here(T),
-    From(std::sync::mpsc::Receiver<T>),
+    From(std::sync::mpsc::Receiver<T>, Unbegun),
+}
+
+/// Something to be worked out that nobody has begun on, for whoever gets to it first: a helper
+/// thread, or the asker come for the answer. `None` once it's begun.
+type Waiting = std::sync::Arc<std::sync::Mutex<Option<Job>>>;
+
+/// The asker's hold on it. Let go of, because the answer was taken or isn't wanted any more, it
+/// isn't begun on at all.
+struct Unbegun(Waiting);
+
+impl Unbegun {
+    fn take(&self) -> Option<Job> {
+        self.0.lock().unwrap().take()
+    }
+}
+
+impl Drop for Unbegun {
+    fn drop(&mut self) {
+        self.take();
+    }
 }
 
 impl<T> Answer<T> {
@@ -423,13 +531,17 @@ impl<T> Answer<T> {
                 note(|| Watched::Taken { n, waited: std::time::Duration::ZERO });
                 answer
             }
-            Coming::From(from) => {
+            Coming::From(from, unbegun) => {
                 if let Ok(answer) = from.try_recv() {
                     note(|| Watched::Taken { n, waited: std::time::Duration::ZERO });
                     return answer;
                 }
                 // (Counted, for keeping an eye on how often the game's held up.)
                 let since = std::time::Instant::now();
+                // (Every helper's still busy with something else: sooner done here than waited for.)
+                if let Some(job) = unbegun.take() {
+                    job();
+                }
                 let answer = from.recv().expect("something asked of a helper thread never came back");
                 let waited = since.elapsed();
                 WAITED.fetch_add(1, Relaxed);
@@ -491,40 +603,49 @@ type Job = Box<dyn FnOnce() + Send>;
 
 /// Where what's asked about ahead of time is sent, once there are helper
 /// threads to work on it.
-static HELPERS: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<Job>>> = std::sync::OnceLock::new();
+static HELPERS: std::sync::OnceLock<Helpers> = std::sync::OnceLock::new();
 
-/// Starts helper threads, for good: from now on a fight asked about ahead of
-/// time (`ask`) is tried on one of them while the match goes on, and the
-/// thread that asked only waits if it comes for the answer before it's ready.
+struct Helpers {
+    to: std::sync::Mutex<std::sync::mpsc::Sender<Waiting>>,
+    from: std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Receiver<Waiting>>>,
+    /// How many there are.
+    threads: std::sync::Mutex<usize>,
+}
+
+/// Starts helper threads, up to this many in all, for good: from now on a fight
+/// asked about ahead of time (`ask`) is tried on one of them while the match
+/// goes on, and the thread that asked only waits if it comes for the answer
+/// before it's ready.
 /// The game's window does this, so a long fight to try doesn't hold a tick
 /// up. Nothing a bot does changes with it: a trial comes out the same wherever
 /// it's run, and its answer is taken on the same tick either way.
 pub fn use_helpers(threads: usize) {
-    if threads == 0 || HELPERS.get().is_some() {
+    if threads == 0 {
         return;
     }
-    let (to, from) = std::sync::mpsc::channel::<Job>();
-    let from = std::sync::Arc::new(std::sync::Mutex::new(from));
-    let mut started = 0;
-    for i in 0..threads {
-        let from = from.clone();
+    let helpers = HELPERS.get_or_init(|| {
+        let (to, from) = std::sync::mpsc::channel::<Waiting>();
+        Helpers { to: std::sync::Mutex::new(to), from: std::sync::Arc::new(std::sync::Mutex::new(from)), threads: std::sync::Mutex::new(0) }
+    });
+    let mut there = helpers.threads.lock().unwrap();
+    for i in *there..threads {
+        let from = helpers.from.clone();
         let spawned = std::thread::Builder::new().name(format!("fights-{i}")).spawn(move || {
             loop {
-                // (The lock is let go of before the job is run.)
-                let job = from.lock().unwrap().recv();
-                match job {
-                    Ok(job) => job(),
-                    Err(_) => break,
+                // (Each lock is let go of before the job is run.)
+                let waiting = from.lock().unwrap().recv();
+                let Ok(waiting) = waiting else { break };
+                let job = waiting.lock().unwrap().take();
+                if let Some(job) = job {
+                    job();
                 }
             }
         });
-        if spawned.is_ok() {
-            started += 1;
+        // (With no thread to be had, a fight's tried when its answer is wanted.)
+        if spawned.is_err() {
+            break;
         }
-    }
-    // (With no thread to be had, fights go on being tried on the spot.)
-    if started > 0 {
-        let _ = HELPERS.set(std::sync::Mutex::new(to));
+        *there += 1;
     }
 }
 
@@ -563,10 +684,8 @@ pub fn ask_for<T: Send + 'static>(what: impl std::fmt::Debug, units: usize, work
     let job: Job = Box::new(move || {
         let _ = to.send(work());
     });
-    // (With nobody listening after all, the job comes back, to be done here.)
-    let sent = helpers.lock().unwrap().send(job);
-    if let Err(unsent) = sent {
-        (unsent.0)();
-    }
-    Answer(Coming::From(from), n)
+    // (With nobody listening after all, it's done when its answer's taken.)
+    let waiting: Waiting = std::sync::Arc::new(std::sync::Mutex::new(Some(job)));
+    let _ = helpers.to.lock().unwrap().send(waiting.clone());
+    Answer(Coming::From(from, Unbegun(waiting)), n)
 }

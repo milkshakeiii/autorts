@@ -48,6 +48,11 @@ impl Pos {
     pub fn dist(self, o: Pos) -> i64 {
         isqrt(self.dist2(o) as u64) as i64
     }
+
+    /// Whether `dist` is no more than `r`, without the root.
+    pub fn within(self, o: Pos, r: i64) -> bool {
+        r >= 0 && self.dist2(o) < (r + 1) * (r + 1)
+    }
 }
 
 /// Where something moving from `from` to `to` comes to rest: `to`, or, where
@@ -718,6 +723,14 @@ mod tests {
         for n in [3u64, 1_000, 999_983, 1 << 26, (1 << 31) - 1] {
             for v in [n * n - 1, n * n, n * n + 1] {
                 assert_eq!(isqrt(v), v.isqrt(), "{v}");
+            }
+        }
+        // And being within a distance is what the root says it is.
+        let from = Pos::new(100, 100);
+        for (x, y) in (0..200).flat_map(|x| (0..200).map(move |y| (x, y))) {
+            let to = Pos::new(x, y);
+            for r in [-1, 0, 1, from.dist(to) - 1, from.dist(to), 70] {
+                assert_eq!(from.within(to, r), from.dist(to) <= r, "{to:?} within {r}");
             }
         }
     }

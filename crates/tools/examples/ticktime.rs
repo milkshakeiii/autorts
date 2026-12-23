@@ -2,7 +2,7 @@
 //! and the game's own step, as the window runs them.
 //!
 //!     ticktime "<setup line>" [--team1 FILE] [--team2 FILE] [--drafted SEED,PAIR] [--map MAP]
-//!              [--helpers N] [--reckon N] [--speed X] [--list MS]
+//!              [--helpers N] [--reckon N [--slower X]] [--speed X] [--list MS]
 //!
 //! `--drafted SEED,PAIR` gives the two sides the decks, and the match the map
 //! and the seed, of that pair of `tools drafts --seed SEED`; the setup line
@@ -17,13 +17,14 @@
 //! about by itself, and works out from that how long the game would have
 //! waited at the given speed (1 if none is) with N of them: a whole match's
 //! pauses in a minute or two, where playing it at its own speed takes as long
-//! as the match. (It takes each helper to be as quick as this thread.)
+//! as the match. (It takes each helper to be as quick as this thread, or with
+//! `--slower X` that many times slower, for a slower machine or a busy one.)
 //! `--list MS` prints every tick longer than that, with what it waited for.
 //!
 //! A long tick is put down to the most of it: waiting for an answer (and to
 //! which question), the bots' own thinking on the spot, or the game's step.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use autorts_bot::fight::{self, Watched};
@@ -65,11 +66,41 @@ impl Tick {
     }
 }
 
+/// Helper threads as they'd have been, for `--reckon`: what each does is known only by how long
+/// it took here.
+struct Reckoned {
+    /// When each is free again.
+    free: Vec<f64>,
+    /// What nobody's begun on, oldest first: its number, when it was asked, how long it takes.
+    waiting: VecDeque<(u64, f64, f64)>,
+    done: BTreeMap<u64, f64>,
+}
+
+impl Reckoned {
+    /// How long somebody coming for an answer at `now` waits for it: as `fight::Answer::take`
+    /// has it, what's not been begun on by then is done by the one who came.
+    fn wait(&mut self, n: u64, now: f64) -> f64 {
+        while let Some(&(job, asked, takes)) = self.waiting.front() {
+            let helper = self.free.iter_mut().min_by(|a, b| a.total_cmp(b)).expect("a helper");
+            if helper.max(asked) > now {
+                break;
+            }
+            *helper = helper.max(asked) + takes;
+            self.done.insert(job, *helper);
+            self.waiting.pop_front();
+        }
+        match self.waiting.iter().position(|w| w.0 == n) {
+            Some(i) => self.waiting.remove(i).unwrap().2,
+            None => (self.done.remove(&n).unwrap_or(now) - now).max(0.0),
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut line = None;
     let (mut teams, mut helpers, mut reckon, mut speed, mut list) = ([None, None], 0usize, 0usize, 0.0f64, f64::MAX);
-    let (mut map, mut drafted) = (None, None);
+    let (mut map, mut drafted, mut slower) = (None, None, 1.0f64);
     let mut i = 0;
     while i < args.len() {
         let value = || args.get(i + 1).unwrap_or_else(|| panic!("{} needs a value", args[i])).clone();
@@ -80,6 +111,7 @@ fn main() {
             "--map" => map = Some(value()),
             "--helpers" => helpers = value().parse().expect("--helpers N"),
             "--reckon" => reckon = value().parse().expect("--reckon N"),
+            "--slower" => slower = value().parse().expect("--slower X"),
             "--speed" => speed = value().parse().expect("--speed X"),
             "--list" => list = value().parse().expect("--list MS"),
             _ => {
@@ -120,14 +152,13 @@ fn main() {
     let mut winner = None;
     // (What the game's own step grows with: the most units there were at once.)
     let mut most_units = 0;
-    // What's been asked about and not yet taken: what it is, how many units are in it, and
-    // for `--reckon` when it would be done.
-    let mut asked: BTreeMap<u64, (String, usize, f64)> = BTreeMap::new();
+    // What's been asked about and not yet taken: what it is, and how many units are in it.
+    let mut asked: BTreeMap<u64, (String, usize)> = BTreeMap::new();
     // Of each question: how often it was asked, the units in it (all, and the most), how long
     // it took (all, and the longest), how often it was waited for, and for how long in all.
     let mut questions: BTreeMap<String, (usize, usize, usize, f64, f64, usize, f64)> = BTreeMap::new();
-    // For `--reckon`: the time the match has got to, and when each helper is free again.
-    let (mut clock, mut free) = (0.0f64, vec![0.0f64; reckon]);
+    // For `--reckon`: the time the match has got to, and the helpers.
+    let (mut clock, mut reckoned) = (0.0f64, Reckoned { free: vec![0.0; reckon], waiting: VecDeque::new(), done: BTreeMap::new() });
     let began = Instant::now();
     let mut due = began;
     while g.world.tick < limit {
@@ -153,26 +184,23 @@ fn main() {
                         let what = what.trim_matches('"').to_string();
                         let q = questions.entry(what.clone()).or_default();
                         *q = (q.0 + 1, q.1 + units, q.2.max(units), q.3, q.4, q.5, q.6);
-                        asked.insert(n, (what, units, 0.0));
+                        asked.insert(n, (what, units));
                     }
                     Watched::Worked { n, took } => {
                         let took = took.as_secs_f64() * 1000.0;
-                        let Some(a) = asked.get_mut(&n) else { continue };
+                        let Some(a) = asked.get(&n) else { continue };
                         let q = questions.entry(a.0.clone()).or_default();
                         *q = (q.0, q.1, q.2, q.3 + took, q.4.max(took), q.5, q.6);
                         if reckon > 0 {
-                            // It would have gone to whichever helper's free first.
                             tick.parts[i] -= took;
-                            let first = free.iter_mut().min_by(|a, b| a.total_cmp(b)).unwrap();
-                            *first = first.max(clock) + took;
-                            a.2 = *first;
+                            reckoned.waiting.push_back((n, clock, took * slower));
                         }
                     }
                     Watched::Taken { n, waited } => {
-                        let Some((what, units, done)) = asked.remove(&n) else { continue };
+                        let Some((what, units)) = asked.remove(&n) else { continue };
                         let mut waited = waited.as_secs_f64() * 1000.0;
                         if reckon > 0 {
-                            waited = (done - clock - tick.waiting()).max(0.0);
+                            waited = reckoned.wait(n, clock + tick.waiting());
                             tick.parts[i] += waited;
                         }
                         if waited > 0.0 {
@@ -212,7 +240,7 @@ fn main() {
         }
     }
     let out = autorts_bot::matches::outcome(&g, winner);
-    let how = if reckon > 0 { format!("reckoned with {reckon} helpers at speed {pace}") } else { format!("helpers {helpers} speed {speed}") };
+    let how = if reckon > 0 { format!("reckoned with {reckon} helpers, {slower} times slower, at speed {pace}") } else { format!("helpers {helpers} speed {speed}") };
     println!(
         "{} | {how} | {:.1} min, winner {:?}, state {:016x} | most units at once {most_units} | {:.0} s real",
         setup.to_line(),

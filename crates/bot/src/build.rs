@@ -596,6 +596,7 @@ impl Builder {
         if level >= 4 && self.composer.is_some() {
             let mut composer = crate::planner::Composer::with(g, self.player, true);
             composer.even = true;
+            composer.patient = level >= 5;
             self.composer = Some(composer);
         }
     }

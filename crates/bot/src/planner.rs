@@ -663,9 +663,13 @@ pub struct Composer {
     /// The units to choose among, where it isn't every one: what the buildings a person has
     /// handed over can make now.
     pub among: Option<BTreeSet<usize>>,
-    /// The trials asked about and not yet answered for.
-    asked: BTreeMap<(usize, usize), Answer<u32>>,
-    asked_mix: BTreeMap<MixTrial, Answer<u32>>,
+    /// Whether each trial has a whole second to be run in, with the next one asked about on the
+    /// next call all the same (bot v5's have): on the next call, half a second on, one as big
+    /// as an army wasn't always ready on a busy machine (2026-12-22).
+    pub patient: bool,
+    /// The trials asked about and not yet answered for, and the tick each answer's taken on.
+    asked: BTreeMap<(usize, usize), (u64, Answer<u32>)>,
+    asked_mix: BTreeMap<MixTrial, (u64, Answer<u32>)>,
 }
 
 impl Composer {
@@ -679,7 +683,7 @@ impl Composer {
         let faction = g.player(me).faction;
         let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
         let f = Facts { g, faction, owned, forms };
-        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), asks_ahead: false, among: None, asked: BTreeMap::new(), asked_mix: BTreeMap::new(), enemy_worth: 0, by_supply: 0, even: false, air_threat: true, pending: false }
+        Composer { me, candidates: f.units().filter_map(|k| f.candidate(k)).collect(), tried: BTreeMap::new(), against: Vec::new(), ranked: Vec::new(), mixed: false, tried_mix: BTreeMap::new(), asks_ahead: false, among: None, patient: false, asked: BTreeMap::new(), asked_mix: BTreeMap::new(), enemy_worth: 0, by_supply: 0, even: false, air_threat: true, pending: false }
     }
 
     /// The army to make against what's been seen of the enemy's (`mix`: unit kinds
@@ -712,6 +716,8 @@ impl Composer {
         };
         self.pending = false;
         let mut effs: Vec<f64> = Vec::new();
+        let tick = g.world.tick;
+        let due = if self.patient { tick + autorts_sim::world::TICKS_PER_SECOND as u64 } else { tick };
         let out = |k: usize, among: &Option<BTreeSet<usize>>| among.as_ref().is_some_and(|a| !a.contains(&k));
         for c in &self.candidates {
             let mut eff = 0.0;
@@ -726,10 +732,14 @@ impl Composer {
                     if self.asks_ahead {
                         // Asked about on an earlier call: here's the answer.
                         // Otherwise it's asked about now, if nothing else was.
-                        let Some(answer) = self.asked.remove(&key) else {
+                        if self.asked.get(&key).is_some_and(|a| tick < a.0) {
+                            self.pending = true;
+                            continue;
+                        }
+                        let Some((_, answer)) = self.asked.remove(&key) else {
                             if work > 0 {
                                 work -= 1;
-                                self.asked.insert(key, ask_for("kind by kind", 0, efficiency_work(g, me, c.kind, theirs, self.even)));
+                                self.asked.insert(key, (due, ask_for("kind by kind", 0, efficiency_work(g, me, c.kind, theirs, self.even))));
                             }
                             self.pending = true;
                             continue;
@@ -786,11 +796,15 @@ impl Composer {
                     let key = (c.kind, mix.clone(), budget, by_supply);
                     if !self.tried_mix.contains_key(&key) {
                         if self.asks_ahead {
-                            let Some(answer) = self.asked_mix.remove(&key) else {
+                            if self.asked_mix.get(&key).is_some_and(|a| tick < a.0) {
+                                self.pending = true;
+                                continue;
+                            }
+                            let Some((_, answer)) = self.asked_mix.remove(&key) else {
                                 if work > 0 {
                                     work -= 1;
                                     let trial = mix_trial(g, me, c.kind, &mix, budget, by_supply);
-                                    self.asked_mix.insert(key, ask_for("mix", trial.as_ref().map_or(0, Trial::units), move || trial.map_or(0, |trial| mix_score(trial.run()))));
+                                    self.asked_mix.insert(key, (due, ask_for("mix", trial.as_ref().map_or(0, Trial::units), move || trial.map_or(0, |trial| mix_score(trial.run())))));
                                 }
                                 self.pending = true;
                                 continue;

@@ -552,7 +552,7 @@ impl SpriteDemo {
     /// Keep the scripted runs, showcases and battles on their original roster.
     pub fn sandbox() -> SpriteDemo {
         let mut spawns = SPAWNS.to_vec();
-        spawns.push(("caecilian", 1, 19, 12));
+        spawns.push(("caecilian", 1, 20, 12));
         Self::from_spawns(false, &spawns)
     }
 
@@ -2554,8 +2554,8 @@ mod tests {
         let ids = d.ids_of("caecilian");
         assert_eq!(ids.len(), 1);
         for (row, tile) in [(7, Tile::High), (12, Tile::Low)] {
-            d.order(&ids, Pos::tile_center(19, row));
-            assert!(run_until_still(&mut d, "caecilian", 600) > 0);
+            d.order(&ids, Pos::tile_center(20, row));
+            assert!(run_until_still(&mut d, "caecilian", 600) > 0, "walked to row {row}");
             assert_eq!(tiles_of(&d, "caecilian"), [tile]);
         }
     }

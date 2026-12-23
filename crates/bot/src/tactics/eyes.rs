@@ -622,7 +622,7 @@ impl Tactics {
         // The best each could come to, if the way there were straight and clear, the most first:
         // no more of them have their ways looked at than could still beat the best so far. (Every
         // one's way took 4 ms on some seconds, and as much as 16.)
-        let halls = if self.alt { squares.at(intel.enemy_home) } else { Vec::new() };
+        let halls = squares.at(intel.enemy_home);
         let mut could: Vec<(i64, (i64, i64), (i32, i32), i64)> = self
             .worth_a_look(g, intel, tick)
             .into_iter()

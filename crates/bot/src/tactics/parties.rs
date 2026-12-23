@@ -361,7 +361,7 @@ impl Tactics {
             let job = Job::Guard(p.no);
             let mut on = self.jobs.on(job);
             let mut enough = small(&p) && big * 3 <= strength && !self.let_be(g, intel, &p, tick);
-            if enough && self.alt && self.in_vain(g, intel, i, &on, tick) {
+            if enough && self.in_vain(g, intel, i, &on, tick) {
                 self.parties.let_be.extend(p.ids.iter().map(|&id| (id, tick + LET_BE * TICKS_PER_SECOND as u64)));
                 self.parties.all[i].chase = None;
                 enough = false;
@@ -671,7 +671,6 @@ mod tests {
         let (marine, vulture) = (kind(&g, "marine"), kind(&g, "vulture"));
         let ids: Vec<u32> = (0..40).map(|i| g.spawn_unit(1, marine, off(homes[0], homes[1], -3 - i / 8, i % 8 - 4))).collect();
         let spy = g.spawn_unit(2, vulture, off(homes[0], homes[1], 6, 0));
-        bots[0].tactics.as_mut().unwrap().alt = true;
         let guards = |bots: &[crate::Bot; 2]| bots[0].tactics.as_ref().unwrap().jobs.those(|j| matches!(j, Job::Guard(_))).len();
         let mut had = 0;
         let second = |g: &mut Game, bots: &mut [crate::Bot; 2]| {

@@ -162,6 +162,15 @@ const CHANGING_AT_ONCE: usize = 4;
 /// and 58% against v4 (56 pairs), three points either way (2026-12-22).
 const IDLE_PLACES: usize = 34;
 
+/// Nor does it once those there are (and on their way) would make all the army there's supply
+/// for in this many seconds, whatever's in the bank: at the supply limit there's always more in
+/// the bank than an army costs, and it went on for as long as the match did. The most places a
+/// side ever had, in 52 matches, came down from 62 to 24 (nine in ten sides had 34 or fewer, and
+/// now 21), and the most main buildings from 35 to 24. A minute allowed 33. It scored 48.7
+/// +-1.4% against going without (112 pairs), and 48.1 +-1.9% with the setup that trains in its
+/// main buildings (40 pairs): no better, and a point or so worse if it's anything. (2026-12-22.)
+const WHOLE_ARMY_SECONDS: u32 = 90;
+
 impl Builder {
     /// The centres of this player's finished main buildings.
     fn hall_centres(&self, g: &Game) -> Vec<Pos> {
@@ -839,6 +848,36 @@ impl Builder {
         None
     }
 
+    /// Whether there are places enough to make all the army there's supply for in
+    /// `WHOLE_ARMY_SECONDS`, counting those on their way. Each counts for what it would make of
+    /// the army as it's planned, or if it makes none of that, for the fighters it can make. (The
+    /// first of a kind of building goes up all the same.)
+    fn places_enough(&self, g: &Game, building: usize) -> bool {
+        if self.level < 5 {
+            return false;
+        }
+        let p = self.player;
+        let sent = g.tasks.iter().filter(|(id, _)| g.world.unit(**id).is_some_and(|u| u.owner == p)).filter_map(|(_, t)| if let Task::Build { kind, .. } = t { Some(*kind) } else { None });
+        let there: Vec<usize> = g.buildings.iter().filter(|b| b.owner == p).map(|b| b.kind).chain(sent).chain(self.todo.iter().map(|t| t.0)).collect();
+        if !there.contains(&building) {
+            return false;
+        }
+        // (In thousandths of the halves supply's counted in.)
+        let makes = |kind: usize| -> u64 {
+            let k = &g.building_kinds[kind];
+            let mut units: Vec<(usize, u32)> = self.plan.army.iter().copied().filter(|a| k.trains.contains(&a.0)).collect();
+            if units.is_empty() {
+                units = k.trains.iter().filter(|&&u| g.units[u].gather.is_empty() && crate::intel::fights(g, u)).map(|&u| (u, 1)).collect();
+            }
+            let shares: u64 = units.iter().map(|u| u.1 as u64).sum();
+            let takes: u64 = units.iter().map(|&(u, share)| share as u64 * g.units[u].build_ticks as u64 * 1000 / g.units[u].supply2.max(1) as u64).sum();
+            (k.slots as u64 * (WHOLE_ARMY_SECONDS * TICKS_PER_SECOND) as u64 * shares * 1_000_000).checked_div(takes).unwrap_or(0)
+        };
+        let workers = self.workers(g) as u64 * g.units[self.plan.worker].supply2 as u64;
+        let army = ((g.rules.max_supply * 2.0) as u64).saturating_sub(workers);
+        there.into_iter().map(makes).sum::<u64>() >= army * 1000
+    }
+
     /// Whether too many of the places that make these units stand idle, or
     /// aren't finished yet, for another to be any use (`IDLE_PLACES`). One
     /// that's on its way counts too, but for as many as there's the money to
@@ -1003,7 +1042,7 @@ impl Builder {
             let army: Vec<usize> = self.plan.army.iter().map(|a| a.0).filter(|u| soon.contains(u)).collect();
             let best = self.dear(g, &army).into_iter().find_map(|u| {
                 let b = self.composer.as_ref()?.producer(u)?;
-                (g.building_kinds[b].upgraded_from.is_none() && self.requirements_met(g, b) && self.can_be_built(g, b)).then_some((u, b))
+                (g.building_kinds[b].upgraded_from.is_none() && self.requirements_met(g, b) && self.can_be_built(g, b) && !self.places_enough(g, b)).then_some((u, b))
             });
             if let Some((u, b)) = best {
                 let k = &g.building_kinds[b];
@@ -1038,7 +1077,7 @@ impl Builder {
             for (_, u) in by_need {
                 let Some(b) = self.composer.as_ref().and_then(|c| c.producer(u)) else { continue };
                 let k = &g.building_kinds[b];
-                if k.upgraded_from.is_some() || !self.requirements_met(g, b) || !self.can_be_built(g, b) || listed(self, b) {
+                if k.upgraded_from.is_some() || !self.requirements_met(g, b) || !self.can_be_built(g, b) || listed(self, b) || self.places_enough(g, b) {
                     continue;
                 }
                 // What's coming in by the time one would be ready, what the
@@ -1411,6 +1450,32 @@ mod tests {
         assert!(!b.places_idle(&g, &units, g.building_kinds[den].cost.matter as u64 + round), "there's the money for both");
         g.buildings.iter_mut().find(|b| b.id == id).unwrap().complete = true;
         assert!(b.places_idle(&g, &units, 10_000), "one that stands idle isn't short of company");
+    }
+
+    /// Bot v5 has places enough once they'd make the whole army in `WHOLE_ARMY_SECONDS`, those
+    /// going up and those only listed counted as well; the bots before it never have.
+    #[test]
+    fn there_are_places_enough_for_the_whole_army() {
+        for bot in ["v5", "v4"] {
+            let (mut g, mut bots) = drafted("one_path", 3, [bot, "idle"], 1);
+            let den = g.building_kind_index(g.player(1).faction, "den").unwrap();
+            let u = *g.building_kinds[den].trains.iter().find(|&&u| g.units[u].gather.is_empty()).unwrap();
+            let b = bots[0].builder.as_mut().unwrap();
+            b.plan.army = vec![(u, 20)];
+            b.todo.clear();
+            assert!(!b.places_enough(&g, den), "{bot}: the first is always wanted");
+            // How many it takes, by hand.
+            let army = (g.rules.max_supply * 2.0) as u32 - b.workers(&g) as u32 * g.units[b.plan.worker].supply2;
+            let each = WHOLE_ARMY_SECONDS * TICKS_PER_SECOND as u32 * g.building_kinds[den].slots as u32 * g.units[u].supply2;
+            let enough = (army * g.units[u].build_ticks as u32).div_ceil(each) as usize;
+            assert!((3..40).contains(&enough), "{enough}");
+            put_up(&mut g, "den", true);
+            put_up(&mut g, "den", false);
+            b.todo.extend((3..enough).map(|_| (den, Site::Main)));
+            assert!(!b.places_enough(&g, den), "{bot}: one short");
+            b.todo.push_back((den, Site::Main));
+            assert_eq!(b.places_enough(&g, den), bot == "v5", "{bot}");
+        }
     }
 
     /// At the supply limit bot v5 can say what it could make again, and v4 nothing.

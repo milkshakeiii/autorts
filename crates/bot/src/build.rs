@@ -1354,7 +1354,8 @@ impl Builder {
         let hard = self.pressed && ready > 0.0;
         let urgent = self.level >= 1 && ready * 2.0 < best && !hard;
         let mine: i64 = g.world.units.iter().filter(|u| u.owner == p && g.units[u.kind].gather.is_empty()).map(|u| intel.unit_power(g, u.id)).sum();
-        if intel.threat.is_some() || (intel.enemy_power > mine && !urgent) {
+        let threat = if self.level >= 5 { self.v4.at_home } else { intel.threat.is_some() };
+        if threat || (intel.enemy_power > mine && !urgent) {
             return;
         }
         // And spending on new buildings is kept in proportion to the army: at most

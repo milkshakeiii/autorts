@@ -138,7 +138,7 @@ struct Foe {
 impl Tactics {
     /// What the army has to answer at home: where, and how strong. (Below level 5 it's
     /// everything that's seen there.)
-    pub(super) fn army_threat(&self, intel: &Intel) -> Option<(Pos, i64)> {
+    pub(crate) fn army_threat(&self, intel: &Intel) -> Option<(Pos, i64)> {
         if self.own5() { self.parties.army } else { intel.threat }
     }
 

@@ -293,7 +293,7 @@ impl Bot {
             if b.level >= 4
                 && let Some(t) = self.tactics.as_mut()
             {
-                b.set_safety(t.exposed, t.incoming, t.reckoned);
+                b.set_safety(t.exposed, t.incoming, t.reckoned, t.army_threat(&self.intel).is_some());
                 if tick.is_multiple_of(TICKS_PER_SECOND as u64) {
                     t.potential = b.potential(g, 20 * TICKS_PER_SECOND);
                     t.growth = b.income_per_second();

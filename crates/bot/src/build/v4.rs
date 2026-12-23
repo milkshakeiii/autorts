@@ -76,6 +76,9 @@ pub struct V4 {
     pub exposed: bool,
     pub incoming: bool,
     pub reckoned: u32,
+    /// The army has something to answer at home (from level 5: see `tactics::parties`). A lone
+    /// scout, or a party a few guards see to, isn't that.
+    pub at_home: bool,
     /// Supply's what's short, and there's money to spare (level 5).
     rich: bool,
 
@@ -545,8 +548,9 @@ impl Builder {
     }
 
     /// The tactical layer's word on the army (see `Tactics::safety`).
-    pub fn set_safety(&mut self, exposed: bool, incoming: bool, reckoned: u32) {
+    pub fn set_safety(&mut self, exposed: bool, incoming: bool, reckoned: u32, at_home: bool) {
         self.v4.exposed = exposed;
+        self.v4.at_home = at_home;
         self.v4.incoming = incoming;
         self.v4.reckoned = reckoned;
     }

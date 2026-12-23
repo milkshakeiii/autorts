@@ -4,7 +4,7 @@
 //! trains an army in the plan's proportions, researches, adds production when money
 //! piles up, and reacts when the enemy shows invisibility.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use autorts_sim::data::{Cost, Resource};
 use autorts_sim::game::{Game, Job, Refusal, Task, dist_to_rect};
@@ -153,6 +153,9 @@ pub struct Builder {
     /// Big units' ways out, and the tick and the count of buildings they
     /// were worked out at (see `ways`).
     ways: Option<((u64, usize), std::sync::Arc<Ways>)>,
+    /// The buildings it makes things in, where it runs only the ones a person has handed over
+    /// (`v4::handed`). A bot runs all of its own.
+    only: Option<BTreeSet<u32>>,
 }
 
 /// Two flow fields: every tile's distance on foot from home, and from the
@@ -496,7 +499,7 @@ impl Builder {
             wanted[b.kind] = (wanted[b.kind].0 + 1, Site::Expansion);
         }
         let composer = plan.adapt.then(|| crate::planner::Composer::new(g, player));
-        Builder { player, turn: player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, alt: false, asked: None, towers_wanted: false, pressed: false, reserve: Cost::default(), v4: v4::V4::default(), walks: None, ways: None }
+        Builder { player, turn: player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, alt: false, asked: None, towers_wanted: false, pressed: false, reserve: Cost::default(), v4: v4::V4::default(), walks: None, ways: None, only: None }
     }
 
     /// What it's going by this tick, without the places, for `trace`.
@@ -1225,11 +1228,19 @@ impl Builder {
         all.iter().any(|u| (g.units[*u].requires.contains(&kind) && !has(kind)) || (k.trains.contains(u) && !(0..g.building_kinds.len()).any(|b| g.building_kinds[b].trains.contains(u) && has(b))))
     }
 
+    /// Whether it's for this layer to say what a building makes.
+    fn runs(&self, building: u32) -> bool {
+        self.only.as_ref().is_none_or(|o| o.contains(&building))
+    }
+
     /// Whether a unit could be made now, money aside: some finished building of
     /// this player's trains it, and what it requires is built.
     fn makeable(&self, g: &Game, unit: usize) -> bool {
         let p = self.player;
         let done = |kind: usize| g.buildings.iter().any(|b| b.owner == p && g.building_kinds[b.kind].counts_as.contains(&kind) && b.complete);
+        if self.only.is_some() {
+            return g.units[unit].requires.iter().all(|&r| done(r)) && g.buildings.iter().any(|b| b.owner == p && b.complete && self.runs(b.id) && g.building_kinds[b.kind].trains.contains(&unit));
+        }
         g.units[unit].requires.iter().all(|&r| done(r)) && (0..g.building_kinds.len()).any(|b| g.building_kinds[b].trains.contains(&unit) && done(b))
     }
 
@@ -1283,6 +1294,7 @@ impl Builder {
         built.extend(self.todo.iter().map(|t| t.0));
         built.extend(g.tasks.iter().filter(|(id, _)| g.world.unit(**id).is_some_and(|u| u.owner == p)).filter_map(|(_, t)| if let Task::Build { kind, .. } = t { Some(*kind) } else { None }));
         let short = self.supply_short(g);
+        let among = self.only.is_some().then(|| self.within_reach(g));
         let Some(composer) = self.composer.as_mut() else { return };
         let finished: std::collections::BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p && b.complete).map(|b| b.kind).collect();
         if self.level >= 4 {
@@ -1312,6 +1324,13 @@ impl Builder {
         } else {
             intel.enemy_mix()
         };
+        if self.only.is_some() {
+            // (A person's buildings, handed over: see `v4::handed`.)
+            composer.among = among;
+            let chosen = composer.compose(g, &mix, &built, &finished);
+            self.take_up(g, chosen.map(|c| c.army));
+            return;
+        }
         let Some(crate::planner::Composition { army, tech }) = composer.compose(g, &mix, &built, &finished) else { return };
         // More places to make the new army, when money piles up.
         for (unit, _) in &army {
@@ -1371,7 +1390,8 @@ impl Builder {
     fn research(&mut self, g: &mut Game, save: Option<u32>) {
         let p = self.player;
         let mut can: Vec<(f64, u32, String, Cost)> = Vec::new();
-        for b in g.buildings.iter().filter(|b| b.owner == p && b.complete && b.active.is_empty() && b.queue.is_empty()) {
+        let army = self.to_improve(g);
+        for b in g.buildings.iter().filter(|b| b.owner == p && b.complete && b.active.is_empty() && b.queue.is_empty() && self.runs(b.id)) {
             let k = &g.building_kinds[b.kind];
             // A building that also trains units only researches if there's another
             // like it to carry on training.
@@ -1388,7 +1408,7 @@ impl Builder {
                     Err(_) => continue,
                 };
                 let improves = |u: usize| crate::planner::improves(g, u, &r.id);
-                let benefit = self.plan.army.iter().filter(|(u, _)| improves(*u)).map(|(_, s)| *s).sum::<u32>() + self.plan.support.iter().filter(|(u, _)| improves(*u)).count() as u32 * 2;
+                let benefit = army.iter().filter(|(u, _)| improves(*u)).map(|(_, s)| *s).sum::<u32>() + self.plan.support.iter().filter(|(u, _)| improves(*u)).count() as u32 * 2;
                 let value = benefit as f64 / (cost.matter + cost.energy).max(1) as f64;
                 if benefit > 0 {
                     can.push((value, b.id, r.id.clone(), cost));
@@ -1426,11 +1446,12 @@ impl Builder {
     fn train_army(&mut self, g: &mut Game, keep_worker_slot: bool, worker_kind: usize) {
         let p = self.player;
         let shares: Vec<(usize, u32)> = self.plan.army.clone();
-        if shares.is_empty() {
+        // (A person may have handed over nothing but the place that makes the healers.)
+        if shares.is_empty() && (self.only.is_none() || self.plan.support.is_empty()) {
             return;
         }
         let total_share: u32 = shares.iter().map(|s| s.1).sum();
-        let builders: Vec<u32> = g.buildings.iter().filter(|b| b.owner == p && b.complete && !g.building_kinds[b.kind].trains.is_empty()).map(|b| b.id).collect();
+        let builders: Vec<u32> = g.buildings.iter().filter(|b| b.owner == p && b.complete && !g.building_kinds[b.kind].trains.is_empty() && self.runs(b.id)).map(|b| b.id).collect();
         for b in builders {
             loop {
                 let bd = g.building(b).unwrap();
@@ -1446,13 +1467,15 @@ impl Builder {
                 // Counts by supply, so a Zergling (half a supply) and a Hydralisk compare fairly.
                 let have: Vec<u32> = shares.iter().map(|(k, _)| self.supply_of(g, *k)).collect();
                 let total: u32 = have.iter().sum::<u32>().max(1);
+                // (Among a person's are those of kinds that aren't made here.)
+                let of_army = if self.only.is_some() { self.all_fighters(g) } else { total };
                 let pl = g.player(p);
                 let room = pl.supply_cap2.saturating_sub(pl.supply_used2 + self.supply_queued(g));
                 // Support first, when the army has outgrown it.
                 let mut made = false;
                 for &(sk, per) in &self.plan.support {
                     let n = (g.count_units(p, sk) + self.making(g, sk)) as u32;
-                    if (n + 1) * per * 2 <= total && g.units[sk].supply2 <= room && g.check_train(b, sk).is_ok() && self.afford(g, g.units[sk].cost) {
+                    if (n + 1) * per * 2 <= of_army && g.units[sk].supply2 <= room && g.check_train(b, sk).is_ok() && self.afford(g, g.units[sk].cost) {
                         made = g.queue_train(b, sk, None).is_ok();
                         break;
                     }
@@ -1510,7 +1533,7 @@ impl Builder {
                     let free: Vec<u32> = g
                         .buildings
                         .iter()
-                        .filter(|o| o.owner == p && o.complete && o.queue.len() + o.active.len() < g.building_kinds[o.kind].slots as usize)
+                        .filter(|o| o.owner == p && o.complete && self.runs(o.id) && o.queue.len() + o.active.len() < g.building_kinds[o.kind].slots as usize)
                         .map(|o| o.id)
                         .collect();
                     let reserve = shares
@@ -1529,6 +1552,9 @@ impl Builder {
                     pick = ranked.iter().filter(|(k, eff)| *eff * 4.0 >= best && fighter(*k) && spare(*k)).map(|r| r.0).next();
                     if pick.is_none() && ranked.is_empty() {
                         pick = shares.iter().map(|s| s.0).find(|k| spare(*k));
+                    }
+                    if pick.is_none() && self.only.is_some() {
+                        pick = self.unranked_here(g, b).into_iter().find(|k| spare(*k));
                     }
                     if pick.is_some() {
                         // And more places to make it, if money keeps piling up.

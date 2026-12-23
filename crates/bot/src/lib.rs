@@ -230,8 +230,9 @@ impl Bot {
         // (A side whose tactical layer asks about its fights ahead of time
         // has the trials for choosing its army asked about so too.)
         let ahead = self.tactics.as_ref().is_some_and(|t| t.asks_ahead);
+        let (level, turn) = (self.level(), self.turn);
         let a = self.automation.get_or_insert_with(|| {
-            let mut a = automate::Automation::new(g, me);
+            let mut a = automate::Automation::new(g, me, level, turn);
             a.set_asks_ahead(ahead);
             a
         });
@@ -251,12 +252,20 @@ impl Bot {
 
     /// What its build layer is about, in a line, for logs.
     pub fn plan_says(&self, g: &Game) -> String {
-        self.builder.as_ref().map_or(String::new(), |b| b.describe_state(g))
+        match (&self.builder, &self.automation) {
+            (Some(b), _) => b.describe_state(g),
+            (_, Some(a)) => a.says(g),
+            _ => String::new(),
+        }
     }
 
     /// The army this bot is making now: unit kinds and their shares.
     pub fn army_plan(&self) -> Vec<(usize, u32)> {
-        self.builder.as_ref().map_or(Vec::new(), |b| b.plan.army.clone())
+        match (&self.builder, &self.automation) {
+            (Some(b), _) => b.plan.army.clone(),
+            (_, Some(a)) => a.army().to_vec(),
+            _ => Vec::new(),
+        }
     }
 
     /// One tick: call it before the game's own step.
@@ -302,6 +311,7 @@ impl Bot {
             self.person = Some(who);
         }
         if let Some(a) = self.automation.as_mut() {
+            trace::say(|| format!("player {}'s automated buildings: {}", self.player, a.says(g)));
             a.act(g, &self.intel);
         }
         if let Some(t) = self.tactics.as_mut() {

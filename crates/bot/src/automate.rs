@@ -2,6 +2,10 @@
 //! chooses what it makes, as its own build layer would (Henry's wishlist, after
 //! the first playtest).
 //!
+//! From bot v5 it is the bot's own build layer that runs them, limited to what's
+//! been handed over: `build::v4::handed`, which says how. What follows is how it
+//! was before, and still is for the bots below.
+//!
 //! Each automated building keeps its production slots full, with no waiting line
 //! (so money isn't tied up):
 //! - **Supply** first, if it makes the faction's supply unit and supply is about
@@ -25,9 +29,12 @@ use autorts_sim::data::{Cost, Resource};
 use autorts_sim::game::{Game, Job};
 use autorts_sim::terrain::TILE;
 
-use crate::build::Plan;
+use crate::build::{Builder, Plan};
 use crate::intel::Intel;
-use crate::planner::{Composer, Composition, Style, improves, plan};
+use crate::planner::{Composer, Composition, Style, improves, plan, plan4};
+
+#[cfg(test)]
+mod tests;
 
 pub struct Automation {
     player: u8,
@@ -35,12 +42,24 @@ pub struct Automation {
     pub buildings: BTreeSet<u32>,
     plan: Plan,
     composer: Composer,
+    /// Bot v5's build layer, from its level on.
+    builder: Option<Box<Builder>>,
 }
 
 impl Automation {
-    pub fn new(g: &Game, player: u8) -> Automation {
+    /// For a side whose tactical layer is of that `level`, and thinks on that player's ticks
+    /// (`Bot::think_on`).
+    pub fn new(g: &Game, player: u8, level: u8, turn: u8) -> Automation {
         let faction = g.player(player).faction;
-        Automation { player, buildings: BTreeSet::new(), plan: plan(g, faction, Style::Full), composer: Composer::new(g, player) }
+        let builder = (level >= 5).then(|| {
+            // (It draws nothing by chance, so its seed's no matter.)
+            let mut b = Builder::new(g, player, plan4(g, faction), 1);
+            b.turn = turn;
+            b.set_level(g, level);
+            b.set_mixed(true);
+            Box::new(b)
+        });
+        Automation { player, buildings: BTreeSet::new(), plan: plan(g, faction, Style::Full), composer: Composer::new(g, player), builder }
     }
 
     /// Whether the trials for choosing the army are asked about ahead of time
@@ -49,11 +68,19 @@ impl Automation {
     /// making.
     pub fn set_asks_ahead(&mut self, on: bool) {
         self.composer.asks_ahead = on;
+        if let Some(b) = self.builder.as_mut() {
+            b.set_asks_ahead(on);
+        }
+    }
+
+    /// What it's about, in a line, for logs.
+    pub fn says(&self, g: &Game) -> String {
+        self.builder.as_ref().map_or(String::new(), |b| format!("automated {}: {}", self.buildings.len(), b.describe_state(g)))
     }
 
     /// The army it makes now: unit kinds and their shares.
     pub fn army(&self) -> &[(usize, u32)] {
-        &self.plan.army
+        self.builder.as_ref().map_or(&self.plan.army, |b| &b.plan.army)
     }
 
     fn afford(&self, g: &Game, c: Cost) -> bool {
@@ -123,10 +150,17 @@ impl Automation {
     /// Twice a second: fills the automated buildings' free slots.
     pub fn act(&mut self, g: &mut Game, intel: &Intel) {
         let tick = g.world.tick;
+        let p = self.player;
+        if let Some(b) = self.builder.as_mut() {
+            self.buildings.retain(|&b| g.building(b).is_some_and(|bd| bd.owner == p));
+            if !self.buildings.is_empty() {
+                b.act_for_a_person(g, intel, &self.buildings);
+            }
+            return;
+        }
         if !(tick + self.player as u64 * 7).is_multiple_of(12) {
             return;
         }
-        let p = self.player;
         self.buildings.retain(|&b| g.building(b).is_some_and(|bd| bd.owner == p));
         if self.buildings.is_empty() {
             return;

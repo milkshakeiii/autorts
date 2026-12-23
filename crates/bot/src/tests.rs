@@ -901,8 +901,8 @@ fn an_army_chosen_ahead_of_time_is_the_same_army() {
     assert!(askings > 5, "{askings}");
     assert_eq!(askings_ahead, askings + 1);
 
-    // A player's automated buildings choose kind by kind only, as bot v0
-    // does. On the spot that's every trial at the first asking; ahead of
+    // A player's automated buildings below bot v5 choose kind by kind only,
+    // as bot v0 does. On the spot that's every trial at the first asking; ahead of
     // time it's four an asking, and the same army at the end.
     let (on_the_spot, askings) = choose(false, false);
     let (ahead, askings_ahead) = choose(false, true);

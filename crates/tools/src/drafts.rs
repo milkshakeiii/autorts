@@ -200,6 +200,8 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
     // The pick each kind of unit is.
     let picks: [BTreeMap<usize, usize>; 2] =
         std::array::from_fn(|i| decks[i].cards.iter().enumerate().filter_map(|(n, c)| Some((g.unit_kind_index(g.players[i].faction, &c.id())?, n))).collect());
+    // And the ones that are researches.
+    let studies: [Vec<(String, usize)>; 2] = std::array::from_fn(|i| decks[i].cards.iter().enumerate().filter(|(_, c)| g.unit_kind_index(g.players[i].faction, &c.id()).is_none()).map(|(n, c)| (c.id(), n)).collect());
     let mut hurt: BTreeMap<u32, (i64, u64)> = BTreeMap::new();
     let mut was: BTreeMap<u32, (u8, usize, Pos)> = BTreeMap::new();
     // Where each has been these twenty seconds, since it last fought.
@@ -263,6 +265,11 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
             look(&g, i, s, &fights, &picks[i], &mut hurt, &was, &mut born, &mut spots, &mut sides[i], &bots[i].army_plan().iter().map(|a| a.0).collect::<Vec<_>>());
             let side = &mut sides[i];
             let me = i as u8 + 1;
+            for (id, n) in &studies[i] {
+                if g.player(me).research.get(id).is_some_and(|&l| l > 0) {
+                    side.made.entry(*n).or_default();
+                }
+            }
             let t = bots[i].tactics.as_ref();
             let attacking = t.is_some_and(|t| t.mode == Mode::Attack);
             side.attacks += (attacking && !modes[i]) as u32;
@@ -363,6 +370,18 @@ fn look(g: &Game, i: usize, s: u64, fights: &[bool], picks: &BTreeMap<usize, usi
         let new = !born.contains_key(&u.id);
         born.entry(u.id).or_insert((s, false));
         if new && let Some(&n) = picks.get(&u.kind) {
+            *side.made.entry(n).or_default() += w;
+            side.first_made.entry(n).or_insert(s);
+        }
+        // (One that's turned into another card since is that one, and no longer the first.)
+        if !new && let Some(old) = was.get(&u.id)
+            && old.1 != u.kind
+            && let Some(&n) = picks.get(&u.kind)
+        {
+            if let Some(&from) = picks.get(&old.1) {
+                let e = side.made.entry(from).or_default();
+                *e = e.saturating_sub(worth(g, old.1) as u64);
+            }
             *side.made.entry(n).or_default() += w;
             side.first_made.entry(n).or_insert(s);
         }

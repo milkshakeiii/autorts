@@ -50,7 +50,7 @@
 //!   of the army is trained as the first, and changed near home, once what it
 //!   needs is up, while nothing's coming.
 
-use autorts_sim::data::Deposit;
+use autorts_sim::data::{BuildMode, Deposit};
 
 use super::*;
 
@@ -366,6 +366,9 @@ impl Builder {
         let p = self.player;
         let max2 = (g.rules.max_supply * 2.0) as u32;
         let Some((unit, kind)) = self.supply_source(g) else { return };
+        if unit && self.level >= 5 && self.only.is_none() {
+            self.make_room(g);
+        }
         let (cost, gives, lead) = if unit {
             (g.units[kind].cost, g.units[kind].supply_provided2, g.units[kind].build_ticks)
         } else {
@@ -412,6 +415,31 @@ impl Builder {
             if !ordered || gives == 0 {
                 return;
             }
+        }
+    }
+
+    /// One building more, where that's what it takes to have any more supply. By the game's rules
+    /// nothing's begun with more supply used than there is, not even a unit that takes none and
+    /// gives some. A side whose buildings use up the worker that puts them up makes room that
+    /// way. (Swarm starts with four workers and supply for two. Once one place for the army was
+    /// all its plan needed it had three workers for two, made nothing more all match, and lost 18
+    /// of 18; with this it won 12 of 12 against the bot before, 2026-12-23.) Not when it would
+    /// take more than two: that's an army that has lost what gave its supply, and the fighting
+    /// sees to it.
+    fn make_room(&mut self, g: &Game) {
+        let pl = g.player(self.player);
+        let worker = &g.units[self.plan.worker];
+        let over = pl.supply_used2.saturating_sub(pl.supply_cap2);
+        let building = g.tasks.iter().any(|(id, t)| matches!(t, Task::Build { .. }) && g.world.unit(*id).is_some_and(|u| u.owner == self.player));
+        if over == 0 || over > 2 * worker.supply2 || building || !self.todo.is_empty() || !matches!(worker.build, Some((BuildMode::UsedUp, _))) {
+            return;
+        }
+        // (The cheapest there is, of what it hasn't got if there's any: that opens something.)
+        let faction = g.player(self.player).faction;
+        let can = (0..g.building_kinds.len()).filter(|&b| g.building_kinds[b].faction == faction && Some(b) != self.plan.hall && g.building_kinds[b].upgraded_from.is_none() && g.building_kinds[b].on_node.is_none());
+        let b = can.filter(|&b| self.requirements_met(g, b) && self.can_be_built(g, b)).min_by_key(|&b| (self.have(g, b) > 0, total(g.building_kinds[b].cost), b));
+        if let Some(b) = b {
+            self.want(b, Site::Main);
         }
     }
 
@@ -1442,6 +1470,24 @@ mod tests {
             .find(|(x, y)| g.can_place(1, k, *x, *y))
             .unwrap();
         g.add_building(k, 1, x, y, complete)
+    }
+
+    /// A team that starts with more workers than it has supply for, and gets its supply from a
+    /// unit, isn't stuck with them: see `make_room`.
+    #[test]
+    fn a_side_with_more_supply_used_than_there_is_gets_out_of_it() {
+        let team = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/teams/swarm.toml")).unwrap();
+        let mut m = crate::matches::Setup::new([0, 0], ["v5", "idle"], 80, 4);
+        m.custom = [Some(team.clone()), Some(team)];
+        let (mut g, mut bots) = m.start().unwrap();
+        assert!(g.player(1).supply_used2 > g.player(1).supply_cap2);
+        let cap = g.player(1).supply_cap2;
+        while g.world.tick < 4 * 60 * TICKS_PER_SECOND as u64 {
+            crate::matches::step(&mut g, &mut bots);
+        }
+        let (pl, b) = (g.player(1), bots[0].builder.as_ref().unwrap());
+        let fighters = (0..g.units.len()).filter(|&u| g.units[u].gather.is_empty() && crate::intel::fights(&g, u)).map(|u| g.count_units(1, u)).sum::<usize>();
+        assert!(pl.supply_cap2 > cap && b.workers(&g) > 6 && fighters > 3, "supply {}/{}, {} workers, {fighters} fighters", pl.supply_used2 / 2, pl.supply_cap2 / 2, b.workers(&g));
     }
 
     /// With the first place to make the army going up, bot v5 doesn't put up another till

@@ -58,6 +58,8 @@ const SEC: u64 = TICKS_PER_SECOND as u64;
 const HOME: i64 = 16;
 /// Workers killed in a match's last minute are the winner tidying up, and aren't counted.
 const TIDYING: u64 = 60;
+/// From when what stands is counted, card by card, in seconds: by then a side could have any of them.
+const STANDS_FROM: u64 = 480;
 
 /// One of the machine's places to play a match in, held till it's dropped. (Locks on files:
 /// one that's stopped half way gives its places back.)
@@ -175,6 +177,9 @@ struct Side {
     /// The worth made of each card, by the pick it was.
     made: BTreeMap<usize, u64>,
     first_made: BTreeMap<usize, u64>,
+    /// The worth of each that stood, times seconds, from eight minutes in. (What's kept at the back
+    /// lives on, so a healer's a good deal more of the army there is than of what's made.)
+    stood: BTreeMap<usize, f64>,
     eyes: Eyes,
 }
 
@@ -629,6 +634,9 @@ fn look(g: &Game, i: usize, s: u64, fights: &[bool], picks: &BTreeMap<usize, usi
     let (mut fighters, mut contact, mut workers, mut army) = (0, false, 0, 0u64);
     for u in g.world.units.iter().filter(|u| u.owner == me) {
         let w = worth(g, u.kind) as u64;
+        if s >= STANDS_FROM && let Some(&n) = picks.get(&u.kind) {
+            *side.stood.entry(n).or_default() += w as f64;
+        }
         let new = !born.contains_key(&u.id);
         born.entry(u.id).or_insert((s, false));
         if new && let Some(&n) = picks.get(&u.kind) {
@@ -1095,17 +1103,20 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
         let share = |m: &Played, i: usize| 100.0 * m.strong.iter().filter_map(|n| m.sides[i].made.get(n)).sum::<u64>() as f64 / m.sides[i].made.values().sum::<u64>().max(1) as f64;
         // (Of two, the later: they're nothing much till there are both.)
         let since = |m: &Played, i: usize| m.strong.iter().map(|n| m.sides[i].first_made.get(n).copied()).max_by_key(|t| t.unwrap_or(u64::MAX)).flatten();
-        let _ = writeln!(o, "\n{:<44}{:>10}{:>10}{:>10}{:>10}{:>10}", "the card made strong, by its rarity", "sides", "won, %", "of army, %", "first, s", "never, %");
+        let stands = |m: &Played, i: usize| 100.0 * m.strong.iter().filter_map(|n| m.sides[i].stood.get(n)).sum::<f64>() / m.sides[i].stood.values().sum::<f64>().max(1.0);
+        let _ = writeln!(o, "\n{:<44}{:>10}{:>10}{:>10}{:>10}{:>10}{:>10}", "the card made strong, by its rarity", "sides", "won, %", "of made, %", "standing", "first, s", "never, %");
         for r in [Some(Rarity::Common), Some(Rarity::Uncommon), Some(Rarity::Rare), None] {
             let of: Vec<_> = made_strong.iter().filter(|(m, i)| r.is_none_or(|r| m.decks[*i].cards[m.strong[0]].rarity() == r)).collect();
             let col = |f: &dyn Fn(&Played, usize) -> f64| mean(&of.iter().map(|(m, i)| f(m, *i)).collect::<Vec<_>>());
             let _ = writeln!(
                 o,
-                "  {:<42}{:>10}{:>10.1}{:>10.1}{:>10.0}{:>10.0}",
+                "  {:<42}{:>10}{:>10.1}{:>10.1}{:>10.1}{:>10.0}{:>10.0}",
                 r.map_or("all".to_string(), |r| format!("{r:?}")),
                 of.len(),
                 col(&|m, i| 100.0 * m.winner.map_or(0.5, |w| (w == i) as u32 as f64)),
                 col(&share),
+                // (Of the matches that lasted that long.)
+                mean(&of.iter().filter(|(m, i)| !m.sides[*i].stood.is_empty()).map(|(m, i)| stands(m, *i)).collect::<Vec<_>>()),
                 col(&|m, i| since(m, i).map_or(m.seconds as f64, |t| t as f64)),
                 col(&|m, i| if since(m, i).is_none() { 100.0 } else { 0.0 }),
             );

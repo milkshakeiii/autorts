@@ -202,12 +202,14 @@ fn a_players_side_scouts_as_a_bots_does() {
         let working = g.world.units.iter().filter(|u| u.owner == 1 && matches!(g.tasks.get(&u.id), Some(autorts_sim::game::Task::Gather { .. }))).count();
         (workers, working, most, first, found)
     };
-    let (workers, working, most, first, found) = run("tactics4");
-    let (at, is_worker) = first.expect("a scout goes out");
-    assert!(is_worker && (40..=60).contains(&at), "a worker, in the first minute: {first:?}");
-    assert_eq!(most, 1, "one at a time");
-    assert_eq!(working, workers - 1, "the rest work on");
-    assert!(found.is_some_and(|s| s < 150), "it finds the enemy's base: {found:?}");
+    for bot in ["tactics5", "tactics4"] {
+        let (workers, working, most, first, found) = run(bot);
+        let (at, is_worker) = first.expect("a scout goes out");
+        assert!(is_worker && (40..=60).contains(&at), "{bot}: a worker, in the first minute: {first:?}");
+        assert_eq!(most, 1, "{bot}: one at a time");
+        assert_eq!(working, workers - 1, "{bot}: the rest work on");
+        assert!(found.is_some_and(|s| s < 150), "{bot}: it finds the enemy's base: {found:?}");
+    }
     let (workers, working, most, first, found) = run("tactics3");
     assert_eq!((most, first, found), (0, None, None), "bot v3's layer leaves a player's workers alone");
     assert_eq!(working, workers);
@@ -222,47 +224,49 @@ fn a_scouting_worker_given_a_job_goes_back_to_work() {
     use autorts_sim::game::Task;
     use autorts_sim::data::Resource;
 
-    let (mut g, mut bots) = setup("factions=terran,zerg bots=tactics4,idle seed=3").start().unwrap();
-    let mut scout = None;
-    for _ in 0..70 * 24 {
-        crate::matches::step(&mut g, &mut bots);
-        let tactics = bots[0].tactics.as_ref().unwrap();
-        if let Some(u) = g.world.units.iter().find(|u| tactics.is_scout(u.id)) {
-            scout = Some(u.id);
-            break;
+    for bot in ["tactics5", "tactics4"] {
+        let (mut g, mut bots) = setup(&format!("factions=terran,zerg bots={bot},idle seed=3")).start().unwrap();
+        let mut scout = None;
+        for _ in 0..70 * 24 {
+            crate::matches::step(&mut g, &mut bots);
+            let tactics = bots[0].tactics.as_ref().unwrap();
+            if let Some(u) = g.world.units.iter().find(|u| tactics.is_scout(u.id)) {
+                scout = Some(u.id);
+                break;
+            }
         }
-    }
-    let scout = scout.expect("a worker goes to scout in the first minute");
-    // Well on its way.
-    for _ in 0..10 * 24 {
-        crate::matches::step(&mut g, &mut bots);
-    }
-    assert!(bots[0].tactics.as_ref().unwrap().is_scout(scout));
-    assert!(!g.tasks.contains_key(&scout), "it's off its work");
-    let order = crate::replay::Command::Job { workers: vec![scout], resource: Resource::Matter };
-    assert_eq!(order.apply(&mut g, &mut bots, 1), Ok(()));
-    let (mut gathering, mut others) = (0, 0);
-    for t in 0..80 * 24 {
-        crate::matches::step(&mut g, &mut bots);
-        let tactics = bots[0].tactics.as_ref().unwrap();
-        assert!(t < 24 || !tactics.is_scout(scout), "the layer has let it go, {} s after the order", t / 24);
-        assert!(t < 24 || g.tasks.contains_key(&scout), "and it keeps its work, {} s after the order", t / 24);
-        if t >= 40 * 24 && matches!(g.tasks.get(&scout), Some(Task::Gather { .. })) {
-            gathering += 1;
+        let scout = scout.expect("a worker goes to scout in the first minute");
+        // Well on its way.
+        for _ in 0..10 * 24 {
+            crate::matches::step(&mut g, &mut bots);
         }
-        if t >= 24 {
-            others = others.max(tactics.scout_count());
+        assert!(bots[0].tactics.as_ref().unwrap().is_scout(scout));
+        assert!(!g.tasks.contains_key(&scout), "it's off its work");
+        let order = crate::replay::Command::Job { workers: vec![scout], resource: Resource::Matter };
+        assert_eq!(order.apply(&mut g, &mut bots, 1), Ok(()));
+        let (mut gathering, mut others) = (0, 0);
+        for t in 0..80 * 24 {
+            crate::matches::step(&mut g, &mut bots);
+            let tactics = bots[0].tactics.as_ref().unwrap();
+            assert!(t < 24 || !tactics.is_scout(scout), "the layer has let it go, {} s after the order", t / 24);
+            assert!(t < 24 || g.tasks.contains_key(&scout), "and it keeps its work, {} s after the order", t / 24);
+            if t >= 40 * 24 && matches!(g.tasks.get(&scout), Some(Task::Gather { .. })) {
+                gathering += 1;
+            }
+            if t >= 24 {
+                others = others.max(tactics.scout_count());
+            }
         }
+        assert!(gathering > 30 * 24, "it's gathering again: {gathering} ticks of the last {}", 40 * 24);
+        assert_eq!(others, 0, "nobody else is sent for a minute and a half");
+        // But the layer scouts on: another goes in the end.
+        let mut again = false;
+        for _ in 0..60 * 24 {
+            crate::matches::step(&mut g, &mut bots);
+            again |= bots[0].tactics.as_ref().unwrap().scout_count() > 0;
+        }
+        assert!(again, "another scout goes out later");
     }
-    assert!(gathering > 30 * 24, "it's gathering again: {gathering} ticks of the last {}", 40 * 24);
-    assert_eq!(others, 0, "nobody else is sent for a minute and a half");
-    // But the layer scouts on: another goes in the end.
-    let mut again = false;
-    for _ in 0..60 * 24 {
-        crate::matches::step(&mut g, &mut bots);
-        again |= bots[0].tactics.as_ref().unwrap().scout_count() > 0;
-    }
-    assert!(again, "another scout goes out later");
 }
 
 /// A unit made a scout by hand goes to the enemy's base, runs its lap, and comes

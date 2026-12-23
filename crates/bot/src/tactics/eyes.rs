@@ -71,6 +71,18 @@ const PART: u64 = 20;
 const WATCHERS: usize = 2;
 /// Two places this near each other, in tiles, are watched as one.
 const SAME: i64 = 12;
+/// How long a scout keeps on getting away from what could hit it, and a watcher, in seconds,
+/// once that's out of reach. (What passed a watcher's post by may not all have.)
+const SHY: u64 = 2;
+const WARY: u64 = 5;
+/// A watcher doesn't walk back to a post where an enemy that could hit it there was seen in the
+/// last so many seconds.
+const LINGERS: u64 = 15;
+/// A watcher keeps a post for so many seconds at least, once it's there, even if the army has
+/// come to stand by it since.
+const KEPT: u64 = 60;
+/// With no more workers than this at work, none is spared to scout.
+const FEW_WORKERS: usize = 3;
 
 /// How one that's out to see something is getting on.
 #[derive(Clone, Debug)]
@@ -85,8 +97,10 @@ struct Eye {
     post: Option<Post>,
     /// It's getting away from something until then.
     away: u64,
-    /// When it last stood at its post.
+    /// When it last stood at its post, and when it was given it, or first got there.
     stood: u64,
+    given: u64,
+    got_there: bool,
 }
 
 /// A square of the map to look at, the place it's seen from, and when to give it up. For the
@@ -125,6 +139,8 @@ pub(super) struct Lookout {
     /// seconds.
     coming: Option<(Pos, i64)>,
     nearing: Vec<(u64, Pos, i64)>,
+    /// Where those last told of were, and when.
+    told: Option<(u64, Pos)>,
     /// When half of the enemy's army or more, as far as it's known, was last in sight.
     army_seen: Option<u64>,
     /// Where the one that detects is wanted.
@@ -270,6 +286,11 @@ impl Tactics {
     /// It's enemy fighters near each other, out of their own bases, seen in the last few
     /// seconds, a quarter of what's known of the enemy's army and an eighth of this side's at
     /// least; and they're nearer this side's bases than theirs, or have been coming nearer.
+    ///
+    /// Once some are told of it's them, until others are half as strong again, and two thirds of
+    /// that strength will do. (Of two lots as strong it was one and the other by turns, thirty
+    /// tiles apart, from one second to the next; and one third of them were told of for three
+    /// seconds or less: 2026-12-23.)
     fn see_whats_coming(&mut self, g: &Game, intel: &Intel, tick: u64) {
         self.lookout.coming = None;
         let theirs: Vec<Pos> = intel.known.values().map(|k| middle_of_known(g, k)).chain([intel.enemy_home]).collect();
@@ -284,7 +305,10 @@ impl Tactics {
             .collect();
         out.sort_by_key(|o| intel.frame.key(o.0));
         // In groups, each within ten tiles of another of its group.
+        let told = self.lookout.told.filter(|t| t.0 + 3 * SEC >= tick);
         let mut best: Option<(i64, i64, (i64, i64), Pos)> = None;
+        // (Those told of a moment ago: how near one of them is to where they were, and the rest.)
+        let mut same: Option<((i64, (i64, i64)), i64, Pos)> = None;
         while let Some(first) = out.pop() {
             let mut group = vec![first];
             let mut i = 0;
@@ -306,19 +330,29 @@ impl Tactics {
             if best.is_none_or(|b| (b.0, b.1, b.2) < (key.0, key.1, key.2)) {
                 best = Some(key);
             }
+            let near = told.and_then(|(_, was)| group.iter().map(|o| (o.0.dist(was), intel.frame.key(o.0))).min()).filter(|n| n.0 < 10 * T);
+            if let Some(near) = near
+                && same.is_none_or(|s| near < s.0)
+            {
+                same = Some((near, strength, at));
+            }
         }
         self.lookout.nearing.retain(|n| n.0 + 5 * SEC >= tick);
-        let Some((strength, _, _, at)) = best else { return };
+        let Some((most, _, _, there)) = best else { return };
+        let same = same.filter(|s| most * 2 <= s.1 * 3);
+        let (strength, at) = same.map_or((most, there), |s| (s.1, s.2));
         let far = nearest(&halls, at);
         // (The same lot a few seconds ago, by where it was.)
         let was = self.lookout.nearing.iter().filter(|n| n.0 + 3 * SEC <= tick && n.1.dist(at) < 24 * T).map(|n| n.2).max();
         self.lookout.nearing.push((tick, at, far));
         let mine = power(g, intel, &self.everyone(g));
-        if strength * 4 < intel.enemy_power || strength * 8 < mine {
+        let counts = if same.is_some() { strength * 3 / 2 } else { strength };
+        if counts * 4 < intel.enemy_power || counts * 8 < mine {
             return;
         }
         if far < nearest(&theirs, at) || was.is_some_and(|w| w >= far + 3 * T) {
             self.lookout.coming = Some((at, strength));
+            self.lookout.told = Some((tick, at));
         }
     }
 
@@ -395,6 +429,9 @@ impl Tactics {
         } else if out == 0 && self.scouting && tick >= self.workers_wait {
             let need = Need { to: intel.enemy_home, within: 180, strength: i64::MAX, count: 1 };
             let works = |id: u32| g.jobs.contains_key(&id) && matches!(g.tasks.get(&id), Some(Task::Gather { .. }));
+            if g.world.units.iter().filter(|u| u.owner == self.me && works(u.id)).count() <= FEW_WORKERS {
+                return;
+            }
             self.who_could(g, intel, Job::Scout, &need, |u, f| self.kinds[u.kind].worker && works(u.id) && Tactics::healthy(g, u.kind, f)).first().copied()
         } else {
             None
@@ -406,19 +443,29 @@ impl Tactics {
         }
     }
 
-    /// What could hit one that's out, of what's in sight now, and from how far it gets away: an
-    /// enemy's range and a little, and more from one that could catch it. (The way it walks
-    /// keeps farther off than that: `route`.) Workers don't count.
+    /// How far one that's out keeps from an enemy that could hit it: that one's range and a
+    /// little, and more if it could catch it. (The way it walks keeps farther off than that:
+    /// `route`.) Workers don't count.
+    fn shies_at(&self, g: &Game, kind: usize, enemy: usize) -> Option<i64> {
+        let flies = g.combat_kinds[kind].flies;
+        let range = g.combat_kinds[enemy].attacks.iter().filter(|a| a.hits(flies)).map(|a| a.range).max().filter(|_| !self.kinds[enemy].worker)?;
+        let catches = g.world.kinds[enemy].speed as i64 * 100 > g.world.kinds[kind].speed as i64 * 95;
+        Some(range + if catches { 4 * T } else { 3 * T / 2 })
+    }
+
+    /// What could hit one that's out, of what's in sight now, and from how far it gets away.
     fn fears(&self, g: &Game, intel: &Intel, kind: usize) -> Vec<(Pos, i64)> {
         let flies = g.combat_kinds[kind].flies;
-        let speed = g.world.kinds[kind].speed as i64;
         let reach = |attacks: &[autorts_sim::combat::AttackRules]| attacks.iter().filter(|a| a.hits(flies)).map(|a| a.range).max();
-        let units = intel.seen.iter().filter(|s| !self.kinds[s.kind].worker).filter_map(|s| {
-            let catches = g.world.kinds[s.kind].speed as i64 * 100 > speed * 95;
-            Some((s.pos, reach(&g.combat_kinds[s.kind].attacks)? + if catches { 4 * T } else { 3 * T / 2 }))
-        });
+        let units = intel.seen.iter().filter_map(|s| Some((s.pos, self.shies_at(g, kind, s.kind)?)));
         let towers = intel.known.values().filter_map(|k| Some((middle_of_known(g, k), reach(&g.building_combat[k.kind].attacks)? + T)));
         units.chain(towers).collect()
+    }
+
+    /// Whether an enemy seen a moment ago could hit one that stood at a place, from where that
+    /// enemy was then.
+    fn held(&self, g: &Game, intel: &Intel, kind: usize, at: Pos, tick: u64) -> bool {
+        intel.roster().filter(|m| m.placed && m.tick + LINGERS * SEC >= tick).any(|m| self.shies_at(g, kind, m.kind).is_some_and(|r| m.pos.dist(at) < r))
     }
 
     /// A few tiles off to where what could hit it can't, or as far from it as can be; of places
@@ -442,9 +489,9 @@ impl Tactics {
         to.into_iter().max_by_key(|&p| (clear(p) * 3 - p.dist(toward), intel.frame.key(p)))
     }
 
-    /// Gets one that's out away from whatever could hit it, if anything could, or did. Whether
-    /// that's what it's doing now.
-    fn gets_away(&mut self, g: &mut Game, intel: &Intel, id: u32, e: &mut Eye, tick: u64) -> bool {
+    /// Gets one that's out away from whatever could hit it, if anything could, or did, and keeps
+    /// it away for so many seconds after. Whether that's what it's doing now.
+    fn gets_away(&mut self, g: &mut Game, intel: &Intel, id: u32, e: &mut Eye, keeps: u64, tick: u64) -> bool {
         let Some((pos, kind)) = g.world.unit(id).map(|u| (u.pos, u.kind)) else { return false };
         let hp = g.fighter(id).map_or(0, |f| f.hp);
         let hurt = hp < e.hp;
@@ -453,7 +500,7 @@ impl Tactics {
         if !hurt && !foes.iter().any(|(at, r)| at.dist(pos) < *r) {
             return tick < e.away;
         }
-        e.away = tick + 2 * SEC;
+        e.away = tick + keeps * SEC;
         if let Some(to) = self.aside(g, intel, pos, kind, &foes, intel.home) {
             order_to(g, (self.level, self.home), &[id], to, false);
         }
@@ -463,7 +510,7 @@ impl Tactics {
     /// An eye as it sets out.
     fn sets_out(&self, g: &Game, id: u32, post: Option<Post>, tick: u64) -> Eye {
         let (at, kind) = g.world.unit(id).map_or((self.home, 0), |u| (u.pos, u.kind));
-        Eye { at, hp: g.fighter(id).map_or(0, |f| f.hp), worker: self.kinds[kind].worker, look: None, post, away: 0, stood: tick }
+        Eye { at, hp: g.fighter(id).map_or(0, |f| f.hp), worker: self.kinds[kind].worker, look: None, post, away: 0, stood: tick, given: tick, got_there: false }
     }
 
     /// One that's stopped being any use out there goes home: the army's again, or back to work.
@@ -489,13 +536,14 @@ impl Tactics {
         }
         let mut e = self.lookout.who.remove(&id).unwrap_or_else(|| self.sets_out(g, id, None, tick));
         let who = (Job::Scout, id);
-        // (One the player sent stays out however hurt it is: it's theirs to spend.)
-        if self.own_scouts.contains(&id) && g.fighter(id).is_some_and(|f| f.hp * 2 < g.max_hp(kind)) {
+        // (One the player sent stays out however hurt it is: it's theirs to spend. And one that
+        // turns out to be boxed in at home is no scout.)
+        if self.own_scouts.contains(&id) && (self.stuck.contains(&id) || g.fighter(id).is_some_and(|f| f.hp * 2 < g.max_hp(kind))) {
             self.sent_home(g, intel, id);
             self.next_scout = self.next_scout.max(tick + 5 * SEC);
             return;
         }
-        if self.gets_away(g, intel, id, &mut e, tick) {
+        if self.gets_away(g, intel, id, &mut e, SHY, tick) {
             if let Some(l) = e.look.take() {
                 // (Driven off by what stands there, it's seen what stands there.)
                 if !l.first && self.squares(g).middle(l.square).dist(pos) < ENOUGH * T {
@@ -813,6 +861,8 @@ impl Tactics {
         self.lookout.next_watch = tick + 5 * SEC;
         let most = self.army_worth(g) / PART;
         let mut on = self.jobs.on(Job::Watch);
+        // (The nearest home first, and whoever's farthest is the first to be called back.)
+        on.sort_by_key(|&id| g.world.unit(id).map(|u| (u.pos.dist(intel.home), intel.frame.key(u.pos))));
         let cost = |g: &Game, ids: &[u32]| ids.iter().filter_map(|&id| g.world.unit(id)).map(|u| worth(g, u.kind) as u64).sum::<u64>();
         // (Once they're out they stay while the army's half of what it was.)
         while cost(g, &on) > most * 2 {
@@ -824,9 +874,11 @@ impl Tactics {
         }
         self.find_ways_in(g, intel, tick);
         let mut posts = self.posts(g, intel);
-        posts.truncate(WATCHERS);
-        // Whoever's at one of them, or near enough, stays there; the rest go to what's left,
-        // or home.
+        // Whoever's at one of them, or near enough, stays there, however much another's wanted;
+        // the rest go to what's left, or home. (Only the first two of them counted, and which
+        // those are goes by where the army stands: as it turned from one side of the base to the
+        // other a watcher walked across the map and back, four times in two minutes:
+        // 2026-12-23.)
         let watched = |s: &Self, id: u32| s.lookout.who.get(&id).and_then(|e| e.post).map(|p| p.watch);
         let mut free = Vec::new();
         for id in on.clone() {
@@ -835,6 +887,7 @@ impl Tactics {
                 Some(i) => {
                     posts.remove(i);
                 }
+                None if self.lookout.who.get(&id).is_some_and(|e| tick < e.given + KEPT * SEC) => {}
                 None => free.push(id),
             }
         }
@@ -844,7 +897,7 @@ impl Tactics {
             match (post, self.lookout.who.get_mut(&id)) {
                 (Some(post), Some(e)) => {
                     posts.remove(0);
-                    (e.post, e.stood) = (Some(post), tick);
+                    (e.post, e.stood, e.given, e.got_there) = (Some(post), tick, tick, false);
                     self.end_walk((Job::Watch, id));
                 }
                 _ => {
@@ -854,7 +907,7 @@ impl Tactics {
             }
         }
         // (Nobody's sent off with an attack on the base.)
-        if self.parties.army.is_some() {
+        if self.parties.army.is_some() || on.len() >= WATCHERS {
             return;
         }
         let Some(&(watch, off)) = posts.first() else { return };
@@ -882,16 +935,19 @@ impl Tactics {
             self.lookout.next_watch = self.lookout.next_watch.max(tick + 30 * SEC);
             return;
         }
-        if self.gets_away(g, intel, id, &mut e, tick) {
-            // (And it waits a while before it comes back: what passed by may not all have.)
-            if e.away > tick {
-                e.away = e.away.max(tick + 5 * SEC);
-            }
+        if self.gets_away(g, intel, id, &mut e, WARY, tick) {
             self.end_walk(who);
-        } else if let Some(post) = e.post
-            && self.stand_at(g, intel, who, post.stand) == Going::There
-        {
-            e.stood = tick;
+        } else if let Some(post) = e.post {
+            let there = g.world.unit(id).is_some_and(|u| u.pos.dist(post.stand) < 2 * T);
+            if !there && self.held(g, intel, kind, post.stand, tick) {
+                // (It waits where it is till they've gone, and not to and fro.)
+                self.end_walk(who);
+            } else if self.stand_at(g, intel, who, post.stand) == Going::There {
+                e.stood = tick;
+                if !e.got_there {
+                    (e.given, e.got_there) = (tick, true);
+                }
+            }
         }
         self.lookout.who.insert(id, e);
     }
@@ -1067,7 +1123,7 @@ mod tests {
             let t = b.tactics.as_mut().unwrap();
             assert!(b.intel.seen.iter().any(|s| s.kind == other), "it's in sight");
             let mut e = t.sets_out(&g, id, None, g.world.tick);
-            assert_eq!(t.gets_away(&mut g, &b.intel, id, &mut e, 1), foe == "marine", "{foe}");
+            assert_eq!(t.gets_away(&mut g, &b.intel, id, &mut e, SHY, 1), foe == "marine", "{foe}");
         }
     }
 
@@ -1088,7 +1144,7 @@ mod tests {
             let near = |way: &[(i32, i32)]| way.iter().map(|&(x, y)| Pos::tile_center(x, y).dist(grave)).min().unwrap();
             // (Two walls make a way of some maps: then there's no other, and it's walked.)
             let id = 77;
-            t.lookout.who.insert(id, Eye { at: grave, hp: 1, worker: false, look: None, post: None, away: 0, stood: 0 });
+            t.lookout.who.insert(id, Eye { at: grave, hp: 1, worker: false, look: None, post: None, away: 0, stood: 0, given: 0, got_there: false });
             t.scouts.insert(id, (0, 0));
             t.count_the_lost(&g, 100 * SEC);
             assert_eq!((t.scouts_lost, t.lookout.graves.len()), (1, 1), "{map}");
@@ -1208,6 +1264,148 @@ mod tests {
             let told = look(&mut g, &mut bots);
             assert!(told.is_some_and(|(at, strength)| at.dist(post) < 9 * T && strength > 0), "{told:?}");
         }
+    }
+
+    /// Of two lots of the enemy's about as strong, far apart, it's the same one that's told of
+    /// from one second to the next, whichever has a unit more just then; and the other once it's
+    /// a good deal the stronger.
+    #[test]
+    fn whats_told_of_doesnt_leap_about() {
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let homes = [bots[0].intel.home, bots[1].intel.home];
+        let marine = kind(&g, "marine");
+        let at = [12, -12].map(|across| off(homes[0], homes[1], 36, across));
+        assert!(at[0].dist(at[1]) > 20 * T);
+        // (One that flies over each sees them.)
+        let eye = kind(&g, "wraith");
+        at.iter().for_each(|&p| _ = g.spawn_unit(1, eye, p));
+        let mut lots = at.map(|p| (0..6).map(|i| g.spawn_unit(2, marine, off(p, homes[0], i / 3, i % 3))).collect::<Vec<u32>>());
+        let far = off(homes[1], homes[0], 3, 0);
+        let look = |g: &mut Game, bots: &mut [crate::Bot; 2]| {
+            g.world.tick += SEC;
+            each_looks(g, bots);
+            let b = &mut bots[0];
+            let t = b.tactics.as_mut().unwrap();
+            t.see_whats_coming(g, &b.intel, g.world.tick);
+            t.coming().expect("they're told of").0
+        };
+        let first = look(&mut g, &mut bots);
+        let (on, other) = if first.dist(at[0]) < first.dist(at[1]) { (0, 1) } else { (1, 0) };
+        // One of those told of is gone, so there are more of the others.
+        let id = lots[on].pop().unwrap();
+        g.world.units.iter_mut().find(|u| u.id == id).unwrap().pos = far;
+        for s in 0..4 {
+            assert!(look(&mut g, &mut bots).dist(at[on]) < 8 * T, "{s} s on it's still the same lot");
+        }
+        for _ in 0..3 {
+            let id = lots[on].pop().unwrap();
+            g.world.units.iter_mut().find(|u| u.id == id).unwrap().pos = far;
+        }
+        assert!(look(&mut g, &mut bots).dist(at[other]) < 8 * T, "there are three times as many of the others");
+    }
+
+    /// A watcher that's driven off its post waits where it's got to for as long as they're
+    /// about, and goes back and stands there once they're gone.
+    #[test]
+    fn a_watcher_goes_back_to_its_post() {
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let homes = [bots[0].intel.home, bots[1].intel.home];
+        let marine = kind(&g, "marine");
+        let post = off(homes[0], homes[1], 30, 0);
+        let id = g.spawn_unit(1, marine, post);
+        let foe = g.spawn_unit(2, marine, off(homes[0], homes[1], 37, 0));
+        let post = g.world.unit(id).unwrap().pos;
+        let far = |g: &Game| g.world.unit(id).unwrap().pos.dist(post);
+        each_looks(&mut g, &mut bots);
+        let b = &mut bots[0];
+        let t = b.tactics.as_mut().unwrap();
+        t.put_on(&g, &b.intel, Job::Watch, &[id]);
+        let e = t.sets_out(&g, id, Some(Post { watch: post, stand: post }), g.world.tick);
+        t.lookout.who.insert(id, e);
+        let mut driven = 0;
+        for s in 0..45 {
+            each_looks(&mut g, &mut bots);
+            let b = &mut bots[0];
+            let t = b.tactics.as_mut().unwrap();
+            let tick = g.world.tick;
+            t.keep_watch(&mut g, &b.intel, id, tick);
+            assert!(t.stands_watch(id), "{s} s");
+            for _ in 0..TICKS_PER_SECOND {
+                t.find_a_way(&g, &b.intel);
+                g.step();
+            }
+            driven = driven.max(far(&g));
+            // (It comes nearer, and is gone.)
+            let at = if s < 2 { off(homes[0], homes[1], 35, 0) } else { off(homes[1], homes[0], 3, 0) };
+            g.world.units.iter_mut().find(|u| u.id == foe).unwrap().pos = at;
+        }
+        assert!(driven > 3 * T, "it's driven off: {driven}");
+        assert!(far(&g) < 2 * T, "it's back: {} tiles off", far(&g) / T);
+        assert!(matches!(g.fighter(id).unwrap().order, Order::Hold), "and stands there");
+    }
+
+    /// A watcher stays at a post that's still worth watching, however many others are wanted
+    /// more by now, and it isn't sent on from one it's only just got to at all.
+    #[test]
+    fn a_watcher_isnt_sent_to_and_fro() {
+        let mut tried = 0;
+        for map in EVEN {
+            let (mut g, mut bots, twin) = begun(map, [0, 0]);
+            let homes = [bots[0].intel.home, bots[1].intel.home];
+            armies(&mut g, homes[0], homes[1], twin);
+            // (Bases of its own make more ways to watch.)
+            let hall = g.buildings.iter().find(|b| b.owner == 1).unwrap().kind;
+            let mut spots = g.base_spots();
+            spots.sort_by_key(|&s| (spot_middle(s).dist(homes[0]), s));
+            for &(x, y) in &spots[..3] {
+                g.add_building(hall, 1, x, y, true);
+            }
+            g.world.tick = 400 * SEC;
+            each_looks(&mut g, &mut bots);
+            let b = &mut bots[0];
+            let t = b.tactics.as_mut().unwrap();
+            t.find_ways_in(&g, &b.intel, g.world.tick);
+            let posts = t.posts(&g, &b.intel);
+            let id = g.world.units.iter().find(|u| u.owner == 1 && u.kind == kind(&g, "marine")).unwrap().id;
+            t.put_on(&g, &b.intel, Job::Watch, &[id]);
+            let mut after = |t: &mut Tactics, watch: Pos, given: u64| {
+                let e = Eye { given, ..t.sets_out(&g, id, Some(Post { watch, stand: watch }), g.world.tick) };
+                t.lookout.who.insert(id, e);
+                t.lookout.next_watch = 0;
+                let tick = g.world.tick;
+                t.post_watchers(&mut g, &b.intel, tick);
+                t.lookout.who.get(&id).and_then(|e| e.post).map(|p| p.watch)
+            };
+            if posts.len() > WATCHERS {
+                tried += 1;
+                let last = posts.last().unwrap().0;
+                assert_eq!(after(t, last, 0), Some(last), "{map}: it's still worth watching");
+            }
+            // (Nobody wants its own base watched.)
+            assert_eq!(after(t, homes[0], 400 * SEC - 10 * SEC), Some(homes[0]), "{map}: it's only just there");
+            assert_ne!(after(t, homes[0], 0), Some(homes[0]), "{map}");
+        }
+        assert!(tried > 0, "somewhere there's more to watch than there are watchers");
+    }
+
+    /// A fighter that was made a scout and turns out to be boxed in at home isn't one any
+    /// longer, so another goes.
+    #[test]
+    fn one_thats_boxed_in_is_no_scout() {
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let homes = [bots[0].intel.home, bots[1].intel.home];
+        let k = kind(&g, "vulture");
+        let id = g.spawn_unit(1, k, off(homes[0], homes[1], 6, 0));
+        each_looks(&mut g, &mut bots);
+        let b = &mut bots[0];
+        let t = b.tactics.as_mut().unwrap();
+        t.make_scout(&mut g, &b.intel, id).unwrap();
+        t.own_scouts.insert(id);
+        t.scout_on(&mut g, &b.intel, id, 100 * SEC, &mut false);
+        assert!(t.is_scout(id));
+        t.stuck.insert(id);
+        t.scout_on(&mut g, &b.intel, id, 101 * SEC, &mut false);
+        assert!(!t.is_scout(id) && t.scout_count() == 0);
     }
 
     /// A main building of the enemy's that's seen going up counts at once as one it has, for

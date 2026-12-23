@@ -329,11 +329,13 @@ impl Tactics {
             (u.pos.dist(p.place) - range - T).max(0)
         });
         let near = near.min().unwrap_or(0);
+        // (The time's counted from when it last did any harm, too: one that shoots at a worker
+        // every few seconds isn't let be between two shots.)
         let (best, since) = match p.chase {
-            Some((best, since)) if near > 0 && near + T / 2 > best => (best, since),
+            Some((best, since)) if near > 0 && near + T / 2 > best && harmless(g, intel, p) => (best, since),
             _ => (near, tick),
         };
-        let vain = tick > since + CHASE * TICKS_PER_SECOND as u64 && harmless(g, intel, p);
+        let vain = tick > since + CHASE * TICKS_PER_SECOND as u64;
         self.parties.all[i].chase = Some((best, since));
         vain
     }
@@ -353,7 +355,10 @@ impl Tactics {
         // joined is likely the nearest to them.
         let mut gone = self.jobs.those(|j| matches!(j, Job::Guard(no) if self.parties.get(no).is_none()));
         self.take_off(&gone);
-        self.parties.let_be.retain(|_, until| tick < *until);
+        // (One that's attacked something isn't let be any longer. It was again as soon as it had
+        // got its breath back, and guards were called off it and sent at it by turns.)
+        let struck: BTreeSet<u32> = self.parties.all.iter().filter(|p| !harmless(g, intel, p)).flat_map(|p| p.ids.iter().copied()).collect();
+        self.parties.let_be.retain(|id, until| tick < *until && !struck.contains(id));
         // (With a real attack on, nobody's sent off after stragglers.)
         let big: i64 = self.parties.all.iter().filter(|p| !small(p)).map(|p| p.strength).sum();
         for i in 0..self.parties.all.len() {
@@ -693,5 +698,11 @@ mod tests {
         g.fighters.iter_mut().find(|f| f.0 == &spy).unwrap().1.cooldowns[0] = 5;
         second(&mut g, &mut bots);
         assert!(guards(&bots) > 0, "it's shooting: they're after it again");
+        // And they stay after it between one shot and the next, however many there are.
+        for s in 1..4 * CHASE {
+            g.fighters.iter_mut().find(|f| f.0 == &spy).unwrap().1.cooldowns[0] = if s % 4 == 0 { 5 } else { 0 };
+            second(&mut g, &mut bots);
+            assert!(guards(&bots) > 0, "{s} s after its first shot");
+        }
     }
 }

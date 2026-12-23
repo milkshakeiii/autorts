@@ -343,11 +343,12 @@ impl Tactics {
         // Its first is where whoever it makes comes from: not that one, unless little of its army
         // can hit them.
         let shy = self.share_of_theirs(intel, |e| self.can_hit(g, e, flies)) >= 34;
-        halls.retain(|(h, _)| {
+        let mut halls: Vec<(Pos, u64, Pos)> = halls.into_iter().map(|(h, ready)| (h, ready, self.worker_line(g, intel, h))).collect();
+        halls.retain(|(h, _, line)| {
             !self.raids.alone.iter().any(|a| a.0.dist(*h) < 6 * T)
                 && armys.is_none_or(|a| a.dist(*h) >= 12 * T)
                 && !(shy && h.dist(intel.enemy_home) < 6 * T)
-                && self.defenders(g, intel, tick, *h, flies) * 2 <= strength
+                && self.defenders(g, intel, tick, *line, flies) * 2 <= strength
         });
         if halls.is_empty() {
             return None;
@@ -356,7 +357,6 @@ impl Tactics {
         let way = Way::careful(g, intel, kind, slowest, from, Some(from));
         halls
             .into_iter()
-            .map(|(h, ready)| (h, ready, self.worker_line(g, intel, h)))
             .filter_map(|(h, ready, line)| way.cost(g, intel, line).map(|c| (h, ready, line, c as i64 / 10)))
             .filter(|b| b.3 <= self.too_far())
             .max_by_key(|&(h, ready, _, far)| {
@@ -480,7 +480,10 @@ impl Tactics {
             }
         } else if leave.is_none() {
             let near = self.workers_to_shoot(g, intel, &ids, at, r.hall);
-            let idle: Vec<u32> = ids.iter().copied().filter(|&id| g.fighter(id).is_some_and(|f| f.target.is_none() && f.casting.is_none() && !matches!(f.order, Order::Attack(_)))).collect();
+            // (Those with nothing in reach shoot at whatever building's near. That's nothing to
+            // stay for: a pair did it for a minute, nine tiles from the workers.)
+            let at_it = |f: &Fighter| matches!(f.target, Some(Target::Unit(_))) || f.casting.is_some() || matches!(f.order, Order::Attack(_));
+            let idle: Vec<u32> = ids.iter().copied().filter(|&id| g.fighter(id).is_some_and(|f| !at_it(f))).collect();
             let doing = ids.len() > idle.len() || units.iter().any(|u| u.is_moving());
             if let Some(p) = near {
                 r.workers_seen = tick;
@@ -506,7 +509,6 @@ impl Tactics {
                     leave = Some(60);
                 }
             }
-            // (Two stood for a minute nine tiles from a worker they'd no way to.)
             if doing {
                 r.busy = tick;
             } else if tick > r.busy + NONE_LEFT * sec {
@@ -751,7 +753,8 @@ mod tests {
                 // other, on open ground and with room enough that they don't push each other
                 // about, with a base to go for on either side. The flyers are in a row that
                 // points at the enemy's home, and their two bases are as good as each other to
-                // the last tile, on either side of that row: it's a tie.
+                // the last tile, on either side of that row: it's a tie. (Where they are is
+                // looked for, for the buildings about lie to one side of the row.)
                 let h = hall(&g);
                 let first = g.buildings.iter().find(|b| b.owner == 2 && b.kind == h).map(|b| (b.x, b.y)).unwrap();
                 let flies = g.combat_kinds[k].flies;
@@ -769,26 +772,37 @@ mod tests {
                     true => (0..12).map(|i| 8 * TILE + i * apart).map(|n| Pos::new(homes[1].x - n, homes[1].y - n)).collect(),
                     false => (3..60).map(row).find(|r| r.iter().all(|&p| layer.open_at(p) && layer.open_at(twin(p)) && p.dist(homes[0]) > 4 * T && tanks.iter().all(|t| t.dist(p) > 3 * T))).unwrap(),
                 };
-                let bases = match flies {
-                    true => [(first.0 - 24, first.1 - 4), (first.0 - 4, first.1 - 24)],
-                    false => [22, -22].map(|across| corner(&g, h, off(homes[1], homes[0], 48, across))),
-                };
-                for i in [3usize, 11, 5, 1, 8, 4, 0, 10, 2, 7, 9, 6] {
-                    g.spawn_unit(1, k, around[i]);
-                }
+                let ids: Vec<u32> = [3usize, 11, 5, 1, 8, 4, 0, 10, 2, 7, 9, 6].map(|i| g.spawn_unit(1, k, around[i])).to_vec();
                 for i in [1usize, 9, 0, 2, 7, 10, 5, 3, 8, 4, 6, 11] {
                     g.spawn_unit(2, k, twin(around[i]));
                 }
+                g.step();
+                each_looks(&mut g, &mut bots);
+                let known = |(x, y)| crate::intel::Known { kind: h, x, y, ready_at: 0 };
+                let bases = match flies {
+                    true => {
+                        let speed = g.world.kinds[k].speed as i64;
+                        let could = |&id: &u32| t(&bots[0]).could_raid(&g, &bots[0].intel, g.world.unit(id).unwrap(), g.fighter(id).unwrap());
+                        let from = t(&bots[0]).anchor(&g, &ids.iter().copied().filter(could).collect::<Vec<_>>()).unwrap();
+                        let b = &mut bots[0];
+                        let (own, intel) = (b.tactics.as_ref().unwrap(), &mut b.intel);
+                        let as_far = |two: &[(i32, i32); 2]| {
+                            intel.known.extend(two.iter().enumerate().map(|(n, &at)| (9000 + n as u32, known(at))));
+                            let way = Way::careful(&g, intel, k, speed, from, Some(from));
+                            let far = two.map(|at| way.cost(&g, intel, own.worker_line(&g, intel, middle(&g, &known(at)))));
+                            far[0].is_some() && far[0] == far[1]
+                        };
+                        (24..36).flat_map(|a| (4..10).map(move |b| [(first.0 - a, first.1 - b), (first.0 - b, first.1 - a)])).find(as_far).unwrap()
+                    }
+                    false => [22, -22].map(|across| corner(&g, h, off(homes[1], homes[0], 48, across))),
+                };
                 let (w, hh) = (g.building_kinds[h].w, g.building_kinds[h].h);
                 for (n, (x, y)) in bases.into_iter().enumerate() {
                     let ends = [Pos::new(x * TILE, y * TILE), Pos::new((x + w) * TILE, (y + hh) * TILE)].map(twin);
                     let far = (ends[0].x.min(ends[1].x) / TILE, ends[0].y.min(ends[1].y) / TILE);
-                    let known = |(x, y)| crate::intel::Known { kind: h, x, y, ready_at: 0 };
                     bots[0].intel.known.insert(9000 + n as u32, known((x, y)));
                     bots[1].intel.known.insert(9001 - n as u32, known(far));
                 }
-                g.step();
-                each_looks(&mut g, &mut bots);
                 // (The rest of each army: after the look, for the flyers are near the other's.)
                 for at in tanks {
                     let tank = kind(&g, "siege_tank");
@@ -856,7 +870,7 @@ mod tests {
             t.raids.out = t.send_raid(g, &b.intel, tick);
             on_it(b)
         };
-        let (mut g, mut b, _) = begin("marine", "zergling", 30);
+        let (mut g, mut b, _) = begin("marine", "zergling", 64);
         assert!(went(&mut g, &mut b).is_empty(), "zerglings would catch marines");
         let (mut g, mut b, mine) = begin("vulture", "marine", 30);
         for &id in &mine[..5] {
@@ -976,6 +990,44 @@ mod tests {
         assert!(places(&g, &sent)[0].dist(homes[0]) < 25 * T);
     }
 
+    /// Raiders who've nothing in reach but a building, and shoot at it as anyone would who's
+    /// told nothing else, go on to the workers.
+    #[test]
+    fn raiders_dont_stay_for_a_building() {
+        let (mut g, bots, _) = begun("two-fronts", [0, 0]);
+        let [mut b, _] = bots;
+        let homes = [b.intel.home, b.intel.enemy_home];
+        let rider = kind(&g, "vulture");
+        some(&mut g, 1, rider, Pos::new(homes[0].x, homes[0].y + 5 * TILE), 12);
+        an_army(&mut g, 1, homes[0]);
+        let h = hall(&g);
+        let miner = g.world.units.iter().find(|u| u.owner == 2).unwrap().kind;
+        let base = put_up(&mut g, &mut b, h, off(homes[1], homes[0], 40, -15));
+        let one = g.spawn_unit(2, miner, base);
+        assert!(send(&mut g, &mut b));
+        let arrived = |b: &Bot| t(b).raids.out.as_ref().is_some_and(|r| r.arrived.is_some());
+        assert!(play_on(&mut g, &mut b, 60, |_, b| arrived(b)), "there");
+        // (They're by the building, and the worker's a way off on the far side of it.)
+        let sent = on_it(&b);
+        let at = places(&g, &sent)[0];
+        let far = off(base, at, -9, 0);
+        let building = g.buildings.iter().find(|b| g.building_center(b) == base).unwrap().id;
+        g.order_stop_units(&sent);
+        for (n, &id) in sent.iter().enumerate() {
+            g.world.unit_mut(id).unwrap().pos = off(base, at, 6, n as i64 - 1);
+            g.fighters.get_mut(&id).unwrap().target = Some(Target::Building(building));
+        }
+        let mut shot_at = false;
+        assert!(play_on(&mut g, &mut b, 15, |g, _| {
+            shot_at |= sent.iter().any(|&id| g.fighter(id).is_some_and(|f| f.target == Some(Target::Building(building))));
+            if let Some(worker) = g.world.unit_mut(one) {
+                worker.pos = far;
+            }
+            g.world.unit(one).is_none()
+        }), "they've gone on to the worker");
+        assert!(shot_at);
+    }
+
     /// A raid never goes for the base the army's headed for, and leaves it to the army if that
     /// turns to the raid's own while it's on the way.
     #[test]
@@ -1051,12 +1103,14 @@ mod tests {
         let sent = on_it(&b);
         assert!(!play_on(&mut g, &mut b, 6, |_, _| false));
         let at = places(&g, &sent)[0];
-        g.spawn_unit(2, slow, off(at, homes[1], 5, 0));
+        for n in 0..4 {
+            g.spawn_unit(2, slow, off(at, homes[1], 5 + n, -8));
+        }
         let mut fought = false;
         let mut n = 0;
         play_on(&mut g, &mut b, 6, |g, b| {
             fought |= sent.iter().any(|&id| g.fighter(id).is_some_and(|f| f.target.is_some() || matches!(f.order, Order::Attack(_))));
-            assert!(t(b).raids.out.as_ref().is_some_and(|r| !r.home));
+            assert!(t(b).raids.out.as_ref().is_some_and(|r| !r.home && r.off.is_none()));
             n += 1;
             false
         });

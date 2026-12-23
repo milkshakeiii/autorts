@@ -21,7 +21,9 @@
 //! 124, and 12% of them never and not 26%; its first base first seen at 1:50 and not 3:05; as
 //! many scouts lost, worth a third less. No more of the enemy's army was known, its first base was
 //! in sight no more of the time, and attacks were seen coming 14 seconds ahead and not 13, which
-//! may be chance.
+//! may be chance. Gone over again on two other seeds (2026-12-23), it saw as much more, but won
+//! no more matches: 50% of 112, and 49% of 112 with the watchers mended, three points either way
+//! each. So it's there for what's seen, and for how it looks, and not for matches won.
 //!
 //! The enemy's own scouts are left to the guards, near home (`parties`). Sending whoever's
 //! quicker after those that only look on from up to fifteen tiles off, tried together with the
@@ -969,7 +971,13 @@ impl Tactics {
             self.take_off(&on);
             return;
         }
+        // (A fighter with no army left to go with is the army itself: as what detects it would
+        // never attack again.)
+        let alone = |id: u32| g.world.unit(id).is_some_and(|u| self.kinds[u.kind].fighter) && self.army.iter().all(|&a| a == id);
         if !on.is_empty() {
+            if on.iter().any(|&id| alone(id)) {
+                self.take_off(&on);
+            }
             return;
         }
         let detects = |k: usize| self.kinds[k].detects && self.kinds[k].mobile && !self.kinds[k].worker;
@@ -982,7 +990,7 @@ impl Tactics {
         let army: Vec<u32> = self.army.iter().copied().collect();
         let to = self.anchor(g, &army).unwrap_or(self.objective);
         let need = Need { to, within: 120, strength: i64::MAX, count: 1 };
-        let one = kinds.into_iter().find_map(|k| self.who_could(g, intel, Job::Detect, &need, |u, _| u.kind == k).first().copied());
+        let one = kinds.into_iter().find_map(|k| self.who_could(g, intel, Job::Detect, &need, |u, _| u.kind == k && !alone(u.id)).first().copied());
         if let Some(id) = one {
             self.put_on(g, intel, Job::Detect, &[id]);
         }
@@ -1392,6 +1400,33 @@ mod tests {
             assert_ne!(after(t, homes[0], 0), Some(homes[0]), "{map}");
         }
         assert!(tried > 0, "somewhere there's more to watch than there are watchers");
+    }
+
+    /// A fighter that detects is one of the army's again once it's all there is left of it.
+    #[test]
+    fn the_last_fighter_left_is_the_army() {
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let homes = [bots[0].intel.home, bots[1].intel.home];
+        let eye = (0..g.units.len()).find(|&k| g.combat_kinds[k].detects() && g.units[k].gather.is_empty() && g.world.kinds[k].speed > 0).unwrap();
+        let marine = kind(&g, "marine");
+        let id = g.spawn_unit(1, eye, off(homes[0], homes[1], 5, 0));
+        let other = g.spawn_unit(1, marine, off(homes[0], homes[1], 7, 0));
+        each_looks(&mut g, &mut bots);
+        let b = &mut bots[0];
+        b.intel.hiders_possible = true;
+        let t = b.tactics.as_mut().unwrap();
+        // (Whatever it is in these teams, here it fights.)
+        t.kinds[eye].fighter = true;
+        let mut second = |army: &[u32]| {
+            t.army = army.iter().copied().collect();
+            t.choose_what_detects(&g, &b.intel);
+            t.jobs.on(Job::Detect)
+        };
+        assert_eq!(second(&[id, other]), vec![id]);
+        assert_eq!(second(&[other]), vec![id], "it goes with the other");
+        assert_eq!(second(&[]), vec![], "the other's gone");
+        assert_eq!(second(&[id]), vec![], "it's the army");
+        assert_eq!(second(&[id, other]), vec![id], "and there's another again");
     }
 
     /// A side with no fighters sends a worker to look, but not while it's under attack, nor one

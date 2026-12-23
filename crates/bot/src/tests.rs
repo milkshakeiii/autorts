@@ -970,6 +970,29 @@ fn a_big_fight_is_tried_with_a_fair_share_of_each_side() {
     try_fights_at(0);
 }
 
+/// However big the other side, a share of what there's little of is never none of it: two hundred
+/// against one tower, or against one straggler, is still a fight, and a won one. (With the
+/// tower rounded away there was no fight to try, which counts as one not worth it: an army of
+/// more than 180 would have turned back from the last tower of a base.)
+#[test]
+fn a_lone_tower_is_still_there_in_a_fight_tried_smaller() {
+    use crate::fight::{Trial, predict, try_fights_at};
+    use autorts_sim::game::Game;
+
+    let g = Game::on_demo_map(&[0, 1]);
+    try_fights_at(5);
+    for (units, towers) in [(&[][..], &[("sunken_colony", 1)][..]), (&[("zergling", 1)][..], &[][..]), (&[("zergling", 1), ("hydralisk", 1)][..], &[("spore_colony", 1)][..])] {
+        let (many, few) = (side(&g, &[("marine", 200)], (20, 12), &[]), side(&g, units, (34, 20), towers));
+        let trial = Trial::new(&g, 1, &many, &few, 25, true, false).expect("a fight to try");
+        assert!(trial.units() <= 91);
+        let p = trial.run();
+        assert!(p.theirs > 0 && p.wins(), "{units:?} and {towers:?}: {p:?}");
+        // And from the other side it's as plain a loss.
+        assert!(few.units.is_empty() || !predict(&g, 2, &few, &many, 25, true).worth_it(50));
+    }
+    try_fights_at(0);
+}
+
 /// The trials for choosing an army, asked about ahead of time, choose the same
 /// army as when each is run on the spot: it only takes one more asking to get
 /// there, since each answer is used the asking after.

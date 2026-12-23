@@ -97,6 +97,8 @@ impl Side {
             kinds.entry((Reverse((cost.matter + cost.energy).max(1) as i64), true, b.kind)).or_default().push(i);
         }
         let mut stays = [vec![false; self.units.len()], vec![false; self.buildings.len()]];
+        // (One of the dearest kind of unit, and of building.)
+        let mut one = [None; 2];
         let mut over = 0;
         for ((Reverse(each), building, _), mut which) in kinds {
             let n = which.len() as i64;
@@ -104,12 +106,19 @@ impl Side {
             let stay = ((due + each * of / 2) / (each * of)).clamp(0, n);
             over = due - stay * each * of;
             which.sort_by_key(|&i| if building { (0, self.buildings[i].y, self.buildings[i].x) } else { (self.units[i].hp, self.units[i].pos.y, self.units[i].pos.x) });
+            one[building as usize].get_or_insert(which[which.len() / 2]);
             for j in 0..stay {
                 stays[building as usize][which[((2 * j + 1) * n / (2 * stay)) as usize]] = true;
             }
         }
-        if !stays[0].contains(&true) && !self.units.is_empty() {
-            stays[0][0] = true;
+        // Of what there's little of beside the other side, one stays all the same: a lone tower
+        // that was left out left two hundred with no fight to try, and that counts as one that
+        // isn't worth it.
+        let which = self.units.is_empty() as usize;
+        if let Some(i) = one[which]
+            && !stays[which].contains(&true)
+        {
+            stays[which][i] = true;
         }
         let n = self.units.len() as i64;
         let (x, y) = (self.units.iter().map(|u| u.pos.x as i64).sum::<i64>(), self.units.iter().map(|u| u.pos.y as i64).sum::<i64>());

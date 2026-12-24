@@ -2003,7 +2003,7 @@ impl Play {
         fb.fill_rect(0, 0, VIEW_W, BAR_H, palette::PANEL_DARK);
         let half = |h: u32| if h.is_multiple_of(2) { format!("{}", h / 2) } else { format!("{}.5", h / 2) };
         let blocked = g.buildings.iter().filter(|b| b.owner == self.me).any(|b| {
-            b.queue.iter().any(|j| matches!(j, Job::Train { kind, .. } if p.supply_used2 + g.units[*kind].supply2 > p.supply_cap2))
+            b.queue.iter().any(|j| matches!(j, Job::Train { kind, .. } if !p.has_supply_for(g.units[*kind].supply2)))
         });
         let secs = g.world.tick / 24;
         // Less what's promised to buildings on the way (Henry, 2026-12-09).

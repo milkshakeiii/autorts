@@ -1344,7 +1344,7 @@ mod tests {
                 e.faction.units.iter_mut().find(|u| u.id == "hydralisk").unwrap().movement.push(Movement::Climb);
             }
             e.open_unit("hydralisk");
-            let mut go = |e: &mut Editor, to: Pos| {
+            let go = |e: &mut Editor, to: Pos| {
                 let at = on_screen(e, to);
                 e.right_down(at);
                 (0..24 * 10).position(|_| {

@@ -247,6 +247,14 @@ pub struct Player {
 }
 
 impl Player {
+    /// Whether there's supply to begin a unit that takes this much (in halves).
+    /// One that takes none can always be begun, however far over the limit its
+    /// player is: it may be the one that gives more. (Henry, 2026-12-23: "allow
+    /// it, same as Overlords." Till then nothing could be begun over the limit,
+    /// and a side that had lost what gave its supply couldn't make another.)
+    pub fn has_supply_for(&self, supply2: u32) -> bool {
+        supply2 == 0 || self.supply_used2 + supply2 <= self.supply_cap2
+    }
     pub fn matter(&self) -> u64 {
         self.matter_milli / MILLI
     }
@@ -1143,8 +1151,7 @@ impl Game {
                     Job::Research { .. } | Job::Upgrade { .. } => self.job_ticks(kind, &job),
                     Job::Train { kind: uk, .. } => {
                         let s2 = self.units[*uk].supply2;
-                        let p = self.player(owner);
-                        if p.supply_used2 + s2 > p.supply_cap2 {
+                        if !self.player(owner).has_supply_for(s2) {
                             self.player_mut(owner).supply_blocked_ticks += 1;
                             qi += 1;
                             continue;
@@ -2108,6 +2115,38 @@ mod tests {
         assert_eq!(g.world.units.iter().filter(|u| u.owner == 2 && u.kind == overlord).count(), 2);
         assert_eq!(drones(&g), 10);
         assert_eq!(g.player(2).supply_cap2, 34);
+    }
+
+    /// A side over its supply limit can still make what takes no supply: one that
+    /// has lost its Overlords can make another, and then the rest.
+    #[test]
+    fn a_unit_that_takes_no_supply_starts_over_the_limit() {
+        let mut g = Game::demo();
+        rich(&mut g, 2);
+        g.step();
+        let drone = g.unit_kind_index(1, "drone").unwrap();
+        let overlord = g.unit_kind_index(1, "overlord").unwrap();
+        let hatch = g.buildings.iter().find(|b| b.owner == 2).unwrap().id;
+        assert_eq!(g.units[overlord].supply2, 0);
+        let gone: Vec<u32> = g.world.units.iter().filter(|u| u.owner == 2 && u.kind == overlord).map(|u| u.id).collect();
+        for id in gone {
+            g.kill_unit(id);
+        }
+        let at = g.start_middle(2);
+        for _ in 0..3 {
+            g.spawn_unit(2, drone, at);
+        }
+        g.step();
+        let p = g.player(2);
+        assert!(p.supply_used2 > p.supply_cap2, "{} of {}", p.supply_used2, p.supply_cap2);
+
+        g.queue_train(hatch, drone, Some(Resource::Matter)).unwrap();
+        g.queue_train(hatch, overlord, None).unwrap();
+        for _ in 0..60 * TICKS_PER_SECOND {
+            g.step();
+        }
+        assert_eq!(g.count_units(2, overlord), 1);
+        assert_eq!(g.count_units(2, drone), 8, "and with its supply, the Drone that waited");
     }
 
     #[test]

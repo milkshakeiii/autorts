@@ -50,7 +50,7 @@
 //!   of the army is trained as the first, and changed near home, once what it
 //!   needs is up, while nothing's coming.
 
-use autorts_sim::data::{BuildMode, Deposit};
+use autorts_sim::data::Deposit;
 
 use super::*;
 
@@ -366,9 +366,6 @@ impl Builder {
         let p = self.player;
         let max2 = (g.rules.max_supply * 2.0) as u32;
         let Some((unit, kind)) = self.supply_source(g) else { return };
-        if unit && self.level >= 5 && self.only.is_none() {
-            self.make_room(g);
-        }
         let (cost, gives, lead) = if unit {
             (g.units[kind].cost, g.units[kind].supply_provided2, g.units[kind].build_ticks)
         } else {
@@ -415,31 +412,6 @@ impl Builder {
             if !ordered || gives == 0 {
                 return;
             }
-        }
-    }
-
-    /// One building more, where that's what it takes to have any more supply. By the game's rules
-    /// nothing's begun with more supply used than there is, not even a unit that takes none and
-    /// gives some. A side whose buildings use up the worker that puts them up makes room that
-    /// way. (Swarm starts with four workers and supply for two. Once one place for the army was
-    /// all its plan needed it had three workers for two, made nothing more all match, and lost 18
-    /// of 18; with this it won 12 of 12 against the bot before, 2026-12-23.) Not when it would
-    /// take more than two: that's an army that has lost what gave its supply, and the fighting
-    /// sees to it.
-    fn make_room(&mut self, g: &Game) {
-        let pl = g.player(self.player);
-        let worker = &g.units[self.plan.worker];
-        let over = pl.supply_used2.saturating_sub(pl.supply_cap2);
-        let building = g.tasks.iter().any(|(id, t)| matches!(t, Task::Build { .. }) && g.world.unit(*id).is_some_and(|u| u.owner == self.player));
-        if over == 0 || over > 2 * worker.supply2 || building || !self.todo.is_empty() || !matches!(worker.build, Some((BuildMode::UsedUp, _))) {
-            return;
-        }
-        // (The cheapest there is, of what it hasn't got if there's any: that opens something.)
-        let faction = g.player(self.player).faction;
-        let can = (0..g.building_kinds.len()).filter(|&b| g.building_kinds[b].faction == faction && Some(b) != self.plan.hall && g.building_kinds[b].upgraded_from.is_none() && g.building_kinds[b].on_node.is_none());
-        let b = can.filter(|&b| self.requirements_met(g, b) && self.can_be_built(g, b)).min_by_key(|&b| (self.have(g, b) > 0, total(g.building_kinds[b].cost), b));
-        if let Some(b) = b {
-            self.want(b, Site::Main);
         }
     }
 
@@ -1473,7 +1445,7 @@ mod tests {
     }
 
     /// A team that starts with more workers than it has supply for, and gets its supply from a
-    /// unit, isn't stuck with them: see `make_room`.
+    /// unit, isn't stuck with them: it makes that unit.
     #[test]
     fn a_side_with_more_supply_used_than_there_is_gets_out_of_it() {
         let team = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/teams/swarm.toml")).unwrap();

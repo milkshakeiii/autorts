@@ -43,10 +43,13 @@
 //! - Judging what to make next as it would come out of the places that are up (what they couldn't
 //!   make of one unit, made of the rest). It kept to its plan better and won 46.9 +-1.6% of 224.
 //! - More of what only helps others. A healer that can't attack makes for far better armies in
-//!   practice fights and wins next to nothing in matches (+1.8 +-3.8% of 112). A set share of them
+//!   practice fights and wins little in matches: +3.1 +-2.9% of 224. (To bot v5 with bot v4's way
+//!   of choosing, which had its first a minute sooner and made fewer, it was worth +13.4 +-3.2% on
+//!   the same decks, so with such a card the two are as good as each other.) A set share of them
 //!   in every plan, counting them in the army's tried fights, having them from the start, and
-//!   reckoning that they're there only part of the time won no more than chance allows. Why the
-//!   two disagree isn't known (2026-12-24).
+//!   reckoning that they're there only part of the time won no more than chance allows. Nor did
+//!   counting the healers a beaten side has left in a practice fight as lost too: -1.3 +-2.6% of
+//!   112. Why the two disagree isn't known (2026-12-24).
 
 use autorts_sim::game::Game;
 use autorts_sim::rng::Rng;

@@ -259,6 +259,12 @@ impl Bot {
         }
     }
 
+    /// What its build layer is going by now, for tools that ask how good its choices are: the
+    /// army, what of it turns into something else, and the casters that go with it.
+    pub fn build_plan(&self) -> Option<&build::Plan> {
+        self.builder.as_ref().map(|b| &b.plan)
+    }
+
     /// The army this bot is making now: unit kinds and their shares.
     pub fn army_plan(&self) -> Vec<(usize, u32)> {
         match (&self.builder, &self.automation) {

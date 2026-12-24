@@ -43,18 +43,23 @@ use autorts_bot::intel::Intel;
 use autorts_bot::matches::{MapChoice, Setup, step};
 use autorts_bot::planner::worth;
 use autorts_bot::tactics::{Ends, Mode, Tactics};
-use autorts_sim::cards::{self, Deck};
+use autorts_sim::cards::{self, Deck, Pick, Rarity};
 use autorts_sim::combat::{AbilityRules, CastTarget, Order, Target};
 use autorts_sim::combat_events::CombatEvent;
+use autorts_sim::data::{Ability, Cost, Faction};
 use autorts_sim::game::{Game, MAPS};
 use autorts_sim::terrain::{Pos, TILE};
 use autorts_sim::world::TICKS_PER_SECOND;
+
+use crate::armylab::{BOOSTS, boost};
 
 const SEC: u64 = TICKS_PER_SECOND as u64;
 /// How far from its own buildings a side is at home, in tiles.
 const HOME: i64 = 16;
 /// Workers killed in a match's last minute are the winner tidying up, and aren't counted.
 const TIDYING: u64 = 60;
+/// From when what stands is counted, card by card, in seconds: by then a side could have any of them.
+const STANDS_FROM: u64 = 480;
 
 /// One of the machine's places to play a match in, held till it's dropped. (Locks on files:
 /// one that's stopped half way gives its places back.)
@@ -172,6 +177,9 @@ struct Side {
     /// The worth made of each card, by the pick it was.
     made: BTreeMap<usize, u64>,
     first_made: BTreeMap<usize, u64>,
+    /// The worth of each that stood, times seconds, from eight minutes in. (What's kept at the back
+    /// lives on, so a healer's a good deal more of the army there is than of what's made.)
+    stood: BTreeMap<usize, f64>,
     eyes: Eyes,
 }
 
@@ -260,6 +268,8 @@ struct Played {
     /// Which bot had each player's side.
     bots: [usize; 2],
     decks: [Deck; 2],
+    /// Which of the first bot's cards were made too strong for their price (`Strong`).
+    strong: Vec<usize>,
     map: &'static str,
     winner: Option<usize>,
     seconds: u64,
@@ -630,6 +640,9 @@ fn look(g: &Game, i: usize, s: u64, fights: &[bool], picks: &BTreeMap<usize, usi
     let (mut fighters, mut contact, mut workers, mut army) = (0, false, 0, 0u64);
     for u in g.world.units.iter().filter(|u| u.owner == me) {
         let w = worth(g, u.kind) as u64;
+        if s >= STANDS_FROM && let Some(&n) = picks.get(&u.kind) {
+            *side.stood.entry(n).or_default() += w as f64;
+        }
         let new = !born.contains_key(&u.id);
         born.entry(u.id).or_insert((s, false));
         if new && let Some(&n) = picks.get(&u.kind) {
@@ -774,6 +787,87 @@ pub(crate) fn pair(n: usize, seed: u64, only: Option<usize>, map: Option<&'stati
     ([Deck::drafted_on(of(n), s), Deck::drafted_on(of(n + n / setups), s + 1)], map.unwrap_or(MAPS[n % MAPS.len()].0))
 }
 
+/// One card of the first bot's deck made far too strong for its price, as a slip in the rules
+/// would: does the bot find it out and make an army of it? (Henry, 2026-12-22: "if we
+/// (accidentally) made one unit very overpowered, we'd hope the bot's decision making would be
+/// general enough to figure that out and abuse it.")
+#[derive(Clone, Debug)]
+pub(crate) struct Strong {
+    /// `damage`, `health`, `cost`, `spell` (what its abilities do), or `none`, to see how much of
+    /// the same cards is made as they are. Or anything the army lab makes too strong
+    /// (`armylab::BOOSTS`): a healer that can't attack, two that are only strong together.
+    what: String,
+    by: f64,
+}
+
+impl Strong {
+    /// Which card of a deck: each of those it can be done to in turn, pair by pair.
+    fn pick(&self, deck: &Deck, pair: usize, spells: bool) -> Option<usize> {
+        let can: Vec<usize> = (0..deck.cards.len())
+            .filter(|&i| {
+                let Pick::Unit(c) = &deck.cards[i] else { return false };
+                let u = cards::cards().unit(c).expect("a card's unit");
+                !spells || u.abilities.iter().any(|a| Strong::stronger(a, 2.0).is_some())
+            })
+            .collect();
+        (!can.is_empty()).then(|| can[pair % can.len()])
+    }
+
+    /// An ability that does so many times as much, if it's one that does something to a fight
+    /// by its numbers.
+    pub(crate) fn stronger(a: &Ability, by: f64) -> Option<Ability> {
+        let mut a = a.clone();
+        match &mut a {
+            Ability::Heal { amount, health_per_mana, .. } => {
+                *amount *= by;
+                *health_per_mana *= by;
+            }
+            Ability::DefensiveMatrix { absorbs, .. } => *absorbs *= by,
+            Ability::PoisonCloud { damage, .. } | Ability::SpellAttack { damage, .. } => *damage *= by,
+            Ability::Deathtouch { percent, .. } => *percent = (*percent * by).min(100.0),
+            Ability::ManaBurn { damage_per_mana, .. } => *damage_per_mana *= by,
+            Ability::Lockdown { duration, .. } => *duration *= by,
+            Ability::Stim { attack_speed_percent, .. } => *attack_speed_percent *= by,
+            Ability::EnhancedAttack { damage_percent, .. } if *damage_percent > 0.0 => *damage_percent *= by,
+            Ability::Buff { raises, .. } => {
+                for x in [&mut raises.damage_percent, &mut raises.attack_speed_percent, &mut raises.health_regen, &mut raises.melee_defense, &mut raises.ranged_defense, &mut raises.special_defense] {
+                    *x *= by;
+                }
+            }
+            _ => return None,
+        }
+        Some(a)
+    }
+
+    /// Makes it strong for one of the two sides, and says which of its cards it's about.
+    fn make(&self, setup: &mut Setup, player: usize, deck: &Deck, pair: usize, spells: bool) -> Vec<usize> {
+        let mut f = Faction::parse(setup.custom[player].as_ref().expect("a deck's faction")).expect("a deck's faction");
+        if !["damage", "health", "cost", "spell", "none"].contains(&self.what.as_str()) {
+            let ids = boost(&mut f, &self.what, pair);
+            setup.custom[player] = Some(f.to_toml());
+            return (0..deck.cards.len()).filter(|&i| ids.contains(&deck.cards[i].id())).collect();
+        }
+        let Some(pick) = self.pick(deck, pair, spells) else { return Vec::new() };
+        let id = deck.cards[pick].id();
+        let u = f.units.iter_mut().find(|u| u.id == id).expect("the card's unit");
+        match self.what.as_str() {
+            "damage" => u.attacks.iter_mut().for_each(|a| a.damage *= self.by),
+            "health" => u.health *= self.by,
+            "cost" => u.cost = Cost { matter: ((u.cost.matter as f64 / self.by) as u32).max(1), energy: (u.cost.energy as f64 / self.by) as u32 },
+            "spell" => {
+                for a in &mut u.abilities {
+                    if let Some(b) = Strong::stronger(a, self.by) {
+                        *a = b;
+                    }
+                }
+            }
+            _ => {}
+        }
+        setup.custom[player] = Some(f.to_toml());
+        vec![pick]
+    }
+}
+
 /// A match between two decks.
 pub(crate) fn setup_of(decks: &[Deck; 2], bots: [&str; 2], map: &str, seed: u64, minutes: u32) -> Setup {
     let mut setup = Setup::new([0, 0], bots, seed, minutes);
@@ -795,6 +889,11 @@ pub fn drafts(args: &[String]) -> ExitCode {
   --casts     what was cast, by kind of ability: how often, how long a unit that could cast
               it had something to cast it at for each time it did, how much of it went on
               workers or with no fight about, and how many a cloud caught
+  --strong WHAT[=N]  a card of the first bot's deck does N (3) times what it should for its
+              price: damage, health, cost, spell, or none (those cards as they are). Or
+              what `tools armylab blind --list` has: healer (a mighty heal on a card that
+              can't attack), bearer, duo (two only strong together), and so on
+  --strong-of spells  only cards with a spell, for comparing with --strong spell
   --cards     how much of its army each side made of each pick"
         );
         ExitCode::FAILURE
@@ -802,6 +901,7 @@ pub fn drafts(args: &[String]) -> ExitCode {
     let mut bots: Vec<String> = Vec::new();
     let (mut pairs, mut seed, mut minutes, mut from) = (30usize, 1u64, 30u32, 0usize);
     let (mut map, mut only) = (None, None);
+    let (mut strong, mut of_spells): (Option<Strong>, bool) = (None, false);
     let (mut log, mut casts, mut by_card, mut timeline) = (false, false, false, false);
     let mut places = std::thread::available_parallelism().map_or(8, |n| n.get()).saturating_sub(4).max(1);
     let mut it = args.iter();
@@ -818,6 +918,17 @@ pub fn drafts(args: &[String]) -> ExitCode {
             "--timeline" => timeline = true,
             "--casts" => casts = true,
             "--cards" => by_card = true,
+            "--strong" => {
+                let v = value();
+                let (what, by) = v.split_once('=').unwrap_or((&v, "3"));
+                of_spells |= what == "spell";
+                if !["damage", "health", "cost", "spell", "none"].contains(&what) && BOOSTS.iter().all(|b| b.0 != what) {
+                    eprintln!("nothing called {what} to make strong");
+                    return usage();
+                }
+                strong = Some(Strong { what: what.to_string(), by: by.parse().unwrap_or(3.0) });
+            }
+            "--strong-of" => of_spells = value() == "spells",
             "--map" => {
                 let v = value();
                 let Some(m) = MAPS.iter().find(|m| m.0 == v) else {
@@ -853,9 +964,11 @@ pub fn drafts(args: &[String]) -> ExitCode {
                     let _turn = Turn::take(places);
                     let (decks, map) = pair(p, seed, only, map);
                     let who = [k, 1 - k];
-                    let setup = setup_of(&decks, [&bots[who[0]], &bots[who[1]]], map, seed + p as u64, minutes);
+                    let mut setup = setup_of(&decks, [&bots[who[0]], &bots[who[1]]], map, seed + p as u64, minutes);
+                    let first = who[0];
+                    let made = strong.as_ref().map_or(Vec::new(), |s| s.make(&mut setup, first, &decks[first], p, of_spells));
                     match play(&setup, &decks, timeline) {
-                        Ok((winner, seconds, sides)) => done.lock().unwrap().push(Played { pair: p, bots: who, decks, map, winner, seconds, sides }),
+                        Ok((winner, seconds, sides)) => done.lock().unwrap().push(Played { pair: p, bots: who, decks, strong: made, map, winner, seconds, sides }),
                         Err(e) => eprintln!("pair {p}: {e}"),
                     }
                 }
@@ -989,6 +1102,36 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
     row("army made of uncommons, %", &|a, _, _| rarity(a, &[1, 2, 7, 8]), 1);
     row("first rare, s", &|a, _, s| [0, 6].iter().filter_map(|p| a.first_made.get(p)).min().map_or(s, |&t| t as f64), 0);
     row("first uncommon, s", &|a, _, s| [1, 2, 7, 8].iter().filter_map(|p| a.first_made.get(p)).min().map_or(s, |&t| t as f64), 0);
+    let made_strong: Vec<(&Played, usize)> = done.iter().filter(|m| !m.strong.is_empty()).filter_map(|m| Some((m, m.bots.iter().position(|&b| b == 0)?))).collect();
+    if !made_strong.is_empty() {
+        let share = |m: &Played, i: usize| 100.0 * m.strong.iter().filter_map(|n| m.sides[i].made.get(n)).sum::<u64>() as f64 / m.sides[i].made.values().sum::<u64>().max(1) as f64;
+        // (Of two, the later: they're nothing much till there are both.)
+        let since = |m: &Played, i: usize| m.strong.iter().map(|n| m.sides[i].first_made.get(n).copied()).max_by_key(|t| t.unwrap_or(u64::MAX)).flatten();
+        let stands = |m: &Played, i: usize| 100.0 * m.strong.iter().filter_map(|n| m.sides[i].stood.get(n)).sum::<f64>() / m.sides[i].stood.values().sum::<f64>().max(1.0);
+        let _ = writeln!(o, "\n{:<44}{:>10}{:>10}{:>10}{:>10}{:>10}{:>10}", "the card made strong, by its rarity", "sides", "won, %", "of made, %", "standing", "first, s", "never, %");
+        for r in [Some(Rarity::Common), Some(Rarity::Uncommon), Some(Rarity::Rare), None] {
+            let of: Vec<_> = made_strong.iter().filter(|(m, i)| r.is_none_or(|r| m.decks[*i].cards[m.strong[0]].rarity() == r)).collect();
+            let col = |f: &dyn Fn(&Played, usize) -> f64| mean(&of.iter().map(|(m, i)| f(m, *i)).collect::<Vec<_>>());
+            let _ = writeln!(
+                o,
+                "  {:<42}{:>10}{:>10.1}{:>10.1}{:>10.1}{:>10.0}{:>10.0}",
+                r.map_or("all".to_string(), |r| format!("{r:?}")),
+                of.len(),
+                col(&|m, i| 100.0 * m.winner.map_or(0.5, |w| (w == i) as u32 as f64)),
+                col(&share),
+                // (Of the matches that lasted that long.)
+                mean(&of.iter().filter(|(m, i)| !m.sides[*i].stood.is_empty()).map(|(m, i)| stands(m, *i)).collect::<Vec<_>>()),
+                col(&|m, i| since(m, i).map_or(m.seconds as f64, |t| t as f64)),
+                col(&|m, i| if since(m, i).is_none() { 100.0 } else { 0.0 }),
+            );
+        }
+        if log {
+            for (m, i) in &made_strong {
+                let names: Vec<String> = m.strong.iter().map(|&n| m.decks[*i].cards[n].name().to_string()).collect();
+                let _ = writeln!(o, "strong {} {} {}: {:.0}% of its army, from {}s, {}", m.pair, setup_name(&m.decks[*i]), names.join(" and "), share(m, *i), since(m, *i).map_or("never".into(), |t| t.to_string()), if m.winner == Some(*i) { "won" } else { "lost" });
+            }
+        }
+    }
     // (Over all the matches together: each is a sum over another.)
     type Sum<'a> = &'a dyn Fn(&Eyes) -> f64;
     let mut pooled = |name: &str, f: Sum, per: Sum, digits: usize| {
@@ -1051,4 +1194,38 @@ fn report(bots: &[String], done: &[Played], log: bool, casts: bool, by_card: boo
         }
     }
     o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A card made too strong is so in the match itself, for the first bot's side and nobody
+    /// else's, and nothing else of its deck is.
+    #[test]
+    fn a_card_made_strong_is_strong_in_the_match() {
+        for (p, first) in [(0, 0), (0, 1), (5, 0), (5, 1)] {
+            let (decks, map) = pair(p, 41, None, None);
+            let setup = || setup_of(&decks, ["v5", "v5"], map, 41, 5);
+            let plain = setup().game().unwrap();
+            for what in ["damage", "health", "cost", "none"] {
+                let strong = Strong { what: what.into(), by: 3.0 };
+                let mut s = setup();
+                let made = strong.make(&mut s, first, &decks[first], p, false);
+                assert_eq!(made.len(), 1);
+                let id = decks[first].cards[made[0]].id();
+                let g = s.game().unwrap();
+                let chosen = g.unit_kind_index(g.players[first].faction, &id).unwrap();
+                for k in 0..g.units.len() {
+                    let of = |g: &Game| [g.combat_kinds[k].attacks.first().map_or(0, |a| a.damage) as f64, g.combat_kinds[k].health as f64, g.units[k].cost.matter as f64];
+                    let (now, was) = (of(&g), of(&plain));
+                    for (i, name) in ["damage", "health", "cost"].into_iter().enumerate().filter(|&(i, _)| was[i] > 0.0) {
+                        let by = if name == "cost" { was[i] / now[i] } else { now[i] / was[i] };
+                        let want = if k == chosen && name == what { 3.0 } else { 1.0 };
+                        assert!((by - want).abs() < 0.1, "{what} on {id}: {}'s {name} is {by} times what it was", g.world.kinds[k].id);
+                    }
+                }
+            }
+        }
+    }
 }

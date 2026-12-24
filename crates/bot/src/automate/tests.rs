@@ -127,7 +127,10 @@ fn a_chapel_by_itself_makes_healers_for_the_army_there_is() {
         g.spawn_unit(1, soldier, Pos::new(c.x + (i % 6) * TILE, c.y + (3 + i / 6) * TILE));
     }
     play(&mut g, &mut bots, 90, &chapel);
-    assert!((1..=4).contains(&g.count_units(1, healer)), "{} healers for thirty", g.count_units(1, healer));
+    // (How many is for the trials to say. In practice fights at every share the best for thirty
+    // was twelve, and with eighteen, as many as it could make by then, they did no better than
+    // with none.)
+    assert!((1..=12).contains(&g.count_units(1, healer)), "{} healers for thirty", g.count_units(1, healer));
 }
 
 /// The main building alone, with nothing but workers to make: it makes them, up to what the

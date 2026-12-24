@@ -862,14 +862,15 @@ fn helper_threads_change_nothing_but_the_waiting() {
     try_fights_at(4);
     let on_the_spot = predict(&g, 1, &mine, &theirs, 25, true);
     assert_eq!(ask("", Trial::new(&g, 1, &mine, &theirs, 25, true, false)).take(), on_the_spot);
-    let line = "factions=terran,zerg bots=v4,v4 seed=41 minutes=6";
-    let alone = setup(line).play().unwrap();
+    // (And bot v5, which tries mixes for its army all through.)
+    let lines = ["factions=terran,zerg bots=v4,v4 seed=41 minutes=6", "factions=terran,zerg bots=v5,v5 seed=42 minutes=8"];
+    let alone = lines.map(|line| setup(line).play().unwrap());
 
     use_helpers(2);
     let (before, ..) = waits();
     try_fights_at(4);
     assert_eq!(ask("", Trial::new(&g, 1, &mine, &theirs, 25, true, false)).take(), on_the_spot);
-    assert_eq!(setup(line).play().unwrap(), alone);
+    assert_eq!(lines.map(|line| setup(line).play().unwrap()), alone);
     let (after, ..) = waits();
     assert!(after > before + 20, "only {} fights went to the helper threads", after - before);
 }

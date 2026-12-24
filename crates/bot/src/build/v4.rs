@@ -1238,6 +1238,10 @@ impl Builder {
             }
             match g.check_build(p, kind) {
                 Err(Refusal::Missing(_)) | Err(Refusal::NoBuilder) | Err(Refusal::NotYours) => {}
+                // (From level 5 one that can't be paid for isn't found a place yet: that's 9 ms
+                // of looking where a base is full, and a side that had lost six of its buildings
+                // and could pay for none of them looked for all six twice a second. 2026-12-23.)
+                _ if self.level >= 5 && matches!(site, Site::Main | Site::Defense) && !self.afford(g, cost) => set_aside(self, cost),
                 Ok(_) | Err(_) => match self.site(g, intel, kind, site) {
                     None => {
                         // Nowhere to put it: drop it.
@@ -1511,6 +1515,30 @@ mod tests {
                 g.players[0].supply_used2 = (g.rules.max_supply * 2.0) as u32 * share / 100;
                 assert_eq!(bots[0].builder.as_ref().unwrap().supply_short(&g), short, "{bot} at {share}%");
             }
+        }
+    }
+
+    /// Bot v5 looks for a place for a building once it can pay for it, and not before: a side
+    /// that had lost six of a kind looked for all six twice a second, 60 ms of it.
+    #[test]
+    fn whats_too_dear_isnt_found_a_place() {
+        for bot in ["v5", "v4"] {
+            let (mut g, mut bots) = drafted("one_path", 3, [bot, "idle"], 1);
+            let den = g.building_kind_index(g.player(1).faction, "den").unwrap();
+            let (b, intel) = (bots[0].builder.as_mut().unwrap(), &bots[0].intel);
+            // (A look draws a number for each ring that it goes round.)
+            let drawn = |b: &Builder| format!("{:?}", b.rng);
+            let before = drawn(b);
+            b.todo = (0..6).map(|_| (den, Site::Main)).collect();
+            (g.players[0].matter_milli, g.players[0].energy_milli) = (0, 1_000_000);
+            b.build_listed(&mut g, intel, None, 1);
+            assert_eq!(drawn(b) == before, bot == "v5", "{bot}");
+            assert_eq!(b.todo.len(), 6, "{bot}");
+            // With the money for one, one goes up.
+            g.players[0].matter_milli = g.building_kinds[den].cost.matter as u64 * 1000;
+            b.reserve = Cost::default();
+            b.build_listed(&mut g, intel, None, 1);
+            assert_eq!(b.todo.len(), 5, "{bot}");
         }
     }
 

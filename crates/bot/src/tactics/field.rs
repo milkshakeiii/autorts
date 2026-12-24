@@ -101,7 +101,7 @@ impl Tactics {
         if self.advises {
             // (Asked a second ago.)
             if let Some(p) = self.answer(Q::Safety) {
-                self.exposed = !p.worth_it(HOLD);
+                self.found_exposed(tick, !p.worth_it(HOLD) || Tactics::overrun(&p));
             }
             if tick >= self.next_safety {
                 self.next_safety = tick + 4 * sec;
@@ -629,6 +629,97 @@ mod tests {
     use super::*;
 
     const SEC: u64 = TICKS_PER_SECOND as u64;
+
+    /// Two barracks of the enemy's, seen when this side has none, and no second base: it's all
+    /// in, and it's taken to have most of the army they could have made. With as many places of
+    /// this side's own it isn't, nor once a second base of its is known, and then it's taken to
+    /// have what's been seen and a little.
+    #[test]
+    fn an_enemy_that_only_makes_fighters_is_believed_to_have_them() {
+        for (own, second) in [(false, false), (true, false), (false, true)] {
+            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            each_looks(&mut g, &mut bots);
+            let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
+            let theirs = g.buildings.iter().find(|b| b.owner == 2).unwrap();
+            let (hall, at) = (theirs.kind, (theirs.x, theirs.y));
+            let barracks = g.building_kind_index(g.player(2).faction, "barracks").unwrap();
+            let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &mut bots[0].intel);
+            t.looked_at = Some(u64::MAX / 2);
+            for (id, kind, (x, y)) in [(9001, hall, at), (9002, barracks, off(enemy, home, 8, 0).tile()), (9003, barracks, off(enemy, home, 12, 0).tile())] {
+                intel.known.insert(id, crate::intel::Known { kind, x, y, ready_at: 0 });
+            }
+            if own {
+                for ahead in [8, 12] {
+                    let (x, y) = off(home, enemy, ahead, 6).tile();
+                    g.add_building(barracks, 1, x, y, true);
+                }
+            }
+            // (Three minutes: the barracks have to be paid for first.)
+            for _ in 0..45 {
+                g.world.tick += 4 * SEC;
+                t.safety(&g, intel);
+            }
+            assert_eq!(t.all_in, !own, "own places {own}");
+            if second {
+                let (x, y) = off(enemy, home, 30, 0).tile();
+                intel.known.insert(9004, crate::intel::Known { kind: hall, x, y, ready_at: g.world.tick + 60 * SEC });
+                t.safety(&g, intel);
+                assert!(!t.all_in, "a second base, though it's still going up");
+            }
+            let (places, money) = t.enemy_could_have(intel);
+            let could = places.min(money);
+            assert!(could > 200, "{could}");
+            assert_eq!(t.reckoned as u64 * 2 > could, !own && !second, "own places {own}, second base {second}: reckoned {} of the {could} there could be", t.reckoned);
+        }
+    }
+
+    /// An enemy that's all in isn't taken to have grown as this side has.
+    #[test]
+    fn an_enemy_that_only_makes_fighters_has_its_own_workers_to_pay_for_them() {
+        let (_, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
+        (t.enemy_made, t.enemy_income, t.enemy_spent) = (3000, 900, 300);
+        (t.enemy_income_like_mine, t.enemy_spent_like_mine) = (3500, 1000);
+        for (all_in, money) in [(false, 2500), (true, 600)] {
+            t.all_in = all_in;
+            assert_eq!(t.enemy_could_have(intel), (3000, money), "all in {all_in}");
+        }
+    }
+
+    /// A base isn't held if the enemy's left standing in it, however many it lost; and against
+    /// an enemy that's all in it has to have been held a while.
+    #[test]
+    fn a_fair_trade_that_loses_the_base_isnt_holding_it() {
+        let fight = |mine, mine_lost, theirs, theirs_lost| Prediction { mine, mine_lost, theirs, theirs_lost };
+        let even = fight(180, 180, 540, 190);
+        assert!(even.worth_it(HOLD) && Tactics::overrun(&even), "three for three of nine");
+        assert!(Tactics::overrun(&fight(120, 0, 400, 100)), "two that can't be hit, over a base that's gone");
+        assert!(!Tactics::overrun(&fight(300, 200, 300, 250)) && !Tactics::overrun(&fight(100, 100, 100, 100)));
+
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        each_looks(&mut g, &mut bots);
+        let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &mut bots[0].intel);
+        // (One wraith over ten firebats, who can't shoot up.)
+        let of = |id: &str, n: i32, ahead: i64| {
+            let kind = kind(&g, id);
+            let units = (0..n).map(|i| SimUnit { kind, pos: off(intel.home, intel.enemy_home, ahead, (i - n / 2) as i64), hp: g.max_hp(kind) }).collect();
+            Side { units, buildings: Vec::new() }
+        };
+        let sides = (of("wraith", 1, 6), of("firebat", 10, 12));
+        t.ask(Q::Safety, &g, &sides, 25, false);
+        t.next_safety = u64::MAX;
+        t.decide5(&mut g, intel);
+        assert!(t.exposed, "nothing lost, and the base is gone");
+        for all_in in [false, true] {
+            t.all_in = all_in;
+            t.found_exposed(100 * SEC, true);
+            assert!(t.exposed);
+            for (later, still) in [(4, all_in), (HELD_FOR - 1, all_in), (HELD_FOR, false)] {
+                t.found_exposed((100 + later) * SEC, false);
+                assert_eq!(t.exposed, still, "{later} s on, all in {all_in}");
+            }
+        }
+    }
 
     /// A small group near the army is gone for, a big one's let be and the army stays at its
     /// post, and one that's far from the post isn't chased; alike from both ends.

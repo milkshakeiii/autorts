@@ -71,6 +71,18 @@ pub(crate) const MICRO_EVERY: u64 = 6;
 /// count as enough: the enemy has to lose at least this much for every 100
 /// this side does.
 const HOLD: u32 = 100;
+/// From level 5, of what an enemy that's all in could have besides what's known of its army, the
+/// share in a hundred it's taken to have (`Tactics::all_in`). Of any other's it's an eighth or a
+/// sixteenth: most of that went on workers and bases.
+const ALL_IN_SHARE: u64 = 60;
+/// An enemy's all in once its places could have made this much more than this side's, in
+/// resources' worth: half a common fighter. (Against bot rush that's so of three matches in
+/// four by 1:45, against v4 and v5 of one in fifty and one in twenty: 2026-12-23.)
+const ALL_IN_LEAD: u64 = 30;
+/// This side's army has to have been enough against one for so long before it counts as
+/// enough, in seconds. (Without that it won 7 fewer matches in a hundred, two and a half
+/// either way: bases and better buildings were begun between two waves.)
+const HELD_FOR: u64 = 24;
 /// From level 4: how many seconds ahead the enemy's army is reckoned, when
 /// asking whether this side's is enough to hold its base (`Tactics::safety`).
 const AHEAD: u64 = 30;
@@ -312,6 +324,8 @@ enum Q {
     CarryOnRun,
     /// On the way to attack: is it still worth going?
     OnTheWay,
+    /// Would the workers near an attack see it off, with whoever's there?
+    Workers,
 }
 
 /// The two sides of a fight to try: this side's, then the enemy's.
@@ -695,6 +709,15 @@ pub struct Tactics {
     /// there.
     pub exposed: bool,
     pub incoming: bool,
+    /// From level 5, for the build layer: whether the enemy's put all it has into fighting now.
+    /// No second base of its is known of, and the places it was seen with could have made more
+    /// than this side's could. Once that's so it stays so until a second base turns up.
+    pub all_in: bool,
+    /// When this side was last found to be exposed.
+    exposed_at: u64,
+    /// What this side's places could have made in fighters so far, and the enemy's that are
+    /// known of (`tally`).
+    pub(crate) places_made: (u64, u64),
     /// What the enemy's army was reckoned to be worth, the last time that
     /// was asked.
     pub reckoned: u32,
@@ -746,6 +769,8 @@ pub struct Tactics {
     attack_asked: Option<AttackAsked>,
     carry_asked: Option<bool>,
     way_asked: Option<Pos>,
+    /// And how many workers were to join those fighting near them (`workers_tried`).
+    workers_asked: usize,
     /// From level 5: who's scouting, raiding and guarding (the rest are the army's), the
     /// enemy's parties at this side's bases, the careful ways somebody's walking; and what
     /// the army's part of the layer, the raids' and the scouts' each keep to themselves.
@@ -986,6 +1011,9 @@ impl Tactics {
             growth: 0,
             exposed: false,
             incoming: false,
+            all_in: false,
+            exposed_at: 0,
+            places_made: (0, 0),
             reckoned: 0,
             next_safety: 0,
             enemy_made: 0,
@@ -1008,6 +1036,7 @@ impl Tactics {
             attack_asked: None,
             carry_asked: None,
             way_asked: None,
+            workers_asked: 0,
             jobs: Default::default(),
             parties: Default::default(),
             ways: Default::default(),
@@ -1686,6 +1715,22 @@ impl Tactics {
             let best = bk.trains.iter().filter(|&&u| g.units[u].gather.is_empty() && crate::intel::fights(g, u)).map(|&u| worth(g, u) as u64 * 1000 / g.units[u].build_ticks.max(1) as u64).max().unwrap_or(0);
             places += best * bk.slots as u64;
         }
+        if self.level >= 5 {
+            // The two sides' places side by side, each counted for what the others there let it
+            // make: a Hall that trains every card makes none till there's a den to open them up.
+            // (`enemy_made` takes it to turn out the dearest from the start. With that counted
+            // this way too v5 won 48 in a hundred against itself without, twice over: it's an
+            // enemy reckoned lower everywhere. 2026-12-23.)
+            let flat_out = |kinds: Vec<usize>| -> u64 {
+                let makes = |u: usize| g.units[u].gather.is_empty() && crate::intel::fights(g, u) && g.units[u].requires.iter().all(|r| kinds.iter().any(|&k| g.building_kinds[k].counts_as.contains(r)));
+                let best = |k: usize| g.building_kinds[k].trains.iter().filter(|&&u| makes(u)).map(|&u| worth(g, u) as u64 * 1000 / g.units[u].build_ticks.max(1) as u64).max().unwrap_or(0);
+                kinds.iter().map(|&k| best(k) * g.building_kinds[k].slots as u64).sum()
+            };
+            let own = flat_out(g.buildings.iter().filter(|b| b.owner == self.me && b.complete).map(|b| b.kind).collect());
+            let theirs = flat_out(intel.known.values().filter(|k| k.ready_at <= g.world.tick).map(|k| k.kind).collect());
+            self.places_made.0 += own * sec / 1000 * seconds;
+            self.places_made.1 += theirs * sec / 1000 * seconds;
+        }
         let coming_in = income.max(income_like_mine) / 1000;
         let turned_out = if self.enemy_unwatched { (places * sec / 1000).max(coming_in) } else { places * sec / 1000 };
         self.enemy_made += turned_out * seconds;
@@ -1731,7 +1776,11 @@ impl Tactics {
     /// From level 4: the most the enemy's army could be worth, both ways of
     /// `tally` allowing, less what's been seen to die.
     pub(crate) fn enemy_could_have(&self, intel: &Intel) -> (u64, u64) {
-        let left = self.enemy_income.saturating_sub(self.enemy_spent).max(self.enemy_income_like_mine.saturating_sub(self.enemy_spent_like_mine));
+        let as_seen = self.enemy_income.saturating_sub(self.enemy_spent);
+        // (One that's all in has the workers it was seen with, and not as many as this side: with
+        // 60 in fighters left to it, it was reckoned at 2,700, for the 34 workers v5 had by then,
+        // and v5 went on calling itself exposed. 2026-12-23.)
+        let left = if self.all_in { as_seen } else { as_seen.max(self.enemy_income_like_mine.saturating_sub(self.enemy_spent_like_mine)) };
         (self.enemy_made.saturating_sub(intel.killed_worth), left.saturating_sub(intel.killed_worth))
     }
 
@@ -1970,6 +2019,22 @@ impl Tactics {
         Err(Tactics::scaled(Side { units: Tactics::placed(&mine, stand, self.facing(at), Tactics::ties(intel)), buildings }, Side { units: Tactics::placed(&units, at, self.facing(stand), Tactics::ties(intel)), buildings: Vec::new() }))
     }
 
+    /// Whether this side's exposed, as it was found to be just now. Against an enemy that's all
+    /// in it goes on being so until it's held for a while (`HELD_FOR`).
+    fn found_exposed(&mut self, tick: u64, exposed: bool) {
+        if exposed {
+            self.exposed_at = tick;
+        }
+        self.exposed = exposed || (self.all_in && tick < self.exposed_at + HELD_FOR * TICKS_PER_SECOND as u64);
+    }
+
+    /// Whether a fight for the base leaves the enemy standing there with more than twice what
+    /// this side has left. (Three fighters who take three with them out of nine are a fair
+    /// trade, and so are two fliers nobody can hit: the base is gone all the same.)
+    fn overrun(p: &Prediction) -> bool {
+        p.theirs.saturating_sub(p.theirs_lost) > p.mine.saturating_sub(p.mine_lost) * 2
+    }
+
     /// From level 4, for the build layer: is this side's army enough? The
     /// enemy's whole army, as it's reckoned, is tried against it at home: at
     /// the base nearest the enemy, with what shoots there. This side has to
@@ -2014,6 +2079,17 @@ impl Tactics {
         let calm = self.level >= 5;
         let part = if fresh * 2 >= known as u64 && known > 0 { 4 } else { 2 };
         let mut estimate = known + (unseen / if calm { part * 4 } else { part }) as u32;
+        // (But not of an enemy that's all in. Of bot rush's army it knew of less than half, and
+        // reckoned it at a third to a half of what it was for as long as it mattered: it put up
+        // a second base and better buildings behind three fighters with nine on their way,
+        // 2026-12-23.)
+        if calm {
+            let bases = intel.known.values().filter(|k| !g.building_kinds[k.kind].dropoff.is_empty()).count();
+            self.all_in = bases <= 1 && (self.all_in || self.places_made.1.min(by_money) >= self.places_made.0 + ALL_IN_LEAD);
+            if self.all_in {
+                estimate = known + (unseen * ALL_IN_SHARE / 100) as u32;
+            }
+        }
         // (And an army that isn't here yet goes on growing: it's taken as it
         // could be half a minute on. This side's is counted with what it
         // could add, but adds nothing while the economy comes first, and it
@@ -2023,7 +2099,7 @@ impl Tactics {
         }
         self.reckoned = estimate;
         let Some(units) = self.enemy_force_worth(g, intel, known, estimate) else {
-            self.exposed = false;
+            self.found_exposed(tick, false);
             return;
         };
         let mut mine: Vec<(usize, i64)> = g.world.units.iter().filter(|u| u.owner == me && self.kinds[u.kind].fighter).filter_map(|u| Some((u.kind, g.fighter(u.id)?.hp))).collect();
@@ -2033,7 +2109,7 @@ impl Tactics {
         let buildings: Vec<SimBuilding> =
             g.buildings.iter().filter(|b| b.owner == me && b.complete && (intel.building_power[b.kind] > 0 || g.building_combat[b.kind].detects) && g.building_center(b).dist(stand) < 12 * T).map(|b| SimBuilding { kind: b.kind, x: b.x, y: b.y }).collect();
         if mine.is_empty() && buildings.iter().all(|b| intel.building_power[b.kind] == 0) {
-            self.exposed = true;
+            self.found_exposed(tick, true);
             return;
         }
         let d = stand.dist(intel.enemy_home).max(1);
@@ -3265,6 +3341,8 @@ impl Tactics {
 
     /// Workers near a threat fight if that would win it, flee to another base if
     /// there is one, and otherwise fight anyway. They go back to work afterwards.
+    /// (From level 5 whether they'd win against what the army's answering is tried, and if
+    /// they wouldn't they don't fight: `workers_tried`.)
     ///
     /// `others` are the places of the other threats they're told of in the same second (from
     /// level 5): whoever's nearer one of those isn't counted here or sent here, and nobody
@@ -3275,6 +3353,7 @@ impl Tactics {
             for id in std::mem::take(&mut self.fighting_workers).into_iter().chain(std::mem::take(&mut self.fleeing_workers)) {
                 g.resume_work(id);
             }
+            self.forget(&[Q::Workers]);
             return;
         };
         // Only threats that workers can reach count as theirs to fight.
@@ -3291,8 +3370,12 @@ impl Tactics {
         let defenders: i64 = self.at_home(g).iter().filter(|&&id| g.world.unit(id).is_some_and(|u| u.pos.dist(at) < 12 * T)).map(|&id| intel.unit_power(g, id)).sum();
         let towers: i64 = g.buildings.iter().filter(|b| b.owner == me && b.complete && g.building_center(b).dist(at) < 9 * T).map(|b| intel.building_power[b.kind]).sum();
         let held = defenders + towers;
+        let tried = self.own5() && self.parties.workers.first().is_some_and(|w| w.0 == at);
         if held * 10 >= threat * 9 {
             // The army has it: workers already fighting carry on, nobody new joins.
+            if tried {
+                self.forget(&[Q::Workers]);
+            }
             return;
         }
         let each = near.first().map_or(0, |n| intel.power[n.2] * 7 / 10);
@@ -3306,6 +3389,11 @@ impl Tactics {
             .filter(|b| b.owner == me && b.complete && !g.building_kinds[b.kind].dropoff.is_empty() && g.building_center(b).dist(at) > 16 * T)
             .map(|b| g.building_center(b))
             .max_by_key(|c| (others.iter().all(|o| o.dist(*c) > 16 * T), c.dist(at)));
+        if tried {
+            let want = if ground_threat && each > 0 { (threat * 18 / 10 - held + each - 1) / each } else { 0 };
+            self.workers_tried(g, intel, at, &near.iter().map(|n| n.1).collect::<Vec<_>>(), want as usize, elsewhere);
+            return;
+        }
         if enough || (elsewhere.is_none() && ground_threat && each > 0) {
             // Just enough of the nearest, plus one.
             let count = if enough { ((need + each - 1) / each.max(1) + 1 - already).max(0) as usize } else { near.len() };

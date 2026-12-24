@@ -1485,8 +1485,8 @@ impl Game {
     /// time, by the map.)
     ///
     /// A worker that carries loads, one at a node at a time, counts one with another worker
-    /// on it further off by what it'd wait there (`queueing`). (A Hauler works at a patch for
-    /// longer than it walks, and two of them took the nearest patch in turns with others free
+    /// on it further off by what it'd wait there (`queueing`). (A Hauler worked at a patch for
+    /// longer than it walked, and two of them took the nearest patch in turns with others free
     /// beside it, a sixth of their time stood waiting. Henry, 2026-12-23: "Hauler queueing
     /// sounds like something we should fix.")
     ///
@@ -2502,9 +2502,11 @@ mod tests {
     }
 
     /// Two workers that would wait for each other don't take one patch with others free beside
-    /// it, however near it is: four Haulers have four patches.
+    /// it, however near it is: four that load slowly have four patches. (The Hauler as it was
+    /// until 2026-12-24, 12 a trip in 5.5 seconds. With 10 in 3.92 it's done in about the time
+    /// it walks, and two at a near patch hardly wait.)
     #[test]
-    fn haulers_dont_queue_with_patches_free() {
+    fn slow_loaders_dont_queue_with_patches_free() {
         // (Work and walk in ticks, at 4 px a tick: nothing to wait for if the walk's as long.)
         let px = SUB as i64;
         assert_eq!(queueing(48, 100 * px, 4 * px), 0);
@@ -2513,11 +2515,18 @@ mod tests {
         // 300th, as at a patch with trips of 300 ticks, and so 150 more, 300 px each way.)
         assert_eq!(queueing(100, 100 * px, 4 * px), 300 * px);
         let deck = (0..).map(crate::cards::Deck::drafted).find(|d| d.worker == "hauler").unwrap();
-        for (name, mut g, _) in maps_with_twins_of(&crate::cards::faction(&deck).unwrap().to_toml()) {
+        let mut team = crate::cards::faction(&deck).unwrap();
+        let hauler = team.units.iter_mut().find(|u| u.id == "hauler").unwrap();
+        for a in &mut hauler.abilities {
+            if let crate::data::Ability::Gather { resource: Resource::Matter, amount, time, .. } = a {
+                (*amount, *time) = (Some(12.0), Some(5.5));
+            }
+        }
+        for (name, mut g, _) in maps_with_twins_of(&team.to_toml()) {
             for _ in 0..60 * TICKS_PER_SECOND {
                 g.step();
                 let most = g.nodes.iter().map(|n| n.assigned).max().unwrap();
-                assert!(most <= 1, "{name}: {most} Haulers at a patch at {} s", g.world.tick / TICKS_PER_SECOND as u64);
+                assert!(most <= 1, "{name}: {most} at a patch at {} s", g.world.tick / TICKS_PER_SECOND as u64);
             }
             assert_eq!(g.nodes.iter().filter(|n| n.assigned == 1).count(), 8, "{name}: all eight at work");
         }

@@ -19,7 +19,10 @@
 [faction]
 name = "Deck"
 
-# Slow, with big loads: 12 a trip, 5.5 seconds at the node.
+# Slow, with big loads: 10 a trip, 3.92 seconds at the node. (12 in 5.5 until
+# 2026-12-24: with more workers than patches it held each patch so long that
+# fourteen brought in 931 a minute to the Runners' 979 and the Siphons' 1068. By
+# the rules' own count it's as quick either way; Henry had it changed.)
 [[unit]]
 id = "hauler"
 name = "Hauler"
@@ -34,7 +37,7 @@ defenses = { melee = 10, ranged = 0, special = 0 }
 attack = [{ type = "melee", damage = 5, cooldown = 1, range = 0.5, targets = "ground" }]
 ability = [
   { kind = "build", name = "Build", mode = "stays", buildings = ["hall", "depot"] },
-  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "carry_back", amount = 12, time = 5.5 },
+  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "carry_back", amount = 10, time = 3.92 },
   { kind = "gather", name = "Gather energy", resource = "energy", sharing = "multiples_ok", max_per_node = 3, deposit = "instant", rate = 1.2 },
 ]
 

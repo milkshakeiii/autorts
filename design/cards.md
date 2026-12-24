@@ -191,7 +191,7 @@ Three, in [`data/cards/base.toml`](../data/cards/base.toml). Each costs 60 matte
 
 | Worker | Looks like | How it gathers matter | Health | Speed |
 |---|---|---|---|---|
-| Hauler | the toad | Carries 12 at a time, slowly | 53 | 2.5 |
+| Hauler | the toad | Carries 10 at a time, slowly | 53 | 2.5 |
 | Runner | the ostrich | Carries 6 at a time, fast | 32 | 4 |
 | Siphon | the axolotl | Draws it where it stands, no trips | 45 | 3 |
 

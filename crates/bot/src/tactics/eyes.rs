@@ -638,7 +638,11 @@ impl Tactics {
         if tick >= BASES_FROM * SEC {
             for (spot, likely) in self.free_spots(g, intel) {
                 let cells = squares.at(spot);
-                let new = self.alt && !cells.iter().any(|c| self.seen_at.contains_key(c));
+                // (One nobody has looked at yet counts as much, wherever it is. Henry, 2026-12-23:
+                // "it would be nice for it to scout out expansion locations". Of 137 open spots 50
+                // hadn't been seen by five minutes without it, and 35 of 134 with. It won 51% of 84
+                // matches against itself without, two and a half points either way.)
+                let new = !cells.iter().any(|c| self.seen_at.contains_key(c));
                 raise(cells, if likely || new { LIKELY } else { UNLIKELY });
             }
         }

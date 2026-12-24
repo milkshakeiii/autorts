@@ -63,6 +63,19 @@ fn reach(r: i64) -> i64 {
 /// "I've also noticed that worker gather range usually seems unreasonably long.")
 const TOUCH: i64 = crate::world::CLOSE + 2 * SUB as i64;
 
+/// How much further off a node might as well be, for a worker that works there for so many
+/// ticks and walks so far each way to unload, if there's another like it on the node already
+/// and only one can work at a time. Nothing if the one's done while the other walks. If not,
+/// the two bring in no more than one could that never left; so the second brings in what one
+/// would by itself at a node with trips so much longer.
+fn queueing(work: i64, way: i64, speed: i64) -> i64 {
+    let speed = speed.max(1);
+    let walk = (2 * way / speed).max(1);
+    // (A trip's work and walk; and the trip that brings in 1/work - 1/trip a tick.)
+    let trip = work + walk;
+    if work <= walk { 0 } else { (work * trip / walk - trip) * speed / 2 }
+}
+
 /// How far past reach a gathering worker can be pushed before it walks back.
 const PUSHED: i64 = 8 * SUB as i64;
 
@@ -1471,6 +1484,12 @@ impl Game {
     /// up after ten seconds and picked the same node again: 1 to 6% of such workers'
     /// time, by the map.)
     ///
+    /// A worker that carries loads, one at a node at a time, counts one with another worker
+    /// on it further off by what it'd wait there (`queueing`). (A Hauler works at a patch for
+    /// longer than it walks, and two of them took the nearest patch in turns with others free
+    /// beside it, a sixth of their time stood waiting. Henry, 2026-12-23: "Hauler queueing
+    /// sounds like something we should fix.")
+    ///
     /// It takes a node only on its own side of the map: one nearer another player's
     /// start than its own it leaves alone, unless a finished building of its side
     /// stands within ten tiles of it (`BASE_REACH`). With nothing left on its side it
@@ -1483,11 +1502,12 @@ impl Game {
         let u = self.world.unit(id)?;
         let owner = u.owner;
         let layer = &self.world.layers[self.world.kinds[u.kind].layer];
-        let dropoffs: Vec<Pos> = self
+        let dropoffs: Vec<(Pos, (i32, i32, i32, i32))> = self
             .buildings
             .iter()
-            .filter(|b| b.owner == owner && b.complete && self.building_kinds[b.kind].dropoff.contains(&spec.resource))
-            .map(|b| self.building_center(b))
+            .map(|b| (b, &self.building_kinds[b.kind]))
+            .filter(|(b, k)| b.owner == owner && b.complete && k.dropoff.contains(&spec.resource))
+            .map(|(b, k)| (self.building_center(b), (b.x * TILE, b.y * TILE, k.w * TILE, k.h * TILE)))
             .collect();
         let stands = spec.deposit == Deposit::Instant;
         let cap = if spec.sharing == Sharing::OnePerNode && !stands { 2 } else { spec.max_per_node };
@@ -1524,7 +1544,13 @@ impl Game {
             }
             // Carry-it-back workers want nodes near a dropoff; instant ones, near themselves.
             let d = if spec.deposit == Deposit::CarryBack {
-                dropoffs.iter().map(|p| p.dist(c)).min().unwrap_or(i64::MAX / 4) + u.pos.dist(c) / 4
+                let near = dropoffs.iter().map(|&(p, r)| (p.dist(c), r)).min();
+                let queue = near.filter(|_| n.assigned > 0 && spec.sharing == Sharing::OnePerNode).map_or(0, |(_, r)| {
+                    // (From where it stands at the one to where it stands at the other.)
+                    let way = dist_to_rect(c, r) - (w.min(h) * TILE / 2) as i64 - 2 * self.world.kinds[u.kind].against() as i64;
+                    queueing(spec.ticks as i64, way.max(0), self.world.kinds[u.kind].speed as i64)
+                });
+                near.map_or(i64::MAX / 4, |(d, _)| d) + u.pos.dist(c) / 4 + queue
             } else {
                 u.pos.dist(c) + n.assigned as i64 * SPREAD
             };
@@ -2472,6 +2498,28 @@ mod tests {
                 }
             }
             assert!(worked > 100 && unloaded > 10, "{name}: {worked} and {unloaded}");
+        }
+    }
+
+    /// Two workers that would wait for each other don't take one patch with others free beside
+    /// it, however near it is: four Haulers have four patches.
+    #[test]
+    fn haulers_dont_queue_with_patches_free() {
+        // (Work and walk in ticks, at 4 px a tick: nothing to wait for if the walk's as long.)
+        let px = SUB as i64;
+        assert_eq!(queueing(48, 100 * px, 4 * px), 0);
+        assert_eq!(queueing(50, 100 * px, 4 * px), 0);
+        // (Two that work 100 and walk 50 bring in 1/100 a tick and not 2/150: the second a
+        // 300th, as at a patch with trips of 300 ticks, and so 150 more, 300 px each way.)
+        assert_eq!(queueing(100, 100 * px, 4 * px), 300 * px);
+        let deck = (0..).map(crate::cards::Deck::drafted).find(|d| d.worker == "hauler").unwrap();
+        for (name, mut g, _) in maps_with_twins_of(&crate::cards::faction(&deck).unwrap().to_toml()) {
+            for _ in 0..60 * TICKS_PER_SECOND {
+                g.step();
+                let most = g.nodes.iter().map(|n| n.assigned).max().unwrap();
+                assert!(most <= 1, "{name}: {most} Haulers at a patch at {} s", g.world.tick / TICKS_PER_SECOND as u64);
+            }
+            assert_eq!(g.nodes.iter().filter(|n| n.assigned == 1).count(), 8, "{name}: all eight at work");
         }
     }
 

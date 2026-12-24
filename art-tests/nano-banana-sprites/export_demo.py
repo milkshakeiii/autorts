@@ -31,6 +31,7 @@ S, SE, E, NE, N, NW, W, SW.
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -165,7 +166,7 @@ UNITS.update(raptor=dict(SHEET_ONLY["raptor"], speed=36), ostrich=dict(SHEET_ONL
              robot1=dict(size=1, speed=84), robot3=dict(size=3, speed=48),
              caecilian=dict(size=2, speed=48), kentrosaurus=dict(size=2, speed=48),
              giraffe_beetle=dict(size=3, speed=36), cube_worker=dict(size=1, speed=24),
-             oct_skirmisher=dict(size=1, speed=36, reuse_palette=True))
+             oct_skirmisher=dict(size=1, speed=36), ico_mage=dict(size=1, speed=36))
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
@@ -761,8 +762,18 @@ def main() -> None:
         contacts[unit] = art.get("contacts", {})
         for key, cast in art.get("casts", {}).items():
             casts[unit, *key] = cast
+        # A hovering ground unit is already clear of its anchor at rest. Measure its
+        # feet relative to the standing hem, without moving either the art or its cast.
+        rest = {}
+        ground = sheets.FORMS[unit][0] if unit in sheets.FORMS else None
+        if ground and sheets.manifest(ground).get("jump", {}).get("relative_lift", False):
+            for facing, anim, _, f, _, ay, tail in art["frames"]:
+                if anim == "stand":
+                    _, left, right = _feet_lr(f, tail)
+                    rest[facing] = (left + right) / 2 - ay
         for facing, anim, i, f, ax, ay, tail in art["frames"]:
-            frames.append((unit, facing, anim, i, f, ax, ay, feet_info(f, tail, ax, ay)))
+            baseline = ay + rest[facing] if rest and anim in ("stand", "walk", "jump") else ay
+            frames.append((unit, facing, anim, i, f, ax, ay, feet_info(f, tail, ax, baseline)))
         for anim, i, f, ax, ay in art["effects"]:
             target = masked_effects if id(f) in art.get("masks", {}) else frames
             target.append((unit, None, anim, i, f, ax, ay, ""))
@@ -816,18 +827,31 @@ def main() -> None:
         p = np.array(q.getpalette()[: 3 * n], dtype=np.int32).reshape(-1, 3)[: max(used, 1)]
         return np.concatenate([p, np.repeat(p[-1:], n - len(p), 0)]) if len(p) < n else p
 
-    # The skirmisher shares the worker's colours. Map it to the existing palette without
-    # giving those colours extra weight, which would change the other units' shades.
-    samples = [(u, f) for u, _, _, _, f, _, _, _ in frames if not UNITS.get(u, {}).get("reuse_palette")]
+    def skin_set(unit: str) -> str:
+        """A unit's skin set: the test units and matter patch share the beetles' entries."""
+        return sheets.SET_OF.get(unit, "beetles")
+
+    # A set can supply weighted swatches instead of sampling every animation. For example,
+    # more frames of an alien fading to team colour must not reweight the shared palette.
+    swatches = {}
+    for name in SHARES:
+        path = sheets.ART / name / "palette.toml"
+        if path.exists():
+            colours = tomllib.loads(path.read_text(encoding="utf-8"))
+            swatches[name] = {}
+            for r, part in [(0, "fixed"), (2, "main"), (3, "second")]:
+                weights = colours[part]
+                rgb = np.array([list(bytes.fromhex(c)) for c in weights], dtype=np.uint8)
+                swatches[name][r] = np.repeat(rgb, list(weights.values()), axis=0)
+
+    samples = [(skin_set(u), f) for u, _, _, _, f, _, _, _ in frames if skin_set(u) not in swatches]
 
     def pixels(r: int, skins: str | None = None) -> np.ndarray:
         """A region's sample pixels, across all sets or within one skin set."""
-        return np.concatenate([f[opaque(f) & (region_of[id(f)] == r)][:, :3] for u, f in samples
-                               if skins is None or skin_set(u) == skins] or [np.zeros((0, 3), np.uint8)])
-
-    def skin_set(unit: str) -> str:
-        """A unit's skin set: the test units (and the matter patch) share the beetles' entries, as they did before."""
-        return sheets.SET_OF.get(unit, "beetles")
+        parts = [f[opaque(f) & (region_of[id(f)] == r)][:, :3] for name, f in samples
+                 if skins is None or name == skins]
+        parts.extend(s[r] for name, s in swatches.items() if r in s and (skins is None or name == skins))
+        return np.concatenate(parts or [np.zeros((0, 3), np.uint8)])
 
     lum = np.array([0.299, 0.587, 0.114])
     # The permanent colours include millions of outline and tyre pixels but only brief sparks,
@@ -994,6 +1018,7 @@ def main() -> None:
         "#   (it flies too, this fast: its fly, land, air_attack, air_melee, air_special, air_work (if it",
         "#    works in the air) and air_death frames, held by the ground point under it; its take-off is",
         "#    its landing played backwards)",
+        "# skin_weight INDEX COUNT (sample count from a set with a reference palette)",
         "# region KIND FIRST N TWIN SHADE_1 .. SHADE_N",
         "#   (a colour region's palette entries, dark to light: KIND team (the team band), main (main",
         "#    colour 1) or second (main colour 2); FIRST on are the first side's, TWIN on the second",
@@ -1011,9 +1036,16 @@ def main() -> None:
         lines.append("# glow FIRST TWIN (six light levels per side, shared by all skin sets)")
         lines.append(f"glow {glow_first} {glow_first + n_side}")
     short = dict(zip(FACINGS, ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]))
+    # Match colours are fitted from indexed pixels. Give them the same swatch weights.
+    for name, swatch in swatches.items():
+        for r in (2, 3):
+            mine = np.flatnonzero(owners[r] == name)
+            indices = nearest(swatch[r].astype(np.int32), ramps[r][mine], 0)
+            for i, weight in zip(mine, np.bincount(indices, minlength=len(mine)), strict=True):
+                lines.append(f"skin_weight {first[r] + i} {weight}")
     for unit, cfg in UNITS.items():
         lines.append(f"unit {unit} {cfg['speed']} {cfg['size']}")
-        if cfg.get("reuse_palette"):
+        if skin_set(unit) in swatches:
             lines.append(f"reuse_palette {unit}")
         for facing, (edge, points) in contacts[unit].items():
             profile = " ".join(str(value) for point in points for value in point)

@@ -17,6 +17,22 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 - **Each projectile** has a sheet and a manifest: `stone.png` and `stone.toml`.
 - **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, `sheets.py preview NAME` draws a sheet on a grid with its rows named, and `sheets.py regions SET` draws a set's standing pictures and icons beside their masks ([`beetles_regions.png`](../art-tests/nano-banana-sprites/previews/beetles_regions.png), [`dinosaurs_regions.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_regions.png)). `sheets.py recolour SET` draws a set's standing pictures in a few of the game's team colours and skins, shaded as the game shades them ([`dinosaurs_recolour.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_recolour.png)).
 
+- The [icosahedron mage](../art/aliens/ico_mage.toml) is a 1×1 ground alien with a 15 px radius.
+  Its [glide](../art-tests/nano-banana-sprites/previews/ico-mage-actions.gif) loops over 48 frames,
+  combining a 16-frame bob with a 24-frame crystal turn and a blink. The other actions have eight frames.
+  The staff releases a single [pulse](../art-tests/nano-banana-sprites/previews/ico-mage-pulse.gif)
+  on the fifth frame. The crystal, pulse and impact use the team colour. The player can recolour the skin and robe.
+  In `autorts --sandbox`, the mage starts north of the skirmisher, east of the
+  [cliff](../art-tests/nano-banana-sprites/previews/ico-mage-cliffs.gif).
+  Set `relative_lift = true` under `[jump]` for a ground unit that hovers. The exporter measures
+  foot heights in stand, walk and jump relative to the mean foot height of that facing at rest.
+  The sprite anchor and the projected shadow stay in place.
+
+- The [alien deaths](../art-tests/nano-banana-sprites/previews/alien-holograms.gif) work like a hologram
+  losing its signal. The unit stays upright as scan lines break apart. Frames 5–8 have explicit empty
+  shadow maps. The eighth frame is transparent so holding it leaves no body behind.
+  Run `python -B sheets.py check cube_worker oct_skirmisher ico_mage` from `art-tests/nano-banana-sprites`.
+
 - The [octahedron skirmisher](../art/aliens/oct_skirmisher.toml) is a 1×1 ground alien with a 16 px radius.
   Its two floating octahedra and [needle](../art-tests/nano-banana-sprites/previews/oct-skirmisher-needle.gif)
   use the team colour. The other two colours control the skin and jacket.
@@ -375,9 +391,12 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 - All sets share the eight team shades. The exporter measures the original team colours within each
   set and maps them to the nearest shared brightness. The alien art uses the shared ramp directly.
   Each set keeps its own two skin ramps. The exporter refines each median cut against the source pixels.
-  Set `reuse_palette=True` in `export_demo.py` for a unit that uses an existing palette, as the skirmisher
-  uses the worker’s. The exporter and the client both skip its frames and icon when fitting colours.
-  The unit still uses the full team and skin ramps.
+  The [alien palette](../art/aliens/palette.toml) records the original cube worker’s RGB samples and
+  their frequencies. These weights keep changes to the animations from shifting other sets’ colours.
+  For a set with `palette.toml`, the exporter uses its `fixed`, `main` and `second` samples in place of
+  the units’ frames and icons. It writes `reuse_palette` for those units and `skin_weight` for the
+  indexed skin samples so the client fits its match palette with the same weights. Team colours
+  use the shared eight shades directly.
 
   | Set | Main 1 | Main 2 |
   |---|---:|---:|

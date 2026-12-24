@@ -1,0 +1,37 @@
+# Reference swatches for the alien set. Values are sample counts per RGB colour.
+# Measured from the original cube worker and icon across eight facings. Keeping these
+# weights separate lets animation timing and effects change without retinting other sets.
+# Team-coloured pixels use the shared eight shades directly.
+
+[fixed]
+"100f1d" = 84346
+"19172d" = 1538
+"1c192c" = 24269
+"27213d" = 2972
+"30283e" = 15772
+"313045" = 2849
+"41375f" = 1178
+"484057" = 8232
+"555267" = 1804
+"8375a6" = 564
+"858196" = 2729
+"8e889a" = 2196
+"b0afbb" = 2847
+"e3e0de" = 1234
+"eafeff" = 1580
+"fffff2" = 834
+
+[main]
+"243251" = 1145
+"354e69" = 19454
+"4c7886" = 20000
+"6ea7a3" = 18975
+"8dcec0" = 39144
+"b5ecdb" = 9033
+
+[second]
+"422840" = 5634
+"744153" = 7478
+"d2825b" = 11515
+"f4ae68" = 4877
+"fff3b8" = 1452

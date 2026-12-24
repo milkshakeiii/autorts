@@ -573,6 +573,7 @@ impl SpriteDemo {
         spawns.push(("giraffe_beetle", 1, 25, 8));
         spawns.push(("cube_worker", 1, 25, 6));
         spawns.push(("oct_skirmisher", 1, 25, 4));
+        spawns.push(("ico_mage", 1, 25, 2));
         Self::from_spawns(false, &spawns)
     }
 
@@ -1692,6 +1693,7 @@ fn shown_name(sprite: &str) -> &str {
         "giraffe_beetle" => "Giraffe beetle",
         "cube_worker" => "Cube worker",
         "oct_skirmisher" => "Octahedron skirmisher",
+        "ico_mage" => "Icosahedron mage",
         "beetle2" => "2x2 beetle",
         "beetle1" => "1x1 beetle",
         other => other,
@@ -2584,15 +2586,16 @@ mod tests {
     }
 
     #[test]
-    fn sandbox_skirmisher_can_cross_the_east_cliff_both_ways() {
-        let mut d = SpriteDemo::sandbox();
-        let name = "oct_skirmisher";
-        let ids = d.ids_of(name);
-        assert_eq!(ids.len(), 1);
-        for (x, tile) in [(19, Tile::High), (25, Tile::Low)] {
-            d.order(&ids, Pos::tile_center(x, 5));
-            assert!(run_until_still(&mut d, name, 600) > 0);
-            assert_eq!(tiles_of(&d, name), [tile]);
+    fn sandbox_skirmisher_and_mage_can_cross_the_east_cliff_both_ways() {
+        for name in ["oct_skirmisher", "ico_mage"] {
+            let mut d = SpriteDemo::sandbox();
+            let ids = d.ids_of(name);
+            assert_eq!(ids.len(), 1);
+            for (x, tile) in [(19, Tile::High), (25, Tile::Low)] {
+                d.order(&ids, Pos::tile_center(x, 5));
+                assert!(run_until_still(&mut d, name, 600) > 0, "{name}");
+                assert_eq!(tiles_of(&d, name), [tile], "{name}");
+            }
         }
     }
 

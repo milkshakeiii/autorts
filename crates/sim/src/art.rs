@@ -52,7 +52,7 @@ use crate::world::TICKS_PER_SECOND;
 
 /// Every manifest: the unit forms, in the order the army builder offers them, then the
 /// projectiles.
-const MANIFESTS: [(&str, &str); 41] = [
+const MANIFESTS: [(&str, &str); 43] = [
     ("beetle1", include_str!("../../../art/beetles/beetle1.toml")),
     ("beetle1_air", include_str!("../../../art/beetles/beetle1_air.toml")),
     ("beetle2", include_str!("../../../art/beetles/beetle2.toml")),
@@ -80,6 +80,8 @@ const MANIFESTS: [(&str, &str); 41] = [
     ("cube_bolt", include_str!("../../../art/aliens/cube_bolt.toml")),
     ("oct_skirmisher", include_str!("../../../art/aliens/oct_skirmisher.toml")),
     ("oct_needle", include_str!("../../../art/aliens/oct_needle.toml")),
+    ("ico_mage", include_str!("../../../art/aliens/ico_mage.toml")),
+    ("ico_pulse", include_str!("../../../art/aliens/ico_pulse.toml")),
     ("crossbow_bolt", include_str!("../../../art/beetles/crossbow_bolt.toml")),
     ("quill", include_str!("../../../art/dinosaurs/quill.toml")),
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
@@ -386,6 +388,17 @@ mod tests {
     }
 
     #[test]
+    fn mage_strikes_and_releases_one_pulse_on_frame_four() {
+        let mage = form("ico_mage", false);
+        assert_eq!(mage.set, "aliens");
+        assert_eq!(mage.radius, 15);
+        assert_eq!(mage.melee.as_ref().unwrap().ticks_to(100), 10);
+        let shot = mage.ranged.as_ref().unwrap();
+        assert_eq!(shot.projectile, Some(("ico_pulse".into(), Flight::Straight { px_per_tick: 14 })));
+        assert_eq!(shot.releases(100), [10]);
+    }
+
+    #[test]
     fn skirmisher_strikes_on_frame_four_and_fires_one_needle() {
         let skirmisher = form("oct_skirmisher", false);
         assert_eq!(skirmisher.set, "aliens");
@@ -426,7 +439,7 @@ mod tests {
             "beetle1", "beetle1_air", "beetle2", "beetle2_air", "megabeast", "ostrich", "raptor", "pterosaur_air",
             "triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog_air", "salamander",
             "robot2", "robot2_air", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus", "giraffe_beetle",
-            "cube_worker", "oct_skirmisher",
+            "cube_worker", "oct_skirmisher", "ico_mage",
         ]);
         // The 1x1 strikes at frame 4 of 8 at 10 a second: 0.4 s, 10 ticks.
         let b1 = form("beetle1", false);

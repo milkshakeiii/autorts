@@ -75,6 +75,10 @@ const HOLD: u32 = 100;
 /// From level 5, of what an enemy that's all in could have besides what's known of its army, the
 /// share in a hundred it's taken to have (`Tactics::all_in`). Of any other's it's an eighth or a
 /// sixteenth: most of that went on workers and bases.
+///
+/// That's for whether its base is safe. Whether its army goes out is by `enemy_worth`, all in or
+/// not: with this share there too it won exactly as much against bot rush (0.0 points, 1.7
+/// either way, 56 pairs) and was kept home twice as long, 8% of the time and not 4 (2026-12-23).
 const ALL_IN_SHARE: u64 = 60;
 /// An enemy's all in once its places could have made this much more than this side's, in
 /// resources' worth: half a common fighter. (Bot rush is found out by 1:45 in 55 matches of 56.

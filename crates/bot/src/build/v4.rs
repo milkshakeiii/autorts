@@ -1248,6 +1248,10 @@ impl Builder {
             }
             match g.check_build(p, kind) {
                 Err(Refusal::Missing(_)) | Err(Refusal::NoBuilder) | Err(Refusal::NotYours) => {}
+                // (From level 5 one that can't be paid for isn't found a place yet: that's 9 ms
+                // of looking where a base is full, and a side that had lost six of its buildings
+                // and could pay for none of them looked for all six twice a second. 2026-12-23.)
+                _ if self.level >= 5 && matches!(site, Site::Main | Site::Defense) && !self.afford(g, cost) => set_aside(self, cost),
                 Ok(_) | Err(_) => match self.site(g, intel, kind, site) {
                     None => {
                         // Nowhere to put it: drop it.
@@ -1542,6 +1546,30 @@ mod tests {
         }
     }
 
+    /// Bot v5 looks for a place for a building once it can pay for it, and not before: a side
+    /// that had lost six of a kind looked for all six twice a second, 60 ms of it.
+    #[test]
+    fn whats_too_dear_isnt_found_a_place() {
+        for bot in ["v5", "v4"] {
+            let (mut g, mut bots) = drafted("one_path", 3, [bot, "idle"], 1);
+            let den = g.building_kind_index(g.player(1).faction, "den").unwrap();
+            let (b, intel) = (bots[0].builder.as_mut().unwrap(), &bots[0].intel);
+            // (A look draws a number for each ring that it goes round.)
+            let drawn = |b: &Builder| format!("{:?}", b.rng);
+            let before = drawn(b);
+            b.todo = (0..6).map(|_| (den, Site::Main)).collect();
+            (g.players[0].matter_milli, g.players[0].energy_milli) = (0, 1_000_000);
+            b.build_listed(&mut g, intel, None, 1);
+            assert_eq!(drawn(b) == before, bot == "v5", "{bot}");
+            assert_eq!(b.todo.len(), 6, "{bot}");
+            // With the money for one, one goes up.
+            g.players[0].matter_milli = g.building_kinds[den].cost.matter as u64 * 1000;
+            b.reserve = Cost::default();
+            b.build_listed(&mut g, intel, None, 1);
+            assert_eq!(b.todo.len(), 5, "{bot}");
+        }
+    }
+
     /// With most of its workers killed under a big army, bot v5 makes more, whatever's in the
     /// bank: only one with at least half as many as it can use stops there.
     #[test]
@@ -1564,6 +1592,21 @@ mod tests {
             }
             assert!(g.player(1).supply_used2 * 4 >= most * 3, "{bot}: an army of three quarters of the limit");
             assert!(workers(&g) > had, "{bot}: {had} workers, and {} after a minute and a half", workers(&g));
+        }
+    }
+
+    /// Where the Hall trains every card, neither side's counts as making any till there's a den
+    /// to open them up. (Else whoever's drafted that is taken to be all in from the start.)
+    #[test]
+    fn a_hall_counts_for_what_it_can_make_yet() {
+        let (g, mut bots) = drafted("one_hall", 3, ["v5", "idle"], 1);
+        let hall = g.buildings.iter().find(|b| b.owner == 2).unwrap();
+        let den = g.building_kind_index(g.player(2).faction, "den").unwrap();
+        let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &mut bots[0].intel);
+        for (id, kind, makes) in [(hall.id, hall.kind, false), (u32::MAX, den, true)] {
+            intel.known.insert(id, crate::intel::Known { kind, x: hall.x, y: hall.y, ready_at: 0 });
+            t.tally(&g, intel, false, 4);
+            assert_eq!((t.places_made.0, t.places_made.1 > 0), (0, makes), "with a den: {makes}");
         }
     }
 

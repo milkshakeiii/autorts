@@ -321,6 +321,73 @@ impl Tactics {
         self.parties.workers = workers;
     }
 
+    /// What the workers near the party the army's answering do, when it's too much for those
+    /// who are there: `want` of them would make it even and more. They join in if a fight tried
+    /// a second ago, with those who'd join, is won, or costs the enemy as much as this side. If
+    /// not they work on, or get away to another base if there is one.
+    ///
+    /// (It went by how strong each side was on paper, and with nowhere to run to everybody
+    /// fought whatever came of it. Ten were called out against two whose shots burst, and were
+    /// dead in five seconds for one of them; against bot rush that lost 5 matches in a hundred,
+    /// under three either way, 2026-12-23.)
+    pub(super) fn workers_tried(&mut self, g: &mut Game, intel: &Intel, at: Pos, near: &[u32], want: usize, away: Option<Pos>) {
+        self.fighting_workers.retain(|id| g.world.unit(*id).is_some());
+        self.fleeing_workers.retain(|id| g.world.unit(*id).is_some());
+        let mut near: Vec<u32> = near.iter().copied().filter(|id| !self.fighting_workers.contains(id)).collect();
+        near.sort_by_key(|&id| g.world.unit(id).map(|u| (u.pos.dist(at), intel.frame.key(u.pos))));
+        // (Those already fighting here, and not at another base.)
+        let here = |id: &u32| g.world.unit(*id).is_some_and(|u| self.parties.workers.iter().all(|o| o.0.dist(u.pos) >= at.dist(u.pos)));
+        let mut fighting: BTreeSet<u32> = self.fighting_workers.iter().copied().filter(here).collect();
+        // (And an answer about one base is none about another, when the army's turned from the
+        // one to the other since.)
+        let (asked, asked_at) = self.workers_asked;
+        let answer = self.answer(Q::Workers).filter(|_| asked_at.dist(at) < 14 * T);
+        // (Those who are out stay out unless it's going badly: they'd be shot in the back.)
+        let enough = if fighting.is_empty() { 100 } else { 80 };
+        let worth = if want == 0 { Some(false) } else { answer.map(|p| p.wins() || p.worth_it(enough)) };
+        if worth == Some(true) {
+            let join: Vec<u32> = near.drain(..asked.min(near.len())).collect();
+            if !join.is_empty() {
+                order_to(g, (self.level, self.home), &join, at, true);
+                self.fleeing_workers.retain(|id| !join.contains(id));
+                self.fighting_workers.extend(join.iter().copied());
+                fighting.extend(join);
+            }
+        } else if worth == Some(false) {
+            for id in std::mem::take(&mut fighting) {
+                self.fighting_workers.remove(&id);
+                g.resume_work(id);
+            }
+            let run: Vec<u32> = near.iter().copied().filter(|id| away.is_some() && !self.fleeing_workers.contains(id)).collect();
+            if let Some(safe) = away.filter(|_| !run.is_empty()) {
+                order_to(g, (self.level, self.home), &run, safe, false);
+                // Invisible, if they can be.
+                for &id in &run {
+                    self.hide(g, id);
+                }
+                self.fleeing_workers.extend(run);
+            }
+        }
+        // Those who have finished their target go for the next.
+        let idle: Vec<u32> = fighting.iter().copied().filter(|&id| g.fighter(id).is_some_and(|f| f.order == Order::Idle && f.target.is_none())).collect();
+        if !idle.is_empty() {
+            order_to(g, (self.level, self.home), &idle, at, true);
+        }
+        // And now, for the next second.
+        let joining = want.saturating_sub(fighting.len()).min(near.len());
+        self.workers_asked = (joining, at);
+        if want == 0 || fighting.len() + joining == 0 {
+            return;
+        }
+        let mut ids = self.at_home(g);
+        ids.extend(fighting);
+        ids.extend(near.iter().take(joining));
+        let sides = (self.side_of(g, intel, &ids, at, 14 * T), self.enemy_near(g, intel, at, 14 * T));
+        if !sides.0.units.is_empty() && !sides.1.units.is_empty() {
+            self.ask(Q::Workers, g, &sides, 15, false);
+        }
+    }
+
     /// Whether a party was chased in vain a moment ago, and does no harm where it is.
     fn let_be(&self, g: &Game, intel: &Intel, p: &Party, tick: u64) -> bool {
         p.ids.iter().all(|id| self.parties.let_be.get(id).is_some_and(|until| tick < *until)) && harmless(g, intel, p)
@@ -659,6 +726,8 @@ mod tests {
         let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
         let (_, ours) = attacked_twice(&mut g, &mut bots, &[(34, 0)], 3, [5, 5]);
         let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
+        // (Asked one second, answered the next: `workers_tried`.)
+        t.warn_workers(&mut g, intel);
         t.warn_workers(&mut g, intel);
         let ours: Vec<u32> = ours.concat();
         assert!(ours.len() >= 4 && ours.iter().all(|id| t.fighting_workers.contains(id) || t.fleeing_workers.contains(id)), "{:?} and {:?} of {ours:?}, told of {:?}", t.fighting_workers, t.fleeing_workers, t.parties.workers);
@@ -681,6 +750,7 @@ mod tests {
             fight.len()
         };
         t.warn_workers(&mut g, intel);
+        t.warn_workers(&mut g, intel);
         let first = [0, 1].map(|i| there(&g, t, i));
         assert!(first[0] > first[1], "more where there's more to fight: {first:?}");
         for id in t.fighting_workers.clone() {
@@ -690,6 +760,76 @@ mod tests {
         assert_eq!([0, 1].map(|i| there(&g, t, i)), first, "those who've nothing left to do go for the next at their own base");
     }
 
+    /// A fight tried for the workers at one base isn't an answer for those at another, when the
+    /// army turns to that one in between: they're asked about anew.
+    #[test]
+    fn workers_go_by_a_fight_at_their_own_base() {
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (_, ours) = attacked_twice(&mut g, &mut bots, &[(34, 0)], 10, [2, 1]);
+        let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
+        let told = t.parties.workers.clone();
+        assert_eq!(told.len(), 2);
+        // (The army's at the first of them, then at the second.)
+        for (n, one, joined) in [(1, 0, 0), (2, 1, 0), (3, 1, 1)] {
+            t.parties.workers = vec![told[one]];
+            t.warn_workers(&mut g, intel);
+            let out = [0, 1].map(|i| ours[i].iter().filter(|id| t.fighting_workers.contains(id)).count().min(1));
+            assert_eq!(out, [0, joined], "second {n}");
+        }
+    }
+
+    /// With nowhere to run to, the workers join in against what they'd beat, those nearest it
+    /// first and the same ones from both ends, and mine on when they'd only die at it. (Ten
+    /// went for two whose shots burst, and were dead in five seconds.)
+    #[test]
+    fn workers_join_in_only_if_it_goes_well() {
+        for map in EVEN {
+            for (foe, n, join) in [("marine", 1, true), ("firebat", 4, false)] {
+                let (mut g, mut bots, twin) = begun(map, [0, 0]);
+                let (home, enemy, foe) = (bots[0].intel.home, bots[0].intel.enemy_home, kind(&g, foe));
+                let worker = g.world.units[0].kind;
+                let there: Vec<u32> = g.world.units.iter().map(|u| u.id).collect();
+                for id in there {
+                    g.world.despawn(id);
+                    g.fighters.remove(&id);
+                    g.jobs.remove(&id);
+                }
+                for i in 0..8 {
+                    let at = off(home, enemy, 3 + i / 3, i % 3 - 1);
+                    for (side, at) in [(1, at), (2, twin(at))] {
+                        let id = g.spawn_unit(side, worker, at);
+                        g.jobs.insert(id, Resource::Matter);
+                    }
+                }
+                for i in 0..n {
+                    let at = off(home, enemy, 8, i - n / 2);
+                    g.spawn_unit(2, foe, at);
+                    g.spawn_unit(1, foe, twin(at));
+                }
+                // (Only what's come is at home: each side's own are at the other's.)
+                settle_both(&mut g, &mut bots);
+                let out: Vec<Vec<Pos>> = bots
+                    .iter_mut()
+                    .map(|b| {
+                        let t = b.tactics.as_mut().unwrap();
+                        assert_eq!(t.parties.workers.len(), 1, "{map}");
+                        // (Asked one second, answered the next.)
+                        t.warn_workers(&mut g, &b.intel);
+                        assert!(t.fighting_workers.is_empty(), "{map}: not before it's been tried");
+                        t.warn_workers(&mut g, &b.intel);
+                        assert!(t.fleeing_workers.is_empty(), "{map}: there's nowhere to run to");
+                        let mut out = places(&g, &t.fighting_workers.iter().copied().collect::<Vec<_>>());
+                        out.sort_by_key(|p| (p.dist(b.intel.home), b.intel.frame.key(*p)));
+                        out
+                    })
+                    .collect();
+                assert_eq!(!out[0].is_empty(), join, "{map}: {} of eight against {n}", out[0].len());
+                assert!(out[0].len() < 8, "{map}: no more than it takes");
+                assert_eq!(out[0].iter().map(|p| twin(*p)).collect::<Vec<_>>(), out[1], "{map}: alike from both ends");
+            }
+        }
+    }
+
     /// Workers who run from what's come to their base don't run to one that's attacked as well,
     /// if there's another.
     #[test]
@@ -697,6 +837,7 @@ mod tests {
         let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
         let (bases, ours) = attacked_twice(&mut g, &mut bots, &[(34, 0), (4, 24)], 3, [6, 6]);
         let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
+        t.warn_workers(&mut g, intel);
         t.warn_workers(&mut g, intel);
         for id in ours.concat() {
             assert!(t.fleeing_workers.contains(&id));

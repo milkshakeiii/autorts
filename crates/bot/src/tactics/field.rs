@@ -29,11 +29,12 @@ const UPON: i64 = 14;
 /// A group the army won't go for is let be for so long, in seconds, so that what the army does
 /// next is thought about meanwhile.
 const LET_BE: u64 = 6;
-/// With nobody left in sight to answer, the army goes on to where it was going to for so long, in
-/// seconds. (Whoever it was had often only stepped out of sight for a moment. An army was sent
-/// one way and back again within 25 seconds three times a match against bot v4; with this it's
-/// under twice: 2026-12-24.)
-const GOES_ON: u64 = 8;
+/// With nobody left in sight to answer, the army stays where it's got to for so long, in seconds,
+/// before it goes back to its post. (Whoever it was has often only stepped out of sight, and is
+/// met there again: a fifth of the times within eight seconds, most of those within three. Going
+/// on to where they'd been seen, for eight seconds or for three, only had it turn round later and
+/// from farther off: 2026-12-24.)
+const STAYS: u64 = 4;
 /// How meeting an enemy would go is asked of those this near it, in tiles. With one at home and
 /// the army's middle farther off than this, it's asked of all of it, as if it had got so near.
 const MEETS: i64 = 18;
@@ -78,7 +79,7 @@ pub(super) struct Field {
     /// Whether what's being answered is a group out on the map that the army would have to go
     /// for (and not one that's upon it, or at home).
     pub hunting: bool,
-    /// Where the army was last sent to answer somebody, and until when it goes on there with
+    /// Where the army was when it last had somebody to answer, and until when it stays there with
     /// nobody left in sight.
     pub answered: Option<(Pos, u64)>,
 }
@@ -151,16 +152,16 @@ impl Tactics {
         });
         let door = self.on_path(self.front_door(g));
         let mut with = anchor.unwrap_or(rally);
-        let goes_on = |at: Pos| (fighters.len() >= AN_ARMY).then_some((at, tick + GOES_ON * sec));
+        let answered = (fighters.len() >= AN_ARMY).then_some((with, tick + STAYS * sec));
         match self.mode {
             Mode::Gather if threat_at.is_some() => {
                 self.meet_at(g, &fighters, self.defend_at.or(threat_at).unwrap_or(rally));
-                self.field.answered = goes_on(self.objective);
+                self.field.answered = answered;
             }
             Mode::Gather => {
                 if let Some(at) = self.defend_at {
                     self.meet_at(g, &out, at);
-                    self.field.answered = goes_on(at);
+                    self.field.answered = answered;
                 } else if let Some((at, _)) = self.field.answered.filter(|a| tick < a.1 && !self.kept_home(tick)) {
                     self.objective = self.wait_at(g, intel, &out, at);
                 } else {
@@ -538,7 +539,10 @@ impl Tactics {
                 // (There was nobody near it to ask about, or the first few. An army that had
                 // fallen back to a hall farther off than this set out again at once, with the
                 // fight as lost as before, and fell back again on the way: 2026-12-24.)
-                let all: Vec<(usize, i64)> = fighters.iter().filter_map(|&id| Some((g.world.unit(id)?.kind, g.fighter(id)?.hp))).collect();
+                // (Of those who could get there: one that's boxed in, or stands where it is for
+                // good, is no help.)
+                let walks = |kind: usize| self.kinds[kind].mobile || self.kinds[kind].packs_to.is_some();
+                let all: Vec<(usize, i64)> = fighters.iter().filter(|id| !self.stuck.contains(id)).filter_map(|&id| Some((g.world.unit(id)?.kind, g.fighter(id)?.hp))).filter(|&(kind, _)| walks(kind)).collect();
                 let there = Pos::new(at.x + ((from.x - at.x) as i64 * GOT_THERE * T / off) as i32, at.y + ((from.y - at.y) as i64 * GOT_THERE * T / off) as i32);
                 mine.units = Tactics::placed(&all, there, self.facing(at), Tactics::ties(intel));
             }
@@ -735,8 +739,10 @@ mod tests {
         };
         let (before, rate) = reckoned(180, 0);
         assert!(before > rate * 40, "nothing killed: {before}, at {rate} a second");
+        let (scout, rate) = reckoned(4, 60);
+        assert!(scout > rate * 40, "one killed, which may have been a scout: {scout}, at {rate} a second");
         let (after, rate) = reckoned(4, 60);
-        assert!(after > 0 && after <= rate * 30, "one killed just now: {after}, at {rate} a second");
+        assert!(after > 0 && after <= rate * 30, "two killed just now: {after}, at {rate} a second");
         let (later, rate) = reckoned(SENDING_FOR + 4, 0);
         assert!(later > rate * 40, "none for a while: {later}, at {rate} a second");
     }
@@ -842,18 +848,18 @@ mod tests {
         }
     }
 
-    /// An army that's on its way to a group goes on for a while when the group steps out of sight,
-    /// and only then turns back: to where it's got to, and not out to where it had waited before.
-    /// Alike from both ends.
+    /// An army that's on its way to a group stays where it's got to for a while when the group
+    /// steps out of sight, and only then goes back to its post; and if that's farther out than
+    /// the army is, not even then. Alike from both ends.
     #[test]
-    fn who_is_out_of_sight_for_a_moment_is_still_gone_for() {
-        for map in EVEN {
+    fn an_army_stays_a_while_where_it_lost_sight_of_who_it_went_for() {
+        for (map, farther) in EVEN.into_iter().flat_map(|map| [(map, false), (map, true)]) {
             let (mut g, mut bots, twin) = begun(map, [0, 0]);
             let marine = kind(&g, "marine");
-            let (post, at, there) = {
+            let (door, at, there) = {
                 let t = bots[0].tactics.as_ref().unwrap();
-                let post = t.front_door(&g) + 4;
-                (post, t.on_path(post), t.on_path(post + 15))
+                let door = t.front_door(&g);
+                (door, t.on_path(door + 11), t.on_path(door + 22))
             };
             let mut ids = [Vec::new(), Vec::new()];
             for i in 0..12 {
@@ -867,15 +873,14 @@ mod tests {
                 group.extend([g.spawn_unit(2, marine, p), g.spawn_unit(1, marine, twin(p))]);
             }
             // (A worker of each side's is near enough to see them.)
-            let eye = bots[0].tactics.as_ref().unwrap().on_path(post + 11);
+            let eye = bots[0].tactics.as_ref().unwrap().on_path(door + 18);
             let scv = kind(&g, "scv");
             g.spawn_unit(1, scv, eye);
             g.spawn_unit(2, scv, twin(eye));
             for (i, b) in bots.iter_mut().enumerate() {
                 let t = b.tactics.as_mut().unwrap();
                 (t.next_safety, t.next_think) = (u64::MAX, u64::MAX);
-                // (Farther out than the army is now.)
-                t.field.post.at = post + 10;
+                t.field.post.at = if farther { door + 21 } else { door };
                 t.field.post.out = ids[i].iter().copied().collect();
             }
             // Where each side's army is sent after another second, with the group in sight or not.
@@ -896,25 +901,26 @@ mod tests {
                 second(&mut bots, true);
             }
             assert!(second(&mut bots, true).dist(there) < 5 * T, "{map}: they're gone for");
-            for s in 1..GOES_ON {
-                assert!(second(&mut bots, false).dist(there) < 5 * T, "{map}: after {s} s out of sight");
+            for s in 1..STAYS {
+                assert!(second(&mut bots, false).dist(at) < 3 * T, "{map}, post farther out {farther}: after {s} s out of sight");
             }
             let back = second(&mut bots, false);
-            assert!(back.dist(there) > 8 * T && back.dist(at) < 6 * T, "{map}: back to where it is: {:?}", back.tile());
+            assert_eq!(back.dist(at) < 3 * T, farther, "{map}, post farther out {farther}: then to {:?}", back.tile());
         }
     }
 
     /// An army that's fallen back to a hall far from who's at another base doesn't set out
     /// again for a fight it would lose, though none of it's near enough to try; and it does for
-    /// one that it wins.
+    /// one that it wins, unless most of it's boxed in. The first few just go, as they always
+    /// have.
     #[test]
     fn an_army_far_from_home_asks_before_it_goes() {
-        for (n, goes) in [(24, false), (4, true)] {
+        for (mine, n, boxed_in, goes) in [(10, 24, 0, false), (10, 4, 0, true), (10, 4, 8, false), (AN_ARMY as i64 - 1, 24, 0, true)] {
             let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
             let marine = kind(&g, "marine");
             let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
             let at = off(home, enemy, 34, 0);
-            let ids: Vec<u32> = (0..10).map(|i| g.spawn_unit(1, marine, off(home, enemy, 4 + i / 5, i % 5 - 2))).collect();
+            let ids: Vec<u32> = (0..mine).map(|i| g.spawn_unit(1, marine, off(home, enemy, 4 + i / 5, i % 5 - 2))).collect();
             for i in 0..n {
                 g.spawn_unit(2, marine, off(at, enemy, i / 6, i % 6 - 3));
             }
@@ -923,12 +929,13 @@ mod tests {
             assert!(bots[0].intel.seen.len() >= n as usize, "they're in sight");
             let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
             t.parties.army = Some((at, 1000));
+            t.stuck = ids[..boxed_in].iter().copied().collect();
             t.defend_at = Some(home);
             for _ in 0..3 {
                 t.next_defend = 0;
                 t.defend5(&g, intel, &ids, home, at, false, Some(home));
             }
-            assert_eq!(t.defend_at, if goes { None } else { Some(home) }, "{n} of them");
+            assert_eq!(t.defend_at, if goes { None } else { Some(home) }, "{mine} against {n}, {boxed_in} boxed in");
         }
     }
 

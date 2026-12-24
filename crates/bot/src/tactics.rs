@@ -740,8 +740,8 @@ pub struct Tactics {
     /// No second base of its is known of, and the places it was seen with could have made more
     /// than this side's could. Once that's so it stays so until a second base turns up.
     pub all_in: bool,
-    /// What had been killed of the enemy's at the last look, in resources' worth, and when that
-    /// last grew (`safety`).
+    /// What had been killed of the enemy's, in resources' worth, when that had last grown by as
+    /// much as its places make in `ON_ITS_WAY` seconds, and when that was (`safety`).
     enemy_lost: (u64, u64),
     /// When this side was last found to be exposed.
     exposed_at: u64,
@@ -1140,7 +1140,7 @@ impl Tactics {
             self.exposed,
             self.incoming,
             self.reckoned
-        ) + &if self.own5() { format!(", {}, {}, {}, enemy all in {} by places {:?}, lost {:?}", self.jobs.says(), self.parties.says(read), self.raids.says(read), self.all_in, self.places_made, self.enemy_lost) } else { String::new() }
+        ) + &if self.own5() { format!(", {}, {}, {}, enemy all in {} by places {:?}, lost {:?}, stays at {:?}", self.jobs.says(), self.parties.says(read), self.raids.says(read), self.all_in, self.places_made, self.enemy_lost, self.field.answered.map(|(p, until)| (read(p), until))) } else { String::new() }
     }
 
     /// The answer to a fight that was asked about, if it was: waited for, if
@@ -2127,7 +2127,8 @@ impl Tactics {
         if calm {
             let bases = intel.known.values().filter(|k| !g.building_kinds[k.kind].dropoff.is_empty()).count();
             self.all_in = bases <= 1 && (self.all_in || self.places_made.1.min(by_money) >= self.places_made.0 + ALL_IN_LEAD);
-            if intel.killed_worth > self.enemy_lost.0 {
+            // (One scout killed says nothing of what's behind it.)
+            if intel.killed_worth > self.enemy_lost.0 + self.enemy_rate * ON_ITS_WAY {
                 self.enemy_lost = (intel.killed_worth, tick);
             }
             if self.all_in {

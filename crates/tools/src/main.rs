@@ -752,6 +752,42 @@ fn one_match(setup: &autorts_bot::matches::Setup, log: bool) -> Result<(), Strin
         if g.world.tick.is_multiple_of(TICKS_PER_SECOND as u64) {
             winner = g.winner();
         }
+        if log && std::env::var("PLAN5").is_ok() && g.world.tick.is_multiple_of(30 * TICKS_PER_SECOND as u64) {
+            println!("== {}:{:02}", g.world.tick / (60 * TICKS_PER_SECOND as u64), g.world.tick / TICKS_PER_SECOND as u64 % 60);
+            for (i, b) in bots.iter().enumerate() {
+                let p = &g.players[i];
+                let me = b.player;
+                let count = |f: &dyn Fn(usize) -> bool| g.world.units.iter().filter(|u| u.owner == me && f(u.kind)).count();
+                let workers = count(&|k| !g.units[k].gather.is_empty());
+                let on_energy = g.jobs.iter().filter(|(id, r)| **r == autorts_sim::data::Resource::Energy && g.world.unit(**id).is_some_and(|u| u.owner == me)).count();
+                let mut army = String::new();
+                let mut worth = 0;
+                for k in 0..g.units.len() {
+                    if g.units[k].gather.is_empty() {
+                        let n = count(&|x| x == k);
+                        if n > 0 {
+                            army += &format!("{}x{} ", g.world.kinds[k].id, n);
+                            worth += n as u32 * autorts_bot::planner::worth(&g, k);
+                        }
+                    }
+                }
+                let mut places = String::new();
+                for k in 0..g.building_kinds.len() {
+                    let n = g.buildings.iter().filter(|x| x.owner == me && x.kind == k).count();
+                    if n > 0 {
+                        let up: Vec<_> = g.buildings.iter().filter(|x| x.owner == me && x.kind == k && x.complete).collect();
+                        let slots = up.len() * g.building_kinds[k].slots as usize;
+                        let busy: usize = up.iter().map(|x| x.active.len()).sum();
+                        places += &format!("{}x{}", g.building_kinds[k].id, n);
+                        if !g.building_kinds[k].trains.is_empty() {
+                            places += &format!("({busy}/{slots})");
+                        }
+                        places += " ";
+                    }
+                }
+                println!(" {:<6} {me}: got {}/{} bank {}/{} sup {}/{} w {workers} (e {on_energy}) lost {} worth {worth} [{}] | {} | {}", b.name, p.gathered_matter_milli / 1000, p.gathered_energy_milli / 1000, p.matter(), p.energy(), p.supply_used2 / 2, p.supply_cap2 / 2, p.lost, army.trim(), places.trim(), b.plan_says(&g));
+            }
+        }
         if log && g.world.tick.is_multiple_of(60 * TICKS_PER_SECOND as u64) {
             print!("{:>3} min", g.world.tick / (60 * TICKS_PER_SECOND as u64));
             for (i, b) in bots.iter().enumerate() {

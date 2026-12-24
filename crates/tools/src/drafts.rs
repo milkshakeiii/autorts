@@ -336,6 +336,7 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
     while g.world.tick < limit && winner.is_none() {
         step(&mut g, &mut bots);
         let now = g.world.tick;
+        crate::league::note15(&g, &bots, setup.seed, &setup.bots[0], [setup_name(&decks[0]), setup_name(&decks[1])]);
         for (_, e) in g.combat_events.recent().filter(|(tick, _)| *tick + 1 == now) {
             match e {
                 CombatEvent::Strike { source: Target::Unit(by), hits, .. } => {
@@ -492,6 +493,11 @@ fn play(setup: &Setup, decks: &[Deck; 2], timeline: bool) -> Result<(Option<usiz
         for i in 0..2 {
             if armies[i] < armies[1 - i] * 4 {
                 sides[i].unsettled = s;
+            }
+        }
+        if std::env::var("PLAN5").is_ok() && timeline && s.is_multiple_of(15) {
+            for b in &bots {
+                println!("     {} {}", b.name, b.plan_says(&g));
             }
         }
         if timeline && s.is_multiple_of(15) {

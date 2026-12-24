@@ -131,6 +131,50 @@ pub fn setup_for(teams: &[Team], bots: &[String], m: (usize, usize, usize, usize
     }
 }
 
+/// (TEMPORARY)
+pub(crate) fn note15(g: &autorts_sim::game::Game, bots: &[autorts_bot::Bot; 2], seed: u64, key: &str, sides: [&str; 2]) {
+    let tick = g.world.tick;
+        if tick.is_multiple_of(15 * TICKS_PER_SECOND as u64)
+            && let Ok(file) = std::env::var("PLAN5CSV")
+        {
+            use std::io::Write as _;
+            let mut out = String::new();
+            for (i, b) in bots.iter().enumerate() {
+                let p = &g.players[i];
+                let me = b.player;
+                let mut army = String::new();
+                let (mut worth_, mut workers) = (0, 0);
+                for k in 0..g.units.len() {
+                    let n = g.world.units.iter().filter(|u| u.owner == me && u.kind == k).count();
+                    if !g.units[k].gather.is_empty() {
+                        workers += n;
+                    } else if n > 0 {
+                        army += &format!("{}:{};", g.world.kinds[k].id, n as u32 * worth(&g, k));
+                        worth_ += n as u32 * worth(&g, k);
+                    }
+                }
+                let e = g.jobs.iter().filter(|(id, r)| **r == autorts_sim::data::Resource::Energy && g.world.unit(**id).is_some_and(|u| u.owner == me)).count();
+                let (mut slots, mut busy, mut spent) = (0, 0, String::new());
+                for k in 0..g.building_kinds.len() {
+                    let all: Vec<_> = g.buildings.iter().filter(|x| x.owner == me && x.kind == k).collect();
+                    if all.is_empty() {
+                        continue;
+                    }
+                    spent += &format!("{}:{};", g.building_kinds[k].id, all.len());
+                    if g.building_kinds[k].trains.iter().any(|&u| g.units[u].gather.is_empty()) {
+                        slots += all.iter().filter(|x| x.complete).count() * g.building_kinds[k].slots as usize;
+                        busy += all.iter().map(|x| x.active.len()).sum::<usize>();
+                    }
+                }
+                let plan = b.army_plan().iter().map(|(k, s)| format!("{}:{s};", g.world.kinds[*k].id)).collect::<String>();
+                let mode = b.tactics.as_ref().map_or(String::new(), |t| format!("{:?}", t.mode));
+                out += &format!("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n", seed, key, tick / TICKS_PER_SECOND as u64, me, b.name, p.gathered_matter_milli / 1000, p.gathered_energy_milli / 1000, p.matter(), p.energy(), p.supply_used2 / 2, workers, e, p.lost, worth_, army, slots, busy, spent, plan + "|" + &mode + "|" + sides[i]);
+            }
+            let mut f = std::fs::OpenOptions::new().create(true).append(true).open(file).unwrap();
+            f.write_all(out.as_bytes()).unwrap();
+        }
+}
+
 /// Plays one match, sampling each side's economy every five seconds.
 pub fn play(setup: &Setup) -> Result<(Option<u8>, f64, [SideStats; 2]), String> {
     let (mut g, mut bots) = setup.start()?;
@@ -141,6 +185,7 @@ pub fn play(setup: &Setup) -> Result<(Option<u8>, f64, [SideStats; 2]), String> 
     while g.world.tick < limit {
         step(&mut g, &mut bots);
         let tick = g.world.tick;
+        note15(&g, &bots, setup.seed, &setup.custom[0].as_deref().map_or(0, str::len).to_string(), ["", ""]);
         if tick.is_multiple_of(5 * TICKS_PER_SECOND as u64) {
             samples += 1;
             for (i, s) in stats.iter_mut().enumerate() {
@@ -324,6 +369,7 @@ pub fn league(args: &[String]) -> ExitCode {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(&(m, swapped)) = list.get(i) else { break };
                     let setup = setup_for(&teams, &bots, m, minutes, if swapped { &swapped_map } else { &map });
+                    let _turn = crate::drafts::Turn::take(threads.saturating_sub(4).max(1));
                     let t0 = Instant::now();
                     match play(&setup) {
                         Ok((winner, mins, sides)) => {

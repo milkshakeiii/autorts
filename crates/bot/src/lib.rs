@@ -90,7 +90,14 @@ struct Timed {
     every: u64,
 }
 
+/// (TEMPORARY)
+thread_local! { pub static FLAGS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+pub fn flag(c: char) -> bool {
+    FLAGS.with(|f| f.get()) >> (c as u8 - b'A') & 1 == 1
+}
+
 pub struct Bot {
+    pub flags: u64,
     pub player: u8,
     /// Which of the two players' ticks it thinks on: see `think_on`.
     turn: u8,
@@ -108,6 +115,9 @@ pub struct Bot {
 impl Bot {
     /// A bot by name, for a player of a match that's just been set up.
     pub fn new(name: &str, g: &Game, player: u8, seed: u64) -> Result<Bot, String> {
+        let whole = name;
+        let (name, flags) = name.split_once(':').map_or((name, 0), |(n, f)| (n, f.bytes().fold(0u64, |a, c| a | 1u64 << (c - b'A'))));
+        FLAGS.with(|f| f.set(flags));
         fight::try_fights_at(Bot::level_of(name));
         let mut intel = Intel::new(g, player);
         intel.alike = Bot::level_of(name) >= 4;
@@ -187,7 +197,7 @@ impl Bot {
             sites.set_level(g, Bot::level_of(name));
             person::Person::new(g, player, sites)
         });
-        Ok(Bot { player, turn: player, name: name.to_string(), intel, builder, tactics, timed, automation: None, person })
+        Ok(Bot { player, turn: player, name: whole.to_string(), flags, intel, builder, tactics, timed, automation: None, person })
     }
 
     /// Has this bot think on a player's ticks: 1 or 2. A match's two bots
@@ -226,6 +236,7 @@ impl Bot {
     /// Hands buildings over to the bot to choose what they make, or takes them
     /// back.
     pub fn automate(&mut self, g: &Game, buildings: &[u32], on: bool) {
+        FLAGS.with(|f| f.set(self.flags));
         let me = self.player;
         // (A side whose tactical layer asks about its fights ahead of time
         // has the trials for choosing its army asked about so too.)
@@ -277,7 +288,7 @@ impl Bot {
     /// One tick: call it before the game's own step.
     /// A bot's level, by its name: 3 for bot v3 and its tactical layer.
     fn level_of(name: &str) -> u8 {
-        match name {
+        match name.split(':').next().unwrap() {
             "v5" | "v5x" | "tactics5" | "person5" => 5,
             "v4" | "tactics4" | "person4" => 4,
             "v3" | "tactics3" => 3,
@@ -286,6 +297,7 @@ impl Bot {
     }
 
     pub fn act(&mut self, g: &mut Game) {
+        FLAGS.with(|f| f.set(self.flags));
         fight::try_fights_at(Bot::level_of(&self.name));
         let tick = g.world.tick;
         if (tick + self.turn as u64 * 3).is_multiple_of(TICKS_PER_SECOND as u64) && (self.builder.is_some() || self.tactics.is_some()) {

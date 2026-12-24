@@ -611,7 +611,8 @@ impl Builder {
         let list: Vec<&str> = self.todo.iter().map(|t| g.building_kinds[t.0].id.as_str()).collect();
         let army: Vec<String> = self.plan.army.iter().map(|(k, s)| format!("{} {s}", g.world.kinds[*k].id)).collect();
         format!(
-            "list [{}] aside {}/{} army [{}]{}{}",
+            "{} || list [{}] aside {}/{} army [{}]{}{}",
+            self.composer.as_ref().and_then(|c| c.search.as_ref()).and_then(|s| s.said.take()).unwrap_or_default(),
             list.join(", "),
             self.reserve.matter,
             self.reserve.energy,
@@ -634,7 +635,7 @@ impl Builder {
         if level >= 4 && self.composer.is_some() {
             let mut composer = crate::planner::Composer::with(g, self.player, true);
             composer.even = true;
-            if level >= 5 {
+            if level >= 5 && !crate::flag('o') {
                 // (Healers and casters are chosen with the rest, by what they do for it.)
                 composer.try_mixes(g);
                 self.plan.support.clear();
@@ -1515,7 +1516,7 @@ impl Builder {
         // (From level 1 there's an exception: when nothing that can be made
         // already is even half as good against the enemy's army as what the new
         // buildings would bring, the buildings can't wait.)
-        let (ready, best) = composer.ready_and_best(&finished);
+        let (ready, best) = composer.ready_and_best(if self.level >= 5 && !tries { &built } else { &finished });
         // (Not from level 2 when hard pressed and there's something to make.)
         let hard = self.pressed && ready > 0.0;
         let urgent = self.level >= 1 && ready * 2.0 < best && !hard;
@@ -1544,10 +1545,21 @@ impl Builder {
         if self.level >= 5 && self.v4.exposed && army_worth < add.iter().map(|&b| g.building_kinds[b].cost.matter + g.building_kinds[b].cost.energy).sum() {
             return;
         }
+        self.note(g, "recompose", &add);
         for &b in add.iter().rev() {
             self.wanted[b] = (self.wanted[b].0 + 1, Site::Main);
             self.todo.push_front((b, Site::Main));
         }
+    }
+
+    fn note(&self, g: &Game, what: &str, add: &[usize]) {
+        if add.is_empty() || std::env::var("PLAN5T").is_err() {
+            return;
+        }
+        let cost: u32 = add.iter().map(|&b| g.building_kinds[b].cost.matter + g.building_kinds[b].cost.energy).sum();
+        let army: u32 = g.world.units.iter().filter(|u| u.owner == self.player && g.units[u.kind].gather.is_empty()).map(|u| crate::planner::worth(g, u.kind)).sum();
+        let better = self.composer.as_ref().and_then(|c| c.search.as_ref()).map(|s| (s.times_better(), s.worths));
+        eprintln!("T {} {} {what} {:?} cost {cost} army {army} better {better:?}", g.world.tick / TICKS_PER_SECOND as u64, self.player, add.iter().map(|&b| g.building_kinds[b].id.as_str()).collect::<Vec<_>>());
     }
 
     /// Research: whatever improves the army most for its cost, in a building

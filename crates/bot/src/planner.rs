@@ -752,7 +752,7 @@ impl Composer {
         let faction = g.player(self.me).faction;
         let owned: BTreeSet<usize> = (0..g.building_kinds.len()).filter(|&k| g.building_kinds[k].faction == faction && g.building_kinds[k].start_count > 0).collect();
         let f = Facts { g, faction, owned, forms: true };
-        self.candidates = f.units().filter_map(|k| f.candidate(k).or_else(|| f.helper(k))).collect();
+        self.candidates = f.units().filter_map(|k| f.candidate(k).or_else(|| if crate::flag('f') { None } else { f.helper(k) })).collect();
         self.search = Some(mixes::Search::new(g, self.me, self.candidates.iter().map(|c| c.kind).collect()));
     }
 
@@ -783,7 +783,8 @@ impl Composer {
             let past: f64 = self.means.past.iter().map(|p| p.1 as f64).sum();
             let as_before = past / (past + PAST_COUNTS);
             enemy.extend(self.means.past.iter().map(|&(k, w)| (k, w as f64 / past.max(1.0) * as_before * (1.0 - seen))));
-            enemy.extend(search.stand_in().into_iter().map(|(k, w)| (k, w * (1.0 - as_before) * (1.0 - seen))));
+            let lacks: Vec<u32> = self.candidates.iter().map(|c| c.tech.iter().filter(|b| !built.contains(b)).map(|&b| total(g.building_kinds[b].cost)).sum()).collect();
+            enemy.extend(search.stand_in(&lacks).into_iter().map(|(k, w)| (k, w * (1.0 - as_before) * (1.0 - seen))));
         }
         let mine = g.player(self.me).faction;
         let enemy = mixes::whole_by(&enemy, |k| (g.units[k].faction == mine, k));
@@ -821,7 +822,8 @@ impl Composer {
             // best army has that need something built.
             let best = search.best.clone()?;
             let Some(next) = &search.next else { return Some(best) };
-            let later: Vec<f64> = (0..n).map(|i| if !wanted.ready[i] && search.steady(i) { best[i] } else { 0.0 }).collect();
+            let clear = !crate::flag('g') || search.times_better().is_none_or(|t| t >= 1.1);
+            let later: Vec<f64> = (0..n).map(|i| if !wanted.ready[i] && search.steady(i) && (clear || wanted.coming[i]) { best[i] } else { 0.0 }).collect();
             let waits: f64 = later.iter().sum();
             let mut now = next.clone();
             // Something that can shoot up, in case, if the enemy could have what flies and hasn't

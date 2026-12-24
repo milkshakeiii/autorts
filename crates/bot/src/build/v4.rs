@@ -377,7 +377,8 @@ impl Builder {
         // How fast supply goes: every place that makes units, making the
         // hungriest thing it might.
         let wk = self.plan.worker;
-        let makes = |u: usize| u == wk || self.plan.army.iter().any(|a| a.0 == u) || self.plan.support.iter().any(|s| s.0 == u);
+        let soon = |u: usize| !crate::flag('s') || self.coming_soon(g, u);
+        let makes = |u: usize| u == wk || self.plan.army.iter().any(|a| a.0 == u && soon(u)) || self.plan.support.iter().any(|s| s.0 == u);
         let mut per_1000_ticks: u64 = 0;
         for b in g.buildings.iter().filter(|b| b.owner == p && b.complete) {
             let k = &g.building_kinds[b.kind];
@@ -387,7 +388,7 @@ impl Builder {
         // (And no faster than what's coming in pays for, in whichever of
         // workers and the army takes more supply for its cost.)
         let per_matter = |u: usize| g.units[u].supply2 as u64 * 1_000_000 / (total(g.units[u].cost).max(1) as u64);
-        let hungriest = self.plan.army.iter().map(|a| a.0).chain([wk]).map(per_matter).max().unwrap_or(0);
+        let hungriest = self.plan.army.iter().map(|a| a.0).filter(|&u| soon(u)).chain([wk]).map(per_matter).max().unwrap_or(0);
         let paid_for = self.v4.income() * hungriest / 1_000_000;
         let ahead = (per_1000_ticks.min(paid_for) * lead as u64 / 1000) as u32 + 2;
         for _ in 0..3 {
@@ -996,6 +997,7 @@ impl Builder {
             let first = tech.iter().min_by_key(|t| (cost_of(&t.1), t.1.len(), t.0)).unwrap().1.clone();
             let lead: u32 = first.iter().map(|&b| g.building_kinds[b].build_ticks).sum();
             if danger || enemy_can_fight(g, intel) || workers + self.workers_during(g, lead, fast) >= want_workers || spare >= cost_of(&first) as u64 {
+                self.note(g, "first", &first);
                 for &b in first.iter().rev() {
                     if listed(self, b) {
                         self.bring_forward(b);
@@ -1084,7 +1086,8 @@ impl Builder {
                 }
             }
         }
-        if supply_left {
+        let old = self.level >= 5 && !self.tries_mixes();
+        if supply_left && !(old && self.places_idle(g, &soon, matter)) {
             // (The unit furthest below its share first. Bot v5's shares here are the best army's
             // there is: the one it's making keeps to the places there are, so it seldom asks for
             // another. It wants places only for what's below its share, and only while those that
@@ -1100,14 +1103,16 @@ impl Builder {
             let got = |u: usize| self.composer.as_ref()?.tech_for(u)?.iter().all(|&b| self.have(g, b) + self.pending(g, b) > 0).then_some(u);
             let mut army: Vec<usize> = planned.iter().filter_map(|a| got(a.0)).collect();
             if self.level >= 5 {
-                army.retain(|&u| !self.places_idle(g, &[u], matter));
+                if !old {
+                    army.retain(|&u| !self.places_idle(g, &[u], matter));
+                }
                 if !danger && self.supply_past(g, DEAR_AT) {
                     army = self.dear(g, &army);
                 }
             }
             for (i, &(u, share)) in planned.iter().enumerate() {
                 let over = have[i] * total_share - share as i64 * all;
-                if army.contains(&u) && (self.level < 5 || over <= 0) {
+                if army.contains(&u) && (self.level < 5 || old || over <= 0) {
                     by_need.push((over, u));
                 }
             }
@@ -1177,6 +1182,7 @@ impl Builder {
             && t.1.iter().all(|&b| !coming(self, b))
             && (cost_of(&t.1) * 8 <= army_worth + spare || (!self.pressed && cost_of(&t.1) as u64 * 1000 <= self.v4.income() * at_once))
         {
+            self.note(g, "at once", &t.1);
             for &b in t.1.iter().rev() {
                 self.wanted[b] = (self.wanted[b].0 + 1, Site::Main);
                 self.todo.push_front((b, Site::Main));
@@ -1191,6 +1197,7 @@ impl Builder {
             && !makeable.is_empty()
             && cost_of(&t.1) * 2 <= army_worth + spare
         {
+            self.note(g, "rest", &t.1);
             for &b in &t.1 {
                 self.want(b, Site::Main);
             }
@@ -1360,6 +1367,7 @@ impl Builder {
         // Buildings that shoot, when a tried fight says the enemy would win
         // even at home: as many as it takes, two going up at a time.
         if self.towers_wanted
+            && !crate::flag('w')
             && let Some((kind, _)) = self.plan.defense
             && self.have(g, kind) < 16
             && self.pending(g, kind) + self.todo.iter().filter(|t| t.0 == kind).count() + g.buildings.iter().filter(|b| b.owner == p && b.kind == kind && !b.complete).count() < 2

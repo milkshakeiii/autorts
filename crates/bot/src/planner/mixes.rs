@@ -409,6 +409,8 @@ pub struct Wanted {
 }
 
 pub struct Search {
+    research: std::collections::BTreeMap<String, u32>,
+    pub said: std::cell::Cell<Option<String>>,
     me: u8,
     /// Every unit to choose from; what each is worth; whether it can fight by itself; and its
     /// supply for its worth.
@@ -464,13 +466,15 @@ impl Search {
         let price: Vec<f64> = kinds.iter().map(|&k| worth(g, k).max(1) as f64).collect();
         let supply = kinds.iter().zip(&price).map(|(&k, p)| g.units[k].supply2.max(1) as f64 / p).collect();
         let fights = kinds.iter().map(|&k| crate::intel::fights(g, k)).collect();
-        Search { me, kinds, price, fights, supply, foes: Vec::new(), tried: Vec::new(), asked: Vec::new(), looks: 0, best: None, next: None, worths: (None, 0.0), stayed: Vec::new(), beside: Vec::new() }
+        Search { research: Default::default(), said: Default::default(), me, kinds, price, fights, supply, foes: Vec::new(), tried: Vec::new(), asked: Vec::new(), looks: 0, best: None, next: None, worths: (None, 0.0), stayed: Vec::new(), beside: Vec::new() }
     }
 
     /// The enemy before anything's been seen of it: an army of everything this side's own deck
     /// fights with, as much of each.
-    pub fn stand_in(&self) -> Mix {
-        whole_by(&self.kinds.iter().zip(&self.fights).filter(|k| *k.1).map(|k| (*k.0, 1.0)).collect::<Vec<_>>(), |k| k)
+    pub fn stand_in(&self, lacks: &[u32]) -> Mix {
+        let fights = || (0..self.kinds.len()).filter(|&i| self.fights[i]);
+        let least = fights().map(|i| lacks[i]).min().unwrap_or(0);
+        whole_by(&fights().filter(|&i| !crate::flag('n') || lacks[i] == least).map(|i| (self.kinds[i], 1.0)).collect::<Vec<_>>(), |k| k)
     }
 
     /// Whether a unit's been in the best army for long enough to put up what it needs.
@@ -517,6 +521,12 @@ impl Search {
     /// so many more.
     pub fn round(&mut self, g: &Game, w: &Wanted, trials: usize) {
         self.take_answers();
+        let research = &g.player(self.me).research;
+        if crate::flag('r') && self.research != *research {
+            // (What the units were like without it says little of what they're like now.)
+            self.research = research.clone();
+            self.tried.clear();
+        }
         let foe = self.foe(&w.enemy);
         let size = size_of(w.size);
         let near = |a: usize, b: usize| if a == b { 1.0 } else { self.foes[a.max(b)].near[a.min(b)] };
@@ -530,7 +540,20 @@ impl Search {
         // the likeliest of those that were.
         let all = &w.can;
         let ready: Vec<bool> = w.can.iter().zip(&w.ready).map(|(a, b)| *a && *b).collect();
-        let best = self.settle(&guess, w, all, false, self.best.as_deref());
+        let mut best = self.settle(&guess, w, all, false, self.best.as_deref());
+        let margin = if crate::flag('h') { 0.1 } else if crate::flag('H') { 0.2 } else { 0.0 };
+        if margin > 0.0 {
+            // (What needs something put up has to be clearly better than all that doesn't.)
+            let coming: Vec<bool> = w.can.iter().zip(&w.coming).map(|(a, b)| *a && *b).collect();
+            let worth = |x: &[f64]| guess.above(x, -DOUBT, None).map_or(-99.0, |(mean, off)| mean - DOUBT * off + self.counts_for(w, x, false));
+            if coming.iter().any(|c| *c)
+                && best.as_ref().is_some_and(|b| b.iter().zip(&coming).any(|(s, c)| *s > 0.0 && !*c))
+                && let Some(soon) = self.settle(&guess, w, &coming, false, None)
+                && best.as_ref().is_some_and(|b| worth(b) < worth(&soon) + margin)
+            {
+                best = Some(soon);
+            }
+        }
         let next = if ready.iter().any(|r| *r) { self.settle(&guess, w, &ready, true, self.next.as_deref()) } else { None };
         // What to try next.
         let mut wants: Vec<Vec<f64>> = Vec::new();
@@ -567,6 +590,23 @@ impl Search {
             }
             beside.sort_by(|a, b| b.1.total_cmp(&a.1).then(self.price[b.0].total_cmp(&self.price[a.0])).then(a.0.cmp(&b.0)));
         }
+        if std::env::var("PLAN5").is_ok() {
+            let name = |x: &[f64]| x.iter().zip(&self.kinds).filter(|s| *s.0 > 0.005).map(|(s, &k)| format!("{}{:.0}", g.world.kinds[k].id, s * 100.0)).collect::<Vec<_>>().join("+");
+            let of = |x: &[f64], next: bool| guess.above(x, 0.0, Some(-99.0)).map_or(String::new(), |(m, off)| format!("{} {m:.2}~{off:.2}{:+.2}", name(x), self.counts_for(w, x, next)));
+            let n = self.kinds.len();
+            let one = |i: usize| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect::<Vec<f64>>();
+            let mut said = format!("best {} | next {} | size {:.0} step {here} foe {} | ", best.as_ref().map_or(String::new(), |b| of(b, false)), next.as_ref().map_or(String::new(), |b| of(b, true)), w.size, w.enemy.iter().map(|&(k, s)| format!("{}{:.0}", g.world.kinds[k].id, s * 100.0)).collect::<Vec<_>>().join("+"));
+            for i in (0..n).filter(|&i| w.can[i]) {
+                said += &format!("{}, ", of(&one(i), false));
+            }
+            if let Some(b) = &best {
+                for i in (0..n).filter(|&i| b[i] > 0.0 && b[i] < 1.0) {
+                    let without = made_whole(b.iter().enumerate().map(|(j, s)| if i == j { 0.0 } else { *s }).collect()).unwrap();
+                    said += &format!("without {}: {}, ", g.world.kinds[self.kinds[i]].id, of(&without, false));
+                }
+            }
+            self.said.set(Some(said));
+        }
         drop(guess);
         (self.best, self.next, self.worths) = (best, next, worths);
         self.stayed.resize(self.kinds.len(), 0);
@@ -578,7 +618,7 @@ impl Search {
         let half = (0..here).fold(1.0f64, |x, _| x * BIGGER).sqrt();
         for shares in wants {
             let mine: Mix = self.kinds.iter().zip(&shares).filter(|k| *k.1 > 0.0).map(|(&k, &s)| (k, s)).collect();
-            let trial = meeting(g, self.me, &mine, &self.foes[foe].mix, [SIZES[size] / half, SIZES[size] * half], self.looks);
+            let trial = meeting(g, self.me, &mine, &self.foes[foe].mix, [SIZES[size] / half, SIZES[size] * half], self.looks).map(|t| t.knowing(&self.research));
             self.looks += 1;
             self.asked.push((Tried { mix: Shares::new(&shares, &self.fights), foe, size, step: here, worth: 0.0, off: 0.0 }, ask("a mix", trial)));
         }

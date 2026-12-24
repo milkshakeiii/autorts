@@ -239,6 +239,8 @@ pub struct Trial {
     level: u8,
     /// How many of how many units are in it, where it's a share of a bigger one (`AT_MOST`).
     share: (u64, u64),
+    /// The research this side has done, where that's to count (`knowing`).
+    research: BTreeMap<String, u32>,
 }
 
 // (A trial has to be able to go to another thread.)
@@ -285,7 +287,13 @@ impl Trial {
             };
             side.buildings.iter().map(plot).collect()
         });
-        Some(Trial { field: FieldLike::of(base), me, mine: mine.clone(), theirs: theirs.clone(), middles: (a, b), worths, plots, seconds, skilled, flee, level, share })
+        Some(Trial { field: FieldLike::of(base), me, mine: mine.clone(), theirs: theirs.clone(), middles: (a, b), worths, plots, seconds, skilled, flee, level, share, research: BTreeMap::new() })
+    }
+
+    /// The same fight with this side's units as its research has made them.
+    pub fn knowing(mut self, research: &BTreeMap<String, u32>) -> Trial {
+        self.research = research.clone();
+        self
     }
 
     /// The two sides with the map turned over, east to west or north to south
@@ -358,8 +366,9 @@ impl Trial {
 
     /// Sets it up on its practice field, and runs it to the end.
     pub fn run(self) -> Prediction {
-        let Trial { field, me, mine, theirs, middles: (a, b), worths, plots, seconds, skilled, flee, level, share } = self;
+        let Trial { field, me, mine, theirs, middles: (a, b), worths, plots, seconds, skilled, flee, level, share, research } = self;
         let mut g = field.make(FIELD_W as usize, FIELD_H as usize);
+        g.players[me as usize - 1].research = research;
         let enemy = 3 - me;
         // The field's middle is halfway between the two sides; for running away,
         // nearer the enemy's, to leave room to run.

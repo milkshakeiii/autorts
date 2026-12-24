@@ -1567,6 +1567,21 @@ mod tests {
         }
     }
 
+    /// Where the Hall trains every card, neither side's counts as making any till there's a den
+    /// to open them up. (Else whoever's drafted that is taken to be all in from the start.)
+    #[test]
+    fn a_hall_counts_for_what_it_can_make_yet() {
+        let (g, mut bots) = drafted("one_hall", 3, ["v5", "idle"], 1);
+        let hall = g.buildings.iter().find(|b| b.owner == 2).unwrap();
+        let den = g.building_kind_index(g.player(2).faction, "den").unwrap();
+        let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &mut bots[0].intel);
+        for (id, kind, makes) in [(hall.id, hall.kind, false), (u32::MAX, den, true)] {
+            intel.known.insert(id, crate::intel::Known { kind, x: hall.x, y: hall.y, ready_at: 0 });
+            t.tally(&g, intel, false, 4);
+            assert_eq!((t.places_made.0, t.places_made.1 > 0), (0, makes), "with a den: {makes}");
+        }
+    }
+
     /// Attacked before it has a fighter, bot v5 calls for nothing that isn't for making one:
     /// bot v4, and v5 till 2026-12-22, had the second tier's building on the list while the
     /// first was still going up.

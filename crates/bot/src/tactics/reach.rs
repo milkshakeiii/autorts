@@ -57,7 +57,11 @@ impl Reaches {
                 Target::Building(_) => (0, false),
             };
             let Some(range) = g.combat_kinds[m.kind].attacks.iter().filter(|a| a.hits(flies)).map(|a| g.attack_range(me, m.kind, a)).max() else { return false };
-            let reach = range + m.radius + wide;
+            // (One a tile wide or more has the ground it stands on end that much short of a
+            // building: it's taken to get at one that it can stand right up against.)
+            let kind = &g.world.kinds[m.kind];
+            let against = if matches!(t, Target::Building(_)) && !kind.flies() { (kind.clearance() * TILE + TILE / 4) as i64 } else { 0 };
+            let reach = (range + m.radius + wide).max(against);
             let out = (reach / T) as i32 + 1;
             (y0.div_euclid(TILE) - out..=(y0 + h).div_euclid(TILE) + out).any(|y| {
                 (x0.div_euclid(TILE) - out..=(x0 + w).div_euclid(TILE) + out).any(|x| {
@@ -110,6 +114,7 @@ impl Tactics {
 mod tests {
     use super::super::trial::*;
     use super::*;
+    use autorts_sim::cards;
 
     /// A fight between two sides with the same units and the same of the enemy's buildings to
     /// strike, each other's image.
@@ -234,6 +239,30 @@ mod tests {
                 assert!(f.lost.iter().all(|l| l.iter().sum::<i64>() > 200_000), "{map}: {:?}", f.lost);
             }
         }
+    }
+
+    /// Whoever can strike the ground can get at a building that stands in the open, the big ones
+    /// with the shortest reach too: the ground they stand on ends a tile short of it.
+    #[test]
+    fn big_ones_get_at_a_building() {
+        let mut short = 0;
+        for seed in 0..12 {
+            let team = cards::faction(&cards::Deck::drafted_on(0, seed)).unwrap().to_toml();
+            let mut s = crate::matches::Setup::new([0, 0], ["v5", "idle"], 1, 5);
+            s.custom = [Some(team.clone()), Some(team)];
+            let (mut g, bots) = s.start().unwrap();
+            let hall = g.buildings.iter().find(|b| b.owner == 2).unwrap().id;
+            let at = off(bots[0].intel.enemy_home, bots[0].intel.home, 7, 0);
+            for k in 0..g.combat_kinds.len() {
+                let Some(range) = g.combat_kinds[k].attacks.iter().filter(|a| a.hits(false)).map(|a| a.range).max() else { continue };
+                let id = g.spawn_unit(1, k, at);
+                let radius = g.world.kinds[k].radius as i64;
+                let m = Me { id, kind: k, pos: at, hp: 1, radius };
+                assert!(Reaches::default().gets_at(&g, 1, &m, Target::Building(hall)), "{}", g.world.kinds[k].id);
+                short += (!g.world.kinds[k].flies() && range + radius <= (g.world.kinds[k].clearance() * TILE) as i64) as u32;
+            }
+        }
+        assert!(short > 0, "one with too short a reach to do it by that alone");
     }
 
     /// Where there's nothing else to strike, one that was told to strike an enemy that it can't

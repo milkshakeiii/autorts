@@ -76,8 +76,10 @@ const HOLD: u32 = 100;
 /// sixteenth: most of that went on workers and bases.
 const ALL_IN_SHARE: u64 = 60;
 /// An enemy's all in once its places could have made this much more than this side's, in
-/// resources' worth: half a common fighter. (Against bot rush that's so of three matches in
-/// four by 1:45, against v4 and v5 of one in fifty and one in twenty: 2026-12-23.)
+/// resources' worth: half a common fighter. (Bot rush is found out by 1:45 in 55 matches of 56.
+/// Bots v4 and v5 are taken for it in one of twenty by then and in one of four at 2:30, till
+/// their second base has been seen: by 3:30 in one of ten and one of twenty-five. Twice the lead
+/// was no better against either: 2026-12-23.)
 const ALL_IN_LEAD: u64 = 30;
 /// This side's army has to have been enough against one for so long before it counts as
 /// enough, in seconds. (Without that it won 7 fewer matches in a hundred, two and a half

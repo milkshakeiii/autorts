@@ -703,6 +703,12 @@ pub struct Composer {
     pub means: Means,
 }
 
+/// How much of the plan is always what can be made as things stand, however much better what
+/// waits on a building would be. (Zerg against Zerglings planned nothing but Mutalisks, which
+/// those can't hit, and had 51 fighters from the sixth minute to the ninth while the enemy went
+/// from 113 to 158.)
+const LEAST_NOW: f64 = 0.3;
+
 /// What a side has to make its army with, for choosing by trying mixes.
 #[derive(Clone, Debug)]
 pub struct Means {
@@ -823,6 +829,8 @@ impl Composer {
             let Some(next) = &search.next else { return Some(best) };
             let later: Vec<f64> = (0..n).map(|i| if !wanted.ready[i] && search.steady(i) { best[i] } else { 0.0 }).collect();
             let waits: f64 = later.iter().sum();
+            let part = if waits > 1.0 - LEAST_NOW { (1.0 - LEAST_NOW) / waits } else { 1.0 };
+            let (later, waits): (Vec<f64>, f64) = (later.iter().map(|l| l * part).collect(), waits * part);
             let mut now = next.clone();
             // Something that can shoot up, in case, if the enemy could have what flies and hasn't
             // been seen with it: of what can be made, the one that does best beside the rest.

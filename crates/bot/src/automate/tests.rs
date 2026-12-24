@@ -273,3 +273,27 @@ fn whats_handed_over_knows_who_scouts() {
     let known = &bots[0].automation.as_ref().unwrap().builder.as_ref().unwrap().on_jobs;
     assert_eq!(known.iter().copied().collect::<Vec<_>>(), [worker]);
 }
+
+/// A person's buildings go on making units while one that researches, handed over with them,
+/// has nothing to pay for its research with: energy, and there's no way of getting any.
+#[test]
+fn a_research_nobody_can_pay_for_stops_nothing() {
+    let (mut g, mut bots) = Setup::new([0, 1], ["tactics5", "idle"], 1, 5).start().unwrap();
+    let home = g.start_tile(1).unwrap();
+    let mut handed = Vec::new();
+    for id in ["barracks", "barracks", "barracks", "engineering_bay"] {
+        let k = g.building_kind_index(0, id).unwrap();
+        let (x, y) = (5..24).flat_map(|r| (-r..=r).flat_map(move |dy| (-r..=r).map(move |dx| (home.0 + dx, home.1 + dy)))).find(|&(x, y)| g.can_place(1, k, x, y)).unwrap();
+        handed.push(g.add_building(k, 1, x, y, true));
+    }
+    let marine = g.unit_kind_index(0, "marine").unwrap();
+    for i in 0..20 {
+        g.spawn_unit(1, marine, Pos::tile_center(home.0 + i % 5, home.1 + 6 + i / 5));
+    }
+    g.see_now();
+    rich(&mut g, 2000, 0);
+    bots[0].automate(&g, &handed, true);
+    play(&mut g, &mut bots, 60, &handed);
+    let made = fighters(&g).iter().map(|f| f.1).sum::<usize>();
+    assert!(made >= 26, "{made} fighters, and there were 20 to begin with");
+}

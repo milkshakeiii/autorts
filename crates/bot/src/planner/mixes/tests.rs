@@ -200,3 +200,28 @@ fn a_building_goes_up_only_for_what_is_clearly_better() {
     assert_eq!(chosen(0.6, vec![0]), 1.0, "far better");
     assert_eq!(chosen(0.2, Vec::new()), 1.0, "a little better, and it needs none");
 }
+
+/// However much better what waits on a building would be, some of the plan is always what can be
+/// made now. Zerg against nothing but Zerglings would have Mutalisks alone, and hasn't what
+/// they need.
+#[test]
+fn the_plan_never_waits_for_a_better_army_alone() {
+    crate::fight::try_fights_at(5);
+    let g = Game::on_demo_map(&[1, 1]);
+    let unit = |id: &str| g.world.kind_index(id).unwrap();
+    let up: BTreeSet<usize> = ["hatchery", "spawning_pool"].map(|b| g.building_kind_index(1, b).unwrap()).into();
+    let mut c = Composer::with(&g, 1, true);
+    (c.mixed, c.asks_ahead, c.enemy_worth) = (true, true, 2000);
+    c.try_mixes(&g);
+    c.means = Means { later: 1_000_000, trials: 2, ..Means::default() };
+    let mut army = Vec::new();
+    while c.search.as_ref().unwrap().looks < 150 {
+        if let Some(a) = c.compose(&g, &[(unit("zergling"), 2000)], &up, &up) {
+            army = a.army;
+        }
+    }
+    let worth = |a: &(usize, u32)| a.1 as f64 / g.units[a.0].supply2.max(1) as f64 * super::worth(&g, a.0) as f64;
+    let ready = |a: &(usize, u32)| g.units[a.0].requires.iter().all(|r| up.contains(r));
+    let now = army.iter().filter(|a| ready(a)).map(worth).sum::<f64>() / army.iter().map(worth).sum::<f64>();
+    assert!((0.25..0.6).contains(&now), "{now:.2} of it can be made now: {army:?}");
+}

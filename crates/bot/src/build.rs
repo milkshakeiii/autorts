@@ -1259,7 +1259,7 @@ impl Builder {
 
         // Research, in the plan's order, in buildings that aren't busy.
         if !saving && !threatened && self.plan.research {
-            self.research(g, None);
+            self.research(g, None, false);
         }
 
         if self.level >= 1 && !saving {
@@ -1416,8 +1416,12 @@ impl Builder {
         let mut places = vec![0; g.building_kinds.len()];
         let mut up = places.clone();
         for b in g.buildings.iter().filter(|b| b.owner == p && self.runs(b.id)) {
-            places[b.kind] += g.building_kinds[b.kind].slots;
-            up[b.kind] += if b.complete { g.building_kinds[b.kind].slots } else { 0 };
+            // (One upgraded from another is a place for whatever that made.)
+            let k = &g.building_kinds[b.kind];
+            for &of in &k.counts_as {
+                places[of] += k.slots;
+                up[of] += if b.complete { k.slots } else { 0 };
+            }
         }
         let Some(composer) = self.composer.as_mut() else { return };
         let mut army: Vec<(usize, u32)> = Vec::new();
@@ -1467,7 +1471,14 @@ impl Builder {
         let short = self.supply_short(g);
         let among = self.only.is_some().then(|| self.within_reach(g));
         let Some(composer) = self.composer.as_mut() else { return };
-        let finished: std::collections::BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p && b.complete).map(|b| b.kind).collect();
+        let mut finished: std::collections::BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p && b.complete).map(|b| b.kind).collect();
+        if self.level >= 5 {
+            // (A Hive's still a Lair to what needs one: or another Hatchery's made into one, and
+            // another, each time the army's looked at.)
+            for of in [&mut built, &mut finished] {
+                *of = of.iter().flat_map(|&k| g.building_kinds[k].counts_as.iter().copied()).collect();
+            }
+        }
         if self.level >= 4 {
             // (Anything of the enemy's that flies and fights, whether or not
             // it's been seen able to make it yet; and anything seen flying.)
@@ -1563,8 +1574,9 @@ impl Builder {
     /// Research: whatever improves the army most for its cost, in a building
     /// that isn't busy. With `save`, one that can't be paid for yet has its
     /// cost set aside, so that what comes after spends only what's over: if
-    /// the units there are that it improves cost that many times as much.
-    fn research(&mut self, g: &mut Game, save: Option<u32>) {
+    /// the units there are that it improves cost that many times as much, and nothing else is
+    /// being saved for already (`saving`).
+    fn research(&mut self, g: &mut Game, save: Option<u32>, saving: bool) {
         let p = self.player;
         let mut can: Vec<(f64, u32, String, Cost)> = Vec::new();
         let army = self.to_improve(g);
@@ -1600,7 +1612,18 @@ impl Builder {
                 return;
             }
             let Some(times) = save else { continue };
-            let improved: u32 = g.world.units.iter().filter(|u| u.owner == p && crate::planner::improves(g, u.kind, &id)).map(|u| crate::planner::worth(g, u.kind)).sum();
+            // (From level 5 nothing's kept back for one that's short of energy: the matter has
+            // other uses till that's in, and energy's wanted. A side with 10,000 in the bank and
+            // every place empty waited two and a half minutes for 150 that nobody was getting.)
+            if self.level >= 5 && g.spendable(p).1 < (cost.energy + self.reserve.energy) as u64 {
+                self.v4.energy_wanted = true;
+                continue;
+            }
+            if saving {
+                return;
+            }
+            let fights = |u: usize| self.level < 5 || g.units[u].gather.is_empty();
+            let improved: u32 = g.world.units.iter().filter(|u| u.owner == p && fights(u.kind) && crate::planner::improves(g, u.kind, &id)).map(|u| crate::planner::worth(g, u.kind)).sum();
             if improved >= (cost.matter + cost.energy) * times {
                 self.reserve = Cost { matter: self.reserve.matter + cost.matter, energy: self.reserve.energy + cost.energy };
                 return;

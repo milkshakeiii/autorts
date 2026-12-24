@@ -22,7 +22,7 @@
 //!   - *safe* (not exposed): the economy first. Workers, then the buildings
 //!     on the list in order, then research (kept back for, once the units
 //!     it improves have cost several times as much), and the army gets
-//!     what's left.
+//!     what's left. Bot v5 keeps money back for one thing at a time.
 //!   - *army first* (exposed, and no further behind in workers and bases than
 //!     the enemy's seen to be; or the enemy's army is on its way): the army's
 //!     units and the buildings that make them, and the rest out of what's
@@ -63,7 +63,7 @@ pub struct V4 {
     /// a main building with several slots makes nothing but workers.
     first_base: usize,
     /// Something that's wanted is waiting on energy alone.
-    energy_wanted: bool,
+    pub energy_wanted: bool,
     /// How many fewer workers are kept on energy than the army's units call
     /// for, because it's piled up; and how much there was two seconds ago.
     energy_trim: usize,
@@ -291,7 +291,13 @@ impl Builder {
         let n = ((self.energy_share(g) * self.workers(g) as f64 * 1.15).ceil() as usize).saturating_sub(self.v4.energy_trim);
         // Something wanted costs energy and none is coming in: a few to start.
         let n = if self.v4.energy_wanted { n.max(2) } else { n };
-        if self.v4.rich && g.spendable(self.player).1 < ENERGY_LOW { n + MORE_ON_ENERGY } else { n }
+        if self.v4.rich && g.spendable(self.player).1 < ENERGY_LOW && self.uses_energy(g) { n + MORE_ON_ENERGY } else { n }
+    }
+
+    /// Whether anything its faction has costs energy.
+    fn uses_energy(&self, g: &Game) -> bool {
+        let f = g.player(self.player).faction;
+        g.units.iter().any(|u| u.faction == f && u.cost.energy > 0) || g.building_kinds.iter().any(|b| b.faction == f && (b.cost.energy > 0 || b.research.iter().any(|r| r.cost.energy + r.cost_per_level.energy > 0)))
     }
 
     /// How many workers to keep on energy: as many as are wanted and there's
@@ -812,6 +818,13 @@ impl Builder {
         }
     }
 
+    /// How many buildings a side that isn't in danger saves for at once. The army goes without
+    /// for each of them, so bot v5 saves for one, and for a research only when for none; bot v4
+    /// keeps back what everything on its list costs, and a research besides.
+    fn saves_for(&self) -> usize {
+        if self.level >= 5 { 1 } else { usize::MAX }
+    }
+
     /// Something that's wanted is short of energy alone: energy's wanted, and
     /// an energy building first if there's none (it goes to the front of the
     /// list). Whether one was put there.
@@ -1063,7 +1076,10 @@ impl Builder {
             // another. It wants places only for what's below its share, and only while those that
             // make it aren't idle: then it's money that's short. Going by the army it's making,
             // and by whether the places for all of that together stood idle, it won 47.8 +-1.7%
-            // of 224 matches against this, 2026-12-23.)
+            // of 224 matches against this, 2026-12-23. But a place that something else in the
+            // plan comes out of, and is short of, isn't one too many for there being enough of
+            // what can be made in it yet: a Zerg that wanted Hydralisks had no second Hatchery,
+            // having Zerglings enough.)
             let best = self.composer.as_ref().and_then(|c| c.best_army(g)).map(|a| crate::planner::split_changes(g, a).0);
             let planned = best.as_ref().unwrap_or(&self.plan.army);
             let mut by_need: Vec<(i64, usize)> = Vec::new();
@@ -1078,10 +1094,12 @@ impl Builder {
                     army = self.dear(g, &army);
                 }
             }
-            for (i, &(u, share)) in planned.iter().enumerate() {
-                let over = have[i] * total_share - share as i64 * all;
-                if army.contains(&u) && (self.level < 5 || over <= 0) {
-                    by_need.push((over, u));
+            let over = |i: usize| have[i] * total_share - planned[i].1 as i64 * all;
+            let place = |u: usize| self.composer.as_ref().and_then(|c| c.producer(u));
+            for (i, &(u, _)) in planned.iter().enumerate() {
+                let short = || (0..planned.len()).any(|j| over(j) <= 0 && place(planned[j].0) == place(u));
+                if army.contains(&u) && (self.level < 5 || short()) {
+                    by_need.push((over(i), u));
                 }
             }
             by_need.sort();
@@ -1408,9 +1426,11 @@ impl Builder {
                 self.build_listed(g, intel, Some(true), 1);
             }
             self.workers4(g, workers, want_workers, fast, false);
-            self.build_listed(g, intel, None, usize::MAX);
+            let kept = self.reserve;
+            self.build_listed(g, intel, None, self.saves_for());
             if self.plan.research {
-                self.research(g, Some(SAVE_AT));
+                let saving = self.level >= 5 && self.reserve != kept;
+                self.research(g, Some(SAVE_AT), saving);
             }
             if !hall_army {
                 self.change_units(g, intel);
@@ -1619,6 +1639,107 @@ mod tests {
             b.build_listed(&mut g, intel, None, 1);
             assert_eq!(b.todo.len(), 5, "{bot}");
         }
+    }
+
+    /// Two sides of Zerg, one with this bot.
+    fn zerg(bot: &str, seed: u64) -> (Game, [crate::Bot; 2]) {
+        crate::matches::Setup::new([1, 1], [bot, "idle"], seed, 10).start().unwrap()
+    }
+
+    /// A research that's short of energy keeps no money back from bot v5's army: it asks for
+    /// the energy. One that's only short of matter is saved for.
+    #[test]
+    fn research_short_of_energy_holds_nothing_up() {
+        for (bot, energy, keeps) in [("v5", 0, false), ("v4", 0, true), ("v5", 5000, true)] {
+            let (mut g, mut bots) = zerg(bot, 3);
+            put_up(&mut g, "spawning_pool", true);
+            put_up(&mut g, "evolution_chamber", true);
+            let zergling = g.unit_kind_index(1, "zergling").unwrap();
+            for i in 0..60 {
+                g.spawn_unit(1, zergling, Pos::tile_center(20 + i % 10, 20 + i / 10));
+            }
+            (g.players[0].matter_milli, g.players[0].energy_milli) = (50_000, energy * 1000);
+            let b = bots[0].builder.as_mut().unwrap();
+            b.plan.army = vec![(zergling, 10)];
+            (b.reserve, b.v4.energy_wanted) = (Cost::default(), false);
+            b.research(&mut g, Some(SAVE_AT), false);
+            assert_eq!(b.reserve.matter > 0, keeps, "{bot} with {energy} energy");
+            assert_eq!(b.v4.energy_wanted, bot == "v5" && energy == 0, "{bot} with {energy} energy");
+        }
+    }
+
+    /// Bot v5 keeps back the cost of one thing at a time while it's safe, a building or a
+    /// research, and what's over goes on the army; bot v4 of all there is on its list.
+    #[test]
+    fn one_thing_is_saved_for_at_a_time() {
+        for (bot, at_once, kept) in [("v5", 1, 1), ("v4", usize::MAX, 3)] {
+            let (mut g, mut bots) = zerg(bot, 3);
+            put_up(&mut g, "spawning_pool", true);
+            let chamber = g.building_kind_index(1, "evolution_chamber").unwrap();
+            let dear = g.building_kinds[chamber].cost.matter;
+            g.players[0].matter_milli = (dear as u64 - 1) * 1000;
+            let (b, intel) = (bots[0].builder.as_mut().unwrap(), &bots[0].intel);
+            assert_eq!(b.saves_for(), at_once, "{bot}");
+            b.todo = (0..3).map(|_| (chamber, Site::Main)).collect();
+            b.reserve = Cost::default();
+            b.build_listed(&mut g, intel, None, b.saves_for());
+            assert_eq!(b.reserve.matter, kept * dear, "{bot}");
+        }
+    }
+
+    /// A building that's been upgraded still stands for what it was: no other's made into that
+    /// for want of one. (With a Hive up five Hatcheries were turned into Lairs one after
+    /// another.) And a side nothing of which costs energy sends nobody for it.
+    #[test]
+    fn an_upgraded_building_still_counts_as_what_it_was() {
+        let play = |file: &str, seed: u64, each: &(dyn Fn(&Game, &Builder) + Sync)| {
+            let team = std::fs::read_to_string(format!("{}/../../data/{file}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            let mut m = crate::matches::Setup::new([0, 0], ["v5", "v4"], seed, 12);
+            m.custom = [Some(team.clone()), Some(team)];
+            let (mut g, mut bots) = m.start().unwrap();
+            for t in 0..11 * 60 * TICKS_PER_SECOND {
+                crate::matches::step(&mut g, &mut bots);
+                if t % 12 == 0 {
+                    each(&g, bots[0].builder.as_ref().unwrap());
+                }
+            }
+        };
+        let once = |g: &Game, b: &Builder| {
+            for (k, _) in &b.todo {
+                let had = g.buildings.iter().any(|o| o.owner == 1 && o.complete && o.kind != *k && g.building_kinds[o.kind].counts_as.contains(k));
+                assert!(g.building_kinds[*k].upgraded_from.is_none() || !had, "a {} is wanted at {} s with what was one up", g.building_kinds[*k].id, g.world.tick / 24);
+            }
+        };
+        let nobody = |g: &Game, b: &Builder| assert_eq!(b.energy_demand(g), 0, "at {} s", g.world.tick / 24);
+        std::thread::scope(|s| {
+            for seed in [921, 922, 923] {
+                s.spawn(move || play("templates/examples/brood_war_zerg.toml", seed, &once));
+            }
+            s.spawn(|| play("teams/titans.toml", 915, &nobody));
+        });
+    }
+
+    /// Zerg makes everything it has at its Hatcheries. With Zerglings enough and Hydralisks still
+    /// to come it wants more of those as much as ever: by four minutes there are three at least,
+    /// with those on their way, where it had stopped at two.
+    #[test]
+    fn a_place_for_what_comes_next_isnt_one_too_many() {
+        let halls: Vec<usize> = std::thread::scope(|scope| {
+            let all: Vec<_> = (800..804)
+                .map(|seed| {
+                    scope.spawn(move || {
+                        let (mut g, mut bots) = crate::matches::Setup::new([1, 1], ["v5", "v4"], seed, 10).start().unwrap();
+                        for _ in 0..4 * 60 * TICKS_PER_SECOND {
+                            crate::matches::step(&mut g, &mut bots);
+                        }
+                        let hall = bots[0].builder.as_ref().unwrap().plan.hall.unwrap();
+                        g.buildings.iter().filter(|b| b.owner == 1 && b.kind == hall).count()
+                    })
+                })
+                .collect();
+            all.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        assert!(halls.iter().all(|&n| n >= 3), "{halls:?}");
     }
 
     /// With most of its workers killed under a big army, bot v5 makes more, whatever's in the

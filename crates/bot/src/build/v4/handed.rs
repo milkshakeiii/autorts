@@ -92,7 +92,7 @@ impl Builder {
             let fast = !one_place && (!makes_fighters || workers < self.v4.first_base);
             self.workers4(g, workers, want, fast, false);
         }
-        self.research(g, Some(SAVE_AT));
+        self.research(g, Some(SAVE_AT), false);
         self.change_units(g, intel);
         self.train_army(g, workers < want, wk);
     }

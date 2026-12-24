@@ -432,7 +432,7 @@ fn draw_hud(fb: &mut Framebuffer, game: &Game) {
         text(fb, x0, y, &format!("PLAYER {}: {faction}", p.id), color);
         let workers = game.world.units.iter().filter(|u| u.owner == p.id && !game.units[u.kind].gather.is_empty()).count();
         let blocked = game.buildings.iter().filter(|b| b.owner == p.id).any(|b| {
-            b.queue.iter().any(|j| matches!(j, Job::Train { kind, .. } if p.supply_used2 + game.units[*kind].supply2 > p.supply_cap2))
+            b.queue.iter().any(|j| matches!(j, Job::Train { kind, .. } if !p.has_supply_for(game.units[*kind].supply2)))
         });
         // Less what's promised to buildings on the way (Henry, 2026-12-09).
         let (matter, energy) = game.spendable(p.id);

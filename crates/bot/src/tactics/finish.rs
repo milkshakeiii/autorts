@@ -27,6 +27,8 @@ const GIVES_UP: u64 = 10;
 /// While there's a base known, no more than one in so many of the army goes looking for more.
 /// (Seven took down a last base for a minute and a half while forty looked over empty ground.)
 const LOOKERS: usize = 3;
+/// How far round the enemy's home the ground's gone over again once no building's known, in tiles.
+const ROUND_HOME: i64 = 16;
 
 /// Some of the army with a place of its own to go to.
 #[derive(Clone, Debug)]
@@ -48,6 +50,9 @@ pub(super) struct Finish {
     /// Since when the army's stood among the enemy's buildings, and when it last did: what's
     /// there is known then.
     pub among: Option<(u64, u64)>,
+    /// With no building known: the ground round the enemy's home that hasn't been in sight since
+    /// there last was one.
+    round_home: Option<Vec<Pos>>,
 }
 
 impl Tactics {
@@ -65,6 +70,8 @@ impl Tactics {
         let sec = TICKS_PER_SECOND as u64;
         let among = self.field.finish.among.filter(|a| g.world.tick < a.1 + 40 * sec);
         let (known, estimate) = self.enemy_worth(g, intel, false);
+        // (Splitting up is for when it's sure: twice as many it hasn't seen as it would attack on.)
+        let estimate = known + 2 * (estimate - known);
         let part = if among.is_some_and(|a| a.1 >= a.0 + 30 * sec) { 4 } else { 1 + (looked || among.is_some()) as u64 };
         (known as u64).max(estimate as u64 / part)
     }
@@ -111,6 +118,22 @@ impl Tactics {
         }
 
         let bases: Vec<Pos> = self.enemy_bases(g, intel).into_iter().map(|b| b.0).collect();
+        // With none known and the match not won, there's one that was walked past, and most of
+        // them stand round the enemy's home: so every tile of that is looked at again before
+        // the rest of the map is. (By the squares below it had all been in sight just now, by
+        // their middles: seventy went round the whole map for eighty seconds with a building
+        // in the corner fifteen tiles from the enemy's hall. 2026-12-23.)
+        if !bases.is_empty() {
+            self.field.finish.round_home = None;
+        } else {
+            let map = &g.world.map;
+            let home = intel.enemy_home;
+            let left = self.field.finish.round_home.get_or_insert_with(|| {
+                let tiles = (0..map.height()).flat_map(|y| (0..map.width()).map(move |x| (x, y))).filter(|&(x, y)| map.tile(x, y) != autorts_sim::map::Tile::Cliff);
+                tiles.map(|(x, y)| Pos::tile_center(x as i32, y as i32)).filter(|p| p.dist(home) < ROUND_HOME * T).collect()
+            });
+            left.retain(|p| !g.visible(self.me, p.tile().0, p.tile().1));
+        }
         // Whose place is done with gets another: a base that's still there is where its
         // buildings that are left are.
         let mut parts = std::mem::take(&mut self.field.finish.parts);
@@ -128,9 +151,13 @@ impl Tactics {
             // it but a depot up there.)
             if !p.base && tick >= p.was.1 + GIVES_UP * sec {
                 self.seen_at.extend(squares.at(p.to).into_iter().map(|c| (c, tick)));
+                if let Some(left) = &mut self.field.finish.round_home {
+                    left.retain(|q| q.dist(p.to) > 4 * T);
+                }
             }
             let p = &parts[i];
-            let still = if p.base { bases.iter().copied().filter(|b| b.dist(p.to) < 8 * T).min_by_key(|b| (b.dist(p.to), intel.frame.key(*b))) } else { (!self.seen_lately(g, p.to, 5) && may_look(&parts, i)).then_some(p.to) };
+            let round_home = self.field.finish.round_home.as_ref().is_some_and(|left| left.contains(&p.to));
+            let still = if round_home { Some(p.to) } else if p.base { bases.iter().copied().filter(|b| b.dist(p.to) < 8 * T).min_by_key(|b| (b.dist(p.to), intel.frame.key(*b))) } else { (!self.seen_lately(g, p.to, 5) && may_look(&parts, i)).then_some(p.to) };
             if let Some(to) = still {
                 parts[i].to = to;
                 continue;
@@ -191,6 +218,7 @@ impl Tactics {
     }
 
     /// The next place for a party that's at `here`: the nearest base nobody else is at; or
+    /// ground round the enemy's home that's to be gone over again; or
     /// ground nobody's looked at for a while, the places for bases first and what's nearer the
     /// enemy's home sooner; or a base another's at already (at once, if it's not to `look`).
     /// And whether it's a base.
@@ -202,6 +230,9 @@ impl Tactics {
         }
         if !look && let Some(b) = nearest(&mut bases.iter().copied()) {
             return Some((b, true));
+        }
+        if let Some(p) = nearest(&mut self.field.finish.round_home.iter().flatten().copied().filter(|p| free(p))) {
+            return Some((p, false));
         }
         let likely = |ps: &mut dyn Iterator<Item = Pos>| ps.min_by_key(|p| (p.dist(here) + p.dist(intel.enemy_home), intel.frame.key(*p)));
         let mine = |p: &Pos| g.buildings.iter().any(|b| b.owner == self.me && g.building_center(b).dist(*p) < 10 * T);
@@ -311,6 +342,51 @@ mod tests {
             each_looks(&mut g, &mut bots);
             assert_eq!(split(&g, &mut bots), [false, false], "{map}: together again");
             assert!(bots.iter().all(|b| b.tactics.as_ref().unwrap().split() == 0));
+        }
+    }
+
+    /// With no building known any more the ground round the enemy's home is gone over again
+    /// before the rest of the map is, even where it was in sight just now; alike from both ends.
+    /// Once it has been, they go on to the rest.
+    #[test]
+    fn the_ground_round_the_enemys_home_is_gone_over_again_first() {
+        for map in EVEN {
+            let (mut g, mut bots, twin) = begun(map, [0, 0]);
+            let marine = kind(&g, "marine");
+            let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
+            let at = off(enemy, home, 12, 0);
+            let row = |n: i32| Pos::new(at.x + (n % 6 - 3) * TILE + 11, at.y + (n / 6 - 2) * TILE + 7);
+            let ids: [Vec<u32>; 2] = [0, 1].map(|i| (0..24).map(|n| g.spawn_unit(i + 1, marine, if i == 0 { row(n) } else { twin(row(n)) })).collect());
+            each_looks(&mut g, &mut bots);
+            let tick = 200 * TICKS_PER_SECOND as u64;
+            g.world.tick = tick;
+            let mut split = |gone_over: bool| -> [Vec<Pos>; 2] {
+                [0, 1].map(|i| {
+                    let b = &mut bots[i];
+                    let t = b.tactics.as_mut().unwrap();
+                    t.mode = Mode::Attack;
+                    b.intel.known.clear();
+                    // All of it was in sight a moment ago, by the squares' middles.
+                    let near = b.intel.enemy_home;
+                    let squares = t.squares(&g);
+                    let (across, down) = squares.count();
+                    let all = (0..down).flat_map(|y| (0..across).map(move |x| (x, y)));
+                    t.seen_at = all.filter(|c| squares.middle(*c).dist(near) < 30 * T).map(|c| (c, tick)).collect();
+                    t.field.finish = Finish::default();
+                    if gone_over {
+                        t.field.finish.round_home = Some(Vec::new());
+                    }
+                    let here = t.anchor(&g, &ids[i]).unwrap();
+                    assert!(t.finishing(&g, &b.intel, &ids[i], &ids[i], here, true), "{map}");
+                    t.field.finish.parts.iter().map(|p| if i == 0 { p.to } else { twin(p.to) }).collect()
+                })
+            };
+            let [mine, theirs] = split(false);
+            assert!(mine.iter().all(|p| p.dist(enemy) < ROUND_HOME * T), "{map}: {:?}", mine.iter().map(|p| p.dist(enemy) / T).collect::<Vec<_>>());
+            assert_eq!(mine, theirs, "{map}: each other's twins");
+            let [mine, theirs] = split(true);
+            assert!(mine.iter().all(|p| p.dist(enemy) > 20 * T), "{map}: on to the rest");
+            assert_eq!(mine, theirs, "{map}: each other's twins");
         }
     }
 

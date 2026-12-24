@@ -109,6 +109,27 @@ pub fn enemy_can_fight(g: &Game, intel: &Intel) -> bool {
 /// army, and how far it's supply this side is short of, in hundredths.
 type Asked = (Vec<(usize, i64)>, u32, u32);
 
+/// For choosing the army by trying mixes (`planner::mixes`): till it's seen this many trials it
+/// asks for a few at a time, and after that for one a second.
+const YOUNG: usize = 40;
+/// How much of what's in the bank, of each of matter and energy, is counted as for the army.
+const BANK_COUNTS: u64 = 1000;
+/// The least there'll be to spend on it over three minutes. (Early on what comes in is little,
+/// but it soon gets to be more. With 3,000 the first units a side was after were as like as not
+/// its dearest, with three buildings to come before them. With this it won 51.8 +-1.8% of 224
+/// matches against that: no worse, and it looks more sensible. 2026-12-23.)
+const LEAST_SPENT: f64 = 1000.0;
+/// How soon what's in the bank ought to be spent, in choosing what to make next.
+const SOON_SECONDS: u32 = 45;
+/// How much of an army there has to be before it has units that can't fight by themselves: half
+/// the smallest that mixes are tried at. (A healer's a lot for a few soldiers to go without, and
+/// so are the workers on energy for it. Of the old teams, the four that have healers and casters
+/// lost all of 24 matches to bot v5 as it was before it chose by trying mixes, and with this won
+/// 21 of 40, 2026-12-23. On the cards everything can fight.)
+const HELPS_FROM: u32 = 600;
+/// The least the enemy's army is taken to be, or to become.
+const LEAST_ARMY: u32 = 300;
+
 pub struct Builder {
     pub player: u8,
     /// Which of the two players' ticks it thinks on: its own, unless the match
@@ -137,6 +158,8 @@ pub struct Builder {
     /// out: the enemy's kinds by worth, the size of its army, and whether it's
     /// supply this side is short of.
     asked: Option<Asked>,
+    /// What the enemy's been seen with, by worth, the longer ago the less.
+    enemy_was: BTreeMap<usize, u32>,
     /// Word from the tactical layer (bot v1): the enemy's army would beat this
     /// one even at home, so more buildings that shoot are wanted.
     pub towers_wanted: bool,
@@ -556,7 +579,7 @@ impl Builder {
             wanted[b.kind] = (wanted[b.kind].0 + 1, Site::Expansion);
         }
         let composer = plan.adapt.then(|| crate::planner::Composer::new(g, player));
-        Builder { player, turn: player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, alt: false, asked: None, towers_wanted: false, pressed: false, reserve: Cost::default(), v4: v4::V4::default(), walks: None, ways: None, only: None }
+        Builder { player, turn: player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, alt: false, asked: None, enemy_was: BTreeMap::new(), towers_wanted: false, pressed: false, reserve: Cost::default(), v4: v4::V4::default(), walks: None, ways: None, only: None }
     }
 
     /// What it's going by this tick, without the places, for `trace`.
@@ -611,7 +634,11 @@ impl Builder {
         if level >= 4 && self.composer.is_some() {
             let mut composer = crate::planner::Composer::with(g, self.player, true);
             composer.even = true;
-            composer.patient = level >= 5;
+            if level >= 5 {
+                // (Healers and casters are chosen with the rest, by what they do for it.)
+                composer.try_mixes(g);
+                self.plan.support.clear();
+            }
             self.composer = Some(composer);
         }
     }
@@ -1345,9 +1372,85 @@ impl Builder {
         !g.buildings.iter().any(|b| b.owner == self.player && b.complete && !g.building_kinds[b.kind].trains.is_empty() && !halls.contains(&b.id))
     }
 
+    /// Whether the army's chosen by trying mixes, all through the match.
+    fn tries_mixes(&self) -> bool {
+        self.composer.as_ref().is_some_and(|c| c.search.is_some())
+    }
+
+    /// Whether it's time to have a look at the choice of army: every ten seconds, or while
+    /// it's still being worked out, or, where it's never done with, every round.
+    fn recompose_due(&self, g: &Game) -> bool {
+        self.tries_mixes() || self.composer.as_ref().is_some_and(|c| c.pending || (g.world.tick / 12).is_multiple_of(20))
+    }
+
+    /// What there is to make an army with, and what's known of the enemy's, for choosing by
+    /// trying mixes.
+    fn take_stock(&mut self, g: &Game, intel: &Intel) {
+        let p = self.player;
+        let known: u32 = intel.roster().map(|r| crate::planner::worth(g, r.kind)).sum();
+        // What it's been seen with before fades, by half in some two and a half minutes.
+        let round = g.world.tick / 12;
+        if round.is_multiple_of(20) {
+            let mut now: BTreeMap<usize, u32> = BTreeMap::new();
+            for r in intel.roster() {
+                *now.entry(r.kind).or_default() += crate::planner::worth(g, r.kind);
+            }
+            for (k, was) in std::mem::take(&mut self.enemy_was) {
+                let n = now.entry(k).or_default();
+                *n = (*n).max(was * 19 / 20);
+            }
+            self.enemy_was = now;
+        }
+        // (Energy comes in besides, a fifth as much or so.)
+        let income = self.income_per_second() as f64 * 1.2 / TICKS_PER_SECOND as f64;
+        let mut places = vec![0; g.building_kinds.len()];
+        let mut up = places.clone();
+        for b in g.buildings.iter().filter(|b| b.owner == p && self.runs(b.id)) {
+            places[b.kind] += g.building_kinds[b.kind].slots;
+            up[b.kind] += if b.complete { g.building_kinds[b.kind].slots } else { 0 };
+        }
+        let Some(composer) = self.composer.as_mut() else { return };
+        let mut army: Vec<(usize, u32)> = Vec::new();
+        for u in (0..g.units.len()).filter(|&u| g.units[u].faction == g.player(p).faction && g.units[u].gather.is_empty()) {
+            let n = g.count_units(p, u) as u32;
+            if n > 0 {
+                army.push((u, n * crate::planner::worth(g, u)));
+            }
+        }
+        let mine: u32 = army.iter().map(|a| a.1).sum();
+        let (matter, energy) = g.spendable(p);
+        let bank = matter.min(BANK_COUNTS) + energy.min(matter).min(BANK_COUNTS);
+        // The enemy's army is reckoned as the tactical layer reckons it: half way from what's
+        // known of it to as much as this side has, if that's more.
+        let reckoned = known.max((known + mine) / 2).max(LEAST_ARMY);
+        composer.enemy_worth = reckoned;
+        let young = composer.search.as_ref().map_or(0, |s| s.known()) < YOUNG;
+        composer.means = crate::planner::Means {
+            army,
+            small: mine < HELPS_FROM,
+            later: (bank as f64 + income * crate::planner::PAYS_IN_TICKS).max(LEAST_SPENT) as u32,
+            places,
+            up,
+            soon: income + bank as f64 / (SOON_SECONDS * TICKS_PER_SECOND) as f64,
+            seen: known as f64 / reckoned as f64,
+            past: self.enemy_was.iter().map(|(&k, &w)| (k, w)).collect(),
+            // (A trial takes some 10, 20 or 35 thousandths of a second, by its size.)
+            trials: if young { [3, 2, 1][crate::planner::mixes::size_of(reckoned as f64)] } else { 1 },
+        };
+    }
+
     /// Chooses the army again, to suit the enemy's.
     fn recompose(&mut self, g: &Game, intel: &Intel) {
         let p = self.player;
+        let tries = self.tries_mixes();
+        if tries {
+            // (Every other round once it knows a good deal.)
+            let known = self.composer.as_ref().and_then(|c| c.search.as_ref()).map_or(0, |s| s.known());
+            if known >= YOUNG && !(g.world.tick / 12).is_multiple_of(2) {
+                return;
+            }
+            self.take_stock(g, intel);
+        }
         let mut built: std::collections::BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p).map(|b| b.kind).collect();
         built.extend(self.todo.iter().map(|t| t.0));
         built.extend(g.tasks.iter().filter(|(id, _)| g.world.unit(**id).is_some_and(|u| u.owner == p)).filter_map(|(_, t)| if let Task::Build { kind, .. } = t { Some(*kind) } else { None }));
@@ -1366,7 +1469,7 @@ impl Builder {
         // fights for one choice are still being run, a few each second, the
         // question stays as it was first asked, so it gets its answer.)
         let mix: Vec<(usize, i64)> = if self.level >= 1 {
-            if !composer.pending || self.asked.is_none() {
+            if !composer.pending || self.asked.is_none() || tries {
                 let mut by_kind: BTreeMap<usize, i64> = BTreeMap::new();
                 for r in intel.roster() {
                     *by_kind.entry(r.kind).or_default() += crate::planner::worth(g, r.kind) as i64;
@@ -1376,7 +1479,9 @@ impl Builder {
                 self.asked = Some((mix, intel.roster().map(|r| crate::planner::worth(g, r.kind)).sum(), short));
             }
             let (mix, worth, by_supply) = self.asked.clone().unwrap_or_default();
-            composer.enemy_worth = worth;
+            if !tries {
+                composer.enemy_worth = worth;
+            }
             composer.by_supply = by_supply;
             mix
         } else {
@@ -1399,15 +1504,18 @@ impl Builder {
             }
         }
         (self.plan.army, self.plan.changes) = if self.level >= 4 { crate::planner::split_changes(g, army) } else { (army, Vec::new()) };
+        // (Before anything's been seen of the enemy's army there's no hurry: the first of them go
+        // up when they'd be needed, see `projects4`.)
+        if tries && (mix.is_empty() || !(g.world.tick / 12).is_multiple_of(20)) {
+            return;
+        }
         // What it needs comes before the rest of the list, requirements first. Not
         // while the enemy's army is the stronger, though: then it's no time to be
         // spending on buildings, and what can be made already has to do.
         // (From level 1 there's an exception: when nothing that can be made
         // already is even half as good against the enemy's army as what the new
         // buildings would bring, the buildings can't wait.)
-        // (Bot v5 counts what's going up as good as there. Bot v4, with its first building for
-        // the army half done, had nothing it could make, so the next one couldn't wait either.)
-        let (ready, best) = composer.ready_and_best(if self.level >= 5 { &built } else { &finished });
+        let (ready, best) = composer.ready_and_best(&finished);
         // (Not from level 2 when hard pressed and there's something to make.)
         let hard = self.pressed && ready > 0.0;
         let urgent = self.level >= 1 && ready * 2.0 < best && !hard;
@@ -1504,9 +1612,14 @@ impl Builder {
     /// worker, so the army doesn't crowd the economy out.
     fn train_army(&mut self, g: &mut Game, keep_worker_slot: bool, worker_kind: usize) {
         let p = self.player;
-        let shares: Vec<(usize, u32)> = self.plan.army.clone();
-        // (A person may have handed over nothing but the place that makes the healers.)
-        if shares.is_empty() && (self.only.is_none() || self.plan.support.is_empty()) {
+        let mut shares: Vec<(usize, u32)> = self.plan.army.clone();
+        let tries = self.tries_mixes();
+        // (What still waits on a building has its share in the plan so that that's put up. The
+        // rest keep to their shares of each other meanwhile.)
+        if tries && self.only.is_none() && shares.iter().any(|s| self.makeable(g, s.0)) {
+            shares.retain(|s| self.makeable(g, s.0));
+        }
+        if shares.is_empty() {
             return;
         }
         let total_share: u32 = shares.iter().map(|s| s.1).sum();
@@ -1526,15 +1639,13 @@ impl Builder {
                 // Counts by supply, so a Zergling (half a supply) and a Hydralisk compare fairly.
                 let have: Vec<u32> = shares.iter().map(|(k, _)| self.supply_of(g, *k)).collect();
                 let total: u32 = have.iter().sum::<u32>().max(1);
-                // (Among a person's are those of kinds that aren't made here.)
-                let of_army = if self.only.is_some() { self.all_fighters(g) } else { total };
                 let pl = g.player(p);
                 let room = pl.supply_cap2.saturating_sub(pl.supply_used2 + self.supply_queued(g));
                 // Support first, when the army has outgrown it.
                 let mut made = false;
                 for &(sk, per) in &self.plan.support {
                     let n = (g.count_units(p, sk) + self.making(g, sk)) as u32;
-                    if (n + 1) * per * 2 <= of_army && g.units[sk].supply2 <= room && g.check_train(b, sk).is_ok() && self.afford(g, g.units[sk].cost) {
+                    if (n + 1) * per * 2 <= total && g.units[sk].supply2 <= room && g.check_train(b, sk).is_ok() && self.afford(g, g.units[sk].cost) {
                         made = g.queue_train(b, sk, None).is_ok();
                         break;
                     }
@@ -1550,6 +1661,11 @@ impl Builder {
                         continue;
                     }
                     let over = have[i] as i64 * total_share as i64 - *share as i64 * total as i64;
+                    // (What can't fight by itself waits for as much of the rest as goes with it.)
+                    let own = g.units[*k].supply2.max(1);
+                    if tries && !crate::intel::fights(g, *k) && (have[i] + own) as i64 * total_share as i64 > *share as i64 * (total + own) as i64 {
+                        continue;
+                    }
                     // (From level 2, only while something that's wanted can be
                     // made: with the army's proper units still waiting on their
                     // buildings, what can be made is made.)
@@ -1569,6 +1685,9 @@ impl Builder {
                 // Take the first that can be paid for. One that's short of matter is
                 // waited for, so cheap units don't starve dear ones; one that's short
                 // only of energy is passed over.
+                // (Tried and left out, 2026-12-23: holding back what the unit furthest below its
+                // share costs, over all the places that are free, while it waits for matter in
+                // one of them. 51.5 +-1.3% of 336 matches, with no more rares made.)
                 let mut pick = None;
                 for (_, k) in order {
                     let cost = g.units[k].cost;
@@ -1607,13 +1726,15 @@ impl Builder {
                         let with = Cost { matter: c.matter + reserve.matter, energy: if c.energy > 0 { c.energy + reserve.energy } else { 0 } };
                         g.units[k].supply2 <= room && g.check_train(b, k).is_ok() && self.afford(g, with)
                     };
-                    let fighter = |k: usize| g.units[k].gather.is_empty() && g.units[k].supply_provided2 == 0 && !self.plan.support.iter().any(|s| s.0 == k);
+                    // (What can't fight by itself is never made beyond its share: a chapel
+                    // alone went on to 18 healers for 30 soldiers, where 4 was its share.)
+                    let fighter = |k: usize| (!tries || crate::intel::fights(g, k)) && g.units[k].gather.is_empty() && g.units[k].supply_provided2 == 0 && !self.plan.support.iter().any(|s| s.0 == k);
                     pick = ranked.iter().filter(|(k, eff)| *eff * 4.0 >= best && fighter(*k) && spare(*k)).map(|r| r.0).next();
                     if pick.is_none() && ranked.is_empty() {
-                        pick = shares.iter().map(|s| s.0).find(|k| spare(*k));
+                        pick = shares.iter().map(|s| s.0).find(|k| (!tries || fighter(*k)) && spare(*k));
                     }
                     if pick.is_none() && self.only.is_some() {
-                        pick = self.unranked_here(g, b).into_iter().find(|k| spare(*k));
+                        pick = self.unranked_here(g, b).into_iter().find(|k| fighter(*k) && spare(*k));
                     }
                     if pick.is_some() {
                         // And more places to make it, if money keeps piling up.

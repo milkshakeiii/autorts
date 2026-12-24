@@ -1434,3 +1434,39 @@ fn an_aura_is_on_whoever_is_near() {
     steps(&mut g, 7);
     assert_eq!(raised(&g, near), 0);
 }
+
+/// A big unit that fights hand to hand gets right up to a building and strikes it as often
+/// as it can, by itself and with others, who spread round it. (It stopped a tile short, and
+/// struck it a fifth of the time or never: 2026-12-23.)
+#[test]
+fn big_units_strike_the_building_they_are_sent_at() {
+    for many in [1, 4] {
+        for from in [(4, 5), (4, 15), (20, 15)] {
+            let mut g = flat_game(26, 22);
+            g.step();
+            let k = g.building_kind_index(1, "hatchery").unwrap();
+            let b = g.add_building(k, 2, 11, 9, true);
+            let ids = place(&mut g, 1, "ultralisk", many, from);
+            assert!(g.world.kinds[g.world.unit(ids[0]).unwrap().kind].wide());
+            let whole = g.building(b).unwrap().hp;
+            g.order_attack_move(&ids, Pos::tile_center(12, 10));
+            for _ in 0..8 * T {
+                g.buildings.iter_mut().find(|x| x.id == b).unwrap().hp = whole;
+                g.step();
+            }
+            let kind = g.world.unit(ids[0]).unwrap().kind;
+            let most = many as u32 * 10 * T / g.combat_kinds[kind].attacks[0].cooldown;
+            // (Each blow starts its cooldown over.)
+            let wait = |g: &Game, id: u32| g.fighter(id).unwrap().cooldowns[0];
+            let mut blows = 0;
+            for _ in 0..10 * T {
+                let was: Vec<u32> = ids.iter().map(|&id| wait(&g, id)).collect();
+                // (Kept standing, however hard they strike it.)
+                g.buildings.iter_mut().find(|x| x.id == b).unwrap().hp = whole;
+                g.step();
+                blows += ids.iter().zip(was).filter(|(id, w)| wait(&g, **id) > *w).count() as u32;
+            }
+            assert!(blows * 10 >= most * 8, "{many} from {from:?}: {blows} blows of the {most} they could strike");
+        }
+    }
+}

@@ -23,6 +23,9 @@ const CHASE_EVERY: u64 = 12;
 pub const UNTIL_ATTACK: u32 = u32::MAX;
 /// How long a unit chases a target without firing before it looks for another, in ticks.
 const GIVE_UP: u64 = 24;
+/// How much further off than right up against a building (`UnitKind::against`) a big unit
+/// can still strike it from: where it stops, and pushed about a little.
+const AGAINST: i64 = TILE as i64 / 4;
 /// Spatial grid cell size for finding targets, in tiles.
 const GRID_TILES: i32 = 4;
 /// How often auras reach out again, and so how long one stays on a unit that has left it,
@@ -934,6 +937,19 @@ impl Game {
         }
     }
 
+    /// How far a unit of a kind has to reach for a target: edge to edge, and nothing for a
+    /// building it's right up against. (One a tile wide or more can't stand on the tiles next
+    /// to a building, so it never got as near as its edge says. A Bullfrog by itself never
+    /// struck a main building at all, and thirty of the big ones landed a quarter to a third
+    /// of their blows: 2026-12-23. Henry: "yes, fix it as part of this round.")
+    fn reach_to(&self, kind: usize, from: Pos, to: &Spot) -> i64 {
+        let k = &self.world.kinds[kind];
+        match to.rect {
+            Some(r) if !k.flies() && k.wide() && dist_to_rect(from, r) <= k.against() as i64 + AGAINST => 0,
+            _ => Game::gap(from, k.radius as i64, to),
+        }
+    }
+
     // ---- Sight ----
 
     pub fn visible(&self, player: u8, tx: i32, ty: i32) -> bool {
@@ -1304,14 +1320,14 @@ impl Game {
     /// The best target in reach for a unit or building: threats first, then other
     /// units, then buildings; nearest first.
     #[allow(clippy::too_many_arguments)]
-    fn acquire(&self, owner: u8, pos: Pos, radius: i64, attacks: &[(AttackRules, i64)], reach: i64, can_move: bool, grid: &Grid) -> Option<Target> {
+    fn acquire(&self, owner: u8, kind: Option<usize>, pos: Pos, radius: i64, attacks: &[(AttackRules, i64)], reach: i64, can_move: bool, grid: &Grid) -> Option<Target> {
         let mut best: Option<((u8, i64), Target)> = None;
         let mut consider = |t: Target, s: &Spot, prio: u8| {
             // A quick check before the square root.
             if s.rect.is_none() && pos.dist2(s.pos) > (reach + radius + s.radius).pow(2) {
                 return;
             }
-            let d = Game::gap(pos, radius, s);
+            let d = kind.map_or_else(|| Game::gap(pos, radius, s), |k| self.reach_to(k, pos, s));
             if d > reach {
                 return;
             }
@@ -1429,7 +1445,7 @@ impl Game {
             let max_range = attacks.iter().map(|(_, r)| *r).max().unwrap_or(0);
             let holds = self.holds(owner, &order);
             let reach = if holds || !can_move { max_range } else { max_range.max(self.sight(owner, kind)) };
-            target = self.acquire(owner, pos, radius, &attacks, reach, can_move && !holds, grid);
+            target = self.acquire(owner, Some(kind), pos, radius, &attacks, reach, can_move && !holds, grid);
             if target.is_some() {
                 self.fighters.get_mut(&id).unwrap().busy_at = self.world.tick;
             }
@@ -1449,7 +1465,7 @@ impl Game {
             return;
         };
         let s = self.spot(t).unwrap();
-        let d = Game::gap(pos, radius, &s);
+        let d = self.reach_to(kind, pos, &s);
         let mut fired = false;
         let mut in_range = false;
         for (ai, (a, range)) in attacks.iter().enumerate() {
@@ -1502,11 +1518,32 @@ impl Game {
             }
             if !moving || self.world.tick >= f.chased_at + CHASE_EVERY {
                 f.chased_at = self.world.tick;
-                self.world.order_chase(id, s.pos);
+                match s.rect.filter(|_| self.world.kinds[kind].wide()).and_then(|r| self.place_to_strike(id, r)) {
+                    // (Right up to a building, for one that couldn't reach it from the tile
+                    // nearest its middle.)
+                    Some(p) => self.world.order_up_to(id, p),
+                    None => self.world.order_chase(id, s.pos),
+                }
             }
         } else {
             self.fighters.get_mut(&id).unwrap().target = None;
         }
+    }
+
+    /// Where a big unit goes to strike a building: the nearest place against it that others of
+    /// its side who are there already leave free, or with none free the nearest there is.
+    fn place_to_strike(&self, id: u32, rect: (i32, i32, i32, i32)) -> Option<Pos> {
+        let u = self.world.unit(id)?;
+        let there: Vec<(Pos, i64)> = self
+            .world
+            .units
+            .iter()
+            .filter(|o| o.id != id && o.owner == u.owner && !o.hidden && !o.is_moving())
+            .map(|o| (o, &self.world.kinds[o.kind]))
+            .filter(|(o, k)| !k.flies() && dist_to_rect(o.pos, rect) <= k.against() as i64 + AGAINST)
+            .map(|(o, k)| (o.pos, k.radius as i64))
+            .collect();
+        self.place_against(id, rect, &there).or_else(|| self.place_against(id, rect, &[]))
     }
 
     /// Ends a unit's invisibility, if it has any, and starts its cooldown.
@@ -1621,7 +1658,7 @@ impl Game {
             }
         }
         if target.is_none() {
-            target = self.acquire(owner, pos, radius, &attacks, max_range, false, grid);
+            target = self.acquire(owner, None, pos, radius, &attacks, max_range, false, grid);
         }
         let (id, kind, now) = (b.id, b.kind, self.world.tick);
         self.buildings[bi].target = target;
@@ -1696,7 +1733,7 @@ impl Game {
                     continue;
                 };
                 let a = &self.combat_kinds[kind].attacks[sw.attack];
-                if a.kind == AttackType::Melee && Game::gap(pos, radius, &spot) > sw.range + TILE as i64 / 2 {
+                if a.kind == AttackType::Melee && self.reach_to(kind, pos, &spot) > sw.range + TILE as i64 / 2 {
                     continue;
                 }
                 self.release(owner, Target::Unit(id), kind, sw.attack, sw.shot, sw.enhanced, sw.target, sw.damage, sw.range, pos, radius);

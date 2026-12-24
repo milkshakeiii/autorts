@@ -1034,8 +1034,6 @@ impl Builder {
         let pl = g.player(p);
         let supply_left = (g.rules.max_supply * 2.0) as u32 > pl.supply_used2 + 8;
         let outbuilt = self.outbuilt(g, intel, true);
-        // (While those there are stand idle it's money that's short, not places.)
-        let enough = self.level >= 5 && self.places_idle(g, &soon, matter);
         // Bot v5, with supply short and money to spare: places for the units that are worth
         // the most for their supply, whether or not there's supply left for more of them now.
         if self.v4.rich {
@@ -1058,19 +1056,31 @@ impl Builder {
                 }
             }
         }
-        if supply_left && !enough {
-            // (The unit furthest below its share first.)
+        if supply_left {
+            // (The unit furthest below its share first. Bot v5's shares here are the best army's
+            // there is: the one it's making keeps to the places there are, so it seldom asks for
+            // another. It wants places only for what's below its share, and only while those that
+            // make it aren't idle: then it's money that's short. Going by the army it's making,
+            // and by whether the places for all of that together stood idle, it won 47.8 +-1.7%
+            // of 224 matches against this, 2026-12-23.)
+            let best = self.composer.as_ref().and_then(|c| c.best_army(g)).map(|a| crate::planner::split_changes(g, a).0);
+            let planned = best.as_ref().unwrap_or(&self.plan.army);
             let mut by_need: Vec<(i64, usize)> = Vec::new();
-            let total_share: i64 = self.plan.army.iter().map(|a| a.1 as i64).sum::<i64>().max(1);
-            let have: Vec<i64> = self.plan.army.iter().map(|(k, _)| self.supply_of(g, *k) as i64).collect();
+            let total_share: i64 = planned.iter().map(|a| a.1 as i64).sum::<i64>().max(1);
+            let have: Vec<i64> = planned.iter().map(|(k, _)| self.supply_of(g, *k) as i64).collect();
             let all: i64 = have.iter().sum::<i64>().max(1);
-            let mut army: Vec<usize> = self.plan.army.iter().map(|a| a.0).filter(|u| soon.contains(u)).collect();
-            if self.level >= 5 && !danger && self.supply_past(g, DEAR_AT) {
-                army = self.dear(g, &army);
+            let got = |u: usize| self.composer.as_ref()?.tech_for(u)?.iter().all(|&b| self.have(g, b) + self.pending(g, b) > 0).then_some(u);
+            let mut army: Vec<usize> = planned.iter().filter_map(|a| got(a.0)).collect();
+            if self.level >= 5 {
+                army.retain(|&u| !self.places_idle(g, &[u], matter));
+                if !danger && self.supply_past(g, DEAR_AT) {
+                    army = self.dear(g, &army);
+                }
             }
-            for (i, &(u, share)) in self.plan.army.iter().enumerate() {
-                if army.contains(&u) {
-                    by_need.push((have[i] * total_share - share as i64 * all, u));
+            for (i, &(u, share)) in planned.iter().enumerate() {
+                let over = have[i] * total_share - share as i64 * all;
+                if army.contains(&u) && (self.level < 5 || over <= 0) {
+                    by_need.push((over, u));
                 }
             }
             by_need.sort();
@@ -1238,6 +1248,10 @@ impl Builder {
             }
             match g.check_build(p, kind) {
                 Err(Refusal::Missing(_)) | Err(Refusal::NoBuilder) | Err(Refusal::NotYours) => {}
+                // (From level 5 one that can't be paid for isn't found a place yet: that's 9 ms
+                // of looking where a base is full, and a side that had lost six of its buildings
+                // and could pay for none of them looked for all six twice a second. 2026-12-23.)
+                _ if self.level >= 5 && matches!(site, Site::Main | Site::Defense) && !self.afford(g, cost) => set_aside(self, cost),
                 Ok(_) | Err(_) => match self.site(g, intel, kind, site) {
                     None => {
                         // Nowhere to put it: drop it.
@@ -1278,7 +1292,7 @@ impl Builder {
 
         // The army, chosen again every ten seconds to suit what's been seen of
         // the enemy's, and the buildings it needs.
-        if self.composer.as_ref().is_some_and(|c| c.pending || (g.world.tick / 12).is_multiple_of(20)) {
+        if self.recompose_due(g) {
             self.recompose(g, intel);
         }
         // Buildings that were called for and are gone go back on the list, a
@@ -1434,6 +1448,24 @@ mod tests {
         g.add_building(k, 1, x, y, complete)
     }
 
+    /// A team that starts with more workers than it has supply for, and gets its supply from a
+    /// unit, isn't stuck with them: it makes that unit.
+    #[test]
+    fn a_side_with_more_supply_used_than_there_is_gets_out_of_it() {
+        let team = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/teams/swarm.toml")).unwrap();
+        let mut m = crate::matches::Setup::new([0, 0], ["v5", "idle"], 80, 4);
+        m.custom = [Some(team.clone()), Some(team)];
+        let (mut g, mut bots) = m.start().unwrap();
+        assert!(g.player(1).supply_used2 > g.player(1).supply_cap2);
+        let cap = g.player(1).supply_cap2;
+        while g.world.tick < 4 * 60 * TICKS_PER_SECOND as u64 {
+            crate::matches::step(&mut g, &mut bots);
+        }
+        let (pl, b) = (g.player(1), bots[0].builder.as_ref().unwrap());
+        let fighters = (0..g.units.len()).filter(|&u| g.units[u].gather.is_empty() && crate::intel::fights(&g, u)).map(|u| g.count_units(1, u)).sum::<usize>();
+        assert!(pl.supply_cap2 > cap && b.workers(&g) > 6 && fighters > 3, "supply {}/{}, {} workers, {fighters} fighters", pl.supply_used2 / 2, pl.supply_cap2 / 2, b.workers(&g));
+    }
+
     /// With the first place to make the army going up, bot v5 doesn't put up another till
     /// it's done, or there's the money to fill it as well.
     #[test]
@@ -1511,6 +1543,30 @@ mod tests {
                 g.players[0].supply_used2 = (g.rules.max_supply * 2.0) as u32 * share / 100;
                 assert_eq!(bots[0].builder.as_ref().unwrap().supply_short(&g), short, "{bot} at {share}%");
             }
+        }
+    }
+
+    /// Bot v5 looks for a place for a building once it can pay for it, and not before: a side
+    /// that had lost six of a kind looked for all six twice a second, 60 ms of it.
+    #[test]
+    fn whats_too_dear_isnt_found_a_place() {
+        for bot in ["v5", "v4"] {
+            let (mut g, mut bots) = drafted("one_path", 3, [bot, "idle"], 1);
+            let den = g.building_kind_index(g.player(1).faction, "den").unwrap();
+            let (b, intel) = (bots[0].builder.as_mut().unwrap(), &bots[0].intel);
+            // (A look draws a number for each ring that it goes round.)
+            let drawn = |b: &Builder| format!("{:?}", b.rng);
+            let before = drawn(b);
+            b.todo = (0..6).map(|_| (den, Site::Main)).collect();
+            (g.players[0].matter_milli, g.players[0].energy_milli) = (0, 1_000_000);
+            b.build_listed(&mut g, intel, None, 1);
+            assert_eq!(drawn(b) == before, bot == "v5", "{bot}");
+            assert_eq!(b.todo.len(), 6, "{bot}");
+            // With the money for one, one goes up.
+            g.players[0].matter_milli = g.building_kinds[den].cost.matter as u64 * 1000;
+            b.reserve = Cost::default();
+            b.build_listed(&mut g, intel, None, 1);
+            assert_eq!(b.todo.len(), 5, "{bot}");
         }
     }
 

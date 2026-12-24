@@ -673,6 +673,39 @@ mod tests {
         }
     }
 
+    /// While an enemy that's all in loses what it sends, it's taken to have no more on its way
+    /// than it's just made; and once it's sent none for a while, whatever it could have again.
+    #[test]
+    fn an_enemy_whose_fighters_keep_dying_has_no_army_hidden() {
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        each_looks(&mut g, &mut bots);
+        let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
+        let barracks = g.building_kind_index(g.player(2).faction, "barracks").unwrap();
+        let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &mut bots[0].intel);
+        t.looked_at = Some(u64::MAX / 2);
+        for (id, ahead) in [(9002, 8), (9003, 12)] {
+            let (x, y) = off(enemy, home, ahead, 0).tile();
+            intel.known.insert(id, crate::intel::Known { kind: barracks, x, y, ready_at: 0 });
+        }
+        let mut reckoned = |seconds: u64, killed: u64| {
+            intel.killed_worth += killed;
+            for _ in 0..seconds / 4 {
+                g.world.tick += 4 * SEC;
+                t.safety(&g, intel);
+            }
+            assert!(t.all_in);
+            (t.reckoned as u64, t.enemy_rate)
+        };
+        let (before, rate) = reckoned(180, 0);
+        assert!(before > rate * 40, "nothing killed: {before}, at {rate} a second");
+        let (scout, rate) = reckoned(4, 60);
+        assert!(scout > rate * 40, "one killed, which may have been a scout: {scout}, at {rate} a second");
+        let (after, rate) = reckoned(4, 60);
+        assert!(after > 0 && after <= rate * 30, "two killed just now: {after}, at {rate} a second");
+        let (later, rate) = reckoned(SENDING_FOR + 4, 0);
+        assert!(later > rate * 40, "none for a while: {later}, at {rate} a second");
+    }
+
     /// An enemy that's all in isn't taken to have grown as this side has.
     #[test]
     fn an_enemy_that_only_makes_fighters_has_its_own_workers_to_pay_for_them() {

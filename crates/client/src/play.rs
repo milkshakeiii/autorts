@@ -2003,7 +2003,7 @@ impl Play {
         fb.fill_rect(0, 0, VIEW_W, BAR_H, palette::PANEL_DARK);
         let half = |h: u32| if h.is_multiple_of(2) { format!("{}", h / 2) } else { format!("{}.5", h / 2) };
         let blocked = g.buildings.iter().filter(|b| b.owner == self.me).any(|b| {
-            b.queue.iter().any(|j| matches!(j, Job::Train { kind, .. } if p.supply_used2 + g.units[*kind].supply2 > p.supply_cap2))
+            b.queue.iter().any(|j| matches!(j, Job::Train { kind, .. } if !p.has_supply_for(g.units[*kind].supply2)))
         });
         let secs = g.world.tick / 24;
         // Less what's promised to buildings on the way (Henry, 2026-12-09).
@@ -2389,6 +2389,11 @@ mod tests {
                     for dx in -r..=r {
                         let (x, y) = (sx + dx, sy + dy);
                         let clear = (y - 1..y + bk.h + 1).all(|ty| (x - 1..x + bk.w + 1).all(|tx| !g.world.is_blocked(tx, ty)));
+                        // (Nor where a worker's on its way to build something else.)
+                        let clear = clear && !g.tasks.values().any(|t| matches!(t, autorts_sim::game::Task::Build { kind, x: bx, y: by, .. } if {
+                            let o = &g.building_kinds[*kind];
+                            x <= bx + o.w && *bx <= x + bk.w && y <= by + o.h && *by <= y + bk.h
+                        }));
                         if (dx.abs() == r || dy.abs() == r) && g.can_place(1, k, x, y) && clear {
                             // The middle of the footprint maps back to (x, y).
                             return (x * 32 + (bk.w - 1) / 2 * 32 + 16, y * 32 + (bk.h - 1) / 2 * 32 + 16);
@@ -2505,7 +2510,13 @@ mod tests {
         p.play.key(Key::Faster);
         p.play.key(Key::Faster);
         assert_eq!(SPEEDS[p.play.speed], 200);
-        p.wait(30);
+        // (As soon as it's up: with nobody to defend it the base doesn't last long.)
+        for _ in 0..30 {
+            if p.count("barracks", true) > 0 {
+                break;
+            }
+            p.wait(1);
+        }
         let (_, at) = p.building_at("barracks");
         p.click_world(at.0, at.1);
         let marine = p.play.game.world.kind_index("marine").unwrap();
@@ -3640,7 +3651,8 @@ mod tests {
     /// A drafted deck played by mouse alone, as a player would: workers from the Hall for
     /// matter and for energy, a Depot, then the buildings the setup has for a common, an
     /// uncommon and a rare, and a card of each trained. The buttons of the building that
-    /// trains them are its cards, small.
+    /// trains them are its cards, small. (Against a side that stays at home: this one makes no
+    /// army, and the newest bot came for it before it had its rare one, 2026-12-23.)
     fn a_deck_by_mouse_alone(setup: &str) {
         use crate::draft::{Draft, DraftAction};
         use autorts_sim::cards::{self, DRAFT, Rarity};
@@ -3653,7 +3665,7 @@ mod tests {
             d.act(DraftAction::Pick(0));
         }
         let deck = d.deck();
-        let play = d.battle_as(5, 1).expect("the battle starts");
+        let play = d.battle_against(5, 1, "idle").expect("the battle starts");
         assert!(play.cards);
         let cam = play.start_camera();
         let mut p = Player { play, cam };

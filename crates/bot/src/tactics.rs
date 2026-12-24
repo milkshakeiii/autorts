@@ -55,6 +55,7 @@ mod lots;
 mod parties;
 mod post;
 mod raids;
+mod reach;
 mod route;
 #[cfg(test)]
 mod trial;
@@ -74,7 +75,22 @@ const HOLD: u32 = 100;
 /// From level 5, of what an enemy that's all in could have besides what's known of its army, the
 /// share in a hundred it's taken to have (`Tactics::all_in`). Of any other's it's an eighth or a
 /// sixteenth: most of that went on workers and bases.
+///
+/// That's for whether its base is safe. Whether its army goes out is by `enemy_worth`, all in or
+/// not: with this share there too it won exactly as much against bot rush (0.0 points, 1.7
+/// either way, 56 pairs) and was kept home twice as long, 8% of the time and not 4 (2026-12-23).
 const ALL_IN_SHARE: u64 = 60;
+/// An enemy that's all in sends its fighters as it makes them. While they're being killed, so till
+/// this many seconds after the last was seen to die, there are no more of them out of sight than
+/// its places make in `ON_ITS_WAY` seconds. Once it's sent none for longer it may be gathering.
+///
+/// (What it could have made is reckoned too high, and that only piles up: at 6:00 bot rush had
+/// 120 and was reckoned at 610, and v5 made hardly any workers behind several times its army. It
+/// called itself exposed for 55 s a match with an army that would have held, now 38, and for a
+/// minute on end in 89 matches of 448, now 17. It won as much: 0.6 points fewer, 0.8 either way.
+/// 2026-12-24.)
+const SENDING_FOR: u64 = 60;
+const ON_ITS_WAY: u64 = 20;
 /// An enemy's all in once its places could have made this much more than this side's, in
 /// resources' worth: half a common fighter. (Bot rush is found out by 1:45 in 55 matches of 56.
 /// Bots v4 and v5 are taken for it in one of twenty by then and in one of four at 2:30, till
@@ -505,8 +521,17 @@ impl Feet {
     /// The pocket that `near` is in, and the nearest open place to `to` that's in none.
     fn out_of_pockets(g: &Game, layer: usize, to: Pos, near: Pos, home: Pos) -> (Vec<(i32, i32)>, Pos) {
         let l = &g.world.layers[layer];
-        // (A place on the line between two tiles is left to the game, which has it in both.)
-        let shut = if l.open_at(near) { pocket(l, near.tile()) } else { Vec::new() };
+        // (A place on the line between two tiles is in both, as `footing` has it. By its own tile
+        // alone an army on Causeways was sent round a pocket at one end, and into it at the
+        // other: 2026-12-23.)
+        let (tx, ty) = near.tile();
+        let (on_x, on_y) = (near.x % TILE == 0, near.y % TILE == 0);
+        let mut shut: Vec<(i32, i32)> = Vec::new();
+        for at in (ty - on_y as i32..=ty).flat_map(|y| (tx - on_x as i32..=tx).map(move |x| (x, y))) {
+            if l.open(at.0, at.1) && !shut.contains(&at) {
+                shut.extend(pocket(l, at));
+            }
+        }
         let mut all = shut.clone();
         let mut out = near;
         while !all.is_empty() {
@@ -711,10 +736,13 @@ pub struct Tactics {
     /// there.
     pub exposed: bool,
     pub incoming: bool,
-    /// From level 5, for the build layer: whether the enemy's put all it has into fighting now.
+    /// From level 5, for `safety`: whether the enemy's put all it has into fighting now.
     /// No second base of its is known of, and the places it was seen with could have made more
     /// than this side's could. Once that's so it stays so until a second base turns up.
     pub all_in: bool,
+    /// What had been killed of the enemy's, in resources' worth, when that had last grown by as
+    /// much as its places make in `ON_ITS_WAY` seconds, and when that was (`safety`).
+    enemy_lost: (u64, u64),
     /// When this side was last found to be exposed.
     exposed_at: u64,
     /// What this side's places could have made in fighters so far, and the enemy's that are
@@ -771,8 +799,9 @@ pub struct Tactics {
     attack_asked: Option<AttackAsked>,
     carry_asked: Option<bool>,
     way_asked: Option<Pos>,
-    /// And how many workers were to join those fighting near them (`workers_tried`).
-    workers_asked: usize,
+    /// And how many workers were to join those fighting near them, and where the enemy was
+    /// (`workers_tried`).
+    workers_asked: (usize, Pos),
     /// From level 5: who's scouting, raiding and guarding (the rest are the army's), the
     /// enemy's parties at this side's bases, the careful ways somebody's walking; and what
     /// the army's part of the layer, the raids' and the scouts' each keep to themselves.
@@ -1014,6 +1043,7 @@ impl Tactics {
             exposed: false,
             incoming: false,
             all_in: false,
+            enemy_lost: (0, 0),
             exposed_at: 0,
             places_made: (0, 0),
             reckoned: 0,
@@ -1038,7 +1068,7 @@ impl Tactics {
             attack_asked: None,
             carry_asked: None,
             way_asked: None,
-            workers_asked: 0,
+            workers_asked: (0, Pos::default()),
             jobs: Default::default(),
             parties: Default::default(),
             ways: Default::default(),
@@ -1110,7 +1140,7 @@ impl Tactics {
             self.exposed,
             self.incoming,
             self.reckoned
-        ) + &if self.own5() { format!(", {}, {}, {}", self.jobs.says(), self.parties.says(read), self.raids.says(read)) } else { String::new() }
+        ) + &if self.own5() { format!(", {}, {}, {}, enemy all in {} by places {:?}, lost {:?}", self.jobs.says(), self.parties.says(read), self.raids.says(read), self.all_in, self.places_made, self.enemy_lost) } else { String::new() }
     }
 
     /// The answer to a fight that was asked about, if it was: waited for, if
@@ -1616,6 +1646,14 @@ impl Tactics {
     /// there may be more that hasn't been seen: the enemy is taken to have made
     /// as much army as this side has, less what it's been seen to lose, and the
     /// estimate is halfway between that and what's known, if that's more.
+    ///
+    /// From level 5 it's a quarter of the way. (That's nearer the truth: with half, a gathered
+    /// army that really was half as big again as the enemy's took it to be over 1.3 times what
+    /// it was 62% of the time, with a quarter 22%, and one that was really the smaller took it
+    /// for 0.68 and 0.64 of what it was. So a strong army that had lost sight of the enemy stood
+    /// at home for fear of one that wasn't there: 56 matches, 2026-12-23. Nothing else that a
+    /// side knows of told a hidden army from a beaten one any better: what it had killed, the
+    /// enemy's money and its places to make an army, how lately it had been seen.)
     fn enemy_worth(&self, g: &Game, intel: &Intel, looked: bool) -> (u32, u32) {
         let known: u64 = intel.roster().map(|r| worth(g, r.kind) as u64 * r.hp.clamp(0, g.max_hp(r.kind)) as u64 / g.max_hp(r.kind).max(1) as u64).sum();
         let mirror = self.made_worth.saturating_sub(intel.killed_worth);
@@ -1625,7 +1663,8 @@ impl Tactics {
         // 2026-12-19, of five of his fighters waiting at home for ten minutes
         // across the map from a nest's eight guards, "it can easily win and
         // yet is doing nothing".)
-        let est = if (looked && self.sends_scouts()) || !self.enemy_trains { known } else { known.max((known + mirror) / 2) };
+        let part = if self.own5() { 4 } else { 2 };
+        let est = if (looked && self.sends_scouts()) || !self.enemy_trains { known } else { known.max((known * (part - 1) + mirror) / part) };
         (known as u32, est as u32)
     }
 
@@ -2088,8 +2127,15 @@ impl Tactics {
         if calm {
             let bases = intel.known.values().filter(|k| !g.building_kinds[k.kind].dropoff.is_empty()).count();
             self.all_in = bases <= 1 && (self.all_in || self.places_made.1.min(by_money) >= self.places_made.0 + ALL_IN_LEAD);
+            // (One scout killed says nothing of what's behind it.)
+            if intel.killed_worth > self.enemy_lost.0 + self.enemy_rate * ON_ITS_WAY {
+                self.enemy_lost = (intel.killed_worth, tick);
+            }
             if self.all_in {
                 estimate = known + (unseen * ALL_IN_SHARE / 100) as u32;
+                if self.enemy_lost.0 > 0 && tick <= self.enemy_lost.1 + SENDING_FOR * sec {
+                    estimate = estimate.min(known + (self.enemy_rate * ON_ITS_WAY) as u32);
+                }
             }
         }
         // (And an army that isn't here yet goes on growing: it's taken as it
@@ -3528,6 +3574,7 @@ impl Tactics {
             self.stalled.retain(|id, _| g.world.unit(*id).is_some());
             self.given_up.retain(|_, x| x.1 > tick);
         }
+        let mut reaches = reach::Reaches::default();
 
         for m in &mine {
             let info = self.kinds[m.kind].clone();
@@ -3618,8 +3665,15 @@ impl Tactics {
                 continue;
             }
 
+            // From level 5, one that's after something it can't get at strikes something else
+            // (`reach`). (Not a raider: a raid's after workers, and goes home when it can't get
+            // at any.)
+            let turns = self.level >= 5 && self.focus && info.mobile && !info.worker && raider.is_none();
             let close = near.within(m.pos, reach + 4 * T);
             if close.is_empty() {
+                if turns {
+                    self.strikes_instead(g, intel, m, &f, &near, &visible_buildings, &mut reaches);
+                }
                 continue;
             }
             let nearest = close.iter().map(|&i| intel.seen[i].pos.dist(m.pos) - m.radius).min().unwrap_or(i64::MAX);
@@ -3797,6 +3851,9 @@ impl Tactics {
                 if left[i] <= 0 || (workers_only && g.units[s.kind].gather.is_empty()) || ((ready || given_up == Some(s.id)) && !in_reach(i)) {
                     continue;
                 }
+                if self.level >= 5 && !in_reach(i) && !reaches.gets_at(g, me, m, Target::Unit(s.id)) {
+                    continue;
+                }
                 let gap = (s.pos.dist(m.pos) - m.radius - g.world.kinds[s.kind].radius as i64).max(0);
                 // The damage one hit of the best attack that fits would do.
                 let Some(u) = g.world.unit(s.id) else { continue };
@@ -3895,6 +3952,8 @@ impl Tactics {
                 if f.order != Order::Attack(t) {
                     g.order_attack(&[m.id], t);
                 }
+            } else if turns && self.strikes_instead(g, intel, m, &f, &near, &visible_buildings, &mut reaches) {
+                continue;
             } else if (was_kiting || matches!(f.order, Order::Idle)) && f.target.is_none() && (self.army.contains(&m.id) || self.in_a_lot(m.id) || self.mode == Mode::Gather || raider.is_some() || self.guards_at(m.id).is_some()) && info.mobile && !info.worker {
                 order_to(g, (self.level, self.home), &[m.id], self.goal(m.id), true);
             }

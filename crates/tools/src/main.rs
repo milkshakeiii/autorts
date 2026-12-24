@@ -14,10 +14,13 @@
 //!   `--swapped` each player has the other's deck, to tell a player's lean from a deck's.
 //! - `tools drafts --bots A,B [--pairs N]`: two bots against each other with drafted decks,
 //!   each pair of decks both ways round, and how each bot plays: see `drafts`.
+//! - `tools armylab`: how good the army is that the bot chooses, in practice fights at equal
+//!   cost, against the best there is; and what it can't see: see `armylab`.
 //! - `tools points [FILE...] [--lab]`: every item's point cost and each faction's
 //!   team cost, as markdown tables (default: Terran and Zerg). With `--lab`, the
 //!   combat formula against what the pricing lab measured.
 
+mod armylab;
 mod drafts;
 mod league;
 mod speed;
@@ -51,6 +54,7 @@ fn main() -> ExitCode {
         Some("league") => league::league(&args[1..]),
         Some("mirror") => league::mirror(&args[1..]),
         Some("drafts") => drafts::drafts(&args[1..]),
+        Some("armylab") => armylab::armylab(&args[1..]),
         Some("teams") => teams::teams(&args[1..]),
         Some("duel") => duels(),
         Some("duel-levels") => duel_levels(&args[1..]),

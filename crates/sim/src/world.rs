@@ -59,6 +59,14 @@ impl UnitKind {
     pub fn wide(&self) -> bool {
         self.clearance() > 0
     }
+
+    /// How far its middle is from a building or a node when it's right up against it: its
+    /// radius, and a pixel. One a tile wide or more, on the ground, can't stand on a tile
+    /// that has something blocked within `clearance` of it, so the edge of the next is as
+    /// near as it gets.
+    pub fn against(&self) -> i32 {
+        self.radius.max(if self.flies() { 0 } else { self.clearance() * TILE }) + SUB
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -139,6 +147,8 @@ struct Flow {
 }
 
 const MAX_FLOWS: usize = 64;
+/// How near the end of a walk right up to something is.
+pub const CLOSE: i64 = 4 * SUB as i64;
 /// Spatial grid cell size, in tiles, at least.
 const CELL_TILES: i32 = 2;
 /// Mixed with the tick to draw which way round different players' units are
@@ -161,6 +171,10 @@ pub struct World {
     cell_tiles: i32,
     /// Tiles taken by buildings.
     blocked: Vec<bool>,
+    /// The middle of where each player starts, player 1's first (none on a
+    /// field with no starts): which of two tiles as good as each other is a
+    /// player's own.
+    pub homes: Vec<Pos>,
 }
 
 impl World {
@@ -195,6 +209,7 @@ impl World {
             cells_w,
             cell_tiles,
             blocked: vec![false; map_tiles],
+            homes: Vec::new(),
         }
     }
 
@@ -237,7 +252,10 @@ impl World {
     }
 
     /// Turns a unit into another kind (a Siege Tank sieging, a Hydralisk becoming a
-    /// Lurker). It stops, and moves to the nearest tile its new kind can stand on.
+    /// Lurker). It stops, and moves to the nearest tile its new kind can stand on:
+    /// of two as near and as near the middle of the map, the one nearer its player's
+    /// start. (It was the first by the compass, so a unit on the map's diagonal that
+    /// turned into a bigger one stepped one way and its twin the other, 2026-12-23.)
     pub fn set_kind(&mut self, id: u32, kind: usize) {
         let Some(i) = self.index_of(id) else { return };
         self.release(i);
@@ -246,10 +264,15 @@ impl World {
         let pos = self.units[i].pos;
         if self.kinds[kind].mask != 0
             && !layer.open_at(pos)
-            && let Some((x, y)) = layer.open_near(pos, &[])
+            && let Some((x, y)) = layer.open_near_of(pos, &[], self.home(self.units[i].owner))
         {
             self.units[i].pos = Pos::tile_center(x, y);
         }
+    }
+
+    /// The middle of where a player starts, if they start anywhere.
+    fn home(&self, owner: u8) -> Option<Pos> {
+        self.homes.get((owner as usize).wrapping_sub(1)).copied()
     }
 
     /// Puts a unit down somewhere else at once, and it stops.
@@ -359,7 +382,7 @@ impl World {
             let layer = &self.layers[self.kinds[u.kind].layer];
             if !u.hidden
                 && !layer.open_at(u.pos)
-                && let Some((nx, ny)) = layer.open_near(u.pos, &[])
+                && let Some((nx, ny)) = layer.open_near_of(u.pos, &[], self.homes.get((u.owner as usize).wrapping_sub(1)).copied())
             {
                 u.pos = Pos::tile_center(nx, ny);
             }
@@ -473,9 +496,20 @@ impl World {
             self.release(i);
             let group = self.next_group;
             self.next_group += 1;
-            self.units[i].order = Some(Order { target, flow: None, group, arrive: 4 * SUB as i64 });
+            self.units[i].order = Some(Order { target, flow: None, group, arrive: CLOSE });
         } else {
             self.order_move(&[id], target);
+        }
+    }
+
+    /// Moves one unit right up to a point, by whatever way: as `order_chase`, but the
+    /// last of the way counts too when it has to go round something.
+    pub fn order_up_to(&mut self, id: u32, target: Pos) {
+        self.order_chase(id, target);
+        if let Some(i) = self.index_of(id)
+            && let Some(o) = self.units[i].order.as_mut()
+        {
+            o.arrive = CLOSE;
         }
     }
 

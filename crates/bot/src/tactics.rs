@@ -506,8 +506,17 @@ impl Feet {
     /// The pocket that `near` is in, and the nearest open place to `to` that's in none.
     fn out_of_pockets(g: &Game, layer: usize, to: Pos, near: Pos, home: Pos) -> (Vec<(i32, i32)>, Pos) {
         let l = &g.world.layers[layer];
-        // (A place on the line between two tiles is left to the game, which has it in both.)
-        let shut = if l.open_at(near) { pocket(l, near.tile()) } else { Vec::new() };
+        // (A place on the line between two tiles is in both, as `footing` has it. By its own tile
+        // alone an army on Causeways was sent round a pocket at one end, and into it at the
+        // other: 2026-12-23.)
+        let (tx, ty) = near.tile();
+        let (on_x, on_y) = (near.x % TILE == 0, near.y % TILE == 0);
+        let mut shut: Vec<(i32, i32)> = Vec::new();
+        for at in (ty - on_y as i32..=ty).flat_map(|y| (tx - on_x as i32..=tx).map(move |x| (x, y))) {
+            if l.open(at.0, at.1) && !shut.contains(&at) {
+                shut.extend(pocket(l, at));
+            }
+        }
         let mut all = shut.clone();
         let mut out = near;
         while !all.is_empty() {

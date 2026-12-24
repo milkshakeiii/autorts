@@ -736,6 +736,11 @@ mod tests {
             let outside = sent(5, 0, ids[0][0]);
             assert!(outside.dist(hole) > 2 * T && outside.dist(hole) < 5 * T, "{map}: just outside");
             assert_eq!(sent(5, 1, ids[0][1]), twin(outside), "{map}: and the same from the other end");
+            // (The hole's corner is in one of its tiles and in three that are shut, and which of
+            // the four it's written down as goes by the compass.)
+            let corner = Pos::new(x * TILE, y * TILE);
+            let [one, other] = [(0, corner), (1, twin(corner))].map(|(i, p)| Feet::default().of(&g, (5, homes[i]), ids[0][i], p));
+            assert!(one != corner && twin(one) == other, "{map}: {one:?} and {other:?}");
             assert_eq!(sent(5, 0, ids[1][0]), hole, "{map}: it's in there");
             assert_eq!(sent(4, 0, ids[0][0]), hole, "{map}: bot v4 is as it was");
             order_to(&mut g, (5, homes[0]), &[ids[0][0]], hole, true);

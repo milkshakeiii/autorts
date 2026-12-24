@@ -351,9 +351,6 @@ pub struct Game {
     pub shots: Vec<crate::combat::Shot>,
     /// Beams showing, for drawing: their damage is done.
     pub beams: Vec<crate::combat::Beam>,
-    /// The middle of each player's start (`start_middle`), found once: it's
-    /// asked for whenever a worker picks a patch.
-    start_middles: Vec<Pos>,
     /// Whether the map had a start for each player.
     has_start: Vec<bool>,
     /// The units that died in the last step, for whoever keeps score of a level (a
@@ -383,7 +380,7 @@ impl Game {
     /// starting buildings on the map's start spot, and its starting units.
     pub fn new(map: Map, res: MapResources, rules: Rules, factions: Vec<Faction>, player_factions: &[usize]) -> Game {
         let refs: Vec<&Faction> = factions.iter().collect();
-        let world = World::with_factions(map, &refs);
+        let mut world = World::with_factions(map, &refs);
         let mut building_kinds = Vec::new();
         for (fi, f) in factions.iter().enumerate() {
             for b in &f.buildings {
@@ -529,7 +526,8 @@ impl Game {
         let tiles = world.map.width() * world.map.height();
         let vision = (0..player_factions.len()).map(|_| Vision { seen: vec![0; tiles], explored: vec![false; tiles], epoch: 1 }).collect();
         let heights = heights(&world.map);
-        let start_middles = (1..=player_factions.len() as u8)
+        // (Found once: a player's own is asked for whenever a worker picks a patch.)
+        world.homes = (1..=player_factions.len() as u8)
             .map(|p| {
                 let (x, y) = tile_rects(&world.map, |t| t == Tile::Start(p)).first().map_or((0, 0), |r| (r.0, r.1));
                 Pos::new(x * TILE + 2 * TILE, y * TILE + 3 * TILE / 2)
@@ -559,7 +557,6 @@ impl Game {
             pending_heals: Vec::new(),
             shots: Vec::new(),
             beams: Vec::new(),
-            start_middles,
             has_start,
             deaths: Vec::new(),
             no_build: Vec::new(),
@@ -640,7 +637,7 @@ impl Game {
     /// tells one side's twin of a place from the other's, where nothing about
     /// the map does.
     pub fn start_middle(&self, player: u8) -> Pos {
-        self.start_middles.get(player as usize - 1).copied().unwrap_or(Pos::new(2 * TILE, 3 * TILE / 2))
+        self.world.homes.get(player as usize - 1).copied().unwrap_or(Pos::new(2 * TILE, 3 * TILE / 2))
     }
 
     /// The map's expansion spots (top-left tiles of the base rectangles).
@@ -2578,6 +2575,40 @@ time = 10
             let beside = layer.open_near(mid, &[]).unwrap();
             assert_eq!(layer.open_near(Pos::tile_center(beside.0, beside.1), &around), Some(beside), "{name}");
         }
+    }
+
+    /// A unit that turns into one too big for where it stands steps the way its
+    /// twin on the other side would. One on the map's diagonal has two tiles as
+    /// near, and as near the middle of the map: it took the first by the
+    /// compass, and a match on Causeways parted from its own image there.
+    #[test]
+    fn a_unit_that_grows_steps_aside_as_its_twin_would() {
+        let mut stepped = 0;
+        for (name, g, twin) in maps_with_twins_of(crate::data::ZERG_TOML).into_iter().filter(|(name, ..)| matches!(*name, "two-fronts" | "causeways")) {
+            let mut w = g.world;
+            let kinds = &w.kinds;
+            let walks = |k: &usize| !kinds[*k].flies();
+            let small = (0..kinds.len()).filter(walks).min_by_key(|&k| kinds[k].clearance()).unwrap();
+            let big = (0..kinds.len()).filter(walks).max_by_key(|&k| kinds[k].clearance()).unwrap();
+            assert!(kinds[big].clearance() > kinds[small].clearance());
+            let (little, large) = (w.kinds[small].layer, w.kinds[big].layer);
+            for y in 0..w.map.height() as i32 {
+                for x in 0..w.map.width() as i32 {
+                    let at = Pos::tile_center(x, y);
+                    if !w.layers[little].open(x, y) || w.layers[large].open(x, y) || !w.layers[little].open_at(twin(at)) {
+                        continue;
+                    }
+                    let ids = [w.spawn(small, 1, at), w.spawn(small, 2, twin(at))];
+                    let [a, b] = ids.map(|id| {
+                        w.set_kind(id, big);
+                        w.unit(id).unwrap().pos
+                    });
+                    assert_eq!(twin(a), b, "{name}: where the one at {at:?} went, and its twin");
+                    stepped += (a != at) as u32;
+                }
+            }
+        }
+        assert!(stepped > 100, "only {stepped} units had to step aside");
     }
 
     /// Of two ways as long as each other, a unit takes the one its twin on the

@@ -161,6 +161,10 @@ pub struct World {
     cell_tiles: i32,
     /// Tiles taken by buildings.
     blocked: Vec<bool>,
+    /// The middle of where each player starts, player 1's first (none on a
+    /// field with no starts): which of two tiles as good as each other is a
+    /// player's own.
+    pub homes: Vec<Pos>,
 }
 
 impl World {
@@ -195,6 +199,7 @@ impl World {
             cells_w,
             cell_tiles,
             blocked: vec![false; map_tiles],
+            homes: Vec::new(),
         }
     }
 
@@ -237,7 +242,10 @@ impl World {
     }
 
     /// Turns a unit into another kind (a Siege Tank sieging, a Hydralisk becoming a
-    /// Lurker). It stops, and moves to the nearest tile its new kind can stand on.
+    /// Lurker). It stops, and moves to the nearest tile its new kind can stand on:
+    /// of two as near and as near the middle of the map, the one nearer its player's
+    /// start. (It was the first by the compass, so a unit on the map's diagonal that
+    /// turned into a bigger one stepped one way and its twin the other, 2026-12-23.)
     pub fn set_kind(&mut self, id: u32, kind: usize) {
         let Some(i) = self.index_of(id) else { return };
         self.release(i);
@@ -246,10 +254,15 @@ impl World {
         let pos = self.units[i].pos;
         if self.kinds[kind].mask != 0
             && !layer.open_at(pos)
-            && let Some((x, y)) = layer.open_near(pos, &[])
+            && let Some((x, y)) = layer.open_near_of(pos, &[], self.home(self.units[i].owner))
         {
             self.units[i].pos = Pos::tile_center(x, y);
         }
+    }
+
+    /// The middle of where a player starts, if they start anywhere.
+    fn home(&self, owner: u8) -> Option<Pos> {
+        self.homes.get((owner as usize).wrapping_sub(1)).copied()
     }
 
     /// Puts a unit down somewhere else at once, and it stops.
@@ -359,7 +372,7 @@ impl World {
             let layer = &self.layers[self.kinds[u.kind].layer];
             if !u.hidden
                 && !layer.open_at(u.pos)
-                && let Some((nx, ny)) = layer.open_near(u.pos, &[])
+                && let Some((nx, ny)) = layer.open_near_of(u.pos, &[], self.homes.get((u.owner as usize).wrapping_sub(1)).copied())
             {
                 u.pos = Pos::tile_center(nx, ny);
             }

@@ -42,6 +42,11 @@
 //!   every two minutes, and the old one's part in every trial hid what the new one did.
 //! - Judging what to make next as it would come out of the places that are up (what they couldn't
 //!   make of one unit, made of the rest). It kept to its plan better and won 46.9 +-1.6% of 224.
+//! - More of what only helps others. A healer that can't attack makes for far better armies in
+//!   practice fights and wins next to nothing in matches (+1.8 +-3.8% of 112). A set share of them
+//!   in every plan, counting them in the army's tried fights, having them from the start, and
+//!   reckoning that they're there only part of the time won no more than chance allows. Why the
+//!   two disagree isn't known (2026-12-24).
 
 use autorts_sim::game::Game;
 use autorts_sim::rng::Rng;
@@ -226,8 +231,10 @@ const CLEARER: f64 = 0.03;
 /// chance. Covenant put up a library and two energy buildings for a twentieth of hexers, for 0.02
 /// to 0.09 that were each off by 0.03 to 0.05: seven minutes in it had mined 400 energy, had half
 /// a hexer to show for it, and its army was a fifth behind. With this it won 41 of 56 against
-/// itself without. Drafted decks won 52.7 +-1.6% of 224, with three in ten fewer of their last
-/// buildings put up. 2026-12-23.)
+/// itself without, and 35 of 56 against bot v5 with bot v4's way of choosing, where without it it
+/// won 42 of 112. Drafted decks won 53.1 +-1.3% of 448 against themselves without, and as many as
+/// without against bot v4, with three in ten fewer of their last buildings put up and their first
+/// rare a minute and a quarter later. 2026-12-24.)
 const WORTH_BUILDING_FOR: f64 = 0.2;
 
 /// One trial, and what came of it.

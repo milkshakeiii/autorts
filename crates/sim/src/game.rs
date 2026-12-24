@@ -76,6 +76,15 @@ fn queueing(work: i64, way: i64, speed: i64) -> i64 {
     if work <= walk { 0 } else { (work * trip / walk - trip) * speed / 2 }
 }
 
+/// How far a place is from the middle of the nearest of some buildings (each its middle and its
+/// walls), and from that one's nearest wall: of two whose middles are as near, the one whose
+/// wall is nearer. (It was the one farther west, whichever side asked. A patch with one hall
+/// beside it and another above it was then a long wait from one end of a map and a short one
+/// from the other.)
+fn nearest_middle(buildings: &[(Pos, (i32, i32, i32, i32))], c: Pos) -> Option<(i64, i64)> {
+    buildings.iter().map(|&(p, r)| (p.dist(c), dist_to_rect(c, r))).min()
+}
+
 /// How far past reach a gathering worker can be pushed before it walks back.
 const PUSHED: i64 = 8 * SUB as i64;
 
@@ -1544,10 +1553,10 @@ impl Game {
             }
             // Carry-it-back workers want nodes near a dropoff; instant ones, near themselves.
             let d = if spec.deposit == Deposit::CarryBack {
-                let near = dropoffs.iter().map(|&(p, r)| (p.dist(c), r)).min();
-                let queue = near.filter(|_| n.assigned > 0 && spec.sharing == Sharing::OnePerNode).map_or(0, |(_, r)| {
+                let near = nearest_middle(&dropoffs, c);
+                let queue = near.filter(|_| n.assigned > 0 && spec.sharing == Sharing::OnePerNode).map_or(0, |(_, wall)| {
                     // (From where it stands at the one to where it stands at the other.)
-                    let way = dist_to_rect(c, r) - (w.min(h) * TILE / 2) as i64 - 2 * self.world.kinds[u.kind].against() as i64;
+                    let way = wall - (w.min(h) * TILE / 2) as i64 - 2 * self.world.kinds[u.kind].against() as i64;
                     queueing(spec.ticks as i64, way.max(0), self.world.kinds[u.kind].speed as i64)
                 });
                 near.map_or(i64::MAX / 4, |(d, _)| d) + u.pos.dist(c) / 4 + queue
@@ -2530,6 +2539,18 @@ mod tests {
             }
             assert_eq!(g.nodes.iter().filter(|n| n.assigned == 1).count(), 8, "{name}: all eight at work");
         }
+    }
+
+    /// A patch as near the middle of the hall beside it as of the one above it is as long a walk
+    /// to unload from as its twin is: with the whole turned over, east to west and north to
+    /// south, the answer's the same.
+    #[test]
+    fn a_patch_between_two_halls_is_as_far_from_them_as_its_twin() {
+        // (Halls four tiles by three, five tiles west of the patch and five north of it.)
+        let hall = |mx: i32, my: i32| (Pos::new(mx * TILE, my * TILE), ((mx - 2) * TILE, my * TILE - 3 * TILE / 2, 4 * TILE, 3 * TILE));
+        let patch = Pos::new(20 * TILE, 20 * TILE);
+        let ways = [(1, 1), (-1, 1), (1, -1), (-1, -1)].map(|(x, y)| nearest_middle(&[hall(20 - 5 * x, 20), hall(20, 20 - 5 * y)], patch));
+        assert_eq!(ways, [Some((5 * TILE as i64, 3 * TILE as i64)); 4]);
     }
 
     /// Every sort of worker that carries matter keeps bringing it in, on every map, the wide

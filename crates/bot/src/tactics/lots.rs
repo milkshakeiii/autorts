@@ -31,8 +31,10 @@ const ABREAST: i64 = 2;
 #[derive(Clone, Debug, Default)]
 pub(super) struct Lot {
     pub ids: BTreeSet<u32>,
-    /// Where it's going.
-    to: Pos,
+    /// Where it's going, once it's been told. (It was a place from the start, the map's
+    /// north-west corner: a base in that corner was then where a new lot was going already, and
+    /// one in any other corner wasn't. design/even-sides.md, kind 2.)
+    to: Option<Pos>,
     /// Those of it who wait for the rest of it to come up.
     halts: BTreeSet<u32>,
 }
@@ -83,8 +85,14 @@ impl Tactics {
             let ids: Vec<u32> = lot.ids.iter().copied().collect();
             let Some(middle) = self.anchor(g, &ids) else { continue };
             // (It keeps to where it's going as long as somebody else is.)
-            let Some((i, &(at, to))) = bodies.iter().enumerate().min_by_key(|(_, b)| (b.1.dist(lot.to) > ABREAST * T, b.1.dist(middle), intel.frame.key(b.1))) else { continue };
-            lot.to = to;
+            let going = |to: Pos| lot.to.is_some_and(|was| to.dist(was) <= ABREAST * T);
+            let Some((i, &(at, to))) = bodies.iter().enumerate().min_by_key(|(_, b)| (!going(b.1), b.1.dist(middle), intel.frame.key(b.1))) else { continue };
+            crate::trace::say(|| {
+                let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
+                let read = |p: Pos| intel.frame.as_read(p, w, h);
+                format!("player {}'s lot of {} at {:?}, headed for {:?}, goes to {:?}", self.me, ids.len(), read(middle), lot.to.map(read), read(to))
+            });
+            lot.to = Some(to);
             let foes = |p: Pos| intel.seen.iter().any(|s| intel.power[s.kind] > 0 && s.pos.dist(p) < 12 * T);
             let calm = !ids.iter().filter_map(|&id| g.world.unit(id)).any(|u| foes(u.pos));
             let (mut go, mut halt) = (Vec::new(), Vec::new());
@@ -183,6 +191,31 @@ mod tests {
             assert!(widest <= 2 * AHEAD, "{map}: {widest} tiles from one end of it to the other");
             assert!(come[0][5] - come[0][0] <= 12, "{map}: {come:?}");
             assert!(come[0].iter().zip(&come[1]).all(|(a, b): (&i32, &i32)| (a - b).abs() <= 1), "{map}: {come:?}");
+        }
+    }
+
+    /// A new lot goes where the nearest of the army's parties is headed, whichever corner of the
+    /// map another of them is headed for. (With one headed for a base in the north-west corner
+    /// it went there, across the map: a new lot was taken to be on its way to that corner
+    /// already. Four matches of drafted decks in 32 on Causeways parted from their images there.)
+    #[test]
+    fn a_new_lot_goes_to_the_nearest_party_whatever_corner_anothers_in() {
+        for map in EVEN {
+            let (mut g, mut bots, _) = begun(map, [0, 0]);
+            let marine = kind(&g, "marine");
+            let homes = [bots[0].intel.home, bots[1].intel.home];
+            let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
+            let lots = [0, 1].map(|i| -> Vec<u32> { (0..6).map(|n| g.spawn_unit(i as u8 + 1, marine, off(homes[i], homes[1 - i], 20, n))).collect() });
+            each_looks(&mut g, &mut bots);
+            for i in 0..2 {
+                let (t, intel) = (bots[i].tactics.as_mut().unwrap(), &bots[i].intel);
+                let near = off(homes[i], homes[1 - i], 38, 0);
+                for corner in [(12_000, 8_000), (w - 12_000, 8_000), (12_000, h - 8_000), (w - 12_000, h - 8_000)].map(|(x, y)| Pos::new(x, y)) {
+                    t.field.lots = vec![Lot::of(lots[i].iter().copied())];
+                    t.lead_lots(&mut g, intel, &[(corner, corner), (near, near)]);
+                    assert_eq!(t.field.lots[0].to, Some(near), "{map}: side {}, with a party headed for {corner:?}", i + 1);
+                }
+            }
         }
     }
 

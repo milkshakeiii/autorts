@@ -242,6 +242,15 @@ impl Paint {
     }
 }
 
+/// An optional sprite drawn at a work site. The two ends of its light trail
+/// are offsets from the unit's ground point and the tool's contact point.
+pub(crate) struct WorkTool {
+    pub frame: Frame,
+    pub source: (i32, i32),
+    pub grip: (i32, i32),
+    pub phase: usize,
+}
+
 /// A set of unit sprites and the atlas they're drawn from.
 pub struct SpriteSet {
     pub units: Vec<UnitSprites>,
@@ -260,6 +269,8 @@ pub struct SpriteSet {
     atlas: Vec<Index>,
     /// Optional height rasters keyed by the sprite's atlas rectangle.
     pub(crate) casts: std::collections::HashMap<(usize, usize), Frame>,
+    /// Indexed by the worker frame, so animation timing and facing stay in sync.
+    pub(crate) work_tools: std::collections::HashMap<(usize, usize), WorkTool>,
     /// Skin sample counts for sets with fixed swatches instead of frame-derived weights.
     skin_weights: [u32; 256],
     /// The atlas's palette: 256 colors, of which entries from `FIRST_INDEX` are used.
@@ -308,6 +319,7 @@ impl SpriteSet {
         let mut glow = None;
         let mut icons = Vec::new();
         let mut casts = std::collections::HashMap::new();
+        let mut work_tools = std::collections::HashMap::new();
         let mut skin_weights = [0; 256];
         let find = |units: &mut Vec<UnitSprites>, name: &str| units.iter().position(|u| u.name == name).ok_or_else(|| format!("unit {name} isn't declared"));
         for (n, line) in text.lines().enumerate() {
@@ -472,6 +484,31 @@ impl SpriteSet {
                         return Err(bad("duplicate contact line"));
                     }
                 }
+                "work_tool" if p.len() == 15 => {
+                    let u = find(&mut units, p[1])?;
+                    let fi = facing_index(p[2])?;
+                    let clip = match p[3] {
+                        "work" => &units[u].work[fi],
+                        "air_work" => &units[u].air_work[fi],
+                        _ => return Err(bad("a tool needs a work animation")),
+                    };
+                    let coord = |i: usize| p[i].parse::<usize>().map_err(|_| bad("invalid tool rectangle"));
+                    let delta = |i: usize| p[i].parse::<i16>().map(i32::from).map_err(|_| bad("invalid tool offset"));
+                    let phase = coord(4)?;
+                    let owner = clip.get(phase).ok_or_else(|| bad("missing worker frame"))?;
+                    let frame = Frame {
+                        x: coord(5)?, y: coord(6)?, w: coord(7)?, h: coord(8)?,
+                        ax: delta(9)? as f32, ay: delta(10)? as f32, ..Default::default()
+                    };
+                    if frame.w == 0 || frame.h == 0 || frame.w > atlas_w || frame.h > atlas_h
+                        || frame.x > atlas_w - frame.w || frame.y > atlas_h - frame.h {
+                        return Err(bad("tool outside the atlas"));
+                    }
+                    let tool = WorkTool { frame, source: (delta(11)?, delta(12)?), grip: (delta(13)?, delta(14)?), phase };
+                    if work_tools.insert((owner.x, owner.y), tool).is_some() {
+                        return Err(bad("duplicate work tool"));
+                    }
+                }
                 "frame" if p.len() == 15 || (p.len() == 22 && p[15] == "cast") => {
                     let u = find(&mut units, p[1])?;
                     let fi = facing_index(p[2])?;
@@ -585,7 +622,7 @@ impl SpriteSet {
                 twin_of[first as usize + k] = twin + k as Index;
             }
         }
-        Ok(SpriteSet { units, props, regions, glow, icons, twin_of, atlas_w, atlas, casts, skin_weights, colors })
+        Ok(SpriteSet { units, props, regions, glow, icons, twin_of, atlas_w, atlas, casts, work_tools, skin_weights, colors })
     }
 
     /// A unit form's icon.
@@ -920,7 +957,7 @@ mod tests {
         let mut set = SpriteSet::test_units();
         let before = set.palette_counts();
         assert_ne!(before, set.counts());
-        let shared = ["cube_worker", "oct_skirmisher", "ico_mage", "dod_guard"];
+        let shared = ["cube_worker", "oct_skirmisher", "ico_mage", "dod_guard", "tetra_rider"];
         assert!(set.skin_weights.iter().any(|&n| n != 0));
         set.units.retain(|u| !shared.contains(&u.name.as_str()));
         set.icons.retain(|(name, _, _)| !shared.contains(&name.as_str()));
@@ -930,7 +967,7 @@ mod tests {
     #[test]
     fn aliens_preserve_the_shared_team_ramp() {
         let set = SpriteSet::shared();
-        for name in ["cube_worker", "oct_skirmisher", "ico_mage", "dod_guard"] {
+        for name in ["cube_worker", "oct_skirmisher", "ico_mage", "dod_guard", "tetra_rider"] {
             let u = set.units.iter().find(|u| u.name == name).unwrap();
             check_team_ramp(set, u);
         }
@@ -955,12 +992,44 @@ mod tests {
     #[test]
     fn alien_holograms_disappear_on_the_last_death_frame() {
         let set = SpriteSet::shared();
-        for name in ["cube_worker", "oct_skirmisher", "ico_mage", "dod_guard"] {
+        for name in ["cube_worker", "oct_skirmisher", "ico_mage", "dod_guard", "tetra_rider"] {
             let u = set.units.iter().find(|u| u.name == name).unwrap();
-            for clip in &u.death {
+            for clip in if u.walks() { &u.death } else { &u.air_death } {
                 for (k, f) in clip.iter().enumerate() {
                     let visible = (0..f.h).any(|y| (0..f.w).any(|x| set.pixel(f, x, y) != 0));
-                    assert_eq!(visible, k < 7, "{name} death frame {k}");
+                    assert_eq!(visible, k + 1 < clip.len(), "{name} death frame {k}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rider_has_flying_poses_darts_and_projected_hammers_in_all_facings() {
+        let set = SpriteSet::shared();
+        let u = set.units.iter().find(|u| u.name == "tetra_rider").unwrap();
+        assert!(!u.walks() && u.flies());
+        assert_eq!((u.shot.len(), u.hit.len(), u.straight), (16, 6, Some((15., 1, 18.))));
+        for d in 0..8 {
+            for (clip, len) in [(&u.fly, 32), (&u.air_melee, 8), (&u.air_attack, 8),
+                (&u.air_special, 8), (&u.air_work, 8), (&u.air_death, 14)] {
+                assert_eq!(clip[d].len(), len);
+                for f in &clip[d] {
+                    assert!(set.casts.contains_key(&(f.x, f.y)));
+                }
+            }
+            let launch = &u.air_launch[d];
+            assert_eq!(launch.frame, 4);
+            let f = &u.air_attack[d][launch.frame];
+            let x = (f.ax + launch.dx).round() as usize;
+            let y = (f.ay + launch.dy - launch.lift).round() as usize;
+            assert!(x < f.w && y < f.h && set.pixel(f, x, y) != 0);
+            for (k, f) in u.air_work[d].iter().enumerate() {
+                let tool = &set.work_tools[&(f.x, f.y)];
+                assert_eq!(tool.phase, k);
+                if k == 4 || k == 6 {
+                    let t = &tool.frame;
+                    let (x, y) = (t.ax as usize, t.ay as usize);
+                    assert!(x < t.w && y < t.h && set.pixel(t, x, y) != 0);
                 }
             }
         }
@@ -1023,7 +1092,7 @@ mod tests {
             "scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops",
             "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander",
             "robot2", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus", "giraffe_beetle",
-            "cube_worker", "oct_skirmisher", "ico_mage", "dod_guard",
+            "cube_worker", "oct_skirmisher", "ico_mage", "dod_guard", "tetra_rider",
         ]);
         for u in s.units.iter().filter(|u| u.walks()) {
             for (fi, facing) in FACINGS.iter().enumerate() {
@@ -1055,7 +1124,7 @@ mod tests {
             ("megabeast", false), ("beetle2", false), ("beetle2", true), ("beetle1", false), ("beetle1", true),
             ("toad", false), ("axolotl", false), ("bullfrog", false), ("treefrog", true), ("salamander", false),
             ("caecilian", false), ("kentrosaurus", false), ("giraffe_beetle", false),
-            ("cube_worker", false), ("oct_skirmisher", false), ("ico_mage", false), ("dod_guard", false),
+            ("cube_worker", false), ("oct_skirmisher", false), ("ico_mage", false), ("dod_guard", false), ("tetra_rider", true),
             ("robot2", false), ("robot2", true), ("robot2_buggy", false), ("robot1", false), ("robot3", false),
         ] {
             let f = s.icon(unit, air).unwrap_or_else(|| panic!("{unit} {air}"));

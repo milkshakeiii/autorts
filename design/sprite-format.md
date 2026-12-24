@@ -17,6 +17,22 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 - **Each projectile** has a sheet and a manifest: `stone.png` and `stone.toml`.
 - **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, `sheets.py preview NAME` draws a sheet on a grid with its rows named, and `sheets.py regions SET` draws a set's standing pictures and icons beside their masks ([`beetles_regions.png`](../art-tests/nano-banana-sprites/previews/beetles_regions.png), [`dinosaurs_regions.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_regions.png)). `sheets.py recolour SET` draws a set's standing pictures in a few of the game's team colours and skins, shaded as the game shades them ([`dinosaurs_recolour.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_recolour.png)).
 
+- The [tetrahedron rider](../art/aliens/tetra_rider_air.toml) is a 1×1 flying alien with an 11 px radius.
+  Its [flight loop](../art-tests/nano-banana-sprites/previews/rider-actions.gif) lasts 32 frames at 10 fps.
+  The holographic fist connects on the fifth pose. The ranged attack releases a team-coloured
+  [dart](../art/aliens/tetra_dart.toml) on the fifth pose, travelling 15 px per tick.
+  The rider waves goodbye and disappears over 14 frames, with a transparent final frame.
+  In `autorts --sandbox` the rider starts at tile (28, 7) east of the alien lineup.
+  Press G to preview the [hammer](../art-tests/nano-banana-sprites/previews/rider-job.gif) on the spot.
+
+  A form may put a separate tool in extra rows of its own colour and mask sheets. In `[work.tool]`,
+  `row` starts the rows in the same order as the work animation. Each drawn facing supplies one
+  `[source_x, source_y, grip_x, grip_y]` per work frame. The first pair is the source of the light
+  trail relative to the worker's ground point. The second pair locates the grip relative to the tool's
+  impact point. Offsets are screen pixels, positive right and down. Mirroring negates both x offsets.
+  The tool cell's `point` lands on the job. The match renderer joins the two sprites with the team
+  colour and only the worker casts a shadow.
+
 - The [dodecahedron guard](../art/aliens/dod_guard.toml) is a 1×1 ground alien with a 15 px radius.
   Each [animation](../art-tests/nano-banana-sprites/previews/dod-guard-actions.gif) has eight frames.
   The shield bash connects on the fifth frame. The ranged attack fires one
@@ -40,7 +56,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 - The [alien deaths](../art-tests/nano-banana-sprites/previews/alien-holograms.gif) work like a hologram
   losing its signal. The unit stays upright as scan lines break apart. Frames 5–8 have explicit empty
   shadow maps. The eighth frame is transparent so holding it leaves no body behind.
-  Run `python -B sheets.py check cube_worker oct_skirmisher ico_mage dod_guard` from `art-tests/nano-banana-sprites`.
+  Run `python -B sheets.py check cube_worker oct_skirmisher ico_mage dod_guard tetra_rider` from `art-tests/nano-banana-sprites`.
 
 - The [octahedron skirmisher](../art/aliens/oct_skirmisher.toml) is a 1×1 ground alien with a 16 px radius.
   Its two floating octahedra and [needle](../art-tests/nano-banana-sprites/previews/oct-skirmisher-needle.gif)

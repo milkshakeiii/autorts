@@ -1,0 +1,76 @@
+# Tetrahedron rider, a 1x1 flying alien.
+name = "tetra_rider_air"
+set = "aliens"
+form = "air"
+size = 1
+radius = 11
+sheet = "tetra_rider_air.png"
+mask = "tetra_rider_air.mask.png"
+icon = "tetra_rider_air.icon.png"
+icon_mask = "tetra_rider_air.icon.mask.png"
+cell = [137, 145]
+point = [68, 127]
+facings = ["S", "SE", "E", "NE", "N"]
+mirror_west = true
+
+[fly]
+row = 0
+frames = 32
+play = "loop"
+fps = 10
+
+[melee]
+row = 5
+frames = 8
+play = "once"
+fps = 10
+strike = 4
+
+[ranged]
+row = 10
+frames = 8
+play = "once"
+fps = 10
+projectile = "tetra_dart"
+launch = 4
+from = { S = [13, 16, 58], SE = [25, 10, 59], E = [26, 0, 60], NE = [25, -10, 59], N = [16, -16, 58] }
+
+[special]
+row = 15
+frames = 8
+play = "once"
+fps = 10
+
+[work]
+row = 20
+frames = 8
+play = "loop"
+fps = 10
+
+[death]
+row = 25
+frames = 14
+play = "once"
+fps = 10
+
+[work.tool]
+row = 30
+# Finger relative to the rider and grip relative to the impact, per work frame.
+S = [[17, -47, 10, -11], [17, -50, 10, -15], [17, -51, 10, -17], [18, -48, 9, -13], [18, -43, 8, -7], [18, -43, 8, -8], [17, -43, 8, -7], [17, -45, 9, -9]]
+SE = [[19, -48, -10, -11], [19, -51, -10, -15], [19, -52, -10, -17], [20, -49, -9, -13], [20, -44, -8, -7], [20, -44, -8, -8], [19, -44, -8, -7], [19, -46, -9, -9]]
+E = [[18, -49, -10, -11], [18, -52, -10, -15], [18, -53, -10, -17], [19, -50, -9, -13], [19, -45, -8, -7], [19, -45, -8, -8], [18, -45, -8, -7], [18, -47, -9, -9]]
+NE = [[20, -49, -10, -11], [20, -52, -10, -15], [20, -53, -10, -17], [21, -50, -9, -13], [21, -45, -8, -7], [21, -45, -8, -8], [20, -45, -8, -7], [20, -47, -9, -9]]
+N = [[6, -53, 11, -11], [6, -56, 13, -15], [6, -57, 14, -17], [7, -54, 11, -13], [7, -49, 8, -7], [7, -49, 8, -8], [6, -49, 8, -7], [6, -51, 10, -9]]
+
+[shadow]
+sheet = "tetra_rider_air.shadow.png"
+cell = [84, 46]
+point = [2, 1]
+
+[shadow.rows]
+fly = { S = 0, SE = 1, E = 2, NE = 3, N = 4, NW = 5, W = 6, SW = 7 }
+melee = { S = 8, SE = 9, E = 10, NE = 11, N = 12, NW = 13, W = 14, SW = 15 }
+ranged = { S = 16, SE = 17, E = 18, NE = 19, N = 20, NW = 21, W = 22, SW = 23 }
+special = { S = 24, SE = 25, E = 26, NE = 27, N = 28, NW = 29, W = 30, SW = 31 }
+work = { S = 32, SE = 33, E = 34, NE = 35, N = 36, NW = 37, W = 38, SW = 39 }
+death = { S = 40, SE = 41, E = 42, NE = 43, N = 44, NW = 45, W = 46, SW = 47 }

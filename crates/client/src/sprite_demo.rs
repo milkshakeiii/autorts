@@ -575,6 +575,7 @@ impl SpriteDemo {
         spawns.push(("oct_skirmisher", 1, 25, 4));
         spawns.push(("ico_mage", 1, 25, 2));
         spawns.push(("dod_guard", 1, 25, 10));
+        spawns.push(("tetra_rider", 1, 28, 7));
         Self::from_spawns(false, &spawns)
     }
 
@@ -604,8 +605,10 @@ impl SpriteDemo {
         let mut world = World::new(Map::parse(MAP).expect("the sprite demo's map"), kinds);
         for &(name, n, tx, ty) in spawns {
             // A block centred on the tile.
-            let k = world.kind_index(name).expect("a test unit");
-            let step = ((2 * radius_px(sprites.units[k].size) + 6) * SUB) as f32;
+            let sprite = world.kind_index(name).expect("a test unit");
+            let s = &sprites.units[sprite];
+            let k = if s.walks() { sprite } else { air_kind[sprite].expect("an air-only sprite") };
+            let step = ((2 * radius_px(s.size) + 6) * SUB) as f32;
             let side = (n as f32).sqrt().ceil() as usize;
             let rows = n.div_ceil(side);
             for i in 0..n {
@@ -615,7 +618,11 @@ impl SpriteDemo {
                 world.spawn(k, 1, Pos::new(c.x + ox as i32, c.y + oy as i32));
             }
         }
-        let looks = world.units.iter().map(|u| Look::new(0, PACE.strides(&sprites.units[skin[u.kind]]), STAND_AFTER, px(u.pos))).collect();
+        let looks = world.units.iter().map(|u| {
+            let mut look = Look::new(0, PACE.strides(&sprites.units[skin[u.kind]]), STAND_AFTER, px(u.pos));
+            if world.kinds[u.kind].flies() { look.wing = Wing::Up; }
+            look
+        }).collect();
         let timings = sprites
             .units
             .iter()
@@ -1045,7 +1052,7 @@ impl SpriteDemo {
     /// A flier in the air lands where it is, if it could stand there, or flies to the nearest
     /// ground it could stand on and lands there.
     fn land(&mut self, i: usize) {
-        if !self.looks[i].wing.up() || self.looks[i].dead.is_some() {
+        if !self.looks[i].wing.up() || !self.sprite(i).walks() || self.looks[i].dead.is_some() {
             return;
         }
         let id = self.world.units[i].id;
@@ -1230,7 +1237,7 @@ impl SpriteDemo {
                     >= SHOWCASE_WORK_LOOPS * work_frames(s, l.wing.up())[l.facing].len();
                 l.work = (!done).then(|| t.wrapping_add(1));
             }
-            if l.still == 0 {
+            if l.still == 0 && !l.wing.off() {
                 l.phase += moved / l.stride[l.facing];
             } else if l.still >= STAND_AFTER {
                 l.phase = 0.0;
@@ -1524,7 +1531,22 @@ impl SpriteDemo {
                     if let Some(age) = self.looks[i].dead && let Some(keep) = body_fade((BODY_LIES - age) as u64) {
                         self.sprites.draw_side_where(fb, self.frame(i), at, VIEW_H, side, keep);
                     } else {
-                        self.sprites.draw_side(fb, self.frame(i), at.0, at.1, VIEW_H, side);
+                        let f = self.frame(i);
+                        if self.looks[i].work.is_some() && let Some(tool) = self.sprites.work_tools.get(&(f.x, f.y)) {
+                            // The sandbox work command has no job. Aim just ahead of the worker.
+                            let worker = (at.0 + f.ax as i32, at.1 + f.ay as i32);
+                            let sites = [(6,14), (23,10), (30,0), (29,-10), (14,-14), (-29,-10), (-30,0), (-23,10)];
+                            let (dx, dy) = sites[self.looks[i].facing];
+                            let target = (worker.0 + dx, worker.1 + dy);
+                            if let Some(r) = self.sprites.regions.iter().find(|r| r.part == crate::sprites::Part::Team && r.shades.len() >= 3) {
+                                let first = if side == 0 { r.first } else { r.twin };
+                                let end = first + (r.shades.len() - 1) as u8;
+                                tool.draw_link(fb, worker, target, [end - 2, end - 1, end]);
+                            }
+                            let t = &tool.frame;
+                            self.sprites.draw_side(fb, t, target.0 - t.ax as i32, target.1 - t.ay as i32, VIEW_H, side);
+                        }
+                        self.sprites.draw_side(fb, f, at.0, at.1, VIEW_H, side);
                     }
                 }
                 (Drawn::Patch(tx, ty), Some(f)) => {
@@ -1696,6 +1718,7 @@ fn shown_name(sprite: &str) -> &str {
         "oct_skirmisher" => "Octahedron skirmisher",
         "ico_mage" => "Icosahedron mage",
         "dod_guard" => "Dodecahedron guard",
+        "tetra_rider" => "Tetrahedron rider",
         "beetle2" => "2x2 beetle",
         "beetle1" => "1x1 beetle",
         other => other,
@@ -2585,6 +2608,26 @@ mod tests {
             let (tx, ty) = u.pos.tile();
             d.world.map.tile(tx as usize, ty as usize)
         }).collect()
+    }
+
+    #[test]
+    fn sandbox_rider_stays_airborne_and_projects_a_work_tool() {
+        let mut d = SpriteDemo::sandbox();
+        let id = d.ids_of("tetra_rider")[0];
+        let i = d.world.units.iter().position(|u| u.id == id).unwrap();
+        d.selected.push(id);
+        d.fly_selected();
+        d.step();
+        assert_eq!(d.looks[i].wing, Wing::Up);
+        assert!(d.world.kinds[d.world.units[i].kind].flies());
+        d.work_selected();
+        let mut fb = Framebuffer::new();
+        for _ in 0..24 {
+            d.step();
+            let f = d.frame(i);
+            assert!(d.sprites.work_tools.contains_key(&(f.x, f.y)));
+            d.draw(&mut fb, Camera { x: 160, y: 0 });
+        }
     }
 
     #[test]

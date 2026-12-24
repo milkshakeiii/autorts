@@ -1,0 +1,21 @@
+# One team-coloured triangular dart.
+name = "tetra_dart"
+set = "aliens"
+kind = "projectile"
+sheet = "tetra_dart.png"
+mask = "tetra_dart.mask.png"
+cell = [33, 48]
+point = [16, 33]
+flight = "straight"
+speed = 15
+strike_height = 18
+
+[shot]
+row = 0
+frames = 16
+turns = true
+
+[hit]
+row = 1
+frames = 6
+ticks_per_frame = 1

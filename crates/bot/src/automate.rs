@@ -148,6 +148,13 @@ impl Automation {
     }
 
     /// Twice a second: fills the automated buildings' free slots.
+    /// Which of the player's units are out on something (scouting, say): they're left to it.
+    pub(crate) fn on_jobs(&mut self, ids: BTreeSet<u32>) {
+        if let Some(b) = self.builder.as_mut() {
+            b.on_jobs = ids;
+        }
+    }
+
     pub fn act(&mut self, g: &mut Game, intel: &Intel) {
         let tick = g.world.tick;
         let p = self.player;

@@ -231,6 +231,10 @@ impl Tactics {
                 self.parties.cost_a_guard(party, strength);
             }
             self.jobs.who.remove(&id);
+            // (One that died on its way home hurt: the way it was going is done with.)
+            if job == super::raids::HURT_ONES {
+                self.end_walk((job, id));
+            }
         }
     }
 }

@@ -2638,7 +2638,7 @@ mod tests {
         use crate::screens::{Choices, Menu, MenuAction};
         let menu = Menu::new(std::path::Path::new("."), Choices::default());
         let bots: Vec<_> = menu.buttons().into_iter().filter_map(|(a, r, label, chosen)| if let MenuAction::EnemyBot(b) = a { Some((b, r, label, chosen)) } else { None }).collect();
-        assert_eq!(bots.iter().map(|b| b.0).collect::<Vec<_>>(), [NEWEST_BOT, "v3", "v2", "v1", "v0", "ref0"]);
+        assert_eq!(bots.iter().map(|b| b.0).collect::<Vec<_>>(), [NEWEST_BOT, "v4", "v3", "v2", "v1", "v0", "ref0"]);
         assert_eq!(bots.iter().filter(|b| b.3).map(|b| b.0).collect::<Vec<_>>(), [NEWEST_BOT], "the newest is chosen");
         for (i, (bot, (x, _, w, _), label, _)) in bots.iter().enumerate() {
             assert!(autorts_bot::BOTS.contains(bot), "no bot called {bot}");

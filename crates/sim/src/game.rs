@@ -85,6 +85,10 @@ fn nearest_middle(buildings: &[(Pos, (i32, i32, i32, i32))], c: Pos) -> Option<(
     buildings.iter().map(|&(p, r)| (p.dist(c), dist_to_rect(c, r))).min()
 }
 
+/// How many ticks a worker with a load presses on for the wall of the hall, when it's all but
+/// there and others keep it off.
+const KEPT_OFF: u32 = TICKS_PER_SECOND;
+
 /// How far past reach a gathering worker can be pushed before it walks back.
 const PUSHED: i64 = 8 * SUB as i64;
 
@@ -315,8 +319,8 @@ pub enum GatherPhase {
     ToNode { waited: u32 },
     /// Gathering a load at a one-per-node node, or inside its building.
     Working { ticks_left: u32 },
-    /// Taking a load back.
-    ToDropoff { carrying_milli: u64 },
+    /// Taking a load back, and for how many ticks it's been as good as there and kept off.
+    ToDropoff { carrying_milli: u64, held: u32 },
     /// Gathering straight into the bank.
     Harvesting,
 }
@@ -1803,9 +1807,10 @@ impl Game {
         }
         match phase {
             GatherPhase::ToNode { waited } => {
-                if !at_node(0) {
-                    // (One with a place of its own there walks until it's there: it
-                    // can walk to it, and nothing of its side's can keep it out.)
+                // (One with a place of its own there walks until it's there: it can walk to it,
+                // and no worker of its side's keeps it out. Fighters standing round it can, and
+                // then it gathers from where it's got to, and goes on walking.)
+                if !at_node(if spot.is_some() && waited > 10 * TICKS_PER_SECOND { PUSHED } else { 0 }) {
                     if spot.is_none() && waited > 10 * TICKS_PER_SECOND {
                         // Can't get there: pick again.
                         self.nodes[node].assigned = self.nodes[node].assigned.saturating_sub(1);
@@ -1876,17 +1881,21 @@ impl Game {
                     let u = self.world.unit_mut(id).unwrap();
                     u.hidden = false;
                 }
-                set(self, GatherPhase::ToDropoff { carrying_milli: take });
+                set(self, GatherPhase::ToDropoff { carrying_milli: take, held: 0 });
             }
-            GatherPhase::ToDropoff { carrying_milli } => {
+            GatherPhase::ToDropoff { carrying_milli, held } => {
                 let Some(drop) = self.nearest_dropoff(owner, pos, self.nodes[node].resource) else {
-                    set(self, GatherPhase::ToDropoff { carrying_milli });
+                    set(self, GatherPhase::ToDropoff { carrying_milli, held: 0 });
                     return;
                 };
                 let b = self.building(drop).unwrap();
                 let k = &self.building_kinds[b.kind];
                 let brect = (b.x * TILE, b.y * TILE, k.w * TILE, k.h * TILE);
-                if !self.touches(id, brect, 0) {
+                // (Its side's fighters, standing against the wall, can keep it a pixel or two short
+                // for as long as they stand there. Then it unloads from where it's got to.)
+                let kept_off = dist_to_rect(pos, brect) <= reach(self.world.kinds[ukind].radius as i64);
+                if !self.touches(id, brect, 0) && !(kept_off && held >= KEPT_OFF) {
+                    set(self, GatherPhase::ToDropoff { carrying_milli, held: if kept_off { held + 1 } else { 0 } });
                     if !self.world.unit(id).unwrap().is_moving() {
                         self.walk_up_to(id, brect);
                     }
@@ -2507,6 +2516,38 @@ mod tests {
                 }
             }
             assert!(worked > 100 && unloaded > 10, "{name}: {worked} and {unloaded}");
+        }
+    }
+
+    /// A side's own fighters crowded round its hall and its patches don't stop its workers for
+    /// good: each brings its load in, or gathers, from where it's got to.
+    #[test]
+    fn fighters_standing_about_dont_stop_the_workers() {
+        for (faction, fighter) in [(0, "marine"), (1, "zergling")] {
+            for dir in 0..8 {
+                let mut g = Game::on_demo_map(&[faction, faction]);
+                let hall = g.buildings.iter().find(|b| b.owner == 1).unwrap();
+                let centre = g.building_center(hall);
+                let middle = |n: &Node| Pos::new((2 * n.rect.0 + n.rect.2) * TILE / 2, (2 * n.rect.1 + n.rect.3) * TILE / 2);
+                let patch = g.nodes.iter().filter(|n| n.resource == Resource::Matter).map(middle).min_by_key(|p| p.dist(centre)).unwrap();
+                let kind = g.unit_kind_index(faction, fighter).unwrap();
+                for at in [centre, patch] {
+                    let (dx, dy) = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)][dir];
+                    let from = Pos::new(at.x + dx * 6 * TILE, at.y + dy * 6 * TILE);
+                    let ids: Vec<u32> = (0..30).map(|i| g.spawn_unit(1, kind, Pos::new(from.x + (i % 6 - 3) * TILE / 2, from.y + (i / 6 - 2) * TILE / 2))).collect();
+                    g.world.order_move(&ids, at);
+                }
+                let mut stuck: BTreeMap<u32, u32> = BTreeMap::new();
+                for _ in 0..60 * TICKS_PER_SECOND {
+                    g.step();
+                    for (id, t) in &g.tasks {
+                        let waits = matches!(t, Task::Gather { phase: GatherPhase::ToDropoff { held, .. }, .. } if *held > 0) || matches!(t, Task::Gather { phase: GatherPhase::ToNode { waited }, .. } if *waited > 15 * TICKS_PER_SECOND);
+                        let n = stuck.entry(*id).or_default();
+                        *n = if waits { *n + 1 } else { 0 };
+                        assert!(*n <= 2 * TICKS_PER_SECOND, "{fighter}s from {dir}: worker {id} is kept from {t:?}");
+                    }
+                }
+            }
         }
     }
 

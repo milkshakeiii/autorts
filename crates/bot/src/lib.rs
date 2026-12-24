@@ -308,6 +308,11 @@ impl Bot {
                     }
                 }
             }
+            if b.level >= 5
+                && let Some(t) = &self.tactics
+            {
+                b.on_jobs = t.on_a_job();
+            }
             trace::say(|| format!("player {}'s builder: {}", b.player, b.says(g)));
             b.act(g, &self.intel);
         }
@@ -318,6 +323,9 @@ impl Bot {
         }
         if let Some(a) = self.automation.as_mut() {
             trace::say(|| format!("player {}'s automated buildings: {}", self.player, a.says(g)));
+            if let Some(t) = &self.tactics {
+                a.on_jobs(t.on_a_job());
+            }
             a.act(g, &self.intel);
         }
         if let Some(t) = self.tactics.as_mut() {

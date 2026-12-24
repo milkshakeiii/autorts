@@ -512,24 +512,26 @@ fn replays_read_back_what_they_wrote() {
 /// the thirteen changed, as they had on that change's own branch. The bots'
 /// decisions use the same code. And again 2026-12-23, when workers began to go right
 /// up to what they gather from and bring it to (`game::TOUCH`), and big units that
-/// fight hand to hand right up to a building (`Game::reach_to`).)
+/// fight hand to hand right up to a building (`Game::reach_to`). And again 2026-12-24, when
+/// workers kept off a hall or a patch by their own side's fighters began to unload and gather
+/// from where they'd got to: six of the thirteen changed, and with that switched off, none.)
 #[test]
 fn the_older_bots_play_as_they_always_did() {
     for (line, state) in [
         ("factions=terran,zerg bots=v0,ref0 seed=1 minutes=12", 0x9a3cb2944fb1b628u64),
-        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xc99b0777e6ffc717),
+        ("factions=zerg,zerg bots=ref0,v0 seed=3 minutes=12", 0xc99b0777e6ffc752),
         ("factions=zerg,terran bots=tactics,v0 seed=6 minutes=12", 0x1e5a7bc33161d58f),
         // (And bot v1 and its tactical layer, from before bot v2.)
-        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0x088d31e6523bd79b),
-        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0xd6377b424d9179d7),
+        ("factions=terran,zerg bots=v1,v0 seed=11 minutes=12", 0xa9e90004d30a4e8c),
+        ("factions=zerg,terran bots=v1,v1 seed=12 minutes=12", 0x24f0380ac7322d01),
         ("factions=terran,zerg bots=tactics1,v1 seed=15 minutes=12", 0x55ba86d430244a04),
         // (And bot v2 and its tactical layer, from before bot v3.)
-        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x679a239ccc8f7a70),
+        ("factions=zerg,terran bots=v2,v2 seed=22 minutes=12", 0x8444830110eab8db),
         ("factions=terran,zerg bots=tactics2,v2 seed=25 minutes=12", 0x12ea95d076c32c33),
         ("factions=zerg,zerg bots=v2,rush seed=26 minutes=12", 0xf9a0cc287e29612a),
         // (And bot v3 and its tactical layer, from before bot v4.)
-        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0x1e6f858227363093),
-        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0x044df40b007aed9b),
+        ("factions=terran,zerg bots=v3,v2 seed=31 minutes=12", 0x480205a637514256),
+        ("factions=zerg,terran bots=v3,v3 seed=32 minutes=12", 0x07a0b21c7db8a459),
         ("factions=terran,zerg bots=tactics3,v3 seed=35 minutes=12", 0x24dbc071ae2e12a0),
         ("factions=zerg,zerg bots=v3,rush seed=36 minutes=12", 0x7604e37fefaefdd4),
     ] {
@@ -1693,6 +1695,52 @@ fn level_5_mends_between_blows() {
     let new = fought(&base, &[("healer", 3), ("plain", 6)], &[("plain", 12)], [5, 4], 8, 90);
     eprintln!("healers: {old:?} -> {new:?}");
     assert!(new[0] as i32 - new[1] as i32 > old[0] as i32 - old[1] as i32 + 50, "{old:?} {new:?}");
+}
+
+/// Bot v5: a blow that costs its own health is struck at the enemy's units and not at a
+/// building with nobody by it. (Bot v4 goes on till there's next to nothing left of it.)
+#[test]
+fn level_5_doesnt_bleed_on_buildings() {
+    use autorts_sim::combat::Target;
+    use autorts_sim::data::{Ability, Unit};
+    use autorts_sim::fights::{FieldLike, place};
+    let bleeds = |u: &mut Unit| {
+        u.health = 60.0;
+        u.attacks[0].damage = 10.0;
+        u.abilities.push(Ability::EnhancedAttack { name: "Edge".into(), mana_cost: 0.0, health_cost: 6.0, damage_percent: 60.0, effects: Vec::new(), research: None });
+    };
+    let base = lab_game(&[("bleeds", &bleeds), ("plain", &|_: &mut Unit| ())]);
+    let left = |level: u8, foes: u32| {
+        let mut g = FieldLike::of(&base).make(48, 24);
+        let hall = g.building_kind_index(g.player(2).faction, "base").unwrap();
+        let id = g.add_building(hall, 2, 20, 10, true);
+        let at = g.building_center(g.building(id).unwrap());
+        let me = place(&mut g, 1, "bleeds", 1, (21, 15))[0];
+        if foes > 0 {
+            place(&mut g, 2, "plain", foes, (24, 15));
+        }
+        g.order_attack(&[me], Target::Building(id));
+        g.see_now();
+        let mut intel = crate::intel::Intel::new(&g, 1);
+        let mut t = crate::tactics::Tactics::new(&g, &intel, 1);
+        t.set_level(level);
+        t.sim = false;
+        let mut paid = false;
+        for tick in 0..8 * 24 {
+            if tick % 6 == 0 {
+                t.skirmish_phase = Some(0);
+                t.skirmish(&mut g, &mut intel, at);
+            }
+            g.step();
+            paid |= g.fighter(me).is_some_and(|f| f.switched_off == 0);
+        }
+        (g.fighter(me).map_or(0, |f| f.hp), g.max_hp(g.world.kind_index("bleeds").unwrap()), paid)
+    };
+    let (hp, full, _) = left(4, 0);
+    assert!(hp < full / 2, "bot v4: {hp} of {full}");
+    let (hp, full, _) = left(5, 0);
+    assert_eq!(hp, full, "bot v5");
+    assert!(left(5, 1).2, "with an enemy by it, it's on");
 }
 
 /// Bot v5 (2026-12-22): one whose shots burst shoots into the thick of the enemy.

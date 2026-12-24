@@ -3238,6 +3238,11 @@ impl Tactics {
         if self.own5() { matches!(self.jobs.of(id), Some(Job::Scout | Job::Watch)) } else { self.scouts.contains_key(&id) }
     }
 
+    /// The units that are out on something of their own: scouting, a raid, guarding.
+    pub(crate) fn on_a_job(&self) -> BTreeSet<u32> {
+        self.jobs.those(|_| true).into_iter().collect()
+    }
+
     /// How many units are out scouting.
     pub fn scout_count(&self) -> usize {
         self.scouts.len()
@@ -3671,6 +3676,11 @@ impl Tactics {
             // (`reach`). (Not a raider: a raid's after workers, and goes home when it can't get
             // at any.)
             let turns = self.level >= 5 && self.focus && info.mobile && !info.worker && raider.is_none();
+            // Attacks that cost something: on while they're worth it. (Before what's near is
+            // looked at: with nobody near, only buildings to strike, they never are.)
+            if self.level >= 5 {
+                self.pays(g, intel, m, &near, &mine, &left, max_hp);
+            }
             let close = near.within(m.pos, reach + 4 * T);
             if close.is_empty() {
                 if turns {
@@ -3680,10 +3690,7 @@ impl Tactics {
             }
             let nearest = close.iter().map(|&i| intel.seen[i].pos.dist(m.pos) - m.radius).min().unwrap_or(i64::MAX);
 
-            // Attacks that cost something: on while they're worth it.
-            if self.level >= 5 {
-                self.pays(g, intel, m, &near, &mine, &left, max_hp);
-            } else {
+            if self.level < 5 {
                 self.spend(g, m, max_hp);
             }
 

@@ -259,3 +259,17 @@ fn a_persons_side_plays_the_same_from_both_ends() {
         }
     });
 }
+
+/// The buildings handed over know which units are out scouting (and leave them to it).
+#[test]
+fn whats_handed_over_knows_who_scouts() {
+    let (mut g, mut bots) = Setup::new([0, 1], ["tactics5", "idle"], 1, 5).start().unwrap();
+    let hall = g.buildings.iter().find(|b| b.owner == 1).unwrap().id;
+    let worker = g.world.units.iter().find(|u| u.owner == 1).unwrap().id;
+    bots[0].automate(&g, &[hall], true);
+    let [me, _] = &mut bots;
+    assert_eq!(me.tactics.as_mut().unwrap().make_scout(&mut g, &me.intel, worker), Ok(()));
+    crate::matches::step(&mut g, &mut bots);
+    let known = &bots[0].automation.as_ref().unwrap().builder.as_ref().unwrap().on_jobs;
+    assert_eq!(known.iter().copied().collect::<Vec<_>>(), [worker]);
+}

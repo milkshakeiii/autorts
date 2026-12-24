@@ -784,6 +784,7 @@ impl Builder {
                     u.owner == p
                         && u.kind == from
                         && !u.hidden
+                        && !self.on_jobs.contains(&u.id)
                         && g.fighter(u.id).is_some_and(|f| f.morph.is_none())
                         && g.buildings.iter().any(|b| b.owner == p && near(g.building_center(b), u.pos))
                         && !intel.seen.iter().any(|s| near(s.pos, u.pos))
@@ -1446,6 +1447,30 @@ mod tests {
             .find(|(x, y)| g.can_place(1, k, *x, *y))
             .unwrap();
         g.add_building(k, 1, x, y, complete)
+    }
+
+    /// A unit that's out on something, scouting by hand for one, isn't stopped to be changed
+    /// into something else: another of its kind at home is.
+    #[test]
+    fn a_scout_isnt_changed_into_something_else() {
+        let (mut g, mut bots) = drafted("changers", 1, ["v5", "idle"], 5);
+        let faction = g.player(1).faction;
+        let den = ["den", "lair", "sanctum"].map(|id| put_up(&mut g, id, true))[0];
+        (g.players[0].matter_milli, g.players[0].energy_milli) = (3_000_000, 3_000_000);
+        g.players[0].supply_cap2 = 200;
+        let into = (0..g.units.len()).find(|&u| g.units[u].faction == faction && crate::planner::made_from(&g, u).is_some()).unwrap();
+        let from = crate::planner::made_from(&g, into).unwrap();
+        let at = g.building_center(g.building(den).unwrap());
+        let ids: Vec<u32> = (0..4).map(|n| g.spawn_unit(1, from, Pos::new(at.x, at.y + (3 + n) * TILE))).collect();
+        let (b, intel) = (bots[0].builder.as_mut().unwrap(), &bots[0].intel);
+        (b.plan.army, b.plan.changes) = (vec![(from, 20)], vec![(from, into, 20)]);
+        let changing = |g: &Game| -> Vec<u32> { ids.iter().copied().filter(|&id| g.fighter(id).unwrap().morph.is_some()).collect() };
+        b.on_jobs = ids.iter().copied().collect();
+        b.change_units(&mut g, intel);
+        assert!(changing(&g).is_empty(), "they're all out");
+        b.on_jobs = ids[..2].iter().copied().collect();
+        b.change_units(&mut g, intel);
+        assert!(!changing(&g).is_empty() && changing(&g).iter().all(|id| !ids[..2].contains(id)), "one at home: {:?} of {ids:?}", changing(&g));
     }
 
     /// A team that starts with more workers than it has supply for, and gets its supply from a

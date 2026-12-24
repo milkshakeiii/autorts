@@ -469,6 +469,12 @@ impl World {
                 self.units[i].order = Some(Order { target, flow: None, group, arrive });
                 continue;
             }
+            // (One that can't move has nowhere open to it, and finding that out is a look over
+            // the whole map. One that's dug in and told to attack what it can't hit asks every
+            // tick: 18 of them in a tried fight took half a second and more.)
+            if kind.mask == 0 {
+                continue;
+            }
             let Some(goal) = *goals[layer_i].get_or_insert_with(|| self.layers[layer_i].open_near(target, &from)) else { continue };
             // (The place itself, where it's in the tile made for or on its edge.)
             let within = |v: i32, tile: i32| v >= tile * TILE && v <= (tile + 1) * TILE;

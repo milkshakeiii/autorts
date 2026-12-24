@@ -136,12 +136,12 @@ impl Tactics {
             return self.remake.iter().map(|&k| worth(g, k) as u64).sum();
         }
         let me = self.me;
-        let have = |b: usize| g.buildings.iter().any(|x| x.owner == me && x.complete && x.kind == b);
+        let have = |b: usize| g.buildings.iter().any(|x| x.owner == me && x.complete && g.building_kinds[x.kind].counts_as.contains(&b));
         let most = |b: usize| {
             let kinds = g.building_kinds[b].trains.iter().filter(|&&k| self.kinds[k].fighter && g.units[k].requires.iter().all(|&r| have(r)));
             kinds.map(|&k| worth(g, k) as u64 * (45 * TICKS_PER_SECOND as u64 / (g.units[k].build_ticks as u64).max(1)).max(1)).max().unwrap_or(0)
         };
-        let places: u64 = g.buildings.iter().filter(|b| b.owner == me && b.complete).map(|b| most(b.kind)).sum();
+        let places: u64 = g.buildings.iter().filter(|b| b.owner == me && b.complete).map(|b| most(b.kind) * g.building_kinds[b.kind].slots as u64).sum();
         places.min(g.player(me).matter() + g.player(me).energy())
     }
 
@@ -579,6 +579,24 @@ mod tests {
             t.remake.clear();
             assert!(!goes(t, 100, true), "with nothing to make it again from, it doesn't");
         }
+    }
+
+    /// A person's side reckons what it would have again by all the places in a building, and
+    /// with what an upgraded one still stands for.
+    #[test]
+    fn a_building_with_three_places_makes_three_at_once() {
+        let (mut g, mut bots, _) = begun("two-fronts", [1, 1]);
+        g.players[0].matter_milli = 100_000_000;
+        let pool = g.building_kind_index(1, "spawning_pool").unwrap();
+        let (x, y) = off(bots[0].intel.home, bots[0].intel.enemy_home, 8, 0).tile();
+        g.add_building(pool, 1, x, y, true);
+        let t = bots[0].tactics.as_mut().unwrap();
+        t.advises = false;
+        let one = t.made_again(&g);
+        let hall = g.buildings.iter().find(|b| b.owner == 1 && g.building_kinds[b.kind].slots == 3).unwrap().kind;
+        let zergling = kind(&g, "zergling");
+        let each = worth(&g, zergling) as u64 * (45 * TICKS_PER_SECOND as u64 / g.units[zergling].build_ticks as u64);
+        assert!(one >= 3 * each, "{one} of {each} each, from a {}", g.building_kinds[hall].id);
     }
 
     /// An army that knows of a few of the enemy's, and hasn't seen its base lately, isn't kept at

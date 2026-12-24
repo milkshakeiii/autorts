@@ -466,6 +466,8 @@ impl Tactics {
             enough &= !on.is_empty();
             if !enough {
                 self.take_off(&on);
+                // (Taken out of an army that's attacking and let go again at once, some of them.)
+                gone.extend(&on);
             }
             let moved = p.place.dist(p.sent_to) > 3 * T || !p.guarded;
             let q = &mut self.parties.all[i];
@@ -603,6 +605,29 @@ mod tests {
         assert_eq!(answered(&bots), Some(one), "a second out of sight");
         hide(&mut g, &mut bots, LAPSES + 1);
         assert!(answered(&bots).is_some_and(|no| no != one), "and gone after {LAPSES}: {:?}", bots[0].tactics.as_ref().unwrap().parties);
+    }
+
+    /// The few of an attacking army that can hit what's at home, if they're too few to beat it,
+    /// aren't sent, and are in the army still.
+    #[test]
+    fn too_few_to_guard_stay_in_the_army() {
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (vulture, marine, wraith) = (kind(&g, "vulture"), kind(&g, "marine"), kind(&g, "wraith"));
+        let home = bots[0].intel.home;
+        let at = |i: i32| Pos::new(home.x + (i % 6 - 3) * TILE, home.y + (6 + i / 6) * TILE);
+        let mut ids: Vec<u32> = (0..20).map(|i| g.spawn_unit(1, vulture, at(i))).collect();
+        ids.extend((20..22).map(|i| g.spawn_unit(1, marine, at(i))));
+        g.spawn_unit(2, wraith, Pos::new(home.x, home.y - 6 * TILE));
+        each_looks(&mut g, &mut bots);
+        let tick = g.world.tick;
+        let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
+        (t.mode, t.army) = (Mode::Attack, ids.iter().copied().collect());
+        t.tidy_jobs(&g);
+        t.sort_parties(&g, intel, tick);
+        assert_eq!(t.parties.all.len(), 1, "{:?}", t.parties.all);
+        t.send_guards(&mut g, intel, tick);
+        assert!(t.jobs.those(|j| matches!(j, Job::Guard(_))).is_empty(), "two Marines are too few");
+        assert_eq!(t.army.len(), 22, "and they're in the army still");
     }
 
     /// One enemy at a base is seen to by the nearest of the army that can hit it, rather more

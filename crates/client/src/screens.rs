@@ -140,10 +140,10 @@ impl Menu {
             out.push((MenuAction::EnemyFaction(*f), (BTN_X + i as i32 * 96, 190, 88, 20), name.to_string(), c.enemy_faction == *f));
         }
         // The newest bot first.
-        for (i, bot) in [NEWEST_BOT, "v3", "v2", "v1", "v0", "ref0"].into_iter().enumerate() {
+        for (i, bot) in [NEWEST_BOT, "v4", "v3", "v2", "v1", "v0", "ref0"].into_iter().enumerate() {
             let label = if bot == "ref0" { "REFERENCE BOT 0 (EASIEST)".to_string() } else { bot_title(bot) };
-            let w = if bot == "ref0" { 192 } else { 56 };
-            out.push((MenuAction::EnemyBot(bot), (BTN_X + i as i32 * 62, 220, w, 20), label, c.enemy_bot == bot));
+            let w = if bot == "ref0" { 180 } else { 50 };
+            out.push((MenuAction::EnemyBot(bot), (BTN_X + i as i32 * 56, 220, w, 20), label, c.enemy_bot == bot));
         }
         // The maps: any of them, then each by name, every button as wide as its
         // name needs.

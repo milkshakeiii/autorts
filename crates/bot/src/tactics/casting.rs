@@ -518,7 +518,13 @@ impl<'a> Scene<'a> {
                     let saves = of_time(k.dps, ticks.min(self.lasts), k.dense) * raises.defenses.iter().sum::<i64>() / 6000 + of_health(raises.regen * ticks, k.dense) / 2;
                     hits + saves
                 };
-                let all = |c: Pos| self.friends.iter().filter(|o| o.pos.dist(c) - o.radius <= *radius).map(|o| value(o)).sum::<i64>();
+                // (What each is worth raising is worked out once, as for the clouds above: a
+                // hundred in a fight with twenty that cast took a fifth of a second.)
+                let mut worths: Vec<Option<i64>> = vec![None; self.friends.len()];
+                let mut all = |c: Pos| -> i64 {
+                    let near = self.friends.iter().enumerate().filter(|(_, o)| o.pos.dist(c) - o.radius <= *radius);
+                    near.map(|(i, o)| *worths[i].get_or_insert_with(|| value(o))).sum()
+                };
                 let reach = || self.friends.iter().filter(|o| self.to_friend(o) <= range + walk);
                 match on {
                     BuffOn::Myself => Some(on_self(value(m))),

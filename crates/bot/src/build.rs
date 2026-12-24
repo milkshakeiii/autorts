@@ -179,6 +179,9 @@ pub struct Builder {
     /// The buildings it makes things in, where it runs only the ones a person has handed over
     /// (`v4::handed`). A bot runs all of its own.
     only: Option<BTreeSet<u32>>,
+    /// Units the tactical layer has out on something, scouting for one: they aren't stopped to
+    /// be changed into something else.
+    pub(crate) on_jobs: BTreeSet<u32>,
 }
 
 /// Two flow fields: every tile's distance on foot from home, and from the
@@ -579,7 +582,7 @@ impl Builder {
             wanted[b.kind] = (wanted[b.kind].0 + 1, Site::Expansion);
         }
         let composer = plan.adapt.then(|| crate::planner::Composer::new(g, player));
-        Builder { player, turn: player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, alt: false, asked: None, enemy_was: BTreeMap::new(), towers_wanted: false, pressed: false, reserve: Cost::default(), v4: v4::V4::default(), walks: None, ways: None, only: None }
+        Builder { player, turn: player, plan, next_step: 0, todo: VecDeque::new(), wanted, reacted: false, composer, energy_glut: false, rng: Rng::new(seed), level: 0, alt: false, asked: None, enemy_was: BTreeMap::new(), towers_wanted: false, pressed: false, reserve: Cost::default(), v4: v4::V4::default(), walks: None, ways: None, only: None, on_jobs: BTreeSet::new() }
     }
 
     /// What it's going by this tick, without the places, for `trace`.

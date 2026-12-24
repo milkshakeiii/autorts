@@ -679,7 +679,8 @@ impl SpriteSet {
         let mut n = if samples_only { self.skin_weights } else { [0; 256] };
         let include = |u: &UnitSprites| !samples_only || !u.reuse_palette;
         let pictures = self.units.iter().filter(|u| include(u)).flat_map(UnitSprites::frames)
-            .chain(self.props.iter().map(|(_, f)| f))
+            // Terrain reuses the palette, so changing the number of stages mustn't retint units.
+            .chain(self.props.iter().filter(|_| !samples_only).map(|(_, f)| f))
             .chain(self.icons.iter().filter(|(name, _, _)| {
                 self.units.iter().find(|u| u.name == *name).is_none_or(include)
             }).map(|(_, _, f)| f));
@@ -950,6 +951,23 @@ mod tests {
             });
             assert!(touches, "{} misses the strike point ({x}, {y}) in its first hit frame", u.name);
         }
+    }
+
+    #[test]
+    fn matter_uses_neutral_colours_without_changing_skin_weights() {
+        let mut set = SpriteSet::test_units();
+        let weights = set.palette_counts();
+        for (_, f) in &set.props {
+            for y in 0..f.h {
+                for x in 0..f.w {
+                    let i = set.pixel(f, x, y);
+                    assert!(!set.regions.iter().filter(|r| r.part == Part::Team).any(|r|
+                        (r.first..r.first + r.shades.len() as u8).contains(&i)));
+                }
+            }
+        }
+        set.props.clear();
+        assert_eq!(set.palette_counts(), weights);
     }
 
     #[test]

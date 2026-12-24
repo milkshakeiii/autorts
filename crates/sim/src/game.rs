@@ -324,6 +324,8 @@ pub struct Game {
     /// Kept in id order.
     pub buildings: Vec<Building>,
     pub nodes: Vec<Node>,
+    /// Starting amount per matter tile, retained for the renderer even when joining mid-game.
+    pub matter_per_patch_milli: u64,
     /// Workers' tasks and jobs, by unit id.
     pub tasks: BTreeMap<u32, Task>,
     pub jobs: BTreeMap<u32, Resource>,
@@ -545,6 +547,7 @@ impl Game {
             players: Vec::new(),
             buildings: Vec::new(),
             nodes,
+            matter_per_patch_milli: u64::from(res.matter_per_patch) * MILLI,
             tasks: BTreeMap::new(),
             jobs: BTreeMap::new(),
             spots: BTreeMap::new(),

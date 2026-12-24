@@ -328,9 +328,9 @@ pub struct MatchArt {
     palette: Palette,
     /// The map's art, if it has any (`map_art`): the look chosen when the match began.
     ground: Option<Arc<MapArt>>,
-    /// The colourings a matter patch is drawn in over the map's art: as drawn, and run dry.
-    patch: [usize; 2],
-    patch_contacts: OnceLock<[(i32, i32); 8]>,
+    /// The shared neutral colouring and the contact points of each mineable stage.
+    patch: usize,
+    patch_contacts: [OnceLock<[(i32, i32); 8]>; 3],
     /// By world unit kind.
     kinds: Vec<KindArt>,
     targets: targets::Targets,
@@ -349,6 +349,16 @@ pub struct MatchArt {
     lost: BTreeMap<u8, u32>,
     /// The game's tick at the last update.
     tick: u64,
+}
+
+const PATCHES: [&str; 4] = ["patch", "patch_two", "patch_one", "patch_dry"];
+
+/// Change at exactly one and two thirds used. Compare in the simulation's milli-units.
+fn patch_stage(initial: u64, left: u64) -> usize {
+    if left == 0 { 3 }
+    else if left <= initial / 3 { 2 }
+    else if left <= initial * 2 / 3 { 1 }
+    else { 0 }
 }
 
 fn px(p: Pos) -> (f32, f32) {
@@ -725,25 +735,18 @@ impl MatchArt {
         if let Some(a) = &ground {
             a.set_palette(&mut pal);
         }
-        // A matter patch as drawn, and one run dry: every shade greyed and dimmed.
-        let drawn = *made.entry((None, None, 0)).or_insert_with(|| {
+        // Matter and its exposed host rock use the same neutral palette.
+        let patch = *made.entry((None, None, 0)).or_insert_with(|| {
             tables.push(colouring(set, c, 0, None, None));
             tables.len() - 1
         });
-        let dry = std::array::from_fn(|i| {
-            let [r, g, b] = c.atlas[i];
-            let grey = 0.3 * r as f32 + 0.59 * g as f32 + 0.11 * b as f32;
-            if i < FIRST_INDEX { i as Index } else { c.nearest([r, g, b].map(|v| (0.62 * (0.25 * v as f32 + 0.75 * grey)).round() as u8)) }
-        });
-        tables.push(dry);
-        let patch = [drawn, tables.len() - 1];
         let mut art = MatchArt {
             set,
             shadows: shadows::Shadows::on(ground.is_some()),
             palette: pal,
             ground,
             patch,
-            patch_contacts: OnceLock::new(),
+            patch_contacts: std::array::from_fn(|_| OnceLock::new()),
             kinds,
             buildings: buildings::Buildings::new(g),
             targets: targets::Targets::default(),
@@ -782,19 +785,19 @@ impl MatchArt {
         self.ground.as_deref()
     }
 
-    /// Over the map's art, the matter patches: each an outcrop standing on its tile's bottom
-    /// edge, a dry one greyed, over the shadows they cast as the units do. (Without art
-    /// they're the map's flat tiles.)
+    /// One picture per remaining third. An empty patch leaves only its rock.
     pub fn draw_patches(&self, fb: &mut Framebuffer, g: &Game, cam: Camera) {
-        let (Some(_), Some(f)) = (&self.ground, self.set.prop("patch")) else { return };
-        let tiles = || g.nodes.iter().filter(|n| n.resource == Resource::Matter).flat_map(|n| {
-            let (x, y, w, h) = n.rect;
-            (y..y + h).flat_map(move |ty| (x..x + w).map(move |tx| (tx, ty, n.remaining_milli == 0)))
+        if self.ground.is_none() { return; }
+        let frames = PATCHES.map(|id| self.set.prop(id).expect("matter sprite"));
+        let patches = || g.nodes.iter().filter(|n| n.resource == Resource::Matter).map(|n| {
+            let f = frames[patch_stage(g.matter_per_patch_milli, n.remaining_milli)];
+            (f, n.rect.0, n.rect.1)
         });
-        self.shadows.draw_standing(fb, self.set, &g.world.map, cam, f, tiles().map(|(tx, ty, _)| crate::view::patch_foot(tx, ty)));
-        for (tx, ty, dry) in tiles() {
-            let (left, top) = crate::view::patch_at(f, tx, ty);
-            self.blit(fb, f, left - cam.x, top - cam.y, self.patch[dry as usize]);
+        self.shadows.draw_standing_frames(fb, self.set, &g.world.map, cam,
+            patches().map(|(f, x, y)| (f, crate::view::patch_foot(x, y))));
+        for (f, x, y) in patches() {
+            let (left, top) = crate::view::patch_at(f, x, y);
+            self.blit(fb, f, left - cam.x, top - cam.y, self.patch);
         }
     }
 

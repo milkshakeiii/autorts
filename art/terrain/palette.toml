@@ -1,0 +1,34 @@
+# RGB counts from the original matter patch, which contributed to the beetle palette.
+# Freeze its weights so changes to the terrain sheet leave the unit colours alone.
+
+[fixed]
+"160e21" = 8
+"170d25" = 15
+"191028" = 21
+"1a0e26" = 14
+"1a1029" = 23
+"1d112b" = 19
+"1d122d" = 25
+"1e112d" = 14
+"412b4f" = 9
+"544849" = 5
+"554849" = 23
+"554949" = 34
+"59347e" = 7
+"5d3683" = 31
+"634c65" = 2
+"815b97" = 15
+"857872" = 27
+"8c62a9" = 40
+"be95c1" = 6
+"c092c1" = 16
+"c095c2" = 42
+"c191c1" = 25
+"c195c3" = 27
+"c198c5" = 35
+"e5cae3" = 14
+"e9d5e1" = 34
+"ebd9e3" = 4
+
+[team]
+"5a3581" = 19

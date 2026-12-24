@@ -386,6 +386,20 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 - [Building sprites and reference demos](../art/buildings.md) cover the 25 designs, per-building selection, masks and animation timing.
 - **Cells** (*Claude's measure*), from 47×40 px (the 1x1 on the ground) to 159×155 (the 2x2 in the air, whose landing reaches from its flying height down to the ground). The eight sheets come to about 3 MB.
 
+## Matter crystals
+
+[The matter sheet](../art/terrain/matter.png) holds four 32×32 cells from left to right.
+The first is full. The second appears when a third has been gathered and the third when
+two thirds have been gathered. Only the rock remains at zero. All four stand at the
+middle of the tile's bottom edge. The game uses the starting stock in the map's resource
+file and compares in milli-units, including for maps whose stock is indivisible by three.
+
+Use the HUD's matter colours `#5AC8E6` and `#287896` on the mineable facets. These stay
+cyan for both players. A projected work tool aims at one of these pixels on the facing
+side of the current stage. All stages reuse the existing palette. The reference counts in
+[terrain/palette.toml](../art/terrain/palette.toml) keep the colours of previously drawn
+units stable when changing the crystals. [Compare the four stages on each tileset](../art-tests/nano-banana-sprites/previews/matter-stages.png).
+
 ## From sheets to the game
 
 - **The pack step** turns every set's sheets into what the game loads:

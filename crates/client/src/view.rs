@@ -347,8 +347,8 @@ fn bar(fb: &mut Framebuffer, x: i32, y: i32, w: i32, done: u64, total: u64, c: I
     fb.fill_rect(x + 1, y + 1, fill, 2, c);
 }
 
-/// Keep the construction checkerboard and the labelled fallback. Progress and
-/// queue indicators are shared by the sprite and circle views.
+/// The sprite view paints the site and its reveal. The circle view keeps the
+/// labelled checkerboard. Both share the progress and queue indicators.
 fn draw_buildings(
     fb: &mut Framebuffer, game: &Game, cam: Camera, sprites: Option<&crate::unit_art::buildings::Buildings>,
 ) {

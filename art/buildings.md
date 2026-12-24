@@ -6,7 +6,7 @@ change its two materials. Cycle back to **As drawn** to restore the original col
 Team bands follow the team's color automatically.
 
 Buildings with attacks choose among four towers. Adding the first attack or removing the last
-resets the sprite to **Auto**. Other buildings can use any of the remaining 21 designs, regardless
+resets the sprite to **Auto**. Other buildings can use any of the remaining 27 designs, regardless
 of which units they train. The size below is the space the artist allowed for the base. The designer's
 width and height still govern placement, selection and collision. A larger picture can overhang a
 small footprint. The client never resizes the art in a match.
@@ -52,6 +52,42 @@ Sun Gate opens once, loops frames 16–47 across consecutive jobs, then closes b
 opening sequence. Starting or stopping mid-transition reverses the doors in place. Each Clutch
 Vault keeps a sliding lid or a lifting cap. After construction, frames 1–16 play once at 12 fps,
 then the vault holds frame 0. Existing vaults start closed. Both clocks advance off camera.
+
+### Holoplayers and robots
+
+| Native tiles | Holoplayers | Robots |
+| --- | --- | --- |
+| 2×2 | Cube Cache (`cube_cache`) | Fan House (`turbine`) |
+| 3×3 | Phase Gate (`phase_gate`) | Relay Station (`relay`) |
+| 4×3 | Player Hub (`player_hub`) | Assembly Bay (`works`) |
+
+![Holoplayer and robot buildings coming online and working](../art-tests/nano-banana-sprites/previews/new-buildings.gif)
+
+These six choices work on any unarmed building. Frame 0 is idle. Active buildings play 48 frames at 12 fps.
+The Relay Station has a matching shadow for every position of the dish. The other five use one shadow each.
+Holoplayers have team-colored projections, opal shells and copper trim. Robots have team-colored bands,
+yellow armor and steel. **Color 1** changes the shell or armor and **Color 2** changes the trim or steel.
+[See both sets in jade and gold](../art-tests/nano-banana-sprites/previews/building-materials.png).
+
+### Construction
+
+![Five styles of construction sites](../art-tests/nano-banana-sprites/previews/building-sites.gif)
+
+The chosen building sprite determines the foundation, even on a team that mixes sets.
+Automatic choices use beetle foundations. The site follows the building's actual width and height.
+The finished art still has its native dimensions.
+
+In the last 2.5 seconds of work, a team-colored outline appears and a bright scan brings the
+finished sprite and its shadow into view. On shorter jobs the effect fits the available time.
+The scan pauses with the build and ends on the completion tick. Buildings already on the map start
+fully drawn. The circle view retains its checkerboard, and the simulation never loads the art.
+
+Each set's `buildings/site.png`, `site.mask.png` and `site.shadow.png` use the same 336×336 layout.
+Along each axis the sections for 1, 2, 3 and 4 tiles begin at pixels 0, 36, 104 and 204.
+Each section includes four extra pixels for shadow. Longer sides repeat the two 16-pixel interior
+strips of the four-tile section, leaving the ends and center intact. Mask value 1 selects team color.
+The [construction renderer](../crates/client/src/unit_art/buildings/construction.rs) adds the projector
+lights and derives the silhouette from each building's idle art.
 
 ### Tower attacks
 

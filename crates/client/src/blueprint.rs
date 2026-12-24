@@ -2555,9 +2555,12 @@ mod tests {
         e.open(&Source::Builtin(0));
         e.message = None;
         let before = e.report.team;
-        for (id, sprite) in [("command_center", "lotus_hall"), ("missile_turret", "stone_gaze")] {
+        for (id, sprite) in [
+            ("command_center", "lotus_hall"), ("missile_turret", "stone_gaze"),
+            ("supply_depot", "turbine"), ("engineering_bay", "player_hub"),
+        ] {
             e.select(id);
-            for _ in 0..25 {
+            for _ in 0..=crate::unit_art::buildings::sprite_names(id == "missile_turret").count() {
                 if e.faction.building(id).unwrap().sprite.as_deref() == Some(sprite) { break; }
                 let p = row_value(&e, "SPRITE");
                 click(&mut e, p);
@@ -2578,6 +2581,8 @@ mod tests {
         assert_eq!(hall.skin.as_deref(), Some("natural"));
         assert_eq!(hall.skin2.as_deref(), Some("natural"));
         assert_eq!(again.faction.building("missile_turret").unwrap().sprite.as_deref(), Some("stone_gaze"));
+        assert_eq!(again.faction.building("supply_depot").unwrap().sprite.as_deref(), Some("turbine"));
+        assert_eq!(again.faction.building("engineering_bay").unwrap().sprite.as_deref(), Some("player_hub"));
         assert!(again.faction.building("barracks").unwrap().sprite.is_none());
     }
 

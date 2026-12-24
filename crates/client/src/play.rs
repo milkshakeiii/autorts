@@ -2389,6 +2389,11 @@ mod tests {
                     for dx in -r..=r {
                         let (x, y) = (sx + dx, sy + dy);
                         let clear = (y - 1..y + bk.h + 1).all(|ty| (x - 1..x + bk.w + 1).all(|tx| !g.world.is_blocked(tx, ty)));
+                        // (Nor where a worker's on its way to build something else.)
+                        let clear = clear && !g.tasks.values().any(|t| matches!(t, autorts_sim::game::Task::Build { kind, x: bx, y: by, .. } if {
+                            let o = &g.building_kinds[*kind];
+                            x <= bx + o.w && *bx <= x + bk.w && y <= by + o.h && *by <= y + bk.h
+                        }));
                         if (dx.abs() == r || dy.abs() == r) && g.can_place(1, k, x, y) && clear {
                             // The middle of the footprint maps back to (x, y).
                             return (x * 32 + (bk.w - 1) / 2 * 32 + 16, y * 32 + (bk.h - 1) / 2 * 32 + 16);
@@ -3646,7 +3651,8 @@ mod tests {
     /// A drafted deck played by mouse alone, as a player would: workers from the Hall for
     /// matter and for energy, a Depot, then the buildings the setup has for a common, an
     /// uncommon and a rare, and a card of each trained. The buttons of the building that
-    /// trains them are its cards, small.
+    /// trains them are its cards, small. (Against a side that stays at home: this one makes no
+    /// army, and the newest bot came for it before it had its rare one, 2026-12-23.)
     fn a_deck_by_mouse_alone(setup: &str) {
         use crate::draft::{Draft, DraftAction};
         use autorts_sim::cards::{self, DRAFT, Rarity};
@@ -3659,7 +3665,7 @@ mod tests {
             d.act(DraftAction::Pick(0));
         }
         let deck = d.deck();
-        let play = d.battle_as(5, 1).expect("the battle starts");
+        let play = d.battle_against(5, 1, "idle").expect("the battle starts");
         assert!(play.cards);
         let cam = play.start_camera();
         let mut p = Player { play, cam };

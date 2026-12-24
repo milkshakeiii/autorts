@@ -574,6 +574,7 @@ impl SpriteDemo {
         spawns.push(("cube_worker", 1, 25, 6));
         spawns.push(("oct_skirmisher", 1, 25, 4));
         spawns.push(("ico_mage", 1, 25, 2));
+        spawns.push(("dod_guard", 1, 25, 10));
         Self::from_spawns(false, &spawns)
     }
 
@@ -1694,6 +1695,7 @@ fn shown_name(sprite: &str) -> &str {
         "cube_worker" => "Cube worker",
         "oct_skirmisher" => "Octahedron skirmisher",
         "ico_mage" => "Icosahedron mage",
+        "dod_guard" => "Dodecahedron guard",
         "beetle2" => "2x2 beetle",
         "beetle1" => "1x1 beetle",
         other => other,
@@ -2586,8 +2588,8 @@ mod tests {
     }
 
     #[test]
-    fn sandbox_skirmisher_and_mage_can_cross_the_east_cliff_both_ways() {
-        for name in ["oct_skirmisher", "ico_mage"] {
+    fn sandbox_alien_fighters_can_cross_the_east_cliff_both_ways() {
+        for name in ["oct_skirmisher", "ico_mage", "dod_guard"] {
             let mut d = SpriteDemo::sandbox();
             let ids = d.ids_of(name);
             assert_eq!(ids.len(), 1);

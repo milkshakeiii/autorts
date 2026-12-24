@@ -920,7 +920,7 @@ mod tests {
         let mut set = SpriteSet::test_units();
         let before = set.palette_counts();
         assert_ne!(before, set.counts());
-        let shared = ["cube_worker", "oct_skirmisher", "ico_mage"];
+        let shared = ["cube_worker", "oct_skirmisher", "ico_mage", "dod_guard"];
         assert!(set.skin_weights.iter().any(|&n| n != 0));
         set.units.retain(|u| !shared.contains(&u.name.as_str()));
         set.icons.retain(|(name, _, _)| !shared.contains(&name.as_str()));
@@ -930,7 +930,7 @@ mod tests {
     #[test]
     fn aliens_preserve_the_shared_team_ramp() {
         let set = SpriteSet::shared();
-        for name in ["cube_worker", "oct_skirmisher", "ico_mage"] {
+        for name in ["cube_worker", "oct_skirmisher", "ico_mage", "dod_guard"] {
             let u = set.units.iter().find(|u| u.name == name).unwrap();
             check_team_ramp(set, u);
         }
@@ -955,7 +955,7 @@ mod tests {
     #[test]
     fn alien_holograms_disappear_on_the_last_death_frame() {
         let set = SpriteSet::shared();
-        for name in ["cube_worker", "oct_skirmisher", "ico_mage"] {
+        for name in ["cube_worker", "oct_skirmisher", "ico_mage", "dod_guard"] {
             let u = set.units.iter().find(|u| u.name == name).unwrap();
             for clip in &u.death {
                 for (k, f) in clip.iter().enumerate() {
@@ -971,6 +971,7 @@ mod tests {
         let set = SpriteSet::shared();
         for (name, hits, speed, height) in [
             ("cube_worker", 7, 13., 15.), ("oct_skirmisher", 6, 15., 17.), ("ico_mage", 7, 14., 18.),
+            ("dod_guard", 8, 13., 18.),
         ] {
             let u = set.units.iter().find(|u| u.name == name).unwrap();
             assert_eq!((u.shot.len(), u.hit.len(), u.straight), (16, hits, Some((speed, 1, height))));
@@ -1022,7 +1023,7 @@ mod tests {
             "scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops",
             "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander",
             "robot2", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus", "giraffe_beetle",
-            "cube_worker", "oct_skirmisher", "ico_mage",
+            "cube_worker", "oct_skirmisher", "ico_mage", "dod_guard",
         ]);
         for u in s.units.iter().filter(|u| u.walks()) {
             for (fi, facing) in FACINGS.iter().enumerate() {
@@ -1054,7 +1055,7 @@ mod tests {
             ("megabeast", false), ("beetle2", false), ("beetle2", true), ("beetle1", false), ("beetle1", true),
             ("toad", false), ("axolotl", false), ("bullfrog", false), ("treefrog", true), ("salamander", false),
             ("caecilian", false), ("kentrosaurus", false), ("giraffe_beetle", false),
-            ("cube_worker", false), ("oct_skirmisher", false), ("ico_mage", false),
+            ("cube_worker", false), ("oct_skirmisher", false), ("ico_mage", false), ("dod_guard", false),
             ("robot2", false), ("robot2", true), ("robot2_buggy", false), ("robot1", false), ("robot3", false),
         ] {
             let f = s.icon(unit, air).unwrap_or_else(|| panic!("{unit} {air}"));

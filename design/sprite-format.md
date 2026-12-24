@@ -17,6 +17,15 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 - **Each projectile** has a sheet and a manifest: `stone.png` and `stone.toml`.
 - **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, `sheets.py preview NAME` draws a sheet on a grid with its rows named, and `sheets.py regions SET` draws a set's standing pictures and icons beside their masks ([`beetles_regions.png`](../art-tests/nano-banana-sprites/previews/beetles_regions.png), [`dinosaurs_regions.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_regions.png)). `sheets.py recolour SET` draws a set's standing pictures in a few of the game's team colours and skins, shaded as the game shades them ([`dinosaurs_recolour.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_recolour.png)).
 
+- The [dodecahedron guard](../art/aliens/dod_guard.toml) is a 1×1 ground alien with a 15 px radius.
+  Each [animation](../art-tests/nano-banana-sprites/previews/dod-guard-actions.gif) has eight frames.
+  The shield bash connects on the fifth frame. The ranged attack fires one
+  [pentagonal shell](../art-tests/nano-banana-sprites/previews/dod-guard-shell.gif) on the fifth frame.
+  It travels 13 px per tick and breaks into five pieces on impact. The shields, special, shell and impact
+  use the team colour. The other two colours control the skin and jacket.
+  In `autorts --sandbox`, the guard starts south of the giraffe beetle, east of the
+  [cliff](../art-tests/nano-banana-sprites/previews/dod-guard-cliffs.gif).
+
 - The [icosahedron mage](../art/aliens/ico_mage.toml) is a 1×1 ground alien with a 15 px radius.
   Its [glide](../art-tests/nano-banana-sprites/previews/ico-mage-actions.gif) loops over 48 frames,
   combining a 16-frame bob with a 24-frame crystal turn and a blink. The other actions have eight frames.
@@ -31,7 +40,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 - The [alien deaths](../art-tests/nano-banana-sprites/previews/alien-holograms.gif) work like a hologram
   losing its signal. The unit stays upright as scan lines break apart. Frames 5–8 have explicit empty
   shadow maps. The eighth frame is transparent so holding it leaves no body behind.
-  Run `python -B sheets.py check cube_worker oct_skirmisher ico_mage` from `art-tests/nano-banana-sprites`.
+  Run `python -B sheets.py check cube_worker oct_skirmisher ico_mage dod_guard` from `art-tests/nano-banana-sprites`.
 
 - The [octahedron skirmisher](../art/aliens/oct_skirmisher.toml) is a 1×1 ground alien with a 16 px radius.
   Its two floating octahedra and [needle](../art-tests/nano-banana-sprites/previews/oct-skirmisher-needle.gif)

@@ -529,7 +529,7 @@ fn single_shots_launch_at_the_drawn_frame_and_land_once() {
     for (name, release) in [
         ("toad", 4), ("axolotl", 4), ("bullfrog", 4), ("treefrog_air", 4), ("salamander", 4), ("caecilian", 4),
         ("robot2", 3), ("robot2_air", 3), ("robot2_buggy", 3), ("robot3", 3), ("giraffe_beetle", 5),
-        ("cube_worker", 4), ("oct_skirmisher", 4), ("ico_mage", 4),
+        ("cube_worker", 4), ("oct_skirmisher", 4), ("ico_mage", 4), ("dod_guard", 4),
     ] {
         let air = name.ends_with("_air");
         let kind = if air { "guardian" } else { "marine" };
@@ -557,6 +557,8 @@ fn single_shots_launch_at_the_drawn_frame_and_land_once() {
                     assert_eq!(art.projectiles[projectile].name, "oct_needle");
                 } else if name == "ico_mage" {
                     assert_eq!(art.projectiles[projectile].name, "ico_pulse");
+                } else if name == "dod_guard" {
+                    assert_eq!(art.projectiles[projectile].name, "dod_shell");
                 }
                 let travel = shot.arrives - shot.launched;
                 assert!(travel > 0);

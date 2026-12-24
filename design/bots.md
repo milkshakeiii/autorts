@@ -34,6 +34,32 @@ What the newest bot does, how to tell whether a change to it is any good, and wh
 
 The game itself changed too. Workers walk right up to what they gather from (they stopped 12 to 17 pixels short), and allow for the wait at a patch that's taken. Units a tile wide and more that fight hand to hand can strike buildings: a lone Bullfrog couldn't at all. Units that take no supply can be made over the supply limit.
 
+## How good it is
+
+Measured on 2026-12-24, with the round finished, on decks nothing had been tried on (seeds 200 to 209):
+
+| | |
+|---|---|
+| Against bot v4, drafted decks | 205 of 224 won, 91.5% (give or take 2) |
+| A person's side that only presses buttons (`person5`) against v4 | 97 of 112, 87% (give or take 3) |
+| Against the rush, drafted decks | 78 of 112, 70% (give or take 4); 72 of 112 on other decks the day before, so 67% over both |
+| Against v4 with the older teams, the same team on both sides | 138 won, 12 lost, 2 not over, 91% |
+| A match beside its image, for 25 minutes | 32 of 32 the same |
+| The longest tick in five whole matches | 13 thousandths of a second |
+| The campaign's matches, with the newest layer running the player's units | all six won, in 5 to 10 minutes |
+
+About the rush, Henry: "scoring about 63 65% vs a well orchestrated rush seems about right. It means rushing is possible but not a dominant strategy", and "Balance levers would be the thing that should actually move rush ofc. AI is just supposed to be as smart as possible". So it isn't tuned toward that number or away from it ([`design.md`](design.md)).
+
+What the armies did with their time, in the 224 matches against v4:
+
+| | v5 | v4 |
+|---|---|---|
+| Fighting | 37% | 31% |
+| Out on the map, not fighting | 38% | 17% |
+| Moving about at home | 20% | 39% |
+| Standing at home | 5% | 11% |
+| Kept at home, of the time it has an army | 5% | 30% |
+
 ## Is a change any good?
 
 - `tools drafts --bots v5x,v5 --pairs 56 --seed N`: whole matches with drafted decks, each pair of decks played twice with the bots exchanged. It gives the score with its error and what each army did with its time. 56 pairs are good to about three points; under twice the error is nothing shown. Settle what you're choosing on some seeds and check it on others.
@@ -51,13 +77,17 @@ These cost days to find out. Each is written up where it would have gone.
 - **Chasing the enemy's scouts away** lost matches. A scout is the quickest thing there is.
 - **Striking at the base the enemy's army can't get to in time**: no difference.
 - **Judging the unseen enemy with the truth**, to see what a perfect estimate would be worth: a strong army still stood at home 11% of the time, and no more matches were won.
-- **More healers.** A healer or a pair made far too strong is found and made two to four times as much, and the armies are better in practice fights, but it wins next to nothing in matches. Holding the plan to a set share of them, counting them in tried fights, full mana, and three ways of having them stand by the army all changed what they did and won nothing. Why the two disagree isn't known. (Units that attack and are far too strong do win: 70 to 75%.)
+- **More healers.** A healer or a pair made far too strong is found and made two to four times as much, and the armies are better in practice fights, but it wins little in matches: 3 points more, give or take 3, where a fighter as much too strong wins 31. Holding the plan to a set share of them, counting them in tried fights, full mana, and three ways of having them stand by the army all changed what they did and won nothing. Why the two disagree isn't known. It's the first job for another round.
 - **Choosing what to add to the army there is**, rather than a whole army: worse answers.
 - **A floor under the number of workers while in danger**: nothing.
+- **Holding an army to its attack for longer**, so that it turns round less: it turned as often (1.72 times a match for 1.77) and won no more.
 
 ## Known faults
 
-- Attacks still go in long thin lines, and break on an enemy that's grown.
+- Attacks still go in long thin lines, and break on an enemy that's grown. An attack turns round 1.8 times a match, and one in three matches has one that's home again within 25 seconds.
+- Against a rush it's sometimes afraid for no reason, and makes fighters where it could grow: 40 seconds a match on average, and a minute or more in one match of eleven.
+- A side that has lost all its workers but has the bigger army stays at home with it.
+- Money lies unspent at times, mostly at the supply limit late in a match.
 - An army of many cheap units worth more than the enemy's but beaten by it in a tried fight stays home, rightly by the trial, and it looks timid.
 - Units that detect, drain mana or blink earn little of their price.
 - Trials count battles only, so units that are good at raiding aren't valued for it.

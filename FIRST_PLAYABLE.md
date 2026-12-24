@@ -979,6 +979,12 @@ As the game stood, a team's better start took 63% of the matches it decided (Cov
 
 **Team by team, on the game as it is** (every pair of the ten teams twice on each map, 630 matches; [`maps/README.md`](maps/README.md) has the table, and it was made before the rule changes too). No map breaks the bot: on every new map the teams gather more a minute than on the demo map. The siege team is first on every map, open ground included (Bombard 78% to 94%; Covenant second over the seven at 73%), and Terran and Zerg are last on every map: both tables say so. Skyfleet, which only flies, scores much the same everywhere (50% to 58%). Raiders, whose army climbs, did worst where water does the walling before the rule changes (44% on Fords and Causeways, 61% to 83% elsewhere) and less clearly now (56% and 58% there, 56% on Back door too). A cell is 18 matches, so these are leanings, not findings. And neither the biggest map nor the rule changes add a pause: on Mesa as on the demo map, no tick of a match at normal speed is over 42 ms (the longest of four matches 22.0 ms).
 
+**Bot v5, made with the drafted teams (2026-12-22 to 24).** Henry, with the five setups done: "With these new draft teams that showcase a wide range of units and abilities, let's do a round of bot improvements. Other than just better micro and ability usage, I'm also interested in unit choice and build order (make sure the player auto feature gets the unit choice portion of that), and better scouting, vision control, worker harassment, and keeping engaged as much as possible." What it does, how good it is, how a change to it is tried and what didn't pay are in [`design/bots.md`](design/bots.md).
+
+- **It wins 91% against bot v4** with drafted decks and with the older teams, and its army is kept at home 5% of the time it has one, where v4's is 30%.
+- **The player's units are run by the same layer** (`HUMAN_BOT`), scouting and raids included, and AUTOMATE chooses units the way the bot does. A side that only presses buttons wins 87% against v4.
+- **Four things changed in the game itself.** Workers walk right up to what they gather from, and allow for the wait at a patch that's taken. Big units that fight hand to hand can strike buildings. The Hauler carries 10 at a time in 3.92 seconds, for 12 in 5.5, so that it doesn't queue. A unit that takes no supply can be made over the supply limit.
+
 **The question this whole plan exists to answer:** is placing buildings and queueing units while the bot fights fun?
 
 ## Still open (from the design)

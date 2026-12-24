@@ -80,6 +80,19 @@ const HOLD: u32 = 100;
 /// not: with this share there too it won exactly as much against bot rush (0.0 points, 1.7
 /// either way, 56 pairs) and was kept home twice as long, 8% of the time and not 4 (2026-12-23).
 const ALL_IN_SHARE: u64 = 60;
+/// An enemy that's all in sends its fighters as it makes them. While they're being killed, so till
+/// this many seconds after it last lost as much as its places make in `ON_ITS_WAY` seconds, there
+/// are no more of them out of sight than that. Once it's sent none for longer it may be gathering.
+///
+/// (What it could have made is reckoned too high, and that only piles up: at 6:00 bot rush had
+/// 120 and was reckoned at 610, and v5 made hardly any workers behind several times its army. It
+/// called itself exposed for 62 s a match with an army that would have held, now 40, and for a
+/// minute on end in 19 matches of a hundred, now 9. It won as much: 0.9 points fewer, 1.1 either
+/// way, 111 pairs. With any one kill enough, a trial bot that sent a scout now and then and kept
+/// its army home had v5 think itself safe for 29 s before 5:00 when it wasn't, for 18 like this.
+/// 2026-12-24.)
+const SENDING_FOR: u64 = 60;
+const ON_ITS_WAY: u64 = 20;
 /// An enemy's all in once its places could have made this much more than this side's, in
 /// resources' worth: half a common fighter. (Bot rush is found out by 1:45 in 55 matches of 56.
 /// Bots v4 and v5 are taken for it in one of twenty by then and in one of four at 2:30, till
@@ -729,6 +742,9 @@ pub struct Tactics {
     /// No second base of its is known of, and the places it was seen with could have made more
     /// than this side's could. Once that's so it stays so until a second base turns up.
     pub all_in: bool,
+    /// What had been killed of the enemy's, in resources' worth, when that had last grown by as
+    /// much as its places make in `ON_ITS_WAY` seconds, and when that was (`safety`).
+    enemy_lost: (u64, u64),
     /// When this side was last found to be exposed.
     exposed_at: u64,
     /// What this side's places could have made in fighters so far, and the enemy's that are
@@ -1029,6 +1045,7 @@ impl Tactics {
             exposed: false,
             incoming: false,
             all_in: false,
+            enemy_lost: (0, 0),
             exposed_at: 0,
             places_made: (0, 0),
             reckoned: 0,
@@ -1125,7 +1142,7 @@ impl Tactics {
             self.exposed,
             self.incoming,
             self.reckoned
-        ) + &if self.own5() { format!(", {}, {}, {}, enemy all in {} by places {:?}", self.jobs.says(), self.parties.says(read), self.raids.says(read), self.all_in, self.places_made) } else { String::new() }
+        ) + &if self.own5() { format!(", {}, {}, {}, enemy all in {} by places {:?}, lost {:?}", self.jobs.says(), self.parties.says(read), self.raids.says(read), self.all_in, self.places_made, self.enemy_lost) } else { String::new() }
     }
 
     /// The answer to a fight that was asked about, if it was: waited for, if
@@ -2112,8 +2129,15 @@ impl Tactics {
         if calm {
             let bases = intel.known.values().filter(|k| !g.building_kinds[k.kind].dropoff.is_empty()).count();
             self.all_in = bases <= 1 && (self.all_in || self.places_made.1.min(by_money) >= self.places_made.0 + ALL_IN_LEAD);
+            // (One scout killed says nothing of what's behind it.)
+            if intel.killed_worth > self.enemy_lost.0 + self.enemy_rate * ON_ITS_WAY {
+                self.enemy_lost = (intel.killed_worth, tick);
+            }
             if self.all_in {
                 estimate = known + (unseen * ALL_IN_SHARE / 100) as u32;
+                if self.enemy_lost.0 > 0 && tick <= self.enemy_lost.1 + SENDING_FOR * sec {
+                    estimate = estimate.min(known + (self.enemy_rate * ON_ITS_WAY) as u32);
+                }
             }
         }
         // (And an army that isn't here yet goes on growing: it's taken as it

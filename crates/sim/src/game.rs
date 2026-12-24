@@ -57,6 +57,12 @@ fn reach(r: i64) -> i64 {
     (r + REACH).max(5 * r / 2 + 2 * SUB as i64)
 }
 
+/// How much further off than right up against a node, or the building it brings a load to
+/// (`UnitKind::against`), a worker can use it from: where a walk ends, and a little over.
+/// (It was `reach`: half a tile and more from its edge to the node's. Henry, 2026-12-23:
+/// "I've also noticed that worker gather range usually seems unreasonably long.")
+const TOUCH: i64 = crate::world::CLOSE + 2 * SUB as i64;
+
 /// How far past reach a gathering worker can be pushed before it walks back.
 const PUSHED: i64 = 8 * SUB as i64;
 
@@ -1578,6 +1584,73 @@ impl Game {
         out
     }
 
+    /// The place nearest a unit where it's right up against a node or a building
+    /// (`UnitKind::against`) and that it can walk to: straight on from where it is if it can
+    /// stand there, or else on the nearest of the tiles round it. Of two as near, the one
+    /// nearer the middle of the map and then its side's start. None with no such place that's
+    /// clear of what's `taken`: others' places, and how big they are.
+    pub(crate) fn place_against(&self, id: u32, rect: (i32, i32, i32, i32), taken: &[(Pos, i64)]) -> Option<Pos> {
+        let u = self.world.unit(id)?;
+        let kind = &self.world.kinds[u.kind];
+        let (x0, y0, x1, y1) = (rect.0, rect.1, rect.0 + rect.2, rect.1 + rect.3);
+        let pad = kind.against();
+        // Out from the nearest point of the rectangle to a place, so far along the line to it.
+        let out = |p: Pos| -> Option<Pos> {
+            let c = Pos::new(p.x.clamp(x0, x1), p.y.clamp(y0, y1));
+            let d = p.dist(c);
+            (d > 0).then(|| Pos::new(c.x + ((p.x - c.x) as i64 * pad as i64 / d) as i32, c.y + ((p.y - c.y) as i64 * pad as i64 / d) as i32))
+        };
+        let r = kind.radius as i64;
+        let clear = |p: Pos| taken.iter().all(|&(q, rq)| p.dist2(q) >= (r + rq).pow(2)) && self.can_walk_to(id, p);
+        if let Some(p) = out(u.pos).filter(|&p| dist_to_rect(p, rect) <= pad as i64 + SUB as i64 && clear(p)) {
+            return Some(p);
+        }
+        let map = &self.world.map;
+        let middle = Pos::new(map.width() as i32 * TILE / 2, map.height() as i32 * TILE / 2);
+        let home = self.start_middle(u.owner);
+        // The tiles round it that the unit can stand on, and on each the nearest place to it
+        // that's against the rectangle. (A sub-pixel in from the tile's edges, where a place
+        // would be on the next tile too.)
+        let n = if kind.flies() { 0 } else { kind.clearance() };
+        let (tx0, ty0, tx1, ty1) = (x0.div_euclid(TILE), y0.div_euclid(TILE), (x1 - 1).div_euclid(TILE), (y1 - 1).div_euclid(TILE));
+        let mut best: Option<((i64, i64, i64), Pos)> = None;
+        for ty in ty0 - n - 1..=ty1 + n + 1 {
+            for tx in tx0 - n - 1..=tx1 + n + 1 {
+                if (tx0 - n..=tx1 + n).contains(&tx) && (ty0 - n..=ty1 + n).contains(&ty) {
+                    continue;
+                }
+                let on = |p: Pos| Pos::new(p.x.clamp(tx * TILE + 1, (tx + 1) * TILE - 1), p.y.clamp(ty * TILE + 1, (ty + 1) * TILE - 1));
+                // (Off a corner, a big one can't stand near enough to be against it.)
+                let Some(p) = out(on(u.pos)).map(on).filter(|&p| dist_to_rect(p, rect) <= pad as i64 + SUB as i64 && clear(p)) else { continue };
+                let key = (p.dist2(u.pos), p.dist2(middle), p.dist2(home));
+                if best.is_none_or(|(k, _)| key < k) {
+                    best = Some((key, p));
+                }
+            }
+        }
+        best.map(|(_, p)| p)
+    }
+
+    /// Whether a worker's right up against a node or a building, or no more than so much
+    /// further off. One that has no room anywhere to be (a big one, at a node with others
+    /// round it) does with as near as it could walk.
+    fn touches(&self, id: u32, rect: (i32, i32, i32, i32), slack: i64) -> bool {
+        let Some(u) = self.world.unit(id) else { return false };
+        let kind = &self.world.kinds[u.kind];
+        let d = dist_to_rect(u.pos, rect) - slack;
+        d <= kind.against() as i64 + TOUCH || (d <= reach(kind.radius as i64) && !u.is_moving() && self.place_against(id, rect, &[]).is_none())
+    }
+
+    /// Sends a worker right up to a node or a building.
+    fn walk_up_to(&mut self, id: u32, rect: (i32, i32, i32, i32)) {
+        if let Some(p) = self.place_against(id, rect, &[]) {
+            self.world.order_up_to(id, p);
+        } else if let Some(u) = self.world.unit(id) {
+            let p = approach_point(u.pos, rect, self.world.kinds[u.kind].radius as i64);
+            self.world.order_move(&[id], p);
+        }
+    }
+
     /// Whether a unit can stand at a place and walk there from where it is: the place is
     /// on open ground (both tiles', if it's on the line between two), the same stretch
     /// of it as the unit is on. One that flies can, anywhere.
@@ -1676,7 +1749,6 @@ impl Game {
         let n = self.nodes[node].clone();
         let (nx, ny, nw, nh) = n.rect;
         let rect = (nx * TILE, ny * TILE, nw * TILE, nh * TILE);
-        let r = self.world.kinds[ukind].radius as i64;
         let pos = self.world.unit(id).unwrap().pos;
         let moving = self.world.unit(id).unwrap().is_moving();
         let set = |g: &mut Game, phase: GatherPhase| {
@@ -1684,6 +1756,7 @@ impl Game {
         };
         // Its own place to stand there, if it gathers standing.
         let spot = self.spots.get(&id).filter(|s| s.0 == node).map(|s| s.1);
+        let at_node = |slack: i64| self.touches(id, rect, slack) || spot.is_some_and(|s| pos.dist(s) <= AT_SPOT);
         if let Some(s) = spot
             && !self.can_walk_to(id, s)
         {
@@ -1695,7 +1768,7 @@ impl Game {
         }
         match phase {
             GatherPhase::ToNode { waited } => {
-                if dist_to_rect(pos, rect) > reach(r) {
+                if !at_node(0) {
                     // (One with a place of its own there walks until it's there: it
                     // can walk to it, and nothing of its side's can keep it out.)
                     if spot.is_none() && waited > 10 * TICKS_PER_SECOND {
@@ -1707,7 +1780,7 @@ impl Game {
                     if !moving {
                         match spot {
                             Some(s) => self.world.order_chase(id, s),
-                            None => self.world.order_move(&[id], approach_point(pos, rect, r)),
+                            None => self.walk_up_to(id, rect),
                         }
                     }
                     set(self, GatherPhase::ToNode { waited: waited + 1 });
@@ -1778,9 +1851,9 @@ impl Game {
                 let b = self.building(drop).unwrap();
                 let k = &self.building_kinds[b.kind];
                 let brect = (b.x * TILE, b.y * TILE, k.w * TILE, k.h * TILE);
-                if dist_to_rect(pos, brect) > reach(r) {
+                if !self.touches(id, brect, 0) {
                     if !self.world.unit(id).unwrap().is_moving() {
-                        self.world.order_move(&[id], approach_point(pos, brect, r));
+                        self.walk_up_to(id, brect);
                     }
                     return;
                 }
@@ -1806,7 +1879,7 @@ impl Game {
             }
             GatherPhase::Harvesting => {
                 // Pushed away from the node by other units: walk back first.
-                if dist_to_rect(pos, rect) > reach(r) + PUSHED {
+                if !at_node(PUSHED) {
                     self.nodes[node].harvesters = self.nodes[node].harvesters.saturating_sub(1);
                     set(self, GatherPhase::ToNode { waited: 0 });
                     return;
@@ -2346,10 +2419,10 @@ mod tests {
                         harvesting[*n] += 1;
                         // Gathering happens at the node, not from afar.
                         let (x, y, w, h) = g.nodes[*n].rect;
-                        let r = g.world.kinds[u.kind].radius as i64;
+                        let near = g.world.kinds[u.kind].against() as i64 + TOUCH;
                         let d = dist_to_rect(u.pos, (x * TILE, y * TILE, w * TILE, h * TILE));
                         // (Checked after the movement step, so allow one tick's push.)
-                        assert!(d <= r + REACH + PUSHED + 4 * SUB as i64, "a Drone harvesting from afar: {} px away, radius {} px, tick {}", d / SUB as i64, r / SUB as i64, g.world.tick);
+                        assert!(d <= near + PUSHED + 4 * SUB as i64, "a Drone harvesting from afar: {} px away where {} is near, tick {}", d / SUB as i64, near / SUB as i64, g.world.tick);
                     }
                     _ => {}
                 }
@@ -2368,6 +2441,74 @@ mod tests {
         }
         assert!(g.nodes.iter().any(|n| n.remaining_milli == 0), "nothing ran dry, so this didn't test it");
         assert!(g.nodes.iter().any(|n| n.harvesters == 3), "no node ever had three Drones (at the end, at least)");
+    }
+
+    /// A worker that carries loads works right at its patch, and brings them right to the
+    /// building that takes them in.
+    #[test]
+    fn a_worker_works_and_unloads_right_up_against_things() {
+        for (name, mut g, _) in maps_with_twins() {
+            let near = |g: &Game, id: u32, r: (i32, i32, i32, i32)| {
+                let u = g.world.unit(id).unwrap();
+                dist_to_rect(u.pos, (r.0 * TILE, r.1 * TILE, r.2 * TILE, r.3 * TILE)) - g.world.kinds[u.kind].radius as i64
+            };
+            let (mut worked, mut unloaded) = (0, 0);
+            for _ in 0..60 * TICKS_PER_SECOND {
+                let before = g.tasks.clone();
+                let halls: Vec<(u8, (i32, i32, i32, i32))> = g.buildings.iter().map(|b| (b.owner, (b.x, b.y, g.building_kinds[b.kind].w, g.building_kinds[b.kind].h))).collect();
+                let at: BTreeMap<u32, i64> = g.world.units.iter().map(|u| (u.id, halls.iter().filter(|h| h.0 == u.owner).map(|h| near(&g, u.id, h.1)).min().unwrap())).collect();
+                g.step();
+                for (id, t) in &g.tasks {
+                    let was = before.get(id);
+                    if let Task::Gather { node: Some(n), phase: GatherPhase::Working { .. }, .. } = t {
+                        let d = near(&g, *id, g.nodes[*n].rect);
+                        assert!(d <= 10 * SUB as i64, "{name}: worker {id} works from {} px off", d / SUB as i64);
+                        worked += 1;
+                    }
+                    if matches!(was, Some(Task::Gather { phase: GatherPhase::ToDropoff { .. }, .. })) && matches!(t, Task::Gather { phase: GatherPhase::ToNode { .. }, .. }) {
+                        assert!(at[id] <= 10 * SUB as i64, "{name}: worker {id} unloads from {} px off", at[id] / SUB as i64);
+                        unloaded += 1;
+                    }
+                }
+            }
+            assert!(worked > 100 && unloaded > 10, "{name}: {worked} and {unloaded}");
+        }
+    }
+
+    /// Every sort of worker that carries matter keeps bringing it in, on every map, the wide
+    /// ones that fly too.
+    #[test]
+    fn every_worker_that_carries_brings_loads_in() {
+        let decks = ["hauler", "runner"].map(|w| (0..).map(crate::cards::Deck::drafted).find(|d| d.worker == w).unwrap());
+        let mut teams: Vec<String> = decks.iter().map(|d| crate::cards::faction(d).unwrap().to_toml()).collect();
+        teams.extend([crate::data::TERRAN_TOML, include_str!("../../../data/teams/skyfleet.toml"), include_str!("../../../data/teams/covenant.toml")].map(String::from));
+        let mut widest = 0;
+        for text in &teams {
+            for (name, mut g, twin) in maps_with_twins_of(text) {
+                let kind = worker_kind(&g);
+                let spec = g.units[kind].gather.iter().find(|s| s.resource == Resource::Matter).unwrap();
+                if spec.deposit != Deposit::CarryBack {
+                    continue;
+                }
+                widest = widest.max(g.world.kinds[kind].radius);
+                let ids = crowd(&mut g, &twin, 6, Resource::Matter);
+                let mut loads: BTreeMap<u32, u32> = BTreeMap::new();
+                for _ in 0..90 * TICKS_PER_SECOND {
+                    let carried: Vec<u32> = g.tasks.iter().filter(|(_, t)| matches!(t, Task::Gather { phase: GatherPhase::ToDropoff { .. }, .. })).map(|(id, _)| *id).collect();
+                    g.step();
+                    for id in carried {
+                        if !matches!(g.tasks.get(&id), Some(Task::Gather { phase: GatherPhase::ToDropoff { .. }, .. })) {
+                            *loads.entry(id).or_default() += 1;
+                        }
+                    }
+                }
+                for id in ids.into_iter().flat_map(|(a, b)| [a, b]) {
+                    let n = loads.get(&id).copied().unwrap_or(0);
+                    assert!(n >= 4, "{} on {name}: worker {id} brought in {n} loads in a minute and a half", g.world.kinds[kind].id);
+                }
+            }
+        }
+        assert!(widest > TILE / 2, "none was a tile wide: {} px", widest / SUB);
     }
 
     #[test]
@@ -2857,13 +2998,15 @@ time = 10
                         let rect = (x * TILE, y * TILE, w * TILE, h * TILE);
                         let &(of, place) = g.spots.get(&id).unwrap_or_else(|| panic!("{name}, tick {tick}: worker {id} has a patch and no place at it"));
                         assert_eq!(of, *n, "{name}, tick {tick}: worker {id}'s place is at another patch");
-                        assert!(dist_to_rect(place, rect) <= reach(r), "{name}, tick {tick}: worker {id}'s place is out of reach of its patch");
+                        // (Off a corner, half as far again as beside it.)
+                        let near = g.world.kinds[kind].against() as i64;
+                        assert!(dist_to_rect(place, rect) <= 3 * near / 2, "{name}, tick {tick}: worker {id}'s place is out of reach of its patch");
                         assert!(places.iter().all(|q| q.dist2(place) >= 4 * r * r), "{name}, tick {tick}: worker {id}'s place overlaps another's");
                         places.push(place);
                         match phase {
                             GatherPhase::ToNode { .. } => {
                                 // (Looked at after it's walked this tick: a step inside its reach at most.)
-                                assert!(dist_to_rect(u.pos, rect) > reach(r) - 2 * g.world.kinds[kind].speed as i64, "{name}, tick {tick}: worker {id} is at its patch and not gathering");
+                                assert!(dist_to_rect(u.pos, rect) > near + TOUCH - 2 * g.world.kinds[kind].speed as i64, "{name}, tick {tick}: worker {id} is at its patch and not gathering");
                                 if last.get(&id) == Some(&u.pos) {
                                     let s = still.entry(id).or_default();
                                     *s += 1;

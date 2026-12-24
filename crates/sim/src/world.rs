@@ -59,6 +59,14 @@ impl UnitKind {
     pub fn wide(&self) -> bool {
         self.clearance() > 0
     }
+
+    /// How far its middle is from a building or a node when it's right up against it: its
+    /// radius, and a pixel. One a tile wide or more, on the ground, can't stand on a tile
+    /// that has something blocked within `clearance` of it, so the edge of the next is as
+    /// near as it gets.
+    pub fn against(&self) -> i32 {
+        self.radius.max(if self.flies() { 0 } else { self.clearance() * TILE }) + SUB
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -139,6 +147,8 @@ struct Flow {
 }
 
 const MAX_FLOWS: usize = 64;
+/// How near the end of a walk right up to something is.
+pub const CLOSE: i64 = 4 * SUB as i64;
 /// Spatial grid cell size, in tiles, at least.
 const CELL_TILES: i32 = 2;
 /// Mixed with the tick to draw which way round different players' units are
@@ -486,9 +496,20 @@ impl World {
             self.release(i);
             let group = self.next_group;
             self.next_group += 1;
-            self.units[i].order = Some(Order { target, flow: None, group, arrive: 4 * SUB as i64 });
+            self.units[i].order = Some(Order { target, flow: None, group, arrive: CLOSE });
         } else {
             self.order_move(&[id], target);
+        }
+    }
+
+    /// Moves one unit right up to a point, by whatever way: as `order_chase`, but the
+    /// last of the way counts too when it has to go round something.
+    pub fn order_up_to(&mut self, id: u32, target: Pos) {
+        self.order_chase(id, target);
+        if let Some(i) = self.index_of(id)
+            && let Some(o) = self.units[i].order.as_mut()
+        {
+            o.arrive = CLOSE;
         }
     }
 

@@ -2505,7 +2505,13 @@ mod tests {
         p.play.key(Key::Faster);
         p.play.key(Key::Faster);
         assert_eq!(SPEEDS[p.play.speed], 200);
-        p.wait(30);
+        // (As soon as it's up: with nobody to defend it the base doesn't last long.)
+        for _ in 0..30 {
+            if p.count("barracks", true) > 0 {
+                break;
+            }
+            p.wait(1);
+        }
         let (_, at) = p.building_at("barracks");
         p.click_world(at.0, at.1);
         let marine = p.play.game.world.kind_index("marine").unwrap();

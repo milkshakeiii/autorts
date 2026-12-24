@@ -202,6 +202,11 @@ impl Tactics {
                 parts.push(Part { ids: go, to, base, was: (here, tick) });
             }
         }
+        crate::trace::say(|| {
+            let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
+            let read = |p: Pos| intel.frame.as_read(p, w, h);
+            format!("player {}'s parties: {:?}", self.me, parts.iter().map(|p| (p.ids.len(), read(p.to), p.base, read(p.was.0), p.was.1)).collect::<Vec<_>>())
+        });
         if parts.len() < 2 {
             return false;
         }

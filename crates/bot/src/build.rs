@@ -885,8 +885,15 @@ impl Builder {
                 // The free spot nearest home, on this side of the map, with no enemy
                 // building known nearby.
                 let taken = |x: i32, y: i32| g.buildings.iter().any(|b| b.owner == p && b.x == x && b.y == y);
+                // (By its middle, from level 5. Before, by its north-west tile: that's its near
+                // corner from one end of the map and its far one from the other.)
+                let by_middle = self.level >= 5;
+                let known_at = |kn: &crate::intel::Known| {
+                    let k = &g.building_kinds[kn.kind];
+                    if by_middle { Pos::new(kn.x * TILE + k.w * TILE / 2, kn.y * TILE + k.h * TILE / 2) } else { Pos::tile_center(kn.x, kn.y) }
+                };
                 let enemy_near = |c: Pos| {
-                    intel.known.values().any(|kn| Pos::tile_center(kn.x, kn.y).dist(c) < 12 * TILE as i64) || intel.seen.iter().any(|s| s.pos.dist(c) < 8 * TILE as i64)
+                    intel.known.values().any(|kn| known_at(kn).dist(c) < 12 * TILE as i64) || intel.seen.iter().any(|s| s.pos.dist(c) < 8 * TILE as i64)
                 };
                 // (From level 4, nearest and this side of the map are measured on
                 // foot, as its workers will walk it, and a spot they can't walk to

@@ -2394,6 +2394,49 @@ fn an_order_at_a_building_ends_on_the_same_side_from_both_ends() {
     }
 }
 
+/// An enemy's building is as near a spot for a base from one end of a map as its twin is from
+/// the other: wherever it is about the first spot each side would take, both still take that
+/// one, or both take another. (Bot v5 measured from the building's north-west tile, as bot v4
+/// does.)
+#[test]
+fn an_enemys_building_keeps_both_sides_off_the_same_spots() {
+    use crate::build::Site;
+    use crate::intel::Known;
+    for map in ["two-fronts", "causeways"] {
+        let mut s = Setup::new([0, 0], ["v5", "v5"], 1, 5);
+        s.map = crate::matches::MapChoice::Named(map.to_string());
+        let (g, mut bots) = s.start().unwrap();
+        let image = crate::mirror::Image::of(&g);
+        let depot = g.building_kinds.iter().position(|b| b.id == "supply_depot").unwrap();
+        let (w, h) = (g.building_kinds[depot].w, g.building_kinds[depot].h);
+        // Where each side would put its next base, the first's as its twin, with that building
+        // (as the first has it) and its twin known to them.
+        let mut spots = |at: Option<(i32, i32)>| {
+            let mut spot = |i: usize| {
+                let bot = &mut bots[i];
+                bot.intel.known.clear();
+                if let Some((x, y)) = at.map(|(x, y)| if i == 0 { (x, y) } else { image.tiles(x, y, w, h) }) {
+                    bot.intel.known.insert(1, Known { kind: depot, x, y, ready_at: 0 });
+                }
+                let b = bot.builder.as_mut().unwrap();
+                let hall = b.plan.hall.unwrap();
+                b.site(&g, &bot.intel, hall, Site::Expansion).map(|(x, y)| (x, y, g.building_kinds[hall].w, g.building_kinds[hall].h))
+            };
+            [spot(0).map(|(x, y, w, h)| image.tiles(x, y, w, h)), spot(1).map(|(x, y, _, _)| (x, y))]
+        };
+        let first = spots(None);
+        assert!(first[0].is_some() && first[0] == first[1], "{map}: {first:?}");
+        let (x, y) = first[0].map(|(x, y)| image.tiles(x, y, 4, 3)).unwrap();
+        let mut others = 0;
+        for (dx, dy) in (-15..=15).flat_map(|dy| (-15..=15).map(move |dx| (dx, dy))) {
+            let now = spots(Some((x + dx, y + dy)));
+            assert_eq!(now[0], now[1], "{map}: with a building {dx}, {dy} tiles from it");
+            others += (now != first) as u32;
+        }
+        assert!(others > 300 && others < 900, "{map}: {others} of 961 keep them off it");
+    }
+}
+
 /// A pair of units gathers on the same one of them from both ends of a map.
 ///
 /// An army measures from the unit of its own nearest its middle (`anchor`),

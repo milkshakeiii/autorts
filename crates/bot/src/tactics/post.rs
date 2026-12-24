@@ -85,6 +85,24 @@ impl Tactics {
         self.field.post.next = tick + CREEPS * TICKS_PER_SECOND as u64;
     }
 
+    /// What the army went to answer is gone: its post is no farther out than where it is now, and
+    /// creeps out again from there. (It marched straight back out to where it had waited before,
+    /// past whoever had driven it home.)
+    pub(super) fn no_farther(&mut self, tick: u64, at: Pos) {
+        let here = self.along(at);
+        if here < self.field.post.at {
+            self.field.post.at = here;
+            self.field.post.crept = None;
+            self.field.post.next = tick + CREEPS * TICKS_PER_SECOND as u64;
+        }
+    }
+
+    /// Whether the army's kept home just now: it would lose in the open, and the enemy's has been
+    /// seen coming.
+    pub(super) fn kept_home(&self, tick: u64) -> bool {
+        self.hold_back && tick < self.field.post.home_until
+    }
+
     /// Where the post should be: as far out as is short of the enemy's, or, with an army that
     /// would lose in the open, just in front of its bases.
     pub(super) fn post_wanted(&self, g: &Game, intel: &Intel) -> usize {
@@ -123,7 +141,7 @@ impl Tactics {
         if self.hold_back && self.coming_near(g, intel) {
             self.field.post.home_until = tick + 20 * TICKS_PER_SECOND as u64;
         }
-        if self.hold_back && tick < self.field.post.home_until { self.home_stand(g, intel) } else { self.post_at(g) }
+        if self.kept_home(tick) { self.home_stand(g, intel) } else { self.post_at(g) }
     }
 
     /// Whether a good part of the enemy's army has been seen well on this side of the map

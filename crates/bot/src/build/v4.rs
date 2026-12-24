@@ -22,7 +22,9 @@
 //!   - *safe* (not exposed): the economy first. Workers, then the buildings
 //!     on the list in order, then research (kept back for, once the units
 //!     it improves have cost several times as much), and the army gets
-//!     what's left.
+//!     what's left. Bot v5 keeps money back for one thing at a time, and
+//!     asks how badly it needs units (`need`): well short of the enemy's
+//!     army, they come before what can't be paid for yet.
 //!   - *army first* (exposed, and no further behind in workers and bases than
 //!     the enemy's seen to be; or the enemy's army is on its way): the army's
 //!     units and the buildings that make them, and the rest out of what's
@@ -63,7 +65,7 @@ pub struct V4 {
     /// a main building with several slots makes nothing but workers.
     first_base: usize,
     /// Something that's wanted is waiting on energy alone.
-    energy_wanted: bool,
+    pub energy_wanted: bool,
     /// How many fewer workers are kept on energy than the army's units call
     /// for, because it's piled up; and how much there was two seconds ago.
     energy_trim: usize,
@@ -148,6 +150,11 @@ const ENERGY_LOW: u64 = 150;
 /// researched; at twice the price it was 28 to 27, and at the price itself 12
 /// to 15 of 28 (2026-12-21).
 const SAVE_AT: u32 = 4;
+
+/// With more need of units than this (`need`: here, with less of an army than seven eighths of
+/// what the enemy's is reckoned to be), a side that isn't in danger makes them before it puts
+/// money by for anything.
+const UNITS_FIRST: f64 = 0.25;
 
 /// A unit turns into another within this many tiles of a building of its side's, with no
 /// enemy seen as near to it; and no more of the army at once than one in so many.
@@ -812,6 +819,14 @@ impl Builder {
         }
     }
 
+    /// How badly it needs units now, and not a better army later: 0 with fighters worth as much
+    /// as the enemy's are reckoned to be, up to 1 with half as much or less.
+    pub(in crate::build) fn need(&self, g: &Game) -> f64 {
+        let fights = |u: usize| g.units[u].gather.is_empty() && crate::intel::fights(g, u);
+        let own: u32 = g.world.units.iter().filter(|u| u.owner == self.player && fights(u.kind)).map(|u| crate::planner::worth(g, u.kind)).sum();
+        (2.0 * (1.0 - own as f64 / self.v4.reckoned.max(1) as f64)).clamp(0.0, 1.0)
+    }
+
     /// Something that's wanted is short of energy alone: energy's wanted, and
     /// an energy building first if there's none (it goes to the front of the
     /// list). Whether one was put there.
@@ -1063,7 +1078,10 @@ impl Builder {
             // another. It wants places only for what's below its share, and only while those that
             // make it aren't idle: then it's money that's short. Going by the army it's making,
             // and by whether the places for all of that together stood idle, it won 47.8 +-1.7%
-            // of 224 matches against this, 2026-12-23.)
+            // of 224 matches against this, 2026-12-23. But a place that something else in the
+            // plan comes out of, and is short of, isn't one too many for there being enough of
+            // what can be made in it yet: a Zerg that wanted Hydralisks had no second Hatchery,
+            // having Zerglings enough.)
             let best = self.composer.as_ref().and_then(|c| c.best_army(g)).map(|a| crate::planner::split_changes(g, a).0);
             let planned = best.as_ref().unwrap_or(&self.plan.army);
             let mut by_need: Vec<(i64, usize)> = Vec::new();
@@ -1078,10 +1096,12 @@ impl Builder {
                     army = self.dear(g, &army);
                 }
             }
-            for (i, &(u, share)) in planned.iter().enumerate() {
-                let over = have[i] * total_share - share as i64 * all;
-                if army.contains(&u) && (self.level < 5 || over <= 0) {
-                    by_need.push((over, u));
+            let over = |i: usize| have[i] * total_share - planned[i].1 as i64 * all;
+            let place = |u: usize| self.composer.as_ref().and_then(|c| c.producer(u));
+            for (i, &(u, _)) in planned.iter().enumerate() {
+                let short = || (0..planned.len()).any(|j| over(j) <= 0 && place(planned[j].0) == place(u));
+                if army.contains(&u) && (self.level < 5 || short()) {
+                    by_need.push((over(i), u));
                 }
             }
             by_need.sort();
@@ -1408,9 +1428,20 @@ impl Builder {
                 self.build_listed(g, intel, Some(true), 1);
             }
             self.workers4(g, workers, want_workers, fast, false);
-            self.build_listed(g, intel, None, usize::MAX);
+            // (From level 5 one thing's saved for at a time, and with an army that's well short
+            // of the enemy's the units come before whatever can't be paid for yet.)
+            let kept = self.reserve;
+            if self.level >= 5 && !hall_army && self.need(g) > UNITS_FIRST {
+                self.build_listed(g, intel, Some(true), 1);
+                self.change_units(g, intel);
+                self.train_army(g, workers < want_workers, wk);
+                self.build_listed(g, intel, Some(false), 1);
+            } else {
+                self.build_listed(g, intel, None, if self.level >= 5 { 1 } else { usize::MAX });
+            }
             if self.plan.research {
-                self.research(g, Some(SAVE_AT));
+                let saving = self.level >= 5 && self.reserve != kept;
+                self.research(g, if saving { None } else { Some(SAVE_AT) });
             }
             if !hall_army {
                 self.change_units(g, intel);

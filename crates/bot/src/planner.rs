@@ -703,6 +703,13 @@ pub struct Composer {
     pub means: Means,
 }
 
+/// How much of the plan is always what can be made as things stand, however much better what
+/// waits on a building would be: with the army as big as the enemy's, and with it no more than
+/// half as big. (Zerg against Zerglings waited for nothing but Mutalisks, which they can't hit,
+/// and had 51 fighters from the sixth minute to the ninth while the enemy went from 113 to 158.)
+const LEAST_NOW: f64 = 0.3;
+const MOST_NOW: f64 = 0.8;
+
 /// What a side has to make its army with, for choosing by trying mixes.
 #[derive(Clone, Debug)]
 pub struct Means {
@@ -710,6 +717,8 @@ pub struct Means {
     pub army: Vec<(usize, u32)>,
     /// It's too small yet for units that can't fight by themselves.
     pub small: bool,
+    /// How far it is behind the enemy's, from 0 to 1 (`Builder::need`).
+    pub need: f64,
     /// What it will have to spend for as long as a building should have paid for itself in.
     pub later: u32,
     /// How much of the enemy's army what's known of it can be, from 0 to 1; and what it's been
@@ -729,7 +738,7 @@ pub struct Means {
 
 impl Default for Means {
     fn default() -> Means {
-        Means { army: Vec::new(), small: false, later: 0, seen: 1.0, past: Vec::new(), places: Vec::new(), up: Vec::new(), soon: 0.0, trials: 1 }
+        Means { army: Vec::new(), small: false, need: 0.0, later: 0, seen: 1.0, past: Vec::new(), places: Vec::new(), up: Vec::new(), soon: 0.0, trials: 1 }
     }
 }
 
@@ -823,6 +832,9 @@ impl Composer {
             let Some(next) = &search.next else { return Some(best) };
             let later: Vec<f64> = (0..n).map(|i| if !wanted.ready[i] && search.steady(i) { best[i] } else { 0.0 }).collect();
             let waits: f64 = later.iter().sum();
+            let most = 1.0 - LEAST_NOW - (MOST_NOW - LEAST_NOW) * self.means.need;
+            let part = if waits > most { most / waits } else { 1.0 };
+            let (later, waits): (Vec<f64>, f64) = (later.iter().map(|l| l * part).collect(), waits * part);
             let mut now = next.clone();
             // Something that can shoot up, in case, if the enemy could have what flies and hasn't
             // been seen with it: of what can be made, the one that does best beside the rest.

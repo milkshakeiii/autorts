@@ -1419,6 +1419,7 @@ impl Builder {
             places[b.kind] += g.building_kinds[b.kind].slots;
             up[b.kind] += if b.complete { g.building_kinds[b.kind].slots } else { 0 };
         }
+        let need = self.need(g);
         let Some(composer) = self.composer.as_mut() else { return };
         let mut army: Vec<(usize, u32)> = Vec::new();
         for u in (0..g.units.len()).filter(|&u| g.units[u].faction == g.player(p).faction && g.units[u].gather.is_empty()) {
@@ -1438,6 +1439,7 @@ impl Builder {
         composer.means = crate::planner::Means {
             army,
             small: mine < HELPS_FROM,
+            need,
             later: (bank as f64 + income * crate::planner::PAYS_IN_TICKS).max(LEAST_SPENT) as u32,
             places,
             up,
@@ -1600,7 +1602,15 @@ impl Builder {
                 return;
             }
             let Some(times) = save else { continue };
-            let improved: u32 = g.world.units.iter().filter(|u| u.owner == p && crate::planner::improves(g, u.kind, &id)).map(|u| crate::planner::worth(g, u.kind)).sum();
+            // (From level 5 nothing's kept back for one that's short of energy: the matter has
+            // other uses till that's in, and energy's wanted. A side with 10,000 in the bank and
+            // every place empty waited two and a half minutes for 150 that nobody was getting.)
+            if self.level >= 5 && g.spendable(p).1 < (cost.energy + self.reserve.energy) as u64 {
+                self.v4.energy_wanted = true;
+                continue;
+            }
+            let fights = |u: usize| self.level < 5 || g.units[u].gather.is_empty();
+            let improved: u32 = g.world.units.iter().filter(|u| u.owner == p && fights(u.kind) && crate::planner::improves(g, u.kind, &id)).map(|u| crate::planner::worth(g, u.kind)).sum();
             if improved >= (cost.matter + cost.energy) * times {
                 self.reserve = Cost { matter: self.reserve.matter + cost.matter, energy: self.reserve.energy + cost.energy };
                 return;

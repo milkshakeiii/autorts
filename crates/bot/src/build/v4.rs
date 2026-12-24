@@ -1466,6 +1466,32 @@ mod tests {
         assert!(pl.supply_cap2 > cap && b.workers(&g) > 6 && fighters > 3, "supply {}/{}, {} workers, {fighters} fighters", pl.supply_used2 / 2, pl.supply_cap2 / 2, b.workers(&g));
     }
 
+    /// Bot v5 chooses from units that can't fight by themselves only once there's an army worth
+    /// `HELPS_FROM` for them to help.
+    #[test]
+    fn healers_wait_for_an_army_to_heal() {
+        let team = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/teams/legion.toml")).unwrap();
+        // (Its healer made far too good, so that it's chosen as soon as it may be.)
+        let team = team.replacen("health_per_mana = 2.0", "health_per_mana = 40.0", 1).replacen("amount = 6.0", "amount = 60.0", 1);
+        let mut m = crate::matches::Setup::new([0, 0], ["v5", "idle"], 80, 4);
+        m.custom = [Some(team.clone()), Some(team)];
+        let (mut g, mut bots) = m.start().unwrap();
+        let (b, intel) = (bots[0].builder.as_mut().unwrap(), &bots[0].intel);
+        let soldier = g.world.kind_index("swordsman").unwrap();
+        let enough = HELPS_FROM.div_ceil(crate::planner::worth(&g, soldier));
+        for (more, waits) in [(enough - 1, true), (1, false)] {
+            autorts_sim::fights::place_kind(&mut g, 1, soldier, more, (30, 30));
+            for _ in 0..2 * YOUNG {
+                b.recompose(&g, intel);
+            }
+            let c = b.composer.as_ref().unwrap();
+            let s = c.search.as_ref().unwrap();
+            assert_eq!(c.means.small, waits, "with {more} more");
+            let helps: f64 = s.kinds.iter().zip(s.best.as_ref().unwrap()).filter(|k| !crate::intel::fights(&g, *k.0)).map(|k| k.1).sum();
+            assert_eq!(helps == 0.0, waits, "with {more} more, {helps:.2} of the army can't fight");
+        }
+    }
+
     /// With the first place to make the army going up, bot v5 doesn't put up another till
     /// it's done, or there's the money to fill it as well.
     #[test]

@@ -159,3 +159,44 @@ fn it_makes_no_healer_for_no_army() {
         assert_eq!(c.compose(&g, &[], &all, &all), None);
     }
 }
+
+/// Nothing's put up for a unit that's better by no more than chance might make it, nor is one
+/// that's far better passed over for want of its building; and one whose building's on its way
+/// has only to be better.
+#[test]
+fn a_building_goes_up_only_for_what_is_clearly_better() {
+    let (g, _) = with(41, |_| Vec::new());
+    let kinds: Vec<usize> = (0..g.units.len()).filter(|&u| g.units[u].faction == g.player(1).faction && crate::intel::fights(&g, u) && g.units[u].gather.is_empty()).take(2).collect();
+    let chosen = |worth: f64, missing: Vec<usize>| {
+        let mut s = super::Search::new(&g, 1, kinds.clone());
+        for _ in 0..30 {
+            for (mix, worth) in [([1.0, 0.0], 0.1), ([0.0, 1.0], worth)] {
+                s.tried.push(super::Tried { mix: super::Shares::new(&mix, &s.fights), foe: 0, size: 0, step: 0, worth, off: super::CHANCE });
+            }
+        }
+        let w = super::Wanted {
+            enemy: vec![(kinds[0], 1.0)],
+            size: 1000.0,
+            can: vec![true; 2],
+            others: None,
+            ready: vec![true, false],
+            coming: vec![true, missing.is_empty()],
+            missing: vec![Vec::new(), missing],
+            prices: vec![0.0; g.building_kinds.len()],
+            to_spend: 1e6,
+            made_at: vec![(0, 1.0); 2],
+            slots: Vec::new(),
+            places: Vec::new(),
+            up: Vec::new(),
+            soon: 1.0,
+            a_tick: 1.0,
+            by_supply: 0.0,
+            their_supply: 1.0,
+        };
+        let guess = super::Guess::new(&s.tried, &s.fights, |_| 1.0, |_, _| 1.0);
+        s.settle(&guess, &w, &w.can, false, None).unwrap()[1]
+    };
+    assert_eq!(chosen(0.2, vec![0]), 0.0, "a little better, and it needs a building");
+    assert_eq!(chosen(0.6, vec![0]), 1.0, "far better");
+    assert_eq!(chosen(0.2, Vec::new()), 1.0, "a little better, and it needs none");
+}

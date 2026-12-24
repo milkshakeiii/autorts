@@ -9,7 +9,8 @@
 //! for longer than it holds.
 //!
 //! - **The best there is** is the mix that was tried and that all the trials together say the
-//!   most for, less half of what that may be off. Another takes its place only for a clear gain.
+//!   most for, less half of what that may be off. Another takes its place only for a clear gain,
+//!   and one that needs something put up only for a far clearer one (`WORTH_BUILDING_FOR`).
 //! - **The next trial** is a step from the best one (some of it moved to another unit, or a unit
 //!   dropped, halved or doubled) one time in four, and otherwise anything at all, those not much
 //!   is known of first: any unit alone, any two together, or anything that did well before.
@@ -220,6 +221,14 @@ const HOPE_ELSEWHERE: f64 = 3.0;
 /// be to take its place.
 const DOUBT: f64 = 0.5;
 const CLEARER: f64 = 0.03;
+/// And how much stronger a mix has to be than all that could be made with what's up or on its way
+/// before anything's put up for it. (Of many mixes the best by a little is often the best by
+/// chance. Covenant put up a library and two energy buildings for a twentieth of hexers, for 0.02
+/// to 0.09 that were each off by 0.03 to 0.05: seven minutes in it had mined 400 energy, had half
+/// a hexer to show for it, and its army was a fifth behind. With this it won 41 of 56 against
+/// itself without. Drafted decks won 52.7 +-1.6% of 224, with three in ten fewer of their last
+/// buildings put up. 2026-12-23.)
+const WORTH_BUILDING_FOR: f64 = 0.2;
 
 /// One trial, and what came of it.
 struct Tried {
@@ -468,7 +477,10 @@ impl Search {
     }
 
     /// The enemy before anything's been seen of it: an army of everything this side's own deck
-    /// fights with, as much of each.
+    /// fights with, as much of each. (Only what it could have by now was worse, 2026-12-23. That
+    /// may be a single unit, and then everything's staked on what beats that one: swarm took the
+    /// enemy for nothing but biters, set out for gliders, which biters can't hit, and lost 25 of
+    /// 28 against itself without that.)
     pub fn stand_in(&self) -> Mix {
         whole_by(&self.kinds.iter().zip(&self.fights).filter(|k| *k.1).map(|k| (*k.0, 1.0)).collect::<Vec<_>>(), |k| k)
     }
@@ -596,7 +608,8 @@ impl Search {
     fn settle(&self, guess: &Guess, w: &Wanted, of: &[bool], next: bool, had: Option<&[f64]>) -> Option<Vec<f64>> {
         // (No more than `least`, and it isn't worked out how far it may be off.)
         let sure = |x: &[f64], least: Option<f64>| {
-            let extra = self.counts_for(w, x, next);
+            let builds = x.iter().zip(&w.missing).any(|(s, m)| *s > 0.02 && !m.is_empty());
+            let extra = self.counts_for(w, x, next) - if builds { WORTH_BUILDING_FOR } else { 0.0 };
             guess.above(x, -DOUBT, least.map(|l| l - extra)).map(|(mean, off)| mean - DOUBT * off + extra)
         };
         let mut top: Option<(f64, Vec<f64>)> = None;

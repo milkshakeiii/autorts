@@ -10,10 +10,10 @@
 //! it can get at instead, another enemy or a building: for an enemy that's walled in, a building
 //! beside it.
 //!
-//! (Those with no room to get at something for others of their side are left as they are. Nearly
-//! all who stand about at a building are big ones that fight hand to hand, whose walk the game
-//! ends short of the wall, and sent on to the next building they do no better there: of 1159
-//! times that a beetle or a megabeast went on, it hadn't struck the first in 1001.)
+//! (Those with no room to get at something for others of their side are left as they are. Sending
+//! them on to the next building did no good when it was tried: nearly all were big ones that
+//! fight hand to hand, whose walk the game then ended short of any wall. It walks them right up
+//! to it now, each to a place of its own, till there's no more room round it: 2026-12-23.)
 
 use super::*;
 use autorts_sim::game::dist_to_rect;

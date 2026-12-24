@@ -637,7 +637,9 @@ impl Tactics {
         }
         if tick >= BASES_FROM * SEC {
             for (spot, likely) in self.free_spots(g, intel) {
-                raise(squares.at(spot), if likely { LIKELY } else { UNLIKELY });
+                let cells = squares.at(spot);
+                let new = self.alt && !cells.iter().any(|c| self.seen_at.contains_key(c));
+                raise(cells, if likely || new { LIKELY } else { UNLIKELY });
             }
         }
         // (Not what this side's buildings see anyway.)

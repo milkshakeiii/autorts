@@ -725,7 +725,7 @@ pub struct Tactics {
     /// there.
     pub exposed: bool,
     pub incoming: bool,
-    /// From level 5, for the build layer: whether the enemy's put all it has into fighting now.
+    /// From level 5, for `safety`: whether the enemy's put all it has into fighting now.
     /// No second base of its is known of, and the places it was seen with could have made more
     /// than this side's could. Once that's so it stays so until a second base turns up.
     pub all_in: bool,
@@ -785,8 +785,9 @@ pub struct Tactics {
     attack_asked: Option<AttackAsked>,
     carry_asked: Option<bool>,
     way_asked: Option<Pos>,
-    /// And how many workers were to join those fighting near them (`workers_tried`).
-    workers_asked: usize,
+    /// And how many workers were to join those fighting near them, and where the enemy was
+    /// (`workers_tried`).
+    workers_asked: (usize, Pos),
     /// From level 5: who's scouting, raiding and guarding (the rest are the army's), the
     /// enemy's parties at this side's bases, the careful ways somebody's walking; and what
     /// the army's part of the layer, the raids' and the scouts' each keep to themselves.
@@ -1052,7 +1053,7 @@ impl Tactics {
             attack_asked: None,
             carry_asked: None,
             way_asked: None,
-            workers_asked: 0,
+            workers_asked: (0, Pos::default()),
             jobs: Default::default(),
             parties: Default::default(),
             ways: Default::default(),
@@ -1124,7 +1125,7 @@ impl Tactics {
             self.exposed,
             self.incoming,
             self.reckoned
-        ) + &if self.own5() { format!(", {}, {}, {}", self.jobs.says(), self.parties.says(read), self.raids.says(read)) } else { String::new() }
+        ) + &if self.own5() { format!(", {}, {}, {}, enemy all in {} by places {:?}", self.jobs.says(), self.parties.says(read), self.raids.says(read), self.all_in, self.places_made) } else { String::new() }
     }
 
     /// The answer to a fight that was asked about, if it was: waited for, if

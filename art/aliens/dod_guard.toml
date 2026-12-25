@@ -1,0 +1,85 @@
+# Dodecahedron guard, a 1x1 ground alien.
+name = "dod_guard"
+set = "aliens"
+form = "ground"
+size = 1
+radius = 15
+sheet = "dod_guard.png"
+mask = "dod_guard.mask.png"
+icon = "dod_guard.icon.png"
+icon_mask = "dod_guard.icon.mask.png"
+cell = [95, 82]
+point = [47, 64]
+facings = ["S", "SE", "E", "NE", "N"]
+mirror_west = true
+
+[stand]
+row = 0
+frames = 1
+play = "still"
+
+[walk]
+row = 5
+frames = 8
+play = "distance"
+stride = { S = 1.50, SE = 1.80, E = 3.00, NE = 1.80, N = 1.50 }
+
+[jump]
+row = 10
+frames = 8
+play = "once"
+fps = 10
+apex = 7
+air_fps = 10
+ledge_clearance = 3
+side_clearance = 2
+rim_clearance = 4
+
+[melee]
+row = 15
+frames = 8
+play = "once"
+fps = 10
+strike = 4
+
+[ranged]
+row = 20
+frames = 8
+play = "once"
+fps = 10
+projectile = "dod_shell"
+launch = 4
+from = { S = [-7, 21, 20], SE = [22, 15, 19], E = [36, 1, 20], NE = [32, -13, 18], N = [14, -22, 20] }
+
+[special]
+row = 25
+frames = 8
+play = "once"
+fps = 10
+
+[work]
+row = 30
+frames = 8
+play = "loop"
+fps = 10
+
+[death]
+row = 35
+frames = 8
+play = "once"
+fps = 10
+
+[shadow]
+sheet = "dod_guard.shadow.png"
+cell = [94, 46]
+point = [37, 20]
+
+[shadow.rows]
+stand = { S = 0, SE = 1, E = 2, NE = 3, N = 4, NW = 5, W = 6, SW = 7 }
+walk = { S = 8, SE = 9, E = 10, NE = 11, N = 12, NW = 13, W = 14, SW = 15 }
+jump = { S = 16, SE = 17, E = 18, NE = 19, N = 20, NW = 21, W = 22, SW = 23 }
+melee = { S = 24, SE = 25, E = 26, NE = 27, N = 28, NW = 29, W = 30, SW = 31 }
+ranged = { S = 32, SE = 33, E = 34, NE = 35, N = 36, NW = 37, W = 38, SW = 39 }
+special = { S = 40, SE = 41, E = 42, NE = 43, N = 44, NW = 45, W = 46, SW = 47 }
+work = { S = 48, SE = 49, E = 50, NE = 51, N = 52, NW = 53, W = 54, SW = 55 }
+death = { S = 56, SE = 57, E = 58, NE = 59, N = 60, NW = 61, W = 62, SW = 63 }

@@ -60,22 +60,23 @@ FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "be
          "robot1": ("robot1", None, "pulse"), "robot3": ("robot3", None, "pulse"),
          "caecilian": ("caecilian", None, "pulse"), "kentrosaurus": ("kentrosaurus", None, "quill"),
          "giraffe_beetle": ("giraffe_beetle", None, "crossbow_bolt"), "cube_worker": ("cube_worker", None, "cube_bolt"),
-         "oct_skirmisher": ("oct_skirmisher", None, "oct_needle"), "ico_mage": ("ico_mage", None, "ico_pulse")}
+         "oct_skirmisher": ("oct_skirmisher", None, "oct_needle"), "ico_mage": ("ico_mage", None, "ico_pulse"),
+         "dod_guard": ("dod_guard", None, "dod_shell")}
 SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3,
         "triceratops": 3, "sauropod": 4, "toad": 1, "axolotl": 1, "bullfrog": 2, "treefrog": 1, "salamander": 2,
         "robot2": 2, "robot2_buggy": 2, "robot1": 1, "robot3": 3, "caecilian": 2, "kentrosaurus": 2,
-        "giraffe_beetle": 3, "cube_worker": 1, "oct_skirmisher": 1, "ico_mage": 1}
+        "giraffe_beetle": 3, "cube_worker": 1, "oct_skirmisher": 1, "ico_mage": 1, "dod_guard": 1}
 # These sheets and masks are themselves the source art. Never overwrite them from clips.
 SOURCE_SHEETS = {"triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander",
                  "robot2", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus",
-                 "giraffe_beetle", "cube_worker", "oct_skirmisher", "ico_mage"}
+                 "giraffe_beetle", "cube_worker", "oct_skirmisher", "ico_mage", "dod_guard"}
 # Each unit's skin set: its folder in art/.
 SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs",
           "ostrich": "dinosaurs", "pterosaur": "dinosaurs", "triceratops": "dinosaurs", "sauropod": "dinosaurs",
           "toad": "amphibians", "axolotl": "amphibians", "bullfrog": "amphibians", "treefrog": "amphibians",
           "salamander": "amphibians", "caecilian": "amphibians", "robot2": "robots", "robot2_buggy": "robots",
           "robot1": "robots", "robot3": "robots", "kentrosaurus": "dinosaurs", "giraffe_beetle": "beetles",
-          "cube_worker": "aliens", "oct_skirmisher": "aliens", "ico_mage": "aliens"}
+          "cube_worker": "aliens", "oct_skirmisher": "aliens", "ico_mage": "aliens", "dod_guard": "aliens"}
 TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle2": "The 2x2 beetle, the beetle set's 2x2 ground unit",
          "beetle2_air": "The 2x2 beetle's flying form, the beetle set's 2x2 air unit",
@@ -96,6 +97,7 @@ TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "cube_worker": "The cube worker, a 1x1 ground alien",
          "oct_skirmisher": "The octahedron skirmisher, a 1x1 ground alien",
          "ico_mage": "The icosahedron mage, a 1x1 ground alien",
+         "dod_guard": "The dodecahedron guard, a 1x1 ground alien",
          "robot1": "The 1x1 two-wheeler",
          "robot3": "The 3x3 tank",
          "robot2": "The 2x2 walking robot",

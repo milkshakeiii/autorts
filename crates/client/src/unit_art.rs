@@ -71,10 +71,11 @@ const RING_BELOW: i32 = 3;
 
 /// The projectiles' manifests, for how high a lobbed one arcs and how fast it tumbles, and
 /// how long a beam shows.
-const PROJECTILES: [(&str, &str); 17] = [
+const PROJECTILES: [(&str, &str); 18] = [
     ("cube_bolt", include_str!("../../../art/aliens/cube_bolt.toml")),
     ("oct_needle", include_str!("../../../art/aliens/oct_needle.toml")),
     ("ico_pulse", include_str!("../../../art/aliens/ico_pulse.toml")),
+    ("dod_shell", include_str!("../../../art/aliens/dod_shell.toml")),
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
     ("stone", include_str!("../../../art/beetles/stone.toml")),

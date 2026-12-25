@@ -624,7 +624,7 @@ mod tests {
         let set = SpriteSet::shared();
         for name in [
             "triceratops", "sauropod", "salamander", "caecilian", "kentrosaurus",
-            "giraffe_beetle", "cube_worker", "oct_skirmisher", "ico_mage", "megabeast", "beetle2", "robot3",
+            "giraffe_beetle", "cube_worker", "oct_skirmisher", "ico_mage", "dod_guard", "megabeast", "beetle2", "robot3",
         ] {
             let s = set.units.iter().find(|u| u.name == name).unwrap();
             for (i, facing) in crate::sprites::FACINGS.iter().enumerate() {
@@ -636,7 +636,7 @@ mod tests {
                     let mask = Mask::from_atlas(set, field);
                     // After the body breaks up, the last few scan lines cast no shadow.
                     // Keep the empty maps explicit so automatic projection cannot bring it back.
-                    let gone = matches!(name, "cube_worker" | "oct_skirmisher" | "ico_mage")
+                    let gone = matches!(name, "cube_worker" | "oct_skirmisher" | "ico_mage" | "dod_guard")
                         && s.death[i].iter().skip(4).any(|frame| frame == f);
                     assert_eq!(mask.z.iter().any(|&z| z != 0), !gone, "{name} {facing} at {},{}", f.x, f.y);
                 }

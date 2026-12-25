@@ -167,7 +167,8 @@ UNITS.update(raptor=dict(SHEET_ONLY["raptor"], speed=36), ostrich=dict(SHEET_ONL
              caecilian=dict(size=2, speed=48), kentrosaurus=dict(size=2, speed=48),
              giraffe_beetle=dict(size=3, speed=36), cube_worker=dict(size=1, speed=24),
              oct_skirmisher=dict(size=1, speed=36), ico_mage=dict(size=1, speed=36),
-             dod_guard=dict(size=1, speed=36))
+             dod_guard=dict(size=1, speed=36),
+             tetra_rider=dict(size=1, speed=0, fly_speed=60))
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
@@ -502,8 +503,8 @@ def feet_info(f: np.ndarray, tail: bool, ax: float, ay: float) -> str:
     """Where a frame's feet are, from its ground point: the lowest row left and right of
     the body's middle (_feet_lr), and the feet band's left and right ends, from its
     bottom 15% of rows (as the east-west cliff mock found the front and back foot). None for
-    an empty frame (the end of a death that burns up)."""
-    if not opaque(f).any():
+    an empty frame or a final single-column spark, which has no left and right feet."""
+    if np.count_nonzero(opaque(f).any(axis=0)) < 2:
         return "0 0 0 0"
     _, yl, yr = _feet_lr(f, tail)
     ys, xs = np.nonzero(opaque(f))
@@ -775,6 +776,8 @@ def main() -> None:
         for facing, anim, i, f, ax, ay, tail in art["frames"]:
             baseline = ay + rest[facing] if rest and anim in ("stand", "walk", "jump") else ay
             frames.append((unit, facing, anim, i, f, ax, ay, feet_info(f, tail, ax, baseline)))
+        for facing, anim, i, f, ax, ay, anchors in art.get("tools", []):
+            frames.append((unit, facing, "work_tool", i, f, ax, ay, (anim, anchors)))
         for anim, i, f, ax, ay in art["effects"]:
             target = masked_effects if id(f) in art.get("masks", {}) else frames
             target.append((unit, None, anim, i, f, ax, ay, ""))
@@ -999,6 +1002,7 @@ def main() -> None:
         "# contact NAME FACING left|right OFFSET SETBACK ... (in px from the feet band edge)",
         "# frame NAME FACING ANIM INDEX X Y W H ANCHOR_X ANCHOR_Y FOOT_L FOOT_R FEET_X0 FEET_X1",
         "#   optional suffix: cast X Y W H ANCHOR_X ANCHOR_Y (level-ground heights in half pixels)",
+        "# work_tool UNIT DIR ANIM I X Y W H IMPACT_X IMPACT_Y SOURCE_X SOURCE_Y GRIP_X GRIP_Y",
         "#   (the anchor is the point the unit stands on, from the frame's top left;",
         "#    FOOT_L and FOOT_R are each foot's lowest row below the anchor, negative when",
         "#    lifted; FEET_X0 and FEET_X1 the feet band's ends, from the anchor)",
@@ -1087,6 +1091,10 @@ def main() -> None:
         h, w = a.shape
         if anim == "prop":
             lines.append(f"prop {unit} {x} {y} {w} {h} {ax:.1f} {ay:.1f}")
+        elif anim == "work_tool":
+            owner, anchors = extra
+            lines.append(f"work_tool {unit} {short[facing]} {owner} {i} {x} {y} {w} {h} {ax} {ay} "
+                         + " ".join(map(str, anchors)))
         elif anim == "icon":
             lines.append(f"icon {unit} {facing} {x} {y} {w} {h}")
         elif facing is None:

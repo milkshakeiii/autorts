@@ -34,6 +34,7 @@
 
 mod effects;
 mod targets;
+mod work;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
@@ -71,11 +72,12 @@ const RING_BELOW: i32 = 3;
 
 /// The projectiles' manifests, for how high a lobbed one arcs and how fast it tumbles, and
 /// how long a beam shows.
-const PROJECTILES: [(&str, &str); 18] = [
+const PROJECTILES: [(&str, &str); 19] = [
     ("cube_bolt", include_str!("../../../art/aliens/cube_bolt.toml")),
     ("oct_needle", include_str!("../../../art/aliens/oct_needle.toml")),
     ("ico_pulse", include_str!("../../../art/aliens/ico_pulse.toml")),
     ("dod_shell", include_str!("../../../art/aliens/dod_shell.toml")),
+    ("tetra_dart", include_str!("../../../art/aliens/tetra_dart.toml")),
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
     ("stone", include_str!("../../../art/beetles/stone.toml")),
@@ -328,6 +330,7 @@ pub struct MatchArt {
     ground: Option<Arc<MapArt>>,
     /// The colourings a matter patch is drawn in over the map's art: as drawn, and run dry.
     patch: [usize; 2],
+    patch_contacts: OnceLock<[(i32, i32); 8]>,
     /// By world unit kind.
     kinds: Vec<KindArt>,
     targets: targets::Targets,
@@ -740,6 +743,7 @@ impl MatchArt {
             palette: pal,
             ground,
             patch,
+            patch_contacts: OnceLock::new(),
             kinds,
             buildings: buildings::Buildings::new(g),
             targets: targets::Targets::default(),
@@ -1238,6 +1242,10 @@ impl MatchArt {
                 Drawn::Vanished(v) => (v.pos, v.frame, v.table, Veil { over: (clock - v.at + 1) as f32 / VEIL_FALLS as f32, left: false, beat: 0 }),
             };
             let (left, top) = ((pos.0 - f.ax).round() as i32 - cam.x, (pos.1 - f.ay).round() as i32 - cam.y);
+            if let Drawn::Unit(u, l) = d && l.work.is_some() && veil.over == 0.0
+                && let Some(tool) = self.set.work_tools.get(&(f.x, f.y)) {
+                self.draw_work_tool(fb, g, cam, u, l.facing, table, tool);
+            }
             if let Drawn::Body(b) = d && let Some(keep) = body_fade(b.remove_at - clock) {
                 self.blit_where(fb, f, left, top, table, keep);
             } else if veil.over > 0.0 {

@@ -61,22 +61,24 @@ FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "be
          "caecilian": ("caecilian", None, "pulse"), "kentrosaurus": ("kentrosaurus", None, "quill"),
          "giraffe_beetle": ("giraffe_beetle", None, "crossbow_bolt"), "cube_worker": ("cube_worker", None, "cube_bolt"),
          "oct_skirmisher": ("oct_skirmisher", None, "oct_needle"), "ico_mage": ("ico_mage", None, "ico_pulse"),
-         "dod_guard": ("dod_guard", None, "dod_shell")}
+         "dod_guard": ("dod_guard", None, "dod_shell"),
+         "tetra_rider": (None, "tetra_rider_air", "tetra_dart")}
 SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3,
         "triceratops": 3, "sauropod": 4, "toad": 1, "axolotl": 1, "bullfrog": 2, "treefrog": 1, "salamander": 2,
         "robot2": 2, "robot2_buggy": 2, "robot1": 1, "robot3": 3, "caecilian": 2, "kentrosaurus": 2,
-        "giraffe_beetle": 3, "cube_worker": 1, "oct_skirmisher": 1, "ico_mage": 1, "dod_guard": 1}
+        "giraffe_beetle": 3, "cube_worker": 1, "oct_skirmisher": 1, "ico_mage": 1, "dod_guard": 1, "tetra_rider": 1}
 # These sheets and masks are themselves the source art. Never overwrite them from clips.
 SOURCE_SHEETS = {"triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander",
                  "robot2", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus",
-                 "giraffe_beetle", "cube_worker", "oct_skirmisher", "ico_mage", "dod_guard"}
+                 "giraffe_beetle", "cube_worker", "oct_skirmisher", "ico_mage", "dod_guard", "tetra_rider"}
 # Each unit's skin set: its folder in art/.
 SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs",
           "ostrich": "dinosaurs", "pterosaur": "dinosaurs", "triceratops": "dinosaurs", "sauropod": "dinosaurs",
           "toad": "amphibians", "axolotl": "amphibians", "bullfrog": "amphibians", "treefrog": "amphibians",
           "salamander": "amphibians", "caecilian": "amphibians", "robot2": "robots", "robot2_buggy": "robots",
           "robot1": "robots", "robot3": "robots", "kentrosaurus": "dinosaurs", "giraffe_beetle": "beetles",
-          "cube_worker": "aliens", "oct_skirmisher": "aliens", "ico_mage": "aliens", "dod_guard": "aliens"}
+          "cube_worker": "aliens", "oct_skirmisher": "aliens", "ico_mage": "aliens", "dod_guard": "aliens",
+          "tetra_rider": "aliens"}
 TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle2": "The 2x2 beetle, the beetle set's 2x2 ground unit",
          "beetle2_air": "The 2x2 beetle's flying form, the beetle set's 2x2 air unit",
@@ -98,6 +100,7 @@ TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "oct_skirmisher": "The octahedron skirmisher, a 1x1 ground alien",
          "ico_mage": "The icosahedron mage, a 1x1 ground alien",
          "dod_guard": "The dodecahedron guard, a 1x1 ground alien",
+         "tetra_rider_air": "The tetrahedron rider, a 1x1 flying alien",
          "robot1": "The 1x1 two-wheeler",
          "robot3": "The 3x3 tank",
          "robot2": "The 2x2 walking robot",
@@ -733,7 +736,7 @@ def load(unit: str) -> dict:
     ground, air, shot = FORMS[unit]
     SET = SET_OF[unit]
     frames, masks, strides, launches, effects, icons = [], {}, {}, {}, [], {}
-    contacts, casts = {}, {}
+    contacts, casts, tools = {}, {}, []
     others, burst, volleys = {}, None, {}
     apex = air_fps = 0.0
     for name, index in ((ground, GROUND), (air, AIR)):
@@ -764,6 +767,23 @@ def load(unit: str) -> dict:
                     f = f.copy()
                     frames.append((facing, demo, i, f, float(PX), float(PY), False))
                     masks[id(f)] = k.copy()
+                if "tool" in a:
+                    # One extra row per drawn facing on the same sheet. The tool's origin
+                    # sits on the target, independent of the worker's ground point.
+                    assert s == "work", name
+                    tool = a["tool"]
+                    row = tool["row"] + drawn.index(src)
+                    anchors = tool[SHORT[src]]
+                    assert len(anchors) == count, name
+                    sign = 1 if facing == src else -1
+                    for i, (sx, sy, gx, gy) in enumerate(anchors):
+                        rect = np.s_[row*H:(row+1)*H, i*W:(i+1)*W]
+                        f = sheet[rect][:, ::sign].copy()
+                        k = team[rect][:, ::sign].copy()
+                        assert f.shape == (H, W, 4) and opaque(f).any(), (name, facing, i)
+                        assert k.max() < len(REGIONS) and not k[~opaque(f)].any(), name
+                        masks[id(f)] = k
+                        tools.append((facing, demo, i, f, PX, PY, (sign*sx, sy, sign*gx, gy)))
                 if "stride" in a:
                     strides[facing] = float(a["stride"][SHORT[src]])
                 if s == "jump":
@@ -790,7 +810,7 @@ def load(unit: str) -> dict:
     if shot is None:
         return dict(frames=frames, masks=masks, strides=strides, launches=launches, others=others, burst=burst,
                     volleys=volleys, effects=effects, straight=None, apex=apex, air_fps=air_fps, icons=icons,
-                    contacts=contacts, casts=casts)
+                    contacts=contacts, casts=casts, tools=tools)
     m = manifest(shot)
     folder = ART / m["set"]
     sheet = np.asarray(Image.open(folder / m["sheet"]).convert("RGBA"))
@@ -812,7 +832,7 @@ def load(unit: str) -> dict:
     straight = (m["speed"], m["hit"]["ticks_per_frame"], m["strike_height"]) if m["flight"] == "straight" else None
     return dict(frames=frames, masks=masks, strides=strides, launches=launches, others=others, burst=burst,
                 volleys=volleys, effects=effects, straight=straight, stream_frames=m["shot"].get("stream_frames", 0),
-                apex=apex, air_fps=air_fps, icons=icons, contacts=contacts, casts=casts)
+                apex=apex, air_fps=air_fps, icons=icons, contacts=contacts, casts=casts, tools=tools)
 
 
 def _box(f: np.ndarray) -> tuple[int, int, int, int] | None:

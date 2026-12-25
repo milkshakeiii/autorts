@@ -1919,6 +1919,7 @@ stride megabeast N 1.00
 stride megabeast NW 2.00
 stride megabeast W 2.91
 stride megabeast SW 2.00
+far_feet megabeast 28
 arc megabeast 16 5
 unit beetle2 24 2
 wears beetle2 beetle2
@@ -1992,6 +1993,7 @@ stride sauropod N 0.85
 stride sauropod NW 1.41
 stride sauropod W 1.65
 stride sauropod SW 1.41
+far_feet sauropod 13
 straight sauropod 32 1 12
 unit toad 24 1
 wears toad toad
@@ -2014,6 +2016,7 @@ stride axolotl N 1.00
 stride axolotl NW 1.12
 stride axolotl W 2.00
 stride axolotl SW 1.12
+ledge axolotl 0
 straight axolotl 18 1 19
 unit bullfrog 48 2
 wears bullfrog bullfrog
@@ -2067,6 +2070,7 @@ stride robot2_buggy N 6.00
 stride robot2_buggy NW 6.00
 stride robot2_buggy W 6.00
 stride robot2_buggy SW 6.00
+far_feet robot2_buggy 44
 straight robot2_buggy 24 1 19
 unit robot1 84 1
 wears robot1 robot1
@@ -2090,7 +2094,7 @@ stride robot3 N 2.44
 stride robot3 NW 2.44
 stride robot3 W 2.44
 stride robot3 SW 2.44
-ledge robot3 0
+far_feet robot3 5
 arc robot3 0 8
 straight robot3 24 1 19
 unit caecilian 48 2
@@ -2104,6 +2108,7 @@ stride caecilian NW 2.02
 stride caecilian W 2.50
 stride caecilian SW 2.02
 ledge caecilian 12
+far_feet caecilian 12
 straight caecilian 24 1 19
 unit kentrosaurus 48 2
 wears kentrosaurus kentrosaurus
@@ -2117,6 +2122,7 @@ stride kentrosaurus W 2.00
 stride kentrosaurus SW 1.55
 ground_fps kentrosaurus 20 12 12 12
 ledge kentrosaurus 12
+far_feet kentrosaurus 12
 side_clearance kentrosaurus 12
 arc kentrosaurus 11 10
 straight kentrosaurus 20 1 12

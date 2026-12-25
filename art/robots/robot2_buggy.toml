@@ -4,6 +4,8 @@ set = "robots"
 form = "ground"
 size = 2
 radius = 26
+# How far its front wheels are from its ground point facing north (design/sprite-format.md, "The jump").
+far_feet = 44
 sheet = "robot2_buggy.png"
 mask = "robot2_buggy.mask.png"
 icon = "robot2_buggy.icon.png"

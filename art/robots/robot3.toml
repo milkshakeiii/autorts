@@ -26,7 +26,7 @@ stride = { S = 2.44068, SE = 2.44068, E = 2.44068, NE = 2.44068, N = 2.44068 }
 
 [jump]
 row = 10
-ledge_clearance = 0
+far_feet = 5
 frames = 8
 play = "once"
 fps = 10

@@ -308,7 +308,7 @@ pub fn plan(
                 let extent = planted.iter().chain(&walk)
                     .map(|f| f.feet.yl.max(f.feet.yr)).fold(0.0, f32::max);
                 top -= extent + (crate::shadows::RISE - TILE_PX) as f32;
-                carry += f32::from(clearance) + far_feet;
+                carry += f32::from(clearance).max(far_feet);
             }
             if !c.down {
                 if let Some(gap) = sprite.rim_clearance {
@@ -460,7 +460,11 @@ pub fn leap(c: &Crossing, sprite: &UnitSprites, outline: &dyn Fn(&Frame) -> Vec<
     let past = |c: &Crossing| sgn * (flier_lands_x(c, stand, outline) - c.tile.0 as f32 * C - if sgn > 0.0 { C } else { 0.0 });
     let (take, land) = match (c.vertical(), style) {
         (true, Style::Wings) => (C / 2.0, C / 2.0),
-        (true, _) => (PLAIN_EDGE, PLAIN_EDGE),
+        // (A long one's far feet are ahead of it going north and behind it going south.)
+        (true, _) => {
+            let far = f32::from(sprite.far_feet.unwrap_or(0));
+            if sgn < 0.0 { (PLAIN_EDGE + far, PLAIN_EDGE) } else { (PLAIN_EDGE, PLAIN_EDGE + far) }
+        }
         (false, _) => (ahead.max(C / 2.0), past(c)),
     };
     let (crouch, air, settle) = match style {
@@ -786,7 +790,7 @@ mod tests {
     fn a_long_body_keeps_off_the_wall_and_on_the_plateau_going_north_or_south() {
         let set = SpriteSet::shared();
         let base = 6.0 * C;
-        for name in ["salamander", "triceratops"] {
+        for name in ["salamander", "triceratops", "megabeast", "caecilian", "kentrosaurus", "sauropod", "robot3"] {
             let unit = set.units.iter().find(|u| u.name == name).unwrap();
             let far = f32::from(unit.far_feet.unwrap());
             for (face, down) in [(Face::South, false), (Face::South, true), (Face::North, false), (Face::North, true)] {
@@ -813,6 +817,22 @@ mod tests {
                         assert!(p.land().1 < base, "{name}: {p:?}");
                     }
                 }
+            }
+        }
+    }
+
+    /// The buggy hops as it stands, and its front wheels were on the plateau before it did.
+    #[test]
+    fn a_long_body_with_no_jump_of_its_own_keeps_off_the_wall_too() {
+        let set = SpriteSet::shared();
+        let unit = set.units.iter().find(|u| u.name == "robot2_buggy").unwrap();
+        let far = i32::from(unit.far_feet.unwrap());
+        for face in [Face::South, Face::North] {
+            for down in [false, true] {
+                let c = Crossing { face, down, tile: (5, 5) };
+                let l = leap(&c, unit, &|f| set.outline(f));
+                let ahead = if c.dir().1 < 0 { l.take } else { l.land };
+                assert!(ahead > far, "{c:?}: {l:?}");
             }
         }
     }

@@ -1024,7 +1024,8 @@ def main() -> None:
                 lines.append(f"ground_fps {unit} " + " ".join(map(str, rates)))
             for field, keyword in (("ledge_clearance", "ledge"), ("far_feet", "far_feet"), ("side_clearance", "side_clearance"),
                                    ("rim_clearance", "rim_clearance")):
-                clearance = manifest.get("jump", {}).get(field)
+                # (One with no jump of its own says it beside its size.)
+                clearance = manifest.get("jump", manifest).get(field)
                 if clearance is not None:
                     if type(clearance) is not int or not 0 <= clearance <= 255:
                         raise ValueError(f"{unit}: invalid {field}")

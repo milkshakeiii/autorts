@@ -26,6 +26,7 @@ stride = { S = 1.38, SE = 2.02, E = 2.50, NE = 2.02, N = 1.38 }
 
 [jump]
 row = 10
+far_feet = 12
 ledge_clearance = 12
 frames = 8
 play = "once"

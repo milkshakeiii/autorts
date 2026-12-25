@@ -273,6 +273,7 @@ A TOML file, like the game's data in `data/`.
   - `apex`: how far above the cliff's top its arc peaks, in px. Without it, a jump rises just to the top.
   - `air_fps`: how many of its air frames show a second, so a taller arc hangs in the air. Without it, they play at its `fps`.
   - `ledge_clearance` sets the extra space in whole pixels at the foot of a south-facing cliff in the movement demo. When present, it also keeps the lowest pixels of the walk and the planted jump poses on the plateau. The caecilian uses 12 px at the foot. Its shape sets the upper landing 25 px inside the edge going north and takeoff 16 px inside going south. Omitting this field preserves the usual ground point placement.
+  - `far_feet` is for a long body. Facing north or south, its lowest pixels show only one end of it, so this says how far its other feet (the front ones facing north, the back ones facing south) are from its ground point, in px read off the picture. They keep to the wall and the rim as its near feet do, and all of it stays on the plateau. The salamander's is 18 and the triceratops's 10. Without it the salamander crouched over the rock face and landed half on it (Henry, 2026-12-25: "Salamander is pretty far off").
   - `side_clearance` adds space at the low end of east and west jumps. The Kentrosaurus starts its
     climb 12 px farther back. On descent the landing also leaves at least 3 px between the trailing
     edge of every recovery pose and the cliff. The upper endpoint and vertical arc stay the same.

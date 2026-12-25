@@ -127,6 +127,9 @@ pub struct UnitSprites {
     pub air_fps: f32,
     /// Clear the south rim with the whole body and add this many pixels at the base.
     pub ledge_clearance: Option<u8>,
+    /// For a long body: facing north or south, how far its far feet (the front ones facing
+    /// north, the back ones facing south) are from its ground point.
+    pub far_feet: Option<u8>,
     /// Extra room at the bottom of east and west cliffs, also keeping the landing tail clear.
     pub side_clearance: Option<u8>,
     /// Use the visible rim for side jumps, with this much room ahead when approaching from below.
@@ -452,11 +455,12 @@ impl SpriteSet {
                         melee: rate(2)?, ranged: rate(3)?, special: rate(4)?, work: rate(5)?,
                     };
                 }
-                "ledge" | "side_clearance" | "rim_clearance" if p.len() == 3 => {
+                "ledge" | "far_feet" | "side_clearance" | "rim_clearance" if p.len() == 3 => {
                     let u = find(&mut units, p[1])?;
                     let px = p[2].parse().map_err(|_| bad("invalid ledge clearance"))?;
                     let field = match p[0] {
                         "ledge" => &mut units[u].ledge_clearance,
+                        "far_feet" => &mut units[u].far_feet,
                         "side_clearance" => &mut units[u].side_clearance,
                         _ => &mut units[u].rim_clearance,
                     };

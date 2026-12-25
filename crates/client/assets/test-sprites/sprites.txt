@@ -7,6 +7,7 @@
 #   (its jumps arc APEX_PX above the cliff's top, their air frames shown AIR_FPS a second;
 #    without this line they rise just to the top, every frame at the jump's 10 a second)
 # ledge NAME CLEARANCE_PX (use the grounded outline at the rim and add clearance at the base)
+# far_feet NAME PX (facing north or south, how far its far feet are from its ground point)
 # side_clearance NAME CLEARANCE_PX (extra room on the low side of an east or west cliff)
 # rim_clearance NAME GAP_PX (use the visible rim and clear the full approach silhouette)
 # ground_fps NAME MELEE RANGED SPECIAL WORK (default 10 each)
@@ -1978,6 +1979,7 @@ stride triceratops N 1.00
 stride triceratops NW 2.24
 stride triceratops W 3.00
 stride triceratops SW 2.24
+far_feet triceratops 10
 arc triceratops 16 5
 straight triceratops 32 1 12
 unit sauropod 20 4
@@ -2038,6 +2040,7 @@ stride salamander N 1.52
 stride salamander NW 2.11
 stride salamander W 2.50
 stride salamander SW 2.08
+far_feet salamander 18
 straight salamander 15 1 19
 stream salamander 2
 unit robot2 84 2
@@ -2087,6 +2090,7 @@ stride robot3 N 2.44
 stride robot3 NW 2.44
 stride robot3 W 2.44
 stride robot3 SW 2.44
+ledge robot3 0
 arc robot3 0 8
 straight robot3 24 1 19
 unit caecilian 48 2

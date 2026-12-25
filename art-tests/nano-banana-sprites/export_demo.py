@@ -956,6 +956,7 @@ def main() -> None:
         "#   (its jumps arc APEX_PX above the cliff's top, their air frames shown AIR_FPS a second;",
         "#    without this line they rise just to the top, every frame at the jump's 10 a second)",
         "# ledge NAME CLEARANCE_PX (use the grounded outline at the rim and add clearance at the base)",
+        "# far_feet NAME PX (facing north or south, how far its far feet are from its ground point)",
         "# side_clearance NAME CLEARANCE_PX (extra room on the low side of an east or west cliff)",
         "# rim_clearance NAME GAP_PX (use the visible rim and clear the full approach silhouette)",
         "# ground_fps NAME MELEE RANGED SPECIAL WORK (default 10 each)",
@@ -1021,7 +1022,7 @@ def main() -> None:
                 raise ValueError(f"{unit}: invalid ground animation rate")
             if any(fps != 10 for fps in rates):
                 lines.append(f"ground_fps {unit} " + " ".join(map(str, rates)))
-            for field, keyword in (("ledge_clearance", "ledge"), ("side_clearance", "side_clearance"),
+            for field, keyword in (("ledge_clearance", "ledge"), ("far_feet", "far_feet"), ("side_clearance", "side_clearance"),
                                    ("rim_clearance", "rim_clearance")):
                 clearance = manifest.get("jump", {}).get(field)
                 if clearance is not None:

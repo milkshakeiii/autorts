@@ -256,6 +256,10 @@ fn highest(fs: &[&Frame], f: impl Fn(&Frame) -> f32) -> f32 {
 /// - Facing south (the rock face), the ground point normally touches the top edge.
 ///   With ledge clearance, the full grounded outline stays on the plateau. The
 ///   extra distance at the bottom keeps a long body clear of the wall.
+/// - A long body facing north or south shows its lowest pixels at one end only, so its
+///   sprite says how far its other feet are (`far_feet`). They're the ones that stop short
+///   of the wall or on the rim going up or down, or land clear behind it, as a side-on one's
+///   do; and its grounded outline stays on the plateau.
 /// - East or west: the front foot is at the edge as it takes off (going up, the
 ///   carried distance short of it), and the back foot lands clear of the cliff column
 ///   (going down, the carried distance past it). Side clearance adds space at the low
@@ -294,16 +298,17 @@ pub fn plan(
     fn both<'a>(a: &[&'a Frame], b: &[&'a Frame]) -> Vec<&'a Frame> {
         a.iter().chain(b).copied().collect()
     }
+    let far_feet = f32::from(sprite.far_feet.unwrap_or(0));
     let (take, ground, height) = match c.face {
         Face::South => {
             let (mut top, mut carry) = (y, d);
-            if let Some(clearance) = sprite.ledge_clearance {
+            if let Some(clearance) = sprite.ledge_clearance.or(sprite.far_feet.map(|_| 0)) {
                 // The planted poses and any adjacent walk phase must clear the visible rim.
                 let planted = if c.down { &crouch } else { &lands };
                 let extent = planted.iter().chain(&walk)
                     .map(|f| f.feet.yl.max(f.feet.yr)).fold(0.0, f32::max);
                 top -= extent + (crate::shadows::RISE - TILE_PX) as f32;
-                carry += f32::from(clearance);
+                carry += f32::from(clearance) + far_feet;
             }
             if !c.down {
                 if let Some(gap) = sprite.rim_clearance {
@@ -319,8 +324,8 @@ pub fn plan(
             // The plateau's edge: the cliff tile's south side.
             let yb = y + C;
             if c.down {
-                let front = lowest(&crouch, |f| f.feet.yl.min(f.feet.yr));
-                let walk_front = lowest(&walk, |f| f.feet.yl.min(f.feet.yr));
+                let foot = |f: &Frame| if sprite.far_feet.is_some() { -far_feet } else { f.feet.yl.min(f.feet.yr) };
+                let (front, walk_front) = (lowest(&crouch, foot), lowest(&walk, foot));
                 let take = (yb + RIM - front).max(yb + RIM - v - walk_front);
                 // In the shadow, nothing may show below the edge: it would be behind the plateau.
                 let land = (yb - d - landing.feet.yl.max(landing.feet.yr)).min(yb - drop(&both(&lands, &walk)));
@@ -329,7 +334,8 @@ pub fn plan(
                 let front = highest(&crouch, |f| f.feet.yl.max(f.feet.yr));
                 let walk_front = highest(&walk, |f| f.feet.yl.max(f.feet.yr));
                 let take = (yb - front).min(yb + v - walk_front).min(yb - drop(&both(&crouch, &walk)));
-                let land = yb + d - landing.feet.yl.min(landing.feet.yr);
+                let back = if sprite.far_feet.is_some() { -far_feet } else { landing.feet.yl.min(landing.feet.yr) };
+                let land = yb + d - back;
                 ((lateral, take), (0.0, C + (land - take).abs()), (0.0, -C))
             }
         }
@@ -770,6 +776,43 @@ mod tests {
             let planted = if down { &jump[1..timing.a0] } else { &jump[timing.a1 + 1..] };
             for f in planted.iter().chain(&unit.walk[i]) {
                 assert!(top.1.round() + f.h as f32 - 1.0 - f.ay <= edge + C - crate::shadows::RISE as f32);
+            }
+        }
+    }
+
+    /// Henry, of the salamander jumping in a match: "Salamander is pretty far off". It crouched
+    /// over the rock face, landed half on it, and had walked off a north edge before it jumped.
+    #[test]
+    fn a_long_body_keeps_off_the_wall_and_on_the_plateau_going_north_or_south() {
+        let set = SpriteSet::shared();
+        let base = 6.0 * C;
+        for name in ["salamander", "triceratops"] {
+            let unit = set.units.iter().find(|u| u.name == name).unwrap();
+            let far = f32::from(unit.far_feet.unwrap());
+            for (face, down) in [(Face::South, false), (Face::South, true), (Face::North, false), (Face::North, true)] {
+                let c = Crossing { face, down, tile: (5, 5) };
+                let jump = &unit.jump[c.facing()];
+                let timing = Timing::with_air(jump, unit.air_fps);
+                let p = plan(&c, 176.0, unit, &timing, &|f| set.outline(f));
+                let planted = if down == (face == Face::South) { &jump[1..timing.a0] } else { &jump[timing.a1 + 1..] };
+                let lowest = planted.iter().map(|f| f.feet.yl.max(f.feet.yr)).fold(0.0, f32::max);
+                match (face, down) {
+                    // Its front feet short of the wall, then all of it on the plateau.
+                    (Face::South, false) => {
+                        assert!(p.take.1 - far >= base, "{name}: {p:?}");
+                        assert!(p.land().1 + lowest <= base - crate::shadows::RISE as f32, "{name}: {p:?}");
+                    }
+                    (Face::South, true) => {
+                        assert!(p.take.1 + lowest <= base - crate::shadows::RISE as f32, "{name}: {p:?}");
+                        assert!(p.land().1 - far >= base, "{name}: {p:?}");
+                    }
+                    // Its back feet on the plateau as it lands, and its front ones as it takes off.
+                    (_, false) => assert!(p.land().1 - far >= base, "{name}: {p:?}"),
+                    (_, true) => {
+                        assert!(p.take.1 - far >= base, "{name}: {p:?}");
+                        assert!(p.land().1 < base, "{name}: {p:?}");
+                    }
+                }
             }
         }
     }

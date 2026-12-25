@@ -8,7 +8,7 @@
 //! cliff tile is a wall only where the art draws one: where lower ground lies south of it.
 //! Round the rest of a plateau the cliff tiles are drawn as its top.
 //!
-//! A matter patch casts the same way from its one picture (Henry, 2026-12-17: "resource
+//! A matter patch casts the same way from its current picture (Henry, 2026-12-17: "resource
 //! patches could use the same shadow as the units"): `Shadows::draw_standing`.
 
 use std::cell::{OnceCell, RefCell};
@@ -147,12 +147,21 @@ impl Shadows {
     /// its ground point, in world pixels; it stands on the ground just north of it, as a
     /// patch stands on its tile's bottom line.
     pub fn draw_standing(&self, fb: &mut Framebuffer, set: &SpriteSet, map: &Map, cam: Camera, f: &Frame, at: impl Iterator<Item = (i32, i32)>) {
-        if f.w == 0 || f.h == 0 {
-            return;
-        }
+        self.draw_standing_frames(fb, set, map, cam, at.map(|p| (f, p)));
+    }
+
+    /// Project all visible stages before drawing any of their sprites. A tall neighbour's
+    /// shadow therefore stays on the ground behind a smaller outcrop.
+    pub(crate) fn draw_standing_frames<'a>(
+        &self, fb: &mut Framebuffer, set: &SpriteSet, map: &Map, cam: Camera,
+        frames: impl Iterator<Item = (&'a Frame, (i32, i32))>,
+    ) {
         let mut masks = self.masks.borrow_mut();
-        let reach = f.w as i32 + f.h as i32 + 2 * (f.ay.abs() as i32 + RISE);
-        for (x, y) in at {
+        for (f, (x, y)) in frames {
+            if f.w == 0 || f.h == 0 {
+                continue;
+            }
+            let reach = f.w as i32 + f.h as i32 + 2 * (f.ay.abs() as i32 + RISE);
             if x + reach < cam.x || x - reach >= cam.x + VIEW_W || y + reach < cam.y || y - reach >= cam.y + VIEW_H {
                 continue;
             }

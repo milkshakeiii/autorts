@@ -5,12 +5,10 @@ use crate::sprites::WorkTool;
 
 type Point = (i32, i32);
 
-// Choose an opaque spot on the near side of the crystals. Looking north,
+// Choose a cyan facet on the near side of the crystals. Looking north,
 // pick the right edge so the tool peeks out from behind the worker.
-fn patch_contacts(set: &SpriteSet) -> [Point; 8] {
-    let Some(f) = set.prop("patch") else {
-        return [(TILE_PX / 2, TILE_PX / 2); 8];
-    };
+fn patch_contacts(set: &SpriteSet, stage: usize) -> [Point; 8] {
+    let f = set.prop(PATCHES[stage]).expect("matter sprite");
     let (left, top) = crate::view::patch_at(f, 0, 0);
     let sides = [(0, -8), (-6, -5), (-7, 0), (-6, 5), (8, 6), (6, 5), (7, 0), (6, -5)];
     sides.map(|(dx, dy)| {
@@ -19,7 +17,7 @@ fn patch_contacts(set: &SpriteSet) -> [Point; 8] {
         let mut best = (i32::MAX, (x, y));
         for row in 0..f.h {
             for col in 0..f.w {
-                if set.pixel(f, col, row) == 0 {
+                if !matches!(set.pixel(f, col, row), palette::MATTER | palette::MATTER_EDGE) {
                     continue;
                 }
                 let (a, b) = (col as i32, row as i32);
@@ -51,7 +49,9 @@ impl MatchArt {
                 let (x, y, w, h) = node.rect;
                 let tx = worker.0.div_euclid(TILE_PX).clamp(x, x + w - 1);
                 let ty = worker.1.div_euclid(TILE_PX).clamp(y, y + h - 1);
-                let (dx, dy) = self.patch_contacts.get_or_init(|| patch_contacts(self.set))[face];
+                let stage = patch_stage(g.matter_per_patch_milli, node.remaining_milli);
+                let contacts = self.patch_contacts.get(stage)?;
+                let (dx, dy) = contacts.get_or_init(|| patch_contacts(self.set, stage))[face];
                 Some((tx * TILE_PX + dx, ty * TILE_PX + dy))
             }
             Task::Constructing { building } => {
@@ -127,12 +127,17 @@ mod tests {
     #[test]
     fn contacts_land_on_visible_crystal_pixels_from_every_direction() {
         let set = SpriteSet::shared();
-        let patch = set.prop("patch").unwrap();
-        let (left, top) = crate::view::patch_at(patch, 0, 0);
-        for (x, y) in patch_contacts(set) {
-            let (col, row) = ((x - left) as usize, (y - top) as usize);
-            assert!(col < patch.w && row < patch.h);
-            assert_ne!(set.pixel(patch, col, row), 0);
+        for (stage, name) in PATCHES.iter().take(3).enumerate() {
+            let patch = set.prop(name).unwrap();
+            let (left, top) = crate::view::patch_at(patch, 0, 0);
+            for (x, y) in patch_contacts(set, stage) {
+                let (col, row) = ((x - left) as usize, (y - top) as usize);
+                assert!(col < patch.w && row < patch.h);
+                assert!(matches!(
+                    set.pixel(patch, col, row),
+                    palette::MATTER | palette::MATTER_EDGE
+                ));
+            }
         }
     }
 

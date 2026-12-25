@@ -39,7 +39,6 @@ from PIL import Image
 
 import beam_raptor
 import horn_shot
-import outcrop
 import projectile
 import stone_beetle1
 from check import _feet, _feet_anchor, _feet_lr, _fit, _place_anim, load_char, opaque, team_mask
@@ -171,9 +170,6 @@ UNITS.update(raptor=dict(SHEET_ONLY["raptor"], speed=36), ostrich=dict(SHEET_ONL
              tetra_rider=dict(size=1, speed=0, fly_speed=60))
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
-# The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
-# square, like in the simulation", then "4".
-PATCH = outcrop.OUT / "tile32_20x20_2.png"
 
 
 def skel_walk(unit: str, facing: str) -> list[np.ndarray]:
@@ -802,10 +798,6 @@ def main() -> None:
                 streams[unit] = art["stream_frames"]
         arcs[unit] = (art.get("apex", 0.0), art.get("air_fps", 0.0))
 
-    # The matter patch, standing on the middle of its tile's bottom edge.
-    patch = np.asarray(Image.open(PATCH).convert("RGBA"))
-    frames.append(("patch", None, "prop", 0, patch, patch.shape[1] / 2, float(patch.shape[0]), ""))
-
     # One palette for every sprite, 160 colours from the sampled opaque pixels: each colour region's
     # ramp (REGION_N), the first side's, then the same again for the second side, which a player's
     # colours shade (the client's colors::shade, from each entry's luminance against its region's
@@ -832,11 +824,15 @@ def main() -> None:
         return np.concatenate([p, np.repeat(p[-1:], n - len(p), 0)]) if len(p) < n else p
 
     def skin_set(unit: str) -> str:
-        """A unit's skin set: the test units and matter patch share the beetles' entries."""
+        """The test units share the beetles' entries."""
         return sheets.SET_OF.get(unit, "beetles")
 
     # A set can supply weighted swatches instead of sampling every animation. For example,
     # more frames of an alien fading to team colour must not reweight the shared palette.
+    def weighted_rgb(weights: dict[str, int]) -> np.ndarray:
+        rgb = np.array([list(bytes.fromhex(c)) for c in weights], dtype=np.uint8)
+        return np.repeat(rgb, list(weights.values()), axis=0)
+
     swatches = {}
     for name in SHARES:
         path = sheets.ART / name / "palette.toml"
@@ -844,17 +840,22 @@ def main() -> None:
             colours = tomllib.loads(path.read_text(encoding="utf-8"))
             swatches[name] = {}
             for r, part in [(0, "fixed"), (2, "main"), (3, "second")]:
-                weights = colours[part]
-                rgb = np.array([list(bytes.fromhex(c)) for c in weights], dtype=np.uint8)
-                swatches[name][r] = np.repeat(rgb, list(weights.values()), axis=0)
+                swatches[name][r] = weighted_rgb(colours[part])
 
     samples = [(skin_set(u), f) for u, _, _, _, f, _, _, _ in frames if skin_set(u) not in swatches]
+
+    # Preserve the original outcrop's contribution without needing the placeholder artwork.
+    terrain = sheets.ART / "terrain"
+    weights = tomllib.loads((terrain / "palette.toml").read_text(encoding="utf-8"))
+    patch_samples = {0: weighted_rgb(weights["fixed"]), 1: weighted_rgb(weights["team"])}
 
     def pixels(r: int, skins: str | None = None) -> np.ndarray:
         """A region's sample pixels, across all sets or within one skin set."""
         parts = [f[opaque(f) & (region_of[id(f)] == r)][:, :3] for name, f in samples
                  if skins is None or name == skins]
         parts.extend(s[r] for name, s in swatches.items() if r in s and (skins is None or name == skins))
+        if r in patch_samples and skins in (None, "beetles"):
+            parts.append(patch_samples[r])
         return np.concatenate(parts or [np.zeros((0, 3), np.uint8)])
 
     lum = np.array([0.299, 0.587, 0.114])
@@ -939,6 +940,26 @@ def main() -> None:
             out[lit] = glow_first + (reg[lit] - sheets.GLOW_FIRST)
         return out
 
+    # Three mineable stages and the exposed rock, each anchored to the bottom of its tile.
+    # The two HUD matter colours (palette.rs) stay cyan regardless of either player's colours.
+    # Other pixels reuse the kept and as-drawn skin entries, outside team and glow bands.
+    patch = np.asarray(Image.open(terrain / "matter.png").convert("RGBA"))
+    assert patch.shape == (32, 128, 4)
+    choices = np.concatenate([np.arange(FIRST_INDEX, first[1]), np.arange(first[2], first[3] + len(ramps[3]))])
+    matter = [(90, 200, 230), (40, 120, 150)]
+    colours = np.vstack([pal[choices - FIRST_INDEX], matter])
+    indices = np.append(choices, [24, 25]).astype(np.uint8)
+
+    def prop_indices(f: np.ndarray) -> np.ndarray:
+        out = np.zeros(f.shape[:2], np.uint8)
+        m = opaque(f)
+        out[m] = indices[nearest(f[m][:, :3].astype(np.int32), colours, 0)]
+        return out
+
+    for i, name in enumerate(("patch", "patch_two", "patch_one", "patch_dry")):
+        f = patch[:, i * 32:(i + 1) * 32]
+        frames.append((name, None, "prop", 0, f, 16, 32, ""))
+
     # Masked projectiles use the existing palette. Append them last to preserve earlier atlas coordinates.
     frames.extend(masked_effects)
 
@@ -951,7 +972,8 @@ def main() -> None:
         y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
         if anim == "icon":  # whole
             y0, x0, y1, x1 = 0, 0, f.shape[0], f.shape[1]
-        crops.append((unit, facing, anim, i, to_index(f, skin_set(unit))[y0:y1, x0:x1], ax - x0, ay - y0, extra))
+        indexed = prop_indices(f) if anim == "prop" else to_index(f, skin_set(unit))
+        crops.append((unit, facing, anim, i, indexed[y0:y1, x0:x1], ax - x0, ay - y0, extra))
     # Append projected heights as raw bytes, outside the palette fit and the drawable rectangles.
     # An explicitly empty cast still needs a cell to distinguish it from automatic estimation.
     cast_indices = {}

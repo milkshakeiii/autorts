@@ -951,9 +951,23 @@ fn map_text(name: &str) -> &'static str {
     autorts_sim::game::MAPS.iter().find(|m| m.0 == name).unwrap().1
 }
 
+#[test]
+fn matter_tracks_the_original_amount_even_for_fractional_thirds() {
+    for (initial, first, second) in [(1_500_000, 1_000_000, 500_000), (1000, 666, 333), (2000, 1333, 666)] {
+        assert_eq!(patch_stage(initial, initial), 0);
+        assert_eq!(patch_stage(initial, first + 1), 0);
+        assert_eq!(patch_stage(initial, first), 1);
+        assert_eq!(patch_stage(initial, second + 1), 1);
+        assert_eq!(patch_stage(initial, second), 2);
+        assert_eq!(patch_stage(initial, 1), 2);
+        assert_eq!(patch_stage(initial, 0), 3);
+    }
+    assert_eq!(patch_stage(0, 0), 3);
+}
+
 /// A match on one of the game's maps is drawn on the map's art, in the look chosen as it
 /// starts: the art's own pixels under everything, a unit's shadow the ground in shade, and
-/// each matter patch an outcrop on its tile, greyed once it's dry.
+/// each matter patch an outcrop on its tile, bare once it's dry.
 #[test]
 fn a_match_is_drawn_on_its_maps_art() {
     use crate::map_art::{Look, Theme, set_look};
@@ -987,8 +1001,7 @@ fn a_match_is_drawn_on_its_maps_art() {
     let c = ground.colors()[fb.ground[0] as usize];
     assert_eq!(pal.shown(palette::GROUND, fb.ground[0]), (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32);
     assert!(pal.shown(palette::GROUND_SHADE, fb.ground[0]) != pal.shown(palette::GROUND, fb.ground[0]));
-    // A matter patch (the canyon's first, at tile 6, 16) is its sprite, not a flat tile; dry,
-    // as this game's are, it's greyed.
+    // The canyon's first patch at (6, 16) has four stages on the same ground.
     let patch = g.nodes.iter().position(|n| n.resource == Resource::Matter).unwrap();
     let (tx, ty, ..) = g.nodes[patch].rect;
     let cam = Camera { x: (tx * TILE_PX - 400).max(0), y: (ty * TILE_PX - 200).max(0) };
@@ -1001,17 +1014,22 @@ fn a_match_is_drawn_on_its_maps_art() {
         crate::view::draw_match(&mut fb, g, cam, None, &art, &[]);
         let (sx, sy) = ((px - cam.x) as usize, (py - cam.y) as usize);
         let cast: Vec<usize> = (sy..sy + 48).flat_map(|y| (sx + 32..sx + 64).map(move |x| y * FB_W + x)).filter(|&i| fb.px[i] == palette::GROUND_SHADE).collect();
-        assert!(cast.len() > 60, "{}", cast.len());
+        assert!(!cast.is_empty());
         assert!(cast.iter().all(|&i| fb.ground[i] == ground.at(cam.x as usize + i % FB_W, cam.y as usize + i / FB_W)));
-        (0..32).flat_map(|r| fb.px[(sy + r) * FB_W + sx..(sy + r) * FB_W + sx + 32].to_vec()).collect::<Vec<Index>>()
+        let pixels = (0..32).flat_map(|r| &fb.px[(sy + r) * FB_W + sx..(sy + r) * FB_W + sx + 32]);
+        let crystal = pixels.clone().filter(|&&p| p == palette::MATTER || p == palette::MATTER_EDGE).count();
+        let rock = pixels.filter(|&&p| p as usize >= FIRST_INDEX).count();
+        (crystal, rock, cast.len())
     };
-    let dry = shot(&g);
-    g.nodes[patch].remaining_milli = 1000;
-    let full = shot(&g);
-    assert!(full.iter().filter(|&&p| p as usize >= FIRST_INDEX).count() > 300, "the patch's sprite");
-    assert!(!full.contains(&palette::MATTER) && !dry.contains(&palette::DRY));
-    assert!(dry != full);
-    assert_eq!(dry.iter().filter(|&&p| p == palette::GROUND).count(), full.iter().filter(|&&p| p == palette::GROUND).count());
+    g.matter_per_patch_milli = 1_500_000;
+    let [full, two, one, dry] = [1_500_000, 1_000_000, 500_000, 0].map(|amount| {
+        g.nodes[patch].remaining_milli = amount;
+        shot(&g)
+    });
+    assert!(full.0 > two.0 && two.0 > one.0 && one.0 > 0);
+    assert_eq!(dry.0, 0);
+    assert!(dry.1 > 200);
+    assert!(full.2 > 60 && full.2 > dry.2);
     // Under a player's fog, ground it has seen and can't see now is the art in its
     // remembered colours, and ground it never saw is black.
     let cam = Camera { x: 512, y: 0 };

@@ -1,0 +1,21 @@
+# A tail spike, turned clockwise from east. The hit scatters gold fragments.
+name = "quill"
+set = "dinosaurs"
+kind = "projectile"
+sheet = "quill.png"
+mask = "quill.mask.png"
+cell = [19, 27]
+point = [9, 18]
+flight = "straight"
+speed = 20
+strike_height = 12
+
+[shot]
+row = 0
+frames = 16
+turns = true
+
+[hit]
+row = 1
+frames = 4
+ticks_per_frame = 1

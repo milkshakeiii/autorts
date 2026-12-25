@@ -592,6 +592,11 @@ fn the_sauropod_and_two_wheeler_launch_one_shot_at_each_flash() {
     check_alternating_shots("robot1", "pulse");
 }
 
+#[test]
+fn kentrosaurus_launches_one_quill_on_each_flash() {
+    check_alternating_shots("kentrosaurus", "quill");
+}
+
 fn check_alternating_shots(name: &str, projectile: &str) {
     let map = vec![".".repeat(32); 24].join("\n");
     let mut g = game_drawn_as(&map, &[("marine", name)]);

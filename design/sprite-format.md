@@ -6,7 +6,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 
 ## Where it lives
 
-- **Each skin set has its own folder** under `art/`. The current sets are [beetles](../art/beetles/), [dinosaurs](../art/dinosaurs/) (the raptor, ostrich, pterosaur, triceratops and sauropod), [amphibians](../art/amphibians/) and [robots](../art/robots/).
+- **Each skin set has its own folder** under `art/`. The current sets are [beetles](../art/beetles/), [dinosaurs](../art/dinosaurs/) (the raptor, ostrich, pterosaur, triceratops, sauropod and Kentrosaurus), [amphibians](../art/amphibians/) and [robots](../art/robots/).
 - **Each unit form** has five files:
   - `<name>.png`, the sheet;
   - `<name>.mask.png`, its colour regions;
@@ -17,6 +17,10 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 - **Each projectile** has a sheet and a manifest: `stone.png` and `stone.toml`.
 - **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, `sheets.py preview NAME` draws a sheet on a grid with its rows named, and `sheets.py regions SET` draws a set's standing pictures and icons beside their masks ([`beetles_regions.png`](../art-tests/nano-banana-sprites/previews/beetles_regions.png), [`dinosaurs_regions.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_regions.png)). `sheets.py recolour SET` draws a set's standing pictures in a few of the game's team colours and skins, shaded as the game shades them ([`dinosaurs_recolour.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_recolour.png)).
 
+- The [Kentrosaurus](../art/dinosaurs/kentrosaurus.toml) is a 2×2 ground dinosaur with a 24 px radius.
+  Its sheets and masks are source art. Each of the eight facings has its own projected shadow maps.
+  In the interactive sandbox, select it west of the plateau. Press D for the tail sweep, F for the quill volley,
+  S for the projected eye or G for the digging loop. Send it across the west cliff to test the jump.
 - The dinosaurs' [triceratops](../art/dinosaurs/triceratops.toml) (3×3) and [sauropod](../art/dinosaurs/sauropod.toml) (4×4) use their sheets and masks as the source art. Both `sheets.py convert` and `sheets.py check` validate these in place. Run `export_demo.py` to repack the client atlas after edits.
 - The [hammer toad](../art/amphibians/toad.toml) and [staff axolotl](../art/amphibians/axolotl.toml) are 1×1 ground forms with an 8 px radius. The [flying tree frog](../art/amphibians/treefrog_air.toml) is a 1×1 air form with a 14 px radius.
 - The three 2×2 ground forms are the [axe bullfrog](../art/amphibians/bullfrog.toml) with a 16 px radius and the [fire salamander](../art/amphibians/salamander.toml) and [caecilian](../art/amphibians/caecilian.toml) with a 19 px radius each.
@@ -115,6 +119,8 @@ An atlas without glow pixels can use those 12 slots for unmarked colours instead
   - **The ostrich's** (`sheets.ostrich_regions`, *Claude's rules*): its scarf is the team band; the tan hide and its browner wings main colour 1; the dark reddish-brown bandolier strap main colour 2; kept, the outlines, the cream throat and belly, the bandolier's orange cartridges and the eye.
   - **The pterosaur's** (`sheets.pterosaur_regions`, *Claude's rules*): its painted crest is the team band; its skin, the ash-grey hide and the dark grey wings, main colour 1; the dark red chest harness main colour 2; kept, the near-black outlines and the wings' darkest edges, and its death's flames.
   - The triceratops has the team band on its frill, main colour 1 on its hide and main colour 2 on its leather harness.
+  - The Kentrosaurus uses team colour for its collar and the projected eye. The two skin colours cover
+    its hide and its plates. The quill projectile shares the plate colour and keeps a pale tip.
   - The sauropod has the team band around its neck, main colour 1 on its hide and main colour 2 on its harness and packs. The pale underside and flashes keep their colours.
   - A projectile can supply a `mask` for its shot and impact rows. It uses the same colour indices as a unit,
     including team glow levels 4–9. Index 0 keeps the source colour. The exporter fits masked effects to the
@@ -188,7 +194,10 @@ A TOML file, like the game's data in `data/`.
   - `row`;
   - `frames`: a count, or a table by facing where they differ (the 1x1's landing has 9 frames facing south and 10 in the rest);
   - `play`: `still` (one frame), `distance` (the walk, a frame per stride moved), `loop` or `once`;
-  - `fps`, for `loop` and `once`: 10 for every animation so far, as the previews and the demo play them.
+  - `fps` gives the authored speed for `loop` and `once` clips. The default is 10.
+    The Kentrosaurus plays its melee sweep at 20 fps and its ranged, special and work clips at 12 fps.
+    The exporter records these rates in `ground_fps` for the movement demo and for work in matches.
+    The simulation reads attack timing from the manifest and adjusts it for cooldowns.
 - **The walk** has `stride`: by facing, the px moved per frame. The game advances a walk by distance moved, so units of any speed keep their feet planted ([`art.md`](art.md)).
   - Matches use the east stride in every direction. The sauropod has 16 poses at 1.65 px each, so one cycle covers 26.4 px. The unit's speed determines how long that takes.
   - `autorts --walks` shows each ground sprite. In the middle column the sauropod walks at 20 px per second, taking 1.32 seconds per cycle. The triceratops walks at 36 px per second, taking about 0.67 seconds.
@@ -197,6 +206,9 @@ A TOML file, like the game's data in `data/`.
   - `apex`: how far above the cliff's top its arc peaks, in px. Without it, a jump rises just to the top.
   - `air_fps`: how many of its air frames show a second, so a taller arc hangs in the air. Without it, they play at its `fps`.
   - `ledge_clearance` sets the extra space in whole pixels at the foot of a south-facing cliff in the movement demo. When present, it also keeps the lowest pixels of the walk and the planted jump poses on the plateau. The caecilian uses 12 px at the foot. Its shape sets the upper landing 25 px inside the edge going north and takeoff 16 px inside going south. Omitting this field preserves the usual ground point placement.
+  - `side_clearance` adds space at the low end of east and west jumps. The Kentrosaurus starts its
+    climb 12 px farther back. On descent the landing also leaves at least 3 px between the trailing
+    edge of every recovery pose and the cliff. The upper endpoint and vertical arc stay the same.
   - The Megabeast's has `apex = 16` and `air_fps = 5`. Henry: "can you add more 'up' to the arc? aka make it a taller arc?"
 - **In the game an attack is timed by its east facing**, whichever way the unit faces (Henry, 2026-12-13: "It's okay to lose a little faithfulness to the animation, the shot timing shouldn't depend on facing"; east, the side-on one, is *Claude's choice*, the sim's `art::TIMED`). A `strike` or `launch` table's other facings are for the picture: the game shows each facing's own frame on the tick the attack lands, playing up to it slower or faster than drawn. The most it's off is the raptor's slash facing north, drawn landing at frame 1 and landing with the east facing's frame 4, a third of a second later.
 - **Melee** has `strike`: the frame its hit lands, or a table by facing. The raptor's slash lands at frame 1 facing north and at 3 or 4 the other ways, where each facing's swish shows (*Claude's read*). The ostrich's kick lands at frame 3, the first its leg is out straight, and at 2 facing north, where its foot shows above its back (*Claude's read*).
@@ -209,6 +221,8 @@ A TOML file, like the game's data in `data/`.
     - `from_other`: a second place, as `from`, and they leave from `from` and `from_other` by turns, `from` first (its two wing tips);
     - `spread`: each strikes up to this many px from the strike spot, scattered as the game likes.
   - **A sequence** uses a list of `launch` frames. For each facing, `from` lists one `[dx, dy, height]` per frame. The sauropod shares the dinosaur bolt and sends one from each side in turn on frames 2 and 4. The two share the attack's damage.
+  - The Kentrosaurus fires one [quill](../art/dinosaurs/quill.toml) on frame 5 and one on frame 6.
+    Each leaves a lit tail spike. The two share the attack's damage.
   - **Pairs** also supply `from_other` with one more position per frame. The pterosaur's `launch = [3, 5]` sends a bolt from each eye at once on both frames.
   - **In the game** (since 2026-12-12, the sim's `art.rs`, *Claude's choices*): a burst or the pairs share the attack's damage evenly between their projectiles. A burst throws `rate` a tick from the start of its `launch` frame to the end of frame `until`, fewer when the attack plays faster than its animation; the pairs throw two at once at each launch frame. The attack's effects come with its first projectile only, and when the target is gone before the rest leave, the rest are called off.
 - **A projectile's manifest** has `kind = "projectile"`, `sheet`, `cell` and `point`.
@@ -291,6 +305,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
   - `stone`, the 1x1's, straight, one frame;
   - `beam`, the raptor's, a beam: three cross-sections and a two-frame spark;
   - `pellet`, the ostrich's, straight, one 2 px frame, fired in bursts;
+  - `quill`, a straight spike with 16 headings and a four-frame burst on impact.
   - `bolt`, the pterosaur's, straight, an 8 px glowing bolt in 16 turns, fired in pairs.
 - [Building sprites and reference demos](../art/buildings.md) cover the 25 designs, per-building selection, masks and animation timing.
 - **Cells** (*Claude's measure*), from 47×40 px (the 1x1 on the ground) to 159×155 (the 2x2 in the air, whose landing reaches from its flying height down to the ground). The eight sheets come to about 3 MB.

@@ -622,7 +622,7 @@ mod tests {
     #[test]
     fn mapped_units_have_a_shadow_for_every_ground_pose() {
         let set = SpriteSet::shared();
-        for name in ["triceratops", "sauropod", "salamander", "caecilian", "megabeast", "beetle2", "robot3"] {
+        for name in ["triceratops", "sauropod", "salamander", "caecilian", "kentrosaurus", "megabeast", "beetle2", "robot3"] {
             let s = set.units.iter().find(|u| u.name == name).unwrap();
             for (i, facing) in crate::sprites::FACINGS.iter().enumerate() {
                 let clips = [&s.walk, &s.jump, &s.attack, &s.melee, &s.special, &s.work, &s.death];

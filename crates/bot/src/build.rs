@@ -1453,6 +1453,21 @@ impl Builder {
         };
     }
 
+    /// The kinds of building there are, finished or not, on the list, or on their way.
+    fn up_or_to_come(&self, g: &Game) -> std::collections::BTreeSet<usize> {
+        let p = self.player;
+        let mut built: std::collections::BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p).map(|b| b.kind).collect();
+        built.extend(self.todo.iter().map(|t| t.0));
+        built.extend(g.tasks.iter().filter(|(id, _)| g.world.unit(**id).is_some_and(|u| u.owner == p)).filter_map(|(_, t)| if let Task::Build { kind, .. } = t { Some(*kind) } else { None }));
+        if self.level >= 5 {
+            // (A Hive's still a Lair to what needs one, and one that's on its way is as good as up:
+            // or another Hatchery's made into one, and another, each time the army's looked at.)
+            built.extend(g.buildings.iter().filter(|b| b.owner == p).flat_map(|b| b.queue.iter().chain(b.active.iter().map(|a| &a.job))).filter_map(|j| if let Job::Upgrade { into } = j { Some(*into) } else { None }));
+            built = built.iter().flat_map(|&k| g.building_kinds[k].counts_as.iter().copied()).collect();
+        }
+        built
+    }
+
     /// Chooses the army again, to suit the enemy's.
     fn recompose(&mut self, g: &Game, intel: &Intel) {
         let p = self.player;
@@ -1465,19 +1480,13 @@ impl Builder {
             }
             self.take_stock(g, intel);
         }
-        let mut built: std::collections::BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p).map(|b| b.kind).collect();
-        built.extend(self.todo.iter().map(|t| t.0));
-        built.extend(g.tasks.iter().filter(|(id, _)| g.world.unit(**id).is_some_and(|u| u.owner == p)).filter_map(|(_, t)| if let Task::Build { kind, .. } = t { Some(*kind) } else { None }));
+        let built = self.up_or_to_come(g);
         let short = self.supply_short(g);
         let among = self.only.is_some().then(|| self.within_reach(g));
         let Some(composer) = self.composer.as_mut() else { return };
         let mut finished: std::collections::BTreeSet<usize> = g.buildings.iter().filter(|b| b.owner == p && b.complete).map(|b| b.kind).collect();
         if self.level >= 5 {
-            // (A Hive's still a Lair to what needs one: or another Hatchery's made into one, and
-            // another, each time the army's looked at.)
-            for of in [&mut built, &mut finished] {
-                *of = of.iter().flat_map(|&k| g.building_kinds[k].counts_as.iter().copied()).collect();
-            }
+            finished = finished.iter().flat_map(|&k| g.building_kinds[k].counts_as.iter().copied()).collect();
         }
         if self.level >= 4 {
             // (Anything of the enemy's that flies and fights, whether or not

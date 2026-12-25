@@ -382,10 +382,13 @@ impl Builder {
         let wk = self.plan.worker;
         let makes = |u: usize| u == wk || self.plan.army.iter().any(|a| a.0 == u) || self.plan.support.iter().any(|s| s.0 == u);
         let mut per_1000_ticks: u64 = 0;
-        for b in g.buildings.iter().filter(|b| b.owner == p && b.complete) {
+        // (Bot v5 counts what's going up too, for as much of that time as it'll be there. It
+        // stood 5 seconds a match at 36 supply of 36 as its first place for fighters was done.)
+        for b in g.buildings.iter().filter(|b| b.owner == p && (b.complete || (self.level >= 5 && b.build_ticks_left < lead))) {
             let k = &g.building_kinds[b.kind];
+            let there = if b.complete { lead } else { lead - b.build_ticks_left } as u64;
             let rate = k.trains.iter().filter(|&&u| makes(u)).map(|&u| g.units[u].supply2 as u64 * 1000 / g.units[u].build_ticks.max(1) as u64).max().unwrap_or(0);
-            per_1000_ticks += rate * k.slots as u64;
+            per_1000_ticks += rate * k.slots as u64 * there / lead.max(1) as u64;
         }
         // (And no faster than what's coming in pays for, in whichever of
         // workers and the army takes more supply for its cost.)
@@ -1188,7 +1191,11 @@ impl Builder {
             return;
         }
 
-        // And a building for research that improves the army, the same way.
+        // And a building for research that improves the army, the same way. (Bot v5 goes by the
+        // army alone, and not by what's in the bank with it: 225 there bought Zerg an Evolution
+        // Chamber before its Spawning Pool, with no fighter till a minute and a half after. Without
+        // that it won 45 and lost 15 of 64 against itself, 2026-12-24.)
+        let carries = army_worth + if self.level >= 5 { 0 } else { spare };
         if !danger && self.plan.research {
             let faction = g.player(p).faction;
             let got = |s: &Builder, b: usize| s.have(g, b) + s.pending(g, b) > 0;
@@ -1200,7 +1207,7 @@ impl Builder {
                 }
                 let benefit: u32 = k.research.iter().map(|r| self.plan.army.iter().filter(|(u, _)| crate::planner::improves(g, *u, &r.id)).map(|(_, s)| *s).sum::<u32>()).sum();
                 let value = benefit as f64 / total(k.cost).max(1) as f64;
-                if benefit > 0 && total(k.cost) * 3 <= army_worth + spare && best.is_none_or(|(v, _)| value > v) {
+                if benefit > 0 && total(k.cost) * 3 <= carries && best.is_none_or(|(v, _)| value > v) {
                     best = Some((value, b));
                 }
             }
@@ -1687,9 +1694,9 @@ mod tests {
         }
     }
 
-    /// A building that's been upgraded still stands for what it was: no other's made into that
-    /// for want of one. (With a Hive up five Hatcheries were turned into Lairs one after
-    /// another.) And a side nothing of which costs energy sends nobody for it.
+    /// A building that's been upgraded still stands for what it was, and one being upgraded for
+    /// what it'll be: no other's made into that for want of one. (With a Hive up five Hatcheries
+    /// were turned into Lairs one after another.) And a side nothing of which costs energy sends nobody for it.
     #[test]
     fn an_upgraded_building_still_counts_as_what_it_was() {
         let play = |file: &str, seed: u64, each: &(dyn Fn(&Game, &Builder) + Sync)| {
@@ -1706,17 +1713,90 @@ mod tests {
         };
         let once = |g: &Game, b: &Builder| {
             for (k, _) in &b.todo {
-                let had = g.buildings.iter().any(|o| o.owner == 1 && o.complete && o.kind != *k && g.building_kinds[o.kind].counts_as.contains(k));
+                let had = g.buildings.iter().filter(|o| o.owner == 1 && o.complete).any(|o| {
+                    let becomes = o.active.iter().filter_map(|a| if let Job::Upgrade { into } = a.job { Some(into) } else { None });
+                    becomes.chain((o.kind != *k).then_some(o.kind)).any(|k2| g.building_kinds[k2].counts_as.contains(k))
+                });
                 assert!(g.building_kinds[*k].upgraded_from.is_none() || !had, "a {} is wanted at {} s with what was one up", g.building_kinds[*k].id, g.world.tick / 24);
             }
         };
         let nobody = |g: &Game, b: &Builder| assert_eq!(b.energy_demand(g), 0, "at {} s", g.world.tick / 24);
         std::thread::scope(|s| {
-            for seed in [921, 922, 923] {
+            for seed in [921, 922, 3041] {
                 s.spawn(move || play("templates/examples/brood_war_zerg.toml", seed, &once));
             }
             s.spawn(|| play("teams/titans.toml", 915, &nobody));
         });
+    }
+
+    /// A Hatchery being made into a Lair counts as one from when it's asked for.
+    #[test]
+    fn an_upgrade_under_way_counts_as_what_its_for() {
+        let team = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/templates/examples/brood_war_zerg.toml")).unwrap();
+        for bot in ["v5", "v4"] {
+            let mut m = crate::matches::Setup::new([0, 0], [bot, "idle"], 3, 5);
+            m.custom = [Some(team.clone()), Some(team.clone())];
+            let (mut g, bots) = m.start().unwrap();
+            put_up(&mut g, "spawning_pool", true);
+            (g.players[0].matter_milli, g.players[0].energy_milli) = (1_000_000, 1_000_000);
+            let (b, lair) = (bots[0].builder.as_ref().unwrap(), g.building_kind_index(g.player(1).faction, "lair").unwrap());
+            assert!(!b.up_or_to_come(&g).contains(&lair), "{bot}");
+            let (hall, can) = b.upgrade_site(&g, lair).unwrap();
+            assert!(can.is_ok(), "{can:?}");
+            g.queue_upgrade(hall, lair).unwrap();
+            assert_eq!(b.up_or_to_come(&g).contains(&lair), bot == "v5", "{bot}");
+        }
+    }
+
+    /// Zerg puts up what makes its first fighters before a building that only researches: money
+    /// in the bank isn't an army to improve.
+    #[test]
+    fn research_waits_for_something_to_improve() {
+        let first = |bot: &str| {
+            let (mut g, mut bots) = crate::matches::Setup::new([1, 1], [bot, "idle"], 3700, 10).start().unwrap();
+            let (pool, chamber) = (g.building_kind_index(1, "spawning_pool").unwrap(), g.building_kind_index(1, "evolution_chamber").unwrap());
+            for _ in 0..5 * 60 * TICKS_PER_SECOND {
+                crate::matches::step(&mut g, &mut bots);
+                if let Some(b) = g.buildings.iter().find(|b| b.owner == 1 && [pool, chamber].contains(&b.kind)) {
+                    return b.kind == pool;
+                }
+            }
+            panic!("{bot} puts up neither");
+        };
+        assert!(first("v5"));
+        assert!(!first("v4"), "v4 plays as it always has");
+    }
+
+    /// Places that'll be making units before more supply could be there are allowed for by bot
+    /// v5: v4 stood at the limit just as they were done.
+    #[test]
+    fn supply_allows_for_places_about_to_be_done() {
+        for bot in ["v5", "v4"] {
+            let (mut g, mut bots) = drafted("one_path", 3, [bot, "idle"], 1);
+            let den = g.building_kind_index(g.player(1).faction, "den").unwrap();
+            let u = *g.building_kinds[den].trains.iter().find(|&&u| g.units[u].gather.is_empty()).unwrap();
+            let (b, intel) = (bots[0].builder.as_mut().unwrap(), &bots[0].intel);
+            b.plan.army = vec![(u, 20)];
+            b.v4.gathered = [(0, 0), (1000, 1_000_000_000)].into();
+            g.players[0].matter_milli = 0;
+            // (With nothing in the bank, what it wants it sets the cost aside for.)
+            let mut wants = |g: &mut Game| {
+                b.reserve = Cost::default();
+                b.supply4(g, intel);
+                b.reserve.matter > 0
+            };
+            let cap = (0..400).find(|&cap| {
+                g.players[0].supply_cap2 = cap;
+                !wants(&mut g)
+            });
+            assert!(cap.is_some_and(|c| c > 0), "{bot}: enough at some point");
+            for left in [1_000_000, 1] {
+                let at = put_up(&mut g, "den", false);
+                g.buildings.iter_mut().find(|b| b.id == at).unwrap().build_ticks_left = left;
+                g.players[0].supply_cap2 = cap.unwrap();
+                assert_eq!(wants(&mut g), bot == "v5" && left == 1, "{bot}, a den with {left} ticks to go");
+            }
+        }
     }
 
     /// Zerg makes everything it has at its Hatcheries. With Zerglings enough and Hydralisks still

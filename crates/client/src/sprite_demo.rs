@@ -79,7 +79,11 @@ const MAP: &str = "\
 ";
 
 /// Where each unit starts: (sprite name, how many, tile).
-const SPAWNS: [(&str, usize, i32, i32); 5] = [("scout", 6, 9, 6), ("dinosaur", 2, 14, 12), ("megabeast", 1, 28, 3), ("beetle2", 1, 31, 8), ("beetle1", 1, 33, 10)];
+type Spawn = (&'static str, usize, i32, i32);
+const SPAWNS: [Spawn; 5] = [
+    ("scout", 6, 9, 6), ("dinosaur", 2, 14, 12), ("megabeast", 1, 28, 3),
+    ("beetle2", 1, 31, 8), ("beetle1", 1, 33, 10),
+];
 
 /// The script for runs without a window (`--frames`, `--screenshot`): each kind goes
 /// to the next tile on its list, as one group, once it has stood still for half a
@@ -541,13 +545,24 @@ fn radius_px(size: u32) -> i32 {
 impl SpriteDemo {
     /// The demo. With `scripted`, the units follow `LEGS`, for runs without a window.
     pub fn new(scripted: bool) -> SpriteDemo {
-        // Keep the scripted scenes' original cast and kind indices.
-        let mut sprites = SpriteSet::test_units();
-        sprites.units.retain(|s| ["scout", "dinosaur", "megabeast", "beetle2", "beetle1"].contains(&s.name.as_str()));
-        Self::with_sprites(scripted, sprites)
+        Self::from_spawns(scripted, &SPAWNS)
     }
 
-    fn with_sprites(scripted: bool, sprites: SpriteSet) -> SpriteDemo {
+    /// Add a long-bodied jumper beside the ramp in the interactive sandbox.
+    /// Keep the scripted runs, showcases and battles on their original roster.
+    pub fn sandbox() -> SpriteDemo {
+        let mut spawns = SPAWNS.to_vec();
+        spawns.push(("caecilian", 1, 20, 12));
+        Self::from_spawns(false, &spawns)
+    }
+
+    fn from_spawns(scripted: bool, spawns: &[Spawn]) -> SpriteDemo {
+        let mut sprites = SpriteSet::test_units();
+        sprites.units.retain(|s| spawns.iter().any(|&(name, ..)| s.name == name));
+        Self::with_sprites(scripted, sprites, spawns)
+    }
+
+    fn with_sprites(scripted: bool, sprites: SpriteSet, spawns: &[Spawn]) -> SpriteDemo {
         let kind = |s: &UnitSprites, air: bool| UnitKind {
             id: if air { format!("{}_air", s.name) } else { s.name.clone() },
             name: shown_name(&s.name).to_string(),
@@ -565,7 +580,7 @@ impl SpriteDemo {
             skin.push(k);
         }
         let mut world = World::new(Map::parse(MAP).expect("the sprite demo's map"), kinds);
-        for (name, n, tx, ty) in SPAWNS {
+        for &(name, n, tx, ty) in spawns {
             // A block centred on the tile.
             let k = world.kind_index(name).expect("a test unit");
             let step = ((2 * radius_px(sprites.units[k].size) + 6) * SUB) as f32;
@@ -651,7 +666,7 @@ impl SpriteDemo {
     pub fn walks() -> SpriteDemo {
         let mut sprites = SpriteSet::test_units();
         sprites.units.retain(UnitSprites::walks);
-        let mut d = Self::with_sprites(false, sprites);
+        let mut d = Self::with_sprites(false, sprites, &[]);
         let rows = d.sprites.units.len() as i32 * WALKS_BAND + 1;
         let map: String = (0..rows).map(|_| ".".repeat(30) + "\n").collect();
         let mut world = World::new(Map::parse(&map).expect("the walks scene's map"), d.world.kinds.clone());
@@ -733,7 +748,7 @@ impl SpriteDemo {
         let f = hop.crossing.facing();
         let lateral = if hop.crossing.vertical() { Self::approach(hop, spread).0 } else { Self::approach(hop, spread).1 };
         let outline = |fr: &Frame| self.sprites.outline(fr);
-        jumps::plan(&hop.crossing, lateral, s.speed, &s.jump[f], &s.walk[f], self.timings[self.skin[kind]][f].as_ref().unwrap(), s.apex, &outline)
+        jumps::plan(&hop.crossing, lateral, s, self.timings[self.skin[kind]][f].as_ref().unwrap(), &outline)
     }
 
     /// Orders units to a point. Those that jump and have cliffs to jump on the way go
@@ -2531,6 +2546,18 @@ mod tests {
             let (tx, ty) = u.pos.tile();
             d.world.map.tile(tx as usize, ty as usize)
         }).collect()
+    }
+
+    #[test]
+    fn the_sandbox_caecilian_jumps_up_and_down_the_rock_face() {
+        let mut d = SpriteDemo::sandbox();
+        let ids = d.ids_of("caecilian");
+        assert_eq!(ids.len(), 1);
+        for (row, tile) in [(7, Tile::High), (12, Tile::Low)] {
+            d.order(&ids, Pos::tile_center(20, row));
+            assert!(run_until_still(&mut d, "caecilian", 600) > 0, "walked to row {row}");
+            assert_eq!(tiles_of(&d, "caecilian"), [tile]);
+        }
     }
 
     #[test]

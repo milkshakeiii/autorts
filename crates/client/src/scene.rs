@@ -429,7 +429,7 @@ impl Scene {
     /// The sprite demo's sandbox: the units on one side, to move, jump and act. With
     /// `scripted`, they follow a script, for runs without a window.
     pub fn sprites(scripted: bool) -> Scene {
-        Scene::Sprites(Box::new(SpriteDemo::new(scripted)))
+        Scene::Sprites(Box::new(if scripted { SpriteDemo::new(true) } else { SpriteDemo::sandbox() }))
     }
 
     /// The sprite demo's battle: the units on two sides, mining and fighting, with the

@@ -515,7 +515,8 @@ fn each_forms_circle_is_two_thirds_as_wide_as_its_pictures() {
 #[test]
 fn amphibians_and_robots_launch_at_the_drawn_frame_and_land_once() {
     let map = vec![".".repeat(32); 24].join("\n");
-    for name in ["toad", "axolotl", "bullfrog", "treefrog_air", "salamander", "robot2", "robot2_air", "robot2_buggy", "robot3"] {
+    for name in ["toad", "axolotl", "bullfrog", "treefrog_air", "salamander", "caecilian",
+                 "robot2", "robot2_air", "robot2_buggy", "robot3"] {
         let release = if name.starts_with("robot") { 3 } else { 4 };
         let air = name.ends_with("_air");
         let kind = if air { "guardian" } else { "marine" };

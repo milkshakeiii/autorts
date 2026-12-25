@@ -24,7 +24,7 @@ use autorts_sim::map::{Map, TILE_PX, Tile};
 use autorts_sim::terrain::{Layer, NEIGHBOURS, step_ok};
 use autorts_sim::world::TICKS_PER_SECOND;
 
-use crate::sprites::Frame;
+use crate::sprites::{Frame, UnitSprites};
 
 /// Seconds a crouch, air or first landing frame shows.
 const FRAME_S: f32 = 0.1;
@@ -289,13 +289,11 @@ fn highest(fs: &[&Frame], f: impl Fn(&Frame) -> f32) -> f32 {
 }
 
 /// Where a jump takes off and lands, in world pixels. `lateral` is the unit's x for a
-/// jump north or south, and its y at takeoff for one east or west; `speed` is its
-/// walking speed in pixels a second; `jump` and `walk` are its frames in the jump's
-/// facing.
+/// jump north or south, and its y at takeoff for one east or west.
 ///
-/// - Facing south (the rock face): placed by the average foot, as Henry passed it. It
-///   takes off with its ground point at the edge going down, and the carried distance
-///   short of the face going up.
+/// - Facing south (the rock face), the ground point normally touches the top edge.
+///   With ledge clearance, the full grounded outline stays on the plateau. The
+///   extra distance at the bottom keeps a long body clear of the wall.
 /// - East or west: the front foot is at the edge as it takes off (going up, the
 ///   carried distance short of it), and the back foot lands clear of the cliff column
 ///   (going down, the carried distance past it).
@@ -307,10 +305,13 @@ fn highest(fs: &[&Frame], f: impl Fn(&Frame) -> f32) -> f32 {
 /// On the low ground, where it walks up and crouches or lands and walks away, no part of
 /// it below the cliff's height reaches into the rock (`in_rock`): a long head or tail
 /// moves the takeoff or landing back from the cliff. `outline` gives a frame's opaque
-/// pixels, each as its x from the ground point and its height above it. `apex` is how far
-/// above the cliff's top it arcs, in pixels.
-#[allow(clippy::too_many_arguments)]
-pub fn plan(c: &Crossing, lateral: f32, speed: f32, jump: &[Frame], walk: &[Frame], timing: &Timing, apex: f32, outline: &dyn Fn(&Frame) -> Vec<(f32, f32)>) -> JumpPath {
+/// pixels, each as its x from the ground point and its height above it.
+pub fn plan(
+    c: &Crossing, lateral: f32, sprite: &UnitSprites, timing: &Timing, outline: &dyn Fn(&Frame) -> Vec<(f32, f32)>,
+) -> JumpPath {
+    let facing = c.facing();
+    let (jump, walk) = (&sprite.jump[facing], &sprite.walk[facing]);
+    let speed = sprite.speed;
     let (x, y) = (c.tile.0 as f32 * C, c.tile.1 as f32 * C);
     let n = jump.len();
     let d = CARRY * speed * timing.air_len;
@@ -331,8 +332,19 @@ pub fn plan(c: &Crossing, lateral: f32, speed: f32, jump: &[Frame], walk: &[Fram
     }
     let (take, ground, height) = match c.face {
         Face::South => {
-            let (yt, yb) = (y, y + C);
-            if c.down { ((lateral, yt), (0.0, d), (0.0, C)) } else { ((lateral, yb + d), (0.0, -d), (0.0, -C)) }
+            let (mut top, mut carry) = (y, d);
+            if let Some(clearance) = sprite.ledge_clearance {
+                // The planted poses and any adjacent walk phase must clear the visible rim.
+                let planted = if c.down { &crouch } else { &lands };
+                let extent = planted.iter().chain(&walk)
+                    .map(|f| f.feet.yl.max(f.feet.yr)).fold(0.0, f32::max);
+                top -= extent + (crate::shadows::RISE - TILE_PX) as f32;
+                carry += f32::from(clearance);
+            }
+            // Only change travel over the ground. Height and shadow still follow the same arc.
+            let travel = (y - top) + carry;
+            if c.down { ((lateral, top), (0.0, travel), (0.0, C)) }
+            else { ((lateral, y + C + carry), (0.0, -travel), (0.0, -C)) }
         }
         Face::North => {
             // The plateau's edge: the cliff tile's south side.
@@ -372,7 +384,7 @@ pub fn plan(c: &Crossing, lateral: f32, speed: f32, jump: &[Frame], walk: &[Fram
             ((tx, lateral), (lx - tx, 0.0), (0.0, if c.down { C } else { -C }))
         }
     };
-    JumpPath { take, ground, height, up: !c.down, facing: c.facing(), apex }
+    JumpPath { take, ground, height, up: !c.down, facing, apex: sprite.apex }
 }
 
 /// Where a flier lands from a crossing east or west, its x: far enough past the cliff tile
@@ -538,6 +550,31 @@ mod tests {
     }
 
     #[test]
+    fn the_caecilian_clears_the_rim_in_both_directions() {
+        let set = SpriteSet::shared();
+        let unit = set.units.iter().find(|u| u.name == "caecilian").unwrap();
+        let outline = |f: &Frame| set.outline(f);
+        for down in [false, true] {
+            let c = Crossing { face: Face::South, down, tile: (5, 5) };
+            let i = c.facing();
+            let jump = &unit.jump[i];
+            let timing = Timing::with_air(jump, unit.air_fps);
+            assert_eq!((timing.a0, timing.a1), (3, 5));
+            let p = plan(&c, 176.0, unit, &timing, &outline);
+            let (top, bottom) = if down { (p.take, p.land()) } else { (p.land(), p.take) };
+            let edge = c.tile.1 as f32 * C;
+            let inset = if down { 16.0 } else { 25.0 };
+            let carry = CARRY * unit.speed * timing.air_len;
+            assert!((edge - top.1 - inset).abs() < 0.001);
+            assert!((bottom.1 - (edge + C + carry + 12.0)).abs() < 0.001);
+            let planted = if down { &jump[1..timing.a0] } else { &jump[timing.a1 + 1..] };
+            for f in planted.iter().chain(&unit.walk[i]) {
+                assert!(top.1.round() + f.h as f32 - 1.0 - f.ay <= edge + C - crate::shadows::RISE as f32);
+            }
+        }
+    }
+
+    #[test]
     fn paths_end_where_the_rules_put_them() {
         let s = SpriteSet::test_units();
         let dino = &s.units[1];
@@ -546,7 +583,7 @@ mod tests {
         // A rock face facing south, at tile (5, 5): down lands the carried distance past it.
         let c = Crossing { face: Face::South, down: true, tile: (5, 5) };
         let t = Timing::new(&dino.jump[0]);
-        let p = plan(&c, 176.0, speed, &dino.jump[0], &dino.walk[0], &t, dino.apex, &out);
+        let p = plan(&c, 176.0, dino, &t, &out);
         let d = CARRY * speed * t.air_len;
         assert_eq!(p.take, (176.0, 160.0));
         let land = p.land();
@@ -556,7 +593,7 @@ mod tests {
         // East, down: it lands a tile south, past the column.
         let c = Crossing { face: Face::East, down: true, tile: (5, 5) };
         let t = Timing::new(&dino.jump[2]);
-        let p = plan(&c, 150.0, speed, &dino.jump[2], &dino.walk[2], &t, dino.apex, &out);
+        let p = plan(&c, 150.0, dino, &t, &out);
         assert!((p.land().1 - 182.0).abs() < 1e-3);
         assert!(p.take.0 + dino.jump[2][0].feet.x1 <= 160.0 + 1e-3, "the front foot is at the edge, not past it");
         assert!(p.land().0 > 192.0);
@@ -564,7 +601,7 @@ mod tests {
         // the cliff tile's south side.
         let c = Crossing { face: Face::North, down: true, tile: (5, 5) };
         let t = Timing::new(&dino.jump[4]);
-        let p = plan(&c, 176.0, speed, &dino.jump[4], &dino.walk[4], &t, dino.apex, &out);
+        let p = plan(&c, 176.0, dino, &t, &out);
         assert!(p.take.1 > 192.0 && p.land().1 < 192.0 && p.land().1 > 160.0, "{p:?}");
     }
 

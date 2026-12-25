@@ -68,3 +68,17 @@ row = 30
 frames = 8
 play = "once"
 fps = 10
+
+[shadow]
+sheet = "beetle2.shadow.png"
+cell = [97, 68]
+point = [37, 45]
+
+[shadow.rows]
+stand = { S = 0, SE = 1, E = 2, NE = 3, N = 4, NW = 5, W = 6, SW = 7 }
+walk = { S = 8, SE = 9, E = 10, NE = 11, N = 12, NW = 13, W = 14, SW = 15 }
+melee = { S = 16, SE = 17, E = 18, NE = 19, N = 20, NW = 21, W = 22, SW = 23 }
+ranged = { S = 24, SE = 25, E = 26, NE = 27, N = 28, NW = 29, W = 30, SW = 31 }
+special = { S = 32, SE = 33, E = 34, NE = 35, N = 36, NW = 37, W = 38, SW = 39 }
+work = { S = 40, SE = 41, E = 42, NE = 43, N = 44, NW = 45, W = 46, SW = 47 }
+death = { S = 48, SE = 49, E = 50, NE = 51, N = 52, NW = 53, W = 54, SW = 55 }

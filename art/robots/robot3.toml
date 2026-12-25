@@ -64,3 +64,18 @@ row = 35
 frames = 8
 play = "once"
 fps = 10
+
+[shadow]
+sheet = "robot3.shadow.png"
+cell = [193, 111]
+point = [74, 36]
+
+[shadow.rows]
+stand = { S = 0, SE = 1, E = 2, NE = 3, N = 4, NW = 5, W = 6, SW = 7 }
+walk = { S = 8, SE = 9, E = 10, NE = 11, N = 12, NW = 13, W = 14, SW = 15 }
+jump = { S = 16, SE = 17, E = 18, NE = 19, N = 20, NW = 21, W = 22, SW = 23 }
+melee = { S = 24, SE = 25, E = 26, NE = 27, N = 28, NW = 29, W = 30, SW = 31 }
+ranged = { S = 32, SE = 33, E = 34, NE = 35, N = 36, NW = 37, W = 38, SW = 39 }
+special = { S = 40, SE = 41, E = 42, NE = 43, N = 44, NW = 45, W = 46, SW = 47 }
+work = { S = 48, SE = 49, E = 50, NE = 51, N = 52, NW = 53, W = 54, SW = 55 }
+death = { S = 56, SE = 57, E = 58, NE = 59, N = 60, NW = 61, W = 62, SW = 63 }

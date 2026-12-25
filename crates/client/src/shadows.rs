@@ -617,6 +617,26 @@ mod tests {
         }
     }
 
+    // A missing row silently falls back to an estimated shadow. Check the shipped atlas after
+    // conversion, including the three mirrored facings and the longer sauropod animations.
+    #[test]
+    fn mapped_units_have_a_shadow_for_every_ground_pose() {
+        let set = SpriteSet::shared();
+        for name in ["triceratops", "sauropod", "salamander", "megabeast", "beetle2", "robot3"] {
+            let s = set.units.iter().find(|u| u.name == name).unwrap();
+            for (i, facing) in crate::sprites::FACINGS.iter().enumerate() {
+                let clips = [&s.walk, &s.jump, &s.attack, &s.melee, &s.special, &s.work, &s.death];
+                let frames = std::iter::once(&s.stand[i]).chain(clips.into_iter().flat_map(|a| &a[i]));
+                for f in frames {
+                    let field = set.casts.get(&(f.x, f.y))
+                        .unwrap_or_else(|| panic!("missing shadow for {name} {facing} at {},{}", f.x, f.y));
+                    let mask = Mask::from_atlas(set, field);
+                    assert!(mask.z.iter().any(|&z| z != 0), "empty shadow for {name} {facing} at {},{}", f.x, f.y);
+                }
+            }
+        }
+    }
+
     #[test]
     fn slopes_run_all_the_way_between_the_floors_in_either_direction() {
         for map in ["'///.", ".///'", "'\n/\n/\n/\n.", ".\n/\n/\n/\n'"] {

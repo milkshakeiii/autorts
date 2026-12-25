@@ -20,6 +20,10 @@ Henry's decisions so far, then Claude's notes. Only the first section is decided
 - **Flying units die in the sky.** "I think flying units will just have to burn up in the sky." Their deaths stay at flight height instead of falling to the ground.
 - **A west-side facing can be its east-side twin, flipped,** as Brood War did. Henry OK'd it for the Megabeast's north-west walk. One-sided details swap sides, so it's judged per unit.
 - **Walks get checked moving in the game world,** to see whether the cycles chain together.
+- **Prefer per-frame shadow maps for new unit sprites.** Generate them from the rig or body parts while animating.
+  In the previews, this kept feet grounded and gave long necks and curling tails distinct shadows.
+  Project each mirrored facing separately so the light direction stays fixed. A contact line or the automatic
+  shadow is still fine when it looks right in motion.
 - **Color customization covers a unit's main colors, not just the team band** (after the recoloring test): "I love being able to swap the main colors as well as the team band. Let's keep that and even lean into color customization more where we can."
 
 ## The first skin set: beetle-like aliens (Henry, 2026-12-05)

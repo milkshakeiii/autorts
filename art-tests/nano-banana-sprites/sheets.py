@@ -454,6 +454,28 @@ def radius_of(anims: dict) -> int:
     return round(sum(widths) / len(widths) / 3)
 
 
+def shadow_sections(path: Path) -> list[str]:
+    """The optional shadow tables come from the artist, independently of the converted frames."""
+    if not path.exists():
+        return []
+    text = path.read_text(encoding="utf-8")
+    expected = tomllib.loads(text).get("shadow")
+    if expected is None:
+        return []
+    lines = []
+    keep = False
+    for line in text.splitlines():
+        header = line.strip()
+        if header.startswith("["):
+            keep = header.startswith(("[shadow]", "[shadow."))
+        if keep:
+            lines.append(line)
+    # Never silently discard data in an unexpected layout.
+    if tomllib.loads("\n".join(lines)).get("shadow") != expected:
+        raise ValueError(f"{path}: cannot preserve the shadow tables during conversion")
+    return ["", *lines]
+
+
 def write_unit(out: Path, name: str, form: str, frames: list, index: list, art: dict, other: str | None,
                shot: str, size: int) -> None:
     """One unit form's sheet, mask and manifest, from export_demo.unit_art's frames facing the
@@ -567,6 +589,7 @@ def write_unit(out: Path, name: str, form: str, frames: list, index: list, art: 
                     ax, ay = anchors[d]
                     parts.append(f"{SHORT[d]} = [{dx + ax - rnd(ax):.1f}, {dy:.1f}, {lift + rnd(ay) - ay:.1f}]")
                 lines.append("from_other = { " + ", ".join(parts) + " }")
+    lines += shadow_sections(out / f"{name}.toml")
     (out / f"{name}.toml").write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8"))
     print(name, f"cell {W}x{H}, point ({PX}, {PY}),", rows, "rows,", cols, "columns:", ", ".join(order))
 

@@ -113,6 +113,8 @@ pub struct UnitSprites {
     pub ledge_clearance: Option<u8>,
     /// Extra room at the bottom of east and west cliffs, also keeping the landing tail clear.
     pub side_clearance: Option<u8>,
+    /// Use the visible rim for side jumps, with this much room ahead when approaching from below.
+    pub rim_clearance: Option<u8>,
     pub ground_fps: GroundFps,
     pub stand: [Frame; 8],
     pub walk: [Vec<Frame>; 8],
@@ -420,12 +422,13 @@ impl SpriteSet {
                         melee: rate(2)?, ranged: rate(3)?, special: rate(4)?, work: rate(5)?,
                     };
                 }
-                "ledge" | "side_clearance" if p.len() == 3 => {
+                "ledge" | "side_clearance" | "rim_clearance" if p.len() == 3 => {
                     let u = find(&mut units, p[1])?;
                     let px = p[2].parse().map_err(|_| bad("invalid ledge clearance"))?;
                     let field = match p[0] {
                         "ledge" => &mut units[u].ledge_clearance,
-                        _ => &mut units[u].side_clearance,
+                        "side_clearance" => &mut units[u].side_clearance,
+                        _ => &mut units[u].rim_clearance,
                     };
                     if field.replace(px).is_some() {
                         return Err(bad("duplicate ledge clearance"));
@@ -629,12 +632,12 @@ impl SpriteSet {
         n
     }
 
-    /// Each atlas index's skin set, for a region's entries a sprite is drawn in (0 for the rest):
-    /// sprites that share any of the regions' entries are one set, numbered from 1 in the order of
-    /// the entries. The exporter gives each skin set its own share of each region (the beetles and
-    /// the test units share one, dinosaurs and amphibians each have their own).
+    /// Group sprites by the two skin colours they share. Team shades and lights are common
+    /// to every set, so they must not join otherwise unrelated sets.
     pub fn skin_sets(&self) -> [u8; 256] {
-        let region = |i: usize| self.regions.iter().any(|r| (r.first as usize..r.first as usize + r.shades.len()).contains(&i));
+        let region = |i: usize| self.regions.iter().any(|r| {
+            r.part != Part::Team && (r.first as usize..r.first as usize + r.shades.len()).contains(&i)
+        });
         let used: Vec<[bool; 256]> = self
             .units
             .iter()
@@ -869,6 +872,62 @@ mod tests {
     }
 
     #[test]
+    fn straight_shots_start_their_impact_at_the_target_pixel() {
+        let set = SpriteSet::shared();
+        for u in &set.units {
+            let Some((_, _, height)) = u.straight else { continue };
+            // Flight ends at the target pixel. Impact art is drawn from the ground
+            // point below it. Allow a one-pixel border for sparks with a hollow centre.
+            let f = &u.hit[0];
+            let x = f.ax.round() as i32;
+            let y = (f.ay - height).round() as i32;
+            let touches = (0..f.h).any(|j| {
+                (j as i32 - y).abs() <= 1 && (0..f.w).any(|i| {
+                    (i as i32 - x).abs() <= 1 && set.pixel(f, i, j) != 0
+                })
+            });
+            assert!(touches, "{} misses the strike point ({x}, {y}) in its first hit frame", u.name);
+        }
+    }
+
+    #[test]
+    fn cube_worker_preserves_the_shared_team_ramp() {
+        let set = SpriteSet::shared();
+        let u = set.units.iter().find(|u| u.name == "cube_worker").unwrap();
+        let team = set.regions.iter().find(|r| r.part == Part::Team).unwrap();
+        let mut worn = std::collections::BTreeSet::new();
+        for f in u.frames() {
+            for y in 0..f.h {
+                for x in 0..f.w {
+                    let i = set.pixel(f, x, y);
+                    if (team.first..team.first + team.shades.len() as Index).contains(&i) {
+                        worn.insert(i);
+                    }
+                }
+            }
+        }
+        assert_eq!(worn.len(), 8);
+    }
+
+    #[test]
+    fn cube_worker_launches_from_the_lit_corner_in_every_facing() {
+        let set = SpriteSet::shared();
+        let u = set.units.iter().find(|u| u.name == "cube_worker").unwrap();
+        assert_eq!((u.shot.len(), u.hit.len(), u.straight), (16, 7, Some((13., 1, 15.))));
+        for d in 0..8 {
+            for clip in [&u.walk, &u.jump, &u.melee, &u.attack, &u.special, &u.work, &u.death] {
+                assert_eq!(clip[d].len(), 8);
+            }
+            let launch = &u.launch[d];
+            assert_eq!(launch.frame, 4);
+            let f = &u.attack[d][launch.frame];
+            let x = (f.ax + launch.dx).round() as usize;
+            let y = (f.ay + launch.dy - launch.lift).round() as usize;
+            assert!(x < f.w && y < f.h && set.pixel(f, x, y) != 0, "facing {d}");
+        }
+    }
+
+    #[test]
     fn giraffe_beetle_has_consistent_jump_timing_and_fires_from_the_crossbow_rail() {
         let set = SpriteSet::shared();
         let u = set.units.iter().find(|u| u.name == "giraffe_beetle").unwrap();
@@ -895,6 +954,7 @@ mod tests {
             "scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops",
             "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander",
             "robot2", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus", "giraffe_beetle",
+            "cube_worker",
         ]);
         for u in s.units.iter().filter(|u| u.walks()) {
             for (fi, facing) in FACINGS.iter().enumerate() {
@@ -925,7 +985,7 @@ mod tests {
         for (unit, air) in [
             ("megabeast", false), ("beetle2", false), ("beetle2", true), ("beetle1", false), ("beetle1", true),
             ("toad", false), ("axolotl", false), ("bullfrog", false), ("treefrog", true), ("salamander", false),
-            ("caecilian", false), ("kentrosaurus", false), ("giraffe_beetle", false),
+            ("caecilian", false), ("kentrosaurus", false), ("giraffe_beetle", false), ("cube_worker", false),
             ("robot2", false), ("robot2", true), ("robot2_buggy", false), ("robot1", false), ("robot3", false),
         ] {
             let f = s.icon(unit, air).unwrap_or_else(|| panic!("{unit} {air}"));

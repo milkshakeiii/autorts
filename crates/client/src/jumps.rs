@@ -297,7 +297,8 @@ fn highest(fs: &[&Frame], f: impl Fn(&Frame) -> f32) -> f32 {
 /// - East or west: the front foot is at the edge as it takes off (going up, the
 ///   carried distance short of it), and the back foot lands clear of the cliff column
 ///   (going down, the carried distance past it). Side clearance adds space at the low
-///   end and keeps the tail clear while the unit settles.
+///   end and keeps the tail clear while the unit settles. With rim clearance, the
+///   plateau extends across the cliff tile and the entire carried load clears the wall.
 /// - Facing north: going down, the front foot stops on the rim's rock, in no crouch or
 ///   walk frame past it, and it lands with its back foot the carried distance past the
 ///   edge, in the shadow. Going up, the front foot reaches the edge, no further, and it
@@ -342,6 +343,11 @@ pub fn plan(
                 top -= extent + (crate::shadows::RISE - TILE_PX) as f32;
                 carry += f32::from(clearance);
             }
+            if !c.down {
+                if let Some(gap) = sprite.rim_clearance {
+                    carry = carry.max(d + f32::from(gap));
+                }
+            }
             // Only change travel over the ground. Height and shadow still follow the same arc.
             let travel = (y - top) + carry;
             if c.down { ((lateral, top), (0.0, travel), (0.0, C)) }
@@ -374,6 +380,15 @@ pub fn plan(
                 (jump[0].feet.x0, highest(&lands, |f| f.feet.x1))
             };
             let space = sprite.side_clearance.map_or(0., f32::from);
+            // On a drawn side cliff the plateau extends to the low side of the tile.
+            // Keep every planted foot on it, including the walk pose one tick away.
+            let rim = sprite.rim_clearance.map(|_| {
+                let inward = if c.down { -sgn } else { sgn };
+                let lip = if c.down { far } else { near };
+                let planted = if c.down { &crouch } else { &lands };
+                let foot = |f: &Frame| if inward > 0. { -f.feet.x0 } else { f.feet.x1 };
+                lip + inward * highest(planted, foot).max(highest(&walk, foot) - v)
+            });
             let (tx, lx) = if c.down {
                 // Landing, the tail is toward the cliff; it lands at least far enough out.
                 let mut out = (d - sgn * back).max(reach(&both(&lands, &walk), -sgn)) + space;
@@ -383,11 +398,17 @@ pub fn plan(
                         .map(|(dx, _)| -sgn * dx).fold(0., f32::max);
                     out = out.max(tail + RIM);
                 }
-                (near - front, far + sgn * out)
+                (rim.unwrap_or(near - front), far + sgn * out)
             } else {
                 // Walking up and crouching, the head is toward the cliff.
-                let back_off = (d + sgn * front).max(reach(&both(&crouch, &walk), sgn)) + space;
-                (near - sgn * back_off, far - back)
+                let approach = both(&crouch, &walk);
+                let mut back_off = (d + sgn * front).max(reach(&approach, sgn)) + space;
+                if let Some(gap) = sprite.rim_clearance {
+                    // A floating tool can reach farther than the feet even above the sloping face.
+                    let extent = highest(&approach, |f| if sgn > 0. { f.w as f32 - f.ax } else { f.ax + 1. });
+                    back_off = back_off.max(extent + f32::from(gap));
+                }
+                (near - sgn * back_off, rim.unwrap_or(far - back))
             };
             ((tx, lateral), (lx - tx, 0.0), (0.0, if c.down { C } else { -C }))
         }
@@ -554,6 +575,40 @@ mod tests {
         for (i, jump) in salamander.jump.iter().enumerate() {
             let t = Timing::new(jump);
             assert_eq!((t.a0, t.a1), (3, 5), "facing {i}");
+        }
+    }
+
+    #[test]
+    fn cube_worker_keeps_the_cube_clear_and_plants_its_feet_at_the_visible_rim() {
+        let set = SpriteSet::shared();
+        let u = set.units.iter().find(|u| u.name == "cube_worker").unwrap();
+        for face in [Face::East, Face::West, Face::South] {
+            for down in [true, false] {
+                let c = Crossing { face, down, tile: (5, 5) };
+                let d = c.facing();
+                let jump = &u.jump[d];
+                let timing = Timing::with_air(jump, u.air_fps);
+                assert_eq!((timing.a0, timing.a1), (2, 5));
+                let p = plan(&c, 176., u, &timing, &|f| set.outline(f));
+                let (top, base) = if down { (p.take, p.land()) } else { (p.land(), p.take) };
+                if face == Face::South {
+                    assert_eq!(top.1, 5. * C - 5.);
+                    let clearance = if down { 3. } else { 4. };
+                    let expected = 6. * C + CARRY * u.speed * timing.air_len + clearance;
+                    assert!((base.1 - expected).abs() < 0.001);
+                    continue;
+                }
+                let (lip, inward) = if face == Face::West { (5. * C, 1.) } else { (6. * C, -1.) };
+                assert_eq!((top.0 - lip) * inward, if down { 7. } else { 9. });
+                if !down {
+                    assert_eq!((lip - base.0) * inward, 29.);
+                    for f in u.walk[d].iter().chain(&jump[..timing.a0]) {
+                        for (x, _) in set.outline(f) {
+                            assert!((lip - base.0 - x) * inward >= 4.);
+                        }
+                    }
+                }
+            }
         }
     }
 

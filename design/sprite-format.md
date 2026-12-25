@@ -6,7 +6,7 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 
 ## Where it lives
 
-- **Each skin set has its own folder** under `art/`. The current sets are [beetles](../art/beetles/), [dinosaurs](../art/dinosaurs/) (the raptor, ostrich, pterosaur, triceratops, sauropod and Kentrosaurus), [amphibians](../art/amphibians/) and [robots](../art/robots/).
+- **Each skin set has its own folder** under `art/`. The current sets are [beetles](../art/beetles/), [dinosaurs](../art/dinosaurs/) (the raptor, ostrich, pterosaur, triceratops, sauropod and Kentrosaurus), [amphibians](../art/amphibians/), [robots](../art/robots/) and [aliens](../art/aliens/).
 - **Each unit form** has five files:
   - `<name>.png`, the sheet;
   - `<name>.mask.png`, its colour regions;
@@ -16,6 +16,15 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
   - **A flier that never lands** has an air form alone, with no `ground_form` or `land`. The pterosaur's ground point is 24 px below its hanging feet. The tree frog's ground point is level with its lowest reach while working, 11–18 px below its feet in flight.
 - **Each projectile** has a sheet and a manifest: `stone.png` and `stone.toml`.
 - **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, `sheets.py preview NAME` draws a sheet on a grid with its rows named, and `sheets.py regions SET` draws a set's standing pictures and icons beside their masks ([`beetles_regions.png`](../art-tests/nano-banana-sprites/previews/beetles_regions.png), [`dinosaurs_regions.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_regions.png)). `sheets.py recolour SET` draws a set's standing pictures in a few of the game's team colours and skins, shaded as the game shades them ([`dinosaurs_recolour.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_recolour.png)).
+
+- The [cube worker](../art/aliens/cube_worker.toml) is a 1×1 ground alien with a 12 px radius.
+  The cube, its bolt and the impact use the team colour. The two skins recolour the alien and its jacket.
+  The source sheets include eight projected shadow directions, even where the sprite itself is mirrored.
+  Run `python -B sheets.py check cube_worker` from `art-tests/nano-banana-sprites` to check all 456 poses.
+  In `autorts --sandbox`, select the worker east of the plateau, above the giraffe beetle.
+  Send it onto the plateau and back to see the [jump](../art-tests/nano-banana-sprites/previews/cube-worker-cliffs.gif).
+  The [action preview](../art-tests/nano-banana-sprites/previews/cube-worker-actions.gif) shows walk,
+  melee (D), ranged (F), special (S), work (G) and death in reading order.
 
 - The [giraffe beetle](../art/beetles/giraffe_beetle.toml) is a 3×3 ground unit with a 42 px radius.
   Its sheets and masks are source art. Run `python -B sheets.py check giraffe_beetle` to check them.
@@ -219,6 +228,10 @@ A TOML file, like the game's data in `data/`.
   - `side_clearance` adds space at the low end of east and west jumps. The Kentrosaurus starts its
     climb 12 px farther back. On descent the landing also leaves at least 3 px between the trailing
     edge of every recovery pose and the cliff. The upper endpoint and vertical arc stay the same.
+  - `rim_clearance` places planted feet at the visible east or west rim and leaves this many pixels
+    between the wall and the full silhouette on the approach from below. The cube worker uses 4 px
+    so the cube stays clear until liftoff. On a climb up a south-facing cliff, this value also sets
+    the minimum extra approach distance at the base. Descent still uses `ledge_clearance` there.
   - The Megabeast's has `apex = 16` and `air_fps = 5`. Henry: "can you add more 'up' to the arc? aka make it a taller arc?"
 - **In the game an attack is timed by its east facing**, whichever way the unit faces (Henry, 2026-12-13: "It's okay to lose a little faithfulness to the animation, the shot timing shouldn't depend on facing"; east, the side-on one, is *Claude's choice*, the sim's `art::TIMED`). A `strike` or `launch` table's other facings are for the picture: the game shows each facing's own frame on the tick the attack lands, playing up to it slower or faster than drawn. The most it's off is the raptor's slash facing north, drawn landing at frame 1 and landing with the east facing's frame 4, a third of a second later.
 - **Melee** has `strike`: the frame its hit lands, or a table by facing. The raptor's slash lands at frame 1 facing north and at 3 or 4 the other ways, where each facing's swish shows (*Claude's read*). The ostrich's kick lands at frame 3, the first its leg is out straight, and at 2 facing north, where its foot shows above its back (*Claude's read*).
@@ -346,19 +359,21 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 
 - **The shared 256 colours:** the game's own below 96 (the screens, the map, the blueprint screen's colours), the sprites' 160 from 96 up. The sprites began at 56 until the blueprint screen showed icons; the screen's own colours at 60 to 91 were inside them.
 - **The maps' art is outside the 256** (2026-12-17; *Claude's*, and Henry kept it: "Keep as is"): a map's picture keeps 64 colours of its own, shown through entries 6 and 7 of the game's own (the ground, and the ground in a unit's shadow) and a second plane of the frame buffer: [`terrain.md`](terrain.md#in-the-game-2026-12-17).
-- Each side uses 68 entries for recolouring. The team band gets 14, body and equipment get 26 and 22,
-  and the glow gets six. The two sides share 24 colours for unmarked pixels.
+- Each side uses 70 entries for recolouring. The team band gets eight, body and equipment get 31 and 25,
+  and the glow gets six. The two sides share 20 colours for unmarked pixels.
   The exporter samples these colours in proportion to the square root of each colour's frequency.
   This keeps brief bright effects visible alongside common dark outlines and tyres.
-- Each set has separate entries for the team band and two skins.
-  The exporter refines each median cut against the source pixels to keep useful midtones.
+- All sets share the eight team shades. The exporter measures the original team colours within each
+  set and maps them to the nearest shared brightness. The alien art uses the shared ramp directly.
+  Each set keeps its own two skin ramps. The exporter refines each median cut against the source pixels.
 
-  | Set | Team | Main 1 | Main 2 |
-  |---|---:|---:|---:|
-  | Beetles and test units | 4 | 8 | 6 |
-  | Dinosaurs | 3 | 6 | 5 |
-  | Amphibians | 3 | 6 | 6 |
-  | Robots | 4 | 6 | 5 |
+  | Set | Main 1 | Main 2 |
+  |---|---:|---:|
+  | Beetles and test units | 8 | 5 |
+  | Dinosaurs | 6 | 5 |
+  | Amphibians | 5 | 5 |
+  | Robots | 5 | 5 |
+  | Aliens | 7 | 5 |
 
 - **Each ramp colour has a shade:** its brightness against its skin set's mean in the region, as drawn. A colour a player picks is shaded by it (the client's `colors::shade`, recolour.py's ramp): times the shade below the mean, and toward white above it, up to 0.7 of the way at the region's lightest. A skin not picked leaves the region's colours as drawn. `sprites.txt` gives each region's entries and shades (`region`), and each icon's place (`icon`).
 

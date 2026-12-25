@@ -20,7 +20,7 @@ the landing played backwards), and its attacks and death in the air, all held by
 point under it, where it would stand.
 
 The palette keeps the team band (check.py's team_mask: saturated blue) on entries of its own,
-a ramp of blues (each skin set's share, REGION_N and SHARES), followed by the same ramp in red, so
+a shared ramp of blues, followed by the same ramp in red, so
 the game can draw a second side by swapping one for the other (as recolour.py tested).
 
 The west side is the east side flipped, as the tests judged it. Facings, in order:
@@ -54,12 +54,16 @@ DIRV = {"east": (1, 0), "south": (0, 1), "north": (0, -1), "south-east": (1, 1),
 
 # The second side uses recolour.py's red for its team band.
 RED = (0xD0, 0x20, 0x20)
-# Cut each set from its own pixels so large units cannot crowd out smaller ones.
-# Per side, 62 ordinary shades and six team lights leave 24 unmarked colours.
-SHARES = {"beetles": {1: 4, 2: 8, 3: 6}, "dinosaurs": {1: 3, 2: 6, 3: 5},
-          "amphibians": {1: 3, 2: 6, 3: 6}, "robots": {1: 4, 2: 6, 3: 5}}
-REGION_N = {r: (name, sum(s[r] for s in SHARES.values()))
-            for r, name in [(1, "team"), (2, "main"), (3, "second")]}
+# Measure each set separately so the large units can't crowd out smaller ones.
+# Only team shades can share entries across sets. Keep a separate pair of skin ramps
+# for each set. Per side, 64 ordinary shades and six lights leave 20 unmarked colours.
+# Artwork drawn directly with the shared team ramp needs no separate team quantization.
+TEAM_SHADES = np.array([.488, .688, .841, .975, 1.066, 1.205, 1.320, 1.417])
+SHARES = {"beetles": {1: 4, 2: 8, 3: 5}, "dinosaurs": {1: 3, 2: 6, 3: 5},
+          "amphibians": {1: 3, 2: 5, 3: 5}, "robots": {1: 4, 2: 5, 3: 5},
+          "aliens": {2: 7, 3: 5}}
+REGION_N = {1: ("team", len(TEAM_SHADES)), 2: ("main", sum(s[2] for s in SHARES.values())),
+            3: ("second", sum(s[3] for s in SHARES.values()))}
 SIDES = 2
 
 # The 1x1 beetle's walking speed: its side-on stride (measure_stride facing east, 1.71 px a frame)
@@ -160,7 +164,7 @@ UNITS.update(raptor=dict(SHEET_ONLY["raptor"], speed=36), ostrich=dict(SHEET_ONL
              robot2=dict(size=2, speed=84, fly_speed=60), robot2_buggy=dict(size=2, speed=72),
              robot1=dict(size=1, speed=84), robot3=dict(size=3, speed=48),
              caecilian=dict(size=2, speed=48), kentrosaurus=dict(size=2, speed=48),
-             giraffe_beetle=dict(size=3, speed=36))
+             giraffe_beetle=dict(size=3, speed=36), cube_worker=dict(size=1, speed=24))
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
@@ -426,10 +430,10 @@ def stone_launch(facing: str, air: bool) -> tuple[float, float, float, float]:
     return fx, fy, gx, gy
 
 
-def red_ramp(t: np.ndarray) -> np.ndarray:
-    """The team ramp in red, each entry keeping its shading t: the red scaled by it below the mean and
+def team_ramp(t: np.ndarray, colour: tuple[int, int, int]) -> np.ndarray:
+    """The team ramp in the given colour, each shade scaled by t below the mean and
     toward white above it (recolour.py's ramp, the client's colors::shade)."""
-    c = np.array(RED, float)
+    c = np.array(colour, float)
     out = np.where(t[:, None] <= 1, c * t[:, None], c + (255 - c) * ((t[:, None] - 1) / max(t.max() - 1, 1e-6)) * 0.7)
     return np.clip(np.round(out), 0, 255).astype(np.int32)
 
@@ -833,20 +837,33 @@ def main() -> None:
     # toward white above the mean by how far each entry is toward the region's lightest (colors::shade): each set's
     # own lightest, so a set's entries above its mean are stretched to the region's.
     ramps, first, shades, owners = {}, {}, {}, {}
+    team_map = {}
     at = FIRST_INDEX + n_main
     for r, (_, n) in REGION_N.items():
         parts, ts, who = [], [], []
-        for k, share in SHARES.items():
+        cuts = {k: share[r] for k, share in SHARES.items() if r in share}
+        for k, count in cuts.items():
             own = pixels(r, k)
-            p = median_cut(own, share[r]) if len(own) else np.zeros((share[r], 3), np.int32)
-            t = (p @ lum) / max(float((own @ lum).mean()), 1e-6) if len(own) else np.ones(share[r])
+            p = median_cut(own, count) if len(own) else np.zeros((count, 3), np.int32)
+            t = (p @ lum) / max(float((own @ lum).mean()), 1e-6) if len(own) else np.ones(count)
             parts.append(p)
             ts.append(t)
-            who += [k] * share[r]
+            who += [k] * count
         top = max(float(tk.max()) for tk in ts)
         for tk in ts:
             if tk.max() > 1:
                 tk[tk > 1] = 1 + (tk[tk > 1] - 1) * (top - 1) / (tk.max() - 1)
+        if r == 1:
+            # Match each set's original team pixels to its own shades first. In a match
+            # the hue is chosen by the player, so only the brightness needs a slot.
+            ramps[r] = team_ramp(TEAM_SHADES, (40, 80, 220))
+            for k, p, tk in zip(cuts, parts, ts, strict=True):
+                team_map[k] = p, np.abs(tk[:, None] - TEAM_SHADES).argmin(axis=1)
+            for k in SHARES.keys() - cuts.keys():
+                team_map[k] = ramps[r], np.arange(n)
+            first[r], shades[r] = at, TEAM_SHADES
+            at += n
+            continue
         t = np.concatenate(ts)
         order = np.argsort(t, kind="stable")
         ramps[r], first[r], shades[r] = np.concatenate(parts)[order], at, t[order]
@@ -854,7 +871,7 @@ def main() -> None:
         at += n
     side0 = np.concatenate([ramps[r] for r in REGION_N])
     # The second side as the demo first showed it: the team band in red, the rest as drawn.
-    side1 = np.concatenate([red_ramp(shades[r]) if r == 1 else ramps[r] for r in REGION_N])
+    side1 = np.concatenate([team_ramp(shades[r], RED) if r == 1 else ramps[r] for r in REGION_N])
     glow_first = at
     # Keep explicit light levels out of both median cut and the ordinary team shading.
     if glow_n:
@@ -875,7 +892,12 @@ def main() -> None:
         out[rest] = nearest(f[rest][:, :3].astype(np.int32), main, FIRST_INDEX)
         for r in REGION_N:
             t = m & (reg == r)
-            if t.any():
+            if not t.any():
+                continue
+            if r == 1:
+                team, levels = team_map[skins]
+                out[t] = first[r] + levels[nearest(f[t][:, :3].astype(np.int32), team, 0)]
+            else:
                 mine = np.nonzero(owners[r] == skins)[0]
                 k = nearest(f[t][:, :3].astype(np.int32), ramps[r][mine], 0)
                 out[t] = (first[r] + mine[k]).astype(np.uint8)
@@ -942,6 +964,7 @@ def main() -> None:
         "#    without this line they rise just to the top, every frame at the jump's 10 a second)",
         "# ledge NAME CLEARANCE_PX (use the grounded outline at the rim and add clearance at the base)",
         "# side_clearance NAME CLEARANCE_PX (extra room on the low side of an east or west cliff)",
+        "# rim_clearance NAME GAP_PX (use the visible rim and clear the full approach silhouette)",
         "# ground_fps NAME MELEE RANGED SPECIAL WORK (default 10 each)",
         "# contact NAME FACING left|right OFFSET SETBACK ... (in px from the feet band edge)",
         "# frame NAME FACING ANIM INDEX X Y W H ANCHOR_X ANCHOR_Y FOOT_L FOOT_R FEET_X0 FEET_X1",
@@ -970,7 +993,7 @@ def main() -> None:
         "#   (a colour region's palette entries, dark to light: KIND team (the team band), main (main",
         "#    colour 1) or second (main colour 2); FIRST on are the first side's, TWIN on the second",
         "#    side's; each entry's luminance against its skin set's mean in the region, which shades a",
-        "#    chosen colour; each set's entries are its own, so a frame's pixels are in one set's only)",
+        "#    chosen colour. Team shades are shared. The two skin colours are separate for each set.)",
         "# icon NAME FORM X Y W H",
         "#   (its ground or air form's icon, a square cut from its first standing or flying picture",
         "#    facing south)",
@@ -998,7 +1021,8 @@ def main() -> None:
                 raise ValueError(f"{unit}: invalid ground animation rate")
             if any(fps != 10 for fps in rates):
                 lines.append(f"ground_fps {unit} " + " ".join(map(str, rates)))
-            for field, keyword in (("ledge_clearance", "ledge"), ("side_clearance", "side_clearance")):
+            for field, keyword in (("ledge_clearance", "ledge"), ("side_clearance", "side_clearance"),
+                                   ("rim_clearance", "rim_clearance")):
                 clearance = manifest.get("jump", {}).get(field)
                 if clearance is not None:
                     if type(clearance) is not int or not 0 <= clearance <= 255:

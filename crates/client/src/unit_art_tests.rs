@@ -51,19 +51,19 @@ fn each_kind_is_drawn_as_its_sprite_in_its_sides_colours() {
 
 /// Every skin's shades are drawn close to as they'd be with a palette of their own: on average
 /// within a few ΔE, as on the comparison Henry saw (art-tests/palette-nearest), in each skin set
-/// (beetles, dinosaurs, amphibians and robots each have their own entries).
+/// (each set has its own entries for both skin colours).
 #[test]
 fn skins_are_drawn_near_their_own_shades() {
     let c = colours();
     assert_eq!(c.skins.len(), 256 - c.first_skin);
     assert!(c.skins.len() >= 60, "{}", c.skins.len());
     let sets = SpriteSet::shared().skin_sets();
-    assert_eq!(sets.iter().copied().max(), Some(4), "beetles, dinosaurs, amphibians and robots");
+    assert_eq!(sets.iter().copied().max(), Some(5), "beetles, dinosaurs, amphibians, robots and aliens");
     let (mut far, mut worst) = (Vec::new(), 0.0f32);
     for part in [Part::Main, Part::Second] {
         let all = part_counts(part);
         let top = all.iter().map(|s| s.2).fold(1.0, f32::max);
-        for k in 1..=4 {
+        for k in 1..=5 {
             let shades: Vec<_> = all.iter().filter(|s| sets[s.0] == k).collect();
             assert!(shades.len() >= 5, "{part:?} set {k}: {}", shades.len());
             let choices = std::iter::once(None).chain(colors::worn_on(part == Part::Main).map(Some));
@@ -529,6 +529,7 @@ fn single_shots_launch_at_the_drawn_frame_and_land_once() {
     for (name, release) in [
         ("toad", 4), ("axolotl", 4), ("bullfrog", 4), ("treefrog_air", 4), ("salamander", 4), ("caecilian", 4),
         ("robot2", 3), ("robot2_air", 3), ("robot2_buggy", 3), ("robot3", 3), ("giraffe_beetle", 5),
+        ("cube_worker", 4),
     ] {
         let air = name.ends_with("_air");
         let kind = if air { "guardian" } else { "marine" };
@@ -550,6 +551,8 @@ fn single_shots_launch_at_the_drawn_frame_and_land_once() {
                 let projectile = shot.projectile;
                 if name == "giraffe_beetle" {
                     assert_eq!(art.projectiles[projectile].name, "crossbow_bolt");
+                } else if name == "cube_worker" {
+                    assert_eq!(art.projectiles[projectile].name, "cube_bolt");
                 }
                 let travel = shot.arrives - shot.launched;
                 assert!(travel > 0);

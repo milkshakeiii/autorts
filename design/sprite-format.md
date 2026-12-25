@@ -17,6 +17,16 @@ What a skin set is and what each sprite needs: [`art.md`](art.md), "Skin sets". 
 - **Each projectile** has a sheet and a manifest: `stone.png` and `stone.toml`.
 - **Made by** `art-tests/nano-banana-sprites/sheets.py convert`, from wherever each animation was drawn. `sheets.py check` reads the sheets back against those sources, `sheets.py preview NAME` draws a sheet on a grid with its rows named, and `sheets.py regions SET` draws a set's standing pictures and icons beside their masks ([`beetles_regions.png`](../art-tests/nano-banana-sprites/previews/beetles_regions.png), [`dinosaurs_regions.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_regions.png)). `sheets.py recolour SET` draws a set's standing pictures in a few of the game's team colours and skins, shaded as the game shades them ([`dinosaurs_recolour.png`](../art-tests/nano-banana-sprites/previews/dinosaurs_recolour.png)).
 
+- The [giraffe beetle](../art/beetles/giraffe_beetle.toml) is a 3×3 ground unit with a 42 px radius.
+  Its sheets and masks are source art. Run `python -B sheets.py check giraffe_beetle` to check them.
+  The shell and dark joints use the two main colours. The team colour marks the neck, back, crossbow,
+  bolt fletching and sword grips. Each facing has its own projected shadows, including the dropped crossbow.
+  In `autorts --sandbox`, select it east of the plateau. Move it west across the cliff and back
+  [to see the jump](../art-tests/nano-banana-sprites/previews/giraffe-beetle-cliffs.gif).
+  Press D for two reverse-grip slashes,
+  F for the [crossbow shot](../art-tests/nano-banana-sprites/previews/giraffe-beetle-bolt.gif),
+  S for the blade salute or G for the repeating work gesture.
+
 - The [Kentrosaurus](../art/dinosaurs/kentrosaurus.toml) is a 2×2 ground dinosaur with a 24 px radius.
   Its sheets and masks are source art. Each of the eight facings has its own projected shadow maps.
   In the interactive sandbox, select it west of the plateau. Press D for the tail sweep, F for the quill volley,
@@ -292,6 +302,7 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 
 | Form | Slot | Has | Missing |
 |---|---|---|---|
+| `giraffe_beetle` | 3×3 ground | stand, walk, jump, melee, ranged, special, work, death | |
 | `megabeast` | 3×3 ground | stand, walk, jump, melee, ranged, special, work, death | |
 | (none) | 3×3 air | | the whole form (skipped for now; Henry: "we can skip the 3x3 flier for now") |
 | `beetle2` | 2×2 ground | stand, walk, melee, ranged, special, work, death | (jumps by taking off and landing) |
@@ -300,6 +311,8 @@ Henry: "we can come up with a comprehensive index of what types of animations ar
 | `beetle1_air` | 1×1 air | fly, land, melee, ranged, special, work, death | |
 
 - **Projectiles:**
+  - `crossbow_bolt`, one straight bolt from the giraffe beetle on frame 5 (zero-based),
+    with 16 headings and a four-frame impact.
   - `crystal`, the Megabeast's, lobbed and tumbling;
   - `horn`, the 2x2's, straight, in 16 turns;
   - `stone`, the 1x1's, straight, one frame;

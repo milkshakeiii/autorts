@@ -58,19 +58,22 @@ FORMS = {"megabeast": ("megabeast", None, "crystal"), "beetle2": ("beetle2", "be
          "treefrog": (None, "treefrog_air", "chime"), "salamander": ("salamander", None, "flame"),
          "robot2": ("robot2", "robot2_air", "pulse"), "robot2_buggy": ("robot2_buggy", None, "pulse"),
          "robot1": ("robot1", None, "pulse"), "robot3": ("robot3", None, "pulse"),
-         "caecilian": ("caecilian", None, "pulse"), "kentrosaurus": ("kentrosaurus", None, "quill")}
+         "caecilian": ("caecilian", None, "pulse"), "kentrosaurus": ("kentrosaurus", None, "quill"),
+         "giraffe_beetle": ("giraffe_beetle", None, "crossbow_bolt")}
 SIZE = {"megabeast": 3, "beetle2": 2, "beetle1": 1, "raptor": 2, "ostrich": 1, "pterosaur": 3,
         "triceratops": 3, "sauropod": 4, "toad": 1, "axolotl": 1, "bullfrog": 2, "treefrog": 1, "salamander": 2,
-        "robot2": 2, "robot2_buggy": 2, "robot1": 1, "robot3": 3, "caecilian": 2, "kentrosaurus": 2}
+        "robot2": 2, "robot2_buggy": 2, "robot1": 1, "robot3": 3, "caecilian": 2, "kentrosaurus": 2,
+        "giraffe_beetle": 3}
 # These sheets and masks are themselves the source art. Never overwrite them from clips.
 SOURCE_SHEETS = {"triceratops", "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander",
-                 "robot2", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus"}
+                 "robot2", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus",
+                 "giraffe_beetle"}
 # Each unit's skin set: its folder in art/.
 SET_OF = {"megabeast": "beetles", "beetle2": "beetles", "beetle1": "beetles", "raptor": "dinosaurs",
           "ostrich": "dinosaurs", "pterosaur": "dinosaurs", "triceratops": "dinosaurs", "sauropod": "dinosaurs",
           "toad": "amphibians", "axolotl": "amphibians", "bullfrog": "amphibians", "treefrog": "amphibians",
           "salamander": "amphibians", "caecilian": "amphibians", "robot2": "robots", "robot2_buggy": "robots",
-          "robot1": "robots", "robot3": "robots", "kentrosaurus": "dinosaurs"}
+          "robot1": "robots", "robot3": "robots", "kentrosaurus": "dinosaurs", "giraffe_beetle": "beetles"}
 TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "beetle2": "The 2x2 beetle, the beetle set's 2x2 ground unit",
          "beetle2_air": "The 2x2 beetle's flying form, the beetle set's 2x2 air unit",
@@ -87,6 +90,7 @@ TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "salamander": "The fire salamander, a 2x2 amphibian",
          "caecilian": "The caecilian, a 2x2 amphibian",
          "kentrosaurus": "The Kentrosaurus, a 2x2 dinosaur",
+         "giraffe_beetle": "The giraffe beetle, a 3x3 ground beetle",
          "robot1": "The 1x1 two-wheeler",
          "robot3": "The 3x3 tank",
          "robot2": "The 2x2 walking robot",

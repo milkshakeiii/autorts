@@ -869,13 +869,32 @@ mod tests {
     }
 
     #[test]
+    fn giraffe_beetle_has_consistent_jump_timing_and_fires_from_the_crossbow_rail() {
+        let set = SpriteSet::shared();
+        let u = set.units.iter().find(|u| u.name == "giraffe_beetle").unwrap();
+        assert_eq!((u.shot.len(), u.hit.len(), u.straight), (16, 4, Some((36., 1, 12.))));
+        for d in 0..8 {
+            let clips = [&u.walk, &u.jump, &u.melee, &u.attack, &u.special, &u.work, &u.death];
+            assert_eq!(clips.map(|clip| clip[d].len()), [8, 15, 12, 12, 16, 16, 12]);
+            let timing = crate::jumps::Timing::with_air(&u.jump[d], u.air_fps);
+            assert_eq!((timing.a0, timing.a1), (4, 8));
+            let p = &u.launch[d];
+            assert_eq!(p.frame, 5);
+            let f = &u.attack[d][p.frame];
+            let x = (f.ax + p.dx).round() as usize;
+            let y = (f.ay + p.dy - p.lift).round() as usize;
+            assert!(x < f.w && y < f.h && set.pixel(f, x, y) != 0);
+        }
+    }
+
+    #[test]
     fn test_units_load_with_every_facing() {
         let s = SpriteSet::test_units();
         let names: Vec<&str> = s.units.iter().map(|u| u.name.as_str()).collect();
         assert_eq!(names, [
             "scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops",
             "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander",
-            "robot2", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus",
+            "robot2", "robot2_buggy", "robot1", "robot3", "caecilian", "kentrosaurus", "giraffe_beetle",
         ]);
         for u in s.units.iter().filter(|u| u.walks()) {
             for (fi, facing) in FACINGS.iter().enumerate() {
@@ -906,7 +925,7 @@ mod tests {
         for (unit, air) in [
             ("megabeast", false), ("beetle2", false), ("beetle2", true), ("beetle1", false), ("beetle1", true),
             ("toad", false), ("axolotl", false), ("bullfrog", false), ("treefrog", true), ("salamander", false),
-            ("caecilian", false), ("kentrosaurus", false),
+            ("caecilian", false), ("kentrosaurus", false), ("giraffe_beetle", false),
             ("robot2", false), ("robot2", true), ("robot2_buggy", false), ("robot1", false), ("robot3", false),
         ] {
             let f = s.icon(unit, air).unwrap_or_else(|| panic!("{unit} {air}"));

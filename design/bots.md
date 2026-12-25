@@ -71,7 +71,7 @@ Measured on 2026-12-24, with the round finished, on decks nothing had been tried
 | Against v4 with the 19 older teams, the same team on both sides | 135 won, 14 lost, 3 not over, 90% |
 | The two of those that were weakest | Zerg 58 of 64 (about half until the last day, "How it spends"); Bulwark 34 of 48 |
 | A match beside its image, for 25 minutes | 32 of 32 the same |
-| The longest tick in five whole matches | 13 thousandths of a second |
+| The longest tick in five whole matches | 11 thousandths of a second |
 | The campaign's matches, with the newest layer running the player's units | all six won, in 5 to 10½ minutes |
 
 About the rush, Henry: "scoring about 63 65% vs a well orchestrated rush seems about right. It means rushing is possible but not a dominant strategy", and "Balance levers would be the thing that should actually move rush ofc. AI is just supposed to be as smart as possible". So it isn't tuned toward that number or away from it ([`design.md`](design.md)).
